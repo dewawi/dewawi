@@ -4,6 +4,8 @@ class Admin_Service_ShopReadiness
 {
 	private Zend_Db_Adapter_Abstract $db;
 	private array $checks = [];
+	private array $editRoutes = [];
+	private const DETAIL_LIMIT = 20;
 
 	public function inspect(int $shopId): array
 	{
@@ -14,6 +16,14 @@ class Admin_Service_ShopReadiness
 		$shop = (new Admin_Model_DbTable_Shop())->getById($shopId);
 		if (!$shop) throw new DomainException('Not found', 404);
 		$owner = (int)$shop['clientid'];
+		$permission = new DEEC_Permission($user);
+		$local = (int)Zend_Registry::get('Client')['id'] === $owner;
+		$this->editRoutes = [
+			'item' => $local && $permission->hasPermission('items', 'item', 'edit') ? ['module' => 'items', 'controller' => 'item'] : null,
+			'category' => $local ? ['module' => 'admin', 'controller' => 'category'] : null,
+			'page' => $local ? ['module' => 'admin', 'controller' => 'page'] : null,
+			'shop' => $local ? ['module' => 'admin', 'controller' => 'shop'] : null,
+		];
 		$checkout = !empty($shop['checkoutenabled']);
 		$catalog = !empty($shop['catalogenabled']);
 		$shipping = new Shops_Service_ShippingConfiguration();
@@ -35,22 +45,33 @@ class Admin_Service_ShopReadiness
 
 		$items = $this->rows('item', $owner, $shopId);
 		$categories = $this->rows('category', $owner, $shopId, "activated = 1 AND type = 'shop'");
-		$categoryIds = array_column($categories, 'id');
+		$categoryIds = array_fill_keys(array_column($categories, 'id'), true);
 		$buyable = array_values(array_filter($items, static fn(array $item): bool => (bool)$item['shopenabled']));
 		if ($catalog || $checkout) {
 			$this->add('catalog', $catalog && $items ? 'ready' : 'blocked', (string)count($items));
-			$invalidPrices = []; $unreachable = [];
+			$invalidPrices = []; $unreachable = []; $missingTitles = []; $missingDescriptions = [];
 			foreach ($items as $item) {
-				if (Shops_Model_ShoppingCart::itemPrice($item) === null) $invalidPrices[] = $item['id'];
-				if (!in_array($item['shopcatid'], $categoryIds)) $unreachable[] = $item['id'];
+				if (Shops_Model_ShoppingCart::itemPrice($item) === null) $invalidPrices[] = $item;
+				if (!isset($categoryIds[$item['shopcatid']])) { $unreachable[] = $item; continue; }
+				if ($catalog) {
+					if (!$this->hasText((string)$item['title'])) $missingTitles[] = $item;
+					$description = DEEC_Filter::removeEmptyHeadings((string)$item['shopdescription']);
+					$short = DEEC_Filter::removeEmptyHeadings((string)$item['shopdescriptionshort']);
+					if (!$this->hasText((string)($description ?: $item['description'])) && !$this->hasText((string)($short ?: $item['description']))) $missingDescriptions[] = $item;
+				}
 			}
-			$this->add('prices', $invalidPrices ? 'blocked' : 'ready', implode(', ', $invalidPrices));
-			$this->add('categories', !$categories || $unreachable ? 'blocked' : 'ready', implode(', ', $unreachable));
-			$empty = array_filter($categories, static fn(array $category): bool => !in_array($category['id'], array_column($items, 'shopcatid')) && !in_array($category['id'], array_column($categories, 'parentid')));
-			$this->add('empty_categories', $empty ? 'warning' : 'ready', implode(', ', array_column($empty, 'id')));
+			$this->addRecords('prices', $invalidPrices ? 'blocked' : 'ready', $invalidPrices, 'price');
+			$this->addRecords('categories', !$categories || $unreachable ? 'blocked' : 'ready', $unreachable, 'category');
+			$used = array_fill_keys(array_column($items, 'shopcatid'), true);
+			$parents = array_fill_keys(array_column($categories, 'parentid'), true);
+			$empty = array_filter($categories, static fn(array $category): bool => !isset($used[$category['id']]) && !isset($parents[$category['id']]));
+			$this->addRecords('empty_categories', $empty ? 'warning' : 'ready', $empty, 'empty_category', 'category');
+			$this->addRecords('item_titles', $missingTitles ? 'warning' : 'ready', $missingTitles, 'title', 'item', true);
+			$this->addRecords('item_descriptions', $missingDescriptions ? 'warning' : 'ready', $missingDescriptions, 'description', 'item', true);
 			$this->add('availability', $checkout && !$buyable ? 'blocked' : 'warning', count($buyable) . ' / ' . count($items), true);
 			$this->checkImages($owner, $items);
 		}
+		$this->checkPageContent($shop, $pages, $categories);
 		$this->add('checkout', $checkout && $catalog ? 'ready' : ($checkout ? 'blocked' : 'warning'));
 		$this->add('contact', !empty($shop['contactenabled']) || !empty($shop['inquiryenabled']) ? 'ready' : 'warning');
 		if (!empty($shop['inquiryenabled'])) {
@@ -75,7 +96,7 @@ class Admin_Service_ShopReadiness
 		$this->add('legal', 'warning', '', true);
 		$this->add('operations', 'warning', '', true);
 		$this->add('journey', 'warning', '', true);
-		$technical = array_filter($this->checks, static fn(array $check): bool => !$check['manual']);
+		$technical = array_filter($this->checks, static fn(array $check): bool => !$check['manual'] && !$check['editorial']);
 		return ['status' => $this->status($this->checks), 'technicalStatus' => $this->status($technical), 'checks' => $this->checks];
 	}
 
@@ -96,7 +117,68 @@ class Admin_Service_ShopReadiness
 	{
 		$query = $this->db->select()->from($table)->where('clientid = ?', $owner)->where('shopid = ?', $shopId)->where('deleted = 0');
 		if ($condition !== null) $query->where($condition);
-		return $this->db->fetchAll($query);
+		return $this->db->fetchAll($query->order('id ASC'));
+	}
+
+	private function hasText(string $html): bool
+	{
+		$html = preg_replace('~<(script|style|template|noscript)\b[^>]*>.*?</\1\s*>~isu', '', $html);
+		return Shops_Model_Search::cleanText($html) !== '';
+	}
+
+	private function checkPageContent(array $shop, array $pages, array $categories): void
+	{
+		$blockDb = (new Application_Model_DbTable_Pageblock())->setClientId((int)$shop['clientid']);
+		$byPage = [];
+		foreach ($blockDb->getPublicBlocksByPageIds(array_column($pages, 'id')) as $block) $byPage[(int)$block['pageid']][(int)$block['parentid']][] = $block;
+		$view = new Zend_View();
+		$view->setScriptPath(dirname(__DIR__, 3) . '/modules/shops/views/scripts')->addHelperPath(dirname(__DIR__, 3) . '/modules/shops/views/helpers', 'Zend_View_Helper');
+		$previous = Zend_Registry::isRegistered('SiteContext') ? Zend_Registry::get('SiteContext') : null;
+		$context = new DEEC_Site_Context($shop);
+		$view->siteContext = $context;
+		Zend_Registry::set('SiteContext', $context);
+		$empty = [];
+		$hasCategories = !empty($shop['catalogenabled']) && (bool)array_filter($categories, static fn(array $category): bool => (int)$category['parentid'] === 0);
+		try {
+			foreach ($pages as $page) {
+				$content = DEEC_Filter::removeEmptyHeadings((string)$page['content']);
+				$content = str_replace('{contact}', !empty($shop['contactenabled']) ? 'contact' : '', $content);
+				if ($page['type'] === 'home') $content = str_replace('{categories}', $hasCategories ? 'categories' : '', $content);
+				$usable = $this->hasText($content) || preg_match('~<(?:img|video|audio|iframe)\b[^>]*\bsrc\s*=\s*["\x27]?[^\s"\x27>]+~i', $content);
+				$children = $byPage[(int)$page['id']] ?? [];
+				foreach ($children[0] ?? [] as $block) {
+					try {
+						$definition = DEEC_Site_Block::getDefinition((string)$block['type']);
+						if (!empty($definition['parent']) || !is_array(json_decode((string)$block['data'], true))) continue;
+						if ($block['type'] === 'contact') { $usable = $usable || !empty($shop['contactenabled']); continue; }
+						if ($block['type'] === 'categories') {
+							$usable = $usable || $hasCategories;
+							continue;
+						}
+						$html = $view->RenderPageBlocks([$block], true, $children);
+						$usable = $usable || $this->hasText($html) || str_contains($html, '<img ');
+					} catch (InvalidArgumentException | RuntimeException $e) { continue; }
+				}
+				if (!$usable) $empty[] = $page;
+			}
+		} finally {
+			if ($previous !== null) Zend_Registry::set('SiteContext', $previous);
+			else Zend_Registry::getInstance()->offsetUnset('SiteContext');
+		}
+		$this->addRecords('page_content', $empty ? 'warning' : 'ready', $empty, 'content', 'page', true);
+	}
+
+	private function addRecords(string $key, string $status, array $rows, string $reason, string $type = 'item', bool $editorial = false): void
+	{
+		$findings = [];
+		foreach (array_slice(array_values($rows), 0, self::DETAIL_LIMIT) as $row) {
+			$recordType = $row['findingType'] ?? $type;
+			$findings[] = ['type' => $recordType, 'id' => (int)$row['id'], 'title' => (string)($row['title'] ?? ''), 'reason' => $reason,
+				'context' => (string)($row['findingContext'] ?? ''),
+				'route' => isset($this->editRoutes[$recordType]) ? $this->editRoutes[$recordType] + ['action' => 'edit', 'id' => (int)$row['id']] : null];
+		}
+		$this->checks[] = ['key' => $key, 'status' => $status, 'detail' => '', 'manual' => false, 'editorial' => $editorial,
+			'findings' => $findings, 'total' => count($rows), 'hidden' => count($rows) - count($findings)];
 	}
 
 	private function checkImages(int $owner, array $items): void
@@ -115,9 +197,9 @@ class Admin_Service_ShopReadiness
 				if (array_filter(explode('/', $source), static fn(string $part): bool => !DEEC_Directory::validUploadName($part) || preg_match('/\.(?:inc|ini|sql|log)(?:\.|$)/i', $part))) throw new RuntimeException('Invalid image');
 				$path = DEEC_Directory::storedPath($prefix . $source);
 				if (!str_starts_with((string)(new finfo(FILEINFO_MIME_TYPE))->file($path), 'image/')) throw new RuntimeException('Invalid image');
-			} catch (RuntimeException | InvalidArgumentException $e) { $missing[] = $item['id']; }
+			} catch (RuntimeException | InvalidArgumentException $e) { $missing[] = $item; }
 		}
-		$this->add('images', $missing ? 'warning' : 'ready', implode(', ', $missing));
+		$this->addRecords('images', $missing ? 'warning' : 'ready', $missing, 'image');
 	}
 
 	private function checkNotifications(array $shop, int $owner): void
@@ -152,24 +234,27 @@ class Admin_Service_ShopReadiness
 		} catch (DomainException | JsonException $e) { $this->add('shipping_config', 'blocked', $e->getMessage()); return; }
 		$this->add('shipping_config', $config['currency'] === 'EUR' && $config['zones'] && $config['tariffs'] ? 'ready' : 'blocked');
 		$calculator = new Shops_Service_ShippingCalculator();
+		$assignments = array_column($config['assignments'], null, 'itemid');
 		$failures = []; $selection = []; $positiveFreight = false;
 		foreach ($items as $item) $selection[] = ['itemid' => (int)$item['id'], 'quantity' => '1'];
 		foreach ($config['zones'] as $zone) foreach ($zone['countries'] as $destination) {
-			foreach ($selection as $line) {
-				$result = $calculator->calculate(['clientid' => (int)$shop['clientid'], 'shopid' => (int)$shop['id']], $config, $items, [$line], ['country' => $destination, 'method' => 'delivery']);
+			foreach ($selection as $index => $line) {
+				$singleConfig = $config;
+				$singleConfig['assignments'] = isset($assignments[$line['itemid']]) ? [$assignments[$line['itemid']]] : [];
+				$result = $calculator->calculate(['clientid' => (int)$shop['clientid'], 'shopid' => (int)$shop['id']], $singleConfig, [$items[$index]], [$line], ['country' => $destination, 'method' => 'delivery']);
 				if ($result['status'] === 'calculated' && (float)$result['net'] > 0) $positiveFreight = true;
-				if ($result['status'] !== 'calculated') $failures[] = '#' . $line['itemid'] . ' / ' . $destination . ': ' . $this->freightReasons($result);
+				if ($result['status'] !== 'calculated') $failures[] = $items[$index] + ['findingContext' => $destination . ': ' . $this->freightReasons($result)];
 			}
 			if (count($selection) > 1) {
 				$result = $calculator->calculate(['clientid' => (int)$shop['clientid'], 'shopid' => (int)$shop['id']], $config, $items, $selection, ['country' => $destination, 'method' => 'delivery']);
 				if ($result['status'] === 'calculated' && (float)$result['net'] > 0) $positiveFreight = true;
-				if ($result['status'] !== 'calculated') $failures[] = $destination . ': ' . $this->freightReasons($result);
+				if ($result['status'] !== 'calculated') $failures[] = ['id' => $shop['id'], 'title' => $shop['title'], 'findingType' => 'shop', 'findingContext' => $destination . ': ' . $this->freightReasons($result)];
 			}
 		}
-		$this->add('freight', $failures || !$selection || !$config['zones'] ? 'blocked' : 'ready', implode('; ', $failures));
+		$this->addRecords('freight', $failures || !$selection || !$config['zones'] ? 'blocked' : 'ready', $failures, 'freight');
 		$rates = $this->db->fetchPairs($this->db->select()->from('taxrate', ['id', 'rate'])->where('clientid = ?', $shop['clientid'])->where('deleted = 0'));
 		$unknown = array_filter($items, static fn(array $item): bool => !isset($rates[$item['taxid']]) || !is_numeric($rates[$item['taxid']]) || (float)$rates[$item['taxid']] <= 0 || (float)$rates[$item['taxid']] > 100);
-		$this->add('taxes', $unknown ? 'blocked' : 'ready', implode(', ', array_column($unknown, 'id')));
+		$this->addRecords('taxes', $unknown ? 'blocked' : 'ready', $unknown, 'tax');
 		$profile = ($shop['shippingtaxpolicy'] ?? null) === Shops_Service_ShippingConfiguration::TAX_POLICY && $country === 'DE';
 		$itemRates = array_unique(array_map(static fn(array $item) => $rates[$item['taxid']] ?? null, $items));
 		$profileRequired = count($itemRates) > 1 && $positiveFreight;
@@ -189,7 +274,7 @@ class Admin_Service_ShopReadiness
 
 	private function add(string $key, string $status, string $detail = '', bool $manual = false): void
 	{
-		$this->checks[] = ['key' => $key, 'status' => $status, 'detail' => $detail, 'manual' => $manual];
+		$this->checks[] = ['key' => $key, 'status' => $status, 'detail' => $detail, 'manual' => $manual, 'editorial' => false];
 	}
 
 	private function status(array $checks): string

@@ -2,7 +2,7 @@
 
 class Zend_View_Helper_RenderPageBlocks extends Zend_View_Helper_Abstract
 {
-	public function RenderPageBlocks(array $blocks, bool $allowHeroH1 = true): string
+	public function RenderPageBlocks(array $blocks, bool $allowHeroH1 = true, ?array $childrenByParent = null): string
 	{
 		$html = '';
 		$heroH1Rendered = false;
@@ -34,7 +34,7 @@ class Zend_View_Helper_RenderPageBlocks extends Zend_View_Helper_Abstract
 			$children = [];
 
 			if (DEEC_Site_Block::getTypeOptions($type)) {
-				$children = $pageblockDb->getBlocksByPageId(
+				$children = $childrenByParent !== null ? ($childrenByParent[(int)$block['id']] ?? []) : $pageblockDb->getBlocksByPageId(
 					(int)$block['pageid'],
 					true,
 					(int)$block['id']

@@ -141,7 +141,10 @@ class Shops_Service_ShippingConfiguration
 		$config = ['version' => 1, 'clientid' => $owner, 'shopid' => $shopId, 'currency' => $shop['shippingcurrency'], 'minor_units' => 2, 'pickup' => (bool)$this->flag($shop['pickupenabled'], 'pickup')];
 		foreach (self::TABLES as $kind => $table) {
 			$config[$kind] = [];
-			foreach ($this->records($shopId, $kind, true, $owner) as $row) {
+			$rows = $this->records($shopId, $kind, true, $owner);
+			if ($kind === 'assignments') $validItems = array_fill_keys($this->db->fetchCol($this->db->select()->from('item', ['id'])->where('clientid = ?', $owner)
+				->where('shopid = ?', $shopId)->where('deleted = 0')->where('id IN (?)', array_column($rows, 'itemid') ?: [0])), true);
+			foreach ($rows as $row) {
 				$base = ['id' => (int)$row['id'], 'clientid' => $owner, 'shopid' => $shopId];
 				switch ($kind) {
 					case 'classes': $value = ['title' => $row['title'], 'combine_same_class' => (bool)$this->flag($row['combine_same_class'], 'combine_same_class'), 'required_fields' => json_decode($row['required_fields'], true, 512, JSON_THROW_ON_ERROR)]; break;
@@ -150,8 +153,7 @@ class Shops_Service_ShippingConfiguration
 						if ($row['currency'] !== $shop['shippingcurrency']) throw new DomainException('SHIPPING_CURRENCY_MISMATCH');
 						$value = ['classid' => $row['classid'], 'zoneid' => $row['zoneid'], 'model' => $row['model']] + json_decode($row['parameters'], true, 512, JSON_THROW_ON_ERROR); break;
 					case 'assignments':
-						$item = $this->db->fetchRow($this->db->select()->from('item', ['id', 'shopid'])->where('clientid = ?', $owner)->where('id = ?', $row['itemid'])->where('deleted = 0'));
-						if (!$item || (int)$item['shopid'] !== $shopId) continue 2;
+						if (!isset($validItems[$row['itemid']])) continue 2;
 						$value = ['itemid' => $row['itemid'], 'classid' => $row['classid'], 'packages_per_unit' => $row['packages_per_unit'], 'separate' => (bool)$this->flag($row['separate'], 'separate')]; break;
 					case 'combinations':
 						$value = array_intersect_key($row, array_flip(['hostclassid', 'guestclassid', 'priority', 'max_guest_packages', 'max_guest_weight', 'max_packlength', 'max_packwidth', 'max_packheight']));

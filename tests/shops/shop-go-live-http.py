@@ -39,6 +39,8 @@ check('fixture-secret-never-render' not in body and 'smtp.example.invalid' not i
 check('ADMIN_GOLIVE' not in body and 'data-readiness-status="warning"' in body, 'Readiness not translated or manual acceptance missing')
 section = body.split('<section id="shop-readiness"', 1)[1].split('</section>', 1)[0]
 check('<input' not in section and '<button' not in section and '<form' not in section, 'Readiness has mutation controls')
+check('data-record-id="503"' in section and '&lt;script&gt;fixture&lt;/script&gt;' in section and '<script>' not in section, 'Catalog-only long designation not escaped')
+check('/items/item/edit/id/503' in section and 'shop-readiness-editorial' in section, 'Allowed record edit link or editorial grouping missing')
 
 def sql(query):
     subprocess.run(['mariadb', '--no-defaults', '--socket=' + str(work/'mysql.sock'), '-uroot', 'shipping_upgrade'], input=query, text=True, capture_output=True, check=True)
@@ -67,6 +69,14 @@ const frame=document.querySelector('iframe');frame.onload=()=>{frame.onload=null
   check(d.querySelector('#tabgolive').classList.contains('is-active'),'Existing tab interaction failed');
   const section=d.querySelector('#shop-readiness');check(section&&section.getBoundingClientRect().height>0,'Readiness is hidden');
   section.querySelector('summary').click();check(section.querySelector('details').open,'Check details cannot be opened');
+  const editorial=section.querySelector('.shop-readiness-editorial');editorial.querySelector('summary').click();
+  check(editorial.open,'Editorial findings cannot be opened');
+  const finding=editorial.querySelector('[data-check="item_descriptions"] [data-record-id="503"]');
+  check(finding&&finding.textContent.includes('Long ä & <'+'script>fixture</'+'script>'),'Record type/title/reason missing or unescaped');
+  check(!section.querySelector('script'),'Finding inserted executable HTML');
+  const edit=finding.querySelector('a');check(edit&&edit.getAttribute('href').endsWith('/items/item/edit/id/503'),'Wrong record edit link');
+  edit.focus();check(d.activeElement===edit&&edit.getBoundingClientRect().height>0,'Edit link cannot receive keyboard focus');
+  check(editorial.querySelector('.shop-readiness-count'),'Finding totals missing');
   check(!section.textContent.includes('ADMIN_GOLIVE'),'Untranslated readiness labels');
   check(section.querySelector('[data-check="freight"][data-status="ready"]'),'Configured freight is not ready');
   check(section.querySelector('[data-check="legal"][data-status="warning"]'),'Legal acceptance certified');

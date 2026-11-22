@@ -6,16 +6,35 @@
 		<strong><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($report['status']))); ?></strong>
 	</p>
 	<p><?php echo $this->escape($this->translate('ADMIN_GOLIVE_TECHNICAL') . ': ' . $this->translate('ADMIN_GOLIVE_' . strtoupper($report['technicalStatus']))); ?></p>
-	<details>
-	<summary><?php echo $this->escape($this->translate('ADMIN_GOLIVE_DETAILS')); ?> (<?php echo count($report['checks']); ?>)</summary>
+	<?php foreach (['details' => false, 'editorial' => true] as $group => $editorial): ?>
+	<?php $checks = array_filter($report['checks'], static fn(array $check): bool => ($check['editorial'] ?? false) === $editorial); ?>
+	<details class="shop-readiness-<?php echo $group; ?>">
+	<summary><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($group))); ?> (<?php echo count($checks); ?>)</summary>
+	<?php if ($editorial): ?><p><?php echo $this->escape($this->translate('ADMIN_GOLIVE_EDITORIAL_INFO')); ?></p><?php endif; ?>
 	<ul class="shop-readiness-checks">
-		<?php foreach ($report['checks'] as $check): ?>
+		<?php foreach ($checks as $check): ?>
 			<li data-check="<?php echo $this->escape($check['key']); ?>" data-status="<?php echo $this->escape($check['status']); ?>">
 				<strong><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($check['status']))); ?>:</strong>
 				<?php echo $this->escape($this->translate('ADMIN_GOLIVE_CHECK_' . strtoupper($check['key']))); ?>
 				<?php if ($check['detail'] !== ''): ?><div class="shop-readiness-detail"><?php echo $this->escape($check['detail']); ?></div><?php endif; ?>
+				<?php if (isset($check['total'])): ?>
+					<p class="shop-readiness-count"><?php echo $this->escape($this->translate('ADMIN_GOLIVE_FINDINGS') . ': ' . $check['total']); ?>
+					<?php if ($check['hidden']): ?> · <?php echo $this->escape($this->translate('ADMIN_GOLIVE_HIDDEN') . ': ' . $check['hidden']); ?><?php endif; ?></p>
+					<?php if ($check['findings']): ?><ul class="shop-readiness-findings">
+					<?php foreach ($check['findings'] as $finding): ?>
+						<li data-record-type="<?php echo $this->escape($finding['type']); ?>" data-record-id="<?php echo $finding['id']; ?>">
+							<strong><?php echo $this->escape($this->translate('ADMIN_GOLIVE_RECORD_' . strtoupper($finding['type'])) . ' #' . $finding['id']); ?></strong>
+							<?php echo $this->escape($finding['title']); ?>
+							<div><?php echo $this->escape($this->translate('ADMIN_GOLIVE_REASON_' . strtoupper($finding['reason']))); ?></div>
+							<?php if ($finding['context'] !== ''): ?><div><?php echo $this->escape($finding['context']); ?></div><?php endif; ?>
+							<?php if ($finding['route']): ?><a href="<?php echo $this->escape($this->url($finding['route'], 'default', true)); ?>"><?php echo $this->escape($this->translate('ADMIN_GOLIVE_EDIT')); ?></a><?php endif; ?>
+						</li>
+					<?php endforeach; ?>
+					</ul><?php endif; ?>
+				<?php endif; ?>
 			</li>
 		<?php endforeach; ?>
 	</ul>
 	</details>
+	<?php endforeach; ?>
 </section>

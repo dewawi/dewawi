@@ -90,3 +90,86 @@ Ein vorhandener Administratorzugang beweist keine gebuchten SaaS-Funktionen. Ein
 Keine SQL-Datei, kein Migrationssystem M1–M2F und keine Versionsreferenz wurden geändert. C5A benötigt keine eigene Migration. Falls C4A.2 noch fehlt oder teilweise angewendet wurde, ist vor einer gesondert autorisierten Datenbankänderung der tatsächliche Zustand zu prüfen und ausschließlich das Fehlende im bestehenden offiziellen Upgradeweg zu behandeln. Keinesfalls eine komplette nicht idempotente historische Migration ungeprüft wiederholen. Diese Arbeit führt keine Datenbanknacharbeit automatisch aus.
 
 Kein Push, kein Deployment, keine produktiven Datenänderungen.
+
+
+## Bearbeitbare redaktionelle Befunde – 2026-11-22
+
+Gemeinsamer lokaler Ausgangsstand `14a9d8c5`, einschließlich vorhandener
+Zahlungsentwicklung, und Integrationsnachweis `e34fd8df`. Die vorhandene
+ShopController-Einbindung genügt; kein neuer Prüfendpunkt und kein Crawler.
+
+Artikel-/Kategorieprüfungen für Preis, Kategoriezuordnung, leere Blattkategorien,
+Hauptbild, Versandprobe und Steuer liefern Datensatzart, ID, vorhandene Bezeichnung
+und konkreten Grund. Links verwenden vorhandene interne Editrouten. Artikel
+benötigen das tatsächliche Artikel-Editrecht; Adminziele verwenden die bestehende
+Administratorberechtigung. Der Linkscope entspricht dem Client.id-Scope der
+bestehenden Editcontroller; Modulsharing wird nicht durch einen neuen URL-Parameter
+erweitert. Fremde Mandanten/Shopzuordnungen bleiben ausgeschlossen.
+
+Drei getrennte redaktionelle Hinweise betreffen fehlende öffentliche Artikeltitel,
+fehlenden sichtbaren Beschreibungstext und aktive CMS-Seiten ohne verwendbaren
+Inhalt. Katalogartikel werden unabhängig von shopenabled berücksichtigt, wenn ihre
+aktive Shopkategorie öffentlich erreichbar ist. Beschreibung/Fallback entsprechen
+der Produkt-/Kategoriedarstellung; leere Tags, Entities, Unicode-Leerzeichen und
+versteckte Script-/Style-Inhalte zählen nicht als Text. Vorhandene
+removeEmptyHeadings-/Search::cleanText-Normalisierung wird wiederverwendet.
+
+CMS berücksichtigt Legacy-Inhalt, aktive typisierte Rootblöcke, aktive Karten unter
+aktiven Eltern, gültige öffentliche Bilder und verfügbare Kontakt-/Kategorieblöcke.
+Die bestehenden Blockrenderer bleiben maßgeblich. Ihr optionaler dritter Parameter
+nimmt bereits gesammelt geladene Kinder auf; bisherige öffentliche Aufrufe ändern
+sich nicht. Fremde, gelöschte, inaktive, verwaiste oder unbrauchbare Blöcke belegen
+keinen verwendbaren Inhalt. Ein Inhaltshinweis ist keine rechtliche Abnahme.
+
+Jede datensatzbezogene Befundart zeigt höchstens 20 deterministische Details,
+zusätzlich Gesamtzahl und Anzahl ausgeblendeter Befunde. Die Bewertung basiert auf
+allen geprüften Zeilen; es gibt keine abgeschnittene Stichprobenprüfung. Redaktion
+steht in einem eigenen aufklappbaren Abschnitt und beeinflusst keine technische
+Checkoutfreigabe. Kein Inhalt, Status oder Freigabefeld wird gespeichert.
+
+Der große synthetische Katalog belegte ein bestehendes N+1 in
+ShippingConfiguration::load: 30 Abfragen wurden bei 1.000 zusätzlichen Zuordnungen
+zu 1.030. Eine einzige Sammelabfrage ersetzt diese Artikelabfragen unter denselben
+Mandanten-, Shop- und Löschfiltern. Einzelversandproben erhalten nach vollständiger
+Konfigurationsvalidierung nur ihre tatsächlich gewählte Artikelzeile/Zuordnung;
+der gemeinsame Warenkorb verwendet weiterhin die vollständige Konfiguration.
+Nachher: konstant 29 Abfragen für 1.004 Shopartikel (1.002 bestellbar) und 100
+zusätzliche vollständig aus verschachtelten Blöcken aufgebaute Seiten, 0,116 s,
+12 MiB zusätzlicher Peak im lokalen Testprozess. Vor der begrenzten Einzelprobe
+benötigte derselbe große Katalog trotz Querykorrektur noch rund 3,06 s. Das sind
+lokale Messungen, keine Hosting- oder Größen-Garantie. Keine Geschäftsregel geändert.
+
+Tatsächlich bestanden:
+
+- `python3 -B tests/security/shop-shipping-db.py`: Frisch-/Upgradegleichheit,
+  Replay, 70 Versand-Persistenz-/Rechte-, 221 Go-live-DB-, 139 Go-live-HTTP-/Chromium-,
+  147 Versand-HTTP-/Chromium- und 98 vorhandene Zahlungs-HTTP-/Chromiumprüfungen.
+- Die erweiterten Go-live-Fälle prüfen leeres HTML, tatsächliche Fallbacks,
+  Katalogartikel ohne Warenkorbfunktion, Block-/Bild-/Kind-/Legacyseiten,
+  Berechtigungsentzug, richtige Artikel-/Kategorie-/Seitenlinks, Gesamtzahlen,
+  ausgeblendete Details, feste Queryzahl und ausschließlich lesendes SQL.
+- Browser DE/EN bei 1280/390/320 Pixeln: vorhandener Go-live-Tab, beide Disclosure-
+  Abschnitte, lange escaped Sonderzeichentitel, erlaubter Datensatzlink,
+  Tastaturfokus, sichtbare Summen und kein horizontaler Überlauf.
+- `python3 -B tests/admin/update-shop-integration.py` nach Queryänderung erneut:
+  101 gemeinsame Update-/Wartungsprüfungen plus 134/45/45 Checkout-/Versand-/Steuer-
+  und ERP-Regressionsfälle bestanden.
+- `php tests/security/shop-shipping.php` / `shop-shipping-tax.php`: 404 / 118.
+  `php tests/site/cms-structure.php` / `search.php`: 200 / 168.
+  `php tests/security/permissions.php`: 450. Übersetzungsruntime/Cleanup: 157 / 86.
+  PHP-/PHTML-Lint, Python-AST und Diff-Whitespace bestanden.
+
+Die Fixture musste ihren bestehenden Router-/Locale-Kontext bereitstellen und die
+vorhandene eindeutige Berechtigungszeile ändern; keine Sicherheitsassertion wurde
+entfernt. Die Großkatalogregression schlug vor der Querykorrektur reproduzierbar
+mit 30→1030 fehl und besteht mit 29→29. Ein Browser-Fixturescript enthielt zunächst
+einen schließenden Script-Tag im Teststring; der String ist jetzt korrekt aufgeteilt.
+Nur die abschließenden vollständigen Läufe werden als bestanden gewertet.
+
+Geändert: ShopReadiness.php, shop/_readiness.phtml, ShippingConfiguration.php,
+RenderPageBlocks.php, DE/EN-Adminübersetzungen und die beiden vorhandenen
+Go-live-Testprogramme samt diesem Bericht. Kein SQL-/Baseline-/Versionswechsel,
+kein neuer Updateweg und kein SQL-Nacharbeitsbedarf. Reale Inhalte, Tarife,
+rechtliche und betriebliche Abnahme sowie reale Geräte-/Hostingabnahme bleiben
+manuell. Keine Produktivfreigabe, Provideraufrufe, produktiven Datenänderungen,
+kein Push und kein Deployment.
