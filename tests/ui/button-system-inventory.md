@@ -1,7 +1,32 @@
-# DEWAWI – Button-System-Inventur, aktualisiert mit B18
+# DEWAWI – Button-System-Inventur
 
 
-## Aktueller Stand B18 – 20.11.2026
+## Aktueller Stand – Lagerfortsetzung, 22.11.2026
+
+Maßgeblich ist der gemeinsame lokale Stand nach `cf452d9d` plus der begrenzten
+[Lagerfortsetzung](stock-buttons.md). Der [Quellenanhang](button-remaining-inventory.md)
+ist mit dem vorhandenen Scanner neu erzeugt; die nachfolgenden B18-/älteren Zahlen
+bleiben historische Vergleichswerte.
+
+| Zähleinheit | Aktueller Quellen-/Metadatenbestand |
+| --- | --- |
+| Eigene gescannte Quellen | 1.127 Dateien; keine Kundeninhalte oder produktiven DOM-Mengen. |
+| Literale Formkonfigurationen | Unverändert 246: 237 Button / 9 Submit, in 50 Dateien. |
+| Sonstige Erzeugungsstellen | 169 lexikalische HTML-Buttonanfänge, 86 Buttonlinks, 23 alte Helperaufrufe, 13 ZF1-Konstruktoren und zwölf andere addElement-Argumentformen. |
+| Eindeutige SVG-Metadaten | 76 Klasse/Feld-Schlüssel, 138 Controller/Feld-Paare, 19 Gruppen; zuvor 66/128/17. |
+| Lagerzuwachs | Zehn Felder: vier eigene Stockaktionen und fünf generierte Bewegungsaktionen plus Clear; zwei tatsächliche Controllergruppen. |
+| Literale Stellen mit/ohne erfassten SVG-Kontext | 71 / 175. Fünf generierte Bewegungsaktionsfelder sind Metadaten, keine fünf zusätzlichen literalen Formularstellen. |
+| SVG-produzierende Quellen | 19 Dateien: 17 Formulare, ein Helper, eine View. 36 Toolbarformulare insgesamt; 20 ohne eigenes SVG-Opt-in. |
+
+Keine Produktionsbuttonzahl, Prozentquote oder globale Migration wird aus diesen
+Mengen abgeleitet. Geerbte Stock-/Movement-Filter/Reset, Stock-Clear, Exporte und
+Inlineaktionen bleiben unverändert. Der vorhandene Button-/Toolbarhelpervertrag
+und globale CSS-/JS-Dateien sind unverändert. Die Begrenzung auf Index/Search-Index,
+historische Filter, Rechte und Attribute ist durch Metadatenvergleiche und echte
+MVC-/HTTP-/Chromium-Vergleiche mit den bisherigen Formularen belegt.
+
+## Historischer Stand B18 – 20.11.2026
+
 
 Maßgeblich sind der lokale Stand `7ceb5e6b` vor B18 und die tatsächlich ausgeführten Scanner. [B18 – Standardbereiche](standard-area-buttons.md) migriert ausschließlich Vorgänge (`processes/process`), Preisregeln (`items/pricerule`) und Admin-Shops (`admin/shop`). Der [vollständige Quellenanhang](button-remaining-inventory.md) erfasst alle aktuellen literalen Formstellen und übrigen gefundenen Erzeugungsstellen mit Datei-/Zeilenbelegen. Die anschließenden B1–B17-Abschnitte bleiben als **historische Vergleichsbasis** erhalten; ihre älteren Zahlen sind nicht der aktuelle Gesamtstand.
 

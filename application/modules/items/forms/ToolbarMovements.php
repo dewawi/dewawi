@@ -140,6 +140,15 @@ class Items_Form_ToolbarMovements extends Items_Form_Toolbar
 			'wrap' => false,
 			'format' => ['type' => 'string'],
 		]);
+
+		$request = class_exists('Zend_Controller_Front') ? Zend_Controller_Front::getInstance()->getRequest() : null;
+		if ($request && get_class($this) === self::class && $request->getModuleName() === 'items' && $request->getControllerName() === 'ledger'
+			&& ($request->getActionName() === 'index' || ($request->getActionName() === 'search' && $request->getParam('context_action', 'index') === 'index'))) {
+			foreach (['receipt', 'delivery', 'correction', 'incoming', 'reservation'] as $name) {
+				$this->setElementData($name, ['icon' => 'add', 'iconFormat' => 'svg']);
+			}
+			$this->setElementData('clear', ['label' => 'CLEAR', 'icon' => 'clear', 'iconFormat' => 'svg', 'iconOnly' => true]);
+		}
 	}
 
 	protected function addMovementAction(string $name, string $label, string $controller, string $type, string $reason = ''): void

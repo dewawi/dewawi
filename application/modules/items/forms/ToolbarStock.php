@@ -198,5 +198,13 @@ class Items_Form_ToolbarStock extends Items_Form_Toolbar
 			'wrap' => false,
 			'format' => ['type' => 'string'],
 		]);
+
+		$request = class_exists('Zend_Controller_Front') ? Zend_Controller_Front::getInstance()->getRequest() : null;
+		if ($request && get_class($this) === self::class && $request->getModuleName() === 'items' && $request->getControllerName() === 'stock'
+			&& ($request->getActionName() === 'index' || ($request->getActionName() === 'search' && $request->getParam('context_action', 'index') === 'index'))) {
+			foreach (['ledger' => 'add', 'incoming' => 'add', 'reservation' => 'add', 'planning' => 'view'] as $name => $icon) {
+				$this->setElementData($name, ['icon' => $icon, 'iconFormat' => 'svg']);
+			}
+		}
 	}
 }

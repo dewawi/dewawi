@@ -24,6 +24,7 @@ class ButtonPageReadAdapter extends Zend_Db_Adapter_Pdo_Mysql
 	public array $queries = [];
 	public array $rows = [];
 	public bool $standardArea = false;
+	public bool $stockArea = false;
 	public bool $processView = false;
 	protected function _connect() {}
 	protected function _quote($value) { return Zend_Db_Adapter_Abstract::_quote($value); }
@@ -41,6 +42,7 @@ class ButtonPageReadAdapter extends Zend_Db_Adapter_Pdo_Mysql
 		$table = '';
 		if ($sql instanceof Zend_Db_Select) { $from = $sql->getPart(Zend_Db_Select::FROM); $table = reset($from)['tableName']; }
 		$rows = is_string($table) ? ($this->rows[$table] ?? []) : [];
+		if ($this->stockArea && $table instanceof Zend_Db_Select) $rows = $this->rows['movement'];
 		if ($this->standardArea && $sql instanceof Zend_Db_Select) {
 			$where = str_replace('`', '', implode(' ', $sql->getPart(Zend_Db_Select::WHERE)));
 			$columns = $this->processView ? ['id', 'clientid', 'parentid', 'contactid', 'deleted'] : ['id', 'clientid'];
@@ -88,6 +90,8 @@ $path = (string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $prefix = str_starts_with($path, '/erp/') ? '/erp' : '';
 $route = substr($path, strlen($prefix));
 $standardArea = preg_match('#^/(processes/process|items/pricerule|admin/shop)(?:/(index|search|select|edit/id/[0-9]+|view/id/[0-9]+))?$#D', $route) === 1;
+$stockArea = preg_match('#^/items/(stock|ledger)(?:/(index|search))?$#D', $route) === 1;
+if ($stockArea) $standardArea = true;
 if (preg_match('#^/processes/process/view(?:/id/[^/]+)?$#D', $route)) $standardArea = true;
 if (preg_match('#^/(?:css|js|images|library)/#', $route) || $route === '/favicon.ico') {
 	$asset = realpath(BASE_PATH . $route);
@@ -127,6 +131,7 @@ Zend_Registry::set('Client', ['id' => 70, 'parentid' => 0, 'modules' => ['contac
 Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
 Zend_Auth::getInstance()->getStorage()->write((object)$user);
 $adapter = new ButtonPageReadAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
+$adapter->stockArea = $stockArea;
 Zend_Db_Table::setDefaultAdapter($adapter);
 $adapter->rows['permission'] = [['id' => 1, 'userid' => 42, 'clientid' => 70, 'deleted' => 0, 'default' => json_encode(['index' => ['view']]), 'contacts' => json_encode(['contact' => ['view', 'add', 'edit', 'delete']]), 'items' => json_encode(['item' => ['view', 'add', 'edit', 'delete']]), 'calendar' => json_encode(['index' => ['view']]), 'sales' => json_encode(['quote' => ['view', 'add', 'edit']])]];
 if ($route === '/tasks/task') {
@@ -196,6 +201,15 @@ if ($route === '/' && in_array($_GET['fixture_dashboard'] ?? '', ['all', 'no-con
 	$adapter->rows['ledger'] = [['id' => 41, 'clientid' => 70, 'deleted' => 0, 'itemid' => 31, 'ledgerdate' => '2026-11-19', 'comment' => 'Synthetic Movement']];
 	$adapter->rows['task'] = [['id' => 61, 'clientid' => 70, 'deleted' => 0, 'title' => 'Synthetic Task', 'startdate' => null, 'duedate' => null, 'priority' => 0, 'responsible' => 0]];
 	foreach (['salesorder', 'invoice', 'quoterequest', 'purchaseorder'] as $index => $table) $adapter->rows[$table] = [array_replace($adapter->rows['quote'][0], ['id' => 71 + $index, 'title' => 'Synthetic Document'])];
+}
+if ($stockArea) {
+	$stockRow = ['id' => 17, 'clientid' => 70, 'itemid' => 31, 'warehouseid' => 3, 'deleted' => 0, 'parentid' => 0,
+		'sku' => 'STOCK-31', 'itemtitle' => 'Synthetic stock item', 'warehousecode' => 'WH-3', 'warehousetitle' => 'Fixture warehouse',
+		'quantity' => 10, 'reserved' => 2, 'available' => 8, 'incoming' => 3, 'forecastavailable' => 11, 'cost' => 12, 'stockvalue' => 120,
+		'source' => 'ledger', 'module' => 'items', 'controller' => 'ledger', 'movementdate' => '2026-10-01', 'movementtype' => 'inflow', 'reason' => 'receipt',
+		'signedquantity' => 10, 'status' => 'booked', 'referencemodule' => '', 'referencetype' => '', 'referenceid' => 0, 'referencepositionid' => 0, 'externalnumber' => '', 'comment' => 'Fixture movement'];
+	$adapter->rows['itemstock'] = $adapter->rows['ledger'] = $adapter->rows['movement'] = [$stockRow, array_replace($stockRow, ['id' => 18])];
+	$adapter->rows['warehouse'] = [['id' => 3, 'clientid' => 70, 'title' => 'Fixture warehouse', 'code' => 'WH-3', 'deleted' => 0, 'standard' => 1]];
 }
 if (str_starts_with($route, '/processes/process')) {
 	// Real database rows include nullable schema columns, unlike the old sparse fixture.

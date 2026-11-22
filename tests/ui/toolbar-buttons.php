@@ -53,8 +53,11 @@ function toolbarPage(string $locale, string $module, string $action = 'index', s
 	Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
 	$class = $module === 'contacts' && $controller === 'inquiry' ? 'Contacts_Form_InquiryToolbar' : ucfirst($module) . '_Form_Toolbar';
 	if ($module === 'shops' && $controller === 'order') $class = 'Shops_Form_OrderToolbar';
+	if ($module === 'items' && $controller === 'stock') $class = 'Items_Form_ToolbarStock';
+	if ($module === 'items' && $controller === 'ledger' && ($action === 'index' || ($action === 'search' && $contextAction === 'index'))) $class = 'Items_Form_ToolbarMovements';
 	if ($legacyStatistics && $module === 'statistics') $class = 'ToolbarStatisticsLegacyFixture';
 	$toolbar = new $class();
+	if (!empty($filterFixture['historical']) && $class === 'Items_Form_ToolbarStock') $toolbar->setHistoricalMode();
 	$toolbar->setValues($filterFixture['values'] ?? []);
 	foreach ($filterFixture['options'] ?? [] as $name => $options) $toolbar->setElementData($name, ['options' => $options]);
 	if ($module === 'tasks') $toolbar->setElementData('state', ['options' => $toolbar->getElement('states')['options']]);
