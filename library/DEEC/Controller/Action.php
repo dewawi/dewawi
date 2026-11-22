@@ -803,68 +803,122 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 	public function deleteAction()
 	{
 		$this->disableView();
-
-		if (!$this->getRequest()->isPost()) {
-			$this->_flashMessenger->addMessage('MESSAGES_INVALID_REQUEST');
-			return $this->_helper->redirector->gotoSimple('index');
+		$result = ['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_CANNOT_BE_DELETED'];
+		$request = $this->getRequest();
+		if (!$request->isPost()) {
+			$this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true);
+			return $this->sendDeleteResponse(array_replace($result, ['message' => 'MESSAGES_INVALID_REQUEST']));
+		}
+		if (!(new DEEC_Permission((array)$this->_user))->hasDeletePermission($request)) {
+			$this->getResponse()->setHttpResponseCode(403);
+			return $this->sendDeleteResponse(array_replace($result, ['message' => 'MESSAGES_ACCESS_DENIED']));
+		}
+		try {
+			$ids = $this->getDeleteIds();
+			if (!$ids) throw new InvalidArgumentException('Empty deletion selection');
+		} catch (InvalidArgumentException $exception) {
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->sendDeleteResponse(array_replace($result, ['message' => 'MESSAGES_INVALID_REQUEST']));
 		}
 
-		$ids = $this->getDeleteIds();
-
-		if (!$ids) {
-			$this->_flashMessenger->addMessage($this->getNotFoundMessage());
-			return $this->_helper->redirector->gotoSimple('index');
+		if ($this->isDeleteJsonRequest()) {
+			$result = $this->deleteRows($ids);
+		} else {
+			// Preserve the committed per-record results of legacy form submissions.
+			$result['ok'] = true;
+			foreach ($ids as $id) {
+				$single = $this->deleteRows([$id]);
+				$result['ok'] = $result['ok'] && $single['ok'];
+				foreach (['deletedIds', 'blockedIds'] as $key) $result[$key] = array_merge($result[$key], $single[$key]);
+				$result['blockedReasons'] += $single['blockedReasons'];
+				if ($this->getResponse()->getHttpResponseCode() === 500) break;
+			}
 		}
+		$result['message'] = $result['ok'] ? 'MESSAGES_SUCCESFULLY_DELETED' : 'MESSAGES_CANNOT_BE_DELETED';
+		return $this->sendDeleteResponse($result);
+	}
 
-		$db = $this->getDb();
-
-		foreach ($ids as $id) {
-			$row = $db->getById((int)$id);
-
-			if (!$row) {
-				continue;
-			}
-
-			if (!$this->canDeleteRow($row)) {
-				$this->_flashMessenger->addMessage($this->getDeleteNotAllowedMessage());
-				continue;
-			}
-
-			if ($db->hasChildren((int)$id, $row)) {
-				$this->_flashMessenger->addMessage($this->getDeleteHasChildrenMessage());
-				continue;
-			}
-
+	protected function deleteRows(array $ids): array
+	{
+		$result = ['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => []];
+		$started = false;
+		try {
+			$db = $this->getDb();
 			$adapter = $db->getAdapter();
+			$adapter->beginTransaction();
+			$started = true;
+			$lockIds = $ids;
+			sort($lockIds, SORT_NUMERIC);
+			$rows = [];
+			foreach ($lockIds as $id) $rows[$id] = $db->getByIdForUpdate($id);
 
-			try {
-				$adapter->beginTransaction();
-
-				$row = $db->getByIdForUpdate((int)$id);
-				if (!$row || !$this->canDeleteRow($row)) throw new RuntimeException('Record is not deletable');
-				$db->deleteById((int)$id);
-				$db->normalizeOrderingByRow($row);
-
-				$this->afterDelete((int)$id, $row);
-
-				$adapter->commit();
-			} catch (Exception $e) {
-				$adapter->rollBack();
-				throw $e;
+			foreach ($ids as $id) {
+				$row = $rows[$id];
+				$reason = $row ? $this->getDeleteBlockReason($row) : $this->getNotFoundMessage();
+				if ($reason !== null) {
+					$result['blockedIds'][] = $id;
+					$result['blockedReasons'][$id] = $reason;
+					continue;
+				}
+				$this->beforeDelete($id, $row);
+				$db->deleteById($id);
+				$ordering = $db->getOrderingField();
+				if ($ordering !== null && array_key_exists($ordering, $row)) $db->normalizeOrderingByRow($row);
+				$this->afterDelete($id, $row);
+				$result['deletedIds'][] = $id;
 			}
+			$adapter->commit();
+			$result['ok'] = !$result['blockedIds'];
+			return $result;
+		} catch (Throwable $exception) {
+			if ($started) {
+				try { $adapter->rollBack(); }
+				catch (Throwable $rollbackException) { error_log('Entity deletion rollback failed: ' . get_class($rollbackException)); }
+			}
+			error_log('Entity deletion failed: ' . get_class($exception));
+			$this->getResponse()->setHttpResponseCode(500);
+			return ['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => []];
 		}
+	}
 
-		$this->_flashMessenger->addMessage('MESSAGES_SUCCESFULLY_DELETED');
+	protected function getDeleteBlockReason(array $row): ?string
+	{
+		$request = $this->getRequest();
+		if (DEEC_Permission::isDocumentReadonly($request->getModuleName(), $request->getControllerName(), $row)) return 'MESSAGES_DOCUMENT_READONLY';
+		if ($this->_helper->Access->isLocked($row['locked'] ?? 0, $row['lockedtime'] ?? null, $this->_user['id'])) return $this->getDeleteNotAllowedMessage();
+		if (!$this->canDeleteRow($row)) {
+			$db = $this->getDb();
+			return (method_exists($db, 'getDeleteBlockReason') ? $db->getDeleteBlockReason($row) : null) ?? $this->getDeleteNotAllowedMessage();
+		}
+		$db = $this->getDb();
+		if (array_key_exists($db->getParentField(), $row) && $db->hasChildren((int)$row['id'], $row)) return $this->getDeleteHasChildrenMessage();
+		return null;
+	}
 
-		return $this->_helper->redirector->gotoSimple(
-			'index',
-			$this->getRequest()->getControllerName()
-		);
+	protected function isDeleteJsonRequest(): bool
+	{
+		return $this->getRequest()->isXmlHttpRequest() || stripos((string)$this->getRequest()->getHeader('Content-Type'), 'application/json') === 0;
+	}
+
+	protected function sendDeleteResponse(array $result)
+	{
+		foreach (array_unique($result['blockedReasons']) as $message) $this->_flashMessenger->addMessage($message);
+		if ($result['deletedIds']) $this->_flashMessenger->addMessage('MESSAGES_SUCCESFULLY_DELETED');
+		elseif (!$result['blockedReasons']) $this->_flashMessenger->addMessage($result['message']);
+		if ($this->isDeleteJsonRequest()) {
+			if ($result['ok'] && count($result['deletedIds']) === 1) $result['id'] = $result['deletedIds'][0];
+			return $this->_helper->json($result);
+		}
+		return $this->_helper->redirector->gotoSimple('index', $this->getRequest()->getControllerName());
 	}
 
 	protected function canDeleteRow(array $row): bool
 	{
 		return $this->getDb()->canDelete($row);
+	}
+
+	protected function beforeDelete(int $id, array $row): void
+	{
 	}
 
 	protected function afterDelete(int $id, array $row): void
@@ -873,9 +927,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 
 	protected function getDeleteNotAllowedMessage(): string
 	{
-		return 'MESSAGES_'
-			. strtoupper($this->getRequest()->getControllerName())
-			. '_CANNOT_BE_DELETED';
+		return 'MESSAGES_' . strtoupper($this->getRequest()->getControllerName()) . '_CANNOT_BE_DELETED';
 	}
 
 	protected function getDeleteHasChildrenMessage(): string
@@ -885,29 +937,20 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 
 	protected function getDeleteIds(): array
 	{
-		$ids = (array)$this->_getParam('ids', []);
-
-		if (!$ids) {
-			$selected = $this->_getParam('selected', []);
-
-			if (is_array($selected)) {
-				$ids = $selected;
-			}
+		$request = $this->getRequest();
+		if (stripos((string)$request->getHeader('Content-Type'), 'application/json') === 0) {
+			$data = json_decode($request->getRawBody(), true);
+			if (!is_array($data) || json_last_error() !== JSON_ERROR_NONE) throw new InvalidArgumentException('Invalid deletion JSON');
+			$input = $data['ids'] ?? $data['selected'] ?? $data['id'] ?? [];
+		} else {
+			$input = $this->_getParam('ids', $this->_getParam('selected', $this->_getParam('id', [])));
 		}
-
-		if (!$ids) {
-			$id = (int)$this->_getParam('id', 0);
-
-			if ($id > 0) {
-				$ids = [$id];
-			}
+		$ids = [];
+		foreach (is_array($input) ? $input : [$input] as $value) {
+			if ((!is_int($value) && !is_string($value)) || !preg_match('/^[1-9][0-9]*$/D', (string)$value)
+				|| filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) throw new InvalidArgumentException('Invalid deletion ID');
+			$ids[] = (int)$value;
 		}
-
-		$ids = array_map('intval', $ids);
-		$ids = array_filter($ids, static function ($id) {
-			return $id > 0;
-		});
-
 		return array_values(array_unique($ids));
 	}
 

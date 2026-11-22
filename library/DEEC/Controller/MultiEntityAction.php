@@ -392,57 +392,13 @@ abstract class DEEC_Controller_MultiEntityAction extends DEEC_Controller_Action
 		]);
 	}
 
-	public function deleteAction()
+	protected function getDeleteBlockReason(array $row): ?string
 	{
-		$this->disableView();
+		return $this->validateMultiRow((int)$row['id'], $row, (array)$this->getRequest()->getPost()) ?? parent::getDeleteBlockReason($row);
+	}
 
-		$request = $this->getRequest();
-		$id = (int)$this->_getParam('id', 0);
-
-		if (!$request->isPost()) {
-			return $this->jsonError('invalid_request');
-		}
-
-		if ($id <= 0) {
-			return $this->jsonError('not_found');
-		}
-
-		$db = $this->getDb();
-		$row = $db->getById($id);
-
-		if (!$row) {
-			return $this->jsonError('not_found');
-		}
-
-		$error = $this->validateMultiRow(
-			$id,
-			$row,
-			(array)$request->getPost()
-		);
-
-		if ($error !== null) {
-			return $this->jsonError($error);
-		}
-
-		$adapter = $db->getAdapter();
-
-		try {
-			$adapter->beginTransaction();
-
-			$db->deleteById($id);
-			$db->normalizeOrderingByRow($row);
-
-			$adapter->commit();
-		} catch (Exception $e) {
-			$adapter->rollBack();
-
-			error_log((string)$e);
-			return $this->jsonError('delete_failed');
-		}
-
-		return $this->_helper->json([
-			'ok' => true,
-			'id' => $id,
-		]);
+	protected function isDeleteJsonRequest(): bool
+	{
+		return true;
 	}
 }

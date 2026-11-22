@@ -66,6 +66,10 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 		}
 
 		$permission = new DEEC_Permission((array)$user);
+		if ($request->getActionName() === 'delete' && !$permission->hasModule($module)) {
+			$this->denyAccess($request);
+			return;
+		}
 
 		/*
 		 * Preserve the current behavior:

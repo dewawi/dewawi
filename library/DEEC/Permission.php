@@ -126,6 +126,14 @@ class DEEC_Permission
 		return ['parent' => $parent, 'clientid' => $owner, 'storageClients' => array_values(array_unique([$owner, $contactOwner]))];
 	}
 
+	public function hasDeletePermission(Zend_Controller_Request_Abstract $request): bool
+	{
+		if (empty($this->user['id'])) return false;
+		$module = $request->getModuleName();
+		if ($module === 'admin' || (in_array($module, ['ebay', 'shops'], true) && $request->getControllerName() === 'log')) return !empty($this->user['admin']);
+		return $this->hasModule($module) && $this->hasRoutePermission($request);
+	}
+
 	public function hasRoutePermission(
 		Zend_Controller_Request_Abstract $request
 	): bool {

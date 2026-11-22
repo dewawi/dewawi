@@ -53,7 +53,7 @@ class TrashController extends Zend_Controller_Action
 		$permission = new DEEC_Permission((array)$user);
 		$route = new Zend_Controller_Request_Simple('delete', $controller, $module);
 		if (empty($user['id']) || !preg_match('/^[a-z][a-z0-9]*$/D', $controller) || !in_array($module, ['default', 'admin', 'contacts', 'items', 'sales', 'purchases', 'processes', 'tasks', 'campaigns'], true)
-			|| ($module === 'admin' ? empty($user['admin']) : ($permission->hasModule($module) && !$permission->hasRoutePermission($route)))) {
+			|| !$permission->hasDeletePermission($route)) {
 			$this->getResponse()->setHttpResponseCode(403);
 			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_ACCESS_DENIED']);
 		}
