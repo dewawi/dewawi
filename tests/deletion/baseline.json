@@ -1,0 +1,4334 @@
+{
+    "counts": {
+        "routes": 90,
+        "methods": 171,
+        "mutation_candidates": 187,
+        "button_candidates": 279
+    },
+    "routes": [
+        {
+            "route": "admin/category/delete",
+            "class": "Admin_CategoryController",
+            "file": "application/modules/admin/controllers/CategoryController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "Admin_CategoryController",
+                "afterDelete": "Admin_CategoryController"
+            }
+        },
+        {
+            "route": "admin/client/delete",
+            "class": "Admin_ClientController",
+            "file": "application/modules/admin/controllers/ClientController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/config/delete",
+            "class": "Admin_ConfigController",
+            "file": "application/modules/admin/controllers/ConfigController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/country/delete",
+            "class": "Admin_CountryController",
+            "file": "application/modules/admin/controllers/CountryController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/currency/delete",
+            "class": "Admin_CurrencyController",
+            "file": "application/modules/admin/controllers/CurrencyController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/deliverytime/delete",
+            "class": "Admin_DeliverytimeController",
+            "file": "application/modules/admin/controllers/DeliverytimeController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/export/delete",
+            "class": "Admin_ExportController",
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "implementation": "Admin_ExportController",
+            "line": 220,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/footer/delete",
+            "class": "Admin_FooterController",
+            "file": "application/modules/admin/controllers/FooterController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/index/delete",
+            "class": "Admin_IndexController",
+            "file": "application/modules/admin/controllers/IndexController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/info/delete",
+            "class": "Admin_InfoController",
+            "file": "application/modules/admin/controllers/InfoController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/manufacturer/delete",
+            "class": "Admin_ManufacturerController",
+            "file": "application/modules/admin/controllers/ManufacturerController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/media/delete",
+            "class": "Admin_MediaController",
+            "file": "application/modules/admin/controllers/MediaController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/menu/delete",
+            "class": "Admin_MenuController",
+            "file": "application/modules/admin/controllers/MenuController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "Admin_MenuController",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/menuitem/delete",
+            "class": "Admin_MenuitemController",
+            "file": "application/modules/admin/controllers/MenuitemController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "Admin_MenuitemController",
+                "afterDelete": "Admin_MenuitemController"
+            }
+        },
+        {
+            "route": "admin/module/delete",
+            "class": "Admin_ModuleController",
+            "file": "application/modules/admin/controllers/ModuleController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/page/delete",
+            "class": "Admin_PageController",
+            "file": "application/modules/admin/controllers/PageController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "Admin_PageController"
+            }
+        },
+        {
+            "route": "admin/pageblock/delete",
+            "class": "Admin_PageblockController",
+            "file": "application/modules/admin/controllers/PageblockController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/paymentmethod/delete",
+            "class": "Admin_PaymentmethodController",
+            "file": "application/modules/admin/controllers/PaymentmethodController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/permission/delete",
+            "class": "Admin_PermissionController",
+            "file": "application/modules/admin/controllers/PermissionController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/shipping/delete",
+            "class": "Admin_ShippingController",
+            "file": "application/modules/admin/controllers/ShippingController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/shippingmethod/delete",
+            "class": "Admin_ShippingmethodController",
+            "file": "application/modules/admin/controllers/ShippingmethodController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/shop/delete",
+            "class": "Admin_ShopController",
+            "file": "application/modules/admin/controllers/ShopController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/shoppayment/delete",
+            "class": "Admin_ShoppaymentController",
+            "file": "application/modules/admin/controllers/ShoppaymentController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/slide/delete",
+            "class": "Admin_SlideController",
+            "file": "application/modules/admin/controllers/SlideController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "Admin_SlideController"
+            }
+        },
+        {
+            "route": "admin/slug/delete",
+            "class": "Admin_SlugController",
+            "file": "application/modules/admin/controllers/SlugController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/tag/delete",
+            "class": "Admin_TagController",
+            "file": "application/modules/admin/controllers/TagController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "Admin_TagController",
+                "afterDelete": "Admin_TagController"
+            }
+        },
+        {
+            "route": "admin/taxrate/delete",
+            "class": "Admin_TaxrateController",
+            "file": "application/modules/admin/controllers/TaxrateController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/template/delete",
+            "class": "Admin_TemplateController",
+            "file": "application/modules/admin/controllers/TemplateController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/uom/delete",
+            "class": "Admin_UomController",
+            "file": "application/modules/admin/controllers/UomController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/updates/delete",
+            "class": "Admin_UpdatesController",
+            "file": "application/modules/admin/controllers/UpdatesController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/user/delete",
+            "class": "Admin_UserController",
+            "file": "application/modules/admin/controllers/UserController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "Admin_UserController",
+                "afterDelete": "Admin_UserController"
+            }
+        },
+        {
+            "route": "admin/warehouse/delete",
+            "class": "Admin_WarehouseController",
+            "file": "application/modules/admin/controllers/WarehouseController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "calendar/index/delete",
+            "class": "Calendar_IndexController",
+            "file": "application/modules/calendar/controllers/IndexController.php",
+            "implementation": "Calendar_IndexController",
+            "line": 256,
+            "hooks": []
+        },
+        {
+            "route": "campaigns/campaign/delete",
+            "class": "Campaigns_CampaignController",
+            "file": "application/modules/campaigns/controllers/CampaignController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "campaigns/position/delete",
+            "class": "Campaigns_PositionController",
+            "file": "application/modules/campaigns/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "contacts/address/delete",
+            "class": "Contacts_AddressController",
+            "file": "application/modules/contacts/controllers/AddressController.php",
+            "implementation": "DEEC_Controller_MultiEntityAction",
+            "line": 395,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            }
+        },
+        {
+            "route": "contacts/attachment/delete",
+            "class": "Contacts_AttachmentController",
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "implementation": "Contacts_AttachmentController",
+            "line": 246,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "contacts/bankaccount/delete",
+            "class": "Contacts_BankaccountController",
+            "file": "application/modules/contacts/controllers/BankaccountController.php",
+            "implementation": "DEEC_Controller_MultiEntityAction",
+            "line": 395,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            }
+        },
+        {
+            "route": "contacts/contact/delete",
+            "class": "Contacts_ContactController",
+            "file": "application/modules/contacts/controllers/ContactController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "contacts/contactperson/delete",
+            "class": "Contacts_ContactpersonController",
+            "file": "application/modules/contacts/controllers/ContactpersonController.php",
+            "implementation": "DEEC_Controller_MultiEntityAction",
+            "line": 395,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            }
+        },
+        {
+            "route": "contacts/email/delete",
+            "class": "Contacts_EmailController",
+            "file": "application/modules/contacts/controllers/EmailController.php",
+            "implementation": "DEEC_Controller_MultiEntityAction",
+            "line": 395,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            }
+        },
+        {
+            "route": "contacts/inquiry/delete",
+            "class": "Contacts_InquiryController",
+            "file": "application/modules/contacts/controllers/InquiryController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "contacts/internet/delete",
+            "class": "Contacts_InternetController",
+            "file": "application/modules/contacts/controllers/InternetController.php",
+            "implementation": "DEEC_Controller_MultiEntityAction",
+            "line": 395,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            }
+        },
+        {
+            "route": "contacts/phone/delete",
+            "class": "Contacts_PhoneController",
+            "file": "application/modules/contacts/controllers/PhoneController.php",
+            "implementation": "DEEC_Controller_MultiEntityAction",
+            "line": 395,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            }
+        },
+        {
+            "route": "contacts/tag/delete",
+            "class": "Contacts_TagController",
+            "file": "application/modules/contacts/controllers/TagController.php",
+            "implementation": "DEEC_Controller_MultiEntityAction",
+            "line": 395,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "Contacts_TagController"
+            }
+        },
+        {
+            "route": "default/comment/delete",
+            "class": "CommentController",
+            "file": "application/controllers/CommentController.php",
+            "implementation": "DEEC_Controller_MultiEntityAction",
+            "line": 395,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            }
+        },
+        {
+            "route": "default/media/delete",
+            "class": "MediaController",
+            "file": "application/controllers/MediaController.php",
+            "implementation": "MediaController",
+            "line": 329,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "ebay/account/delete",
+            "class": "Ebay_AccountController",
+            "file": "application/modules/ebay/controllers/AccountController.php",
+            "implementation": "Ebay_AccountController",
+            "line": 189,
+            "hooks": []
+        },
+        {
+            "route": "ebay/index/delete",
+            "class": "Ebay_IndexController",
+            "file": "application/modules/ebay/controllers/IndexController.php",
+            "implementation": "Ebay_IndexController",
+            "line": 319,
+            "hooks": []
+        },
+        {
+            "route": "ebay/listing/delete",
+            "class": "Ebay_ListingController",
+            "file": "application/modules/ebay/controllers/ListingController.php",
+            "implementation": "Ebay_ListingController",
+            "line": 237,
+            "hooks": []
+        },
+        {
+            "route": "ebay/log/delete",
+            "class": "Ebay_LogController",
+            "file": "application/modules/ebay/controllers/LogController.php",
+            "implementation": "Ebay_LogController",
+            "line": 246,
+            "hooks": []
+        },
+        {
+            "route": "ebay/order/delete",
+            "class": "Ebay_OrderController",
+            "file": "application/modules/ebay/controllers/OrderController.php",
+            "implementation": "Ebay_OrderController",
+            "line": 237,
+            "hooks": []
+        },
+        {
+            "route": "items/attribute/delete",
+            "class": "Items_AttributeController",
+            "file": "application/modules/items/controllers/AttributeController.php",
+            "implementation": "Items_AttributeController",
+            "line": 150,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "items/inventory/delete",
+            "class": "Items_InventoryController",
+            "file": "application/modules/items/controllers/InventoryController.php",
+            "implementation": "Items_InventoryController",
+            "line": 147,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "items/item/delete",
+            "class": "Items_ItemController",
+            "file": "application/modules/items/controllers/ItemController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "Items_ItemController"
+            }
+        },
+        {
+            "route": "items/itemlist/delete",
+            "class": "Items_ItemlistController",
+            "file": "application/modules/items/controllers/ItemlistController.php",
+            "implementation": "Items_ItemlistController",
+            "line": 191,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "items/ledger/delete",
+            "class": "Items_LedgerController",
+            "file": "application/modules/items/controllers/LedgerController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "Items_LedgerController"
+            }
+        },
+        {
+            "route": "items/option/delete",
+            "class": "Items_OptionController",
+            "file": "application/modules/items/controllers/OptionController.php",
+            "implementation": "Items_OptionController",
+            "line": 150,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "items/position/delete",
+            "class": "Items_PositionController",
+            "file": "application/modules/items/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "items/positionset/delete",
+            "class": "Items_PositionsetController",
+            "file": "application/modules/items/controllers/PositionsetController.php",
+            "implementation": "Items_PositionsetController",
+            "line": 192,
+            "hooks": []
+        },
+        {
+            "route": "items/pricerule/delete",
+            "class": "Items_PriceruleController",
+            "file": "application/modules/items/controllers/PriceruleController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "items/pricerulepos/delete",
+            "class": "Items_PriceruleposController",
+            "file": "application/modules/items/controllers/PriceruleposController.php",
+            "implementation": "Items_PriceruleposController",
+            "line": 141,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "items/stock/delete",
+            "class": "Items_StockController",
+            "file": "application/modules/items/controllers/StockController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "items/stockplanning/delete",
+            "class": "Items_StockplanningController",
+            "file": "application/modules/items/controllers/StockplanningController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "Items_StockplanningController"
+            }
+        },
+        {
+            "route": "items/tag/delete",
+            "class": "Items_TagController",
+            "file": "application/modules/items/controllers/TagController.php",
+            "implementation": "Items_TagController",
+            "line": 166,
+            "hooks": []
+        },
+        {
+            "route": "items/variant/delete",
+            "class": "Items_VariantController",
+            "file": "application/modules/items/controllers/VariantController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "processes/position/delete",
+            "class": "Processes_PositionController",
+            "file": "application/modules/processes/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "processes/positionset/delete",
+            "class": "Processes_PositionsetController",
+            "file": "application/modules/processes/controllers/PositionsetController.php",
+            "implementation": "Processes_PositionsetController",
+            "line": 200,
+            "hooks": []
+        },
+        {
+            "route": "processes/process/delete",
+            "class": "Processes_ProcessController",
+            "file": "application/modules/processes/controllers/ProcessController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "purchases/position/delete",
+            "class": "Purchases_PositionController",
+            "file": "application/modules/purchases/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "purchases/positionset/delete",
+            "class": "Purchases_PositionsetController",
+            "file": "application/modules/purchases/controllers/PositionsetController.php",
+            "implementation": "Purchases_PositionsetController",
+            "line": 200,
+            "hooks": []
+        },
+        {
+            "route": "purchases/purchaseorder/delete",
+            "class": "Purchases_PurchaseorderController",
+            "file": "application/modules/purchases/controllers/PurchaseorderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "purchases/quoterequest/delete",
+            "class": "Purchases_QuoterequestController",
+            "file": "application/modules/purchases/controllers/QuoterequestController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "sales/creditnote/delete",
+            "class": "Sales_CreditnoteController",
+            "file": "application/modules/sales/controllers/CreditnoteController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "sales/deliveryorder/delete",
+            "class": "Sales_DeliveryorderController",
+            "file": "application/modules/sales/controllers/DeliveryorderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "sales/invoice/delete",
+            "class": "Sales_InvoiceController",
+            "file": "application/modules/sales/controllers/InvoiceController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "sales/position/delete",
+            "class": "Sales_PositionController",
+            "file": "application/modules/sales/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "sales/positionset/delete",
+            "class": "Sales_PositionsetController",
+            "file": "application/modules/sales/controllers/PositionsetController.php",
+            "implementation": "Sales_PositionsetController",
+            "line": 201,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "sales/quote/delete",
+            "class": "Sales_QuoteController",
+            "file": "application/modules/sales/controllers/QuoteController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "sales/reminder/delete",
+            "class": "Sales_ReminderController",
+            "file": "application/modules/sales/controllers/ReminderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "sales/salesorder/delete",
+            "class": "Sales_SalesorderController",
+            "file": "application/modules/sales/controllers/SalesorderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "shops/account/delete",
+            "class": "Shops_AccountController",
+            "file": "application/modules/shops/controllers/AccountController.php",
+            "implementation": "Shops_AccountController",
+            "line": 191,
+            "hooks": []
+        },
+        {
+            "route": "shops/log/delete",
+            "class": "Shops_LogController",
+            "file": "application/modules/shops/controllers/LogController.php",
+            "implementation": "Shops_LogController",
+            "line": 200,
+            "hooks": []
+        },
+        {
+            "route": "shops/order/delete",
+            "class": "Shops_OrderController",
+            "file": "application/modules/shops/controllers/OrderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "statistics/customer/delete",
+            "class": "Statistics_CustomerController",
+            "file": "application/modules/statistics/controllers/CustomerController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "statistics/quote/delete",
+            "class": "Statistics_QuoteController",
+            "file": "application/modules/statistics/controllers/QuoteController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "statistics/reporting/delete",
+            "class": "Statistics_ReportingController",
+            "file": "application/modules/statistics/controllers/ReportingController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "statistics/turnover/delete",
+            "class": "Statistics_TurnoverController",
+            "file": "application/modules/statistics/controllers/TurnoverController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "tasks/position/delete",
+            "class": "Tasks_PositionController",
+            "file": "application/modules/tasks/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "tasks/task/delete",
+            "class": "Tasks_TaskController",
+            "file": "application/modules/tasks/controllers/TaskController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        }
+    ],
+    "methods": [
+        {
+            "class": "MediaController",
+            "method": "deleteAction",
+            "file": "application/controllers/MediaController.php",
+            "line": 329
+        },
+        {
+            "class": "Application_Controller_Action_Helper_Query",
+            "method": "getQueryDeleted",
+            "file": "application/controllers/helpers/Query.php",
+            "line": 118
+        },
+        {
+            "class": "Application_Model_DbTable_Comment",
+            "method": "deleteComment",
+            "file": "application/models/DbTable/Comment.php",
+            "line": 54
+        },
+        {
+            "class": "Application_Model_DbTable_Documentarchive",
+            "method": "getArchive",
+            "file": "application/models/DbTable/Documentarchive.php",
+            "line": 55
+        },
+        {
+            "class": "Application_Model_DbTable_Documentarchive",
+            "method": "archiveBytes",
+            "file": "application/models/DbTable/Documentarchive.php",
+            "line": 131
+        },
+        {
+            "class": "Application_Model_DbTable_Media",
+            "method": "deleteMedia",
+            "file": "application/models/DbTable/Media.php",
+            "line": 123
+        },
+        {
+            "class": "Application_Model_DbTable_Media",
+            "method": "deleteMediaByParentID",
+            "file": "application/models/DbTable/Media.php",
+            "line": 130
+        },
+        {
+            "class": "Application_Model_DbTable_Pageblock",
+            "method": "canDelete",
+            "file": "application/models/DbTable/Pageblock.php",
+            "line": 66
+        },
+        {
+            "class": "Application_Model_DbTable_Tagentity",
+            "method": "deleteForParents",
+            "file": "application/models/DbTable/Tagentity.php",
+            "line": 127
+        },
+        {
+            "class": "Application_Model_DbTable_Tagentity",
+            "method": "deleteTagEntity",
+            "file": "application/models/DbTable/Tagentity.php",
+            "line": 170
+        },
+        {
+            "class": "Admin_CategoryController",
+            "method": "canDeleteRow",
+            "file": "application/modules/admin/controllers/CategoryController.php",
+            "line": 184
+        },
+        {
+            "class": "Admin_CategoryController",
+            "method": "afterDelete",
+            "file": "application/modules/admin/controllers/CategoryController.php",
+            "line": 207
+        },
+        {
+            "class": "Admin_ExportController",
+            "method": "deleteAction",
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "line": 220
+        },
+        {
+            "class": "Admin_ExportController",
+            "method": "createZipArchiveFromFiles",
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "line": 325
+        },
+        {
+            "class": "Admin_ExportController",
+            "method": "createZipArchive",
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "line": 437
+        },
+        {
+            "class": "Admin_MenuController",
+            "method": "canDeleteRow",
+            "file": "application/modules/admin/controllers/MenuController.php",
+            "line": 46
+        },
+        {
+            "class": "Admin_MenuitemController",
+            "method": "canDeleteRow",
+            "file": "application/modules/admin/controllers/MenuitemController.php",
+            "line": 186
+        },
+        {
+            "class": "Admin_MenuitemController",
+            "method": "afterDelete",
+            "file": "application/modules/admin/controllers/MenuitemController.php",
+            "line": 191
+        },
+        {
+            "class": "Admin_PageController",
+            "method": "afterDelete",
+            "file": "application/modules/admin/controllers/PageController.php",
+            "line": 165
+        },
+        {
+            "class": "Admin_SlideController",
+            "method": "afterDelete",
+            "file": "application/modules/admin/controllers/SlideController.php",
+            "line": 35
+        },
+        {
+            "class": "Admin_SlideController",
+            "method": "deleteMedia",
+            "file": "application/modules/admin/controllers/SlideController.php",
+            "line": 60
+        },
+        {
+            "class": "Admin_TagController",
+            "method": "canDeleteRow",
+            "file": "application/modules/admin/controllers/TagController.php",
+            "line": 339
+        },
+        {
+            "class": "Admin_TagController",
+            "method": "afterDelete",
+            "file": "application/modules/admin/controllers/TagController.php",
+            "line": 370
+        },
+        {
+            "class": "Admin_UpdatesController",
+            "method": "cancelAction",
+            "file": "application/modules/admin/controllers/UpdatesController.php",
+            "line": 163
+        },
+        {
+            "class": "Admin_UserController",
+            "method": "canDeleteRow",
+            "file": "application/modules/admin/controllers/UserController.php",
+            "line": 100
+        },
+        {
+            "class": "Admin_UserController",
+            "method": "afterDelete",
+            "file": "application/modules/admin/controllers/UserController.php",
+            "line": 110
+        },
+        {
+            "class": "Admin_Model_DbTable_Category",
+            "method": "deleteCategory",
+            "file": "application/modules/admin/models/DbTable/Category.php",
+            "line": 108
+        },
+        {
+            "class": "Admin_Model_DbTable_Config",
+            "method": "deleteConfig",
+            "file": "application/modules/admin/models/DbTable/Config.php",
+            "line": 67
+        },
+        {
+            "class": "Admin_Model_DbTable_Country",
+            "method": "deleteCountry",
+            "file": "application/modules/admin/models/DbTable/Country.php",
+            "line": 55
+        },
+        {
+            "class": "Admin_Model_DbTable_Currency",
+            "method": "deleteCurrency",
+            "file": "application/modules/admin/models/DbTable/Currency.php",
+            "line": 60
+        },
+        {
+            "class": "Admin_Model_DbTable_Deliverytime",
+            "method": "deleteDeliverytime",
+            "file": "application/modules/admin/models/DbTable/Deliverytime.php",
+            "line": 56
+        },
+        {
+            "class": "Admin_Model_DbTable_Exchangerate",
+            "method": "deleteExchangerate",
+            "file": "application/modules/admin/models/DbTable/Exchangerate.php",
+            "line": 47
+        },
+        {
+            "class": "Admin_Model_DbTable_Filename",
+            "method": "deleteFilename",
+            "file": "application/modules/admin/models/DbTable/Filename.php",
+            "line": 60
+        },
+        {
+            "class": "Admin_Model_DbTable_Footer",
+            "method": "deleteFooter",
+            "file": "application/modules/admin/models/DbTable/Footer.php",
+            "line": 60
+        },
+        {
+            "class": "Admin_Model_DbTable_Increment",
+            "method": "deleteIncrement",
+            "file": "application/modules/admin/models/DbTable/Increment.php",
+            "line": 60
+        },
+        {
+            "class": "Admin_Model_DbTable_Language",
+            "method": "deleteLanguage",
+            "file": "application/modules/admin/models/DbTable/Language.php",
+            "line": 51
+        },
+        {
+            "class": "Admin_Model_DbTable_Manufacturer",
+            "method": "deleteManufacturer",
+            "file": "application/modules/admin/models/DbTable/Manufacturer.php",
+            "line": 56
+        },
+        {
+            "class": "Admin_Model_DbTable_Module",
+            "method": "deleteModule",
+            "file": "application/modules/admin/models/DbTable/Module.php",
+            "line": 55
+        },
+        {
+            "class": "Admin_Model_DbTable_Page",
+            "method": "deletePage",
+            "file": "application/modules/admin/models/DbTable/Page.php",
+            "line": 108
+        },
+        {
+            "class": "Admin_Model_DbTable_Paymentmethod",
+            "method": "deletePaymentmethod",
+            "file": "application/modules/admin/models/DbTable/Paymentmethod.php",
+            "line": 56
+        },
+        {
+            "class": "Admin_Model_DbTable_Shippingmethod",
+            "method": "deleteShippingmethod",
+            "file": "application/modules/admin/models/DbTable/Shippingmethod.php",
+            "line": 56
+        },
+        {
+            "class": "Admin_Model_DbTable_Shop",
+            "method": "deleteShop",
+            "file": "application/modules/admin/models/DbTable/Shop.php",
+            "line": 56
+        },
+        {
+            "class": "Admin_Model_DbTable_Slug",
+            "method": "deleteSlug",
+            "file": "application/modules/admin/models/DbTable/Slug.php",
+            "line": 241
+        },
+        {
+            "class": "Admin_Model_DbTable_Slug",
+            "method": "deleteSlugById",
+            "file": "application/modules/admin/models/DbTable/Slug.php",
+            "line": 258
+        },
+        {
+            "class": "Admin_Model_DbTable_Tag",
+            "method": "deleteTag",
+            "file": "application/modules/admin/models/DbTable/Tag.php",
+            "line": 87
+        },
+        {
+            "class": "Admin_Model_DbTable_Tagentity",
+            "method": "deleteTagentity",
+            "file": "application/modules/admin/models/DbTable/Tagentity.php",
+            "line": 99
+        },
+        {
+            "class": "Admin_Model_DbTable_Taxrate",
+            "method": "deleteTaxrate",
+            "file": "application/modules/admin/models/DbTable/Taxrate.php",
+            "line": 60
+        },
+        {
+            "class": "Admin_Model_DbTable_Template",
+            "method": "deleteTemplate",
+            "file": "application/modules/admin/models/DbTable/Template.php",
+            "line": 60
+        },
+        {
+            "class": "Admin_Model_DbTable_Textblock",
+            "method": "deleteTextblock",
+            "file": "application/modules/admin/models/DbTable/Textblock.php",
+            "line": 71
+        },
+        {
+            "class": "Admin_Model_DbTable_Uom",
+            "method": "canDelete",
+            "file": "application/modules/admin/models/DbTable/Uom.php",
+            "line": 22
+        },
+        {
+            "class": "Admin_Model_DbTable_Uom",
+            "method": "deleteUom",
+            "file": "application/modules/admin/models/DbTable/Uom.php",
+            "line": 73
+        },
+        {
+            "class": "Calendar_IndexController",
+            "method": "cancelAction",
+            "file": "application/modules/calendar/controllers/IndexController.php",
+            "line": 157
+        },
+        {
+            "class": "Calendar_IndexController",
+            "method": "deleteAction",
+            "file": "application/modules/calendar/controllers/IndexController.php",
+            "line": 256
+        },
+        {
+            "class": "Calendar_Model_DbTable_Event",
+            "method": "deleteEvent",
+            "file": "application/modules/calendar/models/DbTable/Event.php",
+            "line": 168
+        },
+        {
+            "class": "Calendar_Model_DbTable_Event",
+            "method": "removeParticipant",
+            "file": "application/modules/calendar/models/DbTable/Event.php",
+            "line": 315
+        },
+        {
+            "class": "Calendar_Model_DbTable_Event",
+            "method": "cancelEvent",
+            "file": "application/modules/calendar/models/DbTable/Event.php",
+            "line": 346
+        },
+        {
+            "class": "Campaigns_Model_DbTable_Campaignposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/campaigns/models/DbTable/Campaignposset.php",
+            "line": 75
+        },
+        {
+            "class": "Campaigns_Model_DbTable_Campaignposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/campaigns/models/DbTable/Campaignposset.php",
+            "line": 83
+        },
+        {
+            "class": "Contacts_AttachmentController",
+            "method": "deleteAction",
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "line": 246
+        },
+        {
+            "class": "Contacts_Model_DbTable_Contact",
+            "method": "deleteContact",
+            "file": "application/modules/contacts/models/DbTable/Contact.php",
+            "line": 145
+        },
+        {
+            "class": "Contacts_Model_DbTable_Contact",
+            "method": "canDelete",
+            "file": "application/modules/contacts/models/DbTable/Contact.php",
+            "line": 150
+        },
+        {
+            "class": "Contacts_Model_DbTable_Contact",
+            "method": "getDeleteBlockReason",
+            "file": "application/modules/contacts/models/DbTable/Contact.php",
+            "line": 155
+        },
+        {
+            "class": "Contacts_Model_DbTable_Contact",
+            "method": "getDeleteReferenceClientIds",
+            "file": "application/modules/contacts/models/DbTable/Contact.php",
+            "line": 182
+        },
+        {
+            "class": "Contacts_Model_DbTable_Contactperson",
+            "method": "deleteById",
+            "file": "application/modules/contacts/models/DbTable/Contactperson.php",
+            "line": 33
+        },
+        {
+            "class": "Contacts_Model_DbTable_Emailattachment",
+            "method": "deleteEmailattachment",
+            "file": "application/modules/contacts/models/DbTable/Emailattachment.php",
+            "line": 522
+        },
+        {
+            "class": "Contacts_Model_DbTable_Emailmessage",
+            "method": "deleteEmailmessage",
+            "file": "application/modules/contacts/models/DbTable/Emailmessage.php",
+            "line": 86
+        },
+        {
+            "class": "Contacts_Model_DbTable_Emailtracking",
+            "method": "deleteEmailtracking",
+            "file": "application/modules/contacts/models/DbTable/Emailtracking.php",
+            "line": 29
+        },
+        {
+            "class": "Contacts_Model_DbTable_Inquirytechnicalreview",
+            "method": "delete",
+            "file": "application/modules/contacts/models/DbTable/Inquirytechnicalreview.php",
+            "line": 39
+        },
+        {
+            "class": "Contacts_Model_DbTable_Tag",
+            "method": "removeFromContacts",
+            "file": "application/modules/contacts/models/DbTable/Tag.php",
+            "line": 44
+        },
+        {
+            "class": "Ebay_AccountController",
+            "method": "deleteAction",
+            "file": "application/modules/ebay/controllers/AccountController.php",
+            "line": 189
+        },
+        {
+            "class": "Ebay_IndexController",
+            "method": "deleteAction",
+            "file": "application/modules/ebay/controllers/IndexController.php",
+            "line": 319
+        },
+        {
+            "class": "Ebay_ListingController",
+            "method": "deleteAction",
+            "file": "application/modules/ebay/controllers/ListingController.php",
+            "line": 237
+        },
+        {
+            "class": "Ebay_LogController",
+            "method": "deleteAction",
+            "file": "application/modules/ebay/controllers/LogController.php",
+            "line": 246
+        },
+        {
+            "class": "Ebay_OrderController",
+            "method": "deleteAction",
+            "file": "application/modules/ebay/controllers/OrderController.php",
+            "line": 237
+        },
+        {
+            "class": "Ebay_Model_DbTable_Account",
+            "method": "deleteAccount",
+            "file": "application/modules/ebay/models/DbTable/Account.php",
+            "line": 82
+        },
+        {
+            "class": "Ebay_Model_DbTable_Listing",
+            "method": "deleteListing",
+            "file": "application/modules/ebay/models/DbTable/Listing.php",
+            "line": 74
+        },
+        {
+            "class": "Ebay_Model_DbTable_Listing",
+            "method": "deleteListingByItemID",
+            "file": "application/modules/ebay/models/DbTable/Listing.php",
+            "line": 81
+        },
+        {
+            "class": "Ebay_Model_DbTable_Order",
+            "method": "deleteEbayuser",
+            "file": "application/modules/ebay/models/DbTable/Order.php",
+            "line": 74
+        },
+        {
+            "class": "Items_AttributeController",
+            "method": "deleteAction",
+            "file": "application/modules/items/controllers/AttributeController.php",
+            "line": 150
+        },
+        {
+            "class": "Items_InventoryController",
+            "method": "deleteAction",
+            "file": "application/modules/items/controllers/InventoryController.php",
+            "line": 147
+        },
+        {
+            "class": "Items_ItemController",
+            "method": "afterDelete",
+            "file": "application/modules/items/controllers/ItemController.php",
+            "line": 326
+        },
+        {
+            "class": "Items_ItemlistController",
+            "method": "deleteAction",
+            "file": "application/modules/items/controllers/ItemlistController.php",
+            "line": 191
+        },
+        {
+            "class": "Items_LedgerController",
+            "method": "afterDelete",
+            "file": "application/modules/items/controllers/LedgerController.php",
+            "line": 292
+        },
+        {
+            "class": "Items_OptionController",
+            "method": "deleteAction",
+            "file": "application/modules/items/controllers/OptionController.php",
+            "line": 150
+        },
+        {
+            "class": "Items_PositionsetController",
+            "method": "deleteAction",
+            "file": "application/modules/items/controllers/PositionsetController.php",
+            "line": 192
+        },
+        {
+            "class": "Items_PriceruleposController",
+            "method": "deleteAction",
+            "file": "application/modules/items/controllers/PriceruleposController.php",
+            "line": 141
+        },
+        {
+            "class": "Items_StockplanningController",
+            "method": "afterDelete",
+            "file": "application/modules/items/controllers/StockplanningController.php",
+            "line": 118
+        },
+        {
+            "class": "Items_TagController",
+            "method": "deleteAction",
+            "file": "application/modules/items/controllers/TagController.php",
+            "line": 166
+        },
+        {
+            "class": "Items_Model_DbTable_Inventory",
+            "method": "deleteInventory",
+            "file": "application/modules/items/models/DbTable/Inventory.php",
+            "line": 112
+        },
+        {
+            "class": "Items_Model_DbTable_Item",
+            "method": "canDelete",
+            "file": "application/modules/items/models/DbTable/Item.php",
+            "line": 130
+        },
+        {
+            "class": "Items_Model_DbTable_Item",
+            "method": "deleteItem",
+            "file": "application/modules/items/models/DbTable/Item.php",
+            "line": 146
+        },
+        {
+            "class": "Items_Model_DbTable_Itematrset",
+            "method": "deletePositionSet",
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 75
+        },
+        {
+            "class": "Items_Model_DbTable_Itematrset",
+            "method": "deletePositionSets",
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 83
+        },
+        {
+            "class": "Items_Model_DbTable_Itematrset",
+            "method": "deletePositionSetsByItemID",
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 94
+        },
+        {
+            "class": "Items_Model_DbTable_Itemlist",
+            "method": "deleteItemlist",
+            "file": "application/modules/items/models/DbTable/Itemlist.php",
+            "line": 87
+        },
+        {
+            "class": "Items_Model_DbTable_Itemoptset",
+            "method": "deletePositionSet",
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 75
+        },
+        {
+            "class": "Items_Model_DbTable_Itemoptset",
+            "method": "deletePositionSets",
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 83
+        },
+        {
+            "class": "Items_Model_DbTable_Itemoptset",
+            "method": "deletePositionSetsByItemID",
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 94
+        },
+        {
+            "class": "Items_Model_DbTable_Itemvariantopt",
+            "method": "deleteOption",
+            "file": "application/modules/items/models/DbTable/Itemvariantopt.php",
+            "line": 60
+        },
+        {
+            "class": "Items_Model_DbTable_Pricerule",
+            "method": "deletePricerule",
+            "file": "application/modules/items/models/DbTable/Pricerule.php",
+            "line": 93
+        },
+        {
+            "class": "Items_Model_DbTable_Stockplanning",
+            "method": "canDelete",
+            "file": "application/modules/items/models/DbTable/Stockplanning.php",
+            "line": 72
+        },
+        {
+            "class": "Items_Model_DbTable_Technicalrevision",
+            "method": "delete",
+            "file": "application/modules/items/models/DbTable/Technicalrevision.php",
+            "line": 11
+        },
+        {
+            "class": "Items_Model_DbTable_Technicalrevision",
+            "method": "canDelete",
+            "file": "application/modules/items/models/DbTable/Technicalrevision.php",
+            "line": 12
+        },
+        {
+            "class": "Items_Service_Stock",
+            "method": "revert",
+            "file": "application/modules/items/services/Stock.php",
+            "line": 42
+        },
+        {
+            "class": "Items_Service_StockPlanning",
+            "method": "revertFulfillment",
+            "file": "application/modules/items/services/StockPlanning.php",
+            "line": 250
+        },
+        {
+            "class": "Processes_PositionsetController",
+            "method": "deleteAction",
+            "file": "application/modules/processes/controllers/PositionsetController.php",
+            "line": 200
+        },
+        {
+            "class": "Processes_Model_DbTable_Processposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/processes/models/DbTable/Processposset.php",
+            "line": 75
+        },
+        {
+            "class": "Processes_Model_DbTable_Processposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/processes/models/DbTable/Processposset.php",
+            "line": 83
+        },
+        {
+            "class": "Purchases_PositionsetController",
+            "method": "deleteAction",
+            "file": "application/modules/purchases/controllers/PositionsetController.php",
+            "line": 200
+        },
+        {
+            "class": "Purchases_Model_DbTable_Purchaseorderposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/purchases/models/DbTable/Purchaseorderposset.php",
+            "line": 75
+        },
+        {
+            "class": "Purchases_Model_DbTable_Purchaseorderposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/purchases/models/DbTable/Purchaseorderposset.php",
+            "line": 83
+        },
+        {
+            "class": "Purchases_Model_DbTable_Quoterequestposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/purchases/models/DbTable/Quoterequestposset.php",
+            "line": 75
+        },
+        {
+            "class": "Purchases_Model_DbTable_Quoterequestposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/purchases/models/DbTable/Quoterequestposset.php",
+            "line": 83
+        },
+        {
+            "class": "Sales_InvoiceController",
+            "method": "sendXRechnungArchive",
+            "file": "application/modules/sales/controllers/InvoiceController.php",
+            "line": 232
+        },
+        {
+            "class": "Sales_PositionsetController",
+            "method": "deleteAction",
+            "file": "application/modules/sales/controllers/PositionsetController.php",
+            "line": 201
+        },
+        {
+            "class": "Sales_Model_DbTable_Creditnoteposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/sales/models/DbTable/Creditnoteposset.php",
+            "line": 75
+        },
+        {
+            "class": "Sales_Model_DbTable_Creditnoteposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/sales/models/DbTable/Creditnoteposset.php",
+            "line": 83
+        },
+        {
+            "class": "Sales_Model_DbTable_Deliveryorderposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/sales/models/DbTable/Deliveryorderposset.php",
+            "line": 75
+        },
+        {
+            "class": "Sales_Model_DbTable_Deliveryorderposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/sales/models/DbTable/Deliveryorderposset.php",
+            "line": 83
+        },
+        {
+            "class": "Sales_Model_DbTable_Invoiceposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/sales/models/DbTable/Invoiceposset.php",
+            "line": 75
+        },
+        {
+            "class": "Sales_Model_DbTable_Invoiceposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/sales/models/DbTable/Invoiceposset.php",
+            "line": 83
+        },
+        {
+            "class": "Sales_Model_DbTable_Quoteposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/sales/models/DbTable/Quoteposset.php",
+            "line": 75
+        },
+        {
+            "class": "Sales_Model_DbTable_Quoteposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/sales/models/DbTable/Quoteposset.php",
+            "line": 83
+        },
+        {
+            "class": "Sales_Model_DbTable_Reminderposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/sales/models/DbTable/Reminderposset.php",
+            "line": 75
+        },
+        {
+            "class": "Sales_Model_DbTable_Reminderposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/sales/models/DbTable/Reminderposset.php",
+            "line": 83
+        },
+        {
+            "class": "Sales_Model_DbTable_Salesorderposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/sales/models/DbTable/Salesorderposset.php",
+            "line": 75
+        },
+        {
+            "class": "Sales_Model_DbTable_Salesorderposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/sales/models/DbTable/Salesorderposset.php",
+            "line": 83
+        },
+        {
+            "class": "Shops_AccountController",
+            "method": "deleteAction",
+            "file": "application/modules/shops/controllers/AccountController.php",
+            "line": 191
+        },
+        {
+            "class": "Shops_CartController",
+            "method": "removeAction",
+            "file": "application/modules/shops/controllers/CartController.php",
+            "line": 67
+        },
+        {
+            "class": "Shops_InquiryController",
+            "method": "removeUncommittedQuotePdf",
+            "file": "application/modules/shops/controllers/InquiryController.php",
+            "line": 1206
+        },
+        {
+            "class": "Shops_LogController",
+            "method": "deleteAction",
+            "file": "application/modules/shops/controllers/LogController.php",
+            "line": 200
+        },
+        {
+            "class": "Shops_Model_DbTable_Account",
+            "method": "deleteAccount",
+            "file": "application/modules/shops/models/DbTable/Account.php",
+            "line": 73
+        },
+        {
+            "class": "Shops_Model_DbTable_Order",
+            "method": "deleteOrder",
+            "file": "application/modules/shops/models/DbTable/Order.php",
+            "line": 207
+        },
+        {
+            "class": "Shops_Model_ShoppingCart",
+            "method": "removeItem",
+            "file": "application/modules/shops/models/ShoppingCart.php",
+            "line": 121
+        },
+        {
+            "class": "Shops_Model_ShoppingCart",
+            "method": "clearCart",
+            "file": "application/modules/shops/models/ShoppingCart.php",
+            "line": 147
+        },
+        {
+            "class": "Statistics_Model_DbTable_Archive",
+            "method": "getArchive",
+            "file": "application/modules/statistics/models/DbTable/Archive.php",
+            "line": 8
+        },
+        {
+            "class": "Statistics_Model_DbTable_Archive",
+            "method": "addArchive",
+            "file": "application/modules/statistics/models/DbTable/Archive.php",
+            "line": 18
+        },
+        {
+            "class": "Statistics_Model_DbTable_Archive",
+            "method": "updateArchive",
+            "file": "application/modules/statistics/models/DbTable/Archive.php",
+            "line": 28
+        },
+        {
+            "class": "Statistics_Model_DbTable_Archive",
+            "method": "deleteArchive",
+            "file": "application/modules/statistics/models/DbTable/Archive.php",
+            "line": 39
+        },
+        {
+            "class": "Tasks_Model_DbTable_Taskposset",
+            "method": "deletePositionSet",
+            "file": "application/modules/tasks/models/DbTable/Taskposset.php",
+            "line": 75
+        },
+        {
+            "class": "Tasks_Model_DbTable_Taskposset",
+            "method": "deletePositionSets",
+            "file": "application/modules/tasks/models/DbTable/Taskposset.php",
+            "line": 83
+        },
+        {
+            "class": "Zend_View_Helper_Media",
+            "method": "deleteUrl",
+            "file": "application/views/helpers/Media.php",
+            "line": 178
+        },
+        {
+            "class": "Zend_View_Helper_MultiForm",
+            "method": "renderDeleteButton",
+            "file": "application/views/helpers/MultiForm.php",
+            "line": 175
+        },
+        {
+            "class": "Zend_View_Helper_Toolbar",
+            "method": "isCancellableView",
+            "file": "application/views/helpers/Toolbar.php",
+            "line": 517
+        },
+        {
+            "class": "DEEC_AddressBatch",
+            "method": "archive",
+            "file": "library/DEEC/AddressBatch.php",
+            "line": 78
+        },
+        {
+            "class": "DEEC_Controller_Action",
+            "method": "deleteAction",
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 803
+        },
+        {
+            "class": "DEEC_Controller_Action",
+            "method": "canDeleteRow",
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 865
+        },
+        {
+            "class": "DEEC_Controller_Action",
+            "method": "afterDelete",
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 870
+        },
+        {
+            "class": "DEEC_Controller_Action",
+            "method": "getDeleteNotAllowedMessage",
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 874
+        },
+        {
+            "class": "DEEC_Controller_Action",
+            "method": "getDeleteHasChildrenMessage",
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 881
+        },
+        {
+            "class": "DEEC_Controller_Action",
+            "method": "getDeleteIds",
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 886
+        },
+        {
+            "class": "DEEC_Controller_Action",
+            "method": "cancelAction",
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 942
+        },
+        {
+            "class": "DEEC_Controller_Action",
+            "method": "getCancelledState",
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 974
+        },
+        {
+            "class": "DEEC_Controller_DocumentAction",
+            "method": "assertPdfDocumentArchived",
+            "file": "library/DEEC/Controller/DocumentAction.php",
+            "line": 494
+        },
+        {
+            "class": "DEEC_Controller_DocumentAction",
+            "method": "canDeleteRow",
+            "file": "library/DEEC/Controller/DocumentAction.php",
+            "line": 603
+        },
+        {
+            "class": "DEEC_Controller_DocumentAction",
+            "method": "cancelAction",
+            "file": "library/DEEC/Controller/DocumentAction.php",
+            "line": 608
+        },
+        {
+            "class": "DEEC_Controller_MultiEntityAction",
+            "method": "canDeleteRow",
+            "file": "library/DEEC/Controller/MultiEntityAction.php",
+            "line": 355
+        },
+        {
+            "class": "DEEC_Controller_MultiEntityAction",
+            "method": "deleteAction",
+            "file": "library/DEEC/Controller/MultiEntityAction.php",
+            "line": 395
+        },
+        {
+            "class": "DEEC_Controller_PositionAction",
+            "method": "deleteAction",
+            "file": "library/DEEC/Controller/PositionAction.php",
+            "line": 1153
+        },
+        {
+            "class": "DEEC_DocumentRecovery",
+            "method": "customerArchiveAttestation",
+            "file": "library/DEEC/DocumentRecovery.php",
+            "line": 295
+        },
+        {
+            "class": "DEEC_Feedback",
+            "method": "removeEmailBlock",
+            "file": "library/DEEC/Feedback.php",
+            "line": 171
+        },
+        {
+            "class": "DEEC_Feedback",
+            "method": "deleteRequest",
+            "file": "library/DEEC/Feedback.php",
+            "line": 204
+        },
+        {
+            "class": "DEEC_Filter",
+            "method": "removeEmptyHeadings",
+            "file": "library/DEEC/Filter.php",
+            "line": 214
+        },
+        {
+            "class": "DEEC_List",
+            "method": "isCancellable",
+            "file": "library/DEEC/List.php",
+            "line": 264
+        },
+        {
+            "class": "DEEC_Model_DbTable_Entity",
+            "method": "canDelete",
+            "file": "library/DEEC/Model/DbTable/Entity.php",
+            "line": 432
+        },
+        {
+            "class": "DEEC_Model_DbTable_Entity",
+            "method": "deleteById",
+            "file": "library/DEEC/Model/DbTable/Entity.php",
+            "line": 437
+        },
+        {
+            "class": "DEEC_Model_DbTable_Entity",
+            "method": "deleteByIds",
+            "file": "library/DEEC/Model/DbTable/Entity.php",
+            "line": 442
+        },
+        {
+            "class": "DEEC_Model_DbTable_Position",
+            "method": "deletePosition",
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 239
+        },
+        {
+            "class": "DEEC_Model_DbTable_Position",
+            "method": "deletePositions",
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 244
+        },
+        {
+            "class": "DEEC_Model_DbTable_Position",
+            "method": "deletePositionsByParentId",
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 300
+        },
+        {
+            "class": "DEEC_Query",
+            "method": "getQueryDeleted",
+            "file": "library/DEEC/Query.php",
+            "line": 140
+        }
+    ],
+    "mutation_candidates": [
+        {
+            "file": "application/controllers/MediaController.php",
+            "line": 120,
+            "code": "register_shutdown_function(static function () use ($download): void { if (is_file($download['path'])) unlink($download['path']); });"
+        },
+        {
+            "file": "application/controllers/MediaController.php",
+            "line": 142,
+            "code": "if ($download && is_file($download['path'])) unlink($download['path']);"
+        },
+        {
+            "file": "application/controllers/MediaController.php",
+            "line": 369,
+            "code": "unlink($filePath);"
+        },
+        {
+            "file": "application/controllers/MediaController.php",
+            "line": 374,
+            "code": "$mediaModel->deleteMedia($id);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 167,
+            "code": "$mainModel->deleteById($id);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 177,
+            "code": "$positionsDb->deleteById((int)$position['id']);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 183,
+            "code": "$ebayListingDb->deleteListingByItemID($id);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 196,
+            "code": "$ledgerDb->deleteLedger($ledger->id);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 204,
+            "code": "$addressDb->deleteById((int)$address['id']);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 209,
+            "code": "$phoneDb->deleteById((int)$phone['id']);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 214,
+            "code": "$emailDb->deleteById((int)$email['id']);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 219,
+            "code": "$internetDb->deleteById((int)$internet['id']);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 224,
+            "code": "$bankaccountDb->deleteById((int)$bankaccount['id']);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 229,
+            "code": "$contactpersonDb->deleteById((int)$contactperson['id']);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 236,
+            "code": "$commentDb->deleteComment((int)$comment['id']);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 242,
+            "code": "$tagModel->deleteTags('contacts', 'contact', $id);"
+        },
+        {
+            "file": "application/controllers/TrashController.php",
+            "line": 250,
+            "code": "$permissionDb->deleteById("
+        },
+        {
+            "file": "application/controllers/helpers/Email.php",
+            "line": 371,
+            "code": "$feedback['service']->deleteRequest($feedback['request']);"
+        },
+        {
+            "file": "application/models/DbTable/Comment.php",
+            "line": 57,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/models/DbTable/Media.php",
+            "line": 126,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/models/DbTable/Media.php",
+            "line": 133,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/models/DbTable/Tagentity.php",
+            "line": 136,
+            "code": "$this->prepareUpdateData(['deleted' => 1]),"
+        },
+        {
+            "file": "application/models/DbTable/Tagentity.php",
+            "line": 172,
+            "code": "$this->updateById((int)$id, array('deleted' => 1));"
+        },
+        {
+            "file": "application/modules/admin/controllers/CategoryController.php",
+            "line": 211,
+            "code": "$slugDb->deleteSlug('shops', 'category', (int)$row['shopid'], $id);"
+        },
+        {
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "line": 239,
+            "code": "if (unlink($filePath.$exportedFiles[$id]['name'])) {"
+        },
+        {
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "line": 347,
+            "code": "unlink($fullPath);"
+        },
+        {
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "line": 451,
+            "code": "unlink($filePath.$fileName);"
+        },
+        {
+            "file": "application/modules/admin/controllers/MenuitemController.php",
+            "line": 200,
+            "code": "$slugDb->deleteSlug('shops', 'menuitem', $shopId, $id);"
+        },
+        {
+            "file": "application/modules/admin/controllers/PageController.php",
+            "line": 172,
+            "code": "$slugDb->deleteSlug('shops', 'page', (int)$row['shopid'], $id);"
+        },
+        {
+            "file": "application/modules/admin/controllers/SlideController.php",
+            "line": 37,
+            "code": "$this->deleteMedia($id);"
+        },
+        {
+            "file": "application/modules/admin/controllers/SlideController.php",
+            "line": 63,
+            "code": "$mediaDb->deleteMediaByParentID($slideId, 'shops', 'slide');"
+        },
+        {
+            "file": "application/modules/admin/controllers/TagController.php",
+            "line": 377,
+            "code": "$slugDb->deleteSlug('shops', 'tag', (int)$row['shopid'], $id);"
+        },
+        {
+            "file": "application/modules/admin/controllers/UserController.php",
+            "line": 119,
+            "code": "$permissionDb->deleteById("
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Category.php",
+            "line": 111,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Config.php",
+            "line": 70,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Country.php",
+            "line": 57,
+            "code": "$this->delete($this->getEntityWhere((int)$id));"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Currency.php",
+            "line": 63,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Deliverytime.php",
+            "line": 59,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Exchangerate.php",
+            "line": 50,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Filename.php",
+            "line": 63,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Footer.php",
+            "line": 63,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Increment.php",
+            "line": 63,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Language.php",
+            "line": 54,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Manufacturer.php",
+            "line": 59,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Module.php",
+            "line": 58,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Page.php",
+            "line": 111,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Paymentmethod.php",
+            "line": 59,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Shippingmethod.php",
+            "line": 59,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Shop.php",
+            "line": 59,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Slug.php",
+            "line": 199,
+            "code": "$this->deleteSlugById((int)$existing['id']);"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Slug.php",
+            "line": 255,
+            "code": "$this->update(array('deleted' => 1), $where);"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Slug.php",
+            "line": 261,
+            "code": "'deleted' => 1,"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Slugredirect.php",
+            "line": 131,
+            "code": "'deleted' => 1,"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Tag.php",
+            "line": 90,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Tagentity.php",
+            "line": 102,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Taxrate.php",
+            "line": 63,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Template.php",
+            "line": 63,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Textblock.php",
+            "line": 74,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Uom.php",
+            "line": 76,
+            "code": "$data['deleted'] = 1;"
+        },
+        {
+            "file": "application/modules/calendar/controllers/IndexController.php",
+            "line": 262,
+            "code": "$this->events->deleteEvent($this->id());"
+        },
+        {
+            "file": "application/modules/calendar/models/DbTable/Event.php",
+            "line": 172,
+            "code": "$this->update(['deleted' => 1, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->actor], $this->ownedWhere($id));"
+        },
+        {
+            "file": "application/modules/calendar/models/Invitation.php",
+            "line": 72,
+            "code": "} finally { unlink($path); }"
+        },
+        {
+            "file": "application/modules/calendar/models/Invitation.php",
+            "line": 76,
+            "code": "} catch (Throwable $e) { $db->rollBack(); foreach ($createdPaths as $path) if (is_file($path) && !is_link($path)) unlink($path); throw $e; }"
+        },
+        {
+            "file": "application/modules/campaigns/models/DbTable/Campaignposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/campaigns/models/DbTable/Campaignposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "line": 88,
+            "code": "unlink($path);"
+        },
+        {
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "line": 102,
+            "code": "unlink($path);"
+        },
+        {
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "line": 113,
+            "code": "foreach(new FilesystemIterator($staging) as $file) unlink($file->getPathname());"
+        },
+        {
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "line": 114,
+            "code": "rmdir($staging);"
+        },
+        {
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "line": 262,
+            "code": "foreach(array_unique($ids) as $id) $db->deleteEmailattachment($id);"
+        },
+        {
+            "file": "application/modules/contacts/controllers/ContactController.php",
+            "line": 668,
+            "code": "if ($file && is_file($file)) unlink($file);"
+        },
+        {
+            "file": "application/modules/contacts/controllers/ContactController.php",
+            "line": 1163,
+            "code": "if (isset($session->file) && is_file((string)$session->file)) unlink((string)$session->file);"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Contact.php",
+            "line": 147,
+            "code": "$this->deleteById((int)$id);"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Contactperson.php",
+            "line": 39,
+            "code": "$emailDb->deleteById((int)$email['id']);"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailattachment.php",
+            "line": 477,
+            "code": "unlink($archive);"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailattachment.php",
+            "line": 492,
+            "code": "unlink($archive);"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailattachment.php",
+            "line": 528,
+            "code": "$this->update(['deleted' => 1], $this->attachmentWhere($attachment));"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailattachment.php",
+            "line": 532,
+            "code": "if(count($references) === 0 && is_file($path) && !unlink($path)) throw new RuntimeException('Attachment could not be deleted');"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailmessage.php",
+            "line": 89,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailmessageattachment.php",
+            "line": 37,
+            "code": "fclose($output); if ($input) fclose($input); unlink($target); throw $exception;"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailmessageattachment.php",
+            "line": 41,
+            "code": "if (filesize($target) !== $size || !hash_equals($hash, hash_file('sha256', $target))) { unlink($target); throw new RuntimeException('Email attachment copy verification failed'); }"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailmessageattachment.php",
+            "line": 50,
+            "code": "catch (Throwable $exception) { unlink($target); throw $exception; }"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailtracking.php",
+            "line": 32,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Tag.php",
+            "line": 54,
+            "code": "$this->deleteForParents("
+        },
+        {
+            "file": "application/modules/ebay/controllers/AccountController.php",
+            "line": 197,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/ebay/controllers/IndexController.php",
+            "line": 327,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/ebay/controllers/ListingController.php",
+            "line": 245,
+            "code": "$item->deleteListing($id);"
+        },
+        {
+            "file": "application/modules/ebay/controllers/LogController.php",
+            "line": 254,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/ebay/controllers/OrderController.php",
+            "line": 245,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/ebay/models/DbTable/Account.php",
+            "line": 87,
+            "code": "$this->delete($where);"
+        },
+        {
+            "file": "application/modules/ebay/models/DbTable/Listing.php",
+            "line": 77,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/modules/ebay/models/DbTable/Listing.php",
+            "line": 84,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/modules/ebay/models/DbTable/Order.php",
+            "line": 79,
+            "code": "$this->delete($where);"
+        },
+        {
+            "file": "application/modules/items/controllers/AttributeController.php",
+            "line": 158,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/items/controllers/InventoryController.php",
+            "line": 155,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/items/controllers/ItemController.php",
+            "line": 664,
+            "code": "$ebayListingDb->deleteListingByItemID($item['id']);"
+        },
+        {
+            "file": "application/modules/items/controllers/ItemController.php",
+            "line": 667,
+            "code": "$ebayListingDb->deleteListingByItemID($item['id']);"
+        },
+        {
+            "file": "application/modules/items/controllers/ItemController.php",
+            "line": 713,
+            "code": "$itemMedia->deleteMediaByParentID($item['id'], 'items', 'item');"
+        },
+        {
+            "file": "application/modules/items/controllers/ItemController.php",
+            "line": 788,
+            "code": "$ebayListingDb->deleteListingByItemID($itemid);"
+        },
+        {
+            "file": "application/modules/items/controllers/ItemlistController.php",
+            "line": 199,
+            "code": "$itemlist->deleteItemlist($id);"
+        },
+        {
+            "file": "application/modules/items/controllers/OptionController.php",
+            "line": 158,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/items/controllers/OptionController.php",
+            "line": 314,
+            "code": "$itemOptionSet->deletePositionSetsByItemID($itemid);"
+        },
+        {
+            "file": "application/modules/items/controllers/OptionController.php",
+            "line": 332,
+            "code": "$itemOption->deletePositionsByParentId("
+        },
+        {
+            "file": "application/modules/items/controllers/PositionsetController.php",
+            "line": 212,
+            "code": "$positionDb->deletePosition($position->id);"
+        },
+        {
+            "file": "application/modules/items/controllers/PositionsetController.php",
+            "line": 217,
+            "code": "$positionSetDb->deletePositionSet($data['id']);"
+        },
+        {
+            "file": "application/modules/items/controllers/PriceruleposController.php",
+            "line": 167,
+            "code": "$db->deletePosition($id, false);"
+        },
+        {
+            "file": "application/modules/items/controllers/TagController.php",
+            "line": 184,
+            "code": "$tagEntityDb->deleteTagEntity($id);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Inventory.php",
+            "line": 115,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Item.php",
+            "line": 149,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematr.php",
+            "line": 109,
+            "code": "$this->delete($where);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematr.php",
+            "line": 111,
+            "code": "$this->update(['deleted' => 1], $where);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematr.php",
+            "line": 112,
+            "code": "$setDb->deletePositionSetsByItemID($itemId);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 99,
+            "code": "$this->delete($where);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemlist.php",
+            "line": 90,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 99,
+            "code": "$this->delete($where);"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemvariantopt.php",
+            "line": 77,
+            "code": "$this->deleteById("
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Pricerule.php",
+            "line": 96,
+            "code": "$data = array('deleted' => 1);"
+        },
+        {
+            "file": "application/modules/items/services/Variant.php",
+            "line": 142,
+            "code": "$this->_variantOptionDb->deleteOption("
+        },
+        {
+            "file": "application/modules/processes/controllers/PositionsetController.php",
+            "line": 230,
+            "code": "$positionDb->deletePosition($position->id, false);"
+        },
+        {
+            "file": "application/modules/processes/controllers/PositionsetController.php",
+            "line": 235,
+            "code": "$positionSetDb->deletePositionSet($data['id']);"
+        },
+        {
+            "file": "application/modules/processes/models/DbTable/Processposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/processes/models/DbTable/Processposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/purchases/controllers/PositionsetController.php",
+            "line": 230,
+            "code": "$positionDb->deletePosition($position->id, false);"
+        },
+        {
+            "file": "application/modules/purchases/controllers/PositionsetController.php",
+            "line": 235,
+            "code": "$positionSetDb->deletePositionSet($data['id']);"
+        },
+        {
+            "file": "application/modules/purchases/models/DbTable/Purchaseorderposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/purchases/models/DbTable/Purchaseorderposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/purchases/models/DbTable/Quoterequestposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/purchases/models/DbTable/Quoterequestposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/controllers/PositionsetController.php",
+            "line": 231,
+            "code": "$positionDb->deletePosition($position->id, false);"
+        },
+        {
+            "file": "application/modules/sales/controllers/PositionsetController.php",
+            "line": 236,
+            "code": "$positionSetDb->deletePositionSet($data['id']);"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Creditnoteposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Creditnoteposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Deliveryorderposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Deliveryorderposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Invoiceposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Invoiceposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Quoteposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Quoteposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Reminderposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Reminderposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Salesorderposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Salesorderposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/shops/controllers/AccountController.php",
+            "line": 199,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/shops/controllers/LogController.php",
+            "line": 208,
+            "code": "$item->deleteItem($id);"
+        },
+        {
+            "file": "application/modules/shops/models/DbTable/Account.php",
+            "line": 78,
+            "code": "$this->delete($where);"
+        },
+        {
+            "file": "application/modules/shops/models/DbTable/Order.php",
+            "line": 212,
+            "code": "$this->delete($where);"
+        },
+        {
+            "file": "application/modules/statistics/controllers/TurnoverController.php",
+            "line": 357,
+            "code": "unlink($file);"
+        },
+        {
+            "file": "application/modules/statistics/models/DbTable/Archive.php",
+            "line": 41,
+            "code": "$this->delete('id =' . (int)$id);"
+        },
+        {
+            "file": "application/modules/tasks/models/DbTable/Taskposset.php",
+            "line": 78,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/modules/tasks/models/DbTable/Taskposset.php",
+            "line": 86,
+            "code": "'deleted' => 1"
+        },
+        {
+            "file": "application/views/helpers/Media.php",
+            "line": 77,
+            "code": "'data-url' => $this->deleteUrl($v, $parentId, $file, $path),"
+        },
+        {
+            "file": "library/DEEC/Address.php",
+            "line": 320,
+            "code": "} finally { if (is_file($file)) unlink($file); }"
+        },
+        {
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 845,
+            "code": "$db->deleteById((int)$id);"
+        },
+        {
+            "file": "library/DEEC/Controller/MultiEntityAction.php",
+            "line": 432,
+            "code": "$db->deleteById($id);"
+        },
+        {
+            "file": "library/DEEC/Controller/PositionAction.php",
+            "line": 1182,
+            "code": "$this->getPositionDb()->deletePositions($ids, false);"
+        },
+        {
+            "file": "library/DEEC/DocumentArchive.php",
+            "line": 246,
+            "code": "} finally { if (is_file($temp)) unlink($temp); }"
+        },
+        {
+            "file": "library/DEEC/DocumentArchive.php",
+            "line": 287,
+            "code": "} finally { if (is_file($temp)) unlink($temp); }"
+        },
+        {
+            "file": "library/DEEC/DocumentArchive.php",
+            "line": 300,
+            "code": "if (!unlink($path)) throw new RuntimeException('Uncommitted archive file could not be removed');"
+        },
+        {
+            "file": "library/DEEC/DocumentRecovery.php",
+            "line": 64,
+            "code": "} finally { unlink($temp); }"
+        },
+        {
+            "file": "library/DEEC/DocumentRecovery.php",
+            "line": 275,
+            "code": "} finally { if (is_file($temp)) unlink($temp); }"
+        },
+        {
+            "file": "library/DEEC/Email.php",
+            "line": 422,
+            "code": "fclose($output); if ($input) fclose($input); unlink($target); throw $exception;"
+        },
+        {
+            "file": "library/DEEC/Email.php",
+            "line": 426,
+            "code": "if (filesize($target) !== $size || !hash_equals($sha, hash_file('sha256', $target))) { unlink($target); throw new RuntimeException('Email attachment copy verification failed'); }"
+        },
+        {
+            "file": "library/DEEC/Email.php",
+            "line": 431,
+            "code": "if (!$insert) { unlink($target); throw new RuntimeException('Email attachment copy metadata could not be prepared'); }"
+        },
+        {
+            "file": "library/DEEC/Email.php",
+            "line": 434,
+            "code": "catch (Throwable $exception) { $insert->close(); unlink($target); throw $exception; }"
+        },
+        {
+            "file": "library/DEEC/Export/Gobd.php",
+            "line": 92,
+            "code": "foreach (new FilesystemIterator($stage) as $file) if (!$file->isDir() || $file->isLink()) unlink($file->getPathname());"
+        },
+        {
+            "file": "library/DEEC/Export/Gobd.php",
+            "line": 93,
+            "code": "rmdir($stage);"
+        },
+        {
+            "file": "library/DEEC/Export/Xlsx.php",
+            "line": 67,
+            "code": "unlink($file);"
+        },
+        {
+            "file": "library/DEEC/Feedback.php",
+            "line": 210,
+            "code": "$db->deleteById((int)$feedback['id']);"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Entity.php",
+            "line": 439,
+            "code": "$this->deleteByIds([$id]);"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 241,
+            "code": "$this->deletePositions([$id], $transaction);"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 287,
+            "code": "$this->deleteByIds($deleteIds);"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 313,
+            "code": "$this->deletePositions($ids);"
+        },
+        {
+            "file": "library/DEEC/Pdf.php",
+            "line": 761,
+            "code": "if (is_file($tempFile)) unlink($tempFile);"
+        },
+        {
+            "file": "library/DEEC/Sns.php",
+            "line": 103,
+            "code": "if ($download && is_file($download['path'])) unlink($download['path']);"
+        },
+        {
+            "file": "library/DEEC/UpdateDatabase.php",
+            "line": 105,
+            "code": "public function finish(): void { $this->db->delete(self::TABLE, ['id = ?' => 'maintenance']); }"
+        },
+        {
+            "file": "library/DEEC/UpdateMaintenance.php",
+            "line": 165,
+            "code": "foreach ([$name, $renamed] as $file) if (self::present($file)) unlink($file);"
+        },
+        {
+            "file": "library/DEEC/UpdateMaintenance.php",
+            "line": 232,
+            "code": "if (!unlink($temp)) throw new RuntimeException('state_io');"
+        },
+        {
+            "file": "library/DEEC/UpdateMaintenance.php",
+            "line": 234,
+            "code": "} finally { fclose($f); if (self::present($temp)) unlink($temp); }"
+        },
+        {
+            "file": "library/DEEC/UpdateMaintenance.php",
+            "line": 276,
+            "code": "if (!unlink($this->path('maintenance.json'))) throw new RuntimeException('state_io');"
+        },
+        {
+            "file": "library/DEEC/UrlDownload.php",
+            "line": 61,
+            "code": "if (!$complete) unlink($path);"
+        },
+        {
+            "file": "tools/one-time-geocoding/Geocoding.php",
+            "line": 72,
+            "code": "} finally { fclose($handle); if (is_file($temp)) unlink($temp); }"
+        },
+        {
+            "file": "tools/updates/Files.php",
+            "line": 130,
+            "code": "if (!unlink($temp)) throw new RuntimeException('queue_io');"
+        },
+        {
+            "file": "tools/updates/Files.php",
+            "line": 134,
+            "code": "} finally { fclose($file); if (is_file($temp)) unlink($temp); }"
+        }
+    ],
+    "button_candidates": [
+        {
+            "file": "application/controllers/MediaController.php",
+            "line": 329,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/forms/Toolbar.php",
+            "line": 30,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/models/DbTable/Comment.php",
+            "line": 54,
+            "code": "public function deleteComment($id)"
+        },
+        {
+            "file": "application/models/DbTable/Media.php",
+            "line": 123,
+            "code": "public function deleteMedia($id)"
+        },
+        {
+            "file": "application/models/DbTable/Media.php",
+            "line": 130,
+            "code": "public function deleteMediaByParentID($parentid, $module, $controller)"
+        },
+        {
+            "file": "application/models/DbTable/Tagentity.php",
+            "line": 127,
+            "code": "public function deleteForParents(array $parentIds, string $module, string $controller, int $tagId): int"
+        },
+        {
+            "file": "application/models/DbTable/Tagentity.php",
+            "line": 170,
+            "code": "public function deleteTagEntity($id)"
+        },
+        {
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "line": 220,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/admin/controllers/SlideController.php",
+            "line": 60,
+            "code": "protected function deleteMedia(int $slideId): void"
+        },
+        {
+            "file": "application/modules/admin/forms/Permission.php",
+            "line": 39,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/forms/Toolbar.php",
+            "line": 35,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/forms/ToolbarInline.php",
+            "line": 36,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/forms/ToolbarInline.php",
+            "line": 42,
+            "code": "'data-action' => 'media-delete',"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Category.php",
+            "line": 108,
+            "code": "public function deleteCategory($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Config.php",
+            "line": 67,
+            "code": "public function deleteConfig($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Country.php",
+            "line": 55,
+            "code": "public function deleteCountry($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Currency.php",
+            "line": 60,
+            "code": "public function deleteCurrency($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Deliverytime.php",
+            "line": 56,
+            "code": "public function deleteDeliverytime($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Exchangerate.php",
+            "line": 47,
+            "code": "public function deleteExchangerate($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Filename.php",
+            "line": 60,
+            "code": "public function deleteFilename($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Footer.php",
+            "line": 60,
+            "code": "public function deleteFooter($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Increment.php",
+            "line": 60,
+            "code": "public function deleteIncrement($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Language.php",
+            "line": 51,
+            "code": "public function deleteLanguage($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Manufacturer.php",
+            "line": 56,
+            "code": "public function deleteManufacturer($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Module.php",
+            "line": 55,
+            "code": "public function deleteModule($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Page.php",
+            "line": 108,
+            "code": "public function deletePage($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Paymentmethod.php",
+            "line": 56,
+            "code": "public function deletePaymentmethod($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Shippingmethod.php",
+            "line": 56,
+            "code": "public function deleteShippingmethod($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Shop.php",
+            "line": 56,
+            "code": "public function deleteShop($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Slug.php",
+            "line": 241,
+            "code": "public function deleteSlug($module, $controller, $shopid, $entityid)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Slug.php",
+            "line": 258,
+            "code": "public function deleteSlugById($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Tag.php",
+            "line": 87,
+            "code": "public function deleteTag($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Tagentity.php",
+            "line": 99,
+            "code": "public function deleteTagentity($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Taxrate.php",
+            "line": 60,
+            "code": "public function deleteTaxrate($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Template.php",
+            "line": 60,
+            "code": "public function deleteTemplate($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Textblock.php",
+            "line": 71,
+            "code": "public function deleteTextblock($id)"
+        },
+        {
+            "file": "application/modules/admin/models/DbTable/Uom.php",
+            "line": 73,
+            "code": "public function deleteUom($id)"
+        },
+        {
+            "file": "application/modules/admin/models/List/Categories.php",
+            "line": 81,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/models/List/Clients.php",
+            "line": 77,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/models/List/Countries.php",
+            "line": 30,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Currencies.php",
+            "line": 46,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/models/List/Deliverytimes.php",
+            "line": 28,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Exports.php",
+            "line": 51,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Footers.php",
+            "line": 45,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Manufacturers.php",
+            "line": 28,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Menuitems.php",
+            "line": 85,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/models/List/Menus.php",
+            "line": 55,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Modules.php",
+            "line": 49,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Pageblocks.php",
+            "line": 52,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Pages.php",
+            "line": 60,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Paymentmethods.php",
+            "line": 28,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Shippingmethods.php",
+            "line": 28,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Shops.php",
+            "line": 76,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/models/List/Slides.php",
+            "line": 58,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Tags.php",
+            "line": 65,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Taxrates.php",
+            "line": 34,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Templates.php",
+            "line": 44,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Uoms.php",
+            "line": 33,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/models/List/Users.php",
+            "line": 55,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/admin/models/List/Warehouses.php",
+            "line": 43,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/admin/views/scripts/settings/clients.phtml",
+            "line": 24,
+            "code": "<button class=\"delete\" onclick=\"deletePosition(<?php echo $client['id'] ?>)\" type=\"button\" title=\"<?php echo $this->translate('POSITIONS_DELETE') ?>\"><span></span></button>"
+        },
+        {
+            "file": "application/modules/admin/views/scripts/settings/countries.phtml",
+            "line": 38,
+            "code": "<?php echo $this->Button(\"delete\", \"deleteSetting(\".$country['id'].\", deleteConfirm)\"); ?>"
+        },
+        {
+            "file": "application/modules/admin/views/scripts/settings/manufacturers.phtml",
+            "line": 31,
+            "code": "<?php echo $this->Button(\"delete\", \"deleteSetting(\".$manufactur['id'].\", deleteConfirm)\"); ?>"
+        },
+        {
+            "file": "application/modules/admin/views/scripts/settings/paymentmethods.phtml",
+            "line": 31,
+            "code": "<?php echo $this->Button(\"delete\", \"deleteSetting(\".$manufactur['id'].\", deleteConfirm)\"); ?>"
+        },
+        {
+            "file": "application/modules/calendar/controllers/IndexController.php",
+            "line": 256,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/calendar/models/DbTable/Event.php",
+            "line": 168,
+            "code": "public function deleteEvent(int $id): void"
+        },
+        {
+            "file": "application/modules/calendar/views/scripts/index/view.phtml",
+            "line": 27,
+            "code": "<form method=\"post\" data-autosave=\"false\" data-calendar-delete=\"<?php echo $e($this->translate('CALENDAR_DELETE_CONFIRM')); ?>\" action=\"<?php echo $e($this->url(['module' => 'calendar', 'controller' => 'index', 'action' => 'delete', 'id' => $event['id']], 'default', true)); ?>\">"
+        },
+        {
+            "file": "application/modules/campaigns/forms/Toolbar.php",
+            "line": 35,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/campaigns/forms/ToolbarInline.php",
+            "line": 30,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/campaigns/forms/ToolbarPositions.php",
+            "line": 54,
+            "code": "'name' => 'delete-selected-position',"
+        },
+        {
+            "file": "application/modules/campaigns/forms/ToolbarPositions.php",
+            "line": 63,
+            "code": "'name' => 'delete-position',"
+        },
+        {
+            "file": "application/modules/campaigns/forms/ToolbarPositions.php",
+            "line": 121,
+            "code": "'name' => 'delete-position-set',"
+        },
+        {
+            "file": "application/modules/campaigns/models/DbTable/Campaignposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/campaigns/models/DbTable/Campaignposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/campaigns/models/List/Campaigns.php",
+            "line": 69,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "line": 246,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/contacts/forms/Toolbar.php",
+            "line": 40,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/contacts/forms/ToolbarInline.php",
+            "line": 30,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Contact.php",
+            "line": 145,
+            "code": "public function deleteContact($id)"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Contactperson.php",
+            "line": 33,
+            "code": "public function deleteById(int $id): void"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailattachment.php",
+            "line": 522,
+            "code": "public function deleteEmailattachment($id): void"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailmessage.php",
+            "line": 86,
+            "code": "public function deleteEmailmessage($id)"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Emailtracking.php",
+            "line": 29,
+            "code": "public function deleteEmailtracking($id)"
+        },
+        {
+            "file": "application/modules/contacts/models/DbTable/Inquirytechnicalreview.php",
+            "line": 39,
+            "code": "public function delete($where) { throw new RuntimeException('Technical reviews are immutable'); }"
+        },
+        {
+            "file": "application/modules/contacts/models/List/Contacts.php",
+            "line": 91,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/contacts/models/List/History.php",
+            "line": 103,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/contacts/views/scripts/attachment/upload.phtml",
+            "line": 38,
+            "code": "class=\"dw-btn dw-btn--icon delete nolabel\" aria-label=\"<?= $this->escape($this->translate('TOOLBAR_DELETE')); ?>\""
+        },
+        {
+            "file": "application/modules/contacts/views/scripts/attachment/upload.phtml",
+            "line": 39,
+            "code": "onclick=\"deleteAttachment('<?= (int) $id; ?>', deleteConfirm, 'attachment', 'contacts', this);\">"
+        },
+        {
+            "file": "application/modules/ebay/controllers/AccountController.php",
+            "line": 189,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/ebay/controllers/IndexController.php",
+            "line": 319,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/ebay/controllers/ListingController.php",
+            "line": 237,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/ebay/controllers/LogController.php",
+            "line": 246,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/ebay/controllers/OrderController.php",
+            "line": 237,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/ebay/forms/Toolbar.php",
+            "line": 41,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/ebay/forms/ToolbarInline.php",
+            "line": 30,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/ebay/models/DbTable/Account.php",
+            "line": 82,
+            "code": "public function deleteAccount($itemid)"
+        },
+        {
+            "file": "application/modules/ebay/models/DbTable/Listing.php",
+            "line": 74,
+            "code": "public function deleteListing($id)"
+        },
+        {
+            "file": "application/modules/ebay/models/DbTable/Listing.php",
+            "line": 81,
+            "code": "public function deleteListingByItemID($itemid)"
+        },
+        {
+            "file": "application/modules/ebay/models/DbTable/Order.php",
+            "line": 74,
+            "code": "public function deleteEbayuser($itemid)"
+        },
+        {
+            "file": "application/modules/items/controllers/AttributeController.php",
+            "line": 150,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/items/controllers/InventoryController.php",
+            "line": 147,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/items/controllers/ItemlistController.php",
+            "line": 191,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/items/controllers/OptionController.php",
+            "line": 150,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/items/controllers/PositionsetController.php",
+            "line": 192,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/items/controllers/PositionsetController.php",
+            "line": 212,
+            "code": "$positionDb->deletePosition($position->id);"
+        },
+        {
+            "file": "application/modules/items/controllers/PriceruleposController.php",
+            "line": 141,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/items/controllers/PriceruleposController.php",
+            "line": 167,
+            "code": "$db->deletePosition($id, false);"
+        },
+        {
+            "file": "application/modules/items/controllers/TagController.php",
+            "line": 166,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/items/forms/Toolbar.php",
+            "line": 35,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/items/forms/ToolbarInline.php",
+            "line": 23,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/items/forms/ToolbarPositions.php",
+            "line": 54,
+            "code": "'name' => 'delete-selected-position',"
+        },
+        {
+            "file": "application/modules/items/forms/ToolbarPositions.php",
+            "line": 63,
+            "code": "'name' => 'delete-position',"
+        },
+        {
+            "file": "application/modules/items/forms/ToolbarPositions.php",
+            "line": 121,
+            "code": "'name' => 'delete-position-set',"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Inventory.php",
+            "line": 112,
+            "code": "public function deleteInventory($id)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Item.php",
+            "line": 146,
+            "code": "public function deleteItem($id)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itematrset.php",
+            "line": 94,
+            "code": "public function deletePositionSetsByItemID($itemid)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemlist.php",
+            "line": 87,
+            "code": "public function deleteItemlist($id)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemoptset.php",
+            "line": 94,
+            "code": "public function deletePositionSetsByItemID($itemid)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Itemvariantopt.php",
+            "line": 60,
+            "code": "public function deleteOption("
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Pricerule.php",
+            "line": 93,
+            "code": "public function deletePricerule($id)"
+        },
+        {
+            "file": "application/modules/items/models/DbTable/Technicalrevision.php",
+            "line": 11,
+            "code": "final public function delete($where) { throw new LogicException('Technical revisions cannot be deleted'); }"
+        },
+        {
+            "file": "application/modules/items/models/List/Inventories.php",
+            "line": 78,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/items/models/List/Itemlists.php",
+            "line": 26,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/items/models/List/Items.php",
+            "line": 84,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/items/models/List/Ledgers.php",
+            "line": 72,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/items/models/List/Movements.php",
+            "line": 93,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/items/models/List/Pricerules.php",
+            "line": 72,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/items/models/List/Stockplannings.php",
+            "line": 40,
+            "code": "'elements' => [['name' => 'edit'], ['name' => 'copy'], ['name' => 'delete']],"
+        },
+        {
+            "file": "application/modules/items/views/helpers/Images.php",
+            "line": 27,
+            "code": "'action' => 'delete',"
+        },
+        {
+            "file": "application/modules/processes/controllers/PositionsetController.php",
+            "line": 200,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/processes/controllers/PositionsetController.php",
+            "line": 230,
+            "code": "$positionDb->deletePosition($position->id, false);"
+        },
+        {
+            "file": "application/modules/processes/forms/Toolbar.php",
+            "line": 35,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/processes/forms/ToolbarInline.php",
+            "line": 30,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/processes/forms/ToolbarPositions.php",
+            "line": 54,
+            "code": "'name' => 'delete-selected-position',"
+        },
+        {
+            "file": "application/modules/processes/forms/ToolbarPositions.php",
+            "line": 63,
+            "code": "'name' => 'delete-position',"
+        },
+        {
+            "file": "application/modules/processes/forms/ToolbarPositions.php",
+            "line": 121,
+            "code": "'name' => 'delete-position-set',"
+        },
+        {
+            "file": "application/modules/processes/models/DbTable/Processposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/processes/models/DbTable/Processposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/processes/models/List/Processes.php",
+            "line": 116,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/purchases/controllers/PositionsetController.php",
+            "line": 200,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/purchases/controllers/PositionsetController.php",
+            "line": 230,
+            "code": "$positionDb->deletePosition($position->id, false);"
+        },
+        {
+            "file": "application/modules/purchases/forms/Toolbar.php",
+            "line": 44,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/purchases/forms/ToolbarInline.php",
+            "line": 30,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/purchases/forms/ToolbarPositions.php",
+            "line": 54,
+            "code": "'name' => 'delete-selected-position',"
+        },
+        {
+            "file": "application/modules/purchases/forms/ToolbarPositions.php",
+            "line": 63,
+            "code": "'name' => 'delete-position',"
+        },
+        {
+            "file": "application/modules/purchases/forms/ToolbarPositions.php",
+            "line": 121,
+            "code": "'name' => 'delete-position-set',"
+        },
+        {
+            "file": "application/modules/purchases/models/DbTable/Purchaseorderposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/purchases/models/DbTable/Purchaseorderposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/purchases/models/DbTable/Quoterequestposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/purchases/models/DbTable/Quoterequestposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/purchases/models/List/Purchaseorders.php",
+            "line": 110,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/purchases/models/List/Quoterequests.php",
+            "line": 110,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/sales/controllers/PositionsetController.php",
+            "line": 201,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/sales/controllers/PositionsetController.php",
+            "line": 231,
+            "code": "$positionDb->deletePosition($position->id, false);"
+        },
+        {
+            "file": "application/modules/sales/forms/Toolbar.php",
+            "line": 44,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/sales/forms/ToolbarInline.php",
+            "line": 30,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/sales/forms/ToolbarPositions.php",
+            "line": 54,
+            "code": "'name' => 'delete-selected-position',"
+        },
+        {
+            "file": "application/modules/sales/forms/ToolbarPositions.php",
+            "line": 63,
+            "code": "'name' => 'delete-position',"
+        },
+        {
+            "file": "application/modules/sales/forms/ToolbarPositions.php",
+            "line": 121,
+            "code": "'name' => 'delete-position-set',"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Creditnoteposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Creditnoteposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Deliveryorderposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Deliveryorderposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Invoiceposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Invoiceposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Quoteposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Quoteposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Reminderposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Reminderposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Salesorderposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/sales/models/DbTable/Salesorderposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/sales/models/List/Creditnotes.php",
+            "line": 110,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/sales/models/List/Deliveryorders.php",
+            "line": 110,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/sales/models/List/Invoices.php",
+            "line": 110,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/sales/models/List/Quotes.php",
+            "line": 119,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/sales/models/List/Reminders.php",
+            "line": 110,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/sales/models/List/Salesorders.php",
+            "line": 110,
+            "code": "['name' => 'delete'],"
+        },
+        {
+            "file": "application/modules/shops/controllers/AccountController.php",
+            "line": 191,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/shops/controllers/LogController.php",
+            "line": 200,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "application/modules/shops/forms/Toolbar.php",
+            "line": 41,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/shops/models/DbTable/Account.php",
+            "line": 73,
+            "code": "public function deleteAccount($itemid)"
+        },
+        {
+            "file": "application/modules/shops/models/DbTable/Order.php",
+            "line": 207,
+            "code": "public function deleteOrder($itemid)"
+        },
+        {
+            "file": "application/modules/shops/views/scripts/cart/index.phtml",
+            "line": 28,
+            "code": "<div class=\"cart-actions\"><button class=\"btn btn-danger btn-sm remove-item\" type=\"button\" data-id=\"<?php echo (int)$id; ?>\" aria-label=\"<?php echo $this->escape($this->translate('SHOPS_REMOVE') . ' ' . $item['title']); ?>\"><?php echo $this->translate('SHOPS_REMOVE'); ?></button></div>"
+        },
+        {
+            "file": "application/modules/statistics/models/DbTable/Archive.php",
+            "line": 39,
+            "code": "public function deleteArchive($id)"
+        },
+        {
+            "file": "application/modules/tasks/forms/Toolbar.php",
+            "line": 35,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/tasks/forms/ToolbarInline.php",
+            "line": 30,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/modules/tasks/forms/ToolbarPositions.php",
+            "line": 54,
+            "code": "'name' => 'delete-selected-position',"
+        },
+        {
+            "file": "application/modules/tasks/forms/ToolbarPositions.php",
+            "line": 63,
+            "code": "'name' => 'delete-position',"
+        },
+        {
+            "file": "application/modules/tasks/forms/ToolbarPositions.php",
+            "line": 121,
+            "code": "'name' => 'delete-position-set',"
+        },
+        {
+            "file": "application/modules/tasks/models/DbTable/Taskposset.php",
+            "line": 75,
+            "code": "public function deletePositionSet($id)"
+        },
+        {
+            "file": "application/modules/tasks/models/DbTable/Taskposset.php",
+            "line": 83,
+            "code": "public function deletePositionSets($ids)"
+        },
+        {
+            "file": "application/modules/tasks/models/List/Tasks.php",
+            "line": 80,
+            "code": "'name' => 'delete',"
+        },
+        {
+            "file": "application/views/helpers/Media.php",
+            "line": 178,
+            "code": "protected function deleteUrl($v, int $parentId, array $file, string $path): string"
+        },
+        {
+            "file": "application/views/helpers/Media.php",
+            "line": 183,
+            "code": "'action' => 'delete',"
+        },
+        {
+            "file": "application/views/helpers/MultiForm.php",
+            "line": 182,
+            "code": ". ' class=\"dw-btn dw-btn--icon delete\"'"
+        },
+        {
+            "file": "application/views/helpers/MultiForm.php",
+            "line": 183,
+            "code": ". ' data-action=\"delete\"'"
+        },
+        {
+            "file": "application/views/scripts/partials/downloads.phtml",
+            "line": 40,
+            "code": "<button type=\"button\" class=\"dw-btn dw-btn--icon delete nolabel\" aria-label=\"<?= $this->escape($this->translate('TOOLBAR_DELETE')); ?>\""
+        },
+        {
+            "file": "application/views/scripts/partials/downloads.phtml",
+            "line": 41,
+            "code": "onclick=\"deleteAttachment('<?= $attachment['id']; ?>', deleteConfirm, 'attachment', 'contacts', this);\">"
+        },
+        {
+            "file": "application/views/scripts/partials/email-messages.phtml",
+            "line": 66,
+            "code": "class=\"dw-btn dw-btn--icon delete nolabel\" aria-label=\"<?= $this->escape($this->translate('TOOLBAR_DELETE')); ?>\""
+        },
+        {
+            "file": "application/views/scripts/partials/email-messages.phtml",
+            "line": 67,
+            "code": "onclick=\"deleteAttachment('<?= $this->escape($attachmentId); ?>', deleteConfirm, 'attachment', 'contacts', this);\">"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 20,
+            "code": "CONSTRAINT `shippingclass_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 38,
+            "code": "CONSTRAINT `shippingzone_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 61,
+            "code": "CONSTRAINT `shippingtariff_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 62,
+            "code": "CONSTRAINT `shippingtariff_class` FOREIGN KEY (`clientid`,`shopid`,`classid`) REFERENCES `shopshippingclass` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 63,
+            "code": "CONSTRAINT `shippingtariff_zone` FOREIGN KEY (`clientid`,`shopid`,`zoneid`) REFERENCES `shopshippingzone` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 84,
+            "code": "CONSTRAINT `shippingitem_item` FOREIGN KEY (`clientid`,`itemid`) REFERENCES `item` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 85,
+            "code": "CONSTRAINT `shippingitem_class` FOREIGN KEY (`clientid`,`shopid`,`classid`) REFERENCES `shopshippingclass` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 86,
+            "code": "CONSTRAINT `shippingitem_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 112,
+            "code": "CONSTRAINT `shippingcombination_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 113,
+            "code": "CONSTRAINT `shippingcombination_host` FOREIGN KEY (`clientid`,`shopid`,`hostclassid`) REFERENCES `shopshippingclass` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/migrations/1.1.8-1.1.9/001-shop-shipping.sql",
+            "line": 114,
+            "code": "CONSTRAINT `shippingcombination_guest` FOREIGN KEY (`clientid`,`shopid`,`guestclassid`) REFERENCES `shopshippingclass` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 125,
+            "code": "CONSTRAINT `calendarparticipant_event` FOREIGN KEY (`eventid`) REFERENCES `calendarevent` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3373,
+            "code": "CONSTRAINT `technicaldataset_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3374,
+            "code": "CONSTRAINT `technicaldataset_previous` FOREIGN KEY (`clientid`, `supersedesid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3403,
+            "code": "CONSTRAINT `itemtechnicalprofile_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3404,
+            "code": "CONSTRAINT `itemtechnicalprofile_item` FOREIGN KEY (`itemid`) REFERENCES `item` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3405,
+            "code": "CONSTRAINT `itemtechnicalprofile_dataset` FOREIGN KEY (`clientid`, `datasetid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3406,
+            "code": "CONSTRAINT `itemtechnicalprofile_previous` FOREIGN KEY (`clientid`, `supersedesid`) REFERENCES `itemtechnicalprofile` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3437,
+            "code": "CONSTRAINT `inquirytechnicalreview_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3438,
+            "code": "CONSTRAINT `inquirytechnicalreview_inquiry` FOREIGN KEY (`inquiryid`) REFERENCES `shopinquirydata` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3439,
+            "code": "CONSTRAINT `inquirytechnicalreview_item` FOREIGN KEY (`itemid`) REFERENCES `item` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3440,
+            "code": "CONSTRAINT `inquirytechnicalreview_dataset` FOREIGN KEY (`itemsclientid`, `datasetid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3441,
+            "code": "CONSTRAINT `inquirytechnicalreview_previous` FOREIGN KEY (`clientid`, `inquiryid`, `previousid`) REFERENCES `inquirytechnicalreview` (`clientid`, `inquiryid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3493,
+            "code": "CONSTRAINT `invoicecorrection_invoice` FOREIGN KEY (`invoiceid`) REFERENCES `invoice` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3494,
+            "code": "CONSTRAINT `invoicecorrection_previous` FOREIGN KEY (`clientid`,`invoiceid`,`previousid`) REFERENCES `invoicecorrection` (`clientid`,`invoiceid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3527,
+            "code": "CONSTRAINT `shippingclass_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3545,
+            "code": "CONSTRAINT `shippingzone_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3568,
+            "code": "CONSTRAINT `shippingtariff_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3569,
+            "code": "CONSTRAINT `shippingtariff_class` FOREIGN KEY (`clientid`,`shopid`,`classid`) REFERENCES `shopshippingclass` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3570,
+            "code": "CONSTRAINT `shippingtariff_zone` FOREIGN KEY (`clientid`,`shopid`,`zoneid`) REFERENCES `shopshippingzone` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3591,
+            "code": "CONSTRAINT `shippingitem_item` FOREIGN KEY (`clientid`,`itemid`) REFERENCES `item` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3592,
+            "code": "CONSTRAINT `shippingitem_class` FOREIGN KEY (`clientid`,`shopid`,`classid`) REFERENCES `shopshippingclass` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3593,
+            "code": "CONSTRAINT `shippingitem_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3619,
+            "code": "CONSTRAINT `shippingcombination_shop` FOREIGN KEY (`clientid`,`shopid`) REFERENCES `shop` (`clientid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3620,
+            "code": "CONSTRAINT `shippingcombination_host` FOREIGN KEY (`clientid`,`shopid`,`hostclassid`) REFERENCES `shopshippingclass` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/structure.sql",
+            "line": 3621,
+            "code": "CONSTRAINT `shippingcombination_guest` FOREIGN KEY (`clientid`,`shopid`,`guestclassid`) REFERENCES `shopshippingclass` (`clientid`,`shopid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 261,
+            "code": "CONSTRAINT `technicaldataset_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 262,
+            "code": "CONSTRAINT `technicaldataset_previous` FOREIGN KEY (`clientid`, `supersedesid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 291,
+            "code": "CONSTRAINT `itemtechnicalprofile_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 292,
+            "code": "CONSTRAINT `itemtechnicalprofile_item` FOREIGN KEY (`itemid`) REFERENCES `item` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 293,
+            "code": "CONSTRAINT `itemtechnicalprofile_dataset` FOREIGN KEY (`clientid`, `datasetid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 294,
+            "code": "CONSTRAINT `itemtechnicalprofile_previous` FOREIGN KEY (`clientid`, `supersedesid`) REFERENCES `itemtechnicalprofile` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 325,
+            "code": "CONSTRAINT `inquirytechnicalreview_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 326,
+            "code": "CONSTRAINT `inquirytechnicalreview_inquiry` FOREIGN KEY (`inquiryid`) REFERENCES `shopinquirydata` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 327,
+            "code": "CONSTRAINT `inquirytechnicalreview_item` FOREIGN KEY (`itemid`) REFERENCES `item` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 328,
+            "code": "CONSTRAINT `inquirytechnicalreview_dataset` FOREIGN KEY (`itemsclientid`, `datasetid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 329,
+            "code": "CONSTRAINT `inquirytechnicalreview_previous` FOREIGN KEY (`clientid`, `inquiryid`, `previousid`) REFERENCES `inquirytechnicalreview` (`clientid`, `inquiryid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 381,
+            "code": "CONSTRAINT `calendarparticipant_event` FOREIGN KEY (`eventid`) REFERENCES `calendarevent` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 441,
+            "code": "CONSTRAINT `invoicecorrection_invoice` FOREIGN KEY (`invoiceid`) REFERENCES `invoice` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,"
+        },
+        {
+            "file": "install/config/update-1.1.7-1.1.8.sql",
+            "line": 442,
+            "code": "CONSTRAINT `invoicecorrection_previous` FOREIGN KEY (`clientid`,`invoiceid`,`previousid`) REFERENCES `invoicecorrection` (`clientid`,`invoiceid`,`id`) ON DELETE RESTRICT ON UPDATE RESTRICT"
+        },
+        {
+            "file": "js/calendar.js",
+            "line": 76,
+            "code": "$(document).on('submit', '[data-calendar-delete]', function (event) {"
+        },
+        {
+            "file": "js/calendar.js",
+            "line": 77,
+            "code": "if (!window.confirm($(this).attr('data-calendar-delete'))) event.preventDefault();"
+        },
+        {
+            "file": "js/global.js",
+            "line": 1463,
+            "code": "function trash(ids, message, type, cmodule, button) {"
+        },
+        {
+            "file": "js/global.js",
+            "line": 1524,
+            "code": "function deleteAttachment(ids, message, type, cmodule, button) {"
+        },
+        {
+            "file": "js/global.js",
+            "line": 1752,
+            "code": "function deletePosition(parent, type, positionID, setid, masterid, button) {"
+        },
+        {
+            "file": "js/global.js",
+            "line": 1870,
+            "code": "function deleteSet(parent, type, setid, button) {"
+        },
+        {
+            "file": "js/global.js",
+            "line": 1925,
+            "code": "function deletePriceRule(parent, type, priceRuleId) {"
+        },
+        {
+            "file": "js/global.js",
+            "line": 2692,
+            "code": "function deleteEntity(ids, target, context, button) {"
+        },
+        {
+            "file": "js/global.js",
+            "line": 2716,
+            "code": "return trash("
+        },
+        {
+            "file": "js/global.js",
+            "line": 3384,
+            "code": "deletePosition(selection.parent, selection.type, selection.id, selection.setid, selection.masterid, $button);"
+        },
+        {
+            "file": "js/global.js",
+            "line": 3409,
+            "code": "deleteSet(selection.parent, selection.type, selection.setid, $button);"
+        },
+        {
+            "file": "js/global.js",
+            "line": 3526,
+            "code": "return trash(selection.ids, deleteConfirm, selection.controller, selection.module, $button);"
+        },
+        {
+            "file": "js/settings.js",
+            "line": 43,
+            "code": "function deleteSetting(id, message){"
+        },
+        {
+            "file": "library/DEEC/Controller/Action.php",
+            "line": 803,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "library/DEEC/Controller/MultiEntityAction.php",
+            "line": 395,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "library/DEEC/Controller/PositionAction.php",
+            "line": 1153,
+            "code": "public function deleteAction()"
+        },
+        {
+            "file": "library/DEEC/Feedback.php",
+            "line": 204,
+            "code": "public function deleteRequest(array $feedback): void"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Entity.php",
+            "line": 437,
+            "code": "public function deleteById(int $id): void"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Entity.php",
+            "line": 442,
+            "code": "public function deleteByIds(array $ids): int"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 239,
+            "code": "public function deletePosition(int $id, bool $transaction = true): void"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 244,
+            "code": "public function deletePositions(array $ids, bool $transaction = true): void"
+        },
+        {
+            "file": "library/DEEC/Model/DbTable/Position.php",
+            "line": 300,
+            "code": "public function deletePositionsByParentId("
+        },
+        {
+            "file": "library/DEEC/Site/Router.php",
+            "line": 264,
+            "code": "'action' => 'remove'"
+        },
+        {
+            "file": "library/DEEC/Site/Router.php",
+            "line": 273,
+            "code": "'action' => 'clear'"
+        },
+        {
+            "file": "tools/migrations/Migrator.php",
+            "line": 51,
+            "code": "preg_match('/ON DELETE (RESTRICT|CASCADE|SET NULL|NO ACTION|SET DEFAULT)/i', $key[6], $delete);"
+        }
+    ]
+}
