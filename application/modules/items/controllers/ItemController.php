@@ -325,6 +325,7 @@ class Items_ItemController extends DEEC_Controller_Action
 
 	protected function afterDelete(int $id, array $row): void
 	{
+		(new Ebay_Model_DbTable_Listing())->setClientId((int)$row['clientid'])->deleteListingByItemID($id);
 		$slugDb = new Admin_Model_DbTable_Slug();
 		$slugDb->saveSlug('shops', 'item', 0, 0, $id);
 	}

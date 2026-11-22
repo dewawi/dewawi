@@ -29,6 +29,16 @@ class Contacts_ContactController extends DEEC_Controller_Action
 		}
 	}
 
+	protected function afterDelete(int $id, array $row): void
+	{
+		foreach ([Contacts_Model_DbTable_Address::class, Contacts_Model_DbTable_Phone::class, Contacts_Model_DbTable_Email::class,
+			Contacts_Model_DbTable_Internet::class, Contacts_Model_DbTable_Bankaccount::class, Contacts_Model_DbTable_Contactperson::class,
+			Application_Model_DbTable_Comment::class, Contacts_Model_DbTable_Tag::class] as $class) {
+			$db = (new $class())->setClientId((int)$row['clientid']);
+			foreach ($db->getByParentId($id, 'contacts', 'contact') as $child) $db->deleteById((int)$child['id']);
+		}
+	}
+
 	protected function buildIndexView(): void
 	{
 		$list = $this->buildListView([

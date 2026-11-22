@@ -33,14 +33,17 @@ try:
     else:
         raise RuntimeError('Isolated MariaDB did not create its socket')
 
-    result = subprocess.run(
-        ['php', str(Path(__file__).with_suffix('.php')), socket],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    print(result.stdout, end='')
-    raise SystemExit(result.returncode)
+    for name in ['database.php', 'cascades.php']:
+        result = subprocess.run(
+            ['php', str(Path(__file__).with_name(name)), socket],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        print(result.stdout, end='')
+        if result.returncode:
+            raise SystemExit(result.returncode)
+
 finally:
     if server is not None:
         server.terminate()

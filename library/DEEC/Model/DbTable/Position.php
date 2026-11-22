@@ -298,7 +298,8 @@ abstract class DEEC_Model_DbTable_Position extends DEEC_Model_DbTable_Entity
 	}
 
 	public function deletePositionsByParentId(
-		int $parentId
+		int $parentId,
+		bool $transaction = true
 	): void {
 		$positions = $this->getPositions(
 			$parentId
@@ -310,7 +311,7 @@ abstract class DEEC_Model_DbTable_Position extends DEEC_Model_DbTable_Entity
 			$ids[] = (int)$position->id;
 		}
 
-		$this->deletePositions($ids);
+		$this->deletePositions($ids, $transaction);
 	}
 
 	public function moveToOrdering(

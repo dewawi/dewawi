@@ -32,7 +32,7 @@ class Contacts_Model_DbTable_Contactperson extends DEEC_Model_DbTable_Entity
 
 	public function deleteById(int $id): void
 	{
-		$emailDb = new Contacts_Model_DbTable_Email();
+		$emailDb = (new Contacts_Model_DbTable_Email())->setClientId($this->getClientId());
 		$emails = $emailDb->getByParentId($id, 'contacts', 'contactperson');
 
 		foreach ($emails as $email) {

@@ -389,4 +389,9 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 		}
 		return $positions;
 	}
+	protected function afterDelete(int $id, array $row): void
+	{
+		(new Campaigns_Model_DbTable_Campaignpos())->setClientId((int)$row['clientid'])->deletePositionsByParentId($id, false);
+	}
+
 }

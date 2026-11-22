@@ -84,7 +84,7 @@ class Ebay_Model_DbTable_Listing extends DEEC_Model_DbTable_Entity
 		$data = array('deleted' => 1);
 		$where = array();
 		$where[] = $this->getAdapter()->quoteInto('itemid = ?', $itemid);
-		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_client['id']);
+		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->getClientId());
 		$this->update($data, $where);
 	}
 }

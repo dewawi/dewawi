@@ -43,4 +43,9 @@ class Processes_ProcessController extends DEEC_Controller_Action
 
 		return $factory->build($controller, $contactId);
 	}
+	protected function afterDelete(int $id, array $row): void
+	{
+		(new Processes_Model_DbTable_Processpos())->setClientId((int)$row['clientid'])->deletePositionsByParentId($id, false);
+	}
+
 }

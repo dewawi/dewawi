@@ -475,7 +475,8 @@ abstract class DEEC_Model_DbTable_Entity extends Zend_Db_Table_Abstract
 
 		foreach ($this->getHierarchyContextFields($row) as $field) {
 			if (array_key_exists($field, $row)) {
-				$select->where($field . ' = ?', $row[$field]);
+				if ($row[$field] === null) $select->where($field . ' IS NULL');
+				else $select->where($field . ' = ?', $row[$field]);
 			}
 		}
 

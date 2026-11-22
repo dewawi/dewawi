@@ -187,4 +187,9 @@ class Tasks_TaskController extends DEEC_Controller_Action
 
 		return $positions;
 	}
+	protected function afterDelete(int $id, array $row): void
+	{
+		(new Tasks_Model_DbTable_Taskpos())->setClientId((int)$row['clientid'])->deletePositionsByParentId($id, false);
+	}
+
 }

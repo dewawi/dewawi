@@ -600,6 +600,12 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 		return DEEC_Permission::isDocumentReadonly($this->getRequest()->getModuleName(), $this->getRequest()->getControllerName(), $row);
 	}
 
+	protected function afterDelete(int $id, array $row): void
+	{
+		$class = $this->getPositionsDbTableClass();
+		(new $class())->setClientId((int)$row['clientid'])->deletePositionsByParentId($id, false);
+	}
+
 	protected function canDeleteRow(array $row): bool
 	{
 		return !$this->isReadonlyState($row) && parent::canDeleteRow($row);
