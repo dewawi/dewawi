@@ -140,6 +140,9 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
         if '--database-only' in sys.argv:
             runpy.run_path(str(ROOT/'tests/admin/update-database.py'))['run'](globals())
             raise SystemExit(0)
+        if '--shop-integration' in sys.argv:
+            runpy.run_path(str(ROOT/'tests/admin/update-shop-integration.py'))['run'](globals())
+            raise SystemExit(0)
         if '--configuration-only' in sys.argv:
             sql('SET GLOBAL read_only=0; CREATE DATABASE dewawi; CREATE DATABASE `%%database%%`; CREATE DATABASE staging_fixture; CREATE DATABASE development_fixture')
             isolated = dict(env, DEWAWI_CONFIGURATION_SOCKET=db_socket)

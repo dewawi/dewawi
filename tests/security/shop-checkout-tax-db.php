@@ -1,6 +1,8 @@
 <?php
-// Only the disposable MariaDB instance owned by shop-checkout-db.py is accepted.
-if (PHP_SAPI !== 'cli' || !preg_match('~^/tmp/dewawi-shop-checkout-db-[^/]+/mysql.sock$~D', $argv[1] ?? '')) exit(1);
+// Optional database reuse is restricted to the disposable update integration harness.
+$integration = preg_match('~^/tmp/dewawi-updates-worker-[^/]+/mysql.sock$~D', $argv[1] ?? '') && preg_match('/^m2b_[0-9]+$/D', $argv[2] ?? '');
+if (PHP_SAPI !== 'cli' || (!$integration && !preg_match('~^/tmp/dewawi-shop-checkout-db-[^/]+/mysql.sock$~D', $argv[1] ?? ''))) exit(1);
+$testDatabase = $integration ? $argv[2] : 'dewawi_shop_orders_test';
 error_reporting(E_ALL & ~E_DEPRECATED);
 $root = dirname(__DIR__, 2); define('BASE_PATH', $root);
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
@@ -11,7 +13,7 @@ spl_autoload_register(static function(string $class) use ($root): void {
 	$path = $root . $base . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php'; if (is_file($path)) require_once $path;
 });
 set_error_handler(static function(int $severity, string $message, string $file, int $line): bool { if (!(error_reporting() & $severity)) return false; throw new ErrorException($message, 0, $severity, $file, $line); });
-$db = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $argv[1], 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_shop_orders_test', 'charset' => 'utf8mb4']);
+$db = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $argv[1], 'username' => 'root', 'password' => '', 'dbname' => $testDatabase, 'charset' => 'utf8mb4']);
 Zend_Db_Table::setDefaultAdapter($db);
 Zend_Registry::set('Client', ['id' => 7]); Zend_Registry::set('User', ['id' => 42, 'clientid' => 7, 'admin' => 1]);
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE')); Zend_Registry::set('Config', ['language' => 'de_DE']);

@@ -1,6 +1,8 @@
 <?php
-// Run through shop-checkout-db.py; all rows belong to its disposable MariaDB instance.
-if (PHP_SAPI !== 'cli' || !preg_match('~^/tmp/dewawi-shop-checkout-db-[^/]+/mysql.sock$~D', $argv[1] ?? '')) exit(1);
+// Optional database reuse is restricted to the disposable update integration harness.
+$integration = preg_match('~^/tmp/dewawi-updates-worker-[^/]+/mysql.sock$~D', $argv[1] ?? '') && preg_match('/^m2b_[0-9]+$/D', $argv[2] ?? '');
+if (PHP_SAPI !== 'cli' || (!$integration && !preg_match('~^/tmp/dewawi-shop-checkout-db-[^/]+/mysql.sock$~D', $argv[1] ?? ''))) exit(1);
+$testDatabase = $integration ? $argv[2] : 'dewawi_shop_orders_test';
 error_reporting(E_ALL & ~E_DEPRECATED);
 $root = dirname(__DIR__, 2); define('BASE_PATH', $root);
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
@@ -10,7 +12,7 @@ spl_autoload_register(static function(string $class) use ($root): void {
 	$module = array_shift($parts); $base = $module === 'Application' ? '/application/' : '/application/modules/' . strtolower($module) . '/';
 	$path = $root . $base . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php'; if (is_file($path)) require_once $path;
 });
-$db = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $argv[1], 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_shop_orders_test', 'charset' => 'utf8mb4']);
+$db = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $argv[1], 'username' => 'root', 'password' => '', 'dbname' => $testDatabase, 'charset' => 'utf8mb4']);
 Zend_Db_Table::setDefaultAdapter($db);
 Zend_Registry::set('Client', ['id' => 7]); Zend_Registry::set('User', ['id' => 42, 'clientid' => 7, 'admin' => 1]);
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE')); Zend_Registry::set('Config', ['language' => 'de_DE']);
@@ -118,7 +120,7 @@ $view = new Zend_View(); $view->setScriptPath($root . '/application/modules/shop
 $html = $view->partial('checkout/_shipping.phtml', ['order' => $stored]);
 check(str_contains($html, '12,00') && str_contains($html, '100,00') && !str_contains($html, 'nicht enthalten'), 'ERP shipping summary lost stored amounts or claims missing freight');
 $before = (int)$db->fetchOne('SELECT COUNT(*) FROM shoporder');
-$other = new PDO('mysql:unix_socket=' . $argv[1] . ';dbname=dewawi_shop_orders_test', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$other = new PDO('mysql:unix_socket=' . $argv[1] . ';dbname=' . $testDatabase, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $other->exec('SET SESSION innodb_lock_wait_timeout = 1');
 try {
 	(new Shops_Model_DbTable_Order())->setClientId(7)->saveCheckoutOnce(141, hash('sha256', 'stale-final-check'), $order, $positions, static function() use ($other): void {

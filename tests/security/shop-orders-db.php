@@ -1,6 +1,8 @@
 <?php
-if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-if (!isset($argv[1]) || !str_starts_with($argv[1], '/tmp/dewawi-shop-checkout-db-')) throw new RuntimeException('Run via isolated shop-checkout-db.py');
+// Optional database reuse is restricted to the disposable update integration harness.
+$integration = preg_match('~^/tmp/dewawi-updates-worker-[^/]+/mysql.sock$~D', $argv[1] ?? '') && preg_match('/^m2b_[0-9]+$/D', $argv[2] ?? '');
+if (PHP_SAPI !== 'cli' || (!$integration && !preg_match('~^/tmp/dewawi-shop-checkout-db-[^/]+/mysql.sock$~D', $argv[1] ?? ''))) exit(1);
+$testDatabase = $integration ? $argv[2] : 'dewawi_shop_orders_test';
 error_reporting(E_ALL & ~E_DEPRECATED);
 $root = dirname(__DIR__, 2);
 define('BASE_PATH', $root);
@@ -22,14 +24,21 @@ function denied(callable $action, string $key): void {
 	throw new RuntimeException('Expected denial: ' . $key);
 }
 function adapter(string $socket): Zend_Db_Adapter_Pdo_Mysql {
-	return new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_shop_orders_test', 'charset' => 'utf8mb4']);
+	global $testDatabase;
+	$db = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => $testDatabase, 'charset' => 'utf8mb4']);
+	if ($testDatabase !== 'dewawi_shop_orders_test') DEEC_UpdateDatabase::enter(['adapter' => 'Pdo_Mysql', 'params' => $db->getConfig()], false);
+	return $db;
 }
 $socket = $argv[1];
-$pdo = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$pdo->exec('CREATE DATABASE dewawi_shop_orders_test'); $pdo = null;
+if (!$integration) {
+	$pdo = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+	$pdo->exec('CREATE DATABASE dewawi_shop_orders_test'); $pdo = null;
+}
 $db = adapter($socket); Zend_Db_Table::setDefaultAdapter($db);
-$sql = []; PMA_splitSqlFile($sql, file_get_contents($root . '/install/config/structure.sql'));
-foreach ($sql as $query) $db->query($query['query']);
+if (!$integration) {
+	$sql = []; PMA_splitSqlFile($sql, file_get_contents($root . '/install/config/structure.sql'));
+	foreach ($sql as $query) $db->query($query['query']);
+}
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7, 'name' => 'Order reviewer']);
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
@@ -132,6 +141,26 @@ $invalidCheckout();
 $cartSession->items = $originalCart;
 $response->clearBody(); $response->clearHeaders(); $response->setHttpResponseCode(200);
 $db->insert('shopitemshipping', ['clientid' => 7, 'shopid' => 41, 'itemid' => 103, 'classid' => 1, 'active' => 1, 'packages_per_unit' => 1, 'separate' => 0]);
+if ($integration) {
+	foreach (['freight', 'tax'] as $unknown) {
+		if ($unknown === 'freight') $db->update('shop', ['shippingcurrency' => null], 'id = 41');
+		else $db->update('item', ['taxid' => null], 'id = 103');
+		$checkoutPost['checkout_stage'] = 'preview';
+		$request->setPost($checkoutPost); $response->clearBody(); $controller->sendAction();
+		$preview = json_decode($response->getBody(), true);
+		check(!empty($preview['success']) && !str_contains($preview['reviewHtml'], 'data-checkout-confirm') && str_contains($preview['reviewHtml'], 'SHOPS_SHIPPING_QUOTE_CONTACT'), 'Unknown ' . $unknown . ' permits binding checkout or lacks contact hint');
+		$checkoutPost['csrf_token'] = $preview['csrfToken'];
+		$checkoutPost['checkout_stage'] = 'confirm';
+		$checkoutPost['review_token'] = (new Zend_Session_Namespace('ShopsCheckout'))->review['token'];
+		$request->setPost($checkoutPost); $response->clearBody(); $controller->sendAction();
+		$rejected = json_decode($response->getBody(), true);
+		check($response->getHttpResponseCode() === 409 && !$rejected['success'] && (int)$db->fetchOne('SELECT COUNT(*) FROM shoporder') === 0 && $mail->calls === 0 && $cart->getItems() !== [], 'Unknown ' . $unknown . ' stored or sent an order');
+		$checkoutPost['csrf_token'] = $rejected['csrfToken'];
+		$db->update('shop', ['shippingcurrency' => 'EUR'], 'id = 41');
+		$db->update('item', ['taxid' => 11], 'id = 103');
+		$response->setHttpResponseCode(200);
+	}
+}
 $checkoutPost['checkout_stage'] = 'preview';
 $request->setPost($checkoutPost); $controller->sendAction();
 $preview = json_decode($response->getBody(), true);
@@ -270,6 +299,7 @@ check(Shops_Service_OrderSnapshot::build($shop, $post, $zeroTax)['taxes'] === 0.
 
 // Concurrent conversions use independent connections and row locks, with one persistent outcome.
 $concurrentId = $save(str_repeat('d', 32))['order']['id'];
+if ($integration) DEEC_UpdateDatabase::release();
 $children = [];
 for ($i = 0; $i < 2; $i++) {
 	$pid = pcntl_fork();
