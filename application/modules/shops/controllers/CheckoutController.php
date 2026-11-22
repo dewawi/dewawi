@@ -44,6 +44,15 @@ class Shops_CheckoutController extends Shops_Controller_Action
 		$methods = ['delivery' => $this->view->translate('SHOPS_SHIPPING_DELIVERY')];
 		if (!empty($this->_site['shippingcurrency']) && !empty($this->_site['pickupenabled'])) $methods['pickup'] = $this->view->translate('SHOPS_SHIPPING_PICKUP');
 		$checkout->addElement('select', 'shippingmethod', ['multiOptions' => $methods, 'value' => 'delivery', 'class' => 'form-control']);
+		$config = (new Shops_Service_PaymentConfiguration())->checkout();
+		$public = [];
+		foreach ($config['methods'] as $method) {
+			$public[] = array_intersect_key($method, array_flip(['id', 'title', 'deliveryallowed', 'pickupallowed']));
+		}
+		$shipping = $this->getRequest()->isPost() ? $this->getRequest()->getPost('shippingmethod', 'delivery') : ($this->checkoutDataSession->formData['shippingmethod'] ?? 'delivery');
+		$options = ['' => $this->view->translate('SHOPS_PAYMENT_SELECT')];
+		foreach ($public as $method) if (!empty($method[$shipping === 'pickup' ? 'pickupallowed' : 'deliveryallowed'])) $options[$method['id']] = $method['title'];
+		$checkout->paymentmethod->setMultiOptions($options)->setAttrib('data-payment-status', $config['status'])->setAttrib('data-payment-methods', json_encode($public, JSON_THROW_ON_ERROR));
 		return $checkout;
 	}
 
@@ -126,6 +135,8 @@ class Shops_CheckoutController extends Shops_Controller_Action
 			error_log('Shop checkout summary unavailable: ' . $e->getMessage());
 			return $this->checkoutFailure('SHOPS_SUBMISSION_UNAVAILABLE', 503, $checkout);
 		}
+		$payment = Shops_Service_OrderSnapshot::decode($orderSnapshot['snapshot'])['payment'];
+		if (($post['checkout_stage'] ?? 'preview') === 'preview' && !in_array($payment['status'], ['ready', 'legacy'], true) && ($data['paymentmethod'] ?? '') !== '') return $this->checkoutFailure('SHOPS_PAYMENT_UNAVAILABLE', 422, $checkout);
 		$fingerprint = hash('sha256', json_encode([$token, $cartRevision, $orderSnapshot, $positions], JSON_THROW_ON_ERROR));
 		$freight = Shops_Service_OrderSnapshot::decode($orderSnapshot['snapshot'])['freight'];
 		$canOrder = Shops_Service_OrderSnapshot::canOrder($orderSnapshot);
@@ -149,6 +160,7 @@ class Shops_CheckoutController extends Shops_Controller_Action
 			if ($canOrder || $freight['status'] !== 'quote_required') return $this->checkoutFailure('SHOPS_FORM_INVALID', 422, $checkout);
 			return $this->sendShippingInquiry($orderSnapshot, $positions, $data, $token, $checkout);
 		}
+		if (!in_array($payment['status'], ['ready', 'legacy'], true) && $freight['status'] === 'calculated') return $this->checkoutFailure('SHOPS_PAYMENT_UNAVAILABLE', 409, $checkout);
 		if (!$canOrder) return $this->checkoutFailure($freight['status'] === 'unavailable' ? 'SHOPS_SHIPPING_UNAVAILABLE' : 'SHOPS_SHIPPING_QUOTE_REQUIRED', 409, $checkout);
 		try {
 			$rate = $this->consumeSubmissionLimit('checkout', 10, 3600);
@@ -232,7 +244,8 @@ class Shops_CheckoutController extends Shops_Controller_Action
 		$country = $data[!empty($data['differentshippingaddress']) ? 'shippingcountry' : 'billingcountry'] ?? '';
 		$selection = array_map(static fn($position) => array_intersect_key($position, array_flip(['itemid', 'quantity'])), $positions);
 		$freight = (new Shops_Service_ShippingConfiguration())->calculateCheckout($selection, ['country' => $country, 'method' => ($data['shippingmethod'] ?? '') ?: 'delivery']);
-		return Shops_Service_OrderSnapshot::build($this->_site, $data, $positions, $freight);
+		$payment = Shops_Service_PaymentConfiguration::select((new Shops_Service_PaymentConfiguration())->checkout(), $data['paymentmethod'] ?? '', ($data['shippingmethod'] ?? '') ?: 'delivery');
+		return Shops_Service_OrderSnapshot::withPayment(Shops_Service_OrderSnapshot::build($this->_site, $data, $positions, $freight), $payment);
 	}
 
 	private function sendShippingInquiry(array $order, array $positions, array $data, string $token, Shops_Form_Checkout $checkout)

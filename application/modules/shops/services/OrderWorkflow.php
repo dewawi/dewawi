@@ -103,7 +103,7 @@ class Shops_Service_OrderWorkflow
 		} catch (Throwable $e) { $adapter->rollBack(); throw $e; }
 	}
 
-	public function createSalesorder(int $id, int $contactId): array
+	public function createSalesorder(int $id, int $contactId, bool $invoiceReviewed = false): array
 	{
 		$this->requirePermission('view');
 		$this->requirePermission('edit');
@@ -123,7 +123,7 @@ class Shops_Service_OrderWorkflow
 			if (!self::canTransfer($order)) throw new DomainException('SHOPS_ORDER_STATUS_INVALID');
 			$positions = (new Shops_Model_DbTable_Orderpos())->setClientId($this->owner('shops'))->getForOrder($order);
 			if (Shops_Service_OrderSnapshot::problems($order, $positions)) throw new DomainException('SHOPS_ORDER_INCOMPLETE');
-			$shop = $adapter->fetchRow($adapter->select()->from('shop', ['id'])->where('id = ?', (int)$order['shopid'])->where('clientid = ?', $this->owner('shops')));
+			$shop = $adapter->fetchRow($adapter->select()->from('shop', ['id'])->where('id = ?', (int)$order['shopid'])->where('clientid = ?', $this->owner('shops'))->forUpdate($invoiceReviewed));
 			if (!$shop) throw new DomainException('SHOPS_ORDER_INCOMPLETE');
 			$contact = (new Contacts_Model_DbTable_Contact())->setClientId($this->owner('contacts'))->getByIdForUpdate($contactId);
 			if (!$contact) throw new DomainException('SHOPS_ORDER_SELECT_CONTACT');
@@ -143,6 +143,22 @@ class Shops_Service_OrderWorkflow
 				'info' => trim($snapshot['message'] . "\n" . $snapshot['email'] . "\n" . $snapshot['billing']['phone']),
 				'subtotal' => $order['total'], 'taxes' => $order['taxes'], 'total' => $order['grosstotal'],
 			]);
+			$payment = $snapshot['payment'] ?? null;
+			$selectedPayment = $payment['status'] ?? '';
+			$selectedPayment = $selectedPayment === 'ready' ? $payment['selected'] : null;
+			if ($invoiceReviewed) {
+				$selectedPayment = (new Shops_Service_PaymentConfiguration())->manualInvoice($order, $contact, $this->owner('sales'), $this->owner('contacts'));
+				$data['info'] .= "\nManual invoice review: operator #" . (int)$this->user['id'] . ', contact #' . $contactId . ', credit #' . $selectedPayment['creditid'] . ', approval ' . $selectedPayment['approved_at'] . ', reviewed ' . date('c');
+			}
+			if ($selectedPayment) {
+				$erp = $adapter->fetchRow($adapter->select()->from('paymentmethod')->where('id = ?', $selectedPayment['erp']['id'])->where('clientid = ?', $this->owner('sales'))->where('deleted = 0'));
+				if (!$erp || (int)$selectedPayment['erp']['clientid'] !== $this->owner('sales')) throw new DomainException('PAYMENT_ERP_REQUIRED');
+				$data['paymentmethod'] = $selectedPayment['erp']['title'];
+				$data['info'] .= "\n" . $selectedPayment['title'] . "\n" . $selectedPayment['instructions'];
+				if (($selectedPayment['kind'] ?? '') === 'prepayment') foreach (['payee', 'iban', 'paymentreference'] as $field) $data['info'] .= "\n" . $selectedPayment[$field];
+				if ($selectedPayment['due_days'] !== null) $data['info'] .= "\n" . Zend_Registry::get('DEEC_Translate')->t('SHOPS_PAYMENT_DUE_DAYS') . ': ' . $selectedPayment['due_days'];
+				$data['info'] .= "\n" . Zend_Registry::get('DEEC_Translate')->t('SHOPS_PAYMENT_UNCONFIRMED');
+			}
 			foreach (['billing', 'shipping'] as $prefix) {
 				$address = $snapshot[$prefix];
 				$data[$prefix . 'name1'] = $address['company'] ?: $address['name'];
@@ -168,7 +184,7 @@ class Shops_Service_OrderWorkflow
 			}
 			if (($freight['status'] ?? '') === 'calculated') {
 				// ERP freight uses an ordinary document position without an invented stock item or SKU.
-				$allocations = $snapshot['version'] === 3 ? $freight['tax_allocations'] : [['net' => $freight['net'], 'taxrate' => $freight['taxrate']]];
+				$allocations = $snapshot['version'] >= 3 ? $freight['tax_allocations'] : [['net' => $freight['net'], 'taxrate' => $freight['taxrate']]];
 				foreach ($allocations as $allocation) $posDb->addPosition(['parentid' => $salesId, 'possetid' => 0, 'itemid' => null, 'sku' => null,
 					'title' => $freight['label'], 'description' => '', 'price' => $allocation['net'], 'quantity' => 1,
 					'taxrate' => $allocation['taxrate'], 'currency' => $freight['currency'], 'uom' => null]);
@@ -178,7 +194,7 @@ class Shops_Service_OrderWorkflow
 				$value = $calculated === 'taxes' ? $calculation['taxes']['total'] : $calculation[$calculated];
 				if (abs((float)$value - (float)$order[$stored]) > 0.0001) throw new DomainException('SHOPS_ORDER_TOTAL_MISMATCH');
 			}
-			if ($snapshot['version'] === 3) foreach ($snapshot['tax']['groups'] as $group) {
+			if ($snapshot['version'] >= 3) foreach ($snapshot['tax']['groups'] as $group) {
 				if (!isset($calculation['taxes'][(string)(float)$group['taxrate']]) || abs((float)$calculation['taxes'][(string)(float)$group['taxrate']] - (float)$group['taxes']) > 0.0001) throw new DomainException('SHOPS_ORDER_TOTAL_MISMATCH');
 			}
 			$db->updateById($id, ['contactid' => $contactId, 'salesorderid' => $salesId, 'salesclientid' => $this->owner('sales')]);

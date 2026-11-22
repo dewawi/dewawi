@@ -68,6 +68,7 @@ echo $this->Messages();
 		</div>
 		<?php echo $this->partial('checkout/_shipping.phtml', ['order' => $order]); ?>
 		<?php echo $this->partial('checkout/_taxes.phtml', ['order' => $order]); ?>
+		<?php echo $this->partial('checkout/_payment.phtml', ['order' => $order]); ?>
 		<dl class="view">
 			<?php foreach (['total' => 'SHOPS_ORDER_NET', 'taxes' => 'SHOPS_ORDER_TAX', 'grosstotal' => 'SHOPS_ORDER_GROSS'] as $field => $label) : ?>
 				<dt><?php echo $t($label); ?></dt><dd><?php echo $money($order[$field]); ?></dd>
@@ -116,6 +117,7 @@ echo $this->Messages();
 				<select id="order-contact" name="contactid" required aria-describedby="order-conversion-notice"<?php if (!$this->contacts) echo ' disabled'; ?>><option value=""><?php echo $t('SHOPS_ORDER_SELECT_CONTACT'); ?></option>
 					<?php foreach ($this->contacts as $contact) : ?><option value="<?php echo (int)$contact['id']; ?>"><?php echo $this->escape($contact['label'] . ($contact['subtitle'] !== '' ? ' · ' . $contact['subtitle'] : '')); ?></option><?php endforeach; ?>
 				</select>
+				<label><input type="checkbox" name="invoice_reviewed" value="1"> <?php echo $t('SHOPS_PAYMENT_MANUAL_INVOICE'); ?></label>
 				<button type="submit" class="dw-btn dw-btn--primary"<?php if (!$this->contacts) echo ' disabled'; ?>><?php echo $t('SHOPS_ORDER_CREATE_ERP'); ?></button>
 				<p data-order-feedback role="status" hidden></p>
 			</form>

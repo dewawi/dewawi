@@ -135,5 +135,6 @@ rejected(fn() => (new Shops_Service_ShippingConfiguration())->rows(41, 'tariffs'
 Zend_Registry::set('Client', ['id' => 7]); Zend_Registry::set('User', $admin);
 rejected(fn() => $service->rows(43, 'tariffs'), 404);
 check(!Shops_Service_ShippingConfiguration::validCsrf('bad') && Shops_Service_ShippingConfiguration::validCsrf(Shops_Service_ShippingConfiguration::csrfToken()), 'CSRF tokens');
+$db->insert('paymentmethod', ['id' => 901, 'clientid' => 7, 'title' => 'Payment HTTP fixture']);
 file_put_contents(dirname($argv[1]) . '/shipping-fixtures.json', json_encode(compact('parcel', 'pallet', 'zone', 'tariff1', 'tariff2', 'combinationId', 'assignment1')));
 echo "PASS: $checks persisted shipping, validation, item assignment, isolation and permission checks\n";

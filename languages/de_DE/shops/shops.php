@@ -1,4 +1,20 @@
 <?php return array(
+	'SHOPS_PAYMENT_PAYEE' => 'Zahlungsempfänger',
+	'SHOPS_PAYMENT_IBAN' => 'IBAN',
+	'SHOPS_PAYMENT_PAYMENTREFERENCE' => 'Verwendungszweck-Hinweis',
+
+	'SHOPS_PAYMENT_METHOD' => 'Zahlungsart',
+	'SHOPS_PAYMENT_SELECT' => 'Bitte Zahlungsart auswählen',
+	'SHOPS_PAYMENT_LEGACY' => 'Legacy-Zahlungsabwicklung: keine Shop-Zahlungsart konfiguriert; weitere Abwicklung manuell, Zahlung nicht bestätigt.',
+	'SHOPS_PAYMENT_UNCONFIRMED' => 'Zahlung nicht bestätigt. Diese Bestellung löst keine Zahlung aus und ist kein Zahlungseingangsnachweis.',
+	'SHOPS_PAYMENT_UNAVAILABLE' => 'Keine zulässige Zahlungsart für diese Auswahl verfügbar. Bitte Auswahl ändern oder den Shop kontaktieren.',
+	'SHOPS_PAYMENT_DUE_DAYS' => 'Rechnungsziel in Tagen ab Rechnung',
+	'SHOPS_PAYMENT_MANUAL_INVOICE' => 'Abweichend auf Rechnung übernehmen: Ich habe die tatsächliche Kundenidentität geprüft. Aktive shopbezogene Rechnungskauffreigabe ist zusätzlich erforderlich. Ursprüngliche Bestellung bleibt unverändert; Prüfung wird im ERP-Entwurf dokumentiert.',
+	'PAYMENT_INVALID' => 'Zahlungseinstellungen sind ungültig. Typ, Kundengruppe, Versandoptionen und Rechnungsziel prüfen.',
+	'PAYMENT_ERP_REQUIRED' => 'Eine gültige ERP-Zahlungsart des zulässigen Vertriebsmandanten ist erforderlich.',
+	'PAYMENT_SCHEMA_MISSING' => 'Zahlungsschema fehlt oder ist unvollständig. Tatsächlichen Stand von Migration 003 prüfen; keine automatische Migration.',
+	'PAYMENT_CREDIT_DENIED' => 'Keine aktive Rechnungskauffreigabe oder passende aktive Rechnungszahlungsart für diesen Shop/Kontakt.',
+
 	'SHOPS_SHIPPING_LEGACY_INQUIRY' => 'Versandkosten und endgültiger Gesamtbetrag sind noch unbekannt. Hier ist nur eine unverbindliche Anfrage möglich; eine verbindliche Bestellung wird erst nach vollständiger Klärung angeboten.',
 	'SHOPS' => 'Shops',
 	//Shops

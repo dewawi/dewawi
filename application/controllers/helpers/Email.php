@@ -592,7 +592,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 					'#MESSAGES_ALL_RIGHTS_RESERVED#' => date('Y') . ' ' . htmlspecialchars($shop['title']),
 					'#ORDER_NUMBER#' => htmlspecialchars($data['orderid']),
 					'#ORDER_DATE#' => htmlspecialchars($data['orderdate']),
-					'#PAYMENT_METHOD#' => htmlspecialchars($translate('SHOPS_CHECKOUT_NO_PAYMENT')),
+					'#PAYMENT_METHOD#' => htmlspecialchars((Shops_Service_OrderSnapshot::decode($data['__shop_order']['snapshot'] ?? null)['payment']['selected']['title'] ?? null) ?: $translate('SHOPS_CHECKOUT_NO_PAYMENT')),
 					'#BILLING_COMPANY#' => htmlspecialchars($formData['billingcompany']),
 					'#BILLING_DEPARTMENT#' => htmlspecialchars($formData['billingdepartment']),
 					'#BILLING_NAME#' => htmlspecialchars($formData['billingname']),
@@ -621,6 +621,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 				'subject', 'message', 'inquiry_token', 'fax_number', 'privacy',
 				'checkout_token', 'cart_revision', 'review_token', 'checkout_stage', 'status_only', 'checkout_edit'
 			];
+			if ($controller === 'checkout') $internalKeys = array_merge($internalKeys, ['paymentmethod', 'iban', 'payee', 'paymentreference', 'payment_status', 'due_days']);
 			$internalPrefixes = ['_', '__']; // e.g. __meta, _internal
 
 			$cleanData = [];
@@ -683,6 +684,15 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 					$summary .= '<dt>' . htmlspecialchars($label) . '</dt><dd>' . htmlspecialchars($currency->toCurrency($group['taxes'])) . '</dd>';
 				}
 				$summary .= '</dl>';
+				$payment = Shops_Service_OrderSnapshot::decode($order['snapshot'])['payment'] ?? null;
+				if ($payment) {
+					$summary .= '<p>' . htmlspecialchars($translate('SHOPS_PAYMENT_METHOD')) . ': ' . htmlspecialchars(($payment['status'] ?? '') === 'ready' ? $payment['selected']['title'] : $translate('SHOPS_PAYMENT_LEGACY')) . '</p>';
+					if (($payment['status'] ?? '') === 'ready') {
+						$summary .= '<p>' . nl2br(htmlspecialchars($payment['selected']['instructions'])) . '</p>';
+						if ($payment['selected']['kind'] === 'prepayment') foreach (['payee', 'iban', 'paymentreference'] as $field) $summary .= '<p>' . htmlspecialchars($translate('SHOPS_PAYMENT_' . strtoupper($field))) . ': ' . htmlspecialchars($payment['selected'][$field]) . '</p>';
+					}
+					$summary .= '<p>' . htmlspecialchars($translate('SHOPS_PAYMENT_UNCONFIRMED')) . '</p>';
+				}
 				if (!$freight || !empty($freight['legacy'])) $summary .= '<p>' . htmlspecialchars($translate('SHOPS_CHECKOUT_SHIPPING_NOTICE')) . '</p>';
 				$body = stripos($body, '</body>') === false ? $body . $summary : str_ireplace('</body>', $summary . '</body>', $body);
 			}

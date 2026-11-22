@@ -1,0 +1,13 @@
+<?php $payment = Shops_Service_OrderSnapshot::decode($this->order['snapshot'] ?? null)['payment'] ?? null; ?>
+<?php if ($payment) : ?>
+<section data-checkout-payment>
+<h3><?php echo $this->translate('SHOPS_PAYMENT_METHOD'); ?></h3>
+<?php if ($payment['status'] === 'ready') : ?>
+<p data-payment-title><?php echo $this->escape($payment['selected']['title']); ?></p>
+<p data-payment-instructions><?php echo nl2br($this->escape($payment['selected']['instructions'])); ?></p>
+<?php if ($payment['selected']['kind'] === 'prepayment') : ?><dl><?php foreach (['payee', 'iban', 'paymentreference'] as $field) : ?><dt><?php echo $this->translate('SHOPS_PAYMENT_' . strtoupper($field)); ?></dt><dd><?php echo $this->escape($payment['selected'][$field]); ?></dd><?php endforeach; ?></dl><?php endif; ?>
+<?php elseif ($payment['status'] === 'legacy') : ?><p><?php echo $this->translate('SHOPS_PAYMENT_LEGACY'); ?></p>
+<?php else : ?><p role="status"><?php echo $this->translate('SHOPS_PAYMENT_UNAVAILABLE'); ?></p><?php endif; ?>
+<p><?php echo $this->translate('SHOPS_PAYMENT_UNCONFIRMED'); ?></p>
+</section>
+<?php endif; ?>

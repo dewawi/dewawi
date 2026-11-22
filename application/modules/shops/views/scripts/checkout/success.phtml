@@ -6,6 +6,7 @@
 			<p><?php echo $this->translate('SHOPS_ORDER_RECEIVED'); ?></p>
 			<p><strong><?php echo $this->translate('SHOPS_ORDER_NUMBER'); ?>: <?php echo $this->escape($this->order['orderid']); ?></strong></p>
 			<p><?php echo $this->translate('SHOPS_CHECKOUT_NEXT_STEPS'); ?></p>
+			<?php if (Shops_Service_OrderSnapshot::decode($this->order['snapshot'] ?? null)['payment'] ?? null) echo $this->partial('checkout/_payment.phtml', ['order' => $this->order]); ?>
 			<p><?php echo $this->translate('SHOPS_CHECKOUT_NO_PAYMENT'); ?></p>
 			<?php if ($this->notificationSent === false) : ?><p role="status"><?php echo $this->translate('SHOPS_ORDER_EMAIL_FAILED'); ?></p><?php endif; ?>
 			<?php $snapshot = Shops_Service_OrderSnapshot::decode($this->order['snapshot'] ?? null); ?>

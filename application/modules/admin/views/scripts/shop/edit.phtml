@@ -43,6 +43,7 @@ echo $this->form->renderForm([
 				'previewToken' => $this->legacyRedirectPreviewToken,
 			]),
 		],
+		'payments' => ['title' => 'PAYMENT_MANAGEMENT', 'html' => '<p><a class="dw-btn" href="' . $this->escape($this->url(['module' => 'admin', 'controller' => 'shoppayment', 'action' => 'index', 'shopid' => $shopId], null, true)) . '">' . $this->translate('PAYMENT_MANAGEMENT') . '</a></p>'],
 		'design' => ['title' => 'ADMIN_DESIGN'],
 		'content' => ['title' => 'TABS_CONTENT'],
 		'features' => ['title' => 'ADMIN_SITE_FEATURES'],

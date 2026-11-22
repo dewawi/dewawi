@@ -27,6 +27,8 @@
 			</fieldset>
 		<?php endforeach; ?>
 		<?php echo $this->partial('checkout/_field.phtml', ['element' => $form->shippingmethod, 'label' => $this->translate('SHOPS_SHIPPING_METHOD')]); ?>
+		<?php echo $this->partial('checkout/_field.phtml', ['element' => $form->paymentmethod, 'label' => $this->translate('SHOPS_PAYMENT_METHOD')]); ?>
+		<p><?php echo $this->translate($form->paymentmethod->getAttrib('data-payment-status') === 'legacy' ? 'SHOPS_PAYMENT_LEGACY' : 'SHOPS_PAYMENT_UNCONFIRMED'); ?></p>
 		<fieldset>
 			<legend><?php echo $this->translate('SHOPS_CHECKOUT_CONTACT'); ?></legend>
 			<?php echo $this->partial('checkout/_field.phtml', ['element' => $form->email, 'label' => $this->translate('SHOPS_PLACEHOLDER_EMAIL')]); ?>

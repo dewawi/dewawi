@@ -77,12 +77,13 @@ class Shops_OrderController extends DEEC_Controller_Action
 		$session = new Zend_Session_Namespace('ShopOrderWorkflow');
 		if (!$request->isPost()) throw new Zend_Controller_Action_Exception('Method not allowed', 405);
 		if (!isset($session->csrf) || !is_string($post['csrf'] ?? null) || !hash_equals($session->csrf, $post['csrf'])) throw new Zend_Controller_Action_Exception('Forbidden', 403);
-		if (array_diff(array_keys($post), ['csrf', $convert ? 'contactid' : 'status'])) throw new Zend_Controller_Action_Exception('Invalid input', 400);
+		if (array_diff(array_keys($post), ($convert ? ['csrf', 'contactid', 'invoice_reviewed'] : ['csrf', 'status']))) throw new Zend_Controller_Action_Exception('Invalid input', 400);
 		try {
 			if ($convert) {
 				$contactId = filter_var($post['contactid'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 				if (!$contactId) throw new DomainException('SHOPS_ORDER_SELECT_CONTACT');
-				$result = $this->workflow->createSalesorder($id, (int)$contactId);
+				if (!in_array($post['invoice_reviewed'] ?? '0', ['0', '1'], true)) throw new DomainException('PAYMENT_INVALID');
+				$result = $this->workflow->createSalesorder($id, (int)$contactId, ($post['invoice_reviewed'] ?? '') === '1');
 				$this->_flashMessenger->addMessage(['type' => 'success', 'message' => $result['created'] ? 'SHOPS_ORDER_CREATED' : 'SHOPS_ORDER_ALREADY_CREATED']);
 			} else {
 				if (!is_string($post['status'] ?? null)) throw new DomainException('SHOPS_ORDER_STATUS_INVALID');

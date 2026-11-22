@@ -54,9 +54,10 @@ try {
         require_once $root . '/application/modules/admin/controllers/ShopController.php';
         $instance = new Admin_ShopController($request, $response); $instance->editAction(); $script = 'shop/edit.phtml';
         $view->addScriptPath($root . '/application/modules/admin/views/scripts');
-    } elseif ($module === 'admin' && $controller === 'shipping') {
-        require_once $root . '/application/modules/admin/controllers/ShippingController.php';
-        $instance = new Admin_ShippingController($request, $response); $instance->{$action . 'Action'}(); $script = 'shipping/' . $action . '.phtml';
+    } elseif ($module === 'admin' && in_array($controller, ['shipping', 'shoppayment'], true)) {
+        require_once $root . '/application/modules/admin/controllers/' . ($controller === 'shipping' ? 'Shipping' : 'Shoppayment') . 'Controller.php';
+        $class = $controller === 'shipping' ? 'Admin_ShippingController' : 'Admin_ShoppaymentController';
+        $instance = new $class($request, $response); $instance->{$action . 'Action'}(); $script = $controller . '/' . $action . '.phtml';
         $view->addScriptPath($root . '/application/modules/admin/views/scripts');
     } elseif ($module === 'items' && $controller === 'item' && $action === 'shipping') {
         require_once $root . '/application/modules/items/controllers/ItemController.php';

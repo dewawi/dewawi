@@ -1,0 +1,16 @@
+<?php $this->headTitle($this->translate('PAYMENT_MANAGEMENT')); echo $this->Messages(); ?>
+<div class="dw-shipping-management">
+<h2><?php echo $this->translate('PAYMENT_MANAGEMENT'); ?> · <?php echo $this->escape($this->shop['title']); ?></h2>
+<p><a href="<?php echo $this->escape($this->url(['action' => 'index', 'id' => 0])); ?>"><?php echo $this->translate('SHIPPING_BACK'); ?></a></p>
+<p><?php echo $this->translate('PAYMENT_IDENTITY_NOTICE'); ?></p>
+<p><?php echo $this->translate('PAYMENT_EDIT_NOTICE'); ?></p>
+<?php if ($this->missing) : ?><p role="alert"><?php echo $this->translate('PAYMENT_SCHEMA_MISSING'); ?></p>
+<?php else : ?>
+<?php if ($this->paymentError) : ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $this->escape($this->translate($this->paymentError)); ?></p><?php endif; ?>
+<form method="post" data-autosave="false" data-shop-payment-form>
+<input type="hidden" name="csrf" value="<?php echo $this->escape($this->csrf); ?>">
+<div class="dw-form-grid"><?php foreach ($this->form->getElements() as $name => $element) : ?><div class="dw-field dw-field--col-6" data-payment-field="<?php echo $this->escape($name); ?>"><?php echo $this->form->renderElement($name); ?></div><?php endforeach; ?></div>
+<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('SHIPPING_SAVE'); ?></button>
+</form>
+<?php endif; ?>
+</div>

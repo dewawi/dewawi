@@ -290,6 +290,17 @@ foreach (DEEC_Email::$messages as $message) {
 }
 Zend_Registry::getInstance()->offsetUnset('SiteContext');
 
+$paymentSnapshot = json_decode(Shops_Model_DbTable_Order::$order['snapshot'], true); $paymentSnapshot['version'] = 4;
+$paymentSnapshot['payment'] = ['status' => 'ready', 'payment_status' => 'unconfirmed', 'selected' => ['kind' => 'prepayment', 'title' => 'Stored bank transfer', 'instructions' => 'Stored transfer instructions', 'payee' => 'Fixture beneficiary', 'iban' => 'DE89370400440532013000', 'paymentreference' => 'Order number']];
+Shops_Model_DbTable_Order::$order['snapshot'] = json_encode($paymentSnapshot);
+$result = sendShopEmail('customer@example.invalid', 'shop@example.invalid', [true, true], 'checkout', 77, ['paymentmethod' => 999, 'iban' => 'FORGED', 'payment_status' => 'paid']);
+check($result['sent'] === 2, 'Stored payment interrupted customer/internal notifications');
+foreach (DEEC_Email::$messages as $message) {
+    check(str_contains($message['body'], 'Stored bank transfer') && str_contains($message['body'], 'DE89370400440532013000') && str_contains($message['body'], 'Stored transfer instructions') && !str_contains($message['body'], 'FORGED'), 'Customer/internal notification used browser payment information');
+    check(str_contains($message['body'], 'SHOPS_PAYMENT_UNCONFIRMED') && !str_contains($message['body'], 'payment_status'), 'Notification automatically confirmed payment');
+}
+Zend_Registry::getInstance()->offsetUnset('SiteContext');
+
 $contactSource = file_get_contents($root . '/application/modules/shops/controllers/ContactController.php');
 $inquirySource = file_get_contents($root . '/application/modules/shops/controllers/InquiryController.php');
 $checkoutSource = file_get_contents($root . '/application/modules/shops/controllers/CheckoutController.php');

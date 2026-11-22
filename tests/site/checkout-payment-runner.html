@@ -1,0 +1,56 @@
+<!doctype html><html><body><iframe style="height:1800px;border:0"></iframe><pre id="metrics"></pre><script>
+(async function () {
+ const frame=document.querySelector('iframe'),query=new URLSearchParams(location.search),width=Number(query.get('width')),lang=query.get('lang'),mode=query.get('mode');
+ frame.style.width=width+'px';let checks=0,failures=[];
+ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),check=(ok,message)=>{checks++;if(!ok)throw Error(message)};
+ async function until(fn,message){for(let i=0;i<70;i++){if(fn())return;await wait(60)}throw Error(message)}
+ async function load(path){await new Promise(resolve=>{frame.onload=resolve;frame.src=path});await wait(100)}
+ try {
+  await load('/a/checkout?lang='+lang);let w=frame.contentWindow,d=w.document,$=w.jQuery;
+  const config=JSON.parse($('#shop-cart-state').attr('data-config'));
+  await $.ajax({url:config.addUrl,method:'POST',dataType:'json',data:{id:103,quantity:1,csrf_token:config.token,revision:config.revision}});
+  await load('/a/checkout');w=frame.contentWindow;d=w.document;$=w.jQuery;
+  const $form=$('form#checkout'),form=$form[0],$payment=$form.find('[name="paymentmethod"]');
+  check($payment.val()==='201'&&$payment.find('option[value="202"]').length===0,'Delivery selection not restricted or single method not preselected: '+JSON.stringify({payment:$payment.val(),shipping:$form.find('[name=shippingmethod]').val(),options:$payment.html(),data:$payment.attr('data-payment-methods')}));
+  check($payment.find('option[value="203"]').length===0,'Invoice option visible to guest');
+  $form.find('[name="shippingmethod"]').val('pickup').trigger('change');
+  check($payment.find('option[value="202"]').length===1,'Pickup payment did not become available');
+  $form.find('[name="shippingmethod"]').val('delivery').trigger('change');
+  check(!$payment.find('option[value="202"]').length,'Pickup method remained available for delivery');
+  if(mode==='pickup'){$form.find('[name="shippingmethod"]').val('pickup').trigger('change');$payment.val('202').trigger('change')}
+  Object.entries({billingname:'Payment browser',billingcompany:'Known fixture company',billingstreet:'Street 1',billingpostcode:'10115',billingcity:'Berlin',billingcountry:'DE',email:'alice@example.com'}).forEach(([name,value])=>$form.find('[name="'+name+'"]').val(value).trigger('input'));
+  $form.find('[name="privacy"][type="checkbox"]').prop('checked',true).trigger('change');
+  check(d.documentElement.scrollWidth<=w.innerWidth,'Payment form overflows');
+  form.requestSubmit($form.find('[data-checkout-fields] button[type="submit"]')[0]);
+  await until(()=>$form.find('[name="checkout_stage"]').val()==='confirm'&&$form.attr('aria-busy')!=='true','Payment review failed');
+  const review=d.querySelector('#checkout-review');
+  check(!/SHOPS_PAYMENT_/.test(review.textContent),'Payment labels not translated');
+  check(d.activeElement.id==='checkout-review-title','Payment review has no keyboard focus');
+  check(review.querySelector('[data-payment-title]').textContent.includes(mode==='pickup'?'Collection fixture':'Bank transfer fixture'),'Selected payment not shown');
+  if(mode!=='pickup')check(review.textContent.includes('DE89370400440532013000')&&review.textContent.includes('Stored transfer instructions'),'Trusted transfer instructions missing');
+  check(review.textContent.includes(lang==='en'?'Payment unconfirmed':'Zahlung nicht bestätigt'),'Review claims payment');
+  let confirmPosts=0,statusPosts=0,loseResponse=mode==='network';const ajax=$.ajax;
+  $.ajax=function(options){
+   if(options.url==='/a/checkout/send'){
+    const values=new URLSearchParams(options.data);
+    if(values.get('status_only')==='1')statusPosts++;
+    else if(values.get('checkout_stage')==='confirm'){
+     confirmPosts++;
+     if(loseResponse){loseResponse=false;const result=$.Deferred();ajax(options).done(()=>result.reject({status:0})).fail(xhr=>result.reject(xhr));return result.promise()}
+    }
+   }
+   return ajax.apply(this,arguments);
+  };
+  review.querySelector('[data-checkout-confirm]').click();form.requestSubmit();
+  await until(()=>frame.contentDocument.querySelector('#success'),'Payment receipt/recovery failed');
+  d=frame.contentDocument;
+  check(confirmPosts===1,'Payment submitted more than once');
+  if(mode==='network')check(statusPosts===1,'Payment response loss did not use read-only recovery');
+  check(d.querySelector('[data-payment-title]').textContent.includes(mode==='pickup'?'Collection fixture':'Bank transfer fixture'),'Receipt lost stored payment');
+  if(mode!=='pickup')check(d.querySelector('[data-payment-instructions]').textContent.includes('Stored transfer instructions'),'Receipt lost stored transfer instructions');
+  check(d.querySelector('#success').textContent.includes(lang==='en'?'Payment unconfirmed':'Zahlung nicht bestätigt'),'Receipt claims payment');
+  check(d.documentElement.scrollWidth<=frame.contentWindow.innerWidth,'Payment receipt overflows');
+ } catch(error) { failures.push(String(error.stack||error)); }
+ document.querySelector('#metrics').textContent=JSON.stringify({checks,failures,width,lang,mode});
+})();
+</script></body></html>

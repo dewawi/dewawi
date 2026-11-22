@@ -62,9 +62,24 @@ if (PHP_SAPI === 'cli') {
 		$db->insert('shopitemshipping', ['clientid' => 7, 'shopid' => 41, 'itemid' => 107, 'classid' => 1, 'active' => 1, 'packages_per_unit' => 1, 'separate' => 0]);
 		$db->insert('country', ['clientid' => 7, 'code' => 'CH', 'name' => 'Switzerland', 'language' => 'de_DE']);
 		$db->update('shopshippingzone', ['countries' => '["DE","AT","CH"]'], 'id = 1');
+	} elseif (($argv[2] ?? '') === 'payment-init') {
+		$db->insert('contact', ['id' => 801, 'contactid' => 1801, 'clientid' => 7, 'catid' => 0, 'name1' => 'Known fixture company', 'paymentmethod' => 'ERP invoice']);
+		$db->insert('email', ['parentid' => 801, 'clientid' => 7, 'module' => 'contacts', 'controller' => 'contact', 'email' => 'alice@example.com', 'password' => '']);
+		$db->insert('paymentmethod', ['id' => 901, 'clientid' => 7, 'title' => 'ERP transfer']);
+		$db->insert('shoppaymentcredit', ['clientid' => 7, 'shopid' => 41, 'contactid' => 801, 'contactclientid' => 7, 'active' => 1, 'due_days' => 30]);
+		foreach ([[201, 'prepayment', 'Bank transfer fixture', 'guest', 1, 1], [202, 'pickup', 'Collection fixture', 'guest', 0, 1], [203, 'invoice', 'Invoice fixture', 'verified', 1, 1]] as [$id, $kind, $title, $audience, $delivery, $pickup]) $db->insert('shoppaymentmethod', [
+			'id' => $id, 'clientid' => 7, 'shopid' => 41, 'kind' => $kind, 'title' => $title, 'audience' => $audience, 'active' => 1,
+			'deliveryallowed' => $delivery, 'pickupallowed' => $pickup, 'paymentmethodid' => 901, 'erpclientid' => 7,
+			'instructions' => 'Stored transfer instructions', 'payee' => 'Fixture beneficiary', 'iban' => 'DE89370400440532013000', 'paymentreference' => 'Order number', 'due_days' => $kind === 'invoice' ? 14 : null]);
+		$db->insert('shoppaymentmethod', ['id' => 204, 'clientid' => 7, 'shopid' => 42, 'kind' => 'prepayment', 'title' => 'Other shop method', 'audience' => 'guest', 'active' => 1, 'erpclientid' => 7]);
+		$db->update('shop', ['paymentconfigured' => 1], 'id = 41');
+	} elseif (($argv[2] ?? '') === 'payment-active') {
+		$db->update('shoppaymentmethod', ['active' => (int)$argv[3]], 'id = 201');
+	} elseif (($argv[2] ?? '') === 'payment-terms') {
+		$db->update('shoppaymentmethod', ['instructions' => $argv[3]], 'id = 201');
 	} elseif (($argv[2] ?? '') === 'tax-policy') {
 		$db->update('shop', ['shippingtaxpolicy' => ($argv[3] ?? '') === 'approved' ? Shops_Service_ShippingConfiguration::TAX_POLICY : null], 'id = 41');
-	} elseif (($argv[2] ?? '') === 'phase' && in_array($argv[3] ?? '', ['base', 'shipping', 'tax', 'tax-browser'], true)) {
+	} elseif (($argv[2] ?? '') === 'phase' && in_array($argv[3] ?? '', ['base', 'shipping', 'tax', 'tax-browser', 'payment', 'payment-browser'], true)) {
 		file_put_contents(dirname($socket) . '/checkout-phase', $argv[3]);
 	} elseif (($argv[2] ?? '') === 'price-change') {
 		$db->update('item', ['specialprice' => (float)$argv[3]], 'id = 103');
@@ -81,6 +96,7 @@ $assets = ['/_assets/jquery.min.js' => '/tmp/dewawi-jquery-3.7.1.min.js', '/_ass
 if (isset($assets[$path])) { header('Content-Type: ' . (str_ends_with($path, '.css') ? 'text/css' : 'application/javascript')); readfile($assets[$path]); exit; }
 if ($path === '/_checkout-runner') { header('Content-Type: text/html; charset=UTF-8'); readfile($root . '/tests/site/checkout-runner.html'); exit; }
 if ($path === '/_shipping-runner') { header('Content-Type: text/html; charset=UTF-8'); readfile($root . '/tests/site/checkout-shipping-runner.html'); exit; }
+if ($path === '/_payment-runner') { header('Content-Type: text/html; charset=UTF-8'); readfile($root . '/tests/site/checkout-payment-runner.html'); exit; }
 if ($path === '/_tax-runner') { header('Content-Type: text/html; charset=UTF-8'); readfile($root . '/tests/site/checkout-tax-runner.html'); exit; }
 $site = str_starts_with($path, '/b/') ? 42 : (str_starts_with($path, '/c/') ? 43 : 41);
 $client = $site === 43 ? 8 : 7;

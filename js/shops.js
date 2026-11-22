@@ -516,6 +516,18 @@ function enhanceCheckout() {
 	let locked = $();
 	let uncertainPayload = null;
 	let navigating = false;
+	const $payment = $form.find('[name="paymentmethod"]');
+	const paymentMethods = JSON.parse($payment.attr('data-payment-methods') || '[]');
+	const paymentPlaceholder = $payment.find('option[value=""]').text();
+	function paymentOptions() {
+		const current = $payment.val(), shipping = $form.find('[name="shippingmethod"]').val();
+		const methods = paymentMethods.filter(method => method[shipping + 'allowed']);
+		$payment.empty().append($('<option>').val('').text(paymentPlaceholder));
+		methods.forEach(method => $payment.append($('<option>').val(method.id).text(method.title)));
+		$payment.val(methods.some(method => String(method.id) === current) ? current : (methods.length === 1 ? methods[0].id : ''));
+	}
+	$form.on('change', '[name="shippingmethod"]', paymentOptions);
+	paymentOptions();
 	function lock() {
 		busy = true;
 		locked = $form.find(':input:enabled').not(':hidden');
@@ -534,7 +546,7 @@ function enhanceCheckout() {
 		$form.find('#checkout-review').empty().prop('hidden', true);
 		$form.find('[data-checkout-fields]').prop('hidden', false);
 		$form.find('[name="checkout_stage"]').val('preview');
-		$('[data-checkout-summary]').find('.dw-checkout-totals, [data-checkout-shipping-status]').prop('hidden', true);
+		$('[data-checkout-summary]').find('.dw-checkout-totals, [data-checkout-shipping-status], [data-checkout-payment]').prop('hidden', true);
 		$('[data-checkout-recheck]').prop('hidden', false);
 	}
 	function redirect(response) {

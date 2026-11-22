@@ -7,6 +7,8 @@ class Shops_Form_Checkout extends Zend_Form
 	{
 		$this->setName('checkout');
 		$this->setAction('/checkout/send');
+		$this->addElement('select', 'paymentmethod', ['multiOptions' => ['' => ''], 'class' => 'form-control']);
+		$this->paymentmethod->setRegisterInArrayValidator(false);
 
 		// Add CSRF token
 		$csrf = new Zend_Form_Element_Hash('csrf_token', ['salt' => 'shops_checkout']);

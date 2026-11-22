@@ -63,6 +63,7 @@ class Admin_Service_ShopReadiness
 			$this->add('inquiry', $valid ? 'ready' : 'blocked');
 		}
 		$this->checkNotifications($shop, $owner);
+		if ($checkout && $modulesMatch) $this->checkPayments((int)$shop['id'], !empty($shop['pickupenabled']));
 
 		try {
 			$missing = $shipping->missingSchema();
@@ -76,6 +77,19 @@ class Admin_Service_ShopReadiness
 		$this->add('journey', 'warning', '', true);
 		$technical = array_filter($this->checks, static fn(array $check): bool => !$check['manual']);
 		return ['status' => $this->status($this->checks), 'technicalStatus' => $this->status($technical), 'checks' => $this->checks];
+	}
+
+	private function checkPayments(int $shopId, bool $pickup): void
+	{
+		try {
+			$result = (new Shops_Service_PaymentConfiguration())->readiness($shopId);
+			if ($result['legacy']) { $this->add('payment_legacy', 'warning', '', true); return; }
+			$this->add('payment_schema', $result['missing'] ? 'blocked' : 'ready', implode(', ', $result['missing']));
+			$this->add('payment_methods', $result['invalid'] ? 'blocked' : 'ready', implode('; ', $result['invalid']));
+			$this->add('payment_delivery', $result['delivery'] ? 'ready' : 'blocked');
+			if ($pickup) $this->add('payment_pickup', $result['pickup'] ? 'ready' : 'blocked');
+			if ($result['identity']) $this->add('payment_identity', 'warning', '', true);
+		} catch (Zend_Db_Exception $e) { $this->add('payment_schema', 'blocked'); }
 	}
 
 	private function rows(string $table, int $owner, int $shopId, ?string $condition = null): array

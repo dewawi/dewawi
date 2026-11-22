@@ -4,8 +4,18 @@ class Shops_Service_OrderSnapshot
 {
 	public static function canOrder(array $order): bool
 	{
-		$freight = self::decode($order['snapshot'] ?? null)['freight'] ?? null;
+		$snapshot = self::decode($order['snapshot'] ?? null);
+		$freight = $snapshot['freight'] ?? null;
+		if (($snapshot['version'] ?? 0) >= 4 && !in_array($snapshot['payment']['status'] ?? '', ['ready', 'legacy'], true)) return false;
 		return isset($order['taxes'], $order['grosstotal']) && $freight && $freight['status'] === 'calculated';
+	}
+
+	public static function withPayment(array $order, array $payment): array
+	{
+		$snapshot = self::decode($order['snapshot']);
+		$snapshot['version'] = 4; $snapshot['payment'] = $payment;
+		$order['snapshot'] = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+		return $order;
 	}
 
 	private static function money($amount): string { return number_format((float)$amount, 2, '.', ''); }
@@ -220,7 +230,7 @@ class Shops_Service_OrderSnapshot
 	{
 		if (!is_string($json) || $json === '') return null;
 		$data = json_decode($json, true);
-		return is_array($data) && in_array($data['version'] ?? null, [1, 2, 3], true) ? $data : null;
+		return is_array($data) && in_array($data['version'] ?? null, [1, 2, 3, 4], true) ? $data : null;
 	}
 
 	public static function problems(array $order, array $positions): array
@@ -267,7 +277,8 @@ class Shops_Service_OrderSnapshot
 				|| abs(round((float)$position['price'] * (float)$position['quantity'], 2) - (float)$position['total']) > 0.0001) $problems[] = 'SHOPS_ORDER_POSITIONS_INCOMPLETE';
 			if (!isset($row['taxrate']) || !is_numeric($row['taxrate']) || !is_finite((float)$row['taxrate']) || (float)$row['taxrate'] < 0 || (float)$row['taxrate'] > 100) $problems[] = 'SHOPS_ORDER_TAX_UNKNOWN';
 		}
-		if (!$problems && $snapshot['version'] === 3) {
+		if ($snapshot['version'] === 4 && (!is_array($snapshot['payment'] ?? null) || !Shops_Service_PaymentConfiguration::snapshotValid($snapshot['payment'], $order, $snapshot))) $problems[] = 'SHOPS_PAYMENT_UNAVAILABLE';
+		if (!$problems && $snapshot['version'] >= 3) {
 			$freight = $snapshot['freight'] ?? null;
 			if (!is_array($freight) || ($freight['version'] ?? null) !== 1 || !is_string($freight['label'] ?? null)
 				|| (int)($freight['clientid'] ?? 0) !== (int)$order['clientid'] || (int)($freight['shopid'] ?? 0) !== (int)$order['shopid']) return ['SHOPS_ORDER_SNAPSHOT_MISSING'];

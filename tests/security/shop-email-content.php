@@ -227,5 +227,15 @@ foreach (['de_DE', 'en_US'] as $locale) {
         ['subject' => 'Order', 'message' => 'Saved note', 'orderid' => 124, 'orderdate' => '2026-11-22', '__shop_order' => $mixedOrder], []);
     check(str_contains($mixedBody, '7 %') && str_contains($mixedBody, '19 %') && str_contains($mixedBody, $locale === 'de_DE' ? '7,42' : '7.42') && str_contains($mixedBody, $locale === 'de_DE' ? '20,14' : '20.14'), 'Saved tax groups missing from localized email');
     check(str_contains($mixedBody, $locale === 'de_DE' ? '239,56' : '239.56') && !str_contains($mixedBody, 'SHOPS_'), 'Mixed tax email lost its saved total or translations');
+    $paymentOrder = $mixedOrder;
+    $paymentSnapshot = json_decode($paymentOrder['snapshot'], true); $paymentSnapshot['version'] = 4;
+    $paymentSnapshot['payment'] = ['status' => 'ready', 'payment_status' => 'unconfirmed', 'selected' => ['kind' => 'prepayment', 'title' => 'Stored transfer <img src=x>', 'instructions' => 'Stored instructions <script>bad</script>', 'payee' => 'Fixture beneficiary', 'iban' => 'DE89370400440532013000', 'paymentreference' => 'Order number']];
+    $paymentOrder['snapshot'] = json_encode($paymentSnapshot);
+    [$paymentBody] = $bodyMethod->invoke(new Application_Controller_Action_Helper_Email(), 'shops', 'checkout', $formData + ['iban' => 'FORGED', 'payment_status' => 'paid'],
+        ['subject' => 'Order', 'message' => 'Saved note', 'orderid' => 125, 'orderdate' => '2026-11-22', '__shop_order' => $paymentOrder], []);
+    check(str_contains($paymentBody, 'Stored transfer &lt;img') && str_contains($paymentBody, 'Stored instructions &lt;script&gt;') && !str_contains($paymentBody, '<script>'), 'Payment mail did not escape stored title/instructions');
+    check(str_contains($paymentBody, 'DE89370400440532013000') && str_contains($paymentBody, 'Fixture beneficiary') && str_contains($paymentBody, 'Order number') && !str_contains($paymentBody, 'FORGED'), 'Payment mail lost trusted bank details or trusted browser bank data');
+    check(str_contains($paymentBody, $locale === 'de_DE' ? 'Zahlung nicht bestätigt' : 'Payment unconfirmed') && !str_contains($paymentBody, 'SHOPS_PAYMENT_'), 'Payment mail claims payment or lacks translation');
+
 }
 echo "OK ({$checks} checks)\n";

@@ -1,6 +1,22 @@
 <?php
 
 return array(
+	'SHOPS_PAYMENT_PAYEE' => 'Beneficiary',
+	'SHOPS_PAYMENT_IBAN' => 'IBAN',
+	'SHOPS_PAYMENT_PAYMENTREFERENCE' => 'Payment reference instructions',
+
+	'SHOPS_PAYMENT_METHOD' => 'Payment method',
+	'SHOPS_PAYMENT_SELECT' => 'Select a payment method',
+	'SHOPS_PAYMENT_LEGACY' => 'Legacy payment handling: no shop payment method configured; manual follow-up, payment unconfirmed.',
+	'SHOPS_PAYMENT_UNCONFIRMED' => 'Payment unconfirmed. This order does not execute a payment and is not proof of payment.',
+	'SHOPS_PAYMENT_UNAVAILABLE' => 'No eligible payment method is available for this selection. Change your selection or contact the shop.',
+	'SHOPS_PAYMENT_DUE_DAYS' => 'Days due from invoice',
+	'SHOPS_PAYMENT_MANUAL_INVOICE' => 'Transfer with invoice terms instead: I have checked the actual customer identity. Active shop-specific invoice approval is also required. The original order stays unchanged; review is recorded in the ERP draft.',
+	'PAYMENT_INVALID' => 'Invalid payment settings. Check type, audience, shipping options and days due.',
+	'PAYMENT_ERP_REQUIRED' => 'A valid ERP payment method belonging to the authorized sales tenant is required.',
+	'PAYMENT_SCHEMA_MISSING' => 'Payment schema is missing or incomplete. Verify migration 003 state; no automatic migration.',
+	'PAYMENT_CREDIT_DENIED' => 'No active invoice approval or eligible active invoice method for this shop/contact.',
+
 	'SHOPS_SHIPPING_LEGACY_INQUIRY' => 'Shipping costs and the final total are still unknown. Only a non-binding inquiry is available; a binding order requires all costs and taxes to be confirmed.',
 	'SHOPS_ERROR_NOT_FOUND_TITLE' => 'Page not found',
 	'SHOPS_ERROR_NOT_FOUND_MESSAGE' => 'The requested page does not exist. Use the navigation or search this website.',

@@ -1,0 +1,14 @@
+<?php $this->headTitle($this->translate('PAYMENT_MANAGEMENT')); echo $this->Messages(); $shopId = (int)$this->shop['id']; ?>
+<div class="dw-shipping-management">
+<h2><?php echo $this->translate('PAYMENT_MANAGEMENT'); ?> · <?php echo $this->escape($this->shop['title']); ?></h2>
+<p><?php echo $this->translate('PAYMENT_IDENTITY_NOTICE'); ?></p>
+<?php if ($this->missing) : ?><p role="alert"><?php echo $this->translate('PAYMENT_SCHEMA_MISSING'); ?></p>
+<?php else : ?>
+<p><?php echo $this->translate(empty($this->shop['paymentconfigured']) ? 'PAYMENT_LEGACY' : 'PAYMENT_CONFIGURED'); ?></p>
+<p><a class="dw-btn" href="<?php echo $this->escape($this->url(['action' => 'edit', 'kind' => 'settings', 'id' => 0])); ?>"><?php echo $this->translate('PAYMENT_SETTINGS'); ?></a></p>
+<?php foreach (['methods' => 'PAYMENT_METHODS', 'credits' => 'PAYMENT_CREDITS'] as $kind => $title) : if ($kind === 'credits' && !$this->creditAccess) continue; ?>
+<h3><?php echo $this->translate($title); ?></h3>
+<p><a class="dw-btn" href="<?php echo $this->escape($this->url(['action' => 'edit', 'kind' => $kind, 'id' => 0])); ?>"><?php echo $this->translate('PAYMENT_ADD'); ?></a></p>
+<ul><?php foreach ($this->$kind as $row) : ?><li><a href="<?php echo $this->escape($this->url(['action' => 'edit', 'kind' => $kind, 'id' => $row['id']])); ?>"><?php echo $this->escape($kind === 'methods' ? ($row['title'] ?: '#' . $row['id']) : '#' . $row['contactid']); ?></a> · <?php echo $this->translate($row['active'] && empty($row['deleted']) ? 'PAYMENT_ACTIVE' : 'PAYMENT_INACTIVE'); ?></li><?php endforeach; ?></ul>
+<?php endforeach; endif; ?>
+</div>

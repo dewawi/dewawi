@@ -2,6 +2,8 @@
 
 Prüfdatum: 2026-11-22. Anwendungsversion unverändert **1.1.8**.
 
+**C5C-Fortschreibung:** Die aktuelle Prüfung umfasst zusätzlich konfigurierte Zahlungsarten, Liefer-/Abholverfügbarkeit und den fehlenden öffentlichen Identitätsnachweis für Rechnungskauf. Legacy-Zahlungsbetrieb bleibt gekennzeichnet. Details, SQL und aktuelle Regressionen: [C5C-Prüfbericht](shop-payment.md).
+
 **Fortschreibung durch C5B (2026-11-22):** Der folgende Bericht dokumentiert den damaligen C5A-Stand. Für neue Abschlüsse entfällt die Legacy-Ausnahme: Unbekannte Fracht oder Steuer führt zur unverbindlichen Anfrage, ohne Anfragefunktion zum Kontakthinweis. Katalog und Warenkorb bleiben verfügbar; historische Bestellungen bleiben unverändert. Die aktuelle Go-live-Prüfung berücksichtigt das ausdrücklich bestätigte DE-Steuerprofil, gemischte Versandsteuer und weiterhin ungeklärte Auslandslieferungen. Aktueller Vertrag, Quellen, Migration und Regressionen: [C5B-Prüfbericht](shipping-tax.md).
 
 ## Ergebnis und Geltungsbereich

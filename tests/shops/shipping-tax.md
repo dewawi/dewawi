@@ -2,6 +2,8 @@
 
 Stand: 2026-11-22. Anwendungsversion bleibt 1.1.8.
 
+**C5C-Fortschreibung:** Neue öffentliche Bestellungen verwenden inzwischen Snapshotversion 4 mit gespeichertem Payment-Vertrag; die hier beschriebene Steuerregel bleibt unverändert und Version 3 bleibt übernehmbar. Aktuelle Zahlungs-/Identitätsgrenzen und Regressionen: [C5C-Prüfbericht](shop-payment.md).
+
 ## Entscheidungsgrundlage vor der Implementierung
 
 Der vorhandene ERP-Helper `Calculate` rundet zuerst den tatsächlich berechneten Nettowert jeder Position auf Cent, summiert die ungerundete Steuer je Steuersatz und rundet jede Steuergruppe vor der Gesamtsumme. Er übernimmt gespeicherte Positionssteuersätze und einen ausdrücklich gesetzten Belegschalter `taxfree`; er ermittelt weder Lieferorte noch Befreiungsnachweise. `contact.vatin` und `contact.taxfree` sind manuelle Stammdaten ohne Prüfstatus, Geltungszeitraum oder Transaktionsnachweis. Der Gastcheckout hat keine belastbare Zuordnung eines verifizierten Steuerkunden. Eine Firmenangabe oder ein E-Mail-Treffer ersetzt diese nicht. Die bestehenden Artikelsteuersätze enthalten keine Zielland-/OSS-/Befreiungsregeln; `item.origincountry` bezeichnet keine verifizierte Versandlageradresse.
