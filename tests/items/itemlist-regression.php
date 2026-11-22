@@ -157,12 +157,19 @@ checkItemlist(count($tags) === 1 && $tags[0]['tag'] === 'Featured', 'Item tags a
 checkItemlist(str_contains($tagSql, 'tag.clientid = t.clientid') && str_contains($tagSql, 'tag.deleted = 0')
 	&& str_contains($tagSql, 't.clientid = 7'), 'Item tags bypass the central tenant-scoped definition join');
 
+require_once $root . '/application/modules/items/controllers/ItemlistController.php';
+class ItemlistDeletionTargetFixture extends Items_ItemlistController
+{
+	public function getRequest() { return new Zend_Controller_Request_Simple('delete', 'itemlist', 'items'); }
+	public function deletionTable(): DEEC_Model_DbTable_Entity { return $this->getDb(); }
+}
 $controller = file_get_contents($root . '/application/modules/items/controllers/ItemlistController.php');
-$download = substr($controller, strpos($controller, 'public function downloadAction'), strpos($controller, 'public function deleteAction') - strpos($controller, 'public function downloadAction'));
-$delete = substr($controller, strpos($controller, 'public function deleteAction'));
+$method = new ReflectionMethod(Items_ItemlistController::class, 'downloadAction');
+$download = implode("\n", array_slice(explode("\n", $controller), $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
 checkItemlist(str_contains($download, "viewRenderer->setRender('pdf')") && !str_contains($download, 'viewRenderer->setNoRender()'), 'Item-list PDF rendering is disabled');
 checkItemlist(!str_contains($download, "floor(\$item['price'])"), 'Item-list PDF still truncates decimal prices');
-checkItemlist(str_contains($delete, 'new Items_Model_DbTable_Itemlist()') && str_contains($delete, 'deleteItemlist($id)')
-	&& !str_contains($delete, 'deleteItem($id)'), 'Item-list deletion still targets an item');
+checkItemlist((new ReflectionClass(ItemlistDeletionTargetFixture::class))->newInstanceWithoutConstructor()->deletionTable() instanceof Items_Model_DbTable_Itemlist
+	&& (new ReflectionMethod(Items_ItemlistController::class, 'deleteAction'))->getDeclaringClass()->getName() === DEEC_Controller_Action::class,
+	'Item-list deletion does not use the item-list model and shared pipeline');
 
 echo 'PASS: ' . $checks . " item-list download, pricing, tag and deletion regression cases\n";

@@ -1158,6 +1158,12 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			return $this->sendPositionError('Invalid request method');
 		}
 
+		$user = Zend_Registry::isRegistered('User') ? (array)Zend_Registry::get('User') : [];
+		if (!(new DEEC_Permission($user))->hasDeletePermission($this->getRequest())) {
+			$this->getResponse()->setHttpResponseCode(403);
+			return $this->sendPositionError('MESSAGES_ACCESS_DENIED');
+		}
+
 		$data = $this->getRequest()->getPost();
 
 		if (($data['delete'] ?? null) !== 'Yes') {
@@ -1175,10 +1181,21 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		}
 
 		$params = $this->getPositionParams();
+		try {
+			$this->validatePositionParams($params);
+			$ids = self::normalizeDeleteIds($ids);
+		} catch (InvalidArgumentException $exception) {
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->sendPositionError('MESSAGES_INVALID_REQUEST');
+		}
 		$adapter = $this->getPositionDb()->getAdapter();
 		$adapter->beginTransaction();
 		try {
 			$this->lockPositionParent($params);
+			foreach ($ids as $positionId) {
+				$row = $this->getPositionDb()->getByIdForUpdate($positionId);
+				if (!$row || (int)$row['parentid'] !== $params['parentid']) throw new RuntimeException('Invalid position parent');
+			}
 			$this->getPositionDb()->deletePositions($ids, false);
 			$this->calculateAndReloadPositions($params);
 			$adapter->commit();

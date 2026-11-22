@@ -201,6 +201,7 @@ function trashPageblock(int $id): array
     $request->setModuleName('default')->setControllerName('trash');
     $request->body = json_encode(['module' => 'admin', 'controller' => 'pageblock', 'id' => [$id]]);
     (new TrashController($request, $response))->addAction();
+    if ($request->getModuleName() === 'admin' && $request->getControllerName() === 'pageblock') (new PageblockTestController($request, $response))->deleteAction();
     return [(array)json_decode($response->getBody(), true), $response->getHttpResponseCode()];
 }
 
@@ -326,8 +327,9 @@ check(str_contains($view->Pageblocks(['pageid' => 10]), '>Text</a>'), 'Untitled 
 $request->setModuleName('default')->setControllerName('trash');
 $request->body = json_encode(['module' => 'admin', 'controller' => 'pageblock', 'id' => [1, 2, 5]]);
 (new TrashController($request, $response))->addAction();
+if ($request->getModuleName() === 'admin' && $request->getControllerName() === 'pageblock') (new PageblockTestController($request, $response))->deleteAction();
 $result = json_decode($response->getBody(), true);
-check($result['ok'] === false && $result['deletedIds'] === [2] && $result['blockedIds'] === [1], 'Mixed trash batch lost its partial result contract');
+check($result['ok'] === false && $result['deletedIds'] === [2] && $result['blockedIds'] === [1, 5], 'Mixed trash batch lost its partial result contract');
 check($db->getById(1) !== null && $db->getById(2) === null && $adapter->rows['pageblock'][4]['deleted'] === 0, 'Mixed trash batch changed a protected or foreign block');
 
 echo 'PASS: ' . $checks . " pageblock list, CRUD, hierarchy, ordering, ACL and tenant cases\n";

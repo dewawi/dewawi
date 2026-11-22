@@ -24,13 +24,17 @@ require ROOT_PATH . '/tests/security/fixtures/tenant-access.php';
 Zend_Session::setOptions(['save_path' => __DIR__ . '/session', 'use_cookies' => false, 'cache_limiter' => '']);
 $mode = $_SERVER['HTTP_X_FIXTURE_ROLE'] ?? 'guest';
 $adapter = tenantAccessFixture($mode, (int)($_SERVER['HTTP_X_FIXTURE_CLIENT'] ?? 7));
+$user = Zend_Registry::get('User');
+$user['admin'] = (int)(($_SERVER['HTTP_X_FIXTURE_ADMIN'] ?? '') === '1');
+Zend_Registry::set('User', $user);
 $before = serialize($adapter->rows);
 $front = Zend_Controller_Front::getInstance();
-$front->setControllerDirectory(['default' => ROOT_PATH . '/application/controllers', 'contacts' => ROOT_PATH . '/application/modules/contacts/controllers']);
+$front->setControllerDirectory(['default' => ROOT_PATH . '/application/controllers', 'contacts' => ROOT_PATH . '/application/modules/contacts/controllers', 'tasks' => ROOT_PATH . '/application/modules/tasks/controllers', 'campaigns' => ROOT_PATH . '/application/modules/campaigns/controllers']);
 $request = new Zend_Controller_Request_Http();
 $response = new Zend_Controller_Response_Http();
 $front->setRequest($request)->setResponse($response);
 $front->getRouter()->route($request);
+$response->setHeader('X-Fixture-Route', $request->getModuleName() . '/' . $request->getControllerName() . '/' . $request->getActionName());
 ob_start();
 try { tenantAccessDispatch($request, $response); }
 catch (Throwable $exception) { error_log((string)$exception); $response->setHttpResponseCode(500)->setBody(json_encode(['ok' => false, 'message' => 'Internal error'])); }
@@ -90,21 +94,24 @@ DocumentRoot "{site}"
 
         checks = 0
 
-        def fetch(prefix, route, role="full", fields=None, selected=7):
+        def fetch(prefix, route, role="full", fields=None, selected=7, json_body=False, admin=False):
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-            headers = {"X-Fixture-Role": role, "X-Fixture-Client": str(selected), "X-Requested-With": "XMLHttpRequest"}
+            headers = {"X-Fixture-Role": role, "X-Fixture-Client": str(selected), "X-Requested-With": "XMLHttpRequest", "X-Fixture-Admin": "1" if admin else "0"}
             body = None
             if fields is not None:
-                if route == "/default/trash/add":
+                if route == "/default/trash/add" or json_body:
                     body = json.dumps(fields)
                     headers["Content-Type"] = "application/json"
                 else:
-                    body = urlencode(fields)
+                    body = urlencode(fields, doseq=True)
                     headers["Content-Type"] = "application/x-www-form-urlencoded"
             connection.request("POST" if fields is not None else "GET", prefix + route, body, headers)
             response = connection.getresponse()
             payload = response.read()
             status, changed = response.status, response.getheader("X-Fixture-Changed")
+            if route.startswith(("/tasks/", "/campaigns/")):
+                assert response.getheader("X-Fixture-Route") == "/".join(route.strip("/").split("/")[:3]), "Fixture did not route the actual module"
+
             connection.close()
             assert status != 500, f"Fixture failed: {route}: {payload!r}; log: {(temp / 'error.log').read_text()[-2500:]}"
             for secret in [b"Foreign secret", b"Invalid parent secret", b"Stack trace", b"SQLSTATE", str(root).encode()]:
@@ -143,6 +150,43 @@ DocumentRoot "{site}"
                 if expected_change == "1":
                     assert result["ok"] and result["deletedIds"] == [11]
                 checks += 1
+
+            for json_body in [False, True]:
+                for role, object_id, expected_change in [("full", 11, "1"), ("full", 21, "0"), ("full", 22, "0"), ("readonly", 11, "0"), ("guest", 11, "0")]:
+                    status, result, changed = fetch(prefix, "/contacts/contactperson/delete", role, {"id": object_id}, json_body=json_body)
+                    assert changed == expected_change, f"Direct delete permission failed: {role}/{object_id}/{json_body}"
+                    if expected_change == "1":
+                        assert status == 200 and result["ok"] and result["deletedIds"] == [11]
+                    else:
+                        assert not result["ok"] and result.get("deletedIds", []) == []
+                    checks += 1
+            status, result, changed = fetch(prefix, "/contacts/contactperson/delete", fields={"id": [11, 21, 22], "module": "admin", "controller": "user"}, json_body=True)
+            assert status == 200 and not result["ok"] and result["deletedIds"] == [11] and result["blockedIds"] == [21, 22] and changed == "1"
+            checks += 1
+            for route in ["/contacts/contactperson/delete", "/default/trash/add"]:
+                for ids in [[], [11, "11x"], [[11]], [True]]:
+                    status, result, changed = fetch(prefix, route, fields={"id": ids, "module": "contacts", "controller": "contactperson"}, json_body=True)
+                    assert status == 400 and not result["ok"] and changed == "0", f"Malformed delete mutated data: {route}/{ids}"
+                    checks += 1
+
+            for target_module, parent in [("tasks", "task"), ("campaigns", "campaign")]:
+                for admin in [False, True]:
+                    for target_controller in [parent, "position", "positionset"]:
+                        route = f"/{target_module}/{target_controller}/delete/parent/{parent}/type/pos/parentid/10"
+                        status, result, changed = fetch(prefix, route, fields={"id": [11], "delete": "Yes"}, json_body=True, admin=admin)
+                        assert status == 403 and not result["ok"] and changed == "0", f"Missing module permission allowed {route}, admin={admin}"
+                        checks += 1
+                    status, result, changed = fetch(prefix, "/default/trash/add", fields={"module": target_module, "controller": parent, "id": [10, 20]}, admin=admin)
+                    assert status == 403 and not result["ok"] and changed == "0", "Trash or admin status implicitly granted a missing module"
+                    checks += 1
+
+            status, result, changed = fetch(prefix, "/default/trash/add", fields={"module": "contacts", "controller": "contactperson", "id": [11], "ids": [21]})
+            assert status == 200 and result["deletedIds"] == [11] and changed == "1", "Unvalidated JSON aliases replaced the compatibility selection"
+            checks += 1
+
+            status, result, changed = fetch(prefix, "/default/trash/add", fields={"module": "sales", "controller": "quotepos", "id": [401]})
+            assert status == 404 and not result["ok"] and changed == "0", "Raw position model bypassed the documented controller route"
+            checks += 1
 
             for target_module, target_controller, expected_status in [("", "contactperson", 200), ("contacts", "", 200), ("../contacts", "contactperson", 403), ("contacts", "../contactperson", 403), ("admin", "country", 403), ("contacts", "unknown", 404)]:
                 status, result, changed = fetch(prefix, "/default/trash/add", fields={"id": [11], "module": target_module, "controller": target_controller})

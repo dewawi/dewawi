@@ -149,15 +149,10 @@ class Items_OptionController extends DEEC_Controller_Action
 
 	public function deleteAction()
 	{
-		$this->_helper->viewRenderer->setNoRender();
-		$this->_helper->getHelper('layout')->disableLayout();
-
-		if ($this->getRequest()->isPost()) {
-			$id = $this->_getParam('id', 0);
-			$item = new Items_Model_DbTable_Item();
-			$item->deleteItem($id);
-		}
-		$this->_flashMessenger->addMessage('MESSAGES_SUCCESFULLY_DELETED');
+		$this->disableView();
+		// This legacy action targets the item table without a verified entity context.
+		$this->getResponse()->setHttpResponseCode(403);
+		return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_ACCESS_DENIED']);
 	}
 
 	public function importAction()

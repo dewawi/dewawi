@@ -22,6 +22,13 @@ spl_autoload_register(static function (string $class) use ($root): void {
 	if (is_file($path)) require_once $path;
 });
 require_once $root . '/application/controllers/TrashController.php';
+require_once $root . '/application/modules/contacts/controllers/ContactController.php';
+require_once $root . '/application/controllers/helpers/Access.php';
+Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Access());
+class ContactDeleteActionController extends Contacts_ContactController
+{
+	public function init() { $this->_user = Zend_Registry::get('User'); $this->_flashMessenger = $this->_helper->FlashMessenger; }
+}
 
 $checks = 0;
 function check(bool $condition, string $message): void
@@ -138,6 +145,7 @@ function trashContacts(array $ids): array
 	$response = new Zend_Controller_Response_Http();
 	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
 	(new TrashController($request, $response))->addAction();
+	if ($request->getModuleName() === 'contacts' && $request->getControllerName() === 'contact') (new ContactDeleteActionController($request, $response))->deleteAction();
 	return [(array)json_decode($response->getBody(), true), $response->getHttpResponseCode()];
 }
 

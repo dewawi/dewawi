@@ -12,6 +12,8 @@ class Application_Plugin_State extends Zend_Controller_Plugin_Abstract
 			if (!in_array($action, ['edit', 'delete', 'import', 'apply', 'sort', 'state', 'cancel'], true)) return;
 			if ($action === 'edit' && !$request->isPost()) return;
 			if (!$request->isPost()) return $this->deny($request);
+			// The entity pipeline checks JSON batch rows under lock and reports partial results.
+			if ($action === 'delete' && ($request->getParam('_delete_json') || stripos((string)$request->getHeader('Content-Type'), 'application/json') === 0)) return;
 
 			$ids = $action === 'delete'
 				? $request->getParam('ids', $request->getParam('selected', [$request->getParam('id', 0)]))

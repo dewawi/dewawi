@@ -188,16 +188,4 @@ class Items_ItemlistController extends DEEC_Controller_Action
 		}
 	}
 
-	public function deleteAction()
-	{
-		$this->_helper->viewRenderer->setNoRender();
-		$this->_helper->getHelper('layout')->disableLayout();
-
-		if ($this->getRequest()->isPost()) {
-			$id = $this->_getParam('id', 0);
-			$itemlist = new Items_Model_DbTable_Itemlist();
-			$itemlist->deleteItemlist($id);
-		}
-		$this->_flashMessenger->addMessage('MESSAGES_SUCCESFULLY_DELETED');
-	}
 }

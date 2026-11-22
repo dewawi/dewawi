@@ -17,6 +17,8 @@ require_once $root . '/application/modules/contacts/controllers/ContactpersonCon
 require_once $root . '/application/controllers/TrashController.php';
 require_once $root . '/application/plugins/Acl.php';
 require_once $root . '/application/plugins/State.php';
+require_once $root . '/application/controllers/helpers/Access.php';
+Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Access());
 
 class TenantAccessFlash extends Zend_Controller_Action_Helper_Abstract
 {
@@ -95,7 +97,8 @@ function tenantAccessDispatch(Zend_Controller_Request_Http $request, Zend_Contro
     Zend_Registry::set('Client', $client);
     if ($request->getModuleName() === 'default' && $request->getControllerName() === 'trash') {
         (new TrashController($request, $response))->addAction();
-    } elseif ($request->getModuleName() === 'contacts' && $request->getControllerName() === 'contactperson' && in_array($request->getActionName(), ['get', 'edit', 'copy'], true)) {
+        if ($request->getModuleName() === 'contacts' && $request->getControllerName() === 'contactperson') (new TenantAccessContactpersonController($request, $response))->deleteAction();
+    } elseif ($request->getModuleName() === 'contacts' && $request->getControllerName() === 'contactperson' && in_array($request->getActionName(), ['get', 'edit', 'copy', 'delete'], true)) {
         $controller = new TenantAccessContactpersonController($request, $response);
         $controller->{$request->getActionName() . 'Action'}();
     } else {

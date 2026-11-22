@@ -55,14 +55,15 @@ def run(root, browser, factory, engine, output):
 
     setup = r'''
         window.calls=[];window.navigations=[];window.confirmations=[];window.confirmResult=false;window.fixtureRows='';window.pending=null;
-        window.confirm=function(message){confirmations.push(message);return confirmResult;};
+        window.fixtureDeleteUrl=function(){return window.dwDeleteTargets&&(dwDeleteTargets[module]||[]).indexOf(controller)!==-1?baseUrl+'/'+module+'/'+controller+'/delete/':baseUrl+'/trash/add/';};
+window.confirm=function(message){confirmations.push(message);return confirmResult;};
         window.setLocation=function(url){navigations.push(url);};
         window.originalAjax=$.ajax;
         $.ajax=function(o){
             if(o.url.endsWith('/search'))o.data.fixture_rows=fixtureRows;
             calls.push({url:o.url,type:o.type,data:o.data,contentType:o.contentType});
             if(o.url.endsWith('/search'))return originalAjax(o);
-            if(o.url!==baseUrl+'/trash/add/'&&!o.url.includes('/copy/id/'))throw Error('Unexpected write request: '+o.url);
+            if(o.url!==fixtureDeleteUrl()&&!o.url.includes('/copy/id/'))throw Error('Unexpected write request: '+o.url);
             var d=$.Deferred();
             pending=function(result,error){
                 if(error){var e={status:403,responseJSON:{ok:false}};if(o.error)o.error(e);d.reject(e);}
@@ -204,7 +205,7 @@ def run(root, browser, factory, engine, output):
                                     check(driver.execute('return !calls.length&&confirmations.length===1&&confirmations[0]===deleteConfirm'), context + ': cancel sent a request')
                                     driver.execute('confirmResult=true;window.deleteButton=document.querySelector(".dw-toolbar button[name=delete]");window.deleteHTML=deleteButton.outerHTML')
                                     click('.dw-toolbar button[name=delete] svg')
-                                    check(driver.execute('var c=calls[0],d=JSON.parse(c.data);return calls.length===1&&c.url===baseUrl+"/trash/add/"&&c.type==="POST"&&c.contentType==="application/json"&&d.module===module&&d.controller===controller&&JSON.stringify(d.id)===JSON.stringify(["17","18"])&&deleteButton.disabled&&deleteButton.getAttribute("aria-busy")==="true"&&getComputedStyle(deleteButton.querySelector("svg")).display==="none"'), context + ': delete payload/loading')
+                                    check(driver.execute('var c=calls[0],d=JSON.parse(c.data);return calls.length===1&&c.url===fixtureDeleteUrl()&&c.type==="POST"&&c.contentType==="application/json"&&d.module===module&&d.controller===controller&&JSON.stringify(d.id)===JSON.stringify(["17","18"])&&deleteButton.disabled&&deleteButton.getAttribute("aria-busy")==="true"&&getComputedStyle(deleteButton.querySelector("svg")).display==="none"'), context + ': delete payload/loading')
                                     driver.execute('document.querySelector(".dw-toolbar--bottom button[name=delete]").click();pending(null,true)')
                                     check(driver.execute('return calls.length===1&&deleteButton.outerHTML===deleteHTML&&!Object.keys(Dewawi.actionRequests).length&&$("input[data-select-id]:checked").length===2'), context + ': delete overlap/error/retry state')
                                     click('.dw-toolbar--bottom button[name=delete] svg')

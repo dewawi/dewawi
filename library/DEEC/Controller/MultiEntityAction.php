@@ -392,6 +392,14 @@ abstract class DEEC_Controller_MultiEntityAction extends DEEC_Controller_Action
 		]);
 	}
 
+	protected function assertDeleteRowAccess(array $row): void
+	{
+		if (in_array($row['module'] ?? '', ['tasks', 'campaigns'], true)
+			&& !(new DEEC_Permission((array)$this->_user))->hasDeletePermission(new Zend_Controller_Request_Simple('delete', $row['controller'], $row['module']))) {
+			throw new DomainException('MESSAGES_ACCESS_DENIED', 403);
+		}
+	}
+
 	protected function getDeleteBlockReason(array $row): ?string
 	{
 		return $this->validateMultiRow((int)$row['id'], $row, (array)$this->getRequest()->getPost()) ?? parent::getDeleteBlockReason($row);

@@ -800,6 +800,23 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 	{
 	}
 
+	public static function getDeleteTargets(): array
+	{
+		return [
+			'default' => ['comment'],
+			'contacts' => ['contact', 'address', 'phone', 'email', 'internet', 'bankaccount', 'contactperson', 'tag'],
+			'items' => ['item', 'itemlist', 'ledger', 'stockplanning', 'pricerule'],
+			'sales' => ['quote', 'salesorder', 'invoice', 'creditnote', 'reminder'],
+			'purchases' => ['quoterequest', 'purchaseorder'],
+			'processes' => ['process'],
+			'tasks' => ['task'],
+			'campaigns' => ['campaign'],
+			'admin' => ['country', 'uom', 'deliverytime', 'manufacturer', 'warehouse', 'shippingmethod',
+				'category', 'menu', 'menuitem', 'page', 'pageblock', 'tag', 'slide', 'user',
+				'currency', 'footer', 'paymentmethod', 'permission', 'shop', 'slug', 'taxrate', 'template'],
+		];
+	}
+
 	public function deleteAction()
 	{
 		$this->disableView();
@@ -826,15 +843,17 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 		} else {
 			// Preserve the committed per-record results of legacy form submissions.
 			$result['ok'] = true;
+			unset($result['message']);
 			foreach ($ids as $id) {
 				$single = $this->deleteRows([$id]);
 				$result['ok'] = $result['ok'] && $single['ok'];
 				foreach (['deletedIds', 'blockedIds'] as $key) $result[$key] = array_merge($result[$key], $single[$key]);
 				$result['blockedReasons'] += $single['blockedReasons'];
-				if ($this->getResponse()->getHttpResponseCode() === 500) break;
+				if (isset($single['message'])) $result['message'] = $single['message'];
+				if ($this->getResponse()->getHttpResponseCode() >= 400) break;
 			}
 		}
-		$result['message'] = $result['ok'] ? 'MESSAGES_SUCCESFULLY_DELETED' : 'MESSAGES_CANNOT_BE_DELETED';
+		$result['message'] = $result['message'] ?? ($result['ok'] ? 'MESSAGES_SUCCESFULLY_DELETED' : 'MESSAGES_CANNOT_BE_DELETED');
 		return $this->sendDeleteResponse($result);
 	}
 
@@ -851,6 +870,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			sort($lockIds, SORT_NUMERIC);
 			$rows = [];
 			foreach ($lockIds as $id) $rows[$id] = $db->getByIdForUpdate($id);
+			foreach ($rows as $row) if ($row) $this->assertDeleteRowAccess($row);
 
 			foreach ($ids as $id) {
 				$row = $rows[$id];
@@ -875,10 +895,18 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 				try { $adapter->rollBack(); }
 				catch (Throwable $rollbackException) { error_log('Entity deletion rollback failed: ' . get_class($rollbackException)); }
 			}
+			if ($exception instanceof DomainException && $exception->getCode() === 403) {
+				$this->getResponse()->setHttpResponseCode(403);
+				return ['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_ACCESS_DENIED'];
+			}
 			error_log('Entity deletion failed: ' . get_class($exception));
 			$this->getResponse()->setHttpResponseCode(500);
 			return ['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => []];
 		}
+	}
+
+	protected function assertDeleteRowAccess(array $row): void
+	{
 	}
 
 	protected function getDeleteBlockReason(array $row): ?string
@@ -897,7 +925,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 
 	protected function isDeleteJsonRequest(): bool
 	{
-		return $this->getRequest()->isXmlHttpRequest() || stripos((string)$this->getRequest()->getHeader('Content-Type'), 'application/json') === 0;
+		return (bool)$this->_getParam('_delete_json', false) || $this->getRequest()->isXmlHttpRequest() || stripos((string)$this->getRequest()->getHeader('Content-Type'), 'application/json') === 0;
 	}
 
 	protected function sendDeleteResponse(array $result)
@@ -905,7 +933,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 		foreach (array_unique($result['blockedReasons']) as $message) $this->_flashMessenger->addMessage($message);
 		if ($result['deletedIds']) $this->_flashMessenger->addMessage('MESSAGES_SUCCESFULLY_DELETED');
 		elseif (!$result['blockedReasons']) $this->_flashMessenger->addMessage($result['message']);
-		if ($this->isDeleteJsonRequest()) {
+		if ($this->isDeleteJsonRequest() || $this->getResponse()->getHttpResponseCode() >= 400) {
 			if ($result['ok'] && count($result['deletedIds']) === 1) $result['id'] = $result['deletedIds'][0];
 			return $this->_helper->json($result);
 		}
@@ -938,13 +966,20 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 	protected function getDeleteIds(): array
 	{
 		$request = $this->getRequest();
-		if (stripos((string)$request->getHeader('Content-Type'), 'application/json') === 0) {
+		if ($this->_getParam('_delete_json', false)) {
+			$input = $this->_getParam('ids', []);
+		} elseif (stripos((string)$request->getHeader('Content-Type'), 'application/json') === 0) {
 			$data = json_decode($request->getRawBody(), true);
 			if (!is_array($data) || json_last_error() !== JSON_ERROR_NONE) throw new InvalidArgumentException('Invalid deletion JSON');
 			$input = $data['ids'] ?? $data['selected'] ?? $data['id'] ?? [];
 		} else {
 			$input = $this->_getParam('ids', $this->_getParam('selected', $this->_getParam('id', [])));
 		}
+		return self::normalizeDeleteIds($input);
+	}
+
+	public static function normalizeDeleteIds($input): array
+	{
 		$ids = [];
 		foreach (is_array($input) ? $input : [$input] as $value) {
 			if ((!is_int($value) && !is_string($value)) || !preg_match('/^[1-9][0-9]*$/D', (string)$value)

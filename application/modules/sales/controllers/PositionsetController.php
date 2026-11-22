@@ -204,11 +204,24 @@ class Sales_PositionsetController extends DEEC_Controller_Action
 		$this->_helper->getHelper('layout')->disableLayout();
 
 		$request = $this->getRequest();
+		if (!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasDeletePermission($request)) {
+			$this->getResponse()->setHttpResponseCode(403);
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_ACCESS_DENIED']);
+		}
+
 		$params = $this->_getAllParams();
 
 		if($request->isPost()) {
 			header('Content-type: application/json');
 			$data = $request->getPost();
+			try {
+				if (is_array($data['id'] ?? null)) throw new InvalidArgumentException('Expected a single position set');
+				$ids = DEEC_Controller_Action::normalizeDeleteIds($data['id'] ?? 0);
+				$data['id'] = $ids[0];
+			} catch (InvalidArgumentException $exception) {
+				$this->getResponse()->setHttpResponseCode(400);
+				return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_INVALID_REQUEST']);
+			}
 			if($data['delete'] == 'Yes') {
 				$parentClass = 'Sales_Model_DbTable_'.ucfirst($params['parent']);
 				$parentDb = new $parentClass();
@@ -223,6 +236,9 @@ class Sales_PositionsetController extends DEEC_Controller_Action
 					//Define belonging classes
 					$positionClass = 'Sales_Model_DbTable_'.ucfirst($params['parent'].$params['type']);
 					$positionSetClass = 'Sales_Model_DbTable_'.ucfirst($params['parent'].$params['type'].'set');
+					$positionSetDb = new $positionSetClass();
+					$set = $positionSetDb->getByIdForUpdate((int)$data['id']);
+					if (!$set || (int)$set['parentid'] !== (int)$params['parentid'] || (int)$data['parentid'] !== (int)$params['parentid']) throw new RuntimeException('Invalid position set parent');
 
 					//Get positions and delete
 					$positionDb = new $positionClass();
@@ -232,7 +248,6 @@ class Sales_PositionsetController extends DEEC_Controller_Action
 					}
 
 					//Delete position set itself
-					$positionSetDb = new $positionSetClass();
 					$positionSetDb->deletePositionSet($data['id']);
 
 					//Reorder and calculate

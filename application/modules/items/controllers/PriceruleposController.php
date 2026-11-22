@@ -146,10 +146,20 @@ class Items_PriceruleposController extends DEEC_Controller_Action
 			return $this->sendPriceRuleError('Invalid request method');
 		}
 
-		$id = (int)$this->_getParam('id', 0);
+		if (!(new DEEC_Permission((array)$this->_user))->hasDeletePermission($this->getRequest())) {
+			$this->getResponse()->setHttpResponseCode(403);
+			return $this->sendPriceRuleError('MESSAGES_ACCESS_DENIED');
+		}
 
-		if ($id < 1) {
-			return $this->sendPriceRuleError('Price rule ID is missing');
+		try {
+			$value = $this->_getParam('id', 0);
+			if (is_array($value)) throw new InvalidArgumentException('Expected a single price rule');
+			$ids = self::normalizeDeleteIds($value);
+			if (count($ids) !== 1) throw new InvalidArgumentException('Missing price rule');
+			$id = $ids[0];
+		} catch (InvalidArgumentException $exception) {
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->sendPriceRuleError('MESSAGES_INVALID_REQUEST');
 		}
 
 		$db = $this->getPriceRuleDb();
@@ -157,6 +167,13 @@ class Items_PriceruleposController extends DEEC_Controller_Action
 
 		if (!$row) {
 			return $this->sendPriceRuleError('not_found');
+		}
+
+		$permission = new DEEC_Permission((array)$this->_user);
+		if (in_array($row['module'], ['tasks', 'campaigns'], true)
+			&& !$permission->hasDeletePermission(new Zend_Controller_Request_Simple('delete', substr($row['controller'], 0, -3), $row['module']))) {
+			$this->getResponse()->setHttpResponseCode(403);
+			return $this->sendPriceRuleError('MESSAGES_ACCESS_DENIED');
 		}
 
 		$context = $this->getCalculationContext($row);

@@ -1459,7 +1459,7 @@ function showActionRequestError(response, failureKey) {
 	pushMessages(Dewawi.message(response && response.ok === false ? failureKey : 'MESSAGES_ACTION_STATUS_UNKNOWN'), 'danger', '#messages');
 }
 
-//Trash
+// Keep the existing button contract while targets move to their own controllers.
 function trash(ids, message, type, cmodule, button) {
 	type = type || controller;
 	cmodule = cmodule || module;
@@ -1479,7 +1479,9 @@ function trash(ids, message, type, cmodule, button) {
 	if (!complete) return;
 	return $.ajax({
 		type: 'POST',
-		url: baseUrl + '/trash/add/',
+		url: window.dwDeleteTargets && (dwDeleteTargets[cmodule] || []).indexOf(type) !== -1
+			? baseUrl + '/' + cmodule + '/' + type + '/delete/'
+			: baseUrl + '/trash/add/',
 		contentType: 'application/json',
 		dataType: 'json',
 		data: JSON.stringify({module: cmodule, controller: type, id: ids}),

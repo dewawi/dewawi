@@ -32,12 +32,14 @@ class TrashController extends Zend_Controller_Action
 		$body = $this->getRequest()->getRawBody();
 		$data = json_decode($body, true);
 
-		$ids = $data['id'] ?? [];
-		if (!is_array($ids)) {
-			$ids = [$ids];
+		try {
+			if (!is_array($data) || !is_string($data['module'] ?? null) || !is_string($data['controller'] ?? null)) throw new InvalidArgumentException('Invalid deletion target');
+			$ids = DEEC_Controller_Action::normalizeDeleteIds($data['id'] ?? []);
+			if (!$ids) throw new InvalidArgumentException('Empty deletion selection');
+		} catch (InvalidArgumentException $exception) {
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_INVALID_REQUEST']);
 		}
-		$ids = array_map('intval', $ids);
-		$ids = array_filter($ids);
 
 		$module = strtolower((string)($data['module'] ?? ''));
 		$controller = strtolower((string)($data['controller'] ?? ''));
@@ -59,23 +61,23 @@ class TrashController extends Zend_Controller_Action
 		}
 		$client = Zend_Registry::get('Client');
 		$owner = (int)($client['modules'][$module] ?? $client['id']);
+		if (in_array($controller, DEEC_Controller_Action::getDeleteTargets()[$module] ?? [], true)) {
+			$client['id'] = $owner;
+			Zend_Registry::set('Client', $client);
+			return $this->_forward('delete', $controller, $module, ['id' => 0, 'ids' => $ids, '_delete_json' => true]);
+		}
+		if ($module === 'items' && in_array($controller, ['attribute', 'option', 'inventory'], true)) {
+			$this->getResponse()->setHttpResponseCode(403);
+			return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_ACCESS_DENIED']);
+		}
+		if (!in_array([$module, $controller], [['sales', 'deliveryorder'], ['contacts', 'inquiry'], ['admin', 'client'], ['admin', 'config'], ['admin', 'module']], true)) {
+			$this->getResponse()->setHttpResponseCode(404);
+			return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
+		}
 		$targetModule = $module === 'default' ? 'Application' : ucfirst($module);
 		$targetController = ucfirst($controller);
 
 		$modelClass = $targetModule . '_Model_DbTable_' . $targetController;
-		$isPageblockController = ($module === 'admin' && $controller === 'pageblock');
-
-		if ($isPageblockController) {
-			$user = Zend_Registry::get('User');
-
-			if (empty($user['admin'])) {
-				$this->getResponse()->setHttpResponseCode(403);
-				return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_ACCESS_DENIED']);
-			}
-
-			$modelClass = Application_Model_DbTable_Pageblock::class;
-		}
-
 		if (!class_exists($modelClass)) {
 			$this->getResponse()->setHttpResponseCode(404);
 			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
@@ -93,38 +95,9 @@ class TrashController extends Zend_Controller_Action
 		$positionsDb = class_exists($positionClass) ? new $positionClass() : null;
 		if ($positionsDb instanceof DEEC_Model_DbTable_Entity) $positionsDb->setClientId($owner);
 
-		// Items/item special case
-		$isItemController = ($module === 'items' && $controller === 'item');
-		$ebayListingDb = $isItemController ? new Ebay_Model_DbTable_Listing() : null;
-
-		// Items/ledger special case
-		$isLedgerController = ($module === 'items' && $controller === 'ledger');
-		$itemDb = $isLedgerController ? new Items_Model_DbTable_Item() : null;
-
-		// Delivery order special case
+		// Delivery-order ledger ownership remains unresolved in this legacy path.
 		$isDeliveryOrderController = ($controller === 'deliveryorder');
 		$ledgerDb = $isDeliveryOrderController ? new Items_Model_DbTable_Ledger() : null;
-
-		// Contact cascade delete
-		$isContactController = ($module === 'contacts' && $controller === 'contact');
-
-		$addressDb = $isContactController ? new Contacts_Model_DbTable_Address() : null;
-		$phoneDb = $isContactController ? new Contacts_Model_DbTable_Phone() : null;
-		$emailDb = $isContactController ? new Contacts_Model_DbTable_Email() : null;
-		$internetDb = $isContactController ? new Contacts_Model_DbTable_Internet() : null;
-		$bankaccountDb = $isContactController ? new Contacts_Model_DbTable_Bankaccount() : null;
-		$contactpersonDb = $isContactController ? new Contacts_Model_DbTable_Contactperson() : null;
-
-		// Adjust these two to the actual model classes/methods in your project
-		$commentDb = $isContactController ? new Application_Model_DbTable_Comment() : null;
-		$tagModel = $isContactController ? new Contacts_Model_Get() : null;
-
-		// Permissions delete
-		$isUserController = ($module === 'admin' && $controller === 'user');
-		$permissionDb = $isUserController ? new Admin_Model_DbTable_Permission() : null;
-		foreach ([$addressDb, $phoneDb, $emailDb, $internetDb, $bankaccountDb, $contactpersonDb, $commentDb, $permissionDb] as $relatedDb) {
-			if ($relatedDb instanceof DEEC_Model_DbTable_Entity) $relatedDb->setClientId($owner);
-		}
 
 		$deletedIds = [];
 		$blockedIds = [];
@@ -157,7 +130,6 @@ class TrashController extends Zend_Controller_Action
 				? $deleteBlockReason === null
 				: $mainModel->canDelete($row);
 			if (!$canDelete || (array_key_exists($mainModel->getParentField(), $row) && $mainModel->hasChildren($id, $row))
-				|| ($isUserController && $id === (int)$user['id'])
 				|| (DEEC_Permission::isDocument($module, $controller) && DEEC_Permission::isDocumentReadonly($module, $controller, $row))) {
 				$blockedIds[] = $id;
 				if ($deleteBlockReason) $blockedReasons[$id] = $deleteBlockReason;
@@ -165,10 +137,6 @@ class TrashController extends Zend_Controller_Action
 			}
 
 			$mainModel->deleteById($id);
-
-			if ($isPageblockController) {
-				$mainModel->normalizeOrderingByRow($row);
-			}
 
 			// Delete related positions
 			if ($positionsDb && method_exists($positionsDb, 'getPositions')) {
@@ -178,78 +146,11 @@ class TrashController extends Zend_Controller_Action
 				}
 			}
 
-			// Delete eBay listings for items
-			if ($ebayListingDb) {
-				$ebayListingDb->deleteListingByItemID($id);
-			}
-
-			// Reverse stock effect for ledger deletion
-			if ($itemDb) {
-				(new Items_Service_Stock())->revert($row);
-				(new Items_Service_StockPlanning())->revertFulfillment($row);
-			}
-
 			// Delete ledgers for delivery orders
 			if ($ledgerDb) {
 				$ledgers = $ledgerDb->getLedgers($id);
 				foreach ($ledgers as $ledger) {
 					$ledgerDb->deleteLedger($ledger->id);
-				}
-			}
-
-			// Delete child entities only when deleting a contact
-			if ($isContactController) {
-				$addresses = $addressDb->getByParentId($id, 'contacts', 'contact');
-				foreach ($addresses as $address) {
-					$addressDb->deleteById((int)$address['id']);
-				}
-
-				$phones = $phoneDb->getByParentId($id, 'contacts', 'contact');
-				foreach ($phones as $phone) {
-					$phoneDb->deleteById((int)$phone['id']);
-				}
-
-				$emails = $emailDb->getByParentId($id, 'contacts', 'contact');
-				foreach ($emails as $email) {
-					$emailDb->deleteById((int)$email['id']);
-				}
-
-				$internets = $internetDb->getByParentId($id, 'contacts', 'contact');
-				foreach ($internets as $internet) {
-					$internetDb->deleteById((int)$internet['id']);
-				}
-
-				$bankaccounts = $bankaccountDb->getByParentId($id, 'contacts', 'contact');
-				foreach ($bankaccounts as $bankaccount) {
-					$bankaccountDb->deleteById((int)$bankaccount['id']);
-				}
-
-				$contactpersons = $contactpersonDb->getByParentId($id, 'contacts', 'contact');
-				foreach ($contactpersons as $contactperson) {
-					$contactpersonDb->deleteById((int)$contactperson['id']);
-				}
-
-				// Comments: adjust to your actual comment model API
-				if ($commentDb) {
-					$comments = $commentDb->getComments($id, 'contacts', 'contact');
-					foreach ($comments as $comment) {
-						$commentDb->deleteComment((int)$comment['id']);
-					}
-				}
-
-				// Tags: adjust to your actual tag deletion API
-				if ($tagModel && method_exists($tagModel, 'deleteTags')) {
-					$tagModel->deleteTags('contacts', 'contact', $id);
-				}
-			}
-
-			if ($permissionDb) {
-				$userPermission = $permissionDb->getByUserId($id);
-
-				if ($userPermission) {
-					$permissionDb->deleteById(
-						(int)$userPermission['id']
-					);
 				}
 			}
 

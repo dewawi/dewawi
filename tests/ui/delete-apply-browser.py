@@ -44,12 +44,13 @@ def run(root, browser, factory, engine, output):
 window.calls=[];window.navigations=[];window.confirmations=[];window.confirmResult=false;window.fixtureErrors=[];
 window.nextRows='remaining';window.pendingDelete=null;
 addEventListener('error',function(e){fixtureErrors.push(e.message||'resource error')},true);
+window.fixtureDeleteUrl=function(){return window.dwDeleteTargets&&(dwDeleteTargets[module]||[]).indexOf(controller)!==-1?baseUrl+'/'+module+'/'+controller+'/delete/':baseUrl+'/trash/add/';};
 window.confirm=function(message){confirmations.push(message);return confirmResult;};
 window.setLocation=function(url){navigations.push(url);};
 $.ajax=function(o){
     calls.push({url:o.url,type:o.type,data:o.data,contentType:o.contentType});
     var d=$.Deferred();
-    if(o.url===baseUrl+'/trash/add/'){
+    if(o.url===fixtureDeleteUrl()){
         pendingDelete=function(response,error){
             if(error){var e={status:403,responseJSON:{ok:false}};if(o.error)o.error(e);d.reject(e);}
             else {if(o.success)o.success(response);d.resolve(response);}
@@ -150,7 +151,7 @@ $.ajax=function(o){
                     if not keyboard:
                         check(engine == 'firefox', context + ': Enter did not activate Delete')
                         click(top)
-                    check(driver.execute('var c=calls[0],d=JSON.parse(c.data);return calls.length===1&&c.url==="/fixture/trash/add/"&&c.type==="POST"&&c.contentType==="application/json"&&d.module===module&&d.controller===controller&&JSON.stringify(d.id)===JSON.stringify(["17","18"])&&originalButton.disabled&&originalButton.getAttribute("aria-busy")==="true"&&originalButton.classList.contains("is-loading")&&getComputedStyle(originalButton.querySelector("svg")).display==="none"'), context + ': bulk payload/loading')
+                    check(driver.execute('var c=calls[0],d=JSON.parse(c.data);return calls.length===1&&c.url===fixtureDeleteUrl()&&c.type==="POST"&&c.contentType==="application/json"&&d.module===module&&d.controller===controller&&JSON.stringify(d.id)===JSON.stringify(["17","18"])&&originalButton.disabled&&originalButton.getAttribute("aria-busy")==="true"&&originalButton.classList.contains("is-loading")&&getComputedStyle(originalButton.querySelector("svg")).display==="none"'), context + ': bulk payload/loading')
                     driver.execute('document.querySelector(".dw-toolbar--bottom button[name=delete] use").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}))')
                     check(driver.execute('return calls.length===1&&confirmations.length===2'), context + ': overlap/duplicate protection')
                     driver.execute('pendingDelete(null,true)')

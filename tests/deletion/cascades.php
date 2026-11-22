@@ -14,8 +14,8 @@ Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action
 Zend_Controller_Action_HelperBroker::addHelper(new TenantAccessFlash());
 Zend_Controller_Action_HelperBroker::getStaticHelper('json')->suppressExit = true;
 Zend_Layout::startMvc();
-$directories = [];
-foreach (['contacts', 'items', 'sales', 'admin', 'processes'] as $module) $directories[$module] = $root . '/application/modules/' . $module . '/controllers';
+$directories = ['default' => $root . '/application/controllers'];
+foreach (['contacts', 'items', 'sales', 'admin', 'processes', 'purchases'] as $module) $directories[$module] = $root . '/application/modules/' . $module . '/controllers';
 Zend_Controller_Front::getInstance()->setControllerDirectory($directories);
 $pdo = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec('CREATE DATABASE deletion_cascades');
@@ -74,6 +74,10 @@ function cascadeDelete(string $module, string $name, array $ids, string $class):
 	$request->body = json_encode(['id' => $ids]);
 	$response = new Zend_Controller_Response_Http();
 	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+	$state = new Application_Plugin_State();
+	$state->setResponse($response);
+	$state->preDispatch($request);
+	cascadeCheck($request->getControllerName() === $name, 'State plugin rejected a JSON batch before the locked per-row checks');
 	(new $class($request, $response))->deleteAction();
 	return json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
 }
@@ -148,4 +152,83 @@ fixtureRow('slide', 1, ['shopid' => 1]);
 fixtureRow('media', 1, ['parentid' => 1, 'module' => 'shops', 'controller' => 'slide']);
 $result = cascadeDelete('admin', 'slide', [1], CascadeSlideController::class);
 cascadeCheck($result['deletedIds'] === [1] && deleted('media', 1) === 1, 'Slide media metadata hook was skipped');
-echo 'PASS: ' . $checks . " real-schema contact, nested email, tags, item, stock, document, user and CMS deletion checks\n";
+fixtureRow('contact', 40, ['contactid' => 10040]);
+fixtureRow('page', 2001);
+$db->update('permission', ['default' => '{"comment":["delete"]}', 'sales' => json_encode(array_fill_keys(['quote', 'salesorder', 'invoice', 'creditnote', 'reminder'], ['delete'])), 'purchases' => '{"quoterequest":["delete"],"purchaseorder":["delete"]}'], ['id = ?' => 1]);
+require_once $root . '/application/controllers/TrashController.php';
+$targets = DEEC_Controller_Action::getDeleteTargets();
+foreach ($targets as $module => $names) foreach ($names as $name) {
+	if (in_array($module, ['tasks', 'campaigns'], true)) continue;
+	$class = ($module === 'default' ? '' : ucfirst($module) . '_') . ucfirst($name) . 'Controller';
+	$file = $root . '/application/' . ($module === 'default' ? '' : 'modules/' . $module . '/') . 'controllers/' . ucfirst($name) . 'Controller.php';
+	require_once $file;
+	$testClass = 'CascadeTarget_' . $class;
+	eval('class ' . $testClass . ' extends ' . $class . ' { use CascadeInit; }');
+	$method = new ReflectionMethod($class, 'deleteAction');
+	cascadeCheck($method->getDeclaringClass()->getName() === DEEC_Controller_Action::class, 'Migrated route bypasses the common pipeline: ' . $module . '/' . $name);
+	$modelClass = $module === 'admin' && $name === 'pageblock' ? Application_Model_DbTable_Pageblock::class : DEEC_Util::dbTableClassFromModuleController($module, $name);
+	$model = new $modelClass();
+	$table = $model->info(Zend_Db_Table_Abstract::NAME);
+	$data = [];
+	if ($module === 'contacts' && $name !== 'contact' || $module === 'default') $data = ['parentid' => 40, 'module' => 'contacts', 'controller' => 'contact'];
+	if ($name === 'tag' && $module === 'contacts') $data = ['entityid' => 40, 'tagid' => 1, 'module' => 'contacts', 'controller' => 'contact'];
+	if ($name === 'pageblock') $data = ['pageid' => 2001, 'type' => 'text'];
+	if ($name === 'uom') $data = ['default' => 0];
+	if ($name === 'user') $data = ['username' => 'target-pipeline'];
+	if (in_array($name, ['ledger', 'stockplanning'], true)) $data = ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 1, 'type' => $name === 'ledger' ? 'inflow' : 'incoming'];
+	if ($name === 'ledger') $data += ['reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00'];
+	if ($name === 'stockplanning') $data += ['status' => 'draft', 'fulfilled' => 0];
+	if ($name === 'itemlist') $db->update('item', ['deleted' => 0], ['id = ?' => 2000]);
+	fixtureRow($table, 2000, $data);
+	$result = cascadeDelete($module, $name, [2000], $testClass);
+	cascadeCheck($result['deletedIds'] === [2000] && deleted($table, 2000) === 1, 'Migrated direct target failed: ' . $module . '/' . $name);
+	$db->update($table, ['deleted' => 0], ['id = ?' => 2000]);
+	$request = new CascadeRequest();
+	$request->setModuleName('default')->setControllerName('trash')->setActionName('add');
+	$request->body = json_encode(['module' => $module, 'controller' => $name, 'id' => [2000]]);
+	$response = new Zend_Controller_Response_Http();
+	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+	(new TrashController($request, $response))->addAction();
+	cascadeCheck($request->getModuleName() === $module && $request->getControllerName() === $name && $request->getActionName() === 'delete', 'Compatibility route did not forward to its authorized target');
+	(new $testClass($request, $response))->deleteAction();
+	$result = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+	cascadeCheck($result['deletedIds'] === [2000] && deleted($table, 2000) === 1, 'Compatibility route lost the shared pipeline result');
+	if ($name === 'itemlist') cascadeCheck(deleted('item', 2000) === 0, 'Item-list deletion changed an unrelated item');
+}
+require_once $root . '/application/modules/items/controllers/PositionsetController.php';
+require_once $root . '/application/modules/items/controllers/helpers/OrderingSet.php';
+Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_OrderingSet());
+class CascadeItemSetController extends Items_PositionsetController { use CascadeInit; }
+foreach (['atr', 'opt'] as $type) {
+	$table = 'item' . $type;
+	fixtureRow($table . 'set', 3000, ['parentid' => 12, 'ordering' => 1]);
+	fixtureRow($table . 'set', 3001, ['parentid' => 12, 'ordering' => 3]);
+	fixtureRow($table, 3000, ['parentid' => 12, $type . 'setid' => 3000, 'ordering' => 1, 'masterid' => 0]);
+	$db->query("CREATE TRIGGER reject_{$type} BEFORE UPDATE ON {$table}set FOR EACH ROW BEGIN IF NEW.id = 3000 AND NEW.deleted = 1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Injected set failure'; END IF; END");
+	$request = new Zend_Controller_Request_Http();
+	$request->setModuleName('items')->setControllerName('positionset')->setActionName('delete')->setParams(['parent' => 'item', 'type' => $type, 'parentid' => 12])->setPost(['id' => 3000, 'parentid' => 12, 'delete' => 'Yes']);
+	$response = new Zend_Controller_Response_Http();
+	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+	try {
+		(new CascadeItemSetController($request, $response))->deleteAction();
+		throw new LogicException('Injected set failure was not observed');
+	} catch (Zend_Db_Statement_Exception $expected) {}
+	cascadeCheck(deleted($table, 3000) === 0 && deleted($table . 'set', 3000) === 0 && $response->getBody() === '', 'Failed item group deletion committed positions or emitted success');
+	$db->query('DROP TRIGGER reject_' . $type);
+	(new CascadeItemSetController($request, $response))->deleteAction();
+	$result = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+	cascadeCheck($result['ok'] && $result['id'] === 3000 && $result['reloadPositions'] && deleted($table, 3000) === 1 && deleted($table . 'set', 3000) === 1, 'Atomic item group deletion lost legacy response or child deletion');
+	cascadeCheck((int)$db->fetchOne('SELECT ordering FROM ' . $table . 'set WHERE id = 3001') === 1, 'Item group ordering was not normalized');
+}
+$db->update('permission', ['sales' => json_encode(['deliveryorder' => ['delete']])], ['id = ?' => 1]);
+fixtureRow('deliveryorder', 5000);
+fixtureRow('deliveryorderpos', 5000, ['parentid' => 5000]);
+$request = new CascadeRequest();
+$request->setModuleName('default')->setControllerName('trash')->setActionName('add');
+$request->body = json_encode(['module' => 'sales', 'controller' => 'deliveryorder', 'id' => [5000]]);
+$response = new Zend_Controller_Response_Http();
+Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+(new TrashController($request, $response))->addAction();
+$result = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+cascadeCheck($response->getHttpResponseCode() === 500 && !$result['ok'] && $result['deletedIds'] === [] && deleted('deliveryorder', 5000) === 0 && deleted('deliveryorderpos', 5000) === 0, 'Unresolved legacy delivery-order failure lost its safe rollback');
+echo 'PASS: ' . $checks . " real-schema cascade and migrated direct/compatibility route checks\n";

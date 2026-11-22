@@ -195,29 +195,46 @@ class Items_PositionsetController extends Zend_Controller_Action
 		$this->_helper->getHelper('layout')->disableLayout();
 
 		$request = $this->getRequest();
+		if (!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasDeletePermission($request)) {
+			$this->getResponse()->setHttpResponseCode(403);
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_ACCESS_DENIED']);
+		}
+
 		$params = $this->_getAllParams();
 
 		if($request->isPost()) {
 			header('Content-type: application/json');
 			$data = $request->getPost();
+			try {
+				if (is_array($data['id'] ?? null)) throw new InvalidArgumentException('Expected a single position set');
+				$ids = DEEC_Controller_Action::normalizeDeleteIds($data['id'] ?? 0);
+				$data['id'] = $ids[0];
+			} catch (InvalidArgumentException $exception) {
+				$this->getResponse()->setHttpResponseCode(400);
+				return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_INVALID_REQUEST']);
+			}
 			if($data['delete'] == 'Yes') {
-				//Define belonging classes
-				$positionClass = 'Items_Model_DbTable_'.ucfirst($params['parent'].$params['type']);
-				$positionSetClass = 'Items_Model_DbTable_'.ucfirst($params['parent'].$params['type'].'set');
-
-				//Get positions and delete
-				$positionDb = new $positionClass();
-				$positions = $positionDb->getPositions($data['parentid'], $data['id']);
-				foreach($positions as $position) {
-					$positionDb->deletePosition($position->id);
+				$parentDb = new Items_Model_DbTable_Item();
+				$adapter = $parentDb->getAdapter();
+				$adapter->beginTransaction();
+				try {
+					$parent = $parentDb->getByIdForUpdate((int)$params['parentid']);
+					if (!$parent) throw new RuntimeException('Position parent is not editable');
+					$positionClass = 'Items_Model_DbTable_' . ucfirst($params['parent'] . $params['type']);
+					$positionSetClass = 'Items_Model_DbTable_' . ucfirst($params['parent'] . $params['type'] . 'set');
+					$positionSetDb = new $positionSetClass();
+					$set = $positionSetDb->getByIdForUpdate((int)$data['id']);
+					if (!$set || (int)$set['parentid'] !== (int)$params['parentid'] || (int)$data['parentid'] !== (int)$params['parentid']) throw new RuntimeException('Invalid position set parent');
+					$positionDb = new $positionClass();
+					$positions = $positionDb->getPositions((int)$params['parentid'], (int)$data['id']);
+					$positionDb->deletePositions(array_column($positions->toArray(), 'id'), false);
+					$positionSetDb->deletePositionSet((int)$data['id']);
+					$this->_helper->OrderingSet->setOrdering($params['parent'], $params['type'], (int)$params['parentid']);
+					$adapter->commit();
+				} catch (Throwable $exception) {
+					$adapter->rollBack();
+					throw $exception;
 				}
-
-				//Delete position set itself
-				$positionSetDb = new $positionSetClass();
-				$positionSetDb->deletePositionSet($data['id']);
-
-				//Reorder
-				$this->_helper->OrderingSet->setOrdering($params['parent'], $params['type'], $data['parentid'], $data['id']);
 				return $this->_helper->json(array_replace($data, ['ok' => true, 'reloadPositions' => true]));
 			}
 		}
