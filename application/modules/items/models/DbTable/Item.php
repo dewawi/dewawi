@@ -196,18 +196,18 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				if(!isset($media[$type])) $media[$type] = [];
 				$index = $match[1];
 				if($url === '') {
-					if(($row[$prefix.$index.'title'] ?? '') !== '' || ($row[$prefix.$index.'ordering'] ?? '') !== '') throw new InvalidArgumentException('CSV row '.$line.': media metadata without a file reference');
+					if(($row[$prefix.$index.'title'] ?? '') !== '' || ($row[$prefix.$index.'ordering'] ?? '') !== '') throw new InvalidArgumentException('CSV row '.$line.': media metadata without a file reference ('.$field.')');
 					continue;
 				}
 				$client = (string)$clientId;
 				$path = realpath(BASE_PATH).'/media/'.substr($client, 0, 1).'/'.(strlen($client) > 1 ? substr($client, 1, 1) : '0').'/'.$client.'/'.$directory;
 				try { DEEC_Emailattachment::checkPath($path.'/'.$url); }
-				catch(InvalidArgumentException $e) { throw new InvalidArgumentException('CSV row '.$line.': invalid '.$type.' path', 0, $e); }
+				catch(InvalidArgumentException $e) { throw new InvalidArgumentException('CSV row '.$line.': invalid '.$type.' path ('.$field.')', 0, $e); }
 				$base = realpath($path);
 				$file = $base ? realpath($base.'/'.$url) : false;
-				if(!$base || !$file || !is_file($file) || !is_readable($file) || strpos($file, $base.DIRECTORY_SEPARATOR) !== 0) throw new InvalidArgumentException('CSV row '.$line.': invalid or missing '.$type.' reference');
-				if($type === 'image' && !str_starts_with((string)(new finfo(FILEINFO_MIME_TYPE))->file($file), 'image/')) throw new InvalidArgumentException('CSV row '.$line.': invalid image file');
-				if(isset($seen[$file])) throw new InvalidArgumentException('CSV row '.$line.': duplicate '.$type.' reference');
+				if(!$base || !$file || !is_file($file) || !is_readable($file) || strpos($file, $base.DIRECTORY_SEPARATOR) !== 0) throw new InvalidArgumentException('CSV row '.$line.': invalid or missing '.$type.' reference ('.$field.')');
+				if($type === 'image' && !str_starts_with((string)(new finfo(FILEINFO_MIME_TYPE))->file($file), 'image/')) throw new InvalidArgumentException('CSV row '.$line.': invalid image file ('.$field.')');
+				if(isset($seen[$file])) throw new InvalidArgumentException('CSV row '.$line.': duplicate '.$type.' reference ('.$field.')');
 				$seen[$file] = true;
 				$entry = ['url' => $url, 'title' => $row[$prefix.$index.'title'] ?? '', 'ordering' => isset($row[$prefix.$index.'ordering']) && $row[$prefix.$index.'ordering'] !== '' ? $row[$prefix.$index.'ordering'] : ($index === '' ? count($media[$type]) + 1 : $index)];
 				$entry = Items_Service_CsvImport::values($entry, $columns, $line);

@@ -48,7 +48,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 			Items_Service_CsvImport::values($set, $setColumns, $line);
 			$data['set'] = $set['title'];
 			$key = $this->importKey($data);
-			if(isset($seen[$itemId][$key])) throw new InvalidArgumentException('CSV row '.$line.': duplicate option identity');
+			if(isset($seen[$itemId][$key])) throw new InvalidArgumentException('CSV row '.$line.': duplicate option identity (set, '.(($data['sku'] ?? '') !== '' ? 'sku' : 'title').')');
 			$seen[$itemId][$key] = true;
 			$options[$itemId][] = array_replace(array_fill_keys(array_keys($allowed), null), ['value' => null], $data);
 		}

@@ -12,6 +12,17 @@ echo $this->Messages();
 <?php if($this->importError): ?>
 <p role="alert"><?php
 $error = $this->importError;
+$reasons = [
+	'CSV row ' => 'ROW', 'Row ' => 'ROW', 'invalid decimal' => 'DECIMAL',
+	'duplicate item SKU' => 'ITEM_DUPLICATE', 'duplicate option identity' => 'OPTION_DUPLICATE', 'duplicate attribute' => 'ATTRIBUTE_DUPLICATE',
+	'unknown parent SKU' => 'PARENT', 'unknown item SKU' => 'ITEM', 'missing ' => 'MISSING', 'unknown or ambiguous ' => 'REFERENCE',
+	'invalid image path' => 'IMAGE_PATH', 'invalid download path' => 'DOWNLOAD_PATH',
+	'invalid or missing image reference' => 'IMAGE_REFERENCE', 'invalid or missing download reference' => 'DOWNLOAD_REFERENCE',
+	'invalid image file' => 'IMAGE_FILE', 'duplicate image reference' => 'IMAGE_DUPLICATE', 'duplicate download reference' => 'DOWNLOAD_DUPLICATE',
+	'media metadata without a file reference' => 'MEDIA_REFERENCE',
+];
+foreach($reasons as $reason => $key) $reasons[$reason] = $this->translate('ITEMS_IMPORT_ERROR_'.$key);
+$error = strtr($error, $reasons);
 foreach(['FILE', 'DEPENDENCIES', 'LIMIT', 'ACTIVE_CONTENT', 'FORMULA', 'NUMBER_FORMAT', 'CELL', 'HEADER', 'MAPPING', 'REQUIRED', 'EMPTY', 'CHANGED', 'RESERVED_SKU', 'EXPIRED', 'FAILED'] as $key) $error = str_replace('ITEMS_EXCEL_'.$key, $this->translate('ITEMS_EXCEL_'.$key), $error);
 echo $this->escape($error);
 ?></p>
@@ -43,7 +54,7 @@ echo $this->escape($error);
 	<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button>
 	<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>
 </form>
-<?php if(!$this->workbookPreview): ?><p role="alert"><?php echo $this->translate('ITEMS_EXCEL_MAPPING'); ?></p><?php endif; ?>
+<?php if(!$this->workbookPreview && (in_array('', $this->mapping, true) || count(array_unique($this->mapping)) !== 3)): ?><p role="alert"><?php echo $this->translate('ITEMS_EXCEL_MAPPING'); ?></p><?php endif; ?>
 <?php foreach($this->workbook['warnings'] as $warning): ?>
 <p><?php echo $this->escape($warning['location'].': '.$this->translate($warning['message'])); ?></p>
 <?php endforeach; ?>

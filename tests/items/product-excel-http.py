@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 
 
@@ -44,6 +45,30 @@ def run(socket_path):
             body.extend(b'\r\n')
         body.extend(f'--{boundary}--\r\n'.encode())
         return json.load(opener.open(urllib.request.Request(base + api, data=bytes(body), headers={'Content-Type': f'multipart/form-data; boundary={boundary}'}), timeout=30))
+
+    def changed_cells(edits):
+        output = io.BytesIO()
+        namespace = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+        with zipfile.ZipFile(io.BytesIO(data)) as original, zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as changed:
+            for entry in original.infolist():
+                content = original.read(entry.filename)
+                if entry.filename in edits:
+                    root = ET.fromstring(content)
+                    sheet = root.find(namespace + 'sheetData')
+                    for address, value in edits[entry.filename].items():
+                        number = re.search(r'\d+$', address)[0]
+                        row = next((r for r in sheet if r.get('r') == number), None)
+                        if row is None:
+                            row = ET.SubElement(sheet, namespace + 'row', {'r': number})
+                        cell = next((c for c in row if c.get('r') == address), None)
+                        if cell is None:
+                            cell = ET.SubElement(row, namespace + 'c')
+                        cell.clear()
+                        cell.attrib.update({'r': address, 't': 'inlineStr'})
+                        ET.SubElement(ET.SubElement(cell, namespace + 'is'), namespace + 't').text = value
+                    content = ET.tostring(root, encoding='utf-8')
+                changed.writestr(entry.filename, content)
+        return output.getvalue()
 
     try:
         for _ in range(100):
@@ -121,6 +146,27 @@ def run(socket_path):
         result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': nonce, 'mapping[attribute]': 'Data1'})
         assert result['workbookResult'] and not result['error'], result
         checks += 1
+        # Business errors retain their sheet, row and field, without a false mapping alert.
+        cases = [
+            ({'xl/worksheets/sheet1.xml': {'C4': '1.23456'}}, 'Artikel', '4', 'price', 'Dezimalwert', 'Decimal value'),
+            ({'xl/worksheets/sheet1.xml': {'G3': 'image1url', 'G4': '../secret.png'}}, 'Artikel', '4', 'image1url', 'Bildpfad', 'image path'),
+            ({'xl/worksheets/sheet1.xml': {'G3': 'image1url', 'G4': 'never-uploaded.png'}}, 'Artikel', '4', 'image1url', 'Bilddatei', 'Image file'),
+            ({'xl/worksheets/sheet3.xml': {'B3': 'OPT1', 'D3': 'Gruppe 1'}}, 'Optionen', '3', 'set, sku', 'Optionsidentität', 'option identity'),
+            ({'xl/worksheets/sheet2.xml': {'A3': '000123', 'B3': 'Nennleistung', 'C3': '12,5 kW', 'D3': 'Technik', 'E3': '12,5'}}, 'Attribute', '3', 'title', 'Attribut mehrfach', 'Duplicate attribute'),
+            ({'xl/worksheets/sheet1.xml': {'A4': ''}}, 'Artikel', '4', 'sku', 'Pflichtwert', 'required value'),
+            ({'xl/worksheets/sheet1.xml': {'A5': '000123', 'B5': 'Synthetic contradictory duplicate', 'C5': '1'}}, 'Artikel', '5', 'sku', 'Artikel-SKU', 'item SKU'),
+        ]
+        for locale, word, mapping_hint in [('de_DE', 'Zeile', 'Bitte jedem Bereich genau'), ('en_US', 'Row', 'Please assign')]:
+            api = '/item?format=excel&locale=' + locale
+            for edits, sheet, line, field, german, english in cases:
+                result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'invalid-source.xlsx', changed_cells(edits))])
+                assert result['error'] and not result['preview'] and not result['workbookResult'] and not result['confirmation'], result
+                markup = html.unescape(result['html'])
+                assert sheet in markup and line in markup and field in markup and (german if locale == 'de_DE' else english) in markup, result
+                assert mapping_hint not in markup and 'name="step" value="confirm"' not in markup, result
+                if 'CSV row ' in result['error']:
+                    assert word + ' ' + line in markup and 'CSV row ' not in markup, result
+                checks += 1
         print(f'PASS: {checks} real Excel multipart, preview, confirmation, mapping, cancellation, CSRF and replay checks')
         chromium = shutil.which('chromium')
         if not chromium:

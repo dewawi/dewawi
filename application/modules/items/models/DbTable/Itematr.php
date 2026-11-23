@@ -53,7 +53,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				? [$sku, $row['title'], trim($row['description'])]
 				: [$sku, $row['set'] ?? '', $row['title'], $row['value'] ?? '', $row['description'] ?? ''];
 			$key = json_encode($key);
-			if(isset($seen[$key])) throw new InvalidArgumentException('CSV row '.$line.': duplicate attribute');
+			if(isset($seen[$key])) throw new InvalidArgumentException('CSV row '.$line.': duplicate attribute (sku, set, title, value, description)');
 			$seen[$key] = true;
 			$row['parentid'] = $itemId;
 			$row['itemid'] = $itemId;
