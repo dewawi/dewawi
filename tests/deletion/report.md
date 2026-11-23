@@ -1,6 +1,8 @@
 # Prüf- und Übergabebericht
 
-Stand 22.11.2026. **Teilumsetzung; Gesamtauftrag und vollständige Trash-Ablösung bleiben offen.**
+Aktueller Stand 23.11.2026: **Die begrenzte Standardphase ist abgeschlossen; Trash enthält nur noch autorisierte Kompatibilitätsweiterleitung.** Aktuelle vollständige Ergebnisse, Tests und Grenzen: [standard-phase.md](standard-phase.md), [status.md](status.md), [current-routes.json](current-routes.json).
+
+Die folgenden Abschnitte bis zu den datierten Ergänzungen dokumentieren den historischen Zwischenstand vom 22.11.2026. Dessen frühere Zahlen, Legacyfreigaben und offenen Standardwege werden durch den aktuellen Phasenbericht ersetzt.
 
 ## Inventur und Ergebnis
 

@@ -29,7 +29,7 @@ $user['admin'] = (int)(($_SERVER['HTTP_X_FIXTURE_ADMIN'] ?? '') === '1');
 Zend_Registry::set('User', $user);
 $before = serialize($adapter->rows);
 $front = Zend_Controller_Front::getInstance();
-$front->setControllerDirectory(['default' => ROOT_PATH . '/application/controllers', 'contacts' => ROOT_PATH . '/application/modules/contacts/controllers', 'tasks' => ROOT_PATH . '/application/modules/tasks/controllers', 'campaigns' => ROOT_PATH . '/application/modules/campaigns/controllers']);
+$front->setControllerDirectory(['default' => ROOT_PATH . '/application/controllers', 'contacts' => ROOT_PATH . '/application/modules/contacts/controllers', 'items' => ROOT_PATH . '/application/modules/items/controllers', 'tasks' => ROOT_PATH . '/application/modules/tasks/controllers', 'campaigns' => ROOT_PATH . '/application/modules/campaigns/controllers']);
 $request = new Zend_Controller_Request_Http();
 $response = new Zend_Controller_Response_Http();
 $front->setRequest($request)->setResponse($response);
@@ -188,10 +188,28 @@ DocumentRoot "{site}"
             assert status == 404 and not result["ok"] and changed == "0", "Raw position model bypassed the documented controller route"
             checks += 1
 
-            for target_module, target_controller, expected_status in [("", "contactperson", 200), ("contacts", "", 200), ("../contacts", "contactperson", 403), ("contacts", "../contactperson", 403), ("admin", "country", 403), ("contacts", "unknown", 404)]:
+            for target_module, target_controller, expected_status in [("", "contactperson", 400), ("contacts", "", 400), ("../contacts", "contactperson", 403), ("contacts", "../contactperson", 403), ("admin", "country", 403), ("contacts", "unknown", 404)]:
                 status, result, changed = fetch(prefix, "/default/trash/add", fields={"id": [11], "module": target_module, "controller": target_controller})
                 assert status == expected_status and result["ok"] is False and changed == "0", f"Invalid trash target: {target_module}/{target_controller}: status={status}, result={result}, changed={changed}"
                 checks += 1
+            for tag_ids in [[31], [31, 35], [31, 32, 33, 34, 999], [31, 31]]:
+                expected_deleted = list(dict.fromkeys(tag_id for tag_id in tag_ids if tag_id in [31, 35]))
+                expected_blocked = list(dict.fromkeys(tag_id for tag_id in tag_ids if tag_id not in expected_deleted))
+                for legacy in [False, True]:
+                    route = "/default/trash/add" if legacy else "/items/tag/delete"
+                    payload = {"module": "items", "controller": "tag", "id": tag_ids} if legacy else {"id": tag_ids}
+                    status, result, changed = fetch(prefix, route, fields=payload, json_body=True)
+                    assert status == 200 and result["deletedIds"] == expected_deleted and result["blockedIds"] == expected_blocked and result["ok"] == (not expected_blocked) and changed == "1", f"Item tag HTTP result: {route}/{tag_ids}, status={status}, result={result}, changed={changed}"
+                    checks += 1
+            for role in ["readonly", "none"]:
+                for admin in [False, True]:
+                    for route in ["/items/tag/delete", "/default/trash/add"]:
+                        status, result, changed = fetch(prefix, route, role=role, admin=admin, fields={"module": "items", "controller": "tag", "id": [31]}, json_body=True)
+                        assert status == 403 and not result["ok"] and changed == "0", "Item tag HTTP missing permission or admin flag bypassed authorization"
+                        checks += 1
+            status, result, changed = fetch(prefix, "/items/tag/delete", selected=8, fields={"id": [31, 32]}, json_body=True)
+            assert status == 200 and result["deletedIds"] == [31] and result["blockedIds"] == [32] and changed == "1", "Item tag HTTP child lost authorized parent sharing"
+            checks += 1
             status, result, changed = fetch(prefix, "/contacts/contactperson/get/id/11", selected=8)
             assert status == 200 and result["ok"] and result["item"]["clientid"] == 1, "Authorized child lost shared parent access"
             checks += 1

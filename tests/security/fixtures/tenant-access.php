@@ -42,6 +42,12 @@ class TenantAccessContactpersonController extends Contacts_ContactpersonControll
     }
 }
 
+require_once $root . '/application/modules/items/controllers/TagController.php';
+class TenantAccessItemTagController extends Items_TagController
+{
+    public function init() { $this->_user = Zend_Registry::get('User'); $this->_flashMessenger = $this->_helper->FlashMessenger; }
+}
+
 function tenantAccessFixture(string $mode = 'full', int $selected = 7): ContactpersonTestAdapter
 {
     $adapter = new ContactpersonTestAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
@@ -65,6 +71,13 @@ function tenantAccessFixture(string $mode = 'full', int $selected = 7): Contactp
             ['id' => 21, 'clientid' => 9, 'parentid' => 20, 'module' => 'contacts', 'controller' => 'contact', 'firstname' => 'Foreign secret', 'deleted' => 0, 'ordering' => 1],
             ['id' => 22, 'clientid' => 1, 'parentid' => 20, 'module' => 'contacts', 'controller' => 'contact', 'firstname' => 'Invalid parent secret', 'deleted' => 0, 'ordering' => 1],
         ],
+        'tagentity' => [
+            ['id' => 31, 'clientid' => 1, 'entityid' => 101, 'module' => 'items', 'controller' => 'item', 'deleted' => 0, 'tagid' => 0, 'ordering' => 1],
+            ['id' => 32, 'clientid' => 9, 'entityid' => 102, 'module' => 'items', 'controller' => 'item', 'deleted' => 0, 'tagid' => 0, 'ordering' => 1],
+            ['id' => 33, 'clientid' => 1, 'entityid' => 102, 'module' => 'items', 'controller' => 'item', 'deleted' => 0, 'tagid' => 0, 'ordering' => 2],
+            ['id' => 34, 'clientid' => 1, 'entityid' => 101, 'module' => 'contacts', 'controller' => 'contact', 'deleted' => 0, 'tagid' => 0, 'ordering' => 3],
+            ['id' => 35, 'clientid' => 1, 'entityid' => 101, 'module' => 'items', 'controller' => 'item', 'deleted' => 0, 'tagid' => 0, 'ordering' => 4],
+        ],
         'item' => [['id' => 101, 'clientid' => 1, 'deleted' => 0, 'parentid' => 0, 'sku' => 'shared'], ['id' => 102, 'clientid' => 9, 'deleted' => 0, 'parentid' => 0]],
         'warehouse' => [['id' => 201, 'clientid' => 1, 'deleted' => 0], ['id' => 202, 'clientid' => 9, 'deleted' => 0]],
         'quote' => [
@@ -79,7 +92,7 @@ function tenantAccessFixture(string $mode = 'full', int $selected = 7): Contactp
 function tenantAccessDispatch(Zend_Controller_Request_Http $request, Zend_Controller_Response_Http $response): void
 {
     $front = Zend_Controller_Front::getInstance();
-    $front->setControllerDirectory(['default' => dirname(__DIR__, 3) . '/application/controllers', 'contacts' => dirname(__DIR__, 3) . '/application/modules/contacts/controllers']);
+    $front->setControllerDirectory(['default' => dirname(__DIR__, 3) . '/application/controllers', 'contacts' => dirname(__DIR__, 3) . '/application/modules/contacts/controllers', 'items' => dirname(__DIR__, 3) . '/application/modules/items/controllers']);
     $front->setRequest($request)->setResponse($response);
     Zend_Controller_Action_HelperBroker::addHelper(new TenantAccessFlash());
     Zend_Controller_Action_HelperBroker::getStaticHelper('json')->suppressExit = true;
@@ -98,6 +111,9 @@ function tenantAccessDispatch(Zend_Controller_Request_Http $request, Zend_Contro
     if ($request->getModuleName() === 'default' && $request->getControllerName() === 'trash') {
         (new TrashController($request, $response))->addAction();
         if ($request->getModuleName() === 'contacts' && $request->getControllerName() === 'contactperson') (new TenantAccessContactpersonController($request, $response))->deleteAction();
+        elseif ($request->getModuleName() === 'items' && $request->getControllerName() === 'tag') (new TenantAccessItemTagController($request, $response))->deleteAction();
+    } elseif ($request->getModuleName() === 'items' && $request->getControllerName() === 'tag' && $request->getActionName() === 'delete') {
+        (new TenantAccessItemTagController($request, $response))->deleteAction();
     } elseif ($request->getModuleName() === 'contacts' && $request->getControllerName() === 'contactperson' && in_array($request->getActionName(), ['get', 'edit', 'copy', 'delete'], true)) {
         $controller = new TenantAccessContactpersonController($request, $response);
         $controller->{$request->getActionName() . 'Action'}();

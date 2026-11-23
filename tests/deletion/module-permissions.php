@@ -119,7 +119,7 @@ foreach (['Attribute', 'Option', 'Inventory'] as $name) {
 		[$result, $status] = deletionRequest(101, $class, 'items', strtolower($name));
 		deletionCheck($status === 403 && !$result['ok'] && $db->rows === $before && $db->transactions === [], 'Unverified legacy controller deleted an unrelated item');
 		[$result, $status] = moduleTrashDelete('items', strtolower($name), [101], $class);
-		deletionCheck($status === 403 && !$result['ok'] && $db->rows === $before && $db->transactions === [], 'Trash bypassed a blocked legacy item controller');
+		deletionCheck($status === 404 && !$result['ok'] && $db->rows === $before && $db->transactions === [], 'Trash bypassed an unregistered legacy item controller');
 	}
 }
 foreach (['tasks' => 'taskpos', 'campaigns' => 'campaignpos', 'sales' => 'quotepos'] as $module => $table) {

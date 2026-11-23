@@ -17,10 +17,11 @@ class Admin_MediaController extends DEEC_Controller_AdminAction
 
 		$this->_flashMessenger = $this->_helper->getHelper('FlashMessenger');
 
-		//Check if the directory is writable
-		$this->view->dirwritable = $this->_helper->Directory->isWritable($this->view->id, 'item', $this->_flashMessenger);
-		$this->view->dirwritable = $this->_helper->Directory->isWritable($this->view->id, 'media', $this->_flashMessenger);
-		$this->view->dirwritable = $this->_helper->Directory->isWritable($this->view->id, 'export', $this->_flashMessenger);
+		if ($this->getRequest()->getActionName() !== 'delete') {
+			$this->view->dirwritable = $this->_helper->Directory->isWritable($this->view->id, 'item', $this->_flashMessenger);
+			$this->view->dirwritable = $this->_helper->Directory->isWritable($this->view->id, 'media', $this->_flashMessenger);
+			$this->view->dirwritable = $this->_helper->Directory->isWritable($this->view->id, 'export', $this->_flashMessenger);
+		}
 	}
 
 	public function indexAction()

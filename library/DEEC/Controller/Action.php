@@ -830,6 +830,10 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			$this->getResponse()->setHttpResponseCode(403);
 			return $this->sendDeleteResponse(array_replace($result, ['message' => 'MESSAGES_ACCESS_DENIED']));
 		}
+		if (!in_array($request->getControllerName(), self::getDeleteTargets()[$request->getModuleName()] ?? [], true)) {
+			$this->getResponse()->setHttpResponseCode(404);
+			return $this->sendDeleteResponse($result);
+		}
 		try {
 			$ids = $this->getDeleteIds();
 			if (!$ids) throw new InvalidArgumentException('Empty deletion selection');

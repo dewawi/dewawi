@@ -87,7 +87,7 @@ function deletionRequest($ids, string $class = DeletionFixtureController::class,
 {
 	$_SERVER['REQUEST_METHOD'] = $method;
 	$request = new DeletionRequest();
-	$request->setModuleName($module)->setControllerName($controller)->setActionName('delete');
+	$request->setModuleName($module)->setControllerName($controller)->setActionName('delete')->setParams(['module' => $module, 'controller' => $controller, 'action' => 'delete']);
 	if ($json) $request->body = json_encode(['id' => $ids, 'module' => 'admin', 'controller' => 'user']);
 	else $request->setPost(['id' => $ids])->setParam('id', $ids);
 	$response = new Zend_Controller_Response_Http();

@@ -293,6 +293,11 @@ $(function() {
     actionFixture(); $('#delete-one').trigger('click'); finish(calls[0], {ok: true, deletedIds: []});
     check(hasPhone(10) && !searches.length && !navigations.length && $('#messages .dw-alert--danger').length === 1, locale + ': empty deletion navigated or reported success');
 
+    [400, 403, 404, 405].forEach(function(status) {
+      actionFixture(); $('#delete-one').trigger('click');
+      finish(calls[0], null, {status: status, responseJSON: {ok: false, deletedIds: [], blockedIds: [], blockedReasons: {}, message: 'MESSAGES_CANNOT_BE_DELETED'}});
+      check(hasPhone(10) && !searches.length && !navigations.length && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_CANNOT_BE_DELETED && !$('#delete-one').prop('disabled') && !Object.keys(Dewawi.actionRequests).length, locale + ': structured compatibility rejection changed rows, leaked details or left loading');
+    });
     [{status: 0}, {status: 0, kind: 'timeout'}, {status: 200, kind: 'parsererror'}, {status: 500}].forEach(function(error) {
       actionFixture(); $('#delete-one').trigger('click'); finish(calls[0], null, error);
       check(calls.length === 1 && hasPhone(10) && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_ACTION_STATUS_UNKNOWN && !$('#delete-one').prop('disabled') && !Object.keys(Dewawi.actionRequests).length, locale + ': uncertain delete retried, removed row or stayed locked');

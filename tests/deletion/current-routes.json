@@ -1,0 +1,1154 @@
+{
+    "counts": {
+        "routes": 90,
+        "methods": 190,
+        "mutation_candidates": 169,
+        "button_candidates": 276
+    },
+    "families": {
+        "blocked": 10,
+        "group": 4,
+        "pipeline": 49,
+        "position": 6,
+        "price": 1,
+        "special": 4,
+        "unregistered": 16
+    },
+    "routes": [
+        {
+            "route": "admin/category/delete",
+            "class": "Admin_CategoryController",
+            "file": "application/modules/admin/controllers/CategoryController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "Admin_CategoryController",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Admin_CategoryController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/client/delete",
+            "class": "Admin_ClientController",
+            "file": "application/modules/admin/controllers/ClientController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/config/delete",
+            "class": "Admin_ConfigController",
+            "file": "application/modules/admin/controllers/ConfigController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/country/delete",
+            "class": "Admin_CountryController",
+            "file": "application/modules/admin/controllers/CountryController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/currency/delete",
+            "class": "Admin_CurrencyController",
+            "file": "application/modules/admin/controllers/CurrencyController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/deliverytime/delete",
+            "class": "Admin_DeliverytimeController",
+            "file": "application/modules/admin/controllers/DeliverytimeController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/export/delete",
+            "class": "Admin_ExportController",
+            "file": "application/modules/admin/controllers/ExportController.php",
+            "implementation": "Admin_ExportController",
+            "line": 220,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "special"
+        },
+        {
+            "route": "admin/footer/delete",
+            "class": "Admin_FooterController",
+            "file": "application/modules/admin/controllers/FooterController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/index/delete",
+            "class": "Admin_IndexController",
+            "file": "application/modules/admin/controllers/IndexController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/info/delete",
+            "class": "Admin_InfoController",
+            "file": "application/modules/admin/controllers/InfoController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/manufacturer/delete",
+            "class": "Admin_ManufacturerController",
+            "file": "application/modules/admin/controllers/ManufacturerController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/media/delete",
+            "class": "Admin_MediaController",
+            "file": "application/modules/admin/controllers/MediaController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/menu/delete",
+            "class": "Admin_MenuController",
+            "file": "application/modules/admin/controllers/MenuController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "Admin_MenuController",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/menuitem/delete",
+            "class": "Admin_MenuitemController",
+            "file": "application/modules/admin/controllers/MenuitemController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "Admin_MenuitemController",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Admin_MenuitemController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/module/delete",
+            "class": "Admin_ModuleController",
+            "file": "application/modules/admin/controllers/ModuleController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/page/delete",
+            "class": "Admin_PageController",
+            "file": "application/modules/admin/controllers/PageController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Admin_PageController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/pageblock/delete",
+            "class": "Admin_PageblockController",
+            "file": "application/modules/admin/controllers/PageblockController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/paymentmethod/delete",
+            "class": "Admin_PaymentmethodController",
+            "file": "application/modules/admin/controllers/PaymentmethodController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/permission/delete",
+            "class": "Admin_PermissionController",
+            "file": "application/modules/admin/controllers/PermissionController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/shipping/delete",
+            "class": "Admin_ShippingController",
+            "file": "application/modules/admin/controllers/ShippingController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/shippingmethod/delete",
+            "class": "Admin_ShippingmethodController",
+            "file": "application/modules/admin/controllers/ShippingmethodController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/shop/delete",
+            "class": "Admin_ShopController",
+            "file": "application/modules/admin/controllers/ShopController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/shoppayment/delete",
+            "class": "Admin_ShoppaymentController",
+            "file": "application/modules/admin/controllers/ShoppaymentController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/slide/delete",
+            "class": "Admin_SlideController",
+            "file": "application/modules/admin/controllers/SlideController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Admin_SlideController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/slug/delete",
+            "class": "Admin_SlugController",
+            "file": "application/modules/admin/controllers/SlugController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/tag/delete",
+            "class": "Admin_TagController",
+            "file": "application/modules/admin/controllers/TagController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "Admin_TagController",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Admin_TagController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/taxrate/delete",
+            "class": "Admin_TaxrateController",
+            "file": "application/modules/admin/controllers/TaxrateController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/template/delete",
+            "class": "Admin_TemplateController",
+            "file": "application/modules/admin/controllers/TemplateController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/uom/delete",
+            "class": "Admin_UomController",
+            "file": "application/modules/admin/controllers/UomController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/updates/delete",
+            "class": "Admin_UpdatesController",
+            "file": "application/modules/admin/controllers/UpdatesController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/user/delete",
+            "class": "Admin_UserController",
+            "file": "application/modules/admin/controllers/UserController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "Admin_UserController",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Admin_UserController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/warehouse/delete",
+            "class": "Admin_WarehouseController",
+            "file": "application/modules/admin/controllers/WarehouseController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "calendar/index/delete",
+            "class": "Calendar_IndexController",
+            "file": "application/modules/calendar/controllers/IndexController.php",
+            "implementation": "Calendar_IndexController",
+            "line": 256,
+            "hooks": [],
+            "family": "special"
+        },
+        {
+            "route": "campaigns/campaign/delete",
+            "class": "Campaigns_CampaignController",
+            "file": "application/modules/campaigns/controllers/CampaignController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Campaigns_CampaignController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "campaigns/position/delete",
+            "class": "Campaigns_PositionController",
+            "file": "application/modules/campaigns/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "position"
+        },
+        {
+            "route": "contacts/address/delete",
+            "class": "Contacts_AddressController",
+            "file": "application/modules/contacts/controllers/AddressController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "contacts/attachment/delete",
+            "class": "Contacts_AttachmentController",
+            "file": "application/modules/contacts/controllers/AttachmentController.php",
+            "implementation": "Contacts_AttachmentController",
+            "line": 246,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "special"
+        },
+        {
+            "route": "contacts/bankaccount/delete",
+            "class": "Contacts_BankaccountController",
+            "file": "application/modules/contacts/controllers/BankaccountController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "contacts/contact/delete",
+            "class": "Contacts_ContactController",
+            "file": "application/modules/contacts/controllers/ContactController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Contacts_ContactController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "contacts/contactperson/delete",
+            "class": "Contacts_ContactpersonController",
+            "file": "application/modules/contacts/controllers/ContactpersonController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "contacts/email/delete",
+            "class": "Contacts_EmailController",
+            "file": "application/modules/contacts/controllers/EmailController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "contacts/inquiry/delete",
+            "class": "Contacts_InquiryController",
+            "file": "application/modules/contacts/controllers/InquiryController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "contacts/internet/delete",
+            "class": "Contacts_InternetController",
+            "file": "application/modules/contacts/controllers/InternetController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "contacts/phone/delete",
+            "class": "Contacts_PhoneController",
+            "file": "application/modules/contacts/controllers/PhoneController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "contacts/tag/delete",
+            "class": "Contacts_TagController",
+            "file": "application/modules/contacts/controllers/TagController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "Contacts_TagController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "default/comment/delete",
+            "class": "CommentController",
+            "file": "application/controllers/CommentController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "default/media/delete",
+            "class": "MediaController",
+            "file": "application/controllers/MediaController.php",
+            "implementation": "MediaController",
+            "line": 329,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "special"
+        },
+        {
+            "route": "ebay/account/delete",
+            "class": "Ebay_AccountController",
+            "file": "application/modules/ebay/controllers/AccountController.php",
+            "implementation": "Ebay_AccountController",
+            "line": 189,
+            "hooks": [],
+            "family": "blocked"
+        },
+        {
+            "route": "ebay/index/delete",
+            "class": "Ebay_IndexController",
+            "file": "application/modules/ebay/controllers/IndexController.php",
+            "implementation": "Ebay_IndexController",
+            "line": 319,
+            "hooks": [],
+            "family": "blocked"
+        },
+        {
+            "route": "ebay/listing/delete",
+            "class": "Ebay_ListingController",
+            "file": "application/modules/ebay/controllers/ListingController.php",
+            "implementation": "Ebay_ListingController",
+            "line": 237,
+            "hooks": [],
+            "family": "blocked"
+        },
+        {
+            "route": "ebay/log/delete",
+            "class": "Ebay_LogController",
+            "file": "application/modules/ebay/controllers/LogController.php",
+            "implementation": "Ebay_LogController",
+            "line": 246,
+            "hooks": [],
+            "family": "blocked"
+        },
+        {
+            "route": "ebay/order/delete",
+            "class": "Ebay_OrderController",
+            "file": "application/modules/ebay/controllers/OrderController.php",
+            "implementation": "Ebay_OrderController",
+            "line": 237,
+            "hooks": [],
+            "family": "blocked"
+        },
+        {
+            "route": "items/attribute/delete",
+            "class": "Items_AttributeController",
+            "file": "application/modules/items/controllers/AttributeController.php",
+            "implementation": "Items_AttributeController",
+            "line": 150,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "blocked"
+        },
+        {
+            "route": "items/inventory/delete",
+            "class": "Items_InventoryController",
+            "file": "application/modules/items/controllers/InventoryController.php",
+            "implementation": "Items_InventoryController",
+            "line": 147,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "blocked"
+        },
+        {
+            "route": "items/item/delete",
+            "class": "Items_ItemController",
+            "file": "application/modules/items/controllers/ItemController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Items_ItemController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "items/itemlist/delete",
+            "class": "Items_ItemlistController",
+            "file": "application/modules/items/controllers/ItemlistController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "items/ledger/delete",
+            "class": "Items_LedgerController",
+            "file": "application/modules/items/controllers/LedgerController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Items_LedgerController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "items/option/delete",
+            "class": "Items_OptionController",
+            "file": "application/modules/items/controllers/OptionController.php",
+            "implementation": "Items_OptionController",
+            "line": 150,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "blocked"
+        },
+        {
+            "route": "items/position/delete",
+            "class": "Items_PositionController",
+            "file": "application/modules/items/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "position"
+        },
+        {
+            "route": "items/positionset/delete",
+            "class": "Items_PositionsetController",
+            "file": "application/modules/items/controllers/PositionsetController.php",
+            "implementation": "Items_PositionsetController",
+            "line": 192,
+            "hooks": [],
+            "family": "group"
+        },
+        {
+            "route": "items/pricerule/delete",
+            "class": "Items_PriceruleController",
+            "file": "application/modules/items/controllers/PriceruleController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "items/pricerulepos/delete",
+            "class": "Items_PriceruleposController",
+            "file": "application/modules/items/controllers/PriceruleposController.php",
+            "implementation": "Items_PriceruleposController",
+            "line": 141,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "price"
+        },
+        {
+            "route": "items/stock/delete",
+            "class": "Items_StockController",
+            "file": "application/modules/items/controllers/StockController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "items/stockplanning/delete",
+            "class": "Items_StockplanningController",
+            "file": "application/modules/items/controllers/StockplanningController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Items_StockplanningController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "items/tag/delete",
+            "class": "Items_TagController",
+            "file": "application/modules/items/controllers/TagController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "Items_TagController",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action",
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "items/variant/delete",
+            "class": "Items_VariantController",
+            "file": "application/modules/items/controllers/VariantController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "processes/position/delete",
+            "class": "Processes_PositionController",
+            "file": "application/modules/processes/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "position"
+        },
+        {
+            "route": "processes/positionset/delete",
+            "class": "Processes_PositionsetController",
+            "file": "application/modules/processes/controllers/PositionsetController.php",
+            "implementation": "Processes_PositionsetController",
+            "line": 200,
+            "hooks": [],
+            "family": "group"
+        },
+        {
+            "route": "processes/process/delete",
+            "class": "Processes_ProcessController",
+            "file": "application/modules/processes/controllers/ProcessController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Processes_ProcessController"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "purchases/position/delete",
+            "class": "Purchases_PositionController",
+            "file": "application/modules/purchases/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "position"
+        },
+        {
+            "route": "purchases/positionset/delete",
+            "class": "Purchases_PositionsetController",
+            "file": "application/modules/purchases/controllers/PositionsetController.php",
+            "implementation": "Purchases_PositionsetController",
+            "line": 200,
+            "hooks": [],
+            "family": "group"
+        },
+        {
+            "route": "purchases/purchaseorder/delete",
+            "class": "Purchases_PurchaseorderController",
+            "file": "application/modules/purchases/controllers/PurchaseorderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_DocumentAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "purchases/quoterequest/delete",
+            "class": "Purchases_QuoterequestController",
+            "file": "application/modules/purchases/controllers/QuoterequestController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_DocumentAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "sales/creditnote/delete",
+            "class": "Sales_CreditnoteController",
+            "file": "application/modules/sales/controllers/CreditnoteController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_DocumentAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "sales/deliveryorder/delete",
+            "class": "Sales_DeliveryorderController",
+            "file": "application/modules/sales/controllers/DeliveryorderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "Sales_DeliveryorderController",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_DocumentAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "sales/invoice/delete",
+            "class": "Sales_InvoiceController",
+            "file": "application/modules/sales/controllers/InvoiceController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_DocumentAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "sales/position/delete",
+            "class": "Sales_PositionController",
+            "file": "application/modules/sales/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "position"
+        },
+        {
+            "route": "sales/positionset/delete",
+            "class": "Sales_PositionsetController",
+            "file": "application/modules/sales/controllers/PositionsetController.php",
+            "implementation": "Sales_PositionsetController",
+            "line": 201,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "group"
+        },
+        {
+            "route": "sales/quote/delete",
+            "class": "Sales_QuoteController",
+            "file": "application/modules/sales/controllers/QuoteController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_DocumentAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "sales/reminder/delete",
+            "class": "Sales_ReminderController",
+            "file": "application/modules/sales/controllers/ReminderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_DocumentAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "sales/salesorder/delete",
+            "class": "Sales_SalesorderController",
+            "file": "application/modules/sales/controllers/SalesorderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_DocumentAction",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_DocumentAction"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "shops/account/delete",
+            "class": "Shops_AccountController",
+            "file": "application/modules/shops/controllers/AccountController.php",
+            "implementation": "Shops_AccountController",
+            "line": 191,
+            "hooks": [],
+            "family": "blocked"
+        },
+        {
+            "route": "shops/log/delete",
+            "class": "Shops_LogController",
+            "file": "application/modules/shops/controllers/LogController.php",
+            "implementation": "Shops_LogController",
+            "line": 200,
+            "hooks": [],
+            "family": "blocked"
+        },
+        {
+            "route": "shops/order/delete",
+            "class": "Shops_OrderController",
+            "file": "application/modules/shops/controllers/OrderController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "statistics/customer/delete",
+            "class": "Statistics_CustomerController",
+            "file": "application/modules/statistics/controllers/CustomerController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "statistics/quote/delete",
+            "class": "Statistics_QuoteController",
+            "file": "application/modules/statistics/controllers/QuoteController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "statistics/reporting/delete",
+            "class": "Statistics_ReportingController",
+            "file": "application/modules/statistics/controllers/ReportingController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "statistics/turnover/delete",
+            "class": "Statistics_TurnoverController",
+            "file": "application/modules/statistics/controllers/TurnoverController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "tasks/position/delete",
+            "class": "Tasks_PositionController",
+            "file": "application/modules/tasks/controllers/PositionController.php",
+            "implementation": "DEEC_Controller_PositionAction",
+            "line": 1153,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "position"
+        },
+        {
+            "route": "tasks/task/delete",
+            "class": "Tasks_TaskController",
+            "file": "application/modules/tasks/controllers/TaskController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 820,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "Tasks_TaskController"
+            },
+            "family": "pipeline"
+        }
+    ]
+}
