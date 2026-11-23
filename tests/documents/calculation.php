@@ -272,6 +272,7 @@ foreach ($modules as $module => $documents) {
     $adapter->rows[$document . 'pos'] = [array_replace($position, ['possetid' => 1]), array_replace($child, ['possetid' => 1])];
     $adapter->rows['pricerulepos'] = [array_replace($rule, ['module' => $module, 'controller' => $document . 'pos'])];
     $class = ucfirst($module) . '_Model_DbTable_' . ucfirst($document) . 'pos';
+    $adapter->rows[$document . 'posset'] = array_map(static fn($id) => ['id' => $id, 'clientid' => 7, 'parentid' => 1, 'deleted' => 0, 'ordering' => $id, 'title' => 'Group'], [1, 2]);
     $positions = (new $class())->getPositions(1, 1);
     Zend_Controller_Action_HelperBroker::getStaticHelper('Position')->copyPositions($positions, 1, $module, $document, date('Y-m-d H:i:s'), 2);
     $copied = (new $class())->getPositions(1, 2)->toArray();
@@ -317,15 +318,9 @@ foreach ($modules as $module => $documents) {
     $adapter->failUpdateTable = $document;
     $request->setActionName('copy')->setPost([]);
     ob_start();
-    try {
-        $controller->copyAction();
-        throw new LogicException('Failed group calculation succeeded');
-    } catch (RuntimeException $expected) {
-        check($expected->getMessage() === 'Simulated calculation write failure', 'Unexpected group failure');
-    } finally {
-        ob_end_clean();
-        $adapter->failUpdateTable = null;
-    }
+    $controller->copyAction();
+    check(ob_get_clean() === '' && json_decode($response->getBody(), true)['ok'] === false, 'Failed group calculation was confirmed');
+    $adapter->failUpdateTable = null;
     check($adapter->rows === $before, 'Failed group copy retained partial positions/rules');
 }
 
@@ -345,7 +340,7 @@ foreach ([$moduleUnderTest, 'items'] as $groupModule) {
     Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
     $class = $groupModule === 'items' ? Items_PositionsetController::class : 'Calculation' . ucfirst($groupModule) . 'SetController';
     $controller = new $class($request, $response);
-    foreach (['title' => 'Changed group', 'price' => '12,50'] as $field => $value) {
+    foreach (($groupModule === 'items' ? ['title' => 'Changed group', 'price' => '12,50'] : ['title' => 'Changed group']) as $field => $value) {
         $response->clearBody();
         $_POST = [$field => $value];
         ob_start();
@@ -360,13 +355,21 @@ foreach ([$moduleUnderTest, 'items'] as $groupModule) {
     $before = $adapter->rows;
     $response->clearBody();
     $_POST = ['nonexistent' => 'Rejected'];
-    try {
+    if ($groupModule === 'items') {
+        try {
+            $controller->editAction();
+            throw new LogicException('Invalid group edit succeeded');
+        } catch (Exception $expected) {
+            check($expected->getMessage() === 'Form is invalid', 'Unexpected group validation error');
+        }
+        check($response->getBody() === '' && $adapter->rows === $before, 'Invalid item group edit confirmed success or changed data');
+    } else {
         $controller->editAction();
-        throw new LogicException('Invalid group edit succeeded');
-    } catch (Exception $expected) {
-        check($expected->getMessage() === 'Form is invalid', 'Unexpected group validation error');
+        check(json_decode($response->getBody(), true)['ok'] === false && $adapter->rows === $before, 'Invalid document group edit changed data');
+        $_POST = ['price' => '12,50']; $response->clearBody();
+        $controller->editAction();
+        check(json_decode($response->getBody(), true)['ok'] === false && $adapter->rows === $before, 'Document group accepted a price field absent from the schema');
     }
-    check($response->getBody() === '' && $adapter->rows === $before, 'Invalid group edit confirmed success or changed data');
 
     $sortHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('OrderingSet');
     foreach (['up', 'down', 2] as $target) {
@@ -375,7 +378,8 @@ foreach ([$moduleUnderTest, 'items'] as $groupModule) {
         ob_start(); $controller->sortAction();
         check(ob_get_clean() === '', 'Group sort emitted extra JSON/output');
         check(json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR)['ok'] === true, 'Completed group sort did not confirm success');
-        check(end($sortHelper->sortCalls) === [1, $document, $type, 1, $target], 'Group sort changed its legacy helper contract');
+        if ($groupModule === 'items') check(end($sortHelper->sortCalls) === [1, $document, $type, 1, $target], 'Item group sort changed its legacy helper contract');
+        else check($adapter->rows[$document . $type . 'set'][0]['ordering'] === 1, 'Single document group sorting left the range');
     }
 
     foreach ([true, false] as $existing) {
@@ -390,7 +394,7 @@ foreach ([$moduleUnderTest, 'items'] as $groupModule) {
         $result = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
         check($result['ok'] === true && $result['id'] > 1 && $result['reloadPositions'] === true, 'Group add lacks explicit success/id/refresh');
         check(count($adapter->rows[$document . $type . 'set']) === ($existing ? 2 : 1), 'Group add wrote the wrong set table');
-        check($adapter->rows[$document . $type][0][$type . 'setid'] === ($existing ? 1 : $result['id']), 'First group no longer adopts existing positions');
+        check($adapter->rows[$document . $type][0][$type . 'setid'] === ($existing ? 1 : ($groupModule === 'items' ? $result['id'] : 0)), 'First document group moved ungrouped positions or changed item semantics');
     }
     if ($groupModule === 'items') {
         $_POST = [];
@@ -472,17 +476,11 @@ foreach (['invoice', 'creditnote'] as $document) {
         $response = new Zend_Controller_Response_Http();
         Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
         ob_start();
-        try {
-            (new CalculationSalesSetController($request, $response))->{$action . 'Action'}();
-            if ($action === 'delete') {
-                $failure = json_decode($response->getBody(), true);
-                check($response->getHttpResponseCode() === 409 && $failure['ok'] === false, 'Stale group deletion did not return a structured conflict');
-            } else throw new LogicException('Stale group action was accepted');
-        } catch (RuntimeException $expectedError) {
-            check($expectedError->getMessage() === 'Position parent is not editable', 'Unexpected stale group error');
-        } finally {
-            ob_end_clean();
-        }
+        (new CalculationSalesSetController($request, $response))->{$action . 'Action'}();
+        check(ob_get_clean() === '', 'Stale group action emitted extra output');
+        $failure = json_decode($response->getBody(), true);
+        check($failure['ok'] === false, 'Stale group action was accepted');
+        if ($action === 'delete') check($response->getHttpResponseCode() === 409, 'Stale group deletion did not return a conflict');
         check($adapter->rows === $expected, 'Stale group action changed the original');
     }
 

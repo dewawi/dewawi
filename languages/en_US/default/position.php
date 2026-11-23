@@ -30,4 +30,7 @@
 	'POSITIONS_COST_MISSING' => 'Purchase price missing',
 	'POSITIONS_COPY' => 'Copy line items',
 	'POSITIONS_SET' => 'Line item group',
+	'POSITIONS_UNGROUP' => 'Remove grouping (keep positions)',
+	'POSITIONS_UNGROUPED' => 'Ungrouped',
+	'POSITIONS_GROUP_SUBTOTAL' => 'Group subtotal (net)',
 );

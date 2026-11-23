@@ -85,6 +85,21 @@ abstract class DEEC_Model_DbTable_Position extends DEEC_Model_DbTable_Entity
 		$this->updateById($id, $data);
 	}
 
+	// The caller holds the parent lock and validates the target set in the same transaction.
+	public function movePositionToSet(int $id, int $setId): void
+	{
+		$row = $this->getPosition($id);
+		if (!empty($row[$this->masterField])) throw new RuntimeException('Move the master position with its children');
+		if ($setId < 0) throw new InvalidArgumentException('Invalid position set');
+		if ((int)$row[$this->setField] === $setId) return;
+		$ordering = $this->getNextPositionOrdering((int)$row[$this->parentField], $setId);
+		$this->updatePosition($id, [$this->setField => $setId, $this->orderingField => $ordering]);
+		foreach ($this->getPositions((int)$row[$this->parentField], null, $id) as $child) {
+			$this->updatePosition((int)$child->id, [$this->setField => $setId]);
+		}
+		$this->normalizeOrderingByRow($row);
+	}
+
 	public function sortPosition(
 		int $id,
 		int $ordering
@@ -216,8 +231,7 @@ abstract class DEEC_Model_DbTable_Position extends DEEC_Model_DbTable_Entity
 		);
 
 		if ($masterId === null) {
-			$where[] = $this->masterField
-				. ' IS NULL';
+			$where[] = '(' . $this->masterField . ' IS NULL OR ' . $this->masterField . ' = 0)';
 		} else {
 			$where[] = $this->getAdapter()->quoteInto(
 				$this->masterField . ' = ?',
@@ -504,7 +518,7 @@ abstract class DEEC_Model_DbTable_Position extends DEEC_Model_DbTable_Entity
 	): void {
 		if ($masterId === null || $masterId === 0) {
 			$select->where(
-				$this->masterField . ' IS NULL'
+				'(' . $this->masterField . ' IS NULL OR ' . $this->masterField . ' = 0)'
 			);
 			return;
 		}

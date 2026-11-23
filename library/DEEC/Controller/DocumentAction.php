@@ -829,24 +829,38 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 			throw new RuntimeException('Invalid generate target');
 		}
 
-		$data = $this->prepareGeneratedDocumentData($row, $sourceController, $target, $config);
+		if (!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission($config['module'], $target, 'add')) throw new RuntimeException('Target document access denied');
 
 		$targetDbClass = ucfirst($config['module']) . '_Model_DbTable_' . ucfirst($target);
 		$targetDb = new $targetDbClass();
 
-		$newId = $targetDb->create($data);
+		$adapter = $targetDb->getAdapter();
+		$adapter->beginTransaction();
+		try {
+			$row = $this->getDb()->getByIdForUpdate($id);
+			if (!$row) throw new RuntimeException('Source document was not found');
+			$data = $this->prepareGeneratedDocumentData($row, $sourceController, $target, $config);
+			$data = array_intersect_key($data, array_flip($targetDb->getInfo()));
+			$newId = $targetDb->create($data);
 
-		$positionsDbClass = $this->getPositionsDbTableClass();
-		$positionsDb = new $positionsDbClass();
-		$positions = $positionsDb->getPositions($id);
+			$positionsDbClass = $this->getPositionsDbTableClass();
+			$positionsDb = new $positionsDbClass();
+			$positions = $positionsDb->getPositions($id);
 
-		$this->_helper->Position->copyPositions(
-			$positions,
-			$newId,
-			[$sourceModule, $config['module']],
-			[$sourceController, $target],
-			$this->_date
-		);
+			$this->_helper->Position->copyPositions(
+				$positions,
+				$newId,
+				[$sourceModule, $config['module']],
+				[$sourceController, $target],
+				$this->_date,
+				null,
+				$id
+			);
+			$adapter->commit();
+		} catch (Throwable $exception) {
+			$adapter->rollBack();
+			throw $exception;
+		}
 
 		$this->_flashMessenger->addMessage('MESSAGES_DOCUMENT_SUCCESFULLY_GENERATED');
 
@@ -1077,6 +1091,11 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 		return $data;
 	}
 
+	protected function beforeCopy(int $id): void
+	{
+		if (!$this->getDb()->getByIdForUpdate($id)) throw new RuntimeException('Source document was not found');
+	}
+
 	protected function afterCopy(int $oldId, int $newId, array $oldRow, array $newRow): void
 	{
 		$this->copyPositions($oldId, $newId);
@@ -1103,7 +1122,9 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 			$newId,
 			$this->getRequest()->getModuleName(),
 			$this->getRequest()->getControllerName(),
-			$this->_date
+			$this->_date,
+			null,
+			$oldId
 		);
 	}
 

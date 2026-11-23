@@ -597,14 +597,14 @@ $(document).ready(function(){
 				$(this).hide();
 				if(action == 'index') {
 					if(id != $(this).closest('tr').find('input.id').val()) {
-						unlock($(this).closest('tr').find('input.id').val());
+						if ($(this).prev('.editable').data('controller') !== 'positionset') unlock($(this).closest('tr').find('input.id').val());
 					}
 				}
 			}
 		});
 		//Lock
 		//if(action == 'index') {
-			var lockResp = lock(id);
+			var lockResp = $editable.data('controller') === 'positionset' ? null : lock(id);
 		//}
 		//Check if there is a message
 		if (lockResp && lockResp.ok === false && lockResp.message) {
@@ -627,6 +627,7 @@ $(document).ready(function(){
 					if (!$editable.data('empty')) {
 						$input.val($editable.text());
 					}
+					if ($editable.data('controller') === 'positionset') $input.val($editable.attr('data-value') || '');
 
 				} else if (type === 'select') {
 					$editable.after('<select></select>');
@@ -703,7 +704,7 @@ $(document).ready(function(){
 
 		$('.editableValue:visible').not('[data-autosave-unsaved]').each(function() {
 			$(this).hide();
-			unlock($(this).closest('tr').find('input.id[type="hidden"]').val() || $(this).closest('tr').find('input.id').not(':checkbox').val());
+			if ($(this).prev('.editable').data('controller') !== 'positionset') unlock($(this).closest('tr').find('input.id[type="hidden"]').val() || $(this).closest('tr').find('input.id').not(':checkbox').val());
 		});
 	});
 	$('#content').on('change', '.editableValue', function() {
@@ -778,7 +779,7 @@ $(document).ready(function(){
 				$('.editable').filter(function () { return !$(this).next('.editableValue').is('[data-autosave-unsaved]'); }).show();
 				$('.editableValue:visible').not('[data-autosave-unsaved]').each(function() {
 				$(this).hide();
-				unlock($(this).closest('tr').find('input.id').val());
+				if ($(this).prev('.editable').data('controller') !== 'positionset') unlock($(this).closest('tr').find('input.id').val());
 			});
 			} else {
 				$(this).prev('.editable').text(shown);
@@ -789,10 +790,11 @@ $(document).ready(function(){
 		} else {
 			// input/textarea
 			var shown = getDisplayValue(response, this.name);
+			if (shown === '') shown = $(this).prev('.editable').attr('data-placeholder') || '';
 			$(this).prev('.editable').text(shown);
 		}
 
-		unlock(params['id']);
+		if (params['controller'] !== 'positionset') unlock(params['id']);
 	});
 	$('#data').on('change', '#activated', function() {
 		//console.log($('#activated').is(':checked'));
@@ -1879,6 +1881,16 @@ function deleteSet(parent, type, setid, button) {
 		data: {id: setid, parentid: id, delete: 'Yes'}}], button, 'MESSAGES_POSITION_SET_FAILED');
 }
 
+$(document).on('change', '.dw-position-group-select', function () {
+	var $select = $(this), $position = $select.closest('.dw-position-card');
+	var parent = String($position.data('parent') || controller), type = String($position.data('type') || 'pos');
+	var setid = $select.val();
+	requestPositionAction('position-group', parent, type, [{key: $position.data('id'),
+		url: baseUrl+'/'+module+'/position/apply/parent/'+parent+'/type/'+type+'/parentid/'+id+'/id/'+$position.data('id')+'/setid/'+setid,
+		error: function () { $select.val(String($position.data('setid') || 0)); }
+	}], $select, 'MESSAGES_POSITION_SET_FAILED');
+});
+
 function editPositionSet(data, params, fields) {
 	var response;
 	var $fields = getSaveFields(data, {controller: 'positionset', id: params.id}, fields);
@@ -1892,8 +1904,14 @@ function editPositionSet(data, params, fields) {
 		data: data, cache: false, dataType: 'json',
 		success: function (json) {
 			response = json;
-			if (finishFieldSave($fields, json)) applySaveResponse(json, parent, type, window.pageYOffset);
-			else if (!$fields.length) pushMessages(Dewawi.message('MESSAGES_CHANGE_STATUS_UNKNOWN'), 'danger', '#messages');
+			if (finishFieldSave($fields, json)) {
+				if (json.title !== undefined) {
+					var $title = $area.find('.editable[data-controller="positionset"][data-id="'+params.id+'"]');
+					$title.attr('data-value', json.title);
+					$area.find('.dw-position-group-select option[value="'+params.id+'"]').text(json.title || $title.attr('data-placeholder'));
+				}
+				applySaveResponse(json, parent, type, window.pageYOffset);
+			} else if (!$fields.length) pushMessages(Dewawi.message('MESSAGES_CHANGE_STATUS_UNKNOWN'), 'danger', '#messages');
 		},
 		error: function (xhr) {
 			finishFieldSave($fields, xhr.responseJSON && xhr.responseJSON.ok === false ? xhr.responseJSON : null);
@@ -3084,6 +3102,7 @@ function markFieldSaved($field) {
 			'delete-selected-position': { selection: 'none' },
 			'copy-position-set': { selection: 'position-set' },
 			'delete-position-set': { selection: 'position-set' },
+			'delete-position-set-grouping': { selection: 'position-set' },
 
 			'multi-add': { selection: 'none' },
 			filter: { selection: 'none' },
@@ -3393,6 +3412,12 @@ function markFieldSaved($field) {
 
 			'copy-position-set': function (selection, $button) {
 				copySet(selection.parent, selection.type, selection.setid, $button);
+			},
+
+			'delete-position-set-grouping': function (selection, $button) {
+				requestPositionAction('positionset-ungroup', selection.parent, selection.type, [{key: selection.setid,
+					url: baseUrl+'/'+module+'/positionset/apply/parent/'+selection.parent+'/type/'+selection.type+'/parentid/'+id+'/id/'+selection.setid
+				}], $button, 'MESSAGES_POSITION_SET_FAILED');
 			},
 
 			'delete-position-set': function (selection, $button) {

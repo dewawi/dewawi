@@ -57,7 +57,7 @@ class Sales_Service_DocumentRevisionService
 			$newId = $table->copyById($id);
 			$table->updateById($newId, ['title' => $document['title'], $type . 'date' => date('Y-m-d')]);
 			$positionsClass = $class . 'pos'; $positions = (new $positionsClass())->getPositions($id);
-			Zend_Controller_Action_HelperBroker::getStaticHelper('Position')->copyPositions($positions, $newId, 'sales', $type, date('Y-m-d H:i:s'));
+			Zend_Controller_Action_HelperBroker::getStaticHelper('Position')->copyPositions($positions, $newId, 'sales', $type, date('Y-m-d H:i:s'), null, $id);
 			$db->insert('documentrevision', ['clientid' => $client, 'controller' => $type, 'rootdocumentid' => $root, 'sourcedocumentid' => $id, 'documentid' => $newId, 'sequence' => $sequence, 'reason' => $reason, 'created' => date('Y-m-d H:i:s'), 'createdby' => (int)$user['id'], 'request_key' => $requestKey]);
 			$db->commit(); return $newId;
 		} catch (Throwable $error) { $db->rollBack(); throw $error; }

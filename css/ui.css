@@ -1067,6 +1067,7 @@ select[aria-busy="true"] {
 
 .dw-position-set__title h3 {
 	margin: 0;
+	overflow-wrap: anywhere;
 }
 
 .dw-position-list {
@@ -1126,6 +1127,17 @@ select[aria-busy="true"] {
 	width: 17px;
 	height: 17px;
 	margin: 0;
+}
+
+.dw-position-card__meta {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.dw-position-group {
+	width: 16rem;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .dw-position-order {

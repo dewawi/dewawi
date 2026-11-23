@@ -69,6 +69,19 @@ class Application_Controller_Action_Helper_Calculate extends Zend_Controller_Act
 			];
 		}
 
+		$setByPosition = [];
+		foreach ($positions as $position) $setByPosition[(int)$position->id] = (int)($position->possetid ?? 0);
+		$calculations['sets'] = ['row' => [], 'locale' => []];
+		foreach ($positions as $position) {
+			$setId = $setByPosition[(int)($position->masterid ?? 0)] ?? $setByPosition[(int)$position->id];
+			$calculations['sets']['row'][$setId] = ($calculations['sets']['row'][$setId] ?? 0) + $calculations['row'][$position->id]['total'];
+		}
+		foreach ($calculations['sets']['row'] as $setId => &$net) {
+			$net = round($net, 2);
+			$calculations['sets']['locale'][$setId] = $currency->toCurrency($net);
+		}
+		unset($net);
+
 		// Round each tax group before adding it to the document total.
 		$calculations['row']['taxes'] = array_map(static function ($tax) { return round($tax, 2); }, $calculations['row']['taxes']);
 		$calculations['row']['taxes']['total'] = round(array_sum($calculations['row']['taxes']), 2);

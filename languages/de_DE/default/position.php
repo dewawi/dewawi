@@ -30,4 +30,7 @@
 	'POSITIONS_PRICE_RULE_APPLY' => 'Anwenden',
 	'POSITIONS_COPY' => 'Positionen kopieren',
 	'POSITIONS_SET' => 'Positionsgruppe',
+	'POSITIONS_UNGROUP' => 'Gruppierung entfernen (Positionen behalten)',
+	'POSITIONS_UNGROUPED' => 'Ohne Gruppe',
+	'POSITIONS_GROUP_SUBTOTAL' => 'Gruppensumme netto',
 );

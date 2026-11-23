@@ -117,6 +117,14 @@ class PositionReadTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
     public function describeTable($tableName, $schemaName = null)
     {
         $columns = ['id', 'clientid', 'parentid', 'deleted', 'ordering'];
+        if (empty($this->rows[$tableName])) {
+            // Empty target tables still expose their actual columns to copy/generate code.
+            $schema = file_get_contents(dirname(__DIR__, 2) . '/install/config/structure.sql');
+            if (preg_match('/CREATE TABLE IF NOT EXISTS `' . preg_quote($tableName, '/') . '` \((.*?)\) ENGINE=/s', $schema, $table)) {
+                preg_match_all('/^  `([^`]+)`/m', $table[1], $matches);
+                $columns = array_merge($columns, $matches[1]);
+            }
+        }
         foreach ($this->rows[$tableName] ?? [] as $row) $columns = array_merge($columns, array_keys($row));
         $metadata = [];
         foreach (array_unique($columns) as $column) {

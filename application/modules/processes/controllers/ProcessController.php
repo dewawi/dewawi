@@ -43,6 +43,19 @@ class Processes_ProcessController extends DEEC_Controller_Action
 
 		return $factory->build($controller, $contactId);
 	}
+
+	protected function beforeCopy(int $id): void
+	{
+		if (!$this->getDb()->getByIdForUpdate($id)) throw new RuntimeException('Source process was not found');
+	}
+
+	protected function afterCopy(int $oldId, int $newId, array $oldRow, array $newRow): void
+	{
+		$this->getDb()->updateById($newId, ['state' => 100]);
+		$positions = (new Processes_Model_DbTable_Processpos())->getPositions($oldId);
+		$this->_helper->Position->copyPositions($positions, $newId, 'processes', 'process', $this->_date, null, $oldId);
+	}
+
 	protected function afterDelete(int $id, array $row): void
 	{
 		(new Processes_Model_DbTable_Processpos())->setClientId((int)$row['clientid'])->deletePositionsByParentId($id, false);

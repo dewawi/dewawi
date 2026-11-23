@@ -777,6 +777,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 
 		try {
 			$adapter->beginTransaction();
+			$this->beforeCopy($id);
 
 			$newId = $db->copyById($id);
 			$newRow = $db->getById($newId);
@@ -784,7 +785,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			$this->afterCopy($id, $newId, (array)$row, $newRow ? (array)$newRow : []);
 
 			$adapter->commit();
-		} catch (Exception $e) {
+		} catch (Throwable $e) {
 			$adapter->rollBack();
 			throw $e;
 		}
@@ -794,6 +795,10 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			'id' => $newId,
 			'message' => 'MESSAGES_SUCCESFULLY_COPIED',
 		]);
+	}
+
+	protected function beforeCopy(int $id): void
+	{
 	}
 
 	protected function afterCopy(int $oldId, int $newId, array $oldRow, array $newRow): void

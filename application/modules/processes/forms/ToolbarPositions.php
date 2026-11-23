@@ -118,6 +118,15 @@ class Processes_Form_ToolbarPositions extends DEEC_Form
 		]);
 
 		$this->addElement([
+			'name' => 'delete-position-set-grouping',
+			'type' => 'button',
+			'label' => 'POSITIONS_UNGROUP',
+			'toolbar' => 'positionsets',
+			'wrap' => false,
+			'attribs' => ['class' => 'clear'],
+		]);
+
+		$this->addElement([
 			'name' => 'delete-position-set',
 			'type' => 'button',
 			'label' => 'TOOLBAR_DELETE_SET',

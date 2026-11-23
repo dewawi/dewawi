@@ -1,31 +1,12 @@
 <?php
-$s = 1;
+$s = 0;
 $sets = count($this->sets);
 $parentType = isset($this->parent['type']) ? (string)$this->parent['type'] : '';
-$parentState = isset($this->parent['state']) ? (string)$this->parent['state'] : '';
-$parentLocked = in_array($parentState, ['105', '106'], true);
+$parentLocked = (bool)$this->parentReadonly;
 ?>
 
-<?php if ($sets == 0) : ?>
-	<div
-		class="dw-position-set dw-position-set--empty"
-		data-setid="0"
-		data-parent="<?php echo $this->escape($parentType); ?>"
-		data-type="pos"
-	>
-		<div class="dw-position-set__header">
-			<div class="dw-position-set__title">
-				<h3><?php echo $this->translate('POSITIONS_SET'); ?></h3>
-			</div>
-
-			<div class="dw-position-set__actions">
-				<?php echo $this->toolbarPositions->addset; ?>
-			</div>
-		</div>
-	</div>
-<?php endif; ?>
-
 <?php foreach ($this->sets as $setid => $set) : ?>
+	<?php $setTitle = (string)$set['title']; $setLabel = $setTitle !== '' ? $setTitle : $this->translate('POSITIONS_SET') . ' ' . $s; ?>
 	<section
 		class="dw-position-set"
 		data-setid="<?php echo (int)$setid; ?>"
@@ -35,22 +16,27 @@ $parentLocked = in_array($parentState, ['105', '106'], true);
 		<div class="dw-position-set__header">
 			<div class="dw-position-set__title">
 				<h3>
+					<?php if ($setid && !$parentLocked) : ?>
 					<span
 						class="editable"
 						data-name="title"
-						data-value="<?php echo $this->escape($set['title']); ?>"
+						data-placeholder="<?php echo $this->translate('POSITIONS_SET') . ' ' . $s; ?>"
+						data-value="<?php echo $this->escape($setTitle); ?>"
 						data-type="input"
 						data-id="<?php echo (int)$setid; ?>"
 						data-controller="positionset"
 					>
-						<?php echo $this->escape($set['title']); ?>
+						<?php echo $this->escape($setLabel); ?>
 					</span>
+					<?php else : ?>
+						<?php echo $this->escape($setid ? $setLabel : ($sets > 1 ? $this->translate('POSITIONS_UNGROUPED') : '')); ?>
+					<?php endif; ?>
 				</h3>
 			</div>
 
 			<?php if (!$parentLocked) : ?>
 				<div class="dw-position-set__actions">
-					<?php echo $this->ToolbarPositionSets($sets, $s); ?>
+					<?php echo $this->ToolbarPositionSets($sets - 1, $s, null, (int)$setid); ?>
 				</div>
 			<?php endif; ?>
 		</div>
@@ -90,6 +76,16 @@ $parentLocked = in_array($parentState, ['105', '106'], true);
 										data-select-id="<?php echo $positionId; ?>"
 									>
 								</label>
+
+								<?php if (!$parentLocked && $sets > 1) : ?>
+									<label class="dw-position-group"><?php echo $this->translate('POSITIONS_SET'); ?>
+										<select class="dw-select dw-position-group-select" data-autocomplete-skip-autosave="1" aria-label="<?php echo $this->translate('POSITIONS_SET'); ?>">
+											<?php foreach ($this->sets as $targetId => $targetSet) : ?>
+												<option value="<?php echo (int)$targetId; ?>"<?php echo $targetId == $setid ? ' selected' : ''; ?>><?php echo $this->escape($targetId ? ((string)$targetSet['title'] !== '' ? $targetSet['title'] : $this->translate('POSITIONS_SET') . ' ' . array_search($targetId, array_keys($this->sets), true)) : $this->translate('POSITIONS_UNGROUPED')); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</label>
+								<?php endif; ?>
 
 								<div class="dw-position-order">
 									<?php echo $position['form']->renderElement('ordering'); ?>
@@ -319,33 +315,41 @@ $parentLocked = in_array($parentState, ['105', '106'], true);
 				<?php endforeach; ?>
 			</div>
 
-			<div class="dw-position-summary">
-				<div class="dw-summary-card">
-					<div class="dw-summary-row">
-						<span><?php echo $this->translate('POSITIONS_SUBTOTAL'); ?></span>
-						<strong id="subtotal"><?php echo $this->parent['subtotal']; ?></strong>
-					</div>
-
-					<?php foreach ($this->parent['taxes'] as $rate => $tax) : ?>
-						<div class="dw-summary-row">
-							<span><?php echo $this->translate('POSITIONS_TAXES') . ' (' . $tax['title'] . ')'; ?></span>
-							<strong id="taxes" data-rate="<?php echo $rate; ?>"><?php echo $tax['value']; ?></strong>
-						</div>
-					<?php endforeach; ?>
-
-					<div class="dw-summary-row is-total">
-						<span><?php echo $this->translate('POSITIONS_TOTAL'); ?></span>
-						<strong id="total"><?php echo $this->parent['total']; ?></strong>
-					</div>
-				</div>
-			</div>
-
+			<?php if (!$parentLocked) : ?>
 			<div class="dw-position-set__footer">
 				<?php echo $this->ToolbarPositions('bottom', (int)$setid); ?>
 			</div>
+			<?php endif; ?>
 		<?php endif; ?>
+		<?php if ($sets > 1) : ?>
+			<div class="dw-position-summary"><div class="dw-summary-row">
+				<span><?php echo $this->translate('POSITIONS_GROUP_SUBTOTAL'); ?></span>
+				<strong><?php echo $this->escape($set['subtotal']); ?></strong>
+			</div></div>
+		<?php endif; ?>
+
 	</section>
 
 	<?php ++$s; ?>
 <?php endforeach; ?>
 
+<div class="dw-position-summary">
+	<div class="dw-summary-card">
+		<div class="dw-summary-row">
+			<span><?php echo $this->translate('POSITIONS_SUBTOTAL'); ?></span>
+			<strong id="subtotal"><?php echo $this->parent['subtotal']; ?></strong>
+		</div>
+
+		<?php foreach ($this->parent['taxes'] as $rate => $tax) : ?>
+			<div class="dw-summary-row">
+				<span><?php echo $this->translate('POSITIONS_TAXES') . ' (' . $tax['title'] . ')'; ?></span>
+				<strong id="taxes" data-rate="<?php echo $rate; ?>"><?php echo $tax['value']; ?></strong>
+			</div>
+		<?php endforeach; ?>
+
+		<div class="dw-summary-row is-total">
+			<span><?php echo $this->translate('POSITIONS_TOTAL'); ?></span>
+			<strong id="total"><?php echo $this->parent['total']; ?></strong>
+		</div>
+	</div>
+</div>

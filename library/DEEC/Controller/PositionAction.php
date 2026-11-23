@@ -54,6 +54,14 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			$positionSets
 		);
 
+		if ($params['type'] === 'pos' && count($positionSets)) {
+			$calculation = $this->_helper->Calculate->calculate($parent, $positions, $this->getPositionModule(), $params['parent']);
+			foreach ($sets as $setId => &$set) {
+				$set['subtotal'] = $calculation['sets']['locale'][$setId] ?? $currency->toCurrency(0);
+			}
+			unset($set);
+		}
+
 		$taxes = $this->buildPositionTaxes(
 			$parent,
 			$positions,
@@ -145,6 +153,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 
 		$this->view->assign([
 			'sets' => $sets,
+			'parentReadonly' => $this->isPositionParentReadonly($parent),
 			'forms' => $forms,
 			'childs' => $childs,
 			'parent' => $parent,
@@ -365,7 +374,8 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			];
 		}
 
-		$sets = [];
+		$sets = in_array($this->getPositionModule(), ['sales', 'purchases', 'processes'], true)
+			? [0 => ['title' => '']] : [];
 
 		foreach ($positionSets as $positionSet) {
 			$sets[(int)$positionSet->id] = [
@@ -737,6 +747,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		$adapter->beginTransaction();
 		try {
 			$parent = $this->lockPositionParent($params);
+			$this->validatePositionAssignment($params);
 			$data = $this->getNewPositionData($params, $parent);
 			$id = $this->getPositionDb()->addPosition($data);
 			$this->afterPositionAdd($id, $data, $params, $parent);
@@ -916,6 +927,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 
 		try {
 			$this->lockPositionParent($params);
+			$this->lockPositionRow($params);
 			$positionDb->updatePosition($params['id'], $values);
 			$calculations = $this->calculatePositionsParent($params);
 			$this->setSaveCalculation($calculations['locale']);
@@ -1018,6 +1030,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		$adapter->beginTransaction();
 		try {
 			$this->lockPositionParent($this->getPositionParams());
+			$this->lockPositionRow($this->getPositionParams());
 			if ($direction === 'up' || $direction === 'down') {
 				$sorted = $positionDb->moveOrdering($id, $direction);
 			} elseif ($ordering > 0) {
@@ -1074,6 +1087,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		$adapter->beginTransaction();
 		try {
 			$this->lockPositionParent($params);
+			$this->lockPositionRow($params);
 			$newId = $positionDb->copyPosition(
 				$params['id'], false
 			);
@@ -1134,11 +1148,66 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 
 	protected function lockPositionParent(array $params): array
 	{
+		$this->validatePositionParams($params);
+		foreach (['parentid' => 1, 'id' => 0, 'setid' => 0, 'masterid' => 0] as $field => $minimum) {
+			if ($field === 'id' && $this->getRequest()->getActionName() === 'delete') continue;
+			$value = $this->_getParam($field, 0);
+			if ($field === 'masterid' && ($value === null || $value === '')) continue;
+			if (filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => $minimum]]) === false) throw new InvalidArgumentException('Invalid position identifier');
+		}
 		$parent = $this->getParentDb()->getByIdForUpdate($params['parentid']);
 		if (!$parent || $this->isPositionParentReadonly($parent)) {
 			throw new RuntimeException('Position parent is not editable');
 		}
+		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		if (!$permission->hasActionPermission($this->getPositionModule(), $params['parent'], 'edit')
+			|| !$permission->hasActionPermission($this->getPositionModule(), $params['parent'], $this->getRequest()->getActionName())) {
+			throw new RuntimeException('Position access denied');
+		}
 		return $parent;
+	}
+
+	protected function lockPositionRow(array $params): array
+	{
+		$row = $this->getPositionDb()->getByIdForUpdate($params['id']);
+		if (!$row || (int)$row['parentid'] !== $params['parentid']) throw new RuntimeException('Invalid position parent');
+		return $row;
+	}
+
+	protected function validatePositionAssignment(array $params): void
+	{
+		if ($params['setid'] > 0) {
+			$set = $this->getPositionSetDb()->getByIdForUpdate($params['setid']);
+			if (!$set || (int)$set['parentid'] !== $params['parentid']) throw new RuntimeException('Invalid position set');
+		}
+		if ($params['masterid'] !== null) {
+			$master = $this->getPositionDb()->getByIdForUpdate($params['masterid']);
+			if (!$master || (int)$master['parentid'] !== $params['parentid'] || !empty($master['masterid'])
+				|| (int)$master[$params['type'] . 'setid'] !== $params['setid']) throw new RuntimeException('Invalid position master');
+		}
+	}
+
+	public function applyAction()
+	{
+		$this->disableView();
+		if (!$this->getRequest()->isPost()) return $this->sendPositionError('MESSAGES_INVALID_REQUEST');
+		$params = $this->getPositionParams();
+		$this->validatePositionParams($params);
+		if ($params['type'] !== 'pos' || !in_array($this->getPositionModule(), ['sales', 'purchases', 'processes'], true)) return $this->sendPositionError('MESSAGES_INVALID_REQUEST');
+		$adapter = $this->getPositionDb()->getAdapter();
+		$adapter->beginTransaction();
+		try {
+			$this->lockPositionParent($params);
+			$this->lockPositionRow($params);
+			$this->validatePositionAssignment($params);
+			$this->getPositionDb()->movePositionToSet($params['id'], $params['setid']);
+			$this->calculateAndReloadPositions($params);
+			$adapter->commit();
+		} catch (Throwable $exception) {
+			$adapter->rollBack();
+			return $this->sendPositionError('save_failed');
+		}
+		return $this->sendSaveResponse($params['id']);
 	}
 
 	protected function calculatePositionsParent(array $params): array
