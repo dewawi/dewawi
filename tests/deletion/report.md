@@ -114,3 +114,9 @@ Vor endgültiger Ablösung sind insbesondere die konkrete Lager-/Stornosemantik 
 ## Ergänzung 23.11.2026: Lieferscheine
 
 Die bestätigte vollständige Löschsperre ist über die gemeinsame Pipeline einschließlich Trash-Weiterleitung umgesetzt; 47 Ziele sind jetzt zentral zugeordnet, vier verbleiben im Raw-Legacyweg. Die frühere Beschreibung von fünf Altzielen und ungeklärter Lieferscheinregel ist damit überholt. Prüfung, Einschränkungen und konkrete Tests stehen in [deliveryorders.md](deliveryorders.md).
+
+## Ergänzung 23.11.2026: Anfragen und Initialisierung
+
+48 Ziele sind jetzt der gemeinsamen Fachcontroller-Pipeline zugeordnet, drei explizite Raw-Legacyziele verbleiben. `contacts/inquiry` nutzt das Model für Status-, Angebots- und Dokumentationsschutz. Wegen nachgewiesener Lücken in der E-Mail-Zuordnung ist derzeit auch bei `new`/`in_progress` keine verlässliche Ausschlussprüfung möglich: konsequente Sperre, keine vermutete Freigabe. Positive Autorisierung und negative fachliche Fälle sind geprüft; eine positive Anfrage-Löschung wird ausdrücklich nicht als möglich oder getestet behauptet. Weitere Belege und Prüfzahlen: [inquiries.md](inquiries.md).
+
+Die gemeinsame Controller-Initialisierung bereitet bei Delete-Requests keine Anhang-/Cacheverzeichnisse mehr vor. Der neue Test `initialization.php` reproduzierte den bisherigen Seiteneffekt vor der Änderung und besteht jetzt mit den tatsächlichen Produktions-Initialisierungen von Lieferschein und Anfrage. Keine SQL-, Versions- oder Migrationsänderung; keine produktiven Daten/Dateien verwendet. Die verbleibenden Grenzen des ursprünglichen Gesamtauftrags gelten weiterhin.

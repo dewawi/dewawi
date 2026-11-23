@@ -27,7 +27,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 		$this->view->mainmenu = $this->_helper->MainMenu->getMainMenu();
 		$this->view->permissions = $this->getCurrentPermissions();
 
-		if ($this->view->id && $this->shouldPrepareAttachmentDirectory()) {
+		if ($this->view->id && $this->getRequest()->getActionName() !== 'delete' && $this->shouldPrepareAttachmentDirectory()) {
 			$this->view->dirwritable = $this->_helper->Directory->isWritable(
 				$this->view->id,
 				'attachment',
@@ -804,7 +804,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 	{
 		return [
 			'default' => ['comment'],
-			'contacts' => ['contact', 'address', 'phone', 'email', 'internet', 'bankaccount', 'contactperson', 'tag'],
+			'contacts' => ['contact', 'inquiry', 'address', 'phone', 'email', 'internet', 'bankaccount', 'contactperson', 'tag'],
 			'items' => ['item', 'itemlist', 'ledger', 'stockplanning', 'pricerule'],
 			'sales' => ['quote', 'salesorder', 'deliveryorder', 'invoice', 'creditnote', 'reminder'],
 			'purchases' => ['quoterequest', 'purchaseorder'],

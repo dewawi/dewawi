@@ -70,7 +70,7 @@ class TrashController extends Zend_Controller_Action
 			$this->getResponse()->setHttpResponseCode(403);
 			return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_ACCESS_DENIED']);
 		}
-		if (!in_array([$module, $controller], [['contacts', 'inquiry'], ['admin', 'client'], ['admin', 'config'], ['admin', 'module']], true)) {
+		if (!in_array([$module, $controller], [['admin', 'client'], ['admin', 'config'], ['admin', 'module']], true)) {
 			$this->getResponse()->setHttpResponseCode(404);
 			return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
 		}

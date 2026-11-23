@@ -158,7 +158,7 @@ $db->update('permission', ['default' => '{"comment":["delete"]}', 'sales' => jso
 require_once $root . '/application/controllers/TrashController.php';
 $targets = DEEC_Controller_Action::getDeleteTargets();
 foreach ($targets as $module => $names) foreach ($names as $name) {
-	if (in_array($module, ['tasks', 'campaigns'], true) || $name === 'deliveryorder') continue;
+	if (in_array($module, ['tasks', 'campaigns'], true) || in_array($name, ['deliveryorder', 'inquiry'], true)) continue;
 	$class = ($module === 'default' ? '' : ucfirst($module) . '_') . ucfirst($name) . 'Controller';
 	$file = $root . '/application/' . ($module === 'default' ? '' : 'modules/' . $module . '/') . 'controllers/' . ucfirst($name) . 'Controller.php';
 	require_once $file;

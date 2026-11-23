@@ -1,6 +1,6 @@
 # Migrationsstatus pro Route
 
-Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur und `DEEC_Controller_Action::getDeleteTargets()`. Stand 23.11.2026. **Keine vollständige fachliche oder dynamische Gesamtabnahme.** 47 Ziele verwenden die Pipeline, davon ein vollständig fachlich gesperrter Lieferscheinweg, 44 mit positiven Tests gegen structure.sql und zwei (Tasks/Campaigns) im unveränderten Schema absichtlich gesperrt. Bei diesen beiden wurden ausdrücklich konfigurierte Berechtigungen ausschließlich in isolierten In-Memory-Fixtures positiv geprüft; das autorisiert keine neuen Permission-Spalten.
+Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur und `DEEC_Controller_Action::getDeleteTargets()`. Stand 23.11.2026. **Keine vollständige fachliche oder dynamische Gesamtabnahme.** 48 Ziele verwenden die Pipeline, davon vollständig fachlich gesperrte Lieferscheine und derzeit mangels verlässlicher Ausschlussnachweise gesperrte Anfragen, 44 mit positiven Tests gegen structure.sql und zwei (Tasks/Campaigns) im unveränderten Schema absichtlich gesperrt. Bei diesen beiden wurden ausdrücklich konfigurierte Berechtigungen ausschließlich in isolierten In-Memory-Fixtures positiv geprüft; das autorisiert keine neuen Permission-Spalten.
 
 | Route | Aktueller Zustand | Nachweis / Restbedarf |
 |---|---|---|
@@ -45,7 +45,7 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 | `contacts/contact/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `contacts/contactperson/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `contacts/email/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
-| `contacts/inquiry/delete` | Nicht als UI-Ziel migriert | Keine Delete-UI; bestehender Raw-Legacyweg und direkter Ownerkontext unterscheiden sich. Schutz abgeschlossener Anfragen/Snapshots und Referenzen ungeklärt |
+| `contacts/inquiry/delete` | Gemeinsame Action und Trash-Weiterleitung; Model schützt Status, Angebote und technische Dokumentation; ungeklärte Kommunikation fail closed | inquiries.php / inquiries-db.php: keine Mutation, Shop-Owner bleibt korrekt; konkurrierende Status-/Quote-/Review-Schreiber geprüft. Keine positive Löschfreigabe mangels Kommunikationszuordnung; siehe inquiries.md |
 | `contacts/internet/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `contacts/phone/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `contacts/tag/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
@@ -99,8 +99,8 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 
 | Kategorie | Routen |
 |---|---|
-| pipeline | 46 |
-| unmigrated | 18 |
+| pipeline | 48 |
+| unmigrated | 16 |
 | special | 4 |
 | position | 6 |
 | legacy | 7 |
@@ -109,6 +109,6 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 | price | 1 |
 | tag | 1 |
 
-Trash besitzt zusätzlich zur Weiterleitung nur noch **vier ausdrücklich zugelassene Altziele**: contacts/inquiry, admin/client, admin/config und admin/module. Alle anderen nicht migrierten dynamischen Modellnamen werden abgelehnt; insbesondere sales/quotepos und tasks/taskpos können keine Parent-/Belegsperren umgehen. Die drei fehlerhaften Artikelziele erhalten HTTP 403. Die Listen sind keine Rechtefreigaben: Route-ACL und Objektscope bleiben erforderlich.
+Trash besitzt zusätzlich zur Weiterleitung nur noch **drei ausdrücklich zugelassene Altziele**: admin/client, admin/config und admin/module. Alle anderen nicht migrierten dynamischen Modellnamen werden abgelehnt; insbesondere sales/quotepos und tasks/taskpos können keine Parent-/Belegsperren umgehen. Die drei fehlerhaften Artikelziele erhalten HTTP 403. Die Listen sind keine Rechtefreigaben: Route-ACL und Objektscope bleiben erforderlich.
 
 Die notwendigen Spezialactions (Dateien, Kalender, Positionen/Preisregeln/Gruppen) sind keine neu eingeführte zweite generische Pipeline. Die Restimplementierung im Trash ist ausdrücklich Übergangscode und verhindert die Erklärung einer vollständigen Ablösung.

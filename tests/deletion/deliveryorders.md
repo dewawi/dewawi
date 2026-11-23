@@ -21,3 +21,5 @@ Vor einer späteren Freigabe sind tatsächliche Lager-Schreibwege, Herkunft und 
 - `python3 tests/ui/notifications.py`: jeweils 1.987 Prüfungen bei 1280px und 390px, einschließlich DE/EN-Sperrgrund, Deduplizierung, unveränderten Zeilen und ausbleibender Navigation/Erfolgsmeldung.
 
 Keine Schemaänderung, Migration, Versionsänderung oder manuelle Datenbanknacharbeit erforderlich. Tests verwenden ausschließlich isolierte Fixtures; kein Produktionszugriff, kein Push.
+
+Ergänzung im nachfolgenden Anfrage-Absicherungsblock: Auch die tatsächliche Controller-Initialisierung überspringt jetzt jede Anhang-/Cacheverzeichnisvorbereitung bei Delete-Requests; `php tests/deletion/initialization.php` prüft dies mit gültigen und fehlenden Rechten (sechs Assertions). Damit ist auch der vor der Fachprüfung mögliche Dateisystemseiteneffekt ausgeschlossen.

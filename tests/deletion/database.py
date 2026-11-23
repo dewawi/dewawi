@@ -33,7 +33,7 @@ try:
     else:
         raise RuntimeError('Isolated MariaDB did not create its socket')
 
-    for name in ['database.php', 'cascades.php']:
+    for name in ['database.php', 'cascades.php', 'inquiries-db.php']:
         result = subprocess.run(
             ['php', str(Path(__file__).with_name(name)), socket],
             stdout=subprocess.PIPE,

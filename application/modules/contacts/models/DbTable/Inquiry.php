@@ -17,6 +17,32 @@ class Contacts_Model_DbTable_Inquiry extends DEEC_Model_DbTable_Entity
 		$this->setClientId($this->getShopClientId());
 	}
 
+	public function canDelete(array $row): bool
+	{
+		return $this->getDeleteBlockReason($row) === null;
+	}
+
+	public function getDeleteBlockReason(array $row): ?string
+	{
+		if (!in_array($row['status'] ?? null, ['new', 'in_progress'], true)) return 'MESSAGES_INQUIRY_DELETE_STATUS';
+		if ((int)($row['quoteid'] ?? 0) > 0) return 'MESSAGES_INQUIRY_DELETE_QUOTE';
+		if ((int)($row['id'] ?? 0) <= 0 || (int)($row['clientid'] ?? 0) !== $this->getClientId() || !array_key_exists('quoteid', $row)) return 'MESSAGES_INQUIRY_DELETE_UNVERIFIED';
+
+		try {
+			$reviews = new Contacts_Model_DbTable_Inquirytechnicalreview();
+			if ($reviews->fetchRow($reviews->select()
+				->where('clientid = ?', $this->getClientId())
+				->where('inquiryid = ?', (int)$row['id'])
+				->limit(1))) return 'MESSAGES_INQUIRY_DELETE_DOCUMENTATION';
+		} catch (Zend_Db_Exception $exception) {
+			return 'MESSAGES_INQUIRY_DELETE_UNVERIFIED';
+		}
+
+		// Shop notifications lack a reliable inquiry ID in the communication history.
+		// An empty reference query cannot prove that no follow-up communication exists.
+		return 'MESSAGES_INQUIRY_DELETE_UNVERIFIED';
+	}
+
 	public function getDetail(int $id): ?array
 	{
 		$row = $this->getById($id);
