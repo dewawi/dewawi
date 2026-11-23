@@ -211,6 +211,8 @@
     'DOCUMENTS_REMINDER_ID_%s_FROM_%s' => 'Payment reminder number %s dated %s',
     'DOCUMENTS_QUOTE_REQUEST_ID_%s_FROM_%s' => 'Quote request number %s dated %s',
     'DOCUMENTS_PROCESS_ID_%s_FROM_%s' => 'Process number %s dated %s',
+	'DOCUMENTS_PROCESS_ID' => 'Process number:',
+	'DOCUMENTS_PROCESS_DATE' => 'Process date:',
 	'DOCUMENTS_TOC_TITLE' => 'Quote contents',
 	'DOCUMENTS_TOC_PRODUCT_DESCRIPTION' => 'Product description',
 	'DOCUMENTS_TOC_SALES_OFFER' => 'Sales quote',
