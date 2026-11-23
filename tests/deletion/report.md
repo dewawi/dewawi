@@ -110,3 +110,7 @@ Vor endgültiger Ablösung sind insbesondere die konkrete Lager-/Stornosemantik 
 - `tests/security/tenant-access-http.py`
 - `tests/ui/delete-apply-browser.py`
 - `tests/ui/standard-area-browser.py`
+
+## Ergänzung 23.11.2026: Lieferscheine
+
+Die bestätigte vollständige Löschsperre ist über die gemeinsame Pipeline einschließlich Trash-Weiterleitung umgesetzt; 47 Ziele sind jetzt zentral zugeordnet, vier verbleiben im Raw-Legacyweg. Die frühere Beschreibung von fünf Altzielen und ungeklärter Lieferscheinregel ist damit überholt. Prüfung, Einschränkungen und konkrete Tests stehen in [deliveryorders.md](deliveryorders.md).

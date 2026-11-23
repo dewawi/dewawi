@@ -70,7 +70,7 @@ class TrashController extends Zend_Controller_Action
 			$this->getResponse()->setHttpResponseCode(403);
 			return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_ACCESS_DENIED']);
 		}
-		if (!in_array([$module, $controller], [['sales', 'deliveryorder'], ['contacts', 'inquiry'], ['admin', 'client'], ['admin', 'config'], ['admin', 'module']], true)) {
+		if (!in_array([$module, $controller], [['contacts', 'inquiry'], ['admin', 'client'], ['admin', 'config'], ['admin', 'module']], true)) {
 			$this->getResponse()->setHttpResponseCode(404);
 			return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
 		}
@@ -89,15 +89,6 @@ class TrashController extends Zend_Controller_Action
 			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
 		}
 		$mainModel->setClientId($owner);
-
-		// Related positions model
-		$positionClass = $targetModule . '_Model_DbTable_' . $targetController . 'pos';
-		$positionsDb = class_exists($positionClass) ? new $positionClass() : null;
-		if ($positionsDb instanceof DEEC_Model_DbTable_Entity) $positionsDb->setClientId($owner);
-
-		// Delivery-order ledger ownership remains unresolved in this legacy path.
-		$isDeliveryOrderController = ($controller === 'deliveryorder');
-		$ledgerDb = $isDeliveryOrderController ? new Items_Model_DbTable_Ledger() : null;
 
 		$deletedIds = [];
 		$blockedIds = [];
@@ -137,22 +128,6 @@ class TrashController extends Zend_Controller_Action
 			}
 
 			$mainModel->deleteById($id);
-
-			// Delete related positions
-			if ($positionsDb && method_exists($positionsDb, 'getPositions')) {
-				$positions = $positionsDb->getPositions($id);
-				foreach ($positions as $position) {
-					$positionsDb->deleteById((int)$position['id']);
-				}
-			}
-
-			// Delete ledgers for delivery orders
-			if ($ledgerDb) {
-				$ledgers = $ledgerDb->getLedgers($id);
-				foreach ($ledgers as $ledger) {
-					$ledgerDb->deleteLedger($ledger->id);
-				}
-			}
 
 			$deletedIds[] = $id;
 		}

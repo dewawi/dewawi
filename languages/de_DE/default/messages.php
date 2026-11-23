@@ -79,6 +79,7 @@
 	'MESSAGES_SUCCESFULLY_DELETED' => 'Eintrag wurde gelöscht.',
 	'MESSAGES_SUCCESFULLY_CANCELLED' => 'Vorgang wurde storniert.',
 	'MESSAGES_CANNOT_BE_DELETED' => 'Eintrag konnte nicht gelöscht werden.',
+	'MESSAGES_DELIVERYORDER_DELETE_BLOCKED' => 'Lieferscheine sind derzeit für das Löschen gesperrt, auch Entwürfe. Mögliche Lagerbewegungen müssen zuerst geklärt werden.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_DOCUMENTS' => 'Der Kontakt kann nicht gelöscht werden, weil er in Belegen verwendet wird.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_OPERATIONS' => 'Der Kontakt kann nicht gelöscht werden, weil er mit Vorgängen, Aufgaben oder anderen laufenden Abläufen verknüpft ist.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS' => 'Der Kontakt kann nicht gelöscht werden, weil Kommunikations- oder Zugriffshistorie vorhanden ist.',

@@ -6,7 +6,7 @@ if (!preg_match('~^/tmp/dewawi-deletion-db-[a-zA-Z0-9_]+/mysql.sock$~D', $socket
 error_reporting(E_ALL & ~E_DEPRECATED);
 require_once dirname(__DIR__) . '/security/fixtures/tenant-access.php';
 require_once $root . '/application/controllers/helpers/Access.php';
-foreach (['contacts/Contact', 'items/Item', 'items/Ledger', 'items/Stockplanning', 'sales/Quote', 'admin/User', 'admin/Page', 'admin/Category', 'admin/Menu', 'admin/Menuitem', 'admin/Tag', 'admin/Slide', 'processes/Process'] as $path) {
+foreach (['contacts/Contact', 'items/Item', 'items/Ledger', 'items/Stockplanning', 'sales/Quote', 'sales/Deliveryorder', 'admin/User', 'admin/Page', 'admin/Category', 'admin/Menu', 'admin/Menuitem', 'admin/Tag', 'admin/Slide', 'processes/Process'] as $path) {
 	[$module, $name] = explode('/', $path);
 	require_once $root . '/application/modules/' . $module . '/controllers/' . $name . 'Controller.php';
 }
@@ -158,7 +158,7 @@ $db->update('permission', ['default' => '{"comment":["delete"]}', 'sales' => jso
 require_once $root . '/application/controllers/TrashController.php';
 $targets = DEEC_Controller_Action::getDeleteTargets();
 foreach ($targets as $module => $names) foreach ($names as $name) {
-	if (in_array($module, ['tasks', 'campaigns'], true)) continue;
+	if (in_array($module, ['tasks', 'campaigns'], true) || $name === 'deliveryorder') continue;
 	$class = ($module === 'default' ? '' : ucfirst($module) . '_') . ucfirst($name) . 'Controller';
 	$file = $root . '/application/' . ($module === 'default' ? '' : 'modules/' . $module . '/') . 'controllers/' . ucfirst($name) . 'Controller.php';
 	require_once $file;
@@ -220,15 +220,37 @@ foreach (['atr', 'opt'] as $type) {
 	cascadeCheck($result['ok'] && $result['id'] === 3000 && $result['reloadPositions'] && deleted($table, 3000) === 1 && deleted($table . 'set', 3000) === 1, 'Atomic item group deletion lost legacy response or child deletion');
 	cascadeCheck((int)$db->fetchOne('SELECT ordering FROM ' . $table . 'set WHERE id = 3001') === 1, 'Item group ordering was not normalized');
 }
+class CascadeDeliveryorderController extends Sales_DeliveryorderController
+{
+	use CascadeInit;
+	protected function beforeDelete(int $id, array $row): void { throw new LogicException('Blocked delivery order reached beforeDelete'); }
+	protected function afterDelete(int $id, array $row): void { throw new LogicException('Blocked delivery order reached afterDelete'); }
+}
 $db->update('permission', ['sales' => json_encode(['deliveryorder' => ['delete']])], ['id = ?' => 1]);
-fixtureRow('deliveryorder', 5000);
-fixtureRow('deliveryorderpos', 5000, ['parentid' => 5000]);
-$request = new CascadeRequest();
-$request->setModuleName('default')->setControllerName('trash')->setActionName('add');
-$request->body = json_encode(['module' => 'sales', 'controller' => 'deliveryorder', 'id' => [5000]]);
-$response = new Zend_Controller_Response_Http();
-Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
-(new TrashController($request, $response))->addAction();
-$result = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
-cascadeCheck($response->getHttpResponseCode() === 500 && !$result['ok'] && $result['deletedIds'] === [] && deleted('deliveryorder', 5000) === 0 && deleted('deliveryorderpos', 5000) === 0, 'Unresolved legacy delivery-order failure lost its safe rollback');
+foreach ([5000 => [], 5001 => ['deliveryorderid' => 1005001], 5002 => ['completed' => 1], 5003 => ['cancelled' => 1], 5004 => ['clientid' => 99]] as $id => $data) {
+	fixtureRow('deliveryorder', $id, $data);
+	fixtureRow('deliveryorderpos', $id, ['parentid' => $id]);
+}
+$snapshot = static function() use ($db): array {
+	$rows = [];
+	foreach (['deliveryorder', 'deliveryorderpos', 'deliveryorderposset', 'ledger', 'itemstock', 'stockplanning'] as $table) $rows[$table] = $db->fetchAll('SELECT * FROM ' . $db->quoteIdentifier($table) . ' ORDER BY id');
+	return $rows;
+};
+$before = $snapshot();
+foreach ([[5000], [5000, 5001, 5002, 5003, 5004, 5999]] as $ids) {
+	$result = cascadeDelete('sales', 'deliveryorder', $ids, CascadeDeliveryorderController::class);
+	cascadeCheck(!$result['ok'] && $result['deletedIds'] === [] && $result['blockedIds'] === $ids && $snapshot() === $before, 'Delivery-order business denial changed related SQL data');
+	cascadeCheck($result['blockedReasons'][5000] === 'MESSAGES_DELIVERYORDER_DELETE_BLOCKED', 'Draft delivery order lost its business denial');
+	if (count($ids) > 1) cascadeCheck($result['blockedReasons'][5001] === 'MESSAGES_DOCUMENT_READONLY', 'General document protection was bypassed');
+	$request = new CascadeRequest();
+	$request->setModuleName('default')->setControllerName('trash')->setActionName('add');
+	$request->body = json_encode(['module' => 'sales', 'controller' => 'deliveryorder', 'id' => $ids]);
+	$response = new Zend_Controller_Response_Http();
+	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+	(new TrashController($request, $response))->addAction();
+	cascadeCheck($request->getControllerName() === 'deliveryorder' && $request->getActionName() === 'delete', 'Delivery-order compatibility request did not reach the business controller');
+	(new CascadeDeliveryorderController($request, $response))->deleteAction();
+	$result = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+	cascadeCheck($response->getHttpResponseCode() === 200 && !$result['ok'] && $result['deletedIds'] === [] && $result['blockedIds'] === $ids && $snapshot() === $before, 'Delivery-order compatibility denial changed SQL data or returned a server error');
+}
 echo 'PASS: ' . $checks . " real-schema cascade and migrated direct/compatibility route checks\n";

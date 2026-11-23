@@ -1,6 +1,6 @@
 # Migrationsstatus pro Route
 
-Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur und `DEEC_Controller_Action::getDeleteTargets()`. Stand 22.11.2026. **Keine vollständige fachliche oder dynamische Gesamtabnahme.** 46 UI-Ziele verwenden die Pipeline, davon 44 mit positiven Tests gegen structure.sql und zwei (Tasks/Campaigns) im unveränderten Schema absichtlich gesperrt. Bei diesen beiden wurden ausdrücklich konfigurierte Berechtigungen ausschließlich in isolierten In-Memory-Fixtures positiv geprüft; das autorisiert keine neuen Permission-Spalten.
+Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur und `DEEC_Controller_Action::getDeleteTargets()`. Stand 23.11.2026. **Keine vollständige fachliche oder dynamische Gesamtabnahme.** 47 Ziele verwenden die Pipeline, davon ein vollständig fachlich gesperrter Lieferscheinweg, 44 mit positiven Tests gegen structure.sql und zwei (Tasks/Campaigns) im unveränderten Schema absichtlich gesperrt. Bei diesen beiden wurden ausdrücklich konfigurierte Berechtigungen ausschließlich in isolierten In-Memory-Fixtures positiv geprüft; das autorisiert keine neuen Permission-Spalten.
 
 | Route | Aktueller Zustand | Nachweis / Restbedarf |
 |---|---|---|
@@ -78,7 +78,7 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 | `purchases/purchaseorder/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `purchases/quoterequest/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `sales/creditnote/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
-| `sales/deliveryorder/delete` | Nicht als UI-Ziel migriert | Trash-getLedgers/deleteLedger fehlen. Isoliert nachgewiesen: Fehler 500 mit vollständigem Rollback von Beleg/Positionen. Fachliche Ledgerzuordnung/Rückbuchung offen; keine positive Löschabnahme |
+| `sales/deliveryorder/delete` | Gemeinsame Action; vollständige fachliche Löschsperre einschließlich Entwürfen; UI direkt und Trash-Weiterleitung | deliveryorders.php und isolierte SQL-Tests: keine Änderungen/Folgearbeiten; bestehende ACL/Readonly-Prüfungen erhalten. Ledgerzuordnung separat untersuchen; siehe deliveryorders.md |
 | `sales/invoice/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `sales/position/delete` | Spezialablauf erhalten; eigene Löschberechtigung, strikte IDs und Parentvergleich unter Lock ergänzt | calculation, document-edits, module-permissions; keine vollständige Browser-/SQL-Abnahme jeder Positionstypkombination |
 | `sales/positionset/delete` | Spezialablauf erhalten; eigene ACL, strikte ID und Parent/Setlock; Items jetzt eine atomare Transaktion | calculation in sales/purchases/processes; echte atr/opt-SQL-Fehler/Rollback und Reorder |
@@ -109,6 +109,6 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 | price | 1 |
 | tag | 1 |
 
-Trash besitzt zusätzlich zur Weiterleitung nur noch **fünf ausdrücklich zugelassene Altziele**: sales/deliveryorder, contacts/inquiry, admin/client, admin/config und admin/module. Alle anderen nicht migrierten dynamischen Modellnamen werden abgelehnt; insbesondere sales/quotepos und tasks/taskpos können keine Parent-/Belegsperren umgehen. Die drei fehlerhaften Artikelziele erhalten HTTP 403. Die Listen sind keine Rechtefreigaben: Route-ACL und Objektscope bleiben erforderlich.
+Trash besitzt zusätzlich zur Weiterleitung nur noch **vier ausdrücklich zugelassene Altziele**: contacts/inquiry, admin/client, admin/config und admin/module. Alle anderen nicht migrierten dynamischen Modellnamen werden abgelehnt; insbesondere sales/quotepos und tasks/taskpos können keine Parent-/Belegsperren umgehen. Die drei fehlerhaften Artikelziele erhalten HTTP 403. Die Listen sind keine Rechtefreigaben: Route-ACL und Objektscope bleiben erforderlich.
 
 Die notwendigen Spezialactions (Dateien, Kalender, Positionen/Preisregeln/Gruppen) sind keine neu eingeführte zweite generische Pipeline. Die Restimplementierung im Trash ist ausdrücklich Übergangscode und verhindert die Erklärung einer vollständigen Ablösung.

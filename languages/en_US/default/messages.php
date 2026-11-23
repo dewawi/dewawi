@@ -18,6 +18,7 @@
 	'MESSAGES_ACTION_STATUS_UNKNOWN' => 'The status of the action could not be confirmed. Please check the current view before repeating the action.',
 	'MESSAGES_CANCEL_FAILED' => 'Operation could not be cancelled.',
 	'MESSAGES_CANNOT_BE_DELETED' => 'Entry could not be deleted.',
+	'MESSAGES_DELIVERYORDER_DELETE_BLOCKED' => 'Delivery orders are currently protected from deletion, including drafts. Possible stock movements must be clarified first.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_DOCUMENTS' => 'The contact cannot be deleted because it is used in documents.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_OPERATIONS' => 'The contact cannot be deleted because it is linked to processes, tasks, or other active workflows.',
 	'MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS' => 'The contact cannot be deleted because communication or access history exists.',

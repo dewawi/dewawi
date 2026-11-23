@@ -1423,6 +1423,7 @@ function getDeletedIds(response, ids) {
 
 function getDeleteResultMessages(response, ids, deletedIds) {
 	var allowedReasons = {
+		MESSAGES_DELIVERYORDER_DELETE_BLOCKED: true,
 		MESSAGES_CONTACT_DELETE_BLOCKED_DOCUMENTS: true,
 		MESSAGES_CONTACT_DELETE_BLOCKED_OPERATIONS: true,
 		MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS: true

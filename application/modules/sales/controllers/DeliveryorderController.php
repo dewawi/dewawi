@@ -2,6 +2,16 @@
 
 class Sales_DeliveryorderController extends DEEC_Controller_DocumentAction
 {
+	protected function canDeleteRow(array $row): bool
+	{
+		return false;
+	}
+
+	protected function getDeleteNotAllowedMessage(): string
+	{
+		return 'MESSAGES_DELIVERYORDER_DELETE_BLOCKED';
+	}
+
 	protected function buildIndexView(): void
 	{
 		$this->buildListView([
