@@ -90,9 +90,9 @@ class HttpAttachmentLayout extends Zend_Controller_Action_Helper_Abstract {
 $adapter = new HttpAttachmentAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
 $adapter->rows = [
     'shop' => [
-        ['id' => 1, 'clientid' => 7, 'activated' => 1, 'url' => 'http://localhost'],
-        ['id' => 120, 'clientid' => 100, 'activated' => 1, 'url' => 'https://www.renocold.com', 'logo' => 'renocold.png'],
-        ['id' => 2, 'clientid' => 8, 'activated' => 1, 'url' => 'https://foreign.test'],
+        ['id' => 1, 'clientid' => 7, 'activated' => 1, 'deleted' => 0, 'catalogenabled' => 1, 'url' => 'http://localhost'],
+        ['id' => 120, 'clientid' => 100, 'activated' => 1, 'deleted' => 0, 'url' => 'https://www.renocold.com', 'logo' => 'renocold.png'],
+        ['id' => 2, 'clientid' => 8, 'activated' => 1, 'deleted' => 0, 'url' => 'https://foreign.test'],
     ],
 ];
 Zend_Session::setOptions(['save_path' => BASE_PATH . '/session', 'use_cookies' => false, 'cache_limiter' => '']);
@@ -414,7 +414,8 @@ DocumentRoot "{site}"
         for requested in ['files/contacts/7/0/7/1/0/100/linked.pdf', 'files/contacts/7/0/7/1/0/100/%2e%2e/100/quote.pdf', 'files/contacts/7/0/7/1/0/100/%252e%252e/quote.pdf', 'files/contacts/7/0/7/1/0/100/quote.pdf%00']:
             assert fetch('/' + requested, 'denied')[0] in (400, 403, 404), f'Traversal or symlink accepted: {requested}'
         for requested in ['/media/images/product.png', '/media/7/0/7/images/product.png']:
-            assert fetch(requested) == (200, b"Public media fixture"), 'Public product media affected'
+            actual = fetch(requested)
+            assert actual == (200, b"Public media fixture"), f'Public product media affected: {requested}, {actual!r}'
             assert last_headers['Cache-Control'] == 'public, max-age=3600'
             assert 'Etag' in last_headers and 'Last-Modified' in last_headers and 'Expires' in last_headers, last_headers
             etag = last_headers['Etag']

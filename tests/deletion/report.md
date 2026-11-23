@@ -122,3 +122,7 @@ Die bestätigte vollständige Löschsperre ist über die gemeinsame Pipeline ein
 48 Ziele sind jetzt der gemeinsamen Fachcontroller-Pipeline zugeordnet, drei explizite Raw-Legacyziele verbleiben. `contacts/inquiry` nutzt das Model für Status-, Angebots- und Dokumentationsschutz. Wegen nachgewiesener Lücken in der E-Mail-Zuordnung ist derzeit auch bei `new`/`in_progress` keine verlässliche Ausschlussprüfung möglich: konsequente Sperre, keine vermutete Freigabe. Positive Autorisierung und negative fachliche Fälle sind geprüft; eine positive Anfrage-Löschung wird ausdrücklich nicht als möglich oder getestet behauptet. Weitere Belege und Prüfzahlen: [inquiries.md](inquiries.md).
 
 Die gemeinsame Controller-Initialisierung bereitet bei Delete-Requests keine Anhang-/Cacheverzeichnisse mehr vor. Der neue Test `initialization.php` reproduzierte den bisherigen Seiteneffekt vor der Änderung und besteht jetzt mit den tatsächlichen Produktions-Initialisierungen von Lieferschein und Anfrage. Keine SQL-, Versions- oder Migrationsänderung; keine produktiven Daten/Dateien verwendet. Die verbleibenden Grenzen des ursprünglichen Gesamtauftrags gelten weiterhin.
+
+## Aktualisierte Spezialaktions- und UI-Abnahme
+
+Der nachfolgende Abschnitt ist abgeschlossen: [special-phase.md](special-phase.md). Er aktualisiert Datei-/Kalender-/Browsernachweise und repariert den Lifecycle-Testaufbau. Aktuell 90 Routen: 49 Pipelineziele, 16 nicht registrierte, 11 gesperrte sowie 14 erhaltene Spezialaktionen. Historische Ergebnisse oben ersetzen diese aktuelle Einordnung nicht.

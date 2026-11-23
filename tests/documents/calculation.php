@@ -474,7 +474,10 @@ foreach (['invoice', 'creditnote'] as $document) {
         ob_start();
         try {
             (new CalculationSalesSetController($request, $response))->{$action . 'Action'}();
-            throw new LogicException('Stale group action was accepted');
+            if ($action === 'delete') {
+                $failure = json_decode($response->getBody(), true);
+                check($response->getHttpResponseCode() === 409 && $failure['ok'] === false, 'Stale group deletion did not return a structured conflict');
+            } else throw new LogicException('Stale group action was accepted');
         } catch (RuntimeException $expectedError) {
             check($expectedError->getMessage() === 'Position parent is not editable', 'Unexpected stale group error');
         } finally {

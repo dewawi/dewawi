@@ -30,7 +30,7 @@ foreach ($current['routes'] as &$route) {
 		$family = 'group';
 	} elseif ($controller === 'pricerulepos') {
 		$family = 'price';
-	} elseif (in_array($module, ['items', 'ebay', 'shops'], true)) {
+	} elseif (in_array($module, ['items', 'ebay', 'shops'], true) || ($module === 'admin' && $controller === 'export')) {
 		$source = implode('', array_slice(file($root . '/' . $route['file']), $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
 		if (!str_contains($source, 'setHttpResponseCode(403)') || preg_match('/->(?:delete\w*|update|insert)\s*\(/', $source)) throw new RuntimeException('Unverified legacy deletion became mutable: ' . $route['route']);
 		$family = 'blocked';

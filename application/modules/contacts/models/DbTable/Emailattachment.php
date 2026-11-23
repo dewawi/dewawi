@@ -330,6 +330,7 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 			['contacts', 'contact'], ['contacts', 'contactperson'], ['items', 'item'], ['items', 'itemlist'], ['processes', 'process'], ['tasks', 'task'], ['campaigns', 'campaign'],
 		], true)) return null;
 		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		if ($action === 'delete' && !$permission->hasDeletePermission(new Zend_Controller_Request_Simple('delete', $controller, $module))) return null;
 		if ($action !== 'view' && !$permission->getObjectContext($documentId, $module, $controller)) return null;
 		return $permission->getObjectContext($documentId, $module, $controller, $action);
 	}
@@ -363,11 +364,15 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 	{
 		$context = $this->getParentContext($documentId, $module, $controller);
 		if(!$context) return [];
+		$canDelete = $this->getParentContext($documentId, $module, $controller, 'delete') !== null;
 		$result = [];
 		foreach($context['storageClients'] as $clientId) {
 			$select = $this->select()->where('documentid = ?', (int)$documentId)->where('module = ?', $module)
 				->where('controller = ?', $controller)->where('clientid = ?', $clientId)->where('deleted = ?', 0);
-			foreach($this->fetchAll($select)->toArray() as $row) $result[] = $row;
+			foreach($this->fetchAll($select)->toArray() as $row) {
+				$row['deletable'] = $canDelete && !$this->isOriginalDocumentFile($context['parent'], $module, $controller, (string)$row['filename']);
+				$result[] = $row;
+			}
 		}
 		return $result;
 	}
@@ -522,20 +527,43 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 	public function deleteEmailattachment($id): void
 	{
 		$attachment = $this->getEmailattachment($id, 'delete');
-		if(!$attachment) throw new RuntimeException('Attachment access denied');
+		if (!$attachment) throw new RuntimeException('Attachment access denied');
 		$this->assertEmailattachmentDeletable($attachment);
 		$path = DEEC_Emailattachment::getPath($attachment, false);
-		$this->update(['deleted' => 1], $this->attachmentWhere($attachment));
-		$references = $this->fetchAll($this->select()->where('clientid = ?', (int)$attachment['clientid'])
-			->where('documentid = ?', (int)$attachment['documentid'])->where('module = ?', $attachment['module'])
-			->where('controller = ?', $attachment['controller'])->where('filename = ?', $attachment['filename'])->where('deleted = ?', 0));
-		if(count($references) === 0 && is_file($path) && !unlink($path)) throw new RuntimeException('Attachment could not be deleted');
+		$adapter = $this->getAdapter();
+		$staged = null;
+		$adapter->beginTransaction();
+		try {
+			$this->assertEmailattachmentDeletable($attachment, true);
+			$locked = $this->fetchRow($this->select()->where('id = ?', (int)$attachment['id'])->where('clientid = ?', (int)$attachment['clientid'])->where('deleted = ?', 0)->forUpdate());
+			if (!$locked || $locked->toArray() !== $attachment) throw new RuntimeException('Attachment changed');
+			$references = $this->fetchAll($this->select()->where('clientid = ?', (int)$attachment['clientid'])
+				->where('documentid = ?', (int)$attachment['documentid'])->where('module = ?', $attachment['module'])
+				->where('controller = ?', $attachment['controller'])->where('filename = ?', $attachment['filename'])->where('deleted = ?', 0)->forUpdate());
+			if (count($references) === 1 && is_file($path)) {
+				$staged = dirname($path) . '/.deleting-' . (int)$attachment['id'] . '-' . bin2hex(random_bytes(16));
+				if (!@rename($path, $staged)) throw new RuntimeException('Attachment could not be staged');
+			}
+			if ($this->update(['deleted' => 1], $this->attachmentWhere($attachment)) !== 1) throw new RuntimeException('Attachment changed');
+			$adapter->commit();
+		} catch (Throwable $exception) {
+			try { $adapter->rollBack(); } catch (Throwable $rollback) { error_log('Attachment rollback failed'); }
+			// Restore without replacing a path created by another writer.
+			if ($staged && is_file($staged) && (!@link($staged, $path) || !@unlink($staged))) error_log('Attachment restoration failed: ' . basename($staged));
+			throw $exception;
+		}
+		if ($staged && is_file($staged) && !@unlink($staged)) error_log('Deleted attachment cleanup failed');
 	}
 
-	public function assertEmailattachmentDeletable(array $attachment): void
+	public function assertEmailattachmentDeletable(array $attachment, bool $lockDocument = false): void
 	{
 		$context = $this->getParentContext($attachment['documentid'] ?? 0, (string)($attachment['module'] ?? ''), (string)($attachment['controller'] ?? ''), 'delete');
 		if (!$context) throw new RuntimeException('Attachment access denied');
+		if ($lockDocument && DEEC_Permission::isDocument($attachment['module'], $attachment['controller'])) {
+			$class = ucfirst($attachment['module']) . '_Model_DbTable_' . ucfirst($attachment['controller']);
+			$context['parent'] = (new $class())->setClientId($context['clientid'])->getByIdForUpdate($attachment['documentid']);
+			if (!$context['parent']) throw new RuntimeException('Attachment document changed');
+		}
 		if ($this->isOriginalDocumentFile($context['parent'], (string)$attachment['module'], (string)$attachment['controller'], (string)$attachment['filename'])) {
 			throw new RuntimeException('Original document attachment is immutable');
 		}

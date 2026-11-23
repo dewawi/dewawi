@@ -33,12 +33,12 @@ $this->headTitle($this->title);
 					<span class="dw-attachment-item__meta">(<?= $this->HumanFileSize($attachment['filesize']); ?>)</span>
 				</a>
 
-				<button
+				<?php if (($attachment['deletable'] ?? false) === true): ?><button
 					type="button"
 					class="dw-btn dw-btn--icon delete nolabel" aria-label="<?= $this->escape($this->translate('TOOLBAR_DELETE')); ?>"
 					onclick="deleteAttachment('<?= (int) $id; ?>', deleteConfirm, 'attachment', 'contacts', this);">
 					<?php echo $this->translate('TOOLBAR_DELETE'); ?>
-				</button>
+				</button><?php endif; ?>
 			</div>
 		<?php endforeach; ?>
 	</div>

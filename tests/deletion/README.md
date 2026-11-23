@@ -1,5 +1,7 @@
 # Löschinventur und Migrationsentscheidung
 
+Aktueller Abschluss der Spezialaktions-/UI-Phase vom 23.11.2026: [special-phase.md](special-phase.md). Verbindliche aktuelle Klassifikation aller 90 Routen: [current-routes.json](current-routes.json) und [status.md](status.md). Die folgenden Ausgangsbefunde bleiben als Migrationshistorie erhalten. Der Lifecycle-Fixturefehler ist inzwischen behoben; die vollständige Suite besteht mit 879 Assertions. Exportlöschung ist nach Prüfung gesperrt; 14 spezialisierte Aktionen bleiben erhalten.
+
 Stand: 22.11.2026. Anwendung 1.1.8, sauberer Arbeitsbaum bei Beginn. Vor Änderungen an produktiven Löschwegen erstellt. Keine Datenbankverbindung, kein Zugriff auf Kundendaten. Maßgeblich sind lokale Quellen; Schemaaussagen beziehen sich auf structure.sql, nicht auf einen behaupteten Stand einer Installation.
 
 Die maschinenlesbare Ausgangsinventur in [baseline.json](baseline.json) umfasst **90 geerbte oder eigene delete-Actions, 171 Methoden-Kandidaten, 187 Mutations-Kandidaten und 279 UI-/Constraint-Kandidaten**. Die Zahlen sind ausdrücklich verschiedene Zähleinheiten. 55 Routen erben Action, 8 MultiEntityAction, 6 PositionAction; 21 haben eigene Implementierungen. Hinzu kommen Trash/add, Warenkorb remove/clear, Tags remove, Kalender participants/remove, Stornierungen und interne Bereinigungen. [routes.md](routes.md) ordnet jede delete-Route zu, [evidence.md](evidence.md) enthält alle Fundstellen einschließlich generischer und dynamischer Erzeuger. `php tests/deletion/inventory.php` erfasst den aktuellen Quellenstand reproduzierbar; die Baseline bleibt unverändert.
@@ -101,7 +103,9 @@ Positionsactions behalten Parenttransaktion und Berechnung und prüfen jetzt auc
 
 Die direkten Alt-Actions items/attribute, items/option und items/inventory löschten fälschlich einen Artikel mit derselben ID unter Umgehung seiner fachlichen Checks. Sie und ihre Trash-Ziele verweigern jetzt HTTP 403. Eine fachlich ungeklärte Ersatzlöschung wurde nicht erfunden. Itemlist erbt dagegen nach geprüftem Modell-/Datenvertrag die gemeinsame Pipeline; die alte eigene Action entfällt. Der bestehende Itemlist-Test prüft jetzt das tatsächlich aufgelöste Modell und die geerbte Action; der SQL-Test belegt zusätzlich, dass der gleich nummerierte Artikel unverändert bleibt.
 
-## Restumfang, Risiken und Nacharbeiten
+## Restumfang, Risiken und Nacharbeiten der damaligen Standardphase
+
+Aktualisierte Nachweise, erledigte Punkte und verbleibende Grenzen stehen in [special-phase.md](special-phase.md).
 
 - Trash ist jetzt ein reiner, autorisierter Kompatibilitätsendpunkt ohne Raw-Modellfallback oder Fachlogik; die drei früheren Admin-Altfreigaben entfallen. Für Lieferscheine gilt seit der fachlichen Entscheidung vom 23.11.2026 eine vollständige Löschsperre einschließlich Entwürfen, umgesetzt im Fachcontroller. Die unbelegte Ledger-Sonderlogik wurde entfernt; Untersuchung und spätere Freigabe sind ein separater Auftrag. Nachweise: [deliveryorders.md](deliveryorders.md). Die bestätigten Anfrage-Regeln sind im Model umgesetzt; nicht zuverlässig ausschließbare Kommunikation sperrt derzeit auch neue/in Bearbeitung befindliche Anfragen. Nachweise und Einschränkungen: [inquiries.md](inquiries.md).
 - Globale Adminobjekte und nicht belegte Standardziele sind nun vor Modellzugriff gesperrt; die sieben Integrations-Altmutationen sind entfernt und durch klare Ablehnung ersetzt. Ihre spätere Freigabe, eine belastbare Anfrage-Kommunikationszuordnung und Datei-/Exportsonderverträge benötigen gesonderte Untersuchung. Die komplette Liste einschließlich Init-/Modellproblemen und Testlücken steht in status.md.

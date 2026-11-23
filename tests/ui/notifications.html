@@ -281,6 +281,23 @@ $(function() {
     check(searches.length === 1, locale + ': successful item tag batch did not refresh the dynamic list');
     completeRefresh();
     check($('#messages .dw-alert--success li').text() === dwMessages.MESSAGES_RECORDS_SUCCESFULLY_DELETED, locale + ': item tag refresh lost its translated success');
+    actionFixture(); module = 'items'; controller = 'item';
+    $('#action-fixture').append('<div class="image"><button id="special-media" data-action="media-delete" data-id="10" data-module="items" data-controller="item" data-url="/fixture/default/media/delete/id/10">Delete media</button></div>');
+    confirmResult = false; $('#special-media').trigger('click');
+    check(!calls.length && $('.image').length, locale + ': cancelled media deletion changed the page or sent a request');
+    confirmResult = true; $('#special-media').trigger('click'); $('#special-media').trigger('click');
+    check(calls.length === 1 && $('#special-media').prop('disabled'), locale + ': media deletion did not prevent duplicate requests');
+    finish(calls[0], {ok: false, message: '<img src=x alt=secret>'});
+    check($('.image').length && !$('#special-media').prop('disabled') && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_CANNOT_BE_DELETED && !$('#messages img').length, locale + ': denied media deletion changed the image or leaked server details');
+    $('#special-media').trigger('click'); finish(calls[1], {ok: true, id: 999});
+    check($('.image').length && !$('#special-media').prop('disabled'), locale + ': media deletion trusted an unrequested response ID');
+    $('#special-media').trigger('click'); finish(calls[2], {ok: true, id: 10});
+    check(!$('.image').length && !Object.keys(Dewawi.actionRequests).length && $('#messages .dw-alert--success li').text() === dwMessages.MESSAGES_SUCCESFULLY_DELETED, locale + ': confirmed media deletion did not remove its image or release its request lock');
+    actionFixture(); confirmResult = false;
+    deletePosition('item', 'atr', 10, 0, 0, $('#delete-one'));
+    deleteSet('item', 'atr', 1, $('#delete-one'));
+    deletePriceRule('item', 'atr', 1, $('#delete-one'));
+    check(!calls.length && confirms === 3 && !$('#delete-one').prop('disabled'), locale + ': position, set or price rule cancellation was not respected');
     ['STATUS', 'QUOTE', 'DOCUMENTATION', 'UNVERIFIED'].forEach(function(reason) {
       actionFixture(); module = 'contacts'; controller = 'inquiry';
       trash([10, 20], deleteConfirm, 'inquiry', 'contacts', $('#delete-one'));

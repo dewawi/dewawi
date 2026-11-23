@@ -24,8 +24,14 @@ register_shutdown_function(static function () use ($testPath): void { removeAtta
 
 class AttachmentTestAdapter extends QuoteEmailTestAdapter
 {
+    private ?array $snapshot = null;
+    public ?Closure $beforeDelete = null;
+    public function beginTransaction() { $this->snapshot = [$this->rows, $this->writes]; return $this; }
+    public function commit() { $this->snapshot = null; return $this; }
+    public function rollBack() { [$this->rows, $this->writes] = $this->snapshot; $this->snapshot = null; return $this; }
     public function update($table, array $bind, $where = '')
     {
+        if ($table === 'emailattachment' && ($bind['deleted'] ?? 0) === 1 && $this->beforeDelete) ($this->beforeDelete)();
         $this->writes[] = [$table, $bind];
         foreach ($this->rows[$table] ?? [] as $index => $row) {
             foreach ((array)$where as $condition) {
@@ -172,10 +178,13 @@ check(!str_contains($partialView->render('partials/email-messages.phtml'), 'name
 $uploadView = new AttachmentPartialView(['scriptPath' => $root . '/application/modules/contacts/views/scripts']);
 $uploadView->assign([
     'form' => new AttachmentPartialForm(), 'uploadResult' => 'confirmed',
-    'uploads' => [700 => ['filename' => 'uploaded.pdf', 'filesize' => 100]],
+    'uploads' => [700 => ['filename' => 'uploaded.pdf', 'filesize' => 100, 'deletable' => true]],
 ]);
 $uploadHtml = $uploadView->render('attachment/upload.phtml');
 check((bool)preg_match('/<input\b(?=[^>]*\bname="file\[\]")(?=[^>]*\bvalue="700")(?=[^>]*\bchecked\b)[^>]*>/', $uploadHtml), 'New upload is not selected by the upload partial');
+check(str_contains($uploadHtml, 'onclick="deleteAttachment('), 'Authorized upload lost its delete button');
+$uploadView->uploads = [700 => ['filename' => 'uploaded.pdf', 'filesize' => 100, 'deletable' => false]];
+check(!str_contains($uploadView->render('attachment/upload.phtml'), 'onclick="deleteAttachment('), 'Upload without parent delete rights exposed deletion');
 
 foreach ([false, true] as $shared) {
     setupAttachments($shared);
@@ -232,7 +241,7 @@ foreach ([false, true] as $shared) {
     }
     check($adapter->writes === [], 'Denied contexts caused database writes');
     foreach ([601, 602, 603, '600x', [], -1] as $id) {
-        check(attachmentAction('delete', [], 'POST', ['id' => [$id]])[0] === 404, 'Foreign or malformed deletion accepted');
+        check(attachmentAction('delete', [], 'POST', ['id' => [$id]])[0] === (is_int($id) && $id > 0 ? 404 : 400), 'Foreign or malformed deletion accepted');
     }
     check(attachmentAction('delete', [], 'POST', ['id' => [600, 601]])[0] === 404 && $adapter->writes === [], 'Mixed deletion batch partially deleted an allowed file');
 
@@ -496,6 +505,18 @@ check($status === 409 && $controller->view->uploadResult === 'error' && $control
 $adapter->rows['permission'][0]['sales'] = '{"quote":["view"]}';
 [$status, , $controller] = attachmentAction('upload', $uploadParams, 'POST');
 check($status === 404 && $controller->view->messages[0]['message'] === 'MESSAGES_UPLOAD_DENIED' && $controller->view->uploads === [], 'Denied upload exposed attachments or omitted its safe message');
+
+setupAttachments();
+$attachmentDb = new Contacts_Model_DbTable_Emailattachment();
+$attachment = $attachmentDb->getEmailattachment(600, 'delete');
+$collisionPath = DEEC_Emailattachment::getPath($attachment, false);
+$originalBytes = file_get_contents($collisionPath);
+$adapter->beforeDelete = static function () use ($collisionPath): void { file_put_contents($collisionPath, 'concurrent upload'); throw new RuntimeException('Injected file collision'); };
+[$status, $result] = attachmentAction('delete', [], 'POST', ['id' => [600]]);
+$result = json_decode($result, true, 512, JSON_THROW_ON_ERROR);
+check($status === 500 && !$result['ok'] && $adapter->rows['emailattachment'][0]['deleted'] === 0, 'File collision did not roll metadata back');
+$stagedFiles = glob(dirname($collisionPath) . '/.deleting-*');
+check(file_get_contents($collisionPath) === 'concurrent upload' && count($stagedFiles) === 1 && file_get_contents($stagedFiles[0]) === $originalBytes, 'Compensation overwrote a concurrent payload or lost the original');
 
 setupAttachments(true);
 Zend_Registry::getInstance()->offsetUnset('User');

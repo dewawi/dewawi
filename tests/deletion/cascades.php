@@ -233,12 +233,12 @@ foreach (['atr', 'opt'] as $type) {
 	$request->setModuleName('items')->setControllerName('positionset')->setActionName('delete')->setParams(['parent' => 'item', 'type' => $type, 'parentid' => 12])->setPost(['id' => 3000, 'parentid' => 12, 'delete' => 'Yes']);
 	$response = new Zend_Controller_Response_Http();
 	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
-	try {
-		(new CascadeItemSetController($request, $response))->deleteAction();
-		throw new LogicException('Injected set failure was not observed');
-	} catch (Zend_Db_Statement_Exception $expected) {}
-	cascadeCheck(deleted($table, 3000) === 0 && deleted($table . 'set', 3000) === 0 && $response->getBody() === '', 'Failed item group deletion committed positions or emitted success');
+	(new CascadeItemSetController($request, $response))->deleteAction();
+	$failed = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+	cascadeCheck($response->getHttpResponseCode() === 500 && !$failed['ok'], 'Injected set failure was not returned as structured JSON');
+	cascadeCheck(deleted($table, 3000) === 0 && deleted($table . 'set', 3000) === 0 && $failed['ok'] === false, 'Failed item group deletion committed positions or emitted success');
 	$db->query('DROP TRIGGER reject_' . $type);
+	$response->setHttpResponseCode(200);
 	(new CascadeItemSetController($request, $response))->deleteAction();
 	$result = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
 	cascadeCheck($result['ok'] && $result['id'] === 3000 && $result['reloadPositions'] && deleted($table, 3000) === 1 && deleted($table . 'set', 3000) === 1, 'Atomic item group deletion lost legacy response or child deletion');

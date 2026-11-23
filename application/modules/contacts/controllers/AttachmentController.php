@@ -17,6 +17,7 @@ class Contacts_AttachmentController extends DEEC_Controller_Action
 	{
 		$this->disableView();
 		$this->getResponse()->setHttpResponseCode($status)->setHeader('Cache-Control', 'private, no-store', true)->setHeader('X-Content-Type-Options', 'nosniff', true);
+		if ($this->getRequest()->getActionName() === 'delete') $this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode(['ok' => false, 'deletedIds' => [], 'message' => 'MESSAGES_CANNOT_BE_DELETED']));
 	}
 
 	private function uploadError(string $message, int $status = 400): void
@@ -102,6 +103,7 @@ class Contacts_AttachmentController extends DEEC_Controller_Action
 					unlink($path);
 					throw $e;
 				}
+				$data['deletable'] = $db->getParentContext($id, $module, $controller, 'delete') !== null;
 				$this->view->uploads[$data['id']] = $data;
 			}
 			$this->view->uploadResult = 'confirmed';
@@ -246,23 +248,28 @@ class Contacts_AttachmentController extends DEEC_Controller_Action
 	public function deleteAction()
 	{
 		$this->disableView();
-		if(!$this->getRequest()->isPost()) return $this->reject(405);
+		if (!$this->getRequest()->isPost()) return $this->reject(405);
 		$data = json_decode($this->getRequest()->getRawBody(), true);
-		$ids = is_array($data) ? ($data['id'] ?? null) : null;
-		if(!is_array($ids) || !$ids) return $this->reject(400);
+		try {
+			$ids = DEEC_Controller_Action::normalizeDeleteIds(is_array($data) ? ($data['id'] ?? []) : []);
+			if (!$ids) throw new InvalidArgumentException('Empty selection');
+		} catch (InvalidArgumentException $exception) { return $this->reject(400); }
 		$db = new Contacts_Model_DbTable_Emailattachment();
 		try {
-			// Validate the complete batch before deleting any attachment.
-			foreach($ids as $id) {
+			foreach ($ids as $id) {
 				$attachment = $db->getEmailattachment($id, 'delete');
-				if(!$attachment) return $this->reject();
+				if (!$attachment) return $this->reject();
 				DEEC_Emailattachment::getPath($attachment, false);
 				$db->assertEmailattachmentDeletable($attachment);
 			}
-			foreach(array_unique($ids) as $id) $db->deleteEmailattachment($id);
-		} catch(Exception $e) {
-			return $this->reject();
+		} catch (Throwable $exception) { return $this->reject(); }
+		$deletedIds = [];
+		try {
+			foreach ($ids as $id) { $db->deleteEmailattachment($id); $deletedIds[] = $id; }
+		} catch (Throwable $exception) {
+			if (!$deletedIds) $this->getResponse()->setHttpResponseCode(500);
+			return $this->_helper->json(['ok' => false, 'deletedIds' => $deletedIds, 'blockedIds' => array_values(array_diff($ids, $deletedIds)), 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
 		}
-		return $this->_helper->json(['ok' => true, 'deletedIds' => array_values(array_unique(array_map('intval', $ids)))]);
+		return $this->_helper->json(['ok' => true, 'deletedIds' => $deletedIds]);
 	}
 }

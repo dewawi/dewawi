@@ -237,6 +237,18 @@ class DEEC_Form
 			return true;
 		}
 
+		if (($el['name'] ?? '') === 'delete' || str_starts_with((string)($el['name'] ?? ''), 'delete-')) {
+			$request = $this->getCurrentRequest();
+			$attrs = (array)($el['attribs'] ?? []);
+			$module = (string)($attrs['data-module'] ?? ($request ? $request->getModuleName() : ''));
+			$controller = (string)($attrs['data-controller'] ?? ($request ? $request->getControllerName() : ''));
+			if (in_array($controller, ['position', 'positionset'], true)) $controller = (string)($attrs['data-parent'] ?? ($request ? $request->getParam('parent', '') : ''));
+			$supported = in_array($controller, DEEC_Controller_Action::getDeleteTargets()[$module] ?? [], true)
+				|| in_array([$module, $controller], [['contacts', 'attachment'], ['default', 'media']], true);
+			if (!$supported || (($el['name'] ?? '') === 'delete' && in_array([$module, $controller], [['sales', 'deliveryorder'], ['contacts', 'inquiry']], true))
+				|| !$this->getPermission()->hasDeletePermission(new Zend_Controller_Request_Simple('delete', $controller, $module))) return false;
+		}
+
 		$action = $this->getElementAction($el);
 
 		if ($action === '') {
@@ -302,8 +314,10 @@ class DEEC_Form
 		}
 
 		if ($controller === '') {
-			$controller = $permission->resolveController($request);
+			$controller = $request->getControllerName();
 		}
+
+		$controller = $permission->resolveController(new Zend_Controller_Request_Simple($action, $controller, $module));
 
 		return $permission->hasElementPermission(
 			$module,

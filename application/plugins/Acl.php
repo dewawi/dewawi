@@ -12,7 +12,7 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 			if (!$auth->hasIdentity()) $this->denyAccess($request);
 			return;
 		}
-		if ($request->getModuleName() === 'default' && $request->getControllerName() === 'media' && $request->getActionName() === 'manager') {
+		if ($request->getModuleName() === 'default' && $request->getControllerName() === 'media' && in_array($request->getActionName(), ['manager', 'delete'], true)) {
 			if (!$auth->hasIdentity()) $this->denyAccess($request);
 			return;
 		}

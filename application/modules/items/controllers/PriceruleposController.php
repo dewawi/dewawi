@@ -143,7 +143,8 @@ class Items_PriceruleposController extends DEEC_Controller_Action
 		$this->disableView();
 
 		if (!$this->getRequest()->isPost()) {
-			return $this->sendPriceRuleError('Invalid request method');
+			$this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true);
+			return $this->sendPriceRuleError('MESSAGES_INVALID_REQUEST');
 		}
 
 		if (!(new DEEC_Permission((array)$this->_user))->hasDeletePermission($this->getRequest())) {
@@ -170,17 +171,20 @@ class Items_PriceruleposController extends DEEC_Controller_Action
 		}
 
 		$permission = new DEEC_Permission((array)$this->_user);
-		if (in_array($row['module'], ['tasks', 'campaigns'], true)
-			&& !$permission->hasDeletePermission(new Zend_Controller_Request_Simple('delete', substr($row['controller'], 0, -3), $row['module']))) {
+		if (!$permission->hasDeletePermission(new Zend_Controller_Request_Simple('delete', substr($row['controller'], 0, -3), $row['module']))) {
 			$this->getResponse()->setHttpResponseCode(403);
 			return $this->sendPriceRuleError('MESSAGES_ACCESS_DENIED');
 		}
 
-		$context = $this->getCalculationContext($row);
+		try { $context = $this->getCalculationContext($row); }
+		catch (Throwable $exception) { return $this->sendPriceRuleError('not_found'); }
 		$adapter = $db->getAdapter();
 		$adapter->beginTransaction();
 		try {
 			$this->lockPriceRuleParent($context);
+			$locked = $db->getByIdForUpdate($id);
+			if (!$locked || $locked['parentid'] !== $row['parentid'] || $locked['module'] !== $row['module'] || $locked['controller'] !== $row['controller']) throw new RuntimeException('Price rule context changed');
+			$this->getCalculationContext($locked);
 			$db->deletePosition($id, false);
 			$this->calculatePriceRuleParent($row);
 			$adapter->commit();

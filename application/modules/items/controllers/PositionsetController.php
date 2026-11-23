@@ -195,6 +195,14 @@ class Items_PositionsetController extends Zend_Controller_Action
 		$this->_helper->getHelper('layout')->disableLayout();
 
 		$request = $this->getRequest();
+		if (!$request->isPost()) {
+			$this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true);
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_INVALID_REQUEST']);
+		}
+		if ($request->getPost('delete') !== 'Yes') {
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_INVALID_REQUEST']);
+		}
 		if (!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasDeletePermission($request)) {
 			$this->getResponse()->setHttpResponseCode(403);
 			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_ACCESS_DENIED']);
@@ -206,6 +214,11 @@ class Items_PositionsetController extends Zend_Controller_Action
 			header('Content-type: application/json');
 			$data = $request->getPost();
 			try {
+				if (!DEEC_Permission::isPositionContext('items', (string)($params['parent'] ?? ''), (string)($params['type'] ?? ''))) throw new InvalidArgumentException('Invalid position context');
+				foreach (['parentid' => $params['parentid'] ?? 0, 'posted parent' => $data['parentid'] ?? 0] as $value) {
+					if (is_array($value)) throw new InvalidArgumentException('Invalid parent');
+					DEEC_Controller_Action::normalizeDeleteIds($value);
+				}
 				if (is_array($data['id'] ?? null)) throw new InvalidArgumentException('Expected a single position set');
 				$ids = DEEC_Controller_Action::normalizeDeleteIds($data['id'] ?? 0);
 				$data['id'] = $ids[0];
@@ -233,7 +246,8 @@ class Items_PositionsetController extends Zend_Controller_Action
 					$adapter->commit();
 				} catch (Throwable $exception) {
 					$adapter->rollBack();
-					throw $exception;
+					$this->getResponse()->setHttpResponseCode($exception instanceof RuntimeException ? 409 : 500);
+					return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
 				}
 				return $this->_helper->json(array_replace($data, ['ok' => true, 'reloadPositions' => true]));
 			}

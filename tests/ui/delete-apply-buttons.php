@@ -59,7 +59,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach (standardActionRoutes() as $rout
 		foreach (['delete'] as $name) {
 			$extra = ['data-id' => '18', 'data-module' => $module, 'data-controller' => $controller, 'data-action' => 'delete', 'value' => '0', 'rel' => 'fixture', 'onclick' => 'fixture()', 'data-autosave' => 'false', 'aria-describedby' => 'fixture-description'];
 			$a = buttonDom($form->renderElementWithAttribs($name, $extra))->firstChild; $b = buttonDom($legacy->renderElementWithAttribs($name, $extra))->firstChild;
-			check($a instanceof DOMElement && $b instanceof DOMElement && standardActionAttributes($a) === standardActionAttributes($b), 'Delete lost a native, aria or event attribute');
+			check($a instanceof DOMElement && $b instanceof DOMElement && standardActionAttributes($a) === standardActionAttributes($b), 'Delete lost a native, aria or event attribute: ' . $route . '/' . $action);
 			check(trim($a->textContent) === $form->translate('TOOLBAR_DELETE') && $a->textContent === $b->textContent, 'Visible Delete label changed');
 			check($a->getElementsByTagName('use')->item(0)->getAttribute('href') === '#dw-icon-delete', 'Delete symbol missing');
 			foreach (explode(' ', $b->getAttribute('class')) as $className) check(in_array($className, explode(' ', $a->getAttribute('class')), true), 'Delete removed an old class hook');

@@ -1155,7 +1155,8 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		$this->disableView();
 
 		if (!$this->getRequest()->isPost()) {
-			return $this->sendPositionError('Invalid request method');
+			$this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true);
+			return $this->sendPositionError('MESSAGES_INVALID_REQUEST');
 		}
 
 		$user = Zend_Registry::isRegistered('User') ? (array)Zend_Registry::get('User') : [];
@@ -1167,7 +1168,8 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		$data = $this->getRequest()->getPost();
 
 		if (($data['delete'] ?? null) !== 'Yes') {
-			return $this->sendPositionError('Delete confirmation is missing');
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->sendPositionError('MESSAGES_INVALID_REQUEST');
 		}
 
 		$ids = $data['id'] ?? [];
@@ -1183,6 +1185,9 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		$params = $this->getPositionParams();
 		try {
 			$this->validatePositionParams($params);
+			$value = $this->_getParam('parentid', 0);
+			if (is_array($value)) throw new InvalidArgumentException('Invalid position parent');
+			self::normalizeDeleteIds($value);
 			$ids = self::normalizeDeleteIds($ids);
 		} catch (InvalidArgumentException $exception) {
 			$this->getResponse()->setHttpResponseCode(400);

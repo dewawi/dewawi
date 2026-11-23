@@ -147,7 +147,8 @@ class MediaController extends DEEC_Controller_Action
 
 	protected function rejectManager(int $status)
 	{
-		$this->getResponse()->setHttpResponseCode($status)->setHeader('Content-Type', 'text/plain; charset=UTF-8', true)->setHeader('Cache-Control', 'no-store', true)->setBody($status === 404 ? 'Not found' : 'Access denied');
+		$json = $this->getRequest()->getActionName() === 'delete';
+		$this->getResponse()->setHttpResponseCode($status)->setHeader('Content-Type', $json ? 'application/json' : 'text/plain; charset=UTF-8', true)->setHeader('Cache-Control', 'no-store', true)->setBody($json ? json_encode(['ok' => false, 'message' => 'MESSAGES_CANNOT_BE_DELETED']) : ($status === 404 ? 'Not found' : 'Access denied'));
 	}
 
 	protected function getUrlDownload(): DEEC_UrlDownload
@@ -329,55 +330,53 @@ class MediaController extends DEEC_Controller_Action
 	public function deleteAction()
 	{
 		$this->disableView();
-
-		if (!$this->getRequest()->isXmlHttpRequest() || !$this->getRequest()->isPost()) {
-			return $this->_helper->json([
-				'ok' => false,
-				'message' => 'Invalid request.',
-			]);
+		if (!$this->getRequest()->isPost()) {
+			$this->getResponse()->setHeader('Allow', 'POST', true);
+			return $this->rejectManager(405);
 		}
-
-		$id = (int)$this->_getParam('id', 0);
-		$path = trim((string)$this->_getParam('path', ''), '/');
-
+		if (!$this->getRequest()->isXmlHttpRequest()) return $this->rejectManager(400);
+		try {
+			$value = $this->_getParam('id', 0);
+			if (is_array($value)) throw new InvalidArgumentException('Single media ID required');
+			$ids = self::normalizeDeleteIds($value);
+			if (!$ids) throw new InvalidArgumentException('Media ID required');
+		} catch (InvalidArgumentException $exception) { return $this->rejectManager(400); }
+		$id = $ids[0];
 		$mediaModel = new Application_Model_DbTable_Media();
-		$media = $mediaModel->fetchRow(
-			$mediaModel->getAdapter()->quoteInto('id = ?', $id)
-		);
-
-		if (!$media || (int)$media->clientid !== (int)$this->view->client['id'] || !$this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type)) {
-			return $this->_helper->json([
-				'ok' => false,
-				'message' => 'Media not found.',
-			]);
-		}
-
-		$folder = $this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type);
-		if ($path !== '' && $path !== $folder) return $this->rejectManager(403);
-		$path = $folder;
-
-		$filePath = BASE_PATH
-			. '/media/'
-			. $this->buildClientMediaPath()
-			. '/'
-			. $path
-			. '/'
-			. ltrim((string)$media->url, '/');
-
+		$media = $mediaModel->fetchRow($mediaModel->select()->where('id = ?', $id)->where('deleted = ?', 0));
+		if (!$media) return $this->rejectManager(404);
+		$client = Zend_Registry::get('Client');
+		$owner = (int)($client['modules'][$media->module] ?? $client['id']);
+		$folder = $this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type, 'delete');
+		if ((int)$media->clientid !== $owner || !$folder) return $this->rejectManager(403);
+		$path = $this->_getParam('path', '');
+		if (!is_string($path) || ($path !== '' && trim($path, '/') !== $folder)) return $this->rejectManager(403);
+		$filePath = BASE_PATH . '/media/' . $this->buildClientMediaPath($owner) . '/' . $folder . '/' . ltrim((string)$media->url, '/');
 		try { DEEC_Emailattachment::checkPath($filePath); } catch (Exception $exception) { return $this->rejectManager(403); }
-		if (is_file($filePath)) {
-			unlink($filePath);
+		$adapter = $mediaModel->getAdapter();
+		$staged = null;
+		$adapter->beginTransaction();
+		try {
+			$locked = $mediaModel->setClientId($owner)->getByIdForUpdate($id);
+			if (!$locked || $locked !== $media->toArray()) throw new RuntimeException('Media changed');
+			if (!$this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type, 'delete')) throw new RuntimeException('Media access changed');
+			$references = $mediaModel->fetchAll($mediaModel->select()->where('clientid = ?', $owner)->where('module = ?', $media->module)->where('controller = ?', $media->controller)->where('type = ?', $media->type)->where('url = ?', $media->url)->where('deleted = ?', 0)->forUpdate());
+			if (count($references) === 1 && is_file($filePath)) {
+				$staged = dirname($filePath) . '/.deleting-' . $id . '-' . bin2hex(random_bytes(16));
+				if (!@rename($filePath, $staged)) throw new RuntimeException('Media could not be staged');
+			}
+			$mediaModel->deleteMedia($id);
+			$this->reorderMedia($mediaModel, $locked);
+			$adapter->commit();
+		} catch (Throwable $exception) {
+			try { $adapter->rollBack(); } catch (Throwable $rollback) { error_log('Media rollback failed'); }
+			// Restore without replacing a path created by another writer.
+			if ($staged && is_file($staged) && (!@link($staged, $filePath) || !@unlink($staged))) error_log('Media restoration failed: ' . basename($staged));
+			$this->getResponse()->setHttpResponseCode(500);
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
 		}
-
-		$mediaData = $media->toArray();
-
-		$mediaModel->deleteMedia($id);
-		$this->reorderMedia($mediaModel, $mediaData);
-
-		return $this->_helper->json([
-			'ok' => true,
-			'id' => $id,
-		]);
+		if ($staged && is_file($staged) && !@unlink($staged)) error_log('Deleted media cleanup failed');
+		return $this->_helper->json(['ok' => true, 'id' => $id]);
 	}
 
 	protected function disableView(): void
@@ -386,22 +385,22 @@ class MediaController extends DEEC_Controller_Action
 		$this->_helper->getHelper('layout')->disableLayout();
 	}
 
-	protected function getMediaFolder(string $module, string $controller, int $parentId, string $type): ?string
+	protected function getMediaFolder(string $module, string $controller, int $parentId, string $type, string $action = 'edit'): ?string
 	{
 		if ($module === 'shops' && in_array($controller, ['category', 'slide'], true) && !empty($this->_user['admin'])) {
 			$class = 'Admin_Model_DbTable_' . ucfirst($controller);
 			if (!(new $class())->getById($parentId)) return null;
 			return $type === 'image' ? $controller : ($controller === 'category' && $type === 'download' ? 'download' : null);
 		}
-		if ($module === 'items' && $controller === 'item' && (new Contacts_Model_DbTable_Emailattachment())->getParentContext($parentId, $module, $controller, 'edit')) {
+		if ($module === 'items' && $controller === 'item' && (new Contacts_Model_DbTable_Emailattachment())->getParentContext($parentId, $module, $controller, $action)) {
 			return $type === 'image' ? 'images' : ($type === 'file' ? 'downloads' : null);
 		}
 		return null;
 	}
 
-	protected function buildClientMediaPath(): string
+	protected function buildClientMediaPath(?int $clientId = null): string
 	{
-		$clientId = (int)$this->view->client['id'];
+		$clientId = $clientId ?? (int)$this->view->client['id'];
 		$client = (string)$clientId;
 
 		$dir1 = substr($client, 0, 1);

@@ -219,35 +219,9 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 
 	public function deleteAction()
 	{
-		$this->_helper->viewRenderer->setNoRender();
-		$this->_helper->getHelper('layout')->disableLayout();
-
-		if($this->getRequest()->isPost()) {
-			$id = $this->_getParam('id', 0);
-
-			require_once(BASE_PATH.'/library/DEEC/Directory.php');
-			$Directory = new DEEC_Directory();
-			$fileUrl = $Directory->getShortUrl($this->_user['clientid']);
-			$filePath = BASE_PATH.'/files/export/'.$fileUrl.'/';
-
-			// Fetch a list of exported files
-			$exportedFiles = $this->getExportedFiles($fileUrl, $filePath);
-
-			// Check if the file exists
-			if (file_exists($filePath.$exportedFiles[$id]['name'])) {
-				// Attempt to delete the file
-				if (unlink($filePath.$exportedFiles[$id]['name'])) {
-					// If deletion is successful, add a success message
-					$this->_flashMessenger->addMessage('MESSAGES_SUCCESFULLY_DELETED');
-				} else {
-					// If deletion fails, add an error message
-					$this->_flashMessenger->addMessage('MESSAGES_CANNOT_BE_DELETED');
-				}
-			} else {
-				// If the file does not exist, add an error message
-				$this->_flashMessenger->addMessage('ADMIN_EXPORT_FILE_NOT_FOUND');
-			}
-		}
+		$this->disableView();
+		$this->getResponse()->setHttpResponseCode(403);
+		return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
 	}
 
 	// Fetch all table names from the database

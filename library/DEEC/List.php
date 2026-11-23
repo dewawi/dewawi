@@ -1054,6 +1054,8 @@ class DEEC_List
 		foreach ($elements as $element) {
 			$name = isset($element['name']) ? (string)$element['name'] : '';
 
+			if ($name === 'delete' && DEEC_Permission::isDocument($this->getModule(), $this->getController()) && $this->isReadonly($item)) continue;
+
 			if ($name === '') {
 				continue;
 			}
@@ -1069,8 +1071,6 @@ class DEEC_List
 			}
 
 			if ($toolbarInline && method_exists($toolbarInline, 'renderElement')) {
-				$button = (string)$toolbarInline->renderElement($name);
-
 				$attrs = [
 					'data-action' => $name,
 					'data-id' => $this->getFieldValue($item, $element['id_field'] ?? $column['id_field'] ?? 'id'),
@@ -1078,12 +1078,11 @@ class DEEC_List
 					'data-controller' => $this->getFieldValue($item, $element['controller_field'] ?? $column['controller_field'] ?? '', $this->getController()),
 				];
 
-				$button = preg_replace(
-					'/<button\b/',
-					'<button' . $this->renderAttributes($attrs),
-					$button,
-					1
-				);
+				if (method_exists($toolbarInline, 'renderElementWithAttribs')) {
+					$button = (string)$toolbarInline->renderElementWithAttribs($name, $attrs);
+				} else {
+					$button = preg_replace('/<button\b/', '<button' . $this->renderAttributes($attrs), (string)$toolbarInline->renderElement($name), 1);
+				}
 
 				$html[] = $button;
 			}

@@ -20,6 +20,7 @@ function toolbarContext(string $module, string $controller, string $action, arra
 {
 	global $root, $adapter;
 	$adapter->permissions = [['id' => 1, 'userid' => 42, 'clientid' => 70, 'deleted' => 0, 'contacts' => json_encode(['contact' => $rights]), 'items' => json_encode(['item' => $rights])]];
+	if ($module === 'tasks') $adapter->permissions[0]['tasks'] = json_encode(['task' => $rights]);
 	if ($module === 'processes') $adapter->permissions[0]['processes'] = json_encode(['process' => $rights]);
 	if ($module === 'items' && $controller === 'pricerule') $adapter->permissions[0]['items'] = json_encode(['item' => $rights, 'pricerule' => $rights]);
 	if ($module === 'statistics') $adapter->permissions[0]['statistics'] = json_encode(['customer' => $rights, 'quote' => $rights, 'turnover' => $rights]);

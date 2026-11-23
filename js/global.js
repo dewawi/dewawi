@@ -1703,7 +1703,7 @@ function positionArea(parent, type) {
 function requestPositionAction(name, parent, type, requests, button, failureKey, scrollTo) {
 	if (!requests.length) return;
 	var $area = positionArea(parent, type), $queue = $area.length ? $area.first() : $(document);
-	var complete = beginActionRequest(name, module, parent + '/' + type + '/' + id, requests.map(function (request) { return request.key; }), $(button));
+	var complete = beginActionRequest(name, module, parent + '/' + type + '/' + id, requests.map(function (request) { return request.key; }), $(button), /delete$/.test(name) ? Dewawi.message('MESSAGES_DELETE_CONFIRM') : undefined);
 	if (!complete) return;
 	var queueName = 'dw-positions-' + parent + '-' + type + '-' + id;
 	$queue.queue(queueName, function (next) {
@@ -1929,25 +1929,8 @@ function addPriceRule(parent, type, positionId) {
 	});
 }
 
-function deletePriceRule(parent, type, priceRuleId) {
-	$.ajax({
-		type: 'POST',
-		url: Dewawi.url('items', 'pricerulepos', 'delete', priceRuleId),
-		dataType: 'json',
-		cache: false,
-		success: function(response) {
-			if (!response || response.ok !== true) {
-				pushMessages([
-					response && response.message
-						? response.message
-						: 'Preisregel konnte nicht gelöscht werden.'
-				]);
-				return;
-			}
-
-			applySaveResponse(response, parent, type, window.pageYOffset);
-		}
-	});
+function deletePriceRule(parent, type, priceRuleId, button) {
+	return requestPositionAction('pricerule-delete', parent, type, [{key: priceRuleId, url: Dewawi.url('items', 'pricerulepos', 'delete', priceRuleId)}], button, 'MESSAGES_POSITION_DELETE_FAILED');
 }
 
 //Get Email Messages
@@ -3966,34 +3949,21 @@ function markFieldSaved($field) {
 		},
 
 		deleteMedia: function (selection, $button) {
-			if (!confirm(Dewawi.message('MESSAGES_DELETE_CONFIRM'))) {
-				return;
-			}
-
-			var $image = $button.closest('.image');
-			var url = $button.data('url');
-
-			if (!url) {
-				pushMessages([Dewawi.message('MESSAGES_CANNOT_BE_DELETED')]);
-				return;
-			}
-
-			$.ajax({
-				url: url,
-				type: 'POST',
-				dataType: 'json',
-				cache: false,
+			var $image = $button.closest('.image'), url = $button.data('url');
+			if (!url) { pushMessages([Dewawi.message('MESSAGES_CANNOT_BE_DELETED')]); return; }
+			var complete = beginActionRequest('media-delete', selection.module || module, selection.controller || controller, selection.ids, $button, Dewawi.message('MESSAGES_DELETE_CONFIRM'));
+			if (!complete) return;
+			return $.ajax({
+				url: url, type: 'POST', dataType: 'json', cache: false, timeout: 120000,
 				success: function (response) {
-					if (!response || response.ok === false) {
-						pushMessages([response && response.message ? response.message : Dewawi.message('MESSAGES_CANNOT_BE_DELETED')]);
-						return;
+					if (!response || response.ok !== true || String(response.id) !== String(selection.ids[0])) {
+						showActionRequestError(response, 'MESSAGES_CANNOT_BE_DELETED'); return;
 					}
-
 					$image.remove();
+					pushMessages([Dewawi.message('MESSAGES_SUCCESFULLY_DELETED')], 'success', '#messages');
 				},
-				error: function () {
-					pushMessages([Dewawi.message('MESSAGES_CANNOT_BE_DELETED')]);
-				}
+				error: function (xhr) { showActionRequestError(xhr.responseJSON, 'MESSAGES_CANNOT_BE_DELETED'); },
+				complete: complete
 			});
 		},
 

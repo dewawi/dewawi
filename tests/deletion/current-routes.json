@@ -2,16 +2,16 @@
     "counts": {
         "routes": 90,
         "methods": 190,
-        "mutation_candidates": 169,
+        "mutation_candidates": 170,
         "button_candidates": 276
     },
     "families": {
-        "blocked": 10,
+        "blocked": 11,
         "group": 4,
         "pipeline": 49,
         "position": 6,
         "price": 1,
-        "special": 4,
+        "special": 3,
         "unregistered": 16
     },
     "routes": [
@@ -104,7 +104,7 @@
                 "beforeDelete": "DEEC_Controller_Action",
                 "afterDelete": "DEEC_Controller_Action"
             },
-            "family": "special"
+            "family": "blocked"
         },
         {
             "route": "admin/footer/delete",
@@ -485,7 +485,7 @@
             "class": "Contacts_AttachmentController",
             "file": "application/modules/contacts/controllers/AttachmentController.php",
             "implementation": "Contacts_AttachmentController",
-            "line": 246,
+            "line": 248,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -622,7 +622,7 @@
             "class": "MediaController",
             "file": "application/controllers/MediaController.php",
             "implementation": "MediaController",
-            "line": 329,
+            "line": 330,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",

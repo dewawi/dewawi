@@ -43,7 +43,7 @@ class Application_Model_DbTable_Media extends DEEC_Model_DbTable_Entity
 			->where('parentid = ?', (int)$parentid)
 			->where('module = ?', $module)
 			->where('controller = ?', $controller)
-			->where('clientid = ?', $this->_client['id'])
+			->where('clientid = ?', $this->getClientId())
 			->where('deleted = ?', 0)
 			->order('ordering ASC')
 			->order('id ASC');
@@ -57,7 +57,7 @@ class Application_Model_DbTable_Media extends DEEC_Model_DbTable_Entity
 			->where('module = ?', $module)
 			->where('controller = ?', $controller)
 			->where('parentid = ?', $parentId)
-			->where('clientid = ?', $this->_client['id'])
+			->where('clientid = ?', $this->getClientId())
 			->where('deleted = ?', 0)
 			->order('ordering ASC');
 
@@ -76,7 +76,7 @@ class Application_Model_DbTable_Media extends DEEC_Model_DbTable_Entity
 			->where('controller = ?', $controller)
 			->where('parentid = ?', $parentId)
 			->where('type = ?', $type)
-			->where('clientid = ?', $this->_client['id'])
+			->where('clientid = ?', $this->getClientId())
 			->where('deleted = ?', 0);
 
 		$row = $this->fetchRow($select);
