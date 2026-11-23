@@ -85,6 +85,11 @@ class Items_Service_CsvImport
 		return 'itematr-import:'.sha1($adapter->fetchOne('SELECT DATABASE()').':'.$clientId);
 	}
 
+	public static function requireTransaction($adapter): void
+	{
+		if(!$adapter->getConnection()->inTransaction()) throw new RuntimeException('Import writes require a transaction');
+	}
+
 	public static function columns($adapter, string $table): array
 	{
 		return $adapter->fetchAssoc('SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table]);
