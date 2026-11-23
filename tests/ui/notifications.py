@@ -32,6 +32,7 @@ catalogs = {}
 for locale in ['de_DE', 'en_US']:
     result = subprocess.run(['php', '-r', 'echo json_encode(array_replace(require $argv[1], require $argv[2], require $argv[3]));', str(root / 'languages' / locale / 'default/messages.php'), str(root / 'languages' / locale / 'default/document.php'), str(root / 'languages' / locale / 'sales/invoice.php')], check=True, capture_output=True, text=True)
     catalogs[locale] = json.loads(result.stdout)
+targets = subprocess.run(['php', '-r', "set_include_path($argv[1] . '/library' . PATH_SEPARATOR . get_include_path()); require 'Zend/Loader/Autoloader.php'; Zend_Loader_Autoloader::getInstance()->registerNamespace('DEEC_'); echo json_encode(DEEC_Controller_Action::getDeleteTargets());", str(root)], check=True, capture_output=True, text=True)
 # Render the real shared composer partial so this fixture catches attachment-default regressions.
 email_composer = subprocess.run(['php', '-r', r'''
 set_include_path($argv[1] . '/library' . PATH_SEPARATOR . get_include_path());
@@ -81,6 +82,7 @@ editor_script = '\n'.join(re.findall(r'<script[^>]*>(.*?)</script>', editor.stdo
 html = Path(__file__).with_suffix('.html').read_text().replace('__ROOT__', root.as_uri())
 html = html.replace('<!-- productive email composer -->', email_composer.stdout)
 html = html.replace('/* editor helper */', editor_script)
+html = html.replace('/* delete targets */', 'var dwDeleteTargets = ' + targets.stdout + ';')
 html = html.replace('/* translations */', 'var catalogs = ' + json.dumps(catalogs) + ';')
 with tempfile.TemporaryDirectory(prefix='dewawi-notifications-ui-') as directory:
     # Record hard reloads in the fixture instead of navigating away from its assertions.

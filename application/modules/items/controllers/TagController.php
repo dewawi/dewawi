@@ -1,6 +1,6 @@
 <?php
 
-class Items_TagController extends Zend_Controller_Action
+class Items_TagController extends DEEC_Controller_MultiEntityAction
 {
 	protected $_date = null;
 
@@ -15,6 +15,7 @@ class Items_TagController extends Zend_Controller_Action
 
 	public function init()
 	{
+		if (!in_array($this->getRequest()->getActionName(), ['index', 'add', 'edit', 'delete'], true)) throw new Zend_Controller_Action_Exception('Not found', 404);
 		$params = $this->_getAllParams();
 
 		$this->_date = date('Y-m-d H:i:s');
@@ -163,27 +164,14 @@ class Items_TagController extends Zend_Controller_Action
 		return $this->_helper->json(['ok' => true] + $data);
 	}
 
-	public function deleteAction()
+	protected function getDb(): DEEC_Model_DbTable_Entity
 	{
-		$this->_helper->viewRenderer->setNoRender();
-		$this->_helper->getHelper('layout')->disableLayout();
+		return new Application_Model_DbTable_Tagentity();
+	}
 
-		if($this->getRequest()->isPost()) {
-			$id = filter_var($this->_getParam('id', 0), FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)));
-			if($id === false) {
-				$this->getResponse()->setHttpResponseCode(400);
-				return $this->_helper->json(array('ok' => false, 'message' => 'invalid_request'));
-			}
-
-			if(!$this->getItemTagEntity($id)) {
-				$this->getResponse()->setHttpResponseCode(404);
-				return $this->_helper->json(array('ok' => false, 'message' => 'not_found'));
-			}
-
-			$tagEntityDb = new Application_Model_DbTable_Tagentity();
-			$tagEntityDb->deleteTagEntity($id);
-		}
-		//$this->_flashMessenger->addMessage('MESSAGES_SUCCESFULLY_DELETED');
+	protected function canDeleteRow(array $row): bool
+	{
+		return $row['module'] === 'items' && $row['controller'] === 'item' && parent::canDeleteRow($row);
 	}
 
 	protected function getItemTagEntity(int $id): ?array

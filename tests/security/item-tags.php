@@ -33,6 +33,10 @@ function check(bool $condition, string $message): void
 class TagTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
 {
     public static int $lastId = 100;
+    private ?array $snapshot = null;
+    public function beginTransaction() { $this->snapshot = [Zend_Db_Table_Abstract::$rows, Zend_Db_Table_Abstract::$writes]; return $this; }
+    public function commit() { $this->snapshot = null; return $this; }
+    public function rollBack() { [Zend_Db_Table_Abstract::$rows, Zend_Db_Table_Abstract::$writes] = $this->snapshot; $this->snapshot = null; return $this; }
     protected function _connect() {}
     public function query($sql, $bind = []) { throw new RuntimeException('Database access is forbidden in this test'); }
     protected function _quote($value) { return Zend_Db_Adapter_Abstract::_quote($value); }
@@ -86,6 +90,7 @@ class Zend_Db_Table_Abstract
                         if ($condition === '(' . $this->getAdapter()->quoteInto($column . ' = ?', $value) . ')') $matched = true;
                     }
                 }
+                if (preg_match('/^\(id IN \(([^)]+)\)\)$/', $condition, $in)) $matched = in_array((int)$row['id'], array_map('intval', explode(',', str_replace("'", '', $in[1]))), true);
                 if (!$matched) continue 2;
             }
             if ($this->_name === 'tagentity') {
@@ -123,6 +128,7 @@ class Application_Model_DbTable_Permission
 }
 
 require_once $root . '/application/plugins/Acl.php';
+require_once $root . '/application/controllers/helpers/Access.php';
 require_once $root . '/application/modules/items/controllers/TagController.php';
 
 class TagTestView extends Zend_View
@@ -137,7 +143,7 @@ class TagTestView extends Zend_View
 
 class TagTestController extends Items_TagController
 {
-    public function init() { $this->view = new TagTestView(); }
+    public function init() { $this->view = new TagTestView(); $this->_user = Zend_Registry::get('User'); $this->_flashMessenger = $this->_helper->FlashMessenger; }
 }
 
 class TagTestFlashMessenger extends Zend_Controller_Action_Helper_Abstract
@@ -154,6 +160,7 @@ Zend_Auth::getInstance()->getStorage()->write(['id'=>42]);
 Zend_Controller_Front::getInstance()->addControllerDirectory($root . '/application/modules/items/controllers', 'items');
 Zend_Layout::startMvc();
 Zend_Controller_Action_HelperBroker::addHelper(new TagTestFlashMessenger());
+Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Access());
 Zend_Controller_Action_HelperBroker::getStaticHelper('json')->suppressExit = true;
 
 function fixtures(): void
@@ -300,7 +307,9 @@ Zend_Registry::set('User', ['id'=>42, 'admin'=>0, 'clientid'=>7]);
 Zend_Registry::set('Client', ['id'=>7, 'parentid'=>0]);
 Application_Model_DbTable_Permission::$permissions = ['add', 'edit', 'delete'];
 foreach (['edit', 'delete'] as $action) {
-    foreach ([0, -1, '31 OR 1=1', ['31'], '1.1', '999999999999999999999999'] as $id) {
+    $invalidIds = [0, -1, '31 OR 1=1', '1.1', '999999999999999999999999'];
+    if ($action === 'edit') $invalidIds[] = ['31'];
+    foreach ($invalidIds as $id) {
         fixtures();
         [$status] = requestTag($action, ['tag' => 'New tag'], $id);
         check($status === 400 && !Zend_Db_Table_Abstract::$writes, 'Invalid assignment ID accepted: ' . $action);
@@ -317,8 +326,9 @@ foreach (['edit', 'delete'] as $action) {
         ] as $rowId => $changes) {
             Zend_Db_Table_Abstract::$rows['tagentity'][$rowId] = array_replace(Zend_Db_Table_Abstract::$rows['tagentity'][31], ['id' => $rowId], $changes);
         }
-        [$status] = requestTag($action, ['tag' => 'New tag'], $id);
-        check($status === 404 && !Zend_Db_Table_Abstract::$writes, 'Inaccessible assignment or item accepted: ' . $action);
+        [$status, $body] = requestTag($action, ['tag' => 'New tag'], $id);
+        $result = json_decode($body, true);
+        check(($action === 'edit' ? $status === 404 : $status === 200 && !$result['ok'] && $result['deletedIds'] === [] && $result['blockedIds'] === [$id]) && !Zend_Db_Table_Abstract::$writes, 'Inaccessible assignment or item accepted: ' . $action);
         $checks++;
     }
 

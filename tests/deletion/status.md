@@ -1,6 +1,6 @@
 # Migrationsstatus pro Route
 
-Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur und `DEEC_Controller_Action::getDeleteTargets()`. Stand 23.11.2026. **Keine vollständige fachliche oder dynamische Gesamtabnahme.** 48 Ziele verwenden die Pipeline, davon vollständig fachlich gesperrte Lieferscheine und derzeit mangels verlässlicher Ausschlussnachweise gesperrte Anfragen, 44 mit positiven Tests gegen structure.sql und zwei (Tasks/Campaigns) im unveränderten Schema absichtlich gesperrt. Bei diesen beiden wurden ausdrücklich konfigurierte Berechtigungen ausschließlich in isolierten In-Memory-Fixtures positiv geprüft; das autorisiert keine neuen Permission-Spalten.
+Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur und `DEEC_Controller_Action::getDeleteTargets()`. Stand 23.11.2026. **Keine vollständige fachliche oder dynamische Gesamtabnahme.** 49 Ziele verwenden die Pipeline, davon vollständig fachlich gesperrte Lieferscheine und derzeit mangels verlässlicher Ausschlussnachweise gesperrte Anfragen, 45 mit positiven Tests gegen structure.sql und zwei (Tasks/Campaigns) im unveränderten Schema absichtlich gesperrt. Bei diesen beiden wurden ausdrücklich konfigurierte Berechtigungen ausschließlich in isolierten In-Memory-Fixtures positiv geprüft; das autorisiert keine neuen Permission-Spalten.
 
 | Route | Aktueller Zustand | Nachweis / Restbedarf |
 |---|---|---|
@@ -68,7 +68,7 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 | `items/pricerulepos/delete` | Spezialablauf mit Berechnung erhalten; eigene ACL und zusätzliche Tasks-/Campaigns-Löschrechte | module-permissions, calculation, document-edits; vollständige SQL-/UI-Abnahme aller Preisregelkontexte offen |
 | `items/stock/delete` | Nicht als UI-Ziel migriert | Geerbte Action ohne passendes Standardmodell, mit Init-/ACL-Sperre oder ohne nachgewiesenen Deletebutton; siehe Ausgangsmatrix. Kein fehlendes Modell erfunden |
 | `items/stockplanning/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
-| `items/tag/delete` | Bestehende eigene Single-ID-Action erhalten; generischer Trash-Aufruf weiterhin nicht unterstützt | item-tags (80) grün; neuer Batch-/Antwortvertrag und vollständiger MultiForm-Ersatz offen |
+| `items/tag/delete` | Gemeinsame Action über MultiEntity; UI direkt; Trash leitet weiter | item-tags.php 119 gezielte Assertions; bestehende Tag-Sicherheitssuite und positive SQL-Direkt-/Kompatibilitätstests; Parent/Context, Reorder und Fehler-Rollback belegt |
 | `items/variant/delete` | Nicht als UI-Ziel migriert | Geerbte Action ohne passendes Standardmodell, mit Init-/ACL-Sperre oder ohne nachgewiesenen Deletebutton; siehe Ausgangsmatrix. Kein fehlendes Modell erfunden |
 | `processes/position/delete` | Spezialablauf erhalten; eigene Löschberechtigung, strikte IDs und Parentvergleich unter Lock ergänzt | calculation, document-edits, module-permissions; keine vollständige Browser-/SQL-Abnahme jeder Positionstypkombination |
 | `processes/positionset/delete` | Spezialablauf erhalten; eigene ACL, strikte ID und Parent/Setlock; Items jetzt eine atomare Transaktion | calculation in sales/purchases/processes; echte atr/opt-SQL-Fehler/Rollback und Reorder |
@@ -99,7 +99,7 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 
 | Kategorie | Routen |
 |---|---|
-| pipeline | 48 |
+| pipeline | 49 |
 | unmigrated | 16 |
 | special | 4 |
 | position | 6 |
@@ -107,7 +107,7 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 | blocked | 3 |
 | group | 4 |
 | price | 1 |
-| tag | 1 |
+| tag | 0 |
 
 Trash besitzt zusätzlich zur Weiterleitung nur noch **drei ausdrücklich zugelassene Altziele**: admin/client, admin/config und admin/module. Alle anderen nicht migrierten dynamischen Modellnamen werden abgelehnt; insbesondere sales/quotepos und tasks/taskpos können keine Parent-/Belegsperren umgehen. Die drei fehlerhaften Artikelziele erhalten HTTP 403. Die Listen sind keine Rechtefreigaben: Route-ACL und Objektscope bleiben erforderlich.
 

@@ -159,6 +159,7 @@ require_once $root . '/application/controllers/TrashController.php';
 $targets = DEEC_Controller_Action::getDeleteTargets();
 foreach ($targets as $module => $names) foreach ($names as $name) {
 	if (in_array($module, ['tasks', 'campaigns'], true) || in_array($name, ['deliveryorder', 'inquiry'], true)) continue;
+	$targetId = $module === 'items' && $name === 'tag' ? 2100 : 2000;
 	$class = ($module === 'default' ? '' : ucfirst($module) . '_') . ucfirst($name) . 'Controller';
 	$file = $root . '/application/' . ($module === 'default' ? '' : 'modules/' . $module . '/') . 'controllers/' . ucfirst($name) . 'Controller.php';
 	require_once $file;
@@ -167,34 +168,57 @@ foreach ($targets as $module => $names) foreach ($names as $name) {
 	$method = new ReflectionMethod($class, 'deleteAction');
 	cascadeCheck($method->getDeclaringClass()->getName() === DEEC_Controller_Action::class, 'Migrated route bypasses the common pipeline: ' . $module . '/' . $name);
 	$modelClass = $module === 'admin' && $name === 'pageblock' ? Application_Model_DbTable_Pageblock::class : DEEC_Util::dbTableClassFromModuleController($module, $name);
+	if ($module === 'items' && $name === 'tag') $modelClass = Application_Model_DbTable_Tagentity::class;
 	$model = new $modelClass();
 	$table = $model->info(Zend_Db_Table_Abstract::NAME);
 	$data = [];
 	if ($module === 'contacts' && $name !== 'contact' || $module === 'default') $data = ['parentid' => 40, 'module' => 'contacts', 'controller' => 'contact'];
 	if ($name === 'tag' && $module === 'contacts') $data = ['entityid' => 40, 'tagid' => 1, 'module' => 'contacts', 'controller' => 'contact'];
+	if ($module === 'items' && $name === 'tag') $data = ['entityid' => 12, 'tagid' => 1, 'module' => 'items', 'controller' => 'item'];
 	if ($name === 'pageblock') $data = ['pageid' => 2001, 'type' => 'text'];
 	if ($name === 'uom') $data = ['default' => 0];
 	if ($name === 'user') $data = ['username' => 'target-pipeline'];
 	if (in_array($name, ['ledger', 'stockplanning'], true)) $data = ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 1, 'type' => $name === 'ledger' ? 'inflow' : 'incoming'];
 	if ($name === 'ledger') $data += ['reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00'];
 	if ($name === 'stockplanning') $data += ['status' => 'draft', 'fulfilled' => 0];
-	if ($name === 'itemlist') $db->update('item', ['deleted' => 0], ['id = ?' => 2000]);
-	fixtureRow($table, 2000, $data);
-	$result = cascadeDelete($module, $name, [2000], $testClass);
-	cascadeCheck($result['deletedIds'] === [2000] && deleted($table, 2000) === 1, 'Migrated direct target failed: ' . $module . '/' . $name);
-	$db->update($table, ['deleted' => 0], ['id = ?' => 2000]);
+	if ($name === 'itemlist') $db->update('item', ['deleted' => 0], ['id = ?' => $targetId]);
+	fixtureRow($table, $targetId, $data);
+	$result = cascadeDelete($module, $name, [$targetId], $testClass);
+	cascadeCheck($result['deletedIds'] === [$targetId] && deleted($table, $targetId) === 1, 'Migrated direct target failed: ' . $module . '/' . $name);
+	$db->update($table, ['deleted' => 0], ['id = ?' => $targetId]);
 	$request = new CascadeRequest();
 	$request->setModuleName('default')->setControllerName('trash')->setActionName('add');
-	$request->body = json_encode(['module' => $module, 'controller' => $name, 'id' => [2000]]);
+	$request->body = json_encode(['module' => $module, 'controller' => $name, 'id' => [$targetId]]);
 	$response = new Zend_Controller_Response_Http();
 	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
 	(new TrashController($request, $response))->addAction();
 	cascadeCheck($request->getModuleName() === $module && $request->getControllerName() === $name && $request->getActionName() === 'delete', 'Compatibility route did not forward to its authorized target');
 	(new $testClass($request, $response))->deleteAction();
 	$result = json_decode($response->getBody(), true, 512, JSON_THROW_ON_ERROR);
-	cascadeCheck($result['deletedIds'] === [2000] && deleted($table, 2000) === 1, 'Compatibility route lost the shared pipeline result');
-	if ($name === 'itemlist') cascadeCheck(deleted('item', 2000) === 0, 'Item-list deletion changed an unrelated item');
+	cascadeCheck($result['deletedIds'] === [$targetId] && deleted($table, $targetId) === 1, 'Compatibility route lost the shared pipeline result');
+	if ($name === 'itemlist') cascadeCheck(deleted('item', $targetId) === 0, 'Item-list deletion changed an unrelated item');
 }
+class CascadeItemTagController extends Items_TagController
+{
+	use CascadeInit;
+	protected function afterDelete(int $id, array $row): void { $this->getDb()->getAdapter()->insert('itemtageffect', ['recordid' => $id]); }
+}
+$db->query('CREATE TABLE itemtageffect (id INT AUTO_INCREMENT PRIMARY KEY, recordid INT NOT NULL) ENGINE=InnoDB');
+fixtureRow('item', 99, ['clientid' => 99, 'sku' => 'foreign']);
+foreach ([2101 => [], 2102 => ['module' => 'contacts', 'controller' => 'contact'], 2103 => ['ordering' => 9], 2104 => ['clientid' => 99], 2105 => ['entityid' => 99], 2106 => ['ordering' => 20], 2107 => ['entityid' => 40, 'ordering' => 99]] as $id => $data) fixtureRow('tagentity', $id, $data + ['module' => 'items', 'controller' => 'item', 'entityid' => 12, 'tagid' => 1, 'ordering' => 4]);
+$catalogBefore = $db->fetchAll('SELECT * FROM tag ORDER BY id');
+$result = cascadeDelete('items', 'tag', [2101, 2102, 2104, 2105, 2999], CascadeItemTagController::class);
+cascadeCheck($result['deletedIds'] === [2101] && $result['blockedIds'] === [2102, 2104, 2105, 2999], 'Item tag mixed SQL selection bypassed parent/context/tenant checks');
+cascadeCheck((int)$db->fetchOne('SELECT COUNT(*) FROM itemtageffect') === 1 && $catalogBefore === $db->fetchAll('SELECT * FROM tag ORDER BY id'), 'Item tag hook count or tag catalog changed');
+cascadeCheck((int)$db->fetchOne('SELECT ordering FROM tagentity WHERE id = 2103') === 1 && (int)$db->fetchOne('SELECT ordering FROM tagentity WHERE id = 2106') === 2 && (int)$db->fetchOne('SELECT ordering FROM tagentity WHERE id = 2107') === 99, 'Item tag reorder escaped its item context');
+foreach ([2102, 2104, 2105] as $id) cascadeCheck(deleted('tagentity', $id) === 0, 'Blocked item tag SQL row changed');
+cascadeDelete('items', 'tag', [2101], CascadeItemTagController::class);
+cascadeCheck((int)$db->fetchOne('SELECT COUNT(*) FROM itemtageffect') === 1, 'Repeated item tag deletion duplicated a hook');
+$db->query("CREATE TRIGGER reject_item_tag BEFORE UPDATE ON tagentity FOR EACH ROW BEGIN IF NEW.id = 2103 AND NEW.deleted = 1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Injected item tag failure'; END IF; END");
+$tagSnapshot = $db->fetchAll('SELECT * FROM tagentity ORDER BY id');
+$result = cascadeDelete('items', 'tag', [2106, 2103], CascadeItemTagController::class);
+cascadeCheck(!$result['ok'] && $result['deletedIds'] === [] && $tagSnapshot === $db->fetchAll('SELECT * FROM tagentity ORDER BY id') && (int)$db->fetchOne('SELECT COUNT(*) FROM itemtageffect') === 1, 'Item tag SQL failure did not roll back deletion, ordering and hooks');
+$db->query('DROP TRIGGER reject_item_tag');
 require_once $root . '/application/modules/items/controllers/PositionsetController.php';
 require_once $root . '/application/modules/items/controllers/helpers/OrderingSet.php';
 Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_OrderingSet());

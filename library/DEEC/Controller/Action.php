@@ -805,7 +805,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 		return [
 			'default' => ['comment'],
 			'contacts' => ['contact', 'inquiry', 'address', 'phone', 'email', 'internet', 'bankaccount', 'contactperson', 'tag'],
-			'items' => ['item', 'itemlist', 'ledger', 'stockplanning', 'pricerule'],
+			'items' => ['item', 'tag', 'itemlist', 'ledger', 'stockplanning', 'pricerule'],
 			'sales' => ['quote', 'salesorder', 'deliveryorder', 'invoice', 'creditnote', 'reminder'],
 			'purchases' => ['quoterequest', 'purchaseorder'],
 			'processes' => ['process'],

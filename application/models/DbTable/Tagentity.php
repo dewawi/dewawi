@@ -4,6 +4,7 @@ class Application_Model_DbTable_Tagentity extends DEEC_Model_DbTable_Entity
 {
 
 	protected $_name = 'tagentity';
+	protected string $parentField = 'entityid';
 
 	protected $_date = null;
 
@@ -16,6 +17,11 @@ class Application_Model_DbTable_Tagentity extends DEEC_Model_DbTable_Entity
 		$this->_date = date('Y-m-d H:i:s');
 		$this->_user = Zend_Registry::get('User');
 		$this->_client = Zend_Registry::get('Client');
+	}
+
+	public function hasChildren(int $id, array $row = []): bool
+	{
+		return false;
 	}
 
 	public function getTagEntities($module, $controller, $id)
