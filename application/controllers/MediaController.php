@@ -83,6 +83,10 @@ class MediaController extends DEEC_Controller_Action
 			if (!is_string($name) || !DEEC_Directory::validStoredUpload($name, (string)($_FILES['files']['tmp_name'][$key] ?? '')) || !is_string($_POST['fldr'] ?? null) || !$this->isManagerPath($base, $folder, rtrim($_POST['fldr'], '/') . '/' . $name, 'edit')) return $this->rejectManager(403);
 		}
 		if (!empty($managerSession->clipboard['path']) && !$this->isManagerPath($base, $folder, $managerSession->clipboard['path'])) unset($managerSession->clipboard, $managerSession->clipboard_action);
+		if ($script === 'execute' && $action === 'paste_clipboard' && !empty($managerSession->clipboard['path'])
+			&& (!is_string($_POST['path'] ?? null) || !$this->isManagerPath($base, $folder, rtrim($_POST['path'], '/') . '/' . basename($managerSession->clipboard['path']), 'edit'))) return $this->rejectManager(403);
+		if ($manager === 'FileManager' && $script === 'ajax_calls' && $action === 'extract' && str_starts_with($folder, 'items/')
+			&& (!is_string($_POST['path'] ?? null) || !$this->canExtractManagerArchive($base, $folder, $_POST['path']))) return $this->rejectManager(403);
 		$directories = $script === 'execute' && in_array($action, ['delete_files', 'delete_folder', 'rename_folder', 'chmod'], true) ? array_merge((array)($_POST['path'] ?? []), (array)($_POST['paths'] ?? [])) : [];
 		if ($script === 'execute' && $action === 'paste_clipboard' && !empty($managerSession->clipboard['path'])) $directories[] = $managerSession->clipboard['path'];
 		foreach ($directories as $path) {
@@ -161,6 +165,7 @@ class MediaController extends DEEC_Controller_Action
 		$path = rawurldecode($path);
 		if (strpbrk($path, "\\\0") !== false || str_starts_with($path, '/') || preg_match('~(?:^|/)\.{1,2}(?:/|$)~', $path)) return false;
 		if ($folder !== '' && $path !== $folder && !str_starts_with($path, $folder . '/')) return false;
+		if ($action !== 'view' && $base === BASE_PATH . '/files/' && preg_match('~^items/[0-9]/[0-9]/[1-9][0-9]*/[0-9]/[0-9]/[1-9][0-9]*/technical(?:/|$)~D', $path)) return false;
 		$target = $base . $path;
 		try { DEEC_Emailattachment::checkPath(rtrim($target, '/')); } catch (Exception $exception) { return false; }
 		if ($base === BASE_PATH . '/files/' && !is_dir($target) && preg_match('~^(contacts|items)/~', $path)
@@ -169,6 +174,29 @@ class MediaController extends DEEC_Controller_Action
 		$real = realpath($target);
 		$root = realpath($base . $folder);
 		return $real !== false && $root !== false && ($real === $root || str_starts_with($real, rtrim($root, '/') . '/'));
+	}
+
+	protected function canExtractManagerArchive(string $base, string $folder, string $path): bool
+	{
+		if(!$this->isManagerPath($base, $folder, $path, 'edit') || !is_file($base.$path)) return false;
+		$parent = dirname($path).'/'; $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+		try {
+			if($extension === 'zip') {
+				$zip = new ZipArchive();
+				if($zip->open($base.$path, ZipArchive::RDONLY) !== true) return false;
+				try {
+					if($zip->numFiles > 1000) return false;
+					for($i = 0; $i < $zip->numFiles; $i++) if(!$this->isManagerPath($base, $folder, $parent.$zip->getNameIndex($i), 'edit')) return false;
+				} finally { $zip->close(); }
+			} elseif($extension === 'tar') {
+				$archive = new PharData($base.$path); $count = 0;
+				foreach(new RecursiveIteratorIterator($archive, RecursiveIteratorIterator::SELF_FIRST) as $entry) {
+					$name = substr($entry->getPathname(), strlen('phar://'.$base.$path.'/'));
+					if(++$count > 1000 || $entry->isLink() || !$this->isManagerPath($base, $folder, $parent.$name, 'edit')) return false;
+				}
+			}
+			return true;
+		} catch(Exception $e) { return false; }
 	}
 
 	protected function getDbTableClass(): string

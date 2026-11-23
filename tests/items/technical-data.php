@@ -5,6 +5,7 @@ if(!isset($argv[1], $argv[2])) { echo "Run python3 tests/items/technical-data.py
 $work = realpath($argv[2]);
 if(!$work || !str_starts_with($work, '/tmp/dewawi-technical-test-') || $argv[1] !== $work.'/mysql.sock') throw new RuntimeException('Only disposable technical test sockets are accepted');
 $root = dirname(__DIR__, 2);
+define('BASE_PATH', $work.'/article-files');
 error_reporting(E_ALL & ~E_DEPRECATED);
 set_include_path($root.'/library'.PATH_SEPARATOR.get_include_path());
 spl_autoload_register(static function(string $class) use ($root): void {
@@ -85,6 +86,7 @@ $db->insert('shopinquiryform', ['id'=>865, 'shopid'=>120, 'clientid'=>100, 'quot
 $businessBefore=[];foreach(['item','quote','quotepos','shopinquiryform','shopinquirydata'] as $table)$businessBefore[$table]=$db->fetchAll('SELECT * FROM '.$table.' ORDER BY id');
 $service = new Items_Service_TechnicalDataset();
 $encode = static fn($v) => Items_Service_TechnicalJson::encode($v);
+if(($argv[3] ?? '') === '--article-files-only') { require __DIR__.'/technical-files-db.php'; exit; }
 if(($argv[3] ?? '') === '--inquiry-technical-only') {
 	require __DIR__.'/fixtures/thermohydraulic-polynomial.php';
 	require __DIR__.'/inquiry-technical-db.php';
@@ -367,3 +369,4 @@ require __DIR__.'/thermohydraulic-polynomial-db.php';
 require __DIR__.'/inquiry-technical-db.php';
 require __DIR__.'/inquiry-technical-review-db.php';
 require __DIR__.'/inquiry-technical-comparison-db.php';
+require __DIR__.'/technical-files-db.php';

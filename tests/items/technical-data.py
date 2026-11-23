@@ -29,7 +29,10 @@ try:
         print(result.stderr, end='')
     if result.returncode:
         raise SystemExit(result.returncode)
-    subprocess.run(['python3', str(root / 'tests/ui/inquiry-technical.py'), str(work), socket], cwd=root, check=True)
+    if '--article-files-only' not in sys.argv:
+        subprocess.run(['python3', str(root / 'tests/ui/inquiry-technical.py'), str(work), socket], cwd=root, check=True)
+    if '--inquiry-technical-only' not in sys.argv:
+        subprocess.run(['python3', str(root / 'tests/ui/item-technical.py'), str(work), socket], cwd=root, check=True)
 finally:
     if server is not None:
         server.terminate()

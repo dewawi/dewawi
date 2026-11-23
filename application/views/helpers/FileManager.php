@@ -11,6 +11,7 @@ class Zend_View_Helper_FileManager extends Zend_View_Helper_Abstract{
 		$defaultNamespace = new Zend_Session_Namespace('FileManager');
 
 		$previousFolder = $defaultNamespace->subfolder ?? '';
+		$fileOwnerId = (int)$client['id'];
 		$defaultNamespace->subfolder = 'uploads/' . (new DEEC_Directory())->getShortUrl($client['id']);
 		$defaultNamespace->fldr = '';
 		$defaultNamespace->writable = true;
@@ -75,7 +76,8 @@ class Zend_View_Helper_FileManager extends Zend_View_Helper_Abstract{
 
 		} elseif($this->view->module == 'items') {
 
-			$clientid = $client['id'];
+			$fileOwnerId = (int)($client['modules']['items'] ?? $client['id']);
+			$clientid = $fileOwnerId;
 			$dir1 = substr($clientid, 0, 1);
 			if(strlen($clientid) > 1) $dir2 = substr($clientid, 1, 1);
 			else $dir2 = '0';
@@ -108,7 +110,7 @@ class Zend_View_Helper_FileManager extends Zend_View_Helper_Abstract{
 		if ($previousFolder !== $defaultNamespace->subfolder) unset($defaultNamespace->clipboard, $defaultNamespace->clipboard_action);
 		$defaultNamespace->context = [
 			'id' => (int)$this->view->id,
-			'userid' => (int)$user['id'], 'clientid' => (int)$user['clientid'], 'ownerid' => (int)$client['id'],
+			'userid' => (int)$user['id'], 'clientid' => (int)$user['clientid'], 'ownerid' => $fileOwnerId,
 			'module' => (string)$this->view->module, 'controller' => (string)$this->view->controller, 'action' => (string)$this->view->action,
 		];
 		if (empty($defaultNamespace->csrf_token)) $defaultNamespace->csrf_token = bin2hex(random_bytes(32));

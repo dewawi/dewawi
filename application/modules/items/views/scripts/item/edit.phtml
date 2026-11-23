@@ -128,4 +128,13 @@ echo $this->FileManager();
 	]
 ]); ?>
 
+<?php $technicalPermission = new DEEC_Permission((array)$this->user); ?>
+<?php if($technicalPermission->hasPermission('items', 'item', 'view') && $technicalPermission->hasPermission('items', 'technicaldataset', 'view')): ?>
+<?php $this->headScript()->appendFile($this->baseUrl().'/js/item-technical.js'); ?>
+<section class="dw-card dw-item-technical" id="item-technical" data-technical-panel data-error="<?php echo $this->escape($this->translate('ITEMS_TECH_CONFLICT')); ?>" data-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'technical', 'id' => (int)$this->id], null, true)); ?>">
+<h2><?php echo $this->translate('ITEMS_TECH_TITLE'); ?></h2>
+<button type="button" class="dw-btn" data-technical-open><?php echo $this->translate('ITEMS_TECH_OPEN'); ?></button>
+<div data-technical-content aria-live="polite"></div>
+</section>
+<?php endif; ?>
 <?php echo $this->partial('item/shipping.phtml', ['shipping' => $this->shipping, 'id' => $this->id]); ?>

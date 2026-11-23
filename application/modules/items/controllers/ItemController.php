@@ -111,7 +111,45 @@ class Items_ItemController extends DEEC_Controller_Action
 
 	protected function shouldPrepareAttachmentDirectory(): bool
 	{
-		return $this->getRequest()->getActionName() !== 'shipping' && parent::shouldPrepareAttachmentDirectory();
+		return !in_array($this->getRequest()->getActionName(), ['shipping', 'technical'], true) && parent::shouldPrepareAttachmentDirectory();
+	}
+
+	public function technicalAction()
+	{
+		$this->disableLayout();
+		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+		$request = $this->getRequest(); $service = new Items_Service_TechnicalFiles();
+		$this->view->technical = null; $this->view->technicalPreview = null; $this->view->technicalError = null;
+		try {
+			if(!in_array($request->getMethod(), ['GET', 'POST'], true)) throw new DomainException('Method not allowed', 405);
+			$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+			if(!$id) throw new InvalidArgumentException('Invalid article');
+			$this->view->technical = $service->view($id);
+			if($request->isPost()) {
+				$post = (array)$request->getPost();
+				if(!is_string($post['csrf'] ?? null) || !hash_equals(Items_Service_TechnicalFiles::csrf(), $post['csrf'])) throw new DomainException('Invalid CSRF token', 403);
+				$action = $post['operation'] ?? '';
+				if($action === 'preview' || $action === 'create') {
+					if(!is_string($post['filename'] ?? null) || !is_string($post['type'] ?? null)) throw new InvalidArgumentException('Invalid source');
+					if($action === 'preview') $this->view->technicalPreview = $service->preview($id, $post['filename'], $post['type']);
+					else {
+						if(!is_string($post['preview_hash'] ?? null)) throw new InvalidArgumentException('Invalid preview');
+						$ref = $service->create($id, $post['filename'], $post['type'], $post['preview_hash']);
+						(new Items_Service_TechnicalDataset())->importJson($service->bundle($ref));
+					}
+				} elseif($action === 'activate') {
+					$ref = (new Items_Service_TechnicalSchema())->fileReference((object)['itemid' => $id, 'revision' => $post['revision'] ?? null, 'sha256' => $post['sha256'] ?? null]);
+					$service->activate($ref);
+				} else throw new InvalidArgumentException('Unknown technical operation');
+				$this->view->technical = $service->view($id);
+			}
+		} catch(DomainException $e) {
+			$this->getResponse()->setHttpResponseCode($e->getCode() === 405 ? 405 : 403); $this->view->technical = null; $this->view->technicalError = 'ITEMS_TECH_DENIED';
+		} catch(InvalidArgumentException $e) {
+			$this->getResponse()->setHttpResponseCode(422); $this->view->technicalError = 'ITEMS_TECH_INVALID';
+		} catch(RuntimeException|Zend_Db_Exception $e) {
+			$this->getResponse()->setHttpResponseCode(409); $this->view->technicalError = 'ITEMS_TECH_CONFLICT';
+		}
 	}
 
 	private function shippingView(int $itemId, array $values = [], array $errors = []): array

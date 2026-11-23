@@ -1,0 +1,54 @@
+<?php $t = $this->technical; $preview = $this->technicalPreview; ?>
+<?php if($this->technicalError): ?><p role="alert" class="dw-alert dw-alert--danger"><?php echo $this->translate($this->technicalError); ?></p><?php endif; ?>
+<?php if(!$t) return; ?>
+<p><?php echo $this->translate('ITEMS_TECH_NOTICE'); ?></p>
+<?php if($t['integrity_error']): ?><p role="alert"><?php echo $this->translate('ITEMS_TECH_CONFLICT'); ?></p><?php endif; ?>
+<?php $url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'technical', 'id' => $t['itemid']], null, true); ?>
+<?php if($t['canWrite']): ?>
+<form method="post" action="<?php echo $this->escape($url); ?>" data-technical-form data-autosave="false">
+<input type="hidden" name="csrf" value="<?php echo $this->escape($t['csrf']); ?>">
+<input type="hidden" name="operation" value="preview">
+<label><?php echo $this->translate('ITEMS_TECH_SOURCE'); ?> <select name="filename" required>
+<option value=""><?php echo $this->translate('ITEMS_TECH_CHOOSE'); ?></option>
+<?php foreach($t['sources'] as $filename): ?><option value="<?php echo $this->escape($filename); ?>"><?php echo $this->escape($filename); ?></option><?php endforeach; ?>
+</select></label>
+<label><?php echo $this->translate('ITEMS_TECH_TYPE'); ?> <select name="type">
+<?php foreach(Items_Service_TechnicalSchema::TYPES as $type): ?><option value="<?php echo $this->escape($type); ?>"><?php echo $this->escape($type); ?></option><?php endforeach; ?>
+</select></label>
+<button class="dw-btn" type="submit"><?php echo $this->translate('ITEMS_TECH_PREVIEW'); ?></button>
+</form>
+<?php endif; ?>
+<?php if($preview): ?>
+<h3><?php echo $this->translate('ITEMS_TECH_PREVIEW'); ?></h3>
+<p><?php echo $this->escape($preview->source_filename); ?> · SHA-256 <code style="overflow-wrap:anywhere"><?php echo $this->escape($preview->source_sha256); ?></code></p>
+<?php foreach($preview->datasets as $record): ?>
+<details open><summary><?php echo $this->escape(($record->data->model ?? $record->dataset_key).' · '.($record->data->refrigerant ?? '').' · '.($record->data->condition_set ?? '')); ?></summary>
+<pre style="max-height:24rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"><?php echo $this->escape(json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); ?></pre></details>
+<?php endforeach; ?>
+<p><?php echo $this->translate('ITEMS_TECH_EVIDENCE'); ?></p>
+<form method="post" action="<?php echo $this->escape($url); ?>" data-technical-form data-autosave="false">
+<input type="hidden" name="csrf" value="<?php echo $this->escape($t['csrf']); ?>">
+<input type="hidden" name="operation" value="create">
+<input type="hidden" name="filename" value="<?php echo $this->escape($preview->source_filename); ?>">
+<input type="hidden" name="type" value="<?php echo $this->escape($preview->dataset_type); ?>">
+<input type="hidden" name="preview_hash" value="<?php echo hash('sha256', Items_Service_TechnicalJson::encode($preview)); ?>">
+<button class="dw-btn dw-btn--primary" type="submit"><?php echo $this->translate('ITEMS_TECH_CREATE'); ?></button>
+</form>
+<?php endif; ?>
+<h3><?php echo $this->translate('ITEMS_TECH_REVISIONS'); ?></h3>
+<?php if(!$t['revisions']): ?><p><?php echo $this->translate('ITEMS_TECH_EMPTY'); ?></p><?php endif; ?>
+<?php foreach($t['revisions'] as $entry): $ref = $entry['reference']; ?>
+<details><summary><?php echo $this->translate('ITEMS_TECH_REVISION').' '.(int)$ref->revision; ?> · <?php echo $this->translate($entry['error'] ? 'ITEMS_TECH_INVALID' : ((($t['active']->revision ?? 0) === $ref->revision) ? 'ITEMS_TECH_ACTIVE' : 'ITEMS_TECH_HISTORICAL')); ?></summary>
+<?php if(!$entry['error']): $data = $entry['data']; ?>
+<p><?php echo $this->escape($data->source_filename.' · '.$data->created); ?> · <code style="overflow-wrap:anywhere"><?php echo $this->escape($ref->sha256); ?></code></p>
+<ul><?php foreach($data->datasets as $record): ?><li><code style="overflow-wrap:anywhere"><?php echo $this->escape($record->dataset_key.'@'.$record->revision); ?></code> · <?php echo $this->escape(($record->data->model ?? '').' '.($record->data->refrigerant ?? '')); ?></li><?php endforeach; ?></ul>
+<?php if($t['canWrite'] && ($t['active']->revision ?? 0) !== $ref->revision): ?>
+<form method="post" action="<?php echo $this->escape($url); ?>" data-technical-form data-autosave="false">
+<input type="hidden" name="csrf" value="<?php echo $this->escape($t['csrf']); ?>">
+<input type="hidden" name="operation" value="activate">
+<input type="hidden" name="revision" value="<?php echo (int)$ref->revision; ?>">
+<input type="hidden" name="sha256" value="<?php echo $this->escape($ref->sha256); ?>">
+<button type="submit" class="dw-btn"><?php echo $this->translate('ITEMS_TECH_ACTIVATE'); ?></button>
+</form>
+<?php endif; endif; ?></details>
+<?php endforeach; ?>

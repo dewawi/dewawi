@@ -2,6 +2,7 @@
 
 class Items_Service_TechnicalSchema
 {
+	public const HRH_R454B_MODELS = ['HRH029U4', 'HRH032U4', 'HRH034U4', 'HRH038U4', 'HRH044U4'];
 	public const ROLES = ['compressor', 'evaporator', 'air_condenser', 'water_condenser', 'pump', 'fan', 'recovery_exchanger', 'tank', 'technical_option', 'machine'];
 	public const TYPES = ['compressor_polynomial', 'machine_configuration', 'machine_family', 'component_spec', 'reference_points', 'heat_exchanger_map', 'thermal_balance_model', 'fluid_properties', 'pressure_loss_map', 'pump_curve', 'hydraulic_path', 'operating_mode_model'];
 	public const OPERATING_MODES = ['cooling', 'partial_heat_recovery', 'full_heat_recovery', 'heat_pump'];
@@ -66,8 +67,9 @@ class Items_Service_TechnicalSchema
 	public function dataset($record): stdClass
 	{
 		if($this->entries($record) > 5000 || strlen(Items_Service_TechnicalJson::encode($record)) > 1048576) throw new InvalidArgumentException('Technical package budget exceeded');
-		$d = $this->fields($record, ['dataset_key' => 'key', 'revision' => 'int', 'dataset_type' => self::TYPES, 'schema_version' => 'int', 'requested_status' => ['draft'], 'manufacturer_name' => '?text', 'manufacturer_revision' => '?revision_text', 'data_owner' => '?text', 'source' => 'object', 'data' => 'object'], ['blockers' => 'list:key', 'supersedes' => '?ref', 'sources' => 'list:object', 'manufacturer_ref' => 'key', 'import_context' => 'object']);
+		$d = $this->fields($record, ['dataset_key' => 'key', 'revision' => 'int', 'dataset_type' => self::TYPES, 'schema_version' => 'int', 'requested_status' => ['draft'], 'manufacturer_name' => '?text', 'manufacturer_revision' => '?revision_text', 'data_owner' => '?text', 'source' => 'object', 'data' => 'object'], ['blockers' => 'list:key', 'supersedes' => '?ref', 'sources' => 'list:object', 'manufacturer_ref' => 'key', 'import_context' => 'object', 'file_ref' => 'object']);
 		if($d->schema_version !== 1) throw new InvalidArgumentException('Unsupported technical schema version');
+		if(isset($d->file_ref)) $d->file_ref = $this->fileReference($d->file_ref);
 		$d->source = $this->source($d->source);
 		if(isset($d->sources)) foreach($d->sources as &$source) $source = $this->source($source);
 		if(isset($d->import_context)) $d->import_context = $this->fields($d->import_context, ['template_kind' => '?text', 'provenance_note' => '?longtext', 'production_import_allowed' => '?bool']);
@@ -85,7 +87,13 @@ class Items_Service_TechnicalSchema
 			case 'fluid_properties': case 'pressure_loss_map': case 'pump_curve': case 'hydraulic_path': $d->data = (new Items_Service_FluidHydraulicSchema())->data($d->dataset_type, $d->data); break;
 		}
 		if(strlen(Items_Service_TechnicalJson::encode($d)) > 1048576 || $this->entries($d) > 5000) throw new InvalidArgumentException('Technical package budget exceeded');
+		if(isset($d->data->refrigerant_assignment) && $d->manufacturer_name !== 'Danfoss') throw new InvalidArgumentException('Invalid refrigerant assignment manufacturer');
 		return $d;
+	}
+
+	public function fileReference($value): stdClass
+	{
+		return $this->fields($value, ['itemid' => 'int', 'revision' => 'int', 'sha256' => 'hash']);
 	}
 
 	private function entries($v): int
@@ -103,7 +111,11 @@ class Items_Service_TechnicalSchema
 
 	private function polynomial($data): stdClass
 	{
-		$d = $this->fields($data, ['model' => 'text', 'refrigerant' => 'key', 'equation_id' => ['te_tc_cubic_c0_c9_v1'], 'temperature_unit' => ['degC'], 'temperature_basis' => 'object', 'conditions' => 'object', 'electrical' => 'object', 'operating_envelope' => '?object', 'quantities' => 'object'], ['condition_set' => 'text']);
+		$d = $this->fields($data, ['model' => 'text', 'refrigerant' => 'key', 'equation_id' => ['te_tc_cubic_c0_c9_v1'], 'temperature_unit' => ['degC'], 'temperature_basis' => 'object', 'conditions' => 'object', 'electrical' => 'object', 'operating_envelope' => '?object', 'quantities' => 'object'], ['condition_set' => 'text', 'refrigerant_assignment' => 'object']);
+		if(isset($d->refrigerant_assignment)) {
+			$d->refrigerant_assignment = $this->fields($d->refrigerant_assignment, ['source_refrigerant' => ['R410A'], 'rule' => ['project_hrh_r410a_r454b_v1']]);
+			if($d->refrigerant !== 'R454B' || !in_array($d->model, self::HRH_R454B_MODELS, true)) throw new InvalidArgumentException('Invalid project refrigerant assignment');
+		}
 		$d->temperature_basis = $this->fields($d->temperature_basis, ['Te' => '?text', 'Tc' => '?text']);
 		foreach($d->temperature_basis as $v) if($v !== null && !in_array($v, ['dew', 'bubble', 'midpoint', 'pure_saturation'], true)) throw new InvalidArgumentException('Unknown saturation temperature basis');
 		$d->conditions = $this->fields($d->conditions, ['speed_rpm' => '?positive', 'frequency_Hz' => '?positive', 'superheat_K' => '?nonnegative', 'return_gas_temperature_degC' => '?number', 'subcooling_K' => '?nonnegative', 'suction_condition_mode' => ['superheat', 'RGT']]);

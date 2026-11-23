@@ -77,6 +77,7 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 		}
 		if (preg_match('~^files/(contacts|items)/[0-9]/[0-9]/([1-9][0-9]*)/[0-9]/[0-9]/([1-9][0-9]*)/(.+)$~D', $relative, $parts)) {
 			[$all, $kind, $owner, $id, $filename] = $parts;
+			if ($kind === 'items' && $action !== 'view' && ($filename === 'technical' || str_starts_with($filename, 'technical/'))) return false;
 			$prefix = 'files/' . $kind . '/' . (new DEEC_Directory())->getUrl($id, $owner) . '/';
 			if (!str_starts_with($relative, $prefix)) return false;
 			if ($kind === 'contacts') {

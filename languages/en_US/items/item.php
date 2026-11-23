@@ -1,4 +1,22 @@
 <?php return array(
+	'ITEMS_TECH_TITLE' => 'Technical article data',
+	'ITEMS_TECH_OPEN' => 'Load / refresh sources and revisions',
+	'ITEMS_TECH_NOTICE' => 'Upload sources in the article Files tab first. Preview, creation and activation are explicit. Activation grants no engineering approval and changes no existing machine references.',
+	'ITEMS_TECH_SOURCE' => 'Article file',
+	'ITEMS_TECH_CHOOSE' => 'Choose a file',
+	'ITEMS_TECH_TYPE' => 'Data type',
+	'ITEMS_TECH_PREVIEW' => 'Validate and preview',
+	'ITEMS_TECH_CREATE' => 'Create technical revision',
+	'ITEMS_TECH_REVISIONS' => 'Existing revisions',
+	'ITEMS_TECH_REVISION' => 'Revision',
+	'ITEMS_TECH_EMPTY' => 'No technical revisions yet.',
+	'ITEMS_TECH_ACTIVE' => 'active',
+	'ITEMS_TECH_HISTORICAL' => 'inactive / historical',
+	'ITEMS_TECH_ACTIVATE' => 'Select this revision as active',
+	'ITEMS_TECH_EVIDENCE' => 'Temperature bases, electrical execution, operating envelopes and independent reference points absent from the export remain unresolved. Existing engineering approval checks still apply.',
+	'ITEMS_TECH_DENIED' => 'Access to these technical article data is denied.',
+	'ITEMS_TECH_INVALID' => 'Invalid source or input. Supported inputs are Danfoss Coolselector XLS and existing technical JSON packages. Model and article manufacturer code must match.',
+	'ITEMS_TECH_CONFLICT' => 'Revision or source is missing, changed or busy. Refresh sources and revisions. An archived revision is retained and can be activated again after resolving the issue.',
 	//Menu
 	'MENU_ITEMS' => 'Items',
 	//Items

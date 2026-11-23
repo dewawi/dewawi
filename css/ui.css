@@ -2903,3 +2903,10 @@ cursor: default;
   .dw-system-updates dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .dw-system-updates dd { margin-bottom: 8px; }
 }
+
+/* Article technical source preview and revision controls. */
+.dw-item-technical form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin-block: 1rem; }
+.dw-item-technical label { display: flex; flex-direction: column; min-width: 0; max-width: 100%; }
+.dw-item-technical select { max-width: 100%; }
+.dw-item-technical details { margin-block: 0.75rem; }
+.dw-item-technical pre { max-width: 100%; }

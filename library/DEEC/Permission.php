@@ -65,6 +65,7 @@ class DEEC_Permission
 			'createquote',
 		],
 		'view' => [
+			'technical',
 			'correction',
 			'correctionpdf',
 			'correctionexport',

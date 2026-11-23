@@ -66,7 +66,7 @@ class Items_Service_TechnicalDataset
 				if(isset($record->import_context) && Items_Service_TechnicalJson::encode($record->import_context) !== Items_Service_TechnicalJson::encode($context)) throw new InvalidArgumentException('Conflicting import provenance');
 				$record->import_context = $context;
 			}
-			$record = $this->schema->dataset($record);
+			$record = $this->schema->dataset($this->resolveFile($record));
 		}
 		unset($record);
 		foreach($bundle->profiles ?? [] as $index => $record) $bundle->profiles[$index] = $this->schema->profile($record);
@@ -100,6 +100,38 @@ class Items_Service_TechnicalDataset
 			foreach($this->plan as $key => $node) $result[$key] = $this->persist($key, $node, $result);
 			return ['status' => 'review_required', 'dry_run' => false, 'revisions' => $result];
 		});
+	}
+
+	public function fileContext(bool $write = false): array
+	{
+		$this->context('view');
+		if($write) $this->context('import');
+		return ['owner' => $this->owner, 'actor' => $this->actor];
+	}
+
+	// Consumers use a type and an exact revision, regardless of the original input format.
+	public function load(string $type, string $key, int $revision): stdClass
+	{
+		$this->context('view');
+		$this->schema->fields((object)['type' => $type, 'key' => $key, 'revision' => $revision], ['type' => Items_Service_TechnicalSchema::TYPES, 'key' => 'key', 'revision' => 'int']);
+		$row = $this->row('technicaldataset', $key, $revision);
+		if(!$row || $row['dataset_type'] !== $type) throw new RuntimeException('Exact technical dataset unavailable');
+		$record = $this->verifyRow('technicaldataset', $row)->record;
+		if($record->dataset_key !== $key || $record->revision !== $revision || $record->dataset_type !== $type) throw new RuntimeException('Technical dataset header mismatch');
+		return $record;
+	}
+
+	private function resolveFile(stdClass $record): stdClass
+	{
+		if(!isset($record->file_ref)) return $record;
+		$this->schema->fields((object)['type' => $record->dataset_type ?? null, 'key' => $record->dataset_key ?? null], ['type' => Items_Service_TechnicalSchema::TYPES, 'key' => 'key']);
+		$ref = $this->schema->fileReference($record->file_ref);
+		$loaded = (new Items_Service_TechnicalFiles())->dataset($record->dataset_type, $record->dataset_key, $ref);
+		$record = clone $record;
+		if(($record->data ?? null) instanceof stdClass && !get_object_vars($record->data)) $record->data = $loaded->data;
+		$record = $this->schema->dataset($record);
+		if(Items_Service_TechnicalJson::encode($record) !== Items_Service_TechnicalJson::encode($loaded)) throw new RuntimeException('Technical file reference binding mismatch');
+		return $record;
 	}
 
 	private function validateMapping(array $mapping): array
@@ -161,10 +193,19 @@ class Items_Service_TechnicalDataset
 		$r = $node['record']; $table = $node['table'];
 		$node['dependencies'] = []; $node['items'] = [];
 		if($table === 'technicaldataset') {
+			if(isset($r->file_ref)) {
+				$symbol = 'article:'.$r->file_ref->itemid;
+				$this->mapping['items'][$symbol] = $r->file_ref->itemid;
+				$node['items'][$symbol] = $this->item($symbol);
+				if($this->hydraulicArticle($r)) $this->mapping['items'][$r->data->component_key] = $r->file_ref->itemid;
+			}
 			if(isset($r->manufacturer_ref)) $this->mapped('manufacturers', $r->manufacturer_ref, 'manufacturer');
 			$this->collectReferences($r->data, $node['dependencies']);
 			$this->referenceTypes($r->data);
-			if($r->dataset_type === 'machine_configuration') $this->machineBindings($r->data, $node);
+			if($r->dataset_type === 'machine_configuration') {
+				$this->machineBindings($r->data, $node);
+				if(isset($r->file_ref) && $node['items'][$r->data->machine_item_ref]['id'] !== $r->file_ref->itemid) throw new InvalidArgumentException('Technical machine file belongs to a different article');
+			}
 			if($r->dataset_type === 'component_spec') $this->exchangerBinding($r);
 			if($this->hydraulicArticle($r)) $node['items'][$r->data->component_key] = $this->item($r->data->component_key);
 			$this->fluidHydraulicBinding($r);
@@ -273,6 +314,12 @@ class Items_Service_TechnicalDataset
 		} elseif($item['parentid']) throw new InvalidArgumentException('Variant requires its exact base reference');
 		$node['options'] = $this->options($item['id'], $b->included_option_refs, $b->extra_option_refs);
 		$dataset = $this->recordOf($node['dependencies'][0]);
+		$curve = $dataset;
+		if($dataset->dataset_type === 'component_spec' && $dataset->data->role === 'compressor' && $dataset->data->specification->polynomial_ref !== null) {
+			$ref = $dataset->data->specification->polynomial_ref;
+			$curve = $this->recordOf($this->key('technicaldataset', $ref->dataset_key, $ref->revision));
+		}
+		if((isset($dataset->file_ref) && $dataset->file_ref->itemid !== $item['id']) || (isset($curve->file_ref) && $curve->file_ref->itemid !== $item['id'])) throw new InvalidArgumentException('Technical file belongs to a different article');
 		$expectedRole = $dataset->dataset_type === 'machine_configuration' ? 'machine' : ($dataset->dataset_type === 'compressor_polynomial' ? 'compressor' : ($dataset->data->role ?? null));
 		if($profile->role !== $expectedRole || (isset($dataset->data->model) && $b->model !== $dataset->data->model)) throw new InvalidArgumentException('Technical profile type or model mismatch');
 		if(property_exists($dataset->data, 'electrical') && Items_Service_TechnicalJson::encode($dataset->data->electrical) !== Items_Service_TechnicalJson::encode($b->electrical)) throw new InvalidArgumentException('Technical electrical execution mismatch');
@@ -422,7 +469,9 @@ class Items_Service_TechnicalDataset
 
 	private function payload(array $node, array $references): string
 	{
-		return Items_Service_TechnicalJson::encode((object)['normalization_version' => 1, 'record' => $node['record'], 'references' => $references, 'items' => (object)$node['items'], 'options' => (object)($node['options'] ?? [])]);
+		$record = clone $node['record'];
+		if(isset($record->file_ref)) $record->data = new stdClass();
+		return Items_Service_TechnicalJson::encode((object)['normalization_version' => 1, 'record' => $record, 'references' => $references, 'items' => (object)$node['items'], 'options' => (object)($node['options'] ?? [])]);
 	}
 
 	private function checkConflicts(): void
@@ -485,7 +534,7 @@ class Items_Service_TechnicalDataset
 		if(!hash_equals($hash, hash('sha256', $json))) throw new RuntimeException('Technical revision hash mismatch');
 		$p = $this->schema->fields(Items_Service_TechnicalJson::decode($json), ['normalization_version' => 'int', 'record' => 'object', 'references' => 'list:object', 'items' => 'object', 'options' => 'object']);
 		if($p->normalization_version !== 1) throw new RuntimeException('Unsupported technical normalization version');
-		$p->record = $table === 'technicaldataset' ? $this->schema->dataset($p->record) : $this->schema->profile($p->record);
+		$p->record = $table === 'technicaldataset' ? $this->schema->dataset($this->resolveFile($p->record)) : $this->schema->profile($p->record);
 		foreach($p->references as &$ref) $ref = $this->schema->fields($ref, ['table' => ['technicaldataset', 'itemtechnicalprofile'], 'id' => 'int', 'key' => 'key', 'revision' => 'int', 'sha256' => 'hash']);
 		foreach($p->items as &$item) $item = $this->schema->fields($item, ['id' => 'int', 'parentid' => 'uint', 'manufacturersku' => '?text', 'manufacturerid' => '?int']);
 		foreach($p->options as &$option) $option = $this->schema->fields($option, ['id' => 'int', 'groupid' => 'int', 'itemid' => 'uint', 'parentid' => 'int']);
@@ -513,7 +562,7 @@ class Items_Service_TechnicalDataset
 		$this->context('view');
 		if($itemId <= 0) throw new InvalidArgumentException('Invalid machine article');
 		// Machine bindings live in the immutable payload; a machine profile is optional.
-		$rows = $this->db->fetchAll('SELECT * FROM technicaldataset WHERE clientid = ? AND dataset_type = ? AND JSON_UNQUOTE(JSON_EXTRACT(payload_json, CONCAT(\'$.items."\', JSON_UNQUOTE(JSON_EXTRACT(payload_json, \'$.record.data.machine_item_ref\')), \'".id\'))) = ? ORDER BY dataset_key, revision DESC LIMIT 101', [$this->owner, 'machine_configuration', (string)$itemId]);
+		$rows = $this->db->fetchAll('SELECT * FROM technicaldataset WHERE clientid = ? AND dataset_type = ? AND (JSON_UNQUOTE(JSON_EXTRACT(payload_json, CONCAT(\'$.items."\', JSON_UNQUOTE(JSON_EXTRACT(payload_json, \'$.record.data.machine_item_ref\')), \'".id\'))) = ? OR JSON_UNQUOTE(JSON_EXTRACT(payload_json, \'$.record.file_ref.itemid\')) = ?) ORDER BY dataset_key, revision DESC LIMIT 101', [$this->owner, 'machine_configuration', (string)$itemId, (string)$itemId]);
 		if(count($rows) > 100) throw new RuntimeException('Too many machine revisions; narrow the technical data inventory');
 		$result = [];
 		foreach($rows as $row) {
@@ -606,6 +655,8 @@ class Items_Service_TechnicalDataset
 				'refrigerant' => $r->data->refrigerant, 'condition_set' => $r->data->condition_set ?? $r->source->sheet ?? null],
 			'conditions' => $r->data->conditions, 'temperature_basis' => $r->data->temperature_basis, 'electrical' => $r->data->electrical,
 			'operating_region' => $region, 'reasons' => [], 'violations' => $violations, 'calculation' => null];
+		if(isset($r->file_ref)) $result['package']['file_ref'] = $r->file_ref;
+		if(isset($r->data->refrigerant_assignment)) $result['curve']['refrigerant_assignment'] = $r->data->refrigerant_assignment;
 		if($mode === 'mathematical_reference') $reasons[] = 'mathematical_reference_only';
 		if($region['reason'] !== null) $reasons[] = $region['reason'];
 		if($mode === 'technical' && !$violations && $released && $region['status'] === 'outside') $result['status'] = 'unsuitable';
@@ -880,8 +931,9 @@ class Items_Service_TechnicalDataset
 				if($actual !== $expected || count($this->plan) !== count($graph)) throw new RuntimeException('Unpinned technical dependency');
 				if($node['table'] === 'technicaldataset') { if($r->dataset_type === 'component_spec') $this->exchangerBinding($r); $this->fluidHydraulicBinding($r); }
 				if($node['table'] === 'technicaldataset' && $this->hydraulicArticle($r)) {
-					if(array_keys((array)$p->items) !== [$r->data->component_key]) throw new RuntimeException('Unpinned hydraulic component article');
+					if(array_diff(array_keys((array)$p->items), array_merge([$r->data->component_key], isset($r->file_ref) ? ['article:'.$r->file_ref->itemid] : [])) || !isset($p->items->{$r->data->component_key})) throw new RuntimeException('Unpinned hydraulic component article');
 				}
+				if(isset($r->file_ref) && ($p->items->{'article:'.$r->file_ref->itemid}->id ?? null) !== $r->file_ref->itemid) throw new RuntimeException('Unpinned technical file article');
 				$binding = ['items' => array_map(fn($item) => (array)$item, (array)$p->items), 'dependencies' => $dependencies];
 				if($node['table'] === 'itemtechnicalprofile') {
 					$target = $graph[$this->key('technicaldataset', $r->dataset_ref->dataset_key, $r->dataset_ref->revision)];
