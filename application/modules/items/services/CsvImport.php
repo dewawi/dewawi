@@ -66,6 +66,8 @@ class Items_Service_CsvImport
 		$lock = self::lockName($adapter, $clientId);
 		if((int)$adapter->fetchOne('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) throw new RuntimeException('Another product import is running; please retry');
 		try {
+			// Keep absent-SKU and preview-state gap locks even on READ COMMITTED installations.
+			$adapter->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
 			$adapter->beginTransaction();
 			try {
 				$result = $import();

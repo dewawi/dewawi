@@ -1,0 +1,13 @@
+{
+    "name": "dewawi/dewawi",
+    "description": "DEWAWI application dependencies",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "phpoffice/phpspreadsheet": "~5.12.0"
+    },
+    "config": {
+        "platform": { "php": "8.2.99" },
+        "allow-plugins": {},
+        "sort-packages": true
+    }
+}

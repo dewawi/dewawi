@@ -383,6 +383,10 @@ class Items_ItemController extends DEEC_Controller_Action
 	public function importAction()
 	{
 		$request = $this->getRequest();
+		if($request->getQuery('format') === 'excel') {
+			$this->importWorkbook();
+			return;
+		}
 		$form = new Items_Form_Import();
 		if($request->isPost()) {
 			$formData = $request->getPost();
@@ -405,6 +409,52 @@ class Items_ItemController extends DEEC_Controller_Action
 		}
 		$this->view->form = $form;
 		$this->view->messages = $this->_flashMessenger->getMessages();
+	}
+
+	protected function importWorkbook(): void
+	{
+		$this->view->excelImport = true;
+		$this->view->form = $form = new Items_Form_WorkbookImport();
+		$form->file->setLabel($this->view->translate('FILE'));
+		$form->submit->setLabel($this->view->translate('ITEMS_EXCEL_PREVIEW'));
+		$this->view->messages = $this->_flashMessenger->getMessages();
+		$upload = new Items_Service_WorkbookUpload();
+		$request = $this->getRequest();
+		if(!$request->isPost()) return;
+		$data = $request->getPost();
+		$step = $data['step'] ?? 'upload';
+		if($step !== 'upload') $form->removeElement('file');
+		if(!$form->isValid($data)) { $form->populate($data); return; }
+		try {
+			if($step === 'cancel') { $upload->clear(); return; }
+			if(!in_array($step, ['upload', 'preview', 'confirm'], true)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
+			if($step === 'upload') $upload->store($form->upload());
+			$workbook = $upload->read();
+			$this->view->workbook = $workbook;
+			$this->view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook, is_array($data['mapping'] ?? null) ? $data['mapping'] : []);
+			if($step === 'confirm') {
+				$confirmed = $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '');
+				$this->view->mapping = $confirmed['mapping'];
+				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint']);
+				$this->view->workbookResult = $result['summary'];
+				$this->view->workbook = null;
+				$upload->clear();
+			} else {
+				$upload->invalidate();
+				if(in_array('', $mapping, true) || count(array_unique($mapping)) !== 3) return;
+				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping);
+				$upload->preview($mapping, $result);
+				$this->view->workbookPreview = $result['summary'];
+				$this->view->confirmation = $upload->nonce();
+			}
+		} catch(InvalidArgumentException | DomainException $e) {
+			$upload->invalidate();
+			$this->view->importError = $e->getMessage();
+		} catch(Throwable $e) {
+			$upload->invalidate();
+			error_log('Workbook import failed: '.$e->getMessage());
+			$this->view->importError = 'ITEMS_EXCEL_FAILED';
+		}
 	}
 
 	public function getProductCategoryIndex($type) {

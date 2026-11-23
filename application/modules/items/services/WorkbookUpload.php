@@ -1,0 +1,52 @@
+<?php
+
+// The source stays in the server-side session, never in a public or user-named path.
+class Items_Service_WorkbookUpload
+{
+	private Zend_Session_Namespace $session;
+	private array $context;
+
+	public function __construct()
+	{
+		$this->session = new Zend_Session_Namespace('ItemWorkbook');
+		$this->context = [(int)Zend_Registry::get('Client')['id'], (int)Zend_Registry::get('User')['id']];
+		if(isset($this->session->upload) && ($this->session->upload['expires'] < time() || $this->session->upload['context'] !== $this->context)) $this->clear();
+	}
+
+	public function store(array $upload): void
+	{
+		if(!is_string($upload['bytes'] ?? null) || strlen($upload['bytes']) > Items_Service_ExcelImport::MAX_BYTES) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
+		$this->session->upload = $upload + ['expires' => time() + 1800, 'context' => $this->context, 'sha256' => hash('sha256', $upload['bytes'])];
+		$this->session->setExpirationSeconds(1800, ['upload', 'preview']);
+		unset($this->session->preview);
+	}
+
+	public function read(): array
+	{
+		$upload = $this->session->upload;
+		if(!$upload || !hash_equals($upload['sha256'], hash('sha256', $upload['bytes']))) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
+		$path = tempnam(sys_get_temp_dir(), 'dewawi-workbook-');
+		if($path === false) throw new RuntimeException('Could not create workbook temporary file');
+		try {
+			chmod($path, 0600);
+			if(file_put_contents($path, $upload['bytes']) !== strlen($upload['bytes'])) throw new RuntimeException('Could not write workbook temporary file');
+			return (new Items_Service_ExcelImport())->read($path, $upload['extension']);
+		} finally { unlink($path); }
+	}
+
+	public function preview(array $mapping, array $result): void
+	{
+		$this->session->preview = ['mapping' => $mapping, 'fingerprint' => $result['fingerprint'], 'nonce' => bin2hex(random_bytes(32))];
+	}
+
+	public function confirmation(string $nonce): array
+	{
+		$preview = $this->session->preview;
+		if(!$this->session->upload || !$preview || !hash_equals($preview['nonce'], $nonce)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
+		return $preview;
+	}
+
+	public function nonce(): string { return $this->session->preview['nonce'] ?? ''; }
+	public function clear(): void { unset($this->session->upload, $this->session->preview); }
+	public function invalidate(): void { unset($this->session->preview); }
+}

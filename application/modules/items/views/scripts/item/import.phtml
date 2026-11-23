@@ -1,4 +1,5 @@
 <?php
+if($this->excelImport) { echo $this->render('item/import-excel.phtml'); return; }
 $this->title = $this->translate('ITEMS_IMPORT_ITEM');
 $this->headTitle($this->title);
 echo $this->Messages();
@@ -13,6 +14,7 @@ echo $this->Messages();
 <?php endif; ?>
 
 <p>
+	<a href="<?php echo $this->url(array('module'=>'items', 'controller'=>'item', 'action'=>'import'), null, true); ?>?format=excel"><?php echo $this->translate('ITEMS_EXCEL_IMPORT'); ?></a> |
 	<a href="<?php echo $this->url(array('module'=>'items', 'controller'=>'item', 'action'=>'import')); ?>">
 		<strong><?php echo $this->translate('ITEMS_IMPORT_ITEM'); ?></strong>
 	</a> |

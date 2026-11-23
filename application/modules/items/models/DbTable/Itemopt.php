@@ -56,6 +56,18 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		return $options;
 	}
 
+	public function previewImport(array $options): array
+	{
+		$result = ['created' => 0, 'updated' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0];
+		foreach($options as $itemId => $rows) {
+			$plan = $this->importPlan($itemId, $rows);
+			foreach($plan['options'] as [$data, $id]) $result[$id ? 'updated' : 'created']++;
+			$result['removed'] += count($plan['removed']);
+			$result['removedGroups'] += count($plan['removedSets']);
+		}
+		return $result;
+	}
+
 	public function saveImport(array $options, array $identities = []): array
 	{
 		Items_Service_CsvImport::requireTransaction($this->getAdapter());
@@ -63,63 +75,67 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$result = ['created' => 0, 'updated' => 0, 'replaced' => count($options), 'removed' => 0];
 		foreach($options as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
-			$currentSets = $setDb->getPositionSets($itemId)->toArray();
-			$setsByTitle = [];
-			foreach($currentSets as $set) $setsByTitle[$set['title']][] = $set;
-			$current = $this->getPositions($itemId)->toArray();
-			$setTitles = array_column($currentSets, 'title', 'id');
-			$existing = [];
-			$byIdentity = [];
-			$incomingCounts = [];
-			foreach($itemRows as $option) {
-				$key = $this->importKey(array_replace($option, ['set' => '']));
-				$incomingCounts[$key] = ($incomingCounts[$key] ?? 0) + 1;
-			}
-			foreach($current as $option) {
-				$option['set'] = $setTitles[$option['optsetid']] ?? '';
-				$existing[$this->importKey($option)][] = $option;
-				$byIdentity[$this->importKey(array_replace($option, ['set' => '']))][] = $option;
-			}
+			$plan = $this->importPlan($itemId, $itemRows);
 			$sets = [];
-			$used = [];
+			foreach($plan['sets'] as $title => $id) {
+				$data = ['title' => (string)$title, 'parentid' => $itemId, 'ordering' => count($sets) + 1];
+				if($id) $setDb->updatePositionSet($id, $data);
+				$sets[$title] = $id ?: (int)$setDb->addPositionSet($data);
+			}
 			$ordering = 0;
-			foreach($itemRows as $data) {
-				$title = $data['set'];
-				$setId = 0;
-				if($title !== '') {
-					if(!isset($sets[$title])) {
-						$setData = ['title' => $title, 'parentid' => $itemId, 'ordering' => count($sets) + 1];
-						$matches = $setsByTitle[$title] ?? [];
-						if(count($matches) === 1) {
-							$sets[$title] = (int)$matches[0]['id'];
-							$setDb->updatePositionSet($sets[$title], $setData);
-						} else $sets[$title] = (int)$setDb->addPositionSet($setData);
-					}
-					$setId = $sets[$title];
-				}
-				$matches = $existing[$this->importKey($data)] ?? [];
-				$key = $this->importKey(array_replace($data, ['set' => '']));
-				if(!$matches && $incomingCounts[$key] === 1 && count($byIdentity[$key] ?? []) === 1) $matches = $byIdentity[$key];
+			foreach($plan['options'] as [$data, $id]) {
+				$setId = $sets[$data['set']] ?? 0;
 				unset($data['set']);
 				$data += ['parentid' => $itemId, 'itemid' => $itemId, 'optsetid' => $setId, 'masterid' => null, 'ordering' => ++$ordering];
-				if(count($matches) === 1 && !isset($used[(int)$matches[0]['id']])) {
-					$id = (int)$matches[0]['id'];
+				if($id) {
 					$this->updatePosition($id, $data);
 					$result['updated']++;
 				} else {
 					// Ordering is already known; addPosition would normalize all siblings per row.
-					$id = $this->create($this->preparePositionData($data));
+					$this->create($this->preparePositionData($data));
 					$result['created']++;
 				}
-				$used[$id] = $id;
 			}
-			$removed = array_diff(array_column($current, 'id'), $used);
-			foreach(array_chunk(array_values($removed), 500) as $ids) $this->deleteByIds($ids);
-			$removedSets = array_diff(array_column($currentSets, 'id'), array_values($sets));
-			foreach(array_chunk(array_values($removedSets), 500) as $ids) $setDb->deletePositionSets($ids);
-			$result['removed'] += count($removed);
+			foreach(array_chunk($plan['removed'], 500) as $ids) $this->deleteByIds($ids);
+			foreach(array_chunk($plan['removedSets'], 500) as $ids) $setDb->deletePositionSets($ids);
+			$result['removed'] += count($plan['removed']);
 		}
 		return $result;
+	}
+
+	protected function importPlan(int $itemId, array $itemRows): array
+	{
+		$setDb = (new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId());
+		$currentSets = $itemId > 0 ? $setDb->getPositionSets($itemId)->toArray() : [];
+		$current = $itemId > 0 ? $this->getPositions($itemId)->toArray() : [];
+		$setsByTitle = [];
+		foreach($currentSets as $set) $setsByTitle[$set['title']][] = $set;
+		$setTitles = array_column($currentSets, 'title', 'id');
+		$existing = []; $byIdentity = []; $incomingCounts = [];
+		foreach($itemRows as $option) {
+			$key = $this->importKey(array_replace($option, ['set' => '']));
+			$incomingCounts[$key] = ($incomingCounts[$key] ?? 0) + 1;
+		}
+		foreach($current as $option) {
+			$option['set'] = $setTitles[$option['optsetid']] ?? '';
+			$existing[$this->importKey($option)][] = $option;
+			$byIdentity[$this->importKey(array_replace($option, ['set' => '']))][] = $option;
+		}
+		$sets = []; $used = []; $options = [];
+		foreach($itemRows as $data) {
+			$title = $data['set'];
+			if($title !== '' && !array_key_exists($title, $sets)) {
+				$matches = $setsByTitle[$title] ?? [];
+				$sets[$title] = count($matches) === 1 ? (int)$matches[0]['id'] : null;
+			}
+			$matches = $existing[$this->importKey($data)] ?? [];
+			$key = $this->importKey(array_replace($data, ['set' => '']));
+			if(!$matches && $incomingCounts[$key] === 1 && count($byIdentity[$key] ?? []) === 1) $matches = $byIdentity[$key];
+			$id = count($matches) === 1 && !isset($used[(int)$matches[0]['id']]) ? (int)$matches[0]['id'] : null;
+			if($id) $used[$id] = $id;
+			$options[] = [$data, $id];
+		}
+		return ['sets' => $sets, 'options' => $options, 'removed' => array_values(array_diff(array_column($current, 'id'), $used)), 'removedSets' => array_values(array_diff(array_column($currentSets, 'id'), array_values($sets)))];
 	}
 
 	protected function importKey(array $row): string

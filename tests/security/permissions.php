@@ -40,12 +40,13 @@ Zend_Controller_Front::getInstance()->setControllerDirectory([
 ]);
 Zend_Controller_Front::getInstance()->getRouter()->addDefaultRoutes();
 
-function permissionRoute(string $module, string $controller, string $action, string $method = 'GET', bool $ajax = false): array {
+function permissionRoute(string $module, string $controller, string $action, string $method = 'GET', bool $ajax = false, array $query = []): array {
     $_SERVER['REQUEST_METHOD'] = $method;
     if ($ajax) $_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
     else unset($_SERVER['HTTP_X_REQUESTED_WITH']);
     $request = new Zend_Controller_Request_Http();
     $request->setModuleName($module)->setControllerName($controller)->setActionName($action);
+    $request->setQuery($query);
     $response = new Zend_Controller_Response_Http();
     Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
     $acl = new Application_Plugin_Acl();
@@ -127,6 +128,16 @@ foreach (['edit', 'copy', 'delete', 'state', 'import'] as $action) {
     check($response->getHttpResponseCode() === 403 && !$response->isRedirect() && $request->getControllerName() === 'error', 'Denied AJAX write redirected instead of failing: ' . $action);
     $checks++;
 }
+
+foreach (['GET', 'POST'] as $method) {
+    [$request, $response] = permissionRoute('items', 'item', 'import', $method, true, ['format' => 'excel']);
+    check($response->getHttpResponseCode() === 403 && $request->getControllerName() === 'error', 'Excel import bypassed write permission');
+    $checks++;
+}
+$adapter->permissions[0]['items'] = json_encode(['item' => ['view', 'edit']]);
+[$request, $response] = permissionRoute('items', 'item', 'import', 'POST', true, ['format' => 'excel']);
+check($response->getHttpResponseCode() === 200 && $request->getControllerName() === 'item', 'Authorized Excel import was denied');
+$checks++;
 
 // Preserve the existing explicit public and non-managed module behavior.
 $adapter->permissions = [];

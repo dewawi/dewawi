@@ -1,0 +1,20 @@
+<?php
+
+if(PHP_SAPI !== 'cli-server') { http_response_code(404); exit; }
+$socket = (string)getenv('DEWAWI_IMPORT_TEST_SOCKET');
+if(!str_starts_with($socket, '/tmp/dewawi-attribute-import-db-')) { http_response_code(404); exit; }
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if($path === '/workbook') {
+	header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+	readfile(dirname($socket).'/http-workbook.xlsx');
+	return;
+}
+if($path === '/ui.css') {
+	header('Content-Type: text/css'); readfile(dirname(__DIR__, 3).'/css/ui.css'); return;
+}
+if($path === '/browser') {
+	header('Content-Type: text/html; charset=UTF-8');
+	readfile(__DIR__.'/product-excel-browser.html');
+	return;
+}
+require __DIR__.'/product-import-http.php';

@@ -15,6 +15,11 @@ trait ImportHttpView
 		$this->view->client = ['id' => 7];
 		$this->view->addHelperPath($GLOBALS['root'].'/application/views/helpers', 'Zend_View_Helper');
 		$this->view->setScriptPath($GLOBALS['root'].'/application/modules/items/views/scripts');
+		if(isset($_GET['locale'])) {
+			$translator = new DEEC_Translate($_GET['locale']);
+			$translator->loadModule('items');
+			Zend_Registry::set('DEEC_Translate', $translator);
+		}
 	}
 }
 class ItemImportHttp extends Items_ItemController { use ImportHttpView; }
@@ -30,4 +35,4 @@ $controller = new $class($request, new Zend_Controller_Response_Http());
 $controller->importAction();
 foreach($controller->view->form->getElements() as $element) $element->setView($controller->view);
 header('Content-Type: application/json');
-echo json_encode(['token' => $controller->view->form->import_csrf->getValue(), 'result' => $controller->view->importResult, 'error' => $controller->view->importError, 'validation' => $controller->view->form->getMessages(), 'html' => $controller->view->render($name.'/import.phtml')]);
+echo json_encode(['token' => $controller->view->form->import_csrf->getValue(), 'result' => $controller->view->importResult, 'error' => $controller->view->importError, 'validation' => $controller->view->form->getMessages(), 'preview' => $controller->view->workbookPreview, 'workbookResult' => $controller->view->workbookResult, 'mapping' => $controller->view->mapping, 'confirmation' => $controller->view->confirmation, 'html' => $controller->view->render($name.'/import.phtml')]);

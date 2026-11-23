@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body>
+<iframe id="fixture" title="Excel import" style="height:1600px;border:0"></iframe><pre id="metrics"></pre>
+<script>
+(async function() {
+ const failures=[];let checks=0;
+ function check(value,message){checks++;if(!value)failures.push(message)}
+ try {
+ const params=new URLSearchParams(location.search),width=Number(params.get('width')),locale=params.get('locale');
+ const api='/item?format=excel&locale='+locale;
+ const frame=document.getElementById('fixture');frame.style.width=width+'px';
+ async function post(values,file) {
+  const data=new FormData();Object.entries(values).forEach(([k,v])=>data.append(k,v));
+  if(file)data.append('file',new File([file],'test.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  return (await fetch(api,{method:'POST',body:data})).json();
+ }
+ async function display(html) {
+  await new Promise(resolve=>{frame.onload=resolve;frame.srcdoc='<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"></head><body>'+html+'</body></html>'});
+  return frame.contentDocument;
+ }
+ let result=await (await fetch(api)).json();let doc=await display(result.html);
+ check(doc.querySelector('input[type=file]').accept==='.xls,.xlsx','file chooser formats');
+ check(doc.querySelectorAll('a').length===3,'CSV navigation');
+ const bytes=await (await fetch('/workbook')).arrayBuffer();
+ result=await post({step:'upload',import_csrf:result.token},bytes);doc=await display(result.html);
+ check(!!result.preview&&!result.error,'upload preview');
+ check(doc.querySelectorAll('select').length===3,'worksheet selectors');
+ check(new Set(Array.from(doc.querySelectorAll('select')).map(s=>s.value)).size===3,'distinct detected mapping');
+ check(doc.documentElement.scrollWidth<=width+1,'horizontal overflow at '+width);
+ check(doc.body.textContent.includes(locale==='de_DE'?'Import bestätigen':'Confirm import'),'translated confirmation');
+ check(!doc.body.textContent.includes('ITEMS_EXCEL_'),'untranslated UI');
+ check(doc.querySelector('button[value=confirm]').getBoundingClientRect().width>100,'confirmation button visible');
+ const confirmForm=doc.querySelector('button[value=confirm]').form;
+ const values=Object.fromEntries(new FormData(confirmForm));values.step='confirm';
+ result=await post(values);doc=await display(result.html);
+ check(!!result.workbookResult&&!result.error,'confirmed upload succeeded');
+ check(!!doc.querySelector('[role=status]')&&!doc.querySelector('button[value=confirm]'),'completion and replay prevention');
+ check(doc.documentElement.scrollWidth<=width+1,'completion horizontal overflow');
+ } catch(error) { failures.push(String(error)); }
+ document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
+})();
+</script></body></html>

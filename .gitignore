@@ -17,3 +17,4 @@
 !/templates/.gitkeep
 /library/Tcpdf/.gitattributes
 /library/Tcpdf/.github/
+/vendor/

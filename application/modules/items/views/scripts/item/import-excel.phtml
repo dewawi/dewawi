@@ -1,0 +1,69 @@
+<?php
+$this->title = $this->translate('ITEMS_EXCEL_IMPORT');
+$this->headTitle($this->title);
+echo $this->Messages();
+?>
+<p>
+	<strong><?php echo $this->escape($this->title); ?></strong> |
+	<?php foreach(['item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'] as $controller => $label): ?>
+	<a href="<?php echo $this->url(['module' => 'items', 'controller' => $controller, 'action' => 'import'], null, true); ?>"><?php echo $this->translate($label); ?> (CSV)</a>
+	<?php endforeach; ?>
+</p>
+<?php if($this->importError): ?>
+<p role="alert"><?php
+$error = $this->importError;
+foreach(['FILE', 'DEPENDENCIES', 'LIMIT', 'ACTIVE_CONTENT', 'FORMULA', 'NUMBER_FORMAT', 'CELL', 'HEADER', 'MAPPING', 'REQUIRED', 'EMPTY', 'CHANGED', 'RESERVED_SKU', 'EXPIRED', 'FAILED'] as $key) $error = str_replace('ITEMS_EXCEL_'.$key, $this->translate('ITEMS_EXCEL_'.$key), $error);
+echo $this->escape($error);
+?></p>
+<?php endif; ?>
+<?php if($this->workbookResult): ?>
+<p role="status"><?php echo $this->translate('ITEMS_EXCEL_SUCCESS'); ?></p>
+<?php endif; ?>
+<?php $summary = $this->workbookPreview ?: $this->workbookResult; if($summary): ?>
+<dl class="form">
+<?php foreach($summary as $key => $count): if(!$count && !in_array($key, ['newItems', 'updatedItems', 'attributes', 'options'], true)) continue; ?>
+	<dt><?php echo $this->translate('ITEMS_EXCEL_COUNT_'.$key); ?></dt><dd><?php echo (int)$count; ?></dd>
+<?php endforeach; ?>
+</dl>
+<?php endif; ?>
+<?php if($this->workbook): ?>
+<form method="post" action="">
+	<?php echo $this->form->import_csrf; ?>
+	<dl class="form">
+	<?php foreach(Items_Service_ExcelImport::REQUIRED as $type => $required): ?>
+		<dt><label for="sheet-<?php echo $type; ?>"><?php echo $this->translate(['item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'][$type]); ?></label></dt>
+		<dd><select class="dw-select" id="sheet-<?php echo $type; ?>" name="mapping[<?php echo $type; ?>]" required>
+			<option value=""><?php echo $this->translate('ITEMS_EXCEL_SELECT'); ?></option>
+			<?php foreach($this->workbook['sheets'] as $name => $sheet): if(array_diff($required, $sheet['columns'])) continue; ?>
+			<option value="<?php echo $this->escape($name); ?>"<?php if(($this->mapping[$type] ?? '') === (string)$name) echo ' selected'; ?>><?php echo $this->escape($name); ?></option>
+			<?php endforeach; ?>
+		</select></dd>
+	<?php endforeach; ?>
+	</dl>
+	<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button>
+	<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>
+</form>
+<?php if(!$this->workbookPreview): ?><p role="alert"><?php echo $this->translate('ITEMS_EXCEL_MAPPING'); ?></p><?php endif; ?>
+<?php foreach($this->workbook['warnings'] as $warning): ?>
+<p><?php echo $this->escape($warning['location'].': '.$this->translate($warning['message'])); ?></p>
+<?php endforeach; ?>
+<?php if($this->workbookPreview): ?>
+<p><?php echo $this->translate('ITEMS_EXCEL_SCOPE'); ?></p>
+<form method="post" action="">
+	<?php echo $this->form->import_csrf; ?>
+	<input type="hidden" name="confirmation" value="<?php echo $this->escape($this->confirmation); ?>">
+	<button class="dw-btn dw-btn--primary" type="submit" name="step" value="confirm"><?php echo $this->translate('ITEMS_EXCEL_CONFIRM'); ?></button>
+</form>
+<?php endif; ?>
+<?php endif; ?>
+<form id="upload" enctype="multipart/form-data" action="" method="post">
+	<input type="hidden" name="step" value="upload">
+	<dl class="form">
+		<?php echo $this->form->import_csrf; ?>
+		<?php if($this->form->getElement('file')): echo $this->form->file; else: ?>
+		<dt><label for="file"><?php echo $this->translate('FILE'); ?></label></dt><dd><input id="file" name="file" type="file" accept=".xls,.xlsx" required></dd>
+		<?php endif; ?>
+		<?php echo $this->form->submit; ?>
+	</dl>
+	<p>XLS / XLSX · <?php echo $this->translate('ITEMS_EXCEL_MAX'); ?> 10 MB (PHP: <?php echo $this->escape(ini_get('upload_max_filesize')); ?>)</p>
+</form>

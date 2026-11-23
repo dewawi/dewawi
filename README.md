@@ -14,6 +14,10 @@ It is free software; you can redistribute it and/or modify it under the terms of
   * MySQL 4.1 or greater, and either MySQLi or PDO library must be enabled
   * DEWAWI is OS / server independent
 
+## Excel-Gesamtimport
+
+Die Artikel-Importnavigation bietet XLS/XLSX mit gemeinsamer Vorschau und Bestätigung für Artikel, Attribute und Optionen; die bisherigen CSV-Importe bleiben verfügbar. Excel benötigt PHP ab 8.2 und die mit `composer install --no-dev --prefer-dist --no-scripts` installierten Abhängigkeiten. Ziel-Web-SAPI, Extensions und Upload-/Speicherlimits vor Einsatz prüfen. Dateivertrag, unterstützte Formeln, Tests und Grenzen: [Excel-Import-Prüfbericht](tests/items/product-excel-import-review.md).
+
 ## Contact
 
 http://www.dewawi.com
