@@ -3,6 +3,7 @@
 // Run with: python3 tests/documents/calculation-db.py (isolated MariaDB, no existing databases).
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 error_reporting(E_ALL & ~E_DEPRECATED);
+$checks = 0;
 $root = dirname(__DIR__, 2);
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 spl_autoload_register(static function ($class) use ($root) {
@@ -29,8 +30,9 @@ class DbPositionController extends Sales_PositionController {
 class FailingDbAdapter extends Zend_Db_Adapter_Pdo_Mysql {
     public bool $failQuote = false;
     public bool $failIncrement = false;
+    public int $quoteFailures = 0;
     public function update($table, array $bind, $where = '') {
-        if ($this->failQuote && $table === 'quote') throw new RuntimeException('Simulated quote persistence failure');
+        if ($this->failQuote && $table === 'quote') { $this->quoteFailures++; throw new RuntimeException('Simulated quote persistence failure'); }
         $affected = parent::update($table, $bind, $where);
         if ($this->failIncrement && $table === 'increment') throw new RuntimeException('Simulated failure after counter persistence');
         return $affected;
@@ -47,6 +49,12 @@ if (!isset($argv[2])) {
     $adapter->query('CREATE TABLE quote (id INT PRIMARY KEY, clientid INT, deleted INT DEFAULT 0, contactid INT DEFAULT 100, state INT DEFAULT 100, quoteid INT NULL, quotedate DATE NULL, language VARCHAR(10) DEFAULT "de", filename VARCHAR(255), completed INT DEFAULT 0, completeddate DATETIME NULL, completedby INT DEFAULT 0, cancelled INT DEFAULT 0, taxfree INT DEFAULT 0, currency VARCHAR(3) DEFAULT "EUR", subtotal DECIMAL(12,4) DEFAULT 0, taxes DECIMAL(12,4) DEFAULT 0, total DECIMAL(12,4) DEFAULT 0, modified DATETIME NULL, modifiedby INT DEFAULT 0) ENGINE=InnoDB');
     $adapter->query('CREATE TABLE quotepos (id INT AUTO_INCREMENT PRIMARY KEY, clientid INT, parentid INT, title VARCHAR(255) DEFAULT "Fixture position", deleted INT DEFAULT 0, ordering INT, masterid INT NULL, possetid INT DEFAULT 0, pricerulemaster INT DEFAULT 0, price DECIMAL(12,4), quantity DECIMAL(12,4), taxrate DECIMAL(12,4), total DECIMAL(12,4), currency VARCHAR(3) DEFAULT "EUR", modified DATETIME NULL, modifiedby INT DEFAULT 0) ENGINE=InnoDB');
     $adapter->query('CREATE TABLE pricerulepos (id INT AUTO_INCREMENT PRIMARY KEY, clientid INT, parentid INT, module VARCHAR(30), controller VARCHAR(30), deleted INT DEFAULT 0, ordering INT DEFAULT 1, amount DECIMAL(12,4), action VARCHAR(30)) ENGINE=InnoDB');
+    $schema = file_get_contents($root . '/install/config/structure.sql');
+    foreach (['documentrevision', 'permission'] as $table) {
+        if (!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $definition)) throw new RuntimeException('Fixture schema is missing: ' . $table);
+        $adapter->query($definition[0]);
+    }
+    $adapter->insert('permission', ['userid' => 42, 'clientid' => 7, 'sales' => json_encode(['quote' => ['view', 'edit']])]);
     // Finalization uses real contacts and position content, as required by the validator.
     $adapter->query('CREATE TABLE contact (id INT PRIMARY KEY, contactid INT, clientid INT, deleted INT DEFAULT 0) ENGINE=InnoDB');
     $adapter->insert('contact', ['id' => 1, 'contactid' => 100, 'clientid' => 7]);
@@ -96,7 +104,7 @@ function requestController($mode, string $document = 'quote', int $id = 1, int $
     return json_decode($response->getBody(), true);
 }
 if (isset($argv[2])) { echo json_encode(requestController($argv[2], $argv[3], (int)$argv[4], (int)$argv[5])); exit; }
-function verify($ok, $message) { if (!$ok) throw new RuntimeException($message); }
+function verify($ok, $message) { global $checks; if (!$ok) throw new RuntimeException($message); $checks++; }
 function worker($mode, string $document = 'quote', int $id = 1, int $clientId = 7) {
     global $socket;
     $process = proc_open([PHP_BINARY, __FILE__, $socket, $mode, $document, (string)$id, (string)$clientId], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
@@ -126,6 +134,7 @@ $adapter->update('quote', ['taxfree' => 0], ['id = ?' => 1]);
 $before = $adapter->fetchAll('SELECT * FROM quotepos ORDER BY id');
 $adapter->failQuote = true;
 verify(requestController('edit')['ok'] === false, 'Failed real-database calculation was successful');
+verify($adapter->quoteFailures === 1, 'Rollback test did not reach the injected calculation failure');
 verify($adapter->fetchAll('SELECT * FROM quotepos ORDER BY id') === $before, 'Real database rollback left a partial position edit');
 $adapter->failQuote = false;
 
@@ -215,3 +224,4 @@ foreach ([[1, 8], [3, 7], [5, 7], [999, 7]] as [$id, $clientId]) {
 verify($adapter->fetchAll('SELECT * FROM invoice ORDER BY id') === $invoices && $adapter->fetchAll('SELECT * FROM increment ORDER BY clientid') === $counters, 'Denied finalization changed documents or counters');
 echo "PASS: isolated MariaDB calculation, tax exemption, rollback, parent lock, same-document concurrency and stale edit rejection\n";
 echo "PASS: parallel distinct invoices, independent tenants, existing numbers, repeat finalization, counter rollback/retry and denied access\n";
+echo 'PASS: ' . $checks . " isolated MariaDB assertions\n";

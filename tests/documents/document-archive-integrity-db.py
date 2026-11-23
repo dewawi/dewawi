@@ -48,7 +48,9 @@ try:
         if Path(socket).exists():
             break
         time.sleep(0.1)
-    result = subprocess.run(['php', '-d', 'error_reporting=8191', str(Path(__file__).with_suffix('.php')), socket], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, 'DEWAWI_CORRECTION_TEST_SMTP_PORT': str(smtp.server_address[1])})
+    environment = {**os.environ, 'APPLICATION_ENV': 'production', 'DEWAWI_CORRECTION_TEST_SMTP_PORT': str(smtp.server_address[1])}
+    environment.pop('DEWAWI_GOBD_REPORT_DIR', None)
+    result = subprocess.run(['php', '-d', 'error_reporting=8191', str(Path(__file__).with_suffix('.php')), socket], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
     print(result.stdout)
     if result.returncode == 0:
         expected = json.loads((work / 'correction-email-check.json').read_text())

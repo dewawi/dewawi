@@ -21,7 +21,7 @@ function integrityCli(array $changes = [], int $expected = 1): array
 	global $root, $socket, $work;
 	static $sequence = 0;
 	$options = array_replace(['config' => $work . '/reader.ini', 'base' => $work . '/source', 'client' => 7, 'operator-user' => 42, 'report' => $work . '/reports/check-' . (++$sequence) . '.jsonl', 'required-since' => '2020-01-01 00:00:00'], $changes);
-	$command = [PHP_BINARY, '-d', 'error_reporting=8191', '-d', 'pdo_mysql.default_socket=' . $socket, $root . '/tools/document-archive-integrity.php'];
+	$command = [PHP_BINARY, '-d', 'error_reporting=8191', '-d', 'pdo_mysql.default_socket=' . $socket, $work . '/source/tools/document-archive-integrity.php'];
 	foreach ($options as $key => $value) $command[] = '--' . $key . '=' . $value;
 	$process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 	$out = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);

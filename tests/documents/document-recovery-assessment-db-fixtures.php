@@ -18,7 +18,7 @@ function assessmentDbCli(array $changes = [], int $expected = 0): array
 	global $root, $socket, $work, $base;
 	static $sequence = 0;
 	$options = array_replace(['inventory' => $work . '/reports/assessment-inventory.jsonl', 'base' => $base, 'client' => 7, 'config' => $work . '/reader.ini', 'operator-user' => 42, 'output' => $work . '/reports/assessment-' . (++$sequence), 'recent-since' => '2025-01-01'], $changes);
-	$command = [PHP_BINARY, '-d', 'error_reporting=8191', '-d', 'pdo_mysql.default_socket=' . $socket, '-d', 'mysqli.default_socket=' . $socket, $root . '/tools/document-recovery-assessment.php'];
+	$command = [PHP_BINARY, '-d', 'error_reporting=8191', '-d', 'pdo_mysql.default_socket=' . $socket, '-d', 'mysqli.default_socket=' . $socket, $base . '/tools/document-recovery-assessment.php'];
 	foreach ($options as $key => $value) $command[] = '--' . $key . '=' . $value;
 	$process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 	$out = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);

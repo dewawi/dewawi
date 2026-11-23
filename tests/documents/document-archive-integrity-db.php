@@ -92,8 +92,36 @@ function integrityFinish(array $worker): array
 function integrityIssue(string $module, string $type, int $id, string $failure = ''): array { return integrityFinish(integrityStart($module, $type, $id, $failure)); }
 
 mkdir($base, 0700); symlink($root . '/library', $base . '/library'); symlink($root . '/languages', $base . '/languages');
+symlink($root . '/tests', $base . '/tests');
+mkdir($base . '/tools', 0700); mkdir($base . '/configs', 0700);
+foreach (['document-archive-integrity', 'document-recovery-assessment', 'document-historical-recovery'] as $tool) copy($root . '/tools/' . $tool . '.php', $base . '/tools/' . $tool . '.php');
 mkdir($work . '/reports', 0700);
 foreach (['root' => ['root', ''], 'reader' => ['integrity_reader', 'fixture-only']] as $name => [$user, $password]) file_put_contents($work . '/' . $name . '.ini', "[production]\nresources.db.params.host='localhost'\nresources.db.params.username='$user'\nresources.db.params.password='$password'\nresources.db.params.dbname='integrity_fixture'\n");
+// CLI entry guards run before --config/--base; protect the disposable installation itself.
+function integrityMaintenanceProbe(): array
+{
+	global $base;
+	$process = proc_open([PHP_BINARY, $base . '/tools/document-archive-integrity.php', '--help'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+	$out = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
+	return [proc_close($process), $out, $error];
+}
+copy($work . '/root.ini', $base . '/configs/database.ini');
+[$code, $out, $error] = integrityMaintenanceProbe();
+integrityCheck($code === 1 && $out === '' && trim($error) === 'Maintenance unavailable', 'Incomplete installation fixture did not reproduce the maintenance guard failure');
+file_put_contents($base . '/configs/database.ini', file_get_contents($work . '/root.ini') . "resources.db.adapter='Pdo_Mysql'\nresources.db.params.unix_socket='$socket'\nsystemUpdates.mode='database'\n");
+[$code, $out, $error] = integrityMaintenanceProbe();
+integrityCheck($code === 0 && str_starts_with($out, 'Usage:') && $error === '', 'Complete disposable installation configuration did not pass the maintenance guard');
+$maintenanceDb = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'integrity_fixture']);
+$maintenance = new DEEC_UpdateDatabase($maintenanceDb);
+$maintenance->initialize(['format' => 1, 'installation' => str_repeat('a', 32), 'database' => str_repeat('b', 64)]);
+$maintenance->write('maintenance', ['reason' => 'Synthetic update in progress']);
+[$code, $out, $error] = integrityMaintenanceProbe();
+integrityCheck($code === 1 && $out === '' && trim($error) === 'Maintenance unavailable', 'Active disposable maintenance fence was bypassed');
+$maintenance->finish();
+[$code, $out, $error] = integrityMaintenanceProbe();
+integrityCheck($code === 0 && str_starts_with($out, 'Usage:') && $error === '', 'Disposable maintenance fence did not reopen after completion');
+$maintenanceDb->closeConnection();
+echo "PASS: 4 isolated CLI configuration and active maintenance fence checks\n";
 integritySeed('client', ['id' => 7, 'activated' => 1]); integritySeed('client', ['id' => 8, 'activated' => 1]);
 integritySeed('user', ['id' => 42, 'clientid' => 7, 'activated' => 1]); integritySeed('user', ['id' => 43, 'clientid' => 8, 'activated' => 1]);
 $permissions = ['userid' => 42, 'clientid' => 7];
@@ -167,3 +195,4 @@ require __DIR__ . '/document-recovery-assessment-db-fixtures.php';
 require __DIR__ . '/document-revision-db-fixtures.php';
 require __DIR__ . '/invoice-correction-db-fixtures.php';
 require __DIR__ . '/document-historical-recovery-db-fixtures.php';
+echo 'PASS: ' . $checks . " combined isolated archive assertions\n";
