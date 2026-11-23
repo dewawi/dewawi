@@ -93,6 +93,7 @@ try {
 	$book = $parser->read($path, 'xlsx');
 	excelCheck($parser->mapping($book)['attribute'] === '', 'Ambiguous attributes auto-assigned');
 	$mapping = $parser->mapping($book, ['item' => 'Data1', 'attribute' => 'Data2', 'option' => 'Data3']);
+	$book = $parser->read($path, 'xlsx', $mapping);
 	excelCheck(count($parser->rows($book, $mapping)['option']) === 2, 'Manual mapping failed');
 	excelInvalid(fn() => $parser->rows($book, ['item' => 'Data1', 'attribute' => 'Data1', 'option' => 'Data3']), 'duplicate mapping');
 	excelInvalid(fn() => $parser->rows($book, ['item' => 'Data1', 'attribute' => '', 'option' => 'Data3']), 'missing mapping');
@@ -110,13 +111,16 @@ try {
 		$zip->addFromString('xl/worksheets/sheet1.xml', $xml); $zip->close();
 		excelInvalid(fn() => $parser->read($path, 'xlsx'), 'out-of-range data must never be truncated');
 	}
-	foreach(['formula', 'macro'] as $mutation) {
-		excelFixture($path, 'Xls');
+	foreach(['formula', 'macro', 'unused-helper', 'referenced-helper'] as $mutation) {
+		excelFixture($path, 'Xls', static function($book) use ($mutation) {
+			if(str_ends_with($mutation, '-helper')) $book->createSheet()->setTitle('Helper')->setCellValue('A1', '=1+1');
+			if($mutation === 'referenced-helper') $book->getSheet(0)->setCellValue('C4', "='Helper'!A1");
+		});
 		$ole = new PhpOffice\PhpSpreadsheet\Shared\OLERead(); $ole->read($path);
 		$stream = $ole->getStream($ole->wrkbook); $mutated = false;
 		for($offset = 0; $offset + 4 < strlen($stream); $offset += 4 + $record['size']) {
 			$record = unpack('vtype/vsize', substr($stream, $offset, 4));
-			if($mutation === 'formula' && $record['type'] === 0x0006) { $stream[$offset + 26] = chr(0xff); $mutated = true; break; }
+			if(($mutation === 'formula' || str_ends_with($mutation, '-helper') && substr($stream, $offset + 4, 4) === str_repeat(chr(0), 4)) && $record['type'] === 0x0006) { $stream[$offset + 26] = chr(0xff); $mutated = true; break; }
 			if($mutation === 'macro' && $record['type'] === 0x0085) { $stream[$offset + 9] = chr(1); $mutated = true; break; }
 		}
 		if(!$mutated) throw new RuntimeException('XLS mutation fixture missing target');
@@ -129,8 +133,46 @@ try {
 			excelCheck($baseline->getSheet(0)->getCell('C4')->getDataType() !== DataType::TYPE_FORMULA, 'XLS fallback fixture did not exercise silent cache substitution');
 			$baseline->disconnectWorksheets();
 		}
-		excelInvalid(fn() => $parser->read($path, 'xls'), 'XLS '.$mutation.' cache fallback/active content');
+		if($mutation === 'unused-helper') excelCheck(count($parser->read($path, 'xls')['sheets']['Artikel']['rows']) === 1, 'Undecodable unused XLS helper blocked the import');
+		else excelInvalid(fn() => $parser->read($path, 'xls'), 'XLS '.$mutation.' cache fallback/active content');
 	}
+	foreach(['Xls', 'Xlsx'] as $format) {
+		excelFixture($path, $format, static function($book) {
+			$header = new PhpOffice\PhpSpreadsheet\RichText\RichText();
+			$header->createText('sku');
+			$book->getSheet(0)->setCellValue('A3', $header);
+		});
+		excelCheck(count($parser->read($path, strtolower($format))['sheets']['Artikel']['rows']) === 1, $format.' rich text header compatibility');
+		excelFixture($path, $format, static function($book) {
+			$helper = $book->createSheet()->setTitle('sql');
+			$helper->setCellValue('A1', '=ISBLANK(A2)');
+			$helper->setCellValueExplicit('A2', '#REF!', DataType::TYPE_ERROR);
+			$helper->setCellValue('A3', '=WEBSERVICE("https://example.invalid")');
+			$item = $book->getSheet(0);
+			$item->setCellValue('G4', '=ISBLANK(A1)');
+			$item->setCellValue('H4', 10);
+			$item->setCellValue('C4', '=ROUND(H4*1.19,4)');
+			$item->setCellValue('A4', 123);$item->getStyle('A4')->getNumberFormat()->setFormatCode('[$-409]000000');
+		});
+		$book = $parser->read($path, strtolower($format));
+		excelCheck($book['sheets']['Artikel']['rows'][0]['price'] === '11.9' && $book['sheets']['Artikel']['rows'][0]['sku'] === '000123', $format.' unused helpers, required unheaded dependency or locale number mask');
+		excelCheck(count(array_filter($book['warnings'], static fn($w) => $w['message'] === 'ITEMS_EXCEL_UNNAMED_COLUMN')) === 2, 'Unnamed columns are not disclosed: '.json_encode($book['warnings']));
+		excelFixture($path, $format, static function($book) { $book->createSheet()->setTitle('sql')->setCellValue('A1', '=ISBLANK(A2)'); $book->getSheet(0)->setCellValue('C4', "='sql'!A1"); });
+		excelInvalid(fn() => $parser->read($path, strtolower($format)), $format.' referenced unsupported helper formula');
+		excelFixture($path, $format, static function($book) { $book->createSheet()->setTitle('sql')->setCellValueExplicit('A1', '#VALUE!', DataType::TYPE_ERROR); $book->getSheet(0)->setCellValue('C4', "='sql'!A1"); });
+		excelInvalid(fn() => $parser->read($path, strtolower($format)), $format.' referenced helper error');
+		excelFixture($path, $format, static function($book) { $book->getSheet(0)->setCellValue('A4', 123); $book->getSheet(0)->getStyle('A4')->getNumberFormat()->setFormatCode('[$USD-409]000000'); });
+		excelInvalid(fn() => $parser->read($path, strtolower($format)), $format.' currency annotation in SKU must not be stripped');
+	}
+	excelFixture($path, 'Xlsx', static function($book) {
+		$book->getSheet(0)->setTitle('Data1');$book->getSheet(1)->setTitle('Data2');$book->getSheet(2)->setTitle('Data3');
+		$other = $book->createSheet()->setTitle('Not selected');
+		$other->fromArray(['sku','title'], null, 'A1');$other->setCellValue('A2', 'synthetic-unused');$other->setCellValue('B2', '=UNKNOWN(1)');
+	});
+	$metadata = $parser->read($path, 'xlsx');
+	excelCheck(!$metadata['sheets']['Data1']['rows'], 'Ambiguous mapping evaluated import data before selection');
+	$mapped = $parser->read($path, 'xlsx', ['item'=>'Data1','attribute'=>'Data2','option'=>'Data3']);
+	excelCheck(count($mapped['sheets']['Data3']['rows']) === 2, 'Explicit selection evaluated an unused candidate sheet');
 	foreach(['xl/externalLinks/externalLink1.xml', 'xl/vbaProject.bin', 'xl/embeddings/object1.bin'] as $entry) {
 		excelFixture($path);
 		$zip = new ZipArchive(); $zip->open($path); $zip->addFromString($entry, 'test'); $zip->close();

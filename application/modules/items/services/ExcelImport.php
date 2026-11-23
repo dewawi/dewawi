@@ -21,7 +21,7 @@ class Items_Service_ExcelImport
 	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title']];
 	private int $referenceCount = 0;
 
-	public function read(string $path, string $extension): array
+	public function read(string $path, string $extension, array $selected = []): array
 	{
 		$autoload = dirname(__DIR__, 4).'/vendor/autoload.php';
 		if(PHP_VERSION_ID < 80200 || !is_file($autoload)) throw new InvalidArgumentException('ITEMS_EXCEL_DEPENDENCIES');
@@ -38,6 +38,7 @@ class Items_Service_ExcelImport
 			unset($bytes);
 			$reader = new class extends Xls {
 				private string $formulaLocation = '';
+				public array $invalidFormulas = [];
 				protected function readBlank(): void
 				{
 					// 5.12 calls the range filter for BLANK even with readEmptyCells=false.
@@ -52,14 +53,14 @@ class Items_Service_ExcelImport
 				protected function readFormula(): void
 				{
 					$this->formulaLocation = $this->phpSheetTitle.'!'.Coordinate::stringFromColumnIndex(self::getUInt2d($this->data, $this->pos + 6) + 1).(self::getUInt2d($this->data, $this->pos + 4) + 1);
-					if($this->version !== self::XLS_BIFF8) throw new InvalidArgumentException($this->formulaLocation.': ITEMS_EXCEL_FORMULA');
+					if($this->version !== self::XLS_BIFF8) $this->invalidFormulas[$this->formulaLocation] = true;
 					parent::readFormula();
 				}
 				protected function getFormulaFromStructure(string $formulaStructure, string $baseCell = 'A1'): string
 				{
 					try { return parent::getFormulaFromStructure($formulaStructure, $baseCell); }
-					// The default XLS reader silently substitutes cached values on decoding errors.
-					catch(Throwable $e) { throw new InvalidArgumentException($this->formulaLocation.': ITEMS_EXCEL_FORMULA', 0, $e); }
+					// Remember undecodable formulas; only an unused helper may retain the reader's cache.
+					catch(Throwable $e) { $this->invalidFormulas[$this->formulaLocation] = true; throw $e; }
 				}
 			};
 		} else throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
@@ -89,24 +90,34 @@ class Items_Service_ExcelImport
 			$calculation = Calculation::getInstance($book);
 			$calculation->cyclicFormulaCount = 0;
 			$calculation->setInstanceArrayReturnType(Calculation::RETURN_ARRAY_AS_ARRAY);
-			$formulas = 0; $dependencies = [];
-			// Validate every formula before calculating any dependency, including helper sheets.
-			foreach($book->getAllSheets() as $sheet) foreach($sheet->getCellCollection()->getCoordinates() as $address) {
-				$cell = $sheet->getCell($address);
-				if($cell->getDataType() === DataType::TYPE_FORMULA) {
-					if(++$formulas > 20000) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
-					$dependencies[$sheet->getTitle().'!'.$address] = $this->checkFormula((string)$cell->getValue(), $sheet->getTitle(), $address, $book);
-				}
-			}
-			$this->checkDependencies($dependencies);
-			$sheets = []; $warnings = [];
+			$sheets = []; $headers = []; $warnings = [];
 			foreach($book->getAllSheets() as $sheet) {
-				$records = []; $identityRisks = [];
+				$header = $headers[$sheet->getTitle()] = $this->header($sheet);
+				$sheets[$sheet->getTitle()] = ['columns' => array_values($header['columns']), 'rows' => [], 'header' => $header['line']];
+			}
+			$mapping = $this->mapping(['sheets' => $sheets], $selected);
+			if(in_array('', $mapping, true) || count(array_unique($mapping)) !== 3) return ['sheets' => $sheets, 'warnings' => [], 'sha256' => hash_file('sha256', $path)];
+			foreach($mapping as $name) if($headers[$name]['error']) throw new InvalidArgumentException($name.': '.$headers[$name]['error']);
+			$invalid = $reader instanceof Xls ? $reader->invalidFormulas : [];
+			$this->checkDependencies($book, $headers, $mapping, $invalid);
+			foreach($mapping as $name) {
+				$sheet = $book->getSheetByName($name);
+				$header = $headers[$name];
+				$records = [$header['line'] => $header['columns']]; $identityRisks = []; $ignored = [];
 				foreach($sheet->getCellCollection()->getCoordinates() as $address) {
 					if(microtime(true) > $deadline || memory_get_usage(true) > $memory - 33554432) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
 					$cell = $sheet->getCell($address);
 					[$column, $line] = Coordinate::coordinateFromString($address);
 					$location = $sheet->getTitle().'!'.$address;
+					$index = Coordinate::columnIndexFromString($column);
+					if($line <= $header['line']) continue;
+					if(!isset($header['columns'][$index])) {
+						if(!isset($ignored[$index]) && (isset($invalid[$location]) || $cell->getValue() !== null && $cell->getValue() !== '')) {
+							$ignored[$index] = true;
+							if(count($warnings) < 30) $warnings[] = ['location' => $location, 'message' => 'ITEMS_EXCEL_UNNAMED_COLUMN'];
+						}
+						continue;
+					}
 					$value = $cell->getValue();
 					if($cell->getDataType() === DataType::TYPE_FORMULA) {
 						try { $value = $calculation->calculateCellValue($cell); }
@@ -122,7 +133,7 @@ class Items_Service_ExcelImport
 					}
 					if($value instanceof RichText) $value = $value->getPlainText();
 					if($cell->getDataType() === DataType::TYPE_ERROR || !is_scalar($value) && $value !== null || is_string($value) && preg_match('/^#(?:REF!|VALUE!|DIV\/0!|N\/A|NAME\?|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA|Not Yet Implemented)/i', $value) || is_float($value) && !is_finite($value)) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
-					$format = $cell->getStyle()->getNumberFormat()->getFormatCode();
+					$format = preg_replace('/\[\$-[0-9a-f]+\]/i', '', $cell->getStyle()->getNumberFormat()->getFormatCode());
 					if(is_int($value) || is_float($value)) {
 						if(Date::isDateTimeFormatCode($format) || str_contains($format, '%')) throw new InvalidArgumentException($location.': ITEMS_EXCEL_NUMBER_FORMAT');
 						if(!in_array($format, ['General', '@'], true) && !preg_match('/^0+$/D', $format) || abs($value) >= 1e15 || preg_match('/^00+$/D', $format) && floor($value) !== (float)$value) $identityRisks[$line][Coordinate::columnIndexFromString($column)] = true;
@@ -236,20 +247,62 @@ class Items_Service_ExcelImport
 		return $references;
 	}
 
-	private function checkDependencies(array $dependencies): void
+	private function header($sheet): array
 	{
-		$depths = []; $visiting = [];
-		$visit = function(string $cell, int $depth) use (&$visit, &$depths, &$visiting, $dependencies): int {
-			if(isset($visiting[$cell]) || $depth > 64) throw new InvalidArgumentException($cell.': ITEMS_EXCEL_FORMULA');
-			if(isset($depths[$cell])) return $depths[$cell];
-			$visiting[$cell] = true;
+		foreach($sheet->getCellCollection()->getSortedCoordinates() as $address) {
+			$value = $sheet->getCell($address)->getValue();
+			if($value instanceof RichText) $value = $value->getPlainText();
+			if(!is_string($value) || !in_array(trim($value), ['sku', 'parentsku'], true)) continue;
+			[, $line] = Coordinate::coordinateFromString($address);
+			$columns = []; $error = '';
+			for($index = 1; $index <= self::MAX_COLUMNS; $index++) {
+				$cellAddress = Coordinate::stringFromColumnIndex($index).$line;
+				if(!$sheet->cellExists($cellAddress)) continue;
+				$cell = $sheet->getCell($cellAddress);
+				$field = $cell->getValue();
+				if($field instanceof RichText) $field = $field->getPlainText();
+				if($field === null || trim((string)$field) === '') continue;
+				if(!is_string($field) || $cell->getDataType() === DataType::TYPE_FORMULA) { $error = $cellAddress.': ITEMS_EXCEL_HEADER'; continue; }
+				$field = trim($field);
+				if(in_array($field, $columns, true) || str_starts_with($field, '_')) $error = $cellAddress.': ITEMS_EXCEL_HEADER';
+				$columns[$index] = $field;
+			}
+			return ['line' => $line, 'columns' => $columns, 'error' => $error];
+		}
+		return ['line' => null, 'columns' => [], 'error' => ''];
+	}
+
+	private function checkDependencies($book, array $headers, array $mapping, array $invalid): void
+	{
+		$depths = []; $visiting = []; $formulas = 0;
+		$visit = function($sheet, string $address, int $depth) use (&$visit, &$depths, &$visiting, &$formulas, $book, $invalid): int {
+			$location = $sheet->getTitle().'!'.$address;
+			if(isset($visiting[$location]) || $depth > 64 || isset($invalid[$location])) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
+			if(isset($depths[$location])) return $depths[$location];
+			if(!$sheet->cellExists($address)) return 0;
+			$cell = $sheet->getCell($address);
+			if($cell->getDataType() === DataType::TYPE_ERROR) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
+			if($cell->getDataType() !== DataType::TYPE_FORMULA) return $depths[$location] = 0;
+			if(++$formulas > 20000) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
+			$visiting[$location] = true;
+			$references = $this->checkFormula((string)$cell->getValue(), $sheet->getTitle(), $address, $book);
 			$length = 1;
-			foreach($dependencies[$cell] as $reference) if(isset($dependencies[$reference])) $length = max($length, 1 + $visit($reference, $depth + 1));
-			unset($visiting[$cell]);
-			if($length > 64) throw new InvalidArgumentException($cell.': ITEMS_EXCEL_FORMULA');
-			return $depths[$cell] = $length;
+			foreach($references as $reference) {
+				$bang = strrpos($reference, '!');
+				$length = max($length, 1 + $visit($book->getSheetByName(substr($reference, 0, $bang)), substr($reference, $bang + 1), $depth + 1));
+			}
+			unset($visiting[$location]);
+			if($length > 64) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
+			return $depths[$location] = $length;
 		};
-		foreach($dependencies as $cell => $references) $visit($cell, 1);
+		// Validate import cells and their complete dependency closure before executing a formula.
+		foreach($mapping as $name) {
+			$sheet = $book->getSheetByName($name); $header = $headers[$name];
+			foreach($sheet->getCellCollection()->getCoordinates() as $address) {
+				[$column, $line] = Coordinate::coordinateFromString($address);
+				if($line > $header['line'] && isset($header['columns'][Coordinate::columnIndexFromString($column)])) $visit($sheet, $address, 1);
+			}
+		}
 	}
 
 	private function table(array $records, array $identityRisks): array
@@ -270,7 +323,6 @@ class Items_Service_ExcelImport
 		$rows = [];
 		if($headerLine !== null) foreach($records as $line => $record) {
 			if($line <= $headerLine || !array_filter($record, static fn($v) => trim($v) !== '')) continue;
-			foreach($record as $index => $value) if(!isset($columns[$index]) && trim($value) !== '') throw new InvalidArgumentException('Row '.$line.': ITEMS_EXCEL_HEADER');
 			$row = [];
 			foreach($columns as $index => $field) {
 				if(isset($identityRisks[$line][$index]) && in_array($field, ['sku', 'parentsku', 'manufacturersku'], true)) throw new InvalidArgumentException('Row '.$line.': '.$field.' / ITEMS_EXCEL_NUMBER_FORMAT');

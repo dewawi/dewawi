@@ -467,11 +467,12 @@ class Items_ItemController extends DEEC_Controller_Action
 			if($step === 'cancel') { $upload->clear(); return; }
 			if(!in_array($step, ['upload', 'preview', 'confirm'], true)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
 			if($step === 'upload') $upload->store($form->upload());
-			$workbook = $upload->read();
+			$confirmed = $step === 'confirm' ? $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '') : null;
+			$selection = $confirmed['mapping'] ?? (is_array($data['mapping'] ?? null) ? $data['mapping'] : []);
+			$workbook = $upload->read($selection);
 			$this->view->workbook = $workbook;
-			$this->view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook, is_array($data['mapping'] ?? null) ? $data['mapping'] : []);
+			$this->view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook, $selection);
 			if($step === 'confirm') {
-				$confirmed = $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '');
 				$this->view->mapping = $confirmed['mapping'];
 				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint']);
 				$this->view->workbookResult = $result['summary'];

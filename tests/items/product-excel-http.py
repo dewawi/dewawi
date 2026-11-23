@@ -1,6 +1,7 @@
 """Real multipart Excel uploads and Chromium interaction against an isolated fixture server."""
 import html
 import http.cookiejar
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 
 
 def run(socket_path):
@@ -99,6 +101,25 @@ def run(socket_path):
         assert not result['preview'] and not result['workbookResult'], result
         result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': nonce})
         assert result['error'] and not result['workbookResult'], result
+        checks += 1
+        # Ambiguous worksheets must be evaluated only after the user's explicit mapping.
+        renamed = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(data)) as original, zipfile.ZipFile(renamed, 'w', zipfile.ZIP_DEFLATED) as changed:
+            for entry in original.infolist():
+                content = original.read(entry.filename)
+                if entry.filename == 'xl/workbook.xml':
+                    for old, new in [(b'Artikel', b'Data1'), (b'Attribute', b'Data2'), (b'Optionen', b'Data3')]:
+                        content = content.replace(b'name="' + old + b'"', b'name="' + new + b'"')
+                changed.writestr(entry.filename, content)
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'manual.xlsx', renamed.getvalue())])
+        assert not result['preview'] and not result['workbookResult'] and result['mapping']['attribute'] == '', result
+        checks += 1
+        result = post({'import_csrf': token, 'step': 'preview', 'mapping[item]': 'Data1', 'mapping[attribute]': 'Data2', 'mapping[option]': 'Data3'})
+        assert result['preview'] and result['preview']['options'] == 2 and not result['error'], result
+        checks += 1
+        nonce = result['confirmation']
+        result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': nonce, 'mapping[attribute]': 'Data1'})
+        assert result['workbookResult'] and not result['error'], result
         checks += 1
         print(f'PASS: {checks} real Excel multipart, preview, confirmation, mapping, cancellation, CSRF and replay checks')
         chromium = shutil.which('chromium')

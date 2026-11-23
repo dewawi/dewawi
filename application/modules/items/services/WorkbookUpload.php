@@ -21,7 +21,7 @@ class Items_Service_WorkbookUpload
 		unset($this->session->preview);
 	}
 
-	public function read(): array
+	public function read(array $mapping = []): array
 	{
 		$upload = $this->session->upload;
 		if(!$upload || !hash_equals($upload['sha256'], hash('sha256', $upload['bytes']))) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
@@ -30,7 +30,7 @@ class Items_Service_WorkbookUpload
 		try {
 			chmod($path, 0600);
 			if(file_put_contents($path, $upload['bytes']) !== strlen($upload['bytes'])) throw new RuntimeException('Could not write workbook temporary file');
-			return (new Items_Service_ExcelImport())->read($path, $upload['extension']);
+			return (new Items_Service_ExcelImport())->read($path, $upload['extension'], $mapping);
 		} finally { unlink($path); }
 	}
 

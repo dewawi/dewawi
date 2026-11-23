@@ -33,6 +33,7 @@
 	'ITEMS_EXCEL_RESERVED_SKU' => 'FORM_CALC ist für den bestehenden Attribut-Sonderimport reserviert.',
 	'ITEMS_EXCEL_EXPIRED' => 'Die Vorschau fehlt oder ist abgelaufen. Bitte die Datei erneut hochladen und prüfen.',
 	'ITEMS_EXCEL_FAILED' => 'Der Gesamtimport ist fehlgeschlagen. Es wurde nichts gespeichert. Details stehen im Serverprotokoll.',
+	'ITEMS_EXCEL_UNNAMED_COLUMN' => 'Unbenannte Hilfsspalte wird nicht als Importfeld übernommen.',
 	'ITEMS_EXCEL_RECALCULATED' => 'Fehlendes oder abweichendes gespeichertes Formelergebnis wurde neu berechnet.',
 	'ITEMS_EXCEL_COUNT_newItems' => 'Neue Artikel',
 	'ITEMS_EXCEL_COUNT_updatedItems' => 'Zu aktualisierende Artikel',

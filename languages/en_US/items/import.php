@@ -32,6 +32,7 @@
 	'ITEMS_EXCEL_RESERVED_SKU' => 'FORM_CALC is reserved for the existing special attribute import.',
 	'ITEMS_EXCEL_EXPIRED' => 'The preview is missing or expired. Please upload and review the file again.',
 	'ITEMS_EXCEL_FAILED' => 'The workbook import failed. Nothing was saved. Details are available in the server log.',
+	'ITEMS_EXCEL_UNNAMED_COLUMN' => 'Unnamed helper column is not imported as a field.',
 	'ITEMS_EXCEL_RECALCULATED' => 'A missing or different cached formula result was recalculated.',
 	'ITEMS_EXCEL_COUNT_newItems' => 'New items',
 	'ITEMS_EXCEL_COUNT_updatedItems' => 'Items to update',
