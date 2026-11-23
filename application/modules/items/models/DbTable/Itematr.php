@@ -31,7 +31,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$rows = [];
 		$line = 1;
 		while(($record = $this->readImportRecord($stream, $separator, $enclosure, ++$line)) !== false) {
-			if($record === [null]) continue;
+			if(count(array_filter($record, static fn($value) => trim((string)$value) !== '')) === 0) continue;
 			if(count($record) !== count($header)) throw new InvalidArgumentException('CSV row '.$line.': incorrect column count');
 			$row = [];
 			foreach($fields as $field) {
@@ -57,19 +57,19 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		}
 
 		// The lock also covers an empty first import, for which no attribute row can be locked.
-		$lock = 'itematr-import:'.sha1($adapter->fetchOne('SELECT DATABASE()').':'.$clientId);
+		$lock = Items_Service_CsvImport::lockName($adapter, $clientId);
 		if((int)$adapter->fetchOne('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) throw new RuntimeException('Another attribute import is running; please retry');
 		try {
 			$adapter->beginTransaction();
 			try {
-				$itemDb = new Items_Model_DbTable_Item(['db' => $adapter]);
-				$itemDb->setClientId($clientId);
 				$setDb = new Items_Model_DbTable_Itematrset(['db' => $adapter]);
 				$setDb->setClientId($clientId);
 				$columns = $adapter->fetchAssoc("SELECT COLUMN_NAME, CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'itematr'");
 				$columns['set'] = $adapter->fetchRow("SELECT CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'itematrset' AND COLUMN_NAME = 'title'");
+				$currencies = isset($map['currency']) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
+				$manufacturers = isset($map['manufacturerid']) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
 				$attributes = [];
-				$items = [];
+				$items = Items_Service_CsvImport::items($adapter, $clientId, array_values(array_filter(array_column($rows, 'sku'), static fn($sku) => $sku !== 'FORM_CALC')));
 				$current = [];
 				$seen = [];
 				foreach($rows as $row) {
@@ -78,9 +78,10 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 					$sku = $row['sku'];
 					$itemId = 0;
 					if($sku !== 'FORM_CALC') {
-						if(!array_key_exists($sku, $items)) $items[$sku] = $itemDb->getItemBySKU($sku);
-						if(!$items[$sku]) throw new InvalidArgumentException('CSV row '.$line.': unknown item SKU');
+						if(empty($items[$sku])) throw new InvalidArgumentException('CSV row '.$line.': unknown item SKU');
 						$itemId = (int)$items[$sku]['id'];
+						$sku = $row['sku'] = $items[$sku]['sku'];
+						$row = Items_Service_CsvImport::placeholders($row, ['sku' => $sku]);
 						if($itemId < 1) throw new InvalidArgumentException('CSV row '.$line.': invalid item parent ID');
 						if(!isset($current[$itemId])) $current[$itemId] = $this->getPositions($itemId)->toArray();
 						foreach($current[$itemId] as $attribute) {
@@ -90,6 +91,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 						}
 					}
 					$row = $this->validateImportAttribute($row, $line, $columns);
+					if(isset($row['currency'])) $row['currency'] = Items_Service_CsvImport::currency($row['currency'], $currencies, $line);
+					if(!empty($row['manufacturerid']) && !in_array($row['manufacturerid'], $manufacturers)) throw new InvalidArgumentException('CSV row '.$line.': unknown manufacturer');
 					$key = $sku === 'FORM_CALC'
 						? [$sku, $row['title'], trim($row['description'])]
 						: [$sku, $row['set'] ?? '', $row['title'], $row['value'] ?? '', $row['description'] ?? ''];
@@ -109,7 +112,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 						$this->delete($where);
 					} else {
 						$this->update(['deleted' => 1], $where);
-						$setDb->deletePositionSetsByItemID($itemId);
+						$setDb->update(['deleted' => 1], $where);
 					}
 					$sets = [];
 					$orderings = [];
@@ -142,26 +145,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 
 	protected function readImportRecord($stream, string $separator, string $enclosure, int $line)
 	{
-		if($line === 1) {
-			$start = ftell($stream);
-			if(fread($stream, 3) !== "\xEF\xBB\xBF") fseek($stream, $start);
-		}
-		$start = ftell($stream);
-		$record = fgetcsv($stream, 0, $separator, $enclosure);
-		if($record === false) {
-			if(!feof($stream)) throw new InvalidArgumentException('CSV read failed at row '.$line);
-			return false;
-		}
-		$end = ftell($stream);
-		fseek($stream, $start);
-		$raw = fread($stream, $end - $start);
-		$quote = preg_quote($enclosure, '~');
-		$sep = preg_quote($separator, '~');
-		$field = '(?:'.$quote.'(?:[^'.$quote.'\\\\]++|\\\\.|'.$quote.$quote.')*'.$quote.'|[^'.$quote.$sep.'\r\n]*)';
-		if(!preg_match('~\A'.$field.'(?:'.$sep.$field.')*(?:\r\n|\n|\r)?\z~sD', $raw)) {
-			throw new InvalidArgumentException('Malformed CSV at row '.$line);
-		}
-		return $record;
+		return Items_Service_CsvImport::record($stream, $separator, $enclosure, $line);
 	}
 
 	protected function validateImportAttribute(array $row, int $line, array $columns): array
@@ -204,10 +188,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if($row['manufacturerid'] === '') $row['manufacturerid'] = null;
 			elseif(!ctype_digit($row['manufacturerid']) || (float)$row['manufacturerid'] > 2147483647) throw new InvalidArgumentException('CSV row '.$line.': invalid manufacturerid');
 		}
-		if(isset($row['dewawidiscount']) && $row['dewawidiscount'] !== '0') {
-			if(!isset($row['price']) || $row['dewawidiscount'] < 0 || $row['dewawidiscount'] > 100) throw new InvalidArgumentException('CSV row '.$line.': invalid price discount');
-			$row['price'] = number_format($row['price'] * (100 - $row['dewawidiscount']) / 100, 4, '.', '');
-		}
+		$row = Items_Service_CsvImport::discount($row, (string)($row['dewawidiscount'] ?? ''), $line);
+		Items_Service_CsvImport::priceRule($row, $line);
 		unset($row['dewawidiscount']);
 		return $row;
 	}

@@ -335,9 +335,12 @@ checkSlug($redirectConflict->getEntitySlug('shops', 'page', 500)['slug'] === 'hi
 
 $itemController = file_get_contents($root . '/application/modules/items/controllers/ItemController.php');
 checkSlug(!str_contains($itemController, 'function slugify') && !str_contains($itemController, '->slugify('), 'Item slug generation is not centralized');
-checkSlug(str_contains($itemController, 'saveShopSlug((int)$item[\'id\'], array_replace($item, $updateData))'), 'Item import can overwrite an existing public slug');
-checkSlug(str_contains($itemController, '$adapter->beginTransaction();') && str_contains($itemController, 'catch (DomainException $exception)')
-	&& str_contains($itemController, '$adapter->rollBack();'), 'Imported item and slug are not stored atomically');
+// The importer now lives in the existing item table model and uses the shared transaction.
+$itemImport = file_get_contents($root . '/application/modules/items/models/DbTable/Item.php');
+$csvImport = file_get_contents($root . '/application/modules/items/services/CsvImport.php');
+checkSlug(str_contains($itemImport, "getEntitySlug('shops', 'item', ") && str_contains($itemImport, "empty(\$slug['slug']) ? \$data['sku'] : null"), 'Item import can overwrite an existing public slug');
+checkSlug(str_contains($itemImport, 'Items_Service_CsvImport::transaction(') && str_contains($csvImport, '$adapter->beginTransaction();')
+	&& str_contains($csvImport, 'catch(Throwable $e)') && str_contains($csvImport, '$adapter->rollBack();'), 'Imported item and slug are not stored atomically');
 
 foreach (['PageController.php', 'CategoryController.php'] as $controller) {
 	$source = file_get_contents($root . '/application/modules/admin/controllers/' . $controller);

@@ -1,0 +1,284 @@
+<?php
+
+// Reuse and execute the complete existing attribute suite on its isolated database.
+require __DIR__.'/attribute-import-db.php';
+$attributeChecks = $checks;
+$checks = 0;
+define('BASE_PATH', dirname($socket).'/files');
+foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos'] as $table) {
+	if(!preg_match('/CREATE TABLE IF NOT EXISTS `'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
+	$adapter->query($match[0]);
+}
+class ProductImportAuditAdapter extends AttributeImportAuditAdapter
+{
+	public int $reads = 0;
+	public function query($sql, $bind = [])
+	{
+		if(preg_match('/^\s*(SELECT|SHOW|DESCRIBE)\b/i', (string)$sql)) $this->reads++;
+		return parent::query($sql, $bind);
+	}
+}
+$adapter = new ProductImportAuditAdapter(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_attribute_import_test', 'charset' => 'utf8']);
+Zend_Db_Table::setDefaultAdapter($adapter);
+$itemDb = new Items_Model_DbTable_Item();
+$optionDb = new Items_Model_DbTable_Itemopt();
+$attributeDb = new Items_Model_DbTable_Itematr();
+$adapter->insert('taxrate', ['id' => 1, 'name' => 'VAT', 'rate' => 19, 'clientid' => 7]);
+$adapter->insert('currency', ['id' => 1, 'code' => 'EUR', 'name' => 'Euro', 'symbol' => '€', 'clientid' => 7]);
+$adapter->insert('manufacturer', ['id' => 1, 'name' => 'Maker', 'clientid' => 7]);
+$adapter->insert('manufacturer', ['id' => 2, 'name' => 'Other', 'clientid' => 8]);
+$adapter->insert('deliverytime', ['id' => 1, 'title' => 'In stock', 'clientid' => 7]);
+$adapter->insert('item', ['id' => 50, 'catid' => 0, 'shopid' => 0, 'sku' => 'PRODUCT', 'title' => 'Before', 'price' => 20, 'currency' => 'EUR', 'clientid' => 7]);
+$adapter->insert('item', ['id' => 51, 'catid' => 0, 'shopid' => 0, 'sku' => 'UNTOUCHED', 'title' => 'Untouched', 'clientid' => 7]);
+$adapter->insert('salesorderpos', ['id' => 50, 'parentid' => 20, 'itemid' => 50, 'possetid' => 0, 'title' => 'Issued snapshot', 'price' => 123, 'clientid' => 7]);
+$history = $adapter->fetchAll('SELECT * FROM salesorderpos');
+$untouched = $adapter->fetchRow('SELECT * FROM item WHERE id = 51');
+function productCsv($model, string $csv, string $separator = ';', string $enclosure = '"'): array
+{
+	$stream = fopen('php://temp', 'w+');
+	fwrite($stream, $csv);
+	rewind($stream);
+	try { return $model->importCsv($stream, $separator, $enclosure); }
+	finally { fclose($stream); }
+}
+function productSnapshot(): array
+{
+	global $adapter;
+	$result = [];
+	foreach(['item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'slug', 'slugredirect', 'ebaylisting', 'itemvariantopt', 'salesorderpos'] as $table) $result[$table] = $adapter->fetchAll('SELECT * FROM '.$table.' ORDER BY id');
+	return $result;
+}
+function invalidProduct($model, string $csv, string $message): void
+{
+	global $adapter;
+	$before = productSnapshot();
+	$writes = $adapter->writes;
+	try { productCsv($model, $csv); throw new RuntimeException('Accepted '.$message); }
+	catch(InvalidArgumentException $e) { checkImport(productSnapshot() === $before && $adapter->writes === $writes, $message.' changed data or attempted writes'); }
+}
+function productFailure($model, string $csv, string $trigger): void
+{
+	global $adapter;
+	$before = productSnapshot();
+	$adapter->query($trigger);
+	try { productCsv($model, $csv); throw new RuntimeException('Injected failure did not run'); }
+	catch(Zend_Db_Exception $e) { checkImport(productSnapshot() === $before && !$adapter->getConnection()->inTransaction(), 'Failure did not completely roll back'); }
+	finally { $adapter->query('DROP TRIGGER product_import_failure'); }
+	productCsv($model, $csv);
+}
+
+// Real files are created only inside the isolated runner's temporary directory.
+$images = BASE_PATH.'/media/7/0/7/images';
+$downloads = BASE_PATH.'/media/7/0/7/downloads';
+mkdir($images, 0700, true);
+mkdir($downloads, 0700, true);
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=');
+for($i = 1; $i <= 10; $i++) {
+	file_put_contents($images.'/'.$i.'.png', $png);
+	$adapter->insert('media', ['parentid' => 50, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => $i.'.png', 'clientid' => 7]);
+}
+file_put_contents($downloads.'/manual.pdf', '%PDF-test');
+$adapter->insert('media', ['parentid' => 50, 'module' => 'items', 'controller' => 'item', 'type' => 'download', 'url' => 'old.pdf', 'clientid' => 7]);
+$adapter->insert('media', ['parentid' => 50, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => 'foreign.png', 'clientid' => 8]);
+$mediaBefore = $adapter->fetchAll('SELECT * FROM media ORDER BY id');
+productCsv($itemDb, "sku;title;extra\nPRODUCT;Changed;technical\n");
+checkImport($mediaBefore === $adapter->fetchAll('SELECT * FROM media ORDER BY id') && $itemDb->getItem(50)['price'] === '20.0000', 'Omitted fields/media changed');
+$headers = ['sku']; $values = ['PRODUCT'];
+for($i = 1; $i <= 8; $i++) { $headers[] = 'image'.$i.'url'; $values[] = $i.'.png'; }
+$eight = implode(';', $headers)."\n".implode(';', $values)."\n";
+productCsv($itemDb, $eight);
+$mediaDb = new Application_Model_DbTable_Media();
+checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 8 && count($mediaDb->getMediaByContext('items', 'item', 50, 'download')) === 1, 'Ten images did not become eight independently of downloads');
+productCsv($itemDb, $eight);
+checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 8, 'Repeated image replacement duplicated active rows');
+productCsv($itemDb, "sku;media1url;media1title\nPRODUCT;manual.pdf;#sku# manual\n");
+checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 8 && $mediaDb->getMediaByContext('items', 'item', 50, 'download')[0]['title'] === 'PRODUCT manual', 'Downloads changed images or placeholders');
+foreach(["sku;image1url\nPRODUCT;missing.png\n", "sku;image1url\nPRODUCT;../downloads/manual.pdf\n", "sku;image1title\nPRODUCT;orphan\n", "sku;image1url;image2url\nPRODUCT;1.png;1.png\n"] as $csv) invalidProduct($itemDb, $csv, 'invalid image list');
+symlink($downloads.'/manual.pdf', $images.'/escape.png');
+invalidProduct($itemDb, "sku;image1url\nPRODUCT;escape.png\n", 'media symlink escape');
+productFailure($itemDb, $eight, "CREATE TRIGGER product_import_failure BEFORE INSERT ON media FOR EACH ROW BEGIN IF NEW.url = '3.png' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'media failure'; END IF; END");
+productCsv($itemDb, "sku;image1url\nPRODUCT;\n");
+checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 0 && count($mediaDb->getMediaByContext('items', 'item', 50, 'download')) === 1 && is_file($images.'/10.png'), 'Explicit empty image list or physical file preservation failed');
+productCsv($itemDb, "sku;media1url\nPRODUCT;\n");
+checkImport(count($mediaDb->getMediaByContext('items', 'item', 50)) === 0, 'Explicit empty download list failed');
+
+$new = "\xEF\xBB\xBFtitle;sku;Typ;price;dewawidiscount;quantityreminder;currency;manufacturer;deliverytime;image1url;image1title;media1url\n#Typ# #sku#;NEW;Device;12,50;10;0;EUR (€);Maker;In stock;1.png;#sku# image;manual.pdf\n;;;;;;;;;;;\n";
+productCsv($itemDb, $new);
+$newItem = $itemDb->getItemBySKU('NEW');
+checkImport($newItem['title'] === 'Device NEW' && $newItem['price'] === '11.2500' && $newItem['currency'] === 'EUR' && count($mediaDb->getMediaByContext('items', 'item', (int)$newItem['id'])) === 2, 'New item mapping, placeholders, discount or downloads failed');
+productCsv($itemDb, $new);
+checkImport($itemDb->getItemBySKU('NEW')['id'] === $newItem['id'], 'Reimport changed item identity');
+productCsv($itemDb, "sku;price;specialprice;quantityreminder\nPRODUCT;0;0;0\n");
+checkImport($itemDb->getItem(50)['price'] === '0.0000' && $itemDb->getItem(50)['specialprice'] === '0.0000', 'Zero values were skipped');
+foreach([
+	"title\nMissing SKU\n", "sku;title;title\nPRODUCT;a;b\n", "sku;title\nPRODUCT;a\nPRODUCT;b\n", "sku;title\nPRODUCT;a\nproduct;b\n", "sku;title\nACCENT;a\nÁCCENT;b\n", "sku;title\nPRODUCT;a\nNEW\n", "sku;title\nPRODUCT;a\n;missing\n", "sku;title\nPRODUCT;\"bad\n",
+	"sku;price\nPRODUCT;1e6\n", "sku;price;dewawidiscount\nPRODUCT;12;101\n", "sku;inventory\nPRODUCT;abc\n", "sku;manufacturerid\nPRODUCT;2\n", "sku;currency\nPRODUCT;USD\n", "sku;category\nPRODUCT;Missing\n", "sku;title\nPRODUCT;invalid\xFF\n", "sku;title\nPRODUCT;".str_repeat('x', 256)."\n",
+] as $csv) invalidProduct($itemDb, $csv, 'invalid item CSV');
+productFailure($itemDb, "sku;title\nPRODUCT;Rollback\nNEW;Rollback\n", "CREATE TRIGGER product_import_failure BEFORE UPDATE ON item FOR EACH ROW BEGIN IF NEW.sku = 'NEW' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'second item failure'; END IF; END");
+
+// Option replacement preserves unambiguous option and set IDs, and historical relations.
+$options = "parentsku;set;sku;title;description;price;quantity;currency;dewawidiscount\nPRODUCT;Cooling;O1;First;#sku#;10;0;EUR;10\nPRODUCT;Cooling;O2;Second;description;20;1;EUR;\nPRODUCT;Other;O3;Third;description;30;1;EUR;\n";
+$result = productCsv($optionDb, $options);
+$current = $optionDb->getPositions(50)->toArray();
+$optionIds = array_column($current, 'id', 'sku');
+$setIds = array_column((new Items_Model_DbTable_Itemoptset())->getPositionSets(50)->toArray(), 'id', 'title');
+checkImport($result['created'] === 3 && $current[0]['price'] === '9.0000' && $current[0]['quantity'] === '0.0000' && $current[0]['description'] === 'PRODUCT', 'Option decimals, discount or placeholders failed');
+$adapter->insert('itemvariantopt', ['itemid' => (int)$newItem['id'], 'itemoptid' => $optionIds['O1'], 'clientid' => 7]);
+$relations = $adapter->fetchAll('SELECT * FROM itemvariantopt');
+productCsv($optionDb, $options);
+checkImport($optionIds === array_column($optionDb->getPositions(50)->toArray(), 'id', 'sku') && $setIds === array_column((new Items_Model_DbTable_Itemoptset())->getPositionSets(50)->toArray(), 'id', 'title'), 'Option reimport regenerated identities');
+productCsv($optionDb, "parentsku;set;sku;title;price\nPRODUCT;Cooling;O1;First updated;5\n");
+checkImport(count($optionDb->getPositions(50)) === 1 && (int)$optionDb->getPositions(50)[0]['id'] === (int)$optionIds['O1'] && count((new Items_Model_DbTable_Itemoptset())->getPositionSets(50)) === 1, 'Reduced option list did not preserve identity/remove group');
+checkImport($adapter->fetchAll('SELECT * FROM itemvariantopt') === $relations && (int)$adapter->fetchOne('SELECT deleted FROM itemopt WHERE id = ?', [$optionIds['O2']]) === 1, 'Removed options or variant relations lost history');
+productCsv($optionDb, "parentsku;title\nUNTOUCHED;Independent\n");
+$otherOptions = $optionDb->getPositions(51)->toArray();
+foreach([
+	"parentsku;title\nMISSING;Bad\n", "parentsku;title\nFOREIGN;Bad\n", "parentsku;title\nPRODUCT;\n", "parentsku;title\n;Bad\n", "parentsku;title\nPRODUCT;Good\nPRODUCT\n", "parentsku;title\nPRODUCT;Duplicate\nPRODUCT;Duplicate\n", "parentsku;title;price\nPRODUCT;Bad;12oops\n", "parentsku;title;currency\nPRODUCT;Bad;USD\n", "parentsku;title;manufacturerid\nPRODUCT;Bad;2\n", "parentsku;title;quantity\nPRODUCT;Bad;0.12345\n",
+] as $csv) invalidProduct($optionDb, $csv, 'invalid option CSV');
+productFailure($optionDb, $options, "CREATE TRIGGER product_import_failure BEFORE INSERT ON itemopt FOR EACH ROW BEGIN IF NEW.sku = 'O2' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'option failure'; END IF; END");
+productFailure($optionDb, "parentsku;title;set\nPRODUCT;New;New group\n", "CREATE TRIGGER product_import_failure BEFORE INSERT ON itemoptset FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'group failure'");
+productFailure($optionDb, "parentsku;title;set\nPRODUCT;Changed;New group\n", "CREATE TRIGGER product_import_failure BEFORE UPDATE ON itemopt FOR EACH ROW BEGIN IF NEW.deleted = 1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'removal failure'; END IF; END");
+checkImport($optionDb->getPositions(51)->toArray() === $otherOptions, 'Absent item options changed');
+$adapter->query('ALTER TABLE itemopt ENGINE=MyISAM');
+$before = productSnapshot();
+try { productCsv($optionDb, $options); throw new RuntimeException('Accepted MyISAM'); }
+catch(RuntimeException $e) { checkImport(str_contains($e->getMessage(), 'transactional') && $before === productSnapshot(), 'Nontransactional options changed'); }
+finally { $adapter->query('ALTER TABLE itemopt ENGINE=InnoDB'); }
+
+// Existing ordinary attribute groups are retained as historical rows when replaced.
+productCsv($attributeDb, "sku;title;set\nPRODUCT;One;Old group\nPRODUCT;Two;Old group\n");
+$oldSet = (int)$adapter->fetchOne("SELECT id FROM itematrset WHERE parentid = 50 AND deleted = 0");
+productCsv($attributeDb, "sku;title;set\nPRODUCT;One;Current group\n");
+checkImport(count($attributeDb->getPositions(50)) === 1 && (int)$adapter->fetchOne('SELECT deleted FROM itematrset WHERE id = ?', [$oldSet]) === 1, 'Historical attribute group was removed or remained active');
+invalidProduct($attributeDb, "sku;title;manufacturerid\nPRODUCT;Bad;2\n", 'foreign attribute manufacturer');
+invalidProduct($attributeDb, "sku;title;currency\nPRODUCT;Bad;USD\n", 'unknown attribute currency');
+
+invalidProduct($itemDb, "sku;image1url;image1title\nPRODUCT;;Incomplete\n", 'incomplete media metadata');
+file_put_contents($images.'/invalid.png', 'not an image');
+invalidProduct($itemDb, "sku;image1url\nPRODUCT;invalid.png\n", 'invalid image content');
+productCsv($itemDb, "sku;image1url;image1ordering\nPRODUCT;1.png;\n");
+checkImport((int)$mediaDb->getMediaByContext('items', 'item', 50, 'image')[0]['ordering'] === 1, 'Blank optional image ordering did not use its legacy default');
+invalidProduct($optionDb, "parentsku;title;priceruleaction\nPRODUCT;Bad;unknown\n", 'invalid option price rule');
+invalidProduct($attributeDb, "sku;title;priceruleaction;priceruleamount\nPRODUCT;Bad;bypercent;101\n", 'invalid attribute price rule');
+
+productCsv($itemDb, "sku;tax\nPRODUCT;19,0\n");
+checkImport((int)$itemDb->getItem(50)['taxid'] === 1, 'Legacy decimal tax rate lookup failed');
+
+// SKU lookup follows the database collation without changing the stored identity.
+productCsv($itemDb, "sku;title\nproduct;Case update\n");
+checkImport($itemDb->getItem(50)['sku'] === 'PRODUCT', 'Case-insensitive SKU lookup changed its identity');
+$adapter->insert('item', ['id' => 60, 'catid' => 0, 'shopid' => 0, 'sku' => 'AMBIGUOUS', 'clientid' => 7]);
+$adapter->insert('item', ['id' => 61, 'catid' => 0, 'shopid' => 0, 'sku' => 'ambiguous', 'clientid' => 7]);
+invalidProduct($itemDb, "sku;title\nAMBIGUOUS;Bad\n", 'ambiguous database SKU');
+$adapter->update('item', ['deleted' => 1], 'id = 61');
+
+// A unique option can move to a renamed group while keeping its ID and variant relation.
+productCsv($optionDb, "parentsku;set;sku;title\nPRODUCT;Original;MOVE;Moving option\n");
+$movingId = (int)$optionDb->getPositions(50)[0]['id'];
+productCsv($optionDb, "parentsku;set;sku;title\nPRODUCT;Renamed;MOVE;Renamed option\n");
+checkImport((int)$optionDb->getPositions(50)[0]['id'] === $movingId && $optionDb->getPositions(50)[0]['price'] === null, 'Unambiguous group move regenerated the option ID');
+
+// Shop category paths are scoped by tenant, type and shop; public slugs retain their value.
+$adapter->insert('shop', ['id' => 1, 'title' => 'Test shop', 'clientid' => 7]);
+$adapter->insert('shop', ['id' => 2, 'title' => 'Foreign shop', 'clientid' => 8]);
+$adapter->insert('category', ['id' => 100, 'parentid' => 0, 'shopid' => 1, 'type' => 'shop', 'title' => 'Catalog', 'clientid' => 7]);
+$adapter->insert('category', ['id' => 101, 'parentid' => 100, 'shopid' => 1, 'type' => 'shop', 'title' => 'Devices', 'clientid' => 7]);
+$adapter->insert('category', ['id' => 102, 'parentid' => 0, 'shopid' => 0, 'type' => 'item', 'title' => 'Items', 'clientid' => 7]);
+$slugDb = new Admin_Model_DbTable_Slug();
+$slugDb->saveSlug('shops', 'category', 1, 0, 100, 'catalog');
+$slugDb->saveSlug('shops', 'category', 1, 100, 101, 'devices');
+$shopCsv = "sku;shopid;shopcategory;category\nPRODUCT;1;Catalog > Devices;Items\n";
+productCsv($itemDb, $shopCsv);
+$slugDb->saveSlug('shops', 'item', 1, 101, 50, 'established-product');
+productCsv($itemDb, $shopCsv);
+checkImport($slugDb->getEntitySlug('shops', 'item', 50)['slug'] === 'established-product' && (int)$itemDb->getItem(50)['catid'] === 102, 'Shop/category mapping or existing public slug changed');
+productCsv($itemDb, "sku;shopid\nPRODUCT;1\n");
+checkImport((int)$itemDb->getItem(50)['shopcatid'] === 101, 'Unchanged shop ID cleared an omitted category');
+invalidProduct($itemDb, "sku;shopid\nPRODUCT;2\n", 'foreign shop');
+invalidProduct($itemDb, "sku;catid\nPRODUCT;101\n", 'wrong category type');
+invalidProduct($itemDb, "sku;shopid;shopcategory\nPRODUCT;1;Missing > Devices\n", 'invalid shop category path');
+$adapter->insert('ebayaccount', ['id' => 1, 'userid' => 'test-ebay', 'clientid' => 7]);
+$adapter->insert('ebayaccount', ['id' => 2, 'userid' => 'foreign-ebay', 'clientid' => 8]);
+productCsv($itemDb, "sku;ebayuserid;ebaycategory1\nPRODUCT;test-ebay;123\n");
+checkImport((int)$adapter->fetchOne('SELECT accountid FROM ebaylisting WHERE itemid = 50 AND deleted = 0') === 1, 'eBay account mapping failed');
+invalidProduct($itemDb, "sku;ebayuserid\nPRODUCT;foreign-ebay\n", 'foreign eBay account');
+$ebayBefore = $adapter->fetchAll('SELECT * FROM ebaylisting ORDER BY id');
+productCsv($itemDb, "sku;ebayuserid\nPRODUCT;\n");
+checkImport($adapter->fetchAll('SELECT * FROM ebaylisting ORDER BY id') === $ebayBefore, 'Blank optional eBay account changed an existing listing');
+productFailure($itemDb, "sku;shopid;shopcatid;image1url;ebayuserid\nPRODUCT;1;100;1.png;0\n", "CREATE TRIGGER product_import_failure BEFORE INSERT ON media FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'combined media failure'");
+checkImport((int)$adapter->fetchOne('SELECT COUNT(*) FROM ebaylisting WHERE itemid = 50 AND deleted = 0') === 0, 'Explicit eBay removal failed');
+productFailure($itemDb, "sku;shopid;shopcatid\nFAIL-SLUG;1;101\n", "CREATE TRIGGER product_import_failure BEFORE INSERT ON slug FOR EACH ROW BEGIN IF NEW.controller = 'item' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'slug failure'; END IF; END");
+
+// Independent processes serialize across item/attribute/option imports; killed imports roll back.
+function startProductWorker(string $mode): array
+{
+	global $socket;
+	$process = proc_open([PHP_BINARY, __DIR__.'/fixtures/product-import-worker.php', $socket, $mode], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+	if(!is_resource($process)) throw new RuntimeException('Product worker failed to start');
+	stream_set_timeout($pipes[1], 15);
+	checkImport(trim((string)fgets($pipes[1])) === 'START', 'Product worker did not start');
+	return [$process, $pipes];
+}
+$before = productSnapshot();
+$workerA = startProductWorker('pause');
+checkImport(trim((string)fgets($workerA[1][1])) === 'PAUSED', 'Option writer did not pause');
+$workerB = startProductWorker('item');
+$readPipes = [$workerB[1][1]]; $writePipes = $exceptPipes = [];
+checkImport(stream_select($readPipes, $writePipes, $exceptPipes, 0, 300000) === 0 && proc_get_status($workerB[0])['running'], 'Item import bypassed option lock');
+checkImport(productSnapshot() === $before, 'Reader saw uncommitted options or groups');
+fwrite($workerA[1][0], "continue\n");
+finishImportWorker($workerA);
+finishImportWorker($workerB);
+checkImport(count($optionDb->getPositions(50)) === 1 && $itemDb->getItem(50)['title'] === 'Serialized', 'Concurrent committed state is incomplete');
+$before = productSnapshot();
+$workerA = startProductWorker('pause');
+checkImport(trim((string)fgets($workerA[1][1])) === 'PAUSED', 'Abort writer did not pause');
+proc_terminate($workerA[0], 9);
+foreach($workerA[1] as $pipe) fclose($pipe);
+proc_close($workerA[0]);
+$lock = Items_Service_CsvImport::lockName($adapter, 7);
+checkImport((int)$adapter->fetchOne('SELECT GET_LOCK(?, 10)', [$lock]) === 1 && productSnapshot() === $before, 'Killed import left partial writes or retained its lock');
+$adapter->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]);
+$workerB = startProductWorker('replace');
+finishImportWorker($workerB);
+checkImport(count($optionDb->getPositions(50)) === 1 && $optionDb->getPositions(50)[0]['title'] === 'Concurrent', 'Retry after process abort failed');
+
+// A held import lock times out before a transaction or any write begins.
+$lockHolder = importAdapter($socket);
+$lock = Items_Service_CsvImport::lockName($adapter, 7);
+checkImport((int)$lockHolder->fetchOne('SELECT GET_LOCK(?, 1)', [$lock]) === 1, 'Could not hold test import lock');
+$before = productSnapshot(); $writes = $adapter->writes;
+try {
+	productCsv($optionDb, "parentsku;title\nPRODUCT;Blocked\n");
+	throw new RuntimeException('Import bypassed lock timeout');
+} catch(RuntimeException $e) {
+	checkImport(str_contains($e->getMessage(), 'Another product import') && $before === productSnapshot() && $writes === $adapter->writes && !$adapter->getConnection()->inTransaction(), 'Lock timeout changed data or left a transaction');
+} finally { $lockHolder->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]); }
+invalidProduct($optionDb, "parentsku;title\nPRODUCT;Valid\nMISSING;Bad\n", 'late missing parent SKU');
+productFailure($optionDb, "parentsku;title;set\nPRODUCT;First parent;Multi\nNEW;Second parent;Multi\n", "CREATE TRIGGER product_import_failure BEFORE INSERT ON itemoptset FOR EACH ROW BEGIN IF NEW.parentid = ".(int)$newItem['id']." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'second parent failure'; END IF; END");
+productCsv($itemDb, "sku;id;clientid;parentid;deleted;createdby\nPRODUCT;999;8;11;1;999\n");
+checkImport((int)$itemDb->getItem(50)['clientid'] === 7 && $itemDb->getItem(50)['parentid'] === null && (int)$itemDb->getItem(50)['createdby'] !== 999, 'CSV overwrote ownership, history or variant parent');
+
+// A nontransactional media table only blocks imports that actually replace media.
+$adapter->query('ALTER TABLE media ENGINE=MyISAM');
+productCsv($itemDb, "sku;title\nPRODUCT;No media mutation\n");
+$before = productSnapshot();
+try { productCsv($itemDb, "sku;image1url\nPRODUCT;1.png\n"); throw new RuntimeException('Accepted nontransactional media replacement'); }
+catch(RuntimeException $e) { checkImport(str_contains($e->getMessage(), 'transactional') && $before === productSnapshot(), 'Nontransactional media replacement changed data'); }
+finally { $adapter->query('ALTER TABLE media ENGINE=InnoDB'); }
+
+// At least 12,000 rows; record reads separately to expose accidental sibling normalization/N+1.
+$large = "parentsku;set;sku;title;price;quantity\n";
+for($i = 1; $i <= 12000; $i++) $large .= 'PRODUCT;Group '.(int)(($i - 1) / 1000).';OPT'.$i.';Option '.$i.";12.50;1\n";
+foreach(['initial', 'repeat'] as $phase) {
+	$reads = $adapter->reads; $writes = $adapter->writes; $start = microtime(true);
+	$result = productCsv($optionDb, $large);
+	$elapsed = microtime(true) - $start;
+	$readCount = $adapter->reads - $reads;
+	checkImport(count($optionDb->getPositions(50)) === 12000 && $readCount < 100, 'Large option import has missing rows or N+1 reads');
+	if($phase === 'repeat') checkImport($result['updated'] === 12000 && $result['created'] === 0, 'Large reimport lost option identities');
+	printf("LOAD %s: 12000 options, %.3fs, peak %.1f MiB, %d reads, %d writes\n", $phase, $elapsed, memory_get_peak_usage(true) / 1048576, $readCount, $adapter->writes - $writes);
+}
+checkImport($adapter->fetchAll('SELECT * FROM salesorderpos') === $history && $adapter->fetchRow('SELECT * FROM item WHERE id = 51') === $untouched, 'Document history or absent item changed');
+checkImport((int)$adapter->fetchOne('SELECT COUNT(*) FROM media WHERE clientid = 8 AND deleted = 0') === 1, 'Foreign media changed');
+echo "PASS: $checks product CSV validation, replacement, rollback, identity and load checks (+ $attributeChecks attribute checks)\n";

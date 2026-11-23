@@ -158,206 +158,26 @@ class Items_OptionController extends DEEC_Controller_Action
 	public function importAction()
 	{
 		$request = $this->getRequest();
-
 		$form = new Items_Form_Import();
-
 		if($request->isPost()) {
 			$formData = $request->getPost();
 			if($form->isValid($formData)) {
-
-				$clientid = $this->view->client['id'];
-				$dir1 = substr($clientid, 0, 1);
-				if(strlen($clientid) > 1) $dir2 = substr($clientid, 1, 1);
-				else $dir2 = '0';
-
-				if(!file_exists(BASE_PATH.'/files/import/'.$dir1.'/'.$dir2.'/'.$clientid.'/')) {
-					mkdir(BASE_PATH.'/files/import/'.$dir1.'/'.$dir2.'/'.$clientid.'/', 0777, true);
-				}
-
-				/* Uploading Document File on Server */
-				$upload = new Zend_File_Transfer_Adapter_Http();
-				$upload->setDestination(BASE_PATH.'/files/import/'.$dir1.'/'.$dir2.'/'.$clientid.'/');
+				$data = false;
 				try {
-					// upload received file(s)
-					$upload->receive();
-				} catch (Zend_File_Transfer_Exception $e) {
-					$e->getMessage();
+					$data = $form->openCsv();
+					$this->view->importResult = (new Items_Model_DbTable_Itemopt())->importCsv($data, $formData['separator'] === 'semicolon' ? ';' : ',', $formData['delimiter'] === 'single' ? "'" : '"');
+				} catch(InvalidArgumentException $e) {
+					$this->view->importError = $e->getMessage();
+				} catch(DomainException $e) {
+					$this->view->importError = $this->view->translate($e->getMessage());
+				} catch(Throwable $e) {
+					error_log('Option import failed: '.$e->getMessage());
+					$this->view->importError = 'Option import failed. No changes were saved. Please check the server log.';
+				} finally {
+					if(is_resource($data)) fclose($data);
 				}
-				$file = $upload->getFileName();
-				$data = fopen($file, 'r');
-
-				//Get uoms
-				$uomsDb = new Application_Model_DbTable_Uom();
-				$uoms = $uomsDb->getUoms();
-
-				if($data && ($data !== FALSE)) {
-					$map = array();
-					$itemDb = new Items_Model_DbTable_Item();
-					$itemMedia = new Application_Model_DbTable_Media();
-					$itemAttribute = new Items_Model_DbTable_Itematr();
-					$itemOption = new Items_Model_DbTable_Itemopt();
-					$itemOptionInfo = $itemOption->getInfo();
-					$itemOptionSet = new Items_Model_DbTable_Itemoptset();
-
-					//Get
-					if($formData['separator'] == 'comma') $separator = ',';
-					if($formData['separator'] == 'semicolon') $separator = ';';
-					if($formData['delimiter'] == 'single') $delimeter = "'";
-					if($formData['delimiter'] == 'double') $delimeter = '"';
-
-					$row = 0;
-					$images = array();
-					$options = array();
-					$optionSets = array();
-					$options = array();
-					$rowsUpdated = 0;
-					$rowsCreated = 0;
-					while(($datacsv = fgetcsv($data, 0, $separator, $delimeter)) !== FALSE) {
-						if($row == 0) {
-							foreach($datacsv as $pos => $attr) {
-								if($attr) {
-									$map[$attr] = $pos;
-								}
-							}
-						} elseif(isset($map['parentsku']) && isset($datacsv[$map['parentsku']]) && $datacsv[$map['parentsku']] && $datacsv[$map['title']]) {
-							//echo $datacsv[$map['parentsku']];
-							//print_r($map);
-							$optionData = array();
-							foreach($map as $attr => $pos) {
-								if(isset($datacsv[$map[$attr]])) {
-									if(array_search($attr, $itemOptionInfo)) {
-										if($attr == 'weight') {
-											if(is_numeric($datacsv[$map['weight']])) $optionData['weight'] = $datacsv[$map['weight']];
-										} elseif($attr == 'price') {
-											if(isset($map['dewawidiscount']) && $datacsv[$map['dewawidiscount']]) {
-												$optionData['price'] = $datacsv[$map['price']] * (100 - $datacsv[$map['dewawidiscount']])/100;
-											} elseif($datacsv[$map[$attr]]) {
-												if(is_numeric($datacsv[$map[$attr]])) {
-													$optionData['price'] = $datacsv[$map[$attr]];
-												} else {
-													echo 'Price is not numeric for '.$datacsv[$map['parentsku']].': '.$datacsv[$map[$attr]]."<br>";
-												}
-											}
-										} elseif($attr == 'quantity') {
-											if($datacsv[$map[$attr]] && is_numeric($datacsv[$map[$attr]])) {
-												$optionData[$attr] = $datacsv[$map[$attr]];
-											}
-										} elseif($attr == 'currency') {
-											if($currencyid = array_search($datacsv[$map[$attr]], $currencies)) {
-												$optionData[$attr] = $currencyid;
-											} else {
-												echo 'No currency option found for '.$datacsv[$map['parentsku']].': '.$datacsv[$map[$attr]]."<br>";
-											}
-										} elseif($attr == 'inventory') {
-											if($datacsv[$map[$attr]] && is_numeric($datacsv[$map[$attr]])) {
-												$optionData[$attr] = $datacsv[$map[$attr]];
-											}
-										} else {
-											$optionData[$attr] = $datacsv[$map[$attr]];
-											//var_dump($attr);
-										}
-									} elseif($attr == 'parentsku') {
-										$optionData[$attr] = $datacsv[$map[$attr]];
-									} elseif($attr == 'set') {
-										$optionData[$attr] = $datacsv[$map[$attr]];
-									}
-								}
-							}
-							//var_dump($optionData);
-
-							//Create and update the options
-							if($item = $itemDb->getItemBySKU($optionData['parentsku'])) {
-								//Get current item attributes and replace placeholders
-								$currentAttributes = $itemAttribute->getPositions($item['id'])->toArray();
-								foreach($currentAttributes as $currentAttribute) {
-									if($currentAttribute['title'] && $currentAttribute['description']) {
-										//Search and replace attributes in import data
-										foreach($optionData as $key => $value) {
-											if(strpos($value, '#'.$currentAttribute['title'].'#') !== false) {
-												$optionData[$key] = str_replace('#'.$currentAttribute['title'].'#', $currentAttribute['description'], $value);
-											}
-										}
-									}
-								}
-
-								//print_r($optionData);
-								if(isset($optionSets[$item['id']])) {
-									$optionSetKey = array_search($optionData['set'], $optionSets[$item['id']]);
-									if($optionSetKey !== false) {
-										//Key already exists
-									} else {
-										$optionSets[$item['id']][] = $optionData['set'];
-									}
-								} elseif(isset($optionData['set'])) {
-									$optionSets[$item['id']][] = $optionData['set'];
-								}
-								$optionData['optsetid'] = 0;
-								$optionData['parentid'] = $item['id'];
-								$optionData['itemid'] = $item['id'];
-								$optionData['description'] = $optionData['description'];
-								$options[$item['id']][] = $optionData;
-							}
-						}
-						$row++;
-
-					}
-					//print_r($options);
-
-					$optionSetIds = array();
-					foreach($optionSets as $itemid => $optionSet) {
-						//Delete existing item option sets
-						$itemOptionSet->deletePositionSetsByItemID($itemid);
-
-						//Create new item option sets
-						$ordering = 1;
-						foreach($optionSet as $id => $title) {
-							$test = array();
-							$test['title'] = $title;
-							$test['parentid'] = $itemid;
-							$test['ordering'] = $ordering;
-							$optionSetId = $itemOptionSet->addPositionSet($test);
-							$optionSetIds[$itemid][$optionSetId] = $title;
-							++$ordering;
-						}
-					}
-					//print_r($options);
-
-					foreach($options as $itemid => $optionSet) {
-						//Delete existing item options
-						$itemOption->deletePositionsByParentId(
-							(int)$itemid
-						);
-
-						//Create new item options
-						$ordering = 1;
-						foreach($optionSet as $id => $option) {
-							$option['optsetid'] = array_search($option['set'], $optionSetIds[$itemid]);
-							$option['ordering'] = $ordering;
-							unset($option['set']);
-							unset($option['value']);
-							unset($option['parentsku']);
-							$itemOption->addPosition($option);
-							++$ordering;
-							++$rowsCreated;
-						}
-					}
-
-					fclose($data);
-				} else {
-					//error_log(print_r($optionData,true));
-					echo 'ERROR: No data recieved<br>';
-				}
-
-				echo ($row-1).' rows are processed<br>';
-				echo $rowsUpdated.' existing rows are updated<br>';
-				echo $rowsCreated.' new rows are created<br>';
-
-				$this->view->data = $data;
-			} else {
-				$form->populate($formData);
-			}
+			} else $form->populate($formData);
 		}
-
 		$this->view->form = $form;
 		$this->view->messages = $this->_flashMessenger->getMessages();
 	}

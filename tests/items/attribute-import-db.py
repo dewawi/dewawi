@@ -1,8 +1,13 @@
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
+
+suite = sys.argv[1] if len(sys.argv) > 1 else 'attribute-import-db.php'
+if suite not in ('attribute-import-db.php', 'product-import-db.php'):
+    raise SystemExit('Unknown isolated import suite')
 
 work = Path(tempfile.mkdtemp(prefix='dewawi-attribute-import-db-'))
 server = None
@@ -34,12 +39,14 @@ try:
         raise RuntimeError('Isolated MariaDB did not create its socket')
 
     result = subprocess.run(
-        ['php', str(Path(__file__).with_suffix('.php')), socket],
+        ['php', str(Path(__file__).with_name(suite)), socket],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
     )
     print(result.stdout, end='')
+    if result.returncode == 0 and suite == 'product-import-db.php':
+        result = subprocess.run([sys.executable, str(Path(__file__).with_name('product-import-http.py')), socket])
     raise SystemExit(result.returncode)
 finally:
     if server is not None:

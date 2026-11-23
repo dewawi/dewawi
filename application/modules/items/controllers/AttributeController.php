@@ -159,24 +159,13 @@ class Items_AttributeController extends DEEC_Controller_Action
 	{
 		$request = $this->getRequest();
 		$form = new Items_Form_Import();
-		$form->file->setAttrib('multiple', null)->removeValidator('Count');
-		$form->file->addValidator('Count', false, 1)->removeValidator('Extension');
-		$form->file->addValidator('Extension', false, 'csv');
 
 		if($request->isPost()) {
 			$formData = $request->getPost();
 			if($form->isValid($formData)) {
 				$data = false;
 				try {
-					$clientid = (string)$this->view->client['id'];
-					$dir = BASE_PATH.'/files/import/'.substr($clientid, 0, 1).'/'.(strlen($clientid) > 1 ? substr($clientid, 1, 1) : '0').'/'.$clientid.'/';
-					if(!is_dir($dir) && !mkdir($dir, 0777, true)) throw new RuntimeException('Import directory is unavailable');
-					$form->file->setDestination($dir);
-					if(!$form->file->receive()) throw new RuntimeException('CSV upload failed');
-					$file = $form->file->getFileName();
-					if(!is_string($file) || !is_file($file)) throw new InvalidArgumentException('Please upload one CSV file');
-					$data = fopen($file, 'r');
-					if($data === false) throw new RuntimeException('CSV file could not be opened');
+					$data = $form->openCsv();
 
 					$itemAttribute = new Items_Model_DbTable_Itematr();
 					$this->view->importResult = $itemAttribute->importCsv(
@@ -186,6 +175,8 @@ class Items_AttributeController extends DEEC_Controller_Action
 					);
 				} catch(InvalidArgumentException $e) {
 					$this->view->importError = $e->getMessage();
+				} catch(DomainException $e) {
+					$this->view->importError = $this->view->translate($e->getMessage());
 				} catch(Throwable $e) {
 					error_log('Attribute import failed: '.$e->getMessage());
 					$this->view->importError = 'Attribute import failed. No changes were saved. Please check the server log.';

@@ -9,12 +9,18 @@ class Items_Form_Import extends Zend_Form
 
 		$form['file'] = new Zend_Form_Element_File('file');
 		$form['file']->setLabel('FILE')
-			->setAttrib('name', 'file[]')
-			->setAttrib('multiple', 'multiple')
 			->setRequired(true)
-			->addValidator('Count', false, 10)
+			->addValidator('Count', false, 1)
 			->addValidator('Size', false, 10240000)
-			->addValidator('Extension', false, 'pdf,jpg,jpeg,png,gif,csv,zip');
+			->addValidator('Extension', false, 'csv');
+
+		$session = new Zend_Session_Namespace('ItemImport');
+		if(!isset($session->token)) $session->token = bin2hex(random_bytes(32));
+		$token = $session->token;
+		$form['import_csrf'] = new Zend_Form_Element_Hidden('import_csrf');
+		$form['import_csrf']->setRequired(true)->setValue($token)->addValidator('Callback', true, ['callback' => static function($value) use ($token) {
+			return is_string($value) && hash_equals($token, $value);
+		}]);
 
 		$form['separator'] = new Zend_Form_Element_Select('separator');
 		$form['separator']->setLabel('ITEMS_IMPORT_FIELD_DELIMITER')
@@ -35,5 +41,23 @@ class Items_Form_Import extends Zend_Form
 			->setAttrib('id', 'submitbutton');
 
 		$this->addElements($form);
+	}
+
+	public function populate(array $values)
+	{
+		$values['import_csrf'] = (new Zend_Session_Namespace('ItemImport'))->token;
+		return parent::populate($values);
+	}
+
+	public function openCsv()
+	{
+		// Read PHP's validated temporary upload directly; never retain user-named files.
+		$files = $this->file->getTransferAdapter()->getFileInfo();
+		if(count($files) !== 1) throw new InvalidArgumentException('Please upload one CSV file');
+		$file = reset($files);
+		if(($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) throw new InvalidArgumentException('CSV upload failed');
+		$stream = fopen($file['tmp_name'], 'r');
+		if($stream === false) throw new RuntimeException('CSV file could not be opened');
+		return $stream;
 	}
 }

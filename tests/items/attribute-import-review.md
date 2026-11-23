@@ -27,3 +27,7 @@ Imports of the same database/client serialize; a lock wait exceeding ten seconds
 Autocommit readers get a snapshot per SELECT. The unchanged Inquiry controller uses separate target and reference queries, so a commit between those queries can expose two different committed generations to one calculation. The suite demonstrates this boundary as well as consistent multi-query reads within a repeatable-read transaction. Adding an Inquiry reader transaction would be a separate behavior change and is not included here.
 
 The previously mentioned 2,421-row export was not present in the workspace, so it was not used. The upload presentation is rendered in PHP tests; a browser/multipart HTTP upload was not exercised. Existing Inquiry and permission regression suites are run separately.
+
+## Product import hardening follow-up (2026-11-23)
+
+The attribute lock is now shared by item and option CSV imports. Ordinary attribute groups are soft-deleted during replacement so historical group references remain available. Currency/manufacturer references are checked in the effective tenant; blank records, explicit zero discounts and `#sku#` placeholders are supported. The existing FORM_CALC suite remains intact. See [the complete product import review](product-import-review.md) for the combined isolated database/HTTP runner, load results, compatibility decisions and Excel concept.

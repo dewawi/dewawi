@@ -4,6 +4,14 @@ $this->headTitle($this->title);
 echo $this->Messages();
 ?>
 
+<?php if($this->importError): ?>
+<p role="alert"><?php echo $this->escape($this->importError); ?></p>
+<?php elseif($this->importResult): ?>
+<p><?php echo (int)$this->importResult['created']; ?> created,
+<?php echo (int)$this->importResult['updated']; ?> updated,
+<?php echo (int)$this->importResult['replaced']; ?> lists replaced successfully.</p>
+<?php endif; ?>
+
 <p>
 	<a href="<?php echo $this->url(array('module'=>'items', 'controller'=>'item', 'action'=>'import')); ?>">
 		<?php echo $this->translate('ITEMS_IMPORT_ITEM'); ?>
@@ -18,6 +26,7 @@ echo $this->Messages();
 
 <form id="upload" enctype="multipart/form-data" action="" method="post">
 	<dl class="form">
+		<?php echo $this->form->getElement('import_csrf') ?>
 		<?php echo $this->form->getElement('file') ?>
 		<?php echo $this->form->getElement('separator') ?>
 		<?php echo $this->form->getElement('delimiter') ?>
@@ -25,35 +34,3 @@ echo $this->Messages();
 	</dl>
 	<p>Max: <?php echo ini_get('upload_max_filesize'); ?></p>
 </form>
-
-<br>
-<br>
-<br>
-<br>
-<br>
-
-<table>
-<?php
-/*
-if ($this->data && ($this->data !== FALSE)) {
-	while (($data = fgetcsv($this->data, 0, ',')) !== FALSE) {
-		print_r($data);
-	}
-	fclose($this->data);
-}
-
-$row = 1;
-if ($this->data && ($this->data !== FALSE)) {
-	while (($data = fgetcsv($this->data, 0, ',')) !== FALSE) {
-		$num = count($data);
-		echo "<tr>\n";
-		$row++;
-		for ($c=0; $c < $num; $c++) {
-				echo "<td>".$data[$c] . "</td>\n";
-		}
-		echo "</tr>\n";
-	}
-	fclose($this->data);
-}*/
-?>
-</table>
