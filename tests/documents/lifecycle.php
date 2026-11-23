@@ -161,6 +161,8 @@ $fields = [
     'filename' => 'old-original.pdf', 'pinned' => 1, 'locked' => 17, 'lockedtime' => '2026-09-10 12:00:00',
     'created' => '2026-09-01 12:00:00', 'createdby' => 17, 'modified' => '2026-09-10 12:00:00', 'modifiedby' => 18,
 ];
+// These document fixtures have no revision relationships.
+$adapter->rows['documentrevision'] = [];
 $adapter->rows['increment'] = [['id' => 1, 'clientid' => 7]];
 $adapter->rows['filename'] = [['id' => 1, 'clientid' => 7, 'language' => 'de_DE']];
 $adapter->rows['contact'] = [
