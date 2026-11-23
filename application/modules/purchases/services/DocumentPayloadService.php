@@ -33,7 +33,7 @@ class Purchases_Service_DocumentPayloadService
 
 		$document['templateid'] = (int)$template['id'];
 
-		list($positions, $document, $optionsList, $optionSets) = $this->getPositions($document, $locale, $controller);
+		list($positions, $document, $optionsList, $optionSets, $positionSets) = $this->getPositions($document, $locale, $controller, empty($options['historical_snapshot']));
 
 		$payment = $this->buildPaymentData($document);
 
@@ -59,15 +59,16 @@ class Purchases_Service_DocumentPayloadService
 			'options' => $optionsList,
 			'optionSets' => $optionSets,
 			'positions' => $positions,
+			'positionSets' => empty($options['historical_snapshot']) ? $positionSets : [],
 			'footers' => $footers,
 			'settings' => $this->buildPdfSettings($document, $controller),
 		];
 	}
 
-	protected function getPositions(array $document, $locale, $controller): array
+	protected function getPositions(array $document, $locale, $controller, bool $includePositionSets = true): array
 	{
 		$positionsHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('Positions');
-		return $positionsHelper->getPositions($document['id'], $document, $locale, $controller);
+		return $positionsHelper->getPositions($document['id'], $document, $locale, $controller, $includePositionSets);
 	}
 
 	protected function getItemData($positions): array

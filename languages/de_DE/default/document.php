@@ -235,4 +235,8 @@
 	'DOCUMENTS_DELIVERY_ORDER_DATE' => 'Lieferscheindatum:',
 	'DOCUMENTS_CREDIT_NOTE_DATE' => 'Gutschriftdatum:',
 	'DOCUMENTS_PURCHASE_ORDER_DATE' => 'Bestelldatum:',
+	'DOCUMENTS_GROUP_SUBTOTAL' => 'Zwischensumme netto',
+	'DOCUMENTS_GROUP_SUMMARY' => 'Titelzusammenstellung',
+	'DOCUMENTS_UNGROUPED' => 'Ohne Gruppe',
+	'DOCUMENTS_POSITION_SET' => 'Positionsgruppe',
 );

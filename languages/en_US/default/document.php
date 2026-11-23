@@ -235,4 +235,8 @@
 	'DOCUMENTS_ILLUSTRATION_SIMILAR' => 'Illustration may differ',
 	'DOCUMENTS_THERE_IS_NO_CONTACT' => 'You have not added a contact!',
 	'DOCUMENTS_THERE_ARE_NO_POSITIONS' => 'You have not added any line items!',
+	'DOCUMENTS_GROUP_SUBTOTAL' => 'Subtotal (net)',
+	'DOCUMENTS_GROUP_SUMMARY' => 'Group summary',
+	'DOCUMENTS_UNGROUPED' => 'Ungrouped',
+	'DOCUMENTS_POSITION_SET' => 'Position group',
 );

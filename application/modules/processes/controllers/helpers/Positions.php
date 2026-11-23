@@ -2,7 +2,7 @@
 
 class Application_Controller_Action_Helper_Positions extends Zend_Controller_Action_Helper_Abstract
 {
-	public function getPositions($id, $document, $locale, $controller)
+	public function getPositions($id, $document, $locale, $controller, bool $includePositionSets = true)
 	{
 		$currencyHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('Currency');
 		$currency = $currencyHelper->getCurrency($document['currency'], 'USE_SYMBOL');
@@ -41,7 +41,8 @@ class Application_Controller_Action_Helper_Positions extends Zend_Controller_Act
 		}
 
 		list($options, $optionSets) = $this->getOptions($positions, [], $currency, $controller . 'pos');
-		return [$positions, $document, $options, $optionSets];
+		$positionSets = $includePositionSets ? Zend_Controller_Action_HelperBroker::getStaticHelper('Position')->getDocumentPositionSets((int)$id, 'processes', $controller, $calculation, $currency) : [];
+		return [$positions, $document, $options, $optionSets, $positionSets];
 	}
 
 	public function getOptions($positions, $price, $currency, $positionTable)

@@ -1,0 +1,156 @@
+{
+    "prices": [
+        {
+            "text": "1",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "2",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "pcs",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "50.00 EUR",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "100.00 EUR",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "SKU-10",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "Product 10",
+            "page": 1,
+            "y": 45.969
+        },
+        {
+            "text": "Description 10",
+            "page": 1,
+            "y": 51.938
+        },
+        {
+            "text": "1.1",
+            "page": 1,
+            "y": 57.906
+        },
+        {
+            "text": "2",
+            "page": 1,
+            "y": 57.906
+        },
+        {
+            "text": "pcs",
+            "page": 1,
+            "y": 57.906
+        },
+        {
+            "text": "50.00 EUR",
+            "page": 1,
+            "y": 57.906
+        },
+        {
+            "text": "100.00 EUR",
+            "page": 1,
+            "y": 57.906
+        },
+        {
+            "text": "SKU-11",
+            "page": 1,
+            "y": 57.906
+        },
+        {
+            "text": "Product 11",
+            "page": 1,
+            "y": 63.655
+        },
+        {
+            "text": "Description 11",
+            "page": 1,
+            "y": 69.403
+        },
+        {
+            "text": " ",
+            "page": 1,
+            "y": 73.151
+        }
+    ],
+    "no_prices": [
+        {
+            "text": "1",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "2",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "pcs",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "SKU-10",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "Product 10",
+            "page": 1,
+            "y": 40.0
+        },
+        {
+            "text": "Description 10",
+            "page": 1,
+            "y": 45.969
+        },
+        {
+            "text": "1.1",
+            "page": 1,
+            "y": 51.938
+        },
+        {
+            "text": "2",
+            "page": 1,
+            "y": 51.938
+        },
+        {
+            "text": "pcs",
+            "page": 1,
+            "y": 51.938
+        },
+        {
+            "text": "SKU-11",
+            "page": 1,
+            "y": 51.938
+        },
+        {
+            "text": "Product 11",
+            "page": 1,
+            "y": 51.938
+        },
+        {
+            "text": "Description 11",
+            "page": 1,
+            "y": 57.686
+        },
+        {
+            "text": " ",
+            "page": 1,
+            "y": 61.434
+        }
+    ]
+}

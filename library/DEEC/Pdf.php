@@ -621,6 +621,7 @@ class DEEC_Pdf
 			'clientId' => (int)($resolvedDocument['clientid'] ?? 0),
 			'template' => (array)$template,
 			'positions' => $data['positions'] ?? [],
+			'positionSets' => empty($payload['meta']['historical_snapshot']) ? ($data['positionSets'] ?? []) : [],
 			'options' => $data['options'] ?? [],
 			'optionSets' => $data['optionSets'] ?? [],
 			'attributesByGroup' => $data['attributesByGroup'] ?? [],
@@ -687,11 +688,12 @@ class DEEC_Pdf
 		}
 
 		$pages['offer_start'] = $pdf->getPage() + (!empty($settings['showCover']) ? 1 : 0);
-		$this->renderPositions($pdf, $document, $positions, $options, $optionSets, $attributesByGroup, $media, $mediaPath, $settings, !empty($settings['showCover']));
+		$this->renderPositions($pdf, $document, $positions, $options, $optionSets, $attributesByGroup, $media, $mediaPath, $settings, !empty($settings['showCover']), $payload['positionSets'] ?? []);
 		$pages['offer_end'] = $pdf->getPage();
 
 		if (!empty($settings['showTotals']) || !empty($settings['showFooter'])) {
 			$pages['terms_start'] = $pdf->getPage();
+			if (!empty($settings['showPrices'])) $this->renderPositionSetSummary($pdf, $payload['positionSets'] ?? []);
 			$this->renderTotalsAndFooter($pdf, $document, $positions, $template, $settings);
 			$pages['terms_end'] = $pdf->getPage();
 		}
@@ -1278,7 +1280,7 @@ class DEEC_Pdf
 	 * Draws the main positions table (header + rows).
 	 * Expects a Traversable/array of positions with fields: id, sku, title, description, price, quantity, uom, image (optional).
 	 */
-	private function renderPositions(TCPDF $pdf, array $document, $positions, $options, $optionSets, $attributesByGroup = [], $media, $mediaPath, array $settings = [], bool $startOnNewPage = true)
+	private function renderPositions(TCPDF $pdf, array $document, $positions, $options, $optionSets, $attributesByGroup = [], $media, $mediaPath, array $settings = [], bool $startOnNewPage = true, array $positionSets = [])
 	{
 		$settings = array_merge([
 			'showPrices' => true,
@@ -1288,7 +1290,7 @@ class DEEC_Pdf
 			'showPositionImages' => true,
 		], $settings);
 
-		if (!count($positions)) {
+		if (!count($positions) && !$positionSets) {
 			return;
 		}
 
@@ -1322,65 +1324,121 @@ class DEEC_Pdf
 
 		$mainIndex = 1;
 
-		foreach ($positions as $p) {
-			if ((int)$p->masterid !== 0) {
-				continue;
+		$groups = [0 => $positions];
+		if ($positionSets) {
+			$groups = array_fill_keys(array_keys($positionSets), []);
+			foreach ($positions as $position) {
+				if (!empty($position->masterid)) continue;
+				$setId = (int)$position->possetid;
+				if (!array_key_exists($setId, $groups)) throw new RuntimeException('Invalid PDF position set');
+				$groups[$setId][] = $position;
 			}
+		}
 
-			$imageFile = null;
+		foreach ($groups as $setId => $groupPositions) {
+			if ($positionSets) $this->renderPositionSetTitle($pdf, $setId, $positionSets[$setId], $settings);
+			foreach ($groupPositions as $p) {
+				if ((int)$p->masterid !== 0) {
+					continue;
+				}
 
-			if (!empty($settings['showPositionImages'])) {
-				$imageFile = $this->getPositionImage($p, $media, $mediaPath);
-			}
+				$imageFile = null;
 
-			list($descX, $descWidth) = $this->drawPositionRow(
-				$pdf,
-				$p,
-				(string)$mainIndex,
-				$settings,
-				false,
-				$imageFile
-			);
+				if (!empty($settings['showPositionImages'])) {
+					$imageFile = $this->getPositionImage($p, $media, $mediaPath);
+				}
 
-			if (!empty($settings['showAttributes']) && isset($attributesByGroup[$p->id])) {
-				$this->renderAttributesForPosition($pdf, $attributesByGroup[$p->id], $descX, $descWidth);
-			}
-
-			if (!empty($settings['showOptions'])) {
-				$this->renderIncludedOptionsForPosition(
+				list($descX, $descWidth) = $this->drawPositionRow(
 					$pdf,
 					$p,
-					$options,
-					$optionSets,
-					$descX,
-					$descWidth
+					(string)$mainIndex,
+					$settings,
+					false,
+					$imageFile
 				);
-			}
 
-			$childIndex = 1;
-			if (!empty($children[$p->id])) {
-				foreach ($children[$p->id] as $childId) {
-					if (empty($positionsArray[$childId])) {
-						continue;
-					}
-
-					$this->drawPositionRow(
-						$pdf,
-						$positionsArray[$childId],
-						$mainIndex . '.' . $childIndex,
-						$settings,
-						true
-					);
-
-					$childIndex++;
+				if (!empty($settings['showAttributes']) && isset($attributesByGroup[$p->id])) {
+					$this->renderAttributesForPosition($pdf, $attributesByGroup[$p->id], $descX, $descWidth);
 				}
+
+				if (!empty($settings['showOptions'])) {
+					$this->renderIncludedOptionsForPosition(
+						$pdf,
+						$p,
+						$options,
+						$optionSets,
+						$descX,
+						$descWidth
+					);
+				}
+
+				$childIndex = 1;
+				if (!empty($children[$p->id])) {
+					foreach ($children[$p->id] as $childId) {
+						if (empty($positionsArray[$childId])) {
+							continue;
+						}
+
+						$this->drawPositionRow(
+							$pdf,
+							$positionsArray[$childId],
+							$mainIndex . '.' . $childIndex,
+							$settings,
+							true
+						);
+
+						$childIndex++;
+					}
+				}
+
+				$pdf->MultiCell(0, 5, ' ', 'B', 'L', false, 1, '', $pdf->getY() - 2, true, 0);
+				$pdf->ln(1);
+
+				$mainIndex++;
 			}
-
-			$pdf->MultiCell(0, 5, ' ', 'B', 'L', false, 1, '', $pdf->getY() - 2, true, 0);
-			$pdf->ln(1);
-
-			$mainIndex++;
+			if ($positionSets && !empty($settings['showPrices'])) {
+				$this->renderPositionSetAmount($pdf, $this->translate('DOCUMENTS_GROUP_SUBTOTAL'), $positionSets[$setId]['subtotal']);
+			}
 		}
+	}
+
+	private function renderPositionSetTitle(TCPDF $pdf, int $setId, array $set, array $settings): void
+	{
+		$title = $setId === 0 ? $this->translate('DOCUMENTS_UNGROUPED') : ($set['title'] !== '' ? $set['title'] : $this->translate('DOCUMENTS_POSITION_SET'));
+		$pdf->SetFont('freesansb', 'B', 10);
+		$height = $pdf->getStringHeight(180, $title) + 3;
+		// Keep the heading with the beginning of its first position, even for long groups.
+		if ($pdf->GetY() + $height + 18 > $pdf->getPageHeight() - $pdf->getBreakMargin()) {
+			$pdf->AddPage();
+			$this->positionsHeader($pdf, $settings);
+			$pdf->SetFont('freesansb', 'B', 10);
+		}
+		$pdf->MultiCell(180, 0, $title, 0, 'L', false, 1, 15);
+		$pdf->ln(2);
+		$pdf->SetFont('freesans', '', 9);
+	}
+
+	private function renderPositionSetAmount(TCPDF $pdf, string $title, string $amount): void
+	{
+		$pdf->SetFont('freesans', '', 9);
+		$height = max(6, $pdf->getStringHeight(140, $title), $pdf->getStringHeight(40, $amount));
+		if ($pdf->GetY() + $height > $pdf->getPageHeight() - $pdf->getBreakMargin()) $pdf->AddPage();
+		$y = $pdf->GetY();
+		$pdf->MultiCell(140, $height, $title, 0, 'L', false, 0, 15, $y);
+		$pdf->MultiCell(40, $height, $amount, 0, 'R', false, 1, 155, $y);
+	}
+
+	private function renderPositionSetSummary(TCPDF $pdf, array $sets): void
+	{
+		if (count(array_filter(array_keys($sets))) < 2) return;
+		$pdf->SetFont('freesansb', 'B', 10);
+		if ($pdf->GetY() + 20 > $pdf->getPageHeight() - $pdf->getBreakMargin()) $pdf->AddPage();
+		$pdf->MultiCell(180, 0, $this->translate('DOCUMENTS_GROUP_SUMMARY'), 0, 'L', false, 1, 15);
+		foreach ($sets as $setId => $set) {
+			$title = $setId === 0 ? $this->translate('DOCUMENTS_UNGROUPED') : ($set['title'] !== '' ? $set['title'] : $this->translate('DOCUMENTS_POSITION_SET'));
+			$this->renderPositionSetAmount($pdf, $title, $set['subtotal']);
+		}
+		$pdf->ln(3);
 	}
 
 	private function renderAttributesForPosition(TCPDF $pdf, array $sets, $xLeft, $width)
