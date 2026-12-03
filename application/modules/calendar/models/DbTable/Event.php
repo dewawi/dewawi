@@ -219,7 +219,7 @@ class Calendar_Model_DbTable_Event extends Zend_Db_Table_Abstract
 		$db = $this->getAdapter();
 		$select = $db->select()->from(['e' => 'email'], ['id', 'email'])
 			->join(['c' => 'contact'], 'c.id = e.parentid AND c.clientid = e.clientid', ['name' => new Zend_Db_Expr("TRIM(CONCAT(COALESCE(c.name1, ''), ' ', COALESCE(c.name2, '')))" )])
-			->where('e.clientid = ?', $contactClient)->where('e.module = ?', 'contacts')->where('e.controller = ?', 'contact')->where('e.deleted = ?', 0)->where('e.suppressed = ?', 0)->where('c.deleted = ?', 0)->order('c.name1')->limit(20);
+			->where('e.clientid = ?', $contactClient)->where('e.module = ?', 'contacts')->where('e.controller = ?', 'contact')->where('e.deleted = ?', 0)->where("e.suppressed = 0 OR e.suppressionreason IN ('manual', 'unsubscribe')")->where('c.deleted = ?', 0)->order('c.name1')->limit(20);
 		if ($emailid) $select->where('e.id = ?', $emailid);
 		elseif ($address !== null) $select->where('LOWER(TRIM(e.email)) = ?', $address);
 		else {

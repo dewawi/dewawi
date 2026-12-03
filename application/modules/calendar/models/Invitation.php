@@ -62,7 +62,7 @@ class Calendar_Model_Invitation
 				$start = (new DateTimeImmutable($event['startutc'], new DateTimeZone('UTC')))->setTimezone(Calendar_Model_Event::timezone($event['timezone']));
 				$body = $tr->t('CALENDAR_MAIL_BODY') . "\n\n" . $event['title'] . "\n" . ($event['allday'] ? substr($event['start'], 0, 10) : $start->format('Y-m-d H:i P') . ' ' . $event['timezone']) . "\n" . $event['location'] . "\n\n" . $event['description'];
 				if ($method === 'CANCEL') $body = $tr->t('CALENDAR_MAIL_CANCEL_BODY') . "\n\nUID: " . $event['icaluid'];
-				$messageId = (int)$messageDb->addEmailmessage(DEEC_Email::prepareMessageData(['module' => 'calendar', 'controller' => 'index', 'sender' => $sender, 'recipient' => $participant['email'], 'subject' => $subject, 'body' => nl2br(htmlspecialchars($body, ENT_QUOTES, 'UTF-8')), 'attachments' => ['invitation.ics']]) + $key);
+				$messageId = (int)$messageDb->addEmailmessage(DEEC_Email::prepareMessageData(['module' => 'calendar', 'controller' => 'index', 'purpose' => 'transaction', 'senderclientid' => (int)$user['clientid'], 'sender' => $sender, 'recipient' => $participant['email'], 'subject' => $subject, 'body' => nl2br(htmlspecialchars($body, ENT_QUOTES, 'UTF-8')), 'attachments' => ['invitation.ics']]) + $key);
 				$path = tempnam(sys_get_temp_dir(), 'dewawi-calendar-');
 				if (!$path) throw new RuntimeException('CALENDAR_MAIL_FAILED');
 				try {
@@ -89,7 +89,7 @@ class Calendar_Model_Invitation
 				$copy = $copyDb->getMessageAttachments($messageId)[0] ?? null;
 				if (!$copy) throw new RuntimeException('CALENDAR_MAIL_FAILED');
 				$path = $copyDb->getPath($copy);
-				$sent = DEEC_Email::sendMessage($smtp, ['fromEmail' => $sender, 'fromName' => $senderName, 'to' => [$message['recipient']], 'subject' => $message['subject'], 'body' => $message['body'], 'altBody' => html_entity_decode(strip_tags(str_replace('<br />', "\n", $message['body'])), ENT_QUOTES, 'UTF-8'), 'attachments' => [['path' => $path, 'name' => 'invitation.ics']], 'ical' => file_get_contents($path), 'emailmessageId' => $messageId]);
+				$sent = DEEC_Email::sendMessage($smtp, ['fromEmail' => $sender, 'fromName' => $senderName, 'to' => [$message['recipient']], 'subject' => $message['subject'], 'body' => $message['body'], 'altBody' => html_entity_decode(strip_tags(str_replace('<br />', "\n", $message['body'])), ENT_QUOTES, 'UTF-8'), 'attachments' => [['path' => $path, 'name' => 'invitation.ics']], 'ical' => file_get_contents($path), 'emailmessageId' => $messageId], ['connection' => $db, 'clientid' => (int)$user['clientid']]);
 				if (empty($sent['sent'])) throw new RuntimeException('CALENDAR_MAIL_FAILED');
 				$messageDb->markAccepted($messageId); $result['sent']++;
 			} catch (Throwable $e) {

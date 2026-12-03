@@ -2108,7 +2108,7 @@ function requestEmailSend(url, data, $button, target) {
 		timeout: 120000,
 		success: function (response) {
 			if (!response || response.ok !== true) {
-				pushMessages(Dewawi.message(response && response.ok === false ? 'MESSAGES_EMAIL_SENT_ERROR' : 'MESSAGES_EMAIL_STATUS_UNKNOWN'), 'danger', target);
+				pushMessages(Dewawi.message(response && response.blocked ? (response.message || 'MESSAGES_EMAIL_BLOCKED') : response && response.ok === false ? 'MESSAGES_EMAIL_SENT_ERROR' : 'MESSAGES_EMAIL_STATUS_UNKNOWN'), 'danger', target);
 				return;
 			}
 
@@ -2122,7 +2122,7 @@ function requestEmailSend(url, data, $button, target) {
 		},
 		error: function (xhr) {
 			var response = xhr.responseJSON;
-			pushMessages(Dewawi.message(response && response.ok === false ? 'MESSAGES_EMAIL_SENT_ERROR' : 'MESSAGES_EMAIL_STATUS_UNKNOWN'), 'danger', target);
+			pushMessages(Dewawi.message(response && response.blocked ? (response.message || 'MESSAGES_EMAIL_BLOCKED') : response && response.ok === false ? 'MESSAGES_EMAIL_SENT_ERROR' : 'MESSAGES_EMAIL_STATUS_UNKNOWN'), 'danger', target);
 		},
 		complete: function () {
 			setButtonLoading($button, false);
@@ -4591,3 +4591,22 @@ function getCampaignRecipients($field, force) {
 function getCampaignErrors(force) {
 	return loadCampaignOverview('errors', {}, force === true);
 }
+
+$(document).on('click', '[data-email-suppression]', function () {
+	var $button = $(this);
+	var operation = $button.data('operation');
+	var reason = '';
+	if (operation === 'release') {
+		reason = window.prompt(Dewawi.message('CONTACTS_EMAIL_RELEASE_REASON'));
+		if (!reason || !reason.trim()) return;
+	} else if (!window.confirm(Dewawi.message('CONTACTS_EMAIL_SUPPRESS_CONFIRM'))) return;
+	$button.prop('disabled', true);
+	$.ajax({type: 'POST', url: baseUrl + '/contacts/email/suppression', dataType: 'json', data: {
+		id: $button.data('email-id'), operation: operation, reason: reason, csrf: $button.data('csrf')
+	}}).done(function (response) {
+		if (response && response.ok) window.location.reload();
+		else pushMessages(Dewawi.message('MESSAGES_EMAIL_SUPPRESSION_FAILED'), 'danger', '#messages');
+	}).fail(function () {
+		pushMessages(Dewawi.message('MESSAGES_EMAIL_SUPPRESSION_FAILED'), 'danger', '#messages');
+	}).always(function () { $button.prop('disabled', false); });
+});

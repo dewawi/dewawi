@@ -25,4 +25,7 @@
 	'CONTACTS_INTERNET' => 'Internet',
 	'CONTACTS_CONTACT_DATA' => 'Kontaktdaten',
 	'CONTACTS_TAG' => 'Tag',
+	'CONTACTS_EMAIL_SUPPRESS' => 'Werbung erlaubt – sperren',
+	'CONTACTS_EMAIL_RELEASE' => 'Werbung gesperrt – entsperren',
+	'CONTACTS_EMAIL_SUPPRESSION_UNKNOWN' => 'Werbesperrstatus nicht verfügbar',
 );

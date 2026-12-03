@@ -1,0 +1,29 @@
+from pathlib import Path
+import subprocess, tempfile, time, shutil
+root=Path(__file__).parent
+work=Path(tempfile.mkdtemp(prefix='dewawi-suppression-db-'))
+server=None
+try:
+ r=subprocess.run(['mariadb-install-db','--no-defaults','--datadir='+str(work/'data'),'--auth-root-authentication-method=normal','--skip-test-db'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+ if r.returncode: raise RuntimeError(r.stdout)
+ socket=str(work/'mysql.sock')
+ server=subprocess.Popen(['mariadbd','--no-defaults','--datadir='+str(work/'data'),'--socket='+socket,'--skip-networking','--pid-file='+str(work/'server.pid'),'--log-error='+str(work/'server.log'),'--innodb-buffer-pool-size=32M','--innodb-log-file-size=8M'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+ for _ in range(100):
+  if server.poll() is not None: raise RuntimeError((work/'server.log').read_text())
+  if Path(socket).exists(): break
+  time.sleep(.1)
+ runtime=work/'runtime'
+ (runtime/'library/PHPMailer').mkdir(parents=True)
+ shutil.copyfile(root/'fixtures/suppression-mailer.php', runtime/'library/PHPMailer/PHPMailer.php')
+ for name in ['SMTP.php','Exception.php']: (runtime/'library/PHPMailer'/name).write_text('<?php // Test transport only.\n')
+ (runtime/'structure-1.1.7.sql').write_bytes(subprocess.check_output(['git','show','1.1.7:install/config/structure.sql'], cwd=root.parent.parent))
+ result=subprocess.run(['php','-d','mysqli.default_socket='+socket,str(root/'email-suppression.php'),socket,str(runtime)],text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+ print(result.stdout)
+ if result.returncode: raise SystemExit(result.returncode)
+ result=subprocess.run(['python3',str(root/'email-suppression-ui.py'),str(runtime)],text=True)
+ raise SystemExit(result.returncode)
+finally:
+ if server is not None:
+  server.terminate()
+  server.wait(timeout=20)
+ shutil.rmtree(work)

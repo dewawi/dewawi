@@ -22,7 +22,7 @@ class Campaigns_UnsubscribeController extends Zend_Controller_Action
 		$emailDb = new Contacts_Model_DbTable_Email();
 		$email = $emailDb->getEmail($id);
 
-		if(!$email || !empty($email['deleted']) || !$this->isValidToken($email, $token)) return;
+		if(!$email || !$this->isValidToken($email, $token)) return;
 
 		$this->view->valid = true;
 

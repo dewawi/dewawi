@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__.'/Emailsuppression.php';
+
 class DEEC_Emailaddress {
 
 	protected $basePath;
@@ -11,6 +13,7 @@ class DEEC_Emailaddress {
 	public function __construct($basePath, $host, $username, $password, $dbname) {
 		$this->basePath = $basePath;
 		$this->connection = mysqli_connect($host, $username, $password, $dbname);
+		if (!mysqli_set_charset($this->connection, 'utf8mb4')) throw new RuntimeException('Email database encoding is unavailable');
 		require_once(BASE_PATH.'/library/DEEC/Query.php');
 		$this->query = new DEEC_Query();
 	}
@@ -66,6 +69,7 @@ class DEEC_Emailaddress {
 		$categories,
 		$limit = 1
 	) {
+		(new DEEC_Emailsuppression($this->connection))->ready();
 		$clientid = (int)$clientid;
 		$campaignid = (int)$campaignid;
 		$contactsubcat = (bool)$contactsubcat;
@@ -111,7 +115,7 @@ class DEEC_Emailaddress {
 				SELECT
 					e.id AS emailid,
 					e.password,
-					LOWER(TRIM(e.email)) AS email,
+					'.DEEC_Emailsuppression::sqlAddress('e.email').' AS email,
 					c.id AS contactid,
 					NULL AS contactpersonid,
 					NULL AS salutation,
@@ -136,7 +140,7 @@ class DEEC_Emailaddress {
 				SELECT
 					e.id AS emailid,
 					e.password,
-					LOWER(TRIM(e.email)) AS email,
+					'.DEEC_Emailsuppression::sqlAddress('e.email').' AS email,
 					c.id AS contactid,
 					cp.id AS contactpersonid,
 					cp.salutation,
@@ -160,34 +164,27 @@ class DEEC_Emailaddress {
 					AND e.email IS NOT NULL
 					AND TRIM(e.email) != ""
 			) AS r
-			LEFT JOIN (
-				SELECT LOWER(TRIM(email)) AS email
-				FROM email
-				WHERE clientid = '.$clientid.'
-					AND deleted = 0
-					AND suppressed = 1
-					AND email IS NOT NULL
-					AND TRIM(email) != ""
-				GROUP BY LOWER(TRIM(email))
-			) AS s
-				ON s.email = r.email
+			LEFT JOIN email_suppression AS s
+				ON s.clientid = '.$clientid.' AND s.active = 1 AND s.email = r.email
 			LEFT JOIN (
 				SELECT
-					LOWER(TRIM(recipient)) AS email,
+					'.DEEC_Emailsuppression::sqlAddress('recipient').' AS email,
 					MAX(response = "sent") AS sent,
+					MAX(response = "blocked") AS blocked,
 					MAX(response = "pending" AND messagesent >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)) AS pending,
-					SUM(response != "sent" AND response != "pending") AS failed
+					SUM(response != "sent" AND response != "pending" AND response != "blocked") AS failed
 				FROM emailmessage
 				WHERE campaignid = '.$campaignid.'
 					AND module = "campaigns"
 					AND controller = "campaign"
 					AND clientid = '.$clientid.'
 					AND deleted = 0
-				GROUP BY LOWER(TRIM(recipient))
+				GROUP BY '.DEEC_Emailsuppression::sqlAddress('recipient').'
 			) AS h
 				ON h.email = r.email
 			WHERE s.email IS NULL
 				AND COALESCE(h.sent, 0) = 0
+				AND COALESCE(h.blocked, 0) = 0
 				AND COALESCE(h.pending, 0) = 0
 				AND COALESCE(h.failed, 0) < 3
 		';
@@ -200,7 +197,8 @@ class DEEC_Emailaddress {
 		do {
 			$result = mysqli_query($this->connection, $query.' ORDER BY contactid, contactpersonid, email LIMIT '.$chunkSize.' OFFSET '.$offset);
 
-			if (!$result || mysqli_num_rows($result) === 0) {
+			if (!$result) throw new RuntimeException('Campaign recipient protection query failed');
+			if (mysqli_num_rows($result) === 0) {
 				break;
 			}
 
@@ -236,6 +234,7 @@ class DEEC_Emailaddress {
 		$campaignid,
 		$categories
 	) {
+		(new DEEC_Emailsuppression($this->connection))->ready();
 		$clientid = (int)$clientid;
 		$campaignid = (int)$campaignid;
 		$contactsubcat = (bool)$contactsubcat;
@@ -266,6 +265,7 @@ class DEEC_Emailaddress {
 				SUM(CASE
 					WHEN r.suppressed = 0
 						AND COALESCE(h.sent, 0) = 0
+						AND COALESCE(h.blocked, 0) = 0
 						AND COALESCE(h.pending, 0) = 0
 						AND COALESCE(h.failed, 0) < 3
 					THEN 1 ELSE 0
@@ -273,6 +273,7 @@ class DEEC_Emailaddress {
 				SUM(CASE
 					WHEN r.suppressed = 0
 						AND COALESCE(h.sent, 0) = 0
+						AND COALESCE(h.blocked, 0) = 0
 						AND COALESCE(h.pending, 0) > 0
 					THEN 1 ELSE 0
 				END) AS pending,
@@ -304,19 +305,19 @@ class DEEC_Emailaddress {
 						AND COALESCE(h.failed, 0) >= 3
 					THEN 1 ELSE 0
 				END) AS failed,
+				SUM(COALESCE(h.blocked, 0) > 0) AS blocked,
 				COUNT(*) AS total
 			FROM (
 				SELECT email, MAX(suppressed) AS suppressed
 				FROM (
 					SELECT
-						LOWER(TRIM(e.email)) AS email,
+						'.DEEC_Emailsuppression::sqlAddress('e.email').' AS email,
 						EXISTS (
 							SELECT 1
-							FROM email AS suppressedemail
+							FROM email_suppression AS suppressedemail
 							WHERE suppressedemail.clientid = e.clientid
-								AND suppressedemail.deleted = 0
-								AND suppressedemail.suppressed = 1
-								AND LOWER(TRIM(suppressedemail.email)) = LOWER(TRIM(e.email))
+																AND suppressedemail.active = 1
+								AND suppressedemail.email = '.DEEC_Emailsuppression::sqlAddress('e.email').'
 						) AS suppressed
 					FROM contact AS c
 					INNER JOIN email AS e
@@ -332,14 +333,13 @@ class DEEC_Emailaddress {
 					UNION ALL
 
 					SELECT
-						LOWER(TRIM(e.email)) AS email,
+						'.DEEC_Emailsuppression::sqlAddress('e.email').' AS email,
 						EXISTS (
 							SELECT 1
-							FROM email AS suppressedemail
+							FROM email_suppression AS suppressedemail
 							WHERE suppressedemail.clientid = e.clientid
-								AND suppressedemail.deleted = 0
-								AND suppressedemail.suppressed = 1
-								AND LOWER(TRIM(suppressedemail.email)) = LOWER(TRIM(e.email))
+																AND suppressedemail.active = 1
+								AND suppressedemail.email = '.DEEC_Emailsuppression::sqlAddress('e.email').'
 						) AS suppressed
 					FROM contact AS c
 					INNER JOIN contactperson AS cp
@@ -360,15 +360,17 @@ class DEEC_Emailaddress {
 			) AS r
 			LEFT JOIN (
 				SELECT
-					LOWER(TRIM(recipient)) AS email,
+					'.DEEC_Emailsuppression::sqlAddress('recipient').' AS email,
 					COUNT(*) AS attempts,
 					MAX(response = "sent") AS sent,
+					MAX(response = "blocked") AS blocked,
 					MAX(response = "pending" AND messagesent >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)) AS pending,
 					SUM(
 						response IS NOT NULL
 						AND response != ""
 						AND response != "sent"
 						AND response != "pending"
+						AND response != "blocked"
 					) AS failed,
 					MAX(deliverystatus = "delivered") AS delivered,
 					MAX(deliverystatus = "bounce") AS bounce,
@@ -379,25 +381,14 @@ class DEEC_Emailaddress {
 					AND controller = "campaign"
 					AND clientid = '.$clientid.'
 					AND deleted = 0
-				GROUP BY LOWER(TRIM(recipient))
+				GROUP BY '.DEEC_Emailsuppression::sqlAddress('recipient').'
 			) AS h ON h.email = r.email
 			WHERE r.suppressed = 0 OR COALESCE(h.attempts, 0) > 0
 		';
 
 		$result = mysqli_query($this->connection, $query);
 
-		if (!$result) {
-			return [
-				'open' => 0,
-				'pending' => 0,
-				'sent' => 0,
-				'delivered' => 0,
-				'bounce' => 0,
-				'complaint' => 0,
-				'failed' => 0,
-				'total' => 0,
-			];
-		}
+		if (!$result) throw new RuntimeException('Campaign recipient status query failed');
 
 		$status = mysqli_fetch_assoc($result);
 
@@ -409,6 +400,7 @@ class DEEC_Emailaddress {
 			'bounce' => (int)$status['bounce'],
 			'complaint' => (int)$status['complaint'],
 			'failed' => (int)$status['failed'],
+			'blocked' => (int)$status['blocked'],
 			'total' => (int)$status['total'],
 		];
 	}

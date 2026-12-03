@@ -1,10 +1,14 @@
 <?php
 
+require_once __DIR__.'/Emailsuppression.php';
+
 class DEEC_Email {
 
 	protected $basePath;
 
 	protected $connection;
+
+	protected $protectionConnection;
 
 	protected $contact;
 
@@ -17,6 +21,8 @@ class DEEC_Email {
 	public function __construct($basePath, $host, $username, $password, $dbname) {
 		$this->basePath = $basePath;
 		$this->connection = mysqli_connect($host, $username, $password, $dbname);
+		if (!mysqli_set_charset($this->connection, 'utf8mb4')) throw new RuntimeException('Email database encoding is unavailable');
+		$this->protectionConnection = new PDO('mysql:host='.$host.';dbname='.$dbname.';charset=utf8mb4', $username, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 		require_once(BASE_PATH.'/library/DEEC/Directory.php');
 		$this->directory = new DEEC_Directory();
 		require_once(BASE_PATH.'/library/DEEC/Contact.php');
@@ -88,12 +94,14 @@ class DEEC_Email {
 		return [
 			'contactid' => (int)($message['contactid'] ?? 0),
 			'documentid' => (int)($message['documentid'] ?? 0),
+			'purpose' => (string)($message['purpose'] ?? 'marketing'),
+			'senderclientid' => !empty($message['senderclientid']) ? (int)$message['senderclientid'] : null,
 			'campaignid' => !empty($message['campaignid']) ? (int)$message['campaignid'] : null,
 			'feedbackid' => !empty($message['feedbackid']) ? (int)$message['feedbackid'] : null,
 			'module' => (string)($message['module'] ?? ''),
 			'controller' => (string)($message['controller'] ?? ''),
 			'sender' => trim((string)($message['sender'] ?? '')),
-			'recipient' => trim((string)($message['recipient'] ?? '')),
+			'recipient' => DEEC_Emailsuppression::trimAddress((string)($message['recipient'] ?? '')),
 			'cc' => self::normalizeAddressString($message['cc'] ?? ''),
 			'bcc' => self::normalizeAddressString($message['bcc'] ?? ''),
 			'replyto' => $replyTo !== '' ? $replyTo : null,
@@ -104,7 +112,7 @@ class DEEC_Email {
 		];
 	}
 
-	public static function sendMessage(array $smtp, array $message): array
+	public static function sendMessage(array $smtp, array $message, array $context = []): array
 	{
 		require_once(BASE_PATH.'/library/PHPMailer/Exception.php');
 		require_once(BASE_PATH.'/library/PHPMailer/PHPMailer.php');
@@ -164,17 +172,20 @@ class DEEC_Email {
 
 		if(array_key_exists('xMailer', $message)) $mail->XMailer = (string)$message['xMailer'];
 
-		if(!$mail->send()) {
-			return [
-				'sent' => false,
-				'error' => $mail->ErrorInfo,
-			];
+		try {
+			if (!$mail->preSend()) return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_RECIPIENT'];
+			$protection = new DEEC_Emailsuppression($context['connection'] ?? null);
+			$envelope = [];
+			foreach (['to' => 'getToAddresses', 'cc' => 'getCcAddresses', 'bcc' => 'getBccAddresses'] as $field => $getter) {
+				$envelope[$field] = array_column($mail->$getter(), 0);
+			}
+			return $protection->dispatch((int)($context['clientid'] ?? 0), $emailmessageId, $envelope, $mail->Subject, $mail->Body, static function () use ($mail): array {
+				try { return $mail->postSend() ? ['sent' => true, 'error' => ''] : ['sent' => false, 'error' => $mail->ErrorInfo]; }
+				catch (Throwable $exception) { return ['sent' => false, 'error' => 'Email transport acceptance was not confirmed']; }
+			});
+		} catch (Throwable $exception) {
+			return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_CONTEXT'];
 		}
-
-		return [
-			'sent' => true,
-			'error' => '',
-		];
 	}
 
 	private static function normalizeAddresses($addresses): array
@@ -184,7 +195,7 @@ class DEEC_Email {
 		$result = [];
 
 		foreach($addresses as $address) {
-			$address = trim((string)$address);
+			$address = DEEC_Emailsuppression::trimAddress((string)$address);
 			if($address !== '') $result[] = $address;
 		}
 
@@ -212,6 +223,9 @@ class DEEC_Email {
 	public function send($user, $contactid, $documentid, $campaign = null) {
 		if(true) {
 			if($campaign) {
+				$protection = new DEEC_Emailsuppression($this->protectionConnection);
+				$protection->ready();
+				$protection->assertMarketingScope((int)$campaign['clientid'], (int)$campaign['clientid']);
 				$smtp = $this->getSmtpConfig($campaign['clientid']);
 
 				$unsubscribeBaseUrl = trim((string)($campaign['unsubscribeurl'] ?? ''));
@@ -344,6 +358,7 @@ class DEEC_Email {
 					'contactid' => $recipient['contactid'],
 					'documentid' => $documentid,
 					'campaignid' => $campaign['id'],
+					'senderclientid' => (int)$campaign['clientid'],
 					'module' => $data['module'],
 					'controller' => $data['controller'],
 					'sender' => $fromEmail,
@@ -368,15 +383,16 @@ class DEEC_Email {
 						'cc' => $emailmessage['cc'], 'bcc' => $emailmessage['bcc'], 'replyTo' => $emailmessage['replyto'],
 						'subject' => $emailmessage['subject'], 'body' => $emailmessage['body'], 'attachments' => $attachmentPaths,
 						'emailmessageId' => $messageid, 'headers' => ['List-Unsubscribe' => '<'.$unsubscribeUrl.'>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click'],
-					]);
+					], ['connection' => $this->protectionConnection, 'clientid' => (int)$campaign['clientid']]);
 				} catch (Throwable $exception) {
 					$sendResult = ['sent' => false, 'error' => $exception->getMessage()];
 				}
 
 				if(!$sendResult['sent']) {
 					$this->emailmessage->updateEmailmessage($messageid, [
-						'response' => $sendResult['error'],
-						'deliverystatus' => 'failed',
+						'response' => !empty($sendResult['blocked']) ? 'blocked' : $sendResult['error'],
+						'deliverystatus' => !empty($sendResult['blocked']) ? 'blocked' : 'failed',
+						'deliveryresponse' => $sendResult['error'],
 					]);
 
 					continue;

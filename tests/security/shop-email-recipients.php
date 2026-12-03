@@ -47,6 +47,9 @@ class Shops_Model_DbTable_Emailmessage
     public static array $rows = [];
     private static int $nextId = 1000;
 
+    public function getAdapter() { return null; }
+    public function getClientId(): int { return (int)Zend_Registry::get('Shop')['clientid']; }
+
     public function addEmailmessage(array $data): int
     {
         $id = ++self::$nextId;
@@ -95,6 +98,8 @@ class DEEC_Email
         return [
             'contactid' => (int)($message['contactid'] ?? 0),
             'documentid' => (int)($message['documentid'] ?? 0),
+            'purpose' => $message['purpose'] ?? 'marketing',
+            'senderclientid' => $message['senderclientid'] ?? null,
             'campaignid' => !empty($message['campaignid']) ? (int)$message['campaignid'] : null,
             'feedbackid' => !empty($message['feedbackid']) ? (int)$message['feedbackid'] : null,
             'module' => (string)($message['module'] ?? ''),

@@ -910,6 +910,42 @@ CREATE TABLE IF NOT EXISTS `email` (
   KEY `clientid_deleted_suppressed` (clientid, deleted, suppressed)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
+CREATE TABLE IF NOT EXISTS `email_suppression` (
+  `clientid` int(11) NOT NULL,
+  `email` varchar(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `reason` varchar(32) NOT NULL,
+  `suppressedat` datetime NOT NULL,
+  `suppressedby` int(11) NOT NULL DEFAULT 0,
+  `releasedat` datetime DEFAULT NULL,
+  `releasedby` int(11) DEFAULT NULL,
+  `releasereason` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`clientid`, `email`),
+  KEY `clientid_active` (`clientid`, `active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `email_suppression_event` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `email` varchar(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `action` varchar(16) NOT NULL,
+  `reason` varchar(255) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `clientid_email` (`clientid`, `email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `email_suppression_state` (
+  `id` tinyint(1) NOT NULL,
+  `version` int(11) NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+INSERT INTO `email_suppression_state` (`id`, `version`)
+SELECT 1, 1 WHERE NOT EXISTS (SELECT 1 FROM `email` WHERE `suppressed` = 1)
+ON DUPLICATE KEY UPDATE `id` = VALUES(`id`);
+
 CREATE TABLE IF NOT EXISTS `emailattachment` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `documentid` int(11) NOT NULL,
@@ -954,6 +990,8 @@ CREATE TABLE IF NOT EXISTS `emailmessage` (
   `contactid` int(11) NOT NULL,
   `documentid` int(11) NOT NULL,
   `campaignid` int(11) DEFAULT NULL,
+  `purpose` varchar(16) DEFAULT NULL,
+  `senderclientid` int(11) DEFAULT NULL,
   `feedbackid` int(11) DEFAULT NULL,
   `module` varchar(255) DEFAULT NULL,
   `controller` varchar(255) DEFAULT NULL,

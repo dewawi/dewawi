@@ -151,4 +151,12 @@
 	'ERROR_RETRY' => 'Bitte versuchen Sie es später erneut oder wenden Sie sich an Ihre Administration.',
 	'ERROR_NOT_FOUND' => 'Seite nicht gefunden',
 	'ERROR_APPLICATION' => 'Anwendungsfehler',
+	'MESSAGES_EMAIL_BLOCKED' => 'Nachricht blockiert: Eine Werbesperre greift oder der Versandkontext kann nicht sicher geprüft werden.',
+	'MESSAGES_EMAIL_SUPPRESSION_FAILED' => 'Die Werbesperre konnte nicht geändert werden. Berechtigung und Begründung prüfen.',
+	'CONTACTS_EMAIL_RELEASE_REASON' => 'Begründung für die ausdrückliche Aufhebung der Werbesperre:',
+	'CONTACTS_EMAIL_SUPPRESS_CONFIRM' => 'Werbesperre für diese Adresse dauerhaft setzen?',
+	'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' => 'Nicht versendet: Mindestens eine Empfängeradresse ist für Werbung gesperrt.',
+	'MESSAGES_EMAIL_BLOCKED_CONTEXT' => 'Nicht versendet: Werbesperrstatus oder Versandkontext kann derzeit nicht sicher geprüft werden.',
+	'MESSAGES_EMAIL_BLOCKED_RECIPIENT' => 'Nicht versendet: Empfänger oder Nachricht konnte nicht sicher vorbereitet werden.',
+	'MESSAGES_EMAIL_BLOCKED_SHARED' => 'Nicht versendet: Marketing mit gemeinsam genutzten Mandantenkontakten ist noch nicht freigegeben.',
 );

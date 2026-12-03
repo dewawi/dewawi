@@ -48,7 +48,11 @@ $model->addParticipant($id, ['kind' => 'external', 'contactemailid' => '101'], s
 $contact = $model->participants($id)[2];
 check($contact['email'] === 'contact101@example.invalid' && $contact['name'] === 'CRM 101 Contact', 'Contact snapshot wrong');
 $db->update('email', ['suppressed' => 1], 'id=101');
-check($model->contactEmails($id, 'CRM') === [], 'Suppressed address selectable');
+check($model->contactEmails($id, 'CRM') === [], 'Unknown suppression selectable');
+$db->update('email', ['suppressionreason' => 'manual'], 'id=101');
+check(count($model->contactEmails($id, 'CRM')) === 1, 'Pure advertising suppression blocked a business invitation');
+$db->update('email', ['suppressionreason' => 'bounce'], 'id=101');
+check($model->contactEmails($id, 'CRM') === [], 'Independent bounce protection was bypassed');
 $db->update('email', ['suppressed' => 0], 'id=101');
 calendarActor(2);
 $invited = new Calendar_Model_DbTable_Event();

@@ -121,6 +121,8 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 				}
 			}
 
+			$data['purpose'] = $this->resolveEmailPurpose($module, $data, (int)$documentid, (int)$campaignid, (bool)$messageid, isset($quoteRecipient));
+
 			if($form->isValid($data) || true) {
 				// Get form data
 				if($controller == 'inquiry' || $controller === 'offer') {
@@ -160,6 +162,29 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			$flashMessengerHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
 			$flashMessengerHelper->addMessage('MESSAGES_FORM_INVALID');
 		}
+	}
+
+	private function resolveEmailPurpose(string $origin, array $data, int $documentId, int $campaignId, bool $resend, bool $quoteVerified): string
+	{
+		if ($origin === 'shops') return 'transaction';
+		$module = $data['module'] ?? 'contacts';
+		$controller = $data['controller'] ?? 'contact';
+		if (!is_string($module) || !is_string($controller)) throw new InvalidArgumentException('Invalid email context');
+		$user = Zend_Registry::get('User');
+		if (empty($user['id']) || empty($user['clientid'])) throw new RuntimeException('Email sender context is missing');
+		$permission = new DEEC_Permission($user);
+		if ($campaignId > 0 || $module === 'campaigns') {
+			$campaign = (new Campaigns_Model_DbTable_Campaign())->setClientId((int)$user['clientid'])->getById($campaignId);
+			if (!$campaign || !$permission->getObjectContext($campaignId, 'campaigns', 'campaign', 'send')) throw new RuntimeException('Campaign email context is unavailable');
+			return 'marketing';
+		}
+		if (DEEC_Permission::isDocument($module, $controller)) {
+			if (!$quoteVerified && !$permission->getObjectContext($documentId, $module, $controller, 'send')) throw new RuntimeException('Document email context is unavailable');
+			return 'transaction';
+		}
+		if ($resend && ($data['purpose'] ?? null) === 'transaction' && $module === 'shops') return 'transaction';
+		// Free-form messages and historical ambiguous contexts always receive marketing protection.
+		return 'marketing';
 	}
 
 	private function getQuoteRecipient(array &$data, int $documentId, bool $resend, int $campaignId): ?array
@@ -225,8 +250,8 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			$to = [$recipient['email']];
 
 			if(isset($data['replyto']) && $data['replyto']) $data['replyto'] = str_replace(' ', '', $data['replyto']);
-			if(isset($data['cc']) && $data['cc']) $data['cc'] = str_replace(' ', '', $data['cc']);
-			if(isset($data['bcc']) && $data['bcc']) $data['bcc'] = str_replace(' ', '', $data['bcc']);
+			if(isset($data['cc']) && $data['cc']) $data['cc'] = trim($data['cc']);
+			if(isset($data['bcc']) && $data['bcc']) $data['bcc'] = trim($data['bcc']);
 			$cc = $module !== 'shops' || $recipientIndex === 0 ? ($data['cc'] ?? '') : '';
 			$bcc = $module !== 'shops' || $recipientIndex === 0 ? ($data['bcc'] ?? '') : '';
 
@@ -285,6 +310,8 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 				'contactid' => $recipient['contactid'],
 				'documentid' => $documentid,
 				'campaignid' => $campaignid,
+				'purpose' => $data['purpose'],
+				'senderclientid' => (int)Zend_Registry::get($module === 'shops' ? 'Shop' : 'User')['clientid'],
 				'feedbackid' => !empty($feedback['request']['id']) ? (int)$feedback['request']['id'] : null,
 				'module' => $messageModule,
 				'controller' => $messageController,
@@ -348,7 +375,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 					'embeddedImages' => $embeddedImages,
 					'emailmessageId' => $messageid,
 					'xMailer' => '',
-				]);
+				], ['connection' => $emailmessageDb->getAdapter(), 'clientid' => $emailmessageDb->getClientId()]);
 			} catch(Throwable $e) {
 				$sendResult = ['sent' => false, 'error' => $e->getMessage()];
 			}
@@ -360,11 +387,15 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 
 			if(!$accepted) {
 				$result['ok'] = false;
-				$result['failed']++;
+				if (empty($sendResult['blocked'])) $result['failed']++;
 				$error = trim((string)($sendResult['error'] ?? ''));
-				error_log('Email transport did not confirm SMTP acceptance (message #' . (int)$messageid . '): ' . $error);
+				if (empty($sendResult['blocked'])) error_log('Email transport did not confirm SMTP acceptance (message #' . (int)$messageid . '): ' . $error);
 				$error = $error !== '' ? $error : 'Email transport did not confirm SMTP acceptance';
-				if($emailmessageDb instanceof Contacts_Model_DbTable_Emailmessage) $emailmessageDb->markFailed((int)$messageid, $error);
+				if (!empty($sendResult['blocked'])) {
+					$result['blocked'] = true;
+					$result['blockreason'] = DEEC_Emailsuppression::blockedMessageKey($error);
+					$emailmessageDb->updateEmailmessage($messageid, ['response' => 'blocked', 'deliverystatus' => 'blocked', 'deliveryresponse' => $error]);
+				} elseif($emailmessageDb instanceof Contacts_Model_DbTable_Emailmessage) $emailmessageDb->markFailed((int)$messageid, $error);
 				else $emailmessageDb->updateEmailmessage($messageid, array_merge(['response' => $error], $trackedOrder ? ['deliverystatus' => 'failed'] : []));
 
 				if($feedback['service'] && $feedback['request'] && $feedback['created']) {
@@ -373,7 +404,9 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 
 				if($module !== 'shops' && !$this->getRequest()->isXmlHttpRequest()) {
 					try {
-						Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger')->addMessage('MESSAGES_EMAIL_SENT_ERROR');
+						$flashMessenger = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+						if (!empty($sendResult['blocked'])) $flashMessenger->addMessage($result['blockreason']);
+						else $flashMessenger->addMessage('MESSAGES_EMAIL_SENT_ERROR');
 					} catch(Exception $e) {
 						error_log('Email failure message could not be stored: ' . $e->getMessage());
 					}

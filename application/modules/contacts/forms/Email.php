@@ -10,26 +10,33 @@ class Contacts_Form_Email extends DEEC_Form
 			'type' => 'text',
 			'format' => ['type' => 'email'],
 		]);
-
-		$this->addElement([
-			'name' => 'suppressed',
-			'label' => 'CONTACTS_EMAIL_SUPPRESSED',
-			'type' => 'checkbox',
-			'format' => ['type' => 'bool'],
-		]);
 	}
 
 	protected function renderAdditionalMultiActions(array $row, array $ctx): string
 	{
+		$control = '';
+		if (!empty($row['id']) && !empty($row['email'])) {
+			try {
+				$status = (new Contacts_Model_DbTable_Email())->setClientId((int)$row['clientid'])->suppressionStatus((string)$row['email']);
+				$active = !empty($status['active']);
+				$control = '<button'.$this->renderHtmlAttribs([
+					'type' => 'button', 'class' => 'dw-btn dw-btn--secondary', 'data-email-suppression' => '1',
+					'data-email-id' => (int)$row['id'], 'data-operation' => $active ? 'release' : 'suppress',
+					'data-csrf' => Contacts_Model_DbTable_Email::suppressionToken(),
+				]).'>'.$this->translate($active ? 'CONTACTS_EMAIL_RELEASE' : 'CONTACTS_EMAIL_SUPPRESS').'</button>';
+			} catch (Throwable $exception) {
+				$control = '<span>'.$this->translate('CONTACTS_EMAIL_SUPPRESSION_UNKNOWN').'</span>';
+			}
+		}
 		if (
 			(string)($row['module'] ?? '') !== 'contacts'
 			|| (string)($row['controller'] ?? '') !== 'contact'
 			|| trim((string)($row['email'] ?? '')) === ''
 		) {
-			return '';
+			return $control;
 		}
 
-		return '<button'
+		return $control.'<button'
 			. $this->renderHtmlAttribs([
 				'type' => 'button',
 				'class' => 'dw-btn dw-btn--icon apply',

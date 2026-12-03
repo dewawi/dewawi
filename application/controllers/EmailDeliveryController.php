@@ -73,20 +73,20 @@ class EmailDeliveryController extends Zend_Controller_Action
 
 		$isCampaign = $message['module'] === 'campaigns' && $message['controller'] === 'campaign';
 
-		$recipient = strtolower(trim((string)$message['recipient']));
-		$recipients = $this->getRecipients($event, $type);
-		$recipientMatches = in_array($recipient, $recipients, true);
-
-		if($type === 'Complaint') {
-			if($recipients) {
-				if(!$recipientMatches) return;
-			} elseif(!$isCampaign || trim((string)$message['cc']) !== '' || trim((string)$message['bcc']) !== '') {
-				error_log('SES complaint could not be mapped to primary recipient: '.$providerMessageId);
-				return;
+		$envelope = [];
+		foreach (['recipient', 'cc', 'bcc'] as $field) {
+			foreach (explode(',', (string)($message[$field] ?? '')) as $address) {
+				if (trim($address) === '') continue;
+				try { $envelope[] = DEEC_Emailsuppression::normalize($address); }
+				catch (InvalidArgumentException $exception) { return; }
 			}
-		} elseif(!$recipientMatches) {
-			return;
 		}
+		$envelope = array_values(array_unique($envelope));
+		$recipients = $this->getRecipients($event, $type);
+		if (!$recipients && $type === 'Complaint' && $isCampaign && count($envelope) === 1) $recipients = $envelope;
+		$affected = array_values(array_intersect($envelope, $recipients));
+		if (!$affected || (!empty($message['providermessageid']) && $message['providermessageid'] !== $providerMessageId)) return;
+		$recipient = $affected[0];
 
 		if($type === 'Delivery') {
 			$emailmessageDb->updateDelivery((int)$message['id'], (int)$message['clientid'], [
@@ -111,7 +111,7 @@ class EmailDeliveryController extends Zend_Controller_Action
 			]);
 
 			if(($bounce['bounceType'] ?? '') === 'Permanent') {
-				$this->suppress($message, 'bounce');
+				foreach ($affected as $address) $this->suppress($message, 'bounce', $address);
 			}
 
 			return;
@@ -127,7 +127,7 @@ class EmailDeliveryController extends Zend_Controller_Action
 				'deliveryresponse' => (string)($complaint['complaintFeedbackType'] ?? $complaint['complaintSubType'] ?? ''),
 			]);
 
-			$this->suppress($message, 'complaint');
+			foreach ($affected as $address) $this->suppress($message, 'complaint', $address);
 		}
 	}
 
@@ -157,15 +157,20 @@ class EmailDeliveryController extends Zend_Controller_Action
 			}
 		}
 
-		return array_values(array_unique(array_filter(array_map(function($email) {
-			return strtolower(trim((string)$email));
-		}, $recipients))));
+		$normalized = [];
+		foreach ($recipients as $email) {
+			try { $normalized[] = DEEC_Emailsuppression::normalize((string)$email); }
+			catch (InvalidArgumentException $exception) { continue; }
+		}
+		return array_values(array_unique($normalized));
 	}
 
 	private function getBounceResponse(array $bounce, string $email): string
 	{
 		foreach(($bounce['bouncedRecipients'] ?? []) as $recipient) {
-			if(strtolower(trim((string)($recipient['emailAddress'] ?? ''))) !== $email) continue;
+			try { $address = DEEC_Emailsuppression::normalize((string)($recipient['emailAddress'] ?? '')); }
+			catch (InvalidArgumentException $exception) { continue; }
+			if ($address !== $email) continue;
 
 			return trim(implode(' ', array_filter([
 				$bounce['bounceType'] ?? '',
@@ -178,11 +183,11 @@ class EmailDeliveryController extends Zend_Controller_Action
 		return trim((string)($bounce['bounceType'] ?? ''));
 	}
 
-	private function suppress(array $message, string $reason): void
+	private function suppress(array $message, string $reason, string $address): void
 	{
 		$emailDb = new Contacts_Model_DbTable_Email();
 		$emailDb->setClientId((int)$message['clientid']);
-		$emailDb->suppressByEmail((string)$message['recipient'], $reason);
+		$emailDb->suppressByEmail($address, $reason);
 	}
 
 	private function formatDate($value, array $config): ?string

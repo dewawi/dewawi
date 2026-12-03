@@ -43,6 +43,8 @@ class Zend_View_Helper_Contacts extends Zend_View_Helper_Abstract
 					&nbsp;|&nbsp;
 					<?php echo $this->view->translate('CAMPAIGNS_RECIPIENT_COMPLAINT'); ?>: <?php echo (int)$status['complaint']; ?>
 					&nbsp;|&nbsp;
+					<?php echo $this->view->translate('CAMPAIGNS_RECIPIENT_BLOCKED'); ?>: <?php echo (int)($status['blocked'] ?? 0); ?>
+					&nbsp;|&nbsp;
 					<?php echo $this->view->translate('CAMPAIGNS_RECIPIENT_FAILED'); ?>: <?php echo (int)$status['failed']; ?>
 				</div>
 			<?php } ?>

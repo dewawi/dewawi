@@ -163,6 +163,8 @@ check((int)$db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TAB
 $db->query('CREATE DATABASE contact_role_upgrade');
 $db->select_db('contact_role_upgrade');
 $db->query('CREATE TABLE client LIKE install_success.client');
+$db->query('CREATE TABLE email LIKE install_success.email');
+$db->query("INSERT INTO email (parentid,email,password,clientid,suppressed,suppressionreason,deleted) VALUES (1,'LEGACY@example.invalid','fixture',7,1,'manual',1)");
 $db->query('CREATE TABLE item LIKE install_success.item');
 $db->query('ALTER TABLE item DROP COLUMN albiseligible');
 $db->query('CREATE TABLE invoice LIKE install_success.invoice');
@@ -225,6 +227,8 @@ check((int)$db->query("SELECT COUNT(*) FROM information_schema.statistics WHERE 
 check((int)$db->query("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'shopinquirydata' AND index_name = 'clientid_contactid_deleted'")->fetch_row()[0] === 3, 'Inquiry contact relation index is missing or has the wrong columns');
 check((int)$db->query("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'shopinquirydata' AND index_name = 'clientid_quoteid_deleted'")->fetch_row()[0] === 3, 'Inquiry quote relation index is missing or has the wrong columns');
 check((int)$db->query("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'shopinquiryform' AND index_name = 'clientid_shopid_deleted_id'")->fetch_row()[0] === 4, 'Inquiry form lookup index is missing or has the wrong columns');
+check((int)$db->query("SELECT COUNT(*) FROM email_suppression WHERE clientid=7 AND email='legacy@example.invalid' AND active=1")->fetch_row()[0] === 1, 'Deleted legacy suppression was not imported');
+check((int)$db->query('SELECT version FROM email_suppression_state WHERE id=1')->fetch_row()[0] === 1, 'Suppression migration did not complete');
 check((int)$db->query('SELECT COUNT(*) FROM shoporder WHERE token IS NOT NULL AND CHAR_LENGTH(token) = 64')->fetch_row()[0] === 4, 'Checkout migration did not backfill legacy order tokens');
 check($db->query("SELECT GROUP_CONCAT(CONCAT(id, ':', orderid) ORDER BY id) FROM shoporder")->fetch_row()[0] === '1:1000,2:1001,3:1000,4:1000', 'Checkout migration changed or removed an existing order');
 checkCheckoutTokenSchema($db, 'Upgrade');
@@ -247,10 +251,10 @@ foreach ($roleQueries as $query) {
 }
 check($db->query('SELECT CONCAT(reserved, ":", incoming) FROM itemstock WHERE id = 1')->fetch_row()[0] === '3.0000:5.0000', 'Repeated stock planning upgrade did not derive open totals');
 
-// Compare the entire published schema upgrade with a fresh installation, including indexes and constraints.
+// Compare the current upgrade from the published baseline with the current fresh schema, including indexes and constraints.
 $db->query('CREATE DATABASE release_reference');
 $db->select_db('release_reference');
-$releaseQueries = []; PMA_splitSqlFile($releaseQueries, file_get_contents($work . '/structure-1.1.8.sql'));
+$releaseQueries = []; PMA_splitSqlFile($releaseQueries, file_get_contents($root . '/install/config/structure.sql'));
 foreach ($releaseQueries as $query) $db->query($query['query']);
 $db->query('CREATE DATABASE published_upgrade');
 $db->select_db('published_upgrade');
@@ -263,7 +267,8 @@ check(count($legacyStreet) === 1, 'Published baseline street index was not inspe
 $legacyStreet = rtrim(trim($legacyStreet[0]), ',');
 foreach ($roleQueries as $query) $db->query($query['query']);
 $freshTables = $db->query('SHOW TABLES FROM release_reference')->fetch_all(MYSQLI_NUM);
-check($db->query('SHOW TABLES')->fetch_all(MYSQLI_NUM) === $freshTables, 'Published upgrade and fresh installation have different tables');
+$upgradeTables = $db->query('SHOW TABLES')->fetch_all(MYSQLI_NUM);
+check($upgradeTables === $freshTables, 'Published upgrade and fresh installation have different tables; missing: ' . implode(', ', array_diff(array_column($freshTables, 0), array_column($upgradeTables, 0))));
 foreach ($freshTables as [$table]) {
     $definitions = [];
     foreach (['release_reference', 'published_upgrade'] as $database) {

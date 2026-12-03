@@ -147,4 +147,5 @@
 	'CAMPAIGNS_UNSUBSCRIBE_INVALID' => 'The unsubscribe link is invalid.',
 	'CAMPAIGNS_CAMPAIGN_ID' => 'Campaign number',
 	'CAMPAIGNS_EMAIL_SUBJECT' => 'Email subject',
+	'CAMPAIGNS_RECIPIENT_BLOCKED' => 'Blocked',
 );

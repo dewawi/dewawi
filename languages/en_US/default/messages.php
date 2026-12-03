@@ -151,4 +151,12 @@
 	'ERROR_RETRY' => 'Please try again later or contact your administrator.',
 	'ERROR_NOT_FOUND' => 'Page not found',
 	'ERROR_APPLICATION' => 'Application error',
+	'MESSAGES_EMAIL_BLOCKED' => 'Message blocked: An advertising suppression applies or the sending context cannot be verified safely.',
+	'MESSAGES_EMAIL_SUPPRESSION_FAILED' => 'The advertising suppression could not be changed. Check permission and the release reason.',
+	'CONTACTS_EMAIL_RELEASE_REASON' => 'Reason for explicitly releasing the advertising suppression:',
+	'CONTACTS_EMAIL_SUPPRESS_CONFIRM' => 'Permanently suppress advertising for this address?',
+	'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' => 'Not sent: At least one recipient address is suppressed for advertising.',
+	'MESSAGES_EMAIL_BLOCKED_CONTEXT' => 'Not sent: Advertising suppression or the sending context cannot currently be verified safely.',
+	'MESSAGES_EMAIL_BLOCKED_RECIPIENT' => 'Not sent: Recipients or message could not be prepared safely.',
+	'MESSAGES_EMAIL_BLOCKED_SHARED' => 'Not sent: Marketing with shared tenant contacts has not been approved.',
 );

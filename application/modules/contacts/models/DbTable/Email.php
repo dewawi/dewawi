@@ -16,6 +16,7 @@ class Contacts_Model_DbTable_Email extends DEEC_Model_DbTable_Entity
 
 	protected function normalizeEmailData(array $data): array
 	{
+		unset($data['suppressed'], $data['suppressionreason'], $data['suppresseddate']);
 		if(!array_key_exists('email', $data)) return $data;
 
 		$data['email'] = DEEC_Filter::email((string)$data['email']);
@@ -24,7 +25,7 @@ class Contacts_Model_DbTable_Email extends DEEC_Model_DbTable_Entity
 			throw new InvalidArgumentException('Invalid email address');
 		}
 
-		return $data;
+		return DEEC_Emailsuppression::compatibilityData($this->getAdapter(), $this->getClientId(), $data);
 	}
 
 	public function getEmail($id)
@@ -69,54 +70,40 @@ class Contacts_Model_DbTable_Email extends DEEC_Model_DbTable_Entity
 		}
 
 		return array_values(array_filter($emails, static function (array $email): bool {
-			return empty($email['suppressed']) && DEEC_Filter::isValidEmail((string)$email['email']);
+			return (empty($email['suppressed']) || in_array($email['suppressionreason'] ?? '', ['manual', 'unsubscribe'], true))
+				&& DEEC_Filter::isValidEmail((string)$email['email']);
 		}));
+	}
+
+	public function suppressionStatus(string $email): ?array
+	{
+		$protection = new DEEC_Emailsuppression($this->getAdapter());
+		$protection->ready();
+		return $protection->status($this->getClientId(), $email);
+	}
+
+	public static function suppressionToken(): string
+	{
+		$session = new Zend_Session_Namespace('EmailSuppression');
+		if (empty($session->csrf)) $session->csrf = bin2hex(random_bytes(32));
+		return $session->csrf;
 	}
 
 	public function suppressByEmail(string $email, string $reason): int
 	{
-		$email = strtolower(trim($email));
-		$reason = strtolower(trim($reason));
-
-		if($email === '') return 0;
-
-		if(!in_array($reason, ['manual', 'unsubscribe', 'bounce', 'complaint'], true)) {
-			throw new InvalidArgumentException('Invalid email suppression reason');
-		}
-
-		$data = $this->prepareUpdateData([
-			'suppressed' => 1,
-			'suppressionreason' => $reason,
-			'suppresseddate' => $this->_date,
-		]);
-
-		$where = [
-			$this->getAdapter()->quoteInto('clientid = ?', $this->getClientId()),
-			$this->getAdapter()->quoteInto('deleted = ?', 0),
-			$this->getAdapter()->quoteInto('LOWER(TRIM(email)) = ?', $email),
-		];
-
-		return $this->update($data, $where);
+		(new DEEC_Emailsuppression($this->getAdapter()))->suppress($this->getClientId(), $email, $reason, $this->getUserId());
+		return 1;
 	}
 
-	public function unsuppressByEmail(string $email): int
+	public function unsuppressByEmail(string $email, string $reason = '', string $token = ''): int
 	{
-		$email = strtolower(trim($email));
-
-		if($email === '') return 0;
-
-		$data = $this->prepareUpdateData([
-			'suppressed' => 0,
-			'suppressionreason' => null,
-			'suppresseddate' => null,
-		]);
-
-		$where = [
-			$this->getAdapter()->quoteInto('clientid = ?', $this->getClientId()),
-			$this->getAdapter()->quoteInto('deleted = ?', 0),
-			$this->getAdapter()->quoteInto('LOWER(TRIM(email)) = ?', $email),
-		];
-
-		return $this->update($data, $where);
+		$user = Zend_Registry::get('User');
+		$client = Zend_Registry::get('Client');
+		$owner = (int)($client['modules']['contacts'] ?? $user['clientid'] ?? 0);
+		if (!Zend_Auth::getInstance()->hasIdentity() || empty($user['id']) || $owner !== $this->getClientId()
+			|| !(new DEEC_Permission($user))->hasActionPermission('contacts', 'contact', 'edit')
+			|| $token === '' || !hash_equals(self::suppressionToken(), $token)) throw new RuntimeException('Email suppression release is not authorized');
+		(new DEEC_Emailsuppression($this->getAdapter()))->release($this->getClientId(), $email, $reason, (int)$user['id']);
+		return 1;
 	}
 }

@@ -334,7 +334,10 @@ check($response['ok'] === true && (int)$suppressedAfter['parentid'] === 10, 'Com
 foreach (['id', 'email', 'password', 'suppressed', 'suppressionreason', 'suppresseddate', 'clientid'] as $field) {
 	check($suppressedAfter[$field] === $suppressedBefore[$field], 'Suppression or identity field changed: ' . $field);
 }
-check(!array_filter((new Contacts_Model_DbTable_Email())->getContactRecipients(1), static fn(array $row): bool => (int)$row['id'] === 21), 'Suppressed email became eligible after assignment');
+check((bool)array_filter((new Contacts_Model_DbTable_Email())->getContactRecipients(1), static fn(array $row): bool => (int)$row['id'] === 21), 'Pure advertising suppression blocked transactional recipient selection after assignment');
+foreach ($adapter->rows['email'] as &$email) if ((int)$email['id'] === 21) $email['suppressionreason'] = 'bounce';
+unset($email);
+check(!array_filter((new Contacts_Model_DbTable_Email())->getContactRecipients(1), static fn(array $row): bool => (int)$row['id'] === 21), 'Assignment bypassed the independent bounce protection');
 
 foreach ([
 	['contactid' => 1, 'emailid' => 22, 'assignment_type' => 'existing', 'contactpersonid' => 10],

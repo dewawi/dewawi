@@ -103,7 +103,9 @@ echo $this->Messages();
 								<?php $response = trim((string)($emailmessage['response'] ?? '')); ?>
 								<?php $deliveryStatus = trim((string)($emailmessage['deliverystatus'] ?? '')); ?>
 
-								<?php if($response === 'sent' || in_array($deliveryStatus, ['accepted', 'delivered'], true)) : ?>
+								<?php if($deliveryStatus === 'blocked') : ?>
+									<div class="dw-status-message"><?php echo $this->translate(DEEC_Emailsuppression::blockedMessageKey((string)($emailmessage['deliveryresponse'] ?? ''))); ?></div>
+								<?php elseif($response === 'sent' || in_array($deliveryStatus, ['accepted', 'delivered'], true)) : ?>
 									<div class="dw-status-message dw-status-message--success">
 										<?php echo $this->translate('MESSAGES_EMAIL_SENT_SUCCESS'); ?>
 									</div>
@@ -117,6 +119,7 @@ echo $this->Messages();
 									</div>
 								<?php endif; ?>
 
+								<?php if ($deliveryStatus !== 'blocked') : ?>
 								<button
 									name="send"
 									type="button"
@@ -125,6 +128,7 @@ echo $this->Messages();
 								>
 									<?php echo $this->translate('MESSAGES_EMAIL_RESEND'); ?>
 								</button>
+								<?php endif; ?>
 							</td>
 
 							<td class="dw-col-actions">

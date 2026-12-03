@@ -492,3 +492,99 @@ CREATE TABLE IF NOT EXISTS `shoporderhistory` (
   PRIMARY KEY (`id`),
   KEY `clientid_shoporderid` (`clientid`, `shoporderid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- BEGIN durable email suppression (apply this complete block with marketing workers stopped).
+-- MariaDB 10.0.5+ / MySQL 8+ REGEXP_REPLACE is required. Never rerun preceding legacy ALTERs blindly.
+CREATE TABLE IF NOT EXISTS `email_suppression` (
+  `clientid` int(11) NOT NULL,
+  `email` varchar(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `reason` varchar(32) NOT NULL,
+  `suppressedat` datetime NOT NULL,
+  `suppressedby` int(11) NOT NULL DEFAULT 0,
+  `releasedat` datetime DEFAULT NULL,
+  `releasedby` int(11) DEFAULT NULL,
+  `releasereason` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`clientid`, `email`),
+  KEY `clientid_active` (`clientid`, `active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `email_suppression_event` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `email` varchar(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `action` varchar(16) NOT NULL,
+  `reason` varchar(255) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `clientid_email` (`clientid`, `email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `email_suppression_state` (
+  `id` tinyint(1) NOT NULL,
+  `version` int(11) NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+DELETE FROM `email_suppression_state` WHERE `id` = 1;
+SET @email_purpose_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'emailmessage' AND column_name = 'purpose') = 0,
+  'ALTER TABLE emailmessage ADD purpose varchar(16) DEFAULT NULL AFTER campaignid',
+  'SELECT 1'
+);
+PREPARE email_purpose_statement FROM @email_purpose_ddl;
+EXECUTE email_purpose_statement;
+DEALLOCATE PREPARE email_purpose_statement;
+SET @email_sender_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'emailmessage' AND column_name = 'senderclientid') = 0,
+  'ALTER TABLE emailmessage ADD senderclientid int(11) DEFAULT NULL AFTER purpose',
+  'SELECT 1'
+);
+PREPARE email_sender_statement FROM @email_sender_ddl;
+EXECUTE email_sender_statement;
+DEALLOCATE PREPARE email_sender_statement;
+
+-- Deleted rows still carry suppression evidence. Existing durable releases must never be overwritten.
+INSERT INTO `email_suppression` (`clientid`, `email`, `active`, `reason`, `suppressedat`, `suppressedby`)
+SELECT `clientid`, LOWER(REGEXP_REPLACE(`email`, '^[[:space:]]+|[[:space:]]+$', '')), 1,
+  COALESCE(MAX(NULLIF(`suppressionreason`, '')), 'manual'), COALESCE(MIN(`suppresseddate`), NOW()), 0
+FROM `email`
+WHERE `suppressed` = 1 AND `email` IS NOT NULL
+  AND REGEXP_REPLACE(`email`, '^[[:space:]]+|[[:space:]]+$', '') <> ''
+GROUP BY `clientid`, LOWER(REGEXP_REPLACE(`email`, '^[[:space:]]+|[[:space:]]+$', ''))
+ON DUPLICATE KEY UPDATE `email` = VALUES(`email`);
+
+INSERT INTO `email_suppression_event` (`clientid`, `email`, `action`, `reason`, `created`, `createdby`)
+SELECT s.`clientid`, s.`email`, 'migrate', s.`reason`, s.`suppressedat`, 0
+FROM `email_suppression` s
+WHERE NOT EXISTS (
+  SELECT 1 FROM `email_suppression_event` e WHERE e.`clientid` = s.`clientid` AND e.`email` = s.`email`
+);
+
+UPDATE `email` e
+JOIN `email_suppression` s ON s.`clientid` = e.`clientid`
+  AND s.`email` = LOWER(REGEXP_REPLACE(e.`email`, '^[[:space:]]+|[[:space:]]+$', ''))
+SET e.`suppressed` = s.`active`, e.`suppressionreason` = IF(s.`active` = 1, s.`reason`, NULL),
+  e.`suppresseddate` = IF(s.`active` = 1, s.`suppressedat`, NULL);
+
+-- This marker is written only after the complete backfill and compatibility synchronization succeed.
+INSERT INTO `email_suppression_state` (`id`, `version`)
+SELECT 1, 1 WHERE NOT EXISTS (
+  SELECT 1 FROM `email_suppression` WHERE `active` = 1 AND OCTET_LENGTH(`email`) <> CHAR_LENGTH(`email`)
+) AND NOT EXISTS (
+  SELECT 1 FROM `email` e
+  WHERE e.`suppressed` = 1 AND e.`email` IS NOT NULL
+    AND REGEXP_REPLACE(e.`email`, '^[[:space:]]+|[[:space:]]+$', '') <> ''
+    AND NOT EXISTS (
+      SELECT 1 FROM `email_suppression` s WHERE s.`clientid` = e.`clientid`
+        AND s.`email` = LOWER(REGEXP_REPLACE(e.`email`, '^[[:space:]]+|[[:space:]]+$', ''))
+    )
+) AND NOT EXISTS (
+  SELECT 1 FROM `email_suppression` s WHERE NOT EXISTS (
+    SELECT 1 FROM `email_suppression_event` e WHERE e.`clientid` = s.`clientid` AND e.`email` = s.`email`
+  )
+);
+SELECT IF(EXISTS (SELECT 1 FROM `email_suppression_state` WHERE `id` = 1),
+  'complete', 'BLOCKED: incomplete backfill, missing audit records or unsupported legacy address normalization') AS email_suppression_migration;
+-- END durable email suppression

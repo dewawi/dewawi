@@ -66,6 +66,14 @@ class ContactImportWriteAdapter extends Zend_Db_Adapter_Pdo_Mysql
 	protected function _connect() {}
 	protected function _quote($value) { return Zend_Db_Adapter_Abstract::_quote($value); }
 	public function getConnection() { return new ContactImportWriteConnection($this); }
+	public function fetchRow($sql, $bind = [], $fetchMode = null)
+	{
+		if (!str_starts_with($sql, 'SELECT active, reason, suppressedat FROM email_suppression')) throw new RuntimeException('Unexpected fixture query');
+		foreach (Zend_Db_Table_Abstract::$rows['email_suppression'] ?? [] as $row) {
+			if ((int)$row['clientid'] === (int)$bind[0] && $row['email'] === strtolower(trim($bind[1]))) return $row;
+		}
+		return false;
+	}
 	public function beginTransaction() { $this->snapshot = Zend_Db_Table_Abstract::$rows; $this->inTransaction = true; return true; }
 	public function commit() { $this->snapshot = null; $this->inTransaction = false; return true; }
 	public function rollBack() { if ($this->snapshot !== null) Zend_Db_Table_Abstract::$rows = $this->snapshot; $this->snapshot = null; $this->inTransaction = false; return true; }

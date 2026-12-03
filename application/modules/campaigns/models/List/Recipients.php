@@ -98,7 +98,9 @@ class Campaigns_Model_List_Recipients extends DEEC_List
 			$response = (string)($message['response'] ?? '');
 			$deliveryStatus = strtolower(trim((string)($message['deliverystatus'] ?? '')));
 
-			if($deliveryStatus === 'complaint') {
+			if($deliveryStatus === 'blocked') {
+				$label = $this->translate(DEEC_Emailsuppression::blockedMessageKey((string)($message['deliveryresponse'] ?? '')));
+			} elseif($deliveryStatus === 'complaint') {
 				$label = $this->translate('CAMPAIGNS_RECIPIENT_COMPLAINT');
 			} elseif($deliveryStatus === 'bounce') {
 				$label = $this->translate('CAMPAIGNS_RECIPIENT_BOUNCE');
@@ -120,7 +122,7 @@ class Campaigns_Model_List_Recipients extends DEEC_List
 
 			$content .= '<div class="dw-list-value">'.$this->escape($label).'</div>';
 
-			if(!in_array($deliveryStatus, ['bounce', 'complaint'], true)) {
+			if(!in_array($deliveryStatus, ['bounce', 'complaint', 'blocked'], true)) {
 				$content .= '<button type="button" class="dw-btn dw-btn--secondary" onclick="resendMessage('.(int)$message['id'].', this)">'.$this->escape($this->translate('CAMPAIGNS_RESEND')).'</button>';
 			}
 

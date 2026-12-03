@@ -23,4 +23,7 @@
 	'CONTACTS_EMAIL_PENDING' => 'Sending',
 	'CONTACTS_EMAIL_ERROR' => 'Error!',
 	'CONTACTS_TAG' => 'Tag',
+	'CONTACTS_EMAIL_SUPPRESS' => 'Advertising allowed – suppress',
+	'CONTACTS_EMAIL_RELEASE' => 'Advertising suppressed – release',
+	'CONTACTS_EMAIL_SUPPRESSION_UNKNOWN' => 'Advertising suppression status unavailable',
 );

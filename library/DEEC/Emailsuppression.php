@@ -1,0 +1,215 @@
+<?php
+
+class DEEC_Emailsuppression
+{
+	private $db;
+	private array $locks = [];
+
+	public function __construct($connection)
+	{
+		if ($connection instanceof Zend_Db_Adapter_Abstract) $connection = $connection->getConnection();
+		if (!$connection instanceof PDO && !$connection instanceof mysqli) throw new RuntimeException('Email database context is missing');
+		$this->db = $connection;
+	}
+
+	public static function trimAddress(string $email): string
+	{
+		$email = preg_replace('/^[[:space:]]+|[[:space:]]+$/u', '', $email);
+		if ($email === null) throw new InvalidArgumentException('Invalid email encoding');
+		return $email;
+	}
+
+	public static function normalize(string $email): string
+	{
+		$email = self::trimAddress($email);
+		if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Invalid email recipient');
+		return strtolower($email);
+	}
+
+	public static function sqlAddress(string $column): string
+	{
+		return "LOWER(REGEXP_REPLACE($column, '^[[:space:]]+|[[:space:]]+$', ''))";
+	}
+
+	public static function blockedMessageKey(string $reason): string
+	{
+		return in_array($reason, ['MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT', 'MESSAGES_EMAIL_BLOCKED_SHARED'], true) ? $reason : 'MESSAGES_EMAIL_BLOCKED';
+	}
+
+	public static function compatibilityData($adapter, int $clientId, array $data): array
+	{
+		unset($data['suppressed'], $data['suppressionreason'], $data['suppresseddate']);
+		if (!array_key_exists('email', $data)) return $data;
+		$row = $data['email'] === null ? null : $adapter->fetchRow('SELECT active, reason, suppressedat FROM email_suppression WHERE clientid = ? AND email = '.self::sqlAddress('?'), [$clientId, $data['email']]);
+		$data['suppressed'] = !empty($row['active']) ? 1 : 0;
+		$data['suppressionreason'] = $data['suppressed'] ? $row['reason'] : null;
+		$data['suppresseddate'] = $data['suppressed'] ? $row['suppressedat'] : null;
+		return $data;
+	}
+
+	private static function transactionAddress(string $email): string
+	{
+		$email = self::trimAddress($email);
+		$parts = explode('@', (string)$email);
+		if (count($parts) === 2 && preg_match('/[^\x00-\x7f]/', $parts[1]) && function_exists('idn_to_ascii')) {
+			$domain = idn_to_ascii($parts[1], 0, INTL_IDNA_VARIANT_UTS46);
+			if ($domain !== false) $email = $parts[0].'@'.$domain;
+		}
+		return self::normalize((string)$email);
+	}
+
+	public function query(string $sql, array $params = []): array
+	{
+		$statement = $this->db->prepare($sql);
+		if (!$statement) throw new RuntimeException('Email protection query failed');
+		if ($this->db instanceof mysqli) {
+			if ($params) $statement->bind_param(str_repeat('s', count($params)), ...$params);
+			if (!$statement->execute()) throw new RuntimeException('Email protection query failed');
+			$result = $statement->get_result();
+			$rows = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+			$statement->close();
+			return $rows;
+		}
+		if (!$statement->execute($params)) throw new RuntimeException('Email protection query failed');
+		return $statement->columnCount() ? $statement->fetchAll(PDO::FETCH_ASSOC) : [];
+	}
+
+	public function ready(): void
+	{
+		$row = $this->query('SELECT version FROM email_suppression_state WHERE id = 1')[0] ?? null;
+		if (!$row || (int)$row['version'] !== 1) throw new RuntimeException('Email suppression migration is incomplete');
+		// A readiness marker alone must not hide a partial or incompatible table definition.
+		$this->query('SELECT clientid, email, active, reason, suppressedat, suppressedby, releasedat, releasedby, releasereason FROM email_suppression LIMIT 0');
+		$this->query('SELECT id, clientid, email, action, reason, created, createdby FROM email_suppression_event LIMIT 0');
+		$this->query('SELECT purpose, senderclientid FROM emailmessage LIMIT 0');
+		$indexes = $this->query('SHOW INDEX FROM email_suppression WHERE Key_name = "PRIMARY"');
+		if (array_column($indexes, 'Column_name') !== ['clientid', 'email']) throw new RuntimeException('Email suppression key is missing');
+		$columns = array_column($this->query('SHOW FULL COLUMNS FROM email_suppression'), null, 'Field');
+		if ($columns['email']['Type'] !== 'varchar(254)' || $columns['email']['Collation'] !== 'utf8mb4_bin' || $columns['email']['Null'] !== 'NO'
+			|| !preg_match('/^int(?:\(11\))?$/', $columns['clientid']['Type']) || $columns['clientid']['Null'] !== 'NO'
+			|| !preg_match('/^tinyint(?:\(1\))?$/', $columns['active']['Type']) || $columns['active']['Null'] !== 'NO') throw new RuntimeException('Email suppression columns are incompatible');
+		$messageColumns = array_column($this->query('SHOW COLUMNS FROM emailmessage'), null, 'Field');
+		if ($messageColumns['purpose']['Type'] !== 'varchar(16)' || !preg_match('/^int(?:\(11\))?$/', $messageColumns['senderclientid']['Type'])) throw new RuntimeException('Email purpose columns are incompatible');
+		$engines = $this->query('SELECT ENGINE FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ("email_suppression", "email_suppression_event", "email_suppression_state")');
+		if (count($engines) !== 3 || array_unique(array_column($engines, 'ENGINE')) !== ['InnoDB']) throw new RuntimeException('Email suppression requires transactional tables');
+	}
+
+	public function status(int $clientId, string $email): ?array
+	{
+		if ($clientId <= 0) throw new RuntimeException('Email tenant context is missing');
+		$row = $this->query('SELECT * FROM email_suppression WHERE clientid = ? AND email = ?', [$clientId, self::normalize($email)])[0] ?? null;
+		if ($row && (!in_array((string)$row['active'], ['0', '1'], true)
+			|| (!$row['active'] && (empty($row['releasedat']) || empty($row['releasedby']) || trim((string)$row['releasereason']) === '')))) throw new RuntimeException('Email suppression state is inconsistent');
+		if ($row && !$row['active'] && !$this->query('SELECT id FROM email_suppression_event WHERE clientid = ? AND email = ? AND action = \'release\' AND createdby = ? AND reason = ? AND created >= ? LIMIT 1', [$clientId, $row['email'], $row['releasedby'], $row['releasereason'], $row['releasedat']])) throw new RuntimeException('Email release audit evidence is missing');
+		return $row;
+	}
+
+	public function assertMarketingScope(int $senderId, int $storageId): void
+	{
+		$client = $this->query('SELECT id, parentid FROM client WHERE id = ? AND deleted = 0', [$senderId])[0] ?? null;
+		if (!$client || $senderId <= 0 || $storageId <= 0) throw new RuntimeException('Marketing sender context is unavailable');
+		if (!empty($client['parentid']) || $senderId !== $storageId) throw new RuntimeException('Shared marketing scope requires an explicit policy', 1001);
+	}
+
+	private function lock(int $clientId, array $emails): void
+	{
+		$database = $this->query('SELECT DATABASE() AS db')[0]['db'];
+		$keys = [];
+		foreach ($emails as $email) $keys[] = hash('sha256', $database.'|email|'.$clientId.'|'.self::normalize($email));
+		sort($keys, SORT_STRING);
+		foreach (array_unique($keys) as $key) {
+			if ((int)($this->query('SELECT GET_LOCK(?, 10) AS acquired', [$key])[0]['acquired'] ?? 0) !== 1) throw new RuntimeException('Email protection lock is unavailable');
+			$this->locks[] = $key;
+		}
+	}
+
+	private function unlock(): void
+	{
+		foreach (array_reverse($this->locks) as $key) {
+			try { $this->query('SELECT RELEASE_LOCK(?)', [$key]); }
+			catch (Throwable $exception) { error_log('Email protection lock release failed'); }
+		}
+		$this->locks = [];
+	}
+
+	public function suppress(int $clientId, string $email, string $reason, int $actor = 0): void
+	{
+		if (!in_array($reason, ['manual', 'unsubscribe', 'bounce', 'complaint'], true)) throw new InvalidArgumentException('Invalid email suppression reason');
+		$this->change($clientId, $email, true, $reason, $actor);
+	}
+
+	public function release(int $clientId, string $email, string $reason, int $actor): void
+	{
+		if ($actor <= 0 || trim($reason) === '' || strlen($reason) > 255) throw new InvalidArgumentException('An explicit release reason and user are required');
+		$this->change($clientId, $email, false, trim($reason), $actor);
+	}
+
+	private function change(int $clientId, string $email, bool $active, string $reason, int $actor): void
+	{
+		$email = self::normalize($email);
+		$transaction = false;
+		try {
+			$this->lock($clientId, [$email]);
+			$this->ready();
+			if ($clientId <= 0) throw new RuntimeException('Email tenant context is missing');
+			// Commit the durable state before releasing the same lock used by the SMTP handoff.
+			if (!$this->db instanceof PDO || $this->db->inTransaction()) throw new RuntimeException('Suppression changes require their own PDO transaction');
+			$this->db->beginTransaction();
+			$transaction = true;
+			if ($active) {
+				$this->query('INSERT INTO email_suppression (clientid, email, active, reason, suppressedat, suppressedby) VALUES (?, ?, 1, ?, NOW(), ?) ON DUPLICATE KEY UPDATE active = 1, reason = VALUES(reason), suppressedat = NOW(), suppressedby = VALUES(suppressedby), releasedat = NULL, releasedby = NULL, releasereason = NULL', [$clientId, $email, $reason, $actor]);
+			} else {
+				if (!$this->status($clientId, $email)) throw new RuntimeException('Email suppression does not exist');
+				$this->query('UPDATE email_suppression SET active = 0, releasedat = NOW(), releasedby = ?, releasereason = ? WHERE clientid = ? AND email = ?', [$actor, $reason, $clientId, $email]);
+			}
+			$this->query('INSERT INTO email_suppression_event (clientid, email, action, reason, created, createdby) VALUES (?, ?, ?, ?, NOW(), ?)', [$clientId, $email, $active ? 'suppress' : 'release', $reason, $actor]);
+			$this->query('UPDATE email SET suppressed = ?, suppressionreason = ?, suppresseddate = '.($active ? 'NOW()' : 'NULL').' WHERE clientid = ? AND '.self::sqlAddress('email').' = ?', [(int)$active, $active ? $reason : null, $clientId, $email]);
+			$this->db->commit();
+			$transaction = false;
+		} finally {
+			if ($transaction) $this->db->rollback();
+			$this->unlock();
+		}
+	}
+
+	public function dispatch(int $clientId, int $messageId, array $envelope, string $subject, string $body, callable $send): array
+	{
+		try {
+			$message = $this->query('SELECT * FROM emailmessage WHERE id = ? AND clientid = ? AND deleted = 0', [$messageId, $clientId])[0] ?? null;
+			if (!$message || $messageId <= 0 || $clientId <= 0) throw new RuntimeException('Email message context is unavailable');
+			if (empty($message['senderclientid'])) throw new RuntimeException('Email sender tenant is missing');
+			$marketing = !empty($message['campaignid']) || $message['module'] === 'campaigns' || ($message['purpose'] ?? null) !== 'transaction';
+			if (!in_array($message['purpose'] ?? null, [null, 'marketing', 'transaction'], true) || ($marketing && ($message['purpose'] ?? null) === 'transaction')) throw new RuntimeException('Conflicting email purpose');
+			if ($subject !== $message['subject'] || $body !== $message['body']) throw new RuntimeException('Email content does not match its stored context');
+			$expected = [];
+			$addresses = [];
+			foreach (['to' => 'recipient', 'cc' => 'cc', 'bcc' => 'bcc'] as $field => $column) {
+				$expected = array_merge($expected, array_filter(explode(',', (string)($message[$column] ?? '')), 'strlen'));
+				$addresses = array_merge($addresses, $envelope[$field] ?? []);
+			}
+			$normalize = [self::class, $marketing ? 'normalize' : 'transactionAddress'];
+			$expected = array_values(array_unique(array_map($normalize, $expected)));
+			$addresses = array_values(array_unique(array_map($normalize, $addresses)));
+			sort($expected); sort($addresses);
+			if ($addresses !== $expected) throw new RuntimeException('Email envelope does not match its stored context');
+			if (!$addresses) throw new RuntimeException('Email recipient is missing');
+			if ($marketing) {
+				$state = $this->query('SELECT @@autocommit AS auto')[0];
+				if (!$this->db instanceof PDO || !$state['auto'] || $this->db->inTransaction()) throw new RuntimeException('Marketing handoff requires a current committed suppression state');
+				$sender = (int)($message['senderclientid'] ?? 0);
+				$this->assertMarketingScope($sender, $clientId);
+				$this->lock($clientId, $addresses);
+				$this->ready();
+				foreach ($addresses as $email) {
+					if (!empty($this->status($clientId, $email)['active'])) return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_SUPPRESSED'];
+				}
+			}
+			return $send();
+		} catch (Throwable $exception) {
+			error_log('Email protection blocked message '.(int)$messageId.': '.$exception->getMessage());
+			return ['sent' => false, 'blocked' => true, 'error' => $exception->getCode() === 1001 ? 'MESSAGES_EMAIL_BLOCKED_SHARED' : 'MESSAGES_EMAIL_BLOCKED_CONTEXT'];
+		} finally {
+			$this->unlock();
+		}
+	}
+}

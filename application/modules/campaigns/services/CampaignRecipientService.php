@@ -57,6 +57,7 @@ class Campaigns_Service_CampaignRecipientService
 				'deliverystatus',
 				'deliverydate',
 				'deliveryresponse',
+				'deliveryresponse',
 			])
 			->joinLeft(
 				['c' => 'contact'],
@@ -74,7 +75,7 @@ class Campaigns_Service_CampaignRecipientService
 			->where(
 				'(
 					(em.response IS NOT NULL AND em.response != "" AND em.response != "sent" AND em.response != "pending")
-					OR em.deliverystatus IN ("bounce", "complaint")
+					OR em.deliverystatus IN ("bounce", "complaint", "blocked")
 				)'
 			)
 			->order('em.id DESC');
@@ -194,6 +195,7 @@ class Campaigns_Service_CampaignRecipientService
 			'total' => 0,
 			'eligible' => 0,
 			'suppressed' => 0,
+			'blocked' => 0,
 			'open' => 0,
 			'pending' => 0,
 			'sent' => 0,
@@ -213,15 +215,18 @@ class Campaigns_Service_CampaignRecipientService
 				COUNT(*) AS total,
 				SUM(r.suppressed = 0) AS eligible,
 				SUM(r.suppressed = 1) AS suppressed,
+				SUM(COALESCE(h.blocked, 0) > 0) AS blocked,
 				SUM(
 					r.suppressed = 0
 					AND COALESCE(h.sent, 0) = 0
+					AND COALESCE(h.blocked, 0) = 0
 					AND COALESCE(h.pending, 0) = 0
 					AND COALESCE(h.failed, 0) < 3
 				) AS open,
 				SUM(
 					r.suppressed = 0
 					AND COALESCE(h.sent, 0) = 0
+					AND COALESCE(h.blocked, 0) = 0
 					AND COALESCE(h.pending, 0) > 0
 				) AS pending,
 				SUM(
@@ -231,6 +236,7 @@ class Campaigns_Service_CampaignRecipientService
 				SUM(
 					r.suppressed = 0
 					AND COALESCE(h.sent, 0) = 0
+					AND COALESCE(h.blocked, 0) = 0
 					AND COALESCE(h.pending, 0) = 0
 					AND COALESCE(h.failed, 0) >= 3
 				) AS failed
@@ -238,14 +244,13 @@ class Campaigns_Service_CampaignRecipientService
 				SELECT email, MAX(suppressed) AS suppressed
 				FROM (
 					SELECT
-						LOWER(TRIM(e.email)) AS email,
+						'.DEEC_Emailsuppression::sqlAddress('e.email').' AS email,
 						EXISTS (
 							SELECT 1
-							FROM email AS se
+							FROM email_suppression AS se
 							WHERE se.clientid = e.clientid
-								AND se.deleted = 0
-								AND se.suppressed = 1
-								AND LOWER(TRIM(se.email)) = LOWER(TRIM(e.email))
+								AND se.active = 1
+								AND se.email = '.DEEC_Emailsuppression::sqlAddress('e.email').'
 						) AS suppressed
 					FROM email AS e
 					WHERE e.clientid = '.$clientId.'
@@ -259,14 +264,13 @@ class Campaigns_Service_CampaignRecipientService
 					UNION ALL
 
 					SELECT
-						LOWER(TRIM(e.email)) AS email,
+						'.DEEC_Emailsuppression::sqlAddress('e.email').' AS email,
 						EXISTS (
 							SELECT 1
-							FROM email AS se
+							FROM email_suppression AS se
 							WHERE se.clientid = e.clientid
-								AND se.deleted = 0
-								AND se.suppressed = 1
-								AND LOWER(TRIM(se.email)) = LOWER(TRIM(e.email))
+								AND se.active = 1
+								AND se.email = '.DEEC_Emailsuppression::sqlAddress('e.email').'
 						) AS suppressed
 					FROM contactperson AS cp
 					INNER JOIN email AS e
@@ -285,17 +289,18 @@ class Campaigns_Service_CampaignRecipientService
 			) AS r
 			LEFT JOIN (
 				SELECT
-					LOWER(TRIM(recipient)) AS email,
+					'.DEEC_Emailsuppression::sqlAddress('recipient').' AS email,
 					SUM(response = "sent") AS sent,
+					MAX(response = "blocked") AS blocked,
 					SUM(response = "pending" AND messagesent >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)) AS pending,
-					SUM(response != "sent" AND response != "pending") AS failed
+					SUM(response != "sent" AND response != "pending" AND response != "blocked") AS failed
 				FROM emailmessage
 				WHERE campaignid = '.$campaignId.'
 					AND module = "campaigns"
 					AND controller = "campaign"
 					AND clientid = '.$clientId.'
 					AND deleted = 0
-				GROUP BY LOWER(TRIM(recipient))
+				GROUP BY '.DEEC_Emailsuppression::sqlAddress('recipient').'
 			) AS h ON h.email = r.email
 		';
 

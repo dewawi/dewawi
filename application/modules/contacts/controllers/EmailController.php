@@ -19,18 +19,26 @@ class Contacts_EmailController
 		];
 	}
 
-	protected function afterMultiUpdate(int $id, array $values, array $row): void
+	public function suppressionAction()
 	{
-		if(!array_key_exists('suppressed', $values)) return;
-
-		$email = (string)($values['email'] ?? $row['email'] ?? '');
-
-		$emailDb = new Contacts_Model_DbTable_Email();
-
-		if($values['suppressed']) {
-			$emailDb->suppressByEmail($email, 'manual');
-		} else {
-			$emailDb->unsuppressByEmail($email);
+		$this->disableView();
+		$post = (array)$this->getRequest()->getPost();
+		if (!$this->getRequest()->isPost()) { $this->getResponse()->setHttpResponseCode(405); return $this->_helper->json(['ok' => false]); }
+		try {
+			if (!is_string($post['csrf'] ?? null) || !hash_equals(Contacts_Model_DbTable_Email::suppressionToken(), $post['csrf'])) throw new RuntimeException('Invalid email suppression request');
+			$user = Zend_Registry::get('User');
+			$db = (new Contacts_Model_DbTable_Email())->setClientId($this->getContactClientId());
+			$id = filter_var($post['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+			if (!$id || !is_string($post['reason'] ?? '')) throw new InvalidArgumentException('Invalid email suppression input');
+			$row = $db->getById($id);
+			if (!$row || !Zend_Auth::getInstance()->hasIdentity() || !(new DEEC_Permission($user))->getObjectContext($row['parentid'], $row['module'], $row['controller'], 'edit')) throw new RuntimeException('Email suppression permission denied');
+			if (($post['operation'] ?? '') === 'suppress') $db->suppressByEmail((string)$row['email'], 'manual');
+			elseif (($post['operation'] ?? '') === 'release') $db->unsuppressByEmail((string)$row['email'], (string)($post['reason'] ?? ''), $post['csrf']);
+			else throw new InvalidArgumentException('Invalid email suppression operation');
+			return $this->_helper->json(['ok' => true]);
+		} catch (Throwable $exception) {
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_EMAIL_SUPPRESSION_FAILED']);
 		}
 	}
 
@@ -314,7 +322,8 @@ class Contacts_EmailController
 			if(empty($result['ok'])) {
 				return $this->_helper->json([
 					'ok' => false,
-					'message' => 'send_failed',
+					'message' => !empty($result['blocked']) ? $result['blockreason'] : 'send_failed',
+					'blocked' => !empty($result['blocked']),
 				]);
 			}
 		} catch (Exception $e) {

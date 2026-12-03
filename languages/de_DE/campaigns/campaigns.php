@@ -149,4 +149,5 @@
 	'CAMPAIGNS_UNSUBSCRIBE_INVALID' => 'Der Abmeldelink ist ungültig.',
 	'CAMPAIGNS_CAMPAIGN_ID' => 'Kampagnennummer',
 	'CAMPAIGNS_EMAIL_SUBJECT' => 'E-Mail-Betreff',
+	'CAMPAIGNS_RECIPIENT_BLOCKED' => 'Blockiert',
 );

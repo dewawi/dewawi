@@ -11,6 +11,7 @@ class DEEC_Emailmessage {
 	public function __construct($basePath, $host, $username, $password, $dbname) {
 		$this->basePath = $basePath;
 		$this->connection = mysqli_connect($host, $username, $password, $dbname);
+		if (!mysqli_set_charset($this->connection, 'utf8mb4')) throw new RuntimeException('Email database encoding is unavailable');
 		require_once(BASE_PATH.'/library/DEEC/Query.php');
 		$this->query = new DEEC_Query();
 	}
