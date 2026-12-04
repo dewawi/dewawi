@@ -64,6 +64,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
         subprocess.run(cli+['--command=apply'], check=True, capture_output=True)
         history = 'dewawi_schema_migration'
         migration = '1.1.8-1.1.9/001-shop-shipping.sql'
+        catalog_ids = [t['from']+'-'+t['to']+'/'+m['file'] for t in json.loads((source/'install/config/migrations/registry.json').read_text())['transitions'] for m in t['migrations']]
         for state, database in states.items():
             if state not in ['missing', 'completed']:
                 sql('CREATE TABLE permission LIKE '+states['completed']+'.permission', database)
@@ -110,10 +111,10 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
         before = dump()
         reports = {state: fixture(state) for state in states}
         check(reports['missing']['baseline'] == 'not_registered' and 'history_missing' in reports['missing']['issues'], 'Missing history falsely completed')
-        check(reports['missing']['pending'] == 1 and sql("SHOW TABLES LIKE 'shopshippingclass'", states['missing']).strip(), 'Existing development shipping tables must not certify an applied migration')
+        check(reports['missing']['pending'] == len(catalog_ids) and sql("SHOW TABLES LIKE 'shopshippingclass'", states['missing']).strip(), 'Existing development shipping tables must not certify an applied migration')
         check(reports['empty']['baseline'] == 'not_registered' and 'baseline_missing' in reports['empty']['issues'], 'Empty history falsely completed')
-        check(reports['baseline']['baseline'] == 'completed' and reports['baseline']['pending'] == 1 and reports['baseline']['last'] is None, 'Registered baseline and pending shipping migration')
-        check(reports['completed']['pending'] == 0 and reports['completed']['last']['id'] == migration, 'Completed migration was not recognized')
+        check(reports['baseline']['baseline'] == 'completed' and reports['baseline']['pending'] == len(catalog_ids) and reports['baseline']['last'] is None, 'Registered baseline and pending shipping migration')
+        check(reports['completed']['pending'] == 0 and reports['completed']['last']['id'] == catalog_ids[-1], 'Completed migration was not recognized')
         for state in ['started', 'failed', 'checksum', 'definition', 'baselinechecksum', 'unknown', 'gap', 'invalidstatus', 'ambiguous', 'invaliddate', 'badtable']:
             check(reports[state]['issues'] and reports[state]['pending'] is None and reports[state]['last'] is None, state+' must block and withhold success summaries')
         for state in ['started', 'failed']:
@@ -222,7 +223,7 @@ Promise.all([f,dashboard].map(frame=>new Promise(resolve=>frame.onload=resolve))
  const link=d.querySelector('a[href="#updates-migrations"]');link.focus();check(d.activeElement===link,'Migration navigation cannot receive focus');link.click();
  check(w.location.hash==='#updates-migrations','Native anchor navigation failed');
  check(!d.querySelector('.dw-system-updates form,.dw-system-updates button'),'Execution control present');
- check(d.querySelectorAll('.dw-system-updates__migrations > li').length===2,'Baseline or shipping catalog missing');
+ check(d.querySelectorAll('.dw-system-updates__migrations > li').length===EXPECTED_MIGRATION_COUNT,'Baseline or shipping catalog missing');
  const dd=dashboard.contentDocument,dw=dashboard.contentWindow;
  check(dd.documentElement.scrollWidth<=dw.innerWidth,'Dashboard horizontal overflow');
  check(!dd.body.textContent.includes('UPDATES_'),'Dashboard translation missing');
@@ -232,6 +233,7 @@ Promise.all([f,dashboard].map(frame=>new Promise(resolve=>frame.onload=resolve))
  document.querySelector('#metrics').textContent=JSON.stringify({checks,failures});
 },250)});
 '''
+                script = script.replace('EXPECTED_MIGRATION_COUNT', str(1 + len(catalog_ids)))
                 (work/'browser.html').write_text('<!doctype html><iframe id="overview" src="'+origin+'/admin/updates/index?role=tenantadmin&locale='+locale+'" style="width:'+str(width)+'px;height:2200px;border:0"></iframe><iframe id="dashboard" src="'+origin+'/fixture-dashboard?role=tenantadmin&locale='+locale+'" style="width:'+str(width)+'px;height:2200px;border:0"></iframe><pre id="metrics"></pre><script>'+script+'</script>')
                 with tempfile.TemporaryDirectory(prefix='dewawi-updates-chromium-') as profile:
                     result = subprocess.run([chrome, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--user-data-dir='+profile, '--window-size=1400,2400', '--virtual-time-budget=5000', '--dump-dom', origin+'/browser.html'], capture_output=True, text=True, timeout=30)

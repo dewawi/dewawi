@@ -16,9 +16,10 @@ $db = new mysqli('localhost', 'root', '');
 $db->set_charset('utf8mb4');
 mkdir($work . '/install/config', 0700, true);
 mkdir($work . '/install/templates', 0700);
-foreach (['importSQL.php', 'helper.php', 'SqlSplitter.php', 'templates/importSQL.php'] as $file) {
+foreach (['importSQL.php', 'helper.php', 'templates/importSQL.php'] as $file) {
     copy($root . '/install/' . $file, $work . '/install/' . $file);
 }
+symlink($root . '/install/SqlSplitter.php', $work . '/install/SqlSplitter.php');
 foreach (['library', 'languages'] as $directory) {
     symlink($root . '/' . $directory, $work . '/' . $directory);
 }
@@ -265,9 +266,18 @@ $legacyAddress = $db->query('SHOW CREATE TABLE address')->fetch_assoc()['Create 
 preg_match('/^  KEY `street` .*$/m', $legacyAddress, $legacyStreet);
 check(count($legacyStreet) === 1, 'Published baseline street index was not inspected');
 $legacyStreet = rtrim(trim($legacyStreet[0]), ',');
-foreach ($roleQueries as $query) $db->query($query['query']);
+$historicalQueries = []; PMA_splitSqlFile($historicalQueries, file_get_contents($work . '/update-1.1.7-1.1.8.sql'));
+foreach ($historicalQueries as $query) $db->query($query['query']);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+spl_autoload_register(static function(string $class): void {
+    if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path;
+});
+require_once $root . '/tools/migrations/Migrator.php';
+$adapter = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => $argv[1], 'username' => 'root', 'password' => '', 'dbname' => 'published_upgrade', 'charset' => 'utf8mb4']);
+$migrator = new DewawiSqlMigrator($adapter, $root . '/install/config/migrations');
+$migrator->locked(function() use ($migrator): void { $migrator->baseline(); $migrator->apply(); });
 $freshTables = $db->query('SHOW TABLES FROM release_reference')->fetch_all(MYSQLI_NUM);
-$upgradeTables = $db->query('SHOW TABLES')->fetch_all(MYSQLI_NUM);
+$upgradeTables = array_values(array_filter($db->query('SHOW TABLES')->fetch_all(MYSQLI_NUM), static fn(array $row): bool => $row[0] !== DewawiMigrationInspector::HISTORY));
 check($upgradeTables === $freshTables, 'Published upgrade and fresh installation have different tables; missing: ' . implode(', ', array_diff(array_column($freshTables, 0), array_column($upgradeTables, 0))));
 foreach ($freshTables as [$table]) {
     $definitions = [];

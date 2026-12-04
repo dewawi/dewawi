@@ -10,6 +10,7 @@ def run(c):
     approve, release, request, write = c['approve'], c['release_request'], c['request'], c['write']
     work = c['work']
     shipping = '1.1.8-1.1.9/001-shop-shipping.sql'
+    catalog_ids = [t['from']+'-'+t['to']+'/'+m['file'] for t in json.loads(c['original_catalog'])['transitions'] for m in t['migrations']]
 
     def sql(query):
         return c['sql'](query, c['database'])
@@ -54,7 +55,7 @@ def run(c):
     check(result['job']['status'] == 'completed' and result['job']['code'] == 'baseline_registered' and result['job']['operation'] == 'baseline', 'Baseline result ambiguous')
     check(sql('SELECT SUM(balance) FROM tenant_fixture') == '300', 'Baseline registration changed tenant data')
     check(rows() == 1 and sql('SELECT migration_id,status,statement_number FROM dewawi_schema_migration') == 'baseline/1.1.8\tcompleted\t0', 'M1 baseline registration incorrect')
-    check(result['plan']['pending'] == [shipping] and result['plan'].get('operation', 'migrate') == 'migrate', 'Shipping is not the next separate step')
+    check(result['plan']['pending'] == catalog_ids and result['plan'].get('operation', 'migrate') == 'migrate', 'Shipping is not the next separate step')
     check(not sql("SHOW TABLES LIKE 'shopshippingclass'"), 'Registration executed shipping SQL')
     check('historical' in json.loads((work/('queue/private/'+req['id']+'.release.json')).read_text()), 'Historical audit evidence was not retained')
     original = sql('SELECT * FROM dewawi_schema_migration')
@@ -66,7 +67,7 @@ def run(c):
     next_req, _ = approve()
     check(driver()['job']['code'] == 'evidence_required' and rows() == 1, 'Baseline release reused for shipping')
     release(next_req)
-    check(driver()['job']['status'] == 'completed' and rows() == 2 and sql("SHOW TABLES LIKE 'shopshippingclass'"), 'Separate shipping approval failed')
+    check(driver()['job']['status'] == 'completed' and rows() == 1 + len(catalog_ids) and sql("SHOW TABLES LIKE 'shopshippingclass'"), 'Separate shipping approval failed')
 
     for ddl in ['DROP TABLE country', 'ALTER TABLE address DROP COLUMN geoupdated', 'ALTER TABLE user MODIFY admin tinyint NOT NULL DEFAULT 1']:
         fresh(); sql(ddl)
@@ -107,7 +108,7 @@ def run(c):
 
     new_case(full=True)
     state = driver('publish')
-    check(state['plan'].get('operation', 'migrate') == 'migrate' and state['plan']['pending'] == [shipping], 'Registered baseline offered re-registration')
+    check(state['plan'].get('operation', 'migrate') == 'migrate' and state['plan']['pending'] == catalog_ids, 'Registered baseline offered re-registration')
     check('id="updates-baseline-registration"' not in request()[1], 'Registered baseline UI offers another registration')
 
     fresh(); first, second = c['client'](), c['client']()

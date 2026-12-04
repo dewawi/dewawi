@@ -3,7 +3,7 @@ $label = function(string $key): string { return $this->escape($this->translate($
 ?>
 <div class="dw-system-updates">
     <h2><?php echo $label('UPDATES_TITLE'); ?></h2>
-    <p><?php echo $label('UPDATES_SCOPE'); ?></p>
+    <p><?php echo $label($this->databaseMode ? 'UPDATES_DB_SCOPE' : 'UPDATES_SCOPE'); ?></p>
     <p><?php echo $label('UPDATES_RELEASED_VERSION'); ?>: <strong><?php echo $this->escape($this->applicationVersion ?? $this->translate('APP_VERSION_UNKNOWN')); ?></strong></p>
     <h3><?php echo $label('UPDATES_AVAILABLE'); ?></h3>
     <ul>

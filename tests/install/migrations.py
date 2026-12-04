@@ -5,6 +5,7 @@ import hashlib
 import http.client
 import json
 import os
+import runpy
 import shutil
 import socket
 import subprocess
@@ -59,11 +60,12 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
         (mirror/'install/SqlSplitter.php').symlink_to(ROOT/'install/SqlSplitter.php')
         registry_root = mirror/'install/config/migrations'
         baseline_reference = json.loads((ROOT/'tools/migrations/baseline-1.1.8.json').read_text())
-        release_structure = subprocess.run(['git', 'show', '8ab77ce4:install/config/structure.sql'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        release_structure = subprocess.run(['git', 'show', '1.1.8:install/config/structure.sql'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        release_update = subprocess.check_output(['git', 'show', '1.1.8:install/config/update-1.1.7-1.1.8.sql'], cwd=ROOT)
         original_tables = list(baseline_reference['tables'])
         check(len(original_tables) == 124, 'Frozen release table count')
         for filename, field in [('structure.sql', 'source_structure_sha256'), ('update-1.1.7-1.1.8.sql', 'source_update_sha256')]:
-            check(hashlib.sha256(release_structure.encode() if filename == 'structure.sql' else (ROOT/'install/config'/filename).read_bytes()).hexdigest() == baseline_reference[field], 'Released SQL changed: '+filename)
+            check(hashlib.sha256(release_structure.encode() if filename == 'structure.sql' else release_update).hexdigest() == baseline_reference[field], 'Released SQL changed: '+filename)
 
         def catalog(transitions=None):
             for entry in registry_root.iterdir():
@@ -87,7 +89,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
             if historical:
                 structure = subprocess.run(['git', 'show', '1.1.7:install/config/structure.sql'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
                 sql(structure, database)
-                sql((ROOT/'install/config/update-1.1.7-1.1.8.sql').read_text(), database)
+                sql(release_update.decode(), database)
             else:
                 sql(release_structure, database)
                 sql((ROOT/'install/config/data.sql').read_text(), database)
@@ -124,6 +126,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
                 time.sleep(.05)
             raise AssertionError('Timed out waiting for '+expected)
 
+        runpy.run_path(str(ROOT/'tests/install/migrations/catalog.py'))['run'](locals())
         catalog()
         create('fresh')
         snapshot = subprocess.run(['php', str(ROOT/'tests/install/migrations/schema.php'), db_socket, 'fresh'], check=True, capture_output=True, text=True)

@@ -38,6 +38,9 @@ class Contacts_Model_AutomaticGeocoding
 	public function status(int $contact, int $client): array
 	{
 		$row = $this->selected($contact, $client);
+		if ($row && array_diff(['geoversion', 'geostatus', 'geoattempts', 'geonext', 'geoaccuracy'], array_keys($row))) {
+			return ['status' => 'schema_required', 'message' => Zend_Registry::get('DEEC_Translate')->t('CONTACTS_GEO_SCHEMA_REQUIRED')];
+		}
 		$status = $row['geostatus'] ?? ($row ? 'unavailable' : 'incomplete');
 		if ($row && DEEC_Geoapify::validPoint($row)) $status = ($row['geoaccuracy'] ?? '') === 'building' ? 'building' : 'available';
 		elseif ($row && !DEEC_Geoapify::fields($row)) $status = 'incomplete';

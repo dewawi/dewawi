@@ -3,26 +3,26 @@
 require __DIR__.'/map-bootstrap.php';
 $checks = 0;
 function autoCheck(bool $condition, string $message): void { global $checks; if (!$condition) throw new RuntimeException($message); $checks++; }
-$schema = file_get_contents($root.'/install/config/structure.sql');
-preg_match('/CREATE TABLE IF NOT EXISTS `contact_geocoding_quota` .*?;/s', $schema, $match);
-$db->query($match[0]);
+require_once $root.'/tools/migrations/Inspector.php';
 $freshColumns = $db->fetchAll('SHOW COLUMNS FROM address');
 $db->query('ALTER TABLE address DROP INDEX geocoding_due');
-// Apply the actual appended migration to a synthetic legacy, partial and completed schema.
 foreach (['geoversion', 'geostatus', 'geoattempts', 'geonext', 'geoaccuracy'] as $column) $db->query('ALTER TABLE address DROP COLUMN '.$column);
 $legacy = $db->fetchAll('SELECT id, latitude, longitude, geoupdated FROM address ORDER BY id');
-$migration = explode('-- BEGIN automatic contact geocoding', file_get_contents($root.'/install/config/update-1.1.7-1.1.8.sql'))[1];
-$migration = substr($migration, strpos($migration, "\n") + 1);
-$apply = static function() use ($db, $migration): void {
-	foreach (explode(';', $migration) as $statement) if (trim(preg_replace('/--[^\n]*/', '', $statement)) !== '') $db->query($statement)->closeCursor();
-};
-$apply();
+$geo = new Contacts_Model_AutomaticGeocoding($db);
+$contact = (int)$db->fetchOne("SELECT parentid FROM address WHERE module='contacts' AND controller='contact' AND type='billing' AND deleted=0 AND clientid=1 LIMIT 1");
+autoCheck($geo->status($contact, 1)['status'] === 'schema_required', 'Missing schema lacks an actionable status');
+$model = (new Contacts_Model_DbTable_Address())->setClientId(1);
+$selected = $geo->selected($contact, 1);
+$before = $db->fetchAll('SELECT * FROM address ORDER BY id');
+try { $model->updateById((int)$selected['id'], ['city' => 'Must roll back']); throw new RuntimeException('Missing schema accepted a postal change'); }
+catch (Zend_Db_Statement_Exception $error) {}
+autoCheck($before === $db->fetchAll('SELECT * FROM address ORDER BY id'), 'Failed auto-save changed addresses or coordinates');
+$migration = file_get_contents($root.'/install/config/migrations/1.1.8-1.1.9/004-contact-geocoding.sql');
+foreach (DewawiMigrationInspector::statements($migration) as $statement) $db->query($statement)->closeCursor();
 autoCheck($legacy === $db->fetchAll('SELECT id, latitude, longitude, geoupdated FROM address ORDER BY id'), 'Migration changed historical positions');
-$db->query('ALTER TABLE address DROP COLUMN geoaccuracy'); $apply(); $apply();
 $migratedColumns = array_column($db->fetchAll('SHOW COLUMNS FROM address'), null, 'Field');
 foreach ($freshColumns as $column) autoCheck($migratedColumns[$column['Field']] === $column, 'Fresh/upgrade column definition differs');
 autoCheck(array_column($db->fetchAll("SHOW INDEX FROM address WHERE Key_name = 'geocoding_due'"), 'Column_name') === ['clientid', 'geostatus', 'geonext'], 'Due index differs after migration');
-autoCheck($legacy === $db->fetchAll('SELECT id, latitude, longitude, geoupdated FROM address ORDER BY id'), 'Partial/repeated migration changed history');
 
 mapActor();
 $db->update('permission', ['contacts' => json_encode(['contact' => ['view', 'edit', 'add', 'delete']])], ['userid = ?' => 1]);

@@ -73,6 +73,23 @@ class DewawiMigrationInspector
         return $result;
     }
 
+    public function verifyUnapplied(string $id): void
+    {
+        if (!isset($this->catalog[$id])) throw new DewawiMigrationException('unknown_migration');
+        // Check all additive objects before the first DDL; existence never proves execution.
+        foreach ($this->catalog[$id]['statements'] as $statement) {
+            $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
+            if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?\s*\(/i', $plain, $table)
+                && $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table[1]])) throw new DewawiMigrationException('ambiguous');
+            if (preg_match('/^ALTER\s+TABLE\s+`?(\w+)`?\s+/i', $plain, $table)) {
+                preg_match_all('/\bADD\s+COLUMN\s+`?(\w+)`?/i', $plain, $columns);
+                foreach ($columns[1] as $column) if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table[1], $column])) throw new DewawiMigrationException('ambiguous');
+                preg_match_all('/\bADD\s+(?:UNIQUE\s+)?(?:KEY|INDEX)\s+`?(\w+)`?/i', $plain, $indexes);
+                foreach ($indexes[1] as $index) if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?', [$table[1], $index])) throw new DewawiMigrationException('ambiguous');
+            }
+        }
+    }
+
     protected function history(): array
     {
         $table = $this->db->fetchRow('SELECT ENGINE, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [self::HISTORY]);

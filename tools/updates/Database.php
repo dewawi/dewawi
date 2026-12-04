@@ -125,18 +125,16 @@ class DewawiDatabaseUpdates
     private function preflight(array $plan): void
     {
         if (($plan['operation'] ?? '') === 'baseline' || !$plan['pending']) return;
-        foreach (DewawiMigrationInspector::statements(file_get_contents($this->catalog . '/' . $plan['pending'][0])) as $statement) {
-            $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
-            if (preg_match('/^CREATE\s+TABLE\s+`?(\w+)`?\s*\(/i', $plain, $m)
-                && $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$m[1]])) throw new RuntimeException('ambiguous');
-            if (preg_match('/^ALTER\s+TABLE\s+`?(\w+)`?\s+/i', $plain, $table)) {
-                preg_match_all('/\bADD\s+COLUMN\s+`?(\w+)`?/i', $plain, $columns);
-                foreach ($columns[1] as $column) if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table[1], $column])) throw new RuntimeException('ambiguous');
-            }
-        }
+        (new DewawiMigrationInspector($this->db, $this->catalog))->verifyUnapplied($plan['pending'][0]);
     }
 
-    public function check(): void
+    public function check(): array
+    {
+        $this->legacy();
+        return (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
+    }
+
+    public function prepare(): void
     {
         $this->legacy();
         $this->rights(true);

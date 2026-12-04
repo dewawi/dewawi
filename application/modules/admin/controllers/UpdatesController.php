@@ -12,7 +12,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             require_once dirname(APPLICATION_PATH) . '/library/DEEC/UpdateDatabase.php';
             if ((new DEEC_UpdateDatabase(Zend_Db_Table::getDefaultAdapter()))->exists()) throw new Zend_Controller_Action_Exception('Conflicting update storage', 409);
         }
-        $actions = $mode === 'database' ? ['index', 'check', 'run', 'cancel'] : ($mode === 'shared' ? ['index', 'initialize', 'approve', 'maintenance', 'prepare', 'execute', 'finish'] : ['index', 'approve']);
+        $actions = $mode === 'database' ? ['index', 'check', 'prepare', 'run', 'cancel'] : ($mode === 'shared' ? ['index', 'initialize', 'approve', 'maintenance', 'prepare', 'execute', 'finish'] : ['index', 'approve']);
         if (!in_array($action, $actions, true)) throw new Zend_Controller_Action_Exception('Not found', 404);
         $methods = $action !== 'index' ? ['POST'] : ['GET', 'HEAD'];
         if (!in_array($this->getRequest()->getMethod(), $methods, true)) {
@@ -70,7 +70,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
         $version = dewawiVersion();
         if ($version === null) $report['issues'][] = 'version_invalid';
         $names = [];
-        $labels = ['baseline/1.1.8' => 'UPDATES_DB_REGISTER', '1.1.8-1.1.9/001-shop-shipping.sql' => 'UPDATES_DB_SHIPPING', '1.1.8-1.1.9/002-shop-shipping-tax.sql' => 'UPDATES_DB_SHIPPING_TAX'];
+        $labels = ['baseline/1.1.8' => 'UPDATES_DB_REGISTER', '1.1.8-1.1.9/001-shop-shipping.sql' => 'UPDATES_DB_SHIPPING', '1.1.8-1.1.9/002-shop-shipping-tax.sql' => 'UPDATES_DB_SHIPPING_TAX', '1.1.8-1.1.9/003-shop-payment.sql' => 'UPDATES_DB_PAYMENT', '1.1.8-1.1.9/004-contact-geocoding.sql' => 'UPDATES_DB_GEOCODING', '1.1.8-1.1.9/005-email-suppression.sql' => 'UPDATES_DB_SUPPRESSION'];
         foreach ($report['migrations'] as $migration) $names[$migration['id']] = isset($labels[$migration['id']]) ? $this->view->translate($labels[$migration['id']]) : ucwords(str_replace('-', ' ', preg_replace('/^[0-9]+-/', '', basename($migration['id'], '.sql'))));
         $this->view->migrationNames = $names;
         $databaseMode = DEEC_UpdateMaintenance::mode($this->options()) === 'database';
@@ -142,7 +142,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
 
     public function maintenanceAction() { return $this->hostingAction('maintenance'); }
     public function initializeAction() { return $this->hostingAction('initialize'); }
-    public function prepareAction() { return $this->hostingAction('prepare'); }
+    public function prepareAction() { return DEEC_UpdateMaintenance::mode($this->options()) === 'database' ? $this->databaseAction('prepare') : $this->hostingAction('prepare'); }
     public function executeAction() { return $this->hostingAction('execute'); }
     public function finishAction() { return $this->hostingAction('finish'); }
 
@@ -173,6 +173,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             $keys = $action === 'run' ? ['csrf', 'job', 'confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference'] : ['csrf'];
             $service->authorize($post, $keys);
             if ($action === 'check') $service->check();
+            elseif ($action === 'prepare') $service->prepare();
             elseif ($action === 'cancel') $service->finish();
             elseif (!is_string($post['job'])) throw new RuntimeException('confirmation');
             else $service->execute($post['job'], array_intersect_key($post, array_flip(['confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference'])));

@@ -7,6 +7,12 @@ echo $this->render('updates/summary.phtml');
 <div class="dw-system-updates">
 <?php if ($this->updateApprovalError) : ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $label($this->updateApprovalError); ?></p><?php endif; ?>
 <?php if ($s) : ?>
+<p><?php echo $label('UPDATES_DB_CHECK_NOTICE'); ?></p>
+<form method="post" action="<?php echo $url('check'); ?>" data-autosave="false">
+    <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
+    <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CHECK'); ?></button>
+</form>
+
     <?php if ($s['maintenance']) : ?><p role="status"><?php echo $label('UPDATES_DB_MAINTENANCE'); ?></p><?php endif; ?>
     <?php if ($job) : $baseline = ($job['plan']['operation'] ?? '') === 'baseline'; ?>
         <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
@@ -26,9 +32,10 @@ echo $this->render('updates/summary.phtml');
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($job['http'] ? 'UPDATES_DB_EXECUTE' : 'UPDATES_DB_APPROVE'); ?></button>
         </form>
     <?php else : ?>
-        <form method="post" action="<?php echo $url('check'); ?>" data-autosave="false">
+        <p><?php echo $label('UPDATES_DB_PREPARE_NOTICE'); ?></p>
+        <form method="post" action="<?php echo $url('prepare'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
-            <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_DB_CHECK'); ?></button>
+            <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_DB_PREPARE'); ?></button>
         </form>
     <?php endif; ?>
     <?php if ($s['maintenance']) : ?>

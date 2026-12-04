@@ -46,12 +46,14 @@ def run(c):
     fields('check'); fields('check')
     check(sql('SHOW TABLES', database) == before, 'GET set up update infrastructure or history')
     for role in ['guest', 'reader', 'inactive', 'deleted', 'mismatch']:
-        for action in ['index', 'check', 'run']:
+        for action in ['index', 'check', 'prepare', 'run']:
             check(request('/admin/updates/'+action+'?role='+role+'&direct=1', None if action == 'index' else {})[0] == 403,
                   'Unauthorized shared update entry: '+role+'/'+action)
     post('check', dict(fields('check'), csrf='invalid'), 403)
     check(sql('SHOW TABLES', database) == before, 'CSRF failure mutated schema')
     post('check')
+    check(sql('SHOW TABLES', database) == before, 'Read-only check mutated schema')
+    post('prepare')
     check(request('/ordinary-write')[0] == 503, 'Baseline preparation did not fence writes')
     post('run', dict(evidence(), historical='0'), 409)
     post('run', evidence())
@@ -62,15 +64,21 @@ def run(c):
     catalog = json.loads(registry.read_text())
     ids = [t['from']+'-'+t['to']+'/'+m['file'] for t in catalog['transitions'] for m in t['migrations']]
     for migration in ids:
-        post('check')
+        post('prepare')
         data = evidence()
         check(migration in request('/admin/updates/index')[1], 'Registered next migration not shown: '+migration)
         check(request('/ordinary-write')[0] == 503, 'Feature preparation did not fence writes')
         check(request('/admin/updates/run?role=reader&direct=1', data)[0] == 403, 'Revoked role ran migration')
         post('run', dict(data, csrf='invalid'), 403)
-        post('run', data)
+        if migration.endswith('005-email-suppression.sql'):
+            post('run', data, 409)
+            cli = ['php', str(source/'tools/update-hosting.php'), '--config='+str(source/'configs/database.ini'), '--environment=production', '--command=execute', '--request='+data['job']]
+            result = subprocess.run(cli, capture_output=True, text=True)
+            check(result.returncode == 0, 'Supervised suppression execution failed: '+result.stderr)
+        else:
+            post('run', data)
         check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id='"+migration+"'", database) == 'completed', 'Missing completion: '+migration)
-        post('run', data, 403)
+        post('run', data, 409 if migration.endswith('005-email-suppression.sql') else 403)
         check(request('/ordinary-write')[0] == 200, 'Feature completion did not release writes')
         sql('DELETE FROM tenant_fixture WHERE id=99', database)
     history = sql('SELECT migration_id,checksum,status,statement_number,completed_at FROM dewawi_schema_migration ORDER BY migration_id', database)
@@ -91,7 +99,7 @@ def run(c):
     sql('SET GLOBAL read_only=0; GRANT ALL ON '+database+'.* TO executor@localhost')
     for name in ['database.ini', 'operator.ini']:
         (source/'configs'/name).write_text(config.replace('dbname="'+previous+'"', 'dbname="'+database+'"'))
-    post('check'); data = evidence(); post('run', data, 409)
+    post('prepare'); data = evidence(); post('run', data, 409)
     command = ['php', str(source/'tools/update-hosting.php'), '--config='+str(source/'configs/database.ini'), '--environment=production', '--command=execute', '--request='+data['job']]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:

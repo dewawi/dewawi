@@ -1,13 +1,25 @@
 # Controlled SQL migrations (M1)
 
-This is development infrastructure for transitions starting at **1.1.8 → 1.1.9**.
-It neither releases 1.1.9 nor changes application versions. The frozen 1.1.8
-reference, `update-1.1.7-1.1.8.sql`, installer and old update paths are unchanged.
-C4A.2 adds the first feature migration and synchronizes the development
-`structure.sql`; it does not regenerate the frozen reference. No ordinary
-application bootstrap, cron, shop or API call runs migrations. Use explicitly
-authorized update actions in [hosting mode A](../updates/HOSTING.md), the separate
-B worker, or the technical CLI with an explicitly selected database configuration.
+This is the existing migration system for development transitions starting at
+**1.1.8 → 1.1.9**. The application release remains 1.1.8; the frozen baseline
+reference and migrations 001–003 remain immutable. The current catalog also
+contains 004 contact geocoding and 005 durable email suppression. The former has
+been removed from its post-release appendix in the historical upgrade file;
+all other historical statements are preserved. See the complete
+[inventory and reconciliation procedure](../../docs/sql-migration-reconciliation.md).
+
+The default [M2G database mode](../updates/DATABASE.md) separates read-only checks,
+explicit maintenance/preparation, approval and actual M1 execution. Bounded eligible
+SQL can execute through the approved HTTP path; other steps use the existing
+supervised technical entry. Existing [shared hosting mode](../updates/HOSTING.md)
+and separate worker installations retain their safeguards. No ordinary application
+bootstrap, cron, shop or API call runs feature migrations.
+
+M1 and M2G share a read-only additive-object preflight before the first DDL of each
+pending migration. Existing target tables, explicitly added columns or named
+indexes block with `ambiguous`. This is a conflict check for the catalog forms,
+not a proof of schema integrity or execution, and never registers success. Started
+or failed history remains blocked without retry or repair.
 
 ## Read-only system overview (M2A)
 
@@ -254,13 +266,13 @@ guard or executing a selected fragment) is **not a supported update path** and
 cannot maintain reliable history. Distribute individual migrations and registry
 with the bundle; the bundle is not a standalone replacement for the catalog.
 No official `update-1.1.8-1.1.9.sql` has been generated. The development catalog
-now contains `1.1.8-1.1.9/001-shop-shipping.sql`; it is not a release declaration.
+contains migrations 001–005; it is not a release declaration.
 
 ## Fresh installations and future releases
 
 Fresh installs use the existing `structure.sql` + `data.sql` importer. The
-development snapshot already includes C4A.2 shipping tables and must **not** run
-their CREATE migration again. It has no automatically initialized M1 history.
+development snapshot already includes the schema of 001–005 and must **not** run
+their additive migrations again. It has no automatically initialized M1 history.
 The separately approved initialization procedure described below is still
 required before a future snapshot release. Do not infer executed migration IDs
 from table existence or manually insert successful history rows.
@@ -269,7 +281,7 @@ Existing complete **1.1.8** installations use explicit baseline registration
 followed by plan/apply. The normal installer never invokes this runner. The
 installer tests exercise the development snapshot and the historical 1.1.7 →
 1.1.8 schema separately. M1 safety tests use the frozen release source from
-`8ab77ce4`; shipping tests compare the actual M1-upgraded schema with a development
+`1.1.8`; real catalog tests compare the actual M1-upgraded schema with a development
 fresh install, excluding the central history table.
 
 For every later feature migration, updating `structure.sql` for the equivalent

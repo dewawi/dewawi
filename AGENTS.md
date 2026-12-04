@@ -54,33 +54,30 @@
 - Distinguish the current development state, the published application version, and the database schema version. An application version alone does not prove which SQL changes have been applied.
 - Change version numbers only with explicit approval. Do not automatically release, tag or deploy.
 
-### Current transition: 1.1.7 → 1.1.8
+### Historical transition: 1.1.7 → 1.1.8
 
-- Retain the existing SQL procedure for the `1.1.7 → 1.1.8` upgrade. The numbered migration system starts only with the following transition.
-- Put **all** new migration SQL for this transition only in `install/config/update-1.1.7-1.1.8.sql`; preserve existing statements and append or integrate new changes appropriately.
-- Keep the fresh-install schema in `install/config/structure.sql` consistent with the migration.
-- Do not retroactively split this migration or create per-feature migration files. Do not implement the new migration management system or create `1.1.9` migrations as part of ongoing `1.1.8` work; later implementation requires a separately authorized task.
-- Before further updates, account for installations that have already run this migration partially or entirely. Verify the actual schema and applied changes; never automatically rerun non-idempotent statements.
-- Describe any necessary state-dependent manual follow-up in the completion report. Do not invent a parallel official migration.
+- Preserve the published historical upgrade path. Do not append post-release features to `update-1.1.7-1.1.8.sql`.
+- The published baseline is Git tag `1.1.8`; the immutable M1 reference is `tools/migrations/baseline-1.1.8.json`. Current development `structure.sql` is not that frozen baseline.
+- The post-release geocoding block has moved to migration `004-contact-geocoding.sql`. The separately appended email-suppression block remains in the old file for compatibility with the explicitly preserved path; its presence does not register migration 005. Never rerun the historical file blindly.
 
-### Future migration system: starting with 1.1.8 → 1.1.9
+### Active migration system: 1.1.8 → 1.1.9 (M1/M2G)
 
-These requirements are binding for later implementation; they do not authorize implementing the system now.
-
-- Use version-specific directories under `install/config/migrations/`, with consecutively numbered individual migrations such as `001-calendar.sql` and `002-contacts.sql`.
-- Define a deterministic, immutable execution order, including dependencies across version transitions.
-- Maintain one central migration history per database installation, recording each migration identifier, checksum and execution timestamp.
-- Never modify or rerun an already executed migration. Retain individual migration files permanently.
-- Automatically detect missing migrations and execute them only through a controlled updater. Stop safely on checksum mismatches, errors, missing dependencies or ambiguous partial states.
-- Prevent concurrent update executions. Account explicitly for MariaDB/MySQL DDL operations that are not fully transactional; do not assume a failed update has rolled back.
-- Use a controlled CLI updater that reuses existing components. Do not run automatic migrations during normal HTTP requests or introduce unnecessary external migration frameworks.
-- For completed releases, also generate a consolidated update file in the existing `update-<from>-<to>.sql` format. Individual migrations and consolidated files must use the same execution history so that no SQL statement is executed twice, including when switching between update paths.
-- Keep `install/config/structure.sql` synchronized for fresh installations.
+- Use the existing M1 runner and `install/config/migrations/registry.json`. No parallel updater or new migration framework.
+- Append consecutively numbered SQL files under the version-specific directory. The current development catalog is 001 shipping, 002 shipping tax, 003 payment, 004 contact geocoding, 005 email suppression. A catalog transition is not an application release.
+- Keep executed files, identifiers, order, dependencies and checksums immutable. Never modify an old migration to accommodate an existing installation.
+- Use M1-supported ordinary SQL, without dynamic SET/PREPARE/EXECUTE, session manipulation or direct metadata/history changes. Keep `structure.sql` synchronized for fresh installations.
+- Central execution history is `dewawi_schema_migration`. M2G approval/maintenance state is `dewawi_system_update`, not a second schema history. These infrastructure tables are created by their existing controlled setup paths, not feature migrations.
+- M2G database mode permits bounded eligible SQL through an authenticated, CSRF-protected, separately approved HTTP execution. Other steps require the existing supervised technical execution. Legacy shared/worker installations retain their own gates.
+- Update inspection is read-only. Explicit preparation may initialize state and activate maintenance; baseline registration and each SQL migration require separate approval. Preserve maintenance, request draining, privileges, identity, plan expiry, named locks and failure gates.
+- Preexisting target objects without matching M1 history are ambiguous, even when apparently complete. Do not infer execution, replay, repair, reset or invent history. See `docs/sql-migration-reconciliation.md` for the separately approved reconciliation process.
+- DDL may commit partially. Started/failed migrations block subsequent execution and automatic retries. Preserve evidence and inspect the actual schema/data before any separately authorized recovery.
+- Fresh development schemas contain target objects but receive no automatic feature-history initialization. A release snapshot/history initialization requires its own approved task.
+- A consolidated release update must be generated through the existing M1 bundle path and use the same history as individual migrations. No consolidated 1.1.9 release is authorized here.
 
 ### Existing installations and upgrade paths
 
 - Continue supporting historical version transitions and apply multi-step upgrades in the correct order.
-- Register the `1.1.7 → 1.1.8` transition as completed in the future migration history only after verifying the actual database state against all required changes.
+- Register the `1.1.7 → 1.1.8` transition as completed in M1 history only after verifying the actual database state against all required changes.
 - Do not automatically resume partially executed historical migrations without checking their actual state and determining the missing steps.
 - Preserve tenant isolation, existing data, document history and backward compatibility throughout upgrades.
 - Never touch production databases or customer data without an explicit task authorizing that specific action. Never run destructive database commands without explicit authorization. Use local development/test environments for validation.
@@ -95,7 +92,7 @@ These requirements are binding for later implementation; they do not authorize i
 
 - Inspect current tables, columns, indexes, constraints and related SQL before editing.
 - Validate schema changes with existing installation and migration tests for both fresh and existing installations.
-- Cover already executed, partially executed and failed migrations. For the future migration system, verify execution order, checksums, repeatability without duplicate execution, and concurrency protection.
+- Cover already executed, partially executed and failed migrations. For M1/M2G, verify execution order, checksums, repeatability without duplicate execution, and concurrency protection.
 - Never use production data for tests.
 - Before explicitly authorized production database updates, verify backups, restorability and the actual migration state.
 

@@ -188,6 +188,7 @@ class DewawiSqlMigrator extends DewawiMigrationInspector
         if ($plan['baseline'] !== 'completed') throw new DewawiMigrationException('explicit_baseline_registration_required');
         foreach ($limit === null ? $plan['pending'] : array_slice($plan['pending'], 0, $limit) as $id) {
             $entry = $this->catalog[$id];
+            $this->verifyUnapplied($id);
             if ($precondition) $precondition();
             $this->start($id, $entry['checksum'], $entry['definition']);
             foreach ($entry['statements'] as $number => $statement) {

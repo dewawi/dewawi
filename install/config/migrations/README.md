@@ -1,7 +1,9 @@
 # Versioned SQL catalog
 
-The development catalog now contains `1.1.8-1.1.9/001-shop-shipping.sql`.
-Application release remains 1.1.8. This feature migration does not publish 1.1.9
+The development catalog contains 001 shop shipping, 002 shipping tax, 003 shop
+payment, 004 contact geocoding and 005 durable email suppression. See the
+[SQL inventory and reconciliation procedure](../../../docs/sql-migration-reconciliation.md).
+Application release remains 1.1.8. These feature migrations do not publish 1.1.9
 or initialize migration history on a fresh development snapshot; see the operator
 workflow below.
 

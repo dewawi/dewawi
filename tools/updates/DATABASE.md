@@ -7,32 +7,38 @@ application release remains 1.1.8; a release number never proves a schema state.
 
 ## Normal operation
 
-1. An authenticated, active, undeleted administrator chooses “Check and perform
-   updates”. Its POST uses the existing session and CSRF; it asks for no password.
-   Administrator access is installation-wide across tenants. It is reread from
-   the actual user row on approval and before every M1 statement.
-2. If needed, the application creates `dewawi_system_update` under a named setup
-   lock. GET never creates tables or registers history. This infrastructure table
-   is not a feature migration or a second history. Its immutable records contain
-   installation/database binding, exact plans, session-bound expiring approvals,
-   operational references, acceptance and results; only the maintenance record
-   can be removed by a successful execution or explicit safe cancellation.
-3. With no registered baseline, the existing M1 verifier checks the real schema
-   against the frozen 1.1.8 reference, including columns, indexes and constraints.
-   Missing elements are errors. Historical data transfers require independent
-   operational records and explicit confirmation; schema matching cannot prove
-   them. Registration and feature migrations require separate confirmations.
-4. Preparation drains participating requests and activates database maintenance.
-   Review the next concrete step. Confirm a current backup reference, a verified
-   restore-procedure reference, and that all other writers have stopped. First
+1. An authenticated, active, undeleted administrator chooses “Check updates”.
+   GET and this CSRF-protected POST read catalog/history only; neither creates
+   tables, writes approvals/history nor activates maintenance. Inspection is a
+   snapshot, not full baseline verification or proof of historical backfills.
+2. “Activate maintenance and prepare next step” is a separate authenticated,
+   CSRF-protected POST. It creates `dewawi_system_update` if needed under the
+   existing named setup lock, drains participating requests and activates
+   maintenance when a pending step can be prepared. Its label/notice explicitly
+   explain these changes. No feature SQL or baseline registration occurs here.
+   The table stores identity, exact plans, expiring session-bound approvals,
+   operational references, acceptance and results, not a second schema history.
+3. Without a registered baseline, M1 verifies the actual schema against the
+   frozen 1.1.8 reference, including columns, indexes and constraints. Missing
+   elements block registration. Historical data transfers require independent
+   operating records and explicit confirmation. Baseline registration and feature
+   execution require separate approvals. Administrator authority is installation-
+   wide and reread from the user row at approval and before every M1 statement.
+4. Review the next concrete step. Confirm a current backup reference, a verified
+   restore-procedure reference, and that all other writers have stopped. Initial
    registration additionally requires the historical verification reference.
-   These are recorded operator attestations, not automated validation of backups,
-   restore results or historical data. Do not confirm unverified prerequisites.
-5. Approval executes exactly one short suitable catalog migration via M1, or only
-   registers the verified initial state. A successful result removes maintenance.
-   Choose the button again for the next open migration. Cancellation removes
-   maintenance only when no accepted unresolved job/history exists. It never
-   removes history, approval, identity or results.
+   These records are operator attestations, not automated backup/restore tests.
+5. “Approve and execute verified step” executes exactly one short eligible catalog
+   migration through M1, or only registers the verified baseline. Other SQL needs
+   approval for the existing supervised technical execution. Successful completion
+   removes maintenance. Prepare and approve each subsequent step separately.
+   Safe cancellation removes maintenance only when no accepted unresolved request
+   or M1 history exists; it preserves identity, history, approvals and results.
+
+Unrecorded target tables, columns **or indexes** block preparation and M1 execution
+before the first statement of the affected migration. Existence never proves
+successful execution. The development catalog includes 004 contact geocoding and
+005 email suppression; see the full [inventory and reconciliation procedure](../../docs/sql-migration-reconciliation.md).
 
 ## Concurrency and interruption
 
@@ -108,6 +114,6 @@ its root-controlled release, account isolation and backup/global-write-fence che
 Their technical UI is collapsed, and the normal button opens those existing
 controls. These optional installation choices do not configure the new default.
 
-No SQL feature file, published migration, frozen reference, application version
-or fresh-install schema is changed. Runtime setup is the only new table creation,
-explicitly authorized through the admin POST. No SQL migration executes on GET.
+Runtime setup creates only the existing M2G infrastructure table after explicit
+preparation. Feature DDL/DML remains in the immutable M1 catalog and requires its
+own approval. No SQL migration executes on GET or the read-only check POST.

@@ -20,25 +20,38 @@ vorgemerkt. Belegadressen außerhalb `contacts/contact` bleiben unverändert.
 
 ## Schema vor der Code-Aktivierung
 
-Anwendungsversion bleibt 1.1.8. Alle neuen SQL-Anweisungen stehen ausschließlich im
-abschließenden Block `BEGIN automatic contact geocoding` der bestehenden Datei
-`install/config/update-1.1.7-1.1.8.sql`. `structure.sql` enthält dasselbe Schema.
+Anwendungsversion bleibt 1.1.8. Das Schema wird über die reguläre M1-Migration
+`install/config/migrations/1.1.8-1.1.9/004-contact-geocoding.sql` nach 001–003
+installiert. `registry.json` enthält die feste Reihenfolge und Abhängigkeiten.
+`structure.sql` enthält bereits dasselbe Zielschema für Neuinstallationen.
+Der nachträglich ergänzte Geocoding-Block wurde aus dem alten Upgradepfad entfernt.
 
-Der Block ergänzt fünf Felder an `address`, den Index `geocoding_due` sowie die
-InnoDB-Tabelle `contact_geocoding_quota`. Er enthält keine Rückbefüllung und keine
-Änderung vorhandener Koordinaten. Felder und Index werden vor dem Anlegen geprüft;
-ein teilweise oder vollständig ausgeführter Block kann nach Schemaabgleich erneut
-angewendet werden. Vorhandene Definitionen werden absichtlich nicht überschrieben.
+004 ergänzt fünf Felder an `address`, den Index `geocoding_due` sowie die
+InnoDB-Tabelle `contact_geocoding_quota`. Sie enthält ausschließlich additive,
+vom M1-Parser unterstützte DDL und keine Rückbefüllung oder Koordinatenänderung.
+Neue Statusfelder historischer Adressen bleiben NULL; Versuche und Fälligkeit
+starten bei 0. Ein vorhandenes Objekt wird vor dem ersten DDL als ungeklärter
+Zustand abgewiesen, statt übersprungen oder als Erfolg registriert zu werden.
+Ein Abbruch kann bereits DDL hinterlassen; M1 sperrt automatische Wiederholungen.
 
-Bei bereits teilweise aktualisierten Installationen **nicht das gesamte bisherige
-Update erneut ausführen**: Betreiber müssen den tatsächlichen Stand aller früheren
-Updateabschnitte getrennt prüfen und ausschließlich fehlende Schritte anwenden.
-Vor diesem neuen Block insbesondere `SHOW CREATE TABLE address` und gegebenenfalls
-`SHOW CREATE TABLE contact_geocoding_quota` mit dem Installationsschema vergleichen.
-Gleichnamige, aber abweichend definierte Felder/Indizes müssen zunächst geklärt werden.
-DDL ist nicht vollständig transaktional; nach Fehlern erneut den Istzustand prüfen.
-Die Anwendung benötigt die neuen Felder vor dem Einsatz der neuen Speicherkette.
-Codex hat ausschließlich temporäre Testdatenbanken geändert.
+Unter Administration → System → Updates liest „Updates prüfen“ nur Katalog und
+Historie. Erst „Wartung aktivieren und nächsten Schritt vorbereiten“ richtet bei
+Bedarf Updatezustand ein und sperrt andere Anwendungszugriffe. Nach Backup-/Restore-
+und Schreibpausenbestätigung führt eine eigene Freigabe genau einen geeigneten
+Schritt über M1 aus. Für ungeeignete/lange Schritte bleibt der betreute technische
+Lauf erforderlich. Basisregistrierung und fachliche Migrationen sind getrennt.
+
+Fehlendes Schema, manuell teilweise/vollständig installierte Objekte, korrekte
+M1-Ausführung und Neuinstallationen sind getrennte Zustände. **Weder die alte
+Upgrade-Datei noch 004 manuell erneut ausführen und keine Historie erfinden.**
+Der verbindliche Istzustands- und Freigabeweg steht in
+[SQL-Inventur und Abgleich](sql-migration-reconciliation.md); Bedienung und Grenzen
+in [M2G DATABASE.md](../tools/updates/DATABASE.md).
+
+Vor Code-/Worker-Aktivierung muss das Schema vollständig geprüft sein. Bei
+fehlenden Adressfeldern zeigt die Statusanzeige den notwendigen Datenbankabgleich;
+fehlgeschlagene Adressspeicherungen werden zurückgerollt. Dies ist keine Freigabe,
+mit unvollständigem Schema weiterzuarbeiten. Codex ändert nur Wegwerfdatenbanken.
 
 ## Private Konfiguration und Freigabe
 
@@ -170,5 +183,5 @@ python3 tests/contacts/map.py
 ```
 
 SQL-Suiten verwenden nur eine temporäre MariaDB unter `/tmp`, ohne Netzwerklistener.
-Providerantworten werden simuliert. Die neue Suite prüft auch frisches, teilweise
-migriertes und erneut angewendetes Schema sowie unveränderte historische Positionen.
+Providerantworten werden simuliert. M1 prüft zusätzlich den echten Katalog,
+Schema-Gleichheit, manuelle Teil-/Vollzustände, Abbrüche und verweigerte Wiederholungen. Historische Positionen bleiben unverändert.
