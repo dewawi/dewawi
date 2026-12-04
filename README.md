@@ -10,9 +10,12 @@ It is free software; you can redistribute it and/or modify it under the terms of
 
 ## Requirements
 
-  * PHP 5.3.3 or greater
-  * MySQL 4.1 or greater, and either MySQLi or PDO library must be enabled
+  * The current development dependencies require PHP 8.2 or greater on a 64-bit platform. The local audit used PHP 8.3; other PHP minor versions require separate compatibility verification.
+  * Both MySQLi and PDO MySQL are used. Database regressions are verified with isolated MariaDB 10.11; the former MySQL 4.1 requirement is not a supported compatibility claim.
+  * Install the locked dependencies with `composer install --no-dev --prefer-dist --no-scripts` and check the target PHP SAPI with `composer check-platform-reqs`. Application workflows additionally use extensions such as Intl, OpenSSL and cURL.
   * DEWAWI is OS / server independent
+
+The legacy installer requirement check still advertises PHP 5.3 and does not establish compatibility with the current application. See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
 
 ## Excel-Gesamtimport
 
@@ -24,17 +27,20 @@ http://www.dewawi.com
 
 ## Credits
 
-- [TCPDF (6.6.5)](https://tcpdf.org/)
-- [jQuery (1.12.4)](https://jquery.com/)
-- [miniCSS (3.0.1)](https://minicss.org/)
-- [TinyMCE (5.2.2)](https://www.tiny.cloud/)
-- [Zend Framework (1.22.0)](https://framework.zend.com/)
-- [ZF1 Future (1.22.0)](https://github.com/Shardj/zf1-future)
+- [TCPDF (6.8.0)](https://tcpdf.org/)
+- [jQuery (1.12.4 ERP, 3.7.1 public site)](https://jquery.com/)
+- [miniCSS (bundled; no current application include found, exact version unverified)](https://minicss.org/)
+- [TinyMCE (5.2.1)](https://www.tiny.cloud/)
+- [Zend Framework 1 via ZF1 Future (1.23.5)](https://github.com/Shardj/zf1-future)
 - [RESPONSIVE filemanager (9.14.0)](https://www.responsivefilemanager.com/)
-- [PHPMailer (6.1.7)](https://github.com/PHPMailer/PHPMailer)
-- [pChart (2.1.4)](http://www.pchart.net/)
-- [Datejs (1.0)](https://github.com/datejs/Datejs)
+- [PHPMailer (6.12.0)](https://github.com/PHPMailer/PHPMailer)
+- [pChart PHP 7 fork (bundled snapshot, exact release unverified)](https://github.com/bozhinov/pChart2.0-for-PHP7)
+- [Datejs (1.0 Alpha-1)](https://github.com/datejs/Datejs)
 - [Leaflet (1.9.4)](https://leafletjs.com)
+- [Bootstrap (4.6.2 public site)](https://getbootstrap.com/docs/4.6/)
+- [PhpSpreadsheet (5.12.0; see composer.lock for transitive dependencies)](https://github.com/PHPOffice/PhpSpreadsheet)
+
+These are local version markers and configured CDN versions, not a statement of security support. The audit also inventories legacy plugins, manager dependencies and unused bundled components.
 
 ## Shopbestellungen bearbeiten
 

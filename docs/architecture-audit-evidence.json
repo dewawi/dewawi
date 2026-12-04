@@ -1,0 +1,862 @@
+{
+  "date": "2026-12-04",
+  "initial_head": "02427c7f",
+  "fix_commit": "f6a932f6",
+  "runtime": {
+    "php_cli": "8.3.6",
+    "ubuntu_php_package": "8.3.6-0ubuntu0.24.04.14",
+    "backport_changelog_date": "2026-11-19",
+    "mariadb": "10.11.14",
+    "composer": "2.11.3",
+    "chromium": "158.0.8127.88"
+  },
+  "vendored_version_markers": [
+    {
+      "name": "ZF1 Future",
+      "version_marker": "1.23.5",
+      "evidence_file": "library/Zend/Version.php",
+      "sha256": "913c5bff590d11e367b05b1c5a82fa77c70244d82f758197d329947211d63a3d"
+    },
+    {
+      "name": "TCPDF",
+      "version_marker": "6.8.0",
+      "evidence_file": "library/Tcpdf/include/tcpdf_static.php",
+      "sha256": "9cc797cf515e1654cd061382fa4f6da16fd320d2e4b6af9847046e51bdf047ac"
+    },
+    {
+      "name": "PHPMailer",
+      "version_marker": "6.12.0",
+      "evidence_file": "library/PHPMailer/PHPMailer.php",
+      "sha256": "451486c23f7f82e822ddb0667237714d2ce265920c9ed9cf1128b4c5fc46b657"
+    },
+    {
+      "name": "TinyMCE",
+      "version_marker": "5.2.1",
+      "evidence_file": "library/TinyMCE/tinymce.min.js",
+      "sha256": "e90e4469839fd4ad8bb22c099ae1ad9961e84f55ff92e5ca9ee65e1ae756141e"
+    },
+    {
+      "name": "jQuery ERP",
+      "version_marker": "1.12.4",
+      "evidence_file": "library/jQuery/jquery-1.12.4.min.js",
+      "sha256": "668b046d12db350ccba6728890476b3efee53b2f42dbb84743e5e9f1ae0cc404"
+    },
+    {
+      "name": "jQuery UI bundled",
+      "version_marker": "1.11.4",
+      "evidence_file": "library/jQuery/UI/jquery-ui.js",
+      "sha256": "3461a5489c06c36e9f55c17b97a7bc23036d03b2069e60b09fff0e200de60de4"
+    },
+    {
+      "name": "jQuery UI demo jQuery",
+      "version_marker": "1.10.2",
+      "evidence_file": "library/jQuery/UI/external/jquery/jquery.js",
+      "sha256": "8ade6740a1d3cfedf81e28d9250929341207b23a55f1be90ccc26cf6d98e052a"
+    },
+    {
+      "name": "formatCurrency demo jQuery",
+      "version_marker": "1.4.2",
+      "evidence_file": "library/jQuery/formatCurrency/external/jquery-1.4.2.min.js",
+      "sha256": "e23a2a4e2d7c2b41ebcdd8ffc0679df7140eb7f52e1eebabf827a88182643c59"
+    },
+    {
+      "name": "formatCurrency",
+      "version_marker": "1.4.0",
+      "evidence_file": "library/jQuery/formatCurrency/jquery.formatCurrency-1.4.0.js",
+      "sha256": "80dff69d0d772b5bb5b572844b08f2dff6161670a8fc85b5a8e8d492bd31ccac"
+    },
+    {
+      "name": "Datepicker",
+      "version_marker": "1.0.9",
+      "evidence_file": "library/jQuery/datepicker/datepicker.min.js",
+      "sha256": "65f17c9f653f1c0a1ac3d585a3c54251b2e8e7c43f8282d14354c5adfe0303de"
+    },
+    {
+      "name": "Autosize",
+      "version_marker": "3.0.9",
+      "evidence_file": "library/jQuery/jquery.autosize.min.js",
+      "sha256": "a03b93629c5a03527e79f39ba583b94cb03ad1428f4193f96be98cea9a9b7de7"
+    },
+    {
+      "name": "jQuery Cookie",
+      "version_marker": "1.4.1",
+      "evidence_file": "library/jQuery/jquery.cookie.js",
+      "sha256": "8c0301b3dba5061632d7321cd8bb7bd527f48288d5cb15ff614ea0c1dcc1ad69"
+    },
+    {
+      "name": "TextChange",
+      "version_marker": null,
+      "evidence_file": "library/jQuery/jquery.textchange.min.js",
+      "sha256": "a9db9b7dac9b49c6730f8f7a53bd39940eca2d5b72e5848baa636f6db4850910"
+    },
+    {
+      "name": "Jeditable",
+      "version_marker": null,
+      "evidence_file": "library/jQuery/jquery.jeditable.mini.js",
+      "sha256": "b76e0536e5ae607a8453dc2dd7ac8d08779ba93e8f8700113ee2c1106f31fd79"
+    },
+    {
+      "name": "X-editable",
+      "version_marker": "1.5.1",
+      "evidence_file": "library/jQuery/jqueryui-editable/js/jqueryui-editable.js",
+      "sha256": "36a4a01276d51319366274c1f45f3fd6ea5458af924424808db3ad9440d68489"
+    },
+    {
+      "name": "Datejs",
+      "version_marker": "1.0 Alpha-1",
+      "evidence_file": "library/Datejs/date.js",
+      "sha256": "a7d386ca0bfefa0c3752bdc7a11c77460f7db263ad4ffc3bfa550c7bcbaa04f4"
+    },
+    {
+      "name": "Datejs date2",
+      "version_marker": "1.0 Alpha-1",
+      "evidence_file": "library/Datejs/date2.js",
+      "sha256": "311dbc38d6fc5b2a25fb5bef2657a39d1cc3a6ce48691279d5abc329a5b78dae"
+    },
+    {
+      "name": "Leaflet",
+      "version_marker": "1.9.4",
+      "evidence_file": "library/Leaflet/leaflet.js",
+      "sha256": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a"
+    },
+    {
+      "name": "Responsive FileManager",
+      "version_marker": "9.14.0",
+      "evidence_file": "library/FileManager/config/config.php",
+      "sha256": "ac8d294141e43c815b0d96b9e7af921527c0581777eae3b3093cb6f70e70a6aa"
+    },
+    {
+      "name": "Responsive MediaManager",
+      "version_marker": "9.14.0",
+      "evidence_file": "library/MediaManager/config/config.php",
+      "sha256": "e20d8acb477be4d1687a7162bcf7c5a0d6f1bda34f29cdaa229f1cf4b22986a1"
+    },
+    {
+      "name": "Manager plugin bundle",
+      "version_marker": null,
+      "evidence_file": "library/FileManager/js/plugins.js",
+      "sha256": "eb3836ef5a581fd02cf5e9322bf31ed772a031c35df34efb7385c64c61ab960b"
+    },
+    {
+      "name": "blueimp File Upload",
+      "version_marker": null,
+      "evidence_file": "library/FileManager/js/jquery.fileupload.js",
+      "sha256": "989dde43dfbdc7626181d7a97b85fedb5e1f2dea66a21daca141d02e71c52081"
+    },
+    {
+      "name": "Modernizr manager",
+      "version_marker": "2.7.1",
+      "evidence_file": "library/FileManager/js/modernizr.custom.js",
+      "sha256": "c712eb219eddaaec96fbe849f39f09a952c443b60a2ab8dad714ecb11e86fe39"
+    },
+    {
+      "name": "Bootstrap manager CSS",
+      "version_marker": "2.3.2",
+      "evidence_file": "library/FileManager/css/style.css",
+      "sha256": "a442006f9eb5ae7c8e5425a25476e1df7466945251a4b31ecd0b35057fc9e8bc"
+    },
+    {
+      "name": "PHP Image Magician",
+      "version_marker": "1.5.1",
+      "evidence_file": "library/FileManager/include/php_image_magician.php",
+      "sha256": "69e563b0f2106dc78392c2f0e3c1769dbd535877c6f322d50b67fc3aceb94bae"
+    },
+    {
+      "name": "Blueprint CSS",
+      "version_marker": "1.0",
+      "evidence_file": "install/css/blueprint/screen.css",
+      "sha256": "c75542221aedaad68d91e89a258e0bded10a10aad62f1e1198276811f19dbf92"
+    },
+    {
+      "name": "CKEditor",
+      "version_marker": "4.4.3",
+      "evidence_file": "library/CKEditor/ckeditor.js",
+      "sha256": "844acdda11fa1dedeec25707e5e909d8e8b957d39b2f3ff5e9b91304b2a49fbb"
+    },
+    {
+      "name": "elFinder",
+      "version_marker": null,
+      "evidence_file": "library/elFinder/js/elfinder.full.js",
+      "sha256": "9adef8ae9e68d777ed69085fe0a3130f028f3e1250bc02c7d3df0edd93bd5c1b"
+    },
+    {
+      "name": "miniCSS",
+      "version_marker": null,
+      "evidence_file": "library/miniCSS/mini-default.min.css",
+      "sha256": "aec5d7402494721b560098cea477da30dac8fac0b6c82a4b2686de85c54f41a1"
+    },
+    {
+      "name": "pChart PHP7 fork",
+      "version_marker": null,
+      "evidence_file": "library/pChart/composer.json",
+      "sha256": "c5db3600e6d4883087bd0b86986926928e9f8ba52f0216f9686334f15cf8a838"
+    },
+    {
+      "name": "OpenCart adapter",
+      "version_marker": null,
+      "evidence_file": "library/OpenCart/opencart.php",
+      "sha256": "0a2dcb0ff93c52152d40c989b5314fe269a78ea22e98969ee9ae400cc0ad2988"
+    },
+    {
+      "name": "eBay adapter",
+      "version_marker": null,
+      "evidence_file": "library/eBay/ebay.php",
+      "sha256": "0a199858297cf72bf1febea8822397e082672309a429781aa208fb2ba016b010"
+    }
+  ],
+  "composer_locked": [
+    {
+      "name": "composer/pcre",
+      "version": "3.4.0",
+      "source_reference": "d5a341b3fb61f3001970940afb1d332968a183ed"
+    },
+    {
+      "name": "maennchen/zipstream-php",
+      "version": "3.1.2",
+      "source_reference": "aeadcf5c412332eb426c0f9b4485f6accba2a99f"
+    },
+    {
+      "name": "markbaker/complex",
+      "version": "3.0.2",
+      "source_reference": "95c56caa1cf5c766ad6d65b6344b807c1e8405b9"
+    },
+    {
+      "name": "markbaker/matrix",
+      "version": "3.0.1",
+      "source_reference": "728434227fe21be27ff6d86621a1b13107a2562c"
+    },
+    {
+      "name": "phpoffice/phpspreadsheet",
+      "version": "5.12.0",
+      "source_reference": "f03bcf6cbcae3a719b9b56c32077379b5cde2190"
+    },
+    {
+      "name": "phpoffice/wmf",
+      "version": "0.2.1",
+      "source_reference": "d1eafbab74509ee2adfcdda3888737cd8d349820"
+    },
+    {
+      "name": "psr/simple-cache",
+      "version": "3.0.0",
+      "source_reference": "764e0b3939f5ca87cb904f570ef9be2d78a07865"
+    }
+  ],
+  "composer_installed": [
+    {
+      "name": "composer/pcre",
+      "version": "3.4.0"
+    },
+    {
+      "name": "maennchen/zipstream-php",
+      "version": "3.1.2"
+    },
+    {
+      "name": "markbaker/complex",
+      "version": "3.0.2"
+    },
+    {
+      "name": "markbaker/matrix",
+      "version": "3.0.1"
+    },
+    {
+      "name": "phpoffice/phpspreadsheet",
+      "version": "5.12.0"
+    },
+    {
+      "name": "phpoffice/wmf",
+      "version": "0.2.1"
+    },
+    {
+      "name": "psr/simple-cache",
+      "version": "3.0.0"
+    }
+  ],
+  "composer_audit": {
+    "advisories": [],
+    "abandoned": [],
+    "filter": [],
+    "cooldown": []
+  },
+  "asset_sizes": [
+    {
+      "path": "library/jQuery/jquery-1.12.4.min.js",
+      "raw": 97163,
+      "gzip": 33738
+    },
+    {
+      "path": "library/jQuery/formatCurrency/jquery.formatCurrency-1.4.0.min.js",
+      "raw": 4358,
+      "gzip": 1348
+    },
+    {
+      "path": "library/jQuery/formatCurrency/i18n/jquery.formatCurrency.de-DE.js",
+      "raw": 1035,
+      "gzip": 570
+    },
+    {
+      "path": "library/jQuery/datepicker/datepicker.min.js",
+      "raw": 18783,
+      "gzip": 6106
+    },
+    {
+      "path": "library/jQuery/datepicker/i18n/datepicker.de-DE.js",
+      "raw": 812,
+      "gzip": 417
+    },
+    {
+      "path": "library/jQuery/jquery.textchange.min.js",
+      "raw": 1447,
+      "gzip": 512
+    },
+    {
+      "path": "library/jQuery/jquery.cookie.js",
+      "raw": 3140,
+      "gzip": 1395
+    },
+    {
+      "path": "library/jQuery/jquery.autosize.min.js",
+      "raw": 3031,
+      "gzip": 1109
+    },
+    {
+      "path": "library/Leaflet/leaflet.js",
+      "raw": 147552,
+      "gzip": 42434
+    },
+    {
+      "path": "library/Datejs/date.js",
+      "raw": 33223,
+      "gzip": 8736
+    },
+    {
+      "path": "js/simpletreemenu.js",
+      "raw": 5612,
+      "gzip": 1870
+    },
+    {
+      "path": "js/global.js",
+      "raw": 151565,
+      "gzip": 34672
+    },
+    {
+      "path": "js/contacts.js",
+      "raw": 14198,
+      "gzip": 3646
+    },
+    {
+      "path": "js/calendar-reminders.js",
+      "raw": 5112,
+      "gzip": 1799
+    },
+    {
+      "path": "css/ui.css",
+      "raw": 59628,
+      "gzip": 10673
+    },
+    {
+      "path": "library/jQuery/datepicker/datepicker.min.css",
+      "raw": 3509,
+      "gzip": 922
+    },
+    {
+      "path": "library/Leaflet/leaflet.css",
+      "raw": 14806,
+      "gzip": 3522
+    }
+  ],
+  "php_lint": {
+    "php": "8.3.6",
+    "checked": 1106,
+    "failures": []
+  },
+  "unit_runs": [
+    {
+      "test": "tests/security/permissions.php",
+      "exit": 0,
+      "seconds": 0.26,
+      "tail": [
+        "NO_PERMIT"
+      ]
+    },
+    {
+      "test": "tests/security/tenant-access.php",
+      "exit": 0,
+      "seconds": 0.34,
+      "tail": [
+        "NO_PERMIT"
+      ]
+    },
+    {
+      "test": "tests/security/client-switch.php",
+      "exit": 0,
+      "seconds": 0.31,
+      "tail": [
+        "PASS: 53 client scope, CSRF and controller cases"
+      ]
+    },
+    {
+      "test": "tests/security/bootstrap-auth.php",
+      "exit": 0,
+      "seconds": 0.28,
+      "tail": [
+        "NO_PERMIT"
+      ]
+    },
+    {
+      "test": "tests/security/form-input-validation.php",
+      "exit": 0,
+      "seconds": 0.08,
+      "tail": [
+        "PASS: 20 full-form, AJAX, decimal, integer and date validation cases"
+      ]
+    },
+    {
+      "test": "tests/security/notifications.php",
+      "exit": 255,
+      "seconds": 0.1,
+      "tail": [
+        "  thrown in /var/www/dewawi/tests/security/notifications.php on line 48"
+      ],
+      "classification": "pre-existing failure before audit edits"
+    },
+    {
+      "test": "tests/security/document-edits.php",
+      "exit": 0,
+      "seconds": 1.65,
+      "tail": [
+        "#4 {main}"
+      ]
+    },
+    {
+      "test": "tests/security/attachments.php",
+      "exit": 0,
+      "seconds": 1.32,
+      "tail": [
+        "Attachment restoration failed: .deleting-600-fd704e55e3d80c7669d0bdaa00ad975e"
+      ]
+    },
+    {
+      "test": "tests/security/smtp-routing.php",
+      "exit": 0,
+      "seconds": 0.1,
+      "tail": [
+        "OK (15 checks)"
+      ]
+    },
+    {
+      "test": "tests/security/quote-email.php",
+      "exit": 0,
+      "seconds": 0.34,
+      "tail": [
+        "Email transport did not confirm SMTP acceptance (message #1026): Fixture AJAX SMTP rejection"
+      ]
+    },
+    {
+      "test": "tests/security/email-suppression.php",
+      "exit": 2,
+      "seconds": 0.06,
+      "tail": [],
+      "classification": "missing isolated fixture; subsequently passed through email-suppression.py"
+    },
+    {
+      "test": "tests/security/user-profile.php",
+      "exit": 0,
+      "seconds": 5.1,
+      "tail": [
+        "PASS: 126 user profile and password cases"
+      ]
+    },
+    {
+      "test": "tests/security/list-ordering.php",
+      "exit": 255,
+      "seconds": 0.2,
+      "tail": [
+        "  thrown in /var/www/dewawi/library/DEEC/Permission.php on line 309"
+      ],
+      "classification": "pre-existing failure before audit edits"
+    },
+    {
+      "test": "tests/security/profile-save.php",
+      "exit": 0,
+      "seconds": 1.42,
+      "tail": [
+        "PASS: 100 profile and password security cases"
+      ]
+    },
+    {
+      "test": "tests/site/cms-structure.php",
+      "exit": 0,
+      "seconds": 0.16,
+      "tail": [
+        "PASS: 200 CMS block, CTA, theme and 404 structure cases"
+      ]
+    },
+    {
+      "test": "tests/site/legacy-content.php",
+      "exit": 0,
+      "seconds": 0.12,
+      "tail": [
+        "PASS: 35 legacy HTML, heading, link, image, embed and save-path cases"
+      ]
+    },
+    {
+      "test": "tests/site/technical-baseline.php",
+      "exit": 0,
+      "seconds": 0.14,
+      "tail": [
+        "PASS: 132 HTML5, indexing and response security baseline cases"
+      ]
+    },
+    {
+      "test": "tests/site/search.php",
+      "exit": 0,
+      "seconds": 0.3,
+      "tail": [
+        "PASS: 168 website search, visibility, ranking, pagination and SEO cases"
+      ]
+    },
+    {
+      "test": "tests/documents/calculation.php",
+      "exit": 0,
+      "seconds": 3.11,
+      "tail": [
+        "PASS: 742 calculation checks including sales PDF payloads and finalized document write protection"
+      ]
+    },
+    {
+      "test": "tests/documents/e-invoice.php",
+      "exit": 0,
+      "seconds": 3.01,
+      "tail": [
+        "PASS: 371 e-invoice preparation and UBL XML checks; discounts, tax groups, escaping, lifecycle, permissions and unchanged originals"
+      ]
+    },
+    {
+      "test": "tests/documents/lifecycle.php",
+      "exit": 0,
+      "seconds": 0.21,
+      "tail": [
+        "PASS: 879 document lifecycle checks; copy, continuation, finalization and tenant isolation"
+      ]
+    },
+    {
+      "test": "tests/documents/pdf.php",
+      "exit": 0,
+      "seconds": 0.96,
+      "tail": [
+        "PASS: 208 PDF checks; canonical archive and historical originals preserved, tenant isolation retained"
+      ]
+    },
+    {
+      "test": "tests/documents/pdf-totals.php",
+      "exit": 0,
+      "seconds": 2.09,
+      "tail": [
+        "PASS: 244 PDF checks including mixed-rate total boxes, exemption and balance"
+      ]
+    },
+    {
+      "test": "tests/documents/position-read.php",
+      "exit": 0,
+      "seconds": 1.58,
+      "tail": [
+        "PASS: 244 position read and write checks; views preserve data, copies and finalization update totals"
+      ]
+    },
+    {
+      "test": "tests/contacts/map.php",
+      "exit": 0,
+      "seconds": 0.12,
+      "tail": [],
+      "classification": "guard exit without fixture; not counted as executed test"
+    },
+    {
+      "test": "tests/ui/buttons.php",
+      "exit": 0,
+      "seconds": 0.32,
+      "tail": [
+        "PASS: 165 button presentation, pilot, legacy, translation and permission checks"
+      ]
+    }
+  ],
+  "integration_runs": [
+    {
+      "test": "tests/security/session-http.py",
+      "exit": 0,
+      "seconds": 0.62,
+      "log": "/tmp/dewawi-architecture-audit/session-http.log"
+    },
+    {
+      "test": "tests/security/error-handling-http.py",
+      "exit": 1,
+      "seconds": 0.88,
+      "log": "/tmp/dewawi-architecture-audit/error-handling-http.log"
+    },
+    {
+      "test": "tests/security/attachment-http.py",
+      "exit": 0,
+      "seconds": 9.95,
+      "log": "/tmp/dewawi-architecture-audit/attachment-http.log"
+    },
+    {
+      "test": "tests/ui/notifications.py",
+      "exit": 1,
+      "seconds": 26.29,
+      "log": "/tmp/dewawi-architecture-audit/notifications.log"
+    },
+    {
+      "test": "tests/security/configuration-http.py",
+      "exit": 0,
+      "seconds": 44.33,
+      "log": "/tmp/dewawi-architecture-audit/configuration-http.log"
+    },
+    {
+      "test": "tests/security/shop-checkout-db.py",
+      "exit": 0,
+      "seconds": 146.4,
+      "log": "/tmp/dewawi-architecture-audit/shop-checkout-db.log"
+    }
+  ],
+  "followup_runs": [
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/admin/update-worker.py",
+        "--configuration-only"
+      ],
+      "exit": 0,
+      "seconds": 15.7,
+      "log": "/tmp/dewawi-architecture-audit/update-worker-followup.log"
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/security/email-suppression.py"
+      ],
+      "exit": 0,
+      "seconds": 17.04,
+      "log": "/tmp/dewawi-architecture-audit/email-suppression-followup.log"
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/contacts/map.py"
+      ],
+      "exit": 0,
+      "seconds": 29.38,
+      "log": "/tmp/dewawi-architecture-audit/map-followup.log"
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/ui/standard-area-browser.py"
+      ],
+      "exit": 0,
+      "seconds": 0.22,
+      "log": "/tmp/dewawi-architecture-audit/standard-area-browser-followup.log",
+      "classification": "helper import only; subsequently executed through button-release-audit.py --standard-areas"
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/ui/button-page-integration.py",
+        "--dashboard",
+        "--output",
+        "/tmp/dewawi-architecture-audit/dashboard"
+      ],
+      "exit": 0,
+      "seconds": 59.42,
+      "log": "/tmp/dewawi-architecture-audit/button-page-integration-followup.log"
+    }
+  ],
+  "jquery_smoke": [
+    {
+      "cookie": "OK",
+      "createResponse": "OK",
+      "errors": [],
+      "isArray": "function",
+      "isFunction": "function",
+      "number": "1.234,57",
+      "trim": "function",
+      "version": "1.12.4"
+    },
+    {
+      "cookie": "OK",
+      "createResponse": "OK",
+      "errors": [],
+      "isArray": "function",
+      "isFunction": "function",
+      "number": "1.234,57",
+      "trim": "function",
+      "version": "3.7.1"
+    },
+    {
+      "cookie": "TypeError: $.isFunction is not a function",
+      "createResponse": "TypeError: $.trim is not a function",
+      "errors": [],
+      "isArray": "undefined",
+      "isFunction": "undefined",
+      "number": "1.234,57",
+      "trim": "undefined",
+      "version": "4.1.0"
+    }
+  ],
+  "jquery_smoke_sources": [
+    {
+      "version": "3.7.1",
+      "url": "https://code.jquery.com/jquery-3.7.1.min.js",
+      "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a"
+    },
+    {
+      "version": "4.1.0",
+      "url": "https://code.jquery.com/jquery-4.1.0.min.js",
+      "sha256": "86346f3e414b3b52466453171abcdda46e9396c1c3ca3a783d07aa2d645c3339"
+    }
+  ],
+  "extended_runs": [
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/ui/button-page-integration.py",
+        "--output",
+        "/tmp/dewawi-architecture-audit/pages"
+      ],
+      "exit": 0,
+      "seconds": 79.54,
+      "log": "/tmp/dewawi-architecture-audit/button-page-integration-extended.log"
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/site/frontend-assets-http.py"
+      ],
+      "exit": 0,
+      "seconds": 3.33,
+      "log": "/tmp/dewawi-architecture-audit/frontend-assets-http-extended.log"
+    },
+    {
+      "command": [
+        "php",
+        "tests/items/product-excel-parser.php"
+      ],
+      "exit": 0,
+      "seconds": 1.87,
+      "log": "/tmp/dewawi-architecture-audit/product-excel-parser-extended.log"
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "tests/ui/button-release-audit.py",
+        "--standard-areas",
+        "--output",
+        "/tmp/dewawi-architecture-audit/standard-areas"
+      ],
+      "exit": 0,
+      "seconds": 184.84,
+      "log": "/tmp/dewawi-architecture-audit/button-release-audit-extended.log"
+    }
+  ],
+  "navigation_smoke": [
+    {
+      "width": 390,
+      "groups": [
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Kontakte"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Artikel"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Verkauf"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Einkauf"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Abrechnung"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Statistiken"
+        }
+      ]
+    },
+    {
+      "width": 1280,
+      "groups": [
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Kontakte"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Artikel"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Verkauf"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Einkauf"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Abrechnung"
+        },
+        {
+          "dropdownDisplay": "none",
+          "focused": false,
+          "tabIndex": -1,
+          "text": "Statistiken"
+        }
+      ]
+    }
+  ],
+  "number_formatting": {
+    "command": "python3 -B tests/ui/number-formatting.py",
+    "before_fix": "AssertionError de-DE/amount: 1234,5678 instead of 1.234,57",
+    "after_fix": "PASS: 10 checks",
+    "business_ajax": "blocked"
+  },
+  "reviewed_local_heads": {
+    "initial": "02427c7f",
+    "own_fix": "f6a932f6",
+    "concurrent_unrelated_work": "9a4be649"
+  }
+}
