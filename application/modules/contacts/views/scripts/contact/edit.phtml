@@ -1,6 +1,7 @@
 <?php
 $this->title = $this->form->getValue('name1');
 $this->headTitle($this->title);
+$this->headScript()->appendFile($this->baseUrl('/js/contact-geocoding.js'));
 echo $this->TinyMCE();
 echo $this->Messages();
 echo $this->FileManager();

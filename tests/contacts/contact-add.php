@@ -86,6 +86,32 @@ class ContactAddTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
 		$this->inTransaction = false;
 		return true;
 	}
+	public function fetchOne($sql, $bind = [], $fetchMode = null)
+	{
+		if ($sql !== 'SELECT id FROM contact WHERE id = ? AND clientid = ? FOR UPDATE') throw new RuntimeException('Unsupported fixture query');
+		$row = Zend_Db_Table_Abstract::$rows['contact'][(int)$bind[0]] ?? [];
+		return (int)($row['clientid'] ?? 0) === (int)$bind[1] ? $row['id'] : false;
+	}
+	public function fetchRow($sql, $bind = [], $fetchMode = null)
+	{
+		if (!str_starts_with($sql, 'SELECT a.*')) throw new RuntimeException('Unsupported fixture query');
+		$rows = array_filter(Zend_Db_Table_Abstract::$rows['address'], static fn($row) => (int)$row['parentid'] === (int)$bind[0] && (int)$row['clientid'] === (int)$bind[1] && $row['module'] === 'contacts' && $row['controller'] === 'contact' && $row['type'] === 'billing' && !$row['deleted']);
+		usort($rows, static fn($a, $b) => ($a['ordering'] <=> $b['ordering']) ?: ($a['id'] <=> $b['id']));
+		return $rows[0] ?? false;
+	}
+	public function update($table, array $data, $where = '')
+	{
+		if ($table !== 'address') throw new RuntimeException('Unsupported fixture table');
+		$count = 0;
+		foreach (Zend_Db_Table_Abstract::$rows['address'] as $id => $row) {
+			foreach ($where as $key => $value) {
+				if (is_int($key)) { if ($value === 'geoversion IS NOT NULL' && !isset($row['geoversion'])) continue 2; }
+				elseif (!contactAddMatches(str_replace('?', $this->quote($value), $key), $row)) continue 2;
+			}
+			Zend_Db_Table_Abstract::$rows['address'][$id] = array_replace($row, $data); $count++;
+		}
+		return $count;
+	}
 	public function lastInsertId($tableName = null, $primaryKey = null) { return $this->lastId; }
 }
 

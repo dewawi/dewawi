@@ -588,3 +588,56 @@ SELECT 1, 1 WHERE NOT EXISTS (
 SELECT IF(EXISTS (SELECT 1 FROM `email_suppression_state` WHERE `id` = 1),
   'complete', 'BLOCKED: incomplete backfill, missing audit records or unsupported legacy address normalization') AS email_suppression_migration;
 -- END durable email suppression
+
+-- BEGIN automatic contact geocoding (no historical coordinate changes)
+SET @geocoding_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'address' AND column_name = 'geoversion') = 0,
+  'ALTER TABLE address ADD `geoversion` char(32) DEFAULT NULL', 'SELECT 1'
+);
+PREPARE geocoding_statement FROM @geocoding_ddl;
+EXECUTE geocoding_statement;
+DEALLOCATE PREPARE geocoding_statement;
+SET @geocoding_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'address' AND column_name = 'geostatus') = 0,
+  'ALTER TABLE address ADD `geostatus` varchar(16) DEFAULT NULL', 'SELECT 1'
+);
+PREPARE geocoding_statement FROM @geocoding_ddl;
+EXECUTE geocoding_statement;
+DEALLOCATE PREPARE geocoding_statement;
+SET @geocoding_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'address' AND column_name = 'geoattempts') = 0,
+  'ALTER TABLE address ADD `geoattempts` tinyint unsigned NOT NULL DEFAULT 0', 'SELECT 1'
+);
+PREPARE geocoding_statement FROM @geocoding_ddl;
+EXECUTE geocoding_statement;
+DEALLOCATE PREPARE geocoding_statement;
+SET @geocoding_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'address' AND column_name = 'geonext') = 0,
+  'ALTER TABLE address ADD `geonext` bigint unsigned NOT NULL DEFAULT 0', 'SELECT 1'
+);
+PREPARE geocoding_statement FROM @geocoding_ddl;
+EXECUTE geocoding_statement;
+DEALLOCATE PREPARE geocoding_statement;
+SET @geocoding_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'address' AND column_name = 'geoaccuracy') = 0,
+  'ALTER TABLE address ADD `geoaccuracy` varchar(16) DEFAULT NULL', 'SELECT 1'
+);
+PREPARE geocoding_statement FROM @geocoding_ddl;
+EXECUTE geocoding_statement;
+DEALLOCATE PREPARE geocoding_statement;
+SET @geocoding_ddl = IF(
+  (SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'address' AND index_name = 'geocoding_due') = 0,
+  'ALTER TABLE address ADD KEY `geocoding_due` (`clientid`, `geostatus`, `geonext`)', 'SELECT 1'
+);
+PREPARE geocoding_statement FROM @geocoding_ddl;
+EXECUTE geocoding_statement;
+DEALLOCATE PREPARE geocoding_statement;
+CREATE TABLE IF NOT EXISTS `contact_geocoding_quota` (
+  `id` tinyint NOT NULL,
+  `keyhash` char(64) NOT NULL,
+  `day` date DEFAULT NULL,
+  `credits` int unsigned NOT NULL DEFAULT 0,
+  `next_at` bigint unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- END automatic contact geocoding

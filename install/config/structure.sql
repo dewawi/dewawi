@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS `address` (
   `latitude` decimal(12,9) DEFAULT NULL,
   `longitude` decimal(12,9) DEFAULT NULL,
   `geoupdated` datetime DEFAULT NULL,
+  `geoversion` char(32) DEFAULT NULL,
+  `geostatus` varchar(16) DEFAULT NULL,
+  `geoattempts` tinyint unsigned NOT NULL DEFAULT 0,
+  `geonext` bigint unsigned NOT NULL DEFAULT 0,
+  `geoaccuracy` varchar(16) DEFAULT NULL,
   `phone` varchar(255) DEFAULT NULL,
   `ordering` int(11) NOT NULL DEFAULT 0,
   `clientid` int(11) NOT NULL,
@@ -26,6 +31,7 @@ CREATE TABLE IF NOT EXISTS `address` (
   `modifiedby` int(11) NOT NULL DEFAULT 0,
   `deleted` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
+  KEY `geocoding_due` (`clientid`, `geostatus`, `geonext`),
   KEY (module),
   KEY (controller),
   KEY (parentid),
@@ -3701,3 +3707,12 @@ CREATE TABLE IF NOT EXISTS `shoppaymentcredit` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `shop_contact` (`clientid`,`shopid`,`contactclientid`,`contactid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `contact_geocoding_quota` (
+  `id` tinyint NOT NULL,
+  `keyhash` char(64) NOT NULL,
+  `day` date DEFAULT NULL,
+  `credits` int unsigned NOT NULL DEFAULT 0,
+  `next_at` bigint unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

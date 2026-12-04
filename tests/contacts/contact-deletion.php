@@ -78,6 +78,24 @@ class ContactDeleteAdapter extends Zend_Db_Adapter_Pdo_Mysql
 	public function beginTransaction() { $this->snapshot = $this->rows; return $this; }
 	public function commit() { $this->snapshot = null; return $this; }
 	public function rollBack() { $this->rows = $this->snapshot; $this->snapshot = null; return $this; }
+	public function getConnection() { return new class($this->snapshot !== null) {
+		public function __construct(private bool $active) {}
+		public function inTransaction(): bool { return $this->active; }
+	}; }
+	public function fetchOne($sql, $bind = [], $fetchMode = null)
+	{
+		if ($sql !== 'SELECT id FROM contact WHERE id = ? AND clientid = ? FOR UPDATE') throw new RuntimeException('Unexpected fixture lock');
+		foreach ($this->rows['contact'] as $row) if ((int)$row['id'] === (int)$bind[0] && (int)$row['clientid'] === (int)$bind[1]) return $row['id'];
+		return false;
+	}
+	public function fetchRow($sql, $bind = [], $fetchMode = null)
+	{
+		if (is_string($sql) && str_starts_with($sql, 'SELECT a.*')) {
+			foreach ($this->rows['contact'] as $row) if ((int)$row['id'] === (int)$bind[0] && (int)$row['clientid'] === (int)$bind[1] && $row['deleted']) return false;
+			throw new RuntimeException('Unexpected live fixture selection');
+		}
+		return parent::fetchRow($sql, $bind, $fetchMode);
+	}
 	public function describeTable($tableName, $schemaName = null)
 	{
 		$columns = array_keys($this->rows[$tableName][0] ?? $this->emptyRow($tableName));

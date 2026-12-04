@@ -2,6 +2,18 @@
 
 class Contacts_Form_Contact extends DEEC_Form
 {
+	protected function renderElementHtml(array $el)
+	{
+		$html = parent::renderElementHtml($el);
+		if (($el['name'] ?? '') !== 'address' || !$this->getValue('id')) return $html;
+		$id = (int)$this->getValue('id');
+		$context = (new DEEC_Permission((array)Zend_Registry::get('User')))->getObjectContext($id, 'contacts', 'contact', 'view');
+		if (!$context) return $html;
+		$status = (new Contacts_Model_AutomaticGeocoding((new Contacts_Model_DbTable_Address())->getAdapter()))->status($id, (int)$context['clientid']);
+		$url = Zend_Controller_Front::getInstance()->getRequest()->getBaseUrl().'/contacts/address/geocodingstatus/parentid/'.$id;
+		return $html.'<small class="dw-field__info" data-contact-geocoding="'.htmlspecialchars($url).'" role="status">'.htmlspecialchars($status['message']).'</small>';
+	}
+
 	public function __construct()
 	{
 		$this->addElement([

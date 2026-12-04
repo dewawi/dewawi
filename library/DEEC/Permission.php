@@ -71,6 +71,7 @@ class DEEC_Permission
 			'correctionexport',
 			'map',
 			'mapdata',
+			'geocodingstatus',
 			'endtime',
 			'respond',
 			'reminders',
