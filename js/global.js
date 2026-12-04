@@ -897,7 +897,7 @@ $(document).ready(function(){
 	});*/
 
 	//Prices and quantities
-	$('.number').on('blur, change', function() {
+	$('.number').on('blur change', function() {
 		$(this).formatCurrency({
 			region: language,
 			roundToDecimalPlace: $(this).closest('.dw-positions').length && /^(price|quantity)$/.test(this.name) ? 4 : 2
