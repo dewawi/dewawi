@@ -9,6 +9,8 @@ if (PHP_SAPI !== 'cli') {
 error_reporting(E_ALL & ~E_DEPRECATED);
 $root = dirname(__DIR__, 2);
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+require_once 'Zend/Loader/Autoloader.php';
+Zend_Loader_Autoloader::getInstance()->registerNamespace('DEEC_');
 require_once 'Zend/View.php';
 require_once 'Zend/View/Helper/Abstract.php';
 require_once $root . '/application/views/helpers/Messages.php';
@@ -91,15 +93,29 @@ if ($documentModule !== null) {
     exit;
 }
 
+// Render with the same route and authenticated item permissions as the real toolbar.
+class Application_Model_DbTable_Permission
+{
+    public function getPermissions(): array { return ['items' => json_encode(['item' => ['view', 'add', 'edit', 'delete']])]; }
+}
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+Zend_Controller_Front::getInstance()->setRequest(new Zend_Controller_Request_Simple('index', 'item', 'items'));
+
 foreach (['de_DE', 'en_US'] as $locale) {
     $view = new NotificationTestView();
+    $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
     $view->catalog = array_replace(require $root . '/languages/' . $locale . '/default/messages.php', require $root . '/languages/' . $locale . '/default/document.php');
     $translations = (new Zend_View_Helper_Messages())->setView($view)->getTranslations();
     foreach ($view->catalog as $key => $text) {
         if (str_starts_with($key, 'MESSAGES_UPLOAD_')) check($text !== '' && $text !== $key, $locale . ': untranslated upload message ' . $key);
     }
-    check(count($translations) === 79 && !in_array('', $translations, true), $locale . ': incomplete browser translations');
-    foreach (['MESSAGES_DELETE_CONFIRM', 'MESSAGES_VARIANT_CREATE_FAILED', 'MESSAGES_RECORD_UNAVAILABLE'] as $key) {
+    check(count($translations) === 92 && !in_array('', $translations, true), $locale . ': incomplete browser translations');
+    foreach (['MESSAGES_DELETE_CONFIRM', 'MESSAGES_VARIANT_CREATE_FAILED', 'MESSAGES_RECORD_UNAVAILABLE',
+        'MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT',
+        'MESSAGES_EMAIL_BLOCKED_SHARED', 'MESSAGES_EMAIL_BLOCKED', 'MESSAGES_EMAIL_SUPPRESSION_FAILED',
+        'CONTACTS_EMAIL_RELEASE_REASON', 'CONTACTS_EMAIL_SUPPRESS_CONFIRM', 'MESSAGES_SLUG_CONFLICT',
+        'MESSAGES_SLUG_RESERVED', 'MESSAGES_SLUG_PARENT_INVALID', 'MESSAGES_SLUG_HAS_CHILDREN',
+        'MESSAGES_SLUG_SHOP_INVALID', 'MESSAGES_REDIRECT_CONFLICT', 'MESSAGES_REDIRECT_TARGET_INVALID'] as $key) {
         check(($translations[$key] ?? null) === $view->catalog[$key], $locale . ': missing cleanup browser message ' . $key);
     }
     foreach ($translations as $key => $text) check($key !== $text, $locale . ': untranslated browser key ' . $key);

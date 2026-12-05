@@ -812,7 +812,7 @@ $(function() {
       $('#auto-b').trigger('click');
       check(calls.length === 1 && $('#auto-group').is(':visible') && $('#auto-group').val() === 'Rejected group' && $('#auto-group').prev('.editable').text() === 'Old group' && isDirty, 'Failed inline edit was saved twice, hidden or displayed as saved');
       calls = []; saveResponse = {ok: true, title: 'Correct group'}; $('#auto-group').val('Correct group').trigger('change');
-      check(calls.length === 2 && calls[0].options.url.indexOf('/positionset/edit/') !== -1 && calls[1].options.url.indexOf('/unlock/') !== -1 && $('#auto-group').prev('.editable').text() === 'Correct group' && !isDirty, 'Inline correction lost synchronous return/display/unlock ordering');
+      check(calls.length === 1 && calls[0].options.async === false && calls[0].options.url.indexOf('/positionset/edit/') !== -1 && $('#auto-group').prev('.editable').text() === 'Correct group' && !isDirty, 'Inline correction lost synchronous return/display or unlocked the parent document through a position set');
 
       $('#document-fixture-form').append('<textarea id="auto-editor" name="header" class="editor" style="display:none"></textarea>');
       var editorEvents = {}, editorValue = '<p>Original</p>', editorReadonly = false;
