@@ -44,6 +44,8 @@ These are local version markers and configured CDN versions, not a statement of 
 
 ZF1 Future and PHPMailer are vendored under `library/`; Composer does not update or audit these copies. See the [Phase 1 verification and upgrade notes](docs/architecture-audit-2026-12.md#phase-1-abschluss-am-05122026) for source checksums, compatibility, tests, cache renewal and remaining limitations. Application version 1.1.8 and the database schema are unchanged.
 
+The administrative file managers now load their static dependencies locally; selected versions, sources, licenses and SHA256 checksums are recorded in [ManagerAssets/sources.json](library/ManagerAssets/sources.json). Authenticated ERP mutations require POST and a session/user/tenant-bound CSRF token through the existing forms and AJAX prefilter. Deploy the backend and versioned JavaScript together and reload old tabs. See the [Phase 2 verification and compatibility notes](docs/architecture-audit-2026-12.md#phase-2-abschluss-am-05122026) and [action inventory](docs/csrf-actions.tsv). No global strict CSP has been enabled.
+
 ## Shopbestellungen bearbeiten
 
 Unter `shops/order` zeigen die Filter **Neu** und **Offene Bestellungen** die gespeicherten Bestellungen des freigegebenen Datenmandanten. Offen umfasst `new`, `in_progress` und `transferred`; historische Bestellungen ohne Status bleiben über den Filter „Unbekannt“ erreichbar. Ein deaktivierter öffentlicher Checkout verhindert die interne Bearbeitung vorhandener Bestellungen nicht.

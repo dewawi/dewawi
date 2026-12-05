@@ -4,6 +4,8 @@ Stand: 04.12.2026. Grundlage ist der lokale Entwicklungsstand unter `/var/www/de
 
 Nachtrag vom 05.12.2026: ZF1 Future **1.28.0** und PHPMailer **7.4.1** sind integriert. Die folgenden Auditbefunde und damaligen Testergebnisse bleiben als historische Baseline erhalten; der aktuelle Implementierungs- und Prüfstand steht im [Phase-1-Abschluss](#phase-1-abschluss-am-05122026).
 
+Weiterer Nachtrag vom 05.12.2026: Die administrative Ressourcenbereinigung und der verbindliche zentrale CSRF-Schutz sind umgesetzt. Der aktuelle Stand einschließlich CSP-Vorbereitung und Regression steht im [Phase-2-Abschluss](#phase-2-abschluss-am-05122026). Die ursprünglichen Auditbefunde und Phase-1-Nachweise darunter sind historische, unveränderte Befunde.
+
 ## Ergebnis
 
 DEWAWI kann als modularer Monolith schrittweise modernisiert werden. Die eigenen Formular-, Listen-, Beleg-, Berechtigungs- und Shopkomponenten sind dafür bereits eine brauchbare Grundlage. Ein Wechsel zu React oder einem neuen PHP-Framework wäre derzeit deutlich umfangreicher als die belegten Probleme erfordern.
@@ -462,3 +464,109 @@ Lokale Implementierungs-/Testcommits:
 - `f96e36d1` — `complete contact csv export fixture`
 
 Dieser Dokumentationsstand wird in einem eigenen lokalen Commit festgehalten. Keine weiteren Modernisierungsphasen begonnen. **Kein Push durchgeführt.**
+
+## Phase 2 Abschluss am 05.12.2026
+
+### Umfang und historische Nachweise
+
+Ausgangspunkt ist Phase 1 bis `853aa8df` mit ZF1 Future 1.28.0, PHPMailer 7.4.1 und jeweils 34/34 erfolgreichen Regressionen auf PHP 8.2.36 und 8.3.6. Diese Versionen, DEWAWI 1.1.8, Composer-Abhängigkeiten und Datenbankschema wurden durch Phase 2 nicht geändert. Die während der Arbeiten unabhängig entstandenen Commits `54012405` und `34fddcc1` betreffen fremde Migrationsarbeiten und gehören nicht zur Phase-2-Implementierung.
+
+Die ursprünglichen 114 Frontend-Einbindungen und drei ergänzten Backend-Marker bleiben vollständig mit SHA256 unter `phase2.asset_baseline_records` in [architecture-audit-evidence.json](architecture-audit-evidence.json) erhalten. [architecture-audit-assets.tsv](architecture-audit-assets.tsv) beschreibt jetzt die tatsächlichen 112 Frontend-Einbindungen plus drei unveränderten Backend-Marker; die Differenz sind zwei entfernte Fabric-Includes. Historische Größen-, Versions- und Testergebnisse außerhalb des neuen `phase2`-Abschnitts wurden nicht überschrieben.
+
+### Abschnitt A: kontrollierte administrative Ressourcen
+
+FileManager und MediaManager verwenden gemeinsam `library/ManagerAssets/`. Von 30 bisherigen CDN-Includes wurden 28 auf lokale Ressourcen umgestellt und zwei redundante Fabric-Includes entfernt. Die bereits lokale ERP-jQuery-Datei wird auch in den Manager-Iframes verwendet. Die Trennung der Iframe-Kontexte bleibt erhalten.
+
+| Ressource | Bisherige Einbindung | Aktuelle Einbindung / Version |
+| --- | --- | --- |
+| jQuery | code.jquery.com, 1.12.4 | vorhandene `library/jQuery/jquery-1.12.4.min.js`, identische Bytes |
+| jQuery UI | code.jquery.com, 1.12.1 | offizielle npm-Distribution 1.12.1; SRI auf deren Distributionsbytes angepasst |
+| jPlayer / Blue Monday | cdnjs, JS 2.9.2 / CSS 2.7.1 | dieselben Versionen lokal, einschließlich der drei CSS-Sprites |
+| TOAST UI Image Editor | `latest`, JS und CSS | 3.15.3 fest lokal; identisch mit den zum Abrufzeitpunkt ausgelieferten Dateien |
+| TOAST Color Picker / Code Snippet | uicdn, 2.2.0 / 1.5.0 | dieselben Versionen lokal |
+| Fabric | zusätzlicher cdnjs-Include 1.6.7; Editor enthält 4.6.0 | separater Include entfernt; benötigtes eingebettetes Fabric 4.6.0 bleibt im Editor |
+| FileSaver / html5shiv | cdnjs, 1.3.3 / 3.6.2 | dieselben Versionen lokal; bisherige IE-Bedingung erhalten |
+| blueimp Templates / Canvas-to-Blob | unversionierte GitHub-Pages-URLs | 3.20.0 / 3.29.0 fest lokal, jeweils identische ausgelieferte Bytes |
+| blueimp Load Image | cdnjs, 2.18.0 | 2.18.0 lokal |
+
+Der gemeinsame [Herkunfts- und Prüfsummennachweis](../library/ManagerAssets/sources.json) enthält offizielle npm-/Upstream-URLs, Archiv-SHA256, die SHA256 aller 30 ausgewählten Distributions-, Bild- und Lizenzdateien und zusätzliche Lizenzquellen. Es wurden keine vollständigen Entwicklungs- oder Testbäume übernommen. MIT-Lizenzen sind enthalten, auch für die eingebetteten Fabric-/core-js-Anteile. html5shiv bleibt Codeversion 3.6.2; der im alten Archiv fehlende vollständige MIT/GPL-Lizenztext stammt nachvollziehbar aus dem offiziellen 3.7.3-Tag, genutzt wird die MIT-Option. Dies ist kein Codeupdate auf 3.7.3.
+
+Das TOAST-Logo liegt lokal; `usageStatistics` ist vor dem Laden und beim Erzeugen des Editors deaktiviert. Die bisher automatisch ausgeführte GET-Anfrage an `upload.php` wurde in beiden Manager-Skripten entfernt: Der Endpunkt verlangt bereits POST und die Liste wird im Dialog serverseitig gerendert. Upload, Download und Bildauswahl behalten ihren bisherigen eigenen Sicherheitspfad.
+
+In den untersuchten administrativen Layouts, TinyMCE-Einbindungen und Managerdialogen bleiben keine extern geladenen statischen Bibliotheks-Includes. Die drei versionierten SRI-Includes des öffentlichen Frontends (jQuery 3.7.1, Bootstrap 4.6.2 CSS/Bundle) bleiben bewusst erhalten. Funktionale Kartendaten von OpenStreetMap, Geocoding und externe Shop-/eBay-Dienste sind keine austauschbaren statischen Bibliotheken und wurden nicht abgeschaltet. TinyMCE 5.2.1, Responsive Filemanager 9.14.0 und weitere bisherige lokale Plugins bleiben unverändert.
+
+### Abschnitt B: verbindlicher CSRF-Schutz und Aufrufstellen
+
+`Application_Plugin_Csrf` ist in `Bootstrap::_initPlugins()` verbindlich vor den übrigen `preDispatch`-Plugins registriert. Die ACL-Routenprüfung erfolgt weiterhin zuvor in `routeShutdown`. Die zentrale Prüfung ersetzt keine Berechtigung, SaaS-Freischaltung, Mandantengrenze oder fachliche Validierung.
+
+`DEEC_Session` erzeugt einen zufälligen 256-Bit-Token und bindet ihn an Session-ID, Benutzer-ID und aktiven Mandanten. Er bleibt innerhalb dieses Kontexts für parallele Anfragen und lange geöffnete Formulare stabil. Login, Logout, Session-ID-, Benutzer- oder Mandantenwechsel entwerten alte Token; auch beim Rückwechsel zu einem Mandanten werden alte Tabs nicht wieder gültig.
+
+Der vorhandene Prefilter in `js/global.js` überträgt `X-DEWAWI-CSRF` ausschließlich an dieselbe Origin innerhalb desselben Installationspfads. Formulardaten und Multipart bleiben nutzbar, JSON bleibt unverändert. Generische `_csrf`-Formulardaten werden aus AJAX-Payloads und Filter-/Exportparametern entfernt. `DEEC_Form`, zentrale Layouts und die abschließende HTML-Verarbeitung ergänzen native lokale POST-Formulare; dynamische Formulare erhalten den Token beim Submit. GET-Formulare, externe Ziele und fremde Installationspfade erhalten keinen internen Token. Der Server akzeptiert Header oder POST-Feld, niemals einen Query-Token, und entfernt die Metadaten vor strikten Business-Payload-Prüfungen.
+
+Fehlende oder ungültige Token ergeben vor der Aktion HTTP 403, unerlaubte Methoden HTTP 405. AJAX erhält den übersetzten Fehler über `MESSAGES_CSRF_FAILED`; ungespeicherte Eingaben bleiben bei einem Kontextfehler erhalten. Die bisherige 401-Behandlung und die Ausnahmen für Hintergrundanfragen bleiben im bestehenden Prefilter erhalten. Es gibt keinen optionalen Einführungsmodus.
+
+Der [Aktionskatalog](csrf-actions.tsv) erfasst 113 konkrete Controller mit 1.653 effektiven Aktionsmethoden einschließlich Vererbung, Handler, Quellzeile und Datei-SHA256. Er dokumentiert die zentrale Methodengrenze: 859 Kombinationen verlangen POST, 761 dürfen zunächst als Lese-/Formularroute angesprochen werden, 30 haben eine konkrete unabhängige bzw. öffentliche Kontextregel und drei dienen Fehlerantworten. Der Katalog ist keine Liste garantierter fachlicher Freigaben: Controller können geerbte Aktionen weiter einschränken, und Berechtigungen, SiteContext, Datenzustand und eigene Methodenprüfungen bleiben zusätzlich wirksam. Die READ-Liste wurde mit den tatsächlichen Aktionskörpern abgeglichen; Leseansichten mit POST-Zweig benötigen für diesen Zweig ebenfalls den zentralen Token. Unbekannte neue Aktionsnamen sind für GET standardmäßig gesperrt.
+
+| Aktionsgruppe | Zentraler Schutz / Kompatibilität |
+| --- | --- |
+| AJAX, Auto-Save, reguläre und dynamische Formulare | Header bzw. native POST-Felder; keine Tokenverbrauchsrotation pro Save |
+| Anlegen, Kopieren, Löschen, Sortieren, Status, Pin, E-Mail, Imports und Einstellungen | POST plus Token; vorhandene ACL-, Mandanten-, Zustands- und Validierungsprüfungen bleiben |
+| Anlegen aus Toolbars / Kontaktbelegen / Lagerplanung, eBay-Synchronisation, Logout | bisherige GET-Navigation auf native POST-Navigation umgestellt |
+| Formularanzeigen `calendar/index`, `contacts/download`, `contacts/downloadset`, `items/ledger`, `items/inventory` mit Aktion `add` | GET bleibt reine Formularanzeige; POST bleibt geschützt |
+| Bearbeitungssperren und Keepalive | GET liest nur den Sperrzustand; der vorhandene Access-Helper kennzeichnet Ansichten, die anschließend einen POST-Claim benötigen. Formulare ohne Sperrfunktion erhalten keinen Claim. Nur erfolgreiche Claims erhalten Keepalive/Unlock; fremde Sperren werden nicht übernommen oder gelöst. Fehlende Legacy-POST-Endpunkte für Download/Downloadset ergänzt, bestehende Endpunkte liefern ihr JSON-Ergebnis |
+| Administrativer CSV-/SQL-/GoBD-/Listenexport | Erstellung persistenter Exportdateien jetzt POST; reine Datei-/PDF-Downloads bleiben lesend |
+| Benutzer, Rechte, Mandantenwechsel, Shopadministration, Beleg- und Positionsaktionen | zentraler Schutz zusätzlich zu bisherigen Serverprüfungen; Shopadministration hat keine Modulausnahme |
+
+Bestehende Zusatzmechanismen bleiben erhalten: `client_csrf` und die erlaubte Mandantenmenge, Kalender-`csrf_token`/Revision/Eigentümerschaft, Dokument-/Korrektur-/XRechnung-Token, technische Dateien mit Vorschauhash, Konfigurations-Token, Importbestätigungen und M2G-Freigaben. Der generische Token ersetzt keinen davon.
+
+Die konkreten Ausnahmen sind:
+
+- `users/user/login`: bisheriger eigener Login-Hash; kein ERP-Token vor Authentifizierung erforderlich.
+- `default/feedback/index`: bestehender öffentlicher Bearer-Link mit serverseitiger Capability-Prüfung und ausdrücklicher POST-Bestätigung.
+- `campaigns/unsubscribe/index`: bestehender E-Mail-gebundener HMAC-Link und POST-Bestätigung.
+- `default/media/manager`: bestehende Authentifizierung, aktiver Benutzer-/Mandantenkontext, Berechtigung, Pfadgrenzen und eigener Manager-Token. `js/filemanager.js` begrenzt die Weitergabe zusätzlich auf das konkrete aktive Managerverzeichnis und dessen fünf zulässige Skripte; dynamische/externe Formularziele und Uploadziele werden geprüft.
+- Öffentliche Shop-/CMS-Routen: ausschließlich die konkret in `PUBLIC_ROUTES` genannten Controller-/Aktionspaare und nur mit echtem `DEEC_Site_Context`. Warenkorb, Consent, Checkout, Kontakt und Anfrage behalten ihre vorhandenen öffentlichen Form-/Sessionkontrollen, etwa Warenkorb-CSRF, Checkout-CSRF/Review-/Idempotenz-Token und Inquiry-Token. ERP-`shops/order` bleibt zentral geschützt. Öffentliche Seiten erhalten keine ERP-Token.
+
+Nicht angemeldete Anfragen behalten die vorhandene ACL-/Login-/401-Behandlung. Es wurde kein ganzer Modulbereich für angemeldete ERP-Anfragen ausgenommen. Direkte PHP-Einstiege und externe Integrationspfade behalten ihre bereits geprüften eigenen Zugangstore; es wurde keine neue Session-Ausnahme für einen vermeintlichen API- oder Webhook-Verbraucher eingeführt.
+
+### Abschnitt C: CSP-Voraussetzungen
+
+Die Produktions-Header bleiben unverändert, insbesondere `frame-ancestors 'self'` im ERP. Es wurde keine globale strikte oder Report-Only-CSP aktiviert. Die neue Option `python3 tests/security/manager-assets-http.py --csp-report-only` setzt ausschließlich in einer temporären Loopback-Fixture eine restriktive Report-Only-Policy. Der Report-Endpunkt liegt ebenfalls lokal; es werden nur synthetische Testseiten verwendet und keine Reports an Dritte übertragen.
+
+Beide Manager funktionieren damit im Root und unter `/erp` weiter. Die konkrete Probe ergab insgesamt 92 Reports (46 je Installationspfad) für `script-src`, `script-src-attr`, `script-src-elem`, `style-src-attr`, `style-src-elem`; gemeldete Kategorien waren `inline`, `eval` und `data`. Unter anderem benötigt das vorhandene blueimp-Templatekompilieren dynamische Codeauswertung. Diese Kategorien sind Beobachtungen dieser Chromium-Probe, keine Freigabe beliebiger `data:`-Skripte oder einer globalen `unsafe-eval`-Regel.
+
+Eine ergänzende lexikalische Prüfung von 266 Anwendungs-PHTML-/View-Helper-Dateien fand in 33 Dateien 9 Zeilen mit Inline-Script-Kandidaten, 13 mit Event-Handlern und 77 mit Inline-Styles. Das sind Quellzeilen-Kandidaten einschließlich öffentlicher Views, Kommentare/Markup sind nicht vollständig semantisch aufgelöst. Vendorinterne Templates, dynamisch erzeugte Styles und Scripts kommen hinzu. Die Fundstellen sind im neuen Nachweisabschnitt hinterlegt.
+
+Vor einer späteren verbindlichen CSP sind Inline-Konfigurationen durch Nonces/Hashes abzusichern, Inline-Handler in bestehende jQuery-Events zu überführen, Templateauswertung und TinyMCE-/Manager-Styleerzeugung getrennt zu prüfen sowie Bild-/Canvas-/Blob-/Iframe-Freigaben nach realen Workflows festzulegen. Dynamisches `headScript` und nachgeladene Views benötigen denselben Nonce-Vertrag. Karten-/Geocoding-/Shopressourcen brauchen zweckgebundene, konkrete Freigaben. Öffentliche Site und ERP müssen getrennt geprüft werden. Keine flächendeckende View-Umschreibung wurde begonnen.
+
+### Regression und Grenzen
+
+Die ausführbaren Befehle, Laufzeiten, Ergebnisse und begrenzten Umgebungswiederholungen stehen unter `phase2` im [Testnachweis](architecture-audit-evidence.json). Ausschließlich temporäre Datenbanken, synthetische Datensätze, lokale HTTP-/SMTP-Fixtures und Chromium wurden verwendet.
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Bestehende Phase-1-Matrix, PHP 8.2.36 und PHP 8.3.6 | jeweils 34/34 erfolgreich; ursprüngliche drei Fixturefehler bleiben behoben |
+| PHP-/PHTML-Syntax einschließlich Bibliotheken und Root-Vendor | je 5.049 Dateien, keine Syntaxfehler unter beiden Versionen |
+| `php tests/security/csrf.php` | 298 Prüfungen je PHP-Version: Scope, Token, native Forms, Methodengrenzen, konkrete Ausnahmen und echte Access-/Download-Sperrhandler mit synthetischer Persistenz |
+| `python3 tests/security/csrf-http.py` | 134 Prüfungen je PHP-Version, Root und `/erp`: echter ZF-Sessionpfad, echte ACL und Mandantenwechsel-/Logoutaktionen; synthetischer Schreibzähler für übrige Aktionen |
+| `python3 tests/security/csrf-browser.py` | je 35 Prüfungen für Formulare ohne Sperrfunktion, erfolgreiche und verweigerte Claims; reale zentrale JS-Integration, JSON/Multipart, native Navigation, 401 und Token-Zielgrenzen |
+| `python3 tests/security/manager-assets-http.py` | 62 Integritäts-/Offline-Funktionsgruppen, beide Manager in beiden Pfaden, PHP 8.2 und 8.3; Editor, Templates, Bildauswahl, lokale Netzwerkanfragen und Konsole |
+| Manager-/Konfigurations-HTTP unter isoliertem Apache | 9.322 Prüfungen einschließlich Upload, Download, direkten PHP-Grenzen und zusätzlicher Token-Zielgrenzen |
+| ERP-Browser und Benachrichtigungen | 852 Seitenprüfungen; je 2.031 UI-/Auto-Save-/Beleg-/Löschprüfungen bei 1280 und 390 Pixeln |
+| Export, Kalender und öffentliche Seiten | GoBD DE/EN bei 375/1440 Pixeln; vollständiger Kalenderlauf einschließlich Erinnerungen, Teilnehmern, Rechten und lokalen Mail-Fixtures; 79 öffentliche Frontend- und 39 HTTP-Crawlerprüfungen erfolgreich |
+
+Die drei historischen Testfehler betreffen `list-ordering.php` (weiterhin 810 Prüfungen), `notifications.php` (jetzt 442 + 64 + 24 nach der zusätzlichen CSRF-Meldung) und `tests/ui/notifications.py` (weiterhin 2.031 Prüfungen je Breite). Keiner wurde durch Abschwächung bestehender Negativprüfungen verdeckt.
+
+Bei den isolierten MariaDB-Läufen trat zunächst eine temporäre Tabellenkollision im gemeinsam verwendeten `/tmp` auf. Ein ausschließlich temporärer Testwrapper vergibt jeder Instanz ein eigenes `tmpdir`; kein Anwendungscode oder DB-Test wurde dafür abgeschwächt. Eine zuerst falsch platzierte Wrapperoption wurde korrigiert. Ein späterer paralleler ERP-Browserlauf endete mit einem WebDriver-404; die vollständige Wiederholung ist separat protokolliert. Die vier bekannten Chromium-Hinweise zur alten jQuery-`unload`-Registrierung werden weiterhin ausdrücklich ausgewiesen; sie sind keine neue Laufzeitexception und rechtfertigen in dieser Phase keinen Versionswechsel.
+
+Die Prüfungen ersetzen keine Produktionsfreigabe sämtlicher optionaler Integrationen, Provider oder Kundenszenarien. Die neuen HTTP-Prüfungen integrieren den echten Guard mit vorhandenen Sicherheitskomponenten; der synthetische Schreibzähler ist kein vollständiger End-to-End-Test aller 1.653 Methoden.
+
+### Offene Aufgaben und manuelle Nacharbeiten
+
+- Backend und versionierte JS-Dateien gemeinsam ausrollen; PHP-Opcode-/Proxy-Caches entsprechend dem bestehenden Betrieb erneuern. `global.js`, Manager-`include.js` und `filemanager.js` tragen Inhaltsversionen gegen alte Browser-Caches. Bereits offene Tabs einmal neu laden. Nach einem Mandantenwechsel alte Tabs vor erneutem Speichern neu laden; ungespeicherte Eingaben zuvor sichern.
+- Ziel-Web-SAPI/Extensions und Installationspfad prüfen. In einer isolierten Staging-Installation reguläre Bearbeitung, parallele Tabs/Benutzer, Upload/Download, Native-Exporte und tatsächlich konfigurierte externe Integrationen smoke-testen. Eigene ERP-HTTP-Verbraucher müssen POST und den aktuellen Header/POST-Token verwenden. Token nicht in URL-, Proxy- oder Diagnoseprotokolle aufnehmen.
+- Beim Verteilen von `ManagerAssets` alle ausgewählten Dateien, CSS-Bilder, Lizenzen und `sources.json` mitliefern; keine neuen CDN-Fallbacks einführen. Die lokale Ablage garantiert keine weitere Upstream-Wartung der alten Komponenten.
+- Die getrennten Phase-1-Aufgaben bleiben vor Releasefreigabe offen: englischer gruppierter Dezimalwert `1,234.5678` im bestehenden Parser und mögliche Nicht-UTF-8-Bytes in SMTP-Fehlerdiagnosen. In Phase 2 nicht geändert.
+- jQuery-/Editor-/Manager-Modernisierung und verbindliche CSP benötigen separate Aufträge. Es wurden keine weitere Phase, Schema-/SQL-Migration, Anwendungsversionsänderung, Veröffentlichung, Tags oder Deployment begonnen.
+
+Es sind keine manuellen SQL-Schritte für Phase 2 erforderlich. Es wurde kein Push ausgeführt. Die lokalen Implementierungscommits sind im neuen Nachweisabschnitt erfasst; dieser Dokumentationsstand wird als eigener lokaler Commit abgeschlossen.
