@@ -42,7 +42,7 @@ class ContactExportTestTranslator
 	public function __construct(string $locale = 'de_DE')
 	{
 		$directory = dirname(__DIR__, 2) . '/languages/' . $locale . '/contacts/';
-		$this->translations = (require $directory . 'contact.php') + (require $directory . 'contactperson.php');
+		$this->translations = (require $directory . 'contact.php') + (require $directory . 'contactperson.php') + (require $directory . 'common.php');
 	}
 
 	public function t(string $key): string
