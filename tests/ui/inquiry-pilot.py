@@ -82,7 +82,7 @@ try {
 with tempfile.TemporaryDirectory(prefix='dewawi-inquiry-pilot-ui-') as work:
     fixture = Path(work) / 'fixture.html'
     css = (root / 'css/ui.css').read_text() + (root / 'css/shop.css').read_text()
-    fixture.write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + css + '</style><div id="form-container"></div><pre id="result" style="white-space:pre-wrap">PENDING</pre><script>' + (root / 'library/jQuery/jquery-1.12.4.min.js').read_text() + '</script><script>const forms=' + json.dumps(forms) + ';' + script + checks + '</script>')
+    fixture.write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + css + '</style><div id="form-container"></div><pre id="result" style="white-space:pre-wrap">PENDING</pre><script>' + (root / 'library/jQuery/jquery-3.8.0.min.js').read_text() + '</script><script>const forms=' + json.dumps(forms) + ';' + script + checks + '</script>')
     for width in [390, 1280]:
         artifacts = os.environ.get('DEWAWI_INQUIRY_TEST_ARTIFACT_DIR')
         screenshot = []

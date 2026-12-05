@@ -56,7 +56,7 @@ function specialFileDelete(string $type, $ids, array $params = [], bool $xhr = t
 if (PHP_SAPI === 'cli-server') {
 	$uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 	if ($uri === '/css/ui.css') { header('Content-Type: text/css'); readfile($root . $uri); return; }
-	if ($uri === '/jquery.js' || $uri === '/global.js' || $uri === '/cookie.js') { header('Content-Type: application/javascript'); readfile($root . ($uri === '/jquery.js' ? '/library/jQuery/jquery-1.12.4.min.js' : ($uri === '/cookie.js' ? '/library/jQuery/jquery.cookie.js' : '/js/global.js'))); return; }
+	if ($uri === '/jquery.js' || $uri === '/global.js') { header('Content-Type: application/javascript'); readfile($root . ($uri === '/jquery.js' ? '/library/jQuery/jquery-3.8.0.min.js' : '/js/global.js')); return; }
 	if ($uri === '/reset') { $db->update('media', ['deleted' => 0], ['id = ?' => 9102]); specialFile(BASE_PATH . '/media/7/0/70/images/browser.png'); echo 'ok'; return; }
 	if ($uri === '/frame') { $width = (int)($_GET['width'] ?? 390); echo '<meta name=viewport content=width=device-width><pre id=result>RUNNING</pre><iframe style="border:0;width:' . $width . 'px;height:850px" src="/browser?width=' . $width . '"></iframe>'; return; }
 	if ($uri === '/browser') {
@@ -65,7 +65,7 @@ if (PHP_SAPI === 'cli-server') {
 		$view = new Zend_View(); $view->assign(['module' => 'items', 'controller' => 'item', 'id' => 12, 'client' => Zend_Registry::get('Client'), 'media' => $db->fetchAll('SELECT * FROM media WHERE id = 9102 AND deleted = 0')]);
 		$gallery = (new Zend_View_Helper_Media())->setView($view)->Media(['type' => 'image', 'path' => 'images']);
 		header('Content-Type: text/html');
-		echo '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/css/ui.css"><div id="messages"></div><div id="content">' . $gallery . '</div><pre id="result">RUNNING</pre><script src="/jquery.js"></script><script src="/cookie.js"></script><script>var module="items",controller="item",action="edit",id=12,baseUrl="",cookiePath="",language="en-US",dwMessages={MESSAGES_DELETE_CONFIRM:"Delete?",MESSAGES_SUCCESFULLY_DELETED:"Deleted"};var approvals=0,accept=false;window.confirm=function(){approvals++;return accept;};$.fn.datepicker=function(){return this;};function autosize(){}</script><script src="/global.js"></script>';
+		echo '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/css/ui.css"><div id="messages"></div><div id="content">' . $gallery . '</div><pre id="result">RUNNING</pre><script src="/jquery.js"></script><script>var module="items",controller="item",action="edit",id=12,baseUrl="",cookiePath="",language="en-US",dwMessages={MESSAGES_DELETE_CONFIRM:"Delete?",MESSAGES_SUCCESFULLY_DELETED:"Deleted"};var approvals=0,accept=false;window.confirm=function(){approvals++;return accept;};$.fn.datepicker=function(){return this;};function autosize(){}</script><script src="/global.js"></script>';
 		echo <<<'HTML'
 <script>$(function(){(async function(){try{
  const button=document.querySelector('[data-action="media-delete"]');if(!button)throw Error('Real renderer hid permitted media deletion');

@@ -35,7 +35,7 @@ if($path === '/context') {
 	header('Content-Type: application/json'); echo json_encode(['csrf' => Items_Service_TechnicalFiles::csrf(), 'manager_csrf' => $s->csrf_token, 'folder' => $folder]); return;
 }
 if($path === '/fixture.xls') { header('Content-Type: application/vnd.ms-excel'); readfile(BASE_PATH.'/files/'.$folder.'/source.xls'); return; }
-foreach(['/js/item-technical.js' => $root.'/js/item-technical.js', '/jquery.js' => $root.'/library/jQuery/jquery-1.12.4.min.js', '/css/ui.css' => $root.'/css/ui.css', '/browser' => $work.'/article-browser.html'] as $route => $file) if($path === $route) {
+foreach(['/js/item-technical.js' => $root.'/js/item-technical.js', '/jquery.js' => $root.'/library/jQuery/jquery-3.8.0.min.js', '/css/ui.css' => $root.'/css/ui.css', '/browser' => $work.'/article-browser.html'] as $route => $file) if($path === $route) {
 	header('Content-Type: '.($route === '/browser' ? 'text/html; charset=utf-8' : ($route === '/css/ui.css' ? 'text/css' : 'text/javascript'))); readfile($file); return;
 }
 if(preg_match('#^/library/FileManager/(dialog|upload|execute|ajax_calls)\.php$#D', $path, $m)) {

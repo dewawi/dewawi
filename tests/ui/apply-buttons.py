@@ -51,7 +51,7 @@ parent_template = r'''<!doctype html><html lang="__LANG__"><meta charset="utf-8"
 <div class="edit"><form id="parent-fields"><input name="customerid"><input name="billingname1"><input name="vatin"><input name="taxfree"></form></div>
 <div id="messages"></div><div id="phones"></div><div id="emails"></div><div id="internets"></div><div id="tabfiles"></div>
 <div id="picker" class="popup_block"><iframe id="picker-frame" title="__OPEN__" width="100%" height="100%"></iframe></div>
-<script src="/fixture/library/jQuery/jquery-1.12.4.min.js"></script><script src="/fixture/library/jQuery/jquery.cookie.js"></script>
+<script src="/fixture/library/jQuery/jquery-3.8.0.min.js"></script>
 <script>var module='processes',controller='process',id=501,action='edit',baseUrl='/fixture',cookiePath='/fixture',language='__LANG__',dwMessages=__MESSAGES__,deleteConfirm='';
 function autosize(){} $.fn.datepicker=function(){return this;};
 </script><script src="/fixture/js/global.js"></script><script src="/fixture/js/contacts.js"></script>
