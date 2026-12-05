@@ -1,0 +1,147 @@
+"""Actual DEEC_Email, suppression and PHPMailer; disposable DB and non-relaying SMTP sinks."""
+import base64
+from email import policy
+from email.parser import BytesParser
+import json
+from pathlib import Path
+import socketserver
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Sink(socketserver.StreamRequestHandler):
+    def handle(self):
+        try:
+            self.connection.settimeout(8)
+            if self.server.mode == 'smtps':
+                self.connection = self.server.tls.wrap_socket(self.connection, server_side=True)
+                self.rfile = self.connection.makefile('rb')
+                self.wfile = self.connection.makefile('wb', buffering=0)
+            self.wfile.write(b'220 isolated fixture\r\n')
+            recipients = []
+            authenticated = False
+            while line := self.rfile.readline():
+                upper = line.upper()
+                if upper.startswith(b'EHLO'):
+                    self.wfile.write(b'250-isolated\r\n')
+                    if self.server.mode in ('starttls', 'untrusted') and not isinstance(self.connection, ssl.SSLSocket):
+                        self.wfile.write(b'250-STARTTLS\r\n')
+                    self.wfile.write(b'250-AUTH PLAIN\r\n250 SIZE 1000000\r\n')
+                elif upper.startswith(b'STARTTLS'):
+                    self.wfile.write(b'220 Begin TLS\r\n')
+                    self.connection = self.server.tls.wrap_socket(self.connection, server_side=True)
+                    self.rfile = self.connection.makefile('rb')
+                    self.wfile = self.connection.makefile('wb', buffering=0)
+                elif upper.startswith(b'AUTH PLAIN'):
+                    self.wfile.write(b'334 \r\n')
+                    authenticated = base64.b64decode(self.rfile.readline().strip()) == b'\0fixture\0fixture-secret'
+                    self.wfile.write(b'235 Accepted\r\n' if authenticated else b'535 Rejected\r\n')
+                elif upper.startswith(b'MAIL FROM'):
+                    self.wfile.write(b'250 OK\r\n')
+                elif upper.startswith(b'RCPT TO'):
+                    recipients.append(line.decode().strip().split(':', 1)[1].strip('<>'))
+                    self.wfile.write(b'550 Rejected\r\n' if self.server.mode == 'reject-recipient' else b'250 OK\r\n')
+                elif upper.startswith(b'DATA'):
+                    self.wfile.write(b'354 Continue\r\n')
+                    data = []
+                    while (line := self.rfile.readline()) not in (b'.\r\n', b''):
+                        data.append(line[1:] if line.startswith(b'..') else line)
+                    self.server.messages.append((b''.join(data), recipients, isinstance(self.connection, ssl.SSLSocket), authenticated))
+                    self.wfile.write(b'554 Rejected\r\n' if self.server.mode == 'reject-data' else b'250 Captured locally\r\n')
+                elif upper.startswith(b'QUIT'):
+                    self.wfile.write(b'221 Bye\r\n')
+                    return
+                else:
+                    self.wfile.write(b'250 OK\r\n')
+        except (ssl.SSLError, ConnectionError, TimeoutError):
+            pass
+
+
+def main():
+    database = None
+    servers = []
+    with tempfile.TemporaryDirectory(prefix='dewawi-mail-transport-') as directory:
+        work = Path(directory)
+        try:
+            for name in ('server', 'untrusted'):
+                subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', str(work/(name+'.key')), '-out', str(work/(name+'.pem'))], check=True, capture_output=True)
+            (work/'fixture.pdf').write_bytes(b'%PDF-1.4\n% isolated attachment\n%%EOF\n')
+            (work/'fixture.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8e0AAAAASUVORK5CYII='))
+            subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, capture_output=True)
+            database = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+str(work/'mysql.sock'), '--skip-networking', '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(100):
+                if database.poll() is not None:
+                    raise RuntimeError((work/'server.log').read_text())
+                if (work/'mysql.sock').exists():
+                    break
+                time.sleep(.1)
+            ports = {}
+            for mode in ('plain', 'starttls', 'smtps', 'untrusted', 'reject-recipient', 'reject-data'):
+                server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Sink)
+                server.daemon_threads = True
+                server.mode, server.messages = mode, []
+                server.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                cert = 'untrusted' if mode == 'untrusted' else 'server'
+                server.tls.load_cert_chain(work/(cert+'.pem'), work/(cert+'.key'))
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                ports[mode] = server.server_address[1]
+                servers.append(server)
+            cases = [
+                dict(name='plain-idn-mime', port=ports['plain'], sent=True),
+                dict(name='transaction-suppressed-bcc', port=ports['plain'], block='bcc@example.invalid', sent=True),
+                dict(name='marketing-allowed', port=ports['plain'], marketing=True, sent=True),
+                *[dict(name='marketing-blocked-'+field, port=ports['plain'], marketing=True, block=address, sent=False, blocked=True) for field, address in [('to', 'receiver@example.invalid'), ('cc', 'cc@example.invalid'), ('bcc', 'bcc@example.invalid')]],
+                dict(name='foreign-tenant', port=ports['plain'], client=8, sent=False, blocked=True),
+                dict(name='shared-marketing', port=ports['plain'], marketing=True, sender=8, sent=False, blocked=True),
+                dict(name='envelope-mismatch', port=ports['plain'], mismatch=True, sent=False, blocked=True),
+                dict(name='verified-starttls-auth', port=ports['starttls'], secure='tls', auth=True, sent=True),
+                dict(name='verified-smtps-auth', port=ports['smtps'], secure='ssl', auth=True, sent=True),
+                dict(name='untrusted-certificate', port=ports['untrusted'], secure='tls', sent=False),
+                dict(name='authentication-rejected', port=ports['starttls'], secure='tls', auth=True, password='wrong', sent=False),
+                dict(name='recipient-rejected', port=ports['reject-recipient'], sent=False),
+                dict(name='data-rejected', port=ports['reject-data'], sent=False),
+            ]
+            run = subprocess.run(['php', '-d', 'openssl.cafile='+str(work/'server.pem'), str(Path(__file__).with_suffix('.php')), str(work)], input=json.dumps(cases), capture_output=True, text=True, timeout=120, cwd=ROOT)
+            if run.returncode:
+                raise RuntimeError(run.stdout+run.stderr)
+            evidence = json.loads(run.stdout)
+            captured = {}
+            for server in servers:
+                for raw, recipients, tls, authenticated in server.messages:
+                    mail = BytesParser(policy=policy.default).parsebytes(raw)
+                    name = mail['X-Fixture-Case']
+                    captured[name] = mail
+                    assert str(mail['Subject']) == 'Angebot – Grüße' and str(mail['From']) == 'Jörg – DEWAWI <sender@example.invalid>'
+                    assert mail['Bcc'] is None and len(recipients) == 3 and 'bcc@example.invalid' in recipients
+                    assert 'Grüße &amp; hello' in mail.get_body(('html',)).get_content()
+                    assert mail.get_body(('plain',)).get_content().strip() == 'Grüße & hello'
+                    parts = list(mail.walk())
+                    pdf = next(p for p in parts if p.get_filename() == 'Angebot ä.pdf')
+                    assert pdf.get_payload(decode=True) == (work/'fixture.pdf').read_bytes()
+                    image = next(p for p in parts if p['Content-ID'] == '<fixture-image>')
+                    assert image.get_payload(decode=True) == (work/'fixture.png').read_bytes()
+                    assert str(mail['Reply-To']) == 'reply@example.invalid' and mail['X-DEWAWI-Emailmessage-ID']
+                    assert not mail.defects
+                    if name.startswith('verified-'):
+                        assert tls and authenticated
+                    if name == 'plain-idn-mime':
+                        assert 'receiver@xn--bcher-kva.invalid' in recipients
+            expected = {c['name'] for c in cases if c['sent']} | {'data-rejected'}
+            assert set(captured) == expected, (set(captured), expected)
+            print(json.dumps(dict(version=evidence['version'], cases=len(cases), captured=len(captured), results=evidence['results'], checks='transport, TLS/auth, recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed'), ensure_ascii=False, indent=2))
+        finally:
+            for server in servers:
+                server.shutdown()
+                server.server_close()
+            if database is not None:
+                database.terminate()
+                database.wait(timeout=20)
+
+
+if __name__ == '__main__':
+    main()
