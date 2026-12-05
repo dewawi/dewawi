@@ -40,4 +40,143 @@ checkCsrf(!array_key_exists('_csrf', $form->getParamElements()) && !array_key_ex
 $token = DEEC_Session::csrfToken();
 DEEC_Session::logout();
 checkCsrf(!DEEC_Session::validCsrfToken($token), 'Logout retained a token');
+require_once $root.'/application/plugins/Csrf.php';
+$token = DEEC_Session::csrfToken();
+function csrfRequest(string $method, string $action, array $post = [], array $route = []): array {
+    $_SERVER['REQUEST_METHOD'] = $method;
+    $_SERVER['HTTP_HOST'] = 'example.invalid';
+    $_SERVER['HTTPS'] = 'on';
+    unset($_SERVER['HTTP_X_DEWAWI_CSRF']);
+    $_POST = $post;
+    $request = new Zend_Controller_Request_Http('https://example.invalid/erp/contacts/contact/'.$action);
+    $request->setBaseUrl('/erp')->setModuleName($route[0] ?? 'contacts')->setControllerName($route[1] ?? 'contact')->setActionName($action)->setPost($post);
+    $response = new Zend_Controller_Response_Http();
+    $plugin = (new Application_Plugin_Csrf())->setRequest($request)->setResponse($response);
+    return [$request, $response, $plugin];
+}
+foreach (['add', 'copy', 'delete', 'pin', 'lock', 'unlock', 'keepalive', 'send', 'save', 'generate', 'sync', 'state', 'logout', 'futurewrite'] as $action) {
+    foreach (['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS'] as $method) {
+        [$request, $response, $plugin] = csrfRequest($method, $action);
+        $plugin->preDispatch($request);
+        checkCsrf($response->getHttpResponseCode() === 405 && $request->getControllerName() === 'error', $method.' '.$action.' can reach a mutator');
+    }
+    foreach ([[], ['_csrf' => 'invalid'], ['_csrf' => [$token]]] as $post) {
+        [$request, $response, $plugin] = csrfRequest('POST', $action, $post);
+        $plugin->preDispatch($request);
+        checkCsrf($response->getHttpResponseCode() === 403, $action.': invalid POST token accepted');
+    }
+    [$request, $response, $plugin] = csrfRequest('POST', $action, ['_csrf' => $token, 'csrf_token' => 'special', 'notes' => 'Fixture']);
+    $plugin->preDispatch($request);
+    checkCsrf($response->getHttpResponseCode() === 200 && $request->getControllerName() === 'contact', $action.': valid native token rejected');
+    checkCsrf($request->getPost() === ['csrf_token' => 'special', 'notes' => 'Fixture'] && !array_key_exists('_csrf', $request->getParams()), 'Special token removed or generic metadata persisted');
+    $plugin->preDispatch($request);
+    checkCsrf($response->getHttpResponseCode() === 200, 'A forward consumed a valid token');
+}
+foreach (Application_Plugin_Csrf::READ_ACTIONS as $action) {
+    [$request, $response, $plugin] = csrfRequest('GET', $action);
+    $plugin->preDispatch($request);
+    checkCsrf($response->getHttpResponseCode() === 200, 'Read action blocked: '.$action);
+}
+foreach (Application_Plugin_Csrf::ADD_FORMS as $route) {
+    [$request, $response, $plugin] = csrfRequest('GET', 'add', [], explode('/', $route));
+    $plugin->preDispatch($request);
+    checkCsrf($response->getHttpResponseCode() === 200, 'Creation form blocked: '.$route);
+}
+[$request, $response, $plugin] = csrfRequest('POST', 'edit', ['notes' => 'Fixture']);
+$_SERVER['HTTP_X_DEWAWI_CSRF'] = $token;
+$plugin->preDispatch($request);
+checkCsrf($response->getHttpResponseCode() === 200 && $request->getPost() === ['notes' => 'Fixture'], 'AJAX header rejected or body modified');
+unset($_SERVER['HTTP_X_DEWAWI_CSRF']);
+[$request, $response, $plugin] = csrfRequest('POST', 'edit');
+$request->setParam('_csrf', $token);
+$plugin->preDispatch($request);
+checkCsrf($response->getHttpResponseCode() === 403, 'A URL/query token was accepted');
+[$request, $response, $plugin] = csrfRequest('GET', 'index');
+foreach (['', '/erp/save', 'save', '?mode=save', 'https://example.invalid/erp/save', '//example.invalid/erp/save'] as $url) checkCsrf($plugin->isApplicationUrl($url, $request), 'Local action URL rejected: '.$url);
+foreach (['https://external.invalid/erp/save', '//external.invalid/erp/save', 'http://example.invalid/erp/save', '/elsewhere', '/erp2/save', '../../../elsewhere', 'javascript:alert(1)', 'https://example.invalid:8443/erp/save'] as $url) checkCsrf(!$plugin->isApplicationUrl($url, $request), 'External action URL accepted: '.$url);
+$request->setBaseUrl('/my%20erp');
+checkCsrf($plugin->isApplicationUrl('/my%20erp/save', $request) && !$plugin->isApplicationUrl('/my%20erp2/save', $request), 'Encoded installation path boundary changed');
+$request->setBaseUrl('/erp');
+$plugin->preDispatch($request);
+$html = '<form method="post"><input name="csrf_token" value="special"></form><form method="get"></form>'
+    .'<form method="post" action="https://external.invalid/collect"></form><form data-action="/erp/save" method="post" action="/outside"></form>'
+    .'<form data-method="post" method="get"></form><script>var literal="<form method=post>";</script><textarea><form method=post></textarea>';
+$response->setBody($html);
+$plugin->dispatchLoopShutdown();
+checkCsrf(substr_count($response->getBody(), 'name="_csrf"') === 1, 'HTML injection leaked tokens to GET, external forms or literal markup');
+checkCsrf(str_contains($response->getBody(), '<input name="csrf_token" value="special">'), 'Special form token replaced');
+$response->setHeader('Content-Type', 'application/json', true)->setBody('{"literal":"<form method=post>"}');
+$plugin->dispatchLoopShutdown();
+checkCsrf($response->getBody() === '{"literal":"<form method=post>"}', 'JSON response altered');
+foreach (['users/user/login', 'default/feedback/index', 'campaigns/unsubscribe/index', 'default/media/manager'] as $route) {
+    [$module, $controller, $action] = explode('/', $route);
+    [$request, $response, $plugin] = csrfRequest('POST', $action, [], [$module, $controller]);
+    checkCsrf($plugin->hasIndependentProtection($request), 'Independent protection was replaced: '.$route);
+}
+Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 1, 'clientid' => 7]));
+foreach (Application_Plugin_Csrf::PUBLIC_ROUTES as $controller => $actions) foreach ($actions as $action) {
+    [$request, $response, $plugin] = csrfRequest('POST', $action, [], ['shops', $controller]);
+    checkCsrf($plugin->hasIndependentProtection($request), 'Public trust boundary changed: '.$controller.'/'.$action);
+}
+[$request, $response, $plugin] = csrfRequest('POST', 'state', [], ['shops', 'order']);
+checkCsrf(!$plugin->hasIndependentProtection($request), 'Shop administration received a module-wide exception');
+[$request, $response, $plugin] = csrfRequest('GET', 'export', [], ['admin', 'export']);
+$plugin->preDispatch($request);
+checkCsrf($response->getHttpResponseCode() === 405, 'Persistent export creation still uses GET');
+Zend_Registry::getInstance()->offsetUnset('SiteContext');
+require_once $root.'/application/controllers/helpers/Access.php';
+class CsrfLockTable extends DEEC_Model_DbTable_Entity {
+    public array $row = ['id' => 1, 'locked' => 0, 'lockedtime' => null];
+    public int $writes = 0;
+    public function __construct() {}
+    public function getById(int $id): ?array { return $id === 1 ? $this->row : null; }
+    public function lock(int $id): void { $this->row['locked'] = 42; $this->row['lockedtime'] = date('Y-m-d H:i:s'); $this->writes++; }
+    public function unlock(int $id): void { $this->row['locked'] = 0; $this->writes++; }
+}
+class CsrfAccess extends Application_Controller_Action_Helper_Access {
+    public $request;
+    public $table;
+    public function getName() { return 'Access'; }
+    public function getRequest() { return $this->request; }
+    public function disableView() {}
+    protected function resolveDb($db = null) { return $db ?? $this->table; }
+}
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+$table = new CsrfLockTable();
+$access = new CsrfAccess();
+[$access->request] = csrfRequest('GET', 'edit');
+$access->lock(1, 42, 0, null, $table);
+checkCsrf(Zend_Registry::get('RequestEditLock') === 1, 'Read-only edit did not mark its required POST lock');
+checkCsrf($table->writes === 0, 'Opening an edit page changed its lock');
+[$access->request] = csrfRequest('POST', 'lock');
+$_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+checkCsrf($access->lock(1, 42, null, null, $table)['ok'] && $table->writes === 1, 'POST lock failed');
+checkCsrf($access->keepalive(1, $table)['ok'] && $table->writes === 2, 'POST keepalive failed');
+$table->row['locked'] = 99;
+checkCsrf(!$access->unlock(1, $table)['ok'] && $table->writes === 2, 'Another user\'s lock was removed');
+checkCsrf(!$access->keepalive(1, $table)['ok'] && $table->writes === 2, 'Keepalive stole another user\'s lock');
+$table->row['locked'] = 42;
+checkCsrf($access->unlock(1, $table)['ok'] && $table->writes === 3, 'Own lock could not be released');
+[$access->request] = csrfRequest('GET', 'unlock');
+checkCsrf(!$access->unlock(1, $table)['ok'] && $table->writes === 3, 'GET unlock changed state');
+require_once $root.'/application/modules/contacts/controllers/DownloadController.php';
+require_once $root.'/application/modules/contacts/controllers/DownloadsetController.php';
+class CsrfDownloadController extends Contacts_DownloadController { public function init() { $this->_user = Zend_Registry::get('User'); } }
+class CsrfDownloadsetController extends Contacts_DownloadsetController { public function init() { $this->_user = Zend_Registry::get('User'); } }
+Zend_Controller_Action_HelperBroker::addHelper($access);
+Zend_Controller_Action_HelperBroker::getStaticHelper('json')->suppressExit = true;
+Zend_Controller_Front::getInstance()->setControllerDirectory(['contacts' => $root.'/application/modules/contacts/controllers']);
+foreach ([CsrfDownloadController::class, CsrfDownloadsetController::class] as $class) {
+    $access->table = new CsrfLockTable();
+    foreach (['lock', 'keepalive', 'unlock'] as $action) {
+        [$request, $response, $plugin] = csrfRequest('POST', $action, ['_csrf' => DEEC_Session::csrfToken()], ['contacts', 'download']);
+        $request->setParam('id', 1);
+        Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+        $access->request = $request;
+        $plugin->preDispatch($request);
+        (new $class($request, $response))->{$action.'Action'}();
+        checkCsrf(json_decode($response->getBody(), true)['ok'] === true, $class.' '.$action.' did not return its claim result');
+    }
+    checkCsrf($access->table->writes === 3 && $access->table->row['locked'] === 0, $class.' lock lifecycle failed');
+}
 echo 'PASS: '.$checks." CSRF session, identity, tenant, parallel-tab and native-form checks\n";

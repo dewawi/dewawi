@@ -137,7 +137,7 @@ class MediaController extends DEEC_Controller_Action
 			if ($script === 'dialog') {
 				while (ob_get_level() > $bufferLevel + 1) ob_end_flush();
 				$html = ob_get_clean();
-				$scripts = '<script>window.dewawiFileManagerToken=' . json_encode($managerSession->csrf_token) . ';</script><script src="' . htmlspecialchars($request->getBaseUrl(), ENT_QUOTES, 'UTF-8') . '/js/filemanager.js"></script>';
+				$scripts = '<script>window.dewawiFileManagerToken=' . json_encode($managerSession->csrf_token) . ';window.dewawiFileManagerBase=' . json_encode($request->getBaseUrl().'/library/'.$manager.'/', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script><script src="' . htmlspecialchars($request->getBaseUrl(), ENT_QUOTES, 'UTF-8') . '/js/filemanager.js?v=' . substr(hash_file('sha256', dirname(__DIR__, 2).'/js/filemanager.js'), 0, 12) . '"></script>';
 				$this->getResponse()->setBody(str_replace('</head>', $scripts . '</head>', $html));
 			} else {
 				while (ob_get_level() > $bufferLevel) ob_end_flush();

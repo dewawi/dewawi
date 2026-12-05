@@ -38,7 +38,8 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 		if($campaign['completed'] || $campaign['cancelled']) {
 			$this->_helper->redirector->gotoSimple('view', 'campaign', null, array('id' => $id));
 		} else {
-			$this->_helper->Access->lock($id, $this->_user['id'], $campaign['locked'], $campaign['lockedtime']);
+			$lock = $this->_helper->Access->lock($id, $this->_user['id'], $campaign['locked'], $campaign['lockedtime']);
+			if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 
 			$form = new Campaigns_Form_Campaign();
 			$options = $this->_helper->Options->getOptions($form);

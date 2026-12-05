@@ -377,7 +377,7 @@ $get_params = http_build_query($get_params);
         </script>
 
         
-        <script src="js/include.js?v=<?php echo $version; ?>"></script>
+        <script src="js/include.js?v=<?php echo substr(hash_file('sha256', __DIR__ . '/js/include.js'), 0, 12); ?>"></script>
 </head>
 <body>
     <!-- The Templates plugin is included to render the upload/download listings -->

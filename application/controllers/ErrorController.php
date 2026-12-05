@@ -15,7 +15,7 @@ class ErrorController extends Zend_Controller_Action
 
 	public function init()
 	{
-		if (in_array($this->getRequest()->getActionName(), ['error', 'forbidden'], true)) {
+		if (in_array($this->getRequest()->getActionName(), ['error', 'forbidden', 'request'], true)) {
 			return;
 		}
 
@@ -43,6 +43,21 @@ class ErrorController extends Zend_Controller_Action
 			->setHeader('Content-Type', 'text/plain; charset=UTF-8', true)
 			->setHeader('Cache-Control', 'no-store', true)
 			->setBody('Forbidden');
+	}
+
+	public function requestAction()
+	{
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		$request = $this->getRequest();
+		$status = (int)$request->getParam('_request_error_status', 403) === 405 ? 405 : 403;
+		$response = $this->getResponse()->setHttpResponseCode($status)->setHeader('Cache-Control', 'no-store', true);
+		if ($status === 405) $response->setHeader('Allow', 'POST', true);
+		if ($request->isXmlHttpRequest() || stripos((string)$request->getHeader('Accept'), 'application/json') !== false || stripos((string)$request->getHeader('Content-Type'), 'application/json') === 0) {
+			$response->setHeader('Content-Type', 'application/json; charset=UTF-8', true)->setBody(json_encode(['ok' => false, 'message' => 'MESSAGES_CSRF_FAILED']));
+		} else {
+			$response->setHeader('Content-Type', 'text/html; charset=UTF-8', true)->setBody('<!DOCTYPE html><html><meta charset="utf-8"><p role="alert">'.htmlspecialchars($this->view->translate('MESSAGES_CSRF_FAILED'), ENT_QUOTES, 'UTF-8').'</p></html>');
+		}
 	}
 
 	public function errorAction()

@@ -50,6 +50,7 @@ class DEEC_Session
 	public static function logout(): void
 	{
 		unset($_SESSION[self::REMEMBER_KEY]);
+		if (Zend_Registry::isRegistered('RequestCsrfToken')) Zend_Registry::getInstance()->offsetUnset('RequestCsrfToken');
 		Zend_Session::namespaceUnset('RequestCsrf');
 		Zend_Session::namespaceUnset('SystemUpdates');
 		Zend_Session::namespaceUnset('ClientSwitch');
@@ -72,7 +73,7 @@ class DEEC_Session
 
 	public static function validCsrfToken($token): bool
 	{
-		return is_string($token) && strlen($token) === 64 && hash_equals(self::csrfToken(), $token);
+		return Zend_Auth::getInstance()->hasIdentity() && is_string($token) && strlen($token) === 64 && hash_equals(self::csrfToken(), $token);
 	}
 
 	public static function csrfField(): string

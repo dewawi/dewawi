@@ -23,6 +23,7 @@ var Dewawi = {
 	sessionExpired: false,
 	emailRequestPending: false,
 	actionRequests: {},
+	hasEditLock: false,
 
 	message: function (key) {
 		return window.dwMessages && Object.prototype.hasOwnProperty.call(window.dwMessages, key) ? window.dwMessages[key] : key;
@@ -56,8 +57,8 @@ var Dewawi = {
 	},
 
 	prepareForm: function (form) {
-		if (String(form.method).toUpperCase() !== 'POST' || !this.isApplicationUrl(form.action) || !this.csrfToken()) return;
 		$(form).find('input[name="_csrf"]').remove();
+		if (String(form.getAttribute('method') || 'get').toUpperCase() !== 'POST' || !this.isApplicationUrl(form.getAttribute('action')) || !this.csrfToken()) return;
 		$('<input>', {type: 'hidden', name: '_csrf', value: this.csrfToken(), 'data-autosave': 'false'}).appendTo(form);
 	},
 
@@ -74,6 +75,12 @@ var Dewawi = {
 };
 
 $.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+	// AJAX uses a header; never serialize the generic form token into URLs or external payloads.
+	if (typeof options.data === 'string' && (!options.contentType || /^application\/x-www-form-urlencoded/i.test(options.contentType))) {
+		options.data = options.data.split('&').filter(function (field) { return decodeURIComponent(field.split('=')[0].replace(/\+/g, ' ')) !== '_csrf'; }).join('&');
+	} else if (window.FormData && options.data instanceof FormData) {
+		options.data.delete('_csrf');
+	}
 	if (!/^(GET|HEAD|OPTIONS)$/i.test(options.type || 'GET') && Dewawi.isApplicationUrl(options.url) && Dewawi.csrfToken()) {
 		jqXHR.setRequestHeader('X-DEWAWI-CSRF', Dewawi.csrfToken());
 	}
@@ -81,6 +88,9 @@ $.ajaxPrefilter(function (options, originalOptions, jqXHR) {
 	jqXHR.statusCode({
 		401: function () {
 			Dewawi.handleSessionExpired();
+		},
+		403: function (xhr) {
+			if (xhr.responseJSON && xhr.responseJSON.message === 'MESSAGES_CSRF_FAILED') pushMessages(Dewawi.message('MESSAGES_CSRF_FAILED'), 'danger');
 		}
 	});
 });
@@ -92,9 +102,17 @@ $(document).ready(function(){
 		event.preventDefault();
 		setLocation(this.href, 'POST');
 	});
+	if (Dewawi.csrfToken() && action === 'edit' && Number($('meta[name="dewawi-edit-lock"]').attr('content')) === Number(window.id) && Number(window.id) > 0) {
+		var editLock = lock(id);
+		Dewawi.hasEditLock = !!(editLock && editLock.ok === true);
+		if (!Dewawi.hasEditLock) {
+			$('.edit form :input').not(':hidden').prop('disabled', true);
+			pushMessages(Dewawi.message('MESSAGES_REQUEST_FAILED'), 'danger');
+		}
+	}
 	//Keep alive
 	setInterval(function(){
-		if(action == 'edit' && module !== 'calendar') {
+		if(action == 'edit' && module !== 'calendar' && (!Dewawi.csrfToken() || Dewawi.hasEditLock)) {
 			$.post(baseUrl+'/'+module+'/'+controller+'/keepalive/id/'+id);
 		} else if(action == 'index') {
 			//Keep alive editable elements
@@ -1007,7 +1025,7 @@ window.onbeforeunload = function(e) {
 	}
 
 	//Unlock
-	if(action == 'edit') unlock(id);
+	if(action == 'edit' && (!Dewawi.csrfToken() || Dewawi.hasEditLock)) unlock(id);
 };
 
 //Lock
@@ -1391,7 +1409,7 @@ function collectToolbarData() {
 		var $field = $(this);
 		var name = String($field.attr('name') || '');
 
-		if (!name) {
+		if (!name || name === '_csrf') {
 			return;
 		}
 

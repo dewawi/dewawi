@@ -48,7 +48,8 @@ class Application_Controller_Action_Helper_Access extends Zend_Controller_Action
 			return null;
 		}
 
-		$db->lock($id);
+		if ($request->isPost()) $db->lock($id);
+		elseif ($request->getActionName() === 'edit' && (int)$id > 0) Zend_Registry::set('RequestEditLock', (int)$id);
 
 		if ($isAjax) {
 			return [
@@ -71,6 +72,10 @@ class Application_Controller_Action_Helper_Access extends Zend_Controller_Action
 		}
 
 		$db = $this->resolveDb($db);
+		$row = $db->getById($id);
+		$user = Zend_Registry::get('User');
+		if (!$row || (!empty($row['locked']) && (int)$row['locked'] !== (int)$user['id'])) return ['ok' => false, 'message' => 'locked'];
+		if (!$request->isPost()) return ['ok' => false, 'message' => 'invalid_method'];
 		$db->unlock($id);
 
 		if ($isAjax) {
@@ -84,17 +89,9 @@ class Application_Controller_Action_Helper_Access extends Zend_Controller_Action
 
 	public function keepalive($id, $db = null)
 	{
-		$request = $this->getRequest();
-		$params = $request->getParams();
-
 		$this->disableView();
-
-		$db = $this->resolveDb($db);
-		$db->lock($id);
-
-		return [
-			'ok' => true,
-		];
+		$user = Zend_Registry::get('User');
+		return $this->lock($id, $user['id'], null, null, $db);
 	}
 
 	public function disableView()

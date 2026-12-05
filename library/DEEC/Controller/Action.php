@@ -174,7 +174,8 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 
 		$row = $this->prepareEditRow((array)$row);
 
-		$this->_helper->Access->lock($id, $this->_user['id'], $row['locked'] ?? 0, $row['lockedtime'] ?? null, $db);
+		$lock = $this->_helper->Access->lock($id, $this->_user['id'], $row['locked'] ?? 0, $row['lockedtime'] ?? null, $db);
+		if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 
 		$formData = $this->getEditForm();
 		$form = $formData['form'];

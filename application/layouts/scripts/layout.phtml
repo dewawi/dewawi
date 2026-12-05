@@ -28,6 +28,7 @@ $currentDate = $date->get(Zend_Date::WEEKDAY) . ', '
 	<?php echo $this->headLink(); ?>
 	<?php if (Zend_Registry::isRegistered('RequestCsrfToken')) : ?>
 	<meta name="dewawi-csrf-token" content="<?php echo $this->escape(Zend_Registry::get('RequestCsrfToken')); ?>">
+	<?php if (Zend_Registry::isRegistered('RequestEditLock')): ?><meta name="dewawi-edit-lock" content="<?php echo (int)Zend_Registry::get('RequestEditLock'); ?>"><?php endif; ?>
 	<?php endif; ?>
 
 	<link href="<?php echo $this->baseUrl(); ?>/css/ui.css" media="screen" rel="stylesheet" type="text/css" />
@@ -61,7 +62,7 @@ $currentDate = $date->get(Zend_Date::WEEKDAY) . ', '
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/Leaflet/leaflet.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/Datejs/date.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/simpletreemenu.js"></script>
-	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/global.js"></script>
+	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/global.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/global.js'), 0, 12); ?>"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/contacts.js"></script>
 	<?php if ($this->module === 'contacts' && $this->controller === 'contact'): ?><script src="<?php echo $this->baseUrl(); ?>/js/contacts-map.js"></script><?php endif; ?>
 	<?php if (isset($this->user)): ?><script src="<?php echo $this->baseUrl(); ?>/js/calendar-reminders.js"></script><?php endif; ?>

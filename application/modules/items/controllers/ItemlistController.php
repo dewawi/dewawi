@@ -24,7 +24,8 @@ class Items_ItemlistController extends DEEC_Controller_Action
 		if(false) {
 			$this->_helper->redirector->gotoSimple('view', 'itemlist', null, array('id' => $id));
 		} else {
-			$this->_helper->Access->lock($id, $this->_user['id'], $itemlist['locked'], $itemlist['lockedtime']);
+			$lock = $this->_helper->Access->lock($id, $this->_user['id'], $itemlist['locked'], $itemlist['lockedtime']);
+			if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 
 			$form = new Items_Form_Itemlist();
 			$options = $this->_helper->Options->getOptions($form);

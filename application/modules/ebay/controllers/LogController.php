@@ -137,7 +137,8 @@ class Ebay_LogController extends Zend_Controller_Action
 		if(false) {
 			$this->_helper->redirector->gotoSimple('view', 'item', null, array('id' => $id));
 		} else {
-			$this->_helper->Access->lock($id, $this->_user['id'], $item['locked'], $item['lockedtime']);
+			$lock = $this->_helper->Access->lock($id, $this->_user['id'], $item['locked'], $item['lockedtime']);
+			if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 
 			$form = new Ebay_Form_Item();
 			$options = $this->_helper->Options->getOptions($form);
@@ -254,19 +255,19 @@ class Ebay_LogController extends Zend_Controller_Action
 	public function lockAction()
 	{
 		$id = $this->_getParam('id', 0);
-		$this->_helper->Access->lock($id, $this->_user['id']);
+		return $this->_helper->json($this->_helper->Access->lock($id, $this->_user['id']));
 	}
 
 	public function unlockAction()
 	{
 		$id = $this->_getParam('id', 0);
-		$this->_helper->Access->unlock($id);
+		return $this->_helper->json($this->_helper->Access->unlock($id));
 	}
 
 	public function keepaliveAction()
 	{
 		$id = $this->_getParam('id', 0);
-		$this->_helper->Access->keepalive($id);
+		return $this->_helper->json($this->_helper->Access->keepalive($id));
 	}
 
 	public function validateAction()

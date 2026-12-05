@@ -19,7 +19,7 @@ $exportFilterKey = 'dewawi.exportFilters:' . $this->baseUrl() . ':' . (int)$this
 
 		<div class="dw-export-list">
 			<div class="dw-export-list__item">
-				<a class="dw-button dw-button--primary"
+				<a class="dw-button dw-button--primary" data-method="post"
 					href="<?php echo $this->url([
 						'module' => 'admin',
 						'controller' => 'export',
@@ -36,7 +36,7 @@ $exportFilterKey = 'dewawi.exportFilters:' . $this->baseUrl() . ':' . (int)$this
 			</div>
 
 			<div class="dw-export-list__item">
-				<a class="dw-button dw-button--primary"
+				<a class="dw-button dw-button--primary" data-method="post"
 					href="<?php echo $this->url([
 						'module' => 'admin',
 						'controller' => 'export',
@@ -56,7 +56,7 @@ $exportFilterKey = 'dewawi.exportFilters:' . $this->baseUrl() . ':' . (int)$this
 		<hr class="dw-divider"/>
 
 		<form class="dw-form" data-export-filter-key="<?php echo $this->escape($exportFilterKey . ':gobd'); ?>"
-				method="get"
+				method="post" data-autosave="false"
 				action="<?php echo $this->url([
 					'module' => 'admin',
 					'controller' => 'export',
@@ -127,7 +127,7 @@ $exportFilterKey = 'dewawi.exportFilters:' . $this->baseUrl() . ':' . (int)$this
 		<hr class="dw-divider"/>
 
 		<form class="dw-form" data-export-filter-key="<?php echo $this->escape($exportFilterKey . ':list'); ?>"
-			method="get"
+			method="post" data-autosave="false"
 			action="<?php echo $this->url([
 				'module' => 'admin',
 				'controller' => 'export',

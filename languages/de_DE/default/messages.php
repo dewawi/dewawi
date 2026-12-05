@@ -1,4 +1,5 @@
 <?php return array(
+	'MESSAGES_CSRF_FAILED' => 'Die Sitzung oder der Mandantenkontext hat sich geändert. Bitte sichern Sie nicht gespeicherte Eingaben und laden Sie die Seite neu.',
 	'MESSAGES_CAMPAIGN_LOADING' => 'Übersicht wird aktualisiert …',
 	'MESSAGES_CAMPAIGN_RECIPIENTS_FAILED' => 'Die Empfängerübersicht konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.',
 	'MESSAGES_CAMPAIGN_ERRORS_FAILED' => 'Die Fehlerübersicht konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.',

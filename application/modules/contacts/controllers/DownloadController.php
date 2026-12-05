@@ -126,7 +126,8 @@ class Contacts_DownloadController extends Zend_Controller_Action
 		if(false) {
 			$this->_helper->redirector->gotoSimple('view', 'download', null, array('id' => $id));
 		} else {
-			$this->_helper->Access->lock($id, $this->_user['id'], $download['locked'], $download['lockedtime']);
+			$lock = $this->_helper->Access->lock($id, $this->_user['id'], $download['locked'], $download['lockedtime']);
+			if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 
 			$form = new Contacts_Form_Download();
 			$options = $this->_helper->Options->getOptions($form);
@@ -184,6 +185,21 @@ class Contacts_DownloadController extends Zend_Controller_Action
 			$this->_helper->flashMessenger->getCurrentMessages()
 		);
 		$this->_helper->flashMessenger->clearCurrentMessages();
+	}
+
+	public function lockAction()
+	{
+		return $this->_helper->json($this->_helper->Access->lock((int)$this->_getParam('id', 0), $this->_user['id']));
+	}
+
+	public function unlockAction()
+	{
+		return $this->_helper->json($this->_helper->Access->unlock((int)$this->_getParam('id', 0)));
+	}
+
+	public function keepaliveAction()
+	{
+		return $this->_helper->json($this->_helper->Access->keepalive((int)$this->_getParam('id', 0)));
 	}
 
 	protected function getUploadAdapter()

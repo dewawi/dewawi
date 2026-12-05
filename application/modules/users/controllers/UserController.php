@@ -86,7 +86,8 @@ class Users_UserController extends Zend_Controller_Action
 							echo Zend_Json::encode(['saved' => false, 'message' => 'locked']);
 							return;
 						}
-						$this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+						$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+						if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 						$userDb->updateUser($id, $values);
 					}
 					echo Zend_Json::encode(['saved' => true]);
@@ -99,7 +100,8 @@ class Users_UserController extends Zend_Controller_Action
 				}
 				return;
 			} else {
-				$this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+				$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+				if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 				if($id > 0) {
 					$form->setValues($user);
 					$form->setValue('password', 'xxxxxxxxxx');
@@ -154,7 +156,8 @@ class Users_UserController extends Zend_Controller_Action
 										echo Zend_Json::encode(['saved' => false, 'message' => 'locked']);
 										return;
 									}
-									$this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+									$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+									if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 									$userDb->updateUser($id, array('password' => password_hash($data['passwordnew'], PASSWORD_DEFAULT)));
 									echo Zend_Json::encode(array('saved' => true));
 								} else {
@@ -173,7 +176,8 @@ class Users_UserController extends Zend_Controller_Action
 					echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
 				}
 			} else {
-				$this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+				$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+				if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 				if($id > 0) {
 					$this->view->form = $form;
 					$this->view->activeTab = $activeTab;
@@ -372,19 +376,19 @@ class Users_UserController extends Zend_Controller_Action
 	public function lockAction()
 	{
 		$id = $this->_getParam('id', 0);
-		$this->_helper->Access->lock($id, $this->_user['id']);
+		return $this->_helper->json($this->_helper->Access->lock($id, $this->_user['id']));
 	}
 
 	public function unlockAction()
 	{
 		$id = $this->_getParam('id', 0);
-		$this->_helper->Access->unlock($id);
+		return $this->_helper->json($this->_helper->Access->unlock($id));
 	}
 
 	public function keepaliveAction()
 	{
 		$id = $this->_getParam('id', 0);
-		$this->_helper->Access->keepalive($id);
+		return $this->_helper->json($this->_helper->Access->keepalive($id));
 	}
 
 	public function validateAction()

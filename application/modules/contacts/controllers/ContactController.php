@@ -383,7 +383,8 @@ class Contacts_ContactController extends DEEC_Controller_Action
 			return $this->_helper->redirector->gotoSimple('index', 'contact');
 		}
 
-		$this->_helper->Access->lock($id, $this->_user['id'], $contact['locked'] ?? 0, $contact['lockedtime'] ?? null);
+		$lock = $this->_helper->Access->lock($id, $this->_user['id'], $contact['locked'] ?? 0, $contact['lockedtime'] ?? null);
+		if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 
 		if ($request->isPost()) {
 			if ($isAjax) {

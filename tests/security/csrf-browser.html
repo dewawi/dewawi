@@ -1,15 +1,18 @@
 <!DOCTYPE html>
-<html><head><meta name="dewawi-csrf-token" content="fixture-token"></head><body>
+<html><head><meta name="dewawi-csrf-token" content="fixture-token">__LOCK_META__</head><body>
 <pre id="result">RUNNING</pre>
-<form id="native" method="post" action="/erp/contacts/contact/edit/id/1"><input name="title" value="Fixture"></form>
+<div class="edit"><form id="native" method="post" action="/erp/contacts/contact/edit/id/1"><input name="title" value="Fixture"></form></div>
 <form id="outside" method="post" action="https://example.invalid/collect"></form>
 <form id="otherapp" method="post" action="/elsewhere/edit"></form>
 <form id="read" method="get" action="/erp/contacts/contact/search"></form>
+<div class="dw-toolbar"><input type="hidden" name="_csrf" value="fixture-token"><input name="keyword" value="Fixture"></div>
 <script src="__ROOT__/library/jQuery/jquery-1.12.4.min.js"></script>
 <script>
-var baseUrl='/erp', module='contacts', controller='contact', action='fixture', language='de-DE', id=1;
+var baseUrl='/erp', module='__MODULE__', controller='__CONTROLLER__', action='edit', language='de-DE', id=1;
 var autosize=function(){}, editorSettings={};
 $.fn.datepicker=function(){return this;}; $.fn.formatCurrency=function(){return this;};
+var fixtureLockRequired=__LOCK_REQUIRED__, fixtureLockAllowed=__LOCK_ALLOWED__, fixtureLockClaims=0;
+$.ajaxTransport('+*',function(options){if(!/\/lock\/id\//.test(options.url))return;return {send:function(headers,done){fixtureLockClaims++;done(200,'OK',{text:JSON.stringify({ok:fixtureLockAllowed})},'Content-Type: application/json');},abort:function(){}};});
 </script>
 <script src="__ROOT__/js/global.js"></script>
 <script>
@@ -18,11 +21,15 @@ $(function(){
     function check(value,message){if(!value)throw Error(message);checks++;}
     $.ajaxTransport('+*',function(options){return {send:function(headers,done){captured.push({url:options.url,headers:headers,data:options.data});done(options.url.indexOf('/expired')!==-1?401:200,'OK',{text:'{}'},'Content-Type: application/json');},abort:function(){}};});
     try {
+        check(fixtureLockClaims===(fixtureLockRequired?1:0),'Initial lock reached a form without locking or was omitted');
+        check(Dewawi.hasEditLock===(fixtureLockRequired&&fixtureLockAllowed),'Claim status is incorrect');
+        check($('#native [name="title"]').prop('disabled')===(fixtureLockRequired&&!fixtureLockAllowed),'Lock-free settings or denied edits have incorrect controls');
         ['native','outside','otherapp','read'].forEach(function(name){Dewawi.prepareForm(document.getElementById(name));});
         check($('#native [name="_csrf"]').val()==='fixture-token','Native POST token missing');
         check(!$('#outside [name="_csrf"],#otherapp [name="_csrf"],#read [name="_csrf"]').length,'Token leaked outside the application or into GET');
         Dewawi.prepareForm(document.getElementById('native'));
         check($('#native [name="_csrf"]').length===1,'Parallel form preparation duplicated a token');
+        check(!('_csrf' in collectToolbarData()) && collectToolbarData().keyword==='Fixture','Security metadata entered filters or export parameters');
         var methods=['POST','GET','HEAD'];
         methods.forEach(function(type){$.ajax({url:'/erp/save',type:type,data:{title:'Fixture'}});});
         $.ajax({url:'https://example.invalid/collect',type:'POST'});
@@ -45,6 +52,15 @@ $(function(){
         check(expired===1,'401 handling was lost');
         $.ajax({url:'/erp/expired',type:'POST',dewawiBackground:true});
         check(expired===1,'Background session handling changed');
+        $('#native').attr('action','https://example.invalid/collect'); Dewawi.prepareForm(document.getElementById('native'));
+        check(!$('#native [name="_csrf"]').length,'Changed form action leaked a token');
+        captured=[];
+        $.ajax({url:'https://example.invalid/collect',type:'POST',data:'title=Fixture&_csrf=fixture-token'});
+        $.ajax({url:'/erp/search',type:'GET',data:'_csrf=fixture-token&title=Fixture'});
+        var upload=new FormData();upload.append('_csrf','fixture-token');upload.append('file','Fixture');
+        $.ajax({url:'https://example.invalid/collect',type:'POST',data:upload,processData:false,contentType:false});
+        check(captured[0].data==='title=Fixture' && !/_csrf/.test(captured[1].url),'Generic form metadata leaked through AJAX');
+        check(!captured[2].data.has('_csrf') && captured[2].data.get('file')==='Fixture','Multipart metadata leaked or file removed');
         document.getElementById('result').textContent='PASS: '+checks+' CSRF header, form, JSON/multipart, navigation, URL and session checks';
     } catch(error) { document.getElementById('result').textContent='FAIL: '+error.stack; }
 });

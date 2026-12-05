@@ -1,4 +1,5 @@
 <?php return array(
+	'MESSAGES_CSRF_FAILED' => 'The session or tenant context has changed. Please preserve unsaved input and reload the page.',
 	'MESSAGES_CAMPAIGN_LOADING' => 'Updating overview …',
 	'MESSAGES_CAMPAIGN_RECIPIENTS_FAILED' => 'The recipient overview could not be refreshed. Please try again.',
 	'MESSAGES_CAMPAIGN_ERRORS_FAILED' => 'The error overview could not be refreshed. Please try again.',

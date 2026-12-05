@@ -38,7 +38,8 @@ class Items_OptionController extends DEEC_Controller_Action
 		if(false) {
 			$this->_helper->redirector->gotoSimple('view', 'item', null, array('id' => $id));
 		} else {
-			$this->_helper->Access->lock($id, $this->_user['id'], $item['locked'], $item['lockedtime']);
+			$lock = $this->_helper->Access->lock($id, $this->_user['id'], $item['locked'], $item['lockedtime']);
+			if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 
 			$form = new Items_Form_Item();
 			$options = $this->_helper->Options->getOptions($form);

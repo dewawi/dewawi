@@ -211,10 +211,12 @@ with tempfile.TemporaryDirectory(prefix="dewawi-configuration-http-") as temp:
             shutil.copyfile(original, target)
     (site / "js/filemanager.js").write_bytes((root / "js/filemanager.js").read_bytes())
     (site / "browser-test.html").write_text('''<!DOCTYPE html><html><body>
-<form id="fileupload" method="post"></form><form id="download" method="post"></form><pre id="result">WAIT</pre>
+<form id="fileupload" method="post" action="library/FileManager/upload.php"></form><form id="download" method="post" action="library/FileManager/force_download.php"></form>
+<form id="external" method="post" action="https://example.invalid/upload.php"></form><form id="otherapp" method="post" action="elsewhere/upload.php"></form><pre id="result">WAIT</pre>
 <script src="library/jQuery/jquery-1.12.4.min.js"></script>
 <script>jQuery(function () { jQuery('#fileupload').on('fileuploadsubmit', function (event, data) { data.formData = data.asArray ? [{name: 'fldr', value: 'uploads/7/0/7/'}] : { fldr: 'uploads/7/0/7/' }; }); });
-window.dewawiFileManagerToken = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';</script>
+window.dewawiFileManagerToken = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+window.dewawiFileManagerBase = new URL('library/FileManager/', location.href).href;</script>
 <script src="js/filemanager.js"></script><script>
 jQuery(function () {
     var data = {};
@@ -223,6 +225,15 @@ jQuery(function () {
         jQuery('#result').text('FAIL: form or iframe upload token missing'); return;
     }
     var $upload = jQuery('#fileupload');
+    if (jQuery('#external input,#otherapp input').length) { jQuery('#result').text('FAIL: manager token leaked to another destination'); return; }
+    var externalData = {url: 'https://example.invalid/upload.php'};
+    if ($upload.triggerHandler('fileuploadsubmit', [externalData]) !== false || externalData.formData.csrf_token) { jQuery('#result').text('FAIL: external upload received a manager token'); return; }
+    var probes = [];
+    jQuery.ajaxTransport('+*', function(options) { if (!options.managerProbe) return; return {send:function(headers,done){probes.push({headers:headers,data:options.data,url:options.url});done(200,'OK',{text:'{}'},'Content-Type: application/json');},abort:function(){}}; });
+    jQuery.ajax({type:'POST',url:'https://example.invalid/upload.php',data:{csrf_token:window.dewawiFileManagerToken,name:'Fixture'},managerProbe:true});
+    jQuery.ajax({type:'POST',url:'elsewhere/upload.php',data:{csrf_token:window.dewawiFileManagerToken,name:'Fixture'},managerProbe:true});
+    jQuery.ajax({type:'GET',url:'library/FileManager/dialog.php',data:{csrf_token:window.dewawiFileManagerToken,name:'Fixture'},managerProbe:true});
+    if (probes.length !== 3 || probes.some(function(p,i){return (i<2 && p.headers['X-CSRF-Token']) || /csrf_token/.test(String(p.data)) || /csrf_token/.test(p.url);})) { jQuery('#result').text('FAIL: manager token leaked in a URL or outside its manager'); return; }
     var arrayData = {asArray: true};
     $upload.trigger('fileuploadsubmit', [arrayData]);
     if (arrayData.formData.length !== 2 || arrayData.formData[0].value !== 'uploads/7/0/7/' || arrayData.formData[1].name !== 'csrf_token' || arrayData.formData[1].value !== window.dewawiFileManagerToken) {

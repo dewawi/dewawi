@@ -13,6 +13,9 @@ $locale = $argv[2];
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 spl_autoload_register(static function($class) { if ($file = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $file; });
 require $root . '/application/views/helpers/Messages.php';
+require $root . '/application/plugins/Csrf.php';
+Zend_Registry::set('RequestCsrfToken', str_repeat('a', 64));
+ob_start();
 class GobdViewFixture extends Zend_View {
     public array $texts = [];
     public function translate($key) { return $this->texts[$key] ?? $key; }
@@ -34,12 +37,17 @@ $view->messages = match ($argv[3] ?? '') {
 };
 $view->exports = new class { public function render() { return '<table><tr><td>Fixture export list</td></tr></table>'; } };
 $view->setScriptPath($root . '/application/modules/admin/views/scripts');
-echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="file://' . $root . '/css/ui.css"></head><body>';
+echo '<!doctype html><html><head><meta charset="utf-8"><meta name="dewawi-csrf-token" content="'.str_repeat('a', 64).'"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="file://' . $root . '/css/ui.css"></head><body>';
 echo '<div id="content">';
 echo $view->render('export/index.phtml');
 echo '</div><script src="file://' . $root . '/library/jQuery/jquery-1.12.4.min.js"></script><script src="file://' . $root . '/library/jQuery/jquery.cookie.js"></script>';
 echo '<script>var language = "en", module = "admin", controller = "export", action = "index", baseUrl = "/fixture", id = 0, cookiePath = "/fixture"; var fixtureErrors = []; window.addEventListener("error", function(e) { fixtureErrors.push(e.message); }); $.fn.datepicker = function() { return this; }; function autosize() {}</script>';
 echo '<script src="file://' . $root . '/js/global.js"></script>';
+$response = (new Zend_Controller_Response_Http())->setBody(ob_get_clean());
+$request = new Zend_Controller_Request_Http('http://fixture.invalid/fixture/admin/export/index');
+$request->setBaseUrl('/fixture')->setModuleName('admin')->setControllerName('export')->setActionName('index');
+(new Application_Plugin_Csrf())->setRequest($request)->setResponse($response)->dispatchLoopShutdown();
+echo $response->getBody();
 '''
 script = r'''
 <pre id="result"></pre><script>
@@ -116,7 +124,9 @@ with tempfile.TemporaryDirectory(prefix='dewawi-gobd-ui-') as directory:
                 browser.navigate(url)
                 check_js("""
                     check(!document.body.textContent.includes('ADMIN_'), 'Export text is untranslated');
-                    check(g.method === 'get' && l.method === 'get', 'Native GET export changed');
+                    check(g.method === 'post' && l.method === 'post', 'Persistent export creation is not POST');
+                    check(g.querySelector('[name="_csrf"]').value.length === 64 && l.querySelector('[name="_csrf"]').value.length === 64, 'Native export CSRF fields missing');
+                    check([...document.querySelectorAll('.dw-export-list a')].every(a => a.dataset.method === 'post'), 'CSV/SQL creation links bypass POST');
                     check([...document.querySelectorAll('.dw-export-list a')].map(a => new URL(a.href).searchParams.get('type')).join() === 'csv,sql', 'CSV/SQL routes changed');
                     check(g.querySelector('[type=reset]') && l.querySelector('[type=reset]'), 'Reset action missing');
                     g.elements.from.value = '2019-01-01'; g.elements.to.value = '2021-12-31'; g.elements.include_documents.checked = true;
