@@ -113,3 +113,6 @@ library/MediaManager/dialog.php	398	"<script src=""js/jquery.fileupload-audio.js
 library/MediaManager/dialog.php	400	"<script src=""js/jquery.fileupload-video.js""></script>"
 library/MediaManager/dialog.php	402	"<script src=""js/jquery.fileupload-validate.js""></script>"
 library/MediaManager/dialog.php	404	"<script src=""js/jquery.fileupload-ui.js""></script>"
+library/Zend/Version.php	35	Phase 1, 2026-12-05: backend ZF1 Future 1.28.0; original frontend include inventory above unchanged
+library/PHPMailer/PHPMailer.php	782	Phase 1, 2026-12-05: backend PHPMailer 7.4.1; direct loader below
+library/DEEC/Email.php	118	require_once(BASE_PATH.'/library/PHPMailer/PHPMailer.php'); central SMTP/suppression path unchanged

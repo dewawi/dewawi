@@ -858,5 +858,2498 @@
     "initial": "02427c7f",
     "own_fix": "f6a932f6",
     "concurrent_unrelated_work": "9a4be649"
+  },
+  "phase1": {
+    "baseline_head": "69526ad0",
+    "verified_head": "f96e36d1c395129fe1fb68fd008caecb151b0134",
+    "application_deec_javascript_schema_composer_unchanged": true,
+    "versions": {
+      "zend": {
+        "before": "1.23.5",
+        "after": "1.28.0"
+      },
+      "phpmailer": {
+        "before": "6.12.0",
+        "after": "7.4.1"
+      },
+      "application": "1.1.8"
+    },
+    "commits": [
+      {
+        "hash": "1715b1cb",
+        "message": "update zf1 future to 1.28.0"
+      },
+      {
+        "hash": "26615c4e",
+        "message": "update phpmailer to 7.4.1"
+      },
+      {
+        "hash": "2cc4abdb",
+        "message": "repair notification regression fixtures"
+      },
+      {
+        "hash": "f36ce010",
+        "message": "complete locale document regression fixtures"
+      },
+      {
+        "hash": "f96e36d1",
+        "message": "complete contact csv export fixture"
+      }
+    ],
+    "sources": [
+      {
+        "name": "zend-old",
+        "repository": "Shardj/zf1-future",
+        "tag": "release-1.23.5",
+        "archive_url": "https://codeload.github.com/Shardj/zf1-future/tar.gz/refs/tags/release-1.23.5",
+        "sha256": "1df13d18d71413abb57cf1840356c2422cfb7ef4276aefed2a2984851dc4212d"
+      },
+      {
+        "name": "zend-new",
+        "repository": "Shardj/zf1-future",
+        "tag": "release-1.28.0",
+        "archive_url": "https://codeload.github.com/Shardj/zf1-future/tar.gz/refs/tags/release-1.28.0",
+        "sha256": "af9649996cb475b3532a3deb12977cd9d1f34c64a6e97ec2b90c0c15a242c38b"
+      },
+      {
+        "name": "mail-old",
+        "repository": "PHPMailer/PHPMailer",
+        "tag": "v6.12.0",
+        "archive_url": "https://codeload.github.com/PHPMailer/PHPMailer/tar.gz/refs/tags/v6.12.0",
+        "sha256": "98d870b51f4a286a6c6cf149ffe2edf58b4a1dc46c85daf371d95085ba3bf36a"
+      },
+      {
+        "name": "mail-target",
+        "repository": "PHPMailer/PHPMailer",
+        "tag": "v7.4.1",
+        "archive_url": "https://codeload.github.com/PHPMailer/PHPMailer/tar.gz/refs/tags/v7.4.1",
+        "sha256": "f2bf4183e8ad0b6f09ce86918de582dd066c6e02de69be39dfb95646485c6cd8"
+      }
+    ],
+    "zend_verification": {
+      "files": 3398,
+      "exact_copy": true,
+      "removed_files": [
+        "Amf/Adobe/Auth.php",
+        "Amf/Adobe/DbInspector.php",
+        "Amf/Adobe/Introspector.php",
+        "Amf/Auth/Abstract.php",
+        "Amf/Constants.php",
+        "Amf/Exception.php",
+        "Amf/Parse/Amf0/Deserializer.php",
+        "Amf/Parse/Amf0/Serializer.php",
+        "Amf/Parse/Amf3/Deserializer.php",
+        "Amf/Parse/Amf3/Serializer.php",
+        "Amf/Parse/Deserializer.php",
+        "Amf/Parse/InputStream.php",
+        "Amf/Parse/OutputStream.php",
+        "Amf/Parse/Resource/MysqlResult.php",
+        "Amf/Parse/Resource/MysqliResult.php",
+        "Amf/Parse/Resource/Stream.php",
+        "Amf/Parse/Serializer.php",
+        "Amf/Parse/TypeLoader.php",
+        "Amf/Request.php",
+        "Amf/Request/Http.php",
+        "Amf/Response.php",
+        "Amf/Response/Http.php",
+        "Amf/Server.php",
+        "Amf/Server/Exception.php",
+        "Amf/Util/BinaryStream.php",
+        "Amf/Value/ByteArray.php",
+        "Amf/Value/MessageBody.php",
+        "Amf/Value/MessageHeader.php",
+        "Amf/Value/Messaging/AbstractMessage.php",
+        "Amf/Value/Messaging/AcknowledgeMessage.php",
+        "Amf/Value/Messaging/ArrayCollection.php",
+        "Amf/Value/Messaging/AsyncMessage.php",
+        "Amf/Value/Messaging/CommandMessage.php",
+        "Amf/Value/Messaging/ErrorMessage.php",
+        "Amf/Value/Messaging/RemotingMessage.php",
+        "Amf/Value/TraitsInfo.php",
+        "Application/Resource/UserAgent.php",
+        "Cache/Backend/Xcache.php",
+        "Cache/Backend/ZendPlatform.php",
+        "Captcha/ReCaptcha.php",
+        "Form/Decorator/Captcha/ReCaptcha.php",
+        "Http/UserAgent/Features/Adapter/TeraWurfl.php",
+        "Mobile/Push/Gcm.php",
+        "Mobile/Push/Message/Gcm.php",
+        "Mobile/Push/Response/Gcm.php",
+        "Queue/Adapter/Memcacheq.php",
+        "Queue/Adapter/PlatformJobQueue.php",
+        "Queue/Message/PlatformJob.php",
+        "Serializer/Adapter/Amf0.php",
+        "Serializer/Adapter/Amf3.php",
+        "Serializer/Adapter/Wddx.php",
+        "Service/Audioscrobbler.php",
+        "Service/Delicious.php",
+        "Service/Delicious/Exception.php",
+        "Service/Delicious/Post.php",
+        "Service/Delicious/PostList.php",
+        "Service/Delicious/SimplePost.php",
+        "Service/ReCaptcha.php",
+        "Service/ReCaptcha/Exception.php",
+        "Service/ReCaptcha/MailHide.php",
+        "Service/ReCaptcha/MailHide/Exception.php",
+        "Service/ReCaptcha/Response.php",
+        "Service/Yahoo.php",
+        "Service/Yahoo/Image.php",
+        "Service/Yahoo/ImageResult.php",
+        "Service/Yahoo/ImageResultSet.php",
+        "Service/Yahoo/InlinkDataResult.php",
+        "Service/Yahoo/InlinkDataResultSet.php",
+        "Service/Yahoo/LocalResult.php",
+        "Service/Yahoo/LocalResultSet.php",
+        "Service/Yahoo/NewsResult.php",
+        "Service/Yahoo/NewsResultSet.php",
+        "Service/Yahoo/PageDataResult.php",
+        "Service/Yahoo/PageDataResultSet.php",
+        "Service/Yahoo/Result.php",
+        "Service/Yahoo/ResultSet.php",
+        "Service/Yahoo/VideoResult.php",
+        "Service/Yahoo/VideoResultSet.php",
+        "Service/Yahoo/WebResult.php",
+        "Service/Yahoo/WebResultSet.php"
+      ],
+      "references": "",
+      "tree_sha256": "47dc199ceda07a978c4a973d1427a454826d251468e27e71f28ae343f1b6ed76"
+    },
+    "mail_verification": {
+      "exact_copy": true,
+      "files": {
+        "DSNConfigurator.php": "e2d9e86f988df127498fdac77ff88c2b5b33667d99863637a598395cc00506fb",
+        "POP3.php": "a62e5ad02d6e1237081af646f575251c1b1124beeb736c6d11ca00eaf3a2c1e5",
+        "OAuthTokenProvider.php": "f2318ea1b2841b2481b636e205c281a733f9de944a71ae403e0b59fa71219572",
+        "PHPMailer.php": "866479abae77a7f37372adad4f9b2cce24b406bc983ce8d4f5af12ee7680ef8d",
+        "SMTP.php": "85e9734d716e68e74221a5915c3ff9af272db6967acd287f6b07f4b272a549dd",
+        "OAuth.php": "704e1dc24a310b0548bf820ca5137ac92325134551dde2f2d737b5ab2658d5b0",
+        "Exception.php": "22ab858ae438d98f58f41f38ad2191d1b0d59570aebea0463a7948cfae1021b7"
+      }
+    },
+    "zend_installed": {
+      "files": 3399,
+      "tree_sha256": "55f266f1da4eced57841f40acc975f6f06cab95166a07ff686a80ca7eff3bd13",
+      "license_sha256": "ec23fc793e0472d7b34129069b71acb3efbfa3700c2317c7819657b30ba52e29"
+    },
+    "mail_installed": {
+      "files": 8,
+      "tree_sha256": "ae94cc8249c3ddb5fc456cf56cdabdc05c54bdf9ce10770ad1ec823569443cf2",
+      "license_sha256": "a1a33180d02960ab1c5de36cf20b1a2f0fe9888d83826ad263da5db52f1b183b"
+    },
+    "zend_old_local_delta": {
+      "local_files": 3015,
+      "upstream_files": 3015,
+      "changed": [
+        "Cache/Backend/Static.php",
+        "Cache/Core.php",
+        "Cache/Manager.php",
+        "Controller/Action.php",
+        "Controller/Action/Helper/ActionStack.php",
+        "Controller/Action/Helper/Cache.php",
+        "Controller/Action/Helper/FlashMessenger.php",
+        "Controller/Action/HelperBroker/PriorityStack.php",
+        "Controller/Dispatcher/Abstract.php",
+        "Controller/Dispatcher/Standard.php",
+        "Controller/Front.php",
+        "Controller/Plugin/Abstract.php",
+        "Controller/Plugin/ActionStack.php",
+        "Controller/Plugin/Broker.php",
+        "Controller/Plugin/ErrorHandler.php",
+        "Controller/Request/Abstract.php",
+        "Controller/Request/Http.php",
+        "Controller/Response/Abstract.php",
+        "Controller/Router/Abstract.php",
+        "Controller/Router/Rewrite.php",
+        "Controller/Router/Route/Chain.php",
+        "Controller/Router/Route/Module.php",
+        "Db/Adapter/Abstract.php",
+        "Db/Adapter/Db2.php",
+        "Db/Adapter/Oracle.php",
+        "Db/Adapter/Pdo/Abstract.php",
+        "Db/Adapter/Pdo/Mysql.php",
+        "Db/Statement/Oracle.php",
+        "Db/Table/Abstract.php",
+        "Db/Table/Definition.php",
+        "Db/Table/Row/Abstract.php",
+        "Http/Client/Adapter/Socket.php",
+        "Http/Header/SetCookie.php",
+        "Json/Server.php",
+        "Json/Server/Error.php",
+        "Json/Server/Request.php",
+        "Json/Server/Response.php",
+        "Json/Server/Smd.php",
+        "Json/Server/Smd/Service.php",
+        "Locale.php",
+        "Locale/Data.php",
+        "Locale/Math/PhpMath.php",
+        "Session.php",
+        "Session/SaveHandler/DbTable.php",
+        "Session/SaveHandler/Interface.php",
+        "View/Helper/ServerUrl.php"
+      ],
+      "local_only": [],
+      "upstream_only": []
+    },
+    "removed_reference_scan": {
+      "direct_class_names": 0,
+      "indirect_configuration_or_loader_usage": 0,
+      "scope": [
+        "application",
+        "library/DEEC",
+        "install",
+        "languages",
+        "js"
+      ],
+      "removed_count": 80
+    },
+    "date": "2026-12-05",
+    "scope": "ZF1 Future and PHPMailer update, compatibility and regression fixtures; no application/schema changes",
+    "runtime": {
+      "php83": "8.3.6",
+      "php82": "8.2.36",
+      "php82_distribution": "isolated official Debian packages extracted under /tmp; host packages unchanged",
+      "php82_package_sources": [
+        {
+          "Package": "php8.2-cli",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-cli_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "a9a57edd7ea11c1e702e2b189c3f2427df8e0d5f3c00e380def5283f2c150b7c"
+        },
+        {
+          "Package": "php8.2-common",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-common_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "605d2e226045c58158722332806f5e87d66d6a2220b23c7158133c1b1c118ae2"
+        },
+        {
+          "Package": "php8.2-curl",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-curl_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "970bd4265e662299f16514316fa3718eee813691cf207f12fe48137b75c0ea1d"
+        },
+        {
+          "Package": "php8.2-gd",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-gd_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "edb49fe233037d746f23ccd9d0bc8a4060a50e96152a0529dfcb364c6a595a2c"
+        },
+        {
+          "Package": "php8.2-intl",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-intl_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "894852b3552b8597be6a586506ebf1c186d576f650541c67cb55ccf561c03892"
+        },
+        {
+          "Package": "php8.2-mbstring",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-mbstring_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "e1459c974514df81c46453e0059e1b210cb2b86423992488c0a1111ecc750e5c"
+        },
+        {
+          "Package": "php8.2-mysql",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-mysql_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "118d322e47320492e44f45759bbea92393f4bff6d1e1a6613f4a53493ca2d716"
+        },
+        {
+          "Package": "php8.2-xml",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-xml_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "d15dac399d8dabb8ef323c0f12c2890e6ecf1b5efd803d02d7585fba640a3bba"
+        },
+        {
+          "Package": "php8.2-zip",
+          "Version": "8.2.36-1~deb12u1",
+          "Filename": "pool/updates/main/p/php8.2/php8.2-zip_8.2.36-1~deb12u1_amd64.deb",
+          "SHA256": "585b56a530618c3227b8db1b91448b1ec73e407cb55f09706deb98d247335f14"
+        },
+        {
+          "Package": "libicu72",
+          "Version": "72.1-3+deb12u1",
+          "Filename": "pool/main/i/icu/libicu72_72.1-3+deb12u1_amd64.deb",
+          "SHA256": "f7f6f99c6d7b025914df2447fc93e11d22c44c0c8bdd8b6f36691c9e7ddcef88"
+        }
+      ],
+      "http": "PHP built-in server on both runtimes; fixed Apache module tests use PHP 8.3"
+    },
+    "baseline83": [
+      {
+        "command": [
+          "php",
+          "tests/security/permissions.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/baseline/permissions.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/tenant-access.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/baseline/tenant-access.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/client-switch.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/baseline/client-switch.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/bootstrap-auth.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/baseline/bootstrap-auth.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/form-input-validation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.03,
+        "log": "/tmp/dewawi-phase1/baseline/form-input-validation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/notifications.php"
+        ],
+        "exit": 255,
+        "seconds": 0.03,
+        "log": "/tmp/dewawi-phase1/baseline/notifications.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/list-ordering.php"
+        ],
+        "exit": 255,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/baseline/list-ordering.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/document-edits.php"
+        ],
+        "exit": 0,
+        "seconds": 0.32,
+        "log": "/tmp/dewawi-phase1/baseline/document-edits.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/attachments.php"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/baseline/attachments.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/smtp-routing.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/baseline/smtp-routing.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/quote-email.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/baseline/quote-email.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/user-profile.php"
+        ],
+        "exit": 0,
+        "seconds": 0.92,
+        "log": "/tmp/dewawi-phase1/baseline/user-profile.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/profile-save.php"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/baseline/profile-save.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/cms-structure.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/baseline/cms-structure.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/legacy-content.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/baseline/legacy-content.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/technical-baseline.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/baseline/technical-baseline.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/search.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/baseline/search.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/calculation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.52,
+        "log": "/tmp/dewawi-phase1/baseline/calculation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/e-invoice.php"
+        ],
+        "exit": 0,
+        "seconds": 0.47,
+        "log": "/tmp/dewawi-phase1/baseline/e-invoice.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/lifecycle.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/baseline/lifecycle.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf.php"
+        ],
+        "exit": 0,
+        "seconds": 0.22,
+        "log": "/tmp/dewawi-phase1/baseline/pdf.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf-totals.php"
+        ],
+        "exit": 0,
+        "seconds": 0.22,
+        "log": "/tmp/dewawi-phase1/baseline/pdf-totals.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/position-read.php"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/baseline/position-read.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/items/product-excel-parser.php"
+        ],
+        "exit": 0,
+        "seconds": 0.87,
+        "log": "/tmp/dewawi-phase1/baseline/product-excel-parser.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/ui/buttons.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/baseline/buttons.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/session-http.py"
+        ],
+        "exit": 0,
+        "seconds": 0.22,
+        "log": "/tmp/dewawi-phase1/baseline/session-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/configuration-http.py"
+        ],
+        "exit": 0,
+        "seconds": 20.19,
+        "log": "/tmp/dewawi-phase1/baseline/configuration-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/attachment-http.py"
+        ],
+        "exit": 0,
+        "seconds": 3.48,
+        "log": "/tmp/dewawi-phase1/baseline/attachment-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/tenant-access-http.py"
+        ],
+        "exit": 0,
+        "seconds": 1.17,
+        "log": "/tmp/dewawi-phase1/baseline/tenant-access-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/admin/update-worker.py",
+          "--configuration-only"
+        ],
+        "exit": 0,
+        "seconds": 11.72,
+        "log": "/tmp/dewawi-phase1/baseline/update-worker.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/shop-checkout-db.py"
+        ],
+        "exit": 0,
+        "seconds": 111.21,
+        "log": "/tmp/dewawi-phase1/baseline/shop-checkout-db.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/email-suppression.py"
+        ],
+        "exit": 0,
+        "seconds": 17.24,
+        "log": "/tmp/dewawi-phase1/baseline/email-suppression.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/notifications.py"
+        ],
+        "exit": 1,
+        "seconds": 17.52,
+        "log": "/tmp/dewawi-phase1/baseline/notifications.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/button-page-integration.py",
+          "--output",
+          "/tmp/dewawi-phase1/baseline/pages"
+        ],
+        "exit": 0,
+        "seconds": 108.8,
+        "log": "/tmp/dewawi-phase1/baseline/button-page-integration.log"
+      }
+    ],
+    "baseline82": [
+      {
+        "command": [
+          "php",
+          "tests/security/form-input-validation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.03,
+        "log": "/tmp/dewawi-phase1/baseline82/php-form-input-validation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/smtp-routing.php"
+        ],
+        "exit": 0,
+        "seconds": 0.03,
+        "log": "/tmp/dewawi-phase1/baseline82/php-smtp-routing.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/calculation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.82,
+        "log": "/tmp/dewawi-phase1/baseline82/php-calculation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf.php"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/baseline82/php-pdf.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/items/product-excel-parser.php"
+        ],
+        "exit": 0,
+        "seconds": 1.52,
+        "log": "/tmp/dewawi-phase1/baseline82/php-product-excel-parser.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/session-http.py"
+        ],
+        "exit": 0,
+        "seconds": 0.42,
+        "log": "/tmp/dewawi-phase1/baseline82/python3-session-http.log"
+      }
+    ],
+    "zend_intermediate": [
+      {
+        "command": [
+          "php",
+          "tests/security/permissions.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/zend/php-permissions.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/tenant-access.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/zend/php-tenant-access.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/client-switch.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/zend/php-client-switch.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/bootstrap-auth.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/zend/php-bootstrap-auth.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/form-input-validation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.04,
+        "log": "/tmp/dewawi-phase1/zend/php-form-input-validation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/notifications.php"
+        ],
+        "exit": 255,
+        "seconds": 0.03,
+        "log": "/tmp/dewawi-phase1/zend/php-notifications.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/list-ordering.php"
+        ],
+        "exit": 255,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/zend/php-list-ordering.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/document-edits.php"
+        ],
+        "exit": 0,
+        "seconds": 0.21,
+        "log": "/tmp/dewawi-phase1/zend/php-document-edits.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/attachments.php"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/zend/php-attachments.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/smtp-routing.php"
+        ],
+        "exit": 0,
+        "seconds": 0.03,
+        "log": "/tmp/dewawi-phase1/zend/php-smtp-routing.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/quote-email.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/zend/php-quote-email.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/user-profile.php"
+        ],
+        "exit": 0,
+        "seconds": 1.32,
+        "log": "/tmp/dewawi-phase1/zend/php-user-profile.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/profile-save.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/zend/php-profile-save.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/cms-structure.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/zend/php-cms-structure.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/legacy-content.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/zend/php-legacy-content.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/technical-baseline.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/zend/php-technical-baseline.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/search.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/zend/php-search.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/calculation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.47,
+        "log": "/tmp/dewawi-phase1/zend/php-calculation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/e-invoice.php"
+        ],
+        "exit": 0,
+        "seconds": 0.42,
+        "log": "/tmp/dewawi-phase1/zend/php-e-invoice.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/lifecycle.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/zend/php-lifecycle.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf.php"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/zend/php-pdf.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf-totals.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/zend/php-pdf-totals.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/position-read.php"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/zend/php-position-read.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/items/product-excel-parser.php"
+        ],
+        "exit": 0,
+        "seconds": 0.92,
+        "log": "/tmp/dewawi-phase1/zend/php-product-excel-parser.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/ui/buttons.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/zend/php-buttons.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/session-http.py"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/zend/python3-session-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/configuration-http.py"
+        ],
+        "exit": 0,
+        "seconds": 12.0,
+        "log": "/tmp/dewawi-phase1/zend/python3-configuration-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/attachment-http.py"
+        ],
+        "exit": 0,
+        "seconds": 3.43,
+        "log": "/tmp/dewawi-phase1/zend/python3-attachment-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/tenant-access-http.py"
+        ],
+        "exit": 0,
+        "seconds": 1.17,
+        "log": "/tmp/dewawi-phase1/zend/python3-tenant-access-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/admin/update-worker.py",
+          "--configuration-only"
+        ],
+        "exit": 0,
+        "seconds": 7.53,
+        "log": "/tmp/dewawi-phase1/zend/python3-update-worker.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/shop-checkout-db.py"
+        ],
+        "exit": 0,
+        "seconds": 76.96,
+        "log": "/tmp/dewawi-phase1/zend/python3-shop-checkout-db.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/email-suppression.py"
+        ],
+        "exit": 0,
+        "seconds": 12.37,
+        "log": "/tmp/dewawi-phase1/zend/python3-email-suppression.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/notifications.py"
+        ],
+        "exit": 1,
+        "seconds": 13.84,
+        "log": "/tmp/dewawi-phase1/zend/python3-notifications.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/button-page-integration.py",
+          "--output",
+          "/tmp/dewawi-phase1/zend/pages"
+        ],
+        "exit": 0,
+        "seconds": 87.83,
+        "log": "/tmp/dewawi-phase1/zend/python3-button-page-integration.log"
+      }
+    ],
+    "final83": [
+      {
+        "command": [
+          "php",
+          "tests/security/permissions.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/final83/php-permissions.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/tenant-access.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final83/php-tenant-access.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/client-switch.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final83/php-client-switch.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/bootstrap-auth.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final83/php-bootstrap-auth.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/form-input-validation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final83/php-form-input-validation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/notifications.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final83/php-notifications.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/list-ordering.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final83/php-list-ordering.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/document-edits.php"
+        ],
+        "exit": 0,
+        "seconds": 0.21,
+        "log": "/tmp/dewawi-phase1/final83/php-document-edits.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/attachments.php"
+        ],
+        "exit": 0,
+        "seconds": 0.26,
+        "log": "/tmp/dewawi-phase1/final83/php-attachments.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/smtp-routing.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final83/php-smtp-routing.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/quote-email.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final83/php-quote-email.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/user-profile.php"
+        ],
+        "exit": 0,
+        "seconds": 1.32,
+        "log": "/tmp/dewawi-phase1/final83/php-user-profile.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/profile-save.php"
+        ],
+        "exit": 0,
+        "seconds": 0.32,
+        "log": "/tmp/dewawi-phase1/final83/php-profile-save.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/cms-structure.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final83/php-cms-structure.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/legacy-content.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final83/php-legacy-content.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/technical-baseline.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final83/php-technical-baseline.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/search.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final83/php-search.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/calculation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.67,
+        "log": "/tmp/dewawi-phase1/final83/php-calculation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/e-invoice.php"
+        ],
+        "exit": 0,
+        "seconds": 0.52,
+        "log": "/tmp/dewawi-phase1/final83/php-e-invoice.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/lifecycle.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final83/php-lifecycle.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf.php"
+        ],
+        "exit": 0,
+        "seconds": 0.32,
+        "log": "/tmp/dewawi-phase1/final83/php-pdf.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf-totals.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/final83/php-pdf-totals.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/position-read.php"
+        ],
+        "exit": 0,
+        "seconds": 0.42,
+        "log": "/tmp/dewawi-phase1/final83/php-position-read.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/items/product-excel-parser.php"
+        ],
+        "exit": 0,
+        "seconds": 0.97,
+        "log": "/tmp/dewawi-phase1/final83/php-product-excel-parser.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/ui/buttons.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final83/php-buttons.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/session-http.py"
+        ],
+        "exit": 0,
+        "seconds": 0.27,
+        "log": "/tmp/dewawi-phase1/final83/python3-session-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/configuration-http.py"
+        ],
+        "exit": 0,
+        "seconds": 13.06,
+        "log": "/tmp/dewawi-phase1/final83/python3-configuration-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/attachment-http.py"
+        ],
+        "exit": 0,
+        "seconds": 3.53,
+        "log": "/tmp/dewawi-phase1/final83/python3-attachment-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/tenant-access-http.py"
+        ],
+        "exit": 0,
+        "seconds": 0.97,
+        "log": "/tmp/dewawi-phase1/final83/python3-tenant-access-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/admin/update-worker.py",
+          "--configuration-only"
+        ],
+        "exit": 0,
+        "seconds": 8.39,
+        "log": "/tmp/dewawi-phase1/final83/python3-update-worker.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/shop-checkout-db.py"
+        ],
+        "exit": 0,
+        "seconds": 85.11,
+        "log": "/tmp/dewawi-phase1/final83/python3-shop-checkout-db.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/email-suppression.py"
+        ],
+        "exit": 0,
+        "seconds": 15.3,
+        "log": "/tmp/dewawi-phase1/final83/python3-email-suppression.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/notifications.py"
+        ],
+        "exit": 0,
+        "seconds": 31.21,
+        "log": "/tmp/dewawi-phase1/final83/python3-notifications.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/button-page-integration.py",
+          "--output",
+          "/tmp/dewawi-phase1/final83/pages"
+        ],
+        "exit": 0,
+        "seconds": 92.13,
+        "log": "/tmp/dewawi-phase1/final83/python3-button-page-integration.log"
+      }
+    ],
+    "final82_initial": [
+      {
+        "command": [
+          "php",
+          "tests/security/permissions.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/final82/php-permissions.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/tenant-access.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-tenant-access.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/client-switch.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-client-switch.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/bootstrap-auth.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final82/php-bootstrap-auth.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/form-input-validation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-form-input-validation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/notifications.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-notifications.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/list-ordering.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-list-ordering.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/document-edits.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/final82/php-document-edits.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/attachments.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/final82/php-attachments.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/smtp-routing.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-smtp-routing.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/quote-email.php"
+        ],
+        "exit": 0,
+        "seconds": 0.16,
+        "log": "/tmp/dewawi-phase1/final82/php-quote-email.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/user-profile.php"
+        ],
+        "exit": 0,
+        "seconds": 1.67,
+        "log": "/tmp/dewawi-phase1/final82/php-user-profile.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/profile-save.php"
+        ],
+        "exit": 0,
+        "seconds": 0.52,
+        "log": "/tmp/dewawi-phase1/final82/php-profile-save.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/cms-structure.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-cms-structure.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/legacy-content.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-legacy-content.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/technical-baseline.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-technical-baseline.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/search.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-search.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/calculation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.92,
+        "log": "/tmp/dewawi-phase1/final82/php-calculation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/e-invoice.php"
+        ],
+        "exit": 0,
+        "seconds": 0.67,
+        "log": "/tmp/dewawi-phase1/final82/php-e-invoice.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/lifecycle.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final82/php-lifecycle.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf.php"
+        ],
+        "exit": 0,
+        "seconds": 0.32,
+        "log": "/tmp/dewawi-phase1/final82/php-pdf.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf-totals.php"
+        ],
+        "exit": 0,
+        "seconds": 0.47,
+        "log": "/tmp/dewawi-phase1/final82/php-pdf-totals.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/position-read.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/final82/php-position-read.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/items/product-excel-parser.php"
+        ],
+        "exit": 0,
+        "seconds": 1.52,
+        "log": "/tmp/dewawi-phase1/final82/php-product-excel-parser.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/ui/buttons.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-buttons.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/session-http.py"
+        ],
+        "exit": 0,
+        "seconds": 0.52,
+        "log": "/tmp/dewawi-phase1/final82/python3-session-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/configuration-http.py"
+        ],
+        "exit": 0,
+        "seconds": 11.04,
+        "log": "/tmp/dewawi-phase1/final82/python3-configuration-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/attachment-http.py"
+        ],
+        "exit": 0,
+        "seconds": 3.27,
+        "log": "/tmp/dewawi-phase1/final82/python3-attachment-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/tenant-access-http.py"
+        ],
+        "exit": 0,
+        "seconds": 1.02,
+        "log": "/tmp/dewawi-phase1/final82/python3-tenant-access-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/admin/update-worker.py",
+          "--configuration-only"
+        ],
+        "exit": 1,
+        "seconds": 5.28,
+        "log": "/tmp/dewawi-phase1/final82/python3-update-worker.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/shop-checkout-db.py"
+        ],
+        "exit": 255,
+        "seconds": 8.94,
+        "log": "/tmp/dewawi-phase1/final82/python3-shop-checkout-db.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/email-suppression.py"
+        ],
+        "exit": 2,
+        "seconds": 11.92,
+        "log": "/tmp/dewawi-phase1/final82/python3-email-suppression.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/notifications.py"
+        ],
+        "exit": 0,
+        "seconds": 17.8,
+        "log": "/tmp/dewawi-phase1/final82/python3-notifications.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/button-page-integration.py",
+          "--output",
+          "/tmp/dewawi-phase1/final82/pages"
+        ],
+        "exit": 0,
+        "seconds": 122.34,
+        "log": "/tmp/dewawi-phase1/final82/python3-button-page-integration.log"
+      }
+    ],
+    "final82_rechecks": [
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/admin/update-worker.py",
+          "--configuration-only"
+        ],
+        "exit": 0,
+        "seconds": 12.41,
+        "log": "/tmp/dewawi-phase1/final82-recheck/python3-update-worker.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/shop-checkout-db.py"
+        ],
+        "exit": 0,
+        "seconds": 183.21,
+        "log": "/tmp/dewawi-phase1/final82-recheck/python3-shop-checkout-db.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/email-suppression.py"
+        ],
+        "exit": 0,
+        "seconds": 15.16,
+        "log": "/tmp/dewawi-phase1/final82-recheck/python3-email-suppression.log"
+      }
+    ],
+    "final82": [
+      {
+        "command": [
+          "php",
+          "tests/security/permissions.php"
+        ],
+        "exit": 0,
+        "seconds": 0.07,
+        "log": "/tmp/dewawi-phase1/final82/php-permissions.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/tenant-access.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-tenant-access.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/client-switch.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-client-switch.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/bootstrap-auth.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final82/php-bootstrap-auth.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/form-input-validation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-form-input-validation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/notifications.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-notifications.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/list-ordering.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-list-ordering.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/document-edits.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/final82/php-document-edits.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/attachments.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/final82/php-attachments.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/smtp-routing.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-smtp-routing.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/quote-email.php"
+        ],
+        "exit": 0,
+        "seconds": 0.16,
+        "log": "/tmp/dewawi-phase1/final82/php-quote-email.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/user-profile.php"
+        ],
+        "exit": 0,
+        "seconds": 1.67,
+        "log": "/tmp/dewawi-phase1/final82/php-user-profile.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/security/profile-save.php"
+        ],
+        "exit": 0,
+        "seconds": 0.52,
+        "log": "/tmp/dewawi-phase1/final82/php-profile-save.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/cms-structure.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-cms-structure.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/legacy-content.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-legacy-content.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/technical-baseline.php"
+        ],
+        "exit": 0,
+        "seconds": 0.06,
+        "log": "/tmp/dewawi-phase1/final82/php-technical-baseline.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/site/search.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-search.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/calculation.php"
+        ],
+        "exit": 0,
+        "seconds": 0.92,
+        "log": "/tmp/dewawi-phase1/final82/php-calculation.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/e-invoice.php"
+        ],
+        "exit": 0,
+        "seconds": 0.67,
+        "log": "/tmp/dewawi-phase1/final82/php-e-invoice.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/lifecycle.php"
+        ],
+        "exit": 0,
+        "seconds": 0.11,
+        "log": "/tmp/dewawi-phase1/final82/php-lifecycle.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf.php"
+        ],
+        "exit": 0,
+        "seconds": 0.32,
+        "log": "/tmp/dewawi-phase1/final82/php-pdf.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/pdf-totals.php"
+        ],
+        "exit": 0,
+        "seconds": 0.47,
+        "log": "/tmp/dewawi-phase1/final82/php-pdf-totals.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/documents/position-read.php"
+        ],
+        "exit": 0,
+        "seconds": 0.37,
+        "log": "/tmp/dewawi-phase1/final82/php-position-read.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/items/product-excel-parser.php"
+        ],
+        "exit": 0,
+        "seconds": 1.52,
+        "log": "/tmp/dewawi-phase1/final82/php-product-excel-parser.log"
+      },
+      {
+        "command": [
+          "php",
+          "tests/ui/buttons.php"
+        ],
+        "exit": 0,
+        "seconds": 0.12,
+        "log": "/tmp/dewawi-phase1/final82/php-buttons.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/session-http.py"
+        ],
+        "exit": 0,
+        "seconds": 0.52,
+        "log": "/tmp/dewawi-phase1/final82/python3-session-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/configuration-http.py"
+        ],
+        "exit": 0,
+        "seconds": 11.04,
+        "log": "/tmp/dewawi-phase1/final82/python3-configuration-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/attachment-http.py"
+        ],
+        "exit": 0,
+        "seconds": 3.27,
+        "log": "/tmp/dewawi-phase1/final82/python3-attachment-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/tenant-access-http.py"
+        ],
+        "exit": 0,
+        "seconds": 1.02,
+        "log": "/tmp/dewawi-phase1/final82/python3-tenant-access-http.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/admin/update-worker.py",
+          "--configuration-only"
+        ],
+        "exit": 0,
+        "seconds": 12.41,
+        "log": "/tmp/dewawi-phase1/final82-recheck/python3-update-worker.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/shop-checkout-db.py"
+        ],
+        "exit": 0,
+        "seconds": 183.21,
+        "log": "/tmp/dewawi-phase1/final82-recheck/python3-shop-checkout-db.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/security/email-suppression.py"
+        ],
+        "exit": 0,
+        "seconds": 15.16,
+        "log": "/tmp/dewawi-phase1/final82-recheck/python3-email-suppression.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/notifications.py"
+        ],
+        "exit": 0,
+        "seconds": 17.8,
+        "log": "/tmp/dewawi-phase1/final82/python3-notifications.log"
+      },
+      {
+        "command": [
+          "python3",
+          "-B",
+          "tests/ui/button-page-integration.py",
+          "--output",
+          "/tmp/dewawi-phase1/final82/pages"
+        ],
+        "exit": 0,
+        "seconds": 122.34,
+        "log": "/tmp/dewawi-phase1/final82/python3-button-page-integration.log"
+      }
+    ],
+    "php_syntax": {
+      "83": {
+        "php": "php",
+        "files": 5046,
+        "scope": "all tracked PHP/PHTML including root entry points, plus installed vendor PHP",
+        "failures": []
+      },
+      "82": {
+        "php": "/tmp/dewawi-phase1/php82/bin/php",
+        "files": 5046,
+        "scope": "all tracked PHP/PHTML including root entry points, plus installed vendor PHP",
+        "failures": []
+      }
+    },
+    "composer": {
+      "validate_strict": {
+        "php82": "passed",
+        "php83": "passed"
+      },
+      "platform_requirements": {
+        "php82": "passed",
+        "php83": "passed"
+      },
+      "audit_locked_no_dev": {
+        "advisories": [],
+        "abandoned": [],
+        "filter": [],
+        "cooldown": []
+      },
+      "locked_or_installed_packages_changed": false,
+      "manual_vendors_covered_by_composer_audit": false
+    },
+    "locale": {
+      "83": {
+        "zend": "1.28.0",
+        "checks": 35,
+        "formats": {
+          "de_DE": {
+            "number": "1.234,5678",
+            "currency": "1.234,56 €",
+            "date": "05.12.26",
+            "time": "16:07",
+            "datetime": "05.12.26, 16:07"
+          },
+          "en_US": {
+            "number": "1,234.5678",
+            "currency": "€1,234.56",
+            "date": "12/5/26",
+            "time": "4:07 PM",
+            "datetime": "12/5/26, 4:07 PM"
+          }
+        }
+      },
+      "82": {
+        "zend": "1.28.0",
+        "checks": 35,
+        "formats": {
+          "de_DE": {
+            "number": "1.234,5678",
+            "currency": "1.234,56 €",
+            "date": "05.12.26",
+            "time": "16:07",
+            "datetime": "05.12.26, 16:07"
+          },
+          "en_US": {
+            "number": "1,234.5678",
+            "currency": "€1,234.56",
+            "date": "12/5/26",
+            "time": "4:07 PM",
+            "datetime": "12/5/26, 4:07 PM"
+          }
+        }
+      },
+      "old83": {
+        "zend": "1.23.5",
+        "checks": 35,
+        "formats": {
+          "de_DE": {
+            "number": "1.234,5678",
+            "currency": "1.234,56 €",
+            "date": "05.12.26",
+            "time": "16:07",
+            "datetime": "05.12.26 16:07"
+          },
+          "en_US": {
+            "number": "1,234.5678",
+            "currency": "€1,234.56",
+            "date": "12/5/26",
+            "time": "4:07 PM",
+            "datetime": "12/5/26, 4:07 PM"
+          }
+        }
+      }
+    },
+    "mail_transport": {
+      "83": {
+        "version": "7.4.1",
+        "cases": 15,
+        "captured": 6,
+        "results": [
+          {
+            "name": "plain-idn-mime",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 1
+          },
+          {
+            "name": "transaction-suppressed-bcc",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 2
+          },
+          {
+            "name": "marketing-allowed",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 3
+          },
+          {
+            "name": "marketing-blocked-to",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_SUPPRESSED"
+            },
+            "message_id": 4
+          },
+          {
+            "name": "marketing-blocked-cc",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_SUPPRESSED"
+            },
+            "message_id": 5
+          },
+          {
+            "name": "marketing-blocked-bcc",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_SUPPRESSED"
+            },
+            "message_id": 6
+          },
+          {
+            "name": "foreign-tenant",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_CONTEXT"
+            },
+            "message_id": 7
+          },
+          {
+            "name": "shared-marketing",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_SHARED"
+            },
+            "message_id": 8
+          },
+          {
+            "name": "envelope-mismatch",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_CONTEXT"
+            },
+            "message_id": 9
+          },
+          {
+            "name": "verified-starttls-auth",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 10
+          },
+          {
+            "name": "verified-smtps-auth",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 11
+          },
+          {
+            "name": "untrusted-certificate",
+            "result": {
+              "sent": false,
+              "error": "TLS certificate verification failed; transport not accepted (raw non-UTF-8 diagnostic omitted)"
+            },
+            "message_id": 12
+          },
+          {
+            "name": "authentication-rejected",
+            "result": {
+              "sent": false,
+              "error": "SMTP connect() failed. https://github.com/PHPMailer/PHPMailer/wiki/Troubleshooting"
+            },
+            "message_id": 13
+          },
+          {
+            "name": "recipient-rejected",
+            "result": {
+              "sent": false,
+              "error": "SMTP Error: The following recipients failed: receiver@xn--bcher-kva.invalid: Rejected\r\ncc@example.invalid: Rejected\r\nbcc@example.invalid: Rejected\r\n"
+            },
+            "message_id": 14
+          },
+          {
+            "name": "data-rejected",
+            "result": {
+              "sent": false,
+              "error": "SMTP Error: data not accepted. SMTP server error: DATA END command failed Detail: Rejected\r\n SMTP code: 554"
+            },
+            "message_id": 15
+          }
+        ],
+        "checks": "transport, TLS/auth, recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed"
+      },
+      "82": {
+        "version": "7.4.1",
+        "cases": 15,
+        "captured": 6,
+        "results": [
+          {
+            "name": "plain-idn-mime",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 1
+          },
+          {
+            "name": "transaction-suppressed-bcc",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 2
+          },
+          {
+            "name": "marketing-allowed",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 3
+          },
+          {
+            "name": "marketing-blocked-to",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_SUPPRESSED"
+            },
+            "message_id": 4
+          },
+          {
+            "name": "marketing-blocked-cc",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_SUPPRESSED"
+            },
+            "message_id": 5
+          },
+          {
+            "name": "marketing-blocked-bcc",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_SUPPRESSED"
+            },
+            "message_id": 6
+          },
+          {
+            "name": "foreign-tenant",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_CONTEXT"
+            },
+            "message_id": 7
+          },
+          {
+            "name": "shared-marketing",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_SHARED"
+            },
+            "message_id": 8
+          },
+          {
+            "name": "envelope-mismatch",
+            "result": {
+              "sent": false,
+              "blocked": true,
+              "error": "MESSAGES_EMAIL_BLOCKED_CONTEXT"
+            },
+            "message_id": 9
+          },
+          {
+            "name": "verified-starttls-auth",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 10
+          },
+          {
+            "name": "verified-smtps-auth",
+            "result": {
+              "sent": true,
+              "error": ""
+            },
+            "message_id": 11
+          },
+          {
+            "name": "untrusted-certificate",
+            "result": {
+              "sent": false,
+              "error": "TLS certificate verification failed; transport not accepted (raw non-UTF-8 diagnostic omitted)"
+            },
+            "message_id": 12
+          },
+          {
+            "name": "authentication-rejected",
+            "result": {
+              "sent": false,
+              "error": "SMTP connect() failed. https://github.com/PHPMailer/PHPMailer/wiki/Troubleshooting"
+            },
+            "message_id": 13
+          },
+          {
+            "name": "recipient-rejected",
+            "result": {
+              "sent": false,
+              "error": "SMTP Error: The following recipients failed: receiver@xn--bcher-kva.invalid: Rejected\r\ncc@example.invalid: Rejected\r\nbcc@example.invalid: Rejected\r\n"
+            },
+            "message_id": 14
+          },
+          {
+            "name": "data-rejected",
+            "result": {
+              "sent": false,
+              "error": "SMTP Error: data not accepted. SMTP server error: DATA END command failed Detail: Rejected\r\n SMTP code: 554"
+            },
+            "message_id": 15
+          }
+        ],
+        "checks": "transport, TLS/auth, recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed"
+      },
+      "old83": {
+        "version": "6.12.0",
+        "cases": 15,
+        "captured": 6,
+        "checks": "transport, TLS/auth, recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed"
+      }
+    },
+    "mime_security": {
+      "checks_per_runtime": 26,
+      "php82": "passed",
+      "php83": "passed",
+      "old_6_12_0": "fails invalid-priority protection as expected",
+      "includes": "encoding, headers/priority, filename boundaries, MIME alternatives, image/calendar, language API, STARTTLS unread-buffer close"
+    },
+    "known_failures": [
+      {
+        "test": "tests/security/list-ordering.php",
+        "baseline": "failed, outdated shop workflow fixture",
+        "final": "810 checks passed on PHP 8.2 and 8.3; permission rejection retained"
+      },
+      {
+        "test": "tests/security/notifications.php",
+        "baseline": "failed, expected 79 exported keys instead of 92; route/permissions/autoloader/helper setup stale",
+        "final": "438 + 64 + 24 checks passed on both runtimes; no production changes"
+      },
+      {
+        "test": "tests/ui/notifications.py",
+        "baseline": "failed, four position-set unlock expectations",
+        "final": "2031 checks at each of 1280/390 pixels, passed in both PHP test environments; parent document lock preserved"
+      }
+    ],
+    "environment_rechecks": {
+      "php82_issue": "temporary runtime did not export PHPRC to PHP_BINARY subprocesses; PDO/extensions absent in child configuration, suppression, import and position-set fixtures",
+      "resolution": "PHPRC export added only to /tmp runtime wrapper; affected suites rerun",
+      "shop_first_attempt": "PDO 2006 connection lost; subsequent full identical suite passed; no independent application cause proven",
+      "original_failures_preserved": true
+    },
+    "locale_document_pipeline": {
+      "83": {
+        "sales": {
+          "passed": 180,
+          "failed": 0
+        },
+        "purchases": {
+          "passed": 120,
+          "failed": 0
+        }
+      },
+      "82": {
+        "sales": {
+          "passed": 180,
+          "failed": 0
+        },
+        "purchases": {
+          "passed": 120,
+          "failed": 0
+        }
+      },
+      "old83": {
+        "sales": {
+          "passed": 180,
+          "failed": 0
+        },
+        "purchases": {
+          "passed": 120,
+          "failed": 0
+        }
+      }
+    },
+    "supplementary": {
+      "position_sets_unit_checks": 522,
+      "position_sets_database_checks": 168,
+      "position_sets_tcpdf_checks": 1204,
+      "numeric_browser_checks": 10,
+      "attributes_import_checks": 105,
+      "product_csv_checks": 99,
+      "excel_checks": 41,
+      "contact_import_checks": 26,
+      "contact_csv_export_checks": 89,
+      "tested_runtimes": [
+        "8.2.36",
+        "8.3.6"
+      ],
+      "csv_excel_scope": "preview, HTTP uploads, browser, XLS/XLSX, decimal, rollback, tenant, repeated 12000-option imports",
+      "fixture_repairs": [
+        "document-format: register real Position helper and synthetic empty set table; preserve all existing assertions",
+        "contact-export: load existing contacts/common.php; old Zend reproduces original fixture failure"
+      ]
+    },
+    "open_issues": [
+      {
+        "issue": "Existing English grouped decimal form parsing",
+        "input": "1,234.5678",
+        "existing_result_at_precision_4": 1.2346,
+        "file": "library/DEEC/Filter.php",
+        "unchanged_from_baseline": true,
+        "separate_followup": "locale-aware parser correction with validation, auto-save and import regression"
+      },
+      {
+        "issue": "Raw SMTP diagnostics can contain non-UTF-8 bytes after a TLS failure",
+        "observed_versions": [
+          "6.12.0",
+          "7.4.1"
+        ],
+        "send_status": "negative as expected",
+        "separate_followup": "review downstream diagnostic serialization in the existing mail pipeline"
+      },
+      {
+        "issue": "Production provider/SAPI and customer workflows not executed",
+        "scope": "only isolated synthetic fixtures, localhost SMTP and disposable MariaDB"
+      },
+      {
+        "issue": "Other historical audit findings outside Phase 1",
+        "status": "unchanged and not started"
+      }
+    ],
+    "manual_followup": [
+      "Fully replace both vendor trees including upstream removals and license files",
+      "Renew configured Zend locale/date/currency cache and reload PHP OPcache/processes during the user-controlled rollout",
+      "Check target web SAPI extensions and composer platform requirements",
+      "Staging acceptance of actual DE/EN forms, grouped English input, historical PDFs, SMTP/TLS credentials, attachment/archive/status, notifications and order confirmations",
+      "No schema migration or application version change needed"
+    ],
+    "technical_assessment": "Library integration verified on the stated runtime matrix; no unrestricted production approval due to existing parser limitation and pending operational acceptance",
+    "no_push_performed": true,
+    "no_production_operations": true
   }
 }

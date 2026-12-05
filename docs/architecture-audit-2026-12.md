@@ -2,6 +2,8 @@
 
 Stand: 04.12.2026. Grundlage ist der lokale Entwicklungsstand unter `/var/www/dewawi`, ausgehend von `02427c7f`, einschließlich der vorhandenen lokalen Arbeiten. Die freigegebene Anwendungsversion bleibt **1.1.8**. Dieses Audit ist keine Veröffentlichung und keine Freigabe eines Datenbankstands.
 
+Nachtrag vom 05.12.2026: ZF1 Future **1.28.0** und PHPMailer **7.4.1** sind integriert. Die folgenden Auditbefunde und damaligen Testergebnisse bleiben als historische Baseline erhalten; der aktuelle Implementierungs- und Prüfstand steht im [Phase-1-Abschluss](#phase-1-abschluss-am-05122026).
+
 ## Ergebnis
 
 DEWAWI kann als modularer Monolith schrittweise modernisiert werden. Die eigenen Formular-, Listen-, Beleg-, Berechtigungs- und Shopkomponenten sind dafür bereits eine brauchbare Grundlage. Ein Wechsel zu React oder einem neuen PHP-Framework wäre derzeit deutlich umfangreicher als die belegten Probleme erfordern.
@@ -380,3 +382,83 @@ Der einzeilige JavaScriptfix und die Dokumentationskorrekturen ändern weder Dat
 Die offenen Sicherheits-/Kompatibilitätsblöcke A–H sollten als einzelne konkrete Implementierungsaufträge freigegeben werden. Zuvor insbesondere die roten Baseline-Tests klären, beim Vendorvergleich lokale Anpassungen erhalten und den tatsächlichen Betriebspaketstand einschließlich Backports festhalten. Bibliotheken mit unbekanntem Snapshot und die dynamischen Manager-CDNs brauchen belastbare Provenienz.
 
 Größere Paketwechsel, Dateimanager-/Editorablösung, neue CSRF-Grenzen, Menüinteraktion, Async-Umbau, Framework-/Buildwechsel, Datenbankindizes und Integrationsreparaturen wurden bewusst nicht nebenbei umgesetzt: Sie betreffen zentrale oder bislang nicht vollständig getestete Verträge. Es wurden keine Tags, Releases, Deployments oder Pushes vorgenommen. **Kein Push durchgeführt.**
+
+## Phase 1 Abschluss am 05.12.2026
+
+Implementierungsbasis: `69526ad0`. ZF1 Future wurde von **1.23.5 auf 1.28.0**, PHPMailer von **6.12.0 auf 7.4.1** aktualisiert. Anwendungsversion **1.1.8**, Anwendungscode einschließlich `DEEC_Email`, Geschäftsprozesse, JavaScript, Composer-Lock und SQL-Schema bleiben unverändert. Die historische Audit-Baseline oben wurde nicht nachträglich grün geschrieben. Quellen, Prüfsummen, Dateimengen, Laufprotokolle und Ergebnisse sind zusätzlich im Feld `phase1` des [Nachweises](architecture-audit-evidence.json) dokumentiert.
+
+### Distribution und Kompatibilität
+
+| Bibliothek | Offizielle Quelle | SHA256 des bezogenen Archivs |
+| --- | --- | --- |
+| ZF1 Future 1.28.0 | [Release](https://github.com/Shardj/zf1-future/releases/tag/release-1.28.0), [Archiv](https://codeload.github.com/Shardj/zf1-future/tar.gz/refs/tags/release-1.28.0) | `af9649996cb475b3532a3deb12977cd9d1f34c64a6e97ec2b90c0c15a242c38b` |
+| PHPMailer 7.4.1 | [Release](https://github.com/PHPMailer/PHPMailer/releases/tag/v7.4.1), [Archiv](https://codeload.github.com/PHPMailer/PHPMailer/tar.gz/refs/tags/v7.4.1) | `f2bf4183e8ad0b6f09ce86918de582dd066c6e02de69be39dfb95646485c6cd8` |
+
+`library/Zend` enthält alle **3.398** Dateien des offiziellen Namespace-Baums sowie die BSD-Lizenz `LICENSE.txt`. Jede Datei wurde bytegenau mit dem entpackten Release verglichen. Die 80 upstreamseitig entfernten Dateien betreffen alte AMF-, Yahoo-, ReCAPTCHA-v1-, GCM-, Cache-/Queue- und ähnliche Komponenten. Klassen-/Pfadverweise und mögliche indirekte Konfigurationen wurden in Anwendung, DEEC, Installer, Sprachen und JavaScript geprüft; kein aktiver Verbraucher wurde gefunden. Der vorhandene `g-recaptcha-response`-Parameterfilter ist kein Aufruf der entfernten v1-Komponente. Keine Archive, Build-/Composer-Dateien des Forks, temporären Dateien oder zusätzlichen Entwicklungswerkzeuge wurden übernommen; `Zend/Test` bleibt Bestandteil des offiziellen Namespace-Baums.
+
+Der alte Zend-Baum hatte gegenüber dem offiziellen 1.23.5-Archiv 46 abweichende Dateien, davon elf mit ausführbaren Unterschieden. Die benötigten Anpassungen für Controller-Kontexte, Route-Defaults, PDO/MySQL, Cookie-SameSite, HTTP-Header, Locale-Math, Session-Reihenfolge und HTTPS-Erkennung sind in 1.28.0 upstream enthalten. Die frühere Session-Interface-Anpassung wird durch die offiziellen kompatiblen SaveHandler-Adapter ersetzt; keine eigene DEEC-Implementierung dieses Interfaces wurde gefunden. Die alte DB2-Limit-Anpassung wurde durch Upstream ersetzt; die Anwendung verwendet MySQL und hat dafür keinen aktiven DB2-Aufrufpfad. Nicht ausführbare PHPDoc-Abweichungen wurden nicht zurückkopiert. Die übernommenen Upstream-Dateien bleiben unverändert, einschließlich vorhandener Upstream-Leerraumabweichungen.
+
+Die strengere SQL-Ausdrucksprüfung bleibt aktiv. Vertrauenswürdige Ausdrücke verwenden weiterhin `Zend_Db_Expr`; `setStringExpressionsAllowed(true)` wurde nicht aktiviert. Der Sortiertest bildet nun den aktuellen Shop-Workflow mit echter Berechtigungsprüfung und gemeinsamem Listenpfad ab. Ein zusätzlicher negativer Berechtigungsfall bleibt verpflichtend.
+
+`library/PHPMailer` enthält unverändert alle sieben offiziellen `src/*.php` und zusätzlich die LGPL-2.1-Lizenz. Die alten sieben Dateien entsprachen bytegenau dem offiziellen 6.12.0-Release. Der manuelle Ladepfad bleibt bestehen, ohne neue Composer-Abhängigkeiten. Relevante 7.x-Änderungen sind statische Sprachmethoden, strengere Header-/Encoding-Prüfung, IDN-/SMTPUTF8- und MIME-Korrekturen sowie STARTTLS-Prüfungen. 7.4.1 korrigiert zusätzlich den Versionsmarker gegenüber 7.4.0. Keine Anwendungssubklasse oder Verwendung der geänderten Sprach-/`msgHTML`-Schnittstellen wurde gefunden; keine DEEC-Adapteränderung war nötig. Zentrale Kontext-/Envelope-Prüfung, Sperrlocks, Mandantenprüfung und Trennung zwischen Marketing und Transaktionen bleiben erhalten.
+
+### Locale-Prüfung
+
+Die tatsächlich ausgelieferten Anwendungssprachen sind **de_DE und en_US**. Für beide wurden Dezimal-/Tausendertrennzeichen, vierstellige Preispräzision, EUR-Format, Datum, Uhrzeit, Roundtrips, Vollformular-/Teilvalidierung und AJAX-Anzeige geprüft. Der Test deaktiviert den Locale-Cache pro Prozess, damit alte CLDR-Daten den Vergleich nicht verdecken. Ein separater Lauf mit dem offiziellen alten Zend-Baum bestätigt die Vergleichswerte.
+
+| Wert | 1.23.5 | 1.28.0 | Auswirkung |
+| --- | --- | --- | --- |
+| Deutsch, Zahl/EUR | `1.234,5678` / `1.234,56 €` | gleich | keine numerische Änderung |
+| Englisch, Zahl/EUR | `1,234.5678` / `€1,234.56` | gleich | keine numerische Änderung |
+| Deutsch, kurzes Datum/Uhrzeit | `05.12.26 16:07` | `05.12.26, 16:07` | Darstellungsänderung |
+| Englisch, kurze Uhrzeit | `4:07 PM` | `4:07 PM` | U+202F statt normalem Leerzeichen |
+
+Die reale Beleg-Pipeline mit gemischter UI-/Dokumentsprache, Positionsformatierung, Berechnung und TCPDF besteht mit **180 Verkaufs- und 120 Einkaufsprüfungen je PHP-Version**. Sie prüft insbesondere unveränderte Eingangszeilen, historische Belegwerte, Summen, Steuern, Rundungen sowie den erhaltenen UI-/Währungskontext. Ihre ältere Fixture musste den inzwischen vorhandenen Positionset-Helper registrieren; ausschließlich die Abfrage leerer Set-Daten bleibt synthetisch. Weitere 1.204 PDF-Prüfungen decken Positionsets, neun Belegtypen, DE/EN, Preisunterdrückung und Layout ab. Browserprüfung für numerische Blur-/Change-Ereignisse: zehn erfolgreiche Fälle. CSV-/Excel-Prüfungen erfassen unter anderem Dezimalwerte, Vorschau, Wiederholung, Mandanten, Transaktionen und 12.000 Optionszeilen.
+
+**Vorhandene Parsergrenze:** `DEEC_Filter::parseDecimalLocale()` verarbeitet gemischte Punkt-/Kommatrenner unabhängig vom übergebenen Locale nach deutschem Muster. Englisch `1,234.5678` wird dadurch bereits vor Phase 1 als `1.2346` gefiltert. Der DEEC-Code ist bytegleich zur Baseline; das Zend-Update verursacht diesen Fehler nicht. Die neue Locale-Prüfung verwendet für englische Formulare die funktionierende ungruppierte Eingabe `1234.5678` und prüft gruppierte Zahlen getrennt über Zend. Dies ist keine vollständige Freigabe englischer gruppierter Formular-Eingaben. Eine gesonderte Parserkorrektur mit Import-/Auto-Save-Regression und manueller Abnahme bleibt offen; bestehende Regeln wurden hier nicht beiläufig verändert.
+
+### Tests und Baseline-Vergleich
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Ursprüngliche gemeinsame Matrix unter PHP 8.3 | 34 Läufe: 31 erfolgreich, drei bekannte Fixturefehler |
+| ZF1-Austausch vor Fixturekorrektur | gleiche drei Fehler, keine zusätzliche Abweichung in dieser Matrix |
+| Gemeinsame Abschlussmatrix PHP 8.3.6 | **34/34 erfolgreich** |
+| Gemeinsame Abschlussmatrix PHP 8.2.36 | abschließend **34/34 erfolgreich**, einschließlich gezielter Nachprüfungen der drei zuerst fehlgeschlagenen Läufe |
+| Vollständige Syntaxprüfung | **5.046 PHP-/PHTML-Dateien je Runtime**, einschließlich Root-Einstiegen und installiertem Composer-Vendor; keine Syntaxfehler |
+| Zend-Ausdrucksprüfung / Sortierung / Locale | **47 / 810 / 35** erfolgreiche Prüfungen auf beiden Runtimes |
+| Benachrichtigungen PHP | **438 + 64 + 24** erfolgreich auf beiden Runtimes |
+| Benachrichtigungen Chromium | **2.031** je Breite (1280/390 px), beide PHP-Testumgebungen erfolgreich |
+| Echte zentrale Mail-Pipeline mit MariaDB und lokalen SMTP-Diensten | **15 Szenarien je Runtime**, Status-/Envelope-/MIME-/TLS-/Auth-Prüfungen erfolgreich |
+| MIME-/Encoding-/STARTTLS-Schutzprüfungen | **26** erfolgreich je Runtime; alter Mailer besteht die neue Schutzprüfung erwartungsgemäß nicht |
+| Composer | strikte Validierung und Plattformprüfung auf beiden Runtimes erfolgreich; Lock-Audit: keine gemeldeten Advisories oder aufgegebenen Pakete |
+
+Die 34er-Matrix enthält Login-/Session-HTTP, Autorisierung, Mandanten-/Parent-Child-Freigaben, Formulare, Listen/Sortierung/Suche, CMS, Dateien/Anhänge, Profil, Dokumentbearbeitung/-lebenszyklus/-berechnung/PDF, SMTP-Routing, Werbesperren, Shopbestellungen/Checkout und vollständige ERP-Seiten. Enthalten sind unter anderem 25 Sessionfälle, 9.316 Apache-Konfigurationsfälle und 852 ERP-Seitenprüfungen. Die Werbesperren-Suite besteht mit 86 Fällen und Browserprüfung; sie prüft auch die Synchronisation konkurrierender Versand-/Sperrvorgänge. Die neuen Transporttests verwenden zusätzlich den echten Mailer und die echte zentrale Sperrprüfung: STARTTLS/SMTPS mit gültigen und ungültigen Zertifikaten, Authentifizierung, TO/CC/BCC, IDN/UTF-8, HTML/Text, Reply-To, Anhang-/Bildbytes, Kontextabgleich und negative Versandstatus. Kein Testdienst leitet Nachrichten weiter. Ein Rückvergleich mit 6.12.0 besteht dieselben 15 Transportfälle.
+
+Der erste volle PHP-8.2-Lauf meldete drei Abweichungen: Konfigurations-Unterprozesse ohne PDO, zwei Sperr-Worker ohne geerbte PHP-Konfiguration und einen abgebrochenen Shop-DB-Zugriff. Der ausschließlich unter `/tmp` bereitgestellte PHP-8.2-Runtime exportiert jetzt `PHPRC` auch an direkt über `PHP_BINARY` gestartete Prozesse. Konfigurations- und Sperrfehler sind damit erklärt und behoben; der Shoplauf besteht danach vollständig. Für den anfänglichen Verbindungsabbruch wurde keine eigenständige Codeursache nachgewiesen. Die ebenfalls betroffenen Import-/Positionset-Unterprozesse bestehen mit derselben korrigierten Umgebung. Ursprüngliche Fehlprotokolle bleiben im Nachweis erhalten. PHP-8.2-CLI und dessen eingebauter HTTP-Server wurden tatsächlich ausgeführt; Tests mit festem Apache-PHP-Modul verwenden weiterhin PHP 8.3. Die sechs zuvor mit alten Bibliotheken ausgeführten PHP-8.2-Baseline-Läufe bestanden; eine vollständige alte 34er-Matrix unter 8.2 lag nicht vor.
+
+Die ergänzenden Kontaktprüfungen bestehen mit 26 Import- und 89 Exportfällen je Runtime. Die Exportfixture lud `contacts/common.php` nicht und meldete deshalb zwei vorhandene Übersetzungen als fehlend. Der Fehler wurde auch mit dem alten Zend-Baum reproduziert; korrigiert wurde ausschließlich die Testfixture. Die Attribut-/Produkt-/Excel-Suiten prüfen 105/99/41 Fälle sowie zugehörige Upload-/Browserabläufe; Positionsets zusätzlich 168 MariaDB-Fälle und 522 Unit-Fälle. Die historischen Zwischenfehler dieser ergänzten Fixtures sind von den ursprünglich drei roten Baseline-Tests getrennt dokumentiert.
+
+### Status der drei bekannten Fehler
+
+1. **Sortiertest: behoben.** Veralteter Shop-Adapter ersetzt; echte Workflow-/Listenprüfung einschließlich verbotenem Zugriff, 810 Fälle erfolgreich.
+2. **PHP-Benachrichtigungen: behoben.** Tatsächlich 92 statt erwarteter 79 exportierter Übersetzungsschlüssel; beide Kataloge sind vollständig. Fehlende Autoloader-, Helper-, Routen- und Berechtigungsinitialisierung der inzwischen erweiterten Toolbar-Fixture ergänzt. Keine Anwendungsübersetzung und keine Berechtigung wurde abgeschwächt.
+3. **Browser-Benachrichtigungen: behoben.** Die Fixture erwartete nach Positionset-Speicherung einen Unlock des Elternbelegs. Der bestehende Geschäftsvertrag schützt Sets über diesen Beleg; ein solcher Unlock ist ausdrücklich ausgeschlossen. Die Prüfung fordert jetzt genau einen synchronen Set-Save, korrekte Anzeige und sauberen Dirty-State. Produktions-JavaScript und Sperrlogik bleiben unverändert.
+
+### Upgrade, Grenzen und lokale Commits
+
+Für eine spätere, vom Benutzer gesteuerte Übernahme sind beide Vendor-Bäume vollständig einschließlich Löschungen und Lizenzdateien zu übertragen; kein bloßes Überkopieren der neueren Dateien über den alten Zend-Baum. Vor Inbetriebnahme den konfigurierten Zend-Locale-/Date-/Currency-Cache erneuern und PHP-OPcache beziehungsweise die zuständigen PHP-Prozesse nach dem üblichen Betriebsverfahren neu laden. Diese Betriebsmaßnahmen wurden hier nicht ausgeführt. Composer-Pakete bleiben auf dem vorhandenen Lock; auf dem Ziel-Web-SAPI Extensions und Plattformanforderungen prüfen. **Keine SQL-Migration und keine Änderung von Anwendungsversion oder Migrationshistorie erforderlich.**
+
+Manuell offen: Abnahme der real eingesetzten DE/EN-Formulare und Beleglayouts, insbesondere englischer gruppierter Zahleneingaben; kundenspezifische SMTP-/TLS-/Authentifizierungskonfiguration, Anhänge, Archiv-/Versandstatus, automatische Benachrichtigungen und Shopbestätigungen in einer freigegebenen Staging-Umgebung prüfen. Es gab keine produktiven Mail-, Integrations- oder Datenbankzugriffe und keine Tests mit Kundendaten. Eine nicht UTF-8-konforme rohe SMTP-Fehlerdiagnose bei abgebrochener TLS-Aushandlung ist sowohl mit 6.12.0 als auch 7.4.1 beobachtet; die Tests bestätigen den negativen Versandstatus, nicht jede nachgelagerte Darstellung solcher Rohdiagnosen.
+
+Die Tests bestätigen die Integration der Bibliotheken im geprüften lokalen Systemstand und die unveränderten Kernverträge. Wegen der bestehenden Parsergrenze, der ausstehenden Betriebsabnahme und der weiterhin offenen übrigen Auditbefunde ist dies **keine uneingeschränkte Produktivfreigabe**. PHP ab 8.4, MySQL 8, externe Provider und die vollständige historische Installations-/Migrationssuite wurden nicht zusätzlich freigegeben; viele vorhandene Regressionen blenden unveränderte Deprecations aus.
+
+Lokale Implementierungs-/Testcommits:
+
+- `1715b1cb` — `update zf1 future to 1.28.0`
+- `26615c4e` — `update phpmailer to 7.4.1`
+- `2cc4abdb` — `repair notification regression fixtures`
+- `f36ce010` — `complete locale document regression fixtures`
+- `f96e36d1` — `complete contact csv export fixture`
+
+Dieser Dokumentationsstand wird in einem eigenen lokalen Commit festgehalten. Keine weiteren Modernisierungsphasen begonnen. **Kein Push durchgeführt.**

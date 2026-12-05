@@ -10,7 +10,7 @@ It is free software; you can redistribute it and/or modify it under the terms of
 
 ## Requirements
 
-  * The current development dependencies require PHP 8.2 or greater on a 64-bit platform. The local audit used PHP 8.3; other PHP minor versions require separate compatibility verification.
+  * The current development dependencies require PHP 8.2 or greater on a 64-bit platform. Phase 1 verification uses PHP 8.2.36 and 8.3.6 for CLI and isolated HTTP workflows; Apache checks use PHP 8.3. Other PHP minor versions require separate compatibility verification.
   * Both MySQLi and PDO MySQL are used. Database regressions are verified with isolated MariaDB 10.11; the former MySQL 4.1 requirement is not a supported compatibility claim.
   * Install the locked dependencies with `composer install --no-dev --prefer-dist --no-scripts` and check the target PHP SAPI with `composer check-platform-reqs`. Application workflows additionally use extensions such as Intl, OpenSSL and cURL.
   * DEWAWI is OS / server independent
@@ -31,9 +31,9 @@ http://www.dewawi.com
 - [jQuery (1.12.4 ERP, 3.7.1 public site)](https://jquery.com/)
 - [miniCSS (bundled; no current application include found, exact version unverified)](https://minicss.org/)
 - [TinyMCE (5.2.1)](https://www.tiny.cloud/)
-- [Zend Framework 1 via ZF1 Future (1.23.5)](https://github.com/Shardj/zf1-future)
+- [Zend Framework 1 via ZF1 Future (1.28.0)](https://github.com/Shardj/zf1-future/releases/tag/release-1.28.0)
 - [RESPONSIVE filemanager (9.14.0)](https://www.responsivefilemanager.com/)
-- [PHPMailer (6.12.0)](https://github.com/PHPMailer/PHPMailer)
+- [PHPMailer (7.4.1)](https://github.com/PHPMailer/PHPMailer/releases/tag/v7.4.1)
 - [pChart PHP 7 fork (bundled snapshot, exact release unverified)](https://github.com/bozhinov/pChart2.0-for-PHP7)
 - [Datejs (1.0 Alpha-1)](https://github.com/datejs/Datejs)
 - [Leaflet (1.9.4)](https://leafletjs.com)
@@ -41,6 +41,8 @@ http://www.dewawi.com
 - [PhpSpreadsheet (5.12.0; see composer.lock for transitive dependencies)](https://github.com/PHPOffice/PhpSpreadsheet)
 
 These are local version markers and configured CDN versions, not a statement of security support. The audit also inventories legacy plugins, manager dependencies and unused bundled components.
+
+ZF1 Future and PHPMailer are vendored under `library/`; Composer does not update or audit these copies. See the [Phase 1 verification and upgrade notes](docs/architecture-audit-2026-12.md#phase-1-abschluss-am-05122026) for source checksums, compatibility, tests, cache renewal and remaining limitations. Application version 1.1.8 and the database schema are unchanged.
 
 ## Shopbestellungen bearbeiten
 
