@@ -11,6 +11,11 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 	protected $_client = null;
 
+	public function insert(array $data)
+	{
+		return parent::insert($data + ['shopid' => 0]);
+	}
+
 	protected function prepareUpdateData(array $data): array
 	{
 		// Variant parents are assigned by the variant service when the item is created.

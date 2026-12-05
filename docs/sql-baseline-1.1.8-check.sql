@@ -27,7 +27,7 @@ WHERE TABLE_SCHEMA = DATABASE()
   AND TABLE_NAME IN ('archive','xarchive','config','internet','phone','warehouse')
 ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;
 
--- Both incoming and outgoing references matter before renaming a table.
+-- Inventory archive-name dependencies before creation; xarchive dependencies remain untouched.
 SELECT TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME,
        REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
 FROM information_schema.KEY_COLUMN_USAGE
@@ -49,7 +49,7 @@ SELECT EVENT_NAME FROM information_schema.EVENTS
 WHERE EVENT_SCHEMA = DATABASE()
   AND EVENT_DEFINITION REGEXP '(^|[^a-zA-Z0-9_])(xarchive|archive)([^a-zA-Z0-9_]|$)';
 
--- BEFORE only, after confirming xarchive exists as a base table:
+-- BEFORE and AFTER, only after confirming xarchive exists as a base table:
 SHOW CREATE TABLE `xarchive`;
 SELECT COUNT(*) AS xarchive_rows FROM `xarchive`;
 
@@ -67,6 +67,7 @@ FROM `shopinquiryform`;
 -- END quote validation
 
 -- Run only if null_values = invalid_values = 0. This checks the code's tenant/public lookup.
+-- BEGIN template lookup
 SELECT COUNT(*) AS unavailable_positive_templates
 FROM shopinquiryform f
 WHERE CAST(f.quotetemplateid AS UNSIGNED) > 0
@@ -77,6 +78,8 @@ FROM shopinquiryform f
 WHERE f.quotetemplateid = '0'
   AND NOT EXISTS (SELECT 1 FROM template t WHERE t.clientid = f.clientid
                   AND t.activated = 1 AND t.deleted = 0);
+
+-- END template lookup
 
 SELECT COUNT(*) AS users, COALESCE(SUM(OCTET_LENGTH(emailsignature) > 65535),0) AS large_signatures,
        MAX(OCTET_LENGTH(emailsignature)) AS maximum_signature_bytes

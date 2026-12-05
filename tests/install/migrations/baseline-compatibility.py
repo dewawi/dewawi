@@ -68,8 +68,54 @@ INSERT INTO user (id,clientid,password,emailsignature) VALUES
         counts = sql(validation, name).stdout.strip().split('\t')
         check(int(counts[1]) + int(counts[2]) > 0, 'Operator preflight stops incompatible template value: '+value)
     sql("UPDATE shopinquiryform SET quotetemplateid='100' WHERE id=9001", name)
-    ddl = plan.split('-- BEGIN reviewed DDL\n', 1)[1].split('-- END reviewed DDL', 1)[0]
-    sql(ddl, name)
+    def step(key):
+        block = plan.split('-- BEGIN STEP '+key+'\n', 1)[1].split('-- END STEP '+key, 1)[0]
+        return '\n'.join(line[3:] for line in block.splitlines() if line.startswith('-- '))
+
+    forced = subprocess.run(['mariadb', '--no-defaults', '--socket='+c['db_socket'], '-uroot', '--force', name], input=plan, text=True, capture_output=True)
+    check('Manual review required' in forced.stderr and schema() == before, 'Even force-import executes no candidate DDL')
+    sql('CREATE DATABASE archive_collisions; CREATE VIEW archive_collisions.archive AS SELECT 1 AS id')
+    check(sql(step('archive'), 'archive_collisions', success=False).returncode != 0 and sql('SELECT id FROM archive', 'archive_collisions').stdout.strip() == '1', 'Existing archive view is preserved and creation fails')
+    sql('DROP VIEW archive; CREATE TABLE archive (id int PRIMARY KEY); INSERT INTO archive VALUES(7)', 'archive_collisions')
+    check(sql(step('archive'), 'archive_collisions', success=False).returncode != 0 and sql('SELECT id FROM archive', 'archive_collisions').stdout.strip() == '7', 'Incompatible populated archive is preserved and creation fails')
+    sql(step('session'), name)
+    sql('UPDATE template SET activated=0 WHERE clientid=1 AND id<>100', name)
+    lookup = diagnostic.split('-- BEGIN template lookup\n', 1)[1].split('-- END template lookup', 1)[0]
+    check(sql(lookup, name).stdout.strip() == '0\n0', 'Template 100 is active, present and tenant-scoped')
+    for template_id, setup in [(999, ''), (101, 'INSERT INTO template(id,clientid,activated) VALUES(101,2,1)'), (102, 'INSERT INTO template(id,clientid,activated) VALUES(102,1,0)'), (103, 'INSERT INTO template(id,clientid,activated,deleted) VALUES(103,1,1,1)')]:
+        if setup: sql(setup, name)
+        sql('UPDATE shopinquiryform SET quotetemplateid='+str(template_id), name)
+        check(sql(lookup, name).stdout.strip() == '1\n0', 'Missing/foreign/inactive/deleted template blocks approval: '+str(template_id))
+    sql("UPDATE shopinquiryform SET quotetemplateid='0'", name)
+    check(sql(lookup, name).stdout.strip() == '0\n0', 'Explicit zero uses own active fallback')
+    sql('UPDATE template SET activated=0 WHERE id=100', name)
+    check(sql(lookup, name).stdout.strip() == '0\n1', 'Absent own active fallback is detected')
+    sql('UPDATE template SET activated=1 WHERE id=100', name)
+    for bad in ['NULL', "'100x'", "'2147483648'"]:
+        sql('UPDATE shopinquiryform SET quotetemplateid='+bad, name)
+        result = sql(step('session')+';'+step('quote'), name, success=False)
+        check(result.returncode != 0 and schema() == before, 'Strict conversion fails visibly and preserves schema: '+bad)
+    sql("UPDATE shopinquiryform SET quotetemplateid='100'", name)
+
+    # Keep data, foreign keys, a trigger and a view attached to xarchive unchanged.
+    sql("INSERT INTO xarchive(id,year,month,data,clientid) VALUES(1,2026,'11','synthetic archive',1); CREATE TABLE archive_dependency(id int PRIMARY KEY, archiveid int, FOREIGN KEY(archiveid) REFERENCES xarchive(id)); INSERT INTO archive_dependency VALUES(1,1); CREATE VIEW archive_fixture_view AS SELECT id FROM xarchive; CREATE TRIGGER archive_fixture_trigger BEFORE UPDATE ON xarchive FOR EACH ROW SET NEW.year=OLD.year", name)
+    archive_before = schema()['xarchive']
+    archive_data = sql('SELECT * FROM xarchive; SHOW CREATE TABLE archive_dependency; SHOW CREATE VIEW archive_fixture_view; SHOW CREATE TRIGGER archive_fixture_trigger', name).stdout
+    created = sql(step('session')+';'+step('archive')+';SHOW WARNINGS', name)
+    check(schema()['archive'] == frozen['archive'] and not created.stdout.strip(), 'New archive exactly matches the published definition without warnings')
+    check(schema()['xarchive'] == archive_before and sql('SELECT * FROM xarchive; SHOW CREATE TABLE archive_dependency; SHOW CREATE VIEW archive_fixture_view; SHOW CREATE TRIGGER archive_fixture_trigger', name).stdout == archive_data, 'Populated xarchive and all dependency definitions/data remain unchanged')
+    check(sql(step('archive'), name, success=False).returncode != 0, 'Repeated archive creation fails instead of silently accepting an existing object')
+    check('config.indexes.sesfeedbacktopicarn' in cli(name, 'plan', success=False).stderr and c['no_history'](name), 'Interruption after committed archive creation is detected without inferred history')
+    # Remove only synthetic dependency fixtures, never xarchive, before target comparison.
+    sql('DROP TRIGGER archive_fixture_trigger; DROP VIEW archive_fixture_view; DROP TABLE archive_dependency', name)
+    warnings = []
+    for key in ['config', 'item', 'slug', 'quote', 'task']:
+        warnings.append(sql(step('session')+';'+step(key)+';SHOW WARNINGS', name).stdout.strip())
+    check(sql(step('session')+';'+step('config'), name, success=False).returncode != 0, 'Repeated index DDL fails visibly')
+    check(sql(step('session')+';'+step('task'), name, success=False).returncode != 0, 'Repeated column DDL fails visibly')
+    check(not any(warnings), 'Every approved correction completes without SQL warnings')
+    subprocess.run(['php', str(root/'tests/install/migrations/baseline-writes.php'), c['db_socket'], name], check=True)
+
     compatible = schema()
     check(json.loads(cli(name, 'plan').stdout)['baseline'] == 'verified_not_registered' and c['no_history'](name), 'Reviewed corrections allow verification without automatic registration')
     for table, old, canonical in [('internet','contactid','parentid'), ('phone','contactid','parentid'), ('warehouse','active','activated')]:
@@ -121,9 +167,11 @@ INSERT INTO user (id,clientid,password,emailsignature) VALUES
     for table, old, canonical in [('internet','contactid','parentid'), ('phone','contactid','parentid'), ('warehouse','active','activated')]:
         normalized[table]['indexes'][canonical] = normalized[table]['indexes'].pop(old)
     normalized['user']['columns']['emailsignature'][0] = 'text'
+    check(after['xarchive'] == archive_before and sql('SELECT COUNT(*) FROM xarchive', name).stdout.strip() == '1', 'xarchive remains intact after all five migrations')
+    normalized.pop('xarchive')
     sql('CREATE DATABASE baseline_target')
     sql((root/'install/config/structure.sql').read_text(), 'baseline_target')
     target = json.loads(subprocess.check_output(['php',str(root/'tests/install/migrations/schema.php'),c['db_socket'],'baseline_target'], text=True))
-    check(normalized == target, 'Final schema differs from fresh install only by the four explicitly proven compatibility variants')
+    check(normalized == target, 'Final schema differs from fresh install only by preserved xarchive and the four explicitly proven compatibility variants')
     catalog()
     print('PASS: ten baseline deviations, strict compatibility negatives, reviewed repair SQL, large signature hashes, actual approval fingerprint and real 001-005 upgrade', flush=True)

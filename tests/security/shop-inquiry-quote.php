@@ -70,6 +70,12 @@ class ShopInquiryQuoteController extends Shops_InquiryController
 		$this->formDataSession->suggestions = $suggestions;
 	}
 
+	public function setTemplate(?int $id): void
+	{
+		if($id === null) unset($this->formRow['quotetemplateid']);
+		else $this->formRow['quotetemplateid'] = $id;
+	}
+
 	public function configure(array $settings, ?array $fields = null, ?string $header = null, ?string $footer = null): void
 	{
 		if($fields !== null) $this->formConfig = Shops_Model_FormConfig::normalize($fields);
@@ -137,7 +143,7 @@ $adapter = new InquiryCommitFixtureAdapter([
 	'dbname' => 'dewawi_shop_inquiry_quote_test', 'charset' => 'utf8mb4',
 ]);
 $structure = file_get_contents($root . '/install/config/structure.sql');
-foreach (['address', 'category', 'contact', 'country', 'currency', 'documentarchive', 'email', 'filename', 'footer', 'increment', 'item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'itemvariantopt', 'media', 'language', 'pricerulepos', 'quote', 'quotepos', 'shopinquirydata', 'shopinquiryform', 'taxrate', 'template', 'uom'] as $table) {
+foreach (['address', 'category', 'contact', 'country', 'currency', 'documentarchive', 'email', 'email_suppression', 'email_suppression_event', 'email_suppression_state', 'filename', 'footer', 'increment', 'item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'itemvariantopt', 'media', 'language', 'pricerulepos', 'quote', 'quotepos', 'shopinquirydata', 'shopinquiryform', 'taxrate', 'template', 'uom'] as $table) {
 	$adapter->query(inquiryQuoteSchema($structure, $table));
 }
 
@@ -220,9 +226,25 @@ $controller->setup($context, ['id' => 865, 'language' => 'de_DE', 'quotetemplate
 ]);
 checkInquiryQuote(!Zend_Registry::isRegistered('Client') && !Zend_Registry::isRegistered('User'), 'Guest test injected internal Client or User registry state');
 
+$adapter->insert('template', ['id' => 200, 'clientid' => 200, 'activated' => 1]);
+$adapter->insert('template', ['id' => 201, 'clientid' => 100, 'activated' => 0]);
+$adapter->insert('template', ['id' => 202, 'clientid' => 100, 'activated' => 1, 'deleted' => 1]);
+$beforeTemplateChecks = $adapter->fetchRow('SELECT (SELECT COUNT(*) FROM quote) AS quotes, (SELECT COUNT(*) FROM contact) AS contacts, (SELECT quoteid FROM increment WHERE clientid=100) AS next_quote');
+foreach([999, 200, 201, 202] as $templateId) {
+	$controller->setTemplate($templateId);
+	try { $controller->createQuote($inquiryData, 1); throw new LogicException('Unavailable template accepted'); }
+	catch(RuntimeException $exception) { checkInquiryQuote($exception->getMessage() === 'Configured quote template is unavailable', 'Wrong template failure: '.$exception->getMessage()); }
+	checkInquiryQuote($adapter->fetchRow('SELECT (SELECT COUNT(*) FROM quote) AS quotes, (SELECT COUNT(*) FROM contact) AS contacts, (SELECT quoteid FROM increment WHERE clientid=100) AS next_quote') === $beforeTemplateChecks, 'Unavailable template changed business state');
+}
+$controller->setTemplate(100);
 $matchedContactBefore = $adapter->fetchRow('SELECT * FROM contact WHERE id = 1');
 $quoteId = $controller->createQuote($inquiryData, 1);
 checkInquiryQuote($quoteId > 0, 'Guest inquiry did not create a quote');
+foreach([0, null] as $fallback) {
+	$controller->setTemplate($fallback);
+	checkInquiryQuote($controller->createQuote($inquiryData, 1) === $quoteId, 'Zero/missing template field did not use the own active fallback');
+}
+$controller->setTemplate(100);
 $quote = $adapter->fetchRow('SELECT * FROM quote WHERE id = ?', [$quoteId]);
 $position = $adapter->fetchRow('SELECT * FROM quotepos WHERE parentid = ?', [$quoteId]);
 $inquiry = $adapter->fetchRow('SELECT * FROM shopinquirydata WHERE id = 1');

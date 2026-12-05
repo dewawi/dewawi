@@ -197,7 +197,6 @@ class Items_ItemController extends DEEC_Controller_Action
 			'currency' => $currency['code'],
 			'inventory' => 1,
 			'shopid' => 0,
-			'quantity' => 0,
 		];
 	}
 

@@ -1,24 +1,50 @@
--- MANUAL REVIEW PLAN, not an M1 migration, not an executable production update.
--- Never import the whole file, use --force, or remove a failure by blindly retrying.
-SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Review baseline diagnostics and approve each individual correction first';
+-- MANUAL REVIEW PLAN: never import as an update, including with --force.
+-- Every candidate below is commented out. Approve, copy and uncomment ONE step only.
+-- Read sql-baseline-1.1.8.md and run its before/after checks for EACH step.
+SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Manual review required; copy one approved step only';
 
--- Execute individual steps only after the matching checks in sql-baseline-1.1.8.md.
--- No table/data/history deletion, no data backfill and no signature narrowing.
--- BEGIN reviewed DDL
-SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION';
--- archive absent; xarchive empty, exactly the frozen archive structure; no dependencies/triggers.
-RENAME TABLE `xarchive` TO `archive`;
--- No full equivalent index under ANY name; otherwise review a rename instead of creating a duplicate.
-ALTER TABLE `config` ADD INDEX `sesfeedbacktopicarn` (`sesfeedbacktopicarn`);
--- Existing type/nullability already match; only defaults differ. Existing zero values stay unchanged.
-ALTER TABLE `item` ALTER COLUMN `shopid` DROP DEFAULT;
-ALTER TABLE `slug` ALTER COLUMN `entityid` DROP DEFAULT;
--- All rows non-NULL, canonical integers in range; business template lookup also checked.
-ALTER TABLE `shopinquiryform` MODIFY COLUMN `quotetemplateid` int(11) NOT NULL;
--- Column proven absent. NULL means no reconstructed historical person assignment.
-ALTER TABLE `task` ADD COLUMN `contactpersonid` int(11) DEFAULT NULL;
--- END reviewed DDL
+-- BEGIN STEP session
+-- SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION';
+-- END STEP session
 
--- KEEP internet.contactid(parentid), phone.contactid(parentid), warehouse.active(activated).
+-- archive must be absent as table AND view. Preserve xarchive and all its dependencies.
+-- Definition from tag 1.1.8; no IF NOT EXISTS: a repeat/collision must fail visibly.
+-- BEGIN STEP archive
+-- CREATE TABLE `archive` (
+--   `id` int(11) NOT NULL AUTO_INCREMENT,
+--   `year` int(11) NOT NULL,
+--   `month` varchar(255) NOT NULL,
+--   `data` text NOT NULL,
+--   `clientid` int(11) NOT NULL,
+--   PRIMARY KEY (id)
+-- ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
+-- END STEP archive
+
+-- Only if no fully equivalent index exists under ANY name; otherwise review a rename.
+-- BEGIN STEP config
+-- ALTER TABLE `config` ADD INDEX `sesfeedbacktopicarn` (`sesfeedbacktopicarn`);
+-- END STEP config
+
+-- Review all writers first; ship the Item model default with this plan.
+-- Existing type/nullability must match. Existing zero values stay unchanged.
+-- BEGIN STEP item
+-- ALTER TABLE `item` ALTER COLUMN `shopid` DROP DEFAULT;
+-- END STEP item
+
+-- BEGIN STEP slug
+-- ALTER TABLE `slug` ALTER COLUMN `entityid` DROP DEFAULT;
+-- END STEP slug
+
+-- All rows non-NULL, canonical integers in range; tenant/template lookup checked.
+-- BEGIN STEP quote
+-- ALTER TABLE `shopinquiryform` MODIFY COLUMN `quotetemplateid` int(11) NOT NULL;
+-- END STEP quote
+
+-- Column proven absent. NULL does not reconstruct a historical person assignment.
+-- BEGIN STEP task
+-- ALTER TABLE `task` ADD COLUMN `contactpersonid` int(11) DEFAULT NULL;
+-- END STEP task
+
+-- KEEP xarchive, internet.contactid(parentid), phone.contactid(parentid), warehouse.active(activated).
 -- KEEP user.emailsignature LONGTEXT with every other frozen attribute unchanged.
--- No SQL statement records a baseline or migration completion here.
+-- No baseline/history writes, automatic retry, rollback or implicit approval.

@@ -133,7 +133,6 @@ class Items_InventoryController extends DEEC_Controller_Action
 		$item = new Items_Model_DbTable_Item();
 		$data = $item->getItem($id);
 		unset($data['id']);
-		$data['quantity'] = 0;
 		$data['inventory'] = 1;
 		$data['title'] = $data['title'].' 2';
 		$data['modified'] = NULL;
