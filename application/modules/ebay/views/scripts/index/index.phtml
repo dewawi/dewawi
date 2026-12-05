@@ -55,7 +55,7 @@ echo $this->Pagination();
 					<?php echo $this->escape($account->uploaded); ?>
 				</td>
 				<td class="buttons">
-					<a href="<?php echo $this->url(array('module'=>'ebay', 'controller'=>'index', 'action'=>'sync', 'accountid'=>$account->id)); ?>"><?php echo $this->translate('ACTIONS_REFRESH') ?></a><br>
+					<a data-method="post" href="<?php echo $this->url(array('module'=>'ebay', 'controller'=>'index', 'action'=>'sync', 'accountid'=>$account->id)); ?>"><?php echo $this->translate('ACTIONS_REFRESH') ?></a><br>
 					<a href="<?php echo $this->url(array('module'=>'ebay', 'controller'=>'index', 'action'=>'upload', 'accountid'=>$account->id)); ?>"><?php echo $this->translate('ACTIONS_UPLOAD') ?></a>
 				</td>
 			</tr>

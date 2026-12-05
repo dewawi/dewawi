@@ -1,10 +1,10 @@
 <div class="dw-section" data-section="availability">
 	<p>
-		<a href="/items/stockplanning/add/type/incoming/itemid/<?php echo (int)$this->item['id']; ?>">
+		<a data-method="post" href="/items/stockplanning/add/type/incoming/itemid/<?php echo (int)$this->item['id']; ?>">
 			<?php echo $this->translate('ITEMS_PLANNING_NEW_INCOMING'); ?>
 		</a>
 		·
-		<a href="/items/stockplanning/add/type/reservation/itemid/<?php echo (int)$this->item['id']; ?>">
+		<a data-method="post" href="/items/stockplanning/add/type/reservation/itemid/<?php echo (int)$this->item['id']; ?>">
 			<?php echo $this->translate('ITEMS_PLANNING_NEW_RESERVATION'); ?>
 		</a>
 	</p>
@@ -58,14 +58,14 @@
 			<tbody>
 				<?php foreach($open as $row): ?>
 					<tr>
-						<td><a href="/items/stockplanning/edit/id/<?php echo (int)$row['id']; ?>"><?php echo $this->escape($row['planningdate']); ?></a></td>
+						<td><a data-method="post" href="/items/stockplanning/edit/id/<?php echo (int)$row['id']; ?>"><?php echo $this->escape($row['planningdate']); ?></a></td>
 						<td><?php echo $this->translate($row['type'] === 'incoming' ? 'ITEMS_PLANNING_INCOMING' : 'ITEMS_PLANNING_RESERVATION'); ?></td>
 						<td><?php echo (int)$row['warehouseid']; ?></td>
 						<td><?php echo $this->escape($row['quantity']); ?></td>
 						<td><?php echo $this->escape((float)$row['quantity'] - (float)$row['fulfilled']); ?></td>
 						<td>
 							<?php if(!empty($row['referencemodule']) && !empty($row['referencetype']) && !empty($row['referenceid'])): ?>
-								<a href="/<?php echo $this->escape($row['referencemodule']); ?>/<?php echo $this->escape($row['referencetype']); ?>/view/id/<?php echo (int)$row['referenceid']; ?>">
+								<a data-method="post" href="/<?php echo $this->escape($row['referencemodule']); ?>/<?php echo $this->escape($row['referencetype']); ?>/view/id/<?php echo (int)$row['referenceid']; ?>">
 									<?php echo $this->escape($row['referencetype'] . ' #' . $row['referenceid']); ?>
 								</a>
 							<?php else: ?>

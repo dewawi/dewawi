@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html><head><meta name="dewawi-csrf-token" content="fixture-token"></head><body>
+<pre id="result">RUNNING</pre>
+<form id="native" method="post" action="/erp/contacts/contact/edit/id/1"><input name="title" value="Fixture"></form>
+<form id="outside" method="post" action="https://example.invalid/collect"></form>
+<form id="otherapp" method="post" action="/elsewhere/edit"></form>
+<form id="read" method="get" action="/erp/contacts/contact/search"></form>
+<script src="__ROOT__/library/jQuery/jquery-1.12.4.min.js"></script>
+<script>
+var baseUrl='/erp', module='contacts', controller='contact', action='fixture', language='de-DE', id=1;
+var autosize=function(){}, editorSettings={};
+$.fn.datepicker=function(){return this;}; $.fn.formatCurrency=function(){return this;};
+</script>
+<script src="__ROOT__/js/global.js"></script>
+<script>
+$(function(){
+    var checks=0, captured=[], expired=0;
+    function check(value,message){if(!value)throw Error(message);checks++;}
+    $.ajaxTransport('+*',function(options){return {send:function(headers,done){captured.push({url:options.url,headers:headers,data:options.data});done(options.url.indexOf('/expired')!==-1?401:200,'OK',{text:'{}'},'Content-Type: application/json');},abort:function(){}};});
+    try {
+        ['native','outside','otherapp','read'].forEach(function(name){Dewawi.prepareForm(document.getElementById(name));});
+        check($('#native [name="_csrf"]').val()==='fixture-token','Native POST token missing');
+        check(!$('#outside [name="_csrf"],#otherapp [name="_csrf"],#read [name="_csrf"]').length,'Token leaked outside the application or into GET');
+        Dewawi.prepareForm(document.getElementById('native'));
+        check($('#native [name="_csrf"]').length===1,'Parallel form preparation duplicated a token');
+        var methods=['POST','GET','HEAD'];
+        methods.forEach(function(type){$.ajax({url:'/erp/save',type:type,data:{title:'Fixture'}});});
+        $.ajax({url:'https://example.invalid/collect',type:'POST'});
+        $.ajax({url:'//example.invalid/collect',type:'POST'});
+        $.ajax({url:'/elsewhere/save',type:'POST'});
+        $.ajax({url:'/erp/../elsewhere/save',type:'POST'});
+        $.ajax({url:'/erp/background',type:'POST',dewawiBackground:true});
+        $.ajax({url:'/erp/json',type:'POST',contentType:'application/json',data:JSON.stringify({title:'Fixture'})});
+        $.ajax({url:'/erp/upload',type:'POST',processData:false,contentType:false,data:new FormData()});
+        check(captured.length===10,'Requests were lost');
+        captured.forEach(function(row,index){check((row.headers['X-DEWAWI-CSRF']||'')===(index===0||index>=7?'fixture-token':''),'Header scope/method mismatch '+index);check(!/[?&]_csrf=/.test(row.url),'Token entered a URL');});
+        check(captured[8].data==='{"title":"Fixture"}','JSON body was modified');
+        var submitted=null, original=HTMLFormElement.prototype.submit;
+        HTMLFormElement.prototype.submit=function(){submitted=this;};
+        setLocation('/erp/contacts/contact/add','POST');
+        HTMLFormElement.prototype.submit=original;
+        check(submitted && submitted.method==='post' && $(submitted).find('[name="_csrf"]').val()==='fixture-token','Native navigation lost POST or token');
+        Dewawi.handleSessionExpired=function(){expired++;};
+        $.ajax({url:'/erp/expired',type:'POST'});
+        check(expired===1,'401 handling was lost');
+        $.ajax({url:'/erp/expired',type:'POST',dewawiBackground:true});
+        check(expired===1,'Background session handling changed');
+        document.getElementById('result').textContent='PASS: '+checks+' CSRF header, form, JSON/multipart, navigation, URL and session checks';
+    } catch(error) { document.getElementById('result').textContent='FAIL: '+error.stack; }
+});
+</script></body></html>

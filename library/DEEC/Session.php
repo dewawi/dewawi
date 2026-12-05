@@ -25,6 +25,7 @@ class DEEC_Session
 	public static function login(bool $remember): void
 	{
 		Zend_Session::regenerateId();
+		Zend_Session::namespaceUnset('RequestCsrf');
 		Zend_Session::namespaceUnset('ClientSwitch');
 		Zend_Session::namespaceUnset('SystemUpdates');
 		Zend_Session::namespaceUnset('FileManager');
@@ -49,10 +50,35 @@ class DEEC_Session
 	public static function logout(): void
 	{
 		unset($_SESSION[self::REMEMBER_KEY]);
+		Zend_Session::namespaceUnset('RequestCsrf');
 		Zend_Session::namespaceUnset('SystemUpdates');
 		Zend_Session::namespaceUnset('ClientSwitch');
 		Zend_Session::namespaceUnset('FileManager');
 		Zend_Session::namespaceUnset('MediaManager');
+	}
+
+	public static function csrfToken(): string
+	{
+		$identity = (array)Zend_Auth::getInstance()->getIdentity();
+		if (empty($identity['id']) || empty($identity['clientid'])) throw new RuntimeException('Authenticated CSRF context required');
+		$scope = [Zend_Session::getId(), (int)$identity['id'], (int)$identity['clientid']];
+		$session = new Zend_Session_Namespace('RequestCsrf');
+		if ($session->scope !== $scope || !is_string($session->token) || !preg_match('/^[a-f0-9]{64}$/D', $session->token)) {
+			$session->scope = $scope;
+			$session->token = bin2hex(random_bytes(32));
+		}
+		return $session->token;
+	}
+
+	public static function validCsrfToken($token): bool
+	{
+		return is_string($token) && strlen($token) === 64 && hash_equals(self::csrfToken(), $token);
+	}
+
+	public static function csrfField(): string
+	{
+		if (!Zend_Registry::isRegistered('RequestCsrfToken')) return '';
+		return '<input type="hidden" name="_csrf" value="'.htmlspecialchars(Zend_Registry::get('RequestCsrfToken'), ENT_QUOTES, 'UTF-8').'" data-autosave="false">';
 	}
 
 	private static function refreshCookie(): void

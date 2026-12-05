@@ -43,6 +43,24 @@ var Dewawi = {
 		this.isDirty = isDirty;
 	},
 
+	csrfToken: function () {
+		return $('meta[name="dewawi-csrf-token"]').attr('content') || '';
+	},
+
+	isApplicationUrl: function (url) {
+		var target = document.createElement('a'), root = document.createElement('a');
+		target.href = url || location.href;
+		root.href = baseUrl + '/';
+		return target.protocol === location.protocol && target.host === location.host
+			&& (target.pathname === root.pathname.slice(0, -1) || target.pathname.indexOf(root.pathname) === 0);
+	},
+
+	prepareForm: function (form) {
+		if (String(form.method).toUpperCase() !== 'POST' || !this.isApplicationUrl(form.action) || !this.csrfToken()) return;
+		$(form).find('input[name="_csrf"]').remove();
+		$('<input>', {type: 'hidden', name: '_csrf', value: this.csrfToken(), 'data-autosave': 'false'}).appendTo(form);
+	},
+
 	handleSessionExpired: function () {
 		if (this.sessionExpired) {
 			return;
@@ -56,6 +74,9 @@ var Dewawi = {
 };
 
 $.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+	if (!/^(GET|HEAD|OPTIONS)$/i.test(options.type || 'GET') && Dewawi.isApplicationUrl(options.url) && Dewawi.csrfToken()) {
+		jqXHR.setRequestHeader('X-DEWAWI-CSRF', Dewawi.csrfToken());
+	}
 	if (options.dewawiBackground) return;
 	jqXHR.statusCode({
 		401: function () {
@@ -65,10 +86,16 @@ $.ajaxPrefilter(function (options, originalOptions, jqXHR) {
 });
 
 $(document).ready(function(){
+	$(document).on('submit', 'form', function () { Dewawi.prepareForm(this); });
+	$(document).on('click', 'a[data-method="post"]', function (event) {
+		if (!Dewawi.isApplicationUrl(this.href)) return;
+		event.preventDefault();
+		setLocation(this.href, 'POST');
+	});
 	//Keep alive
 	setInterval(function(){
 		if(action == 'edit' && module !== 'calendar') {
-			$.get(baseUrl+'/'+module+'/'+controller+'/keepalive/id/'+id);
+			$.post(baseUrl+'/'+module+'/'+controller+'/keepalive/id/'+id);
 		} else if(action == 'index') {
 			//Keep alive editable elements
 			$('.editableValue:visible').each(function(e) {
@@ -2614,7 +2641,13 @@ function modalWindowClose(force) {
 $(document).on('keydown.dw-modal', modalWindowKeydown);
 
 //Set location
-function setLocation(location){
+function setLocation(location, method){
+	if (method === 'POST') {
+		var form = $('<form>', {method: 'post', action: location}).appendTo('body')[0];
+		Dewawi.prepareForm(form);
+		form.submit();
+		return;
+	}
 	window.location = location;
 }
 
@@ -3334,6 +3367,7 @@ function markFieldSaved($field) {
 			});
 
 			$form.appendTo('body');
+			Dewawi.prepareForm($form[0]);
 			$form[0].submit();
 			$form.remove();
 		},
@@ -3368,7 +3402,8 @@ function markFieldSaved($field) {
 					}
 				});
 
-				setLocation(url);
+				var formRoutes = ['calendar/index', 'contacts/download', 'contacts/downloadset', 'items/ledger', 'items/inventory'];
+				setLocation(url, formRoutes.indexOf(targetModule + '/' + targetController) === -1 ? 'POST' : 'GET');
 			},
 
 			save: function (selection, $button) { save($button); },

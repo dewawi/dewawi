@@ -974,6 +974,7 @@ class DEEC_Form
 
 	public function renderForm(array $cfg = []): string
 	{
+		$csrf = strtolower($this->method) === 'post' && Zend_Registry::isRegistered('RequestCsrfToken') ? DEEC_Session::csrfField() : '';
 		$formId = $cfg['id'] ?? 'form';
 		$activeTab = $cfg['activeTab'] ?? null; // z.B. "#tabDetails" oder "details"
 		$tabsCfg = $cfg['tabs'] ?? [];
@@ -999,7 +1000,7 @@ class DEEC_Form
 
 		if (!$tabs) {
 			// fallback: einfach alle Elemente
-			return '<form id="'.htmlspecialchars($formId).'" method="'.htmlspecialchars($this->method).'">'
+			return '<form id="'.htmlspecialchars($formId).'" method="'.htmlspecialchars($this->method).'"'.($csrf !== '' ? ' data-dewawi-csrf="true"' : '').'>' . $csrf
 				. $this->render()
 				. '</form>';
 		}
@@ -1072,7 +1073,8 @@ class DEEC_Form
 				. ' enctype="application/x-www-form-urlencoded"'
 				. ' action=""'
 				. ' method="' . htmlspecialchars($this->method) . '"'
-				. '>';
+				. ($csrf !== '' ? ' data-dewawi-csrf="true"' : '')
+				. '>' . $csrf;
 			$content .= '<div class="dw-form-layout">';
 
 			// Spaltenkonfig

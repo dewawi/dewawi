@@ -16,6 +16,9 @@ $this->language = str_replace('_', '-', $this->language);
 	<?php echo $this->headMeta(); ?>
 	<?php echo $this->headTitle(); ?>
 	<?php echo $this->headLink(); ?>
+	<?php if (Zend_Registry::isRegistered('RequestCsrfToken')) : ?>
+	<meta name="dewawi-csrf-token" content="<?php echo $this->escape(Zend_Registry::get('RequestCsrfToken')); ?>">
+	<?php endif; ?>
 
 	<link href="<?php echo $this->baseUrl(); ?>/css/ui.css" media="screen" rel="stylesheet" type="text/css" />
 	<link href="<?php echo $this->baseUrl(); ?>/library/jQuery/datepicker/datepicker.min.css" media="screen" rel="stylesheet" type="text/css" />
