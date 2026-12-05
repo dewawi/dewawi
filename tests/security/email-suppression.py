@@ -16,6 +16,8 @@ try:
  (runtime/'library/PHPMailer').mkdir(parents=True)
  shutil.copyfile(root/'fixtures/suppression-mailer.php', runtime/'library/PHPMailer/PHPMailer.php')
  for name in ['SMTP.php','Exception.php']: (runtime/'library/PHPMailer'/name).write_text('<?php // Test transport only.\n')
+ historical=subprocess.check_output(['git','show','9a4be649:install/config/update-1.1.7-1.1.8.sql'], cwd=root.parent.parent)
+ (runtime/'legacy-email-block.sql').write_bytes(b'-- BEGIN durable email suppression'+historical.split(b'-- BEGIN durable email suppression',1)[1])
  (runtime/'structure-1.1.7.sql').write_bytes(subprocess.check_output(['git','show','1.1.7:install/config/structure.sql'], cwd=root.parent.parent))
  result=subprocess.run(['php','-d','mysqli.default_socket='+socket,str(root/'email-suppression.php'),socket,str(runtime)],text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
  print(result.stdout)

@@ -58,7 +58,7 @@
 
 - Preserve the published historical upgrade path. Do not append post-release features to `update-1.1.7-1.1.8.sql`.
 - The published baseline is Git tag `1.1.8`; the immutable M1 reference is `tools/migrations/baseline-1.1.8.json`. Current development `structure.sql` is not that frozen baseline.
-- The post-release geocoding block has moved to migration `004-contact-geocoding.sql`. The separately appended email-suppression block remains in the old file for compatibility with the explicitly preserved path; its presence does not register migration 005. Never rerun the historical file blindly.
+- The post-release geocoding and email-suppression blocks belong exclusively to migrations `004-contact-geocoding.sql` and `005-email-suppression.sql`. The historical upgrade file must match tag `1.1.8` byte for byte. Previously imported appendices require separate reconciliation; never replay them or infer M1 history.
 
 ### Active migration system: 1.1.8 → 1.1.9 (M1/M2G)
 

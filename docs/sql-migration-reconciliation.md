@@ -1,6 +1,6 @@
 # SQL-Inventur und kontrollierter Migrationsabgleich
 
-Stand: 04.12.2026. Veröffentlichung bleibt **1.1.8**. Kein Release, Deployment,
+Stand: 05.12.2026. Veröffentlichung bleibt **1.1.8**. Kein Release, Deployment,
 Produktivlauf oder automatischer Abgleich wird durch diese Dokumentation freigegeben.
 
 ## Geprüfte Herkunft und vollständige Inventur
@@ -21,12 +21,13 @@ seit dem Release keine Änderungen. Die eingefrorene M1-Referenz bleibt unverän
 | `46252d0c` | `email_suppression`, `email_suppression_event`, `email_suppression_state`; `emailmessage.purpose`, `emailmessage.senderclientid`; Übernahme auch gelöschter gesperrter Altadressen je Mandant mit Normalisierung, Audit-Ereignissen, Synchronisierung der bisherigen `email`-Felder und geprüftem Bereitschaftsmarker | **005-email-suppression.sql**, neu registriert nach 004; 9 DDL-/DML-Anweisungen; betreuter technischer Lauf erforderlich |
 
 Die historischen SQL-Ergänzungen stammen nachweislich erst aus den beiden letzten
-Commits. Aus `update-1.1.7-1.1.8.sql` wurde **nur** der Geocoding-Block entfernt.
-Alle anderen Bytes einschließlich des nachträglich ergänzten E-Mail-Blocks bleiben
-entsprechend der Aufgabenabgrenzung erhalten. Dieser erhaltene Block ist kein
-zusätzlicher freigegebener Ausführungsweg und kein Beleg einer M1-Ausführung.
-Installationen, die ihn schon ausgeführt haben, benötigen den unten beschriebenen
-Abgleich für 005; keinesfalls den alten Gesamtpfad erneut importieren.
+oben genannten Commits. Nach Entfernung des Geocoding-Anhangs wurde am 05.12.2026
+auch der doppelte E-Mail-Anhang entfernt. `update-1.1.7-1.1.8.sql` entspricht jetzt
+**bytegenau dem Release-Tag `1.1.8`**; keine veröffentlichte historische Anweisung
+wurde geändert. Alle fünf Einzelmigrationen und der Katalog bleiben unverändert.
+Für E-Mail-Sperren gibt es ausschließlich den regulären M1-Pfad über 005.
+Installationen, die den früheren Anhang bereits importiert haben, benötigen den
+unten beschriebenen Abgleich; weder den alten Anhang noch 005 blind wiederholen.
 
 005 verwendet statische DDL statt dynamischem SET/PREPARE/EXECUTE. Der bisherige
 abschließende SELECT-Bericht ist durch eine unter M1s strengem SQL-Modus wirksame
@@ -105,6 +106,43 @@ später unverändert gebliebenen Istzustand. Direkte externe Schreiber müssen g
    Wartung ausschließlich über den dafür zulässigen Abschlussweg aufheben.
    Keine Datenbankobjekte oder Historie zur Umgehung einer Sperre löschen.
 
+## E-Mail-Anhang: gesonderter Abgleich bereits importierter Zustände
+
+Der frühere Anhang ist ausschließlich als historische Referenz in Commit
+`9a4be649` verfügbar. Er ist kein freigegebener SQL-Lauf mehr. Die Testwerkzeuge
+lesen diese Referenz nur zum Aufbau eigener Wegwerfdatenbanken; es gibt keine
+neue offizielle Kopie und keinen alternativen Reparaturpfad.
+
+Vorbereitung und Ausführung von 005 müssen bereits bei einer einzelnen vorhandenen
+Nachrichtenspalte oder Sperrtabelle stoppen. Zu unterscheiden sind insbesondere:
+
+| Zustand ohne 005-Historie | Erforderlicher Nachweis / Verhalten |
+| --- | --- |
+| Einzelne Tabelle oder Spalte vorhanden | Definition gegen 005 prüfen; fehlende Schritte auflisten. Keine erste CREATE-Anweisung ausführen, keine Historie ergänzen. |
+| Vollständige DDL, keine Übernahme | Alle drei Sperrtabellen einschließlich Indizes/Engine/Kollation, `purpose` und `senderclientid` prüfen; Datenübernahme nicht aus DDL ableiten. |
+| Sperrzeilen übernommen, Audit oder Marker fehlt | Quelle einschließlich gelöschter Zeilen, normalisierte Schlüssel je Mandant, Audit und Marker getrennt prüfen. Nicht fortsetzen oder Erfolg markieren. |
+| Alter Anhang vollständig mit Marker `(1,1)` importiert | Marker und Tabellenexistenz beweisen keinen M1-Lauf. Aktuelle Daten, Audit und Herkunft prüfen; 005 bleibt blockiert. |
+| Nach manuellem Import tatsächlich entsperrte Adressen | `active=0`, `releasedat`, `releasedby`, `releasereason` und passendes `release`-Ereignis sichern. Auch veraltete gelöschte `email`-Zeilen dürfen diese Freigaben nicht erneut sperren. |
+
+Ausschließlich lesend erfassen: `SHOW CREATE TABLE` für `email`, `emailmessage`
+und alle drei Sperrtabellen; vorhandene M1/M2G-Datensätze; Quelle/Duplikate je
+Mandant; Sperr- und Freigabezeiten, Akteure, Gründe und Auditereignisse. Für aktive
+Altsperren muss der normalisierte Schlüssel in der dauerhaften Tabelle nachweisbar
+sein. Nicht gesperrte Quellzeilen allein beweisen keine historische Entsperrung;
+keine Freigabe oder Auditgeschichte daraus erfinden. Leere oder internationale
+Altadressen brauchen eine gesonderte Bewertung. Ein Marker ohne vollständige,
+konsistente Quellen- und Auditnachweise genügt nicht zur Versandfreigabe.
+
+Die oben beschriebene Abgleichmatrix, Sicherung, verifizierte Wiederherstellbarkeit,
+Schreibpause und installationsbezogene Betreiberfreigabe sind vor jedem Eingriff
+verpflichtend. Sperren, Freigaben und Auditbelege bleiben erhalten. Der vorhandene
+M1 besitzt keinen Adopt-/Repair-/Resume-Befehl: kein Löschen vorhandener Tabellen,
+kein SQL-Replay und kein INSERT/UPDATE von Erfolgseinträgen zur Umgehung der Sperre.
+Wenn keine konsistente Vormigrationssicherung samt geprüftem verlustfreiem
+Datenübernahmeplan vorhanden ist, bleibt der Zustand bis zu einer gesondert
+beauftragten Recovery-Lösung gesperrt. Dieser Auftrag führt keinen solchen
+Betriebseingriff aus.
+
 ## Updateoberfläche und Betriebsgrenzen
 
 „Updates prüfen“ ist rein lesend. Erst „Wartung aktivieren und nächsten Schritt
@@ -121,7 +159,54 @@ sein. Bei fehlenden Adressfeldern nennt die Statusanzeige das erforderliche
 Datenbankupdate; fehlgeschlagenes Auto-Save darf keine Adress-/Koordinatenänderung
 hinterlassen. Betriebsfreigaben bleiben in [automatic-geocoding.md](automatic-geocoding.md).
 
-## Lokale Verifikation dieser Korrektur
+## Verifikation der Bereinigung vom 05.12.2026
+
+Ausgangscommit: `853aa8df`, Arbeitsbaum zu Beginn sauber. Die historische Datei ist
+bytegleich zum Tag `1.1.8`; SHA-256:
+`3ba7aa1e20985927ca3af47240320e09dc7c945f8a05c5f585f84b1e01e636be`.
+Alle fünf Einzelmigrationen einschließlich 005 und `registry.json` wurden auch
+byteweise gegen den Ausgangsstand geprüft und nicht verändert. Kein neues SQL,
+keine Prüfsummenänderung, keine neue Migration oder Anwendungsversion.
+
+| Tatsächlich ausgeführte Prüfung | Ergebnis |
+| --- | --- |
+| `python3 -B tests/install/migrations.py` | PASS, 266 Prüfungen; echte veröffentlichte 1.1.8-Basis → 001–005; gesamtes Zielschema gleich Neuinstallation; abgeschlossene Migrationen unverändert; kein Replay nach Fehler/Abbruch |
+| Historische E-Mail-Zustände innerhalb derselben M1-Suite | PASS, sechs getrennte Fälle: einzelne Spalte, einzelne Tabelle, vollständige DDL ohne Übernahme, Übernahme ohne Audit/Marker, vollständig importierter Anhang und anschließend tatsächlich entsperrte Adresse; zwei M1-Ausführungsversuche je Zustand bleiben vor DDL/DML gesperrt; Schema, Geschäftsdaten, Sperren, Freigaben, Audit, Marker und Historie bleiben unverändert |
+| Datenintegrität von 005 innerhalb derselben M1-Suite | PASS, gelöschte Sperrquellen, Dubletten, Mandantentrennung, unverändert freie/entsperrte Quelladressen, Audit ohne Duplikate, Freigabe samt Akteur/Grund/Zeit; isolierter Test der unveränderten DML-Klauseln lässt auch veraltete gelöschte Quellen keine belegte Freigabe erneut sperren; Abschlussmarker verweigert fehlendes Audit und ungeprüfte internationale Normalisierung |
+| `python3 -B tests/install/import-db.py` | PASS, veröffentlichtes 1.1.7 → 1.1.8 und danach M1 001–005 entspricht Neuinstallation mit 135 Anwendungstabellen, historischer Straßenindex erhalten; alte Datei erhält Sperrquellen unverändert, erst M1 übernimmt sie samt Audit und Marker; zusätzlich 66 UOM-Prüfungen |
+| `python3 -B tests/security/email-suppression.py` | PASS, 86 Sicherheits-/Parallelitäts-/Kompatibilitätsfälle sowie Chromium bei 320/1024 px; ehemaliger Anhang ausschließlich eingefrorene temporäre historische Fixture aus Git, kein produktiver Migrationsweg |
+| `python3 -B tests/security/email-message-status-db.py` | PASS, 31 Prüfungen mit echtem Schema |
+| `python3 -B tests/admin/update-database.py` | PASS im isolierten Wiederholungslauf, 371 M2G-Prüfungen einschließlich des echten 005-Laufs; der erste Lauf endete beim Kontowechsel mit `MySQL server has gone away`, im Wiederholungslauf nicht reproduziert; der unveränderte Export von `853aa8df` besteht ebenfalls mit 371 Prüfungen |
+| `php tests/security/smtp-routing.php` | PASS, 15 Prüfungen ohne SMTP-Verbindung |
+| `php tests/security/quote-email.php` | PASS, 364 Prüfungen |
+| `php tests/security/email-history.php` | PASS, 233 Prüfungen |
+| `php tests/security/email-contactperson-assignment.php` | PASS, 54 Prüfungen |
+| `php tests/security/shop-email-recipients.php` / `shop-email-content.php` | PASS, 57 / 94 Prüfungen |
+| `php tests/security/system-updates.php` / `admin-access.php` / `bootstrap-auth.php` / `permissions.php` | PASS, 122 / 68 / 29 / 453 Prüfungen |
+| `php tests/security/contact-import-write.php` | FAIL, vorhandene In-Memory-Fixture: `Call to undefined method ContactImportWriteConnection::prepare()` im Geocoding-Pfad. Im unveränderten Export des Ausgangscommits `853aa8df` identisch mit Exit 255 reproduziert. Keine dieser Anwendungsklassen oder dieser Test wurden geändert; gesonderte Fixture-Korrektur bleibt offen. |
+| PHP-Syntax, Python-AST, Arbeitsbaum-/Staging-Prüfung | PASS für beide geänderten PHP- und Python-Dateien; historische SQL-Gleichheit und unveränderte 001–005/Katalog zusätzlich geprüft |
+
+SQL ausschließlich auf Wegwerf-MariaDB 10.11.14 unter `/tmp` ohne Netzwerklistener,
+HTTP nur Loopback, simulierter Mailtransport. PHP 8.3.6 und Chromium. Kein separater
+MySQL-Server, Zielhosting, Produktionszugriff oder echte SMTP-Übergabe geprüft.
+Die Laufzeit-Sicherheitsfälle für fehlende Tabellen, ungültige Freigaben, Mandanten-
+und Rechteverletzungen bleiben aktiv. Es gibt keine automatische Übernahme oder
+Historienkorrektur für vorinstallierte Zustände. Vor einem Betriebseingriff gilt die
+separat freizugebende Abgleichanleitung oben; kein Eingriff ist hiermit freigegeben.
+
+Geänderte Dateien dieser Bereinigung:
+
+- `AGENTS.md`
+- `install/config/update-1.1.7-1.1.8.sql`
+- `tests/install/import-db.php`
+- `tests/install/migrations/catalog.py`
+- `tests/security/email-suppression.php`
+- `tests/security/email-suppression.py`
+- `tests/security/email-suppression.md`
+- `tools/migrations/README.md`
+- `docs/sql-migration-reconciliation.md`
+
+## Lokale Verifikation der Migrationsregistrierung vom 04.12.2026
 
 PHP 8.3.6, MariaDB 10.11.14, Chromium. SQL ausschließlich gegen separat gestartete
 Wegwerfserver unter `/tmp` mit `--skip-networking`; HTTP ausschließlich Loopback.
@@ -165,10 +250,10 @@ geprüft. Reale Mehrbenutzer-Betriebssystemisolation, Backups, Restores und frem
 Schreiber benötigen weiterhin Betriebsabnahme. Keine Geoapify-/Cron-Aktivierung,
 Produktivänderung, Versionsanhebung, Veröffentlichung oder Push.
 
-## Geänderte Dateien
+## Dateien der Migrationsregistrierung vom 04.12.2026
 
 `structure.sql`, Migrationen 001–003, eingefrorene Referenz und Anwendungsversion
-bleiben unverändert. Die Änderungen dieser Aufgabe betreffen diese 30 Dateien:
+bleiben unverändert. Die Änderungen vom 04.12.2026 betreffen diese 30 Dateien:
 
 ```text
 AGENTS.md

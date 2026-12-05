@@ -173,10 +173,11 @@ function rawDispatch(int $messageId, ?array $context = null, array $overrides = 
  global $adapter;
  return DEEC_Email::sendMessage([], array_replace(['fromEmail'=>'sender@example.invalid','to'=>['blocked@example.invalid'],'subject'=>'Fixture','body'=>'Fixture','emailmessageId'=>$messageId],$overrides), $context ?? ['connection'=>$adapter,'clientid'=>7]);
 }
-function migration(?PDO $connection = null): void {
+// Historical compatibility fixture only; actual 005 execution is covered by the M1 catalog suite.
+function historicalMigration(?PDO $connection = null): void {
  global $root,$adapter;
  require_once $root.'/install/SqlSplitter.php';
- $text=file_get_contents($root.'/install/config/update-1.1.7-1.1.8.sql');
+ $text=file_get_contents(BASE_PATH.'/legacy-email-block.sql');
  $text=substr($text,strpos($text,'-- BEGIN durable email suppression'));
  $queries=[]; PMA_splitSqlFile($queries,$text);
  foreach($queries as $query) if(!$query['empty']) { $statement=($connection ?? $adapter->getConnection())->query($query['query']); $statement->closeCursor(); }
@@ -195,31 +196,31 @@ function finishSender(array $worker): array {
  if(proc_close($process)!==0) throw new RuntimeException('Concurrent sender failed: '.$err);
  return json_decode($out,true,512,JSON_THROW_ON_ERROR);
 }
-testCase('30 migration includes deleted historical suppression and is repeatable',function() { global $adapter;
+testCase('30 historical backfill includes deleted suppression and is repeatable',function() { global $adapter;
  addAddress("\tBLOCKED@EXAMPLE.INVALID\t",parent:101,deleted:1);
  $adapter->query("UPDATE email SET suppressed=1, suppressionreason='manual', suppresseddate='2026-01-01 10:00:00'");
- migration(); migration();
+ historicalMigration(); historicalMigration();
  $row=(new DEEC_Emailsuppression($adapter))->status(7,'blocked@example.invalid');
  return [!empty($row['active']) && (int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression_event')===1,'one durable row/event, deleted source retained'];
 });
-testCase('31 explicit release survives repeated migration',function() { global $adapter;
+testCase('31 explicit release survives repeated historical backfill',function() { global $adapter;
  addAddress(suppressed:1); $guard=new DEEC_Emailsuppression($adapter); $guard->release(7,'blocked@example.invalid','Verified synthetic request',42);
  // An obsolete deleted source must not resurrect a proven durable release.
- $adapter->query('UPDATE email SET suppressed=1, deleted=1'); migration(); migration();
+ $adapter->query('UPDATE email SET suppressed=1, deleted=1'); historicalMigration(); historicalMigration();
  $row=$guard->status(7,'blocked@example.invalid');
  return [!$row['active'] && (int)$row['releasedby']===42 && (int)$adapter->fetchOne('SELECT suppressed FROM email LIMIT 1')===0,'durable release and actor preserved'];
 });
-testCase('32 legacy upgrade creates missing purpose and suppression tables',function() { global $adapter;
+testCase('32 historical block creates missing purpose and suppression tables',function() { global $adapter;
  addAddress(suppressed:1);
  foreach(['email_suppression_event','email_suppression','email_suppression_state'] as $table) $adapter->query('DROP TABLE '.$table);
  $adapter->query('ALTER TABLE emailmessage DROP COLUMN purpose');
- migration(); (new DEEC_Emailsuppression($adapter))->ready();
+ historicalMigration(); (new DEEC_Emailsuppression($adapter))->ready();
  return [(int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression WHERE active=1')===1,'legacy fields imported; new structure ready'];
 });
 testCase('33 partial migration marker is fail closed',function() { global $adapter;
  addAddress(); $id=savedMessage(); $adapter->delete('email_suppression_state');
  try { $r=rawDispatch($id); return [!empty($r['blocked']) && actualEnvelope()===0,'no transport before completed backfill']; }
- finally { migration(); }
+ finally { historicalMigration(); }
 });
 testCase('34 missing suppression table is fail closed',function() { global $adapter;
  addAddress(); $id=savedMessage(); $adapter->query('RENAME TABLE email_suppression TO suppression_unavailable');
@@ -403,15 +404,15 @@ testCase('63 actual published 1.1.7 email schema upgrades safely',function() use
  $schema=file_get_contents(BASE_PATH.'/structure-1.1.7.sql');
  foreach(['email','emailmessage'] as $table) {preg_match('/CREATE TABLE IF NOT EXISTS `'.$table.'` .*?;/s',$schema,$m);$legacy->exec($m[0]);}
  $stmt=$legacy->prepare("INSERT INTO email (parentid,email,password,clientid,suppressed,suppressionreason,deleted) VALUES (1,?,'fixture',7,1,'manual',1)");$stmt->execute(["\tBLOCKED@EXAMPLE.INVALID\t"]);
- migration($legacy);migration($legacy);(new DEEC_Emailsuppression($legacy))->ready();
+ historicalMigration($legacy);historicalMigration($legacy);(new DEEC_Emailsuppression($legacy))->ready();
  $row=(new DEEC_Emailsuppression($legacy))->status(7,'blocked@example.invalid');
  return [!empty($row['active']) && (int)$legacy->query('SELECT COUNT(*) FROM email_suppression')->fetchColumn()===1,'published legacy columns migrated, normalized and repeatable'];
 });
 testCase('64 failed backfill cannot retain readiness marker',function() {global $adapter;
  addAddress();$id=savedMessage();$adapter->query('ALTER TABLE email_suppression CHANGE reason unavailable_reason VARCHAR(32) NOT NULL');$failed=false;
- try {migration();}catch(Throwable $e){$failed=true;}
+ try {historicalMigration();}catch(Throwable $e){$failed=true;}
  $r=rawDispatch($id);$missing=(int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression_state')===0;
- $adapter->query('ALTER TABLE email_suppression CHANGE unavailable_reason reason VARCHAR(32) NOT NULL');migration();
+ $adapter->query('ALTER TABLE email_suppression CHANGE unavailable_reason reason VARCHAR(32) NOT NULL');historicalMigration();
  return [$failed && $missing && !empty($r['blocked']) && actualEnvelope()===0,'failed migration leaves marketing blocked until repaired'];
 });
 testCase('65 reassigned address stays suppressed for marketing while transactions remain eligible',function() {global $adapter,$emailDb;
@@ -422,8 +423,8 @@ testCase('65 reassigned address stays suppressed for marketing while transaction
 
 testCase('66 unnormalized international legacy suppression blocks migration readiness',function() {global $adapter;
  $adapter->insert('email',['parentid'=>100,'module'=>'contacts','controller'=>'contact','email'=>'blocked@bücher.example','password'=>'fixture','clientid'=>7,'suppressed'=>1,'deleted'=>1]);
- migration();$missing=(int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression_state')===0;$id=savedMessage();$r=rawDispatch($id);
- $adapter->delete('email_suppression');$adapter->delete('email');migration();
+ historicalMigration();$missing=(int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression_state')===0;$id=savedMessage();$r=rawDispatch($id);
+ $adapter->delete('email_suppression');$adapter->delete('email');historicalMigration();
  return [$missing && !empty($r['blocked']) && actualEnvelope()===0,'unknown legacy representation cannot permit an ASCII/IDN alias bypass'];
 });
 
@@ -462,15 +463,15 @@ testCase('72 suppression lookup uses composite primary index',function() {global
  return [$plan['key']==='PRIMARY' && (int)$plan['rows']<=1,'indexed lookup visits at most one suppression row'];
 });
 
-testCase('73 continued SQL execution after a backfill error cannot mark migration complete',function() use($root) {global $adapter;
+testCase('73 continued SQL execution after a backfill error cannot mark migration complete',function() {global $adapter;
  addAddress();$id=savedMessage();$adapter->query("UPDATE email SET suppressed=1, suppressionreason='manual'");
  $adapter->query('ALTER TABLE email_suppression_event ADD CONSTRAINT suppression_fixture_failure CHECK (createdby < 0)');$failed=false;
- try {migration();}catch(Throwable $e){$failed=true;}
+ try {historicalMigration();}catch(Throwable $e){$failed=true;}
  try {
-  $text=file_get_contents($root.'/install/config/update-1.1.7-1.1.8.sql');$text=substr($text,strpos($text,'UPDATE `email` e'));
+  $text=file_get_contents(BASE_PATH.'/legacy-email-block.sql');$text=substr($text,strpos($text,'UPDATE `email` e'));
   $queries=[];PMA_splitSqlFile($queries,$text);foreach($queries as $query) if(!$query['empty']) {$stmt=$adapter->getConnection()->query($query['query']);$stmt->closeCursor();}
   $missing=(int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression_state')===0;$r=rawDispatch($id);
- } finally {$adapter->query('ALTER TABLE email_suppression_event DROP CONSTRAINT suppression_fixture_failure');migration();}
+ } finally {$adapter->query('ALTER TABLE email_suppression_event DROP CONSTRAINT suppression_fixture_failure');historicalMigration();}
  return [$failed && $missing && !empty($r['blocked']) && actualEnvelope()===0,'missing audit evidence prevents false readiness even if a SQL client continues'];
 });
 testCase('74 release fields alone cannot replace an explicit release audit event',function() {global $adapter;
@@ -486,7 +487,7 @@ testCase('75 missing sender context cannot default to a transactional bypass',fu
 testCase('76 fresh schema marker cannot bypass an incomplete legacy backfill',function() use($root) {global $adapter;
  addAddress();$adapter->query('UPDATE email SET suppressed=1');$adapter->delete('email_suppression_state');
  $schema=file_get_contents($root.'/install/config/structure.sql');preg_match('/INSERT INTO `email_suppression_state`.*?;/s',$schema,$seed);$adapter->query($seed[0]);
- $missing=(int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression_state')===0;migration();
+ $missing=(int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression_state')===0;historicalMigration();
  return [$missing,'fresh-install seed cannot declare a legacy database ready'];
 });
 file_put_contents(BASE_PATH.'/results.json',json_encode($results,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE));

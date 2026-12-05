@@ -228,8 +228,8 @@ check((int)$db->query("SELECT COUNT(*) FROM information_schema.statistics WHERE 
 check((int)$db->query("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'shopinquirydata' AND index_name = 'clientid_contactid_deleted'")->fetch_row()[0] === 3, 'Inquiry contact relation index is missing or has the wrong columns');
 check((int)$db->query("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'shopinquirydata' AND index_name = 'clientid_quoteid_deleted'")->fetch_row()[0] === 3, 'Inquiry quote relation index is missing or has the wrong columns');
 check((int)$db->query("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'shopinquiryform' AND index_name = 'clientid_shopid_deleted_id'")->fetch_row()[0] === 4, 'Inquiry form lookup index is missing or has the wrong columns');
-check((int)$db->query("SELECT COUNT(*) FROM email_suppression WHERE clientid=7 AND email='legacy@example.invalid' AND active=1")->fetch_row()[0] === 1, 'Deleted legacy suppression was not imported');
-check((int)$db->query('SELECT version FROM email_suppression_state WHERE id=1')->fetch_row()[0] === 1, 'Suppression migration did not complete');
+check($db->query("SHOW TABLES LIKE 'email_suppression'")->num_rows === 0, 'Historical upgrade contains post-release suppression SQL');
+check((int)$db->query("SELECT COUNT(*) FROM email WHERE clientid=7 AND email='LEGACY@example.invalid' AND suppressed=1 AND deleted=1")->fetch_row()[0] === 1, 'Historical upgrade changed legacy suppression evidence');
 check((int)$db->query('SELECT COUNT(*) FROM shoporder WHERE token IS NOT NULL AND CHAR_LENGTH(token) = 64')->fetch_row()[0] === 4, 'Checkout migration did not backfill legacy order tokens');
 check($db->query("SELECT GROUP_CONCAT(CONCAT(id, ':', orderid) ORDER BY id) FROM shoporder")->fetch_row()[0] === '1:1000,2:1001,3:1000,4:1000', 'Checkout migration changed or removed an existing order');
 checkCheckoutTokenSchema($db, 'Upgrade');
@@ -266,6 +266,7 @@ $legacyAddress = $db->query('SHOW CREATE TABLE address')->fetch_assoc()['Create 
 preg_match('/^  KEY `street` .*$/m', $legacyAddress, $legacyStreet);
 check(count($legacyStreet) === 1, 'Published baseline street index was not inspected');
 $legacyStreet = rtrim(trim($legacyStreet[0]), ',');
+$db->query("INSERT INTO email (parentid,email,password,clientid,suppressed,suppressionreason,deleted) VALUES (1,'LEGACY@example.invalid','fixture',7,1,'manual',1)");
 $historicalQueries = []; PMA_splitSqlFile($historicalQueries, file_get_contents($work . '/update-1.1.7-1.1.8.sql'));
 foreach ($historicalQueries as $query) $db->query($query['query']);
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
@@ -276,6 +277,9 @@ require_once $root . '/tools/migrations/Migrator.php';
 $adapter = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => $argv[1], 'username' => 'root', 'password' => '', 'dbname' => 'published_upgrade', 'charset' => 'utf8mb4']);
 $migrator = new DewawiSqlMigrator($adapter, $root . '/install/config/migrations');
 $migrator->locked(function() use ($migrator): void { $migrator->baseline(); $migrator->apply(); });
+check((int)$db->query("SELECT COUNT(*) FROM email_suppression WHERE clientid=7 AND email='legacy@example.invalid' AND active=1")->fetch_row()[0] === 1, 'M1 did not import deleted legacy suppression');
+check((int)$db->query('SELECT version FROM email_suppression_state WHERE id=1')->fetch_row()[0] === 1, 'M1 suppression backfill did not complete');
+check((int)$db->query("SELECT COUNT(*) FROM email_suppression_event WHERE clientid=7 AND email='legacy@example.invalid' AND action='migrate'")->fetch_row()[0] === 1, 'M1 suppression audit entry missing');
 $freshTables = $db->query('SHOW TABLES FROM release_reference')->fetch_all(MYSQLI_NUM);
 $upgradeTables = array_values(array_filter($db->query('SHOW TABLES')->fetch_all(MYSQLI_NUM), static fn(array $row): bool => $row[0] !== DewawiMigrationInspector::HISTORY));
 check($upgradeTables === $freshTables, 'Published upgrade and fresh installation have different tables; missing: ' . implode(', ', array_diff(array_column($freshTables, 0), array_column($upgradeTables, 0))));

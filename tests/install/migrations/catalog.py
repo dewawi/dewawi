@@ -11,12 +11,13 @@ def run(c):
     entries = registry['transitions'][0]['migrations']
     ids = ['1.1.8-1.1.9/'+entry['file'] for entry in entries]
     check(len(ids) == 5 and ids[3].endswith('004-contact-geocoding.sql'), 'Actual catalog sequence')
-    for entry in entries[:3]:
+    for entry in entries:
         path = 'install/config/migrations/1.1.8-1.1.9/'+entry['file']
-        original = subprocess.check_output(['git', 'show', '14a9d8c5:'+path], cwd=root)
+        original = subprocess.check_output(['git', 'show', '9a4be649:'+path], cwd=root)
         check(original == (root/path).read_bytes(), 'Existing migration bytes preserved: '+path)
-    original_update = subprocess.check_output(['git', 'show', '02427c7f:install/config/update-1.1.7-1.1.8.sql'], cwd=root).decode()
-    check((root/'install/config/update-1.1.7-1.1.8.sql').read_text() == original_update.split('\n-- BEGIN automatic contact geocoding')[0], 'Only appended geocoding block removed')
+    released_update = subprocess.check_output(['git', 'show', '1.1.8:install/config/update-1.1.7-1.1.8.sql'], cwd=root)
+    check((root/'install/config/update-1.1.7-1.1.8.sql').read_bytes() == released_update, 'Historical upgrade exactly matches published release bytes')
+    check((root/'install/config/migrations/registry.json').read_bytes() == subprocess.check_output(['git', 'show', '9a4be649:install/config/migrations/registry.json'], cwd=root), 'Existing registry unchanged')
 
     def actual(count=5):
         catalog([('1.1.8', '1.1.9', [(e['file'], (root/'install/config/migrations/1.1.8-1.1.9'/e['file']).read_text(), e['depends']) for e in entries[:count]])])
@@ -39,6 +40,7 @@ def run(c):
 
     actual(); create('catalog_full')
     sql("INSERT INTO email (parentid,email,password,clientid,suppressed,suppressionreason,deleted) VALUES (1,' LEGACY@example.invalid ','fixture',7,1,'manual',1),(2,'legacy@example.invalid','fixture',7,0,NULL,0),(3,'legacy@example.invalid','fixture',8,0,NULL,0)", 'catalog_full')
+    sql("INSERT INTO email (parentid,email,password,clientid,suppressed) VALUES (4,'released@example.invalid','fixture',7,0),(5,'free@example.invalid','fixture',7,0)", 'catalog_full')
     cli('catalog_full', 'baseline')
     check(json.loads(cli('catalog_full', 'plan').stdout)['pending'] == ids, 'Full release plans all real migrations in order')
     cli('catalog_full', 'apply')
@@ -46,7 +48,8 @@ def run(c):
     check(history('catalog_full') == before, 'Registered real migrations never replay')
     check(sql('SELECT version FROM email_suppression_state WHERE id=1', 'catalog_full').stdout.strip() == '1', 'Backfill readiness recorded')
     check(sql('SELECT COUNT(*) FROM email_suppression_event', 'catalog_full').stdout.strip() == '1', 'Deleted legacy suppression audited once')
-    check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0', 'Backfill synchronizes same tenant only')
+    check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
+    check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
     check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-005 upgrade equals entire fresh schema')
     (work/'catalog_fresh.ini').write_text((work/'catalog_full.ini').read_text().replace('dbname = catalog_full', 'dbname = catalog_fresh'))
@@ -89,12 +92,54 @@ def run(c):
     check(positions('geo_registered') == coordinates, 'Successful complete catalog preserves historical positions')
     check(before.splitlines()[-1] in history('geo_registered').splitlines(), 'Already completed geocoding history preserved')
 
-    prepared('email_manual', count=4)
-    # A late existing target blocks even the first CREATE, including manual legacy upgrades.
-    sql('ALTER TABLE emailmessage ADD COLUMN senderclientid int DEFAULT NULL', 'email_manual')
-    before = history('email_manual')
-    check('ambiguous' in cli('email_manual', 'apply', success=False).stderr, 'Unrecorded email schema blocked')
-    check(history('email_manual') == before and not sql("SHOW TABLES LIKE 'email_suppression'", 'email_manual').stdout.strip(), 'No partial email DDL or invented history')
+    historical_update = subprocess.check_output(['git', 'show', '9a4be649:install/config/update-1.1.7-1.1.8.sql'], cwd=root).decode()
+    historical_email = '-- BEGIN durable email suppression'+historical_update.split('-- BEGIN durable email suppression', 1)[1]
+    ddl = historical_email.split('-- Deleted rows', 1)[0]
+    partial_backfill = historical_email.split('INSERT INTO `email_suppression_event`', 1)[0]
+
+    def email_snapshot(name):
+        return schema(name), subprocess.check_output(['mariadb-dump', '--no-defaults', '--socket='+c['db_socket'], '-uroot', '--no-create-info', '--skip-comments', '--compact', '--order-by-primary', name])
+
+    # Exercise the real application release operation and, separately, 005's DML invariants.
+    php_email = r'''set_include_path($argv[1]."/library".PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace("_","/",$c).".php"))require_once $p;});$db=new PDO("mysql:unix_socket=".$argv[2].";dbname=".$argv[3],"root","",[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$db->exec("SET SESSION sql_mode='STRICT_ALL_TABLES'");if($argv[4]==="release"){(new DEEC_Emailsuppression($db))->release(7,"released@example.invalid","Verified synthetic release",42);}else{require $argv[1]."/tools/migrations/Inspector.php";$statements=DewawiMigrationInspector::statements(file_get_contents($argv[1]."/install/config/migrations/1.1.8-1.1.9/005-email-suppression.sql"));foreach(array_slice($statements,5,3)as $statement)$db->query($statement)->closeCursor();}'''
+
+    def email_operation(name, mode):
+        subprocess.run(['php', '-r', php_email, str(root), c['db_socket'], name, mode], check=True, capture_output=True, text=True)
+
+    email_cases = [
+        ('email_column', 'ALTER TABLE emailmessage ADD COLUMN senderclientid int DEFAULT NULL;'),
+        ('email_table', re.search(r'CREATE TABLE IF NOT EXISTS `email_suppression` .*?;', historical_email, re.S)[0]),
+        ('email_ddl', ddl),
+        ('email_no_audit', partial_backfill),
+        ('email_complete', historical_email),
+        ('email_released', historical_email),
+    ]
+    for name, preinstalled in email_cases:
+        prepared(name, count=4)
+        sql("INSERT INTO email (parentid,email,password,clientid,suppressed,suppressionreason,deleted) VALUES (1,'BLOCKED@example.invalid','fixture',7,1,'manual',1),(2,'released@example.invalid','fixture',7,1,'manual',0),(3,'blocked@example.invalid','fixture',8,0,NULL,0)", name)
+        sql(preinstalled, name)
+        if name == 'email_released':
+            email_operation(name, 'release')
+        before = history(name), email_snapshot(name)
+        for _ in range(2):
+            check('ambiguous' in cli(name, 'apply', success=False).stderr, 'Historical manual email state blocked before DDL/DML: '+name)
+        check((history(name), email_snapshot(name)) == before, 'Historical schema, source data, suppression, release, audit, marker and history unchanged: '+name)
+        check(sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE migration_id LIKE '%005-%'", name).stdout.strip() == '0', 'Manual email block receives no invented history: '+name)
+        if name == 'email_no_audit':
+            # Isolated final-statement check, not a recovery path: missing audit must reject readiness.
+            marker = (root/'install/config/migrations'/ids[4]).read_text().split('-- M1 uses strict SQL mode', 1)[1]
+            marker = marker[marker.index('INSERT INTO `email_suppression_state`'):]
+            check(sql("SET SESSION sql_mode='STRICT_ALL_TABLES';\n"+marker, name, success=False).returncode != 0, '005 final marker rejects missing audit evidence')
+            check(not sql('SELECT * FROM email_suppression_state', name).stdout.strip(), 'Missing audit never permits a readiness marker')
+        if name == 'email_released':
+            durable = sql('SELECT * FROM email_suppression ORDER BY clientid,email', name).stdout
+            audit = sql('SELECT * FROM email_suppression_event ORDER BY id', name).stdout
+            # Test the actual DML clauses on an obsolete source without invoking/replaying M1.
+            sql("UPDATE email SET suppressed=1,deleted=1 WHERE clientid=7 AND email='released@example.invalid'", name)
+            email_operation(name, 'backfill-dml')
+            check(sql('SELECT * FROM email_suppression ORDER BY clientid,email', name).stdout == durable, '005 DML preserves durable suppression/release fields, actor, reason and timestamps')
+            check(sql('SELECT * FROM email_suppression_event ORDER BY id', name).stdout == audit, '005 DML does not duplicate or replace existing audit records')
+            check(sql("SELECT suppressed,suppressionreason,suppresseddate FROM email WHERE clientid=7 AND email='released@example.invalid'", name).stdout.strip() == '0\tNULL\tNULL', '005 DML cannot resurrect a proven release from deleted obsolete source')
 
     prepared('email_invalid', count=4)
     sql("INSERT INTO email (parentid,email,password,clientid,suppressed) VALUES (1,'ü@example.invalid','fixture',7,1)", 'email_invalid')

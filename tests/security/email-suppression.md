@@ -1,6 +1,10 @@
 # Dauerhafte Werbesperren und Bereitstellung
 
-Stand: 2026-12-03. Implementierung `46252d0c` auf Basis von `f1750706`; keine Veröffentlichung, Versionsänderung oder produktive Migration.
+Ursprünglicher Auditstand: 2026-12-03. Implementierung `46252d0c` auf Basis von `f1750706`; keine Veröffentlichung, Versionsänderung oder produktive Migration.
+
+Der gültige Migrationsweg wurde am 05.12.2026 auf den unveränderten M1-Katalog
+001–005 bereinigt. Der Abschnitt „Gültiger Migrationsweg seit 05.12.2026“ ersetzt
+frühere Betriebsanweisungen und verweist auf die aktuellen Testergebnisse.
 
 Die intern gefundenen Marketingversandwege verwenden eine verbindliche Kontrolle unmittelbar vor der SMTP-Übergabe. Gemeinsame Parent-/Child-Marketingkontexte bleiben bis zur fachlichen Entscheidung gesperrt. Eine vollständige Produktivfreigabe wird wegen dieser offenen Entscheidung und der unten beschriebenen bestehenden Upgradeabweichung nicht empfohlen.
 
@@ -107,13 +111,42 @@ Der vollständige aktuelle Upgrade-/Neuinstallationsvergleich scheitert an **ber
 
 Ausgeführt mit PHP 8.3 und MariaDB 10.11.14. Ein MySQL-Server wurde nicht ausgeführt. Das SQL benötigt `REGEXP_REPLACE` und passende InnoDB-/utf8mb4-Unterstützung; die konkrete Zielversion ist vor Bereitstellung zu prüfen.
 
-## Reihenfolge einer später gesondert freizugebenden Bereitstellung
+## Gültiger Migrationsweg seit 05.12.2026
 
-1. Tatsächlichen Schema-/Upgradezustand, Sicherung und Wiederherstellbarkeit prüfen. Die Versionsnummer allein bestätigt keinen ausgeführten SQL-Stand. Die genannten bestehenden Gesamtschemaabweichungen gesondert klären.
-2. Web-Schreibzugriffe, Importe, Cron- und sonstige Versandprozesse kontrolliert anhalten. Keine gemischten alten/neuen Versandworker betreiben.
-3. Bereits ausgeführte Teile der historischen Update-Datei nicht blind wiederholen. Fehlende ältere Schritte anhand des realen Schemas bestimmen. Für Installationen mit bereits ausgeführtem bisherigen 1.1.8-Update den **vollständigen angehängten Block zwischen `BEGIN durable email suppression` und `END durable email suppression`** aus derselben offiziellen Update-Datei verwenden. Keine separate offizielle Migration erzeugen.
-4. Bei jedem SQL-Fehler stoppen und den Zustand prüfen. Der neue Block ist wiederholbar, repariert aber keine beliebig abweichenden bestehenden Spaltentypen. Der Abschluss verlangt vollständige Quellabdeckung, Auditnachweise und unterstützte Adressnormalisierung. Sein letztes Ergebnis muss `complete` sein und `email_suppression_state` den Eintrag `(1, 1)` enthalten. `BLOCKED` oder ein fehlender Marker erfordert Nacharbeit; keine Versandfreigabe erteilen.
-5. Insbesondere internationale Altadressen und externe Belege früherer Entsperrungen kontrolliert abgleichen. Keine geratenen Entsperrungen und keine stillen Löschungen von Sperrnachweisen durchführen. Verlorene historische Adressen als verbleibende Rekonstruktionsgrenze behandeln.
-6. Anwendungscode vollständig bereitstellen, alte Prozesse beenden und erst danach neue Prozesse starten. Isolierte Regressionen und einen kontrollierten Smoke-Test mit simuliertem Transport durchführen. Gemeinsames Parent-/Child-Marketing bleibt gesperrt, bis die angeforderte fachliche Entscheidung umgesetzt und geprüft ist.
+Die vorstehenden Audit-/Testergebnisse beschreiben den damaligen Entwicklungsstand.
+Die dort genannten Gesamtschema-Lücken sind inzwischen durch den vorhandenen
+M1-Katalog 001–005 abgedeckt. Für aktuelle Upgrade- und Schema-Gleichheitsprüfungen
+ist [SQL-Inventur und Abgleich](../../docs/sql-migration-reconciliation.md) maßgeblich.
 
-In diesem Auftrag wurden keine produktiven Datenbanken, Kampagnen oder Versandkonfigurationen geändert, keine produktiven E-Mails versendet und kein Deployment oder Push durchgeführt.
+`update-1.1.7-1.1.8.sql` entspricht wieder dem Release-Tag `1.1.8` und enthält keinen
+nachträglichen E-Mail-Anhang. Die unveränderte `005-email-suppression.sql` ist der
+reguläre Migrationsweg. Die Sicherheitsregression hält den ehemaligen Anhang nur
+als aus Git geladene temporäre Kompatibilitätsfixture vor, um seine bereits
+möglichen Altzustände und das bestehende Versandverhalten weiter zu prüfen.
+Diese Fixture ist keine freigegebene Migration und keine Reparaturanleitung.
+Der tatsächliche M1-Lauf von 005, seine DML-Invarianten und die Abweisung manueller
+Teil-/Vollzustände werden durch `tests/install/migrations.py` geprüft.
+
+1. Vor jedem gesondert freizugebenden Betriebseingriff tatsächliches Schema,
+   Historie, Sicherung und Wiederherstellbarkeit prüfen. Version, Tabellen und
+   Bereitschaftsmarker allein belegen keine M1-Ausführung oder vollständige Übernahme.
+2. Web-Schreibzugriffe, Importe, Cron- und sonstige Versandprozesse kontrolliert
+   anhalten; keine gemischten alten/neuen Versandworker betreiben.
+3. Bei vollständiger veröffentlichter 1.1.8-Basis ohne vorinstallierte Featureobjekte
+   den vorhandenen M1/M2G-Prozess mit Basisprüfung und Freigaben für 001–005 verwenden.
+   005 benötigt wegen der Datenübernahme den betreuten technischen Ausführungsweg.
+4. Bei manuell teilweise/vollständig importiertem ehemaligen Anhang muss 005 vor
+   jeder DDL/DML blockieren. Die dokumentierte Abgleichmatrix und eine eigene
+   Betreiberfreigabe sind erforderlich. Keine Wiederholung, Löschung von Sperr- oder
+   Auditnachweisen, automatische Fortsetzung oder erfundene Historienregistrierung.
+5. Aktive Sperren einschließlich gelöschter Altzeilen je Mandant erhalten. Belegte
+   Entsperrungen mit Zeit, Akteur, Grund und passendem Auditereignis sichern.
+   Internationale Altadressen und verlorene historische Daten getrennt bewerten;
+   keine geratenen Freigaben erteilen. Ein fehlender/inkonsistenter Marker oder
+   Auditnachweis erlaubt keinen Marketingversand.
+6. Erst nach geprüfter Konsistenz Code/Prozesse vollständig bereitstellen und
+   kontrollierte Smoke-Tests mit simuliertem Transport durchführen. Gemeinsames
+   Parent-/Child-Marketing bleibt bis zur gesonderten fachlichen Entscheidung gesperrt.
+
+Keine produktive Datenbank, Kampagne oder Versandkonfiguration wurde geändert,
+keine produktive E-Mail versendet und kein Deployment oder Push durchgeführt.
