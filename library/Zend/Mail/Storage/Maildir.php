@@ -308,7 +308,7 @@ class Zend_Mail_Storage_Maildir extends Zend_Mail_Storage_Abstract
      * open given dir as current maildir
      *
      * @param string $dirname name of maildir
-     * @return null
+     * @return void
      * @throws Zend_Mail_Storage_Exception
      */
     protected function _openMaildir($dirname)
@@ -347,20 +347,28 @@ class Zend_Mail_Storage_Maildir extends Zend_Mail_Storage_Abstract
      * @param resource $dh            dir handle used for search
      * @param string   $dirname       dirname of dir in $dh
      * @param array    $default_flags default flags for given dir
-     * @return null
+     * @return void
      */
     protected function _getMaildirFiles($dh, $dirname, $default_flags = [])
     {
+        // readdir() returns the files in the order of the file system; the messages are
+        // numbered by file name, which starts with the delivery time
+        $entries = [];
         while (($entry = readdir($dh)) !== false) {
+            $entries[] = $entry;
+        }
+        sort($entries, SORT_STRING);
+
+        foreach ($entries as $entry) {
             if ($entry[0] == '.' || !is_file($dirname . $entry)) {
                 continue;
             }
 
             @list($uniq, $info) = explode(':', $entry, 2);
-            @list(,$size) = explode(',', $uniq, 2);
+            $size = explode(',', $uniq, 2)[1] ?? '';
 
-            if ($size && $size[0] == 'S' && $size[1] == '=') {
-                $size = substr($size, 2);
+            if (strncmp($size, 'S=', 2) === 0) {
+                $size = (string) substr($size, 2);
             }
 
             if (!ctype_digit($size)) {
@@ -419,7 +427,7 @@ class Zend_Mail_Storage_Maildir extends Zend_Mail_Storage_Abstract
     /**
      * stub for not supported message deletion
      *
-     * @return null
+     * @return void
      * @throws Zend_Mail_Storage_Exception
      */
     public function removeMessage($id)

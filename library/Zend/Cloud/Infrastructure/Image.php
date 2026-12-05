@@ -14,19 +14,20 @@
  * @subpackage Infrastructure
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: the Simple Cloud API is not developed any further; use the SDK of the cloud provider
  */
 class Zend_Cloud_Infrastructure_Image
 {
-    const IMAGE_ID           = 'imageId';
-    const IMAGE_OWNERID      = 'ownerId';
-    const IMAGE_NAME         = 'name';
-    const IMAGE_DESCRIPTION  = 'description';
-    const IMAGE_PLATFORM     = 'platform';
-    const IMAGE_ARCHITECTURE = 'architecture';
-    const ARCH_32BIT         = 'i386';
-    const ARCH_64BIT         = 'x86_64';
-    const IMAGE_WINDOWS      = 'windows';
-    const IMAGE_LINUX        = 'linux';
+    public const IMAGE_ID           = 'imageId';
+    public const IMAGE_OWNERID      = 'ownerId';
+    public const IMAGE_NAME         = 'name';
+    public const IMAGE_DESCRIPTION  = 'description';
+    public const IMAGE_PLATFORM     = 'platform';
+    public const IMAGE_ARCHITECTURE = 'architecture';
+    public const ARCH_32BIT         = 'i386';
+    public const ARCH_64BIT         = 'x86_64';
+    public const IMAGE_WINDOWS      = 'windows';
+    public const IMAGE_LINUX        = 'linux';
 
     /**
      * Image's attributes
@@ -93,8 +94,8 @@ class Zend_Cloud_Infrastructure_Image
     /**
      * Get Attribute with a specific key
      *
-     * @param array $data
-     * @return misc|boolean
+     * @param string $key
+     * @return mixed|boolean
      */
     public function getAttribute($key)
     {

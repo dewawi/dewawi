@@ -37,13 +37,14 @@ class Zend_Oauth_Token_Request extends Zend_Oauth_Token
      * @param null|Zend_Oauth_Http_Utility $utility
      */
     public function __construct(
-        Zend_Http_Response $response = null,
-        Zend_Oauth_Http_Utility $utility = null
+        ?Zend_Http_Response $response = null,
+        ?Zend_Oauth_Http_Utility $utility = null
     ) {
         parent::__construct($response, $utility);
 
         // detect if server supports OAuth 1.0a
         if (isset($this->_params[Zend_Oauth_Token::TOKEN_PARAM_CALLBACK_CONFIRMED])) {
+            require_once 'Zend/Oauth/Client.php';
             Zend_Oauth_Client::$supportsRevisionA = true;
         }
     }

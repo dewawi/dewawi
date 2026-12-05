@@ -51,7 +51,7 @@ class Zend_Tool_Project_Provider_Module
     implements Zend_Tool_Framework_Provider_Pretendable
 {
 
-    public static function createResources(Zend_Tool_Project_Profile $profile, $moduleName, Zend_Tool_Project_Profile_Resource $targetModuleResource = null)
+    public static function createResources(Zend_Tool_Project_Profile $profile, $moduleName, ?Zend_Tool_Project_Profile_Resource $targetModuleResource = null)
     {
 
         // find the appliction directory, it will serve as our module skeleton
@@ -68,6 +68,7 @@ class Zend_Tool_Project_Provider_Module
 
         // if there is a module directory already, except
         if ($modulesDirectory->search(['moduleDirectory' => ['moduleName' => $moduleName]])) {
+            require_once 'Zend/Tool/Project/Provider/Exception.php';
             throw new Zend_Tool_Project_Provider_Exception('A module named "' . $moduleName . '" already exists.');
         }
 
@@ -101,14 +102,13 @@ class Zend_Tool_Project_Provider_Module
                 // if we went down into a child, make note
                 array_push($parentResources, $currentResource);
                 // this will have always been set previously by another loop
+                // @phpstan-ignore variable.undefined (set by an earlier iteration, the iterator descends from a visited resource only)
                 $currentResource = $currentChildResource;
             } elseif ($depthDifference < 0) {
-                // if we went up to a parent, make note
-                $i = $depthDifference;
-                do {
-                    // if we went out more than 1 parent, get to the correct parent
+                // we went up, by one parent for each level
+                for ($i = $depthDifference; $i < 0; $i++) {
                     $currentResource = array_pop($parentResources);
-                } while ($i-- > 0);
+                }
             }
 
             // get parameters for the newly created module resource

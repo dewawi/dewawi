@@ -35,8 +35,8 @@ class Zend_Json_Server extends Zend_Server_Abstract
     /**#@+
      * Version Constants
      */
-    const VERSION_1 = '1.0';
-    const VERSION_2 = '2.0';
+    public const VERSION_1 = '1.0';
+    public const VERSION_2 = '2.0';
     /**#@-*/
 
     /**
@@ -180,7 +180,7 @@ class Zend_Json_Server extends Zend_Server_Abstract
     /**
      * Handle request
      *
-     * @param Zend_Json_Server_Request $request
+     * @param Zend_Json_Server_Request|false $request
      * @return null|Zend_Json_Server_Response
      * @throws Zend_Json_Server_Exception
      * @throws Zend_Server_Exception
@@ -205,7 +205,7 @@ class Zend_Json_Server extends Zend_Server_Abstract
         // Emit response?
         if ($this->autoEmitResponse()) {
             echo $response;
-            return;
+            return null;
         }
 
         // or return it?
@@ -404,7 +404,7 @@ class Zend_Json_Server extends Zend_Server_Abstract
     /**
      * Get method param type
      *
-     * @param  Zend_Server_Reflection_Function_Abstract $method
+     * @param  Zend_Server_Method_Definition $method
      * @return array
      */
     protected function _getParams(Zend_Server_Method_Definition $method)
@@ -466,7 +466,7 @@ class Zend_Json_Server extends Zend_Server_Abstract
     /**
      * Get method return type
      *
-     * @param  Zend_Server_Reflection_Function_Abstract $method
+     * @param  Zend_Server_Method_Definition $method
      * @return string|array
      */
     protected function _getReturnType(Zend_Server_Method_Definition $method)
@@ -492,7 +492,7 @@ class Zend_Json_Server extends Zend_Server_Abstract
             $this->_smdMethods = [];
             require_once 'Zend/Json/Server/Smd.php';
             $methods = get_class_methods('Zend_Json_Server_Smd');
-            foreach ($methods as $key => $method) {
+            foreach ($methods as $method) {
                 if (!preg_match('/^(set|get)/', $method)) {
                     continue;
                 }
@@ -558,6 +558,7 @@ class Zend_Json_Server extends Zend_Server_Abstract
                 } elseif( $refParam->isOptional() ) {
                     $orderedParams[ $refParam->getName() ] = $refParam->getDefaultValue();
                 } else {
+                    require_once 'Zend/Server/Exception.php';
                     throw new Zend_Server_Exception(
                         'Method ' . $request->getMethod() .  ' is missing required parameter: ' . $refParam->getName()
                     );

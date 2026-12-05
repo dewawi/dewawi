@@ -74,7 +74,7 @@ require_once 'Zend/View.php';
 class Zend_Controller_Action_Helper_ViewRenderer extends Zend_Controller_Action_Helper_Abstract
 {
     /**
-     * @var Zend_View_Interface
+     * @var Zend_View_Interface|null
      */
     public $view;
 
@@ -136,13 +136,13 @@ class Zend_Controller_Action_Helper_ViewRenderer extends Zend_Controller_Action_
 
     /**
      * Which named segment of the response to utilize
-     * @var string
+     * @var string|null
      */
     protected $_responseSegment = null;
 
     /**
      * Which action view script to render
-     * @var string
+     * @var string|null
      */
     protected $_scriptAction    = null;
 
@@ -179,7 +179,7 @@ class Zend_Controller_Action_Helper_ViewRenderer extends Zend_Controller_Action_
      * @param  array               $options
      * @return void
      */
-    public function __construct(Zend_View_Interface $view = null, array $options = [])
+    public function __construct(?Zend_View_Interface $view = null, array $options = [])
     {
         if (null !== $view) {
             $this->setView($view);
@@ -402,6 +402,11 @@ class Zend_Controller_Action_Helper_ViewRenderer extends Zend_Controller_Action_
     {
         foreach ($options as $key => $value)
         {
+            if (!is_string($key)) {
+                // on PHP 7.4 the integer 0 equals every option name below
+                continue;
+            }
+
             switch ($key) {
                 case 'neverRender':
                 case 'neverController':
@@ -628,7 +633,7 @@ class Zend_Controller_Action_Helper_ViewRenderer extends Zend_Controller_Action_
         $replacePattern = ['/[^a-z0-9]+$/i', '/^[^a-z0-9]+/i'];
         $vars['action'] = preg_replace($replacePattern, '', $vars['action']);
 
-        $inflector = $this->getInflector();
+        $this->getInflector();
         if ($this->getNoController() || $this->getNeverController()) {
             $this->_setInflectorTarget($this->getViewScriptPathNoControllerSpec());
         } else {

@@ -35,12 +35,12 @@ class Zend_Validate_Ccnum extends Zend_Validate_Abstract
     /**
      * Validation failure message key for when the value is not of valid length
      */
-    const LENGTH   = 'ccnumLength';
+    public const LENGTH   = 'ccnumLength';
 
     /**
      * Validation failure message key for when the value fails the mod-10 checksum
      */
-    const CHECKSUM = 'ccnumChecksum';
+    public const CHECKSUM = 'ccnumChecksum';
 
     /**
      * Digits filter for input
@@ -97,7 +97,7 @@ class Zend_Validate_Ccnum extends Zend_Validate_Abstract
         $weight = 2;
 
         for ($i = $length - 2; $i >= 0; $i--) {
-            $digit = $weight * $valueFiltered[$i];
+            $digit = $weight * (int) $valueFiltered[$i];
             $sum += floor($digit / 10) + $digit % 10;
             $weight = $weight % 2 + 1;
         }

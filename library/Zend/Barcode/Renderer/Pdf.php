@@ -137,6 +137,9 @@ class Zend_Barcode_Renderer_Pdf extends Zend_Barcode_Renderer_RendererAbstract
     {
         $page = $this->_resource->pages[$this->_page];
 
+        $x = [];
+        $y = [];
+
         foreach ($points as $point) {
             $x[] = $point[0] * $this->_moduleSize + $this->_leftOffset;
             $y[] = $page->getHeight() - $point[1] * $this->_moduleSize - $this->_topOffset;
@@ -231,7 +234,7 @@ class Zend_Barcode_Renderer_Pdf extends Zend_Barcode_Renderer_RendererAbstract
      * in case of using alignment parameter in drawText
      *
      * @param string $text
-     * @param Zend_Pdf_Font $font
+     * @param Zend_Pdf_Resource_Font $font
      * @param float $fontSize
      * @return float
      */

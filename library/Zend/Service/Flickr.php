@@ -36,7 +36,7 @@ class Zend_Service_Flickr
     /**
      * Base URI for the REST client
      */
-    const URI_BASE = 'https://www.flickr.com';
+    public const URI_BASE = 'https://www.flickr.com';
 
     /**
      * Your Flickr API key
@@ -144,7 +144,7 @@ class Zend_Service_Flickr
      * @return Zend_Service_Flickr_ResultSet
      * @throws Zend_Service_Exception
      */
-    public function userSearch($query, array $options = null)
+    public function userSearch($query, ?array $options = null)
     {
         static $method = 'flickr.people.getPublicPhotos';
         static $defaultOptions = ['per_page' => 10,
@@ -285,7 +285,10 @@ class Zend_Service_Flickr
         $dom = Zend_Xml_Security::scan($response->getBody(), $dom);
         self::_checkErrors($dom);
         $xpath = new DOMXPath($dom);
-        return (string) $xpath->query('//user')->item(0)->getAttribute('id');
+        /** @var DOMElement $user */
+        $user = $xpath->query('//user')->item(0);
+
+        return (string) $user->getAttribute('id');
     }
 
 
@@ -329,7 +332,10 @@ class Zend_Service_Flickr
         $dom = Zend_Xml_Security::scan($response->getBody(), $dom);
         self::_checkErrors($dom);
         $xpath = new DOMXPath($dom);
-        return (string) $xpath->query('//user')->item(0)->getAttribute('id');
+        /** @var DOMElement $user */
+        $user = $xpath->query('//user')->item(0);
+
+        return (string) $user->getAttribute('id');
     }
 
 
@@ -367,6 +373,7 @@ class Zend_Service_Flickr
          * @see Zend_Service_Flickr_Image
          */
         require_once 'Zend/Service/Flickr/Image.php';
+        /** @var DOMElement $size */
         foreach ($xpath->query('//size') as $size) {
             $label = (string) $size->getAttribute('label');
             $retval[$label] = new Zend_Service_Flickr_Image($size);
@@ -573,6 +580,7 @@ class Zend_Service_Flickr
     {
         if ($dom->documentElement->getAttribute('stat') === 'fail') {
             $xpath = new DOMXPath($dom);
+            /** @var DOMElement $err */
             $err = $xpath->query('//err')->item(0);
             /**
              * @see Zend_Service_Exception

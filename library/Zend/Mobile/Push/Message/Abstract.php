@@ -67,7 +67,7 @@ abstract class Zend_Mobile_Push_Message_Abstract implements Zend_Mobile_Push_Mes
      *
      * @param  string $token
      * @throws Zend_Mobile_Push_Message_Exception
-     * @return Zend_Mobile_Push_Message_Abstract
+     * @return $this
      */
     public function setToken($token)
     {

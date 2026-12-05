@@ -106,8 +106,8 @@ class Zend_OpenId_Provider
      */
     public function __construct($loginUrl = null,
                                 $trustUrl = null,
-                                Zend_OpenId_Provider_User $user = null,
-                                Zend_OpenId_Provider_Storage $storage = null,
+                                ?Zend_OpenId_Provider_User $user = null,
+                                ?Zend_OpenId_Provider_Storage $storage = null,
                                 $sessionTtl = 3600)
     {
         if ($loginUrl === null) {
@@ -141,7 +141,7 @@ class Zend_OpenId_Provider
      * Sets the OP Endpoint URL
      *
      * @param string $url the OP Endpoint URL
-     * @return null
+     * @return void
      */
     public function setOpEndpoint($url)
     {
@@ -334,7 +334,7 @@ class Zend_OpenId_Provider
      * @return bool|string
      */
     public function handle($params=null, $extensions=null,
-                           Zend_Controller_Response_Abstract $response = null)
+                           ?Zend_Controller_Response_Abstract $response = null)
     {
         if ($params === null) {
             if ($_SERVER["REQUEST_METHOD"] == "GET") {
@@ -506,13 +506,13 @@ class Zend_OpenId_Provider
      *
      * @param float $version OpenID version
      * @param array $params GET or POST request variables
-     * @param bool $immediate enables or disables interaction with user
+     * @param bool|int $immediate enables or disables interaction with user
      * @param mixed $extensions extension object or array of extensions objects
      * @param Zend_Controller_Response_Abstract $response
-     * @return array
+     * @return array|bool
      */
     protected function _checkId($version, $params, $immediate, $extensions=null,
-        Zend_Controller_Response_Abstract $response = null)
+        ?Zend_Controller_Response_Abstract $response = null)
     {
         $ret = [];
 
@@ -646,7 +646,7 @@ class Zend_OpenId_Provider
      * @return bool
      */
     public function respondToConsumer($params, $extensions=null,
-                           Zend_Controller_Response_Abstract $response = null)
+                           ?Zend_Controller_Response_Abstract $response = null)
     {
         $version = 1.1;
         if (isset($params['openid_ns']) &&

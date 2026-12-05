@@ -20,6 +20,8 @@
  */
 
 
+require_once 'Zend/Cache.php';
+
 /**
  * @package    Zend_Cache
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
@@ -30,8 +32,8 @@ class Zend_Cache_Core
     /**
      * Messages
      */
-    const BACKEND_NOT_SUPPORTS_TAG = 'tags are not supported by the current backend';
-    const BACKEND_NOT_IMPLEMENTS_EXTENDED_IF = 'Current backend doesn\'t implement the Zend_Cache_Backend_ExtendedInterface, so this method is not available';
+    public const BACKEND_NOT_SUPPORTS_TAG = 'tags are not supported by the current backend';
+    public const BACKEND_NOT_IMPLEMENTS_EXTENDED_IF = 'Current backend doesn\'t implement the Zend_Cache_Backend_ExtendedInterface, so this method is not available';
 
     /**
      * Backend Object
@@ -107,11 +109,12 @@ class Zend_Cache_Core
     protected $_specificOptions = [];
 
     /**
-     * Last used cache id
+     * Last used cache id, with the cache_id_prefix (as returned by _id());
+     * save() without an id uses it as it is
      *
-     * @var string $_lastId
+     * @var string|null $_lastId
      */
-    private $_lastId = null;
+    protected $_lastId = null;
 
     /**
      * True if the backend implements Zend_Cache_Backend_ExtendedInterface
@@ -181,7 +184,7 @@ class Zend_Cache_Core
             $directives[$directive] = $this->_options[$directive];
         }
         $this->_backend->setDirectives($directives);
-        if (in_array('Zend_Cache_Backend_ExtendedInterface', class_implements($this->_backend))) {
+        if ($this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             $this->_extendedBackend = true;
             $this->_backendCapabilities = $this->_backend->getCapabilities();
         }
@@ -386,12 +389,13 @@ class Zend_Cache_Core
             $abort = ignore_user_abort(true);
         }
         if (($this->_extendedBackend) && ($this->_backendCapabilities['priority'])) {
+            // @phpstan-ignore arguments.count (priority is understood by the extended backends)
             $result = $this->_backend->save($data, $id, $tags, $specificLifetime, $priority);
         } else {
             $result = $this->_backend->save($data, $id, $tags, $specificLifetime);
         }
         if ($this->_options['ignore_user_abort']) {
-            ignore_user_abort($abort);
+            ignore_user_abort((bool) $abort);
         }
 
         if (!$result) {
@@ -476,7 +480,7 @@ class Zend_Cache_Core
      */
     public function getIdsMatchingTags($tags = [])
     {
-        if (!$this->_extendedBackend) {
+        if (!$this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             Zend_Cache::throwException(self::BACKEND_NOT_IMPLEMENTS_EXTENDED_IF);
         }
         if (!($this->_backendCapabilities['tags'])) {
@@ -509,7 +513,7 @@ class Zend_Cache_Core
      */
     public function getIdsNotMatchingTags($tags = [])
     {
-        if (!$this->_extendedBackend) {
+        if (!$this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             Zend_Cache::throwException(self::BACKEND_NOT_IMPLEMENTS_EXTENDED_IF);
         }
         if (!($this->_backendCapabilities['tags'])) {
@@ -542,7 +546,7 @@ class Zend_Cache_Core
      */
     public function getIdsMatchingAnyTags($tags = [])
     {
-        if (!$this->_extendedBackend) {
+        if (!$this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             Zend_Cache::throwException(self::BACKEND_NOT_IMPLEMENTS_EXTENDED_IF);
         }
         if (!($this->_backendCapabilities['tags'])) {
@@ -572,7 +576,7 @@ class Zend_Cache_Core
      */
     public function getIds()
     {
-        if (!$this->_extendedBackend) {
+        if (!$this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             Zend_Cache::throwException(self::BACKEND_NOT_IMPLEMENTS_EXTENDED_IF);
         }
 
@@ -599,7 +603,7 @@ class Zend_Cache_Core
      */
     public function getTags()
     {
-        if (!$this->_extendedBackend) {
+        if (!$this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             Zend_Cache::throwException(self::BACKEND_NOT_IMPLEMENTS_EXTENDED_IF);
         }
         if (!($this->_backendCapabilities['tags'])) {
@@ -615,7 +619,7 @@ class Zend_Cache_Core
      */
     public function getFillingPercentage()
     {
-        if (!$this->_extendedBackend) {
+        if (!$this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             Zend_Cache::throwException(self::BACKEND_NOT_IMPLEMENTS_EXTENDED_IF);
         }
         return $this->_backend->getFillingPercentage();
@@ -634,7 +638,7 @@ class Zend_Cache_Core
      */
     public function getMetadatas($id)
     {
-        if (!$this->_extendedBackend) {
+        if (!$this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             Zend_Cache::throwException(self::BACKEND_NOT_IMPLEMENTS_EXTENDED_IF);
         }
         $id = $this->_id($id); // cache id may need prefix
@@ -650,12 +654,13 @@ class Zend_Cache_Core
      */
     public function touch($id, $extraLifetime)
     {
-        if (!$this->_extendedBackend) {
+        if (!$this->_backend instanceof Zend_Cache_Backend_ExtendedInterface) {
             Zend_Cache::throwException(self::BACKEND_NOT_IMPLEMENTS_EXTENDED_IF);
         }
         $id = $this->_id($id); // cache id may need prefix
 
         $this->_log("Zend_Cache_Core: touch item '{$id}'", 7);
+        // @phpstan-ignore method.notFound (an extended backend, checked above: throwException() always throws)
         return $this->_backend->touch($id, $extraLifetime);
     }
 

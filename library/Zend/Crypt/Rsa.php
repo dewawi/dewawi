@@ -39,8 +39,8 @@ require_once 'Zend/Crypt/Rsa/Key/Public.php';
 class Zend_Crypt_Rsa
 {
 
-    const BINARY = 'binary';
-    const BASE64 = 'base64';
+    public const BINARY = 'binary';
+    public const BASE64 = 'base64';
 
     protected $_privateKey;
 
@@ -67,7 +67,7 @@ class Zend_Crypt_Rsa
      * @param array $options
      * @throws Zend_Crypt_Rsa_Exception
      */
-    public function __construct(array $options = null)
+    public function __construct(?array $options = null)
     {
         if (!extension_loaded('openssl')) {
             require_once 'Zend/Crypt/Rsa/Exception.php';
@@ -125,7 +125,7 @@ class Zend_Crypt_Rsa
      * @param string $format
      * @return string
      */
-    public function sign($data, Zend_Crypt_Rsa_Key_Private $privateKey = null, $format = null)
+    public function sign($data, ?Zend_Crypt_Rsa_Key_Private $privateKey = null, $format = null)
     {
         $signature = '';
         if (isset($privateKey)) {
@@ -133,7 +133,7 @@ class Zend_Crypt_Rsa
         } else {
             $opensslKeyResource = $this->_privateKey->getOpensslKeyResource();
         }
-        $result = openssl_sign(
+        openssl_sign(
             $data, $signature,
             $opensslKeyResource,
             $this->getHashAlgorithm()
@@ -208,7 +208,7 @@ class Zend_Crypt_Rsa
      *
      * @return ArrayObject
      */
-    public function generateKeys(array $configargs = null)
+    public function generateKeys(?array $configargs = null)
     {
         $config = null;
         $passPhrase = null;
@@ -265,7 +265,7 @@ class Zend_Crypt_Rsa
     public function setCertificateString($value)
     {
         $this->_certificateString = $value;
-        $this->_publicKey = new Zend_Crypt_Rsa_Key_Public($this->_certificateString, $this->_passPhrase);
+        $this->_publicKey = new Zend_Crypt_Rsa_Key_Public($this->_certificateString);
     }
 
     public function setCertificatePath($value)
@@ -323,7 +323,7 @@ class Zend_Crypt_Rsa
         return $this->_hashAlgorithm;
     }
 
-    protected function _parseConfigArgs(array $config = null)
+    protected function _parseConfigArgs(?array $config = null)
     {
         $configs = [];
         if (isset($config['private_key_bits'])) {

@@ -53,12 +53,12 @@ class Zend_Dojo_Form extends Zend_Form
     /**
      * Load the default decorators
      *
-     * @return void
+     * @return $this
      */
     public function loadDefaultDecorators()
     {
         if ($this->loadDefaultDecoratorsIsDisabled()) {
-            return;
+            return $this;
         }
 
         $decorators = $this->getDecorators();
@@ -67,6 +67,8 @@ class Zend_Dojo_Form extends Zend_Form
                  ->addDecorator('HtmlTag', ['tag' => 'dl', 'class' => 'zend_form_dojo'])
                  ->addDecorator('DijitForm');
         }
+
+        return $this;
     }
 
     /**
@@ -77,7 +79,7 @@ class Zend_Dojo_Form extends Zend_Form
      * @param  Zend_View_Interface $view
      * @return Zend_Dojo_Form
      */
-    public function setView(Zend_View_Interface $view = null)
+    public function setView(?Zend_View_Interface $view = null)
     {
         if (null !== $view) {
             if (false === $view->getPluginLoader('helper')->getPaths('Zend_Dojo_View_Helper')) {

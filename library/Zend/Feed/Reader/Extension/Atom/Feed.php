@@ -68,7 +68,7 @@ class Zend_Feed_Reader_Extension_Atom_Feed
     /**
      * Get an array with feed authors
      *
-     * @return array
+     * @return Zend_Feed_Reader_Collection_Author|null
      */
     public function getAuthors()
     {
@@ -76,6 +76,7 @@ class Zend_Feed_Reader_Extension_Atom_Feed
             return $this->_data['authors'];
         }
 
+        /** @var DOMNodeList<DOMElement> $list */
         $list = $this->_xpath->query('//atom:author');
 
         $authors = [];
@@ -112,8 +113,6 @@ class Zend_Feed_Reader_Extension_Atom_Feed
         if (array_key_exists('copyright', $this->_data)) {
             return $this->_data['copyright'];
         }
-
-        $copyright = null;
 
         if ($this->getType() === Zend_Feed_Reader::TYPE_ATOM_03) {
             $copyright = $this->_xpath->evaluate('string(' . $this->getXpathPrefix() . '/atom:copyright)');
@@ -198,8 +197,6 @@ class Zend_Feed_Reader_Extension_Atom_Feed
         if (array_key_exists('description', $this->_data)) {
             return $this->_data['description'];
         }
-
-        $description = null;
 
         if ($this->getType() === Zend_Feed_Reader::TYPE_ATOM_03) {
             $description = $this->_xpath->evaluate('string(' . $this->getXpathPrefix() . '/atom:tagline)'); // TODO: Is this the same as subtitle?
@@ -471,6 +468,7 @@ class Zend_Feed_Reader_Extension_Atom_Feed
         }
 
         if ($this->getType() == Zend_Feed_Reader::TYPE_ATOM_10) {
+            /** @var DOMNodeList<DOMElement> $list */
             $list = $this->_xpath->query($this->getXpathPrefix() . '/atom:category');
         } else {
             /**
@@ -479,6 +477,7 @@ class Zend_Feed_Reader_Extension_Atom_Feed
              * may have been retrofittied to use Atom 1.0 instead.
              */
             $this->_xpath->registerNamespace('atom10', Zend_Feed_Reader::NAMESPACE_ATOM_10);
+            /** @var DOMNodeList<DOMElement> $list */
             $list = $this->_xpath->query($this->getXpathPrefix() . '/atom10:category');
         }
 

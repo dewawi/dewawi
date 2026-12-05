@@ -97,7 +97,7 @@ class Zend_Pdf_Parser
     /**
      * Load XReference table and referenced objects
      *
-     * @param integer $offset
+     * @param integer|string $offset
      * @throws Zend_Pdf_Exception
      * @return Zend_Pdf_Trailer_Keeper
      */
@@ -329,6 +329,7 @@ class Zend_Pdf_Parser
         if ($trailerDict->Prev instanceof Zend_Pdf_Element_Numeric ||
             $trailerDict->Prev instanceof Zend_Pdf_Element_Reference ) {
             $trailerObj->setPrev($this->_loadXRefTable($trailerDict->Prev->value));
+            // @phpstan-ignore method.notFound (the previous trailer set above is a Zend_Pdf_Trailer_Keeper)
             $context->getRefTable()->setParent($trailerObj->getPrev()->getRefTable());
         }
 

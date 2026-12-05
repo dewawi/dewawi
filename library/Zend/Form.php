@@ -35,24 +35,24 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
     /**#@+
      * Plugin loader type constants
      */
-    const DECORATOR = 'DECORATOR';
-    const ELEMENT = 'ELEMENT';
+    public const DECORATOR = 'DECORATOR';
+    public const ELEMENT = 'ELEMENT';
     /**#@-*/
 
     /**#@+
      * Method type constants
      */
-    const METHOD_DELETE = 'delete';
-    const METHOD_GET    = 'get';
-    const METHOD_POST   = 'post';
-    const METHOD_PUT    = 'put';
+    public const METHOD_DELETE = 'delete';
+    public const METHOD_GET    = 'get';
+    public const METHOD_POST   = 'post';
+    public const METHOD_PUT    = 'put';
     /**#@-*/
 
     /**#@+
      * Encoding type constants
      */
-    const ENCTYPE_URLENCODED = 'application/x-www-form-urlencoded';
-    const ENCTYPE_MULTIPART  = 'multipart/form-data';
+    public const ENCTYPE_URLENCODED = 'application/x-www-form-urlencoded';
+    public const ENCTYPE_MULTIPART  = 'multipart/form-data';
     /**#@-*/
 
     /**
@@ -194,13 +194,13 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
     protected $_subForms = [];
 
     /**
-     * @var Zend_Translate_Adapter
+     * @var Zend_Translate_Adapter|null
      */
     protected $_translator;
 
     /**
      * Global default translation adapter
-     * @var Zend_Translate_Adapter
+     * @var Zend_Translate_Adapter|null
      */
     protected static $_translatorDefault;
 
@@ -1045,6 +1045,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
             $this->_elements[$name] = $this->createElement($element, $name, $options);
         } elseif ($element instanceof Zend_Form_Element) {
             $prefixPaths              = [];
+            // @phpstan-ignore method.notFound (getPaths() is not part of the plugin loader interface; Zend_Loader_PluginLoader has it)
             $prefixPaths['decorator'] = $this->getPluginLoader('decorator')->getPaths();
             if (!empty($this->_elementPrefixPaths)) {
                 $prefixPaths = array_merge($prefixPaths, $this->_elementPrefixPaths);
@@ -1103,6 +1104,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
         }
 
         $prefixPaths              = [];
+        // @phpstan-ignore method.notFound (getPaths() is not part of the plugin loader interface; Zend_Loader_PluginLoader has it)
         $prefixPaths['decorator'] = $this->getPluginLoader('decorator')->getPaths();
         if (!empty($this->_elementPrefixPaths)) {
             $prefixPaths = array_merge($prefixPaths, $this->_elementPrefixPaths);
@@ -1168,25 +1170,17 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
                         $options = $spec['options'];
                     }
                     $this->addElement($type, $name, $options);
-                } else {
-                    switch ($argc) {
-                        case 0:
-                            break;
-                        case (1 <= $argc):
-                            $type = array_shift($spec);
-                        case (2 <= $argc):
-                            if (null === $name) {
-                                $name = array_shift($spec);
-                            } else {
-                                $options = array_shift($spec);
-                            }
-                        case (3 <= $argc):
-                            if (empty($options)) {
-                                $options = array_shift($spec);
-                            }
-                        default:
-                            $this->addElement($type, $name, $options);
+                } elseif (0 < $argc) {
+                    $type = array_shift($spec);
+                    if (null === $name) {
+                        $name = array_shift($spec);
+                    } else {
+                        $options = array_shift($spec);
                     }
+                    if (empty($options)) {
+                        $options = array_shift($spec);
+                    }
+                    $this->addElement($type, $name, $options);
                 }
             }
         }
@@ -1379,7 +1373,6 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
         /** @var Zend_Form_Element $element */
         foreach ($this->getElements() as $key => $element) {
             if (!$element->getIgnore()) {
-                $merge = [];
                 if (($belongsTo = $element->getBelongsTo()) !== $eBelongTo) {
                     if ('' !== (string)$belongsTo) {
                         $key = $belongsTo . '[' . $key . ']';
@@ -1440,7 +1433,6 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
                 }
                 if (isset($check[$key])) {
                     if($element->isValid($check[$key], $context)) {
-                        $merge = [];
                         if ($belongsTo !== $eBelongTo && '' !== (string)$belongsTo) {
                             $key = $belongsTo . '[' . $key . ']';
                         }
@@ -1684,23 +1676,18 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
             }
 
             if (is_array($spec)) {
-                $argc  = count($spec);
-                $order = null;
-                switch ($argc) {
-                    case 0:
-                        break;
-                    case (1 <= $argc):
-                        $subForm = array_shift($spec);
-
-                        if (!$subForm instanceof Zend_Form) {
-                            $subForm = new Zend_Form_SubForm($subForm);
-                        }
-                    case (2 <= $argc):
-                        $name  = array_shift($spec);
-                    case (3 <= $argc):
-                        $order = array_shift($spec);
-                    default:
-                        $this->addSubForm($subForm, $name, $order);
+                $argc = count($spec);
+                if (0 < $argc) {
+                    $subForm = array_shift($spec);
+                    if (!$subForm instanceof Zend_Form) {
+                        require_once 'Zend/Form/SubForm.php';
+                        $subForm = new Zend_Form_SubForm($subForm);
+                    }
+                    if (1 < $argc) {
+                        $name = array_shift($spec);
+                    }
+                    $order = array_shift($spec);
+                    $this->addSubForm($subForm, $name, $order);
                 }
             }
         }
@@ -1938,7 +1925,6 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
                 continue;
             }
 
-            $argc    = count($spec);
             $options = [];
 
             if (isset($spec['elements'])) {
@@ -1951,25 +1937,17 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
                 }
                 $this->addDisplayGroup($elements, $name, $options);
             } else {
-                switch ($argc) {
-                    case (1 <= $argc):
-                        $elements = array_shift($spec);
-                        if (!is_array($elements) && (null !== $name)) {
-                            $elements = array_merge((array) $elements, $spec);
-                            $this->addDisplayGroup($elements, $name);
-                            break;
-                        }
-                    case (2 <= $argc):
-                        if (null !== $name) {
-                            $options = array_shift($spec);
-                            $this->addDisplayGroup($elements, $name, $options);
-                            break;
-                        }
-                        $name = array_shift($spec);
-                    case (3 <= $argc):
-                        $options = array_shift($spec);
-                    default:
-                        $this->addDisplayGroup($elements, $name, $options);
+                $elements = array_shift($spec);
+                if (null === $name) {
+                    $name    = array_shift($spec);
+                    $options = array_shift($spec);
+                    $this->addDisplayGroup($elements, $name, $options);
+                } elseif (!is_array($elements)) {
+                    $elements = array_merge((array) $elements, $spec);
+                    $this->addDisplayGroup($elements, $name);
+                } else {
+                    $options = array_shift($spec);
+                    $this->addDisplayGroup($elements, $name, $options);
                 }
             }
         }
@@ -2123,6 +2101,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
      */
     protected function _dissolveArrayValue($value, $arrayPath)
     {
+        $arrayPath = $arrayPath ?? '';
         // As long as we have more levels
         while ($arrayPos = strpos((string) $arrayPath, '[')) {
             // Get the next key in the path
@@ -2181,6 +2160,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
      */
     protected function _attachToArray($value, $arrayPath)
     {
+        $arrayPath = $arrayPath ?? '';
         // As long as we have more levels
         while ($arrayPos = strrpos($arrayPath, '[')) {
             // Get the next key in the path
@@ -2225,6 +2205,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
                     $suborder = (null !== $suborder) ? $suborder : count($subordered);
                     array_splice($subordered, $suborder, 0, [$element]);
                 }
+                // @phpstan-ignore empty.variable (array_splice() fills $subordered by reference)
                 if (!empty($subordered)) {
                     array_splice($ordered, $order, 0, $subordered);
                 }
@@ -2674,7 +2655,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
      * @param  Zend_View_Interface $view
      * @return $this
      */
-    public function setView(Zend_View_Interface $view = null)
+    public function setView(?Zend_View_Interface $view = null)
     {
         $this->_view = $view;
         return $this;
@@ -2720,7 +2701,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
     /**
      * Add a decorator for rendering the element
      *
-     * @param  string|Zend_Form_Decorator_Interface $decorator
+     * @param  string|array|Zend_Form_Decorator_Interface $decorator
      * @param  array|Zend_Config                    $options Options with which to initialize decorator
      * @throws Zend_Form_Exception
      * @return $this
@@ -2736,9 +2717,8 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
                 'options'   => $options,
             ];
         } elseif (is_array($decorator)) {
-            foreach ($decorator as $name => $spec) {
-                break;
-            }
+            $spec = reset($decorator);
+            $name = key($decorator);
             if (is_numeric($name)) {
                 require_once 'Zend/Form/Exception.php';
                 throw new Zend_Form_Exception('Invalid alias provided to addDecorator; must be alphanumeric string');
@@ -2787,18 +2767,10 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
                         $options = $decoratorInfo['options'];
                     }
                     $this->addDecorator($decorator, $options);
-                } else {
-                    switch (true) {
-                        case (0 == $argc):
-                            break;
-                        case (1 <= $argc):
-                            $decorator  = array_shift($decoratorInfo);
-                        case (2 <= $argc):
-                            $options = array_shift($decoratorInfo);
-                        default:
-                            $this->addDecorator($decorator, $options);
-                            break;
-                    }
+                } elseif (0 < $argc) {
+                    $decorator = array_shift($decoratorInfo);
+                    $options   = array_shift($decoratorInfo);
+                    $this->addDecorator($decorator, $options);
                 }
             } else {
                 require_once 'Zend/Form/Exception.php';
@@ -2825,7 +2797,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
      * Retrieve a registered decorator
      *
      * @param  string $name
-     * @return false|Zend_Form_Decorator_Abstract
+     * @return Zend_Form_Decorator_Interface|false
      */
     public function getDecorator($name)
     {
@@ -2912,7 +2884,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
      * @param  bool $include Whether $elements is an inclusion or exclusion list
      * @return $this
      */
-    public function setElementDecorators(array $decorators, array $elements = null, $include = true)
+    public function setElementDecorators(array $decorators, ?array $elements = null, $include = true)
     {
         if (is_array($elements)) {
             if ($include) {
@@ -2982,7 +2954,7 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
      * @param  Zend_View_Interface $view
      * @return string
      */
-    public function render(Zend_View_Interface $view = null)
+    public function render(?Zend_View_Interface $view = null)
     {
         if (null !== $view) {
             $this->setView($view);
@@ -3277,7 +3249,6 @@ class Zend_Form implements Iterator, Countable, Zend_Validate_Interface
     public function current()
     {
         $this->_sort();
-        current($this->_order);
         $key = key($this->_order);
 
         if (isset($this->_elements[$key])) {

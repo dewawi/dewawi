@@ -139,6 +139,7 @@ class Zend_Search_Lucene_Document_Html extends Zend_Search_Lucene_Document
         }
         $this->addField(Zend_Search_Lucene_Field::text('title', $docTitle, 'UTF-8'));
 
+        /** @var DOMNodeList<DOMElement> $metaNodes */
         $metaNodes = $xpath->query('/html/head/meta[@name]');
         foreach ($metaNodes as $metaNode) {
             $this->addField(Zend_Search_Lucene_Field::text($metaNode->getAttribute('name'),
@@ -176,6 +177,7 @@ class Zend_Search_Lucene_Document_Html extends Zend_Search_Lucene_Document
         }
         $this->_links = array_unique($this->_links);
 
+        /** @var DOMNodeList<DOMElement> $linkNodes */
         $linkNodes = $xpath->query('/html/head/link');
         foreach ($linkNodes as $linkNode) {
             if (($href = $linkNode->getAttribute('href')) != '') {
@@ -217,6 +219,7 @@ class Zend_Search_Lucene_Document_Html extends Zend_Search_Lucene_Document
     {
         if ($node->nodeType == XML_TEXT_NODE) {
             $text .= $node->nodeValue;
+            // @phpstan-ignore property.notFound (the parent of a text node is an element)
             if(!in_array($node->parentNode->tagName, $this->_inlineTags)) {
                 $text .= ' ';
             }
@@ -311,6 +314,10 @@ class Zend_Search_Lucene_Document_Html extends Zend_Search_Lucene_Document
 
             // Cut matched node
             $matchedWordNode = $node->splitText($token->getStartOffset());
+
+            if (!($matchedWordNode instanceof DOMText)) {
+                continue; // Skip this token if splitting failed
+            }
 
             // Retrieve HTML string representation for highlihted word
             $fullCallbackparamsList = $params;
@@ -408,7 +415,7 @@ class Zend_Search_Lucene_Document_Html extends Zend_Search_Lucene_Document
      * @param callable $callback   Callback method, used to transform (highlighting) text.
      * @param array    $params     Array of additionall callback parameters passed through into it
      *                             (first non-optional parameter is an HTML fragment for highlighting)
-     * @return string
+     * @return string|null
      * @throws Zend_Search_Lucene_Exception
      */
     public function highlightExtended($words, $callback, $params = [])
@@ -450,6 +457,8 @@ class Zend_Search_Lucene_Document_Html extends Zend_Search_Lucene_Document
         foreach ($matchedNodes as $matchedNode) {
             $this->_highlightNodeRecursive($matchedNode, $wordsToHighlightFlipped, $callback, $params);
         }
+
+        return null;
     }
 
 
@@ -478,6 +487,6 @@ class Zend_Search_Lucene_Document_Html extends Zend_Search_Lucene_Document
             $outputFragments[] = $this->_doc->saveXML($bodyNodes->item($count));
         }
 
-        return implode($outputFragments);
+        return implode('', $outputFragments);
     }
 }

@@ -42,7 +42,7 @@ interface Zend_EventManager_Filter
     /**
      * Attach an intercepting filter
      *
-     * @param  callback $callback
+     * @param  callable $callback
      * @return Zend_Stdlib_CallbackHandler
      */
     public function attach($callback);
@@ -58,7 +58,7 @@ interface Zend_EventManager_Filter
     /**
      * Get all intercepting filters
      *
-     * @return array
+     * @return array|Zend_EventManager_Filter_FilterIterator
      */
     public function getFilters();
 

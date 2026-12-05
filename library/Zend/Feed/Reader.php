@@ -56,42 +56,42 @@ class Zend_Feed_Reader
     /**
      * Namespace constants
      */
-    const NAMESPACE_ATOM_03  = 'http://purl.org/atom/ns#';
-    const NAMESPACE_ATOM_10  = 'http://www.w3.org/2005/Atom';
-    const NAMESPACE_RDF      = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
-    const NAMESPACE_RSS_090  = 'http://my.netscape.com/rdf/simple/0.9/';
-    const NAMESPACE_RSS_10   = 'http://purl.org/rss/1.0/';
+    public const NAMESPACE_ATOM_03  = 'http://purl.org/atom/ns#';
+    public const NAMESPACE_ATOM_10  = 'http://www.w3.org/2005/Atom';
+    public const NAMESPACE_RDF      = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
+    public const NAMESPACE_RSS_090  = 'http://my.netscape.com/rdf/simple/0.9/';
+    public const NAMESPACE_RSS_10   = 'http://purl.org/rss/1.0/';
 
     /**
      * Feed type constants
      */
-    const TYPE_ANY              = 'any';
-    const TYPE_ATOM_03          = 'atom-03';
-    const TYPE_ATOM_10          = 'atom-10';
-    const TYPE_ATOM_10_ENTRY    = 'atom-10-entry';
-    const TYPE_ATOM_ANY         = 'atom';
-    const TYPE_RSS_090          = 'rss-090';
-    const TYPE_RSS_091          = 'rss-091';
-    const TYPE_RSS_091_NETSCAPE = 'rss-091n';
-    const TYPE_RSS_091_USERLAND = 'rss-091u';
-    const TYPE_RSS_092          = 'rss-092';
-    const TYPE_RSS_093          = 'rss-093';
-    const TYPE_RSS_094          = 'rss-094';
-    const TYPE_RSS_10           = 'rss-10';
-    const TYPE_RSS_20           = 'rss-20';
-    const TYPE_RSS_ANY          = 'rss';
+    public const TYPE_ANY              = 'any';
+    public const TYPE_ATOM_03          = 'atom-03';
+    public const TYPE_ATOM_10          = 'atom-10';
+    public const TYPE_ATOM_10_ENTRY    = 'atom-10-entry';
+    public const TYPE_ATOM_ANY         = 'atom';
+    public const TYPE_RSS_090          = 'rss-090';
+    public const TYPE_RSS_091          = 'rss-091';
+    public const TYPE_RSS_091_NETSCAPE = 'rss-091n';
+    public const TYPE_RSS_091_USERLAND = 'rss-091u';
+    public const TYPE_RSS_092          = 'rss-092';
+    public const TYPE_RSS_093          = 'rss-093';
+    public const TYPE_RSS_094          = 'rss-094';
+    public const TYPE_RSS_10           = 'rss-10';
+    public const TYPE_RSS_20           = 'rss-20';
+    public const TYPE_RSS_ANY          = 'rss';
 
     /**
      * Cache instance
      *
-     * @var Zend_Cache_Core
+     * @var Zend_Cache_Core|null
      */
     protected static $_cache = null;
 
     /**
      * HTTP client object to use for retrieving feeds
      *
-     * @var Zend_Http_Client
+     * @var Zend_Http_Client|null
      */
     protected static $_httpClient = null;
 
@@ -222,7 +222,7 @@ class Zend_Feed_Reader
     /**
      * Import a feed by providing a URL
      *
-     * @param  string $url The URL to the feed
+     * @param  string $uri The URL to the feed
      * @param  string $etag OPTIONAL Last received ETag for this resource
      * @param  string $lastModified OPTIONAL Last-Modified value for this resource
      * @return Zend_Feed_Reader_FeedInterface
@@ -315,6 +315,7 @@ class Zend_Feed_Reader
             }
 
             $reader = self::importString($responseXml);
+            /** @var Zend_Feed_Reader_FeedAbstract $reader */
             $reader->setOriginalSourceUri($uri);
 
             return $reader;
@@ -429,14 +430,19 @@ class Zend_Feed_Reader
         $responseHtml = $response->getBody();
         $libxml_errflag = libxml_use_internal_errors(true);
         if (LIBXML_VERSION < 20900) {
+            // phpcs:ignore PHPCompatibility.FunctionUse.RemovedFunctions.libxml_disable_entity_loaderDeprecated -- called with libxml before 2.9 only
             $oldValue = libxml_disable_entity_loader(true);
         }
-        $dom = new DOMDocument;
-        $status = $dom->loadHTML($responseHtml);
-        if (LIBXML_VERSION < 20900) {
-            libxml_disable_entity_loader($oldValue);
+        try {
+            $dom = new DOMDocument;
+            $status = $dom->loadHTML($responseHtml);
+        } finally {
+            if (LIBXML_VERSION < 20900) {
+                // phpcs:ignore PHPCompatibility.FunctionUse.RemovedFunctions.libxml_disable_entity_loaderDeprecated -- called with libxml before 2.9 only
+                libxml_disable_entity_loader($oldValue);
+            }
+            libxml_use_internal_errors($libxml_errflag);
         }
-        libxml_use_internal_errors($libxml_errflag);
         if (!$status) {
             // Build error message
             $error = libxml_get_last_error();
@@ -497,7 +503,7 @@ class Zend_Feed_Reader
         } else {
             require_once 'Zend/Feed/Exception.php';
             throw new Zend_Feed_Exception('Invalid object/scalar provided: must'
-            . ' be of type Zend_Feed_Reader_FeedInterface, DomDocument or string');
+            . ' be of type Zend_Feed_Reader_FeedInterface, DOMDocument or string');
         }
         $xpath = new DOMXPath($dom);
 
@@ -573,6 +579,7 @@ class Zend_Feed_Reader
 
         $xpath->registerNamespace('atom', self::NAMESPACE_ATOM_03);
 
+        // @phpstan-ignore if.alwaysFalse (the atom prefix is bound to another namespace above)
         if ($xpath->query('//atom:feed')->length) {
             return self::TYPE_ATOM_03;
         }

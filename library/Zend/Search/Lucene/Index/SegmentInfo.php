@@ -51,7 +51,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
      * If filter selectivity is less than this value, then full scan is performed
      * (since term entries fetching has some additional overhead).
      */
-    const FULL_SCAN_VS_FETCH_BOUNDARY = 5;
+    public const FULL_SCAN_VS_FETCH_BOUNDARY = 5;
 
     /**
      * Number of docs in a segment
@@ -77,7 +77,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
      *
      * Corresponding Zend_Search_Lucene_Index_TermInfo object stored in the $_termDictionaryInfos
      *
-     * @var array
+     * @var array|null
      */
     private $_termDictionary;
 
@@ -161,7 +161,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
     /**
      * File system adapter.
      *
-     * @var Zend_Search_Lucene_Storage_Directory_Filesystem
+     * @var Zend_Search_Lucene_Storage_Directory
      */
     private $_directory;
 
@@ -217,7 +217,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
      * @param integer    $docCount
      * @param integer    $delGen
      * @param array|null $docStoreOptions
-     * @param boolean    $hasSingleNormFile
+     * @param boolean|int    $hasSingleNormFile
      * @param boolean    $isCompound
      */
     public function __construct(Zend_Search_Lucene_Storage_Directory $directory, $name, $docCount, $delGen = 0, $docStoreOptions = null, $hasSingleNormFile = false, $isCompound = null)
@@ -423,21 +423,22 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
      */
     private function _load21DelFile()
     {
-        $delFile = $this->_directory->getFileObject($this->_name . '_' . base_convert($this->_delGen, 10, 36) . '.del');
+        $delFile = $this->_directory->getFileObject($this->_name . '_' . base_convert((string) $this->_delGen, 10, 36) . '.del');
 
         $format = $delFile->readInt();
 
         if ($format == (int)0xFFFFFFFF) {
             if (extension_loaded('bitset')) {
+                // @phpstan-ignore function.notFound (pecl bitset, used only when the extension is loaded)
                 $deletions = bitset_empty();
             } else {
                 $deletions = [];
             }
 
-            $byteCount = $delFile->readInt();
-            $bitCount  = $delFile->readInt();
+            $delFile->readInt();
+            $delFile->readInt();
 
-            $delFileSize = $this->_directory->fileLength($this->_name . '_' . base_convert($this->_delGen, 10, 36) . '.del');
+            $delFileSize = $this->_directory->fileLength($this->_name . '_' . base_convert((string) $this->_delGen, 10, 36) . '.del');
             $byteNum = 0;
 
             do {
@@ -450,6 +451,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
                 if (extension_loaded('bitset')) {
                     for ($bit = 0; $bit < 8; $bit++) {
                         if ($nonZeroByte & (1<<$bit)) {
+                            // @phpstan-ignore function.notFound (pecl bitset, used only when the extension is loaded)
                             bitset_incl($deletions, $byteNum*8 + $bit);
                         }
                     }
@@ -556,7 +558,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
                 // Seek to the start of current segment documents section
                 $cfxFile->seek($fdtStartOffset, SEEK_CUR);
 
-                return $fdtFile;
+                return $cfxFile;
             }
         }
 
@@ -707,6 +709,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
         }
 
         if (extension_loaded('bitset')) {
+            // @phpstan-ignore function.notFound (pecl bitset, used only when the extension is loaded)
             return count(bitset_to_array($this->_deleted));
         } else {
             return count($this->_deleted);
@@ -787,7 +790,8 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
             $stiFileData = $stiFile->readBytes($this->_directory->fileLength($this->_name . '.sti'));
 
             // Load dictionary index data
-            if (($unserializedData = @unserialize($stiFileData)) !== false) {
+            $allowedClasses = ['Zend_Search_Lucene_Index_Term', 'Zend_Search_Lucene_Index_TermInfo'];
+            if (($unserializedData = @unserialize($stiFileData, ['allowed_classes' => $allowedClasses])) !== false) {
                 [$this->_termDictionary, $this->_termDictionaryInfos] = $unserializedData;
                 return;
             }
@@ -815,7 +819,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
      * Scans terms dictionary and returns term info
      *
      * @param Zend_Search_Lucene_Index_Term $term
-     * @return Zend_Search_Lucene_Index_TermInfo
+     * @return Zend_Search_Lucene_Index_TermInfo|null
      */
     public function getTermInfo(Zend_Search_Lucene_Index_Term $term)
     {
@@ -894,7 +898,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
         $indexInterval = $tisFile->readInt();
         $skipInterval  = $tisFile->readInt();
         if ($tiVersion == (int)0xFFFFFFFD /* 2.1+ format */) {
-            $maxSkipLevels = $tisFile->readInt();
+            $tisFile->readInt();
         }
 
         $tisFile->seek($prevTermInfo[4] /* indexPointer */ - (($tiVersion == (int)0xFFFFFFFD)? 24 : 20) /* header size*/, SEEK_CUR);
@@ -925,6 +929,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
         }
 
         if ($termFieldNum == $searchField && $termValue == $term->text) {
+            // @phpstan-ignore variable.undefined, variable.undefined (the loop above ran, otherwise the last term differs from the searched one)
             $termInfo = new Zend_Search_Lucene_Index_TermInfo($docFreq, $freqPointer, $proxPointer, $skipOffset);
         } else {
             $termInfo = null;
@@ -1086,7 +1091,6 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
 
         $frqFile = $this->openCompoundFile('.frq');
         $frqFile->seek($termInfo->freqPointer,SEEK_CUR);
-        $result = [];
         $docId = 0;
 
         $result = [];
@@ -1414,7 +1418,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
      *
      * @param integer $id
      * @param string $fieldName
-     * @return float
+     * @return float|null
      */
     public function norm($id, $fieldName)
     {
@@ -1499,8 +1503,10 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
 
         if (extension_loaded('bitset')) {
             if ($this->_deleted === null) {
+                // @phpstan-ignore function.notFound (pecl bitset, used only when the extension is loaded)
                 $this->_deleted = bitset_empty($id);
             }
+            // @phpstan-ignore function.notFound (pecl bitset, used only when the extension is loaded)
             bitset_incl($this->_deleted, $id);
         } else {
             if ($this->_deleted === null) {
@@ -1524,6 +1530,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
         }
 
         if (extension_loaded('bitset')) {
+            // @phpstan-ignore function.notFound (pecl bitset, used only when the extension is loaded)
             return bitset_in($this->_deleted, $id);
         } else {
             return isset($this->_deleted[$id]);
@@ -1570,7 +1577,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
      * so index Write lock has to be already obtained.
      *
      * @internal
-     * @throws Zend_Search_Lucene_Exceptions
+     * @throws Zend_Search_Lucene_Exception
      */
     public function writeChanges()
     {
@@ -1603,6 +1610,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
             $latestDelete = $this->_loadDelFile();
 
             if (extension_loaded('bitset')) {
+                // @phpstan-ignore function.notFound (pecl bitset, used only when the extension is loaded)
                 $this->_deleted = bitset_union($this->_deleted, $latestDelete);
             } else {
                 $this->_deleted += $latestDelete;
@@ -1611,9 +1619,10 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
 
         if (extension_loaded('bitset')) {
             $delBytes = $this->_deleted;
+            // @phpstan-ignore function.notFound (pecl bitset, used only when the extension is loaded)
             $bitCount = count(bitset_to_array($delBytes));
         } else {
-            $byteCount = floor($this->_docCount/8)+1;
+            $byteCount = (int) floor($this->_docCount/8) + 1;
             $delBytes = str_repeat(chr(0), $byteCount);
             for ($count = 0; $count < $byteCount; $count++) {
                 $byte = 0;
@@ -1635,7 +1644,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
             $this->_delGen++;
         }
 
-        $delFile = $this->_directory->createFile($this->_name . '_' . base_convert($this->_delGen, 10, 36) . '.del');
+        $delFile = $this->_directory->createFile($this->_name . '_' . base_convert((string) $this->_delGen, 10, 36) . '.del');
         $delFile->writeInt($this->_docCount);
         $delFile->writeInt($bitCount);
         $delFile->writeBytes($delBytes);
@@ -1647,7 +1656,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
     /**
      * Term Dictionary File object for stream like terms reading
      *
-     * @var Zend_Search_Lucene_Storage_File
+     * @var Zend_Search_Lucene_Storage_File|null
      */
     private $_tisFile = null;
 
@@ -1661,7 +1670,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
     /**
      * Frequencies File object for stream like terms reading
      *
-     * @var Zend_Search_Lucene_Storage_File
+     * @var Zend_Search_Lucene_Storage_File|null
      */
     private $_frqFile = null;
 
@@ -1675,7 +1684,7 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
     /**
      * Positions File object for stream like terms reading
      *
-     * @var Zend_Search_Lucene_Storage_File
+     * @var Zend_Search_Lucene_Storage_File|null
      */
     private $_prxFile = null;
 
@@ -1718,14 +1727,14 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
     /**
      * Last TermInfo in a terms stream
      *
-     * @var Zend_Search_Lucene_Index_TermInfo
+     * @var Zend_Search_Lucene_Index_TermInfo|null
      */
     private $_lastTermInfo = null;
 
     /**
      * Last Term in a terms stream
      *
-     * @var Zend_Search_Lucene_Index_Term
+     * @var Zend_Search_Lucene_Index_Term|null
      */
     private $_lastTerm = null;
 
@@ -1765,9 +1774,9 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
     private $_termsScanMode;
 
     /** Scan modes */
-    const SM_TERMS_ONLY = 0;    // terms are scanned, no additional info is retrieved
-    const SM_FULL_INFO  = 1;    // terms are scanned, frequency and position info is retrieved
-    const SM_MERGE_INFO = 2;    // terms are scanned, frequency and position info is retrieved
+    public const SM_TERMS_ONLY = 0;    // terms are scanned, no additional info is retrieved
+    public const SM_FULL_INFO  = 1;    // terms are scanned, frequency and position info is retrieved
+    public const SM_MERGE_INFO = 2;    // terms are scanned, frequency and position info is retrieved
                                 // document numbers are compacted (shifted if segment contains deleted documents)
 
     /**
@@ -1778,8 +1787,8 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
      *
      * Returns start document id for the next segment
      *
-     * @param integer $startId
-     * @param integer $mode
+     * Takes two optional arguments: integer $startId and integer $mode.
+     *
      * @throws Zend_Search_Lucene_Exception
      * @return integer
      */
@@ -1867,7 +1876,6 @@ class Zend_Search_Lucene_Index_SegmentInfo implements Zend_Search_Lucene_Index_T
             default:
                 require_once 'Zend/Search/Lucene/Exception.php';
                 throw new Zend_Search_Lucene_Exception('Wrong terms scaning mode specified.');
-                break;
         }
 
         // Calculate next segment start id (since $this->_docMap structure may be cleaned by $this->nextTerm() call)

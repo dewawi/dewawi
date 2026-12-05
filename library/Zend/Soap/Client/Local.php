@@ -42,6 +42,7 @@ if (extension_loaded('soap')) {
  */
 class Zend_Soap_Client_Local extends Zend_Soap_Client
 {
+    public $server;
     /**
      * Server object
      *
@@ -56,7 +57,7 @@ class Zend_Soap_Client_Local extends Zend_Soap_Client
      * @param string $wsdl
      * @param array $options
      */
-    function __construct(Zend_Soap_Server $server, $wsdl, $options = null)
+    public function __construct(Zend_Soap_Server $server, $wsdl, $options = null)
     {
         $this->_server = $server;
 
@@ -85,8 +86,8 @@ class Zend_Soap_Client_Local extends Zend_Soap_Client
         $this->_server->handle($request);
         $response = ob_get_clean();
 
-        if ($response === null || $response === '') {
-            $serverResponse = $this->server->getResponse();
+        if ($response === false || $response === '') {
+            $serverResponse = $this->_server->getLastResponse();
             if ($serverResponse !== null) {
                 $response = $serverResponse;
             }

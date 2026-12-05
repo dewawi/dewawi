@@ -82,7 +82,7 @@ class Zend_Pdf_Outline_Created extends Zend_Pdf_Outline
      *
      * Null means no target.
      *
-     * @var Zend_Pdf_Destination|Zend_Pdf_Action
+     * @var Zend_Pdf_Target|null
      */
     protected $_target = null;
 
@@ -168,10 +168,10 @@ class Zend_Pdf_Outline_Created extends Zend_Pdf_Outline
      * Set outline text color.
      * (null means default color which is black)
      *
-     * @param Zend_Pdf_Color_Rgb $color
+     * @param Zend_Pdf_Color_Rgb|null $color
      * @return Zend_Pdf_Outline
      */
-    public function setColor(Zend_Pdf_Color_Rgb $color)
+    public function setColor(?Zend_Pdf_Color_Rgb $color)
     {
         $this->_color = $color;
         return $this;
@@ -199,7 +199,7 @@ class Zend_Pdf_Outline_Created extends Zend_Pdf_Outline
     {
         if (is_string($target)) {
             require_once 'Zend/Pdf/Destination/Named.php';
-            $target = new Zend_Pdf_Destination_Named($target);
+            $target = Zend_Pdf_Destination_Named::create($target);
         }
 
         if ($target === null  ||  $target instanceof Zend_Pdf_Target) {
@@ -246,13 +246,13 @@ class Zend_Pdf_Outline_Created extends Zend_Pdf_Outline
     public function dumpOutline(Zend_Pdf_ElementFactory_Interface $factory,
                                                                   $updateNavigation,
                                                  Zend_Pdf_Element $parent,
-                                                 Zend_Pdf_Element $prev = null,
-                                                 SplObjectStorage $processedOutlines = null)
+                                                 ?Zend_Pdf_Element $prev = null,
+                                                 ?SplObjectStorage $processedOutlines = null)
     {
         if ($processedOutlines === null) {
             $processedOutlines = new SplObjectStorage();
         }
-        $processedOutlines->attach($this);
+        $processedOutlines->offsetSet($this);
 
         $outlineDictionary = $factory->newObject(new Zend_Pdf_Element_Dictionary());
 
@@ -290,7 +290,7 @@ class Zend_Pdf_Outline_Created extends Zend_Pdf_Outline
 
         $lastChild = null;
         foreach ($this->childOutlines as $childOutline) {
-            if ($processedOutlines->contains($childOutline)) {
+            if ($processedOutlines->offsetExists($childOutline)) {
                 require_once 'Zend/Pdf/Exception.php';
                 throw new Zend_Pdf_Exception('Outlines cyclyc reference is detected.');
             }

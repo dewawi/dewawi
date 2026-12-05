@@ -28,9 +28,9 @@
 class Zend_Crypt
 {
 
-    const TYPE_OPENSSL = 'openssl';
-    const TYPE_HASH = 'hash';
-    const TYPE_MHASH = 'mhash';
+    public const TYPE_OPENSSL = 'openssl';
+    public const TYPE_HASH = 'hash';
+    public const TYPE_MHASH = 'mhash';
 
     protected static $_type = null;
 
@@ -76,7 +76,7 @@ class Zend_Crypt
      * @param string $algorithm
      * @param string $data
      * @param bool $binaryOutput
-     * @return unknown
+     * @return mixed
      */
     public static function hash($algorithm, $data, $binaryOutput = false)
     {
@@ -144,6 +144,7 @@ class Zend_Crypt
     protected static function _digestMhash($algorithm, $data, $binaryOutput)
     {
         $constant = constant('MHASH_' . strtoupper($algorithm));
+        // phpcs:ignore PHPCompatibility.FunctionUse.RemovedFunctions.mhashDeprecated -- fallback without ext/hash
         $binary = mhash($constant, $data);
         if ($binaryOutput) {
             return $binary;

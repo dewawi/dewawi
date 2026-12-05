@@ -34,49 +34,49 @@ class Zend_Db_Profiler
     /**
      * A connection operation or selecting a database.
      */
-    const CONNECT = 1;
+    public const CONNECT = 1;
 
     /**
      * Any general database query that does not fit into the other constants.
      */
-    const QUERY = 2;
+    public const QUERY = 2;
 
     /**
      * Adding new data to the database, such as SQL's INSERT.
      */
-    const INSERT = 4;
+    public const INSERT = 4;
 
     /**
      * Updating existing information in the database, such as SQL's UPDATE.
      *
      */
-    const UPDATE = 8;
+    public const UPDATE = 8;
 
     /**
      * An operation related to deleting data in the database,
      * such as SQL's DELETE.
      */
-    const DELETE = 16;
+    public const DELETE = 16;
 
     /**
      * Retrieving information from the database, such as SQL's SELECT.
      */
-    const SELECT = 32;
+    public const SELECT = 32;
 
     /**
      * Transactional operation, such as start transaction, commit, or rollback.
      */
-    const TRANSACTION = 64;
+    public const TRANSACTION = 64;
 
     /**
      * Inform that a query is stored (in case of filtering)
      */
-    const STORED = 'stored';
+    public const STORED = 'stored';
 
     /**
      * Inform that a query is ignored (in case of filtering)
      */
-    const IGNORED = 'ignored';
+    public const IGNORED = 'ignored';
 
     /**
      * Array of Zend_Db_Profiler_Query objects.
@@ -99,7 +99,7 @@ class Zend_Db_Profiler
      * is less than this value in seconds will be unset from
      * the self::$_queryProfiles array.
      *
-     * @var integer
+     * @var integer|null
      */
     protected $_filterElapsedSecs = null;
 
@@ -135,7 +135,7 @@ class Zend_Db_Profiler
      */
     public function setEnabled($enable)
     {
-        $this->_enabled = (boolean) $enable;
+        $this->_enabled = (bool) $enable;
 
         return $this;
     }
@@ -165,7 +165,7 @@ class Zend_Db_Profiler
         if (null === $minimumSeconds) {
             $this->_filterElapsedSecs = null;
         } else {
-            $this->_filterElapsedSecs = (integer) $minimumSeconds;
+            $this->_filterElapsedSecs = (int) $minimumSeconds;
         }
 
         return $this;
@@ -414,7 +414,7 @@ class Zend_Db_Profiler
     public function getTotalElapsedSecs($queryType = null)
     {
         $elapsedSecs = 0;
-        foreach ($this->_queryProfiles as $key => $qp) {
+        foreach ($this->_queryProfiles as $qp) {
             if (null === $queryType) {
                 $condition = true;
             } else {

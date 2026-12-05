@@ -96,6 +96,7 @@ class Zend_Rest_Route extends Zend_Controller_Router_Route_Module
      */
     public static function getInstance(Zend_Config $config)
     {
+        require_once 'Zend/Controller/Front.php';
         $frontController = Zend_Controller_Front::getInstance();
         $defaultsArray = [];
         $restfulConfigArray = [];
@@ -121,8 +122,9 @@ class Zend_Rest_Route extends Zend_Controller_Router_Route_Module
      * Always returns the values as an array.
      *
      * @param Zend_Controller_Request_Http $request Request used to match against this routing ruleset
-     * @return array An array of assigned values or a false on a mismatch
+     * @return array|false An array of assigned values or a false on a mismatch
      */
+    // @phpstan-ignore method.childParameterType (the REST route matches the request object, not the path)
     public function match($request, $partial = false)
     {
         if (!$request instanceof Zend_Controller_Request_Http) {
@@ -131,6 +133,7 @@ class Zend_Rest_Route extends Zend_Controller_Router_Route_Module
         $this->_request = $request;
         $this->_setRequestKeys();
 
+        /** @var Zend_Controller_Request_Http $request REST routes match HTTP requests */
         $path   = $request->getPathInfo();
         $params = $request->getParams();
         $values = [];
@@ -198,6 +201,7 @@ class Zend_Rest_Route extends Zend_Controller_Router_Route_Module
         }
 
         // Determine Action
+        /** @var Zend_Controller_Request_Http $request */
         $requestMethod = strtolower($request->getMethod());
         if ($requestMethod != 'get') {
             if ($request->getParam('_method')) {
@@ -232,6 +236,7 @@ class Zend_Rest_Route extends Zend_Controller_Router_Route_Module
         $result = $this->_values + $this->_defaults;
 
         if ($partial && $result)
+            /** @var Zend_Controller_Request_Http $request */
             $this->setMatchedPath($request->getPathInfo());
 
         return $result;

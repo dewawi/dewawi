@@ -21,18 +21,19 @@ require_once 'Zend/Cloud/Infrastructure/Adapter/AbstractAdapter.php';
  * @subpackage Adapter
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: the Simple Cloud API is not developed any further; use the SDK of the cloud provider
  */
 class Zend_Cloud_Infrastructure_Adapter_Rackspace extends Zend_Cloud_Infrastructure_Adapter_AbstractAdapter
 {
     /**
      * RACKSPACE constants
      */
-    const RACKSPACE_USER      = 'rackspace_user';
-    const RACKSPACE_KEY       = 'rackspace_key';
-    const RACKSPACE_REGION    = 'rackspace_region';
-    const RACKSPACE_ZONE_USA  = 'USA';
-    const RACKSPACE_ZONE_UK   = 'UK';
-    const MONITOR_CPU_SAMPLES = 3;
+    public const RACKSPACE_USER      = 'rackspace_user';
+    public const RACKSPACE_KEY       = 'rackspace_key';
+    public const RACKSPACE_REGION    = 'rackspace_region';
+    public const RACKSPACE_ZONE_USA  = 'USA';
+    public const RACKSPACE_ZONE_UK   = 'UK';
+    public const MONITOR_CPU_SAMPLES = 3;
     /**
      * Rackspace Servers Instance
      *
@@ -95,6 +96,8 @@ class Zend_Cloud_Infrastructure_Adapter_Rackspace extends Zend_Cloud_Infrastruct
      */
     public function __construct($options = [])
     {
+        trigger_error(get_class($this) . ' is deprecated and will be removed in a future version', E_USER_DEPRECATED);
+
         if (is_object($options)) {
             if (method_exists($options, 'toArray')) {
                 $options= $options->toArray();
@@ -411,6 +414,9 @@ class Zend_Cloud_Infrastructure_Adapter_Rackspace extends Zend_Cloud_Infrastruct
         $average = 0;
 
         $outputs= explode("\n",$result);
+        $usage   = null;
+        $total   = null;
+        $used    = null;
         foreach ($outputs as $output) {
             if (!empty($output)) {
                 switch ($metric) {
@@ -421,10 +427,10 @@ class Zend_Cloud_Infrastructure_Adapter_Rackspace extends Zend_Cloud_Infrastruct
                         break;
                     case Zend_Cloud_Infrastructure_Instance::MONITOR_RAM:
                         if (preg_match('/(\d+)k total/', $output,$match)) {
-                            $total = (integer) $match[1];
+                            $total = (int) $match[1];
                         }
                         if (preg_match('/(\d+)k used/', $output,$match)) {
-                            $used = (integer) $match[1];
+                            $used = (int) $match[1];
                         }
                         if ($total>0) {
                             $usage= (float) $used/$total;

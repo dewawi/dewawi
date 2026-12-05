@@ -63,29 +63,29 @@ abstract class Zend_XmlRpc_Value
     /**
      * Specify that the XML-RPC native type will be auto detected from a PHP variable type
      */
-    const AUTO_DETECT_TYPE = 'auto_detect';
+    public const AUTO_DETECT_TYPE = 'auto_detect';
 
     /**
      * Specify that the XML-RPC value will be parsed out from a given XML code
      */
-    const XML_STRING = 'xml';
+    public const XML_STRING = 'xml';
 
     /**
      * All the XML-RPC native types
      */
-    const XMLRPC_TYPE_I4        = 'i4';
-    const XMLRPC_TYPE_INTEGER   = 'int';
-    const XMLRPC_TYPE_I8        = 'i8';
-    const XMLRPC_TYPE_APACHEI8  = 'ex:i8';
-    const XMLRPC_TYPE_DOUBLE    = 'double';
-    const XMLRPC_TYPE_BOOLEAN   = 'boolean';
-    const XMLRPC_TYPE_STRING    = 'string';
-    const XMLRPC_TYPE_DATETIME  = 'dateTime.iso8601';
-    const XMLRPC_TYPE_BASE64    = 'base64';
-    const XMLRPC_TYPE_ARRAY     = 'array';
-    const XMLRPC_TYPE_STRUCT    = 'struct';
-    const XMLRPC_TYPE_NIL       = 'nil';
-    const XMLRPC_TYPE_APACHENIL = 'ex:nil';
+    public const XMLRPC_TYPE_I4        = 'i4';
+    public const XMLRPC_TYPE_INTEGER   = 'int';
+    public const XMLRPC_TYPE_I8        = 'i8';
+    public const XMLRPC_TYPE_APACHEI8  = 'ex:i8';
+    public const XMLRPC_TYPE_DOUBLE    = 'double';
+    public const XMLRPC_TYPE_BOOLEAN   = 'boolean';
+    public const XMLRPC_TYPE_STRING    = 'string';
+    public const XMLRPC_TYPE_DATETIME  = 'dateTime.iso8601';
+    public const XMLRPC_TYPE_BASE64    = 'base64';
+    public const XMLRPC_TYPE_ARRAY     = 'array';
+    public const XMLRPC_TYPE_STRUCT    = 'struct';
+    public const XMLRPC_TYPE_NIL       = 'nil';
+    public const XMLRPC_TYPE_APACHENIL = 'ex:nil';
 
     /**
      * Get the native XML-RPC type (the type is one of the Zend_XmlRpc_Value::XMLRPC_TYPE_* constants)
@@ -158,7 +158,7 @@ abstract class Zend_XmlRpc_Value
     {
         if (!$this->_xml) {
             $this->generateXml();
-            $this->_xml = (string) $this->getGenerator();
+            $this->_xml = (string) static::getGenerator();
         }
         return $this->_xml;
     }
@@ -170,6 +170,7 @@ abstract class Zend_XmlRpc_Value
      */
     public function generateXml()
     {
+        // @phpstan-ignore method.notFound (defined by the subclasses)
         $this->_generateXml();
     }
 
@@ -275,7 +276,7 @@ abstract class Zend_XmlRpc_Value
             return self::XMLRPC_TYPE_ARRAY;
         } elseif (is_int($value)) {
             return ($value > PHP_INT_MAX) ? self::XMLRPC_TYPE_I8 : self::XMLRPC_TYPE_INTEGER;
-        } elseif (is_double($value)) {
+        } elseif (is_float($value)) {
             return self::XMLRPC_TYPE_DOUBLE;
         } elseif (is_bool($value)) {
             return self::XMLRPC_TYPE_BOOLEAN;
@@ -454,7 +455,6 @@ abstract class Zend_XmlRpc_Value
             default:
                 require_once 'Zend/XmlRpc/Value/Exception.php';
                 throw new Zend_XmlRpc_Value_Exception('Value type \''. $type .'\' parsed from the XML string is not a known XML-RPC native type');
-                break;
         }
         $xmlrpcValue->_setXML($xml->asXML());
 
@@ -488,7 +488,7 @@ abstract class Zend_XmlRpc_Value
     {
         // Fix key() and current() deprecation for objects in PHP 8.1
         $xmlVars = get_object_vars($xml);
-        list($type, $value) = [key($xmlVars), current($xmlVars)];
+        list($type, $value) = $xmlVars ? [key($xmlVars), current($xmlVars)] : [null, null];
 
         if (!$type && $value === null) {
             $namespaces = ['ex' => 'http://ws.apache.org/xmlrpc/namespaces/extensions'];
@@ -526,6 +526,6 @@ abstract class Zend_XmlRpc_Value
      */
     protected function _setXML($xml)
     {
-        $this->_xml = $this->getGenerator()->stripDeclaration($xml);
+        $this->_xml = static::getGenerator()->stripDeclaration($xml);
     }
 }

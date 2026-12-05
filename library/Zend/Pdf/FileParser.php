@@ -43,12 +43,12 @@ abstract class Zend_Pdf_FileParser
     /**
      * Little-endian byte order (0x04 0x03 0x02 0x01).
      */
-    const BYTE_ORDER_LITTLE_ENDIAN = 0;
+    public const BYTE_ORDER_LITTLE_ENDIAN = 0;
 
     /**
      * Big-endian byte order (0x01 0x02 0x03 0x04).
      */
-    const BYTE_ORDER_BIG_ENDIAN    = 1;
+    public const BYTE_ORDER_BIG_ENDIAN    = 1;
 
 
 
@@ -69,7 +69,7 @@ abstract class Zend_Pdf_FileParser
 
     /**
      * Object representing the data source to be parsed.
-     * @var Zend_Pdf_FileParserDataSource
+     * @var Zend_Pdf_FileParserDataSource|null
      */
     protected $_dataSource = null;
 

@@ -37,8 +37,8 @@ require_once 'Zend/Queue/Stomp/Client/ConnectionInterface.php';
 class Zend_Queue_Stomp_Client_Connection
     implements Zend_Queue_Stomp_Client_ConnectionInterface
 {
-    const READ_TIMEOUT_DEFAULT_USEC = 0; // 0 microseconds
-    const READ_TIMEOUT_DEFAULT_SEC = 5; // 5 seconds
+    public const READ_TIMEOUT_DEFAULT_USEC = 0; // 0 microseconds
+    public const READ_TIMEOUT_DEFAULT_SEC = 5; // 5 seconds
 
     /**
      * Connection options
@@ -49,7 +49,7 @@ class Zend_Queue_Stomp_Client_Connection
     /**
      * tcp/udp socket
      *
-     * @var resource
+     * @var resource|false
      */
     protected $_socket = false;
 
@@ -61,7 +61,7 @@ class Zend_Queue_Stomp_Client_Connection
      * @param  string $host
      * @param  int $port
      * @param  array $options Accepts "timeout_sec" and "timeout_usec" keys
-     * @return true;
+     * @return true
      * @throws Zend_Queue_Exception
      */
     public function open($scheme, $host, $port, array $options = [])
@@ -76,7 +76,7 @@ class Zend_Queue_Stomp_Client_Connection
             throw new Zend_Queue_Exception("Unable to connect to $str; error = $errstr ( errno = $errno )");
         }
 
-        stream_set_blocking($this->_socket, 0); // non blocking
+        stream_set_blocking($this->_socket, false); // non blocking
 
         if (!isset($options['timeout_sec'])) {
             $options['timeout_sec'] = self::READ_TIMEOUT_DEFAULT_SEC;
@@ -147,7 +147,7 @@ class Zend_Queue_Stomp_Client_Connection
      *
      * example: $response = $client->write($frame)->read();
      *
-     * @param Zend_Queue_Stom_FrameInterface $frame
+     * @param Zend_Queue_Stomp_FrameInterface $frame
      * @return $this
      */
     public function write(Zend_Queue_Stomp_FrameInterface $frame)
@@ -210,6 +210,11 @@ class Zend_Queue_Stomp_Client_Connection
                 throw new Zend_Queue_Exception('Connection lost');
             }
 
+            // nothing arrived yet on the non-blocking socket
+            if ($data === '') {
+                continue;
+            }
+
             // append last character read to $response
             $response .= $data;
 
@@ -236,7 +241,7 @@ class Zend_Queue_Stomp_Client_Connection
      * This must be a Zend_Queue_Stomp_FrameInterface.
      *
      * @param  string $classname - class is an instance of Zend_Queue_Stomp_FrameInterface
-     * @return $this;
+     * @return $this
      */
     public function setFrameClass($classname)
     {

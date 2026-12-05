@@ -37,11 +37,11 @@ require_once 'Zend/Crypt/Math.php';
  */
 class Zend_Ldap_Attribute
 {
-    const PASSWORD_HASH_MD5   = 'md5';
-    const PASSWORD_HASH_SMD5  = 'smd5';
-    const PASSWORD_HASH_SHA   = 'sha';
-    const PASSWORD_HASH_SSHA  = 'ssha';
-    const PASSWORD_UNICODEPWD = 'unicodePwd';
+    public const PASSWORD_HASH_MD5   = 'md5';
+    public const PASSWORD_HASH_SMD5  = 'smd5';
+    public const PASSWORD_HASH_SHA   = 'sha';
+    public const PASSWORD_HASH_SSHA  = 'ssha';
+    public const PASSWORD_UNICODEPWD = 'unicodePwd';
 
     /**
      * Sets a LDAP attribute.
@@ -56,7 +56,7 @@ class Zend_Ldap_Attribute
     {
         $attribName = strtolower($attribName);
         $valArray = [];
-        if (is_array($value) || ($value instanceof Traversable))
+        if (is_iterable($value))
         {
             foreach ($value as $v)
             {
@@ -268,7 +268,7 @@ class Zend_Ldap_Attribute
      * @param  string      $password
      * @param  string      $hashType
      * @param  string|null $attribName
-     * @return null
+     * @return void
      */
     public static function setPassword(array &$data, $password, $hashType = self::PASSWORD_HASH_MD5,
         $attribName = null)
@@ -344,13 +344,13 @@ class Zend_Ldap_Attribute
      * @param  integer|array|Traversable $value
      * @param  boolean                   $utc
      * @param  boolean                   $append
-     * @return null
+     * @return void
      */
     public static function setDateTimeAttribute(array &$data, $attribName, $value, $utc = false,
         $append = false)
     {
         $convertedValues = [];
-        if (is_array($value) || ($value instanceof Traversable))
+        if (is_iterable($value))
         {
             foreach ($value as $v) {
                 $v = self::_valueToLdapDateTime($v, $utc);

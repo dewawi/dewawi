@@ -59,13 +59,14 @@ require_once 'Zend/Gdata/Analytics/AccountQuery.php';
  * @category   Zend
  * @package    Zend_Gdata
  * @subpackage Analytics
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: Google shut down the Google Data APIs it implements and the ClientLogin and AuthSub authentication
  */
 class Zend_Gdata_Analytics extends Zend_Gdata
 {
 
-    const AUTH_SERVICE_NAME = 'analytics';
-    const ANALYTICS_FEED_URI = 'https://www.googleapis.com/analytics/v2.4/data';
-    const ANALYTICS_ACCOUNT_FEED_URI = 'https://www.googleapis.com/analytics/v2.4/management/accounts';
+    public const AUTH_SERVICE_NAME = 'analytics';
+    public const ANALYTICS_FEED_URI = 'https://www.googleapis.com/analytics/v2.4/data';
+    public const ANALYTICS_ACCOUNT_FEED_URI = 'https://www.googleapis.com/analytics/v2.4/management/accounts';
 
     public static $namespaces = [
         ['analytics', 'http://schemas.google.com/analytics/2009', 1, 0],

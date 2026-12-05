@@ -33,17 +33,18 @@
  * @subpackage QueueService
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: the Simple Cloud API is not developed any further; use the SDK of the cloud provider
  */
 interface Zend_Cloud_QueueService_Adapter
 {
     /** Ctor HTTP adapter option */
-    const HTTP_ADAPTER = 'http_adapter';
+    public const HTTP_ADAPTER = 'http_adapter';
 
     /** Message visibility timeout option */
-    const VISIBILITY_TIMEOUT = 'visibility_timeout';
+    public const VISIBILITY_TIMEOUT = 'visibility_timeout';
 
     /** Default visibility timeout */
-    const DEFAULT_TIMEOUT = 30;
+    public const DEFAULT_TIMEOUT = 30;
 
     /**
      * Create a queue. Returns the ID of the created queue (typically the URL).

@@ -366,7 +366,6 @@ abstract class Zend_Controller_Response_Abstract
 
         if (!$httpCodeSent) {
             header('HTTP/1.1 ' . $this->_httpResponseCode);
-            $httpCodeSent = true;
         }
 
         return $this;
@@ -381,7 +380,7 @@ abstract class Zend_Controller_Response_Abstract
      * If $name is a string, sets the named segment in the body array to
      * $content.
      *
-     * @param string $content
+     * @param string|null $content
      * @param null|string $name
      * @return $this
      */
@@ -454,7 +453,7 @@ abstract class Zend_Controller_Response_Abstract
      * $spec is a string and matches a named segment, returns the contents of
      * that segment; otherwise, returns null.
      *
-     * @param boolean $spec
+     * @param bool|string $spec
      * @return string|array|null
      */
     public function getBody($spec = false)

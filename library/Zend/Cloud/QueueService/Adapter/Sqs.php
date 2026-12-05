@@ -30,6 +30,7 @@ require_once 'Zend/Cloud/QueueService/Message.php';
  * @subpackage QueueService
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: the Simple Cloud API is not developed any further; use the SDK of the cloud provider
  */
 class Zend_Cloud_QueueService_Adapter_Sqs
     extends Zend_Cloud_QueueService_Adapter_AbstractAdapter
@@ -37,13 +38,13 @@ class Zend_Cloud_QueueService_Adapter_Sqs
     /*
      * Options array keys for the SQS adapter.
      */
-    const AWS_ACCESS_KEY = 'aws_accesskey';
-    const AWS_SECRET_KEY = 'aws_secretkey';
+    public const AWS_ACCESS_KEY = 'aws_accesskey';
+    public const AWS_SECRET_KEY = 'aws_secretkey';
 
     /**
      * Defaults
      */
-    const CREATE_TIMEOUT = 30;
+    public const CREATE_TIMEOUT = 30;
 
     /**
      * SQS service instance.
@@ -59,6 +60,8 @@ class Zend_Cloud_QueueService_Adapter_Sqs
      */
     public function __construct($options = [])
     {
+        trigger_error(get_class($this) . ' is deprecated and will be removed in a future version', E_USER_DEPRECATED);
+
         if ($options instanceof Zend_Config) {
             $options = $options->toArray();
         }

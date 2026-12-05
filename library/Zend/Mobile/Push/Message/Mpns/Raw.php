@@ -41,9 +41,9 @@ class Zend_Mobile_Push_Message_Mpns_Raw extends Zend_Mobile_Push_Message_Mpns
      *
      * @var int
      */
-    const DELAY_IMMEDIATE = 3;
-    const DELAY_450S = 13;
-    const DELAY_900S = 23;
+    public const DELAY_IMMEDIATE = 3;
+    public const DELAY_450S = 13;
+    public const DELAY_900S = 23;
 
     /**
      * Message
@@ -141,6 +141,7 @@ class Zend_Mobile_Push_Message_Mpns_Raw extends Zend_Mobile_Push_Message_Mpns
      */
     public function validate()
     {
+        // @phpstan-ignore isset.property (no token is set until setToken() is called)
         if (!isset($this->_token) || strlen($this->_token) === 0) {
             return false;
         }

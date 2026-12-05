@@ -249,7 +249,6 @@ class Zend_Http_Response
      */
     public function getBody()
     {
-        $body = '';
 
         // Decode the body if it was transfer-encoded
         switch (strtolower((string) $this->getHeader('transfer-encoding'))) {
@@ -349,7 +348,7 @@ class Zend_Http_Response
     public function getHeader($header)
     {
         $header = ucwords(strtolower($header));
-        if (! is_string($header) || ! isset($this->headers[$header])) return null;
+        if (! isset($this->headers[$header])) return null;
 
         return $this->headers[$header];
     }
@@ -416,7 +415,7 @@ class Zend_Http_Response
      *
      * @param int $code HTTP response code
      * @param boolean $http11 Use HTTP version 1.1
-     * @return string
+     * @return string|array
      */
     public static function responseCodeAsText($code = null, $http11 = true)
     {
@@ -436,7 +435,7 @@ class Zend_Http_Response
      * Extract the response code from a response string
      *
      * @param string $response_str
-     * @return int
+     * @return int|false
      */
     public static function extractCode($response_str)
     {
@@ -453,7 +452,7 @@ class Zend_Http_Response
      * Extract the HTTP message from a response
      *
      * @param string $response_str
-     * @return string
+     * @return string|false
      */
     public static function extractMessage($response_str)
     {
@@ -470,7 +469,7 @@ class Zend_Http_Response
      * Extract the HTTP version from a response
      *
      * @param string $response_str
-     * @return string
+     * @return string|false
      */
     public static function extractVersion($response_str)
     {
@@ -591,26 +590,31 @@ class Zend_Http_Response
     public static function decodeChunkedBody($body)
     {
         $decBody = '';
+        $offset = 0;
 
         // If mbstring overloads substr and strlen functions, we have to
         // override it's internal encoding
         if (function_exists('mb_internal_encoding') &&
+           // phpcs:ignore PHPCompatibility.IniDirectives.RemovedIniDirectives.mbstring_func_overloadDeprecatedRemoved -- the directive exists on PHP 7.4
            ((int) ini_get('mbstring.func_overload')) & 2) {
-
             $mbIntEnc = mb_internal_encoding();
             mb_internal_encoding('ASCII');
         }
 
-        while (trim($body)) {
-            if (! preg_match("/^([\da-fA-F]+)[^\r\n]*\r\n/sm", $body, $m)) {
-                require_once 'Zend/Http/Exception.php';
-                throw new Zend_Http_Exception("Error parsing body - doesn't seem to be a chunked message");
+        while (true) {
+            if (! preg_match("/^([\da-fA-F]+)[^\r\n]*\r\n/sm", $body, $m, 0, $offset)) {
+                if (trim(substr($body, $offset))) {
+                    require_once 'Zend/Http/Exception.php';
+                    throw new Zend_Http_Exception("Error parsing body - doesn't seem to be a chunked message");
+                }
+                // Message was consumed completely
+                break;
             }
 
-            $length = hexdec(trim($m[1]));
-            $cut = strlen($m[0]);
-            $decBody .= substr($body, $cut, $length);
-            $body = substr($body, $cut + $length + 2);
+            $length   = hexdec(trim($m[1]));
+            $cut      = strlen($m[0]);
+            $decBody .= substr($body, $offset + $cut, $length);
+            $offset += $cut + $length + 2;
         }
 
         if (isset($mbIntEnc)) {

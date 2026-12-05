@@ -55,20 +55,20 @@ class Zend_Feed_Pubsubhubbub
     /**
      * Verification Modes
      */
-    const VERIFICATION_MODE_SYNC  = 'sync';
-    const VERIFICATION_MODE_ASYNC = 'async';
+    public const VERIFICATION_MODE_SYNC  = 'sync';
+    public const VERIFICATION_MODE_ASYNC = 'async';
 
     /**
      * Subscription States
      */
-    const SUBSCRIPTION_VERIFIED    = 'verified';
-    const SUBSCRIPTION_NOTVERIFIED = 'not_verified';
-    const SUBSCRIPTION_TODELETE    = 'to_delete';
+    public const SUBSCRIPTION_VERIFIED    = 'verified';
+    public const SUBSCRIPTION_NOTVERIFIED = 'not_verified';
+    public const SUBSCRIPTION_TODELETE    = 'to_delete';
 
     /**
      * Singleton instance if required of the HTTP client
      *
-     * @var Zend_Http_Client
+     * @var Zend_Http_Client|null
      */
     protected static $httpClient = null;
 
@@ -85,9 +85,9 @@ class Zend_Feed_Pubsubhubbub
     {
         if (is_string($source)) {
             $feed = Zend_Feed_Reader::import($source);
-        } elseif (is_object($source) && $source instanceof Zend_Feed_Reader_FeedAbstract) {
+        } elseif ($source instanceof Zend_Feed_Reader_FeedAbstract) {
             $feed = $source;
-        } elseif (is_object($source) && $source instanceof Zend_Feed_Abstract) {
+        } elseif ($source instanceof Zend_Feed_Abstract) {
             $feed = Zend_Feed_Reader::importFeed($source);
         } else {
             require_once 'Zend/Feed/Pubsubhubbub/Exception.php';
@@ -95,6 +95,7 @@ class Zend_Feed_Pubsubhubbub
             . ' invalid, i.e. not a URL string or an instance of type'
             . ' Zend_Feed_Reader_FeedAbstract or Zend_Feed_Abstract');
         }
+        /** @var Zend_Feed_Reader_FeedAbstract $feed */
         return $feed->getHubs();
     }
 

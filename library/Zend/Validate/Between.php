@@ -35,12 +35,12 @@ class Zend_Validate_Between extends Zend_Validate_Abstract
     /**
      * Validation failure message key for when the value is not between the min and max, inclusively
      */
-    const NOT_BETWEEN        = 'notBetween';
+    public const NOT_BETWEEN        = 'notBetween';
 
     /**
      * Validation failure message key for when the value is not strictly between the min and max
      */
-    const NOT_BETWEEN_STRICT = 'notBetweenStrict';
+    public const NOT_BETWEEN_STRICT = 'notBetweenStrict';
 
     /**
      * Validation failure message template definitions
@@ -93,7 +93,7 @@ class Zend_Validate_Between extends Zend_Validate_Abstract
      *   'max' => scalar, maximum border
      *   'inclusive' => boolean, inclusive border values
      *
-     * @param  array|Zend_Config $options
+     * @param  array|Zend_Config|int|float|string $options
      * @throws Zend_Validate_Exception
      */
     public function __construct($options)

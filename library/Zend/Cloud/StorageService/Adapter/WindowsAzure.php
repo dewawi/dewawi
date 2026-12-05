@@ -30,31 +30,32 @@ require_once 'Zend/Cloud/StorageService/Exception.php';
  * @subpackage StorageService
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: the Simple Cloud API is not developed any further; use the SDK of the cloud provider
  */
 class Zend_Cloud_StorageService_Adapter_WindowsAzure
     implements Zend_Cloud_StorageService_Adapter
 {
-    const ACCOUNT_NAME      = 'storage_accountname';
-    const ACCOUNT_KEY       = 'storage_accountkey';
-    const HOST              = "storage_host";
-    const PROXY_HOST        = "storage_proxy_host";
-    const PROXY_PORT        = "storage_proxy_port";
-    const PROXY_CREDENTIALS = "storage_proxy_credentials";
-    const CONTAINER         = "storage_container";
-    const RETURN_TYPE       = 'return_type';
-    const RETURN_PATHNAME   = 'return_path';
-    const RETURN_OPENMODE   = 'return_openmode';
+    public const ACCOUNT_NAME      = 'storage_accountname';
+    public const ACCOUNT_KEY       = 'storage_accountkey';
+    public const HOST              = "storage_host";
+    public const PROXY_HOST        = "storage_proxy_host";
+    public const PROXY_PORT        = "storage_proxy_port";
+    public const PROXY_CREDENTIALS = "storage_proxy_credentials";
+    public const CONTAINER         = "storage_container";
+    public const RETURN_TYPE       = 'return_type';
+    public const RETURN_PATHNAME   = 'return_path';
+    public const RETURN_OPENMODE   = 'return_openmode';
 
     /** return types  for fetch */
-    const RETURN_PATH   = 1;   // return filename
-    const RETURN_STRING = 2; // return data as string
-    const RETURN_STREAM = 3; // return PHP stream
+    public const RETURN_PATH   = 1;   // return filename
+    public const RETURN_STRING = 2; // return data as string
+    public const RETURN_STREAM = 3; // return PHP stream
 
     /** return types  for list */
-    const RETURN_LIST  = 1;   // return native list
-    const RETURN_NAMES = 2;  // return only names
+    public const RETURN_LIST  = 1;   // return native list
+    public const RETURN_NAMES = 2;  // return only names
 
-    const DEFAULT_HOST = Zend_Service_WindowsAzure_Storage::URL_CLOUD_BLOB;
+    public const DEFAULT_HOST = Zend_Service_WindowsAzure_Storage::URL_CLOUD_BLOB;
 
     /**
      * Storage container to operate on
@@ -77,6 +78,8 @@ class Zend_Cloud_StorageService_Adapter_WindowsAzure
      */
     public function __construct($options = [])
     {
+        trigger_error(get_class($this) . ' is deprecated and will be removed in a future version', E_USER_DEPRECATED);
+
         if ($options instanceof Zend_Config) {
             $options = $options->toArray();
         }
@@ -313,7 +316,7 @@ class Zend_Cloud_StorageService_Adapter_WindowsAzure
      */
     public function renameItem($path, $name, $options = null)
     {
-        return $this->moveItem($path, $name, $options);
+        $this->moveItem($path, $name, $options);
     }
 
     /**
@@ -364,7 +367,7 @@ class Zend_Cloud_StorageService_Adapter_WindowsAzure
      *
      * @param  string $path
      * @param  array  $options
-     * @return array
+     * @return array|false
      */
     public function fetchMetadata($path, $options = null)
     {
@@ -411,7 +414,7 @@ class Zend_Cloud_StorageService_Adapter_WindowsAzure
     public function deleteMetadata($path, $options = null)
     {
         try {
-            $this->_storageClient->setBlobMetadata($this->_container, $destinationPath, []);
+            $this->_storageClient->setBlobMetadata($this->_container, $path, []);
         } catch (Zend_Service_WindowsAzure_Exception $e) {
             if (strpos($e->getMessage(), "could not be accessed") === false) {
                 throw new Zend_Cloud_StorageService_Exception('Error on delete metadata: '.$e->getMessage(), $e->getCode(), $e);

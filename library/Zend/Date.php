@@ -50,75 +50,75 @@ class Zend_Date extends Zend_Date_DateObject
     ];
 
     // Class wide Date Constants
-    const DAY               = 'dd';
-    const DAY_SHORT         = 'd';
-    const DAY_SUFFIX        = 'SS';
-    const DAY_OF_YEAR       = 'D';
-    const WEEKDAY           = 'EEEE';
-    const WEEKDAY_SHORT     = 'EEE';
-    const WEEKDAY_NARROW    = 'E';
-    const WEEKDAY_NAME      = 'EE';
-    const WEEKDAY_8601      = 'eee';
-    const WEEKDAY_DIGIT     = 'e';
-    const WEEK              = 'ww';
-    const MONTH             = 'MM';
-    const MONTH_SHORT       = 'M';
-    const MONTH_DAYS        = 'ddd';
-    const MONTH_NAME        = 'MMMM';
-    const MONTH_NAME_SHORT  = 'MMM';
-    const MONTH_NAME_NARROW = 'MMMMM';
-    const YEAR              = 'y';
-    const YEAR_SHORT        = 'yy';
-    const YEAR_8601         = 'Y';
-    const YEAR_SHORT_8601   = 'YY';
-    const LEAPYEAR          = 'l';
-    const MERIDIEM          = 'a';
-    const SWATCH            = 'B';
-    const HOUR              = 'HH';
-    const HOUR_SHORT        = 'H';
-    const HOUR_AM           = 'hh';
-    const HOUR_SHORT_AM     = 'h';
-    const MINUTE            = 'mm';
-    const MINUTE_SHORT      = 'm';
-    const SECOND            = 'ss';
-    const SECOND_SHORT      = 's';
-    const MILLISECOND       = 'S';
-    const TIMEZONE_NAME     = 'zzzz';
-    const DAYLIGHT          = 'I';
-    const GMT_DIFF          = 'Z';
-    const GMT_DIFF_SEP      = 'ZZZZ';
-    const TIMEZONE          = 'z';
-    const TIMEZONE_SECS     = 'X';
-    const ISO_8601          = 'c';
-    const RFC_2822          = 'r';
-    const TIMESTAMP         = 'U';
-    const ERA               = 'G';
-    const ERA_NAME          = 'GGGG';
-    const ERA_NARROW        = 'GGGGG';
-    const DATES             = 'F';
-    const DATE_FULL         = 'FFFFF';
-    const DATE_LONG         = 'FFFF';
-    const DATE_MEDIUM       = 'FFF';
-    const DATE_SHORT        = 'FF';
-    const TIMES             = 'WW';
-    const TIME_FULL         = 'TTTTT';
-    const TIME_LONG         = 'TTTT';
-    const TIME_MEDIUM       = 'TTT';
-    const TIME_SHORT        = 'TT';
-    const DATETIME          = 'K';
-    const DATETIME_FULL     = 'KKKKK';
-    const DATETIME_LONG     = 'KKKK';
-    const DATETIME_MEDIUM   = 'KKK';
-    const DATETIME_SHORT    = 'KK';
-    const ATOM              = 'OOO';
-    const COOKIE            = 'CCC';
-    const RFC_822           = 'R';
-    const RFC_850           = 'RR';
-    const RFC_1036          = 'RRR';
-    const RFC_1123          = 'RRRR';
-    const RFC_3339          = 'RRRRR';
-    const RSS               = 'SSS';
-    const W3C               = 'WWW';
+    public const DAY               = 'dd';
+    public const DAY_SHORT         = 'd';
+    public const DAY_SUFFIX        = 'SS';
+    public const DAY_OF_YEAR       = 'D';
+    public const WEEKDAY           = 'EEEE';
+    public const WEEKDAY_SHORT     = 'EEE';
+    public const WEEKDAY_NARROW    = 'E';
+    public const WEEKDAY_NAME      = 'EE';
+    public const WEEKDAY_8601      = 'eee';
+    public const WEEKDAY_DIGIT     = 'e';
+    public const WEEK              = 'ww';
+    public const MONTH             = 'MM';
+    public const MONTH_SHORT       = 'M';
+    public const MONTH_DAYS        = 'ddd';
+    public const MONTH_NAME        = 'MMMM';
+    public const MONTH_NAME_SHORT  = 'MMM';
+    public const MONTH_NAME_NARROW = 'MMMMM';
+    public const YEAR              = 'y';
+    public const YEAR_SHORT        = 'yy';
+    public const YEAR_8601         = 'Y';
+    public const YEAR_SHORT_8601   = 'YY';
+    public const LEAPYEAR          = 'l';
+    public const MERIDIEM          = 'a';
+    public const SWATCH            = 'B';
+    public const HOUR              = 'HH';
+    public const HOUR_SHORT        = 'H';
+    public const HOUR_AM           = 'hh';
+    public const HOUR_SHORT_AM     = 'h';
+    public const MINUTE            = 'mm';
+    public const MINUTE_SHORT      = 'm';
+    public const SECOND            = 'ss';
+    public const SECOND_SHORT      = 's';
+    public const MILLISECOND       = 'S';
+    public const TIMEZONE_NAME     = 'zzzz';
+    public const DAYLIGHT          = 'I';
+    public const GMT_DIFF          = 'Z';
+    public const GMT_DIFF_SEP      = 'ZZZZ';
+    public const TIMEZONE          = 'z';
+    public const TIMEZONE_SECS     = 'X';
+    public const ISO_8601          = 'c';
+    public const RFC_2822          = 'r';
+    public const TIMESTAMP         = 'U';
+    public const ERA               = 'G';
+    public const ERA_NAME          = 'GGGG';
+    public const ERA_NARROW        = 'GGGGG';
+    public const DATES             = 'F';
+    public const DATE_FULL         = 'FFFFF';
+    public const DATE_LONG         = 'FFFF';
+    public const DATE_MEDIUM       = 'FFF';
+    public const DATE_SHORT        = 'FF';
+    public const TIMES             = 'WW';
+    public const TIME_FULL         = 'TTTTT';
+    public const TIME_LONG         = 'TTTT';
+    public const TIME_MEDIUM       = 'TTT';
+    public const TIME_SHORT        = 'TT';
+    public const DATETIME          = 'K';
+    public const DATETIME_FULL     = 'KKKKK';
+    public const DATETIME_LONG     = 'KKKK';
+    public const DATETIME_MEDIUM   = 'KKK';
+    public const DATETIME_SHORT    = 'KK';
+    public const ATOM              = 'OOO';
+    public const COOKIE            = 'CCC';
+    public const RFC_822           = 'R';
+    public const RFC_850           = 'RR';
+    public const RFC_1036          = 'RRR';
+    public const RFC_1123          = 'RRRR';
+    public const RFC_3339          = 'RRRRR';
+    public const RSS               = 'SSS';
+    public const W3C               = 'WWW';
 
     /**
      * Generates the standard date object, could be a unix timestamp, localized date,
@@ -127,7 +127,7 @@ class Zend_Date extends Zend_Date_DateObject
      * For example, in your bootstrap: date_default_timezone_set('America/Los_Angeles');
      * For detailed instructions please look in the docu.
      *
-     * @param  string|integer|Zend_Date|array  $date    OPTIONAL Date value or value of date part to set
+     * @param  string|integer|Zend_Date|Zend_TimeSync_Protocol|array  $date    OPTIONAL Date value or value of date part to set
      *                                                 ,depending on $part. If null the actual time is set
      * @param  string                          $part    OPTIONAL Defines the input format of $date
      * @param  string|Zend_Locale              $locale  OPTIONAL Locale for parsing input
@@ -202,7 +202,7 @@ class Zend_Date extends Zend_Date_DateObject
                     $date['hour'] = 0;
                 }
 
-                $hour = $this->toString('H', 'iso', true);
+                $hour = $this->toString('H', 'iso');
                 $hour = $date['hour'] - $hour;
                 switch ($hour) {
                     case 1 :
@@ -320,7 +320,7 @@ class Zend_Date extends Zend_Date_DateObject
      *
      * @param  string                          $calc    Type of calculation to make
      * @param  string|integer|array|Zend_Date  $stamp   Timestamp to calculate, when null the actual timestamp is calculated
-     * @return Zend_Date|integer
+     * @return ($calc is 'cmp' ? integer : $this)
      * @throws Zend_Date_Exception
      */
     private function _timestamp($calc, $stamp)
@@ -878,12 +878,12 @@ class Zend_Date extends Zend_Date_DateObject
 
             case 'A' :
                 $length  = iconv_strlen($token, 'UTF-8');
-                $result  = substr($this->getMilliSecond(), 0, 3);
-                $result += $this->date('s', $this->getUnixTimestamp(), false) * 1000;
-                $result += $this->date('i', $this->getUnixTimestamp(), false) * 60000;
-                $result += $this->date('H', $this->getUnixTimestamp(), false) * 3600000;
+                $result  = (int) substr((string) $this->getMilliSecond(), 0, 3);
+                $result += (int) $this->date('s', $this->getUnixTimestamp(), false) * 1000;
+                $result += (int) $this->date('i', $this->getUnixTimestamp(), false) * 60000;
+                $result += (int) $this->date('H', $this->getUnixTimestamp(), false) * 3600000;
 
-                return $this->_toComment(str_pad($result, $length, '0', STR_PAD_LEFT));
+                return $this->_toComment(str_pad((string) $result, $length, '0', STR_PAD_LEFT));
         }
 
         return $this->_toComment($token);
@@ -892,7 +892,7 @@ class Zend_Date extends Zend_Date_DateObject
     /**
      * Private function to make a comment of a token
      *
-     * @param string $token
+     * @param string|int $token
      * @return string
      */
     private function _toComment($token)
@@ -963,7 +963,7 @@ class Zend_Date extends Zend_Date_DateObject
      * Counts the exact year number
      * < 70 - 2000 added, >70 < 100 - 1900, others just returned
      *
-     * @param  integer  $value year number
+     * @param  integer|string  $value year number
      * @return integer  Number of year
      */
     public static function getFullYear($value)
@@ -1106,7 +1106,7 @@ class Zend_Date extends Zend_Date_DateObject
      * Internal function, returns the offset of a given timezone
      *
      * @param string $zone
-     * @return integer
+     * @return integer|string
      */
     public function getTimezoneFromString($zone)
     {
@@ -1134,7 +1134,7 @@ class Zend_Date extends Zend_Date_DateObject
 
         preg_match('/([[:alpha:]\/_-]{3,30})(?!.*([[:alpha:]\/_-]{3,30}))/', (string) $zone, $match);
         try {
-            if (!empty($match) && (!is_int($match[count($match) - 1]))) {
+            if (!empty($match)) {
                 $oldzone = $this->getTimezone();
                 $this->setTimezone($match[count($match) - 1]);
                 $result = $this->getTimezone();
@@ -1156,7 +1156,7 @@ class Zend_Date extends Zend_Date_DateObject
      * @param  string                    $calc  Calculation to make
      * @param  string|integer            $date  Date for calculation
      * @param  string|integer            $comp  Second date for calculation
-     * @param  boolean|integer           $dst   Use dst correction if option is set
+     * @param  boolean|integer|string           $dst   Use dst correction if option is set
      * @return integer|string|Zend_Date  new timestamp or Zend_Date depending on calculation
      */
     private function _assign($calc, $date, $comp = 0, $dst = false)
@@ -1184,6 +1184,7 @@ class Zend_Date extends Zend_Date_DateObject
 
         // dst-correction if 'fix_dst' = true and dst !== false but only for non UTC and non GMT
         if ((self::$_options['fix_dst'] === true) && ($dst !== false) && ($this->_dst === true)) {
+            /** @var numeric-string $hour */
             $hour = $this->toString(self::HOUR, 'iso');
             if ($hour != $dst) {
                 if (($dst == ($hour + 1)) || ($dst == ($hour - 23))) {
@@ -1227,11 +1228,17 @@ class Zend_Date extends Zend_Date_DateObject
         $locale = (string) $locale;
 
         // Create date parts
+        /** @var numeric-string $year */
         $year   = $this->toString(self::YEAR, 'iso');
+        /** @var numeric-string $month */
         $month  = $this->toString(self::MONTH_SHORT, 'iso');
+        /** @var numeric-string $day */
         $day    = $this->toString(self::DAY_SHORT, 'iso');
+        /** @var numeric-string $hour */
         $hour   = $this->toString(self::HOUR_SHORT, 'iso');
+        /** @var numeric-string $minute */
         $minute = $this->toString(self::MINUTE_SHORT, 'iso');
+        /** @var numeric-string $second */
         $second = $this->toString(self::SECOND_SHORT, 'iso');
         // If object extract value
         if ($date instanceof Zend_Date) {
@@ -1391,6 +1398,7 @@ class Zend_Date extends Zend_Date_DateObject
 
                 // Weekday found
                 if ($cnt < 7) {
+                    // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                     return $this->_assign($calc, $this->mktime(0, 0, 0, 1, 1 + $found, 1970, true),
                                                  $this->mktime(0, 0, 0, 1, 1 + $weekday, 1970, true), $hour);
                 }
@@ -1423,6 +1431,7 @@ class Zend_Date extends Zend_Date_DateObject
 
                 // Weekday found
                 if ($cnt < 7) {
+                    // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                     return $this->_assign($calc, $this->mktime(0, 0, 0, 1, 1 + $found, 1970, true),
                                                  $this->mktime(0, 0, 0, 1, 1 + $weekday, 1970, true), $hour);
                 }
@@ -1486,6 +1495,7 @@ class Zend_Date extends Zend_Date_DateObject
 
                 // Weekday found
                 if ($cnt < 7) {
+                    // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                     return $this->_assign($calc, $this->mktime(0, 0, 0, 1, 1 + $found, 1970, true),
                                                  $this->mktime(0, 0, 0, 1, 1 + $weekday, 1970, true), $hour);
                 }
@@ -1508,6 +1518,7 @@ class Zend_Date extends Zend_Date_DateObject
 
                 // Weekday found
                 if ($cnt < 7) {
+                    // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                     return $this->_assign($calc, $this->mktime(0, 0, 0, 1, 1 + $found, 1970, true),
                                                  $this->mktime(0, 0, 0, 1, 1 + $weekday, 1970, true), $hour);
                 }
@@ -1544,6 +1555,7 @@ class Zend_Date extends Zend_Date_DateObject
                 if ($cnt < 12) {
                     $fixday = 0;
                     if ($calc == 'add') {
+                        // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                         $date += $found;
                         $calc = 'set';
                         if (self::$_options['extend_month'] == false) {
@@ -1553,6 +1565,7 @@ class Zend_Date extends Zend_Date_DateObject
                             }
                         }
                     } else if ($calc == 'sub') {
+                        // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                         $date = $month - $found;
                         $calc = 'set';
                         if (self::$_options['extend_month'] == false) {
@@ -1615,6 +1628,7 @@ class Zend_Date extends Zend_Date_DateObject
                 if ($cnt < 12) {
                     $fixday = 0;
                     if ($calc == 'add') {
+                        // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                         $date += $found;
                         $calc = 'set';
                         if (self::$_options['extend_month'] === false) {
@@ -1624,6 +1638,7 @@ class Zend_Date extends Zend_Date_DateObject
                             }
                         }
                     } else if ($calc == 'sub') {
+                        // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                         $date = $month - $found;
                         $calc = 'set';
                         if (self::$_options['extend_month'] === false) {
@@ -1691,6 +1706,7 @@ class Zend_Date extends Zend_Date_DateObject
                 if ($cnt < 12) {
                     $fixday = 0;
                     if ($calc === 'add') {
+                        // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                         $date += $found;
                         $calc  = 'set';
                         if (self::$_options['extend_month'] === false) {
@@ -1700,6 +1716,7 @@ class Zend_Date extends Zend_Date_DateObject
                             }
                         }
                     } else if ($calc === 'sub') {
+                        // @phpstan-ignore variable.undefined ($cnt below the size of the list means that the name was found)
                         $date = $month - $found;
                         $calc = 'set';
                         if (self::$_options['extend_month'] === false) {
@@ -2509,14 +2526,14 @@ class Zend_Date extends Zend_Date_DateObject
                         }
 
                         if (($calc == 'set') || ($calc == 'cmp')) {
-                            if (isset($parsed['month'])) {
-                                --$parsed['month'];
+                            if (isset($parsed['month']) && is_numeric($parsed['month']) && $parsed['month'] > 0) {
+                                $parsed['month'] = (int) $parsed['month'] - 1;
                             } else {
                                 $parsed['month'] = 0;
                             }
 
-                            if (isset($parsed['day'])) {
-                                --$parsed['day'];
+                            if (isset($parsed['day']) && is_numeric($parsed['day']) && $parsed['day'] > 0) {
+                                $parsed['day'] = (int) $parsed['day'] - 1;
                             } else {
                                 $parsed['day'] = 0;
                             }
@@ -2627,7 +2644,7 @@ class Zend_Date extends Zend_Date_DateObject
      * @param  string|integer|array|Zend_Date  $time    Time to calculate with, if null the actual time is taken
      * @param  string                          $format  Timeformat for parsing input
      * @param  string|Zend_Locale              $locale  Locale for parsing input
-     * @return integer|Zend_Date  new time
+     * @return ($calc is 'cmp' ? integer : $this)  new time
      * @throws Zend_Date_Exception
      */
     private function _time($calc, $time, $format, $locale)
@@ -2789,7 +2806,7 @@ class Zend_Date extends Zend_Date_DateObject
      * @param  string|integer|array|Zend_Date  $date    Date to calculate with, if null the actual date is taken
      * @param  string                          $format  Date format for parsing
      * @param  string|Zend_Locale              $locale  Locale for parsing input
-     * @return integer|Zend_Date  new date
+     * @return ($calc is 'cmp' ? integer : $this)  new date
      * @throws Zend_Date_Exception
      */
     private function _date($calc, $date, $format, $locale)
@@ -3282,7 +3299,7 @@ class Zend_Date extends Zend_Date_DateObject
     {
         [$year, $month, $day] = explode('-', $this->date('Y-m-d', $this->_getTime()));
         // adjusts for leap days and DST changes that are timezone specific
-        $yesterday = $this->date('Ymd', $this->mktime(0, 0, 0, $month, $day -1, $year));
+        $yesterday = $this->date('Ymd', $this->mktime(0, 0, 0, $month, (int) $day - 1, $year));
         $day   = $this->date('Ymd', $this->getUnixTimestamp());
         return $day == $yesterday;
     }
@@ -3297,7 +3314,7 @@ class Zend_Date extends Zend_Date_DateObject
     {
         [$year, $month, $day] = explode('-', $this->date('Y-m-d', $this->_getTime()));
         // adjusts for leap days and DST changes that are timezone specific
-        $tomorrow = $this->date('Ymd', $this->mktime(0, 0, 0, $month, $day +1, $year));
+        $tomorrow = $this->date('Ymd', $this->mktime(0, 0, 0, $month, (int) $day + 1, $year));
         $day   = $this->date('Ymd', $this->getUnixTimestamp());
         return $day == $tomorrow;
     }
@@ -3319,8 +3336,8 @@ class Zend_Date extends Zend_Date_DateObject
      * @param  string                          $calc    Calculation to make
      * @param  string|integer|array|Zend_Date  $date    Date or Part to calculate
      * @param  string                          $type    Datepart for Calculation
-     * @param  string|Zend_Locale              $locale  Locale for parsing input
-     * @return integer|Zend_Date  new date
+     * @param  string|Zend_Locale|null              $locale  Locale for parsing input
+     * @return ($calc is 'cmp' ? integer : $this)  new date
      * @throws Zend_Date_Exception
      */
     private function _calcdetail($calc, $date, $type, $locale)
@@ -3362,7 +3379,7 @@ class Zend_Date extends Zend_Date_DateObject
      * @param  string                   $parameter
      * @param  string|Zend_Locale       $locale Locale for parsing input
      * @throws Zend_Date_Exception
-     * @return integer|Zend_Date  new date
+     * @return ($calc is 'cmp' ? integer : $this)  new date
      */
     private function _calcvalue($calc, $value, $type, $parameter, $locale)
     {
@@ -3508,7 +3525,7 @@ class Zend_Date extends Zend_Date_DateObject
      * @param  string                          $calc    Calculation to make
      * @param  string|integer|array|Zend_Date  $month   Month to calculate with, if null the actual month is taken
      * @param  string|Zend_Locale              $locale  Locale for parsing input
-     * @return integer|Zend_Date  new time
+     * @return ($calc is 'cmp' ? integer : $this)  new time
      * @throws Zend_Date_Exception
      */
     private function _month($calc, $month, $locale)
@@ -3522,19 +3539,21 @@ class Zend_Date extends Zend_Date_DateObject
             $locale = $this->getLocale();
         }
 
+        if (is_array($month)) {
+            if (isset($month['month']) === true) {
+                $month = $month['month'];
+            } else {
+                require_once 'Zend/Date/Exception.php';
+                throw new Zend_Date_Exception("no month given in array");
+            }
+        }
+
         if ($month instanceof Zend_Date) {
             // extract month from object
             $found = $month->toString(self::MONTH_SHORT, 'iso', $locale);
         } else {
             if (is_numeric($month)) {
                 $found = $month;
-            } else if (is_array($month)) {
-                if (isset($month['month']) === true) {
-                    $month = $month['month'];
-                } else {
-                    require_once 'Zend/Date/Exception.php';
-                    throw new Zend_Date_Exception("no month given in array");
-                }
             } else {
                 $monthlist  = Zend_Locale_Data::getList($locale, 'month');
                 $monthlist2 = Zend_Locale_Data::getList($locale, 'month', ['gregorian', 'format', 'abbreviated']);
@@ -3664,7 +3683,7 @@ class Zend_Date extends Zend_Date_DateObject
      * @param Zend_Date   $day    Day to calculate, when null the actual day is calculated
      * @param Zend_Locale $locale Locale for parsing input
      * @throws Zend_Date_Exception
-     * @return Zend_Date|integer
+     * @return ($calc is 'cmp' ? integer : $this)
      */
     private function _day($calc, $day, $locale)
     {
@@ -3813,7 +3832,7 @@ class Zend_Date extends Zend_Date_DateObject
      * @param  string      $calc     Type of calculation to make
      * @param  Zend_Date   $weekday  Weekday to calculate, when null the actual weekday is calculated
      * @param  Zend_Locale $locale   Locale for parsing input
-     * @return Zend_Date|integer
+     * @return ($calc is 'cmp' ? integer : $this)
      * @throws Zend_Date_Exception
      */
     private function _weekday($calc, $weekday, $locale)
@@ -4455,7 +4474,7 @@ class Zend_Date extends Zend_Date_DateObject
         }
 
         if ($precision === null) {
-            $precision = strlen($milli);
+            $precision = strlen((string) $milli);
         } else if (!is_int($precision) || $precision < 1 || $precision > 9) {
             require_once 'Zend/Date/Exception.php';
             throw new Zend_Date_Exception("precision ($precision) must be a positive integer less than 10", 0, null, $precision);

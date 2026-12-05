@@ -41,7 +41,7 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
      * @since LiveDocx 1.0
      */
     //const WSDL = 'https://api.livedocx.com/1.2/mailmerge.asmx?WSDL';
-    const WSDL = 'https://api.livedocx.com/2.0/mailmerge.asmx?WSDL';
+    public const WSDL = 'https://api.livedocx.com/2.0/mailmerge.asmx?WSDL';
 
     /**
      * Field values
@@ -63,7 +63,7 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
      * Constructor (LiveDocx.MailMerge SOAP Service)
      *
      * @return void
-     * @return throws Zend_Service_LiveDocx_Exception
+     * @throws Zend_Service_LiveDocx_Exception
      * @since  LiveDocx 1.0
      */
     public function __construct($options = null)
@@ -148,11 +148,10 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
     {
         $this->logIn();
 
+        $method = 'assocArrayToArrayOfArrayOfString';
         foreach ($values as $value) {
             if (is_array($value)) {
                 $method = 'multiAssocArrayToArrayOfArrayOfString';
-            } else {
-                $method = 'assocArrayToArrayOfArrayOfString';
             }
             break;
         }
@@ -324,7 +323,7 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
     /**
      * Merge assigned data with template to generate document
      *
-     * @throws Zend_Service_LiveDocx_Excpetion
+     * @throws Zend_Service_LiveDocx_Exception
      * @return void
      * @since  LiveDocx 1.0
      */
@@ -393,12 +392,12 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
 
         $ret    = [];
         $result = $this->getSoapClient()->GetMetafiles([
-            'fromPage' => (integer) $fromPage,
-            'toPage'   => (integer) $toPage,
+            'fromPage' => (int) $fromPage,
+            'toPage'   => (int) $toPage,
         ]);
 
         if (isset($result->GetMetafilesResult->string)) {
-            $pageCounter = (integer) $fromPage;
+            $pageCounter = (int) $fromPage;
             if (is_array($result->GetMetafilesResult->string)) {
                 foreach ($result->GetMetafilesResult->string as $string) {
                     $ret[$pageCounter] = base64_decode($string);
@@ -459,14 +458,14 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
         $ret = [];
 
         $result = $this->getSoapClient()->GetBitmaps([
-            'fromPage'   => (integer) $fromPage,
-            'toPage'     => (integer) $toPage,
-            'zoomFactor' => (integer) $zoomFactor,
+            'fromPage'   => (int) $fromPage,
+            'toPage'     => (int) $toPage,
+            'zoomFactor' => (int) $zoomFactor,
             'format'     => (string)  $format,
         ]);
 
         if (isset($result->GetBitmapsResult->string)) {
-            $pageCounter = (integer) $fromPage;
+            $pageCounter = (int) $fromPage;
             if (is_array($result->GetBitmapsResult->string)) {
                 foreach ($result->GetBitmapsResult->string as $string) {
                     $ret[$pageCounter] = base64_decode($string);
@@ -495,7 +494,7 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
 
         $ret    = [];
         $result = $this->getSoapClient()->GetAllBitmaps([
-            'zoomFactor' => (integer) $zoomFactor,
+            'zoomFactor' => (int) $zoomFactor,
             'format'     => (string)  $format,
         ]);
 
@@ -692,7 +691,7 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
             'filename' => basename($filename),
         ]);
 
-        return (boolean) $result->TemplateExistsResult;
+        return (bool) $result->TemplateExistsResult;
     }
 
     /**
@@ -1054,7 +1053,7 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
             'filename' => basename($filename),
         ]);
 
-        return (boolean) $result->ImageExistsResult;
+        return (bool) $result->ImageExistsResult;
     }
 
     /**
@@ -1085,9 +1084,9 @@ class Zend_Service_LiveDocx_MailMerge extends Zend_Service_LiveDocx
 
                    $ret[] = [
                         'filename'   => $o->string[0],
-                        'fileSize'   => (integer) $o->string[2],
-                        'createTime' => (integer) $date1->get(Zend_Date::TIMESTAMP),
-                        'modifyTime' => (integer) $date2->get(Zend_Date::TIMESTAMP),
+                        'fileSize'   => (int) $o->string[2],
+                        'createTime' => (int) $date1->get(Zend_Date::TIMESTAMP),
+                        'modifyTime' => (int) $date2->get(Zend_Date::TIMESTAMP),
                    ];
                }
            }

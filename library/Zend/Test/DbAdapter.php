@@ -230,7 +230,7 @@ class Zend_Test_DbAdapter extends Zend_Db_Adapter_Abstract
      * Prepare a statement and return a PDOStatement-like object.
      *
      * @param string|Zend_Db_Select $sql SQL query
-     * @return Zend_Db_Statment|PDOStatement
+     * @return Zend_Db_Statement|PDOStatement
      */
     public function prepare($sql)
     {
@@ -262,7 +262,7 @@ class Zend_Test_DbAdapter extends Zend_Db_Adapter_Abstract
      *
      * @param string $tableName   OPTIONAL Name of table.
      * @param string $primaryKey  OPTIONAL Name of primary key column.
-     * @return string
+     * @return string|false
      */
     public function lastInsertId($tableName = null, $primaryKey = null)
     {
@@ -338,7 +338,7 @@ class Zend_Test_DbAdapter extends Zend_Db_Adapter_Abstract
      *
      * @return string
      */
-    function getServerVersion()
+    public function getServerVersion()
     {
         return "1.0.0";
     }

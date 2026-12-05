@@ -33,13 +33,13 @@ require_once 'Zend/Markup/TokenList.php';
  */
 class Zend_Markup_Token
 {
-    const TYPE_NONE    = 'none';
-    const TYPE_TAG     = 'tag';
+    public const TYPE_NONE    = 'none';
+    public const TYPE_TAG     = 'tag';
 
     /**
      * Children of this token
      *
-     * @var Zend_Markup_TokenList
+     * @var Zend_Markup_TokenList|null
      */
     protected $_children;
 
@@ -81,7 +81,7 @@ class Zend_Markup_Token
     /**
      * The parent token
      *
-     * @var Zend_Markup_Token
+     * @var Zend_Markup_Token|null
      */
     protected $_parent;
 
@@ -101,7 +101,7 @@ class Zend_Markup_Token
         $type,
         $name = '',
         array $attributes = [],
-        Zend_Markup_Token $parent = null
+        ?Zend_Markup_Token $parent = null
     ) {
         $this->_tag        = $tag;
         $this->_type       = $type;

@@ -111,12 +111,15 @@ class Zend_Mail_Transport_Sendmail extends Zend_Mail_Transport_Abstract
 
         if ($this->parameters === null) {
             set_error_handler([$this, '_handleMailErrors']);
-            $result = mail(
-                $recipients,
-                $subject,
-                $body,
-                $header);
-            restore_error_handler();
+            try {
+                $result = mail(
+                    $recipients,
+                    $subject,
+                    $body,
+                    $header);
+            } finally {
+                restore_error_handler();
+            }
         } else {
             if(!is_string($this->parameters)) {
                 /**
@@ -151,6 +154,7 @@ class Zend_Mail_Transport_Sendmail extends Zend_Mail_Transport_Abstract
   
             } else { // full email validation
                 
+                require_once 'Zend/Validate.php';
                 if( Zend_Validate::is($fromEmailHeader, 'EmailAddress') === FALSE ) {
                     throw new Zend_Mail_Transport_Exception('Potential code injection in From header');
                 }                
@@ -159,13 +163,16 @@ class Zend_Mail_Transport_Sendmail extends Zend_Mail_Transport_Abstract
             processMail:
             
                 set_error_handler([$this, '_handleMailErrors']);
-                $result = mail(
-                    $recipients,
-                    $subject,
-                    $body,
-                    $header,
-                    $fromEmailHeader);
-                restore_error_handler();
+                try {
+                    $result = mail(
+                        $recipients,
+                        $subject,
+                        $body,
+                        $header,
+                        $fromEmailHeader);
+                } finally {
+                    restore_error_handler();
+                }
 
         }
 
@@ -251,7 +258,7 @@ class Zend_Mail_Transport_Sendmail extends Zend_Mail_Transport_Abstract
      * @param array  $errcontext
      * @return true
      */
-    public function _handleMailErrors($errno, $errstr, $errfile = null, $errline = null, array $errcontext = null)
+    public function _handleMailErrors($errno, $errstr, $errfile = null, $errline = null, ?array $errcontext = null)
     {
         $this->_errstr = $errstr;
         return true;

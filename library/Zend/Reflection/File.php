@@ -125,6 +125,7 @@ class Zend_Reflection_File implements Reflector
     {
         require_once 'Zend/Loader.php';
         $includePaths = Zend_Loader::explodeIncludePath();
+        $foundRealpath = false;
         while (count($includePaths) > 0) {
             $filePath = array_shift($includePaths) . DIRECTORY_SEPARATOR . $fileName;
 
@@ -338,7 +339,6 @@ class Zend_Reflection_File implements Reflector
             if (is_array($token)) {
                 $type    = $token[0];
                 $value   = $token[1];
-                $lineNum = $token[2];
             } else {
                 // It's a symbol
                 // Maintain the count of open braces

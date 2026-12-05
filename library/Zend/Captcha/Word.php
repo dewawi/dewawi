@@ -65,7 +65,7 @@ abstract class Zend_Captcha_Word extends Zend_Captcha_Base
     /**
      * Session
      *
-     * @var Zend_Session_Namespace
+     * @var Zend_Session_Namespace|null
      */
     protected $_session;
 
@@ -100,9 +100,9 @@ abstract class Zend_Captcha_Word extends Zend_Captcha_Base
     /**#@+
      * Error codes
      */
-    const MISSING_VALUE = 'missingValue';
-    const MISSING_ID    = 'missingID';
-    const BAD_CAPTCHA   = 'badCaptcha';
+    public const MISSING_VALUE = 'missingValue';
+    public const MISSING_ID    = 'missingID';
+    public const BAD_CAPTCHA   = 'badCaptcha';
     /**#@-*/
 
     /**
@@ -276,9 +276,7 @@ abstract class Zend_Captcha_Word extends Zend_Captcha_Base
     public function setSession(Zend_Session_Namespace $session)
     {
         $this->_session = $session;
-        if ($session) {
-            $this->_keepSession = true;
-        }
+        $this->_keepSession = true;
         return $this;
     }
 

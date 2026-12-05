@@ -31,6 +31,7 @@ require_once 'Zend/Service/WindowsAzure/Storage/Table.php';
  * @subpackage DocumentService
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: the Simple Cloud API is not developed any further; use the SDK of the cloud provider
  */
 class Zend_Cloud_DocumentService_Adapter_WindowsAzure
     extends Zend_Cloud_DocumentService_Adapter_AbstractAdapter
@@ -38,21 +39,21 @@ class Zend_Cloud_DocumentService_Adapter_WindowsAzure
     /*
      * Options array keys for the Azure adapter.
      */
-    const ACCOUNT_NAME          = 'storage_accountname';
-    const ACCOUNT_KEY           = 'storage_accountkey';
-    const HOST                  = "storage_host";
-    const PROXY_HOST            = "storage_proxy_host";
-    const PROXY_PORT            = "storage_proxy_port";
-    const PROXY_CREDENTIALS     = "storage_proxy_credentials";
-    const DEFAULT_PARTITION_KEY = "default_partition_key";
+    public const ACCOUNT_NAME          = 'storage_accountname';
+    public const ACCOUNT_KEY           = 'storage_accountkey';
+    public const HOST                  = "storage_host";
+    public const PROXY_HOST            = "storage_proxy_host";
+    public const PROXY_PORT            = "storage_proxy_port";
+    public const PROXY_CREDENTIALS     = "storage_proxy_credentials";
+    public const DEFAULT_PARTITION_KEY = "default_partition_key";
 
-    const PARTITION_KEY         = 'PartitionKey';
-    const ROW_KEY               = 'RowKey';
-    const VERIFY_ETAG           = "verify_etag";
-    const TIMESTAMP_KEY         = "Timestamp";
+    public const PARTITION_KEY         = 'PartitionKey';
+    public const ROW_KEY               = 'RowKey';
+    public const VERIFY_ETAG           = "verify_etag";
+    public const TIMESTAMP_KEY         = "Timestamp";
 
-    const DEFAULT_HOST          = Zend_Service_WindowsAzure_Storage::URL_CLOUD_TABLE;
-    const DEFAULT_QUERY_CLASS   = 'Zend_Cloud_DocumentService_Adapter_WindowsAzure_Query';
+    public const DEFAULT_HOST          = Zend_Service_WindowsAzure_Storage::URL_CLOUD_TABLE;
+    public const DEFAULT_QUERY_CLASS   = 'Zend_Cloud_DocumentService_Adapter_WindowsAzure_Query';
 
     /**
      * Azure  service instance.
@@ -82,6 +83,8 @@ class Zend_Cloud_DocumentService_Adapter_WindowsAzure
      */
     public function __construct($options = [])
     {
+        trigger_error(get_class($this) . ' is deprecated and will be removed in a future version', E_USER_DEPRECATED);
+
         if ($options instanceof Zend_Config) {
             $options = $options->toArray();
         }
@@ -222,8 +225,6 @@ class Zend_Cloud_DocumentService_Adapter_WindowsAzure
         } catch(Zend_Service_WindowsAzure_Exception $e) {
             throw new Zend_Cloud_DocumentService_Exception('Error on collection list: '.$e->getMessage(), $e->getCode(), $e);
         }
-
-        return $tables;
     }
 
     /**
@@ -265,7 +266,7 @@ class Zend_Cloud_DocumentService_Adapter_WindowsAzure
      * @param  null|array $options
      * @return array
      */
-    public function listDocuments($collectionName, array $options = null)
+    public function listDocuments($collectionName, ?array $options = null)
     {
         $select = $this->select()->from($collectionName);
         return $this->query($collectionName, $select);
@@ -385,7 +386,8 @@ class Zend_Cloud_DocumentService_Adapter_WindowsAzure
     /**
      * Delete document.
      *
-     * @param  mixed  $document Document ID or Document object.
+     * @param  string $collectionName
+     * @param  mixed  $documentId Document ID or Document object.
      * @param  array  $options
      * @return void
      */
@@ -416,7 +418,7 @@ class Zend_Cloud_DocumentService_Adapter_WindowsAzure
      * @param  string $collectionName Collection name
      * @param  mixed $documentId Document ID, adapter-dependent
      * @param  array $options
-     * @return Zend_Cloud_DocumentService_Document
+     * @return Zend_Cloud_DocumentService_Document|false
      */
     public function fetchDocument($collectionName, $documentId, $options = null)
     {
@@ -557,7 +559,7 @@ class Zend_Cloud_DocumentService_Adapter_WindowsAzure
      * - otherwise, it's invalid
      *
      * @param  array|string $documentId
-     * @param  null|string $collectionName
+     * @param  string|false|null $collectionName
      * @return array
      * @throws Zend_Cloud_DocumentService_Exception
      */

@@ -33,6 +33,11 @@
 class Zend_Service_Flickr_Result
 {
     /**
+     * @var string
+     */
+    public $name;
+
+    /**
      * The photo's Flickr ID.
      *
      * @var string
@@ -183,6 +188,7 @@ class Zend_Service_Flickr_Result
     {
         $xpath = new DOMXPath($image->ownerDocument);
 
+        /** @var DOMAttr $property */
         foreach ($xpath->query('./@*', $image) as $property) {
             $this->{$property->name} = (string) $property->value;
         }

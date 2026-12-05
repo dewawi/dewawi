@@ -30,7 +30,7 @@ class Zend_View_Helper_PaginationControl
     /**
      * View instance
      *
-     * @var Zend_View_Instance
+     * @var Zend_View_Interface
      */
     public $view = null;
 
@@ -85,10 +85,10 @@ class Zend_View_Helper_PaginationControl
      * @return string
      * @throws Zend_View_Exception
      */
-    public function paginationControl(Zend_Paginator $paginator = null, $scrollingStyle = null, $partial = null, $params = null)
+    public function paginationControl(?Zend_Paginator $paginator = null, $scrollingStyle = null, $partial = null, $params = null)
     {
         if ($paginator === null) {
-            if (isset($this->view->paginator) && $this->view->paginator !== null && $this->view->paginator instanceof Zend_Paginator) {
+            if (isset($this->view->paginator) && $this->view->paginator instanceof Zend_Paginator) {
                 $paginator = $this->view->paginator;
             } else {
                 /**

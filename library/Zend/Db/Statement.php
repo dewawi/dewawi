@@ -43,7 +43,7 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
 {
 
     /**
-     * @var resource|object The driver level statement object/resource
+     * @var resource|object|false|null The driver level statement object/resource; false or null when there is none
      */
     protected $_stmt = null;
 
@@ -95,7 +95,7 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
     protected $_sqlParam = [];
 
     /**
-     * @var Zend_Db_Profiler_Query
+     * @var int|null
      */
     protected $_queryId = null;
 
@@ -176,6 +176,7 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
      */
     protected function _stripQuoted($sql)
     {
+        $sql = (string) $sql;
 
         // get the character for value quoting
         // this should be '
@@ -191,13 +192,13 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
         if (!empty($q)) {
             $escapeChar = preg_quote($escapeChar);
             // this segfaults only after 65,000 characters instead of 9,000
-            $sql = preg_replace("/$q([^$q{$escapeChar}]*|($qe)*)*$q/s", '', (string) $sql);
+            $sql = preg_replace("/$q([^$q{$escapeChar}]*|($qe)*)*$q/s", '', $sql) ?? $sql;
         }
 
         // get a version of the SQL statement with all quoted
         // values and delimited identifiers stripped out
         // remove "foo\"bar"
-        $sql = preg_replace("/\"(\\\\\"|[^\"])*\"/Us", '', (string) $sql);
+        $sql = preg_replace("/\"(\\\\\"|[^\"])*\"/Us", '', $sql) ?? $sql;
 
         // get the character for delimited id quotes,
         // this is usually " but in MySQL is `
@@ -209,7 +210,7 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
         $de = substr($de, 1, 2);
         $de = preg_quote($de);
         // Note: $de and $d where never used..., now they are:
-        $sql = preg_replace("/$d($de|\\\\{2}|[^$d])*$d/Us", '', $sql);
+        $sql = preg_replace("/$d($de|\\\\{2}|[^$d])*$d/Us", '', $sql) ?? $sql;
         return $sql;
     }
 
@@ -250,9 +251,8 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
 
         $position = null;
         if (($intval = (int) $parameter) > 0 && $this->_adapter->supportsParameters('positional')) {
-            if ($intval >= 1 || $intval <= count($this->_sqlParam)) {
-                $position = $intval;
-            }
+            // the upper bound is checked by the driver
+            $position = $intval;
         } else if ($this->_adapter->supportsParameters('named')) {
             if ($parameter[0] != ':') {
                 $parameter = ':' . $parameter;
@@ -272,6 +272,7 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
 
         // Finally we are assured that $position is valid
         $this->_bindParam[$position] =& $variable;
+        // @phpstan-ignore method.notFound (implemented by the statement classes of the adapters)
         return $this->_bindParam($position, $variable, $type, $length, $options);
     }
 
@@ -294,12 +295,13 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
      * @param array $params OPTIONAL Values to bind to parameter placeholders.
      * @return bool
      */
-    public function execute(array $params = null)
+    public function execute(?array $params = null)
     {
         /*
          * Simple case - no query profiler to manage.
          */
         if ($this->_queryId === null) {
+            // @phpstan-ignore method.notFound (implemented by the statement classes of the adapters)
             return $this->_execute($params);
         }
 
@@ -318,8 +320,9 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
         } else {
             $qp->bindParams($this->_bindParam);
         }
-        $qp->start($this->_queryId);
+        $qp->start();
 
+        // @phpstan-ignore method.notFound (implemented by the statement classes of the adapters)
         $retval = $this->_execute($params);
 
         $prof->queryEnd($this->_queryId);
@@ -356,11 +359,10 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
      * Returns a single column from the next row of a result set.
      *
      * @param int $col OPTIONAL Position of the column to fetch.
-     * @return string One value from the next row of result set, or false.
+     * @return string|false One value from the next row of result set, or false.
      */
     public function fetchColumn($col = 0)
     {
-        $data = [];
         $col = (int) $col;
         $row = $this->fetch(Zend_Db::FETCH_NUM);
         if (!is_array($row)) {
@@ -392,7 +394,7 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
     /**
      * Retrieve a statement attribute.
      *
-     * @param string $key Attribute name.
+     * @param int|string $key Attribute name.
      * @return mixed      Attribute value.
      */
     public function getAttribute($key)
@@ -405,7 +407,7 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
     /**
      * Set a statement attribute.
      *
-     * @param string $key Attribute name.
+     * @param int|string $key Attribute name.
      * @param mixed  $val Attribute value.
      * @return bool
      */
@@ -438,7 +440,6 @@ abstract class Zend_Db_Statement implements Zend_Db_Statement_Interface
                  */
                 require_once 'Zend/Db/Statement/Exception.php';
                 throw new Zend_Db_Statement_Exception('invalid fetch mode');
-                break;
         }
     }
 

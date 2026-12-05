@@ -46,8 +46,8 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
      * Script type contants
      * @const string
      */
-    const FILE   = 'FILE';
-    const SCRIPT = 'SCRIPT';
+    public const FILE   = 'FILE';
+    public const SCRIPT = 'SCRIPT';
     /**#@-*/
 
     /**
@@ -82,7 +82,7 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
 
     /**
      * Required attributes for script tag
-     * @var string
+     * @var string|array
      */
     protected $_requiredAttributes = ['type'];
 
@@ -117,7 +117,7 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
      * @param  string $placement Append, prepend, or set
      * @param  array $attrs Array of script attributes
      * @param  string $type Script type and/or array of script attributes
-     * @return Zend_View_Helper_HeadScript
+     * @return $this
      */
     public function headScript($mode = Zend_View_Helper_HeadScript::FILE, $spec = null, $placement = 'APPEND', array $attrs = [], $type = 'text/javascript')
     {
@@ -144,7 +144,8 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
      * Start capture action
      *
      * @param  mixed $captureType
-     * @param  string $typeOrAttrs
+     * @param  string $type
+     * @param  array $attrs
      * @return void
      */
     public function captureStart($captureType = Zend_View_Helper_Placeholder_Container_Abstract::APPEND, $type = 'text/javascript', $attrs = [])
@@ -294,7 +295,6 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
      * Is the script provided valid?
      *
      * @param  mixed $value
-     * @param  string $method
      * @return bool
      */
     protected function _isValid($value)
@@ -312,7 +312,7 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
     /**
      * Override append
      *
-     * @param  string $value
+     * @param  string|stdClass $value
      * @return void
      */
     public function append($value)
@@ -324,13 +324,13 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
             throw $e;
         }
 
-        return $this->getContainer()->append($value);
+        $this->getContainer()->append($value);
     }
 
     /**
      * Override prepend
      *
-     * @param  string $value
+     * @param  string|stdClass $value
      * @return void
      */
     public function prepend($value)
@@ -342,13 +342,13 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
             throw $e;
         }
 
-        return $this->getContainer()->prepend($value);
+        $this->getContainer()->prepend($value);
     }
 
     /**
      * Override set
      *
-     * @param  string $value
+     * @param  string|stdClass $value
      * @return void
      */
     public function set($value)
@@ -360,14 +360,14 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
             throw $e;
         }
 
-        return $this->getContainer()->set($value);
+        $this->getContainer()->set($value);
     }
 
     /**
      * Override offsetSet
      *
      * @param  string|int $index
-     * @param  mixed $value
+     * @param  string|stdClass $value
      * @return void
      */
     #[\ReturnTypeWillChange]
@@ -380,7 +380,7 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
             throw $e;
         }
 
-        return $this->getContainer()->offsetSet($index, $value);
+        $this->getContainer()->offsetSet($index, $value);
     }
 
     /**
@@ -408,10 +408,10 @@ class Zend_View_Helper_HeadScript extends Zend_View_Helper_Placeholder_Container
     /**
      * Create script HTML
      *
-     * @param  string $type
-     * @param  array $attributes
-     * @param  string $content
+     * @param  stdClass $item Script item with the properties type, attributes and source
      * @param  string|int $indent
+     * @param  string $escapeStart
+     * @param  string $escapeEnd
      * @return string
      */
     public function itemToString($item, $indent, $escapeStart, $escapeEnd)

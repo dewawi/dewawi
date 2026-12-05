@@ -42,8 +42,8 @@ class Zend_Validate_Sitemap_Changefreq extends Zend_Validate_Abstract
      * Validation key for not valid
      *
      */
-    const NOT_VALID = 'sitemapChangefreqNotValid';
-    const INVALID   = 'sitemapChangefreqInvalid';
+    public const NOT_VALID = 'sitemapChangefreqNotValid';
+    public const INVALID   = 'sitemapChangefreqInvalid';
 
     /**
      * Validation failure message template definitions
@@ -81,9 +81,6 @@ class Zend_Validate_Sitemap_Changefreq extends Zend_Validate_Abstract
         }
 
         $this->_setValue($value);
-        if (!is_string($value)) {
-            return false;
-        }
 
         if (!in_array($value, $this->_changeFreqs, true)) {
             $this->_error(self::NOT_VALID);

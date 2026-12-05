@@ -31,6 +31,7 @@ require_once 'Zend/Service/Amazon/SimpleDb/Attribute.php';
  * @subpackage DocumentService
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: the Simple Cloud API is not developed any further; use the SDK of the cloud provider
  */
 class Zend_Cloud_DocumentService_Adapter_SimpleDb
     extends Zend_Cloud_DocumentService_Adapter_AbstractAdapter
@@ -38,15 +39,15 @@ class Zend_Cloud_DocumentService_Adapter_SimpleDb
     /*
      * Options array keys for the SimpleDB adapter.
      */
-    const AWS_ACCESS_KEY   = 'aws_accesskey';
-    const AWS_SECRET_KEY   = 'aws_secretkey';
+    public const AWS_ACCESS_KEY   = 'aws_accesskey';
+    public const AWS_SECRET_KEY   = 'aws_secretkey';
 
-    const ITEM_NAME        = 'ItemName';
+    public const ITEM_NAME        = 'ItemName';
 
-    const MERGE_OPTION     = "merge";
-    const RETURN_DOCUMENTS = "return_documents";
+    public const MERGE_OPTION     = "merge";
+    public const RETURN_DOCUMENTS = "return_documents";
 
-    const DEFAULT_QUERY_CLASS = 'Zend_Cloud_DocumentService_Adapter_SimpleDb_Query';
+    public const DEFAULT_QUERY_CLASS = 'Zend_Cloud_DocumentService_Adapter_SimpleDb_Query';
 
 
     /**
@@ -69,6 +70,8 @@ class Zend_Cloud_DocumentService_Adapter_SimpleDb
      */
     public function __construct($options = [])
     {
+        trigger_error(get_class($this) . ' is deprecated and will be removed in a future version', E_USER_DEPRECATED);
+
         if ($options instanceof Zend_Config) {
             $options = $options->toArray();
         }
@@ -157,7 +160,7 @@ class Zend_Cloud_DocumentService_Adapter_SimpleDb
      * @param  array|null $options
      * @return Zend_Cloud_DocumentService_DocumentSet
      */
-    public function listDocuments($collectionName, array $options = null)
+    public function listDocuments($collectionName, ?array $options = null)
     {
         $query = $this->select('*')->from($collectionName);
 

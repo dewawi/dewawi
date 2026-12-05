@@ -64,6 +64,7 @@ class Zend_Application_Resource_Modules extends Zend_Application_Resource_Resour
         $bootstraps = [];
         $bootstrap = $this->getBootstrap();
         $bootstrap->bootstrap('FrontController');
+        /** @var Zend_Application_Bootstrap_BootstrapAbstract $bootstrap */
         $front = $bootstrap->getResource('FrontController');
 
         $modules = $front->getControllerDirectory();
@@ -79,6 +80,7 @@ class Zend_Application_Resource_Modules extends Zend_Application_Resource_Resour
                     if (($default != $module)
                         && !class_exists($bootstrapClass, false)
                     ) {
+                        require_once 'Zend/Application/Resource/Exception.php';
                         throw new Zend_Application_Resource_Exception(
                             sprintf(
                                 $eMsgTpl, $module, $bootstrapClass
@@ -88,6 +90,7 @@ class Zend_Application_Resource_Modules extends Zend_Application_Resource_Resour
                         if (!class_exists($bootstrapClass, false)) {
                             $bootstrapClass = 'Bootstrap';
                             if (!class_exists($bootstrapClass, false)) {
+                                require_once 'Zend/Application/Resource/Exception.php';
                                 throw new Zend_Application_Resource_Exception(
                                     sprintf(
                                         $eMsgTpl, $module, $bootstrapClass
@@ -120,6 +123,7 @@ class Zend_Application_Resource_Modules extends Zend_Application_Resource_Resour
     protected function bootstrapBootstraps($bootstraps)
     {
         $bootstrap = $this->getBootstrap();
+        /** @var ArrayObject<string, object> $out */
         $out       = new ArrayObject([], ArrayObject::ARRAY_AS_PROPS);
 
         foreach ($bootstraps as $module => $bootstrapClass) {

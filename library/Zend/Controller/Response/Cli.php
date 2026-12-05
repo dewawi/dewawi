@@ -63,6 +63,6 @@ class Zend_Controller_Response_Cli extends Zend_Controller_Response_Abstract
             return $exceptions;
         }
 
-        return $this->_body;
+        return implode('', $this->_body);
     }
 }

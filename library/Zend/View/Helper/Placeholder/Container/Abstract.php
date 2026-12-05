@@ -40,19 +40,19 @@ abstract class Zend_View_Helper_Placeholder_Container_Abstract extends ArrayObje
      * Whether or not to override all contents of placeholder
      * @const string
      */
-    const SET    = 'SET';
+    public const SET    = 'SET';
 
     /**
      * Whether or not to append contents to placeholder
      * @const string
      */
-    const APPEND = 'APPEND';
+    public const APPEND = 'APPEND';
 
     /**
      * Whether or not to prepend contents to placeholder
      * @const string
      */
-    const PREPEND = 'PREPEND';
+    public const PREPEND = 'PREPEND';
 
     /**
      * What text to prefix the placeholder with when rendering
@@ -259,7 +259,7 @@ abstract class Zend_View_Helper_Placeholder_Container_Abstract extends ArrayObje
      * Start capturing content to push into placeholder
      *
      * @param int|string $type How to capture content into placeholder; append, prepend, or set
-     * @param null       $key
+     * @param int|string|null $key
      * @throws Zend_View_Helper_Placeholder_Container_Exception
      * @return void
      */
@@ -350,7 +350,7 @@ abstract class Zend_View_Helper_Placeholder_Container_Abstract extends ArrayObje
             return 0;
         }
 
-        return $nextIndex = max($keys) + 1;
+        return max($keys) + 1;
     }
 
     /**

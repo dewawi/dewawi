@@ -99,7 +99,7 @@ class Zend_Db_Adapter_Pdo_Sqlite extends Zend_Db_Adapter_Pdo_Abstract
             }
         }
 
-        return parent::__construct($config);
+        parent::__construct($config);
     }
 
     /**
@@ -230,7 +230,7 @@ class Zend_Db_Adapter_Pdo_Sqlite extends Zend_Db_Adapter_Pdo_Abstract
         $desc = [];
 
         $p = 1;
-        foreach ($result as $key => $row) {
+        foreach ($result as $row) {
             list($length, $scale, $precision, $primary, $primaryPosition, $identity) =
                 [null, null, null, false, null, false];
             if (preg_match('/^((?:var)?char)\((\d+)\)/i', $row[$type], $matches)) {
@@ -312,7 +312,7 @@ class Zend_Db_Adapter_Pdo_Sqlite extends Zend_Db_Adapter_Pdo_Abstract
     {
         if (!is_int($value) && !is_float($value)) {
             // Fix for null-byte injection
-            $value = addcslashes($value, "\000\032");
+            $value = addcslashes((string) $value, "\000\032");
         }
         return parent::_quote($value);
     }

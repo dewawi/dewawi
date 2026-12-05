@@ -31,7 +31,7 @@ abstract class Zend_Service_WindowsAzure_CommandLine_PackageScaffolder_PackageSc
 	 * Invokes the scaffolder.
 	 *
 	 * @param Phar $phar Phar archive containing the current scaffolder.
-	 * @param string $root Path Root path.
+	 * @param string $rootPath Path Root path.
 	 * @param array $options Options array (key/value).
 	 */
 	abstract public function invoke(Phar $phar, $rootPath, $options = []);
@@ -40,7 +40,7 @@ abstract class Zend_Service_WindowsAzure_CommandLine_PackageScaffolder_PackageSc
 	 * Writes output to STDERR, followed by a newline (optional)
 	 *
 	 * @param string $message
-	 * @param string $newLine
+	 * @param string|true $newLine
 	 */
 	protected function log($message, $newLine = true)
 	{
@@ -120,13 +120,13 @@ abstract class Zend_Service_WindowsAzure_CommandLine_PackageScaffolder_PackageSc
         }
 
         if (is_dir($path) ) {
-            @chmod($path, '0775');
+            @chmod($path, 0775);
             if (!self::deleteDirectory($path) ) {
                 throw new RuntimeException("Failed to delete \"{$path}\".");
             }
         }
 
-        if (!mkdir($path, '0775', $recursive) || !is_dir($path)) {
+        if (!mkdir($path, 0775, $recursive) || !is_dir($path)) {
             throw new RuntimeException( "Failed to create directory \"{$path}\"." );
         }
 
@@ -139,7 +139,7 @@ abstract class Zend_Service_WindowsAzure_CommandLine_PackageScaffolder_PackageSc
      * @param string  $sourcePath   Source directory
      * @param string  $destinationPath   Target directory
      * @param boolean $abortIfExists Query re-creating target directory if exists
-     * @param octal   $mode           Changes access mode
+     * @param integer|string $mode           Changes access mode
      *
      * @return boolean
      */

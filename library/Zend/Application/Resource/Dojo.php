@@ -57,14 +57,16 @@ class Zend_Application_Resource_Dojo
     /**
      * Retrieve Dojo View Helper
      *
-     * @return Zend_Dojo_View_Dojo_Container
+     * @return Zend_Dojo_View_Helper_Dojo_Container
      */
     public function getDojo()
     {
         if (null === $this->_dojo) {
             $this->getBootstrap()->bootstrap('view');
+            // @phpstan-ignore property.notFound (resource of the bootstrap, through __get() / __set() of Zend_Application_Bootstrap_BootstrapAbstract)
             $view = $this->getBootstrap()->view;
 
+            require_once 'Zend/Dojo.php';
             Zend_Dojo::enableView($view);
             $view->dojo()->setOptions($this->getOptions());
 

@@ -43,28 +43,28 @@ require_once 'Zend/Validate.php';
 class Zend_Filter_Input
 {
 
-    const ALLOW_EMPTY           = 'allowEmpty';
-    const BREAK_CHAIN           = 'breakChainOnFailure';
-    const DEFAULT_VALUE         = 'default';
-    const MESSAGES              = 'messages';
-    const ESCAPE_FILTER         = 'escapeFilter';
-    const FIELDS                = 'fields';
-    const FILTER                = 'filter';
-    const FILTER_CHAIN          = 'filterChain';
-    const MISSING_MESSAGE       = 'missingMessage';
-    const INPUT_NAMESPACE       = 'inputNamespace';
-    const VALIDATOR_NAMESPACE   = 'validatorNamespace';
-    const FILTER_NAMESPACE      = 'filterNamespace';
-    const NOT_EMPTY_MESSAGE     = 'notEmptyMessage';
-    const PRESENCE              = 'presence';
-    const PRESENCE_OPTIONAL     = 'optional';
-    const PRESENCE_REQUIRED     = 'required';
-    const RULE                  = 'rule';
-    const RULE_WILDCARD         = '*';
-    const VALIDATE              = 'validate';
-    const VALIDATOR             = 'validator';
-    const VALIDATOR_CHAIN       = 'validatorChain';
-    const VALIDATOR_CHAIN_COUNT = 'validatorChainCount';
+    public const ALLOW_EMPTY           = 'allowEmpty';
+    public const BREAK_CHAIN           = 'breakChainOnFailure';
+    public const DEFAULT_VALUE         = 'default';
+    public const MESSAGES              = 'messages';
+    public const ESCAPE_FILTER         = 'escapeFilter';
+    public const FIELDS                = 'fields';
+    public const FILTER                = 'filter';
+    public const FILTER_CHAIN          = 'filterChain';
+    public const MISSING_MESSAGE       = 'missingMessage';
+    public const INPUT_NAMESPACE       = 'inputNamespace';
+    public const VALIDATOR_NAMESPACE   = 'validatorNamespace';
+    public const FILTER_NAMESPACE      = 'filterNamespace';
+    public const NOT_EMPTY_MESSAGE     = 'notEmptyMessage';
+    public const PRESENCE              = 'presence';
+    public const PRESENCE_OPTIONAL     = 'optional';
+    public const PRESENCE_REQUIRED     = 'required';
+    public const RULE                  = 'rule';
+    public const RULE_WILDCARD         = '*';
+    public const VALIDATE              = 'validate';
+    public const VALIDATOR             = 'validator';
+    public const VALIDATOR_CHAIN       = 'validatorChain';
+    public const VALIDATOR_CHAIN_COUNT = 'validatorChainCount';
 
     /**
      * @var array Input data, before processing.
@@ -146,7 +146,7 @@ class Zend_Filter_Input
 
     /**
      * Translation object
-     * @var Zend_Translate
+     * @var Zend_Translate_Adapter|null
      */
     protected $_translator;
 
@@ -162,7 +162,7 @@ class Zend_Filter_Input
      * @param array $data       OPTIONAL
      * @param array $options    OPTIONAL
      */
-    public function __construct($filterRules, $validatorRules, array $data = null, array $options = null)
+    public function __construct($filterRules, $validatorRules, ?array $data = null, ?array $options = null)
     {
         if ($options) {
             $this->setOptions($options);
@@ -245,8 +245,6 @@ class Zend_Filter_Input
                 require_once 'Zend/Filter/Exception.php';
                 throw new Zend_Filter_Exception(sprintf('Invalid type "%s" provided to setPluginLoader()', $type));
         }
-
-        return $this;
     }
 
     /**
@@ -354,7 +352,7 @@ class Zend_Filter_Input
     }
 
     /**
-     * @param mixed $value
+     * @param mixed $data
      * @return mixed
      */
     protected function _escapeRecursive($data)
@@ -563,7 +561,6 @@ class Zend_Filter_Input
                 default:
                     require_once 'Zend/Filter/Exception.php';
                     throw new Zend_Filter_Exception("Unknown option '$option'");
-                    break;
             }
         }
 
@@ -852,7 +849,7 @@ class Zend_Filter_Input
 
                     if (is_array($rule)) {
                         $keys      = array_keys($rule);
-                        $classKey  = array_shift($keys);
+                        $classKey  = array_shift($keys) ?? '';
                         if (isset($rule[$classKey])) {
                             $ruleClass = $rule[$classKey];
                             if ($ruleClass === 'NotEmpty') {
@@ -1089,7 +1086,7 @@ class Zend_Filter_Input
                 $validatorChain->addValidator($validatorRule[self::VALIDATOR_CHAIN]);
             }
 
-            foreach ($field as $key => $value) {
+            foreach ($field as $value) {
                 if ($validatorRule[self::ALLOW_EMPTY]  &&  !$notEmptyValidator->isValid($value)) {
                     // Field is empty AND it's allowed. Do nothing.
                     continue;
@@ -1148,7 +1145,7 @@ class Zend_Filter_Input
      * @return false|Zend_Validate_NotEmpty false if none is found, Zend_Validate_NotEmpty instance if found
      */
     protected function _getNotEmptyValidatorInstance($validatorRule) {
-        foreach ($validatorRule as $rule => $value) {
+        foreach ($validatorRule as $value) {
             if (is_object($value) && $value instanceof Zend_Validate_NotEmpty) {
                 return $value;
             }

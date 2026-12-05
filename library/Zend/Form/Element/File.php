@@ -36,7 +36,7 @@ class Zend_Form_Element_File extends Zend_Form_Element_Xhtml
     /**
      * Plugin loader type
      */
-    const TRANSFER_ADAPTER = 'TRANSFER_ADAPTER';
+    public const TRANSFER_ADAPTER = 'TRANSFER_ADAPTER';
 
     /**
      * @var string Default view helper
@@ -416,7 +416,7 @@ class Zend_Form_Element_File extends Zend_Form_Element_Xhtml
     /**
      * Validate upload
      *
-     * @param  string $value   File, can be optional, give null to validate all files
+     * @param  string|null $value   File, can be optional, give null to validate all files
      * @param  mixed  $context
      * @return bool
      */
@@ -528,7 +528,7 @@ class Zend_Form_Element_File extends Zend_Form_Element_Xhtml
      *
      * @param  string  $value (Optional) Element or file to return
      * @param  boolean $path  (Optional) Return also the path, defaults to true
-     * @return string
+     * @return string|array|null
      */
     public function getFileName($value = null, $path = true)
     {
@@ -562,12 +562,12 @@ class Zend_Form_Element_File extends Zend_Form_Element_Xhtml
      */
     public function setMultiFile($count)
     {
-        if ((integer) $count < 2) {
+        if ((int) $count < 2) {
             $this->setIsArray(false);
             $this->_counter = 1;
         } else {
             $this->setIsArray(true);
-            $this->_counter = (integer) $count;
+            $this->_counter = (int) $count;
         }
 
         return $this;
@@ -643,7 +643,7 @@ class Zend_Form_Element_File extends Zend_Form_Element_Xhtml
     {
         if (!is_numeric($setting)) {
             $type = strtoupper(substr($setting, -1));
-            $setting = (integer) substr($setting, 0, -1);
+            $setting = (int) substr($setting, 0, -1);
 
             switch ($type) {
                 case 'K' :
@@ -663,7 +663,7 @@ class Zend_Form_Element_File extends Zend_Form_Element_Xhtml
             }
         }
 
-        return (integer) $setting;
+        return (int) $setting;
     }
 
     /**
@@ -864,7 +864,7 @@ class Zend_Form_Element_File extends Zend_Form_Element_Xhtml
      * @return string
      * @throws Zend_Form_Element_Exception
      */
-    public function render(Zend_View_Interface $view = null)
+    public function render(?Zend_View_Interface $view = null)
     {
         $marker = false;
         foreach ($this->getDecorators() as $decorator) {

@@ -49,6 +49,7 @@ class Zend_Pdf_Annotation_Link extends Zend_Pdf_Annotation
      * Annotation object constructor
      *
      * @throws Zend_Pdf_Exception
+     * @param Zend_Pdf_Element_Dictionary|Zend_Pdf_Element_Object|Zend_Pdf_Element_Reference $annotationDictionary
      */
     public function __construct(Zend_Pdf_Element $annotationDictionary)
     {
@@ -120,7 +121,7 @@ class Zend_Pdf_Annotation_Link extends Zend_Pdf_Annotation
     {
         if (is_string($target)) {
             require_once 'Zend/Pdf/Destination/Named.php';
-            $destination = Zend_Pdf_Destination_Named::create($target);
+            $target = Zend_Pdf_Destination_Named::create($target);
         }
         if (!$target instanceof Zend_Pdf_Target) {
             require_once 'Zend/Pdf/Exception.php';
@@ -128,7 +129,6 @@ class Zend_Pdf_Annotation_Link extends Zend_Pdf_Annotation
         }
 
         $this->_annotationDictionary->touch();
-        $this->_annotationDictionary->Dest = $destination->getResource();
         if ($target instanceof Zend_Pdf_Destination) {
             $this->_annotationDictionary->Dest = $target->getResource();
             $this->_annotationDictionary->A    = null;

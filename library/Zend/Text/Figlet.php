@@ -32,39 +32,39 @@ class Zend_Text_Figlet
     /**
      * Smush2 layout modes
      */
-    const SM_EQUAL     = 0x01;
-    const SM_LOWLINE   = 0x02;
-    const SM_HIERARCHY = 0x04;
-    const SM_PAIR      = 0x08;
-    const SM_BIGX      = 0x10;
-    const SM_HARDBLANK = 0x20;
-    const SM_KERN      = 0x40;
-    const SM_SMUSH     = 0x80;
+    public const SM_EQUAL     = 0x01;
+    public const SM_LOWLINE   = 0x02;
+    public const SM_HIERARCHY = 0x04;
+    public const SM_PAIR      = 0x08;
+    public const SM_BIGX      = 0x10;
+    public const SM_HARDBLANK = 0x20;
+    public const SM_KERN      = 0x40;
+    public const SM_SMUSH     = 0x80;
 
     /**
      * Smush mode override modes
      */
-    const SMO_NO    = 0;
-    const SMO_YES   = 1;
-    const SMO_FORCE = 2;
+    public const SMO_NO    = 0;
+    public const SMO_YES   = 1;
+    public const SMO_FORCE = 2;
 
     /**
      * Justifications
      */
-    const JUSTIFICATION_LEFT   = 0;
-    const JUSTIFICATION_CENTER = 1;
-    const JUSTIFICATION_RIGHT  = 2;
+    public const JUSTIFICATION_LEFT   = 0;
+    public const JUSTIFICATION_CENTER = 1;
+    public const JUSTIFICATION_RIGHT  = 2;
 
     /**
      * Write directions
      */
-    const DIRECTION_LEFT_TO_RIGHT = 0;
-    const DIRECTION_RIGHT_TO_LEFT = 1;
+    public const DIRECTION_LEFT_TO_RIGHT = 0;
+    public const DIRECTION_RIGHT_TO_LEFT = 1;
 
     /**
      * Magic fontfile number
      */
-    const FONTFILE_MAGIC_NUMBER = 'flf2';
+    public const FONTFILE_MAGIC_NUMBER = 'flf2';
 
     /**
      * Array containing all characters of the current font
@@ -237,7 +237,7 @@ class Zend_Text_Figlet
     /**
      * Current char
      *
-     * @var array
+     * @var array|null
      */
     protected $_currentChar = null;
 
@@ -670,7 +670,6 @@ class Zend_Text_Figlet
             return false;
         }
 
-        $tempLine = '';
         for ($row = 0; $row < $this->_charHeight; $row++) {
             if ($this->_rightToLeft === 1) {
                 $tempLine = $this->_currentChar[$row];
@@ -737,7 +736,6 @@ class Zend_Text_Figlet
         }
 
         $maxSmush = $this->_currentCharWidth;
-        $amount   = $maxSmush;
 
         for ($row = 0; $row < $this->_charHeight; $row++) {
             if ($this->_rightToLeft === 1) {
@@ -837,7 +835,7 @@ class Zend_Text_Figlet
      *
      * @param  string $leftChar  Left character to smush
      * @param  string $rightChar Right character to smush
-     * @return string
+     * @return string|null
      */
     protected function _smushem($leftChar, $rightChar)
     {
@@ -862,11 +860,7 @@ class Zend_Text_Figlet
 
         if (($this->_smushMode & 63) === 0) {
             // This is smushing by universal overlapping
-            if ($leftChar === ' ') {
-                return $rightChar;
-            } else if ($rightChar === ' ') {
-                return $leftChar;
-            } else if ($leftChar === $this->_hardBlank) {
+            if ($leftChar === $this->_hardBlank) {
                 return $rightChar;
             } else if ($rightChar === $this->_hardBlank) {
                 return $rightChar;
@@ -1089,8 +1083,7 @@ class Zend_Text_Figlet
             // Convert it if required
             if (substr($uniCode, 0, 2) === '0x') {
                 $uniCode = hexdec(substr($uniCode, 2));
-            } else if (substr($uniCode, 0, 1) === '0' &&
-                       $uniCode !== '0' ||
+            } else if (substr($uniCode, 0, 1) === '0' ||
                        substr($uniCode, 0, 2) === '-0') {
                 $uniCode = octdec($uniCode);
             } else {
@@ -1179,7 +1172,7 @@ class Zend_Text_Figlet
      * Load a single character from the font file
      *
      * @param  resource $fp File pointer to the font file
-     * @return array
+     * @return array|false
      */
     protected function _loadChar($fp)
     {

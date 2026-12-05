@@ -23,6 +23,7 @@
  * @see Zend_Service_WindowsAzure_Credentials_CredentialsAbstract
  */
 require_once 'Zend/Service/WindowsAzure/Credentials/CredentialsAbstract.php';
+require_once 'Zend/Http/Client.php';
 
 /**
  * @category   Zend
@@ -92,7 +93,6 @@ class Zend_Service_WindowsAzure_Credentials_SharedKey
 		$canonicalizedHeaders = [];
 
 		// Request date
-		$requestDate = '';
 		if (isset($headers[Zend_Service_WindowsAzure_Credentials_CredentialsAbstract::PREFIX_STORAGE_HEADER . 'date'])) {
 		    $requestDate = $headers[Zend_Service_WindowsAzure_Credentials_CredentialsAbstract::PREFIX_STORAGE_HEADER . 'date'];
 		} else {

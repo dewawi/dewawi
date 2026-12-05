@@ -46,18 +46,18 @@ class Zend_OpenId
     /**
      * Default Diffie-Hellman key generator (1024 bit)
      */
-    const DH_P   = 'dcf93a0b883972ec0e19989ac5a2ce310e1d37717e8d9571bb7623731866e61ef75a2e27898b057f9891c2e27a639c3f29b60814581cd3b2ca3986d2683705577d45c2e7e52dc81c7a171876e5cea74b1448bfdfaf18828efd2519f14e45e3826634af1949e5b535cc829a483b8a76223e5d490a257f05bdff16f2fb22c583ab';
+    public const DH_P   = 'dcf93a0b883972ec0e19989ac5a2ce310e1d37717e8d9571bb7623731866e61ef75a2e27898b057f9891c2e27a639c3f29b60814581cd3b2ca3986d2683705577d45c2e7e52dc81c7a171876e5cea74b1448bfdfaf18828efd2519f14e45e3826634af1949e5b535cc829a483b8a76223e5d490a257f05bdff16f2fb22c583ab';
 
     /**
      * Default Diffie-Hellman prime number (should be 2 or 5)
      */
-    const DH_G   = '02';
+    public const DH_G   = '02';
 
     /**
      * OpenID 2.0 namespace. All OpenID 2.0 messages MUST contain variable
      * openid.ns with its value.
      */
-    const NS_2_0 = 'http://specs.openid.net/auth/2.0';
+    public const NS_2_0 = 'http://specs.openid.net/auth/2.0';
 
     /**
      * Allows enable/disable stoping execution of PHP script after redirect()
@@ -172,7 +172,6 @@ class Zend_OpenId
                 $host = $reg[3];
                 $port = $reg[4];
                 $path = $reg[5];
-                $query = $reg[6];
                 if ($url[0] == '/') {
                     return $scheme
                         . '://'
@@ -428,7 +427,7 @@ class Zend_OpenId
      * @param string $method redirection method ('GET' or 'POST')
      */
     static public function redirect($url, $params = null,
-        Zend_Controller_Response_Abstract $response = null, $method = 'GET')
+        ?Zend_Controller_Response_Abstract $response = null, $method = 'GET')
     {
         $url = Zend_OpenId::absoluteUrl($url);
         $body = "";
@@ -503,6 +502,7 @@ class Zend_OpenId
             return sha1($data, true);
         } else if ($func === 'sha256') {
             if (function_exists('mhash')) {
+                // phpcs:ignore PHPCompatibility.FunctionUse.RemovedFunctions.mhashDeprecated, PHPCompatibility.Constants.RemovedConstants.mhash_sha256Deprecated -- fallback without ext/hash
                 return mhash(MHASH_SHA256 , $data);
             }
         }
@@ -557,8 +557,8 @@ class Zend_OpenId
             $bn = 0;
             $len = Zend_OpenId::strlen($bin);
             for ($i = 0; $i < $len; $i++) {
-                $bn = bcmul($bn, 256);
-                $bn = bcadd($bn, ord($bin[$i]));
+                $bn = bcmul($bn, '256');
+                $bn = bcadd($bn, (string) ord($bin[$i]));
             }
             return $bn;
         }
@@ -590,7 +590,7 @@ class Zend_OpenId
         }
 
         if (extension_loaded('bcmath')) {
-            $cmp = bccomp($bn, 0);
+            $cmp = bccomp($bn, '0');
 
             if ($cmp === 0) {
                 return "\0";
@@ -604,9 +604,9 @@ class Zend_OpenId
             }
 
             $bin = "";
-            while (bccomp($bn, 0) > 0) {
-                $bin = chr(bcmod($bn, 256)) . $bin;
-                $bn = bcdiv($bn, 256);
+            while (bccomp($bn, '0') > 0) {
+                $bin = chr((int) bcmod($bn, '256')) . $bin;
+                $bn = bcdiv($bn, '256');
             }
             if (ord($bin[0]) > 127) {
                 $bin = "\0" . $bin;
@@ -655,12 +655,14 @@ class Zend_OpenId
             } else if (extension_loaded('bcmath')) {
                 $bn_pub_key  = bcpowmod($bn_g, $bn_priv_key, $bn_p);
             }
+            // @phpstan-ignore variable.undefined (binToBigNum() above throws without gmp and bcmath)
             $pub_key     = self::bigNumToBin($bn_pub_key);
 
             return [
                 'p'        => $bn_p,
                 'g'        => $bn_g,
                 'priv_key' => $bn_priv_key,
+                // @phpstan-ignore variable.undefined (binToBigNum() above throws without gmp and bcmath)
                 'pub_key'  => $bn_pub_key,
                 'details'  => [
                     'p'        => $p,
@@ -677,7 +679,7 @@ class Zend_OpenId
      * key 'pub_key'.
      *
      * @param mixed $dh Diffie-Hellman key
-     * @return array
+     * @return array|null
      */
     static public function getDhKeyDetails($dh)
     {
@@ -689,6 +691,8 @@ class Zend_OpenId
         } else {
             return $dh['details'];
         }
+
+        return null;
     }
 
     /**
@@ -755,6 +759,7 @@ class Zend_OpenId
     static public function strlen($str)
     {
         if (extension_loaded('mbstring') &&
+            // phpcs:ignore PHPCompatibility.IniDirectives.RemovedIniDirectives.mbstring_func_overloadDeprecatedRemoved -- the directive exists on PHP 7.4
             (((int)ini_get('mbstring.func_overload')) & 2)) {
             return mb_strlen($str, 'latin1');
         } else {

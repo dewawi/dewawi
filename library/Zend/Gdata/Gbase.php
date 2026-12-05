@@ -41,6 +41,7 @@ require_once 'Zend/Gdata.php';
  * @subpackage Gbase
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: Google shut down the Google Data APIs it implements and the ClientLogin and AuthSub authentication
  */
 class Zend_Gdata_Gbase extends Zend_Gdata
 {
@@ -48,17 +49,17 @@ class Zend_Gdata_Gbase extends Zend_Gdata
     /**
      * Path to the customer items feeds on the Google Base server.
      */
-    const GBASE_ITEM_FEED_URI = 'https://www.google.com/base/feeds/items';
+    public const GBASE_ITEM_FEED_URI = 'https://www.google.com/base/feeds/items';
 
     /**
      * Path to the snippets feeds on the Google Base server.
      */
-    const GBASE_SNIPPET_FEED_URI = 'https://www.google.com/base/feeds/snippets';
+    public const GBASE_SNIPPET_FEED_URI = 'https://www.google.com/base/feeds/snippets';
 
     /**
      * Authentication service name for Google Base
      */
-    const AUTH_SERVICE_NAME = 'gbase';
+    public const AUTH_SERVICE_NAME = 'gbase';
 
     /**
      * Create Zend_Gdata_Gbase object

@@ -43,11 +43,11 @@ class Zend_Uri_Http extends Zend_Uri
     /**
      * Character classes for validation regular expressions
      */
-    const CHAR_ALNUM    = 'A-Za-z0-9';
-    const CHAR_MARK     = '-_.!~*\'()\[\]';
-    const CHAR_RESERVED = ';\/?:@&=+$,';
-    const CHAR_SEGMENT  = ':@&=+$,;';
-    const CHAR_UNWISE   = '{}|\\\\^`';
+    public const CHAR_ALNUM    = 'A-Za-z0-9';
+    public const CHAR_MARK     = '-_.!~*\'()\[\]';
+    public const CHAR_RESERVED = ';\/?:@&=+$,';
+    public const CHAR_SEGMENT  = ':@&=+$,;';
+    public const CHAR_UNWISE   = '{}|\\\\^`';
 
     /**
      * HTTP username
@@ -205,6 +205,7 @@ class Zend_Uri_Http extends Zend_Uri
         }
 
         // Failed decomposition; no further processing needed
+        // @phpstan-ignore identical.alwaysFalse (preg_match() returns false on a PCRE error)
         if ($status === false) {
             return;
         }
@@ -374,7 +375,7 @@ class Zend_Uri_Http extends Zend_Uri
         }
 
         // If the password is nonempty, but there is no username, then it is considered invalid
-        if (strlen($password) > 0 && strlen($this->_username) === 0) {
+        if (strlen($this->_username) === 0) {
             return false;
         }
 
@@ -500,7 +501,7 @@ class Zend_Uri_Http extends Zend_Uri
     /**
      * Sets the port for the current URI, and returns the old port
      *
-     * @param  string $port The HTTP port
+     * @param  string|int $port The HTTP port
      * @throws Zend_Uri_Exception When $port is not a valid HTTP port
      * @return string
      */
@@ -554,7 +555,7 @@ class Zend_Uri_Http extends Zend_Uri
             throw new Zend_Uri_Exception('Internal error: path validation failed');
         }
 
-        return (boolean) $status;
+        return (bool) $status;
     }
 
     /**
@@ -740,7 +741,7 @@ class Zend_Uri_Http extends Zend_Uri
             throw new Zend_Uri_Exception('Internal error: fragment validation failed');
         }
 
-        return (boolean) $status;
+        return (bool) $status;
     }
 
     /**

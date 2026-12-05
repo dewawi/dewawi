@@ -29,9 +29,9 @@
  */
 class Zend_Ldap_Dn implements ArrayAccess
 {
-    const ATTR_CASEFOLD_NONE  = 'none';
-    const ATTR_CASEFOLD_UPPER = 'upper';
-    const ATTR_CASEFOLD_LOWER = 'lower';
+    public const ATTR_CASEFOLD_NONE  = 'none';
+    public const ATTR_CASEFOLD_UPPER = 'upper';
+    public const ATTR_CASEFOLD_LOWER = 'lower';
 
     /**
      * The default case fold to use
@@ -370,7 +370,7 @@ class Zend_Ldap_Dn implements ArrayAccess
      * Do a case folding on a RDN
      *
      * @param  array  $part
-     * @param  string $caseFold
+     * @param  string|null $caseFold
      * @return array
      */
     protected static function _caseFoldRdn(array $part, $caseFold)
@@ -487,10 +487,8 @@ class Zend_Ldap_Dn implements ArrayAccess
             case self::ATTR_CASEFOLD_UPPER:
             case self::ATTR_CASEFOLD_LOWER:
                 return $caseFold;
-                break;
             default:
                 return $default;
-                break;
         }
     }
 
@@ -596,7 +594,7 @@ class Zend_Ldap_Dn implements ArrayAccess
      * @return array
      * @throws Zend_Ldap_Exception
      */
-    public static function explodeDn($dn, array &$keys = null, array &$vals = null,
+    public static function explodeDn($dn, ?array &$keys = null, ?array &$vals = null,
         $caseFold = self::ATTR_CASEFOLD_NONE)
     {
         $k = [];
@@ -634,7 +632,7 @@ class Zend_Ldap_Dn implements ArrayAccess
      * @param  string $caseFold
      * @return boolean True if the DN was successfully parsed or false if the string is not a valid DN.
      */
-    public static function checkDn($dn, array &$keys = null, array &$vals = null,
+    public static function checkDn($dn, ?array &$keys = null, ?array &$vals = null,
         $caseFold = self::ATTR_CASEFOLD_NONE)
     {
         /* This is a classic state machine parser. Each iteration of the
@@ -644,8 +642,6 @@ class Zend_Ldap_Dn implements ArrayAccess
          * to state 1. If a backslash (\) is encountered, state 3 is used to collect the
          * following character without engaging the logic of other states.
          */
-        $key = null;
-        $value = null;
         $slen = strlen($dn);
         $state = 1;
         $ko = $vo = 0;
@@ -725,7 +721,7 @@ class Zend_Ldap_Dn implements ArrayAccess
      * This method supports the creation of multi-valued RDNs
      * $part must contain an even number of elemets.
      *
-     * @param  array  $attribute
+     * @param  array  $part
      * @param  string $caseFold
      * @return string
      * @throws Zend_Ldap_Exception

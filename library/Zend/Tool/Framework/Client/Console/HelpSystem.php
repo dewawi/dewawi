@@ -58,10 +58,9 @@ class Zend_Tool_Framework_Client_Console_HelpSystem
      * @param string $errorMessage
      * @param Exception $exception
      */
-    public function respondWithErrorMessage($errorMessage, Exception $exception = null)
+    public function respondWithErrorMessage($errorMessage, ?Exception $exception = null)
     {
         // break apart the message into wrapped chunks
-        $errorMessages = explode(PHP_EOL, wordwrap($errorMessage, 70, PHP_EOL, false));
 
         $text = 'An Error Has Occurred';
         $this->_response->appendContent($text, ['color' => ['hiWhite', 'bgRed'], 'aligncenter' => true]);
@@ -198,10 +197,13 @@ class Zend_Tool_Framework_Client_Console_HelpSystem
         }
 
         // get the metadata's for the things to display
+        /** @var Zend_Tool_Framework_Metadata_Tool[] $displayProviderMetadatas */
         $displayProviderMetadatas = $manifest->getMetadatas($providerMetadatasSearch);
+        /** @var Zend_Tool_Framework_Metadata_Tool[] $displayActionMetadatas */
         $displayActionMetadatas = $manifest->getMetadatas($actionMetadatasSearch);
 
         // create index of actionNames
+        $displayActionNames = [];
         for ($i = 0; $i < count($displayActionMetadatas); $i++) {
             $displayActionNames[] = $displayActionMetadatas[$i]->getActionName();
         }
@@ -224,6 +226,7 @@ class Zend_Tool_Framework_Client_Console_HelpSystem
                     $actionMetadata = $displayActionMetadatas[$foundActionIndex];
                 }
 
+                /** @var Zend_Tool_Framework_Metadata_Tool $specialtyMetadata */
                 $specialtyMetadata = $manifest->getMetadata([
                     'type'          => 'Tool',
                     'name'          => 'specialtyName',
@@ -233,6 +236,7 @@ class Zend_Tool_Framework_Client_Console_HelpSystem
                     ]);
 
                 // lets do the main _Global action first
+                /** @var Zend_Tool_Framework_Metadata_Tool $actionableGlobalLongParamMetadata */
                 $actionableGlobalLongParamMetadata = $manifest->getMetadata([
                     'type'          => 'Tool',
                     'name'          => 'actionableMethodLongParams',
@@ -242,6 +246,7 @@ class Zend_Tool_Framework_Client_Console_HelpSystem
                     'clientName'    => 'console'
                     ]);
 
+                /** @var Zend_Tool_Framework_Metadata_Tool[] $actionableGlobalMetadatas */
                 $actionableGlobalMetadatas = $manifest->getMetadatas([
                     'type'          => 'Tool',
                     'name'          => 'actionableMethodLongParams',
@@ -280,6 +285,7 @@ class Zend_Tool_Framework_Client_Console_HelpSystem
                             continue;
                         }
 
+                        /** @var Zend_Tool_Framework_Metadata_Tool $specialtyMetadata */
                         $specialtyMetadata = $manifest->getMetadata([
                             'type'          => 'Tool',
                             'name'          => 'specialtyName',
@@ -288,6 +294,7 @@ class Zend_Tool_Framework_Client_Console_HelpSystem
                             'clientName'    => 'console'
                             ]);
 
+                        /** @var Zend_Tool_Framework_Metadata_Tool $actionableSpecialtyLongMetadata */
                         $actionableSpecialtyLongMetadata = $manifest->getMetadata([
                             'type'          => 'Tool',
                             'name'          => 'actionableMethodLongParams',
@@ -305,7 +312,6 @@ class Zend_Tool_Framework_Client_Console_HelpSystem
                 }
 
                 // reset the special flag for single provider action with specialty
-                $isSingleSpecialProviderAction = false;
 
                 if (!$includeAllSpecialties && count($actionableGlobalMetadatas) > 1) {
                     $this->_response->appendContent('    Note: There are specialties, use ', ['color' => 'yellow', 'separator' => false]);

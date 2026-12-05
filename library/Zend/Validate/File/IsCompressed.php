@@ -37,9 +37,9 @@ class Zend_Validate_File_IsCompressed extends Zend_Validate_File_MimeType
     /**
      * @const string Error constants
      */
-    const FALSE_TYPE   = 'fileIsCompressedFalseType';
-    const NOT_DETECTED = 'fileIsCompressedNotDetected';
-    const NOT_READABLE = 'fileIsCompressedNotReadable';
+    public const FALSE_TYPE   = 'fileIsCompressedFalseType';
+    public const NOT_DETECTED = 'fileIsCompressedNotDetected';
+    public const NOT_READABLE = 'fileIsCompressedNotReadable';
 
     /**
      * @var array Error message templates
@@ -61,7 +61,6 @@ class Zend_Validate_File_IsCompressed extends Zend_Validate_File_MimeType
             $mimetype = $mimetype->toArray();
         }
 
-        $temp    = [];
         // http://de.wikipedia.org/wiki/Liste_von_Dateiendungen
             $default = [
             'application/arj',
@@ -124,7 +123,7 @@ class Zend_Validate_File_IsCompressed extends Zend_Validate_File_MimeType
      * Throws an error of the given type
      * Duplicates parent method due to OOP Problem with late static binding in PHP 5.2
      *
-     * @param  string $file
+     * @param  string|array $file
      * @param  string $errorType
      * @return false
      */

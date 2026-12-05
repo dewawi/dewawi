@@ -37,7 +37,7 @@ class Zend_Filter_Compress_Bz2 extends Zend_Filter_Compress_CompressAbstract
     /**
      * Compression Options
      * array(
-     *     'blocksize' => Blocksize to use from 0-9
+     *     'blocksize' => Blocksize to use from 1-9
      *     'archive'   => Archive to use
      * )
      *
@@ -75,14 +75,14 @@ class Zend_Filter_Compress_Bz2 extends Zend_Filter_Compress_CompressAbstract
     /**
      * Sets a new blocksize
      *
-     * @param integer $level
+     * @param integer $blocksize
      * @return Zend_Filter_Compress_Bz2
      */
     public function setBlocksize($blocksize)
     {
-        if (($blocksize < 0) || ($blocksize > 9)) {
+        if (($blocksize < 1) || ($blocksize > 9)) {
             require_once 'Zend/Filter/Exception.php';
-            throw new Zend_Filter_Exception('Blocksize must be between 0 and 9');
+            throw new Zend_Filter_Exception('Blocksize must be between 1 and 9');
         }
 
         $this->_options['blocksize'] = (int) $blocksize;
@@ -151,8 +151,7 @@ class Zend_Filter_Compress_Bz2 extends Zend_Filter_Compress_CompressAbstract
     public function decompress($content)
     {
         $archive = $this->getArchive();
-        // check $content for NULL bytes or else file_exists will error out
-        if (strpos((string) $content, '/\0/') === false && @file_exists($content)) {
+        if ($this->_isExistingFile($content)) {
             $archive = $content;
         }
 

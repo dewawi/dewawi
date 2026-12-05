@@ -44,56 +44,57 @@ require_once 'Zend/Db/Expr.php';
 class Zend_Db_Select
 {
 
-    const DISTINCT       = 'distinct';
-    const COLUMNS        = 'columns';
-    const FROM           = 'from';
-    const UNION          = 'union';
-    const WHERE          = 'where';
-    const GROUP          = 'group';
-    const HAVING         = 'having';
-    const ORDER          = 'order';
-    const LIMIT_COUNT    = 'limitcount';
-    const LIMIT_OFFSET   = 'limitoffset';
-    const FOR_UPDATE     = 'forupdate';
-    const FOR_UPDATE_MODE = 'forupdatemode';
+    public const DISTINCT       = 'distinct';
+    public const COLUMNS        = 'columns';
+    public const FROM           = 'from';
+    public const UNION          = 'union';
+    public const WHERE          = 'where';
+    public const GROUP          = 'group';
+    public const HAVING         = 'having';
+    public const ORDER          = 'order';
+    public const LIMIT_COUNT    = 'limitcount';
+    public const LIMIT_OFFSET   = 'limitoffset';
+    public const FOR_UPDATE     = 'forupdate';
+    public const FOR_UPDATE_MODE = 'forupdatemode';
 
     // FOR_UPDATE MODES
-    CONST FU_MODE_NOWAIT = 'nowait';
-    CONST FU_MODE_SKIP   = 'skiplocked';
+    public CONST FU_MODE_NOWAIT = 'nowait';
+    public CONST FU_MODE_SKIP   = 'skiplocked';
 
-    const INNER_JOIN     = 'inner join';
-    const LEFT_JOIN      = 'left join';
-    const RIGHT_JOIN     = 'right join';
-    const FULL_JOIN      = 'full join';
-    const CROSS_JOIN     = 'cross join';
-    const NATURAL_JOIN   = 'natural join';
+    public const INNER_JOIN     = 'inner join';
+    public const LEFT_JOIN      = 'left join';
+    public const RIGHT_JOIN     = 'right join';
+    public const FULL_JOIN      = 'full join';
+    public const CROSS_JOIN     = 'cross join';
+    public const NATURAL_JOIN   = 'natural join';
+    public const STRAIGHT_JOIN  = 'straight_join';
 
-    const SQL_WILDCARD   = '*';
-    const SQL_SELECT     = 'SELECT';
-    const SQL_UNION      = 'UNION';
-    const SQL_UNION_ALL  = 'UNION ALL';
-    const SQL_FROM       = 'FROM';
-    const SQL_WHERE      = 'WHERE';
-    const SQL_DISTINCT   = 'DISTINCT';
-    const SQL_GROUP_BY   = 'GROUP BY';
-    const SQL_ORDER_BY   = 'ORDER BY';
-    const SQL_HAVING     = 'HAVING';
-    const SQL_FOR_UPDATE = 'FOR UPDATE';
-    const SQL_FU_NOWAIT  = 'NOWAIT';
-    const SQL_FU_SKIP    = 'SKIP LOCKED';
-    const SQL_AND        = 'AND';
-    const SQL_AS         = 'AS';
-    const SQL_OR         = 'OR';
-    const SQL_ON         = 'ON';
-    const SQL_ASC        = 'ASC';
-    const SQL_DESC       = 'DESC';
+    public const SQL_WILDCARD   = '*';
+    public const SQL_SELECT     = 'SELECT';
+    public const SQL_UNION      = 'UNION';
+    public const SQL_UNION_ALL  = 'UNION ALL';
+    public const SQL_FROM       = 'FROM';
+    public const SQL_WHERE      = 'WHERE';
+    public const SQL_DISTINCT   = 'DISTINCT';
+    public const SQL_GROUP_BY   = 'GROUP BY';
+    public const SQL_ORDER_BY   = 'ORDER BY';
+    public const SQL_HAVING     = 'HAVING';
+    public const SQL_FOR_UPDATE = 'FOR UPDATE';
+    public const SQL_FU_NOWAIT  = 'NOWAIT';
+    public const SQL_FU_SKIP    = 'SKIP LOCKED';
+    public const SQL_AND        = 'AND';
+    public const SQL_AS         = 'AS';
+    public const SQL_OR         = 'OR';
+    public const SQL_ON         = 'ON';
+    public const SQL_ASC        = 'ASC';
+    public const SQL_DESC       = 'DESC';
 
-    const REGEX_COLUMN_EXPR       = '/^([\w]*\s*\(([^\(\)]|(?1))*\))$/';
-    const REGEX_COLUMN_EXPR_ORDER = '/^([\w]+\s*\(([^\(\)]|(?1))*\))$/';
-    const REGEX_COLUMN_EXPR_GROUP = '/^([\w]+\s*\(([^\(\)]|(?1))*\))$/';
+    public const REGEX_COLUMN_EXPR       = '/^([\w]*\s*\(([^\(\)]|(?1))*\))$/';
+    public const REGEX_COLUMN_EXPR_ORDER = '/^([\w]+\s*\(([^\(\)]|(?1))*\))$/';
+    public const REGEX_COLUMN_EXPR_GROUP = '/^([\w]+\s*\(([^\(\)]|(?1))*\))$/';
 
     // @see http://stackoverflow.com/a/13823184/2028814
-    const REGEX_SQL_COMMENTS      = '@
+    public const REGEX_SQL_COMMENTS      = '@
     (([\'"]).*?[^\\\]\2) # $1 : Skip single & double quoted expressions
     |(                   # $3 : Match comments
         (?:\#|--).*?$    # - Single line comments
@@ -157,6 +158,7 @@ class Zend_Db_Select
         self::FULL_JOIN,
         self::CROSS_JOIN,
         self::NATURAL_JOIN,
+        self::STRAIGHT_JOIN,
     ];
 
     /**
@@ -183,6 +185,40 @@ class Zend_Db_Select
      * @var array
      */
     protected $_tableCols = [];
+
+    /**
+     * A regular expression used to match column expressions.
+     * Initialized with the constant REGEX_COLUMN_EXPR.
+     *
+     * @var string
+     */
+    protected $_regexColumnExpr = self::REGEX_COLUMN_EXPR;
+
+    /**
+     * A regular expression that detects strings that look like SQL function
+     * calls in order(), see setStringExpressionsAllowed().
+     * Initialized with the constant REGEX_COLUMN_EXPR_ORDER.
+     *
+     * @var string
+     */
+    protected $_regexColumnExprOrder = self::REGEX_COLUMN_EXPR_ORDER;
+
+    /**
+     * A regular expression that detects strings that look like SQL function
+     * calls in group(), see setStringExpressionsAllowed().
+     * Initialized with the constant REGEX_COLUMN_EXPR_GROUP.
+     *
+     * @var string
+     */
+    protected $_regexColumnExprGroup = self::REGEX_COLUMN_EXPR_GROUP;
+
+    /**
+     * Whether order() and group() convert strings that look like SQL function
+     * calls into SQL expressions, see setStringExpressionsAllowed().
+     *
+     * @var bool
+     */
+    protected static $_stringExpressionsAllowed = false;
 
     /**
      * Class constructor
@@ -216,6 +252,36 @@ class Zend_Db_Select
         $this->_bind = $bind;
 
         return $this;
+    }
+
+    /**
+     * Set the $regexColumnExpr variable
+     *
+     * @param string $regexColumnExpr
+     * @return void
+     */
+    public function setRegexColumnExpr($regexColumnExpr): void {
+        $this->_regexColumnExpr = $regexColumnExpr;
+    }
+
+    /**
+     * Set the $regexColumnExprOrder variable
+     *
+     * @param string $regexColumnExprOrder
+     * @return void
+     */
+    public function setRegexColumnExprOrder($regexColumnExprOrder): void {
+        $this->_regexColumnExprOrder = $regexColumnExprOrder;
+    }
+
+    /**
+     * Set the $regexColumnExprOrder variable
+     *
+     * @param string $regexColumnExprGroup
+     * @return void
+     */
+    public function setRegexColumnExprGroup($regexColumnExprGroup): void {
+        $this->_regexColumnExprGroup = $regexColumnExprGroup;
     }
 
     /**
@@ -276,7 +342,7 @@ class Zend_Db_Select
             $correlationName = current($correlationNameKeys);
         }
 
-        if (!array_key_exists($correlationName, $this->_parts[self::FROM])) {
+        if (!array_key_exists($correlationName ?? '', $this->_parts[self::FROM])) {
             /**
              * @see Zend_Db_Select_Exception
              */
@@ -355,7 +421,7 @@ class Zend_Db_Select
      * as described in the from() method.
      *
      * @param  array|string|Zend_Db_Expr $name The table name.
-     * @param  string $cond Join on this condition.
+     * @param  string|null $cond Join on this condition.
      * @param  array|string $cols The columns to select from the joined table.
      * @param  string $schema The database name to specify, if any.
      * @return $this This Zend_Db_Select object.
@@ -468,6 +534,30 @@ class Zend_Db_Select
     }
 
     /**
+     * Add a STRAIGHT_JOIN table and columns to the query
+     * In MySQL an STRAIGHT_JOIN scans and combines matching rows
+     * (if specified any condition) which are stored in associated tables
+     * otherwise it behaves like an INNER JOIN or JOIN of without any condition.
+     * STRAIGHT_JOIN is similar to JOIN,
+     * except that the left table is always read before the right table.
+     * This can be used for those (few) cases for which the join optimizer
+     * puts the tables in the wrong order.
+     *
+     * The $name and $cols parameters follow the same logic
+     * as described in the from() method.
+     *
+     * @param  array|string|Zend_Db_Expr $name The table name.
+     * @param  string $cond Join on this condition.
+     * @param  array|string $cols The columns to select from the joined table.
+     * @param  string $schema The database name to specify, if any.
+     * @return $this This Zend_Db_Select object.
+     */
+    public function joinStraight($name, $cond, $cols = self::SQL_WILDCARD, $schema = null)
+    {
+        return $this->_join(self::STRAIGHT_JOIN, $name, $cond, $cols, $schema);
+    }
+
+    /**
      * Adds a WHERE condition to the query by AND.
      *
      * If a value is passed as the second param, it will be quoted
@@ -528,8 +618,14 @@ class Zend_Db_Select
     /**
      * Adds grouping to the query.
      *
-     * @param  array|string $spec The column(s) to group by.
+     * Strings are treated as column identifiers and quoted. To group by
+     * an SQL expression, pass a Zend_Db_Expr object. A string that looks like a
+     * function call, e.g. 'ABS(col)', is rejected with an exception, unless
+     * setStringExpressionsAllowed() is on.
+     *
+     * @param  array|string|Zend_Db_Expr $spec The column(s) to group by.
      * @return $this This Zend_Db_Select object.
+     * @throws Zend_Db_Select_Exception If a string looks like an SQL function call.
      */
     public function group($spec)
     {
@@ -538,10 +634,8 @@ class Zend_Db_Select
         }
 
         foreach ($spec as $val) {
-            // Remove comments from SQL statement
-            $noComments = preg_replace(self::REGEX_SQL_COMMENTS, '$1', (string) $val);
-            if (preg_match(self::REGEX_COLUMN_EXPR_GROUP, $noComments)) {
-                $val = new Zend_Db_Expr($val);
+            if (!$val instanceof Zend_Db_Expr) {
+                $val = $this->_stringExpression($val, $this->_regexColumnExprGroup, 'group');
             }
             $this->_parts[self::GROUP][] = $val;
         }
@@ -606,8 +700,15 @@ class Zend_Db_Select
     /**
      * Adds a row order to the query.
      *
+     * Strings are treated as column identifiers (with an optional
+     * ASC/DESC suffix) and quoted. To order by an SQL expression, pass a
+     * Zend_Db_Expr object. A string that looks like a function call, e.g.
+     * 'RAND()', is rejected with an exception, unless
+     * setStringExpressionsAllowed() is on.
+     *
      * @param mixed $spec The column(s) and direction to order by.
      * @return $this This Zend_Db_Select object.
+     * @throws Zend_Db_Select_Exception If a string looks like an SQL function call.
      */
     public function order($spec)
     {
@@ -632,16 +733,75 @@ class Zend_Db_Select
                     $val = trim($matches[1]);
                     $direction = $matches[2];
                 }
-                // Remove comments from SQL statement
-                $noComments = preg_replace(self::REGEX_SQL_COMMENTS, '$1', (string) $val);
-                if (preg_match(self::REGEX_COLUMN_EXPR_ORDER, $noComments)) {
-                    $val = new Zend_Db_Expr($val);
-                }
+                $val = $this->_stringExpression($val, $this->_regexColumnExprOrder, 'order');
                 $this->_parts[self::ORDER][] = [$val, $direction];
             }
         }
 
         return $this;
+    }
+
+    /**
+     * Switches the conversion of strings that look like SQL function calls
+     * into SQL expressions in order() and group() on or off.
+     *
+     * It is off by default: order() and group() often receive request data
+     * (a sort column), and a converted string is embedded in the query as it
+     * is, which allows SQL injection. Switch it on only for an application
+     * that passes no user input to these methods, until its calls use
+     * Zend_Db_Expr.
+     *
+     * @param  bool $allowed
+     * @return void
+     */
+    public static function setStringExpressionsAllowed($allowed = true)
+    {
+        self::$_stringExpressionsAllowed = (bool) $allowed;
+    }
+
+    /**
+     * Whether order() and group() convert strings that look like SQL function
+     * calls into SQL expressions.
+     *
+     * @return bool
+     */
+    public static function getStringExpressionsAllowed()
+    {
+        return self::$_stringExpressionsAllowed;
+    }
+
+    /**
+     * Handles a string passed to order() or group() that looks like an SQL
+     * function call.
+     *
+     * Any other string is returned unchanged and gets quoted as an identifier.
+     * A function call would be quoted as the name of a column that does not
+     * exist, so it throws instead; with setStringExpressionsAllowed() on, it
+     * is returned as a Zend_Db_Expr.
+     *
+     * @param  mixed  $spec   The value passed to order() or group().
+     * @param  string $regex  The function-call detection pattern.
+     * @param  string $method The calling method name, for the message.
+     * @return mixed
+     * @throws Zend_Db_Select_Exception
+     */
+    protected function _stringExpression($spec, $regex, $method)
+    {
+        $noComments = (string) preg_replace(self::REGEX_SQL_COMMENTS, '$1', (string) $spec);
+        if (!preg_match($regex, $noComments)) {
+            return $spec;
+        }
+
+        if (self::$_stringExpressionsAllowed) {
+            return new Zend_Db_Expr($spec);
+        }
+
+        require_once 'Zend/Db/Select/Exception.php';
+        throw new Zend_Db_Select_Exception(
+            "Zend_Db_Select::$method() does not convert strings that look like SQL function calls"
+            . ' into expressions; pass a Zend_Db_Expr object to use an SQL expression'
+            . ' (see Zend_Db_Select::setStringExpressionsAllowed())'
+        );
     }
 
     /**
@@ -713,7 +873,7 @@ class Zend_Db_Select
      *
      * @param integer $fetchMode OPTIONAL
      * @param  mixed  $bind An array of data to bind to the placeholders.
-     * @return Zend_Db_Statement
+     * @return Zend_Db_Statement_Interface
      */
     public function query($fetchMode = null, $bind = [])
     {
@@ -783,7 +943,7 @@ class Zend_Db_Select
      *
      * @param  null|string $type Type of join; inner, left, and null are currently supported
      * @param  array|string|Zend_Db_Expr $name Table name
-     * @param  string $cond Join on this condition
+     * @param  string|null $cond Join on this condition
      * @param  array|string $cols The columns to select from the joined table
      * @param  string $schema The database name to specify, if any.
      * @return $this This Zend_Db_Select object
@@ -954,7 +1114,7 @@ class Zend_Db_Select
     /**
      * Adds to the internal table-to-column mapping array.
      *
-     * @param  string $tbl The table/join the columns come from.
+     * @param  string $correlationName The table/join the columns come from.
      * @param  array|string $cols The list of columns; preferably as
      * an array, but possibly as a string containing one column.
      * @param  bool|string $afterCorrelationName True if it should be prepended, a correlation name if it should be inserted
@@ -978,11 +1138,12 @@ class Zend_Db_Select
                 // Check for a column matching "<column> AS <alias>" and extract the alias name
                 $col = trim(str_replace("\n", ' ', $col));
                 if (preg_match('/^(.+)\s+' . self::SQL_AS . '\s+(.+)$/i', $col, $m)) {
-                    $col = $m[1];
+                    // whitespace before AS would keep an expression from being recognized as one
+                    $col = rtrim($m[1]);
                     $alias = $m[2];
                 }
                 // Check for columns that look like functions and convert to Zend_Db_Expr
-                if (preg_match(self::REGEX_COLUMN_EXPR, (string) $col)) {
+                if (preg_match($this->_regexColumnExpr, (string) $col)) {
                     $col = new Zend_Db_Expr($col);
                 } elseif (preg_match('/(.+)\.(.+)/', $col, $m)) {
                     $currentCorrelationName = $m[1];
@@ -1029,7 +1190,7 @@ class Zend_Db_Select
      *
      * @param string   $condition
      * @param mixed    $value  optional
-     * @param string   $type   optional
+     * @param string|int|null   $type   optional
      * @param boolean  $bool  true = AND, false = OR
      * @return string  clause
      */
@@ -1199,7 +1360,14 @@ class Zend_Db_Select
             foreach ($this->_parts[self::UNION] as $cnt => $union) {
                 list($target, $type) = $union;
                 if ($target instanceof Zend_Db_Select) {
+                    $wrap = $target->getPart(self::ORDER)
+                        || $target->getPart(self::LIMIT_COUNT) !== null
+                        || $target->getPart(self::LIMIT_OFFSET) !== null;
                     $target = $target->assemble();
+                    if ($wrap) {
+                        // ORDER BY and LIMIT of a part apply to the whole union unless the part is parenthesized
+                        $target = '(' . $target . ')';
+                    }
                 }
                 $sql .= $target;
                 if ($cnt < $parts - 1) {

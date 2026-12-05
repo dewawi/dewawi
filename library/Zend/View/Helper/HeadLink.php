@@ -90,7 +90,7 @@ class Zend_View_Helper_HeadLink extends Zend_View_Helper_Placeholder_Container_S
      *
      * @return Zend_View_Helper_HeadLink
      */
-    public function headLink(array $attributes = null, $placement = Zend_View_Helper_Placeholder_Container_Abstract::APPEND)
+    public function headLink(?array $attributes = null, $placement = Zend_View_Helper_Placeholder_Container_Abstract::APPEND)
     {
         if (null !== $attributes) {
             $item = $this->createData($attributes);
@@ -143,7 +143,7 @@ class Zend_View_Helper_HeadLink extends Zend_View_Helper_Placeholder_Container_S
      *
      * @param mixed $method
      * @param mixed $args
-     * @return void
+     * @return mixed
      */
     public function __call($method, $args)
     {
@@ -213,7 +213,7 @@ class Zend_View_Helper_HeadLink extends Zend_View_Helper_Placeholder_Container_S
     /**
      * append()
      *
-     * @param  array $value
+     * @param  array|stdClass $value
      * @return void
      */
     public function append($value)
@@ -225,14 +225,14 @@ class Zend_View_Helper_HeadLink extends Zend_View_Helper_Placeholder_Container_S
             throw $e;
         }
 
-        return $this->getContainer()->append($value);
+        $this->getContainer()->append($value);
     }
 
     /**
      * offsetSet()
      *
      * @param  string|int $index
-     * @param  array $value
+     * @param  array|stdClass $value
      * @return void
      */
     #[\ReturnTypeWillChange]
@@ -245,13 +245,13 @@ class Zend_View_Helper_HeadLink extends Zend_View_Helper_Placeholder_Container_S
             throw $e;
         }
 
-        return $this->getContainer()->offsetSet($index, $value);
+        $this->getContainer()->offsetSet($index, $value);
     }
 
     /**
      * prepend()
      *
-     * @param  array $value
+     * @param  array|stdClass $value
      * @return void
      */
     public function prepend($value)
@@ -263,13 +263,13 @@ class Zend_View_Helper_HeadLink extends Zend_View_Helper_Placeholder_Container_S
             throw $e;
         }
 
-        return $this->getContainer()->prepend($value);
+        $this->getContainer()->prepend($value);
     }
 
     /**
      * set()
      *
-     * @param  array $value
+     * @param  array|stdClass $value
      * @return void
      */
     public function set($value)
@@ -281,7 +281,7 @@ class Zend_View_Helper_HeadLink extends Zend_View_Helper_Placeholder_Container_S
             throw $e;
         }
 
-        return $this->getContainer()->set($value);
+        $this->getContainer()->set($value);
     }
 
 

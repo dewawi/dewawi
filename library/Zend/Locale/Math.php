@@ -87,7 +87,7 @@ class Zend_Locale_Math
         }
 
         $digitsBeforeDot = $length - ($decPos + 1);
-        if ($precision >= ($length - ($decPos + 1))) {
+        if ($precision >= $digitsBeforeDot) {
             return $op1;
         }
 
@@ -168,7 +168,7 @@ class Zend_Locale_Math
      * Normalizes an input to standard english notation
      * Fixes a problem of BCMath with setLocale which is PHP related
      *
-     * @param   integer  $value  Value to normalize
+     * @param   integer|float|string  $value  Value to normalize
      * @return  string           Normalized string without BCMath problems
      */
     public static function normalize($value)
@@ -209,9 +209,9 @@ class Zend_Locale_Math
      * Changes exponential numbers to plain string numbers
      * Fixes a problem of BCMath with numbers containing exponents
      *
-     * @param integer $value Value to erase the exponent
+     * @param integer|string $value Value to erase the exponent
      * @param integer $scale (Optional) Scale to use
-     * @return string
+     * @return string|int
      */
     public static function exponent($value, $scale = null)
     {
@@ -325,7 +325,7 @@ class Zend_Locale_Math
      *
      * @param  string  $op1
      * @param  integer $scale
-     * @return string
+     * @return string|null
      */
     public static function Sqrt($op1, $scale = null)
     {
@@ -339,7 +339,7 @@ class Zend_Locale_Math
      *
      * @param  string  $op1
      * @param  string  $op2
-     * @return string
+     * @return string|null
      */
     public static function Mod($op1, $op2)
     {

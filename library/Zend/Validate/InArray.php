@@ -32,7 +32,7 @@ require_once 'Zend/Validate/Abstract.php';
  */
 class Zend_Validate_InArray extends Zend_Validate_Abstract
 {
-    const NOT_IN_ARRAY = 'notInArray';
+    public const NOT_IN_ARRAY = 'notInArray';
 
     /**
      * @var array
@@ -116,7 +116,7 @@ class Zend_Validate_InArray extends Zend_Validate_Abstract
     /**
      * Sets the haystack option
      *
-     * @param  mixed $haystack
+     * @param  array $haystack
      * @return $this
      */
     public function setHaystack(array $haystack)
@@ -143,7 +143,7 @@ class Zend_Validate_InArray extends Zend_Validate_Abstract
      */
     public function setStrict($strict)
     {
-        $this->_strict = (boolean) $strict;
+        $this->_strict = (bool) $strict;
         return $this;
     }
 
@@ -165,7 +165,7 @@ class Zend_Validate_InArray extends Zend_Validate_Abstract
      */
     public function setRecursive($recursive)
     {
-        $this->_recursive = (boolean) $recursive;
+        $this->_recursive = (bool) $recursive;
         return $this;
     }
 

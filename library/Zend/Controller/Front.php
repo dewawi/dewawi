@@ -242,6 +242,7 @@ class Zend_Controller_Front
      */
     public function setControllerDirectory($directory, $module = null)
     {
+        // @phpstan-ignore arguments.count (optional argument of the standard implementation, not part of the interface)
         $this->getDispatcher()->setControllerDirectory($directory, $module);
         return $this;
     }
@@ -259,6 +260,7 @@ class Zend_Controller_Front
      */
     public function getControllerDirectory($name = null)
     {
+        // @phpstan-ignore arguments.count (optional argument of the standard implementation, not part of the interface)
         return $this->getDispatcher()->getControllerDirectory($name);
     }
 
@@ -270,6 +272,7 @@ class Zend_Controller_Front
      */
     public function removeControllerDirectory($module)
     {
+        // @phpstan-ignore method.notFound (not part of the dispatcher interface; the dispatchers of the framework have it)
         return $this->getDispatcher()->removeControllerDirectory($module);
     }
 
@@ -369,6 +372,7 @@ class Zend_Controller_Front
     public function setDefaultControllerName($controller)
     {
         $dispatcher = $this->getDispatcher();
+        // @phpstan-ignore method.notFound (not part of the dispatcher interface; the dispatchers of the framework have it)
         $dispatcher->setDefaultControllerName($controller);
         return $this;
     }
@@ -392,6 +396,7 @@ class Zend_Controller_Front
     public function setDefaultAction($action)
     {
         $dispatcher = $this->getDispatcher();
+        // @phpstan-ignore method.notFound (not part of the dispatcher interface; the dispatchers of the framework have it)
         $dispatcher->setDefaultAction($action);
         return $this;
     }
@@ -415,6 +420,7 @@ class Zend_Controller_Front
     public function setDefaultModule($module)
     {
         $dispatcher = $this->getDispatcher();
+        // @phpstan-ignore method.notFound (not part of the dispatcher interface; the dispatchers of the framework have it)
         $dispatcher->setDefaultModule($module);
         return $this;
     }
@@ -559,7 +565,7 @@ class Zend_Controller_Front
     /**
      * Retrieve the currently set base URL
      *
-     * @return string
+     * @return string|null
      */
     public function getBaseUrl()
     {
@@ -832,7 +838,7 @@ class Zend_Controller_Front
      * @param Zend_Controller_Response_Abstract|null $response
      * @return void|Zend_Controller_Response_Abstract Returns response object if returnResponse() is true
      */
-    public function dispatch(Zend_Controller_Request_Abstract $request = null, Zend_Controller_Response_Abstract $response = null)
+    public function dispatch(?Zend_Controller_Request_Abstract $request = null, ?Zend_Controller_Response_Abstract $response = null)
     {
         if (!$this->getParam('noErrorHandler') && !$this->_plugins->hasPlugin('Zend_Controller_Plugin_ErrorHandler')) {
             // Register with stack index of 100
@@ -850,7 +856,7 @@ class Zend_Controller_Front
          */
         if ($request !== null) {
             $this->setRequest($request);
-        } elseif ((null === $request) && (null === ($request = $this->getRequest()))) {
+        } elseif (null === ($request = $this->getRequest())) {
             require_once 'Zend/Controller/Request/Http.php';
             $request = new Zend_Controller_Request_Http();
             $this->setRequest($request);

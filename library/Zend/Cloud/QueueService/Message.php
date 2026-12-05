@@ -25,6 +25,7 @@
  * @subpackage QueueService
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: the Simple Cloud API is not developed any further; use the SDK of the cloud provider
  */
 class Zend_Cloud_QueueService_Message
 {
@@ -35,7 +36,7 @@ class Zend_Cloud_QueueService_Message
      * @param string $body Message text
      * @param string $message Original message
      */
-    function __construct($body, $message)
+    public function __construct($body, $message)
     {
         $this->_body = $body;
         $this->_clientMessage = $message;

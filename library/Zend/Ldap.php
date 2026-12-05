@@ -28,14 +28,14 @@
  */
 class Zend_Ldap
 {
-    const SEARCH_SCOPE_SUB  = 1;
-    const SEARCH_SCOPE_ONE  = 2;
-    const SEARCH_SCOPE_BASE = 3;
+    public const SEARCH_SCOPE_SUB  = 1;
+    public const SEARCH_SCOPE_ONE  = 2;
+    public const SEARCH_SCOPE_BASE = 3;
 
-    const ACCTNAME_FORM_DN        = 1;
-    const ACCTNAME_FORM_USERNAME  = 2;
-    const ACCTNAME_FORM_BACKSLASH = 3;
-    const ACCTNAME_FORM_PRINCIPAL = 4;
+    public const ACCTNAME_FORM_DN        = 1;
+    public const ACCTNAME_FORM_USERNAME  = 2;
+    public const ACCTNAME_FORM_BACKSLASH = 3;
+    public const ACCTNAME_FORM_PRINCIPAL = 4;
 
     /**
      * String used with ldap_connect for error handling purposes.
@@ -54,7 +54,7 @@ class Zend_Ldap
     /**
      * The raw LDAP extension resource.
      *
-     * @var resource
+     * @var resource|null
      */
     protected $_resource = null;
 
@@ -70,14 +70,14 @@ class Zend_Ldap
     /**
      * Caches the RootDSE
      *
-     * @var Zend_Ldap_Node
+     * @var Zend_Ldap_Node_RootDse|null
      */
     protected $_rootDse = null;
 
     /**
      * Caches the schema
      *
-     * @var Zend_Ldap_Node
+     * @var Zend_Ldap_Node_Schema|null
      */
     protected $_schema = null;
 
@@ -103,7 +103,7 @@ class Zend_Ldap
      * @return boolean True if the DN was successfully parsed or false if the string is
      * not a valid DN.
      */
-    public static function explodeDn($dn, array &$keys = null, array &$vals = null)
+    public static function explodeDn($dn, ?array &$keys = null, ?array &$vals = null)
     {
         /**
          * @see Zend_Ldap_Dn
@@ -188,7 +188,7 @@ class Zend_Ldap
      * @param  array $errorMessages
      * @return string
      */
-    public function getLastError(&$errorCode = null, array &$errorMessages = null)
+    public function getLastError(&$errorCode = null, ?array &$errorMessages = null)
     {
         $errorCode = $this->getLastErrorCode();
         $errorMessages = [];
@@ -215,8 +215,6 @@ class Zend_Ldap
         $message = '';
         if ($errorCode > 0) {
             $message = '0x' . dechex($errorCode) . ' ';
-        } else {
-            $message = '';
         }
         if (count($errorMessages) > 0) {
             $message .= '(' . implode('; ', $errorMessages) . ')';
@@ -502,8 +500,8 @@ class Zend_Ldap
 
     /**
      * @param string $name  The name to split
-     * @param string $dname The resulting domain name (this is an out parameter)
-     * @param string $aname The resulting account name (this is an out parameter)
+     * @param string|null $dname The resulting domain name (this is an out parameter)
+     * @param string|null $aname The resulting account name (this is an out parameter)
      * @return void
      */
     protected function _splitName($name, &$dname, &$aname)
@@ -574,7 +572,7 @@ class Zend_Ldap
 
     /**
      * @param  string $acctname The name to canonicalize
-     * @param  int    $type     The desired form of canonicalization
+     * @param  int    $form     The desired form of canonicalization
      * @return string The canonicalized name in the desired form
      * @throws Zend_Ldap_Exception
      */
@@ -649,7 +647,7 @@ class Zend_Ldap
      * @return array An array of the attributes representing the account
      * @throws Zend_Ldap_Exception
      */
-    protected function _getAccount($acctname, array $attrs = null)
+    protected function _getAccount($acctname, ?array $attrs = null)
     {
         $baseDn = $this->getBaseDn();
         if (!$baseDn) {
@@ -730,6 +728,7 @@ class Zend_Ldap
             return is_resource($resource);
         }
 
+        // @phpstan-ignore class.notFound (PHP 8.1+)
         return $resource instanceof \LDAP\Connection;
     }
 
@@ -804,10 +803,17 @@ class Zend_Ldap
             $port = ($useSsl) ? 636 : 389;
         }
 
-        /* Only OpenLDAP 2.2 + supports URLs so if SSL is not requested, just
-         * use the old form.
-         */
-        $resource = ($useUri) ? @ldap_connect($this->_connectString) : @ldap_connect($host, $port);
+        // ldap_connect() takes an LDAP URI, the host and port form is deprecated since PHP 8.3
+        if ($useUri) {
+            $uri = $this->_connectString;
+        } else {
+            $uris = [];
+            foreach (preg_split('/\s+/', trim($host)) as $hostName) {
+                $uris[] = 'ldap://' . $hostName . (preg_match('/:\d+$/', $hostName) ? '' : ':' . $port);
+            }
+            $uri = implode(' ', $uris);
+        }
+        $resource = @ldap_connect($uri);
 
         if ($this->isConnection($resource) === true) {
             $this->_resource = $resource;
@@ -1171,7 +1177,7 @@ class Zend_Ldap
      * @param  string|Zend_Ldap_Dn $dn
      * @param  array               $attributes
      * @param  boolean             $throwOnNotFound
-     * @return array
+     * @return array|null
      * @throws Zend_Ldap_Exception
      */
     public function getEntry($dn, array $attributes = [], $throwOnNotFound = false)
@@ -1588,7 +1594,7 @@ class Zend_Ldap
      */
     public function getBaseNode()
     {
-        return $this->getNode($this->getBaseDn(), $this);
+        return $this->getNode($this->getBaseDn());
     }
 
     /**

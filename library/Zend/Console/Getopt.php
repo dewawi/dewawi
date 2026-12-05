@@ -132,18 +132,18 @@ class Zend_Console_Getopt
      * modeGnu is for traditional 'ab:c:' style getopt format.
      * modeZend is for a more structured format.
      */
-    const MODE_ZEND                         = 'zend';
-    const MODE_GNU                          = 'gnu';
+    public const MODE_ZEND                         = 'zend';
+    public const MODE_GNU                          = 'gnu';
 
     /**
      * Constant tokens for various symbols used in the mode_zend
      * rule format.
      */
-    const PARAM_REQUIRED                    = '=';
-    const PARAM_OPTIONAL                    = '-';
-    const TYPE_STRING                       = 's';
-    const TYPE_WORD                         = 'w';
-    const TYPE_INTEGER                      = 'i';
+    public const PARAM_REQUIRED                    = '=';
+    public const PARAM_OPTIONAL                    = '-';
+    public const TYPE_STRING                       = 's';
+    public const TYPE_WORD                         = 'w';
+    public const TYPE_INTEGER                      = 'i';
 
     /**
      * These are constants for optional behavior of this class.
@@ -153,10 +153,10 @@ class Zend_Console_Getopt
      * parseAll is true if all options on the command line should be parsed, regardless of
      * whether an argument appears before them.
      */
-    const CONFIG_RULEMODE                   = 'ruleMode';
-    const CONFIG_DASHDASH                   = 'dashDash';
-    const CONFIG_IGNORECASE                 = 'ignoreCase';
-    const CONFIG_PARSEALL                   = 'parseAll';
+    public const CONFIG_RULEMODE                   = 'ruleMode';
+    public const CONFIG_DASHDASH                   = 'dashDash';
+    public const CONFIG_IGNORECASE                 = 'ignoreCase';
+    public const CONFIG_PARSEALL                   = 'parseAll';
 
     /**
      * Defaults for getopt configuration are:
@@ -243,6 +243,7 @@ class Zend_Console_Getopt
     {
         if (!isset($_SERVER['argv'])) {
             require_once 'Zend/Console/Getopt/Exception.php';
+            // phpcs:ignore PHPCompatibility.IniDirectives.RemovedIniDirectives.register_argc_argvDeprecated -- reading the directive is not deprecated
             if (ini_get('register_argc_argv') == false) {
                 throw new Zend_Console_Getopt_Exception(
                     "argv is not available, because ini option 'register_argc_argv' is set Off"
@@ -260,9 +261,8 @@ class Zend_Console_Getopt
         if (!is_array($argv)) {
             $argv = array_slice($_SERVER['argv'], 1);
         }
-        if (isset($argv)) {
-            $this->addArguments((array)$argv);
-        }
+
+        $this->addArguments((array)$argv);
     }
 
     /**
@@ -518,7 +518,7 @@ class Zend_Console_Getopt
     public function toXml()
     {
         $this->parse();
-        $doc = new DomDocument('1.0', 'utf-8');
+        $doc = new DOMDocument('1.0', 'utf-8');
         $optionsNode = $doc->createElement('options');
         $doc->appendChild($optionsNode);
 
@@ -704,7 +704,7 @@ class Zend_Console_Getopt
     public function parse()
     {
         if ($this->_parsed === true) {
-            return;
+            return $this;
         }
         $argv = $this->_argv;
         $this->_options = [];
@@ -884,7 +884,7 @@ class Zend_Console_Getopt
     /**
      * Define legal options using the gnu-style format.
      *
-     * @param  string $rules
+     * @param  string|array $rules
      * @return void
      */
     protected function _addRulesModeGnu($rules)

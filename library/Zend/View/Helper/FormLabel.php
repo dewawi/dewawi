@@ -42,7 +42,7 @@ class Zend_View_Helper_FormLabel extends Zend_View_Helper_FormElement
      * @param  array $attribs Form element attributes (used to determine if disabled)
      * @return string The element XHTML.
      */
-    public function formLabel($name, $value = null, array $attribs = null)
+    public function formLabel($name, $value = null, ?array $attribs = null)
     {
         $info = $this->_getInfo($name, $value, $attribs);
         extract($info); // name, value, attribs, options, listsep, disable, escape
@@ -54,7 +54,7 @@ class Zend_View_Helper_FormLabel extends Zend_View_Helper_FormElement
         }
 
         $value = ($escape) ? $this->view->escape($value) : $value;
-        $for   = (empty($attribs['disableFor']) || !$attribs['disableFor'])
+        $for   = empty($attribs['disableFor'])
                ? ' for="' . $this->view->escape($id) . '"'
                : '';
         if (array_key_exists('disableFor', $attribs)) {

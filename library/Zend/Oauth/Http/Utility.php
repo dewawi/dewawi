@@ -45,7 +45,7 @@ class Zend_Oauth_Http_Utility
     public function assembleParams(
         $url,
         Zend_Oauth_Config_ConfigInterface $config,
-        array $serviceProviderParams = null
+        ?array $serviceProviderParams = null
     ) {
         $params = [
             'oauth_consumer_key'     => $config->getConsumerKey(),
@@ -144,7 +144,6 @@ class Zend_Oauth_Http_Utility
     public function sign(
         array $params, $signatureMethod, $consumerSecret, $tokenSecret = null, $method = null, $url = null
     ) {
-        $className = '';
         $hashAlgo  = null;
         $parts     = explode('-', $signatureMethod);
         if (count($parts) > 1) {
@@ -176,8 +175,8 @@ class Zend_Oauth_Http_Utility
         // periods and uses urldecode, not rawurldecode.
         $parts = explode('&', $query);
         foreach ($parts as $pair) {
-            $kv = explode('=', $pair);
-            $params[rawurldecode($kv[0])] = rawurldecode($kv[1]);
+            $kv = explode('=', $pair, 2);
+            $params[rawurldecode($kv[0])] = rawurldecode($kv[1] ?? '');
         }
         return $params;
     }
@@ -189,7 +188,7 @@ class Zend_Oauth_Http_Utility
      */
     public function generateNonce()
     {
-        return md5(uniqid(rand(), true));
+        return md5(uniqid((string) rand(), true));
     }
 
     /**
@@ -205,12 +204,12 @@ class Zend_Oauth_Http_Utility
     /**
      * urlencode a value
      *
-     * @param  string $value
+     * @param  string|null $value null is encoded as an empty string, e.g. a missing token secret
      * @return string
      */
     public static function urlEncode($value)
     {
-        $encoded = rawurlencode($value);
+        $encoded = rawurlencode((string) $value);
         $encoded = str_replace('%7E', '~', $encoded);
         return $encoded;
     }

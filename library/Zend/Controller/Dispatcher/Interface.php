@@ -129,7 +129,7 @@ interface Zend_Controller_Dispatcher_Interface
      * @param Zend_Controller_Response_Abstract|null $response
      * @return void
      */
-    public function setResponse(Zend_Controller_Response_Abstract $response = null);
+    public function setResponse(?Zend_Controller_Response_Abstract $response = null);
 
     /**
      * Retrieve the response object, if any
@@ -153,7 +153,7 @@ interface Zend_Controller_Dispatcher_Interface
      * Specify a string or an array; if an array is specified, all paths will be
      * added.
      *
-     * @param string|array $dir
+     * @param string|array $path
      * @return Zend_Controller_Dispatcher_Interface
      */
     public function setControllerDirectory($path);

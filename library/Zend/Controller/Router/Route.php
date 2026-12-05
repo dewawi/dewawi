@@ -171,7 +171,7 @@ class Zend_Controller_Router_Route extends Zend_Controller_Router_Route_Abstract
      * @param mixed|null     $locale
      */
     public function __construct(
-        $route, $defaults = [], $reqs = [], Zend_Translate $translator = null, $locale = null
+        $route, $defaults = [], $reqs = [], ?Zend_Translate $translator = null, $locale = null
     )
     {
         $route               = trim($route, $this->_urlDelimiter);
@@ -324,7 +324,7 @@ class Zend_Controller_Router_Route extends Zend_Controller_Router_Route_Abstract
         foreach ($this->_variables as $var) {
             if (!array_key_exists($var, $return)) {
                 return false;
-            } elseif ($return[$var] == '' || $return[$var] === null) {
+            } elseif ($return[$var] == '') {
                 // Empty variable? Replace with the default value.
                 $return[$var] = $this->_defaults[$var];
             }
@@ -488,7 +488,7 @@ class Zend_Controller_Router_Route extends Zend_Controller_Router_Route_Abstract
      * @param  Zend_Translate $translator
      * @return void
      */
-    public static function setDefaultTranslator(Zend_Translate $translator = null)
+    public static function setDefaultTranslator(?Zend_Translate $translator = null)
     {
         self::$_defaultTranslator = $translator;
     }
@@ -529,6 +529,7 @@ class Zend_Controller_Router_Route extends Zend_Controller_Router_Route_Abstract
                 return $translator;
             } else {
                 try {
+                    require_once 'Zend/Registry.php';
                     $translator = Zend_Registry::get('Zend_Translate');
                 } catch (Zend_Exception $e) {
                     $translator = null;
@@ -590,9 +591,10 @@ class Zend_Controller_Router_Route extends Zend_Controller_Router_Route_Abstract
                 return $locale;
             } else {
                 try {
+                    require_once 'Zend/Registry.php';
                     $locale = Zend_Registry::get('Zend_Locale');
                 } catch (Zend_Exception $e) {
-                    $locale = null;
+                    // no locale in the registry
                 }
 
                 if ($locale !== null) {

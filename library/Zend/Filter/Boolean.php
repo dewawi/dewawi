@@ -32,17 +32,17 @@ require_once 'Zend/Filter/Interface.php';
  */
 class Zend_Filter_Boolean implements Zend_Filter_Interface
 {
-    const BOOLEAN      = 1;
-    const INTEGER      = 2;
-    const FLOAT        = 4;
-    const STRING       = 8;
-    const ZERO         = 16;
-    const EMPTY_ARRAY  = 32;
-    const NULL         = 64;
-    const PHP          = 127;
-    const FALSE_STRING = 128;
-    const YES          = 256;
-    const ALL          = 511;
+    public const BOOLEAN      = 1;
+    public const INTEGER      = 2;
+    public const FLOAT        = 4;
+    public const STRING       = 8;
+    public const ZERO         = 16;
+    public const EMPTY_ARRAY  = 32;
+    public const NULL         = 64;
+    public const PHP          = 127;
+    public const FALSE_STRING = 128;
+    public const YES          = 256;
+    public const ALL          = 511;
 
     protected $_constants = [
         self::BOOLEAN      => 'boolean',
@@ -215,7 +215,7 @@ class Zend_Filter_Boolean implements Zend_Filter_Interface
     /**
      * Set the working mode
      *
-     * @param  boolean $locale When true this filter works like cast
+     * @param  boolean $casting When true this filter works like cast
      *                         When false it recognises only true and false
      *                         and all other values are returned as is
      * @throws Zend_Filter_Exception
@@ -223,7 +223,7 @@ class Zend_Filter_Boolean implements Zend_Filter_Interface
      */
     public function setCasting($casting = true)
     {
-        $this->_casting = (boolean) $casting;
+        $this->_casting = (bool) $casting;
         return $this;
     }
 
@@ -232,8 +232,8 @@ class Zend_Filter_Boolean implements Zend_Filter_Interface
      *
      * Returns a boolean representation of $value
      *
-     * @param  string $value
-     * @return string
+     * @param  mixed $value
+     * @return string|bool
      */
     public function filter($value)
     {
@@ -351,7 +351,7 @@ class Zend_Filter_Boolean implements Zend_Filter_Interface
      * @param  string $value
      * @param  boolean $yes
      * @param  array $locale
-     * @return boolean
+     * @return boolean|null
      */
     protected function _getLocalizedQuestion($value, $yes, $locale)
     {
@@ -371,5 +371,7 @@ class Zend_Filter_Boolean implements Zend_Filter_Interface
                 }
             }
         }
+
+        return null;
     }
 }

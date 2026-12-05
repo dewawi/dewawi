@@ -152,6 +152,7 @@ class Zend_Service_StrikeIron_Base
                     throw new Zend_Service_StrikeIron_Exception('Header must be instance of SoapHeader');
                 }
 
+                // @phpstan-ignore property.notFound (SoapHeader has the property at run time)
                 if ($header->name == 'LicenseInfo') {
                     $foundLicenseInfo = true;
                     break;
@@ -177,7 +178,7 @@ class Zend_Service_StrikeIron_Base
      *
      * @see    __call()
      * @param  string  $method  Method name called from PHP
-     * @param  mixed   $param   Parameters passed from PHP
+     * @param  mixed   $params   Parameters passed from PHP
      * @return array            [$method, $params] for SOAPClient->__soapCall()
      */
     protected function _transformCall($method, $params)

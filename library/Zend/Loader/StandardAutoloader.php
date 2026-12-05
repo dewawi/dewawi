@@ -34,12 +34,12 @@ require_once dirname(__FILE__) . '/SplAutoloader.php';
  */
 class Zend_Loader_StandardAutoloader implements Zend_Loader_SplAutoloader
 {
-    const NS_SEPARATOR     = '\\';
-    const PREFIX_SEPARATOR = '_';
-    const LOAD_NS          = 'namespaces';
-    const LOAD_PREFIX      = 'prefixes';
-    const ACT_AS_FALLBACK  = 'fallback_autoloader';
-    const AUTOREGISTER_ZF  = 'autoregister_zf';
+    public const NS_SEPARATOR     = '\\';
+    public const PREFIX_SEPARATOR = '_';
+    public const LOAD_NS          = 'namespaces';
+    public const LOAD_PREFIX      = 'prefixes';
+    public const ACT_AS_FALLBACK  = 'fallback_autoloader';
+    public const AUTOREGISTER_ZF  = 'autoregister_zf';
 
     /**
      * @var array Namespace/directory pairs to search; ZF library added by default
@@ -110,12 +110,12 @@ class Zend_Loader_StandardAutoloader implements Zend_Loader_SplAutoloader
                     }
                     break;
                 case self::LOAD_NS:
-                    if (is_array($pairs) || $pairs instanceof Traversable) {
+                    if (is_iterable($pairs)) {
                         $this->registerNamespaces($pairs);
                     }
                     break;
                 case self::LOAD_PREFIX:
-                    if (is_array($pairs) || $pairs instanceof Traversable) {
+                    if (is_iterable($pairs)) {
                         $this->registerPrefixes($pairs);
                     }
                     break;
@@ -221,7 +221,7 @@ class Zend_Loader_StandardAutoloader implements Zend_Loader_SplAutoloader
      * Defined by Autoloadable; autoload a class
      *
      * @param  string $class
-     * @return false|string
+     * @return false|string|null
      */
     public function autoload($class)
     {
@@ -301,7 +301,7 @@ class Zend_Loader_StandardAutoloader implements Zend_Loader_SplAutoloader
      *
      * @param  string $class
      * @param  string $type
-     * @return void
+     * @return mixed
      */
     protected function loadClass($class, $type)
     {
@@ -325,6 +325,7 @@ class Zend_Loader_StandardAutoloader implements Zend_Loader_SplAutoloader
             set_error_handler([$this, 'handleError'], E_WARNING);
             include $filename;
             restore_error_handler();
+            // @phpstan-ignore if.alwaysFalse (handleError() sets the flag when the include emits a warning)
             if ($this->error) {
                 return false;
             }

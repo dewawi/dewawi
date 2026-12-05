@@ -59,6 +59,7 @@ require_once 'Zend/Gdata/Extension/OpenSearchItemsPerPage.php';
  * @subpackage Gdata
  * @copyright  Copyright (c) 2005-2015 Zend Technologies USA Inc. (http://www.zend.com)
  * @license    http://framework.zend.com/license/new-bsd     New BSD License
+ * @deprecated Deprecated since 1.27.1 and will be removed in a future version: Google shut down the Google Data APIs it implements and the ClientLogin and AuthSub authentication
  */
 class Zend_Gdata_Feed extends Zend_Gdata_App_Feed
 {
@@ -189,7 +190,7 @@ class Zend_Gdata_Feed extends Zend_Gdata_App_Feed
      *        value of the totalResults property. Use null to unset.
      * @return $this
      */
-    function setTotalResults($value) {
+    public function setTotalResults($value) {
         $this->_totalResults = $value;
         return $this;
     }
@@ -200,7 +201,7 @@ class Zend_Gdata_Feed extends Zend_Gdata_App_Feed
      * @return Zend_Gdata_Extension_OpenSearchTotalResults|null The value of
      *         the totalResults property, or null if unset.
      */
-    function getTotalResults() {
+    public function getTotalResults() {
         return $this->_totalResults;
     }
 
@@ -211,7 +212,7 @@ class Zend_Gdata_Feed extends Zend_Gdata_App_Feed
      *        for the startIndex property. Use null to unset.
      * @return $this
      */
-    function setStartIndex($value) {
+    public function setStartIndex($value) {
         $this->_startIndex = $value;
         return $this;
     }
@@ -222,7 +223,7 @@ class Zend_Gdata_Feed extends Zend_Gdata_App_Feed
      * @return Zend_Gdata_Extension_OpenSearchStartIndex|null The value of the
      *         startIndex property, or null if unset.
      */
-    function getStartIndex() {
+    public function getStartIndex() {
         return $this->_startIndex;
     }
 
@@ -233,7 +234,7 @@ class Zend_Gdata_Feed extends Zend_Gdata_App_Feed
      *        value for the itemsPerPage property. Use nul to unset.
      * @return $this
      */
-    function setItemsPerPage($value) {
+    public function setItemsPerPage($value) {
         $this->_itemsPerPage = $value;
         return $this;
     }
@@ -244,7 +245,7 @@ class Zend_Gdata_Feed extends Zend_Gdata_App_Feed
      * @return Zend_Gdata_Extension_OpenSearchItemsPerPage|null The value of
      *         the itemsPerPage property, or null if unset.
      */
-    function getItemsPerPage() {
+    public function getItemsPerPage() {
         return $this->_itemsPerPage;
     }
 

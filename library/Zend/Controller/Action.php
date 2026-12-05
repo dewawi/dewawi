@@ -87,7 +87,7 @@ abstract class Zend_Controller_Action implements Zend_Controller_Action_Interfac
 
     /**
      * View object
-     * @var Zend_View_Interface
+     * @var Zend_View_Interface|null
      */
     public $view;
 
@@ -97,6 +97,12 @@ abstract class Zend_Controller_Action implements Zend_Controller_Action_Interfac
      */
     public  $contexts = null; 
     
+    /**
+     * Compatibility for php 8.2 to stop error Deprecated: Creation of dynamic property
+     * @var array|null
+     */
+    public $ajaxable = null;
+
     /**
      * Helper Broker to assist in routing help requests to the proper object
      *
@@ -286,6 +292,7 @@ abstract class Zend_Controller_Action implements Zend_Controller_Action_Interfac
 
         if (null === $this->_delimiters) {
             $dispatcher = Zend_Controller_Front::getInstance()->getDispatcher();
+            /** @var Zend_Controller_Dispatcher_Abstract $dispatcher the delimiters are those of the dispatchers of the framework */
             $wordDelimiters = $dispatcher->getWordDelimiter();
             $pathDelimiters = $dispatcher->getPathDelimiter();
             $this->_delimiters = array_unique(array_merge($wordDelimiters, (array) $pathDelimiters));
@@ -552,7 +559,7 @@ abstract class Zend_Controller_Action implements Zend_Controller_Action_Interfac
      * object to use
      * @return Zend_Controller_Response_Abstract
      */
-    public function run(Zend_Controller_Request_Abstract $request = null, Zend_Controller_Response_Abstract $response = null)
+    public function run(?Zend_Controller_Request_Abstract $request = null, ?Zend_Controller_Response_Abstract $response = null)
     {
         if (null !== $request) {
             $this->setRequest($request);
@@ -720,7 +727,7 @@ abstract class Zend_Controller_Action implements Zend_Controller_Action_Interfac
      * @deprecated Deprecated as of Zend Framework 1.7. Use
      *             forward() instead.
      */
-    final protected function _forward($action, $controller = null, $module = null, array $params = null)
+    final protected function _forward($action, $controller = null, $module = null, ?array $params = null)
     {
         $this->forward($action, $controller, $module, $params);
     }
@@ -751,7 +758,7 @@ abstract class Zend_Controller_Action implements Zend_Controller_Action_Interfac
      * @param array $params
      * @return void
      */
-    final public function forward($action, $controller = null, $module = null, array $params = null)
+    final public function forward($action, $controller = null, $module = null, ?array $params = null)
     {
         $request = $this->getRequest();
 

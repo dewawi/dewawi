@@ -46,7 +46,7 @@ class Zend_View_Helper_Navigation
      *
      * @var string
      */
-    const NS = 'Zend_View_Helper_Navigation';
+    public const NS = 'Zend_View_Helper_Navigation';
 
     /**
      * Default proxy to use in {@link render()}
@@ -91,7 +91,7 @@ class Zend_View_Helper_Navigation
      * @return $this
      *                                               self
      */
-    public function navigation(Zend_Navigation_Container $container = null)
+    public function navigation(?Zend_Navigation_Container $container = null)
     {
         if (null !== $container) {
             $this->setContainer($container);
@@ -147,7 +147,7 @@ class Zend_View_Helper_Navigation
      *                                             exceptions should be
      *                                             thrown if something goes
      *                                             wrong. Default is true.
-     * @return Zend_View_Helper_Navigation_Helper  helper instance
+     * @return Zend_View_Helper_Navigation_Helper|null  helper instance
      * @throws Zend_Loader_PluginLoader_Exception  if $strict is true and
      *                                             helper cannot be found
      * @throws Zend_View_Exception                 if $strict is true and
@@ -342,7 +342,7 @@ class Zend_View_Helper_Navigation
      *                                               the interface specified in
      *                                               {@link findHelper()}
      */
-    public function render(Zend_Navigation_Container $container = null)
+    public function render(?Zend_Navigation_Container $container = null)
     {
         $helper = $this->findHelper($this->getDefaultProxy());
         return $helper->render($container);

@@ -35,7 +35,12 @@ class OrderingProbe extends DEEC_List_Query {
         $this->applyOrdering($select, $this->normalizeParams($params), $config);
     }
 }
-$adapter = new Zend_Db_Adapter_Pdo_Mysql(['host'=>'unused', 'username'=>'unused', 'password'=>'unused', 'dbname'=>'unused']);
+class OrderingAdapter extends Zend_Db_Adapter_Pdo_Mysql {
+    protected function _connect() {}
+    protected function _quote($value) { return Zend_Db_Adapter_Abstract::_quote($value); }
+    public function fetchOne($sql, $bind = []) { $sql->assemble(); return 0; }
+}
+$adapter = new OrderingAdapter(['host'=>'unused', 'username'=>'unused', 'password'=>'unused', 'dbname'=>'unused']);
 $attacks = [
     'if(1=1,sleep(5),0)',
     'extractvalue(1,concat(0x7e,(select password from user limit 1)))',
@@ -98,6 +103,8 @@ class LegacySelect extends Zend_Db_Select {
 class LegacyRows extends ArrayObject { public $subtotal = 0; public $total = 0; }
 class LegacyTable {
     public static string $sql = '';
+    public function getAdapter() { return Zend_Db_Table::getDefaultAdapter(); }
+    public function info($key) { return 'order'; }
     public function select() { return new LegacySelect(Zend_Db_Table::getDefaultAdapter()); }
     public function fetchAll($select) { self::$sql = $select->assemble(); return new LegacyRows(); }
 }
@@ -110,6 +117,10 @@ class Ebay_Model_DbTable_Account extends LegacyTable {}
 class Ebay_Model_DbTable_Listing extends LegacyTable {}
 class Ebay_Model_DbTable_Order extends LegacyTable {}
 class Ebay_Model_DbTable_Item extends LegacyTable {}
+class Application_Model_DbTable_Permission {
+    public static bool $view = true;
+    public function getPermissions() { return ['sales' => json_encode(['salesorder' => self::$view ? ['view'] : []])]; }
+}
 class LegacyHelper {
     public function __call($method, $args) { return ''; }
     public function getCurrency() { return $this; }
@@ -134,6 +145,16 @@ foreach (['Items'=>['ledger','itemlists'], 'Tasks'=>['tasks'], 'Shops'=>['accoun
         }
     }
 }
+// Shop orders now use the real shared list and workflow permission check.
+Application_Model_DbTable_Permission::$view = false;
+try {
+    (new Shops_Model_Get())->orders($params, []);
+    throw new RuntimeException('Shop ordering bypassed its view permission');
+} catch (DomainException $expected) {
+    check($expected->getCode() === 403, 'Unexpected shop permission failure');
+    $checks++;
+}
+Application_Model_DbTable_Permission::$view = true;
 // Preserve valid legacy sorting and reject a column absent from the item schema.
 $model = new Ebay_Model_Get();
 $model->listings($params + ['order'=>'margin', 'sort'=>'ASC'], []);

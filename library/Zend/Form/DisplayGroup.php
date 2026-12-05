@@ -31,7 +31,7 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
 {
     /**
      * Element Id
-     * @var string
+     * @var string|null
      */
     protected $id;
 
@@ -619,7 +619,6 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
         }
         foreach ($spec as $prefix => $paths) {
             if (is_numeric($prefix) && is_array($paths)) {
-                $prefix = null;
                 if (isset($paths['prefix']) && isset($paths['path'])) {
                     $this->addPrefixPath($paths['prefix'], $paths['path']);
                 }
@@ -703,7 +702,7 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
     /**
      * Add a decorator for rendering the group
      *
-     * @param  string|Zend_Form_Decorator_Interface $decorator
+     * @param  string|array|Zend_Form_Decorator_Interface $decorator
      * @param  array|Zend_Config $options Options with which to initialize decorator
      * @return Zend_Form_DisplayGroup
      */
@@ -718,9 +717,8 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
                 'options'   => $options,
             ];
         } elseif (is_array($decorator)) {
-            foreach ($decorator as $name => $spec) {
-                break;
-            }
+            $spec = reset($decorator);
+            $name = key($decorator);
             if (is_numeric($name)) {
                 require_once 'Zend/Form/Exception.php';
                 throw new Zend_Form_Exception('Invalid alias provided to addDecorator; must be alphanumeric string');
@@ -768,18 +766,10 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
                         $options = $decoratorInfo['options'];
                     }
                     $this->addDecorator($decorator, $options);
-                } else {
-                    switch (true) {
-                        case (0 == $argc):
-                            break;
-                        case (1 <= $argc):
-                            $decorator  = array_shift($decoratorInfo);
-                        case (2 <= $argc):
-                            $options = array_shift($decoratorInfo);
-                        default:
-                            $this->addDecorator($decorator, $options);
-                            break;
-                    }
+                } elseif (0 < $argc) {
+                    $decorator = array_shift($decoratorInfo);
+                    $options   = array_shift($decoratorInfo);
+                    $this->addDecorator($decorator, $options);
                 }
             } else {
                 require_once 'Zend/Form/Exception.php';
@@ -806,7 +796,7 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
      * Retrieve a registered decorator
      *
      * @param  string $name
-     * @return false|Zend_Form_Decorator_Abstract
+     * @return Zend_Form_Decorator_Interface|false
      */
     public function getDecorator($name)
     {
@@ -886,9 +876,9 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
      * Set view
      *
      * @param  Zend_View_Interface $view
-     * @return Zend_Form_DisplayGroup
+     * @return $this
      */
-    public function setView(Zend_View_Interface $view = null)
+    public function setView(?Zend_View_Interface $view = null)
     {
         $this->_view = $view;
         return $this;
@@ -915,7 +905,7 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
      *
      * @return string
      */
-    public function render(Zend_View_Interface $view = null)
+    public function render(?Zend_View_Interface $view = null)
     {
         if (null !== $view) {
             $this->setView($view);
@@ -1055,7 +1045,6 @@ class Zend_Form_DisplayGroup implements Iterator,Countable
     public function current()
     {
         $this->_sort();
-        current($this->_elementOrder);
         $key = key($this->_elementOrder);
         return $this->getElement($key);
     }

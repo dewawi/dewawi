@@ -37,10 +37,10 @@ require_once 'Zend/Loader.php';
  */
 class Zend_Validate_Barcode extends Zend_Validate_Abstract
 {
-    const INVALID        = 'barcodeInvalid';
-    const FAILED         = 'barcodeFailed';
-    const INVALID_CHARS  = 'barcodeInvalidChars';
-    const INVALID_LENGTH = 'barcodeInvalidLength';
+    public const INVALID        = 'barcodeInvalid';
+    public const FAILED         = 'barcodeFailed';
+    public const INVALID_CHARS  = 'barcodeInvalidChars';
+    public const INVALID_LENGTH = 'barcodeInvalidLength';
 
     protected $_messageTemplates = [
         self::FAILED         => "'%value%' failed checksum validation",
@@ -61,21 +61,21 @@ class Zend_Validate_Barcode extends Zend_Validate_Abstract
     /**
      * Length for the set subtype
      *
-     * @var integer
+     * @var integer|string
      */
     protected $_length;
 
     /**
      * Barcode adapter
      *
-     * @var Zend_Validate_Barcode_BarcodeAdapter
+     * @var Zend_Validate_Barcode_AdapterInterface
      */
     protected $_adapter;
 
     /**
      * Generates the standard validator object
      *
-     * @param  string|Zend_Config|Zend_Validate_Barcode_BarcodeAdapter $adapter Barcode adapter to use
+     * @param  string|array|Zend_Config|Zend_Validate_Barcode_AdapterInterface $adapter Barcode adapter to use
      * @throws Zend_Validate_Exception
      */
     public function __construct($adapter)
@@ -112,7 +112,7 @@ class Zend_Validate_Barcode extends Zend_Validate_Abstract
     /**
      * Returns the set adapter
      *
-     * @return Zend_Validate_Barcode_BarcodeAdapter
+     * @return Zend_Validate_Barcode_AdapterInterface
      */
     public function getAdapter()
     {
@@ -189,6 +189,7 @@ class Zend_Validate_Barcode extends Zend_Validate_Abstract
 
         $this->_setValue($value);
         $adapter       = $this->getAdapter();
+        // @phpstan-ignore method.notFound (not part of the adapter interface; Zend_Validate_Barcode_AdapterAbstract has it)
         $this->_length = $adapter->getLength();
         $result        = $adapter->checkLength($value);
         if (!$result) {

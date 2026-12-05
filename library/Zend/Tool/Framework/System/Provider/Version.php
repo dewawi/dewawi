@@ -22,6 +22,7 @@
 require_once 'Zend/Tool/Framework/Registry.php';
 require_once 'Zend/Tool/Framework/Provider/Interface.php';
 require_once 'Zend/Version.php';
+require_once 'Zend/Tool/Framework/Registry/EnabledInterface.php';
 
 /**
  * Version Provider
@@ -40,9 +41,9 @@ class Zend_Tool_Framework_System_Provider_Version
      */
     protected $_registry = null;
 
-    const MODE_MAJOR = 'major';
-    const MODE_MINOR = 'minor';
-    const MODE_MINI  = 'mini';
+    public const MODE_MAJOR = 'major';
+    public const MODE_MINOR = 'minor';
+    public const MODE_MINI  = 'mini';
 
     protected $_specialties = ['MajorPart', 'MinorPart', 'MiniPart'];
 

@@ -70,11 +70,12 @@ class Zend_Controller_Action_Helper_AjaxContext extends Zend_Controller_Action_H
 
         $request = $this->getRequest();
         if (!method_exists($request, 'isXmlHttpRequest') ||
+            // @phpstan-ignore method.notFound (AJAX contexts need an HTTP request)
             !$this->getRequest()->isXmlHttpRequest())
         {
             return;
         }
 
-        return parent::initContext($format);
+        parent::initContext($format);
     }
 }

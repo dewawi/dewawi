@@ -37,9 +37,9 @@ class Zend_Validate_File_IsImage extends Zend_Validate_File_MimeType
     /**
      * @const string Error constants
      */
-    const FALSE_TYPE   = 'fileIsImageFalseType';
-    const NOT_DETECTED = 'fileIsImageNotDetected';
-    const NOT_READABLE = 'fileIsImageNotReadable';
+    public const FALSE_TYPE   = 'fileIsImageFalseType';
+    public const NOT_DETECTED = 'fileIsImageNotDetected';
+    public const NOT_READABLE = 'fileIsImageNotReadable';
 
     /**
      * @var array Error message templates
@@ -61,7 +61,6 @@ class Zend_Validate_File_IsImage extends Zend_Validate_File_MimeType
             $mimetype = $mimetype->toArray();
         }
 
-        $temp    = [];
         // http://de.wikipedia.org/wiki/Liste_von_Dateiendungen
         // http://www.iana.org/assignments/media-types/image/
         $default = [
@@ -147,7 +146,7 @@ class Zend_Validate_File_IsImage extends Zend_Validate_File_MimeType
      * Throws an error of the given type
      * Duplicates parent method due to OOP Problem with late static binding in PHP 5.2
      *
-     * @param  string $file
+     * @param  string|array $file
      * @param  string $errorType
      * @return false
      */

@@ -53,9 +53,7 @@ class Zend_Stdlib_CallbackHandler
     /**
      * Constructor
      *
-     * @param  string $event Event to which slot is subscribed
      * @param  string|array|object $callback PHP callback
-     * @param  array $options Options used by the callback handler (e.g., priority)
      * @return void
      */
     public function __construct($callback, array $metadata = [])
@@ -93,18 +91,29 @@ class Zend_Stdlib_CallbackHandler
      */
     protected function registerCallback($callback)
     {
-        set_error_handler([$this, 'errorHandler'], E_STRICT);
-        $callable = is_callable($callback);
-        restore_error_handler();
+        $errorLevel = (defined('E_STRICT') && version_compare(PHP_VERSION, '8.4.0', '<'))
+            // phpcs:ignore PHPCompatibility.Constants.RemovedConstants.e_strictDeprecated -- used before PHP 8.4 only
+            ? (E_ALL | E_STRICT)
+            : E_ALL;
+
+        set_error_handler([$this, 'errorHandler'], $errorLevel);
+        try {
+            $callable = is_callable($callback);
+        } finally {
+            restore_error_handler();
+        }
         if (!$callable || $this->error) {
             require_once 'Zend/Stdlib/Exception/InvalidCallbackException.php';
             throw new Zend_Stdlib_Exception_InvalidCallbackException('Invalid callback provided; not callable');
         }
 
         // If pecl/weakref is not installed, simply store the callback and return
-        set_error_handler([$this, 'errorHandler'], E_WARNING);
-        $callable = class_exists('WeakRef');
-        restore_error_handler();
+        set_error_handler([$this, 'errorHandler'], $errorLevel);
+        try {
+            $callable = class_exists('WeakRef');
+        } finally {
+            restore_error_handler();
+        }
         if (!$callable || $this->error) {
             $this->callback = $callback;
             return;
@@ -115,6 +124,7 @@ class Zend_Stdlib_CallbackHandler
         // If we have a non-closure object, pass it to WeakRef, and then
         // register it.
         if (is_object($callback) && !$callback instanceof Closure) {
+            // @phpstan-ignore class.notFound (pecl weakref, used only when the class exists)
             $this->callback = new WeakRef($callback);
             return;
         }
@@ -136,6 +146,7 @@ class Zend_Stdlib_CallbackHandler
 
         // We have an array callback with an object as the first argument;
         // pass it to WeakRef, and then register the new callback
+        // @phpstan-ignore class.notFound (pecl weakref, used only when the class exists)
         $target = new WeakRef($target);
         $this->callback = [$target, $method];
     }
@@ -155,6 +166,7 @@ class Zend_Stdlib_CallbackHandler
         }
 
         // WeakRef callbacks -- pull it out of the object and return it
+        // @phpstan-ignore class.notFound (pecl weakref, used only when the class exists)
         if ($callback instanceof WeakRef) {
             return $callback->get();
         }
@@ -167,7 +179,9 @@ class Zend_Stdlib_CallbackHandler
         // Array callback with WeakRef object -- retrieve the object first, and
         // then return
         list($target, $method) = $callback;
+        // @phpstan-ignore class.notFound (pecl weakref, used only when the class exists)
         if ($target instanceof WeakRef) {
+            // @phpstan-ignore class.notFound (pecl weakref, used only when the class exists)
             return [$target->get(), $method];
         }
 

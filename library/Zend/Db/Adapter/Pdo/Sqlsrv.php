@@ -110,7 +110,7 @@ class Zend_Db_Adapter_Pdo_Sqlsrv extends Zend_Db_Adapter_Pdo_Abstract
 
 
             foreach ($dsn as $key => $val) {
-                $dsn[$key] = "$key=$val";
+                $dsn[$key] = "{$key}={$val}";
             }
 
             $dsn = $this->_pdoType . ':' . implode(';', $dsn);
@@ -240,6 +240,7 @@ class Zend_Db_Adapter_Pdo_Sqlsrv extends Zend_Db_Adapter_Pdo_Abstract
         $stmt = $this->query($sql);
         $result = $stmt->fetchAll(Zend_Db::FETCH_NUM);
 
+        $owner       = 1;
         $table_name  = 2;
         $column_name = 3;
         $type_name   = 5;
@@ -268,15 +269,12 @@ class Zend_Db_Adapter_Pdo_Sqlsrv extends Zend_Db_Adapter_Pdo_Abstract
         }
 
         $desc = [];
-        $p = 1;
-        foreach ($result as $key => $row) {
+        foreach ($result as $row) {
             $identity = false;
             $words = explode(' ', $row[$type_name], 2);
-            if (isset($words[0])) {
-                $type = $words[0];
-                if (isset($words[1])) {
-                    $identity = (bool) preg_match('/identity/', $words[1]);
-                }
+            $type = $words[0];
+            if (isset($words[1])) {
+                $identity = (bool) preg_match('/identity/', $words[1]);
             }
 
             $isPrimary = array_key_exists($row[$column_name], $primaryKeyColumn);
@@ -287,7 +285,7 @@ class Zend_Db_Adapter_Pdo_Sqlsrv extends Zend_Db_Adapter_Pdo_Abstract
             }
 
             $desc[$this->foldCase($row[$column_name])] = [
-                'SCHEMA_NAME'      => null, // @todo
+                'SCHEMA_NAME'      => $this->foldCase($row[$owner]),
                 'TABLE_NAME'       => $this->foldCase($row[$table_name]),
                 'COLUMN_NAME'      => $this->foldCase($row[$column_name]),
                 'COLUMN_POSITION'  => (int) $row[$column_position],
@@ -313,7 +311,7 @@ class Zend_Db_Adapter_Pdo_Sqlsrv extends Zend_Db_Adapter_Pdo_Abstract
      * @param integer $count
      * @param integer $offset OPTIONAL
      * @return string
-     * @throws Zend_Db_Adapter_Exceptions
+     * @throws Zend_Db_Adapter_Exception
      */
      public function limit($sql, $count, $offset = 0)
      {
@@ -331,37 +329,53 @@ class Zend_Db_Adapter_Pdo_Sqlsrv extends Zend_Db_Adapter_Pdo_Abstract
         }
 
         if ($offset === 0) {
-            $sql = preg_replace('/^SELECT\s/i', 'SELECT TOP ' . $count . ' ', $sql);
-        } else {
-            $orderby = stristr($sql, 'ORDER BY');
-            if ($orderby !== false) {
-                $sort  = (stripos($orderby, ' desc') !== false) ? 'desc' : 'asc';
-                $order = str_ireplace('ORDER BY', '', $orderby);
-                $order = trim(preg_replace('/\bASC\b|\bDESC\b/i', '', $order));
-            }
+            return preg_replace('/^SELECT\s+(DISTINCT\s)?/i', 'SELECT $1TOP ' . $count . ' ', $sql);
+        }
 
-            $sql = preg_replace('/^SELECT\s/i', 'SELECT TOP ' . ($count+$offset) . ' ', $sql);
+        if (!$this->_hasOrderBy($sql)) {
+            // OFFSET belongs to ORDER BY; the query is wrapped, because DISTINCT and UNION
+            // accept only their own columns in ORDER BY
+            $sql = 'SELECT * FROM (' . $sql . ') AS inner_tbl ORDER BY (SELECT 0)';
+        }
 
-            $sql = 'SELECT * FROM (SELECT TOP ' . $count . ' * FROM (' . $sql . ') AS inner_tbl';
-            if ($orderby !== false) {
-                $innerOrder = preg_replace('/\".*\".\"(.*)\"/i', '"inner_tbl"."$1"', $order);
-                $sql .= ' ORDER BY ' . $innerOrder . ' ';
-                $sql .= (stripos($sort, 'asc') !== false) ? 'DESC' : 'ASC';
-            }
-            $sql .= ') AS outer_tbl';
-            if ($orderby !== false) {
-                $outerOrder = preg_replace('/\".*\".\"(.*)\"/i', '"outer_tbl"."$1"', $order);
-                $sql .= ' ORDER BY ' . $outerOrder . ' ' . $sort;
-            }
+        $sql .= ' OFFSET ' . $offset . ' ROWS';
+        if ($count != PHP_INT_MAX) {
+            $sql .= ' FETCH NEXT ' . $count . ' ROWS ONLY';
         }
 
         return $sql;
     }
 
     /**
+     * Whether the statement ends with an ORDER BY clause of its own, not one of a subquery
+     *
+     * @param  string $sql
+     * @return bool
+     */
+    protected function _hasOrderBy($sql)
+    {
+        $position = strripos($sql, 'ORDER BY');
+        if ($position === false) {
+            return false;
+        }
+
+        $depth = 0;
+        $tail  = substr($sql, $position);
+        for ($i = 0, $length = strlen($tail); $i < $length; $i++) {
+            if ($tail[$i] === '(') {
+                $depth++;
+            } elseif ($tail[$i] === ')' && --$depth < 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Retrieve server version in PHP style
      * Pdo_Mssql doesn't support getAttribute(PDO::ATTR_SERVER_VERSION)
-     * @return string
+     * @return string|null
      */
     public function getServerVersion()
     {

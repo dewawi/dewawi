@@ -40,7 +40,7 @@ require_once 'Zend/Application/Resource/ResourceAbstract.php';
 class Zend_Application_Resource_Navigation
     extends Zend_Application_Resource_ResourceAbstract
 {
-    const DEFAULT_REGISTRY_KEY = 'Zend_Navigation';
+    public const DEFAULT_REGISTRY_KEY = 'Zend_Navigation';
 
     /**
      * @var Zend_Navigation
@@ -58,12 +58,14 @@ class Zend_Application_Resource_Navigation
             $options = $this->getOptions();
 
             if (isset($options['defaultPageType'])) {
+                require_once 'Zend/Navigation/Page.php';
                 Zend_Navigation_Page::setDefaultPageType(
                     $options['defaultPageType']
                 );
             }
 
             $pages = isset($options['pages']) ? $options['pages'] : [];
+            require_once 'Zend/Navigation.php';
             $this->_container = new Zend_Navigation($pages);
         }
 
@@ -104,6 +106,7 @@ class Zend_Application_Resource_Navigation
             $key = self::DEFAULT_REGISTRY_KEY;
         }
 
+        require_once 'Zend/Registry.php';
         Zend_Registry::set($key, $this->getContainer());
     }
 
@@ -115,6 +118,7 @@ class Zend_Application_Resource_Navigation
     protected function _storeHelper()
     {
         $this->getBootstrap()->bootstrap('view');
+        // @phpstan-ignore property.notFound (resource of the bootstrap, through __get() / __set() of Zend_Application_Bootstrap_BootstrapAbstract)
         $view = $this->getBootstrap()->view;
         $view->getHelper('navigation')->navigation($this->getContainer());
     }

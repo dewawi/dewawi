@@ -47,16 +47,26 @@ class Zend_CodeGenerator_Php_Docblock_Tag_License extends Zend_CodeGenerator_Php
     /**
      * fromReflection()
      *
-     * @param Zend_Reflection_Docblock_Tag $reflectionTagReturn
+     * The text of the tag is "[url] [name]": a leading URL becomes the URL
+     * of the license, the rest its description.
+     *
+     * @param Zend_Reflection_Docblock_Tag $reflectionTagLicense
      * @return Zend_CodeGenerator_Php_Docblock_Tag_License
      */
     public static function fromReflection(Zend_Reflection_Docblock_Tag $reflectionTagLicense)
     {
         $returnTag = new self();
 
+        $url         = null;
+        $description = trim((string) $reflectionTagLicense->getDescription());
+        if (preg_match('#^([a-z][a-z0-9+.-]*://\S+)\s*(.*)$#is', $description, $matches)) {
+            $url         = $matches[1];
+            $description = $matches[2];
+        }
+
         $returnTag->setName('license');
-        $returnTag->setUrl($reflectionTagLicense->getUrl());
-        $returnTag->setDescription($reflectionTagLicense->getDescription());
+        $returnTag->setUrl($url);
+        $returnTag->setDescription($description);
 
         return $returnTag;
     }

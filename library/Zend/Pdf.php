@@ -93,19 +93,19 @@ class Zend_Pdf
     /**
      * Version number of generated PDF documents.
      */
-    const PDF_VERSION = '1.4';
+    public const PDF_VERSION = '1.4';
 
     /**
      * PDF file header.
      */
-    const PDF_HEADER  = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+    public const PDF_HEADER  = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
 
     /**
      * Form field options
      */
-    const PDF_FORM_FIELD_READONLY = 1;
-    const PDF_FORM_FIELD_REQUIRED = 2;
-    const PDF_FORM_FIELD_NOEXPORT = 4;
+    public const PDF_FORM_FIELD_READONLY = 1;
+    public const PDF_FORM_FIELD_REQUIRED = 2;
+    public const PDF_FORM_FIELD_NOEXPORT = 4;
 
     /**
      * Pages collection
@@ -147,7 +147,7 @@ class Zend_Pdf
     /**
      * Document level javascript
      *
-     * @var string
+     * @var string|array|null
      */
     protected $_javaScript = null;
 
@@ -185,7 +185,7 @@ class Zend_Pdf
     /**
      * Pdf trailer (last or just created)
      *
-     * @var Zend_Pdf_Trailer
+     * @var Zend_Pdf_Trailer_Keeper|Zend_Pdf_Trailer_Generator
      */
     protected $_trailer = null;
 
@@ -385,7 +385,7 @@ class Zend_Pdf
             /**
              * Document id
              */
-            $docId = md5(uniqid(rand(), true));   // 32 byte (128 bit) identifier
+            $docId = md5(uniqid((string) rand(), true));   // 32 byte (128 bit) identifier
             $docIdLow  = substr($docId,  0, 16);  // first 16 bytes
             $docIdHigh = substr($docId, 16, 16);  // second 16 bytes
 
@@ -432,7 +432,7 @@ class Zend_Pdf
             $currentTrailer = $currentTrailer->getPrev();
         }
 
-        return $revisions++;
+        return $revisions;
     }
 
     /**
@@ -446,6 +446,7 @@ class Zend_Pdf
     {
         for ($count = 0; $count < $steps; $count++) {
             if ($this->_trailer->getPrev() !== null && $this->_trailer->getPrev()->Root !== null) {
+                // @phpstan-ignore assign.propertyType (the previous trailer of a loaded document is a Zend_Pdf_Trailer_Keeper)
                 $this->_trailer = $this->_trailer->getPrev();
             } else {
                 break;
@@ -578,8 +579,8 @@ class Zend_Pdf
 
         $outlineDictionary = $root->Outlines->First;
         $processedDictionaries = new SplObjectStorage();
-        while ($outlineDictionary !== null  &&  !$processedDictionaries->contains($outlineDictionary)) {
-            $processedDictionaries->attach($outlineDictionary);
+        while ($outlineDictionary !== null  &&  !$processedDictionaries->offsetExists($outlineDictionary)) {
+            $processedDictionaries->offsetSet($outlineDictionary);
 
             require_once 'Zend/Pdf/Outline/Loaded.php';
             $this->outlines[] = new Zend_Pdf_Outline_Loaded($outlineDictionary);
@@ -633,9 +634,7 @@ class Zend_Pdf
 
         foreach ($root->AcroForm->Fields->items as $field) {
             /* We only support fields that are textfields and have a name */
-            if ($field->FT && $field->FT->value == 'Tx' && $field->T
-                && $field->T !== null
-            ) {
+            if ($field->FT && $field->FT->value == 'Tx' && $field->T) {
                 $this->_formFields[$field->T->value] = $field;
             }
         }
@@ -677,7 +676,7 @@ class Zend_Pdf
             );
         }
 
-        /** @var Zend_Pdf_Element $field */
+        /** @var Zend_Pdf_Element_Dictionary $field */
         $field = $this->_formFields[$name];
         $field->add(
             new Zend_Pdf_Element_Name('V'), new Zend_Pdf_Element_String($value)
@@ -1011,7 +1010,7 @@ class Zend_Pdf
      * @param Zend_Pdf_Target $openAction
      * @returns Zend_Pdf
      */
-    public function setOpenAction(Zend_Pdf_Target $openAction = null)
+    public function setOpenAction(?Zend_Pdf_Target $openAction = null)
     {
         $root = $this->_trailer->Root;
         $root->touch();
@@ -1106,7 +1105,7 @@ class Zend_Pdf
         $this->_pageNumbers    = [];
         $count = 1;
         foreach ($this->pages as $page) {
-            $pageDictionaryHashId = spl_object_hash($page->getPageDictionary()->getObject());
+            $pageDictionaryHashId = spl_object_id($page->getPageDictionary()->getObject());
             $this->_pageReferences[$pageDictionaryHashId] = $page;
             $this->_pageNumbers[$count++]                 = $page;
         }
@@ -1150,6 +1149,7 @@ class Zend_Pdf
         }
 
         // Named target is an explicit destination
+        /** @var Zend_Pdf_Destination_Explicit $destination */
         $pageElement = $destination->getResource()->items[0];
 
         if ($pageElement->getType() == Zend_Pdf_Element::TYPE_NUMERIC) {
@@ -1162,7 +1162,7 @@ class Zend_Pdf
         }
 
         // Page reference is a PDF page dictionary reference
-        $pageDictionaryHashId = spl_object_hash($pageElement->getObject());
+        $pageDictionaryHashId = spl_object_id($pageElement->getObject());
         if (!isset($this->_pageReferences[$pageDictionaryHashId])) {
             return null;
         }
@@ -1209,6 +1209,7 @@ class Zend_Pdf
             }
         }
         foreach ($actionsToClean as $id => $action) {
+            /** @var Zend_Pdf_Action $action */
             unset($action->next[$deletionCandidateKeys[$id]]);
         }
 
@@ -1245,7 +1246,7 @@ class Zend_Pdf
                     throw new Zend_Pdf_Exception('Font dictionary has to be an indirect object or object reference.');
                 }
 
-                $fontResourcesUnique[spl_object_hash($fontDictionary->getObject())] = $fontDictionary;
+                $fontResourcesUnique[spl_object_id($fontDictionary->getObject())] = $fontDictionary;
             }
         }
 
@@ -1300,7 +1301,7 @@ class Zend_Pdf
                     throw new Zend_Pdf_Exception('Font dictionary has to be an indirect object or object reference.');
                 }
 
-                $resourceId = spl_object_hash($fontDictionary->getObject());
+                $resourceId = spl_object_id($fontDictionary->getObject());
                 if (isset($fontResourcesUnique[$resourceId])) {
                     continue;
                 } else {
@@ -1369,7 +1370,6 @@ class Zend_Pdf
                             default:
                                 require_once 'Zend/Pdf/Exception.php';
                                 throw new Zend_Pdf_Exception('Wrong Trapped document property vale: \'' . $value . '\'. Only true, false and null values are allowed.');
-                                break;
                         }
 
                     case 'CreationDate':

@@ -46,12 +46,13 @@ class Zend_Application_Resource_View extends Zend_Application_Resource_ResourceA
     /**
      * Defined by Zend_Application_Resource_Resource
      *
-     * @return Zend_View
+     * @return Zend_View_Interface
      */
     public function init()
     {
         $view = $this->getView();
 
+        require_once 'Zend/Controller/Action/HelperBroker.php';
         $viewRenderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer');
         $viewRenderer->setView($view);
         return $view;
@@ -60,12 +61,13 @@ class Zend_Application_Resource_View extends Zend_Application_Resource_ResourceA
     /**
      * Retrieve view object
      *
-     * @return Zend_View
+     * @return Zend_View_Interface
      */
     public function getView()
     {
         if (null === $this->_view) {
             $options = $this->getOptions();
+            require_once 'Zend/View.php';
             $this->_view = new Zend_View($options);
 
             if (isset($options['doctype'])) {

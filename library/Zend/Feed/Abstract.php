@@ -71,10 +71,11 @@ abstract class Zend_Feed_Abstract extends Zend_Feed_Element implements Iterator,
      * @return void
      * @throws Zend_Feed_Exception If loading the feed failed.
      */
-    public function __construct($uri = null, $string = null, Zend_Feed_Builder_Interface $builder = null)
+    public function __construct($uri = null, $string = null, ?Zend_Feed_Builder_Interface $builder = null)
     {
         if ($uri !== null) {
             // Retrieve the feed via HTTP
+            require_once 'Zend/Feed.php';
             $client = Zend_Feed::getHttpClient();
             $client->setUri($uri);
             $response = $client->request('GET');
@@ -114,6 +115,7 @@ abstract class Zend_Feed_Abstract extends Zend_Feed_Element implements Iterator,
     public function __wakeup()
     {
         $doc = new DOMDocument;
+        // @phpstan-ignore argument.type (__sleep() stores the XML string in the property)
         $doc = @Zend_Xml_Security::scan($this->_element, $doc);
 
         if (!$doc) {
@@ -237,7 +239,7 @@ abstract class Zend_Feed_Abstract extends Zend_Feed_Element implements Iterator,
     /**
      * Generate the header of the feed when working in write mode
      *
-     * @param  array $array the data to use
+     * @param  Zend_Feed_Builder_Header $array the data to use
      * @return DOMElement root node
      */
     abstract protected function _mapFeedHeaders($array);
@@ -246,8 +248,8 @@ abstract class Zend_Feed_Abstract extends Zend_Feed_Element implements Iterator,
      * Generate the entries of the feed when working in write mode
      *
      * @param  DOMElement $root the root node to use
-     * @param  array $array the data to use
-     * @return DOMElement root node
+     * @param  Zend_Feed_Builder_Entry[] $array the data to use
+     * @return void root node
      */
     abstract protected function _mapFeedEntries(DOMElement $root, $array);
 

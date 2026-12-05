@@ -69,7 +69,7 @@ class Zend_OpenId_Consumer
      * Enables or disables consumer to use association with server based on
      * Diffie-Hellman key agreement
      *
-     * @var Zend_OpenId_Consumer_Storage $_dumbMode
+     * @var bool $_dumbMode
      */
     protected $_dumbMode = false;
 
@@ -111,7 +111,7 @@ class Zend_OpenId_Consumer
      * @param bool $dumbMode Enables or disables consumer to use association
      *  with server based on Diffie-Hellman key agreement
      */
-    public function __construct(Zend_OpenId_Consumer_Storage $storage = null,
+    public function __construct(?Zend_OpenId_Consumer_Storage $storage = null,
                                 $dumbMode = false)
     {
         if ($storage === null) {
@@ -139,7 +139,7 @@ class Zend_OpenId_Consumer
      * @return bool
      */
     public function login($id, $returnTo = null, $root = null, $extensions = null,
-                          Zend_Controller_Response_Abstract $response = null)
+                          ?Zend_Controller_Response_Abstract $response = null)
     {
         return $this->_checkId(
             false,
@@ -166,7 +166,7 @@ class Zend_OpenId_Consumer
      * @return bool
      */
     public function check($id, $returnTo=null, $root=null, $extensions = null,
-                          Zend_Controller_Response_Abstract $response = null)
+                          ?Zend_Controller_Response_Abstract $response = null)
 
     {
         return $this->_checkId(
@@ -442,7 +442,7 @@ class Zend_OpenId_Consumer
      * @param string $macFunc HMAC function (sha1 or sha256)
      * @param string $secret shared secret
      * @param integer $expires expiration UNIX time
-     * @return void
+     * @return bool
      */
     protected function _addAssociation($url, $handle, $macFunc, $secret, $expires)
     {
@@ -495,8 +495,8 @@ class Zend_OpenId_Consumer
      * @param string $url OpenID server url
      * @param string $method HTTP request method 'GET' or 'POST'
      * @param array $params additional qwery parameters to be passed with
-     * @param int &$staus HTTP status code
      *  request
+     * @param int &$status HTTP status code
      * @return false|string|null
      */
     protected function _httpRequest($url, $method = 'GET', array $params = [], &$status = null)
@@ -570,8 +570,6 @@ class Zend_OpenId_Consumer
             /* Use dumb mode */
             return true;
         }
-
-        $params = [];
 
         if ($version >= 2.0) {
             $params = [
@@ -671,6 +669,7 @@ class Zend_OpenId_Consumer
 
         if ($ret['assoc_type'] == 'HMAC-SHA1') {
             $macFunc = 'sha1';
+        // @phpstan-ignore equal.alwaysTrue (guards an association type other than the two requested above)
         } else if ($ret['assoc_type'] == 'HMAC-SHA256' &&
             $version >= 2.0) {
             $macFunc = 'sha256';
@@ -717,7 +716,7 @@ class Zend_OpenId_Consumer
                 $this->_setError("The length of the sha1 secret must be 20");
                 return false;
             }
-        } else if ($macFunc == 'sha256') {
+        } else {
             if (Zend_OpenId::strlen($secret) != 32) {
                 $this->_setError("The length of the sha256 secret must be 32");
                 return false;
@@ -859,7 +858,7 @@ class Zend_OpenId_Consumer
      * @return bool
      */
     protected function _checkId($immediate, $id, $returnTo=null, $root=null,
-        $extensions=null, Zend_Controller_Response_Abstract $response = null)
+        $extensions=null, ?Zend_Controller_Response_Abstract $response = null)
     {
         $this->_setError('');
 

@@ -199,17 +199,18 @@ class Zend_Tool_Project_Profile_Iterator_ContextFilter extends RecursiveFilterIt
      *
      * This is here due to a bug/design issue in PHP
      *
-     * @return object
+     * @return RecursiveFilterIterator|null
      * @link
      *
      */
-    function getChildren(): ?\RecursiveFilterIterator
+    public function getChildren(): ?\RecursiveFilterIterator
     {
 
         if (empty($this->ref)) {
             $this->ref = new ReflectionClass($this);
         }
 
+        // @phpstan-ignore method.notFound (the inner iterator is recursive)
         return $this->ref->newInstance($this->getInnerIterator()->getChildren(), $this->_rawOptions);
     }
 

@@ -165,7 +165,7 @@ abstract class Zend_View_Helper_Navigation_HelperAbstract
      * @return $this
      *                                                     returns self
      */
-    public function setContainer(Zend_Navigation_Container $container = null)
+    public function setContainer(?Zend_Navigation_Container $container = null)
     {
         $this->_container = $container;
         return $this;
@@ -442,7 +442,7 @@ abstract class Zend_View_Helper_Navigation_HelperAbstract
      *                                                     Default is null.
      * @return $this
      */
-    public function setAcl(Zend_Acl $acl = null)
+    public function setAcl(?Zend_Acl $acl = null)
     {
         $this->_acl = $acl;
         return $this;
@@ -614,8 +614,7 @@ abstract class Zend_View_Helper_Navigation_HelperAbstract
     /**
      * Magic overload: Proxy to {@link render()}.
      *
-     * This method will trigger an E_USER_ERROR if rendering the helper causes
-     * an exception to be thrown.
+     * An exception of the rendering is thrown to the caller.
      *
      * Implements {@link Zend_View_Helper_Navigation_Helper::__toString()}.
      *
@@ -623,13 +622,7 @@ abstract class Zend_View_Helper_Navigation_HelperAbstract
      */
     public function __toString()
     {
-        try {
-            return $this->render();
-        } catch (Exception $e) {
-            $msg = get_class($e) . ': ' . $e->getMessage();
-            trigger_error($msg, E_USER_ERROR);
-            return '';
-        }
+        return $this->render();
     }
 
     // Public methods:
@@ -938,7 +931,7 @@ abstract class Zend_View_Helper_Navigation_HelperAbstract
      *                        sets no ACL object.
      * @return void
      */
-    public static function setDefaultAcl(Zend_Acl $acl = null)
+    public static function setDefaultAcl(?Zend_Acl $acl = null)
     {
         self::$_defaultAcl = $acl;
     }

@@ -65,7 +65,7 @@ class Zend_Pdf_Element_String extends Zend_Pdf_Element
     /**
      * Return object as string
      *
-     * @param Zend_Pdf_Factory $factory
+     * @param Zend_Pdf_ElementFactory_Interface|null $factory
      * @return string
      */
     public function toString($factory = null)
@@ -246,7 +246,8 @@ class Zend_Pdf_Element_String extends Zend_Pdf_Element
                                 }
                             }
 
-                            $outEntries[] = chr(octdec($nextCode));
+                            // the high-order overflow of a code above \377 is ignored
+                            $outEntries[] = chr(octdec($nextCode) & 0xFF);
                         } else {
                             $outEntries[] = $str[$offset];
                         }
@@ -257,7 +258,7 @@ class Zend_Pdf_Element_String extends Zend_Pdf_Element
             }
         }
 
-        return implode($outEntries);
+        return implode('', $outEntries);
     }
 
 }

@@ -55,22 +55,20 @@ class Zend_Dojo_View_Helper_CheckBox extends Zend_Dojo_View_Helper_Dijit
     /**
      * dijit.form.CheckBox
      *
-     * @param  int $id
-     * @param  string $content
+     * @param  string $id
+     * @param  string $value
      * @param  array $params  Parameters to use for dijit creation
      * @param  array $attribs HTML attributes
      * @param  array $checkedOptions Should contain either two items, or the keys checkedValue and uncheckedValue
      * @return string
      */
-    public function checkBox($id, $value = null, array $params = [], array $attribs = [], array $checkedOptions = null)
+    public function checkBox($id, $value = null, array $params = [], array $attribs = [], ?array $checkedOptions = null)
     {
         // Prepare the checkbox options
         require_once 'Zend/View/Helper/FormCheckbox.php';
         $checked = false;
         if (isset($attribs['checked']) && $attribs['checked']) {
             $checked = true;
-        } elseif (isset($attribs['checked'])) {
-            $checked = false;
         }
         $checkboxInfo = Zend_View_Helper_FormCheckbox::determineCheckboxInfo($value, $checked, $checkedOptions);
         $attribs['checked'] = $checkboxInfo['checked'];

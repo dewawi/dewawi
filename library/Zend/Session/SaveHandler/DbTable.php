@@ -53,22 +53,22 @@ class Zend_Session_SaveHandler_DbTable
     extends Zend_Db_Table_Abstract
     implements Zend_Session_SaveHandler_Interface
 {
-    const PRIMARY_ASSIGNMENT                   = 'primaryAssignment';
-    const PRIMARY_ASSIGNMENT_SESSION_SAVE_PATH = 'sessionSavePath';
-    const PRIMARY_ASSIGNMENT_SESSION_NAME      = 'sessionName';
-    const PRIMARY_ASSIGNMENT_SESSION_ID        = 'sessionId';
+    public const PRIMARY_ASSIGNMENT                   = 'primaryAssignment';
+    public const PRIMARY_ASSIGNMENT_SESSION_SAVE_PATH = 'sessionSavePath';
+    public const PRIMARY_ASSIGNMENT_SESSION_NAME      = 'sessionName';
+    public const PRIMARY_ASSIGNMENT_SESSION_ID        = 'sessionId';
 
-    const MODIFIED_COLUMN   = 'modifiedColumn';
-    const LIFETIME_COLUMN   = 'lifetimeColumn';
-    const DATA_COLUMN       = 'dataColumn';
+    public const MODIFIED_COLUMN   = 'modifiedColumn';
+    public const LIFETIME_COLUMN   = 'lifetimeColumn';
+    public const DATA_COLUMN       = 'dataColumn';
 
-    const LIFETIME          = 'lifetime';
-    const OVERRIDE_LIFETIME = 'overrideLifetime';
+    public const LIFETIME          = 'lifetime';
+    public const OVERRIDE_LIFETIME = 'overrideLifetime';
 
-    const PRIMARY_TYPE_NUM         = 'PRIMARY_TYPE_NUM';
-    const PRIMARY_TYPE_PRIMARYNUM  = 'PRIMARY_TYPE_PRIMARYNUM';
-    const PRIMARY_TYPE_ASSOC       = 'PRIMARY_TYPE_ASSOC';
-    const PRIMARY_TYPE_WHERECLAUSE = 'PRIMARY_TYPE_WHERECLAUSE';
+    public const PRIMARY_TYPE_NUM         = 'PRIMARY_TYPE_NUM';
+    public const PRIMARY_TYPE_PRIMARYNUM  = 'PRIMARY_TYPE_PRIMARYNUM';
+    public const PRIMARY_TYPE_ASSOC       = 'PRIMARY_TYPE_ASSOC';
+    public const PRIMARY_TYPE_WHERECLAUSE = 'PRIMARY_TYPE_WHERECLAUSE';
 
     /**
      * Session table primary key value assignment
@@ -101,7 +101,7 @@ class Zend_Session_SaveHandler_DbTable
     /**
      * Session lifetime
      *
-     * @var int
+     * @var int|false
      */
     protected $_lifetime = false;
 
@@ -268,7 +268,7 @@ class Zend_Session_SaveHandler_DbTable
      */
     public function setOverrideLifetime($overrideLifetime)
     {
-        $this->_overrideLifetime = (boolean) $overrideLifetime;
+        $this->_overrideLifetime = (bool) $overrideLifetime;
 
         return $this;
     }
@@ -322,13 +322,31 @@ class Zend_Session_SaveHandler_DbTable
 
         if (count($rows)) {
             if ($this->_getExpirationTime($row = $rows->current()) > time()) {
-                $return = $row->{$this->_dataColumn};
+                // a NULL data column must not reach PHP as null, read() has to return a string
+                $return = (string) $row->{$this->_dataColumn};
             } else {
                 $this->destroy($id);
             }
         }
 
         return $return;
+    }
+
+    /**
+     * Whether a session with this id is stored and has not expired
+     *
+     * Zend_Session_SaveHandler_SessionHandlerInterfaceAdapter calls it for PHP's
+     * session id validation (session.use_strict_mode). A session that holds no
+     * data yet is known as well.
+     *
+     * @param string $id
+     * @return boolean
+     */
+    public function validateId($id)
+    {
+        $rows = call_user_func_array([&$this, 'find'], $this->_getPrimary($id));
+
+        return count($rows) > 0 && $this->_getExpirationTime($rows->current()) > time();
     }
 
     /**

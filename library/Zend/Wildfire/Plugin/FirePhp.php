@@ -46,80 +46,81 @@ require_once 'Zend/Wildfire/Plugin/Interface.php';
  */
 class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
 {
+    public $objectFilters;
     /**
      * Plain log style.
      */
-    const LOG = 'LOG';
+    public const LOG = 'LOG';
 
     /**
      * Information style.
      */
-    const INFO = 'INFO';
+    public const INFO = 'INFO';
 
     /**
      * Warning style.
      */
-    const WARN = 'WARN';
+    public const WARN = 'WARN';
 
     /**
      * Error style that increments Firebug's error counter.
      */
-    const ERROR = 'ERROR';
+    public const ERROR = 'ERROR';
 
     /**
      * Trace style showing message and expandable full stack trace.
      */
-    const TRACE = 'TRACE';
+    public const TRACE = 'TRACE';
 
     /**
      * Exception style showing message and expandable full stack trace.
      * Also increments Firebug's error counter.
      */
-    const EXCEPTION = 'EXCEPTION';
+    public const EXCEPTION = 'EXCEPTION';
 
     /**
      * Table style showing summary line and expandable table
      */
-    const TABLE = 'TABLE';
+    public const TABLE = 'TABLE';
 
     /**
      * Dump variable to Server panel in Firebug Request Inspector
      */
-    const DUMP = 'DUMP';
+    public const DUMP = 'DUMP';
 
     /**
      * Start a group in the Firebug Console
      */
-    const GROUP_START = 'GROUP_START';
+    public const GROUP_START = 'GROUP_START';
 
     /**
      * End a group in the Firebug Console
      */
-    const GROUP_END = 'GROUP_END';
+    public const GROUP_END = 'GROUP_END';
 
     /**
      * The plugin URI for this plugin
      */
-    const PLUGIN_URI = 'http://meta.firephp.org/Wildfire/Plugin/ZendFramework/FirePHP/1.6.2';
+    public const PLUGIN_URI = 'http://meta.firephp.org/Wildfire/Plugin/ZendFramework/FirePHP/1.6.2';
 
     /**
      * The protocol URI for this plugin
      */
-    const PROTOCOL_URI = Zend_Wildfire_Protocol_JsonStream::PROTOCOL_URI;
+    public const PROTOCOL_URI = Zend_Wildfire_Protocol_JsonStream::PROTOCOL_URI;
 
     /**
      * The structure URI for the Dump structure
      */
-    const STRUCTURE_URI_DUMP = 'http://meta.firephp.org/Wildfire/Structure/FirePHP/Dump/0.1';
+    public const STRUCTURE_URI_DUMP = 'http://meta.firephp.org/Wildfire/Structure/FirePHP/Dump/0.1';
 
     /**
      * The structure URI for the Firebug Console structure
      */
-    const STRUCTURE_URI_FIREBUGCONSOLE = 'http://meta.firephp.org/Wildfire/Structure/FirePHP/FirebugConsole/0.1';
+    public const STRUCTURE_URI_FIREBUGCONSOLE = 'http://meta.firephp.org/Wildfire/Structure/FirePHP/FirebugConsole/0.1';
 
     /**
      * Singleton instance
-     * @var Zend_Wildfire_Plugin_FirePhp
+     * @var Zend_Wildfire_Plugin_FirePhp|null
      */
     protected static $_instance = null;
 
@@ -131,7 +132,7 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
 
     /**
      * The channel via which to send the encoded messages.
-     * @var Zend_Wildfire_Channel_Interface
+     * @var Zend_Wildfire_Channel_HttpHeaders
      */
     protected $_channel = null;
 
@@ -311,8 +312,8 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
      *
      * Filters are used to exclude object members.
      *
-     * @param string $Class The class name of the object
-     * @param array $Filter An array of members to exclude
+     * @param string $class The class name of the object
+     * @param array $filter An array of members to exclude
      * @return void
      */
     public function setObjectFilter($class, $filter) {
@@ -418,13 +419,10 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
 
             if (!$label && $var) {
                 $label = $var;
-                $var = null;
             }
 
-            if (!$trace) {
-                $trace = $firephp->_getStackTrace(array_merge($options,
-                                                              ['maxTraceDepth'=>$options['maxTraceDepth']+1]));
-            }
+            $trace = $firephp->_getStackTrace(array_merge($options,
+                                                          ['maxTraceDepth'=>$options['maxTraceDepth']+1]));
 
             $var = ['Class'=>$trace[0]['class'],
                          'Type'=>$trace[0]['type'],
@@ -469,21 +467,16 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
             default:
                 require_once 'Zend/Wildfire/Exception.php';
                 throw new Zend_Wildfire_Exception('Log style "'.$meta['Type'].'" not recognized!');
-                break;
         }
 
         if ($meta['Type'] != self::DUMP && $options['includeLineNumbers']) {
-            if (!isset($meta['File']) || !isset($meta['Line'])) {
-
-                if (!$trace) {
-                    $trace = $firephp->_getStackTrace(array_merge($options,
-                                                                  ['maxTraceDepth'=>$options['maxTraceDepth']+1]));
-                }
-
-                $meta['File'] = isset($trace[0]['file'])?$trace[0]['file']:'';
-                $meta['Line'] = isset($trace[0]['line'])?$trace[0]['line']:'';
-
+            if (!$trace) {
+                $trace = $firephp->_getStackTrace(array_merge($options,
+                                                              ['maxTraceDepth'=>$options['maxTraceDepth']+1]));
             }
+
+            $meta['File'] = isset($trace[0]['file'])?$trace[0]['file']:'';
+            $meta['Line'] = isset($trace[0]['line'])?$trace[0]['line']:'';
         } else {
             unset($meta['File']);
             unset($meta['Line']);
@@ -530,7 +523,7 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
         if (isset($options['fixZendLogOffsetIfApplicable']) && $options['fixZendLogOffsetIfApplicable']) {
             if (count($trace) >=3 &&
                 isset($trace[0]['file']) && substr($trace[0]['file'], -7, 7)=='Log.php' &&
-                isset($trace[1]['function']) && $trace[1]['function']=='__call') {
+                $trace[1]['function']=='__call') {
 
                 $spliceOffset = 2;
                 //Debug backtrace changed in PHP 7.0.0
@@ -606,15 +599,13 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
             default:
                 require_once 'Zend/Wildfire/Exception.php';
                 throw new Zend_Wildfire_Exception('Structure of name "'.$structure.'" is not recognized.');
-                break;
         }
-        return false;
     }
 
     /**
      * Encodes a table by encoding each row and column with _encodeObject()
      *
-     * @param array $Table The table to be encoded
+     * @param array $table The table to be encoded
      * @return array|null
      */
     protected function _encodeTable($table)
@@ -635,7 +626,7 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
     /**
      * Encodes a trace by encoding all "args" with _encodeObject()
      *
-     * @param array $Trace The trace to be encoded
+     * @param array $trace The trace to be encoded
      * @return array|null The encoded trace
      */
     protected function _encodeTrace($trace)
@@ -658,7 +649,7 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
      * the object class is added.
      *
      * @param mixed $object The object/array/value to be encoded
-     * @return array The encoded object
+     * @return array|string The encoded object
      */
     protected function _encodeObject($object, $objectDepth = 1, $arrayDepth = 1)
     {
@@ -721,15 +712,11 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
                         $return[$name] = $this->_encodeObject($members[$raw_name], $objectDepth + 1, 1);
 
                     } else {
-                        if (method_exists($property,'setAccessible')) {
+                        // PHP 8.1+ reads non-public properties without setAccessible()
+                        if (PHP_VERSION_ID < 80100) {
                             $property->setAccessible(true);
-                            $return[$name] = $this->_encodeObject($property->getValue($object), $objectDepth + 1, 1);
-                        } else
-                        if ($property->isPublic()) {
-                            $return[$name] = $this->_encodeObject($property->getValue($object), $objectDepth + 1, 1);
-                        } else {
-                            $return[$name] = '** Need PHP 5.3 to get value **';
                         }
+                        $return[$name] = $this->_encodeObject($property->getValue($object), $objectDepth + 1, 1);
                     }
                 } else {
                   $return[$name] = '** Excluded by Filter **';
@@ -740,18 +727,18 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
             // but exist in the object
             foreach($members as $just_name => $value) {
 
-                $name = $raw_name = $just_name;
+                $name = $just_name;
 
-                if ($name[0] == "\0") {
+                if (is_string($name) && $name !== '' && $name[0] == "\0") {
                     $parts = explode("\0", $name);
                     $name = $parts[2];
                 }
                 if (!isset($properties[$name])) {
                     $name = 'undeclared:'.$name;
 
-                    if (!(isset($this->objectFilters[$class])
-                          && is_array($this->objectFilters[$class])
-                          && in_array($just_name,$this->objectFilters[$class]))) {
+                    if (!(isset($this->_objectFilters[$class])
+                          && is_array($this->_objectFilters[$class])
+                          && in_array($just_name,$this->_objectFilters[$class]))) {
 
                       $return[$name] = $this->_encodeObject($value, $objectDepth + 1, 1);
                     } else {
@@ -816,10 +803,7 @@ class Zend_Wildfire_Plugin_FirePhp implements Zend_Wildfire_Plugin_Interface
 
         foreach( $this->_messages as $message ) {
             if (!$message->getDestroy()) {
-                $this->send($message->getMessage(),
-                            $message->getLabel(),
-                            $message->getStyle(),
-                            $message->getOptions());
+                static::send($message->getMessage(), $message->getLabel(), $message->getStyle(), $message->getOptions());
             }
         }
 
