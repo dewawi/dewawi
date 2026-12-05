@@ -17,7 +17,6 @@
 <div id="list-positions" class="dw-positions" data-parent="fixture-unbound" data-type="pos"></div>
 <pre id="result">RUNNING</pre>
 <script src="__ROOT__/library/jQuery/jquery-1.12.4.min.js"></script>
-<script src="__ROOT__/library/jQuery/jquery.cookie.js"></script>
 <script>
 /* translations */
 /* delete targets */
@@ -923,9 +922,9 @@ $(function() {
   // Real contact handlers, shared modals and captured transport; no customer data or downloads.
   $('#document-fixture-form').empty().attr('data-autosave', 'false');
   $('<div id="contact-dialog-fixture"></div>').appendTo('#content');
-  var contactSearches = [], contactCookies = [], contactExports = [], originalCookie = $.cookie;
+  var contactSearches = [], contactCookies = [], contactExports = [], originalCookie = Dewawi.setCookie;
   search = function(callback) { contactSearches.push(callback); };
-  $.cookie = function(name, value, options) { if (arguments.length > 1) contactCookies.push({name: name, value: value, options: options}); return originalCookie.apply(this, arguments); };
+  Dewawi.setCookie = function(name, value, options) { contactCookies.push({name: name, value: value, options: options}); return originalCookie.apply(this, arguments); };
   HTMLFormElement.prototype.submit = function() { contactExports.push({url: this.action, method: this.method, values: $(this).serializeArray()}); };
   function contactFixture() {
     modalWindowClose(true);
@@ -1148,14 +1147,14 @@ $(function() {
     adoptionFixture('sales'); markFieldError($('#document-fixture-form [name="subject"]'), ['Independent failed subject']); applyContact(30, $('#frame-open'));
     check(isDirty && $('#document-fixture-form [name="subject"]').hasClass('is-invalid') && $('#document-fixture-form [name="subject"]').val() === 'Keep subject', 'Contact adoption erased an independent field error/dirty state');
   });
-  modalWindowClose(true); $.ajax = realAjax; search = originalSearch; $.cookie = originalCookie; HTMLFormElement.prototype.submit = nativeSubmit;
+  modalWindowClose(true); $.ajax = realAjax; search = originalSearch; Dewawi.setCookie = originalCookie; HTMLFormElement.prototype.submit = nativeSubmit;
   // Item/list actions reuse the existing captured transport and actual toolbar dispatch.
-  var listSearches = [], listCookies = {}, originalRemoveCookie = $.removeCookie;
+  var listSearches = [], listCookies = {}, originalRemoveCookie = Dewawi.removeCookie;
   var pageTimers = {}, pageTimerId = -2000, listSetTimeout = window.setTimeout, listClearTimeout = window.clearTimeout;
   window.setTimeout = function(callback, delay) { if (delay === 300) { pageTimers[pageTimerId] = callback; return pageTimerId--; } return listSetTimeout(callback, delay); };
   window.clearTimeout = function(timer) { if (Object.prototype.hasOwnProperty.call(pageTimers, timer)) delete pageTimers[timer]; else listClearTimeout(timer); };
-  $.cookie = function(name, value, options) { if (arguments.length > 1) listCookies[name] = {value: String(value), path: options && options.path}; return listCookies[name] && listCookies[name].value; };
-  $.removeCookie = function(name) { delete listCookies[name]; };
+  Dewawi.setCookie = function(name, value, options) { listCookies[name] = {value: String(value), path: options && options.path}; return listCookies[name].value; };
+  Dewawi.removeCookie = function(name) { delete listCookies[name]; };
   function flushSearch() { Object.keys(pageTimers).forEach(function(timer) { var callback = pageTimers[timer]; delete pageTimers[timer]; callback(); }); }
   var $listToolbar = $('<div class="dw-page-header__toolbar" id="list-toolbar"></div>').insertBefore('#content');
   function listFixture() {
@@ -1346,7 +1345,7 @@ $(function() {
     finish(calls[calls.length - 1], listResponse('Selection list', ''));
     DewawiToolbar.getUrlParam = originalGetUrlParam;
   });
-  clearTimeout(Dewawi.searchTimeout); window.setTimeout = listSetTimeout; window.clearTimeout = listClearTimeout; $.ajax = realAjax; $.cookie = originalCookie; $.removeCookie = originalRemoveCookie; search = originalSearch;
+  clearTimeout(Dewawi.searchTimeout); window.setTimeout = listSetTimeout; window.clearTimeout = listClearTimeout; $.ajax = realAjax; Dewawi.setCookie = originalCookie; Dewawi.removeCookie = originalRemoveCookie; search = originalSearch;
   if (!$('#loading').length) $('<div id="loading" style="display:none">').appendTo('body');
   // Phase 4.7: keep native uploads and Blob-XHR downloads, with isolated transports.
   var transferTimeout = window.setTimeout, transferClearTimeout = window.clearTimeout;

@@ -29,6 +29,38 @@ var Dewawi = {
 		return window.dwMessages && Object.prototype.hasOwnProperty.call(window.dwMessages, key) ? window.dwMessages[key] : key;
 	},
 
+	setCookie: function (name, value, options) {
+		options = options || {};
+		var expires = options.expires;
+		if (typeof expires === 'number') {
+			var date = new Date();
+			date.setMilliseconds(date.getMilliseconds() + expires * 864e5);
+			expires = date;
+		}
+		var cookie = encodeURIComponent(name) + '=' + encodeURIComponent(String(value));
+		if (expires) cookie += '; expires=' + expires.toUTCString();
+		if (options.path) cookie += '; path=' + options.path;
+		if (options.domain) cookie += '; domain=' + options.domain;
+		if (options.secure) cookie += '; secure';
+		document.cookie = cookie;
+		return cookie;
+	},
+
+	getCookie: function (name) {
+		var prefix = encodeURIComponent(name) + '=', cookies = document.cookie ? document.cookie.split('; ') : [];
+		for (var i = 0; i < cookies.length; i++) {
+			if (cookies[i].indexOf(prefix) !== 0) continue;
+			var value = cookies[i].slice(prefix.length);
+			if (value.charAt(0) === '"') value = value.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+			try { return decodeURIComponent(value.replace(/\+/g, ' ')); } catch (error) { return undefined; }
+		}
+	},
+
+	removeCookie: function (name, options) {
+		this.setCookie(name, '', $.extend({}, options, {expires: -1}));
+		return this.getCookie(name) === undefined;
+	},
+
 	url: function (moduleName, controllerName, actionName, id) {
 		var url = baseUrl + '/' + moduleName + '/' + controllerName + '/' + actionName;
 
@@ -173,7 +205,7 @@ $(document).ready(function(){
 	});
 
 	//Auto validate and save
-	$('input.required').blur(function() {
+	$('input.required').on('blur', function() {
 		if(!$(this).val()) $(this).addClass('error');
 		else $(this).removeClass('error');
 	});
@@ -278,7 +310,7 @@ $(document).ready(function(){
 			$.each(response.options, function(value, label) {
 				$('<option>').val(value).text(label).appendTo($category);
 			});
-			$category.prop('disabled', false).val('0').focus();
+			$category.prop('disabled', false).val('0').trigger('focus');
 		}).fail(function() {
 			pushMessages(Dewawi.message('MESSAGES_REQUEST_FAILED'), 'danger', '#messages');
 		});
@@ -387,22 +419,6 @@ $(document).ready(function(){
 
 		saveEntity(payload, target, undefined, $field);
 	});
-	$('.edit form input').on('textchange', function() {
-		if((this.name != 'file[]') && (this.name != 'media[]') && (this.name != 'subfolder')) {
-			if(!$(this).hasClass('datePicker')) {
-				Dewawi.setDirty(true);
-				if (!$(this).closest('form').is('[data-autosave="false"]')) $(this).attr('data-autosave-unsaved', 'true');
-			}
-		}
-	});
-	$('.edit form textarea').on('textchange', function() {
-		Dewawi.setDirty(true);
-		if (!$(this).closest('form').is('[data-autosave="false"]')) $(this).attr('data-autosave-unsaved', 'true');
-	});
-	//$('.edit form select').on('textchange', function() {
-	//	Dewawi.setDirty(true);
-	//});
-
 	$(document).on(
 		'submit',
 		'.dw-variant-add',
@@ -480,8 +496,8 @@ $(document).ready(function(){
 
 	$(document).on('input', '.edit input, .edit textarea, .dw-positions input, .dw-positions textarea', function () {
 		var $field = $(this);
-		if ($field.data('autocomplete-skip-autosave') || isSelectionField($field) || this.name === 'ordering' || $field.closest('form').is('[data-autosave="false"]') || /^(file|media|subfolder)(\[\])?$/.test(this.name)) return;
-		$field.attr('data-autosave-unsaved', 'true');
+		if ($field.data('autocomplete-skip-autosave') || isSelectionField($field) || this.name === 'ordering' || /^(file|media|subfolder)(\[\])?$/.test(this.name)) return;
+		if (!$field.closest('form').is('[data-autosave="false"]')) $field.attr('data-autosave-unsaved', 'true');
 		Dewawi.setDirty(true);
 	});
 
@@ -728,10 +744,10 @@ $(document).ready(function(){
 				$input.show();
 
 				previousValue = $input.val();
-				$input.focus();
+				$input.trigger('focus');
 			} else {
 				$editableValue.show();
-				$editableValue.focus();
+				$editableValue.trigger('focus');
 			}
 		}
 	});
@@ -878,7 +894,7 @@ $(document).ready(function(){
 
 	//Focus on keyword
 	if(action == 'index') {
-		$('.dw-toolbar [name="keyword"]').first().focus().select();
+		$('.dw-toolbar [name="keyword"]').first().trigger('focus').trigger('select');
 	}
 
 	//Select template or language
@@ -887,12 +903,12 @@ $(document).ready(function(){
 	});
 
 	//Mainmenu
-	$('ul#mainmenu li').hover(function(){
+	$('ul#mainmenu li').on('mouseenter', function(){
 
 		$(this).addClass('hover');
 		$('ul:first',this).css('visibility', 'visible');
 
-	}, function(){
+	}).on('mouseleave', function(){
 
 		$(this).removeClass('hover');
 		$('ul:first',this).css('visibility', 'hidden');
@@ -902,23 +918,23 @@ $(document).ready(function(){
 	$('ul#mainmenu li ul li:has(ul)').find('a:first').append(' &raquo; ');
 
 	//Topnav
-	$('ul.dropdown li').hover(function(){
+	$('ul.dropdown li').on('mouseenter', function(){
 		$(this).addClass('hover');
 		$('ul:first',this).css('visibility', 'visible');
-	}, function(){
+	}).on('mouseleave', function(){
 		$(this).removeClass('hover');
 		$('ul:first',this).css('visibility', 'hidden');
 	});
 	$('ul.dropdown li ul li:has(ul)').find('a:first').append(' &raquo; ');
 
 	//Treemenu
-	$('#treemenu li a').click(function(event) {
+	$('#treemenu li a').on('click', function(event) {
 		event.preventDefault();
 		$('#treemenu li a').removeClass('active');
 		$(this).addClass('active');
 		const id = $(this).data('id');
 		$('.dw-toolbar [name="catid"]').val(id);
-		$.cookie('catid', id, { path: cookiePath });
+		Dewawi.setCookie('catid', id, { path: cookiePath });
 		DewawiToolbar.resetPage();
 		search();
 	});
@@ -948,7 +964,8 @@ $(document).ready(function(){
 			roundToDecimalPlace: $(this).closest('.dw-positions').length && /^(price|quantity)$/.test(this.name) ? 4 : 2
 		});
 	});
-	$('#cost, #price').on('textchange', function () {
+	$(document).on('input change compositionend', '#cost, #price', function (event) {
+		if (event.originalEvent && event.originalEvent.isComposing) return;
 		var price = $('#price').asNumber({ region: language });
 		var cost = $('#cost').asNumber({ region: language });
 		if(cost && price) {
@@ -1175,7 +1192,7 @@ function save(button) {
 // Accept the observed JSON contracts or one correctly scoped server-rendered row.
 function getCreateResponse(response, target, parentId) {
 	if (typeof response === 'string') {
-		var text = $.trim(response);
+		var text = response.trim();
 		if (text.charAt(0) === '{' || text.charAt(0) === '[') {
 			try { response = JSON.parse(text); } catch (error) { return null; }
 		} else {
@@ -1236,7 +1253,7 @@ function add(data, params, button) {
 					if ($list.length) $list.append(result.item);
 					else $anchor.before(result.item);
 				}
-				result.item.find('input, textarea, select').first().focus().select();
+			result.item.find('input, textarea, select').first().trigger('focus').trigger('select');
 			}
 			Dewawi.setDirty(false);
 			if (result.calculation || result.reloadPositions) applySaveResponse(result, controller, 'pos', window.pageYOffset);
@@ -2531,7 +2548,7 @@ $(document).on('click', '[data-document-validation-target]', function(event) {
 		var $scope = positionId ? $('.dw-position-card[data-id="' + positionId + '"]') : $($target.attr('href'));
 		var $field = $target.data('field') ? $scope.find('[name="' + $target.data('field') + '"]').first() : $scope;
 		if ($field.length) {
-			$field.focus();
+			$field.trigger('focus');
 			$field[0].scrollIntoView({behavior: 'smooth', block: 'center'});
 			return;
 		}
@@ -2579,13 +2596,13 @@ function modalWindowKeydown(event) {
 		var $frame = $dialog.find('iframe').filter(function () { try { return this.contentDocument === owner; } catch (error) { return false; } });
 		var index = $controls.index($frame);
 		event.preventDefault();
-		$controls.eq((index + (event.shiftKey ? -1 : 1) + $controls.length) % $controls.length).focus();
+		$controls.eq((index + (event.shiftKey ? -1 : 1) + $controls.length) % $controls.length).trigger('focus');
 		return;
 	}
-	if (!$controls.length) { event.preventDefault(); $dialog.focus(); return; }
+	if (!$controls.length) { event.preventDefault(); $dialog.trigger('focus'); return; }
 	if (!$dialog[0].contains(event.target) || (event.shiftKey && event.target === $controls[0]) || (!event.shiftKey && event.target === $controls[$controls.length - 1])) {
 		event.preventDefault();
-		$controls.eq(event.shiftKey ? -1 : 0).focus();
+		$controls.eq(event.shiftKey ? -1 : 0).trigger('focus');
 	}
 }
 
@@ -2605,7 +2622,7 @@ function modalWindow(popID, setid, opener) {
 		if ($heading.length) {
 			if (!$heading.attr('id')) $heading.attr('id', popID + '-title');
 			$dialog.attr('aria-labelledby', $heading.attr('id'));
-		} else $dialog.attr('aria-label', $.trim(label));
+		} else $dialog.attr('aria-label', String(label == null ? '' : label).trim());
 	}
 	$dialog.attr({role: 'dialog', 'aria-modal': 'true', 'aria-hidden': 'false', tabindex: '-1'});
 	var $close = $dialog.children('.close').first();
@@ -2618,18 +2635,18 @@ function modalWindow(popID, setid, opener) {
 	$('<div>', {id: 'fade', 'aria-hidden': 'true'}).appendTo('body').show();
 
 	var $frames = $dialog.find('iframe');
-	$frames.each(function () { if (!$(this).attr('title')) $(this).attr('title', $.trim(label)); });
+	$frames.each(function () { if (!$(this).attr('title')) $(this).attr('title', String(label == null ? '' : label).trim()); });
 	$frames.off('load.dw-modal').on('load.dw-modal', function () {
 		if (!modalWindow.current || modalWindow.current[0] !== $dialog[0]) return;
 		try {
 			var $contents = $(this).contents();
 			$contents.off('keydown.dw-modal').on('keydown.dw-modal', modalWindowKeydown);
 			var $keyword = $contents.find('#keyword');
-			if ($keyword.length) $keyword.focus().select();
+			if ($keyword.length) $keyword.trigger('focus').trigger('select');
 		} catch (error) { /* A cross-origin frame can still receive focus as a single control. */ }
 	});
 	var $first = modalWindowControls($dialog).not('.close').first();
-	($first.length ? $first : $dialog).focus();
+	($first.length ? $first : $dialog).trigger('focus');
 	$frames.each(function () { $(this).triggerHandler('load.dw-modal'); });
 	if (action === 'index' && $frames.filter('#edit').length) {
 		var rowId = $(modalWindow.opener).data('id') || $(modalWindow.opener).closest('tr').find('input.id, input#id').val();
@@ -2652,7 +2669,7 @@ function modalWindowClose(force) {
 	var opener = modalWindow.opener;
 	modalWindow.current = null;
 	modalWindow.opener = null;
-	if (opener && document.documentElement.contains(opener)) $(opener).focus();
+	if (opener && document.documentElement.contains(opener)) $(opener).trigger('focus');
 	return false;
 }
 
@@ -2732,7 +2749,7 @@ function createEntity(payload, target, context, $container, button) {
 					return;
 				}
 				if (!$list.children('.dw-multiform__item').filter(function () { return $(this).attr('data-id') === response.item.attr('data-id'); }).length) $list.append(response.item);
-				response.item.find('input, textarea, select').filter(':visible').first().focus().select();
+				response.item.find('input, textarea, select').filter(':visible').first().trigger('focus').trigger('select');
 			}
 			Dewawi.setDirty(false);
 			if (response.calculation || response.reloadPositions) {
@@ -2855,7 +2872,7 @@ function markFieldError($field, messages) {
 			else if (value && typeof value === 'object') $.each(value, function (_, item) { append(item); });
 		}
 		append(messages);
-		$field.addClass('is-invalid').attr({'aria-invalid': 'true', 'data-autosave-unsaved': 'true', 'aria-describedby': $.trim(($field.attr('aria-describedby') || '') + ' ' + errorId)}).after($error).data('dw-field-error', $error);
+		$field.addClass('is-invalid').attr({'aria-invalid': 'true', 'data-autosave-unsaved': 'true', 'aria-describedby': (($field.attr('aria-describedby') || '') + ' ' + errorId).trim()}).after($error).data('dw-field-error', $error);
 	});
 }
 
@@ -2868,7 +2885,8 @@ function markFieldSaved($field) {
 (function () {
 	$(document).on('input', '.autocomplete', function () {
 		var $input = $(this);
-		var query = $.trim($input.val());
+		var query = $input.val();
+		query = query == null ? '' : String(query).trim();
 		var minLength =
 			Number(
 				$input.data('autocomplete-min-length')
@@ -3011,11 +3029,11 @@ function markFieldSaved($field) {
 			var label = item.label || '';
 
 			if(!label && (item.sku || item.title)) {
-				label = $.trim(
+				label = (
 					(item.sku || '')
 					+ ' · '
 					+ (item.title || '')
-				);
+				).trim();
 			}
 
 			html += '<div class="autocomplete__label">'
@@ -3819,16 +3837,16 @@ function markFieldSaved($field) {
 					values.push(this.value);
 				});
 
-				$.cookie(name, JSON.stringify(values), { path: cookiePath });
+				Dewawi.setCookie(name, JSON.stringify(values), { path: cookiePath });
 				return;
 			}
 
 			if ($field.val() === '') {
-				$.removeCookie(name, { path: cookiePath });
+				Dewawi.removeCookie(name, { path: cookiePath });
 				return;
 			}
 
-			$.cookie(name, $field.val(), { path: cookiePath });
+			Dewawi.setCookie(name, $field.val(), { path: cookiePath });
 		},
 
 		resetField: function (name) {
@@ -3841,7 +3859,7 @@ function markFieldSaved($field) {
 			var $fields = $('[name="' + name + '"], [name="' + name + '[]"]');
 
 			if (!$fields.length) {
-				$.removeCookie(name, { path: cookiePath });
+				Dewawi.removeCookie(name, { path: cookiePath });
 				return;
 			}
 
@@ -3853,7 +3871,7 @@ function markFieldSaved($field) {
 					$(this).prop('checked', defaultValues.indexOf(String(this.value)) !== -1);
 				});
 
-				$.cookie(name, JSON.stringify(defaultValues), { path: cookiePath });
+				Dewawi.setCookie(name, JSON.stringify(defaultValues), { path: cookiePath });
 				return;
 			}
 
@@ -3863,9 +3881,9 @@ function markFieldSaved($field) {
 			else $fields.val(defaultValue);
 
 			if (defaultValue === '') {
-				$.removeCookie(name, { path: cookiePath });
+				Dewawi.removeCookie(name, { path: cookiePath });
 			} else {
-				$.cookie(name, defaultValue, { path: cookiePath });
+				Dewawi.setCookie(name, defaultValue, { path: cookiePath });
 			}
 
 			if (name === 'daterange') {
@@ -3875,7 +3893,7 @@ function markFieldSaved($field) {
 
 		resetPage: function () {
 			$('#pagination-page').val(1);
-			$.cookie('page', 1, {path: cookiePath});
+		Dewawi.setCookie('page', 1, {path: cookiePath});
 		},
 
 		resetAll: function () {
@@ -4062,7 +4080,7 @@ function markFieldSaved($field) {
 				value = $field.attr('default');
 			}
 
-			if ($.isArray(value)) {
+			if (Array.isArray(value)) {
 				return value.map(String);
 			}
 
@@ -4070,7 +4088,7 @@ function markFieldSaved($field) {
 				try {
 					var decoded = JSON.parse(value);
 
-					if ($.isArray(decoded)) {
+					if (Array.isArray(decoded)) {
 						return decoded.map(String);
 					}
 				} catch (e) {}
@@ -4175,7 +4193,7 @@ function activateDwTab($link, saveCookie) {
 	$targetPanel.addClass('is-active').show();
 
 	if(saveCookie) {
-		$.cookie(getDwTabCookieName($tabs), target, {
+		Dewawi.setCookie(getDwTabCookieName($tabs), target, {
 			path: cookiePath + '/' + action
 		});
 	}
@@ -4359,7 +4377,7 @@ function renderXRechnungResults($form, response) {
 			if (!errorId) {
 				renderXRechnungResults.sequence = (renderXRechnungResults.sequence || 0) + 1;
 				errorId = 'dw-xrechnung-error-' + renderXRechnungResults.sequence;
-				$field.data('dw-xrechnung-error', {invalid: $field.attr('aria-invalid')}).attr({'data-xrechnung-error': errorId, 'aria-invalid': 'true', 'aria-describedby': $.trim(($field.attr('aria-describedby') || '') + ' ' + errorId)});
+				$field.data('dw-xrechnung-error', {invalid: $field.attr('aria-invalid')}).attr({'data-xrechnung-error': errorId, 'aria-invalid': 'true', 'aria-describedby': (($field.attr('aria-describedby') || '') + ' ' + errorId).trim()});
 				$('<div>', {id: errorId, 'class': 'dw-field-error', role: 'alert'}).insertAfter($field);
 			}
 			$('<div>', {text: message}).appendTo(document.getElementById(errorId));

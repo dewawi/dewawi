@@ -156,7 +156,7 @@ try:
                 driver.execute('pending(true);replyActive=false;window.dynamic=document.querySelector("button[data-action=clear-filter]");dynamic.querySelector("use").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}))')
                 driver.wait('return calls.length===4&&!!pending')
                 driver.execute('pending(true)')
-                check(driver.execute('return !document.querySelector("button[data-action=clear-filter]")&&!fixtureErrors.length&&String($.cookie(field))===(field==="sort"?"DESC":"0")'), f'{context}: dynamic use click/cookie reset/errors')
+                check(driver.execute('return !document.querySelector("button[data-action=clear-filter]")&&!fixtureErrors.length&&String(Dewawi.getCookie(field))===(field==="sort"?"DESC":"0")'), f'{context}: dynamic use click/cookie reset/errors')
                 print(f'PASS: {context} chips/disclosure/search/error/retry', flush=True)
             driver.emulate_viewport(320, 1100)
             navigate_fixture(locale, route, 'long')

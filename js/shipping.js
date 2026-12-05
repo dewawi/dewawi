@@ -15,12 +15,12 @@
 		$body.find('input').each(function () { var match = this.name.match(/^tiers\[(\d+)\]/); if (match) next = Math.max(next, Number(match[1]) + 1); });
 		var $row = $body.children().first().clone();
 		$row.find('input').val('').each(function () { this.name = this.name.replace(/^tiers\[\d+\]/, 'tiers[' + next + ']'); });
-		$body.append($row); $row.find('input').first().focus();
+		$body.append($row); $row.find('input').first().trigger('focus');
 	});
 	$(document).on('click', '[data-shipping-remove]', function () {
 		var $row = $(this).closest('tr'), $body = $row.parent();
-		if ($body.children().length === 1) $row.find('input').val('').first().focus();
-		else { $row.remove(); $body.find('input').first().focus(); }
+		if ($body.children().length === 1) $row.find('input').val('').first().trigger('focus');
+		else { $row.remove(); $body.find('input').first().trigger('focus'); }
 	});
 	$(document).on('submit', '[data-shipping-form]', function (event) {
 		var $form = $(this);

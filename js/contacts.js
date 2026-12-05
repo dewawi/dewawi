@@ -34,7 +34,7 @@ function applyContact(contactID, button) {
 
 		var $contactperson = $('[name="contactpersonid"]');
 		if ($contactperson.length) {
-			var currentContactNumber = $.trim(String($('[name="contactid"]').val() || ''));
+			var currentContactNumber = String($('[name="contactid"]').val() || '').trim();
 			var selectedContactpersonId = currentContactNumber === String(contact.contactid)
 				? String($contactperson.val() || '')
 				: '';
@@ -355,7 +355,7 @@ function contactActionError($dialog, response, failureKey) {
 			}
 
 			if (payload.contactid < 1 || payload.emailid < 1 || (mode !== 'new' && mode !== 'existing')
-				|| (mode === 'existing' && payload.contactpersonid < 1) || (mode === 'new' && !$.trim(payload.lastname))) {
+				|| (mode === 'existing' && payload.contactpersonid < 1) || (mode === 'new' && !payload.lastname.trim())) {
 				contactActionError($dialog, {ok: false}, 'MESSAGES_EMAIL_CONTACTPERSON_ASSIGNMENT_INVALID');
 				return;
 			}
@@ -378,7 +378,7 @@ function contactActionError($dialog, response, failureKey) {
 					}
 
 					modalWindowClose(true);
-					$.cookie('tab', '#tabcontactperson', {
+					Dewawi.setCookie('tab', '#tabcontactperson', {
 						path: cookiePath + '/edit'
 					});
 					window.location.reload();

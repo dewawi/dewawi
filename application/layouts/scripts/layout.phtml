@@ -56,14 +56,12 @@ $currentDate = $date->get(Zend_Date::WEEKDAY) . ', '
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/formatCurrency/i18n/jquery.formatCurrency.<?php echo $this->language; ?>.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/datepicker/datepicker.min.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/datepicker/i18n/datepicker.<?php echo $this->language; ?>.js"></script>
-	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/jquery.textchange.min.js"></script>
-	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/jquery.cookie.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/jquery.autosize.min.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/Leaflet/leaflet.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/Datejs/date.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/simpletreemenu.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/global.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/global.js'), 0, 12); ?>"></script>
-	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/contacts.js"></script>
+	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/contacts.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/contacts.js'), 0, 12); ?>"></script>
 	<?php if ($this->module === 'contacts' && $this->controller === 'contact'): ?><script src="<?php echo $this->baseUrl(); ?>/js/contacts-map.js"></script><?php endif; ?>
 	<?php if (isset($this->user)): ?><script src="<?php echo $this->baseUrl(); ?>/js/calendar-reminders.js"></script><?php endif; ?>
 	<?php echo $this->headScript(); ?>

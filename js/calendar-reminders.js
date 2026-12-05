@@ -77,7 +77,7 @@ jQuery(function ($) {
 		lastActivity = Date.now(); request(post);
 	});
 	$(document).on('keydown', function (event) {
-		if (event.key === 'Escape' && !$panel.prop('hidden')) { $panel.prop('hidden', true); $toggle.attr('aria-expanded', 'false').focus(); }
+		if (event.key === 'Escape' && !$panel.prop('hidden')) { $panel.prop('hidden', true); $toggle.attr('aria-expanded', 'false').trigger('focus'); }
 	}).on('pointerdown', function (event) {
 		if (!$widget[0].contains(event.target)) { $panel.prop('hidden', true); $toggle.attr('aria-expanded', 'false'); }
 	});

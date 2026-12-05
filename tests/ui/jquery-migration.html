@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="dewawi-csrf-token" content="fixture-token">
+<link rel="stylesheet" href="__PREFIX__/css/ui.css">
+<link rel="stylesheet" href="__PREFIX__/library/jQuery/datepicker/datepicker.min.css">
+<script>
+window.fixtureErrors=[];window.fixtureCalls=[];
+addEventListener('error',function(event){fixtureErrors.push(event.message);});
+addEventListener('unhandledrejection',function(event){fixtureErrors.push(String(event.reason));});
+var baseUrl='__PREFIX__',language='__LOCALE__',module='contacts',controller='contact',action='edit',id=1,cookiePath=baseUrl+'/contacts/contact';
+</script></head><body>
+<div id="content"><div id="messages"></div><div class="edit">
+<form id="save"><input name="title" id="title" value="Initial"></form>
+<form data-autosave="false"><input id="date" class="datePicker"><input name="price" id="price" class="number"><input name="cost" id="cost" class="number"><input id="margin"></form>
+</div><div class="dw-toolbar"><input name="keyword" value="Fixture"></div></div>
+<div id="loading"></div>
+<!-- layout scripts -->
+<script>
+$(function(){
+    var checks=0,errors=fixtureErrors;
+    function check(value,message){checks++;if(!value)errors.push(message);}
+    function done(){window.fixtureResult={jquery:$.fn.jquery,checks:checks,errors:errors,migrate:$.migrateWarnings||[],requests:fixtureCalls.length,datepicker:!!$.fn.datepicker,formatCurrency:!!$.fn.formatCurrency,autosize:typeof autosize,dateParse:typeof Date.parse('2024-02-29')};}
+    $.ajaxTransport('+*',function(options){return {send:function(headers,complete){fixtureCalls.push({url:options.url,headers:headers,data:options.data});complete(200,'OK',{text:'{"ok":true,"saved":true}'},'Content-Type: application/json');},abort:function(){}};});
+    try {
+        check(getCreateResponse(' {"ok":true,"id":5} ',{module:'contacts',controller:'contact'},1).id===5,'String JSON create response');
+        check(getCreateResponse(null,{module:'contacts',controller:'contact'},1)===null,'Null create response');
+        check(DewawiToolbar.getDefaultArray($('<input>').attr('data-default','[0,"x"]')).join(',')==='0,x','Array data attribute contract');
+        var token='dw-fixture-'+language;
+        var write=function(name,value,options){return Dewawi.setCookie?Dewawi.setCookie(name,value,options):$.cookie(name,value,options);};
+        var read=function(name){return Dewawi.getCookie?Dewawi.getCookie(name):$.cookie(name);};
+        var remove=function(name,options){return Dewawi.removeCookie?Dewawi.removeCookie(name,options):$.removeCookie(name,options);};
+        write(token,'ä + / " 0',{path:baseUrl||'/'});
+        check(read(token)==='ä + / " 0','Cookie encoding roundtrip');
+        check(document.cookie.indexOf(encodeURIComponent(token)+'='+encodeURIComponent('ä + / " 0'))!==-1,'Cookie stored encoding changed');
+        write(token,0,{path:baseUrl||'/'});check(read(token)==='0','Numeric cookie value');
+        write(token,'',{path:baseUrl||'/'});check(read(token)==='','Empty cookie value');
+        check(remove(token,{path:baseUrl||'/'})&&read(token)===undefined,'Cookie expiry/path removal');
+        var $title=$('#title');
+        Dewawi.setDirty(false);$title.val('Programmatic');
+        check(!Dewawi.isDirty&&fixtureCalls.length===0,'Programmatic val unexpectedly saves');
+        $title[0].dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'ä'}));
+        check(Dewawi.isDirty&&fixtureCalls.length===0,'Input must mark dirty without premature save');
+        $title.trigger('change');
+        check(fixtureCalls.length===1&&fixtureCalls[0].headers['X-DEWAWI-CSRF']==='fixture-token','Change must save once with CSRF');
+        var $dynamic=$('<textarea name="dynamic"></textarea>').appendTo('#save').val('貼り付け');
+        $dynamic[0].dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}));$dynamic.trigger('change');
+        check(fixtureCalls.length===2&&fixtureCalls[1].data.indexOf('dynamic=')!==-1,'Dynamic pasted field must save once');
+        $dynamic[0].dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+        $dynamic.val('日本語');$dynamic[0].dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+        check(fixtureCalls.length===2,'Composition input must not save');
+        $dynamic[0].dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'日本語'}));$dynamic.trigger('change');
+        check(fixtureCalls.length===3,'Composition completion/change must save once');
+        $('#date').datepicker('setDate',new Date(2024,1,29));
+        check($('#date').val()===(language==='de-DE'?'29.02.2024':'02/29/2024'),'Localized leap date formatting');
+        check($('#date').datepicker('getDate').getDate()===29,'Datepicker date roundtrip');
+        $('#date').datepicker('show');check($('#date').data('datepicker').$picker.is(':visible'),'Datepicker opens');
+        $('#date').datepicker('hide');check(!$('#date').data('datepicker').$picker.is(':visible'),'Datepicker closes');
+        if($.fn.formatCurrency){
+            var $number=$('<input>').val(language==='de-DE'?'1234,5678':'1234.5678').formatCurrency({region:language,roundToDecimalPlace:4});
+            check($number.val()===(language==='de-DE'?'1.234,5678':'1,234.5678'),'Four decimal formatting');
+            check($number.asNumber({region:language})===1234.5678,'Locale numeric parsing');
+            $('#price').val(language==='de-DE'?'10,50':'10.50').trigger('input');$('#cost').val(language==='de-DE'?'3,25':'3.25').trigger('input');
+        }
+        $.ajax({url:baseUrl+'/_fixture/json',type:'POST',contentType:'application/json',data:'{"value":0}'});
+        check(fixtureCalls[3].data==='{"value":0}'&&fixtureCalls[3].headers['X-DEWAWI-CSRF']==='fixture-token','JSON transport/prefilter contract');
+        setTimeout(function(){
+            if($.fn.formatCurrency)check($('#margin').asNumber({region:language})===7.25,'Input price/cost margin calculation');
+            check(fixtureCalls.length===4,'Duplicate business requests');
+            done();
+        },80);
+    } catch(error){errors.push(error.stack);done();}
+});
+</script></body></html>
