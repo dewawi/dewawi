@@ -8,8 +8,10 @@ $module = $argv[1];
 define('BASE_PATH', sys_get_temp_dir() . '/dewawi-document-format-' . bin2hex(random_bytes(8)));
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 spl_autoload_register(static function ($class) { if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path; });
+Zend_Locale_Data::disableCache(true);
 require $root . '/application/controllers/helpers/Currency.php';
 require $root . '/application/controllers/helpers/Calculate.php';
+require $root . '/application/controllers/helpers/Position.php';
 require $root . '/application/modules/' . $module . '/controllers/helpers/Positions.php';
 require $root . '/application/modules/' . $module . '/services/DocumentPayloadService.php';
 require $root . '/library/Tcpdf/config/tcpdf_config.php';
@@ -30,6 +32,14 @@ class TranslationFormatPositions extends Application_Controller_Action_Helper_Po
     protected function getDocumentDb(string $controller) { return new class { public function getPositions($id) { return new Zend_Db_Table_Rowset(['data' => TranslationFormatPositions::$rows]); } }; }
     public function getOptions($positions, $price, $currency, $positionTable) { return [[], []]; }
 }
+// The fixture has ungrouped positions; keep only set data acquisition synthetic.
+class TranslationFormatSetTable
+{
+    public function getPositionSets($id) { return new Zend_Db_Table_Rowset(['data' => []]); }
+}
+foreach ($module === 'sales' ? ['Quote', 'Salesorder', 'Invoice'] : ['Quoterequest', 'Purchaseorder'] as $type) {
+    class_alias(TranslationFormatSetTable::class, ucfirst($module).'_Model_DbTable_'.$type.'posset');
+}
 class_alias(ucfirst($module) . '_Service_DocumentPayloadService', 'TranslationFormatPayloadBase');
 class TranslationFormatPayload extends TranslationFormatPayloadBase
 {
@@ -47,6 +57,7 @@ class TranslationFormatPdf extends DEEC_Pdf
 }
 Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Currency());
 Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Calculate());
+Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Position());
 Zend_Controller_Action_HelperBroker::addHelper(new TranslationFormatPositions());
 Zend_Controller_Action_HelperBroker::addHelper(new TranslationFormatPriceRule());
 TranslationFormatPositions::$rows = [];
