@@ -21,6 +21,21 @@ indexes block with `ambiguous`. This is a conflict check for the catalog forms,
 not a proof of schema integrity or execution, and never registers success. Started
 or failed history remains blocked without retry or repair.
 
+## Narrow compatibility and manual baseline reconciliation
+
+The frozen 1.1.8 reference remains immutable. `verifyBaseline()` accepts only these
+additional known compatible definitions: `internet.contactid(parentid)`,
+`phone.contactid(parentid)` and `warehouse.active(activated)` when every index
+attribute equals the missing canonical index, and LONGTEXT for exactly
+`user.emailsignature` when every other column attribute matches. Incorrect
+canonical indexes and any other mismatch remain errors. No schema or data is
+rewritten, and approved plan fingerprints still bind the actual definitions.
+
+Missing tables/columns/indexes, different defaults and TEXT/nullable template IDs
+require a separately approved repair. See the [baseline report, read-only operator
+queries and guarded manual SQL plan](../../docs/sql-baseline-1.1.8.md).
+This is not a migration or a history-repair command; no 006 is added.
+
 ## Read-only system overview (M2A)
 
 `Administration → System → Updates` (`/admin/updates/index`) displays the

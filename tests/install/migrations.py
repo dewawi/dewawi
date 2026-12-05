@@ -9,6 +9,7 @@ import runpy
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -126,7 +127,13 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
                 time.sleep(.05)
             raise AssertionError('Timed out waiting for '+expected)
 
+        if '--baseline-compatibility-only' in sys.argv:
+            runpy.run_path(str(ROOT/'tests/install/migrations/baseline-compatibility.py'))['run'](locals())
+            print('PASS: '+str(CHECKS)+' isolated baseline compatibility checks', flush=True)
+            raise SystemExit(0)
+
         runpy.run_path(str(ROOT/'tests/install/migrations/catalog.py'))['run'](locals())
+        runpy.run_path(str(ROOT/'tests/install/migrations/baseline-compatibility.py'))['run'](locals())
         catalog()
         create('fresh')
         snapshot = subprocess.run(['php', str(ROOT/'tests/install/migrations/schema.php'), db_socket, 'fresh'], check=True, capture_output=True, text=True)

@@ -62,6 +62,7 @@ class DewawiSqlMigrator extends DewawiMigrationInspector
         $reference = json_decode(file_get_contents($this->reference), true, 512, JSON_THROW_ON_ERROR);
         $actual = self::schema($this->db);
         $errors = [];
+        $aliases = ['internet' => ['parentid' => 'contactid'], 'phone' => ['parentid' => 'contactid'], 'warehouse' => ['activated' => 'active']];
         foreach ($reference['tables'] as $table => $expected) {
             if (!isset($actual[$table])) { $errors[] = $table; continue; }
             foreach (['type', 'engine', 'collation'] as $property) {
@@ -69,7 +70,17 @@ class DewawiSqlMigrator extends DewawiMigrationInspector
             }
             foreach (['columns', 'indexes', 'foreign_keys'] as $property) {
                 foreach ($expected[$property] as $name => $value) {
-                    if (!isset($actual[$table][$property][$name]) || $actual[$table][$property][$name] !== $value) $errors[] = $table . '.' . $property . '.' . $name;
+                    if (isset($actual[$table][$property][$name]) && $actual[$table][$property][$name] === $value) continue;
+                    // Known legacy names are equivalent only with the full frozen index definition.
+                    $alias = $property === 'indexes' ? ($aliases[$table][$name] ?? null) : null;
+                    if ($alias !== null && !isset($actual[$table][$property][$name]) && ($actual[$table]['indexes'][$alias] ?? null) === $value) continue;
+                    // Preserve existing large signatures; every other column attribute must match.
+                    if ($table === 'user' && $property === 'columns' && $name === 'emailsignature' && $value[0] === 'text') {
+                        $wider = $value;
+                        $wider[0] = 'longtext';
+                        if (($actual[$table]['columns'][$name] ?? null) === $wider) continue;
+                    }
+                    $errors[] = $table . '.' . $property . '.' . $name;
                 }
             }
         }
