@@ -18,7 +18,8 @@ var baseUrl='__PREFIX__',language='__LOCALE__',module='contacts',controller='con
 $(function(){
     var checks=0,errors=fixtureErrors;
     function check(value,message){checks++;if(!value)errors.push(message);}
-    function done(){window.fixtureResult={jquery:$.fn.jquery,checks:checks,errors:errors,migrate:$.migrateWarnings||[],requests:fixtureCalls.length,datepicker:!!$.fn.datepicker,formatCurrency:!!$.fn.formatCurrency,autosize:typeof autosize,dateParse:typeof Date.parse('2024-02-29')};}
+    var numericNames=[];
+    function done(){window.fixtureResult={jquery:$.fn.jquery,checks:checks,errors:errors,migrate:$.migrateWarnings||[],requests:fixtureCalls.length,datepicker:!!$.fn.datepicker,numericNames:numericNames,formatCurrency:!!$.fn.formatCurrency,autosize:typeof autosize,dateParse:typeof Date.parse('2024-02-29')};}
     $.ajaxTransport('+*',function(options){return {send:function(headers,complete){fixtureCalls.push({url:options.url,headers:headers,data:options.data});complete(200,'OK',{text:'{"ok":true,"saved":true}'},'Content-Type: application/json');},abort:function(){}};});
     try {
         check(getCreateResponse(' {"ok":true,"id":5} ',{module:'contacts',controller:'contact'},1).id===5,'String JSON create response');
@@ -54,6 +55,19 @@ $(function(){
         check($('#date').datepicker('getDate').getDate()===29,'Datepicker date roundtrip');
         $('#date').datepicker('show');check($('#date').data('datepicker').$picker.is(':visible'),'Datepicker opens');
         $('#date').datepicker('hide');check(!$('#date').data('datepicker').$picker.is(':visible'),'Datepicker closes');
+        [0,'0',' 0 ',true,false,null,'',' ','abc','1e0','0x1',new Number(1)].forEach(function(value){numericNames.push([String(value),$('#date').datepicker('getMonthName',value),$('#date').datepicker('getDayName',value)]);});
+        var picker=$('#date').data('datepicker'),place=picker.place,placements=0;
+        picker.place=function(){placements++;return place.apply(this,arguments);};
+        for(var turn=0;turn<4;turn++){
+            $('#date').datepicker('show');placements=0;picker.$scrollParent.trigger('scroll');check(placements===1,'Repeated show duplicates placement handlers');
+            $('#date').datepicker('hide');placements=0;picker.$scrollParent.trigger('scroll');check(placements===0,'Hide leaks a placement handler');
+        }
+        $('#date').datepicker('destroy');check(!$('#date').data('datepicker'),'Datepicker destroy leaves an instance');
+        $('#date').datepicker({language:language});$('#date').datepicker('setDate',new Date(2024,1,29));
+        $('#date').val(language==='de-DE'?'01.03.2024':'03/01/2024');$('#date').trigger($.Event('keyup',{keyCode:49}));
+        check($('#date').datepicker('getDate').getDate()===1,'Manual date entry');
+        $('#date')[0].focus();check($('#date').data('datepicker').shown,'Keyboard focus does not open the datepicker');
+        $('#title')[0].focus();$('#title').trigger($.Event('keyup',{key:'Tab',keyCode:9}));check(!$('#date').data('datepicker').shown,'Tab away does not close the datepicker');
         if($.fn.formatCurrency){
             var $number=$('<input>').val(language==='de-DE'?'1234,5678':'1234.5678').formatCurrency({region:language,roundToDecimalPlace:4});
             check($number.val()===(language==='de-DE'?'1.234,5678':'1,234.5678'),'Four decimal formatting');

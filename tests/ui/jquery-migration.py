@@ -14,10 +14,12 @@ ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument('--jquery', type=Path, required=True)
 parser.add_argument('--migrate', type=Path)
+parser.add_argument('--datepicker', type=Path)
 parser.add_argument('--report', type=Path, required=True)
 args = parser.parse_args()
 core = args.jquery.resolve().read_bytes()
 migrate = args.migrate.resolve().read_bytes() if args.migrate else b''
+datepicker = args.datepicker.resolve().read_bytes() if args.datepicker else b''
 spec = importlib.util.spec_from_file_location('jquery_browser', ROOT/'tests/site/accessibility-http.py')
 browser = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(browser)
@@ -33,11 +35,11 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?', 1)[0]
-        if path.endswith('/_fixture/core.js') or path.endswith('/_fixture/migrate.js'):
+        if path.endswith(('/_fixture/core.js', '/_fixture/migrate.js', '/_fixture/datepicker.js')):
             self.send_response(200)
             self.send_header('Content-Type', 'text/javascript')
             self.end_headers()
-            self.wfile.write(migrate if path.endswith('migrate.js') else core)
+            self.wfile.write(datepicker if path.endswith('datepicker.js') else migrate if path.endswith('migrate.js') else core)
             return
         match = re.fullmatch(r'(/erp)?/_fixture/(layout|plain)/(de-DE|en-US)', path)
         if match:
@@ -53,6 +55,8 @@ class Handler(SimpleHTTPRequestHandler):
                     scripts.append(f'<script src="{prefix}/_fixture/core.js"></script>')
                     if migrate:
                         scripts.append(f'<script src="{prefix}/_fixture/migrate.js"></script>')
+                elif datepicker and re.search(r'/datepicker/datepicker(?:\.min)?\.js', src):
+                    scripts.append(f'<script src="{prefix}/_fixture/datepicker.js"></script>')
                 else:
                     scripts.append(f'<script src="{src}"></script>')
             html = template.replace('__PREFIX__', prefix).replace('__LOCALE__', locale).replace('<!-- layout scripts -->', '\n'.join(scripts))

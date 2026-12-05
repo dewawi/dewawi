@@ -1,0 +1,26 @@
+{
+  "packages": [
+    {
+      "name": "fengyuanchen/datepicker",
+      "version": "1.0.9",
+      "license": "MIT",
+      "source_url": "https://raw.githubusercontent.com/fengyuanchen/datepicker/v1.0.9/dist/datepicker.js",
+      "source_sha256": "d0573562bf798110509141e52f0922567a120f3fdfc93ea7944336a914155856",
+      "files": [
+        {
+          "file": "library/jQuery/datepicker/datepicker.js",
+          "sha256": "0ec02651719b021c546cd3ebbbfeac9bb271cf6253b995610b95c48f38519fd9"
+        },
+        {
+          "file": "library/jQuery/datepicker/LICENSE",
+          "sha256": "1498e4d5c444256a9d52281d62c2eae76ad3fcee5c619ab63a3acbaa9ea0b72e"
+        }
+      ],
+      "local_changes": [
+        "Replace removed isFunction/isNumeric calls while preserving numeric-string semantics",
+        "Use the existing local callback binding helper and retain exact handler references for teardown"
+      ],
+      "license_url": "https://raw.githubusercontent.com/fengyuanchen/datepicker/v1.0.9/LICENSE"
+    }
+  ]
+}
