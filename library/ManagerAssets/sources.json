@@ -1,0 +1,269 @@
+{
+  "packages": [
+    {
+      "name": "jquery-ui-dist",
+      "version": "1.12.1",
+      "url": "https://registry.npmjs.org/jquery-ui-dist/-/jquery-ui-dist-1.12.1.tgz",
+      "license": "MIT",
+      "sha256": "2e25c212ff912419285f791d6c837a51e1668a6f6becfda5f632b984fecaedf5",
+      "integrity": "sha512-UnQQWIvxaP7s13FLx37WufEwDYLSXKpp9JHrqEYTP6GqQNM+RMVEwsJMoc163QlzEaAV5YVfWlgQU5FPjKBtSw==",
+      "files": [
+        {
+          "file": "library/ManagerAssets/jquery-ui-dist-1.12.1/jquery-ui.min.js",
+          "source_path": "jquery-ui.min.js",
+          "sha256": "28ce75d953678c4942df47a11707a15e3c756021cf89090e3e6aa7ad6b6971c3"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-dist-1.12.1/LICENSE.txt",
+          "source_path": "LICENSE.txt",
+          "sha256": "de33fb695880d0b07615d4b86f78cd43796906959ade5fdfef70968827a0db78"
+        }
+      ]
+    },
+    {
+      "name": "jplayer",
+      "version": "2.9.2",
+      "url": "https://registry.npmjs.org/jplayer/-/jplayer-2.9.2.tgz",
+      "license": "MIT",
+      "sha256": "e93fa43d84f58b6ae48adf47cc3f4b155077cb6f0a4805504fcc20283823f9de",
+      "integrity": "sha512-3/olVKKhSosoiSK/WGwUrgJE8cpRq8Kf/LiJgHYEw78vqCqztpUTtgWaaKe2bHqWYGpwT4tIEPgRXlM4iwJT6Q==",
+      "files": [
+        {
+          "file": "library/ManagerAssets/jplayer-2.9.2/jquery.jplayer.min.js",
+          "source_path": "dist/jplayer/jquery.jplayer.min.js",
+          "sha256": "600230e783fa38f88891426af12ddac8e12e9c4cff3222b60310d8d2814b341b"
+        }
+      ]
+    },
+    {
+      "name": "tui-color-picker",
+      "version": "2.2.0",
+      "url": "https://registry.npmjs.org/tui-color-picker/-/tui-color-picker-2.2.0.tgz",
+      "license": "MIT",
+      "sha256": "60f4e8854e5a8e6d25aa64e0ff7e3f9795b580875b28332b416d304440710c49",
+      "integrity": "sha512-oAzMxF19bDExbvv7jVWQBPlrJ8sO3jQe+1rHqKkM4FtpvtGNlJO/ty19LW6pk9CCi1y43cgoG3QUt41ctGmygQ==",
+      "files": [
+        {
+          "file": "library/ManagerAssets/tui-color-picker-2.2.0/tui-color-picker.js",
+          "source_path": "dist/tui-color-picker.js",
+          "sha256": "c07b9b616f23578b3b32c096bd177ebd52db8c4cdadbe8a2e4b1554b67db6de4"
+        },
+        {
+          "file": "library/ManagerAssets/tui-color-picker-2.2.0/tui-color-picker.css",
+          "source_path": "dist/tui-color-picker.css",
+          "sha256": "f0dd59c8c21347d27f36faaee129caa88dfdbf8782dabe02f2a0276f5f86b477"
+        },
+        {
+          "file": "library/ManagerAssets/tui-color-picker-2.2.0/LICENSE",
+          "source_path": "LICENSE",
+          "sha256": "a9546e62e855c470a297fd78dd193e4d70dfba5b150983a8fb6b80068277260a"
+        }
+      ]
+    },
+    {
+      "name": "tui-image-editor",
+      "version": "3.15.3",
+      "url": "https://registry.npmjs.org/tui-image-editor/-/tui-image-editor-3.15.3.tgz",
+      "license": "MIT",
+      "sha256": "dd11d3cb72145f8acba89f9d72ea511c095dc68a67ecdb4fe00e696074454350",
+      "integrity": "sha512-7B5YUxe2eSSh+8YrlREmjqkgeFFKrVkdy0D/G0dWCJIQ2WLPQ/Bkm02WXQeWJiFPzgvargZjn7eAe80p3qBHPQ==",
+      "files": [
+        {
+          "file": "library/ManagerAssets/tui-image-editor-3.15.3/tui-image-editor.js",
+          "source_path": "dist/tui-image-editor.js",
+          "sha256": "9e4dc46171527598f396c42c830f740720cf7f5b31c1f72424ec1b311b8a57fe"
+        },
+        {
+          "file": "library/ManagerAssets/tui-image-editor-3.15.3/tui-image-editor.css",
+          "source_path": "dist/tui-image-editor.css",
+          "sha256": "eeca7b6de729cfe8770641e9b4227fa13c4199b3d05ce7b934306c4fe39f616d"
+        }
+      ]
+    },
+    {
+      "name": "blueimp-tmpl",
+      "version": "3.20.0",
+      "url": "https://registry.npmjs.org/blueimp-tmpl/-/blueimp-tmpl-3.20.0.tgz",
+      "license": "MIT",
+      "sha256": "fdbc0da6a8c76ca71e90b95a6f148ae14d2e92f6335bd257de0be308010dd3b9",
+      "integrity": "sha512-g6ln9L+VX8ZA4WA8mgKMethYH+5teroJ2uOkCvcthy9Y9d9LrQ42OAMn+r3ECKu9CB+xe9GOChlIUJBSxwkI6g==",
+      "files": [
+        {
+          "file": "library/ManagerAssets/blueimp-tmpl-3.20.0/tmpl.min.js",
+          "source_path": "js/tmpl.min.js",
+          "sha256": "7a4c9c325512c4a45879c3fb63621ccb35bfd3ee430e952c150cf5264c375ab1"
+        },
+        {
+          "file": "library/ManagerAssets/blueimp-tmpl-3.20.0/LICENSE.txt",
+          "source_path": "LICENSE.txt",
+          "sha256": "ce2ef2581ac80c09ea7025ce0eca7995b1cdc631cd0daaffce3a1353bc2143f8"
+        }
+      ]
+    },
+    {
+      "name": "blueimp-canvas-to-blob",
+      "version": "3.29.0",
+      "url": "https://registry.npmjs.org/blueimp-canvas-to-blob/-/blueimp-canvas-to-blob-3.29.0.tgz",
+      "license": "MIT",
+      "sha256": "dd345a562ecf0ac5fce2f9654b03034a6ece5193ee34189220c35bc6da3497be",
+      "integrity": "sha512-0pcSSGxC0QxT+yVkivxIqW0Y4VlO2XSDPofBAqoJ1qJxgH9eiUDLv50Rixij2cDuEfx4M6DpD9UGZpRhT5Q8qg==",
+      "files": [
+        {
+          "file": "library/ManagerAssets/blueimp-canvas-to-blob-3.29.0/canvas-to-blob.min.js",
+          "source_path": "js/canvas-to-blob.min.js",
+          "sha256": "dcfaa5e8d3904607de9df676360dae1399cbeee3467b0bcb55f72ab14e18bf3d"
+        },
+        {
+          "file": "library/ManagerAssets/blueimp-canvas-to-blob-3.29.0/LICENSE.txt",
+          "source_path": "LICENSE.txt",
+          "sha256": "d49b99cbab2206235821e3de60c9c4dbb288bf22c540ed00899a728a657a019b"
+        }
+      ]
+    },
+    {
+      "name": "blueimp-load-image",
+      "version": "2.18.0",
+      "url": "https://registry.npmjs.org/blueimp-load-image/-/blueimp-load-image-2.18.0.tgz",
+      "license": "MIT",
+      "sha256": "c4379bfa7fce607326f3cd1b69a4e34803f2008965bd2c102da683e74a961c09",
+      "integrity": "sha512-GUrxVE/7FpzAw/WU6GMiI3v+LpFmlAxp7sF36EQB8rGAg97ND8iTeYZ3FQbhsxS5s2dNarGKZEWhKPNKKSmMuA==",
+      "files": [
+        {
+          "file": "library/ManagerAssets/blueimp-load-image-2.18.0/load-image.all.min.js",
+          "source_path": "js/load-image.all.min.js",
+          "sha256": "75569a488fff5306c4e03625e75d4332cc158dd83488c60735c7a7a230a54e5d"
+        },
+        {
+          "file": "library/ManagerAssets/blueimp-load-image-2.18.0/LICENSE.txt",
+          "source_path": "LICENSE.txt",
+          "sha256": "7489fdb9c12a5d3a86b26e9df862c7b2adfc37ccaf41d1205f9b5cd991571eae"
+        }
+      ]
+    },
+    {
+      "name": "file-saver",
+      "version": "1.3.3",
+      "url": "https://registry.npmjs.org/file-saver/-/file-saver-1.3.3.tgz",
+      "license": "MIT",
+      "sha256": "a6101c3beddbba1aa0ccb934c60c45185d8fcd6a45231c8d8a3077d4211ff314",
+      "files": [
+        {
+          "file": "library/ManagerAssets/file-saver-1.3.3/FileSaver.min.js",
+          "source_path": "FileSaver.min.js",
+          "sha256": "14f249b7c9c0fb12f8454ebf82cae203ca7cc4078b19ab68c938e576f40a19d1"
+        },
+        {
+          "file": "library/ManagerAssets/file-saver-1.3.3/LICENSE.md",
+          "source_path": "LICENSE.md",
+          "sha256": "2d1d7a93b46e4274355ac2904428707c4ee47ee8c6029fa394ebf405648d3f63"
+        }
+      ]
+    },
+    {
+      "name": "tui-code-snippet",
+      "version": "1.5.0",
+      "url": "https://registry.npmjs.org/tui-code-snippet/-/tui-code-snippet-1.5.0.tgz",
+      "license": "MIT",
+      "sha256": "1f4dc0a2f4baefca5593c0fafe0c9a1c0988de40fcbea18ec339754eba7d95b6",
+      "files": [
+        {
+          "file": "library/ManagerAssets/tui-code-snippet-1.5.0/tui-code-snippet.min.js",
+          "source_path": "dist/tui-code-snippet.min.js",
+          "sha256": "1bfa8bdd8932c0eb263aaa63e216c81213c41609f3e85849c85f84e6b627814a"
+        },
+        {
+          "file": "library/ManagerAssets/tui-code-snippet-1.5.0/LICENSE",
+          "source_path": "LICENSE",
+          "sha256": "ec5e98370fe6afed2dd1fea0b6949b0206f6791c903fcaf28eda2f799c213dac"
+        }
+      ]
+    },
+    {
+      "name": "jplayer-skin",
+      "version": "2.7.1",
+      "url": "https://codeload.github.com/jplayer/jPlayer/tar.gz/refs/tags/2.7.1",
+      "license": "MIT",
+      "sha256": "e82d85e0b5bfeffd375de0e5c14ebb629fd63a98258e88e86f0a66ebf6ffeac6",
+      "files": [
+        {
+          "file": "library/ManagerAssets/jplayer-skin-2.7.1/jplayer.blue.monday.css",
+          "source_path": "skin/blue.monday/jplayer.blue.monday.css",
+          "sha256": "a8662e2a95c8f55bdfe184b175755260e1e70067b6d334a95217504d02d277bf"
+        },
+        {
+          "file": "library/ManagerAssets/jplayer-skin-2.7.1/jplayer.blue.monday.jpg",
+          "source_path": "skin/blue.monday/jplayer.blue.monday.jpg",
+          "sha256": "8f846cf00e1d9d706c451e270698f5578bcec92bbda348f6ad5ccf8a3bf894c5"
+        },
+        {
+          "file": "library/ManagerAssets/jplayer-skin-2.7.1/jplayer.blue.monday.video.play.png",
+          "source_path": "skin/blue.monday/jplayer.blue.monday.video.play.png",
+          "sha256": "142302fd3017e2fa8d076e8c7615b82a3412c66d9fd41fec7059362108a28e1c"
+        },
+        {
+          "file": "library/ManagerAssets/jplayer-skin-2.7.1/jplayer.blue.monday.seeking.gif",
+          "source_path": "skin/blue.monday/jplayer.blue.monday.seeking.gif",
+          "sha256": "00d752a8e28100f2183e5e837b99c35840b5b9e5a35a62d3551670258f58f705"
+        },
+        {
+          "file": "library/ManagerAssets/jplayer-skin-2.7.1/MIT-LICENSE.txt",
+          "source_path": "MIT-LICENSE.txt",
+          "sha256": "80f8b6a7001d3f2e40bf1cac503a10fd25f064ef5261c327b1349fc83cca38af"
+        }
+      ]
+    },
+    {
+      "name": "html5shiv",
+      "version": "3.6.2",
+      "url": "https://codeload.github.com/aFarkas/html5shiv/tar.gz/refs/tags/3.6.2",
+      "license": "MIT",
+      "sha256": "e1b3856e1a9cf405b53ab8d6a5c8fce0d074f302cd005049660a574a86c24858",
+      "files": [
+        {
+          "file": "library/ManagerAssets/html5shiv-3.6.2/html5shiv.js",
+          "source_path": "dist/html5shiv.js",
+          "sha256": "7d8c569f72ce69b0cbae60a34672416ddc41aabd58df8b889728750f1f69d2bc"
+        }
+      ]
+    }
+  ],
+  "additional_licenses": [
+    {
+      "file": "library/ManagerAssets/tui-image-editor-3.15.3/LICENSE",
+      "url": "https://raw.githubusercontent.com/nhn/tui.image-editor/v3.15.3/LICENSE",
+      "sha256": "6a77faa16797bc76a1f0b38dbb408464a86fa33244e23b9229e9f81d80a05da4"
+    },
+    {
+      "file": "library/ManagerAssets/jplayer-2.9.2/LICENSE",
+      "url": "https://raw.githubusercontent.com/jplayer/jPlayer/2.9.2/MIT-LICENSE.txt",
+      "sha256": "80f8b6a7001d3f2e40bf1cac503a10fd25f064ef5261c327b1349fc83cca38af"
+    },
+    {
+      "file": "library/ManagerAssets/tui-image-editor-3.15.3/CORE-JS-LICENSE",
+      "url": "https://raw.githubusercontent.com/zloirock/core-js/v3.18.2/LICENSE",
+      "sha256": "153d958ab424a0b0e01d39ca7d77a450541aa0dbf796693c7489cf5c05decfa4"
+    },
+    {
+      "file": "library/ManagerAssets/html5shiv-3.6.2/LICENSE",
+      "url": "https://raw.githubusercontent.com/aFarkas/html5shiv/3.7.3/MIT%20and%20GPL2%20licenses.md",
+      "sha256": "0907f87c1591befecb0d38fadba8c839e18e8e753b2c3ebf762d9c1e757a9cdf"
+    },
+    {
+      "file": "library/ManagerAssets/tui-image-editor-3.15.3/FABRIC-LICENSE",
+      "url": "https://registry.npmjs.org/fabric/-/fabric-4.6.0.tgz",
+      "source_path": "package/LICENSE",
+      "sha256": "d8f93c5639b2d11680911dff6e91567af4c44dd79a87f8ff2e85d1c8b91f9702",
+      "archive_sha256": "4fc4d577bde0df8121ca1074938f39046f82ca537ca8521eedb996a836ed0a5d"
+    }
+  ],
+  "removed_redundant": "external fabric.js 1.6.7; image editor already bundles fabric 4.6.0",
+  "unpinned_baseline": "tui-image-editor 3.15.3, tmpl 3.20.0 and canvas-to-blob 3.29.0 match the previously served bytes exactly",
+  "additional_resources": [
+    {
+      "file": "library/ManagerAssets/tui-image-editor-3.15.3/tui-image-editor-bi.png",
+      "url": "https://uicdn.toast.com/toastui/img/tui-image-editor-bi.png",
+      "license": "MIT (TOAST UI branding resource)",
+      "sha256": "2406dc207352275af7eeadb1075ee1efabee6a9eadaa52f141a6105a2c0bcfa6"
+    }
+  ]
+}
