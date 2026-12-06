@@ -18,11 +18,6 @@ class Contacts_ContactController extends DEEC_Controller_Action
 		if ($id) {
 			$this->view->dirwritable = $this->_helper->Directory->isWritable(
 				$id,
-				'contact',
-				$this->_flashMessenger
-			);
-			$this->view->dirwritable = $this->_helper->Directory->isWritable(
-				$id,
 				'attachment',
 				$this->_flashMessenger
 			);

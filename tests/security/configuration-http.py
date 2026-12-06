@@ -51,10 +51,16 @@ class Contacts_Model_DbTable_Emailattachment {
     public function getPublishedFilePath($path) { return in_array($path, ['media/header/logo.png', 'media/images/public.png'], true) ? $path : null; }
     public function canReadStoredFile($path, $action = 'view') {
         return str_starts_with($path, 'files/contacts/7/0/7/1/0/10/')
+            || (str_starts_with($path, 'files/contacts/7/0/7/9/4/94001/') && $this->getParentContext(94001, 'contacts', 'contact', $action))
             || (str_starts_with($path, 'files/items/7/0/7/5/2/52733/') && $this->getParentContext(52733, 'items', 'item', $action));
     }
+    public function getContactDocumentFilenames($id) { return []; }
     public function getParentContext($id, $module, $controller, $action = 'view') {
         $mode = $_SERVER['HTTP_X_MANAGER_FIXTURE'] ?? '';
+        if ($module === 'contacts' && $controller === 'contact' && in_array($id, [10, 94001], true)) {
+            if ($mode === 'contact-foreign' || ($action !== 'view' && $mode === 'contact-readonly')) return null;
+            return ['clientid' => 7, 'parent' => ['id' => $id, 'clientid' => 7]];
+        }
         if ($id !== 52733 || $module !== 'items' || $controller !== 'item' || $mode === 'item-foreign'
             || ($action !== 'view' && $mode === 'item-readonly')) return null;
         return ['clientid' => 7, 'parent' => ['id' => 52733, 'clientid' => 7]];
@@ -81,12 +87,12 @@ if ($request->getModuleName() === 'default' && $request->getControllerName() ===
     $auth->setStorage(new Zend_Auth_Storage_NonPersistent());
     $mode = $_SERVER['HTTP_X_MANAGER_FIXTURE'] ?? 'guest';
     if ($mode !== 'guest') $auth->getStorage()->write((object)['id' => 42]);
-    $clientId = in_array($mode, ['shared', 'item-shared'], true) ? 8 : 7;
+    $clientId = in_array($mode, ['shared', 'item-shared', 'contact-shared'], true) ? 8 : 7;
     Zend_Registry::set('User', ['id' => 42, 'clientid' => $clientId, 'admin' => $mode === 'admin' ? 1 : 0]);
-    Zend_Registry::set('Client', ['id' => $clientId, 'parentid' => in_array($mode, ['shared', 'item-shared'], true) ? 7 : 0, 'modules' => ['contacts' => 7, 'items' => 7]]);
+    Zend_Registry::set('Client', ['id' => $clientId, 'parentid' => in_array($mode, ['shared', 'item-shared', 'contact-shared'], true) ? 7 : 0, 'modules' => ['contacts' => 7, 'items' => 7]]);
     class Application_Model_DbTable_Permission {
         public function getPermissions() {
-            $rights = in_array($_SERVER['HTTP_X_MANAGER_FIXTURE'] ?? '', ['readonly', 'item-readonly'], true) ? ['view'] : ['view', 'edit'];
+            $rights = in_array($_SERVER['HTTP_X_MANAGER_FIXTURE'] ?? '', ['readonly', 'item-readonly', 'contact-readonly'], true) ? ['view'] : ['view', 'edit'];
             return ['contacts' => json_encode(['contact' => $rights]), 'items' => json_encode(['item' => $rights])];
         }
     }
@@ -99,13 +105,17 @@ if ($request->getModuleName() === 'default' && $request->getControllerName() ===
     if ($response->getHttpResponseCode() === 403) { $response->setBody('Access denied')->sendResponse(); return; }
     $session = new Zend_Session_Namespace($request->getParam('managerName'));
     if ($mode !== 'unprepared') {
-        $session->context = ['userid' => 42, 'clientid' => $mode === 'switched' ? 8 : $clientId, 'ownerid' => $mode === 'foreign' ? 9 : 7, 'module' => $mode === 'admin' ? 'admin' : 'contacts', 'controller' => $mode === 'admin' ? 'media' : 'contact', 'action' => $mode === 'readonly' ? 'view' : 'edit'];
+        $session->context = ['userid' => 42, 'clientid' => $mode === 'switched' ? 8 : $clientId, 'ownerid' => $mode === 'foreign' ? 9 : 7, 'module' => $mode === 'admin' ? 'admin' : 'contacts', 'controller' => $mode === 'admin' ? 'media' : 'contact', 'action' => $mode === 'readonly' ? 'view' : 'edit', 'id' => 10];
         $session->subfolder = $mode === 'admin' ? ($request->getParam('managerName') === 'MediaManager' ? '7/0/7' : 'uploads/7/0/7') : 'contacts/7/0/7/1/0/10';
         $session->writable = true;
         $session->csrf_token = str_repeat('a', 64);
         if (str_starts_with($mode, 'item')) {
             $session->context = ['userid' => 42, 'clientid' => $clientId, 'ownerid' => 7, 'module' => 'items', 'controller' => 'item', 'action' => $mode === 'item-readonly' ? 'view' : 'edit', 'id' => $mode === 'item-invalid' ? 999 : 52733];
             $session->subfolder = 'items/7/0/7/5/2/52733';
+        }
+        if (str_starts_with($mode, 'contact')) {
+            $session->context = ['userid' => 42, 'clientid' => $clientId, 'ownerid' => 7, 'module' => 'contacts', 'controller' => 'contact', 'action' => $mode === 'contact-readonly' ? 'view' : 'edit', 'id' => $mode === 'contact-invalid' ? 999 : 94001];
+            $session->subfolder = 'contacts/7/0/7/9/4/94001';
         }
     }
     require_once ROOT_PATH . '/application/controllers/MediaController.php';
@@ -493,6 +503,27 @@ php_admin_value session.save_path "{temp}"
             status, body = fetch(endpoint + 'upload.php', 'POST', payload, {'X-Manager-Fixture': 'item-shared', 'Content-Type': 'multipart/form-data; boundary=' + boundary})
             assert status == 200 and 'error' not in json.loads(body)['files'][0], (status, body[:1000])
             assert (item_root / 'article-fixture.pdf').read_bytes() == pdf, 'Article upload did not use the effective owner root'
+
+            contact_folder = 'contacts/7/0/7/9/4/94001'
+            contact_root = site / prefix.lstrip('/') / 'files' / contact_folder
+            assert not contact_root.exists()
+            for mode in ['contact-readonly', 'contact-foreign', 'contact-invalid']:
+                assert fetch(endpoint + 'dialog.php?lang=de&type=0', headers={'X-Manager-Fixture': mode})[0] == 403
+                assert not contact_root.exists(), f'Unauthorized first open created a contact directory: {mode}'
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                first_opens = list(pool.map(lambda _: fetch(endpoint + 'dialog.php?lang=de&type=0', headers={'X-Manager-Fixture': 'contact'}), range(8)))
+            assert all(status == 200 and b'window.dewawiFileManagerToken' in body for status, body in first_opens), [(status, body[:500]) for status, body in first_opens]
+            assert contact_root.is_dir(), 'Initial contact GET did not create the root'
+            for mode in ['contact', 'contact-readonly', 'contact-shared']:
+                assert fetch(endpoint + 'dialog.php?lang=de&type=0', headers={'X-Manager-Fixture': mode})[0] == 200
+            payload = payload.replace(item_folder.encode(), contact_folder.encode()).replace(b'article-fixture.pdf', b'contact-fixture.pdf')
+            for mode in ['contact-readonly', 'contact-foreign', 'contact-invalid']:
+                assert fetch(endpoint + 'upload.php', 'POST', payload, {'X-Manager-Fixture': mode, 'Content-Type': 'multipart/form-data; boundary=' + boundary})[0] == 403
+                assert not (contact_root / 'contact-fixture.pdf').exists(), 'Denied contact upload wrote a file'
+            status, body = fetch(endpoint + 'upload.php', 'POST', payload, {'X-Manager-Fixture': 'contact-shared', 'Content-Type': 'multipart/form-data; boundary=' + boundary})
+            assert status == 200 and 'error' not in json.loads(body)['files'][0], (status, body[:1000])
+            assert (contact_root / 'contact-fixture.pdf').read_bytes() == pdf, 'Shared contact upload did not use the effective owner root'
+            assert not (site / prefix.lstrip('/') / 'files/contacts/8/0/8/9/4/94001').exists(), 'Shared contact created a child-owned root'
 
             for path in ["/files/export", "/media/error"]:
                 status, body = fetch(prefix + path)

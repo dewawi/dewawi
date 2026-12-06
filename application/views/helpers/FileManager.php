@@ -18,7 +18,8 @@ class Zend_View_Helper_FileManager extends Zend_View_Helper_Abstract{
 
 		if($this->view->module == 'contacts') {
 
-			$clientid = $client['id'];
+			$fileOwnerId = (int)($client['modules']['contacts'] ?? $client['id']);
+			$clientid = $fileOwnerId;
 			$dir1 = substr($clientid, 0, 1);
 			if(strlen($clientid) > 1) $dir2 = substr($clientid, 1, 1);
 			else $dir2 = '0';

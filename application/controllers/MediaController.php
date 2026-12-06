@@ -53,10 +53,10 @@ class MediaController extends DEEC_Controller_Action
 		$base = BASE_PATH . ($manager === 'FileManager' ? '/files/' : '/media/');
 		if ($manager === 'FileManager' && str_starts_with($folder, 'uploads/') && $module !== 'admin'
 			&& ($module !== 'users' || $controller !== 'user' || ($context['id'] ?? 0) !== (int)$user['id'] || $folder !== 'uploads/' . (new DEEC_Directory())->getShortUrl($user['clientid']) . '/users/' . (int)$user['id'])) return $this->rejectManager(403);
-		if ($manager === 'FileManager' && $module === 'items' && ($context['controller'] ?? '') === 'item') {
-			$item = (new Contacts_Model_DbTable_Emailattachment())->getParentContext($context['id'] ?? 0, 'items', 'item', $writable ? 'edit' : 'view');
-			if (!$item || $item['clientid'] !== (int)$owner || $folder !== 'items/' . (new DEEC_Directory())->getUrl($context['id'], $item['clientid'])) return $this->rejectManager(403);
-			// Only the authorized article root may be prepared before stored-file checks.
+		if ($manager === 'FileManager' && in_array([$module, $context['controller'] ?? ''], [['items', 'item'], ['contacts', 'contact']], true)) {
+			$parent = (new Contacts_Model_DbTable_Emailattachment())->getParentContext($context['id'] ?? 0, $module, $context['controller'], $writable ? 'edit' : 'view');
+			if (!$parent || $parent['clientid'] !== (int)$owner || $folder !== $module . '/' . (new DEEC_Directory())->getUrl($context['id'], $parent['clientid'])) return $this->rejectManager(403);
+			// Only the authorized article or contact root may be prepared before stored-file checks.
 			$scope = $base . $folder;
 			try { DEEC_Emailattachment::checkPath($scope); } catch (Exception $exception) { return $this->rejectManager(403); }
 			if (realpath($base) !== rtrim($base, '/')) return $this->rejectManager(403);
