@@ -4,8 +4,12 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $socket = $argv[1] ?? '';
 $work = realpath(dirname($socket));
 if (!$work || !preg_match('~^/tmp/dewawi-document-completeness-[a-zA-Z0-9_]+$~D', $work) || $socket !== $work . '/mysql.sock') throw new RuntimeException('Only the disposable completeness database is accepted');
-require dirname(__DIR__, 2) . '/tools/document-archive-completeness.php';
 $root = dirname(__DIR__, 2); $base = $work . '/source';
+$installation = $work.'/installation';
+mkdir($installation.'/tools', 0700, true); mkdir($installation.'/configs', 0700);
+foreach (['library', 'tests', 'languages'] as $directory) symlink($root.'/'.$directory, $installation.'/'.$directory);
+copy($root.'/tools/document-archive-completeness.php', $installation.'/tools/document-archive-completeness.php');
+require $installation.'/tools/document-archive-completeness.php';
 umask(0077); mkdir($base, 0700); mkdir($work . '/reports', 0700);
 $pdo = new PDO('mysql:unix_socket=' . $socket . ';charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec('CREATE DATABASE completeness_fixture'); $pdo->exec('USE completeness_fixture');
@@ -50,16 +54,16 @@ function completeCopy(string $module, string $type, int $id, string $locale = 'd
 }
 function completeCli(array $changes = [], int $exit = 1): array
 {
-	global $work, $root, $socket;
+	global $work, $root, $socket, $installation;
 	static $sequence = 0;
 	$options = array_replace(['config' => $work . '/reader.ini', 'base' => $work . '/source', 'client' => 100, 'operator-user' => 42, 'web-user' => posix_getpwuid(posix_geteuid())['name'], 'output' => $work . '/reports/audit-' . (++$sequence), 'batch-size' => 2], $changes);
-	$cmd = [PHP_BINARY, '-d', 'error_reporting=8191', '-d', 'memory_limit=48M', '-d', 'pdo_mysql.default_socket=' . $socket, $root . '/tools/document-archive-completeness.php'];
+	$cmd = [PHP_BINARY, '-d', 'error_reporting=8191', '-d', 'memory_limit=48M', '-d', 'pdo_mysql.default_socket=' . $socket, $installation . '/tools/document-archive-completeness.php'];
 	foreach ($options as $key => $value) $cmd[] = '--' . $key . '=' . $value;
 	$process = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 	$out = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
 	$actualExit = proc_close($process);
 	if ($actualExit !== $exit) {
-		$diagnostic = proc_open([PHP_BINARY, '-d', 'error_reporting=8191', '-d', 'pdo_mysql.default_socket=' . $socket, '-r', 'require $argv[1]; try { completenessMain(json_decode($argv[2], true)); } catch (Throwable $error) { echo $error; }', $root . '/tools/document-archive-completeness.php', json_encode(array_replace($options, ['output' => $options['output'] . '-diagnostic']))], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $debug);
+		$diagnostic = proc_open([PHP_BINARY, '-d', 'error_reporting=8191', '-d', 'pdo_mysql.default_socket=' . $socket, '-r', 'require $argv[1]; try { completenessMain(json_decode($argv[2], true)); } catch (Throwable $error) { echo $error; }', $installation . '/tools/document-archive-completeness.php', json_encode(array_replace($options, ['output' => $options['output'] . '-diagnostic']))], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $debug);
 		$error .= stream_get_contents($debug[1]) . stream_get_contents($debug[2]); fclose($debug[1]); fclose($debug[2]); proc_close($diagnostic);
 	}
 	completeCheck($actualExit === $exit, 'CLI exit differs: ' . $out . $error);
@@ -86,6 +90,8 @@ function completeFiles(string $root): array
 }
 
 foreach (['root' => ['root', ''], 'reader' => ['audit_reader', 'fixture-only']] as $name => [$user, $password]) file_put_contents($work . '/' . $name . '.ini', "[production]\nresources.db.params.host='localhost'\nresources.db.params.username='$user'\nresources.db.params.password='$password'\nresources.db.params.dbname='completeness_fixture'\n");
+// Keep the real CLI maintenance guard bound to this disposable installation.
+file_put_contents($installation.'/configs/database.ini', file_get_contents($work.'/root.ini')."resources.db.adapter='Pdo_Mysql'\nresources.db.params.unix_socket='$socket'\nsystemUpdates.mode='database'\n");
 completeSeed('client', ['id' => 100, 'activated' => 1]); completeSeed('client', ['id' => 200, 'activated' => 1]);
 completeSeed('user', ['id' => 42, 'clientid' => 100, 'activated' => 1, 'admin' => 0]);
 completeSeed('user', ['id' => 43, 'clientid' => 200, 'activated' => 1]);
