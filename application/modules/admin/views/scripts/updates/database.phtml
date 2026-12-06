@@ -42,9 +42,6 @@ echo $this->render('updates/summary.phtml');
                 <p><label><?php echo $label('UPDATES_DB_RESTORE'); ?> <input type="text" name="restore" maxlength="160"></label></p>
             </details>
             <p><label><input type="checkbox" name="writers" value="1" required> <?php echo $label('UPDATES_DB_WRITERS'); ?></label></p>
-            <?php if ($baseline) : ?><p><label><input type="checkbox" name="historical" value="1" required> <?php echo $label('UPDATES_DB_HISTORICAL'); ?></label></p>
-                <p><label><?php echo $label('UPDATES_DB_HISTORICAL_REFERENCE'); ?> <input type="text" name="historical_reference" maxlength="160" required></label></p>
-            <?php else : ?><input type="hidden" name="historical" value="0"><input type="hidden" name="historical_reference" value=""><?php endif; ?>
             <p><label><input type="checkbox" name="confirm" value="1" required> <?php echo $label('UPDATES_DB_CONFIRM'); ?></label></p>
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($job['http'] ? 'UPDATES_DB_EXECUTE' : 'UPDATES_DB_APPROVE'); ?></button>
         </form>

@@ -23,8 +23,11 @@ application release remains 1.1.8; a release number never proves a schema state.
    operational references, acceptance and results, not a second schema history.
 3. Without a registered baseline, M1 verifies the actual schema against the
    frozen 1.1.8 reference, including columns, indexes and constraints. Missing
-   elements block registration. Historical data transfers require independent
-   operating records and explicit confirmation. Baseline registration and feature
+   elements block registration. Registration certifies only the compatible schema,
+   never execution or review of historical data transfers. The database-mode form
+   does not ask for historical confirmations or references. Independent data
+   reviews and their documentation retain their own scope; the baseline neither
+   substitutes for them nor invalidates them. Baseline registration and feature
    execution require separate approvals. Administrator authority is installation-
    wide and reread from the user row at approval and before every M1 statement.
 4. Review the next concrete step and confirm that all other writers have stopped.
@@ -35,10 +38,15 @@ application release remains 1.1.8; a release number never proves a schema state.
    Supplied nonempty references retain their existing format/length validation.
    The CLI consumes exactly the same retained approval, including these optional
    values; older approvals with valid references remain usable without rewriting.
-   Initial registration still requires a separate historical verification
-   confirmation and reference. Backup/restore notes cannot substitute for them.
-   Use the same updated code for web and CLI execution: older CLI versions still
-   require reference strings and cannot consume new approvals with `null` notes.
+   New approvals store no `historical` or `historical_reference` claims, including
+   when stale forms submit those retired fields. Existing saved approvals and
+   historical attestations remain unchanged and readable; CLI execution consumes
+   the original record without requiring those fields. They are not interpreted
+   as part of the baseline's schema-verification result.
+   Use the same updated code for web and CLI execution: older M2G CLI versions
+   require historical attestations for baseline registration and cannot consume
+   new baseline approvals without them. Older versions may also reject `null`
+   backup/restore notes.
    No schema migration or rewriting of existing approvals is necessary.
 5. “Approve and execute verified step” executes exactly one short eligible catalog
    migration through M1, or only registers the verified baseline. Other SQL needs

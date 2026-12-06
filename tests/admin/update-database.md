@@ -1,5 +1,54 @@
 # M2G verification and operating boundaries
 
+## Schema-only M2G baseline registration: 2026-12-06
+
+M2G no longer requires a historical checkbox or historical free-text reference.
+The UI removes both controls (including the former hidden feature-update fields)
+and visibly explains before and after registration that only the schema accepted
+against the frozen 1.1.8 reference is registered. It neither checks nor performs
+historical data transfers. Existing independent reviews and documentation retain
+their separate meaning. Earlier sections below record the previous requirements
+and their historical test results; current operation is documented in
+[DATABASE.md](../../tools/updates/DATABASE.md).
+
+The exact M1 verifier, schema fingerprint, named locks, approved-plan comparison
+and baseline/history writer are unchanged. M2G still requires explicit approval,
+confirmed writer exclusion, active administrator rights, CSRF, session/context
+binding, maintenance and an unchanged plan. New approvals omit `historical` and
+`historical_reference`, even when stale forms submit them. Existing saved legacy
+attestations remain readable and unchanged; CLI execution consumes the original
+approval without requiring those fields. No historical success claim is inferred
+from their absence or added to new approvals. No existing history is rewritten.
+
+The expanded M2G suite registers the complete baseline schema fixture over HTTP and
+CLI with no historical fields or backup notes. It rejects missing/false approval
+and writer confirmation, incompatible schema before preparation and again before
+HTTP/CLI execution, and a changed but still compatible schema fingerprint. It
+also tests stale form fields, an old saved approval with an independent reference,
+byte-identical retained approval/history after CLI and read-only status checks,
+and the existing failure/interruption/replay/concurrency cases. DE/EN Chromium
+runs actual initial baseline registration as well as feature execution and CLI
+approval/copy at 1280, 390 and 320 pixels. It checks the visible schema-only notice,
+absence of both retired inputs and absence of historical flags in saved approvals.
+Baseline screenshots are saved as `/tmp/dewawi-schema-baseline-<locale>-<width>.png`.
+
+Actual validation uses disposable MariaDB 10.11.14, PHP 8.3 and local Chromium
+with synthetic users/data only. `python3 -B tests/admin/update-database.py` passed
+970 M2G checks, and `python3 -B tests/install/migrations.py` passed 361 M1 checks. The administrator/ACL,
+bootstrap/tenant, permissions and translation suites passed 130, 68, 29, 453 and
+157 checks respectively. All five changed PHP/PHTML files passed syntax checks;
+Python parsing, DE/EN key parity and diff whitespace checks passed. Other database
+versions and the legacy worker/shared suites were not rerun for this change;
+their separate historical evidence requirements remain unchanged.
+
+Deploy web and CLI from the same updated revision: an older M2G CLI still requires
+historical attestations for baseline registration and rejects new baseline
+approvals without them. There is no SQL migration, version change, frozen-reference
+change, catalog/checksum change, history initialization or data-rewriting step.
+Independent historical documentation is retained. No production database was
+accessed, and no push or deployment was performed.
+
+
 ## Optional backup/restore references: 2026-12-06
 
 Backup and restore references are no longer approval prerequisites in database

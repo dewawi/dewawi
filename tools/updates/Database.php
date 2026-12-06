@@ -42,7 +42,7 @@ class DewawiDatabaseUpdates
     public function authorize(array $post, array $keys): void
     {
         if (!DEEC_SystemOperator::allowed()) throw new RuntimeException('authentication');
-        if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post), ['backup', 'restore']) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
+        if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post), ['backup', 'restore', 'historical', 'historical_reference']) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
         $this->operator(self::context()[0]);
     }
 
@@ -244,7 +244,9 @@ class DewawiDatabaseUpdates
             $job = $this->store->read('job:' . $id);
             if (!$job || $job['expires'] <= time() || (!$cli && ($job['context'] !== self::context() || self::session()->job !== $id))) throw new RuntimeException('confirmation');
             if ($this->store->read('accepted:' . $id) || $this->store->read('result:' . $id)) throw new RuntimeException('manual_review');
+            // Keep legacy approvals intact; new approvals carry no historical data review claims.
             if ($cli) $evidence = $this->store->read('approval:' . $id) ?? [];
+            else unset($evidence['historical'], $evidence['historical_reference']);
             $baseline = ($job['plan']['operation'] ?? '') === 'baseline';
             $this->rights($baseline);
             foreach (['backup', 'restore'] as $key) {
@@ -254,8 +256,7 @@ class DewawiDatabaseUpdates
                 if ($reference !== null && !preg_match('/^[\pL\pN][\pL\pN .:_\/\-]{2,159}$/uD', $reference)) throw new RuntimeException('evidence');
                 $evidence[$key] = $reference;
             }
-            if (($evidence['confirm'] ?? '') !== '1' || ($evidence['writers'] ?? '') !== '1' || ($baseline && ($evidence['historical'] ?? '') !== '1')) throw new RuntimeException('evidence');
-            if ($baseline && (!is_string($evidence['historical_reference'] ?? null) || !preg_match('/^[\pL\pN][\pL\pN .:_\/\-]{2,159}$/uD', $evidence['historical_reference']))) throw new RuntimeException('evidence');
+            if (($evidence['confirm'] ?? '') !== '1' || ($evidence['writers'] ?? '') !== '1') throw new RuntimeException('evidence');
             $this->operator($job['context'][0]);
             $m = $this->migrator();
             $m->locked(function() use ($m, $job, $id, $evidence, $c, $cli): void {
