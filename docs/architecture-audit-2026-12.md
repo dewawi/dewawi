@@ -6,6 +6,8 @@ Nachtrag vom 05.12.2026: ZF1 Future **1.28.0** und PHPMailer **7.4.1** sind inte
 
 Weiterer Nachtrag vom 05.12.2026: Die administrative Ressourcenbereinigung und der verbindliche zentrale CSRF-Schutz sind umgesetzt. Der aktuelle Stand einschließlich CSP-Vorbereitung und Regression steht im [Phase-2-Abschluss](#phase-2-abschluss-am-05122026). Die ursprünglichen Auditbefunde und Phase-1-Nachweise darunter sind historische, unveränderte Befunde.
 
+Nachtrag vom 06.12.2026: ERP, Plain/Popups und beide Manager verwenden nun jQuery **4.1.0** ohne Migrate; Manager-UI ist **1.14.2**. Öffentliche Site und Shop bleiben auf jQuery 3.7.1 / Bootstrap 4.6.2. Der aktuelle Versions-, Kompatibilitäts-, Test- und Nacharbeitsstand steht im [Phase-3-Abschluss](#phase-3-abschluss-am-06122026). Alle vorherigen Abschnitte bleiben historische Befunde.
+
 ## Ergebnis
 
 DEWAWI kann als modularer Monolith schrittweise modernisiert werden. Die eigenen Formular-, Listen-, Beleg-, Berechtigungs- und Shopkomponenten sind dafür bereits eine brauchbare Grundlage. Ein Wechsel zu React oder einem neuen PHP-Framework wäre derzeit deutlich umfangreicher als die belegten Probleme erfordern.
@@ -570,3 +572,80 @@ Die Prüfungen ersetzen keine Produktionsfreigabe sämtlicher optionaler Integra
 - jQuery-/Editor-/Manager-Modernisierung und verbindliche CSP benötigen separate Aufträge. Es wurden keine weitere Phase, Schema-/SQL-Migration, Anwendungsversionsänderung, Veröffentlichung, Tags oder Deployment begonnen.
 
 Es sind keine manuellen SQL-Schritte für Phase 2 erforderlich. Es wurde kein Push ausgeführt. Die lokalen Implementierungscommits sind im neuen Nachweisabschnitt erfasst; dieser Dokumentationsstand wird als eigener lokaler Commit abgeschlossen.
+
+## Phase 3 Abschluss am 06.12.2026
+
+### Versionsstand und Migrationsweg
+
+Ausgangspunkt war der saubere lokale Stand `f723c242`, einschließlich Phase 2 bis `99129736` und bereits vorhandener fremder Migrationsarbeiten. Der lokale Tracking-Ref `origin/master` stand auf `feb11712`; der Branch war fünf Commits voraus. Diese fremden Arbeiten wurden erhalten. ZF1 Future **1.28.0**, PHPMailer **7.4.1**, Composer-Abhängigkeiten, DEWAWI **1.1.8** und SQL/Schema bleiben unverändert.
+
+| Einbindungskontext | Vorher | Verifizierte Zwischenstufe | Abschließend |
+|---|---|---|---|
+| ERP-Layout | jQuery 1.12.4 | 3.8.0 ohne Migrate, eigener Commit `1424c6fb` | **4.1.0**, volle lokale Distribution |
+| Plain-Layout / Popups | jQuery 1.12.4 | 3.8.0 ohne Migrate | **4.1.0**, volle lokale Distribution |
+| FileManager | jQuery 1.12.4 / UI 1.12.1 | 3.8.0 ohne Migrate separat geprüft | **4.1.0 / UI 1.14.2** mit Base-Theme |
+| MediaManager | jQuery 1.12.4 / UI 1.12.1 | 3.8.0 ohne Migrate separat geprüft | **4.1.0 / UI 1.14.2** mit Base-Theme |
+| Öffentliches CMS / Shop | jQuery 3.7.1 / Bootstrap 4.6.2 | unverändert | **3.7.1 / 4.6.2** |
+
+Unkomprimiertes Migrate **3.6.0** und **4.0.2** diente ausschließlich isolierten Diagnose-Fixtures unter `/tmp/dewawi-phase3`. Nach den Korrekturen meldeten die ausgeführten ERP- und Manager-Szenarien keine Migrate-Warnungen. Die produktiven Layouts und Manager laden **kein Migrate**, pro Dokument genau einen jQuery-Core. Die unabhängigen Iframe-/Popup-Kontexte bleiben erhalten. Die CDN- und npm-Coredateien wurden auf identische Bytes geprüft. Quellen: [jQuery-Upgrade-Guide](https://jquery.com/upgrade-guide/4.0/), [3.8.0-/4.1.0-Veröffentlichung](https://blog.jquery.com/2026/11/17/jquery-4-1-0-and-3-8-0-released-passing-the-torch/), [Migrate-Releases](https://github.com/jquery/jquery-migrate/releases), [UI 1.14.2](https://jqueryui.com/changelog/1.14.2/).
+
+### Änderungen und Kompatibilität
+
+- `js/global.js`, `contacts.js`, `calendar-reminders.js`, `shipping.js` und das Inline-Script in `items/ledger/add.phtml`: geprüfte Trim-/Array-Aufrufe und Event-Kurzformen durch native beziehungsweise unterstützte APIs ersetzt. Numerische Nullwerte, leere Werte, nullable Antworten und bestehende Callback-Verträge bleiben berücksichtigt. Keine globale Wiederherstellung entfernter APIs und kein HTML-Kompatibilitätsmodus.
+- **Cookie 1.4.1 ersetzt:** kleine native Hilfen im vorhandenen `Dewawi`-Objekt erhalten Namen, URI-Codierung, Altwerte mit Plus-/Quote-Decodierung, Pfade, Gültigkeitsdauer und Filter-/Toolbarzustände. Authentifizierungs-, Session- und CSRF-Cookies bleiben serverseitig.
+- **TextChange ersetzt:** vorhandene delegierte `input`-/`change`-Verarbeitung ergänzt; doppelte Dirty-Handler und Plugin-Timer entfallen. Dynamische Felder, Einfügen, IME, manuelle Formulare, programmatische Werte, Preis-/Kostenfelder und Editor-Speicherung sind geprüft. Ein `input` löst keinen zusätzlichen Auto-Save aus; bestehende fachliche Change-/Save-Auslöser bleiben erhalten.
+- **Fengyuan-Datepicker 1.0.9 angepasst:** lesbarer offizieller Quelltext mit gezielten lokalen Änderungen für Funktions-/Zahlenprüfung und gebundene Handler. `show`/`hide`/`destroy` verwenden dieselben Handlerreferenzen. DE/EN, Schaltjahr, manuelle Eingabe, Tastatur, dynamische Initialisierung und numerische Labelargumente wurden verglichen. CSS, Locales und serverseitige Datumsverarbeitung bleiben erhalten. Er ist weiterhin vom UI-Datepicker der Manager getrennt.
+- **formatCurrency 1.4.0 unverändert:** Formatierungs-/Parsing-/Vier-Nachkommastellen-Verträge bestehen. Keine Preisberechnung geändert. **Autosize 3.0.9** bleibt als unabhängige DOM-Bibliothek; **Datejs 1.0 Alpha-1** bleibt wegen des globalen Date-Vertrags. **TinyMCE 5.2.1** bleibt; der echte bestehende View-Helper wurde mit Initialisierung, Dirty-State, zusammengefassten Events, einem CSRF-gesicherten Save, unverändertem Inhalt und Schreibschutz ausgeführt.
+- **Beide Manager getrennt migriert und committed:** nur Asset-Includes und geprüfte JavaScript-Dateien geändert. Lokale Korrekturen in `plugins.js`, `include.js`, acht blueimp-Dateien und gemeinsamem jPlayer **2.9.2** ersetzen entfernte Prüf-, Event-, Proxy-, jqXHR- und Collection-APIs. Touch-Punch speichert gebundene Handler für sauberes Entfernen; ScrollSpy sortiert native Arrays. ContextMenu, Featherlight, Bootbox, TouchSwipe, jPlayer und TOAST Image Editor sind tatsächlich ausgeführt. Die übrigen Phase-2-Assetversionen bleiben erhalten.
+- **Bildauswahl über Fenstergrenzen:** der Wertwechsel wird als natives, bubbelndes `change` im Zielfenster ausgelöst. Damit erreicht er dessen eigene jQuery-Instanz und Auto-Save genau einmal. Der verstärkte Test reproduzierte zuvor einen gesetzten Feldwert ohne Save; jetzt bestehen sowohl Iframe- als auch Opener-/Popup-Übergabe, Callback und Schließen.
+- **Prefilter-Vertrag:** jQuery 4 serialisiert Datenobjekte nach den Prefiltern. Deshalb berücksichtigen der bestehende zentrale und der Manager-Prefilter zusätzlich Plain Objects bei der Token-Bereinigung. String-/JSON-/Multipart-Verarbeitung, Headergrenzen, Sondertoken, Session-/Benutzer-/Mandantenbindung und serverseitige Berechtigungen bleiben erhalten. Kein Server-Guard wurde abgeschwächt. `_csrf` und Manager-Token gelangen in den geprüften Fällen weder in GET-URLs noch an fremde Ziele.
+- **Cacheversionen:** neue Core-/UI-Pfade, Inhalts-Hashes für angepasste Anwendungs-/Manager-Scripts einschließlich jPlayer, Kontakte, Erinnerungen und Versand. Betroffen sind beide Layouts, beide Managerdialoge und die bestehenden Versand-Script-Includes in Item-/ShippingController. Keine neue Build-Infrastruktur.
+
+Herkunft, MIT-Lizenzen und installierte SHA256 stehen in `library/jQuery/sources.json` und `library/ManagerAssets/sources.json`. Die minifizierten lokalen Managerkorrekturen sind in `library/ManagerAssets/compatibility-patches.json` mit Baseline, exakten Ersetzungen, Vorkommenszahlen und Vorher-/Nachher-Hashes reproduzierbar. Der geänderte jPlayer behält zusätzlich seinen unveränderten Upstream-Hash.
+
+### Bereinigung und Inventar
+
+**42 nicht mehr verwendete Dateien entfernt:** lokale UI-1.11.4-Distribution einschließlich jQuery-1.10.2-Demokopie, Manager-UI 1.12.1, Jeditable, X-editable, formatCurrency-Demos/QUnit/jQuery-1.4.2-Demokopie/Pack-Variante, Cookie, TextChange, alte Datepicker-Minifizierung sowie jQuery 1.12.4 und die nach Abschluss nicht mehr benötigte 3.8.0-Datei. Der lauffähige 3.8.0-Stand bleibt durch seinen eigenen Commit und Quellen-/Testnachweise reproduzierbar. Aktive formatCurrency-Quellen, Locales und Lizenzen bleiben erhalten.
+
+Vor der Entfernung wurden referenzierte Pfade und eindeutige Namen im gesamten getrackten Textbestand sowie tatsächliche Einbindungen/Laufzeitressourcen geprüft. Verweise innerhalb gemeinsam entfernter Distributionen und historische Dokumentation wurden getrennt erfasst. Gleichnamige andere `jquery.js`-Dateien sind keine Verbraucher der entfernten UI-Demokopie. Es bestehen keine aktiven Verbraucher der entfernten Pfade. ERP und beide Manager wurden nach der Bereinigung erneut ausgeführt.
+
+Das bisherige Asset-Inventar ist mit derselben Abgrenzung auf **113 Einträge** aktualisiert: 110 Frontend-Includes und drei erhaltene Backend-Nachweise. Die 115 vorherigen Einträge samt SHA256 bleiben unter `phase3` im Nachweis erhalten; alle älteren Audit-/Phase-1-/Phase-2-Daten bleiben erhalten. Die drei versionierten öffentlichen CDN-Includes bleiben bestehen, administrative Bibliotheksressourcen laden lokal.
+
+### Ausgeführte Prüfungen
+
+| Prüfung | Tatsächliches Ergebnis |
+|---|---|
+| Ausgangsbaseline PHP 8.3 | **34/34**; Phase-2-Nachweis für PHP 8.2 unverändert erhalten |
+| ERP 3.8.0 ohne Migrate | **34/34 auf PHP 8.2.36 und 8.3.6**, vor dem Wechsel separat committed |
+| ERP 4.1.0 | **34/34 auf beiden PHP-Versionen**; abschließende Matrix auch nach Altdatei-Bereinigung protokolliert |
+| ERP / Plain, DE/EN, Root und `/erp` | **396 Prüfungen je Chromium 158, Firefox 161 und WebKitGTK 2.52.6**, einschließlich echtem TinyMCE; keine JavaScript-Exceptions. Separate Diagnose mit Migrate 4.0.2: **396, keine Warnungen**. 3.8.0 ohne Migrate ebenfalls 396 mit echtem Editor |
+| Manager einzeln, beide Migrationsstufen | Jeder Manager separat mit 3.8.0 ± Migrate 3.6.0 und 4.1.0 ± Migrate 4.0.2; Diagnose ohne Warnungen. Root-/Unterverzeichnis, Desktop und Touch geprüft |
+| Manager nach Bereinigung | **189** gemeinsame Desktop-/Integritätsprüfungen auf PHP 8.3; **197** gemeinsame Touch-/Integritätsprüfungen auf PHP 8.2, jeweils ohne Migrate |
+| Zentrale Sicherheit | Je Runtime **298 PHP- und 134 HTTP-Prüfungen**; Browser **37 je Settings/Edit/Denied**. Sessionablauf, parallele Tabs/Anfragen, realer Mandantenwechsel, Berechtigungen, JSON/Multipart und ausbleibende unerlaubte Writes geprüft |
+| Manager-/Apache-Sicherheit | **9.328 HTTP-Fälle**, einschließlich Manager-Token, nativer Formulare und Upload-ARIA; Teil beider vollständiger Matrizen. Echte Einzel-/Mehrfachuploads, Fortschritt, Downloadbytes, Bildbearbeitung, Ordnernavigation, Dateioperationen und Popup-Auto-Save zusätzlich geprüft |
+| Anwendung und öffentliches Frontend | **2.031 Benachrichtigungsprüfungen je Desktop/Mobil**, **1.564 Filterprüfungen**, zehn Zahlenfeldprüfungen; Belegberechnung, Notizen, Positionsets, GoBD-UI, PDF, SMTP/Anhänge, Kontaktimport/-export und vollständige Kalender-/Reminder-/Einladungs-/Zeitzonenabläufe erfolgreich |
+| Öffentliche Site / Checkout | **79** Frontend-Prüfungen; vollständige Checkout-HTTP-/Browser-, Versand-, Steuer-, Zahlungs-, Replay-/Fehler- und DE/EN-Mobilprüfungen in beiden 34er-Matrizen erfolgreich. Öffentliche Bibliotheksbytes unverändert |
+| CSV / Excel / technische Artikel | **105** Attribut-, **99** Produkt-CSV- und **41** Excel-Prüfungen einschließlich Last-/Rollback-/Mandantenfällen sowie echter Multipart-/Browserabläufe erfolgreich. Auch die korrekte isolierte Hauptsuite `tests/items/technical-data.py` mit technischen CSV-Verträgen und Artikel-/Anfrage-UI besteht |
+| PHP-Syntax | Alle **17 geänderten PHP/PHTML-Dateien** auf beiden Runtimes fehlerfrei; Node nicht installiert, JavaScript in echten Browsern geparst und ausgeführt |
+
+Der laufende Manager-Browsertest nutzt echte lokale Manager-Dateien, Bildverarbeitung und temporäre Upload-/Downloadverzeichnisse. Der Parent-Auto-Save wird mit dem echten `global.js` und einem protokollierenden synthetischen AJAX-Transport geprüft; Persistenz-/Guard-Verträge prüfen die separaten realen Controller-/HTTP-Suiten. Es wurden keine produktiven Datenbanken, Kunden-, SMTP- oder externen Fachdienste verwendet.
+
+Die drei früher bekannten Fehler bleiben behoben: Sortierung, PHP-Benachrichtigungen und Browser-Benachrichtigungen bestehen in beiden vollständigen Matrizen. Die Phase-2-Matrix bleibt damit bei **34/34 je Runtime**; zusätzliche neue Prüfungen ersetzen keine alten Assertions.
+
+### Zwischenfehler, Grenzen und offene Aufgaben
+
+- Die alte Manager-PNG-Fixture hatte einen ungültigen CRC, den der Browser tolerierte und PHP-GD ablehnte. Sie wurde durch ein gültiges synthetisches PNG ersetzt; die Produktionsvalidierung bleibt erhalten.
+- Kalender-Browserfixtures warteten bislang nur auf Iframe-`load`. Sie warten jetzt zusätzlich auf die asynchronen jQuery-Ready-Callbacks. Die synthetische Reminder-Uhr und ihre Script-URL-Erkennung berücksichtigen diese Reihenfolge und Cachequeries. Fachliche Assertions bleiben erhalten; der vollständige Kalenderlauf besteht danach.
+- Die isolierte PHP-8.2-Konfiguration hatte `output_buffering=0`, die lokale PHP-8.3-HTTP-Konfiguration 4096. Ohne Pufferung gab der unveränderte Managercontroller nach bereits gesendetem Upload-JSON beim späteren Header-Versand einen Fehler aus. Die Managerfixture setzt nun auf beiden Runtimes explizit **4096**; der vollständige PHP-8.2-Upload-/Touch-Lauf besteht damit. Der bestehende Header-/Streamingvertrag ohne Ausgabepufferung bleibt eine separat zu prüfende Backend-Grenze.
+- **Zusätzlicher vorbestehender Testfehler:** `php tests/security/contact-import-write.php` scheitert an `ContactImportWriteConnection::prepare()` im veralteten In-Memory-Mock nach dem bestehenden Geocoding-Lock. Mit dem Test aus `f723c242` und unveränderten PHP-Abhängigkeiten identisch reproduziert. Kein JavaScript-Migrationsfehler; Mock separat an den vorhandenen Geocoding-Vertrag anpassen. Der reguläre Kontaktimport-/Exporttest und die CSV-/Excel-Hauptsuiten bestehen.
+- Der direkte Start von `tests/items/technical-csv.php` war ein falscher Aufruf eines eingebundenen Helpers. Die anschließend korrekt gestartete Hauptsuite `python3 tests/items/technical-data.py` besteht einschließlich dieses Helpers. Ursprüngliche Fehlprotokolle sind getrennt erhalten.
+- Der bekannte englische gruppierte Dezimalwert **`1,234.5678`** im bestehenden `DEEC_Filter`-Parser bleibt Folgeaufgabe vor Releasefreigabe; formatCurrency und fachliche Preisberechnung wurden nicht ersetzt. Die ebenfalls bekannte Möglichkeit von Nicht-UTF-8-Bytes in SMTP-Fehlerdiagnosen bleibt offen.
+- TinyMCE 5.2.1, Datejs 1.0 Alpha-1, Autosize 3.0.9, formatCurrency 1.4.0, der lokal angepasste Datepicker und die gebündelten Managerkomponenten bleiben Legacy-Bestand mit eigenem Wartungsbedarf. Die Funktionstests sind kein vollständiger Sicherheits-/Browser-Supportnachweis sämtlicher optionaler Plug-in-Funktionen. Die vollständigen Managerworkflows wurden in Chromium geprüft; Firefox und WebKit decken ERP/Plain und den echten TinyMCE-Helper ab.
+
+### Lokale Commits und manuelle Nacharbeiten
+
+Die Implementierungs- und Bereinigungscommits sind im maschinenlesbaren Abschnitt `phase3.commits` mit exakten Hashes und Messages erfasst. Die Dokumentationsaktualisierung folgt als eigener lokaler Commit; dessen Hash wird im Abschlussbericht genannt. Es wurden keine bestehenden Commits geändert. Der lokale Tracking-Ref wurde während der Arbeiten unabhängig auf den Ausgangscommit `f723c242` aktualisiert; sein Reflog vermerkt am 06.12.2026 um 00:38:31 CET „update by push“. Die hier ausgeführten Git-Aktionen enthalten keinen Push oder Fetch. Nach dem abschließenden Dokumentationscommit liegen acht Auftragscommits über diesem aktuellen Tracking-Stand.
+
+Für eine spätere, separat vom Betreiber ausgeführte Übernahme: Backend, Layouts, lokale Assets, Themebilder und angepasste Scripts atomar bereitstellen; Caches erneuern und sämtliche ERP-Tabs, Plain-/Manager-Popups und Iframes neu öffnen. Auf dem Ziel-Web-SAPI Erweiterungen, Uploadlimits, Schreibrechte und die vorhandene Ausgabepufferung prüfen. Staging-Prüfung von DE/EN, Root-/Unterverzeichnis, echten Mandantenrollen, Datei-/Medienauswahl und den konkreten Browsern des Betriebs durchführen. Alte IE-/Altbrowserunterstützung wird durch die aktuellen jQuery-/UI-Versionen nicht zugesichert.
+
+**Keine SQL-Migration und keine manuelle Datenkorrektur für Phase 3.** Bestehende M1/M2G-Historie und freigegebene Anwendungsversion bleiben unverändert. Die genannten Parser-, SMTP- und Testmock-Aufgaben benötigen getrennte Nacharbeit; eine verbindliche globale CSP bleibt separat. Keine nächste Modernisierungsphase begonnen. **Kein Push, Tag, Deployment oder produktiver Eingriff.**

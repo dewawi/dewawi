@@ -28,7 +28,7 @@ http://www.dewawi.com
 ## Credits
 
 - [TCPDF (6.8.0)](https://tcpdf.org/)
-- [jQuery (1.12.4 ERP, 3.7.1 public site)](https://jquery.com/)
+- [jQuery (4.1.0 ERP, Plain and managers; 3.7.1 public site)](https://jquery.com/)
 - [miniCSS (bundled; no current application include found, exact version unverified)](https://minicss.org/)
 - [TinyMCE (5.2.1)](https://www.tiny.cloud/)
 - [Zend Framework 1 via ZF1 Future (1.28.0)](https://github.com/Shardj/zf1-future/releases/tag/release-1.28.0)
@@ -45,6 +45,8 @@ These are local version markers and configured CDN versions, not a statement of 
 ZF1 Future and PHPMailer are vendored under `library/`; Composer does not update or audit these copies. See the [Phase 1 verification and upgrade notes](docs/architecture-audit-2026-12.md#phase-1-abschluss-am-05122026) for source checksums, compatibility, tests, cache renewal and remaining limitations. Application version 1.1.8 and the database schema are unchanged.
 
 The administrative file managers now load their static dependencies locally; selected versions, sources, licenses and SHA256 checksums are recorded in [ManagerAssets/sources.json](library/ManagerAssets/sources.json). Authenticated ERP mutations require POST and a session/user/tenant-bound CSRF token through the existing forms and AJAX prefilter. Deploy the backend and versioned JavaScript together and reload old tabs. See the [Phase 2 verification and compatibility notes](docs/architecture-audit-2026-12.md#phase-2-abschluss-am-05122026) and [action inventory](docs/csrf-actions.tsv). No global strict CSP has been enabled.
+
+ERP, Plain/popups and both managers use the full local jQuery 4.1.0 distribution without Migrate, following a separately verified and committed 3.8.0 intermediate stage. Manager jQuery UI is 1.14.2 with its base theme; Cookie/TextChange are replaced by native UI-cookie and input handling. The existing formatCurrency 1.4.0, locally adapted Fengyuan datepicker 1.0.9, Autosize 3.0.9, Datejs and TinyMCE 5.2.1 remain. The public jQuery 3.7.1/Bootstrap 4.6.2 context is unchanged. Sources and local patch checksums are recorded in [jQuery/sources.json](library/jQuery/sources.json) and [ManagerAssets/compatibility-patches.json](library/ManagerAssets/compatibility-patches.json). See the [Phase 3 verification, remaining issues and rollout notes](docs/architecture-audit-2026-12.md#phase-3-abschluss-am-06122026). Reload all ERP tabs and manager windows after an atomic asset/backend rollout; this phase requires no SQL or application version change.
 
 ## Shopbestellungen bearbeiten
 

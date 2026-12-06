@@ -151,7 +151,7 @@ try:
                 driver.navigate(f'http://127.0.0.1:{server.server_port}{prefix}/_fixture/{context}/{locale}')
                 driver.wait('return !!window.fixtureResult', timeout=20)
                 result = driver.execute('return window.fixtureResult')
-                result['core_includes'] = driver.execute('return [...document.scripts].filter(s=>/\/_fixture\/core\.js$/.test(s.src)).length')
+                result['core_includes'] = driver.execute(r'return [...document.scripts].filter(s=>/\/_fixture\/core\.js$/.test(s.src)).length')
                 assert result['core_includes'] == 1, result
                 resources = driver.execute('return performance.getEntriesByType("resource").map(e=>e.name)')
                 assert not [url for url in resources if url.startswith(('http:', 'https:')) and not url.startswith(f'http://127.0.0.1:{server.server_port}/')], resources
