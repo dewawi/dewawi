@@ -115,7 +115,8 @@ class MediaController extends DEEC_Controller_Action
 		$server = array_intersect_key($_SERVER, array_flip(['SCRIPT_FILENAME', 'SCRIPT_NAME', 'PHP_SELF']));
 		$_SERVER['SCRIPT_FILENAME'] = getcwd() . '/' . $script . '.php';
 		$_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = $request->getBaseUrl() . '/library/' . $manager . '/' . $script . '.php';
-		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true)->setHeader('X-Content-Type-Options', 'nosniff', true)->sendHeaders();
+		// Legacy scripts now own the output; sent headers must not be queued for a second send.
+		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true)->setHeader('X-Content-Type-Options', 'nosniff', true)->sendHeaders()->clearHeaders()->clearRawHeaders();
 		try {
 			if (in_array($script, ['upload', 'dialog'], true) && isset($_POST['url'])) {
 				try {

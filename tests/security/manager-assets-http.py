@@ -13,6 +13,7 @@ import tempfile
 import time
 import urllib.request
 import urllib.error
+import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -41,6 +42,7 @@ def main():
     parser.add_argument('--migrate', type=Path)
     parser.add_argument('--report', type=Path)
     parser.add_argument('--touch', action='store_true')
+    parser.add_argument('--output-buffering', choices=['0', '4096'], default='0')
     args = parser.parse_args()
     report_only = args.csp_report_only
     results = []
@@ -113,6 +115,7 @@ def main():
                 for folder in ['files/contacts/7/0/7/1/0/10', 'media/7/0/7']:
                     (app/folder).mkdir(parents=True)
                     (app/folder/'fixture.png').write_bytes(png)
+                    (app/folder/'large.pdf').write_bytes(b'%PDF-1.4\n'+b'0'*65536+b'\n%%EOF\n')
                 policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri "+prefix+'/_fixture/csp'
                 page_source = front.replace('<?php', '<?php header('+json.dumps('Content-Security-Policy-Report-Only: '+policy)+');', 1) if report_only else front
                 (app/'index.php').write_text(page_source)
@@ -120,8 +123,7 @@ def main():
                 (site/'router.php').write_text('<?php $p=parse_url($_SERVER["REQUEST_URI"],PHP_URL_PATH); '+(reporter if report_only else '')+' if(is_file(__DIR__.$p) && !str_ends_with($p,".php")) return false; $_SERVER["SCRIPT_NAME"]='+repr(prefix+'/index.php')+'; $_SERVER["PHP_SELF"]=$_SERVER["SCRIPT_NAME"]; $_SERVER["SCRIPT_FILENAME"]='+repr(str(app/'index.php'))+'; require $_SERVER["SCRIPT_FILENAME"];')
                 server_port = port()
                 log = (site/'server.log').open('w')
-                # Match the local PHP 8.3 HTTP fixture's buffering across runtimes.
-                server = subprocess.Popen(['php', '-d', 'output_buffering=4096', '-S', f'127.0.0.1:{server_port}', '-t', str(site), str(site/'router.php')], stdout=log, stderr=log)
+                server = subprocess.Popen(['php', '-d', 'output_buffering='+args.output_buffering, '-S', f'127.0.0.1:{server_port}', '-t', str(site), str(site/'router.php')], stdout=log, stderr=log)
                 try:
                     time.sleep(.3)
                     for manager in managers:
@@ -167,6 +169,14 @@ def main():
                         workflow = execute((ROOT/'tests/security/manager-workflow.js').read_text(), True)
                         assert not workflow.get('error'), workflow
                         folder = app/('media/7/0/7' if manager == 'MediaManager' else 'files/contacts/7/0/7/1/0/10')
+                        data = urllib.parse.urlencode({'path': str(folder.relative_to(app)).split('/', 1)[1]+'/', 'name': 'large.pdf', 'csrf_token': execute('return frames[0].dewawiFileManagerToken')}).encode()
+                        cookies = '; '.join(c['name']+'='+c['value'] for c in request(browser+'/cookie')['value'])
+                        download_request = urllib.request.Request(url.split('dialog.php')[0]+'force_download.php', data=data, headers={'X-Manager-Fixture': 'admin' if manager == 'MediaManager' else 'owner', 'Cookie': cookies})
+                        with urllib.request.urlopen(download_request) as response:
+                            assert response.read() == (folder/'large.pdf').read_bytes(), 'Large streamed download changed bytes'
+                            assert 'attachment' in response.headers['Content-Disposition'] and 'no-store' in response.headers['Cache-Control']
+                            assert response.headers['X-Content-Type-Options'] == 'nosniff'
+                        checks += 2
                         assert (folder/'phase3-two.png').is_file() and (folder/'phase3-three.png').is_file() and (folder/'phase3-folder').is_dir()
                         assert (folder/'phase3-copy.png').read_bytes() == (folder/'phase3-two.png').read_bytes()
                         assert not (folder/'phase3-one.png').exists() and not (folder/'phase3-renamed.png').exists()
