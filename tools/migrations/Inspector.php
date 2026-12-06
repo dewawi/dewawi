@@ -156,22 +156,43 @@ class DewawiMigrationInspector
         return 'dewawi-migrate:' . substr(hash('sha256', strtolower($this->db->fetchOne('SELECT DATABASE()'))), 0, 40);
     }
 
-    public function executionCompleted(array $plan, int $accepted, int $finished): bool
+    public function executionProgress(array $plan, array $targets, int $accepted, ?int $finished = null): array
+    {
+        if (!hash_equals($plan['database'], $this->databaseIdentity($plan['installation'])) || $accepted <= 0
+            || !array_is_list($targets) || count(array_unique($targets)) !== count($targets) || $targets !== array_slice($plan['pending'], 0, count($targets))) throw new DewawiMigrationException('approved_plan_changed');
+        $history = $this->history();
+        $known = array_fill_keys(array_merge([self::BASELINE], array_column($plan['catalog'], 'id')), true);
+        $before = array_diff_key(array_intersect_key($history, $known), array_fill_keys($plan['pending'], true));
+        $this->validateHistory($before);
+        if (!hash_equals($plan['history'], self::digest(array_values($before)))) throw new DewawiMigrationException('approved_history_changed');
+        $completed = []; $current = null; $gap = false;
+        $entries = array_column($plan['catalog'], null, 'id');
+        $entries[self::BASELINE] = ['checksum' => $plan['baseline'], 'definition' => $plan['baseline']];
+        foreach ($targets as $id) {
+            $row = $history[$id] ?? null;
+            if (!$row) { $gap = true; continue; }
+            if ($gap) throw new DewawiMigrationException('history_order_gap');
+            if ($row['status'] !== 'completed') { $current = $id; $gap = true; continue; }
+            if (!hash_equals($entries[$id]['checksum'], $row['checksum']) || !hash_equals($entries[$id]['definition'], $row['definition_checksum'])) throw new DewawiMigrationException('approved_plan_changed');
+            $this->validateRow($id, $row, $id === self::BASELINE ? $entries[$id] : $this->catalog[$id]);
+            if (strtotime($row['started_at'] . ' UTC') < $accepted || ($finished !== null && strtotime($row['completed_at'] . ' UTC') > $finished)) throw new DewawiMigrationException('execution_time_mismatch');
+            $completed[] = $id;
+        }
+        $valid = true;
+        try { $this->validateHistory($history); }
+        catch (DewawiMigrationException $e) { $valid = false; }
+        $prefix = array_intersect_key($history, $before + array_fill_keys($completed, true));
+        $this->validateHistory($prefix);
+        $next = $current ?? ($targets[count($completed)] ?? null);
+        return ['completed' => count($completed), 'total' => count($targets), 'current' => $next, 'current_status' => $next === null ? null : ($history[$next]['status'] ?? 'pending'),
+            'valid' => $valid, 'complete' => count($completed) === count($targets), 'history' => self::digest(array_values($prefix))];
+    }
+
+    public function executionCompleted(array $plan, int $accepted, int $finished, ?array $targets = null): bool
     {
         if (!hash_equals($plan['database'], $this->databaseIdentity($plan['installation']))) return false;
-        $history = $this->history();
-        $this->validateHistory($history);
-        $id = $plan['pending'][0];
-        $row = $history[$id] ?? null;
-        if (!$row || strtotime($row['started_at'] . ' UTC') < $accepted || strtotime($row['completed_at'] . ' UTC') > $finished) return false;
-        $known = array_fill_keys(array_merge([self::BASELINE], array_column($plan['catalog'], 'id')), true);
-        $prefix = array_values(array_diff_key(array_intersect_key($history, $known), array_fill_keys($plan['pending'], true)));
-        if (!hash_equals($plan['history'], self::digest($prefix))) return false;
-        if ($id === self::BASELINE) return hash_equals($plan['baseline'], $row['checksum']);
-        foreach ($plan['catalog'] as $entry) {
-            if ($entry['id'] === $id) return hash_equals($entry['checksum'], $row['checksum']) && hash_equals($entry['definition'], $row['definition_checksum']);
-        }
-        return false;
+        $progress = $this->executionProgress($plan, $targets ?? [$plan['pending'][0]], $accepted, $finished);
+        return $progress['valid'] && $progress['complete'];
     }
 
     public function executionPlan(string $installation, string $operation = 'migrate'): array
