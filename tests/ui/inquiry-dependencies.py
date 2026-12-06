@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-inquiry-ui-') as work:
     fixture = Path(work) / 'fixture.html'
     for mode, script in [('render', checks), ('render-nested', nested_checks)]:
         rendered = subprocess.run(['php', str(root / 'tests/security/inquiry-dynamic-form.php'), mode], check=True, capture_output=True, text=True).stdout.split('<!--fixture-->', 1)[1]
-        fixture.write_text('<!doctype html><meta charset="utf-8"><form>' + rendered + '</form><pre id="result">PENDING</pre><script>' + (root / 'library/jQuery/jquery-3.8.0.min.js').read_text() + '</script><script>' + dependency_js + script + '</script>')
+        fixture.write_text('<!doctype html><meta charset="utf-8"><form>' + rendered + '</form><pre id="result">PENDING</pre><script>' + (root / 'library/jQuery/jquery-4.1.0.min.js').read_text() + '</script><script>' + dependency_js + script + '</script>')
         for width in [390, 1280]:
             result = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(Path(work) / (mode + str(width))), '--window-size=' + str(width) + ',900', '--dump-dom', fixture.as_uri()], capture_output=True, text=True, timeout=30)
             marker = result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0]

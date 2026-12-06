@@ -40,7 +40,7 @@ $view->setScriptPath($root . '/application/modules/admin/views/scripts');
 echo '<!doctype html><html><head><meta charset="utf-8"><meta name="dewawi-csrf-token" content="'.str_repeat('a', 64).'"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="file://' . $root . '/css/ui.css"></head><body>';
 echo '<div id="content">';
 echo $view->render('export/index.phtml');
-echo '</div><script src="file://' . $root . '/library/jQuery/jquery-3.8.0.min.js"></script>';
+echo '</div><script src="file://' . $root . '/library/jQuery/jquery-4.1.0.min.js"></script>';
 echo '<script>var language = "en", module = "admin", controller = "export", action = "index", baseUrl = "/fixture", id = 0, cookiePath = "/fixture"; var fixtureErrors = []; window.addEventListener("error", function(e) { fixtureErrors.push(e.message); }); $.fn.datepicker = function() { return this; }; function autosize() {}</script>';
 echo '<script src="file://' . $root . '/js/global.js"></script>';
 $response = (new Zend_Controller_Response_Http())->setBody(ob_get_clean());

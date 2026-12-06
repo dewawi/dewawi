@@ -135,7 +135,7 @@ script = r'''
  const result=document.getElementById('result'),frame=document.getElementById('workflow');
  const doc=()=>frame.contentDocument,win=()=>frame.contentWindow;let phase='create';
  function check(ok,message){if(!ok)throw new Error(message);}
- function load(action){return new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(new Error('Navigation timeout '+phase)),12000);frame.onload=()=>{clearTimeout(t);resolve();};action();});}
+ function load(action){return new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(new Error('Navigation timeout '+phase)),12000);frame.onload=()=>{const jq=frame.contentWindow.jQuery;if(!jq){reject(new Error("jQuery missing after navigation"));return;}jq(()=>{clearTimeout(t);resolve();});};action();});}
  async function until(test){for(let i=0;i<160;i++){if(test())return;await new Promise(r=>setTimeout(r,25));}throw new Error('AJAX timeout '+phase);}
  function change(form,name,value){form.elements[name].value=value;win().jQuery(form.elements[name]).trigger('change');}
  async function shift(form,start,expected){change(form,'start',start);await until(()=>!win().jQuery(form).data('calendar-time-pending'));check(form.elements.end.value===expected,'Wrong end: '+form.elements.end.value+' expected '+expected+' status '+form.querySelector('[data-calendar-time-result]').textContent);}

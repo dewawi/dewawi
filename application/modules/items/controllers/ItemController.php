@@ -77,7 +77,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		$mediaPath = substr($clientId, 0, 1) . '/' . (strlen($clientId) > 1 ? substr($clientId, 1, 1) : '0') . '/' . $clientId;
 		$shopAssignment = (new Items_Service_ShopAssignment())->getStatus($row);
 		$shipping = $this->shippingView($id);
-		$this->view->headScript()->appendFile($this->view->baseUrl() . '/js/shipping.js');
+		$this->view->headScript()->appendFile($this->view->baseUrl() . '/js/shipping.js?v=' . substr(hash_file('sha256', dirname(__DIR__, 4) . '/js/shipping.js'), 0, 12));
 		$availability = [];
 		$planningService = new Items_Service_StockPlanning();
 		$warehouseDb = new Application_Model_DbTable_Warehouse();
@@ -178,7 +178,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		if (!$result['errors']) { $this->_flashMessenger->addMessage('MESSAGES_SAVED'); return $this->_helper->redirector->gotoSimple('edit', 'item', 'items', ['id' => $id]); }
 		$this->getResponse()->setHttpResponseCode(422);
 		$this->view->shipping = $this->shippingView($id, $post, $result['errors']);
-		$this->view->headScript()->appendFile($this->view->baseUrl() . '/js/shipping.js');
+		$this->view->headScript()->appendFile($this->view->baseUrl() . '/js/shipping.js?v=' . substr(hash_file('sha256', dirname(__DIR__, 4) . '/js/shipping.js'), 0, 12));
 	}
 
 	protected function getCreateData(): array

@@ -6,7 +6,7 @@
 <form id="otherapp" method="post" action="/elsewhere/edit"></form>
 <form id="read" method="get" action="/erp/contacts/contact/search"></form>
 <div class="dw-toolbar"><input type="hidden" name="_csrf" value="fixture-token"><input name="keyword" value="Fixture"></div>
-<script src="__ROOT__/library/jQuery/jquery-3.8.0.min.js"></script>
+<script src="__ROOT__/library/jQuery/jquery-4.1.0.min.js"></script>
 <script>
 var baseUrl='/erp', module='__MODULE__', controller='__CONTROLLER__', action='edit', language='de-DE', id=1;
 var autosize=function(){}, editorSettings={};
@@ -61,6 +61,10 @@ $(function(){
         $.ajax({url:'https://example.invalid/collect',type:'POST',data:upload,processData:false,contentType:false});
         check(captured[0].data==='title=Fixture' && !/_csrf/.test(captured[1].url),'Generic form metadata leaked through AJAX');
         check(!captured[2].data.has('_csrf') && captured[2].data.get('file')==='Fixture','Multipart metadata leaked or file removed');
+        $.ajax({url:'https://example.invalid/collect',type:'POST',data:{_csrf:'fixture-token',title:'Object'}});
+        $.ajax({url:'/erp/search',type:'GET',data:{_csrf:'fixture-token',title:'Object'}});
+        check(captured[3].data==='title=Object'&&!captured[3].headers['X-DEWAWI-CSRF'],'Object metadata leaked outside the application');
+        check(!/_csrf/.test(captured[4].url)&&/title=Object/.test(captured[4].url),'Object metadata entered a GET URL');
         document.getElementById('result').textContent='PASS: '+checks+' CSRF header, form, JSON/multipart, navigation, URL and session checks';
     } catch(error) { document.getElementById('result').textContent='FAIL: '+error.stack; }
 });

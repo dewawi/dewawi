@@ -51,7 +51,7 @@ $currentDate = $date->get(Zend_Date::WEEKDAY) . ', '
 		if (controller != 'index') cookiePath += "/" + controller;
 	</script>
 
-	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/jquery-3.8.0.min.js"></script>
+	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/jquery-4.1.0.min.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/formatCurrency/jquery.formatCurrency-1.4.0.min.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/formatCurrency/i18n/jquery.formatCurrency.<?php echo $this->language; ?>.js"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/library/jQuery/datepicker/datepicker.js"></script>
@@ -63,7 +63,7 @@ $currentDate = $date->get(Zend_Date::WEEKDAY) . ', '
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/global.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/global.js'), 0, 12); ?>"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/contacts.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/contacts.js'), 0, 12); ?>"></script>
 	<?php if ($this->module === 'contacts' && $this->controller === 'contact'): ?><script src="<?php echo $this->baseUrl(); ?>/js/contacts-map.js"></script><?php endif; ?>
-	<?php if (isset($this->user)): ?><script src="<?php echo $this->baseUrl(); ?>/js/calendar-reminders.js"></script><?php endif; ?>
+	<?php if (isset($this->user)): ?><script src="<?php echo $this->baseUrl(); ?>/js/calendar-reminders.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/calendar-reminders.js'), 0, 12); ?>"></script><?php endif; ?>
 	<?php echo $this->headScript(); ?>
 </head>
 <body>

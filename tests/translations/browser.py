@@ -66,7 +66,7 @@ try {
     with tempfile.TemporaryDirectory(prefix='dewawi-translation-browser-') as directory:
         work = Path(directory)
         page = work / 'fixture.html'
-        page.write_text('<!doctype html><meta charset="utf-8"><script src="' + (ROOT / 'library/jQuery/jquery-3.8.0.min.js').as_uri() + '"></script><body><script>' + script + '</script></body>')
+        page.write_text('<!doctype html><meta charset="utf-8"><script src="' + (ROOT / 'library/jQuery/jquery-4.1.0.min.js').as_uri() + '"></script><body><script>' + script + '</script></body>')
         run = subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--allow-file-access-from-files', '--host-resolver-rules=MAP * ~NOTFOUND', '--user-data-dir=' + str(work / 'profile'), '--dump-dom', page.as_uri()], capture_output=True, text=True, timeout=45)
         body = run.stdout.split('<body>', 1)[-1].split('</body>', 1)[0]
         try:

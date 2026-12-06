@@ -10,7 +10,7 @@ class Admin_ShippingController extends DEEC_Controller_AdminAction
 		if (!in_array($this->getRequest()->getActionName(), ['index', 'edit'], true)) throw new Zend_Controller_Action_Exception('Not found', 404);
 		parent::init();
 		$this->view->toolbar = null;
-		$this->view->headScript()->appendFile($this->view->baseUrl() . '/js/shipping.js');
+		$this->view->headScript()->appendFile($this->view->baseUrl() . '/js/shipping.js?v=' . substr(hash_file('sha256', dirname(__DIR__, 4) . '/js/shipping.js'), 0, 12));
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
 	}
 	protected function shouldPrepareAttachmentDirectory(): bool { return false; }

@@ -99,7 +99,7 @@ script = r'''
  const result = document.getElementById('result'), frame = document.getElementById('workflow');
  const doc = () => frame.contentDocument;
  function check(ok, message) { if (!ok) throw new Error(message); }
- function load(action) { return new Promise((resolve,reject) => { const timer=setTimeout(()=>reject(new Error('Navigation timeout')),12000);frame.onload=()=>{clearTimeout(timer);resolve();};action(); }); }
+ function load(action) { return new Promise((resolve,reject) => { const timer=setTimeout(()=>reject(new Error('Navigation timeout')),12000);frame.onload=()=>{const jq=frame.contentWindow.jQuery;if(!jq){reject(new Error("jQuery missing after navigation"));return;}jq(()=>{clearTimeout(timer);resolve();});};action(); }); }
  function overflow() { return doc().documentElement.scrollWidth > frame.contentWindow.innerWidth; }
  try {
    await load(()=>frame.src='/calendar/index?actor=1&tenant=1&date=2026-11-16&mode=month');

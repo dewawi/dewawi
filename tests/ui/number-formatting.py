@@ -18,7 +18,7 @@ try:
     with tempfile.TemporaryDirectory(prefix='dewawi-number-formatting-') as directory:
         for locale, raw, expected, precise in [('de-DE', '1234,5678', '1.234,57', '1.234,5678'), ('en-US', '1234.5678', '1,234.57', '1,234.5678')]:
             scripts = [
-                'library/jQuery/jquery-3.8.0.min.js',
+                'library/jQuery/jquery-4.1.0.min.js',
                 'library/jQuery/formatCurrency/jquery.formatCurrency-1.4.0.min.js',
                 'library/jQuery/formatCurrency/i18n/jquery.formatCurrency.' + locale + '.js',
                 'library/jQuery/datepicker/datepicker.js',

@@ -66,7 +66,7 @@ try:
             html += '<section id="controls">' + data['controls'] + '</section><section class="add"><form id="native"><input name="required" required value="valid">' + data['submit'] + data['reset'] + '</form></section>'
             if svg_mode:
                 html += '<section id="catalog">' + data['catalog'] + '</section>'
-            html += '<div id="messages"></div><script src="' + (root / 'library/jQuery/jquery-3.8.0.min.js').as_uri() + '"></script>'
+            html += '<div id="messages"></div><script src="' + (root / 'library/jQuery/jquery-4.1.0.min.js').as_uri() + '"></script>'
             html += '<script>var fixture=' + json.dumps(data).replace('<', '\\u003c') + ';' + script + '</script>'
             html += '<script src="' + (root / 'js/global.js').as_uri() + '"></script><script>' + setup + '</script></html>'
             path = Path(directory) / (locale + '.html')

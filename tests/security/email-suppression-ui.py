@@ -15,7 +15,7 @@ if not chromium:
     raise SystemExit('Chromium is required for the suppression UI checks')
 source = (root / 'js/global.js').read_text()
 handler = source[source.index("$(document).on('click', '[data-email-suppression]'"):]
-jquery = (root / 'library/jQuery/jquery-3.8.0.min.js').read_text()
+jquery = (root / 'library/jQuery/jquery-4.1.0.min.js').read_text()
 css = (root / 'css/ui.css').read_text()
 buttons = (runtime / 'suppression-buttons.html').read_text()
 script = '''

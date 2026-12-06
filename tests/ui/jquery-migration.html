@@ -10,10 +10,12 @@ var baseUrl='__PREFIX__',language='__LOCALE__',module='contacts',controller='con
 </script></head><body>
 <div id="content"><div id="messages"></div><div class="edit">
 <form id="save"><input name="title" id="title" value="Initial"></form>
-<form data-autosave="false"><input id="date" class="datePicker"><input name="price" id="price" class="number"><input name="cost" id="cost" class="number"><input id="margin"></form>
+<form><textarea class="editor" id="fixture-editor" name="note">Initial</textarea></form>
+<form data-autosave="false"><input id="date" class="datePicker"><input name="price" id="price" class="number"><input name="cost" id="cost" class="number"><input id="margin"><textarea id="description"></textarea></form>
 </div><div class="dw-toolbar"><input name="keyword" value="Fixture"></div></div>
 <div id="loading"></div>
 <!-- layout scripts -->
+<!-- editor helper -->
 <script>
 $(function(){
     var checks=0,errors=fixtureErrors;
@@ -35,6 +37,13 @@ $(function(){
         write(token,0,{path:baseUrl||'/'});check(read(token)==='0','Numeric cookie value');
         write(token,'',{path:baseUrl||'/'});check(read(token)==='','Empty cookie value');
         check(remove(token,{path:baseUrl||'/'})&&read(token)===undefined,'Cookie expiry/path removal');
+        write(token,'future',{path:baseUrl||'/',expires:1});check(read(token)==='future','Cookie expiry in days');
+        write(token,'expired',{path:baseUrl||'/',expires:-1});check(read(token)===undefined,'Expired cookie survived');
+        document.cookie=token+'=legacy+space; path='+(baseUrl||'/');check(read(token)==='legacy space','Legacy server cookie decoding');
+        document.cookie=token+'=%invalid; path='+(baseUrl||'/');check(read(token)===undefined,'Malformed cookie decoding');
+        remove(token,{path:baseUrl||'/'});
+        write(token,'outside',{path:baseUrl+'/unrelated'});check(read(token)===undefined,'Cookie escaped its path');remove(token,{path:baseUrl+'/unrelated'});
+        [[null,''],[0,'0'],[-1.25,'-1.25'],['','']].forEach(function(pair){check($('<input>').val(pair[0]).val()===pair[1],'Scalar input value contract');});
         var $title=$('#title');
         Dewawi.setDirty(false);$title.val('Programmatic');
         check(!Dewawi.isDirty&&fixtureCalls.length===0,'Programmatic val unexpectedly saves');
@@ -68,6 +77,9 @@ $(function(){
         check($('#date').datepicker('getDate').getDate()===1,'Manual date entry');
         $('#date')[0].focus();check($('#date').data('datepicker').shown,'Keyboard focus does not open the datepicker');
         $('#title')[0].focus();$('#title').trigger($.Event('keyup',{key:'Tab',keyCode:9}));check(!$('#date').data('datepicker').shown,'Tab away does not close the datepicker');
+        var height=$('#description').height();$('#description').val(Array(30).join('Fixture\n'))[0].dispatchEvent(new Event('input',{bubbles:true}));
+        check($('#description').height()>height,'Autosize did not grow the description field');
+        check(!$('#description').is('[data-autosave-unsaved]'),'Manual form acquired autosave metadata');
         if($.fn.formatCurrency){
             var $number=$('<input>').val(language==='de-DE'?'1234,5678':'1234.5678').formatCurrency({region:language,roundToDecimalPlace:4});
             check($number.val()===(language==='de-DE'?'1.234,5678':'1,234.5678'),'Four decimal formatting');
@@ -76,9 +88,30 @@ $(function(){
         }
         $.ajax({url:baseUrl+'/_fixture/json',type:'POST',contentType:'application/json',data:'{"value":0}'});
         check(fixtureCalls[3].data==='{"value":0}'&&fixtureCalls[3].headers['X-DEWAWI-CSRF']==='fixture-token','JSON transport/prefilter contract');
-        setTimeout(function(){
+        setTimeout(async function(){
             if($.fn.formatCurrency)check($('#margin').asNumber({region:language})===7.25,'Input price/cost margin calculation');
             check(fixtureCalls.length===4,'Duplicate business requests');
+            if(window.tinymce){
+                try {
+                    var until=Date.now()+10000;
+                    while(!(tinymce.get('fixture-editor')&&tinymce.get('fixture-editor').initialized)){
+                        if(Date.now()>until)throw Error('TinyMCE initialization timed out');
+                        await new Promise(resolve=>setTimeout(resolve,25));
+                    }
+                    var editor=tinymce.get('fixture-editor');
+                    check(tinymce.majorVersion==='5'&&tinymce.minorVersion==='2.1','TinyMCE version changed');
+                    editor.setContent('<p>日本語 ä fixture</p>');editor.fire('input');editor.fire('change');
+                    check(Dewawi.isDirty,'Editor input did not mark dirty');
+                    await new Promise(resolve=>setTimeout(resolve,1150));
+                    check(fixtureCalls.length===5&&fixtureCalls[4].headers['X-DEWAWI-CSRF']==='fixture-token'&&/note=/.test(fixtureCalls[4].data),'Editor must save once with CSRF');
+                    editor.fire('change');
+                    await new Promise(resolve=>setTimeout(resolve,1150));
+                    check(fixtureCalls.length===5&&!$('#fixture-editor').is('[data-autosave-unsaved]'),'Editor repeats an unchanged save or stays unsaved');
+                    editor.mode.set('readonly');editor.setContent('<p>Readonly</p>');editor.fire('input');
+                    await new Promise(resolve=>setTimeout(resolve,1150));
+                    check(fixtureCalls.length===5,'Readonly editor unexpectedly saved');
+                }catch(error){errors.push(error.stack);}
+            }
             done();
         },80);
     } catch(error){errors.push(error.stack);done();}

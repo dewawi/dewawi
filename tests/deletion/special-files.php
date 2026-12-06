@@ -56,7 +56,7 @@ function specialFileDelete(string $type, $ids, array $params = [], bool $xhr = t
 if (PHP_SAPI === 'cli-server') {
 	$uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 	if ($uri === '/css/ui.css') { header('Content-Type: text/css'); readfile($root . $uri); return; }
-	if ($uri === '/jquery.js' || $uri === '/global.js') { header('Content-Type: application/javascript'); readfile($root . ($uri === '/jquery.js' ? '/library/jQuery/jquery-3.8.0.min.js' : '/js/global.js')); return; }
+	if ($uri === '/jquery.js' || $uri === '/global.js') { header('Content-Type: application/javascript'); readfile($root . ($uri === '/jquery.js' ? '/library/jQuery/jquery-4.1.0.min.js' : '/js/global.js')); return; }
 	if ($uri === '/reset') { $db->update('media', ['deleted' => 0], ['id = ?' => 9102]); specialFile(BASE_PATH . '/media/7/0/70/images/browser.png'); echo 'ok'; return; }
 	if ($uri === '/frame') { $width = (int)($_GET['width'] ?? 390); echo '<meta name=viewport content=width=device-width><pre id=result>RUNNING</pre><iframe style="border:0;width:' . $width . 'px;height:850px" src="/browser?width=' . $width . '"></iframe>'; return; }
 	if ($uri === '/browser') {

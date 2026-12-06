@@ -112,6 +112,8 @@ $.ajaxPrefilter(function (options, originalOptions, jqXHR) {
 		options.data = options.data.split('&').filter(function (field) { return decodeURIComponent(field.split('=')[0].replace(/\+/g, ' ')) !== '_csrf'; }).join('&');
 	} else if (window.FormData && options.data instanceof FormData) {
 		options.data.delete('_csrf');
+	} else if ($.isPlainObject(options.data)) {
+		delete options.data._csrf;
 	}
 	if (!/^(GET|HEAD|OPTIONS)$/i.test(options.type || 'GET') && Dewawi.isApplicationUrl(options.url) && Dewawi.csrfToken()) {
 		jqXHR.setRequestHeader('X-DEWAWI-CSRF', Dewawi.csrfToken());

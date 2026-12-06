@@ -19,7 +19,7 @@ if ($path === '/erp/geocoding-fixture') {
 	$html = $form->renderElement('address');
 	header('Content-Type: text/html; charset=UTF-8');
 	echo '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/erp/css/ui.css"><script>var action="edit",controller="contact",module="contacts",baseUrl="/erp",language="de-DE",cookiePath="/erp",id='.(int)$fixture['contact'].';</script>';
-	foreach (['library/jQuery/jquery-3.8.0.min.js', 'library/jQuery/formatCurrency/jquery.formatCurrency-1.4.0.min.js', 'library/jQuery/datepicker/datepicker.js', 'library/jQuery/jquery.autosize.min.js', 'js/global.js', 'js/contact-geocoding.js'] as $script) echo '<script src="/erp/'.$script.'"></script>';
+	foreach (['library/jQuery/jquery-4.1.0.min.js', 'library/jQuery/formatCurrency/jquery.formatCurrency-1.4.0.min.js', 'library/jQuery/datepicker/datepicker.js', 'library/jQuery/jquery.autosize.min.js', 'js/global.js', 'js/contact-geocoding.js'] as $script) echo '<script src="/erp/'.$script.'"></script>';
 	echo '</head><body><main class="edit"><div id="messages"></div><form id="contact">'.$html.'</form></main></body></html>'; return;
 }
 $action = $request->getActionName();

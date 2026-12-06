@@ -126,7 +126,7 @@ if (str_ends_with(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/download-l
     $view = new HttpExportView(['scriptPath' => $root . '/application/views/scripts']);
     $list = new Admin_Model_List_Exports(['view' => $view, 'items' => [['id' => 1, 'name' => 'gobd-documents-large-fixture.zip', 'url' => '7/0/7', 'size' => 'large', 'created_datetime' => 'fixture']]]);
     echo '<!doctype html><meta charset="utf-8"><div id="content">' . $list->render() . '</div>';
-    echo '<script src="' . $view->baseUrl() . '/library/jQuery/jquery-3.8.0.min.js"></script>';
+    echo '<script src="' . $view->baseUrl() . '/library/jQuery/jquery-4.1.0.min.js"></script>';
     echo '<script>var language="en",module="admin",controller="export",action="index",id=0,baseUrl="' . $view->baseUrl() . '",cookiePath=baseUrl; function autosize(){}; $.fn.datepicker=function(){return this;}; window.fixtureOpened=0; window.open=function(){fixtureOpened++;};</script><script src="' . $view->baseUrl() . '/js/global.js"></script>';
     exit;
 }
