@@ -1,7 +1,32 @@
 (function ($) {
 	'use strict';
 	var states = [];
+	var mapAssets;
 	var filterNames = ['keyword', 'role', 'catid', 'tagid', 'country'];
+
+	function assets() {
+		if (mapAssets) return mapAssets;
+		var style = $.Deferred();
+		var $link = $('<link>', {rel: 'stylesheet', href: baseUrl + '/library/Leaflet/leaflet.css'})
+			.on('load', function () { style.resolve(); }).on('error', function () { style.reject(); }).appendTo('head');
+		var script = window.L ? $.Deferred().resolve() : $.ajax({url: baseUrl + '/library/Leaflet/leaflet.js', dataType: 'script', cache: true, global: false});
+		mapAssets = $.when(style, script).fail(function () { mapAssets = null; $link.remove(); });
+		return mapAssets;
+	}
+
+	function mount(element) {
+		var $root = $(element);
+		if ($root.data('dw-map-state') || $root.data('dw-map-loading') || $root.data('dw-map-assets-failed')) return;
+		$root.data('dw-map-loading', true);
+		assets().done(function () {
+			$root.removeData('dw-map-loading');
+			if ($.contains(document, element)) initialize(element);
+		}).fail(function () {
+			$root.removeData('dw-map-loading').data('dw-map-assets-failed', true);
+			$root.find('[data-map-status]').text(JSON.parse($root.attr('data-messages')).error).addClass('is-error').attr('role', 'alert');
+			$root.find('[data-contact-map-retry]').prop('hidden', false);
+		});
+	}
 
 	function initialize(element) {
 		var $root = $(element);
@@ -194,10 +219,14 @@
 			$(state.element).removeData('dw-map-state');
 			return false;
 		});
-		$(scope).find('[data-contact-map]').add($(scope).filter('[data-contact-map]')).each(function () { initialize(this); });
+		$(scope).find('[data-contact-map]').add($(scope).filter('[data-contact-map]')).each(function () { mount(this); });
 	}
 
 	window.DewawiContactsMap = {init: init};
+	$(document).on('click', '[data-contact-map-retry]', function () {
+		var $root = $(this).closest('[data-contact-map]');
+		if ($root.data('dw-map-assets-failed')) { $root.removeData('dw-map-assets-failed'); init($root); }
+	});
 	$(function () {
 		init(document);
 		new MutationObserver(function () { init(document); }).observe(document.body, {childList: true, subtree: true});

@@ -2,6 +2,7 @@
 from pathlib import Path
 import base64
 import importlib.util
+import json
 import os
 import sys
 import time
@@ -13,7 +14,8 @@ spec = importlib.util.spec_from_file_location('map_webdriver', root / 'tests/sit
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 driver = module.WebDriver()
-origin = sys.argv[2]
+prefix = sys.argv[3] if len(sys.argv) > 3 else '/erp'
+origin = sys.argv[2] + prefix
 checks = 0
 
 
@@ -31,14 +33,22 @@ def filters(values):
     driver.execute("var root=$('[data-contact-map]'),values=arguments[0];Object.keys(values).forEach(function(key){root.find('[name=\"'+key+'\"]').val(values[key]);});root.find('form').trigger('submit');", [values])
 
 
+def resources(context, width):
+    rows = driver.execute(r'return performance.getEntriesByType("resource").filter(e=>/\.(js|css)(?:\?|$)/.test(e.name)).map(e=>({url:new URL(e.name).pathname,bytes:e.encodedBodySize,transfer:e.transferSize}))')
+    print('RESOURCES:', json.dumps({'context': context, 'prefix': prefix, 'width': width, 'count': len(rows), 'encoded_bytes': sum(r['bytes'] for r in rows), 'rows': rows}), flush=True)
+
+
 try:
     driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.enable', 'params': {}})
     driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.setBlockedURLs', 'params': {'urls': ['https://*']}})
+    driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.setCacheDisabled', 'params': {'cacheDisabled': True}})
     for width in [1280, 390]:
         driver.command('POST', '/goog/cdp/execute', {'cmd': 'Emulation.setDeviceMetricsOverride', 'params': {'width': width, 'height': 900, 'deviceScaleFactor': 1, 'mobile': width == 390}})
-        driver.navigate(origin + '/erp/contacts/contact/map?keyword=&role=all&catid=all&tagid=0&country=0')
+        driver.navigate(origin + '/contacts/contact/map?keyword=&role=all&catid=all&tagid=0&country=0')
         count('total', 248)
         count('visible', 243)
+        resources('map', width)
+        check("performance.getEntriesByType('resource').filter(e=>e.name.includes('/library/Leaflet/leaflet.js')).length===1&&document.querySelectorAll('link[href*=Leaflet]').length===1", 'Map assets loaded more than once')
         check('innerWidth===' + str(width) + '&&document.documentElement.scrollWidth<=innerWidth', 'Responsive page overflow')
         check("document.querySelector('[data-map-canvas]').clientHeight>=320", 'Map is not usable at viewport size')
         check("document.querySelector('[data-map-approximate]').textContent.includes('Ortsebene')&&document.querySelector('[data-map-approximate] a').href==='https://www.geoapify.com/'", 'Approximate position notice or Geoapify attribution missing')
@@ -60,8 +70,8 @@ try:
         driver.wait("return !!document.querySelector('.leaflet-popup-content a')")
         check("document.querySelector('.leaflet-popup-content small').textContent==='Ungefähre Position'", 'Popup suggests building precision')
         check("!window.mapXss&&!document.querySelector('.leaflet-popup-content img')&&document.querySelector('.leaflet-popup-content').textContent.includes('<img')", 'Popup XSS content was interpreted as HTML')
-        check("document.querySelector('.leaflet-popup-content a').getAttribute('href')==='/erp/contacts/contact/view/id/1'", 'Popup route lost application base path')
-        check("document.querySelector('[data-contact-map-list]').href.includes('keyword=Chosen+Berlin')", 'List navigation lost filters')
+        check("document.querySelector('.leaflet-popup-content a').getAttribute('href')==="+json.dumps(prefix+'/contacts/contact/view/id/1'), 'Popup route lost application base path')
+        check("new URL(document.querySelector('[data-contact-map-list]').href).searchParams.get('keyword')==='Chosen Berlin'", 'List navigation lost filters')
         driver.click('.leaflet-popup-content a')
         driver.wait("return !!document.querySelector('input[name=name1][readonly]')")
         check("!window.mapXss&&!document.querySelector('[data-action=\"multi-add\"]')&&!document.querySelector('.dw-multiform__fields input:not([readonly]):not([disabled]):not([type=hidden])')", 'Read-only contact card exposes editable rows or XSS')
@@ -109,16 +119,23 @@ try:
         check("document.querySelectorAll('.leaflet-marker-icon').length===0", 'Stale filter response restored old locations')
         driver.execute('$.ajax=originalMapAjax')
 
-        driver.execute("window.oldFixtureMap=fixtureMap;window.mapUnloaded=false;oldFixtureMap.on('unload',function(){window.mapUnloaded=true;});$.get('/erp/contacts/contact/map?keyword=Chosen%20Berlin',function(html){var nodes=$($.parseHTML(html,document,false));$('#content').html(nodes.find('[data-contact-map]'));});")
+        driver.execute("window.oldFixtureMap=fixtureMap;window.mapUnloaded=false;oldFixtureMap.on('unload',function(){window.mapUnloaded=true;});$.get(arguments[0],function(html){var nodes=$($.parseHTML(html,document,false));$('#content').html(nodes.find('[data-contact-map]'));});", [prefix+'/contacts/contact/map?keyword=Chosen%20Berlin'])
         count('visible', 1)
         check("mapUnloaded&&oldFixtureMap!==fixtureMap&&document.querySelectorAll('[data-contact-map]').length===1&&document.querySelectorAll('.leaflet-control-zoom').length===1", 'AJAX replacement did not destroy/reinitialize the map')
         driver.execute('DewawiContactsMap.init(document);DewawiContactsMap.init(document)')
         check("document.querySelectorAll('.leaflet-control-zoom').length===1", 'Repeated initialization duplicated the map')
-        driver.navigate(origin + '/erp/contacts/contact/index?role=partner&tagid=2')
+        driver.navigate(origin + '/contacts/contact/index?role=partner&tagid=2')
+        driver.wait("return !!document.querySelector('[data-contact-map-open]')")
+        resources('list', width)
+        check("!window.L&&!performance.getEntriesByType('resource').some(e=>e.name.includes('/library/Leaflet/'))", 'Map library loaded on a list without a map')
+        driver.execute("$.get(arguments[0],function(html){var nodes=$($.parseHTML(html,document,false));$('#content').html(nodes.find('[data-contact-map]'));});", [prefix+'/contacts/contact/map?keyword=Chosen%20Berlin'])
+        count('visible', 1)
+        check("document.querySelectorAll('.leaflet-control-zoom').length===1&&performance.getEntriesByType('resource').filter(e=>e.name.includes('/library/Leaflet/leaflet.js')).length===1", 'First dynamically inserted map failed or duplicated assets')
+        driver.navigate(origin + '/contacts/contact/index?role=partner&tagid=2')
         driver.wait("return !!document.querySelector('[data-contact-map-open]')")
         check("!document.querySelector('[data-contact-map]')&&!document.querySelector('#contactsmap')", 'Legacy map remains in list')
         driver.execute("$('.dw-toolbar [name=keyword]').val('Chosen Berlin').trigger('input')")
-        driver.wait("return document.querySelector('[data-contact-map-open]').href.includes('Chosen+Berlin')", timeout=10)
+        driver.wait("return new URL(document.querySelector('[data-contact-map-open]').href).searchParams.get('keyword')==='Chosen Berlin'", timeout=10)
         driver.click('[data-contact-map-open]')
         count('visible', 1)
         check("document.querySelector('.dw-contact-map__filters [name=role]').value==='partner'&&document.querySelector('.dw-contact-map__filters [name=tagid]').value==='2'", 'List-to-map navigation lost filters')
@@ -130,7 +147,21 @@ try:
             destination.mkdir(exist_ok=True)
             (destination / ('map-' + str(width) + '.png')).write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
         print('PASS:', width, 'px map filters, counts, clusters, popups, XSS, errors and AJAX/list navigation')
-    print('PASS:', checks, 'Chromium assertions plus asynchronous count and paging checks')
+    driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.setBlockedURLs', 'params': {'urls': ['https://*', '*/library/Leaflet/leaflet.js*']}})
+    driver.navigate(origin + '/contacts/contact/map?keyword=&role=all&catid=all&tagid=0&country=0')
+    driver.wait("return !!document.querySelector('[data-contact-map-retry]')&&!document.querySelector('[data-contact-map-retry]').hidden")
+    check("!window.L&&document.querySelector('[data-map-status]').getAttribute('role')==='alert'", 'Asset failure did not present an explicit retry')
+    attempted = driver.execute("return performance.getEntriesByType('resource').filter(e=>e.name.includes('/library/Leaflet/leaflet.js')).length")
+    time.sleep(.3)
+    check("performance.getEntriesByType('resource').filter(e=>e.name.includes('/library/Leaflet/leaflet.js')).length==="+str(attempted), 'Asset failure caused automatic repeated requests')
+    driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.setBlockedURLs', 'params': {'urls': ['https://*']}})
+    driver.click('[data-contact-map-retry]')
+    count('visible', 243)
+    check("document.querySelectorAll('.leaflet-control-zoom').length===1", 'Asset retry did not recover')
+    driver.navigate(origin + '/contacts/contact/map?keyword=&role=all&catid=all&tagid=0&country=0&fixtureLayout=plain')
+    count('visible', 243)
+    check("document.querySelectorAll('.leaflet-control-zoom').length===1", 'Plain map context did not initialize')
+    print('PASS:', checks, 'Chromium assertions plus asynchronous count, paging, lazy assets, retry and Plain checks', prefix or '/')
 except Exception:
     print('Browser diagnostic:', driver.execute("return {url:location.href,status:document.querySelector('[data-map-status]')?.textContent,counts:[...document.querySelectorAll('[data-map-count]')].map(e=>[e.dataset.mapCount,e.textContent]),fields:[...document.querySelectorAll('.dw-contact-map__filters [name]')].map(e=>[e.name,e.value]),popup:document.querySelector('.dw-contact-map__popup')?.textContent,popupItems:document.querySelectorAll('.dw-contact-map__popup li').length,button:document.querySelector('.dw-contact-map__popup button')?.outerHTML,zoom:window.fixtureMap?.getZoom()}"))
     if os.environ.get('DEWAWI_MAP_ARTIFACT_DIR', '').startswith('/tmp/dewawi-'):

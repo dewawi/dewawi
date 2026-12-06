@@ -83,6 +83,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-contact-map-') as directory:
             assert 'data-contact-map-open' in listing and 'id="contactsmap"' not in listing and 'function contactsMap' not in listing
             print('PASS:', checks, 'map controller/HTTP, routes, ACL, input and projection checks')
             subprocess.run(['python3', str(root / 'tests/contacts/map-browser.py'), str(work), address], check=True)
+            subprocess.run(['python3', str(root / 'tests/contacts/map-browser.py'), str(work), address, ''], check=True)
             subprocess.run(['php', str(root / 'tests/contacts/map-stress.php')], check=True, env=env)
         print('EXPLAIN:', json.dumps({name: [{key: row[key] for key in ['table', 'type', 'key', 'rows']} for row in rows] for name, rows in json.loads((work / 'map-explain.json').read_text()).items()}))
     except Exception:

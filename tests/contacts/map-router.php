@@ -2,18 +2,21 @@
 
 require __DIR__.'/map-bootstrap.php';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if (preg_match('~^/erp/(css|js|library|images)/~', $path)) {
-	$file = realpath($root.substr($path, 4));
+$prefix = str_starts_with($path, '/erp/') ? '/erp' : '';
+if (preg_match('~^/(css|js|library|images)/~', substr($path, strlen($prefix)))) {
+	$file = realpath($root.substr($path, strlen($prefix)));
 	if (!$file || !str_starts_with($file, $root.'/') || !preg_match('/\.(css|js|png|gif|svg|woff2?)$/', $file, $extension)) { http_response_code(404); exit; }
 	header('Content-Type: '.(['css' => 'text/css', 'js' => 'application/javascript', 'png' => 'image/png', 'gif' => 'image/gif', 'svg' => 'image/svg+xml', 'woff' => 'font/woff', 'woff2' => 'font/woff2'][$extension[1]]));
-	readfile($file); exit;
+	readfile($file);
+	if (str_ends_with($file, '/library/Leaflet/leaflet.js')) echo "\n".';var fixtureMap;var mapFactory=L.map;L.map=function(){return fixtureMap=mapFactory.apply(this,arguments);};L.tileLayer=function(url,options){var layer=new L.GridLayer(options);layer.createTile=function(){return document.createElement("div");};return layer;};';
+	exit;
 }
 $tenant = (int)($_GET['tenant'] ?? $_COOKIE['tenant'] ?? 1);
 if (!in_array($tenant, [1, 2, 3], true)) $tenant = 1;
 mapActor($tenant, empty($_GET['denied']), !empty($_GET['guest']));
 if (isset($_GET['tenant'])) setcookie('tenant', (string)$tenant, 0, '/');
 $request = new Zend_Controller_Request_Http();
-$request->setBaseUrl('/erp');
+$request->setBaseUrl($prefix);
 $response = new Zend_Controller_Response_Http();
 $front = Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
 $front->setControllerDirectory(['default' => $root.'/application/controllers', 'contacts' => $root.'/application/modules/contacts/controllers']);
@@ -43,10 +46,8 @@ try {
 		else {
 			Zend_Layout::getMvcInstance()->content = $html;
 			$view->addScriptPath($root.'/application/layouts/scripts');
-			$html = $view->render('layout.phtml');
-			// Keep browser tests fully local while exercising the actual Leaflet and application scripts.
-			$stub = '<script>var fixtureMap;var mapFactory=L.map;L.map=function(){return fixtureMap=mapFactory.apply(this,arguments);};L.tileLayer=function(url,options){var layer=new L.GridLayer(options);layer.createTile=function(){return document.createElement("div");};return layer;};</script>';
-			$response->setBody(str_replace('</head>', $stub.'</head>', $html));
+			$html = $view->render(($_GET['fixtureLayout'] ?? '') === 'plain' ? 'plain.phtml' : 'layout.phtml');
+			$response->setBody($html);
 		}
 	}
 	$plugin = new Application_Plugin_ListResponse();
