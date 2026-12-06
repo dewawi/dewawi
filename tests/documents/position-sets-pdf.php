@@ -10,7 +10,7 @@ class PositionSetPdf extends DEEC_Pdf_Renderer
     public array $texts = [];
     public int $imageCalls = 0;
     private bool $record = true;
-    protected function image(string $path, float $x, float $y, float $width, float $height = 0, float $maxHeight = 0): void { $this->imageCalls++; parent::image($path,$x,$y,$width,$height,$maxHeight); }
+    protected function image(string $path, float $x, float $y, float $width, float $height = 0, float $maxHeight = 0, string $link = ''): void { $this->imageCalls++; parent::image($path,$x,$y,$width,$height,$maxHeight,$link); }
     protected function recordText(string $text, float $x, float $y, float $width, float $height): void
     {
         if ($this->record) $this->texts[] = ['text'=>$text,'page'=>$this->page->getPageID()+1,'y'=>round($y,3)];

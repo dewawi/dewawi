@@ -20,7 +20,7 @@ $checks=0;
 function nativeCheck(bool $condition,string $message): void { global $checks; $checks++; if (!$condition) throw new RuntimeException($message); }
 class NativeContractPdf extends DEEC_Pdf_Renderer
 {
-    public function draw(string $path): void { $this->image($path,15,50,20); }
+    public function draw(string $path, string $link = ''): void { $this->image($path,15,50,20,0,0,$link); }
     public function context(string $base): void { $this->baseUrl=$base; }
 }
 function nativePdf(): NativeContractPdf { return new NativeContractPdf('Native contract',[BASE_PATH.'/owned'],[BASE_PATH.'/owned']); }
@@ -29,6 +29,11 @@ foreach (['opaque.png','photo.jpg','palette.gif','alpha.png','vector.svg'] as $n
     nativeCheck(str_starts_with($bytes,'%PDF-') && str_ends_with(rtrim($bytes),'%%EOF'),'Approved image failed');
     file_put_contents($output.'/'.$name.'.pdf',$bytes);
 }
+$pdf=nativePdf(); $pdf->draw($output.'/owned/opaque.png','https://example.invalid/logo');
+file_put_contents($output.'/linked-logo.pdf',$pdf->bytes());
+$process=proc_open(['pdfinfo','-url',$output.'/linked-logo.pdf'],[1=>['pipe','w'],2=>['pipe','w']],$pipes);
+$links=stream_get_contents($pipes[1]); fclose($pipes[1]); $errors=stream_get_contents($pipes[2]); fclose($pipes[2]);
+nativeCheck(proc_close($process) === 0 && str_contains($links,'https://example.invalid/logo'),'Logo hyperlink lost: '.$errors);
 foreach (['/owned/vector.svg','/owned/opaque.png','../owned/opaque.png','../../owned/opaque.png','/erp/owned/opaque.png?cache=1','https://fixture.invalid/erp/owned/opaque.png'] as $source) {
     $pdf=nativePdf(); $pdf->context('/erp'); $pdf->fragment('<p>APPROVED ä Ω €</p><img src="'.$source.'" width="32" height="24">');
     nativeCheck(str_starts_with($pdf->bytes(),'%PDF-'),'Authorized local URL failed');

@@ -28,6 +28,8 @@ for row in json.loads((output/'manifest.json').read_text()):
     data = pdf.read_bytes()
     check(data.startswith(b'%PDF-') and data.rstrip().endswith(b'%%EOF'), 'Incomplete item PDF')
     text = subprocess.check_output(['pdftotext','-layout',str(pdf),'-'], text=True)
+    links = subprocess.check_output(['pdfinfo','-url',str(pdf)],text=True)
+    check('https://example.invalid/' in links,row['file']+': logo hyperlink lost')
     semantic = subprocess.check_output(['pdftotext','-raw',str(pdf),'-'],text=True)
     for token in row['tokens']:
         check(compact(token) in compact(semantic), row['file']+': missing '+token)

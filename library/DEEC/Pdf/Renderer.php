@@ -176,7 +176,7 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		$this->page->addContent($this->graph->getLine($x1, $y1, $x2, $y2, ['lineWidth' => 0.15, 'lineColor' => 'black']));
 	}
 
-	protected function image(string $path, float $x, float $y, float $width, float $height = 0, float $maxHeight = 0): void
+	protected function image(string $path, float $x, float $y, float $width, float $height = 0, float $maxHeight = 0, string $link = ''): void
 	{
 		$available = $maxHeight > 0 ? min($maxHeight,269-$y) : 269-$y;
 		if (strtolower(pathinfo($path,PATHINFO_EXTENSION)) === 'svg') {
@@ -186,22 +186,23 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 				if ($height > $available) { $width *= $available/$height; $height = $available; }
 			}
 			$this->page->addContent($this->getSetSVG($this->addSVG($path,$x,$y,$width,$height,297)));
-			return;
+		} else {
+			$id = $this->image->add($path);
+			[$iw, $ih] = getimagesize($path);
+			if (!$height) {
+				$height = $width*$ih/$iw;
+				if ($height > $available) { $width *= $available/$height; $height = $available; }
+			}
+			$this->page->addContent($this->image->getSetImage($id, $x, $y, $width, $height, 297));
 		}
-		$id = $this->image->add($path);
-		[$iw, $ih] = getimagesize($path);
-		if (!$height) {
-			$height = $width*$ih/$iw;
-			if ($height > $available) { $width *= $available/$height; $height = $available; }
-		}
-		$this->page->addContent($this->image->getSetImage($id, $x, $y, $width, $height, 297));
+		if ($link !== '') $this->page->addAnnotRef($this->setLink($x,$y,$width,$height,$link));
 	}
 
 	private function logo(float $x = 145, float $y = 10, float $width = 50, float $maxHeight = 0): void
 	{
 		if (empty($this->payload['template']['logo'])) return;
 		$file = BASE_PATH.'/files/images/'.$this->payload['template']['logo'];
-		if (is_file($file)) $this->image($file, $x, $y, $width, 0, $maxHeight);
+		if (is_file($file)) $this->image($file, $x, $y, $width, 0, $maxHeight, (string)($this->payload['template']['website'] ?? ''));
 	}
 
 	private function compactHeader(bool $cover = false): void

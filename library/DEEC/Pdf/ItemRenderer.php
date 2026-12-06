@@ -12,7 +12,8 @@ class DEEC_Pdf_ItemRenderer extends DEEC_Pdf_Renderer
 		$this->baseUrl = (string)$view->baseUrl();
 		$item = $view->item;
 		$logo = BASE_PATH.'/files/images/'.($view->template['logo'] ?? '');
-		if (is_file($logo)) $this->image($logo,145,10,50);
+		$website = (string)(!empty($view->template['website']) ? $view->template['website'] : ($view->client['website'] ?? ''));
+		if (is_file($logo)) $this->image($logo,145,10,50,0,0,$website);
 		$height = $this->text($item['title'],15,50,180,20,'B','C');
 		$this->line(60,54+$height,150,54+$height);
 		if (is_array($view->images) && isset($view->images['url'])) {
@@ -53,7 +54,8 @@ class DEEC_Pdf_ItemRenderer extends DEEC_Pdf_Renderer
 		$client = (string)$view->client['id'];
 		$uploads = BASE_PATH.'/files/uploads/'.$client[0].'/'.($client[1] ?? '0').'/'.$client.'/';
 		$logo = BASE_PATH.'/files/images/'.($view->template['logo'] ?? '');
-		if (is_file($logo)) $this->image($logo,65,65,80);
+		$website = (string)(!empty($view->template['website']) ? $view->template['website'] : ($view->client['website'] ?? ''));
+		if (is_file($logo)) $this->image($logo,65,65,80,0,0,$website);
 		$height = $this->text($list['title'],50,100,110,14,'B','C');
 		if (!empty($list['subtitle'])) {
 			$height += $this->text($list['subtitle'],50,100+$height,110,10,'B','C');
@@ -74,7 +76,7 @@ class DEEC_Pdf_ItemRenderer extends DEEC_Pdf_Renderer
 				$this->text('Unsere AGB´s finden Sie auf '.$view->client['website'],15,282,185,8,'','C');
 				continue;
 			}
-			if (is_file($logo)) $this->image($logo,155,10,40,0,15);
+			if (is_file($logo)) $this->image($logo,155,10,40,0,15,$website);
 			$height = $this->text($list['title'],20,10,130,14,'B');
 			if (!empty($list['subtitle'])) {
 				$height += $this->text($list['subtitle'],20,10+$height,130,10,'B');
