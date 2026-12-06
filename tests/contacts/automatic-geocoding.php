@@ -211,8 +211,10 @@ $html = $form->renderElement('address');
 autoCheck(str_contains($html, 'data-contact-geocoding') && !str_contains($html, 'synthetic_private_key') && !str_contains($html, 'CONTACTS_GEO_'), 'Status did not use existing form structure');
 
 // Real CLI against an explicitly selected disposable DB, without installation config discovery.
+$schema = file_get_contents($root.'/install/config/structure.sql');
 foreach (['client', 'user'] as $table) {
-	preg_match('/CREATE TABLE IF NOT EXISTS `'.$table.'` .*?;/s', $schema, $match); $db->query($match[0]);
+	if (!preg_match('/CREATE TABLE IF NOT EXISTS `'.$table.'` .*?;/s', $schema, $match)) throw new RuntimeException('Missing CLI fixture table: '.$table);
+	$db->query($match[0]);
 }
 foreach ([1 => 0, 2 => 1, 3 => 0] as $tenant => $parent) {
 	$db->insert('client', ['id' => $tenant, 'parentid' => $parent, 'activated' => 1]);

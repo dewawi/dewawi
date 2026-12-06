@@ -38,6 +38,7 @@ function importWriteMatches(string $where, array $row): bool
 {
 	$where = trim(preg_replace('/^AND /', '', $where));
 	if ($where !== '' && $where[0] === '(' && substr($where, -1) === ')') $where = substr($where, 1, -1);
+	if (preg_match('/^([a-z0-9_]+) IS NOT NULL$/i', $where, $match)) return isset($row[$match[1]]);
 
 	if (preg_match('/^(?:[a-z0-9_]+\.)?([a-z0-9_]+) IN \(([^)]*)\)$/i', $where, $match)) {
 		$values = array_map(static fn($value) => trim($value, " '\""), explode(',', $match[2]));
@@ -62,17 +63,48 @@ class ContactImportWriteAdapter extends Zend_Db_Adapter_Pdo_Mysql
 	public int $lastId = 1000;
 	public bool $inTransaction = false;
 	public ?array $snapshot = null;
+	public array $geocodingLocks = [];
+	public bool $failGeocodingWrite = false;
 
 	protected function _connect() {}
 	protected function _quote($value) { return Zend_Db_Adapter_Abstract::_quote($value); }
 	public function getConnection() { return new ContactImportWriteConnection($this); }
+	public function fetchOne($sql, $bind = [], $fetchMode = null)
+	{
+		if ($sql !== 'SELECT id FROM contact WHERE id = ? AND clientid = ? FOR UPDATE' || !$this->inTransaction) throw new RuntimeException('Unexpected or nontransactional contact lock');
+		$this->geocodingLocks[] = $bind;
+		foreach (Zend_Db_Table_Abstract::$rows['contact'] ?? [] as $row) if ((int)$row['id'] === (int)$bind[0] && (int)$row['clientid'] === (int)$bind[1]) return $row['id'];
+		return false;
+	}
 	public function fetchRow($sql, $bind = [], $fetchMode = null)
 	{
+		if (str_starts_with($sql, 'SELECT a.*, c.created AS geocontactcreated FROM address a JOIN contact c ON c.id = a.parentid WHERE c.id = ? AND c.clientid = ? AND ')) {
+			$expected = "SELECT a.*, c.created AS geocontactcreated FROM address a JOIN contact c ON c.id = a.parentid WHERE c.id = ? AND c.clientid = ? AND a.module = 'contacts' AND a.controller = 'contact' AND a.type = 'billing' AND a.deleted = 0 AND c.deleted = 0 AND a.clientid = c.clientid ORDER BY a.ordering, a.id LIMIT 1";
+			if ($sql !== $expected && $sql !== $expected.' FOR UPDATE') throw new RuntimeException('Geocoding selection contract changed');
+			if (str_ends_with($sql, ' FOR UPDATE') && !$this->inTransaction) throw new RuntimeException('Address selection lock requires a transaction');
+			$contacts = array_filter(Zend_Db_Table_Abstract::$rows['contact'], static fn($row) => (int)$row['id'] === (int)$bind[0] && (int)$row['clientid'] === (int)$bind[1] && !(int)$row['deleted']);
+			if (!$contacts) return false;
+			$contact = reset($contacts);
+			$rows = array_filter(Zend_Db_Table_Abstract::$rows['address'], static fn($row) => (int)$row['parentid'] === (int)$contact['id'] && (int)$row['clientid'] === (int)$contact['clientid'] && $row['module'] === 'contacts' && $row['controller'] === 'contact' && $row['type'] === 'billing' && !(int)$row['deleted']);
+			usort($rows, static fn($a, $b) => [$a['ordering'], $a['id']] <=> [$b['ordering'], $b['id']]);
+			return $rows ? $rows[0] + ['geocontactcreated' => $contact['created'] ?? null] : false;
+		}
 		if (!str_starts_with($sql, 'SELECT active, reason, suppressedat FROM email_suppression')) throw new RuntimeException('Unexpected fixture query');
 		foreach (Zend_Db_Table_Abstract::$rows['email_suppression'] ?? [] as $row) {
 			if ((int)$row['clientid'] === (int)$bind[0] && $row['email'] === strtolower(trim($bind[1]))) return $row;
 		}
 		return false;
+	}
+	public function update($table, array $bind, $where = '')
+	{
+		if ($table !== 'address' || !$this->inTransaction || !is_array($where)) throw new RuntimeException('Unexpected or nontransactional geocoding write');
+		if ($this->failGeocodingWrite) throw new RuntimeException('Simulated geocoding write failure');
+		$count = 0;
+		foreach (Zend_Db_Table_Abstract::$rows[$table] as &$row) {
+			foreach ($where as $condition => $value) if (!importWriteMatches(is_int($condition) ? $value : $this->quoteInto($condition, $value), $row)) continue 2;
+			$row = array_replace($row, $bind); $count++;
+		}
+		return $count;
 	}
 	public function beginTransaction() { $this->snapshot = Zend_Db_Table_Abstract::$rows; $this->inTransaction = true; return true; }
 	public function commit() { $this->snapshot = null; $this->inTransaction = false; return true; }
@@ -195,6 +227,8 @@ Zend_Db_Table_Abstract::$rows = [
 	'tagentity' => [],
 ];
 
+Zend_Db_Table_Abstract::$rows['address'][900] = array_replace(Zend_Db_Table_Abstract::$rows['address'][10], ['id' => 900, 'clientid' => 8, 'ordering' => 0]);
+$foreignAddress = Zend_Db_Table_Abstract::$rows['address'][900];
 $request = new Zend_Controller_Request_Http();
 $request->setModuleName('contacts')->setControllerName('contact')->setActionName('import');
 $controller = new ContactImportWriteController($request, new Zend_Controller_Response_Http());
@@ -250,6 +284,23 @@ check(count(array_filter(Zend_Db_Table_Abstract::$rows['phone'], static fn(array
 check(count(array_filter(Zend_Db_Table_Abstract::$rows['email'], static fn(array $row): bool => (int)$row['parentid'] === 1)) === 2, 'Repeated import duplicated email values');
 check(count(array_filter(Zend_Db_Table_Abstract::$rows['tagentity'], static fn(array $row): bool => (int)$row['tagid'] === 50 && (int)$row['deleted'] === 0)) === 2, 'Repeated import duplicated tag assignments');
 check(Zend_Db_Table_Abstract::$rows['contact'][2]['name1'] === 'Foreign', 'Import modified a foreign tenant contact');
+check(Zend_Db_Table_Abstract::$rows['address'][900] === $foreignAddress, 'Geocoding changed an address in another tenant');
+$adapter = Zend_Db_Table_Abstract::$adapter;
+check(count($adapter->geocodingLocks) > 0 && !array_filter($adapter->geocodingLocks, static fn($bind) => (int)$bind[1] !== 7), 'Import did not use tenant-scoped geocoding locks');
+check(preg_match('/^[a-f0-9]{32}$/', Zend_Db_Table_Abstract::$rows['address'][10]['geoversion']) === 1 && Zend_Db_Table_Abstract::$rows['address'][10]['latitude'] === null, 'Postal changes did not invalidate existing geocoding');
+check((new Contacts_Model_AutomaticGeocoding($adapter))->selected(1, 8) === null, 'Geocoding selection crossed the parent tenant');
+
+$beforeFailure = Zend_Db_Table_Abstract::$rows;
+$failurePreview = $preview;
+$failurePreview['items'] = [$preview['items'][1]];
+$failurePreview['items'][0]['contactid'] = '700';
+$failurePreview['counts'] = ['new' => 1, 'update' => 0, 'duplicate' => 0, 'error' => 0];
+$adapter->failGeocodingWrite = true;
+$failed = false;
+try { $controller->executePreview($failurePreview); }
+catch (RuntimeException $expected) { $failed = $expected->getMessage() === 'Simulated geocoding write failure'; }
+finally { $adapter->failGeocodingWrite = false; }
+check($failed && Zend_Db_Table_Abstract::$rows === $beforeFailure && !$adapter->inTransaction, 'Geocoding failure did not roll back the complete import');
 
 $before = Zend_Db_Table_Abstract::$rows;
 try {
