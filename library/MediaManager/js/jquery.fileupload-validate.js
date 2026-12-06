@@ -93,7 +93,7 @@
                 if (options.minFileSize || options.maxFileSize) {
                     fileSize = file.size;
                 }
-                if ($.type(options.maxNumberOfFiles) === 'number' &&
+                if (typeof options.maxNumberOfFiles === 'number' &&
                         (settings.getNumberOfFiles() || 0) + data.files.length >
                             options.maxNumberOfFiles) {
                     file.error = settings.i18n('maxNumberOfFiles');
@@ -103,7 +103,7 @@
                     file.error = settings.i18n('acceptFileTypes');
                 } else if (fileSize > options.maxFileSize) {
                     file.error = settings.i18n('maxFileSize');
-                } else if ($.type(fileSize) === 'number' &&
+                } else if (typeof fileSize === 'number' &&
                         fileSize < options.minFileSize) {
                     file.error = settings.i18n('minFileSize');
                 } else {

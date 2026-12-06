@@ -87,7 +87,7 @@
 
             // Callback to retrieve the list of files from the server response:
             getFilesFromResponse: function (data) {
-                if (data.result && $.isArray(data.result.files)) {
+                if (data.result && Array.isArray(data.result.files)) {
                     return data.result.files;
                 }
                 return [];
@@ -416,7 +416,7 @@
                 url = link.prop('href'),
                 name = link.prop('download'),
                 type = 'application/octet-stream';
-            link.bind('dragstart', function (e) {
+            link.on('dragstart', function (e) {
                 try {
                     e.originalEvent.dataTransfer.setData(
                         'DownloadURL',
@@ -558,13 +558,13 @@
         _transition: function (node) {
             var dfd = $.Deferred();
             if ($.support.transition && node.hasClass('fade') && node.is(':visible')) {
-                node.bind(
+                node.on(
                     $.support.transition.end,
                     function (e) {
                         // Make sure we don't respond to other transitions events
                         // in the container element, e.g. from button elements:
                         if (e.target === node[0]) {
-                            node.unbind($.support.transition.end);
+                            node.off($.support.transition.end);
                             dfd.resolveWith(node);
                         }
                     }
@@ -582,13 +582,13 @@
             this._on(fileUploadButtonBar.find('.start'), {
                 click: function (e) {
                     e.preventDefault();
-                    filesList.find('.start').click();
+                    filesList.find('.start').trigger('click');
                 }
             });
             this._on(fileUploadButtonBar.find('.cancel'), {
                 click: function (e) {
                     e.preventDefault();
-                    filesList.find('.cancel').click();
+                    filesList.find('.cancel').trigger('click');
                 }
             });
             this._on(fileUploadButtonBar.find('.delete'), {
@@ -596,7 +596,7 @@
                     e.preventDefault();
                     filesList.find('.toggle:checked')
                         .closest('.template-download')
-                        .find('.delete').click();
+                        .find('.delete').trigger('click');
                     fileUploadButtonBar.find('.toggle')
                         .prop('checked', false);
                 }

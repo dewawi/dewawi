@@ -45,7 +45,7 @@ def main():
     report_only = args.csp_report_only
     results = []
     managers = [args.manager] if args.manager else ['FileManager', 'MediaManager']
-    versions = {'FileManager': ('4.1.0', '1.14.2'), 'MediaManager': ('1.12.4', '1.12.1')}
+    versions = {'FileManager': ('4.1.0', '1.14.2'), 'MediaManager': ('4.1.0', '1.14.2')}
     override = args.jquery.read_bytes() if args.jquery else None
     override_version = re.search(rb'jQuery(?: JavaScript Library)?\s+v([\d.]+)', override).group(1).decode() if override else None
     parent_core = re.search(r'/library/jQuery/(jquery-[\d.]+\.min\.js)', (ROOT/'application/layouts/scripts/layout.phtml').read_text()).group(1)

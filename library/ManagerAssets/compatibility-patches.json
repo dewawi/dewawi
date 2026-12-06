@@ -177,7 +177,8 @@
           "after": "e(this).off(\"scroll\",e(this).data(i))",
           "occurrences": 1
         }
-      ]
+      ],
+      "also_applies_to": "library/MediaManager/js/plugins.js"
     },
     {
       "file": "library/FileManager/js/include.js",
@@ -229,7 +230,8 @@
           "after": ".fail(function(){t.parent().show(100)})",
           "occurrences": 1
         }
-      ]
+      ],
+      "also_applies_to": "library/MediaManager/js/include.js"
     },
     {
       "file": "library/ManagerAssets/jplayer-2.9.2/jquery.jplayer.min.js",
@@ -353,7 +355,8 @@
           "after": "this.$backdrop.on(\"click\",",
           "occurrences": 1
         }
-      ]
+      ],
+      "also_applies_to": "library/MediaManager/js/plugins.js"
     },
     {
       "file": "library/FileManager/js/include.js",
@@ -370,7 +373,8 @@
           "after": "jQuery('#\"+n+\"').trigger('submit');",
           "occurrences": 1
         }
-      ]
+      ],
+      "also_applies_to": "library/MediaManager/js/include.js"
     },
     {
       "file": "library/FileManager/js/include.js",
@@ -399,7 +403,8 @@
           "occurrences": 3
         }
       ],
-      "reason": "Deliver the existing selection change to parent-native/delegated listeners across separate jQuery instances; no parent tokens enter URLs or child requests."
+      "reason": "Deliver the existing selection change to parent-native/delegated listeners across separate jQuery instances; no parent tokens enter URLs or child requests.",
+      "also_applies_to": "library/MediaManager/js/include.js"
     },
     {
       "file": "library/FileManager/js/plugins.js",
@@ -411,7 +416,8 @@
           "after": "t=e(this.$body.find(this.selector).map(function(){var t=e(this),o=t.data(\"target\")||t.attr(\"href\"),i=/^#\\w/.test(o)&&e(o);return i&&i.length&&[[i.position().top+(n.$scrollElement.get(0)!==window&&n.$scrollElement.scrollTop()),o]]||null}).get().sort(function(e,t){return e[0]-t[0]})).each(function(){Array.prototype.push.call(n.offsets,this[0]),Array.prototype.push.call(n.targets,this[1])})",
           "occurrences": 1
         }
-      ]
+      ],
+      "also_applies_to": "library/MediaManager/js/plugins.js"
     }
   ]
 }
