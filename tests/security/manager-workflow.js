@@ -71,7 +71,7 @@ var complete = arguments[arguments.length - 1], w = frames[0], $ = w.jQuery;
     var busyBefore = $upload.attr('aria-busy');
     $upload.on('fileuploadprogress.fixture', function () { progress++; busySeen = busySeen || $upload.attr('aria-busy') === 'true'; });
     $upload.on('fileuploaddone.fixture', function (event, data) { uploaded.push(data.result); });
-    $upload.on('fileuploadfail.fixture', function (event, data) { failed.push(String(data.errorThrown || data.jqXHR && data.jqXHR.status)); });
+    $upload.on('fileuploadfail.fixture', function (event, data) { failed.push(String(data.errorThrown || data.jqXHR && data.jqXHR.status) + ' ' + String(data.jqXHR && data.jqXHR.responseText || '')); });
     $('.upload-btn').first().trigger('click');
     var base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgQAYAAA4AAbGa6gYAAAAASUVORK5CYII=';
     function choose(names) {

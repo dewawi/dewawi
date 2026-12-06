@@ -1,26 +1,6 @@
 {
   "packages": [
     {
-      "name": "jquery-ui-dist",
-      "version": "1.12.1",
-      "url": "https://registry.npmjs.org/jquery-ui-dist/-/jquery-ui-dist-1.12.1.tgz",
-      "license": "MIT",
-      "sha256": "2e25c212ff912419285f791d6c837a51e1668a6f6becfda5f632b984fecaedf5",
-      "integrity": "sha512-UnQQWIvxaP7s13FLx37WufEwDYLSXKpp9JHrqEYTP6GqQNM+RMVEwsJMoc163QlzEaAV5YVfWlgQU5FPjKBtSw==",
-      "files": [
-        {
-          "file": "library/ManagerAssets/jquery-ui-dist-1.12.1/jquery-ui.min.js",
-          "source_path": "jquery-ui.min.js",
-          "sha256": "28ce75d953678c4942df47a11707a15e3c756021cf89090e3e6aa7ad6b6971c3"
-        },
-        {
-          "file": "library/ManagerAssets/jquery-ui-dist-1.12.1/LICENSE.txt",
-          "source_path": "LICENSE.txt",
-          "sha256": "de33fb695880d0b07615d4b86f78cd43796906959ade5fdfef70968827a0db78"
-        }
-      ]
-    },
-    {
       "name": "jplayer",
       "version": "2.9.2",
       "url": "https://registry.npmjs.org/jplayer/-/jplayer-2.9.2.tgz",

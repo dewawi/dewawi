@@ -120,7 +120,8 @@ def main():
                 (site/'router.php').write_text('<?php $p=parse_url($_SERVER["REQUEST_URI"],PHP_URL_PATH); '+(reporter if report_only else '')+' if(is_file(__DIR__.$p) && !str_ends_with($p,".php")) return false; $_SERVER["SCRIPT_NAME"]='+repr(prefix+'/index.php')+'; $_SERVER["PHP_SELF"]=$_SERVER["SCRIPT_NAME"]; $_SERVER["SCRIPT_FILENAME"]='+repr(str(app/'index.php'))+'; require $_SERVER["SCRIPT_FILENAME"];')
                 server_port = port()
                 log = (site/'server.log').open('w')
-                server = subprocess.Popen(['php', '-S', f'127.0.0.1:{server_port}', '-t', str(site), str(site/'router.php')], stdout=log, stderr=log)
+                # Match the local PHP 8.3 HTTP fixture's buffering across runtimes.
+                server = subprocess.Popen(['php', '-d', 'output_buffering=4096', '-S', f'127.0.0.1:{server_port}', '-t', str(site), str(site/'router.php')], stdout=log, stderr=log)
                 try:
                     time.sleep(.3)
                     for manager in managers:
@@ -237,6 +238,10 @@ def main():
                         reports = [json.loads(line)['csp-report'] for line in (app/'csp-reports.jsonl').read_text().splitlines()]
                         assert reports and any(r['blocked-uri'] == 'eval' for r in reports), reports
                         print('CSP_REPORT_ONLY:', json.dumps({'prefix': prefix, 'reports': len(reports), 'directives': sorted({r['effective-directive'] for r in reports}), 'blocked_types': sorted({r['blocked-uri'] for r in reports})}), flush=True)
+                except Exception:
+                    log.flush()
+                    print((site/'server.log').read_text()[-6000:], flush=True)
+                    raise
                 finally:
                     server.terminate()
                     server.wait(timeout=10)
