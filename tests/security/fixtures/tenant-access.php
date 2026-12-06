@@ -48,9 +48,26 @@ class TenantAccessItemTagController extends Items_TagController
     public function init() { $this->_user = Zend_Registry::get('User'); $this->_flashMessenger = $this->_helper->FlashMessenger; }
 }
 
+class TenantAccessAdapter extends ContactpersonTestAdapter
+{
+    private bool $transaction = false;
+    public function beginTransaction() { $this->transaction = true; return true; }
+    public function commit() { $this->transaction = false; return true; }
+    public function rollBack() { $this->transaction = false; return true; }
+    public function getConnection() { return $this; }
+    public function inTransaction(): bool { return $this->transaction; }
+    public function fetchOne($sql, $bind = []) {
+        if ($sql !== 'SELECT id FROM client WHERE id = ? AND deleted = 0 FOR UPDATE' || count($bind) !== 1 || !$this->transaction) {
+            throw new RuntimeException('Unexpected fixture catalog lock');
+        }
+        foreach ($this->rows['client'] as $row) if ((int)$row['id'] === (int)$bind[0] && !$row['deleted']) return $row['id'];
+        return false;
+    }
+}
+
 function tenantAccessFixture(string $mode = 'full', int $selected = 7): ContactpersonTestAdapter
 {
-    $adapter = new ContactpersonTestAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
+    $adapter = new TenantAccessAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
     Zend_Db_Table::setDefaultAdapter($adapter);
     Zend_Registry::set('User', ['id' => 42, 'clientid' => $selected, 'admin' => 0]);
     Zend_Registry::set('Client', ['id' => $selected, 'parentid' => 1, 'modules' => ['contacts' => 1, 'items' => 1, 'sales' => $selected, 'purchases' => $selected, 'processes' => $selected]]);
@@ -60,6 +77,7 @@ function tenantAccessFixture(string $mode = 'full', int $selected = 7): Contactp
     if ($mode !== 'guest') $auth->getStorage()->write((object)['id' => 42, 'clientid' => $selected]);
     $rights = $mode === 'full' ? ['view', 'add', 'edit', 'delete'] : ($mode === 'readonly' ? ['view'] : []);
     $adapter->rows = [
+        'client' => [['id' => 1, 'deleted' => 0], ['id' => 7, 'deleted' => 0], ['id' => 8, 'deleted' => 0]],
         'permission' => [['id' => 1, 'userid' => 42, 'clientid' => 7, 'deleted' => 0, 'contacts' => json_encode(['contact' => $rights]), 'items' => json_encode(['item' => $rights]), 'sales' => json_encode(['quote' => $rights])]],
         'contact' => [
             ['id' => 10, 'contactid' => 100, 'clientid' => 1, 'deleted' => 0],

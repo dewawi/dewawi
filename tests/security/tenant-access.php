@@ -69,6 +69,18 @@ foreach ($models as $module => $names) {
         }
     }
 }
+// The admin wrappers exclude internal catalogs but retain ordinary shop and nullable legacy tags.
+$adapter->rows['tag'] = [];
+$adapter->rows['tagentity'] = [];
+foreach ([['contacts', 'contact', 0], ['items', 'item', 0], ['items', 'item', 5], ['', '', 0], [null, null, 0]] as $index => [$module, $controller, $shopId]) {
+    $row = ['id' => $index + 1, 'clientid' => 7, 'deleted' => 0, 'module' => $module, 'controller' => $controller, 'shopid' => $shopId];
+    $adapter->rows['tag'][] = $row;
+    $adapter->rows['tagentity'][] = $row;
+}
+foreach ([new Admin_Model_DbTable_Tag(), new Admin_Model_DbTable_Tagentity()] as $db) {
+    foreach (range(1, 5) as $id) check((bool)$db->getById($id) === ($id >= (get_class($db) === Admin_Model_DbTable_Tag::class ? 3 : 4)), 'Admin internal-tag exclusion or shop/legacy tag access differs');
+}
+
 foreach (['Items' => ['Itematrset', 'Itemoptset'], 'Sales' => ['Quoteposset', 'Salesorderposset', 'Invoiceposset', 'Deliveryorderposset', 'Creditnoteposset', 'Reminderposset'], 'Purchases' => ['Quoterequestposset', 'Purchaseorderposset'], 'Processes' => ['Processposset'], 'Tasks' => ['Taskposset'], 'Campaigns' => ['Campaignposset']] as $module => $names) {
     foreach ($names as $name) {
         $table = strtolower($name);

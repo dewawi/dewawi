@@ -6,6 +6,17 @@ function contactpersonWhereMatches(string $where, array $row): bool
     $where = trim(preg_replace('/^AND /', '', str_replace('`', '', $where)));
     if ($where !== '' && $where[0] === '(' && substr($where, -1) === ')') $where = substr($where, 1, -1);
 
+    if ($where === "NOT ((COALESCE(module,'')='contacts' AND COALESCE(controller,'')='contact') OR (COALESCE(module,'')='items' AND COALESCE(controller,'')='item'))") {
+        return !(($row['module'] ?? '') === 'contacts' && ($row['controller'] ?? '') === 'contact')
+            && !(($row['module'] ?? '') === 'items' && ($row['controller'] ?? '') === 'item');
+    }
+
+    if ($where === "NOT (shopid = 0 AND ((COALESCE(module, '') = 'contacts' AND COALESCE(controller, '') = 'contact') OR (COALESCE(module, '') = 'items' AND COALESCE(controller, '') = 'item')))") {
+        $internal = (($row['module'] ?? '') === 'contacts' && ($row['controller'] ?? '') === 'contact')
+            || (($row['module'] ?? '') === 'items' && ($row['controller'] ?? '') === 'item');
+        return !$internal || (isset($row['shopid']) && (int)$row['shopid'] !== 0);
+    }
+
     if (preg_match('/^([a-z0-9_]+) IN \(([^)]*)\)$/i', $where, $match)) {
         $values = array_map(static fn($value) => trim($value, " '\""), explode(',', $match[2]));
         return array_key_exists($match[1], $row) && in_array((string)$row[$match[1]], $values, true);
