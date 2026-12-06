@@ -87,7 +87,7 @@ Während der Arbeit wurden unabhängig Editor-/Medienänderungen in `7f811ffc` u
 
 ## Testnachweise
 
-Alle Datenbankprüfungen liefen gegen neu erzeugte temporäre MariaDB-10.11.14-Instanzen mit Socket unter `/tmp` und `--skip-networking`, ausschließlich mit Repository-Schema und synthetischen Daten. Die private Anwendungsdatenbankkonfiguration wurde nicht verwendet. Die PHP-/Browserfixtures sind auf ihren temporären Testpfad beschränkt.
+Die ursprünglichen Datenbankprüfungen liefen gegen neu erzeugte temporäre MariaDB-10.11.14-Instanzen mit Socket unter `/tmp` und `--skip-networking`, ausschließlich mit Repository-Schema und synthetischen Daten. Die private Anwendungsdatenbankkonfiguration wurde nicht verwendet. Die PHP-/Browserfixtures sind auf ihren temporären Testpfad beschränkt.
 
 | Prüfung | Ergebnis |
 | --- | --- |
@@ -121,3 +121,11 @@ Die Kontrollabfrage `EXPLAIN` für den Katalog meldet auf dem kleinen synthetisc
 Vor Nutzung auf einer bestehenden Installation: `intl`/`mbstring` und InnoDB-Voraussetzungen kontrollieren, die unveränderten lesenden Audit-Abfragen auf dem eindeutig identifizierten Bestand ausführen und die tatsächlichen Kataloggrößen/Schemazustände prüfen. Keine Diagnose als Erlaubnis zur Bereinigung auslegen. Neue Fehlermeldungen bei Namenskonflikten oder unzulässigen historischen Namen erfordern eine ausdrückliche ID-Auswahl bzw. spätere administrative Klärung, keine automatische Reparatur.
 
 Es wurden keine Kampagnenempfänger, Preisregeln, Belegberechnungen, E-Mail-Werbesperren, öffentlichen Shop-URLs oder Entitlements geändert. Phase 2 endet hier; zentrale Administration, Rename, Merge und mandantenweites Clear/Delete bleiben Phase 3.
+
+## Ergänzende MariaDB-10.5.29-Prüfung – 2026-12-06
+
+Der unveränderte vollständige Tag-Runner `python3 -B tests/tags/run.py` wurde nach Abschluss von Phase 4A auf exakt **MariaDB 10.5.29** erneut ausgeführt und endete mit **Exit 0**. Eine portable offizielle Binary, privat entpackte Laufzeitbibliotheken und ein nur für den Testprozess gesetzter Suchpfad ermöglichten den Lauf mit frischer temporärer Datenbank, synthetischen Daten und `--skip-networking`. Keine bestehende Datenbankinstallation wurde aktualisiert, ersetzt oder umkonfiguriert.
+
+Alle Tag-Prüfungen aus Phase 2, 3 und 4A bestanden, einschließlich SQL, Eigentümersperren/23 echter Parallelfälle, Vorschau/Bestätigung, Transaktionen/Rollback, Diagnose/Bereinigung, größerer Bestände, EXPLAIN und Chromium bei 390/1280 px. Kein Kompatibilitätsfehler der Tag-Implementierung festgestellt. Laufzeitnachweis, Umfang, Messwerte, Hostabhängigkeiten und Grenzen stehen im [ergänzten Phase-4A-Bericht](tag-system-phase4a.md#mariadb-10529-nachpruefung). Die früheren Messwerte oben bleiben Nachweise ihrer damaligen 10.11-Abnahme; es handelt sich um keine produktive Betriebsabnahme.
+
+Dieser Nachprüfungsauftrag ändert ausschließlich Dokumentation. Anwendung und Tests bleiben unverändert, Version weiterhin 1.1.8. Keine Produktionsverbindung, Migration, Bereinigung, kein Push und kein Deployment.

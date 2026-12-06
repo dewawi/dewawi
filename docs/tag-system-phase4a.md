@@ -78,7 +78,7 @@ HTTP prüft CSRF, Bestätigung, injizierte Bedingungen/IDs/Kontexte, Eigentümer
 
 Chromium prüft beide Kataloge bei 390/1280 px: Diagnosezähler, einzelne und kombinierte Auswahl, tatsächliche eindeutige Mengen/Überschneidung, keine Preview-Schreibzugriffe, Escape und Abbrechen, Kategorienwechsel invalidiert Token, veraltete und fehlerhafte Antworten, doppelte Bestätigung, aktualisierte Diagnose, keine JS-Fehler und kein horizontaler Seitenüberlauf. Mobile Dialogvorschau visuell anhand Screenshot geprüft.
 
-Keine ausstehende fehlgeschlagene Regression. Nicht ausgeführt: MariaDB 10.5 und produktive Web-/Eigentümer-/Betriebsabnahme, siehe Grenzen und Checkliste.
+Keine ausstehende fehlgeschlagene Regression. Die obigen Ergebnisse stammen aus der ursprünglichen Abnahme auf MariaDB 10.11. Die zunächst fehlende MariaDB-10.5-Prüfung wurde mit der [nachfolgenden Nachprüfung](#mariadb-10529-nachpruefung) ergänzt. Die produktive Web-/Eigentümer-/Betriebsabnahme bleibt offen.
 
 ## Performance und Abfragepläne
 
@@ -191,9 +191,95 @@ Die Kategorien überlappen; ihre Summen ergeben keine Bereinigungsmenge. Die UI 
 
 ## MariaDB-Kompatibilität und Grenzen
 
-Tatsächlich verfügbar ist MariaDB **10.11.14**. Es gibt lokal weder Docker/Podman noch eine separate 10.5-Binary. Keine bestehende Installation wurde aktualisiert oder umkonfiguriert. Die neue Logik verwendet gewöhnliche SELECT/JOIN/GROUP BY/UPDATE, Transaktionen und `FOR UPDATE`, keine versionsspezifischen neuen SQL-Funktionen. Dennoch besteht **kein ausgeführter MariaDB-10.5.29-Nachweis** für SQL, Pläne, Sperren, Parallelität, Rollback oder Performance. Die 10.11-Ergebnisse ersetzen diese Abnahme nicht.
+Bei der ursprünglichen Phase-4A-Abnahme stand ausschließlich MariaDB **10.11.14** zur Verfügung, ohne Docker/Podman oder separate 10.5-Binary. Daher fehlte damals ein ausgeführter MariaDB-10.5.29-Nachweis. Die nachfolgende Nachprüfung ergänzt ihn mit einer portablen 10.5.29-Binary. Die oben dokumentierten 10.11-Messungen bleiben historische Vergleichswerte. Keine bestehende Datenbankinstallation wurde aktualisiert, ersetzt oder umkonfiguriert.
 
 Die Diagnose materialisiert den eigenen Katalogzustand zur exakten Fingerabdruckprüfung; Aufwand und Speicher wachsen mit dessen Zuordnungsmenge. Es gibt keine materialisierte Vereinigung aller Parenttabellen. Die vorhandenen Einzelindizes erlauben dennoch je nach Datenverteilung einen Scan der Zuordnungstabelle und Filesort; der Betrieb mit sehr vielen Mandanten muss separat gemessen werden. Sperrende Reads können dabei mehr Zeilen sperren als die reine Änderungsmenge. Es wurde kein zusätzlicher Index eingeführt. Bereinigung benutzt dieselbe Eigentümersperre wie bisher und blockiert während ihrer Transaktion auch konkurrierende Änderungen am anderen internen Katalog desselben Eigentümers.
+
+<a id="mariadb-10529-nachpruefung"></a>
+
+## Abschließende MariaDB-10.5.29-Nachprüfung – 2026-12-06
+
+**Ergebnis: Der unveränderte vollständige Tag-Runner für Phase 2, 3 und 4A bestand auf exakt `10.5.29-MariaDB` mit Exit 0. Kein SQL- oder funktionaler Kompatibilitätsfehler in der geprüften Tag-Suite festgestellt.** Geprüfter Repositorystand: `950126d9`, einschließlich Implementierung `f193b1bc`. Dieser Nachprüfungsauftrag ändert ausschließlich die Berichte zu Phase 2/3/4A; Anwendung, Testcode, Schema und Version bleiben unverändert.
+
+### Isolierte Bereitstellung und Laufzeitnachweis
+
+Eine zusätzliche lokale Installation oder Containerplattform war nicht nötig. Verwendet wurde das offizielle [MariaDB-10.5.29-Archiv](https://archive.mariadb.org/mariadb-10.5.29/bintar-linux-systemd-x86_64/), Datei `mariadb-10.5.29-linux-systemd-x86_64.tar.gz`. Die heruntergeladene Datei wurde gegen die dort veröffentlichte `sha256sums.txt` geprüft: `b1e3cb49086fadffb9d0025ee77170eaa868db67a0a0d468fcfb06e903cdf3f8`.
+
+Archiv und Hilfsdateien liegen ausschließlich unter `/tmp/dewawi-mariadb105-check-zx61460l`. `ldd` zeigte auf diesem Ubuntu-24.04-Host fehlende `libaio.so.1`, `libncurses.so.5` und `libtinfo.so.5`. Die passenden Pakete `libaio1_0.3.113-4_amd64.deb`, `libncurses5_6.4-4_amd64.deb` und `libtinfo5_6.4-4_amd64.deb` wurden aus dem offiziellen Debian-Archiv ([libaio](https://deb.debian.org/debian/pool/main/liba/libaio/), [ncurses](https://deb.debian.org/debian/pool/main/n/ncurses/)) geladen und mit `dpkg-deb -x` privat unter `compat/` entpackt. Keine Paketinstallation, keine Ausführung von Paket-Installationsskripten und keine Änderung an Systembibliotheken.
+
+Zwei kurzlebige Wrapper unter `shim/` leiten ausschließlich `mariadb-install-db` und `mariadbd` auf das entpackte Archiv um und ergänzen dessen `--basedir`. Der Client stammt ebenfalls aus dem Archiv. Nur der Testprozess und seine Kinder erhalten den passenden `PATH` und `LD_LIBRARY_PATH`. Der bestehende Runner und seine synthetischen Daten wurden vollständig unverändert verwendet:
+
+```sh
+TAG_MARIADB_DIR=/tmp/dewawi-mariadb105-check-zx61460l
+PATH="$TAG_MARIADB_DIR/shim:$TAG_MARIADB_DIR/mariadb-10.5.29-linux-systemd-x86_64/bin:$PATH" \
+LD_LIBRARY_PATH="$TAG_MARIADB_DIR/compat/lib/x86_64-linux-gnu:$TAG_MARIADB_DIR/compat/usr/lib/x86_64-linux-gnu" \
+PYTHONUNBUFFERED=1 python3 -B tests/tags/run.py
+```
+
+Die einmalige Start-/Protokollhülle `/tmp/dewawi-run-tags-mariadb105.py` führte genau diesen Runner aus und las zusätzlich dessen Servermetadaten. Es gibt keine neue Testinfrastruktur im Repository. Das MariaDB-Installationsskript und der Server erhielten `--no-defaults`; Datenverzeichnis, Socket, PID-Datei und temporäre SQL-Dateien stammen ausschließlich aus dem vom Runner neu erzeugten Verzeichnis `/tmp/dewawi-tags-50su7tg0`. Testdatenbank: `dewawi_tags`, aufgebaut aus `install/config/structure.sql`. Private Anwendungszugangsdaten wurden nicht verwendet.
+
+SQL-seitig während des Laufs bestätigt:
+
+| Merkmal | Tatsächlicher Wert |
+|---|---|
+| Server / Client | `10.5.29-MariaDB` / Client Distrib `10.5.29-MariaDB` |
+| Serverrevision laut Startlog | `c461188ca6ad6ec3a54201eb87ebd75797d296df` |
+| Netzwerk | `@@skip_networking=1`, Serverlog Port 0; ausschließlich eigener Unix-Socket |
+| Transaktionsisolation | `REPEATABLE-READ` |
+| SQL-Modus | `STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION` |
+| Tabellen `client`, `contact`, `item`, `tag`, `tagentity` | Jeweils InnoDB und `utf8_general_ci` |
+| Serverdefault / Anwendungstestverbindung | Serverdefault `latin1_swedish_ci`; Tabellen ausdrücklich `utf8_general_ci`, PHP-Testadapter ausdrücklich `charset=utf8` |
+| PHP / InnoDB-Buffer | PHP 8.3.6, 32 MiB Buffer Pool |
+
+Der Runner beendete HTTP- und Datenbank-Testserver selbst; das Testdatenverzeichnis samt Socket wurde anschließend entfernt. Die entpackten Dateien und Nachweise unter `/tmp` sind temporäre Artefakte, kein eingerichteter Dienst. Keine Verbindung zu `cloud` oder einer anderen produktiven Datenbank, kein Einsatz produktiver Daten.
+
+### Ausgeführte Prüfungen
+
+| Bereich | Ergebnis auf 10.5.29 |
+|---|---|
+| Phase 2 | 59 Real-Schema-Kernprüfungen, alle 8 echten Eigentümersperr-/Parallelfälle, HTTP mit ACL/CSRF/Parent-Child-Grenzen sowie Picker-/Bulk-Browserfälle bei 390/1280 px bestanden. |
+| Phase 3 | 93 Verwaltungsprüfungen, HTTP mit Vorschau/Bestätigung/Replay/veraltetem Zustand, alle 8 Admin-Parallelfälle, großer Merge und beide Kataloge im Browser bei 390/1280 px bestanden. |
+| Phase 4A | 176 Integritäts-/Bereinigungsprüfungen, HTTP mit Manipulation/CSRF/Bindung/Replay, alle 7 echten Cleanup-Rennen, 35 Last-/SQL-Prüfungen und beide Kataloge im Browser bei 390/1280 px bestanden. |
+| SQL und Atomarität | Fresh-Schema, tatsächliche Modellabfragen, sperrende Reads, bestätigte Writes sowie injizierte Rollbacks einschließlich Fehler im zweiten Cleanup-Updateblock bestanden. Die vier lesenden SQL-Diagnosen wurden für beide Kataloge gegen die Modellzähler abgeglichen. |
+| Zusammensetzung und Historie | Überlappung, deterministischer Dubletten-Erhalt, veraltete Vorschau bei gleicher Anzahl, unveränderte historische Zeilen/Definitionen/Parents und fremde/ungeklärte Referenzen bestanden. |
+| Parallelität | Insgesamt 23 echte Rennen aus Phase 2/3/4A; der zweite Worker musste an der Eigentümersperre warten. Beabsichtigte Stale-Preview-Abbrüche sind bestandene Negativfälle, keine fehlgeschlagenen Writes. |
+
+Der vollständige Lauf endete mit **Exit 0**, 47 `PASS:`-Zeilen und ohne fehlgeschlagene Assertion. Die 10.5-Nachprüfung umfasst die vorhandene Tag-Suite. Die übrigen Import-/Export-/Karten-/Shop-/E-Mail-Regressionsnachweise in der ursprünglichen Tabelle oben gelten weiterhin für die damalige 10.11-Abnahme; sie wurden in diesem abgegrenzten Auftrag nicht separat auf 10.5 wiederholt. Tatsächliche Bulk-/Import-/Parent-Löschpfade sind Bestandteil der hier ausgeführten Tag-Paralleltests.
+
+### Performance und EXPLAIN auf 10.5.29
+
+Vorhandener Phase-3-Bestand: 35.000 zusätzliche Kontakte, 12.000 Quell- und 4.000 Zielzuordnungen; Merge fügt 8.000 fehlende Zielzuordnungen hinzu. Liste **64,78 ms** (1 Abfrage), Merge-Vorschau **157,97 ms** (4), gesperrtes Merge-Apply **682,82 ms** (26). Listen-EXPLAIN: `t` index/PRIMARY (geschätzt 51), `e` ref/tagid (2), `p` eq_ref/PRIMARY (1).
+
+Vorhandener Phase-4A-Bestand: weitere 35.000 Kontakte eines anderen synthetischen Eigentümers, **17.158 aktive eigene Zuordnungen**, 17.007 gültige Paare; getrennte Kataloge und mehrere Mandanten. Bereinigung von 84 Leerzeilen + 5 Dubletten + 72 Parent-Referenzen − 10 Überschneidungen = **151 eindeutigen Zeilen**. Gültige Paare, Verwendung und Definitionen bleiben unverändert.
+
+| Schritt | Laufzeit ms | Abfragen inkl. Transaktion | Speicher-Differenz MiB | Prozessmaximum MiB |
+|---|---:|---:|---:|---:|
+| Liste | 229,79 | 1 | 0 | 6 |
+| Diagnose | 407,75 | 5 | 32 | 38 |
+| Cleanup-Vorschau | 450,81 | 5 | 0 | 38 |
+| Cleanup-Apply | 771,35 | 10 | 0 | 38 |
+
+Gemessene Eigentümersperre: **771,00 ms**. Definition der Messgrößen wie im ursprünglichen Performanceabschnitt. Ein einzelner lokaler Durchlauf; unterschiedliche Cache-/Last-/Buildzustände erlauben keinen isolierten Leistungsvergleich der Serverversionen oder eine Produktionsgarantie.
+
+EXPLAIN des Phase-4A-Laufs, Schätzwerte nach Bereinigung:
+
+| Abfrage | Zugriffe / Schlüssel | Zusätze |
+|---|---|---|
+| Liste | `t`: index/PRIMARY, ca. 117; `e`: ref/filter über tagid/deleted, ca. 293 (50%); `p`: eq_ref/PRIMARY, 1 | Using where; rowid filter |
+| Definitionen | `tag`: index/PRIMARY, ca. 117 | Using where |
+| Eigene Zuordnungen | `e`: ALL, ca. 40.730; `t`/`p`: eq_ref/PRIMARY, 1 | Using where; Using filesort |
+| Gegenrichtung | `e`: index/PRIMARY, ca. 40.730; `t`: eq_ref/PRIMARY, 1 | Using where |
+
+Die bereits dokumentierten Scans und möglichen breiten InnoDB-Sperren bleiben bestehen. Es gibt keinen neuen N+1-Effekt oder Bedarf an einer funktionalen Anpassung aus diesem Test. Ein Indexvorschlag wäre ein gesonderter Auftrag und wurde hier nicht umgesetzt.
+
+### Beobachtungen, Nachweise und verbleibende Grenzen
+
+- **Kein Fehler der Tag-Implementierung festgestellt.** Für den geprüften SQL-Modus und das synthetische Repository-Schema besteht jetzt ein tatsächlicher 10.5.29-Nachweis für Phase 2/3/4A, Transaktionen, Parallelität und Rollback. Keine Anwendungs- oder Schemaänderung vorgeschlagen oder vorgenommen.
+- **Hostabhängigkeiten:** Die ältere portable Binary benötigt die oben genannten alten Bibliotheks-SONAMEs. Die private Extraktion löste dieses Startproblem ohne Eingriff in die installierte 10.11-Laufzeit. Dies ist eine Bereitstellungsanforderung dieses Testhosts, kein Tag-SQL-Fehler.
+- **Runner-Logdatei:** MariaDB 10.5.29 ergänzt beim vorhandenen `--log-error=.../log` die Endung `.err`. Der erfolgreiche Lauf ist davon unbeeinträchtigt; bei einem frühen Serverfehler würde der Runner derzeit den Pfad ohne Endung lesen. Vorschlag für eine spätere Runnerpflege: eine explizite `.err`-Endung vorgeben. Keine Testcodeänderung in diesem Auftrag.
+- **Grenze:** Offizieller generischer Linux-Build, kein Nachbau des produktiven Distributions-/Paketbuilds. Produktive PHP-Weblaufzeit, Eigentümerzeile, Berechtigungs-/Sessionkonfiguration, SQL-Modus, übrige Datenbankeinstellungen und Wiederherstellbarkeit bleiben installationsbezogen abzunehmen. Der erfolgreiche Test autorisiert keine produktive Bereinigung.
+
+Nachweise unter `/tmp/dewawi-mariadb105-check-zx61460l/`: `tag-tests-10.5.29.log`, `server-metadata.txt`, `server-startup.log`, `server-arguments.txt`, `phase3-performance.json`, `phase4a-performance.json`, SHA-256-Liste und portable Laufzeit. Die fachlichen Ergebnisse und Messwerte sind hier festgehalten, da `/tmp` nicht dauerhaft ist.
 
 ## Betreibercheckliste vor einer separat autorisierten Produktionseinführung
 
@@ -201,7 +287,7 @@ Die Diagnose materialisiert den eigenen Katalogzustand zur exakten Fingerabdruck
 - [ ] Für `client`, `tag`, `tagentity`, `contact` und `item` InnoDB sowie vorhandene Spalten/Indizes bestätigen. Kein eigenmächtiges DDL.
 - [ ] Den Katalogeigentümer aus der tatsächlich freigeschalteten Modulzuordnung bestimmen; dessen aktive Zeile `client.id=<owner>, deleted=0` lesend bestätigen. Produktive Eigentümerzeile bisher nicht abschließend bestätigt.
 - [ ] Schreibbare, langlebige Session-Speicherung und deren Request-Serialisierung mit mehreren Tabs sowie Wiederholung bestätigen. Benutzer-/Mandantenwechsel müssen Tokens abgrenzen.
-- [ ] Auf einer **isolierten MariaDB-10.5.29-Umgebung** die vollständige Tag-Suite mit entsprechend bereitgestellter Testbinary ausführen, inklusive Plänen, Last, Parallelität und Rollback. Die vorhandene Laufzeit nicht eigenmächtig ersetzen. Bis dahin bleibt die 10.5-Abnahme offen.
+- [x] Die vollständige Tag-Suite wurde auf einer **isolierten MariaDB-10.5.29-Umgebung** einschließlich Plänen, Last, Parallelität und Rollback erfolgreich ausgeführt; siehe Nachprüfung. Die produktive Installation wurde dabei weder geprüft noch verändert.
 - [ ] Aktuelle Datensicherung und tatsächlich erprobte Wiederherstellung sicherstellen; Entwicklungsnachweise sind kein Nachweis produktiver Wiederherstellbarkeit.
 - [ ] Nur lesend beide internen Kataloge diagnostizieren; eigene Werte dokumentieren, Sicherheits-/Referenzkonflikte separat untersuchen. Keine Produktionszahlen oder Kollationskonflikte als automatisch sichere Löschmenge übernehmen.
 - [ ] Oberfläche mit berechtigtem Eigentümer-Admin manuell abnehmen: Namen/ungenutzt-Links, Kategorieauswahl, eindeutige Mengen, Erhalt-Reihenfolge, Abbruch, veraltete Vorschau, Bestätigung; unberechtigten Admin/Child ausschließen.
@@ -212,6 +298,6 @@ Keine Migration oder manuelle SQL-Bereinigung erforderlich oder ausgeführt. Kei
 ## Lokale Commits
 
 - `f193b1bc` – `add internal tag integrity cleanup`: Modelle, vorhandene Admin-Verwaltung, Dialog, Übersetzungen und Darstellung.
-- Nachgelagerter Test-/Berichtscommit mit Message `verify and document tag integrity cleanup`: Testfixtures, Regressionen, Lastmessung, SQL-Abgleich und dieser Bericht. Sein eigener Hash wird im Abschluss genannt und ist über `git log -1 --format='%h %s' -- docs/tag-system-phase4a.md` feststellbar.
+- `950126d9` – `verify and document tag integrity cleanup`: Testfixtures, Regressionen, Lastmessung, SQL-Abgleich und ursprünglicher Bericht.
 
 Arbeitsstand zu Beginn sauber, keine fremden Änderungen aufgenommen. Vor beiden Commits Status, relevante Diffs und Staged Diff geprüft; explizite Pfadlisten verwendet. Kein Push, Merge, Tag oder Deployment.

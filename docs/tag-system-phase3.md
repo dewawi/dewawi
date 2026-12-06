@@ -89,3 +89,11 @@ Die Eigentümersperre serialisiert beide internen Kataloge und bestehende Import
 Vor Produktivnutzung: eindeutig identifizierte Installation und tatsächliches Schema prüfen, `intl`/`mbstring` und InnoDB kontrollieren, die unveränderten sieben lesenden Auditblöcke ausführen, Konflikte separat bewerten, Sicherung und Wiederherstellbarkeit sowie Session-Speicherung kontrollieren und die Rechte/Navigation an den tatsächlich eingesetzten Mandantenfreigaben abnehmen. Erst danach konkrete Operationen anhand ihrer Vorschau ausdrücklich bestätigen. Daraus folgt keine Erlaubnis zur automatischen Bestandsbereinigung.
 
 Version bleibt **1.1.8**. Historische SQL-Dateien, M1-Baseline, Registry und M1-/M2G-Historien wurden nicht verändert oder initialisiert. Keine Produktivdatenänderung, kein Push, Merge, Tagging oder Deployment. Phase 4 und produktive Bereinigung wurden nicht begonnen.
+
+## Ergänzende MariaDB-10.5.29-Prüfung – 2026-12-06
+
+Der unveränderte vollständige Tag-Runner `python3 -B tests/tags/run.py` wurde nach Abschluss von Phase 4A auf exakt **MariaDB 10.5.29** erneut ausgeführt und endete mit **Exit 0**. Eine portable offizielle Binary, privat entpackte Laufzeitbibliotheken und ein nur für den Testprozess gesetzter Suchpfad ermöglichten den Lauf mit frischer temporärer Datenbank, synthetischen Daten und `--skip-networking`. Keine bestehende Datenbankinstallation wurde aktualisiert, ersetzt oder umkonfiguriert.
+
+Alle Tag-Prüfungen aus Phase 2, 3 und 4A bestanden, einschließlich SQL, Eigentümersperren/23 echter Parallelfälle, Vorschau/Bestätigung, Transaktionen/Rollback, Diagnose/Bereinigung, größerer Bestände, EXPLAIN und Chromium bei 390/1280 px. Kein Kompatibilitätsfehler der Tag-Implementierung festgestellt. Laufzeitnachweis, Umfang, Messwerte, Hostabhängigkeiten und Grenzen stehen im [ergänzten Phase-4A-Bericht](tag-system-phase4a.md#mariadb-10529-nachpruefung). Die früheren Messwerte oben bleiben Nachweise ihrer damaligen 10.11-Abnahme; es handelt sich um keine produktive Betriebsabnahme.
+
+Dieser Nachprüfungsauftrag ändert ausschließlich Dokumentation. Anwendung und Tests bleiben unverändert, Version weiterhin 1.1.8. Keine Produktionsverbindung, Migration, Bereinigung, kein Push und kein Deployment.
