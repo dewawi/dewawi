@@ -102,7 +102,7 @@ $(function(){
                         await new Promise(resolve=>setTimeout(resolve,25));
                     }
                     var editor=tinymce.get('fixture-editor');
-                    check(tinymce.majorVersion==='5'&&tinymce.minorVersion==='2.1','TinyMCE version changed');
+                    check(tinymce.majorVersion==='8'&&tinymce.minorVersion==='11.1','TinyMCE version changed');
                     editor.setContent('<p>日本語 ä fixture</p>');editor.fire('input');editor.fire('change');
                     check(Dewawi.isDirty,'Editor input did not mark dirty');
                     await new Promise(resolve=>setTimeout(resolve,1150));

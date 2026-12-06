@@ -1,0 +1,141 @@
+{
+  "version": "8.11.1",
+  "license": "GPL-2.0-or-later; GPLv3 chosen for the combined DEWAWI distribution",
+  "upstream_npm": {
+    "shasum": "e25d01456d3ac91478773dcc362f205399e036b1",
+    "tarball": "https://registry.npmjs.org/tinymce/-/tinymce-8.11.1.tgz",
+    "fileCount": 272,
+    "integrity": "sha512-R4OgKA0GPBNK9ct6jNamgjeexs8BV/MTdwJnO/+0KT9zNBQ2+HS+KjM6NWihge4TMuLd3YEBq+nlVOK5EK6gCA==",
+    "signatures": [
+      {
+        "sig": "MEUCIQDpSdM+4xVPRmPs5+78fP8BUgMDIH2VHGlz8igfAoeslgIgdVz7yHNHxKXE3R4ZWF+b/4m4ByA3rHSQw+ELliFFJq8=",
+        "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+      }
+    ],
+    "unpackedSize": 12996232
+  },
+  "npm_sha256": "3e640621d7561f1e93081fea662810651f24f8f9a053c5594b00d3350f6bd3a0",
+  "source_ref": {
+    "ref": "refs/tags/8.11.1",
+    "node_id": "MDM6UmVmNDY3NDcxOnJlZnMvdGFncy84LjExLjE=",
+    "url": "https://api.github.com/repos/tinymce/tinymce/git/refs/tags/8.11.1",
+    "object": {
+      "sha": "5bc197e230d8d626ef1f1ae559bf82a10e758e67",
+      "type": "commit",
+      "url": "https://api.github.com/repos/tinymce/tinymce/git/commits/5bc197e230d8d626ef1f1ae559bf82a10e758e67"
+    }
+  },
+  "source_download": {
+    "url": "https://api.github.com/repos/tinymce/tinymce/tarball/8.11.1",
+    "sha256": "38c688f4a5541e3c702a9a67435fc0d63d827c1ffe2a0c42644329ca0bc52036",
+    "bytes": 4113622
+  },
+  "language_pack": {
+    "url": "https://download.tiny.cloud/tinymce/community/languagepacks/8/langs.zip",
+    "sha256": "15783d74d983594bde538ff4256cfbd8de41a7e4eb04dfc7c5583ae8f9b8c1da",
+    "bytes": 468168,
+    "dompurify_url": "https://api.github.com/repos/cure53/DOMPurify/tarball/3.5.0",
+    "dompurify_sha256": "ebd331d2d567cb7c85f459c07d461c4945ac1d528339e7a0d6265f31faa6d4a6",
+    "dompurify_bytes": 485075
+  },
+  "files": [
+    {
+      "file": "library/TinyMCE/tinymce.min.js",
+      "sha256": "7749b2e651e6945869541dc1deb456ac91a74c6430ec8494cbe8f60a0fc8adc8",
+      "source_path": "package/tinymce.min.js"
+    },
+    {
+      "file": "library/TinyMCE/license.md",
+      "sha256": "b51d1c5ec53358d4d8745d1f6fcce764ce1bfaf82b254f6d501f42760678d4e0",
+      "source_path": "package/license.md"
+    },
+    {
+      "file": "library/TinyMCE/package.json",
+      "sha256": "769745009e81e095e9b50ecd2d59e9009f5720b8cfa4aaef2cd46d7d85bd3d0d",
+      "source_path": "package/package.json"
+    },
+    {
+      "file": "library/TinyMCE/themes/silver/theme.min.js",
+      "sha256": "4b8b90ba8a50bb90c1e821b87289c38cd006584a542589a71d395d7b107132e2",
+      "source_path": "package/themes/silver/theme.min.js"
+    },
+    {
+      "file": "library/TinyMCE/models/dom/model.min.js",
+      "sha256": "8fe7741081c46544bda9e7bc5c1e913e505fef9568ac612d0068fb5d0daed673",
+      "source_path": "package/models/dom/model.min.js"
+    },
+    {
+      "file": "library/TinyMCE/icons/default/icons.min.js",
+      "sha256": "8b3e1a9efb34d0416541dbb8bc282ca96325ca238af14b34b9084c72ec987f37",
+      "source_path": "package/icons/default/icons.min.js"
+    },
+    {
+      "file": "library/TinyMCE/plugins/lists/plugin.min.js",
+      "sha256": "8de4c83a76279de8a50833c6c0d8e2f55e057e33159a9b511994f7af8acbca97",
+      "source_path": "package/plugins/lists/plugin.min.js"
+    },
+    {
+      "file": "library/TinyMCE/plugins/link/plugin.min.js",
+      "sha256": "c70a100bfad19fe02cbcf2ce016cd858c606920fd2d9d30df58fe2d3b9c76437",
+      "source_path": "package/plugins/link/plugin.min.js"
+    },
+    {
+      "file": "library/TinyMCE/plugins/code/plugin.min.js",
+      "sha256": "13e06d6176536c9dd45ab17c68e6555c0df9f97eeb6851ce213d358b2db0c185",
+      "source_path": "package/plugins/code/plugin.min.js"
+    },
+    {
+      "file": "library/TinyMCE/skins/ui/oxide/skin.min.css",
+      "sha256": "3f6e1604c5c4fd78c908f1045a8c20d2e527244386b341871dce90a8627766cc",
+      "source_path": "package/skins/ui/oxide/skin.min.css"
+    },
+    {
+      "file": "library/TinyMCE/skins/ui/oxide/content.min.css",
+      "sha256": "eae99a867b594161b3974966772d04191abde5800111f8b69944f9ea72e9374c",
+      "source_path": "package/skins/ui/oxide/content.min.css"
+    },
+    {
+      "file": "library/TinyMCE/skins/ui/oxide/content.inline.min.css",
+      "sha256": "17de5083cf3b487d0eee1e9533af381d03ba6bb712f9d6643083dbe8fc869304",
+      "source_path": "package/skins/ui/oxide/content.inline.min.css"
+    },
+    {
+      "file": "library/TinyMCE/skins/content/default/content.min.css",
+      "sha256": "8fbc7f18efefe59b8b7d692d25e0c4283aa4100eaba292e1cdda0cd32e20fc88",
+      "source_path": "package/skins/content/default/content.min.css"
+    },
+    {
+      "file": "library/TinyMCE/langs/de.js",
+      "sha256": "b71ffc5c0c2f71f531276409f2b4bd7657332df9bcbb8d2f1d326f1807854e91",
+      "source_path": "langs/de.js"
+    }
+  ],
+  "selection": "Only active community lists/link/code, silver, dom model, default icons and oxide/default CSS. English is built into the core; German is the official Community language file. No premium or commercial-license addon. Vendor bytes unmodified.",
+  "integration": {
+    "archive": "library/TinyMCE/source/dewawi-editor-integration.tar.gz",
+    "sha256": "606cee1118952b258dce27005caad2946a3688498acbadd087fd28b69869ac93",
+    "files": [
+      {
+        "file": "LICENSE.txt",
+        "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+      },
+      {
+        "file": "application/views/helpers/TinyMCE.php",
+        "sha256": "e886ef0080c6e2da4039a4abea6b7eae552f5feb737992c4b26ea61dbf75514d"
+      },
+      {
+        "file": "js/editor.js",
+        "sha256": "47f73a51397c7a442825266f582bd32eb2284579b461751aa7814efbc9253447"
+      },
+      {
+        "file": "docs/editor-html-contract.md",
+        "sha256": "2d7432b4570c2e09e4cd71d1dcf0d74977af8d9849c1486f277bf4362f18d72e"
+      },
+      {
+        "file": "tools/editor-sources.py",
+        "sha256": "88387f3124eaab0b77a87b40cc30afe54d29aaa3937bbee9121fed77883e1bc3"
+      }
+    ],
+    "command": "python3 tools/editor-sources.py"
+  }
+}

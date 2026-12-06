@@ -1,0 +1,103 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="dewawi-csrf-token" content="fixture-token">
+<link rel="stylesheet" href="__PREFIX__/css/ui.css">
+<script>
+var baseUrl='__PREFIX__',language='__LOCALE__',module='sales',controller='invoice',action='edit',id=42,cookiePath=baseUrl;
+window.fixtureErrors=[];window.fixtureCalls=[];window.fixtureStored={};window.fixtureReply={status:200,value:{ok:true,saved:true}};
+addEventListener('error',function(e){fixtureErrors.push(e.error&&e.error.stack||e.message);});
+addEventListener('unhandledrejection',function(e){fixtureErrors.push(String(e.reason));});
+</script></head><body>
+<div id="content"><div id="messages"></div><div class="edit">
+<form><textarea class="editor" id="auto-one" name="header">&lt;P class='keep'&gt;Legacy &lt;b&gt;bytes&lt;/b&gt;&lt;/P&gt;</textarea><textarea class="editor" id="auto-two" name="footer">Footer</textarea></form>
+<form id="manual-form" method="post" action="__PREFIX__/_fixture/editor-post" target="post-sink" data-autosave="false"><textarea class="editor" id="manual" name="manual">&lt;p&gt;Explicit&lt;/p&gt;</textarea><button type="submit">Save</button></form>
+<form><textarea class="editor" id="locked" name="locked" readonly>Locked</textarea><textarea class="editor" id="disabled" name="disabled" disabled>Disabled</textarea></form>
+</div></div><iframe name="post-sink" id="post-sink" hidden></iframe>
+<!-- layout scripts -->
+<!-- editor helper -->
+<script>
+$(async function(){
+    var checks=0,errors=fixtureErrors;
+    function check(value,message){checks++;if(!value)errors.push(message);}
+    function pause(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+    async function until(test){var deadline=Date.now()+15000;while(!test()){if(Date.now()>deadline)throw Error('Editor condition timed out');await pause(25);}}
+    function change(editor,html){editor.focus();editor.setContent(html);editor.dispatch('input');}
+    function done(){window.fixtureResult={jquery:$.fn.jquery,checks:checks,errors:errors,migrate:[],requests:fixtureCalls.length,clipboard_method:'TinyMCE mceInsertClipboardContent',version:window.tinymce&&tinymce.majorVersion+'.'+tinymce.minorVersion,stored:fixtureStored,original:original};}
+    $.ajaxTransport('+*',function(options){if(!/\/sales\/invoice\/edit\/id\/42$/.test(options.url))return;return {send:function(headers,complete){var data=Object.fromEntries(new URLSearchParams(options.data));fixtureCalls.push({url:options.url,headers:headers,data:data});var reply=fixtureReply;if(reply.status===200&&reply.value&&reply.value.ok===true&&!reply.value.errors&&reply.value.saved!==false)Object.assign(fixtureStored,data);complete(reply.status,'Fixture',{text:JSON.stringify(reply.value)},'Content-Type: application/json');},abort:function(){}};});
+    var original=document.getElementById('auto-one').value;
+    try {
+        await until(()=>window.tinymce&&['auto-one','auto-two','manual','locked','disabled'].every(id=>tinymce.get(id)&&tinymce.get(id).initialized));
+        var editor=tinymce.get('auto-one'),second=tinymce.get('auto-two'),manual=tinymce.get('manual');
+        check(tinymce.majorVersion==='8'&&tinymce.minorVersion==='11.1','Exact TinyMCE version');
+        check(editor.options.get('license_key')==='gpl','GPL configuration');
+        check(editor.options.get('plugins').join(' ')==='lists link code','Community plugin scope');
+        check(editor.options.get('toolbar').includes('styles')&&!editor.options.get('toolbar').includes('styleselect'),'Supported styles toolbar name');
+        check(!editor.options.get('menubar')&&editor.options.get('height')===450,'Existing toolbar/layout scope');
+        check(editor.translate('Bold')===(language==='de-DE'?'Fett':'Bold'),'German/English language loading');
+        check(editor.ui.registry.getAll().buttons.bold&&editor.ui.registry.getAll().buttons.italic&&editor.ui.registry.getAll().buttons.code,'Required toolbar buttons');
+        check(!!editor.getContainer().querySelector('a[href$="/TinyMCE/source.html"]'),'Local source/license access');
+        await pause(1100);
+        check(fixtureCalls.length===0&&!Dewawi.isDirty,'Opening existing records must not save');
+        check(document.getElementById('auto-one').value===original,'Opening normalized stored bytes in textarea');
+        editor.save();check(document.getElementById('auto-one').value===original,'Untouched form serialization preserves stored bytes '+JSON.stringify({value:editor.targetElm.value,original:original,captured:editor._dewawiOriginal,edited:editor._dewawiEdited}));
+        check(contentCache[editor.id]===editor.getContent(),'Initial normalized comparison cache');
+        check(tinymce.get('locked').mode.isReadOnly()&&tinymce.get('disabled').mode.isReadOnly(),'Readonly and disabled initialize locked');
+        change(tinymce.get('locked'),'<p>Rejected readonly</p>');change(tinymce.get('disabled'),'<p>Rejected disabled</p>');
+        await pause(1100);check(fixtureCalls.length===0,'Locked fields attempted a write');
+        editor.setContent('<p></p>');editor.focus();editor.selection.select(editor.getBody(),true);editor.selection.collapse(true);
+        window.fixtureTyping=true;await new Promise(resolve=>{window.fixtureResume=resolve;});window.fixtureTyping=false;
+        check(editor.getContent().includes('Typed editor input'),'WebDriver keyboard input reached editor');
+        check(Dewawi.isDirty&&editor.isDirty()&&$('#auto-one').is('[data-autosave-unsaved]'),'Input is dirty before confirmed persistence');
+        await pause(1150);
+        check(fixtureCalls.length===1&&fixtureStored.header.includes('Typed editor input'),'One debounced real input save');
+        check(!editor.isDirty()&&!$('#auto-one').is('[data-autosave-unsaved]'),'Confirmed save clears editor dirty state');
+        check(fixtureCalls[0].headers['X-DEWAWI-CSRF']==='fixture-token','Editor uses central CSRF prefilter');
+        editor.selection.select(editor.getBody(),true);editor.execCommand('Bold');
+        check(/<(strong|b)>/.test(editor.getContent()),'Bold formatting retained');
+        editor.execCommand('Italic');editor.execCommand('JustifyCenter');editor.execCommand('FormatBlock',false,'h2');
+        check(/<h2/.test(editor.getContent())&&editor.getContent().includes('text-align: center'),'Heading and alignment');
+        await pause(1150);check(fixtureCalls.length===2,'Rapid formatting produced duplicate writes');
+        editor.execCommand('InsertUnorderedList');check(/<ul/.test(editor.getContent()),'Bulleted list');
+        editor.execCommand('InsertOrderedList');check(/<ol/.test(editor.getContent()),'Numbered list');
+        await pause(1150);
+        var beforeUndo=editor.getContent();editor.undoManager.undo();check(editor.getContent()!==beforeUndo,'Undo changes actual content');editor.undoManager.redo();check(editor.getContent()===beforeUndo,'Redo restores actual content');
+        await pause(1150);
+        editor.selection.select(editor.getBody(),true);editor.execCommand('mceInsertClipboardContent',false,{html:'<p><strong>Pasted content</strong></p>'});
+        check(editor.getContent().includes('Pasted content')&&/<strong>/.test(editor.getContent()),'Formatted clipboard paste');
+        await pause(1150);
+        editor.execCommand('mceCodeEditor');await until(()=>document.querySelector('.tox-dialog textarea'));
+        var source=document.querySelector('.tox-dialog textarea');source.value='<h2 style="color: #123456">Code ä 日本語</h2><p><a href="https://example.invalid/reference" title="Existing">Link</a><img src="'+baseUrl+'/library/Leaflet/images/marker-icon.png" alt="Existing image" width="25" height="41"></p>';
+        source.dispatchEvent(new Event('input',{bubbles:true}));Array.from(document.querySelectorAll('.tox-dialog button')).find(button=>button.textContent.trim()===editor.translate('Save')).click();
+        check(editor.getBody().textContent.includes('Code ä 日本語')&&editor.getContent().includes('https://example.invalid/reference'),'HTML source and links');
+        check(editor.getBody().querySelector('img').getAttribute('alt')==='Existing image','Existing local image retained');
+        check(editor.getContent().includes('color: #123456'),'Allowed styles retained');
+        await pause(1150);
+        var count=fixtureCalls.length;var baseline=contentCache[editor.id];
+        for(var reply of [null,{}, {ok:false}, {saved:false}, {ok:true,errors:{header:['Rejected']}}]){
+            fixtureReply={status:200,value:reply};change(editor,'<p>Unconfirmed '+checks+'</p>');await pause(1150);
+            check(contentCache[editor.id]===baseline&&Dewawi.isDirty&&editor.isDirty(),'Unconfirmed save changed cache or dirty state');
+            check($('#auto-one').is('[data-autosave-unsaved]')&&$('#auto-one').hasClass('is-invalid'),'Unconfirmed save lost field error');
+        }
+        fixtureReply={status:403,value:{ok:false,message:'MESSAGES_CSRF_FAILED'}};change(editor,'<p>Forbidden</p>');await pause(1150);check(contentCache[editor.id]===baseline&&editor.isDirty(),'CSRF/tenant denial marked saved');
+        var expired=0;Dewawi.handleSessionExpired=function(){expired++;};fixtureReply={status:401,value:{ok:false}};change(editor,'<p>Session expired</p>');await pause(1150);check(expired===1&&contentCache[editor.id]===baseline&&editor.isDirty(),'Session expiry marked saved');
+        fixtureReply={status:200,value:{ok:true,saved:true}};change(editor,'<p>Recovered</p>');await pause(1150);check(contentCache[editor.id]===editor.getContent()&&!editor.isDirty(),'Successful retry did not confirm cache');
+        count=fixtureCalls.length;change(editor,'<p>Fast one</p>');change(editor,'<p>Fast two</p>');change(editor,'<p>Fast final</p>');change(second,'<p>Independent footer</p>');await pause(1150);
+        check(fixtureCalls.length===count+2&&fixtureStored.header==='<p>Fast final</p>'&&fixtureStored.footer==='<p>Independent footer</p>','Independent editor timers or final value lost');
+        count=fixtureCalls.length;change(editor,'<p>Pending lock</p>');editor.targetElm.readOnly=true;await pause(1150);check(fixtureCalls.length===count&&editor.mode.isReadOnly(),'Lock did not cancel pending write');
+        editor.targetElm.readOnly=false;await until(()=>!editor.mode.isReadOnly());change(editor,'<p>Unlocked</p>');await pause(1150);check(fixtureStored.header==='<p>Unlocked</p>','Unlock did not restore editing');
+        count=fixtureCalls.length;change(manual,'<p>Explicit changed</p>');await pause(1150);check(fixtureCalls.length===count&&manual.targetElm.value==='<p>Explicit changed</p>','Explicit-save form autosaved or retained stale textarea');
+        check(manual.getContent()==='<p>Explicit changed</p>','Explicit editor body changed before submit '+manual.getContent());check(manual.getContent({save:true})==='<p>Explicit changed</p>','Save serialization changed editor content '+manual.getContent({save:true}));$('<input>',{type:'hidden',name:'submit_nonce',value:'current-post'}).appendTo('#manual-form');document.querySelector('#manual-form > button[type="submit"]').click();await until(()=>{var pre=document.getElementById('post-sink').contentDocument.querySelector('pre');return pre&&pre.textContent.includes('current-post');});
+        var posted=JSON.parse(document.getElementById('post-sink').contentDocument.querySelector('pre').textContent);check(posted.manual[0]==='<p>Explicit changed</p>'&&posted._csrf[0]==='fixture-token','Native form lost editor content or CSRF '+JSON.stringify(posted));
+        var manualCache=contentCache.manual;$('<input>',{type:'hidden',name:'_fixture_status',value:'403'}).appendTo('#manual-form');$('#manual-form [name=submit_nonce]').val('rejected-post');change(manual,'<p>Explicit rejected</p>');document.querySelector('#manual-form > button[type="submit"]').click();await until(()=>{var pre=document.getElementById('post-sink').contentDocument.querySelector('pre');return pre&&pre.textContent.includes('rejected-post');});
+        check(manual.isDirty()&&contentCache.manual===manualCache&&Dewawi.isDirty,'Rejected native form marked editor saved');check(manual.targetElm.value==='<p>Explicit rejected</p>','Rejected native form lost pending content');
+        var wrapper=$('<div><form><textarea class="editor" id="dynamic" name="dynamic">Dynamic original</textarea></form></div>').appendTo('.edit');await until(()=>tinymce.get('dynamic')&&tinymce.get('dynamic').initialized);
+        count=fixtureCalls.length;check(contentCache.dynamic==='<p>Dynamic original</p>','Dynamic initial content cache');change(tinymce.get('dynamic'),'<p>Removed pending</p>');wrapper.remove();await pause(1150);
+        check(!tinymce.get('dynamic')&&!Object.prototype.hasOwnProperty.call(contentCache,'dynamic')&&fixtureCalls.length===count,'Removed editor retained cache or wrote after removal');
+        wrapper=$('<form><textarea class="editor" id="dynamic" name="dynamic">Reopened</textarea></form>').appendTo('.edit');await until(()=>tinymce.get('dynamic')&&tinymce.get('dynamic').initialized);DewawiEditor.mount();DewawiEditor.mount();
+        check(tinymce.get().filter(e=>e.id==='dynamic').length===1,'Duplicate dynamic initialization');
+        change(tinymce.get('dynamic'),'<p>Reopened changed</p>');await pause(1150);check(fixtureStored.dynamic==='<p>Reopened changed</p>','Reinitialized editor failed to save');
+        check(performance.getEntriesByType('resource').filter(e=>/\/tinymce\.min\.js\?/.test(e.name)).length===1,'TinyMCE core loaded more than once');
+        check(tinymce.get().length===6,'Unexpected editor instance count');
+    }catch(error){errors.push(error.stack);}
+    done();
+});
+</script></body></html>

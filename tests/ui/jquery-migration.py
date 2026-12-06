@@ -21,6 +21,7 @@ parser.add_argument('--jquery', type=Path, required=True)
 parser.add_argument('--migrate', type=Path)
 parser.add_argument('--datepicker', type=Path)
 parser.add_argument('--editor', action='store_true')
+parser.add_argument('--editor-regression', action='store_true')
 parser.add_argument('--browser', choices=['chromium', 'firefox', 'webkit'], default='chromium')
 parser.add_argument('--driver', type=Path)
 parser.add_argument('--report', type=Path, required=True)
@@ -31,7 +32,7 @@ datepicker = args.datepicker.resolve().read_bytes() if args.datepicker else b''
 spec = importlib.util.spec_from_file_location('jquery_browser', ROOT/'tests/site/accessibility-http.py')
 browser = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(browser)
-template = Path(__file__).with_suffix('.html').read_text()
+template = (Path(__file__).with_name('editor-migration.html') if args.editor_regression else Path(__file__).with_suffix('.html')).read_text()
 editor_bootstrap = r'''
 set_include_path($argv[1] . '/library' . PATH_SEPARATOR . get_include_path());
 require_once 'Zend/Loader/Autoloader.php';
@@ -42,6 +43,7 @@ $view = new Zend_View();
 $view->getHelper('baseUrl')->setBaseUrl($argv[2]);
 $helper = new Zend_View_Helper_TinyMCE();
 $helper->setView($view);
+$helper->TinyMCE();
 $helper->TinyMCE();
 echo $view->headScript();
 '''
@@ -99,6 +101,10 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *values):
         pass
 
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
     def do_GET(self):
         path = self.path.split('?', 1)[0]
         if path.endswith(('/_fixture/core.js', '/_fixture/migrate.js', '/_fixture/datepicker.js')):
@@ -137,6 +143,18 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = self.path[4:]
         super().do_GET()
 
+    def do_POST(self):
+        import html
+        import urllib.parse
+        if not self.path.endswith('/_fixture/editor-post'):
+            self.send_error(404)
+            return
+        values = urllib.parse.parse_qs(self.rfile.read(int(self.headers['Content-Length'])).decode(), keep_blank_values=True)
+        self.send_response(int(values.get('_fixture_status', ['200'])[0]))
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.end_headers()
+        self.wfile.write(('<pre>'+html.escape(json.dumps(values))+'</pre>').encode())
+
 
 server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
 thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -149,15 +167,31 @@ try:
         for context in ['layout', 'plain']:
             for locale in ['de-DE', 'en-US']:
                 driver.navigate(f'http://127.0.0.1:{server.server_port}{prefix}/_fixture/{context}/{locale}')
-                driver.wait('return !!window.fixtureResult', timeout=20)
+                if args.editor_regression:
+                    driver.wait('return !!(window.fixtureResult || window.fixtureTyping)', timeout=25)
+                    if driver.execute('return !!window.fixtureTyping'):
+                        actions = []
+                        for char in 'Typed editor input':
+                            actions.extend([{'type': 'keyDown', 'value': char}, {'type': 'keyUp', 'value': char}])
+                        driver.command('POST', '/actions', {'actions': [{'type': 'key', 'id': 'editor-keyboard', 'actions': actions}]})
+                        driver.command('DELETE', '/actions')
+                        driver.execute('window.fixtureResume()')
+                driver.wait('return !!window.fixtureResult', timeout=120 if args.editor_regression else 20)
                 result = driver.execute('return window.fixtureResult')
                 result['core_includes'] = driver.execute(r'return [...document.scripts].filter(s=>/\/_fixture\/core\.js$/.test(s.src)).length')
                 assert result['core_includes'] == 1, result
                 resources = driver.execute('return performance.getEntriesByType("resource").map(e=>e.name)')
+                result['asset_resources'] = driver.execute('return performance.getEntriesByType("resource").filter(e=>/\\.(?:js|css)(?:\\?|$)/.test(e.name)).map(e=>({url:new URL(e.name).pathname,bytes:e.encodedBodySize,transfer:e.transferSize}))')
+                result['frame_asset_resources'] = driver.execute('return [...document.querySelectorAll("iframe")].flatMap(frame=>frame.contentWindow.performance.getEntriesByType("resource").filter(e=>/\\.(?:js|css)(?:\\?|$)/.test(e.name)).map(e=>({frame:frame.id,url:e.name,bytes:e.encodedBodySize,transfer:e.transferSize})))')
+                result['frame_network_urls'] = driver.execute('return [...document.querySelectorAll("iframe")].flatMap(frame=>frame.contentWindow.performance.getEntriesByType("resource").map(e=>e.name))')
                 assert not [url for url in resources if url.startswith(('http:', 'https:')) and not url.startswith(f'http://127.0.0.1:{server.server_port}/')], resources
+                assert all(row['url'].startswith(f'http://127.0.0.1:{server.server_port}/') for row in result['frame_asset_resources']), result['frame_asset_resources']
+                assert all(not url.startswith(('http:', 'https:')) or url.startswith(f'http://127.0.0.1:{server.server_port}/') for url in result['frame_network_urls']), result['frame_network_urls']
                 result.update(prefix=prefix, context=context, locale=locale, browser=args.browser, user_agent=driver.execute('return navigator.userAgent'))
                 results.append(result)
                 print(json.dumps(result), flush=True)
+                if args.editor_regression and result['errors']:
+                    raise AssertionError(result['errors'])
 finally:
     if driver:
         driver.close()

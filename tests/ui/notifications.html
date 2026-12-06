@@ -39,7 +39,7 @@ $.ajax = function(options) {
 <script src="__ROOT__/js/global.js"></script>
 <script src="__ROOT__/js/contacts.js"></script>
 <script>
-var editorSettings, tinymce = {init: function(settings) { editorSettings = settings; }, get: function() { return null; }};
+var editorSettings, fixtureEditors = {}, tinymce = {init: function(settings) { editorSettings = settings; var field = settings.target; fixtureEditors[field.id] = {targetElm:field, off:function(){}, remove:function(){delete fixtureEditors[field.id];}}; return Promise.resolve([]); }, get: function(id) { return id ? fixtureEditors[id] : Object.values(fixtureEditors); }};
 /* editor helper */
 </script>
 <script>
@@ -816,7 +816,12 @@ $(function() {
       $('#document-fixture-form').append('<textarea id="auto-editor" name="header" class="editor" style="display:none"></textarea>');
       var editorEvents = {}, editorValue = '<p>Original</p>', editorReadonly = false;
       var capturedEditor = {id: 'auto-editor', targetElm: $('#auto-editor')[0], mode: {isReadOnly: function() { return editorReadonly; }}, getContent: function() { return editorValue; }, on: function(name, callback) { editorEvents[name] = callback; }};
-      editorSettings.setup(capturedEditor); editorEvents.init();
+      capturedEditor.getElement = function() { return this.targetElm; };
+      capturedEditor.save = function() { this.targetElm.value = editorValue; };
+      capturedEditor.setDirty = function() {};
+      capturedEditor.getContainer = function() { return document.createElement('div'); };
+      capturedEditor.getBody = function() { return document.createElement('div'); };
+      DewawiEditor.mount(); editorSettings.setup(capturedEditor); editorEvents.init();
       calls = []; editorEvents['input change']();
       check(!calls.length && !$('#auto-editor').is('[data-autosave-unsaved]'), 'Unchanged editor created an unnecessary save');
       editorValue = '<p>Unsaved editor</p>'; editorEvents['input change'](); clearTimeout(capturedEditor._dewawiSaveTimer);

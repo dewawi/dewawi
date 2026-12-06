@@ -82,7 +82,7 @@ $view = new Zend_View();
 (new Zend_View_Helper_TinyMCE())->setView($view)->TinyMCE();
 echo $view->headScript();
 """, str(root)], check=True, capture_output=True, text=True)
-editor_script = '\n'.join(re.findall(r'<script[^>]*>(.*?)</script>', editor.stdout, re.S))
+editor_script = (root/'js/editor.js').read_text() + '\n' + '\n'.join(re.findall(r'<script[^>]*>(.*?)</script>', editor.stdout, re.S))
 html = Path(__file__).with_suffix('.html').read_text().replace('__ROOT__', root.as_uri())
 if args.plain:
     contact_script = '<script src="'+(root/'js/contacts.js').as_uri()+'"></script>'
