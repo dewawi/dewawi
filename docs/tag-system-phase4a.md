@@ -1,0 +1,217 @@
+# Tag-System Phase 4A – Integrität und kontrollierte Bereinigung
+
+Stand: 2026-12-06. Entwicklung für 1.1.9; der Anwendungscode bleibt auf **1.1.8**.
+
+## Umfang und Ausgangslage
+
+`/admin/internaltag` bietet getrennt für Kontakt- und Artikel-Tags einen aufklappbaren Bereich „Datenintegrität“ und eine explizite technische Bereinigung. Phase-2-Kataloge und Phase-3-Verwaltung bleiben die Grundlage. Kein neues Framework, keine Migration, kein zusätzlicher Index, keine Versionsänderung.
+
+Die vom Betreiber gelieferten produktiven Befunde für Mandant 100 wurden ausschließlich als Testmuster verwendet. Es gab keine Verbindung zur Datenbank `cloud`, keinen Produktionszugriff und keine produktive Bereinigung. Die dort berichteten 16.957 Kontakt-Zuordnungen und die Laufzeit von 116,466 Sekunden der allgemeinen UNION-Diagnose sind **Betreiberangaben**, keine hier erneut erhobenen Messungen. [Ursprünglicher Audit](tag-system-audit.md), [Phase 2](tag-system-phase2.md) und [Phase 3](tag-system-phase3.md) bleiben unverändert.
+
+## Diagnose und fachlicher Vertrag
+
+Die Diagnose liest aktive eigene Definitionen sowie aktive eigene Zuordnungen im **binär exakten** Kontext `contacts/contact` beziehungsweise `items/item`. Die jeweils zuständige Parenttabelle wird ausschließlich aus dieser festen Zuordnung bestimmt. Definitionen müssen zusätzlich Shop 0 haben. Es gibt keine UNION über verschiedene Parenttabellen und keine Parent-Materialisierung über alle Mandanten.
+
+Angezeigt werden Definitionen, verwendete/ungenutzte Tags, aktive Zuordnungszeilen, gültige eindeutige Tag-Parent-Paare, Leerzuordnungen, überzählige Dubletten, Zuordnungen zu nachweislich gelöschten eigenen Parents, fehlende/gelöschte Definitionen und fehlende Parents. Fremde Definitionen, fremde Parents und eingehende Referenzen mit abweichendem Mandanten/Modul/Controller werden separat gezählt. Die Rückrichtung umfasst auch eigene bereits gelöschte Definitionen. Unbekannte Löschzustände werden als ungeklärt ausgewiesen.
+
+Ein gültiges Paar verlangt eine aktive eigene Definition in genau diesem internen Katalog und einen aktiven eigenen Parent. Unterschiedliche Tag-IDs bleiben unterschiedliche Definitionen. Die Namensbewertung wird zusätzlich vorgenommen und ändert diese vorhandenen Beziehungen nicht.
+
+Namen verwenden tatsächlich `Tag::nameKey()` aus Phase 2: Normalisierung/Validierung, NFC und vollständiges Unicode Case Folding über mbstring, einschließlich der dortigen Längen-, Zeichen- und BMP-Grenzen. Die Tests unterscheiden `Cafe` von `Café` und erkennen NFC/NFD, `Straße`/`STRASSE` sowie `İ`/`i` mit kombinierendem Punkt. Eine Datenbankkollation ist dafür kein Ersatz. Ungültige Namen und Konfliktgruppen zeigen nur eigene IDs/Titel, mit vorhandener Umbenennung beziehungsweise Link zur gefilterten Liste für ein bewusstes Zusammenführen. Ungenutzte Definitionen führen zur bestehenden Liste `usage=unused`.
+
+Die Detailzähler dürfen sich überlappen. Sicherheitskonflikte und ungeklärte Referenzen werden nach Zuordnungs-ID zusammengefasst. Fremde Parentdaten und fremde Tag-Titel werden weder gelesen noch ausgegeben; Fremdbezüge erscheinen ausschließlich als Zähler.
+
+## Bereinigungsregeln
+
+Drei Checkboxen sind einzeln oder gemeinsam auswählbar:
+
+1. **Leerzuordnungen:** aktive eigene Zeilen mit `tagid=0` soft-löschen, sofern der Parent eindeutig eigen und aktiv oder nachweislich gelöscht ist.
+2. **Dubletten:** nur wiederholte gültige Paare desselben Tags und Parents im eigenen exakten Katalog. Erhalten bleibt die erste bestehende Zeile nach `ordering ASC, id ASC`. Die übrigen werden soft-gelöscht. Bereits gelöschte historische Zeilen nehmen nicht an der Auswahl teil. Vorschau: Anzahl erhaltener Paare und bis zu 20 Beispiele der erhaltenen IDs mit Reihenfolge.
+3. **Gelöschte Parents:** aktive eigene Zeilen zu einem vorhandenen eigenen Parent mit `deleted=1` soft-löschen. Weder Parent noch Definition verändern oder wiederherstellen.
+
+Die Ausführung bildet die Vereinigung der Kandidaten-IDs. Beispiel im Lasttest: 84 Leerzuordnungen + 5 Dubletten + 72 gelöschte Parents − 10 Überschneidungen = **151 tatsächlich geänderte Zeilen**. Das sind synthetische Testzahlen, keine erwarteten Produktionszahlen. Eine Dublette an einem gelöschten Parent gehört allein zur Parent-Kategorie, weil sie kein gültiges aktives Paar ist.
+
+**Konservative Konfliktgrenze:** Bereits ein Sicherheitskonflikt oder eine ungeklärte Referenz sperrt die gesamte technische Bereinigung dieses Katalogs. Keine Teilreparatur bei fremden, fehlenden oder gelöschten Definitionen, fehlenden/fremden Parents oder unbekannten Zuständen. Namen und ungenutzte Definitionen werden ausschließlich angezeigt und blockieren die klar bestimmte technische Bereinigung nicht. Shop-Tags und andere Kontexte bleiben außerhalb des Umfangs.
+
+## Rechte, Vorschau und Atomarität
+
+Wiederverwendet werden `Tag::canManage()/requireManagement()`, die bestehende aktive Eigentümerzeile als gemeinsame Sperre beider internen Kataloge, `Tag::transaction()` und der vorhandene Admin-Preview-/Apply-Controller. Ausschließlich Administratoren des tatsächlichen Katalogeigentümers dürfen Diagnose und Bereinigung ausführen. Parent-Child-Freigaben für Lesen/Zuordnen erweitern diese Verwaltungsberechtigung nicht.
+
+Die GET-Vorschau erzeugt keine Datenbankänderung. Der Server speichert den vollständigen Plan in der bestehenden Session, gebunden an Benutzer-ID, Mandant und Katalog: 15 Minuten Gültigkeit, höchstens 20 Einträge, zufälliges 24-Byte-Token. Der Browser bekommt keine Kandidaten-ID-Liste und keinen Fingerabdruck. Apply verlangt POST, CSRF und `confirm=1`; nur Token und Bestätigung werden als Nutzdaten akzeptiert. Bedingungen, Kontextüberschreibungen und frei übermittelte Zuordnungs-IDs bestimmen keine Ausführung.
+
+Unter Eigentümersperre werden Definitionen, Zuordnungen und Parentzustände erneut mit sperrenden Reads gelesen. Der inkrementelle SHA-256-Fingerabdruck umfasst konkrete Definitionen und alle gelesenen Zuordnungs-/Parentzustände, nicht nur Anzahlen. Auch ein Austausch bei gleichbleibender Anzahl oder eine veränderte Reihenfolge invalidiert die Vorschau. Ein zwischenzeitlich eingetretener Integritätskonflikt sperrt ebenfalls ohne Änderungen.
+
+Updates erfolgen in Blöcken von höchstens 500 eindeutigen IDs, erneut eingeschränkt auf Eigentümer, exakten Kontext und aktive Zeilen. Die betroffene Zeilenanzahl muss stimmen. Alle Blöcke liegen in derselben Transaktion. Ein erzwungener Fehler im zweiten Block rollt den ersten vollständig zurück. Kein physisches Löschen und keine Hintergrundbereinigung. Wiederholte Apply-Requests erhalten den bestehenden gespeicherten Erfolgsbeleg, ohne erneut zu schreiben; die vorhandene Session-Speicherung und ihre Request-Serialisierung bleiben Voraussetzung.
+
+## Geänderte Dateien
+
+- `application/models/DbTable/Tag.php`: Diagnose, Unicode-Konflikte, Kandidaten, Fingerabdruck, Erweiterung des bestehenden Preview-/Apply-Vertrags um `cleanup`.
+- `application/models/DbTable/Tagentity.php`: direkte katalogbezogene Joins, Gegenrichtungsprüfung und begrenzte Soft-Delete-Updates.
+- `application/modules/admin/controllers/InternaltagController.php`: Diagnose im Index, Kategorien in der Vorschau, Requestvalidierung.
+- `application/modules/admin/forms/Internaltag.php`, `application/modules/admin/views/scripts/internaltag/{index,_integrity}.phtml`: vorhandene Buttons/Dialoge, Diagnose und Checkboxen.
+- `js/internal-tags.js`, `css/ui.css`: bestehende jQuery-Dialogsteuerung und responsive Darstellung.
+- `languages/{de_DE,en_US}/default/{common,messages}.php`: Bezeichnungen und Meldungen.
+- `tests/tags/{bootstrap,http,worker,management-worker}.php`, `tests/tags/run.py`: bestehende isolierte Testumgebung um weitere synthetische Eigentümer und Workerparameter ergänzt; Standardlauf behält Phase 2/3 vollständig bei. `--integrity-only` ist ein gezielter zusätzlicher Testmodus.
+- `tests/tags/integrity.php`, `integrity.py`, `integrity-performance.php`: Integrität, HTTP, Parallelität, Chromium und Lastmessung.
+
+## Verifikation
+
+Ausschließlich temporäre lokale MariaDB-Instanzen mit Socket ohne Netzwerk, synthetische Daten und lokale HTTP-Testserver. Alle folgenden ausgeführten Prüfungen bestanden:
+
+| Aufruf / Bereich | Ergebnis |
+|---|---|
+| `python3 -B tests/tags/run.py` | Phase 2: 59 Kernprüfungen, 8 echte Rennen, HTTP und tatsächliche Picker/Bulk-Dialoge bei 390/1280 px. Phase 3: 93 Modellprüfungen, HTTP, 8 Admin-Rennen, 35.000-Kontakt-Lasttest und 4 Admin-Browserkombinationen. Zusätzlich 176 Phase-4A-Modellprüfungen, Cleanup-HTTP, 7 echte Rennen, Lasttest und 4 Cleanup-Browserkombinationen. |
+| `python3 -B tests/tags/run.py --integrity-only` (abschließend erweitert) | 59 Kern- und 176 Integritätsprüfungen; alle Cleanup-HTTP-/Parallel-/Browserprüfungen erneut bestanden. 35 Last-/SQL-Prüfungen einschließlich Abgleich der vier unten dokumentierten SELECTs für beide Kataloge. Expliziter Abbrechen-Button und Umbenennung eines ungültigen Namens direkt aus der Diagnose zusätzlich im Browser geprüft. |
+| `php tests/security/contact-tags.php`, `item-tags.php` | 74 / 80 Prüfungen. |
+| `php tests/security/contact-import-write.php`, `contact-export.php` | 22 / 89 Prüfungen. |
+| `php tests/security/admin-access.php`, `csrf.php` | 68 / 298 Prüfungen. |
+| `php tests/deletion/item-tags.php` | 119 Prüfungen. |
+| `python3 -B tests/deletion/database.py` | Isolierter Batch-Rollback/Parallelität, 294 Kaskaden-/Routenprüfungen, 27 Inquiry- und 22 Datei-Prüfungen, Datei-E2E bei 390/1280 px. |
+| `python3 -B tests/contacts/map.py` | 46 DB-, 22 HTTP-, zweimal 54 Chromium-Prüfungen für Root und `/erp`, beide Bildschirmbreiten; Lasttest mit 5.248 Kontakten bestanden. |
+| `php tests/site/slugs.php`, `search.php` | 71 / 168 Shop-/Website-Prüfungen. |
+| `php tests/ui/filter-buttons.php` | 165 / 2.547 / 3.142 Prüfungen. |
+| `python3 -B tests/security/email-suppression.py` | Alle 86 Sperrprüfungen sowie Chromium bei 320/1024 px bestanden. E-Mail-Implementierung und deren Tests vollständig unverändert. |
+| PHP-Lint, Python-Parse, `git diff --check` | Alle geänderten PHP-/PHTML-Dateien, Python-Testdateien und Diff geprüft. |
+
+Phase-4A umfasst pro Katalog den Einzelnachweis jeder Fehlerart und der Vereinigungsmenge, Erhalt nach Reihenfolge/ID, getrennte Definitionen trotz ähnlicher Namen, unveränderte gelöschte Historien/Parents/Definitionen/Shop-Kontexte, unbekannte Zustände, ausgehende und eingehende Kontext-/Mandantenfehler, fehlende/gelöschte Definitionen und Parents. Auch zusätzliche 501 Fehlerzeilen mit Triggerfehler im zweiten Updateblock werden atomar zurückgerollt. Das beabsichtigte SIGNAL/Fehlerlogging in Rollbacktests ist kein offener Testfehler.
+
+HTTP prüft CSRF, Bestätigung, injizierte Bedingungen/IDs/Kontexte, Eigentümer-/Child-/Katalogbindung, fehlende Adminrechte, gleiche Anzahlen bei ausgetauschten IDs, spätere Konflikte und gespeicherte Erfolgsbelege. Die sieben neuen echten MariaDB-Rennen sind Cleanup gegen Einzelzuordnung, Bulk, tatsächlichen Import, Merge und tatsächliche Parent-Löschung sowie Einzelzuordnung und Parent-Löschung vor einem bereits erstellten Cleanup-Plan. Der zweite Worker muss jeweils an der Eigentümersperre warten; alte Pläne werden danach verworfen.
+
+Chromium prüft beide Kataloge bei 390/1280 px: Diagnosezähler, einzelne und kombinierte Auswahl, tatsächliche eindeutige Mengen/Überschneidung, keine Preview-Schreibzugriffe, Escape und Abbrechen, Kategorienwechsel invalidiert Token, veraltete und fehlerhafte Antworten, doppelte Bestätigung, aktualisierte Diagnose, keine JS-Fehler und kein horizontaler Seitenüberlauf. Mobile Dialogvorschau visuell anhand Screenshot geprüft.
+
+Keine ausstehende fehlgeschlagene Regression. Nicht ausgeführt: MariaDB 10.5 und produktive Web-/Eigentümer-/Betriebsabnahme, siehe Grenzen und Checkliste.
+
+## Performance und Abfragepläne
+
+Der Lasttest ergänzt 35.000 eigene Kontakte, über 17.000 aktive Zuordnungen, mehrere Mandanten und getrennte Kataloge. Leerzuordnungen, Dubletten, gelöschte Parents, Überschneidungen, ungültige Namen, Unicode-Konflikte und historische Zeilen sind enthalten. Der vollständige Lauf enthält zusätzlich den bisherigen Phase-3-Bestand mit 35.000 Kontakten eines anderen Eigentümers.
+
+Diagnose und Vorschau verwenden jeweils drei SELECTs plus BEGIN/COMMIT, ohne N+1. Die vorhandene aggregierte Verwaltungsliste bleibt ein SELECT. Apply verwendet zusätzlich Eigentümersperren und die benötigten Updateblöcke. Die Paarzählung nutzt die sortierten Zuordnungen direkt; der Fingerabdruck wird zeilenweise gehasht, ohne einen zusätzlichen serialisierten Gesamtsnapshot.
+
+Die Messung zählt alle vom Zend-Profiler erfassten Abfragen einschließlich Transaktionsbefehlen. Speicher: PHP `memory_get_usage(true)`-Differenz und Prozessmaximum; letzteres umfasst auch vorherige Testschritte und ist keine isolierte Request-RSS-Messung. Sperrdauer: Beginn des ersten Eigentümer-Lock-SELECTs bis Ende COMMIT, einschließlich möglicher Wartezeit. Rohdaten des vollständigen Laufs: `/tmp/dewawi-tag-integrity-performance-full.json`, letzter gezielter Lauf: `/tmp/dewawi-tag-integrity-performance.json`; Bilder: `/tmp/dewawi-tag-integrity-{contacts,items}-{390,1280}.png`.
+
+Messung des vollständigen Laufs auf MariaDB 10.11.14: 35.000 zusätzlich erzeugte eigene Kontakte, **17.158 aktive eigene Zuordnungen**, 17.007 gültige Paare. Bereinigung: 151 Zeilen, gültige Paare/Verwendung/Definitionen unverändert. Ein lokaler Durchlauf, keine Hochrechnung auf Produktion.
+
+| Schritt | Laufzeit ms | Abfragen inkl. Transaktion | Speicher-Differenz MiB | bisheriges Prozessmaximum MiB |
+|---|---:|---:|---:|---:|
+| Vorhandene Verwaltungsliste | 55,01 | 1 | 0 | 6 |
+| Integritätsdiagnose | 233,66 | 5 | 32 | 38 |
+| Cleanup-Vorschau | 181,01 | 5 | 0 | 38 |
+| Cleanup-Apply | 302,23 | 10 | 0 | 38 |
+
+Gemessene Eigentümersperre: **301,98 ms**. Null zusätzliche Allokation bedeutet Wiederverwendung bereits reservierter PHP-Speicherblöcke, nicht speicherfreie Verarbeitung. Die Gegenprobe ohne großen Phase-3-Fremdmandantenbestand ergab 160,05 / 223,13 / 224,47 ms für Diagnose / Vorschau / Apply und ebenfalls 38 MiB Maximum. Der unveränderte Phase-3-Lasttest bestand mit 16.000 Zuordnungen: Liste 28,76 ms (1 Query), Merge-Vorschau 103,01 ms (4), Merge-Apply 546,55 ms (26).
+
+EXPLAIN aus dem vollständigen Lauf (Schätzwerte, nach Bereinigung; keine zusätzlichen Indizes):
+
+| Abfrage | Tabellenzugriffe / Schlüssel | Zusätze |
+|---|---|---|
+| Verwaltungsliste | `t`: index/PRIMARY, ca. 117; `e`: ref/filter über tagid/deleted, ca. 278 (50%); `p`: eq_ref/PRIMARY, 1 | Using where; rowid filter |
+| Eigene aktive Definitionen | `tag`: index/PRIMARY, ca. 117 | Using where |
+| Eigene Zuordnungen | `e`: ALL, ca. 41.232; `t` und `p`: jeweils eq_ref/PRIMARY, 1 | Using where; Using filesort |
+| Gegenrichtung | `e`: index/PRIMARY, ca. 41.232; `t`: eq_ref/PRIMARY, 1 | Using where |
+
+Im gezielten Lauf wählt die Gegenrichtung stattdessen `t`: ALL (ca. 52), danach `e`: ref/tagid (ca. 29), mit temporary/filesort. Das zeigt die Datenabhängigkeit der Pläne. Der teure allgemeine Parent-UNION entfällt, ein Zuordnungsscan wird jedoch ausdrücklich nicht ausgeschlossen.
+
+## Effizientere ausschließlich lesende SQL-Diagnose
+
+Diese SELECTs ersetzen die allgemeine UNION-Diagnose durch getrennte Katalogabfragen. Beispiel **Kontakte, Eigentümer 100**; den bestätigten Eigentümer explizit einsetzen. Für Artikel `contact` als Tabelle durch `item`, `contacts` durch `items` und den Controllerliteral `contact` durch `item` ersetzen. Keine `inventory`-Tabelle voraussetzen. Jede Abfrage bleibt separat lesend; ein konsistenter gemeinsamer Snapshot kann im Diagnosewerkzeug als lesende Transaktion ausgeführt werden. Keine Reparatur aus diesen Ergebnissen ableiten.
+
+Definitionen und tatsächliche Verwendung:
+
+```sql
+SELECT COUNT(*) AS definitions,
+       COALESCE(SUM(uses > 0), 0) AS used,
+       COALESCE(SUM(uses = 0), 0) AS unused
+FROM (
+    SELECT t.id,
+           COUNT(DISTINCT CASE WHEN e.clientid = t.clientid
+                 AND BINARY e.module = 'contacts' AND BINARY e.controller = 'contact'
+                 AND p.clientid = t.clientid AND p.deleted = 0 THEN p.id END) AS uses
+    FROM tag t
+    LEFT JOIN tagentity e ON e.tagid = t.id AND e.deleted = 0
+    LEFT JOIN contact p ON p.id = e.entityid
+    WHERE t.clientid = 100 AND BINARY t.module = 'contacts'
+      AND BINARY t.controller = 'contact' AND t.shopid = 0 AND t.deleted = 0
+    GROUP BY t.id
+) d;
+```
+
+Aktive eigene Zuordnungen, technische Kategorien und ausgehende Konflikte:
+
+```sql
+SELECT COUNT(*) AS active_assignments,
+       COALESCE(SUM(e.tagid = 0), 0) AS empty,
+       COALESCE(SUM(e.tagid <> 0 AND t.id IS NULL), 0) AS missing_definitions,
+       COALESCE(SUM(t.id IS NOT NULL AND t.deleted <> 0), 0) AS deleted_definitions,
+       COALESCE(SUM(p.id IS NULL), 0) AS missing_parents,
+       COALESCE(SUM(p.clientid = 100 AND p.deleted = 1), 0) AS deleted_parents,
+       COALESCE(SUM(t.id IS NOT NULL AND (t.clientid <> 100 OR t.shopid <> 0
+                 OR NOT(BINARY t.module <=> 'contacts')
+                 OR NOT(BINARY t.controller <=> 'contact'))), 0) AS foreign_definitions,
+       COALESCE(SUM(p.id IS NOT NULL AND p.clientid <> 100), 0) AS foreign_parents,
+       COUNT(DISTINCT CASE WHEN t.clientid = 100 AND t.shopid = 0 AND t.deleted = 0
+                 AND BINARY t.module = 'contacts' AND BINARY t.controller = 'contact'
+                 AND p.clientid = 100 AND p.deleted = 0
+                 THEN CONCAT(e.tagid, ':', e.entityid) END) AS valid_pairs
+FROM tagentity e
+LEFT JOIN tag t ON t.id = e.tagid
+LEFT JOIN contact p ON p.id = e.entityid
+WHERE e.clientid = 100 AND BINARY e.module = 'contacts'
+  AND BINARY e.controller = 'contact' AND e.deleted = 0;
+```
+
+Nur überzählige gültige Dubletten, ohne ähnliche Definitionen zusammenzufassen:
+
+```sql
+SELECT COALESCE(SUM(pair_rows - 1), 0) AS duplicates
+FROM (
+    SELECT COUNT(*) AS pair_rows
+    FROM tagentity e
+    JOIN tag t ON t.id = e.tagid AND t.clientid = 100 AND t.shopid = 0
+              AND BINARY t.module = 'contacts' AND BINARY t.controller = 'contact' AND t.deleted = 0
+    JOIN contact p ON p.id = e.entityid AND p.clientid = 100 AND p.deleted = 0
+    WHERE e.clientid = 100 AND BINARY e.module = 'contacts'
+      AND BINARY e.controller = 'contact' AND e.deleted = 0
+    GROUP BY e.tagid, e.entityid
+    HAVING COUNT(*) > 1
+) d;
+```
+
+Gegenrichtung, auch bei gelöschten eigenen Definitionen:
+
+```sql
+SELECT COUNT(*) AS inbound_conflicts
+FROM tag t
+JOIN tagentity e ON e.tagid = t.id AND e.deleted = 0
+WHERE t.clientid = 100 AND BINARY t.module = 'contacts'
+  AND BINARY t.controller = 'contact' AND t.shopid = 0
+  AND (e.clientid <> 100 OR NOT(BINARY e.module <=> 'contacts')
+       OR NOT(BINARY e.controller <=> 'contact'));
+```
+
+Die Kategorien überlappen; ihre Summen ergeben keine Bereinigungsmenge. Die UI berechnet diese aus eindeutigen IDs und prüft zusätzlich unbekannte Zustände. Unicode-Namenskonflikte müssen weiterhin durch den PHP-Vertrag geprüft werden. `GROUP BY title` unter `utf8_general_ci` liefert keinen solchen Nachweis. Die SQL-Alternative ist keine Bereinigungsanweisung.
+
+## MariaDB-Kompatibilität und Grenzen
+
+Tatsächlich verfügbar ist MariaDB **10.11.14**. Es gibt lokal weder Docker/Podman noch eine separate 10.5-Binary. Keine bestehende Installation wurde aktualisiert oder umkonfiguriert. Die neue Logik verwendet gewöhnliche SELECT/JOIN/GROUP BY/UPDATE, Transaktionen und `FOR UPDATE`, keine versionsspezifischen neuen SQL-Funktionen. Dennoch besteht **kein ausgeführter MariaDB-10.5.29-Nachweis** für SQL, Pläne, Sperren, Parallelität, Rollback oder Performance. Die 10.11-Ergebnisse ersetzen diese Abnahme nicht.
+
+Die Diagnose materialisiert den eigenen Katalogzustand zur exakten Fingerabdruckprüfung; Aufwand und Speicher wachsen mit dessen Zuordnungsmenge. Es gibt keine materialisierte Vereinigung aller Parenttabellen. Die vorhandenen Einzelindizes erlauben dennoch je nach Datenverteilung einen Scan der Zuordnungstabelle und Filesort; der Betrieb mit sehr vielen Mandanten muss separat gemessen werden. Sperrende Reads können dabei mehr Zeilen sperren als die reine Änderungsmenge. Es wurde kein zusätzlicher Index eingeführt. Bereinigung benutzt dieselbe Eigentümersperre wie bisher und blockiert während ihrer Transaktion auch konkurrierende Änderungen am anderen internen Katalog desselben Eigentümers.
+
+## Betreibercheckliste vor einer separat autorisierten Produktionseinführung
+
+- [ ] **Tatsächliche PHP-Weblaufzeit** des VHosts/Pools feststellen, nicht nur CLI: PHP-Version, `extension_loaded('intl')`, `class_exists('Normalizer')`, `extension_loaded('mbstring')`, `defined('MB_CASE_FOLD')`, `memory_limit` und wirksame Session-Konfiguration in einer kontrollierten temporären Diagnose prüfen; Diagnose anschließend entfernen. Weblaufzeit wurde hier nicht produktiv bestätigt.
+- [ ] Für `client`, `tag`, `tagentity`, `contact` und `item` InnoDB sowie vorhandene Spalten/Indizes bestätigen. Kein eigenmächtiges DDL.
+- [ ] Den Katalogeigentümer aus der tatsächlich freigeschalteten Modulzuordnung bestimmen; dessen aktive Zeile `client.id=<owner>, deleted=0` lesend bestätigen. Produktive Eigentümerzeile bisher nicht abschließend bestätigt.
+- [ ] Schreibbare, langlebige Session-Speicherung und deren Request-Serialisierung mit mehreren Tabs sowie Wiederholung bestätigen. Benutzer-/Mandantenwechsel müssen Tokens abgrenzen.
+- [ ] Auf einer **isolierten MariaDB-10.5.29-Umgebung** die vollständige Tag-Suite mit entsprechend bereitgestellter Testbinary ausführen, inklusive Plänen, Last, Parallelität und Rollback. Die vorhandene Laufzeit nicht eigenmächtig ersetzen. Bis dahin bleibt die 10.5-Abnahme offen.
+- [ ] Aktuelle Datensicherung und tatsächlich erprobte Wiederherstellung sicherstellen; Entwicklungsnachweise sind kein Nachweis produktiver Wiederherstellbarkeit.
+- [ ] Nur lesend beide internen Kataloge diagnostizieren; eigene Werte dokumentieren, Sicherheits-/Referenzkonflikte separat untersuchen. Keine Produktionszahlen oder Kollationskonflikte als automatisch sichere Löschmenge übernehmen.
+- [ ] Oberfläche mit berechtigtem Eigentümer-Admin manuell abnehmen: Namen/ungenutzt-Links, Kategorieauswahl, eindeutige Mengen, Erhalt-Reihenfolge, Abbruch, veraltete Vorschau, Bestätigung; unberechtigten Admin/Child ausschließen.
+- [ ] Erst nach gesonderter betrieblicher Freigabe gezielt Fehlerarten auswählen, aktuelle Vorschau prüfen und kontrolliert bestätigen. Anschließend Diagnose und gültige Verwendung vergleichen; keine Shop-Tags einbeziehen.
+
+Keine Migration oder manuelle SQL-Bereinigung erforderlich oder ausgeführt. Keine automatische Fortsetzung mit Produktion oder Mehrfachfiltern.
+
+## Lokale Commits
+
+- `f193b1bc` – `add internal tag integrity cleanup`: Modelle, vorhandene Admin-Verwaltung, Dialog, Übersetzungen und Darstellung.
+- Nachgelagerter Test-/Berichtscommit mit Message `verify and document tag integrity cleanup`: Testfixtures, Regressionen, Lastmessung, SQL-Abgleich und dieser Bericht. Sein eigener Hash wird im Abschluss genannt und ist über `git log -1 --format='%h %s' -- docs/tag-system-phase4a.md` feststellbar.
+
+Arbeitsstand zu Beginn sauber, keine fremden Änderungen aufgenommen. Vor beiden Commits Status, relevante Diffs und Staged Diff geprüft; explizite Pfadlisten verwendet. Kein Push, Merge, Tag oder Deployment.

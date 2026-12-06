@@ -6,8 +6,8 @@ if (preg_match('~^/(?:js|css|library/jQuery)/~', $path)) {
 	if (!$file || !str_starts_with($file,$root.'/') || !preg_match('/\.(js|css)$/',$file,$match)) { http_response_code(404); exit; }
 	header('Content-Type: '.($match[1]==='js'?'application/javascript':'text/css')); readfile($file); exit;
 }
-$tenant = (int)($_GET['tenant'] ?? 1);
-if (!in_array($tenant,[1,2,3],true)) $tenant=1;
+$tenant = (int)($_SERVER['HTTP_X_TAG_TEST_TENANT'] ?? $_GET['tenant'] ?? 1);
+if (!in_array($tenant,[1,2,3,100,101,200],true)) $tenant=1;
 tagActor($tenant,!empty($_GET['denied']));
 if (!empty($_GET['admin']) || ($_SERVER['HTTP_X_TAG_TEST_ADMIN'] ?? '') === '1') { $user=Zend_Registry::get('User'); $user['admin']=1; Zend_Registry::set('User',$user); }
 if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();

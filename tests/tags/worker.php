@@ -1,5 +1,6 @@
 <?php
 require __DIR__.'/bootstrap.php';
+if (getenv('DEWAWI_TAG_WORKER_TENANT')) tagActor((int)getenv('DEWAWI_TAG_WORKER_TENANT'));
 [$script,$mode,$parentId,$value,$hold] = $argv + [4=>''];
 $parentId = (int)$parentId;
 $module = str_starts_with($mode,'item-') ? 'items' : 'contacts';
@@ -20,7 +21,7 @@ class TagWorkerContact extends Contacts_ContactController {
 	use TagWorkerHold;
 	public function init() { $this->_user=Zend_Registry::get('User'); $this->_flashMessenger=$this->_helper->FlashMessenger; }
 	public function importExisting(int $id,int $tagId) {
-		return $this->executeContactImport(['errors'=>[], 'counts'=>['error'=>0], 'items'=>[['status'=>'update','existingId'=>$id,'contactid'=>'','contactData'=>['name1'=>'Imported synthetic'], 'addressData'=>[], 'phones'=>[],'emails'=>[],'internets'=>[]]]],$tagId,1);
+		return $this->executeContactImport(['errors'=>[], 'counts'=>['error'=>0], 'items'=>[['status'=>'update','existingId'=>$id,'contactid'=>'','contactData'=>['name1'=>'Imported synthetic'], 'addressData'=>[], 'phones'=>[],'emails'=>[],'internets'=>[]]]],$tagId,(int)Zend_Registry::get('Client')['modules']['contacts']);
 	}
 }
 class TagWorkerItem extends Items_ItemController {

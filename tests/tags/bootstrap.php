@@ -32,9 +32,9 @@ Zend_Registry::set('DEEC_Translate', $translate);
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 Zend_Registry::set('Config', ['timezone' => 'Europe/Berlin']);
 function tagActor(int $tenant = 1, bool $denied = false): void {
-	$owner = $tenant === 2 ? 1 : $tenant;
+	$owner = $tenant === 2 ? 1 : ($tenant === 101 ? 100 : $tenant);
 	Zend_Registry::set('User', ['id' => $denied ? 4 : $tenant, 'name' => 'Tag fixture', 'email' => 'fixture@example.invalid', 'clientid' => $tenant, 'admin' => 0]);
-	Zend_Registry::set('Client', ['id' => $owner, 'parentid' => $tenant === 2 ? 1 : 0, 'modules' => ['contacts' => $owner, 'items' => $owner], 'country' => 'DE']);
+	Zend_Registry::set('Client', ['id' => $owner, 'parentid' => $owner !== $tenant ? $owner : 0, 'modules' => ['contacts' => $owner, 'items' => $owner], 'country' => 'DE']);
 	Zend_Auth::getInstance()->getStorage()->write((object)['id' => $denied ? 4 : $tenant, 'clientid' => $tenant]);
 }
 function tagRequest(string $module, string $controller = 'tag', string $action = 'add'): Zend_Controller_Request_Http {
