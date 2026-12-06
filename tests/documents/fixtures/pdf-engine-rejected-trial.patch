@@ -1,0 +1,341 @@
+diff --git a/application/modules/items/views/scripts/item/pdf.phtml b/application/modules/items/views/scripts/item/pdf.phtml
+index 8f38e4d0..e4188bee 100644
+--- a/application/modules/items/views/scripts/item/pdf.phtml
++++ b/application/modules/items/views/scripts/item/pdf.phtml
+@@ -77,7 +77,7 @@ if(isset($this->template) && $this->template['filename'] && file_exists(BASE_PAT
+ 		$pdf->Image($logo, 145, 10, 50, 0, '', $website);
+ 	}
+ 
+-	$pdf->SetFont('freesansb', 'B', 20);
++	$pdf->SetFont('freesans', 'B', 20);
+ 	$pdf->MultiCell(0, 0, $title, 0, 'C', false, 1, 15, 50);
+ 	$pdf->MultiCell(90, 4, '', array('B' => array('width' => 1, 'color' => array(20, 64, 96))), 'C', false, 1, 60);
+ 
+@@ -91,9 +91,9 @@ if(isset($this->template) && $this->template['filename'] && file_exists(BASE_PAT
+ 
+ 	//HEADER
+ 	$x = $pdf->GetX()+5;
+-	$pdf->SetFont('freesansb', 'B', 10);
++	$pdf->SetFont('freesans', 'B', 10);
+ 	$pdf->MultiCell(0, 0, mb_strtoupper($this->translate('ITEMS_DATA_SHEET'), 'UTF-8'), 0, 'L', false, 1, $x, 20);
+-	$pdf->SetFont('freesansb', 'B', 15);
++	$pdf->SetFont('freesans', 'B', 15);
+ 	$pdf->MultiCell(0, 0, $this->translate('ITEMS_TECHNICAL_DATA'), 0, 'L', false, 1, $x);
+ 	$pdf->MultiCell(70, 4, '', array('B' => array('width' => 1, 'color' => array(20, 64, 96))), 'L', false, 1, $x);
+ 	$pdf->ln(4);
+@@ -114,13 +114,13 @@ if(isset($this->template) && $this->template['filename'] && file_exists(BASE_PAT
+ 	if(count($this->attributesByGroup)) {
+ 		$pdf->setCellPaddings(1, 0, 0, 0);
+ 
+-		$pdf->SetFont('freesansb', 'B', 8);
++		$pdf->SetFont('freesans', 'B', 8);
+ 
+ 		$i = 1;
+ 		foreach($this->attributesByGroup as $attributesByGroup) {
+ 			if($pdf->getY() > 245) $pdf->AddPage();
+ 			$pdf->setCellPaddings(0, 3, 0, 2);
+-			$pdf->SetFont('freesansb', 'B', 12);
++			$pdf->SetFont('freesans', 'B', 12);
+ 			$pdf->SetTextColor(20, 64, 96);
+ 			$pdf->MultiCell(0, 0, $attributesByGroup['title'], 0, 'L', false, 1, 20);
+ 			$pdf->SetTextColor(0, 0, 0);
+diff --git a/application/modules/items/views/scripts/itemlist/pdf.phtml b/application/modules/items/views/scripts/itemlist/pdf.phtml
+index e168a0f6..4be7ea46 100644
+--- a/application/modules/items/views/scripts/itemlist/pdf.phtml
++++ b/application/modules/items/views/scripts/itemlist/pdf.phtml
+@@ -85,10 +85,10 @@ if(isset($this->template) && $this->template['filename'] && file_exists(BASE_PAT
+ 	}
+ 
+ 	//Title
+-	$pdf->SetFont('freesansb', 'B', 14);
++	$pdf->SetFont('freesans', 'B', 14);
+ 	$pdf->MultiCell(110, 0, $itemlist['title'], 0, 'C', false, 1, 50, 100);
+ 	if($itemlist['subtitle']) {
+-		$pdf->SetFont('freesansb', 'B', 10);
++		$pdf->SetFont('freesans', 'B', 10);
+ 		$pdf->MultiCell(110, 0, $itemlist['subtitle'], 0, 'C', false, 0, 50);
+ 		$pdf->MultiCell(110, 4, '', array('B' => array('width' => 1, 'color' => array(20, 64, 96))), 'C', false, 1, 50);
+ 	}
+@@ -127,7 +127,7 @@ if(isset($this->template) && $this->template['filename'] && file_exists(BASE_PAT
+ 			} else {
+ 				$i = 1;
+ 				$pdf->setCellPaddings(0, 3, 0, 2);
+-				$pdf->SetFont('freesansb', 'B', 12);
++				$pdf->SetFont('freesans', 'B', 12);
+ 				$pdf->MultiCell(0, 0, $categories[$catid]['title'], 0, 'L', false, 1, 20);
+ 				$pdf->SetFont('freesans', '', 9);
+ 				if($categories[$catid]['description']) {
+@@ -177,10 +177,10 @@ if(isset($this->template) && $this->template['filename'] && file_exists(BASE_PAT
+ 
+ 		//Title
+ 		if(($i > 1) && $itemlist['title']) {
+-			$pdf->SetFont('freesansb', 'B', 14);
++			$pdf->SetFont('freesans', 'B', 14);
+ 			$pdf->MultiCell(0, 0, $itemlist['title'], 0, 'L', false, 1, 20, 10);
+ 			if($itemlist['subtitle']) {
+-				$pdf->SetFont('freesansb', 'B', 10);
++				$pdf->SetFont('freesans', 'B', 10);
+ 				$pdf->MultiCell(0, 0, $itemlist['subtitle'], 0, 'L', false, 0, 20);
+ 				$pdf->MultiCell(70, 4, '', array('B' => array('width' => 1, 'color' => array(20, 64, 96))), 'L', false, 1, 20);
+ 				//$pdf->ln(4);
+@@ -252,7 +252,7 @@ function getSubList($childs, $categories, $pdf, $pathUploads, $items, $attribute
+ 			$pdf->AddPage();
+ 		}
+ 		$pdf->setCellPaddings(0, 3, 0, 2);
+-		$pdf->SetFont('freesansb', 'B', 16);
++		$pdf->SetFont('freesans', 'B', 16);
+ 		$pdf->MultiCell(0, 0, $categories[$child]['title'], 0, 'L', false, 1, 20);
+ 		if($categories[$child]['image'] && file_exists($pathUploads.$categories[$child]['image'])) {
+ 			$image = $pathUploads.$categories[$child]['image'];
+@@ -431,7 +431,7 @@ function getSubList($childs, $categories, $pdf, $pathUploads, $items, $attribute
+ 
+ function itemsHeader($pdf, $rows) {
+ 	//ITEMS HEADER
+-	$pdf->SetFont('freesansb', 'B', 8);
++	$pdf->SetFont('freesans', 'B', 8);
+ 	$pdf->setCellPaddings(2, 1, 0, 1);
+ 	$p = 1;
+ 	$c = count($rows);
+diff --git a/library/DEEC/Pdf.php b/library/DEEC/Pdf.php
+index 37ce04d9..a3a74b43 100644
+--- a/library/DEEC/Pdf.php
++++ b/library/DEEC/Pdf.php
+@@ -13,7 +13,7 @@ class DEEC_Pdf
+ 		if ($this->page <= 1 || empty($this->document)) return;
+ 
+ 		// Top title
+-		$this->SetFont('freesansb', 'B', 11);
++		$this->SetFont('freesans', 'B', 11);
+ 		$this->SetXY(15, 12);
+ 		$this->Cell(120, 6, mb_strtoupper($this->document['title'] ?? 'ANGEBOT', 'UTF-8'), 0, 1, 'L', false, '', 1);
+ 
+@@ -750,13 +750,15 @@ class DEEC_Pdf
+ 		if (!empty($payload['meta']['createOriginal']) && $file['exists']) throw new RuntimeException('Original PDF path is already occupied');
+ 
+ 		if (!empty($payload['meta']['overwrite'])) {
+-			$pdf->Output($file['path'], 'F');
++			$bytes = $pdf->Output($file['path'], 'S');
++			if (file_put_contents($file['path'], $bytes, LOCK_EX) !== strlen($bytes)) throw new RuntimeException('PDF draft write failed');
+ 		} elseif (!$file['exists']) {
+ 			$tempFile = tempnam(dirname($file['path']), '.pdf-');
+ 			if ($tempFile === false) throw new RuntimeException('Could not create temporary PDF file');
+ 
+ 			try {
+-				$pdf->Output($tempFile, 'F');
++				$bytes = $pdf->Output($tempFile, 'S');
++				if (file_put_contents($tempFile, $bytes, LOCK_EX) !== strlen($bytes)) throw new RuntimeException('PDF staging write failed');
+ 				self::assertCompletePdfFile($tempFile);
+ 				$this->publishPdfFile($tempFile, $file, $payload, 'render');
+ 			} finally {
+@@ -924,7 +926,7 @@ class DEEC_Pdf
+ 		// Optional shipping address block
+ 		if (!empty($document['shippingname1']) || !empty($document['shippingstreet']) || !empty($document['shippingcity'])) {
+ 			$pdf->ln(2);
+-			$pdf->SetFont('freesansb', 'B', 9);
++			$pdf->SetFont('freesans', 'B', 9);
+ 			$pdf->MultiCell(55, 5, $this->translate('DOCUMENTS_SHIPPING_ADDRESS') . ':', 0, 'L', false, 1, 130);
+ 
+ 			$pdf->SetFont('freesans', '', 9);
+@@ -961,7 +963,7 @@ class DEEC_Pdf
+ 
+ 		// Title
+ 		$pdf->SetXY($x, 25);
+-		$pdf->SetFont('freesansb', 'B', 15);
++		$pdf->SetFont('freesans', 'B', 15);
+ 		$pdf->MultiCell(100, 0, mb_strtoupper($this->translate(mb_strtoupper($controller)), 'UTF-8'), 0, 'L', false, 1);
+ 
+ 		// Letterhead
+@@ -1004,7 +1006,7 @@ class DEEC_Pdf
+ 			$info = $this->translate('DOCUMENTS_QUOTE_ID_%s_FROM_%s');
+ 			$info = sprintf($info, $document['quoteid'], $document['quotedate']);
+ 
+-			$pdf->SetFont('freesansb', 'B', 9);
++			$pdf->SetFont('freesans', 'B', 9);
+ 			$pdf->MultiCell(175, 0, $info, 0, 'L', false, 1, $x);
+ 			$pdf->ln(2);
+ 		}
+@@ -1014,14 +1016,14 @@ class DEEC_Pdf
+ 			$info = $this->translate('DOCUMENTS_SALES_ORDER_ID_%s_FROM_%s');
+ 			$info = sprintf($info, $document['salesorderid'], $document['salesorderdate']);
+ 
+-			$pdf->SetFont('freesansb', 'B', 9);
++			$pdf->SetFont('freesans', 'B', 9);
+ 			$pdf->MultiCell(175, 0, $info, 0, 'L', false, 1, $x);
+ 			$pdf->ln(2);
+ 		}
+ 
+ 		// Header
+ 		if (!empty($document['header'])) {
+-			$pdf->SetFont('freesansb', '', 8);
++			$pdf->SetFont('freesans', 'B', 8);
+ 			$pdf->MultiCell(175, 0, $document['header'], 0, 'L', false, 1, $x, '', true, 0, true);
+ 			$pdf->ln(2);
+ 		}
+@@ -1070,7 +1072,7 @@ class DEEC_Pdf
+ 
+ 		// Headline
+ 		$x = $pdf->GetX()+5;
+-		$pdf->SetFont('freesansb', 'B', 15);
++		$pdf->SetFont('freesans', 'B', 15);
+ 		$pdf->MultiCell(0, 0, mb_strtoupper($this->translate(mb_strtoupper($controller)), 'UTF-8'), 0, 'L', false, 1, $x, 20);
+ 		$pdf->ln(22);
+ 
+@@ -1180,7 +1182,7 @@ class DEEC_Pdf
+ 		}
+ 
+ 		$pdf->AddPage();
+-		$pdf->SetFont('freesansb', 'B', 15);
++		$pdf->SetFont('freesans', 'B', 15);
+ 
+ 		$title = trim((string)($first->title ?? ''));
+ 		if (!empty($first->sku)) {
+@@ -1304,7 +1306,7 @@ class DEEC_Pdf
+ 		}
+ 
+ 		$pdf->setCellPaddings(1, 0, 0, 0);
+-		$pdf->SetFont('freesansb', 'B', 8);
++		$pdf->SetFont('freesans', 'B', 8);
+ 
+ 		$this->positionsHeader($pdf, $settings);
+ 
+@@ -1405,13 +1407,13 @@ class DEEC_Pdf
+ 	private function renderPositionSetTitle(TCPDF $pdf, int $setId, array $set, array $settings): void
+ 	{
+ 		$title = $setId === 0 ? $this->translate('DOCUMENTS_UNGROUPED') : ($set['title'] !== '' ? $set['title'] : $this->translate('DOCUMENTS_POSITION_SET'));
+-		$pdf->SetFont('freesansb', 'B', 10);
++		$pdf->SetFont('freesans', 'B', 10);
+ 		$height = $pdf->getStringHeight(180, $title) + 3;
+ 		// Keep the heading with the beginning of its first position, even for long groups.
+ 		if ($pdf->GetY() + $height + 18 > $pdf->getPageHeight() - $pdf->getBreakMargin()) {
+ 			$pdf->AddPage();
+ 			$this->positionsHeader($pdf, $settings);
+-			$pdf->SetFont('freesansb', 'B', 10);
++			$pdf->SetFont('freesans', 'B', 10);
+ 		}
+ 		$pdf->MultiCell(180, 0, $title, 0, 'L', false, 1, 15);
+ 		$pdf->ln(2);
+@@ -1431,7 +1433,7 @@ class DEEC_Pdf
+ 	private function renderPositionSetSummary(TCPDF $pdf, array $sets): void
+ 	{
+ 		if (count(array_filter(array_keys($sets))) < 2) return;
+-		$pdf->SetFont('freesansb', 'B', 10);
++		$pdf->SetFont('freesans', 'B', 10);
+ 		if ($pdf->GetY() + 20 > $pdf->getPageHeight() - $pdf->getBreakMargin()) $pdf->AddPage();
+ 		$pdf->MultiCell(180, 0, $this->translate('DOCUMENTS_GROUP_SUMMARY'), 0, 'L', false, 1, 15);
+ 		foreach ($sets as $setId => $set) {
+@@ -1480,7 +1482,7 @@ class DEEC_Pdf
+ 					if (strpos($value, '|') !== false) {
+ 						$listItems = array_filter(array_map('trim', explode('|', $value)));
+ 
+-						$pdf->SetFont('freesansb', 'B', 9);
++						$pdf->SetFont('freesans', 'B', 9);
+ 						$pdf->MultiCell($width, 4, $title.':', 0, 'L', false, 1, $xLeft, '', true, 0);
+ 
+ 						$pdf->SetFont('freesans', '', 9);
+@@ -1529,7 +1531,7 @@ class DEEC_Pdf
+ 		}
+ 
+ 		$pdf->SetY($pdf->GetY() + 2);
+-		$pdf->SetFont('freesansb', 'B', 9);
++		$pdf->SetFont('freesans', 'B', 9);
+ 		$pdf->MultiCell($width, 4, $this->translate('DOCUMENTS_OPTION_INCLUDED') . ':', 0, 'L', false, 1, $xLeft, '', true, 0);
+ 
+ 		foreach ($optionSets[$positionId] as $set) {
+@@ -1736,10 +1738,10 @@ class DEEC_Pdf
+ 				$pdf->AddPage();
+ 				$pdf->ln(4);
+ 
+-				$pdf->SetFont('freesansb', 'B', 11);
++				$pdf->SetFont('freesans', 'B', 11);
+ 				$pdf->MultiCell(108, 0, $title, 0, 'L', false, 1, '', '', true, 0);
+ 
+-				$pdf->SetFont('freesansb', '', 9);
++				$pdf->SetFont('freesans', 'B', 9);
+ 				$pdf->MultiCell(
+ 					108,
+ 					0,
+@@ -1764,7 +1766,7 @@ class DEEC_Pdf
+ 	{
+ 		$pdf->setPage(1);
+ 		$pdf->SetY($yStart);
+-		$pdf->SetFont('freesansb', 'B', 12);
++		$pdf->SetFont('freesans', 'B', 12);
+ 		$pdf->MultiCell(100, 0, $this->translate('DOCUMENTS_TOC_TITLE'), 0, 'L', false, 1, 20, '', true, 0);
+ 		$pdf->SetFont('freesans', '', 10);
+ 		foreach(['product' => 'DOCUMENTS_TOC_PRODUCT_DESCRIPTION', 'offer' => 'DOCUMENTS_TOC_SALES_OFFER', 'terms' => 'DOCUMENTS_TOC_TERMS', 'options' => 'DOCUMENTS_TOC_OPTIONS', 'images' => 'DOCUMENTS_TOC_IMAGES'] as $section => $label) {
+@@ -1891,12 +1893,12 @@ class DEEC_Pdf
+ 
+ 		$pdf->ln(12);
+ 
+-		$pdf->SetFont('freesansb', 'B', 11);
++		$pdf->SetFont('freesans', 'B', 11);
+ 		$pdf->MultiCell(90, 0, $this->translate('DOCUMENTS_RESPONSIBLE_TITLE'), 0, 'L', false, 1, 20);
+ 
+ 		$pdf->ln(2);
+ 
+-		$pdf->SetFont('freesansb', 'B', 10);
++		$pdf->SetFont('freesans', 'B', 10);
+ 		$pdf->MultiCell(90, 0, $name, 0, 'L', false, 1, 20);
+ 
+ 		if ($position !== '') {
+@@ -2030,6 +2032,12 @@ class DEEC_Pdf
+ 		$titleFontSize = $isChild ? 8.5 : 9;
+ 
+ 		$pdf->SetFont('freesans', '', $fontSize);
++		if ($y + $pdf->getCellHeight($pdf->getFontSize()) + 2 > $pdf->getPageHeight() - $pdf->getBreakMargin()) {
++			$pdf->AddPage();
++			$this->positionsHeader($pdf, $settings);
++			$x = $pdf->GetX(); $y = $pdf->GetY();
++			$pdf->SetFont('freesans', '', $fontSize);
++		}
+ 
+ 		if ($hasImage) {
+ 			$pdf->Image($imageFile, $descX, $y + 2, $imageWidth, $imageHeight, '', '', 'N');
+@@ -2057,7 +2065,7 @@ class DEEC_Pdf
+ 			}
+ 
+ 			if ($title !== '') {
+-				$pdf->SetFont('freesansb', 'B', $titleFontSize);
++				$pdf->SetFont('freesans', 'B', $titleFontSize);
+ 				$pdf->MultiCell($textWidth, 0, $title, 0, 'L', false, 1, $textX, $currentY, true, 0);
+ 				$currentY = $pdf->GetY();
+ 			}
+@@ -2084,7 +2092,7 @@ class DEEC_Pdf
+ 			}
+ 
+ 			if ($title !== '') {
+-				$pdf->SetFont('freesansb', 'B', $titleFontSize);
++				$pdf->SetFont('freesans', 'B', $titleFontSize);
+ 				$pdf->MultiCell($textWidth, 0, $title, 0, 'L', false, 1, $textX, $currentY, true, 0);
+ 				$currentY = $pdf->GetY();
+ 			}
+@@ -2127,7 +2135,7 @@ class DEEC_Pdf
+ 		$total = $document['total'] ?? '';
+ 
+ 		$pdf->ln(4);
+-		$pdf->SetFont('freesansb', 'B', 9);
++		$pdf->SetFont('freesans', 'B', 9);
+ 		$pdf->setCellPaddings(3, 1, 3, 1);
+ 		$pdf->MultiCell(45, 0, $this->translate('DOCUMENTS_SUBTOTAL'), 'LT', 'L', false, 0 ,$x);
+ 		$pdf->MultiCell(30, 0, $subtotal, 'TR', 'R', false, 1);
+@@ -2177,17 +2185,17 @@ class DEEC_Pdf
+ 		$pdf->SetFont('freesans', '', 8);
+ 
+ 		$pdf->Write(0, $this->translate('DOCUMENTS_' . mb_strtoupper($controller) . '_ID').' ');
+-		$pdf->SetFont('freesansb', 'B', 8);
++		$pdf->SetFont('freesans', 'B', 8);
+ 		$pdf->Write(0, ($documentId ?: ' - - - - - ').'   ');
+ 
+ 		$pdf->SetFont('freesans', '', 8);
+ 		$pdf->Write(0, $this->translate('DOCUMENTS_' . mb_strtoupper($controller) . '_DATE').' ');
+-		$pdf->SetFont('freesansb', 'B', 8);
++		$pdf->SetFont('freesans', 'B', 8);
+ 		$pdf->Write(0, ($documentDate ?: ' - - - - - ').'   ');
+ 
+ 		$pdf->SetFont('freesans', '', 8);
+ 		$pdf->Write(0, $this->translate('DOCUMENTS_CUSTOMER_ID').' ');
+-		$pdf->SetFont('freesansb', 'B', 8);
++		$pdf->SetFont('freesans', 'B', 8);
+ 		$pdf->Write(0, ($document['contactid'] ?? ''));
+ 
+ 		$pdf->MultiCell(0, 5, ' ', 'B', 'L', false, 1, '', $pdf->getY(), true, 0);

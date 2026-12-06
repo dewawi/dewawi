@@ -19,6 +19,7 @@ spl_autoload_register(static function(string $class) use ($root): void {
 foreach (['Calculate', 'Currency', 'PriceRule'] as $name) require_once $root . '/application/controllers/helpers/' . $name . '.php';
 require_once $root . '/library/Tcpdf/config/tcpdf_config.php'; require_once $root . '/library/Tcpdf/tcpdf.php';
 $baseline = ($argv[2] ?? '') === 'baseline';
+$engineReview = ($argv[2] ?? '') === 'engine-review';
 if ($baseline) {
 	$process = proc_open(['git', '-C', $root, 'show', 'f8ab912a:library/DEEC/Pdf.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 	$source = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
@@ -41,6 +42,7 @@ class VisualProjectPdf extends DEEC_Pdf
 		$this->useDocumentLanguage($payload['document'], $payload['meta']['module']);
 		$pdf = (new ReflectionMethod(DEEC_Pdf::class, 'initPdf'))->invoke($this, 'Synthetic project', $payload['document'], $payload['template']);
 		$this->renderPayload($pdf, $payload);
+		if (!empty($payload['reviewMark'])) $this->markCopy($pdf, $payload['reviewMark']);
 		return $pdf->Output('', 'S');
 	}
 }
@@ -75,13 +77,27 @@ imagefill($image, 0, 0, $white); imagefilledrectangle($image, 80, 110, 805, 350,
 foreach ([220, 445, 670] as $x) { imageellipse($image, $x, 200, 120, 120, $blue); imageline($image, $x - 45, 160, $x + 45, 240, $blue); imageline($image, $x - 45, 240, $x + 45, 160, $blue); }
 imagestring($image, 5, 260, 35, 'SYNTHETIC 450 kW CHILLER', $blue); imagestring($image, 4, 270, 380, 'Illustration for regression testing', $blue); imagepng($image, $imageDir . '/plant.png'); imagedestroy($image);
 $manifest = ['checks' => 0, 'variants' => []];
-foreach (['de_DE', 'en_US'] as $locale) foreach ([['sales', 'quote', true, true], ['sales', 'quote', false, true], ['sales', 'salesorder', true, true], ['sales', 'invoice', true, true], ['sales', 'deliveryorder', true, false], ['purchases', 'purchaseorder', true, true], ['processes', 'process', true, true]] as [$module, $type, $grouped, $prices]) {
+$variants = [['sales', 'quote', true, true], ['sales', 'quote', false, true], ['sales', 'salesorder', true, true], ['sales', 'invoice', true, true], ['sales', 'deliveryorder', true, false], ['purchases', 'purchaseorder', true, true], ['processes', 'process', true, true]];
+if ($engineReview) $variants = array_merge($variants, [
+	['sales', 'creditnote', true, true], ['sales', 'reminder', true, true], ['purchases', 'quoterequest', true, false],
+	['sales', 'invoice', true, true, 'USD', 8], ['sales', 'quote', true, true, 'CHF', 8],
+	['sales', 'invoice', false, true, 'EUR', 8, true],
+	['sales', 'quote', false, true, 'EUR', 7, false, 'DOCUMENTS_RECONSTRUCTED_MARK'],
+	['sales', 'invoice', false, true, 'EUR', 8, true, 'DOCUMENTS_DRAFT_MARK'],
+]);
+foreach (['de_DE', 'en_US'] as $locale) foreach ($variants as $variant) {
+	[$module, $type, $grouped, $prices] = $variant;
+	$currencyCode = $variant[4] ?? 'EUR'; $clientId = $variant[5] ?? 7; $compact = $variant[6] ?? false; $mark = $variant[7] ?? '';
 	if ($baseline && ($type !== 'quote' || $grouped)) continue;
-	Zend_Registry::set('Zend_Locale', new Zend_Locale($locale)); Zend_Registry::set('Zend_Currency', new Zend_Currency('EUR', $locale));
-	$de = $locale === 'de_DE'; $raw = projectPositions($locale, $grouped); $rows = new Zend_Db_Table_Rowset(['data' => $raw]);
+	Zend_Registry::set('Zend_Locale', new Zend_Locale($locale)); Zend_Registry::set('Zend_Currency', new Zend_Currency($currencyCode, $locale));
+	$de = $locale === 'de_DE'; $raw = projectPositions($locale, $grouped);
+	if ($compact) $raw = array_slice($raw, 0, 1);
+	foreach ($raw as &$position) $position['currency'] = $currencyCode;
+	unset($position);
+	$rows = new Zend_Db_Table_Rowset(['data' => $raw]);
 	$document = [
 		'id' => 9001,
-		'clientid' => 7,
+		'clientid' => $clientId,
 		'contactid' => 900001,
 		$type . 'id' => 9001,
 		$type . 'date' => '2026-11-23',
@@ -90,7 +106,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ([['sales', 'quote', true, true]
 		'subject' => $de ? 'Kälteversorgung für eine synthetische Produktionshalle' : 'Cooling plant for a synthetic production facility',
 		'reference' => 'SYN-PROJECT-2026-01',
 		'language' => $locale,
-		'currency' => 'EUR',
+		'currency' => $currencyCode,
 		'taxfree' => 0,
 		'responsible' => 'Synthetic project team',
 		'billingname1' => 'SYNTHETIC PROJECT CUSTOMER',
@@ -101,7 +117,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ([['sales', 'quote', true, true]
 		'header' => $de ? 'Projektangebot zur technischen Prüfung. Sämtliche Daten sind synthetisch.' : 'Project proposal for technical review. All data are synthetic.',
 		'footer' => $de ? '<b>Verkaufsbedingungen</b><br>Zahlung: 30 % nach Beauftragung, 60 % vor Lieferung, 10 % nach Inbetriebnahme.<br>Lieferzeit: 12 Wochen nach technischer Freigabe. Gewährleistung: 24 Monate.' : '<b>Terms of sale</b><br>Payment: 30% on order, 60% before delivery, 10% after commissioning.<br>Delivery: 12 weeks after technical approval. Warranty: 24 months.'
 	];
-	$calculation = $calculate->calculate($document, $rows, $module, $type, 7, $locale); $currency = Zend_Controller_Action_HelperBroker::getStaticHelper('Currency')->getCurrency('EUR', 'USE_SYMBOL', $locale);
+	$calculation = $calculate->calculate($document, $rows, $module, $type, $clientId, $locale); $currency = Zend_Controller_Action_HelperBroker::getStaticHelper('Currency')->getCurrency($currencyCode, 'USE_SYMBOL', $locale);
 	foreach (['subtotal', 'total'] as $key) $document[$key] = $calculation['locale'][$key]; $document['taxes'] = $calculation['locale']['taxes']['total']; $document['taxgroups'] = array_diff_key($calculation['locale']['taxes'], ['total' => true]);
 	foreach ($rows as $position) { $id = $position->id; $position->price = $calculation['locale'][$id]['price']; $position->total = $calculation['locale'][$id]['total']; $position->quantity = Zend_Locale_Format::toNumber($position->quantity, ['locale' => $locale, 'precision' => $id === 40 ? 4 : 0]); }
 	$titles = $de ? ['Ohne Gruppe', 'Titel 01 – Kälteanlagen', 'Titel 02 – Hydraulische Installation', 'Titel 03 – Montage und Inbetriebnahme'] : ['Ungrouped', 'Title 01 – Refrigeration plant', 'Title 02 – Hydraulic installation', 'Title 03 – Installation and commissioning'];
@@ -112,7 +128,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ([['sales', 'quote', true, true]
 	$cover = $type === 'quote';
 	$payload = [
 		'meta' => ['module' => $module, 'controller' => $type],
-		'clientId' => 7,
+		'clientId' => $clientId,
 		'document' => $document,
 		'contact' => ['id' => 1],
 		'template' => ['company' => 'SYNTHETIC ENGINEERING GmbH · Example Street 1 · Berlin', 'intro' => $de ? 'Vielen Dank für Ihre Anfrage. Wir bieten die nachstehenden Anlagen und Leistungen an.' : 'Thank you for your enquiry. We offer the following plant and services.'],
@@ -125,8 +141,21 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ([['sales', 'quote', true, true]
 		'extra' => ['items' => [42 => ['shopdescription' => $de ? '<h2>Kälteversorgung Projekt FROST 450</h2><p>Modulare, luftgekühlte Anlage mit zwei unabhängigen Kältekreisen, drehzahlgeregelten Ventilatoren und integrierter Regelung. Die hydraulische Einbindung erfolgt über einen gemeinsamen Verteiler.</p>' : '<h2>Project FROST 450 cooling plant</h2><p>Modular air-cooled system with two independent circuits, variable-speed fans and integrated controls. Hydraulic integration uses a shared distribution manifold.</p>']], 'media' => [42 => [['url' => 'plant.png', 'title' => $de ? 'Synthetische Anlagenillustration' : 'Synthetic plant illustration']]], 'footers' => [['column' => 1, 'width' => 95, 'text' => 'SYNTHETIC ENGINEERING · Project FROST 450'], ['column' => 2, 'width' => 95, 'text' => 'Synthetic test data · No commercial document']]]
 	];
 	$name = $locale . '-' . $type . '-' . ($grouped ? 'grouped' : 'ungrouped') . ($prices ? '' : '-no-prices');
+	if ($engineReview) {
+		$name .= '-'.$currencyCode.'-tenant'.$clientId.($compact ? '-compact' : '').($mark ? '-'.$mark : '');
+		$tenantImageDir = $output.'/media/'.($clientId === 7 ? '7/0/7' : '8/0/8').'/images';
+		if (!is_dir($tenantImageDir)) mkdir($tenantImageDir, 0700, true);
+		if ($clientId !== 7) copy($imageDir.'/plant.png', $tenantImageDir.'/plant.png');
+		$logoDir = $output.'/files/images'; if (!is_dir($logoDir)) mkdir($logoDir, 0700, true);
+		copy($imageDir.'/plant.png', $logoDir.'/review-logo-'.$clientId.'.png');
+		$payload['template']['logo'] = 'review-logo-'.$clientId.'.png';
+		$payload['template']['company'] = 'SYNTHETIC TENANT '.$clientId.' · Example Street 1 · Berlin';
+		$payload['reviewMark'] = $mark;
+		$payload['document']['header'] = '<h2 style="color: #123456">Synthetic HTML ä Ω – €</h2><p><strong>Bold</strong> <em>Italic</em> <a href="https://example.invalid/">Reference</a></p>';
+		if ($compact) $payload['settings']['showAttributes'] = $payload['settings']['showImages'] = false;
+	}
 	file_put_contents($output . '/' . $name . '.pdf', (new VisualProjectPdf())->render($payload));
-	$manifest['variants'][] = ['name' => $name, 'locale' => $locale, 'type' => $type, 'prices' => $prices, 'grouped' => $grouped, 'groups' => $sets, 'document_totals' => array_intersect_key($document, array_flip(['subtotal', 'taxes', 'total'])), 'calculation' => $calculation['row'], 'positions' => $raw];
+	$manifest['variants'][] = ['name' => $name, 'locale' => $locale, 'type' => $type, 'prices' => $prices, 'grouped' => $grouped, 'currency' => $currencyCode, 'clientid' => $clientId, 'mark' => $mark, 'compact' => $compact, 'groups' => $sets, 'document_totals' => array_intersect_key($document, array_flip(['subtotal', 'taxes', 'total'])), 'calculation' => $calculation['row'], 'positions' => $raw];
 }
 file_put_contents($output . '/manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION) . "\n");
 echo 'PASS: ' . $manifest['checks'] . ' Calculate reconciliations; ' . count($manifest['variants']) . " synthetic project PDFs written to $output\n";
