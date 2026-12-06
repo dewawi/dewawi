@@ -8,6 +8,8 @@ Weiterer Nachtrag vom 05.12.2026: Die administrative Ressourcenbereinigung und d
 
 Nachtrag vom 06.12.2026: ERP, Plain/Popups und beide Manager verwenden nun jQuery **4.1.0** ohne Migrate; Manager-UI ist **1.14.2**. Öffentliche Site und Shop bleiben auf jQuery 3.7.1 / Bootstrap 4.6.2. Der aktuelle Versions-, Kompatibilitäts-, Test- und Nacharbeitsstand steht im [Phase-3-Abschluss](#phase-3-abschluss-am-06122026). Alle vorherigen Abschnitte bleiben historische Befunde.
 
+Weiterer Nachtrag vom 06.12.2026: Die drei technischen Restfehler aus Phase 3 sind in Phase 4A behoben; nachgewiesen ungenutzte Komponenten einschließlich Datejs sind entfernt, Leaflet wird bedarfsabhängig geladen und der Manager-Headerfehler ohne Ausgabepufferung ist korrigiert. Maßgeblich ist der [Phase-4A-Abschluss](#phase-4a-abschluss-am-06122026). Die folgenden älteren Befunde und Ergebnisse bleiben als historische Nachweise erhalten.
+
 ## Ergebnis
 
 DEWAWI kann als modularer Monolith schrittweise modernisiert werden. Die eigenen Formular-, Listen-, Beleg-, Berechtigungs- und Shopkomponenten sind dafür bereits eine brauchbare Grundlage. Ein Wechsel zu React oder einem neuen PHP-Framework wäre derzeit deutlich umfangreicher als die belegten Probleme erfordern.
@@ -649,3 +651,89 @@ Die Implementierungs- und Bereinigungscommits sind im maschinenlesbaren Abschnit
 Für eine spätere, separat vom Betreiber ausgeführte Übernahme: Backend, Layouts, lokale Assets, Themebilder und angepasste Scripts atomar bereitstellen; Caches erneuern und sämtliche ERP-Tabs, Plain-/Manager-Popups und Iframes neu öffnen. Auf dem Ziel-Web-SAPI Erweiterungen, Uploadlimits, Schreibrechte und die vorhandene Ausgabepufferung prüfen. Staging-Prüfung von DE/EN, Root-/Unterverzeichnis, echten Mandantenrollen, Datei-/Medienauswahl und den konkreten Browsern des Betriebs durchführen. Alte IE-/Altbrowserunterstützung wird durch die aktuellen jQuery-/UI-Versionen nicht zugesichert.
 
 **Keine SQL-Migration und keine manuelle Datenkorrektur für Phase 3.** Bestehende M1/M2G-Historie und freigegebene Anwendungsversion bleiben unverändert. Die genannten Parser-, SMTP- und Testmock-Aufgaben benötigen getrennte Nacharbeit; eine verbindliche globale CSP bleibt separat. Keine nächste Modernisierungsphase begonnen. **Kein Push, Tag, Deployment oder produktiver Eingriff.**
+
+## Phase 4A Abschluss am 06.12.2026
+
+Ausgangsstand war der saubere lokale Commit `eaa8bd221497c2a71088639c4b54771c292b20aa`; `origin/master` zeigte auf `f723c2426cd7641237bae35bdb0b4e0c9e4eae7b`. Fremde lokale Änderungen lagen nicht vor. Diese Phase ist eine lokale Implementierung mit isolierten Regressionen, keine Produktivfreigabe. Anwendung **1.1.8**, SQL-Schema, historische Upgrade-Datei und M1/M2G bleiben unverändert. Sämtliche früheren Auditabschnitte und Evidence-Schlüssel bleiben erhalten; neue Nachweise stehen in `phase4a` der [Evidence-Datei](architecture-audit-evidence.json).
+
+### Fehlerursachen, Verträge und betroffene Dateien
+
+- **Dezimalzahlen:** Der alte Parser ignorierte bei gleichzeitigem Punkt und Komma das Locale und entfernte zusätzlich beliebige Zeichen. `1,234.5678` mit `en_US` ergab dadurch `1.2346`. `DEEC_Filter` prüft nun erst die vollständige lokale Grammatik: DE `1.234,5678` und EN `1,234.5678` ergeben beide **1234.5678**. Gruppierung muss aus Dreiergruppen bestehen; unterstützte Leerzeichen sind ASCII, NBSP und schmales NBSP. Ungültige Mischformen werden abgewiesen. Vorhandene Präzision, Rundung und Nullbehandlung bleiben erhalten.
+- **Aufrufstellen:** PHP-Zahlen und native HTML-Zahlenfelder sind kanonisch; Strings ohne Locale oder mit `locale => false` sind ungruppierte Punktdezimalzahlen. Das Filtermodul übernimmt keine UI-Sprache. Lokalisierte Textfelder erhalten in `DEEC_Form` ihr ausdrückliches beziehungsweise registriertes Formular-Locale. `DEEC_Display` erhält kanonische Werte für native Zahlenfelder auch bei AJAX. Ein explizites Locale entscheidet mehrdeutige Strings: DE `1.234` = 1234, EN/kanonisch = 1.234. Vollständige Formulare und Teil-Saves verwenden dasselbe Schema. Der [Dezimalvertrag mit Verbraucherübersicht](decimal-input-contract.md) unterscheidet Form-/Auto-Save-/Beleg-/Positionspfade von CSV, Excel, technischen Daten, API-/Integrationswerten und öffentlichen Formularen. Bestehende Importparser und der zusätzliche Positionsparser in `Zend_Locale_Format` wurden nicht ersetzt.
+- **Historische Daten:** Die reine Quellcodeanalyse grenzt eine mögliche frühere Betroffenheit auf tatsächliche Schreibvorgänge mit lokalisierten englischen Strings und beiden Trennzeichen im fehlerhaften Filter ein. Gemeinsame Formularschreiber können Artikel-/Preisregel-, Lager-/Buchungs- und Prozessbeträge betreffen. Daraus folgen weder eine Aussage zu konkreten Datensätzen noch eine pauschale Betroffenheit aller Belegpositionen. Keine Kundendaten gesucht, keine Beträge umgerechnet und keine historischen Belege neu berechnet.
+- **SMTP:** PHPMailer konnte rohe, ungültige Diagnosebytes bis in JSON und Historienpersistenz weiterreichen. `DEEC_Email` normalisiert Transport- und Ausnahmefehler zentral: gültiges UTF-8 bleibt erhalten, ungültige Sequenzen werden deterministisch durch U+FFFD ersetzt. Bekannte SMTP-Zugangsdaten einschließlich Base64-/SASL-PLAIN-Darstellung werden vor Rückgabe/Logging redigiert. Debugausgaben gehen über denselben normalisierten Logger; ausgehender Nachrichteninhalt wird verborgen. PHPMailer-Distribution, Versandstatus, Werbesperren, Kontextprüfungen und Wiederholungsverhalten bleiben unverändert. Kein Retry wurde hinzugefügt.
+- **Kontaktimport:** Der In-Memory-Mock in `tests/security/contact-import-write.php` kannte den vorhandenen mandantengebundenen Geocoding-Lock und Adresszugriff nicht. Er bildet jetzt die konkreten SQL-/Transaktionsverträge ab und verweigert weiterhin unbekannte Abfragen. Zusätzliche Tests prüfen fremde Kontakt-/Adressmandanten, Geocoding-Invalidierung und vollständigen Rollback bei simuliertem Schreibfehler. Kein nachgewiesener Import-Anwendungsfehler und keine Lockerung der Freigaben. Die zusätzliche Geocoding-CLI-Fixture lädt jetzt ihr zuvor undefiniertes Strukturschema.
+- **Ausgabepufferung:** `MediaController` übergab den bereits gestarteten Stream an die Legacy-Manager, behielt jedoch die gesendeten Header im ZF-Response. ZF versuchte sie nach Upload-JSON/Download erneut zu senden. Nach dem ersten Versand werden jetzt ausschließlich diese Header-Warteschlangen geleert. Ohne globale Konfigurationsänderung funktionieren Uploads und große Downloads mit **`output_buffering=0` und 4096**. Die lokale Dialogpufferung zur Script-Injektion bleibt unverändert. Weitere Streaming-Aufrufer wurden gelesen; die E-Mail-Anhangsroute beendet ihren Stream bereits mit `exit`.
+
+Produktivcode betrifft `library/DEEC/{Filter,Form,Display,Email}.php`, `application/controllers/MediaController.php`, beide administrativen Layouts, `js/contacts-map.js` und `js/settings.js`. Regressionen betreffen numerische Form-/Display-/Save-Service-Grenzen, SMTP, Kontaktimport/Geocoding, Manager, Karten, Kalender, Shopfixture und Browser. Alle hinzugefügten, geänderten und entfernten Pfade stehen mit Git-Status im Evidence-Abschnitt `phase4a.changed_files`; die vollständige Entfernungsliste ist separat versioniert.
+
+### Bereinigung und bewusst beibehaltene Komponenten
+
+**797 Dateien mit insgesamt 6.313.823 Bytes** wurden entfernt. Die [vollständige Dateiliste](phase4a-removed-files.tsv) enthält für jede Datei Ausgangspfad, Bytezahl und SHA256; alle Einträge wurden gegen `eaa8bd22` verifiziert.
+
+| Entfernter Bestand | Dateien | Ausgangsversion / Grund |
+| --- | ---: | --- |
+| `library/CKEditor/` | 350 | CKEditor 4.4.3; keine aktiven lokalen Verbraucher |
+| `library/elFinder/` | 65 | Gebündelter 2.x-Nightly-Snapshot; einzige verbliebene Integration war der ungenutzte Settings-Zweig |
+| `library/miniCSS/` | 1 | Unbenutzte CSS-Datei; genaue Releaseversion nicht belegt |
+| `library/Datejs/` | 2 | 1.0 Alpha-1; keine tatsächlich verwendeten Datejs-APIs, native Datumsregressionen erfolgreich |
+| `js/trash.js` | 1 | Nicht eingebunden; aktuelle zentrale Löscharchitektur bleibt erhalten |
+| `library/pChart/examples/` und Demoindex | 229 | Beispiele einschließlich ihrer Daten/Bilder; Laufzeitbibliothek bleibt |
+| `library/Tcpdf/examples/` ohne `images/` | 144 | Nicht benötigte Beispiele; Runtime-Bildfallback bleibt |
+| TinyMCE-jQuery-Adapter | 1 | Keine Einbindung; aktiver TinyMCE-Kern bleibt |
+| Angular-/jQuery-UI-FileUpload-Adapter beider Manager | 4 | Keine Einbindung; tatsächlich verwendete Uploadmodule bleiben |
+
+`js/settings.js` behält den von drei Views genutzten Settings-CRUD. Nur veraltete Kontakt-/elFinder-Implementierungen wurden entfernt; sie überschrieben im Plain-Layout Funktionen des aktuellen `contacts.js`. Die echte Scriptreihenfolge wird jetzt zusätzlich geprüft. Die zentrale Lösch-/CSRF-Architektur wurde nicht geändert. Benötigte Lizenzen aktiver Komponenten bleiben erhalten.
+
+**Keine Bibliotheksversion wurde in Phase 4A aktualisiert.** Vorher/nachher identisch bleiben ZF1 Future 1.28.0, PHPMailer 7.4.1, ERP-/Plain-/Manager-jQuery 4.1.0 ohne Migrate, Manager-jQuery-UI 1.14.2, Leaflet 1.9.4, TinyMCE 5.2.1, TCPDF 6.8.0, formatCurrency 1.4.0, lokal angepasster Datepicker 1.0.9, Autosize 3.0.9 und die aktive Managerdistribution 9.14.0. Öffentliches jQuery 3.7.1 und Bootstrap 4.6.2 bleiben unverändert. pChart bleibt der vorhandene PHP-7-Fork ohne sicher belegte Releaseversion.
+
+Beibehalten wurden TCPDF-Laufzeit, Fonts und das vollständige `examples/images` als tatsächlicher Autokonfigurations-/PDF-Verbraucher, pChart-Laufzeit/Fonts, aktive Manager-/Editor-Schnittstellen und Zend/Test als Teil der gepinnten ZF-Distribution. **Die optionale HTML-Bearbeitung in beiden Managern lädt weiterhin CKEditor 5 classic 12.1.0 extern.** Dieser bedingte Zweig ist unabhängig von der entfernten lokalen CKEditor-4-Distribution und nun ausdrücklich im Asset-Inventar erfasst. Die Initialressourcen der geprüften Managerworkflows sind lokal; dies ist kein Nachweis vollständiger Offline-Fähigkeit jeder optionalen Editorfunktion.
+
+Versionierter PHP-/JS-/View-/Installer-/Test-/Konfigurations- und SQL-Bestand wurde auf Verbraucher geprüft. Frei konfigurierbare historische HTML-Inhalte können zusätzliche Betreiberreferenzen enthalten; ohne Zugriff auf Kundendaten ist deren Abwesenheit nicht beweisbar. Keine produktive Datenbank wurde dafür abgefragt. Die alten Inventare bleiben historische Snapshots; das aktuelle Asset-Inventar enthält **114 Einträge** einschließlich dynamischer Leaflet- und bedingter CKEditor-5-Pfade. Die bisherigen 113 Einträge sind im neuen Evidence-Abschnitt zusätzlich vollständig gesichert.
+
+### Leaflet und gemessene Ressourcen
+
+Leaflet **1.9.4 bleibt bytegleich**. Das vorhandene Kartenmodul lädt CSS und Script einmal pro Seite, sobald eine Karte vorliegt, und wartet vor der Initialisierung auf beide. Das funktioniert auch bei erstmals dynamisch eingefügten Karten und im Plain-Kontext. Fehler lösen keine automatische Observer-Endlosschleife aus; ein ausdrücklicher erneuter Initialisierungsversuch lädt erneut. Layout-/Plain-Einbindungen von Kartenmodul und geändertem Settings-Script haben Inhalts-Hashes für die Cacheversionierung. Es gibt keine neue Assetplattform.
+
+Gemessen wurde mit deaktiviertem Browsercache in derselben lokalen Kontaktfixture bei 1280/390 Pixel: die Vorhermessung unter `/erp`, die beiden Nachhermessungen zusätzlich im Root-Pfad mit identischen Ergebnissen. Die Werte zählen geladene JS-/CSS-Ressourcen und deren `encodedBodySize`; keine komprimierte Produktionsbandbreitenprognose. Kartenkacheln werden lokal simuliert. Die neue Kartenprobe fügt dem Leaflet-Testresponse zusätzlich 259 Bytes Messinstrumentierung hinzu.
+
+| Kontext | Phase 3: Requests / Bytes | Nur Leaflet bedarfsabhängig | Phase 4A einschließlich Datejs-Entfernung |
+| --- | ---: | ---: | ---: |
+| Kontaktliste ohne Karte | 16 / 582.814 | 14 / 421.891 | **13 / 388.668** |
+| Kontaktkarte | 16 / 582.814 | 16 / 584.508 | **15 / 551.285** |
+
+Die Liste spart **3 Requests und 194.146 Bytes (33,3 %)**. Der Loader vergrößert das Kartenmodul um 1.435 Bytes; die beiden globalen Leaflet-Dateien umfassen zusammen 162.358 Bytes, die aktive Datejs-Datei 33.223 Bytes. Die Kartenseite lädt Leaflet weiterhin; dynamische Neuladevorgänge duplizieren die Ressourcen nicht.
+
+### Tatsächlich ausgeführte Abschlussprüfungen
+
+| Prüfung | Ergebnis / Vergleich zu Phase 3 |
+| --- | --- |
+| Vollständige bestehende Matrix, PHP 8.2.36 und 8.3.6 | **34/34 je Runtime**, einschließlich Session, Mandanten/ACL, Dokumenthistorie, Checkout, Werbesperren, UI und Apache-Grenzen |
+| Chromium 158, Firefox 161, WebKitGTK 2.52.6 | **420 je Browser** statt 396; alle alten Assertions plus 24 native Date-Prüfungen. Je acht ERP-/Plain-, DE-/EN-, Root-/Unterpfad-Kontexte; echter TinyMCE-Helper, keine Konsolenfehler |
+| Numerische Regression | **356 je Runtime**; Locale-/kanonische Strings, native Zahlen, vier Stellen, ungültige Eingaben, komplette/partielle Formulare, Save-Service, Anzeige/Bearbeitung, Ablehnung ohne Persistenz |
+| Kalkulation / PDFs | 742 bestehende Rechenprüfungen je Matrix; zusätzlich 41 DB- und 28 Browserprüfungen, echte DE-/EN-PDF-Ausgabe sowie **1.204 reale TCPDF-Positionssetprüfungen** erfolgreich |
+| SMTP / Historie | **19 isolierte Transportfälle je Runtime**, einschließlich ungültiger RCPT-/DATA-Diagnosen, unverändertem gültigem UTF-8, Redigierung, striktem JSON, tatsächlicher DB-Historie und echter UI-Fehlerdarstellung; zusätzlich 31 Status- und 233 Historienprüfungen erfolgreich |
+| Kontaktimport / Geocoding | **22 Schreibprüfungen statt 17**, 26 Import- und 89 Exportprüfungen jeweils auf beiden Runtimes; 45 Karten-DB-, 87 Geocoding- und 12 Browser-/Auto-Save-Prüfungen erfolgreich |
+| CSV / Excel | 105 Attribut-, 99 Produkt-CSV- und 41 Excel-Prüfungen, Last/12.000 Optionen, Rollback/Mandanten und echte Upload-/Mapping-/Bestätigungs-/Browserprüfungen erfolgreich |
+| Technische Artikel / Anfragen | Vollständige `tests/items/technical-data.py` erfolgreich: Dezimal-/JSON-/CSV-Verträge, echte frische und historische Upgrade-Testschemata, Revisions-/Mandanten-/Rechte-/Historien-/Parallelitätsprüfungen sowie Artikel-/Anfrage-Browserabläufe bei 390/1280 px |
+| CSRF | **298 Komponenten- und 134 HTTP-Prüfungen je Runtime** unverändert grün; zusätzlich je 37 Browserprüfungen in drei Sperr-/Editierkontexten |
+| Manager / Pufferung | **197 Desktop- / 205 Touchprüfungen** statt 189/197; beide Manager, Root und `/erp`, echte PNG-Uploads und 65-KB-PDF-Downloads. PHP 8.3 mit Pufferung 0 und 4096, PHP 8.2 Touch mit 0 erfolgreich |
+| PHP-/Apache-Dateigrenzen | **8.650 Prüfungen / 4.015 PHP-/Includedateien** je Matrix nach Entfernung; vor Bereinigung in dieser Phase 9.330 / 4.355. Die Differenz entsteht durch 340 entfernte PHP-Dateien in zwei Pfadkontexten, keine Negativprüfung gelockert |
+| Karten / Kalender | Je Basispfad **54 Chromium-Assertions** plus asynchrone Lazy-/Fehler-/Retry-/Plain-/Paging-Prüfungen; 20 Karten-HTTP-Checks; Last mit 5.248 Kontakten und 575 Gruppen. Vollständiger Kalender-/Reminder-/Einladungs-/Zeitzonenlauf einschließlich lokaler SMTP-Fixtures erfolgreich |
+| Archiv | Vollständige Archivintegritäts-/Revisions-/Korrektur-/Wartungsschutzregression erfolgreich; zusätzlich **266 Vollständigkeitsprüfungen** für acht Belegarten, Tenant/ACL, unveränderte Daten/Dateien und lesendes CLI |
+| UI / Öffentlichkeit | Je **2.031 Benachrichtigungs-/Auto-Save-/Löschprüfungen** bei 1280/390 px sowohl regulär als auch zusätzlich in Plain-Scriptreihenfolge; 852 ERP-Seiten-, 79 öffentliche Frontend- und 10 Zahlenformatierungsprüfungen erfolgreich |
+| Syntax / Herkunft | **17 geänderte PHP-/PHTML-Dateien je Runtime**, fünf Python-AST-Prüfungen fehlerfrei; 35 Herkunftsdatei-Hashes geprüft und sieben minifizierte Kompatibilitätspatch-Schritte bytegenau reproduziert. JavaScript in drei echten Browsern ausgeführt |
+
+Die **drei historischen Testfehler bleiben behoben**: `list-ordering.php` besteht 810 Prüfungen, `notifications.php` 442 + 64 + 24, und die Browser-Benachrichtigungen 2.031 je Breite. Die drei zusätzlichen technischen Restfehler aus Phase 3 – englischer Zahlenparser, SMTP-Diagnosebytes und Kontaktimportmock – sind ebenfalls behoben. Neue Prüfungen ersetzen oder lockern keine alten fachlichen Assertions.
+
+### Zwischenfehler, verbleibende Risiken und Nacharbeiten
+
+Die ursprünglichen Fehlprotokolle bleiben im Evidence-Abschnitt von erfolgreichen Wiederholungen getrennt. Neben dem bekannten Importmock zeigten die erweiterten Läufe zwei weitere alte Fixturefehler: ein undefiniertes Strukturschema im Geocoding-CLI-Test sowie ein Archiv-CLI-Test am echten Repository-Pfad statt in einer isolierten Installation. Beide wurden ausschließlich in den Tests korrigiert; der Archivtest verwendet jetzt das bestehende Muster mit temporärer Installation und eigener gültiger Konfiguration. Wartungsgates bleiben unverändert. Die Archivvollständigkeit besteht danach 266 Prüfungen. Neue Kartenproben wurden hinsichtlich jQuery-4-URLkodierung, Zeilenende vor Testinstrumentierung und cookieabhängigen Filtern berichtigt; fachliche Prüfungen bleiben erhalten.
+
+Alle DB-/SMTP-/HTTP-/Browserdienste waren lokale isolierte Testdienste mit synthetischen Daten. PHP 8.2 und zusätzliche Browserdriver wurden geprüft nach `/tmp` extrahiert; System-/Produktionskonfigurationen wurden nicht geändert. PHP-SAPI, benötigte Erweiterungen, Uploadlimits, Dateirechte, TLS und SMTP-Konfiguration bleiben normale Betriebsanforderungen. Für die geprüften Managerpfade besteht keine Anforderung an eine globale Ausgabepufferung von 4096 mehr.
+
+TinyMCE, TCPDF, formatCurrency, Datepicker, Autosize, pChart und Managerbestand bleiben Legacy-Wartungsaufgaben; der bedingte externe CKEditor-5-Zweig benötigt eine separat beauftragte Entscheidung. Kein Hauptversionswechsel, kein neuer Editor, keine globale strikte CSP und keine allgemeine UI-Neugestaltung wurden vorgenommen. Die Funktionsregression ist keine Freigabe sämtlicher optionalen Plugins oder alter Browser. Die kompletten Managerworkflows wurden in Chromium geprüft; Firefox/WebKit decken ERP/Plain und TinyMCE ab.
+
+Für eine spätere Betreiberübernahme Backend, Layouts und Assets atomar bereitstellen, entfernte Dateien auch auf dem Ziel entfernen, Caches erneuern und alle ERP-Tabs, Plain-/Managerfenster und Iframes neu öffnen. In Staging DE/EN, Root-/Unterpfad, reale Rollen/Freigaben, Import, Auto-Save, Beleg-/Mail-/Manager- und Kartenabläufe prüfen. Eigene gespeicherte Ressourcenreferenzen auf entfernte Pfade kontrollieren. Integrationen müssen den dokumentierten kanonischen Zahlenvertrag einhalten; zuvor tolerierte fehlerhafte Eingaben werden nun zurückgewiesen. Eine konkrete historische Betragsabweichung erfordert getrennte, ausdrücklich beauftragte lesende Untersuchung vor jeder Korrektur.
+
+**Keine SQL-Migration, keine manuelle Datenkorrektur und keine Änderung der Anwendungsversion erforderlich.** Kein produktiver Dienst und keine produktiven Kundendaten wurden verändert. Die acht Implementierungscommits sind mit exakten Hashes und Messages in `phase4a.commits` erfasst; der Dokumentationscommit folgt separat und wird im Abschlussbericht genannt. Keine bestehenden Commits wurden geändert. **Kein Push, Fetch, Merge, Tag oder Deployment ausgeführt. Keine weitere Modernisierungsphase begonnen.**
