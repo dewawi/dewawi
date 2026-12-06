@@ -2,7 +2,7 @@
 
 require __DIR__ . '/bootstrap.php';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if (preg_match('#^/(?:css|js|library/jQuery|library/Datejs|library/Leaflet|images)/#', $path)) {
+if (preg_match('#^/(?:css|js|library/jQuery|library/Leaflet|images)/#', $path)) {
 	$file = realpath($root . $path);
 	if (!$file || !str_starts_with($file, $root . '/') || !preg_match('/\.(css|js|png|gif)$/', $file, $ext)) { http_response_code(404); exit; }
 	header('Content-Type: ' . (['css' => 'text/css', 'js' => 'application/javascript', 'png' => 'image/png', 'gif' => 'image/gif'][$ext[1]]));

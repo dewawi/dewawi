@@ -24,6 +24,9 @@ $(function(){
     function done(){window.fixtureResult={jquery:$.fn.jquery,checks:checks,errors:errors,migrate:$.migrateWarnings||[],requests:fixtureCalls.length,datepicker:!!$.fn.datepicker,numericNames:numericNames,formatCurrency:!!$.fn.formatCurrency,autosize:typeof autosize,dateParse:typeof Date.parse('2024-02-29')};}
     $.ajaxTransport('+*',function(options){return {send:function(headers,complete){fixtureCalls.push({url:options.url,headers:headers,data:options.data});complete(200,'OK',{text:'{"ok":true,"saved":true}'},'Content-Type: application/json');},abort:function(){}};});
     try {
+        check(typeof Date.parse('2024-02-29')==='number'&&Date.parse('2024-02-29')===Date.UTC(2024,1,29),'Native ISO date parsing contract');
+        check(Number.isNaN(Date.parse('not a date')),'Invalid native date must remain invalid');
+        check(new Date(2024,1,29,12).getDate()===29&&new Date(2024,1,30,12).getMonth()===2,'Native leap-day rollover');
         check(getCreateResponse(' {"ok":true,"id":5} ',{module:'contacts',controller:'contact'},1).id===5,'String JSON create response');
         check(getCreateResponse(null,{module:'contacts',controller:'contact'},1)===null,'Null create response');
         check(DewawiToolbar.getDefaultArray($('<input>').attr('data-default','[0,"x"]')).join(',')==='0,x','Array data attribute contract');
