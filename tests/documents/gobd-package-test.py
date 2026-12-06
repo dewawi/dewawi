@@ -41,12 +41,11 @@ with tempfile.TemporaryDirectory(prefix='dewawi-gobd-package-fixture-') as tempo
     work = Path(temporary)
     generator = work / 'render.php'
     generator.write_text('''<?php
-require $argv[1] . '/library/Tcpdf/tcpdf.php';
-class SyntheticPdf extends TCPDF { public function __construct() { parent::__construct(); $this->tcpdflink = false; } }
-$pdf = new SyntheticPdf(); $pdf->setPrintHeader(false); $pdf->setPrintFooter(false); $pdf->AddPage();
-if ($argv[3] === 'scan') $pdf->Rect(20, 20, 40, 40, 'F');
-else $pdf->writeHTML($argv[3] === 'foreign' ? 'SYNTHETIC ISSUER B<br>SYNTHETIC REGISTRATION B<br>SYNTHETIC RECIPIENT A' : 'SYNTHETIC ISSUER A<br>SYNTHETIC REGISTRATION A<br>SYNTHETIC RECIPIENT B');
-$pdf->Output($argv[2], 'F');
+require $argv[1] . '/library/DEEC/Pdf/Renderer.php';
+$pdf = new DEEC_Pdf_Renderer();
+if ($argv[3] === 'scan') $pdf->page->addContent($pdf->graph->getRect(20,20,40,40,'F'));
+else $pdf->fragment($argv[3] === 'foreign' ? 'SYNTHETIC ISSUER B<br>SYNTHETIC REGISTRATION B<br>SYNTHETIC RECIPIENT A' : 'SYNTHETIC ISSUER A<br>SYNTHETIC REGISTRATION A<br>SYNTHETIC RECIPIENT B');
+file_put_contents($argv[2],$pdf->bytes());
 ''')
     for kind in ['text', 'scan', 'foreign']:
         subprocess.run(['php', str(generator), str(ROOT), str(work / (kind + '.pdf')), kind], check=True, capture_output=True)

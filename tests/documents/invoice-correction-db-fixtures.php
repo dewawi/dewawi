@@ -210,8 +210,8 @@ $childInvoice = array_replace($sourceInvoice, ['id' => 901, 'clientid' => 19, 'i
 integritySeed('invoice', $childInvoice);
 integritySeed('invoicepos', array_replace($sourcePositions[0], ['id' => 901, 'parentid' => 901, 'clientid' => 19]));
 $db = recoveryBoot(migrationConfig($work . '/root.ini', 'production') + ['unix_socket' => $socket], $base, 19, 42);
-$childPdf = new TCPDF(); $childPdf->AddPage(); $childPdf->SetFont('dejavusans', '', 10); $childPdf->Write(5, 'Synthetic issued child invoice 990901');
-$archive->store($childPdf->Output('', 'S'), 19, 'sales', 'invoice', 901, 'pdf');
+$childPdf = new DEEC_Pdf_Renderer(); $childPdf->fragment(nl2br(htmlspecialchars('Synthetic issued child invoice 990901',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8')));
+$archive->store($childPdf->bytes(), 19, 'sales', 'invoice', 901, 'pdf');
 (new Application_Model_DbTable_Documentarchive())->registerOriginal($childInvoice, 'sales', 'invoice');
 $parentContact = $pdo->query('SELECT * FROM contact WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
 $childId = $service->create(901, 'Synthetic child wording correction', hash('sha256', 'child-correction'));

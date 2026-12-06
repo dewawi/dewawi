@@ -1,7 +1,7 @@
 <?php
 
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-// Synthetic project payloads only: actual Calculate, price rules and DEEC/TCPDF rendering, no database.
+// Synthetic project payloads only: actual Calculate, price rules and DEEC/native PDF rendering, no database.
 error_reporting(E_ALL & ~E_DEPRECATED);
 $root = dirname(__DIR__, 2);
 $output = rtrim($argv[1] ?? '', '/');
@@ -17,8 +17,9 @@ spl_autoload_register(static function(string $class) use ($root): void {
 	$path = $root . $base . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php'; if (is_file($path)) require_once $path;
 });
 foreach (['Calculate', 'Currency', 'PriceRule'] as $name) require_once $root . '/application/controllers/helpers/' . $name . '.php';
-require_once $root . '/library/Tcpdf/config/tcpdf_config.php'; require_once $root . '/library/Tcpdf/tcpdf.php';
 $baseline = ($argv[2] ?? '') === 'baseline';
+if ($baseline) require __DIR__.'/fixtures/pdf-engine-legacy.php';
+else require_once $root . '/library/DEEC/Pdf/Renderer.php';
 $engineReview = ($argv[2] ?? '') === 'engine-review';
 if ($baseline) {
 	$process = proc_open(['git', '-C', $root, 'show', 'f8ab912a:library/DEEC/Pdf.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
@@ -43,7 +44,7 @@ class VisualProjectPdf extends DEEC_Pdf
 		$pdf = (new ReflectionMethod(DEEC_Pdf::class, 'initPdf'))->invoke($this, 'Synthetic project', $payload['document'], $payload['template']);
 		$this->renderPayload($pdf, $payload);
 		if (!empty($payload['reviewMark'])) $this->markCopy($pdf, $payload['reviewMark']);
-		return $pdf->Output('', 'S');
+		return !empty($GLOBALS['baseline']) ? $pdf->Output('', 'S') : $pdf->bytes();
 	}
 }
 function projectPositions(string $locale, bool $grouped): array

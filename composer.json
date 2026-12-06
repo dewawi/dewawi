@@ -3,7 +3,8 @@
     "description": "DEWAWI application dependencies",
     "license": "GPL-3.0-or-later",
     "require": {
-        "phpoffice/phpspreadsheet": "~5.12.0"
+        "phpoffice/phpspreadsheet": "~5.12.0",
+        "tecnickcom/tc-lib-pdf": "8.90.1"
     },
     "config": {
         "platform": { "php": "8.2.99" },

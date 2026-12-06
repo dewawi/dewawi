@@ -21,12 +21,11 @@ foreach (['de_DE', 'en_US'] as $locale) {
     Zend_Registry::set('Shop', ['language' => $locale, 'title' => 'Synthetic Shop', 'url' => 'https://example.invalid', 'emailsender' => 'fixture@example.invalid']);
     [$body, $subject] = $method->invoke(new Application_Controller_Action_Helper_Email(), 'shops', 'contact', [], ['name' => 'Jörg', 'subject' => 'Fixture', 'message' => 'Fixture'], []);
     $tr = new DEEC_Translate($locale); $tr->loadModule('sales');
-    $pdf = new TCPDF(); $pdf->setPrintHeader(false); $pdf->setPrintFooter(false); $pdf->AddPage(); $pdf->SetFont('freesans', '', 10);
-    $pdf->Write(0, $tr->t('DOCUMENTS_QUOTE_ID'));
-    $attachment = BASE_PATH . '/fixture-' . $locale . '.pdf'; $pdf->Output($attachment, 'F');
+    $pdf = new DEEC_Pdf_Renderer(); $pdf->fragment(nl2br(htmlspecialchars($tr->t('DOCUMENTS_QUOTE_ID'),ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8')));
+    $attachment = BASE_PATH . '/fixture-' . $locale . '.pdf'; DEEC_Pdf::writePdfBytes($pdf->bytes(),$attachment);
     $smtp = DEEC_Email::sendMessage(['host' => '127.0.0.1', 'port' => (int)getenv('DEWAWI_T3_SMTP_PORT'), 'auth' => false, 'secure' => '', 'timeout' => 5],
         ['fromEmail' => 'fixture@example.invalid', 'to' => ['sink@example.invalid'], 'subject' => $subject, 'body' => $body, 'attachments' => [$attachment]]);
     $results[] = ['locale' => $locale, 'smtp_accepted' => $smtp['sent'], 'subject' => $subject, 'body' => $body,
         'attachment_name' => basename($attachment), 'attachment_sha256' => hash_file('sha256', $attachment), 'ui_context_preserved' => Zend_Registry::get('DEEC_Translate') === $ui];
 }
-echo json_encode(['scope' => 'synthetic template acquisition, actual helper expansion, TCPDF attachment and loopback-only PHPMailer SMTP', 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";
+echo json_encode(['scope' => 'synthetic template acquisition, actual helper expansion, native PDF attachment and loopback-only PHPMailer SMTP', 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";

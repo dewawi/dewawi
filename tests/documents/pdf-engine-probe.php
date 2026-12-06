@@ -13,7 +13,7 @@ if ($mode === 'legacy') {
     define('K_PATH_FONTS', realpath($fonts).'/');
     define('K_TCPDF_EXTERNAL_CONFIG', true);
     require $root.'/autoload.php';
-    require $root.'/tecnickcom/tcpdf/tcpdf.php';
+    if ($mode === 'facade') require $root.'/tecnickcom/tcpdf/tcpdf.php';
 }
 $report = ['mode' => $mode, 'php' => PHP_VERSION];
 if ($mode === 'facade') {

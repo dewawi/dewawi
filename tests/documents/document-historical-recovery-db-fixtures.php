@@ -26,9 +26,8 @@ function historicalTestFinish(array $worker, bool $success = true): array
 function historicalTestPdf(array $identity, string $version): string
 {
 	$types = ['invoice' => 'Invoice', 'quote' => 'Quote', 'salesorder' => 'Sales order', 'deliveryorder' => 'Delivery note', 'creditnote' => 'Credit note', 'reminder' => 'Reminder', 'quoterequest' => 'Request for quotation', 'purchaseorder' => 'Purchase order'];
-	$pdf = new TCPDF(); $pdf->setPrintHeader(false); $pdf->setPrintFooter(false); $pdf->AddPage(); $pdf->SetFont('helvetica', '', 10);
-	$pdf->Write(5, $types[$identity['controller']] . "\nDocument ID: " . $identity['document_number'] . "\nDocument date: 2026-01-02\nSynthetic version " . $version . ($version === 'copy' ? "\nKOPIE\n" : ''));
-	return $pdf->Output('', 'S');
+	$pdf = new DEEC_Pdf_Renderer(); $pdf->fragment(nl2br(htmlspecialchars($types[$identity['controller']] . "\nDocument ID: " . $identity['document_number'] . "\nDocument date: 2026-01-02\nSynthetic version " . $version . ($version === 'copy' ? "\nKOPIE\n" : ''),ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8')));
+	return $pdf->bytes();
 }
 function historicalTestInventory(array $identities, string $path): void
 {

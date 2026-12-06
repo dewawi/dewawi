@@ -4,9 +4,9 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $root = dirname(__DIR__, 2);
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 spl_autoload_register(static function(string $class): void { if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path; });
-require_once $root . '/library/Tcpdf/tcpdf.php';
+require_once $root . '/library/DEEC/Pdf/Renderer.php';
 class LabelFixturePdf extends DEEC_Pdf {
-	public function mark(TCPDF $pdf, string $key, string $documentLocale): void {
+	public function mark(DEEC_Pdf_Renderer $pdf, string $key, string $documentLocale): void {
 		$this->useDocumentLanguage(['language' => $documentLocale], 'sales');
 		$this->markCopy($pdf, $key);
 	}
@@ -17,11 +17,12 @@ foreach (['de_DE' => ['MUSTER', 'KOPIE'], 'en_US' => ['SAMPLE', 'COPY']] as $loc
 	$uiTranslator = new DEEC_Translate($uiLocale); $uiTranslator->loadModule('sales');
 	Zend_Registry::set('DEEC_Translate', $uiTranslator);
 	foreach (['DOCUMENTS_DRAFT_MARK', 'DOCUMENTS_RECONSTRUCTED_MARK'] as $index => $key) {
-		$pdf = new TCPDF(); $pdf->setPrintHeader(false); $pdf->setPrintFooter(false); $pdf->SetCompression(false); $pdf->SetMargins(15, 30, 15);
-		foreach ([1, 2, 3] as $page) { $pdf->AddPage(); $pdf->SetFont('dejavusans', '', 10); $pdf->Write(5, 'Synthetic body ' . $page); }
-		(new LabelFixturePdf())->mark($pdf, $key, $locale); $bytes = $pdf->Output('', 'S');
+		$pdf = new DEEC_Pdf_Renderer();
+		foreach ([1, 2, 3] as $page) { if ($page > 1) $pdf->addPage(); $pdf->fragment('Synthetic body ' . $page); }
+		(new LabelFixturePdf())->mark($pdf, $key, $locale); $commands = implode('',array_merge(...array_column($pdf->page->getPages(),'content'))); $bytes = $pdf->bytes();
 		if (Zend_Registry::get('DEEC_Translate') !== $uiTranslator || Zend_Registry::get('Zend_Locale') !== $uiLocale) throw new RuntimeException('PDF marking changed the UI context'); $checks++;
-		preg_match_all('/([0-9.]+) ([0-9.]+) ([0-9.]+) (?:rg|RG)\b/', $bytes, $colors, PREG_SET_ORDER);
+		preg_match_all('/([0-9.]+) ([0-9.]+) ([0-9.]+) (?:rg|RG)\b/', $commands, $colors, PREG_SET_ORDER);
+		if (count($colors) < 3) throw new RuntimeException('Missing native label color operators'); $checks++;
 		foreach ($colors as $color) { if ($color[1] !== $color[2] || $color[2] !== $color[3]) throw new RuntimeException('Non-neutral PDF label color'); $checks++; }
 		$path = tempnam(sys_get_temp_dir(), 'dewawi-label-'); file_put_contents($path, $bytes);
 		try {

@@ -6,9 +6,9 @@ $work = sys_get_temp_dir() . '/dewawi-assessment-' . bin2hex(random_bytes(8));
 mkdir($work, 0700); mkdir($work . '/source', 0700);
 define('BASE_PATH', $work . '/source');
 require dirname(__DIR__, 2) . '/tools/document-recovery-assessment.php';
-require_once dirname(__DIR__, 2) . '/library/Tcpdf/tcpdf.php';
+require_once dirname(__DIR__, 2) . '/library/DEEC/Pdf/Renderer.php';
 $checks = 0;
-class AssessmentFixturePdf extends TCPDF { public function __construct() { parent::__construct(); $this->tcpdflink = false; } }
+class AssessmentFixturePdf extends DEEC_Pdf_Renderer {}
 function assessmentCheck(bool $ok, string $message): void { global $checks; if (!$ok) throw new RuntimeException($message); $checks++; }
 function assessmentReject(callable $callback, string $message): void
 {
@@ -28,8 +28,8 @@ function assessmentWrite(string $path, string $bytes): void
 }
 function assessmentPdf(string $text): string
 {
-	$pdf = new AssessmentFixturePdf(); $pdf->setPrintHeader(false); $pdf->setPrintFooter(false); $pdf->SetFont('dejavusans', '', 10); $pdf->AddPage(); $pdf->Write(5, $text);
-	return $pdf->Output('', 'S');
+	$pdf = new AssessmentFixturePdf(); $pdf->fragment(nl2br(htmlspecialchars($text,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8')));
+	return $pdf->bytes();
 }
 function assessmentPlan(int $id, array $bytes = []): array
 {
@@ -113,8 +113,7 @@ try {
 	assessmentCheck(assessmentFacts("Total: 1.234,56\n", $plan, ['total' => '1234.56'])['comparisons']['total']['status'] === 'text_matches_at_two_decimals', 'German grouped amount failed');
 	assessmentCheck(assessmentFacts("Taxes: 19%\n", $plan, ['taxes' => 19])['comparisons']['taxes']['status'] === 'unresolved', 'A percentage was compared as a monetary amount');
 	assessmentCheck(assessmentResult($plans[0], null, '/not-installed')['versions'][0]['extraction']['status'] === 'unavailable', 'Missing extractor hidden');
-	$blank = new AssessmentFixturePdf(); $blank->setPrintHeader(false); $blank->setPrintFooter(false); $blank->AddPage();
-	$blankResult = assessmentResult(assessmentPlan(21, ['attachment' => $blank->Output('', 'S')]));
+	$blank = new AssessmentFixturePdf(); $blankResult = assessmentResult(assessmentPlan(21, ['attachment' => $blank->bytes()]));
 	assessmentCheck($blankResult['versions'][0]['extraction']['status'] === 'empty_text', 'Empty extraction was fabricated: ' . json_encode($blankResult['versions'][0]['extraction']));
 	assessmentCheck(assessmentResult(assessmentPlan(22))['classification'] === 'no_candidate_found', 'Missing files misclassified');
 	foreach (['not a PDF', "%PDF-1.4\ninvalid internal PDF structure\n%%EOF\n"] as $index => $invalid) assessmentCheck(assessmentResult(assessmentPlan(23 + $index, ['attachment' => $invalid]))['classification'] === 'invalid_or_unreadable_candidate', 'Invalid PDF accepted');

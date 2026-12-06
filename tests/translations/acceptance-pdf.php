@@ -1,6 +1,6 @@
 <?php
 
-// Reuse the archive/tenant fixture; render actual TCPDF documents into temporary files only.
+// Reuse the archive/tenant fixture; render actual native PDF documents into temporary files only.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 ob_start();
 require dirname(__DIR__) . '/documents/pdf.php';
@@ -14,7 +14,7 @@ class TranslationAcceptancePdf extends DEEC_Pdf
         $payload = $this->buildDocumentPayload(['document' => $document, 'meta' => ['module' => 'sales', 'controller' => $controller, 'templateid' => null]]);
         $pdf = (new ReflectionMethod(DEEC_Pdf::class, 'initPdf'))->invoke($this, $document['title'], $document, []);
         $this->renderPayload($pdf, $payload);
-        return $pdf->Output('', 'S');
+        return $pdf->bytes();
     }
     protected function resolveDocumentPayloadData(string $module, string $controller, array $document, array $options = []): array
     {
@@ -54,5 +54,5 @@ foreach (['de_DE', 'en_US'] as $uiLocale) {
 }
 $counts = ['passed' => 0, 'failed' => 0];
 foreach ($results as $result) foreach ($result['checks'] as $ok) $counts[$ok ? 'passed' : 'failed']++;
-echo json_encode(['scope' => 'Real compact-header/totals TCPDF renderer; synthetic payload, no DB/template loading and no mail dispatch', 'archive_fixture' => $archiveResult, 'results' => $results, 'counts' => $counts], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+echo json_encode(['scope' => 'Real compact-header/totals native PDF renderer; synthetic payload, no DB/template loading and no mail dispatch', 'archive_fixture' => $archiveResult, 'results' => $results, 'counts' => $counts], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
 exit($counts['failed'] ? 1 : 0);

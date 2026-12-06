@@ -6,12 +6,10 @@ $report = json_decode(file_get_contents($argv[1] ?? ''), true, 512, JSON_THROW_O
 ob_start(); require dirname(__DIR__).'/security/editor-html.php'; ob_end_clean();
 $start = $checks;
 $root = dirname(__DIR__, 2);
-require_once $root.'/library/Tcpdf/config/tcpdf_config.php';
-require_once $root.'/library/Tcpdf/tcpdf.php';
-class EditorHtmlPdf extends TCPDF
+require_once $root.'/library/DEEC/Pdf/Renderer.php';
+class EditorHtmlPdf extends DEEC_Pdf_Renderer
 {
     public int $imageCalls = 0;
-    public function Image(...$args) { $this->imageCalls++; return parent::Image(...$args); }
 }
 $image = tempnam(sys_get_temp_dir(), 'dewawi-editor-image-');
 try {
@@ -28,18 +26,25 @@ try {
         foreach (['Code ä 日本語', 'color: #123456', 'https://example.invalid/reference', 'Existing image', 'marker-icon.png'] as $token) editorCheck(str_contains(html_entity_decode($stored, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $token), 'Real editor content lost: '.$token);
         $translator = new DEEC_Translate($locale); $translator->loadModule('sales');
         $renderer = (new DEEC_Pdf())->setTranslator($translator);
-        $pdf = new EditorHtmlPdf(); $pdf->setPrintHeader(false); $pdf->setPrintFooter(false);
-        $pdf->SetMargins(15, 15, 15); $pdf->SetAutoPageBreak(true, 28); $pdf->AddPage();
+        $pdf = new EditorHtmlPdf('Editor fixture',[$image],[$image]);
         // Map the known browser fixture URL to a local test image; stored HTML stays unchanged.
         copy($root.'/library/Leaflet/images/marker-icon.png', $image);
         $dom = new DOMDocument(); $dom->loadHTML('<?xml encoding="utf-8" ?>'.$stored);
         $sourceImage = $dom->getElementsByTagName('img')->item(0)->getAttribute('src');
         editorCheck(str_ends_with($sourceImage, '/library/Leaflet/images/marker-icon.png'), 'Unexpected fixture image URL');
         $html = str_replace($sourceImage, $image, $stored);
-        (new ReflectionMethod(DEEC_Pdf::class, 'renderCompactHeader'))->invoke($renderer, $pdf, ['header' => $html], [], 'invoice');
-        (new ReflectionMethod(DEEC_Pdf::class, 'renderTotalsAndFooter'))->invoke($renderer, $pdf, ['footer' => $html], [], [], ['showFooter' => true]);
-        editorCheck($pdf->imageCalls >= 2, 'TCPDF did not render both editor images');
-        $bytes = $pdf->Output('', 'S');
+        $payload = ['meta'=>['module'=>'sales','controller'=>'invoice'],'document'=>['header'=>$html,'footer'=>$html],
+            'template'=>[],'clientId'=>0,'positions'=>[],'positionSets'=>[],'options'=>[],'optionSets'=>[],'attributesByGroup'=>[],
+            'settings'=>['showFooter'=>true,'showPrices'=>false],'extra'=>[]];
+        (new ReflectionMethod(DEEC_Pdf::class, 'renderPayload'))->invoke($renderer,$pdf,$payload);
+        $bytes = $pdf->bytes();
+        $process = proc_open(['pdfimages','-list','-'],[['pipe','r'],['pipe','w'],['pipe','w']],$images);
+        fwrite($images[0],$bytes); fclose($images[0]);
+        $listing = stream_get_contents($images[1]); fclose($images[1]);
+        $imageErrors = stream_get_contents($images[2]); fclose($images[2]);
+        if (proc_close($process) !== 0) throw new RuntimeException('Cannot inspect rendered editor images: '.$imageErrors);
+        $pdf->imageCalls = count(preg_grep('/^\s*\d+\s+\d+\s+image\b/',explode("\n",$listing)));
+        editorCheck($pdf->imageCalls >= 2, 'Native PDF did not render both editor images');
         editorCheck(str_starts_with($bytes, '%PDF-'), 'Invalid editor PDF');
         $pipes = []; $process = proc_open(['pdftotext', '-', '-'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
         fwrite($pipes[0], $bytes); fclose($pipes[0]);
@@ -52,4 +57,4 @@ try {
 } finally {
     if (is_file($image)) unlink($image);
 }
-echo 'PASS: '.($checks - $start)." real TinyMCE HTML → form/filter/persistence → DE/EN TCPDF header/footer checks\n";
+echo 'PASS: '.($checks - $start)." real TinyMCE HTML → form/filter/persistence → DE/EN native PDF header/footer checks\n";

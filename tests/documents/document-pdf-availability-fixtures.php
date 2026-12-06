@@ -25,7 +25,7 @@ $candidate = array_replace($pdo->query('SELECT * FROM quote WHERE id = 8001')->f
 recoveryTestInsert('quote', $candidate); recoveryTestInsert('quotepos', array_replace($pdo->query('SELECT * FROM quotepos WHERE id = 8001')->fetch(PDO::FETCH_ASSOC), ['id' => 8010, 'parentid' => 8010]));
 $availabilityScope[] = ['module' => 'sales', 'controller' => 'quote', 'id' => 8010];
 $candidatePaths = (new DEEC_DocumentArchive($base))->paths($candidate + ['module' => 'sales', 'controller' => 'quote', 'contact_record_id' => 500]);
-$candidatePdf = new TCPDF(); $candidatePdf->AddPage(); $candidatePdf->Write(5, 'Synthetic historical quote 998010'); $candidateBytes = $candidatePdf->Output('', 'S');
+$candidatePdf = new DEEC_Pdf_Renderer(); $candidatePdf->fragment(nl2br(htmlspecialchars('Synthetic historical quote 998010',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'))); $candidateBytes = $candidatePdf->bytes();
 foreach (['attachment', 'legacy', 'current'] as $source) { if (!is_dir(dirname($candidatePaths[$source]))) mkdir(dirname($candidatePaths[$source]), 0700, true); file_put_contents($candidatePaths[$source], $source === 'current' ? str_replace('998010', '998011', $candidateBytes) . "\n" : $candidateBytes); }
 recoveryTestInsert('emailattachment', ['clientid' => 7, 'documentid' => 8010, 'module' => 'sales', 'controller' => 'quote', 'filename' => $candidate['filename'], 'location' => dirname($candidatePaths['attachment']), 'filesize' => strlen($candidateBytes), 'filetype' => 'application/pdf']);
 $pdo->exec('UPDATE user SET admin = 1 WHERE id = 42');

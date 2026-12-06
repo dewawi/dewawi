@@ -77,8 +77,7 @@ class DocumentPdfTestGenerator extends DEEC_Pdf
     {
         global $root;
         $this->bootstraps++;
-        require_once $root . '/library/Tcpdf/config/tcpdf_config.php';
-        require_once $root . '/library/Tcpdf/tcpdf.php';
+        require_once $root . '/library/DEEC/Pdf/Renderer.php';
     }
     protected function resolveDocumentPayloadData(string $module, string $controller, array $document, array $options = []): array
     {
@@ -87,10 +86,10 @@ class DocumentPdfTestGenerator extends DEEC_Pdf
         if ($this->failResolution) throw new RuntimeException('Template unavailable');
         return ['document' => $document, 'template' => [], 'settings' => []];
     }
-    protected function renderPayload(TCPDF $pdf, array $payload): void
+    protected function renderPayload(DEEC_Pdf_Renderer $pdf, array $payload): void
     {
         $this->renders++;
-        $pdf->Write(0, $this->text);
+        $pdf->fragment(nl2br(htmlspecialchars($this->text,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8')));
         if ($this->duringRender) {
             [$path, $contents] = $this->duringRender;
             check(!is_file($path), 'Race fixture already exists');
@@ -106,7 +105,7 @@ class DocumentPdfTestGenerator extends DEEC_Pdf
         }
         parent::publishPdfFile($tempFile, $file, $payload, $source);
     }
-    public function outputForTest(TCPDF $pdf, array $request): array { return $this->outputPdf($pdf, $this->buildPayload($request)); }
+    public function outputForTest(DEEC_Pdf_Renderer $pdf, array $request): array { return $this->outputPdf($pdf, $this->buildPayload($request)); }
 }
 
 require_once $root . '/application/modules/sales/models/DbTable/Invoice.php';
@@ -354,11 +353,10 @@ try {
 }
 check(!is_file($attachment) && $adapter->rows['invoice'] === [$issued], 'Failed archive changed original or metadata');
 
-class DocumentPdfFailedOutput extends TCPDF
+class DocumentPdfFailedOutput extends DEEC_Pdf_Renderer
 {
-    public function Output($name = 'doc.pdf', $dest = 'I')
+    public function bytes(): string
     {
-        file_put_contents($name, 'Incomplete output');
         throw new RuntimeException('Output failed');
     }
 }

@@ -255,7 +255,7 @@ $viewingZip->close(); Zend_Registry::set('User', $viewingUser); $viewingDb->clos
 $viewingDb = recoveryBoot(migrationConfig($work . '/database.ini', 'production') + ['unix_socket' => $socket], $base, 7, 42);
 require_once $root . '/application/modules/sales/controllers/helpers/Positions.php';
 $changingRenderer = new class extends DEEC_Pdf {
-	protected function markCopy(TCPDF $pdf, string $key): void
+	protected function markCopy(DEEC_Pdf_Renderer $pdf, string $key): void
 	{
 		parent::markCopy($pdf, $key);
 		global $pdo;

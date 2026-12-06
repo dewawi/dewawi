@@ -14,8 +14,7 @@ require $root . '/application/controllers/helpers/Calculate.php';
 require $root . '/application/controllers/helpers/Position.php';
 require $root . '/application/modules/' . $module . '/controllers/helpers/Positions.php';
 require $root . '/application/modules/' . $module . '/services/DocumentPayloadService.php';
-require $root . '/library/Tcpdf/config/tcpdf_config.php';
-require $root . '/library/Tcpdf/tcpdf.php';
+require $root . '/library/DEEC/Pdf/Renderer.php';
 class Contacts_Model_DbTable_Contact { public function getContactWithID($id) { return ['name1' => 'Synthetic recipient']; } }
 class Application_Model_DbTable_Template { public function getPrimaryTemplate() { return ['id' => 1]; } }
 class Application_Model_DbTable_Footer { public function getFooters($id) { return []; } }
@@ -52,7 +51,7 @@ class TranslationFormatPdf extends DEEC_Pdf
         $payload = $this->buildDocumentPayload(['document' => $document, 'meta' => ['module' => $module, 'controller' => $type, 'templateid' => null]]);
         $pdf = (new ReflectionMethod(DEEC_Pdf::class, 'initPdf'))->invoke($this, 'Synthetic document', $payload['document'], []);
         $this->renderPayload($pdf, $payload);
-        return [$payload, $pdf->Output('', 'S')];
+        return [$payload, $pdf->bytes()];
     }
 }
 Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Currency());
@@ -91,5 +90,5 @@ foreach (['de_DE', 'en_US'] as $uiLocale) foreach (['de_DE', 'en_US'] as $docume
     $results[] = ['module' => $module, 'type' => $type, 'ui_locale' => $uiLocale, 'document_locale' => $documentLocale, 'checks' => $checks, 'position_values' => $payload['positions']->toArray(), 'document_values' => $payload['document'], 'stderr' => $error];
 }
 $counts = ['passed' => 0, 'failed' => 0]; foreach ($results as $result) foreach ($result['checks'] as $ok) $counts[$ok ? 'passed' : 'failed']++;
-echo json_encode(['scope' => 'actual payload/positions/calculation/TCPDF with synthetic data acquisition, no persistence', 'results' => $results, 'counts' => $counts], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";
+echo json_encode(['scope' => 'actual payload/positions/calculation/native PDF with synthetic data acquisition, no persistence', 'results' => $results, 'counts' => $counts], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";
 exit($counts['failed'] ? 1 : 0);

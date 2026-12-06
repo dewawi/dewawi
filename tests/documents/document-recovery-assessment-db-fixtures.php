@@ -2,11 +2,11 @@
 
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 // Runs only inside the disposable full-schema K2 database regression.
-require_once $root . '/library/Tcpdf/tcpdf.php';
+require_once $root . '/library/DEEC/Pdf/Renderer.php';
 function assessmentDbPdf(string $label): string
 {
-	$pdf = new TCPDF(); $pdf->setPrintHeader(false); $pdf->setPrintFooter(false); $pdf->AddPage(); $pdf->SetFont('helvetica', '', 10); $pdf->Write(5, "Quote\nQuote ID: 9210\nQuote date: 2026-01-02\nRecipient: Synthetic recipient\nTotal: " . $label);
-	return $pdf->Output('', 'S');
+	$pdf = new DEEC_Pdf_Renderer(); $pdf->fragment(nl2br(htmlspecialchars("Quote\nQuote ID: 9210\nQuote date: 2026-01-02\nRecipient: Synthetic recipient\nTotal: " . $label,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8')));
+	return $pdf->bytes();
 }
 function assessmentDbWrite(string $path, string $bytes): void
 {

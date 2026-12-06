@@ -15,12 +15,11 @@ reviewWrite($invoiceBatchRoot . '/review.json', reviewJson(['schema_version' => 
 reviewWrite($invoiceBatchRoot . '/.collector.lock', '');
 $invoiceBatchRun = ['clientid' => 100, 'base' => $base, 'documents' => []];
 $invoiceBatchPdfs = []; $invoiceBatchDirectories = []; $invoiceBatchIdentities = [];
-require_once $root . '/library/Tcpdf/tcpdf.php';
+require_once $root . '/library/DEEC/Pdf/Renderer.php';
 function invoiceBatchFixturePdf(int $number, string $extra = ''): string
 {
-	$pdf = new TCPDF('P', 'mm', 'A4', true, 'UTF-8', false); $pdf->setPrintHeader(false); $pdf->setPrintFooter(false); $pdf->AddPage();
-	$pdf->Write(0, 'Invoice ' . $number . ' | 2010-01-02 | Stored buyer | Position: 100 EUR x 1 | Tax: 19 EUR | Total: 119 EUR | Customer archive fixture ' . $extra);
-	return $pdf->Output('', 'S');
+	$pdf = new DEEC_Pdf_Renderer(); $pdf->fragment(nl2br(htmlspecialchars('Invoice ' . $number . ' | 2010-01-02 | Stored buyer | Position: 100 EUR x 1 | Tax: 19 EUR | Total: 119 EUR | Customer archive fixture ' . $extra,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8')));
+	return $pdf->bytes();
 }
 for ($i = 0; $i < 27; $i++) {
 	$id = 6000 + $i; $number = 109860 + $i;
