@@ -161,8 +161,11 @@ class DewawiMigrationInspector
         if (!hash_equals($plan['database'], $this->databaseIdentity($plan['installation'])) || $accepted <= 0
             || !array_is_list($targets) || count(array_unique($targets)) !== count($targets) || $targets !== array_slice($plan['pending'], 0, count($targets))) throw new DewawiMigrationException('approved_plan_changed');
         $history = $this->history();
-        $known = array_fill_keys(array_merge([self::BASELINE], array_column($plan['catalog'], 'id')), true);
-        $before = array_diff_key(array_intersect_key($history, $known), array_fill_keys($plan['pending'], true));
+        $known = array_merge([self::BASELINE], array_column($plan['catalog'], 'id'));
+        $first = array_search($plan['pending'][0], $known, true);
+        if ($first === false) throw new DewawiMigrationException('approved_plan_changed');
+        // Starting history contains only predecessors of the originally approved pending range.
+        $before = array_intersect_key($history, array_fill_keys(array_slice($known, 0, $first), true));
         $this->validateHistory($before);
         if (!hash_equals($plan['history'], self::digest(array_values($before)))) throw new DewawiMigrationException('approved_history_changed');
         $completed = []; $current = null; $gap = false;

@@ -1,5 +1,49 @@
 # M2G verification and operating boundaries
 
+## Retained completed requests after later migrations: 2026-12-06
+
+`executionProgress()` previously reconstructed starting history by removing the
+saved pending list from all known current rows. A baseline plan contains only
+`baseline/1.1.8` in that list, so a later completed 001 incorrectly entered its
+starting-history digest. The retained baseline then became `manual_review` and
+blocked the next preparation. The fix selects only catalog predecessors of the
+first originally pending step. The independent validation of the entire current
+history, approved starting digest, completed targets and timestamps is retained.
+
+The regression now registers the baseline through M2G and retains its actual job,
+approval, acceptance and result, executes a legacy single-step 001, then approves
+and executes 002–005 as one complete plan. All three requests remain completed;
+original baseline/001 history and retained request evidence remain byte-identical.
+The earlier fixture seeded only M1 baseline history, without a retained M2G
+baseline request, which concealed this defect. The new assertion reproduced the
+failure against the unchanged Inspector before the fix.
+
+Additional negative cases corrupt later 005 history and remove the later 002
+predecessor in the disposable fixture. All retained requests then require manual
+review and preparation is rejected. Exact fixture history is restored afterwards.
+Existing checksum/definition, invalid history/dependency, SQL failure, clean
+prefix/remainder and mid-migration termination tests remain in the M1/M2G suites.
+No execution, approval, locking, maintenance, permissions or recovery gate changed.
+
+The new negative fixture initially tried to obtain a preparation form after the
+UI had correctly hidden it for corrupt history. It now uses the retained valid
+CSRF token for a direct POST and verifies the server's 409 response as well.
+
+| Validation for this correction | Result |
+| --- | --- |
+| `python3 -B tests/admin/update-database.py`, MariaDB 10.5.29 and 10.11.14 | Passed, 1193 M2G checks on each version, including HTTP/CLI, real interruption and DE/EN Chromium |
+| `python3 -B tests/install/migrations.py`, MariaDB 10.5.29 and 10.11.14 | Passed, 361 M1 checks on each version |
+| Changed Inspector PHP syntax and regression Python syntax | Passed |
+| Diff whitespace and protected SQL/schema/version files | Passed, unchanged |
+
+No migration, registry, frozen baseline, schema or version file changed. No
+existing installation history or request evidence requires rewriting or resetting;
+installing the code correction is sufficient for a valid retained request to be
+recognized again. Persisted plan and approval formats are unchanged. Genuine
+conflicts still require the existing separate review.
+No production SQL, push or deployment was performed.
+
+
 ## Complete approved M2G plans: 2026-12-06
 
 New feature requests bind the complete ordered M1 pending plan, application

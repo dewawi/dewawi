@@ -30,6 +30,10 @@ def run(c, h):
         check((result.returncode==0)==success,'Plan CLI outcome: '+result.stderr)
         return result
 
+    def job_states():
+        probe = r'''set_include_path($argv[1].'/library'.PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace('_','/',$c).'.php'))require_once $p;});require $argv[1].'/tools/updates/Database.php';$c=(new Zend_Config_Ini($argv[1].'/configs/database.ini','production'))->toArray();$db=Zend_Db::factory('Pdo_Mysql',$c['resources']['db']['params']);$updates=new DewawiDatabaseUpdates($db,$argv[1]);$method=new ReflectionMethod($updates,'jobState');$states=[];foreach((new DEEC_UpdateDatabase($db))->jobs() as $job)$states[$job['id']]=$method->invoke($updates,$job);echo json_encode($states,JSON_THROW_ON_ERROR);'''
+        return json.loads(subprocess.check_output(['php','-r',probe,str(source)],text=True))
+
     # The actual published catalog executes with one approval and one command.
     fresh(full=True); post('prepare'); data=evidence()
     body=get()
@@ -55,18 +59,44 @@ def run(c, h):
     finally: adapter.write_bytes(current)
     run_cli(data); state('completed')
 
-    # A saved old single-step plan still applies only 001 even though pending lists 001-005.
-    fresh(full=True); post('prepare'); data=evidence()
+    # Retained baseline and legacy single-step requests stay completed after later migrations.
+    fresh(full=True,baseline=False); post('prepare'); baseline=evidence(); post('run',baseline)
+    state('completed')
+    post('prepare'); data=evidence()
     sql("UPDATE dewawi_system_update SET payload=JSON_REMOVE(payload,'$.scope','$.plan.m2g_scope') WHERE id='job:"+data['job']+"'",c['database'])
     post('run',data)
     sql("UPDATE dewawi_system_update SET payload=JSON_REMOVE(payload,'$.scope','$.plan') WHERE id='approval:"+data['job']+"'",c['database'])
     run_cli(data)
     check(len(records())==2 and records()[0].endswith('001-shop-shipping.sql'),'Legacy single request executed additional migrations')
     state('completed')
-    before=sql('SELECT * FROM dewawi_schema_migration WHERE migration_id LIKE "%001-shop-shipping.sql"',c['database'])
-    post('prepare'); rest=evidence(); technical(rest)
+    check(set(job_states().values())=={'completed'},'Later 001 invalidated the retained baseline request')
+    before=sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])
+    saved=sql("SELECT * FROM dewawi_system_update WHERE id NOT IN ('gate','maintenance','control') ORDER BY id",c['database'])
+    post('prepare'); rest=evidence()
+    check(len(json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id='job:"+rest['job']+"'",c['database']))['plan']['pending'])==4,'Remainder does not contain exactly 002-005')
+    technical(rest)
     check(len(records())==6,'Plan after baseline + 001 did not process the remaining four migrations')
-    check(sql('SELECT * FROM dewawi_schema_migration WHERE migration_id LIKE "%001-shop-shipping.sql"',c['database'])==before,'Completed 001 was repeated')
+    check(set(job_states().values())=={'completed'},'Remainder invalidated a completed baseline or single-step request')
+    check(sql("SELECT * FROM dewawi_schema_migration WHERE migration_id='baseline/1.1.8' OR migration_id LIKE '%001-shop-shipping.sql' ORDER BY migration_id",c['database'])==before,'Later plan rewrote completed baseline or 001 history')
+    retained=','.join("'"+kind+':'+job['job']+"'" for job in [baseline,data] for kind in ['job','approval','accepted','result'])
+    check(sql('SELECT * FROM dewawi_system_update WHERE id IN ('+retained+') ORDER BY id',c['database'])==saved,'Later plan rewrote retained request evidence')
+
+    # Later rows are excluded from old starting digests, but still fully validated.
+    completed_history=sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])
+    later="migration_id LIKE '%005-email-suppression.sql'"
+    checksum=sql('SELECT checksum FROM dewawi_schema_migration WHERE '+later,c['database'])
+    sql("UPDATE dewawi_schema_migration SET checksum=REPEAT('0',64) WHERE "+later,c['database'])
+    check(set(job_states().values())=={'manual_review'},'Old completed requests ignored corrupt later history')
+    post('prepare',{'csrf':rest['csrf']},409)
+    sql("UPDATE dewawi_schema_migration SET checksum='"+checksum+"' WHERE "+later,c['database'])
+    sql("CREATE TABLE saved_second_history AS SELECT * FROM dewawi_schema_migration WHERE migration_id LIKE '%002-shop-shipping-tax.sql'",c['database'])
+    check(sql('SELECT COUNT(*) FROM saved_second_history',c['database'])=='1','Missing dependency fixture row')
+    sql("DELETE FROM dewawi_schema_migration WHERE migration_id LIKE '%002-shop-shipping-tax.sql'",c['database'])
+    check(set(job_states().values())=={'manual_review'},'Old completed requests ignored a missing later predecessor')
+    post('prepare',{'csrf':rest['csrf']},409)
+    sql('INSERT INTO dewawi_schema_migration SELECT * FROM saved_second_history',c['database'])
+    check(set(job_states().values())=={'completed'},'Negative fixtures did not restore the completed request evidence')
+    check(sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])==completed_history,'Negative fixtures did not restore the exact history')
 
     print('PASS: one-command 001-005 and legacy single-step compatibility',flush=True)
 
