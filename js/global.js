@@ -2176,6 +2176,9 @@ function requestEmailSend(url, data, $button, target) {
 				return;
 			}
 
+			if (window.DewawiEditor && Object.prototype.hasOwnProperty.call(data, 'body')) {
+				DewawiEditor.acknowledge($('#emailmessage [name="body"]')[0], data.body);
+			}
 			pushMessages(Dewawi.message('MESSAGES_EMAIL_SENT_SUCCESS'), 'success', target);
 			if (module === 'campaigns' && controller === 'campaign') {
 				getCampaignRecipients(null, true);

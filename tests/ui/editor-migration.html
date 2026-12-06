@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="__PREFIX__/css/ui.css">
 <script>
 var baseUrl='__PREFIX__',language='__LOCALE__',module='sales',controller='invoice',action='edit',id=42,cookiePath=baseUrl;
-window.fixtureErrors=[];window.fixtureCalls=[];window.fixtureStored={};window.fixtureReply={status:200,value:{ok:true,saved:true}};
+window.fixtureErrors=[];window.fixtureCalls=[];window.fixtureStored={};window.fixtureDelay=0;window.fixtureReply={status:200,value:{ok:true,saved:true}};
 addEventListener('error',function(e){fixtureErrors.push(e.error&&e.error.stack||e.message);});
 addEventListener('unhandledrejection',function(e){fixtureErrors.push(String(e.reason));});
 </script></head><body>
@@ -11,7 +11,7 @@ addEventListener('unhandledrejection',function(e){fixtureErrors.push(String(e.re
 <form><textarea class="editor" id="auto-one" name="header">&lt;P class='keep'&gt;Legacy &lt;b&gt;bytes&lt;/b&gt;&lt;/P&gt;</textarea><textarea class="editor" id="auto-two" name="footer">Footer</textarea></form>
 <form id="manual-form" method="post" action="__PREFIX__/_fixture/editor-post" target="post-sink" data-autosave="false"><textarea class="editor" id="manual" name="manual">&lt;p&gt;Explicit&lt;/p&gt;</textarea><button type="submit">Save</button></form>
 <form><textarea class="editor" id="locked" name="locked" readonly>Locked</textarea><textarea class="editor" id="disabled" name="disabled" disabled>Disabled</textarea></form>
-</div></div><iframe name="post-sink" id="post-sink" hidden></iframe>
+<form id="emailmessage" data-autosave="false"><input name="recipient" value="receiver@example.invalid"><input name="subject" value="Editor fixture"><textarea class="editor" id="mail-body" name="body">&lt;p&gt;Mail original&lt;/p&gt;</textarea><button class="send" type="button">Send</button></form><input name="contactid" type="hidden" value="77"><div id="output"></div><div id="emailmessages"></div></div></div><iframe name="post-sink" id="post-sink" hidden></iframe>
 <!-- layout scripts -->
 <!-- editor helper -->
 <script>
@@ -21,11 +21,11 @@ $(async function(){
     function pause(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
     async function until(test){var deadline=Date.now()+15000;while(!test()){if(Date.now()>deadline)throw Error('Editor condition timed out');await pause(25);}}
     function change(editor,html){editor.focus();editor.setContent(html);editor.dispatch('input');}
-    function done(){window.fixtureResult={jquery:$.fn.jquery,checks:checks,errors:errors,migrate:[],requests:fixtureCalls.length,clipboard_method:'TinyMCE mceInsertClipboardContent',version:window.tinymce&&tinymce.majorVersion+'.'+tinymce.minorVersion,stored:fixtureStored,original:original};}
-    $.ajaxTransport('+*',function(options){if(!/\/sales\/invoice\/edit\/id\/42$/.test(options.url))return;return {send:function(headers,complete){var data=Object.fromEntries(new URLSearchParams(options.data));fixtureCalls.push({url:options.url,headers:headers,data:data});var reply=fixtureReply;if(reply.status===200&&reply.value&&reply.value.ok===true&&!reply.value.errors&&reply.value.saved!==false)Object.assign(fixtureStored,data);complete(reply.status,'Fixture',{text:JSON.stringify(reply.value)},'Content-Type: application/json');},abort:function(){}};});
+    function done(){window.onbeforeunload=null;window.fixtureResult={jquery:$.fn.jquery,checks:checks,errors:errors,migrate:[],requests:fixtureCalls.length,clipboard_method:'TinyMCE mceInsertClipboardContent',version:window.tinymce&&tinymce.majorVersion+'.'+tinymce.minorVersion,stored:fixtureStored,original:original,rich_html:window.fixtureRichHtml};}
+    $.ajaxTransport('+*',function(options){if(!/\/sales\/invoice\/edit\/id\/42$|\/contacts\/email\/send\//.test(options.url))return;return {send:function(headers,complete){var data=Object.fromEntries(new URLSearchParams(options.data));fixtureCalls.push({url:options.url,headers:headers,data:data});var reply=fixtureReply;function finish(){if(reply.status===200&&reply.value&&reply.value.ok===true&&!reply.value.errors&&reply.value.saved!==false)Object.assign(fixtureStored,data);complete(reply.status,'Fixture',{text:JSON.stringify(reply.value)},'Content-Type: application/json');}if(fixtureDelay&&options.async!==false)setTimeout(finish,fixtureDelay);else finish();},abort:function(){}};});
     var original=document.getElementById('auto-one').value;
     try {
-        await until(()=>window.tinymce&&['auto-one','auto-two','manual','locked','disabled'].every(id=>tinymce.get(id)&&tinymce.get(id).initialized));
+        await until(()=>window.tinymce&&['auto-one','auto-two','manual','locked','disabled','mail-body'].every(id=>tinymce.get(id)&&tinymce.get(id).initialized));
         var editor=tinymce.get('auto-one'),second=tinymce.get('auto-two'),manual=tinymce.get('manual');
         check(tinymce.majorVersion==='8'&&tinymce.minorVersion==='11.1','Exact TinyMCE version');
         check(editor.options.get('license_key')==='gpl','GPL configuration');
@@ -68,6 +68,7 @@ $(async function(){
         var source=document.querySelector('.tox-dialog textarea');source.value='<h2 style="color: #123456">Code ä 日本語</h2><p><a href="https://example.invalid/reference" title="Existing">Link</a><img src="'+baseUrl+'/library/Leaflet/images/marker-icon.png" alt="Existing image" width="25" height="41"></p>';
         source.dispatchEvent(new Event('input',{bubbles:true}));Array.from(document.querySelectorAll('.tox-dialog button')).find(button=>button.textContent.trim()===editor.translate('Save')).click();
         check(editor.getBody().textContent.includes('Code ä 日本語')&&editor.getContent().includes('https://example.invalid/reference'),'HTML source and links');
+        window.fixtureRichHtml=editor.getContent();
         check(editor.getBody().querySelector('img').getAttribute('alt')==='Existing image','Existing local image retained');
         check(editor.getContent().includes('color: #123456'),'Allowed styles retained');
         await pause(1150);
@@ -96,7 +97,18 @@ $(async function(){
         check(tinymce.get().filter(e=>e.id==='dynamic').length===1,'Duplicate dynamic initialization');
         change(tinymce.get('dynamic'),'<p>Reopened changed</p>');await pause(1150);check(fixtureStored.dynamic==='<p>Reopened changed</p>','Reinitialized editor failed to save');
         check(performance.getEntriesByType('resource').filter(e=>/\/tinymce\.min\.js\?/.test(e.name)).length===1,'TinyMCE core loaded more than once');
-        check(tinymce.get().length===6,'Unexpected editor instance count');
+        check(tinymce.get().length===7,'Unexpected editor instance count');
+        check(Dewawi.isDirty&&manual.isDirty(),'Another editor save cleared pending explicit-form changes');
+        var mail=tinymce.get('mail-body'),mailCache=contentCache[mail.id];getEmailmessages=function(){};
+        fixtureReply={status:200,value:{ok:false}};change(mail,'<p>Mail pending</p>');sendMessage();
+        check(mail.isDirty()&&contentCache[mail.id]===mailCache&&$(mail.targetElm).is('[data-autosave-unsaved]'),'Rejected email cleared pending body');
+        fixtureReply={status:200,value:{ok:true}};sendMessage();
+        check(!mail.isDirty()&&contentCache[mail.id]===mail.getContent()&&!$(mail.targetElm).is('[data-autosave-unsaved]'),'Confirmed email did not acknowledge submitted body');
+        check(Dewawi.isDirty&&manual.isDirty(),'Email confirmation cleared another pending form');
+        fixtureDelay=100;change(mail,'<p>Submitted mail snapshot</p>');var sentSnapshot=mail.getContent();sendMessage();change(mail,'<p>Newer mail body</p>');await pause(200);
+        check(contentCache[mail.id]===sentSnapshot&&mail.isDirty()&&$(mail.targetElm).is('[data-autosave-unsaved]'),'Email response cleared newer body text');
+        check(fixtureCalls.filter(call=>call.url.includes('/contacts/email/send/')).length===3,'Email edit integration retried or duplicated a send');
+        var leave={};check(window.onbeforeunload(leave)==='Any string'&&leave.returnValue==='Any string','Pending editor lost the existing navigation warning');Dewawi.nativeSubmission=true;check(window.onbeforeunload({})===undefined,'Intentional native submission prompts for pending editor');Dewawi.nativeSubmission=false;
     }catch(error){errors.push(error.stack);}
     done();
 });

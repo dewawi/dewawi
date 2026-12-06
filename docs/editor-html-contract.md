@@ -2,6 +2,8 @@
 
 The central `Zend_View_Helper_TinyMCE` configures the local Community editor. `js/editor.js` mounts textarea `.editor` fields, loads the core once, handles dynamic additions/removal and uses the existing synchronous `edit()` response contract. It does not introduce another save service.
 
+Explicit-save editor fields use the existing unsaved-field marker too, so another field's confirmed auto-save cannot clear their pending state. The email sender acknowledges only a positively confirmed submitted body snapshot; a failure or newer body entered during a send remains dirty. The existing `edit()` implementation, CSRF prefilter and email transport/status decisions are unchanged. The shared JavaScript is unminified and linked directly from the local source page.
+
 ## Existing consumers and persistence
 
 Sales quote/order/invoice/delivery/credit/reminder and purchase inquiry/order forms expose header/footer editors; processes use the same pattern. Items use formatted description fields. Admin CMS page, category, tag, shop and `DEEC_Site_Block` fields have their own HTML schemas. The email composer body is an editor and explicit send reads `getContent()` through the existing composer. Contact and campaign pages also call the helper, but their ordinary notes/description fields are not automatically converted into editors: only the actual `.editor` class opts a field in. Existing popup/Plain views use the same helper.

@@ -113,7 +113,7 @@
   "selection": "Only active community lists/link/code, silver, dom model, default icons and oxide/default CSS. English is built into the core; German is the official Community language file. No premium or commercial-license addon. Vendor bytes unmodified.",
   "integration": {
     "archive": "library/TinyMCE/source/dewawi-editor-integration.tar.gz",
-    "sha256": "a5c8ac171039e816775260df994295c59bb8af79517cb20e60274acd698d3287",
+    "sha256": "1244fca79edaea8d1d0c716c76e14af8a64c3efa116e345637b93b6e4071c350",
     "files": [
       {
         "file": "LICENSE.txt",
@@ -125,11 +125,11 @@
       },
       {
         "file": "js/editor.js",
-        "sha256": "47f73a51397c7a442825266f582bd32eb2284579b461751aa7814efbc9253447"
+        "sha256": "57e4c8bf0b165d6ace0da01cb0c47a7b13676848dd703ca6168100b8c032e32f"
       },
       {
         "file": "docs/editor-html-contract.md",
-        "sha256": "7f89a3115d191f7cea32edfec22c1762631447f264a77bdf2e3c0598b35dc7b1"
+        "sha256": "b9e83b18208a1612c64624cbef18ddb1ce2a58c3227b82835681dc6d70c19912"
       },
       {
         "file": "tools/editor-sources.py",

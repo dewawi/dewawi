@@ -8,11 +8,11 @@ function scheduleEditorSave(editor) {
 	editor._dewawiEdited = true;
 	editor.targetElm.value = value;
 	editor.setDirty(true);
+	$field.attr('data-autosave-unsaved', 'true');
 	if ($field.is('[data-autosave="false"]') || $field.closest('form').is('[data-autosave="false"]')) {
 		if (window.Dewawi) Dewawi.setDirty(true);
 		return;
 	}
-	$field.attr('data-autosave-unsaved', 'true');
 	Dewawi.setDirty(true);
 	clearTimeout(editor._dewawiSaveTimer);
 	editor._dewawiSaveTimer = setTimeout(function () { saveEditor(editor); }, 1000);
@@ -30,9 +30,16 @@ function saveEditor(editor) {
 	data[field.name] = value;
 	var response = edit(data, null, undefined, $field);
 	if (response && response.ok !== false && response.saved !== false && !response.errors && (response.ok === true || response.saved === true)) {
-		contentCache[editor.id] = value;
-		editor.setDirty(false);
+		acknowledgeEditorSave(editor, value);
 	}
+}
+
+function acknowledgeEditorSave(editor, value) {
+	contentCache[editor.id] = value;
+	if (editor.getContent() !== value) return;
+	$(editor.targetElm).removeAttr('data-autosave-unsaved');
+	editor.setDirty(false);
+	if (window.Dewawi) Dewawi.setDirty(false);
 }
 
 (function ($) {
@@ -130,6 +137,10 @@ function saveEditor(editor) {
 				}).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['readonly', 'disabled']});
 			});
 		},
-		mount: mount
+		mount: mount,
+		acknowledge: function (field, value) {
+			var editor = field && window.tinymce && tinymce.get(field.id);
+			if (editor) acknowledgeEditorSave(editor, value);
+		}
 	};
 })(jQuery);
