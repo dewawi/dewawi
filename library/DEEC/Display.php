@@ -16,9 +16,8 @@ final class DEEC_Display
 
 			$type = (string)($el['type'] ?? 'text');
 
-			// Nicht formatieren bei Feldern, deren value exakt matchen muss
-			// (select option values, checkbox, hidden)
-			if (in_array($type, ['select','checkbox','hidden'], true)) {
+			// Preserve exact option values and canonical native numeric inputs.
+			if (in_array($type, ['select','checkbox','hidden','number'], true)) {
 				// trotzdem als string zurückgeben, damit Render-Vergleich stabil ist
 				$out[$name] = ($row[$name] === null) ? '' : (string)$row[$name];
 				continue;
@@ -47,6 +46,10 @@ final class DEEC_Display
 			if (!array_key_exists($name, $row)) continue;
 
 			$el = $form->getElements()[$name];
+			if ($el['type'] === 'number') {
+				$out[$name] = $row[$name] === null ? '' : (string)$row[$name];
+				continue;
+			}
 			$fmt = $el['format'] ?? null;
 
 			$out[$name] = $fmt

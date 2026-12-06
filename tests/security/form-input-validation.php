@@ -25,6 +25,7 @@ class FormInputValidationFixture extends DEEC_Form
 {
 	public function __construct()
 	{
+		$this->setLocale('de_DE');
 		$this->addElement(['name' => 'amount', 'type' => 'text', 'format' => ['type' => 'decimal', 'precision' => 4]]);
 		$this->addElement(['name' => 'quantity', 'type' => 'text', 'format' => ['type' => 'int']]);
 		$this->addElement(['name' => 'day', 'type' => 'text', 'format' => ['type' => 'date', 'pattern' => 'Y-m-d', 'displayPattern' => 'd.m.Y']]);

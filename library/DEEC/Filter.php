@@ -27,7 +27,7 @@ class DEEC_Filter
 
 			case 'decimal':
 				$precision = isset($fmt['precision']) ? (int)$fmt['precision'] : null;
-				$n = self::parseDecimalLocale((string)$value, $locale);
+				$n = self::parseDecimalLocale($value, $fmt['locale'] ?? $locale);
 				if ($n === null) return null;
 				if ($precision !== null) $n = round($n, $precision);
 				if ((float)$n == 0.0 && empty($fmt['preserveZero'])) return null;
@@ -51,37 +51,36 @@ class DEEC_Filter
 
 	public static function isValidDecimal($value, $locale = null): bool
 	{
-		if(!is_scalar($value)) return false;
-
-		$value = trim((string)$value);
-		if($value === '' || preg_match('~\p{L}~u', $value)) return false;
-
 		return self::parseDecimalLocale($value, $locale) !== null;
 	}
 
-	protected static function parseDecimalLocale(string $raw, $locale): ?float
+	protected static function parseDecimalLocale($raw, $locale): ?float
 	{
-		$s = trim($raw);
-		if ($s === '') return null;
+		if (is_int($raw) || is_float($raw)) return is_finite((float)$raw) ? (float)$raw : null;
+		if (!is_string($raw)) return null;
+		$s = preg_replace('~^[ \t\r\n\x{00A0}\x{202F}]+|[ \t\r\n\x{00A0}\x{202F}]+$~u', '', $raw);
+		if ($s === null || $s === '') return null;
+		$sign = '';
+		if ($s[0] === '-' || $s[0] === '+') { $sign = $s[0]; $s = substr($s, 1); }
 
-		// simple locale aware: if de-style "1.234,56" => "1234.56"
-		// keine default-locale setzen. wenn locale fehlt, machen wir nur minimal safe parse.
-		$hasComma = strpos($s, ',') !== false;
-		$hasDot = strpos($s, '.') !== false;
-
-		if ($hasComma && $hasDot) {
-			// typisch de: tausender '.' entfernen, ',' => '.'
-			$s = str_replace('.', '', $s);
-			$s = str_replace(',', '.', $s);
-		} elseif ($hasComma && !$hasDot) {
-			$s = str_replace(',', '.', $s);
+		// Missing/false locale means canonical, ungrouped machine input.
+		if ($locale === null || $locale === false || $locale === '') {
+			if (!preg_match('~^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$~D', $s)) return null;
+		} else {
+			$language = strtolower(explode('_', str_replace('-', '_', (string)$locale))[0]);
+			if (!in_array($language, ['de', 'en'], true)) return null;
+			$decimal = $language === 'de' ? ',' : '.';
+			$group = $language === 'de' ? '.' : ',';
+			$s = str_replace(["\u{00A0}", "\u{202F}"], ' ', $s);
+			// A single boundary currency symbol is supported; other text is invalid.
+			$s = preg_replace('~^\p{Sc} *| *\p{Sc}$~u', '', $s, 1);
+			$integer = '(?:[0-9]+|[0-9]{1,3}(?:'.preg_quote($group, '~').'[0-9]{3})+|[0-9]{1,3}(?: [0-9]{3})+)';
+			if (!preg_match('~^(?:'.$integer.'(?:'.preg_quote($decimal, '~').'[0-9]+)?|'.preg_quote($decimal, '~').'[0-9]+)$~D', $s)) return null;
+			$s = str_replace([$group, ' '], '', $s);
+			$s = str_replace($decimal, '.', $s);
 		}
-
-		// entferne alles außer digits, minus, dot
-		$s = preg_replace('~[^0-9\.\-]~', '', $s);
-		if ($s === '' || $s === '-' || $s === '.' || $s === '-.') return null;
-
-		return is_numeric($s) ? (float)$s : null;
+		$number = (float)($sign.$s);
+		return is_finite($number) ? $number : null;
 	}
 
 	public static function email(string $value): ?string

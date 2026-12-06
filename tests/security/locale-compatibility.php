@@ -32,7 +32,7 @@ foreach ($locales as $locale) {
     checkLocale(DEEC_Display::fromRow($form, $row, ['price'], $locale)['price'] === $number, $locale.': AJAX price display changed');
     checkLocale(DEEC_Display::rowToFormValues($form, $row, $locale)['price'] === $number, $locale.': full-form price display changed');
     checkLocale(abs(Zend_Locale_Format::getNumber($number, ['locale' => $locale]) - 1234.5678) < 0.000001, $locale.': Zend number parsing changed');
-    $input = ['price' => $de ? '1.234,5678' : '1234.5678', 'day' => $de ? '05.12.2026' : '12/05/2026'];
+    $input = ['price' => $number, 'day' => $de ? '05.12.2026' : '12/05/2026'];
     checkLocale($form->isValid($input), $locale.': full-form validation failed');
     $filtered = $form->getFilteredValues();
     checkLocale($filtered['price'] === 1234.5678 && $filtered['day'] === '2026-12-05', $locale.': stored full-form values changed');

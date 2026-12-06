@@ -438,7 +438,7 @@ class DEEC_Form
 
 	public function getLocale()
 	{
-		return $this->locale;
+		return $this->locale ?? (Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_Locale') : null);
 	}
 
 	public function setMultiContext(
@@ -751,7 +751,7 @@ class DEEC_Form
 
 		switch($format['type']) {
 			case 'decimal':
-				return DEEC_Filter::isValidDecimal($value, $this->getLocale());
+				return DEEC_Filter::isValidDecimal($value, $element['type'] === 'number' ? false : ($format['locale'] ?? $this->getLocale()));
 
 			case 'int':
 				return is_scalar($value) && filter_var((string)$value, FILTER_VALIDATE_INT) !== false;
@@ -1269,6 +1269,7 @@ class DEEC_Form
 		foreach ($this->elements as $name => $el) {
 			if (!empty($el['format']) && is_array($el['format'])) {
 				$schema[$name] = $el['format'];
+				if ($el['type'] === 'number' && ($schema[$name]['type'] ?? '') === 'decimal') $schema[$name]['locale'] = false;
 			}
 		}
 		return $schema;
@@ -1295,11 +1296,7 @@ class DEEC_Form
 			$values[$name] = $data[$name];
 		}
 
-		$schema = [];
-		foreach ($values as $name => $_) {
-			$f = $this->elements[$name]['format'] ?? null;
-			if ($f) $schema[$name] = $f;
-		}
+		$schema = array_intersect_key($this->getFormatSchema(), $values);
 
 		return DEEC_Filter::applyAll($values, $schema, $this->getLocale());
 	}
