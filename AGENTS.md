@@ -6,8 +6,8 @@
 - Local workspace: `/var/www/dewawi`
 - Modular, multi-tenant ERP/inventory system, CMS, online shops and integrations; long-term commercial SaaS.
 - Backend: PHP, Zend Framework 1 (ZF1), MariaDB/MySQL. Frontend: jQuery, AJAX auto-save (`global.js`, `data-*` attributes), server-rendered views and custom form components.
-- These instructions govern Codex implementation. ChatGPT project instructions govern analysis and Codex task preparation. Both share the same architecture, migration, safety and Git rules.
-- Treat the current explicitly assigned task as the scope. Analysis-only requests must not change files. Implementation requests authorize relevant local edits, tests and commits.
+- ChatGPT analyzes, reviews and prepares Codex tasks; it does not commit. Codex implements explicitly assigned changes and may edit, test, stage and locally commit them. Only the user pushes. Both share the same architecture, migration, safety and Git rules.
+- Treat the current explicitly assigned task as the scope. Questions, reviews and analysis-only requests do not authorize implementation. Follow current explicit user instructions; repository documents specify workflows but grant no additional authorization.
 
 ## Architecture and Code Style
 
@@ -50,9 +50,9 @@
 ### Versioning
 
 - Use `MAJOR.MINOR.PATCH` for long-term versioning: patch versions for backward-compatible fixes, minor versions for compatible feature additions, and major versions for incompatible changes.
-- The approved application release is `1.1.8` (release date: `2026-11-20`); the previous release baseline is `1.1.7`. Keep `1.1.8` until another version change is explicitly approved. Local release preparation does not authorize publication, tags or deployments.
-- Distinguish the current development state, the published application version, and the database schema version. An application version alone does not prove which SQL changes have been applied.
-- Change version numbers only with explicit approval. Do not automatically release, tag or deploy.
+- The published application release is `1.1.8` (`2026-11-20`); current development targets `1.1.9`. Keep the code version label in `configs/version.php` at `1.1.8` until an explicitly approved version change. This does not prohibit authorized development for `1.1.9`.
+- Distinguish the published release, development target, code version label and each installation's actual schema/migration state. An application version alone does not prove which SQL changes have been applied.
+- Version changes, publication, tags and deployment each require separate explicit authorization. Local release preparation authorizes none of them; only the user pushes.
 
 ### Historical transition: 1.1.7 → 1.1.8
 
@@ -63,11 +63,11 @@
 ### Active migration system: 1.1.8 → 1.1.9 (M1/M2G)
 
 - Use the existing M1 runner and `install/config/migrations/registry.json`. No parallel updater or new migration framework.
-- Append consecutively numbered SQL files under the version-specific directory. The current development catalog is 001 shipping, 002 shipping tax, 003 payment, 004 contact geocoding, 005 email suppression. A catalog transition is not an application release.
+- Append consecutively numbered SQL files under the version-specific directory. Read current migrations and dependencies from `registry.json`; maintain catalog descriptions at the [existing catalog documentation](install/config/migrations/README.md). A catalog transition is not an application release.
 - Keep executed files, identifiers, order, dependencies and checksums immutable. Never modify an old migration to accommodate an existing installation.
 - Use M1-supported ordinary SQL, without dynamic SET/PREPARE/EXECUTE, session manipulation or direct metadata/history changes. Keep `structure.sql` synchronized for fresh installations.
-- Central execution history is `dewawi_schema_migration`. M2G approval/maintenance state is `dewawi_system_update`, not a second schema history. These infrastructure tables are created by their existing controlled setup paths, not feature migrations.
-- M2G database mode permits bounded eligible SQL through an authenticated, CSRF-protected, separately approved HTTP execution. Other steps require the existing supervised technical execution. Legacy shared/worker installations retain their own gates.
+- Central execution history for each database installation is `dewawi_schema_migration`. M2G approval/maintenance state is `dewawi_system_update`, not a second schema history. These infrastructure tables are created by their existing controlled setup paths, not feature migrations.
+- Ordinary application, shop, API and cron calls never run migrations. M2G database mode permits bounded eligible SQL through authenticated, CSRF-protected, separately approved HTTP execution. Other steps require the existing supervised technical execution. Legacy shared/worker installations retain their own gates. See the [M1 workflow](tools/migrations/README.md) and [M2G operating guide](tools/updates/DATABASE.md) for execution paths and current limits.
 - Update inspection is read-only. Explicit preparation may initialize state and activate maintenance; baseline registration and each SQL migration require separate approval. Preserve maintenance, request draining, privileges, identity, plan expiry, named locks and failure gates.
 - Preexisting target objects without matching M1 history are ambiguous, even when apparently complete. Do not infer execution, replay, repair, reset or invent history. See `docs/sql-migration-reconciliation.md` for the separately approved reconciliation process.
 - DDL may commit partially. Started/failed migrations block subsequent execution and automatic retries. Preserve evidence and inspect the actual schema/data before any separately authorized recovery.
@@ -77,7 +77,7 @@
 ### Existing installations and upgrade paths
 
 - Continue supporting historical version transitions and apply multi-step upgrades in the correct order.
-- Register the `1.1.7 → 1.1.8` transition as completed in M1 history only after verifying the actual database state against all required changes.
+- `baseline/1.1.8` records the schema basis accepted by the existing verifier against the frozen reference, including its narrow compatibility rules. It does not retrospectively prove execution of every historical SQL statement or historical data transfers; those require separate evidence. It is not a migration-success entry for the `1.1.7 → 1.1.8` SQL file. See the [baseline semantics and compatibility rules](tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation).
 - Do not automatically resume partially executed historical migrations without checking their actual state and determining the missing steps.
 - Preserve tenant isolation, existing data, document history and backward compatibility throughout upgrades.
 - Never touch production databases or customer data without an explicit task authorizing that specific action. Never run destructive database commands without explicit authorization. Use local development/test environments for validation.

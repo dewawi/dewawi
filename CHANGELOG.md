@@ -5,9 +5,26 @@
 - M1: Kontrollierter CLI-Migrationsrunner für künftige Übergänge ab 1.1.8 → 1.1.9
   mit expliziter 1.1.8-Schema-Basisprüfung, zentraler Historie, Prüfsummen,
   Datenbanksperre und gemeinsamem Ausführungsweg für konsolidierte Updates.
-  Keine Feature-Migrationen oder Änderung veröffentlichter SQL-Dateien;
-  Anwendungsversion bleibt 1.1.8. Bedienung, Fehlerbehandlung und offene
-  Freigabeschritte: [Migrationsdokumentation](tools/migrations/README.md).
+  Dieser ursprüngliche Runner-Block enthielt noch keine Feature-Migrationen und
+  änderte keine veröffentlichten SQL-Dateien. Anwendungsversion bleibt 1.1.8.
+  Bedienung, Fehlerbehandlung und offene Freigabeschritte:
+  [Migrationsdokumentation](tools/migrations/README.md).
+- Der Entwicklungskatalog für 1.1.9 enthält inzwischen 001–005 für Shopversand,
+  Versandsteuer, Zahlung, Kontakt-Geocoding und dauerhafte E-Mail-Sperren, in der
+  Reihenfolge und mit den Abhängigkeiten der [Registry](install/config/migrations/registry.json).
+  Die historische Upgrade-Datei 1.1.7 → 1.1.8 ist wieder bytegleich zum Release-Tag;
+  vorab importierte Zusatzobjekte benötigen einen [gesonderten Abgleich](docs/sql-migration-reconciliation.md).
+  Die eingefrorene Baseline bleibt unverändert; ihr Prüfer akzeptiert eng begrenzte
+  [kompatible Schemadefinitionen](tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation),
+  ohne historische SQL-Ausführung oder Datenübernahmen zu bescheinigen.
+- Kontrollierte Adminupdates verwenden weiterhin M1 und dessen zentrale Historie.
+  Im [M2G-Datenbankmodus](tools/updates/DATABASE.md) sind lesende Prüfung,
+  Wartung/Vorbereitung, Freigabe und Ausführung getrennt. Die HTTP-Eignung wird je
+  Migration und betroffener Tabelle geprüft; nach Freigabe steht bei technischem
+  Ausführungsbedarf ein vollständig kopierbarer CLI-Befehl bereit. Startfenster und
+  CLI-Laufzeit sind getrennt; Auftragsstatus bleibt erhalten, unterbrochene Läufe
+  werden nicht automatisch wiederholt. Bestehende Shared-/Worker-Modi behalten
+  ihre Schutzprüfungen. Dies veröffentlicht 1.1.9 nicht; das Versionslabel bleibt 1.1.8.
 
 ## 1.1.8 – 20.11.2026
 

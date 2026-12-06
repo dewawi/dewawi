@@ -15,6 +15,12 @@ supervised technical entry. Existing [shared hosting mode](../updates/HOSTING.md
 and separate worker installations retain their safeguards. No ordinary application
 bootstrap, cron, shop or API call runs feature migrations.
 
+The M2A–M2D sections below describe the overview and separate worker path; their
+CLI-only execution and external evidence rules apply to worker mode B. Current
+database-mode operation, per-migration/table HTTP suitability, approved terminal
+commands, start/runtime windows and durable request status are documented in the
+[M2G operating guide](../updates/DATABASE.md).
+
 M1 and M2G share a read-only additive-object preflight before the first DDL of each
 pending migration. Existing target tables, explicitly added columns or named
 indexes block with `ambiguous`. This is a conflict check for the catalog forms,
@@ -73,10 +79,12 @@ It reads only catalog files and the current database's central
 No second schema-version store or SQL migration is introduced.
 
 This is an **unlocked snapshot**, not an approved execution plan or a live schema
-certificate. Only the central history table's engine/columns/primary key,
-registered row state, statement counts, ordered dependencies, and file/definition
-checksums are checked. Full application-schema inspection and lock acquisition
-belong to explicit locked preparation/execution in A or the separate CLI in B.
+certificate. Migration-completion status validates only the central history table's
+engine/columns/primary key, registered row state, statement counts, ordered
+dependencies, and file/definition checksums. Database-mode route hints additionally
+inspect pending steps' HTTP prerequisites; they do not verify the full baseline.
+Full application-schema inspection and lock acquisition belong to explicit locked
+preparation/execution in database/shared mode or the separate CLI in worker mode B.
 The page always says verification is required.
 The shared row validation also rejects invalid/zero history timestamps instead
 of displaying them as successful completion.
@@ -98,9 +106,10 @@ alerts and responsive migration cards support keyboard and narrow-screen use.
 
 No per-user configuration is necessary for administrator access. The implementation
 does not edit private INI configuration or change an installation database on GET.
-No SQL migration is required for this feature. Since M2D, a missing baseline can
-be checked/registered through its own UI approval and CLI-worker operation; failed
-or ambiguous history still needs the separately authorized recovery process.
+No feature migration is required for the overview. In worker mode B, M2D checks
+and registers a missing baseline through its own UI approval and CLI-worker
+operation. Database/shared modes use their documented controlled admin paths;
+failed or ambiguous history still needs the separately authorized recovery process.
 
 ## Controlled execution (M2B)
 
@@ -125,9 +134,9 @@ automatic repair remain unavailable.
 
 ## Baseline operation (M2D)
 
-Normal administrators use **Check and register database baseline** in the update
-UI. The CLI worker's `baselinePlan` reuses `verifyBaseline`, checks actual schema
-under lock and binds its normalized fingerprint plus reference/catalog/history
+In worker mode B, administrators use **Check and register database baseline** in
+the update UI. The CLI worker's `baselinePlan` reuses `verifyBaseline`, checks actual
+schema under lock and binds its normalized fingerprint plus reference/catalog/history
 metadata. `registerApprovedBaseline` repeats that comparison, then calls M1's
 existing `baseline` with the worker's preconditions. Missing schema never becomes
 a registered basis. Successful registration publishes only the next pending
@@ -137,9 +146,11 @@ Historical data/backfills need separate independent root-controlled evidence in
 `evidence/REQUEST.historical.json`, in addition to backup/restore/maintenance
 release. Both sources are bound to the same request/plan/identity and preserved
 unchanged with the worker audit. See the [M2D operations procedure](../updates/README.md#first-baseline-registration-through-the-ui-m2d).
-No browser request writes schema/history, runs a shell or automatically registers
-anything. Existing diagnostic/emergency CLI commands below remain available to
-separately authorized technical operators with the normal operational safeguards.
+In this worker mode, browser requests only submit approval; they do not write
+schema/history, run a shell or register the baseline. Database/shared modes can
+register it through their separately approved HTTP execution. Existing diagnostic/
+emergency CLI commands below remain available to separately authorized technical
+operators with the normal operational safeguards.
 
 ## Operator commands
 
@@ -182,11 +193,11 @@ particular future schema; it never executes migration statements for validation.
 tables, their engines/collations, column types/nullability/defaults/extra/generated
 expressions, ordered index definitions including prefixes and uniqueness, and
 ordered foreign keys with update/delete rules and the referenced database. Only
-then does it create the installation-wide InnoDB table `dewawi_schema_migration`
-and register
-`baseline/1.1.8`. The table has no client/tenant key. A second valid invocation
-does nothing. `apply` requires the registered baseline; it never registers it
-implicitly. History creation/registration requires CREATE/INSERT/UPDATE plus
+then does it create the InnoDB history table `dewawi_schema_migration` for that
+database installation and register `baseline/1.1.8`. The table has no client/tenant
+key. A second valid invocation does nothing. `apply` requires the registered
+baseline; it never registers it implicitly. History creation/registration requires
+CREATE/INSERT/UPDATE plus
 schema visibility; migration privileges depend on the reviewed SQL.
 
 The frozen [baseline-1.1.8.json](baseline-1.1.8.json) was extracted from the released
@@ -194,22 +205,25 @@ fresh schema on isolated MariaDB 10.11.14. It records the source SQL hashes.
 It is independent of later changes to `structure.sql`. Do not regenerate or edit
 this reference when developing 1.1.9. Integer display widths, `utf8mb3` aliases,
 MariaDB quoted defaults, column order and current AUTO_INCREMENT counters are
-normalized/ignored. Required named indexes must match; additional indexes,
-columns and tables are retained, including the legitimate historical
-`address.street` index. Baseline validation performs no ALTER or data repair.
+normalized/ignored. Required definitions must match subject to the
+[narrow compatibility rules above](#narrow-compatibility-and-manual-baseline-reconciliation).
+Additional indexes, columns and tables are retained, including the legitimate
+historical `address.street` index. Baseline validation performs no ALTER or data repair.
 The released schema contains no views, triggers, routines, events or CHECK
 constraints to register. Local extras are not a certification of custom code.
 
 An application version label proves nothing about the actual schema. Existing
 installations must complete the old version transitions in order before baseline
 registration. A partially applied 1.1.7 → 1.1.8 update is rejected if any required
-schema element is missing or changed. Review and apply only missing historical
-steps after checking the actual state and the authorized backup/restore process;
-never rerun the non-idempotent update wholesale. Schema inspection cannot prove
-that historical data backfills were performed. The operator must verify those
-separately against the old upgrade SQL. The baseline row certifies the checked
-schema, **not** execution of every old SQL statement. No historical SQL file is
-silently entered as a successful migration.
+schema element is missing or incompatible under those rules. Review and apply only
+missing historical steps after checking the actual state and the authorized
+backup/restore process; never rerun the non-idempotent update wholesale. Schema
+inspection cannot prove that historical data backfills were performed. The operator
+must verify those separately against the old upgrade SQL. `baseline/1.1.8` records the schema basis
+accepted by the verifier at registration, including its narrow compatibility rules;
+it proves neither execution of every old SQL statement nor historical data
+transfers. It does not certify the current schema after later external changes.
+No historical SQL file is silently entered as a successful migration.
 
 ## History, locking and partial failure
 
@@ -220,15 +234,18 @@ refer to the frozen reference file. Completed history must form an unbroken
 prefix of the catalog, and executed definitions must still be present unchanged.
 Malformed history or unresolved rows block further commands.
 
-All database commands take a zero-wait MySQL/MariaDB `GET_LOCK` named by database
-identity. The same connection holds it throughout validation and execution;
+All M1 CLI database commands take a zero-wait MySQL/MariaDB `GET_LOCK` named by
+database identity. The same connection holds it throughout validation and execution;
 another updater/baseline/status command fails immediately with
 `migration_lock_busy`. This coordinates cooperating CLI processes on the same
 database server; it does not block application SQL or a separate multi-primary
 server. Use one authoritative database server and the normal maintenance window
 to control application writes. The lock is released in `finally`; losing the
-connection also releases it. No HTTP updater is installed, and both PHP files
-return 404 before loading any configuration when called outside CLI.
+connection also releases it. The standalone `tools/migrate.php` entry rejects
+non-CLI requests before loading configuration; the separate worker remains CLI-only.
+The shared `Migrator.php` permits HTTP use only inside the existing exclusive
+database/shared maintenance boundary. The controlled admin paths above preserve
+their separate preparation, approval and execution checks.
 
 Before running any migration SQL, `started` is committed in the InnoDB history
 table with autocommit enabled. The statement number is persisted before each
