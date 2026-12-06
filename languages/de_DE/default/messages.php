@@ -170,4 +170,6 @@
 	'MESSAGES_TAG_RENAME_CONFLICT' => 'Ein anderer aktiver Tag hat bereits diesen Namen. Zum Ersetzen bitte die separate Aktion Zusammenführen verwenden.',
 	'MESSAGES_TAG_NOT_UNUSED' => 'Mindestens ein Tag hat noch aktive Referenzen. Bitte die Verwendung prüfen oder eine andere Operation mit Vorschau wählen.',
 	'MESSAGES_TAG_PREVIEW_STALE' => 'Die Vorschau ist abgelaufen oder der betroffene Bestand hat sich geändert. Bitte eine neue Vorschau anzeigen und erneut bestätigen.',
+	'MESSAGES_TAG_CLEANUP_TYPES' => 'Bitte mindestens eine der drei angebotenen Fehlerarten auswählen.',
+	'MESSAGES_TAG_CLEANUP_BLOCKED' => 'Technische Bereinigung gesperrt: Der Katalog enthält fremde oder ungeklärte Referenzen. Diese werden nur diagnostiziert. Bitte den Integritätskonflikt separat prüfen lassen; es wurde nichts geändert.',
 );

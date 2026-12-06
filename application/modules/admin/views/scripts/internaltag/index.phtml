@@ -10,6 +10,7 @@
 	<?php if ($this->mergedTag): ?><p><a data-tag-admin-merged href="<?php echo $this->escape($this->url(['module' => $this->catalog, 'controller' => Application_Model_DbTable_Tag::internalController($this->catalog), 'action' => 'index', 'tagid' => (int)$this->mergedTag['id']], null, true)); ?>"><?php echo $this->escape($this->translate('TAGADMIN_OPEN_TARGET') . ': ' . $this->mergedTag['title'] . ' #' . $this->mergedTag['id']); ?></a></p><?php endif; ?>
 	<p><?php foreach ($this->counts as $key => $count): ?> <span><?php echo $this->translate('TAGADMIN_' . strtoupper($key)); ?>: <strong><?php echo (int)$count; ?></strong></span><?php endforeach; ?></p>
 	<p><?php echo $this->translate('TAGADMIN_REFERENCE_NOTICE'); ?></p>
+	<?php echo $this->partial('internaltag/_integrity.phtml', ['integrity' => $this->integrity, 'catalog' => $this->catalog, 'controls' => $this->controls]); ?>
 	<form method="get" data-autosave="false" data-tag-admin-filter data-pagination-change="reloadInternalTags">
 		<input type="hidden" name="catalog" value="<?php echo $this->escape($this->catalog); ?>">
 		<label><?php echo $this->translate('TAGS_SEARCH'); ?><input class="dw-input" name="q" value="<?php echo $this->escape($this->query); ?>"></label>
@@ -25,14 +26,18 @@
 		<h3 data-tag-admin-heading></h3>
 		<p data-tag-admin-selection></p>
 		<div data-tag-admin-fields>
+			<fieldset data-tag-admin-cleanup hidden><legend><?php echo $this->translate('TAGINTEGRITY_CHOOSE'); ?></legend>
+				<?php foreach (['empty', 'duplicates', 'deleted_parents'] as $kind): ?><label><input type="checkbox" name="cleanup-kinds" value="<?php echo $kind; ?>"> <?php echo $this->translate('TAGINTEGRITY_' . strtoupper($kind)); ?></label><?php endforeach; ?>
+			</fieldset>
 			<div data-tag-admin-name><?php echo $this->controls->renderElement('title'); ?></div>
 			<label data-tag-admin-target><?php echo $this->translate('TAGADMIN_TARGET'); ?><select class="dw-select" name="targetid"><option value="0"><?php echo $this->translate('ADMIN_SELECT'); ?></option><?php foreach ($this->tagChoices as $tag): ?><option value="<?php echo (int)$tag['id']; ?>"><?php echo $this->escape((string)$tag['title'] . ' #' . $tag['id']); ?></option><?php endforeach; ?></select></label>
 		</div>
 		<div data-tag-admin-preview hidden>
 			<p data-tag-admin-impact></p><div data-tag-admin-names></div>
-			<dl><?php foreach (['affected', 'active_rows', 'invalid_rows', 'duplicates', 'target_active_rows', 'target_invalid_rows', 'existing_target', 'new_target', 'redundant', 'final_uses', 'deleted_definitions'] as $key): ?><div data-tag-admin-metric="<?php echo $key; ?>"><dt><?php echo $this->translate('TAGADMIN_' . strtoupper($key)); ?></dt><dd></dd></div><?php endforeach; ?></dl>
+			<dl><?php foreach (['affected', 'active_rows', 'invalid_rows', 'duplicates', 'target_active_rows', 'target_invalid_rows', 'existing_target', 'new_target', 'redundant', 'final_uses', 'deleted_definitions', 'cleanup_rows', 'empty_rows', 'duplicate_rows', 'deleted_parent_rows', 'overlap_rows', 'retained_rows'] as $key): ?><div data-tag-admin-metric="<?php echo $key; ?>"><dt><?php echo $this->translate('TAGADMIN_' . strtoupper($key)); ?></dt><dd></dd></div><?php endforeach; ?></dl>
+			<p data-tag-admin-retained data-label="<?php echo $this->escape($this->translate('TAGINTEGRITY_RETAINED')); ?>" hidden></p>
 		</div>
 		<div class="dw-tag-admin__actions"><?php echo $this->controls->renderElement('tag-preview'); echo $this->controls->renderElementWithAttribs('tag-confirm', ['hidden' => true]); echo $this->controls->renderElement('tag-cancel'); ?></div>
 	</div>
-	<?php foreach (['create', 'rename', 'merge', 'clear', 'delete', 'deleteunused'] as $operation): ?><p data-tag-admin-notice="<?php echo $operation; ?>" hidden><?php echo $this->escape($this->translate('TAGADMIN_NOTICE_' . strtoupper($operation))); ?></p><?php endforeach; ?>
+	<?php foreach (['create', 'rename', 'merge', 'clear', 'delete', 'deleteunused', 'cleanup'] as $operation): ?><p data-tag-admin-notice="<?php echo $operation; ?>" hidden><?php echo $this->escape($this->translate('TAGADMIN_NOTICE_' . strtoupper($operation))); ?></p><?php endforeach; ?>
 </section>

@@ -32,6 +32,7 @@ class Admin_InternaltagController extends DEEC_Controller_AdminAction
 		if (!$this->getRequest()->isGet()) throw new Zend_Controller_Action_Exception('Method not allowed', 405);
 		$catalog = $this->catalog();
 		$all = $this->tagDb()->managementList($catalog);
+		$integrity = $this->tagDb()->integrityState($catalog)['report'];
 		$query = $this->_getParam('q', ''); $usage = $this->_getParam('usage', 'all');
 		$order = $this->_getParam('order', 'title'); $sort = $this->_getParam('sort', 'ASC');
 		if (!is_string($query) || !mb_check_encoding($query, 'UTF-8') || !in_array($usage, ['all', 'used', 'unused'], true)
@@ -55,7 +56,7 @@ class Admin_InternaltagController extends DEEC_Controller_AdminAction
 		$merged = (int)$this->_getParam('merged', 0);
 		$merged = array_filter($all, static fn($row) => (int)$row['id'] === $merged);
 		$this->view->assign(['catalog' => $catalog, 'query' => $query, 'usage' => $usage, 'order' => $order, 'sort' => $sort, 'mergedTag' => $merged ? reset($merged) : null,
-			'tagList' => $list, 'tagChoices' => $all, 'controls' => $controls, 'pagination' => $pagination,
+			'tagList' => $list, 'tagChoices' => $all, 'controls' => $controls, 'pagination' => $pagination, 'integrity' => $integrity,
 			'counts' => ['all' => count($all), 'used' => count(array_filter($all, static fn($row) => (int)$row['uses'] > 0)), 'unused' => count(array_filter($all, static fn($row) => (int)$row['uses'] === 0))]]);
 		$this->assignMessages();
 	}
@@ -68,16 +69,18 @@ class Admin_InternaltagController extends DEEC_Controller_AdminAction
 			$catalog = $this->catalog();
 			foreach (['clientid', 'shopid', 'parent_module', 'parent_controller'] as $field) if ($this->_getParam($field) !== null) throw new DomainException('MESSAGES_INVALID_REQUEST');
 			$operation = $this->_getParam('operation'); $title = $this->_getParam('title', ''); $ids = $this->_getParam('ids', []);
+			$kinds = $this->_getParam('kinds', []);
 			$target = filter_var($this->_getParam('targetid', 0), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-			if (!is_string($operation) || !is_string($title) || !is_array($ids) || count($ids) > 100 || $target === false) throw new DomainException('MESSAGES_INVALID_REQUEST');
-			$preview = $this->tagDb()->managementPreview($catalog, $operation, $ids, $title, $target);
+			if (!is_string($operation) || !is_string($title) || !is_array($ids) || count($ids) > 100 || $target === false || !is_array($kinds)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+			if ($operation === 'cleanup' && array_diff(array_keys($this->getRequest()->getQuery()), ['catalog', 'operation', 'ids', 'title', 'targetid', 'kinds'])) throw new DomainException('MESSAGES_INVALID_REQUEST');
+			$preview = $this->tagDb()->managementPreview($catalog, $operation, $ids, $title, $target, false, $kinds);
 			$session = new Zend_Session_Namespace('internalTagPreviews');
 			$pending = array_filter((array)$session->pending, static fn($entry) => $entry['expires'] >= time());
 			$pending = array_slice($pending, -19, null, true);
 			$token = bin2hex(random_bytes(24));
 			$pending[$token] = ['catalog' => $catalog, 'actor' => $this->actor(), 'expires' => time() + 900, 'preview' => $preview];
 			$session->pending = $pending;
-			unset($preview['fingerprint'], $preview['missing']);
+			unset($preview['fingerprint'], $preview['missing'], $preview['candidate_ids']);
 			return $this->_helper->json(['ok' => true, 'token' => $token, 'preview' => $preview]);
 		} catch (Throwable $error) { return $this->failure($error); }
 	}

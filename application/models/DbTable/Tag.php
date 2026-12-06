@@ -132,6 +132,116 @@ class Application_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 		}
 	}
 
+	private function internalDefinitions(string $module, bool $locked): array
+	{
+		return $this->fetchAll($this->select()->where('clientid = ?', $this->getClientId())->where('BINARY module = ?', $module)
+			->where('BINARY controller = ?', self::internalController($module))->where('shopid = ?', 0)->where('deleted = ?', 0)
+			->order('id ASC')->forUpdate($locked))->toArray();
+	}
+
+	public function integrityState(string $module, bool $locked = false): array
+	{
+		$this->requireManagement($module);
+		$db = $this->getAdapter();
+		$own = !$db->getConnection()->inTransaction();
+		if ($own) $db->beginTransaction();
+		try {
+			if ($locked) $this->lockCatalog($module);
+			$definitions = $this->internalDefinitions($module, $locked);
+			$rows = (new Application_Model_DbTable_Tagentity())->setClientId($this->getClientId())->integrityRows($module, $locked);
+			$counts = array_fill_keys(['definitions', 'used', 'unused', 'active_assignments', 'valid_pairs', 'empty', 'duplicates', 'deleted_parents',
+				'missing_definitions', 'deleted_definitions', 'missing_parents', 'foreign_definitions', 'foreign_parents', 'inbound_conflicts',
+				'unknown_states', 'security_conflicts', 'unresolved_references', 'invalid_names', 'name_conflict_groups', 'name_conflict_excess'], 0);
+			$counts['definitions'] = count($definitions);
+			$counts['active_assignments'] = count($rows['own']);
+			$counts['inbound_conflicts'] = count($rows['reverse']);
+			$names = $invalidNames = $conflicts = $unresolved = $used = $keepers = [];
+			$previousPair = null; $keeper = null; $hasDuplicates = false;
+			$candidates = ['empty' => [], 'duplicates' => [], 'deleted_parents' => []];
+			foreach ($definitions as $tag) {
+				try { $key = self::nameKey((string)$tag['title']); }
+				catch (DomainException $error) { $invalidNames[] = ['id' => (int)$tag['id'], 'title' => (string)$tag['title']]; continue; }
+				$names[$key][] = ['id' => (int)$tag['id'], 'title' => (string)$tag['title']];
+			}
+			foreach ($rows['reverse'] as $row) $conflicts[(int)$row['id']] = true;
+			foreach ($rows['own'] as $row) {
+				$id = (int)$row['id'];
+				$empty = (int)$row['tagid'] === 0;
+				$missingTag = !$empty && $row['definition_id'] === null;
+				$deletedTag = $row['definition_id'] !== null && (int)$row['definition_deleted'] !== 0;
+				$foreignTag = $row['definition_id'] !== null && ((int)$row['definition_client'] !== $this->getClientId()
+					|| $row['definition_module'] !== $module || $row['definition_controller'] !== self::internalController($module) || (int)$row['definition_shop'] !== 0);
+				$missingParent = $row['parent_id'] === null;
+				$foreignParent = !$missingParent && (int)$row['parent_client'] !== $this->getClientId();
+				$deletedParent = !$missingParent && !$foreignParent && (int)$row['parent_deleted'] === 1;
+				$unknown = (!$missingParent && !in_array((int)$row['parent_deleted'], [0, 1], true))
+					|| ($row['definition_id'] !== null && !in_array((int)$row['definition_deleted'], [0, 1], true)) || ($empty && $row['definition_id'] !== null);
+				foreach (['empty' => $empty, 'missing_definitions' => $missingTag, 'deleted_definitions' => $deletedTag,
+					'foreign_definitions' => $foreignTag, 'missing_parents' => $missingParent, 'foreign_parents' => $foreignParent,
+					'deleted_parents' => $deletedParent, 'unknown_states' => $unknown] as $key => $found) if ($found) $counts[$key]++;
+				if ($foreignTag || $foreignParent) $conflicts[$id] = true;
+				if ($missingTag || $deletedTag || $missingParent || $unknown) $unresolved[$id] = true;
+				if ($foreignTag || $foreignParent || $missingTag || $deletedTag || $missingParent || $unknown) continue;
+				if ($empty) $candidates['empty'][] = $id;
+				if ($deletedParent) { $candidates['deleted_parents'][] = $id; continue; }
+				if ($empty) continue;
+				$pair = $row['tagid'] . ':' . $row['entityid'];
+				// SQL groups pairs contiguously, keeping their first row by ordering, then ID.
+				if ($pair !== $previousPair) {
+					$counts['valid_pairs']++; $used[(int)$row['tagid']] = true;
+					$previousPair = $pair; $hasDuplicates = false;
+					$keeper = ['id' => $id, 'tagid' => (int)$row['tagid'], 'entityid' => (int)$row['entityid'], 'ordering' => (int)$row['ordering']];
+				} else {
+					if (!$hasDuplicates) $keepers[] = $keeper;
+					$hasDuplicates = true; $candidates['duplicates'][] = $id;
+				}
+			}
+			$nameConflicts = [];
+			foreach ($names as $group) if (count($group) > 1) {
+				$nameConflicts[] = ['title' => self::normalizeName($group[0]['title']), 'tags' => $group];
+				$counts['name_conflict_excess'] += count($group) - 1;
+			}
+			$counts['used'] = count($used);
+			$counts['unused'] = count($definitions) - count($used);
+			$counts['duplicates'] = count($candidates['duplicates']);
+			$counts['invalid_names'] = count($invalidNames);
+			$counts['name_conflict_groups'] = count($nameConflicts);
+			$counts['security_conflicts'] = count($conflicts);
+			$counts['unresolved_references'] = count($unresolved);
+			$fingerprint = hash_init('sha256');
+			hash_update($fingerprint, serialize([$module, $this->getClientId(), $definitions]));
+			foreach ($rows as $kind => $references) {
+				hash_update($fingerprint, serialize($kind));
+				foreach ($references as $row) hash_update($fingerprint, serialize($row));
+			}
+			$result = ['report' => ['counts' => $counts, 'invalid_names' => $invalidNames, 'name_conflicts' => $nameConflicts],
+				'candidates' => $candidates, 'keepers' => $keepers,
+				'fingerprint' => hash_final($fingerprint)];
+			if ($own) $db->commit();
+			return $result;
+		} catch (Throwable $error) { if ($own) $db->rollBack(); throw $error; }
+	}
+
+	private function integrityPreview(string $module, array $kinds, bool $locked): array
+	{
+		if (!$kinds || count($kinds) > 3 || array_filter($kinds, static fn($kind) => !is_string($kind) || !in_array($kind, ['empty', 'duplicates', 'deleted_parents'], true))) throw new DomainException('MESSAGES_TAG_CLEANUP_TYPES');
+		$kinds = array_values(array_unique($kinds)); sort($kinds, SORT_STRING);
+		$state = $this->integrityState($module, $locked);
+		if ($state['report']['counts']['security_conflicts'] || $state['report']['counts']['unresolved_references']) throw new DomainException('MESSAGES_TAG_CLEANUP_BLOCKED', 409);
+		$ids = [];
+		foreach ($kinds as $kind) $ids = array_merge($ids, $state['candidates'][$kind]);
+		$unique = array_values(array_unique($ids)); sort($unique, SORT_NUMERIC);
+		$summary = array_fill_keys(['affected', 'active_rows', 'invalid_rows', 'duplicates', 'target_active_rows', 'target_invalid_rows', 'existing_target', 'new_target', 'redundant', 'final_uses', 'deleted_definitions'], 0);
+		$summary += ['cleanup_rows' => count($unique), 'empty_rows' => in_array('empty', $kinds, true) ? count($state['candidates']['empty']) : 0,
+			'duplicate_rows' => in_array('duplicates', $kinds, true) ? count($state['candidates']['duplicates']) : 0,
+			'deleted_parent_rows' => in_array('deleted_parents', $kinds, true) ? count($state['candidates']['deleted_parents']) : 0,
+			'overlap_rows' => count($ids) - count($unique), 'retained_rows' => in_array('duplicates', $kinds, true) ? count($state['keepers']) : 0];
+		return ['operation' => 'cleanup', 'ids' => [], 'title' => '', 'targetid' => 0, 'kinds' => $kinds,
+			'fingerprint' => hash('sha256', serialize([$kinds, $state['fingerprint']])), 'candidate_ids' => $unique,
+			'tags' => [], 'target' => null, 'matches' => [], 'summary' => $summary,
+			'retained' => in_array('duplicates', $kinds, true) ? array_slice($state['keepers'], 0, 20) : []];
+	}
+
 	public function managementList(string $module): array
 	{
 		$this->requireManagement($module);
@@ -145,9 +255,14 @@ class Application_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 		return $this->getAdapter()->fetchAll($sql, [$this->getClientId(), $module, $parent]);
 	}
 
-	public function managementPreview(string $module, string $operation, array $ids = [], string $title = '', int $targetId = 0, bool $locked = false): array
+	public function managementPreview(string $module, string $operation, array $ids = [], string $title = '', int $targetId = 0, bool $locked = false, array $kinds = []): array
 	{
 		$this->requireManagement($module);
+		if ($operation === 'cleanup') {
+			if ($ids || $title !== '' || $targetId) throw new DomainException('MESSAGES_INVALID_REQUEST');
+			return $this->integrityPreview($module, $kinds, $locked);
+		}
+		if ($kinds) throw new DomainException('MESSAGES_INVALID_REQUEST');
 		if (!in_array($operation, ['create', 'rename', 'merge', 'clear', 'delete', 'deleteunused'], true)) throw new DomainException('MESSAGES_INVALID_REQUEST');
 		$ids = DEEC_Controller_Action::normalizeDeleteIds($ids);
 		sort($ids, SORT_NUMERIC);
@@ -163,9 +278,7 @@ class Application_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 		try {
 			if ($locked) $this->lockCatalog($module);
 			$controller = self::internalController($module);
-			$select = $this->select()->where('clientid = ?', $this->getClientId())->where('BINARY module = ?', $module)
-				->where('BINARY controller = ?', $controller)->where('shopid = ?', 0)->where('deleted = ?', 0)->order('id ASC')->forUpdate($locked);
-			$definitions = $this->fetchAll($select)->toArray();
+			$definitions = $this->internalDefinitions($module, $locked);
 			$byId = array_column($definitions, null, 'id');
 			foreach (array_merge($ids, $targetId ? [$targetId] : []) as $id) if (!isset($byId[$id])) throw new DomainException('MESSAGES_TAG_INVALID');
 			if ($targetId) self::normalizeName((string)$byId[$targetId]['title']);
@@ -224,7 +337,7 @@ class Application_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 	{
 		$this->requireManagement($module);
 		return $this->transaction($module, function() use ($module, $preview): array {
-			try { $current = $this->managementPreview($module, $preview['operation'], $preview['ids'], $preview['title'], $preview['targetid'], true); }
+			try { $current = $this->managementPreview($module, $preview['operation'], $preview['ids'], $preview['title'], $preview['targetid'], true, $preview['kinds'] ?? []); }
 			catch (DomainException $error) {
 				if (in_array($error->getMessage(), ['MESSAGES_TAG_INVALID', 'MESSAGES_TAG_NAME_CONFLICT', 'MESSAGES_TAG_RENAME_CONFLICT'], true)) throw new DomainException('MESSAGES_TAG_PREVIEW_STALE', 409);
 				throw $error;
@@ -232,7 +345,8 @@ class Application_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 			if (!hash_equals($preview['fingerprint'], $current['fingerprint'])) throw new DomainException('MESSAGES_TAG_PREVIEW_STALE', 409);
 			$operation = $current['operation'];
 			$id = $current['targetid'];
-			if ($operation === 'create') { $id = $this->createConfirmed($current['title'], $module); $this->selectInternal($id, $module, true); }
+			if ($operation === 'cleanup') (new Application_Model_DbTable_Tagentity())->setClientId($this->getClientId())->softDeleteIntegrityRows($module, $current['candidate_ids']);
+			elseif ($operation === 'create') { $id = $this->createConfirmed($current['title'], $module); $this->selectInternal($id, $module, true); }
 			elseif ($operation === 'rename') { $id = $current['ids'][0]; $this->updateById($id, ['title' => $current['title']]); }
 			else {
 				$entityDb = (new Application_Model_DbTable_Tagentity())->setClientId($this->getClientId());

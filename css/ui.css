@@ -2940,6 +2940,13 @@ cursor: default;
 .dw-tag-admin .dw-col-actions { min-width: 12rem; }
 .dw-tag-admin .dw-col-actions .dw-btn { margin: .2rem; }
 .dw-tag-admin__row-actions { display: flex; flex-wrap: wrap; }
+.dw-tag-integrity { margin-block: 1rem; padding: .75rem; border: 1px solid #ccd5df; border-radius: .5rem; }
+.dw-tag-integrity summary { font-weight: 600; cursor: pointer; }
+.dw-tag-integrity__metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .5rem 1rem; }
+.dw-tag-integrity__metrics > div { min-width: 0; border-bottom: 1px solid #ddd; }
+.dw-tag-integrity__metrics dd { margin: .2rem 0; font-weight: 700; }
+.dw-tag-integrity li { overflow-wrap: anywhere; }
+#internalTagDialog [data-tag-admin-cleanup] label { display: block; margin-block: .5rem; }
 .dw-tag-admin .dw-table .dw-col-actions { width: 12rem; }
 .dw-tag-admin .dw-col-actions .dw-btn { width: auto; max-width: none; }
 .dw-tag-admin [hidden], #internalTagDialog [hidden] { display: none !important; }

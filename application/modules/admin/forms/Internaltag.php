@@ -4,9 +4,9 @@ class Admin_Form_Internaltag extends DEEC_Form
 {
 	public function __construct(bool $inline = false)
 	{
-		foreach (['create' => 'add', 'rename' => 'edit', 'merge' => 'apply', 'clear' => 'close', 'delete' => 'delete', 'deleteunused' => 'delete'] as $operation => $icon) {
+		foreach (['create' => 'add', 'rename' => 'edit', 'merge' => 'apply', 'clear' => 'close', 'delete' => 'delete', 'deleteunused' => 'delete', 'cleanup' => 'delete'] as $operation => $icon) {
 			$this->addElement(['name' => 'tag-' . $operation, 'type' => 'button', 'label' => 'TAGADMIN_' . strtoupper($operation),
-				'icon' => $icon, 'iconFormat' => 'svg', 'iconOnly' => $inline, 'variant' => in_array($operation, ['merge', 'clear', 'delete', 'deleteunused'], true) ? 'danger' : 'default',
+				'icon' => $icon, 'iconFormat' => 'svg', 'iconOnly' => $inline, 'variant' => in_array($operation, ['merge', 'clear', 'delete', 'deleteunused', 'cleanup'], true) ? 'danger' : 'default',
 				'wrap' => false, 'attribs' => ['data-tag-admin-operation' => $operation]]);
 		}
 		$this->addElement(['name' => 'page', 'type' => 'select', 'options' => [1 => 1], 'default' => 1]);

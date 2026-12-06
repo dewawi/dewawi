@@ -1,0 +1,20 @@
+<?php $counts = $this->integrity['counts']; ?>
+<details class="dw-tag-integrity" data-tag-integrity>
+	<summary><?php echo $this->translate('TAGINTEGRITY_TITLE'); ?></summary>
+	<p><?php echo $this->translate('TAGINTEGRITY_SCOPE'); ?></p>
+	<?php foreach ([
+		'overview' => ['definitions', 'used', 'unused', 'active_assignments', 'valid_pairs'],
+		'technical' => ['empty', 'duplicates', 'deleted_parents', 'missing_definitions', 'deleted_definitions', 'missing_parents', 'unknown_states', 'unresolved_references'],
+		'security' => ['foreign_definitions', 'foreign_parents', 'inbound_conflicts', 'security_conflicts'],
+		'names' => ['invalid_names', 'name_conflict_groups', 'name_conflict_excess'],
+	] as $group => $keys): ?>
+	<h3><?php echo $this->translate('TAGINTEGRITY_' . strtoupper($group)); ?></h3>
+	<dl class="dw-tag-integrity__metrics"><?php foreach ($keys as $key): ?><div><dt><?php echo $this->translate('TAGINTEGRITY_' . strtoupper($key)); ?></dt><dd data-integrity-count="<?php echo $key; ?>"><?php echo (int)$counts[$key]; ?></dd></div><?php endforeach; ?></dl>
+	<?php endforeach; ?>
+	<?php if ($counts['security_conflicts'] || $counts['unresolved_references']): ?><p role="alert" class="dw-alert dw-alert--danger"><?php echo $this->translate('MESSAGES_TAG_CLEANUP_BLOCKED'); ?></p><?php endif; ?>
+	<p><?php echo $this->translate('TAGINTEGRITY_OVERLAP_NOTICE'); ?></p>
+	<?php echo $this->controls->renderElement('tag-cleanup'); ?>
+	<p><a href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => $this->catalog, 'usage' => 'unused'], null, true)); ?>"><?php echo $this->translate('TAGINTEGRITY_OPEN_UNUSED'); ?></a></p>
+	<?php if ($this->integrity['invalid_names']): ?><h4><?php echo $this->translate('TAGINTEGRITY_INVALID_NAMES'); ?></h4><ul><?php foreach ($this->integrity['invalid_names'] as $tag): ?><li><?php echo $this->escape('#' . $tag['id'] . ' ' . $tag['title']); ?> <?php echo $this->controls->renderElementWithAttribs('tag-rename', ['data-id' => $tag['id'], 'data-tag-title' => $tag['title']]); ?></li><?php endforeach; ?></ul><?php endif; ?>
+	<?php if ($this->integrity['name_conflicts']): ?><h4><?php echo $this->translate('TAGINTEGRITY_NAME_CONFLICT_GROUPS'); ?></h4><ul><?php foreach ($this->integrity['name_conflicts'] as $conflict): ?><li><?php echo $this->escape(implode(' · ', array_map(static fn($tag) => '#' . $tag['id'] . ' ' . $tag['title'], $conflict['tags']))); ?> <a href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => $this->catalog, 'q' => $conflict['title']], null, true)); ?>"><?php echo $this->translate('TAGINTEGRITY_OPEN_CONFLICT'); ?></a></li><?php endforeach; ?></ul><?php endif; ?>
+</details>

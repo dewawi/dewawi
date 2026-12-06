@@ -12,6 +12,43 @@ class Application_Model_DbTable_Tagentity extends DEEC_Model_DbTable_Entity
 
 	protected $_client = null;
 
+	public function integrityRows(string $module, bool $locked = false): array
+	{
+		$tagDb = (new Application_Model_DbTable_Tag())->setClientId($this->getClientId());
+		$tagDb->requireManagement($module);
+		if ($locked) $tagDb->lockCatalog($module);
+		$parent = Application_Model_DbTable_Tag::internalController($module);
+		$db = $this->getAdapter();
+		$ownSql = "SELECT e.*, t.id AS definition_id, t.clientid AS definition_client, t.module AS definition_module,
+			t.controller AS definition_controller, t.shopid AS definition_shop, t.deleted AS definition_deleted,
+			p.id AS parent_id, p.clientid AS parent_client, p.deleted AS parent_deleted
+			FROM tagentity e LEFT JOIN tag t ON t.id=e.tagid LEFT JOIN $parent p ON p.id=e.entityid
+			WHERE e.clientid=? AND BINARY e.module=? AND BINARY e.controller=? AND e.deleted=0
+			ORDER BY e.entityid,e.tagid,e.ordering,e.id";
+		$reverseSql = "SELECT e.* FROM tag t JOIN tagentity e ON e.tagid=t.id AND e.deleted=0
+			WHERE t.clientid=? AND BINARY t.module=? AND BINARY t.controller=? AND t.shopid=0
+			AND (e.clientid<>? OR NOT(BINARY e.module<=>?) OR NOT(BINARY e.controller<=>?)) ORDER BY e.id";
+		$context = [$this->getClientId(), $module, $parent];
+		$suffix = $locked ? ' FOR UPDATE' : '';
+		return ['own' => $db->fetchAll($ownSql . $suffix, $context), 'reverse' => $db->fetchAll($reverseSql . $suffix, array_merge($context, $context))];
+	}
+
+	public function softDeleteIntegrityRows(string $module, array $ids): void
+	{
+		$tagDb = (new Application_Model_DbTable_Tag())->setClientId($this->getClientId());
+		$tagDb->requireManagement($module);
+		$tagDb->lockCatalog($module);
+		$changed = 0;
+		foreach (array_chunk($ids, 500) as $chunk) {
+			$changed += $this->update($this->prepareUpdateData(['deleted' => 1]), [
+				$this->getAdapter()->quoteInto('id IN (?)', $chunk), $this->getAdapter()->quoteInto('clientid = ?', $this->getClientId()),
+				$this->getAdapter()->quoteInto('BINARY module = ?', $module),
+				$this->getAdapter()->quoteInto('BINARY controller = ?', Application_Model_DbTable_Tag::internalController($module)), 'deleted = 0',
+			]);
+		}
+		if ($changed !== count($ids)) throw new DomainException('MESSAGES_TAG_PREVIEW_STALE', 409);
+	}
+
 	public function clearInternalTags(string $module, array $tagIds): void
 	{
 		$controller = Application_Model_DbTable_Tag::internalController($module);

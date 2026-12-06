@@ -170,4 +170,6 @@
 	'MESSAGES_TAG_RENAME_CONFLICT' => 'Another active tag already has this name. To replace it, use the separate Merge action.',
 	'MESSAGES_TAG_NOT_UNUSED' => 'At least one tag still has active references. Check its usage or choose another operation with preview.',
 	'MESSAGES_TAG_PREVIEW_STALE' => 'The preview expired or the affected data changed. Request a new preview and confirm again.',
+	'MESSAGES_TAG_CLEANUP_TYPES' => 'Select at least one of the three available issue types.',
+	'MESSAGES_TAG_CLEANUP_BLOCKED' => 'Technical cleanup blocked: the catalog contains foreign or unresolved references. These are diagnosed only. Have the integrity conflict reviewed separately; nothing was changed.',
 );
