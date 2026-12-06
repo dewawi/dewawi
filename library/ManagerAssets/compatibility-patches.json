@@ -1,0 +1,417 @@
+{
+  "baseline_commit": "1424c6fb",
+  "purpose": "Reproduce reviewed jQuery compatibility edits in the locally bundled minified plugins. Apply records in order; each record asserts input/output SHA-256 and exact literal occurrence counts. Unminified blueimp edits remain reviewable in Git.",
+  "patches": [
+    {
+      "file": "library/FileManager/js/plugins.js",
+      "before_sha256": "eb3836ef5a581fd02cf5e9322bf31ed772a031c35df34efb7385c64c61ab960b",
+      "after_sha256": "6427ad096e2be78cadcad95f9e363ee319ad51702529518904e7ac778dd9673d",
+      "changes": [
+        {
+          "before": "n=o&&e(o),n&&n.length",
+          "after": "n=o&&o!==\"#\"&&e(o),n&&n.length",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(function(){setTimeout(e.proxy(this.checkPosition,this),1)},this)",
+          "after": "function(){setTimeout(this.checkPosition.bind(this),1)}.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.$element[0].focus,this.$element[0])",
+          "after": "this.$element[0].focus.bind(this.$element[0])",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(t[n],this,e.proxy(this[n],this))",
+          "after": "t[n].bind(this,this[n].bind(this))",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(function(){Ye.trigger(\"hold\",[o.target]),n.hold&&(i=n.hold.call(Ye,o,o.target))},this)",
+          "after": "function(){Ye.trigger(\"hold\",[o.target]),n.hold&&(i=n.hold.call(Ye,o,o.target))}.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(function(){Je=null,Ye.trigger(\"tap\",[t.target]),n.tap&&(d=n.tap.call(Ye,t,t.target))},this)",
+          "after": "function(){Je=null,Ye.trigger(\"tap\",[t.target]),n.tap&&(d=n.tap.call(Ye,t,t.target))}.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "o._mouseInit=function(){var t=this;t.element.bind({touchstart:e.proxy(t,\"_touchStart\"),touchmove:e.proxy(t,\"_touchMove\"),touchend:e.proxy(t,\"_touchEnd\")}),i.call(t)},o._mouseDestroy=function(){var t=this;t.element.unbind({touchstart:e.proxy(t,\"_touchStart\"),touchmove:e.proxy(t,\"_touchMove\"),touchend:e.proxy(t,\"_touchEnd\")}),a.call(t)}",
+          "after": "o._mouseInit=function(){var t=this;t._touchHandlers={touchstart:t._touchStart.bind(t),touchmove:t._touchMove.bind(t),touchend:t._touchEnd.bind(t)},t.element.on(t._touchHandlers),i.call(t)},o._mouseDestroy=function(){var t=this;t.element.off(t._touchHandlers),delete t._touchHandlers,a.call(t)}",
+          "occurrences": 1
+        },
+        {
+          "before": "!e.isFunction(r.callback)",
+          "after": "\"function\"!=typeof r.callback",
+          "occurrences": 1
+        },
+        {
+          "before": "e.isFunction(this.source)",
+          "after": "\"function\"==typeof this.source",
+          "occurrences": 1
+        },
+        {
+          "before": "e.isFunction(t.data.items[r].visible)",
+          "after": "\"function\"==typeof t.data.items[r].visible",
+          "occurrences": 1
+        },
+        {
+          "before": "e.isFunction(r.callbacks[s])",
+          "after": "\"function\"==typeof r.callbacks[s]",
+          "occurrences": 1
+        },
+        {
+          "before": "e.isFunction(r.callback)",
+          "after": "\"function\"==typeof r.callback",
+          "occurrences": 2
+        },
+        {
+          "before": "e.isFunction(r.icon)",
+          "after": "\"function\"==typeof r.icon",
+          "occurrences": 1
+        },
+        {
+          "before": "e.isFunction(s.disabled)",
+          "after": "\"function\"==typeof s.disabled",
+          "occurrences": 1
+        },
+        {
+          "before": "e.isFunction(s.visible)",
+          "after": "\"function\"==typeof s.visible",
+          "occurrences": 1
+        },
+        {
+          "before": "e.isFunction(s.icon)",
+          "after": "\"function\"==typeof s.icon",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.checkPosition,this)",
+          "after": "this.checkPosition.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.hide,this)",
+          "after": "this.hide.bind(this)",
+          "occurrences": 2
+        },
+        {
+          "before": "e.proxy(this.toggle,this)",
+          "after": "this.toggle.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.enter,this)",
+          "after": "this.enter.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.leave,this)",
+          "after": "this.leave.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.process,this)",
+          "after": "this.process.bind(this)",
+          "occurrences": 2
+        },
+        {
+          "before": "e.proxy(this.focus,this)",
+          "after": "this.focus.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.blur,this)",
+          "after": "this.blur.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.keypress,this)",
+          "after": "this.keypress.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.keyup,this)",
+          "after": "this.keyup.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.keydown,this)",
+          "after": "this.keydown.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.click,this)",
+          "after": "this.click.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.mouseenter,this)",
+          "after": "this.mouseenter.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": "e.proxy(this.mouseleave,this)",
+          "after": "this.mouseleave.bind(this)",
+          "occurrences": 1
+        },
+        {
+          "before": ".delegate('[data-dismiss=\"modal\"]',\"click.dismiss.modal\",this.hide.bind(this))",
+          "after": ".on(\"click.dismiss.modal\",'[data-dismiss=\"modal\"]',this.hide.bind(this))",
+          "occurrences": 1
+        },
+        {
+          "before": "e(this).bind(\"scroll\",s)",
+          "after": "e(this).on(\"scroll\",s)",
+          "occurrences": 2
+        },
+        {
+          "before": "e(this).unbind(\"scroll\",e(this).data(o))",
+          "after": "e(this).off(\"scroll\",e(this).data(o))",
+          "occurrences": 1
+        },
+        {
+          "before": "e(this).unbind(\"scroll\",e(this).data(i))",
+          "after": "e(this).off(\"scroll\",e(this).data(i))",
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "file": "library/FileManager/js/include.js",
+      "before_sha256": "8b31e2053651ec7213a4639be3aca8f6576ba24953779645cea1c74cdbabc273",
+      "after_sha256": "f6d70772dad397ba5299253e5152e0457e5264b6733509111c33e16e88201dd5",
+      "changes": [
+        {
+          "before": "!function(y,n,a){\"use strict\";",
+          "after": "!function(y,n,a){\"use strict\";function isNumeric(e){var t=Object.prototype.toString.call(e);return(\"[object Number]\"===t||\"[object String]\"===t)&&!isNaN(e-parseFloat(e))}",
+          "occurrences": 1
+        },
+        {
+          "before": "y.isNumeric(",
+          "after": "isNumeric(",
+          "occurrences": 5
+        },
+        {
+          "before": "y.trim(e.text())",
+          "after": "e.text().trim()",
+          "occurrences": 2
+        },
+        {
+          "before": "y.trim(e)",
+          "after": "e.trim()",
+          "occurrences": 1
+        },
+        {
+          "before": ".keypress(function(e){13==e.which",
+          "after": ".on(\"keypress\",function(e){13==e.which",
+          "occurrences": 1
+        },
+        {
+          "before": "jQuery(window).resize(function(){p(28)})",
+          "after": "jQuery(window).on(\"resize\",function(){p(28)})",
+          "occurrences": 1
+        },
+        {
+          "before": "jQuery(\"#fileupload\").bind(\"fileuploaddrop\",",
+          "after": "jQuery(\"#fileupload\").on(\"fileuploaddrop\",",
+          "occurrences": 1
+        },
+        {
+          "before": "jQuery(\"#fileupload\").bind(\"fileuploadsubmit\",",
+          "after": "jQuery(\"#fileupload\").on(\"fileuploadsubmit\",",
+          "occurrences": 1
+        },
+        {
+          "before": ".error(function(){t.parent().show(100)})",
+          "after": ".fail(function(){t.parent().show(100)})",
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "file": "library/ManagerAssets/jplayer-2.9.2/jquery.jplayer.min.js",
+      "before_sha256": "600230e783fa38f88891426af12ddac8e12e9c4cff3222b60310d8d2814b341b",
+      "after_sha256": "b665888e5e1c47aaa5faf3887d8fd71ae0a575dad9e517c3e1d8cd7d7fe882f1",
+      "changes": [
+        {
+          "before": "a.isFunction(e[c])",
+          "after": "\"function\"===typeof e[c]",
+          "occurrences": 1
+        },
+        {
+          "before": "a.isFunction(e.fn)",
+          "after": "\"function\"===typeof e.fn",
+          "occurrences": 1
+        },
+        {
+          "before": ".bind(",
+          "after": ".on(",
+          "occurrences": 10
+        },
+        {
+          "before": ".unbind(",
+          "after": ".off(",
+          "occurrences": 11
+        },
+        {
+          "before": "a(this).blur()",
+          "after": "a(this).trigger(\"blur\")",
+          "occurrences": 1
+        },
+        {
+          "before": "a(this).focus()",
+          "after": "a(this).trigger(\"focus\")",
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "file": "library/FileManager/js/plugins.js",
+      "before_sha256": "6427ad096e2be78cadcad95f9e363ee319ad51702529518904e7ac778dd9673d",
+      "after_sha256": "690f68825ad90fcd111e8207504a4c30b01af5b82451fc09802e4916082e137a",
+      "changes": [
+        {
+          "before": "i.toggleClass(\"open\")),r.focus(),!1",
+          "after": "i.toggleClass(\"open\")),r.trigger(\"focus\"),!1",
+          "occurrences": 1
+        },
+        {
+          "before": "r.find(o).focus()",
+          "after": "r.find(o).trigger(\"focus\")",
+          "occurrences": 1
+        },
+        {
+          "before": "a.eq(c).focus()",
+          "after": "a.eq(c).trigger(\"focus\")",
+          "occurrences": 1
+        },
+        {
+          "before": "t.$element.focus()",
+          "after": "t.$element.trigger(\"focus\")",
+          "occurrences": 3
+        },
+        {
+          "before": "n.focus()",
+          "after": "n.trigger(\"focus\")",
+          "occurrences": 1
+        },
+        {
+          "before": "this.$element.focus()",
+          "after": "this.$element.trigger(\"focus\")",
+          "occurrences": 1
+        },
+        {
+          "before": "this.$instance.find(\"[autofocus]:not([disabled])\").focus()",
+          "after": "this.$instance.find(\"[autofocus]:not([disabled])\").trigger(\"focus\")",
+          "occurrences": 1
+        },
+        {
+          "before": "c.focus()",
+          "after": "c.trigger(\"focus\")",
+          "occurrences": 2
+        },
+        {
+          "before": "c.find(\"input[type=text]\").focus()",
+          "after": "c.find(\"input[type=text]\").trigger(\"focus\")",
+          "occurrences": 1
+        },
+        {
+          "before": "$.find(\"a.btn-primary:first\").focus()",
+          "after": "$.find(\"a.btn-primary:first\").trigger(\"focus\")",
+          "occurrences": 1
+        },
+        {
+          "before": "l.$currentTarget.blur&&l.$currentTarget.blur()",
+          "after": "l.$currentTarget.trigger(\"blur\")",
+          "occurrences": 1
+        },
+        {
+          "before": "t.$selected.find(\"input, textarea, select\").blur()",
+          "after": "t.$selected.find(\"input, textarea, select\").trigger(\"blur\")",
+          "occurrences": 2
+        },
+        {
+          "before": "i.click()",
+          "after": "i.trigger(\"click\")",
+          "occurrences": 1
+        },
+        {
+          "before": "s.click()",
+          "after": "s.trigger(\"click\")",
+          "occurrences": 2
+        },
+        {
+          "before": "p.find(\".btn-primary\").click()",
+          "after": "p.find(\".btn-primary\").trigger(\"click\")",
+          "occurrences": 1
+        },
+        {
+          "before": "this.$backdrop.click(",
+          "after": "this.$backdrop.on(\"click\",",
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "file": "library/FileManager/js/include.js",
+      "before_sha256": "f6d70772dad397ba5299253e5152e0457e5264b6733509111c33e16e88201dd5",
+      "after_sha256": "004364492f5e765b13caae3926174510c5ed571e2dd08d8d17df62df892d7022",
+      "changes": [
+        {
+          "before": "jQuery(\"#fileupload > div > div.fileupload-buttonbar > div.text-center > button\").click()",
+          "after": "jQuery(\"#fileupload > div > div.fileupload-buttonbar > div.text-center > button\").trigger(\"click\")",
+          "occurrences": 1
+        },
+        {
+          "before": "jQuery('#\"+n+\"').submit();",
+          "after": "jQuery('#\"+n+\"').trigger('submit');",
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "file": "library/FileManager/js/include.js",
+      "before_sha256": "004364492f5e765b13caae3926174510c5ed571e2dd08d8d17df62df892d7022",
+      "after_sha256": "f5d081246c62b62dbd065760740d0c4eb6e8505aaec05e082193b137de759e63",
+      "local_helper": "function setParentField(w,id,value){var field=w.document.getElementById(id);if(field){field.value=value;field.dispatchEvent(new w.Event(\"change\",{bubbles:!0}))}}",
+      "changes": [
+        {
+          "before": "\"use strict\";function isNumeric",
+          "after": "\"use strict\";function setParentField(w,id,value){var field=w.document.getElementById(id);if(field){field.value=value;field.dispatchEvent(new w.Event(\"change\",{bubbles:!0}))}}function isNumeric",
+          "occurrences": 1
+        },
+        {
+          "before": "jQuery(\"#\"+r,a.document).val(t).trigger(\"change\")",
+          "after": "setParentField(a,r,t)",
+          "occurrences": 1
+        },
+        {
+          "before": "jQuery(\"#\"+a,t.document).val(u).trigger(\"change\")",
+          "after": "setParentField(t,a,u)",
+          "occurrences": 1
+        },
+        {
+          "before": "jQuery(\"#\"+a,t.document).val(n).trigger(\"change\")",
+          "after": "setParentField(t,a,n)",
+          "occurrences": 3
+        }
+      ],
+      "reason": "Deliver the existing selection change to parent-native/delegated listeners across separate jQuery instances; no parent tokens enter URLs or child requests."
+    },
+    {
+      "file": "library/FileManager/js/plugins.js",
+      "before_sha256": "690f68825ad90fcd111e8207504a4c30b01af5b82451fc09802e4916082e137a",
+      "after_sha256": "20bd7c21c1b82df7645efd35007b8269577b518ba8cd7bdc5f8690486fe99a18",
+      "changes": [
+        {
+          "before": "t=this.$body.find(this.selector).map(function(){var t=e(this),o=t.data(\"target\")||t.attr(\"href\"),i=/^#\\w/.test(o)&&e(o);return i&&i.length&&[[i.position().top+(!e.isWindow(n.$scrollElement.get(0))&&n.$scrollElement.scrollTop()),o]]||null}).sort(function(e,t){return e[0]-t[0]}).each(function(){n.offsets.push(this[0]),n.targets.push(this[1])})",
+          "after": "t=e(this.$body.find(this.selector).map(function(){var t=e(this),o=t.data(\"target\")||t.attr(\"href\"),i=/^#\\w/.test(o)&&e(o);return i&&i.length&&[[i.position().top+(n.$scrollElement.get(0)!==window&&n.$scrollElement.scrollTop()),o]]||null}).get().sort(function(e,t){return e[0]-t[0]})).each(function(){Array.prototype.push.call(n.offsets,this[0]),Array.prototype.push.call(n.targets,this[1])})",
+          "occurrences": 1
+        }
+      ]
+    }
+  ]
+}

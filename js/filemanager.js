@@ -21,6 +21,7 @@
 			if (typeof options.data === 'string' && (!options.contentType || /^application\/x-www-form-urlencoded/i.test(options.contentType))) {
 				options.data = options.data.split('&').filter(function (field) { var parts = field.split('='); return !(decodeURIComponent(parts[0]) === 'csrf_token' && decodeURIComponent(parts.slice(1).join('=').replace(/\+/g, ' ')) === token); }).join('&');
 			} else if (window.FormData && options.data instanceof FormData && options.data.get('csrf_token') === token) options.data.delete('csrf_token');
+			else if ($.isPlainObject(options.data) && options.data.csrf_token === token) delete options.data.csrf_token;
 		}
 		if (managerUrl(options.url)) {
 			xhr.setRequestHeader('X-CSRF-Token', token);

@@ -155,7 +155,7 @@ with tempfile.TemporaryDirectory(prefix="dewawi-configuration-http-") as temp:
     public = {}
     for relative in [
         "css/ui.css", "js/global.js", "images/saved.png", "favicon.ico",
-        "library/jQuery/jquery-1.12.4.min.js", "library/Leaflet/leaflet.css",
+        "library/jQuery/jquery-4.1.0.min.js", "library/Leaflet/leaflet.css",
         "library/MediaManager/plugin.min.js", "library/FileManager/plugin.min.js",
         "install/css/blueprint/screen.css", "install/img/logo.png",
     ]:
@@ -213,12 +213,14 @@ with tempfile.TemporaryDirectory(prefix="dewawi-configuration-http-") as temp:
     (site / "browser-test.html").write_text('''<!DOCTYPE html><html><body>
 <form id="fileupload" method="post" action="library/FileManager/upload.php"></form><form id="download" method="post" action="library/FileManager/force_download.php"></form>
 <form id="external" method="post" action="https://example.invalid/upload.php"></form><form id="otherapp" method="post" action="elsewhere/upload.php"></form><pre id="result">WAIT</pre>
-<script src="library/jQuery/jquery-1.12.4.min.js"></script>
+<script>window.addEventListener('error', function(event) { document.getElementById('result').textContent = 'ERROR: ' + event.message; });</script>
+<script src="library/jQuery/jquery-4.1.0.min.js"></script>
 <script>jQuery(function () { jQuery('#fileupload').on('fileuploadsubmit', function (event, data) { data.formData = data.asArray ? [{name: 'fldr', value: 'uploads/7/0/7/'}] : { fldr: 'uploads/7/0/7/' }; }); });
 window.dewawiFileManagerToken = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 window.dewawiFileManagerBase = new URL('library/FileManager/', location.href).href;</script>
 <script src="js/filemanager.js"></script><script>
 jQuery(function () {
+    if (jQuery.fn.jquery !== '4.1.0') throw Error('Unexpected manager fixture jQuery version');
     var data = {};
     jQuery('#fileupload').trigger('fileuploadsubmit', [data]);
     if (data.formData.csrf_token !== window.dewawiFileManagerToken || data.formData.fldr !== 'uploads/7/0/7/' || jQuery('form input[name=csrf_token]').length !== 2) {
@@ -233,7 +235,7 @@ jQuery(function () {
     jQuery.ajax({type:'POST',url:'https://example.invalid/upload.php',data:{csrf_token:window.dewawiFileManagerToken,name:'Fixture'},managerProbe:true});
     jQuery.ajax({type:'POST',url:'elsewhere/upload.php',data:{csrf_token:window.dewawiFileManagerToken,name:'Fixture'},managerProbe:true});
     jQuery.ajax({type:'GET',url:'library/FileManager/dialog.php',data:{csrf_token:window.dewawiFileManagerToken,name:'Fixture'},managerProbe:true});
-    if (probes.length !== 3 || probes.some(function(p,i){return (i<2 && p.headers['X-CSRF-Token']) || /csrf_token/.test(String(p.data)) || /csrf_token/.test(p.url);})) { jQuery('#result').text('FAIL: manager token leaked in a URL or outside its manager'); return; }
+    if (probes.length !== 3 || probes.some(function(p,i){return (i<2 && p.headers['X-CSRF-Token']) || /csrf_token/.test(String(p.data)) || /csrf_token/.test(p.url);})) { jQuery('#result').text('FAIL: manager token leaked in a URL or outside its manager: '+JSON.stringify(probes.map(function(p){return {header:!!p.headers['X-CSRF-Token'],dataType:typeof p.data,dataToken:/csrf_token/.test(String(p.data)),urlToken:/csrf_token/.test(p.url)};}))); return; }
     var arrayData = {asArray: true};
     $upload.trigger('fileuploadsubmit', [arrayData]);
     if (arrayData.formData.length !== 2 || arrayData.formData[0].value !== 'uploads/7/0/7/' || arrayData.formData[1].name !== 'csrf_token' || arrayData.formData[1].value !== window.dewawiFileManagerToken) {
@@ -484,7 +486,8 @@ php_admin_value session.save_path "{temp}"
         if not chromium:
             raise RuntimeError("Chromium is required for the manager CSRF and upload ARIA browser regression")
         browser = subprocess.run([chromium, "--headless", "--disable-gpu", "--disable-background-networking", "--no-first-run", "--no-default-browser-check", "--user-data-dir=" + str(temp / "browser-profile"), "--virtual-time-budget=5000", "--dump-dom", f"http://127.0.0.1:{port}/browser-test.html"], capture_output=True, text=True, timeout=30)
-        assert browser.returncode == 0 and '<pre id="result">PASS:' in browser.stdout, browser.stdout[-3000:] + browser.stderr[-2000:]
+        browser_result = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        assert browser.returncode == 0 and '<pre id="result">PASS:' in browser.stdout, (browser_result.group(1) if browser_result else browser.stdout[-3000:]) + browser.stderr[-2000:]
         browser_passed = True
     except Exception:
         print((temp / "error.log").read_text())

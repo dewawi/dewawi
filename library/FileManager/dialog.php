@@ -326,6 +326,7 @@ if (isset($_GET['CKEditorFuncNum'])) {
 $get_params['fldr'] ='';
 
 $get_params = http_build_query($get_params);
+$scriptVersion = static function (string $file): string { return substr(hash_file('sha256', __DIR__ . '/' . $file), 0, 12); };
 ?>
 <!DOCTYPE html>
 <html>
@@ -343,6 +344,7 @@ $get_params = http_build_query($get_params);
         <noscript><link rel="stylesheet" href="css/jquery.fileupload-noscript.css"></noscript>
         <noscript><link rel="stylesheet" href="css/jquery.fileupload-ui-noscript.css"></noscript>
         <link rel="stylesheet" href="../ManagerAssets/jplayer-skin-2.7.1/jplayer.blue.monday.css" />
+        <link rel="stylesheet" href="../ManagerAssets/jquery-ui-1.14.2/jquery-ui.css">
         <link rel="stylesheet" href="../ManagerAssets/tui-image-editor-3.15.3/tui-image-editor.css">
         <link href="css/style.css?v=<?php echo $version; ?>" rel="stylesheet" type="text/css" />
         <!--[if lt IE 8]>
@@ -354,10 +356,10 @@ $get_params = http_build_query($get_params);
         </style>
         <![endif]-->
 
-        <script src="../jQuery/jquery-1.12.4.min.js" integrity="sha256-ZosEbRLbNQzLpnKIkEdrPv7lOy9C27hHQ+Xp8a4MxAQ=" crossorigin="anonymous"></script>
-        <script src="../ManagerAssets/jquery-ui-dist-1.12.1/jquery-ui.min.js" integrity="sha256-KM512VNnjElC30ehFwehXjx1YCHPiQkOPmqnrWtpccM=" crossorigin="anonymous"></script>
-        <script src="js/plugins.js?v=<?php echo $version; ?>"></script>
-        <script src="../ManagerAssets/jplayer-2.9.2/jquery.jplayer.min.js"></script>
+        <script src="../jQuery/jquery-4.1.0.min.js" integrity="sha256-hjRvPkFLO1JGZFMXGrzdpG6TlsHDyjp4PQeqLWRcMzk=" crossorigin="anonymous"></script>
+        <script src="../ManagerAssets/jquery-ui-1.14.2/jquery-ui.min.js" integrity="sha256-mblSWfbYzaq/f+4akyMhE6XELCou4jbkgPv+JQPER2M=" crossorigin="anonymous"></script>
+        <script src="js/plugins.js?v=<?php echo $scriptVersion('js/plugins.js'); ?>"></script>
+        <script src="../ManagerAssets/jplayer-2.9.2/jquery.jplayer.min.js?v=<?php echo $scriptVersion('../ManagerAssets/jplayer-2.9.2/jquery.jplayer.min.js'); ?>"></script>
         <link type="text/css" href="../ManagerAssets/tui-color-picker-2.2.0/tui-color-picker.css" rel="stylesheet">
         <script>window.tui = window.tui || {}; window.tui.usageStatistics = false;</script>
         <script type="text/javascript" src="../ManagerAssets/tui-code-snippet-1.5.0/tui-code-snippet.min.js"></script>
@@ -377,7 +379,7 @@ $get_params = http_build_query($get_params);
         </script>
 
         
-        <script src="js/include.js?v=<?php echo substr(hash_file('sha256', __DIR__ . '/js/include.js'), 0, 12); ?>"></script>
+        <script src="js/include.js?v=<?php echo $scriptVersion('js/include.js'); ?>"></script>
 </head>
 <body>
     <!-- The Templates plugin is included to render the upload/download listings -->
@@ -387,21 +389,21 @@ $get_params = http_build_query($get_params);
     <!-- The Canvas to Blob plugin is included for image resizing functionality -->
     <script src="../ManagerAssets/blueimp-canvas-to-blob-3.29.0/canvas-to-blob.min.js"></script>
     <!-- The Iframe Transport is required for browsers without support for XHR file uploads -->
-    <script src="js/jquery.iframe-transport.js"></script>
+    <script src="js/jquery.iframe-transport.js?v=<?php echo $scriptVersion('js/jquery.iframe-transport.js'); ?>"></script>
     <!-- The basic File Upload plugin -->
-    <script src="js/jquery.fileupload.js"></script>
+    <script src="js/jquery.fileupload.js?v=<?php echo $scriptVersion('js/jquery.fileupload.js'); ?>"></script>
     <!-- The File Upload processing plugin -->
-    <script src="js/jquery.fileupload-process.js"></script>
+    <script src="js/jquery.fileupload-process.js?v=<?php echo $scriptVersion('js/jquery.fileupload-process.js'); ?>"></script>
     <!-- The File Upload image preview & resize plugin -->
-    <script src="js/jquery.fileupload-image.js"></script>
+    <script src="js/jquery.fileupload-image.js?v=<?php echo $scriptVersion('js/jquery.fileupload-image.js'); ?>"></script>
     <!-- The File Upload audio preview plugin -->
-    <script src="js/jquery.fileupload-audio.js"></script>
+    <script src="js/jquery.fileupload-audio.js?v=<?php echo $scriptVersion('js/jquery.fileupload-audio.js'); ?>"></script>
     <!-- The File Upload video preview plugin -->
-    <script src="js/jquery.fileupload-video.js"></script>
+    <script src="js/jquery.fileupload-video.js?v=<?php echo $scriptVersion('js/jquery.fileupload-video.js'); ?>"></script>
     <!-- The File Upload validation plugin -->
-    <script src="js/jquery.fileupload-validate.js"></script>
+    <script src="js/jquery.fileupload-validate.js?v=<?php echo $scriptVersion('js/jquery.fileupload-validate.js'); ?>"></script>
     <!-- The File Upload user interface plugin -->
-    <script src="js/jquery.fileupload-ui.js"></script>
+    <script src="js/jquery.fileupload-ui.js?v=<?php echo $scriptVersion('js/jquery.fileupload-ui.js'); ?>"></script>
 
     <input type="hidden" id="ftp" value="<?php echo !!$ftp; ?>" />
     <input type="hidden" id="popup" value="<?php echo $popup;?>" />
@@ -1207,7 +1209,7 @@ $files = $sorted;
                     <input type="hidden" name="path" value="<?php echo $rfm_subfolder.$subdir?>"/>
                     <input type="hidden" class="name_download" name="name" value="<?php echo $file?>"/>
 
-                    <a title="<?php echo trans('Download')?>" class="tip-right" href="javascript:void('')" <?php if($config['download_files']) echo "onclick=\"$('#form".$nu."').submit();\"" ?>><i class="icon-download <?php if(!$config['download_files']) echo 'icon-white'; ?>"></i></a>
+                    <a title="<?php echo trans('Download')?>" class="tip-right" href="javascript:void('')" <?php if($config['download_files']) echo "onclick=\"$('#form".$nu."').trigger('submit');\"" ?>><i class="icon-download <?php if(!$config['download_files']) echo 'icon-white'; ?>"></i></a>
 
                     <?php if($is_img && $src_thumb!=""){ ?>
                     <a class="tip-right preview" title="<?php echo trans('Preview')?>" data-featherlight="<?php echo $src;?>"  href="#"><i class=" icon-eye-open"></i></a>

@@ -31,8 +31,12 @@
         {
           "file": "library/ManagerAssets/jplayer-2.9.2/jquery.jplayer.min.js",
           "source_path": "dist/jplayer/jquery.jplayer.min.js",
-          "sha256": "600230e783fa38f88891426af12ddac8e12e9c4cff3222b60310d8d2814b341b"
+          "sha256": "b665888e5e1c47aaa5faf3887d8fd71ae0a575dad9e517c3e1d8cd7d7fe882f1",
+          "upstream_sha256": "600230e783fa38f88891426af12ddac8e12e9c4cff3222b60310d8d2814b341b"
         }
+      ],
+      "local_changes": [
+        "Replace isFunction predicates and legacy event registration/shorthands with supported native/on/off APIs"
       ]
     },
     {
@@ -223,6 +227,59 @@
           "file": "library/ManagerAssets/html5shiv-3.6.2/html5shiv.js",
           "source_path": "dist/html5shiv.js",
           "sha256": "7d8c569f72ce69b0cbae60a34672416ddc41aabd58df8b889728750f1f69d2bc"
+        }
+      ]
+    },
+    {
+      "name": "jquery-ui",
+      "version": "1.14.2",
+      "license": "MIT",
+      "url": "https://jqueryui.com/changelog/1.14.2/",
+      "files": [
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/jquery-ui.min.js",
+          "source_url": "https://code.jquery.com/ui/1.14.2/jquery-ui.min.js",
+          "sha256": "99b95259f6d8cdaabf7fee1a93232113a5c42c2a2ee236e480fbfe2503c44763"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/jquery-ui.css",
+          "source_url": "https://code.jquery.com/ui/1.14.2/themes/base/jquery-ui.css",
+          "sha256": "f08d29ae5d045deee58feeaf95ca979f898cbd97626e28cb438862fbb9efb722"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/LICENSE.txt",
+          "source_url": "https://raw.githubusercontent.com/jquery/jquery-ui/1.14.2/LICENSE.txt",
+          "sha256": "f649025cf65c8dcd8588b0937883ba7a52bdb6d35129464a36a1602eb00250f1"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/images/ui-icons_444444_256x240.png",
+          "source_url": "https://code.jquery.com/ui/1.14.2/themes/base/images/ui-icons_444444_256x240.png",
+          "sha256": "6cc3b993997771d68d08b0daaf7713101afe80c613b903d92df5c7ab56f75412"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/images/ui-icons_555555_256x240.png",
+          "source_url": "https://code.jquery.com/ui/1.14.2/themes/base/images/ui-icons_555555_256x240.png",
+          "sha256": "1236707e2452dae4dfc909e62c30f719348d863734594441787b4b25bda8e71f"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/images/ui-icons_777620_256x240.png",
+          "source_url": "https://code.jquery.com/ui/1.14.2/themes/base/images/ui-icons_777620_256x240.png",
+          "sha256": "4c9505f919ef8025219ea75b7c610a859c0cd470a879033d256eb24274c162f3"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/images/ui-icons_777777_256x240.png",
+          "source_url": "https://code.jquery.com/ui/1.14.2/themes/base/images/ui-icons_777777_256x240.png",
+          "sha256": "26410c2b41a85e74cb6383558ccc823080dcf3eff73cb8582ac35eeab97f3133"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/images/ui-icons_cc0000_256x240.png",
+          "source_url": "https://code.jquery.com/ui/1.14.2/themes/base/images/ui-icons_cc0000_256x240.png",
+          "sha256": "849ecb82887c11e620354e80b55fdaa32984b40f8e266061daa8ce8c0412fc42"
+        },
+        {
+          "file": "library/ManagerAssets/jquery-ui-1.14.2/images/ui-icons_ffffff_256x240.png",
+          "source_url": "https://code.jquery.com/ui/1.14.2/themes/base/images/ui-icons_ffffff_256x240.png",
+          "sha256": "d95f988ed1c82b625ba6154e0097326a22c0d3eca95c2c57266159bdfdf268c5"
         }
       ]
     }

@@ -20,6 +20,25 @@
       ]
     },
     {
+      "name": "jquery",
+      "version": "4.1.0",
+      "license": "MIT",
+      "source_url": "https://registry.npmjs.org/jquery/-/jquery-4.1.0.tgz",
+      "source_archive_sha256": "1cf3fd7020a7ba620a7cf7b7123312374ee1c169eb41a29d67ea4c9f9c15c187",
+      "cdn_url": "https://code.jquery.com/jquery-4.1.0.min.js",
+      "cdn_npm_identical": true,
+      "files": [
+        {
+          "file": "library/jQuery/jquery-4.1.0.min.js",
+          "sha256": "86346f3e414b3b52466453171abcdda46e9396c1c3ca3a783d07aa2d645c3339"
+        },
+        {
+          "file": "library/jQuery/LICENSE.jquery.txt",
+          "sha256": "d4db9ebe6f29f5168eac45ad713f055623ac5d0dcd5ba92da23d650ae012020d"
+        }
+      ]
+    },
+    {
       "name": "fengyuanchen/datepicker",
       "version": "1.0.9",
       "license": "MIT",
