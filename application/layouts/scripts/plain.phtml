@@ -51,7 +51,7 @@ $this->language = str_replace('_', '-', $this->language);
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/global.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/global.js'), 0, 12); ?>"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/contacts.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/contacts.js'), 0, 12); ?>"></script>
 	<?php if ($this->module === 'contacts' && $this->controller === 'contact'): ?><script src="<?php echo $this->baseUrl(); ?>/js/contacts-map.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/contacts-map.js'), 0, 12); ?>"></script><?php endif; ?>
-	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/settings.js"></script>
+	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/settings.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/settings.js'), 0, 12); ?>"></script>
 
 	<?php echo $this->headScript(); ?>
 </head>

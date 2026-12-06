@@ -1,5 +1,6 @@
 """Run isolated browser fixtures; AJAX is captured and no email or database is used."""
 from html import escape
+import argparse
 from html.parser import HTMLParser
 from pathlib import Path
 import json
@@ -28,6 +29,9 @@ class ResultParser(HTMLParser):
 
 
 root = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser()
+parser.add_argument('--plain', action='store_true')
+args = parser.parse_args()
 catalogs = {}
 for locale in ['de_DE', 'en_US']:
     result = subprocess.run(['php', '-r', 'echo json_encode(array_replace(require $argv[1], require $argv[2], require $argv[3]));', str(root / 'languages' / locale / 'default/messages.php'), str(root / 'languages' / locale / 'default/document.php'), str(root / 'languages' / locale / 'sales/invoice.php')], check=True, capture_output=True, text=True)
@@ -80,6 +84,10 @@ echo $view->headScript();
 """, str(root)], check=True, capture_output=True, text=True)
 editor_script = '\n'.join(re.findall(r'<script[^>]*>(.*?)</script>', editor.stdout, re.S))
 html = Path(__file__).with_suffix('.html').read_text().replace('__ROOT__', root.as_uri())
+if args.plain:
+    contact_script = '<script src="'+(root/'js/contacts.js').as_uri()+'"></script>'
+    assert html.count(contact_script) == 1
+    html = html.replace(contact_script, contact_script+'<script src="'+(root/'js/settings.js').as_uri()+'"></script>')
 html = html.replace('<!-- productive email composer -->', email_composer.stdout)
 html = html.replace('/* editor helper */', editor_script)
 html = html.replace('/* delete targets */', 'var dwDeleteTargets = ' + targets.stdout + ';')
