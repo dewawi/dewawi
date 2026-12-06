@@ -45,14 +45,19 @@ class Sink(socketserver.StreamRequestHandler):
                     self.wfile.write(b'250 OK\r\n')
                 elif upper.startswith(b'RCPT TO'):
                     recipients.append(line.decode().strip().split(':', 1)[1].strip('<>'))
-                    self.wfile.write(b'550 Rejected\r\n' if self.server.mode == 'reject-recipient' else b'250 OK\r\n')
+                    diagnostics = {
+                        'reject-unicode': '550 Grüße – unverändert\r\n'.encode(),
+                        'reject-invalid': b'550 Gr\xc3\xbc\xc3\x9fe invalid \xff\xe4 diagnostic-private <script>bad()</script>\r\n',
+                        'reject-secret': b'550 fixture-secret Zml4dHVyZS1zZWNyZXQ= diagnostic-private\r\n',
+                    }
+                    self.wfile.write(diagnostics.get(self.server.mode, b'550 Rejected\r\n' if self.server.mode == 'reject-recipient' else b'250 OK\r\n'))
                 elif upper.startswith(b'DATA'):
                     self.wfile.write(b'354 Continue\r\n')
                     data = []
                     while (line := self.rfile.readline()) not in (b'.\r\n', b''):
                         data.append(line[1:] if line.startswith(b'..') else line)
                     self.server.messages.append((b''.join(data), recipients, isinstance(self.connection, ssl.SSLSocket), authenticated))
-                    self.wfile.write(b'554 Rejected\r\n' if self.server.mode == 'reject-data' else b'250 Captured locally\r\n')
+                    self.wfile.write(b'554 Invalid \xff\xe4 diagnostic-private\r\n' if self.server.mode == 'reject-data-invalid' else b'554 Rejected\r\n' if self.server.mode == 'reject-data' else b'250 Captured locally\r\n')
                 elif upper.startswith(b'QUIT'):
                     self.wfile.write(b'221 Bye\r\n')
                     return
@@ -81,7 +86,7 @@ def main():
                     break
                 time.sleep(.1)
             ports = {}
-            for mode in ('plain', 'starttls', 'smtps', 'untrusted', 'reject-recipient', 'reject-data'):
+            for mode in ('plain', 'starttls', 'smtps', 'untrusted', 'reject-recipient', 'reject-data', 'reject-unicode', 'reject-invalid', 'reject-secret', 'reject-data-invalid'):
                 server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Sink)
                 server.daemon_threads = True
                 server.mode, server.messages = mode, []
@@ -99,16 +104,22 @@ def main():
                 dict(name='foreign-tenant', port=ports['plain'], client=8, sent=False, blocked=True),
                 dict(name='shared-marketing', port=ports['plain'], marketing=True, sender=8, sent=False, blocked=True),
                 dict(name='envelope-mismatch', port=ports['plain'], mismatch=True, sent=False, blocked=True),
-                dict(name='verified-starttls-auth', port=ports['starttls'], secure='tls', auth=True, sent=True),
+                dict(name='verified-starttls-auth', port=ports['starttls'], secure='tls', auth=True, sent=True, debug=4),
                 dict(name='verified-smtps-auth', port=ports['smtps'], secure='ssl', auth=True, sent=True),
                 dict(name='untrusted-certificate', port=ports['untrusted'], secure='tls', sent=False),
                 dict(name='authentication-rejected', port=ports['starttls'], secure='tls', auth=True, password='wrong', sent=False),
                 dict(name='recipient-rejected', port=ports['reject-recipient'], sent=False),
-                dict(name='data-rejected', port=ports['reject-data'], sent=False),
+                dict(name='data-rejected', port=ports['reject-data'], sent=False, data_rejected=True),
+                dict(name='unicode-diagnostic', port=ports['reject-unicode'], sent=False, diagnostic='unicode'),
+                dict(name='invalid-diagnostic', port=ports['reject-invalid'], sent=False, diagnostic='invalid'),
+                dict(name='secret-diagnostic', port=ports['reject-secret'], sent=False, diagnostic='secret'),
+                dict(name='invalid-data-diagnostic', port=ports['reject-data-invalid'], sent=False, diagnostic='invalid', data_rejected=True),
             ]
             run = subprocess.run(['php', '-d', 'openssl.cafile='+str(work/'server.pem'), str(Path(__file__).with_suffix('.php')), str(work)], input=json.dumps(cases), capture_output=True, text=True, timeout=120, cwd=ROOT)
             if run.returncode:
                 raise RuntimeError(run.stdout+run.stderr)
+            assert 'fixture-secret' not in run.stderr and base64.b64encode(b'fixture-secret').decode() not in run.stderr, 'Credential leaked into diagnostics'
+            assert 'Content-Transfer-Encoding: base64' not in run.stderr, 'Message content leaked into debug output'
             evidence = json.loads(run.stdout)
             captured = {}
             for server in servers:
@@ -131,7 +142,7 @@ def main():
                         assert tls and authenticated
                     if name == 'plain-idn-mime':
                         assert 'receiver@xn--bcher-kva.invalid' in recipients
-            expected = {c['name'] for c in cases if c['sent']} | {'data-rejected'}
+            expected = {c['name'] for c in cases if c['sent'] or c.get('data_rejected')}
             assert set(captured) == expected, (set(captured), expected)
             print(json.dumps(dict(version=evidence['version'], cases=len(cases), captured=len(captured), results=evidence['results'], checks='transport, TLS/auth, recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed'), ensure_ascii=False, indent=2))
         finally:

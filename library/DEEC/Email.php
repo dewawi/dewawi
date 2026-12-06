@@ -120,6 +120,10 @@ class DEEC_Email {
 
 		$mail = new PHPMailer\PHPMailer\PHPMailer();
 		$mail->SMTPDebug = (int)($smtp['debug'] ?? 0);
+		$mail->Debugoutput = static function (string $line, int $level) use ($smtp): void {
+			if (str_starts_with($line, 'CLIENT -> SERVER:')) $line = 'CLIENT -> SERVER: [content hidden]';
+			error_log('SMTP['.$level.']: '.self::normalizeDiagnostic($line, $smtp));
+		};
 		$mail->isSMTP();
 		$mail->Host = (string)($smtp['host'] ?? '');
 		$mail->SMTPAuth = array_key_exists('auth', $smtp) ? (bool)$smtp['auth'] : true;
@@ -179,13 +183,26 @@ class DEEC_Email {
 			foreach (['to' => 'getToAddresses', 'cc' => 'getCcAddresses', 'bcc' => 'getBccAddresses'] as $field => $getter) {
 				$envelope[$field] = array_column($mail->$getter(), 0);
 			}
-			return $protection->dispatch((int)($context['clientid'] ?? 0), $emailmessageId, $envelope, $mail->Subject, $mail->Body, static function () use ($mail): array {
-				try { return $mail->postSend() ? ['sent' => true, 'error' => ''] : ['sent' => false, 'error' => $mail->ErrorInfo]; }
-				catch (Throwable $exception) { return ['sent' => false, 'error' => 'Email transport acceptance was not confirmed']; }
+			return $protection->dispatch((int)($context['clientid'] ?? 0), $emailmessageId, $envelope, $mail->Subject, $mail->Body, static function () use ($mail, $smtp): array {
+				try { return $mail->postSend() ? ['sent' => true, 'error' => ''] : ['sent' => false, 'error' => self::normalizeDiagnostic($mail->ErrorInfo, $smtp)]; }
+				catch (Throwable $exception) { return ['sent' => false, 'error' => 'Email transport acceptance was not confirmed: '.self::normalizeDiagnostic($exception->getMessage(), $smtp)]; }
 			});
 		} catch (Throwable $exception) {
 			return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_CONTEXT'];
 		}
+	}
+
+	private static function normalizeDiagnostic(string $diagnostic, array $smtp): string
+	{
+		$secrets = [];
+		foreach (['username', 'password'] as $field) {
+			$value = (string)($smtp[$field] ?? '');
+			if ($value === '') continue;
+			$secrets[$value] = $secrets[base64_encode($value)] = '[redacted]';
+		}
+		if ($secrets) $secrets[base64_encode("\0".($smtp['username'] ?? '')."\0".($smtp['password'] ?? ''))] = '[redacted]';
+		// Preserve valid UTF-8; represent malformed byte sequences without guessing an encoding.
+		return json_decode(json_encode(strtr($diagnostic, $secrets), JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 	}
 
 	private static function normalizeAddresses($addresses): array

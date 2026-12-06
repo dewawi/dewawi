@@ -22,6 +22,16 @@ foreach (['client', 'email', 'emailmessage', 'email_suppression', 'email_suppres
 $db->exec('INSERT INTO email_suppression_state (id, version) VALUES (1, 1)');
 $db->exec('INSERT INTO client (id, parentid, deleted) VALUES (7, 0, 0), (8, 7, 0)');
 $protection = new DEEC_Emailsuppression($db);
+$history = (new ReflectionClass(DEEC_Emailmessage::class))->newInstanceWithoutConstructor();
+$connection = new mysqli('localhost', 'root', '', 'mail_transport', 0, $work.'/mysql.sock');
+$connection->set_charset('utf8mb4');
+(new ReflectionProperty(DEEC_Emailmessage::class, 'connection'))->setValue($history, $connection);
+class MailTransportHistoryView extends Zend_View
+{
+    public function translate($key) { return $key; }
+    public function Messages() { return ''; }
+    public function url($params = [], $name = null, $reset = false, $encode = true) { return '/fixture'; }
+}
 $results = [];
 foreach (json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR) as $case) {
     $db->exec('DELETE FROM email_suppression');
@@ -44,10 +54,25 @@ foreach (json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR)
     $message['emailmessageId'] = (int)$db->lastInsertId();
     if (!empty($case['mismatch'])) $message['bcc'][] = 'unexpected@example.invalid';
     $smtp = ['host' => '127.0.0.1', 'port' => $case['port'], 'auth' => $case['auth'] ?? false,
-        'username' => 'fixture', 'password' => $case['password'] ?? 'fixture-secret', 'secure' => $case['secure'] ?? '', 'timeout' => 3];
+        'username' => 'fixture', 'password' => $case['password'] ?? 'fixture-secret', 'secure' => $case['secure'] ?? '', 'timeout' => 3, 'debug' => $case['debug'] ?? 0];
     $result = DEEC_Email::sendMessage($smtp, $message, ['connection' => $db, 'clientid' => $case['client'] ?? 7]);
     if ($result['sent'] !== $case['sent']) throw new RuntimeException($case['name'].': incorrect send status: '.json_encode($result, JSON_INVALID_UTF8_SUBSTITUTE));
     if (isset($case['blocked']) && ($result['blocked'] ?? false) !== $case['blocked']) throw new RuntimeException($case['name'].': incorrect protection status');
+    if (!mb_check_encoding($result['error'], 'UTF-8')) throw new RuntimeException($case['name'].': invalid UTF-8 escaped the transport boundary');
+    if (($case['diagnostic'] ?? '') === 'unicode' && !str_contains($result['error'], 'Grüße – unverändert')) throw new RuntimeException('Valid UTF-8 diagnostic changed');
+    if (($case['diagnostic'] ?? '') === 'invalid' && !str_contains($result['error'], "\u{FFFD}")) throw new RuntimeException('Invalid bytes were not represented explicitly');
+    if (str_contains($result['error'], 'fixture-secret') || str_contains($result['error'], base64_encode('fixture-secret'))) throw new RuntimeException('SMTP credentials escaped the transport boundary');
+    if (isset($case['diagnostic'])) {
+        if (!$history->updateEmailmessage($message['emailmessageId'], ['response' => $result['error'], 'deliverystatus' => 'failed'])) throw new RuntimeException('Diagnostic history write failed');
+        $stored = $history->getEmailmessage($message['emailmessageId'])[0];
+        if ($stored['response'] !== $result['error'] || $stored['deliverystatus'] !== 'failed') throw new RuntimeException('Stored diagnostic or status changed');
+        json_encode($stored, JSON_THROW_ON_ERROR);
+        $view = new MailTransportHistoryView(['scriptPath' => $root.'/application/modules/contacts/views/scripts']);
+        $view->emailmessages = [array_replace($stored, ['contactid' => 1, 'attachment' => '', 'body' => 'Fixture'])];
+        $view->users = []; $view->module = 'contacts'; $view->controller = 'email';
+        $html = $view->render('email/index.phtml');
+        if (!str_contains($html, 'MESSAGES_EMAIL_SENT_ERROR') || str_contains($html, 'diagnostic-private') || str_contains($html, 'fixture-secret') || str_contains($html, 'MESSAGES_EMAIL_SENT_SUCCESS')) throw new RuntimeException('History UI leaked diagnostics or displayed a false success');
+    }
     $results[] = ['name' => $case['name'], 'result' => $result, 'message_id' => $message['emailmessageId']];
 }
-echo json_encode(['version' => PHPMailer\PHPMailer\PHPMailer::VERSION, 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)."\n";
+echo json_encode(['version' => PHPMailer\PHPMailer\PHPMailer::VERSION, 'results' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n";
