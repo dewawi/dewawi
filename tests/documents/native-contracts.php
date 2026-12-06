@@ -48,6 +48,24 @@ nativeCheck(!$pdf->file->isAllowedFile(__FILE__) && !$pdf->markupFile->isAllowed
 nativeCheck(!$pdf->file->isAllowedUrl('https://fixture.invalid/image.png') && !$pdf->markupFile->isAllowedUrl('http://127.0.0.1/image.png'),'Remote resource access enabled');
 $denied=false; try { $pdf->draw($output.'/foreign/image.png'); } catch (Throwable $error) { $denied=true; }
 nativeCheck($denied,'Direct image read crossed authorized roots');
+$position=(object)['id'=>1,'masterid'=>null,'itemid'=>0,'possetid'=>0,'sku'=>'DUPLICATE-42','title'=>'DUPLICATE-42','description'=>'DUPLICATE-42','quantity'=>'1','uom'=>'each','price'=>'0','total'=>'0'];
+$pdf=nativePdf(); $pdf->render(['meta'=>['module'=>'sales','controller'=>'invoice'],'document'=>['invoiceid'=>1,'contactid'=>1],'template'=>[],'positions'=>[$position],'positionSets'=>[],'settings'=>['showPrices'=>false],'extra'=>[],'clientId'=>0],fn($key)=>$key);
+file_put_contents($output.'/same-fields.pdf',$pdf->bytes());
+$process=proc_open(['pdftotext','-raw',$output.'/same-fields.pdf','-'],[1=>['pipe','w'],2=>['pipe','w']],$pipes);
+$text=stream_get_contents($pipes[1]); fclose($pipes[1]); $errors=stream_get_contents($pipes[2]); fclose($pipes[2]);
+nativeCheck(proc_close($process) === 0 && substr_count(preg_replace('/\s+/u','',$text),'DUPLICATE-42') === 3,'Equal SKU/title/description were suppressed in no-price output: '.$errors);
+$duplicateHeaders=[];
+for ($lines=45; $lines<=75; $lines++) {
+    $pdf=nativePdf();
+    $payload=['meta'=>['module'=>'sales','controller'=>'invoice'],'document'=>['invoiceid'=>1,'contactid'=>1,'header'=>str_repeat('Header line<br>',$lines)],'template'=>[],'positions'=>[$position],'positionSets'=>[],'settings'=>['showPrices'=>false],'extra'=>[],'clientId'=>0];
+    $pdf->render($payload,fn($key)=>$key === 'DOCUMENTS_POSITION' ? 'Position' : $key);
+    $path=$output.'/header-flow-'.$lines.'.pdf'; file_put_contents($path,$pdf->bytes());
+    $process=proc_open(['pdftotext','-layout',$path,'-'],[1=>['pipe','w'],2=>['pipe','w']],$pipes);
+    $text=stream_get_contents($pipes[1]); fclose($pipes[1]); $errors=stream_get_contents($pipes[2]); fclose($pipes[2]);
+    if (proc_close($process) !== 0) throw new RuntimeException('Cannot inspect long-header PDF: '.$errors);
+    foreach (explode("\f",$text) as $page) if (substr_count($page,'Position') > 1) $duplicateHeaders[]=$lines;
+}
+nativeCheck(!$duplicateHeaders,'Duplicate table heads after long HTML: '.implode(',',$duplicateHeaders));
 $pdf=nativePdf();
 foreach (['freesans','dejavusans'] as $i=>$family) foreach (['','B','I','BI'] as $j=>$style) {
     $font=$pdf->font->insert($pdf->pon,$family,$style,10);

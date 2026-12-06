@@ -33,6 +33,21 @@ foreach (['de_DE','en_US'] as $locale) {
     if (!str_contains($preview,'/erp/cache/item/7/42/preview.pdf') || !is_file($output.'/cache/item/7/42/preview.pdf')) throw new RuntimeException('Item preview storage changed');
     $view->action='download';
     $manifest[]=['file'=>$locale.'-item.pdf','tokens'=>['CHILLER-0042','ATTRIBUTE-1','ATTRIBUTE-45'],'images'=>2];
+    $savedItem=$view->item; $savedAttributes=$view->attributesByGroup;
+    $view->item=array_replace($view->item,['title'=>null,'sku'=>null,'description'=>null]);
+    $nullableAttributes=$view->attributesByGroup;
+    foreach ($nullableAttributes as &$group) {
+        $group['title']=null; $group['description']=null;
+        foreach ($group['attributes'] as &$attribute) $attribute['description']=null;
+        unset($attribute);
+    }
+    unset($group); $view->attributesByGroup=$nullableAttributes;
+    $nullableBefore=serialize([$view->item,$view->attributesByGroup]);
+    $bytes=$view->render('item/pdf.phtml');
+    if (serialize([$view->item,$view->attributesByGroup]) !== $nullableBefore) throw new RuntimeException('Nullable item fields were rewritten');
+    $file=$locale.'-item-null.pdf'; file_put_contents($output.'/'.$file,$bytes);
+    $manifest[]=['file'=>$file,'tokens'=>[$view->translate('ITEMS_TECHNICAL_DATA'),'ATTRIBUTE-1','ATTRIBUTE-45'],'images'=>2];
+    $view->item=$savedItem; $view->attributesByGroup=$savedAttributes;
     foreach ([false,true] as $recursive) {
         $view->itemlist=['id'=>42,'title'=>'SYNTHETIC PRICE LIST','subtitle'=>'Local catalog ä Ω','image'=>'catalog.png'];
         $categories=[10=>['title'=>'Main category','description'=>'<p>Stored category HTML ä Ω</p>','image'=>'','footer'=>''],11=>['title'=>'CHILLERS','description'=>'<p>Stored chiller description</p>','image'=>'catalog.png','footer'=>'Stored category footer'],12=>['title'=>'PUMPS','description'=>'','image'=>'','footer'=>'']];

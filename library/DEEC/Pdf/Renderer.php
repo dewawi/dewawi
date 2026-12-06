@@ -121,8 +121,9 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		if ($this->y + $height > 269) throw new RuntimeException('PDF block exceeds available page height');
 	}
 
-	protected function layout(string $text, float $width, float $size = 9, string $style = ''): array
+	protected function layout(?string $text, float $width, float $size = 9, string $style = ''): array
 	{
+		$text = (string)$text;
 		$this->face($size, $style);
 		$ords = []; $dimensions = [];
 		$this->prepareText($text, $ords, $dimensions);
@@ -130,9 +131,9 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 			$this->splitLines($ords, $dimensions, $this->toPoints($width)));
 	}
 
-	protected function text(string $text, float $x, float $y, float $width, float $size = 9, string $style = '', string $align = 'L', float $padding = 0, float $height = 0, string $fit = ''): float
+	protected function text(?string $text, float $x, float $y, float $width, float $size = 9, string $style = '', string $align = 'L', float $padding = 0, float $height = 0, string $fit = ''): float
 	{
-		if ($text === '') return 0;
+		if ($text === null || $text === '') return 0;
 		$font = $this->face($size, $style);
 		$leading = max(0,$size*1.25*25.4/72-$this->toUnit($font['height']));
 		$cell = self::ZEROCELL;
@@ -144,7 +145,7 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		return $box['h'];
 	}
 
-	protected function flow(string $text, float $x, float $width, float $size = 9, string $style = ''): void
+	protected function flow(?string $text, float $x, float $width, float $size = 9, string $style = ''): void
 	{
 		$pitch = $size * 1.25 * 25.4 / 72;
 		foreach ($this->layout($text, $width, $size, $style) as $line) {
@@ -154,8 +155,9 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		}
 	}
 
-	protected function html(string $html, float $x = 15, float $width = 180, float $size = 9, string $style = ''): void
+	protected function html(?string $html, float $x = 15, float $width = 180, float $size = 9, string $style = ''): void
 	{
+		$html = (string)$html;
 		if (trim($html) === '') return;
 		$dom = new DOMDocument();
 		$dom->loadHTML('<?xml encoding="utf-8" ?>'.$html,LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
@@ -265,7 +267,7 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		$columns = $prices ? [[15,10,'POSITION'],[25,98,'DESCRIPTION'],[123,10,'QUANTITY'],[133,12,'UOM'],[145,25,'PRICE_SINGLE'],[170,25,'PRICE_TOTAL']]
 			: [[15,10,'POSITION'],[25,25,'SKU'],[50,95,'DESCRIPTION'],[145,25,'QUANTITY'],[170,25,'UOM']];
 		$height = 5;
-		if ($this->y + $height > 269) $this->newPage();
+		if ($this->y + $height > 269) { $this->newPage(); return; }
 		$y = $this->y;
 		$this->line(15,$y,195,$y);
 		foreach ($columns as [$x,$width,$key]) $this->text($this->label('DOCUMENTS_'.$key),$x,$y,$width,8,'B','L',0,$height,'S');
@@ -317,9 +319,9 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		$imageX = $x;
 		if ($image) { $x += 28; $width -= 28; }
 		$lines = [];
-		foreach ([[$position->sku,''],[$position->title,'B'],[$position->description,'']] as [$text,$style]) {
-			if (!$prices && $text === $position->sku) continue;
-			foreach ($this->layout(trim($text),$width,$size,$style) as $i => $line) $lines[] = [$line,$style,$i === 0 ? 2 : 0];
+		foreach ([[$position->sku,''],[$position->title,'B'],[$position->description,'']] as $field => [$text,$style]) {
+			if (!$prices && $field === 0) continue;
+			foreach ($this->layout(trim((string)$text),$width,$size,$style) as $i => $line) $lines[] = [$line,$style,$i === 0 ? 2 : 0];
 		}
 		$pitch = $size * 1.25 * 25.4 / 72;
 		$fixed = [[15,10,$number,'C'],[145,25,(string)$position->quantity,'C'],[170,25,(string)$position->uom,'C']];
