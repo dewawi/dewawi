@@ -2,7 +2,8 @@
 
 Administration → System → Updates shows application version, installed catalog
 updates and their status, the registered baseline and the latest durable request.
-Every pending step shows its route, separate approval and any technical reason.
+Every pending step shows its route and any technical reason. One approval covers
+the complete ordered feature-update plan; schema baseline registration stays separate.
 Technical identifiers and history/checksum diagnostics are in collapsed details.
 An approved terminal command and concrete operating instructions are shown directly
 with the request, only in its original account/tenant/session context. The
@@ -14,10 +15,10 @@ application release remains 1.1.8; a release number never proves a schema state.
    GET and this CSRF-protected POST read catalog/history only; neither creates
    tables, writes approvals/history nor activates maintenance. Inspection is a
    snapshot, not full baseline verification or proof of historical backfills.
-2. “Activate maintenance and prepare next step” is a separate authenticated,
+2. “Prepare complete update plan” is a separate authenticated,
    CSRF-protected POST. It creates `dewawi_system_update` if needed under the
    existing named setup lock, drains participating requests and activates
-   maintenance when a pending step can be prepared. Its label/notice explicitly
+   maintenance when a pending plan can be prepared. Its label/notice explicitly
    explain these changes. No feature SQL or baseline registration occurs here.
    The table stores identity, exact plans, expiring session-bound approvals,
    operational references, acceptance and results, not a second schema history.
@@ -28,9 +29,10 @@ application release remains 1.1.8; a release number never proves a schema state.
    does not ask for historical confirmations or references. Independent data
    reviews and their documentation retain their own scope; the baseline neither
    substitutes for them nor invalidates them. Baseline registration and feature
-   execution require separate approvals. Administrator authority is installation-
-   wide and reread from the user row at approval and before every M1 statement.
-4. Review the next concrete step and confirm that all other writers have stopped.
+   execution of the complete feature plan require separate approvals.
+   Administrator authority is installation-wide and reread from the user row at
+   approval and before every M1 statement.
+4. Review the concrete request and confirm that all other writers have stopped.
    The technical operator remains responsible for current backups and a working
    recovery procedure. Backup/restore references are optional, unverified notes
    in a collapsed form section. Missing, empty or whitespace-only references are
@@ -48,12 +50,27 @@ application release remains 1.1.8; a release number never proves a schema state.
    new baseline approvals without them. Older versions may also reject `null`
    backup/restore notes.
    No schema migration or rewriting of existing approvals is necessary.
-5. “Approve and execute verified step” executes exactly one short eligible catalog
-   migration through M1, or only registers the verified baseline. Other SQL needs
-   approval for the existing supervised technical execution. Successful completion
-   removes maintenance. Prepare and approve each subsequent step separately.
-   Safe cancellation removes maintenance only when no accepted unresolved request
-   or M1 history exists; it preserves identity, history, approvals and results.
+5. Review the entire ordered plan. Main labels describe all included steps;
+   collapsed diagnostics list their IDs, SQL checksums, application version,
+   database identity and starting-history digest. One explicit approval binds the
+   exact complete plan. Only a plan eligible in its entirety uses HTTP; otherwise
+   the UI provides one approved command for the existing `tools/update-hosting.php`.
+   All included original SQL files execute in M1 catalog/dependency order with the
+   same named lock and M2G exclusive gate held throughout. Before every migration,
+   M2G verifies the current catalog/version/history against the approved progress;
+   M1 rechecks target objects immediately before DDL/DML and validates the complete
+   registered history after each completed migration. It stops at the first error.
+   Completion and maintenance release require verified M1 rows for **all** targets
+   plus the durable request result. Baseline registration still executes alone.
+   No pending updates means preparation creates no executable request and does
+   not activate maintenance.
+
+New feature jobs carry explicit `scope=all` and `plan.m2g_scope=all` markers.
+Approvals and acceptance bind the scope. The plan marker makes older M2G executors
+reject a new full-plan request before SQL, instead of silently applying its first
+migration. Jobs with neither marker retain their original single-step scope even
+when their saved M1 pending list contains several migrations. Do not upgrade or
+rewrite old jobs or their history. Deploy web, M2G adapter and M1 together.
 
 Unrecorded target tables, columns **or indexes** block preparation and M1 execution
 before the first statement of the affected migration. Existence never proves
@@ -75,8 +92,23 @@ jobs/integrations before confirming, especially on first setup/deployment.
 M1 retains its independent named database lock, immutable checksums, dependency
 order and started/failed/completed history in `dewawi_schema_migration`. An
 accepted request is durable before calling M1. SQL errors or termination leave
-maintenance and unresolved state for inspection. No retry, repair, ID regeneration
-or deletion is automatic. After a restore, reconcile state/history and actual
+maintenance and retained state for inspection. Started/failed or invalid M1 rows
+block further execution. A lost result never proves request success, even when
+all M1 rows are completed.
+
+If a full-plan process stops strictly between migrations, inspection validates the
+exact starting history and completed contiguous prefix, including all row/file/
+definition hashes, counters and timestamps. Only a clean proper prefix with no
+unresolved history permits explicit preparation of a **new** remainder plan. That
+plan excludes the completed rows and needs its own approval and new request ID.
+The accepted old ID can never run again. Preparation retains a `continuation:ID`
+evidence record in the existing M2G state table, binding the old prefix digest to
+the newly prepared plan. This is approval evidence, not a second migration history:
+its claims are checked against M1 on every use. Neither old results nor M1 rows
+are rewritten. An expired or unapproved remainder cannot execute, and cancellation
+cannot release the original maintenance until the remaining work completes.
+No retry, SQL repair, skipping, completion marking or evidence deletion is
+automatic. After a restore, reconcile state/history and actual
 schema/data with backup records. Same-identity restores cannot be intrinsically
 detected; do not clear records to bypass a conflict. Back up both metadata tables
 with the database. A partially created state table also requires operator review.
@@ -97,7 +129,8 @@ and 10.11.14+ in the 10.11 branch, without Galera. It requires InnoDB as the def
 engine, inspectable session limit/algorithm variables, at least 25 seconds of PHP
 execution time (or no PHP limit), at most ten statements/128 KiB and at least 25
 seconds remaining at execution. The suitability check never queries a global
-largest-table size. It examines the next migration only:
+largest-table size. It examines all selected migrations and their aggregate SQL
+size/statement count:
 
 - Independent, absent `CREATE TABLE` targets with ordinary InnoDB definitions may
   run regardless of unrelated table sizes. Dependencies, `LIKE`/`SELECT`, foreign
@@ -147,16 +180,20 @@ CLI route and checks the deadline between statements; its DDL cannot be bounded
 by MariaDB-specific statement limits.
 It continues across the original ten-minute expiry without reauthorizing the job.
 The plan, administrator, maintenance, identity and M1 gates still apply before
-every statement. Each subsequent step requires its own preparation and approval.
+every statement. The one-hour budget covers the entire plan. A new remainder
+after a clean interruption requires its own preparation and approval.
 Expired, cancelled, accepted or changed requests cannot be started again.
 
 After CLI completion, use “Reload status and updates” in the original browser.
-The latest request is retained across expiry, session changes and CLI execution:
+The latest request and verified completed/total counts are retained across
+expiry, session changes and CLI execution. During a running CLI the page reloads
+read-only status every five seconds; the reload never starts SQL. States include:
 prepared, approved, running, completed, failed, interrupted, expired, cancelled or
-manual review. Running requires the saved execution connection to own the M1
-named lock. Legacy acceptance records without that connection cannot prove
+manual review, clean partial stop and remainder prepared. Running requires the
+saved execution connection to own the M1 named lock. Legacy acceptance records
+without that connection cannot prove
 liveness. Completion requires both the durable completed result and validated M1
-history matching the approved file/definition, predecessor digest and start time.
+history matching every selected file/definition, predecessor digest and start time.
 A completed history row without a result, a result without matching history or a
 lost connection never produces a success message. Status reads perform no writes
 or recovery. Failed/interrupted/ambiguous jobs block preparation and cancellation;

@@ -66,11 +66,17 @@ class DewawiDatabaseUpdates
     public function status(): array
     {
         $this->legacy();
-        if (!$this->store->exists()) return ['initialized' => false, 'maintenance' => false, 'job' => null, 'last' => null, 'blocked' => false];
+        if (!$this->store->exists()) return ['initialized' => false, 'maintenance' => false, 'job' => null, 'last' => null, 'blocked' => false, 'remainder' => false];
         $this->control();
-        $last = null; $blocked = false;
+        $last = null; $blocked = false; $remainder = false;
         foreach ($this->store->jobs() as $item) {
             $item['state'] = $this->jobState($item);
+            $item['targets'] = self::targets($item);
+            $item['progress'] = null;
+            if ($this->store->read('accepted:' . $item['id'])) {
+                try { $item['progress'] = $this->progress($item); } catch (Throwable $e) { /* Unverifiable history must not imply progress. */ }
+            }
+            if ($item['state'] === 'partial' || ($item['state'] === 'continued' && (!$item['progress'] || !$item['progress']['valid'] || !$item['progress']['complete']))) $remainder = true;
             if (in_array($item['state'], ['running', 'failed', 'interrupted', 'manual_review'], true)) $blocked = true;
             if (!$last || ($item['created'] ?? $item['expires'] - 600) > ($last['created'] ?? $last['expires'] - 600)) $last = $item;
         }
@@ -80,11 +86,32 @@ class DewawiDatabaseUpdates
             || $this->store->read('result:' . $id) || $job['maintenance'] !== $this->store->read('maintenance'))) $job = null;
         if ($job) {
             $job['approved'] = $this->store->read('approval:' . $id) !== null;
-            $current = $this->suitability($job['plan']);
+            $job['targets'] = self::targets($job);
+            $current = $this->suitability(array_replace($job['plan'], ['pending' => $job['targets']]));
             if (!$current['http']) $job = array_replace($job, $current);
             if ($job['approved'] && $job['http']) $job = array_replace($job, ['http' => false, 'reason' => 'start']);
         }
-        return ['initialized' => true, 'maintenance' => $this->store->read('maintenance') !== null, 'job' => $job, 'last' => $last, 'blocked' => $blocked];
+        return ['initialized' => true, 'maintenance' => $this->store->read('maintenance') !== null, 'job' => $job, 'last' => $last, 'blocked' => $blocked, 'remainder' => $remainder];
+    }
+
+    public static function targets(array $job): array
+    {
+        $scope = $job['scope'] ?? 'single';
+        if (!in_array($scope, ['single', 'all'], true) || ($scope === 'all' ? ($job['plan']['m2g_scope'] ?? null) !== 'all' : isset($job['plan']['m2g_scope'])) || (($job['plan']['operation'] ?? '') === 'baseline' && $scope !== 'single')) throw new RuntimeException('plan_changed');
+        return $scope === 'all' ? $job['plan']['pending'] : array_slice($job['plan']['pending'], 0, 1);
+    }
+
+    private function progress(array $job, ?int $finished = null, ?array $targets = null): array
+    {
+        $accepted = $this->store->read('accepted:' . $job['id']);
+        $approval = $this->store->read('approval:' . $job['id']);
+        if (!is_int($accepted['at'] ?? null) || $accepted['at'] <= 0 || ($accepted['operator'] ?? null) !== $job['context'][0]
+            || ($approval['operator'] ?? null) !== $job['context'][0] || !in_array($accepted['transport'] ?? null, ['http', 'cli'], true)
+            || ($approval['scope'] ?? 'single') !== ($job['scope'] ?? 'single') || ($accepted['scope'] ?? 'single') !== ($job['scope'] ?? 'single')) throw new RuntimeException('manual_review');
+        foreach ([$approval, $accepted] as $record) {
+            if ((isset($record['plan']) || ($job['scope'] ?? 'single') === 'all') && ($record['plan'] ?? null) !== DewawiMigrationInspector::digest($job['plan'])) throw new RuntimeException('plan_changed');
+        }
+        return (new DewawiMigrationInspector($this->db, $this->catalog))->executionProgress($job['plan'], $targets ?? self::targets($job), $accepted['at'], $finished);
     }
 
     private function jobState(array $job): string
@@ -93,19 +120,21 @@ class DewawiDatabaseUpdates
         $accepted = $this->store->read('accepted:' . $id);
         $result = $this->store->read('result:' . $id);
         if ($accepted) {
-            if (($result['status'] ?? '') === 'failed') return 'failed';
-            $inspector = new DewawiMigrationInspector($this->db, $this->catalog);
-            if (($result['status'] ?? '') === 'completed') {
-                $approval = $this->store->read('approval:' . $id);
-                if (!is_int($accepted['at'] ?? null) || $accepted['at'] <= 0 || !is_int($result['at'] ?? null) || $result['at'] < $accepted['at']
-                    || ($accepted['operator'] ?? null) !== $job['context'][0] || ($approval['operator'] ?? null) !== $job['context'][0]
-                    || !in_array($accepted['transport'] ?? null, ['http', 'cli'], true)) return 'manual_review';
-                try { return $inspector->executionCompleted($job['plan'], $accepted['at'], $result['at']) ? 'completed' : 'manual_review'; }
-                catch (DewawiMigrationException $e) { return 'manual_review'; }
-            }
-            $owner = $this->db->fetchOne('SELECT IS_USED_LOCK(?)', [$inspector->lockName()]);
-            if (isset($accepted['connection']) && (string)$owner === (string)$accepted['connection']) return isset($accepted['deadline']) && $accepted['deadline'] <= time() ? 'manual_review' : 'running';
-            return 'interrupted';
+            try {
+                if ($continued = $this->store->read('continuation:' . $id)) {
+                    $next = $this->store->read('job:' . $continued['job']);
+                    $proof = $this->progress($job, $continued['at'], array_slice(self::targets($job), 0, $continued['completed']));
+                    if (($job['scope'] ?? '') !== 'all' || !is_int($continued['completed']) || $continued['completed'] < 0 || $continued['completed'] >= count(self::targets($job)) || !$next || !$proof['complete'] || !hash_equals($continued['history'], $proof['history'])
+                        || !hash_equals($continued['plan'], DewawiMigrationInspector::digest($next['plan'])) || !hash_equals($continued['history'], $next['plan']['history'])) return 'manual_review';
+                    return 'continued';
+                }
+                $owner = $this->db->fetchOne('SELECT IS_USED_LOCK(?)', [(new DewawiMigrationInspector($this->db, $this->catalog))->lockName()]);
+                if (!$result && isset($accepted['connection']) && (string)$owner === (string)$accepted['connection']) return isset($accepted['deadline']) && $accepted['deadline'] <= time() ? 'manual_review' : 'running';
+                $progress = $this->progress($job, $result['at'] ?? null);
+                if (($result['status'] ?? '') === 'completed') return is_int($result['at'] ?? null) && $result['at'] >= $accepted['at'] && $progress['valid'] && $progress['complete'] ? 'completed' : 'manual_review';
+                if (($job['scope'] ?? '') === 'all' && (!$result || ($result['status'] ?? '') === 'failed') && $progress['valid'] && !$progress['complete']) return 'partial';
+                return ($result['status'] ?? '') === 'failed' ? 'failed' : 'interrupted';
+            } catch (Throwable $e) { return 'manual_review'; }
         }
         if ($result) return ($result['status'] ?? '') === 'cancelled' ? 'cancelled' : 'manual_review';
         if ($job['expires'] <= time()) return 'expired';
@@ -113,11 +142,20 @@ class DewawiDatabaseUpdates
         return $this->store->read('approval:' . $id) ? 'approved' : 'prepared';
     }
 
-    private function settled(): void
+    private function settled(bool $allowRemainder = false): array
     {
+        $partial = [];
         foreach ($this->store->jobs() as $job) {
-            if ($this->store->read('accepted:' . $job['id']) && $this->jobState($job) !== 'completed') throw new RuntimeException('manual_review');
+            if (!$this->store->read('accepted:' . $job['id'])) continue;
+            $state = $this->jobState($job);
+            if ($state === 'partial' && $allowRemainder) { $partial[] = $job; continue; }
+            if ($state === 'continued' && !$allowRemainder) {
+                $proof = $this->progress($job);
+                if (!$proof['valid'] || !$proof['complete']) throw new RuntimeException('manual_review');
+            }
+            if (!in_array($state, ['completed', 'continued'], true)) throw new RuntimeException('manual_review');
         }
+        return $partial;
     }
 
     private function migrator(): DewawiSqlMigrator
@@ -157,7 +195,8 @@ class DewawiDatabaseUpdates
         $settings = $this->db->fetchRow('SELECT @@session.max_statement_time AS statement_time, @@session.lock_wait_timeout AS metadata_wait, @@session.innodb_lock_wait_timeout AS row_wait, @@session.alter_algorithm AS algorithm, @@default_storage_engine AS engine, @@wsrep_on AS cluster');
         if (!$settings || (int)$settings['cluster'] !== 0 || strtoupper($settings['engine']) !== 'INNODB') return $no('prerequisites');
         if (($plan['operation'] ?? '') === 'baseline') return ['http' => true, 'reason' => null];
-        $sql = file_get_contents($this->catalog . '/' . $plan['pending'][0]);
+        $sql = '';
+        foreach ($plan['pending'] as $id) $sql .= file_get_contents($this->catalog . '/' . $id) . "\n;\n";
         $statements = DewawiMigrationInspector::statements($sql);
         if (count($statements) > 10 || strlen($sql) > 131072) return $no('extent');
         foreach ($statements as $statement) {
@@ -200,10 +239,11 @@ class DewawiDatabaseUpdates
         return ['command' => implode(' ', array_map('escapeshellarg', $args))];
     }
 
-    private function preflight(array $plan): void
+    private function preflight(array $plan, ?array $targets = null): void
     {
         if (($plan['operation'] ?? '') === 'baseline' || !$plan['pending']) return;
-        (new DewawiMigrationInspector($this->db, $this->catalog))->verifyUnapplied($plan['pending'][0]);
+        $inspector = new DewawiMigrationInspector($this->db, $this->catalog);
+        foreach ($targets ?? $plan['pending'] as $id) $inspector->verifyUnapplied($id);
     }
 
     public function check(): array
@@ -219,17 +259,23 @@ class DewawiDatabaseUpdates
         $installation = bin2hex(random_bytes(16));
         $this->store->initialize(['format' => 1, 'installation' => $installation, 'database' => (new DewawiMigrationInspector($this->db, $this->catalog))->databaseIdentity($installation)]);
         $this->store->exclusive(function(): void {
-            $c = $this->control(); $this->settled();
+            $c = $this->control(); $partial = $this->settled(true);
             $m = $this->migrator();
-            $m->locked(function() use ($m, $c): void {
+            $m->locked(function() use ($m, $c, $partial): void {
                 $plan = $this->plan($m, $c);
                 if (!$plan['pending']) return;
+                if (($plan['operation'] ?? '') !== 'baseline') $plan['m2g_scope'] = 'all';
                 $this->preflight($plan);
                 $this->rights(($plan['operation'] ?? '') === 'baseline');
                 if (!$this->store->read('maintenance')) $this->store->write('maintenance', ['id' => bin2hex(random_bytes(16)), 'since' => time()]);
                 $id = bin2hex(random_bytes(16));
-                $this->store->write('job:' . $id, ['id' => $id, 'context' => self::context(), 'created' => microtime(true), 'expires' => time() + 600, 'plan' => $plan,
+                $this->store->write('job:' . $id, ['id' => $id, 'context' => self::context(), 'created' => microtime(true), 'scope' => ($plan['operation'] ?? '') === 'baseline' ? 'single' : 'all', 'expires' => time() + 600, 'plan' => $plan,
                     'maintenance' => $this->store->read('maintenance')] + $this->suitability($plan));
+                foreach ($partial as $previous) {
+                    $proof = $this->progress($previous);
+                    $this->store->write('continuation:' . $previous['id'], ['job' => $id, 'at' => time(), 'completed' => $proof['completed'],
+                        'history' => $proof['history'], 'plan' => DewawiMigrationInspector::digest($plan)]);
+                }
                 self::session()->job = $id;
             });
         });
@@ -240,13 +286,14 @@ class DewawiDatabaseUpdates
         if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new RuntimeException('confirmation');
         $this->legacy();
         $this->store->exclusive(function() use ($id, $evidence, $cli): void {
-            $c = $this->control(); $this->settled();
+            $c = $this->control(); $this->settled(true);
             $job = $this->store->read('job:' . $id);
             if (!$job || $job['expires'] <= time() || (!$cli && ($job['context'] !== self::context() || self::session()->job !== $id))) throw new RuntimeException('confirmation');
             if ($this->store->read('accepted:' . $id) || $this->store->read('result:' . $id)) throw new RuntimeException('manual_review');
             // Keep legacy approvals intact; new approvals carry no historical data review claims.
             if ($cli) $evidence = $this->store->read('approval:' . $id) ?? [];
             else unset($evidence['historical'], $evidence['historical_reference']);
+            $targets = self::targets($job);
             $baseline = ($job['plan']['operation'] ?? '') === 'baseline';
             $this->rights($baseline);
             foreach (['backup', 'restore'] as $key) {
@@ -259,13 +306,17 @@ class DewawiDatabaseUpdates
             if (($evidence['confirm'] ?? '') !== '1' || ($evidence['writers'] ?? '') !== '1') throw new RuntimeException('evidence');
             $this->operator($job['context'][0]);
             $m = $this->migrator();
-            $m->locked(function() use ($m, $job, $id, $evidence, $c, $cli): void {
-                if (DewawiMigrationInspector::digest($this->plan($m, $c)) !== DewawiMigrationInspector::digest($job['plan']) || $this->store->read('maintenance') !== $job['maintenance']) throw new RuntimeException('plan_changed');
-                $this->preflight($job['plan']);
+            $m->locked(function() use ($m, $job, $id, $evidence, $c, $cli, $targets): void {
+                $currentPlan = $this->plan($m, $c);
+                if (($job['scope'] ?? 'single') === 'all') $currentPlan['m2g_scope'] = 'all';
+                if (DewawiMigrationInspector::digest($currentPlan) !== DewawiMigrationInspector::digest($job['plan']) || $this->store->read('maintenance') !== $job['maintenance']) throw new RuntimeException('plan_changed');
+                $this->preflight($job['plan'], $targets);
                 $approval = $this->store->read('approval:' . $id);
+                if ($approval && (isset($approval['plan']) || ($job['scope'] ?? 'single') === 'all') && ($approval['plan'] ?? null) !== DewawiMigrationInspector::digest($job['plan'])) throw new RuntimeException('plan_changed');
+                if ($approval && ($approval['scope'] ?? 'single') !== ($job['scope'] ?? 'single')) throw new RuntimeException('confirmation');
                 if ($approval && array_intersect_key($approval, $evidence) !== $evidence) throw new RuntimeException('confirmation');
-                if (!$approval) $this->store->write('approval:' . $id, $evidence + ['operator' => $job['context'][0], 'at' => time()]);
-                if (!$cli && (!$job['http'] || !$this->suitability($job['plan'])['http'])) return;
+                if (!$approval) $this->store->write('approval:' . $id, array_replace($evidence, ['operator' => $job['context'][0], 'at' => time(), 'scope' => $job['scope'] ?? 'single', 'plan' => DewawiMigrationInspector::digest($job['plan'])]));
+                if (!$cli && (!$job['http'] || !$this->suitability(array_replace($job['plan'], ['pending' => $targets]))['http'])) return;
                 $statementLimit = str_contains($this->db->fetchOne('SELECT VERSION()'), 'MariaDB') ? (float)$this->db->fetchOne('SELECT @@session.max_statement_time') : null;
                 $waits = $this->db->fetchRow('SELECT @@session.lock_wait_timeout AS metadata_wait, @@session.innodb_lock_wait_timeout AS row_wait');
                 $this->db->query('SET SESSION lock_wait_timeout = ' . min(3, (int)$waits['metadata_wait']) . ', innodb_lock_wait_timeout = ' . min(3, (int)$waits['row_wait']));
@@ -287,10 +338,22 @@ class DewawiDatabaseUpdates
                 };
                 $guard();
                 if ($job['expires'] <= time()) throw new RuntimeException('confirmation');
-                $this->store->write('accepted:' . $id, ['at' => time(), 'operator' => $job['context'][0], 'transport' => $cli ? 'cli' : 'http', 'connection' => (int)$this->db->fetchOne('SELECT CONNECTION_ID()'), 'deadline' => (int)$deadline]);
+                $this->store->write('accepted:' . $id, ['at' => time(), 'scope' => $job['scope'] ?? 'single', 'plan' => DewawiMigrationInspector::digest($job['plan']), 'operator' => $job['context'][0], 'transport' => $cli ? 'cli' : 'http', 'connection' => (int)$this->db->fetchOne('SELECT CONNECTION_ID()'), 'deadline' => (int)$deadline]);
+                $verify = function(?string $next = null) use ($job, $targets, $c): void {
+                    $proof = $this->progress($job);
+                    if (!$proof['valid'] || ($next !== null && ($targets[$proof['completed']] ?? null) !== $next)) throw new RuntimeException('plan_changed');
+                    $current = (new DewawiMigrationInspector($this->db, $this->catalog))->executionPlan($c['installation']);
+                    $expected = array_replace(array_diff_key($job['plan'], ['m2g_scope' => true]), ['history' => $proof['history'], 'pending' => array_slice($job['plan']['pending'], $proof['completed'])]);
+                    if (DewawiMigrationInspector::digest($current) !== DewawiMigrationInspector::digest($expected)) throw new RuntimeException('plan_changed');
+                };
                 try {
                     if (($job['plan']['operation'] ?? '') === 'baseline') $m->registerApprovedBaseline($job['plan'], $c['installation'], $guard);
-                    else $m->applyApproved($job['plan'], $c['installation'], $guard, true);
+                    else {
+                        $m->applyApproved(array_diff_key($job['plan'], ['m2g_scope' => true]), $c['installation'], $guard, ($job['scope'] ?? 'single') === 'single', $verify);
+                        $verify();
+                    }
+                    $proof = $this->progress($job, time());
+                    if (!$proof['valid'] || !$proof['complete']) throw new RuntimeException('manual_review');
                     $this->store->write('result:' . $id, ['status' => 'completed', 'at' => time()]);
                     $this->store->finish(); if (!$cli) self::session()->job = null;
                 } catch (Throwable $e) {

@@ -15,7 +15,7 @@ $label = function(string $key): string { return $this->escape($this->translate($
         $status = $migration['status'] === 'completed' ? 'UPDATES_DB_SUCCESS' : ($migration['status'] === 'pending' ? 'UPDATES_DB_PENDING' : (in_array($migration['status'], ['started', 'failed'], true) ? 'UPDATES_DB_FAILED' : 'UPDATES_STATUS_UNKNOWN')); ?>
         <li><?php echo $this->escape($name); ?> — <strong><?php echo $label($status); ?></strong>
         <?php if ($this->databaseMode && isset($this->databaseRoutes[$migration['id']])) : $route = $this->databaseRoutes[$migration['id']]; ?>
-            <div><?php echo $label($route['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?> · <?php echo $label('UPDATES_DB_SEPARATE_APPROVAL'); ?></div>
+            <div><?php echo $label($route['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?> · <?php echo $label($migration['id'] === 'baseline/1.1.8' ? 'UPDATES_DB_BASELINE_APPROVAL' : 'UPDATES_DB_SEPARATE_APPROVAL'); ?></div>
             <?php if (!$route['http']) : ?><div><?php echo $label('UPDATES_DB_REASON_' . strtoupper($route['reason'])); ?></div><?php endif; ?>
         <?php endif; ?></li>
     <?php endforeach; ?>

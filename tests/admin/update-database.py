@@ -214,32 +214,7 @@ def run(c):
         check(sql("SELECT payload FROM dewawi_system_update WHERE id='approval:"+data['job']+"'",c['database'])==before, 'CLI replaced optional information')
         assert_state('completed')
 
-    # Show and execute the actual shipping/payment/geocoding catalog through M2G.
-    fresh(full=True)
-    check('Automatische Kontakt-Geocodierung' in get(), 'Geocoding missing from update overview')
-    for number in ['001', '002', '003']:
-        post('prepare'); data=evidence()
-        check('/'+number+'-' in get(), 'Actual next migration missing')
-        technical(data) if number == '001' else post('run', data)
-    sql('ALTER TABLE address ADD KEY geocoding_due (clientid)', c['database'])
-    before=sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', c['database'])
-    post('prepare', expected=409)
-    check(not sql("SHOW COLUMNS FROM address LIKE 'geoversion'", c['database']), 'Index conflict allowed earlier geocoding DDL')
-    check(sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', c['database']) == before, 'Index conflict fabricated history')
-    sql('ALTER TABLE address DROP INDEX geocoding_due', c['database'])
-    post('prepare'); data=evidence()
-    state=sql('SELECT * FROM dewawi_system_update ORDER BY id', c['database'])
-    post('check')
-    check(sql('SELECT * FROM dewawi_system_update ORDER BY id', c['database']) == state, 'Read-only check changed an active plan or maintenance')
-    check(request('/ordinary-write')[0] == 503, 'Read-only check released active maintenance')
-    technical(data)
-    check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id LIKE '%004-contact-geocoding.sql'", c['database']) == 'completed', 'Actual geocoding not executed by M2G')
-    check(request('/ordinary-write')[0] == 200, 'Actual geocoding retained maintenance after success')
-    post('prepare'); data=evidence(); post('run', data)
-    cli=['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=execute','--request='+data['job']]
-    result=subprocess.run(cli,capture_output=True,text=True)
-    check(result.returncode == 0, 'Actual suppression technical execution failed: '+result.stderr)
-    check(sql('SELECT version FROM email_suppression_state WHERE id=1', c['database']) == '1', 'Actual suppression readiness missing')
+    runpy.run_path(str(c['ROOT']/'tests/admin/update-database-plan.py'))['run'](c, locals())
 
     # A current fresh schema can contain unrecorded feature objects. Never infer completion.
     fresh(baseline=False); sql('DROP TABLE user,permission,tenant_fixture',c['database'])

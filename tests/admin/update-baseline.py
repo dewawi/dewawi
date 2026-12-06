@@ -63,7 +63,7 @@ def run(c):
     check(sql('SELECT * FROM dewawi_schema_migration') == original, 'Repeated worker changed completed registration')
     check(request('/admin/updates/approve', old_form)[0] == 403, 'Consumed registration confirmation replayed')
     status, body, _ = request()
-    check(status == 200 and 'Vollständige 1.1.8-Basis in M1 registriert' in body and shipping in body, 'Registered status or pending shipping missing')
+    check(status == 200 and 'Schema-verifizierte 1.1.8-Basis registriert' in body and shipping in body, 'Registered status or pending shipping missing')
     next_req, _ = approve()
     check(driver()['job']['code'] == 'evidence_required' and rows() == 1, 'Baseline release reused for shipping')
     release(next_req)

@@ -1,4 +1,5 @@
 $(function () {
+    if ($('[data-update-running]').length) window.setTimeout(function () { window.location.reload(); }, 5000);
     $('[data-update-copy]').on('click', function () {
         var button = $(this), field = document.getElementById(button.attr('data-update-copy'));
         if (!field) return;

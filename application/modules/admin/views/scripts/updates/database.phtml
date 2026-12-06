@@ -15,13 +15,23 @@ echo $this->render('updates/summary.phtml');
 </form>
 
     <?php if ($last) : ?>
-        <p role="status"><?php echo $label('UPDATES_DB_LAST'); ?> <strong><?php echo $this->escape($this->migrationNames[$last['plan']['pending'][0]] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></strong> — <span data-update-state="<?php echo $this->escape($last['state']); ?>"><?php echo $label('UPDATES_DB_STATE_' . strtoupper($last['state'])); ?></span></p>
+        <p role="status"><?php echo $label('UPDATES_DB_LAST'); ?> <strong><?php echo count($last['targets']) > 1 ? $label('UPDATES_DB_PLAN') . ' (' . count($last['targets']) . ')' : $this->escape($this->migrationNames[$last['plan']['pending'][0]] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></strong> — <span data-update-state="<?php echo $this->escape($last['state']); ?>"><?php echo $label('UPDATES_DB_STATE_' . strtoupper($last['state'])); ?></span></p>
+        <?php if ($last['progress']) : $progress = $last['progress']; ?>
+            <p <?php if ($last['state'] === 'running') : ?>data-update-running="1"<?php endif; ?>><?php echo $label('UPDATES_DB_PROGRESS'); ?> <span data-update-progress="<?php echo (int)$progress['completed']; ?>"><?php echo (int)$progress['completed']; ?> / <?php echo (int)$progress['total']; ?></span></p>
+            <progress max="<?php echo max(1, (int)$progress['total']); ?>" value="<?php echo (int)$progress['completed']; ?>" aria-label="<?php echo $label('UPDATES_DB_PROGRESS'); ?>"></progress>
+            <?php if (count($last['targets']) > 1) : ?><ol><?php foreach ($last['targets'] as $number => $target) :
+                $stepStatus = $number < $progress['completed'] ? 'UPDATES_DB_SUCCESS' : ($number === $progress['completed'] && $progress['current_status'] === 'started' ? 'UPDATES_DB_STATE_RUNNING' : ($number === $progress['completed'] && $progress['current_status'] === 'failed' ? 'UPDATES_DB_FAILED' : 'UPDATES_DB_PENDING')); ?>
+                <li><?php echo $this->escape($this->migrationNames[$target] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?> — <?php echo $label($stepStatus); ?></li>
+            <?php endforeach; ?></ol><?php endif; ?>
+            <?php if ($last['state'] === 'running' && $progress['current']) : ?><p><?php echo $label('UPDATES_DB_CURRENT'); ?> <?php echo $this->escape($this->migrationNames[$progress['current']] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></p><?php endif; ?>
+        <?php endif; ?>
+        <?php if ($last['state'] === 'partial') : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_PARTIAL_NOTICE'); ?></p><?php endif; ?>
         <?php if ($s['blocked']) : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_ERROR_MANUAL_REVIEW'); ?></p><?php endif; ?>
     <?php endif; ?>
     <?php if ($s['maintenance']) : ?><p role="status"><?php echo $label('UPDATES_DB_MAINTENANCE'); ?></p><?php endif; ?>
     <?php if ($job) : $baseline = ($job['plan']['operation'] ?? '') === 'baseline'; ?>
         <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
-        <?php if (!$baseline) : ?><p><strong><?php echo $this->escape($this->migrationNames[$job['plan']['pending'][0]] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></strong></p><?php endif; ?>
+        <ol><?php foreach ($job['targets'] as $target) : ?><li><?php echo $this->escape($this->migrationNames[$target] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></li><?php endforeach; ?></ol>
         <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p>
         <p><?php echo $label($job['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?> · <?php echo $label('UPDATES_DB_START_UNTIL'); ?> <?php echo $this->escape(gmdate('Y-m-d H:i:s', $job['expires'])); ?> UTC</p>
         <?php if (!$job['http']) : ?><p><?php echo $label('UPDATES_DB_REASON_' . strtoupper($job['reason'] ?? 'ddl')); ?></p><?php endif; ?>
@@ -47,13 +57,13 @@ echo $this->render('updates/summary.phtml');
         </form>
         <?php endif; ?>
     <?php elseif (!$s['blocked']) : ?>
-        <p><?php echo $label('UPDATES_DB_PREPARE_NOTICE'); ?></p>
+        <p><?php echo $label($this->updateReport['pending'] === 0 ? 'UPDATES_DB_NO_PENDING' : 'UPDATES_DB_PREPARE_NOTICE'); ?></p>
         <form method="post" action="<?php echo $url('prepare'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_DB_PREPARE'); ?></button>
         </form>
     <?php endif; ?>
-    <?php if ($s['maintenance'] && !$s['blocked']) : ?>
+    <?php if ($s['maintenance'] && !$s['blocked'] && !$s['remainder']) : ?>
         <form method="post" action="<?php echo $url('cancel'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
             <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CANCEL'); ?></button>
@@ -63,7 +73,11 @@ echo $this->render('updates/summary.phtml');
 <details><summary><?php echo $label('UPDATES_DB_DETAILS'); ?></summary>
     <p><?php echo $label('UPDATES_DB_DIAGNOSTICS'); ?></p>
     <ul><?php foreach ($this->updateReport['issues'] as $issue) : ?><li><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul>
-    <?php if ($job) : ?><p><?php echo $label('UPDATES_DB_NEXT'); ?> <code><?php echo $this->escape($job['plan']['pending'][0]); ?></code></p><p><code><?php echo $this->escape($job['id']); ?></code></p><?php endif; ?>
+    <?php if ($job) : ?><p><?php echo $label('UPDATES_DB_NEXT'); ?> <code><?php echo $this->escape(implode(', ', $job['targets'])); ?></code></p><p><code><?php echo $this->escape($job['id']); ?></code></p><?php endif; ?>
+    <?php if ($job) : $entries = array_column($job['plan']['catalog'], null, 'id'); ?>
+        <p><?php echo $label('UPDATES_DB_PLAN_BINDING'); ?> <code><?php echo $this->escape($job['plan']['version']); ?></code> · <code><?php echo $this->escape($job['plan']['database']); ?></code> · <code><?php echo $this->escape($job['plan']['history']); ?></code></p>
+        <ol><?php foreach ($job['targets'] as $target) : ?><li><code><?php echo $this->escape($target); ?></code> · <code><?php echo $this->escape($entries[$target]['checksum'] ?? $job['plan']['baseline']); ?></code></li><?php endforeach; ?></ol>
+    <?php endif; ?>
     <?php if ($last) : ?><p><?php echo $label('UPDATES_DB_LAST'); ?> <code><?php echo $this->escape($last['id']); ?></code> · <code><?php echo $this->escape($last['plan']['pending'][0]); ?></code></p><?php endif; ?>
     <ul><?php foreach ($this->updateReport['migrations'] as $migration) : ?><li><code><?php echo $this->escape($migration['id']); ?></code> — <?php echo $label('UPDATES_STATUS_' . strtoupper($migration['status'])); ?> — <?php echo $label('UPDATES_CHECKSUM_' . strtoupper($migration['checksum'])); ?></li><?php endforeach; ?></ul>
 </details>

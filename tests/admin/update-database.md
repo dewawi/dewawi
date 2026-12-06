@@ -1,5 +1,88 @@
 # M2G verification and operating boundaries
 
+## Complete approved M2G plans: 2026-12-06
+
+New feature requests bind the complete ordered M1 pending plan, application
+version, SQL/definition checksums, database identity and starting history. One
+approval and one generated supervised command execute the actual 001–005 catalog
+through the existing M1 runner. Only a plan eligible in its entirety may run over
+HTTP; aggregate SQL/time limits remain enforced. Baseline registration remains a
+separate schema-only approval, with optional backup/restore notes and mandatory
+writer exclusion. No migration SQL, registry, frozen baseline, version or schema
+was changed. The operating contract is [DATABASE.md](../../tools/updates/DATABASE.md).
+
+M1 validates history after each completed step; M2G rechecks the approved plan
+and prefix before each next migration and verifies every target before recording
+success and releasing maintenance. The UI shows the ordered plan, verified
+completed/total counts and individual states. During a running request it reloads
+read-only status every five seconds. This never starts SQL or updates state.
+
+Saved single-step requests retain their original scope even when their pending
+list contains several files. New full-plan scope is explicitly bound in the job,
+approval and acceptance. The `plan.m2g_scope` marker also makes the earlier CLI
+reject new full-plan requests before any migration SQL instead of executing only
+the first file. A deployment must update web, M2G adapter and M1 together.
+
+A deterministic test-only pause in the copied disposable runner verifies clean
+interruption after the first completed migration. Its original ID cannot replay,
+and maintenance cannot be cancelled. Preparation validates the exact completed
+prefix and retains a bound `continuation:ID` record in the existing M2G store,
+without rewriting results or M1 history. Only a new, unexpired, explicitly
+approved remainder executes the remaining migration. Started/failed SQL remains
+blocked for manual inspection; a late target conflict also prevents continuation.
+No automatic recovery or history repair was introduced.
+
+The expanded M2G suite covers the actual catalog with one approval/CLI command,
+baseline plus already-completed 001, no pending work, old-CLI refusal and legacy
+single-step completion, changed scope/order/catalog/checksums, unrecorded target
+objects, multi-step HTTP, DDL/DML failure, forged completion, clean interruption,
+expired/unapproved remainder, concurrency and the existing mid-DDL termination,
+rights, CSRF, tenant/session, approval, maintenance and history regressions. Native
+Chromium checks DE/EN at 1280, 390 and 320 pixels. An additional browser runs during
+a paused CLI and waits for the actual automatic refresh; byte-identical M2G state
+and unchanged M1 rows prove that refreshing does not write or start the next step.
+
+Validation uses disposable MariaDB 10.5.29 and 10.11.14, PHP 8.3.6 and Chromium 158,
+with synthetic data only.
+
+| Command/check | Result |
+| --- | --- |
+| `python3 -B tests/admin/update-database.py`, MariaDB 10.5.29 and 10.11.14 | Passed, 1174 M2G checks on each version |
+| `python3 -B tests/install/migrations.py`, MariaDB 10.5.29 and 10.11.14 | Passed, 361 M1 checks on each version |
+| `python3 -B tests/admin/update-worker.py` | Passed, 867 M2B/M2C/M2D + 33 M2F storage + 701 M2E + 100 M2F integration checks |
+| `python3 -B tests/admin/update-worker.py --hosting-only` | Passed, 33 M2F storage + 701 M2E + 100 M2F integration checks |
+| `php tests/security/system-updates.php` | Passed, 130 checks |
+| `php tests/security/admin-access.php` | Passed, 68 checks |
+| `php tests/security/bootstrap-auth.php` | Passed, 29 checks |
+| `php tests/security/permissions.php` | Passed, 453 checks |
+| `php tests/translations/runtime.php` | Passed, 157 checks |
+| Seven changed PHP/PHTML syntax checks; three Python files parsed; DE/EN key parity; whitespace | Passed |
+
+Runtime changes are limited to `tools/migrations/Inspector.php`,
+`tools/migrations/Migrator.php`, `tools/updates/Database.php`, the existing admin
+`updates/database.phtml` and `summary.phtml` views, `js/admin-updates.js` and the
+DE/EN admin update dictionaries. The new `update-database-plan.py` cases use the
+existing `update-database.py` harness; `update-baseline.py` retains the legacy
+worker coverage. The operating guide and AGENTS approval wording now describe
+plan approval while preserving separate baseline and legacy gates.
+
+The legacy worker suite initially found an obsolete baseline-label expectation
+from the earlier schema-only change. Only that assertion was corrected to the
+existing schema-verified wording; worker evidence requirements were not changed.
+A first parallel M1 bootstrap failed before tests and succeeded on rerun. A
+parallel M2G Chromium process exceeded its 30-second test timeout; browser suites
+were then run sequentially. These attempts are not counted as passing runs.
+
+Actual host proxy/FPM limits, clipboard policy, independently running writers
+and genuine OS multi-user worker isolation still require target-host acceptance;
+the worker fixture emulates ownership. DDL may partially commit. Failed/ambiguous
+execution retains maintenance and needs separately reviewed schema/data recovery.
+The CLI's existing one-hour execution budget applies to the entire plan. No SQL
+migration, metadata reset or manual database initialization is required for this
+code change. Backup/recovery responsibility remains with the technical operator.
+No production SQL, push or deployment was performed.
+
+
 ## Schema-only M2G baseline registration: 2026-12-06
 
 M2G no longer requires a historical checkbox or historical free-text reference.
