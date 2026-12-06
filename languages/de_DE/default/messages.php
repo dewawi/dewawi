@@ -160,4 +160,10 @@
 	'MESSAGES_EMAIL_BLOCKED_CONTEXT' => 'Nicht versendet: Werbesperrstatus oder Versandkontext kann derzeit nicht sicher geprüft werden.',
 	'MESSAGES_EMAIL_BLOCKED_RECIPIENT' => 'Nicht versendet: Empfänger oder Nachricht konnte nicht sicher vorbereitet werden.',
 	'MESSAGES_EMAIL_BLOCKED_SHARED' => 'Nicht versendet: Marketing mit gemeinsam genutzten Mandantenkontakten ist noch nicht freigegeben.',
+	'MESSAGES_TAG_NAME_INVALID' => 'Bitte einen gültigen Tag-Namen mit höchstens 255 Zeichen eingeben. Steuerzeichen, unsichtbare Zeichen und Zeichen außerhalb des vorhandenen Datenbankzeichensatzes sind nicht erlaubt.',
+	'MESSAGES_TAG_CREATE_SHARED_DENIED' => 'Im freigegebenen Katalog können Sie bestehende Tags auswählen. Neue Tags muss der Eigentümer anlegen.',
+	'MESSAGES_TAG_NAME_CONFLICT' => 'Mehrere bestehende Tags haben denselben Namen. Bitte den gewünschten Tag ausdrücklich anhand seiner ID auswählen.',
+	'MESSAGES_TAG_CONFIRM_REQUIRED' => 'Bitte einen bestehenden Tag auswählen oder die Neuerstellung ausdrücklich bestätigen.',
+	'MESSAGES_TAG_PARENT_INVALID' => 'Der Datensatz ist nicht verfügbar oder Sie haben keine Berechtigung für diese Aktion.',
+	'MESSAGES_TAG_ADMIN_RESERVED' => 'Interne Tags können hier nicht verändert werden. Die zentrale Verwaltung folgt separat.',
 );

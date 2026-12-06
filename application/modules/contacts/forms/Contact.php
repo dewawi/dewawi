@@ -122,7 +122,7 @@ class Contacts_Form_Contact extends DEEC_Form
 
 		$this->addElement([
 			'name' => 'tag',
-			'type' => 'multi',
+			'type' => 'tags',
 			'label' => 'CONTACTS_TAGS',
 			'module' => 'contacts',
 			'controller' => 'tag',

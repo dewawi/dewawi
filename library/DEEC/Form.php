@@ -538,7 +538,7 @@ class DEEC_Form
 		$clean['value'] = array_key_exists('value', $clean) ? $clean['value'] : null;
 		$clean['required'] = !empty($clean['required']);
 
-		if ($clean['type'] === 'multi') {
+		if (in_array($clean['type'], ['multi', 'tags'], true)) {
 			$clean['rows'] = is_array($clean['rows'] ?? null) ? $clean['rows'] : [];
 			$clean['fields'] = is_array($clean['fields'] ?? null)
 				? array_values(
@@ -879,7 +879,7 @@ class DEEC_Form
 	{
 		$out = [];
 		foreach ($this->elements as $el) {
-			if ($el['type'] === 'submit') continue;
+			if (in_array($el['type'], ['submit', 'tags'], true)) continue;
 			if ($el['name'] === 'csrf_token') continue; // usually skip
 			$out[$el['name']] = $el['value'];
 		}
@@ -1305,7 +1305,7 @@ class DEEC_Form
 	{
 		$names = [];
 		foreach ($data as $k => $v) {
-			if (isset($this->elements[$k])) $names[] = $k;
+			if (isset($this->elements[$k]) && $this->elements[$k]['type'] !== 'tags') $names[] = $k;
 		}
 		return $names;
 	}
@@ -1382,6 +1382,7 @@ class DEEC_Form
 		if ($type === 'multi') {
 			return $this->renderMultiElementHtml($el);
 		}
+		if ($type === 'tags') return $this->renderTagElementHtml($el);
 
 		// ------------------------------------------------------------
 		// Value resolution ("0" must NOT fallback to default)
@@ -1629,7 +1630,8 @@ class DEEC_Form
 				$ol = is_string($optLabel) ? $optLabel : (string)$optLabel;
 
 				$valueEsc = htmlspecialchars($ov);
-				$labelEsc = htmlspecialchars($this->translate($ol));
+				$isTagName = explode(':', (string)($el['source'] ?? ''))[0] === 'tag' && ctype_digit($ov) && (int)$ov > 0;
+				$labelEsc = htmlspecialchars($isTagName ? $ol : $this->translate($ol));
 
 				$sel = ((string)$val === (string)$ov) ? ' selected' : '';
 				$opts .= "<option value=\"$valueEsc\"$sel>$labelEsc</option>";
@@ -1760,11 +1762,53 @@ class DEEC_Form
 	{
 		$out = [];
 		foreach ($this->elements as $name => $el) {
-			if (($el['type'] ?? '') === 'multi') {
+			if (in_array($el['type'] ?? '', ['multi', 'tags'], true)) {
 				$out[$name] = $el;
 			}
 		}
 		return $out;
+	}
+
+	protected function renderTagElementHtml(array $el): string
+	{
+		$context = $this->getMultiContext();
+		$module = $context['module'];
+		if (!in_array($module, ['contacts', 'items'], true)) return '';
+		$e = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		$controller = Application_Model_DbTable_Tag::internalController($module);
+		$add = !$this->isReadonly() && $context['id'] > 0 && $permission->hasActionPermission($module, $controller, 'add');
+		$remove = !$this->isReadonly() && $permission->hasActionPermission($module, $controller, 'delete');
+		$removeButton = $this->renderButtonHtml(['text' => $this->translate('TAGS_REMOVE'), 'icon' => 'close', 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'], ['data-tag-remove' => '1']);
+		$listId = 'tag-results-' . $module . '-' . (int)$context['id'];
+		$html = '<div class="dw-tag-picker" data-tag-picker data-module="'.$e($module).'" data-parentid="'.(int)$context['id'].'"'
+			.' data-remove="'.($remove ? '1' : '0').'" data-create-label="'.$e($this->translate('TAGS_CREATE')).'"'
+			.' data-assigned-label="'.$e($this->translate('TAGS_ASSIGNED')).'"'
+			.' data-remove-label="'.$e($this->translate('TAGS_REMOVE')).'" data-invalid-label="'.$e($this->translate('TAGS_INVALID')).'"'
+			.' data-error="'.$e($this->translate('MESSAGES_SAVE_FAILED')).'" data-search-error="'.$e($this->translate('MESSAGES_REQUEST_FAILED')).'">';
+		if ($remove) $html .= '<template data-tag-remove-template>'.$removeButton.'</template>';
+		$html .= '<h4>'.$e($this->translate($el['label'] ?? 'TAGS_TITLE')).'</h4><div class="dw-tag-picker__assigned" data-tag-assigned>';
+		foreach ($el['rows'] ?? [] as $row) {
+			$valid = isset($row['tag']) && $row['tag'] !== '';
+			if ($valid) {
+				try { Application_Model_DbTable_Tag::normalizeName((string)$row['tag']); }
+				catch (DomainException $error) { $valid = false; }
+			}
+			$html .= '<span class="dw-tag-picker__tag" data-assignment-id="'.(int)$row['id'].'" data-tag-id="'.(int)$row['tagid'].'">'
+				.'<span>'.$e($valid ? $row['tag'] : $this->translate('TAGS_INVALID').' #'.(int)$row['id']).'</span>';
+			if ($remove) $html .= $removeButton;
+			$html .= '</span>';
+		}
+		$html .= '</div>';
+		if ($add) {
+			$html .= '<div class="dw-tag-picker__search"><label for="'.$listId.'-input">'.$e($this->translate('TAGS_SEARCH_CREATE')).'</label>'
+				.'<div class="dw-tag-picker__input"><input id="'.$listId.'-input" type="search" data-tag-search autocomplete="off"'
+				.' aria-controls="'.$listId.'" aria-expanded="false" aria-autocomplete="list" role="combobox">'
+				.$this->renderButtonHtml(['text' => $this->translate('TAGS_CANCEL'), 'icon' => false], ['data-tag-cancel' => '1']).'</div>'
+				.'<ul id="'.$listId.'" class="dw-tag-picker__results" role="listbox" aria-label="'.$e($this->translate('TAGS_TITLE')).'" data-tag-results hidden></ul></div>';
+		}
+		$html .= '<div data-tag-status role="status" aria-live="polite"></div></div>';
+		return $this->wrapByColIfNeeded($html, $el);
 	}
 
 	protected function renderMultiElementHtml(array $el): string

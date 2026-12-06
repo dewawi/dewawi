@@ -83,6 +83,7 @@ class Items_Model_Entity_Item
 		return [
 			'tableClass' => 'Items_Model_DbTable_Item',
 			'alias' => 'i',
+			'tagShopId' => 0,
 
 			'pinned' => true,
 

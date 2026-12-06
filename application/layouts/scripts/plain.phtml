@@ -52,6 +52,7 @@ $this->language = str_replace('_', '-', $this->language);
 	<?php if ($this->module === 'contacts' && $this->controller === 'contact'): ?><script src="<?php echo $this->baseUrl(); ?>/js/contacts-map.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/contacts-map.js'), 0, 12); ?>"></script><?php endif; ?>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/settings.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/settings.js'), 0, 12); ?>"></script>
 
+	<?php if (in_array($this->module, ['contacts', 'items'], true)): ?><script src="<?php echo $this->baseUrl(); ?>/js/tags.js?v=<?php echo substr(hash_file('sha256', dirname(__DIR__, 3) . '/js/tags.js'), 0, 12); ?>"></script><?php endif; ?>
 	<?php echo $this->headScript(); ?>
 </head>
 <body class="dw-popup-page">

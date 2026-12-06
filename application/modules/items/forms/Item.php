@@ -10,6 +10,10 @@ class Items_Form_Item extends DEEC_Form
 	public function __construct()
 	{
 		$this->addElement([
+			'name' => 'tag', 'type' => 'tags', 'label' => 'TAGS_TITLE', 'module' => 'items', 'controller' => 'tag',
+			'rows' => [], 'tab' => 'overview', 'col' => 12,
+		]);
+		$this->addElement([
 			'type' => 'hidden',
 			'name' => 'id',
 			'tab' => 'overview',

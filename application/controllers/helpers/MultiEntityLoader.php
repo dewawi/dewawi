@@ -7,6 +7,12 @@ class Application_Controller_Action_Helper_MultiEntityLoader extends Zend_Contro
 		$form->setMultiContext($parentId, $parentModule, $parentController);
 
 		foreach ($form->getMultiElements() as $name => $element) {
+			if (($element['type'] ?? '') === 'tags') {
+				$owner = $clientId ?: (int)(Zend_Registry::get('Client')['modules'][$parentModule] ?? Zend_Registry::get('Client')['id']);
+				$rows = (new Application_Model_DbTable_Tagentity())->setClientId($owner)->getTagEntities($parentModule, $parentController, $parentId);
+				$form->setElementData($name, ['rows' => $rows]);
+				continue;
+			}
 			$module = (string)($element['module'] ?? '');
 			$controller = (string)($element['controller'] ?? '');
 

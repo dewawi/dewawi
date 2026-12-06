@@ -4,11 +4,16 @@ class Items_InventoryController extends DEEC_Controller_Action
 {
 	protected function buildIndexView(): void
 	{
-		$this->buildListView([
+		$list = $this->buildListView([
 			'viewKey' => 'inventories',
 			'list' => 'Items_Model_List_Inventories',
 			'entity' => Items_Model_Entity_Inventory::listConfig(),
 		]);
+		$options = $list->getOptions();
+		$ids = [];
+		foreach ($list->getItems() as $item) $ids[] = (int)$item->id;
+		$options['tagEntities'] = (new Application_Model_DbTable_Tagentity())->getTagEntitiesForParents('items', 'inventory', $ids);
+		$list->setOptions($options);
 	}
 
 	public function addAction()

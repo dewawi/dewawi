@@ -150,7 +150,9 @@ class DEEC_List_Query
 
 		$params['page'] = isset($params['page']) ? (int)$params['page'] : 1;
 		$params['limit'] = isset($params['limit']) ? (int)$params['limit'] : 25;
-		$params['tagid'] = isset($params['tagid']) ? (int)$params['tagid'] : 0;
+		$tagId = $params['tagid'] ?? 0;
+		$params['tagid'] = $tagId === '' ? 0 : filter_var($tagId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+		if ($params['tagid'] === false) $params['tagid'] = -1;
 		$params['role'] = isset($params['role']) ? trim((string)$params['role']) : 'all';
 
 		if ($params['page'] <= 0) {
@@ -433,13 +435,14 @@ class DEEC_List_Query
 	{
 		$tagid = (int)($params['tagid'] ?? 0);
 
-		if ($tagid <= 0) {
+		if ($tagid === 0) {
 			return;
 		}
 
 		if (isset($config['tags']) && $config['tags'] === false) {
 			return;
 		}
+		if ($tagid < 0) { $select->where('1 = 0'); return; }
 
 		$request = Zend_Controller_Front::getInstance()->getRequest();
 

@@ -58,9 +58,16 @@ class ContactTagTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
     public static int $lastId = 100;
     protected function _connect() {}
     protected function _quote($value) { return Zend_Db_Adapter_Abstract::_quote($value); }
-    public function beginTransaction() { return true; }
-    public function commit() { return true; }
-    public function rollBack() { return true; }
+    private ?array $snapshot = null;
+    public function getConnection() { return new class($this) { public function __construct(private ContactTagTestAdapter $db) {} public function inTransaction(): bool { return $this->db->active(); } }; }
+    public function active(): bool { return $this->snapshot !== null; }
+    public function beginTransaction() { $this->snapshot = [Zend_Db_Table_Abstract::$rows, Zend_Db_Table_Abstract::$writes]; return true; }
+    public function commit() { $this->snapshot = null; return true; }
+    public function rollBack() { [Zend_Db_Table_Abstract::$rows, Zend_Db_Table_Abstract::$writes] = $this->snapshot; $this->snapshot = null; return true; }
+    public function fetchOne($sql, $bind = [], $fetchMode = null) {
+        if ($sql === 'SELECT id FROM client WHERE id = ? AND deleted = 0 FOR UPDATE' && $this->active() && in_array((int)$bind[0], [7,70], true)) return (int)$bind[0];
+        throw new RuntimeException('Unexpected catalog lock');
+    }
     public function query($sql, $bind = []) { throw new RuntimeException('Unexpected database access'); }
     public function lastInsertId($tableName = null, $primaryKey = null) { return self::$lastId; }
 }
@@ -370,77 +377,61 @@ $contactsJs = file_get_contents($root . '/js/contacts.js');
 check(str_contains($contactsJs, "actionConfig.tags = { selection: 'multiple' }") && str_contains($contactsJs, "ids: ids"), 'Bulk tag toolbar action does not use the selected contacts');
 
 contactTagFixtures();
-$rowId = addBlankContactTag(12);
-[$status, $body] = requestContactTag('edit', ['tag' => 'New Tag'], $rowId);
-$response = json_decode($body, true);
-check($status === 200 && ($response['ok'] ?? false) === true, 'New contact tag was not saved: ' . $body);
-$newTagId = (int)$response['values']['tagid'];
-check(Zend_Db_Table_Abstract::$rows['tag'][$newTagId]['title'] === 'New Tag', 'New tag definition was not created');
-check(Zend_Db_Table_Abstract::$rows['tagentity'][$rowId]['tagid'] === $newTagId, 'New tag was not assigned to the contact');
-check(Zend_Db_Table_Abstract::$rows['contact'][12]['catid'] === 4, 'Tag assignment changed the contact category');
+[$status,$body]=requestContactTag('add',['parentid'=>12,'title'=>'New Tag','confirm'=>'1']);
+$response=json_decode($body,true);
+check($status===200 && $response['ok']===true && $response['tagid']>0,'Explicit new contact tag failed');
+$newTagId=$response['tagid'];
+check(Zend_Db_Table_Abstract::$rows['tag'][$newTagId]['title']==='New Tag','Definition missing');
+check(Zend_Db_Table_Abstract::$rows['tagentity'][$response['id']]['tagid']===$newTagId,'First assignment missing');
+check(Zend_Db_Table_Abstract::$rows['contact'][12]['catid']===4,'Tag changed contact category');
+$before=Zend_Db_Table_Abstract::$rows;
+[$status,$body]=requestContactTag('edit',['tag'=>'Accidental rename'],$response['id']);
+check($status===400 && json_decode($body,true)['ok']===false && Zend_Db_Table_Abstract::$rows===$before,'Legacy edit changed a tag');
 
 contactTagFixtures();
-$tagCount = count(Zend_Db_Table_Abstract::$rows['tag']);
-$rowId = addBlankContactTag(12);
-requestContactTag('edit', ['tag' => 'Gilventa'], $rowId);
-check(count(Zend_Db_Table_Abstract::$rows['tag']) === $tagCount, 'Existing tag was created again');
-check(Zend_Db_Table_Abstract::$rows['tagentity'][$rowId]['tagid'] === 21, 'Existing tag was not reused');
-check(count((new Contacts_Model_DbTable_Tag())->getByParentId(12, 'contacts', 'contact')) === 1, 'Saved contact tag could not be loaded again');
+$count=count(Zend_Db_Table_Abstract::$rows['tag']);
+[$status,$body]=requestContactTag('add',['parentid'=>12,'tagid'=>21]);
+$response=json_decode($body,true);
+check($status===200 && $response['ok'] && $response['tagid']===21,'Existing tag selection failed');
+check(count(Zend_Db_Table_Abstract::$rows['tag'])===$count,'Selection created definition');
+check(count((new Contacts_Model_DbTable_Tag())->getByParentId(12,'contacts','contact'))===1,'Saved tag cannot reload');
+[, $again]=requestContactTag('add',['parentid'=>12,'tagid'=>21]);
+check(json_decode($again,true)['id']===$response['id'],'Repeated assignment duplicated');
+check(count((new Contacts_Model_DbTable_Tag())->getByParentId(11,'contacts','contact'))===2,'Selection changed other contact');
 
-$secondTagRowId = addBlankContactTag(12);
-requestContactTag('edit', ['tag' => 'Second Tag'], $secondTagRowId);
-check(count((new Contacts_Model_DbTable_Tag())->getByParentId(12, 'contacts', 'contact')) === 2, 'Multiple tags on one contact were not retained');
-
-$firstContactTagCount = count((new Contacts_Model_DbTable_Tag())->getByParentId(11, 'contacts', 'contact'));
-check($firstContactTagCount === 2, 'Fixture tags for the first contact were not loaded');
-check(Zend_Db_Table_Abstract::$rows['tagentity'][$rowId]['tagid'] === 21, 'One tag could not be assigned to multiple contacts');
-
-contactTagFixtures();
-$duplicateRowId = addBlankContactTag(11);
-[$status, $body] = requestContactTag('edit', ['tag' => 'Gilventa'], $duplicateRowId);
-$response = json_decode($body, true);
-check($status === 200 && $response['ok'] === false && $response['message'] === 'MESSAGES_TAG_ALREADY_ASSIGNED', 'Duplicate contact tag assignment was accepted');
-check(Zend_Db_Table_Abstract::$rows['tagentity'][$duplicateRowId]['tagid'] === 0, 'Rejected duplicate changed the blank assignment');
-
-contactTagFixtures();
-foreach ([[13, 'foreign'], [14, 'deleted']] as [$contactId, $label]) {
-    $before = count(Zend_Db_Table_Abstract::$rows['tagentity']);
-    [$status, $body] = requestContactTag('add', ['parent_module' => 'contacts', 'parent_controller' => 'contact'], 0, $contactId);
-    $response = json_decode($body, true);
-    check($status === 200 && $response['ok'] === false && $response['message'] === 'MESSAGES_CONTACT_NOT_FOUND', ucfirst($label) . ' contact accepted a tag row');
-    check(count(Zend_Db_Table_Abstract::$rows['tagentity']) === $before, ucfirst($label) . ' contact tag request wrote data');
+foreach ([[],['tagid'=>0],['title'=>'Draft'],['title'=>'','confirm'=>'1']] as $draft) {
+    contactTagFixtures(); $before=Zend_Db_Table_Abstract::$rows;
+    [$status,$body]=requestContactTag('add',['parentid'=>12]+$draft);
+    check($status===400 && json_decode($body,true)['ok']===false && Zend_Db_Table_Abstract::$rows===$before,'Draft created a blank assignment');
 }
-[$status, $body] = requestContactTag('add', ['parent_module' => 'items', 'parent_controller' => 'item'], 0, 11);
-check(json_decode($body, true)['message'] === 'MESSAGES_TAG_CONTEXT_INVALID', 'Foreign parent context was accepted');
-
-$validationRequest = new Zend_Controller_Request_Http();
-$validationRequest->setModuleName('contacts')->setControllerName('tag')->setActionName('edit');
-$controller = new ContactTagTestController($validationRequest, new Zend_Controller_Response_Http());
-$ownRow = Zend_Db_Table_Abstract::$rows['tagentity'][31];
-check($controller->validateAssignment(31, ['tagid' => 22], $ownRow) === 'MESSAGES_TAG_INVALID', 'Foreign tag ID was accepted');
-check($controller->validateAssignment(31, ['tagid' => 23], $ownRow) === 'MESSAGES_TAG_INVALID', 'Tag from another context was accepted');
+foreach ([13,14,999] as $parent) {
+    contactTagFixtures(); $before=Zend_Db_Table_Abstract::$rows;
+    [$status,$body]=requestContactTag('add',['parentid'=>$parent,'tagid'=>21]);
+    check($status>=400 && !json_decode($body,true)['ok'] && Zend_Db_Table_Abstract::$rows===$before,'Foreign/deleted/missing contact accepted assignment');
+}
+foreach ([22,23,24,999] as $tagId) {
+    contactTagFixtures(); $before=Zend_Db_Table_Abstract::$rows;
+    [$status,$body]=requestContactTag('add',['parentid'=>12,'tagid'=>$tagId]);
+    check($status>=400 && !json_decode($body,true)['ok'] && Zend_Db_Table_Abstract::$rows===$before,'Foreign/deleted/context tag accepted');
+}
+contactTagFixtures();
+[$status,$body]=requestContactTag('add',['parentid'=>12,'parent_module'=>'items','parent_controller'=>'item','tagid'=>21]);
+check($status===400 && !json_decode($body,true)['ok'] && !Zend_Db_Table_Abstract::$writes,'Foreign parent context accepted');
 
 contactTagFixtures();
-$rowId = addBlankContactTag(12);
-requestContactTag('edit', ['tag' => 'Dormant'], $rowId);
-check(Zend_Db_Table_Abstract::$rows['tag'][24]['deleted'] === 0, 'Soft-deleted tag definition was not restored');
-check(Zend_Db_Table_Abstract::$rows['tagentity'][$rowId]['tagid'] === 24, 'Restored tag was not assigned');
-check(Zend_Db_Table_Abstract::$rows['tagentity'][34]['deleted'] === 1, 'Historical deleted assignment was modified');
+$historical=Zend_Db_Table_Abstract::$rows['tagentity'][34];
+[$status,$body]=requestContactTag('add',['parentid'=>12,'title'=>'Dormant','confirm'=>'1']);
+$response=json_decode($body,true);
+check($status===200 && $response['tagid']!==24 && Zend_Db_Table_Abstract::$rows['tag'][24]['deleted']===1,'Deleted definition was reactivated');
+check(Zend_Db_Table_Abstract::$rows['tagentity'][34]===$historical,'Historical assignment changed');
 
 contactTagFixtures();
-$rowId = addBlankContactTag(12);
-$tagCount = count(Zend_Db_Table_Abstract::$rows['tag']);
-requestContactTag('edit', ['tag' => ' <b> </b> '], $rowId);
-check(Zend_Db_Table_Abstract::$rows['tagentity'][$rowId]['tagid'] === 0, 'Empty tag input was not cleared');
-check(count(Zend_Db_Table_Abstract::$rows['tag']) === $tagCount, 'Empty tag input created a definition');
-
-contactTagFixtures();
-Zend_Registry::set('User', ['id' => 42, 'admin' => 0, 'clientid' => 7]);
-Zend_Registry::set('Client', ['id' => 70, 'parentid' => 70, 'modules' => ['contacts' => 70]]);
-$rowId = addBlankContactTag(70);
-requestContactTag('edit', ['tag' => 'Parent Tag'], $rowId);
-check(Zend_Db_Table_Abstract::$rows['tagentity'][$rowId]['clientid'] === 70, 'Shared parent tag used the child tenant');
-check(Zend_Db_Table_Abstract::$rows['tagentity'][$rowId]['tagid'] === 71, 'Shared parent tag was not reused');
+Zend_Registry::set('Client',['id'=>70,'parentid'=>70,'modules'=>['contacts'=>70]]);
+[$status,$body]=requestContactTag('add',['parentid'=>70,'tagid'=>71]);
+check($status===200 && json_decode($body,true)['tagid']===71,'Shared existing tag rejected');
+$before=Zend_Db_Table_Abstract::$rows;
+[$status,$body]=requestContactTag('add',['parentid'=>70,'title'=>'Forbidden shared create','confirm'=>'1']);
+check($status===400 && !json_decode($body,true)['ok'] && Zend_Db_Table_Abstract::$rows===$before,'Child created parent definition');
 
 contactTagFixtures();
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);

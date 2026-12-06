@@ -876,6 +876,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			$adapter = $db->getAdapter();
 			$adapter->beginTransaction();
 			$started = true;
+			$this->beforeDeleteTransaction();
 			$lockIds = $ids;
 			sort($lockIds, SORT_NUMERIC);
 			$rows = [];
@@ -913,6 +914,10 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			$this->getResponse()->setHttpResponseCode(500);
 			return ['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => []];
 		}
+	}
+
+	protected function beforeDeleteTransaction(): void
+	{
 	}
 
 	protected function assertDeleteRowAccess(array $row): void

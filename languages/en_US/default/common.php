@@ -114,4 +114,13 @@
 	'MEDIA_EMPTY' => 'No media available.',
 	'MEDIA_MAIN_FOLDER' => 'Main folder',
 	'EMAIL_ATTACHMENT_UPLOAD' => 'Attachment upload',
+	'TAGS_SEARCH_CREATE' => 'Find or create a tag',
+	'TAGS_SEARCH' => 'Search tags',
+	'TAGS_CREATE' => 'Create new tag “%s”',
+	'TAGS_REMOVE' => 'Remove tag assignment',
+	'TAGS_INVALID' => 'Invalid assignment',
+	'TAGS_UNAVAILABLE' => 'Tag unavailable',
+	'TAGS_CANCEL' => 'Cancel',
+	'TAGS_TITLE' => 'Tags',
+	'TAGS_ASSIGNED' => 'Already assigned',
 );

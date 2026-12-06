@@ -2910,3 +2910,22 @@ cursor: default;
 .dw-item-technical select { max-width: 100%; }
 .dw-item-technical details { margin-block: 0.75rem; }
 .dw-item-technical pre { max-width: 100%; }
+
+/* Internal tag assignment and catalog filters. */
+.dw-tag-picker { min-width: 0; }
+.dw-tag-picker__assigned { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.dw-tag-picker__tag { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; padding: .2rem .55rem; border-radius: .5rem; background: var(--dw-surface-muted, #edf2f7); overflow-wrap: anywhere; }
+.dw-tag-picker__tag .dw-btn { min-width: 2rem; min-height: 2rem; padding: .2rem; }
+.dw-tag-picker__input { display: flex; gap: .5rem; }
+.dw-tag-picker__input input { flex: 1; min-width: 0; width: 100%; }
+.dw-tag-picker__results { list-style: none; padding: .35rem; margin: .35rem 0; max-height: 16rem; overflow-y: auto; border: 1px solid #ccd5df; border-radius: .35rem; }
+.dw-tag-picker__results button { display: block; width: 100%; padding: .65rem; text-align: left; border: 0; background: transparent; color: inherit; overflow-wrap: anywhere; cursor: pointer; }
+.dw-tag-picker__results button:hover, .dw-tag-picker__results button.is-active { background: #e3effa; }
+.dw-tag-picker__results button:disabled { opacity: .5; cursor: default; }
+.dw-tag-picker [data-tag-status]:not(:empty) { margin-top: .5rem; color: #a52727; }
+.dw-tag-filter summary { cursor: pointer; font-weight: 600; }
+.dw-tag-filter input { width: 100%; min-width: 0; margin: .35rem 0; }
+.dw-tag-filter ul { list-style: none; max-height: 18rem; overflow: auto; padding: 0; }
+.dw-tag-filter li a { display: block; padding: .3rem 0; overflow-wrap: anywhere; }
+.dw-tag-filter [aria-current="true"] { font-weight: 700; }
+.dw-tag-filter__active { overflow-wrap: anywhere; }

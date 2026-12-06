@@ -19,48 +19,11 @@ class Contacts_Model_DbTable_Tag extends Application_Model_DbTable_Tagentity
 
 	public function assignToContacts(array $contactIds, int $tagId): array
 	{
-		$assignedIds = $this->getAssignedParentIds(
-			$contactIds,
-			'contacts',
-			'contact',
-			$tagId,
-			true
-		);
-
-		$missingIds = array_values(array_diff($contactIds, $assignedIds));
-
-		foreach($missingIds as $contactId) {
-			$this->createForParent((int)$contactId, 'contacts', 'contact', [
-				'tagid' => $tagId,
-			]);
-		}
-
-		return [
-			'changed' => count($missingIds),
-			'unchanged' => count($assignedIds),
-		];
+		return $this->assignToParents('contacts', $contactIds, $tagId);
 	}
 
 	public function removeFromContacts(array $contactIds, int $tagId): array
 	{
-		$assignedIds = $this->getAssignedParentIds(
-			$contactIds,
-			'contacts',
-			'contact',
-			$tagId,
-			true
-		);
-
-		$this->deleteForParents(
-			$assignedIds,
-			'contacts',
-			'contact',
-			$tagId
-		);
-
-		return [
-			'changed' => count($assignedIds),
-			'unchanged' => count($contactIds) - count($assignedIds),
-		];
+		return $this->assignToParents('contacts', $contactIds, $tagId, true);
 	}
 }

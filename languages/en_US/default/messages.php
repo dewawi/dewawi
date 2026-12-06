@@ -160,4 +160,10 @@
 	'MESSAGES_EMAIL_BLOCKED_CONTEXT' => 'Not sent: Advertising suppression or the sending context cannot currently be verified safely.',
 	'MESSAGES_EMAIL_BLOCKED_RECIPIENT' => 'Not sent: Recipients or message could not be prepared safely.',
 	'MESSAGES_EMAIL_BLOCKED_SHARED' => 'Not sent: Marketing with shared tenant contacts has not been approved.',
+	'MESSAGES_TAG_NAME_INVALID' => 'Enter a valid tag name of at most 255 characters. Control characters, invisible characters and characters outside the existing database character set are not allowed.',
+	'MESSAGES_TAG_CREATE_SHARED_DENIED' => 'You can select existing tags in the shared catalog. Its owner must create new tags.',
+	'MESSAGES_TAG_NAME_CONFLICT' => 'Several existing tags have the same name. Select the intended tag explicitly by its ID.',
+	'MESSAGES_TAG_CONFIRM_REQUIRED' => 'Select an existing tag or explicitly confirm creating a new one.',
+	'MESSAGES_TAG_PARENT_INVALID' => 'The record is unavailable or you do not have permission for this action.',
+	'MESSAGES_TAG_ADMIN_RESERVED' => 'Internal tags cannot be changed here. Central administration will be provided separately.',
 );

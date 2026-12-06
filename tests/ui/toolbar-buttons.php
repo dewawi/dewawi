@@ -9,6 +9,30 @@ $argv = $toolbarArguments;
 $toolbarBaseline = ob_get_clean();
 $checks = 0;
 
+class ToolbarCatalogAdapterFixture extends ClientSwitchFixtureAdapter
+{
+	protected function _quote($value) { return is_int($value) || is_float($value) ? $value : "'" . str_replace("'", "''", (string)$value) . "'"; }
+
+	public function query($sql, $bind = [])
+	{
+		if ($sql instanceof Zend_Db_Table_Select) {
+			$sql->assemble();
+			$from = $sql->getPart(Zend_Db_Select::FROM);
+			if (reset($from)['tableName'] === 'tag') {
+				check(!$bind, 'Unexpected catalog binds');
+				$where = implode(' ', $sql->getPart(Zend_Db_Select::WHERE));
+				foreach (['clientid', 'module', 'controller', 'shopid', 'deleted'] as $field) check(str_contains($where, $field . ' = '), 'Catalog scope missing: ' . $field);
+				return new class {
+					public function fetchAll($mode) { return [['id' => 1, 'title' => 'Fixture tag']]; }
+				};
+			}
+		}
+		return parent::query($sql, $bind);
+	}
+}
+$adapter = new ToolbarCatalogAdapterFixture(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
+Zend_Db_Table::setDefaultAdapter($adapter);
+
 class ToolbarButtonRequestFixture extends Zend_Controller_Request_Http
 {
 	public function isXmlHttpRequest() { return $this->getActionName() === 'search'; }

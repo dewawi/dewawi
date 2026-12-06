@@ -11,6 +11,19 @@ class Admin_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 
 	protected $_client = null;
 
+	protected function getAccessWhere(): array
+	{
+		$where = parent::getAccessWhere();
+		$where[] = "NOT (shopid = 0 AND ((COALESCE(module, '') = 'contacts' AND COALESCE(controller, '') = 'contact') OR (COALESCE(module, '') = 'items' AND COALESCE(controller, '') = 'item')))";
+		return $where;
+	}
+
+	public function create(array $data): int
+	{
+		if (Application_Model_DbTable_Tag::isInternal($data)) throw new DomainException('MESSAGES_TAG_ADMIN_RESERVED');
+		return parent::create($data);
+	}
+
 	public function init()
 	{
 		$this->_date = date('Y-m-d H:i:s');
@@ -57,6 +70,7 @@ class Admin_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 
 	public function addTag($data, $clientid = 0)
 	{
+		if (Application_Model_DbTable_Tag::isInternal($data)) throw new DomainException('MESSAGES_TAG_ADMIN_RESERVED');
 		$data['created'] = $this->_date;
 		$data['createdby'] = $this->_user['id'];
 		if($clientid) {

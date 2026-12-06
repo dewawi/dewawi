@@ -115,4 +115,13 @@
 	'MEDIA_EMPTY' => 'Keine Medien verfügbar.',
 	'MEDIA_MAIN_FOLDER' => 'Hauptordner',
 	'EMAIL_ATTACHMENT_UPLOAD' => 'Anhang hochladen',
+	'TAGS_SEARCH_CREATE' => 'Tag suchen oder erstellen',
+	'TAGS_SEARCH' => 'Tags suchen',
+	'TAGS_CREATE' => 'Tag „%s“ neu erstellen',
+	'TAGS_REMOVE' => 'Tag-Zuordnung entfernen',
+	'TAGS_INVALID' => 'Ungültige Zuordnung',
+	'TAGS_UNAVAILABLE' => 'Tag nicht verfügbar',
+	'TAGS_CANCEL' => 'Abbrechen',
+	'TAGS_TITLE' => 'Tags',
+	'TAGS_ASSIGNED' => 'Bereits zugeordnet',
 );

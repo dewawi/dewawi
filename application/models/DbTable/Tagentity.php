@@ -12,6 +12,63 @@ class Application_Model_DbTable_Tagentity extends DEEC_Model_DbTable_Entity
 
 	protected $_client = null;
 
+	public function assignToParents(string $module, array $parentIds, int $tagId, bool $remove = false): array
+	{
+		$controller = Application_Model_DbTable_Tag::internalController($module);
+		$parentIds = $this->normalizeParentIds($parentIds);
+		if (!$parentIds || $tagId <= 0) throw new DomainException('MESSAGES_TAG_INVALID');
+		sort($parentIds, SORT_NUMERIC);
+		$tagDb = (new Application_Model_DbTable_Tag())->setClientId($this->getClientId());
+		return $tagDb->transaction($module, function() use ($tagDb, $module, $controller, $parentIds, $tagId, $remove): array {
+			$tagDb->selectInternal($tagId, $module, true);
+			$class = ucfirst($module) . '_Model_DbTable_' . ucfirst($controller);
+			$parentDb = (new $class())->setClientId($this->getClientId());
+			foreach ($parentIds as $id) {
+				if (!$parentDb->getByIdForUpdate($id)) throw new DomainException('MESSAGES_TAG_PARENT_INVALID');
+			}
+			$assigned = $this->getAssignedParentIds($parentIds, $module, $controller, $tagId, true);
+			if ($remove) {
+				$this->deleteForParents($assigned, $module, $controller, $tagId);
+				$changed = count($assigned);
+			} else {
+				$missing = array_values(array_diff($parentIds, $assigned));
+				foreach ($missing as $id) {
+					parent::createForParent($id, $module, $controller, ['tagid' => $tagId]);
+				}
+				$changed = count($missing);
+			}
+			return ['changed' => $changed, 'unchanged' => count($parentIds) - $changed];
+		});
+	}
+
+	public function assignTag(int $parentId, string $module, int $tagId = 0, ?string $newTitle = null): array
+	{
+		$controller = Application_Model_DbTable_Tag::internalController($module);
+		$tagDb = (new Application_Model_DbTable_Tag())->setClientId($this->getClientId());
+		return $tagDb->transaction($module, function() use ($parentId, $module, $controller, $tagId, $newTitle, $tagDb): array {
+			if ($newTitle !== null) $tagId = $tagDb->createConfirmed($newTitle, $module);
+			$this->assignToParents($module, [$parentId], $tagId);
+			$row = $this->fetchRow($this->select()->where('clientid = ?', $this->getClientId())->where('module = ?', $module)
+				->where('controller = ?', $controller)->where('entityid = ?', $parentId)->where('tagid = ?', $tagId)
+				->where('deleted = ?', 0)->order('id ASC')->limit(1)->forUpdate());
+			if (!$row) throw new RuntimeException('Tag assignment was not saved');
+			return $row->toArray() + ['tag' => $tagDb->selectInternal($tagId, $module)['title']];
+		});
+	}
+
+	public function deleteForParent(int $parentId, string $module): void
+	{
+		$controller = Application_Model_DbTable_Tag::internalController($module);
+		(new Application_Model_DbTable_Tag())->setClientId($this->getClientId())->lockCatalog($module);
+		$this->update($this->prepareUpdateData(['deleted' => 1]), [
+			$this->getAdapter()->quoteInto('clientid = ?', $this->getClientId()),
+			$this->getAdapter()->quoteInto('entityid = ?', $parentId),
+			$this->getAdapter()->quoteInto('module = ?', $module),
+			$this->getAdapter()->quoteInto('controller = ?', $controller),
+			$this->getAdapter()->quoteInto('deleted = ?', 0),
+		]);
+	}
+
 	public function init()
 	{
 		$this->_date = date('Y-m-d H:i:s');
@@ -160,6 +217,9 @@ class Application_Model_DbTable_Tagentity extends DEEC_Model_DbTable_Entity
 
 	public function addTagEntity($data)
 	{
+		if (Application_Model_DbTable_Tag::isInternal($data)) {
+			return $this->assignTag((int)($data['entityid'] ?? 0), $data['module'], (int)($data['tagid'] ?? 0))['id'];
+		}
 		$data['clientid'] = $this->getClientId();
 		$data['created'] = $this->_date;
 		$data['createdby'] = $this->_user['id'];
@@ -169,12 +229,17 @@ class Application_Model_DbTable_Tagentity extends DEEC_Model_DbTable_Entity
 
 	public function updateTagEntity($id, $data)
 	{
-		$data = array_intersect_key($data, array('tagid' => true));
-		if($data) $this->updateById((int)$id, $data);
+		throw new DomainException('MESSAGES_TAG_CONFIRM_REQUIRED');
 	}
 
 	public function deleteTagEntity($id)
 	{
-		$this->updateById((int)$id, array('deleted' => 1));
+		$row = $this->getById((int)$id);
+		if (!$row) return;
+		if (Application_Model_DbTable_Tag::isInternal($row)) {
+			(new Application_Model_DbTable_Tag())->setClientId($this->getClientId())->transaction($row['module'], function() use ($id): void {
+				$this->deleteById((int)$id);
+			});
+		} else $this->deleteById((int)$id);
 	}
 }

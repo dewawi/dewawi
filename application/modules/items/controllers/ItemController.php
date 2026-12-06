@@ -14,8 +14,18 @@ class Items_ItemController extends DEEC_Controller_Action
 
 		$options = $list->getOptions();
 		$options['categoryEntities'] = $categoryDb->getCategories('item');
+		$ids = [];
+		foreach ($list->getItems() as $item) $ids[] = (int)$item->id;
+		$options['tagEntities'] = (new Application_Model_DbTable_Tagentity())->getTagEntitiesForParents('items', 'item', $ids);
 
 		$list->setOptions($options);
+	}
+
+	protected function buildViewForm(array $row)
+	{
+		$form = parent::buildViewForm($row);
+		$this->_helper->MultiEntityLoader->populate($form, (int)$row['id'], 'items', 'item', (int)$row['clientid']);
+		return $form;
 	}
 
 	protected function buildEditViewModel(
@@ -360,8 +370,14 @@ class Items_ItemController extends DEEC_Controller_Action
 		$slugDb->saveSlug('shops', 'item', $shopId, $shopCategoryId, $id, $slugValue);
 	}
 
+	protected function beforeDeleteTransaction(): void
+	{
+		(new Application_Model_DbTable_Tag())->lockCatalog('items');
+	}
+
 	protected function afterDelete(int $id, array $row): void
 	{
+		(new Application_Model_DbTable_Tagentity())->setClientId((int)$row['clientid'])->deleteForParent($id, 'items');
 		(new Ebay_Model_DbTable_Listing())->setClientId((int)$row['clientid'])->deleteListingByItemID($id);
 		$slugDb = new Admin_Model_DbTable_Slug();
 		$slugDb->saveSlug('shops', 'item', 0, 0, $id);

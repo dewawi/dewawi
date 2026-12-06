@@ -23,6 +23,12 @@ class DeletionMemoryAdapter extends ContactpersonTestAdapter
 	private ?array $snapshot = null;
 	public array $locks = [];
 	public array $transactions = [];
+	public function getConnection() { return new class($this) { public function __construct(private DeletionMemoryAdapter $db) {} public function inTransaction(): bool { return $this->db->active(); } }; }
+	public function active(): bool { return $this->snapshot !== null; }
+	public function fetchOne($sql, $bind = [], $fetchMode = null) {
+		if ($sql === 'SELECT id FROM client WHERE id = ? AND deleted = 0 FOR UPDATE' && $this->active() && in_array((int)$bind[0], [7,70], true)) return (int)$bind[0];
+		return parent::fetchOne($sql, $bind, $fetchMode);
+	}
 	public function beginTransaction() { if ($this->snapshot !== null) throw new LogicException('Nested transaction'); $this->snapshot = $this->rows; $this->transactions[] = 'begin'; return $this; }
 	public function commit() { $this->snapshot = null; $this->transactions[] = 'commit'; return $this; }
 	public function rollBack() { $this->rows = $this->snapshot; $this->snapshot = null; $this->transactions[] = 'rollback'; return $this; }

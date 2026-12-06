@@ -321,7 +321,7 @@ $(document).ready(function(){
 	$('.edit form').on('change', 'input, textarea, select', function() {
 		var $field = $(this);
 
-		if($field.closest('form').is('[data-autosave="false"]')) {
+		if($field.closest('[data-tag-picker]').length || $field.closest('form').is('[data-autosave="false"]')) {
 			return;
 		}
 
@@ -387,7 +387,7 @@ $(document).ready(function(){
 		}
 
 		var $field = $(this);
-		if ($field.is('.editableValue') || $field.closest('.dw-positions').length || $field.closest('form').is('[data-autosave="false"]')) return;
+		if ($field.closest('[data-tag-picker]').length || $field.is('.editableValue') || $field.closest('.dw-positions').length || $field.closest('form').is('[data-autosave="false"]')) return;
 
 		var $item = $field.closest('.dw-multiform__item');
 
@@ -498,7 +498,7 @@ $(document).ready(function(){
 
 	$(document).on('input', '.edit input, .edit textarea, .dw-positions input, .dw-positions textarea', function () {
 		var $field = $(this);
-		if ($field.data('autocomplete-skip-autosave') || isSelectionField($field) || this.name === 'ordering' || /^(file|media|subfolder)(\[\])?$/.test(this.name)) return;
+		if ($field.closest('[data-tag-picker]').length || $field.data('autocomplete-skip-autosave') || isSelectionField($field) || this.name === 'ordering' || /^(file|media|subfolder)(\[\])?$/.test(this.name)) return;
 		if (!$field.closest('form').is('[data-autosave="false"]')) $field.attr('data-autosave-unsaved', 'true');
 		Dewawi.setDirty(true);
 	});

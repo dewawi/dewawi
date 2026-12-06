@@ -378,13 +378,13 @@ class Zend_View_Helper_Toolbar extends Zend_View_Helper_Abstract
 			$labels = [];
 
 			foreach ($value as $item) {
-				$labels[] = $this->resolveOptionLabel($item, $optionSet);
+				$labels[] = $this->resolveOptionLabel($item, $optionSet, $name !== 'tagid');
 			}
 
 			return implode(', ', array_filter($labels));
 		}
 
-		return $this->resolveOptionLabel($value, $optionSet);
+		return $this->resolveOptionLabel($value, $optionSet, $name !== 'tagid');
 	}
 
 	protected function getDateRangeDisplayValue($toolbar, $value, array $options): string
@@ -420,7 +420,7 @@ class Zend_View_Helper_Toolbar extends Zend_View_Helper_Abstract
 		return [];
 	}
 
-	protected function resolveOptionLabel($value, array $optionSet): string
+	protected function resolveOptionLabel($value, array $optionSet, bool $translate = true): string
 	{
 		if (isset($optionSet[$value])) {
 			$label = $optionSet[$value];
@@ -430,7 +430,7 @@ class Zend_View_Helper_Toolbar extends Zend_View_Helper_Abstract
 			}
 
 			if (is_string($label)) {
-				return (string)$this->view->translate($label);
+				return $translate ? (string)$this->view->translate($label) : $label;
 			}
 
 			return (string)$label;

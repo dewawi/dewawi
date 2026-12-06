@@ -71,6 +71,7 @@ class ContactImportWriteAdapter extends Zend_Db_Adapter_Pdo_Mysql
 	public function getConnection() { return new ContactImportWriteConnection($this); }
 	public function fetchOne($sql, $bind = [], $fetchMode = null)
 	{
+		if ($sql === 'SELECT id FROM client WHERE id = ? AND deleted = 0 FOR UPDATE' && $this->inTransaction && (int)$bind[0] === 7) return 7;
 		if ($sql !== 'SELECT id FROM contact WHERE id = ? AND clientid = ? FOR UPDATE' || !$this->inTransaction) throw new RuntimeException('Unexpected or nontransactional contact lock');
 		$this->geocodingLocks[] = $bind;
 		foreach (Zend_Db_Table_Abstract::$rows['contact'] ?? [] as $row) if ((int)$row['id'] === (int)$bind[0] && (int)$row['clientid'] === (int)$bind[1]) return $row['id'];

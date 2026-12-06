@@ -29,6 +29,11 @@ class Contacts_ContactController extends DEEC_Controller_Action
 		}
 	}
 
+	protected function beforeDeleteTransaction(): void
+	{
+		(new Application_Model_DbTable_Tag())->lockCatalog('contacts');
+	}
+
 	protected function afterDelete(int $id, array $row): void
 	{
 		foreach ([Contacts_Model_DbTable_Address::class, Contacts_Model_DbTable_Phone::class, Contacts_Model_DbTable_Email::class,
@@ -232,6 +237,7 @@ class Contacts_ContactController extends DEEC_Controller_Action
 		try {
 			$adapter->beginTransaction();
 
+			$tagDb->lockCatalog('contacts');
 			$tag = $tagDb->getByIdForUpdate((int)$tagId);
 
 			if (
@@ -260,12 +266,12 @@ class Contacts_ContactController extends DEEC_Controller_Action
 			return $this->_helper->json([
 				'ok' => false,
 				'message' => $this->view->translate(
-					$e->getMessage() === 'invalid_tag'
+					in_array($e->getMessage(), ['invalid_tag', 'MESSAGES_TAG_INVALID', 'MESSAGES_TAG_NAME_INVALID'], true)
 						? 'MESSAGES_TAG_INVALID'
 						: 'MESSAGES_CONTACT_NOT_FOUND'
 				),
 			]);
-		} catch (Exception $e) {
+		} catch (Throwable $e) {
 			$adapter->rollBack();
 
 			return $this->_helper->json([
@@ -631,7 +637,8 @@ class Contacts_ContactController extends DEEC_Controller_Action
 		$clientId = $this->getContactClientId();
 		$session = new Zend_Session_Namespace(self::IMPORT_SESSION);
 		$tagDb = (new Contacts_Model_DbTable_Tag())->setClientId($clientId);
-		$form->getElement('tagid')->addMultiOptions($tagDb->getSelectOptions());
+		$form->getElement('tagid')->setDisableTranslator(true)->setLabel($this->view->translate('CONTACTS_IMPORT_TAG'))
+			->setMultiOptions([0 => $this->view->translate('CONTACTS_IMPORT_TAG_NONE')] + $tagDb->getSelectOptions());
 		$action = (string)$request->getPost('import_action', '');
 
 		if ($request->isPost() && $action === 'cancel') {
@@ -924,6 +931,8 @@ class Contacts_ContactController extends DEEC_Controller_Action
 		try {
 			$adapter->beginTransaction();
 
+			(new Application_Model_DbTable_Tag())->setClientId($clientId)->lockCatalog('contacts');
+			if ($tagEntityDb) $tagDefinitionDb->selectInternal($tagId, 'contacts', true);
 			foreach ($validItems as $item) {
 				$isNew = (int)$item['existingId'] === 0;
 				$contactData = $item['contactData'];
@@ -948,7 +957,7 @@ class Contacts_ContactController extends DEEC_Controller_Action
 
 			if ($tagEntityDb && $tagContactIds) $tagEntityDb->assignToContacts(array_values(array_unique($tagContactIds)), $tagId);
 			$adapter->commit();
-		} catch (Exception $e) {
+		} catch (Throwable $e) {
 			$adapter->rollBack();
 			throw $e;
 		}

@@ -34,6 +34,12 @@ class TagTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
 {
     public static int $lastId = 100;
     private ?array $snapshot = null;
+    public function getConnection() { return new class($this) { public function __construct(private TagTestAdapter $db) {} public function inTransaction(): bool { return $this->db->active(); } }; }
+    public function active(): bool { return $this->snapshot !== null; }
+    public function fetchOne($sql, $bind = [], $fetchMode = null) {
+        if ($sql === 'SELECT id FROM client WHERE id = ? AND deleted = 0 FOR UPDATE' && $this->active() && in_array((int)$bind[0], [7,8], true)) return (int)$bind[0];
+        throw new RuntimeException('Unexpected catalog lock');
+    }
     public function beginTransaction() { $this->snapshot = [Zend_Db_Table_Abstract::$rows, Zend_Db_Table_Abstract::$writes]; return $this; }
     public function commit() { $this->snapshot = null; return $this; }
     public function rollBack() { [Zend_Db_Table_Abstract::$rows, Zend_Db_Table_Abstract::$writes] = $this->snapshot; $this->snapshot = null; return $this; }
@@ -90,7 +96,7 @@ class Zend_Db_Table_Abstract
                         if ($condition === '(' . $this->getAdapter()->quoteInto($column . ' = ?', $value) . ')') $matched = true;
                     }
                 }
-                if (preg_match('/^\(id IN \(([^)]+)\)\)$/', $condition, $in)) $matched = in_array((int)$row['id'], array_map('intval', explode(',', str_replace("'", '', $in[1]))), true);
+                if (preg_match('/^\(([a-z]+) IN \(([^)]+)\)\)$/', $condition, $in)) $matched = in_array((int)$row[$in[1]], array_map('intval', explode(',', str_replace("'", '', $in[2]))), true);
                 if (!$matched) continue 2;
             }
             if ($this->_name === 'tagentity') {
@@ -184,6 +190,7 @@ function fixtures(): void
             32 => ['id'=>32, 'clientid'=>8, 'entityid'=>11, 'module'=>'items', 'controller'=>'item', 'deleted'=>0, 'tagid'=>22, 'ordering'=>99],
         ],
     ];
+    foreach (Zend_Db_Table_Abstract::$rows['tag'] as &$tag) $tag['shopid'] = 0;
 }
 
 function addTag(array $post, string $method = 'POST'): array
@@ -242,21 +249,20 @@ foreach ([22, 23, 24, 999] as $tagId) {
 }
 
 fixtures();
-[$status, $body] = addTag(['itemid'=>'11', 'tagid'=>'21', 'clientid'=>8, 'module'=>'shops']);
-$row = json_decode($body, true);
-check($status === 200 && $row['tagid'] === 21 && $row['clientid'] === 7 && $row['module'] === 'items' && $row['ordering'] === 5, 'Valid assignment or server-controlled fields changed');
-check(count(Zend_Db_Table_Abstract::$writes) === 1, 'Valid assignment did not write exactly once');
+[$status,$body]=addTag(['itemid'=>'11','tagid'=>'21','clientid'=>8,'module'=>'shops']);
+check($status===400 && !Zend_Db_Table_Abstract::$writes,'Manipulated ownership fields accepted');
 $checks++;
-[$status, $body] = addTag(['itemid'=>'11', 'tagid'=>'21']);
-check(json_decode($body, true)['message'] === 'TAG_ALREADY_EXISTS' && count(Zend_Db_Table_Abstract::$writes) === 1, 'Duplicate tag inserted');
+[$status,$body]=addTag(['itemid'=>'11','tagid'=>'21']);
+$row=json_decode($body,true);
+check($status===200 && $row['tagid']===21 && $row['module']==='items','Existing selection failed');
+check(count(Zend_Db_Table_Abstract::$writes)===1,'Valid assignment did not write exactly once');
 $checks++;
-
-foreach ([[], ['tagid'=>'0'], ['tagid'=>'']] as $blankTag) {
-    fixtures();
-    [$status, $body] = addTag(['itemid'=>'11'] + $blankTag);
-    $written = Zend_Db_Table_Abstract::$writes[0][1];
-    check($status === 200 && str_contains($body, 'name="tag"') && str_contains($body, 'data-id="' . $written['id'] . '"') && $written['tagid'] === 0 && $written['ordering'] === 5, 'Blank tag form HTML or ordering changed');
-    $checks++;
+[$status,$body]=addTag(['itemid'=>'11','tagid'=>'21']);
+check(json_decode($body,true)['id']===$row['id'] && count(Zend_Db_Table_Abstract::$writes)===1,'Repeated selection duplicated tag');
+$checks++;
+foreach ([[],['tagid'=>'0'],['tagid'=>''],['title'=>'Draft']] as $draft) {
+    fixtures(); [$status,$body]=addTag(['itemid'=>'11']+$draft);
+    check($status===400 && !Zend_Db_Table_Abstract::$writes,'Draft persisted blank tag'); $checks++;
 }
 
 fixtures();
@@ -276,7 +282,7 @@ fixtures();
 Zend_Registry::set('User', ['id'=>42, 'admin'=>0, 'clientid'=>70]);
 Zend_Registry::set('Client', ['id'=>7, 'parentid'=>7, 'modules'=>['items'=>7]]);
 [$status, $body] = addTag(['itemid'=>'11', 'tagid'=>'21']);
-check($status === 200 && json_decode($body, true)['clientid'] === 7, 'Authorized parent sharing lost');
+check($status === 200 && Zend_Db_Table_Abstract::$writes[0][1]['clientid'] === 7, 'Authorized parent sharing lost');
 $checks++;
 
 fixtures();
@@ -328,7 +334,7 @@ foreach (['edit', 'delete'] as $action) {
         }
         [$status, $body] = requestTag($action, ['tag' => 'New tag'], $id);
         $result = json_decode($body, true);
-        check(($action === 'edit' ? $status === 404 : $status === 200 && !$result['ok'] && $result['deletedIds'] === [] && $result['blockedIds'] === [$id]) && !Zend_Db_Table_Abstract::$writes, 'Inaccessible assignment or item accepted: ' . $action);
+        check(($action === 'edit' ? $status === 400 : $status === 200 && !$result['ok'] && $result['deletedIds'] === [] && $result['blockedIds'] === [$id]) && !Zend_Db_Table_Abstract::$writes, 'Inaccessible assignment or item accepted: ' . $action);
         $checks++;
     }
 
@@ -352,45 +358,15 @@ foreach ([[], ['tag' => []], ['tag' => ['nested' => ['unexpected']]]] as $post) 
     $checks++;
 }
 
-fixtures();
-[$status, $body] = requestTag('edit', [
-    'tag' => 'Own tag', 'id' => 32, 'clientid' => 8, 'entityid' => 12,
-    'module' => 'contacts', 'controller' => 'contact', 'deleted' => 1, 'ordering' => 99,
-], 31);
-$row = Zend_Db_Table_Abstract::$rows['tagentity'][31];
-check($status === 200 && json_decode($body, true)['tagid'] === 21, 'Existing tag could not be selected');
-check($row['tagid'] === 21 && $row['clientid'] === 7 && $row['entityid'] === 11 && $row['module'] === 'items' && $row['controller'] === 'item' && $row['deleted'] === 0 && $row['ordering'] === 4, 'Extra POST fields changed assignment ownership or context');
-check(count(Zend_Db_Table_Abstract::$writes) === 1 && $row['modifiedby'] === 42, 'Existing tag selection did not produce one audited update');
-$checks++;
-
-fixtures();
-[$status, $body] = requestTag('edit', ['tag' => ' <b>New tag</b> '], 31);
-$tagId = json_decode($body, true)['tagid'];
-$tag = Zend_Db_Table_Abstract::$rows['tag'][$tagId];
-check($status === 200 && $tag['title'] === 'New tag' && $tag['clientid'] === 7 && $tag['module'] === 'items' && $tag['controller'] === 'item', 'New tag did not use the existing form filters and current context');
-check(count(Zend_Db_Table_Abstract::$writes) === 2 && Zend_Db_Table_Abstract::$rows['tagentity'][31]['tagid'] === $tagId, 'New tag was not assigned');
-$checks++;
-
-foreach (['', '   ', '<b> </b>'] as $title) {
-    fixtures();
-    Zend_Db_Table_Abstract::$rows['tagentity'][31]['tagid'] = 21;
-    [$status, $body] = requestTag('edit', ['tag' => $title], 31);
-    check($status === 200 && json_decode($body, true)['tagid'] === 0, 'Clearing a tag did not reset the assignment');
-    check(count(Zend_Db_Table_Abstract::$rows['tag']) === 4 && count(Zend_Db_Table_Abstract::$writes) === 1, 'Clearing a tag created an empty tag record');
-    $checks++;
+foreach ([['tag'=>'Own tag','clientid'=>8,'entityid'=>12],['tag'=>'New tag'],['tag'=>''],['tag'=>'   '],['tag'=>[]]] as $payload) {
+    fixtures(); $before=Zend_Db_Table_Abstract::$rows;
+    [$status,$body]=requestTag('edit',$payload,31);
+    check($status===400 && !json_decode($body,true)['ok'] && Zend_Db_Table_Abstract::$rows===$before,'Legacy free text updated a tag'); $checks++;
 }
-
 fixtures();
-Zend_Db_Table_Abstract::$rows['tagentity'][40] = array_replace(Zend_Db_Table_Abstract::$rows['tagentity'][31], ['id' => 40, 'tagid' => 21]);
-[$status, $body] = requestTag('edit', ['tag' => 'Own tag'], 31);
-check(json_decode($body, true)['message'] === 'TAG_ALREADY_EXISTS' && !Zend_Db_Table_Abstract::$writes, 'Editing allowed a duplicate item tag');
-$checks++;
-
-fixtures();
-Zend_Db_Table_Abstract::$rows['tagentity'][31]['tagid'] = 21;
-[$status, $body] = requestTag('edit', ['tag' => 'Own tag'], 31);
-check($status === 200 && json_decode($body, true)['tagid'] === 21 && count(Zend_Db_Table_Abstract::$writes) === 1, 'Unchanged tag was rejected as a duplicate');
-$checks++;
+[$status,$body]=addTag(['parentid'=>11,'title'=>'New tag','confirm'=>'1']);
+$result=json_decode($body,true);
+check($status===200 && $result['tagid']>0 && count(Zend_Db_Table_Abstract::$writes)===2,'Explicit creation did not atomically assign'); $checks++;
 
 fixtures();
 [$status] = requestTag('delete', [], 31);
@@ -402,17 +378,17 @@ $checks++;
 foreach (['updateTagEntity', 'deleteTagEntity'] as $method) {
     fixtures();
     $model = new Application_Model_DbTable_Tagentity();
-    $model->$method(32, ['tagid' => 21]);
+    try { $model->$method(32, ['tagid'=>21]); } catch (DomainException $error) { check($method==='updateTagEntity','Unexpected delete rejection'); }
     check(!Zend_Db_Table_Abstract::$writes, 'Model modified a foreign assignment: ' . $method);
     Zend_Db_Table_Abstract::$rows['tagentity'][31]['deleted'] = 1;
-    $model->$method(31, ['tagid' => 21]);
+    try { $model->$method(31, ['tagid'=>21]); } catch (DomainException $error) { check($method==='updateTagEntity','Unexpected delete rejection'); }
     check(!Zend_Db_Table_Abstract::$writes, 'Model modified a deleted assignment: ' . $method);
     $checks++;
 }
 fixtures();
-(new Application_Model_DbTable_Tagentity())->updateTagEntity(31, ['tagid' => 21, 'clientid' => 8, 'entityid' => 12, 'module' => 'contacts', 'controller' => 'contact']);
+try { (new Application_Model_DbTable_Tagentity())->updateTagEntity(31,['tagid'=>21,'clientid'=>8,'entityid'=>12,'module'=>'contacts','controller'=>'contact']); } catch (DomainException $expected) {}
 $row = Zend_Db_Table_Abstract::$rows['tagentity'][31];
-check($row['clientid'] === 7 && $row['entityid'] === 11 && $row['module'] === 'items' && $row['controller'] === 'item' && $row['tagid'] === 21, 'Model allowed changing assignment ownership or context');
+check($row['clientid'] === 7 && $row['entityid'] === 11 && $row['module'] === 'items' && $row['controller'] === 'item' && $row['tagid'] === 0, 'Model allowed changing assignment ownership or context');
 $checks++;
 
 // Preserve edits and deletions in an authorized parent's shared item context.
@@ -421,7 +397,7 @@ Zend_Registry::set('Client', ['id'=>7, 'parentid'=>7, 'modules'=>['items'=>7]]);
 foreach (['edit', 'delete'] as $action) {
     fixtures();
     [$status] = requestTag($action, ['tag' => 'Own tag'], 31);
-    check($status === 200 && count(Zend_Db_Table_Abstract::$writes) === 1, 'Authorized parent context lost tag mutation: ' . $action);
+    check($action==='edit' ? $status===400 && !Zend_Db_Table_Abstract::$writes : $status===200 && count(Zend_Db_Table_Abstract::$writes)===1,'Shared assignment mutation contract changed: '.$action);
     $checks++;
 }
 

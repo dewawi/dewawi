@@ -2,101 +2,139 @@
 
 class Application_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 {
-
 	protected $_name = 'tag';
 
-	protected $_date = null;
-
-	protected $_user = null;
-
-	protected $_client = null;
-
-	public function init()
+	public static function internalController(string $module): string
 	{
-		$this->_date = date('Y-m-d H:i:s');
-		$this->_user = Zend_Registry::get('User');
-		$this->_client = Zend_Registry::get('Client');
+		if (!in_array($module, ['contacts', 'items'], true)) throw new DomainException('MESSAGES_TAG_CONTEXT_INVALID');
+		return $module === 'contacts' ? 'contact' : 'item';
 	}
 
-	public function getTags($module, $controller, ?int $shopId = null)
+	public static function isInternal(array $row): bool
 	{
-		$where = array();
-		$where[] = $this->getAdapter()->quoteInto('module = ?', $module);
-		$where[] = $this->getAdapter()->quoteInto('controller = ?', $controller);
-		if ($shopId !== null) $where[] = $this->getAdapter()->quoteInto('shopid = ?', $shopId);
-		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->getClientId());
-		$where[] = $this->getAdapter()->quoteInto('deleted = ?', 0);
-		$data = $this->fetchAll($where);
+		return in_array([$row['module'] ?? '', $row['controller'] ?? ''], [['contacts', 'contact'], ['items', 'item']], true)
+			&& (int)($row['shopid'] ?? 0) === 0;
+	}
 
-		$tags = array();
-		foreach($data as $tag) {
-			$tags[$tag->id] = $tag->title;
+	public static function normalizeName(string $title): string
+	{
+		if (!extension_loaded('intl') || !extension_loaded('mbstring')) throw new RuntimeException('Internal tags require intl and mbstring');
+		if (!mb_check_encoding($title, 'UTF-8')) throw new DomainException('MESSAGES_TAG_NAME_INVALID');
+		$title = Normalizer::normalize($title, Normalizer::FORM_C);
+		$title = preg_replace('/^[\p{Z}\s]+|[\p{Z}\s]+$/u', '', $title);
+		// The existing utf8/utf8mb3 VARCHAR(255) must never truncate or replace input.
+		if ($title === '' || mb_strlen($title, 'UTF-8') > 255 || preg_match('/[\p{C}\x{10000}-\x{10FFFF}]/u', $title)) throw new DomainException('MESSAGES_TAG_NAME_INVALID');
+		// Default-ignorable letter fillers and Braille blank cannot form a visible name.
+		foreach (mb_str_split($title, 1, 'UTF-8') as $character) {
+			if ($character !== "\u{2800}" && preg_match('/[\p{L}\p{N}\p{P}\p{S}]/u', $character)
+				&& !IntlChar::hasBinaryProperty(IntlChar::ord($character), IntlChar::PROPERTY_DEFAULT_IGNORABLE_CODE_POINT)) return $title;
 		}
-		return $tags;
+		throw new DomainException('MESSAGES_TAG_NAME_INVALID');
 	}
 
-	public function addTag($data)
+	public static function nameKey(string $title): string
 	{
-		$data['clientid'] = $this->getClientId();
-		$data['created'] = $this->_date;
-		$data['createdby'] = $this->_user['id'];
-		$this->insert($data);
-		return $this->getAdapter()->lastInsertId();
+		return Normalizer::normalize(mb_convert_case(self::normalizeName($title), MB_CASE_FOLD, 'UTF-8'), Normalizer::FORM_C);
+	}
+
+	public function lockCatalog(string $module): void
+	{
+		self::internalController($module);
+		$db = $this->getAdapter();
+		if (!$db->getConnection()->inTransaction()) throw new LogicException('Tag catalog lock requires a transaction');
+		// One existing owner row serializes both internal catalogs until commit/rollback.
+		if (!$db->fetchOne('SELECT id FROM client WHERE id = ? AND deleted = 0 FOR UPDATE', [$this->getClientId()])) {
+			throw new DomainException('MESSAGES_TAG_CONTEXT_INVALID');
+		}
+	}
+
+	public function transaction(string $module, callable $operation)
+	{
+		$db = $this->getAdapter();
+		$own = !$db->getConnection()->inTransaction();
+		if ($own) $db->beginTransaction();
+		try {
+			$this->lockCatalog($module);
+			$result = $operation();
+			if ($own) $db->commit();
+			return $result;
+		} catch (Throwable $error) {
+			if ($own) $db->rollBack();
+			throw $error;
+		}
+	}
+
+	public function getCatalog(string $module, string $query = '', bool $forUpdate = false): array
+	{
+		$controller = self::internalController($module);
+		$queryKey = $query === '' ? '' : self::nameKey($query);
+		if ($forUpdate) $this->lockCatalog($module);
+		$select = $this->select()->where('clientid = ?', $this->getClientId())->where('module = ?', $module)
+			->where('controller = ?', $controller)->where('shopid = ?', 0)->where('deleted = ?', 0)->order('id ASC')->forUpdate($forUpdate);
+		$out = [];
+		foreach ($this->fetchAll($select) as $row) {
+			try { $key = self::nameKey((string)$row['title']); }
+			catch (DomainException $error) { continue; }
+			if ($queryKey !== '' && mb_strpos($key, $queryKey, 0, 'UTF-8') === false) continue;
+			$out[(int)$row['id']] = (string)$row['title'];
+		}
+		return $out;
+	}
+
+	public function selectInternal(int $id, string $module, bool $forUpdate = false): array
+	{
+		$controller = self::internalController($module);
+		$row = $forUpdate ? $this->getByIdForUpdate($id) : $this->getById($id);
+		if (!$row || $row['module'] !== $module || $row['controller'] !== $controller || (int)$row['shopid'] !== 0) {
+			throw new DomainException('MESSAGES_TAG_INVALID');
+		}
+		self::normalizeName((string)$row['title']);
+		return $row;
+	}
+
+	public function createConfirmed(string $title, string $module): int
+	{
+		$title = self::normalizeName($title);
+		if ((int)(Zend_Registry::get('User')['clientid'] ?? 0) !== $this->getClientId()) {
+			throw new DomainException('MESSAGES_TAG_CREATE_SHARED_DENIED');
+		}
+		return $this->transaction($module, function() use ($title, $module): int {
+			$matches = [];
+			$key = self::nameKey($title);
+			foreach ($this->getCatalog($module, '', true) as $id => $existing) {
+				if (self::nameKey($existing) === $key) $matches[] = $id;
+			}
+			if (count($matches) > 1) throw new DomainException('MESSAGES_TAG_NAME_CONFLICT');
+			if ($matches) return $matches[0];
+			return parent::create(['shopid' => 0, 'title' => $title, 'module' => $module, 'controller' => self::internalController($module)]);
+		});
 	}
 
 	public function findOrCreate(string $title, string $module, string $controller): int
 	{
-		$title = trim($title);
+		throw new DomainException('MESSAGES_TAG_CONFIRM_REQUIRED');
+	}
 
-		if ($title === '') {
-			throw new InvalidArgumentException('Tag title must not be empty');
-		}
+	public function addTag($data)
+	{
+		if (self::isInternal($data)) throw new DomainException('MESSAGES_TAG_CONFIRM_REQUIRED');
+		return parent::create($data);
+	}
 
-		$select = $this->select()
-			->where('title = ?', $title)
-			->where('module = ?', $module)
-			->where('controller = ?', $controller)
-			->where('shopid = ?', 0)
-			->where('clientid = ?', $this->getClientId())
-			->order('deleted ASC')
-			->order('id ASC')
-			->limit(1);
-
-		$row = $this->fetchRow($select);
-
-		if ($row) {
-			if((int)$row->deleted === 1) {
-				$where = [
-					$this->getAdapter()->quoteInto('id = ?', (int)$row->id),
-					$this->getAdapter()->quoteInto('clientid = ?', $this->getClientId()),
-					$this->getAdapter()->quoteInto('module = ?', $module),
-					$this->getAdapter()->quoteInto('controller = ?', $controller),
-					$this->getAdapter()->quoteInto('shopid = ?', 0),
-				];
-
-				$this->update($this->prepareUpdateData(['deleted' => 0]), $where);
-			}
-
-			return (int)$row->id;
-		}
-
-		return $this->create([
-			'shopid' => 0,
-			'title' => $title,
-			'module' => $module,
-			'controller' => $controller,
-		]);
+	public function getTags($module, $controller, ?int $shopId = null)
+	{
+		if (self::isInternal(['module' => $module, 'controller' => $controller, 'shopid' => $shopId ?? 0])) return $this->getCatalog($module);
+		$where = [$this->getAdapter()->quoteInto('module = ?', $module), $this->getAdapter()->quoteInto('controller = ?', $controller),
+			$this->getAdapter()->quoteInto('clientid = ?', $this->getClientId()), $this->getAdapter()->quoteInto('deleted = ?', 0)];
+		if ($shopId !== null) $where[] = $this->getAdapter()->quoteInto('shopid = ?', $shopId);
+		$out = [];
+		foreach ($this->fetchAll($where) as $row) $out[$row['id']] = $row['title'];
+		return $out;
 	}
 
 	public function getSelectOptions(string $module = '', string $controller = ''): array
 	{
-		if ($module === '' || $controller === '') {
-			$request = Zend_Controller_Front::getInstance()->getRequest();
-
-			$module = $module ?: $request->getModuleName();
-			$controller = $controller ?: $request->getControllerName();
-		}
-
-		return $this->getTags($module, $controller);
+		$request = Zend_Controller_Front::getInstance()->getRequest();
+		return $this->getTags($module ?: $request->getModuleName(), $controller ?: $request->getControllerName());
 	}
 }
