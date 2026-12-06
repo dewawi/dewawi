@@ -22,7 +22,7 @@ def run(c):
     sql("CREATE USER dbupdates@localhost IDENTIFIED BY 'db-test'; CREATE USER dbread@localhost IDENTIFIED BY 'db-test'; CREATE USER dbcreate@localhost IDENTIFIED BY 'db-test'")
 
     def configure(user='dbupdates', extra=''):
-        text = '[production]\nsystemUpdates.mode=database\nresources.db.adapter=Pdo_Mysql\n'
+        text = '[production]\nsystemUpdates.mode=database\nsystemUpdates.phpCliPath="'+shutil.which('php')+'"\nresources.db.adapter=Pdo_Mysql\n'
         values = {'host':'localhost', 'unix_socket':str(work/'mysql.sock'), 'username':user, 'password':'db-test', 'dbname':c['database'], 'charset':'utf8mb4'}
         text += ''.join('resources.db.params.'+k+'="'+v+'"\n' for k,v in values.items()) + extra
         for p in [config, source/'configs/operator.ini']: p.write_text(text); p.chmod(0o600)
@@ -53,6 +53,25 @@ def run(c):
     def evidence():
         data = fields('run'); data.update(confirm='1', writers='1', backup='backup 2026-11-22 verified', restore='restore drill 2026-11-22', historical='1', historical_reference='independent operating record 118')
         return data
+
+    def cli_args(data):
+        return ['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=execute','--request='+data['job']]
+
+    def assert_state(expected):
+        check('data-update-state="'+expected+'"' in get(), 'Expected durable request status '+expected)
+
+    def technical(data):
+        post('run', data)
+        assert_state('approved')
+        body = get()
+        check('id="update-command"' in body, 'Approved command missing')
+        command = html.unescape(re.search(r'<textarea[^>]*id="update-command"[^>]*>(.*?)</textarea>', body, re.S)[1])
+        import shlex
+        args = shlex.split(command)
+        check(args[1:] == cli_args(data)[1:] and Path(args[0]).resolve() == Path(shutil.which('php')).resolve(), 'Command does not match trusted installation')
+        result = subprocess.run(args, capture_output=True, text=True)
+        check(result.returncode == 0, 'Technical execution failed: '+result.stderr)
+        assert_state('completed')
 
     mode=subprocess.check_output(['php','-r','require $argv[1]."/library/DEEC/UpdateMaintenance.php"; echo DEEC_UpdateMaintenance::mode([]);',str(source)],text=True)
     check(mode=='database','Unconfigured installation does not select database storage')
@@ -104,7 +123,7 @@ def run(c):
     for number in ['001', '002', '003']:
         post('prepare'); data=evidence()
         check('/'+number+'-' in get(), 'Actual next migration missing')
-        post('run', data)
+        technical(data) if number == '001' else post('run', data)
     sql('ALTER TABLE address ADD KEY geocoding_due (clientid)', c['database'])
     before=sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', c['database'])
     post('prepare', expected=409)
@@ -116,10 +135,10 @@ def run(c):
     post('check')
     check(sql('SELECT * FROM dewawi_system_update ORDER BY id', c['database']) == state, 'Read-only check changed an active plan or maintenance')
     check(request('/ordinary-write')[0] == 503, 'Read-only check released active maintenance')
-    post('run', data)
+    technical(data)
     check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id LIKE '%004-contact-geocoding.sql'", c['database']) == 'completed', 'Actual geocoding not executed by M2G')
     check(request('/ordinary-write')[0] == 200, 'Actual geocoding retained maintenance after success')
-    post('prepare'); data=evidence(); post('run', data, 409)
+    post('prepare'); data=evidence(); post('run', data)
     cli=['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=execute','--request='+data['job']]
     result=subprocess.run(cli,capture_output=True,text=True)
     check(result.returncode == 0, 'Actual suppression technical execution failed: '+result.stderr)
@@ -190,13 +209,13 @@ def run(c):
     check(request('/ordinary-write')[0]==503,'Missing DDL rights releases maintenance')
     check(sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database'])=='0','Missing rights started a migration')
 
-    fresh('CREATE TABLE alternative_marker (id int); INSERT INTO alternative_marker VALUES (1);'); post('prepare'); data=evidence(); post('run',data,409)
+    fresh('CREATE TABLE alternative_marker (id int); INSERT INTO alternative_marker VALUES (1);'); post('prepare'); data=evidence(); post('run',data)
     cli=['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=execute','--request='+data['job']]
     result=subprocess.run(cli,capture_output=True,text=True)
     check(result.returncode==0,'Approved technical alternative failed: '+result.stderr)
     check(sql('SELECT id FROM alternative_marker',c['database'])=='1','Technical alternative did not use M1')
 
-    fresh('CREATE TABLE before_kill (id int); INSERT INTO before_kill SELECT SLEEP(20); CREATE TABLE after_kill (id int);'); post('prepare'); data=evidence(); post('run',data,409)
+    fresh('CREATE TABLE before_kill (id int); INSERT INTO before_kill SELECT SLEEP(20); CREATE TABLE after_kill (id int);'); post('prepare'); data=evidence(); post('run',data)
     cli=['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=execute','--request='+data['job']]
     running=subprocess.Popen(cli,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
@@ -229,17 +248,195 @@ def run(c):
     sql("INSERT INTO dewawi_system_update VALUES ('accepted:"+data['job']+"','{\"at\":1}')",c['database'])
     post('run',data,409); check(request('/ordinary-write')[0]==503,'Interrupted job ignored')
 
+    # Closing the HTTP client after acceptance must not invent failure or success.
+    fresh('ALTER TABLE tenant_fixture ADD COLUMN after_disconnect int;'); post('prepare'); data=evidence()
+    import http.client, urllib.parse, urllib.request
+    lease=subprocess.Popen(['mariadb','--no-defaults','--socket='+str(work/'mysql.sock'),'-uroot','--batch','--skip-column-names','--unbuffered',c['database'],'-e','START TRANSACTION; SELECT balance FROM tenant_fixture WHERE id=7; DO SLEEP(2); COMMIT'],stdout=subprocess.PIPE,text=True)
+    connection = None
+    try:
+        check(lease.stdout.readline().strip() == '100', 'Metadata lease not acquired')
+        req = urllib.request.Request(c['origin']+'/admin/updates/run')
+        for handler in c['browser'].handlers:
+            if hasattr(handler, 'cookiejar'): handler.cookiejar.add_cookie_header(req)
+        target = urllib.parse.urlsplit(c['origin'])
+        connection = http.client.HTTPConnection(target.hostname,target.port)
+        connection.request('POST','/admin/updates/run',urllib.parse.urlencode(data),{'Content-Type':'application/x-www-form-urlencoded','Cookie':req.get_header('Cookie','')})
+        for _ in range(100):
+            if sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id='accepted:"+data['job']+"'",c['database']) == '1': break
+            time.sleep(.01)
+        else: raise AssertionError('Disconnected HTTP request was not accepted')
+        connection.close(); connection = None
+        lease.wait(timeout=5)
+        for _ in range(100):
+            if sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id='result:"+data['job']+"'",c['database']) == '1': break
+            time.sleep(.03)
+        else: raise AssertionError('HTTP request did not retain its result after disconnect')
+        assert_state('completed')
+        check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database']) == 'completed', 'Browser disconnect fabricated success')
+    finally:
+        if connection: connection.close()
+        if lease.poll() is None: lease.terminate(); lease.wait()
+
+    # Eligibility is specific to the next step, never to the largest unrelated table.
+    def big_table(name):
+        sql('CREATE TABLE '+name+' (id int PRIMARY KEY, payload longblob) ENGINE=InnoDB', c['database'])
+        sql('INSERT INTO '+name+' VALUES '+','.join('('+str(n)+",REPEAT('x',1048576))" for n in range(12)), c['database'])
+        sql('ANALYZE TABLE '+name, c['database'])
+        check(int(sql("SELECT DATA_LENGTH+INDEX_LENGTH FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='"+name+"'", c['database'])) > 8*1024*1024, 'Large fixture too small')
+
+    for content in ['CREATE TABLE db_marker (id int PRIMARY KEY);', 'ALTER TABLE tenant_fixture ADD COLUMN extra_field int DEFAULT 0;']:
+        fresh(content); big_table('unrelated_large'); post('prepare'); data=evidence(); assert_state('prepared')
+        check('id="update-command"' not in get(), 'Command shown before approval')
+        post('run', data); assert_state('completed')
+        check(request('/ordinary-write')[0] == 200, 'Independent large table blocked short migration')
+
+    fresh('ALTER TABLE affected_large ADD COLUMN extra_field int;'); big_table('affected_large')
+    post('prepare'); data=evidence()
+    check('Größenbegrenzung' in get(), 'Affected-table size reason absent')
+    technical(data)
+
+    for content in ['ALTER TABLE tenant_fixture ADD KEY balance_lookup (balance);',
+                    'ALTER TABLE tenant_fixture MODIFY COLUMN balance bigint;',
+                    'UPDATE tenant_fixture SET balance=balance+1;',
+                    'CREATE TABLE db_marker (id int, FOREIGN KEY (id) REFERENCES tenant_fixture(id));',
+                    'CREATE TABLE db_marker AS SELECT * FROM tenant_fixture;',
+                    'ALTER TABLE tenant_fixture ADD COLUMN extra_field int DEFAULT (SLEEP(2));']:
+        fresh(content); post('prepare'); data=evidence(); post('run', data); assert_state('approved')
+        check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'", c['database']) == '0', 'Unsafe statement executed in browser')
+        post('cancel'); assert_state('cancelled')
+        check(subprocess.run(cli_args(data), capture_output=True).returncode != 0, 'Cancelled approval reused by CLI')
+
+    fresh(); post('prepare', query='?limit=10'); data=evidence(); post('run', data); assert_state('approved')
+    check(not sql("SHOW TABLES LIKE 'db_marker'", c['database']), 'Low PHP limit allowed HTTP execution')
+    post('cancel')
+    fresh(); post('prepare', query='?limit=30'); data=evidence(); post('run',data); assert_state('completed')
+
+    # Insufficient remaining time after approval still exposes the CLI alternative.
+    fresh(); post('prepare'); data=evidence()
+    post('run',data,409,query='?limit=30&elapsed=6'); assert_state('approved')
+    check('id="update-command"' in get(), 'Approved but unstarted HTTP request has no terminal alternative')
+    result=subprocess.run(cli_args(data),capture_output=True,text=True)
+    check(result.returncode == 0, 'Unstarted HTTP approval could not use CLI')
+    assert_state('completed')
+
+    # Version policy is checked independently of the installed server version.
+    # This probes classification only; it does not claim real 10.5 execution.
+    fresh()
+    probe = r'''set_include_path($argv[1].'/library'.PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace('_','/',$c).'.php'))require_once $p;});require $argv[1].'/tools/updates/Database.php';class VersionPolicyAdapter extends Zend_Db_Adapter_Pdo_Mysql {public string $version;public function fetchOne($sql,$bind=[]) {return $sql==='SELECT VERSION()'?$this->version:parent::fetchOne($sql,$bind);}}$c=(new Zend_Config_Ini($argv[1].'/configs/database.ini','production'))->toArray();$db=new VersionPolicyAdapter($c['resources']['db']['params']);$u=new DewawiDatabaseUpdates($db,$argv[1]);$out=[];foreach(['10.5.29-MariaDB','10.11.14-MariaDB','10.5.28-MariaDB','10.11.13-MariaDB','11.4.8-MariaDB','8.0.40'] as $v){$db->version=$v;$out[$v]=$u->suitability(['pending'=>['1.1.8-1.1.9/001-test.sql']])['http'];}echo json_encode($out);'''
+    versions=json.loads(subprocess.check_output(['php','-r',probe,str(source)],text=True))
+    check(list(versions.values()) == [True,True,False,False,False,False], 'Unexpected version eligibility: '+str(versions))
+
+    # Existing account-level SQL limits must not be raised by the CLI guard.
+    fresh('INSERT INTO tenant_fixture SELECT 99,SLEEP(2);')
+    sql('ALTER USER dbupdates@localhost WITH MAX_STATEMENT_TIME 0.1')
+    try:
+        post('prepare'); data=evidence(); post('run',data)
+        started=time.monotonic(); result=subprocess.run(cli_args(data),capture_output=True,text=True,timeout=5)
+        check(result.returncode != 0 and time.monotonic()-started < 2, 'CLI raised an existing SQL statement limit')
+        assert_state('failed')
+        check(request('/ordinary-write')[0] == 503, 'Statement timeout released maintenance')
+    finally: sql('ALTER USER dbupdates@localhost WITH MAX_STATEMENT_TIME 0')
+
+    # Explicit CLI configuration and a matching active environment are required.
+    fresh('UPDATE tenant_fixture SET balance=balance+1;'); post('prepare'); data=evidence()
+    check('id="update-command"' not in get(), 'Unapproved terminal command exposed')
+    post('run',data)
+    valid_config = config.read_text()
+    configure(extra='systemUpdates.phpCliPath="/missing/php-cli"\n')
+    check('systemUpdates.phpCliPath' in get() and 'id="update-command"' not in get(), 'Missing interpreter guessed')
+    configure()
+    config.write_text(config.read_text().replace('dbname="'+c['database']+'"','dbname="wrong_binding"'))
+    check('id="update-command"' not in get(), 'Different configuration database used for command')
+    config.write_text(valid_config)
+    check('db-test' not in get(), 'Database credentials disclosed')
+    config.rename(config.with_suffix('.hidden'))
+    check('id="update-command"' not in get(), 'Missing configuration guessed')
+    config.with_suffix('.hidden').rename(config)
+    other = c['client']()
+    check('id="update-command"' not in get(agent=other), 'Different session inherited terminal approval')
+    post('run', dict(data, shell='whoami'), 403)
+    post('cancel')
+
+    # Approval expiry is a start deadline, not a deadline between CLI statements.
+    fresh('CREATE TABLE slow_cli (id int); INSERT INTO slow_cli SELECT SLEEP(8); CREATE TABLE after_expiry (id int);')
+    post('prepare'); data=evidence(); post('run',data)
+    sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.expires',UNIX_TIMESTAMP()+2) WHERE id='job:"+data['job']+"'",c['database'])
+    running=subprocess.Popen(cli_args(data),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+        for _ in range(100):
+            if sql("SELECT statement_number FROM dewawi_schema_migration WHERE status='started'",c['database']) == '2': break
+            time.sleep(.03)
+        else: raise AssertionError('Slow approved execution did not start')
+        assert_state('running')
+        check(request('/ordinary-write')[0] == 503, 'Running CLI released maintenance')
+        check(subprocess.run(cli_args(data), capture_output=True, timeout=8).returncode != 0, 'Concurrent CLI accepted')
+        running.communicate(timeout=10)
+        check(running.returncode == 0, 'Expiry aborted an already accepted CLI execution')
+    finally:
+        if running.poll() is None: running.kill(); running.wait()
+    assert_state('completed'); post('check'); assert_state('completed')
+    check(sql("SHOW TABLES LIKE 'after_expiry'",c['database']) == 'after_expiry', 'Remaining approved statement skipped')
+    check(subprocess.run(cli_args(data),capture_output=True).returncode != 0, 'Expired completed request reauthorized')
+    result_record = sql("SELECT payload FROM dewawi_system_update WHERE id='result:"+data['job']+"'",c['database'])
+    sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.at',1) WHERE id='result:"+data['job']+"'",c['database'])
+    assert_state('manual_review')
+    sql("UPDATE dewawi_system_update SET payload="+"'"+result_record+"'"+" WHERE id='result:"+data['job']+"'",c['database'])
+    assert_state('completed')
+    sql("DELETE FROM dewawi_system_update WHERE id='result:"+data['job']+"'",c['database'])
+    assert_state('interrupted')
+    post('prepare', {'csrf':data['csrf']}, 409)
+    check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database']) == 'completed', 'Missing result changed history')
+
+    fresh('UPDATE tenant_fixture SET balance=balance+1;'); post('prepare'); data=evidence(); post('run',data)
+    sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.expires',1) WHERE id LIKE 'job:%'",c['database'])
+    assert_state('expired')
+    check(subprocess.run(cli_args(data),capture_output=True).returncode != 0, 'Expired approval started CLI')
+    check(sql('SELECT balance FROM tenant_fixture WHERE id=7',c['database'])=='100', 'Expired request changed data')
+
+    # Neither a completed result alone nor a partial history can prove success.
+    fresh(); post('prepare'); data=evidence()
+    sql("INSERT INTO dewawi_system_update VALUES ('accepted:"+data['job']+"','{\"at\":1}'),('result:"+data['job']+"','{\"status\":\"completed\"}')",c['database'])
+    assert_state('manual_review'); post('cancel',{'csrf':data['csrf']},409)
+
+    # A lost execution connection leaves the started record and blocks all retries.
+    fresh('CREATE TABLE lost_connection (id int); INSERT INTO lost_connection SELECT SLEEP(20); CREATE TABLE after_loss (id int);')
+    post('prepare'); data=evidence(); post('run',data)
+    running=subprocess.Popen(cli_args(data),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+        for _ in range(150):
+            rows=[row.split('\t') for row in sql('SHOW PROCESSLIST').splitlines()]
+            ids=[row[0] for row in rows if len(row)>7 and row[1]=='dbupdates' and row[7].startswith('INSERT INTO lost_connection')]
+            if ids: break
+            time.sleep(.03)
+        else: raise AssertionError('No executing connection to disconnect')
+        assert_state('running'); sql('KILL '+ids[0])
+        running.communicate(timeout=10)
+        check(running.returncode != 0, 'Lost execution connection reported CLI success')
+    finally:
+        if running.poll() is None: running.kill(); running.wait()
+    assert_state('interrupted')
+    check(not sql("SHOW TABLES LIKE 'after_loss'",c['database']), 'Connection loss resumed SQL')
+    check(request('/ordinary-write')[0]==503, 'Connection loss released maintenance')
+    post('prepare',{'csrf':data['csrf']},409)
+
     chrome=shutil.which('chromium') or shutil.which('google-chrome'); check(bool(chrome),'Chromium missing')
     for locale in ['de_DE','en_US']:
         for width in [1280,390,320]:
             fresh()
-            script='''const f=document.querySelector('iframe');let stage=0;const e=[];f.onload=()=>setTimeout(()=>{try{const d=f.contentDocument,w=f.contentWindow;if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow '+stage);if(d.body.textContent.includes('UPDATES_'))e.push('translation');if(d.querySelector('[type=password]'))e.push('password');if([...d.querySelectorAll('details')].some(x=>x.open))e.push('details');if([...d.querySelectorAll('form')].some(x=>x.dataset.autosave!=='false'))e.push('autosave');if(stage===0){const form=d.querySelector('form[action$="/check"]');if(!form)throw Error('check');stage++;form.requestSubmit();return}if(stage===1){if(d.querySelector('form[action$="/run"]'))e.push('check prepared SQL');const form=d.querySelector('form[action$="/prepare"]');if(!form)throw Error('prepare');stage++;form.requestSubmit();return}if(stage===2){const form=d.querySelector('form[action$="/run"]');if(!form)throw Error('approval');if(form.checkValidity())e.push('missing operational confirmation');for(const name of ['backup','restore'])form.querySelector('[name='+name+']').value='verified operating record 2026';for(const name of ['writers','confirm'])form.querySelector('[name='+name+']').checked=true;const checkbox=form.querySelector('[name=confirm]');checkbox.focus();if(d.activeElement!==checkbox||!form.checkValidity())e.push('confirmation');stage++;form.requestSubmit();return}if(!d.querySelector('form[action$="/prepare"]')||d.querySelector('form[action$="/run"]'))e.push('execution incomplete');document.querySelector('#metrics').textContent=JSON.stringify(e)}catch(error){document.querySelector('#metrics').textContent=JSON.stringify([String(error)])}},300)'''
+            script='''const f=document.querySelector('iframe');let stage=0;const e=[];f.onload=()=>setTimeout(()=>{try{const d=f.contentDocument,w=f.contentWindow;if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow '+stage);if(d.body.textContent.includes('UPDATES_'))e.push('translation');const main=d.querySelector('main').cloneNode(true);main.querySelectorAll('details').forEach(x=>x.remove());if(/\\bM[12]G?\\b/.test(main.textContent))e.push('internal protocol in main UI');if(d.querySelector('[type=password]'))e.push('password');if([...d.querySelectorAll('details')].some(x=>x.open))e.push('details');if([...d.querySelectorAll('form')].some(x=>x.dataset.autosave!=='false'))e.push('autosave');if(stage===0){const form=d.querySelector('form[action$="/check"]');if(!form)throw Error('check');stage++;form.requestSubmit();return}if(stage===1){if(d.querySelector('form[action$="/run"]'))e.push('check prepared SQL');const form=d.querySelector('form[action$="/prepare"]');if(!form)throw Error('prepare');stage++;form.requestSubmit();return}if(stage===2){const form=d.querySelector('form[action$="/run"]');if(!form)throw Error('approval');if(form.checkValidity())e.push('missing operational confirmation');for(const name of ['backup','restore'])form.querySelector('[name='+name+']').value='verified operating record 2026';for(const name of ['writers','confirm'])form.querySelector('[name='+name+']').checked=true;const checkbox=form.querySelector('[name=confirm]');checkbox.focus();if(d.activeElement!==checkbox||!form.checkValidity())e.push('confirmation');stage++;form.requestSubmit();return}if(!d.querySelector('form[action$="/prepare"]')||d.querySelector('form[action$="/run"]'))e.push('execution incomplete');document.querySelector('#metrics').textContent=JSON.stringify(e)}catch(error){document.querySelector('#metrics').textContent=JSON.stringify([String(error)])}},300)'''
             (work/'browser.html').write_text('<iframe style="width:'+str(width)+'px;height:2000px;border:0" src="/admin/updates/index?locale='+locale+'"></iframe><pre id="metrics"></pre><script>'+script+'</script>')
             with tempfile.TemporaryDirectory(prefix='dewawi-m2g-chrome-') as profile:
                 result=subprocess.run([chrome,'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+profile,'--virtual-time-budget=8000','--dump-dom',c['origin']+'/browser.html'],capture_output=True,text=True,timeout=30)
             metrics=re.findall(r'<pre id="metrics">(.*?)</pre>',result.stdout,re.S)
             check(result.returncode==0 and metrics and json.loads(html.unescape(metrics[-1]))==[],'Browser '+locale+' '+str(width)+': '+str(metrics))
             check(sql('SELECT status FROM dewawi_schema_migration WHERE migration_id LIKE "%001-test.sql"',c['database'])=='completed','Native browser did not execute catalog migration')
+            fresh('UPDATE tenant_fixture SET balance=balance+1;')
+            script = """const f=document.querySelector('iframe');let stage=0;const e=[];f.onload=()=>setTimeout(()=>{const d=f.contentDocument,w=f.contentWindow;try{if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow '+stage);if(stage===0){stage++;d.querySelector('form[action$="/prepare"]').requestSubmit();return}if(stage===1){const form=d.querySelector('form[action$="/run"]');for(const name of ['backup','restore'])form.querySelector('[name='+name+']').value='verified operator record 2026';for(const name of ['writers','confirm'])form.querySelector('[name='+name+']').checked=true;stage++;form.requestSubmit();return}const field=d.querySelector('#update-command'),button=d.querySelector('[data-update-copy]');if(!field||!button||d.querySelector('form[action$="/run"]'))throw Error('approved command UI');Object.defineProperty(w.navigator,'clipboard',{value:undefined});Object.defineProperty(d,'execCommand',{value:()=>false});button.click();if(field.selectionStart!==0||field.selectionEnd!==field.value.length)e.push('copy selection');if(!d.querySelector('[data-update-copy-status]').textContent)e.push('copy feedback');if(!d.querySelector('form[action$="/check"]'))e.push('status reload');document.querySelector('#metrics').textContent=JSON.stringify(e)}catch(error){document.querySelector('#metrics').textContent=JSON.stringify([String(error)])}},500)"""
+            (work/'browser.html').write_text('<iframe style="width:'+str(width)+'px;height:2000px;border:0" src="/admin/updates/index?locale='+locale+'"></iframe><pre id="metrics"></pre><script>'+script+'</script>')
+            with tempfile.TemporaryDirectory(prefix='dewawi-m2g-copy-chrome-') as profile:
+                result=subprocess.run([chrome,'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+profile,'--virtual-time-budget=7000','--window-size='+str(width+32)+',2400','--screenshot=/tmp/dewawi-updates-terminal-'+locale+'-'+str(width)+'.png','--dump-dom',c['origin']+'/browser.html'],capture_output=True,text=True,timeout=30)
+            metrics=re.findall(r'<pre id="metrics">(.*?)</pre>',result.stdout,re.S)
+            check(result.returncode==0 and metrics and json.loads(html.unescape(metrics[-1]))==[], 'Terminal/copy '+locale+' '+str(width)+': '+str(metrics))
     print('PASS: '+str(c['checks']-start)+' M2G database setup, approval, M1, maintenance, rights, legacy and browser checks')
 
 

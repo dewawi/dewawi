@@ -1,8 +1,11 @@
 # Database-backed administration (M2G)
 
 Administration → System → Updates shows application version, installed catalog
-updates and their status. Technical identifiers, history/checksum diagnostics and
-the exceptional technical execution command are in collapsed details. The
+updates and their status, the registered baseline and the latest durable request.
+Every pending step shows its route, separate approval and any technical reason.
+Technical identifiers and history/checksum diagnostics are in collapsed details.
+An approved terminal command and concrete operating instructions are shown directly
+with the request, only in its original account/tenant/session context. The
 application release remains 1.1.8; a release number never proves a schema state.
 
 ## Normal operation
@@ -72,24 +75,79 @@ connections and InnoDB row/named locks are required. All writers must participat
 in maintenance or be independently stopped. No new account, root or systemd is
 required and no setup is performed against production by this implementation.
 
-HTTP execution requires MariaDB, at least 25 seconds of remaining PHP execution
-time (or no PHP limit), at most 20 statements/128 KiB, and a conservative 8 MiB
-largest-table size limit. Only CREATE TABLE and additive ALTER TABLE without
-SELECT/DROP/RENAME/MODIFY/CHANGE are eligible. Statement/metadata lock timeouts
-and a total deadline bound execution; a timeout can leave partially committed
-DDL and always requires inspection. This is a conservative suitability filter,
-not a performance or rollback guarantee. HTTP/server/hosting timeouts still need
-target-host acceptance. MySQL, larger or other changes require supervised execution.
+HTTP execution is deliberately limited to MariaDB 10.5.29+ in the 10.5 branch
+and 10.11.14+ in the 10.11 branch, without Galera. It requires InnoDB as the default
+engine, inspectable session limit/algorithm variables, at least 25 seconds of PHP
+execution time (or no PHP limit), at most ten statements/128 KiB and at least 25
+seconds remaining at execution. The suitability check never queries a global
+largest-table size. It examines the next migration only:
 
-For that alternative, confirm the same exact plan and operational references in
-the UI. The details show the request ID. Within its ten-minute lease, an authorized
-operator can run the existing technical entry:
+- Independent, absent `CREATE TABLE` targets with ordinary InnoDB definitions may
+  run regardless of unrelated table sizes. Dependencies, `LIKE`/`SELECT`, foreign
+  keys, partitioning and unknown options require CLI execution.
+- A single simple `ADD COLUMN` per statement is eligible only on an existing
+  nonpartitioned InnoDB table in a supported row format, without FULLTEXT/SPATIAL
+  indexes and with known data+index size at most 8 MiB. That limit applies to each
+  affected existing table. HTTP sets `alter_algorithm=INSTANT`: an unsupported
+  instant operation fails instead of silently falling back to a table copy.
+  See the [MariaDB INSTANT DDL documentation](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-online-ddl/innodb-online-ddl-operations-with-the-instant-alter-algorithm)
+  for engine restrictions; SQL timeouts alone do not establish DDL suitability.
+- Index creation, other DDL, expressions, data conversions and all DML require
+  CLI execution, even on small or empty tables. No performance estimate makes
+  those generally safe for HTTP. Unknown server versions also use the CLI.
 
-```
-php tools/update-hosting.php --config=/private/database.ini --environment=production --command=execute --request=<approved-id>
-```
+The same suitability check runs again under the execution locks. An approved
+HTTP attempt that cannot reach durable acceptance (for example, insufficient
+remaining PHP time) exposes the approved CLI alternative on the next status read;
+it is never displayed as running or completed. Metadata and row
+lock waits are limited to three seconds, SQL statements to five seconds and the
+HTTP sequence to twenty seconds. Stricter existing SQL limits are preserved; PHP
+limits are never raised. Server cancellation
+is cooperative: these limits are not a guarantee that every storage-engine phase
+can be interrupted immediately. DDL may partially commit, including on 10.5.
+Failure or missing evidence always requires inspection. Real proxy/FPM/HTTP
+limits and all writer entry points still need target-host acceptance.
 
-It consumes that persisted database approval, independently checks the saved
+For CLI execution, set the verified absolute PHP **CLI** interpreter path in the
+private `configs/database.ini`, e.g. `systemUpdates.phpCliPath = "/usr/bin/php8.3"`.
+The application does not assume that the web interpreter is a CLI executable.
+No default executable or alternative configuration path is guessed. After explicit
+approval it generates the complete shell-quoted command from that path, the
+canonical installation root, its existing `configs/database.ini`, the active
+application environment and the retained request ID. Configuration must contain
+that environment and match the actual connection parameters and database mode.
+Missing/contradictory prerequisites produce a specific message instead of a command.
+No credentials appear in the command. The web process only constructs text; it
+never starts a shell or accepts a command, configuration path or SQL from a form.
+
+Connect by SSH as the technical operator, copy the displayed command and start
+it within ten minutes of **preparation**. This is the start window, not a renewed
+lease from approval. Execution rechecks expiry after preflight immediately before
+acceptance. After durable acceptance the controlled CLI sequence has a separate
+one-hour deadline, with MariaDB SQL statement limits bounded by the remaining
+runtime and any stricter existing limit. MySQL retains the existing supervised
+CLI route and checks the deadline between statements; its DDL cannot be bounded
+by MariaDB-specific statement limits.
+It continues across the original ten-minute expiry without reauthorizing the job.
+The plan, administrator, maintenance, identity and M1 gates still apply before
+every statement. Each subsequent step requires its own preparation and approval.
+Expired, cancelled, accepted or changed requests cannot be started again.
+
+After CLI completion, use “Reload status and updates” in the original browser.
+The latest request is retained across expiry, session changes and CLI execution:
+prepared, approved, running, completed, failed, interrupted, expired, cancelled or
+manual review. Running requires the saved execution connection to own the M1
+named lock. Legacy acceptance records without that connection cannot prove
+liveness. Completion requires both the durable completed result and validated M1
+history matching the approved file/definition, predecessor digest and start time.
+A completed history row without a result, a result without matching history or a
+lost connection never produces a success message. Status reads perform no writes
+or recovery. Failed/interrupted/ambiguous jobs block preparation and cancellation;
+no automatic replay, skipping or completion marking exists. A browser disconnect
+alone does not cancel accepted HTTP work (`ignore_user_abort`); re-read its actual
+records. Stop for technical inspection when evidence is missing.
+
+The existing `tools/update-hosting.php --command=execute` entry consumes that persisted database approval, independently checks the saved
 administrator and uses the same maintenance gate and M1 history. No new command,
 SQL upload or arbitrary command/SQL from the browser is accepted. The CLI is an
 exceptional alternative, not a prerequisite for short web updates. The original
@@ -117,3 +175,23 @@ controls. These optional installation choices do not configure the new default.
 Runtime setup creates only the existing M2G infrastructure table after explicit
 preparation. Feature DDL/DML remains in the immutable M1 catalog and requires its
 own approval. No SQL migration executes on GET or the read-only check POST.
+
+## Authorization compatibility
+
+`DEEC_SystemOperator::allowed()` verifies the authenticated account ID, `admin=1`,
+active and undeleted flags. The account is loaded again from the database at
+execution and before each SQL statement; UI approval additionally requires exact
+CSRF, session, user and selected-tenant binding. A tenant's module permissions or
+parent-child selection alone never confer update authority. Parent-child data
+sharing and feature entitlements do not alter the update gate.
+
+The existing `admin` flag also bypasses ordinary admin-module ACL checks; it is
+not separated into “tenant administrator” and “installation operator” in this
+product. This task preserves that established authority, including cross-tenant
+operation, and introduces no new role or entitlement. If the product must prevent
+some current `admin=1` accounts from managing updates, a separate installation
+operator grant with explicit assignment/revocation and upgrade provisioning must
+be approved. It must cover menus, ACL/controller, HTTP approval and CLI statement
+guards together. Making that grant default-deny would remove existing operator
+access until provisioned; copying all existing administrators would retain today's
+scope. No implicit migration of authority is performed here.

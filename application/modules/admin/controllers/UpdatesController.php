@@ -78,7 +78,19 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
         if ($databaseMode) {
             require_once dirname(APPLICATION_PATH) . '/tools/updates/Database.php';
             $this->view->assign(['applicationVersion' => $version, 'updateReport' => $report, 'databaseCsrf' => DewawiDatabaseUpdates::csrf(), 'databaseState' => null]);
-            try { $this->view->databaseState = $this->database()->status(); }
+            try {
+                $service = $this->database();
+                $this->view->databaseState = $state = $service->status();
+                $routes = [];
+                foreach ($report['migrations'] as $migration) {
+                    if ($migration['status'] !== 'pending') continue;
+                    $plan = ['pending' => [$migration['id']]];
+                    if ($migration['id'] === DewawiMigrationInspector::BASELINE) $plan['operation'] = 'baseline';
+                    $routes[$migration['id']] = $service->suitability($plan);
+                }
+                $this->view->databaseRoutes = $routes;
+                if ($state['job']) $this->view->terminal = $service->terminalCommand($state['job'], Zend_Controller_Front::getInstance()->getParam('bootstrap')->getEnvironment());
+            }
             catch (Throwable $e) { $this->view->updateApprovalError = $this->databaseError($e); }
             $this->assignMessages(); return;
         }

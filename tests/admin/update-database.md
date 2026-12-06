@@ -1,5 +1,79 @@
 # M2G verification and operating boundaries
 
+## Follow-up verification: 2026-12-06
+
+The current operating contract is [DATABASE.md](../../tools/updates/DATABASE.md).
+The sections below this follow-up describe the original 2026-11-22 acceptance.
+This follow-up uses the current local catalog and disposable MariaDB 10.11.14,
+PHP 8.3.6 and Chromium 158, with synthetic users and data only.
+
+The browser policy now examines the selected migration and affected tables.
+Independent CREATE TABLE and small, simple InnoDB ADD COLUMN are covered with an
+unrelated table larger than 8 MiB; the same ADD on a large affected table requires
+CLI. HTTP forces INSTANT rather than permitting a copy fallback. Index creation,
+dependent/unknown DDL, DML, expressions, missing prerequisites and short PHP limits
+select the technical route. Existing stricter SQL limits are preserved. The actual
+001–005 catalog is exercised through the selected HTTP/CLI paths without changing
+its SQL or checksums.
+
+The complete approved command is parsed back into arguments and executed through
+the existing CLI. Tests cover absent/unusable PHP paths, missing or mismatched
+configuration, hidden commands before approval and across sessions, unexpected
+form arguments, explicit evidence and safe cancellation. The PHP path is a new
+optional private installation parameter, not an inferred web executable.
+
+Durable state checks cover prepared/approved/running/completed/expired/cancelled,
+SQL failure, process termination, a killed database connection, missing results,
+contradictory completion timestamps and results without matching history. An
+accepted CLI continues past the original start expiry, whereas expired requests
+cannot start or replay. Concurrent HTTP/CLI executors, maintenance and history
+failure gates remain covered. A real HTTP client disconnects after acceptance
+while a metadata lock delays its ADD COLUMN; the retained result and M1 history
+are read again to establish the outcome. A separately tested unstarted HTTP
+approval exposes the CLI command after insufficient remaining PHP time.
+
+DE/EN Chromium checks run native preparation/approval/execution and the terminal
+approval/copy fallback at 1280, 390 and 320 pixels. They check overflow, focus,
+required confirmations, auto-save exclusion, hidden diagnostics, translated
+labels and absence of M1/M2G names outside diagnostics. Screenshots of the terminal
+view are written to `/tmp/dewawi-updates-terminal-<locale>-<width>.png`; desktop and
+mobile screenshots were also visually inspected. Clipboard permissions on the
+actual target host still require acceptance; the tested fallback selects the
+entire command and gives concrete manual-copy feedback.
+
+| Actual command/check | Result |
+| --- | --- |
+| `python3 -B tests/admin/update-database.py` | Passed, 742 expanded M2G MariaDB/HTTP/CLI/Chromium checks |
+| `python3 -B tests/install/migrations.py` | Passed, 361 M1 checks |
+| `python3 -B tests/admin/updates.py` | Passed, 334 read-only/admin/browser checks |
+| `python3 -B tests/admin/update-worker.py --hosting-only` | Passed, 701 M2E + 33 M2F storage + 100 M2F integration checks |
+| `php tests/security/system-updates.php` | Passed, 130 identity/administrator/tenant/parent-child/ACL checks |
+| `php tests/security/admin-access.php` | Passed, 68 checks |
+| `php tests/security/bootstrap-auth.php` | Passed, 29 checks |
+| `php tests/security/permissions.php` | Passed, 453 checks |
+| `php tests/translations/runtime.php` | Passed, 157 checks |
+| PHP syntax / Python parsing / DE–EN key parity / whitespace | Passed for all changed files |
+
+MariaDB 10.5.29 was not locally available. An adapter probe verifies the policy
+boundaries for 10.5.29/10.11.14, older patches, other MariaDB branches and MySQL;
+that probe is not a real 10.5 execution test. MySQL CLI compatibility is preserved
+in code, but no real MySQL server was available for this follow-up. Node was not
+installed (`node --check` unavailable); the new jQuery script was exercised in
+real Chromium. The restricted sandbox initially prevented Unix sockets; all DB
+and browser runs above used separately permitted disposable local servers.
+Initial test-harness naming/session assumptions and a duplicate list class found
+by the browser suites were corrected before the successful runs.
+
+No frozen baseline, historical upgrade SQL, migrations 001–005, structure.sql,
+registry checksum or application version changed. No migration 006, production
+SQL, deployment or push occurred. The existing global `admin=1` authority remains
+unchanged; tenant module rights alone do not grant access. The product decision
+and compatibility consequences of a separate installation-operator grant are
+recorded in the operating guide. Set and verify `systemUpdates.phpCliPath` before
+using generated terminal commands, and retain the existing backup/restore,
+writer-draining and target-host acceptance procedures.
+
+
 Verified locally on 2026-11-22 with PHP 8.3, MariaDB 10.11 and Chromium.
 All database work used disposable servers, synthetic users/data and private test
 fixtures. No production database, service, installation state or credentials were

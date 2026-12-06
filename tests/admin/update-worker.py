@@ -34,9 +34,13 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
         (work/'sessions').mkdir()
         env = dict(os.environ, DEWAWI_UPDATES_TEST_WORK=str(work), DEWAWI_UPDATES_PROTOCOL_TEST='1')
         env.pop('DEWAWI_GOBD_REPORT_DIR', None)
-        subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        basedir = Path(os.environ['DEWAWI_MARIADB_TEST_BASEDIR']).resolve() if os.environ.get('DEWAWI_MARIADB_TEST_BASEDIR') else None
+        init = str(basedir/'scripts/mariadb-install-db') if basedir else 'mariadb-install-db'
+        daemon = str(basedir/'bin/mariadbd') if basedir else 'mariadbd'
+        base_args = ['--basedir='+str(basedir)] if basedir else []
+        subprocess.run([init, '--no-defaults'] + base_args + ['--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         db_socket = str(work/'mysql.sock')
-        server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+db_socket, '--skip-networking', '--pid-file='+str(work/'pid'), '--log-error='+str(work/'db.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = subprocess.Popen([daemon, '--no-defaults'] + base_args + ['--datadir='+str(work/'data'), '--socket='+db_socket, '--skip-networking', '--pid-file='+str(work/'pid'), '--log-error='+str(work/'db.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         def sql(query, database=None):
             return subprocess.run(['mariadb', '--no-defaults', '--socket='+db_socket, '-uroot', '--batch', '--skip-column-names']+([database] if database else []), input=query, capture_output=True, text=True, check=True).stdout.strip()
         for _ in range(100):

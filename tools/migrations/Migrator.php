@@ -90,7 +90,7 @@ class DewawiSqlMigrator extends DewawiMigrationInspector
 
     public function locked(callable $action)
     {
-        $this->lock = 'dewawi-migrate:' . substr(hash('sha256', strtolower($this->db->fetchOne('SELECT DATABASE()'))), 0, 40);
+        $this->lock = $this->lockName();
         if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$this->lock]) !== 1) throw new DewawiMigrationException('migration_lock_busy');
         $this->locked = true;
         try {

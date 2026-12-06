@@ -151,6 +151,29 @@ class DewawiMigrationInspector
 
     public static function digest(array $value): string { return hash('sha256', json_encode($value, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)); }
 
+    public function lockName(): string
+    {
+        return 'dewawi-migrate:' . substr(hash('sha256', strtolower($this->db->fetchOne('SELECT DATABASE()'))), 0, 40);
+    }
+
+    public function executionCompleted(array $plan, int $accepted, int $finished): bool
+    {
+        if (!hash_equals($plan['database'], $this->databaseIdentity($plan['installation']))) return false;
+        $history = $this->history();
+        $this->validateHistory($history);
+        $id = $plan['pending'][0];
+        $row = $history[$id] ?? null;
+        if (!$row || strtotime($row['started_at'] . ' UTC') < $accepted || strtotime($row['completed_at'] . ' UTC') > $finished) return false;
+        $known = array_fill_keys(array_merge([self::BASELINE], array_column($plan['catalog'], 'id')), true);
+        $prefix = array_values(array_diff_key(array_intersect_key($history, $known), array_fill_keys($plan['pending'], true)));
+        if (!hash_equals($plan['history'], self::digest($prefix))) return false;
+        if ($id === self::BASELINE) return hash_equals($plan['baseline'], $row['checksum']);
+        foreach ($plan['catalog'] as $entry) {
+            if ($entry['id'] === $id) return hash_equals($entry['checksum'], $row['checksum']) && hash_equals($entry['definition'], $row['definition_checksum']);
+        }
+        return false;
+    }
+
     public function executionPlan(string $installation, string $operation = 'migrate'): array
     {
         $history = $this->history();

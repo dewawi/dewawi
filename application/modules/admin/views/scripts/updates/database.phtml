@@ -1,7 +1,8 @@
 <?php
 $label = function(string $key): string { return $this->escape($this->translate($key)); };
 $url = function(string $action): string { return $this->escape($this->url(['module' => 'admin', 'controller' => 'updates', 'action' => $action], null, true)); };
-$s = $this->databaseState; $job = $s['job'] ?? null;
+$s = $this->databaseState; $job = $s['job'] ?? null; $last = $s['last'] ?? null; $terminal = $this->terminal ?? [];
+$this->headScript()->appendFile($this->baseUrl() . '/js/admin-updates.js');
 echo $this->render('updates/summary.phtml');
 ?>
 <div class="dw-system-updates">
@@ -13,12 +14,26 @@ echo $this->render('updates/summary.phtml');
     <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CHECK'); ?></button>
 </form>
 
+    <?php if ($last) : ?>
+        <p role="status"><?php echo $label('UPDATES_DB_LAST'); ?> <strong><?php echo $this->escape($this->migrationNames[$last['plan']['pending'][0]] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></strong> — <span data-update-state="<?php echo $this->escape($last['state']); ?>"><?php echo $label('UPDATES_DB_STATE_' . strtoupper($last['state'])); ?></span></p>
+        <?php if ($s['blocked']) : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_ERROR_MANUAL_REVIEW'); ?></p><?php endif; ?>
+    <?php endif; ?>
     <?php if ($s['maintenance']) : ?><p role="status"><?php echo $label('UPDATES_DB_MAINTENANCE'); ?></p><?php endif; ?>
     <?php if ($job) : $baseline = ($job['plan']['operation'] ?? '') === 'baseline'; ?>
         <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
         <?php if (!$baseline) : ?><p><strong><?php echo $this->escape($this->migrationNames[$job['plan']['pending'][0]] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></strong></p><?php endif; ?>
-        <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p>
-        <?php if (!$job['http']) : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_ERROR_ALTERNATIVE'); ?></p><?php endif; ?>
+        <?php if (empty($job['approved'])) : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p><?php endif; ?>
+        <p><?php echo $label($job['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?> · <?php echo $label('UPDATES_DB_START_UNTIL'); ?> <?php echo $this->escape(gmdate('Y-m-d H:i:s', $job['expires'])); ?> UTC</p>
+        <?php if (!$job['http']) : ?><p><?php echo $label('UPDATES_DB_REASON_' . strtoupper($job['reason'] ?? 'ddl')); ?></p><?php endif; ?>
+        <?php if ($terminal) : ?>
+            <?php if (isset($terminal['command'])) : ?>
+                <p><?php echo $label('UPDATES_DB_TERMINAL_HELP'); ?></p>
+                <textarea id="update-command" class="dw-update-command" rows="5" readonly aria-label="<?php echo $label('UPDATES_DB_COMMAND'); ?>"><?php echo $this->escape($terminal['command']); ?></textarea>
+                <button type="button" class="dw-btn" data-update-copy="update-command" data-copied="<?php echo $label('UPDATES_DB_COPIED'); ?>" data-copy-failed="<?php echo $label('UPDATES_DB_COPY_MANUAL'); ?>"><?php echo $label('UPDATES_DB_COPY'); ?></button>
+                <span data-update-copy-status role="status"></span>
+            <?php else : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_COMMAND_' . strtoupper($terminal['error'])); ?></p><?php endif; ?>
+        <?php endif; ?>
+        <?php if (empty($job['approved']) || $job['http']) : ?>
         <form method="post" action="<?php echo $url('run'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
             <input type="hidden" name="job" value="<?php echo $this->escape($job['id']); ?>">
@@ -31,14 +46,15 @@ echo $this->render('updates/summary.phtml');
             <p><label><input type="checkbox" name="confirm" value="1" required> <?php echo $label('UPDATES_DB_CONFIRM'); ?></label></p>
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($job['http'] ? 'UPDATES_DB_EXECUTE' : 'UPDATES_DB_APPROVE'); ?></button>
         </form>
-    <?php else : ?>
+        <?php endif; ?>
+    <?php elseif (!$s['blocked']) : ?>
         <p><?php echo $label('UPDATES_DB_PREPARE_NOTICE'); ?></p>
         <form method="post" action="<?php echo $url('prepare'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_DB_PREPARE'); ?></button>
         </form>
     <?php endif; ?>
-    <?php if ($s['maintenance']) : ?>
+    <?php if ($s['maintenance'] && !$s['blocked']) : ?>
         <form method="post" action="<?php echo $url('cancel'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
             <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CANCEL'); ?></button>
@@ -46,9 +62,10 @@ echo $this->render('updates/summary.phtml');
     <?php endif; ?>
 <?php endif; ?>
 <details><summary><?php echo $label('UPDATES_DB_DETAILS'); ?></summary>
+    <p><?php echo $label('UPDATES_DB_DIAGNOSTICS'); ?></p>
     <ul><?php foreach ($this->updateReport['issues'] as $issue) : ?><li><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul>
     <?php if ($job) : ?><p><?php echo $label('UPDATES_DB_NEXT'); ?> <code><?php echo $this->escape($job['plan']['pending'][0]); ?></code></p><p><code><?php echo $this->escape($job['id']); ?></code></p><?php endif; ?>
-    <?php if ($job && !$job['http']) : ?><pre style="white-space:pre-wrap;overflow-wrap:anywhere">php tools/update-hosting.php --config=… --environment=production --command=execute --request=<?php echo $this->escape($job['id']); ?></pre><?php endif; ?>
+    <?php if ($last) : ?><p><?php echo $label('UPDATES_DB_LAST'); ?> <code><?php echo $this->escape($last['id']); ?></code> · <code><?php echo $this->escape($last['plan']['pending'][0]); ?></code></p><?php endif; ?>
     <ul><?php foreach ($this->updateReport['migrations'] as $migration) : ?><li><code><?php echo $this->escape($migration['id']); ?></code> — <?php echo $label('UPDATES_STATUS_' . strtoupper($migration['status'])); ?> — <?php echo $label('UPDATES_CHECKSUM_' . strtoupper($migration['checksum'])); ?></li><?php endforeach; ?></ul>
 </details>
 </div>

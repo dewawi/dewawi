@@ -2896,8 +2896,8 @@ cursor: default;
 .dw-system-updates dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 16px; }
 .dw-system-updates dt { font-weight: 600; }
 .dw-system-updates dd { min-width: 0; margin: 0; }
-.dw-system-updates__migrations { list-style: none; padding: 0; }
-.dw-system-updates__migrations > li { padding-block: 12px; border-top: 1px solid var(--dw-color-border); }
+.dw-system-updates__migrations, .dw-system-updates__steps { list-style: none; padding: 0; }
+.dw-system-updates__migrations > li, .dw-system-updates__steps > li { padding-block: 12px; border-top: 1px solid var(--dw-color-border); }
 .dw-system-updates :focus-visible { outline: 2px solid var(--dw-color-primary); outline-offset: 3px; }
 @media (max-width: 600px) {
   .dw-system-updates dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -2950,3 +2950,5 @@ cursor: default;
 @media (max-width: 767px) {
   #internalTagDialog { left: 1rem; right: 1rem; top: 1rem; bottom: 1rem; width: auto; max-width: none; margin-left: 0 !important; padding: 1rem; }
 }
+
+.dw-system-updates .dw-update-command { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-block: 8px; font-family: monospace; resize: vertical; }

@@ -58,6 +58,16 @@ foreach ($cases as [$name, $user, $identity, $expected]) {
         }
     }
 }
+foreach ([0, 7] as $parent) {
+    foreach ([0, 7] as $modules) {
+        foreach ([0, 1] as $admin) {
+            Zend_Registry::set('User', array_replace($account, ['admin' => $admin, 'clientid' => 8]));
+            Zend_Registry::set('Client', ['id' => 8, 'parentid' => $parent, 'modules' => ['admin' => $modules]]);
+            $auth->getStorage()->write((object)['id' => 42]);
+            $check(DEEC_SystemOperator::allowed() === ($admin === 1), 'Parent-child context or tenant entitlement changed installation authority');
+        }
+    }
+}
 Zend_Registry::getInstance()->offsetUnset('User');
 $auth->getStorage()->write((object)['id' => 42]);
 $check(!DEEC_SystemOperator::allowed(), 'An authenticated identity without a current account was accepted');

@@ -30,6 +30,8 @@ $state = PHP_SAPI === 'cli' ? ($argv[1] ?? 'missing') : ($_GET['state'] ?? 'miss
 if (!is_string($state) || !isset($states[$state])) { http_response_code(404); exit; }
 $options = (new Zend_Config_Ini($root . '/configs/operator.ini', 'production'))->toArray();
 $databaseTest = ($options['systemUpdates']['mode'] ?? '') === 'database';
+if ($databaseTest && ($_GET['elapsed'] ?? '') === '6') $_SERVER['REQUEST_TIME_FLOAT'] = microtime(true) - 6;
+if ($databaseTest && isset($_GET['limit']) && in_array($_GET['limit'], ['10', '30'], true)) ini_set('max_execution_time', $_GET['limit']);
 $hostingTest = ($options['systemUpdates']['mode'] ?? 'shared') === 'shared'
     && (!empty($options['systemUpdates']['statePath']) || is_file($root . '/configs/update-storage.json') || getenv('DEWAWI_GOBD_REPORT_DIR'));
 $fixturePath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
