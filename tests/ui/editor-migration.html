@@ -44,9 +44,10 @@ $(async function(){
         change(tinymce.get('locked'),'<p>Rejected readonly</p>');change(tinymce.get('disabled'),'<p>Rejected disabled</p>');
         await pause(1100);check(fixtureCalls.length===0,'Locked fields attempted a write');
         editor.setContent('<p></p>');editor.focus();editor.selection.select(editor.getBody(),true);editor.selection.collapse(true);
+        editor.on('input',function(){if(window.fixtureTyping&&window.fixtureTypingDirty===undefined)window.fixtureTypingDirty=Dewawi.isDirty&&editor.isDirty()&&$('#auto-one').is('[data-autosave-unsaved]');});
         window.fixtureTyping=true;await new Promise(resolve=>{window.fixtureResume=resolve;});window.fixtureTyping=false;
         check(editor.getContent().includes('Typed editor input'),'WebDriver keyboard input reached editor');
-        check(Dewawi.isDirty&&editor.isDirty()&&$('#auto-one').is('[data-autosave-unsaved]'),'Input is dirty before confirmed persistence');
+        check(window.fixtureTypingDirty===true,'Input is dirty before confirmed persistence');
         await pause(1150);
         check(fixtureCalls.length===1&&fixtureStored.header.includes('Typed editor input'),'One debounced real input save');
         check(!editor.isDirty()&&!$('#auto-one').is('[data-autosave-unsaved]'),'Confirmed save clears editor dirty state');

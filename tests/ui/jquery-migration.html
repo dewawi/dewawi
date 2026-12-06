@@ -94,10 +94,10 @@ $(function(){
         setTimeout(async function(){
             if($.fn.formatCurrency)check($('#margin').asNumber({region:language})===7.25,'Input price/cost margin calculation');
             check(fixtureCalls.length===4,'Duplicate business requests');
-            if(window.tinymce){
+            if(window.DewawiEditor||window.tinymce){
                 try {
                     var until=Date.now()+10000;
-                    while(!(tinymce.get('fixture-editor')&&tinymce.get('fixture-editor').initialized)){
+                    while(!(window.tinymce&&tinymce.get('fixture-editor')&&tinymce.get('fixture-editor').initialized)){
                         if(Date.now()>until)throw Error('TinyMCE initialization timed out');
                         await new Promise(resolve=>setTimeout(resolve,25));
                     }
