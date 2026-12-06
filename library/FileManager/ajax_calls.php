@@ -630,12 +630,10 @@ if (isset($_GET['action'])) {
 					$ret = "<iframe src=\"https://docs.google.com/viewer?url=" . $url_file . "&embedded=true\" class=\"google-iframe\"></iframe>";
 				}
 			}else{
-				$data = stripslashes(htmlspecialchars(file_get_contents($selected_file)));
-				if(in_array($info['extension'],array('html','html'))){
-					$ret = '<script src="https://cdn.ckeditor.com/ckeditor5/12.1.0/classic/ckeditor.js"></script><textarea id="textfile_edit_area" style="width:100%;height:300px;">'.$data.'</textarea><script>setTimeout(function(){ ClassicEditor.create( document.querySelector( "#textfile_edit_area" )).catch( function(error){ console.error( error ); } );  }, 500);</script>';
-				}else{
-					$ret = '<textarea id="textfile_edit_area" style="width:100%;height:300px;">'.$data.'</textarea>';
-				}
+				$data = file_get_contents($selected_file);
+				// Complete HTML documents retain source editing; the Community editor handles fragments.
+				$editor = $info['extension'] === 'html' && !preg_match('~<!doctype|<(?:html|head|body)(?:\s|>)~i', $data);
+				$ret = '<textarea id="textfile_edit_area" data-autosave="false" data-save-success="'.htmlspecialchars(trans('File_Save_OK'), ENT_QUOTES, 'UTF-8').'" data-save-error="'.htmlspecialchars(trans('File_Save_Error'), ENT_QUOTES, 'UTF-8').'" data-save-pending="'.htmlspecialchars(trans('Newer changes have not been saved yet.'), ENT_QUOTES, 'UTF-8').'"'.($editor ? ' class="editor"' : '').' style="width:100%;height:300px;">'.htmlspecialchars($data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</textarea>';
 
 			}
 

@@ -210,6 +210,7 @@ with tempfile.TemporaryDirectory(prefix="dewawi-configuration-http-") as temp:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(original, target)
     (site / "js/filemanager.js").write_bytes((root / "js/filemanager.js").read_bytes())
+    (site / "js/editor.js").write_bytes((root / "js/editor.js").read_bytes())
     (site / "browser-test.html").write_text('''<!DOCTYPE html><html><body>
 <form id="fileupload" method="post" action="library/FileManager/upload.php"></form><form id="download" method="post" action="library/FileManager/force_download.php"></form>
 <form id="external" method="post" action="https://example.invalid/upload.php"></form><form id="otherapp" method="post" action="elsewhere/upload.php"></form><pre id="result">WAIT</pre>

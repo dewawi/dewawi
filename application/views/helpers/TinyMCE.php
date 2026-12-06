@@ -2,12 +2,12 @@
 
 class Zend_View_Helper_TinyMCE extends Zend_View_Helper_Abstract
 {
-	public function TinyMCE()
+	public function TinyMCE($locale = null)
 	{
 		$root = dirname(__DIR__, 3);
 		$base = $this->view->baseUrl() . '/library/TinyMCE';
 		$version = substr(hash_file('sha256', $root . '/library/TinyMCE/tinymce.min.js'), 0, 12);
-		$language = substr((string)Zend_Registry::get('Zend_Locale'), 0, 2) === 'de' ? 'de' : 'en';
+		$language = substr((string)($locale ?? Zend_Registry::get('Zend_Locale')), 0, 2) === 'de' ? 'de' : 'en';
 		$config = [
 			'url' => $base . '/tinymce.min.js?v=' . $version,
 			'sourceUrl' => $base . '/source.html',

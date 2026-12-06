@@ -116,6 +116,7 @@ return array(
     'File_Open_Edit_Not_Allowed' => 'Sie sind nicht berechtigt diese Datei zu %.', // %s = open or edit
     'Edit' => 'Bearbeiten',
     'Edit_File' => "Dateiinhalt bearbeiten",
+    'Newer changes have not been saved yet.' => 'Neuere Änderungen sind noch nicht gespeichert.',
     'File_Save_OK' => "Datei erfolgreich gespeichert.",
     'File_Save_Error' => "Beim Speichern der Datei ist ein Fehler aufgetreten.",
     'New_File' => 'Neue Datei',

@@ -14,6 +14,16 @@ The client allowlist remains the previous paragraphs/headings, strong/emphasis, 
 
 Server filtering remains schema-specific. `DEEC_Filter` HTML fields pass through the existing tag/attribute/style/URL sanitization, including managed-media-only rules where configured. Other document header/footer and email fields have existing string/send contracts; the editor does not turn them into a newly generalized HTML schema. Public CMS/shop rendering has additional existing content rules. PDF and email use their existing renderers and attachment/media access checks. No server allowlist or publication/tenant gate is broadened. Historical stored HTML and archived PDFs are not rewritten.
 
+## File and media managers
+
+Both managers configure the same helper in their own frame/popup and load the core only when an actual fragment field opens. Writable `.html` fragments use TinyMCE; complete HTML documents detected by doctype/html/head/body retain raw source editing so their document structure is not stripped. Other text formats retain their existing raw editor and extension restrictions. No upload/edit type is enabled by this migration. The PHP response escapes file bytes without the previous unintended `stripslashes` conversion.
+
+This remains explicit, authorized raw-file editing inside the existing scoped manager directories. It does not route file content through `DEEC_Form` or acquire its HTML sanitization contract. Existing server authentication, current user/tenant/owner context, role checks, writable state, path/symlink/archive protections, extension/configuration limits and POST/CSRF checks remain authoritative. No arbitrary file paths or public HTML publication rules are enabled.
+
+The existing minified callbacks now delegate to `js/filemanager.js`; the patch manifest records exact replacements and hashes. The adapter reads the actual TinyMCE instance using the save-content contract. It suppresses duplicate requests, keeps the modal/content/cache dirty on HTTP or legacy HTTP-200 write errors, and closes only after the existing translated success response confirms the submitted snapshot. A newer edit made while a request is pending remains open and explicitly marked unsaved. There is no automatic retry. Complete document and plain-text bytes survive an untouched explicit save.
+
+Bootstrap focus handling is bypassed only for the active manager editor's TinyMCE auxiliary dialog. Errors and newer-pending status appear inside the existing modal, avoiding unsupported nested Bootstrap dialogs. Success feedback opens after the editor modal and its iframe have been cleaned up.
+
 ## License and local sources
 
 TinyMCE 8.11.1 is used under GPL-2.0-or-later, choosing GPLv3 for combination with DEWAWI GPL-3.0-or-later. DOMPurify 3.5.0 permits Apache-2.0 or MPL-2.0; the GPLv3-compatible Apache option is used. The official German Community translation accompanies this Community release; English is built into TinyMCE. No commercial/premium language package is used. Upstream copyright and license notices remain intact.

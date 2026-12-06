@@ -27,6 +27,38 @@
 			xhr.setRequestHeader('X-CSRF-Token', token);
 		}
 	});
+	// Keep TinyMCE auxiliary dialogs outside the legacy modal's focus trap.
+	$(document).on('focusin.dw-manager-editor', function (event) {
+		if ($('#textfile_edit_area').length && $(event.target).closest('.tox-tinymce-aux').length) event.stopImmediatePropagation();
+	});
+	window.dewawiSaveTextFile = function (path) {
+		var $field = $('#textfile_edit_area');
+		if ($field.data('dw-saving')) return false;
+		var editor = window.tinymce && tinymce.get('textfile_edit_area');
+		function value() { return editor ? editor.getContent({save: true}) : $field.val(); }
+		var content = value();
+		var $modal = $field.closest('.modal');
+		$modal.find('[data-file-save-status]').remove();
+		function status(message) { $('<div>', {'class': 'alert', role: 'alert', 'data-file-save-status': true}).text(message).prependTo($modal.find('.modal-body')); }
+		$field.data('dw-saving', true).attr({'aria-busy': 'true', 'data-autosave-unsaved': 'true'});
+		$.ajax({type: 'POST', url: 'execute.php?action=save_text_file', data: {path: path, new_content: content}}).done(function (message) {
+			if (!document.documentElement.contains($field[0])) return;
+			if (message === $field.attr('data-save-success')) {
+				if (editor) contentCache[editor.id] = content;
+				if (value() === content) {
+					$field.removeAttr('data-autosave-unsaved');
+					if (editor) editor.setDirty(false);
+					$modal.one('hidden', function () { setTimeout(function () { bootbox.alert(message); }, 0); }).modal('hide');
+					return;
+				}
+				message = $field.attr('data-save-pending');
+			}
+			status(message || $field.attr('data-save-error'));
+		}).fail(function () {
+			if (document.documentElement.contains($field[0])) status($field.attr('data-save-error'));
+		}).always(function () { $field.removeData('dw-saving').removeAttr('aria-busy'); });
+		return false;
+	};
 	$(function () {
 		$('form').each(function () { prepareForm(this); });
 		$(document).on('submit', 'form', function () { prepareForm(this); });

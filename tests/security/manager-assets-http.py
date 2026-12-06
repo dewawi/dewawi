@@ -85,7 +85,7 @@ def main():
                 site = work/('root' if not prefix else 'nested')
                 app = site/prefix.lstrip('/')
                 app.mkdir(parents=True)
-                for name in ['FileManager', 'MediaManager', 'ManagerAssets']:
+                for name in ['FileManager', 'MediaManager', 'ManagerAssets', 'TinyMCE']:
                     shutil.copytree(ROOT/'library'/name, app/'library'/name)
                 (app/'library/jQuery').mkdir()
                 for core in (ROOT/'library/jQuery').glob('jquery-[0-9]*.min.js'):
@@ -105,6 +105,7 @@ def main():
                     dialog.write_text(markup)
                 (app/'js').mkdir()
                 shutil.copyfile(ROOT/'js/filemanager.js', app/'js/filemanager.js')
+                shutil.copyfile(ROOT/'js/editor.js', app/'js/editor.js')
                 shutil.copyfile(ROOT/'js/global.js', app/'js/global.js')
                 shutil.copyfile(ROOT/'library/jQuery/jquery.autosize.min.js', app/'library/jQuery/jquery.autosize.min.js')
                 (app/'library/jQuery/datepicker').mkdir(exist_ok=True)

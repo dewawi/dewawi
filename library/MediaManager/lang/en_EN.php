@@ -116,6 +116,7 @@ return array(
     'File_Open_Edit_Not_Allowed' => 'You are not allowed to %s this file.', // %s = open or edit
     'Edit' => 'Edit',
     'Edit_File' => "Edit file's content",
+    'Newer changes have not been saved yet.' => 'Newer changes have not been saved yet.',
     'File_Save_OK' => "File successfully saved.",
     'File_Save_Error' => "There was an error while saving the file.",
     'New_File' => 'New File',

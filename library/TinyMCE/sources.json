@@ -113,7 +113,7 @@
   "selection": "Only active community lists/link/code, silver, dom model, default icons and oxide/default CSS. English is built into the core; German is the official Community language file. No premium or commercial-license addon. Vendor bytes unmodified.",
   "integration": {
     "archive": "library/TinyMCE/source/dewawi-editor-integration.tar.gz",
-    "sha256": "606cee1118952b258dce27005caad2946a3688498acbadd087fd28b69869ac93",
+    "sha256": "a5c8ac171039e816775260df994295c59bb8af79517cb20e60274acd698d3287",
     "files": [
       {
         "file": "LICENSE.txt",
@@ -121,7 +121,7 @@
       },
       {
         "file": "application/views/helpers/TinyMCE.php",
-        "sha256": "e886ef0080c6e2da4039a4abea6b7eae552f5feb737992c4b26ea61dbf75514d"
+        "sha256": "ffa1d1836b212f952dc9c016b2272a18fcb978898c6951cab7f63b34247a4f22"
       },
       {
         "file": "js/editor.js",
@@ -129,11 +129,55 @@
       },
       {
         "file": "docs/editor-html-contract.md",
-        "sha256": "2d7432b4570c2e09e4cd71d1dcf0d74977af8d9849c1486f277bf4362f18d72e"
+        "sha256": "7f89a3115d191f7cea32edfec22c1762631447f264a77bdf2e3c0598b35dc7b1"
       },
       {
         "file": "tools/editor-sources.py",
-        "sha256": "88387f3124eaab0b77a87b40cc30afe54d29aaa3937bbee9121fed77883e1bc3"
+        "sha256": "d2a0ccb74849a22534458e0ed6a3e9077ff0284ce00fc77e5834058ddb359fc6"
+      },
+      {
+        "file": "application/controllers/MediaController.php",
+        "sha256": "2b08bb9e1f25a1bf17f70cd5a7b06987216680f1b7ecb7fd61303ce7f4032193"
+      },
+      {
+        "file": "js/filemanager.js",
+        "sha256": "1ad63043609c79022b270f14220fb05bd8004e4cecc8e905955664e59f767d69"
+      },
+      {
+        "file": "library/FileManager/ajax_calls.php",
+        "sha256": "8ad54a839c86015ec3b5b8c839e5b8a407078259fce87005042062d501f79cc9"
+      },
+      {
+        "file": "library/MediaManager/ajax_calls.php",
+        "sha256": "8ad54a839c86015ec3b5b8c839e5b8a407078259fce87005042062d501f79cc9"
+      },
+      {
+        "file": "library/FileManager/js/include.js",
+        "sha256": "fa466cbf49710a9c86e6d73dd05642c0a64b3a78b33c79849e0af526c54000b2"
+      },
+      {
+        "file": "library/MediaManager/js/include.js",
+        "sha256": "fa466cbf49710a9c86e6d73dd05642c0a64b3a78b33c79849e0af526c54000b2"
+      },
+      {
+        "file": "library/FileManager/lang/de.php",
+        "sha256": "02aa5ef20775f53b25df7ae73974d35d8bdf6da621530c92f2dd9d2bc468e88e"
+      },
+      {
+        "file": "library/FileManager/lang/en_EN.php",
+        "sha256": "8eebce7c93a3078710524efe543949210712d5c85ca8c791fb35067988638714"
+      },
+      {
+        "file": "library/MediaManager/lang/de.php",
+        "sha256": "02aa5ef20775f53b25df7ae73974d35d8bdf6da621530c92f2dd9d2bc468e88e"
+      },
+      {
+        "file": "library/MediaManager/lang/en_EN.php",
+        "sha256": "8eebce7c93a3078710524efe543949210712d5c85ca8c791fb35067988638714"
+      },
+      {
+        "file": "library/ManagerAssets/compatibility-patches.json",
+        "sha256": "d137f8d71ad4fa7fb297a2b8931339a3f325e03b936b9937a229fbf74b700a51"
       }
     ],
     "command": "python3 tools/editor-sources.py"

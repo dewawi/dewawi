@@ -418,6 +418,34 @@
         }
       ],
       "also_applies_to": "library/MediaManager/js/plugins.js"
+    },
+    {
+      "file": "library/FileManager/js/include.js",
+      "phase": "4b",
+      "before_sha256": "f5d081246c62b62dbd065760740d0c4eb6e8505aaec05e082193b137de759e63",
+      "after_sha256": "fa466cbf49710a9c86e6d73dd05642c0a64b3a78b33c79849e0af526c54000b2",
+      "changes": [
+        {
+          "before": "var e=jQuery(\"#textfile_edit_area\").val();window.editor&&\"function\"==typeof window.editor.getData&&(e=window.editor.getData()),y.ajax({type:\"POST\",url:\"execute.php?action=save_text_file\",data:{path:t,new_content:e}}).done(function(e){\"\"!=e&&bootbox.alert(e)})",
+          "after": "return window.dewawiSaveTextFile(t)",
+          "occurrences": 1
+        }
+      ]
+    },
+    {
+      "file": "library/MediaManager/js/include.js",
+      "phase": "4b",
+      "before_sha256": "f5d081246c62b62dbd065760740d0c4eb6e8505aaec05e082193b137de759e63",
+      "after_sha256": "fa466cbf49710a9c86e6d73dd05642c0a64b3a78b33c79849e0af526c54000b2",
+      "changes": [
+        {
+          "before": "var e=jQuery(\"#textfile_edit_area\").val();window.editor&&\"function\"==typeof window.editor.getData&&(e=window.editor.getData()),y.ajax({type:\"POST\",url:\"execute.php?action=save_text_file\",data:{path:t,new_content:e}}).done(function(e){\"\"!=e&&bootbox.alert(e)})",
+          "after": "return window.dewawiSaveTextFile(t)",
+          "occurrences": 1
+        }
+      ],
+      "baseline_commit": "b826c130a256dd4c6f04ddf234dae5fdc91204f8"
     }
-  ]
+  ],
+  "editor_migration": "Phase 4B: delegate explicit text/HTML saves to the existing shared manager adapter, retaining the modal and unsaved content until confirmed success. Earlier jQuery patch records remain unchanged. A per-record baseline_commit overrides the original baseline for the already synchronized MediaManager copy."
 }

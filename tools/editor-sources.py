@@ -11,7 +11,7 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--check', action='store_true')
 args = parser.parse_args()
-paths = ['LICENSE.txt', 'application/views/helpers/TinyMCE.php', 'js/editor.js', 'docs/editor-html-contract.md', 'tools/editor-sources.py']
+paths = ['LICENSE.txt', 'application/views/helpers/TinyMCE.php', 'js/editor.js', 'docs/editor-html-contract.md', 'tools/editor-sources.py', 'application/controllers/MediaController.php', 'js/filemanager.js', 'library/FileManager/ajax_calls.php', 'library/MediaManager/ajax_calls.php', 'library/FileManager/js/include.js', 'library/MediaManager/js/include.js', 'library/FileManager/lang/de.php', 'library/FileManager/lang/en_EN.php', 'library/MediaManager/lang/de.php', 'library/MediaManager/lang/en_EN.php', 'library/ManagerAssets/compatibility-patches.json']
 output = io.BytesIO()
 records = []
 with gzip.GzipFile(filename='', fileobj=output, mode='wb', mtime=0) as compressed:
