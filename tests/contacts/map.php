@@ -78,7 +78,8 @@ do {
 } while ($cursor !== null);
 check(count($ids) === 119 && count(array_unique($ids)) === 119, 'Co-located contacts cannot all be paged independently');
 check($db->fetchAll('SELECT * FROM address ORDER BY id') === $before, 'Map reads modified address/geocoding data');
-foreach ([['role' => 'fachpartner'], ['catid' => '99'], ['catid' => '999999'], ['tagid' => '99'], ['country' => 'XX'], ['keyword' => []], ['role' => []], ['keyword' => str_repeat('a', 201)], ['keyword' => "\xFF"]] as $invalid) rejects(fn() => $model->summary(array_replace($filters, $invalid), $options));
+check($model->summary(array_replace($filters, ['tagid' => '99']), $options)['total']===0, 'Unavailable tag filter became an unfiltered map');
+foreach ([['role' => 'fachpartner'], ['catid' => '99'], ['catid' => '999999'], ['tagid' => 'bad'], ['country' => 'XX'], ['keyword' => []], ['role' => []], ['keyword' => str_repeat('a', 201)], ['keyword' => "\xFF"]] as $invalid) rejects(fn() => $model->summary(array_replace($filters, $invalid), $options));
 foreach ([['north' => 91], ['south' => 70, 'north' => 60], ['west' => 181], ['east' => []], ['north' => 'NaN'], ['zoom' => -1], ['zoom' => 20], ['zoom' => []]] as $invalid) rejects(fn() => $model->markers($filters, $options, array_replace($world, $invalid)));
 rejects(fn() => $model->contacts($filters, $options, $world + ['after' => '1 OR 1=1']));
 check($model->summary($filters + ['clientid' => 3], $options)['total'] === 245, 'Submitted tenant override was used');

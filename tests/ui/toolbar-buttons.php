@@ -22,8 +22,10 @@ class ToolbarCatalogAdapterFixture extends ClientSwitchFixtureAdapter
 				check(!$bind, 'Unexpected catalog binds');
 				$where = implode(' ', $sql->getPart(Zend_Db_Select::WHERE));
 				foreach (['clientid', 'module', 'controller', 'shopid', 'deleted'] as $field) check(str_contains($where, $field . ' = '), 'Catalog scope missing: ' . $field);
-				return new class {
-					public function fetchAll($mode) { return [['id' => 1, 'title' => 'Fixture tag']]; }
+				$module = str_contains($where, "module = 'contacts'") ? 'contacts' : 'items';
+				return new class($module) {
+					public function __construct(private string $module) {}
+					public function fetchAll($mode) { return [['id' => 1, 'title' => 'Fixture tag', 'module' => $this->module, 'controller' => Application_Model_DbTable_Tag::internalController($this->module)]]; }
 				};
 			}
 		}

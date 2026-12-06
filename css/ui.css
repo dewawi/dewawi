@@ -2929,3 +2929,24 @@ cursor: default;
 .dw-tag-filter li a { display: block; padding: .3rem 0; overflow-wrap: anywhere; }
 .dw-tag-filter [aria-current="true"] { font-weight: 700; }
 .dw-tag-filter__active { overflow-wrap: anywhere; }
+
+/* Internal tag management uses the shared table, buttons and modal. */
+.dw-tag-admin nav, .dw-tag-admin__actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.dw-tag-admin nav [aria-current="page"] { font-weight: 700; }
+.dw-tag-admin [data-tag-admin-filter] { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.dw-tag-admin [data-tag-admin-filter] label { min-width: 0; max-width: 100%; }
+.dw-tag-admin [data-tag-admin-filter] input, .dw-tag-admin [data-tag-admin-filter] select { display: block; max-width: 100%; }
+.dw-tag-admin .dw-col-title { overflow-wrap: anywhere; }
+.dw-tag-admin .dw-col-actions { min-width: 12rem; }
+.dw-tag-admin .dw-col-actions .dw-btn { margin: .2rem; }
+.dw-tag-admin__row-actions { display: flex; flex-wrap: wrap; }
+.dw-tag-admin .dw-table .dw-col-actions { width: 12rem; }
+.dw-tag-admin .dw-col-actions .dw-btn { width: auto; max-width: none; }
+.dw-tag-admin [hidden], #internalTagDialog [hidden] { display: none !important; }
+#internalTagDialog { width: min(42rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; box-sizing: border-box; overflow-wrap: anywhere; }
+#internalTagDialog select, #internalTagDialog input { max-width: 100%; box-sizing: border-box; }
+#internalTagDialog dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; border-bottom: 1px solid #ddd; padding-block: .3rem; }
+#internalTagDialog dd { font-weight: 700; margin: 0; }
+@media (max-width: 767px) {
+  #internalTagDialog { left: 1rem; right: 1rem; top: 1rem; bottom: 1rem; width: auto; max-width: none; margin-left: 0 !important; padding: 1rem; }
+}

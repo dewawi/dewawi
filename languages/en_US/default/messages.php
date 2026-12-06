@@ -166,4 +166,8 @@
 	'MESSAGES_TAG_CONFIRM_REQUIRED' => 'Select an existing tag or explicitly confirm creating a new one.',
 	'MESSAGES_TAG_PARENT_INVALID' => 'The record is unavailable or you do not have permission for this action.',
 	'MESSAGES_TAG_ADMIN_RESERVED' => 'Internal tags cannot be changed here. Central administration will be provided separately.',
+	'MESSAGES_TAG_INTEGRITY' => 'This operation involves foreign tenant or context references. Have this integrity conflict checked separately. Nothing was changed.',
+	'MESSAGES_TAG_RENAME_CONFLICT' => 'Another active tag already has this name. To replace it, use the separate Merge action.',
+	'MESSAGES_TAG_NOT_UNUSED' => 'At least one tag still has active references. Check its usage or choose another operation with preview.',
+	'MESSAGES_TAG_PREVIEW_STALE' => 'The preview expired or the affected data changed. Request a new preview and confirm again.',
 );

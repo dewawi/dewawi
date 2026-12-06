@@ -142,6 +142,7 @@ class Contacts_ContactController extends DEEC_Controller_Action
 		$toolbar->setElementData('catid', ['label' => 'CONTACTS_CATEGORY']);
 		$this->view->mapToolbar = $toolbar;
 		$this->view->mapFilters = $params;
+		$this->view->unavailableTagId = !empty($params['tagid']) && !isset($options['tagid'][$params['tagid']]) ? (int)$params['tagid'] : 0;
 		return [$params, $options];
 	}
 

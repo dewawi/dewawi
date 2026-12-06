@@ -373,6 +373,9 @@ class Zend_View_Helper_Toolbar extends Zend_View_Helper_Abstract
 		}
 
 		$optionSet = $this->getOptionSet($name, $options);
+		if ($name === 'tagid' && is_scalar($value) && (string)$value !== '' && (string)$value !== '0' && !array_key_exists((string)$value, $optionSet)) {
+			return $this->view->translate('TAGS_UNAVAILABLE') . ' #' . $value;
+		}
 
 		if (is_array($value)) {
 			$labels = [];

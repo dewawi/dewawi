@@ -10,6 +10,7 @@ foreach (['LOADING', 'ERROR', 'EMPTY', 'NO_POSITIONS', 'MORE', 'OPEN', 'ZOOM', '
 	data-url="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => 'mapdata'], null, true)); ?>"
 	data-messages="<?php echo $this->escape(json_encode($messages)); ?>">
 	<div class="dw-contact-map__navigation">
+		<?php if ($this->unavailableTagId): ?><p data-map-unavailable-tag><?php echo $this->escape($this->translate('TAGS_UNAVAILABLE').' #'.$this->unavailableTagId); ?> <a href="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => 'map'], null, true).'?'.http_build_query(array_replace($this->mapFilters, ['tagid' => 0]))); ?>"><?php echo $this->translate('TOOLBAR_RESET'); ?></a></p><?php endif; ?>
 		<a class="dw-btn dw-btn--action" data-contact-map-list data-url="<?php echo $this->escape($listUrl); ?>" href="<?php echo $this->escape($listUrl.'?'.http_build_query($this->mapFilters)); ?>"><?php echo $this->translate('CONTACTS_MAP_LIST'); ?></a>
 		<button type="button" class="dw-btn dw-btn--action" data-contact-map-fit><?php echo $this->translate('CONTACTS_MAP_FIT'); ?></button>
 	</div>

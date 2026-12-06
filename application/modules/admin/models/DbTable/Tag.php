@@ -24,6 +24,13 @@ class Admin_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 		return parent::create($data);
 	}
 
+	public function updateById(int $id, array $data): void
+	{
+		$row = $this->getById($id);
+		if ($row && Application_Model_DbTable_Tag::isInternal(array_replace($row, $data))) throw new DomainException('MESSAGES_TAG_ADMIN_RESERVED');
+		parent::updateById($id, $data);
+	}
+
 	public function init()
 	{
 		$this->_date = date('Y-m-d H:i:s');
@@ -43,7 +50,7 @@ class Admin_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 
 	public function getTags($type, $parentid = null, $shopid = null)
 	{
-		$where = array();
+		$where = $this->getAccessWhere();
 		if($parentid !== null) {
 			//$where[] = $this->getAdapter()->quoteInto('parentid = ?', $parentid);
 		}

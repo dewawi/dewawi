@@ -1624,6 +1624,10 @@ class DEEC_Form
 			}
 
 			$opts = '';
+			if (($el['name'] ?? '') === 'tagid' && explode(':', (string)($el['source'] ?? ''))[0] === 'tag'
+				&& is_scalar($val) && (string)$val !== '' && (string)$val !== '0' && !array_key_exists((string)$val, (array)($el['options'] ?? []))) {
+				$opts .= '<option value="'.htmlspecialchars((string)$val).'" selected>'.htmlspecialchars($this->translate('TAGS_UNAVAILABLE').' #'.$val).'</option>';
+			}
 			foreach ((array)($el['options'] ?? []) as $optValue => $optLabel) {
 				// allow list-style options: ["A","B"] -> values 0/1; or associative
 				$ov = (string)$optValue;
@@ -1800,6 +1804,7 @@ class DEEC_Form
 			$html .= '</span>';
 		}
 		$html .= '</div>';
+		if (Application_Model_DbTable_Tag::canManage($module)) $html .= '<p><a href="'.$e(Zend_Controller_Front::getInstance()->getBaseUrl().'/admin/internaltag/index?catalog='.$module).'">'.$e($this->translate('TAGS_MANAGE')).'</a></p>';
 		if ($add) {
 			$html .= '<div class="dw-tag-picker__search"><label for="'.$listId.'-input">'.$e($this->translate('TAGS_SEARCH_CREATE')).'</label>'
 				.'<div class="dw-tag-picker__input"><input id="'.$listId.'-input" type="search" data-tag-search autocomplete="off"'

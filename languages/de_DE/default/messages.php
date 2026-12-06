@@ -166,4 +166,8 @@
 	'MESSAGES_TAG_CONFIRM_REQUIRED' => 'Bitte einen bestehenden Tag auswählen oder die Neuerstellung ausdrücklich bestätigen.',
 	'MESSAGES_TAG_PARENT_INVALID' => 'Der Datensatz ist nicht verfügbar oder Sie haben keine Berechtigung für diese Aktion.',
 	'MESSAGES_TAG_ADMIN_RESERVED' => 'Interne Tags können hier nicht verändert werden. Die zentrale Verwaltung folgt separat.',
+	'MESSAGES_TAG_INTEGRITY' => 'Die Operation betrifft mandanten- oder kontextfremde Referenzen. Bitte den Integritätskonflikt separat prüfen lassen. Es wurde nichts geändert.',
+	'MESSAGES_TAG_RENAME_CONFLICT' => 'Ein anderer aktiver Tag hat bereits diesen Namen. Zum Ersetzen bitte die separate Aktion Zusammenführen verwenden.',
+	'MESSAGES_TAG_NOT_UNUSED' => 'Mindestens ein Tag hat noch aktive Referenzen. Bitte die Verwendung prüfen oder eine andere Operation mit Vorschau wählen.',
+	'MESSAGES_TAG_PREVIEW_STALE' => 'Die Vorschau ist abgelaufen oder der betroffene Bestand hat sich geändert. Bitte eine neue Vorschau anzeigen und erneut bestätigen.',
 );

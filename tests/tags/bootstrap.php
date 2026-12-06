@@ -27,7 +27,7 @@ $view = new Zend_View();
 $view->addHelperPath($root.'/application/views/helpers', 'Zend_View_Helper_');
 Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->setView($view);
 $translate = new DEEC_Translate('de_DE');
-foreach (['default','contacts','items'] as $module) $translate->loadDir($module, $root.'/languages/de_DE/'.$module);
+foreach (['default','contacts','items','admin'] as $module) $translate->loadDir($module, $root.'/languages/de_DE/'.$module);
 Zend_Registry::set('DEEC_Translate', $translate);
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 Zend_Registry::set('Config', ['timezone' => 'Europe/Berlin']);

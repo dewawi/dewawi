@@ -18,6 +18,7 @@ class Zend_View_Helper_AdminMenu extends Zend_View_Helper_Abstract
 		</ul>
 		<h4><?php echo $this->view->translate('ADMIN_ITEMS'); ?></h4>
 		<ul>
+			<?php if (Application_Model_DbTable_Tag::canManage('items')): ?><li><a href="<?php echo $this->view->escape($this->view->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => 'items'], null, true)); ?>"><?php echo $this->view->translate('TAGS_MANAGE'); ?></a></li><?php endif; ?>
 			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'category', 'action'=>'index', 'type'=>'item', 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_CATEGORIES'); ?></a></li>
 			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'taxrate', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_TAX_RATES'); ?></a></li>
 			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'uom', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_UOMS'); ?></a></li>
@@ -26,6 +27,7 @@ class Zend_View_Helper_AdminMenu extends Zend_View_Helper_Abstract
 		</ul>
 		<h4><?php echo $this->view->translate('ADMIN_CONTACTS'); ?></h4>
 		<ul>
+			<?php if (Application_Model_DbTable_Tag::canManage('contacts')): ?><li><a href="<?php echo $this->view->escape($this->view->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => 'contacts'], null, true)); ?>"><?php echo $this->view->translate('TAGS_MANAGE'); ?></a></li><?php endif; ?>
 			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'category', 'action'=>'index', 'type'=>'contact', 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_CATEGORIES'); ?></a></li>
 		</ul>
 		<h4><?php echo $this->view->translate('ADMIN_PAYMENT'); ?></h4>

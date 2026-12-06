@@ -15,6 +15,7 @@ import re
 ROOT = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory(prefix='dewawi-tags-') as name:
     work = Path(name)
+    (work/'cache').mkdir()
     server = None
     try:
         subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+name+'/data', '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -134,6 +135,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-tags-') as name:
                 assert sql('SELECT COUNT(*) FROM tagentity')==before
                 print('PASS: actual tag HTTP ACL, CSRF, tenant/parent boundaries, confirmed creation, legacy rejection, shared read/assign and bulk contract')
                 subprocess.run(['python3','-B',str(ROOT/'tests/tags/browser.py'),address],check=True,env=env)
+                subprocess.run(['php',str(ROOT/'tests/tags/management.php')],check=True,env=env)
+                subprocess.run(['python3','-B',str(ROOT/'tests/tags/management.py'),address],check=True,env=env)
             except Exception:
                 print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if 'Accepted' not in line and 'Closing' not in line)[-6000:])
                 raise

@@ -1,0 +1,38 @@
+<?php $this->title = $this->translate('TAGADMIN_TITLE'); $this->headTitle($this->title); echo $this->Messages(); ?>
+<section class="dw-tag-admin" data-tag-admin data-catalog="<?php echo $this->escape($this->catalog); ?>" data-error="<?php echo $this->escape($this->translate('MESSAGES_REQUEST_FAILED')); ?>" data-select="<?php echo $this->escape($this->translate('TAGADMIN_SELECT')); ?>">
+	<h2><?php echo $this->escape($this->title); ?></h2>
+	<nav aria-label="<?php echo $this->escape($this->title); ?>">
+	<?php foreach (['contacts' => 'CONTACTS', 'items' => 'ITEMS'] as $catalog => $label): if (!Application_Model_DbTable_Tag::canManage($catalog)) continue; ?>
+		<a href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => $catalog], null, true)); ?>"<?php if ($catalog === $this->catalog) echo ' aria-current="page"'; ?>><?php echo $this->translate($label); ?></a>
+	<?php endforeach; ?>
+	</nav>
+	<p><?php echo $this->translate('TAGADMIN_SCOPE'); ?></p>
+	<?php if ($this->mergedTag): ?><p><a data-tag-admin-merged href="<?php echo $this->escape($this->url(['module' => $this->catalog, 'controller' => Application_Model_DbTable_Tag::internalController($this->catalog), 'action' => 'index', 'tagid' => (int)$this->mergedTag['id']], null, true)); ?>"><?php echo $this->escape($this->translate('TAGADMIN_OPEN_TARGET') . ': ' . $this->mergedTag['title'] . ' #' . $this->mergedTag['id']); ?></a></p><?php endif; ?>
+	<p><?php foreach ($this->counts as $key => $count): ?> <span><?php echo $this->translate('TAGADMIN_' . strtoupper($key)); ?>: <strong><?php echo (int)$count; ?></strong></span><?php endforeach; ?></p>
+	<p><?php echo $this->translate('TAGADMIN_REFERENCE_NOTICE'); ?></p>
+	<form method="get" data-autosave="false" data-tag-admin-filter data-pagination-change="reloadInternalTags">
+		<input type="hidden" name="catalog" value="<?php echo $this->escape($this->catalog); ?>">
+		<label><?php echo $this->translate('TAGS_SEARCH'); ?><input class="dw-input" name="q" value="<?php echo $this->escape($this->query); ?>"></label>
+		<label><?php echo $this->translate('TAGADMIN_USAGE'); ?><select name="usage" class="dw-select"><?php foreach (['all', 'used', 'unused'] as $value): ?><option value="<?php echo $value; ?>"<?php if ($value === $this->usage) echo ' selected'; ?>><?php echo $this->translate('TAGADMIN_' . strtoupper($value)); ?></option><?php endforeach; ?></select></label>
+		<label><?php echo $this->translate('TAGADMIN_ORDER'); ?><select name="order" class="dw-select"><?php foreach (['title' => 'ADMIN_TITLE', 'uses' => 'TAGADMIN_USES', 'created' => 'TOOLBAR_CREATED', 'modified' => 'TOOLBAR_MODIFIED'] as $value => $label): ?><option value="<?php echo $value; ?>"<?php if ($value === $this->order) echo ' selected'; ?>><?php echo $this->translate($label); ?></option><?php endforeach; ?></select></label>
+		<label><?php echo $this->translate('TOOLBAR_SORT'); ?><select name="sort" class="dw-select"><?php foreach (['ASC' => 'TOOLBAR_ASC', 'DESC' => 'TOOLBAR_DESC'] as $value => $label): ?><option value="<?php echo $value; ?>"<?php if ($value === $this->sort) echo ' selected'; ?>><?php echo $this->translate($label); ?></option><?php endforeach; ?></select></label>
+		<button type="submit" class="dw-btn"><?php echo $this->translate('TAGADMIN_FILTER'); ?></button>
+		<?php echo $this->Pagination(); ?>
+	</form>
+	<div class="dw-tag-admin__actions"><?php foreach (['create', 'rename', 'merge', 'clear', 'delete', 'deleteunused'] as $operation) echo $this->controls->renderElement('tag-' . $operation); ?></div>
+	<?php echo $this->tagList->render(); ?>
+	<div id="internalTagDialog" class="popup_block" data-autosave="false">
+		<h3 data-tag-admin-heading></h3>
+		<p data-tag-admin-selection></p>
+		<div data-tag-admin-fields>
+			<div data-tag-admin-name><?php echo $this->controls->renderElement('title'); ?></div>
+			<label data-tag-admin-target><?php echo $this->translate('TAGADMIN_TARGET'); ?><select class="dw-select" name="targetid"><option value="0"><?php echo $this->translate('ADMIN_SELECT'); ?></option><?php foreach ($this->tagChoices as $tag): ?><option value="<?php echo (int)$tag['id']; ?>"><?php echo $this->escape((string)$tag['title'] . ' #' . $tag['id']); ?></option><?php endforeach; ?></select></label>
+		</div>
+		<div data-tag-admin-preview hidden>
+			<p data-tag-admin-impact></p><div data-tag-admin-names></div>
+			<dl><?php foreach (['affected', 'active_rows', 'invalid_rows', 'duplicates', 'target_active_rows', 'target_invalid_rows', 'existing_target', 'new_target', 'redundant', 'final_uses', 'deleted_definitions'] as $key): ?><div data-tag-admin-metric="<?php echo $key; ?>"><dt><?php echo $this->translate('TAGADMIN_' . strtoupper($key)); ?></dt><dd></dd></div><?php endforeach; ?></dl>
+		</div>
+		<div class="dw-tag-admin__actions"><?php echo $this->controls->renderElement('tag-preview'); echo $this->controls->renderElementWithAttribs('tag-confirm', ['hidden' => true]); echo $this->controls->renderElement('tag-cancel'); ?></div>
+	</div>
+	<?php foreach (['create', 'rename', 'merge', 'clear', 'delete', 'deleteunused'] as $operation): ?><p data-tag-admin-notice="<?php echo $operation; ?>" hidden><?php echo $this->escape($this->translate('TAGADMIN_NOTICE_' . strtoupper($operation))); ?></p><?php endforeach; ?>
+</section>

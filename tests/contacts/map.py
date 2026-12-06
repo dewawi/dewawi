@@ -74,7 +74,10 @@ with tempfile.TemporaryDirectory(prefix='dewawi-contact-map-') as directory:
             get(dict(denied=1), path='/view/id/1', expected=403)
             get(dict(guest=1), expected=404)  # Guest redirects to the fixture's absent login page.
             get(post=True, expected=405)
-            for params in [dict(role='fachpartner'), dict(catid=99), dict(tagid=99), {'keyword[]': 'bad'}, dict(mode='markers', south=91, north=90, west=-180, east=180, zoom=5), dict(mode='unknown')]:
+            assert json.loads(get(dict(tagid=99))[0])['total']==0
+            missing_page=get(dict(tagid=99),path='/map')[0]
+            assert 'data-map-unavailable-tag' in missing_page and 'value="99" selected' in missing_page
+            for params in [dict(role='fachpartner'), dict(catid=99), dict(tagid='bad'), {'keyword[]': 'bad'}, dict(mode='markers', south=91, north=90, west=-180, east=180, zoom=5), dict(mode='unknown')]:
                 get(params, expected=400)
             page = get(dict(role='partner', tagid=2), path='/map')[0]
             assert 'data-contact-map' in page and 'contacts-map.js' in page and 'value="partner" selected' in page

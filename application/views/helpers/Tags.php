@@ -17,6 +17,7 @@ class Zend_View_Helper_Tags extends Zend_View_Helper_Abstract
 		$t = fn($key) => $e($this->view->translate($key));
 		$url = fn($id) => $e($this->view->url(['module' => $module, 'controller' => $controller, 'action' => 'index', 'tagid' => $id], null, true));
 		$html = '<details class="dw-tag-filter" data-tag-filter'.($active ? ' open' : '').'><summary>'.$t('TAGS_TITLE').'</summary>';
+		if (Application_Model_DbTable_Tag::canManage($module)) $html .= '<p><a href="'.$e($this->view->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => $module], null, true)).'">'.$t('TAGS_MANAGE').'</a></p>';
 		if ($active) $html .= '<p class="dw-tag-filter__active">'.$e($tags[$active] ?? $this->view->translate('TAGS_UNAVAILABLE').' #'.$active)
 			.' <a href="'.$url(0).'">'.$t('TOOLBAR_RESET').'</a></p>';
 		$html .= '<label>'.$t('TAGS_SEARCH').'<input type="search" data-tag-filter-search autocomplete="off"></label><ul>';

@@ -21,6 +21,8 @@ class Contacts_Model_Map extends DEEC_List_Query
 			$value = trim((string)$value);
 			if ($name === 'keyword') {
 				if (!mb_check_encoding($value, 'UTF-8') || mb_strlen($value) > 200) throw new InvalidArgumentException('Invalid map search');
+			} elseif ($name === 'tagid' && filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
+				// Keep unavailable IDs restrictive through the shared tag join.
 			} elseif (!array_key_exists($value, $options[$name] ?? [])) {
 				throw new InvalidArgumentException('Invalid map filter');
 			}

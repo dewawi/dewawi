@@ -12,6 +12,30 @@ class Application_Model_DbTable_Tagentity extends DEEC_Model_DbTable_Entity
 
 	protected $_client = null;
 
+	public function clearInternalTags(string $module, array $tagIds): void
+	{
+		$controller = Application_Model_DbTable_Tag::internalController($module);
+		(new Application_Model_DbTable_Tag())->setClientId($this->getClientId())->lockCatalog($module);
+		$this->update($this->prepareUpdateData(['deleted' => 1]), [
+			$this->getAdapter()->quoteInto('tagid IN (?)', $tagIds), $this->getAdapter()->quoteInto('clientid = ?', $this->getClientId()),
+			$this->getAdapter()->quoteInto('module = ?', $module), $this->getAdapter()->quoteInto('controller = ?', $controller), 'deleted = 0',
+		]);
+	}
+
+	public function createMergedAssignments(string $module, array $parentIds, int $tagId): void
+	{
+		$controller = Application_Model_DbTable_Tag::internalController($module);
+		$tagDb = (new Application_Model_DbTable_Tag())->setClientId($this->getClientId());
+		$tagDb->requireManagement($module);
+		$tagDb->lockCatalog($module);
+		// Parents and existing target assignments have been checked by the locked preview.
+		foreach (array_chunk($parentIds, 500) as $chunk) {
+			$bind = [];
+			foreach ($chunk as $parentId) array_push($bind, $tagId, $parentId, $module, $controller, $this->getClientId(), $this->_date, $this->getUserId());
+			$this->getAdapter()->query('INSERT INTO tagentity (tagid,entityid,module,controller,clientid,created,createdby) VALUES ' . implode(',', array_fill(0, count($chunk), '(?,?,?,?,?,?,?)')), $bind);
+		}
+	}
+
 	public function assignToParents(string $module, array $parentIds, int $tagId, bool $remove = false): array
 	{
 		$controller = Application_Model_DbTable_Tag::internalController($module);
