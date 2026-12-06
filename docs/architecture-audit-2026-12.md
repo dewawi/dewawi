@@ -12,6 +12,8 @@ Weiterer Nachtrag vom 06.12.2026: Die drei technischen Restfehler aus Phase 3 si
 
 Nachtrag Phase 4B vom 06.12.2026: TinyMCE **8.11.1 Community** ersetzt 5.2.1; der bedingte externe CKEditor-5-Managerpfad verwendet dieselbe lokale Distribution. Lizenz-/Quellcodebereitstellung, Speichervertrag und Abschlussprüfungen stehen im [Phase-4B-Abschluss](#phase-4b-abschluss-am-06122026). Frühere Versionsangaben und Ergebnisse darunter beschreiben ihren jeweiligen historischen Stand.
 
+Nachtrag Phase 4C vom 06.12.2026: TCPDF **7.0.29 / tc-lib-pdf 8.90.1** wurden isoliert geprüft. Der Wechsel ist wegen nachgewiesener Speicher-/Tabellen-/Inhaltsabweichungen **nicht freigegeben**; die Laufzeit bleibt TCPDF 6.8.0. Die [Phase-4C-Prüfung](#phase-4c-kompatibilitätsprüfung-am-06122026) unterscheidet Kandidatenfehler von der Gesamtregression mit zwei vorbestehenden Tag-Testfehlern. Veröffentlichung 1.1.8 am 20.11.2026; aktuelle Arbeiten gehören zur Entwicklungslinie 1.1.9, während der freigegebene Versionsmarker 1.1.8 bleibt.
+
 ## Ergebnis
 
 DEWAWI kann als modularer Monolith schrittweise modernisiert werden. Die eigenen Formular-, Listen-, Beleg-, Berechtigungs- und Shopkomponenten sind dafür bereits eine brauchbare Grundlage. Ein Wechsel zu React oder einem neuen PHP-Framework wäre derzeit deutlich umfangreicher als die belegten Probleme erfordern.
@@ -822,3 +824,69 @@ TinyMCE kann bei wirklicher Bearbeitung HTML nach seinen aktuellen Sicherheitsre
 Für eine spätere Betreiberübernahme: Backend/Helper, Integrationsscripts, Managerpatches, TinyMCE-Laufzeit, passende Quellarchive und Lizenztexte atomar ausliefern; die entfernten Dateien auch auf dem Ziel entfernen. Caches erneuern und ERP-/Plain-/Managerfenster neu öffnen. Prüfen, dass die lokale Lizenz-/Quellcodeseite und Archive unter Root und Unterpfad erreichbar bleiben. In Staging reale Rollen/Mandanten, typische DE-/EN-Bestandsinhalte, Beleg-/Mail-/Managerabläufe, Browser-Zwischenablage und etwaige individuelle CSP prüfen. Die vorhandenen technischen Betriebsanforderungen an PHP-Erweiterungen, Dateirechte, Upload/SMTP/TLS bleiben bestehen.
 
 **Keine SQL-Migration, keine manuelle Inhalts-/Datenkorrektur und keine Versionsänderung erforderlich.** Die drei Implementierungscommits und ihre exakten Messages stehen in `phase4b.commits`; der abschließende Nachweiscommit wird im Abschlussbericht genannt. Die fremde Tagsystem-Arbeit bleibt außerhalb dieses Auftrags und seiner Validierung. **Kein Push, Fetch, Merge, Tag, Deployment oder produktiver Eingriff. Keine weitere Modernisierungsphase begonnen.**
+
+## Phase 4C Kompatibilitätsprüfung am 06.12.2026
+
+**Ergebnis: keine Laufzeitmigration.** TCPDF **6.8.0** bleibt aktiv. Die geprüfte offizielle Kompatibilitätsfassade **7.0.29** über **tc-lib-pdf 8.90.1** erfüllt die bestehenden Dokumentenverträge noch nicht. Der Auftrag erlaubt für diesen Fall ausdrücklich einen belegten Abbruch der Integration mit begrenzter Folgeempfehlung. Deshalb wurden weder Root-Composerdateien, produktiver Renderer, TCPDF-Konfiguration, Schriftbestand noch Archivlogik geändert oder alte Bibliotheksdateien entfernt. Es gibt keine automatische Fallbackumschaltung und keine dauerhafte zweite PDF-Laufzeitarchitektur.
+
+Ausgangspunkt war `33903c24`, mit fremden uncommitteten Tagsystem-/Verwaltungsarbeiten im gemeinsamen Workspace. Die Gesamtregression läuft im separaten Worktree am eindeutigen Commit **`774a0d13`**, der den vollständigen bereits committeten Anwendungsstand und die neuen synthetischen PDF-Prüfwerkzeuge enthält. Spätere fremde Arbeiten bleiben ausgeschlossen und unverändert. Alle früheren Evidence-Schlüssel bleiben erhalten; der neue Abschnitt heißt `phase4c`.
+
+Die veröffentlichte Anwendung ist **1.1.8 vom 20.11.2026**. Diese Arbeiten gehören zur Entwicklung **1.1.9**; der Versionsmarker bleibt bis zur gesonderten Freigabe 1.1.8. SQL-Schema, M1/M2G, historische Upgrade-Dateien und Kunden-/Archivdaten sind nicht Gegenstand einer Änderung.
+
+### Architekturentscheidung und tatsächlich gemessene Blocker
+
+Die [technische PDF-Dokumentation](pdf-engine-compatibility.md) beschreibt Erzeugung, Ausgaben, Original-/Cachepfade, atomare Veröffentlichung, Rekonstruktion, Ansichts-/Korrekturbelege, Anhänge, direkte Artikel-/Katalogverbraucher, Fonts und Ressourcen. Die drei Hauptverbraucher verwenden **49 Methodenschreibweisen** einschließlich Groß-/Kleinschreibungsvarianten; alle erscheinen im offiziellen TCPDF-7-Mapping. Das allein genügt nicht als Kompatibilitätsnachweis.
+
+- Die Fassade bereinigt bei `Output(..., 'F')` den Stagingnamen `.pdf-staging-123` zu `_pdf-staging-123`. Die verlangte Datei bleibt leer. Die vorhandene Vollständigkeitsprüfung verweigert korrekt die Veröffentlichung; diese Schutzprüfung wurde nicht gelockert.
+- Die isolierte Drei-Spalten-`MultiCell`-Probe am Seitenende erzeugt **vier statt zwei Seiten**, mit anderem Seiten-/Cursorzustand. Der Effekt ist auf PHP 8.2 und 8.3 reproduziert und betrifft den Vertrag der Positionsspalten neben langen Beschreibungen.
+- Im nur temporären Versuch wurden exakte String-/Stagingausgabe, kanonische Bold-Familien und eine kleine Zeilenanfangsprüfung erprobt. Danach bleiben im vollständigen Vergleich **sechs fehlgeschlagene Prüfungen**: zwei fehlende `K-600`-Artikelnummern und neue leere Seitenkörper in vier Varianten. Englische ungruppierte Angebote wachsen **9 → 11 Seiten**; ohne diese begrenzten Anpassungen waren es **16**. Dies sind keine akzeptierten Layoutkorrekturen.
+- Die unveränderte Positionsset-Suite erreicht nach dem Versuch ihre letzte alte Layoutassertion und scheitert an den Koordinaten. Die bisherigen Inhalte/Seitenzeilen bleiben in diesem kleinen Fixture vorhanden, aber Zellhöhen driften, zum Beispiel **45,969 → 45,731 mm**. Die alte Assertion und Referenzdatei bleiben unverändert.
+
+Damit wird TCPDF 7 als zunächst risikoärmster Zwischenweg geprüft, derzeit aber nicht aktiviert. Die direkte native Engine erzeugt unter beiden PHP-Versionen ein gültiges PDF mit dem vorhandenen FreeSans-Programm; zehn von elf exemplarisch geprüften alten API-Operationen sind jedoch keine direkten nativen Methoden. Ein zuverlässiger nativer Port erfordert einen ausdrücklichen Umbau der Text-/Tabellen-/Seitenführung und der direkten Artikelansichten. Ein eigener allgemeiner Kompatibilitätsnachbau oder eine ungeprüfte Portierung wird nicht ausgeliefert.
+
+### Referenzbestand, Beträge und visuelle Ergebnisse
+
+**30 synthetische Dokumente / 172 Referenzseiten** umfassen neun Belegarten, DE/EN, EUR/USD/CHF, zwei Mandanten/Briefköpfe/Logos, ein- und mehrseitige Layouts, lange Beschreibungen, HTML, technische Daten, Optionen, Bilder, Gruppen, Preisunterdrückung, 8,5-%-/Festbetragsrabatte, gemischte Steuersätze und Kopievermerke. Referenzwerte, Quellen-/Font-/PDFhashes, erwartete Seitengrößen und weitere Messwerte sind in [pdf-engine-baseline.json](../tests/documents/fixtures/pdf-engine-baseline.json) eingefroren. Die bestehenden Visualfixtures behalten ihren normalen Modus; `engine-review` ergänzt den gezielten Bestand.
+
+Die alte Engine liefert auf PHP 8.2.36 und 8.3.6 **1.188 erfolgreiche Vergleichsprüfungen**; sämtliche **172 gerasterten Seitenbilder sind pixelgleich**. Der begrenzte neue Versuch umfasst **178 Seiten** und scheitert an sechs Prüfungen. Neue PDF-Bytes müssen nicht gleich sein. Geprüft wurden unter anderem Poppler-Text/Fonts/Bilder/BBox, A4-Geometrie, unveränderte Originalbytes der Testartefakte, Ghostscript-Parsing und alle gerenderten Seiten bei 72 dpi. Bilddifferenzen werden gemessen und ausgewählte Problemseiten tatsächlich visuell geprüft; es gibt keinen pauschalen Pixel-Schwellenwert als Freigabe.
+
+Die kompletten Berechnungs-/Payloadmanifeste und alle extrahierten Geldbeträge einschließlich ihrer Vorkommenszahlen bleiben gleich. Neue Enginefehler sind keine Preisneuberechnung. Gemischte Steuergruppen werden wie bisher einzeln dargestellt; ein nur im Datenmodell vorhandener aggregierter Steuerbetrag wird nicht fälschlich als zusätzliche gedruckte Zeile verlangt. Redundante alte Bold-Deskriptoren werden beim Fontvergleich als dieselbe Originalschrift bewertet; Rohlisten bleiben erhalten. Zwei schon in der alten No-Price-Baseline sparse/leere Seiten werden gesondert erfasst und nicht dem neuen Renderer angelastet.
+
+### Abhängigkeiten, Schriften und Sicherheitsgrenzen
+
+Die isolierte Composerprüfung ergänzt **15 Pakete**, ohne eine der sieben bisherigen Anwendungspaketversionen zu verändern. Exakte Kandidaten-Manifeste/Locks sind ausschließlich unter `tests/documents/fixtures/` versioniert. Die [technische Dokumentation](pdf-engine-compatibility.md#dependencies-licensing-and-fonts) und Evidence enthalten alle Paketversionen, Herkunft, Lizenzen, PHP-Anforderungen und Platform-Checks. Composer **2.11.3** wurde aus offizieller Quelle mit SHA256 verifiziert. Installationsscripts und Plugins waren deaktiviert. Der gelockte Kandidatenaudit meldet keine Advisories; dies hebt die ausdrückliche Upstream-Abkündigung von TCPDF nicht auf. 7.x erhält nur Sicherheits-/kritische Kompatibilitätswartung, 6.x keine Sicherheitswartung.
+
+LGPL-3.0-or-later der neuen Bibliotheken ist mit DEWAWI GPLv3 vereinbar. Die vorhandenen FreeSans-/DejaVuSans-TTF-Programme wurden aus den bisherigen acht `.z`-Dateien unverändert extrahiert und mit dem offiziellen Importer in das neue Fontmodell konvertiert. Vier Helvetica-Corevarianten stammen aus dem verifizierten offiziellen Core-Font-Mirror. Originalprogramme/Hashes und bestehende Fontlizenzen bleiben maßgeblich; keine ungeeignete Standardschrift wurde als Ersatz aktiviert. Die Quellen-/Font-Erzeugung ist ein ausdrücklicher lokaler Buildschritt, kein impliziter Composer-Scriptlauf und kein Download beim PDF-Rendern. Vollständige Betriebsprovisionierung aller optionalen Fonts bleibt Teil einer später tatsächlich akzeptierten Integration.
+
+Die neue File-Helper-Standardeinstellung erlaubt keine externen Hosts. Die Fassade erweitert lokale Zugriffe jedoch unter anderem um CWD/Scriptverzeichnis und `/tmp`; das ist keine mandantengebundene Medienrichtlinie. Vor Aktivierung sind eng geprüfte Ressourcenpfade für berechtigte Medien, ausgewählte Logos, Fonts/Fallbacks und temporäre Dateien erforderlich. Weder diese Richtlinie noch HTML-/CSRF-/Mandantengates wurden durch die fehlgeschlagene Probe geändert. Der aktuelle Altbestand behält seine bisherigen Risiken.
+
+### Abschlussregression und Grenzen
+
+Die Gesamtmatrix wurde auf `774a0d13` mit beiden CLI-Runtimes vollständig ausgeführt. Nach erfolgreicher sequenzieller Wiederholung der alten Chromium-Timeouts bestehen **32/34 Basistestläufe je Runtime**, nicht 34/34. Die beiden Tag-Fehler sind **am unveränderten Ausgangsstand `33903c24` reproduziert**: `tenant-access.php` scheitert am neuen internen Tag-Ausschlussprädikat im Mock, `tenant-access-http.py` am HTTP-500 des Tag-Löschfixtures. Kein PDF-Laufzeitcode wurde geändert, und die fremden Mocks/Tag-Routen wurden nicht angepasst. Phase 4B hatte ihren Komponentenstand vor diesen Tag-Commits isoliert geprüft; die Ergebnisse dürfen nicht gleichgesetzt werden.
+
+Die ausgeführten Befehle, Runtime-/SAPI-Grenzen, Ausgaben, fehlgeschlagenen Kandidaten-/Umgebungsläufe und erfolgreichen Wiederholungen stehen im Evidence-Abschnitt. Die vorhandenen Apachefixtures laden fest das lokale **PHP-8.3-Modul**, auch wenn der umgebende CLI-Matrixlauf PHP 8.2 nutzt. CLI und dynamische PHP-Builtin-Testserver wurden mit der jeweiligen 8.2-/8.3-Runtime geprüft; ein Apache-8.2-Test wird nicht behauptet.
+
+Die bestehenden PHP-8.2-Testwerkzeuge hatten zusätzlich Diagnosen auf STDOUT ausgegeben, die Worker-JSON und HTTP-Header beeinflussen können. Die betroffenen Archivläufe werden mit unveränderten Assertions und einer ausschließlich temporären Testkonfiguration `display_errors=stderr` wiederholt; sämtliche Diagnosen bleiben protokolliert. Dies ist keine Änderung einer Produktiv- oder Systemkonfiguration. Maßgeblich sind die einzelnen finalen Ergebnisse im Evidence-Abschnitt, nicht eine pauschale Aussage, jede Zusatzsuite sei schon im ersten Lauf grün gewesen.
+
+Die genaue Diagnose der Wiederherstellungsprobe am Ausgangscode ergibt **HTTP 200 mit eingeblendeter Fatal-Fehlerausgabe, aber unverändert 9 Archivdatensätze vor/nach dem simulierten Insertfehler**. `display_errors=stderr` behebt die Worker-Ausgabe, reicht für diesen Builtin-HTTP-Fatalfall jedoch nicht. Die abschließende private Konfiguration **`display_errors=0, log_errors=1`** entspricht der vorhandenen Produktionsvorgabe; damit bestehen beide PHP-8.2-Archivzusatzsuiten mit unveränderten Assertions. Fehler bleiben in den Protokollen sichtbar. Keine System-/Produktionskonfiguration wurde geändert.
+
+| Abschließende Prüfung | Tatsächliches Ergebnis |
+| --- | --- |
+| Gemeinsame Matrix | **32/34 je CLI-PHP-Version**; zwei am Ausgangscommit reproduzierte Tag-Fehler bleiben separat offen |
+| Bestehende Positionsset-/TCPDF-Regression | **1.204 je PHP-Version**, einschließlich unveränderter alter Layoutassertion |
+| Reproduzierbarer Legacybestand | **1.188** erfolgreiche Cross-Runtime-Prüfungen, **30 PDFs / 172 pixelgleiche Seiten** |
+| Neuer Kandidat | Staging-/Drei-Spalten-Abweichung auf beiden Runtimes; **sechs** verbleibende Inhalts-/Leerstellenfehler nach dem begrenzten Versuch; nicht freigegeben |
+| Archiv | **266 Vollständigkeitsprüfungen je Runtime**; Integrität, Revisions-/Korrektur-/Anhangsschutz, Review/Rekonstruktion und responsive Browserpanels erfolgreich; PHP 8.2 nach dokumentierter Diagnosekanal-/HTTP-Konfigurationsnormalisierung |
+| Berechnung / Zahlen / Mail | **742** bestehende Rechenprüfungen in jeder Matrix, **356** Zahlenparserprüfungen und **19** isolierte SMTP-Fälle je Runtime |
+| CSRF | **298 Komponenten- und 134 Builtin-HTTP-Prüfungen je Runtime** |
+| HTML / Editor / PDF | **78 HTML- und 104 Editor-bis-PDF-Prüfungen je Runtime**, frischer echter Chromium-Editorlauf **528**; keine Konsolenfehler |
+| Sprache / UI | Reale DE-/EN-PDF-Sprachprüfung, aktuelle Dokumenten-/Archivpanels sowie **2.031 Benachrichtigungsprüfungen je Breite/Runtime** nach sequenzieller Wiederholung der Last-Timeouts |
+| Apache / Syntax | **8.656 Fälle / 4.018 PHP-/Includedateien** im vorhandenen Apache-8.3-Harness; der zusätzliche CLI-Probe-PHP-Test erklärt +2 Fälle/+1 Datei. Zwei geänderte/neue PHP-Tools je Runtime und Python-AST fehlerfrei |
+
+### Ergebnis und begrenzter Folgeauftrag
+
+Der erste lokale Auftragscommit ist **`774a0d13 establish pdf rendering baseline`**. Ein eigener Abschlusscommit dokumentiert die nicht freigegebene Migration, finale Prüfstände und den reproduzierbaren abgelehnten Versuch. Geändert wurden nur Test-/Referenz-/Dokumentationsdateien. **Keine Laufzeitdatei oder alte Engine wurde entfernt.** Bereits archivierte Originale bleiben unverändert; veröffentlichungs-, Vollständigkeits-, Korrektur-, Rekonstruktions- und Anhangsschutz wurden nicht abgeschwächt.
+
+Der nächste begrenzte PDF-Auftrag sollte zunächst den belegten Seiten-/Cursorvertrag mit den Minimalproben und dem 30-PDF-Bestand zuverlässig lösen, wahlweise durch verifizierte Upstreamkorrektur oder einen ausdrücklich geplanten nativen Tabellenrenderer-Pilot. Vor jeder späteren Übernahme müssen exakte Stagingausgabe, Font-Build/Bereitstellung, Mandanten-Ressourcenpolicy, sämtliche direkten Verbraucher und die vollständige Archiv-/Gesamtregression bestehen. Die unabhängigen Tag-Testreparaturen gehören zu ihrem eigenen Auftrag. Es besteht **kein neuer produktiver Installations-, SQL-, Font-Deployment- oder Datenkonvertierungsschritt** aus dieser Prüfung.
+
+**Kein Push, Merge, Tag, Deployment oder produktiver Datenzugriff. Keine weitere Modernisierungsphase begonnen.**
