@@ -53,6 +53,18 @@ class MediaController extends DEEC_Controller_Action
 		$base = BASE_PATH . ($manager === 'FileManager' ? '/files/' : '/media/');
 		if ($manager === 'FileManager' && str_starts_with($folder, 'uploads/') && $module !== 'admin'
 			&& ($module !== 'users' || $controller !== 'user' || ($context['id'] ?? 0) !== (int)$user['id'] || $folder !== 'uploads/' . (new DEEC_Directory())->getShortUrl($user['clientid']) . '/users/' . (int)$user['id'])) return $this->rejectManager(403);
+		if ($manager === 'FileManager' && $module === 'items' && ($context['controller'] ?? '') === 'item') {
+			$item = (new Contacts_Model_DbTable_Emailattachment())->getParentContext($context['id'] ?? 0, 'items', 'item', $writable ? 'edit' : 'view');
+			if (!$item || $item['clientid'] !== (int)$owner || $folder !== 'items/' . (new DEEC_Directory())->getUrl($context['id'], $item['clientid'])) return $this->rejectManager(403);
+			// Only the authorized article root may be prepared before stored-file checks.
+			$scope = $base . $folder;
+			try { DEEC_Emailattachment::checkPath($scope); } catch (Exception $exception) { return $this->rejectManager(403); }
+			if (realpath($base) !== rtrim($base, '/')) return $this->rejectManager(403);
+			if (!is_dir($scope)) {
+				if ($script !== 'dialog' || !$writable) return $this->rejectManager(403);
+				if (!@mkdir($scope, 0775, true) && !is_dir($scope)) throw new RuntimeException('Unable to create file manager directory.');
+			}
+		}
 		if ($folder === '' || $folder === 'uploads' || !$this->isManagerPath($base, '', $folder)) return $this->rejectManager(403);
 		$managerSession->hidden_files = [];
 		if ($manager === 'FileManager' && $module === 'contacts' && $controller === 'contact' && ($context['id'] ?? 0) > 0
@@ -66,7 +78,7 @@ class MediaController extends DEEC_Controller_Action
 		}
 		$thumbs = BASE_PATH . '/cache/thumbs/' . ($manager === 'FileManager' ? 'files/' : 'media/') . $folder;
 		DEEC_Emailattachment::checkPath($thumbs);
-		if ($script === 'dialog' && !is_dir($thumbs) && !mkdir($thumbs, 0775, true)) throw new RuntimeException('Unable to create file manager thumbnail directory.');
+		if ($script === 'dialog' && !is_dir($thumbs) && !@mkdir($thumbs, 0775, true) && !is_dir($thumbs)) throw new RuntimeException('Unable to create file manager thumbnail directory.');
 		foreach (['path', 'fldr', 'paths'] as $field) {
 			foreach ((array)($_POST[$field] ?? []) as $path) {
 				if (!is_string($path) || !$this->isManagerPath($base, $folder, $path, $writes ? 'edit' : 'view')) return $this->rejectManager(403);

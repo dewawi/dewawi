@@ -14,6 +14,7 @@ import socket
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
 try:
@@ -48,7 +49,16 @@ $front->getRouter()->route($request);
 // Publication is tested with real models in file-access.php and attachment-http.py.
 class Contacts_Model_DbTable_Emailattachment {
     public function getPublishedFilePath($path) { return in_array($path, ['media/header/logo.png', 'media/images/public.png'], true) ? $path : null; }
-    public function canReadStoredFile($path, $action = 'view') { return str_starts_with($path, 'files/contacts/7/0/7/1/0/10/'); }
+    public function canReadStoredFile($path, $action = 'view') {
+        return str_starts_with($path, 'files/contacts/7/0/7/1/0/10/')
+            || (str_starts_with($path, 'files/items/7/0/7/5/2/52733/') && $this->getParentContext(52733, 'items', 'item', $action));
+    }
+    public function getParentContext($id, $module, $controller, $action = 'view') {
+        $mode = $_SERVER['HTTP_X_MANAGER_FIXTURE'] ?? '';
+        if ($id !== 52733 || $module !== 'items' || $controller !== 'item' || $mode === 'item-foreign'
+            || ($action !== 'view' && $mode === 'item-readonly')) return null;
+        return ['clientid' => 7, 'parent' => ['id' => 52733, 'clientid' => 7]];
+    }
 }
 if ($request->getModuleName() === 'contacts' && $request->getControllerName() === 'attachment' && $request->getActionName() === 'file') {
     define('BASE_PATH', __DIR__);
@@ -71,13 +81,13 @@ if ($request->getModuleName() === 'default' && $request->getControllerName() ===
     $auth->setStorage(new Zend_Auth_Storage_NonPersistent());
     $mode = $_SERVER['HTTP_X_MANAGER_FIXTURE'] ?? 'guest';
     if ($mode !== 'guest') $auth->getStorage()->write((object)['id' => 42]);
-    $clientId = $mode === 'shared' ? 8 : 7;
+    $clientId = in_array($mode, ['shared', 'item-shared'], true) ? 8 : 7;
     Zend_Registry::set('User', ['id' => 42, 'clientid' => $clientId, 'admin' => $mode === 'admin' ? 1 : 0]);
-    Zend_Registry::set('Client', ['id' => $clientId, 'parentid' => $mode === 'shared' ? 7 : 0, 'modules' => ['contacts' => 7, 'items' => 7]]);
+    Zend_Registry::set('Client', ['id' => $clientId, 'parentid' => in_array($mode, ['shared', 'item-shared'], true) ? 7 : 0, 'modules' => ['contacts' => 7, 'items' => 7]]);
     class Application_Model_DbTable_Permission {
         public function getPermissions() {
-            $rights = ($_SERVER['HTTP_X_MANAGER_FIXTURE'] ?? '') === 'readonly' ? ['view'] : ['view', 'edit'];
-            return ['contacts' => json_encode(['contact' => $rights])];
+            $rights = in_array($_SERVER['HTTP_X_MANAGER_FIXTURE'] ?? '', ['readonly', 'item-readonly'], true) ? ['view'] : ['view', 'edit'];
+            return ['contacts' => json_encode(['contact' => $rights]), 'items' => json_encode(['item' => $rights])];
         }
     }
     require_once ROOT_PATH . '/application/plugins/Acl.php';
@@ -93,6 +103,10 @@ if ($request->getModuleName() === 'default' && $request->getControllerName() ===
         $session->subfolder = $mode === 'admin' ? ($request->getParam('managerName') === 'MediaManager' ? '7/0/7' : 'uploads/7/0/7') : 'contacts/7/0/7/1/0/10';
         $session->writable = true;
         $session->csrf_token = str_repeat('a', 64);
+        if (str_starts_with($mode, 'item')) {
+            $session->context = ['userid' => 42, 'clientid' => $clientId, 'ownerid' => 7, 'module' => 'items', 'controller' => 'item', 'action' => $mode === 'item-readonly' ? 'view' : 'edit', 'id' => $mode === 'item-invalid' ? 999 : 52733];
+            $session->subfolder = 'items/7/0/7/5/2/52733';
+        }
     }
     require_once ROOT_PATH . '/application/controllers/MediaController.php';
     class ManagerUrlFixture extends DEEC_UrlDownload {
@@ -453,6 +467,33 @@ php_admin_value session.save_path "{temp}"
                     assert fetch(endpoint + "execute.php?action=delete_file", "POST", "path=contacts/7/0/7/1/0/10/fixture.pdf", dict(headers, **{"X-Manager-Fixture": "readonly"}))[0] == 403, "Read-only manager allowed writes"
                     assert fetch(endpoint + "ajax_calls.php?action=save_img", "POST", "path=contacts/7/0/7/1/0/10/", dict(headers, **{"X-Manager-Fixture": "readonly"}))[0] == 403, "Read-only image write accepted"
                     assert fetch(endpoint + 'dialog.php', 'POST', urlencode({'url': 'http://127.0.0.1/file.pdf'}), dict(headers, **{'X-Manager-Fixture': 'readonly'}))[0] == 403, 'Read-only dialog initiated a URL upload'
+            # The real initial iframe GET prepares only an authorized article root.
+            endpoint = prefix + '/library/FileManager/'
+            item_folder = 'items/7/0/7/5/2/52733'
+            item_root = site / prefix.lstrip('/') / 'files' / item_folder
+            assert not item_root.exists()
+            for mode in ['item-readonly', 'item-foreign', 'item-invalid']:
+                assert fetch(endpoint + 'dialog.php?lang=de&type=0', headers={'X-Manager-Fixture': mode})[0] == 403
+                assert not item_root.exists(), f'Unauthorized first open created an article directory: {mode}'
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                first_opens = list(pool.map(lambda _: fetch(endpoint + 'dialog.php?lang=de&type=0', headers={'X-Manager-Fixture': 'item'}), range(8)))
+            assert all(status == 200 and b'window.dewawiFileManagerToken' in body for status, body in first_opens), [(status, body[:500]) for status, body in first_opens]
+            assert item_root.is_dir(), 'Initial article GET did not create the root'
+            for mode in ['item', 'item-readonly', 'item-shared']:
+                status, body = fetch(endpoint + 'dialog.php?lang=de&type=0', headers={'X-Manager-Fixture': mode})
+                assert status == 200 and b'window.dewawiFileManagerToken' in body, (mode, status, body[:500])
+            assert not (site / prefix.lstrip('/') / 'files/items/8/0/8/5/2/52733').exists(), 'Shared article used the active tenant instead of its owner'
+            boundary = 'dewawi-article-upload'
+            payload = (f'--{boundary}\r\nContent-Disposition: form-data; name="fldr"\r\n\r\n{item_folder}/\r\n'
+                f'--{boundary}\r\nContent-Disposition: form-data; name="csrf_token"\r\n\r\n{"a" * 64}\r\n'
+                f'--{boundary}\r\nContent-Disposition: form-data; name="files[]"; filename="article-fixture.pdf"\r\nContent-Type: application/pdf\r\n\r\n').encode() + pdf + f'\r\n--{boundary}--\r\n'.encode()
+            for mode in ['item-readonly', 'item-foreign', 'item-invalid']:
+                assert fetch(endpoint + 'upload.php', 'POST', payload, {'X-Manager-Fixture': mode, 'Content-Type': 'multipart/form-data; boundary=' + boundary})[0] == 403
+                assert not (item_root / 'article-fixture.pdf').exists(), 'Denied article upload wrote a file'
+            status, body = fetch(endpoint + 'upload.php', 'POST', payload, {'X-Manager-Fixture': 'item-shared', 'Content-Type': 'multipart/form-data; boundary=' + boundary})
+            assert status == 200 and 'error' not in json.loads(body)['files'][0], (status, body[:1000])
+            assert (item_root / 'article-fixture.pdf').read_bytes() == pdf, 'Article upload did not use the effective owner root'
+
             for path in ["/files/export", "/media/error"]:
                 status, body = fetch(prefix + path)
                 assert status == 404 and marker not in body, "MultiViews exposed a private file through an extensionless URL"
