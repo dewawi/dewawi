@@ -1,6 +1,60 @@
-# PDF engine compatibility review (phase 4C)
+# Native PDF migration (phase 4C.2)
 
-Status on 2026-12-06: **migration withheld**. DEWAWI still uses TCPDF **6.8.0**. TCPDF **7.0.29** over **tc-lib-pdf 8.90.1** was installed and evaluated only in disposable test directories. No runtime Composer dependency, renderer, configuration, font, archive path or application version was changed. No automatic engine fallback was added.
+Current runtime: **native tecnickcom/tc-lib-pdf 8.90.1**, PHP **8.2 / 8.3**. TCPDF **6.8.0** has been removed after consumer verification; the rejected TCPDF **7.0.29** facade is not a runtime dependency. The historical phase 4C results below remain evidence of that rejected approach, not the current runtime status.
+
+## Architecture and compatibility
+
+`DEEC_Pdf` retains payload acquisition, saved amount checks, document language, authorization, original/copy decisions, reconstruction, correction and archive orchestration. The bounded `DEEC_Pdf_Renderer` uses native font/page/text/HTML/image/graph/annotation APIs. `DEEC_Pdf_ItemRenderer` covers the two existing item and catalog views, including recursive categories, technical attributes and rotated option matrices. It adds no general TCPDF compatibility API or second business calculation path.
+
+Rows are measured before placement; fixed columns share their row start, ordinary rows stay together, very long descriptions split at measured lines, and table headers repeat. Saved prices and calculation manifests are unchanged. Nullable database text fields render as empty without rewriting stored values; equal SKU/title/description strings retain each field, and long HTML headers do not produce duplicate table heads. Totals and short terms are reserved together when they fit a fresh page. Logos retain website links and fit the continuation header without covering the repeated table. Original item/catalog download names and preview URLs remain intact; the existing media rowset is resolved as a rowset, not a single image array.
+
+The native engine returns bytes. DEWAWI validates their PDF header/end marker before opening the exact staging path, loops over short writes, checks flush failures and closes streams in `finally`. Existing same-directory staging, completeness checks, sync, non-replacing hard-link publication, concurrent-writer protection, hashes and cleanup remain. There is no engine fallback and no automatic rendering, conversion or modification of historical customer originals. Reconstruction metadata additionally records the native renderer, engine and font manifest hashes.
+
+The six former facade comparison failures are resolved: `K-600` is retained in both German no-price variants and the four variants do not acquire the former extra empty body pages. The original 1,204-check suite and its frozen text/page/y-coordinate fixture remain unchanged in assertion strength. The legacy 30-PDF/172-page reference is retained. New native output has 181 pages: measured wrapping, repeated headers and kept-together blocks change pagination; this is not byte- or page-identical output. Financial values, occurrence counts, SKUs and payload manifests match the reference. Selected compact, cover, long-table, no-price, totals, image and catalog pages were visually reviewed.
+
+## Reproduce the native comparison
+
+Use new disposable directories. The legacy reference must be generated from the frozen legacy checkout, since the active checkout now renders natively:
+
+```sh
+git worktree add --detach /tmp/dewawi-pdf-legacy 774a0d13
+php /tmp/dewawi-pdf-legacy/tests/documents/position-sets-visual.php /tmp/dewawi-positionset-review-recheck/baseline engine-review
+php tests/documents/position-sets-visual.php /tmp/dewawi-positionset-review-recheck/after engine-review
+python3 tests/documents/pdf-engine-review.py --baseline /tmp/dewawi-positionset-review-recheck/baseline --candidate /tmp/dewawi-positionset-review-recheck/after --report /tmp/dewawi-pdf-recheck/review.json
+```
+
+Run the native generator with PHP 8.2 and 8.3 in separate new directories. The reviewer preserves the original assertions; comparison with the historical facade remains separate. `baseline` mode of the current positions generator is only the existing two-document pre-grouping visual fixture, not the thirty-document engine corpus. Its CLI-only helper extracts the frozen legacy library into its private test directory; the application does not retain or load that engine.
+
+## Dependencies, fonts and resource limits
+
+Composer adds exactly fourteen locked native packages. All seven previous package versions remain unchanged; no facade is installed. Exact versions, source references, installed tree hashes, declared licenses, platform results and advisory results are recorded in the `phase4c2` evidence. Composer strict validation warns about the deliberately exact engine pin; the manifest is valid and both platform checks pass. Scripts and plugins are disabled for installation.
+
+The eight original FreeSans/DejaVuSans font programs and fourteen core faces are prebuilt under `library/PdfFonts`. Their source hashes, unchanged TTF hashes, pinned official mirror origin and original notices are under `tools/pdf/font-sources`. The official importer builds offline using `tools/pdf/build-fonts.php`; PHP 8.2 and 8.3 generate byte-identical assets, manifests and copied notices. No font generation, downloads or writable runtime font cache are required. See the [font build instructions](../tools/pdf/README.md).
+
+Native remote resource hosts are empty. Resource roots are the selected tenant media/upload directories, the selected canonical logo file and the application marker images. Markup resources have their own bounded roots. Same-host and relative editor image URLs are mapped to authorized local files without HTTP requests; foreign paths, symlink escapes, other hosts and data URLs are rejected. Native HTML image failures would otherwise be caught by the engine, so image sources are validated before rendering. Existing tenant and document authorization is retained.
+
+## Verification and limitations
+
+The exact final runtime commit, commands, per-runtime results, environment limitations and corpus hashes are recorded under `phase4c2` in [architecture-audit-evidence.json](architecture-audit-evidence.json). Tests use only synthetic data and private MariaDB/HTTP/SMTP fixtures. Apache-based fixtures use the installed PHP 8.3 module even when their surrounding CLI runner uses PHP 8.2; CLI and dynamic built-in-server tests use the selected runtime. No Apache/PHP 8.2 result is claimed.
+
+The two former Tag failures were obsolete predicate/transaction fixtures. The separate `0d25316c` fixture commit restores their current SQL/locking contracts and adds negative checks, without changing Tag permission logic. A separate optional `tests/translations/acceptance-mail.py` run still fails before any SMTP message: that older fixture omits the email-suppression context. The same failure is reproduced with unchanged legacy test/transport/protection sources; it is not hidden or attributed to the PDF engine. The required current 19-case transport suite and document original/correction attachment tests are evaluated separately.
+
+Repository `templates` contains no customer PHP PDF templates. External templates or extensions using TCPDF methods require a native port and staging acceptance before deployment; they are not silently adapted or certified by these default-consumer tests. Arbitrarily large custom header/footer content and all customer-specific fonts/layouts are not certified by the synthetic corpus. New output deliberately does not guarantee historical layout identity; historical originals remain authoritative.
+
+## Manual deployment follow-up
+
+No deployment was performed. For a separately authorized rollout:
+
+1. Review any external PHP PDF templates/extensions and customer-specific layouts in staging; port legacy TCPDF API calls to the native renderer before enabling them.
+2. Install the committed lock with `composer install --no-dev --no-scripts --no-plugins`; ship the renderer, both views, `library/PdfFonts`, source/notice files and matching dependencies together. The committed font output is sufficient; rebuilding is an explicit offline build operation.
+3. Ensure the old `library/Tcpdf` files are actually removed from deployed installations, including deployments that only copy new files. Refresh PHP workers/opcache through the existing deployment process and check representative logos, long documents, catalogs and downloads.
+4. Leave existing originals and archived attachment bytes untouched. No schema migration, SQL execution, data conversion, version marker change or new release is required. Fix the independent legacy translation-SMTP fixture in a separate maintenance task.
+
+---
+
+# Historical phase 4C compatibility review
+
+Historical status after phase 4C on 2026-12-06: **migration withheld**. DEWAWI still uses TCPDF **6.8.0**. TCPDF **7.0.29** over **tc-lib-pdf 8.90.1** was installed and evaluated only in disposable test directories. No runtime Composer dependency, renderer, configuration, font, archive path or application version was changed. No automatic engine fallback was added.
 
 The published release is **1.1.8, 2026-11-20**; current work belongs to the **1.1.9 development line**. The application version marker stays 1.1.8 until separate approval. This review has no SQL/M1/M2G step and is not a release or deployment.
 
@@ -73,7 +127,7 @@ No resource allowlist, HTML filter, CSRF rule, tenant gate, archive filename or 
 
 Use disposable local directories and synthetic data only. Keep all candidate work outside the application checkout. Tools used: PHP 8.2.36/8.3.6, Composer 2.11.3 with verified official SHA256, Poppler (`pdfinfo`, `pdftotext`, `pdffonts`, `pdfimages`, `pdftoppm`), Ghostscript and Python/Pillow. No system package installation is part of this work.
 
-Generate the current legacy corpus in a new directory:
+Historical reproduction: generate the legacy corpus from the detached `774a0d13` checkout in a new directory:
 
 ```sh
 php tests/documents/position-sets-visual.php /tmp/dewawi-positionset-review-local/baseline engine-review

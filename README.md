@@ -27,7 +27,7 @@ http://www.dewawi.com
 
 ## Credits
 
-- [TCPDF (6.8.0)](https://tcpdf.org/)
+- [tc-lib-pdf (8.90.1)](https://github.com/tecnickcom/tc-lib-pdf)
 - [jQuery (4.1.0 ERP, Plain and managers; 3.7.1 public site)](https://jquery.com/)
 - [TinyMCE Community (8.11.1, locally hosted GPL edition)](https://www.tiny.cloud/)
 - [Zend Framework 1 via ZF1 Future (1.28.0)](https://github.com/Shardj/zf1-future/releases/tag/release-1.28.0)
@@ -50,7 +50,7 @@ Phase 4A fixes locale-aware decimal parsing, SMTP diagnostic encoding and the co
 
 Phase 4B replaces TinyMCE 5.2.1 with local TinyMCE 8.11.1 Community (`license_key: 'gpl'`). Both managers use the same editor for HTML fragments; complete HTML documents keep source editing. Auto-save confirmations, explicit/native forms, readonly/dynamic fields and email body acknowledgements retain their existing server contracts. The [HTML/editor contract](docs/editor-html-contract.md), [local license and corresponding-source page](library/TinyMCE/source.html), [origin/checksum manifest](library/TinyMCE/sources.json) and [Phase 4B verification and deployment notes](docs/architecture-audit-2026-12.md#phase-4b-abschluss-am-06122026) describe compatibility, tests and limitations. Deploy matching runtime, sources, notices and integration files together; renew caches and reopen existing tabs/popups. No schema, stored-content migration, application version change or release is included.
 
-Phase 4C evaluates TCPDF 7.0.29 over tc-lib-pdf 8.90.1 against 30 synthetic reference PDFs. The migration is **withheld** because exact staging filenames and multipage table/content behavior fail compatibility checks. The runtime remains TCPDF 6.8.0, with its existing maintenance risk; no new root Composer dependencies or PDF/font/archive changes are enabled. See the [PDF compatibility decision, reproducible tests and follow-up](docs/pdf-engine-compatibility.md) and [Phase 4C evidence](docs/architecture-audit-2026-12.md#phase-4c-kompatibilitätsprüfung-am-06122026). This review requires no production installation or SQL step.
+Phase 4C.2 integrates **native tc-lib-pdf 8.90.1** into the existing document and item/catalog flows. The TCPDF 7 facade is unused and TCPDF 6 is removed. DEWAWI owns complete byte writes and atomic original publication; stored originals and business calculations retain their contracts. Fonts are committed and reproducible offline, without HTTP downloads or Composer scripts. See the [native PDF decision, historical comparisons, tests and deployment steps](docs/pdf-engine-compatibility.md), [font build](tools/pdf/README.md) and [audit evidence](docs/architecture-audit-evidence.json). Deploy the locked dependencies, renderer, fonts and notices together; no SQL or application version change is included.
 
 DEWAWI 1.1.8 was published on 2026-11-20. Current work belongs to the 1.1.9 development line; the application version marker remains 1.1.8 until separate version approval.
 
