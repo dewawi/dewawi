@@ -27,10 +27,19 @@ application release remains 1.1.8; a release number never proves a schema state.
    operating records and explicit confirmation. Baseline registration and feature
    execution require separate approvals. Administrator authority is installation-
    wide and reread from the user row at approval and before every M1 statement.
-4. Review the next concrete step. Confirm a current backup reference, a verified
-   restore-procedure reference, and that all other writers have stopped. Initial
-   registration additionally requires the historical verification reference.
-   These records are operator attestations, not automated backup/restore tests.
+4. Review the next concrete step and confirm that all other writers have stopped.
+   The technical operator remains responsible for current backups and a working
+   recovery procedure. Backup/restore references are optional, unverified notes
+   in a collapsed form section. Missing, empty or whitespace-only references are
+   persisted as JSON `null`, never as evidence or invented placeholder values.
+   Supplied nonempty references retain their existing format/length validation.
+   The CLI consumes exactly the same retained approval, including these optional
+   values; older approvals with valid references remain usable without rewriting.
+   Initial registration still requires a separate historical verification
+   confirmation and reference. Backup/restore notes cannot substitute for them.
+   Use the same updated code for web and CLI execution: older CLI versions still
+   require reference strings and cannot consume new approvals with `null` notes.
+   No schema migration or rewriting of existing approvals is necessary.
 5. “Approve and execute verified step” executes exactly one short eligible catalog
    migration through M1, or only registers the verified baseline. Other SQL needs
    approval for the existing supervised technical execution. Successful completion

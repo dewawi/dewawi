@@ -22,7 +22,7 @@ echo $this->render('updates/summary.phtml');
     <?php if ($job) : $baseline = ($job['plan']['operation'] ?? '') === 'baseline'; ?>
         <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
         <?php if (!$baseline) : ?><p><strong><?php echo $this->escape($this->migrationNames[$job['plan']['pending'][0]] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></strong></p><?php endif; ?>
-        <?php if (empty($job['approved'])) : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p><?php endif; ?>
+        <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p>
         <p><?php echo $label($job['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?> · <?php echo $label('UPDATES_DB_START_UNTIL'); ?> <?php echo $this->escape(gmdate('Y-m-d H:i:s', $job['expires'])); ?> UTC</p>
         <?php if (!$job['http']) : ?><p><?php echo $label('UPDATES_DB_REASON_' . strtoupper($job['reason'] ?? 'ddl')); ?></p><?php endif; ?>
         <?php if ($terminal) : ?>
@@ -37,8 +37,10 @@ echo $this->render('updates/summary.phtml');
         <form method="post" action="<?php echo $url('run'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
             <input type="hidden" name="job" value="<?php echo $this->escape($job['id']); ?>">
-            <p><label><?php echo $label('UPDATES_DB_BACKUP'); ?> <input type="text" name="backup" maxlength="160" required></label></p>
-            <p><label><?php echo $label('UPDATES_DB_RESTORE'); ?> <input type="text" name="restore" maxlength="160" required></label></p>
+            <details><summary><?php echo $label('UPDATES_DB_OPTIONAL_REFERENCES'); ?></summary>
+                <p><label><?php echo $label('UPDATES_DB_BACKUP'); ?> <input type="text" name="backup" maxlength="160"></label></p>
+                <p><label><?php echo $label('UPDATES_DB_RESTORE'); ?> <input type="text" name="restore" maxlength="160"></label></p>
+            </details>
             <p><label><input type="checkbox" name="writers" value="1" required> <?php echo $label('UPDATES_DB_WRITERS'); ?></label></p>
             <?php if ($baseline) : ?><p><label><input type="checkbox" name="historical" value="1" required> <?php echo $label('UPDATES_DB_HISTORICAL'); ?></label></p>
                 <p><label><?php echo $label('UPDATES_DB_HISTORICAL_REFERENCE'); ?> <input type="text" name="historical_reference" maxlength="160" required></label></p>

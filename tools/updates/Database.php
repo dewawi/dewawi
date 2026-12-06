@@ -42,7 +42,7 @@ class DewawiDatabaseUpdates
     public function authorize(array $post, array $keys): void
     {
         if (!DEEC_SystemOperator::allowed()) throw new RuntimeException('authentication');
-        if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post)) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
+        if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post), ['backup', 'restore']) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
         $this->operator(self::context()[0]);
     }
 
@@ -247,7 +247,13 @@ class DewawiDatabaseUpdates
             if ($cli) $evidence = $this->store->read('approval:' . $id) ?? [];
             $baseline = ($job['plan']['operation'] ?? '') === 'baseline';
             $this->rights($baseline);
-            foreach (['backup', 'restore'] as $key) if (!is_string($evidence[$key] ?? null) || !preg_match('/^[\pL\pN][\pL\pN .:_\/\-]{2,159}$/uD', $evidence[$key])) throw new RuntimeException('evidence');
+            foreach (['backup', 'restore'] as $key) {
+                $reference = $evidence[$key] ?? null;
+                if ($reference !== null && !is_string($reference)) throw new RuntimeException('evidence');
+                if (is_string($reference) && trim($reference) === '') $reference = null;
+                if ($reference !== null && !preg_match('/^[\pL\pN][\pL\pN .:_\/\-]{2,159}$/uD', $reference)) throw new RuntimeException('evidence');
+                $evidence[$key] = $reference;
+            }
             if (($evidence['confirm'] ?? '') !== '1' || ($evidence['writers'] ?? '') !== '1' || ($baseline && ($evidence['historical'] ?? '') !== '1')) throw new RuntimeException('evidence');
             if ($baseline && (!is_string($evidence['historical_reference'] ?? null) || !preg_match('/^[\pL\pN][\pL\pN .:_\/\-]{2,159}$/uD', $evidence['historical_reference']))) throw new RuntimeException('evidence');
             $this->operator($job['context'][0]);

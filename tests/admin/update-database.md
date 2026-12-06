@@ -1,5 +1,60 @@
 # M2G verification and operating boundaries
 
+## Optional backup/restore references: 2026-12-06
+
+Backup and restore references are no longer approval prerequisites in database
+mode. The normal dialog keeps them optional in a closed details section and shows
+an explicit warning assigning backup/recovery responsibility to the technical
+operator, including after approval for a CLI run. The current behavior is defined
+in [DATABASE.md](../../tools/updates/DATABASE.md); the earlier reports below retain
+their historical requirements and results.
+
+Missing keys, empty strings and whitespace-only notes are stored as JSON `null`
+and convey no backup/restore evidence. Supplied nonempty references retain their
+format/length validation and exact contents. The existing CLI consumes the same
+immutable approval and does not replace empty notes. Historical registration
+still requires its own confirmation and independent reference; populated backup
+notes cannot substitute for either. All other required POST fields, authorization,
+CSRF/context/plan binding, maintenance, locks, SQL checksums, M1 history, ordering
+and failure/replay gates remain active.
+
+The expanded suite defaults to empty references for its existing HTTP/CLI,
+interruption, SQL failure and durable-status regressions. Additional cases cover
+baseline registration with entirely omitted fields over HTTP and empty fields
+over CLI, individually supplied notes, whitespace, unchanged nonempty notes,
+immutable approval data before/after CLI, malformed/oversized optional input,
+missing/false approval and writer confirmation, and independent historical
+verification even when backup references are present. DE/EN native browser
+execution and terminal approval/copy run at 1280, 390 and 320 pixels without
+entering backup/restore text. The final run also checks keyboard focus and
+overflow with the optional section expanded, and rejects a CLI start without a
+stored approval. Desktop/mobile terminal screenshots were also visually reviewed.
+
+| Command/check run for this change | Result |
+| --- | --- |
+| `python3 -B tests/admin/update-database.py` | Passed, 861 M2G checks |
+| `python3 -B tests/install/migrations.py` | Passed, 361 M1 checks |
+| `php tests/security/system-updates.php` | Passed, 130 checks |
+| `php tests/security/admin-access.php` | Passed, 68 checks |
+| `php tests/security/bootstrap-auth.php` | Passed, 29 checks |
+| `php tests/security/permissions.php` | Passed, 453 checks |
+| `php tests/translations/runtime.php` | Passed, 157 checks |
+| Changed PHP/PHTML syntax, Python parsing, DE/EN key parity and whitespace | Passed |
+
+Database and browser runs used disposable MariaDB 10.11.14, PHP 8.3 and Chromium
+with synthetic data only. Other database versions and legacy worker/shared-mode
+suites were not rerun for this change; their file-evidence checks are untouched.
+No version, frozen reference, historical SQL, migration 001–005/checksum or schema
+changed. There is no SQL migration or data-rewriting step. Production databases
+were not accessed; no push or deployment was performed.
+
+Deploy web and CLI from the same code revision: an older CLI still rejects new
+approvals containing `null` references. Existing valid approvals with nonempty
+references remain usable. Backup and recovery procedures remain an operational
+responsibility; removing required notes does not verify that those procedures
+exist or work.
+
+
 ## Follow-up verification: 2026-12-06
 
 The current operating contract is [DATABASE.md](../../tools/updates/DATABASE.md).
