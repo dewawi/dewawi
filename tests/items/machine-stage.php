@@ -114,4 +114,12 @@ $unknown=$evaluate($bundle,machineStageRequest(),function($e) {
 	$e['conditions']=clone $e['conditions'];$e['conditions']->speed_rpm=null;return $e;
 });
 $check($unknown['stage_compressor_sums']['refrigerant_mass_flow']['value']===null && $unknown['stage_compressor_sums']['cooling_capacity']['value']===null,'Incomplete source condition basis');
+$references = array_column($unknown['compressors'], 'evaluation');
+foreach($references as &$evaluation) $evaluation['evaluation_mode'] = 'mathematical_reference';
+unset($evaluation);
+$referenceSums = $core->aggregate($references, true);
+$check($referenceSums['cooling_capacity']['value'] === 60.0 && in_array('incomplete_curve_basis_mathematical_reference_only', $referenceSums['reasons'], true), 'Explicit incomplete mathematical reference sums');
+$check($core->aggregate($references)['cooling_capacity']['value'] === null, 'Default aggregate rules changed');
+$references[0]['evaluation_mode'] = 'technical';
+$reject(fn() => $core->aggregate($references, true), 'Incomplete reference basis allowed a technical evaluation');
 echo "PASS: $checks machine-stage mathematical/structural assertions (1/1, 2/1, 4/2, 8/4, distinct curves/points/stages, sums, COP, shared components and blocked evidence)\n";

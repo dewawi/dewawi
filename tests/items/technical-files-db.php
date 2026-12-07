@@ -2,6 +2,7 @@
 
 require_once $root.'/vendor/autoload.php';
 require_once __DIR__.'/fixtures/danfoss.php';
+require_once __DIR__.'/fixtures/bergcold.php';
 (function() use ($db, $service, $work, $root, $encode) {
 	$checks = 0;
 	$check = function(bool $ok, string $message) use (&$checks): void { $checks++; if(!$ok) throw new RuntimeException($message); };
@@ -44,6 +45,8 @@ require_once __DIR__.'/fixtures/danfoss.php';
 	$result = $service->importJson($files->bundle($ref));
 	$check(count($result['revisions']) === 2, 'D2B file revision registration');
 	$point = (object)['Te_degC' => '5', 'Tc_degC' => '50', 'temperature_unit' => 'degC'];
+	$db->insert('item', ['catid' => 0, 'shopid' => 0, 'clientid' => 100, 'sku' => 'TEST-BERGCOLD-FILE-MACHINE', 'manufacturersku' => 'TEST-BERGCOLD-FILE-MACHINE']); $bergcoldMachine = $db->lastInsertId();
+	$bergcoldRequest = bergcoldRequest(); $bergcoldRequest->machine_sku = 'TEST-BERGCOLD-FILE-MACHINE';
 	foreach($preview->datasets as $record) {
 		$loaded = $service->load('compressor_polynomial', $record->dataset_key, 1);
 		$check($encode($loaded->data) === $encode($record->data), 'Universal file data load');
@@ -56,7 +59,20 @@ require_once __DIR__.'/fixtures/danfoss.php';
 		$check($actual['calculation'] == $expected && $actual['eligible'] === false, 'D3 file and direct polynomial differ');
 		$check($actual['package']['file_ref'] == $ref, 'D3 source revision evidence missing');
 		$check($service->evaluateCompressor($id['id'], 1, $id['sha256'], (object)['point' => $point])['calculation'] === null, 'File data bypassed engineering release');
+		$catalog = bergcoldCatalog([$id]); $entry = $catalog->machines[0]->compressors[0];
+		$catalog->machines[0]->sku = $catalog->machines[0]->manufacturersku = 'TEST-BERGCOLD-FILE-MACHINE';
+		$entry->sku = $entry->manufacturersku = 'TEST-COMPRESSOR'; $entry->condition_set = $record->data->condition_set;
+		$bergcold = $service->evaluateBergcold($catalog, $bergcoldRequest, 'mathematical_reference');
+		$check($bergcold['compressor_sums']['cooling_capacity']['value'] === $expected['quantities']['cooling_capacity']['normalized']['value'] && $bergcold['compressor_sums']['power_input']['value'] === $expected['quantities']['power_input']['normalized']['value'], 'BERGCOLD file-backed Danfoss reference sums differ from D3');
+		$check(in_array('incomplete_curve_basis_mathematical_reference_only', $bergcold['reasons'], true) && $bergcold['eligible'] === false, 'BERGCOLD file-backed reference lost unknown source basis');
+		$check($service->evaluateBergcold($catalog, $bergcoldRequest)['compressor_sums']['cooling_capacity']['value'] === null, 'BERGCOLD file data bypassed engineering release');
+		$db->insert('item', ['catid' => 0, 'shopid' => 0, 'clientid' => 100, 'sku' => 'TEST-COMPRESSOR-ALIAS', 'manufacturersku' => 'TEST-COMPRESSOR']); $alias = $db->lastInsertId();
+		try {
+			$entry->sku = 'TEST-COMPRESSOR-ALIAS';
+			$reject(fn() => $service->evaluateBergcold($catalog, $bergcoldRequest, 'mathematical_reference'), 'BERGCOLD file belongs to another article with the same model');
+		} finally { $db->delete('item', ['id = ?' => $alias]); }
 	}
+	$db->delete('item', ['id = ?' => $bergcoldMachine]);
 	$files->activate($ref); $check($files->active($itemId) == $ref, 'Explicit activation');
 	$first = file_get_contents($directory.'/technical/r1/data.json');
 	writeSyntheticDanfoss($directory.'/source.xls', 'TEST-COMPRESSOR', 'R454B', 10);

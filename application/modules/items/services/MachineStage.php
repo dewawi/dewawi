@@ -92,25 +92,27 @@ class Items_Service_MachineStage
 			'violations' => $violations, 'reasons' => array_values(array_unique(array_merge($reasons, $sums['reasons'])))];
 	}
 
-	private function aggregate(array $evaluations): array
+	public function aggregate(array $evaluations, bool $allowIncompleteReferenceBasis = false): array
 	{
+		if($allowIncompleteReferenceBasis) foreach($evaluations as $evaluation) if(($evaluation['evaluation_mode'] ?? null) !== 'mathematical_reference') throw new InvalidArgumentException('Incomplete basis requires mathematical reference evaluations');
 		$result = ['scope' => 'mathematical_compressor_sum_only', 'active_compressor_count' => count($evaluations), 'reasons' => []];
 		foreach(['cooling_capacity' => 'kW', 'power_input' => 'kW', 'compressor_cop' => '1', 'refrigerant_mass_flow' => 'kg/s'] as $quantity => $unit) $result[$quantity] = ['status' => 'not_available', 'value' => null, 'unit' => $unit];
 		foreach(['current', 'discharge_temperature'] as $quantity) $result[$quantity] = ['status' => 'not_aggregated', 'value' => null, 'reason' => 'individual_compressor_results_only'];
 		if(!$evaluations) { $result['reasons'][] = 'no_active_compressors'; return $result; }
-		$basis = []; $massBasis = []; $complete = true;
+		$basis = []; $massBasis = []; $complete = true; $basisComplete = true;
 		foreach($evaluations as $evaluation) {
 			if(($evaluation['calculation']['mathematical_status'] ?? null) !== 'calculated') $complete = false;
 			$conditions = $evaluation['conditions'] ?? null; $temperatures = $evaluation['temperature_basis'] ?? null;
-			if($conditions === null || $temperatures === null || in_array(null, (array)$temperatures, true) || ($conditions->subcooling_K ?? null) === null || ($conditions->frequency_Hz ?? null) === null || ($conditions->speed_rpm ?? null) === null) $complete = false;
+			if($conditions === null || $temperatures === null || in_array(null, (array)$temperatures, true) || ($conditions->subcooling_K ?? null) === null || ($conditions->frequency_Hz ?? null) === null || ($conditions->speed_rpm ?? null) === null) $basisComplete = false;
 			$signature = [$evaluation['curve']['refrigerant'] ?? null, $temperatures, $conditions];
 			$basis[] = Items_Service_TechnicalJson::encode($signature);
 			$massBasis[] = Items_Service_TechnicalJson::encode([$signature, $evaluation['inputs'] ?? null]);
 		}
-		if(!$complete || count(array_unique($basis)) !== 1) {
-			$result['reasons'][] = $complete ? 'incompatible_curve_conditions' : 'incomplete_compressor_results_or_basis';
+		if(!$complete || (!$basisComplete && !$allowIncompleteReferenceBasis) || count(array_unique($basis)) !== 1) {
+			$result['reasons'][] = $complete && ($basisComplete || $allowIncompleteReferenceBasis) ? 'incompatible_curve_conditions' : 'incomplete_compressor_results_or_basis';
 			return $result;
 		}
+		if(!$basisComplete) $result['reasons'][] = 'incomplete_curve_basis_mathematical_reference_only';
 		foreach(['cooling_capacity', 'power_input', 'refrigerant_mass_flow'] as $quantity) {
 			if($quantity === 'refrigerant_mass_flow' && count(array_unique($massBasis)) !== 1) { $result['reasons'][] = 'mass_flow_basis_differs'; continue; }
 			$values = [];

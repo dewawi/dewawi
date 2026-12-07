@@ -617,6 +617,42 @@ class Items_Service_TechnicalDataset
 		return $this->transaction(fn() => $this->compressorEvaluation($id, $revision, $expectedHash, $request, $mode));
 	}
 
+	public function evaluateBergcold(stdClass $catalog, stdClass $request, string $mode = 'technical'): array
+	{
+		if(!in_array($mode, ['technical', 'mathematical_reference'], true)) throw new InvalidArgumentException('Unknown BERGCOLD evaluation mode');
+		$this->context('view');
+		if($mode === 'mathematical_reference') $this->context('import');
+		$core = new Items_Service_Bergcold(); $catalog = $core->catalog($catalog); $input = $core->input($request);
+		if($catalog->ownerid !== $this->owner) throw new RuntimeException('BERGCOLD catalog owner access denied');
+		$assignment = $core->assignment($catalog, $input);
+		return $this->transaction(function() use ($core, $catalog, $input, $assignment, $mode) {
+			$machine = $this->bergcoldArticle($assignment);
+			$result = $core->evaluate($catalog, $input, function($entry, $point, $context) use ($mode) {
+				$item = $this->bergcoldArticle($entry); $ref = $entry->polynomial;
+				$row = $this->row('technicaldataset', $ref->dataset_key, $ref->revision);
+				if(!$row) throw new RuntimeException('BERGCOLD compressor polynomial unavailable');
+				$snapshot = $this->compressorSnapshot((int)$row['id'], $ref->revision, $ref->sha256); $record = $snapshot['r'];
+				if($record->data->model !== $item['manufacturersku'] || ($record->data->condition_set ?? null) !== $entry->condition_set || (isset($record->file_ref) && $record->file_ref->itemid !== (int)$item['id'])) throw new RuntimeException('BERGCOLD compressor article or condition set mismatch');
+				$request = (object)['point' => $point];
+				if($context !== null) $request->context = $context;
+				$evaluation = $this->compressorPoint($snapshot, $request, $mode);
+				$evaluation['article'] = ['id' => (int)$item['id'], 'sku' => $item['sku'], 'manufacturersku' => $item['manufacturersku']];
+				return $evaluation;
+			}, $mode);
+			$result['machine_article'] = ['id' => (int)$machine['id'], 'sku' => $machine['sku'], 'manufacturersku' => $machine['manufacturersku']];
+			return $result;
+		});
+	}
+
+	private function bergcoldArticle(stdClass $entry): array
+	{
+		// Reuse the import resolver's tenant scope, locking and ambiguous-SKU rejection without importing.
+		$items = Items_Service_CsvImport::items($this->db, $this->owner, [$entry->sku]);
+		$item = $items[$entry->sku] ?? null;
+		if(!$item || $item['sku'] !== $entry->sku || $item['manufacturersku'] !== $entry->manufacturersku) throw new RuntimeException('BERGCOLD article unavailable or identity mismatch');
+		return $item;
+	}
+
 	private function compressorEvaluation(int $id, int $revision, string $expectedHash, stdClass $request, string $mode): array
 	{
 		return $this->compressorPoint($this->compressorSnapshot($id, $revision, $expectedHash), $request, $mode);
