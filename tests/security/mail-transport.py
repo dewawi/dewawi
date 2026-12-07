@@ -12,10 +12,12 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_ENVELOPE = dict(to=['receiver@xn--bcher-kva.invalid'], cc=['cc@example.invalid'], bcc=['bcc@example.invalid'])
 
 
 class Sink(socketserver.StreamRequestHandler):
     def handle(self):
+        self.server.connections.append(self.client_address)
         try:
             self.connection.settimeout(8)
             if self.server.mode == 'smtps':
@@ -90,6 +92,7 @@ def main():
                 server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Sink)
                 server.daemon_threads = True
                 server.mode, server.messages = mode, []
+                server.connections = []
                 server.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                 cert = 'untrusted' if mode == 'untrusted' else 'server'
                 server.tls.load_cert_chain(work/(cert+'.pem'), work/(cert+'.key'))
@@ -115,20 +118,46 @@ def main():
                 dict(name='secret-diagnostic', port=ports['reject-secret'], sent=False, diagnostic='secret'),
                 dict(name='invalid-data-diagnostic', port=ports['reject-data-invalid'], sent=False, diagnostic='invalid', data_rejected=True),
             ]
+            for field in ('to', 'cc', 'bcc'):
+                for label, domain, ace in [('sharp-s', 'faß.invalid', 'xn--fa-hia.invalid'), ('umlaut', 'bücher.invalid', 'xn--bcher-kva.invalid'), ('final-sigma', 'ς.invalid', 'xn--3xa.invalid')]:
+                    cases.append(dict(name=f'idn-{field}-{label}', port=ports['plain'], envelope={field: ['user@'+domain]}, expected_envelope={field: ['user@'+ace]}, sent=True))
+                cases.extend([
+                    dict(name=f'idn-{field}-ace-equivalent', port=ports['plain'], envelope={field: ['user@faß.invalid']}, transport_envelope={field: ['user@xn--fa-hia.invalid']}, expected_envelope={field: ['user@xn--fa-hia.invalid']}, sent=True),
+                    dict(name=f'idn-{field}-different-recipient', port=ports['plain'], envelope={field: ['user@faß.invalid']}, transport_envelope={field: ['other@faß.invalid']}, sent=False, blocked=True, error='MESSAGES_EMAIL_BLOCKED_CONTEXT'),
+                    dict(name=f'idn-{field}-transitional-alias', port=ports['plain'], envelope={field: ['user@faß.invalid']}, transport_envelope={field: ['user@fass.invalid']}, sent=False, blocked=True, error='MESSAGES_EMAIL_BLOCKED_CONTEXT'),
+                    dict(name=f'idn-{field}-foreign-tenant', port=ports['plain'], envelope={field: ['user@faß.invalid']}, client=8, sent=False, blocked=True, error='MESSAGES_EMAIL_BLOCKED_CONTEXT'),
+                    dict(name=f'marketing-{field}-unicode-rejected', port=ports['plain'], marketing=True, envelope={field: ['user@faß.invalid']}, sent=False, blocked=True, error='MESSAGES_EMAIL_BLOCKED_CONTEXT'),
+                    dict(name=f'marketing-{field}-ace-suppressed', port=ports['plain'], marketing=True, envelope={field: ['user@xn--fa-hia.invalid']}, block='user@xn--fa-hia.invalid', sent=False, blocked=True, error='MESSAGES_EMAIL_BLOCKED_SUPPRESSED'),
+                ])
+                for label, domain in [('empty-label', 'bücher..invalid'), ('underscore', 'bücher_.invalid'), ('joiner', 'ab\u200ccd.invalid'), ('bidi', 'אa.invalid')]:
+                    cases.append(dict(name=f'idn-{field}-invalid-{label}', port=ports['plain'], envelope={field: ['user@'+domain]}, sent=False, blocked=True))
+            cases.extend([
+                dict(name='marketing-ace-distinct-from-transitional', port=ports['plain'], marketing=True, envelope={'to': ['user@xn--fa-hia.invalid']}, expected_envelope={'to': ['user@xn--fa-hia.invalid']}, block='user@fass.invalid', sent=True),
+                dict(name='marketing-transitional-distinct-from-ace', port=ports['plain'], marketing=True, envelope={'to': ['user@fass.invalid']}, expected_envelope={'to': ['user@fass.invalid']}, block='user@xn--fa-hia.invalid', sent=True),
+            ])
             run = subprocess.run(['php', '-d', 'openssl.cafile='+str(work/'server.pem'), str(Path(__file__).with_suffix('.php')), str(work)], input=json.dumps(cases), capture_output=True, text=True, timeout=120, cwd=ROOT)
             if run.returncode:
                 raise RuntimeError(run.stdout+run.stderr)
             assert 'fixture-secret' not in run.stderr and base64.b64encode(b'fixture-secret').decode() not in run.stderr, 'Credential leaked into diagnostics'
             assert 'Content-Transfer-Encoding: base64' not in run.stderr, 'Message content leaked into debug output'
             evidence = json.loads(run.stdout)
+            cases_by_name = {case['name']: case for case in cases}
             captured = {}
             for server in servers:
                 for raw, recipients, tls, authenticated in server.messages:
                     mail = BytesParser(policy=policy.default).parsebytes(raw)
                     name = mail['X-Fixture-Case']
+                    case = cases_by_name[name]
+                    envelope = dict(DEFAULT_ENVELOPE)
+                    if case.get('marketing'):
+                        envelope['to'] = ['receiver@example.invalid']
+                    envelope.update(case.get('expected_envelope', {}))
+                    assert sorted(recipients) == sorted(address for addresses in envelope.values() for address in addresses), name
+                    for field in ('to', 'cc'):
+                        assert [address.addr_spec for address in mail[field].addresses] == envelope[field], (name, field)
                     captured[name] = mail
                     assert str(mail['Subject']) == 'Angebot – Grüße' and str(mail['From']) == 'Jörg – DEWAWI <sender@example.invalid>'
-                    assert mail['Bcc'] is None and len(recipients) == 3 and 'bcc@example.invalid' in recipients
+                    assert mail['Bcc'] is None
                     assert 'Grüße &amp; hello' in mail.get_body(('html',)).get_content()
                     assert mail.get_body(('plain',)).get_content().strip() == 'Grüße & hello'
                     parts = list(mail.walk())
@@ -144,6 +173,8 @@ def main():
                         assert 'receiver@xn--bcher-kva.invalid' in recipients
             expected = {c['name'] for c in cases if c['sent'] or c.get('data_rejected')}
             assert set(captured) == expected, (set(captured), expected)
+            plain = next(server for server in servers if server.mode == 'plain')
+            assert len(plain.connections) == sum(case['port'] == ports['plain'] and not case.get('blocked') for case in cases), 'Blocked recipient reached SMTP'
             print(json.dumps(dict(version=evidence['version'], cases=len(cases), captured=len(captured), results=evidence['results'], checks='transport, TLS/auth, recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed'), ensure_ascii=False, indent=2))
         finally:
             for server in servers:

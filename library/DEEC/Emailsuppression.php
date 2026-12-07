@@ -52,7 +52,12 @@ class DEEC_Emailsuppression
 		$email = self::trimAddress($email);
 		$parts = explode('@', (string)$email);
 		if (count($parts) === 2 && preg_match('/[^\x00-\x7f]/', $parts[1]) && function_exists('idn_to_ascii')) {
-			$domain = idn_to_ascii($parts[1], 0, INTL_IDNA_VARIANT_UTS46);
+			// Match PHMailer's non-transitional IDNA conversion for transaction envelopes.
+			$domain = idn_to_ascii(
+				$parts[1],
+				IDNA_DEFAULT | IDNA_USE_STD3_RULES | IDNA_CHECK_BIDI | IDNA_CHECK_CONTEXTJ | IDNA_NONTRANSITIONAL_TO_ASCII,
+				INTL_IDNA_VARIANT_UTS46
+			);
 			if ($domain !== false) $email = $parts[0].'@'.$domain;
 		}
 		return self::normalize((string)$email);

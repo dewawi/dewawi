@@ -47,17 +47,25 @@ foreach (json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR)
         'headers' => ['X-Fixture-Case' => $case['name']], 'xMailer' => '',
     ];
     if (!empty($case['marketing'])) $message['to'] = ['receiver@example.invalid'];
+    foreach ($case['envelope'] ?? [] as $field => $addresses) $message[$field] = $addresses;
+    $storedRecipients = ['recipient' => implode(',', $message['to']), 'cc' => implode(',', $message['cc']), 'bcc' => implode(',', $message['bcc'])];
     $stmt = $db->prepare('INSERT INTO emailmessage (clientid, senderclientid, purpose, module, controller, campaignid, recipient, cc, bcc, subject, body, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)');
     $stmt->execute([7, $case['sender'] ?? 7, empty($case['marketing']) ? 'transaction' : 'marketing',
         empty($case['marketing']) ? 'contacts' : 'campaigns', 'contact', empty($case['marketing']) ? null : 501,
         implode(',', $message['to']), implode(',', $message['cc']), implode(',', $message['bcc']), $message['subject'], $message['body']]);
     $message['emailmessageId'] = (int)$db->lastInsertId();
     if (!empty($case['mismatch'])) $message['bcc'][] = 'unexpected@example.invalid';
+    foreach ($case['transport_envelope'] ?? [] as $field => $addresses) $message[$field] = $addresses;
+    $suppressionBefore = $db->query('SELECT * FROM email_suppression ORDER BY clientid, email')->fetchAll(PDO::FETCH_ASSOC);
     $smtp = ['host' => '127.0.0.1', 'port' => $case['port'], 'auth' => $case['auth'] ?? false,
         'username' => 'fixture', 'password' => $case['password'] ?? 'fixture-secret', 'secure' => $case['secure'] ?? '', 'timeout' => 3, 'debug' => $case['debug'] ?? 0];
     $result = DEEC_Email::sendMessage($smtp, $message, ['connection' => $db, 'clientid' => $case['client'] ?? 7]);
     if ($result['sent'] !== $case['sent']) throw new RuntimeException($case['name'].': incorrect send status: '.json_encode($result, JSON_INVALID_UTF8_SUBSTITUTE));
     if (isset($case['blocked']) && ($result['blocked'] ?? false) !== $case['blocked']) throw new RuntimeException($case['name'].': incorrect protection status');
+    if (isset($case['error']) && $result['error'] !== $case['error']) throw new RuntimeException($case['name'].': incorrect protection reason');
+    $stored = $db->query('SELECT recipient, cc, bcc FROM emailmessage WHERE id = '.$message['emailmessageId'])->fetch(PDO::FETCH_ASSOC);
+    if ($stored !== $storedRecipients) throw new RuntimeException($case['name'].': stored recipients changed');
+    if ($db->query('SELECT * FROM email_suppression ORDER BY clientid, email')->fetchAll(PDO::FETCH_ASSOC) !== $suppressionBefore) throw new RuntimeException($case['name'].': suppression identities changed');
     if (!mb_check_encoding($result['error'], 'UTF-8')) throw new RuntimeException($case['name'].': invalid UTF-8 escaped the transport boundary');
     if (($case['diagnostic'] ?? '') === 'unicode' && !str_contains($result['error'], 'Grüße – unverändert')) throw new RuntimeException('Valid UTF-8 diagnostic changed');
     if (($case['diagnostic'] ?? '') === 'invalid' && !str_contains($result['error'], "\u{FFFD}")) throw new RuntimeException('Invalid bytes were not represented explicitly');
