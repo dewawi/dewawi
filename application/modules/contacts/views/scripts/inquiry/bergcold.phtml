@@ -1,0 +1,52 @@
+<?php
+$view = $this->bergcold;
+$number = static fn($value): string => number_format((float)$value, 3, ',', '.');
+$label = fn($key): string => $this->escape($this->translate('CONTACT_BERGCOLD_'.$key));
+?>
+<section id="inquiry-bergcold">
+	<h2><?= $label('TITLE'); ?></h2>
+	<p><?= $label('NOTICE'); ?></p>
+	<?php if($this->bergcoldError): ?><p role="alert"><?= $this->escape($this->translate($this->bergcoldError)); ?></p><?php endif; ?>
+	<?php if(!$view) { echo '</section>'; return; } ?>
+	<p><?= $this->escape($this->translate('CONTACT_INQUIRIES_REQUEST')); ?> #<?= (int)$view['inquiry']['id']; ?> · <?= $label('WATER'); ?> <?= $this->escape((string)$view['original_inputs']['water_outlet_degC']); ?> °C · <?= $label('AMBIENT'); ?> <?= $this->escape((string)$view['original_inputs']['ambient_degC']); ?> °C · <?= $label('DEMAND'); ?> <?= $this->escape((string)$view['original_inputs']['required_cooling_kW']); ?> kW</p>
+	<?php if($view['saved']): ?>
+		<p role="status"><?= $label('SAVED'); ?></p>
+	<?php else: ?>
+		<p><?= $label('RANKING'); ?></p>
+	<?php endif; ?>
+	<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem">
+	<?php foreach($view['saved'] ? [$view['saved']['evidence']] : $view['comparison']['candidates'] as $candidate): ?>
+		<article class="dw-card" style="min-width:0;overflow-wrap:anywhere">
+			<h3><?= $this->escape($candidate['machine']['sku']); ?> – <?= $this->escape($candidate['machine']['title']); ?></h3>
+			<p><?= $label('STAGE'); ?> <?= $this->escape($candidate['stage_key']); ?> (<?= $label('STAGE_REVIEW'); ?>)</p>
+			<dl>
+				<dt><?= $label('COOLING'); ?></dt><dd><?= $number($candidate['cooling_capacity_kW']); ?> kW</dd>
+				<dt><?= $label('DEVIATION'); ?></dt><dd><?= $number($candidate['deviation_kW']); ?> kW (<?= $number($candidate['deviation_percent']); ?> %) · <?= $label($candidate['deviation_kW'] < 0 ? 'BELOW' : ($candidate['deviation_kW'] > 0 ? 'ABOVE' : 'EXACT')); ?></dd>
+				<dt><?= $label('COUNTS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?> / <?= $candidate['circuit_count'] === null ? $label('UNPROVEN') : (int)$candidate['circuit_count']; ?></dd>
+				<dt><?= $label('POWER_COP'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW / <?= $number($candidate['compressor_cop']); ?></dd>
+				<dt>Te / Tc</dt><dd><?= $this->escape($candidate['point']->Te_degC ?? $candidate['point']['Te_degC']); ?> °C / <?= $this->escape($candidate['point']->Tc_degC ?? $candidate['point']['Tc_degC']); ?> °C</dd>
+				<dt><?= $label('PRICE'); ?><?= $view['saved'] ? ' ('.$label('HISTORICAL').')' : ''; ?></dt><dd><?= $candidate['commercial']['base_price'] === null ? $label('PRICE_MISSING') : $this->escape($candidate['commercial']['base_price'].' '.$candidate['commercial']['currency']).' – '.$label('COMMERCIAL_REVIEW'); ?></dd>
+			</dl>
+			<?php foreach($candidate['compressors'] as $compressor): if(!isset($compressor['curve']['refrigerant_assignment'])) continue; ?>
+				<p><?= $label('REFRIGERANT_ASSIGNMENT'); ?></p>
+			<?php break; endforeach; ?>
+			<details><summary><?= $label('EVIDENCE'); ?></summary>
+				<ul><?php foreach($candidate['technical']['reasons'] as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>
+				<?php foreach($candidate['compressors'] as $key => $compressor): ?><p><?= $this->escape($key.' · '.$compressor['package']['dataset_key'].' @'.$compressor['package']['revision'].' · '.$compressor['curve']['condition_set'].' · '.$compressor['package']['payload_sha256']); ?></p><?php endforeach; ?>
+			</details>
+			<?php if(!$view['saved'] && $view['can_save']): ?>
+			<form method="post">
+				<input type="hidden" name="bergcold" value="1"><input type="hidden" name="technical_csrf" value="<?= $this->escape($this->technicalToken); ?>">
+				<button class="dw-btn" type="submit" name="choice" value="<?= $this->escape($candidate['selection_sha256']); ?>"><?= $label('SELECT'); ?></button>
+			</form>
+			<?php endif; ?>
+		</article>
+	<?php endforeach; ?>
+	</div>
+	<?php if(!$view['saved'] && !$view['comparison']['candidates']): ?><p role="status"><?= $label('EMPTY'); ?></p><?php endif; ?>
+	<?php if(!$view['saved'] && $view['comparison']['rejected']): ?>
+	<details><summary><?= $label('REJECTED'); ?></summary><ul>
+	<?php foreach($view['comparison']['rejected'] as $rejected): ?><li><?= $this->escape($rejected['sku'].' / '.$rejected['stage_key'].': '.implode(', ', $rejected['reasons'])); ?></li><?php endforeach; ?>
+	</ul></details>
+	<?php endif; ?>
+</section>

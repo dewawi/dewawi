@@ -7,6 +7,9 @@ if(!$permission->hasPermission('contacts', 'contact', 'view') || !$permission->h
 	<p><?php echo $this->escape($this->translate('CONTACT_TECH_REVIEW_ENTRY')); ?></p>
 	<a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'inquiry', 'action' => 'select', 'id' => (int)$this->inquiry['id']], null, true)); ?>"><?php echo $this->escape($this->translate('CONTACT_TECH_OPEN')); ?></a>
 	<?php if((new Contacts_Service_InquiryTechnicalReview())->canCompare()): ?>
+	<?php if(($this->inquiry['data']['_selection']['method'] ?? '') === 'bergcold'): ?>
+	<a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'inquiry', 'action' => 'select', 'id' => (int)$this->inquiry['id']], null, true).'?bergcold=1'); ?>"><?= $this->escape($this->translate('CONTACT_BERGCOLD_OPEN')); ?></a>
+	<?php endif; ?>
 	<a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'inquiry', 'action' => 'select', 'id' => (int)$this->inquiry['id']], null, true).'?compare=1'); ?>"><?php echo $this->escape($this->translate('CONTACT_COMPARE_TITLE')); ?></a>
 	<?php endif; ?>
 </section>

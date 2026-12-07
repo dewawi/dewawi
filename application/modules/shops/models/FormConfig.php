@@ -61,7 +61,26 @@ class Shops_Model_FormConfig
 		}
 		if(($config['_settings']['selection']['method'] ?? '') === 'catalog') self::catalogSettings($steps, $config['_settings']['selection']);
 		if(($config['_settings']['selection']['method'] ?? '') === 'variant_config') self::variantSettings($steps, $config['_settings']['selection']);
+		if(($config['_settings']['selection']['method'] ?? '') === 'bergcold') self::bergcoldSettings($steps, $config['_settings']['selection']);
 		return $steps;
+	}
+
+	public static function bergcoldSettings(array $steps, array $selection): array
+	{
+		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
+		$order = array_map('strval', array_keys($steps)); $step = $selection['step'] ?? ''; $fields = $locations = [];
+		if(!is_string($step) || !isset($steps[$step]) || $step === end($order)) throw new InvalidArgumentException('Invalid BERGCOLD selection step');
+		foreach($steps as $id => $definitions) foreach($definitions as $field) { $fields[$field['name']] = $field; $locations[$field['name']] = (string)$id; }
+		$names = [];
+		foreach(['water_field' => '°C', 'ambient_field' => '°C', 'capacity_field' => 'kW'] as $key => $unit) {
+			$name = $selection[$key] ?? '';
+			if(!is_string($name) || !isset($fields[$name]) || $fields[$name]['type'] !== 'number' || empty($fields[$name]['required']) || isset($fields[$name]['depends_on']) || isset($fields[$name]['format']) || ($fields[$name]['unit'] ?? '') !== $unit || array_search($locations[$name], $order, true) > array_search($step, $order, true) || in_array($name, $names, true)) throw new InvalidArgumentException('Invalid BERGCOLD input field');
+			$names[] = $name;
+		}
+		$itemField = $selection['item_field'] ?? '';
+		if(!is_string($itemField) || !isset($fields[$itemField]) || $fields[$itemField]['type'] !== 'hidden' || array_search($locations[$itemField], $order, true) <= array_search($step, $order, true) || isset($fields[$itemField]['depends_on']) || !empty($fields[$itemField]['required']) || !empty($fields[$itemField]['default']) || !empty($fields[$itemField]['value'])) throw new InvalidArgumentException('Invalid BERGCOLD identity field');
+		(new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['catalog_key'] ?? null, 'revision' => $selection['catalog_revision'] ?? null, 'hash' => $selection['catalog_sha256'] ?? null], ['key' => 'key', 'revision' => 'int', 'hash' => 'hash']);
+		return $selection + ['automatic_quote' => false];
 	}
 
 	public static function variantSettings(array $steps, array $selection): array

@@ -424,4 +424,6 @@ return array(
 	'SHOPS_ORDER_MAIL_FOLLOWUP' => 'Resending is not offered here. For errors or an uncertain outcome, ask an administrator to investigate the mail log reference or internal order ID. Do not place another order or repeat sending without verification.',
 	'SHOPS_ORDER_NO_ACTOR' => 'No ERP user recorded',
 	'SHOPS_ORDER_NO_HISTORY' => 'No status history stored.',
+	'SHOPS_BERGCOLD_REVIEW' => 'BERGCOLD: We compare your requirements internally against the mapped machines. Model selection and the quotation require technical and commercial review.',
+	'SHOPS_BERGCOLD_INPUT_INVALID' => 'Please check the temperatures and required cooling capacity. Model selection follows internal review.',
 );

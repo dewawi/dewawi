@@ -614,6 +614,7 @@ foreach(['DE' => 'Deutschland', 'CH' => 'Schweiz'] as $code => $name) $adapter->
 $adapter->insert('country', ['code' => 'XX', 'name' => 'Foreign fixture country', 'language' => 'de_DE', 'clientid' => 200]);
 require __DIR__.'/inquiry-catalog.php';
 require __DIR__.'/inquiry-variants.php';
+require __DIR__.'/inquiry-bergcold.php';
 
 if(getenv('DEWAWI_INQUIRY_TEST_ARTIFACT_DIR')) {
 	$artifactDir = getenv('DEWAWI_INQUIRY_TEST_ARTIFACT_DIR');

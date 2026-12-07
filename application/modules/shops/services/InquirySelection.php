@@ -17,12 +17,23 @@ class Shops_Service_InquirySelection
 	{
 		$selection = $settings['selection'] ?? [];
 		if(!is_array($selection)) throw new InvalidArgumentException('Invalid selection settings');
-		if(in_array($selection['method'] ?? '', ['catalog', 'variant_config'], true)) $config = Shops_Model_FormConfig::normalize($config);
+		if(in_array($selection['method'] ?? '', ['catalog', 'variant_config', 'bergcold'], true)) $config = Shops_Model_FormConfig::normalize($config);
 		$definitions = [];
 		foreach($config as $step) foreach($step as $field) $definitions[$field['name']] = $field;
 		$result = ['eligible' => false, 'method' => $selection['method'] ?? 'form_calc', 'reasons' => [], 'options' => [],
 			'inputs' => array_intersect_key($values, $definitions), 'candidates' => [], 'rejected' => [], 'conditions' => [], 'selected' => null,
 			'technical' => ['status' => 'review_required'], 'commercial' => ['status' => 'review_required']];
+		if($result['method'] === 'bergcold') {
+			$mapping = Shops_Model_FormConfig::bergcoldSettings($config, $selection);
+			$result['item_field'] = $mapping['item_field']; $result['invalid'] = false;
+			$result['reasons'] = ['bergcold_publication_required', 'technical_review_required', 'commercial_review_required'];
+			try {
+				$result['inputs'] = Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $values[$mapping['water_field']] ?? null, 'ambient_degC' => $values[$mapping['ambient_field']] ?? null, 'required_cooling_kW' => $values[$mapping['capacity_field']] ?? null]);
+			} catch(InvalidArgumentException $e) { $result['invalid'] = true; $result['reasons'][] = 'bergcold_inputs_invalid'; }
+			// No private catalog, technical record or internal identity is read in a site context.
+			if(($values[$mapping['item_field']] ?? '') !== '' && ($values[$mapping['item_field']] ?? null) !== null) $result['invalid'] = true;
+			return $result;
+		}
 		if($result['method'] === 'catalog') {
 			$result = $this->evaluateCatalog($config, $selection, $values, $result);
 			$id = $values[$result['item_field']] ?? '';

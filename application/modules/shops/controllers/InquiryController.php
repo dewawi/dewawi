@@ -287,6 +287,13 @@ class Shops_InquiryController extends Shops_Controller_Action
 			}
 			unset($allFormValues['csrf_token'], $allFormValues['inquiry_token'], $allFormValues['next'], $allFormValues['back']);
 			$selection = $this->evaluateSelection($allFormValues);
+			if($selection['method'] === 'bergcold') {
+				if($selection['invalid']) {
+					$this->getResponse()->setHttpResponseCode(400);
+					return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_INPUT_INVALID')]);
+				}
+				foreach(['sku', 'item_sku', 'artikelnummer', 'titel'] as $name) if(array_key_exists($name, $allFormValues)) $allFormValues[$name] = '';
+			}
 			if($selection['method'] === 'variant_config') {
 				if($selection['invalid']) {
 					$this->getResponse()->setHttpResponseCode(400);
@@ -347,6 +354,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				$storedData['_selection'] += $review;
 			}
 			if($selection['method'] === 'variant_config') $storedData['_selection'] += array_intersect_key($selection, array_flip(['base', 'selected', 'options', 'technical', 'commercial']));
+			if($selection['method'] === 'bergcold') $storedData['_selection'] += ['inputs' => $selection['inputs'], 'selected' => null, 'technical' => $selection['technical'], 'commercial' => $selection['commercial']];
 
 			$inquiryDb = new Shops_Model_DbTable_Inquirydata();
 			try {
@@ -748,6 +756,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 
 	protected function completeInquiry(array $data, ?string $downloadUrl, ?bool $notificationSent, bool $duplicate, ?string $completedToken = null, ?string $offerStatus = null): void
 	{
+		if(($data['_selection']['method'] ?? '') === 'bergcold') unset($data['_selection']);
 		$this->formDataSession->submittedData = $data;
 		$this->formDataSession->downloadUrl = $downloadUrl;
 		$this->formDataSession->notificationSent = $notificationSent;

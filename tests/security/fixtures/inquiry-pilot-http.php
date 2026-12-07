@@ -28,7 +28,8 @@ if(PHP_SAPI === 'cli') {
 	$rows = $adapter->fetchAll("SELECT clientid, shopid, data FROM shopinquirydata WHERE data LIKE '%http-pilot@example.test%'");
 	$catalogRows = $adapter->fetchAll("SELECT data FROM shopinquirydata WHERE data LIKE '%catalog-http@example.test%'");
 	$variantRows = $adapter->fetchAll("SELECT data FROM shopinquirydata WHERE data LIKE '%variant-http@example.test%'");
-	echo json_encode(['quotes' => (int)$adapter->fetchOne('SELECT COUNT(*) FROM quote'), 'inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $rows), 'scopes' => array_map(static fn(array $row): array => ['clientid' => (int)$row['clientid'], 'shopid' => (int)$row['shopid']], $rows), 'catalog_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $catalogRows), 'variant_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $variantRows)]);
+	$bergcoldRows = $adapter->fetchAll("SELECT data FROM shopinquirydata WHERE data LIKE '%bergcold-http@example.test%'");
+	echo json_encode(['quotes' => (int)$adapter->fetchOne('SELECT COUNT(*) FROM quote'), 'inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $rows), 'scopes' => array_map(static fn(array $row): array => ['clientid' => (int)$row['clientid'], 'shopid' => (int)$row['shopid']], $rows), 'catalog_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $catalogRows), 'variant_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $variantRows), 'bergcold_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $bergcoldRows)]);
 	exit;
 }
 Zend_Session::setOptions(['save_path' => dirname($socket).'/sessions', 'use_cookies' => true]);

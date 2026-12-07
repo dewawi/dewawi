@@ -153,6 +153,8 @@ def check_http(work, socket):
             print('PASS: two catalog HTTP product groups, canonical IDs/SKUs, tamper rejection, back navigation, manual storage and replay')
             variants = runpy.run_path(str(root / 'tests/security/inquiry-variants.py'))
             variants['check_variant_http'](work, root, env, request, state, Inputs, check)
+            bergcold = runpy.run_path(str(root / 'tests/security/inquiry-bergcold.py'))
+            bergcold['check_bergcold_http'](work, request, state, Inputs, check)
             ui = subprocess.run(['python3', str(root / 'tests/ui/inquiry-catalog.py'), str(work)], capture_output=True, text=True)
             print(ui.stdout)
             check(ui.returncode == 0, 'Catalog Chromium regression failed: ' + ui.stderr)

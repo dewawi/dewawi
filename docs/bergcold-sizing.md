@@ -2,7 +2,7 @@
 
 ## Implementierter Umfang
 
-Der private Diensteinstieg ist `Items_Service_TechnicalDataset::evaluateBergcold($catalog, $request, $mode)`. Er liest vorhandene Artikel und technische Revisionen. Er importiert, aktiviert oder verändert keine Artikel, Dateien, Revisionen, Freigaben oder Belege. Es gibt keinen neuen HTTP-Endpunkt, keine Shop-Funktion, keine automatische Maschinenauswahl und keine Änderung bestehender ERP-Berechnungen.
+Der private Diensteinstieg ist `Items_Service_TechnicalDataset::evaluateBergcold($catalog, $request, $mode)`. Er liest vorhandene Artikel und technische Revisionen. Er importiert, aktiviert oder verändert keine Artikel, Dateien, Revisionen, Freigaben oder Belege. Die spätere opt-in-Anfrageintegration, der private Modellvergleich und die bewusste Speicherung einer Auswahl sind in [bergcold-inquiry.md](bergcold-inquiry.md) beschrieben. Bestehende ERP-Berechnungen verwenden weiterhin ihre bisherigen Verfahren.
 
 `Items_Service_Bergcold` bildet ausschließlich den Kühlbetrieb mit `Te = water_outlet_degC - 5` und `Tc = ambient_degC + 15` ab. Die Annäherungen können nicht überschrieben werden. Jeder im gewählten Katalogeintrag aufgeführte Verdichter ist eine aktive physische Instanz. Teilbestückungen benötigen eigene, belegte Stufeneinträge; es gibt keine implizite Vollast- oder Stufenauswahl.
 
@@ -25,7 +25,7 @@ Der Katalog ist ein `stdClass` mit geschlossenem Feldvertrag:
 | `source` | Bestehender technischer Quellenvertrag: `filename`, `sha256`, `locator` oder `sheet`; optional dessen weitere vorhandene Quellenfelder |
 | `machines` | Liste mit höchstens 100 Maschinen-/Stufeneinträgen |
 
-Jeder Maschineneintrag enthält genau `sku`, `manufacturersku`, `stage_key`, `source_locator` und `compressors`. Das Paar `sku` / `stage_key` muss eindeutig sein. Die angegebene Artikelnummer und Herstellerartikelnummer müssen exakt einem aktiven Artikel des berechtigten Artikeleigentümers entsprechen. Basisartikel und Varianten werden nicht automatisch gegeneinander ausgetauscht.
+Jeder Maschineneintrag enthält `sku`, `manufacturersku`, `stage_key`, `source_locator` und `compressors`. Optional sind `circuit_count` und `circuit_source_locator` gemeinsam erlaubt; ohne Beleg wird keine Kreiszahl angezeigt. Das Paar `sku` / `stage_key` muss eindeutig sein. Die angegebene Artikelnummer und Herstellerartikelnummer müssen exakt einem aktiven Artikel des berechtigten Artikeleigentümers entsprechen. Basisartikel und Varianten werden nicht automatisch gegeneinander ausgetauscht.
 
 Jeder Eintrag in `compressors` enthält genau:
 

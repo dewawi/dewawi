@@ -423,4 +423,6 @@
 	'SHOPS_ORDER_MAIL_FOLLOWUP' => 'Ein erneuter Versand wird hier nicht angeboten. Bei Fehlern oder unklarem Ergebnis die Protokollreferenz beziehungsweise die interne Bestell-ID durch die Administration prüfen lassen. Keine erneute Bestellung oder unkontrollierte Wiederholung auslösen.',
 	'SHOPS_ORDER_NO_ACTOR' => 'Ohne ERP-Benutzerzuordnung',
 	'SHOPS_ORDER_NO_HISTORY' => 'Keine Statushistorie gespeichert.',
+	'SHOPS_BERGCOLD_REVIEW' => 'BERGCOLD: Wir vergleichen Ihre Anforderungen intern mit den zugeordneten Maschinen. Die Auswahl und das Angebot werden fachlich und kaufmännisch geprüft.',
+	'SHOPS_BERGCOLD_INPUT_INVALID' => 'Bitte prüfen Sie die Temperaturen und die benötigte Kälteleistung. Die Modellauswahl erfolgt nach interner Prüfung.',
 );

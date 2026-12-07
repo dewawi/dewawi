@@ -617,7 +617,7 @@ class Items_Service_TechnicalDataset
 		return $this->transaction(fn() => $this->compressorEvaluation($id, $revision, $expectedHash, $request, $mode));
 	}
 
-	public function evaluateBergcold(stdClass $catalog, stdClass $request, string $mode = 'technical'): array
+	public function evaluateBergcold(stdClass $catalog, stdClass $request, string $mode = 'technical', ?callable $consume = null): array
 	{
 		if(!in_array($mode, ['technical', 'mathematical_reference'], true)) throw new InvalidArgumentException('Unknown BERGCOLD evaluation mode');
 		$this->context('view');
@@ -625,7 +625,7 @@ class Items_Service_TechnicalDataset
 		$core = new Items_Service_Bergcold(); $catalog = $core->catalog($catalog); $input = $core->input($request);
 		if($catalog->ownerid !== $this->owner) throw new RuntimeException('BERGCOLD catalog owner access denied');
 		$assignment = $core->assignment($catalog, $input);
-		return $this->transaction(function() use ($core, $catalog, $input, $assignment, $mode) {
+		return $this->transaction(function() use ($core, $catalog, $input, $assignment, $mode, $consume) {
 			$machine = $this->bergcoldArticle($assignment);
 			$result = $core->evaluate($catalog, $input, function($entry, $point, $context) use ($mode) {
 				$item = $this->bergcoldArticle($entry); $ref = $entry->polynomial;
@@ -640,7 +640,7 @@ class Items_Service_TechnicalDataset
 				return $evaluation;
 			}, $mode);
 			$result['machine_article'] = ['id' => (int)$machine['id'], 'sku' => $machine['sku'], 'manufacturersku' => $machine['manufacturersku']];
-			return $result;
+			return $consume ? $consume($result) : $result;
 		});
 	}
 

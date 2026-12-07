@@ -11,7 +11,8 @@ class Items_Service_Bergcold
 		if($c->format_version !== 1 || count($c->machines) > 100) throw new InvalidArgumentException('Invalid BERGCOLD catalog version or size');
 		$c->source = $schema->source($c->source); $seen = [];
 		foreach($c->machines as &$machine) {
-			$machine = $schema->fields($machine, ['sku' => 'text', 'manufacturersku' => 'text', 'stage_key' => 'key', 'source_locator' => 'text', 'compressors' => 'list:object']);
+			$machine = $schema->fields($machine, ['sku' => 'text', 'manufacturersku' => 'text', 'stage_key' => 'key', 'source_locator' => 'text', 'compressors' => 'list:object'], ['circuit_count' => 'int', 'circuit_source_locator' => 'text']);
+			if(isset($machine->circuit_count) !== isset($machine->circuit_source_locator) || ($machine->circuit_count ?? 1) > 100) throw new InvalidArgumentException('Verified BERGCOLD circuit count requires a source');
 			$key = Items_Service_TechnicalJson::encode([$machine->sku, $machine->stage_key]);
 			if(isset($seen[$key])) throw new InvalidArgumentException('Ambiguous BERGCOLD machine assignment');
 			$seen[$key] = true; $instances = [];
@@ -45,12 +46,17 @@ class Items_Service_Bergcold
 		throw new InvalidArgumentException('BERGCOLD machine or stage assignment missing');
 	}
 
+	public function point(stdClass $input): stdClass
+	{
+		return (new Items_Service_CompressorPolynomial())->point((object)['Te_degC' => json_encode((float)$input->water_outlet_degC - 5.0, JSON_THROW_ON_ERROR), 'Tc_degC' => json_encode((float)$input->ambient_degC + 15.0, JSON_THROW_ON_ERROR), 'temperature_unit' => 'degC']);
+	}
+
 	// The callback must supply the existing authorized D3 evaluation for each pinned article/curve.
 	public function evaluate(stdClass $catalog, stdClass $request, callable $compressor, string $mode = 'technical'): array
 	{
 		if(!in_array($mode, ['technical', 'mathematical_reference'], true)) throw new InvalidArgumentException('Unknown BERGCOLD evaluation mode');
 		$catalog = $this->catalog($catalog); $input = $this->input($request); $machine = $this->assignment($catalog, $input);
-		$point = (new Items_Service_CompressorPolynomial())->point((object)['Te_degC' => json_encode((float)$input->water_outlet_degC - 5.0, JSON_THROW_ON_ERROR), 'Tc_degC' => json_encode((float)$input->ambient_degC + 15.0, JSON_THROW_ON_ERROR), 'temperature_unit' => 'degC']);
+		$point = $this->point($input);
 		$contexts = (array)($input->compressor_contexts ?? new stdClass());
 		if(array_diff(array_keys($contexts), array_column($machine->compressors, 'instance_key'))) throw new InvalidArgumentException('BERGCOLD context requires an assigned compressor instance');
 		foreach($contexts as $context) if(!$context instanceof stdClass) throw new InvalidArgumentException('Invalid BERGCOLD compressor context');

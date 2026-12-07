@@ -86,6 +86,11 @@ class Contacts_InquiryController extends DEEC_Controller_Action
 		$request = $this->getRequest();
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
 		$input = $request->isPost() ? (array)$request->getPost() : (array)$request->getQuery();
+		$this->view->bergcoldRequested = isset($input['bergcold']);
+		if($this->view->bergcoldRequested) {
+			$this->selectBergcold($input);
+			return;
+		}
 		$this->view->technical = null;
 		$this->view->technicalComparisonRequested = isset($input['compare']) || isset($input['candidates']);
 		$this->view->technicalComparison = null;
@@ -143,6 +148,33 @@ class Contacts_InquiryController extends DEEC_Controller_Action
 			$code = in_array($e->getCode(), [403, 405, 409], true) ? $e->getCode() : 403;
 			$this->getResponse()->setHttpResponseCode($code);
 			$this->view->technicalError = in_array($e->getMessage(), ['CONTACT_TECH_REVIEW_ROLLOUT', 'CONTACT_TECH_REVIEW_INTEGRITY'], true) ? $e->getMessage() : ($code === 409 ? 'CONTACT_TECH_REVISION' : 'CONTACT_TECH_DENIED');
+		}
+	}
+
+	protected function selectBergcold(array $input): void
+	{
+		$this->view->bergcold = null; $this->view->bergcoldError = null; $this->view->toolbar = null;
+		try {
+			$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+			if(!$id || ($input['bergcold'] ?? null) !== '1' || strlen(json_encode($input, JSON_THROW_ON_ERROR)) > 4096) throw new InvalidArgumentException('Invalid BERGCOLD request');
+			$session = new Zend_Session_Namespace('InquiryTechnical');
+			if(!isset($session->token)) $session->token = bin2hex(random_bytes(32));
+			$this->view->technicalToken = $session->token;
+			$service = new Contacts_Service_InquiryBergcold();
+			if($this->getRequest()->isPost()) {
+				if(!is_string($input['technical_csrf'] ?? null) || !hash_equals($session->token, $input['technical_csrf'])) throw new RuntimeException('BERGCOLD access denied', 403);
+				if(array_diff(array_keys($input), ['bergcold', 'technical_csrf', 'choice']) || !is_string($input['choice'] ?? null)) throw new InvalidArgumentException('Invalid BERGCOLD selection');
+				$service->save((int)$id, $input['choice']);
+			} elseif(!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('BERGCOLD method unavailable', 405);
+			$this->view->bergcold = $service->open((int)$id);
+		} catch(InvalidArgumentException|JsonException $e) {
+			$this->getResponse()->setHttpResponseCode(422);
+			$this->view->bergcoldError = 'CONTACT_BERGCOLD_INPUT_INVALID';
+		} catch(RuntimeException $e) {
+			$code = in_array($e->getCode(), [403, 405, 409], true) ? $e->getCode() : 403;
+			$this->getResponse()->setHttpResponseCode($code);
+			$this->view->bergcoldError = $code === 403 ? 'CONTACT_TECH_DENIED' : 'CONTACT_BERGCOLD_CHANGED';
+			if($e->getMessage() === 'BERGCOLD_EVIDENCE_STORAGE') $this->view->bergcoldError = 'CONTACT_BERGCOLD_STORAGE';
 		}
 	}
 

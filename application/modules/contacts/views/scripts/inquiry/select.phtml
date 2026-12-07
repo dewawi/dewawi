@@ -1,3 +1,4 @@
+<?php if($this->bergcoldRequested) { echo $this->partial('inquiry/bergcold.phtml', ['bergcold' => $this->bergcold, 'bergcoldError' => $this->bergcoldError, 'technicalToken' => $this->technicalToken]); return; } ?>
 <section id="inquiry-technical">
 <?php if($this->technicalComparisonRequested): ?>
 <?php echo $this->partial('inquiry/technical-comparison.phtml', ['comparison' => $this->technicalComparison, 'technicalError' => $this->technicalError]); ?>

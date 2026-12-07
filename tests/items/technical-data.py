@@ -29,10 +29,15 @@ try:
         print(result.stderr, end='')
     if result.returncode:
         raise SystemExit(result.returncode)
+    if '--bergcold-selection-only' in sys.argv:
+        subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold.py'), str(work), socket], cwd=root, check=True)
+        sys.exit(0)
     if '--article-files-only' not in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-technical.py'), str(work), socket], cwd=root, check=True)
     if '--inquiry-technical-only' not in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/item-technical.py'), str(work), socket], cwd=root, check=True)
+    if (work / 'bergcold-selection.json').exists():
+        subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold.py'), str(work), socket], cwd=root, check=True)
 finally:
     if server is not None:
         server.terminate()
