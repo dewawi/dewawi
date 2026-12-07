@@ -116,6 +116,73 @@ foreach (['de_DE', 'en_US'] as $locale) {
 	check($imageCalls >= 3 && $pages >= 5, 'Grouped DEEC PDF lost cover/position/gallery images or sections');
 	check(strpos($text, $translator->t('DOCUMENTS_GROUP_SUMMARY')) < strpos($text, '357.00 EUR'), 'Group summary follows the existing total box');
 }
+// Payload services supply real Zend rowsets; keep their output identical to arrays of row objects.
+$translator = new DEEC_Translate('en_US'); $translator->loadModule('sales'); $renderer = (new DEEC_Pdf())->setTranslator($translator);
+$optionData = [];
+foreach ([null, 0, '0.00', '25.00 EUR', -1, -2, '35.00 EUR', '45.00 EUR', '55.00 EUR', '65.00 EUR', 0] as $index => $price) {
+	$optionData[] = ['sku' => ['NULL', 'ZERO', 'DECIMAL', 'OPT', 'REQUEST', 'UNAVAILABLE', 'SKU-10', 'SKU-11', '', 'OPT', 'SKU-10'][$index],
+		'title' => 'Option fixture ' . $index, 'description' => 'Option description ' . $index, 'price' => $price];
+}
+$collection = static fn(array $data, bool $rowset) => $rowset ? new Zend_Db_Table_Rowset(['data' => $data]) : array_map(static fn(array $row) => (object)$row, $data);
+foreach (['sales' => 'quote', 'purchases' => 'purchaseorder', 'processes' => 'process', 'shops' => 'quote'] as $module => $controller) {
+	foreach ([false, true] as $cover) foreach ([false, true] as $includedOptions) foreach ([false, true] as $options) {
+		$arrayLayout = null;
+		foreach ([false, true] as $rowset) {
+			$positions = $collection([(array)groupPdfPosition(10), (array)groupPdfPosition(11, 0, 10), (array)groupPdfPosition(20)], $rowset);
+			$optionRows = $collection($optionData, $rowset);
+			$payload = ['meta' => ['module' => $module, 'controller' => $controller], 'clientId' => 7,
+				'document' => [$controller . 'id' => 123, $controller . 'date' => '2026-11-23', 'contactid' => 12, 'billingname1' => 'Synthetic buyer', 'subtotal' => '300.00 EUR', 'taxes' => '57.00 EUR', 'taxrate' => 19, 'total' => '357.00 EUR'],
+				'template' => [], 'positions' => $positions, 'positionSets' => [],
+				'optionSets' => [10 => $collection([['id' => 9, 'title' => 'Option group']], $rowset)], 'options' => [10 => [9 => $optionRows]],
+				'settings' => ['showCover' => $cover, 'showIncludedOptions' => $includedOptions, 'showOptions' => $options, 'showPrices' => true, 'showTotals' => true], 'extra' => []];
+			$positionObjects = $rowset ? iterator_to_array($positions) : $positions;
+			$optionObjects = $rowset ? iterator_to_array($optionRows) : $optionRows;
+			$before = serialize([$payload['document'], $positionObjects, $optionObjects]);
+			$pdf = new PositionSetPdf();
+			(new ReflectionMethod(DEEC_Pdf::class, 'renderPayload'))->invoke($renderer, $pdf, $payload);
+			$bytes = $pdf->bytes();
+			check(str_starts_with($bytes, '%PDF-') && str_ends_with(rtrim($bytes), '%%EOF'), 'Options did not produce a complete PDF');
+			$text = preg_replace('/\s+/u', ' ', pdfPlainText($pdf));
+			$texts = array_column($pdf->texts, 'text');
+			$includedCount = (int)($cover && $includedOptions) + (int)$options;
+			foreach ($optionData as $index => $option) {
+				$isIncluded = in_array($index, [0, 1, 2, 10], true);
+				$expected = $isIncluded ? $includedCount : (int)($options && !in_array($index, [6, 7], true));
+				check(substr_count($text, $option['title'] . ' ') === $expected, 'Wrong included/optional visibility or SKU exclusion: ' . $module . '/' . $index);
+				check(substr_count($text, $option['description'] . ' ') === $expected, 'Option description changed or disappeared');
+			}
+			if ($cover && $includedOptions) {
+				$includedTitles = array_values(array_filter($texts, static fn($text) => in_array($text, array_column($optionData, 'title'), true)));
+				check(array_slice($includedTitles, 0, 4) === ['Option fixture 0', 'Option fixture 1', 'Option fixture 2', 'Option fixture 10'], 'Included option order changed');
+				check(substr_count($text, $translator->t('DOCUMENTS_OPTION_INCLUDED')) === 4 + (int)$options, 'Included option classification changed');
+			}
+			if ($options) {
+				$optionalTitles = array_values(array_filter($texts, static fn($text) => in_array($text, array_column($optionData, 'title'), true)));
+				check(array_slice($optionalTitles, -5) === ['Option fixture 3', 'Option fixture 4', 'Option fixture 5', 'Option fixture 8', 'Option fixture 9'], 'Optional order, empty SKU or repeated option SKU changed');
+				foreach (['25.00 EUR', '55.00 EUR', '65.00 EUR', $translator->t('DOCUMENTS_OPTION_ON_REQUEST'), $translator->t('DOCUMENTS_OPTION_UNAVAILABLE')] as $value) check(in_array($value, $texts, true), 'Optional price/availability changed');
+				foreach (['35.00 EUR', '45.00 EUR'] as $value) check(!in_array($value, $texts, true), 'Position SKU exclusion leaked an optional price');
+			}
+			foreach (['300.00 EUR', '57.00 EUR', '357.00 EUR'] as $value) check(count(array_keys($texts, $value, true)) === 1, 'Options changed or duplicated document totals');
+			check($before === serialize([$payload['document'], $positionObjects, $optionObjects]), 'Rendering mutated document, position or option values');
+			check(($rowset ? iterator_to_array($optionRows) : $optionRows) === $optionObjects, 'Rendering replaced option row objects');
+			if ($rowset) check($pdf->texts === $arrayLayout, 'Zend rowset text/order/layout differs from array output');
+			else $arrayLayout = $pdf->texts;
+		}
+	}
+}
+// Empty/missing nested collections must not add option pages, headings or alter the total box.
+foreach ([false, true] as $rowset) foreach (['options', 'optionSets', 'missing', 'positions'] as $empty) {
+	$payload['settings'] = ['showCover' => true, 'showIncludedOptions' => true, 'showOptions' => true, 'showPrices' => true, 'showTotals' => true];
+	$payload['positions'] = $collection($empty === 'positions' ? [] : [(array)groupPdfPosition(10)], $rowset);
+	$payload['optionSets'] = [10 => $collection($empty === 'optionSets' ? [] : [['id' => 9, 'title' => 'Option group']], $rowset)];
+	$payload['options'] = $empty === 'missing' ? [] : [10 => [9 => $collection($empty === 'options' ? [] : $optionData, $rowset)]];
+	$pdf = new PositionSetPdf();
+	(new ReflectionMethod(DEEC_Pdf::class, 'renderPayload'))->invoke($renderer, $pdf, $payload);
+	$text = pdfPlainText($pdf);
+	check(!str_contains($text, 'Option fixture') && !str_contains($text, 'Option group'), 'Empty option collection gained content');
+	check(count($pdf->page->getPages()) === 2, 'Empty option collection added a page');
+	check(substr_count($text, '357.00 EUR') === 1, 'Empty options changed document total');
+}
 // Empty groups remain visible without inventing accounting positions.
 $pdf = renderGroupPositions($renderer, [], [1 => ['title' => 'Empty fixture', 'subtotal' => '0.00 EUR']]);
 check(in_array('Empty fixture', array_column($pdf->texts, 'text'), true), 'Empty group heading disappeared');
@@ -129,4 +196,4 @@ foreach ([true, false] as $prices) {
 	$actual[$prices ? 'prices' : 'no_prices'] = $pdf->texts;
 }
 check($actual === json_decode(file_get_contents($baselineFile), true, 512, JSON_THROW_ON_ERROR), 'Ungrouped PDF text/layout differs from the pre-change baseline');
-echo 'PASS: ' . ($checks - $start) . " native PDF position set checks; nine document defaults, DE/EN, A/B/C, price suppression, page breaks and ungrouped layout baseline\n";
+echo 'PASS: ' . ($checks - $start) . " native PDF position set checks; nine document defaults, DE/EN, A/B/C, price suppression, page breaks, ungrouped layout baseline and array/rowset options with unchanged totals\n";

@@ -512,7 +512,10 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		foreach ($rows as $position) {
 			if ($position->masterid) continue;
 			foreach ($this->payload['optionSets'][(int)$position->id] ?? [] as $set) {
-				$options = array_values(array_filter($this->payload['options'][(int)$position->id][$set->id] ?? [],fn($option)=>$this->included($option) === $included && ($included || empty($option->sku) || !in_array($option->sku,$skus,true))));
+				$options = [];
+				foreach ($this->payload['options'][(int)$position->id][$set->id] ?? [] as $option) {
+					if ($this->included($option) === $included && ($included || empty($option->sku) || !in_array($option->sku,$skus,true))) $options[] = $option;
+				}
 				if ($options) $groups[] = [$position,$set,$options];
 			}
 		}
