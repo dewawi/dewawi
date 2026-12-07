@@ -2529,6 +2529,10 @@ $(document).on('click', '[data-document-generate], [data-document-download]', fu
 	var $button = $(this);
 	var complete = beginDocumentNavigation($button, $button.is('[data-document-generate]') ? 'generate' : 'download', $button.attr('href'));
 	if (!complete) event.preventDefault();
+	else if ($button.is('[data-document-generate]')) {
+		event.preventDefault();
+		setLocation($button.attr('href'), 'POST');
+	}
 	else setTimeout(function () { if (event.isDefaultPrevented()) complete(); }, 0);
 });
 
