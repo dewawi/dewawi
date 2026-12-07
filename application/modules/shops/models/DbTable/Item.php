@@ -50,6 +50,12 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 		return $item;
 	}
 
+	public function getInquiryItemForUpdate(int $id): ?array
+	{
+		$row = $this->fetchRow($this->getPublicSelect()->where('id = ?', $id)->where('shopenabled = ?', 1)->limit(1)->forUpdate(true));
+		return $row ? $row->toArray() : null;
+	}
+
 	public function getItemBySku(string $sku): ?array
 	{
 		$row = $this->fetchRow(

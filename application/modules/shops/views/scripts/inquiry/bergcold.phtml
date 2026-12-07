@@ -1,0 +1,28 @@
+<?php
+$selection = $this->selection;
+$label = fn($key): string => $this->escape($this->translate('SHOPS_BERGCOLD_'.$key));
+$number = static fn($value): string => number_format((float)$value, 3, ',', '.');
+?>
+<section class="inquiry-bergcold">
+	<h3><?= $label('TITLE'); ?></h3>
+	<p><?= $label('PRELIMINARY'); ?></p>
+	<?php if(!$selection['candidates']): ?><p role="status"><?= $label('UNAVAILABLE'); ?></p><?php endif; ?>
+	<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem">
+	<?php foreach($selection['candidates'] as $candidate): ?>
+		<article class="inquiry-catalog-item" style="min-width:0;overflow-wrap:anywhere">
+			<h4><?= $this->escape($candidate['machine']['sku'].' – '.$candidate['machine']['title']); ?></h4>
+			<?php if(isset($candidate['description'])): ?><p><?= $this->escape($candidate['description']); ?></p><?php endif; ?>
+			<p><?= $label('COOLING'); ?>: <?= $number($candidate['cooling_capacity_kW']); ?> kW</p>
+			<p><?= $label('DEVIATION'); ?>: <?= $number($candidate['deviation_kW']); ?> kW (<?= $number($candidate['deviation_percent']); ?> %)</p>
+			<p><?= $label('COUNTS'); ?>: <?= (int)$candidate['compressor_count']; ?><?= array_key_exists('circuit_count', $candidate) ? ' / '.($candidate['circuit_count'] === null ? $label('UNKNOWN') : (int)$candidate['circuit_count']) : ''; ?></p>
+			<p><?= $label('STAGES'); ?>: <?= $this->escape(implode(', ', $candidate['stages'])); ?> · <?= $this->escape($candidate['stage_key']); ?></p>
+			<p><?= $label('POWER_COP'); ?>: <?= $number($candidate['power_input_kW']); ?> kW / <?= $number($candidate['compressor_cop']); ?></p>
+			<?php if(array_key_exists('base_price', $candidate)): ?><p><?= $label('PRICE'); ?>: <?= $candidate['base_price'] === null ? $label('UNKNOWN') : $this->escape($candidate['base_price'].' '.$candidate['currency']); ?></p><?php endif; ?>
+			<ul><?php foreach($candidate['warnings'] as $warning): ?><li><?= $label('WARNING_'.strtoupper($warning)); ?></li><?php endforeach; ?></ul>
+			<button type="button" class="btn btn-outline-primary select-catalog-suggestion" aria-pressed="false" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="<?= $this->escape($candidate['choice']); ?>" data-sku="<?= $this->escape($candidate['machine']['sku']); ?>" data-title="<?= $this->escape($candidate['machine']['title']); ?>"><?= $label('SELECT'); ?></button>
+		</article>
+	<?php endforeach; ?>
+	</div>
+	<p class="inquiry-catalog-choice" aria-live="polite"></p>
+	<button type="button" class="btn btn-outline-secondary clear-catalog-suggestion" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="" data-sku="" data-title=""><?= $label('MANUAL'); ?></button>
+</section>

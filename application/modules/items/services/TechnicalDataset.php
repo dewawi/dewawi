@@ -10,6 +10,8 @@ class Items_Service_TechnicalDataset
 	private array $mapping = [];
 	private int $owner;
 	private int $actor;
+	private ?Shops_Service_BergcoldPublication $publication = null;
+	private array $publishedSnapshots = [];
 
 	public function __construct()
 	{
@@ -44,11 +46,11 @@ class Items_Service_TechnicalDataset
 		$this->actor = (int)$account['id'];
 	}
 
-	private function transaction(callable $work)
+	private function transaction(callable $work, int $timeout = 10)
 	{
 		if($this->db->getConnection()->inTransaction()) throw new RuntimeException('Technical operation requires its own transaction');
 		$lock = 'technical:'.sha1($this->db->fetchOne('SELECT DATABASE()').':'.$this->owner);
-		if((int)$this->db->fetchOne('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) throw new RuntimeException('Technical owner is busy');
+		if((int)$this->db->fetchOne('SELECT GET_LOCK(?, ?)', [$lock, $timeout]) !== 1) throw new RuntimeException('Technical owner is busy');
 		try {
 			$this->db->beginTransaction();
 			try { $result = $work(); $this->db->commit(); return $result; }
@@ -126,7 +128,8 @@ class Items_Service_TechnicalDataset
 		if(!isset($record->file_ref)) return $record;
 		$this->schema->fields((object)['type' => $record->dataset_type ?? null, 'key' => $record->dataset_key ?? null], ['type' => Items_Service_TechnicalSchema::TYPES, 'key' => 'key']);
 		$ref = $this->schema->fileReference($record->file_ref);
-		$loaded = (new Items_Service_TechnicalFiles())->dataset($record->dataset_type, $record->dataset_key, $ref);
+		$files = new Items_Service_TechnicalFiles();
+		$loaded = $this->publication ? $files->publishedDataset($record->dataset_type, $record->dataset_key, $ref, $this->publication) : $files->dataset($record->dataset_type, $record->dataset_key, $ref);
 		$record = clone $record;
 		if(($record->data ?? null) instanceof stdClass && !get_object_vars($record->data)) $record->data = $loaded->data;
 		$record = $this->schema->dataset($record);
@@ -529,12 +532,17 @@ class Items_Service_TechnicalDataset
 
 	private function verifyRow(string $table, array $row): stdClass
 	{
+		if($this->publication) {
+			if($table !== 'technicaldataset') throw new DomainException('Technical publication unavailable');
+			$this->publication->authorizeRow($row);
+		}
 		$json = $row[$table === 'technicaldataset' ? 'payload_json' : 'binding_json'];
 		$hash = $row[$table === 'technicaldataset' ? 'payload_sha256' : 'binding_sha256'];
 		if(!hash_equals($hash, hash('sha256', $json))) throw new RuntimeException('Technical revision hash mismatch');
 		$p = $this->schema->fields(Items_Service_TechnicalJson::decode($json), ['normalization_version' => 'int', 'record' => 'object', 'references' => 'list:object', 'items' => 'object', 'options' => 'object']);
 		if($p->normalization_version !== 1) throw new RuntimeException('Unsupported technical normalization version');
 		$p->record = $table === 'technicaldataset' ? $this->schema->dataset($this->resolveFile($p->record)) : $this->schema->profile($p->record);
+		if($this->publication) $this->publication->authorizeRecord($p->record);
 		foreach($p->references as &$ref) $ref = $this->schema->fields($ref, ['table' => ['technicaldataset', 'itemtechnicalprofile'], 'id' => 'int', 'key' => 'key', 'revision' => 'int', 'sha256' => 'hash']);
 		foreach($p->items as &$item) $item = $this->schema->fields($item, ['id' => 'int', 'parentid' => 'uint', 'manufacturersku' => '?text', 'manufacturerid' => '?int']);
 		foreach($p->options as &$option) $option = $this->schema->fields($option, ['id' => 'int', 'groupid' => 'int', 'itemid' => 'uint', 'parentid' => 'int']);
@@ -624,24 +632,56 @@ class Items_Service_TechnicalDataset
 		if($mode === 'mathematical_reference') $this->context('import');
 		$core = new Items_Service_Bergcold(); $catalog = $core->catalog($catalog); $input = $core->input($request);
 		if($catalog->ownerid !== $this->owner) throw new RuntimeException('BERGCOLD catalog owner access denied');
-		$assignment = $core->assignment($catalog, $input);
-		return $this->transaction(function() use ($core, $catalog, $input, $assignment, $mode, $consume) {
-			$machine = $this->bergcoldArticle($assignment);
-			$result = $core->evaluate($catalog, $input, function($entry, $point, $context) use ($mode) {
-				$item = $this->bergcoldArticle($entry); $ref = $entry->polynomial;
-				$row = $this->row('technicaldataset', $ref->dataset_key, $ref->revision);
-				if(!$row) throw new RuntimeException('BERGCOLD compressor polynomial unavailable');
-				$snapshot = $this->compressorSnapshot((int)$row['id'], $ref->revision, $ref->sha256); $record = $snapshot['r'];
-				if($record->data->model !== $item['manufacturersku'] || ($record->data->condition_set ?? null) !== $entry->condition_set || (isset($record->file_ref) && $record->file_ref->itemid !== (int)$item['id'])) throw new RuntimeException('BERGCOLD compressor article or condition set mismatch');
-				$request = (object)['point' => $point];
-				if($context !== null) $request->context = $context;
-				$evaluation = $this->compressorPoint($snapshot, $request, $mode);
-				$evaluation['article'] = ['id' => (int)$item['id'], 'sku' => $item['sku'], 'manufacturersku' => $item['manufacturersku']];
-				return $evaluation;
-			}, $mode);
-			$result['machine_article'] = ['id' => (int)$machine['id'], 'sku' => $machine['sku'], 'manufacturersku' => $machine['manufacturersku']];
-			return $consume ? $consume($result) : $result;
+		$core->assignment($catalog, $input);
+		return $this->transaction(fn() => $this->bergcoldEvaluation($catalog, $input, $mode, $consume));
+	}
+
+	// This site-only capability authorizes reads; it never grants a private technical action.
+	public function withPublishedBergcold(array $reference, array $values, callable $consume): array
+	{
+		return Shops_Service_BergcoldPublication::with($reference, function($publication) use ($values, $consume) {
+			$input = $publication->inputs($values);
+			$rate = new DEEC_Site_SubmissionLimiter(); $identity = $publication->identity();
+			foreach([['bergcold_calc', (string)($_SERVER['REMOTE_ADDR'] ?? ''), 30], ['bergcold_site', '', 120]] as [$operation, $address, $limit]) {
+				if(!$rate->consume($identity['ownerid'], $identity['siteid'], $operation, $address, $limit, 60)['allowed']) throw new DomainException('Public calculation rate limit', 429);
+			}
+			$this->owner = $publication->owner(); $this->actor = 0;
+			return $this->transaction(function() use ($publication, $input, $consume) {
+				$this->publication = $publication;
+				try {
+					$evaluate = function(stdClass $assignment) use ($publication, $input): array {
+						$publication->entry($assignment); $publication->machine($assignment);
+						$request = (new Items_Service_BergcoldSelection())->request($assignment, $input);
+						return $this->bergcoldEvaluation($publication->catalog(), $request, 'mathematical_reference');
+					};
+					$result = $consume($publication, $input, $evaluate);
+					$publication->assertCurrent();
+					return $result;
+				} finally { $this->publication = null; $this->publishedSnapshots = []; }
+			}, 0);
 		});
+	}
+
+	private function bergcoldEvaluation(stdClass $catalog, stdClass $input, string $mode, ?callable $consume = null): array
+	{
+		$core = new Items_Service_Bergcold(); $assignment = $core->assignment($catalog, $input);
+		$machine = $this->bergcoldArticle($assignment);
+		$result = $core->evaluate($catalog, $input, function($entry, $point, $context) use ($mode) {
+			if($this->publication) $this->publication->step();
+			$item = $this->bergcoldArticle($entry); $ref = $entry->polynomial;
+			$row = $this->row('technicaldataset', $ref->dataset_key, $ref->revision);
+			if(!$row) throw new RuntimeException('BERGCOLD compressor polynomial unavailable');
+			$id = (int)$row['id'];
+			$snapshot = $this->publication ? ($this->publishedSnapshots[$id] ??= $this->compressorSnapshot($id, $ref->revision, $ref->sha256)) : $this->compressorSnapshot($id, $ref->revision, $ref->sha256); $record = $snapshot['r'];
+			if($record->data->model !== $item['manufacturersku'] || ($record->data->condition_set ?? null) !== $entry->condition_set || (isset($record->file_ref) && $record->file_ref->itemid !== (int)$item['id'])) throw new RuntimeException('BERGCOLD compressor article or condition set mismatch');
+			$request = (object)['point' => $point];
+			if($context !== null) $request->context = $context;
+			$evaluation = $this->compressorPoint($snapshot, $request, $mode);
+			$evaluation['article'] = ['id' => (int)$item['id'], 'sku' => $item['sku'], 'manufacturersku' => $item['manufacturersku']];
+			return $evaluation;
+		}, $mode);
+		$result['machine_article'] = ['id' => (int)$machine['id'], 'sku' => $machine['sku'], 'manufacturersku' => $machine['manufacturersku']];
+		return $consume ? $consume($result) : $result;
 	}
 
 	private function bergcoldArticle(stdClass $entry): array

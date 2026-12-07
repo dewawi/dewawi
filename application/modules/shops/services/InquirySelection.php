@@ -30,8 +30,18 @@ class Shops_Service_InquirySelection
 			try {
 				$result['inputs'] = Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $values[$mapping['water_field']] ?? null, 'ambient_degC' => $values[$mapping['ambient_field']] ?? null, 'required_cooling_kW' => $values[$mapping['capacity_field']] ?? null]);
 			} catch(InvalidArgumentException $e) { $result['invalid'] = true; $result['reasons'][] = 'bergcold_inputs_invalid'; }
-			// No private catalog, technical record or internal identity is read in a site context.
-			if(($values[$mapping['item_field']] ?? '') !== '' && ($values[$mapping['item_field']] ?? null) !== null) $result['invalid'] = true;
+			$choice = $values[$mapping['item_field']] ?? '';
+			if(!$result['invalid'] && isset($mapping['publication_key'])) {
+				try {
+					$public = (new Shops_Service_Bergcold())->compare($mapping, $result['inputs'], $choice);
+					$result = array_replace($result, $public);
+					$result['reasons'] = ['preliminary_compressor_estimate', 'technical_review_required', 'commercial_review_required'];
+					return $result;
+				} catch(DomainException|RuntimeException|InvalidArgumentException $e) {
+					if($e->getCode() === 429) $result['reasons'][] = 'bergcold_rate_limited';
+				}
+			}
+			if($choice !== '' && $choice !== null) $result['invalid'] = true;
 			return $result;
 		}
 		if($result['method'] === 'catalog') {

@@ -67,7 +67,7 @@ class Shops_Model_FormConfig
 
 	public static function bergcoldSettings(array $steps, array $selection): array
 	{
-		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
+		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
 		$order = array_map('strval', array_keys($steps)); $step = $selection['step'] ?? ''; $fields = $locations = [];
 		if(!is_string($step) || !isset($steps[$step]) || $step === end($order)) throw new InvalidArgumentException('Invalid BERGCOLD selection step');
 		foreach($steps as $id => $definitions) foreach($definitions as $field) { $fields[$field['name']] = $field; $locations[$field['name']] = (string)$id; }
@@ -80,6 +80,7 @@ class Shops_Model_FormConfig
 		$itemField = $selection['item_field'] ?? '';
 		if(!is_string($itemField) || !isset($fields[$itemField]) || $fields[$itemField]['type'] !== 'hidden' || array_search($locations[$itemField], $order, true) <= array_search($step, $order, true) || isset($fields[$itemField]['depends_on']) || !empty($fields[$itemField]['required']) || !empty($fields[$itemField]['default']) || !empty($fields[$itemField]['value'])) throw new InvalidArgumentException('Invalid BERGCOLD identity field');
 		(new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['catalog_key'] ?? null, 'revision' => $selection['catalog_revision'] ?? null, 'hash' => $selection['catalog_sha256'] ?? null], ['key' => 'key', 'revision' => 'int', 'hash' => 'hash']);
+		if(isset($selection['publication_key'])) (new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['publication_key']], ['key' => 'key']);
 		return $selection + ['automatic_quote' => false];
 	}
 

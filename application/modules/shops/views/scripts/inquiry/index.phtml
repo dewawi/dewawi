@@ -43,6 +43,7 @@ $categories = $this->{'categories'};
 
 							<?php if(!empty($this->catalogSelection)) echo $this->partial('inquiry/catalog.phtml', ['selection' => $this->catalogSelection]); ?>
 							<?php if(!empty($this->variantSelection)) echo $this->partial('inquiry/variants.phtml', ['selection' => $this->variantSelection]); ?>
+							<?php if(!empty($this->bergcoldSelection)) echo $this->partial('inquiry/bergcold.phtml', ['selection' => $this->bergcoldSelection]); ?>
 
 							<?php if (!empty($this->suggestions)): ?>
 								<div class="alert alert-info">

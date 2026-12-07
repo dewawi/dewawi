@@ -32,12 +32,14 @@ class Contacts_Service_InquiryBergcold
 
 	private function stored(array $data, array $inquiry): ?array
 	{
-		$record = $data['_selection']['bergcold'] ?? null;
+		$public = !isset($data['_selection']['bergcold']) && isset($data['_selection']['bergcold_public']);
+		$record = $data['_selection']['bergcold'] ?? $data['_selection']['bergcold_public'] ?? null;
 		if($record === null) return null;
 		if(!is_array($record) || strlen(Items_Service_BergcoldSelection::encode($record)) > Items_Service_BergcoldSelection::MAX_EVIDENCE_BYTES + 4096 || !is_string($record['sha256'] ?? null)) throw new RuntimeException('BERGCOLD evidence integrity failure', 409);
 		$hash = $record['sha256']; unset($record['sha256']);
 		if(!hash_equals($hash, Items_Service_BergcoldSelection::digest($record))) throw new RuntimeException('BERGCOLD evidence integrity failure', 409);
-		foreach(['inquiryid' => 'id', 'clientid' => 'clientid', 'shopid' => 'shopid', 'formid' => 'formid'] as $key => $column) if(($record[$key] ?? null) !== (int)$inquiry[$column]) throw new RuntimeException('BERGCOLD evidence binding failure', 409);
+		foreach(['clientid' => 'clientid', 'shopid' => 'shopid', 'formid' => 'formid'] as $key => $column) if(($record[$key] ?? null) !== (int)$inquiry[$column]) throw new RuntimeException('BERGCOLD evidence binding failure', 409);
+		if($public ? !hash_equals($record['token_sha256'] ?? '', hash('sha256', $inquiry['token'])) : ($record['inquiryid'] ?? null) !== (int)$inquiry['id']) throw new RuntimeException('BERGCOLD evidence binding failure', 409);
 		return $record + ['sha256' => $hash];
 	}
 

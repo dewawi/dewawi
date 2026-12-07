@@ -93,6 +93,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 		$this->view->formRow = $this->formRow;
 		$this->view->catalogSelection = $request->isPost() ? [] : $this->catalogSelectionForStep($step);
 		$this->view->variantSelection = $request->isPost() ? [] : $this->variantSelectionForStep($step);
+		$this->view->bergcoldSelection = $request->isPost() ? [] : $this->bergcoldSelectionForStep($step);
 
 		$form = $this->createStepForm($step);
 
@@ -167,6 +168,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 					'form' => $prevForm,
 					'catalogSelection' => $this->catalogSelectionForStep($prevStep),
 					'variantSelection' => $this->variantSelectionForStep($prevStep),
+					'bergcoldSelection' => $this->bergcoldSelectionForStep($prevStep),
 					'step' => $prevStep,
 					'ajax' => true,
 					'suggestions' => $this->formDataSession->suggestions ?? [],
@@ -189,6 +191,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 					'form' => $form,
 					'catalogSelection' => $this->catalogSelectionForStep($step),
 					'variantSelection' => $this->variantSelectionForStep($step, $form->getFilteredValues()),
+					'bergcoldSelection' => $this->bergcoldSelectionForStep($step),
 					'step' => $step,
 					'ajax' => true,
 					'errors' => $form->getErrors(),
@@ -259,6 +262,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 					'form' => $nextForm,
 					'catalogSelection' => $this->catalogSelectionForStep($nextStep),
 					'variantSelection' => $this->variantSelectionForStep($nextStep),
+					'bergcoldSelection' => $this->bergcoldSelectionForStep($nextStep),
 					'step' => $nextStep,
 					'ajax' => true,
 					'suggestions' => $this->formDataSession->suggestions ?? [],
@@ -290,9 +294,10 @@ class Shops_InquiryController extends Shops_Controller_Action
 			if($selection['method'] === 'bergcold') {
 				if($selection['invalid']) {
 					$this->getResponse()->setHttpResponseCode(400);
-					return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_INPUT_INVALID')]);
+					return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_SELECTION_INVALID')]);
 				}
 				foreach(['sku', 'item_sku', 'artikelnummer', 'titel'] as $name) if(array_key_exists($name, $allFormValues)) $allFormValues[$name] = '';
+				if($selection['selected'] !== null) foreach(['sku' => 'sku', 'titel' => 'title'] as $field => $key) if(array_key_exists($field, $allFormValues)) $allFormValues[$field] = $selection['selected']['machine'][$key];
 			}
 			if($selection['method'] === 'variant_config') {
 				if($selection['invalid']) {
@@ -358,7 +363,13 @@ class Shops_InquiryController extends Shops_Controller_Action
 
 			$inquiryDb = new Shops_Model_DbTable_Inquirydata();
 			try {
-				$stored = $inquiryDb->saveOnce($this->formId, $submittedToken, $storedData);
+				if($selection['method'] === 'bergcold' && $selection['selected'] !== null) {
+					try { $stored = (new Shops_Service_Bergcold())->submit($this->formRow, $allFormValues, $storedData, $submittedToken); }
+					catch(DomainException|InvalidArgumentException $e) {
+						$this->getResponse()->setHttpResponseCode($e->getCode() === 429 ? 429 : 400);
+						return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_SELECTION_INVALID')]);
+					}
+				} else $stored = $inquiryDb->saveOnce($this->formId, $submittedToken, $storedData);
 			} catch (Throwable $e) {
 				error_log('Shop inquiry could not be stored: ' . $e->getMessage());
 				$this->getResponse()->setHttpResponseCode(500);
@@ -512,6 +523,15 @@ class Shops_InquiryController extends Shops_Controller_Action
 		if(array_search($step, $order, true) <= array_search($after, $order, true)) return [];
 		if(empty($this->formDataSession->catalogReady)) return [];
 		return $this->evaluateSelection(array_merge(...array_values((array)$this->formDataSession->formData)));
+	}
+
+	protected function bergcoldSelectionForStep(string $step): array
+	{
+		$selection = $this->inquirySettings()['selection'] ?? [];
+		if(($selection['method'] ?? '') !== 'bergcold' || !isset($selection['publication_key'])) return [];
+		$order = $this->getStepOrder();
+		if(array_search($step, $order, true) <= array_search($selection['step'], $order, true)) return [];
+		return $this->evaluateSelection(array_merge([], ...array_values((array)($this->formDataSession->formData ?? []))));
 	}
 
 	protected function discardFollowingSteps(array $stepOrder, int $currentIndex): void

@@ -1,0 +1,189 @@
+<?php
+
+final class Shops_Service_BergcoldPublication
+{
+	private stdClass $data;
+	private stdClass $catalog;
+	private string $path;
+	private string $hash;
+	private float $started;
+	private array $references = [];
+	private array $files = [];
+	private int $work = 0;
+	private bool $active = true;
+	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
+	public const OPTIONAL_FIELDS = ['description', 'circuit_count', 'price'];
+
+	private function __construct(stdClass $data, stdClass $catalog, string $path, string $hash)
+	{
+		$this->data = $data; $this->catalog = $catalog; $this->path = $path; $this->hash = $hash; $this->started = hrtime(true) / 1e9;
+		$work = 0;
+		foreach($this->assignments() as $machine) foreach($machine->compressors as $compressor) {
+			$ref = $compressor->polynomial; $key = $ref->dataset_key.'@'.$ref->revision;
+			if(isset($this->references[$key]) && $this->references[$key]['sha256'] !== $ref->sha256) throw new DomainException('Publication unavailable');
+			$this->references[$key] = ['sha256' => $ref->sha256, 'sku' => $compressor->sku, 'manufacturersku' => $compressor->manufacturersku];
+			$work++;
+		}
+		if($work > 512 || count($this->references) > 128) throw new DomainException('Publication work exceeds limit');
+	}
+
+	public static function with(array $reference, callable $consume): array
+	{
+		$schema = new Items_Service_TechnicalSchema();
+		$key = $schema->fields((object)['key' => $reference['publication_key'] ?? null], ['key' => 'key'])->key;
+		$site = self::site();
+		$directory = self::directory('DEWAWI_BERGCOLD_PUBLICATION_DIR');
+		$path = $directory.'/'.$site->getClientId().'-'.$site->getSiteId().'-'.hash('sha256', $key).'.json';
+		if(is_link($path) || !is_file($path) || !is_readable($path)) throw new DomainException('Publication unavailable');
+		$handle = fopen($path, 'r');
+		if(!$handle) throw new DomainException('Publication unavailable');
+		$publication = null;
+		try {
+			if(!flock($handle, LOCK_SH | LOCK_NB)) throw new DomainException('Publication unavailable');
+			$json = stream_get_contents($handle, 1048577);
+			if($json === false || strlen($json) > 1048576) throw new DomainException('Publication unavailable');
+			$data = $schema->fields(Items_Service_TechnicalJson::decode($json), ['format' => ['dewawi-bergcold-publication'], 'format_version' => 'int', 'publication_key' => 'key', 'revision' => 'int', 'ownerid' => 'int', 'siteid' => 'int', 'status' => ['published', 'revoked'], 'usage' => ['preliminary_compressor_estimate'], 'valid_from' => 'text', 'expires_at' => 'text', 'catalog' => 'object', 'rights' => 'object', 'input_ranges' => 'object', 'machines' => 'list:object']);
+			if($data->format_version !== 1 || $data->publication_key !== $key || $data->ownerid !== $site->getClientId() || $data->siteid !== $site->getSiteId() || !$data->machines || count($data->machines) > 100) throw new DomainException('Publication unavailable');
+			if($data->status !== 'published' || self::timestamp($data->valid_from) > time() || self::timestamp($data->expires_at) <= time()) throw new DomainException('Publication unavailable');
+			$data->catalog = $schema->fields($data->catalog, ['catalog_key' => 'key', 'revision' => 'int', 'sha256' => 'hash']);
+			foreach(['catalog_key' => 'catalog_key', 'catalog_revision' => 'revision', 'catalog_sha256' => 'sha256'] as $field => $property) if((string)($reference[$field] ?? '') !== (string)$data->catalog->$property) throw new DomainException('Publication catalog mismatch');
+			$data->rights = $schema->fields($data->rights, ['reference' => 'text', 'verified_by' => 'text', 'verified_at' => 'text', 'source_sha256s' => 'list:hash']);
+			if(!$data->rights->source_sha256s || self::timestamp($data->rights->verified_at) > time()) throw new DomainException('Publication rights unavailable');
+			$data->input_ranges = $schema->fields($data->input_ranges, ['water_outlet_degC' => 'object', 'ambient_degC' => 'object', 'required_cooling_kW' => 'object']);
+			foreach(['water_outlet_degC' => [-100, 200], 'ambient_degC' => [-100, 200], 'required_cooling_kW' => [0.001, 100000]] as $field => [$min, $max]) {
+				$range = $schema->fields($data->input_ranges->$field, ['min' => 'number', 'max' => 'number']);
+				if((float)$range->min < $min || (float)$range->max > $max || (float)$range->min >= (float)$range->max) throw new DomainException('Publication range unavailable');
+				$data->input_ranges->$field = $range;
+			}
+			$seen = [];
+			foreach($data->machines as &$machine) {
+				$machine = $schema->fields($machine, ['sku' => 'text', 'manufacturersku' => 'text', 'stage_key' => 'key', 'itemid' => 'int', 'output_fields' => 'list:text']);
+				$identity = Items_Service_TechnicalJson::encode([$machine->sku, $machine->stage_key]);
+				if(isset($seen[$identity]) || array_diff(self::REQUIRED_FIELDS, $machine->output_fields) || array_diff($machine->output_fields, array_merge(self::REQUIRED_FIELDS, self::OPTIONAL_FIELDS)) || count($machine->output_fields) !== count(array_unique($machine->output_fields))) throw new DomainException('Ambiguous publication');
+				$seen[$identity] = true;
+			}
+			unset($machine);
+			$catalogPath = self::directory('DEWAWI_BERGCOLD_CATALOG_DIR').'/'.$data->ownerid.'-'.hash('sha256', $data->catalog->catalog_key).'-r'.$data->catalog->revision.'.json';
+			if(is_link($catalogPath) || !is_file($catalogPath) || filesize($catalogPath) > 2097152) throw new DomainException('Publication catalog unavailable');
+			$catalog = (new Items_Service_Bergcold())->catalog(Items_Service_TechnicalJson::decode(file_get_contents($catalogPath)));
+			if($catalog->ownerid !== $data->ownerid || $catalog->catalog_key !== $data->catalog->catalog_key || $catalog->revision !== $data->catalog->revision || !hash_equals($data->catalog->sha256, hash('sha256', Items_Service_TechnicalJson::encode($catalog))) || !in_array($catalog->source->sha256, $data->rights->source_sha256s, true)) throw new DomainException('Publication catalog mismatch');
+			$publication = new self($data, $catalog, $path, hash('sha256', $json));
+			$publication->assertCurrent();
+			return $consume($publication);
+		} finally {
+			if($publication) $publication->active = false;
+			flock($handle, LOCK_UN); fclose($handle);
+		}
+	}
+
+	private static function directory(string $name): string
+	{
+		$directory = getenv($name); $root = realpath(dirname(__DIR__, 4));
+		if(!is_string($directory) || realpath($directory) !== rtrim($directory, '/') || $directory === $root || str_starts_with($directory, $root.'/')) throw new DomainException('Publication unavailable');
+		return rtrim($directory, '/');
+	}
+
+	private static function timestamp(string $value): int
+	{
+		$date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s\Z', $value, new DateTimeZone('UTC'));
+		if(!$date || $date->format('Y-m-d\TH:i:s\Z') !== $value) throw new DomainException('Publication date unavailable');
+		return $date->getTimestamp();
+	}
+
+	private static function site(): DEEC_Site_Context
+	{
+		$site = Zend_Registry::isRegistered('SiteContext') ? Zend_Registry::get('SiteContext') : null;
+		if(!$site instanceof DEEC_Site_Context || !$site->hasFeature('catalog') || !$site->hasFeature('inquiry')) throw new DomainException('Publication unavailable');
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$sql = 'SELECT s.id FROM shop s JOIN client c ON c.id = s.clientid AND c.deleted = 0 WHERE s.id = ? AND s.clientid = ? AND s.activated = 1 AND s.deleted = 0 AND s.catalogenabled = 1 AND s.inquiryenabled = 1';
+		if($db->getConnection()->inTransaction()) $sql .= ' FOR UPDATE';
+		if(!$db->fetchOne($sql, [$site->getSiteId(), $site->getClientId()])) throw new DomainException('Publication unavailable');
+		return $site;
+	}
+
+	public function assertCurrent(): void
+	{
+		$site = self::site();
+		if(!$this->active || $site->getClientId() !== $this->data->ownerid || $site->getSiteId() !== $this->data->siteid || $this->data->status !== 'published' || self::timestamp($this->data->valid_from) > time() || self::timestamp($this->data->expires_at) <= time() || !is_file($this->path) || is_link($this->path) || !hash_equals($this->hash, hash_file('sha256', $this->path))) throw new DomainException('Publication unavailable');
+		if(hrtime(true) / 1e9 - $this->started > 5.0) throw new DomainException('Publication execution limit');
+	}
+
+	public function owner(): int { $this->assertCurrent(); return $this->data->ownerid; }
+	public function catalog(): stdClass { $this->assertCurrent(); return $this->catalog; }
+	public function identity(): array { return ['publication_key' => $this->data->publication_key, 'revision' => $this->data->revision, 'ownerid' => $this->data->ownerid, 'siteid' => $this->data->siteid, 'sha256' => $this->hash]; }
+
+	public function evidence(stdClass $assignment): array
+	{
+		$entry = $this->entry($assignment);
+		return $this->identity() + ['status' => $this->data->status, 'usage' => $this->data->usage, 'valid_from' => $this->data->valid_from, 'expires_at' => $this->data->expires_at, 'rights' => $this->data->rights, 'input_ranges' => $this->data->input_ranges, 'machine' => $entry];
+	}
+
+	public function inputs(array $values): array
+	{
+		$this->assertCurrent(); $input = Items_Service_BergcoldSelection::inputs($values);
+		foreach($input as $field => $value) if(Items_Service_TechnicalJson::compareDecimal($value, $this->data->input_ranges->$field->min) < 0 || Items_Service_TechnicalJson::compareDecimal($value, $this->data->input_ranges->$field->max) > 0) throw new InvalidArgumentException('Public BERGCOLD input outside range');
+		return $input;
+	}
+
+	public function assignments(): array
+	{
+		return array_map(fn($entry) => (new Items_Service_Bergcold())->assignment($this->catalog, (object)['machine_sku' => $entry->sku, 'stage_key' => $entry->stage_key]), $this->data->machines);
+	}
+
+	public function entry(stdClass $assignment): stdClass
+	{
+		$this->assertCurrent();
+		foreach($this->data->machines as $entry) if($entry->sku === $assignment->sku && $entry->stage_key === $assignment->stage_key && $entry->manufacturersku === $assignment->manufacturersku) return $entry;
+		throw new DomainException('Machine unpublished');
+	}
+
+	public function machine(stdClass $assignment): array
+	{
+		$entry = $this->entry($assignment); $items = new Shops_Model_DbTable_Item();
+		$item = $items->getInquiryItemForUpdate($entry->itemid);
+		if(!$item || $item['sku'] !== $entry->sku || $item['manufacturersku'] !== $entry->manufacturersku || !(new Shops_Model_DbTable_Category())->getCategory((int)$item['shopcatid'], true)) throw new DomainException('Machine unpublished', 404);
+		return $item;
+	}
+
+	public function authorizeRow(array $row): void
+	{
+		$this->assertCurrent(); $key = $row['dataset_key'].'@'.$row['revision'];
+		if((int)$row['clientid'] !== $this->data->ownerid || $row['dataset_type'] !== 'compressor_polynomial' || !isset($this->references[$key]) || !hash_equals($this->references[$key]['sha256'], $row['payload_sha256']) || strlen($row['payload_json']) > 262144) throw new DomainException('Technical publication unavailable');
+	}
+
+	public function authorizeRecord(stdClass $record): void
+	{
+		$this->assertCurrent();
+		if(($record->import_context->production_import_allowed ?? null) === false) throw new DomainException('Source not authorized for public use');
+		if(count($record->data->operating_envelope->vertices ?? []) > 128) throw new DomainException('Public operating envelope exceeds limit');
+		foreach(array_merge([$record->source], $record->sources ?? []) as $source) if(!in_array($source->sha256, $this->data->rights->source_sha256s, true)) throw new DomainException('Publication source rights missing');
+	}
+
+	public function fileContext(string $key, stdClass $ref): array
+	{
+		$this->assertCurrent(); $identity = $key.'@'.$ref->revision;
+		if(!isset($this->references[$identity])) throw new DomainException('Technical publication unavailable');
+		$row = Zend_Db_Table::getDefaultAdapter()->fetchRow('SELECT * FROM technicaldataset WHERE clientid = ? AND dataset_key = ? AND revision = ?', [$this->data->ownerid, $key, $ref->revision]);
+		if(!$row) throw new DomainException('Technical publication unavailable');
+		$this->authorizeRow($row);
+		if(!hash_equals($row['payload_sha256'], hash('sha256', $row['payload_json']))) throw new DomainException('Technical publication unavailable');
+		$record = Items_Service_TechnicalJson::decode($row['payload_json'])->record;
+		if(!isset($record->file_ref) || (new Items_Service_TechnicalSchema())->fileReference($record->file_ref) != $ref) throw new DomainException('Technical publication unavailable');
+		$item = Zend_Db_Table::getDefaultAdapter()->fetchRow('SELECT id, clientid, parentid, manufacturersku, manufacturerid, sku FROM item WHERE id = ? AND clientid = ? AND deleted = 0', [$ref->itemid, $this->data->ownerid]);
+		if(!$item || $item['sku'] !== $this->references[$identity]['sku'] || $item['manufacturersku'] !== $this->references[$identity]['manufacturersku']) throw new DomainException('Technical publication unavailable');
+		$path = BASE_PATH.'/files/items/'.(new DEEC_Directory())->getUrl($ref->itemid, $this->data->ownerid);
+		DEEC_Emailattachment::checkPath($path);
+		return ['owner' => $this->data->ownerid, 'item' => $item, 'path' => $path];
+	}
+
+	public function fileBudget(string $path, int $bytes): void
+	{
+		$this->assertCurrent(); $this->files[$path] = $bytes;
+		if($bytes > 2097152 || array_sum($this->files) > 16777216) throw new DomainException('Public technical file budget exceeded');
+	}
+
+	public function step(): void
+	{
+		$this->assertCurrent(); if(++$this->work > 512) throw new DomainException('Publication work exceeds limit');
+	}
+}

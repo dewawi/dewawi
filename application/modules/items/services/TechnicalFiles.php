@@ -128,9 +128,18 @@ class Items_Service_TechnicalFiles
 	{
 		$ref = (new Items_Service_TechnicalSchema())->fileReference($reference);
 		$c = $this->context($ref->itemid);
+		return $this->readArchive($ref, $c);
+	}
+
+	private function readArchive(stdClass $ref, array $c, ?Shops_Service_BergcoldPublication $publication = null): stdClass
+	{
 		$path = $this->directory($c).'/r'.$ref->revision;
 		DEEC_Emailattachment::checkPath($path.'/data.json');
 		if(!is_file($path.'/data.json') || filesize($path.'/data.json') > 4194304) throw new RuntimeException('Technical revision unavailable');
+		if($publication) {
+			if(filesize($path.'/data.json') > 262144) throw new DomainException('Public technical file budget exceeded');
+			$publication->fileBudget($path.'/data.json', filesize($path.'/data.json'));
+		}
 		$json = file_get_contents($path.'/data.json');
 		if(!hash_equals($ref->sha256, hash('sha256', $json))) throw new RuntimeException('Technical revision hash mismatch');
 		$schema = new Items_Service_TechnicalSchema();
@@ -141,6 +150,7 @@ class Items_Service_TechnicalFiles
 		$source = $path.'/source.'.$extension;
 		DEEC_Emailattachment::checkPath($source);
 		if(!is_file($source) || filesize($source) > 2097152 || !hash_equals($data->source_sha256, hash_file('sha256', $source))) throw new RuntimeException('Technical original missing or changed');
+		if($publication) $publication->fileBudget($source, filesize($source));
 		$keys = [];
 		foreach($data->datasets as &$record) {
 			$record = $schema->dataset($record);
@@ -149,6 +159,15 @@ class Items_Service_TechnicalFiles
 			$keys[$record->dataset_key] = true;
 		}
 		return $data;
+	}
+
+	public function publishedDataset(string $type, string $key, stdClass $reference, Shops_Service_BergcoldPublication $publication): stdClass
+	{
+		if($type !== 'compressor_polynomial') throw new DomainException('Technical publication unavailable');
+		$ref = (new Items_Service_TechnicalSchema())->fileReference($reference);
+		$data = $this->readArchive($ref, $publication->fileContext($key, $ref), $publication);
+		foreach($data->datasets as $record) if($record->dataset_key === $key && $record->dataset_type === $type) { $publication->authorizeRecord($record); $record->file_ref = $ref; return $record; }
+		throw new DomainException('Technical publication unavailable');
 	}
 
 	public function dataset(string $type, string $key, stdClass $reference): stdClass

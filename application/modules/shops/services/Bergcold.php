@@ -1,0 +1,89 @@
+<?php
+
+class Shops_Service_Bergcold
+{
+	public function compare(array $settings, array $inputs, $choice = ''): array
+	{
+		return $this->run($settings, $inputs, $choice);
+	}
+
+	private function run(array $settings, array $inputs, $choice, ?callable $persist = null): array
+	{
+		return (new Items_Service_TechnicalDataset())->withPublishedBergcold($settings, $inputs, function($publication, $input, $evaluate) use ($choice, $persist) {
+			$core = new Items_Service_BergcoldSelection(); $candidates = []; $proofs = []; $stages = [];
+			foreach($publication->assignments() as $assignment) {
+				try {
+					$item = $publication->machine($assignment); $entry = $publication->entry($assignment);
+					$evaluation = $evaluate($assignment);
+					$fields = $entry->output_fields; $price = null; $currency = null;
+					if(in_array('price', $fields, true) && $item['price'] !== null && (float)$item['price'] > 0 && Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT id FROM currency WHERE clientid = ? AND code = ? AND deleted = 0 LIMIT 1 FOR UPDATE', [$publication->owner(), (string)$item['currency']])) { $price = (string)$item['price']; $currency = (string)$item['currency']; }
+					$commercial = ['status' => 'review_required', 'base_price' => $price, 'currency' => $currency];
+					$proof = $core->describe($evaluation, $input, $item, $commercial);
+					if($proof === null) continue;
+					$candidate = array_intersect_key($proof, array_flip(['stage_key', 'cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count']));
+					$candidate['machine'] = ['sku' => (string)$item['sku'], 'title' => trim((string)$item['shoptitle']) ?: (string)$item['title']];
+					$candidate['warnings'] = ['preliminary'];
+					if($proof['deviation_kW'] < 0) $candidate['warnings'][] = 'under_capacity';
+					foreach($proof['compressors'] as $compressor) {
+						if($compressor['operating_region']['status'] !== 'inside' || $compressor['package']['status'] !== 'approved' || count($compressor['reasons']) > 1) $candidate['warnings'][] = 'missing_evidence';
+						if(isset($compressor['curve']['refrigerant_assignment'])) $candidate['warnings'][] = 'planning_refrigerant_assignment';
+					}
+					if(in_array('circuit_count', $fields, true)) $candidate['circuit_count'] = $proof['circuit_count'];
+					if(in_array('description', $fields, true)) $candidate['description'] = mb_substr(html_entity_decode(strip_tags((string)$item['shopdescriptionshort']), ENT_QUOTES, 'UTF-8'), 0, 512);
+					if(in_array('price', $fields, true)) { $candidate['base_price'] = $price; $candidate['currency'] = $currency; if($price === null) $candidate['warnings'][] = 'price_unavailable'; }
+					$candidate['warnings'] = array_values(array_unique($candidate['warnings']));
+					$stages[$item['sku']][] = $assignment->stage_key;
+					$candidates[] = $candidate; $proofs[] = $proof;
+				} catch(DomainException $e) { if($e->getCode() !== 404) throw $e; }
+				catch(RuntimeException|InvalidArgumentException $e) { continue; }
+			}
+			$evidence = []; $selected = null;
+			foreach($candidates as $index => &$candidate) {
+				$candidate['stages'] = array_values(array_unique($stages[$candidate['machine']['sku']])); sort($candidate['stages'], SORT_STRING);
+				$candidate['choice'] = Items_Service_BergcoldSelection::digest(['publication' => $publication->identity(), 'inputs' => $input, 'public' => $candidate, 'mapping' => $proofs[$index]['selection_sha256']]);
+				$evidence[$candidate['choice']] = $proofs[$index];
+				if(is_string($choice) && hash_equals($candidate['choice'], $choice)) $selected = $candidate;
+			}
+			unset($candidate);
+			$result = ['candidates' => $core->rank($candidates), 'selected' => $selected, 'invalid' => $choice !== '' && $choice !== null && $selected === null, 'inputs' => $input, 'eligible' => false];
+			if(strlen(Items_Service_BergcoldSelection::encode($result)) > 131072) throw new DomainException('Public response exceeds limit');
+			$publication->assertCurrent();
+			if($persist) {
+				if($result['invalid'] || $selected === null) throw new DomainException('Public selection changed', 409);
+				$proof = $evidence[$selected['choice']];
+				foreach($proof['compressors'] as &$compressor) $compressor['package'] = array_intersect_key($compressor['package'], array_flip(['id', 'dataset_key', 'revision', 'schema_version', 'payload_sha256', 'status', 'source_sha256s']));
+				unset($compressor);
+				unset($proof['selection_sha256']); $proof['selection_sha256'] = Items_Service_BergcoldSelection::digest($proof);
+				return $persist($selected, $proof, $publication);
+			}
+			return $result;
+		});
+	}
+
+	public function submit(array $form, array $values, array $data, string $token): array
+	{
+		$existing = (new Shops_Model_DbTable_Inquirydata())->getByToken($token);
+		if($existing) {
+			if((int)$existing['formid'] !== (int)$form['id']) throw new DomainException('Inquiry token scope changed', 409);
+			return ['id' => (int)$existing['id'], 'inserted' => false];
+		}
+		$config = Shops_Model_FormConfig::decode($form['fields']);
+		$settings = Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($config), $config['_settings']['selection']);
+		$inputs = ['water_outlet_degC' => $values[$settings['water_field']] ?? null, 'ambient_degC' => $values[$settings['ambient_field']] ?? null, 'required_cooling_kW' => $values[$settings['capacity_field']] ?? null];
+		return $this->run($settings, $inputs, $values[$settings['item_field']] ?? '', function($selected, $proof, $publication) use ($form, $data, $token, $inputs) {
+			$scope = $publication->evidence((object)($proof['machine'] + ['stage_key' => $proof['stage_key']])); $db = Zend_Db_Table::getDefaultAdapter();
+			$current = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ? AND shopid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [(int)$form['id'], $scope['siteid'], $scope['ownerid']]);
+			if(!$current || $current['fields'] !== $form['fields']) throw new DomainException('Public selection changed', 409);
+			$evidence = ['version' => 1, 'formid' => (int)$form['id'], 'shopid' => $scope['siteid'], 'clientid' => $scope['ownerid'], 'form_sha256' => hash('sha256', $form['fields']), 'token_sha256' => hash('sha256', $token), 'publication' => $scope, 'original_inputs' => $inputs, 'evidence' => $proof, 'saved_at' => gmdate('Y-m-d H:i:s')];
+			$evidence['sha256'] = Items_Service_BergcoldSelection::digest($evidence);
+			if(strlen(Items_Service_BergcoldSelection::encode($evidence)) > Items_Service_BergcoldSelection::MAX_EVIDENCE_BYTES) throw new DomainException('Public evidence exceeds limit', 409);
+			$data['_selection']['bergcold_public'] = $evidence;
+			$data['_selection']['selected'] = ['itemid' => $proof['machine']['id'], 'sku' => $selected['machine']['sku'], 'title' => $selected['machine']['title']];
+			$data['_selection']['eligible'] = false;
+			foreach(['sku' => 'sku', 'titel' => 'title'] as $field => $key) if(array_key_exists($field, $data)) $data[$field] = $selected['machine'][$key];
+			if(strlen(Items_Service_BergcoldSelection::encode($data)) > 65535) throw new DomainException('Public evidence exceeds storage limit', 409);
+			$publication->assertCurrent();
+			return (new Shops_Model_DbTable_Inquirydata())->saveOnce((int)$form['id'], $token, $data);
+		});
+	}
+}

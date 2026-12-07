@@ -34,8 +34,14 @@ class Items_Service_BergcoldSelection
 				$result['rejected'][] = ['sku' => $machine->sku, 'stage_key' => $machine->stage_key, 'reasons' => ['assignment_or_revision_unavailable']];
 			}
 		}
-		usort($result['candidates'], static fn($a, $b) => abs($a['deviation_kW']) <=> abs($b['deviation_kW']) ?: ($a['deviation_kW'] < 0) <=> ($b['deviation_kW'] < 0) ?: strcmp($a['machine']['sku'], $b['machine']['sku']) ?: strcmp($a['stage_key'], $b['stage_key']));
+		$result['candidates'] = $this->rank($result['candidates']);
 		return $result;
+	}
+
+	public function rank(array $candidates): array
+	{
+		usort($candidates, static fn($a, $b) => abs($a['deviation_kW']) <=> abs($b['deviation_kW']) ?: ($a['deviation_kW'] < 0) <=> ($b['deviation_kW'] < 0) ?: strcmp($a['machine']['sku'], $b['machine']['sku']) ?: strcmp($a['stage_key'], $b['stage_key']));
+		return $candidates;
 	}
 
 	public function request(stdClass $machine, array $input): stdClass
@@ -46,17 +52,25 @@ class Items_Service_BergcoldSelection
 	public function candidate(array $evaluation, array $input): ?array
 	{
 		if((new Items_Service_TechnicalDataset())->ownerForRead() !== $evaluation['catalog']['ownerid']) throw new RuntimeException('BERGCOLD owner access denied', 403);
-		$sums = $evaluation['compressor_sums'];
-		foreach(['cooling_capacity', 'power_input', 'compressor_cop'] as $key) if($sums[$key]['status'] !== 'calculated') return null;
 		$article = $evaluation['machine_article'];
 		$item = (new Items_Model_DbTable_Item())->setClientId($evaluation['catalog']['ownerid'])->getById($article['id']);
-		if(!$item || $item['sku'] !== $article['sku'] || $item['manufacturersku'] !== $article['manufacturersku']) throw new RuntimeException('BERGCOLD article unavailable');
-		$deviation = $sums['cooling_capacity']['value'] - (float)$input['required_cooling_kW'];
-		$percent = $deviation / (float)$input['required_cooling_kW'] * 100;
-		if(!is_finite($percent)) throw new InvalidArgumentException('BERGCOLD required capacity outside comparison range');
+		if(!$item) throw new RuntimeException('BERGCOLD article unavailable');
 		$price = $item['price'] === null ? null : (float)$item['price']; $currency = (string)$item['currency'];
 		$currencyValid = $currency !== '' && Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT id FROM currency WHERE clientid = ? AND code = ? AND deleted = 0 LIMIT 1', [$evaluation['catalog']['ownerid'], $currency]);
 		$commercial = ['status' => 'review_required', 'base_price' => $price !== null && $price > 0 && $currencyValid ? (string)$item['price'] : null, 'currency' => $price !== null && $price > 0 && $currencyValid ? $currency : null];
+		return $this->describe($evaluation, $input, $item, $commercial);
+	}
+
+	// Callers provide an already authorized article and commercial projection.
+	public function describe(array $evaluation, array $input, array $item, array $commercial): ?array
+	{
+		$sums = $evaluation['compressor_sums'];
+		foreach(['cooling_capacity', 'power_input', 'compressor_cop'] as $key) if($sums[$key]['status'] !== 'calculated') return null;
+		$article = $evaluation['machine_article'];
+		if($item['sku'] !== $article['sku'] || $item['manufacturersku'] !== $article['manufacturersku']) throw new RuntimeException('BERGCOLD article unavailable');
+		$deviation = $sums['cooling_capacity']['value'] - (float)$input['required_cooling_kW'];
+		$percent = $deviation / (float)$input['required_cooling_kW'] * 100;
+		if(!is_finite($percent)) throw new InvalidArgumentException('BERGCOLD required capacity outside comparison range');
 		$compressors = [];
 		foreach($evaluation['compressors'] as $key => $instance) {
 			$e = $instance['evaluation'];
