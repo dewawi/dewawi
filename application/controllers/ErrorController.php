@@ -51,12 +51,13 @@ class ErrorController extends Zend_Controller_Action
 		$this->_helper->layout->disableLayout();
 		$request = $this->getRequest();
 		$status = (int)$request->getParam('_request_error_status', 403) === 405 ? 405 : 403;
+		$message = $status === 405 ? 'MESSAGES_REQUEST_METHOD_NOT_ALLOWED' : 'MESSAGES_CSRF_FAILED';
 		$response = $this->getResponse()->setHttpResponseCode($status)->setHeader('Cache-Control', 'no-store', true);
 		if ($status === 405) $response->setHeader('Allow', 'POST', true);
 		if ($request->isXmlHttpRequest() || stripos((string)$request->getHeader('Accept'), 'application/json') !== false || stripos((string)$request->getHeader('Content-Type'), 'application/json') === 0) {
-			$response->setHeader('Content-Type', 'application/json; charset=UTF-8', true)->setBody(json_encode(['ok' => false, 'message' => 'MESSAGES_CSRF_FAILED']));
+			$response->setHeader('Content-Type', 'application/json; charset=UTF-8', true)->setBody(json_encode(['ok' => false, 'message' => $message]));
 		} else {
-			$response->setHeader('Content-Type', 'text/html; charset=UTF-8', true)->setBody('<!DOCTYPE html><html><meta charset="utf-8"><p role="alert">'.htmlspecialchars($this->view->translate('MESSAGES_CSRF_FAILED'), ENT_QUOTES, 'UTF-8').'</p></html>');
+			$response->setHeader('Content-Type', 'text/html; charset=UTF-8', true)->setBody('<!DOCTYPE html><html><meta charset="utf-8"><p role="alert">'.htmlspecialchars($this->view->translate($message), ENT_QUOTES, 'UTF-8').'</p></html>');
 		}
 	}
 

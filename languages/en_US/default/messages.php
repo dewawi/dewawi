@@ -1,4 +1,5 @@
 <?php return array(
+	'MESSAGES_REQUEST_METHOD_NOT_ALLOWED' => 'This request is not allowed with the HTTP method used.',
 	'MESSAGES_CSRF_FAILED' => 'The session or tenant context has changed. Please preserve unsaved input and reload the page.',
 	'MESSAGES_CAMPAIGN_LOADING' => 'Updating overview …',
 	'MESSAGES_CAMPAIGN_RECIPIENTS_FAILED' => 'The recipient overview could not be refreshed. Please try again.',
@@ -157,7 +158,8 @@
 	'CONTACTS_EMAIL_RELEASE_REASON' => 'Reason for explicitly releasing the advertising suppression:',
 	'CONTACTS_EMAIL_SUPPRESS_CONFIRM' => 'Permanently suppress advertising for this address?',
 	'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' => 'Not sent: At least one recipient address is suppressed for advertising.',
-	'MESSAGES_EMAIL_BLOCKED_CONTEXT' => 'Not sent: Advertising suppression or the sending context cannot currently be verified safely.',
+	'MESSAGES_EMAIL_BLOCKED_CONTEXT' => 'Not sent: The message sending context cannot currently be verified safely.',
+	'MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE' => 'Not sent: Advertising suppression cannot currently be verified due to a technical error.',
 	'MESSAGES_EMAIL_BLOCKED_RECIPIENT' => 'Not sent: Recipients or message could not be prepared safely.',
 	'MESSAGES_EMAIL_BLOCKED_SHARED' => 'Not sent: Marketing with shared tenant contacts has not been approved.',
 	'MESSAGES_TAG_NAME_INVALID' => 'Enter a valid tag name of at most 255 characters. Control characters, invisible characters and characters outside the existing database character set are not allowed.',

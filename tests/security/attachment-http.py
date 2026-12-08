@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise Apache rewrites and real file authorization using isolated files and in-memory data."""
 import grp
+import re
 import base64
 import os
 from pathlib import Path
@@ -98,12 +99,14 @@ $adapter->rows = [
 Zend_Session::setOptions(['save_path' => BASE_PATH . '/session', 'use_cookies' => false, 'cache_limiter' => '']);
 if (isset($_SERVER['HTTP_X_ATTACHMENT_TEST_USER']) || isset($_COOKIE['attachment_fixture_user'])) {
     $mode = $_SERVER['HTTP_X_ATTACHMENT_TEST_USER'] ?? $_COOKIE['attachment_fixture_user'];
+    Zend_Session::setId(hash('sha256', 'attachmentfixture'.$mode));
     if (isset($_SERVER['HTTP_X_ATTACHMENT_TEST_USER'])) setcookie('attachment_fixture_user', $mode, ['path' => '/', 'httponly' => true, 'samesite' => 'Strict']);
     $clientId = in_array($mode, ['foreign', 'foreign_admin', 'shared_admin'], true) ? 8 : 7;
     $admin = in_array($mode, ['admin', 'admin_no_documents', 'foreign_admin', 'shared_admin'], true);
     Zend_Registry::set('User', ['id' => 42, 'clientid' => $clientId, 'admin' => $admin]);
+    Zend_Auth::getInstance()->getStorage()->write((object)Zend_Registry::get('User'));
     Zend_Registry::set('Client', ['id' => $clientId, 'parentid' => $mode === 'shared_admin' ? 7 : 0]);
-    $rights = $mode === 'allowed' ? ['quote' => ['view']] : ($mode === 'upload' ? ['quote' => ['view', 'add']] : []);
+    $rights = $mode === 'allowed' ? ['quote' => ['view']] : ($mode === 'upload' ? ['quote' => ['view', 'add'], 'invoice' => ['view', 'add']] : []);
     $purchaseRights = [];
     if ($admin && $mode !== 'admin_no_documents') {
         $rights = array_fill_keys(['quote', 'salesorder', 'invoice', 'deliveryorder', 'creditnote', 'reminder'], ['view']);
@@ -130,6 +133,21 @@ if (str_ends_with(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/download-l
     echo '<script>var language="en",module="admin",controller="export",action="index",id=0,baseUrl="' . $view->baseUrl() . '",cookiePath=baseUrl; function autosize(){}; $.fn.datepicker=function(){return this;}; window.fixtureOpened=0; window.open=function(){fixtureOpened++;};</script><script src="' . $view->baseUrl() . '/js/global.js"></script>';
     exit;
 }
+if (str_starts_with(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/_fixture/composer/')) {
+    class HttpComposerForm {
+        public function getElement($name) { return false; }
+        public function renderElement($name) { return ''; }
+        public function __get($name) { return ''; }
+    }
+    class HttpComposerView extends Zend_View {
+        public function translate($key) { return $key; }
+        public function baseUrl($url = null) { return (string)$url; }
+    }
+    $view = new HttpComposerView(['scriptPath' => $root . '/application/views/scripts']);
+    $view->assign(['module'=>'sales', 'controller'=>'invoice', 'id'=>20, 'mode'=>'send', 'emailForm'=>new HttpComposerForm(), 'attachments'=>[]]);
+    echo '<!doctype html><meta charset="utf-8">'.$view->render(str_ends_with($_SERVER['REQUEST_URI'], '/downloads') ? 'partials/downloads.phtml' : 'partials/email-messages.phtml');
+    return;
+}
 $site = (new DEEC_Site_Resolver())->resolveByHost($_SERVER['HTTP_HOST'] ?? '');
 if ($site) Zend_Registry::set('SiteContext', $site);
 header_register_callback(static function (): void {
@@ -137,8 +155,11 @@ header_register_callback(static function (): void {
 });
 require $root . '/application/Bootstrap.php';
 require $root . '/application/modules/contacts/controllers/AttachmentController.php';
+require $root . '/application/plugins/Csrf.php';
+require $root . '/application/controllers/ErrorController.php';
+class HttpAttachmentErrorController extends ErrorController { public function init() {} }
 $front = Zend_Controller_Front::getInstance();
-$front->setControllerDirectory(['contacts' => $root . '/application/modules/contacts/controllers']);
+$front->setControllerDirectory(['default' => $root . '/application/controllers', 'contacts' => $root . '/application/modules/contacts/controllers']);
 Zend_Controller_Action_HelperBroker::addHelper(new HttpAttachmentLayout());
 $bootstrap = (new ReflectionClass(Bootstrap::class))->newInstanceWithoutConstructor();
 $method = new ReflectionMethod(Bootstrap::class, '_initAttachmentRoutes');
@@ -151,6 +172,15 @@ $front->getRouter()->route($request);
 if ($request->getModuleName() !== 'contacts' || $request->getControllerName() !== 'attachment' || !in_array($request->getActionName(), ['download', 'file', 'upload'], true)) {
     $response->setHttpResponseCode(404);
 } else {
+    $plugin = (new Application_Plugin_Csrf())->setRequest($request)->setResponse($response);
+    if ($request->getActionName() === 'upload') $plugin->preDispatch($request);
+    if ($request->getControllerName() === 'error') {
+        $controller = new HttpAttachmentErrorController($request, $response);
+        $controller->view = new Zend_View();
+        $controller->requestAction();
+        $response->sendResponse();
+        return;
+    }
     $controller = new Contacts_AttachmentController($request, $response);
     if ($request->getActionName() === 'upload') {
         $translator = new DEEC_Translate('de_DE');
@@ -162,6 +192,7 @@ if ($request->getModuleName() !== 'contacts' || $request->getControllerName() !=
     }
     $controller->{$request->getActionName() . 'Action'}();
     if ($request->getActionName() === 'upload') $response->setBody($controller->view->render('attachment/upload.phtml'));
+    $plugin->dispatchLoopShutdown();
 }
 $response->sendResponse();
 '''.replace("ROOT_PATH", "'" + str(root).replace("'", "\\'") + "'")
@@ -305,13 +336,21 @@ DocumentRoot "{site}"
                 last_headers.update(error.headers)
                 return error.code, error.read()
 
-        def upload(files, user="upload"):
+        def upload(files, user="upload", csrf="valid"):
             boundary = "dewawi-native-upload-fixture"
             body = b""
             for filename, contents in files:
                 body += (f'--{boundary}\r\nContent-Disposition: form-data; name="file[]"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode() + contents + b"\r\n"
             body += f"--{boundary}--\r\n".encode()
             headers = {'X-Attachment-Test-User': user, 'Content-Type': 'multipart/form-data; boundary=' + boundary}
+            if csrf == 'valid':
+                status, form = fetch('/contacts/attachment/upload/cmodule/sales/ccontroller/quote/id/10', user)
+                token = re.search(rb'name="_csrf" value="([a-f0-9]{64})"', form)
+                assert token, (status, form[:1500])
+                headers['X-DEWAWI-CSRF'] = token[1].decode()
+            elif csrf is not None:
+                headers['X-DEWAWI-CSRF'] = csrf
+            headers['X-Requested-With'] = 'XMLHttpRequest'
             request = urllib.request.Request(f"http://127.0.0.1:{port}/contacts/attachment/upload/cmodule/sales/ccontroller/quote/id/10", data=body, headers=headers)
             try:
                 with urllib.request.urlopen(request, timeout=10) as response:
@@ -334,6 +373,15 @@ DocumentRoot "{site}"
         assert fetch(path, "allowed", "HEAD") == (200, b""), "HEAD request returned file content"
         assert fetch(path, "denied")[0] == 404, "Missing document permission allowed a download"
         assert fetch("/contacts/attachment/download/id/601", "allowed")[0] == 404, "Missing attachment ID allowed a download"
+        before_files = sorted(str(path.relative_to(site)) for path in site.rglob('*') if path.is_file() and 'session' not in path.parts)
+        status, form = fetch('/contacts/attachment/upload/cmodule/sales/ccontroller/quote/id/10', 'upload')
+        assert status == 200 and b'name="_csrf"' in form and b'data-attachment-upload' in form, (status, form[:1500])
+        after_files = sorted(str(path.relative_to(site)) for path in site.rglob('*') if path.is_file() and 'session' not in path.parts)
+        assert before_files == after_files, 'GET attachment form mutated file storage'
+        for csrf in [None, 'invalid']:
+            status, body = upload([('csrf-denied.pdf', contents)], csrf=csrf)
+            assert status == 403 and b'MESSAGES_CSRF_FAILED' in body, (status, body[:500])
+            assert not (fixture.parent / 'csrf-denied.pdf').exists(), 'CSRF rejection persisted an attachment'
         for files, expected, message in [
             ([], 400, 'Bitte wählen Sie eine Datei aus.'),
             ([('unsupported.exe', contents)], 400, 'Dieser Dateityp'),
@@ -379,6 +427,18 @@ DocumentRoot "{site}"
         spec.loader.exec_module(browser_module)
         browser = browser_module.WebDriver()
         try:
+            browser.command('POST', '/goog/cdp/execute', {'cmd': 'Network.enable', 'params': {}})
+            browser.command('POST', '/goog/cdp/execute', {'cmd': 'Network.setExtraHTTPHeaders', 'params': {'headers': {'X-Attachment-Test-User': 'upload'}}})
+            for width in [320, 1024]:
+                browser.command('POST', '/window/rect', {'width': width, 'height': 800})
+                for composer in ['messages', 'downloads']:
+                    browser.navigate(f'http://127.0.0.1:{port}/_fixture/composer/{composer}')
+                    for _ in range(100):
+                        loaded = browser.execute('var f=document.querySelector("iframe");return !!(f && f.contentDocument && f.contentDocument.querySelector("form[data-attachment-upload] input[name=_csrf]"));')
+                        if loaded: break
+                        time.sleep(.05)
+                    assert loaded, f'{composer} attachment iframe failed at {width}px'
+                    assert browser.execute('return document.querySelector("iframe").contentDocument.querySelector("input[type=file]") !== null'), 'Iframe did not load the actual upload form'
             downloads = temp / 'browser-downloads'
             downloads.mkdir()
             browser.command('POST', '/goog/cdp/execute', {'cmd': 'Browser.setDownloadBehavior', 'params': {'behavior': 'allow', 'downloadPath': str(downloads)}})
@@ -453,8 +513,10 @@ DocumentRoot "{site}"
             assert fetch(prefix + '/media/1/0/100/header/renocold.png', host='unknown.test')[0] == 404, 'Unknown domain published media'
             for relative in stored_files:
                 assert fetch(prefix + '/' + relative, host='www.renocold.com')[0] == 404, 'Public shop exposed private files or cache'
-        print("PASS: native multipart uploads and reusable error responses; Apache static bypass reproduced; attachments and stored files protected; tenant, object, method, traversal, symlink and cache checks pass; published media accessible")
+        print("PASS: both invoice composer iframes at 320/1024px, GET and POST CSRF routing; native multipart uploads and reusable error responses; Apache static bypass reproduced; attachments and stored files protected; tenant, object, method, traversal, symlink and cache checks pass; published media accessible")
     finally:
+        if sys.exc_info()[0] is not None and (temp / 'error.log').exists():
+            print((temp / 'error.log').read_text()[-6000:])
         server.terminate()
         try:
             server.communicate(timeout=5)

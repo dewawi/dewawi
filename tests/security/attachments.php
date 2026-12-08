@@ -9,7 +9,9 @@ if (PHP_SAPI !== 'cli') {
 ob_start();
 require __DIR__ . '/quote-email.php';
 require_once $root . '/application/modules/contacts/controllers/AttachmentController.php';
+require_once $root . '/application/plugins/Csrf.php';
 $attachmentChecksStart = $checks;
+Zend_Session::$_unitTestEnabled = true;
 $testPath = sys_get_temp_dir() . '/dewawi-attachment-test-' . bin2hex(random_bytes(8));
 mkdir($testPath, 0700);
 define('BASE_PATH', $testPath);
@@ -137,7 +139,7 @@ function setupAttachments(bool $shared = false): void
     AttachmentTestController::$upload = new AttachmentTestUpload();
 }
 
-function attachmentAction(string $action, array $params = [], string $method = 'GET', ?array $body = null, ?string $uri = null, array $headers = []): array
+function attachmentAction(string $action, array $params = [], string $method = 'GET', ?array $body = null, ?string $uri = null, array $headers = [], bool $validCsrf = true): array
 {
     $_SERVER['REQUEST_METHOD'] = $method;
     $_POST = [];
@@ -149,6 +151,12 @@ function attachmentAction(string $action, array $params = [], string $method = '
     if ($uri !== null) $request->setRequestUri($uri);
     $response = new Zend_Controller_Response_Http();
     Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+    if (Zend_Registry::isRegistered('User')) Zend_Auth::getInstance()->getStorage()->write((object)Zend_Registry::get('User'));
+    else Zend_Auth::getInstance()->clearIdentity();
+    if ($method === 'POST' && $validCsrf && Zend_Auth::getInstance()->hasIdentity()) $request->headers['x-dewawi-csrf'] = DEEC_Session::csrfToken();
+    $plugin = (new Application_Plugin_Csrf())->setRequest($request)->setResponse($response);
+    $plugin->preDispatch($request);
+    if ($request->getControllerName() === 'error') return [$response->getHttpResponseCode(), $response->getBody(), null];
     $controller = new AttachmentTestController($request, $response);
     $controller->{$action . 'Action'}();
     return [$response->getHttpResponseCode(), $response->getBody(), $controller];
@@ -188,6 +196,15 @@ check(!str_contains($uploadView->render('attachment/upload.phtml'), 'onclick="de
 
 foreach ([false, true] as $shared) {
     setupAttachments($shared);
+    $before = $adapter->rows;
+    foreach (['quote', 'invoice'] as $document) {
+        check(attachmentAction('upload', ['cmodule' => 'sales', 'ccontroller' => $document, 'id' => 10])[0] === 200, 'Authorized attachment GET rejected by CSRF routing');
+        foreach ([[], ['X-DEWAWI-CSRF' => 'invalid']] as $headers) {
+            check(attachmentAction('upload', ['cmodule' => 'sales', 'ccontroller' => $document, 'id' => 10], 'POST', null, null, $headers, false)[0] === 403, 'Upload without valid CSRF reached controller');
+        }
+        check(attachmentAction('upload', ['cmodule' => 'sales', 'ccontroller' => $document, 'id' => 11])[0] === 404, 'Cross-tenant upload form accepted');
+    }
+    check($adapter->rows === $before && $adapter->writes === [] && AttachmentTestController::$upload->receives === 0, 'GET or rejected POST mutated attachment storage');
     $db = new Contacts_Model_DbTable_Emailattachment();
     $client = Zend_Registry::get('Client');
     check($db->getEmailattachment(600)['documentid'] === 10, 'Allowed attachment missing');
@@ -212,6 +229,7 @@ foreach ([false, true] as $shared) {
     check(attachmentAction('download', ['id' => 600])[0] === 404, 'Download without read permission accepted');
     check(attachmentAction('delete', [], 'POST', ['id' => [600]])[0] === 404 && is_file(DEEC_Emailattachment::getPath($row)), 'Delete without read permission accepted');
     $adapter->rows['permission'][0]['sales'] = '{"quote":["view"]}';
+    check(attachmentAction('upload', ['cmodule' => 'sales', 'ccontroller' => 'quote', 'id' => 10])[0] === 404, 'Upload GET without add permission accepted');
     check(attachmentAction('upload', ['cmodule' => 'sales', 'ccontroller' => 'quote', 'id' => 10], 'POST')[0] === 404, 'Upload without add permission accepted');
     check(AttachmentTestController::$upload->receives === 0 && $adapter->writes === [], 'Denied upload performed storage');
     check(attachmentAction('delete', [], 'POST', ['id' => [600]])[0] === 404 && $adapter->writes === [], 'Delete without delete permission accepted');

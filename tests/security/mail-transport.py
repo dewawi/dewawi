@@ -100,6 +100,13 @@ def main():
                 ports[mode] = server.server_address[1]
                 servers.append(server)
             cases = [
+                dict(name='invoice-subject-whitespace', content={'subject': '  Angebot – Grüße \t\r\n'}, port=ports['plain'], sent=True),
+                dict(name='marketing-subject-whitespace', content={'subject': ' Angebot – Grüße '}, marketing=True, port=ports['plain'], sent=True),
+                dict(name='blocked-then-valid', retry=True, port=ports['plain'], sent=True),
+                dict(name='shared-transaction', sender=8, port=ports['plain'], sent=True),
+                dict(name='subject-mismatch', transport_content={'subject': 'changed-private-subject'}, port=ports['plain'], sent=False, blocked=True, error='MESSAGES_EMAIL_BLOCKED_CONTEXT'),
+                dict(name='body-mismatch', transport_content={'body': 'changed-private-body'}, port=ports['plain'], sent=False, blocked=True, error='MESSAGES_EMAIL_BLOCKED_CONTEXT'),
+                dict(name='stale-context', stale=True, port=ports['plain'], sent=False, blocked=True, error='MESSAGES_EMAIL_BLOCKED_CONTEXT'),
                 dict(name='plain-idn-mime', port=ports['plain'], sent=True),
                 dict(name='transaction-suppressed-bcc', port=ports['plain'], block='bcc@example.invalid', sent=True),
                 dict(name='marketing-allowed', port=ports['plain'], marketing=True, sent=True),
@@ -139,6 +146,8 @@ def main():
             if run.returncode:
                 raise RuntimeError(run.stdout+run.stderr)
             assert 'fixture-secret' not in run.stderr and base64.b64encode(b'fixture-secret').decode() not in run.stderr, 'Credential leaked into diagnostics'
+            assert 'subject_mismatch' in run.stderr and 'body_mismatch' in run.stderr and 'message_context' in run.stderr, 'Missing safe failure classification'
+            assert 'changed-private-subject' not in run.stderr and 'changed-private-body' not in run.stderr, 'Protection diagnostics leaked content'
             assert 'Content-Transfer-Encoding: base64' not in run.stderr, 'Message content leaked into debug output'
             evidence = json.loads(run.stdout)
             cases_by_name = {case['name']: case for case in cases}

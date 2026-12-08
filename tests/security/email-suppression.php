@@ -41,7 +41,7 @@ $bootstrap=null;
 $adapter=new Zend_Db_Adapter_Pdo_Mysql(['host'=>'localhost','unix_socket'=>$socket,'username'=>'root','password'=>'','dbname'=>'suppression_audit','charset'=>'utf8']);
 $adapter->query("SET SESSION sql_mode = ''");
 $schema=file_get_contents($root.'/install/config/structure.sql');
-foreach(['email','emailmessage','contact','contactperson','config','client','campaign','permission','email_suppression','email_suppression_event','email_suppression_state'] as $table) {
+foreach(['email','emailmessage','contact','contactperson','config','client','campaign','permission','email_suppression','email_suppression_event','email_suppression_state','invoice','reminder'] as $table) {
  if(!preg_match('/CREATE TABLE IF NOT EXISTS `'.preg_quote($table,'/').'` \(.*?\) ENGINE=InnoDB[^;]*;/s',$schema,$m)) throw new RuntimeException('Missing schema: '.$table);
  $adapter->query($m[0]);
 }
@@ -350,7 +350,7 @@ testCase('55 browser suppression messages are translated in both locales',functi
  foreach(['de_DE','en_US'] as $locale) {
   $view=new SuppressionTestView();$view->catalog=array_merge(require $root.'/languages/'.$locale.'/default/messages.php',require $root.'/languages/'.$locale.'/default/document.php');
   $messages=(new Zend_View_Helper_Messages())->setView($view)->getTranslations();
-  foreach(['MESSAGES_EMAIL_BLOCKED','MESSAGES_EMAIL_BLOCKED_SUPPRESSED','MESSAGES_EMAIL_BLOCKED_CONTEXT','MESSAGES_EMAIL_BLOCKED_RECIPIENT','MESSAGES_EMAIL_BLOCKED_SHARED','MESSAGES_EMAIL_SUPPRESSION_FAILED','CONTACTS_EMAIL_RELEASE_REASON','CONTACTS_EMAIL_SUPPRESS_CONFIRM'] as $key) if(!isset($messages[$key]) || $messages[$key]===$key || $messages[$key]==='') return [false,'missing browser message'];
+  foreach(['MESSAGES_EMAIL_BLOCKED','MESSAGES_EMAIL_BLOCKED_SUPPRESSED','MESSAGES_EMAIL_BLOCKED_CONTEXT','MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE','MESSAGES_REQUEST_METHOD_NOT_ALLOWED','MESSAGES_EMAIL_BLOCKED_RECIPIENT','MESSAGES_EMAIL_BLOCKED_SHARED','MESSAGES_EMAIL_SUPPRESSION_FAILED','CONTACTS_EMAIL_RELEASE_REASON','CONTACTS_EMAIL_SUPPRESS_CONFIRM'] as $key) if(!isset($messages[$key]) || $messages[$key]===$key || $messages[$key]==='') return [false,'missing browser message'];
  }
  return [true,'all suppression browser messages translated'];
 });
@@ -489,6 +489,42 @@ testCase('76 fresh schema marker cannot bypass an incomplete legacy backfill',fu
  $schema=file_get_contents($root.'/install/config/structure.sql');preg_match('/INSERT INTO `email_suppression_state`.*?;/s',$schema,$seed);$adapter->query($seed[0]);
  $missing=(int)$adapter->fetchOne('SELECT COUNT(*) FROM email_suppression_state')===0;historicalMigration();
  return [$missing,'fresh-install seed cannot declare a legacy database ready'];
+});
+
+foreach (['invoice', 'reminder'] as $document) {
+ foreach ([false, true] as $shared) {
+ testCase('document '.$document.($shared ? ' shared parent contacts' : ' own contacts'), function() use($document, $shared) { global $adapter, $user;
+  $storage = $shared ? 70 : 7;
+  $adapter->delete($document);
+  $adapter->insert($document, ['id'=>59663, 'contactid'=>100, 'clientid'=>7, 'deleted'=>0]);
+  $adapter->insert('permission', ['userid'=>42, 'clientid'=>7, 'sales'=>json_encode([$document=>['view','add']]), 'deleted'=>0]);
+  if ($shared) {
+   $adapter->insert('client', ['id'=>70, 'parentid'=>0, 'deleted'=>0]);
+   $adapter->update('client', ['parentid'=>70], ['id = ?'=>7]);
+   $adapter->update('contact', ['clientid'=>70], ['id = ?'=>100]);
+  }
+  Zend_Registry::set('Client', ['id'=>$storage, 'parentid'=>$shared ? 70 : 0, 'modules'=>['contacts'=>$storage,'sales'=>7]]);
+  $recipient=addAddress(client:$storage, suppressed:1);
+  $body="<p>Invoice fixture</p>\r\n<p>[SIGNATURE]</p>";
+  $r=manual(['documentid'=>59663, 'post'=>['recipient'=>$recipient, 'module'=>'sales', 'controller'=>$document, 'cc'=>'cc@example.invalid', 'bcc'=>'bcc@example.invalid', 'subject'=>' Fixture ', 'body'=>$body]]);
+  $stored=$adapter->fetchRow('SELECT * FROM emailmessage ORDER BY id DESC LIMIT 1');
+  $call=\PHPMailer\PHPMailer\PHPMailer::$calls[0] ?? [];
+  return [!empty($r['ok']) && count(\PHPMailer\PHPMailer\PHPMailer::$calls)===1 && $stored['purpose']==='transaction' && (int)$stored['senderclientid']===7 && (int)$stored['clientid']===$storage && $stored['module']==='sales' && $stored['controller']===$document && (int)$stored['documentid']===59663 && $stored['subject']==='Fixture' && $stored['body']===str_replace('[SIGNATURE]', $user['emailsignature'], $body) && $call===['to'=>[$stored['recipient']], 'cc'=>[$stored['cc']], 'bcc'=>[$stored['bcc']]] && $stored['deliverystatus']==='accepted', 'verified document, sender/storage tenants, persisted content and TO/CC/BCC; manual advertising block retained'];
+ });
+ }
+ foreach (['permission', 'foreign', 'deleted', 'missing'] as $invalid) testCase('document '.$document.' rejects '.$invalid, function() use($document, $invalid) { global $adapter;
+  $adapter->delete($document);
+  if ($invalid!=='missing') $adapter->insert($document, ['id'=>59663, 'contactid'=>100, 'clientid'=>$invalid==='foreign'?8:7, 'deleted'=>$invalid==='deleted'?1:0]);
+  $adapter->insert('permission', ['userid'=>42, 'clientid'=>7, 'sales'=>json_encode([$document=>$invalid==='permission'?['view']:['view','add']]), 'deleted'=>0]);
+  $recipient=addAddress(); $denied=false;
+  try { manual(['documentid'=>59663, 'post'=>['recipient'=>$recipient, 'module'=>'sales', 'controller'=>$document, 'subject'=>'Fixture', 'body'=>'Fixture']]); } catch (RuntimeException $e) { $denied=true; }
+  return [$denied && actualEnvelope()===0 && (int)$adapter->fetchOne('SELECT COUNT(*) FROM emailmessage')===0, 'invalid document cannot create or hand off a message'];
+ });
+}
+testCase('technical suppression failure is distinct from advertising suppression', function() { global $adapter;
+ addAddress(); $id=savedMessage(); $adapter->query('RENAME TABLE email_suppression TO suppression_unavailable');
+ try { $r=rawDispatch($id); return [($r['error']??'')==='MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE' && actualEnvelope()===0, 'technical lookup failure receives a distinct safe message']; }
+ finally { $adapter->query('RENAME TABLE suppression_unavailable TO email_suppression'); }
 });
 file_put_contents(BASE_PATH.'/results.json',json_encode($results,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE));
 $counts=array_count_values(array_column($results,1));

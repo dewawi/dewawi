@@ -105,7 +105,8 @@ class DEEC_Email {
 			'cc' => self::normalizeAddressString($message['cc'] ?? ''),
 			'bcc' => self::normalizeAddressString($message['bcc'] ?? ''),
 			'replyto' => $replyTo !== '' ? $replyTo : null,
-			'subject' => (string)($message['subject'] ?? ''),
+			// PHPMailer trims the subject during preSend(); persist the same value.
+			'subject' => trim((string)($message['subject'] ?? '')),
 			'body' => (string)($message['body'] ?? ''),
 			'attachment' => implode(',', $attachments),
 			'response' => 'pending',
@@ -188,6 +189,7 @@ class DEEC_Email {
 				catch (Throwable $exception) { return ['sent' => false, 'error' => 'Email transport acceptance was not confirmed: '.self::normalizeDiagnostic($exception->getMessage(), $smtp)]; }
 			});
 		} catch (Throwable $exception) {
+			error_log('Email protection blocked message '.(int)$emailmessageId.': transport_preparation ('.get_class($exception).')');
 			return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_CONTEXT'];
 		}
 	}

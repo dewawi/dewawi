@@ -82,6 +82,11 @@ foreach (Application_Plugin_Csrf::ADD_FORMS as $route) {
     $plugin->preDispatch($request);
     checkCsrf($response->getHttpResponseCode() === 200, 'Creation form blocked: '.$route);
 }
+foreach (['GET', 'HEAD'] as $method) foreach ([['contacts', 'attachment', 200], ['contacts', 'contact', 405], ['items', 'attachment', 405]] as [$module, $controller, $status]) {
+    [$request, $response, $plugin] = csrfRequest($method, 'upload', [], [$module, $controller]);
+    $plugin->preDispatch($request);
+    checkCsrf($response->getHttpResponseCode() === $status, 'Attachment form exception escaped its exact route');
+}
 [$request, $response, $plugin] = csrfRequest('POST', 'edit', ['notes' => 'Fixture']);
 $_SERVER['HTTP_X_DEWAWI_CSRF'] = $token;
 $plugin->preDispatch($request);

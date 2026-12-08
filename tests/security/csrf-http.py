@@ -60,8 +60,13 @@ def main():
                         checks += 1
                 for action in ['add', 'copy', 'delete', 'pin', 'lock', 'unlock', 'keepalive']:
                     status, body = call(prefix+'/contacts/contact/'+action+'?_csrf='+token)
-                    assert status == 405, (action, status, body)
+                    assert status == 405 and json.loads(body)['message'] == 'MESSAGES_REQUEST_METHOD_NOT_ALLOWED', (action, status, body)
                     checks += 1
+                status, body = call(prefix+'/contacts/contact/delete', headers={'X-Requested-With': ''})
+                assert status == 405 and 'HTTP method' in body and 'session or tenant context' not in body, body
+                status, body = call(prefix+'/contacts/contact/edit', 'POST', {}, {'X-Requested-With': ''})
+                assert status == 403 and 'session or tenant context' in body, body
+                checks += 2
                 assert state()['writes'] == 0
                 status, body = call(prefix+'/contacts/contact/edit', 'POST', {'_csrf': token, 'notes': 'Fixture', 'csrf_token': 'special'})
                 assert status == 200 and json.loads(body)['post'] == {'notes': 'Fixture', 'csrf_token': 'special'}, body

@@ -33,7 +33,7 @@ class DEEC_Emailsuppression
 
 	public static function blockedMessageKey(string $reason): string
 	{
-		return in_array($reason, ['MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT', 'MESSAGES_EMAIL_BLOCKED_SHARED'], true) ? $reason : 'MESSAGES_EMAIL_BLOCKED';
+		return in_array($reason, ['MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT', 'MESSAGES_EMAIL_BLOCKED_SHARED'], true) ? $reason : 'MESSAGES_EMAIL_BLOCKED';
 	}
 
 	public static function compatibilityData($adapter, int $clientId, array $data): array
@@ -179,13 +179,21 @@ class DEEC_Emailsuppression
 
 	public function dispatch(int $clientId, int $messageId, array $envelope, string $subject, string $body, callable $send): array
 	{
+		$reason = 'message_lookup';
 		try {
 			$message = $this->query('SELECT * FROM emailmessage WHERE id = ? AND clientid = ? AND deleted = 0', [$messageId, $clientId])[0] ?? null;
+			$reason = 'message_context';
 			if (!$message || $messageId <= 0 || $clientId <= 0) throw new RuntimeException('Email message context is unavailable');
+			$reason = 'sender_context';
 			if (empty($message['senderclientid'])) throw new RuntimeException('Email sender tenant is missing');
+			$reason = 'message_purpose';
 			$marketing = !empty($message['campaignid']) || $message['module'] === 'campaigns' || ($message['purpose'] ?? null) !== 'transaction';
 			if (!in_array($message['purpose'] ?? null, [null, 'marketing', 'transaction'], true) || ($marketing && ($message['purpose'] ?? null) === 'transaction')) throw new RuntimeException('Conflicting email purpose');
-			if ($subject !== $message['subject'] || $body !== $message['body']) throw new RuntimeException('Email content does not match its stored context');
+			$reason = 'subject_mismatch';
+			if ($subject !== $message['subject']) throw new RuntimeException('Email subject does not match its stored context');
+			$reason = 'body_mismatch';
+			if ($body !== $message['body']) throw new RuntimeException('Email body does not match its stored context');
+			$reason = 'recipient_validation';
 			$expected = [];
 			$addresses = [];
 			foreach (['to' => 'recipient', 'cc' => 'cc', 'bcc' => 'bcc'] as $field => $column) {
@@ -196,23 +204,33 @@ class DEEC_Emailsuppression
 			$expected = array_values(array_unique(array_map($normalize, $expected)));
 			$addresses = array_values(array_unique(array_map($normalize, $addresses)));
 			sort($expected); sort($addresses);
+			$reason = 'envelope_mismatch';
 			if ($addresses !== $expected) throw new RuntimeException('Email envelope does not match its stored context');
+			$reason = 'recipient_missing';
 			if (!$addresses) throw new RuntimeException('Email recipient is missing');
 			if ($marketing) {
+				$reason = 'suppression_snapshot';
 				$state = $this->query('SELECT @@autocommit AS auto')[0];
 				if (!$this->db instanceof PDO || !$state['auto'] || $this->db->inTransaction()) throw new RuntimeException('Marketing handoff requires a current committed suppression state');
+				$reason = 'marketing_scope';
 				$sender = (int)($message['senderclientid'] ?? 0);
 				$this->assertMarketingScope($sender, $clientId);
+				$reason = 'suppression_lock';
 				$this->lock($clientId, $addresses);
+				$reason = 'suppression_schema';
 				$this->ready();
+				$reason = 'suppression_status';
 				foreach ($addresses as $email) {
 					if (!empty($this->status($clientId, $email)['active'])) return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_SUPPRESSED'];
 				}
 			}
+			$reason = 'transport_handoff';
 			return $send();
 		} catch (Throwable $exception) {
-			error_log('Email protection blocked message '.(int)$messageId.': '.$exception->getMessage());
-			return ['sent' => false, 'blocked' => true, 'error' => $exception->getCode() === 1001 ? 'MESSAGES_EMAIL_BLOCKED_SHARED' : 'MESSAGES_EMAIL_BLOCKED_CONTEXT'];
+			// Never log database exception text: it may contain message content or addresses.
+			error_log('Email protection blocked message '.(int)$messageId.': '.$reason.' ('.get_class($exception).')');
+			$error = str_starts_with($reason, 'suppression_') ? 'MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE' : 'MESSAGES_EMAIL_BLOCKED_CONTEXT';
+			return ['sent' => false, 'blocked' => true, 'error' => $exception->getCode() === 1001 ? 'MESSAGES_EMAIL_BLOCKED_SHARED' : $error];
 		} finally {
 			$this->unlock();
 		}

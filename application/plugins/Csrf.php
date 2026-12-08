@@ -29,6 +29,7 @@ class Application_Plugin_Csrf extends Zend_Controller_Plugin_Abstract
 		if (in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
 			if ($request->getModuleName() === 'admin' && $request->getControllerName() === 'export' && $action === 'export') return $this->reject($request, 405);
 			$form = $request->getModuleName().'/'.$request->getControllerName();
+			if ($form === 'contacts/attachment' && $action === 'upload') return;
 			if (in_array($action, self::READ_ACTIONS, true) || ($action === 'add' && in_array($form, self::ADD_FORMS, true))) return;
 			return $this->reject($request, 405);
 		}
