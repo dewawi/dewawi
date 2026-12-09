@@ -2,6 +2,7 @@
 
 class Shops_Service_Bergcold
 {
+	public const RECOMMENDATION_POLICY = 'bergcold_adequate_top3_v1';
 	public function compare(array $settings, array $inputs, $choice = ''): array
 	{
 		return $this->run($settings, $inputs, $choice);
@@ -19,11 +20,16 @@ class Shops_Service_Bergcold
 					if(in_array('price', $fields, true) && $item['price'] !== null && (float)$item['price'] > 0 && Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT id FROM currency WHERE clientid = ? AND code = ? AND deleted = 0 LIMIT 1 FOR UPDATE', [$publication->owner(), (string)$item['currency']])) { $price = (string)$item['price']; $currency = (string)$item['currency']; }
 					$commercial = ['status' => 'review_required', 'base_price' => $price, 'currency' => $currency];
 					$proof = $core->describe($evaluation, $input, $item, $commercial);
-					if($proof === null) continue;
+					if($proof === null || Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) continue;
+					if($snapshot = $publication->attributeEvidence($assignment)) {
+						foreach($proof['compressors'] as $compressor) if($compressor['curve']['refrigerant'] !== $snapshot->compressor->refrigerant) throw new DomainException('BERGCOLD_ATTRIBUTE_REFRIGERANT');
+						$proof['attribute_snapshot'] = $snapshot;
+						unset($proof['selection_sha256']); $proof['selection_sha256'] = $core::digest($proof);
+					}
+					if(strlen($core::encode($proof)) > $core::MAX_EVIDENCE_BYTES) throw new RuntimeException('BERGCOLD evidence exceeds limit');
 					$candidate = array_intersect_key($proof, array_flip(['stage_key', 'cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count']));
 					$candidate['machine'] = ['sku' => (string)$item['sku'], 'title' => trim((string)$item['shoptitle']) ?: (string)$item['title']];
 					$candidate['warnings'] = ['preliminary'];
-					if($proof['deviation_kW'] < 0) $candidate['warnings'][] = 'under_capacity';
 					foreach($proof['compressors'] as $compressor) {
 						if($compressor['operating_region']['status'] !== 'inside' || $compressor['package']['status'] !== 'approved' || count($compressor['reasons']) > 1) $candidate['warnings'][] = 'missing_evidence';
 						if(isset($compressor['curve']['refrigerant_assignment'])) $candidate['warnings'][] = 'planning_refrigerant_assignment';
@@ -32,16 +38,27 @@ class Shops_Service_Bergcold
 					if(in_array('description', $fields, true)) $candidate['description'] = mb_substr(html_entity_decode(strip_tags((string)$item['shopdescriptionshort']), ENT_QUOTES, 'UTF-8'), 0, 512);
 					if(in_array('price', $fields, true)) { $candidate['base_price'] = $price; $candidate['currency'] = $currency; if($price === null) $candidate['warnings'][] = 'price_unavailable'; }
 					$candidate['warnings'] = array_values(array_unique($candidate['warnings']));
-					$stages[$item['sku']][] = $assignment->stage_key;
-					$candidates[] = $candidate; $proofs[] = $proof;
+					$candidates[] = $candidate; $proofs[$item['sku']][$assignment->stage_key] = $proof;
 				} catch(DomainException $e) { if($e->getCode() !== 404) throw $e; }
-				catch(RuntimeException|InvalidArgumentException $e) { continue; }
+				catch(RuntimeException|InvalidArgumentException $e) {
+					if($e->getMessage() === 'BERGCOLD evidence exceeds limit') throw $e;
+					error_log('BERGCOLD public candidate rejected: '.$e->getMessage()); continue;
+				}
 			}
+			$candidates = array_slice($core->rank($candidates), 0, 3);
+			$recommendations = [];
+			foreach($candidates as $candidate) {
+				$stages[$candidate['machine']['sku']][] = $candidate['stage_key'];
+				$recommendations[] = ['public' => $candidate, 'mapping' => $proofs[$candidate['machine']['sku']][$candidate['stage_key']]['selection_sha256']];
+			}
+			$ranking = $core::digest(['policy' => self::RECOMMENDATION_POLICY, 'recommendations' => $recommendations]);
 			$evidence = []; $selected = null;
-			foreach($candidates as $index => &$candidate) {
+			foreach($candidates as &$candidate) {
 				$candidate['stages'] = array_values(array_unique($stages[$candidate['machine']['sku']])); sort($candidate['stages'], SORT_STRING);
-				$candidate['choice'] = Items_Service_BergcoldSelection::digest(['publication' => $publication->identity(), 'inputs' => $input, 'public' => $candidate, 'mapping' => $proofs[$index]['selection_sha256']]);
-				$evidence[$candidate['choice']] = $proofs[$index];
+				$proof = $proofs[$candidate['machine']['sku']][$candidate['stage_key']];
+				$proof['public_ranking'] = ['policy' => self::RECOMMENDATION_POLICY, 'recommendations_sha256' => $ranking];
+				$candidate['choice'] = Items_Service_BergcoldSelection::digest(['publication' => $publication->identity(), 'inputs' => $input, 'public' => $candidate, 'mapping' => $proof['selection_sha256'], 'recommendations' => $ranking]);
+				$evidence[$candidate['choice']] = $proof;
 				if(is_string($choice) && hash_equals($candidate['choice'], $choice)) $selected = $candidate;
 			}
 			unset($candidate);

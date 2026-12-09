@@ -32,6 +32,7 @@ try:
         raise SystemExit(result.returncode)
     if '--bergcold-attributes-only' in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-attributes.py'), str(work), socket], cwd=root, check=True)
+        subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket, 'attributes'], cwd=root, check=True)
         sys.exit(0)
     if '--bergcold-public-only' in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket], cwd=root, check=True)
@@ -47,6 +48,8 @@ try:
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold.py'), str(work), socket], cwd=root, check=True)
     if (work / 'bergcold-public.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket], cwd=root, check=True)
+    if (work / 'bergcold-attribute-public.json').exists():
+        subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket, 'attributes'], cwd=root, check=True)
     if (work / 'bergcold-attributes.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-attributes.py'), str(work), socket], cwd=root, check=True)
 finally:

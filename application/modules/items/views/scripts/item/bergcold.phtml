@@ -14,6 +14,14 @@ $comparison = $this->comparison;
 		<?php endforeach; ?>
 		<button type="submit" class="dw-btn"><?= $label('CALCULATE'); ?></button>
 	</form>
+	<details><summary><?= $label('PUBLICATION_PREPARE'); ?></summary>
+		<p><?= $label('PUBLICATION_NOTICE'); ?></p>
+		<form method="post" action="<?= $this->escape($this->url); ?>" data-autosave="false">
+			<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>">
+			<input type="hidden" name="operation" value="bergcold_publication">
+			<button type="submit" class="dw-btn"><?= $label('PUBLICATION_EXPORT'); ?></button>
+		</form>
+	</details>
 	<?php if(!$comparison) { echo '</section>'; return; } ?>
 	<p><?= $label('RANKING'); ?></p>
 	<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem">

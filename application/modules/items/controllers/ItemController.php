@@ -145,6 +145,13 @@ class Items_ItemController extends DEEC_Controller_Action
 					if(array_diff(array_keys($post), ['csrf', 'operation', 'required_cooling_kW', 'water_outlet_degC', 'ambient_degC'])) throw new InvalidArgumentException('Invalid sizing fields');
 					$this->view->bergcoldInputs = array_intersect_key($post, array_flip(['required_cooling_kW', 'water_outlet_degC', 'ambient_degC']));
 					$this->view->bergcoldComparison = (new Items_Service_BergcoldAttributes())->compare($this->view->bergcoldInputs);
+				} elseif($action === 'bergcold_publication') {
+					if(!$this->view->technical['canWrite']) throw new DomainException('Technical access denied', 403);
+					if(array_diff(array_keys($post), ['csrf', 'operation'])) throw new InvalidArgumentException('Invalid publication fields');
+					$snapshot = (new Items_Service_BergcoldAttributes())->preparePublication();
+					$this->_helper->viewRenderer->setNoRender(true);
+					$this->getResponse()->setHeader('Content-Type', 'application/json; charset=utf-8', true)->setHeader('Content-Disposition', 'attachment; filename="bergcold-attribute-catalog.json"', true)->setBody(Items_Service_BergcoldSelection::encode($snapshot));
+					return;
 				} elseif($action === 'preview' || $action === 'create') {
 					if(!is_string($post['filename'] ?? null) || !is_string($post['type'] ?? null)) throw new InvalidArgumentException('Invalid source');
 					if($action === 'preview') $this->view->technicalPreview = $service->preview($id, $post['filename'], $post['type']);

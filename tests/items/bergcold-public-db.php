@@ -31,15 +31,20 @@
 	$form = bergcoldSelectionForm($catalog); $form['_settings']['selection']['publication_key'] = 'fixture:public';
 	$db->update('shopinquiryform', ['fields' => json_encode($form)], ['id = ?' => $formId]);
 	$formRow = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ?', [$formId]);
-	$settings = $form['_settings']['selection']; $input = ['water_outlet_degC' => '10', 'ambient_degC' => '35', 'required_cooling_kW' => '35'];
+	$settings = $form['_settings']['selection']; $input = ['water_outlet_degC' => '10', 'ambient_degC' => '35', 'required_cooling_kW' => '20'];
 	$scope = function($site, $owner = 100, $features = ['catalog', 'inquiry']) { Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => $site, 'clientid' => $owner], [], $features)); Zend_Auth::getInstance()->clearIdentity(); foreach(['User', 'Client'] as $key) if(Zend_Registry::isRegistered($key)) Zend_Registry::getInstance()->offsetUnset($key); };
 	$scope($siteA); $adapter = new Shops_Service_Bergcold();
 	$state = function() use ($db) { $out = []; foreach(['item', 'technicaldataset', 'itemtechnicalprofile', 'quote', 'quotepos', 'shopinquirydata'] as $table) $out[$table] = $db->fetchAll('SELECT * FROM '.$table.' ORDER BY id'); return $out; };
 	$before = $state(); $result = $adapter->compare($settings, $input);
-	$check(count($result['candidates']) === 5 && array_column($result['candidates'], 'cooling_capacity_kW') === [31.0, 42.0, 21.0, 21.0, 10.5], 'Public ranking/all alternatives failed');
-	$check(!$result['eligible'] && $result['candidates'][0]['compressor_cop'] === 31.0 / 8.0, 'Public COP or machine eligibility');
+	$check(count($result['candidates']) === 3 && array_column($result['candidates'], 'cooling_capacity_kW') === [21.0, 21.0, 31.0], 'Public adequate top-three ranking failed');
+	$check(!$result['eligible'] && $result['candidates'][0]['compressor_cop'] === 21.0 / 5.0, 'Public COP or machine eligibility');
 	$check($result['candidates'][0]['machine']['title'] === 'Public SRS-DEMO-2' && $result['candidates'][0]['description'] === 'Public description only', 'Public description/name not used');
-	$check($result['candidates'][0]['base_price'] === null && $result['candidates'][1]['base_price'] === '1200.1250' && !isset($result['candidates'][4]['base_price']), 'Price missing/allowed/forbidden boundary');
+	$check($result['candidates'][0]['base_price'] === null && $result['candidates'][1]['base_price'] === '1200.1250' && !isset($adapter->compare($settings, array_replace($input, ['required_cooling_kW' => '5']))['candidates'][0]['base_price']), 'Price missing/allowed/forbidden boundary');
+	foreach(['5' => 3, '20' => 3, '21' => 3, '21.000000000000000000001' => 2, '30' => 2, '40' => 1, '100' => 0] as $required => $expected) {
+		$r = $adapter->compare($settings, array_replace($input, ['required_cooling_kW' => (string)$required]));
+		$check(count($r['candidates']) === $expected && !array_filter($r['candidates'], fn($c) => $c['deviation_kW'] < 0), 'Adequacy/cardinality policy failed');
+	}
+	$check($adapter->compare($settings, array_replace($input, ['required_cooling_kW' => '5']), $result['candidates'][2]['choice'])['invalid'], 'Hidden or changed-input candidate selected');
 	$encoded = json_encode($result);
 	foreach(['coefficients_C0_to_C9', 'PRIVATE MACHINE DESCRIPTION', 'BERG-SELECT-COMP', 'ARN-DEMO-8', 'payload_sha256', 'approval_sha256', 'SYNTHETIC PUBLICATION RIGHTS', 'fixture:bergcold-selection', 'file_ref'] as $private) $check(!str_contains($encoded, $private), 'Public leak: '.$private);
 	$check($before === $state(), 'Public calculation wrote application data');
@@ -66,19 +71,19 @@
 	$curveId = (int)$db->fetchOne('SELECT id FROM technicaldataset WHERE clientid = 100 AND dataset_key = ?', ['fixture:bergcold-selection:b']);
 	$row = $db->fetchRow('SELECT * FROM technicaldataset WHERE id = ?', [$curveId]);
 	$db->update('technicaldataset', ['payload_sha256' => str_repeat('0', 64)], ['id = ?' => $curveId]);
-	$check(count($adapter->compare($settings, $input)['candidates']) === 4, 'Changed hash curve used');
+	$check(array_column($adapter->compare($settings, $input)['candidates'], 'cooling_capacity_kW') === [21.0, 21.0, 42.0], 'Changed hash curve used');
 	$db->update('technicaldataset', ['payload_sha256' => $row['payload_sha256'], 'revision' => 2], ['id = ?' => $curveId]);
-	$check(count($adapter->compare($settings, $input)['candidates']) === 4, 'Stale revision used');
+	$check(array_column($adapter->compare($settings, $input)['candidates'], 'cooling_capacity_kW') === [21.0, 21.0, 42.0], 'Stale revision used');
 	$db->update('technicaldataset', ['revision' => 1], ['id = ?' => $curveId]);
-	$values = ['water' => '10', 'ambient' => '35', 'load' => '35', 'bergcold_choice' => $result['candidates'][0]['choice'], 'email' => 'bergcold-public@example.test', 'privacy' => '1', 'sku' => 'FORGED'];
+	$values = ['water' => '10', 'ambient' => '35', 'load' => '20', 'bergcold_choice' => $result['candidates'][0]['choice'], 'email' => 'bergcold-public@example.test', 'privacy' => '1', 'sku' => 'FORGED'];
 	$data = $values + ['_selection' => ['method' => 'bergcold', 'eligible' => false, 'reasons' => ['preliminary_compressor_estimate']]];
 	$token = bin2hex(random_bytes(16)); $saved = $adapter->submit($formRow, $values, $data, $token);
 	$storedRow = $db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?', [$saved['id']]); $stored = json_decode($storedRow['data'], true);
 	$check($saved['inserted'] && $stored['sku'] === 'SRS-DEMO-2' && !$stored['_selection']['eligible'], 'Canonical selected machine not persisted');
 	$proof = $stored['_selection']['bergcold_public'];
-	$check((float)$proof['evidence']['cooling_capacity_kW'] === 31.0 && (float)$proof['evidence']['point']['Te_degC'] === 5.0 && $proof['publication']['siteid'] === $siteA, 'Historical calculation/publication evidence missing');
+	$check((float)$proof['evidence']['cooling_capacity_kW'] === 21.0 && (float)$proof['evidence']['point']['Te_degC'] === 5.0 && $proof['publication']['siteid'] === $siteA, 'Historical calculation/publication evidence missing');
 	$check(isset($proof['evidence']['compressors']['compressor1']['package']['payload_sha256']) && !str_contains($storedRow['data'], 'approval_sha256') && strlen($storedRow['data']) <= 65535, 'Evidence private/raw/size boundary');
-	$check($proof['publication']['rights']['reference'] === 'SYNTHETIC PUBLICATION RIGHTS ONLY' && $proof['publication']['machine']['output_fields'] === $entries[$siteA][4]->output_fields, 'Historical publication permission not preserved');
+	$check($proof['publication']['rights']['reference'] === 'SYNTHETIC PUBLICATION RIGHTS ONLY' && $proof['publication']['machine']['output_fields'] === $entries[$siteA][1]->output_fields, 'Historical publication permission not preserved');
 	$hashProof = $proof['evidence']; $hash = $hashProof['selection_sha256']; unset($hashProof['selection_sha256']); $check(hash_equals($hash, Items_Service_BergcoldSelection::digest($hashProof)), 'Stored projected evidence digest invalid');
 	$revoked = $copy($manifests[$siteA]); $revoked->status = 'revoked'; file_put_contents($paths[$siteA], $encode($revoked), LOCK_EX);
 	$check(!$adapter->submit($formRow, $values, $data, $token)['inserted'] && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$saved['id']]) === $storedRow['data'], 'Replay changed history after revocation');
@@ -92,7 +97,7 @@
 	file_put_contents($paths[$siteA], $encode($manifests[$siteA]), LOCK_EX);
 	$check((int)$db->fetchOne('SELECT COUNT(*) FROM shopinquirydata') === $storeBefore, 'In-flight failure wrote inquiry');
 	technicalContext(); putenv('DEWAWI_SELECTION_INTERNAL_CLIENTS=100'); $private = (new Contacts_Service_InquiryBergcold())->open((int)$saved['id']);
-	$check((float)$private['saved']['evidence']['cooling_capacity_kW'] === 31.0, 'Public snapshot not available to private review');
+	$check((float)$private['saved']['evidence']['cooling_capacity_kW'] === 21.0, 'Public snapshot not available to private review');
 	// Exercise the real article archive resolver, without exposing its private read API.
 	$compressorId = (int)$db->fetchOne('SELECT id FROM item WHERE clientid = 100 AND sku = ?', ['BERG-SELECT-COMP']);
 	$archiveDir = BASE_PATH.'/files/items/'.(new DEEC_Directory())->getUrl($compressorId, 100); if(!is_dir($archiveDir)) mkdir($archiveDir, 0775, true);
@@ -106,12 +111,19 @@
 	$archiveManifest = bergcoldPublicManifest($archiveCatalog, $siteA, $entries[$siteA]); $archiveManifest->rights->source_sha256s[] = $preview->source_sha256;
 	file_put_contents($paths[$siteA], $encode($archiveManifest), LOCK_EX); $archiveSettings = $settings; $archiveSettings['catalog_sha256'] = $archiveManifest->catalog->sha256;
 	$scope($siteA); $archiveResult = $adapter->compare($archiveSettings, $input);
-	$check(count($archiveResult['candidates']) === 5 && $archiveResult['candidates'][0]['cooling_capacity_kW'] === 31.0, 'Public file-backed D3 differs from DB-backed D3');
+	$check(array_column($archiveResult['candidates'], 'cooling_capacity_kW') === [21.0, 21.0, 31.0], 'Public file-backed D3 differs from DB-backed D3');
 	$reject(fn() => $files->read($ref), 'Private archive opened to guest');
 	$archivePath = $archiveDir.'/technical/r'.$ref->revision.'/source.json'; $original = file_get_contents($archivePath); chmod($archivePath, 0644); file_put_contents($archivePath, 'tampered');
-	$check(count($adapter->compare($archiveSettings, $input)['candidates']) === 4, 'Changed technical archive used'); file_put_contents($archivePath, $original); chmod($archivePath, 0444);
+	$check(array_column($adapter->compare($archiveSettings, $input)['candidates'], 'cooling_capacity_kW') === [21.0, 21.0, 42.0], 'Changed technical archive used'); file_put_contents($archivePath, $original); chmod($archivePath, 0444);
 	$archiveManifest->rights->source_sha256s = [$catalog->source->sha256]; file_put_contents($paths[$siteA], $encode($archiveManifest), LOCK_EX);
 	$reject(fn() => $adapter->compare($archiveSettings, $input), 'Archive source rights missing');
+	file_put_contents($catalogPath, $encode($catalog)); file_put_contents($paths[$siteA], $encode($manifests[$siteA]), LOCK_EX);
+	$oversized = $copy($catalog); $compressor = $copy($oversized->machines[0]->compressors[0]); $oversized->machines[0]->compressors = [];
+	foreach(range(1, 100) as $n) { $instance = $copy($compressor); $instance->instance_key = 'compressor'.$n; $oversized->machines[0]->compressors[] = $instance; }
+	file_put_contents($catalogPath, $encode($oversized)); $oversizedManifest = bergcoldPublicManifest($oversized, $siteA, $entries[$siteA]); file_put_contents($paths[$siteA], $encode($oversizedManifest), LOCK_EX);
+	$oversizedSettings = $settings; $oversizedSettings['catalog_sha256'] = $oversizedManifest->catalog->sha256;
+	$sizeError = null; try { $adapter->compare($oversizedSettings, $input); } catch(RuntimeException $e) { $sizeError = $e; }
+	$check($sizeError && $sizeError->getMessage() === 'BERGCOLD evidence exceeds limit', 'Oversized calculable evidence silently dropped from ranking');
 	file_put_contents($catalogPath, $encode($catalog)); file_put_contents($paths[$siteA], $encode($manifests[$siteA]), LOCK_EX);
 	$reject(fn() => $service->withPublishedBergcold($settings, $input, function($publication) { $record = bergcoldPolynomial('fixture:limits', '1', '1'); $record->import_context = (object)['production_import_allowed' => false]; $publication->authorizeRecord($record); return []; }), 'Explicitly prohibited public source accepted');
 	$reject(fn() => $service->withPublishedBergcold($settings, $input, function($publication) { $record = bergcoldPolynomial('fixture:limits', '1', '1'); $record->data->operating_envelope->vertices = array_fill(0, 129, (object)[]); $publication->authorizeRecord($record); return []; }), 'Unbounded public envelope');

@@ -38,6 +38,7 @@ class Shops_Service_InquirySelection
 					$result['reasons'] = ['preliminary_compressor_estimate', 'technical_review_required', 'commercial_review_required'];
 					return $result;
 				} catch(DomainException|RuntimeException|InvalidArgumentException $e) {
+					error_log('BERGCOLD public comparison blocked: '.$e->getMessage());
 					if($e->getCode() === 429) $result['reasons'][] = 'bergcold_rate_limited';
 				}
 			}

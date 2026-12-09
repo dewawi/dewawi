@@ -60,7 +60,7 @@ Der Scan ist auf 100 erkannte Maschinen beschränkt, pro Maschine auf 256 Attrib
 
 ## Öffentliche Veröffentlichung bleibt getrennt
 
-`Shops_Service_Bergcold` und sein Publikationsvertrag lesen weiterhin die ausdrücklich freigegebenen, gehashten Website-Kataloge. Eine Attributänderung oder neue interne Berechnung veröffentlicht nichts. `DEWAWI_BERGCOLD_CATALOG_DIR` bleibt für diesen öffentlichen Pfad relevant. Die Migration öffentlicher Kataloge ist ein gesonderter Folgeblock; Quellen-/Veröffentlichungsrechte und Widerrufsregeln aus [bergcold-publication.md](bergcold-publication.md) bleiben bestehen. Bestehende FORM_CALC-, Katalog-, Varianten-, Angebots- und PDF-Workflows werden nicht auf diesen Adapter umgeleitet.
+`Shops_Service_Bergcold` verlangt weiterhin eine ausdrückliche Website-Publikation. Der private technische Dialog kann aus denselben validierten Attributen einen privaten Publikationssnapshot erzeugen (`preparePublication()`); dieser Download aktiviert oder veröffentlicht nichts. Neue öffentliche Verträge der Version 2 binden diesen generierten Snapshot und sperren neue Berechnungen bei geänderten Attributen oder aktiven Revisionen. Separate Website-, Artikel-, Quellenrechts- und Widerrufsprüfungen bleiben verpflichtend; siehe [bergcold-publication.md](bergcold-publication.md). Manuell doppelt gepflegte Verdichterzuordnungen sind für neue Attributpublikationen nicht erforderlich. Bestehende FORM_CALC-, Katalog-, Varianten-, Angebots- und PDF-Workflows bleiben unverändert.
 
 ## Lokale Prüfung und verbleibende Daten
 

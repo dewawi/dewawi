@@ -18,9 +18,10 @@ root = Path(__file__).resolve().parents[2]
 work = Path(sys.argv[1]).resolve()
 if not str(work).startswith('/tmp/dewawi-technical-test-') or sys.argv[2] != str(work / 'mysql.sock'):
     raise RuntimeError('Only disposable technical tests accepted')
-fixture = json.loads((work / 'bergcold-public.json').read_text())
+fixture_name = 'bergcold-attribute-public.json' if 'attributes' in sys.argv[3:] else 'bergcold-public.json'
+fixture = json.loads((work / fixture_name).read_text())
 router = root / 'tests/security/fixtures/bergcold-public-http.php'
-env = dict(os.environ, DEWAWI_TECHNICAL_TEST_SOCKET=sys.argv[2], DEWAWI_BERGCOLD_PUBLICATION_DIR=fixture['publication_dir'], DEWAWI_BERGCOLD_CATALOG_DIR=fixture['catalog_dir'])
+env = dict(os.environ, DEWAWI_BERGCOLD_PUBLIC_TEST_FIXTURE=fixture_name, DEWAWI_TECHNICAL_TEST_SOCKET=sys.argv[2], DEWAWI_BERGCOLD_PUBLICATION_DIR=fixture['publication_dir'], DEWAWI_BERGCOLD_CATALOG_DIR=fixture['catalog_dir'])
 
 
 def check(value, message):
@@ -92,7 +93,7 @@ def begin(path='/'):
 
 
 def preview(tokens, path='/'):
-    status, body = request(path, dict(tokens, step='requirements', water='10', ambient='35', load='35'))
+    status, body = request(path, dict(tokens, step='requirements', water='10', ambient='35', load=fixture.get('required_kW', '20')))
     check(status == 200 and json.loads(body)['status'] == 'ok', 'Requirements failed')
     return json.loads(body)['formHtml']
 
@@ -114,18 +115,18 @@ with (work / 'public-http.log').open('w') as log:
         check(json.loads(bad[1])['status'] == 'error', 'Invalid requirements accepted')
         page = preview(tokens)
         choices = Inputs(page).choices
-        check(len(choices) == 5 and 'ARN-DEMO-8' not in page and '31,000' in page and '42,000' in page, 'Published candidates/ranking above and below demand')
-        for secret in ['payload_sha256', 'approval_sha256', 'coefficients_C0_to_C9', 'BERG-SELECT-COMP', 'PRIVATE MACHINE DESCRIPTION']:
+        check(len(choices) == 3 and fixture.get('other_sku', 'ARN-DEMO-8') not in page and all(capacity in page for capacity in fixture.get('capacities', ['31,000', '21,000'])), 'Published adequate top-three candidates')
+        for secret in ['payload_sha256', 'approval_sha256', 'coefficients_C0_to_C9', 'BERG-SELECT-COMP', 'PUB-ATTR-COMP', 'PRIVATE MACHINE DESCRIPTION', 'attribute_snapshot', 'Maschinenaufbau']:
             check(secret not in page, 'Public response leaked ' + secret)
         values = dict(tokens, step='contact', email='public-http-main@example.test', privacy='1', sku='FORGED', bergcold_choice=choices[0]['data-itemid'])
         invalid = request('/', dict(values, email='invalid'))
-        check(json.loads(invalid[1])['status'] == 'error' and len(Inputs(json.loads(invalid[1])['formHtml']).choices) == 5, 'Validation lost published alternatives')
+        check(json.loads(invalid[1])['status'] == 'error' and len(Inputs(json.loads(invalid[1])['formHtml']).choices) == 3, 'Validation lost published alternatives')
         check(request('/', dict(values, bergcold_choice='1000'))[0] == 400, 'Guessed candidate ID accepted')
         status, body = request('/', dict(values, payload_sha256='0' * 64, cooling_capacity_kW='999', price='1', _selection='forged'))
         check(status == 200 and 'gespeichert' in json.loads(body)['formHtml'], 'Selected inquiry not saved')
         saved = state()
         evidence = saved['inquiries'][-1]['_selection']['bergcold_public']
-        check(saved['inquiries'][-1]['sku'] == 'SRS-DEMO-2' and evidence['evidence']['cooling_capacity_kW'] == 31 and not saved['inquiries'][-1]['_selection']['eligible'], 'Submitted results trusted or engineering release fabricated')
+        check(saved['inquiries'][-1]['sku'] == fixture.get('expected_sku', 'SRS-DEMO-2') and evidence['evidence']['cooling_capacity_kW'] == fixture.get('capacity_kW', 21) and not saved['inquiries'][-1]['_selection']['eligible'], 'Submitted results trusted or engineering release fabricated')
         check('payload_sha256' not in body and 'approval_sha256' not in body and 'Ihr Angebot ist fertig' not in body, 'Private evidence/automatic offer in public success')
         publication('revoked')
         check(request('/', values)[0] == 200 and state() == saved, 'Replay after revocation changed evidence')
@@ -144,7 +145,7 @@ with (work / 'public-http.log').open('w') as log:
         client = new_client()
         tokens = begin('/?site=b')
         other = preview(tokens, '/?site=b')
-        check(len(Inputs(other).choices) == 1 and Inputs(other).choices[0]['data-sku'] == 'ARN-DEMO-8', 'Same tenant sites expose same catalog')
+        check(len(Inputs(other).choices) == 1 and Inputs(other).choices[0]['data-sku'] == fixture.get('other_sku', 'ARN-DEMO-8'), 'Same tenant sites expose same catalog')
         check(request('/?site=b&id=' + str(fixture['formid']))[0] == 404, 'Guessed foreign-site form accessible')
         for path in ['/items/item/technical/id/1000', '/items/item/technical/id/999999', '/files/items/1000/technical/r1/data.json', '/publications/100.json']:
             check(request(path)[0] in [403, 404], 'Guest guessed endpoint accessible: ' + path)
@@ -166,12 +167,12 @@ with (work / 'public-http.log').open('w') as log:
                 frame.contentWindow.alert = text => { alertText = text; };
                 await wait(() => frame.contentWindow.jQuery && step('requirements'));
                 let d = frame.contentDocument;
-                ['water','ambient','load'].forEach((name,i) => d.querySelector('[name='+name+']').value = [10,35,35][i]);
+                ['water','ambient','load'].forEach((name,i) => d.querySelector('[name='+name+']').value = [10,35,REQUIRED][i]);
                 phase = 'first preview'; form().requestSubmit();
                 await wait(() => step('contact'));
                 d = frame.contentDocument;
-                check(d.querySelectorAll('.select-catalog-suggestion').length === 5, 'Candidate truncation');
-                ['31,000','42,000','Vorläufig','unter Ihrem Bedarf','3,875'].forEach(t => check(d.body.textContent.includes(t), 'Missing ' + t));
+                check(d.querySelectorAll('.select-catalog-suggestion').length === 3, 'Top-three recommendations missing');
+                LABELS.forEach(t => check(d.body.textContent.includes(t), 'Missing ' + t));
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Candidate horizontal overflow');
                 const choice = d.querySelector('.select-catalog-suggestion'); choice.click();
                 check(d.querySelector('[name=bergcold_choice]').value === choice.getAttribute('data-itemid') && choice.getAttribute('aria-pressed') === 'true', 'Opaque selection lost');
@@ -180,7 +181,7 @@ with (work / 'public-http.log').open('w') as log:
                 choice.click();
                 phase = 'back'; d.querySelector('[data-inquiry-back]').click();
                 await wait(() => step('requirements'));
-                d = frame.contentDocument; d.querySelector('[name=load]').value = '36'; phase = 'changed preview'; form().requestSubmit();
+                d = frame.contentDocument; d.querySelector('[name=load]').value = CHANGED; phase = 'changed preview'; form().requestSubmit();
                 await wait(() => step('contact'));
                 d = frame.contentDocument;
                 check(d.querySelector('[name=bergcold_choice]').value === '', 'Changed input retained stale choice');
@@ -193,10 +194,10 @@ with (work / 'public-http.log').open('w') as log:
                 d = frame.contentDocument;
                 check(!d.body.textContent.includes('payload_sha256') && !d.body.textContent.includes('Ihr Angebot ist fertig'), 'Evidence or offer leak');
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Success horizontal overflow');
-                result.textContent = 'PASS: real shops.js AJAX, all alternatives, explicit choice/clear, back navigation, changed inputs, manual-review submission and responsive rendering';
+                result.textContent = 'PASS: real shops.js AJAX, adequate top-three recommendations, explicit choice/clear, back navigation, changed inputs, manual-review submission and responsive rendering';
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
-            '''.replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
+            '''.replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,000', '21,000']) + ['Vorläufig', 'höchstens drei', fixture.get('cop', '4,200')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
             (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:800px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + script + '</script>')
             result = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-public-' + ip)), '--window-size=' + str(width) + ',900', '--virtual-time-budget=30000', '--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=90)
             marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])

@@ -201,12 +201,25 @@ class Items_Service_TechnicalFiles
 
 	public function active(int $itemId): ?stdClass
 	{
-		$c = $this->context($itemId); $path = $this->directory($c).'/active.json';
+		$ref = $this->activeReference($itemId, $this->context($itemId));
+		if($ref) $this->read($ref);
+		return $ref;
+	}
+
+	public function publishedActive(string $key, stdClass $ref, Shops_Service_BergcoldPublication $publication): void
+	{
+		$c = $publication->fileContext($key, $ref);
+		if($this->activeReference($ref->itemid, $c) != $ref) throw new DomainException('BERGCOLD_ATTRIBUTE_ACTIVE_CHANGED');
+	}
+
+	private function activeReference(int $itemId, array $c): ?stdClass
+	{
+		$path = $this->directory($c).'/active.json';
 		DEEC_Emailattachment::checkPath($path);
 		if(!is_file($path)) return null;
+		if(filesize($path) > 1024) throw new RuntimeException('Invalid active article revision');
 		$ref = (new Items_Service_TechnicalSchema())->fileReference(Items_Service_TechnicalJson::decode(file_get_contents($path)));
 		if($ref->itemid !== $itemId) throw new RuntimeException('Invalid active article revision');
-		$this->read($ref);
 		return $ref;
 	}
 

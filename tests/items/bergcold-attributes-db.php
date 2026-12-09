@@ -104,6 +104,7 @@
 	technicalContext(30, 300); Zend_Auth::getInstance()->clearIdentity(); $reject(fn() => $engine->compare($input), 'Guest'); technicalContext(30, 300);
 	Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 120, 'clientid' => 300], [], ['catalog', 'inquiry'])); $reject(fn() => $engine->compare($input), 'Public site access'); technicalContext(30, 300);
 	$check(json_encode($old) === $oldBytes, 'Historical evidence changed during updates/reimports');
+	require __DIR__.'/bergcold-attribute-public-db.php';
 	file_put_contents($work.'/bergcold-attributes.json', json_encode(['itemid' => $id, 'compid' => $compA, 'ownerid' => 300, 'userid' => 30, 'limit_ids' => $limitIds]));
 	technicalContext(); echo "PASS: $count attribute-backed BERGCOLD checks (45 synthetic models, actual CSV import, 1/2/4/8 compressors, archives, revisions, conditions, history and isolation)\n";
 })();

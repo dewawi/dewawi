@@ -665,12 +665,14 @@ class Items_Service_TechnicalDataset
 			return $this->transaction(function() use ($publication, $input, $consume) {
 				$this->publication = $publication;
 				try {
+					$publication->verifyAttributes();
 					$evaluate = function(stdClass $assignment) use ($publication, $input): array {
 						$publication->entry($assignment); $publication->machine($assignment);
 						$request = (new Items_Service_BergcoldSelection())->request($assignment, $input);
 						return $this->bergcoldEvaluation($publication->catalog(), $request, 'mathematical_reference');
 					};
 					$result = $consume($publication, $input, $evaluate);
+					$publication->verifyAttributes();
 					$publication->assertCurrent();
 					return $result;
 				} finally { $this->publication = null; $this->bergcoldSnapshots = []; }

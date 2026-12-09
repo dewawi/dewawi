@@ -49,4 +49,6 @@ Zend_Controller_Front::getInstance()->setRequest($request)->getRouter()->addDefa
 $response = new Zend_Controller_Response_Http(); $controller = new AttributeSizingHttpController($request, $response);
 $controller->view->setScriptPath($root.'/application/modules/items/views/scripts');
 Zend_Registry::set('Zend_Translate', new Zend_Translate('array', require $root.'/languages/de_DE/items/item.php', 'de'));
-$controller->technicalAction(); $response->sendHeaders(); header('Content-Type: text/html; charset=UTF-8'); echo $controller->view->render('item/technical.phtml');
+$controller->technicalAction(); $response->sendHeaders();
+if($response->getBody() !== '') { echo $response->getBody(); return; }
+header('Content-Type: text/html; charset=UTF-8'); echo $controller->view->render('item/technical.phtml');

@@ -11,6 +11,8 @@ final class Shops_Service_BergcoldPublication
 	private array $files = [];
 	private int $work = 0;
 	private bool $active = true;
+	private array $snapshots = [];
+	private array $attributeEvidence = [];
 	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
 	public const OPTIONAL_FIELDS = ['description', 'circuit_count', 'price'];
 
@@ -43,7 +45,7 @@ final class Shops_Service_BergcoldPublication
 			$json = stream_get_contents($handle, 1048577);
 			if($json === false || strlen($json) > 1048576) throw new DomainException('Publication unavailable');
 			$data = $schema->fields(Items_Service_TechnicalJson::decode($json), ['format' => ['dewawi-bergcold-publication'], 'format_version' => 'int', 'publication_key' => 'key', 'revision' => 'int', 'ownerid' => 'int', 'siteid' => 'int', 'status' => ['published', 'revoked'], 'usage' => ['preliminary_compressor_estimate'], 'valid_from' => 'text', 'expires_at' => 'text', 'catalog' => 'object', 'rights' => 'object', 'input_ranges' => 'object', 'machines' => 'list:object']);
-			if($data->format_version !== 1 || $data->publication_key !== $key || $data->ownerid !== $site->getClientId() || $data->siteid !== $site->getSiteId() || !$data->machines || count($data->machines) > 100) throw new DomainException('Publication unavailable');
+			if(!in_array($data->format_version, [1, 2], true) || $data->publication_key !== $key || $data->ownerid !== $site->getClientId() || $data->siteid !== $site->getSiteId() || !$data->machines || count($data->machines) > 100) throw new DomainException('Publication unavailable');
 			if($data->status !== 'published' || self::timestamp($data->valid_from) > time() || self::timestamp($data->expires_at) <= time()) throw new DomainException('Publication unavailable');
 			$data->catalog = $schema->fields($data->catalog, ['catalog_key' => 'key', 'revision' => 'int', 'sha256' => 'hash']);
 			foreach(['catalog_key' => 'catalog_key', 'catalog_revision' => 'revision', 'catalog_sha256' => 'sha256'] as $field => $property) if((string)($reference[$field] ?? '') !== (string)$data->catalog->$property) throw new DomainException('Publication catalog mismatch');
@@ -65,9 +67,19 @@ final class Shops_Service_BergcoldPublication
 			unset($machine);
 			$catalogPath = self::directory('DEWAWI_BERGCOLD_CATALOG_DIR').'/'.$data->ownerid.'-'.hash('sha256', $data->catalog->catalog_key).'-r'.$data->catalog->revision.'.json';
 			if(is_link($catalogPath) || !is_file($catalogPath) || filesize($catalogPath) > 2097152) throw new DomainException('Publication catalog unavailable');
-			$catalog = (new Items_Service_Bergcold())->catalog(Items_Service_TechnicalJson::decode(file_get_contents($catalogPath)));
+			$bytes = file_get_contents($catalogPath); $document = Items_Service_TechnicalJson::decode($bytes); $snapshots = [];
+			if($data->format_version === 2) {
+				$document = $schema->fields($document, ['format' => ['dewawi-bergcold-attribute-catalog'], 'format_version' => 'int', 'catalog' => 'object', 'snapshots' => 'object', 'rejected' => 'list:object', 'required_source_sha256s' => 'list:hash']);
+				if($document->format_version !== 1) throw new DomainException('Publication snapshot unavailable');
+				// Duplicate keys were checked above; retain the database snapshot's integer types.
+				$snapshots = (array)json_decode($bytes, false, 32, JSON_THROW_ON_ERROR)->snapshots;
+				if(!hash_equals($document->catalog->source->sha256, hash('sha256', Items_Service_TechnicalJson::encode((object)$snapshots)))) throw new DomainException('Publication snapshot mismatch');
+				$document = $document->catalog;
+			}
+			$catalog = (new Items_Service_Bergcold())->catalog($document);
 			if($catalog->ownerid !== $data->ownerid || $catalog->catalog_key !== $data->catalog->catalog_key || $catalog->revision !== $data->catalog->revision || !hash_equals($data->catalog->sha256, hash('sha256', Items_Service_TechnicalJson::encode($catalog))) || !in_array($catalog->source->sha256, $data->rights->source_sha256s, true)) throw new DomainException('Publication catalog mismatch');
 			$publication = new self($data, $catalog, $path, hash('sha256', $json));
+			$publication->snapshots = $snapshots;
 			$publication->assertCurrent();
 			return $consume($publication);
 		} finally {
@@ -112,6 +124,23 @@ final class Shops_Service_BergcoldPublication
 	public function catalog(): stdClass { $this->assertCurrent(); return $this->catalog; }
 	public function identity(): array { return ['publication_key' => $this->data->publication_key, 'revision' => $this->data->revision, 'ownerid' => $this->data->ownerid, 'siteid' => $this->data->siteid, 'sha256' => $this->hash]; }
 
+	public function verifyAttributes(): void
+	{
+		if($this->data->format_version !== 2) return;
+		$adapter = new Items_Service_BergcoldAttributes();
+		foreach($this->assignments() as $assignment) {
+			if(!isset($this->snapshots[$assignment->sku])) throw new DomainException('BERGCOLD_ATTRIBUTE_SNAPSHOT');
+			try { $this->attributeEvidence[$assignment->sku] = $adapter->verifyPublishedSnapshot($this->snapshots[$assignment->sku], $assignment, $this); }
+			catch(DomainException $e) { if($e->getCode() !== 404) throw $e; }
+		}
+	}
+
+	public function attributeEvidence(stdClass $assignment): ?stdClass
+	{
+		$this->entry($assignment);
+		return $this->attributeEvidence[$assignment->sku] ?? null;
+	}
+
 	public function evidence(stdClass $assignment): array
 	{
 		$entry = $this->entry($assignment);
@@ -155,6 +184,7 @@ final class Shops_Service_BergcoldPublication
 	{
 		$this->assertCurrent();
 		if(($record->import_context->production_import_allowed ?? null) === false) throw new DomainException('Source not authorized for public use');
+		if(($record->data->operating_envelope ?? null) === null) throw new DomainException('Publication operating envelope missing');
 		if(count($record->data->operating_envelope->vertices ?? []) > 128) throw new DomainException('Public operating envelope exceeds limit');
 		foreach(array_merge([$record->source], $record->sources ?? []) as $source) if(!in_array($source->sha256, $this->data->rights->source_sha256s, true)) throw new DomainException('Publication source rights missing');
 	}

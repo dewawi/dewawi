@@ -123,4 +123,7 @@
 	'BERGCOLD_ATTRIBUTE_REVISION' => 'Active archive, registered dataset, model or revision conflict.',
 	'ITEMS_BERGCOLD_DISCOVERY_LIMIT' => 'More than 100 active items are marked for internal BERGCOLD sizing. Review the Auslegungsverfahren = bergcold attributes in the Maschinenaufbau group. No calculation was performed.',
 	'BERGCOLD_ATTRIBUTE_OPT_IN' => 'The Auslegungsverfahren = bergcold marker in Maschinenaufbau is duplicated, conflicting or malformed. This item is excluded from calculation.',
+	'ITEMS_BERGCOLD_PUBLICATION_PREPARE' => 'Prepare publication snapshot',
+	'ITEMS_BERGCOLD_PUBLICATION_NOTICE' => 'Private export of validated attributes and active technical revisions. This publishes nothing. Review the website, source rights, operating envelopes and separate publication authorization before activation. The export includes rejection reasons.',
+	'ITEMS_BERGCOLD_PUBLICATION_EXPORT' => 'Download private snapshot',
 );

@@ -121,4 +121,7 @@
 	'BERGCOLD_ATTRIBUTE_REVISION' => 'Aktives Archiv, technische Registrierung, Modell oder Revision widersprechen sich.',
 	'ITEMS_BERGCOLD_DISCOVERY_LIMIT' => 'Mehr als 100 aktive Artikel sind für die interne BERGCOLD-Auslegung markiert. Bitte die Attribute Auslegungsverfahren = bergcold in der Gruppe Maschinenaufbau prüfen. Es wurde keine Berechnung ausgeführt.',
 	'BERGCOLD_ATTRIBUTE_OPT_IN' => 'Der Marker Auslegungsverfahren = bergcold in Maschinenaufbau ist doppelt, widersprüchlich oder fehlerhaft. Keine Teilnahme an der Berechnung.',
+	'ITEMS_BERGCOLD_PUBLICATION_PREPARE' => 'Publikationssnapshot vorbereiten',
+	'ITEMS_BERGCOLD_PUBLICATION_NOTICE' => 'Privater Export der validierten Attribute und aktiven technischen Revisionen. Dies veröffentlicht nichts. Website, Quellenrechte, Einsatzgrenzen und die separate Publikationsfreigabe müssen vor einer Aktivierung geprüft werden. Ablehnungsgründe stehen im Export.',
+	'ITEMS_BERGCOLD_PUBLICATION_EXPORT' => 'Privaten Snapshot herunterladen',
 );

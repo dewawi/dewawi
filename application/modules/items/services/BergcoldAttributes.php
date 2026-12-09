@@ -14,6 +14,79 @@ class Items_Service_BergcoldAttributes
 		return hash('sha256', Items_Service_TechnicalJson::encode($object));
 	}
 
+	// Authenticated preparation only: this exports evidence, never a website authorization.
+	public function preparePublication(): array
+	{
+		$technical = new Items_Service_TechnicalDataset();
+		return $technical->withBergcoldCatalog(function($owner) use ($technical) {
+			$built = $this->build($owner, $technical);
+			$sources = [$built['catalog']->source->sha256]; $records = [];
+			foreach($built['snapshots'] as $sku => $snapshot) {
+				$ref = $snapshot['compressor']['polynomial']; $key = $ref['dataset_key'].'@'.$ref['revision'];
+				if(!isset($records[$key])) {
+					$record = $technical->load('compressor_polynomial', $ref['dataset_key'], $ref['revision']);
+					$row = $technical->getById('technicaldataset', $snapshot['compressor']['datasetid']);
+					$reasons = [];
+					if($row['status'] === 'withdrawn') $reasons[] = 'revision_withdrawn';
+					if($record->data->operating_envelope === null) $reasons[] = 'operating_envelope_missing';
+					if(($record->import_context->production_import_allowed ?? null) === false) $reasons[] = 'source_public_use_prohibited';
+					foreach(array_merge([$record->source], $record->sources ?? []) as $source) $sources[] = $source->sha256;
+					$records[$key] = $reasons;
+				}
+				if($records[$key]) $built['rejected'][] = ['sku' => $sku, 'stage_key' => self::STAGE, 'reasons' => $records[$key]];
+			}
+			$this->checkActive($built['active']);
+			$result = ['format' => 'dewawi-bergcold-attribute-catalog', 'format_version' => 1, 'catalog' => $built['catalog'], 'snapshots' => (object)$built['snapshots'], 'rejected' => $built['rejected'], 'required_source_sha256s' => array_values(array_unique($sources))];
+			if(strlen(Items_Service_BergcoldSelection::encode($result)) > 2097152) throw new RuntimeException('BERGCOLD publication snapshot exceeds limit');
+			return $result;
+		});
+	}
+
+	public function verifyPublishedSnapshot(stdClass $snapshot, stdClass $assignment, Shops_Service_BergcoldPublication $publication): stdClass
+	{
+		$item = $publication->machine($assignment); $owner = $publication->owner();
+		if(($snapshot->kind ?? null) !== 'database_itematr_snapshot_v1' || ($snapshot->ownerid ?? null) !== $owner || ($snapshot->machine->id ?? null) != $item['id']) throw new DomainException('BERGCOLD_ATTRIBUTE_BINDING');
+		$expected = clone $snapshot; $hash = $expected->sha256 ?? ''; unset($expected->sha256);
+		if(!is_string($hash) || !hash_equals($this->snapshotHash($expected), $hash)) throw new DomainException('BERGCOLD_ATTRIBUTE_SNAPSHOT');
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$current = clone $expected;
+		$current->machine = (object)array_intersect_key($item, array_flip(['id', 'sku', 'manufacturersku', 'parentid']));
+		$current->attributes = $db->fetchAll('SELECT * FROM itematr WHERE parentid = ? AND clientid = ? AND deleted = 0 ORDER BY id LIMIT 257 FOR UPDATE', [(int)$item['id'], $owner]);
+		$groups = [];
+		foreach($current->attributes as $attribute) {
+			$group = (int)$attribute['atrsetid'];
+			if($group && !isset($groups[$group])) $groups[$group] = $db->fetchRow('SELECT * FROM itematrset WHERE id = ? AND parentid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [$group, (int)$item['id'], $owner]);
+		}
+		$current->groups = (object)$groups;
+		$fields = $this->snapshotFields($snapshot);
+		if(!hash_equals($hash, $this->snapshotHash($current)) || Items_Service_TechnicalJson::encode($this->assignment((array)$snapshot->machine, (array)$snapshot->compressor, $fields, $hash)) !== Items_Service_TechnicalJson::encode($assignment)) throw new DomainException('BERGCOLD_ATTRIBUTE_SNAPSHOT_CHANGED');
+		$compressor = $snapshot->compressor;
+		$matched = Items_Service_CsvImport::items($db, $owner, [$compressor->article->sku]);
+		if(($fields['Verdichtermodell'] ?? null) !== $compressor->article->sku || ($matched[$compressor->article->sku]['id'] ?? null) != $compressor->article->id) throw new DomainException('BERGCOLD_ATTRIBUTE_COMPRESSOR');
+		(new Items_Service_TechnicalFiles())->publishedActive($compressor->polynomial->dataset_key, $compressor->archive, $publication);
+		if((Items_Service_DanfossPolynomial::CONDITION_SETS[$compressor->condition_set] ?? null) !== 'selected') throw new DomainException('BERGCOLD_ATTRIBUTE_CONDITION');
+		if(($fields['Kältemittel'] ?? null) !== $compressor->refrigerant) throw new DomainException('BERGCOLD_ATTRIBUTE_REFRIGERANT');
+		return $snapshot;
+	}
+
+	private function snapshotFields(stdClass $snapshot): array
+	{
+		$fields = [];
+		foreach($snapshot->attributes as $attribute) {
+			$title = trim((string)$attribute->title);
+			if(in_array($title, self::FIELDS, true)) $fields[$title] = trim((string)$attribute->description);
+		}
+		return $fields;
+	}
+
+	private function assignment(array $item, array $compressor, array $fields, string $hash): stdClass
+	{
+		$compressor = json_decode(Items_Service_BergcoldSelection::encode($compressor), true, 32, JSON_THROW_ON_ERROR);
+		$instances = [];
+		for($n = 1; $n <= (int)$fields['Verdichteranzahl']; $n++) $instances[] = (object)['instance_key' => 'compressor'.$n, 'sku' => $compressor['article']['sku'], 'manufacturersku' => $compressor['article']['manufacturersku'], 'polynomial' => (object)$compressor['polynomial'], 'condition_set' => $compressor['condition_set'], 'source_locator' => 'database:itematr snapshot '.$hash.' instance '.$n];
+		return (object)['sku' => $item['sku'], 'manufacturersku' => $item['manufacturersku'], 'stage_key' => self::STAGE, 'source_locator' => 'database:itematr snapshot '.$hash, 'compressors' => $instances, 'circuit_count' => (int)$fields['Kältekreisläufe'], 'circuit_source_locator' => 'database:itematr Kältekreisläufe snapshot '.$hash];
+	}
+
 	public function compare(array $values, ?callable $consume = null): array
 	{
 		$technical = new Items_Service_TechnicalDataset();
@@ -92,9 +165,7 @@ class Items_Service_BergcoldAttributes
 				if(strlen(Items_Service_BergcoldSelection::encode($snapshot)) > 32768) throw new RuntimeException('BERGCOLD_ATTRIBUTE_SIZE');
 				// This digest describes database rows and pinned technical references, not an imported CSV.
 				$snapshot['sha256'] = $this->snapshotHash((object)$snapshot);
-				$instances = [];
-				for($n = 1; $n <= $count; $n++) $instances[] = (object)['instance_key' => 'compressor'.$n, 'sku' => $compressor['article']['sku'], 'manufacturersku' => $compressor['article']['manufacturersku'], 'polynomial' => (object)$compressor['polynomial'], 'condition_set' => $compressor['condition_set'], 'source_locator' => 'database:itematr snapshot '.$snapshot['sha256'].' instance '.$n];
-				$machines[] = (object)['sku' => $item['sku'], 'manufacturersku' => $item['manufacturersku'], 'stage_key' => self::STAGE, 'source_locator' => 'database:itematr snapshot '.$snapshot['sha256'], 'compressors' => $instances, 'circuit_count' => $circuits, 'circuit_source_locator' => 'database:itematr Kältekreisläufe snapshot '.$snapshot['sha256']];
+				$machines[] = $this->assignment($item, $compressor, $fields, $snapshot['sha256']);
 				$snapshots[$item['sku']] = $snapshot;
 			} catch(RuntimeException|InvalidArgumentException|DomainException $e) {
 				$rejected[] = ['sku' => (string)$item['sku'], 'itemid' => (int)$id, 'stage_key' => self::STAGE, 'reasons' => [$e->getMessage()]];

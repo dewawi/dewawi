@@ -2,8 +2,9 @@
 
 // Isolated test router; never boot the application or read its database configuration.
 $socket = getenv('DEWAWI_TECHNICAL_TEST_SOCKET');
-if(!in_array(PHP_SAPI, ['cli', 'cli-server'], true) || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || !is_file(dirname($socket).'/bergcold-public.json')) { http_response_code(404); exit; }
-$fixture = json_decode(file_get_contents(dirname($socket).'/bergcold-public.json'), true);
+$fixtureName = getenv('DEWAWI_BERGCOLD_PUBLIC_TEST_FIXTURE') ?: 'bergcold-public.json';
+if(!in_array($fixtureName, ['bergcold-public.json', 'bergcold-attribute-public.json'], true) || !in_array(PHP_SAPI, ['cli', 'cli-server'], true) || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || !is_file(dirname($socket).'/'.$fixtureName)) { http_response_code(404); exit; }
+$fixture = json_decode(file_get_contents(dirname($socket).'/'.$fixtureName), true);
 error_reporting(E_ALL & ~E_DEPRECATED);
 ini_set('display_errors', '0');
 $root = dirname(__DIR__, 3);
@@ -20,8 +21,8 @@ spl_autoload_register(static function(string $class) use ($root): void {
 });
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'technical_fresh', 'charset' => 'utf8mb4']);
 Zend_Db_Table::setDefaultAdapter($adapter);
-$state = static function() use ($adapter): array {
-    $rows = $adapter->fetchAll("SELECT data FROM shopinquirydata WHERE data LIKE '%public-http-%'");
+$state = static function() use ($adapter, $fixture): array {
+    $rows = $adapter->fetchAll('SELECT data FROM shopinquirydata WHERE shopid IN (?, ?) AND data LIKE ? ORDER BY id', [$fixture['siteA'], $fixture['siteB'], '%public-http-%']);
     $hashes = [];
     foreach(['item', 'technicaldataset', 'itemtechnicalprofile', 'quote', 'quotepos'] as $table) $hashes[$table] = hash('sha256', json_encode($adapter->fetchAll('SELECT * FROM '.$table.' ORDER BY id')));
     return ['inquiries' => array_map(fn($row) => json_decode($row['data'], true), $rows), 'hashes' => $hashes];
