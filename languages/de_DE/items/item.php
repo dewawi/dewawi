@@ -119,4 +119,6 @@
 	'BERGCOLD_ATTRIBUTE_ACTIVE' => 'Keine technische Artikelrevision ausdrücklich aktiv ausgewählt.',
 	'BERGCOLD_ATTRIBUTE_CONDITION' => 'Ausgewählte Bedingungen fehlen oder sind nicht eindeutig. Kein Rückgriff auf Standardbedingungen.',
 	'BERGCOLD_ATTRIBUTE_REVISION' => 'Aktives Archiv, technische Registrierung, Modell oder Revision widersprechen sich.',
+	'ITEMS_BERGCOLD_DISCOVERY_LIMIT' => 'Mehr als 100 aktive Artikel sind für die interne BERGCOLD-Auslegung markiert. Bitte die Attribute Auslegungsverfahren = bergcold in der Gruppe Maschinenaufbau prüfen. Es wurde keine Berechnung ausgeführt.',
+	'BERGCOLD_ATTRIBUTE_OPT_IN' => 'Der Marker Auslegungsverfahren = bergcold in Maschinenaufbau ist doppelt, widersprüchlich oder fehlerhaft. Keine Teilnahme an der Berechnung.',
 );

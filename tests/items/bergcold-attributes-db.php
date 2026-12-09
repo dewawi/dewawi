@@ -46,11 +46,12 @@
 	$check($updated['compressor_count'] === 8 && $updated['cooling_capacity_kW'] === 164.0 && $updated['power_input_kW'] === 44.0 && $updated['attribute_snapshot']['sha256'] !== $old['attribute_snapshot']['sha256'], 'Updated attributes ignored or SKU prefix used as equipment rule');
 	$check(json_encode($old) === $oldBytes, 'New calculation mutated earlier evidence');
 	bergcoldImportAttributes($change); $repeated = $engine->compare($input);
-	$check(count($repeated['candidates']) === 45 && count((new Items_Model_DbTable_Itematr())->getPositions($id)) === 5 && $bySku($repeated, $sku)['cooling_capacity_kW'] === 164.0, 'Repeated CSV import duplicated assignments');
+	$check(count($repeated['candidates']) === 45 && count((new Items_Model_DbTable_Itematr())->getPositions($id)) === 6 && $bySku($repeated, $sku)['cooling_capacity_kW'] === 164.0, 'Repeated CSV import duplicated assignments');
 	$check($bySku($repeated, $sku)['attribute_snapshot']['sha256'] !== $updated['attribute_snapshot']['sha256'], 'Snapshot incorrectly pretends regenerated DB row IDs are original CSV evidence');
 	bergcoldImportAttributes($assignments);
 	$expectRejected = function($reason) use ($engine, $input, $sku, $check) { $r = $engine->compare($input); $found = array_values(array_filter($r['rejected'], fn($row) => $row['sku'] === $sku)); $check(count($r['candidates']) === 44 && count($found) === 1 && in_array($reason, $found[0]['reasons'], true), 'Expected diagnostic '.$reason); };
 	$attribute = function($title) use ($db, $id) { return $db->fetchRow('SELECT * FROM itematr WHERE clientid = 300 AND parentid = ? AND title = ? AND deleted = 0', [$id, $title]); };
+	$limitIds = require __DIR__.'/bergcold-discovery-db.php';
 	$refrigerant = $attribute('Kältemittel'); $rowId = (int)$refrigerant['id'];
 	foreach([['description' => 'R410A'], ['description' => ''], ['value' => 'conflict'], ['deleted' => 1], ['itemid' => $compA], ['atrsetid' => 999999]] as $delta) {
 		$db->update('itematr', $delta, ['id = ?' => $rowId]);
@@ -69,7 +70,8 @@
 	$duplicateItem = $article($sku, 'OEM-'.$sku); $r = $engine->compare($input); $check(count($r['candidates']) === 44, 'Ambiguous machine SKU chosen'); $db->delete('item', ['id = ?' => $duplicateItem]);
 	$db->update('item', ['deleted' => 1], ['id = ?' => $id]); $check(count($engine->compare($input)['candidates']) === 44, 'Deleted machine sized'); $db->update('item', ['deleted' => 0], ['id = ?' => $id]);
 	$files = new Items_Service_TechnicalFiles(); $dir = BASE_PATH.'/files/items/'.(new DEEC_Directory())->getUrl($compA, 300).'/technical';
-	$activeBytes = file_get_contents($dir.'/active.json'); unlink($dir.'/active.json'); $check(!$engine->compare($input)['candidates'], 'Missing active revision silently fell back'); file_put_contents($dir.'/active.json', $activeBytes);
+	$activeBytes = file_get_contents($dir.'/active.json'); unlink($dir.'/active.json'); $missing = $engine->compare($input);
+	$check(!$missing['candidates'] && count(array_filter($missing['rejected'], fn($row) => $row['reasons'] === ['BERGCOLD_ATTRIBUTE_ACTIVE'])) === 45, 'Missing active revision lost its diagnostic or silently fell back'); file_put_contents($dir.'/active.json', $activeBytes);
 	$next = bergcoldAttributeArchive($compA, unserialize(serialize($a))); $files->activate($archiveA['reference']);
 	$check($bySku($engine->compare($input), $sku)['attribute_snapshot']['compressor']['archive']['revision'] === 1, 'Newest archive chosen over explicit active revision');
 	$files->activate($next['reference']); $new = $bySku($engine->compare($input), $sku);
@@ -102,6 +104,6 @@
 	technicalContext(30, 300); Zend_Auth::getInstance()->clearIdentity(); $reject(fn() => $engine->compare($input), 'Guest'); technicalContext(30, 300);
 	Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 120, 'clientid' => 300], [], ['catalog', 'inquiry'])); $reject(fn() => $engine->compare($input), 'Public site access'); technicalContext(30, 300);
 	$check(json_encode($old) === $oldBytes, 'Historical evidence changed during updates/reimports');
-	file_put_contents($work.'/bergcold-attributes.json', json_encode(['itemid' => $id, 'compid' => $compA, 'ownerid' => 300, 'userid' => 30]));
+	file_put_contents($work.'/bergcold-attributes.json', json_encode(['itemid' => $id, 'compid' => $compA, 'ownerid' => 300, 'userid' => 30, 'limit_ids' => $limitIds]));
 	technicalContext(); echo "PASS: $count attribute-backed BERGCOLD checks (45 synthetic models, actual CSV import, 1/2/4/8 compressors, archives, revisions, conditions, history and isolation)\n";
 })();

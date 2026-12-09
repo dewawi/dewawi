@@ -2,6 +2,9 @@
 
 class Items_Service_BergcoldAttributes
 {
+	public const DISCOVERY_LIMIT = 'BERGCOLD_DISCOVERY_LIMIT';
+	private const OPT_IN_TITLE = 'Auslegungsverfahren';
+	private const OPT_IN_GROUP = 'Maschinenaufbau';
 	private const FIELDS = ['Verdichtermodell', 'Verdichteranzahl', 'Kältekreisläufe', 'Kältemittel'];
 	private const STAGE = 'full';
 
@@ -42,26 +45,30 @@ class Items_Service_BergcoldAttributes
 	private function build(int $owner, Items_Service_TechnicalDataset $technical): array
 	{
 		$db = Zend_Db_Table::getDefaultAdapter();
-		// Assignment attributes identify candidates; refrigerant alone also occurs on components.
-		$ids = $db->fetchCol('SELECT DISTINCT parentid FROM itematr WHERE clientid = ? AND deleted = 0 AND title IN (?, ?, ?) ORDER BY parentid LIMIT 101', [$owner, ...array_slice(self::FIELDS, 0, 3)]);
-		if(count($ids) > 100) throw new RuntimeException('BERGCOLD attribute scan exceeds limit');
+		// Filter explicit opt-ins and active owner-bound articles before counting candidates.
+		$ids = $db->fetchCol('SELECT DISTINCT i.id FROM item i JOIN itematr a ON a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 JOIN itematrset g ON g.id = a.atrsetid AND g.parentid = i.id AND g.clientid = i.clientid AND g.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND BINARY a.title = ? AND BINARY a.description = ? AND BINARY g.title = ? ORDER BY i.id LIMIT 101', [$owner, self::OPT_IN_TITLE, 'bergcold', self::OPT_IN_GROUP]);
+		if(count($ids) > 100) throw new RuntimeException(self::DISCOVERY_LIMIT, 409);
 		$machines = $snapshots = $rejected = $active = []; $resolved = [];
 		foreach($ids as $id) {
 			$item = $db->fetchRow('SELECT * FROM item WHERE id = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [(int)$id, $owner]);
-			if(!$item) { $rejected[] = ['sku' => '', 'itemid' => (int)$id, 'stage_key' => self::STAGE, 'reasons' => ['BERGCOLD_ATTRIBUTE_ITEM']]; continue; }
+			if(!$item) continue;
 			try {
 				if(trim((string)$item['sku']) === '' || trim((string)$item['manufacturersku']) === '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_ITEM');
 				$matched = Items_Service_CsvImport::items($db, $owner, [$item['sku']]);
 				if(($matched[$item['sku']]['id'] ?? null) !== $item['id']) throw new RuntimeException('BERGCOLD_ATTRIBUTE_ITEM');
 				$attributes = $db->fetchAll('SELECT * FROM itematr WHERE parentid = ? AND clientid = ? AND deleted = 0 ORDER BY id LIMIT 257 FOR UPDATE', [(int)$id, $owner]);
 				if(count($attributes) > 256 || strlen(Items_Service_BergcoldSelection::encode($attributes)) > 32768) throw new RuntimeException('BERGCOLD_ATTRIBUTE_SIZE');
-				$fields = []; $groups = []; $seen = [];
+				$fields = []; $groups = []; $seen = []; $optedIn = false;
 				foreach($attributes as $attribute) {
 					$title = trim((string)$attribute['title']); $group = (int)$attribute['atrsetid'];
 					if($title === '' || (int)$attribute['itemid'] !== (int)$id || !empty($attribute['masterid']) || ($attribute['sku'] !== null && $attribute['sku'] !== '' && $attribute['sku'] !== $item['sku'])) throw new RuntimeException('BERGCOLD_ATTRIBUTE_BINDING');
 					if($group && !isset($groups[$group])) {
 						$groups[$group] = $db->fetchRow('SELECT * FROM itematrset WHERE id = ? AND parentid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [$group, (int)$id, $owner]);
 						if(!$groups[$group]) throw new RuntimeException('BERGCOLD_ATTRIBUTE_BINDING');
+					}
+					if(mb_strtolower($title, 'UTF-8') === mb_strtolower(self::OPT_IN_TITLE, 'UTF-8')) {
+						if($optedIn || $attribute['title'] !== self::OPT_IN_TITLE || $attribute['description'] !== 'bergcold' || ($groups[$group]['title'] ?? null) !== self::OPT_IN_GROUP || (trim((string)$attribute['value']) !== '' && $attribute['value'] !== 'bergcold') || trim((string)$attribute['uom']) !== '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_OPT_IN');
+						$optedIn = true;
 					}
 					$key = $group.':'.$title;
 					if(isset($seen[$key])) throw new RuntimeException('BERGCOLD_ATTRIBUTE_DUPLICATE'); $seen[$key] = true;
@@ -71,6 +78,7 @@ class Items_Service_BergcoldAttributes
 					if($value === '' || (trim((string)$attribute['value']) !== '' && trim($attribute['value']) !== $value) || trim((string)$attribute['uom']) !== '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_VALUE');
 					$fields[$title] = $value;
 				}
+				if(!$optedIn) throw new RuntimeException('BERGCOLD_ATTRIBUTE_OPT_IN');
 				if(count($fields) !== count(self::FIELDS)) throw new RuntimeException('BERGCOLD_ATTRIBUTE_MISSING');
 				foreach(['Verdichteranzahl', 'Kältekreisläufe'] as $field) if(!preg_match('/^[1-9][0-9]{0,2}$/D', $fields[$field]) || (int)$fields[$field] > 100) throw new RuntimeException('BERGCOLD_ATTRIBUTE_COUNT');
 				$count = (int)$fields['Verdichteranzahl']; $circuits = (int)$fields['Kältekreisläufe'];

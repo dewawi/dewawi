@@ -4,7 +4,10 @@
 function bergcoldAttributeCsv(array $machines): string
 {
 	$stream = fopen('php://temp', 'w+'); fputcsv($stream, ['sku', 'title', 'description', 'set'], ';');
-	foreach($machines as $sku => [$compressor, $count, $circuits, $refrigerant]) foreach(['Verdichtermodell' => $compressor, 'Verdichteranzahl' => $count, 'Kältekreisläufe' => $circuits, 'Kältemittel' => $refrigerant, 'Aufstellung' => 'synthetic indoor'] as $title => $value) fputcsv($stream, [$sku, $title, $value, 'Technische Daten'], ';');
+	foreach($machines as $sku => [$compressor, $count, $circuits, $refrigerant]) {
+		fputcsv($stream, [$sku, 'Auslegungsverfahren', 'bergcold', 'Maschinenaufbau'], ';');
+		foreach(['Verdichtermodell' => $compressor, 'Verdichteranzahl' => $count, 'Kältekreisläufe' => $circuits, 'Kältemittel' => $refrigerant, 'Aufstellung' => 'synthetic indoor'] as $title => $value) fputcsv($stream, [$sku, $title, $value, 'Technische Daten'], ';');
+	}
 	rewind($stream); $csv = stream_get_contents($stream); fclose($stream); return $csv;
 }
 

@@ -121,6 +121,11 @@
 	$saved = $internal->save($inquiryId, $choice); $savedRow = $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$inquiryId]);
 	$check($saved['original_inputs'] === ['water_outlet_degC' => '10', 'ambient_degC' => '35', 'required_cooling_kW' => '35'] && $saved['evidence']['point']['Te_degC'] === '5', 'Original inputs or Te missing in evidence');
 	$check($internal->save($inquiryId, $choice) == $saved && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$inquiryId]) === $savedRow, 'Replay modified saved snapshot');
+	$marker = $db->fetchRow("SELECT * FROM itematr WHERE clientid = 100 AND parentid = ? AND title = 'Auslegungsverfahren' AND deleted = 0", [$machineIds['TGS-DEMO-4']]);
+	$db->update('itematr', ['description' => 'other'], ['id = ?' => $marker['id']]);
+	$check($internal->open($inquiryId)['saved']['evidence']['cooling_capacity_kW'] === 42.0 && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$inquiryId]) === $savedRow, 'Removed opt-in changed historical Inquiry');
+	$check(count((new Items_Service_BergcoldAttributes())->compare($public['inputs'])['candidates']) === 3, 'Removed opt-in still participates in new calculations');
+	$db->update('itematr', ['description' => $marker['description']], ['id = ?' => $marker['id']]);
 	$qty = $db->fetchRow("SELECT * FROM itematr WHERE clientid = 100 AND parentid = ? AND title = 'Verdichteranzahl' AND deleted = 0", [$machineIds['TGS-DEMO-4']]);
 	$db->update('itematr', ['description' => '8'], ['id = ?' => $qty['id']]);
 	$check($internal->open($inquiryId)['saved']['evidence']['cooling_capacity_kW'] === 42.0 && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$inquiryId]) === $savedRow, 'Attribute update changed historical Inquiry');

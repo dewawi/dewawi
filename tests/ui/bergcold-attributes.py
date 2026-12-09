@@ -65,6 +65,14 @@ with (work / 'attributes-http.log').open('w') as log:
         status, page = request(path, values)
         check(status == 200 and page.count('<article class="dw-card"') == 45 and 'Ausgewählte Bedingungen' in page, '45 alternatives not rendered')
         check('coefficients_C0_to_C9' not in page and 'database-itematr-snapshot.json' not in page, 'Unexpected raw data display')
+        router = str(root / 'tests/security/fixtures/bergcold-attributes-http.php')
+        subprocess.run(['php', router, 'limit'], env=env, check=True)
+        try:
+            status, overflow = request(path, values)
+            check(status == 409 and 'Mehr als 100 aktive Artikel' in overflow and 'Revision oder Quelldatei fehlt' not in overflow, 'Discovery limit reported as archive failure')
+            check('SELECT DISTINCT' not in overflow and str(work) not in overflow and 'coefficients_C0_to_C9' not in overflow, 'Discovery error leaked implementation data')
+        finally:
+            subprocess.run(['php', router, 'restore'], env=env, check=True)
         for width in [390, 1280]:
             script = r'''
             (async function() {
@@ -81,7 +89,7 @@ with (work / 'attributes-http.log').open('w') as log:
                 form.requestSubmit();
                 await wait(() => frame.contentDocument.querySelectorAll('[data-bergcold-sizing] article').length === 45);
                 d=frame.contentDocument;
-                ['42,000','21,000','84,000','Ausgewählte Bedingungen','Keine freigegebene Maschinenleistung'].forEach(text => check(d.body.textContent.includes(text),'Missing '+text));
+                ['42,000','21,000','84,000','Ausgewählte Bedingungen','Maschinenaufbau / Auslegungsverfahren : bergcold','Keine freigegebene Maschinenleistung'].forEach(text => check(d.body.textContent.includes(text),'Missing '+text));
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth,'Horizontal overflow');
                 check(!d.querySelector('[name=inquiry_token]') && !d.body.textContent.includes('coefficients_C0_to_C9'),'Inquiry required or raw coefficients');
                 check(d.querySelector('[name=water_outlet_degC]').value === '10','Input lost after AJAX');

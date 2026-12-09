@@ -1,7 +1,7 @@
 <?php
 
 $socket = getenv('DEWAWI_TECHNICAL_TEST_SOCKET');
-if(PHP_SAPI !== 'cli-server' || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || !is_file(dirname($socket).'/bergcold-attributes.json')) { http_response_code(404); exit; }
+if(!in_array(PHP_SAPI, ['cli', 'cli-server'], true) || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || !is_file(dirname($socket).'/bergcold-attributes.json')) { http_response_code(404); exit; }
 $root = dirname(__DIR__, 3); $work = dirname($socket);
 define('BASE_PATH', $work.'/article-files');
 error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0');
@@ -22,6 +22,11 @@ Zend_Db_Table::setDefaultAdapter($db);
 Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
 $role = $_SERVER['HTTP_X_TEST_ROLE'] ?? '';
 $fixture = json_decode(file_get_contents($work.'/bergcold-attributes.json'), true);
+if(PHP_SAPI === 'cli') {
+	if(!in_array($argv[1] ?? '', ['limit', 'restore'], true)) exit(1);
+	$db->update('item', ['deleted' => $argv[1] === 'limit' ? 0 : 1], ['clientid = ?' => $fixture['ownerid'], 'id IN (?)' => $fixture['limit_ids']]);
+	exit;
+}
 $userId = $role === 'foreign' ? 20 : $fixture['userid']; $owner = $role === 'foreign' ? 200 : $fixture['ownerid'];
 $user = $db->fetchRow('SELECT * FROM user WHERE id = ?', [$userId]);
 Zend_Registry::set('User', $user); Zend_Registry::set('Client', $db->fetchRow('SELECT * FROM client WHERE id = ?', [$owner]));

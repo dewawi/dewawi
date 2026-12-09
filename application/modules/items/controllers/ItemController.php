@@ -165,6 +165,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			$this->getResponse()->setHttpResponseCode(422); $this->view->technicalError = 'ITEMS_TECH_INVALID';
 		} catch(RuntimeException|Zend_Db_Exception $e) {
 			$this->getResponse()->setHttpResponseCode(409); $this->view->technicalError = 'ITEMS_TECH_CONFLICT';
+			if($e instanceof RuntimeException && $e->getMessage() === Items_Service_BergcoldAttributes::DISCOVERY_LIMIT) $this->view->technicalError = 'ITEMS_BERGCOLD_DISCOVERY_LIMIT';
 		}
 	}
 

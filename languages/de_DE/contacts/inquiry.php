@@ -276,4 +276,5 @@
 	'CONTACT_BERGCOLD_STORAGE' => 'Der Nachweis überschreitet zusammen mit den ursprünglichen Anfragedaten die vorhandene Speichergrenze. Die Anfrage bleibt unverändert; eine manuelle technische Prüfung ist erforderlich.',
 	'CONTACT_SELECTION_ALLOWED' => 'Automatische Auswahl freigegeben',
 	'CONTACT_SELECTION_MANUAL' => 'Manuelle Prüfung erforderlich: %s',
+	'CONTACT_BERGCOLD_DISCOVERY_LIMIT' => 'Mehr als 100 aktive Artikel sind für die interne BERGCOLD-Auslegung markiert. Bitte die Attribute Auslegungsverfahren = bergcold in der Gruppe Maschinenaufbau prüfen. Es wurde keine Berechnung ausgeführt.',
 ];

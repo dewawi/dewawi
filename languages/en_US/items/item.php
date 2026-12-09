@@ -121,4 +121,6 @@
 	'BERGCOLD_ATTRIBUTE_ACTIVE' => 'No technical article revision is explicitly active.',
 	'BERGCOLD_ATTRIBUTE_CONDITION' => 'Selected conditions are missing or ambiguous. No fallback to standard conditions.',
 	'BERGCOLD_ATTRIBUTE_REVISION' => 'Active archive, registered dataset, model or revision conflict.',
+	'ITEMS_BERGCOLD_DISCOVERY_LIMIT' => 'More than 100 active items are marked for internal BERGCOLD sizing. Review the Auslegungsverfahren = bergcold attributes in the Maschinenaufbau group. No calculation was performed.',
+	'BERGCOLD_ATTRIBUTE_OPT_IN' => 'The Auslegungsverfahren = bergcold marker in Maschinenaufbau is duplicated, conflicting or malformed. This item is excluded from calculation.',
 );

@@ -175,6 +175,7 @@ class Contacts_InquiryController extends DEEC_Controller_Action
 			$this->getResponse()->setHttpResponseCode($code);
 			$this->view->bergcoldError = $code === 403 ? 'CONTACT_TECH_DENIED' : 'CONTACT_BERGCOLD_CHANGED';
 			if($e->getMessage() === 'BERGCOLD_EVIDENCE_STORAGE') $this->view->bergcoldError = 'CONTACT_BERGCOLD_STORAGE';
+			if($e->getMessage() === Items_Service_BergcoldAttributes::DISCOVERY_LIMIT) $this->view->bergcoldError = 'CONTACT_BERGCOLD_DISCOVERY_LIMIT';
 		}
 	}
 

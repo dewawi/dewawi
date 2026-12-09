@@ -276,4 +276,5 @@
 	'CONTACT_BERGCOLD_STORAGE' => 'The evidence and original inquiry data exceed the existing storage limit. The inquiry remains unchanged; manual technical review is required.',
 	'CONTACT_SELECTION_ALLOWED' => 'Automatic selection approved',
 	'CONTACT_SELECTION_MANUAL' => 'Manual review required: %s',
+	'CONTACT_BERGCOLD_DISCOVERY_LIMIT' => 'More than 100 active items are marked for internal BERGCOLD sizing. Review the Auslegungsverfahren = bergcold attributes in the Maschinenaufbau group. No calculation was performed.',
 ];
