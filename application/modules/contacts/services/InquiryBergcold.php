@@ -17,19 +17,6 @@ class Contacts_Service_InquiryBergcold
 		return ['inquiry' => $view['inquiry'], 'settings' => $settings, 'original_inputs' => $original, 'inputs' => Items_Service_BergcoldSelection::inputs($original)];
 	}
 
-	private function catalog(array $settings): stdClass
-	{
-		$directory = getenv('DEWAWI_BERGCOLD_CATALOG_DIR');
-		$root = realpath(dirname(__DIR__, 4));
-		if(!is_string($directory) || realpath($directory) !== rtrim($directory, '/') || $directory === $root || str_starts_with($directory, $root.'/')) throw new RuntimeException('BERGCOLD private catalog directory unavailable', 409);
-		$owner = (new Items_Service_TechnicalDataset())->ownerForRead();
-		$path = rtrim($directory, '/').'/'.$owner.'-'.hash('sha256', $settings['catalog_key']).'-r'.$settings['catalog_revision'].'.json';
-		if(is_link($path) || !is_file($path) || !is_readable($path) || filesize($path) > 2097152) throw new RuntimeException('BERGCOLD reviewed catalog unavailable', 409);
-		$catalog = (new Items_Service_Bergcold())->catalog(Items_Service_TechnicalJson::decode(file_get_contents($path)));
-		if($catalog->catalog_key !== $settings['catalog_key'] || $catalog->revision !== (int)$settings['catalog_revision'] || !hash_equals($settings['catalog_sha256'], hash('sha256', Items_Service_TechnicalJson::encode($catalog)))) throw new RuntimeException('BERGCOLD catalog changed', 409);
-		return $catalog;
-	}
-
 	private function stored(array $data, array $inquiry): ?array
 	{
 		$public = !isset($data['_selection']['bergcold']) && isset($data['_selection']['bergcold_public']);
@@ -49,7 +36,7 @@ class Contacts_Service_InquiryBergcold
 		$view['saved'] = $this->stored($view['inquiry']['data'], $view['inquiry']); $view['comparison'] = null;
 		$view['can_save'] = (new Contacts_Service_InquiryTechnicalReview())->canSave() && empty($view['inquiry']['quoteid']) && in_array($view['inquiry']['status'], ['new', 'in_progress'], true);
 		if($view['saved'] === null) {
-			$view['comparison'] = (new Items_Service_BergcoldSelection())->compare($this->catalog($view['settings']), $view['inputs']);
+			$view['comparison'] = (new Items_Service_BergcoldAttributes())->compare($view['inputs']);
 			foreach($view['comparison']['candidates'] as &$candidate) $candidate = $this->bind($candidate, $view);
 			unset($candidate);
 		}
@@ -75,19 +62,12 @@ class Contacts_Service_InquiryBergcold
 			if(!hash_equals($stored['evidence']['selection_sha256'], $choice)) throw new RuntimeException('BERGCOLD selection already saved', 409);
 			return $stored;
 		}
-		$catalog = $this->catalog($view['settings']); $selection = new Items_Service_BergcoldSelection();
-		$comparison = $selection->compare($catalog, $view['inputs']);
-		foreach($comparison['candidates'] as &$candidate) $candidate = $this->bind($candidate, $view);
-		unset($candidate);
-		$candidates = array_values(array_filter($comparison['candidates'], fn($candidate) => hash_equals($candidate['selection_sha256'], $choice)));
-		if(count($candidates) !== 1) throw new RuntimeException('BERGCOLD selection stale or unavailable', 409);
-		$candidate = $candidates[0];
-		$assignment = (new Items_Service_Bergcold())->assignment($catalog, (object)['machine_sku' => $candidate['machine']['sku'], 'stage_key' => $candidate['stage_key']]);
-		// Recalculate and persist under the existing technical owner lock and transaction.
-		return (new Items_Service_TechnicalDataset())->evaluateBergcold($catalog, $selection->request($assignment, $view['inputs']), 'mathematical_reference', function($evaluation) use ($selection, $view, $choice, $inquiryId) {
-			$candidate = $selection->candidate($evaluation, $view['inputs']);
-			if($candidate !== null) $candidate = $this->bind($candidate, $view);
-			if($candidate === null || !hash_equals($candidate['selection_sha256'], $choice)) throw new RuntimeException('BERGCOLD selection changed', 409);
+		return (new Items_Service_BergcoldAttributes())->compare($view['inputs'], function($comparison) use ($view, $choice, $inquiryId) {
+			foreach($comparison['candidates'] as &$candidate) $candidate = $this->bind($candidate, $view);
+			unset($candidate);
+			$candidates = array_values(array_filter($comparison['candidates'], fn($candidate) => hash_equals($candidate['selection_sha256'], $choice)));
+			if(count($candidates) !== 1) throw new RuntimeException('BERGCOLD selection stale or unavailable', 409);
+			$candidate = $candidates[0];
 			$inquiries = new Contacts_Model_DbTable_Inquiry(); $db = $inquiries->getAdapter();
 			$row = $inquiries->getByIdForUpdate($inquiryId);
 			if(!$row) throw new RuntimeException('BERGCOLD inquiry unavailable', 403);

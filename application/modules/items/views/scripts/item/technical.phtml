@@ -52,3 +52,4 @@
 </form>
 <?php endif; endif; ?></details>
 <?php endforeach; ?>
+<?php if($t['canWrite']) echo $this->partial('item/bergcold.phtml', ['url' => $url, 'csrf' => $t['csrf'], 'inputs' => (array)$this->bergcoldInputs, 'comparison' => $this->bergcoldComparison]); ?>

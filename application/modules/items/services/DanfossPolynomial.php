@@ -6,6 +6,7 @@ use PhpOffice\PhpSpreadsheet\Reader\Xls;
 // A closed Coolselector export adapter. Source formulas are never evaluated.
 class Items_Service_DanfossPolynomial
 {
+	public const CONDITION_SETS = ['Standardbedingungen' => 'standard', 'Ausgewählte Bedingungen' => 'selected', 'Standard conditions' => 'standard', 'Selected conditions' => 'selected'];
 	public function read(string $path, string $filename, string $keyPrefix, int $revision): array
 	{
 		require_once dirname(__DIR__, 4).'/vendor/autoload.php';
@@ -31,8 +32,7 @@ class Items_Service_DanfossPolynomial
 			$datasets = []; $identity = null; $sets = [];
 			foreach($book->getAllSheets() as $sheet) {
 				$name = $sheet->getTitle();
-				$setsByName = ['Standardbedingungen' => 'standard', 'Ausgewählte Bedingungen' => 'selected', 'Standard conditions' => 'standard', 'Selected conditions' => 'selected'];
-				$set = $setsByName[$name] ?? null;
+				$set = self::CONDITION_SETS[$name] ?? null;
 				if(!$set || isset($sets[$set])) throw new InvalidArgumentException('Unknown or duplicate Danfoss condition set');
 				$sets[$set] = true;
 				$get = static fn($address) => $sheet->getCell($address)->getValue();

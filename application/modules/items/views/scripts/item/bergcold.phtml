@@ -1,0 +1,40 @@
+<?php
+$label = fn($key): string => $this->escape($this->translate('ITEMS_BERGCOLD_'.$key));
+$number = static fn($v): string => number_format((float)$v, 3, ',', '.');
+$comparison = $this->comparison;
+?>
+<section data-bergcold-sizing style="overflow-wrap:anywhere">
+	<h3><?= $label('TITLE'); ?></h3>
+	<p><?= $label('NOTICE'); ?></p>
+	<form method="post" action="<?= $this->escape($this->url); ?>" data-technical-form data-autosave="false">
+		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>">
+		<input type="hidden" name="operation" value="bergcold">
+		<?php foreach(['required_cooling_kW' => ['DEMAND', 'kW'], 'water_outlet_degC' => ['WATER', '°C'], 'ambient_degC' => ['AMBIENT', '°C']] as $name => [$text, $unit]): ?>
+		<label style="display:block"><?= $label($text).' ('.$unit.')'; ?> <input name="<?= $name; ?>" type="number" step="any" required style="max-width:100%;box-sizing:border-box" value="<?= $this->escape(is_scalar($this->inputs[$name] ?? '') ? (string)($this->inputs[$name] ?? '') : ''); ?>"></label>
+		<?php endforeach; ?>
+		<button type="submit" class="dw-btn"><?= $label('CALCULATE'); ?></button>
+	</form>
+	<?php if(!$comparison) { echo '</section>'; return; } ?>
+	<p><?= $label('RANKING'); ?></p>
+	<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem">
+	<?php foreach($comparison['candidates'] as $candidate): ?>
+		<article class="dw-card" style="min-width:0">
+			<h4><?= $this->escape($candidate['machine']['sku'].' – '.$candidate['machine']['title']); ?></h4>
+			<p><?= $label('COOLING'); ?>: <?= $number($candidate['cooling_capacity_kW']); ?> kW · <?= $number($candidate['deviation_percent']); ?> %</p>
+			<p><?= $label('POWER_COP'); ?>: <?= $number($candidate['power_input_kW']); ?> kW / <?= $number($candidate['compressor_cop']); ?></p>
+			<p><?= $label('COUNTS'); ?>: <?= (int)$candidate['compressor_count']; ?> / <?= (int)$candidate['circuit_count']; ?> · <?= $this->escape($candidate['stage_key']); ?></p>
+			<p>Te / Tc: <?= $this->escape($candidate['point']['Te_degC'].' / '.$candidate['point']['Tc_degC']); ?> °C</p>
+			<details><summary><?= $label('EVIDENCE'); ?></summary>
+				<ul><?php foreach($candidate['technical']['reasons'] as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>
+				<p>SHA-256 <?= $this->escape($candidate['attribute_snapshot']['sha256']); ?></p>
+				<?php foreach($candidate['compressors'] as $compressor): ?><p><?= $this->escape($compressor['article']['sku'].' · '.$compressor['package']['dataset_key'].' @'.$compressor['package']['revision'].' · '.$compressor['curve']['condition_set'].' · '.$compressor['package']['payload_sha256']); ?></p><?php endforeach; ?>
+				<ul><?php foreach($candidate['attribute_snapshot']['attributes'] as $attribute): ?><li><?= $this->escape(($candidate['attribute_snapshot']['groups'][$attribute['atrsetid']]['title'] ?? '').' / '.$attribute['title'].' : '.$attribute['description'].' '.$attribute['uom']); ?></li><?php endforeach; ?></ul>
+			</details>
+		</article>
+	<?php endforeach; ?>
+	</div>
+	<?php if(!$comparison['candidates']): ?><p role="status"><?= $label('EMPTY'); ?></p><?php endif; ?>
+	<?php if($comparison['rejected']): ?><h4><?= $label('REJECTED'); ?></h4><ul>
+	<?php foreach($comparison['rejected'] as $row): ?><li><?= $this->escape($row['sku']); ?>: <?php foreach($row['reasons'] as $reason): ?><?= $this->escape($this->translate($reason)); ?> <?php endforeach; ?></li><?php endforeach; ?>
+	</ul><?php endif; ?>
+</section>

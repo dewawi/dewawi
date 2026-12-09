@@ -4,6 +4,7 @@ $socket = getenv('DEWAWI_TECHNICAL_TEST_SOCKET');
 if(PHP_SAPI !== 'cli-server' || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || (!is_file(dirname($socket).'/inquiry-technical.json') && !is_file(dirname($socket).'/bergcold-selection.json'))) { http_response_code(404); exit; }
 $root = dirname(__DIR__, 3);
 $work = dirname($socket);
+define('BASE_PATH', $work.'/article-files');
 error_reporting(E_ALL & ~E_DEPRECATED);
 ini_set('display_errors', '0');
 set_include_path($root.'/library'.PATH_SEPARATOR.get_include_path());

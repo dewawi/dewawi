@@ -11,7 +11,8 @@ class Items_Service_TechnicalDataset
 	private int $owner;
 	private int $actor;
 	private ?Shops_Service_BergcoldPublication $publication = null;
-	private array $publishedSnapshots = [];
+	private array $bergcoldSnapshots = [];
+	private bool $bergcoldBatch = false;
 
 	public function __construct()
 	{
@@ -631,9 +632,24 @@ class Items_Service_TechnicalDataset
 		$this->context('view');
 		if($mode === 'mathematical_reference') $this->context('import');
 		$core = new Items_Service_Bergcold(); $catalog = $core->catalog($catalog); $input = $core->input($request);
-		if($catalog->ownerid !== $this->owner) throw new RuntimeException('BERGCOLD catalog owner access denied');
 		$core->assignment($catalog, $input);
 		return $this->transaction(fn() => $this->bergcoldEvaluation($catalog, $input, $mode, $consume));
+	}
+
+	// Attribute resolution and its consumer share the existing import and technical locks.
+	public function withBergcoldCatalog(callable $consume): array
+	{
+		$this->fileContext(true);
+		$lock = Items_Service_CsvImport::lockName($this->db, $this->owner);
+		if((int)$this->db->fetchOne('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) throw new RuntimeException('BERGCOLD attribute import is busy');
+		try {
+			return $this->transaction(function() use ($consume) {
+				$evaluate = fn(stdClass $catalog, stdClass $request): array => $this->bergcoldEvaluation($catalog, $request, 'mathematical_reference');
+				$this->bergcoldBatch = true;
+				try { return $consume($this->owner, $evaluate); }
+				finally { $this->bergcoldBatch = false; $this->bergcoldSnapshots = []; }
+			});
+		} finally { $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]); }
 	}
 
 	// This site-only capability authorizes reads; it never grants a private technical action.
@@ -657,13 +673,14 @@ class Items_Service_TechnicalDataset
 					$result = $consume($publication, $input, $evaluate);
 					$publication->assertCurrent();
 					return $result;
-				} finally { $this->publication = null; $this->publishedSnapshots = []; }
+				} finally { $this->publication = null; $this->bergcoldSnapshots = []; }
 			}, 0);
 		});
 	}
 
 	private function bergcoldEvaluation(stdClass $catalog, stdClass $input, string $mode, ?callable $consume = null): array
 	{
+		if($catalog->ownerid !== $this->owner) throw new RuntimeException('BERGCOLD catalog owner access denied');
 		$core = new Items_Service_Bergcold(); $assignment = $core->assignment($catalog, $input);
 		$machine = $this->bergcoldArticle($assignment);
 		$result = $core->evaluate($catalog, $input, function($entry, $point, $context) use ($mode) {
@@ -672,7 +689,8 @@ class Items_Service_TechnicalDataset
 			$row = $this->row('technicaldataset', $ref->dataset_key, $ref->revision);
 			if(!$row) throw new RuntimeException('BERGCOLD compressor polynomial unavailable');
 			$id = (int)$row['id'];
-			$snapshot = $this->publication ? ($this->publishedSnapshots[$id] ??= $this->compressorSnapshot($id, $ref->revision, $ref->sha256)) : $this->compressorSnapshot($id, $ref->revision, $ref->sha256); $record = $snapshot['r'];
+			$snapshot = ($this->publication || $this->bergcoldBatch) ? ($this->bergcoldSnapshots[$id] ??= $this->compressorSnapshot($id, $ref->revision, $ref->sha256)) : $this->compressorSnapshot($id, $ref->revision, $ref->sha256); $record = $snapshot['r'];
+			if(!hash_equals($snapshot['row']['payload_sha256'], $ref->sha256)) throw new RuntimeException('Technical revision is unavailable');
 			if($record->data->model !== $item['manufacturersku'] || ($record->data->condition_set ?? null) !== $entry->condition_set || (isset($record->file_ref) && $record->file_ref->itemid !== (int)$item['id'])) throw new RuntimeException('BERGCOLD compressor article or condition set mismatch');
 			$request = (object)['point' => $point];
 			if($context !== null) $request->context = $context;

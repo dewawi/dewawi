@@ -12,7 +12,7 @@ Die Ergebnisse sind Verdichterbeiträge unter den festen Temperaturannahmen. Sie
 
 ## Zuordnungskatalog
 
-Die vorhandenen Artikelattribute und Importpfade enthalten keinen nachgewiesenen verbindlichen Vertrag für eine BERGCOLD-Maschinenbestückung. Insbesondere belegen lokale Importberichte keine reale Verdichterzuordnung. Deshalb wird ein expliziter, vom Datenverantwortlichen prüfbarer Katalog verwendet. Der Artikelabgleich nutzt den vorhandenen mandantengebundenen SKU-Resolver aus `CsvImport`, ausschließlich lesend innerhalb der bestehenden technischen Transaktion und Mandantensperre.
+Der niedrige Berechnungsvertrag verwendet ein explizites, überprüfbares Katalogobjekt. Neue interne Auslegungen erzeugen dieses Objekt aus den [vorhandenen Artikelattributen und aktiven Archiven](bergcold-attributes.md); manuell gepflegte Zuordnungsdateien sind intern nicht mehr erforderlich. Die getrennte Website-Publikation behält ihren ausdrücklich gehashten Dateikatalog. Der Artikelabgleich nutzt den vorhandenen mandantengebundenen SKU-Resolver aus `CsvImport`, ausschließlich lesend innerhalb der bestehenden technischen Transaktion und Mandantensperre.
 
 Der Katalog ist ein `stdClass` mit geschlossenem Feldvertrag:
 

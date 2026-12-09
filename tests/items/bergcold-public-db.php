@@ -95,7 +95,7 @@
 	$check((float)$private['saved']['evidence']['cooling_capacity_kW'] === 31.0, 'Public snapshot not available to private review');
 	// Exercise the real article archive resolver, without exposing its private read API.
 	$compressorId = (int)$db->fetchOne('SELECT id FROM item WHERE clientid = 100 AND sku = ?', ['BERG-SELECT-COMP']);
-	$archiveDir = BASE_PATH.'/files/items/'.(new DEEC_Directory())->getUrl($compressorId, 100); mkdir($archiveDir, 0775, true);
+	$archiveDir = BASE_PATH.'/files/items/'.(new DEEC_Directory())->getUrl($compressorId, 100); if(!is_dir($archiveDir)) mkdir($archiveDir, 0775, true);
 	$record = bergcoldPolynomial('fixture:public-archive', '20', '5'); $record->data->model = 'BERG-SELECT-COMP';
 	file_put_contents($archiveDir.'/source.json', $encode((object)['format' => 'dewawi-technical-import', 'format_version' => 1, 'datasets' => [$record]]));
 	$files = new Items_Service_TechnicalFiles(); $preview = $files->preview($compressorId, 'source.json');
@@ -108,7 +108,7 @@
 	$scope($siteA); $archiveResult = $adapter->compare($archiveSettings, $input);
 	$check(count($archiveResult['candidates']) === 5 && $archiveResult['candidates'][0]['cooling_capacity_kW'] === 31.0, 'Public file-backed D3 differs from DB-backed D3');
 	$reject(fn() => $files->read($ref), 'Private archive opened to guest');
-	$archivePath = $archiveDir.'/technical/r1/source.json'; $original = file_get_contents($archivePath); chmod($archivePath, 0644); file_put_contents($archivePath, 'tampered');
+	$archivePath = $archiveDir.'/technical/r'.$ref->revision.'/source.json'; $original = file_get_contents($archivePath); chmod($archivePath, 0644); file_put_contents($archivePath, 'tampered');
 	$check(count($adapter->compare($archiveSettings, $input)['candidates']) === 4, 'Changed technical archive used'); file_put_contents($archivePath, $original); chmod($archivePath, 0444);
 	$archiveManifest->rights->source_sha256s = [$catalog->source->sha256]; file_put_contents($paths[$siteA], $encode($archiveManifest), LOCK_EX);
 	$reject(fn() => $adapter->compare($archiveSettings, $input), 'Archive source rights missing');

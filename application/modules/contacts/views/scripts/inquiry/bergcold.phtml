@@ -33,6 +33,10 @@ $label = fn($key): string => $this->escape($this->translate('CONTACT_BERGCOLD_'.
 			<details><summary><?= $label('EVIDENCE'); ?></summary>
 				<ul><?php foreach($candidate['technical']['reasons'] as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>
 				<?php foreach($candidate['compressors'] as $key => $compressor): ?><p><?= $this->escape($key.' · '.$compressor['package']['dataset_key'].' @'.$compressor['package']['revision'].' · '.$compressor['curve']['condition_set'].' · '.$compressor['package']['payload_sha256']); ?></p><?php endforeach; ?>
+				<?php if(isset($candidate['attribute_snapshot'])): ?>
+				<p><?= $this->escape($candidate['attribute_snapshot']['kind'].' · '.$candidate['attribute_snapshot']['sha256']); ?></p>
+				<ul><?php foreach($candidate['attribute_snapshot']['attributes'] as $attribute): ?><li><?= $this->escape(($candidate['attribute_snapshot']['groups'][$attribute['atrsetid']]['title'] ?? '').' / '.$attribute['title'].' : '.$attribute['description'].' '.$attribute['uom']); ?></li><?php endforeach; ?></ul>
+				<?php endif; ?>
 			</details>
 			<?php if(!$view['saved'] && $view['can_save']): ?>
 			<form method="post">

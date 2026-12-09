@@ -130,6 +130,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
 		$request = $this->getRequest(); $service = new Items_Service_TechnicalFiles();
 		$this->view->technical = null; $this->view->technicalPreview = null; $this->view->technicalError = null;
+		$this->view->bergcoldComparison = null; $this->view->bergcoldInputs = [];
 		try {
 			if(!in_array($request->getMethod(), ['GET', 'POST'], true)) throw new DomainException('Method not allowed', 405);
 			$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -139,7 +140,12 @@ class Items_ItemController extends DEEC_Controller_Action
 				$post = (array)$request->getPost();
 				if(!is_string($post['csrf'] ?? null) || !hash_equals(Items_Service_TechnicalFiles::csrf(), $post['csrf'])) throw new DomainException('Invalid CSRF token', 403);
 				$action = $post['operation'] ?? '';
-				if($action === 'preview' || $action === 'create') {
+				if($action === 'bergcold') {
+					if(!$this->view->technical['canWrite']) throw new DomainException('Technical access denied', 403);
+					if(array_diff(array_keys($post), ['csrf', 'operation', 'required_cooling_kW', 'water_outlet_degC', 'ambient_degC'])) throw new InvalidArgumentException('Invalid sizing fields');
+					$this->view->bergcoldInputs = array_intersect_key($post, array_flip(['required_cooling_kW', 'water_outlet_degC', 'ambient_degC']));
+					$this->view->bergcoldComparison = (new Items_Service_BergcoldAttributes())->compare($this->view->bergcoldInputs);
+				} elseif($action === 'preview' || $action === 'create') {
 					if(!is_string($post['filename'] ?? null) || !is_string($post['type'] ?? null)) throw new InvalidArgumentException('Invalid source');
 					if($action === 'preview') $this->view->technicalPreview = $service->preview($id, $post['filename'], $post['type']);
 					else {

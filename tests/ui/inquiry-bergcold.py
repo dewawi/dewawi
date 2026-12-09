@@ -68,7 +68,7 @@ with (work / 'bergcold-http.log').open('w') as log:
         path = '/contacts/inquiry/select/id/' + str(fixture['previewids'][0]) + '?bergcold=1'
         check(request(path + '&guest=1')[0] == 403, 'Guest private comparison access')
         status, page = request(path)
-        check(status == 200 and page.count('name="choice"') == 6, 'All candidates unavailable over HTTP')
+        check(status == 200 and page.count('name="choice"') == 4, 'All candidates unavailable over HTTP')
         fields = Inputs(page).values
         check(request(path, dict(fields, technical_csrf='invalid'))[0] == 403, 'Private CSRF bypass')
         check(request(path, dict(fields, choice='0' * 64))[0] == 409, 'Forged choice accepted')
@@ -89,8 +89,8 @@ with (work / 'bergcold-http.log').open('w') as log:
               try {
                 await next(() => frame.src = TARGET);
                 let d = frame.contentDocument;
-                check(d.querySelectorAll('[name=choice]').length === 6, 'Candidate truncation');
-                ['ARN-DEMO-8','SRS-DEMO-2','TGS-DEMO-4','unter Bedarf','über Bedarf','nicht verfügbar','3,875'].forEach(t => check(d.body.textContent.includes(t), 'Missing ' + t));
+                check(d.querySelectorAll('[name=choice]').length === 4, 'Candidate truncation');
+                ['ARN-DEMO-8','SRS-DEMO-2','TGS-DEMO-4','unter Bedarf','über Bedarf','nicht verfügbar','4,200'].forEach(t => check(d.body.textContent.includes(t), 'Missing ' + t));
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Preview horizontal overflow');
                 check(!d.body.textContent.includes('coefficients_C0_to_C9') && !frame.contentWindow.bergcoldInjected, 'Raw data or XSS');
                 await next(() => d.querySelector('[name=choice]').click());
@@ -99,7 +99,7 @@ with (work / 'bergcold-http.log').open('w') as log:
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Saved snapshot horizontal overflow');
                 await next(() => frame.contentWindow.location.reload());
                 check(frame.contentDocument.body.textContent.includes('Historische Werte'), 'Snapshot reopen failed');
-                result.textContent = 'PASS: six ranked candidates, above/below demand, missing prices, explicit selection, immutable snapshot reopen, responsive rendering and no machine release';
+                result.textContent = 'PASS: four attribute-backed full-load candidates, above/below demand, missing prices, explicit selection, immutable snapshot reopen, responsive rendering and no machine release';
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
             '''.replace('TARGET', json.dumps(target))

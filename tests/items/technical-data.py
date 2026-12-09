@@ -16,7 +16,8 @@ try:
     if result.returncode:
         raise RuntimeError(result.stdout + result.stderr)
     socket = str(work / 'mysql.sock')
-    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+socket, '--skip-networking', '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    (work / 'sql-tmp').mkdir()
+    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--tmpdir='+str(work/'sql-tmp'), '--socket='+socket, '--skip-networking', '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):
         if server.poll() is not None:
             raise RuntimeError((work / 'server.log').read_text())
@@ -29,6 +30,9 @@ try:
         print(result.stderr, end='')
     if result.returncode:
         raise SystemExit(result.returncode)
+    if '--bergcold-attributes-only' in sys.argv:
+        subprocess.run(['python3', str(root / 'tests/ui/bergcold-attributes.py'), str(work), socket], cwd=root, check=True)
+        sys.exit(0)
     if '--bergcold-public-only' in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket], cwd=root, check=True)
         sys.exit(0)
@@ -43,6 +47,8 @@ try:
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold.py'), str(work), socket], cwd=root, check=True)
     if (work / 'bergcold-public.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket], cwd=root, check=True)
+    if (work / 'bergcold-attributes.json').exists():
+        subprocess.run(['python3', str(root / 'tests/ui/bergcold-attributes.py'), str(work), socket], cwd=root, check=True)
 finally:
     if server is not None:
         server.terminate()

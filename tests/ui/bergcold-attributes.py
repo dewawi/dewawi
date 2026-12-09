@@ -1,0 +1,105 @@
+"""Authenticated read-only BERGCOLD sizing without an Inquiry, on disposable data."""
+from pathlib import Path
+import html
+import http.cookiejar
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+root = Path(__file__).resolve().parents[2]
+work = Path(sys.argv[1]).resolve()
+if not str(work).startswith('/tmp/dewawi-technical-test-') or sys.argv[2] != str(work / 'mysql.sock'):
+    raise RuntimeError('Only disposable technical data accepted')
+fixture = json.loads((work / 'bergcold-attributes.json').read_text())
+with socket.socket() as s:
+    s.bind(('127.0.0.1', 0))
+    port = s.getsockname()[1]
+address = 'http://127.0.0.1:' + str(port)
+client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+path = '/items/item/technical/id/' + str(fixture['itemid'])
+
+
+def check(ok, message):
+    if not ok:
+        raise AssertionError(message)
+
+
+def request(route, values=None, role=None):
+    data = urllib.parse.urlencode(values).encode() if values is not None else None
+    headers = {'X-Test-Role': role} if role else {}
+    try:
+        with client.open(urllib.request.Request(address + route, data=data, headers=headers), timeout=30) as response:
+            return response.status, response.read().decode()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode()
+
+
+env = dict(os.environ, DEWAWI_TECHNICAL_TEST_SOCKET=sys.argv[2])
+with (work / 'attributes-http.log').open('w') as log:
+    server = subprocess.Popen(['php', '-S', '127.0.0.1:' + str(port), '-t', str(work), str(root / 'tests/security/fixtures/bergcold-attributes-http.php')], env=env, stdout=log, stderr=log)
+    try:
+        for _ in range(100):
+            try:
+                request('/state')
+                break
+            except urllib.error.URLError:
+                time.sleep(.05)
+        before = request('/state')[1]
+        for role in ['guest', 'foreign', 'site']:
+            check(request(path, role=role)[0] == 403, 'Unauthorized sizing entry: ' + role)
+        check(request('/items/item/technical/id/999999')[0] == 403, 'Guessed item access')
+        status, page = request(path)
+        check(status == 200 and 'data-bergcold-sizing' in page and 'inquiry_token' not in page, 'Standalone technical form missing')
+        csrf = re.search('name="csrf" value="([a-f0-9]+)"', page).group(1)
+        values = dict(csrf=csrf, operation='bergcold', required_cooling_kW='35', water_outlet_degC='10', ambient_degC='35')
+        check(request(path, dict(values, csrf='bad'))[0] == 403, 'Sizing CSRF bypass')
+        check(request(path, dict(values, payload_sha256='0' * 64))[0] == 422, 'Client technical identity accepted')
+        check(request(path, dict(values, water_outlet_degC='NaN'))[0] == 422, 'Invalid temperature accepted')
+        status, page = request(path, values)
+        check(status == 200 and page.count('<article class="dw-card"') == 45 and 'Ausgewählte Bedingungen' in page, '45 alternatives not rendered')
+        check('coefficients_C0_to_C9' not in page and 'database-itematr-snapshot.json' not in page, 'Unexpected raw data display')
+        for width in [390, 1280]:
+            script = r'''
+            (async function() {
+              const frame=document.getElementById('workflow'), result=document.getElementById('result');
+              function check(ok,message) { if(!ok) throw Error(message); }
+              const wait = test => new Promise((resolve,reject) => { let n=0; const timer=setInterval(() => { if(test()) { clearInterval(timer); resolve(); } else if(++n>400) { clearInterval(timer); reject(Error('AJAX timeout')); } },50); });
+              try {
+                await new Promise(resolve => { frame.onload=resolve; frame.src='/host'; });
+                let d=frame.contentDocument;
+                d.querySelector('[data-technical-open]').click();
+                await wait(() => frame.contentDocument.querySelector('[data-bergcold-sizing] form'));
+                d=frame.contentDocument; const form=d.querySelector('[data-bergcold-sizing] form');
+                ['required_cooling_kW','water_outlet_degC','ambient_degC'].forEach((name,i) => form.querySelector('[name='+name+']').value=[35,10,35][i]);
+                form.requestSubmit();
+                await wait(() => frame.contentDocument.querySelectorAll('[data-bergcold-sizing] article').length === 45);
+                d=frame.contentDocument;
+                ['42,000','21,000','84,000','Ausgewählte Bedingungen','Keine freigegebene Maschinenleistung'].forEach(text => check(d.body.textContent.includes(text),'Missing '+text));
+                check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth,'Horizontal overflow');
+                check(!d.querySelector('[name=inquiry_token]') && !d.body.textContent.includes('coefficients_C0_to_C9'),'Inquiry required or raw coefficients');
+                check(d.querySelector('[name=water_outlet_degC]').value === '10','Input lost after AJAX');
+                result.textContent='PASS: existing technical UI and item-technical.js, 45 alternatives, selected conditions, exact evidence, no Inquiry, responsive read-only calculation';
+              } catch(e) { result.textContent='FAIL: '+e.message; }
+            })();
+            '''
+            (work / 'attribute-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:850px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + script + '</script>')
+            result = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-attributes-' + str(width))), '--window-size=' + str(width) + ',950', '--virtual-time-budget=30000', '--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=90)
+            marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
+            print(str(width) + 'px: ' + marker)
+            check(result.returncode == 0 and marker.startswith('PASS:'), 'Attribute sizing browser failed')
+        check(request('/state')[1] == before, 'Sizing wrote articles, attributes, technical revisions, Inquiries or quotes')
+        check(not re.search('PHP (Warning|Fatal)', (work / 'attributes-http.log').read_text()), 'PHP errors in sizing path')
+        print('PASS: standalone sizing HTTP auth, tenant/site denial, CSRF, invalid inputs and unchanged application data')
+    except Exception:
+        print((work / 'attributes-http.log').read_text())
+        raise
+    finally:
+        server.terminate()
+        server.wait(timeout=10)

@@ -18,7 +18,7 @@ class Items_Service_BergcoldSelection
 		return (array)$input;
 	}
 
-	public function compare(stdClass $catalog, array $values): array
+	public function compare(stdClass $catalog, array $values, ?callable $evaluate = null): array
 	{
 		$technical = new Items_Service_TechnicalDataset(); $owner = $technical->fileContext(true)['owner'];
 		$catalog = (new Items_Service_Bergcold())->catalog($catalog); $input = self::inputs($values);
@@ -26,7 +26,8 @@ class Items_Service_BergcoldSelection
 		$result = ['method' => 'bergcold', 'eligible' => false, 'inputs' => $input, 'candidates' => [], 'rejected' => [], 'ranking' => self::VERSION];
 		foreach($catalog->machines as $machine) {
 			try {
-				$evaluation = $technical->evaluateBergcold($catalog, $this->request($machine, $input), 'mathematical_reference');
+				$request = $this->request($machine, $input);
+				$evaluation = $evaluate ? $evaluate($catalog, $request) : $technical->evaluateBergcold($catalog, $request, 'mathematical_reference');
 				$candidate = $this->candidate($evaluation, $input);
 				if($candidate === null) $result['rejected'][] = ['sku' => $machine->sku, 'stage_key' => $machine->stage_key, 'reasons' => $evaluation['reasons']];
 				else $result['candidates'][] = $candidate;
