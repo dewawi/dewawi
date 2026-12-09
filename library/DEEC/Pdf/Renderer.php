@@ -10,6 +10,8 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 	protected float $y = 30;
 	private bool $table = false;
 	private array $payload = [];
+	private bool $footerFlow = false;
+	private ?int $htmlStartPage = null;
 	protected $translate;
 
 	public function __construct(string $title = '', array $resourcePaths = [], array $markupPaths = [])
@@ -77,8 +79,7 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		$this->table = false;
 		$sections['offer_end'] = $this->page->getPageID()+1;
 		if (!empty($payload['settings']['showTotals']) || !empty($payload['settings']['showFooter'])) {
-			$sections['terms'] = $this->page->getPageID()+1;
-			$this->totals();
+			$sections['terms'] = $this->totals();
 			$sections['terms_end'] = $this->page->getPageID()+1;
 		}
 		if (!empty($payload['settings']['showOptions'])) $this->options(false, $sections);
@@ -166,11 +167,40 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 			if ($source !== '') $this->localMarkupImage($source);
 		}
 		$this->face($size, $style);
+		$this->htmlStartPage = null;
 		$this->page->enableAutoPageBreak(true);
-		$this->addHTMLCell($html, $x, $this->y, $width);
-		$end = $this->getLastHTMLCellEnd();
-		$this->y = $end['y'];
-		foreach ($this->page->getPages() as $id => $page) $this->page->enableAutoPageBreak(false, $id);
+		try {
+			$this->addHTMLCell($html, $x, $this->y, $width);
+			$end = $this->getLastHTMLCellEnd();
+			$this->setCurrentPage($end['page']);
+			$this->y = $end['y'];
+		} finally {
+			foreach ($this->page->getPages() as $id => $page) $this->page->enableAutoPageBreak(false, $id);
+		}
+	}
+
+	protected function renderHTMLCellFragments(array &$hrc, float &$tpx, float &$tpy, float &$tpw, float &$tph, callable $appendFragment): void
+	{
+		parent::renderHTMLCellFragments($hrc, $tpx, $tpy, $tpw, $tph, function(string $fragment) use ($appendFragment): void {
+			// Font selection alone does not start a TOC section on this page.
+			if ($this->htmlStartPage === null && preg_match('/\b(?:Tj|TJ|Do)\b/', $fragment)) $this->htmlStartPage = $this->page->getPageID()+1;
+			$appendFragment($fragment);
+		});
+	}
+
+	protected function keepHTMLBlockTogether(array &$hrc, int $key, array &$elm, float &$tpx, float &$tpy, float &$tpw, float &$tph, array &$nobrstack, callable $appendFragment): void
+	{
+		if ($this->footerFlow && !$nobrstack && $hrc['tablestack'] === [] && in_array($elm['value'], ['p','h1','h2','h3','h4','h5','h6'], true)
+			&& !isset($elm['style']['break-inside']) && !isset($elm['style']['page-break-inside']) && empty($elm['attribute']['nobr'])) {
+			$height = $this->estimateHTMLNobrHeight($hrc, $key, $tpw > 0 ? $tpw : $hrc['cellctx']['maxwidth']);
+			$line = $this->getHTMLLineAdvance($hrc, $key);
+			if ($elm['value'] !== 'p' || $height <= 6*$line) {
+				// Reserve two following lines for headings; long paragraphs remain splittable.
+				if ($elm['value'] !== 'p') $height += $elm['margin']['T'] + $elm['margin']['B'] + $elm['padding']['T'] + $elm['padding']['B'] + 2*$line;
+				if ($height <= $this->page->getRegion()['RH']) $appendFragment($this->breakHTMLIfHeightDoesNotFit($hrc, $height, $tpx, $tpy, $tpw, $tph, $appendFragment));
+			}
+		}
+		parent::keepHTMLBlockTogether($hrc, $key, $elm, $tpx, $tpy, $tpw, $tph, $nobrstack, $appendFragment);
 	}
 
 	protected function line(float $x1, float $y1, float $x2, float $y2): void
@@ -354,13 +384,14 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		$this->y += $height;
 	}
 
-	private function summary(array $sets): void
+	private function summary(array $sets): ?int
 	{
-		if (count(array_filter(array_keys($sets))) < 2) return;
+		if (count(array_filter(array_keys($sets))) < 2) return null;
 		$this->room(20);
+		$start = $this->page->getPageID()+1;
 		$this->flow($this->label('DOCUMENTS_GROUP_SUMMARY'),15,180,10,'B');
 		foreach ($sets as $id => $set) $this->amount($id === 0 ? $this->label('DOCUMENTS_UNGROUPED') : ($set['title'] ?: $this->label('DOCUMENTS_POSITION_SET')),$set['subtotal']);
-		$this->y += 3;
+		return $start;
 	}
 
 	private function localMarkupImage(string $source): string
@@ -389,23 +420,34 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 	protected function addMarkupImage(string $source): int { return parent::addMarkupImage($this->localMarkupImage($source)); }
 	protected function addMarkupImageResized(string $source, int $width, int $height): int { return parent::addMarkupImageResized($this->localMarkupImage($source),$width,$height); }
 
-	private function footerHeight(string $html): float
+	private function footerHtml(string $html): string
 	{
-		if (trim($html) === '') return 0;
-		$this->face();
-		$dom = $this->getHTMLDOM('<div style="break-inside:avoid">'.$html.'</div>');
-		$context = $this->newHTMLRenderContext($dom);
-		$this->initHTMLCellContext($context,15,30,180,0);
-		try { return $this->estimateHTMLNobrHeight($context,1,180); }
-		finally { $this->clearHTMLCellContext($context); }
+		if (trim($html) === '') return '';
+		$dom = new DOMDocument();
+		$dom->loadHTML('<?xml encoding="utf-8" ?><div>'.$html.'</div>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+		$container = $dom->getElementsByTagName('div')->item(0);
+		$changed = false;
+		while ($node = $container->firstChild) {
+			if ($node instanceof DOMText && trim(str_replace("\xc2\xa0", ' ', $node->textContent)) === '') {
+				$container->removeChild($node); continue;
+			}
+			if (!$node instanceof DOMElement || $node->tagName !== 'p' || $node->hasAttributes()
+				|| trim(str_replace("\xc2\xa0", ' ', $node->textContent)) !== '') break;
+			// Only discard plain leading editor placeholders; retain styled spacers and internal blanks.
+			foreach ($node->getElementsByTagName('*') as $child) if (!in_array($child->tagName, ['br','span'], true) || $child->hasAttributes()) break 2;
+			$container->removeChild($node); $changed = true;
+		}
+		if (!$changed) return $html;
+		return implode('', array_map(fn($node) => $dom->saveHTML($node), iterator_to_array($container->childNodes)));
 	}
 
-	private function totals(): void
+	private function totals(): int
 	{
 		$doc = $this->payload['document'];
 		$sets = $this->payload['positionSets'];
-		if (!empty($this->payload['settings']['showPrices'])) {
-			$this->summary($sets);
+		$start = null;
+		if (!empty($this->payload['settings']['showPrices']) && ($this->payload['settings']['showTotals'] ?? true)) {
+			$start = $this->summary($sets);
 			$values = [[$this->label('DOCUMENTS_SUBTOTAL'),$doc['subtotal'] ?? '']];
 			$groups = $doc['taxgroups'] ?? [];
 			$formattedRate = !$groups;
@@ -423,11 +465,8 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 			}
 			$heights = array_map(fn($row)=>max(6,count($this->layout($row[0],39,9,'B'))*4+2,count($this->layout($row[1],24,9,'B'))*4+2),$values);
 			$needed = array_sum($heights)+4;
-			if (!empty($this->payload['settings']['showFooter'])) {
-				$footerHeight = $this->footerHeight($doc['footer'] ?? ($this->payload['template']['footer'] ?? ''));
-				if ($needed+4+$footerHeight <= 239) $needed += 4+$footerHeight;
-			}
 			$this->room($needed);
+			$start = $start ?? $this->page->getPageID()+1;
 			$this->y += 4;
 			$top = $this->y;
 			$this->line(120,$top,195,$top);
@@ -439,9 +478,18 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 			}
 			$this->line(120,$top,120,$this->y); $this->line(195,$top,195,$this->y);
 			$this->line(120,$this->y,195,$this->y);
-			$this->y += 4;
 		}
-		if (!empty($this->payload['settings']['showFooter'])) $this->html('<div style="break-inside:avoid">'.($doc['footer'] ?? ($this->payload['template']['footer'] ?? '')).'</div>');
+		if (!empty($this->payload['settings']['showFooter'])) {
+			$html = $this->footerHtml($doc['footer'] ?? ($this->payload['template']['footer'] ?? ''));
+			if ($html !== '') {
+				$this->y += 4;
+				$this->footerFlow = true;
+				try { $this->html($html); }
+				finally { $this->footerFlow = false; }
+				$start = $start ?? $this->htmlStartPage;
+			}
+		}
+		return $start ?? $this->page->getPageID()+1;
 	}
 
 	private function positionImage($position): ?string
