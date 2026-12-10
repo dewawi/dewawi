@@ -51,6 +51,6 @@ $after = $attributes->compare($input);
 $check(count($after['candidates']) === 45 && array_sum(array_column($after['candidates'], 'compressor_count')) === 129 && Items_Service_BergcoldSelection::encode($result) === $historical, 'Active revision changed history or current comparison');
 foreach($after['candidates'] as $candidate) $check($candidate['attribute_snapshot']['compressor']['archive']['revision'] === 4 && !$candidate['eligible'], 'New exact active identity missing or draft approved');
 $check($batch->preview()['rows'][0]['preview']['status'] === 'active', 'Already enriched batch proposed new revision');
-file_put_contents($work.'/bergcold-envelope-batch.json', json_encode(['itemid' => $firstId, 'ownerid' => 500, 'userid' => 50, 'documents' => $documents]));
+file_put_contents($work.'/bergcold-envelope-batch.json', json_encode(['itemid' => $firstId, 'ownerid' => 500, 'userid' => 50]));
 echo "PASS: controlled 26-article batch, 45 machines / 129 instances, read-only preview, separate activation, partial failure, safe retry, scope, stale CSV and historical evidence\n";
 require __DIR__.'/envelope-public-db.php';

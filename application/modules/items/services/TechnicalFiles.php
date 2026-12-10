@@ -170,12 +170,6 @@ class Items_Service_TechnicalFiles
 		$parent = $this->readArchive($ref, $c, $publication, $depth + 1);
 		foreach(['source_filename','source_sha256','dataset_type'] as $field) if($parent->$field !== $data->$field) throw new RuntimeException('DANFOSS_ENVELOPE_SOURCE_CHANGED');
 		if(!hash_equals($d->polynomial_sha256, $this->polynomialDigest($parent->datasets)) || Items_Service_TechnicalJson::encode($this->applyEnvelopeChanges($parent, $d->changes, $data->revision)) !== Items_Service_TechnicalJson::encode($data->datasets)) throw new RuntimeException('DANFOSS_ENVELOPE_POLYNOMIAL_CHANGED');
-		$seen = [];
-		foreach($d->changes as $change) {
-			$source = (new Items_Service_TechnicalSchema())->source($change->source);
-			if(!isset($seen[$source->sha256])) (new Items_Service_DanfossEnvelope())->document($source->filename, $source->sha256, $publication);
-			$seen[$source->sha256] = true;
-		}
 		$data->derivation = $d;
 	}
 
@@ -198,7 +192,6 @@ class Items_Service_TechnicalFiles
 				if($set !== 'standard' || $e->getMessage() !== 'DANFOSS_ENVELOPE_SUPERHEAT_UNPROVEN') throw $e;
 				$details[] = ['dataset_key' => $record->dataset_key, 'condition_set' => $record->data->condition_set, 'changed' => false, 'warnings' => [$e->getMessage()]]; continue;
 			}
-			$mapper->document($match['source']->filename);
 			$probe = $this->copy($record); $probe->data->operating_envelope = $match['envelope']; $probe = (new Items_Service_TechnicalSchema())->dataset($probe);
 			if($record->data->operating_envelope !== null && Items_Service_TechnicalJson::encode($record->data->operating_envelope) !== Items_Service_TechnicalJson::encode($probe->data->operating_envelope)) throw new DomainException('DANFOSS_ENVELOPE_EXISTING_CONFLICT');
 			$known = array_map(fn($source) => Items_Service_TechnicalJson::encode($source), $record->sources ?? []);

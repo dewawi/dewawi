@@ -14,7 +14,7 @@ foreach($catalog->machines as $machine) {
 	$entries[] = (object)['sku' => $machine->sku, 'manufacturersku' => $machine->manufacturersku, 'stage_key' => $machine->stage_key, 'itemid' => $id, 'output_fields' => Shops_Service_BergcoldPublication::REQUIRED_FIELDS];
 }
 $manifest = bergcoldPublicManifest($catalog, $site, $entries); $manifest->format_version = 2; $manifest->rights->source_sha256s = $prepared['required_source_sha256s'];
-foreach(Shops_Service_BergcoldPublication::TEMPERATURE_RANGES as $field => [$min, $max]) $manifest->input_ranges->$field = (object)['min' => (string)$min, 'max' => (string)$max];
+foreach(Shops_Service_BergcoldPublication::DEFAULT_TEMPERATURE_RANGES as $field => [$min, $max]) $manifest->input_ranges->$field = (object)['min' => (string)$min, 'max' => (string)$max];
 $manifestPath = $path.'/500-'.$site.'-'.hash('sha256', $manifest->publication_key).'.json';
 $write = fn($data) => file_put_contents($manifestPath, Items_Service_TechnicalJson::encode($data), LOCK_EX);
 $form = bergcoldSelectionForm($catalog); $form['_settings']['selection']['publication_key'] = $manifest->publication_key;
@@ -48,14 +48,12 @@ foreach($mapper->definitions()->sources as $document) {
 	$bad = clone $manifest; $bad->rights = clone $manifest->rights; $bad->rights->source_sha256s = array_values(array_diff($bad->rights->source_sha256s, [$document->sha256])); $write($bad);
 	$reject(fn() => $adapter->compare($settings, $input), 'Missing OEM PDF public-use rights accepted');
 } $write($manifest);
-$bad = clone $manifest; $bad->input_ranges = clone $manifest->input_ranges; $bad->input_ranges->water_outlet_degC = (object)['min' => '-10', 'max' => '30']; $write($bad);
-$reject(fn() => $adapter->compare($settings, $input), 'V2 contract exceeds customer temperature ceiling'); $write($manifest);
-$pdf = $documents.'/'.$mapper->definitions()->sources->hcj->filename; $pdfBytes = file_get_contents($pdf);
-try {
-	$reject(fn() => $service->withPublishedBergcold($settings, $input, function($publication, $input, $evaluate) use ($pdf) {
-		$evaluate($publication->assignments()[0]); file_put_contents($pdf, 'changed after verification'); return [];
-	}), 'Manufacturer PDF changed during public calculation');
-} finally { file_put_contents($pdf, $pdfBytes); }
+$bad = clone $manifest; $bad->input_ranges = clone $manifest->input_ranges; $bad->input_ranges->water_outlet_degC = (object)['min' => '-20', 'max' => '35']; $write($bad);
+$check(count($adapter->compare($settings, $input)['candidates']) === 3, 'Operator-defined wider temperature range rejected'); $write($manifest);
+foreach([['min' => '30','max' => '10'], ['min' => '-273.15','max' => '10'], ['min' => 'NaN','max' => '10']] as $invalidRange) {
+ $bad = clone $manifest; $bad->input_ranges = clone $manifest->input_ranges; $bad->input_ranges->water_outlet_degC = (object)$invalidRange; $write($bad);
+ $reject(fn() => $adapter->compare($settings, $input), 'Invalid configured range accepted');
+} $write($manifest);
 $bad = clone $manifest; $bad->revision = 2; $write($bad); $check($adapter->compare($settings, $input, $values['bergcold_choice'])['invalid'], 'Stale publication token');
 $bad->status = 'revoked'; $write($bad); $reject(fn() => $adapter->submit($formRow, $values, $values, bin2hex(random_bytes(16))), 'Revoked derived publication accepted');
 $check(!$adapter->submit($formRow, $values, $values, $token)['inserted'] && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$saved['id']]) === $evidenceBytes, 'Historical inquiry replay changed'); $write($manifest);
@@ -67,7 +65,8 @@ $manifestB = bergcoldPublicManifest($catalog, $siteB, [$other]); $manifestB->for
 $pathB = $path.'/500-'.$siteB.'-'.hash('sha256', $manifestB->publication_key).'.json'; file_put_contents($pathB, Items_Service_TechnicalJson::encode($manifestB));
 $db->insert('shopinquiryform', ['clientid' => 500, 'shopid' => $siteB, 'title' => 'Second envelope form', 'fields' => json_encode($form)]); $formB = (int)$db->lastInsertId();
 $first = $public['candidates'][0];
-file_put_contents($work.'/bergcold-envelope-public.json', json_encode(['siteA' => $site, 'siteB' => $siteB, 'formid' => (int)$formRow['id'], 'formB' => $formB, 'publication_dir' => $path, 'catalog_dir' => $path, 'documents' => $documents, 'paths' => [$site => $manifestPath, $siteB => $pathB], 'required_kW' => '100', 'capacity_kW' => $first['cooling_capacity_kW'], 'expected_sku' => $first['machine']['sku'], 'other_sku' => $other->sku, 'capacities' => [number_format($first['cooling_capacity_kW'], 3, ',', '.')], 'cop' => number_format($first['compressor_cop'], 3, ',', '.'), 'changed_load' => '101']));
+file_put_contents($work.'/bergcold-envelope-public.json', json_encode(['siteA' => $site, 'siteB' => $siteB, 'formid' => (int)$formRow['id'], 'formB' => $formB, 'publication_dir' => $path, 'catalog_dir' => $path, 'paths' => [$site => $manifestPath, $siteB => $pathB], 'required_kW' => '100', 'capacity_kW' => $first['cooling_capacity_kW'], 'expected_sku' => $first['machine']['sku'], 'other_sku' => $other->sku, 'capacities' => [number_format($first['cooling_capacity_kW'], 3, ',', '.')], 'cop' => number_format($first['compressor_cop'], 3, ',', '.'), 'changed_load' => '101']));
 echo 'PASS: derived public v2, A/B/C/D points, 45 machines / 129 instances, stale revision snapshot, independent PDF rights, exact inquiry evidence; A took '.round($elapsed, 3)."s\n";
 technicalContext(50, 500);
+require __DIR__.'/publication-admin-db.php';
 putenv($catalogBefore === false ? 'DEWAWI_BERGCOLD_CATALOG_DIR' : 'DEWAWI_BERGCOLD_CATALOG_DIR='.$catalogBefore); putenv($publicationBefore === false ? 'DEWAWI_BERGCOLD_PUBLICATION_DIR' : 'DEWAWI_BERGCOLD_PUBLICATION_DIR='.$publicationBefore);

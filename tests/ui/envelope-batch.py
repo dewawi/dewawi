@@ -18,7 +18,7 @@ work = Path(sys.argv[1]).resolve()
 if not str(work).startswith('/tmp/dewawi-technical-test-') or sys.argv[2] != str(work / 'mysql.sock'):
     raise RuntimeError('Only disposable technical data accepted')
 fixture = json.loads((work / 'bergcold-envelope-batch.json').read_text())
-env = dict(os.environ, DEWAWI_TECHNICAL_TEST_SOCKET=sys.argv[2], DEWAWI_BERGCOLD_ATTRIBUTE_TEST_FIXTURE='bergcold-envelope-batch.json', DEWAWI_DANFOSS_ENVELOPE_DIR=fixture['documents'])
+env = dict(os.environ, DEWAWI_TECHNICAL_TEST_SOCKET=sys.argv[2], DEWAWI_BERGCOLD_ATTRIBUTE_TEST_FIXTURE='bergcold-envelope-batch.json')
 with socket.socket() as listener:
     listener.bind(('127.0.0.1', 0))
     port = listener.getsockname()[1]

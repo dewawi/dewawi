@@ -1,0 +1,169 @@
+<?php
+
+// Website administration writes the existing publication contracts, never a second catalog store.
+class Admin_Service_BergcoldPublication
+{
+	private function context(int $siteId, bool $technical = false): array
+	{
+		$access = new Shops_Service_ShippingConfiguration(); $access->requireAdmin();
+		if(Zend_Registry::isRegistered('SiteContext')) throw new DomainException('Forbidden', 403);
+		$user = Zend_Registry::get('User');
+		$account = (new Users_Model_DbTable_User())->getActiveUserById((int)$user['id']);
+		if(!$account || empty($account['admin']) || (int)(Zend_Auth::getInstance()->getIdentity()->id ?? 0) !== (int)$account['id']) throw new DomainException('Forbidden', 403);
+		$site = (new Admin_Model_DbTable_Shop())->getById($siteId);
+		if(!$site) throw new DomainException('Not found', 404);
+		if($technical && (new Items_Service_TechnicalDataset())->fileContext(true)['owner'] !== (int)$site['clientid']) throw new DomainException('Forbidden', 403);
+		return ['site' => $site, 'owner' => (int)$site['clientid'], 'actor' => (int)$account['id']];
+	}
+
+	private function form(array $c, int $id): array
+	{
+		$row = Zend_Db_Table::getDefaultAdapter()->fetchRow('SELECT * FROM shopinquiryform WHERE id = ? AND clientid = ? AND shopid = ? AND deleted = 0', [$id, $c['owner'], $c['site']['id']]);
+		if(!$row) throw new DomainException('ADMIN_BERGCOLD_FORM');
+		$config = Shops_Model_FormConfig::decode($row['fields']); $steps = Shops_Model_FormConfig::normalize($config);
+		$selection = $config['_settings']['selection'] ?? [];
+		if(($selection['method'] ?? '') !== 'bergcold') throw new DomainException('ADMIN_BERGCOLD_FORM');
+		Shops_Model_FormConfig::bergcoldSettings($steps, $selection); return $row;
+	}
+
+	private function manifestPath(array $c, string $key): string
+	{
+		(new Items_Service_TechnicalSchema())->fields((object)['key' => $key], ['key' => 'key']);
+		return Shops_Service_BergcoldPublication::directory('DEWAWI_BERGCOLD_PUBLICATION_DIR').'/'.$c['owner'].'-'.$c['site']['id'].'-'.hash('sha256', $key).'.json';
+	}
+
+	public function options(int $siteId, ?int $formId = null): array
+	{
+		$c = $this->context($siteId); $db = Zend_Db_Table::getDefaultAdapter(); $forms = [];
+		foreach($db->fetchAll('SELECT id, title FROM shopinquiryform WHERE clientid = ? AND shopid = ? AND deleted = 0 ORDER BY id', [$c['owner'], $siteId]) as $row) {
+			try { $this->form($c, (int)$row['id']); $forms[] = $row; } catch(InvalidArgumentException|DomainException $e) { continue; }
+		}
+		$machines = $db->fetchAll("SELECT i.id, i.sku, i.title, i.shopcatid FROM item i JOIN category g ON g.id = i.shopcatid AND g.clientid = i.clientid AND g.shopid = i.shopid AND g.activated = 1 AND g.deleted = 0 AND g.type = 'shop' WHERE i.clientid = ? AND i.shopid = ? AND i.deleted = 0 AND i.shopenabled = 1 ORDER BY i.sku LIMIT 1001", [$c['owner'], $siteId]);
+		$formId = $formId ?? (int)($forms[0]['id'] ?? 0);
+		$values = ['formid' => $formId, 'machines' => [], 'fields' => [], 'ranges' => (object)[], 'rights_reference' => '', 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time()+30*86400)];
+		foreach(Shops_Service_BergcoldPublication::DEFAULT_TEMPERATURE_RANGES + ['required_cooling_kW' => [0.1,1000]] as $field => [$min,$max]) $values['ranges']->$field = (object)['min' => $min, 'max' => $max];
+		if($formId) {
+			$form = $this->form($c, $formId); $config = Shops_Model_FormConfig::decode($form['fields']); $selection = $config['_settings']['selection'];
+			foreach(Shops_Model_FormConfig::normalize($config) as $definitions) foreach($definitions as $field) if($field['name'] === $selection['capacity_field']) {
+				foreach(['min','max'] as $bound) if(isset($field['attribs'][$bound])) $values['ranges']->required_cooling_kW->$bound = $field['attribs'][$bound];
+			}
+			if(!empty($selection['publication_key'])) try {
+				$path = $this->manifestPath($c, $selection['publication_key']);
+				if(!is_link($path) && is_file($path) && filesize($path) <= 1048576) {
+					$h = fopen($path, 'r');
+					try {
+						if(!flock($h, LOCK_SH | LOCK_NB)) throw new DomainException('ADMIN_BERGCOLD_BUSY');
+						$data = json_decode(stream_get_contents($h), false, 32, JSON_THROW_ON_ERROR);
+						if((int)$data->ownerid === $c['owner'] && (int)$data->siteid === $siteId && $data->publication_key === $selection['publication_key']) {
+							$values = ['formid' => $formId, 'machines' => array_map(fn($m) => (int)$m->itemid, $data->machines), 'fields' => $data->machines[0]->output_fields ?? [], 'ranges' => $data->input_ranges, 'rights_reference' => $data->rights->reference, 'expires_at' => $data->expires_at];
+						}
+					} finally { flock($h, LOCK_UN); fclose($h); }
+				}
+			} catch(DomainException|JsonException $e) { if($e->getMessage() === 'ADMIN_BERGCOLD_BUSY') throw $e; }
+		}
+		return $c + ['values' => $values, 'forms' => $forms, 'machines' => $machines, 'categories' => $db->fetchAll("SELECT id, title FROM category WHERE clientid = ? AND shopid = ? AND type = 'shop' AND activated = 1 AND deleted = 0 ORDER BY title", [$c['owner'], $siteId])];
+	}
+
+	public function preview(int $siteId, array $input): array
+	{
+		$c = $this->context($siteId, true); $db = Zend_Db_Table::getDefaultAdapter();
+		if(array_diff(array_keys($input), ['formid','machines','categories','fields','ranges','rights_reference','expires_at'])) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
+		$form = $this->form($c, (int)($input['formid'] ?? 0));
+		if(empty($c['site']['activated']) || empty($c['site']['catalogenabled']) || empty($c['site']['inquiryenabled'])) throw new DomainException('ADMIN_BERGCOLD_SITE');
+		$ids = $this->ids($input['machines'] ?? []); $categories = $this->ids($input['categories'] ?? []);
+		$options = $this->options($siteId); $allowed = array_column($options['machines'], null, 'id');
+		if(array_diff($ids, array_keys($allowed)) || array_diff($categories, array_column($options['categories'], 'id'))) throw new DomainException('ADMIN_BERGCOLD_MACHINES_ERROR');
+		foreach($allowed as $id => $item) if(in_array((int)$item['shopcatid'], $categories, true)) $ids[] = (int)$id;
+		$ids = array_values(array_unique($ids)); sort($ids, SORT_NUMERIC);
+		if(!$ids || count($ids) > 100) throw new DomainException('ADMIN_BERGCOLD_MACHINES_ERROR');
+		$fields = (new Items_Service_TechnicalSchema())->fields((object)['fields' => $input['fields'] ?? []], ['fields' => 'list:text'])->fields; $permitted = array_merge(Shops_Service_BergcoldPublication::REQUIRED_FIELDS, Shops_Service_BergcoldPublication::OPTIONAL_FIELDS);
+		if(!is_array($fields) || array_diff($fields, $permitted) || count($fields) !== count(array_unique($fields))) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
+		$fields = array_values(array_unique(array_merge(Shops_Service_BergcoldPublication::REQUIRED_FIELDS, $fields)));
+		$rangeInput = json_decode(json_encode($input['ranges'] ?? [], JSON_THROW_ON_ERROR));
+		if(!$rangeInput instanceof stdClass) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
+		$ranges = Shops_Service_BergcoldPublication::ranges($rangeInput);
+		$schema = new Items_Service_TechnicalSchema(); $rights = $schema->fields((object)['reference' => $input['rights_reference'] ?? null], ['reference' => 'text'])->reference;
+		$expiry = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s\Z', (string)($input['expires_at'] ?? ''), new DateTimeZone('UTC'));
+		if(!$expiry || $expiry->format('Y-m-d\TH:i:s\Z') !== $input['expires_at'] || $expiry->getTimestamp() <= time()) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
+		$skus = array_map(fn($id) => $allowed[$id]['sku'], $ids);
+		$prepared = (new Items_Service_BergcoldAttributes())->preparePublication($skus); $catalog = $prepared['catalog'];
+		if(count($catalog->machines) !== count($ids) || $prepared['rejected']) throw new DomainException('ADMIN_BERGCOLD_TECHNICAL');
+		$key = 'website:'.$siteId.':form:'.$form['id'].':bergcold'; $path = $this->manifestPath($c, $key);
+		if(is_link($path)) throw new DomainException('ADMIN_BERGCOLD_STORAGE');
+		$previous = is_file($path) && filesize($path) > 0 ? hash_file('sha256', $path) : null;
+		$normalized = ['formid' => (int)$form['id'], 'machines' => $ids, 'categories' => [], 'fields' => $fields, 'ranges' => $ranges, 'rights_reference' => $rights, 'expires_at' => $input['expires_at']];
+		$binding = ['owner' => $c['owner'], 'actor' => $c['actor'], 'siteid' => $siteId, 'site' => array_intersect_key($c['site'], array_flip(['activated','catalogenabled','inquiryenabled'])), 'form_sha256' => hash('sha256', $form['fields']), 'input' => $normalized, 'prepared' => $prepared, 'previous' => $previous];
+		return ['binding' => $binding, 'sha256' => Items_Service_BergcoldSelection::digest($binding)];
+	}
+
+	private function ids($values): array
+	{
+		if(!is_array($values) || count($values) > 1000) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
+		$out = []; foreach($values as $value) { $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]); if(!$id) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT'); $out[] = $id; }
+		return array_values(array_unique($out));
+	}
+
+	private function write($handle, string $bytes): void
+	{
+		rewind($handle);
+		if(fwrite($handle, $bytes) !== strlen($bytes) || !ftruncate($handle, strlen($bytes)) || !fflush($handle)) throw new RuntimeException('ADMIN_BERGCOLD_STORAGE');
+		clearstatcache();
+	}
+
+	public function publish(int $siteId, array $plan, bool $authorized): void
+	{
+		$c = $this->context($siteId, true); $b = $plan['binding'] ?? [];
+		if(!$authorized || ($b['actor'] ?? null) !== $c['actor'] || ($b['siteid'] ?? null) !== $siteId || !hash_equals($plan['sha256'] ?? '', Items_Service_BergcoldSelection::digest($b))) throw new DomainException('ADMIN_BERGCOLD_PREVIEW_ERROR');
+		$db = Zend_Db_Table::getDefaultAdapter(); $lock = Items_Service_CsvImport::lockName($db, $c['owner']);
+		if((int)$db->fetchOne('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) throw new DomainException('ADMIN_BERGCOLD_BUSY');
+		try { (new Items_Service_TechnicalDataset())->withFileRevision(function() use ($siteId, $plan, $b, $c, $db) {
+			$fresh = $this->preview($siteId, $b['input']);
+			if(!hash_equals($plan['sha256'], $fresh['sha256'])) throw new DomainException('ADMIN_BERGCOLD_PREVIEW_ERROR');
+			$prepared = $b['prepared']; $catalog = clone $prepared['catalog'];
+			$catalog->catalog_key = 'website:'.$siteId.':'.substr($plan['sha256'], 0, 32); $prepared['catalog'] = $catalog;
+			$directory = Shops_Service_BergcoldPublication::directory('DEWAWI_BERGCOLD_CATALOG_DIR'); $catalogPath = $directory.'/'.$c['owner'].'-'.hash('sha256', $catalog->catalog_key).'-r1.json';
+			$bytes = Items_Service_BergcoldSelection::encode($prepared);
+			if(is_link($catalogPath) || strlen($bytes) > 2097152) throw new DomainException('ADMIN_BERGCOLD_STORAGE');
+			if(!is_file($catalogPath)) {
+				if(!is_writable($directory)) throw new DomainException('ADMIN_BERGCOLD_STORAGE');
+				$stage = tempnam($directory, '.bergcold-'); if(!$stage) throw new RuntimeException('ADMIN_BERGCOLD_STORAGE');
+				try {
+					$h = fopen($stage, 'w'); try { $this->write($h, $bytes); } finally { fclose($h); }
+					chmod($stage, 0640); if(!rename($stage, $catalogPath)) throw new RuntimeException('ADMIN_BERGCOLD_STORAGE');
+				} finally { if(is_file($stage)) unlink($stage); }
+			}
+			elseif(!hash_equals(hash('sha256', $bytes), hash_file('sha256', $catalogPath))) throw new DomainException('ADMIN_BERGCOLD_STORAGE');
+			$form = $this->form($c, $b['input']['formid']); $config = Shops_Model_FormConfig::decode($form['fields']); $key = 'website:'.$siteId.':form:'.$form['id'].':bergcold';
+			$manifest = (object)['format' => 'dewawi-bergcold-publication', 'format_version' => 2, 'publication_key' => $key, 'revision' => 1, 'ownerid' => $c['owner'], 'siteid' => $siteId, 'status' => 'published', 'usage' => 'preliminary_compressor_estimate', 'valid_from' => gmdate('Y-m-d\TH:i:s\Z'), 'expires_at' => $b['input']['expires_at'], 'catalog' => (object)['catalog_key' => $catalog->catalog_key, 'revision' => 1, 'sha256' => hash('sha256', Items_Service_TechnicalJson::encode((new Items_Service_Bergcold())->catalog($catalog)))], 'rights' => (object)['reference' => $b['input']['rights_reference'], 'verified_by' => 'user:'.$c['actor'], 'verified_at' => gmdate('Y-m-d\TH:i:s\Z'), 'source_sha256s' => $prepared['required_source_sha256s']], 'input_ranges' => $b['input']['ranges'], 'machines' => []];
+			foreach($catalog->machines as $m) $manifest->machines[] = (object)['sku' => $m->sku, 'manufacturersku' => $m->manufacturersku, 'stage_key' => $m->stage_key, 'itemid' => (int)$prepared['snapshots']->{$m->sku}['machine']['id'], 'output_fields' => $b['input']['fields']];
+			$path = $this->manifestPath($c, $key); if(!is_writable(dirname($path))) throw new DomainException('ADMIN_BERGCOLD_STORAGE'); $h = fopen($path, 'c+'); if(!$h) throw new RuntimeException('ADMIN_BERGCOLD_STORAGE');
+			try {
+				if(!flock($h, LOCK_EX | LOCK_NB)) throw new DomainException('ADMIN_BERGCOLD_BUSY');
+				$old = stream_get_contents($h);
+				if(($old === '' ? null : hash('sha256', $old)) !== $b['previous']) throw new DomainException('ADMIN_BERGCOLD_PREVIEW_ERROR');
+				if($old !== '') $manifest->revision = (int)json_decode($old)->revision + 1;
+				$config['_settings']['selection'] = array_replace($config['_settings']['selection'], ['publication_key' => $key, 'catalog_key' => $catalog->catalog_key, 'catalog_revision' => 1, 'catalog_sha256' => $manifest->catalog->sha256]);
+				$db->beginTransaction();
+				try {
+					$current = $db->fetchOne('SELECT fields FROM shopinquiryform WHERE id = ? AND clientid = ? AND shopid = ? AND deleted = 0 FOR UPDATE', [$form['id'], $c['owner'], $siteId]);
+					if($current !== $form['fields']) throw new DomainException('ADMIN_BERGCOLD_PREVIEW_ERROR');
+					$db->update('shopinquiryform', ['fields' => json_encode($config, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)], ['id = ?' => $form['id'], 'clientid = ?' => $c['owner'], 'shopid = ?' => $siteId]);
+					$this->write($h, Items_Service_TechnicalJson::encode($manifest)); $db->commit();
+				} catch(Throwable $e) { if($db->getConnection()->inTransaction()) $db->rollBack(); $this->write($h, $old); throw $e; }
+			} finally { flock($h, LOCK_UN); fclose($h); }
+		}); } finally { $db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]); }
+	}
+
+	public function revoke(int $siteId, int $formId): void
+	{
+		$c = $this->context($siteId); $form = $this->form($c, $formId); $key = Shops_Model_FormConfig::decode($form['fields'])['_settings']['selection']['publication_key'] ?? '';
+		$path = $this->manifestPath($c, $key); if(is_link($path) || !is_file($path)) throw new DomainException('ADMIN_BERGCOLD_PREVIEW_ERROR');
+		$h = fopen($path, 'r+'); if(!$h) throw new RuntimeException('ADMIN_BERGCOLD_STORAGE');
+		try {
+			if(!flock($h, LOCK_EX | LOCK_NB)) throw new DomainException('ADMIN_BERGCOLD_BUSY');
+			$data = Items_Service_TechnicalJson::decode(stream_get_contents($h, 1048577));
+			if((int)$data->ownerid !== $c['owner'] || (int)$data->siteid !== $siteId || $data->publication_key !== $key) throw new DomainException('ADMIN_BERGCOLD_PREVIEW_ERROR');
+			$data->status = 'revoked'; $data->revision = (int)$data->revision + 1; $this->write($h, Items_Service_TechnicalJson::encode($data));
+		} finally { flock($h, LOCK_UN); fclose($h); }
+	}
+}

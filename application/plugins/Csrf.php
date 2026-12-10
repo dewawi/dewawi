@@ -3,7 +3,7 @@
 class Application_Plugin_Csrf extends Zend_Controller_Plugin_Abstract
 {
 	public const READ_ACTIONS = ['index', 'edit', 'view', 'search', 'select', 'get', 'export', 'import', 'password', 'validate',
-		'history', 'map', 'mapdata', 'geocodingstatus', 'suggest', 'download', 'file', 'technical', 'shipping', 'toolbar',
+		'bergcold', 'history', 'map', 'mapdata', 'geocodingstatus', 'suggest', 'download', 'file', 'technical', 'shipping', 'toolbar',
 		'recipients', 'errors', 'reminders', 'contacts', 'preview', 'correction', 'correctionpdf', 'correctionexport',
 		'xrechnung', 'reconstructed', 'reviewdownload', 'error', 'forbidden', 'session', 'request'];
 	public const ADD_FORMS = ['calendar/index', 'contacts/download', 'contacts/downloadset', 'items/ledger', 'items/inventory'];

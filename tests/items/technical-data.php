@@ -378,5 +378,4 @@ require __DIR__.'/technical-files-db.php';
 require __DIR__.'/bergcold-selection-db.php';
 require __DIR__.'/bergcold-public-db.php';
 require __DIR__.'/bergcold-attributes-db.php';
-if(getenv('DEWAWI_DANFOSS_ENVELOPE_DIR')) require __DIR__.'/technical-envelope-db.php';
-else echo "SKIP: 26-article envelope integration requires the two identified OEM PDFs\n";
+require __DIR__.'/technical-envelope-db.php';

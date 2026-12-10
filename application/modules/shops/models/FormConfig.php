@@ -79,7 +79,8 @@ class Shops_Model_FormConfig
 		}
 		$itemField = $selection['item_field'] ?? '';
 		if(!is_string($itemField) || !isset($fields[$itemField]) || $fields[$itemField]['type'] !== 'hidden' || array_search($locations[$itemField], $order, true) <= array_search($step, $order, true) || isset($fields[$itemField]['depends_on']) || !empty($fields[$itemField]['required']) || !empty($fields[$itemField]['default']) || !empty($fields[$itemField]['value'])) throw new InvalidArgumentException('Invalid BERGCOLD identity field');
-		(new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['catalog_key'] ?? null, 'revision' => $selection['catalog_revision'] ?? null, 'hash' => $selection['catalog_sha256'] ?? null], ['key' => 'key', 'revision' => 'int', 'hash' => 'hash']);
+		// Unpublished forms need only field mappings; administration generates publication bindings.
+		if(array_intersect_key($selection, array_flip(['catalog_key','catalog_revision','catalog_sha256','publication_key']))) (new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['catalog_key'] ?? null, 'revision' => $selection['catalog_revision'] ?? null, 'hash' => $selection['catalog_sha256'] ?? null], ['key' => 'key', 'revision' => 'int', 'hash' => 'hash']);
 		if(isset($selection['publication_key'])) (new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['publication_key']], ['key' => 'key']);
 		return $selection + ['automatic_quote' => false];
 	}

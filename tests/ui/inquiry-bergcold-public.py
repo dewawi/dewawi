@@ -22,8 +22,6 @@ fixture_name = 'bergcold-envelope-public.json' if 'envelopes' in sys.argv[3:] el
 fixture = json.loads((work / fixture_name).read_text())
 router = root / 'tests/security/fixtures/bergcold-public-http.php'
 env = dict(os.environ, DEWAWI_BERGCOLD_PUBLIC_TEST_FIXTURE=fixture_name, DEWAWI_TECHNICAL_TEST_SOCKET=sys.argv[2], DEWAWI_BERGCOLD_PUBLICATION_DIR=fixture['publication_dir'], DEWAWI_BERGCOLD_CATALOG_DIR=fixture['catalog_dir'])
-if 'documents' in fixture:
-    env['DEWAWI_DANFOSS_ENVELOPE_DIR'] = fixture['documents']
 
 
 def check(value, message):

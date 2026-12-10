@@ -4,11 +4,7 @@
 	require_once $root.'/vendor/autoload.php'; require_once __DIR__.'/fixtures/danfoss.php';
 	$count = 0; $check = function($ok, $message) use (&$count) { $count++; if(!$ok) throw new RuntimeException($message); };
 	$reject = function($call, $message) use ($check) { try { $call(); } catch(RuntimeException|InvalidArgumentException|DomainException $e) { $check(true, $message); return; } throw new RuntimeException('Expected rejection: '.$message); };
-	$documentDirectory = getenv('DEWAWI_DANFOSS_ENVELOPE_DIR'); $mapper = new Items_Service_DanfossEnvelope();
-	if(!$documentDirectory) throw new RuntimeException('Supply the two identified OEM PDFs through DEWAWI_DANFOSS_ENVELOPE_DIR');
-	$documents = $work.'/envelope-documents'; mkdir($documents);
-	foreach($mapper->definitions()->sources as $source) { $file = $mapper->document($source->filename); copy($file['path'], $documents.'/'.$source->filename); }
-	putenv('DEWAWI_DANFOSS_ENVELOPE_DIR='.$documents);
+	putenv('DEWAWI_DANFOSS_ENVELOPE_DIR'); $mapper = new Items_Service_DanfossEnvelope();
 	$db->insert('client', ['id' => 500, 'company' => 'Synthetic envelope owner']); $db->insert('user', ['id' => 50, 'clientid' => 500, 'password' => '', 'activated' => 1]);
 	$rights = json_encode(['item' => ['view','edit'], 'technicaldataset' => ['view','import','review']]);
 	$db->insert('permission', ['userid' => 50, 'clientid' => 500, 'items' => $rights]); technicalContext(50, 500);
@@ -50,8 +46,7 @@
 	$dir = BASE_PATH.'/files/items/'.(new DEEC_Directory())->getUrl($id, 500);
 	$bytes = file_get_contents($dir.'/technical/r1/data.json'); chmod($dir.'/technical/r1/data.json', 0644); file_put_contents($dir.'/technical/r1/data.json', 'tampered');
 	$reject(fn() => $files->read($ref), 'Derived revision ignored changed parent'); file_put_contents($dir.'/technical/r1/data.json', $bytes); chmod($dir.'/technical/r1/data.json', 0444);
-	$source = $mapper->definitions()->sources->hcj; $pdf = $documents.'/'.$source->filename; $pdfBytes = file_get_contents($pdf); file_put_contents($pdf, 'tampered');
-	$reject(fn() => $files->read($ref), 'Missing/tampered PDF accepted'); $check($files->read($base)->revision === 1, 'Historical r1 depends on later PDF evidence'); file_put_contents($pdf, $pdfBytes);
+	$check($files->read($ref)->revision === 2 && $files->read($base)->revision === 1, 'Historical derived revision requires PDFs');
 	$db->update('item', ['manufacturersku' => 'WRONG'], ['id = ?' => $id]); $reject(fn() => $files->read($ref), 'Model mismatch'); $db->update('item', ['manufacturersku' => $model], ['id = ?' => $id]);
 	$db->update('permission', ['items' => json_encode(['item' => ['view','edit'], 'technicaldataset' => ['view']])], ['userid = ?' => 50]);
 	$reject(fn() => $files->envelopePreview($ref), 'Missing import permission'); $db->update('permission', ['items' => $rights], ['userid = ?' => 50]);

@@ -6,7 +6,8 @@
 		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>"><input type="hidden" name="operation" value="envelope_preview">
 		<button type="submit" class="dw-btn"><?= $label('PREVIEW'); ?></button>
 	</form>
-	<?php if(!$state) { echo '</details>'; return; } $plan = $state['plan']; ?>
+	<?php if(!$state) { echo '</details>'; return; } $plan = $state['plan']; $warnings = []; foreach($plan['rows'] as $row) foreach($row['preview']['details'] ?? [] as $detail) foreach($detail['warnings'] as $warning) $warnings[$warning][$row['itemid']] = true; ?>
+	<?php foreach($warnings as $warning => $articles): ?><p><?= $this->escape($this->translate($warning)).' ('.count($articles).')'; ?></p><?php endforeach; ?>
 	<p><?= count($plan['rows']).' · '.$label('VALIDITY'); ?></p>
 	<?php foreach(['create','activate'] as $phase): if(!isset($state[$phase])) continue; $result = $state[$phase]; ?>
 	<p role="status"><?= $label(strtoupper($phase)).': '.(int)$result['completed'].' '.$label('COMPLETED').' · '.(int)$result['failed'].' '.$label('FAILED').' · '.(int)$result['pending'].' '.$label('NOT_ACTIVE'); ?></p>
@@ -15,16 +16,15 @@
 		<thead><tr><th>SKU / <?= $label('MODEL'); ?></th><th><?= $label('REVISIONS'); ?></th><th><?= $label('CHANGES'); ?></th><th><?= $label('STATUS'); ?></th></tr></thead>
 		<tbody><?php foreach($plan['rows'] as $row): $preview = $row['preview'] ?? null; $result = $state['activate']['rows'][$row['itemid']] ?? $state['create']['rows'][$row['itemid']] ?? null; ?>
 		<tr><td><?= $this->escape($row['sku'].' / '.$row['model']); ?></td><td><?= (int)$row['base']->revision; ?> → <?= $preview ? (int)$preview['binding']['revision'] : '–'; ?></td><td>
-			<?php if($preview): ?>
+			<?php if($preview): ?><details><summary><?= $label('DETAILS'); ?></summary>
 			<p><?= $label('UNCHANGED'); ?> · <code><?= $this->escape($preview['binding']['derivation']->polynomial_sha256); ?></code></p>
 			<?php foreach($preview['details'] as $detail): ?><p><?= $this->escape($detail['condition_set']); ?>: <?= $detail['changed'] ? 'operating_envelope, sources' : $label('NO_POLYGON_CHANGE'); ?>
 			<?php if(isset($detail['source'])): ?><br><?= $this->escape($detail['source']->filename.' · '.$detail['source']->locator); ?><br><code><?= $this->escape($detail['source']->sha256); ?></code><?php endif; ?></p>
-			<?php foreach($detail['warnings'] as $warning): ?><p><?= $this->escape($this->translate($warning)); ?></p><?php endforeach; ?>
-			<?php endforeach; endif; ?>
+			<?php endforeach; ?></details><?php endif; ?>
 		</td><td><?= $this->escape($this->translate($row['error'] ?? $result['error'] ?? 'ITEMS_ENVELOPE_STATUS_'.strtoupper($result['status'] ?? $preview['status'] ?? 'blocked'))); ?></td></tr>
 		<?php endforeach; ?></tbody>
 	</table></div>
-	<?php foreach($plan['rejected_machines'] as $rejected): ?><p role="alert"><?= $this->escape($rejected['sku'].': '.implode(', ', $rejected['reasons'])); ?></p><?php endforeach; ?>
+	<?php foreach($plan['rejected_machines'] as $rejected): ?><p role="alert"><?= $this->escape($rejected['sku'].': '.implode(', ', array_map(fn($reason) => $this->translate($reason), $rejected['reasons']))); ?></p><?php endforeach; ?>
 	<?php foreach(['create','activate'] as $phase): if($phase === 'activate' && !isset($state['create'])) continue; ?>
 	<form method="post" action="<?= $this->escape($this->url); ?>" data-technical-form data-autosave="false">
 		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>"><input type="hidden" name="operation" value="envelope_<?= $phase; ?>">

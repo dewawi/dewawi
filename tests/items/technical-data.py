@@ -33,6 +33,7 @@ try:
     if '--envelope-revisions-only' in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket, 'envelopes'], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/envelope-batch.py'), str(work), socket], cwd=root, check=True)
+        subprocess.run(['python3', str(root / 'tests/ui/bergcold-admin.py'), str(work), socket], cwd=root, check=True)
         sys.exit(0)
     if '--bergcold-attributes-only' in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-attributes.py'), str(work), socket], cwd=root, check=True)
@@ -59,6 +60,8 @@ try:
     if (work / 'bergcold-envelope-public.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket, 'envelopes'], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/envelope-batch.py'), str(work), socket], cwd=root, check=True)
+    if (work / 'bergcold-admin.json').exists():
+        subprocess.run(['python3', str(root / 'tests/ui/bergcold-admin.py'), str(work), socket], cwd=root, check=True)
 finally:
     if server is not None:
         server.terminate()

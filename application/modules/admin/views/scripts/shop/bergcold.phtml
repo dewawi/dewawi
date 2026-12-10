@@ -1,0 +1,48 @@
+<?php $t = fn($key) => $this->escape($this->translate('ADMIN_BERGCOLD_'.$key)); $options = $this->options; $plan = $this->preview; $values = $plan['binding']['input'] ?? ($this->input ?: ($options['values'] ?? [])); $ranges = json_decode(json_encode($values['ranges'] ?? [])); ?>
+<section style="max-width:70rem;margin:auto;padding:1rem;overflow-wrap:anywhere" data-bergcold-admin>
+	<h1>BERGCOLD<?= $options ? ' · '.$this->escape($options['site']['title']) : ''; ?></h1>
+	<?php if($this->error): ?><p role="alert"><?= $this->escape($this->translate($this->error)); ?></p><?php endif; ?>
+	<?php if($this->notice): ?><p role="status"><?= $this->escape($this->translate($this->notice)); ?></p><?php endif; ?>
+	<?php if(!$options) return; ?>
+	<p><?= $t('NOTICE'); ?></p>
+	<?php if(!$options['forms']): ?><p><?= $t('FORM'); ?></p><?php return; endif; ?>
+	<?php if($plan): $b = $plan['binding']; ?>
+	<section data-publication-preview>
+		<h2><?= $t('PREVIEW'); ?></h2>
+		<p><?= $t('PRELIMINARY'); ?></p>
+		<ul><?php foreach($b['prepared']['catalog']->machines as $machine): ?><li><?= $this->escape($machine->sku); ?></li><?php endforeach; ?></ul>
+		<p><?= $t('FIELDS'); ?>: <?= $this->escape(implode(', ', $b['input']['fields'])); ?></p>
+		<ul><?php foreach($b['input']['ranges'] as $field => $range): ?><li><?= $t(strtoupper($field)); ?>: <?= $this->escape($range->min.' … '.$range->max); ?></li><?php endforeach; ?></ul>
+		<p><?= $t('RIGHTS'); ?>: <?= $this->escape($b['input']['rights_reference']); ?></p>
+		<details><summary><?= $t('SOURCES'); ?></summary><ul><?php foreach($b['prepared']['required_source_sha256s'] as $hash): ?><li><code><?= $this->escape($hash); ?></code></li><?php endforeach; ?></ul></details>
+		<form method="post">
+			<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>"><input type="hidden" name="operation" value="publish"><input type="hidden" name="sha256" value="<?= $this->escape($plan['sha256']); ?>">
+			<label><input type="checkbox" name="authorized" value="1" required> <?= $t('AUTHORIZE'); ?></label>
+			<p><button type="submit"><?= $t('PUBLISH'); ?></button></p>
+		</form>
+	</section>
+	<?php endif; ?>
+	<form method="get"><label><?= $t('FORM_LABEL'); ?> <select name="formid"><?php foreach($options['forms'] as $form): ?><option value="<?= (int)$form['id']; ?>" <?= (int)$values['formid'] === (int)$form['id'] ? 'selected' : ''; ?>><?= $this->escape($form['title']); ?></option><?php endforeach; ?></select></label> <button type="submit"><?= $t('LOAD'); ?></button></form>
+	<form method="post" data-publication-settings>
+		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>"><input type="hidden" name="operation" value="preview">
+		<p><label><?= $t('FORM_LABEL'); ?> <select name="formid" required><?php foreach($options['forms'] as $form): ?><option value="<?= (int)$form['id']; ?>" <?= (int)$values['formid'] === (int)$form['id'] ? 'selected' : ''; ?>><?= $this->escape($form['title']); ?></option><?php endforeach; ?></select></label></p>
+		<fieldset><legend><?= $t('MACHINES'); ?></legend>
+		<?php foreach($options['categories'] as $category): ?><p><label><input type="checkbox" name="categories[]" value="<?= (int)$category['id']; ?>"> <?= $t('CATEGORY'); ?>: <?= $this->escape($category['title']); ?></label></p><?php endforeach; ?>
+		<?php foreach($options['machines'] as $item): ?><p><label><input type="checkbox" name="machines[]" value="<?= (int)$item['id']; ?>" <?= in_array((int)$item['id'], array_map('intval', $values['machines']), true) ? 'checked' : ''; ?>> <?= $this->escape($item['sku'].' · '.$item['title']); ?></label></p><?php endforeach; ?>
+		</fieldset>
+		<fieldset><legend><?= $t('RANGES'); ?></legend>
+		<?php foreach(Shops_Service_BergcoldPublication::DEFAULT_TEMPERATURE_RANGES + ['required_cooling_kW' => [0.1,1000]] as $field => [$min,$max]): ?>
+		<p><?= $t(strtoupper($field)); ?> <label><?= $t('MIN'); ?> <input type="number" step="any" name="ranges[<?= $field; ?>][min]" value="<?= $this->escape($ranges->$field->min ?? $min); ?>" required style="max-width:8rem"></label> <label><?= $t('MAX'); ?> <input type="number" step="any" name="ranges[<?= $field; ?>][max]" value="<?= $this->escape($ranges->$field->max ?? $max); ?>" required style="max-width:8rem"></label></p>
+		<?php endforeach; ?></fieldset>
+		<fieldset><legend><?= $t('FIELDS'); ?></legend><p><?= $t('REQUIRED_FIELDS'); ?></p>
+		<?php foreach(Shops_Service_BergcoldPublication::OPTIONAL_FIELDS as $field): ?><p><label><input type="checkbox" name="fields[]" value="<?= $field; ?>" <?= in_array($field, $values['fields'], true) ? 'checked' : ''; ?>> <?= $t(strtoupper($field)); ?></label></p><?php endforeach; ?></fieldset>
+		<p><label><?= $t('RIGHTS'); ?> <input type="text" name="rights_reference" value="<?= $this->escape($values['rights_reference']); ?>" maxlength="500" required></label></p>
+		<p><label><?= $t('EXPIRY'); ?> <input type="text" name="expires_at" value="<?= $this->escape($values['expires_at']); ?>" required></label></p>
+		<button type="submit"><?= $t('PREVIEW'); ?></button>
+	</form>
+	<form method="post" style="margin-top:2rem">
+		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>"><input type="hidden" name="operation" value="revoke">
+		<label><?= $t('FORM_LABEL'); ?> <select name="formid"><?php foreach($options['forms'] as $form): ?><option value="<?= (int)$form['id']; ?>" <?= (int)$values['formid'] === (int)$form['id'] ? 'selected' : ''; ?>><?= $this->escape($form['title']); ?></option><?php endforeach; ?></select></label>
+		<button type="submit"><?= $t('REVOKE'); ?></button>
+	</form>
+</section>

@@ -13,10 +13,9 @@ final class Shops_Service_BergcoldPublication
 	private bool $active = true;
 	private array $snapshots = [];
 	private array $attributeEvidence = [];
-	private array $documents = [];
 	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
 	public const OPTIONAL_FIELDS = ['description', 'circuit_count', 'price'];
-	public const TEMPERATURE_RANGES = ['water_outlet_degC' => [-10, 25], 'ambient_degC' => [-20, 45]];
+	public const DEFAULT_TEMPERATURE_RANGES = ['water_outlet_degC' => [-10, 25], 'ambient_degC' => [-20, 45]];
 
 	private function __construct(stdClass $data, stdClass $catalog, string $path, string $hash)
 	{
@@ -53,14 +52,7 @@ final class Shops_Service_BergcoldPublication
 			foreach(['catalog_key' => 'catalog_key', 'catalog_revision' => 'revision', 'catalog_sha256' => 'sha256'] as $field => $property) if((string)($reference[$field] ?? '') !== (string)$data->catalog->$property) throw new DomainException('Publication catalog mismatch');
 			$data->rights = $schema->fields($data->rights, ['reference' => 'text', 'verified_by' => 'text', 'verified_at' => 'text', 'source_sha256s' => 'list:hash']);
 			if(!$data->rights->source_sha256s || self::timestamp($data->rights->verified_at) > time()) throw new DomainException('Publication rights unavailable');
-			$data->input_ranges = $schema->fields($data->input_ranges, ['water_outlet_degC' => 'object', 'ambient_degC' => 'object', 'required_cooling_kW' => 'object']);
-			$limits = ['water_outlet_degC' => [-100, 200], 'ambient_degC' => [-100, 200], 'required_cooling_kW' => [0.001, 100000]];
-			if($data->format_version === 2) $limits = array_replace($limits, self::TEMPERATURE_RANGES);
-			foreach($limits as $field => [$min, $max]) {
-				$range = $schema->fields($data->input_ranges->$field, ['min' => 'number', 'max' => 'number']);
-				if((float)$range->min < $min || (float)$range->max > $max || (float)$range->min >= (float)$range->max) throw new DomainException('Publication range unavailable');
-				$data->input_ranges->$field = $range;
-			}
+			$data->input_ranges = self::ranges($data->input_ranges);
 			$seen = [];
 			foreach($data->machines as &$machine) {
 				$machine = $schema->fields($machine, ['sku' => 'text', 'manufacturersku' => 'text', 'stage_key' => 'key', 'itemid' => 'int', 'output_fields' => 'list:text']);
@@ -92,7 +84,7 @@ final class Shops_Service_BergcoldPublication
 		}
 	}
 
-	private static function directory(string $name): string
+	public static function directory(string $name): string
 	{
 		$directory = getenv($name); $root = realpath(dirname(__DIR__, 4));
 		if(!is_string($directory) || realpath($directory) !== rtrim($directory, '/') || $directory === $root || str_starts_with($directory, $root.'/')) throw new DomainException('Publication unavailable');
@@ -151,6 +143,17 @@ final class Shops_Service_BergcoldPublication
 		return $this->identity() + ['status' => $this->data->status, 'usage' => $this->data->usage, 'valid_from' => $this->data->valid_from, 'expires_at' => $this->data->expires_at, 'rights' => $this->data->rights, 'input_ranges' => $this->data->input_ranges, 'machine' => $entry];
 	}
 
+	public static function ranges(stdClass $value): stdClass
+	{
+		$schema = new Items_Service_TechnicalSchema();
+		$value = $schema->fields($value, ['water_outlet_degC' => 'object', 'ambient_degC' => 'object', 'required_cooling_kW' => 'object']);
+		foreach($value as $field => &$range) {
+			$range = $schema->fields($range, ['min' => 'number', 'max' => 'number']);
+			if(!is_finite((float)$range->min) || !is_finite((float)$range->max) || (float)$range->min >= (float)$range->max || ($field === 'required_cooling_kW' ? (float)$range->min <= 0 : (float)$range->min <= -273.15)) throw new InvalidArgumentException('Publication range unavailable');
+		}
+		unset($range); return $value;
+	}
+
 	public function inputs(array $values): array
 	{
 		$this->assertCurrent(); $input = Items_Service_BergcoldSelection::inputs($values, true);
@@ -158,10 +161,10 @@ final class Shops_Service_BergcoldPublication
 		return $input;
 	}
 
-	public function temperatureRanges(): array
+	public function formRanges(): array
 	{
 		$this->assertCurrent();
-		return $this->data->format_version === 2 ? array_intersect_key((array)$this->data->input_ranges, self::TEMPERATURE_RANGES) : [];
+		return $this->data->format_version === 2 ? (array)$this->data->input_ranges : [];
 	}
 
 	public function assignments(): array
@@ -216,24 +219,10 @@ final class Shops_Service_BergcoldPublication
 		return ['owner' => $this->data->ownerid, 'item' => $item, 'path' => $path];
 	}
 
-	public function fileBudget(string $path, int $bytes, bool $document = false): void
+	public function fileBudget(string $path, int $bytes): void
 	{
 		$this->assertCurrent(); $this->files[$path] = $bytes;
-		if($bytes > ($document ? 8388608 : 2097152) || array_sum($this->files) > 16777216) throw new DomainException('Public technical file budget exceeded');
-	}
-
-	public function verifyDocument(string $path, string $hash, int $bytes): void
-	{
-		$this->fileBudget($path, $bytes, true);
-		if(isset($this->documents[$path]) && $this->documents[$path] !== $hash) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
-		if(!isset($this->documents[$path]) && !hash_equals($hash, hash_file('sha256', $path))) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
-		$this->documents[$path] = $hash;
-	}
-
-	public function verifyDocuments(): void
-	{
-		foreach($this->documents as $path => $hash) if(is_link($path) || !is_file($path) || !hash_equals($hash, hash_file('sha256', $path))) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
-		$this->assertCurrent();
+		if($bytes > 2097152 || array_sum($this->files) > 16777216) throw new DomainException('Public technical file budget exceeded');
 	}
 
 	public function step(): void

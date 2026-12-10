@@ -30,11 +30,17 @@ class Items_Service_BergcoldAttributes
 	}
 
 	// Preparation does not grant publication rights.
-	public function preparePublication(): array
+	public function preparePublication(?array $machineSkus = null): array
 	{
 		$technical = new Items_Service_TechnicalDataset();
-		return $technical->withBergcoldCatalog(function($owner) use ($technical) {
+		return $technical->withBergcoldCatalog(function($owner) use ($technical, $machineSkus) {
 			$built = $this->build($owner, $technical);
+			if($machineSkus !== null) {
+				$built['catalog']->machines = array_values(array_filter($built['catalog']->machines, fn($m) => in_array($m->sku, $machineSkus, true)));
+				$built['snapshots'] = array_intersect_key($built['snapshots'], array_flip($machineSkus));
+				$built['rejected'] = array_values(array_filter($built['rejected'], fn($r) => in_array($r['sku'], $machineSkus, true)));
+				$built['catalog']->source->sha256 = $this->snapshotHash((object)$built['snapshots']);
+			}
 			$sources = [$built['catalog']->source->sha256]; $records = [];
 			foreach($built['snapshots'] as $sku => $snapshot) {
 				$ref = $snapshot['compressor']['polynomial']; $key = $ref['dataset_key'].'@'.$ref['revision'];

@@ -683,7 +683,6 @@ class Items_Service_TechnicalDataset
 					};
 					$result = $consume($publication, $input, $evaluate);
 					$publication->verifyAttributes();
-					$publication->verifyDocuments();
 					$publication->assertCurrent();
 					return $result;
 				} finally { $this->publication = null; $this->bergcoldSnapshots = []; }
