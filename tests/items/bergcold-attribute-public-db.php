@@ -28,6 +28,7 @@
 	}
 	require_once __DIR__.'/fixtures/bergcold-public.php'; require_once __DIR__.'/fixtures/bergcold-selection.php';
 	$manifest = bergcoldPublicManifest($catalog, $site, $entries); $manifest->format_version = 2; $manifest->rights->source_sha256s = $prepared['required_source_sha256s'];
+	foreach(Shops_Service_BergcoldPublication::TEMPERATURE_RANGES as $field => [$min, $max]) $manifest->input_ranges->$field = (object)['min' => (string)$min, 'max' => (string)$max];
 	$manifestPath = $path.'/400-'.$site.'-'.hash('sha256', $manifest->publication_key).'.json';
 	$write = fn($data) => file_put_contents($manifestPath, Items_Service_TechnicalJson::encode($data), LOCK_EX); $write($manifest);
 	$form = bergcoldSelectionForm($catalog); $form['_settings']['selection']['publication_key'] = $manifest->publication_key; $settings = $form['_settings']['selection'];
@@ -91,6 +92,7 @@
 	$db->insert('category', ['clientid' => 400, 'shopid' => $siteB, 'type' => 'shop', 'activated' => 1, 'title' => 'Other synthetic site']); $categoryB = (int)$db->lastInsertId();
 	$db->update('item', ['shopid' => $siteB, 'shopcatid' => $categoryB], ['id = ?' => $secondEntry->itemid]);
 	$manifestB = bergcoldPublicManifest($catalog, $siteB, [$secondEntry]); $manifestB->format_version = 2; $manifestB->rights->source_sha256s = $prepared['required_source_sha256s'];
+	$manifestB->input_ranges = $manifest->input_ranges;
 	$pathB = $path.'/400-'.$siteB.'-'.hash('sha256', $manifestB->publication_key).'.json'; file_put_contents($pathB, Items_Service_TechnicalJson::encode($manifestB));
 	$db->insert('shopinquiryform', ['clientid' => 400, 'shopid' => $siteB, 'title' => 'Second synthetic form', 'fields' => json_encode($form)]); $formB = (int)$db->lastInsertId();
 	file_put_contents($work.'/bergcold-attribute-public.json', json_encode(['siteA' => $site, 'siteB' => $siteB, 'formid' => (int)$formRow['id'], 'formB' => $formB, 'publication_dir' => $path, 'catalog_dir' => $path, 'paths' => [$site => $manifestPath, $siteB => $pathB], 'required_kW' => '100', 'capacity_kW' => 108, 'expected_sku' => $skus[0], 'other_sku' => $secondEntry->sku, 'capacities' => ['108,000'], 'cop' => '3,857', 'changed_load' => '101']));

@@ -9,7 +9,7 @@ $reject = function($work, $message) use ($check) { try { $work(); } catch(Domain
 $adapter = new Items_Service_DanfossEnvelope(); $core = new Items_Service_CompressorPolynomial(); $models = [];
 $point = fn($te, $tc) => (object)['Te_degC' => (string)$te, 'Tc_degC' => (string)$tc, 'temperature_unit' => 'degC'];
 foreach($adapter->definitions()->groups as $key => $group) foreach($group->models as $model) {
-	$r = technicalPolynomial(); $r->manufacturer_name = 'Danfoss'; $r->data->model = $model; $r->data->refrigerant = 'R454B'; $r->data->conditions->superheat_K = '8'; $before = Items_Service_TechnicalJson::encode($r);
+	$r = technicalPolynomial(); $r->manufacturer_name = 'Danfoss'; $r->data->model = $model; $r->data->refrigerant = 'R454B'; $r->data->conditions->superheat_K = '8'; $r->data->electrical->execution_code = '4'; $before = Items_Service_TechnicalJson::encode($r);
 	$result = $adapter->match($r); $models[] = $model; $envelope = $result['envelope'];
 	$check($result['group'] === $key && $before === Items_Service_TechnicalJson::encode($r), 'Model assignment mutated polynomial');
 	$check(str_contains($envelope->source_locator, $adapter->definitions()->sources->{$group->source}->document) && $result['source']->sha256 === $adapter->definitions()->sources->{$group->source}->sha256, 'Exact OEM evidence missing');
@@ -23,12 +23,13 @@ foreach($adapter->definitions()->groups as $key => $group) foreach($group->model
 		$reject(fn() => $adapter->match($bad), 'Unproven operating conditions');
 	}
 	$bad = unserialize(serialize($r)); $bad->data->refrigerant = 'R410A'; $reject(fn() => $adapter->match($bad), 'Wrong refrigerant');
+	$bad = unserialize(serialize($r)); $bad->data->electrical->execution_code = '3'; $reject(fn() => $adapter->match($bad), 'Conflicting electrical execution');
 }
 $check(count($models) === 26 && count(array_unique($models)) === 26, 'Incomplete or ambiguous 26-model mapping');
 foreach(['HRH029U1', 'HRH038U1', 'HLH068T1', 'DSH090-3', 'DSH090-4-extra', 'HRH051U4'] as $model) {
 	$r = technicalPolynomial(); $r->manufacturer_name = 'Danfoss'; $r->data->refrigerant = 'R454B'; $r->data->model = $model;
 	$reject(fn() => $adapter->match($r), 'Unlisted execution accepted');
 }
-$r = technicalPolynomial(); $r->manufacturer_name = 'Danfoss'; $r->data->refrigerant = 'R454B'; $r->data->model = 'HRH029U4'; $r->data->conditions->superheat_K = '11.1';
+$r = technicalPolynomial(); $r->manufacturer_name = 'Danfoss'; $r->data->refrigerant = 'R454B'; $r->data->model = 'HRH029U4'; $r->data->conditions->superheat_K = '11.1'; $r->data->electrical->execution_code = null;
 $reject(fn() => $adapter->match($r), 'SH11 graphic extrapolated to SH11.1');
 echo "PASS: $checks conservative OEM envelope mapping, geometry, boundary and condition checks across 26 models / 6 source groups\n";

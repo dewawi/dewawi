@@ -28,7 +28,7 @@ class Shops_Service_InquirySelection
 			$result['item_field'] = $mapping['item_field']; $result['invalid'] = false;
 			$result['reasons'] = ['bergcold_publication_required', 'technical_review_required', 'commercial_review_required'];
 			try {
-				$result['inputs'] = Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $values[$mapping['water_field']] ?? null, 'ambient_degC' => $values[$mapping['ambient_field']] ?? null, 'required_cooling_kW' => $values[$mapping['capacity_field']] ?? null]);
+				$result['inputs'] = Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $values[$mapping['water_field']] ?? null, 'ambient_degC' => $values[$mapping['ambient_field']] ?? null, 'required_cooling_kW' => $values[$mapping['capacity_field']] ?? null], isset($mapping['publication_key']));
 			} catch(InvalidArgumentException $e) { $result['invalid'] = true; $result['reasons'][] = 'bergcold_inputs_invalid'; }
 			$choice = $values[$mapping['item_field']] ?? '';
 			if(!$result['invalid'] && isset($mapping['publication_key'])) {

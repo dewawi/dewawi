@@ -478,6 +478,17 @@ class Shops_InquiryController extends Shops_Controller_Action
 	{
 		$config = $this->formConfig;
 		$selection = $this->inquirySettings()['selection'] ?? [];
+		if(($selection['method'] ?? '') === 'bergcold' && isset($selection['publication_key'])) {
+			try {
+				$ranges = Shops_Service_BergcoldPublication::with($selection, fn($publication) => $publication->temperatureRanges());
+				foreach($config as &$definitions) foreach($definitions as &$definition) {
+					foreach(['water_outlet_degC' => 'water_field', 'ambient_degC' => 'ambient_field'] as $field => $mapping) if($definition['name'] === $selection[$mapping] && isset($ranges[$field])) {
+						$definition['attribs']['min'] = $ranges[$field]->min; $definition['attribs']['max'] = $ranges[$field]->max;
+					}
+				}
+				unset($definitions, $definition);
+			} catch(DomainException|RuntimeException|InvalidArgumentException $e) { error_log('BERGCOLD form ranges unavailable: '.$e->getMessage()); }
+		}
 		if(($selection['method'] ?? '') === 'variant_config') {
 			$values = array_merge([], ...array_values((array)($this->formDataSession->formData ?? [])));
 			$config = (new Shops_Service_InquirySelection())->variantFormConfig($config, $selection, $values);

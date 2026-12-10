@@ -6,6 +6,7 @@ $number = static fn($value): string => number_format((float)$value, 3, ',', '.')
 <section class="inquiry-bergcold">
 	<h3><?= $label('TITLE'); ?></h3>
 	<p><?= $label('PRELIMINARY'); ?></p>
+	<p><?= $label('TEMPERATURES'); ?></p>
 	<?php if(!$selection['candidates']): ?><p role="status"><?= $label('UNAVAILABLE'); ?></p><?php endif; ?>
 	<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem">
 	<?php foreach($selection['candidates'] as $candidate): ?>

@@ -60,6 +60,8 @@ Der Scan ist auf 100 erkannte Maschinen beschränkt, pro Maschine auf 256 Attrib
 
 ## Öffentliche Veröffentlichung bleibt getrennt
 
+Für die kontrollierte Ergänzung fehlender Herstellerpolygone kann derselbe Resolver die eindeutigen Verdichterartikel aus allen validierten Opt-in-Zuordnungen ermitteln (`revisionCandidates()`). Die gemeinsame Vorschau und getrennten bestätigten Erstellungs-/Aktivierungsschritte sind in [danfoss-operating-envelopes.md](danfoss-operating-envelopes.md) dokumentiert. Attribute bleiben die einzige editierbare Bestückungsquelle; der Stapel führt keinen Attributimport und keine automatische Veröffentlichung aus.
+
 `Shops_Service_Bergcold` verlangt weiterhin eine ausdrückliche Website-Publikation. Der private technische Dialog kann aus denselben validierten Attributen einen privaten Publikationssnapshot erzeugen (`preparePublication()`); dieser Download aktiviert oder veröffentlicht nichts. Neue öffentliche Verträge der Version 2 binden diesen generierten Snapshot und sperren neue Berechnungen bei geänderten Attributen oder aktiven Revisionen. Separate Website-, Artikel-, Quellenrechts- und Widerrufsprüfungen bleiben verpflichtend; siehe [bergcold-publication.md](bergcold-publication.md). Manuell doppelt gepflegte Verdichterzuordnungen sind für neue Attributpublikationen nicht erforderlich. Bestehende FORM_CALC-, Katalog-, Varianten-, Angebots- und PDF-Workflows bleiben unverändert.
 
 ## Lokale Prüfung und verbleibende Daten

@@ -16,6 +16,7 @@ final class Shops_Service_BergcoldPublication
 	private array $documents = [];
 	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
 	public const OPTIONAL_FIELDS = ['description', 'circuit_count', 'price'];
+	public const TEMPERATURE_RANGES = ['water_outlet_degC' => [-10, 25], 'ambient_degC' => [-20, 45]];
 
 	private function __construct(stdClass $data, stdClass $catalog, string $path, string $hash)
 	{
@@ -53,7 +54,9 @@ final class Shops_Service_BergcoldPublication
 			$data->rights = $schema->fields($data->rights, ['reference' => 'text', 'verified_by' => 'text', 'verified_at' => 'text', 'source_sha256s' => 'list:hash']);
 			if(!$data->rights->source_sha256s || self::timestamp($data->rights->verified_at) > time()) throw new DomainException('Publication rights unavailable');
 			$data->input_ranges = $schema->fields($data->input_ranges, ['water_outlet_degC' => 'object', 'ambient_degC' => 'object', 'required_cooling_kW' => 'object']);
-			foreach(['water_outlet_degC' => [-100, 200], 'ambient_degC' => [-100, 200], 'required_cooling_kW' => [0.001, 100000]] as $field => [$min, $max]) {
+			$limits = ['water_outlet_degC' => [-100, 200], 'ambient_degC' => [-100, 200], 'required_cooling_kW' => [0.001, 100000]];
+			if($data->format_version === 2) $limits = array_replace($limits, self::TEMPERATURE_RANGES);
+			foreach($limits as $field => [$min, $max]) {
 				$range = $schema->fields($data->input_ranges->$field, ['min' => 'number', 'max' => 'number']);
 				if((float)$range->min < $min || (float)$range->max > $max || (float)$range->min >= (float)$range->max) throw new DomainException('Publication range unavailable');
 				$data->input_ranges->$field = $range;
@@ -150,9 +153,15 @@ final class Shops_Service_BergcoldPublication
 
 	public function inputs(array $values): array
 	{
-		$this->assertCurrent(); $input = Items_Service_BergcoldSelection::inputs($values);
+		$this->assertCurrent(); $input = Items_Service_BergcoldSelection::inputs($values, true);
 		foreach($input as $field => $value) if(Items_Service_TechnicalJson::compareDecimal($value, $this->data->input_ranges->$field->min) < 0 || Items_Service_TechnicalJson::compareDecimal($value, $this->data->input_ranges->$field->max) > 0) throw new InvalidArgumentException('Public BERGCOLD input outside range');
 		return $input;
+	}
+
+	public function temperatureRanges(): array
+	{
+		$this->assertCurrent();
+		return $this->data->format_version === 2 ? array_intersect_key((array)$this->data->input_ranges, self::TEMPERATURE_RANGES) : [];
 	}
 
 	public function assignments(): array

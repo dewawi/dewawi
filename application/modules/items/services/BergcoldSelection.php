@@ -5,7 +5,7 @@ class Items_Service_BergcoldSelection
 	public const VERSION = 'bergcold_comparison_absolute_deviation_v1';
 	public const MAX_EVIDENCE_BYTES = 65536;
 
-	public static function inputs(array $values): array
+	public static function inputs(array $values, bool $allowUnusablePoint = false): array
 	{
 		foreach($values as &$value) {
 			if(!is_string($value) && !is_int($value)) throw new InvalidArgumentException('Invalid BERGCOLD input');
@@ -14,7 +14,8 @@ class Items_Service_BergcoldSelection
 		unset($value);
 		$input = (new Items_Service_TechnicalSchema())->fields((object)$values, ['water_outlet_degC' => 'number', 'ambient_degC' => 'number', 'required_cooling_kW' => 'positive']);
 		$core = new Items_Service_Bergcold();
-		$core->point($core->input((object)['machine_sku' => 'validation', 'stage_key' => 'validation', 'operating_mode' => 'cooling', 'water_outlet_degC' => $input->water_outlet_degC, 'ambient_degC' => $input->ambient_degC]));
+		$request = $core->input((object)['machine_sku' => 'validation', 'stage_key' => 'validation', 'operating_mode' => 'cooling', 'water_outlet_degC' => $input->water_outlet_degC, 'ambient_degC' => $input->ambient_degC]);
+		if(!$allowUnusablePoint) $core->point($request);
 		return (array)$input;
 	}
 

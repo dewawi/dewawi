@@ -425,6 +425,7 @@ return array(
 	'SHOPS_ORDER_NO_ACTOR' => 'No ERP user recorded',
 	'SHOPS_ORDER_NO_HISTORY' => 'No status history stored.',
 	'SHOPS_BERGCOLD_REVIEW' => 'BERGCOLD: Preliminary compressor estimates do not constitute a released machine rating. Every selection and quotation requires technical and commercial review.',
+	'SHOPS_BERGCOLD_TEMPERATURES' => 'Enter the medium outlet and ambient air temperatures. The preliminary comparison assumes: evaporation = medium outlet − 5 K, condensation = ambient air + 15 K. Without a supported operating point there is no automatic recommendation; a manual inquiry remains available. Frost protection and system controls require separate engineering review.',
 	'SHOPS_BERGCOLD_SELECTION_INVALID' => 'The selection is invalid, stale or no longer published. Review the requirements and choose again, or submit an inquiry without a model selection for manual review.',
 	'SHOPS_BERGCOLD_TITLE' => 'Preliminary BERGCOLD model comparison',
 	'SHOPS_BERGCOLD_PRELIMINARY' => 'Compressor contributions use fixed 5 K water and 15 K air approaches. No released total-machine rating or automatic quotation. At most three models with sufficient estimated compressor capacity are recommended. Usable machine capacity is not guaranteed.',

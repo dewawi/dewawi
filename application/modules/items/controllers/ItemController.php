@@ -131,11 +131,17 @@ class Items_ItemController extends DEEC_Controller_Action
 		$request = $this->getRequest(); $service = new Items_Service_TechnicalFiles();
 		$this->view->technical = null; $this->view->technicalPreview = null; $this->view->technicalError = null;
 		$this->view->bergcoldComparison = null; $this->view->bergcoldInputs = [];
+		$this->view->envelopeBatch = null;
 		try {
 			if(!in_array($request->getMethod(), ['GET', 'POST'], true)) throw new DomainException('Method not allowed', 405);
 			$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 			if(!$id) throw new InvalidArgumentException('Invalid article');
 			$this->view->technical = $service->view($id);
+			$batchSession = new Zend_Session_Namespace('ArticleTechnical');
+			if($this->view->technical['canWrite']) {
+				$context = (new Items_Service_TechnicalDataset())->fileContext(true); $saved = $batchSession->envelopeBatch;
+				if(is_array($saved) && ($saved['plan']['ownerid'] ?? null) === $context['owner'] && ($saved['plan']['actorid'] ?? null) === $context['actor']) $this->view->envelopeBatch = $saved;
+			}
 			if($request->isPost()) {
 				$post = (array)$request->getPost();
 				if(!is_string($post['csrf'] ?? null) || !hash_equals(Items_Service_TechnicalFiles::csrf(), $post['csrf'])) throw new DomainException('Invalid CSRF token', 403);
@@ -152,6 +158,20 @@ class Items_ItemController extends DEEC_Controller_Action
 					$this->_helper->viewRenderer->setNoRender(true);
 					$this->getResponse()->setHeader('Content-Type', 'application/json; charset=utf-8', true)->setHeader('Content-Disposition', 'attachment; filename="bergcold-attribute-catalog.json"', true)->setBody(Items_Service_BergcoldSelection::encode($snapshot));
 					return;
+				} elseif(in_array($action, ['envelope_preview','envelope_create','envelope_activate'], true)) {
+					if(!$this->view->technical['canWrite']) throw new DomainException('Technical access denied', 403);
+					if(array_diff(array_keys($post), ['csrf','operation','plan_sha256','confirmed'])) throw new InvalidArgumentException('Invalid batch fields');
+					$batch = new Items_Service_DanfossEnvelopeBatch();
+					if($action === 'envelope_preview') $batchSession->envelopeBatch = ['plan' => $batch->preview()];
+					else {
+						if(($post['confirmed'] ?? null) !== '1') throw new InvalidArgumentException('Batch confirmation required');
+						$state = $this->view->envelopeBatch;
+						if(!$state || !is_string($post['plan_sha256'] ?? null) || !hash_equals($state['plan']['sha256'], $post['plan_sha256'])) throw new DomainException('DANFOSS_ENVELOPE_PLAN_CHANGED');
+						$operation = $action === 'envelope_create' ? 'create' : 'activate';
+						$state[$operation] = $batch->execute($state['plan'], $operation, $state['create']['rows'] ?? []);
+						$batchSession->envelopeBatch = $state;
+					}
+					$this->view->envelopeBatch = $batchSession->envelopeBatch;
 				} elseif($action === 'preview' || $action === 'create') {
 					if(!is_string($post['filename'] ?? null) || !is_string($post['type'] ?? null)) throw new InvalidArgumentException('Invalid source');
 					if($action === 'preview') $this->view->technicalPreview = $service->preview($id, $post['filename'], $post['type']);
@@ -167,7 +187,8 @@ class Items_ItemController extends DEEC_Controller_Action
 				$this->view->technical = $service->view($id);
 			}
 		} catch(DomainException $e) {
-			$this->getResponse()->setHttpResponseCode($e->getCode() === 405 ? 405 : 403); $this->view->technical = null; $this->view->technicalError = 'ITEMS_TECH_DENIED';
+			if(preg_match('/^DANFOSS_[A-Z_]+$/D', $e->getMessage())) { $this->getResponse()->setHttpResponseCode(409); $this->view->technicalError = $e->getMessage(); }
+			else { $this->getResponse()->setHttpResponseCode($e->getCode() === 405 ? 405 : 403); $this->view->technical = null; $this->view->technicalError = 'ITEMS_TECH_DENIED'; }
 		} catch(InvalidArgumentException $e) {
 			$this->getResponse()->setHttpResponseCode(422); $this->view->technicalError = 'ITEMS_TECH_INVALID';
 		} catch(RuntimeException|Zend_Db_Exception $e) {

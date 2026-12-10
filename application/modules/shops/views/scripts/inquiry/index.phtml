@@ -22,6 +22,7 @@ $categories = $this->{'categories'};
 							<p><?= htmlspecialchars(($this->formRow['description'] ?? '')) ?></p>
 							<?php if((Shops_Service_InquirySelection::settings((array)$this->formRow)['selection']['method'] ?? '') === 'bergcold'): ?>
 								<p role="status"><?= $this->escape($this->translate('SHOPS_BERGCOLD_REVIEW')); ?></p>
+								<p><?= $this->escape($this->translate('SHOPS_BERGCOLD_TEMPERATURES')); ?></p>
 							<?php endif; ?>
 
 							<?php if (!empty($this->errors)): ?>

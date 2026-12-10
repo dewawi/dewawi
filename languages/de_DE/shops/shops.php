@@ -424,6 +424,7 @@
 	'SHOPS_ORDER_NO_ACTOR' => 'Ohne ERP-Benutzerzuordnung',
 	'SHOPS_ORDER_NO_HISTORY' => 'Keine Statushistorie gespeichert.',
 	'SHOPS_BERGCOLD_REVIEW' => 'BERGCOLD: Vorläufige Verdichterschätzungen ersetzen keine freigegebene Maschinenleistung. Jede Auswahl und jedes Angebot werden fachlich und kaufmännisch geprüft.',
+	'SHOPS_BERGCOLD_TEMPERATURES' => 'Bitte Mediumaustritt und Außenlufttemperatur eingeben. Für den vorläufigen Vergleich gilt: Verdampfung = Mediumaustritt − 5 K, Verflüssigung = Außenluft + 15 K. Ohne belegten Betriebspunkt gibt es keine automatische Empfehlung; eine manuelle Anfrage bleibt möglich. Frostschutz und Anlagenregelung werden gesondert fachlich geprüft.',
 	'SHOPS_BERGCOLD_SELECTION_INVALID' => 'Die Auswahl ist ungültig, veraltet oder nicht mehr veröffentlicht. Bitte prüfen Sie die Anforderungen und wählen Sie erneut oder senden Sie eine Anfrage ohne Modellauswahl zur manuellen Prüfung.',
 	'SHOPS_BERGCOLD_TITLE' => 'Vorläufiger BERGCOLD-Modellvergleich',
 	'SHOPS_BERGCOLD_PRELIMINARY' => 'Berechnet werden Verdichterbeiträge mit 5 K Wasser- und 15 K Luftannäherung. Keine freigegebene Gesamtmaschinenleistung und kein automatisches Angebot. Es werden höchstens drei Modelle mit ausreichender geschätzter Verdichterleistung empfohlen. Die nutzbare Maschinenleistung ist nicht garantiert.',

@@ -70,6 +70,7 @@
 	$check($code !== 0 && str_contains($error, 'Technical article busy'), 'Concurrent archive write bypassed file lock');
 	$name = 'technical:'.sha1('technical_fresh:500'); $db->fetchOne('SELECT GET_LOCK(?, 0)', [$name]); [$code, , $error] = $race(); $db->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
 	$check($code !== 0 && str_contains($error, 'Technical owner is busy'), 'Concurrent revision operation bypassed owner lock');
+	require __DIR__.'/envelope-batch-db.php';
 	technicalContext();
 	echo "PASS: $count derived envelope checks (26 synthetic XLS archives, 52 retained datasets, exact coefficients, immutable r1, creation/retry/activation and five unproven standards)\n";
 })();

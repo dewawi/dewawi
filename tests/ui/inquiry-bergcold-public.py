@@ -18,10 +18,12 @@ root = Path(__file__).resolve().parents[2]
 work = Path(sys.argv[1]).resolve()
 if not str(work).startswith('/tmp/dewawi-technical-test-') or sys.argv[2] != str(work / 'mysql.sock'):
     raise RuntimeError('Only disposable technical tests accepted')
-fixture_name = 'bergcold-attribute-public.json' if 'attributes' in sys.argv[3:] else 'bergcold-public.json'
+fixture_name = 'bergcold-envelope-public.json' if 'envelopes' in sys.argv[3:] else ('bergcold-attribute-public.json' if 'attributes' in sys.argv[3:] else 'bergcold-public.json')
 fixture = json.loads((work / fixture_name).read_text())
 router = root / 'tests/security/fixtures/bergcold-public-http.php'
 env = dict(os.environ, DEWAWI_BERGCOLD_PUBLIC_TEST_FIXTURE=fixture_name, DEWAWI_TECHNICAL_TEST_SOCKET=sys.argv[2], DEWAWI_BERGCOLD_PUBLICATION_DIR=fixture['publication_dir'], DEWAWI_BERGCOLD_CATALOG_DIR=fixture['catalog_dir'])
+if 'documents' in fixture:
+    env['DEWAWI_DANFOSS_ENVELOPE_DIR'] = fixture['documents']
 
 
 def check(value, message):
@@ -151,6 +153,21 @@ with (work / 'public-http.log').open('w') as log:
             check(request(path)[0] in [403, 404], 'Guest guessed endpoint accessible: ' + path)
         print('PASS: public HTTP publication, CSRF/tokens, validation, result tampering, revocation, manual fallback, replay, two-site catalogs and direct private endpoint denial')
 
+        if 'envelopes' in sys.argv[3:]:
+            client = new_client()
+            tokens = begin()
+            status, body = request('/', dict(tokens, step='requirements', water='10', ambient='-20', load='100'))
+            cold = json.loads(body)
+            check(status == 200 and cold['status'] == 'ok' and not Inputs(cold['formHtml']).choices and 'clear-catalog-suggestion' in cold['formHtml'], 'Low ambient lost manual contact step')
+            status, body = request('/', dict(tokens, step='contact', email='public-http-cold@example.test', privacy='1', bergcold_choice=''))
+            check(status == 200 and 'gespeichert' in json.loads(body)['formHtml'] and state()['inquiries'][-1]['_selection']['selected'] is None, 'Low ambient manual inquiry not stored')
+            for water, ambient, expected in [('-10', '45', 0), ('25', '35', 3)]:
+                client = new_client()
+                tokens = begin()
+                status, body = request('/', dict(tokens, step='requirements', water=water, ambient=ambient, load='100'))
+                check(status == 200 and json.loads(body)['status'] == 'ok' and len(Inputs(json.loads(body)['formHtml']).choices) == expected, 'B/C temperature outcome changed')
+            print('PASS: real public HTTP cases B/C/D, no clamping, no unsupported recommendation and stored low-ambient manual inquiry')
+
         for width, ip in [(390, 'mobile'), (1280, 'desktop')]:
             script = r'''
             (async function() {
@@ -167,6 +184,12 @@ with (work / 'public-http.log').open('w') as log:
                 frame.contentWindow.alert = text => { alertText = text; };
                 await wait(() => frame.contentWindow.jQuery && step('requirements'));
                 let d = frame.contentDocument;
+                if(ENVELOPES) {
+                  [['water','-10','25'],['ambient','-20','45']].forEach(([name,min,max]) => {
+                    const input=d.querySelector('[name='+name+']'); check(Number(input.min)===Number(min) && Number(input.max)===Number(max),'Customer temperature range '+name);
+                  });
+                  check(d.body.textContent.includes('Mediumaustritt') && d.body.textContent.includes('Frostschutz'),'Temperature/engineering explanation missing');
+                }
                 ['water','ambient','load'].forEach((name,i) => d.querySelector('[name='+name+']').value = [10,35,REQUIRED][i]);
                 phase = 'first preview'; form().requestSubmit();
                 await wait(() => step('contact'));
@@ -197,14 +220,14 @@ with (work / 'public-http.log').open('w') as log:
                 result.textContent = 'PASS: real shops.js AJAX, adequate top-three recommendations, explicit choice/clear, back navigation, changed inputs, manual-review submission and responsive rendering';
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
-            '''.replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,000', '21,000']) + ['Vorläufig', 'höchstens drei', fixture.get('cop', '4,200')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
+            '''.replace('ENVELOPES', json.dumps('envelopes' in sys.argv[3:])).replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,000', '21,000']) + ['Vorläufig', 'höchstens drei', fixture.get('cop', '4,200')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
             (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:800px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + script + '</script>')
             result = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-public-' + ip)), '--window-size=' + str(width) + ',900', '--virtual-time-budget=30000', '--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=90)
             marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
             print(str(width) + 'px: ' + marker)
             check(result.returncode == 0 and marker.startswith('PASS:'), 'Public BERGCOLD browser workflow failed')
         check(state()['hashes'] == before['hashes'], 'Public flow changed private technical/articles/quotes')
-        check(len(state()['inquiries']) == 4, 'Browser inquiry not stored exactly once')
+        check(len(state()['inquiries']) == (5 if 'envelopes' in sys.argv[3:] else 4), 'Browser inquiry not stored exactly once')
         check('PHP Warning' not in (work / 'public-http.log').read_text() and 'PHP Fatal' not in (work / 'public-http.log').read_text(), 'PHP errors in public HTTP path')
     except Exception:
         print((work / 'public-http.log').read_text())

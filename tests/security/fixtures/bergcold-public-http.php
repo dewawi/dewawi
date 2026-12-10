@@ -3,7 +3,7 @@
 // Isolated test router; never boot the application or read its database configuration.
 $socket = getenv('DEWAWI_TECHNICAL_TEST_SOCKET');
 $fixtureName = getenv('DEWAWI_BERGCOLD_PUBLIC_TEST_FIXTURE') ?: 'bergcold-public.json';
-if(!in_array($fixtureName, ['bergcold-public.json', 'bergcold-attribute-public.json'], true) || !in_array(PHP_SAPI, ['cli', 'cli-server'], true) || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || !is_file(dirname($socket).'/'.$fixtureName)) { http_response_code(404); exit; }
+if(!in_array($fixtureName, ['bergcold-public.json', 'bergcold-attribute-public.json', 'bergcold-envelope-public.json'], true) || !in_array(PHP_SAPI, ['cli', 'cli-server'], true) || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || !is_file(dirname($socket).'/'.$fixtureName)) { http_response_code(404); exit; }
 $fixture = json_decode(file_get_contents(dirname($socket).'/'.$fixtureName), true);
 error_reporting(E_ALL & ~E_DEPRECATED);
 ini_set('display_errors', '0');

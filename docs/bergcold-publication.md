@@ -55,8 +55,8 @@ Geschlossenes JSON-Objekt: Unbekannte oder doppelte Felder, doppelte Maschinen-/
     "source_sha256s": ["<catalog-source-sha256>", "<each-technical-source-sha256>"]
   },
   "input_ranges": {
-    "water_outlet_degC": {"min": "<allowed-min>", "max": "<allowed-max>"},
-    "ambient_degC": {"min": "<allowed-min>", "max": "<allowed-max>"},
+    "water_outlet_degC": {"min": "-10", "max": "25"},
+    "ambient_degC": {"min": "-20", "max": "45"},
     "required_cooling_kW": {"min": "<allowed-min>", "max": "<allowed-max>"}
   },
   "machines": [{
@@ -113,7 +113,11 @@ Der Name stammt aus `shoptitle`, ersatzweise aus dem bereits öffentlichen Artik
 | Berechnungsrate | 30 je Website/IP pro Minute, zusätzlich 120 je Website pro Minute |
 | Bestehende abschließende Anfragebegrenzung | unverändert 5 je Website/IP pro Stunde |
 
-Temperaturen müssen innerhalb der expliziten Publikationsbereiche liegen, deren äußere Grenzen jeweils −100 bis 200 °C sind. Der positive Bedarf ist auf einen Teilbereich von 0,001 bis 100.000 kW zu beschränken. Diese Eingabegrenzen sind **keine Einsatzgrenzen einer realen Maschine**; Te/Tc und die vorhandenen D3-Grenzen werden zusätzlich geprüft. Ungültige, nicht endliche oder nicht ausreichend exakt darstellbare Werte bleiben gesperrt.
+Für neue Version-2-Verträge gelten die Kundeneingaben **Medium-/Wasseraustritt −10 bis +25 °C** und **Außenluft −20 bis +45 °C**. Ein Vertrag darf enger sein, diese Grenzen aber nicht überschreiten. Der bestehende Leistungsbereich des jeweiligen Vertrags/Formulars bleibt erhalten; der technische äußere Bedarfsbereich bleibt 0,001 bis 100.000 kW. Das öffentliche Formular übernimmt die geprüften Version-2-Temperaturbereiche bei Darstellung und Validierung; die Leistungsfelder werden dabei nicht verändert. Version-1-Verträge behalten ihre bisherigen Vertragsgrenzen (äußerer Temperaturrahmen −100 bis 200 °C). Bestehende Version-2-Manifeste mit weiteren Temperaturbereichen sind vor Verwendung anzupassen; sie werden ausdrücklich abgewiesen, nicht still umgeschrieben.
+
+Diese Eingabegrenzen sind **keine Einsatzgrenzen einer realen Maschine**. Für jeden Kandidaten werden `Te = Wasseraustritt − 5 K` und `Tc = Außenluft + 15 K` im vorhandenen D3-Pfad sowie gegen dessen genaue Polygonrevision geprüft. Es gibt kein Begrenzen von Tc auf einen erfundenen Mindestwert. Bei −20 °C Außenluft ergibt sich Tc = −5 °C, ohne belegte Regelung keine automatische Empfehlung; der Kunde kann die manuelle Anfrage absenden. Gültige Kundeneingaben werden hierfür von einem unbrauchbaren Verdichterpunkt unterschieden. Nicht endliche oder nicht ausreichend exakt darstellbare Eingaben bleiben gesperrt. Frostschutz und endgültige Anlagenprüfung bleiben eigenständige fachliche Aufgaben.
+
+Mit den konservativen Herstellerpolygonen gilt: **A** (100 kW, Wasser 10 °C, Außenluft 35 °C → Te/Tc 5/50) liegt innerhalb aller 26 ausgewählten Grenzen; die Leistung/Top-3 hängt von den unveränderten jeweiligen Polynomen ab. **B** (Wasser −10 °C, Außenluft 45 °C → −15/60) liegt außerhalb aller sechs Gruppen und ergibt keine Empfehlung. **C** (Wasser 25 °C, Außenluft 35 °C → 20/50) lässt passende DCJ/DSH-Modelle zu, HRH/HLH/HLJ nicht. **D** (Außenluft −20 °C → Tc −5 °C) ergibt keine Empfehlung, die manuelle Anfrage bleibt verfügbar. Polygonränder werden im bestehenden Geometriepfad geprüft, keine zusätzlichen Diagramm-/Rechenverfahren.
 
 Der vorhandene technische Mandantenlock wird ohne Wartezeit angefordert. Zwischen Arbeitsschritten wird ein Laufzeitbudget von 5 Sekunden geprüft; es ist kein Ersatz für die betrieblichen PHP-/DB-/HTTP-Zeitlimits einzelner blockierender I/O-Operationen. Bestehende DB-/Webserver-Grenzen müssen für den öffentlichen Betrieb passend eingerichtet sein. Fehlende oder erschöpfte Berechnungsressourcen erlauben weiterhin die normale Anfrage ohne Modellauswahl.
 
@@ -122,6 +126,8 @@ Beim Absenden werden alle Eingaben, Katalog-/Publikationsbindungen, Artikel, Zus
 Die Anfrage speichert `_selection.bergcold_public`: ursprüngliche Eingaben, Berechnungsversionen, feste Annäherungen/Te/Tc, Maschinen-/Stufen-/Verdichterbelege, exakte technische Payload-Hashes/Revisionen und Quellenhashes, Summen, Grenzen/Prüfstatus, Publikationsidentität/Hash einschließlich damaliger Rechtebelege, Gültigkeit, Eingabegrenzen und erlaubter Ausgabefelder sowie Formular-/Mandanten-/Website-/Tokenbindung und Integritätshash. Keine Koeffizienten und keine internen `approval_sha256`-Nachweise werden eingebettet. Der Nachweis ist nur im bestehenden berechtigten internen Anfragebereich sichtbar und wird öffentlich auch beim Replay aus der Sitzung entfernt. Bestehende Anfragen werden nicht nachträglich geändert. Replay desselben Tokens liefert den vorhandenen Datensatz auch nach einem Widerruf; neue Auswahlen werden abgewiesen. Historische Werte bleiben ohne erneute Berechnung lesbar. Es entsteht kein automatisches Angebot, keine Finalisierung und keine Angebots-E-Mail.
 
 ## Spätere Aktivierung und Widerruf durch den Betreiber
+
+Für die fehlenden Betriebsgrenzen zuerst den [gemeinsamen Revisionsablauf](danfoss-operating-envelopes.md#eine-stapelvorschau-erstellung-und-getrennte-aktivierung) ausführen: **eine Vorschau → eine bestätigte Erstellung → eine separat bestätigte Aktivierung**. Dieser Ablauf ersetzt 26 manuelle Uploads. Anschließend ist der kürzeste Website-Ablauf: **neuen Attributsnapshot herunterladen → Quellenrechte einschließlich beider PDF-Hashes nachweisen → separates Website-Manifest Version 2 und Formularreferenz aktualisieren → berechtigte Website-Aktivierung separat durchführen**. Die Stapelaktion erzeugt weder Manifest noch Veröffentlichung. Bei geänderten aktiven Revisionen darf der alte Snapshot nicht weiterverwendet werden.
 
 1. Reale Maschinen-/Verdichterartikel und unveränderliche technische Revisionen einschließlich vorhandener Artikelarchive separat bereitstellen und prüfen. Die bekannten produktiven Stückzahlen/Beispiel-IDs sind kein Nachweis einer lokalen Datenbasis.
 2. Bestehende Maschinenattribute pflegen und intern prüfen: exaktes Opt-in in Maschinenaufbau, vier Verdichterattribute, eindeutige Verdichter-SKU und aktive, intakte Revision mit Ausgewählten Bedingungen. Über **Technische Artikeldaten → Publikationssnapshot vorbereiten → Privaten Snapshot herunterladen** einen neuen, authentifizierten und CSRF-geschützten Export erzeugen. Keine Bestückung von Hand in JSON nachpflegen oder aus Modellnamen ableiten.

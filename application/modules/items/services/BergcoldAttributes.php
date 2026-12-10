@@ -15,6 +15,21 @@ class Items_Service_BergcoldAttributes
 	}
 
 	// Authenticated preparation only: this exports evidence, never a website authorization.
+	public function revisionCandidates(): array
+	{
+		$technical = new Items_Service_TechnicalDataset();
+		return $technical->withBergcoldCatalog(function($owner) use ($technical) {
+			$built = $this->build($owner, $technical); $compressors = $attributes = [];
+			foreach($built['snapshots'] as $sku => $snapshot) {
+				$compressor = $snapshot['compressor']; $compressors[$compressor['article']['id']] = $compressor['article'] + ['archive' => $compressor['archive']];
+				unset($snapshot['compressor'], $snapshot['sha256']); $attributes[$sku] = $snapshot;
+			}
+			$this->checkActive($built['active']); ksort($compressors, SORT_NUMERIC);
+			return ['ownerid' => $owner, 'attribute_sha256' => $this->snapshotHash((object)$attributes), 'compressors' => array_values($compressors), 'rejected' => $built['rejected']];
+		});
+	}
+
+	// Preparation does not grant publication rights.
 	public function preparePublication(): array
 	{
 		$technical = new Items_Service_TechnicalDataset();

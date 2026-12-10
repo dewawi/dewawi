@@ -19,6 +19,7 @@ class Items_Service_DanfossEnvelope
 		if($r->data->refrigerant !== $group->refrigerant) throw new DomainException('DANFOSS_ENVELOPE_REFRIGERANT');
 		foreach(['frequency_Hz', 'speed_rpm'] as $field) if($r->data->conditions->$field === null || Items_Service_TechnicalJson::compareDecimal($r->data->conditions->$field, $group->$field) !== 0) throw new DomainException('DANFOSS_ENVELOPE_EXECUTION');
 		$electrical = $r->data->electrical;
+		if($electrical->execution_code !== null && $electrical->execution_code !== '4') throw new DomainException('DANFOSS_ENVELOPE_EXECUTION');
 		if(($electrical->phases !== null && $electrical->phases !== 3) || ($electrical->voltage_V !== null && ((float)$electrical->voltage_V < 380 || (float)$electrical->voltage_V > 415))) throw new DomainException('DANFOSS_ENVELOPE_EXECUTION');
 		$sh = $r->data->conditions->superheat_K;
 		if($r->data->conditions->suction_condition_mode !== 'superheat' || $sh === null || Items_Service_TechnicalJson::compareDecimal($sh, $group->superheat_min_K) < 0 || Items_Service_TechnicalJson::compareDecimal($sh, $group->superheat_max_K) > 0) throw new DomainException('DANFOSS_ENVELOPE_SUPERHEAT_UNPROVEN');
