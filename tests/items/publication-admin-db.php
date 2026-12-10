@@ -7,7 +7,7 @@ $db->insert('category', ['clientid' => 500, 'shopid' => $adminSite, 'type' => 's
 $adminAssignments = $adminItems = [];
 foreach(range(0, 4) as $index) {
  $sku = 'RENOCOLD-SYNTHETIC-'.$index;
- $db->insert('item', ['clientid' => 500, 'sku' => $sku, 'manufacturersku' => $sku, 'title' => $sku, 'shopid' => $adminSite, 'shopcatid' => $adminCategory, 'shopenabled' => 1]); $adminItems[] = (int)$db->lastInsertId();
+ $db->insert('item', ['clientid' => 500, 'sku' => $sku, 'manufacturersku' => $sku, 'title' => $sku, 'shopid' => $adminSite, 'shopcatid' => $adminCategory, 'shopenabled' => 0]); $adminItems[] = (int)$db->lastInsertId();
  $adminAssignments[$sku] = ['ENV-'.array_keys($items)[$index], 1, 1, 'R454B'];
 }
 bergcoldImportAttributes($adminAssignments);
@@ -15,7 +15,13 @@ $unboundForm = json_decode($formRow['fields'], true); foreach(['catalog_key','ca
 $check(count(Shops_Model_FormConfig::normalize($unboundForm)) === 2, 'Unpublished form requires manual catalog hashes');
 $badForm = $unboundForm; $badForm['_settings']['selection']['publication_key'] = 'forged:publication'; $reject(fn() => Shops_Model_FormConfig::normalize($badForm), 'Published form accepted missing technical bindings');
 $db->insert('shopinquiryform', ['clientid' => 500, 'shopid' => $adminSite, 'title' => 'RENOCOLD sizing', 'fields' => json_encode($unboundForm)]); $adminForm = (int)$db->lastInsertId();
-$admin = new Admin_Service_BergcoldPublication(); $options = $admin->options($adminSite);
+$admin = new Admin_Service_BergcoldPublication();
+$check($admin->options($adminSite)['machines'] === [], 'Reading publication options published existing hidden assignments');
+foreach($adminItems as $adminItem) {
+ $itemDb = new Items_Model_DbTable_Item(); $currentAssignment = $itemDb->getById($adminItem);
+ $itemDb->updateById($adminItem, (new Items_Service_ShopAssignment())->normalize(['shopcatid' => $adminCategory], $currentAssignment));
+}
+$options = $admin->options($adminSite);
 $check(count($options['machines']) === 5 && count($options['forms']) === 1, 'RENOCOLD site choices leak other sites');
 $settingsInput = ['formid' => $adminForm, 'categories' => [$adminCategory], 'fields' => ['description'], 'ranges' => ['water_outlet_degC' => ['min' => '-20', 'max' => '35'], 'ambient_degC' => ['min' => '-30', 'max' => '55'], 'required_cooling_kW' => ['min' => '0.1', 'max' => '1000']], 'rights_reference' => 'SYNTHETIC RIGHTS CONFIRMATION - NOT REAL PERMISSION', 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time()+86400)];
 $beforeForm = $db->fetchOne('SELECT fields FROM shopinquiryform WHERE id = ?', [$adminForm]); $beforeFiles = scandir($path);

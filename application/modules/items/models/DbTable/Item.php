@@ -116,7 +116,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 					$data['taxid'] = (int)$taxrates[0]['id'];
 				}
 			}
-			if(array_intersect(['shopid', 'shopcatid'], array_keys($data))) $data = (new Items_Service_ShopAssignment())->normalize($data, $item ?: []);
+			try { $data = (new Items_Service_ShopAssignment($clientId, $adapter))->normalize($data, $item ?: []); }
+			catch(InvalidArgumentException $e) { throw new InvalidArgumentException('CSV row '.$line.': '.$e->getMessage(), 0, $e); }
 			$media = $this->importMedia($row, $mediaColumns, $clientId, $line);
 			$listing = null;
 			if(array_key_exists('ebayuserid', $row) && $row['ebayuserid'] !== '') {

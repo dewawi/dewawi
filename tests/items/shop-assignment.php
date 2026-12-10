@@ -67,14 +67,21 @@ checkShopAssignment($service->getShopOptions() === ['0' => 'ITEMS_SHOP_NONE', '1
 checkShopAssignment(array_keys($service->getCategoryOptions(1)) === [0, 10, 11], 'Shop category options are incomplete');
 checkShopAssignment($service->getCategoryOptions(2) === ['0' => 'ITEMS_SHOP_CATEGORY_NONE'], 'Foreign shop categories are exposed');
 
-$current = ['shopid' => 1, 'shopcatid' => 10];
+$current = ['shopid' => 1, 'shopcatid' => 10, 'shopenabled' => 1];
 checkShopAssignment($service->normalize(['title' => 'Unchanged'], $current) === ['title' => 'Unchanged'], 'Unrelated save changed the shop assignment');
-checkShopAssignment($service->normalize(['shopid' => 1], $current) === ['shopid' => 1], 'Unchanged shop cleared its category');
-checkShopAssignment($service->normalize(['shopid' => 0], $current) === ['shopid' => 0, 'shopcatid' => null], 'Removing a shop did not clear its category');
-checkShopAssignment($service->normalize(['shopcatid' => 11], $current) === ['shopcatid' => 11, 'shopid' => 1], 'Valid shop category was not normalized');
-checkShopAssignment($service->normalize(['shopid' => 1, 'shopcatid' => 0], ['shopid' => 0, 'shopcatid' => null]) === ['shopid' => 1, 'shopcatid' => null], 'Incomplete assignment was not retained as a draft');
+checkShopAssignment($service->normalize(['shopid' => 1], $current) === ['shopid' => 1, 'shopcatid' => 10, 'shopenabled' => 1], 'Unchanged shop cleared its category');
+checkShopAssignment($service->normalize(['shopid' => 0], $current) === ['shopid' => 0, 'shopcatid' => null, 'shopenabled' => 0], 'Removing a shop did not clear its category and visibility');
+checkShopAssignment($service->normalize(['shopcatid' => 11], $current) === ['shopcatid' => 11, 'shopid' => 1, 'shopenabled' => 1], 'Valid shop category was not normalized');
+checkShopAssignment($service->normalize(['shopid' => 1, 'shopcatid' => 0], ['shopid' => 0, 'shopcatid' => null]) === ['shopid' => 1, 'shopcatid' => null, 'shopenabled' => 0], 'Incomplete assignment was not retained as a draft');
+$hidden = array_replace($current, ['shopenabled' => 0]);
+checkShopAssignment($service->normalize(['price' => '12.50'], $hidden) === ['price' => '12.50'], 'Unrelated edit published a hidden item');
+checkShopAssignment($service->normalize(['shopcatid' => 10], $hidden)['shopenabled'] === 1, 'Confirming the same category did not enable visibility');
+checkShopAssignment($service->normalize(['shopid' => 1], $hidden)['shopenabled'] === 1, 'Confirming the same shop did not validate and enable its category');
+checkShopAssignment($service->normalize(['shopcatid' => null], $current)['shopenabled'] === 0, 'Clearing the category did not disable visibility');
+checkShopAssignment($service->normalize(['shopenabled' => 0], $hidden) === ['shopenabled' => 0], 'Matching legacy visibility assertion was rejected');
+checkShopAssignment($service->normalize(['shopcatid' => 10, 'shopenabled' => 1], $hidden)['shopenabled'] === 1, 'Matching assignment visibility assertion was rejected');
 
-foreach ([['shopid' => 2], ['shopcatid' => 20], ['shopcatid' => 30]] as $invalid) {
+foreach ([['shopid' => 2], ['shopcatid' => 20], ['shopcatid' => 30], ['shopid' => 1, 'shopcatid' => 10, 'shopenabled' => 0], ['shopid' => 0, 'shopenabled' => 1], ['shopenabled' => 0], ['shopenabled' => null]] as $invalid) {
 	try {
 		$service->normalize($invalid, $current);
 		checkShopAssignment(false, 'Invalid or cross-shop assignment was accepted');
@@ -86,6 +93,7 @@ foreach ([['shopid' => 2], ['shopcatid' => 20], ['shopcatid' => 30]] as $invalid
 checkShopAssignment($service->getStatus(['shopid' => 0, 'shopcatid' => null])['state'] === 'unassigned', 'Missing assignment status is wrong');
 checkShopAssignment($service->getStatus(['shopid' => 1, 'shopcatid' => null])['state'] === 'incomplete', 'Incomplete assignment status is wrong');
 checkShopAssignment($service->getStatus($current)['state'] === 'assigned', 'Valid assignment status is wrong');
+checkShopAssignment($service->getStatus($hidden)['state'] === 'hidden' && $hidden['shopenabled'] === 0, 'Existing hidden assignment is not identified without publishing it');
 checkShopAssignment($service->getStatus(['shopid' => 1, 'shopcatid' => 20])['state'] === 'invalid', 'Cross-shop assignment status is wrong');
 
 $form = new Items_Form_Item();

@@ -61,6 +61,8 @@
 	'ITEMS_SHOP_CATEGORY' => 'Shop category',
 	'ITEMS_SHOP_CATEGORY_NONE' => 'No shop category selected',
 	'ITEMS_SHOP_ASSIGNMENT_ASSIGNED' => 'The product is assigned to a shop and shop category.',
+	'ITEMS_SHOP_ASSIGNMENT_HIDDEN' => 'The shop and category are assigned, but shop use is disabled. Confirm the assignment on the parent item to enable shop use for the item and its variants.',
+	'ITEMS_SHOP_ASSIGNMENT_CONFIRM' => 'Confirm shop assignment',
 	'ITEMS_SHOP_ASSIGNMENT_UNASSIGNED' => 'The product is not assigned to a shop and is not displayed on a website.',
 	'ITEMS_SHOP_ASSIGNMENT_INCOMPLETE' => 'The shop is selected. Select a shop category to display the product there.',
 	'ITEMS_SHOP_ASSIGNMENT_INVALID' => 'The stored shop assignment is invalid. Select the shop and shop category again.',

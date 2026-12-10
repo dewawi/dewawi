@@ -282,6 +282,12 @@ $(document).ready(function(){
 		}, undefined, $(this));
 	});
 
+	$(document).on('click', '[data-shop-assignment-confirm]', function() {
+		var $form = $('.edit form').has('[data-shop-assignment="shop"]').first();
+		var result = edit({shopid: $form.find('[name="shopid"]').val(), shopcatid: $form.find('[name="shopcatid"]').val()}, null, this);
+		if(result && result.ok === true) window.location.reload();
+	});
+
 	$('.edit form').on('change', '[data-shop-assignment="shop"]', function(event) {
 		event.stopImmediatePropagation();
 

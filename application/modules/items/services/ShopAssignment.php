@@ -2,6 +2,15 @@
 
 class Items_Service_ShopAssignment
 {
+	private ?int $clientId;
+	private array $dbOptions;
+
+	public function __construct(?int $clientId = null, $adapter = null)
+	{
+		$this->clientId = $clientId;
+		$this->dbOptions = $adapter ? ['db' => $adapter] : [];
+	}
+
 	public function getShopOptions(): array
 	{
 		return ['0' => 'ITEMS_SHOP_NONE'] + $this->loadShopOptions();
@@ -21,38 +30,39 @@ class Items_Service_ShopAssignment
 		$hasShop = array_key_exists('shopid', $values);
 		$hasCategory = array_key_exists('shopcatid', $values);
 
-		if (!$hasShop && !$hasCategory) return $values;
+		$enabled = (int)($current['shopenabled'] ?? 0);
 
-		$shopId = (int)($values['shopid'] ?? $current['shopid'] ?? 0);
-		$shopChanged = $hasShop && $shopId !== (int)($current['shopid'] ?? 0);
+		if ($hasShop || $hasCategory) {
+			$shopId = (int)($values['shopid'] ?? $current['shopid'] ?? 0);
+			$shopChanged = $hasShop && $shopId !== (int)($current['shopid'] ?? 0);
+			$categoryId = $hasCategory ? (int)$values['shopcatid'] : ($shopChanged ? 0 : (int)($current['shopcatid'] ?? 0));
 
-		if ($shopId <= 0) {
-			$values['shopid'] = 0;
-			$values['shopcatid'] = null;
-			return $values;
+			if ($shopId <= 0) {
+				$shopId = 0;
+				$categoryId = 0;
+			} else {
+				if (!$this->findShop($shopId)) throw new InvalidArgumentException('Invalid shop assignment');
+
+				if ($categoryId > 0) {
+					$category = $this->findCategory($categoryId);
+					if (!$category || ($category['type'] ?? '') !== 'shop' || (int)($category['shopid'] ?? 0) !== $shopId) {
+						throw new InvalidArgumentException('Invalid shop category assignment');
+					}
+				}
+			}
+
+			$values['shopid'] = $shopId;
+			$values['shopcatid'] = $categoryId > 0 ? $categoryId : null;
+			$enabled = $categoryId > 0 ? 1 : 0;
 		}
 
-		if (!$this->findShop($shopId)) throw new InvalidArgumentException('Invalid shop assignment');
-		if (!$shopChanged && !$hasCategory) return $values;
-
-		$categoryId = $shopChanged && !$hasCategory
-			? 0
-			: (int)($values['shopcatid'] ?? $current['shopcatid'] ?? 0);
-
-		$values['shopid'] = $shopId;
-
-		if ($categoryId <= 0) {
-			$values['shopcatid'] = null;
-			return $values;
+		// Legacy CSV visibility is an assertion, never an independent publication switch.
+		if (array_key_exists('shopenabled', $values)
+			&& (!in_array($values['shopenabled'], [0, 1, '0', '1'], true) || (int)$values['shopenabled'] !== $enabled)) {
+			throw new InvalidArgumentException('Contradictory shopenabled: use shopid/shopcatid to change shop visibility');
 		}
 
-		$category = $this->findCategory($categoryId);
-
-		if (!$category || ($category['type'] ?? '') !== 'shop' || (int)($category['shopid'] ?? 0) !== $shopId) {
-			throw new InvalidArgumentException('Invalid shop category assignment');
-		}
-
-		$values['shopcatid'] = $categoryId;
+		if ($hasShop || $hasCategory) $values['shopenabled'] = $enabled;
 		return $values;
 	}
 
@@ -70,7 +80,9 @@ class Items_Service_ShopAssignment
 			return ['state' => 'invalid', 'message' => 'ITEMS_SHOP_ASSIGNMENT_INVALID'];
 		}
 
-		return ['state' => 'assigned', 'message' => 'ITEMS_SHOP_ASSIGNMENT_ASSIGNED'];
+		return empty($item['shopenabled'])
+			? ['state' => 'hidden', 'message' => 'ITEMS_SHOP_ASSIGNMENT_HIDDEN']
+			: ['state' => 'assigned', 'message' => 'ITEMS_SHOP_ASSIGNMENT_ASSIGNED'];
 	}
 
 	protected function loadShopOptions(): array
@@ -85,11 +97,15 @@ class Items_Service_ShopAssignment
 
 	protected function findShop(int $shopId): ?array
 	{
-		return (new Admin_Model_DbTable_Shop())->getById($shopId);
+		$db = new Admin_Model_DbTable_Shop($this->dbOptions);
+		if ($this->clientId !== null) $db->setClientId($this->clientId);
+		return $db->getById($shopId);
 	}
 
 	protected function findCategory(int $categoryId): ?array
 	{
-		return (new Admin_Model_DbTable_Category())->getById($categoryId);
+		$db = new Admin_Model_DbTable_Category($this->dbOptions);
+		if ($this->clientId !== null) $db->setClientId($this->clientId);
+		return $db->getById($categoryId);
 	}
 }

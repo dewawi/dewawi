@@ -10,6 +10,9 @@ echo $this->FileManager();
 <?php if($shopAssignment) : ?>
 	<div class="dw-alert dw-alert--<?php echo ($shopAssignment['state'] ?? '') === 'assigned' ? 'success' : 'warning'; ?>">
 		<?php echo $this->translate((string)$shopAssignment['message']); ?>
+		<?php if(($shopAssignment['state'] ?? '') === 'hidden' && empty($this->itemParent)): ?>
+			<button type="button" class="dw-btn" data-shop-assignment-confirm><?php echo $this->translate('ITEMS_SHOP_ASSIGNMENT_CONFIRM'); ?></button>
+		<?php endif; ?>
 	</div>
 <?php endif; ?>
 

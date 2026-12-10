@@ -60,6 +60,8 @@
 	'ITEMS_SHOP_CATEGORY' => 'Shop-Kategorie',
 	'ITEMS_SHOP_CATEGORY_NONE' => 'Keine Shop-Kategorie ausgewählt',
 	'ITEMS_SHOP_ASSIGNMENT_ASSIGNED' => 'Das Produkt ist einem Shop und einer Shop-Kategorie zugeordnet.',
+	'ITEMS_SHOP_ASSIGNMENT_HIDDEN' => 'Shop und Kategorie sind zugeordnet, die Shop-Freigabe ist jedoch deaktiviert. Bestätigen Sie die Zuordnung am Hauptartikel, um den Artikel und seine Varianten freizugeben.',
+	'ITEMS_SHOP_ASSIGNMENT_CONFIRM' => 'Shop-Zuordnung bestätigen',
 	'ITEMS_SHOP_ASSIGNMENT_UNASSIGNED' => 'Das Produkt ist keinem Shop zugeordnet und wird nicht auf einer Webseite angezeigt.',
 	'ITEMS_SHOP_ASSIGNMENT_INCOMPLETE' => 'Der Shop ist ausgewählt. Wählen Sie noch eine Shop-Kategorie, um das Produkt dort anzuzeigen.',
 	'ITEMS_SHOP_ASSIGNMENT_INVALID' => 'Die gespeicherte Shop-Zuordnung ist ungültig. Bitte Shop und Shop-Kategorie erneut auswählen.',

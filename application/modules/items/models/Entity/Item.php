@@ -20,6 +20,7 @@ class Items_Model_Entity_Item
 		'video',
 		'shopid',
 		'shopcatid',
+		'shopenabled',
 		'shopdescription',
 		'shopdescriptionshort',
 		'shopdescriptionmini',
