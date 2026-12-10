@@ -1,0 +1,278 @@
+{
+  "format": "dewawi-danfoss-envelope-definitions",
+  "format_version": 1,
+  "sources": {
+    "dsh": {
+      "filename": "AB288965961751en-001701.pdf",
+      "document": "AB288965961751en-001701",
+      "revision": "2025-01",
+      "sha256": "508a2f644232d070bcbd8601e1a15cf4ceb154f3da654b6483f2f7dc89acc59d"
+    },
+    "hcj": {
+      "filename": "AB470335763668en-000202.pdf",
+      "document": "AB470335763668en-000202",
+      "revision": "2025-06",
+      "sha256": "bf2d11822f7003536bf101602c25b303a70527286cd344df2f3dec52707d9578"
+    }
+  },
+  "groups": {
+    "hrh": {
+      "source": "hcj",
+      "locator": "p32, top R454B map SH11K; p6, p14, p20, p31, p34",
+      "refrigerant": "R454B",
+      "frequency_Hz": "50",
+      "speed_rpm": "2900",
+      "superheat_min_K": "5",
+      "superheat_max_K": "11",
+      "maximum_discharge_degC": "150",
+      "vertices": [
+        {
+          "Te": "-24",
+          "Tc": "28"
+        },
+        {
+          "Te": "11",
+          "Tc": "28"
+        },
+        {
+          "Te": "11",
+          "Tc": "64"
+        },
+        {
+          "Te": "7",
+          "Tc": "64"
+        }
+      ],
+      "models": [
+        "HRH029U4",
+        "HRH032U4",
+        "HRH034U4",
+        "HRH038U4",
+        "HRH044U4",
+        "HRH051U4B",
+        "HRH054U4B"
+      ]
+    },
+    "hlh_hlj": {
+      "source": "hcj",
+      "locator": "p33, middle HLH-HLJ R454B map SH11K; p6, p15, p20, p31, p34",
+      "refrigerant": "R454B",
+      "frequency_Hz": "50",
+      "speed_rpm": "2900",
+      "superheat_min_K": "5",
+      "superheat_max_K": "11",
+      "maximum_discharge_degC": "150",
+      "vertices": [
+        {
+          "Te": "-26",
+          "Tc": "28"
+        },
+        {
+          "Te": "11",
+          "Tc": "28"
+        },
+        {
+          "Te": "11",
+          "Tc": "67"
+        },
+        {
+          "Te": "6",
+          "Tc": "67"
+        }
+      ],
+      "models": [
+        "HLH061T4B",
+        "HLH068T4B",
+        "HLJ072T4B",
+        "HLJ075T4B",
+        "HLJ083T4B"
+      ]
+    },
+    "dcj": {
+      "source": "hcj",
+      "locator": "p34, DCJ R454B map SH11K; p6, p17, p20, p31",
+      "refrigerant": "R454B",
+      "frequency_Hz": "50",
+      "speed_rpm": "2900",
+      "superheat_min_K": "5",
+      "superheat_max_K": "11",
+      "maximum_discharge_degC": "150",
+      "vertices": [
+        {
+          "Te": "-26",
+          "Tc": "20"
+        },
+        {
+          "Te": "4",
+          "Tc": "20"
+        },
+        {
+          "Te": "20",
+          "Tc": "36"
+        },
+        {
+          "Te": "20",
+          "Tc": "59"
+        },
+        {
+          "Te": "12",
+          "Tc": "64"
+        },
+        {
+          "Te": "2",
+          "Tc": "64"
+        },
+        {
+          "Te": "-26",
+          "Tc": "33"
+        }
+      ],
+      "models": [
+        "DCJ091T4B",
+        "DCJ106T4B",
+        "DCJ121T4B"
+      ]
+    },
+    "dsh090_105": {
+      "source": "dsh",
+      "locator": "p19, Figure 7 R452B/R454B, SH30K; p8, p18",
+      "refrigerant": "R454B",
+      "frequency_Hz": "50",
+      "speed_rpm": "2900",
+      "superheat_min_K": "5",
+      "superheat_max_K": "30",
+      "maximum_discharge_degC": "150",
+      "vertices": [
+        {
+          "Te": "-27",
+          "Tc": "11"
+        },
+        {
+          "Te": "4",
+          "Tc": "11"
+        },
+        {
+          "Te": "24",
+          "Tc": "31"
+        },
+        {
+          "Te": "24",
+          "Tc": "54"
+        },
+        {
+          "Te": "14",
+          "Tc": "67"
+        },
+        {
+          "Te": "10",
+          "Tc": "67"
+        },
+        {
+          "Te": "-27",
+          "Tc": "24"
+        }
+      ],
+      "models": [
+        "DSH090-4",
+        "DSH105-4"
+      ]
+    },
+    "dsh120_184": {
+      "source": "dsh",
+      "locator": "p19, Figure 8 R452B/R454B, SH30K; p8, p18",
+      "refrigerant": "R454B",
+      "frequency_Hz": "50",
+      "speed_rpm": "2900",
+      "superheat_min_K": "5",
+      "superheat_max_K": "30",
+      "maximum_discharge_degC": "150",
+      "vertices": [
+        {
+          "Te": "-27",
+          "Tc": "11"
+        },
+        {
+          "Te": "4",
+          "Tc": "11"
+        },
+        {
+          "Te": "24",
+          "Tc": "31"
+        },
+        {
+          "Te": "24",
+          "Tc": "56"
+        },
+        {
+          "Te": "14",
+          "Tc": "67"
+        },
+        {
+          "Te": "10",
+          "Tc": "67"
+        },
+        {
+          "Te": "-27",
+          "Tc": "30"
+        }
+      ],
+      "models": [
+        "DSH120-4",
+        "DSH140-4",
+        "DSH161-4",
+        "DSH184-4"
+      ]
+    },
+    "dsh240_600": {
+      "source": "dsh",
+      "locator": "p20, Figure 9 R452B/R454B, SH30K; p8, p18",
+      "refrigerant": "R454B",
+      "frequency_Hz": "50",
+      "speed_rpm": "2900",
+      "superheat_min_K": "5",
+      "superheat_max_K": "30",
+      "maximum_discharge_degC": "150",
+      "vertices": [
+        {
+          "Te": "-27",
+          "Tc": "11"
+        },
+        {
+          "Te": "-1",
+          "Tc": "11"
+        },
+        {
+          "Te": "14",
+          "Tc": "26"
+        },
+        {
+          "Te": "24",
+          "Tc": "41"
+        },
+        {
+          "Te": "24",
+          "Tc": "64"
+        },
+        {
+          "Te": "14",
+          "Tc": "67"
+        },
+        {
+          "Te": "11",
+          "Tc": "67"
+        },
+        {
+          "Te": "-27",
+          "Tc": "29"
+        }
+      ],
+      "models": [
+        "DSH240-4",
+        "DSH295-4",
+        "DSH381-4",
+        "DSH485-4",
+        "DSH600-4"
+      ]
+    }
+  }
+}
