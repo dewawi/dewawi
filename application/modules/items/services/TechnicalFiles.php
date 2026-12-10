@@ -108,19 +108,179 @@ class Items_Service_TechnicalFiles
 			foreach(scandir($directory) as $name) if(preg_match('/^r([1-9][0-9]*)$/D', $name, $m)) $revision = max($revision, (int)$m[1] + 1);
 			$preview->revision = $revision; $preview->created = gmdate('Y-m-d H:i:s'); $preview->createdby = $c['actor'];
 			foreach($preview->datasets as $record) $record->revision = $revision;
-			$json = Items_Service_TechnicalJson::encode($preview); $hash = hash('sha256', $json);
-			if(strlen($json) > 4194304) throw new InvalidArgumentException('Technical revision exceeds byte budget');
-			$stage = $directory.'/.pending-'.bin2hex(random_bytes(16));
-			if(!mkdir($stage, 0775)) throw new RuntimeException('Technical staging failed');
-			try {
-				$this->write($stage.'/source.'.strtolower(pathinfo($preview->source_filename, PATHINFO_EXTENSION)), $bytes);
-				$this->write($stage.'/data.json', $json);
-				$this->write($stage.'/sha256', $hash);
-				if(!rename($stage, $directory.'/r'.$revision)) throw new RuntimeException('Technical publication failed');
-			} finally {
-				if(is_dir($stage)) { foreach(scandir($stage) as $name) if($name !== '.' && $name !== '..') unlink($stage.'/'.$name); rmdir($stage); }
+			return $this->publishArchive($c, $directory, $preview, $bytes);
+		});
+	}
+
+	private function publishArchive(array $c, string $directory, stdClass $data, string $bytes): stdClass
+	{
+		if(file_exists($directory.'/r'.$data->revision) || is_link($directory.'/r'.$data->revision)) throw new RuntimeException('Technical file already exists');
+		$json = Items_Service_TechnicalJson::encode($data); $hash = hash('sha256', $json);
+		if(strlen($json) > 4194304) throw new InvalidArgumentException('Technical revision exceeds byte budget');
+		$stage = $directory.'/.pending-'.bin2hex(random_bytes(16));
+		if(!mkdir($stage, 0775)) throw new RuntimeException('Technical staging failed');
+		try {
+			$this->write($stage.'/source.'.strtolower(pathinfo($data->source_filename, PATHINFO_EXTENSION)), $bytes);
+			$this->write($stage.'/data.json', $json);
+			$this->write($stage.'/sha256', $hash);
+			if(!rename($stage, $directory.'/r'.$data->revision)) throw new RuntimeException('Technical publication failed');
+		} finally {
+			if(is_dir($stage)) { foreach(scandir($stage) as $name) if($name !== '.' && $name !== '..') unlink($stage.'/'.$name); rmdir($stage); }
+		}
+		return (object)['itemid' => (int)$c['item']['id'], 'revision' => $data->revision, 'sha256' => $hash];
+	}
+
+	private function copy($value) { return json_decode(Items_Service_TechnicalJson::encode($value), false, 32, JSON_THROW_ON_ERROR); }
+
+	private function polynomialDigest(array $datasets): string
+	{
+		$records = $this->copy($datasets);
+		foreach($records as $record) { unset($record->revision, $record->supersedes, $record->sources); unset($record->data->operating_envelope); }
+		return hash('sha256', Items_Service_TechnicalJson::encode($records));
+	}
+
+	private function applyEnvelopeChanges(stdClass $parent, array $changes, int $revision): array
+	{
+		$records = $this->copy($parent->datasets); $pending = [];
+		foreach($changes as $change) {
+			$change = (new Items_Service_TechnicalSchema())->fields($change, ['dataset_key' => 'key', 'envelope' => 'object', 'source' => 'object']);
+			if(isset($pending[$change->dataset_key])) throw new RuntimeException('DANFOSS_ENVELOPE_DERIVATION_INVALID');
+			$pending[$change->dataset_key] = $change;
+		}
+		foreach($records as &$record) {
+			$record->revision = $revision; $record->supersedes = (object)['dataset_key' => $record->dataset_key, 'revision' => $parent->revision];
+			if(isset($pending[$record->dataset_key])) {
+				$change = $pending[$record->dataset_key]; $source = (new Items_Service_TechnicalSchema())->source($change->source);
+				$record->data->operating_envelope = $change->envelope;
+				$record->sources = array_merge($record->sources ?? [], [$source]); unset($pending[$record->dataset_key]);
 			}
-			return (object)['itemid' => (int)$c['item']['id'], 'revision' => $revision, 'sha256' => $hash];
+			$record = (new Items_Service_TechnicalSchema())->dataset($record);
+		}
+		unset($record);
+		if($pending) throw new RuntimeException('DANFOSS_ENVELOPE_DERIVATION_INVALID');
+		return $records;
+	}
+
+	private function verifyDerivation(stdClass $data, array $c, ?Shops_Service_BergcoldPublication $publication, int $depth): void
+	{
+		$d = (new Items_Service_TechnicalSchema())->fields($data->derivation, ['kind' => ['operating_envelope'], 'parent' => 'object', 'definition_sha256' => 'hash', 'polynomial_sha256' => 'hash', 'changes' => 'list:object']);
+		$ref = (new Items_Service_TechnicalSchema())->fileReference($d->parent);
+		$d->parent = $ref;
+		if($ref->itemid !== $data->itemid || $ref->revision >= $data->revision || !$d->changes) throw new RuntimeException('DANFOSS_ENVELOPE_DERIVATION_INVALID');
+		$parent = $this->readArchive($ref, $c, $publication, $depth + 1);
+		foreach(['source_filename','source_sha256','dataset_type'] as $field) if($parent->$field !== $data->$field) throw new RuntimeException('DANFOSS_ENVELOPE_SOURCE_CHANGED');
+		if(!hash_equals($d->polynomial_sha256, $this->polynomialDigest($parent->datasets)) || Items_Service_TechnicalJson::encode($this->applyEnvelopeChanges($parent, $d->changes, $data->revision)) !== Items_Service_TechnicalJson::encode($data->datasets)) throw new RuntimeException('DANFOSS_ENVELOPE_POLYNOMIAL_CHANGED');
+		$seen = [];
+		foreach($d->changes as $change) {
+			$source = (new Items_Service_TechnicalSchema())->source($change->source);
+			if(!isset($seen[$source->sha256])) (new Items_Service_DanfossEnvelope())->document($source->filename, $source->sha256, $publication);
+			$seen[$source->sha256] = true;
+		}
+		$data->derivation = $d;
+	}
+
+	private function envelopePlan(stdClass $base, array $c): array
+	{
+		$manifest = $this->directory($c).'/r'.$base->revision.'/sha256'; DEEC_Emailattachment::checkPath($manifest);
+		if(!is_file($manifest) || filesize($manifest) !== 64 || !hash_equals($base->sha256, file_get_contents($manifest))) throw new DomainException('DANFOSS_ENVELOPE_ARCHIVE_INVALID');
+		$parent = $this->readArchive($base, $c); $mapper = new Items_Service_DanfossEnvelope(); $technical = new Items_Service_TechnicalDataset();
+		if($parent->dataset_type !== 'compressor_polynomial') throw new DomainException('DANFOSS_ENVELOPE_MODEL');
+		$changes = $details = $registrations = []; $sets = [];
+		foreach($parent->datasets as $record) {
+			$set = Items_Service_DanfossPolynomial::CONDITION_SETS[$record->data->condition_set ?? ''] ?? null;
+			if(!$set || isset($sets[$set])) throw new DomainException('DANFOSS_ENVELOPE_CONDITIONS'); $sets[$set] = true;
+			$loaded = $technical->load('compressor_polynomial', $record->dataset_key, $base->revision);
+			if(($loaded->file_ref ?? null) != $base || Items_Service_TechnicalJson::encode($loaded->data) !== Items_Service_TechnicalJson::encode($record->data)) throw new DomainException('DANFOSS_ENVELOPE_BINDING');
+			$row = Zend_Db_Table::getDefaultAdapter()->fetchRow('SELECT id, status, payload_sha256 FROM technicaldataset WHERE clientid = ? AND dataset_key = ? AND revision = ?', [$c['owner'], $record->dataset_key, $base->revision]);
+			if(!$row || $row['status'] === 'withdrawn') throw new DomainException('DANFOSS_ENVELOPE_SOURCE_WITHDRAWN'); $registrations[] = $row;
+			try { $match = $mapper->match($record); }
+			catch(DomainException $e) {
+				if($set !== 'standard' || $e->getMessage() !== 'DANFOSS_ENVELOPE_SUPERHEAT_UNPROVEN') throw $e;
+				$details[] = ['dataset_key' => $record->dataset_key, 'condition_set' => $record->data->condition_set, 'changed' => false, 'warnings' => [$e->getMessage()]]; continue;
+			}
+			$mapper->document($match['source']->filename);
+			$probe = $this->copy($record); $probe->data->operating_envelope = $match['envelope']; $probe = (new Items_Service_TechnicalSchema())->dataset($probe);
+			if($record->data->operating_envelope !== null && Items_Service_TechnicalJson::encode($record->data->operating_envelope) !== Items_Service_TechnicalJson::encode($probe->data->operating_envelope)) throw new DomainException('DANFOSS_ENVELOPE_EXISTING_CONFLICT');
+			$known = array_map(fn($source) => Items_Service_TechnicalJson::encode($source), $record->sources ?? []);
+			$changed = $record->data->operating_envelope === null || !in_array(Items_Service_TechnicalJson::encode($match['source']), $known, true);
+			if($changed) $changes[] = (object)['dataset_key' => $record->dataset_key, 'envelope' => $match['envelope'], 'source' => $match['source']];
+			$details[] = ['dataset_key' => $record->dataset_key, 'condition_set' => $record->data->condition_set, 'group' => $match['group'], 'source' => $match['source'], 'changed' => $changed, 'warnings' => $match['warnings']];
+		}
+		if(count($sets) !== 2) throw new DomainException('DANFOSS_ENVELOPE_CONDITIONS');
+		$derivation = (object)['kind' => 'operating_envelope', 'parent' => $base, 'definition_sha256' => $mapper->digest(), 'polynomial_sha256' => $this->polynomialDigest($parent->datasets), 'changes' => $changes];
+		$directory = $this->directory($c); $revision = $base->revision; $reusable = null;
+		foreach(scandir($directory) as $name) if(preg_match('/^r([1-9][0-9]*)$/D', $name, $m)) {
+			$revision = max($revision, (int)$m[1]);
+			if((int)$m[1] <= $base->revision) continue;
+			$manifest = $directory.'/'.$name.'/sha256'; DEEC_Emailattachment::checkPath($manifest);
+			if(!is_file($manifest) || filesize($manifest) !== 64) throw new DomainException('DANFOSS_ENVELOPE_STAGED_INVALID');
+			$ref = (object)['itemid' => $base->itemid, 'revision' => (int)$m[1], 'sha256' => file_get_contents($manifest)]; $candidate = $this->readArchive($ref, $c);
+			if(($candidate->derivation->parent ?? null) == $base && ($candidate->derivation->definition_sha256 ?? null) === $mapper->digest()) {
+				if($reusable || Items_Service_TechnicalJson::encode($candidate->derivation) !== Items_Service_TechnicalJson::encode($derivation)) throw new DomainException('DANFOSS_ENVELOPE_STAGED_CONFLICT');
+				$reusable = $ref;
+			}
+		}
+		$keys = array_map(fn($r) => $r->dataset_key, $parent->datasets);
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$dbRevision = (int)$db->fetchOne($db->select()->from('technicaldataset', ['maximum' => 'MAX(revision)'])->where('clientid = ?', $c['owner'])->where('dataset_key IN (?)', $keys));
+		$target = !$changes ? $base->revision : ($reusable->revision ?? max($revision, $dbRevision) + 1);
+		if($target > 2147483647) throw new DomainException('DANFOSS_ENVELOPE_REVISION_LIMIT');
+		$binding = ['ownerid' => $c['owner'], 'itemid' => $base->itemid, 'model' => $c['item']['manufacturersku'], 'base' => $base, 'revision' => $target, 'derivation' => $derivation, 'registrations' => $registrations];
+		return ['binding' => $binding, 'sha256' => hash('sha256', Items_Service_TechnicalJson::encode($binding)), 'reference' => $reusable, 'status' => !$changes ? 'active' : ($reusable ? 'created' : 'pending'), 'details' => $details, 'parent' => $parent];
+	}
+
+	public function envelopePreview(stdClass $reference): array
+	{
+		$base = (new Items_Service_TechnicalSchema())->fileReference($reference); $c = $this->context($base->itemid, true);
+		return (new Items_Service_TechnicalDataset())->withFileRevision(function() use ($base, $c) {
+			return $this->lock($this->directory($c), function() use ($base, $c) {
+				if($this->activeReference($base->itemid, $c) != $base) throw new DomainException('DANFOSS_ENVELOPE_ACTIVE_CHANGED');
+				$plan = $this->envelopePlan($base, $c); unset($plan['parent']); return $plan;
+			});
+		});
+	}
+
+	public function createEnvelope(stdClass $reference, string $previewHash): array
+	{
+		$base = (new Items_Service_TechnicalSchema())->fileReference($reference); $c = $this->context($base->itemid, true);
+		return (new Items_Service_TechnicalDataset())->withFileRevision(function() use ($base, $c, $previewHash) {
+			return $this->lock($this->directory($c), function() use ($base, $c, $previewHash) {
+				$plan = $this->envelopePlan($base, $c);
+				if(!hash_equals($plan['sha256'], $previewHash)) throw new DomainException('DANFOSS_ENVELOPE_PREVIEW_CHANGED');
+				$current = $this->activeReference($base->itemid, $c);
+				if($current != $base && $current != $plan['reference']) throw new DomainException('DANFOSS_ENVELOPE_ACTIVE_CHANGED');
+				if($plan['status'] === 'active') return ['status' => 'active', 'reference' => $base];
+				$ref = $plan['reference'];
+				if(!$ref) {
+					$data = $this->copy($plan['parent']); $data->revision = $plan['binding']['revision']; $data->created = gmdate('Y-m-d H:i:s'); $data->createdby = $c['actor']; $data->derivation = $plan['binding']['derivation'];
+					$data->datasets = $this->applyEnvelopeChanges($plan['parent'], $data->derivation->changes, $data->revision);
+					$bytes = file_get_contents($this->directory($c).'/r'.$base->revision.'/source.'.strtolower(pathinfo($data->source_filename, PATHINFO_EXTENSION)));
+					if(!hash_equals($data->source_sha256, hash('sha256', $bytes))) throw new DomainException('DANFOSS_ENVELOPE_SOURCE_CHANGED');
+					$ref = $this->publishArchive($c, $this->directory($c), $data, $bytes);
+				}
+				try { (new Items_Service_TechnicalDataset())->importJson($this->bundle($ref)); }
+				catch(Throwable $e) { error_log('Danfoss derived registration failed: '.$e->getMessage()); return ['status' => 'registration_failed', 'reference' => $ref, 'error' => 'DANFOSS_ENVELOPE_REGISTRATION_FAILED']; }
+				return ['status' => $current == $ref ? 'active' : 'created', 'reference' => $ref];
+			});
+		});
+	}
+
+	public function activateEnvelope(stdClass $reference, stdClass $parent, string $previewHash): array
+	{
+		$ref = (new Items_Service_TechnicalSchema())->fileReference($reference); $base = (new Items_Service_TechnicalSchema())->fileReference($parent); $c = $this->context($ref->itemid, true);
+		if($ref->itemid !== $base->itemid) throw new DomainException('DANFOSS_ENVELOPE_BINDING');
+		return (new Items_Service_TechnicalDataset())->withFileRevision(function() use ($ref, $base, $previewHash, $c) {
+			return $this->lock($this->directory($c), function() use ($ref, $base, $previewHash, $c) {
+				$plan = $this->envelopePlan($base, $c); $current = $this->activeReference($ref->itemid, $c);
+				if(!hash_equals($previewHash, $plan['sha256']) || ($plan['reference'] != $ref && $base != $ref)) throw new DomainException('DANFOSS_ENVELOPE_PREVIEW_CHANGED');
+				if($current != $base && $current != $ref) throw new DomainException('DANFOSS_ENVELOPE_ACTIVE_CHANGED');
+				(new Items_Service_TechnicalDataset())->importJson($this->bundle($ref));
+				foreach($this->readArchive($ref, $c)->datasets as $record) {
+					$status = Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT status FROM technicaldataset WHERE clientid = ? AND dataset_key = ? AND revision = ?', [$c['owner'], $record->dataset_key, $ref->revision]);
+					if(!in_array($status, ['draft', 'approved'], true)) throw new DomainException('DANFOSS_ENVELOPE_SOURCE_WITHDRAWN');
+				}
+				$this->setActive($this->directory($c), $ref); return ['status' => 'active', 'reference' => $ref];
+			});
 		});
 	}
 
@@ -131,8 +291,9 @@ class Items_Service_TechnicalFiles
 		return $this->readArchive($ref, $c);
 	}
 
-	private function readArchive(stdClass $ref, array $c, ?Shops_Service_BergcoldPublication $publication = null): stdClass
+	private function readArchive(stdClass $ref, array $c, ?Shops_Service_BergcoldPublication $publication = null, int $depth = 0): stdClass
 	{
+		if($depth > 16) throw new RuntimeException('Technical derivation depth exceeds limit');
 		$path = $this->directory($c).'/r'.$ref->revision;
 		DEEC_Emailattachment::checkPath($path.'/data.json');
 		if(!is_file($path.'/data.json') || filesize($path.'/data.json') > 4194304) throw new RuntimeException('Technical revision unavailable');
@@ -143,7 +304,7 @@ class Items_Service_TechnicalFiles
 		$json = file_get_contents($path.'/data.json');
 		if(!hash_equals($ref->sha256, hash('sha256', $json))) throw new RuntimeException('Technical revision hash mismatch');
 		$schema = new Items_Service_TechnicalSchema();
-		$data = $schema->fields(Items_Service_TechnicalJson::decode($json), ['format' => ['dewawi-article-technical'], 'format_version' => 'int', 'itemid' => 'int', 'ownerid' => 'int', 'revision' => 'int', 'created' => 'text', 'createdby' => 'int', 'source_filename' => 'text', 'source_sha256' => 'hash', 'dataset_type' => Items_Service_TechnicalSchema::TYPES, 'datasets' => 'list:object']);
+		$data = $schema->fields(Items_Service_TechnicalJson::decode($json), ['format' => ['dewawi-article-technical'], 'format_version' => 'int', 'itemid' => 'int', 'ownerid' => 'int', 'revision' => 'int', 'created' => 'text', 'createdby' => 'int', 'source_filename' => 'text', 'source_sha256' => 'hash', 'dataset_type' => Items_Service_TechnicalSchema::TYPES, 'datasets' => 'list:object'], ['derivation' => 'object']);
 		if($data->format_version !== 1 || $data->itemid !== $ref->itemid || $data->ownerid !== $c['owner'] || $data->revision !== $ref->revision || !$data->datasets || !DEEC_Directory::validUploadName($data->source_filename)) throw new RuntimeException('Technical article revision mismatch');
 		$extension = strtolower(pathinfo($data->source_filename, PATHINFO_EXTENSION));
 		if(!in_array($extension, ['xls', 'json'], true)) throw new RuntimeException('Invalid technical source format');
@@ -158,6 +319,7 @@ class Items_Service_TechnicalFiles
 			if(isset($record->data->model) && $record->data->model !== trim((string)$c['item']['manufacturersku'])) throw new RuntimeException('Technical article identity changed');
 			$keys[$record->dataset_key] = true;
 		}
+		if(isset($data->derivation)) $this->verifyDerivation($data, $c, $publication, $depth);
 		return $data;
 	}
 
@@ -230,14 +392,17 @@ class Items_Service_TechnicalFiles
 		// Registration is idempotent; a failed DB write leaves an inactive, retryable archive.
 		(new Items_Service_TechnicalDataset())->importJson($this->bundle($ref));
 		$directory = $this->directory($c);
-		$this->lock($directory, function() use ($directory, $ref) {
-			DEEC_Emailattachment::checkPath($directory.'/active.json');
-			$temp = $directory.'/.active-'.bin2hex(random_bytes(16));
-			try {
-				$this->write($temp, Items_Service_TechnicalJson::encode($ref));
-				if(!rename($temp, $directory.'/active.json')) throw new RuntimeException('Technical activation failed');
-			} finally { if(is_file($temp)) unlink($temp); }
-		});
+		$this->lock($directory, fn() => $this->setActive($directory, $ref));
+	}
+
+	private function setActive(string $directory, stdClass $ref): void
+	{
+		DEEC_Emailattachment::checkPath($directory.'/active.json');
+		$temp = $directory.'/.active-'.bin2hex(random_bytes(16));
+		try {
+			$this->write($temp, Items_Service_TechnicalJson::encode($ref));
+			if(!rename($temp, $directory.'/active.json')) throw new RuntimeException('Technical activation failed');
+		} finally { if(is_file($temp)) unlink($temp); }
 	}
 
 	public static function csrf(): string

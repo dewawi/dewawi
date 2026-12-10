@@ -31,15 +31,16 @@ class Items_Service_DanfossEnvelope
 		return ['group' => $key, 'envelope' => $envelope, 'source' => (object)['filename' => $document->filename, 'sha256' => $document->sha256, 'locator' => $locator, 'revision' => $document->revision], 'warnings' => $warnings];
 	}
 
-	public function document(string $filename): array
+	public function document(string $filename, ?string $expectedHash = null, ?Shops_Service_BergcoldPublication $publication = null): array
 	{
 		$directory = getenv('DEWAWI_DANFOSS_ENVELOPE_DIR');
 		if(!is_string($directory) || realpath($directory) !== rtrim($directory, '/')) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_DIRECTORY');
-		$expected = null;
-		foreach($this->definitions()->sources as $source) if($source->filename === $filename) $expected = $source;
-		if(!$expected) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT');
-		$path = $directory.'/'.$filename; DEEC_Emailattachment::checkPath($path);
-		if(!is_file($path) || filesize($path) > 8388608 || !hash_equals($expected->sha256, hash_file('sha256', $path))) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
-		return ['path' => $path, 'sha256' => $expected->sha256, 'bytes' => filesize($path)];
+		if($expectedHash === null) foreach($this->definitions()->sources as $source) if($source->filename === $filename) $expectedHash = $source->sha256;
+		if(!preg_match('/^AB[0-9]+en-[0-9]+\.pdf$/D', $filename) || !is_string($expectedHash) || !preg_match('/^[a-f0-9]{64}$/D', $expectedHash)) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT');
+		$path = $directory.'/'.$filename;
+		if(is_link($path) || realpath($path) !== $path || !is_file($path) || !is_readable($path) || filesize($path) > 8388608) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
+		if($publication) $publication->verifyDocument($path, $expectedHash, filesize($path));
+		elseif(!hash_equals($expectedHash, hash_file('sha256', $path))) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
+		return ['path' => $path, 'sha256' => $expectedHash, 'bytes' => filesize($path)];
 	}
 }

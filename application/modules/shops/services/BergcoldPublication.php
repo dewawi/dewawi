@@ -13,6 +13,7 @@ final class Shops_Service_BergcoldPublication
 	private bool $active = true;
 	private array $snapshots = [];
 	private array $attributeEvidence = [];
+	private array $documents = [];
 	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
 	public const OPTIONAL_FIELDS = ['description', 'circuit_count', 'price'];
 
@@ -206,10 +207,24 @@ final class Shops_Service_BergcoldPublication
 		return ['owner' => $this->data->ownerid, 'item' => $item, 'path' => $path];
 	}
 
-	public function fileBudget(string $path, int $bytes): void
+	public function fileBudget(string $path, int $bytes, bool $document = false): void
 	{
 		$this->assertCurrent(); $this->files[$path] = $bytes;
-		if($bytes > 2097152 || array_sum($this->files) > 16777216) throw new DomainException('Public technical file budget exceeded');
+		if($bytes > ($document ? 8388608 : 2097152) || array_sum($this->files) > 16777216) throw new DomainException('Public technical file budget exceeded');
+	}
+
+	public function verifyDocument(string $path, string $hash, int $bytes): void
+	{
+		$this->fileBudget($path, $bytes, true);
+		if(isset($this->documents[$path]) && $this->documents[$path] !== $hash) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
+		if(!isset($this->documents[$path]) && !hash_equals($hash, hash_file('sha256', $path))) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
+		$this->documents[$path] = $hash;
+	}
+
+	public function verifyDocuments(): void
+	{
+		foreach($this->documents as $path => $hash) if(is_link($path) || !is_file($path) || !hash_equals($hash, hash_file('sha256', $path))) throw new DomainException('DANFOSS_ENVELOPE_DOCUMENT_CHANGED');
+		$this->assertCurrent();
 	}
 
 	public function step(): void

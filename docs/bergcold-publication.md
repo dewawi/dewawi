@@ -107,6 +107,7 @@ Der Name stammt aus `shoptitle`, ersatzweise aus dem bereits öffentlichen Artik
 | Einsatzpolygon | höchstens 128 Eckpunkte vor der D3-Polygonprüfung |
 | Technischer DB-Payload / Archiv-JSON | jeweils 256 KiB |
 | Einzelne technische Datei / alle unterschiedlichen gelesenen Archivdateien | 2 MiB / 16 MiB |
+| Ergänzender Hersteller-PDF-Beleg | 8 MiB pro Beleg, innerhalb desselben gemeinsamen 16-MiB-Budgets |
 | Serialisierte öffentliche Vergleichsdaten vor HTML-Darstellung | 128 KiB; Überschreitung sperrt den Vergleich, keine stille Kürzung |
 | Historischer Nachweis / vollständige gespeicherte Anfrage | 64 KiB / 65.535 Bytes der vorhandenen TEXT-Spalte |
 | Berechnungsrate | 30 je Website/IP pro Minute, zusätzlich 120 je Website pro Minute |

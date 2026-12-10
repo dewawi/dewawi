@@ -30,6 +30,8 @@ try:
         print(result.stderr, end='')
     if result.returncode:
         raise SystemExit(result.returncode)
+    if '--envelope-revisions-only' in sys.argv:
+        sys.exit(0)
     if '--bergcold-attributes-only' in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-attributes.py'), str(work), socket], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket, 'attributes'], cwd=root, check=True)

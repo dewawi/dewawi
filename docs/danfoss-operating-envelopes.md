@@ -46,3 +46,25 @@ Alle Paare sind `(Te °C, Tc °C)`. Die technischen Definitionen liegen in `appl
 | DSH240–600 | (-27,11), (-1,11), (14,26), (24,41), (24,64), (14,67), (11,67), (-27,29) |
 
 `php tests/items/danfoss-envelope.php` prüft alle sechs Gruppen, alle 26 Modellidentitäten, Geometrie, Innen-/Außen-/Randpunkte und unpassende Ausführungen/Bedingungen. Es verwendet synthetische Koeffizienten. Ein erfolgreiches Polygonergebnis ist weiterhin eine vorläufige mathematische Referenz und keine Garantie nutzbarer Maschinenleistung.
+
+## Unveränderliche Ableitung im bestehenden Archivdienst
+
+`TechnicalFiles::envelopePreview()` prüft die ausdrücklich aktive Referenz, Archiv-/Original-XLS-Hash, beide registrierten Datensatzbindungen, Zustände, genaues Modell und die Hersteller-PDFs. Die Vorschau zeigt den nächsten freien Revisionsstand aus Archivverzeichnis **und** technischer Registrierung. Bereits passend erzeugte Archive werden zum Wiederaufnehmen erkannt. Unvollständige oder widersprüchliche Archive werden nicht repariert oder überschrieben.
+
+`createEnvelope()` übernimmt die Archivdaten und die ursprünglichen XLS-Bytes unverändert. Es ergänzt ausschließlich passende `data.operating_envelope`-Polygone und Herstellerbelege in `sources`. Alle Bedingungssätze behalten ihre ursprünglichen Daten; nur Revisionsnummer und `supersedes` verweisen auf die neue Revision bzw. ihren Vorgänger. Die fünf unbewiesenen HRH-Standardpolygone werden nicht ergänzt. `derivation` im bestehenden `data.json` hält Elternreferenz, Definitionenhash, Hash der unveränderten Polynomdaten und die vollständige Änderungsliste fest. Die Leseprüfung rekonstruiert daraus den erlaubten Nachfolger und verweigert jede andere Änderung. Elternketten sind auf 16 Ebenen begrenzt.
+
+Die Dateien bleiben im bestehenden `technical/rN`-Archiv mit `source.xls`, `data.json` und `sha256`. Neue Archive werden unter Dateilock über die vorhandene temporäre Veröffentlichung geschrieben und schreibgeschützt. Historische Archive und SQL-Revisionszeilen bleiben unangetastet. Neue Datensätze werden über das bestehende `TechnicalDataset::importJson()` registriert und bleiben `draft`. `activateEnvelope()` ist eine getrennte Operation; sie verlangt weiterhin dieselbe geprüfte Quelle und einen erfolgreich registrierten, nicht zurückgezogenen Nachfolger. Der technische Mandantenlock schützt die einzelne Datei-/Registrierungsoperation, ohne eine fiktive gemeinsame Datei-/SQL-Transaktion zu behaupten.
+
+Scheitert die Registrierung nach einer Dateierstellung, bleibt das belegbare neue Archiv erhalten und wird als `registration_failed` mit Referenz gemeldet. Ein erneuter Erstellungsaufruf verwendet genau dieses Archiv und die idempotente Registrierung. Es entsteht keine zusätzliche Revision und keine automatische Aktivierung. Eine zwischenzeitlich geänderte aktive Quelle oder geänderte Belege erfordern eine neue Vorschau.
+
+Die beiden PDF-Originale werden einmal in dem geschützten, dauerhaft bereitzuhaltenden Dokumentverzeichnis aufbewahrt und bei der Ableitung sowie beim Lesen des Nachfolgers gehasht. Sie werden nicht 26-mal kopiert und nicht als angeblich unveränderter XLS-Import ausgegeben. Die neuen Archivdaten binden ihre genaue PDF-Identität über `sources` und `derivation`. Ein fehlender/veränderter Beleg sperrt den Nachfolger; r1 bleibt unabhängig von später hinzugefügten PDF-Belegen lesbar. Die Dateinamen dürfen nicht durch neue Dokumentstände mit anderen Bytes ersetzt werden.
+
+Die vorhandenen Rechen-/XLS-Dateigrenzen bleiben bestehen. Für die beiden vollständigen PDF-Belege gibt es eine eigene Grenze von 8 MiB je Dokument, weil die Originaldateien 7.755.993 bzw. 6.546.307 Bytes groß sind. Im öffentlichen Vergleich zählen sie **einmal pro unterschiedlichem Dokumentpfad** zum unveränderten gemeinsamen 16-MiB-Dateibudget. Die Prüfsummen werden am Ende des Berechnungs-/Speichervorgangs erneut kontrolliert. Es werden keine Kandidaten still übersprungen, um ein erschöpftes Dateibudget zu verdecken.
+
+Lokaler Integrationstest mit ausschließlich synthetischen Artikeln/XLS-Archiven und den bereitgestellten Herstellerbelegen:
+
+```sh
+DEWAWI_DANFOSS_ENVELOPE_DIR=/path/to/identified/pdfs python3 tests/items/technical-data.py --envelope-revisions-only
+```
+
+Dieser Test verwendet eine eigene temporäre Datenbank und eigene Kopien der PDF-Belege. Er prüft 26 Nachfolger, alle 52 Bedingungssätze, exakte C0–C9-Erhaltung, unveränderte r1-/XLS-Bytes, explizite Aktivierung, Wiederholungen, falsche Modelle/Rechte/Mandanten, Eltern-Kind-Freigaben, manipulierte Elternarchive/PDFs und konkurrierende Dateisperren/Mandantenlocks. Ohne die beiden identifizierten PDFs kann dieser zusätzliche lokale Integrationstest nicht laufen; die datenbankfreien Geometrieprüfungen benötigen sie nicht.

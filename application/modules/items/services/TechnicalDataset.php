@@ -59,6 +59,16 @@ class Items_Service_TechnicalDataset
 		} finally { $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]); }
 	}
 
+	// Files cannot participate in SQL rollback; hold the same owner lock across their controlled operation.
+	public function withFileRevision(callable $work)
+	{
+		$this->fileContext(true);
+		if($this->db->getConnection()->inTransaction()) throw new RuntimeException('Technical operation requires its own transaction');
+		$lock = 'technical:'.sha1($this->db->fetchOne('SELECT DATABASE()').':'.$this->owner);
+		if((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) throw new RuntimeException('Technical owner is busy');
+		try { return $work(); } finally { $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]); }
+	}
+
 	public function validateJson(string $json): stdClass
 	{
 		$bundle = $this->schema->fields(Items_Service_TechnicalJson::decode($json), ['format' => ['dewawi-technical-import'], 'format_version' => 'int', 'datasets' => 'list:object'], ['profiles' => 'list:object', 'template_kind' => 'text', 'production_import_allowed' => 'bool', 'provenance_note' => 'longtext']);
@@ -673,6 +683,7 @@ class Items_Service_TechnicalDataset
 					};
 					$result = $consume($publication, $input, $evaluate);
 					$publication->verifyAttributes();
+					$publication->verifyDocuments();
 					$publication->assertCurrent();
 					return $result;
 				} finally { $this->publication = null; $this->bergcoldSnapshots = []; }

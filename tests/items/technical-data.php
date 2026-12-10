@@ -86,6 +86,7 @@ $db->insert('shopinquiryform', ['id'=>865, 'shopid'=>120, 'clientid'=>100, 'quot
 $businessBefore=[];foreach(['item','quote','quotepos','shopinquiryform','shopinquirydata'] as $table)$businessBefore[$table]=$db->fetchAll('SELECT * FROM '.$table.' ORDER BY id');
 $service = new Items_Service_TechnicalDataset();
 $encode = static fn($v) => Items_Service_TechnicalJson::encode($v);
+if(($argv[3] ?? '') === '--envelope-revisions-only') { require __DIR__.'/technical-envelope-db.php'; exit; }
 if(($argv[3] ?? '') === '--bergcold-attributes-only') { require __DIR__.'/bergcold-attributes-db.php'; exit; }
 if(($argv[3] ?? '') === '--bergcold-public-only') { require __DIR__.'/bergcold-selection-db.php'; require __DIR__.'/bergcold-public-db.php'; exit; }
 if(($argv[3] ?? '') === '--bergcold-selection-only') { require __DIR__.'/bergcold-selection-db.php'; exit; }
