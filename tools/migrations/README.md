@@ -3,7 +3,10 @@
 This is the existing migration system for development transitions starting at
 **1.1.8 → 1.1.9**. The application release remains 1.1.8; the frozen baseline
 reference and migrations 001–003 remain immutable. The current catalog also
-contains 004 contact geocoding and 005 durable email suppression. Both post-release
+contains 004 contact geocoding, 005 durable email suppression and 006 product
+selection identities/revisions. Migration 006 creates empty tables and preserves
+all existing data. Its foreign keys require the existing supervised technical
+execution path; the bounded M2G HTTP DDL gate is unchanged. Both post-release
 appendices have been removed from the historical upgrade file, which now matches
 the published `1.1.8` tag byte for byte. All five catalog migrations are unchanged. See the
 complete [inventory and reconciliation procedure](../../docs/sql-migration-reconciliation.md).

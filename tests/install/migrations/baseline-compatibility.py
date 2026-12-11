@@ -160,8 +160,8 @@ INSERT INTO user (id,clientid,password,emailsignature) VALUES
     cli(name, 'baseline'); cli(name, 'apply')
     history = sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', name).stdout
     cli(name, 'apply')
-    check(history == sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', name).stdout, 'Actual 001-005 completed once, without automatic replay')
-    check(sql('SELECT id,OCTET_LENGTH(emailsignature),SHA2(emailsignature,256) FROM user ORDER BY id', name).stdout == signatures, 'All signature bytes/hashes preserved through repairs, checks and 001-005')
+    check(history == sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', name).stdout, 'Actual 001-006 completed once, without automatic replay')
+    check(sql('SELECT id,OCTET_LENGTH(emailsignature),SHA2(emailsignature,256) FROM user ORDER BY id', name).stdout == signatures, 'All signature bytes/hashes preserved through repairs, checks and 001-006')
     after = schema()
     normalized = copy.deepcopy(after)
     for table, old, canonical in [('internet','contactid','parentid'), ('phone','contactid','parentid'), ('warehouse','active','activated')]:
@@ -174,4 +174,4 @@ INSERT INTO user (id,clientid,password,emailsignature) VALUES
     target = json.loads(subprocess.check_output(['php',str(root/'tests/install/migrations/schema.php'),c['db_socket'],'baseline_target'], text=True))
     check(normalized == target, 'Final schema differs from fresh install only by preserved xarchive and the four explicitly proven compatibility variants')
     catalog()
-    print('PASS: ten baseline deviations, strict compatibility negatives, reviewed repair SQL, large signature hashes, actual approval fingerprint and real 001-005 upgrade', flush=True)
+    print('PASS: ten baseline deviations, strict compatibility negatives, reviewed repair SQL, large signature hashes, actual approval fingerprint and real 001-006 upgrade', flush=True)

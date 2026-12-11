@@ -70,7 +70,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
         $version = dewawiVersion();
         if ($version === null) $report['issues'][] = 'version_invalid';
         $names = [];
-        $labels = ['baseline/1.1.8' => 'UPDATES_DB_REGISTER', '1.1.8-1.1.9/001-shop-shipping.sql' => 'UPDATES_DB_SHIPPING', '1.1.8-1.1.9/002-shop-shipping-tax.sql' => 'UPDATES_DB_SHIPPING_TAX', '1.1.8-1.1.9/003-shop-payment.sql' => 'UPDATES_DB_PAYMENT', '1.1.8-1.1.9/004-contact-geocoding.sql' => 'UPDATES_DB_GEOCODING', '1.1.8-1.1.9/005-email-suppression.sql' => 'UPDATES_DB_SUPPRESSION'];
+        $labels = ['baseline/1.1.8' => 'UPDATES_DB_REGISTER', '1.1.8-1.1.9/001-shop-shipping.sql' => 'UPDATES_DB_SHIPPING', '1.1.8-1.1.9/002-shop-shipping-tax.sql' => 'UPDATES_DB_SHIPPING_TAX', '1.1.8-1.1.9/003-shop-payment.sql' => 'UPDATES_DB_PAYMENT', '1.1.8-1.1.9/004-contact-geocoding.sql' => 'UPDATES_DB_GEOCODING', '1.1.8-1.1.9/005-email-suppression.sql' => 'UPDATES_DB_SUPPRESSION', '1.1.8-1.1.9/006-product-selection.sql' => 'UPDATES_DB_SELECTION'];
         foreach ($report['migrations'] as $migration) $names[$migration['id']] = isset($labels[$migration['id']]) ? $this->view->translate($labels[$migration['id']]) : ucwords(str_replace('-', ' ', preg_replace('/^[0-9]+-/', '', basename($migration['id'], '.sql'))));
         $this->view->migrationNames = $names;
         $databaseMode = DEEC_UpdateMaintenance::mode($this->options()) === 'database';

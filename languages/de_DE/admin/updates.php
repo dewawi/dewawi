@@ -42,6 +42,7 @@
     'UPDATES_DB_COMMAND_PHP' => 'Installationsparameter fehlt: systemUpdates.phpCliPath muss in der privaten Konfiguration den geprüften absoluten Pfad zum PHP-CLI-Interpreter enthalten. Es wird kein Interpreter geraten.',
     'UPDATES_DB_COMMAND_CONFIG' => 'Die Konfigurationsdatei configs/database.ini oder deren aktive Umgebung ist nicht zuverlässig der laufenden Installation zuzuordnen. Betreiber muss Pfad, Umgebung und Datenbankzuordnung prüfen; es wird kein Befehl erzeugt.',
     'UPDATES_DB_DIAGNOSTICS' => 'M1 bezeichnet die gemeinsame SQL-Ausführung und unveränderliche Migrationshistorie; M2G verwaltet Freigaben und Wartung in der Datenbank. Kennungen dienen der Diagnose, nicht als Erfolgsnachweis.',
+    'UPDATES_DB_SELECTION' => 'Produktauslegung: Konfigurationen und Revisionen',
     'UPDATES_DB_SUPPRESSION' => 'Dauerhafte E-Mail-Sperren und Datenübernahme',
     'UPDATES_DB_GEOCODING' => 'Automatische Kontakt-Geocodierung',
     'UPDATES_DB_PAYMENT' => 'Zahlungsarten und Rechnungskauf',

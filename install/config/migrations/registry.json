@@ -8,7 +8,8 @@
                 {"file": "002-shop-shipping-tax.sql", "depends": ["1.1.8-1.1.9/001-shop-shipping.sql"]},
                 {"file": "003-shop-payment.sql", "depends": ["1.1.8-1.1.9/002-shop-shipping-tax.sql"]},
                 {"file": "004-contact-geocoding.sql", "depends": ["1.1.8-1.1.9/003-shop-payment.sql"]},
-                {"file": "005-email-suppression.sql", "depends": ["1.1.8-1.1.9/004-contact-geocoding.sql"]}
+                {"file": "005-email-suppression.sql", "depends": ["1.1.8-1.1.9/004-contact-geocoding.sql"]},
+                {"file": "006-product-selection.sql", "depends": ["1.1.8-1.1.9/005-email-suppression.sql"]}
             ]
         }
     ]

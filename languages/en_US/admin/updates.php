@@ -42,6 +42,7 @@
     'UPDATES_DB_COMMAND_PHP' => 'Missing installation parameter: set systemUpdates.phpCliPath in the private configuration to the verified absolute PHP CLI interpreter path. No interpreter is guessed.',
     'UPDATES_DB_COMMAND_CONFIG' => 'The configuration file configs/database.ini or its active environment cannot be reliably matched to the running installation. The operator must verify path, environment and database binding; no command is generated.',
     'UPDATES_DB_DIAGNOSTICS' => 'M1 is the shared SQL executor and immutable migration history; M2G manages approvals and maintenance in the database. Identifiers support diagnosis and do not prove success.',
+    'UPDATES_DB_SELECTION' => 'Product selection configurations and revisions',
     'UPDATES_DB_SUPPRESSION' => 'Durable email suppression and backfill',
     'UPDATES_DB_GEOCODING' => 'Automatic contact geocoding',
     'UPDATES_DB_PAYMENT' => 'Payment methods and invoice purchase',

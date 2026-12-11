@@ -21,6 +21,9 @@
 - Follow formatting and naming conventions in nearby code. Keep short function declarations/calls on one line where practical. Avoid unrelated formatting.
 - Use English for all comments in source code. Only comment when useful.
 - Keep logic generic and reusable across tenants; avoid tenant-specific shortcuts.
+- Name shared product selection/sizing components independently of manufacturers; keep historical method and hash identities compatible.
+- Register calculation methods in reviewed server code with explicit parameter, unit, output and version contracts. Never execute class names, SQL or formulas from user configuration.
+- Reuse the existing technical data/archive services. Keep technical sources, selection methods and publication state separate; use the standard database for durable configuration without unnecessary installation-specific server settings.
 
 ## Working Process
 
