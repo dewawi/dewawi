@@ -9,7 +9,8 @@ echo $this->Messages();
 	<a href="<?php echo $this->url(['module' => 'items', 'controller' => $controller, 'action' => 'import'], null, true); ?>"><?php echo $this->translate($label); ?> (CSV)</a>
 	<?php endforeach; ?>
 </p>
-<?php if($this->importError): ?>
+<?php if($this->importValidation): echo $this->render('partials/import-validation.phtml'); ?>
+<?php elseif($this->importError): ?>
 <p role="alert"><?php
 $error = $this->importError;
 $reasons = [
@@ -26,6 +27,7 @@ $error = strtr($error, $reasons);
 foreach(['FILE', 'DEPENDENCIES', 'LIMIT', 'ACTIVE_CONTENT', 'FORMULA', 'NUMBER_FORMAT', 'CELL', 'HEADER', 'MAPPING', 'REQUIRED', 'EMPTY', 'CHANGED', 'RESERVED_SKU', 'EXPIRED', 'FAILED'] as $key) $error = str_replace('ITEMS_EXCEL_'.$key, $this->translate('ITEMS_EXCEL_'.$key), $error);
 echo $this->escape($error);
 ?></p>
+<p><?php echo $this->translate('ITEMS_IMPORT_REPORT_INCOMPLETE'); ?></p>
 <?php endif; ?>
 <?php if($this->workbookResult): ?>
 <p role="status"><?php echo $this->translate('ITEMS_EXCEL_SUCCESS'); ?></p>

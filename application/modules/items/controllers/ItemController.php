@@ -471,6 +471,8 @@ class Items_ItemController extends DEEC_Controller_Action
 	public function importAction()
 	{
 		$request = $this->getRequest();
+		$reports = new Items_Service_ImportReport($this);
+		if($reports->download()) return;
 		if($request->getQuery('format') === 'excel') {
 			$this->importWorkbook();
 			return;
@@ -480,16 +482,17 @@ class Items_ItemController extends DEEC_Controller_Action
 			$formData = $request->getPost();
 			if($form->isValid($formData)) {
 				$data = false;
+				$validation = new Items_Service_ImportValidation();
+				$reports->clear();
 				try {
 					$data = $form->openCsv();
-					$this->view->importResult = (new Items_Model_DbTable_Item())->importCsv($data, $formData['separator'] === 'semicolon' ? ';' : ',', $formData['delimiter'] === 'single' ? "'" : '"');
-				} catch(InvalidArgumentException $e) {
-					$this->view->importError = $e->getMessage();
-				} catch(DomainException $e) {
-					$this->view->importError = $this->view->translate($e->getMessage());
+					$this->view->importResult = (new Items_Model_DbTable_Item())->importCsv($data, $formData['separator'] === 'semicolon' ? ';' : ',', $formData['delimiter'] === 'single' ? "'" : '"', $validation);
+				} catch(Items_Service_ImportValidation $e) {
+					$reports->show($e);
 				} catch(Throwable $e) {
 					error_log('Item import failed: '.$e->getMessage());
-					$this->view->importError = 'Item import failed. No changes were saved. Please check the server log.';
+					$validation->fatal('processing');
+					$reports->show($validation);
 				} finally {
 					if(is_resource($data)) fclose($data);
 				}
@@ -513,6 +516,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		$step = $data['step'] ?? 'upload';
 		if($step !== 'upload') $form->removeElement('file');
 		if(!$form->isValid($data)) { $form->populate($data); return; }
+		(new Items_Service_ImportReport($this))->clear();
 		try {
 			if($step === 'cancel') { $upload->clear(); return; }
 			if(!in_array($step, ['upload', 'preview', 'confirm'], true)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
@@ -536,6 +540,9 @@ class Items_ItemController extends DEEC_Controller_Action
 				$this->view->workbookPreview = $result['summary'];
 				$this->view->confirmation = $upload->nonce();
 			}
+		} catch(Items_Service_ImportValidation $e) {
+			$upload->invalidate();
+			(new Items_Service_ImportReport($this))->show($e);
 		} catch(InvalidArgumentException | DomainException $e) {
 			$upload->invalidate();
 			$this->view->importError = $e->getMessage();

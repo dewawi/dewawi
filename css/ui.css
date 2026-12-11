@@ -2959,3 +2959,12 @@ cursor: default;
 }
 
 .dw-system-updates .dw-update-command { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-block: 8px; font-family: monospace; resize: vertical; }
+
+/* Import validation reports use bounded, wrapping cards at all viewport sizes. */
+.dw-import-report { min-width: 0; overflow-wrap: anywhere; }
+.dw-import-report__summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.dw-import-report__summary dd { margin: 0; font-weight: bold; }
+.dw-import-report__errors { padding-left: 24px; }
+.dw-import-report__errors > li { padding: 12px 0; border-top: 1px solid var(--dw-color-border); }
+.dw-import-report__errors dl { display: grid; grid-template-columns: minmax(70px, 120px) minmax(0, 1fr); gap: 4px 12px; }
+.dw-import-report__errors dd { margin: 0; white-space: pre-wrap; }

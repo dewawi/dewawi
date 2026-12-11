@@ -158,12 +158,16 @@ class Items_AttributeController extends DEEC_Controller_Action
 	public function importAction()
 	{
 		$request = $this->getRequest();
+		$reports = new Items_Service_ImportReport($this);
+		if($reports->download()) return;
 		$form = new Items_Form_Import();
 
 		if($request->isPost()) {
 			$formData = $request->getPost();
 			if($form->isValid($formData)) {
 				$data = false;
+				$validation = new Items_Service_ImportValidation();
+				$reports->clear();
 				try {
 					$data = $form->openCsv();
 
@@ -171,15 +175,15 @@ class Items_AttributeController extends DEEC_Controller_Action
 					$this->view->importResult = $itemAttribute->importCsv(
 						$data,
 						$formData['separator'] === 'semicolon' ? ';' : ',',
-						$formData['delimiter'] === 'single' ? "'" : '"'
+						$formData['delimiter'] === 'single' ? "'" : '"',
+						$validation
 					);
-				} catch(InvalidArgumentException $e) {
-					$this->view->importError = $e->getMessage();
-				} catch(DomainException $e) {
-					$this->view->importError = $this->view->translate($e->getMessage());
+				} catch(Items_Service_ImportValidation $e) {
+					$reports->show($e);
 				} catch(Throwable $e) {
 					error_log('Attribute import failed: '.$e->getMessage());
-					$this->view->importError = 'Attribute import failed. No changes were saved. Please check the server log.';
+					$validation->fatal('processing');
+					$reports->show($validation);
 				} finally {
 					if(is_resource($data)) fclose($data);
 				}

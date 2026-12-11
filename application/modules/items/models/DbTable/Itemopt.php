@@ -6,52 +6,75 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 
 	protected string $setField = 'optsetid';
 
-	public function importCsv($stream, string $separator = ',', string $enclosure = '"'): array
+	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
 	{
-		$rows = Items_Service_CsvImport::read($stream, $separator, $enclosure, ['parentsku', 'title']);
-		return Items_Service_CsvImport::transaction($this->getAdapter(), $this->getClientId(), ['itemopt', 'itemoptset'], function() use ($rows) {
-			return $this->saveImport($this->prepareImport($rows));
+		$validation = $validation ?? new Items_Service_ImportValidation();
+		$rows = Items_Service_CsvImport::read($stream, $separator, $enclosure, ['parentsku', 'title'], $validation);
+		return Items_Service_CsvImport::transaction($this->getAdapter(), $this->getClientId(), ['itemopt', 'itemoptset'], function() use ($rows, $validation) {
+			return $this->saveImport($this->prepareImport($rows, null, [], $validation));
 		});
 	}
 
-	public function prepareImport(array $rows, ?array $items = null, array $attributeValues = []): array
+	public function prepareImport(array $rows, ?array $items = null, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null): array
 	{
+		$validation = $validation ?? new Items_Service_ImportValidation();
+		$validation->setRows($rows, 'parentsku');
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
-		$items = $items ?? Items_Service_CsvImport::items($adapter, $clientId, array_column($rows, 'parentsku'));
+		$items = $items ?? Items_Service_CsvImport::items($adapter, $clientId, array_column($rows, 'parentsku'), $validation, 'parentsku');
 		$columns = Items_Service_CsvImport::columns($adapter, 'itemopt');
 		$setColumns = Items_Service_CsvImport::columns($adapter, 'itemoptset');
 		$allowed = array_flip(['sku', 'title', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku']);
-		$currencies = array_key_exists('currency', $rows[0]) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
-		$manufacturers = array_key_exists('manufacturerid', $rows[0]) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
+		$map = [];
+		foreach($rows as $row) if(empty($row['_invalid'])) { $map = $row; break; }
+		$currencies = array_key_exists('currency', $map) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
+		$manufacturers = array_key_exists('manufacturerid', $map) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
 		$attributeDb = (new Items_Model_DbTable_Itematr(['db' => $adapter]))->setClientId($clientId);
 		$placeholders = [];
 		$options = [];
 		$seen = [];
 		foreach($rows as $row) {
+			$validation->resources();
+			if(!empty($row['_invalid'])) { $validation->checked($row); continue; }
+			$source = $row;
+			$identityField = 'parentsku';
+			if(!$validation->required($row, $identityField) || $validation->failed($row, $identityField)) { $validation->checked($row); continue; }
 			$line = $row['_line'];
-			$item = $items[$row['parentsku']] ?? null;
-			if(!$item) throw new InvalidArgumentException('CSV row '.$line.': unknown parent SKU');
-			$itemId = (int)$item['id'];
-			if(!isset($placeholders[$itemId])) {
-				$placeholders[$itemId] = $attributeValues[$itemId] ?? array_column($attributeDb->getPositions($itemId)->toArray(), 'description', 'title');
-				$placeholders[$itemId]['sku'] = $item['sku'];
+			try {
+				$item = $items[$row['parentsku']] ?? null;
+				if(!$item) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown parent SKU', 'reference_missing', 'parentsku');
+				$itemId = (int)$item['id'];
+				if(!isset($placeholders[$itemId])) {
+					$placeholders[$itemId] = $attributeValues[$itemId] ?? array_column($attributeDb->getPositions($itemId)->toArray(), 'description', 'title');
+					$placeholders[$itemId]['sku'] = $item['sku'];
+				}
+				$data = Items_Service_CsvImport::placeholders(array_intersect_key($row, $allowed), $placeholders[$itemId]);
+				$data = $validation->fields($data, $columns, $source);
+				if(!$validation->failed($source, 'title') && trim($data['title'] ?? '') === '') $validation->add($source, 'title', 'required');
+				$data = $validation->capture($source, 'dewawidiscount', fn() => Items_Service_CsvImport::discount($data, $row['dewawidiscount'] ?? '', $line, !$validation->failed($source, 'price'))) ?? $data;
+				$validation->capture($source, 'priceruleaction', fn() => Items_Service_CsvImport::priceRule($data, $line));
+				if(isset($data['currency'])) $data['currency'] = $validation->capture($source, 'currency', fn() => Items_Service_CsvImport::currency($data['currency'], $currencies, $line));
+				if(!empty($data['manufacturerid']) && !in_array($data['manufacturerid'], $manufacturers)) $validation->add($source, 'manufacturerid', 'reference_missing');
+				$set = Items_Service_CsvImport::placeholders(['title' => $row['set'] ?? ''], $placeholders[$itemId]);
+				$validation->fields(['set' => $set['title']], ['set' => $setColumns['title']], $source);
+				$data['set'] = $set['title'];
+				if($validation->failed($source, 'title') || $validation->failed($source, 'sku')) { $validation->checked($source); continue; }
+				$key = $this->importKey($data);
+				if(isset($seen[$itemId][$key])) {
+					$optionIdentityField = ($data['sku'] ?? '') !== '' ? 'sku' : 'title';
+					$context = ['identity' => 'set, '.$optionIdentityField];
+					if(!$validation->failed($seen[$itemId][$key], $optionIdentityField)) $validation->add($seen[$itemId][$key], $optionIdentityField, 'duplicate_option', $context);
+					throw new Items_Service_ImportValueError('CSV row '.$line.': duplicate option identity (set, '.$optionIdentityField.')', 'duplicate_option', $optionIdentityField, $context);
+				}
+				$seen[$itemId][$key] = $source;
+				$options[$itemId][] = array_replace(array_fill_keys(array_keys($allowed), null), ['value' => null], $data);
+			} catch(Items_Service_ImportValueError $e) {
+				$validation->add($source, $e->field ?: $identityField, $e->reason, $e->context, $e->getMessage());
 			}
-			$data = Items_Service_CsvImport::placeholders(array_intersect_key($row, $allowed), $placeholders[$itemId]);
-			$data = Items_Service_CsvImport::values($data, $columns, $line);
-			if(trim($data['title']) === '') throw new InvalidArgumentException('CSV row '.$line.': missing title');
-			$data = Items_Service_CsvImport::discount($data, $row['dewawidiscount'] ?? '', $line);
-			Items_Service_CsvImport::priceRule($data, $line);
-			if(isset($data['currency'])) $data['currency'] = Items_Service_CsvImport::currency($data['currency'], $currencies, $line);
-			if(!empty($data['manufacturerid']) && !in_array($data['manufacturerid'], $manufacturers)) throw new InvalidArgumentException('CSV row '.$line.': unknown manufacturer');
-			$set = Items_Service_CsvImport::placeholders(['title' => $row['set'] ?? ''], $placeholders[$itemId]);
-			Items_Service_CsvImport::values($set, $setColumns, $line);
-			$data['set'] = $set['title'];
-			$key = $this->importKey($data);
-			if(isset($seen[$itemId][$key])) throw new InvalidArgumentException('CSV row '.$line.': duplicate option identity (set, '.(($data['sku'] ?? '') !== '' ? 'sku' : 'title').')');
-			$seen[$itemId][$key] = true;
-			$options[$itemId][] = array_replace(array_fill_keys(array_keys($allowed), null), ['value' => null], $data);
+			$validation->checked($source);
 		}
+
+		$validation->finish();
 
 		return $options;
 	}

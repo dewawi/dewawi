@@ -3,36 +3,71 @@
 // Shared validation for the three legacy product CSV import paths.
 class Items_Service_CsvImport
 {
-	public static function read($stream, string $separator, string $enclosure, array $required): array
+	const MAX_BYTES = 10240000;
+	const MAX_ROWS = 50000;
+	const MAX_COLUMNS = 128;
+	const MAX_CELLS = 400000;
+
+	public static function read($stream, string $separator, string $enclosure, array $required, ?Items_Service_ImportValidation $validation = null): array
 	{
-		if(!is_resource($stream) || !stream_get_meta_data($stream)['seekable'] || !in_array($separator, [',', ';'], true) || !in_array($enclosure, ['"', "'"], true)) throw new InvalidArgumentException('Invalid CSV input or delimiters');
-		$header = self::record($stream, $separator, $enclosure, 1);
-		if(!$header) throw new InvalidArgumentException('CSV header is missing');
+		$ownReport = $validation === null;
+		$validation = $validation ?? new Items_Service_ImportValidation();
+		if(!is_resource($stream) || !stream_get_meta_data($stream)['seekable'] || !in_array($separator, [',', ';'], true) || !in_array($enclosure, ['"', "'"], true)) throw new RuntimeException('Invalid CSV input or delimiters');
+		$size = fstat($stream)['size'] ?? 0;
+		if($size > self::MAX_BYTES) $validation->abort('limit');
+		try { $header = self::record($stream, $separator, $enclosure, 1); }
+		catch(InvalidArgumentException $e) { $validation->abort('parser'); }
+		if(!$header) $validation->abort('header');
+		if(count($header) > self::MAX_COLUMNS) $validation->abort('limit');
 		$map = [];
+		$headerErrors = false;
 		foreach($header as $index => $column) {
 			$column = trim($column);
 			if($column === '') continue;
-			if(!mb_check_encoding($column, 'UTF-8') || strpos($column, "\0") !== false) throw new InvalidArgumentException('Invalid CSV header encoding');
-			if(isset($map[$column])) throw new InvalidArgumentException('Duplicate CSV column: '.$column);
+			if(!mb_check_encoding($column, 'UTF-8') || strpos($column, "\0") !== false) $validation->abort('header');
+			if(isset($map[$column])) { $validation->add(['_line' => 1], $column, 'duplicate_header'); $headerErrors = true; }
 			$map[$column] = $index;
 		}
-		foreach($required as $field) if(!isset($map[$field])) throw new InvalidArgumentException('Missing CSV column: '.$field);
+		foreach($required as $field) if(!isset($map[$field])) { $validation->add(['_line' => 1], $field, 'missing_column'); $headerErrors = true; }
 		$rows = [];
 		$line = 1;
-		while(($record = self::record($stream, $separator, $enclosure, ++$line)) !== false) {
+		$headerEnd = ftell($stream);
+		rewind($stream);
+		$physical = 1 + preg_match_all('/\r\n|\r|\n/', fread($stream, $headerEnd));
+		$cells = 0;
+		while(true) {
+			$validation->resources();
+			$start = ftell($stream);
+			try { $record = self::record($stream, $separator, $enclosure, ++$line); }
+			catch(InvalidArgumentException $e) { $validation->abort('parser'); }
+			if($record === false) break;
+			$end = ftell($stream);
+			fseek($stream, $start);
+			$raw = fread($stream, $end - $start);
+			$row = ['_line' => $line, '_physicalLine' => $physical];
+			$physical += preg_match_all('/\r\n|\r|\n/', $raw);
 			if(count(array_filter($record, static fn($value) => trim((string)$value) !== '')) === 0) continue;
-			if(count($record) !== count($header)) throw new InvalidArgumentException('CSV row '.$line.': incorrect column count');
-			$row = [];
-			foreach($map as $field => $index) {
-				$value = $record[$index];
-				if(!mb_check_encoding($value, 'UTF-8') || strpos($value, "\0") !== false) throw new InvalidArgumentException('CSV row '.$line.': invalid encoding');
-				$row[$field] = $value;
+			$validation->detected(count($rows) + 1);
+			$cells += count($record);
+			if(count($rows) >= self::MAX_ROWS || $cells > self::MAX_CELLS || $end > self::MAX_BYTES) $validation->abort('limit');
+			if(count($record) !== count($header)) {
+				$validation->add($row, '', 'structure');
+				$row['_invalid'] = true;
+			} elseif(!$headerErrors) {
+				foreach($map as $field => $index) {
+					$value = $record[$index];
+					if(!mb_check_encoding($value, 'UTF-8') || strpos($value, "\0") !== false) {
+						$validation->add($row, $field, 'encoding');
+						$row['_invalid'] = true;
+					} elseif(!in_array($field, ['_line', '_physicalLine', '_invalid'], true)) $row[$field] = $value;
+				}
 			}
-			foreach($required as $field) if(trim($row[$field]) === '') throw new InvalidArgumentException('CSV row '.$line.': missing '.$field);
-			$row['_line'] = $line;
 			$rows[] = $row;
 		}
-		if(!$rows) throw new InvalidArgumentException('CSV contains no data rows');
+		$validation->setRows($rows, $required[0]);
+		if($headerErrors) $validation->abort('header');
+		if(!$rows) $validation->abort('empty');
+		if($ownReport) $validation->finish();
 		return $rows;
 	}
 
@@ -102,17 +137,17 @@ class Items_Service_CsvImport
 		foreach($row as $field => $value) {
 			$column = $columns[$field];
 			if($value === null) continue;
-			if(!mb_check_encoding((string)$value, 'UTF-8') || strpos((string)$value, "\0") !== false) throw new InvalidArgumentException('CSV row '.$line.': invalid '.$field);
+			if(!mb_check_encoding((string)$value, 'UTF-8') || strpos((string)$value, "\0") !== false) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid '.$field, 'encoding', $field);
 			$type = $column['COLUMN_TYPE'];
 			if(str_starts_with($type, 'decimal')) {
 				if(trim($value) === '') { $row[$field] = null; continue; }
 				$row[$field] = self::decimal($value, $line, $field);
 			} elseif(preg_match('/^(?:tinyint|int)\b/', $type)) {
 				if($value === '' && $column['IS_NULLABLE'] === 'YES') { $row[$field] = null; continue; }
-				if(!preg_match('/^[+-]?\d+$/D', (string)$value) || (float)$value > 2147483647 || (float)$value < -2147483648 || (str_starts_with($type, 'tinyint') && !in_array((string)$value, ['0', '1'], true))) throw new InvalidArgumentException('CSV row '.$line.': invalid integer '.$field);
+				if(!preg_match('/^[+-]?\d+$/D', (string)$value) || (float)$value > 2147483647 || (float)$value < -2147483648 || (str_starts_with($type, 'tinyint') && !in_array((string)$value, ['0', '1'], true))) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid integer '.$field, 'integer', $field);
 				$row[$field] = (int)$value;
 			} elseif(mb_strlen($value, 'UTF-8') > ($column['CHARACTER_MAXIMUM_LENGTH'] ?? 255) || strlen($value) > ($column['CHARACTER_OCTET_LENGTH'] ?? 1020)
-				|| (in_array($column['CHARACTER_SET_NAME'], ['utf8', 'utf8mb3'], true) && preg_match('/[\x{10000}-\x{10FFFF}]/u', $value))) throw new InvalidArgumentException('CSV row '.$line.': oversized or unsupported '.$field);
+				|| (in_array($column['CHARACTER_SET_NAME'], ['utf8', 'utf8mb3'], true) && preg_match('/[\x{10000}-\x{10FFFF}]/u', $value))) throw new Items_Service_ImportValueError('CSV row '.$line.': oversized or unsupported '.$field, 'text', $field);
 		}
 		return $row;
 	}
@@ -120,23 +155,23 @@ class Items_Service_CsvImport
 	public static function decimal(string $value, int $line, string $field): string
 	{
 		$value = str_replace(',', '.', trim($value));
-		if(!preg_match('/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/D', $value) || abs((float)$value) >= 100000000 || (strpos($value, '.') !== false && strlen(rtrim(substr(strrchr($value, '.'), 1), '0')) > 4)) throw new InvalidArgumentException('CSV row '.$line.': invalid decimal '.$field);
+		if(!preg_match('/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/D', $value) || abs((float)$value) >= 100000000 || (strpos($value, '.') !== false && strlen(rtrim(substr(strrchr($value, '.'), 1), '0')) > 4)) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid decimal '.$field, 'decimal', $field);
 		return $value;
 	}
 
-	public static function discount(array $row, string $discount, int $line): array
+	public static function discount(array $row, string $discount, int $line, bool $checkPrice = true): array
 	{
 		if(trim($discount) === '') return $row;
 		$discount = self::decimal($discount, $line, 'dewawidiscount');
-		if($discount < 0 || $discount > 100 || (!isset($row['price']) && (float)$discount !== 0.0)) throw new InvalidArgumentException('CSV row '.$line.': invalid price discount');
+		if($discount < 0 || $discount > 100 || ($checkPrice && !isset($row['price']) && (float)$discount !== 0.0)) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid price discount', 'discount', 'dewawidiscount');
 		if(isset($row['price'])) $row['price'] = number_format($row['price'] * (100 - $discount) / 100, 4, '.', '');
 		return $row;
 	}
 
 	public static function priceRule(array $row, int $line): void
 	{
-		if(isset($row['priceruleaction']) && !in_array($row['priceruleaction'], ['', '0', 'bypercent', 'byfixed', 'topercent', 'tofixed'], true)) throw new InvalidArgumentException('CSV row '.$line.': invalid price rule action');
-		if(($row['priceruleaction'] ?? '') === 'bypercent' && isset($row['priceruleamount']) && ($row['priceruleamount'] < 0 || $row['priceruleamount'] > 100)) throw new InvalidArgumentException('CSV row '.$line.': invalid price rule discount');
+		if(isset($row['priceruleaction']) && !in_array($row['priceruleaction'], ['', '0', 'bypercent', 'byfixed', 'topercent', 'tofixed'], true)) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid price rule action', 'pricerule', 'priceruleaction');
+		if(($row['priceruleaction'] ?? '') === 'bypercent' && isset($row['priceruleamount']) && ($row['priceruleamount'] < 0 || $row['priceruleamount'] > 100)) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid price rule discount', 'discount', 'priceruleamount');
 	}
 
 	public static function placeholders(array $row, array $values): array
@@ -147,19 +182,27 @@ class Items_Service_CsvImport
 		return $row;
 	}
 
-	public static function items($adapter, int $clientId, array $skus): array
+	public static function items($adapter, int $clientId, array $skus, ?Items_Service_ImportValidation $validation = null, string $field = 'sku'): array
 	{
 		$items = [];
+		$ambiguous = [];
+		if($validation !== null) $skus = array_values(array_filter($skus, static fn($sku) => trim($sku) !== ''));
 		foreach(array_chunk(array_values(array_unique($skus)), 500) as $chunk) {
+			if($validation !== null) $validation->resources();
 			$requested = implode(' UNION ALL ', array_fill(0, count($chunk), 'SELECT ? AS sku'));
 			$rows = $adapter->fetchAll('SELECT i.*, requested.sku AS _import_sku FROM item i JOIN ('.$requested.') requested ON i.sku = requested.sku WHERE i.deleted = 0 AND i.clientid = ? FOR UPDATE', array_merge($chunk, [$clientId]));
+			if($validation !== null) $validation->resources();
 			foreach($rows as $item) {
 				$sku = $item['_import_sku'];
 				unset($item['_import_sku']);
-				if(isset($items[$sku])) throw new InvalidArgumentException('Ambiguous existing item SKU: '.$sku);
-				$items[$sku] = $item;
+				if(isset($items[$sku]) || isset($ambiguous[$sku])) {
+					if($validation === null) throw new InvalidArgumentException('Ambiguous existing item SKU: '.$sku);
+					$ambiguous[$sku] = true;
+					unset($items[$sku]);
+				} else $items[$sku] = $item;
 			}
 		}
+		foreach(array_keys($ambiguous) as $sku) $validation->ambiguous((string)$sku, $field);
 		return $items;
 	}
 
@@ -185,6 +228,6 @@ class Items_Service_CsvImport
 	{
 		if($value === '') return '';
 		foreach($currencies as $currency) if($value === $currency['code'] || $value === $currency['code'].' ('.$currency['symbol'].')') return $currency['code'];
-		throw new InvalidArgumentException('CSV row '.$line.': unknown currency');
+		throw new Items_Service_ImportValueError('CSV row '.$line.': unknown currency', 'reference_missing', 'currency');
 	}
 }

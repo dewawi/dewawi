@@ -41,12 +41,12 @@ class Items_Service_ShopAssignment
 				$shopId = 0;
 				$categoryId = 0;
 			} else {
-				if (!$this->findShop($shopId)) throw new InvalidArgumentException('Invalid shop assignment');
+				if (!$this->findShop($shopId)) throw new Items_Service_ImportValueError('Invalid shop assignment', 'reference_invalid', 'shopid');
 
 				if ($categoryId > 0) {
 					$category = $this->findCategory($categoryId);
 					if (!$category || ($category['type'] ?? '') !== 'shop' || (int)($category['shopid'] ?? 0) !== $shopId) {
-						throw new InvalidArgumentException('Invalid shop category assignment');
+						throw new Items_Service_ImportValueError('Invalid shop category assignment', 'reference_invalid', 'shopcatid');
 					}
 				}
 			}
@@ -59,7 +59,7 @@ class Items_Service_ShopAssignment
 		// Legacy CSV visibility is an assertion, never an independent publication switch.
 		if (array_key_exists('shopenabled', $values)
 			&& (!in_array($values['shopenabled'], [0, 1, '0', '1'], true) || (int)$values['shopenabled'] !== $enabled)) {
-			throw new InvalidArgumentException('Contradictory shopenabled: use shopid/shopcatid to change shop visibility');
+			throw new Items_Service_ImportValueError('Contradictory shopenabled: use shopid/shopcatid to change shop visibility', 'visibility', 'shopenabled');
 		}
 
 		if ($hasShop || $hasCategory) $values['shopenabled'] = $enabled;

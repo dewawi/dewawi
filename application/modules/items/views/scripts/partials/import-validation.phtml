@@ -1,0 +1,28 @@
+<?php $report = $this->importValidation; if(!$report) return; ?>
+<section class="dw-section dw-import-report" aria-labelledby="import-validation-title">
+	<h2 id="import-validation-title"><?php echo $this->translate('ITEMS_IMPORT_REPORT_TITLE'); ?></h2>
+	<p role="alert"><?php echo $this->translate('ITEMS_IMPORT_REPORT_REJECTED'); ?></p>
+	<p><?php echo $this->translate($report['complete'] ? 'ITEMS_IMPORT_REPORT_COMPLETE' : 'ITEMS_IMPORT_REPORT_INCOMPLETE'); ?></p>
+	<dl class="dw-import-report__summary">
+		<?php foreach(['total', 'checked', 'affected', 'errorCount', 'saved'] as $key): ?>
+		<div><dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_'.$key); ?></dt><dd><?php echo (int)$report[$key]; ?></dd></div>
+		<?php endforeach; ?>
+	</dl>
+	<p><?php echo $this->translate('ITEMS_IMPORT_REPORT_NUMBERING'); ?></p>
+	<p><a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => Zend_Controller_Front::getInstance()->getRequest()->getControllerName(), 'action' => 'import'], null, true).'?report='.rawurlencode($report['token'])); ?>"><?php echo $this->translate('ITEMS_IMPORT_REPORT_DOWNLOAD'); ?></a></p>
+	<?php if($report['errorCount'] > count($report['errors'])): ?><p><?php echo $this->translate('ITEMS_IMPORT_REPORT_BOUNDED', [count($report['errors']), $report['errorCount']]); ?></p><?php endif; ?>
+	<ol class="dw-import-report__errors">
+	<?php foreach($report['errors'] as $error): ?>
+		<li>
+			<p><strong><?php echo $this->translate('ITEMS_IMPORT_REPORT_RECORD'); ?>: <?php echo (int)$error['record']; ?></strong>
+			<?php if($error['physicalLine'] !== null): ?> · <?php echo $this->translate('ITEMS_IMPORT_REPORT_PHYSICAL'); ?>: <?php echo (int)$error['physicalLine']; ?><?php endif; ?></p>
+			<dl>
+				<?php foreach(['identifier' => 'IDENTIFIER', 'field' => 'FIELD', 'value' => 'VALUE'] as $key => $label): ?>
+				<dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_'.$label); ?></dt><dd><?php echo $this->escape($error[$key]); ?></dd>
+				<?php endforeach; ?>
+			</dl>
+			<p><?php echo $this->escape(Items_Service_ImportReport::message($error, fn($key, $args = []) => $this->translate($key, $args))); ?></p>
+		</li>
+	<?php endforeach; ?>
+	</ol>
+</section>

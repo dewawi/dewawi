@@ -54,6 +54,7 @@ class Items_Service_WorkbookImport
 	private function prepare(string $sheet, callable $prepare): array
 	{
 		try { return $prepare(); }
+		catch(Items_Service_ImportValidation $e) { $e->worksheet($sheet); throw $e; }
 		catch(InvalidArgumentException $e) { throw new InvalidArgumentException($sheet.': '.$e->getMessage(), 0, $e); }
 	}
 

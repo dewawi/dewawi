@@ -6,6 +6,7 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 import time
 import urllib.request
 
@@ -85,6 +86,11 @@ def run(socket_path):
         result = post('item', token, [('file', 'bad.csv', b'sku;title;<script>; <script>\nPRODUCT;a;b;c\n')])
         assert not result['result'] and '&lt;script&gt;' in result['html'] and '<script>' not in result['html'], result
         checks += 1
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('import_validation_http', Path(__file__).with_name('import-validation-http.py'))
+        import_validation_http = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(import_validation_http)
+        import_validation_http.run(opener, base, get, post, socket_path)
         print(f'PASS: {checks} real multipart upload, CSRF, file type, count, validation and error rendering checks')
     except BaseException:
         log.flush()

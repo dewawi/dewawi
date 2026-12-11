@@ -30,11 +30,12 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$this->_client = Zend_Registry::get('Client');
 	}
 
-	public function importCsv($stream, string $separator = ',', string $enclosure = '"'): array
+	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
 	{
-		$rows = Items_Service_CsvImport::read($stream, $separator, $enclosure, ['sku']);
-		return Items_Service_CsvImport::transaction($this->getAdapter(), $this->getClientId(), $this->importTables($rows), function() use ($rows) {
-			return $this->saveImport($this->prepareImport($rows), $rows);
+		$validation = $validation ?? new Items_Service_ImportValidation();
+		$rows = Items_Service_CsvImport::read($stream, $separator, $enclosure, ['sku'], $validation);
+		return Items_Service_CsvImport::transaction($this->getAdapter(), $this->getClientId(), $this->importTables($rows), function() use ($rows, $validation) {
+			return $this->saveImport($this->prepareImport($rows, [], $validation), $rows);
 		});
 	}
 
@@ -47,11 +48,13 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return $tables;
 	}
 
-	public function prepareImport(array $rows, array $attributeValues = []): array
+	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null): array
 	{
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
-		$items = Items_Service_CsvImport::items($adapter, $clientId, array_column($rows, 'sku'));
+		$validation = $validation ?? new Items_Service_ImportValidation();
+		$validation->setRows($rows);
+		$items = Items_Service_CsvImport::items($adapter, $clientId, array_column($rows, 'sku'), $validation);
 		$skuKeys = Items_Service_CsvImport::skuKeys($adapter, array_column($rows, 'sku'));
 		$columns = Items_Service_CsvImport::columns($adapter, 'item');
 		$mediaColumns = Items_Service_CsvImport::columns($adapter, 'media');
@@ -65,17 +68,16 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$referencesByField = ['catid' => ['category', 'id'], 'shopcatid' => ['category', 'id'], 'shopid' => ['shop', 'id'], 'taxid' => ['taxrate', 'id'], 'uomid' => ['uom', 'id'], 'manufacturerid' => ['manufacturer', 'id'], 'warehouseid' => ['warehouse', 'id'], 'deliverytime' => ['deliverytime', 'title'], 'deliverytimeoos' => ['deliverytime', 'title']];
 		$aliases = ['manufacturer' => ['manufacturerid', 'name'], 'tax' => ['taxid', 'rate'], 'uom' => ['uomid', 'title']];
 		$prepared = [];
-		$seen = [];
+		$validation->duplicateSkus($rows, $skuKeys, $items);
 		foreach($rows as $row) {
+			$validation->resources();
+			if(!empty($row['_invalid'])) { $validation->checked($row); continue; }
 			$line = $row['_line'];
+			$validation->required($row, 'sku');
 			$sku = $row['sku'];
-			// Detect duplicate new SKUs using the live database collation as well.
-			$key = $skuKeys[$sku];
-			if(isset($seen[$key])) throw new InvalidArgumentException('CSV row '.$line.': duplicate item SKU');
-			$seen[$key] = true;
+			$validation->fields(['sku' => $sku], $columns, $row);
+			$hasShopContext = !$validation->failed($row, 'sku') || array_key_exists('shopid', $row);
 			$item = $items[$sku] ?? null;
-			if($item && isset($seen['id:'.$item['id']])) throw new InvalidArgumentException('CSV row '.$line.': duplicate item identity');
-			if($item) $seen['id:'.$item['id']] = true;
 			$placeholders = $item ? array_column($attributeDb->getPositions((int)$item['id'])->toArray(), 'description', 'title') : [];
 			if(array_key_exists($sku, $attributeValues)) $placeholders = $attributeValues[$sku];
 			$placeholders = array_replace($placeholders, array_diff_key($row, ['_line' => true]));
@@ -83,57 +85,71 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$row['sku'] = $item ? $item['sku'] : $sku;
 			$shopId = (int)($item['shopid'] ?? 0);
 			if(array_key_exists('shopid', $row)) {
-				$shopId = Items_Service_CsvImport::values(['shopid' => $row['shopid']], $columns, $line)['shopid'];
+				$shopValues = $validation->fields(['shopid' => $row['shopid']], $columns, $row);
+				$shopId = $shopValues['shopid'] ?? null;
 				if($shopId === 0) unset($row['shopcategory'], $row['shopcatid']);
+			}
+			if($shopId !== null && $shopId !== 0 && (array_key_exists('shopid', $row) || array_key_exists('shopcategory', $row) || array_key_exists('shopcatid', $row))) {
+				$shops = array_column($load('shop'), null, 'id');
+				if(!isset($shops[$shopId])) $validation->add($row + ['shopid' => $shopId], 'shopid', 'reference_invalid');
 			}
 			foreach($aliases as $alias => [$field, $label]) {
 				if(!array_key_exists($alias, $row)) continue;
-				if(array_key_exists($field, $row)) throw new InvalidArgumentException('CSV row '.$line.': duplicate reference '.$field);
+				if(array_key_exists($field, $row)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
 				$table = $referencesByField[$field][0];
-				$row[$field] = $this->importReference($load($table), $label, $row[$alias], $line, $alias);
+				$resolved = $validation->capture($row, $alias, fn() => $this->importReference($load($table), $label, $row[$alias], $line, $alias));
+				if($resolved !== null) $row[$field] = $resolved;
 			}
 			foreach(['category' => 'catid', 'shopcategory' => 'shopcatid'] as $alias => $field) {
 				if(!array_key_exists($alias, $row)) continue;
-				if(array_key_exists($field, $row)) throw new InvalidArgumentException('CSV row '.$line.': duplicate reference '.$field);
-				$row[$field] = $this->importCategory($load('category'), $row[$alias], $field === 'catid' ? 'item' : 'shop', $shopId, $line);
+				if(array_key_exists($field, $row)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
+				if($field === 'shopcatid' && (!$hasShopContext || $validation->failed($row, 'shopid'))) continue;
+				$resolved = $validation->capture($row, $alias, fn() => $this->importCategory($load('category'), $row[$alias], $field === 'catid' ? 'item' : 'shop', (int)$shopId, $line));
+				if($resolved !== null) $row[$field] = $resolved;
 			}
 			foreach(['deliverytime', 'deliverytimeoos'] as $field) {
 				if(!isset($row[$field]) || $row[$field] === '') continue;
 				$times = $load('deliverytime');
-				if(!ctype_digit((string)$row[$field]) || in_array($row[$field], array_column($times, 'title'), true)) $row[$field] = $this->importReference($times, 'title', $row[$field], $line, $field);
+				if(!ctype_digit((string)$row[$field]) || in_array($row[$field], array_column($times, 'title'), true)) {
+					$resolved = $validation->capture($row, $field, fn() => $this->importReference($times, 'title', $row[$field], $line, $field));
+					if($resolved !== null) $row[$field] = $resolved; else unset($row[$field]);
+				}
 			}
-			$data = Items_Service_CsvImport::values(array_intersect_key($row, $allowed), $columns, $line);
-			$data = Items_Service_CsvImport::discount($data, $row['dewawidiscount'] ?? '', $line);
+			$data = $validation->fields(array_diff_key(array_intersect_key($row, $allowed), array_filter(['shopid' => $validation->failed($row, 'shopid'), 'sku' => $validation->failed($row, 'sku')])), $columns, $row);
+			$data = $validation->capture($row, 'dewawidiscount', fn() => Items_Service_CsvImport::discount($data, $row['dewawidiscount'] ?? '', $line, !$validation->failed($row, 'price'))) ?? $data;
 			foreach($referencesByField as $field => [$table]) {
-				if(!isset($data[$field]) || $data[$field] === 0) continue;
+				if($field === 'shopid' || !isset($data[$field]) || $data[$field] === 0 || ($field === 'shopcatid' && (!$hasShopContext || $validation->failed($row, 'shopid')))) continue;
 				$matches = array_column($load($table), null, 'id');
 				$reference = $matches[$data[$field]] ?? null;
-				if(!$reference || ($field === 'catid' && $reference['type'] !== 'item') || ($field === 'shopcatid' && ($reference['type'] !== 'shop' || (int)$reference['shopid'] !== (int)($data['shopid'] ?? $item['shopid'] ?? 0)))) throw new InvalidArgumentException('CSV row '.$line.': invalid reference '.$field);
+				if(!$reference || ($field === 'catid' && $reference['type'] !== 'item') || ($field === 'shopcatid' && ($reference['type'] !== 'shop' || (int)$reference['shopid'] !== (int)($data['shopid'] ?? $item['shopid'] ?? 0)))) $validation->add($row, $field, 'reference_invalid', [], 'CSV row '.$line.': invalid reference '.$field);
 			}
-			if(isset($data['currency'])) $data['currency'] = Items_Service_CsvImport::currency($data['currency'], $load('currency'), $line);
-			if(isset($data['type']) && !in_array($data['type'], ['', 'stockItem', 'deliveryItem', 'service'], true)) throw new InvalidArgumentException('CSV row '.$line.': invalid item type');
-			if(!$item) {
+			if(isset($data['currency'])) $data['currency'] = $validation->capture($row, 'currency', fn() => Items_Service_CsvImport::currency($data['currency'], $load('currency'), $line));
+			if(isset($data['type']) && !in_array($data['type'], ['', 'stockItem', 'deliveryItem', 'service'], true)) $validation->add($row, 'type', 'item_type', [], 'CSV row '.$line.': invalid item type');
+			if(!$item && !$validation->failed($row, 'sku')) {
 				$data += ['catid' => 0, 'shopid' => 0, 'currency' => 'EUR', 'inventory' => 1];
 				if(!array_key_exists('taxid', $data)) {
 					$taxrates = $load('taxrate');
 					usort($taxrates, static fn($a, $b) => $a['ordering'] <=> $b['ordering']);
-					if(!$taxrates) throw new InvalidArgumentException('CSV row '.$line.': no default tax rate');
-					$data['taxid'] = (int)$taxrates[0]['id'];
+					if(!$taxrates) $validation->add($row, 'taxid', 'reference_missing', [], 'CSV row '.$line.': no default tax rate');
+					else $data['taxid'] = (int)$taxrates[0]['id'];
 				}
 			}
-			try { $data = (new Items_Service_ShopAssignment($clientId, $adapter))->normalize($data, $item ?: []); }
-			catch(InvalidArgumentException $e) { throw new InvalidArgumentException('CSV row '.$line.': '.$e->getMessage(), 0, $e); }
-			$media = $this->importMedia($row, $mediaColumns, $clientId, $line);
+			if(!$validation->failed($row, 'shopid') && !$validation->failed($row, 'shopcatid') && !$validation->failed($row, 'shopcategory') && !$validation->failed($row, 'shopenabled') && !$validation->failed($row, 'sku')) {
+				$data = $validation->capture($row, 'shopid', fn() => (new Items_Service_ShopAssignment($clientId, $adapter))->normalize($data, $item ?: [])) ?? $data;
+			}
+			$media = $this->importMedia($row, $mediaColumns, $clientId, $line, $validation);
 			$listing = null;
 			if(array_key_exists('ebayuserid', $row) && $row['ebayuserid'] !== '') {
 				$listing = [];
-				if($row['ebayuserid'] !== '0') $listing['accountid'] = $this->importReference($load('ebayaccount'), 'userid', $row['ebayuserid'], $line, 'ebayuserid');
+				if($row['ebayuserid'] !== '0') $listing['accountid'] = $validation->capture($row, 'ebayuserid', fn() => $this->importReference($load('ebayaccount'), 'userid', $row['ebayuserid'], $line, 'ebayuserid'));
 				foreach(['ebaycategory1' => 'category1', 'ebaycategory2' => 'category2', 'ebaystorecategory1' => 'ebaystorecategory1', 'ebaystorecategory2' => 'ebaystorecategory2'] as $source => $target) if(isset($row[$source])) $listing[$target] = $row[$source];
-				$listing = Items_Service_CsvImport::values($listing, Items_Service_CsvImport::columns($adapter, 'ebaylisting'), $line);
+				$listing = $validation->fields($listing, Items_Service_CsvImport::columns($adapter, 'ebaylisting'), $row);
 			}
 			$prepared[] = [$item, $data, $media, $listing];
+			$validation->checked($row);
 		}
 
+		$validation->finish();
 		return $prepared;
 	}
 
@@ -181,7 +197,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		if($value === '') return 0;
 		$numeric = $label === 'rate' ? Items_Service_CsvImport::decimal($value, $line, $field) : null;
 		$matches = array_values(array_filter($references, static fn($reference) => $numeric !== null ? (float)$reference[$label] === (float)$numeric : (string)$reference[$label] === $value));
-		if(count($matches) !== 1) throw new InvalidArgumentException('CSV row '.$line.': unknown or ambiguous '.$field);
+		if(count($matches) !== 1) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown or ambiguous '.$field, $matches ? 'reference_ambiguous' : 'reference_missing', $field);
 		return (int)$matches[0]['id'];
 	}
 
@@ -191,13 +207,13 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$parent = 0;
 		foreach(explode(' > ', $path) as $title) {
 			$matches = array_values(array_filter($categories, static fn($category) => (int)$category['parentid'] === $parent && $category['title'] === $title && $category['type'] === $type && ($type !== 'shop' || (int)$category['shopid'] === $shopId)));
-			if(count($matches) !== 1) throw new InvalidArgumentException('CSV row '.$line.': unknown or ambiguous '.$type.' category');
+			if(count($matches) !== 1) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown or ambiguous '.$type.' category', $matches ? 'category_ambiguous' : 'category_missing', $type === 'shop' ? 'shopcategory' : 'category', ['segment' => $title, 'shop' => (string)$shopId]);
 			$parent = (int)$matches[0]['id'];
 		}
 		return $parent;
 	}
 
-	protected function importMedia(array $row, array $columns, int $clientId, int $line): array
+	protected function importMedia(array $row, array $columns, int $clientId, int $line, ?Items_Service_ImportValidation $validation = null): array
 	{
 		$media = [];
 		foreach(['image' => ['image', 'images'], 'media' => ['download', 'downloads']] as $prefix => [$type, $directory]) {
@@ -205,28 +221,37 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			foreach($row as $field => $url) {
 				if(!preg_match('/^'.$prefix.'(\d*)url$/D', $field, $match)) continue;
 				if(!isset($media[$type])) $media[$type] = [];
-				$index = $match[1];
-				if($url === '') {
-					if(($row[$prefix.$index.'title'] ?? '') !== '' || ($row[$prefix.$index.'ordering'] ?? '') !== '') throw new InvalidArgumentException('CSV row '.$line.': media metadata without a file reference ('.$field.')');
-					continue;
+				try {
+					$index = $match[1];
+					if($url === '') {
+						if(($row[$prefix.$index.'title'] ?? '') !== '' || ($row[$prefix.$index.'ordering'] ?? '') !== '') throw new Items_Service_ImportValueError('CSV row '.$line.': media metadata without a file reference ('.$field.')', 'media_metadata', $field);
+						continue;
+					}
+					$client = (string)$clientId;
+					$path = realpath(BASE_PATH).'/media/'.substr($client, 0, 1).'/'.(strlen($client) > 1 ? substr($client, 1, 1) : '0').'/'.$client.'/'.$directory;
+					try { DEEC_Emailattachment::checkPath($path.'/'.$url); }
+					catch(InvalidArgumentException $e) { throw new Items_Service_ImportValueError('CSV row '.$line.': invalid '.$type.' path ('.$field.')', $type === 'image' ? 'image_path' : 'media_path', $field); }
+					$base = realpath($path);
+					$file = $base ? realpath($base.'/'.$url) : false;
+					if(!$base || !$file || !is_file($file) || !is_readable($file) || strpos($file, $base.DIRECTORY_SEPARATOR) !== 0) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid or missing '.$type.' reference ('.$field.')', $type === 'image' ? 'image_missing' : 'media_missing', $field);
+					if($type === 'image' && !str_starts_with((string)(new finfo(FILEINFO_MIME_TYPE))->file($file), 'image/')) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid image file ('.$field.')', 'media_type', $field);
+					if(isset($seen[$file])) throw new Items_Service_ImportValueError('CSV row '.$line.': duplicate '.$type.' reference ('.$field.')', 'media_duplicate', $field);
+					$seen[$file] = true;
+					$entry = ['url' => $url, 'title' => $row[$prefix.$index.'title'] ?? '', 'ordering' => isset($row[$prefix.$index.'ordering']) && $row[$prefix.$index.'ordering'] !== '' ? $row[$prefix.$index.'ordering'] : ($index === '' ? count($media[$type]) + 1 : $index)];
+					$entry = Items_Service_CsvImport::values($entry, $columns, $line);
+					if($entry['ordering'] < 0) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid media ordering', 'media_order', $prefix.$index.'ordering');
+					$media[$type][] = $entry;
+				} catch(Items_Service_ImportValueError $e) {
+					if($validation === null) throw $e;
+					$errorField = in_array($e->field, ['url', 'title', 'ordering'], true) ? $prefix.$index.$e->field : ($e->field ?: $field);
+					$validation->add($row, $errorField, $e->reason, $e->context, $e->getMessage());
 				}
-				$client = (string)$clientId;
-				$path = realpath(BASE_PATH).'/media/'.substr($client, 0, 1).'/'.(strlen($client) > 1 ? substr($client, 1, 1) : '0').'/'.$client.'/'.$directory;
-				try { DEEC_Emailattachment::checkPath($path.'/'.$url); }
-				catch(InvalidArgumentException $e) { throw new InvalidArgumentException('CSV row '.$line.': invalid '.$type.' path ('.$field.')', 0, $e); }
-				$base = realpath($path);
-				$file = $base ? realpath($base.'/'.$url) : false;
-				if(!$base || !$file || !is_file($file) || !is_readable($file) || strpos($file, $base.DIRECTORY_SEPARATOR) !== 0) throw new InvalidArgumentException('CSV row '.$line.': invalid or missing '.$type.' reference ('.$field.')');
-				if($type === 'image' && !str_starts_with((string)(new finfo(FILEINFO_MIME_TYPE))->file($file), 'image/')) throw new InvalidArgumentException('CSV row '.$line.': invalid image file ('.$field.')');
-				if(isset($seen[$file])) throw new InvalidArgumentException('CSV row '.$line.': duplicate '.$type.' reference ('.$field.')');
-				$seen[$file] = true;
-				$entry = ['url' => $url, 'title' => $row[$prefix.$index.'title'] ?? '', 'ordering' => isset($row[$prefix.$index.'ordering']) && $row[$prefix.$index.'ordering'] !== '' ? $row[$prefix.$index.'ordering'] : ($index === '' ? count($media[$type]) + 1 : $index)];
-				$entry = Items_Service_CsvImport::values($entry, $columns, $line);
-				if($entry['ordering'] < 0) throw new InvalidArgumentException('CSV row '.$line.': invalid media ordering');
-				$media[$type][] = $entry;
 			}
 			foreach(array_keys($row) as $field) {
-				if(preg_match('/^'.$prefix.'(\d*)(?:title|ordering)$/D', $field, $match) && !array_key_exists($prefix.$match[1].'url', $row)) throw new InvalidArgumentException('CSV media metadata requires a matching URL column');
+				if(preg_match('/^'.$prefix.'(\d*)(?:title|ordering)$/D', $field, $match) && !array_key_exists($prefix.$match[1].'url', $row)) {
+					if($validation === null) throw new Items_Service_ImportValueError('CSV media metadata requires a matching URL column', 'media_metadata', $field);
+					$validation->add($row, $field, 'media_metadata');
+				}
 			}
 		}
 		return $media;

@@ -268,6 +268,8 @@ try { productCsv($itemDb, "sku;image1url\nPRODUCT;1.png\n"); throw new RuntimeEx
 catch(RuntimeException $e) { checkImport(str_contains($e->getMessage(), 'transactional') && $before === productSnapshot(), 'Nontransactional media replacement changed data'); }
 finally { $adapter->query('ALTER TABLE media ENGINE=InnoDB'); }
 
+require __DIR__.'/import-validation-db.php';
+
 // At least 12,000 rows; record reads separately to expose accidental sibling normalization/N+1.
 $large = "parentsku;set;sku;title;price;quantity\n";
 for($i = 1; $i <= 12000; $i++) $large .= 'PRODUCT;Group '.(int)(($i - 1) / 1000).';OPT'.$i.';Option '.$i.";12.50;1\n";
