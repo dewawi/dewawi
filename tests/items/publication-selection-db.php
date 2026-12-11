@@ -1,7 +1,8 @@
 <?php
 
 // Only included by the disposable technical database suite.
-return (function() use ($db, $admin, $adminSite, $adminForm, $adminCategory, $settingsInput, $adminAssignments, $unboundForm, $check, $reject) {
+return (function() use ($db, $admin, $adminSite, $adminForm, $adminCategory, $settingsInput, $adminAssignments, $unboundForm, $check, $reject, $assignments) {
+	$sourceAssignments = array_values($assignments);
 	$categories = $machineIds = $assignments = [];
 	foreach(range(1, 3) as $group) {
 		$db->insert('category', ['clientid' => 500, 'shopid' => $adminSite, 'type' => 'shop', 'activated' => 1, 'title' => 'Selection group '.$group]);
@@ -12,7 +13,7 @@ return (function() use ($db, $admin, $adminSite, $adminForm, $adminCategory, $se
 	foreach(range(0, 44) as $n) {
 		$sku = 'ZZZ-SELECTION-'.str_pad($n, 2, '0', STR_PAD_LEFT);
 		$db->insert('item', ['clientid' => 500, 'sku' => $sku, 'manufacturersku' => $sku, 'title' => 'Synthetic selection machine '.$n.' R454B', 'shopid' => $adminSite, 'shopcatid' => $categories[intdiv($n, 15)], 'shopenabled' => 1]);
-		$machineIds[] = (int)$db->lastInsertId(); $assignments[$sku] = reset($adminAssignments);
+		$machineIds[] = (int)$db->lastInsertId(); $assignments[$sku] = $sourceAssignments[$n];
 	}
 	$db->commit(); bergcoldImportAttributes($assignments);
 	$db->insert('shopinquiryform', ['clientid' => 500, 'shopid' => $adminSite, 'title' => 'Complete selection fixture', 'fields' => json_encode($unboundForm)]); $formId = (int)$db->lastInsertId();

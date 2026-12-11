@@ -33,10 +33,10 @@ class Items_Service_SelectionStore
 		return $row ? $this->revision($row, (int)$row['current_revision'], $lock) : null;
 	}
 
-	public function legacyAuthority(int $owner, int $shop, string $key): bool
+	public function legacyAuthority(int $owner, int $shop, string $key, bool $lock = false): bool
 	{
 		if(!$this->db->fetchOne("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'selectionconfiguration'")) return false;
-		return (bool)$this->db->fetchOne('SELECT id FROM selectionconfiguration WHERE clientid = ? AND shopid = ? AND legacy_publication_key = ?', [$owner,$shop,$key]);
+		return (bool)$this->db->fetchOne('SELECT id FROM selectionconfiguration WHERE clientid = ? AND shopid = ? AND legacy_publication_key = ?'.($lock ? ' FOR UPDATE' : ''), [$owner,$shop,$key]);
 	}
 
 	private function revision(array $identity, int $revision, bool $lock): array
@@ -68,6 +68,20 @@ class Items_Service_SelectionStore
 		return $this->db->fetchAll('SELECT revision, method_version, enabled, valid_from, expires_at, payload_sha256, created, createdby FROM selectionrevision WHERE clientid = ? AND configurationid = ? ORDER BY revision', [$owner,$current['identity']['id']]);
 	}
 
+	// Shared read-only preflight and locked commit validation use exactly the same reference rules.
+	public function validateReferences(int $owner, int $shop, int $formId, string $visibility, array $configuration, bool $lock = false): array
+	{
+		$form = $this->db->fetchRow('SELECT f.*, s.activated AS site_active, s.catalogenabled, s.inquiryenabled FROM shopinquiryform f JOIN shop s ON s.id = f.shopid AND s.clientid = f.clientid AND s.deleted = 0 JOIN client c ON c.id = f.clientid AND c.deleted = 0 WHERE f.id = ? AND f.shopid = ? AND f.clientid = ? AND f.deleted = 0'.($lock ? ' FOR UPDATE' : ''), [$formId,$shop,$owner]);
+		if(!$form || ($configuration['enabled'] && $visibility === 'public' && (!$form['site_active'] || !$form['catalogenabled'] || !$form['inquiryenabled']))) throw new DomainException('SELECTION_SCOPE');
+		if($configuration['items']) {
+			$items = $this->db->select()->from(['i' => 'item'], ['id'])->where('i.clientid = ?', $owner)->where('i.id IN (?)', $configuration['items']);
+			if($configuration['enabled']) $items->where('i.deleted = 0');
+			if($configuration['enabled'] && $visibility === 'public') $items->joinInner(['c' => 'category'], "c.id = i.shopcatid AND c.clientid = i.clientid AND c.shopid = i.shopid AND c.type = 'shop' AND c.activated = 1 AND c.deleted = 0", [])->where('i.shopid = ?', $shop)->where('i.shopenabled = 1');
+			if(array_diff($configuration['items'], $this->db->fetchCol($lock ? $items->forUpdate() : $items))) throw new DomainException('SELECTION_ITEMS');
+		}
+		return $form;
+	}
+
 	// Payload construction must be pure: technical preparation happens before this transaction under its existing locks.
 	public function commit(array $scope, array $input, string $expected, callable $build, callable $bind, ?array $validity = null, ?string $legacyKey = null): array
 	{
@@ -91,14 +105,7 @@ class Items_Service_SelectionStore
 		try {
 			$this->db->beginTransaction();
 			try {
-				$form = $this->db->fetchRow('SELECT f.*, s.activated AS site_active, s.catalogenabled, s.inquiryenabled FROM shopinquiryform f JOIN shop s ON s.id = f.shopid AND s.clientid = f.clientid AND s.deleted = 0 JOIN client c ON c.id = f.clientid AND c.deleted = 0 WHERE f.id = ? AND f.shopid = ? AND f.clientid = ? AND f.deleted = 0 FOR UPDATE', [$s->formid,$s->shopid,$s->clientid]);
-				if(!$form || ($configuration['enabled'] && $s->visibility === 'public' && (!$form['site_active'] || !$form['catalogenabled'] || !$form['inquiryenabled']))) throw new DomainException('SELECTION_SCOPE');
-				if($configuration['items']) {
-					$items = $this->db->select()->from(['i' => 'item'], ['id'])->where('i.clientid = ?', $s->clientid)->where('i.id IN (?)', $configuration['items']);
-					if($configuration['enabled']) $items->where('i.deleted = 0');
-					if($configuration['enabled'] && $s->visibility === 'public') $items->joinInner(['c' => 'category'], "c.id = i.shopcatid AND c.clientid = i.clientid AND c.shopid = i.shopid AND c.type = 'shop' AND c.activated = 1 AND c.deleted = 0", [])->where('i.shopid = ?', $s->shopid)->where('i.shopenabled = 1');
-					if(array_diff($configuration['items'], $this->db->fetchCol($items->forUpdate()))) throw new DomainException('SELECTION_ITEMS');
-				}
+				$form = $this->validateReferences($s->clientid,$s->shopid,$s->formid,$s->visibility,$configuration,true);
 				$identity = $this->db->fetchRow('SELECT * FROM selectionconfiguration WHERE clientid = ? AND configuration_key = ? FOR UPDATE', [$s->clientid,$s->configuration_key]);
 				$current = null;
 				if($identity) {

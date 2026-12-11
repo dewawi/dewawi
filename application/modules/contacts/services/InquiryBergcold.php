@@ -5,13 +5,13 @@ class Contacts_Service_InquiryBergcold
 	private function context(int $inquiryId): array
 	{
 		$view = (new Contacts_Service_InquiryTechnicalReview())->comparisonContext($inquiryId);
-		if(($view['inquiry']['data']['_selection']['method'] ?? '') !== 'bergcold') throw new RuntimeException('BERGCOLD inquiry unavailable', 403);
+		if(!Items_Service_SelectionMethods::cooling($view['inquiry']['data']['_selection']['method'] ?? '')) throw new RuntimeException('BERGCOLD inquiry unavailable', 403);
 		$stored = $this->stored($view['inquiry']['data'], $view['inquiry']);
 		if($stored !== null) return ['inquiry' => $view['inquiry'], 'settings' => null, 'original_inputs' => $stored['original_inputs'], 'inputs' => $stored['evidence']['inputs']];
 		$form = Shops_Model_FormConfig::decode($view['inquiry']['form_fields']);
 		$steps = Shops_Model_FormConfig::normalize($form);
 		$settings = Shops_Model_FormConfig::bergcoldSettings($steps, $form['_settings']['selection'] ?? []);
-		if(($settings['method'] ?? '') !== 'bergcold') throw new RuntimeException('BERGCOLD inquiry unavailable', 403);
+		if(!Items_Service_SelectionMethods::cooling($settings['method'] ?? '')) throw new RuntimeException('BERGCOLD inquiry unavailable', 403);
 		$data = $view['inquiry']['data']; $original = [];
 		foreach(['water_outlet_degC' => 'water_field', 'ambient_degC' => 'ambient_field', 'required_cooling_kW' => 'capacity_field'] as $key => $field) $original[$key] = $data[$settings[$field]] ?? null;
 		return ['inquiry' => $view['inquiry'], 'settings' => $settings, 'original_inputs' => $original, 'inputs' => Items_Service_BergcoldSelection::inputs($original)];

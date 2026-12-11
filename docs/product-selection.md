@@ -77,3 +77,102 @@ never rewrite hashes, select a newer curve automatically or recreate missing evi
 Keep separately retained legacy publication/catalog files until their controlled takeover
 and independent backup have been verified. Production upgrades, takeovers and recovery
 remain separately authorized operations.
+
+## Normal administration and execution
+
+Website administration links to **Product sizing / Produktauslegung** at
+`admin/shop/selection/id/{site}`. The historical `bergcold` action remains an alias.
+Select the inquiry form, articles (including off-page selections) or complete categories,
+method input bounds and optional outputs, then enable/disable and save once. Category
+selection resolves to explicit IDs at save time: future discoveries are never activated
+implicitly. Required result fields come from the method. A disabled configuration can
+retain temporarily unavailable own articles and can always be disabled despite invalid
+technical data; foreign-tenant article IDs remain forbidden.
+
+New configurations use the database even if both old BERGCOLD directory variables are
+absent or invalid. No directory creation, PHP-FPM adjustment or server-specific configuration
+is required. Migration 006 must have been applied through the installation's existing
+approved update path first. A missing schema produces a visible error; opening the page
+never creates it. Read/write failures retain the previous revision and the submitted draft;
+the UI does not report unsaved values as a successful save.
+
+`SelectionMethods` is the closed server registry. `SelectionConfiguration`,
+`SelectionCandidates`, `SelectionStore` and `SelectionPublication` own common management,
+scoping, revisions and execution leases. `CompressorCoolingSelection` is the first method
+adapter and delegates the existing cooling calculation/attributes and legacy contracts.
+Extending the registry requires reviewed code implementing the same adapter operations
+(definition, form mappings/defaults, candidate condition/readiness, technical preparation,
+publication construction). Definitions explicitly declare numeric or enumeration parameters,
+units, product type, method version and permitted output fields. Synthetic numeric/property
+contracts in tests demonstrate isolation without shipping another calculation engine.
+Do not store adapter classes, executable expressions or query fragments in configuration.
+
+The form contains `storage=database`, `configuration_key`, `configuration_revision`,
+`configuration_sha256` and `configuration_formid`, plus the method's compatibility references.
+It contains no catalog or coefficient archive. The public lease verifies the current
+configuration, exact hash/revision, form binding, tenant/site, activation and validity.
+Inside the existing technical transaction it locks configuration/revision/form/site rows;
+existing technical owner locks and archive/source validation protect the corresponding
+component revisions. The existing public authorizer still validates permitted fields,
+snapshots, source restrictions, withdrawal, envelopes and work/size/time limits. It never
+returns full technical coefficient data to the public. Historical inquiry evidence and
+idempotent token replay retain their previous contracts, including `bergcold` method names.
+
+## Controlled legacy file takeover
+
+No file is imported, deleted, moved, overwritten or activated by deployment or by opening
+administration. A form bound to an existing file publication remains read-only in the new
+administration pending separately authorized takeover. Existing file-based public requests
+continue using their exact manifests and technical sources until that takeover. Legacy
+write APIs cannot overwrite a configuration after its database authority has been established.
+An unbound/orphan file cannot be discovered without its original directory inventory;
+review that inventory explicitly rather than guessing directories or silently associating files.
+
+The private CLI `tools/selection-import.php --help` and `Admin_Service_SelectionImport`
+provide dry-run inspection and deliberate application. The tool takes an explicit private
+DB/socket, actor, client, site and form; it never loads application credentials implicitly.
+Existing protected directory variables are used **only for this legacy source operation**.
+The real actor must pass the same administrator, tenant and technical import permission
+checks. Production invocation requires separate authorization and a coherent backup.
+
+1. Inventory the form bindings and original files. Preserve separate backups and source
+   permissions. Resolve duplicate/orphan/mismatched bindings before attempting takeover.
+2. Run the tool without `--write`; review owner/site/form/key, activation, finite expiry,
+   article count and exact manifest/catalog SHA-256 values. This writes nothing.
+3. After authorization, repeat with `--write=yes`, `--manifest-sha256={reviewed hash}`
+   and `--catalog-sha256={reviewed hash}` (`none` only for an empty disabled v3 file).
+4. Verify the form binding and the retained original files, then check public/manual
+   behavior and historical inquiry replay. Keep the original file backup.
+
+Manifest versions 1, 2 and 3 use the same schema/catalog parser as public execution.
+Technical keys/revisions/hashes, exact active archives, source provenance and restrictions,
+article identities and v2/v3 attribute snapshots are checked. Stale or withdrawn technical
+bindings must be reconciled in a separate reviewed step; takeover never rewrites them.
+The reviewed bytes remain locked and are rechecked through the SQL commit. Duplicate
+DB identities/source claims and changed source hashes are rejected. Revision insertion,
+legacy authority marker and form binding are atomic. There is no database-to-file fallback
+on missing rows, corruption or disablement.
+
+The import preserves original manifest revision/hash identity, rights/provenance, published
+or revoked state and finite expiration, including already expired publications. It does
+not extend a license or reactivate anything. Original file SHA-256 values are retained as
+provenance; the DB revision has its own canonical payload hash. A later deliberate normal
+save appends a revision, records the actual operator decision, preserves prior rights records,
+and uses the normal indefinite activation policy. It never fabricates a third-party license.
+
+## Upgrade and verification
+
+Back up SQL and original technical/legacy files; inspect the actual M1 history and migration
+state. Use the existing M1 plan/apply and supervised M2G technical path for migration 006
+(after 005), preserving its foreign keys. Do not retry partial DDL, infer history from existing
+tables, or initialize migration history from an ordinary request. Fresh installations obtain
+the identical empty tables from `structure.sql`. No backfill or productive takeover is part
+of the code update. Review form/file inventory separately before controlled legacy imports.
+
+Regression suites use disposable databases and synthetic archives: selection storage
+contracts/rollback/isolation; full envelope/publication integration; file/database numerical
+comparison of all 45 machines / 129 compressor instances / 26 models at the six documented temperature pairs; v1/v2/v3 takeover; historical replay;
+and full ERP HTTP/Chromium administration at 390/1280 px with 45 articles across pages and
+three categories. Migration regressions compare fresh and upgraded schemas and preserve
+historical migration/baseline bytes. These do not replace a separately approved installation
+upgrade, backup verification or validation with licensed production source data.

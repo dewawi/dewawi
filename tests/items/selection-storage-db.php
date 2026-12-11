@@ -49,7 +49,7 @@
 	$db->update('selectionrevision',['payload_json' => '{}'],['id = ?' => $revision['id']]);
 	rejectsTechnical($load,'Tampered immutable payload trusted');
 	$db->update('selectionrevision',['payload_json' => $revision['payload_json']],['id = ?' => $revision['id']]);
-	$secondScope = array_replace($scope,['formid' => 867,'method' => 'synthetic_pressure','configuration_key' => 'synthetic:pressure']);
+	$secondScope = array_replace($scope,['formid' => 867,'method' => 'synthetic_pressure','configuration_key' => 'synthetic:pressure','visibility' => 'internal']);
 	$pressure = ['enabled' => 0,'items' => [],'parameters' => ['pressure_Pa' => ['min' => 1,'max' => 100]],'output_fields' => ['pressure_drop']];
 	$second = $store->commit($secondScope,$pressure,'',$body,$bind);
 	checkTechnical($second['configuration']['output_fields'] === ['model','pressure_drop'] && $load()['sha256'] === $first['sha256'], 'Independent method contracts or configurations mixed');

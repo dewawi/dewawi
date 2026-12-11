@@ -11,7 +11,7 @@ spl_autoload_register(static function($class) use ($root) {
  $parts = explode('_',$class); if(count($parts)<3) return; $module = array_shift($parts); $section = strtolower(array_shift($parts)).'s';
  $path = $root.($module === 'Application' ? '/application/' : '/application/modules/'.strtolower($module).'/').$section.'/'.implode('/',$parts).'.php'; if(is_file($path)) require_once $path;
 });
-putenv('DEWAWI_BERGCOLD_CATALOG_DIR='.$fixture['catalog_dir']); putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR='.$fixture['publication_dir']);
+putenv('DEWAWI_BERGCOLD_CATALOG_DIR'); putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR');
 $db = Zend_Db::factory('Pdo_Mysql', ['host'=>'localhost','unix_socket'=>$socket,'username'=>'root','password'=>'','dbname'=>'technical_fresh','charset'=>'utf8mb4']); Zend_Db_Table::setDefaultAdapter($db);
 Zend_Session::start(['save_path'=>$work]); Zend_Layout::startMvc(); Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
 $role = $_SERVER['HTTP_X_TEST_ROLE'] ?? ''; $user = $db->fetchRow('SELECT * FROM user WHERE id = ?', [$role === 'foreign' ? 21 : 50]);
@@ -32,9 +32,8 @@ if($path === '/configuration-state') {
  $form = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ? AND clientid = 500 AND shopid = ? AND deleted = 0', [(int)($_GET['formid'] ?? 0), $fixture['siteid']]);
  if(!$form) { http_response_code(404); return; }
  $settings = json_decode($form['fields'], true)['_settings']['selection']; $key = $settings['publication_key'] ?? 'website:'.$fixture['siteid'].':form:'.$form['id'].':bergcold';
- $manifestPath = $fixture['publication_dir'].'/500-'.$fixture['siteid'].'-'.hash('sha256', $key).'.json';
- $bytes = is_file($manifestPath) ? file_get_contents($manifestPath) : ''; $manifest = $bytes ? json_decode($bytes, true) : [];
- header('Content-Type: application/json'); echo json_encode(['hash' => $bytes ? hash('sha256', $bytes) : '', 'manifest' => $manifest, 'settings' => $settings, 'request' => is_file($work.'/configuration-request.json') ? json_decode(file_get_contents($work.'/configuration-request.json'), true) : null]); return;
+ $stored = isset($settings['configuration_key']) ? (new Items_Service_SelectionStore())->find(500,$fixture['siteid'],(int)$form['id'],$settings['configuration_key']) : null;
+ header('Content-Type: application/json'); echo json_encode(['hash' => $stored['sha256'] ?? '', 'manifest' => $stored['payload']->publication ?? null, 'settings' => $settings, 'request' => is_file($work.'/configuration-request.json') ? json_decode(file_get_contents($work.'/configuration-request.json'), true) : null]); return;
 }
 if($path === '/public') {
  $form = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ? AND clientid = 500 AND shopid = ? AND deleted = 0', [(int)($_GET['formid'] ?? 0), $fixture['siteid']]);
@@ -44,17 +43,15 @@ if($path === '/public') {
  $result = (new Shops_Service_InquirySelection())->evaluate(Shops_Model_FormConfig::normalize($config), $config['_settings'], [$mapping['water_field'] => '10', $mapping['ambient_field'] => '25', $mapping['capacity_field'] => '0.1'], []);
  header('Content-Type: application/json'); echo json_encode(['available' => !empty($result['candidates']), 'manual' => empty($result['candidates']) && empty($result['invalid']), 'eligible' => $result['eligible']]); return;
 }
-if(!preg_match('#^/admin/shop/bergcold/id/([0-9]+)$#D',$path,$m)) { http_response_code(404); return; }
-if($_SERVER['REQUEST_METHOD'] === 'POST') file_put_contents($work.'/configuration-request.json', json_encode(array_intersect_key($_POST, array_flip(['operation','formid','machines','categories','ranges','fields'])) + ['method' => 'POST']));
-if(in_array($_GET['storage'] ?? '', ['readonly','unreadable','invalid'], true)) {
- $faultDirectory = $work.'/publication-fault'; if(!is_dir($faultDirectory)) mkdir($faultDirectory); chmod($faultDirectory, 0750);
- foreach(glob($fixture['publication_dir'].'/500-'.$fixture['siteid'].'-*.json') as $file) {
-  $target = $faultDirectory.'/'.basename($file); if(is_file($target)) chmod($target, 0640);
-  file_put_contents($target, $_GET['storage'] === 'invalid' ? '{invalid JSON' : file_get_contents($file)); chmod($target, $_GET['storage'] === 'unreadable' ? 0000 : 0440);
- }
- chmod($faultDirectory, 0550); putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR='.$faultDirectory);
-} elseif(($_GET['storage'] ?? '') === 'missing') putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR');
-elseif(($_GET['storage'] ?? '') === 'catalog-missing') putenv('DEWAWI_BERGCOLD_CATALOG_DIR');
+if(!preg_match('#^/admin/shop/(?:bergcold|selection)/id/([0-9]+)$#D',$path,$m)) { http_response_code(404); return; }
+if($_SERVER['REQUEST_METHOD'] === 'POST') file_put_contents($work.'/configuration-request.json', json_encode(array_intersect_key($_POST, array_flip(['operation','formid','items','categories','parameters','output_fields'])) + ['method' => 'POST']));
+$corrupted = null;
+if(($_GET['database'] ?? '') === 'write-failure' && $_SERVER['REQUEST_METHOD'] === 'POST') $db->query("CREATE TRIGGER browser_selection_failure BEFORE UPDATE ON shopinquiryform FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic browser database failure'");
+if(($_GET['database'] ?? '') === 'invalid') {
+ $corrupted = $db->fetchRow('SELECT * FROM selectionrevision ORDER BY id DESC LIMIT 1');
+ if($corrupted) $db->update('selectionrevision',['payload_sha256' => str_repeat('0',64)],['id = ?' => $corrupted['id']]);
+}
+if(isset($_GET['storage'])) { putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR=/nonexistent/legacy'); putenv('DEWAWI_BERGCOLD_CATALOG_DIR=/nonexistent/legacy'); }
 require_once $root.'/application/modules/admin/controllers/ShopController.php';
 class BergcoldAdminHttpController extends Admin_ShopController {
  public function init() {
@@ -63,14 +60,17 @@ class BergcoldAdminHttpController extends Admin_ShopController {
   $this->view->doctype('HTML5'); $this->view->language = 'de_DE'; $this->view->module = 'admin'; $this->view->controller = 'shop'; $this->view->action = 'bergcold'; $this->view->id = (int)$this->_getParam('id'); $this->view->user = Zend_Registry::get('User');
  }
 }
-$request = new Zend_Controller_Request_Http(); $request->setModuleName('admin')->setControllerName('shop')->setActionName('bergcold')->setParam('id',(int)$m[1]);
+$action = str_contains($path,'/selection/') ? 'selection' : 'bergcold';
+$request = new Zend_Controller_Request_Http(); $request->setModuleName('admin')->setControllerName('shop')->setActionName($action)->setParam('id',(int)$m[1]);
 Zend_Controller_Front::getInstance()->setRequest($request)->getRouter()->addDefaultRoutes(); $response = new Zend_Controller_Response_Http();
 $csrf = new Application_Plugin_Csrf(); $csrf->setRequest($request)->setResponse($response); $csrf->preDispatch($request);
-if($request->getActionName() !== 'bergcold') { $response->sendResponse(); return; }
+if(!in_array($request->getActionName(),['selection','bergcold'],true)) { $response->sendResponse(); return; }
 $controller = new BergcoldAdminHttpController($request,$response); $controller->view->addScriptPath($root.'/application/modules/admin/views/scripts');
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 $translator = new DEEC_Translate('de_DE'); $translator->loadDir('default', $root.'/languages/de_DE/default'); $translator->loadDir('admin', $root.'/languages/de_DE/admin'); Zend_Registry::set('DEEC_Translate', $translator);
-$controller->bergcoldAction();
+$controller->selectionAction();
+$db->query('DROP TRIGGER IF EXISTS browser_selection_failure');
+if($corrupted) $db->update('selectionrevision',['payload_sha256' => $corrupted['payload_sha256']],['id = ?' => $corrupted['id']]);
 if($request->isPost()) {
  $submitted = json_decode(file_get_contents($work.'/configuration-request.json'), true); $submitted['status'] = $response->getHttpResponseCode(); file_put_contents($work.'/configuration-request.json', json_encode($submitted));
 }

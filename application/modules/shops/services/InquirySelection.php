@@ -17,13 +17,13 @@ class Shops_Service_InquirySelection
 	{
 		$selection = $settings['selection'] ?? [];
 		if(!is_array($selection)) throw new InvalidArgumentException('Invalid selection settings');
-		if(in_array($selection['method'] ?? '', ['catalog', 'variant_config', 'bergcold'], true)) $config = Shops_Model_FormConfig::normalize($config);
+		if(in_array($selection['method'] ?? '', ['catalog', 'variant_config'], true) || Items_Service_SelectionMethods::cooling($selection['method'] ?? '')) $config = Shops_Model_FormConfig::normalize($config);
 		$definitions = [];
 		foreach($config as $step) foreach($step as $field) $definitions[$field['name']] = $field;
 		$result = ['eligible' => false, 'method' => $selection['method'] ?? 'form_calc', 'reasons' => [], 'options' => [],
 			'inputs' => array_intersect_key($values, $definitions), 'candidates' => [], 'rejected' => [], 'conditions' => [], 'selected' => null,
 			'technical' => ['status' => 'review_required'], 'commercial' => ['status' => 'review_required']];
-		if($result['method'] === 'bergcold') {
+		if(Items_Service_SelectionMethods::cooling($result['method'])) {
 			$mapping = Shops_Model_FormConfig::bergcoldSettings($config, $selection);
 			$result['item_field'] = $mapping['item_field']; $result['invalid'] = false;
 			$result['reasons'] = ['bergcold_publication_required', 'technical_review_required', 'commercial_review_required'];

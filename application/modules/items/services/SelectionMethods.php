@@ -10,12 +10,16 @@ class Items_Service_SelectionMethods
 
 	protected function definitions(): array
 	{
-		return [self::COOLING => ['id' => self::COOLING, 'version' => Items_Service_Bergcold::VERSION, 'product_type' => 'cooling_machine',
-			'parameters' => ['water_outlet_degC' => ['type' => 'number', 'unit' => 'degC', 'minimum_exclusive' => '-273.15', 'default' => [-10,25]],
-				'ambient_degC' => ['type' => 'number', 'unit' => 'degC', 'minimum_exclusive' => '-273.15', 'default' => [-20,45]],
-				'required_cooling_kW' => ['type' => 'number', 'unit' => 'kW', 'minimum_exclusive' => '0', 'default' => [0.1,1000]]],
-			'required_fields' => ['model','cooling_capacity','deviation','compressor_count','stages','power_input','compressor_cop'],
-			'optional_fields' => ['description','circuit_count','price']]];
+		return [self::COOLING => (new Items_Service_CompressorCoolingSelection())->definition()];
+	}
+
+	public function implementation(string $method): object
+	{
+		$this->definition($method);
+		switch(self::resolve($method)) {
+			case self::COOLING: return new Items_Service_CompressorCoolingSelection();
+			default: throw new InvalidArgumentException('SELECTION_METHOD_UNKNOWN');
+		}
 	}
 
 	public function definition(string $method): array

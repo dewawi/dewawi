@@ -13,6 +13,8 @@ final class Shops_Service_BergcoldPublication
 	private bool $active = true;
 	private array $snapshots = [];
 	private array $attributeEvidence = [];
+	private ?Closure $databaseGuard = null;
+	private bool $fileAuthorityLocked = false;
 	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
 	public const OPTIONAL_FIELDS = ['description', 'circuit_count', 'price'];
 	public const DEFAULT_TEMPERATURE_RANGES = ['water_outlet_degC' => [-10, 25], 'ambient_degC' => [-20, 45]];
@@ -35,64 +37,94 @@ final class Shops_Service_BergcoldPublication
 		$schema = new Items_Service_TechnicalSchema();
 		$key = $schema->fields((object)['key' => $reference['publication_key'] ?? null], ['key' => 'key'])->key;
 		$site = self::site();
-		$directory = self::directory('DEWAWI_BERGCOLD_PUBLICATION_DIR');
-		$path = $directory.'/'.$site->getClientId().'-'.$site->getSiteId().'-'.hash('sha256', $key).'.json';
+		if(($reference['storage'] ?? null) === 'database') {
+			return Shops_Service_SelectionPublication::with($reference, function($lease) use ($reference,$consume,$key,$site) {
+				$document = $lease->document();
+				return self::read($reference,$consume,$key,$site,$document['publication'],'',fn() => $document['catalog'],fn() => $lease->assertCurrent(),$document['sha256']);
+			});
+		}
+		if(isset($reference['storage']) && $reference['storage'] !== 'legacy_file') throw new DomainException('Publication storage unavailable');
+		if((new Items_Service_SelectionStore())->legacyAuthority($site->getClientId(),$site->getSiteId(),$key)) throw new DomainException('File publication superseded by database configuration');
+		$path = self::directory('DEWAWI_BERGCOLD_PUBLICATION_DIR').'/'.$site->getClientId().'-'.$site->getSiteId().'-'.hash('sha256', $key).'.json';
 		if(is_link($path) || !is_file($path) || !is_readable($path)) throw new DomainException('Publication unavailable');
-		$handle = fopen($path, 'r');
-		if(!$handle) throw new DomainException('Publication unavailable');
-		$publication = null;
+		$handle = fopen($path, 'r'); if(!$handle) throw new DomainException('Publication unavailable');
 		try {
 			if(!flock($handle, LOCK_SH | LOCK_NB)) throw new DomainException('Publication unavailable');
 			$json = stream_get_contents($handle, 1048577);
 			if($json === false || strlen($json) > 1048576) throw new DomainException('Publication unavailable');
-			$raw = Items_Service_TechnicalJson::decode($json);
-			$required = ['format' => ['dewawi-bergcold-publication'], 'format_version' => 'int', 'publication_key' => 'key', 'revision' => 'int', 'ownerid' => 'int', 'siteid' => 'int', 'status' => ['published', 'revoked'], 'usage' => ['preliminary_compressor_estimate'], 'valid_from' => 'text', 'catalog' => 'object', 'input_ranges' => 'object', 'machines' => 'list:object'];
-			if(($raw->format_version ?? null) == 3) {
-				$data = $schema->fields($raw, $required + ['validity' => 'object', 'operator_decision' => 'object', 'provenance' => 'object', 'configuration' => 'object'], ['rights_records' => 'list:object']);
-				$data->validity = $schema->fields($data->validity, ['mode' => ['indefinite']]);
-				$data->operator_decision = $schema->fields($data->operator_decision, ['kind' => ['operator_configuration'], 'actorid' => 'int', 'saved_at' => 'text']);
-				if(self::timestamp($data->operator_decision->saved_at) > time()) throw new DomainException('Publication unavailable');
-				$data->provenance = $schema->fields($data->provenance, ['source_sha256s' => 'list:hash']);
-				if(!$data->provenance->source_sha256s) throw new DomainException('Publication source evidence unavailable');
-			} else {
-				$data = $schema->fields($raw, $required + ['expires_at' => 'text', 'rights' => 'object']);
-				$data->rights = $schema->fields($data->rights, ['reference' => 'text', 'verified_by' => 'text', 'verified_at' => 'text', 'source_sha256s' => 'list:hash']);
-				if(!$data->rights->source_sha256s || self::timestamp($data->rights->verified_at) > time()) throw new DomainException('Publication rights unavailable');
-			}
-			if(!in_array($data->format_version, [1, 2, 3], true) || $data->publication_key !== $key || $data->ownerid !== $site->getClientId() || $data->siteid !== $site->getSiteId() || !$data->machines || count($data->machines) > 100) throw new DomainException('Publication unavailable');
-			if($data->status !== 'published' || !self::validTime($data)) throw new DomainException('Publication unavailable');
-			$data->catalog = $schema->fields($data->catalog, ['catalog_key' => 'key', 'revision' => 'int', 'sha256' => 'hash']);
-			foreach(['catalog_key' => 'catalog_key', 'catalog_revision' => 'revision', 'catalog_sha256' => 'sha256'] as $field => $property) if((string)($reference[$field] ?? '') !== (string)$data->catalog->$property) throw new DomainException('Publication catalog mismatch');
-			$data->input_ranges = self::ranges($data->input_ranges);
-			$seen = [];
-			foreach($data->machines as &$machine) {
-				$machine = $schema->fields($machine, ['sku' => 'text', 'manufacturersku' => 'text', 'stage_key' => 'key', 'itemid' => 'int', 'output_fields' => 'list:text']);
-				$identity = Items_Service_TechnicalJson::encode([$machine->sku, $machine->stage_key]);
-				if(isset($seen[$identity]) || array_diff(self::REQUIRED_FIELDS, $machine->output_fields) || array_diff($machine->output_fields, array_merge(self::REQUIRED_FIELDS, self::OPTIONAL_FIELDS)) || count($machine->output_fields) !== count(array_unique($machine->output_fields))) throw new DomainException('Ambiguous publication');
-				$seen[$identity] = true;
-			}
-			unset($machine);
-			$catalogPath = self::directory('DEWAWI_BERGCOLD_CATALOG_DIR').'/'.$data->ownerid.'-'.hash('sha256', $data->catalog->catalog_key).'-r'.$data->catalog->revision.'.json';
-			if(is_link($catalogPath) || !is_file($catalogPath) || filesize($catalogPath) > 2097152) throw new DomainException('Publication catalog unavailable');
-			$bytes = file_get_contents($catalogPath); $document = Items_Service_TechnicalJson::decode($bytes); $snapshots = [];
-			if($data->format_version >= 2) {
-				$document = $schema->fields($document, ['format' => ['dewawi-bergcold-attribute-catalog'], 'format_version' => 'int', 'catalog' => 'object', 'snapshots' => 'object', 'rejected' => 'list:object', 'required_source_sha256s' => 'list:hash']);
-				if($document->format_version !== 1) throw new DomainException('Publication snapshot unavailable');
-				// Duplicate keys were checked above; retain the database snapshot's integer types.
-				$snapshots = (array)json_decode($bytes, false, 32, JSON_THROW_ON_ERROR)->snapshots;
-				if(!hash_equals($document->catalog->source->sha256, hash('sha256', Items_Service_TechnicalJson::encode((object)$snapshots)))) throw new DomainException('Publication snapshot mismatch');
-				$document = $document->catalog;
-			}
-			$catalog = (new Items_Service_Bergcold())->catalog($document);
-			if($catalog->ownerid !== $data->ownerid || $catalog->catalog_key !== $data->catalog->catalog_key || $catalog->revision !== $data->catalog->revision || !hash_equals($data->catalog->sha256, hash('sha256', Items_Service_TechnicalJson::encode($catalog))) || !in_array($catalog->source->sha256, self::sourceHashes($data), true)) throw new DomainException('Publication catalog mismatch');
-			$publication = new self($data, $catalog, $path, hash('sha256', $json));
-			$publication->snapshots = $snapshots;
-			$publication->assertCurrent();
-			return $consume($publication);
-		} finally {
-			if($publication) $publication->active = false;
-			flock($handle, LOCK_UN); fclose($handle);
+			return self::read($reference,$consume,$key,$site,$json,$path,function($data) {
+				$path = self::directory('DEWAWI_BERGCOLD_CATALOG_DIR').'/'.$data->ownerid.'-'.hash('sha256', $data->catalog->catalog_key).'-r'.$data->catalog->revision.'.json';
+				if(is_link($path) || !is_file($path) || !is_readable($path) || filesize($path) > 2097152) throw new DomainException('Publication catalog unavailable');
+				return file_get_contents($path);
+			});
+		} finally { flock($handle, LOCK_UN); fclose($handle); }
+	}
+
+	private static function read(array $reference, callable $consume, string $key, DEEC_Site_Context $site, string $json, string $path, callable $catalogBytes, ?Closure $databaseGuard = null, ?string $identityHash = null): array
+	{
+		$parsed = self::inspect($reference,$site->getClientId(),$site->getSiteId(),$json,$catalogBytes);
+		$data = $parsed['data'];
+		if($data->publication_key !== $key || $data->status !== 'published' || !self::validTime($data) || !$parsed['catalog']) throw new DomainException('Publication unavailable');
+		$publication = new self($data,$parsed['catalog'],$path,$identityHash ?? hash('sha256',$json));
+		$publication->snapshots = $parsed['snapshots']; $publication->databaseGuard = $databaseGuard;
+		try { $publication->assertCurrent(); return $consume($publication); }
+		finally { $publication->active = false; }
+	}
+
+	// Pure inspection returns documents, never a public execution capability. Used by controlled legacy import.
+	public static function inspect(array $reference, int $owner, int $site, string $json, callable $catalogBytes): array
+	{
+		if(strlen($json) > 1048576) throw new DomainException('Publication unavailable');
+		$schema = new Items_Service_TechnicalSchema(); $key = $reference['publication_key'] ?? '';
+		$raw = Items_Service_TechnicalJson::decode($json);
+		$required = ['format' => ['dewawi-bergcold-publication'], 'format_version' => 'int', 'publication_key' => 'key', 'revision' => 'int', 'ownerid' => 'int', 'siteid' => 'int', 'status' => ['published', 'revoked'], 'usage' => ['preliminary_compressor_estimate'], 'valid_from' => 'text', 'input_ranges' => 'object', 'machines' => 'list:object'];
+		if(($raw->format_version ?? null) == 3) {
+			$data = $schema->fields($raw, $required + ['validity' => 'object', 'operator_decision' => 'object', 'provenance' => 'object', 'configuration' => 'object'], ['rights_records' => 'list:object', 'catalog' => 'object']);
+			$data->validity = $schema->fields($data->validity, ['mode' => ['indefinite']]);
+			$data->operator_decision = $schema->fields($data->operator_decision, ['kind' => ['operator_configuration'], 'actorid' => 'int', 'saved_at' => 'text']);
+			if(self::timestamp($data->operator_decision->saved_at) > time()) throw new DomainException('Publication unavailable');
+			$data->provenance = $schema->fields($data->provenance, ['source_sha256s' => 'list:hash']);
+			if($data->status === 'published' && !$data->provenance->source_sha256s) throw new DomainException('Publication source evidence unavailable');
+		} else {
+			$data = $schema->fields($raw, $required + ['catalog' => 'object', 'expires_at' => 'text', 'rights' => 'object']);
+			$data->rights = $schema->fields($data->rights, ['reference' => 'text', 'verified_by' => 'text', 'verified_at' => 'text', 'source_sha256s' => 'list:hash']);
+			if(!$data->rights->source_sha256s || self::timestamp($data->rights->verified_at) > time()) throw new DomainException('Publication rights unavailable');
 		}
+		if(!in_array($data->format_version, [1, 2, 3], true) || $data->publication_key !== $key || $data->ownerid !== $owner || $data->siteid !== $site || count($data->machines) > 100) throw new DomainException('Publication unavailable');
+		self::timestamp($data->valid_from);
+		if($data->format_version !== 3 && self::timestamp($data->expires_at) <= self::timestamp($data->valid_from)) throw new DomainException('Publication date unavailable');
+		$data->input_ranges = self::ranges($data->input_ranges);
+		if(!isset($data->catalog)) {
+			if($data->format_version !== 3 || $data->status !== 'revoked' || $data->machines) throw new DomainException('Publication catalog unavailable');
+			return ['data' => $data, 'catalog' => null, 'snapshots' => []];
+		}
+		if(!$data->machines) throw new DomainException('Publication unavailable');
+		$data->catalog = $schema->fields($data->catalog, ['catalog_key' => 'key', 'revision' => 'int', 'sha256' => 'hash']);
+		foreach(['catalog_key' => 'catalog_key', 'catalog_revision' => 'revision', 'catalog_sha256' => 'sha256'] as $field => $property) if((string)($reference[$field] ?? '') !== (string)$data->catalog->$property) throw new DomainException('Publication catalog mismatch');
+		$seen = [];
+		foreach($data->machines as &$machine) {
+			$machine = $schema->fields($machine, ['sku' => 'text', 'manufacturersku' => 'text', 'stage_key' => 'key', 'itemid' => 'int', 'output_fields' => 'list:text']);
+			$identity = Items_Service_TechnicalJson::encode([$machine->sku, $machine->stage_key]);
+			if(isset($seen[$identity]) || array_diff(self::REQUIRED_FIELDS, $machine->output_fields) || array_diff($machine->output_fields, array_merge(self::REQUIRED_FIELDS, self::OPTIONAL_FIELDS)) || count($machine->output_fields) !== count(array_unique($machine->output_fields))) throw new DomainException('Ambiguous publication');
+			$seen[$identity] = true;
+		}
+		unset($machine);
+		$bytes = $catalogBytes($data);
+		if(!is_string($bytes) || strlen($bytes) > 2097152) throw new DomainException('Publication catalog unavailable');
+		$document = Items_Service_TechnicalJson::decode($bytes); $snapshots = [];
+		if($data->format_version >= 2) {
+			$document = $schema->fields($document, ['format' => ['dewawi-bergcold-attribute-catalog'], 'format_version' => 'int', 'catalog' => 'object', 'snapshots' => 'object', 'rejected' => 'list:object', 'required_source_sha256s' => 'list:hash']);
+			if($document->format_version !== 1) throw new DomainException('Publication snapshot unavailable');
+			// Duplicate keys were checked above; retain the database snapshot's integer types.
+			$snapshots = (array)json_decode($bytes, false, 32, JSON_THROW_ON_ERROR)->snapshots;
+			if(!hash_equals($document->catalog->source->sha256, hash('sha256', Items_Service_TechnicalJson::encode((object)$snapshots)))) throw new DomainException('Publication snapshot mismatch');
+			$document = $document->catalog;
+		}
+		$catalog = (new Items_Service_Bergcold())->catalog($document);
+		if($catalog->ownerid !== $data->ownerid || $catalog->catalog_key !== $data->catalog->catalog_key || $catalog->revision !== $data->catalog->revision || !hash_equals($data->catalog->sha256, hash('sha256', Items_Service_TechnicalJson::encode($catalog))) || !in_array($catalog->source->sha256, self::sourceHashes($data), true)) throw new DomainException('Publication catalog mismatch');
+		// Check the same assignment and work limits without granting public access.
+		new self($data,$catalog,'',hash('sha256',$json));
+		return ['data' => $data, 'catalog' => $catalog, 'snapshots' => $snapshots];
 	}
 
 	public static function directory(string $name): string
@@ -133,7 +165,16 @@ final class Shops_Service_BergcoldPublication
 	public function assertCurrent(): void
 	{
 		$site = self::site();
-		if(!$this->active || $site->getClientId() !== $this->data->ownerid || $site->getSiteId() !== $this->data->siteid || $this->data->status !== 'published' || !self::validTime($this->data) || !is_file($this->path) || is_link($this->path) || !hash_equals($this->hash, hash_file('sha256', $this->path))) throw new DomainException('Publication unavailable');
+		if(!$this->active || $site->getClientId() !== $this->data->ownerid || $site->getSiteId() !== $this->data->siteid || $this->data->status !== 'published' || !self::validTime($this->data)) throw new DomainException('Publication unavailable');
+		if($this->databaseGuard) ($this->databaseGuard)();
+		else {
+			if(!is_file($this->path) || is_link($this->path) || !hash_equals($this->hash,hash_file('sha256',$this->path))) throw new DomainException('Publication unavailable');
+			$transaction = Zend_Db_Table::getDefaultAdapter()->getConnection()->inTransaction();
+			if(!$transaction || !$this->fileAuthorityLocked) {
+				if((new Items_Service_SelectionStore())->legacyAuthority($site->getClientId(),$site->getSiteId(),$this->data->publication_key,$transaction)) throw new DomainException('File publication superseded by database configuration');
+				$this->fileAuthorityLocked = $transaction;
+			}
+		}
 		if(hrtime(true) / 1e9 - $this->started > 5.0) throw new DomainException('Publication execution limit');
 	}
 

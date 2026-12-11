@@ -195,6 +195,12 @@ until these negative tests pass.
 
 ## Backup, maintenance and external release
 
+Product selection backup/restore must include `selectionconfiguration` and
+`selectionrevision` together with forms, technical datasets/profiles and inquiry history.
+Keep their matching original technical archives and separately retained legacy publication
+files. See [product selection recovery](../../docs/product-selection.md#backup-and-recovery).
+
+
 Perform these steps under a separately authorized operational change:
 
 1. Establish a maintenance window. Stop/drain all writers with a read-only bypass,

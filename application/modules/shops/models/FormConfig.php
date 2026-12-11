@@ -61,13 +61,13 @@ class Shops_Model_FormConfig
 		}
 		if(($config['_settings']['selection']['method'] ?? '') === 'catalog') self::catalogSettings($steps, $config['_settings']['selection']);
 		if(($config['_settings']['selection']['method'] ?? '') === 'variant_config') self::variantSettings($steps, $config['_settings']['selection']);
-		if(($config['_settings']['selection']['method'] ?? '') === 'bergcold') self::bergcoldSettings($steps, $config['_settings']['selection']);
+		if(Items_Service_SelectionMethods::cooling($config['_settings']['selection']['method'] ?? '')) self::bergcoldSettings($steps, $config['_settings']['selection']);
 		return $steps;
 	}
 
 	public static function bergcoldSettings(array $steps, array $selection): array
 	{
-		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
+		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key', 'storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
 		$order = array_map('strval', array_keys($steps)); $step = $selection['step'] ?? ''; $fields = $locations = [];
 		if(!is_string($step) || !isset($steps[$step]) || $step === end($order)) throw new InvalidArgumentException('Invalid BERGCOLD selection step');
 		foreach($steps as $id => $definitions) foreach($definitions as $field) { $fields[$field['name']] = $field; $locations[$field['name']] = (string)$id; }
@@ -79,8 +79,13 @@ class Shops_Model_FormConfig
 		}
 		$itemField = $selection['item_field'] ?? '';
 		if(!is_string($itemField) || !isset($fields[$itemField]) || $fields[$itemField]['type'] !== 'hidden' || array_search($locations[$itemField], $order, true) <= array_search($step, $order, true) || isset($fields[$itemField]['depends_on']) || !empty($fields[$itemField]['required']) || !empty($fields[$itemField]['default']) || !empty($fields[$itemField]['value'])) throw new InvalidArgumentException('Invalid BERGCOLD identity field');
+		if(isset($selection['storage']) && !in_array($selection['storage'], ['database','legacy_file'], true)) throw new InvalidArgumentException('Unknown selection storage');
+		if(($selection['storage'] ?? null) === 'database') {
+			(new Items_Service_SelectionMethods())->definition((string)($selection['method'] ?? ''));
+			(new Items_Service_TechnicalSchema())->fields((object)array_intersect_key($selection, array_flip(['configuration_key','configuration_revision','configuration_sha256','configuration_formid','publication_key'])), ['configuration_key' => 'key', 'configuration_revision' => 'int', 'configuration_sha256' => 'hash', 'configuration_formid' => 'int', 'publication_key' => 'key']);
+		} elseif(array_intersect_key($selection, array_flip(['configuration_key','configuration_revision','configuration_sha256','configuration_formid']))) throw new InvalidArgumentException('Ambiguous selection storage');
 		// Unpublished forms need only field mappings; administration generates publication bindings.
-		if(array_intersect_key($selection, array_flip(['catalog_key','catalog_revision','catalog_sha256','publication_key']))) (new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['catalog_key'] ?? null, 'revision' => $selection['catalog_revision'] ?? null, 'hash' => $selection['catalog_sha256'] ?? null], ['key' => 'key', 'revision' => 'int', 'hash' => 'hash']);
+		if(array_intersect_key($selection, array_flip(in_array($selection['storage'] ?? null,['database','legacy_file'],true) ? ['catalog_key','catalog_revision','catalog_sha256'] : ['catalog_key','catalog_revision','catalog_sha256','publication_key']))) (new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['catalog_key'] ?? null, 'revision' => $selection['catalog_revision'] ?? null, 'hash' => $selection['catalog_sha256'] ?? null], ['key' => 'key', 'revision' => 'int', 'hash' => 'hash']);
 		if(isset($selection['publication_key'])) (new Items_Service_TechnicalSchema())->fields((object)['key' => $selection['publication_key']], ['key' => 'key']);
 		return $selection + ['automatic_quote' => false];
 	}

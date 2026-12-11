@@ -1,5 +1,14 @@
 # BERGCOLD-Auswahl: Konfiguration, technische Bindungen und Kompatibilität
 
+Current normal administration uses the generic [product selection platform](product-selection.md)
+and database revisions from migration 006. Neither external publication/catalog directories
+nor BERGCOLD environment variables are required for new configurations. The file contracts
+and server-directory instructions below describe **legacy installations and controlled
+source takeover only**; they are not prerequisites for regular database-backed selection.
+Existing manifests remain authoritative until explicitly imported; see the linked takeover
+procedure. Original technical archives and their security/backup requirements are unchanged.
+
+
 ## Umfang und Freigabegrenze
 
 Die bestehende Anfrage-Methode `bergcold` kann ausdrücklich veröffentlichte Maschinen und Stufen einer einzelnen Website vergleichen. Ohne Publikationskonfiguration bleibt die bisherige manuelle Anfrage verfügbar. Im Entwicklungsauftrag wurde kein Live-Formular aktiviert oder geändert; die Verwaltung ändert Formularbindungen ausschließlich beim ausdrücklichen Speichern einer aktivierten Konfiguration. Es gibt keine Migration, keinen Import, keine technische Freigabe und keine Versionsänderung.

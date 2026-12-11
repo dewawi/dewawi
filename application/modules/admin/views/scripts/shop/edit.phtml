@@ -14,7 +14,7 @@ echo $this->form->renderForm([
 	'activeTab' => $this->activeTab,
 	'tabs' => [
 		'overview' => ['title' => 'TABS_OVERVIEW'],
-		'bergcold' => ['title' => 'BERGCOLD', 'html' => '<p><a class="dw-btn" href="'.$this->escape($this->bergcoldUrl).'">'.$this->escape($this->translate('ADMIN_BERGCOLD_MANAGE')).'</a></p>'],
+		'selection' => ['title' => $this->translate('SELECTION_TITLE'), 'html' => '<p><a class="dw-btn" href="'.$this->escape($this->selectionUrl).'">'.$this->escape($this->translate('SELECTION_MANAGE')).'</a></p>'],
 		'golive' => [
 			'title' => 'ADMIN_GOLIVE',
 			'html' => $this->partial('shop/_readiness.phtml', ['report' => $this->shopReadiness]),

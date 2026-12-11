@@ -291,7 +291,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 			}
 			unset($allFormValues['csrf_token'], $allFormValues['inquiry_token'], $allFormValues['next'], $allFormValues['back']);
 			$selection = $this->evaluateSelection($allFormValues);
-			if($selection['method'] === 'bergcold') {
+			if(Items_Service_SelectionMethods::cooling($selection['method'])) {
 				if($selection['invalid']) {
 					$this->getResponse()->setHttpResponseCode(400);
 					return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_SELECTION_INVALID')]);
@@ -359,11 +359,11 @@ class Shops_InquiryController extends Shops_Controller_Action
 				$storedData['_selection'] += $review;
 			}
 			if($selection['method'] === 'variant_config') $storedData['_selection'] += array_intersect_key($selection, array_flip(['base', 'selected', 'options', 'technical', 'commercial']));
-			if($selection['method'] === 'bergcold') $storedData['_selection'] += ['inputs' => $selection['inputs'], 'selected' => null, 'technical' => $selection['technical'], 'commercial' => $selection['commercial']];
+			if(Items_Service_SelectionMethods::cooling($selection['method'])) $storedData['_selection'] += ['inputs' => $selection['inputs'], 'selected' => null, 'technical' => $selection['technical'], 'commercial' => $selection['commercial']];
 
 			$inquiryDb = new Shops_Model_DbTable_Inquirydata();
 			try {
-				if($selection['method'] === 'bergcold' && $selection['selected'] !== null) {
+				if(Items_Service_SelectionMethods::cooling($selection['method']) && $selection['selected'] !== null) {
 					try { $stored = (new Shops_Service_Bergcold())->submit($this->formRow, $allFormValues, $storedData, $submittedToken); }
 					catch(DomainException|InvalidArgumentException $e) {
 						$this->getResponse()->setHttpResponseCode($e->getCode() === 429 ? 429 : 400);
@@ -478,7 +478,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 	{
 		$config = $this->formConfig;
 		$selection = $this->inquirySettings()['selection'] ?? [];
-		if(($selection['method'] ?? '') === 'bergcold' && isset($selection['publication_key'])) {
+		if(Items_Service_SelectionMethods::cooling($selection['method'] ?? '') && isset($selection['publication_key'])) {
 			try {
 				$ranges = Shops_Service_BergcoldPublication::with($selection, fn($publication) => $publication->formRanges());
 				foreach($config as &$definitions) foreach($definitions as &$definition) {
@@ -539,7 +539,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 	protected function bergcoldSelectionForStep(string $step): array
 	{
 		$selection = $this->inquirySettings()['selection'] ?? [];
-		if(($selection['method'] ?? '') !== 'bergcold' || !isset($selection['publication_key'])) return [];
+		if(!Items_Service_SelectionMethods::cooling($selection['method'] ?? '') || !isset($selection['publication_key'])) return [];
 		$order = $this->getStepOrder();
 		if(array_search($step, $order, true) <= array_search($selection['step'], $order, true)) return [];
 		return $this->evaluateSelection(array_merge([], ...array_values((array)($this->formDataSession->formData ?? []))));
@@ -787,7 +787,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 
 	protected function completeInquiry(array $data, ?string $downloadUrl, ?bool $notificationSent, bool $duplicate, ?string $completedToken = null, ?string $offerStatus = null): void
 	{
-		if(($data['_selection']['method'] ?? '') === 'bergcold') unset($data['_selection']);
+		if(Items_Service_SelectionMethods::cooling($data['_selection']['method'] ?? '')) unset($data['_selection']);
 		$this->formDataSession->submittedData = $data;
 		$this->formDataSession->downloadUrl = $downloadUrl;
 		$this->formDataSession->notificationSent = $notificationSent;

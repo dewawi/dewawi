@@ -30,6 +30,8 @@ try:
         print(result.stderr, end='')
     if result.returncode:
         raise SystemExit(result.returncode)
+    if '--php-only' in sys.argv:
+        sys.exit(0)
     if '--selection-storage-only' in sys.argv:
         sys.exit(0)
     if '--envelope-revisions-only' in sys.argv:

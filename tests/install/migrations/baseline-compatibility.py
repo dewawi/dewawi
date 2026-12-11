@@ -167,7 +167,7 @@ INSERT INTO user (id,clientid,password,emailsignature) VALUES
     for table, old, canonical in [('internet','contactid','parentid'), ('phone','contactid','parentid'), ('warehouse','active','activated')]:
         normalized[table]['indexes'][canonical] = normalized[table]['indexes'].pop(old)
     normalized['user']['columns']['emailsignature'][0] = 'text'
-    check(after['xarchive'] == archive_before and sql('SELECT COUNT(*) FROM xarchive', name).stdout.strip() == '1', 'xarchive remains intact after all five migrations')
+    check(after['xarchive'] == archive_before and sql('SELECT COUNT(*) FROM xarchive', name).stdout.strip() == '1', 'xarchive remains intact after all six migrations')
     normalized.pop('xarchive')
     sql('CREATE DATABASE baseline_target')
     sql((root/'install/config/structure.sql').read_text(), 'baseline_target')

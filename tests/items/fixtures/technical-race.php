@@ -26,6 +26,12 @@ try {
 		Zend_Registry::set('User',$db->fetchRow('SELECT * FROM user WHERE id=50')); Zend_Registry::set('Client',$db->fetchRow('SELECT * FROM client WHERE id=500')); Zend_Auth::getInstance()->getStorage()->write((object)['id'=>50]);
 		$target=json_decode(file_get_contents($work.'/envelope-race.json'),false,32,JSON_THROW_ON_ERROR); $result=(new Items_Service_TechnicalFiles())->createEnvelope($target->base,$target->hash);
 	}
+	elseif($argv[3]==='selection') {
+		define('BASE_PATH',$work.'/article-files');
+		Zend_Registry::set('User',$db->fetchRow('SELECT * FROM user WHERE id=50')); Zend_Registry::set('Client',$db->fetchRow('SELECT * FROM client WHERE id=500')); Zend_Auth::getInstance()->getStorage()->write((object)['id'=>50]);
+		$target=json_decode(file_get_contents($work.'/selection-race.json'),true,32,JSON_THROW_ON_ERROR);
+		(new Admin_Service_SelectionConfiguration())->save($target['site'],$target['input'],$target['hash']); $result=['saved'=>true];
+	}
 	else throw new InvalidArgumentException('Invalid race mode');
 	echo json_encode($result,JSON_THROW_ON_ERROR)."\n";
 } catch(Throwable $e) { fwrite(STDERR,$e->getMessage()."\n");exit(1); }

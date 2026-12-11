@@ -35,7 +35,7 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 		}
 
 		return $viewModel + [
-			'bergcoldUrl' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'bergcold', 'id' => $id], null, true),
+			'selectionUrl' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'selection', 'id' => $id], null, true),
 			'shopReadiness' => (new Admin_Service_ShopReadiness())->inspect($id),
 			'legacyRedirects' => $redirectDb->getManagementRows($id),
 			'legacyRedirectTargets' => $redirectDb->getTargetsByShop($id),
@@ -45,14 +45,15 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 		];
 	}
 
-	public function bergcoldAction()
+	public function bergcoldAction() { $this->selectionAction(); }
+
+	public function selectionAction()
 	{
-		$this->view->headScript()->appendFile($this->view->baseUrl().'/js/bergcold-publication.js?v='.substr(hash_file('sha256', dirname(__DIR__, 4).'/js/bergcold-publication.js'), 0, 12));
-		$session = new Zend_Session_Namespace('AdminBergcold');
+		$this->view->headScript()->appendFile($this->view->baseUrl().'/js/selection-publication.js?v='.substr(hash_file('sha256', dirname(__DIR__, 4).'/js/selection-publication.js'), 0, 12));
+		$session = new Zend_Session_Namespace('AdminSelection');
 		if(empty($session->csrf)) $session->csrf = bin2hex(random_bytes(32));
-		unset($session->plan);
 		$this->view->csrf = $session->csrf; $this->view->error = null; $this->view->notice = null;
-		$id = (int)$this->_getParam('id'); $request = $this->getRequest(); $service = new Admin_Service_BergcoldPublication();
+		$id = (int)$this->_getParam('id'); $request = $this->getRequest(); $service = new Admin_Service_SelectionConfiguration();
 		try {
 			if(!in_array($request->getMethod(), ['GET','POST'], true)) throw new DomainException('Forbidden', 405);
 			if($request->isPost() && (!is_string($request->getPost('csrf')) || !hash_equals($session->csrf, $request->getPost('csrf')))) throw new DomainException('Forbidden', 403);
@@ -60,26 +61,27 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 			$browse = $request->isPost() ? $request->getPost() : $request->getQuery();
 			if($request->isPost()) {
 				$post = $request->getPost(); $action = $post['operation'] ?? '';
-				if(!in_array($action, ['browse', 'save'], true)) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
-				if(!is_string($post['configuration_sha256'] ?? '')) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
+				if(!in_array($action, ['browse', 'save'], true)) throw new InvalidArgumentException('SELECTION_INPUT');
+				if(!is_string($post['configuration_sha256'] ?? '')) throw new InvalidArgumentException('SELECTION_INPUT');
 				$this->view->configurationHash = $post['configuration_sha256'] ?? '';
-				unset($post['csrf'], $post['operation'], $post['configuration_sha256'], $post['machine_query'], $post['machine_category'], $post['machine_page']);
-				$post += ['enabled' => 0, 'machines' => [], 'fields' => []]; $this->view->input = $post;
+				unset($post['csrf'], $post['operation'], $post['configuration_sha256'], $post['query'], $post['category'], $post['page']);
+				foreach(['items','categories','parameters','output_fields'] as $name) if(isset($post[$name]) && !is_array($post[$name])) throw new InvalidArgumentException('SELECTION_INPUT');
+				$post += ['enabled' => 0, 'items' => [], 'output_fields' => []]; $this->view->input = $post;
 			}
-			$this->view->options = $service->options($id, $formId ? (int)$formId : null, $browse, $request->isPost() ? $post['machines'] : null);
+			$this->view->options = $service->options($id, $formId ? (int)$formId : null, $browse, $request->isPost() ? $post['items'] : null);
 			if($this->view->options['load_error']) throw new DomainException($this->view->options['load_error']);
 			if($request->isPost() && $action === 'save') {
 				$service->save($id, $post, $this->view->configurationHash);
-				$saved = $service->options($id, (int)$formId, array_intersect_key($browse, array_flip(['machine_query','machine_category','machine_page'])));
+				$saved = $service->options($id, (int)$formId, array_intersect_key($browse, array_flip(['query','category','page'])));
 				if($saved['load_error']) throw new DomainException($saved['load_error']);
 				$this->view->options = $saved;
-				$this->view->notice = 'ADMIN_BERGCOLD_SAVED';
+				$this->view->notice = 'SELECTION_SAVED';
 				$this->view->input = null; $this->view->configurationHash = null;
 			}
 		} catch(DomainException|InvalidArgumentException|RuntimeException|Zend_Db_Exception $e) {
-			error_log('BERGCOLD administration: '.$e->getMessage());
+			error_log('Product selection administration: '.$e->getMessage());
 			$this->getResponse()->setHttpResponseCode(in_array($e->getCode(), [403,404,405], true) ? $e->getCode() : 409);
-			$this->view->error = str_starts_with($e->getMessage(), 'ADMIN_BERGCOLD_') ? $e->getMessage() : 'ADMIN_BERGCOLD_INPUT';
+			$this->view->error = str_starts_with($e->getMessage(), 'SELECTION_') ? $e->getMessage() : 'SELECTION_UNAVAILABLE';
 		}
 	}
 

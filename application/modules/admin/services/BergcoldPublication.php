@@ -1,22 +1,11 @@
 <?php
 
-// Website administration writes the existing publication contracts, never a second catalog store.
+// Legacy file publication compatibility. Normal administration uses SelectionConfiguration.
 class Admin_Service_BergcoldPublication
 {
 	public const MACHINE_LIMIT = 100;
 	public const PAGE_SIZE = 25;
-	private function context(int $siteId, bool $technical = false): array
-	{
-		$access = new Shops_Service_ShippingConfiguration(); $access->requireAdmin();
-		if(Zend_Registry::isRegistered('SiteContext')) throw new DomainException('Forbidden', 403);
-		$user = Zend_Registry::get('User');
-		$account = (new Users_Model_DbTable_User())->getActiveUserById((int)$user['id']);
-		if(!$account || empty($account['admin']) || (int)(Zend_Auth::getInstance()->getIdentity()->id ?? 0) !== (int)$account['id']) throw new DomainException('Forbidden', 403);
-		$site = (new Admin_Model_DbTable_Shop())->getById($siteId);
-		if(!$site) throw new DomainException('Not found', 404);
-		if($technical && (new Items_Service_TechnicalDataset())->fileContext(true)['owner'] !== (int)$site['clientid']) throw new DomainException('Forbidden', 403);
-		return ['site' => $site, 'owner' => (int)$site['clientid'], 'actor' => (int)$account['id']];
-	}
+	private function context(int $siteId, bool $technical = false): array { return (new Admin_Service_SelectionConfiguration())->context($siteId,$technical); }
 
 	private function form(array $c, int $id): array
 	{
@@ -24,8 +13,10 @@ class Admin_Service_BergcoldPublication
 		if(!$row) throw new DomainException('ADMIN_BERGCOLD_FORM');
 		$config = Shops_Model_FormConfig::decode($row['fields']); $steps = Shops_Model_FormConfig::normalize($config);
 		$selection = $config['_settings']['selection'] ?? [];
-		if(($selection['method'] ?? '') !== 'bergcold') throw new DomainException('ADMIN_BERGCOLD_FORM');
-		Shops_Model_FormConfig::bergcoldSettings($steps, $selection); return $row;
+		if(!Items_Service_SelectionMethods::cooling($selection['method'] ?? '')) throw new DomainException('ADMIN_BERGCOLD_FORM');
+		Shops_Model_FormConfig::bergcoldSettings($steps, $selection);
+		if(($selection['storage'] ?? null) === 'database' || (isset($selection['publication_key']) && (new Items_Service_SelectionStore())->legacyAuthority($c['owner'],(int)$c['site']['id'],$selection['publication_key']))) throw new DomainException('SELECTION_SOURCE_CONFLICT');
+		return $row;
 	}
 
 	private function manifestPath(array $c, string $key): string
@@ -43,26 +34,9 @@ class Admin_Service_BergcoldPublication
 		}
 	}
 
-	private function machineSelect(array $c): Zend_Db_Select
-	{
-		return Zend_Db_Table::getDefaultAdapter()->select()->from(['i' => 'item'], ['id', 'sku', 'title', 'shopcatid'])
-			->joinInner(['g' => 'category'], "g.id = i.shopcatid AND g.clientid = i.clientid AND g.shopid = i.shopid AND g.activated = 1 AND g.deleted = 0 AND g.type = 'shop'", [])
-			->where('i.clientid = ?', $c['owner'])->where('i.shopid = ?', $c['site']['id'])->where('i.deleted = 0')->where('i.shopenabled = 1');
-	}
-
-	private function selectionSelect(array $c, array $ids, array $categories, bool $validateCategories = true): Zend_Db_Select
-	{
-		$db = Zend_Db_Table::getDefaultAdapter();
-		if($categories && $validateCategories) {
-			$valid = $db->fetchCol($db->select()->from('category', ['id'])->where('clientid = ?', $c['owner'])->where('shopid = ?', $c['site']['id'])
-				->where("type = 'shop'")->where('activated = 1')->where('deleted = 0')->where('id IN (?)', $categories));
-			if(array_diff($categories, $valid)) throw new DomainException('ADMIN_BERGCOLD_MACHINES_ERROR');
-		}
-		$where = [];
-		if($ids) $where[] = $db->quoteInto('i.id IN (?)', $ids);
-		if($categories) $where[] = '('.$db->quoteInto('i.shopcatid IN (?)', $categories).' AND '.(new Items_Service_BergcoldAttributes())->candidateCondition().')';
-		return $this->machineSelect($c)->where($where ? implode(' OR ', $where) : '1 = 0');
-	}
+	private function candidates(array $c): Items_Service_SelectionCandidates { return new Items_Service_SelectionCandidates($c['owner'],(int)$c['site']['id']); }
+	private function machineSelect(array $c): Zend_Db_Select { return $this->candidates($c)->query(); }
+	private function selectionSelect(array $c, array $ids, array $categories, bool $validateCategories = true): Zend_Db_Select { return $this->candidates($c)->selection($ids,$categories,$validateCategories); }
 
 	public static function diagnosticKey(string $reason): string
 	{
@@ -70,24 +44,7 @@ class Admin_Service_BergcoldPublication
 		foreach($attributes as $key) if($reason === 'BERGCOLD_ATTRIBUTE_'.$key) return 'ADMIN_BERGCOLD_DIAG_'.$key;
 		return ['operating_envelope_missing' => 'ADMIN_BERGCOLD_DIAG_ENVELOPE', 'revision_withdrawn' => 'ADMIN_BERGCOLD_DIAG_REVISION',
 			'source_public_use_prohibited' => 'ADMIN_BERGCOLD_DIAG_SOURCE', 'ADMIN_BERGCOLD_MACHINE_UNAVAILABLE' => 'ADMIN_BERGCOLD_MACHINE_UNAVAILABLE',
-			'ADMIN_BERGCOLD_UNAVAILABLE' => 'ADMIN_BERGCOLD_UNAVAILABLE'][$reason] ?? 'ADMIN_BERGCOLD_TECHNICAL';
-	}
-
-	private function machineDiagnostics(array $rows, int $owner): array
-	{
-		$diagnostics = [];
-		foreach(array_chunk($rows, self::MACHINE_LIMIT) as $batch) {
-			try {
-				if((new Items_Service_TechnicalDataset())->fileContext(true)['owner'] !== $owner) throw new DomainException('Forbidden', 403);
-				$prepared = (new Items_Service_BergcoldAttributes())->preparePublication(array_column($batch, 'sku'));
-				$ready = array_column($prepared['catalog']->machines, null, 'sku'); $rejected = array_column($prepared['rejected'], null, 'sku');
-				foreach($batch as $row) $diagnostics[$row['id']] = isset($ready[$row['sku']]) && !isset($rejected[$row['sku']])
-					? ['state' => 'ready', 'reasons' => [], 'snapshot_sha256' => $prepared['snapshots']->{$row['sku']}['sha256']] : ['state' => 'incomplete', 'reasons' => $rejected[$row['sku']]['reasons'] ?? ['ADMIN_BERGCOLD_TECHNICAL']];
-			} catch(DomainException|RuntimeException|InvalidArgumentException $e) {
-				foreach($batch as $row) $diagnostics[$row['id']] = ['state' => 'unchecked', 'reasons' => ['ADMIN_BERGCOLD_UNAVAILABLE']];
-			}
-		}
-		return $diagnostics;
+			'SELECTION_UNAVAILABLE' => 'ADMIN_BERGCOLD_UNAVAILABLE', 'ADMIN_BERGCOLD_UNAVAILABLE' => 'ADMIN_BERGCOLD_UNAVAILABLE'][$reason] ?? 'ADMIN_BERGCOLD_TECHNICAL';
 	}
 
 	public function options(int $siteId, ?int $formId = null, array $browse = [], $selected = null): array
@@ -138,20 +95,9 @@ class Admin_Service_BergcoldPublication
 		}
 		$configuredIds = $this->ids($values['machines']);
 		if($selected !== null) $values['machines'] = $this->ids($selected);
-		$query = is_scalar($browse['machine_query'] ?? '') ? mb_substr(trim((string)($browse['machine_query'] ?? '')), 0, 100) : '';
-		$category = filter_var($browse['machine_category'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-		$select = $this->machineSelect($c)->where((new Items_Service_BergcoldAttributes())->candidateCondition());
-		if($query !== '') $select->where("LOCATE(?, CONCAT_WS(' ', i.sku, i.title)) > 0", $query);
-		if($category) $select->where('i.shopcatid = ?', $category);
-		$total = (int)$db->fetchOne((clone $select)->reset(Zend_Db_Select::COLUMNS)->columns('COUNT(*)'));
-		$pages = max(1, (int)ceil($total / self::PAGE_SIZE)); $page = max(1, min($pages, (int)($browse['machine_page'] ?? 1)));
-		$machines = $db->fetchAll($select->order(['i.sku', 'i.id'])->limit(self::PAGE_SIZE, ($page-1)*self::PAGE_SIZE));
-		$selectedIds = $this->ids($values['machines']); $selectedRows = [];
-		$eligible = $selectedIds ? array_column($db->fetchAll($this->machineSelect($c)->where('i.id IN (?)', $selectedIds)), null, 'id') : [];
-		$owned = $selectedIds ? array_column($db->fetchAll($db->select()->from('item', ['id','sku','title'])->where('clientid = ?', $c['owner'])->where('id IN (?)', $selectedIds)), null, 'id') : [];
-		foreach($selectedIds as $id) $selectedRows[] = ($owned[$id] ?? ['id' => $id, 'sku' => '#'.$id, 'title' => '']) + ['available' => isset($eligible[$id])];
-		$inspect = array_column($machines, null, 'id') + (count($selectedIds) <= self::MACHINE_LIMIT ? $eligible : []);
-		$diagnostics = $this->machineDiagnostics(array_values($inspect), $c['owner']);
+		$choices = $this->candidates($c)->browse($values['machines'], ['query' => $browse['machine_query'] ?? '', 'category' => $browse['machine_category'] ?? 0, 'page' => $browse['machine_page'] ?? 1, 'categories' => $browse['categories'] ?? []]);
+		$selectedIds = $this->ids($values['machines']); $selectedRows = $choices['selected']; $diagnostics = $choices['diagnostics'];
+
 		if($status === 'enabled' && $configuredIds !== $selectedIds) $status = 'draft';
 		if($status === 'enabled') {
 			try {
@@ -162,13 +108,9 @@ class Admin_Service_BergcoldPublication
 				foreach($selectedRows as $item) if(!$item['available'] || ($diagnostics[$item['id']]['state'] ?? '') !== 'ready' || ($hashes[$item['id']] ?? '') !== ($diagnostics[$item['id']]['snapshot_sha256'] ?? null)) $status = 'needs_refresh';
 			} catch(DomainException|JsonException $e) { $status = 'needs_refresh'; }
 		}
-		$categoryIds = $this->ids($browse['categories'] ?? []);
-		$selectionCount = (int)$db->fetchOne($this->selectionSelect($c, $selectedIds, $categoryIds, false)->reset(Zend_Db_Select::COLUMNS)->columns('COUNT(*)'));
-		$categories = $db->fetchAll("SELECT id, title FROM category WHERE clientid = ? AND shopid = ? AND type = 'shop' AND activated = 1 AND deleted = 0 ORDER BY title", [$c['owner'], $siteId]);
-		foreach(array_diff($categoryIds, array_column($categories, 'id')) as $id) $categories[] = ['id' => $id, 'title' => '#'.$id, 'unavailable' => true];
-		return $c + ['values' => $values, 'etag' => $etag, 'status' => $status, 'load_error' => $loadError, 'legacy_expiry' => $saved->expires_at ?? null, 'forms' => $forms, 'machines' => $machines, 'selected' => $selectedRows, 'diagnostics' => $diagnostics,
-			'browse' => ['machine_query' => $query, 'machine_category' => $category, 'machine_page' => $page, 'pages' => $pages, 'total' => $total, 'categories' => $categoryIds, 'selection_count' => $selectionCount],
-			'categories' => $categories];
+		$display = $choices['browse'];
+		return $c + ['values' => $values, 'etag' => $etag, 'status' => $status, 'load_error' => $loadError, 'legacy_expiry' => $saved->expires_at ?? null, 'forms' => $forms, 'machines' => $choices['items'], 'selected' => $selectedRows, 'diagnostics' => $diagnostics, 'categories' => $choices['categories'],
+			'browse' => ['machine_query' => $display['query'], 'machine_category' => $display['category'], 'machine_page' => $display['page']] + array_intersect_key($display,array_flip(['pages','total','categories','selection_count']))];
 	}
 
 	public function preview(int $siteId, array $input): array
@@ -223,12 +165,7 @@ class Admin_Service_BergcoldPublication
 		$this->publish($siteId, $plan, true);
 	}
 
-	private function ids($values): array
-	{
-		if(!is_array($values) || count($values) > 1000) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
-		$out = []; foreach($values as $value) { $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]); if(!$id) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT'); $out[] = $id; }
-		return array_values(array_unique($out));
-	}
+	private function ids($values): array { return Items_Service_SelectionCandidates::ids($values); }
 
 	private function write($handle, string $bytes): void
 	{
