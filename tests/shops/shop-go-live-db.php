@@ -205,9 +205,15 @@ checkLive(liveCheck($service->inspect(51), 'item_titles')['findings'][0]['route'
 $longTitle = str_repeat('Long ä & <script>fixture</script> ', 7);
 $db->insert('item', ['id' => 503, 'clientid' => 7, 'shopid' => 51, 'shopcatid' => 151, 'catid' => 0, 'shopenabled' => 0,
 	'title' => $longTitle, 'price' => 100, 'currency' => 'EUR', 'shopdescription' => '<p>&nbsp; &#8203;<br></p>', 'shopdescriptionshort' => '<div> </div>', 'description' => 'Hidden fallback']);
+$hiddenReport = $service->inspect(51);
+checkLive(array_column(liveCheck($hiddenReport, 'item_descriptions')['findings'], 'id') === [501, 502], 'Hidden assigned variant produced a public content finding');
+checkLive(liveCheck($hiddenReport, 'catalog')['detail'] === '2' && liveCheck($hiddenReport, 'availability')['detail'] === '2 / 3', 'Readiness conflates enabled and assigned counts');
+// Enable the editorial fixture explicitly; keep long-title and escaping coverage below.
+$db->update('item', ['shopenabled' => 1, 'taxid' => 71, 'packweight' => 5], 'id = 503');
+$save('assignments', ['itemid' => 503, 'classid' => $parcel, 'active' => 1, 'packages_per_unit' => 1, 'separate' => 0]);
 $db->insert('category', ['id' => 152, 'parentid' => 0, 'clientid' => 7, 'shopid' => 51, 'type' => 'shop', 'activated' => 0]);
 foreach ([[504, 7, 51, 152, 0], [505, 8, 51, 151, 0], [506, 7, 52, 151, 0], [507, 7, 51, 151, 1]] as [$id, $owner, $site, $cat, $deleted]) {
-	$db->insert('item', ['id' => $id, 'clientid' => $owner, 'shopid' => $site, 'shopcatid' => $cat, 'catid' => 0, 'price' => 100, 'currency' => 'EUR', 'deleted' => $deleted]);
+	$db->insert('item', ['id' => $id, 'clientid' => $owner, 'shopid' => $site, 'shopcatid' => $cat, 'catid' => 0, 'shopenabled' => 1, 'price' => 100, 'currency' => 'EUR', 'deleted' => $deleted]);
 }
 $report = $service->inspect(51);
 checkLive(array_column(liveCheck($report, 'item_descriptions')['findings'], 'id') === [501, 502, 503], 'HTML emptiness, catalog-only item or public scope is wrong');
@@ -278,7 +284,7 @@ checkLive(array_column($descriptions['findings'], 'id') === array_merge([501,502
 checkLive($largeQueries === $smallQueries, 'Readiness adds queries per item or page: ' . $smallQueries . ' -> ' . $largeQueries);
 checkLive(liveCheck($largeReport, 'page_content')['total'] === 0, 'Large nested block-only page set is falsely empty');
 foreach ($db->getProfiler()->getQueryProfiles() as $profile) checkLive(!preg_match('/^\s*(?:INSERT|UPDATE|DELETE|REPLACE|ALTER|CREATE|DROP)\b/i', $profile->getQuery()), 'Readiness writes business data');
-echo 'METRIC: 1004 scoped items / 1002 buyable, ' . $largeQueries . ' queries (small: ' . $smallQueries . '), ' . round($elapsed, 3) . ' seconds, ' . (memory_get_peak_usage(true) - $memoryBefore) . " peak additional bytes\n";
+echo 'METRIC: 1004 assigned items / 1004 enabled, ' . $largeQueries . ' queries (small: ' . $smallQueries . '), ' . round($elapsed, 3) . ' seconds, ' . (memory_get_peak_usage(true) - $memoryBefore) . " peak additional bytes\n";
 $db->getProfiler()->setEnabled(false);
 // Keep a small long-title warning in the HTTP/browser fixture, without altering test assertions.
 $db->update('item', ['deleted' => 1], 'id >= 1000 AND clientid = 7');

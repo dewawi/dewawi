@@ -3,6 +3,7 @@
 class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 {
 	protected $_name = 'item';
+	protected ?string $publicField = 'shopenabled';
 	public const PER_PAGE = 25;
 	public const INQUIRY_SCAN_LIMIT = 200;
 	public const INQUIRY_VARIANT_LIMIT = 100;
@@ -10,13 +11,13 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 	public function getInquiryBases(array $ids): array
 	{
 		if(!$ids) return [];
-		return $this->fetchAll($this->getPublicSelect()->where('id IN (?)', $ids)->where('shopenabled = ?', 1)
+		return $this->fetchAll($this->getPublicSelect()->where('id IN (?)', $ids)
 			->where('(parentid IS NULL OR parentid = 0)')->order('id ASC'))->toArray();
 	}
 
 	public function getInquiryVariants(int $parentId): array
 	{
-		return $this->fetchAll($this->getPublicSelect()->where('parentid = ?', $parentId)->where('shopenabled = ?', 1)
+		return $this->fetchAll($this->getPublicSelect()->where('parentid = ?', $parentId)
 			->order('id ASC')->limit(self::INQUIRY_VARIANT_LIMIT + 1))->toArray();
 	}
 
@@ -24,7 +25,7 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 	{
 		if(!$categoryIds) return [];
 		$select = $this->getPublicSelect()->from($this->_name, ['id', 'sku', 'title', 'shopcatid'])
-			->where('shopenabled = ?', 1)->where('shopcatid IN (?)', $categoryIds)
+			->where('shopcatid IN (?)', $categoryIds)
 			->where("sku IS NOT NULL AND TRIM(sku) <> ''")
 			->order('sku ASC')->order('id ASC')->limit(self::INQUIRY_SCAN_LIMIT + 1);
 		return $this->fetchAll($select)->toArray();
@@ -32,7 +33,10 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 
 	public function hasPublicDownload(string $filename): bool
 	{
-		return (bool)$this->fetchRow($this->getPublicSelect()->where("SUBSTRING_INDEX(downloads, '|', -1) = ?", $filename)->limit(1));
+		$media = $this->getAdapter()->select()->from('media', ['parentid'])
+			->where('clientid = ?', $this->getClientId())->where('module = ?', 'items')->where('controller = ?', 'item')
+			->where('type = ?', 'download')->where('url = ?', $filename)->where('deleted = ?', 0);
+		return (bool)$this->fetchRow($this->getPublicSelect()->where('id IN (?)', $media)->limit(1));
 	}
 
 	public function getItem(int $id): ?array
@@ -42,7 +46,7 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 
 	public function getCartItem(int $id): ?array
 	{
-		$row = $this->fetchRow($this->getPublicSelect()->where('id = ?', $id)->where('shopenabled = ?', 1)->limit(1));
+		$row = $this->fetchRow($this->getPublicSelect()->where('id = ?', $id)->limit(1));
 		if (!$row) return null;
 		$item = $row->toArray();
 		$item['uom'] = !empty($item['uomid']) ? $this->getAdapter()->fetchOne($this->getAdapter()->select()
@@ -52,7 +56,7 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 
 	public function getInquiryItemForUpdate(int $id): ?array
 	{
-		$row = $this->fetchRow($this->getPublicSelect()->where('id = ?', $id)->where('shopenabled = ?', 1)->limit(1)->forUpdate(true));
+		$row = $this->fetchRow($this->getPublicSelect()->where('id = ?', $id)->limit(1)->forUpdate(true));
 		return $row ? $row->toArray() : null;
 	}
 

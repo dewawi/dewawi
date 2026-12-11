@@ -46,7 +46,9 @@ class Admin_Service_ShopReadiness
 		$items = $this->rows('item', $owner, $shopId);
 		$categories = $this->rows('category', $owner, $shopId, "activated = 1 AND type = 'shop'");
 		$categoryIds = array_fill_keys(array_column($categories, 'id'), true);
-		$buyable = array_values(array_filter($items, static fn(array $item): bool => (bool)$item['shopenabled']));
+		$assignedCount = count($items);
+		$items = array_values(array_filter($items, static fn(array $item): bool => (int)$item['shopenabled'] === 1));
+		$buyable = $items;
 		if ($catalog || $checkout) {
 			$this->add('catalog', $catalog && $items ? 'ready' : 'blocked', (string)count($items));
 			$invalidPrices = []; $unreachable = []; $missingTitles = []; $missingDescriptions = [];
@@ -68,7 +70,7 @@ class Admin_Service_ShopReadiness
 			$this->addRecords('empty_categories', $empty ? 'warning' : 'ready', $empty, 'empty_category', 'category');
 			$this->addRecords('item_titles', $missingTitles ? 'warning' : 'ready', $missingTitles, 'title', 'item', true);
 			$this->addRecords('item_descriptions', $missingDescriptions ? 'warning' : 'ready', $missingDescriptions, 'description', 'item', true);
-			$this->add('availability', $checkout && !$buyable ? 'blocked' : 'warning', count($buyable) . ' / ' . count($items), true);
+			$this->add('availability', $checkout && !$buyable ? 'blocked' : 'warning', count($buyable) . ' / ' . $assignedCount, true);
 			$this->checkImages($owner, $items);
 		}
 		$this->checkPageContent($shop, $pages, $categories);

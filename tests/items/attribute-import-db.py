@@ -46,6 +46,8 @@ try:
     )
     print(result.stdout, end='')
     if result.returncode == 0 and suite in ('product-import-db.php', 'product-excel-db.php'):
+        result = subprocess.run([sys.executable, '-B', str(Path(__file__).with_name('public-visibility-http.py')), socket])
+    if result.returncode == 0 and suite in ('product-import-db.php', 'product-excel-db.php'):
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('product-import-http.py')), socket])
     if result.returncode == 0 and suite == 'product-excel-db.php':
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('product-excel-http.py')), socket])

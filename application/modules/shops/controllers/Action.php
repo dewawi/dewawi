@@ -8,6 +8,13 @@ abstract class Shops_Controller_Action extends DEEC_Controller_SiteAction
 	private ?DEEC_Site_SubmissionLimiter $submissionLimiter = null;
 	private bool $siteLayoutInitialized = false;
 
+	public function init()
+	{
+		parent::init();
+		// Product availability is rechecked on every public request.
+		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+	}
+
 	protected function initSiteCart(): Shops_Model_ShoppingCart
 	{
 		if (!$this->cart) {

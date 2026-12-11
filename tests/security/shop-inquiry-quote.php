@@ -488,7 +488,7 @@ checkInquiryQuote(hash_equals($keptHash, hash_file('sha256', $controller->create
 
 // A variant already includes its saved option prices; no second surcharge is permitted.
 $adapter->update('item', ['parentid' => 11, 'price' => 1200, 'specialprice' => null], 'id = 10');
-$adapter->insert('item', ['id' => 11, 'catid' => 0, 'shopid' => 120, 'shopcatid' => 20, 'sku' => 'PARENT', 'title' => 'Variant parent', 'clientid' => 100]);
+$adapter->insert('item', ['id' => 11, 'catid' => 0, 'shopid' => 120, 'shopcatid' => 20, 'sku' => 'PARENT', 'title' => 'Variant parent', 'shopenabled' => 1, 'clientid' => 100]);
 $adapter->update('itemopt', ['parentid' => 11], 'id IN (1, 2)');
 $adapter->update('itemoptset', ['parentid' => 11], 'id = 1');
 $adapter->insert('itemvariantopt', ['itemid' => 10, 'itemoptid' => 1, 'clientid' => 100]);

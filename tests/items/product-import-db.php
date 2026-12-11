@@ -198,6 +198,7 @@ invalidProduct($itemDb, "sku;shopid\nPRODUCT;2\n", 'foreign shop');
 invalidProduct($itemDb, "sku;catid\nPRODUCT;101\n", 'wrong category type');
 invalidProduct($itemDb, "sku;shopid;shopcategory\nPRODUCT;1;Missing > Devices\n", 'invalid shop category path');
 require __DIR__.'/shop-visibility-db.php';
+require __DIR__.'/public-visibility-db.php';
 $adapter->insert('ebayaccount', ['id' => 1, 'userid' => 'test-ebay', 'clientid' => 7]);
 $adapter->insert('ebayaccount', ['id' => 2, 'userid' => 'foreign-ebay', 'clientid' => 8]);
 productCsv($itemDb, "sku;ebayuserid;ebaycategory1\nPRODUCT;test-ebay;123\n");

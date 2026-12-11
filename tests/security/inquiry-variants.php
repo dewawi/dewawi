@@ -89,11 +89,18 @@ checkVariant(variantResult($unverified, $values)['commercial']['pricing_status']
 foreach([['price' => -1], ['price' => -2], ['price' => null], ['currency' => 'USD'], ['quantity' => 0], ['taxrate' => -1], ['uom' => 'unknown'], ['masterid' => 99], ['itemid' => 999999], ['priceruleaction' => 'SQL']] as $change) {
 	$adapter->update('itemopt', $change, 'id = 204');
 	$pricing = variantResult($config, $values);
-	checkVariant($pricing['commercial']['pricing_status'] === 'review_required' && !isset($pricing['commercial']['totals']), 'Unreliable option priced: '.json_encode($change));
+	if(isset($change['itemid'])) checkVariant($pricing['invalid'] && $pricing['selected'] === null, 'Unavailable accessory remained selectable');
+	else checkVariant($pricing['commercial']['pricing_status'] === 'review_required' && !isset($pricing['commercial']['totals']), 'Unreliable option priced: '.json_encode($change));
 	if(array_key_exists('price', $change)) checkVariant($pricing['options'][2]['status'] === ($change['price'] === -2 ? 'unavailable' : ($change['price'] === -1 ? 'on_request' : 'review_required')), 'Missing option price invented an availability state');
 	if(isset($change['currency'])) checkVariant($pricing['options'][2]['currency'] === 'USD', 'Unresolved option lost its actual source currency');
 	$adapter->update('itemopt', ['price' => 50.25, 'currency' => 'EUR', 'quantity' => 2, 'taxrate' => 19, 'uom' => 'Stück', 'masterid' => null, 'itemid' => 2200, 'priceruleaction' => null], 'id = 204');
 }
+$adapter->update('item', ['shopenabled' => 0], 'id = 2200');
+$hiddenAccessory = variantResult($config, $values);
+checkVariant($hiddenAccessory['invalid'] && $hiddenAccessory['selected'] === null && !in_array(204, array_column($hiddenAccessory['options'], 'itemoptid'), true), 'Disabled accessory remained a public selection');
+$hydratedAccessory = (new Shops_Service_InquirySelection())->variantFormConfig(Shops_Model_FormConfig::normalize($config), $config['_settings']['selection'], $values);
+foreach($hydratedAccessory['configuration'] as $field) if($field['name'] === 'kit') checkVariant(!isset($field['options']['yes']), 'Disabled accessory remains in form choices');
+$adapter->update('item', ['shopenabled' => 1], 'id = 2200');
 $adapter->update('itemopt', ['priceruleaction' => 'bypercent', 'priceruleamount' => 10], 'id = 204');
 checkVariant(abs(variantResult($config, $values)['options'][2]['price'] - 45.225) < 0.00001, 'Existing PriceRule semantics not reused');
 $adapter->update('itemopt', ['priceruleaction' => null, 'priceruleamount' => null], 'id = 204');

@@ -288,9 +288,14 @@ class Items_Service_Variant
 				$parentId
 			) as $variant
 		) {
+			$variantData = $data;
+			// Parent confirmation must not publish intentionally hidden inventory variants.
+			if (isset($variantData['shopenabled']) && (int)$variantData['shopenabled'] === 1 && !(int)$variant->shopenabled) {
+				unset($variantData['shopenabled']);
+			}
 			$this->_itemDb->updateById(
 				(int)$variant->id,
-				$data
+				$variantData
 			);
 		}
 	}

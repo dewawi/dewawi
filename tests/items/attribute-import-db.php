@@ -96,7 +96,7 @@ foreach(['item', 'itematr', 'itematrset', 'category'] as $table) {
 	if(!preg_match('/CREATE TABLE IF NOT EXISTS `'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }
-$adapter->insert('item', ['id' => 10, 'catid' => 0, 'sku' => 'ZCE110', 'title' => 'ZCE 110', 'shopid' => 120, 'shopcatid' => 20, 'clientid' => 7]);
+$adapter->insert('item', ['id' => 10, 'catid' => 0, 'sku' => 'ZCE110', 'title' => 'ZCE 110', 'shopid' => 120, 'shopcatid' => 20, 'shopenabled' => 1, 'clientid' => 7]);
 $adapter->insert('item', ['id' => 11, 'catid' => 0, 'sku' => 'FOREIGN', 'shopid' => 121, 'clientid' => 8]);
 $adapter->insert('category', ['id' => 20, 'parentid' => 0, 'type' => 'shop', 'title' => 'Devices', 'shopid' => 120, 'activated' => 1, 'clientid' => 7]);
 $model = new Items_Model_DbTable_Itematr();

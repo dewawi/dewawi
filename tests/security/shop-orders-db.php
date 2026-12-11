@@ -451,9 +451,10 @@ Zend_Registry::set('SiteContext', new DEEC_Site_Context($shop, [], ['catalog']))
 $sets = $itemOptions->getOptions(101);
 check(count($sets) === 1 && $sets[0]['title'] === 'Public options' && array_keys($sets[0]['options']) === [91], 'Public option grouping/tenant/deletion/parent scope changed');
 check($itemOptions->getOptions(999999) === [], 'Empty public option result changed');
-check((new Shops_Model_DbTable_Item())->getItem(101) !== null, 'Own site item unavailable');
+check((new Shops_Model_DbTable_Item())->getItem(103) !== null, 'Enabled own site item unavailable');
+check((new Shops_Model_DbTable_Item())->getItem(101) === null && (new Items_Model_DbTable_Item())->getById(101) !== null, 'Historical hidden article became public or disappeared internally');
 Zend_Registry::set('SiteContext', new DEEC_Site_Context(array_replace($shop, ['id' => 42]), [], ['catalog']));
-check((new Shops_Model_DbTable_Item())->getItem(101) === null, 'Foreign site item became public');
+check((new Shops_Model_DbTable_Item())->getItem(103) === null, 'Foreign site item became public');
 Zend_Registry::getInstance()->offsetUnset('SiteContext');
 $browserIds = [];
 foreach ([1280, 390, 320] as $width) $browserIds[$width] = (int)$save(hash('sha256', 'c3-browser-' . $width))['order']['id'];

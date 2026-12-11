@@ -64,6 +64,7 @@ class Shops_Service_DocumentPayloadService extends Sales_Service_DocumentPayload
 
 	protected function getItemData($positions): array
 	{
+		// Stored document positions remain readable independently of current publication.
 		$itemDb = new Shops_Model_DbTable_Item();
 		$setsDb = new Shops_Model_DbTable_Itematrset();
 		$attributesDb = new Shops_Model_DbTable_Itematr();
@@ -71,7 +72,7 @@ class Shops_Service_DocumentPayloadService extends Sales_Service_DocumentPayload
 		$items = $media = $attributes = [];
 		foreach($positions as $position) {
 			$itemId = (int)$position->itemid;
-			if($itemId <= 0 || !($item = $itemDb->getItem($itemId))) continue;
+			if($itemId <= 0 || !($item = $itemDb->getById($itemId))) continue;
 			$items[$itemId] = $item;
 			$media[$itemId] = array_values(array_filter($mediaDb->getMedia($itemId, 'items', 'item'), static fn(array $row): bool => $row['type'] === 'image'));
 			$attributes[$position->id] = $this->getAttributeGroups($itemId, $setsDb, $attributesDb);

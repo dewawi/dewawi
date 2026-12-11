@@ -345,16 +345,16 @@ $searchSource = file_get_contents($root . '/application/modules/shops/models/Sea
 foreach (['i.clientid = ?', 'i.shopid = ?', 'i.deleted = ?', 'c.clientid = ?', 'c.shopid = ?', 'c.activated = ?', 's.deleted = 0'] as $tenantFilter) {
 	checkSearch(str_contains($searchSource, $tenantFilter), 'Missing item tenant/public filter: ' . $tenantFilter);
 }
-checkSearch(!str_contains($searchSource, 'i.shopenabled = ?'), 'Website search excludes existing shop items without shop approval');
+checkSearch(str_contains($searchSource, 'i.shopenabled = ?'), 'Website search lacks mandatory shop visibility');
 $pageblockSource = file_get_contents($root . '/application/models/DbTable/Pageblock.php');
 checkSearch(str_contains($pageblockSource, "where('clientid = ?', \$this->getClientId())") && str_contains($pageblockSource, "where('activated = ?', 1)") && str_contains($pageblockSource, "where('deleted = ?', 0)"), 'Page block public/tenant filters are incomplete');
 $itemDefaults = (new ReflectionClass(Shops_Model_DbTable_Item::class))->getDefaultProperties();
-checkSearch(($itemDefaults['publicField'] ?? null) === null, 'Public item model still enforces shop approval');
+checkSearch(($itemDefaults['publicField'] ?? null) === 'shopenabled', 'Public item model does not enforce shop visibility');
 
 $adapter = new ShopVisibilityTestAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
 $adapter->rows = [
 	'item' => [
-		['id' => 100, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'title' => 'Existing item', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0],
+		['id' => 100, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 1, 'title' => 'Existing item', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0],
 		['id' => 101, 'clientid' => 4, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'title' => 'Other tenant', 'modified' => '2026-01-02', 'created' => '2026-01-02', 'deleted' => 0],
 		['id' => 102, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'title' => 'Deleted item', 'modified' => '2026-01-03', 'created' => '2026-01-03', 'deleted' => 1],
 	],
@@ -420,14 +420,14 @@ $adapter->rows = [
 Zend_Db_Table::setDefaultAdapter($adapter);
 Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 7, 'clientid' => 3], [], ['cms', 'catalog']));
 $categoryItems = (new Shops_Model_DbTable_Item())->getItemsByCategory(10)->toArray();
-checkSearch(array_column($categoryItems, 'id') === [100] && (int)$categoryItems[0]['shopenabled'] === 0, 'Existing item without shop approval is missing from its category');
+checkSearch(array_column($categoryItems, 'id') === [100] && (int)$categoryItems[0]['shopenabled'] === 1, 'Enabled item is missing from its category');
 $feedItems = (new Shops_Model_DbTable_Item())->getItems()->toArray();
 checkSearch(array_column($feedItems, 'id') === [100], 'Public item enumeration crossed a tenant or included deleted rows');
 $feedSource = file_get_contents($root . '/application/modules/shops/controllers/ItemController.php');
 checkSearch(str_contains($feedSource, 'new Shops_Model_DbTable_Item()') && str_contains($feedSource, 'new Shops_Model_DbTable_Slug()')
 	&& !str_contains($feedSource, "new Zend_Db_Table('item')") && !str_contains($feedSource, "new Zend_Db_Table('slug')"), 'Product feed bypasses site-scoped models');
 $resolvedItem = (new Shops_Model_DbTable_Slug())->resolvePath('products/existing-item');
-checkSearch((int)($resolvedItem['entityid'] ?? 0) === 100 && ($resolvedItem['controller'] ?? '') === 'item', 'Existing item slug without shop approval is not publicly resolvable');
+checkSearch((int)($resolvedItem['entityid'] ?? 0) === 100 && ($resolvedItem['controller'] ?? '') === 'item', 'Enabled item slug is not publicly resolvable');
 $publicSlugIds = array_map(static fn($row): int => (int)$row['id'], iterator_to_array((new Shops_Model_DbTable_Slug())->getSlugs()));
 checkSearch($publicSlugIds === [200, 201, 205, 206, 207, 208, 209, 213, 214, 215, 216, 217, 218, 219, 220], 'Public slug enumeration crossed a tenant or shop boundary');
 checkSearch((int)((new Shops_Model_DbTable_Slug())->resolvePath('angebot/kaltwassersatz')['entityid'] ?? 0) === 41, 'Stored root inquiry full path was not resolved');
@@ -449,6 +449,18 @@ checkSearch($redirectDb->resolvePath('search') === null && $redirectDb->resolveP
 $gone = $redirectDb->resolve('removed-page');
 checkSearch(($gone['status'] ?? '') === 'gone' && $gone['target'] === null, 'Configured HTTP 410 path was not resolved');
 checkSearch($redirectDb->resolve('foreign-removed') === null && $redirectDb->resolve('disabled-removed') === null, 'HTTP 410 path crossed a tenant boundary or ignored its disabled state');
+
+$cachedSlugDb = new Shops_Model_DbTable_Slug();
+checkSearch($cachedSlugDb->getPublicPath('item', 100) === 'products/existing-item', 'Enabled path missing');
+$adapter->rows['item'][0]['shopenabled'] = 0;
+$hiddenDb = new Shops_Model_DbTable_Item();
+checkSearch($hiddenDb->getItem(100) === null && $hiddenDb->getPublicById(100) === null, 'Disabled direct item lookup remains public');
+checkSearch($hiddenDb->getItemsByCategory(10)->count() === 0 && $hiddenDb->countItemsByCategory(10) === 0 && $hiddenDb->getItems()->count() === 0, 'Disabled item remains in category counts or feed');
+checkSearch($cachedSlugDb->getPublicPath('item', 100) === null && $cachedSlugDb->resolvePath('products/existing-item') === null, 'Cached slug exposes disabled item');
+checkSearch($redirectDb->resolvePath('old-products/old-item') === null, 'Historical redirect exposes disabled item');
+checkSearch($hiddenDb->getById(100) !== null, 'Historical item read was restricted by public visibility');
+$adapter->rows['item'][0]['shopenabled'] = 1;
+checkSearch($cachedSlugDb->getPublicPath('item', 100) === 'products/existing-item', 'Re-enabled item lost its unchanged path');
 
 $adapter->rows['category'][0]['activated'] = 0;
 checkSearch($redirectDb->resolvePath('old-products') === null, 'Redirect to a disabled entity remains active');
@@ -586,10 +598,11 @@ foreach ([0, 1, 25, 26, 60] as $total) {
 	$adapter->rows['item'] = [];
 	for ($itemId = 1; $itemId <= $total; $itemId++) {
 		$adapter->rows['item'][] = [
-			'id' => $itemId, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0,
+			'id' => $itemId, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 1,
 			'title' => 'Product', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0,
 		];
 	}
+	$adapter->rows['item'][] = ['id' => 1003, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'title' => 'Hidden', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0];
 	$adapter->rows['item'][] = ['id' => 1001, 'clientid' => 4, 'shopid' => 7, 'shopcatid' => 10, 'title' => 'Foreign', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0];
 	$adapter->rows['item'][] = ['id' => 1002, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'title' => 'Deleted', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 1];
 

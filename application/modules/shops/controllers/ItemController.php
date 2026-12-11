@@ -125,50 +125,8 @@ class Shops_ItemController extends Shops_Controller_Action
 		echo '<link>' . $xml($baseUrl . '/') . '</link>';
 		echo '<description>' . $xml($shop['title']) . '</description>';
 
-		// Fetch slugs for the current shop
 		$slugTable = new Shops_Model_DbTable_Slug();
-		$slugs = $slugTable->getSlugs();
-
-		// Organize slugs into a dictionary with entityid as the key
-		$slugDict = [];
-		foreach ($slugs as $slug) {
-			$slugDict[$slug['entityid']] = $slug;
-			//echo $slug['entityid']."\n";
-		}
-		//print_r($slugDict);
-
-		// Helper function to build the full slug path using entityid with parent-child hierarchy
-		$getFullSlug = function ($item, $slugDict) {
-			$slug = $item['slug'];
-			
-			// Continue while the item has a parent
-			while ($item['parentid']) {
-				// Find the parent item in the slugDict
-				if (isset($slugDict[$item['parentid']])) {
-					$parentItem = $slugDict[$item['parentid']];
-					// Prepend the parent's slug to the current slug
-					$slug = $parentItem['slug'] . '/' . $slug;
-					$item = $parentItem;
-				} else {
-					break; // Parent not found, stop the loop
-				}
-			}
-			
-			return $slug;
-		};
-
-		// Loop through categories and add to the sitemap
-		foreach ($slugs as $slug) {
-			if (!empty($slug['slug'])) { // Ensure slug exists
-				$fullSlug = $getFullSlug($slug, $slugDict); // Get full slug path
-				$slugUrl = $shop['url'] . '/' . $fullSlug;
-				//echo '<url>';
-				//echo '<loc>' . htmlspecialchars($slugUrl) . '</loc>';
-				//echo '<changefreq>weekly</changefreq>';
-				//echo '<priority>0.6</priority>';
-				//echo '</url>';
-			}
-		}
+		$slugTable->preloadPaths();
 
 		// Get items for this shop
 		$itemTable = new Shops_Model_DbTable_Item();
@@ -184,12 +142,12 @@ class Shops_ItemController extends Shops_Controller_Action
 
 		// Loop through items and add to the sitemap
 		foreach ($items as $item) {
+			$publicPath = $slugTable->getPublicPath('item', (int)$item->id);
+			if (!$publicPath) continue;
 			$totalImages = count($images['items'][$item->id]);
 			//echo 'cat:'.$item->shopcatid."\n";
-			if($totalImages && $item->shopcatid && isset($slugDict[$item->id])) {
-				// Get full slug path
-				$fullSlug = $getFullSlug($slugDict[$item->id], $slugDict);
-				$slugUrl = $shop['url'] . '/' . $fullSlug;
+			if($totalImages && $item->shopcatid) {
+				$slugUrl = $shop['url'] . '/' . $publicPath;
 
 				// Ensure tax ID exists
 				$taxRate = isset($taxrates[$item['taxid']]) ? $taxrates[$item['taxid']] : 0;

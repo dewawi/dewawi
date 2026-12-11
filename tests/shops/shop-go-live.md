@@ -108,8 +108,11 @@ erweitert. Fremde Mandanten/Shopzuordnungen bleiben ausgeschlossen.
 
 Drei getrennte redaktionelle Hinweise betreffen fehlende öffentliche Artikeltitel,
 fehlenden sichtbaren Beschreibungstext und aktive CMS-Seiten ohne verwendbaren
-Inhalt. Katalogartikel werden unabhängig von shopenabled berücksichtigt, wenn ihre
-aktive Shopkategorie öffentlich erreichbar ist. Beschreibung/Fallback entsprechen
+Inhalt. Nur Artikel mit shopenabled=1 werden als öffentliche Produkte berücksichtigt, wenn ihre
+aktive Shopkategorie öffentlich erreichbar ist. Die Katalogzahl zählt freigegebene,
+nicht gelöschte Produkte; Verfügbarkeit zeigt freigegeben / zugeordnet. Zugeordnete,
+gesperrte Bestandsvarianten sind zulässig und erzeugen keine öffentlichen
+Preis-/Inhalts-/Bild-/Versandfehler. Die beiden Artikelzahlen müssen nicht übereinstimmen. Beschreibung/Fallback entsprechen
 der Produkt-/Kategoriedarstellung; leere Tags, Entities, Unicode-Leerzeichen und
 versteckte Script-/Style-Inhalte zählen nicht als Text. Vorhandene
 removeEmptyHeadings-/Search::cleanText-Normalisierung wird wiederverwendet.
