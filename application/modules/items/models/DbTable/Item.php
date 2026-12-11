@@ -81,6 +81,11 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$placeholders = array_replace($placeholders, array_diff_key($row, ['_line' => true]));
 			$row = Items_Service_CsvImport::placeholders($row, $placeholders);
 			$row['sku'] = $item ? $item['sku'] : $sku;
+			$shopId = (int)($item['shopid'] ?? 0);
+			if(array_key_exists('shopid', $row)) {
+				$shopId = Items_Service_CsvImport::values(['shopid' => $row['shopid']], $columns, $line)['shopid'];
+				if($shopId === 0) unset($row['shopcategory'], $row['shopcatid']);
+			}
 			foreach($aliases as $alias => [$field, $label]) {
 				if(!array_key_exists($alias, $row)) continue;
 				if(array_key_exists($field, $row)) throw new InvalidArgumentException('CSV row '.$line.': duplicate reference '.$field);
@@ -90,7 +95,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			foreach(['category' => 'catid', 'shopcategory' => 'shopcatid'] as $alias => $field) {
 				if(!array_key_exists($alias, $row)) continue;
 				if(array_key_exists($field, $row)) throw new InvalidArgumentException('CSV row '.$line.': duplicate reference '.$field);
-				$row[$field] = $this->importCategory($load('category'), $row[$alias], $field === 'catid' ? 'item' : 'shop', (int)($row['shopid'] ?? $item['shopid'] ?? 0), $line);
+				$row[$field] = $this->importCategory($load('category'), $row[$alias], $field === 'catid' ? 'item' : 'shop', $shopId, $line);
 			}
 			foreach(['deliverytime', 'deliverytimeoos'] as $field) {
 				if(!isset($row[$field]) || $row[$field] === '') continue;

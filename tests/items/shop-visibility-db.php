@@ -45,6 +45,50 @@ $visibilityCsv('shopid;shopenabled', '0;0');
 $visibilityCsv('shopid', '0');
 checkImport((int)$visibility()['shopid'] === 0 && $visibility()['shopcatid'] === null && (int)$visibility()['shopenabled'] === 0, 'Repeated detachment failed');
 
+// An explicit zero shop ignores retained CSV categories before any category resolution.
+class UnassignedCategoryImport extends Items_Model_DbTable_Item
+{
+	public int $shopCategoryResolutions = 0;
+	protected function importCategory(array $categories, string $path, string $type, int $shopId, int $line): int
+	{
+		if($type === 'shop') $this->shopCategoryResolutions++;
+		return parent::importCategory($categories, $path, $type, $shopId, $line);
+	}
+}
+$unassignedCategoryDb = new UnassignedCategoryImport();
+$retainedCategory = 'Catalog > Devices';
+foreach([106, 107] as $categoryId) $adapter->insert('category', ['id' => $categoryId, 'parentid' => 0, 'shopid' => 1, 'type' => 'shop', 'title' => 'Ambiguous retained path', 'clientid' => 7]);
+$categoriesBefore = $adapter->fetchAll('SELECT * FROM category ORDER BY id');
+foreach([$retainedCategory, 'Missing retained path', 'Ambiguous retained path', 'Hydraulikmodule für Wärmepumpen'] as $path) {
+	$visibilityCsv('shopid;shopcategory', '1;'.$retainedCategory);
+	productCsv($unassignedCategoryDb, "sku;shopid;shopcategory;shopenabled\nVISIBILITY;0;$path;0\n");
+	checkImport((int)$visibility()['shopid'] === 0 && $visibility()['shopcatid'] === null && (int)$visibility()['shopenabled'] === 0, 'Retained category path blocked explicit shop removal');
+}
+productCsv($unassignedCategoryDb, "sku;shopid;shopcategory;shopenabled\nUNASSIGNED-PATH;0;$retainedCategory;0\n");
+$unassignedPathItem = $itemDb->getItemBySKU('UNASSIGNED-PATH');
+checkImport((int)$unassignedPathItem['shopid'] === 0 && $unassignedPathItem['shopcatid'] === null && (int)$unassignedPathItem['shopenabled'] === 0, 'New item with retained category was not imported unassigned');
+checkImport($unassignedCategoryDb->shopCategoryResolutions === 0 && $categoriesBefore === $adapter->fetchAll('SELECT * FROM category ORDER BY id'), 'Ignored category paths were resolved or changed category data');
+productCsv($unassignedCategoryDb, "sku;shopid;shopcategory\nUNASSIGNED-PATH;1;$retainedCategory\n");
+$assignedPathItem = $itemDb->getItemBySKU('UNASSIGNED-PATH');
+checkImport((int)$assignedPathItem['shopid'] === 1 && (int)$assignedPathItem['shopcatid'] === 101 && (int)$assignedPathItem['shopenabled'] === 1 && $unassignedCategoryDb->shopCategoryResolutions === 1, 'Reassigning with the retained path did not validate and enable visibility');
+$visibilityCsv('shopid;shopcategory;shopcatid', '0;Missing retained path;999999');
+checkImport($visibility()['shopcatid'] === null && (int)$visibility()['shopenabled'] === 0, 'Explicit zero validated a redundant category ID');
+foreach(['Missing retained path', 'Ambiguous retained path'] as $path) {
+	invalidProduct($itemDb, "sku;shopid;shopcategory\nVISIBILITY;1;$path\n", 'invalid or ambiguous category with positive shop');
+	invalidProduct($itemDb, "sku;shopid;shopcategory;shopenabled\nVISIBILITY;0;$path;1\n", 'contradictory visibility with ignored category');
+}
+invalidProduct($itemDb, "sku;shopid;shopcategory\nVISIBILITY;;$retainedCategory\n", 'empty explicit shop ID');
+invalidProduct($itemDb, "sku;shopid;shopcategory\nVISIBILITY;invalid;$retainedCategory\n", 'malformed explicit shop ID');
+invalidProduct($itemDb, "sku;shopcategory\nVISIBILITY;$retainedCategory\n", 'omitted shop ID with unassigned category path');
+$visibilityCsv('shopid;shopcategory', '1;'.$retainedCategory);
+$visibilityCsv('shopcategory', $retainedCategory);
+checkImport((int)$visibility()['shopcatid'] === 101 && (int)$visibility()['shopenabled'] === 1, 'Omitted shop ID no longer uses the existing assignment');
+$preservedAssignment = $visibility();
+$visibilityCsv('description', 'Unrelated retained-path update');
+checkImport($visibility() === $preservedAssignment, 'Unrelated import changed the retained-path assignment');
+$visibilityCsv('shopcategory', '');
+checkImport((int)$visibility()['shopid'] === 1 && $visibility()['shopcatid'] === null && (int)$visibility()['shopenabled'] === 0, 'Empty category no longer retains a disabled draft');
+
 // Explicit model client context must also scope normalization when the registry differs.
 $foreignItemDb = (new Items_Model_DbTable_Item(['db' => $adapter]))->setClientId(8);
 $adapter->insert('item', ['sku' => 'FOREIGN-VISIBILITY', 'catid' => 0, 'clientid' => 8, 'shopid' => 2]);
