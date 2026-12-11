@@ -418,7 +418,7 @@
 	'ADMIN_BERGCOLD_MACHINES_ERROR' => 'Auswahl enthält keine gültigen Maschinen oder gehört nicht zu dieser Website. Höchstens 100 Maschinen auswählen.',
 	'ADMIN_BERGCOLD_INPUT' => 'Ausgewählte Maschinen, Eingabebereiche und Ausgabefelder prüfen.',
 	'ADMIN_BERGCOLD_TECHNICAL' => 'Eine ausgewählte Maschine hat unvollständige Attribute, keine gültige aktive Kennlinie oder keine belegte Betriebsgrenze. Im technischen Artikeldialog prüfen.',
-	'ADMIN_BERGCOLD_STORAGE' => 'Die geschützten Publikationsverzeichnisse sind nicht bereit oder nicht schreibbar. Serverkonfiguration prüfen.',
+	'ADMIN_BERGCOLD_STORAGE' => 'BERGCOLD-Konfiguration konnte nicht geladen oder gespeichert werden. Geschützte Speicherverzeichnisse und Dateirechte durch die Serververwaltung prüfen lassen. Angezeigte Eingaben sind noch nicht als gespeichert bestätigt.',
 	'ADMIN_BERGCOLD_BUSY' => 'Die Daten werden gerade bearbeitet. Vorgang erneut ausführen.',
 	'ADMIN_BERGCOLD_UNAVAILABLE' => 'Konfiguration oder technische Berechtigung nicht verfügbar. Die bisher gespeicherte Konfiguration bleibt erhalten.',
 	'ADMIN_BERGCOLD_PREVIEW_ERROR' => 'Konfiguration oder technische Daten wurden zwischenzeitlich geändert. Gespeicherte Konfiguration neu laden, Änderungen prüfen und erneut speichern.',

@@ -11,7 +11,7 @@ return (function() use ($db, $admin, $adminSite, $adminForm, $adminCategory, $se
 	foreach(range(1, 1010) as $n) $db->insert('item', ['clientid' => 500, 'sku' => 'AAA-UNRELATED-'.str_pad($n, 4, '0', STR_PAD_LEFT), 'title' => 'Unrelated shop article', 'shopid' => $adminSite, 'shopcatid' => $categories[0], 'shopenabled' => 1]);
 	foreach(range(0, 44) as $n) {
 		$sku = 'ZZZ-SELECTION-'.str_pad($n, 2, '0', STR_PAD_LEFT);
-		$db->insert('item', ['clientid' => 500, 'sku' => $sku, 'manufacturersku' => $sku, 'title' => 'Synthetic selection machine '.$n, 'shopid' => $adminSite, 'shopcatid' => $categories[intdiv($n, 15)], 'shopenabled' => 1]);
+		$db->insert('item', ['clientid' => 500, 'sku' => $sku, 'manufacturersku' => $sku, 'title' => 'Synthetic selection machine '.$n.' R454B', 'shopid' => $adminSite, 'shopcatid' => $categories[intdiv($n, 15)], 'shopenabled' => 1]);
 		$machineIds[] = (int)$db->lastInsertId(); $assignments[$sku] = reset($adminAssignments);
 	}
 	$db->commit(); bergcoldImportAttributes($assignments);

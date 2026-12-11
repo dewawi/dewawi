@@ -417,7 +417,7 @@
 	'ADMIN_BERGCOLD_MACHINES_ERROR' => 'Select between 1 and 100 valid machines belonging to this website.',
 	'ADMIN_BERGCOLD_INPUT' => 'Check the selected machines, input ranges and output fields.',
 	'ADMIN_BERGCOLD_TECHNICAL' => 'A selected machine has incomplete attributes, no valid active curve or no evidenced operating envelope. Check its technical article view.',
-	'ADMIN_BERGCOLD_STORAGE' => 'Protected publication storage is unavailable or not writable. Check server configuration.',
+	'ADMIN_BERGCOLD_STORAGE' => 'BERGCOLD configuration could not be loaded or saved. Ask the server administrator to check protected storage directories and file permissions. Displayed inputs have not been confirmed as saved.',
 	'ADMIN_BERGCOLD_BUSY' => 'Data is busy. Retry the operation.',
 	'ADMIN_BERGCOLD_UNAVAILABLE' => 'Configuration or technical permission unavailable. The previous saved configuration was preserved.',
 	'ADMIN_BERGCOLD_PREVIEW_ERROR' => 'Configuration or technical data changed concurrently. Reload the saved configuration, review your changes and save again.',

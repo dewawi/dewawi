@@ -77,27 +77,27 @@ with (work / 'publication-admin-http.log').open('w') as log:
                 check(d().querySelectorAll('[data-configuration-save]').length===1,'Primary save action is ambiguous');
                 form.querySelector('[name=enabled]').checked=true;
                 form.querySelector('[name="ranges[ambient_degC][min]"]').value='-35';
-                await nav(() => form.requestSubmit());
+                await nav(() => form.querySelector('[data-configuration-save]').click());
                 check(d().querySelector('[data-configuration-status]').dataset.configurationStatus==='enabled','Single save activation failed');
                 check((await (await frame.contentWindow.fetch('/public?formid='+FORMID)).json()).available,'Enabled public selection unavailable');
                 form=d().querySelector('[data-publication-settings]');
                 check(form.querySelectorAll('[name="machines[]"]:checked').length===5,'Machine selection lost');
                 check(Number(form.querySelector('[name="ranges[ambient_degC][min]"]').value)===-35,'Operator range update lost');
                 form.querySelector('[name="ranges[ambient_degC][min]"]').value='99';
-                await nav(()=>form.requestSubmit());
+                await nav(()=>form.querySelector('[data-configuration-save]').click());
                 check(d().querySelector('[role=alert]'),'Invalid range save accepted');
                 form=d().querySelector('[data-publication-settings]');
                 check(Number(form.querySelector('[name="ranges[ambient_degC][min]"]').value)===99 && form.querySelectorAll('[name="machines[]"]:checked').length===5,'Failed save discarded draft');
                 check((await (await frame.contentWindow.fetch('/public?formid='+FORMID)).json()).available,'Failed save broke previous configuration');
                 form.querySelector('[name="ranges[ambient_degC][min]"]').value='-35';
                 form.querySelector('[name=enabled]').checked=false;
-                await nav(()=>form.requestSubmit());
+                await nav(()=>form.querySelector('[data-configuration-save]').click());
                 check(d().querySelector('[data-configuration-status]').dataset.configurationStatus==='disabled','Disable save failed');
                 check((await (await frame.contentWindow.fetch('/public?formid='+FORMID)).json()).manual,'Disabled selection lost manual fallback');
                 form=d().querySelector('[data-publication-settings]');
                 check(form.querySelectorAll('[name="machines[]"]:checked').length===5,'Disable discarded selection');
                 form.querySelector('[name=enabled]').checked=true;
-                await nav(()=>form.requestSubmit());
+                await nav(()=>form.querySelector('[data-configuration-save]').click());
                 check(d().querySelector('[data-configuration-status]').dataset.configurationStatus==='enabled','Reactivation failed');
                 check(d().documentElement.scrollWidth<=frame.contentWindow.innerWidth,'Configuration form horizontal overflow');
                 result.textContent='PASS: single save activation, no rights/expiry inputs, draft retention after invalid save, public calculation, disable/manual fallback and reactivation';
@@ -122,57 +122,100 @@ with (work / 'publication-admin-http.log').open('w') as log:
                   const check=(ok,message)=>{if(!ok)throw Error(message)};
                   const nav=action=>new Promise(resolve=>{frame.onload=resolve;action()});
                   const d=()=>frame.contentDocument, form=()=>d().querySelector('[data-publication-settings]');
-                  const browse=async()=>{await nav(()=>form().requestSubmit(form().querySelector('[name=operation][value=browse]')))};
+                  const browse=async()=>{await nav(()=>form().querySelector('[name=operation][value=browse]').click())};
+                  const save=async()=>{await nav(()=>form().querySelector('[data-configuration-save]').click())};
+                  const state=async()=>await (await frame.contentWindow.fetch('/configuration-state?formid='+FORMID)).json();
+                  const selected=()=>[...form().querySelectorAll('[name="machines[]"]:checked')].map(node=>Number(node.value)).sort((a,b)=>a-b);
+                  const status=()=>d().querySelector('[data-configuration-status]').dataset.configurationStatus;
+                  const retained=()=>{
+                    check(!frame.contentWindow.fixtureErrors.length,'Shared JavaScript failed: '+frame.contentWindow.fixtureErrors.join('; '));
+                    check(JSON.stringify(selected())===JSON.stringify(MACHINES),'Saved 45-machine selection lost');
+                    check(/^[a-f0-9]{64}$/.test(form().querySelector('[name=configuration_sha256]').value),'Saved checksum missing');
+                    check(Number(form().querySelector('[name="ranges[ambient_degC][min]"]').value)===-34,'Saved range lost');
+                    check(form().querySelector('[name="fields[]"][value=price]').checked && !form().querySelector('[name="fields[]"][value=description]').checked,'Saved output fields lost');
+                  };
                   try {
                     await nav(()=>frame.src=TARGET);
+                    check(frame.contentWindow.Dewawi && d().querySelector('.dw-app-shell #content [data-bergcold-admin]'),'Regular ERP layout/global JavaScript missing');
                     check(d().querySelectorAll('[data-machine-state=unavailable]').length===0,'Restored machines unavailable');
-                    form().querySelectorAll('[name="machines[]"]').forEach(node=>node.checked=false);
-                    form().querySelectorAll('[name="fields[]"]').forEach(node=>node.checked=false);
-                    form().querySelector('[name=enabled]').checked=true;
+                    form().querySelectorAll('[name="machines[]"],[name="categories[]"],[name="fields[]"]').forEach(node=>node.checked=false);
+                    form().querySelector('[name="fields[]"][value=price]').checked=true;
+                    form().querySelector('[name=enabled]').checked=false;
                     form().querySelector('[name="ranges[ambient_degC][min]"]').value='-34';
-                    form().querySelector('[name=machine_query]').value='ZZZ-SELECTION';
+                    form().querySelector('[name=machine_query]').value='R454B';
                     await browse();
-                    check(d().querySelectorAll('[data-bergcold-page] [name="machines[]"]').length===25,'Candidate paging incomplete');
-                    check(form().querySelectorAll('[name="fields[]"]:checked').length===0 && Number(form().querySelector('[name="ranges[ambient_degC][min]"]').value)===-34,'Draft fields or ranges reset while browsing');
+                    check(d().querySelectorAll('[data-bergcold-page] [name="machines[]"]').length===25,'R454B first page incomplete');
                     d().querySelector('[data-bergcold-select-page]').click();
-                    check(d().querySelector('[data-bergcold-explicit-count]').textContent==='25','Page selection/count failed');
-                    form().querySelector('[name=machine_category]').value=CATEGORIES[1];
-                    await browse();
-                    check(form().querySelectorAll('[name="machines[]"]:checked').length===25,'Filter lost selection');
-                    d().querySelector('[data-bergcold-select-page]').click();
-                    form().querySelector('[name=machine_category]').value=CATEGORIES[2];
-                    await browse();
-                    check(form().querySelectorAll('[name="machines[]"]:checked').length===30,'Second group selection lost');
-                    d().querySelector('[data-bergcold-select-page]').click();
-                    form().querySelector('[name=machine_category]').value='0';
+                    check(d().querySelector('[data-bergcold-explicit-count]').textContent==='25' && d().querySelector('[data-bergcold-resolved-count]').textContent==='25','First page counts failed');
                     form().querySelector('[name=machine_page]').value='2';
                     await browse();
-                    check(form().querySelectorAll('[name="machines[]"]:checked').length===45,'Pagination lost 45-machine selection');
-                    await nav(()=>form().requestSubmit());
-                    check(d().querySelector('[data-configuration-status]').dataset.configurationStatus==='enabled' && form().querySelectorAll('[name="machines[]"]:checked').length===45,'45-machine configuration save failed');
+                    check(selected().length===25 && d().querySelectorAll('[data-bergcold-page] [name="machines[]"]').length===20,'Second page or off-page selection incorrect');
+                    d().querySelector('[data-bergcold-select-page]').click();
+                    check(selected().length===45 && d().querySelector('[data-bergcold-resolved-count]').textContent==='45','Second page selection/count failed');
+                    const beforeMissing=(await state()).hash;
+                    form().action=TARGET+'&storage=missing'; await save();
+                    check(d().querySelector('[role=alert]').textContent.includes('Serververwaltung') && selected().length===45 && !form().querySelector('[name=enabled]').checked && (await state()).hash===beforeMissing && (await state()).request.status===409,'Missing publication directory lost draft or reported success');
+                    check(form().querySelector('[name="fields[]"][value=price]').checked && Number(form().querySelector('[name="ranges[ambient_degC][min]"]').value)===-34,'Storage error discarded ranges/fields');
+                    form().action=TARGET; await save();
+                    check(!d().querySelector('[role=alert]') && d().body.textContent.includes('BERGCOLD-Konfiguration gespeichert.'),'Save did not report success');
+                    check(status()==='disabled','Disabled save activated public selection');
+                    retained();
+                    check(form().querySelector('[name=machine_query]').value==='R454B' && form().querySelector('[name=machine_page]').value==='2','Save reset search/page');
+                    let stored=await state();
+                    check(stored.request.method==='POST' && stored.request.operation==='save' && stored.request.status===200 && stored.request.machines.length===45,'Save POST did not contain all machine IDs');
+                    check(stored.hash===form().querySelector('[name=configuration_sha256]').value && JSON.stringify(stored.manifest.configuration.machines)===JSON.stringify(MACHINES),'Actual manifest does not match saved page');
+                    check(stored.manifest.status==='revoked' && stored.manifest.configuration.enabled===0,'Disabled settings not persisted');
+                    check((await (await frame.contentWindow.fetch('/public?formid='+FORMID)).json()).manual,'Disabled save enabled public calculation');
+                    await nav(()=>frame.contentWindow.location.assign(TARGET)); retained();
+                    await nav(()=>frame.src='/away');
+                    await nav(()=>d().querySelector('a').click()); retained();
+                    check(status()==='disabled','Reopening changed activation state');
+                    form().querySelector('[name=machine_category]').value=CATEGORIES[1]; await browse(); retained();
                     form().querySelectorAll('[name="machines[]"]').forEach(node=>node.checked=false);
-                    CATEGORIES.forEach(id=>form().querySelector('[name="categories[]"][value="'+id+'"]').checked=true);
-                    form().querySelector('[name=machine_query]').value='no matching candidate';
-                    await browse();
+                    CATEGORIES.forEach(id=>form().querySelector('[name="categories[]"][value="'+id+'"]').click());
+                    check(d().querySelector('[data-bergcold-resolved-count]').textContent==='…','Pending category resolution displayed a false count');
+                    form().querySelector('[name=machine_query]').value='no matching candidate'; await browse();
                     check(d().querySelectorAll('[data-bergcold-page] [name="machines[]"]').length===0,'Search not applied');
-                    await nav(()=>form().requestSubmit());
-                    check(d().querySelector('[data-configuration-status]').dataset.configurationStatus==='enabled' && form().querySelectorAll('[name="machines[]"]:checked').length===45,'Full category save depends on display page');
-                    form().querySelectorAll('[name="categories[]"]').forEach(node=>node.checked=false);
-                    form().querySelector('[name=machine_query]').value='ZZZ-INCOMPLETE';
-                    await browse();
-                    check(d().querySelector('[data-machine-state=incomplete]'),'Incomplete candidate missing');
-                    check(d().body.textContent.includes('Verdichteranzahl'),'Incomplete configuration lacks actionable diagnosis');
-                    d().querySelector('[data-machine-state=incomplete] input').checked=true;
-                    await nav(()=>form().requestSubmit());
-                    check(d().querySelector('[role=alert]') && form().querySelectorAll('[name="machines[]"]:checked').length===46,'Invalid selection save lost operator choices');
-                    check((await (await frame.contentWindow.fetch('/public?formid='+FORMID)).json()).available,'Invalid selection save partially changed publication');
+                    await save(); retained(); check(status()==='disabled','Category save activated selection');
+                    stored=await state(); check(stored.request.categories.length===3 && stored.manifest.configuration.machines.length===45,'Complete categories not persisted');
+                    await nav(()=>frame.contentWindow.location.assign(TARGET)); retained();
+                    form().querySelector('[name=enabled]').checked=true;
+                    const beforeCatalog=(await state()).hash;
+                    form().action=TARGET+'&storage=catalog-missing'; await save();
+                    check(d().querySelector('[role=alert]').textContent.includes('Serververwaltung') && selected().length===45 && form().querySelector('[name=enabled]').checked && (await state()).hash===beforeCatalog && (await state()).request.status===409,'Missing catalog directory lost activation draft or changed configuration');
+                    form().action=TARGET; await save(); retained();
+                    check(status()==='enabled' && (await (await frame.contentWindow.fetch('/public?formid='+FORMID)).json()).available,'45-machine activation failed');
+                    form().querySelector('[name=enabled]').checked=false; await save(); retained();
+                    check(status()==='disabled' && (await (await frame.contentWindow.fetch('/public?formid='+FORMID)).json()).manual,'Disable/manual fallback failed');
+                    form().querySelector('[name=enabled]').checked=true; await save(); retained();
+                    check(status()==='enabled','45-machine reactivation failed');
+                    const stale=form().querySelector('[name=configuration_sha256]').value;
+                    await save(); const current=(await state()).hash;
+                    form().querySelector('[name=configuration_sha256]').value=stale; await save();
+                    check(d().querySelector('[role=alert]') && selected().length===45 && (await state()).hash===current,'Concurrent save lost draft or overwrote configuration');
+                    await nav(()=>frame.contentWindow.location.assign(TARGET));
+                    form().querySelector('[name=machine_query]').value='ZZZ-INCOMPLETE'; await browse();
+                    check(d().querySelector('[data-machine-state=incomplete]') && d().body.textContent.includes('Verdichteranzahl'),'Incomplete candidate/diagnosis missing');
+                    d().querySelector('[data-machine-state=incomplete] input').checked=true; await save();
+                    check(d().querySelector('[role=alert]') && selected().length===46 && (await state()).hash===current,'Invalid selection lost choices or changed publication');
+                    await nav(()=>frame.contentWindow.location.assign(TARGET));
+                    form().querySelector('[name=enabled]').checked=false;
+                    form().action=TARGET+'&storage=readonly'; await save();
+                    check(d().querySelector('[role=alert]') && selected().length===45 && !form().querySelector('[name=enabled]').checked && (await state()).hash===current,'Storage write failure lost draft or changed publication');
+                    await nav(()=>frame.contentWindow.location.assign(TARGET+'&storage=unreadable'));
+                    check(d().querySelector('[role=alert]'),'Unreadable saved configuration silently became empty defaults');
+                    await nav(()=>frame.contentWindow.location.assign(TARGET+'&storage=invalid'));
+                    check(d().querySelector('[role=alert]'),'Invalid saved configuration silently became empty defaults');
+                    await nav(()=>frame.contentWindow.location.assign(TARGET+'&storage=missing'));
+                    check(d().querySelector('[role=alert]') && !form(),'Missing protected storage silently became empty defaults');
+                    await nav(()=>frame.contentWindow.location.assign(TARGET)); retained();
                     check(d().documentElement.scrollWidth<=frame.contentWindow.innerWidth,'Selection form overflow');
-                    result.textContent='PASS: search/category filters, page group selection, persistent 45-machine selection, complete category save, incomplete diagnostics and failed-save selection retention';
+                    result.textContent='PASS: full ERP layout/global.js, R454B 25+20 selection, disabled 45-machine persistence/checksum/reload/reopen, three categories, ranges/fields, activation cycle, stale/invalid/permission failures and explicit storage errors';
                   } catch(e) {result.textContent='FAIL: '+e.message+' / '+d().body.textContent.slice(0,700)}
                 })();
-                '''.replace('TARGET', json.dumps(path+'?formid='+str(selection['formid']))).replace('CATEGORIES', json.dumps([str(value) for value in selection['categories']])).replace('FORMID', str(selection['formid']))
+                '''.replace('TARGET', json.dumps(path+'?formid='+str(selection['formid']))).replace('CATEGORIES', json.dumps([str(value) for value in selection['categories']])).replace('FORMID', str(selection['formid'])).replace('MACHINES', json.dumps(selection['machines']))
                 (work/'admin-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:850px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>'+script+'</script>')
-                browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir='+str(work/('chrome-selection-'+str(width))), '--window-size='+str(width)+',950', '--virtual-time-budget=60000', '--dump-dom', address+'/browser'], capture_output=True, text=True, timeout=120)
+                browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir='+str(work/('chrome-selection-'+str(width))), '--window-size='+str(width)+',950', '--virtual-time-budget=120000', '--dump-dom', address+'/browser'], capture_output=True, text=True, timeout=240)
                 marker = html.unescape(browser.stdout.split('<pre id="result">',1)[-1].split('</pre>',1)[0])
                 print(str(width)+'px: '+marker)
                 check(browser.returncode==0 and marker.startswith('PASS:'), 'Machine selection browser failed')
@@ -187,3 +230,7 @@ with (work / 'publication-admin-http.log').open('w') as log:
     finally:
         server.terminate()
         server.wait(timeout=10)
+        fault = work/'publication-fault'
+        if fault.exists():
+            fault.chmod(0o750)
+            for entry in fault.iterdir(): entry.chmod(0o640)

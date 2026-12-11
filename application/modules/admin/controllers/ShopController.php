@@ -47,7 +47,7 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 
 	public function bergcoldAction()
 	{
-		$this->view->headScript()->appendFile($this->view->baseUrl().'/js/bergcold-publication.js');
+		$this->view->headScript()->appendFile($this->view->baseUrl().'/js/bergcold-publication.js?v='.substr(hash_file('sha256', dirname(__DIR__, 4).'/js/bergcold-publication.js'), 0, 12));
 		$session = new Zend_Session_Namespace('AdminBergcold');
 		if(empty($session->csrf)) $session->csrf = bin2hex(random_bytes(32));
 		unset($session->plan);
@@ -67,11 +67,14 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 				$post += ['enabled' => 0, 'machines' => [], 'fields' => []]; $this->view->input = $post;
 			}
 			$this->view->options = $service->options($id, $formId ? (int)$formId : null, $browse, $request->isPost() ? $post['machines'] : null);
+			if($this->view->options['load_error']) throw new DomainException($this->view->options['load_error']);
 			if($request->isPost() && $action === 'save') {
 				$service->save($id, $post, $this->view->configurationHash);
+				$saved = $service->options($id, (int)$formId, array_intersect_key($browse, array_flip(['machine_query','machine_category','machine_page'])));
+				if($saved['load_error']) throw new DomainException($saved['load_error']);
+				$this->view->options = $saved;
 				$this->view->notice = 'ADMIN_BERGCOLD_SAVED';
 				$this->view->input = null; $this->view->configurationHash = null;
-				$this->view->options = $service->options($id, (int)$formId);
 			}
 		} catch(DomainException|InvalidArgumentException|RuntimeException|Zend_Db_Exception $e) {
 			error_log('BERGCOLD administration: '.$e->getMessage());
