@@ -53,5 +53,6 @@ $db->insert('user', ['id' => 21, 'clientid' => 200, 'admin' => 1, 'activated' =>
 technicalContext(50, 500); $db->update('user', ['admin' => 0], ['id = ?' => 50]); technicalContext(50, 500); $reject(fn() => $admin->options($adminSite), 'Missing admin permission');
 $db->update('user', ['admin' => 1], ['id = ?' => 50]); technicalContext(50, 500);
 $selectionFixture = require __DIR__.'/publication-selection-db.php';
+require __DIR__.'/publication-configuration-db.php';
 file_put_contents($work.'/bergcold-admin.json', json_encode(['siteid' => $adminSite, 'formid' => $adminForm, 'categoryid' => $adminCategory, 'publication_dir' => $path, 'catalog_dir' => $path, 'selection' => $selectionFixture]));
 echo "PASS: RENOCOLD synthetic administration, category selection, generated catalog/manifest/form bindings, custom ranges, preview/rights, stale/visibility/site/tenant denial, top 3, revocation and immutable history\n";

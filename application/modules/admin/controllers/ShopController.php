@@ -50,39 +50,33 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 		$this->view->headScript()->appendFile($this->view->baseUrl().'/js/bergcold-publication.js');
 		$session = new Zend_Session_Namespace('AdminBergcold');
 		if(empty($session->csrf)) $session->csrf = bin2hex(random_bytes(32));
-		$this->view->csrf = $session->csrf; $this->view->preview = null; $this->view->error = null; $this->view->notice = null;
+		unset($session->plan);
+		$this->view->csrf = $session->csrf; $this->view->error = null; $this->view->notice = null;
 		$id = (int)$this->_getParam('id'); $request = $this->getRequest(); $service = new Admin_Service_BergcoldPublication();
 		try {
 			if(!in_array($request->getMethod(), ['GET','POST'], true)) throw new DomainException('Forbidden', 405);
 			if($request->isPost() && (!is_string($request->getPost('csrf')) || !hash_equals($session->csrf, $request->getPost('csrf')))) throw new DomainException('Forbidden', 403);
-			if($request->isPost() && in_array($request->getPost('operation'), ['browse', 'preview'], true)) unset($session->plan);
 			$formId = $request->isPost() ? $request->getPost('formid') : $this->_getParam('formid');
 			$browse = $request->isPost() ? $request->getPost() : $request->getQuery();
-			$this->view->options = $service->options($id, $formId ? (int)$formId : null, $browse, $request->isPost() && in_array($request->getPost('operation'), ['browse', 'preview'], true) ? $request->getPost('machines', []) : null);
 			if($request->isPost()) {
-				$post = $request->getPost();
-				$action = $post['operation'] ?? '';
-				if(in_array($action, ['browse', 'preview'], true)) {
-					unset($post['csrf'], $post['operation'], $post['machine_query'], $post['machine_category'], $post['machine_page']);
-					$post['fields'] = $post['fields'] ?? []; $this->view->input = $post;
-					if($action === 'preview') {
-						$session->plan = $service->preview($id, $post); $this->view->preview = $session->plan;
-						$this->view->options = $service->options($id, (int)$formId, $browse, $session->plan['binding']['input']['machines']);
-					}
-				} elseif($action === 'publish') {
-					if(array_diff(array_keys($post), ['csrf','operation','sha256','authorized']) || !is_array($session->plan) || !is_string($post['sha256'] ?? null) || !hash_equals($session->plan['sha256'], $post['sha256'])) throw new DomainException('ADMIN_BERGCOLD_PREVIEW_ERROR');
-					$formId = $session->plan['binding']['input']['formid'];
-					$service->publish($id, $session->plan, ($post['authorized'] ?? null) === '1'); unset($session->plan); $this->view->notice = 'ADMIN_BERGCOLD_PUBLISHED';
-				} elseif($action === 'revoke') {
-					if(array_diff(array_keys($post), ['csrf','operation','formid'])) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
-					$service->revoke($id, (int)($post['formid'] ?? 0)); unset($session->plan); $this->view->notice = 'ADMIN_BERGCOLD_REVOKED';
-				} else throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
-				if($this->view->notice) $this->view->options = $service->options($id, (int)$formId);
+				$post = $request->getPost(); $action = $post['operation'] ?? '';
+				if(!in_array($action, ['browse', 'save'], true)) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
+				if(!is_string($post['configuration_sha256'] ?? '')) throw new InvalidArgumentException('ADMIN_BERGCOLD_INPUT');
+				$this->view->configurationHash = $post['configuration_sha256'] ?? '';
+				unset($post['csrf'], $post['operation'], $post['configuration_sha256'], $post['machine_query'], $post['machine_category'], $post['machine_page']);
+				$post += ['enabled' => 0, 'machines' => [], 'fields' => []]; $this->view->input = $post;
+			}
+			$this->view->options = $service->options($id, $formId ? (int)$formId : null, $browse, $request->isPost() ? $post['machines'] : null);
+			if($request->isPost() && $action === 'save') {
+				$service->save($id, $post, $this->view->configurationHash);
+				$this->view->notice = 'ADMIN_BERGCOLD_SAVED';
+				$this->view->input = null; $this->view->configurationHash = null;
+				$this->view->options = $service->options($id, (int)$formId);
 			}
 		} catch(DomainException|InvalidArgumentException|RuntimeException|Zend_Db_Exception $e) {
 			error_log('BERGCOLD administration: '.$e->getMessage());
 			$this->getResponse()->setHttpResponseCode(in_array($e->getCode(), [403,404,405], true) ? $e->getCode() : 409);
-			$this->view->error = str_starts_with($e->getMessage(), 'ADMIN_BERGCOLD_') ? $e->getMessage() : 'ADMIN_BERGCOLD_UNAVAILABLE';
+			$this->view->error = str_starts_with($e->getMessage(), 'ADMIN_BERGCOLD_') ? $e->getMessage() : 'ADMIN_BERGCOLD_INPUT';
 		}
 	}
 

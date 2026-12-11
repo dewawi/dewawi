@@ -23,6 +23,14 @@ $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 if($path === '/js/bergcold-publication.js' || $path === '/library/jQuery/jquery-4.1.0.min.js') { header('Content-Type: application/javascript'); readfile($root.$path); return; }
 if($path === '/browser') { readfile($work.'/admin-browser.html'); return; }
 if($path === '/state') { $state=[]; foreach(['item','itematr','technicaldataset','shopinquirydata','quote','quotepos'] as $table) $state[$table]=hash('sha256',json_encode($db->fetchAll('SELECT * FROM '.$table.' ORDER BY id'))); header('Content-Type: application/json'); echo json_encode($state); return; }
+if($path === '/public') {
+ $form = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ? AND clientid = 500 AND shopid = ? AND deleted = 0', [(int)($_GET['formid'] ?? 0), $fixture['siteid']]);
+ if(!$form) { http_response_code(404); return; }
+ Zend_Auth::getInstance()->clearIdentity(); Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => $fixture['siteid'], 'clientid' => 500], [], ['catalog','inquiry']));
+ $config = Shops_Model_FormConfig::decode($form['fields']); $mapping = $config['_settings']['selection'];
+ $result = (new Shops_Service_InquirySelection())->evaluate(Shops_Model_FormConfig::normalize($config), $config['_settings'], [$mapping['water_field'] => '10', $mapping['ambient_field'] => '25', $mapping['capacity_field'] => '0.1'], []);
+ header('Content-Type: application/json'); echo json_encode(['available' => !empty($result['candidates']), 'manual' => empty($result['candidates']) && empty($result['invalid']), 'eligible' => $result['eligible']]); return;
+}
 if(!preg_match('#^/admin/shop/bergcold/id/([0-9]+)$#D',$path,$m)) { http_response_code(404); return; }
 require_once $root.'/application/modules/admin/controllers/ShopController.php';
 class BergcoldAdminHttpController extends Admin_ShopController { public function init() { $this->view = new Zend_View(); } }
