@@ -97,6 +97,71 @@ with (work / 'publication-admin-http.log').open('w') as log:
             marker = html.unescape(browser.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
             print(str(width)+'px: '+marker)
             check(browser.returncode == 0 and marker.startswith('PASS:'), 'Publication browser failed')
+        selection = fixture['selection']
+        def sql(query):
+            subprocess.run(['mariadb', '--no-defaults', '--socket='+sys.argv[2], '-uroot', 'technical_fresh'], input=query, text=True, capture_output=True, check=True)
+        selection_ids = ','.join(str(value) for value in selection['machines'] + [selection['incomplete']])
+        sql('UPDATE item SET deleted=0 WHERE id IN ('+selection_ids+')')
+        try:
+            for width in [390, 1280]:
+                script = r'''
+                (async function() {
+                  const frame=document.getElementById('workflow'), result=document.getElementById('result');
+                  const check=(ok,message)=>{if(!ok)throw Error(message)};
+                  const nav=action=>new Promise(resolve=>{frame.onload=resolve;action()});
+                  const d=()=>frame.contentDocument, form=()=>d().querySelector('[data-publication-settings]');
+                  const browse=async()=>{await nav(()=>form().requestSubmit(form().querySelector('[name=operation][value=browse]')))};
+                  try {
+                    await nav(()=>frame.src=TARGET);
+                    check(d().querySelectorAll('[data-machine-state=unavailable]').length===0,'Restored machines unavailable');
+                    form().querySelectorAll('[name="machines[]"]').forEach(node=>node.checked=false);
+                    form().querySelectorAll('[name="fields[]"]').forEach(node=>node.checked=false);
+                    form().querySelector('[name=rights_reference]').value='SYNTHETIC retained draft';
+                    form().querySelector('[name=machine_query]').value='ZZZ-SELECTION';
+                    await browse();
+                    check(d().querySelectorAll('[data-bergcold-page] [name="machines[]"]').length===25,'Candidate paging incomplete');
+                    check(form().querySelectorAll('[name="fields[]"]:checked').length===0 && form().querySelector('[name=rights_reference]').value==='SYNTHETIC retained draft','Draft fields or rights reset while browsing');
+                    d().querySelector('[data-bergcold-select-page]').click();
+                    check(d().querySelector('[data-bergcold-explicit-count]').textContent==='25','Page selection/count failed');
+                    form().querySelector('[name=machine_category]').value=CATEGORIES[1];
+                    await browse();
+                    check(form().querySelectorAll('[name="machines[]"]:checked').length===25,'Filter lost selection');
+                    d().querySelector('[data-bergcold-select-page]').click();
+                    form().querySelector('[name=machine_category]').value=CATEGORIES[2];
+                    await browse();
+                    check(form().querySelectorAll('[name="machines[]"]:checked').length===30,'Second group selection lost');
+                    d().querySelector('[data-bergcold-select-page]').click();
+                    form().querySelector('[name=machine_category]').value='0';
+                    form().querySelector('[name=machine_page]').value='2';
+                    await browse();
+                    check(form().querySelectorAll('[name="machines[]"]:checked').length===45,'Pagination lost 45-machine selection');
+                    form().querySelector('[name=rights_reference]').value='SYNTHETIC selection browser rights';
+                    await nav(()=>form().requestSubmit());
+                    check(d().querySelectorAll('[data-publication-preview] > ul:first-of-type li').length===45,'45-machine explicit preview truncated');
+                    form().querySelectorAll('[name="machines[]"]').forEach(node=>node.checked=false);
+                    CATEGORIES.forEach(id=>form().querySelector('[name="categories[]"][value="'+id+'"]').checked=true);
+                    form().querySelector('[name=machine_query]').value='no matching candidate';
+                    await browse();
+                    check(d().querySelectorAll('[data-bergcold-page] [name="machines[]"]').length===0,'Search not applied');
+                    await nav(()=>form().requestSubmit());
+                    check(d().querySelectorAll('[data-publication-preview] > ul:first-of-type li').length===45,'Full category selection depends on display page');
+                    form().querySelectorAll('[name="categories[]"]').forEach(node=>node.checked=false);
+                    form().querySelector('[name=machine_query]').value='ZZZ-INCOMPLETE';
+                    await browse();
+                    check(d().querySelector('[data-machine-state=incomplete]'),'Incomplete candidate missing');
+                    check(d().body.textContent.includes('Verdichteranzahl'),'Incomplete configuration lacks actionable diagnosis');
+                    check(d().documentElement.scrollWidth<=frame.contentWindow.innerWidth,'Selection form overflow');
+                    result.textContent='PASS: search/category filters, page group selection, persistent 45-machine selection, complete category preview and incomplete diagnostics';
+                  } catch(e) {result.textContent='FAIL: '+e.message+' / '+d().body.textContent.slice(0,700)}
+                })();
+                '''.replace('TARGET', json.dumps(path+'?formid='+str(selection['formid']))).replace('CATEGORIES', json.dumps([str(value) for value in selection['categories']]))
+                (work/'admin-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:850px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>'+script+'</script>')
+                browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir='+str(work/('chrome-selection-'+str(width))), '--window-size='+str(width)+',950', '--virtual-time-budget=60000', '--dump-dom', address+'/browser'], capture_output=True, text=True, timeout=120)
+                marker = html.unescape(browser.stdout.split('<pre id="result">',1)[-1].split('</pre>',1)[0])
+                print(str(width)+'px: '+marker)
+                check(browser.returncode==0 and marker.startswith('PASS:'), 'Machine selection browser failed')
+        finally:
+            sql('UPDATE item SET deleted=1 WHERE id IN ('+selection_ids+')')
         check(request('/state')[1] == before, 'Publication changed articles, attributes, technical revisions, inquiries or quotes')
         check(not re.search('PHP (Warning|Fatal)', (work / 'publication-admin-http.log').read_text()), 'PHP error in admin path')
         print('PASS: publication HTTP guest/reader/tenant/site denial, CSRF, forged preview and unchanged ERP data')

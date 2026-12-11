@@ -20,6 +20,7 @@ Zend_Registry::set('User',$user); Zend_Registry::set('Client',$db->fetchRow('SEL
 if($role !== 'guest') Zend_Auth::getInstance()->getStorage()->write((object)['id'=>(int)$user['id'],'clientid'=>(int)$user['clientid']]);
 if($role === 'site') Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id'=>$fixture['siteid'],'clientid'=>500],[],['catalog','inquiry']));
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if($path === '/js/bergcold-publication.js' || $path === '/library/jQuery/jquery-4.1.0.min.js') { header('Content-Type: application/javascript'); readfile($root.$path); return; }
 if($path === '/browser') { readfile($work.'/admin-browser.html'); return; }
 if($path === '/state') { $state=[]; foreach(['item','itematr','technicaldataset','shopinquirydata','quote','quotepos'] as $table) $state[$table]=hash('sha256',json_encode($db->fetchAll('SELECT * FROM '.$table.' ORDER BY id'))); header('Content-Type: application/json'); echo json_encode($state); return; }
 if(!preg_match('#^/admin/shop/bergcold/id/([0-9]+)$#D',$path,$m)) { http_response_code(404); return; }
@@ -31,5 +32,5 @@ $csrf = new Application_Plugin_Csrf(); $csrf->setRequest($request)->setResponse(
 if($request->getActionName() !== 'bergcold') { $response->sendResponse(); return; }
 $controller = new BergcoldAdminHttpController($request,$response); $controller->view->setScriptPath($root.'/application/modules/admin/views/scripts');
 Zend_Registry::set('Zend_Translate', new Zend_Translate('array',require $root.'/languages/de_DE/admin/admin.php','de'));
-$controller->bergcoldAction(); $response->setBody('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'.$controller->view->render('shop/bergcold.phtml'));
+$controller->bergcoldAction(); $response->setBody('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'.$controller->view->render('shop/bergcold.phtml').'<script src="/library/jQuery/jquery-4.1.0.min.js"></script>'.$controller->view->headScript());
 $csrf->dispatchLoopShutdown(); $response->setHeader('Content-Type','text/html; charset=utf-8'); $response->sendResponse();

@@ -8,6 +8,13 @@ class Items_Service_BergcoldAttributes
 	private const FIELDS = ['Verdichtermodell', 'Verdichteranzahl', 'Kältekreisläufe', 'Kältemittel'];
 	private const STAGE = 'full';
 
+	public function candidateCondition(): string
+	{
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$titles = array_merge([self::OPT_IN_TITLE], array_diff(self::FIELDS, ['Kältemittel']));
+		return 'EXISTS (SELECT 1 FROM itematr a WHERE a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 AND BINARY a.title IN ('.implode(', ', array_map([$db, 'quote'], $titles)).'))';
+	}
+
 	private function snapshotHash(stdClass $snapshot): string
 	{
 		$object = json_decode(Items_Service_BergcoldSelection::encode((array)$snapshot), false, 32, JSON_THROW_ON_ERROR);
@@ -34,7 +41,7 @@ class Items_Service_BergcoldAttributes
 	{
 		$technical = new Items_Service_TechnicalDataset();
 		return $technical->withBergcoldCatalog(function($owner) use ($technical, $machineSkus) {
-			$built = $this->build($owner, $technical);
+			$built = $this->build($owner, $technical, $machineSkus);
 			if($machineSkus !== null) {
 				$built['catalog']->machines = array_values(array_filter($built['catalog']->machines, fn($m) => in_array($m->sku, $machineSkus, true)));
 				$built['snapshots'] = array_intersect_key($built['snapshots'], array_flip($machineSkus));
@@ -136,11 +143,15 @@ class Items_Service_BergcoldAttributes
 		foreach($references as $itemId => $ref) if($files->active($itemId) != $ref) throw new RuntimeException('BERGCOLD active compressor revision changed', 409);
 	}
 
-	private function build(int $owner, Items_Service_TechnicalDataset $technical): array
+	private function build(int $owner, Items_Service_TechnicalDataset $technical, ?array $machineSkus = null): array
 	{
 		$db = Zend_Db_Table::getDefaultAdapter();
-		// Filter explicit opt-ins and active owner-bound articles before counting candidates.
-		$ids = $db->fetchCol('SELECT DISTINCT i.id FROM item i JOIN itematr a ON a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 JOIN itematrset g ON g.id = a.atrsetid AND g.parentid = i.id AND g.clientid = i.clientid AND g.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND BINARY a.title = ? AND BINARY a.description = ? AND BINARY g.title = ? ORDER BY i.id LIMIT 101', [$owner, self::OPT_IN_TITLE, 'bergcold', self::OPT_IN_GROUP]);
+		// Explicit publication selection is resolved before discovery limits or archive reads.
+		if($machineSkus !== null) {
+			$ids = $machineSkus ? $db->fetchCol($db->select()->from('item', ['id'])->where('clientid = ?', $owner)->where('deleted = 0')->where('sku IN (?)', $machineSkus)->order('id')->limit(101)) : [];
+		} else {
+			$ids = $db->fetchCol('SELECT DISTINCT i.id FROM item i JOIN itematr a ON a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 JOIN itematrset g ON g.id = a.atrsetid AND g.parentid = i.id AND g.clientid = i.clientid AND g.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND BINARY a.title = ? AND BINARY a.description = ? AND BINARY g.title = ? ORDER BY i.id LIMIT 101', [$owner, self::OPT_IN_TITLE, 'bergcold', self::OPT_IN_GROUP]);
+		}
 		if(count($ids) > 100) throw new RuntimeException(self::DISCOVERY_LIMIT, 409);
 		$machines = $snapshots = $rejected = $active = []; $resolved = [];
 		foreach($ids as $id) {
