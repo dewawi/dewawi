@@ -1,7 +1,9 @@
 <?php
 
 if (PHP_SAPI !== 'cli' && !((class_exists('DewawiHostingUpdates', false) && DEEC_UpdateMaintenance::exclusiveHeld())
-    || (class_exists('DewawiDatabaseUpdates', false) && DEEC_UpdateDatabase::exclusiveHeld()))) { http_response_code(404); exit; }
+    || (class_exists('DewawiDatabaseUpdates', false) && DEEC_UpdateDatabase::exclusiveHeld())
+    // The browser installer registers a verified release snapshot directly after a fresh import.
+    || defined('DEWAWI_INSTALLER_SNAPSHOT'))) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/Inspector.php';
 
@@ -182,6 +184,72 @@ class DewawiSqlMigrator extends DewawiMigrationInspector
         $this->start(self::BASELINE, $checksum, $checksum);
         if ($precondition) $precondition();
         $this->complete(self::BASELINE);
+        return $this->plan();
+    }
+
+    private static function canonical($value)
+    {
+        if (!is_array($value)) return $value;
+        if (!array_is_list($value)) ksort($value, SORT_STRING);
+        return array_map([self::class, 'canonical'], $value);
+    }
+
+    // Snapshot reference whose installation SQL sources equal the files on disk, if any.
+    public function snapshotForSources(): ?string
+    {
+        $sources = ['structure.sql' => hash_file('sha256', $this->source . '/structure.sql'), 'data.sql' => hash_file('sha256', $this->source . '/data.sql')];
+        foreach ($this->snapshots as $id => $snapshot) {
+            $reference = json_decode((string)file_get_contents($snapshot['file']), true);
+            if (($reference['sources'] ?? null) !== $sources) continue;
+            // Matching release sources with an unusable reference must not install without history.
+            if ($snapshot['covers'] === null) throw new DewawiMigrationException('invalid_snapshot_reference: ' . $id);
+            return $id;
+        }
+        return null;
+    }
+
+    /**
+     * Records a fresh installation of a released snapshot: the frozen 1.1.8 baseline,
+     * the snapshot itself and every covered migration with statement_number 0
+     * (contained in the installed schema, never executed). Only an installation
+     * without any history whose complete schema and initial row counts equal the
+     * frozen reference qualifies; anything else stops before the first write.
+     */
+    public function initializeSnapshot(string $id): array
+    {
+        if (!$this->locked) throw new DewawiMigrationException('migration_lock_required');
+        if (!isset($this->snapshots[$id])) throw new DewawiMigrationException('unknown_snapshot');
+        if ($this->snapshots[$id]['covers'] === null) throw new DewawiMigrationException('invalid_snapshot_reference: ' . $id);
+        if ($this->history() || (int)$this->db->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', ['dewawi_system_update'])) throw new DewawiMigrationException('snapshot_requires_fresh_installation');
+        $reference = json_decode(file_get_contents($this->snapshots[$id]['file']), true, 512, JSON_THROW_ON_ERROR);
+        $actual = self::canonical(self::schema($this->db));
+        $expected = self::canonical($reference['tables']);
+        if ($actual !== $expected) {
+            $differences = array_keys(array_diff_key($expected, $actual) + array_diff_key($actual, $expected));
+            foreach (array_intersect_key($expected, $actual) as $table => $definition) if ($actual[$table] !== $definition) $differences[] = $table;
+            sort($differences);
+            throw new DewawiMigrationException('snapshot_schema_mismatch: ' . implode(', ', array_slice($differences, 0, 20)));
+        }
+        // Initial data: exactly the rows of the installation SQL, nothing changed afterwards.
+        $rows = [];
+        foreach (array_keys($actual) as $table) $rows[$table] = (int)$this->db->fetchOne('SELECT COUNT(*) FROM ' . $this->db->quoteIdentifier($table));
+        if ($rows !== array_map('intval', self::canonical($reference['rows']))) throw new DewawiMigrationException('snapshot_data_mismatch');
+        $this->verifyBaseline();
+        $this->createHistory();
+        $now = gmdate('Y-m-d H:i:s');
+        $baseline = hash_file('sha256', $this->reference);
+        $entries = [self::BASELINE => [$baseline, $baseline], $id => [$this->snapshots[$id]['checksum'], $this->snapshots[$id]['checksum']]];
+        foreach (array_keys($this->snapshots[$id]['covers']) as $covered) $entries[$covered] = [$this->catalog[$covered]['checksum'], $this->catalog[$covered]['definition']];
+        $this->db->beginTransaction();
+        try {
+            if ($this->history()) throw new DewawiMigrationException('snapshot_requires_fresh_installation');
+            foreach ($entries as $migration => [$checksum, $definition]) $this->db->insert(self::HISTORY, ['migration_id' => $migration, 'checksum' => $checksum, 'definition_checksum' => $definition, 'status' => 'completed', 'started_at' => $now, 'completed_at' => $now]);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            $this->db->rollBack();
+            throw $error;
+        }
+        // plan() validates the complete written history.
         return $this->plan();
     }
 

@@ -9,16 +9,22 @@ class DewawiMigrationInspector
 {
     const HISTORY = 'dewawi_schema_migration';
     const BASELINE = 'baseline/1.1.8';
+    const SNAPSHOT_PREFIX = 'snapshot/';
     protected $db;
     protected $reference;
+    // Directory of the installation SQL sources (structure.sql, data.sql).
+    protected $source;
     protected $catalog = [];
     protected $transitions = [];
+    // Frozen fresh-installation references: id => checksum, file and covered catalog prefix.
+    protected $snapshots = [];
     private $historyExists = false;
 
     public function __construct(?Zend_Db_Adapter_Abstract $db, string $root)
     {
         $this->db = $db;
         $this->reference = __DIR__ . '/baseline-1.1.8.json';
+        $this->source = dirname($root);
         $registry = json_decode(@file_get_contents($root . '/registry.json'), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($registry) || count($registry) !== 1 || !isset($registry['transitions']) || !is_array($registry['transitions']) || !array_is_list($registry['transitions'])) throw new DewawiMigrationException('invalid_registry');
         $version = '1.1.8';
@@ -52,6 +58,19 @@ class DewawiMigrationInspector
         $files = glob($root . '/*/*.sql');
         foreach ($files as $path) {
             if (!isset($this->catalog[substr($path, strlen($root) + 1)])) throw new DewawiMigrationException('unregistered_migration');
+        }
+        foreach (glob(__DIR__ . '/snapshots/*.json') ?: [] as $file) {
+            $raw = (string)@file_get_contents($file);
+            $id = self::SNAPSHOT_PREFIX . basename($file, '.json');
+            $snapshot = json_decode($raw, true);
+            // A snapshot covers an exact, unchanged prefix of the catalog; otherwise it is unusable (covers null).
+            $covers = is_array($snapshot) && ($snapshot['id'] ?? null) === $id && isset($snapshot['migrations'], $snapshot['tables'], $snapshot['rows'], $snapshot['sources']) && is_array($snapshot['migrations']) && array_is_list($snapshot['migrations']) ? [] : null;
+            foreach ($covers === null ? [] : $snapshot['migrations'] as $position => $covered) {
+                $entry = array_values($this->catalog)[$position] ?? null;
+                if (!$entry || !is_array($covered) || ($covered['id'] ?? null) !== $entry['id'] || ($covered['checksum'] ?? null) !== $entry['checksum'] || ($covered['definition'] ?? null) !== $entry['definition']) { $covers = null; break; }
+                $covers[$entry['id']] = true;
+            }
+            $this->snapshots[$id] = ['checksum' => hash('sha256', $raw), 'file' => $file, 'covers' => $covers];
         }
     }
 
@@ -116,24 +135,45 @@ class DewawiMigrationInspector
         return $history;
     }
 
-    private function validateRow(string $id, array $row, array $entry): void
+    private function validateRow(string $id, array $row, array $entry, ?int $statements = null): void
     {
         if ($row['status'] !== 'completed' || !$row['completed_at'] || $row['error_code'] !== null) {
             $status = in_array($row['status'], ['started', 'failed', 'completed'], true) ? $row['status'] : 'unknown';
             throw new DewawiMigrationException('unresolved_migration: ' . $id . ' status=' . $status . ' statement=' . (int)$row['statement_number'] . ' (inspect ' . self::HISTORY . ')');
         }
         if (!hash_equals($entry['checksum'], $row['checksum']) || !hash_equals($entry['definition'], $row['definition_checksum'])) throw new DewawiMigrationException('migration_checksum_mismatch: ' . $id);
-        $statementCount = $id === self::BASELINE ? 0 : count($entry['statements']);
+        // Baseline/snapshot registrations and snapshot-covered migrations executed no statement.
+        $statementCount = $statements ?? ($id === self::BASELINE ? 0 : count($entry['statements']));
         if ((int)$row['statement_number'] !== $statementCount || self::timestamp($row['started_at']) === null || self::timestamp($row['completed_at']) === null || $row['completed_at'] < $row['started_at']) throw new DewawiMigrationException('ambiguous_completed_history: ' . $id);
+    }
+
+    // Returns the recorded snapshot ID after validating it and the rows it covers.
+    protected function snapshotOf(array $history): ?string
+    {
+        $ids = array_values(array_filter(array_keys($history), static fn($id) => str_starts_with((string)$id, self::SNAPSHOT_PREFIX)));
+        if (!$ids) return null;
+        if (count($ids) !== 1 || !isset($this->snapshots[$ids[0]])) throw new DewawiMigrationException('missing_historical_migration');
+        $id = $ids[0];
+        if ($this->snapshots[$id]['covers'] === null) throw new DewawiMigrationException('invalid_snapshot_reference: ' . $id);
+        $row = $history[$id];
+        $reference = $this->snapshots[$id];
+        $this->validateRow($id, $row, ['checksum' => $reference['checksum'], 'definition' => $reference['checksum']], 0);
+        // Snapshot rows are written together; every covered ID carries the same timestamps.
+        foreach (array_merge([self::BASELINE], array_keys($reference['covers'])) as $covered) {
+            if (!isset($history[$covered]) || $history[$covered]['started_at'] !== $row['started_at'] || $history[$covered]['completed_at'] !== $row['completed_at']) throw new DewawiMigrationException('incomplete_snapshot_history: ' . $id);
+        }
+        return $id;
     }
 
     protected function validateHistory(array $history): void
     {
         $seenPending = false;
         $all = [self::BASELINE => ['checksum' => @hash_file('sha256', $this->reference), 'definition' => @hash_file('sha256', $this->reference), 'depends' => []]] + $this->catalog;
+        $snapshot = $this->snapshotOf($history);
+        if ($snapshot !== null) unset($history[$snapshot]);
         foreach ($history as $id => $row) {
             if (!isset($all[$id])) throw new DewawiMigrationException('missing_historical_migration');
-            $this->validateRow($id, $row, $all[$id]);
+            $this->validateRow($id, $row, $all[$id], $snapshot !== null && isset($this->snapshots[$snapshot]['covers'][$id]) ? 0 : null);
         }
         foreach ($all as $id => $entry) {
             if (!isset($history[$id])) { $seenPending = true; continue; }
@@ -165,7 +205,7 @@ class DewawiMigrationInspector
         $first = array_search($plan['pending'][0], $known, true);
         if ($first === false) throw new DewawiMigrationException('approved_plan_changed');
         // Starting history contains only predecessors of the originally approved pending range.
-        $before = array_intersect_key($history, array_fill_keys(array_slice($known, 0, $first), true));
+        $before = array_intersect_key($history, array_fill_keys(array_slice($known, 0, $first), true) + array_fill_keys(array_filter(array_keys($history), static fn($id) => str_starts_with((string)$id, self::SNAPSHOT_PREFIX)), true));
         $this->validateHistory($before);
         if (!hash_equals($plan['history'], self::digest(array_values($before)))) throw new DewawiMigrationException('approved_history_changed');
         $completed = []; $current = null; $gap = false;
@@ -223,7 +263,7 @@ class DewawiMigrationInspector
 
     public function inspect(): array
     {
-        $report = ['baseline' => 'unknown', 'last' => null, 'pending' => null, 'issues' => [], 'migrations' => []];
+        $report = ['baseline' => 'unknown', 'last' => null, 'pending' => null, 'snapshot' => null, 'issues' => [], 'migrations' => []];
         try {
             $history = $this->history();
         } catch (Throwable $error) {
@@ -245,7 +285,9 @@ class DewawiMigrationInspector
                 $report['issues'][] = 'baseline_missing';
             } elseif ($valid) $report['baseline'] = 'completed';
             if ($valid) $report['pending'] = count(array_diff(array_keys($this->catalog), array_keys($history)));
+            try { $report['snapshot'] = $this->snapshotOf($history); } catch (DewawiMigrationException $error) { $report['snapshot'] = null; }
         }
+        $covered = $report['snapshot'] !== null ? $this->snapshots[$report['snapshot']]['covers'] : [];
         $baselineHash = @hash_file('sha256', $this->reference);
         if (!is_string($baselineHash)) throw new DewawiMigrationException('missing_baseline_reference');
         $all = [self::BASELINE => ['checksum' => $baselineHash, 'definition' => $baselineHash, 'depends' => [], 'transition' => null]] + $this->catalog;
@@ -255,14 +297,14 @@ class DewawiMigrationInspector
             $status = $history === null ? 'unknown' : ($row ? 'unverified' : 'pending');
             if ($row) {
                 try {
-                    $this->validateRow($id, $row, $entry);
+                    $this->validateRow($id, $row, $entry, isset($covered[$id]) ? 0 : null);
                     if ($valid) $status = 'completed';
                 } catch (DewawiMigrationException $error) {
                     $status = in_array($row['status'], ['started', 'failed'], true) ? $row['status'] : ($checksum === 'mismatch' ? 'mismatch' : 'invalid');
                 }
             }
             $completed = $row ? self::timestamp($row['completed_at']) : null;
-            $item = ['id' => $id, 'transition' => $entry['transition'], 'status' => $status, 'completed' => $completed, 'started' => $row ? self::timestamp($row['started_at']) : null, 'checksum' => $history === null ? 'unknown' : $checksum];
+            $item = ['id' => $id, 'transition' => $entry['transition'], 'status' => $status, 'origin' => isset($covered[$id]) || ($id === self::BASELINE && $covered) ? 'snapshot' : ($row ? 'executed' : null), 'completed' => $completed, 'started' => $row ? self::timestamp($row['started_at']) : null, 'checksum' => $history === null ? 'unknown' : $checksum];
             $report['migrations'][] = $item;
             if ($valid && $status === 'completed' && $id !== self::BASELINE) $report['last'] = $item;
         }

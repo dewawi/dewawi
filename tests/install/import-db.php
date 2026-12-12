@@ -11,6 +11,9 @@ $root = dirname(__DIR__, 2);
 ini_set('mysqli.default_socket', $argv[1]);
 putenv('APPLICATION_ENV=production');
 ini_set('error_log', $work . '/php-error.log');
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+spl_autoload_register(static function (string $class): void { if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path; });
+require_once $root . '/tools/migrations/Migrator.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = new mysqli('localhost', 'root', '');
 $db->set_charset('utf8mb4');
@@ -20,9 +23,11 @@ foreach (['importSQL.php', 'helper.php', 'templates/importSQL.php'] as $file) {
     copy($root . '/install/' . $file, $work . '/install/' . $file);
 }
 symlink($root . '/install/SqlSplitter.php', $work . '/install/SqlSplitter.php');
-foreach (['library', 'languages'] as $directory) {
+foreach (['library', 'languages', 'tools'] as $directory) {
     symlink($root . '/' . $directory, $work . '/' . $directory);
 }
+symlink($root . '/install/config/migrations', $work . '/install/config/migrations');
+ini_set('pdo_mysql.default_socket', $argv[1]);
 
 function check(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -89,6 +94,99 @@ $albisItemSchema = $db->query("SHOW COLUMNS FROM item LIKE 'albiseligible'")->fe
 check($albisItemSchema['Default'] === '0', 'Existing products become finance eligible automatically');
 
 check(json_decode($db->query('SELECT calendar FROM permission WHERE userid = 1')->fetch_row()[0], true) === ['index' => ['add', 'edit', 'view', 'delete']], 'Fresh installation calendar permissions are missing');
+
+// Release snapshot: the installer records covered migrations as contained, never as executed.
+$snapshotId = 'snapshot/1.1.9';
+$historyRows = $db->query('SELECT migration_id, status, statement_number, started_at, completed_at, error_code FROM dewawi_schema_migration ORDER BY migration_id')->fetch_all(MYSQLI_ASSOC);
+$catalogIds = array_map(static fn($entry) => $entry['id'], json_decode(file_get_contents($root . '/tools/migrations/snapshots/1.1.9.json'), true)['migrations']);
+check(array_column($historyRows, 'migration_id') === array_merge($catalogIds, ['baseline/1.1.8', $snapshotId]), 'Fresh installation did not register the release snapshot history: ' . json_encode(array_column($historyRows, 'migration_id')));
+foreach ($historyRows as $row) check($row['status'] === 'completed' && (int)$row['statement_number'] === 0 && $row['error_code'] === null && $row['started_at'] === $historyRows[0]['started_at'] && $row['completed_at'] === $row['started_at'], 'Snapshot history row is not a single contained registration: ' . $row['migration_id']);
+$snapshotDb = static function (string $database) use ($argv): Zend_Db_Adapter_Mysqli {
+    return new Zend_Db_Adapter_Mysqli(['host' => 'localhost', 'username' => 'root', 'password' => '', 'dbname' => $database, 'charset' => 'utf8mb4']);
+};
+$inspector = static fn(string $database) => new DewawiSqlMigrator($snapshotDb($database), $root . '/install/config/migrations');
+$report = $inspector('install_success')->inspect();
+check($report['baseline'] === 'completed' && $report['pending'] === 0 && $report['snapshot'] === $snapshotId && $report['issues'] === [] && count(array_filter($report['migrations'], static fn($m) => $m['status'] === 'completed' && $m['origin'] === 'snapshot')) === count($catalogIds) + 1, 'Update inspection does not show a complete snapshot installation: ' . json_encode($report));
+$migrator = $inspector('install_success');
+check($migrator->locked(static fn() => $migrator->plan())['pending'] === [], 'Snapshot installation still plans covered migrations');
+try { $migrator->locked(static fn() => $migrator->initializeSnapshot($snapshotId)); check(false, 'Snapshot registered twice'); } catch (DewawiMigrationException $e) { check($e->getMessage() === 'snapshot_requires_fresh_installation', 'Repeated snapshot registration: ' . $e->getMessage()); }
+
+// The installer never imports into a database that already contains tables.
+$db->query('CREATE DATABASE install_not_empty');
+$db->query('CREATE TABLE install_not_empty.existing (id INT)');
+[$errors, $next, $html] = (static function () use ($root) {
+    global $db, $work;
+    $db->select_db('install_not_empty');
+    file_put_contents($work . '/install/config/structure.sql', file_get_contents($root . '/install/config/structure.sql'));
+    file_put_contents($work . '/install/config/data.sql', file_get_contents($root . '/install/config/data.sql'));
+    $_SESSION = ['db_host' => 'localhost', 'db_user' => 'root', 'db_pass' => '', 'db_name' => 'install_not_empty'];
+    ob_start();
+    include $work . '/install/importSQL.php';
+    return [$errors, $goToNextStep, ob_get_clean()];
+})();
+check(!$next && count($errors) === 1 && str_contains($errors[0], 'already contains tables') && $db->query("SHOW TABLES FROM install_not_empty")->num_rows === 1, 'Installer imported into a non-empty database');
+
+// Verification stops before any history write on schema, data or history deviations.
+$freshCopy = static function (string $name) use ($root): void {
+    global $db, $work;
+    file_put_contents($work . '/install/config/structure.sql', file_get_contents($root . '/install/config/structure.sql'));
+    file_put_contents($work . '/install/config/data.sql', file_get_contents($root . '/install/config/data.sql'));
+    [$errors] = importFixture($name, file_get_contents($root . '/install/config/structure.sql'), file_get_contents($root . '/install/config/data.sql'));
+    check(!$errors, 'Fresh copy failed: ' . implode('; ', $errors));
+    $db->query('DROP TABLE dewawi_schema_migration');
+};
+$expectSnapshotFailure = static function (string $database, string $expected) use ($inspector, $snapshotId): void {
+    global $db;
+    $migrator = $inspector($database);
+    try { $migrator->locked(static fn() => $migrator->initializeSnapshot($snapshotId)); check(false, 'Snapshot accepted for ' . $database); }
+    catch (DewawiMigrationException $e) { check(str_starts_with($e->getMessage(), $expected), $database . ' stopped with ' . $e->getMessage()); }
+    check((int)$db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '" . $database . "' AND TABLE_NAME = 'dewawi_schema_migration'")->fetch_row()[0] === 0, $database . ' wrote history after a failed verification');
+};
+$freshCopy('snapshot_schema');
+$db->query('ALTER TABLE shop ADD COLUMN unexpected INT NULL');
+$expectSnapshotFailure('snapshot_schema', 'snapshot_schema_mismatch: shop');
+$freshCopy('snapshot_missing_table');
+$db->query('DROP TABLE mailattachment');
+$expectSnapshotFailure('snapshot_missing_table', 'snapshot_schema_mismatch: mailattachment');
+$freshCopy('snapshot_data');
+$db->query('DELETE FROM uom ORDER BY id DESC LIMIT 1');
+$expectSnapshotFailure('snapshot_data', 'snapshot_data_mismatch');
+$freshCopy('snapshot_system_update');
+$db->query('CREATE TABLE dewawi_system_update (id INT) ENGINE=InnoDB');
+$expectSnapshotFailure('snapshot_system_update', 'snapshot_requires_fresh_installation');
+
+// Recorded snapshot history is validated as a whole.
+$tamper = static function (string $sql, string $label) use ($inspector): void {
+    global $db;
+    $db->select_db('install_success');
+    $db->query('CREATE TABLE history_backup AS SELECT * FROM dewawi_schema_migration');
+    $db->query($sql);
+    $report = $inspector('install_success')->inspect();
+    check(array_intersect(['invalid_history', 'checksum'], $report['issues']) && $report['pending'] === null, $label . ' accepted: ' . json_encode($report['issues']));
+    $db->query('DELETE FROM dewawi_schema_migration');
+    $db->query('INSERT INTO dewawi_schema_migration SELECT * FROM history_backup');
+    $db->query('DROP TABLE history_backup');
+};
+$tamper("DELETE FROM dewawi_schema_migration WHERE migration_id = '1.1.8-1.1.9/004-contact-geocoding.sql'", 'Missing covered migration');
+$tamper("UPDATE dewawi_schema_migration SET statement_number = 1 WHERE migration_id = '1.1.8-1.1.9/002-shop-shipping-tax.sql'", 'Covered migration recorded as executed');
+$tamper("UPDATE dewawi_schema_migration SET checksum = REPEAT('0', 64) WHERE migration_id = 'snapshot/1.1.9'", 'Changed snapshot reference');
+$tamper("UPDATE dewawi_schema_migration SET completed_at = completed_at + INTERVAL 1 SECOND WHERE migration_id = '1.1.8-1.1.9/007-mail-inbox.sql'", 'Separately completed covered migration');
+$tamper("UPDATE dewawi_schema_migration SET migration_id = 'snapshot/9.9.9' WHERE migration_id = 'snapshot/1.1.9'", 'Unknown snapshot');
+check($inspector('install_success')->inspect()['issues'] === [], 'Restored snapshot history is valid');
+
+// A reference that no longer covers the catalog fails closed for matching release sources and recorded history.
+$changed = $work . '/changed-catalog';
+mkdir($changed . '/migrations/1.1.8-1.1.9', 0777, true);
+foreach (['structure.sql', 'data.sql'] as $file) copy($root . '/install/config/' . $file, $changed . '/' . $file);
+$registry = json_decode(file_get_contents($root . '/install/config/migrations/registry.json'), true);
+$last = array_pop($registry['transitions'][0]['migrations']);
+foreach ($registry['transitions'][0]['migrations'] as $entry) copy($root . '/install/config/migrations/1.1.8-1.1.9/' . $entry['file'], $changed . '/migrations/1.1.8-1.1.9/' . $entry['file']);
+file_put_contents($changed . '/migrations/registry.json', json_encode($registry));
+$changedMigrator = new DewawiSqlMigrator($snapshotDb('install_success'), $changed . '/migrations');
+try { $changedMigrator->snapshotForSources(); check(false, 'Unusable snapshot reference accepted for release sources'); }
+catch (DewawiMigrationException $e) { check($e->getMessage() === 'invalid_snapshot_reference: ' . $snapshotId, 'Unusable reference: ' . $e->getMessage()); }
+check(in_array('invalid_history', $changedMigrator->inspect()['issues'], true), 'Recorded snapshot accepted against a changed catalog');
+check($inspector('install_success')->inspect()['issues'] === [], 'Unchanged catalog no longer validates the snapshot installation');
 
 $structure = 'CREATE TABLE import_before (id INT);';
 $data = 'INSERT INTO import_before VALUES (1);';

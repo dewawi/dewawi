@@ -104,3 +104,31 @@ function getRealpath( $_path )
 
 
 require_once __DIR__ . '/SqlSplitter.php';
+
+// Tables in the selected database; a new installation requires an empty database.
+function installerTableCount(mysqli $connection): int
+{
+    return (int)$connection->query('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetch_row()[0];
+}
+
+// Registers the verified release snapshot in the M1 history right after a successful fresh import.
+// Returns the snapshot ID, or null for development sources without a frozen release reference.
+function installerRegisterSnapshot(string $host, string $username, string $password, string $database): ?string
+{
+    $root = dirname(__DIR__);
+    set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+    spl_autoload_register(static function (string $class): void {
+        if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path;
+    });
+    defined('DEWAWI_INSTALLER_SNAPSHOT') || define('DEWAWI_INSTALLER_SNAPSHOT', true);
+    require_once $root . '/tools/migrations/Migrator.php';
+    $db = new Zend_Db_Adapter_Mysqli(['host' => $host, 'username' => $username, 'password' => $password, 'dbname' => $database, 'charset' => 'utf8mb4']);
+    try {
+        $migrator = new DewawiSqlMigrator($db, $root . '/install/config/migrations');
+        $snapshot = $migrator->snapshotForSources();
+        if ($snapshot !== null) $migrator->locked(static fn() => $migrator->initializeSnapshot($snapshot));
+        return $snapshot;
+    } finally {
+        $db->closeConnection();
+    }
+}

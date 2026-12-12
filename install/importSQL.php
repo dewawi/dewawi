@@ -30,7 +30,12 @@ try {
 
     $con->set_charset('utf8mb4');
 
-    foreach (['structure.sql', 'data.sql'] as $file) {
+    // Never import over existing tables: updates use Administration → System → Updates.
+    if (installerTableCount($con) > 0) {
+        $errors[] = installerTranslate('INSTALL_DATABASE_NOT_EMPTY');
+    }
+
+    foreach ($errors ? [] : ['structure.sql', 'data.sql'] as $file) {
         $path = __DIR__ . '/config/' . $file;
         $sql = file_get_contents($path);
 
@@ -80,6 +85,17 @@ try {
 } finally {
     if ($con instanceof mysqli) {
         $con->close();
+    }
+}
+
+if (!$errors) {
+    try {
+        installerRegisterSnapshot($_SESSION['db_host'], $_SESSION['db_user'], $_SESSION['db_pass'], $_SESSION['db_name']);
+    } catch (Throwable $e) {
+        // The imported schema or initial data differs from the release reference; never continue silently.
+        error_log('DEWAWI Installer: release snapshot not registered: ' . (string)$e);
+        $errors[] = installerTranslate('INSTALL_SNAPSHOT_FAILED');
+        if (getenv('APPLICATION_ENV') === 'development') $errors[] = (string)$e;
     }
 }
 

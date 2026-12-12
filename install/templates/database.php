@@ -45,9 +45,7 @@
 	<?php if ($goToNextStep) { ?>
 		<div class="success"><?= installerText('INSTALL_DATABASE_READY'); ?></div>
 
-		<div class="error">
-			<big><b><?= installerText('INSTALL_DATABASE_WARNING', [$database]); ?></b></big>
-		</div>
+		<div class="notice"><?= installerText('INSTALL_DATABASE_WARNING', [$database]); ?></div>
 
 		<a href="index.php" class="button negative">
 			<img src="css/blueprint/plugins/buttons/icons/cross.png" alt=""/> <?= installerText('INSTALL_CANCEL'); ?>

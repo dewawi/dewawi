@@ -30,7 +30,9 @@ if (isset($_POST['database'])) {
 				$database
 			);
 
+			$tables = installerTableCount($connection);
 			$connection->close();
+			if ($tables > 0) throw new LengthException('not_empty');
 
 			// Save valid connection details
 			$_SESSION['db_host'] = $host;
@@ -40,6 +42,8 @@ if (isset($_POST['database'])) {
 
 			$goToNextStep = true;
 
+		} catch (LengthException $e) {
+			$error = installerTranslate('INSTALL_DATABASE_NOT_EMPTY');
 		} catch (mysqli_sql_exception $e) {
 			error_log('DEWAWI installer: ' . (string)$e);
 
