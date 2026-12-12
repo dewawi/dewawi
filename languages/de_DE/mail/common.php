@@ -18,6 +18,7 @@ return [
 	'MAIL_UNKNOWN_SENDER' => '(unbekannter Absender)',
 	'MAIL_ATTACHMENTS' => 'Anhänge',
 	'MAIL_ATTACHMENT_NOTICE' => 'Anhänge werden nur heruntergeladen, nie automatisch geöffnet. Öffnen Sie Dateien unbekannter Absender nicht.',
+	'MAIL_ATTACHMENT_UNVERIFIED' => 'Dieser Anhang kann nicht nachweisbar unverändert bereitgestellt werden und wird deshalb nicht heruntergeladen. Öffnen Sie ihn bei Bedarf im E-Mail-Programm.',
 	'MAIL_CONTENT' => 'Nachrichteninhalt',
 	'MAIL_NO_CONTENT' => 'Diese Nachricht enthält keinen anzeigbaren Text.',
 	'MAIL_FORMAT_HTML' => 'Formatiert',

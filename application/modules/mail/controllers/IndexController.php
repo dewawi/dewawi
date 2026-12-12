@@ -43,7 +43,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$html = $message['bodyhtml'] !== null ? DEEC_Mail_Html::sanitize($message['bodyhtml']) : null;
 			if ($html !== null && trim(strip_tags($html['html'], '<img>')) === '') $html = null;
 			$format = $html !== null && $this->_getParam('format') !== 'text' ? 'html' : 'text';
-			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id']]);
+			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message)]);
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -75,12 +75,12 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	private function failure(Exception $exception): void
 	{
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500;
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
 		if ($code === 405) $this->getResponse()->setHeader('Allow', 'GET, HEAD', true);
-		$this->view->mailError = $this->view->translate($code === 403 ? 'MAIL_DENIED' : ($code === 500 ? 'MAIL_FAILED' : 'MAIL_NOT_FOUND'));
+		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}
 }

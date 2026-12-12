@@ -31,6 +31,15 @@ check($pdf['filename'] === 'Rechnung Ä.pdf' && $pdf['content'] === "%PDF-1.4\n%
 check($evil['filename'] === '_script_evil.html' && $evil['contenttype'] === 'text/html', 'Path traversal and markup removed from filename: ' . $evil['filename']);
 check($xlsx['filename'] === 'Übersicht.xlsx' && $forward['contenttype'] === 'message/rfc822' && $forward['filename'] === 'attachment-5.eml', 'Encoded filename and attached message');
 foreach ($attachments['attachments'] as $item) check(DEEC_Emailattachment::validFilename($item['filename']), 'Attachment filename usable by existing validators');
+check($logo['exact'] && $pdf['exact'] && $xlsx['exact'] && !$evil['exact'] && !$forward['exact'] && in_array('attachment_unverified', $attachments['issues'], true), 'Only strictly valid base64 attachments are byte-verifiable');
+$binary = "\r\n \x00\x01binary\r\nline\n\r\n  ";
+$part = fn(string $encoding, string $payload) => "From: a@example.invalid\r\nSubject: Encodings\r\nContent-Type: multipart/mixed; boundary=\"XX\"\r\n\r\n--XX\r\nContent-Type: text/plain\r\n\r\nhi\r\n--XX\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"a.bin\"\r\nContent-Transfer-Encoding: $encoding\r\n\r\n$payload\r\n--XX--\r\n";
+$exactBinary = DEEC_Mail_Parser::parse($part('base64', chunk_split(base64_encode($binary))), true);
+check($exactBinary['attachments'][0]['exact'] && $exactBinary['attachments'][0]['content'] === $binary && $exactBinary['status'] === 'complete', 'Base64 binary attachment is exact');
+foreach (['binary' => $binary, 'quoted-printable' => quoted_printable_encode($binary), 'base64' => base64_encode($binary) . '!', 'base64 ' => substr(base64_encode($binary), 0, -1)] as $encoding => $payload) {
+	$parsedPart = DEEC_Mail_Parser::parse($part(trim($encoding), $payload), true);
+	check(!$parsedPart['attachments'][0]['exact'] && $parsedPart['status'] === 'complete' && in_array('attachment_unverified', $parsedPart['issues'], true), 'Unverifiable ' . $encoding . ' attachment is marked without making the message malformed');
+}
 $noid = DEEC_Mail_Parser::parse($messages['noid']);
 check($noid['messageid'] === null && $noid['date'] === null && in_array('date', $noid['issues'], true) && $noid['subject'] === 'Привет 世界', 'Missing Message-ID, invalid date, Cyrillic/CJK subject');
 check($noid['text'] === "Preis: 100 € – äöü\n", 'Windows-1252 body');
@@ -173,6 +182,9 @@ check($detail['subject'] === 'Grüße aus Köln 😀' && str_contains($detail['b
 $pdfId = (int)$db->fetchOne('SELECT id FROM mailattachment WHERE mailmessageid = ? AND ordering = 2', [$ids['attachments.eml']]);
 $download = $inbox->attachment($pdfId);
 check($download === ['filename' => 'Rechnung Ä.pdf', 'content' => "%PDF-1.4\n% synthetic invoice\n%%EOF\n"], 'Verified attachment extraction');
+$evilId = (int)$db->fetchOne('SELECT id FROM mailattachment WHERE mailmessageid = ? AND ordering = 3', [$ids['attachments.eml']]);
+rejects(fn() => $inbox->attachment($evilId), '409', 'Unverifiable attachment is not delivered');
+check($inbox->unverifiedAttachments($inbox->message($ids['attachments.eml'])) === [3, 5] && $inbox->unverifiedAttachments($inbox->message($ids['plain.eml'])) === [], 'Unverifiable attachments identified for the detail view');
 $attachmentRaw = $work . '/' . $db->fetchOne('SELECT rawpath FROM mailmessage WHERE id = ?', [$ids['attachments.eml']]);
 $saved = file_get_contents($attachmentRaw);
 file_put_contents($attachmentRaw, str_replace('Invoice with', 'Invoice witH', $saved));

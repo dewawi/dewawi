@@ -43,7 +43,8 @@ final class DEEC_Mail_Parser
 		$addresses = [];
 		foreach (['from' => 'from', 'replyto' => 'reply-to', 'to' => 'to', 'cc' => 'cc'] as $key => $header) $addresses[$key] = $parser->addresses($headers[$header] ?? []);
 		return [
-			'status' => $parser->issues ? 'partial' : 'complete',
+			// Unverifiable attachment bytes block their download but do not make the message malformed.
+			'status' => array_diff($parser->issues, ['attachment_unverified']) ? 'partial' : 'complete',
 			'issues' => array_values(array_unique($parser->issues)),
 			'messageid' => self::ids($headers['message-id'][0] ?? '', 1)[0] ?? null,
 			'inreplyto' => self::ids($headers['in-reply-to'][0] ?? '', 1)[0] ?? null,
@@ -210,7 +211,13 @@ final class DEEC_Mail_Parser
 	private function leaf(array $headers, string $body, string $type, array $params): void
 	{
 		$encoding = strtolower(self::header($headers, 'content-transfer-encoding'));
-		if ($encoding === 'base64') $content = (string)base64_decode((string)preg_replace('/[^A-Za-z0-9+\/=]/', '', $body));
+		$exact = false;
+		if ($encoding === 'base64') {
+			$content = (string)base64_decode((string)preg_replace('/[^A-Za-z0-9+\/=]/', '', $body));
+			// Only strictly valid base64 proves the original bytes; MIME splitting normalizes line endings of other encodings.
+			$clean = (string)preg_replace('/[\r\n\t ]+/', '', $body);
+			$exact = strlen($clean) % 4 === 0 && preg_match('~^[A-Za-z0-9+/]*={0,2}$~D', $clean) && base64_decode($clean, true) === $content;
+		}
 		elseif ($encoding === 'quoted-printable') $content = quoted_printable_decode($body);
 		else {
 			if (!in_array($encoding, ['', '7bit', '8bit', 'binary'], true)) $this->issues[] = 'transfer_encoding';
@@ -244,7 +251,9 @@ final class DEEC_Mail_Parser
 			'contentid' => preg_match('/^[!-;=?-~]{1,255}$/D', $contentId) ? $contentId : null,
 			'size' => strlen($content),
 			'sha256' => hash('sha256', $content),
+			'exact' => $exact,
 		];
+		if (!$exact) $this->issues[] = 'attachment_unverified';
 		if ($this->keepContent) $item['content'] = $content;
 		$this->attachments[] = $item;
 	}

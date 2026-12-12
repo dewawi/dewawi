@@ -18,6 +18,7 @@ return [
 	'MAIL_UNKNOWN_SENDER' => '(unknown sender)',
 	'MAIL_ATTACHMENTS' => 'Attachments',
 	'MAIL_ATTACHMENT_NOTICE' => 'Attachments are only downloaded, never opened automatically. Do not open files from unknown senders.',
+	'MAIL_ATTACHMENT_UNVERIFIED' => 'This attachment cannot be provided in a verifiably unchanged form and is therefore not downloaded. If needed, open it in your email program.',
 	'MAIL_CONTENT' => 'Message content',
 	'MAIL_NO_CONTENT' => 'This message contains no displayable text.',
 	'MAIL_FORMAT_HTML' => 'Formatted',

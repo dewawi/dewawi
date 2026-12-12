@@ -69,9 +69,20 @@ class Mail_Model_Inbox
 		foreach (DEEC_Mail_Parser::parse($raw, true)['attachments'] as $part) {
 			if ($part['ordering'] !== (int)$attachment['ordering']) continue;
 			if ($part['size'] !== (int)$attachment['size'] || !hash_equals((string)$attachment['sha256'], $part['sha256'])) break;
+			// Bytes that cannot be proven identical to the sent file are never delivered.
+			if (!$part['exact']) throw new RuntimeException('MAIL_ATTACHMENT_UNVERIFIED', 409);
 			return ['filename' => $attachment['filename'], 'content' => $part['content']];
 		}
 		throw new RuntimeException('MAIL_ORIGINAL_UNAVAILABLE', 404);
+	}
+
+	/** Orderings of attachments whose original bytes cannot be verified; parses only flagged messages. */
+	public function unverifiedAttachments(array $message): array
+	{
+		if (!$message['attachments'] || !in_array('attachment_unverified', explode(',', (string)$message['parseissues']), true)) return [];
+		try { $parts = DEEC_Mail_Parser::parse($this->original($message))['attachments']; }
+		catch (Exception $exception) { return array_map('intval', array_column($message['attachments'], 'ordering')); }
+		return array_column(array_filter($parts, fn(array $part) => !$part['exact']), 'ordering');
 	}
 
 	private function original(array $message): string

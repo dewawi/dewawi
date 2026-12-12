@@ -29,8 +29,10 @@ $subject = trim((string)$message['subject']) !== '' ? $message['subject'] : $thi
 		<h3 id="mail-attachments"><?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></h3>
 		<ul>
 		<?php foreach ($message['attachments'] as $attachment): ?>
-			<li><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a>
-				<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span></li>
+			<?php $unverified = in_array((int)$attachment['ordering'], $this->unverified, true); ?>
+			<li><?php if ($unverified): ?><?php echo $e($attachment['filename']); ?><?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a><?php endif; ?>
+				<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span>
+				<?php if ($unverified): ?><br><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_UNVERIFIED')); ?></span><?php endif; ?></li>
 		<?php endforeach; ?>
 		</ul>
 		<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_NOTICE')); ?></p>

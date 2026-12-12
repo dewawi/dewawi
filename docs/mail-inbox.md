@@ -69,7 +69,14 @@ Concurrent imports of one source yield one row (unique key + reuse of the winner
   `allow-scripts`/`allow-same-origin` and with CSP `default-src 'none'; img-src data:`.
   A notice tells the user when content was blocked. Plain text is always escaped.
 - Attachments are only downloaded (`application/octet-stream`, `attachment`,
-  `nosniff`), after size and SHA-256 verification against stored metadata. Names
+  `nosniff`), after size and SHA-256 verification against stored metadata.
+  Only strictly valid base64 parts prove the sent bytes: MIME splitting
+  normalizes line endings of `7bit`/`8bit`/`binary`/quoted-printable parts, and
+  lenient base64 decoding could hide damage. Such parts are recorded with the
+  issue code `attachment_unverified` (the message itself stays `complete`), are
+  listed without a download link and with an explanation, and the download
+  endpoint refuses them with 409. The original stays unchanged in private
+  storage; byte-exact extraction for these encodings is a later block. Names
   are reduced to a safe basename (no paths, control/bidi characters, reserved
   characters; max. 150 characters).
 - Originals are stored as `files/mail/<shard>/<mailbox>/<xx>/<sha256>.eml`

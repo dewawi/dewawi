@@ -77,7 +77,8 @@ status, body, _ = as_user(view(ids['html.eml']) + '/format/text', 1)
 check(status == 200 and 'Schöne Grüße' in body and 'dw-mail-frame' not in body, 'Plain-text alternative')
 status, body, _ = as_user(view(ids['attachments.eml']), 1)
 check('Rechnung Ä.pdf' in body and '_script_evil.html' in body and 'Übersicht.xlsx' in body and 'nie automatisch geöffnet' in body and '[Logo]' in body, 'Attachment list')
-check(f"/mail/index/attachment/id/{fixture['pdf']}" in body and ' download>' in body, 'Download links')
+check(f"/mail/index/attachment/id/{fixture['pdf']}" in body and body.count(' download>') == 3 and f"/mail/index/attachment/id/{fixture['evil']}" not in body, 'Download links only for verifiable attachments')
+check(body.count('nicht nachweisbar unverändert bereitgestellt') == 2, 'Unverifiable attachments are explained')
 status, body, _ = as_user(view(ids['truncated.eml']), 1, locale='en_US')
 check(status == 200 and 'incomplete or malformed' in body and 'Visible part' in body, 'Partial message notice')
 status, body, _ = as_user(view(ids['noid.eml']), 1)
@@ -89,7 +90,7 @@ check(status == 200 and data == b'%PDF-1.4\n% synthetic invoice\n%%EOF\n', 'PDF 
 check(headers['Content-Type'] == 'application/octet-stream' and headers['Content-Disposition'].startswith('attachment;') and "filename*=UTF-8''Rechnung%20%C3%84.pdf" in headers['Content-Disposition'], 'Download headers: ' + str(headers))
 check(headers['X-Content-Type-Options'] == 'nosniff' and 'no-store' in headers['Cache-Control'] and headers['X-Frame-Options'] == 'SAMEORIGIN', 'Download protection headers')
 status, data, headers = request(f"/mail/index/attachment/id/{fixture['evil']}?actor=1&tenant=1")
-check(status == 200 and headers['Content-Type'] == 'application/octet-stream' and 'filename="_script_evil.html"' in headers['Content-Disposition'], 'HTML attachment is never rendered')
+check(status == 409 and b'<script>' not in data and 'Content-Disposition' not in headers and 'nicht nachweisbar unver'.encode() in data, 'Unverifiable (and HTML) attachment is neither delivered nor rendered')
 status, data, headers = request(f"/mail/index/attachment/id/{fixture['pdf']}?actor=1&tenant=1", method='HEAD')
 check(status == 200 and data == b'' and headers['Content-Length'] == '35', 'HEAD download')
 check(request(f"/mail/index/attachment/id/{fixture['pdf']}?actor=1&tenant=1", method='POST', data=b'x=1')[0] == 405, 'POST download rejected')
@@ -135,7 +136,7 @@ script = r'''
   const leaks=await (await fetch('/leak-count')).text();
   check(leaks.trim()==='0','Untrusted HTML caused '+leaks+' requests');
   await load(()=>frame.src='/mail/index/message/id/ATTACHMENTS','attachments');
-  check(doc().querySelectorAll('.dw-mail-attachments li a[download]').length===5&&!overflow(),'Attachment list layout');
+  check(doc().querySelectorAll('.dw-mail-attachments li a[download]').length===3&&doc().querySelectorAll('.dw-mail-attachments li').length===5&&!overflow(),'Attachment list layout');
   await load(()=>frame.src='/mail/index?actor=2&tenant=1','empty');
   check(doc().querySelector('.dw-alert--info')&&!doc().querySelector('.dw-mail-list'),'Empty state');
   result.textContent='PASS: browser list, detail, sandbox, no external requests, attachments and empty state';
