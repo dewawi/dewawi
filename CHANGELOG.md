@@ -2,36 +2,101 @@
 
 ## Unreleased
 
-- M1: Kontrollierter CLI-Migrationsrunner für künftige Übergänge ab 1.1.8 → 1.1.9
-  mit expliziter 1.1.8-Schema-Basisprüfung, zentraler Historie, Prüfsummen,
-  Datenbanksperre und gemeinsamem Ausführungsweg für konsolidierte Updates.
-  Dieser ursprüngliche Runner-Block enthielt noch keine Feature-Migrationen und
-  änderte keine veröffentlichten SQL-Dateien. Anwendungsversion bleibt 1.1.8.
-  Bedienung, Fehlerbehandlung und offene Freigabeschritte:
-  [Migrationsdokumentation](tools/migrations/README.md).
-- Der Entwicklungskatalog für 1.1.9 enthält inzwischen 001–005 für Shopversand,
-  Versandsteuer, Zahlung, Kontakt-Geocoding und dauerhafte E-Mail-Sperren, in der
-  Reihenfolge und mit den Abhängigkeiten der [Registry](install/config/migrations/registry.json).
-  Die historische Upgrade-Datei 1.1.7 → 1.1.8 ist wieder bytegleich zum Release-Tag;
-  vorab importierte Zusatzobjekte benötigen einen [gesonderten Abgleich](docs/sql-migration-reconciliation.md).
-  Die eingefrorene Baseline bleibt unverändert; ihr Prüfer akzeptiert eng begrenzte
-  [kompatible Schemadefinitionen](tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation),
-  ohne historische SQL-Ausführung oder Datenübernahmen zu bescheinigen.
-- Kontrollierte Adminupdates verwenden weiterhin M1 und dessen zentrale Historie.
-  Im [M2G-Datenbankmodus](tools/updates/DATABASE.md) sind lesende Prüfung,
-  Wartung/Vorbereitung, Freigabe und Ausführung getrennt. Die HTTP-Eignung wird je
-  Migration und betroffener Tabelle geprüft; nach Freigabe steht bei technischem
-  Ausführungsbedarf ein vollständig kopierbarer CLI-Befehl bereit. Startfenster und
-  CLI-Laufzeit sind getrennt; Auftragsstatus bleibt erhalten, unterbrochene Läufe
-  werden nicht automatisch wiederholt. Bestehende Shared-/Worker-Modi behalten
-  ihre Schutzprüfungen. Dies veröffentlicht 1.1.9 nicht; das Versionslabel bleibt 1.1.8.
-- E1A Posteingang: neues Modul `mail` mit Liste, Detailansicht und Anhangsdownload
-  für eingehende Nachrichten (RFC 5322/MIME über `Zend_Mime_Decode`), sichere
-  HTML-Darstellung ohne externe Inhalte, Zugriff nur für ausdrücklich zugeordnete
-  Postfachmitglieder des gewählten Mandanten. Migration 007 legt leere Tabellen an;
-  Einlesen und Postfachverwaltung erfolgen in E1A nur über das lokale Werkzeug
-  `tools/mail-import.php`. Keine IMAP-/SMTP-Änderung, ausgehender Versand unverändert.
+Vorgesehen als **1.1.9** (Minor-Version: kompatible Erweiterungen, versionierte
+SQL-Migrationen 001–007 ab 1.1.8). Das Versionslabel bleibt bis zur gesonderten
+Freigabe 1.1.8. Veröffentlichung, Tag und Deployment erfolgen separat. Build,
+Installation, Upgrade, Prüfergebnisse und Grenzen: [docs/release-1.1.9.md](docs/release-1.1.9.md).
+
+### Neue Funktionen
+
+- Shop: gespeicherte Versandkonfiguration (`admin/shipping`) mit mandantenbezogenem
+  Versandkostenrechner, Versandsteueraufteilung, Zahlungsarten mit abgesichertem
+  Rechnungskauf, Go-Live-Prüfungen sowie Checkout mit unveränderlichen Versand- und
+  Steuer-Snapshots und Übernahme als ERP-Auftragsentwurf.
+- Produktauslegung: generische, datenbankgestützte Auswahlkonfigurationen und
+  technische Revisionen (Migration 006) mit Shop-Freigabe, BERGCOLD-Verdichterauslegung,
+  Modellvergleich, aus Artikelattributen abgeleiteten Bestückungen, konservativen
+  Danfoss-Einsatzgrenzen und öffentlicher Empfehlung mit manueller Anfrage als Rückfallebene.
+- Technische Datenpakete aus Artikeldateien; atomarer XLS/XLSX-Artikelimport mit Vorschau.
+- Automatische Geocodierung von Kontaktadressen; dauerhafte E-Mail-Werbesperren mit
+  Datenübernahme (Migrationen 004/005).
+- Interne Tag-Verwaltung je Katalog mit gemeinsamer Zuordnung und Integritätsbereinigung.
+- Systemupdates unter Administration → System → Updates: lesende Prüfung, Wartung,
+  ausdrückliche Freigabe vollständiger Updatepläne, Ausführung im Browser für geeignete
+  Pläne bzw. über einen freigegebenen CLI-Befehl ([M2G](tools/updates/DATABASE.md)),
+  kontrollierter M1-Migrationsrunner mit zentraler Historie und Prüfsummen
+  ([Migrationen](tools/migrations/README.md)).
+- E-Mail-Posteingang, Grundlage (E1A): Liste, Detailansicht und Anhangsdownload für
+  lokal importierte Nachrichten, Zugriff nur für zugeordnete Postfachmitglieder
+  (Migration 007). Keine IMAP-Anbindung; Einlesen nur über `tools/mail-import.php`.
   Siehe [E-Mail-Posteingang](docs/mail-inbox.md).
+
+### Verbesserungen
+
+- Native PDF-Erzeugung mit tc-lib-pdf 8.90.1 (TCPDF entfernt), korrigierte Seitenumbrüche,
+  Fußzeilenabstände sowie Positionsgruppen und Zwischensummen.
+- jQuery 4.1.0, aktualisierter TinyMCE-Community-Editor, Zend Framework 1 Future 1.28.0,
+  PHPMailer 7.4.1; ungenutzte Altkomponenten entfernt.
+- Gebietsschemaabhängige Dezimaleingaben, Fehlerberichte für CSV-Importe,
+  verbesserte Shop-Bestellverwaltung und Benachrichtigungsnachweise.
+- Neuinstallationen registrieren die enthaltenen Migrationen über eine geprüfte
+  Release-Momentaufnahme; die Update-Übersicht zeigt sie als „In der Installation enthalten“.
+- Der Installer prüft PHP 8.2, 64-Bit, alle benötigten Erweiterungen und die mitgelieferten
+  Laufzeitbibliotheken mit verständlichen Hinweisen und verlangt eine leere Datenbank.
+- Reproduzierbares Installationspaket einschließlich `vendor/` (`tools/release/build-package.py`).
+
+### Fehlerbehebungen
+
+- Öffentliche Produktauslegung: Performance und Parallelität (gemeinsame Zeilensperren,
+  begrenzte Abfragen), Shop-Freigabe in allen öffentlichen Produktlesern.
+- Dokumenterzeugung und Dokument-E-Mail-Vorbereitung, Dateimanager-Verzeichnisse,
+  Statistikdiagramme, Shop-Hilfsfunktionen und Prozessansichten.
+- Posteingang: Anhänge, deren Bytes nicht nachweisbar unverändert extrahiert werden
+  können, werden nicht mehr zum Download angeboten (HTTP 409, Original bleibt erhalten).
+
+### Sicherheit
+
+- CSRF-Token an Sitzung gebunden, ausschließlich POST für verändernde Aktionen,
+  CSP-Vorbereitung und konsolidiertes Laden von Frontend-Ressourcen.
+- Vereinheitlichte, transaktionale Löschprüfungen mit Mandanten-, Rechte- und
+  Referenzprüfungen; abgesicherte Produkt-CSV-Importe.
+- Gemeinsame Tag-Controller beantworten nur noch ihre Tag-Endpunkte; geerbte
+  generische Aktionen (Suche, Export, Ansicht u. a.) sind nicht erreichbar.
+
+### SQL/Schema
+
+- Neue Migrationen `install/config/migrations/1.1.8-1.1.9/001`–`007`: Versand, Versandsteuer,
+  Zahlung, Kontakt-Geocoding, E-Mail-Sperren, Produktauslegung, Posteingang. `structure.sql`
+  enthält denselben Endstand; das veröffentlichte Upgrade 1.1.7 → 1.1.8 ist bytegleich zum
+  Tag `1.1.8`, die eingefrorene 1.1.8-Basis unverändert.
+- Neuinstallationen erhalten die Historie `baseline/1.1.8`, `snapshot/1.1.9` und 001–007 mit
+  `statement_number = 0` (enthalten, nicht ausgeführt). Referenz:
+  `tools/migrations/snapshots/1.1.9.json`.
+
+### Upgrade-Hinweise
+
+- Von 1.1.8: Datensicherung erstellen, alle Paketdateien hochladen und dabei eigene
+  Konfigurationen in `configs/` sowie `files/` und `media/` behalten (`install/` wird für den
+  Migrationskatalog benötigt; der Installer sperrt sich bei vorhandener `configs/database.ini`), dann unter
+  Administration → System → Updates Basis registrieren und den vollständigen Plan freigeben.
+  Der Katalog 001–007 enthält Fremdschlüssel, Indizes und Datenübernahmen und ist daher
+  **nicht** im Browser ausführbar: Die Ausführung erfolgt über den angezeigten, freigegebenen
+  PHP-CLI-Befehl (SSH oder eine CLI-/Cron-Funktion des Hosters).
+- Ältere Versionen zuerst schrittweise bis 1.1.8 aktualisieren.
+
+### Bekannte Einschränkungen
+
+- Kein Upgrade 1.1.8 → 1.1.9 ausschließlich über den Browser; siehe oben.
+- Geprüft mit PHP 8.3.6 und MariaDB 10.11.14; PHP 8.2, MariaDB 10.5 und MySQL sind nicht
+  gesondert verifiziert. Die Snapshot-Prüfung der Neuinstallation ist für MariaDB 10.11
+  erzeugt; andere Server brechen die Installation sicher ab.
+- Posteingang E1A: kein IMAP, Einlesen nur lokal; quoted-printable/7bit/8bit-Anhänge und
+  nicht strikt gültiges Base64 werden nicht ausgeliefert.
+- Reale technische Freigaben der Produktauslegung erfordern belegte Herstellerdaten und
+  Quellenrechte; die Tests verwenden ausschließlich synthetische Daten.
+- Zwei historische Übersetzungs-Prüfläufe (`acceptance-mail.py`, `validate.py --stage T6`)
+  scheitern weiterhin an veralteten Fixtures bzw. offenen Audit-Funden aus der Zeit vor
+  dieser Release-Vorbereitung; Details in [docs/release-1.1.9.md](docs/release-1.1.9.md).
 
 ## 1.1.8 – 20.11.2026
 

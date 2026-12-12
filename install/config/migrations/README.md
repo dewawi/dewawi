@@ -8,9 +8,10 @@ empty configuration/history tables; it never imports or activates a publication.
 Migration 007 creates empty tables only and changes no existing outgoing email
 table; see [inbound email](../../../docs/mail-inbox.md). See the
 [SQL inventory and reconciliation procedure](../../../docs/sql-migration-reconciliation.md).
-Application release remains 1.1.8. These feature migrations do not publish 1.1.9
-or initialize migration history on a fresh development snapshot; see the operator
-workflow below.
+Application release remains 1.1.8 until the approved version change. Fresh
+installations from release sources register these migrations as contained through
+the verified snapshot reference (`tools/migrations/snapshots/`); see
+[fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).
 
 Use `FROM-TO/NNN-description.sql`, starting with
 `1.1.8-1.1.9/001-description.sql`. Each transition starts at `001`; numbers are

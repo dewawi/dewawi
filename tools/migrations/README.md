@@ -300,46 +300,55 @@ stops. Direct import (especially force/continue-on-error clients, removing the
 guard or executing a selected fragment) is **not a supported update path** and
 cannot maintain reliable history. Distribute individual migrations and registry
 with the bundle; the bundle is not a standalone replacement for the catalog.
-No official `update-1.1.8-1.1.9.sql` has been generated. The development catalog
-contains migrations 001–005; it is not a release declaration.
+No official `update-1.1.8-1.1.9.sql` has been published. The 1.1.8 → 1.1.9 catalog
+contains migrations 001–007; the bundle is generated at the approved version change.
 
 ## Fresh installations and future releases
 
-Fresh installs use the existing `structure.sql` + `data.sql` importer. The
-development snapshot already includes the schema of 001–005 and must **not** run
-their additive migrations again. It has no automatically initialized M1 history.
-The separately approved initialization procedure described below is still
-required before a future snapshot release. Do not infer executed migration IDs
-from table existence or manually insert successful history rows.
+Fresh installs use the existing `structure.sql` + `data.sql` importer and require an
+empty database. A release snapshot reference `tools/migrations/snapshots/<version>.json`
+freezes the complete fresh schema, per-table initial row counts, the SHA-256 of both
+SQL sources and the exact catalog prefix (IDs, checksums, definitions) it contains.
+Generate it only in a disposable server, never over an existing reference:
+
+```sh
+python3 tools/release/snapshot-reference.py 1.1.9
+```
+
+Directly after a successful import the browser installer registers the snapshot
+when the installed `structure.sql`/`data.sql` match a reference: under the M1 lock
+it requires an empty history and no `dewawi_system_update`, compares the actual
+schema and initial row counts exactly, verifies the frozen 1.1.8 baseline and then
+writes, in one transaction with identical timestamps, `baseline/1.1.8`, the
+`snapshot/<version>` row and every covered migration with `statement_number = 0`.
+These rows mean "contained in the installation", never "executed"; the update
+overview labels them "Included in installation". Any mismatch stops before the
+first history write and the installer reports that the installation is incomplete.
+Development sources without a matching reference install without history, as before.
+Existing installations, ordinary requests and the update UI never initialize a snapshot.
+
+History validation treats the snapshot as one unit: exactly one known snapshot row,
+all covered IDs plus the baseline with the same timestamps, and a reference that still
+covers the catalog prefix unchanged. Missing, separately completed or "executed"
+covered rows, a changed reference or an unknown snapshot are reported as invalid
+history. Later migrations of the catalog are planned and executed normally.
 
 Existing complete **1.1.8** installations use explicit baseline registration
-followed by plan/apply. The normal installer never invokes this runner. The
-installer tests exercise the development snapshot and the historical 1.1.7 →
-1.1.8 schema separately. M1 safety tests use the frozen release source from
-`1.1.8`; real catalog tests compare the actual M1-upgraded schema with a development
-fresh install, excluding the central history table.
+followed by plan/apply. Real catalog tests compare the M1-upgraded schema of the
+published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding the history
+table); the snapshot reference equals that fresh schema exactly.
 
 For every later feature migration, updating `structure.sql` for the equivalent
 fresh schema is mandatory in the same development block. Keep any required
-initial-data changes in sync too. Test both the complete prior-release upgrade
-and fresh installation, including schema equality, tenant/data invariants and
-already/partially applied states. Keep the frozen 1.1.8 reference unchanged.
+initial-data changes in sync too, and regenerate the unreleased snapshot reference
+(delete the unreleased file, then regenerate). A published reference is immutable.
+Test both the complete prior-release upgrade and fresh installation, including
+schema equality, tenant/data invariants and already/partially applied states. Keep
+the frozen 1.1.8 reference unchanged.
 
-Before shipping 1.1.9, explicitly decide and implement the verified initialization
-of history for a fresh **1.1.9 snapshot**. It must compare the actual final schema
-and initial-data requirements with the approved release reference before entering
-the covered immutable IDs/checksums, using the same lock and central history.
-Do not run CREATE migrations over an already updated fresh snapshot or infer
-completion from a version string/table existence. M1 supports the currently
-released 1.1.8 fresh schema; it intentionally does not assert that future feature
-migrations were executed by an installer that does not yet exist.
-
-Before release, also approve the actual version change, finalize/catalog the real
-migrations, compare fresh/upgrade schemas, generate the consolidated file using
-this tool, run both update paths on target database versions, verify backups and
-historical data backfills, and review custom installation differences. MySQL
-compatibility is designed around shared INFORMATION_SCHEMA/GET_LOCK/DDL APIs;
-M1's actual database run uses MariaDB, not a separate MySQL server.
+Snapshot verification is exact for the server family used to generate the reference
+(MariaDB 10.11 for 1.1.9). Other servers may render definitions differently; the
+installer then stops safely instead of registering history.
 
 ## Regression tests
 

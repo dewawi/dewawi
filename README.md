@@ -12,10 +12,11 @@ It is free software; you can redistribute it and/or modify it under the terms of
 
   * The current development dependencies require PHP 8.2 or greater on a 64-bit platform. Phase 1 verification uses PHP 8.2.36 and 8.3.6 for CLI and isolated HTTP workflows; Apache checks use PHP 8.3. Other PHP minor versions require separate compatibility verification.
   * Both MySQLi and PDO MySQL are used. Database regressions are verified with isolated MariaDB 10.11; the former MySQL 4.1 requirement is not a supported compatibility claim.
-  * Install the locked dependencies with `composer install --no-dev --prefer-dist --no-scripts` and check the target PHP SAPI with `composer check-platform-reqs`. Application workflows additionally use extensions such as Intl, OpenSSL and cURL.
+  * Required PHP extensions: ctype, curl, dom, fileinfo, filter, gd, hash, iconv, intl, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, simplexml, xml, xmlreader, xmlwriter, zip and zlib. The browser installer checks PHP version, 64-bit, these extensions and the bundled runtime libraries before it continues.
+  * Release packages contain all runtime libraries in `vendor/`; installation needs neither Composer nor SSH. A new installation requires an empty database. Source checkouts install the locked dependencies with `composer install --no-dev --prefer-dist --no-scripts` (check the target PHP SAPI with `composer check-platform-reqs`).
   * DEWAWI is OS / server independent
 
-The legacy installer requirement check still advertises PHP 5.3 and does not establish compatibility with the current application. See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
+Building a release package, fresh installation and upgrades from 1.1.8 are described in [docs/release-1.1.9.md](docs/release-1.1.9.md). See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
 
 ## Excel-Gesamtimport
 
@@ -74,4 +75,4 @@ Die isolierte Regression läuft mit `python3 tests/security/shop-checkout-db.py`
 
 ## Versandkostenkern
 
-Der reine Versandkostenkern ist in [shop-shipping-review.md](tests/security/shop-shipping-review.md) beschrieben. Die gespeicherte Konfiguration, Verwaltung unter `admin/shipping`, Artikelzuordnung und M1-Upgrade-Anleitung stehen in [shop-shipping-administration.md](tests/security/shop-shipping-administration.md). Es besteht weiterhin keine Checkout-Anbindung. Reine Tests: `php tests/security/shop-shipping.php`; isolierte Persistenz-/HTTP-/Browsertests: `python3 tests/security/shop-shipping-db.py`.
+Der reine Versandkostenkern ist in [shop-shipping-review.md](tests/security/shop-shipping-review.md) beschrieben. Die gespeicherte Konfiguration, Verwaltung unter `admin/shipping`, Artikelzuordnung und M1-Upgrade-Anleitung stehen in [shop-shipping-administration.md](tests/security/shop-shipping-administration.md). Der Checkout verwendet diese Konfiguration über gespeicherte Versand-Snapshots (siehe Abschnitt zu Shop-Bestellungen oben). Reine Tests: `php tests/security/shop-shipping.php`; isolierte Persistenz-/HTTP-/Browsertests: `python3 tests/security/shop-shipping-db.py`.

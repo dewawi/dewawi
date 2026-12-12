@@ -188,7 +188,7 @@ Eine Hash-Bindung an die geladene Konfiguration verhindert das Überschreiben zw
 
 Beim deaktivierten Speichern bleibt die vollständige gewählte Konfiguration im selben Manifest erhalten, auch wenn ein Artikel inzwischen gesperrt oder technisch ungültig ist. Es wird kein technischer Snapshot erfunden. `status="revoked"` stoppt neue öffentliche Berechnungen; manuelle Anfragen bleiben möglich. Alte technische Bindungen werden aufbewahrt, aber nicht mehr zur neuen Auswahl freigegeben. Erneutes Aktivieren und Speichern validiert die gespeicherte Auswahl vollständig neu. Historische Anfragen und Nachweise bleiben unverändert; Replay verwendet den gespeicherten Vorgang.
 
-## Unbefristete Aktivierung im bestehenden Manifest (Version 3)
+## Unbefristete Aktivierung im bestehenden Manifest (Version 3, nur Altinstallationen)
 
 Neue bewusste Speichervorgänge verwenden das bestehende Dateiformat `dewawi-bergcold-publication` mit **Manifestversion 3**. Das ist keine Änderung der Anwendungsversion und benötigt keine SQL-Migration oder parallele Konfigurationsablage.
 
@@ -202,11 +202,11 @@ Versionen 1 und 2 bleiben mit ihren bisherigen Pflichtfeldern, Rechtebelegen, Ab
 
 Unbefristet bedeutet nicht technisch uneingeschränkt gültig. Geänderte Attribute, Artikelzuordnungen oder aktive Verdichterrevisionen werden weiterhin gegen die gespeicherten Snapshots geprüft und können neue Berechnungen sperren. Die Verwaltung meldet „Konfiguration prüfen/technische Bindungen aktualisieren“ und bietet die vorhandenen Maschinendiagnosen. Nach Korrektur genügt normales Speichern zur Aktualisierung. `draft` bleibt `draft`, `eligible` bleibt `false`, und Formeln, Kennlinien, Einsatzgrenzen, D3-Annahmen und Rangfolgen werden nicht verändert.
 
-Die privaten Speicherverzeichnisse und vorhandenen Umgebungsvariablen bleiben erforderlich. Sie werden weiterhin ausschließlich durch den autorisierten technischen/administrativen Weg beschrieben. Keine Produktionskonfiguration wird automatisch aktiviert, deaktiviert oder umgestellt.
+Für diese dateibasierten Altkonfigurationen bleiben die privaten Speicherverzeichnisse und vorhandenen Umgebungsvariablen erforderlich; neue datenbankbasierte Konfigurationen (Migration 006, [product-selection.md](product-selection.md)) benötigen sie nicht. Sie werden weiterhin ausschließlich durch den autorisierten technischen/administrativen Weg beschrieben. Keine Produktionskonfiguration wird automatisch aktiviert, deaktiviert oder umgestellt.
 
 ### Speicherfehler und administrative Diagnose
 
-Die vereinfachte Oberfläche ersetzt die geschützte Dateiablage nicht. `DEWAWI_BERGCOLD_PUBLICATION_DIR` muss dem PHP-Webprozess zum Lesen und Speichern der Konfiguration zur Verfügung stehen, auch bei deaktivierter Auswahl. `DEWAWI_BERGCOLD_CATALOG_DIR` wird zusätzlich beim aktivierten Speichern und für öffentliche Berechnungen benötigt. Eine nur in einer Shell gesetzte Variable genügt nicht. Alle beteiligten Webprozesse müssen dieselben beständigen Ablagen verwenden.
+Dieser Abschnitt gilt nur für Altinstallationen, deren Konfiguration noch im Dateimanifest liegt. Dort ersetzt die vereinfachte Oberfläche die geschützte Dateiablage nicht. `DEWAWI_BERGCOLD_PUBLICATION_DIR` muss dem PHP-Webprozess zum Lesen und Speichern der Konfiguration zur Verfügung stehen, auch bei deaktivierter Auswahl. `DEWAWI_BERGCOLD_CATALOG_DIR` wird zusätzlich beim aktivierten Speichern und für öffentliche Berechnungen benötigt. Eine nur in einer Shell gesetzte Variable genügt nicht. Alle beteiligten Webprozesse müssen dieselben beständigen Ablagen verwenden.
 
 Die bestehenden Pfadprüfungen gelten unverändert: reale absolute Verzeichnisse außerhalb des Repositorys und aller Webroots, keine Symlink-Pfade oder Symlink-Dateien. Das Speichern benötigt passende Verzeichnis- und Dateirechte für den tatsächlichen PHP-Webbenutzer. Fehlende Variablen, ungültige Pfade oder unzureichende Rechte müssen administrativ geprüft werden; die Anwendung legt keine Ersatzablage an und erweitert keine Berechtigungen. Ein Deployment allein richtet diese Ablagen nicht ein und aktiviert keine Auswahl.
 
