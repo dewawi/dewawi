@@ -48,8 +48,8 @@ class PilotHttpController extends Shops_InquiryController
 	protected function initSiteLayout(): void {}
 	protected function renderSiteError(int $status): void { $this->getResponse()->setHttpResponseCode($status)->setBody('Unavailable form'); }
 	protected function consumeSubmissionLimit(string $operation, int $limit, int $window): array { return ['allowed' => true]; }
-	protected function sendInquiryNotification(array $data): bool { return false; }
-	protected function sendOfferNotification(array $data, string $pdfPath): bool { throw new RuntimeException('Real emails forbidden in HTTP test'); }
+	protected function sendInquiryNotification(array $data, ?array $inquiry = null): bool { return false; }
+	protected function sendOfferNotification(array $data, string $pdfPath, ?array $inquiry = null): bool { throw new RuntimeException('Real emails forbidden in HTTP test'); }
 }
 
 $request = new Zend_Controller_Request_Http();

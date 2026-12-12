@@ -2,7 +2,7 @@
 
 class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_Helper_Abstract
 {
-	public function sendEmail($module, $controller, $redirect = false, $items = null, int $shopOrderId = 0)
+	public function sendEmail($module, $controller, $redirect = false, $items = null, int $shopOrderId = 0, ?array $inquiry = null)
 	{
 		$request = $this->getRequest();
 		if (!$request->isPost()) {
@@ -155,7 +155,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 						}
 					}
 
-					return $this->sendEmails($module, $controller, $recipients, $smtpConfig, $fromEmail, $fromName, $formData, $data, $emailmessageDb, $documentid, $campaignid, $items);
+					return $this->sendEmails($module, $controller, $recipients, $smtpConfig, $fromEmail, $fromName, $formData, $data, $emailmessageDb, $documentid, $campaignid, $items, $inquiry);
 				}
 			}
 		} else {
@@ -238,7 +238,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 		throw new RuntimeException('Email recipient does not belong to the quote contact');
 	}
 
-	private function sendEmails($module, $controller, $recipients, array $smtpConfig, $fromEmail, $fromName, $formData, $data, $emailmessageDb, $documentid, $campaignid, $items)
+	private function sendEmails($module, $controller, $recipients, array $smtpConfig, $fromEmail, $fromName, $formData, $data, $emailmessageDb, $documentid, $campaignid, $items, ?array $inquiry = null)
 	{
 		$result = ['ok' => true, 'sent' => 0, 'failed' => 0];
 		if($module === 'shops') {
@@ -296,7 +296,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			}
 
 			// Get email body and subject
-			list($body, $subject) = $this->getEmailBody($module, $controller, $formData, $data, $items);
+			list($body, $subject) = $this->getEmailBody($module, $controller, $formData, $data, $items, $inquiry);
 
 			// personalize for this recipient
 			$body = $this->personalizeBody($body, $recipient);
@@ -549,7 +549,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 		];
 	}
 
-	private function getEmailBody($module, $controller, $formData, $data, $items)
+	private function getEmailBody($module, $controller, $formData, $data, $items, ?array $inquiry = null)
 	{
 		if ($module == 'shops') {
 			$templateDb = new Shops_Model_DbTable_Emailtemplate();
@@ -566,14 +566,15 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 				return $translator ? $translator->t($key, $args) : $viewRenderer->view->translate($key, $args);
 			};
 
-			if(!isset($data['name'])) $data['name'] = '';
+			// Stored inquiries are summarized from their persisted, validated record instead of raw form input.
+			$inquirySummary = $inquiry !== null ? (new Shops_Service_InquirySummary($locale ?: 'de_DE', $translate))->build($inquiry['config'], $inquiry['data'], $inquiry['row']) : null;
+			if (($inquirySummary['subject'] ?? null) !== null) $data['subject'] = $inquirySummary['subject'];
+			$name = trim((string)($inquirySummary['name'] ?? $data['name'] ?? ''));
+			$hello = static fn(string $name): string => $name === '' ? htmlspecialchars($translate('MESSAGES_HELLO')) : sprintf($translate('MESSAGES_HELLO_NAME'), htmlspecialchars($name));
 
 			// Replace dynamic placeholders with values
 			$dynamicPlaceholders = [
-				'#HELLO_NAME#' => sprintf(
-					$translate('MESSAGES_HELLO_NAME'),
-					htmlspecialchars($data['name'])
-				),
+				'#HELLO_NAME#' => $hello($name),
 				'#SHOP_TITLE#' => htmlspecialchars($shop['title']),
 				'#SHOP_URL#' => htmlspecialchars($shop['url']),
 				'#SHOP_EMAIL#' => htmlspecialchars($shop['emailsender']),
@@ -612,10 +613,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 
 				// Replace dynamic placeholders with values
 				$dynamicPlaceholders = [
-					'#HELLO_NAME#' => sprintf(
-						$translate('MESSAGES_HELLO_NAME'),
-						htmlspecialchars($formData['billingname'])
-					),
+					'#HELLO_NAME#' => $hello(trim((string)$formData['billingname'])),
 					'#SHOP_TITLE#' => htmlspecialchars($shop['title']),
 					'#SHOP_URL#' => htmlspecialchars($shop['url']),
 					'#SHOP_EMAIL#' => htmlspecialchars($shop['emailsender']),
@@ -651,7 +649,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			$internalKeys = [
 				'csrf', 'csrf_token', '_csrf', 'g-recaptcha-response',
 				'step', 'next', 'back', 'submit', 'controller', 'module', 'action',
-				'subject', 'message', 'inquiry_token', 'fax_number', 'privacy',
+				'subject', 'message', 'inquiry_token', 'fax_number', 'privacy', 'purpose',
 				'checkout_token', 'cart_revision', 'review_token', 'checkout_stage', 'status_only', 'checkout_edit'
 			];
 			if ($controller === 'checkout') $internalKeys = array_merge($internalKeys, ['paymentmethod', 'iban', 'payee', 'paymentreference', 'payment_status', 'due_days']);
@@ -682,7 +680,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			}
 			$userDetailsHtml .= '</table>';
 
-			$dynamicPlaceholders['#USER_DETAILS#'] = $userDetailsHtml;
+			$dynamicPlaceholders['#USER_DETAILS#'] = $inquirySummary !== null ? Shops_Service_InquirySummary::html($inquirySummary) : $userDetailsHtml;
 		
 			// Replace placeholders in the template
 			foreach ($dynamicPlaceholders as $key => $value) {
@@ -698,7 +696,10 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 				$body
 			);
 
-			$subject = preg_replace_callback('/t#t(.*?)t#t/', static fn($matches) => $translate($matches[1]), $template['subject']);
+			$subject = preg_replace_callback('/t#t(.*?)t#t/', static fn($matches) => $translate($matches[1]), (string)$template['subject']);
+			// A selection summary names product, model and demand; templates may place it with #MESSAGES_SUBJECT#.
+			if (($inquirySummary['subject'] ?? null) !== null) $subject = str_contains($subject, '#MESSAGES_SUBJECT#') ? str_replace('#MESSAGES_SUBJECT#', $inquirySummary['subject'], $subject) : $inquirySummary['subject'];
+			else $subject = str_replace('#MESSAGES_SUBJECT#', (string)($data['subject'] ?? ''), $subject);
 			if ($controller === 'checkout' && isset($data['__shop_order'])) {
 				$order = $data['__shop_order'];
 				$freight = Shops_Service_OrderSnapshot::decode($order['snapshot'])['freight'] ?? null;

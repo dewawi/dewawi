@@ -1,0 +1,208 @@
+<?php
+
+// Readable summary of a stored inquiry, built only from persisted, server-validated data.
+class Shops_Service_InquirySummary
+{
+	private const CONTACT_FIELDS = ['firma', 'company', 'name1', 'name', 'ansprechpartner', 'contactperson', 'firstname', 'vorname', 'lastname', 'nachname', 'email', 'e-mail', 'mail', 'phone', 'telefon', 'telephone', 'mobile', 'mobil', 'street', 'strasse', 'straße', 'adresse', 'address', 'postcode', 'plz', 'zip', 'city', 'stadt', 'ort', 'country', 'land', 'message', 'nachricht'];
+	private const HIDDEN_FIELDS = ['origin', 'source_path', 'privacy', 'fax_number', 'subject', 'message', 'csrf_token', 'inquiry_token', 'step', 'next', 'back', 'purpose'];
+	private const MACHINE_FIELDS = ['sku', 'item_sku', 'artikelnummer', 'titel'];
+
+	private string $locale;
+	private Closure $translate;
+
+	public function __construct(string $locale = 'de_DE', ?callable $translate = null)
+	{
+		$this->locale = DEEC_Translate::normalizeLocale($locale);
+		$translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+		$this->translate = Closure::fromCallable($translate ?? static fn(string $key, array $args = []): string => $translator instanceof DEEC_Translate ? $translator->t($key, $args) : ($args ? vsprintf($key, $args) : $key));
+	}
+
+	public function build(array $config, array $data, ?array $row = null, bool $internal = false): array
+	{
+		$definitions = [];
+		foreach($config as $step => $fields) if($step !== '_settings' && is_array($fields)) $this->collect($fields, $definitions);
+		$settings = is_array($config['_settings']['selection'] ?? null) ? $config['_settings']['selection'] : [];
+		$selection = is_array($data['_selection'] ?? null) ? $data['_selection'] : [];
+		$cooling = Items_Service_SelectionMethods::cooling($selection['method'] ?? $settings['method'] ?? '');
+		$machine = $cooling ? $this->machine($data, $row) : null;
+		$requirements = $contact = [];
+		foreach($data as $name => $value) {
+			$name = (string)$name;
+			$definition = $definitions[$name] ?? [];
+			if($name === '' || $name[0] === '_' || in_array($name, self::HIDDEN_FIELDS, true) || ($definition['type'] ?? '') === 'hidden' || $name === ($settings['item_field'] ?? null)) continue;
+			if($machine !== null && in_array($name, self::MACHINE_FIELDS, true)) continue;
+			$text = $this->value($value, $definition);
+			if($text === '') continue;
+			$entry = ['label' => $this->t((string)($definition['label'] ?? '') ?: ucfirst(str_replace(['_', '-'], ' ', $name))), 'value' => $text];
+			if(in_array(strtolower($name), self::CONTACT_FIELDS, true) || in_array($definition['type'] ?? '', ['email', 'tel'], true)) $contact[] = $entry;
+			else $requirements[] = $entry;
+		}
+		$message = trim((string)($data['message'] ?? $data['nachricht'] ?? ''));
+		if($message !== '' && $message !== 'Dies ist eine automatisch generierte Anfrage.') $contact[] = ['label' => $this->t('INQUIRY_SUMMARY_MESSAGE'), 'value' => $message];
+
+		$sections = [];
+		if(isset($row['id'])) {
+			$reference = [['label' => $this->t('INQUIRY_SUMMARY_REFERENCE'), 'value' => '#'.(int)$row['id']]];
+			$created = strtotime((string)($row['created'] ?? ''));
+			if($created) $reference[] = ['label' => $this->t('INQUIRY_SUMMARY_DATE'), 'value' => date($this->locale === 'de_DE' ? 'd.m.Y H:i' : 'Y-m-d H:i', $created)];
+			$sections[] = ['key' => 'inquiry', 'title' => $this->t('INQUIRY_SUMMARY_INQUIRY'), 'rows' => $reference];
+		}
+		if($requirements) $sections[] = ['key' => 'requirements', 'title' => $this->t($cooling ? 'INQUIRY_SUMMARY_REQUIREMENTS' : 'INQUIRY_SUMMARY_DETAILS'), 'rows' => $requirements];
+		$notes = [];
+		if($machine !== null && isset($machine['error'])) $notes[] = $this->t('INQUIRY_SUMMARY_EVIDENCE_INVALID');
+		elseif($machine !== null) {
+			$sections[] = ['key' => 'selected', 'title' => $this->t('INQUIRY_SUMMARY_SELECTED'), 'rows' => $this->machineRows($machine)];
+			if($internal) $sections[] = ['key' => 'technical', 'title' => $this->t('INQUIRY_SUMMARY_TECHNICAL'), 'rows' => $this->technicalRows($machine)];
+			$notes[] = $this->t('INQUIRY_SUMMARY_NOTE_PRELIMINARY');
+		} elseif($cooling) $notes[] = $this->t('INQUIRY_SUMMARY_NOTE_MANUAL');
+		if($contact) $sections[] = ['key' => 'contact', 'title' => $this->t('INQUIRY_SUMMARY_CONTACT'), 'rows' => $contact];
+
+		return ['subject' => $cooling ? $this->subject($selection, $settings, $data, $machine) : null, 'name' => $this->name($data), 'sections' => $sections, 'notes' => $notes, 'machine' => $machine && !isset($machine['error']) ? $machine : null];
+	}
+
+	// Verified selection evidence of an inquiry row, shared by the summary and the internal comparison.
+	public static function evidence(array $data, array $row): ?array
+	{
+		$public = !isset($data['_selection']['bergcold']) && isset($data['_selection']['bergcold_public']);
+		$record = $data['_selection']['bergcold'] ?? $data['_selection']['bergcold_public'] ?? null;
+		if($record === null) return null;
+		if(!is_array($record) || strlen(Items_Service_BergcoldSelection::encode($record)) > Items_Service_BergcoldSelection::MAX_EVIDENCE_BYTES + 4096 || !is_string($record['sha256'] ?? null)) throw new RuntimeException('BERGCOLD evidence integrity failure', 409);
+		$hash = $record['sha256']; unset($record['sha256']);
+		if(!hash_equals($hash, Items_Service_BergcoldSelection::digest($record))) throw new RuntimeException('BERGCOLD evidence integrity failure', 409);
+		foreach(['clientid' => 'clientid', 'shopid' => 'shopid', 'formid' => 'formid'] as $key => $column) if(($record[$key] ?? null) !== (int)($row[$column] ?? 0)) throw new RuntimeException('BERGCOLD evidence binding failure', 409);
+		if($public ? !hash_equals($record['token_sha256'] ?? '', hash('sha256', (string)($row['token'] ?? ''))) : ($record['inquiryid'] ?? null) !== (int)($row['id'] ?? 0)) throw new RuntimeException('BERGCOLD evidence binding failure', 409);
+		return $record + ['sha256' => $hash, 'public' => $public];
+	}
+
+	private function machine(array $data, ?array $row): ?array
+	{
+		$record = $data['_selection']['bergcold'] ?? $data['_selection']['bergcold_public'] ?? null;
+		if(!is_array($record)) return null;
+		if($row !== null) {
+			try { $record = self::evidence($data, $row); }
+			catch(RuntimeException $e) { return ['error' => $e->getMessage()]; }
+		}
+		$evidence = $record['evidence'] ?? null;
+		if(!is_array($evidence) || !is_array($evidence['machine'] ?? null)) return ['error' => 'BERGCOLD evidence incomplete'];
+		$selected = is_array($data['_selection']['selected'] ?? null) ? $data['_selection']['selected'] : [];
+		return [
+			'itemid' => (int)($selected['itemid'] ?? $evidence['machine']['id'] ?? 0),
+			'sku' => (string)($selected['sku'] ?? $evidence['machine']['sku'] ?? ''),
+			'title' => (string)($selected['title'] ?? $evidence['machine']['title'] ?? ''),
+			'evidence' => $evidence,
+			'publication' => $record['publication'] ?? null,
+			'saved_at' => $record['saved_at'] ?? null,
+			'public' => isset($data['_selection']['bergcold_public']) && !isset($data['_selection']['bergcold']),
+		];
+	}
+
+	private function machineRows(array $machine): array
+	{
+		$e = $machine['evidence'];
+		$rows = [['label' => $this->t('INQUIRY_SUMMARY_MODEL'), 'value' => $machine['title']], ['label' => $this->t('INQUIRY_SUMMARY_SKU'), 'value' => $machine['sku']]];
+		if(($e['stage_key'] ?? '') !== '') $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_STAGE'), 'value' => $this->stage((string)$e['stage_key'])];
+		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COOLING'), 'value' => $this->number($e['cooling_capacity_kW'], 2).' kW'];
+		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_RESERVE'), 'value' => $this->number($e['deviation_percent'], 1).' % ('.$this->number($e['deviation_kW'], 2).' kW)'];
+		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_POWER'), 'value' => $this->number($e['power_input_kW'], 2).' kW'];
+		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COP'), 'value' => $this->number($e['compressor_cop'], 2)];
+		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COMPRESSORS'), 'value' => (string)(int)$e['compressor_count']];
+		if(isset($e['circuit_count'])) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_CIRCUITS'), 'value' => (string)(int)$e['circuit_count']];
+		return $rows;
+	}
+
+	private function technicalRows(array $machine): array
+	{
+		$e = $machine['evidence'];
+		$method = (string)($e['calculation_version'] ?? '');
+		$rows = [['label' => $this->t('INQUIRY_SUMMARY_METHOD'), 'value' => $this->t('INQUIRY_SUMMARY_METHOD_COOLING').($method !== '' ? ' ('.$method.')' : '')]];
+		if(isset($e['point']['Te_degC'], $e['point']['Tc_degC'])) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_POINT'), 'value' => 'Te '.$this->number($e['point']['Te_degC'], 1).' °C / Tc '.$this->number($e['point']['Tc_degC'], 1).' °C'];
+		if(is_array($machine['publication'])) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_PUBLICATION'), 'value' => (string)$machine['publication']['publication_key'].' · r'.(int)$machine['publication']['revision']];
+		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_SOURCE'), 'value' => $this->t($machine['public'] ? 'INQUIRY_SUMMARY_SOURCE_PUBLIC' : 'INQUIRY_SUMMARY_SOURCE_INTERNAL').($machine['saved_at'] ? ' · '.$machine['saved_at'].' UTC' : '')];
+		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_STATUS'), 'value' => $this->t('INQUIRY_SUMMARY_STATUS_PRELIMINARY')];
+		$warnings = [];
+		foreach((array)($e['compressors'] ?? []) as $compressor) {
+			if(($compressor['operating_region']['status'] ?? null) !== 'inside' || ($compressor['package']['status'] ?? null) !== 'approved') $warnings['INQUIRY_SUMMARY_WARNING_EVIDENCE'] = true;
+			if(isset($compressor['curve']['refrigerant_assignment'])) $warnings['INQUIRY_SUMMARY_WARNING_REFRIGERANT'] = true;
+		}
+		foreach(array_keys($warnings) as $key) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_WARNING'), 'value' => $this->t($key)];
+		return $rows;
+	}
+
+	private function subject(array $selection, array $settings, array $data, ?array $machine): string
+	{
+		$required = $machine['evidence']['inputs']['required_cooling_kW'] ?? $selection['inputs']['required_cooling_kW'] ?? $data[$settings['capacity_field'] ?? ''] ?? null;
+		// Evidence stores canonical decimals such as "2e1"; form values may use a decimal comma.
+		$required = is_numeric($required) ? (float)$required : Shops_Service_InquirySelection::decimal($required);
+		$capacity = $required !== null ? $this->number($required) : '';
+		if($machine !== null && !isset($machine['error'])) return $this->t('INQUIRY_SUMMARY_SUBJECT_MODEL', [$machine['title'], $capacity]);
+		return $capacity !== '' ? $this->t('INQUIRY_SUMMARY_SUBJECT_CAPACITY', [$capacity]) : $this->t('INQUIRY_SUMMARY_SUBJECT');
+	}
+
+	private function name(array $data): string
+	{
+		$first = $this->first($data, ['firstname', 'vorname']); $last = $this->first($data, ['lastname', 'nachname']);
+		$name = trim($first.' '.$last);
+		return $name !== '' ? $name : $this->first($data, ['name', 'ansprechpartner', 'contactperson']);
+	}
+
+	private function value($value, array $definition): string
+	{
+		if(is_array($value)) return implode(', ', array_filter(array_map(fn($item) => $this->value($item, $definition), $value), 'strlen'));
+		if($value === null || is_bool($value) || !is_scalar($value)) return '';
+		$value = trim((string)$value);
+		if($value === '') return '';
+		$type = $definition['type'] ?? '';
+		if($type === 'checkbox') return $this->t(in_array($value, ['1', 'on', 'yes'], true) ? 'INQUIRY_SUMMARY_YES' : 'INQUIRY_SUMMARY_NO');
+		$options = is_array($definition['options'] ?? null) ? $definition['options'] : [];
+		if(array_key_exists($value, $options)) return $this->t((string)$options[$value]);
+		if($type === 'number' && ($number = Shops_Service_InquirySelection::decimal($value)) !== null) $value = $this->number($number);
+		$unit = trim((string)($definition['unit'] ?? ''));
+		return $unit !== '' ? $value.' '.$unit : $value;
+	}
+
+	private function stage(string $key): string
+	{
+		$label = $this->t('INQUIRY_SUMMARY_STAGE_'.strtoupper($key));
+		return $label === 'INQUIRY_SUMMARY_STAGE_'.strtoupper($key) ? $key : $label;
+	}
+
+	private function number($value, ?int $precision = null): string
+	{
+		$value = (float)$value;
+		if($precision === null) { $text = rtrim(rtrim(number_format($value, 6, '.', ''), '0'), '.'); $precision = ($dot = strpos($text, '.')) === false ? 0 : strlen($text) - $dot - 1; }
+		return $this->locale === 'de_DE' ? number_format($value, $precision, ',', '.') : number_format($value, $precision, '.', ',');
+	}
+
+	private function t(string $key, array $args = []): string
+	{
+		return ($this->translate)($key, $args);
+	}
+
+	private function first(array $data, array $keys): string
+	{
+		foreach($keys as $key) if(is_scalar($data[$key] ?? null) && trim((string)$data[$key]) !== '') return trim((string)$data[$key]);
+		return '';
+	}
+
+	private function collect(array $fields, array &$definitions): void
+	{
+		foreach($fields as $field) {
+			if(!is_array($field) || !is_string($field['name'] ?? null)) continue;
+			$definitions[$field['name']] = $field;
+			foreach((array)($field['depends'] ?? []) as $children) if(is_array($children)) $this->collect($children, $definitions);
+		}
+	}
+
+	// Rows are rendered as an escaped HTML table for notifications.
+	public static function html(array $summary): string
+	{
+		$html = '';
+		foreach($summary['sections'] as $section) {
+			$html .= '<h3 style="margin: 16px 0 6px;">'.htmlspecialchars($section['title']).'</h3><table style="width: 100%; border-collapse: collapse;">';
+			foreach($section['rows'] as $row) $html .= '<tr><td style="padding: 5px; width: 40%; font-weight: bold; border-bottom: 1px solid #ddd;">'.htmlspecialchars($row['label']).'</td><td style="padding: 5px; border-bottom: 1px solid #ddd;">'.nl2br(htmlspecialchars($row['value'])).'</td></tr>';
+			$html .= '</table>';
+		}
+		foreach($summary['notes'] as $note) $html .= '<p style="margin-top: 12px; font-size: 90%;">'.htmlspecialchars($note).'</p>';
+		return $html;
+	}
+}

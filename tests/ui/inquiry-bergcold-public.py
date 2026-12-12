@@ -63,6 +63,10 @@ def state():
     return json.loads(subprocess.check_output(['php', str(router)], env=env, cwd=root))
 
 
+def notification():
+    return json.loads((work / 'inquiry-notifications.jsonl').read_text().splitlines()[-1])
+
+
 with socket.socket() as s:
     s.bind(('127.0.0.1', 0))
     port = s.getsockname()[1]
@@ -128,6 +132,13 @@ with (work / 'public-http.log').open('w') as log:
         evidence = saved['inquiries'][-1]['_selection']['bergcold_public']
         check(saved['inquiries'][-1]['sku'] == fixture.get('expected_sku', 'SRS-DEMO-2') and evidence['evidence']['cooling_capacity_kW'] == fixture.get('capacity_kW', 21) and not saved['inquiries'][-1]['_selection']['eligible'], 'Submitted results trusted or engineering release fabricated')
         check('payload_sha256' not in body and 'approval_sha256' not in body and 'Ihr Angebot ist fertig' not in body, 'Private evidence/automatic offer in public success')
+        mail = notification()
+        capacity = '{:.2f}'.format(evidence['evidence']['cooling_capacity_kW']).replace('.', ',')
+        check(mail['subject'].startswith('Kaltwassersatz-Anfrage – ') and mail['subject'].endswith(' – ' + fixture.get('required_kW', '20') + ' kW') and saved['inquiries'][-1]['_selection']['selected']['title'] in mail['subject'], 'Notification subject lacks model or demand: ' + mail['subject'])
+        for expected in ['Ausgewähltes Modell', fixture.get('expected_sku', 'SRS-DEMO-2'), capacity + ' kW', 'Leistungsreserve', 'Verdichter-COP', 'public-http-main@example.test']:
+            check(expected in mail['html'], 'Notification misses ' + expected)
+        for hidden in [choices[0]['data-itemid'], 'transaction', 'bergcold_choice', 'Bergcold choice', 'payload_sha256', 'FORGED']:
+            check(hidden not in mail['html'], 'Notification exposes ' + hidden)
         publication('revoked')
         check(request('/', values)[0] == 200 and state() == saved, 'Replay after revocation changed evidence')
         publication('published')
@@ -141,6 +152,8 @@ with (work / 'public-http.log').open('w') as log:
         check('clear-catalog-suggestion' in json.loads(body)['formHtml'] and not Inputs(json.loads(body)['formHtml']).choices, 'Revocation has no manual fallback')
         status, body = request('/', dict(stale, bergcold_choice=''))
         check(status == 200 and 'gespeichert' in json.loads(body)['formHtml'] and state()['inquiries'][-1]['_selection']['selected'] is None, 'Manual fallback not stored')
+        mail = notification()
+        check(mail['subject'] == 'Kaltwassersatz-Anfrage – ' + fixture.get('required_kW', '20') + ' kW' and 'kein Modell ausgewählt' in mail['html'] and 'Ausgewähltes Modell' not in mail['html'], 'Manual inquiry notification incomplete')
         publication('published')
         client = new_client()
         tokens = begin('/?site=b')

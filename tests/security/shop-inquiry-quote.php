@@ -96,8 +96,8 @@ class ShopInquiryQuoteController extends Shops_InquiryController
 	}
 
 	protected function consumeSubmissionLimit(string $operation, int $limit, int $window): array { return ['allowed' => true]; }
-	protected function sendInquiryNotification(array $data): bool { return false; }
-	protected function sendOfferNotification(array $data, string $pdfPath): bool { throw new RuntimeException('Unexpected offer email'); }
+	protected function sendInquiryNotification(array $data, ?array $inquiry = null): bool { return false; }
+	protected function sendOfferNotification(array $data, string $pdfPath, ?array $inquiry = null): bool { throw new RuntimeException('Unexpected offer email'); }
 
 	public function createQuote(array $data, int $inquiryId): ?int
 	{

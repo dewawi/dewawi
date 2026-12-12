@@ -418,9 +418,10 @@ class Shops_InquiryController extends Shops_Controller_Action
 				}
 			}
 
-			$notificationSent = $this->sendInquiryNotification($allFormValues);
+			$storedInquiry = $this->storedInquiry((int)$stored['id']);
+			$notificationSent = $this->sendInquiryNotification($allFormValues, $storedInquiry);
 			if ($quoteId && !empty($pdfInfo['path'])) {
-				if (!$this->sendOfferNotification($allFormValues, (string)$pdfInfo['path'])) {
+				if (!$this->sendOfferNotification($allFormValues, (string)$pdfInfo['path'], $storedInquiry)) {
 					$notificationSent = false;
 				}
 			}
@@ -748,7 +749,20 @@ class Shops_InquiryController extends Shops_Controller_Action
 		return true;
 	}
 
-	protected function sendInquiryNotification(array $data): bool
+	// The persisted inquiry, so notifications describe exactly what was stored and validated.
+	protected function storedInquiry(int $id): ?array
+	{
+		try {
+			$row = (new Shops_Model_DbTable_Inquirydata())->getById($id);
+			$data = $row ? json_decode((string)$row['data'], true) : null;
+			return is_array($data) ? ['config' => Shops_Model_FormConfig::decode((string)$this->formRow['fields']), 'data' => $data, 'row' => $row] : null;
+		} catch (Throwable $e) {
+			error_log('Stored shop inquiry summary unavailable: ' . $e->getMessage());
+			return null;
+		}
+	}
+
+	protected function sendInquiryNotification(array $data, ?array $inquiry = null): bool
 	{
 		$this->getRequest()->setPost(array_merge($data, [
 			'subject' => 'Anfrageformular',
@@ -757,7 +771,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 
 		try {
 			$result = Zend_Controller_Action_HelperBroker::getStaticHelper('Email')
-				->sendEmail('shops', 'inquiry');
+				->sendEmail('shops', 'inquiry', false, null, 0, $inquiry);
 			if(($result['internalAccepted'] ?? null) === false) error_log('Stored shop inquiry internal notification was not accepted by SMTP');
 
 			return !empty($result['customerAccepted']);
@@ -768,7 +782,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 		}
 	}
 
-	protected function sendOfferNotification(array $data, string $pdfPath): bool
+	protected function sendOfferNotification(array $data, string $pdfPath, ?array $inquiry = null): bool
 	{
 		$this->getRequest()->setPost(array_merge($data, [
 			'__attach_paths' => [$pdfPath],
@@ -776,7 +790,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 
 		try {
 			$result = Zend_Controller_Action_HelperBroker::getStaticHelper('Email')
-				->sendEmail('shops', 'offer');
+				->sendEmail('shops', 'offer', false, null, 0, $inquiry);
 			if(($result['internalAccepted'] ?? null) === false) error_log('Stored shop inquiry offer internal notification was not accepted by SMTP');
 
 			return !empty($result['customerAccepted']);

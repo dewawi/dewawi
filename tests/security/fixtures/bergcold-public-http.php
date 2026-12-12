@@ -60,8 +60,14 @@ class BergcoldPublicationHttpController extends Shops_InquiryController
 {
 	protected function initSiteLayout(): void {}
 	protected function renderSiteError(int $status): void { $this->getResponse()->setHttpResponseCode($status)->setBody('Unavailable form'); }
-	protected function sendInquiryNotification(array $data): bool { return false; }
-	protected function sendOfferNotification(array $data, string $pdfPath): bool { throw new RuntimeException('Real emails forbidden in HTTP test'); }
+	// Records what the notification would contain instead of sending email.
+	protected function sendInquiryNotification(array $data, ?array $inquiry = null): bool
+	{
+		$summary = $inquiry === null ? null : (new Shops_Service_InquirySummary('de_DE'))->build($inquiry['config'], $inquiry['data'], $inquiry['row']);
+		file_put_contents(dirname(getenv('DEWAWI_TECHNICAL_TEST_SOCKET')).'/inquiry-notifications.jsonl', json_encode($summary === null ? null : ['subject' => $summary['subject'], 'name' => $summary['name'], 'id' => (int)$inquiry['row']['id'], 'html' => Shops_Service_InquirySummary::html($summary)], JSON_UNESCAPED_UNICODE)."\n", FILE_APPEND | LOCK_EX);
+		return false;
+	}
+	protected function sendOfferNotification(array $data, string $pdfPath, ?array $inquiry = null): bool { throw new RuntimeException('Real emails forbidden in HTTP test'); }
 }
 
 $request = new Zend_Controller_Request_Http();

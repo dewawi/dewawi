@@ -23,10 +23,13 @@ class Contacts_Service_InquiryView
 		$data = json_decode((string)($row['data'] ?? ''), true);
 		$data = is_array($data) ? $data : [];
 		$definitions = $this->getDefinitions((string)($row['form_fields'] ?? ''));
+		$config = json_decode((string)($row['form_fields'] ?? ''), true);
+		$config = is_array($config) ? $config : [];
+		$selectionField = Items_Service_SelectionMethods::cooling($config['_settings']['selection']['method'] ?? '') ? ($config['_settings']['selection']['item_field'] ?? null) : null;
 		$fields = [];
 
 		foreach ($data as $name => $value) {
-			if (in_array($name, ['origin', 'source_path', '_quote', '_shipping', '_order', '_positions'], true)) continue;
+			if (in_array($name, ['origin', 'source_path', '_quote', '_shipping', '_order', '_positions'], true) || $name === $selectionField) continue;
 
 			if($name === '_selection') {
 				$fields[] = ['name' => 'selection_review', 'label' => 'CONTACT_SELECTION_REVIEW', 'value' => !empty($value['eligible']) ? 'CONTACT_SELECTION_ALLOWED' : 'CONTACT_SELECTION_MANUAL', 'value_args' => [implode(', ', (array)($value['reasons'] ?? []))], 'translate_value' => true];
@@ -45,6 +48,10 @@ class Contacts_Service_InquiryView
 
 		$row['data'] = $data;
 		$row['fields'] = $fields;
+		$translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+		$locale = $translator instanceof DEEC_Translate ? $translator->getLocale() : 'de_DE';
+		$summary = (new Shops_Service_InquirySummary($locale))->build($config, $data, $row, true);
+		$row['selection'] = ['sections' => array_values(array_filter($summary['sections'], static fn($section) => in_array($section['key'], ['selected', 'technical'], true))), 'notes' => $summary['notes'], 'machine' => $summary['machine']];
 		$row['origin'] = (string)($data['origin'] ?? ((int)($row['formid'] ?? 0) > 0 ? 'technical_inquiry' : 'contact'));
 		$row['source_path'] = (string)($data['source_path'] ?? '');
 		$row['inquiry_type'] = (int)($row['formid'] ?? 0) > 0
