@@ -31,7 +31,9 @@ if (isset($_POST['database'])) {
 			);
 
 			$tables = installerTableCount($connection);
+			$supported = installerPlatformSupported($connection);
 			$connection->close();
+			if (!$supported) throw new DomainException('unsupported_platform');
 			if ($tables > 0) throw new LengthException('not_empty');
 
 			// Save valid connection details
@@ -44,6 +46,8 @@ if (isset($_POST['database'])) {
 
 		} catch (LengthException $e) {
 			$error = installerTranslate('INSTALL_DATABASE_NOT_EMPTY');
+		} catch (DomainException $e) {
+			$error = installerTranslate('INSTALL_DATABASE_PLATFORM');
 		} catch (mysqli_sql_exception $e) {
 			error_log('DEWAWI installer: ' . (string)$e);
 

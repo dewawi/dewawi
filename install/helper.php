@@ -111,6 +111,14 @@ function installerTableCount(mysqli $connection): int
     return (int)$connection->query('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()')->fetch_row()[0];
 }
 
+// The release reference requires MariaDB with the general_ci default collations for utf8mb3/utf8mb4.
+// Other defaults (MariaDB 11.8 uca1400_ai_ci, MySQL 8 utf8mb4_0900_ai_ci) would create a different schema.
+function installerPlatformSupported(mysqli $connection): bool
+{
+    $row = $connection->query("SELECT VERSION(), COLLATION(CONVERT('' USING utf8mb3)), COLLATION(CONVERT('' USING utf8mb4))")->fetch_row();
+    return stripos($row[0], 'MariaDB') !== false && in_array(strtolower($row[1]), ['utf8_general_ci', 'utf8mb3_general_ci'], true) && strtolower($row[2]) === 'utf8mb4_general_ci';
+}
+
 // Registers the verified release snapshot in the M1 history right after a successful fresh import.
 // Returns the snapshot ID, or null for development sources without a frozen release reference.
 function installerRegisterSnapshot(string $host, string $username, string $password, string $database): ?string

@@ -126,6 +126,18 @@ $db->query('CREATE TABLE install_not_empty.existing (id INT)');
 })();
 check(!$next && count($errors) === 1 && str_contains($errors[0], 'already contains tables') && $db->query("SHOW TABLES FROM install_not_empty")->num_rows === 1, 'Installer imported into a non-empty database');
 
+// Servers whose default collations would create a different schema are rejected before any import.
+check(installerPlatformSupported($db), 'The isolated test server is not accepted as a supported platform');
+$platform = static fn(array $row) => installerPlatformSupported(new class($row) extends mysqli {
+    public function __construct(private array $row) {}
+    #[\ReturnTypeWillChange]
+    public function query(string $query, int $mode = MYSQLI_STORE_RESULT) { return new class($this->row) { public function __construct(private array $row) {} public function fetch_row(): array { return $this->row; } }; }
+});
+check($platform(['10.5.27-MariaDB', 'utf8_general_ci', 'utf8mb4_general_ci']) && $platform(['11.4.5-MariaDB-log', 'utf8mb3_general_ci', 'utf8mb4_general_ci']), 'Supported MariaDB defaults rejected');
+foreach ([['11.8.2-MariaDB', 'utf8mb3_uca1400_ai_ci', 'utf8mb4_uca1400_ai_ci'], ['11.4.5-MariaDB', 'utf8mb3_general_ci', 'utf8mb4_unicode_ci'], ['8.0.40', 'utf8mb3_general_ci', 'utf8mb4_0900_ai_ci'], ['5.7.44', 'utf8_general_ci', 'utf8mb4_general_ci']] as $row) {
+    check(!$platform($row), 'Unsupported platform accepted: ' . implode(' ', $row));
+}
+
 // Verification stops before any history write on schema, data or history deviations.
 $freshCopy = static function (string $name) use ($root): void {
     global $db, $work;

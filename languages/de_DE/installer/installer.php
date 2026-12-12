@@ -66,6 +66,7 @@
 	'INSTALL_ACCESS_DENIED' => 'Datenbankzugriff verweigert. Bitte prüfen Sie die Benutzerrechte.',
 	'INSTALL_BAD_CREDENTIALS' => 'Datenbank-Benutzername oder Passwort ungültig.',
 	'INSTALL_MISSING_DATABASE' => 'Die angegebene Datenbank existiert nicht.',
+	'INSTALL_DATABASE_PLATFORM' => 'Dieser Datenbankserver wird nicht unterstützt: Er würde die Tabellen mit einer anderen Standard-Sortierung (Kollation) anlegen, als DEWAWI benötigt. Verwenden Sie MariaDB 10.5, 10.6, 10.11 oder 11.4 mit den Standard-Zeichensatzeinstellungen oder wenden Sie sich an Ihren Hoster. Es wurde nichts importiert.',
 	'INSTALL_DATABASE_NOT_EMPTY' => 'Die gewählte Datenbank enthält bereits Tabellen. Eine Neuinstallation benötigt eine leere Datenbank. Bestehende Installationen werden nicht neu installiert, sondern unter Administration → System → Updates aktualisiert. Nach einem abgebrochenen Import leeren Sie die Datenbank oder wählen eine neue.',
 	'INSTALL_SNAPSHOT_FAILED' => 'Die Datenbank wurde importiert, entspricht aber nicht dem geprüften Installationsstand dieser Version. Die Installation wurde deshalb nicht abgeschlossen. Prüfen Sie, ob das vollständige Installationspaket unverändert hochgeladen wurde, leeren Sie die Datenbank und starten Sie den Import erneut.',
 	'INSTALL_SERVER_UNREACHABLE' => 'Datenbankserver nicht erreichbar. Bitte prüfen Sie Hostname und Serverstatus.',

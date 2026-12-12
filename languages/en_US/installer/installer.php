@@ -66,6 +66,7 @@
 	'INSTALL_ACCESS_DENIED' => 'Database access denied. Please check the user permissions.',
 	'INSTALL_BAD_CREDENTIALS' => 'Invalid database username or password.',
 	'INSTALL_MISSING_DATABASE' => 'The specified database does not exist.',
+	'INSTALL_DATABASE_PLATFORM' => 'This database server is not supported: it would create the tables with a different default collation than DEWAWI requires. Use MariaDB 10.5, 10.6, 10.11 or 11.4 with the default character set settings, or contact your hosting provider. Nothing has been imported.',
 	'INSTALL_DATABASE_NOT_EMPTY' => 'The selected database already contains tables. A new installation requires an empty database. Existing installations are not reinstalled but updated under Administration → System → Updates. After an interrupted import, empty the database or choose a new one.',
 	'INSTALL_SNAPSHOT_FAILED' => 'The database was imported but does not match the verified installation state of this version, so the installation was not completed. Check that the complete installation package was uploaded unchanged, empty the database and start the import again.',
 	'INSTALL_SERVER_UNREACHABLE' => 'Database server not reachable. Please check the hostname and server status.',

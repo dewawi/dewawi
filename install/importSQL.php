@@ -31,7 +31,9 @@ try {
     $con->set_charset('utf8mb4');
 
     // Never import over existing tables: updates use Administration → System → Updates.
-    if (installerTableCount($con) > 0) {
+    if (!installerPlatformSupported($con)) {
+        $errors[] = installerTranslate('INSTALL_DATABASE_PLATFORM');
+    } elseif (installerTableCount($con) > 0) {
         $errors[] = installerTranslate('INSTALL_DATABASE_NOT_EMPTY');
     }
 
