@@ -4,7 +4,12 @@
 	// php version
 	$currentPhpVersion = phpversion();
 	$phpVersionOk = version_compare($currentPhpVersion, $requirements['phpVersion']) >= 0;
-	if (!$phpVersionOk) $goToNextStep = false;
+	$is64Bit = PHP_INT_SIZE === 8;
+	if (!$phpVersionOk || !$is64Bit) $goToNextStep = false;
+
+	// runtime libraries (missing in source checkouts without the release package's vendor/)
+	$librariesOk = is_file(dirname(__DIR__) . '/' . $requirements['libraries']);
+	if (!$librariesOk) $goToNextStep = false;
 	
 	// extensions
 	$loadedExtensions = get_loaded_extensions();

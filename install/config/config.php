@@ -12,8 +12,11 @@
 
 	// SERVER REQUIREMENTS
 	$requirements = array();
-	$requirements["phpVersion"] = "5.3";
-	$requirements["extensions"] = array("gd", "mbstring", "mysqli", "openssl", "pcre", "iconv", "intl", "zip",  "xml");
+	// PHP 8.2 on 64-bit and the extensions required by the application and composer.lock.
+	$requirements["phpVersion"] = "8.2";
+	$requirements["extensions"] = array("ctype", "curl", "dom", "fileinfo", "filter", "gd", "hash", "iconv", "intl", "json", "libxml", "mbstring", "mysqli", "openssl", "pcre", "pdo_mysql", "simplexml", "xml", "xmlreader", "xmlwriter", "zip", "zlib");
+	// Runtime libraries shipped in the release package (vendor/, built with Composer).
+	$requirements["libraries"] = "vendor/autoload.php";
 
 	// FILE PERMISSIONS
 	// r = readable, w = writable, x = executable

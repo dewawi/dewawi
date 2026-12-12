@@ -25,8 +25,17 @@
 			<td><?php echo $currentPhpVersion; ?></td>
 			<td><?php if ($phpVersionOk) { ?> <img src="img/icons/accept.png"> OK <?php } else { ?> <img src="img/icons/cancel.png"> <?= installerText('INSTALL_PHP_OLD'); ?><?php } ?></td>
 		</tr>
+		<tr>
+			<td><?= installerText('INSTALL_PHP_64BIT'); ?></td>
+			<td><?php echo PHP_INT_SIZE * 8; ?>-bit</td>
+			<td><?php if ($is64Bit) { ?> <img src="img/icons/accept.png"> OK <?php } else { ?> <img src="img/icons/cancel.png"> <?= installerText('INSTALL_PHP_64BIT_MISSING'); ?><?php } ?></td>
+		</tr>
 	</tbody>
 </table>
+<hr>
+
+<h4><?= installerText('INSTALL_LIBRARIES'); ?></h4>
+<p><?php if ($librariesOk) { ?><img src="img/icons/accept.png"> OK<?php } else { ?><img src="img/icons/cancel.png"> <?= installerText('INSTALL_LIBRARIES_MISSING', [$libraries]); ?><?php } ?></p>
 <hr>
 
 <h4><?= installerText('INSTALL_PHP_EXTENSIONS'); ?></h4>
