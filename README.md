@@ -10,8 +10,8 @@ It is free software; you can redistribute it and/or modify it under the terms of
 
 ## Requirements
 
-  * The current development dependencies require PHP 8.2 or greater on a 64-bit platform. Phase 1 verification uses PHP 8.2.36 and 8.3.6 for CLI and isolated HTTP workflows; Apache checks use PHP 8.3. Other PHP minor versions require separate compatibility verification.
-  * Both MySQLi and PDO MySQL are used. Database regressions are verified with isolated MariaDB 10.11; the former MySQL 4.1 requirement is not a supported compatibility claim.
+  * PHP 8.2 or greater on a 64-bit platform (required by the bundled dependencies). Release 1.1.9 was verified with PHP 8.3.6 (CLI, Apache with mod_php); PHP 8.2 and 8.4+ were not verified for this release.
+  * Database: MariaDB 10.5, 10.6, 10.11 or 11.4 with the default character set collations (`utf8mb3_general_ci`/`utf8mb4_general_ci`); release 1.1.9 was verified on exactly these series (10.5.27, 10.6.21, 10.11.14, 11.4.5). MariaDB 11.8 and later use `uca1400_ai_ci` as default collation and are not supported, nor is MySQL; the installer rejects such servers before importing anything. Both MySQLi and PDO MySQL are used.
   * Required PHP extensions: ctype, curl, dom, fileinfo, filter, gd, hash, iconv, intl, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, simplexml, xml, xmlreader, xmlwriter, zip and zlib. The browser installer checks PHP version, 64-bit, these extensions and the bundled runtime libraries before it continues.
   * Release packages contain all runtime libraries in `vendor/`; installation needs neither Composer nor SSH. A new installation requires an empty database. Source checkouts install the locked dependencies with `composer install --no-dev --prefer-dist --no-scripts` (check the target PHP SAPI with `composer check-platform-reqs`).
   * DEWAWI is OS / server independent

@@ -43,6 +43,8 @@ abgleichen. Build, Installation, Upgrade, Prüfergebnisse und Grenzen:
   Release-Momentaufnahme; die Update-Übersicht zeigt sie als „In der Installation enthalten“.
 - Der Installer prüft PHP 8.2, 64-Bit, alle benötigten Erweiterungen und die mitgelieferten
   Laufzeitbibliotheken mit verständlichen Hinweisen und verlangt eine leere Datenbank.
+- Der Installer lehnt Datenbankserver mit abweichender Standardkollation (MariaDB 11.8+,
+  MySQL) bereits vor dem Import ab, statt erst nach dem Import an der Schemaprüfung zu scheitern.
 - Reproduzierbares Installationspaket einschließlich `vendor/` (`tools/release/build-package.py`).
 
 ### Fehlerbehebungen
@@ -72,6 +74,9 @@ abgleichen. Build, Installation, Upgrade, Prüfergebnisse und Grenzen:
 - Neuinstallationen erhalten die Historie `baseline/1.1.8`, `snapshot/1.1.9` und 001–007 mit
   `statement_number = 0` (enthalten, nicht ausgeführt). Referenz:
   `tools/migrations/snapshots/1.1.9.json`.
+- Optionales konsolidiertes Update `update-1.1.8-1.1.9.sql`, erzeugt über den M1-Bundle-Weg.
+  Es gilt nur zusammen mit dem Migrationskatalog über `tools/migrate.php --bundle=…` und darf
+  nicht direkt in die Datenbank importiert werden.
 
 ### Upgrade-Hinweise
 
@@ -87,9 +92,13 @@ abgleichen. Build, Installation, Upgrade, Prüfergebnisse und Grenzen:
 ### Bekannte Einschränkungen
 
 - Kein Upgrade 1.1.8 → 1.1.9 ausschließlich über den Browser; siehe oben.
-- Geprüft mit PHP 8.3.6 und MariaDB 10.11.14; PHP 8.2, MariaDB 10.5 und MySQL sind nicht
-  gesondert verifiziert. Die Snapshot-Prüfung der Neuinstallation ist für MariaDB 10.11
-  erzeugt; andere Server brechen die Installation sicher ab.
+- Unterstützte Datenbanken: MariaDB 10.5, 10.6, 10.11 und 11.4 mit Standardkollationen;
+  Neuinstallation und Upgrade von 1.1.8 wurden auf 10.5.27, 10.6.21, 10.11.14 und 11.4.5
+  geprüft. MariaDB 11.8+ (Standardkollation `uca1400_ai_ci`) und MySQL werden nicht
+  unterstützt. Bestehende 1.1.8-Installationen, deren Tabellen mit einer abweichenden
+  Kollation angelegt wurden, besteht die Basisprüfung nicht; das Update bricht sicher ab und
+  erfordert einen gesonderten Abgleich.
+- PHP: Mindestversion 8.2 (64-Bit); für dieses Release nur mit PHP 8.3.6 geprüft.
 - Posteingang E1A: kein IMAP, Einlesen nur lokal; quoted-printable/7bit/8bit-Anhänge und
   nicht strikt gültiges Base64 werden nicht ausgeliefert.
 - Reale technische Freigaben der Produktauslegung erfordern belegte Herstellerdaten und

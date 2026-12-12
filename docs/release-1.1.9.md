@@ -1,8 +1,23 @@
-# DEWAWI 1.1.9 – release preparation
+# DEWAWI 1.1.9 – release notes
 
-Status: prepared locally, **not published**. The application version label stays
-`1.1.8` until the version change is separately approved; no tag, push or deployment
-is part of this preparation. Changes: [CHANGELOG](../CHANGELOG.md) „Unreleased“.
+Status: version label `1.1.9`, release planned for 2026-12-12 (confirm the actual date
+before publishing). Changes: [CHANGELOG](../CHANGELOG.md).
+
+## System requirements
+
+- PHP 8.2 or greater, 64-bit, with ctype, curl, dom, fileinfo, filter, gd, hash, iconv,
+  intl, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, simplexml, xml,
+  xmlreader, xmlwriter, zip and zlib. Verified for this release: PHP 8.3.6 only.
+- MariaDB 10.5, 10.6, 10.11 or 11.4 with the default character set collations
+  (`utf8mb3_general_ci`, `utf8mb4_general_ci`). Fresh installation and the upgrade from
+  1.1.8 were verified on MariaDB 10.5.27, 10.6.21, 10.11.14 and 11.4.5.
+- Not supported: MariaDB 11.8 and later (default collation `uca1400_ai_ci`), MySQL, and
+  servers configured with other default collations (`character_set_collations`). With
+  these defaults, the tables would get a different collation, which changes how text is
+  compared and sorted. The installer detects this in the database step and rejects the
+  server before anything is imported.
+- Upgrading from 1.1.8 requires a PHP **CLI** run on the server (SSH or the host's
+  command/cron facility); see below.
 
 ## Scope
 
@@ -20,6 +35,9 @@ Requirements on the build machine only: Git, PHP 8.2+ CLI, Composer 2, Python 3.
 python3 tools/release/build-package.py <commit> /path/to/output
 ```
 
+For publication the ZIP is named `dewawi-1.1.9.zip`; generate its checksum file with
+`sha256sum dewawi-1.1.9.zip > dewawi-1.1.9.zip.sha256`.
+
 The script exports exactly the tracked files of `<commit>` (`git archive`, never the
 working tree), verifies that a snapshot reference matches `structure.sql`/`data.sql`,
 runs `composer install --no-dev --prefer-dist --no-scripts --no-plugins
@@ -36,17 +54,17 @@ catalog and snapshot reference, runtime tools, docs, `LICENSE.txt`, `CHANGELOG.m
 
 Publish the ZIP together with its SHA-256 file; verify with `sha256sum -c`.
 
-Before the final build: approve the version change (`configs/version.php` and other
-current version references), regenerate the unreleased snapshot reference only if
-`structure.sql`/`data.sql` change, commit, then build from that commit.
+Always build from the final, committed release commit. The snapshot reference is
+regenerated only when `structure.sql`/`data.sql` change, never for a released version.
 
 ## New installation
 
 1. Upload and extract the complete package; no Composer or SSH is needed.
-2. Create an **empty** MariaDB database and a user with full rights on it.
+2. Create an **empty** database on a supported MariaDB server and a user with full rights on it.
 3. Open `/install/`. The installer checks PHP ≥ 8.2 (64-bit), the required extensions
-   and `vendor/autoload.php`, then file permissions, the database connection (rejects
-   non-empty databases) and imports `structure.sql` + `data.sql`.
+   and `vendor/autoload.php`, then file permissions and the database connection. It
+   rejects non-empty databases and unsupported servers (see system requirements) before
+   it imports `structure.sql` + `data.sql`.
 4. It registers `baseline/1.1.8`, `snapshot/1.1.9` and 001–007 as „included in
    installation“ after verifying schema and initial data exactly against
    `tools/migrations/snapshots/1.1.9.json`. On any deviation it stops and reports an
@@ -72,11 +90,22 @@ current version references), regenerate the unreleased snapshot reference only i
 
 Versions before 1.1.8 first follow the published historical upgrade files up to 1.1.8.
 
-A consolidated `update-1.1.8-1.1.9.sql` can be generated deterministically with
-`php tools/migrate.php --command=bundle --transition=1.1.8-1.1.9 --output=…`; it is only
-valid together with the catalog and executed by the CLI, never imported directly.
+The optional consolidated `update-1.1.8-1.1.9.sql` (published with its checksum) is
+generated with `php tools/migrate.php --command=bundle --transition=1.1.8-1.1.9 --output=…`.
+It is only valid together with the unchanged migration catalog of the package and is
+used exclusively through the M1 CLI, never imported directly into the database:
+`php tools/migrate.php --config=… --environment=… --command=plan|apply --bundle=update-1.1.8-1.1.9.sql`.
+A bundle that differs from the catalog by a single byte is rejected before any execution.
 
 ## Verification (2026-12-12, PHP 8.3.6, MariaDB 10.11.14, Apache 2.4 + mod_php 8.3, Chromium)
+
+Database compatibility (isolated servers, official MariaDB binaries, synthetic data): fresh
+installation with snapshot registration and no pending migrations, verification of the
+frozen 1.1.8 baseline, upgrade 001–007 identical to the fresh installation, and a repeated
+apply without effect passed on MariaDB 10.5.27, 10.6.21, 10.11.14 and 11.4.5. On MariaDB 11.8.2
+all 1,131 deviations are collation differences (`general_ci` → `uca1400_ai_ci`). The
+same applies to 11.4.5 configured with a uca1400 `character_set_collations`. The installer
+rejects both servers in the database step without importing.
 
 See the final release report for the exact commit, package name and checksum.
 
@@ -101,9 +130,11 @@ See the final release report for the exact commit, package name and checksum.
 ## Known limitations
 
 - No browser-only upgrade path for 1.1.8 → 1.1.9 (see above).
-- Verified only with PHP 8.3.6 and MariaDB 10.11.14; PHP 8.2, MariaDB 10.5 and MySQL are
-  not verified for this release. The fresh-install snapshot check is exact for MariaDB
-  10.11; other servers stop the installation safely.
+- MariaDB 11.8+ and MySQL are not supported (see system requirements). Existing 1.1.8
+  installations whose tables were created with a different collation fail the baseline
+  verification. The update stops safely before any change; such installations need a
+  separate, manual reconciliation.
+- PHP 8.2 is the enforced minimum but only PHP 8.3.6 was verified for this release.
 - The legacy installer layout is not responsive on small screens.
 - Inbox E1A: no IMAP; non-base64 or non-strict base64 attachments are listed but not
   downloadable (409); local import tool only.
@@ -119,7 +150,7 @@ See the final release report for the exact commit, package name and checksum.
     33 audit findings that predate this release preparation. One more finding is the
     metadata text in `tools/release/snapshot-reference.php`, which is not user-facing.
 
-## Draft GitHub release description
+## GitHub release description
 
 > **DEWAWI 1.1.9**
 >
@@ -130,24 +161,31 @@ See the final release report for the exact commit, package name and checksum.
 > - Shop: configurable shipping costs with tax allocation, payment methods including a
 >   guarded invoice purchase, go-live checks, and checkout orders with immutable shipping
 >   and tax snapshots that transfer to ERP sales order drafts.
-> - Product selection: generic selection configurations and technical revisions stored in
->   the database, compressor sizing with manufacturer operating limits, model comparison
->   and public recommendations with a manual inquiry fallback; verified under concurrent use.
+> - Product selection: selection configurations and technical revisions stored in the
+>   database, compressor sizing with manufacturer operating limits, model comparison and
+>   public recommendations with a manual inquiry fallback.
 > - Data: versioned technical data from article files, atomic Excel product imports with
 >   preview, automatic contact geocoding and durable email marketing suppression.
-> - Internal tag management, native PDF rendering (tc-lib-pdf), jQuery 4 and updated
->   Zend Framework 1 Future and PHPMailer.
-> - Security: session-bound CSRF tokens, POST-only changes, unified transactional deletion
->   checks with tenant and reference validation.
-> - Email inbox foundation for locally imported messages (no IMAP yet).
+> - Internal tag management, native PDF rendering (tc-lib-pdf), jQuery 4, updated Zend
+>   Framework 1 Future and PHPMailer.
+> - Security: session-bound CSRF tokens, POST-only changes, transactional deletion checks
+>   with tenant validation, and verified-only mail attachment downloads.
+> - Email: an inbox *foundation* for locally imported messages. It is not yet a full
+>   email client; IMAP retrieval is not included.
 >
-> **Installation and updates**
-> The release package includes all runtime libraries; installation needs neither Composer
-> nor SSH. The installer checks PHP 8.2+ (64-bit), required extensions and bundled
-> libraries, and records the included database changes. Existing 1.1.8 installations
-> update under Administration → System → Updates with one approval for migrations
-> 001–007; because they contain foreign keys, indexes and data transfers, the approved
-> update runs as a PHP CLI command (SSH or the host's command scheduler). Back up first.
+> **Requirements**
+> PHP 8.2+ (64-bit) with the usual extensions (verified with PHP 8.3). MariaDB 10.5, 10.6,
+> 10.11 or 11.4 with default collations (all verified). MariaDB 11.8+ and MySQL are not
+> supported; the installer rejects them before importing anything.
 >
-> **Verified with** PHP 8.3 and MariaDB 10.11. Verify the download with the published
-> SHA-256 checksum.
+> **Installation and upgrade**
+> `dewawi-1.1.9.zip` contains all runtime libraries; a new installation needs neither
+> Composer nor SSH. Existing 1.1.8 installations are updated under Administration → System
+> → Updates with one approval for migrations 001–007. Because these contain foreign keys,
+> indexes and data transfers, the approved update **must be run as a PHP CLI command** (SSH
+> or the host's command scheduler). Create a backup first. The optional
+> `update-1.1.8-1.1.9.sql` bundle is only for the `tools/migrate.php` CLI and must not be
+> imported directly.
+>
+> Verify the downloads with the published SHA-256 files. Details:
+> `docs/release-1.1.9.md` and `CHANGELOG.md`.
