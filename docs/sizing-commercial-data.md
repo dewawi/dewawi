@@ -54,3 +54,38 @@ sku;price;currency;tax
 ```
 
 Ein leerer Preis ist kein Nullpreis: Die Maschine bleibt „Preis auf Anfrage“, und ihr Angebot ist bis zur Preispflege gesperrt. Ein bewusst kostenloser Artikel ist bei Maschinen nicht vorgesehen.
+
+## Ausstattungsoptionen
+
+### Vorhandene Struktur
+
+Optionen sind je Maschine als Optionsgruppen (`itemoptset`, z. B. „Hydraulik“, „Schallschutz“, „Ventilatoren“, „Kommunikation“, „Frostschutz“) und Optionen (`itemopt`: Artikelnummer, Bezeichnung, Beschreibung, Preis) gepflegt. Diese Struktur gilt für alle Dokumente. Der Preis einer Option legt ihren Zustand fest:
+
+| `itemopt.price` | Zustand | Angebot (PDF) | Positionsbearbeitung |
+| --- | --- | --- | --- |
+| leer oder 0 | im Lieferumfang enthalten | „Eigenschaften und bereits inkludierte Ausstattung“ | „bereits enthalten“, nicht hinzufügbar |
+| > 0 | optional, bepreist | „Optionale Ausstattung“ mit Preis | Preis, hinzufügbar |
+| -1 | optional, Preis auf Anfrage bzw. noch auszulegen | „auf Anfrage“ | „auf Anfrage“, hinzufügbar mit Preis 0, der vor dem Abschluss gepflegt werden muss |
+| -2 | nicht verfügbar / nicht kompatibel | „nicht verfügbar“ | „nicht verfügbar“, nicht hinzufügbar |
+| als Unterposition übernommen | vom Kunden gewünscht | erscheint als Position mit Preis in Summen und Steuer; die gleiche Option verschwindet aus der optionalen Liste | „Als Position übernommen“ |
+
+- Nicht übernommene Optionen sind keine Dokumentpositionen. Sie gehen nicht in Zwischensumme, Steuer, Gesamtsumme oder Auftragsübernahme ein; der PDF-Renderer listet sie nur getrennt unter der Hauptposition (`tests/documents/position-sets-pdf.php` prüft Summen, Reihenfolge, Ausschluss übernommener Optionen und die Zustände).
+- Eine gewünschte Option wird in der Positionsbearbeitung über „Option hinzufügen“ als Unterposition der Maschine übernommen. Damit gelten Preisregeln, Steuer, Summen, PDF und Auftragsübernahme wie für jede andere Position. Bereits erzeugte Dokumente werden nicht neu berechnet.
+- Eine übernommene Option „auf Anfrage“ erhält Preis 0 statt des internen Kennwerts -1. Die Abschlussprüfung meldet sie wie einen fehlenden Artikelpreis; bei einem Angebot aus einer Auslegung blockiert sie den Abschluss, bis ein Preis eingetragen ist. Eine nicht verfügbare Option (-2) kann nicht übernommen werden.
+- Die Darstellung im Angebot ist über die vorhandene Einstellung „Optionen anzeigen“ (`pdfshowoptions`) steuerbar; für Angebote ist sie standardmäßig aktiv.
+- Die interne Auslegungsansicht zeigt beim gewählten Modell, ob für den Artikel Optionen gepflegt sind. Fehlt die Zuordnung, wird das intern als Hinweis angezeigt, nicht öffentlich.
+
+### Noch nicht abgebildete Zustände
+
+„Erforderlich“ (Pflichtoption, die abhängig von den Betriebsbedingungen in die Maschine aufgenommen werden muss, z. B. Frostschutz bei Glykolbetrieb) und Kompatibilitätsregeln zwischen Optionen (z. B. Einzel- oder Doppelpumpe) haben keine Datenstruktur. Bis dahin entscheiden Mitarbeiter darüber bei der Angebotsprüfung. Eine spätere Umsetzung braucht je Option eine geprüfte Bedingung (Medium, Temperaturbereich, Förderhöhe) und eine Ausschlussgruppe. Sie darf nur mit Herstellerangaben gepflegt werden und gehört zur Auslegungsmethode, nicht in die allgemeine Optionsliste.
+
+### Optionen für viele Maschinen pflegen
+
+Die vorhandenen Importwege für Optionen sind:
+
+- **Excel-Import mit Vorschau** (Arbeitsblatt für Optionen zusammen mit oder ohne Artikelblatt). Die Vorschau zeigt neue, aktualisierte und entfernte Optionen und Optionsgruppen. Erst danach wird bestätigt.
+- **CSV-Import für Optionen:** Pflichtspalten `parentsku` (Artikelnummer der Maschine) und `title`. Optional sind `set` (Gruppenname), `sku`, `description`, `price` (Zustände wie oben), `currency`, `uom`, `taxrate`, `manufacturerid` und `manufacturersku`.
+- **Identität:** Maschine über `parentsku`, Option innerhalb der Maschine über Gruppe und `sku` (ohne `sku` über Gruppe und Titel).
+- **Ersetzen je Maschine:** Für jede Maschine in der Datei gilt deren Optionsliste vollständig. Nicht mehr enthaltene Optionen dieser Maschine werden entfernt, andere Maschinen bleiben unverändert.
+- **Gemeinsame Optionen einer Baureihe:** Die gleiche Optionszeile wird je Maschine der Reihe wiederholt. Platzhalter `#sku#` und `#<Attributtitel>#` sind im Import möglich. Ein künstlicher Zubehörartikel ist nicht nötig.
+- **Preise:** Optionen ohne bekannten Preis werden mit `-1` (auf Anfrage) importiert, nicht mit 0, weil 0 „im Lieferumfang enthalten“ bedeutet.

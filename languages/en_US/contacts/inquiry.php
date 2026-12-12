@@ -289,4 +289,6 @@
 	'CONTACT_INQUIRIES_MAIL_BLOCKED' => 'Not sent (blocked)',
 	'CONTACT_INQUIRIES_MAIL_PENDING' => 'Sending not completed',
 	'CONTACT_INQUIRIES_MAIL_FAILED' => 'Rejected by the mail server or sending error',
+	'CONTACT_INQUIRIES_OPTIONS' => 'Equipment options on the item: %s included, %s optional with price, %s on request, %s not available. Add requested options to the quote as sub-positions.',
+	'CONTACT_INQUIRIES_OPTIONS_NONE' => 'No equipment options are maintained for this model. Add included and optional equipment (e.g. pump, buffer tank, noise reduction) to the item so that it appears in the quote.',
 ];

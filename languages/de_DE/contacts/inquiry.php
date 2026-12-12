@@ -289,4 +289,6 @@
 	'CONTACT_INQUIRIES_MAIL_BLOCKED' => 'Nicht versendet (gesperrt)',
 	'CONTACT_INQUIRIES_MAIL_PENDING' => 'Versand nicht abgeschlossen',
 	'CONTACT_INQUIRIES_MAIL_FAILED' => 'Vom Mailserver abgelehnt oder Versandfehler',
+	'CONTACT_INQUIRIES_OPTIONS' => 'Ausstattungsoptionen im Artikel: %s enthalten, %s optional mit Preis, %s auf Anfrage, %s nicht verfügbar. Gewünschte Optionen im Angebot als Unterposition übernehmen.',
+	'CONTACT_INQUIRIES_OPTIONS_NONE' => 'Für dieses Modell sind keine Ausstattungsoptionen gepflegt. Enthaltene und optionale Ausstattung (z. B. Pumpe, Pufferspeicher, Schallschutz) im Artikel ergänzen, damit sie im Angebot erscheint.',
 ];

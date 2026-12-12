@@ -247,11 +247,11 @@ $parentLocked = in_array($parentState, ['105', '106'], true);
 												<div class="dw-option-row__description"><?php echo $this->escape($option->description); ?></div>
 											</div>
 
-											<div class="dw-option-row__price">
-												<?php echo $this->escape($option->price); ?>
+											<div class="dw-option-row__price" data-option-state="<?php echo $this->escape($option->state); ?>">
+												<?php echo $this->escape($option->priceLabel); ?>
 											</div>
 
-											<?php if (!$parentLocked) : ?>
+											<?php if (!$parentLocked && $option->canAdd) : ?>
 												<div class="dw-option-row__action">
 													<?php
 													echo $this->toolbarPositions->renderElementWithAttribs(

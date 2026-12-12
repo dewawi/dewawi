@@ -68,14 +68,19 @@ class DEEC_Document_FinalizeValidator
 		return (bool)$db->getContactWithID($contactId);
 	}
 
-	// Positions take the item's base price; options added below an item keep their own SKU and are not checked here.
+	// The item itself lacks a base price, or the position is an item option offered only on request.
 	protected function isUnpricedItem(int $itemId, string $sku): bool
 	{
 		$clientId = $this->moduleClientId('items');
 		if ($clientId <= 0) return false;
 		$items = new Zend_Db_Table('item');
 		$item = $items->fetchRow($items->select()->where('id = ?', $itemId)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
-		return $item && (string)$item['sku'] === $sku && (float)$item['price'] <= 0;
+		if (!$item) return false;
+		if ((string)$item['sku'] === $sku) return (float)$item['price'] <= 0;
+		if ($sku === '') return false;
+		$options = new Zend_Db_Table('itemopt');
+		$option = $options->fetchRow($options->select()->where('parentid = ?', $itemId)->where('sku = ?', $sku)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
+		return $option && Items_Model_DbTable_Itemopt::priceState($option['price']) === 'on_request';
 	}
 
 	// Quotes prepared from a product sizing must never offer the sized item for free by accident.
@@ -134,7 +139,7 @@ class DEEC_Document_FinalizeValidator
 			if (!empty($requiredErrors['price']) || !isset($row['price']) || !is_numeric($row['price'])) {
 				$errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_INVALID', $number, $positionId, 'price');
 			} elseif ((float)$row['price'] == 0.0) {
-				// An item without any maintained price is reported per position instead of passing as a free position.
+				// An item or option without a maintained price is reported per position instead of passing as a free position.
 				if ($module === 'sales' && (int)($row['itemid'] ?? 0) > 0 && $this->isUnpricedItem((int)$row['itemid'], (string)($row['sku'] ?? ''))) {
 					$sizedQuote ??= $controller === 'quote' && $this->isInquiryQuote((int)$document['id']);
 					if ($sizedQuote) $errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', $number, $positionId, 'price');

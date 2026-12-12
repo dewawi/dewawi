@@ -183,7 +183,11 @@ class PositionReadTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
     public function lastInsertId($tableName = null, $primaryKey = null) { return $this->lastId; }
 }
 
-class ReadSalesPositionController extends Sales_PositionController { public function init() { $this->view = new Zend_View(); } }
+class ReadSalesPositionController extends Sales_PositionController
+{
+    public function init() { $this->view = new Zend_View(); }
+    public function newPositionData(array $params, array $parent): array { return $this->getNewPositionData($params, $parent); }
+}
 class ReadPurchasesPositionController extends Purchases_PositionController { public function init() { $this->view = new Zend_View(); } }
 class ReadProcessesPositionController extends Processes_PositionController { public function init() { $this->view = new Zend_View(); } }
 
@@ -275,6 +279,52 @@ foreach ($modules as $module => $documents) {
         }
     }
 }
+
+// Item options show their offer state; included, unavailable and already added options cannot be added again.
+$adapter->rows['quote'] = [array_replace($parent, ['state' => 100]) + ['quoteid' => null]];
+$adapter->rows['quotepos'] = [array_replace($position, ['itemid' => 31]), array_replace($child, ['itemid' => 31, 'sku' => 'OPT-ADDED'])];
+$adapter->rows['quoteposset'] = [];
+$adapter->rows['pricerulepos'] = [];
+$option = ['clientid' => 7, 'parentid' => 31, 'itemid' => 31, 'deleted' => 0, 'optsetid' => 1, 'masterid' => null, 'title' => 'Option', 'description' => '', 'uom' => 'Piece'];
+$adapter->rows['itemopt'] = [
+    $option + ['id' => 1, 'ordering' => 1, 'sku' => 'OPT-INCLUDED', 'price' => null],
+    $option + ['id' => 2, 'ordering' => 2, 'sku' => 'OPT-PRICED', 'price' => '25.5000'],
+    $option + ['id' => 3, 'ordering' => 3, 'sku' => 'OPT-REQUEST', 'price' => '-1.0000'],
+    $option + ['id' => 4, 'ordering' => 4, 'sku' => 'OPT-UNAVAILABLE', 'price' => '-2.0000'],
+    $option + ['id' => 5, 'ordering' => 5, 'sku' => 'OPT-ADDED', 'price' => '40.0000'],
+    array_replace($option, ['clientid' => 8]) + ['id' => 6, 'ordering' => 6, 'sku' => 'OPT-FOREIGN', 'price' => '1.0000'],
+];
+$request = new Zend_Controller_Request_Http();
+$request->setModuleName('sales')->setControllerName('position')->setActionName('index')->setParams(['parent' => 'quote', 'parentid' => 1, 'type' => 'pos']);
+$controller = new ReadSalesPositionController($request, new Zend_Controller_Response_Http());
+$controller->indexAction();
+$shown = [];
+foreach ($controller->view->options[10] ?? [] as $row) $shown[$row->sku] = [$row->state, $row->priceLabel, $row->canAdd];
+check($shown === [
+    'OPT-INCLUDED' => ['included', 'POSITIONS_OPTION_INCLUDED', false],
+    'OPT-PRICED' => ['priced', "25,50\u{a0}€", true],
+    'OPT-REQUEST' => ['on_request', 'POSITIONS_OPTION_ON_REQUEST', true],
+    'OPT-UNAVAILABLE' => ['unavailable', 'POSITIONS_OPTION_UNAVAILABLE', false],
+    'OPT-ADDED' => ['added', 'POSITIONS_OPTION_ADDED', false],
+], "Option offer states were not shown correctly: " . json_encode($shown, JSON_UNESCAPED_UNICODE));
+check(!isset($controller->view->options[11]), 'Options were listed below an option position');
+$params = ['parentid' => 1, 'type' => 'pos', 'setid' => 0, 'masterid' => 10];
+$quote = $adapter->rows['quote'][0];
+foreach ([2 => 25.5, 3 => 0, 1 => 0] as $optionId => $price) {
+    $request->setParam('optionid', $optionId);
+    $data = $controller->newPositionData($params, $quote);
+    check($data['sku'] === $adapter->rows['itemopt'][$optionId - 1]['sku'] && (float)$data['price'] === (float)$price, 'Option state became a position price: ' . $optionId);
+}
+foreach ([4 => InvalidArgumentException::class, 6 => RuntimeException::class] as $optionId => $exception) {
+    $request->setParam('optionid', $optionId);
+    try {
+        $controller->newPositionData($params, $quote);
+        throw new LogicException('Unavailable or foreign option was added as position: ' . $optionId);
+    } catch (RuntimeException|InvalidArgumentException $expected) {
+        check(get_class($expected) === $exception, 'Unexpected option rejection: ' . $optionId);
+    }
+}
+$request->setParam('optionid', null);
 
 // Empty positions must not reset historical totals when displayed.
 $adapter->rows['quote'] = [$parent + ['quoteid' => 1001]];

@@ -72,6 +72,11 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		$forms = [];
 		$childs = [];
 		$options = [];
+		$addedOptionSkus = [];
+		foreach ($positions as $position) {
+			$masterId = $this->normalizeMasterId($position->masterid);
+			if ($masterId !== null) $addedOptionSkus[$masterId][(string)$position->sku] = true;
+		}
 
 		foreach ($positions as $position) {
 			$positionId = (int)$position->id;
@@ -127,10 +132,13 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 					$form;
 			}
 
-			$positionOptions =
-				$this->getPositionOptions(
-					$position
-				);
+			$positionOptions = $masterId === null
+				? $this->getPositionOptions(
+					$position,
+					$addedOptionSkus[$positionId] ?? [],
+					$currency
+				)
+				: null;
 
 			if ($positionOptions !== null) {
 				$options[$positionId] =
@@ -255,7 +263,9 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 	}
 
 	protected function getPositionOptions(
-		$position
+		$position,
+		array $addedSkus = [],
+		$currency = null
 	) {
 		if ((int)$position->itemid < 1) {
 			return null;
@@ -264,9 +274,31 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		$optionsDb =
 			new Items_Model_DbTable_Itemopt();
 
-		return $optionsDb->getPositions(
-			(int)$position->itemid
-		);
+		$labels = [
+			'included' => 'POSITIONS_OPTION_INCLUDED',
+			'on_request' => 'POSITIONS_OPTION_ON_REQUEST',
+			'unavailable' => 'POSITIONS_OPTION_UNAVAILABLE',
+			'added' => 'POSITIONS_OPTION_ADDED',
+		];
+		$options = [];
+		foreach ($optionsDb->getPositions((int)$position->itemid) as $row) {
+			$option = (object)$row->toArray();
+			$option->state = isset($addedSkus[(string)$option->sku]) && (string)$option->sku !== ''
+				? 'added'
+				: Items_Model_DbTable_Itemopt::priceState($option->price);
+			$option->canAdd = in_array($option->state, ['priced', 'on_request'], true);
+			if ($option->state === 'priced' && $currency) {
+				// A copy keeps the shared currency format of the position list unchanged.
+				$format = clone $currency;
+				$this->_helper->Currency->setCurrency($format, (string)($option->currency ?: $position->currency), 'USE_SYMBOL');
+				$option->priceLabel = $format->toCurrency((float)$option->price);
+			} else {
+				$option->priceLabel = $option->state === 'priced' ? (string)$option->price : $this->view->translate($labels[$option->state]);
+			}
+			$options[] = $option;
+		}
+
+		return $options;
 	}
 
 	protected function formatPositionIndexContext(
@@ -846,11 +878,15 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			return $data;
 		}
 
+		// Unavailable options cannot be ordered; state markers never become position prices.
+		$state = Items_Model_DbTable_Itemopt::priceState($option['price']);
+		if ($state === 'unavailable') throw new InvalidArgumentException('Option is not available');
+
 		$data['itemid'] = (int)$option['itemid'];
 		$data['sku'] = $option['sku'];
 		$data['title'] = $option['title'];
 		$data['description'] = $option['description'];
-		$data['price'] = $option['price'];
+		$data['price'] = $state === 'priced' ? $option['price'] : 0;
 		$data['uom'] = $option['uom'];
 
 		return $data;

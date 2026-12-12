@@ -37,6 +37,21 @@
 	$check((int)$db->fetchOne('SELECT quoteid FROM shopinquirydata WHERE id = ?',[$id]) === (int)$created['id'] && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$id]) === $before,'Inquiry link missing or historical inquiry data changed');
 	$quotes = (int)$db->fetchOne('SELECT COUNT(*) FROM quote'); $replay = $workflow->createQuoteDraft($id);
 	$check($replay === ['id' => $created['id'],'created' => false] && (int)$db->fetchOne('SELECT COUNT(*) FROM quote') === $quotes,'Repeated quote creation created a duplicate');
+	// Item options stay outside quote totals until requested; a requested on-request option needs a price before finalization.
+	$errors = fn(int $quoteId) => array_column((new DEEC_Document_FinalizeValidator())->validate($db->fetchRow('SELECT * FROM quote WHERE id = ?',[$quoteId]),'sales','quote')['errors'],'message');
+	$check($workflow->optionSummary((int)$item['id']) === ['included' => 0,'priced' => 0,'on_request' => 0,'unavailable' => 0],'Item without options reported an option mapping');
+	$db->insert('itemoptset',['parentid' => $item['id'],'title' => 'Synthetic hydraulics','ordering' => 1,'clientid' => 500]); $optionSet = (int)$db->lastInsertId();
+	foreach(['SYN-INCLUDED' => null,'SYN-PUMP' => '850.0000','SYN-BUFFER' => '-1.0000','SYN-FAN' => '-2.0000'] as $sku => $price) $db->insert('itemopt',['parentid' => $item['id'],'itemid' => $item['id'],'optsetid' => $optionSet,'sku' => $sku,'title' => 'Synthetic '.$sku,'price' => $price,'clientid' => 500,'ordering' => 1]);
+	$check($workflow->optionSummary((int)$item['id']) === ['included' => 1,'priced' => 1,'on_request' => 1,'unavailable' => 1],'Option states were not summarized for the internal view');
+	Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($created['id'],'sales','quote');
+	$check((float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?',[$created['id']]) === 12345.5 && !in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$errors($created['id']),true),'Maintained item options changed quote totals or blocked finalization');
+	$requested = (new Sales_Model_DbTable_Quotepos())->setClientId(500)->addPosition(['parentid' => $created['id'],'itemid' => $item['id'],'masterid' => $positions[0]['id'],'possetid' => 0,'sku' => 'SYN-BUFFER','title' => 'Synthetic SYN-BUFFER','description' => '','price' => 0,'taxrate' => $positions[0]['taxrate'],'quantity' => 1,'total' => 0,'currency' => 'EUR','uom' => '']);
+	$check(in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$errors($created['id']),true),'Requested on-request option could be finalized without a price');
+	$db->update('quotepos',['price' => '640.0000'],['id = ?' => $requested]);
+	Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($created['id'],'sales','quote');
+	$check((float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?',[$created['id']]) === 12985.5 && !in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$errors($created['id']),true),'Requested priced option missing from quote totals');
+	$db->delete('quotepos',['id = ?' => $requested]); $db->delete('itemopt',['optsetid = ?' => $optionSet]); $db->delete('itemoptset',['id = ?' => $optionSet]);
+	Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($created['id'],'sales','quote');
 	// Later article changes do not rewrite the draft; its description keeps the stored calculation.
 	$db->update('item',['price' => '99999.0000','title' => 'Changed title'],['id = ?' => $item['id']]);
 	$check($db->fetchRow('SELECT price, description FROM quotepos WHERE id = ?',[$positions[0]['id']]) === ['price' => $positions[0]['price'],'description' => $positions[0]['description']],'Existing quote position changed with article data');
@@ -80,5 +95,5 @@
 	// Later suites search and price the same synthetic articles.
 	$db->update('item',['price' => $item['price'],'specialprice' => $item['specialprice'],'title' => $item['title']],['id = ?' => $item['id']]);
 	technicalContext(50,500); $service->save($adminSite,$input,$load()['sha256']);
-	echo "PASS: quote draft from public selection (article, price, sizing data, notes, inquiry link), replay, unchanged history, missing price, changed article, manipulated evidence and internal view\n";
+	echo "PASS: quote draft from public selection (article, price, sizing data, notes, inquiry link), replay, unchanged history, missing price, option states, changed article, manipulated evidence and internal view\n";
 })();

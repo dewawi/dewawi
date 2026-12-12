@@ -47,6 +47,15 @@ $created = $createdTimestamp ? date('d.m.Y H:i', $createdTimestamp) : (string)$t
 		</dl>
 	</div>
 	<?php endforeach; ?>
+	<?php if (isset($this->inquiry['selection']['options'])) : $options = $this->inquiry['selection']['options']; ?>
+		<div class="col-sm-12" data-inquiry-options>
+			<?php if (array_sum($options)) : ?>
+				<p><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_OPTIONS', [$options['included'], $options['priced'], $options['on_request'], $options['unavailable']])); ?></p>
+			<?php else : ?>
+				<p class="text-warning"><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_OPTIONS_NONE')); ?></p>
+			<?php endif; ?>
+		</div>
+	<?php endif; ?>
 	<?php foreach ($this->inquiry['selection']['notes'] as $note) : ?>
 		<div class="col-sm-12"><p class="text-muted"><?php echo $this->escape($note); ?></p></div>
 	<?php endforeach; ?>

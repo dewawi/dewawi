@@ -274,6 +274,15 @@ class Contacts_Service_InquiryWorkflow
 		}
 	}
 
+	// Option states maintained for an item; an empty result means the item has no option mapping yet.
+	public function optionSummary(int $itemId): array
+	{
+		$summary = ['included' => 0, 'priced' => 0, 'on_request' => 0, 'unavailable' => 0];
+		$options = (new Items_Model_DbTable_Itemopt())->setClientId($this->itemClientId);
+		foreach ($options->getPositions($itemId) as $option) $summary[Items_Model_DbTable_Itemopt::priceState($option->price)]++;
+		return $summary;
+	}
+
 	private function getContact(int $id): ?array
 	{
 		if ($id <= 0) return null;

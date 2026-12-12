@@ -318,7 +318,10 @@ class Contacts_InquiryController extends DEEC_Controller_Action
 
 		if (!$detail) throw new RuntimeException('Inquiry not found');
 
-		return (new Contacts_Service_InquiryView())->build($detail + ['notifications' => $db->getNotifications($detail)]);
+		$view = (new Contacts_Service_InquiryView())->build($detail + ['notifications' => $db->getNotifications($detail)]);
+		$itemId = (int)($view['selection']['machine']['itemid'] ?? 0);
+		if ($itemId > 0) $view['selection']['options'] = (new Contacts_Service_InquiryWorkflow())->optionSummary($itemId);
+		return $view;
 	}
 
 	private function assignWorkflowView(array $inquiry, ?Contacts_Form_InquiryContact $contactForm = null, ?array $suggestions = null): void

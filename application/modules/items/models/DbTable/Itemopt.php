@@ -6,6 +6,15 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 
 	protected string $setField = 'optsetid';
 
+	// Option prices encode the offer state: empty or 0 is included, -1 on request, -2 unavailable.
+	public static function priceState($price): string
+	{
+		if ($price === null || $price === '' || (float)$price == 0.0) return 'included';
+		if ((float)$price == -1.0) return 'on_request';
+		if ((float)$price == -2.0) return 'unavailable';
+		return 'priced';
+	}
+
 	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
 	{
 		$validation = $validation ?? new Items_Service_ImportValidation();
