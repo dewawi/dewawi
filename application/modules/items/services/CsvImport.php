@@ -182,7 +182,7 @@ class Items_Service_CsvImport
 		return $row;
 	}
 
-	public static function items($adapter, int $clientId, array $skus, ?Items_Service_ImportValidation $validation = null, string $field = 'sku'): array
+	public static function items($adapter, int $clientId, array $skus, ?Items_Service_ImportValidation $validation = null, string $field = 'sku', string $lock = ' FOR UPDATE'): array
 	{
 		$items = [];
 		$ambiguous = [];
@@ -190,7 +190,7 @@ class Items_Service_CsvImport
 		foreach(array_chunk(array_values(array_unique($skus)), 500) as $chunk) {
 			if($validation !== null) $validation->resources();
 			$requested = implode(' UNION ALL ', array_fill(0, count($chunk), 'SELECT ? AS sku'));
-			$rows = $adapter->fetchAll('SELECT i.*, requested.sku AS _import_sku FROM item i JOIN ('.$requested.') requested ON i.sku = requested.sku WHERE i.deleted = 0 AND i.clientid = ? FOR UPDATE', array_merge($chunk, [$clientId]));
+			$rows = $adapter->fetchAll('SELECT i.*, requested.sku AS _import_sku FROM item i JOIN ('.$requested.') requested ON i.sku = requested.sku WHERE i.deleted = 0 AND i.clientid = ?'.$lock, array_merge($chunk, [$clientId]));
 			if($validation !== null) $validation->resources();
 			foreach($rows as $item) {
 				$sku = $item['_import_sku'];

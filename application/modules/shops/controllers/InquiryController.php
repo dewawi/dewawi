@@ -8,6 +8,8 @@ class Shops_InquiryController extends Shops_Controller_Action
 	protected int $formId = 0;
 	protected string $inquiryToken = '';
 	protected string $csrfToken = '';
+	// Form bounds only; each calculation and submission verifies its inputs against the locked publication again.
+	protected ?array $bergcoldRanges = null;
 
 	public function init()
 	{
@@ -480,7 +482,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 		$selection = $this->inquirySettings()['selection'] ?? [];
 		if(Items_Service_SelectionMethods::cooling($selection['method'] ?? '') && isset($selection['publication_key'])) {
 			try {
-				$ranges = Shops_Service_BergcoldPublication::with($selection, fn($publication) => $publication->formRanges());
+				$ranges = $this->bergcoldRanges ??= Shops_Service_BergcoldPublication::with($selection, fn($publication) => $publication->formRanges());
 				foreach($config as &$definitions) foreach($definitions as &$definition) {
 					foreach(['water_outlet_degC' => 'water_field', 'ambient_degC' => 'ambient_field', 'required_cooling_kW' => 'capacity_field'] as $field => $mapping) if($definition['name'] === $selection[$mapping] && isset($ranges[$field])) {
 						$definition['attribs']['min'] = $ranges[$field]->min; $definition['attribs']['max'] = $ranges[$field]->max;

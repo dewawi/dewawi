@@ -32,6 +32,22 @@ try {
 		$target=json_decode(file_get_contents($work.'/selection-race.json'),true,32,JSON_THROW_ON_ERROR);
 		(new Admin_Service_SelectionConfiguration())->save($target['site'],$target['input'],$target['hash']); $result=['saved'=>true];
 	}
+	elseif($argv[3]==='public' || $argv[3]==='update') {
+		// Parallel public calculations and concurrent data changes against the same synthetic database.
+		define('BASE_PATH',$work.'/article-files');
+		$file=realpath($argv[4]??''); if(!$file || !str_starts_with($file,$work.'/')) throw new InvalidArgumentException('Invalid race input');
+		$target=json_decode(file_get_contents($file),true,32,JSON_THROW_ON_ERROR);
+		if($argv[3]==='update') {
+			if(!in_array($target['table'],['shop','item','technicaldataset'],true)) throw new InvalidArgumentException('Invalid race table');
+			$started=microtime(true); $db->update($target['table'],$target['values'],['id = ?'=>(int)$target['id']]); $result=['updated'=>true,'waited_ms'=>round((microtime(true)-$started)*1000)];
+		} else {
+			Zend_Registry::getInstance()->offsetUnset('User'); Zend_Registry::getInstance()->offsetUnset('Client'); Zend_Auth::getInstance()->clearIdentity();
+			Zend_Registry::set('SiteContext',new DEEC_Site_Context(['id'=>$target['site'],'clientid'=>$target['owner']],[],['catalog','inquiry']));
+			$_SERVER['REMOTE_ADDR']=$target['ip']; $started=microtime(true);
+			$compared=(new Shops_Service_Bergcold())->compare($target['reference'],$target['point']);
+			$result=['ms'=>round((microtime(true)-$started)*1000),'candidates'=>array_map(fn($c)=>[$c['machine']['sku'],$c['cooling_capacity_kW']],$compared['candidates'])];
+		}
+	}
 	else throw new InvalidArgumentException('Invalid race mode');
 	echo json_encode($result,JSON_THROW_ON_ERROR)."\n";
 } catch(Throwable $e) { fwrite(STDERR,$e->getMessage()."\n");exit(1); }

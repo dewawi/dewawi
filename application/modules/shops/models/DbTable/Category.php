@@ -5,16 +5,9 @@ class Shops_Model_DbTable_Category extends DEEC_Model_DbTable_SiteEntity
 	protected $_name = 'category';
 	protected ?string $publicField = 'activated';
 
-	public function getCategory(int $id, bool $forUpdate = false): ?array
+	public function getCategory(int $id, string $lock = ''): ?array
 	{
-		$row = $this->fetchRow(
-			$this->getCategorySelect()
-				->where('id = ?', $id)
-				->forUpdate($forUpdate)
-				->limit(1)
-		);
-
-		return $row ? $row->toArray() : null;
+		return $this->getAdapter()->fetchRow($this->getCategorySelect()->where('id = ?', $id)->limit(1)->assemble().$lock) ?: null;
 	}
 
 	public function getCategories(?int $parentid = null): array

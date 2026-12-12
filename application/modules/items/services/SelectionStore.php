@@ -24,13 +24,12 @@ class Items_Service_SelectionStore
 		return 'website:'.$shop.':form:'.$form.':selection:'.Items_Service_SelectionMethods::resolve($method);
 	}
 
-	public function find(int $owner, int $shop, int $form, string $key, bool $lock = false): ?array
+	// Rows identical to an already verified revision are immutable and need no repeated payload validation.
+	public function find(int $owner, int $shop, int $form, string $key, string $lock = '', ?array $verified = null): ?array
 	{
 		$this->requireSchema();
-		$query = 'SELECT * FROM selectionconfiguration WHERE clientid = ? AND shopid = ? AND formid = ? AND configuration_key = ?';
-		if($lock) $query .= ' FOR UPDATE';
-		$row = $this->db->fetchRow($query, [$owner,$shop,$form,$key]);
-		return $row ? $this->revision($row, (int)$row['current_revision'], $lock) : null;
+		$row = $this->db->fetchRow('SELECT * FROM selectionconfiguration WHERE clientid = ? AND shopid = ? AND formid = ? AND configuration_key = ?'.$lock, [$owner,$shop,$form,$key]);
+		return $row ? $this->revision($row, (int)$row['current_revision'], $lock, $verified) : null;
 	}
 
 	public function legacyAuthority(int $owner, int $shop, string $key, bool $lock = false): bool
@@ -39,11 +38,10 @@ class Items_Service_SelectionStore
 		return (bool)$this->db->fetchOne('SELECT id FROM selectionconfiguration WHERE clientid = ? AND shopid = ? AND legacy_publication_key = ?'.($lock ? ' FOR UPDATE' : ''), [$owner,$shop,$key]);
 	}
 
-	private function revision(array $identity, int $revision, bool $lock): array
+	private function revision(array $identity, int $revision, string $lock, ?array $verified = null): array
 	{
-		$sql = 'SELECT * FROM selectionrevision WHERE clientid = ? AND configurationid = ? AND revision = ?';
-		if($lock) $sql .= ' FOR UPDATE';
-		$row = $this->db->fetchRow($sql, [$identity['clientid'],$identity['id'],$revision]);
+		$row = $this->db->fetchRow('SELECT * FROM selectionrevision WHERE clientid = ? AND configurationid = ? AND revision = ?'.$lock, [$identity['clientid'],$identity['id'],$revision]);
+		if($verified !== null && $verified['identity'] === $identity && $verified['row'] === $row) return $verified;
 		if(!$row || strlen($row['payload_json']) > self::MAX_BYTES || !hash_equals($row['payload_sha256'], hash('sha256', $row['payload_json']))) throw new DomainException('SELECTION_INTEGRITY');
 		Items_Service_TechnicalJson::decode($row['payload_json']);
 		$data = json_decode($row['payload_json'], false, 32, JSON_THROW_ON_ERROR);
@@ -110,7 +108,7 @@ class Items_Service_SelectionStore
 				$current = null;
 				if($identity) {
 					foreach(['shopid','formid','method','visibility'] as $name) if((string)$identity[$name] !== (string)$s->$name) throw new DomainException('SELECTION_SCOPE');
-					$current = $this->revision($identity, (int)$identity['current_revision'], true);
+					$current = $this->revision($identity, (int)$identity['current_revision'], ' FOR UPDATE');
 					if($legacyKey !== null && $identity['legacy_publication_key'] !== $legacyKey) throw new DomainException('SELECTION_SOURCE_CONFLICT');
 				}
 				if($legacyKey !== null) {

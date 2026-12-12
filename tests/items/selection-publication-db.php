@@ -105,6 +105,7 @@ return (function() use ($db,$adminSite,$adminItems,$selectionFixture,$unboundFor
 	$other = array_replace($input,['formid' => $browserForm,'items' => $adminItems,'output_fields' => ['description']]); $service->save($adminSite,$other,'');
 	$check($load()['configuration']['enabled'] === 1 && count($service->options($adminSite,$browserForm)['selected']) === 5,'Two DB configurations overwrote each other');
 	$service->save($adminSite,$input,$load()['sha256']);
+	require __DIR__.'/selection-public-concurrency-db.php';
 	require __DIR__.'/selection-legacy-db.php';
 	putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR='.$directories[0]); putenv('DEWAWI_BERGCOLD_CATALOG_DIR='.$directories[1]);
 	$db->update('item',['deleted' => 1],['id IN (?)' => $ids]);

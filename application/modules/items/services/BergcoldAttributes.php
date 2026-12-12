@@ -70,26 +70,54 @@ class Items_Service_BergcoldAttributes
 		});
 	}
 
-	public function verifyPublishedSnapshot(stdClass $snapshot, stdClass $assignment, Shops_Service_BergcoldPublication $publication): stdClass
+	// Verifies all published machines with one attribute and one group read; non-public machines (404) carry no evidence.
+	public function verifyPublishedSnapshots(array $snapshots, array $assignments, Shops_Service_BergcoldPublication $publication): array
 	{
-		$item = $publication->machine($assignment); $owner = $publication->owner();
+		$owner = $publication->owner(); $items = [];
+		foreach($assignments as $assignment) {
+			if(!isset($snapshots[$assignment->sku])) throw new DomainException('BERGCOLD_ATTRIBUTE_SNAPSHOT');
+			try { $items[$assignment->sku] = $publication->machine($assignment); }
+			catch(DomainException $e) { if($e->getCode() !== 404) throw $e; }
+		}
+		if(!$items) return [];
+		$db = Zend_Db_Table::getDefaultAdapter(); $ids = array_values(array_unique(array_map(fn($item) => (int)$item['id'], $items)));
+		$marks = implode(',', array_fill(0, count($ids), '?')); $parameters = array_merge($ids, [$owner]);
+		// Snapshot attributes belong to their machine (itemid = parentid): lock them by equality on the itemid index, never by a
+		// scan over other tenants' rows. Rows attached only through parentid can never match a snapshot and are found by a plain read.
+		$rows = [];
+		foreach($ids as $id) $rows += $db->fetchAssoc('SELECT * FROM itematr WHERE itemid = ? AND clientid = ? AND deleted = 0'.$publication->lock(), [$id, $owner]);
+		$rows += $db->fetchAssoc('SELECT * FROM itematr WHERE parentid IN ('.$marks.') AND (itemid IS NULL OR itemid <> parentid) AND clientid = ? AND deleted = 0', $parameters);
+		ksort($rows, SORT_NUMERIC); $attributes = array_fill_keys($ids, []);
+		foreach($rows as $attribute) if(isset($attributes[(int)$attribute['parentid']]) && count($attributes[(int)$attribute['parentid']]) < 257) $attributes[(int)$attribute['parentid']][] = $attribute;
+		$groupIds = [];
+		foreach($attributes as $list) foreach($list as $attribute) if((int)$attribute['atrsetid']) $groupIds[(int)$attribute['atrsetid']] = true;
+		$groupRows = $groupIds ? $db->fetchAssoc('SELECT * FROM itematrset WHERE id IN ('.implode(',', array_fill(0, count($groupIds), '?')).') AND clientid = ? AND deleted = 0'.$publication->lock(), array_merge(array_keys($groupIds), [$owner])) : [];
+		$evidence = []; $articles = [];
+		foreach($assignments as $assignment) if(isset($items[$assignment->sku])) {
+			$item = $items[$assignment->sku]; $groups = [];
+			foreach($attributes[(int)$item['id']] as $attribute) {
+				$group = (int)$attribute['atrsetid'];
+				if($group && !isset($groups[$group])) $groups[$group] = isset($groupRows[$group]) && (int)$groupRows[$group]['parentid'] === (int)$item['id'] ? $groupRows[$group] : false;
+			}
+			$evidence[$assignment->sku] = $this->verifyPublishedSnapshot($snapshots[$assignment->sku], $assignment, $publication, $item, $attributes[(int)$item['id']], $groups, $articles);
+		}
+		return $evidence;
+	}
+
+	private function verifyPublishedSnapshot(stdClass $snapshot, stdClass $assignment, Shops_Service_BergcoldPublication $publication, array $item, array $attributes, array $groups, array &$articles): stdClass
+	{
+		$owner = $publication->owner();
 		if(($snapshot->kind ?? null) !== 'database_itematr_snapshot_v1' || ($snapshot->ownerid ?? null) !== $owner || ($snapshot->machine->id ?? null) != $item['id']) throw new DomainException('BERGCOLD_ATTRIBUTE_BINDING');
 		$expected = clone $snapshot; $hash = $expected->sha256 ?? ''; unset($expected->sha256);
 		if(!is_string($hash) || !hash_equals($this->snapshotHash($expected), $hash)) throw new DomainException('BERGCOLD_ATTRIBUTE_SNAPSHOT');
-		$db = Zend_Db_Table::getDefaultAdapter();
 		$current = clone $expected;
 		$current->machine = (object)array_intersect_key($item, array_flip(['id', 'sku', 'manufacturersku', 'parentid']));
-		$current->attributes = $db->fetchAll('SELECT * FROM itematr WHERE parentid = ? AND clientid = ? AND deleted = 0 ORDER BY id LIMIT 257 FOR UPDATE', [(int)$item['id'], $owner]);
-		$groups = [];
-		foreach($current->attributes as $attribute) {
-			$group = (int)$attribute['atrsetid'];
-			if($group && !isset($groups[$group])) $groups[$group] = $db->fetchRow('SELECT * FROM itematrset WHERE id = ? AND parentid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [$group, (int)$item['id'], $owner]);
-		}
+		$current->attributes = $attributes;
 		$current->groups = (object)$groups;
 		$fields = $this->snapshotFields($snapshot);
 		if(!hash_equals($hash, $this->snapshotHash($current)) || Items_Service_TechnicalJson::encode($this->assignment((array)$snapshot->machine, (array)$snapshot->compressor, $fields, $hash)) !== Items_Service_TechnicalJson::encode($assignment)) throw new DomainException('BERGCOLD_ATTRIBUTE_SNAPSHOT_CHANGED');
 		$compressor = $snapshot->compressor;
-		$matched = Items_Service_CsvImport::items($db, $owner, [$compressor->article->sku]);
+		$matched = $articles[$compressor->article->sku] ??= Items_Service_CsvImport::items(Zend_Db_Table::getDefaultAdapter(), $owner, [$compressor->article->sku], null, 'sku', $publication->lock());
 		if(($fields['Verdichtermodell'] ?? null) !== $compressor->article->sku || ($matched[$compressor->article->sku]['id'] ?? null) != $compressor->article->id) throw new DomainException('BERGCOLD_ATTRIBUTE_COMPRESSOR');
 		(new Items_Service_TechnicalFiles())->publishedActive($compressor->polynomial->dataset_key, $compressor->archive, $publication);
 		if((Items_Service_DanfossPolynomial::CONDITION_SETS[$compressor->condition_set] ?? null) !== 'selected') throw new DomainException('BERGCOLD_ATTRIBUTE_CONDITION');

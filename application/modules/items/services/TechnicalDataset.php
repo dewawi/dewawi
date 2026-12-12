@@ -12,6 +12,7 @@ class Items_Service_TechnicalDataset
 	private int $actor;
 	private ?Shops_Service_BergcoldPublication $publication = null;
 	private array $bergcoldSnapshots = [];
+	private array $bergcoldCache = [];
 	private bool $bergcoldBatch = false;
 
 	public function __construct()
@@ -657,13 +658,15 @@ class Items_Service_TechnicalDataset
 				$evaluate = fn(stdClass $catalog, stdClass $request): array => $this->bergcoldEvaluation($catalog, $request, 'mathematical_reference');
 				$this->bergcoldBatch = true;
 				try { return $consume($this->owner, $evaluate); }
-				finally { $this->bergcoldBatch = false; $this->bergcoldSnapshots = []; }
+				finally { $this->bergcoldBatch = false; $this->bergcoldSnapshots = []; $this->bergcoldCache = []; }
 			});
 		} finally { $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]); }
 	}
 
 	// This site-only capability authorizes reads; it never grants a private technical action.
-	public function withPublishedBergcold(array $reference, array $values, callable $consume): array
+	// Public calculations hold row locks instead of the owner-wide lock, so concurrent visitors do not exclude each other.
+	// Writers take exclusive row locks and wait until the calculation has committed; only the persisting submission locks exclusively.
+	public function withPublishedBergcold(array $reference, array $values, callable $consume, bool $persist = false): array
 	{
 		return Shops_Service_BergcoldPublication::with($reference, function($publication) use ($values, $consume) {
 			$input = $publication->inputs($values);
@@ -672,22 +675,30 @@ class Items_Service_TechnicalDataset
 				if(!$rate->consume($identity['ownerid'], $identity['siteid'], $operation, $address, $limit, 60)['allowed']) throw new DomainException('Public calculation rate limit', 429);
 			}
 			$this->owner = $publication->owner(); $this->actor = 0;
-			return $this->transaction(function() use ($publication, $input, $consume) {
-				$this->publication = $publication;
-				try {
-					$publication->verifyAttributes();
-					$evaluate = function(stdClass $assignment) use ($publication, $input): array {
-						$publication->entry($assignment); $publication->machine($assignment);
-						$request = (new Items_Service_BergcoldSelection())->request($assignment, $input);
-						return $this->bergcoldEvaluation($publication->catalog(), $request, 'mathematical_reference');
-					};
-					$result = $consume($publication, $input, $evaluate);
-					$publication->verifyAttributes();
-					$publication->assertCurrent();
-					return $result;
-				} finally { $this->publication = null; $this->bergcoldSnapshots = []; }
-			}, 0);
-		});
+			if($this->db->getConnection()->inTransaction()) throw new RuntimeException('Technical operation requires its own transaction');
+			$this->db->beginTransaction();
+			$this->publication = $publication;
+			try {
+				$publication->verifyAttributes();
+				$evaluate = function(stdClass $assignment) use ($publication, $input): array {
+					$publication->entry($assignment); $publication->machine($assignment);
+					$request = (new Items_Service_BergcoldSelection())->request($assignment, $input);
+					return $this->bergcoldEvaluation($publication->catalog(), $request, 'mathematical_reference');
+				};
+				$result = $consume($publication, $input, $evaluate);
+				$publication->verifyAttributes();
+				$publication->assertCurrent();
+				$this->db->commit();
+				return $result;
+			} catch(Throwable $e) { $this->db->rollBack(); throw $e; }
+			finally { $this->publication = null; $this->bergcoldSnapshots = []; $this->bergcoldCache = []; }
+		}, !$persist);
+	}
+
+	// Public reads use the publication's row lock mode; private technical operations keep exclusive row locks.
+	private function lock(): string
+	{
+		return $this->publication ? $this->publication->lock() : ' FOR UPDATE';
 	}
 
 	private function bergcoldEvaluation(stdClass $catalog, stdClass $input, string $mode, ?callable $consume = null): array
@@ -698,15 +709,17 @@ class Items_Service_TechnicalDataset
 		$result = $core->evaluate($catalog, $input, function($entry, $point, $context) use ($mode) {
 			if($this->publication) $this->publication->step();
 			$item = $this->bergcoldArticle($entry); $ref = $entry->polynomial;
-			$row = $this->row('technicaldataset', $ref->dataset_key, $ref->revision);
+			$cached = $this->publication || $this->bergcoldBatch;
+			$row = $cached ? ($this->bergcoldCache['row:'.$ref->dataset_key.'@'.$ref->revision] ??= $this->row('technicaldataset', $ref->dataset_key, $ref->revision)) : $this->row('technicaldataset', $ref->dataset_key, $ref->revision);
 			if(!$row) throw new RuntimeException('BERGCOLD compressor polynomial unavailable');
 			$id = (int)$row['id'];
-			$snapshot = ($this->publication || $this->bergcoldBatch) ? ($this->bergcoldSnapshots[$id] ??= $this->compressorSnapshot($id, $ref->revision, $ref->sha256)) : $this->compressorSnapshot($id, $ref->revision, $ref->sha256); $record = $snapshot['r'];
+			$snapshot = $cached ? ($this->bergcoldSnapshots[$id] ??= $this->compressorSnapshot($id, $ref->revision, $ref->sha256)) : $this->compressorSnapshot($id, $ref->revision, $ref->sha256); $record = $snapshot['r'];
 			if(!hash_equals($snapshot['row']['payload_sha256'], $ref->sha256)) throw new RuntimeException('Technical revision is unavailable');
 			if($record->data->model !== $item['manufacturersku'] || ($record->data->condition_set ?? null) !== $entry->condition_set || (isset($record->file_ref) && $record->file_ref->itemid !== (int)$item['id'])) throw new RuntimeException('BERGCOLD compressor article or condition set mismatch');
 			$request = (object)['point' => $point];
 			if($context !== null) $request->context = $context;
-			$evaluation = $this->compressorPoint($snapshot, $request, $mode);
+			// Machines share compressor curves; a point result depends only on the locked snapshot, request and mode.
+			$evaluation = $cached ? ($this->bergcoldCache['point:'.$id.':'.$mode.':'.serialize($request)] ??= $this->compressorPoint($snapshot, $request, $mode)) : $this->compressorPoint($snapshot, $request, $mode);
 			$evaluation['article'] = ['id' => (int)$item['id'], 'sku' => $item['sku'], 'manufacturersku' => $item['manufacturersku']];
 			return $evaluation;
 		}, $mode);
@@ -717,8 +730,8 @@ class Items_Service_TechnicalDataset
 	private function bergcoldArticle(stdClass $entry): array
 	{
 		// Reuse the import resolver's tenant scope, locking and ambiguous-SKU rejection without importing.
-		$items = Items_Service_CsvImport::items($this->db, $this->owner, [$entry->sku]);
-		$item = $items[$entry->sku] ?? null;
+		$resolve = fn() => Items_Service_CsvImport::items($this->db, $this->owner, [$entry->sku], null, 'sku', $this->lock())[$entry->sku] ?? null;
+		$item = ($this->publication || $this->bergcoldBatch) ? ($this->bergcoldCache['article:'.$entry->sku] ??= $resolve()) : $resolve();
 		if(!$item || $item['sku'] !== $entry->sku || $item['manufacturersku'] !== $entry->manufacturersku) throw new RuntimeException('BERGCOLD article unavailable or identity mismatch');
 		return $item;
 	}
@@ -730,13 +743,13 @@ class Items_Service_TechnicalDataset
 
 	private function compressorSnapshot(int $id, int $revision, string $expectedHash): array
 	{
-		$row = $this->db->fetchRow('SELECT * FROM technicaldataset WHERE id = ? AND clientid = ? AND revision = ? FOR UPDATE', [$id, $this->owner, $revision]);
+		$row = $this->db->fetchRow('SELECT * FROM technicaldataset WHERE id = ? AND clientid = ? AND revision = ?'.$this->lock(), [$id, $this->owner, $revision]);
 		if(!$row || !hash_equals($row['payload_sha256'], $expectedHash)) throw new RuntimeException('Technical revision is unavailable');
 		$payload = $this->verifyRow('technicaldataset', $row);
 		$r = $payload->record;
 		if($r->dataset_type !== 'compressor_polynomial') throw new InvalidArgumentException('A compressor polynomial dataset is required');
 		if($row['dataset_key'] !== $r->dataset_key || (int)$row['revision'] !== $r->revision || $row['dataset_type'] !== $r->dataset_type || (int)$row['schema_version'] !== $r->schema_version || !in_array($row['status'], ['draft', 'approved', 'withdrawn'], true)) throw new RuntimeException('Technical revision integrity failure');
-		$reasons = $this->readiness('technicaldataset', $row, [], false);
+		$reasons = $this->readiness('technicaldataset', $row, [], false, $payload);
 		if($row['status'] === 'withdrawn') $reasons[] = 'revision_withdrawn';
 		if($r->manufacturer_name === null) $reasons[] = 'manufacturer_missing';
 		if($r->manufacturer_revision === null) $reasons[] = 'manufacturer_revision_missing';
@@ -1096,12 +1109,12 @@ class Items_Service_TechnicalDataset
 		return hash('sha256', $row['approval_json']);
 	}
 
-	private function readiness(string $table, array $row, array $visited, bool $approving): array
+	private function readiness(string $table, array $row, array $visited, bool $approving, ?stdClass $payload = null): array
 	{
 		$key = $table.':'.$row['id'];
 		if(isset($visited[$key]) || count($visited) >= 32) throw new RuntimeException('Invalid persisted technical dependency graph');
 		$visited[$key] = true;
-		$payload = $this->verifyRow($table, $row);
+		$payload ??= $this->verifyRow($table, $row);
 		$reasons = [];
 		if(!$approving && $row['status'] !== 'approved') $reasons[] = 'revision_not_approved';
 		foreach($payload->references as $ref) {
@@ -1110,11 +1123,11 @@ class Items_Service_TechnicalDataset
 			$reasons = array_merge($reasons, $this->readiness($ref->table, $dependency, $visited, false));
 		}
 		foreach($payload->items as $identity) {
-			$current = $this->db->fetchRow('SELECT id, parentid, manufacturersku, manufacturerid FROM item WHERE id = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [(int)$identity->id, $this->owner]);
+			$current = $this->db->fetchRow('SELECT id, parentid, manufacturersku, manufacturerid FROM item WHERE id = ? AND clientid = ? AND deleted = 0'.$this->lock(), [(int)$identity->id, $this->owner]);
 			if(!$current || (int)$current['parentid'] !== (int)$identity->parentid || (trim((string)$current['manufacturersku']) === '' ? null : $current['manufacturersku']) !== $identity->manufacturersku || (int)$current['manufacturerid'] !== (int)$identity->manufacturerid) $reasons[] = 'article_identity_changed';
 		}
 		foreach($payload->options as $identity) {
-			$current = $this->db->fetchRow('SELECT o.optsetid, o.itemid, o.parentid FROM itemopt o JOIN itemoptset g ON g.id = o.optsetid AND g.parentid = o.parentid AND g.clientid = o.clientid AND g.deleted = 0 WHERE o.id = ? AND o.clientid = ? AND o.deleted = 0 FOR UPDATE', [(int)$identity->id, $this->owner]);
+			$current = $this->db->fetchRow('SELECT o.optsetid, o.itemid, o.parentid FROM itemopt o JOIN itemoptset g ON g.id = o.optsetid AND g.parentid = o.parentid AND g.clientid = o.clientid AND g.deleted = 0 WHERE o.id = ? AND o.clientid = ? AND o.deleted = 0'.$this->lock(), [(int)$identity->id, $this->owner]);
 			if(!$current || (int)$current['optsetid'] !== (int)$identity->groupid || (int)$current['itemid'] !== (int)$identity->itemid || (int)$current['parentid'] !== (int)$identity->parentid) $reasons[] = 'option_identity_changed';
 		}
 		$r = $payload->record;

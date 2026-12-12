@@ -5,22 +5,24 @@ final class Shops_Service_SelectionPublication
 {
 	private bool $active = true;
 	private bool $locked = false;
+	private bool $shared;
 	private float $started;
 	private array $stored;
 	private array $reference;
 	private Items_Service_SelectionStore $store;
 
-	private function __construct(array $reference, ?Items_Service_SelectionMethods $methods)
+	private function __construct(array $reference, ?Items_Service_SelectionMethods $methods, bool $shared)
 	{
-		$this->reference = $reference; $this->store = new Items_Service_SelectionStore(null, $methods); $this->started = hrtime(true) / 1e9;
-		$this->stored = $this->load(false); $this->check(false);
+		$this->reference = $reference; $this->store = new Items_Service_SelectionStore(null, $methods); $this->started = hrtime(true) / 1e9; $this->shared = $shared;
+		$this->stored = $this->load(''); $this->check('');
 	}
 
-	public static function with(array $reference, callable $consume, ?Items_Service_SelectionMethods $methods = null): array
+	// Shared leases read under shared row locks; the persisting submission keeps exclusive row locks.
+	public static function with(array $reference, callable $consume, ?Items_Service_SelectionMethods $methods = null, bool $shared = false): array
 	{
 		$schema = new Items_Service_TechnicalSchema();
 		$schema->fields((object)array_intersect_key($reference, array_flip(['storage','configuration_key','configuration_revision','configuration_sha256','configuration_formid'])), ['storage' => ['database'], 'configuration_key' => 'key', 'configuration_revision' => 'int', 'configuration_sha256' => 'hash', 'configuration_formid' => 'int']);
-		$publication = new self($reference, $methods);
+		$publication = new self($reference, $methods, $shared);
 		try { return $consume($publication); }
 		finally { $publication->active = false; }
 	}
@@ -32,22 +34,21 @@ final class Shops_Service_SelectionPublication
 		return $site;
 	}
 
-	private function load(bool $lock): array
+	private function load(string $lock): array
 	{
 		$site = $this->site();
-		$stored = $this->store->find($site->getClientId(), $site->getSiteId(), (int)$this->reference['configuration_formid'], $this->reference['configuration_key'], $lock);
+		$stored = $this->store->find($site->getClientId(), $site->getSiteId(), (int)$this->reference['configuration_formid'], $this->reference['configuration_key'], $lock, $this->stored ?? null);
 		if(!$stored || $stored['revision'] !== (int)$this->reference['configuration_revision'] || !hash_equals($stored['sha256'], $this->reference['configuration_sha256'])) throw new DomainException('Selection publication changed');
 		return $stored;
 	}
 
-	private function check(bool $lock): void
+	private function check(string $lock): void
 	{
 		$site = $this->site(); $identity = $this->stored['identity']; $row = $this->stored['row'];
 		if($identity['visibility'] !== 'public' || (int)$identity['clientid'] !== $site->getClientId() || (int)$identity['shopid'] !== $site->getSiteId() || (int)$row['enabled'] !== 1 || strtotime($row['valid_from'].' UTC') > time() || ($row['expires_at'] !== null && strtotime($row['expires_at'].' UTC') <= time())) throw new DomainException('Selection publication unavailable');
 		$db = Zend_Db_Table::getDefaultAdapter();
 		$sql = 'SELECT f.fields FROM shopinquiryform f JOIN shop s ON s.id = f.shopid AND s.clientid = f.clientid AND s.activated = 1 AND s.deleted = 0 AND s.catalogenabled = 1 AND s.inquiryenabled = 1 JOIN client c ON c.id = s.clientid AND c.deleted = 0 WHERE f.id = ? AND f.clientid = ? AND f.shopid = ? AND f.deleted = 0';
-		if($lock) $sql .= ' FOR UPDATE';
-		$fields = $db->fetchOne($sql, [$identity['formid'],$identity['clientid'],$identity['shopid']]);
+		$fields = $db->fetchOne($sql.$lock, [$identity['formid'],$identity['clientid'],$identity['shopid']]);
 		if(!is_string($fields)) throw new DomainException('Selection form unavailable');
 		$selection = Shops_Model_FormConfig::decode($fields)['_settings']['selection'] ?? [];
 		foreach(['storage','configuration_key','configuration_revision','configuration_sha256','configuration_formid'] as $name) if((string)($selection[$name] ?? '') !== (string)$this->reference[$name]) throw new DomainException('Selection form binding changed');
@@ -59,11 +60,12 @@ final class Shops_Service_SelectionPublication
 	public function assertCurrent(): void
 	{
 		if(!$this->active || hrtime(true) / 1e9 - $this->started > 5.0) throw new DomainException('Selection publication execution limit');
-		$transaction = Zend_Db_Table::getDefaultAdapter()->getConnection()->inTransaction();
-		if($transaction && $this->locked) { $this->site(); return; }
+		// The constructor verified this revision. The first check inside the public transaction locks and verifies it again;
+		// later checks rely on those row locks, which writers cannot pass before the transaction ends.
+		if($this->locked || !Zend_Db_Table::getDefaultAdapter()->getConnection()->inTransaction()) { $this->site(); return; }
+		$lock = $this->shared ? ' LOCK IN SHARE MODE' : ' FOR UPDATE';
 		// Match administration's form-before-configuration row lock order.
-		if($transaction) $this->check(true);
-		$this->stored = $this->load($transaction); $this->check($transaction); $this->locked = $transaction;
+		$this->check($lock); $this->stored = $this->load($lock); $this->check($lock); $this->locked = true;
 	}
 
 	public function document(): array

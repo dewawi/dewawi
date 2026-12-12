@@ -11,13 +11,13 @@ class Shops_Service_Bergcold
 	private function run(array $settings, array $inputs, $choice, ?callable $persist = null): array
 	{
 		return (new Items_Service_TechnicalDataset())->withPublishedBergcold($settings, $inputs, function($publication, $input, $evaluate) use ($choice, $persist) {
-			$core = new Items_Service_BergcoldSelection(); $candidates = []; $proofs = []; $stages = [];
+			$core = new Items_Service_BergcoldSelection(); $candidates = []; $proofs = []; $stages = []; $currencies = [];
 			foreach($publication->assignments() as $assignment) {
 				try {
 					$item = $publication->machine($assignment); $entry = $publication->entry($assignment);
 					$evaluation = $evaluate($assignment);
 					$fields = $entry->output_fields; $price = null; $currency = null;
-					if(in_array('price', $fields, true) && $item['price'] !== null && (float)$item['price'] > 0 && Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT id FROM currency WHERE clientid = ? AND code = ? AND deleted = 0 LIMIT 1 FOR UPDATE', [$publication->owner(), (string)$item['currency']])) { $price = (string)$item['price']; $currency = (string)$item['currency']; }
+					if(in_array('price', $fields, true) && $item['price'] !== null && (float)$item['price'] > 0 && ($currencies[(string)$item['currency']] ??= (bool)Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT id FROM currency WHERE clientid = ? AND code = ? AND deleted = 0 LIMIT 1'.$publication->lock(), [$publication->owner(), (string)$item['currency']]))) { $price = (string)$item['price']; $currency = (string)$item['currency']; }
 					$commercial = ['status' => 'review_required', 'base_price' => $price, 'currency' => $currency];
 					$proof = $core->describe($evaluation, $input, $item, $commercial);
 					if($proof === null || Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) continue;
@@ -74,7 +74,7 @@ class Shops_Service_Bergcold
 				return $persist($selected, $proof, $publication);
 			}
 			return $result;
-		});
+		}, $persist !== null);
 	}
 
 	public function submit(array $form, array $values, array $data, string $token): array

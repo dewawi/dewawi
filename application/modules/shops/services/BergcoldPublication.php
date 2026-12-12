@@ -15,6 +15,11 @@ final class Shops_Service_BergcoldPublication
 	private array $attributeEvidence = [];
 	private ?Closure $databaseGuard = null;
 	private bool $fileAuthorityLocked = false;
+	private bool $shared = false;
+	private bool $siteLocked = false;
+	private array $machines = [];
+	private ?Shops_Model_DbTable_Item $items = null;
+	private ?Shops_Model_DbTable_Category $categories = null;
 	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
 	public const OPTIONAL_FIELDS = ['description', 'circuit_count', 'price'];
 	public const DEFAULT_TEMPERATURE_RANGES = ['water_outlet_degC' => [-10, 25], 'ambient_degC' => [-20, 45]];
@@ -32,16 +37,17 @@ final class Shops_Service_BergcoldPublication
 		if($work > 512 || count($this->references) > 128) throw new DomainException('Publication work exceeds limit');
 	}
 
-	public static function with(array $reference, callable $consume): array
+	// Shared publications only read; the persisting submission requests exclusive row locks.
+	public static function with(array $reference, callable $consume, bool $shared = false): array
 	{
 		$schema = new Items_Service_TechnicalSchema();
 		$key = $schema->fields((object)['key' => $reference['publication_key'] ?? null], ['key' => 'key'])->key;
 		$site = self::site();
 		if(($reference['storage'] ?? null) === 'database') {
-			return Shops_Service_SelectionPublication::with($reference, function($lease) use ($reference,$consume,$key,$site) {
+			return Shops_Service_SelectionPublication::with($reference, function($lease) use ($reference,$consume,$key,$site,$shared) {
 				$document = $lease->document();
-				return self::read($reference,$consume,$key,$site,$document['publication'],'',fn() => $document['catalog'],fn() => $lease->assertCurrent(),$document['sha256']);
-			});
+				return self::read($reference,$consume,$key,$site,$document['publication'],'',fn() => $document['catalog'],fn() => $lease->assertCurrent(),$document['sha256'],$shared);
+			}, null, $shared);
 		}
 		if(isset($reference['storage']) && $reference['storage'] !== 'legacy_file') throw new DomainException('Publication storage unavailable');
 		if((new Items_Service_SelectionStore())->legacyAuthority($site->getClientId(),$site->getSiteId(),$key)) throw new DomainException('File publication superseded by database configuration');
@@ -56,17 +62,17 @@ final class Shops_Service_BergcoldPublication
 				$path = self::directory('DEWAWI_BERGCOLD_CATALOG_DIR').'/'.$data->ownerid.'-'.hash('sha256', $data->catalog->catalog_key).'-r'.$data->catalog->revision.'.json';
 				if(is_link($path) || !is_file($path) || !is_readable($path) || filesize($path) > 2097152) throw new DomainException('Publication catalog unavailable');
 				return file_get_contents($path);
-			});
+			}, null, null, $shared);
 		} finally { flock($handle, LOCK_UN); fclose($handle); }
 	}
 
-	private static function read(array $reference, callable $consume, string $key, DEEC_Site_Context $site, string $json, string $path, callable $catalogBytes, ?Closure $databaseGuard = null, ?string $identityHash = null): array
+	private static function read(array $reference, callable $consume, string $key, DEEC_Site_Context $site, string $json, string $path, callable $catalogBytes, ?Closure $databaseGuard, ?string $identityHash, bool $shared): array
 	{
 		$parsed = self::inspect($reference,$site->getClientId(),$site->getSiteId(),$json,$catalogBytes);
 		$data = $parsed['data'];
 		if($data->publication_key !== $key || $data->status !== 'published' || !self::validTime($data) || !$parsed['catalog']) throw new DomainException('Publication unavailable');
 		$publication = new self($data,$parsed['catalog'],$path,$identityHash ?? hash('sha256',$json));
-		$publication->snapshots = $parsed['snapshots']; $publication->databaseGuard = $databaseGuard;
+		$publication->snapshots = $parsed['snapshots']; $publication->databaseGuard = $databaseGuard; $publication->shared = $shared;
 		try { $publication->assertCurrent(); return $consume($publication); }
 		finally { $publication->active = false; }
 	}
@@ -151,20 +157,27 @@ final class Shops_Service_BergcoldPublication
 		return $date->getTimestamp();
 	}
 
-	private static function site(): DEEC_Site_Context
+	private static function site(string $lock = '', bool $locked = false): DEEC_Site_Context
 	{
 		$site = Zend_Registry::isRegistered('SiteContext') ? Zend_Registry::get('SiteContext') : null;
 		if(!$site instanceof DEEC_Site_Context || !$site->hasFeature('catalog') || !$site->hasFeature('inquiry')) throw new DomainException('Publication unavailable');
-		$db = Zend_Db_Table::getDefaultAdapter();
+		if($locked) return $site;
 		$sql = 'SELECT s.id FROM shop s JOIN client c ON c.id = s.clientid AND c.deleted = 0 WHERE s.id = ? AND s.clientid = ? AND s.activated = 1 AND s.deleted = 0 AND s.catalogenabled = 1 AND s.inquiryenabled = 1';
-		if($db->getConnection()->inTransaction()) $sql .= ' FOR UPDATE';
-		if(!$db->fetchOne($sql, [$site->getSiteId(), $site->getClientId()])) throw new DomainException('Publication unavailable');
+		if(!Zend_Db_Table::getDefaultAdapter()->fetchOne($sql.$lock, [$site->getSiteId(), $site->getClientId()])) throw new DomainException('Publication unavailable');
 		return $site;
+	}
+
+	public function lock(): string
+	{
+		return $this->shared ? ' LOCK IN SHARE MODE' : ' FOR UPDATE';
 	}
 
 	public function assertCurrent(): void
 	{
-		$site = self::site();
+		// Inside the calculation transaction the locked shop row cannot change until commit.
+		$transaction = Zend_Db_Table::getDefaultAdapter()->getConnection()->inTransaction();
+		$site = self::site($transaction ? $this->lock() : '', $transaction && $this->siteLocked);
+		$this->siteLocked = $transaction;
 		if(!$this->active || $site->getClientId() !== $this->data->ownerid || $site->getSiteId() !== $this->data->siteid || $this->data->status !== 'published' || !self::validTime($this->data)) throw new DomainException('Publication unavailable');
 		if($this->databaseGuard) ($this->databaseGuard)();
 		else {
@@ -182,15 +195,12 @@ final class Shops_Service_BergcoldPublication
 	public function catalog(): stdClass { $this->assertCurrent(); return $this->catalog; }
 	public function identity(): array { return ['publication_key' => $this->data->publication_key, 'revision' => $this->data->revision, 'ownerid' => $this->data->ownerid, 'siteid' => $this->data->siteid, 'sha256' => $this->hash]; }
 
+	// Runs before and after a calculation; machine rows are read again so writes within the transaction are detected too.
 	public function verifyAttributes(): void
 	{
 		if($this->data->format_version < 2) return;
-		$adapter = new Items_Service_BergcoldAttributes();
-		foreach($this->assignments() as $assignment) {
-			if(!isset($this->snapshots[$assignment->sku])) throw new DomainException('BERGCOLD_ATTRIBUTE_SNAPSHOT');
-			try { $this->attributeEvidence[$assignment->sku] = $adapter->verifyPublishedSnapshot($this->snapshots[$assignment->sku], $assignment, $this); }
-			catch(DomainException $e) { if($e->getCode() !== 404) throw $e; }
-		}
+		$this->machines = [];
+		$this->attributeEvidence = (new Items_Service_BergcoldAttributes())->verifyPublishedSnapshots($this->snapshots, $this->assignments(), $this);
 	}
 
 	public function attributeEvidence(stdClass $assignment): ?stdClass
@@ -245,9 +255,14 @@ final class Shops_Service_BergcoldPublication
 
 	public function machine(stdClass $assignment): array
 	{
-		$entry = $this->entry($assignment); $items = new Shops_Model_DbTable_Item();
-		$item = $items->getInquiryItemForUpdate($entry->itemid);
-		if(!$item || $item['sku'] !== $entry->sku || $item['manufacturersku'] !== $entry->manufacturersku || !(new Shops_Model_DbTable_Category())->getCategory((int)$item['shopcatid'], true)) throw new DomainException('Machine unpublished', 404);
+		$entry = $this->entry($assignment);
+		// Within the calculation transaction a locked machine row stays current; outside it every call reads again.
+		$transaction = Zend_Db_Table::getDefaultAdapter()->getConnection()->inTransaction();
+		if($transaction && isset($this->machines[$entry->itemid])) return $this->machines[$entry->itemid];
+		$lock = $transaction ? $this->lock() : '';
+		$item = ($this->items ??= new Shops_Model_DbTable_Item())->getInquiryItemForUpdate($entry->itemid, $lock);
+		if(!$item || $item['sku'] !== $entry->sku || $item['manufacturersku'] !== $entry->manufacturersku || !($this->categories ??= new Shops_Model_DbTable_Category())->getCategory((int)$item['shopcatid'], $lock)) throw new DomainException('Machine unpublished', 404);
+		if($transaction) $this->machines[$entry->itemid] = $item;
 		return $item;
 	}
 
