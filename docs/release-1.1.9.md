@@ -1,7 +1,6 @@
 # DEWAWI 1.1.9 – release notes
 
-Status: version label `1.1.9`, release planned for 2026-12-12 (confirm the actual date
-before publishing). Changes: [CHANGELOG](../CHANGELOG.md).
+Status: published on 2026-12-12. Changes: [CHANGELOG](../CHANGELOG.md).
 
 ## System requirements
 

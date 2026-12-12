@@ -68,8 +68,9 @@
 
 ### Versioning
 
-- Use `MAJOR.MINOR.PATCH` for long-term versioning: patch versions for backward-compatible fixes, minor versions for compatible feature additions, and major versions for incompatible changes.
-- The code version label in `configs/version.php` is `1.1.9` (approved version change; release planned for `2026-12-12`). The last published release is `1.1.8` (`2026-11-20`) until 1.1.9 is actually published. Any further version change requires explicit approval.
+- Apply Semantic Versioning (`MAJOR.MINOR.PATCH`) consistently: patch versions for backward-compatible bug fixes, minor versions for backward-compatible feature additions, and major versions for incompatible changes.
+- The published application release is `1.1.9` (`2026-12-12`). The next regular development target is `1.2.0`. Interim patch releases (e.g. `1.1.10`) remain possible for backward-compatible fixes when separately approved.
+- Keep the code version label in `configs/version.php` at `1.1.9` until an explicitly approved version change. This does not prohibit authorized development for `1.2.0`.
 - Distinguish the published release, development target, code version label and each installation's actual schema/migration state. An application version alone does not prove which SQL changes have been applied.
 - Version changes, publication, tags and deployment each require separate explicit authorization. Local release preparation authorizes none of them; only the user pushes.
 
@@ -79,8 +80,14 @@
 - The published baseline is Git tag `1.1.8`; the immutable M1 reference is `tools/migrations/baseline-1.1.8.json`. Current development `structure.sql` is not that frozen baseline.
 - The post-release geocoding and email-suppression blocks belong exclusively to migrations `004-contact-geocoding.sql` and `005-email-suppression.sql`. The historical upgrade file must match tag `1.1.8` byte for byte. Previously imported appendices require separate reconciliation; never replay them or infer M1 history.
 
-### Active migration system: 1.1.8 → 1.1.9 (M1/M2G)
+### Published transition: 1.1.8 → 1.1.9
 
+- Release `1.1.9` contains migrations `1.1.8-1.1.9/001`–`007`. Their files, identifiers, order, dependencies and checksums, the snapshot reference `tools/migrations/snapshots/1.1.9.json` and the published consolidated bundle are immutable. Never append new changes to this transition.
+
+### Active migration system: next transition 1.1.9 → 1.2.0 (M1/M2G)
+
+- New schema changes for `1.2.0` start a new transition `1.1.9` → `1.2.0` in `registry.json` with files under `install/config/migrations/1.1.9-1.2.0/`, numbered from `001`. Add the transition only together with its first real migration; never create empty migrations or placeholder catalog entries.
+- A patch release such as `1.1.10` that requires SQL needs its own separately approved transition. Decide the transition order before adding it, because transitions form one consecutive chain.
 - Use the existing M1 runner and `install/config/migrations/registry.json`. No parallel updater or new migration framework.
 - Append consecutively numbered SQL files under the version-specific directory. Read current migrations and dependencies from `registry.json`; maintain catalog descriptions at the [existing catalog documentation](install/config/migrations/README.md). A catalog transition is not an application release.
 - Keep executed files, identifiers, order, dependencies and checksums immutable. Never modify an old migration to accommodate an existing installation.
@@ -90,8 +97,8 @@
 - Update inspection is read-only. Explicit preparation may initialize state and activate maintenance; baseline registration and each bound update plan require separate approval. New M2G plans may cover all ordered pending migrations; preserve the scope of saved single-step jobs and the separate legacy release gates. Preserve maintenance, request draining, privileges, identity, plan expiry, named locks and failure gates.
 - Preexisting target objects without matching M1 history are ambiguous, even when apparently complete. Do not infer execution, replay, repair, reset or invent history. See `docs/sql-migration-reconciliation.md` for the separately approved reconciliation process.
 - DDL may commit partially. Started/failed migrations block subsequent execution and automatic retries. Preserve evidence and inspect the actual schema/data before any separately authorized recovery.
-- Fresh development schemas contain target objects but receive no automatic feature-history initialization. A release snapshot/history initialization requires its own approved task.
-- A consolidated release update must be generated through the existing M1 bundle path and use the same history as individual migrations. No consolidated 1.1.9 release is authorized here.
+- Fresh installations of release sources register the matching verified snapshot reference. Fresh development schemas with unreleased changes receive no automatic feature-history initialization. A new release snapshot (e.g. `snapshot/1.2.0`) is generated only within an approved release task; never regenerate a published snapshot.
+- A consolidated release update must be generated through the existing M1 bundle path and use the same history as individual migrations. No consolidated 1.2.0 release is authorized here.
 
 ### Existing installations and upgrade paths
 

@@ -1,14 +1,16 @@
 # Versioned SQL catalog
 
-The development catalog contains 001 shop shipping, 002 shipping tax, 003 shop
-payment, 004 contact geocoding, 005 durable email suppression, 006 product
+The catalog contains the published 1.1.8 → 1.1.9 transition: 001 shop shipping,
+002 shipping tax, 003 shop payment, 004 contact geocoding, 005 durable email suppression, 006 product
 selection identities/revisions and 007 inbound email (mailboxes, explicit
 mailbox members, received messages, attachment metadata). Migration 006 creates
 empty configuration/history tables; it never imports or activates a publication.
 Migration 007 creates empty tables only and changes no existing outgoing email
 table; see [inbound email](../../../docs/mail-inbox.md). See the
 [SQL inventory and reconciliation procedure](../../../docs/sql-migration-reconciliation.md).
-These migrations form the 1.1.8 → 1.1.9 transition of release 1.1.9. Fresh
+These migrations were published with release 1.1.9 and are immutable. Changes for
+1.2.0 start a new transition `1.1.9-1.2.0/001-…`, added to `registry.json` only
+together with its first real migration. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

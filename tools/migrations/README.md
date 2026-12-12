@@ -300,8 +300,9 @@ stops. Direct import (especially force/continue-on-error clients, removing the
 guard or executing a selected fragment) is **not a supported update path** and
 cannot maintain reliable history. Distribute individual migrations and registry
 with the bundle; the bundle is not a standalone replacement for the catalog.
-No official `update-1.1.8-1.1.9.sql` has been published. The 1.1.8 → 1.1.9 catalog
-contains migrations 001–007; the bundle is generated at the approved version change.
+Release 1.1.9 published `update-1.1.8-1.1.9.sql` (migrations 001–007) with its SHA-256
+checksum; it is immutable. A bundle for 1.1.9 → 1.2.0 is generated only at that
+release's approved version change.
 
 ## Fresh installations and future releases
 
@@ -338,6 +339,11 @@ followed by plan/apply. Real catalog tests compare the M1-upgraded schema of the
 published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding the history
 table); the snapshot reference equals that fresh schema exactly.
 
+The published `snapshots/1.1.9.json` is immutable. The next regular release adds a new
+transition `1.1.9` → `1.2.0` (`install/config/migrations/1.1.9-1.2.0/001-…`) together
+with its first real migration, and a new `snapshots/1.2.0.json` in the approved release
+task; 1.1.9 installations then plan only the 1.2.0 migrations.
+
 For every later feature migration, updating `structure.sql` for the equivalent
 fresh schema is mandatory in the same development block. Keep any required
 initial-data changes in sync too, and regenerate the unreleased snapshot reference
@@ -346,9 +352,10 @@ Test both the complete prior-release upgrade and fresh installation, including
 schema equality, tenant/data invariants and already/partially applied states. Keep
 the frozen 1.1.8 reference unchanged.
 
-Snapshot verification is exact for the server family used to generate the reference
-(MariaDB 10.11 for 1.1.9). Other servers may render definitions differently; the
-installer then stops safely instead of registering history.
+Snapshot verification is exact. For 1.1.9 it was verified on MariaDB 10.5, 10.6, 10.11
+and 11.4 with default collations. The installer rejects servers with other default
+collations (MariaDB 11.8+, MySQL) before the import; any remaining deviation stops
+safely instead of registering history.
 
 ## Regression tests
 

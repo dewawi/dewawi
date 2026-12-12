@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+Entwicklung für **1.2.0**. Neue Schemaänderungen werden als Migrationsübergang
+1.1.9 → 1.2.0 angelegt.
+
 ## 1.1.9 – 12.12.2026
 
 Minor-Version: kompatible Erweiterungen, versionierte SQL-Migrationen 001–007 ab 1.1.8.
