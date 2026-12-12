@@ -55,32 +55,33 @@ def run(c):
     check(sql('SHOW TABLES', database) == before, 'Read-only check mutated schema')
     post('prepare')
     check(request('/ordinary-write')[0] == 503, 'Baseline preparation did not fence writes')
-    post('run', dict(evidence(), historical='0'), 409)
-    post('run', evidence())
+    # Database mode asks for no historical attestation and stores none (tools/updates/DATABASE.md).
+    post('run', dict(evidence(), historical='0'))
+    check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'approval:%' AND (JSON_EXISTS(payload,'$.historical') OR JSON_EXISTS(payload,'$.historical_reference'))", database) == '0', 'Database mode stored historical claims')
     check(sql('SELECT migration_id FROM dewawi_schema_migration', database) == 'baseline/1.1.8', 'Baseline ran feature SQL')
     check(request('/ordinary-write')[0] == 200, 'Baseline completion did not release writes')
     sql('DELETE FROM tenant_fixture WHERE id=99', database)
     registry = c['registry']
     catalog = json.loads(registry.read_text())
     ids = [t['from']+'-'+t['to']+'/'+m['file'] for t in catalog['transitions'] for m in t['migrations']]
+    # One approval binds the complete catalog; FK/index/DML steps use the approved CLI command.
+    post('prepare')
+    data = evidence()
+    overview = request('/admin/updates/index')[1]
+    for migration in ids: check(migration in overview, 'Registered pending migration not shown: '+migration)
+    check(request('/ordinary-write')[0] == 503, 'Feature preparation did not fence writes')
+    check(request('/admin/updates/run?role=reader&direct=1', data)[0] == 403, 'Revoked role ran migration')
+    post('run', dict(data, csrf='invalid'), 403)
+    post('run', data)
+    check(sql("SELECT COUNT(*) FROM dewawi_schema_migration", database) == '1', 'Ineligible plan executed SQL over HTTP')
+    cli = ['php', str(source/'tools/update-hosting.php'), '--config='+str(source/'configs/database.ini'), '--environment=production', '--command=execute', '--request='+data['job']]
+    result = subprocess.run(cli, capture_output=True, text=True)
+    check(result.returncode == 0, 'Supervised catalog execution failed: '+result.stdout+result.stderr)
     for migration in ids:
-        post('prepare')
-        data = evidence()
-        check(migration in request('/admin/updates/index')[1], 'Registered next migration not shown: '+migration)
-        check(request('/ordinary-write')[0] == 503, 'Feature preparation did not fence writes')
-        check(request('/admin/updates/run?role=reader&direct=1', data)[0] == 403, 'Revoked role ran migration')
-        post('run', dict(data, csrf='invalid'), 403)
-        if migration.endswith('005-email-suppression.sql'):
-            post('run', data, 409)
-            cli = ['php', str(source/'tools/update-hosting.php'), '--config='+str(source/'configs/database.ini'), '--environment=production', '--command=execute', '--request='+data['job']]
-            result = subprocess.run(cli, capture_output=True, text=True)
-            check(result.returncode == 0, 'Supervised suppression execution failed: '+result.stderr)
-        else:
-            post('run', data)
         check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id='"+migration+"'", database) == 'completed', 'Missing completion: '+migration)
-        post('run', data, 409 if migration.endswith('005-email-suppression.sql') else 403)
-        check(request('/ordinary-write')[0] == 200, 'Feature completion did not release writes')
-        sql('DELETE FROM tenant_fixture WHERE id=99', database)
+    check(subprocess.run(cli, capture_output=True, text=True).returncode != 0, 'Completed approval executed twice')
+    check(request('/ordinary-write')[0] == 200, 'Feature completion did not release writes')
+    sql('DELETE FROM tenant_fixture WHERE id=99', database)
     history = sql('SELECT migration_id,checksum,status,statement_number,completed_at FROM dewawi_schema_migration ORDER BY migration_id', database)
     post('check'); post('check')
     check(sql('SELECT migration_id,checksum,status,statement_number,completed_at FROM dewawi_schema_migration ORDER BY migration_id', database) == history, 'Current check replayed or changed history')
@@ -99,7 +100,8 @@ def run(c):
     sql('SET GLOBAL read_only=0; GRANT ALL ON '+database+'.* TO executor@localhost')
     for name in ['database.ini', 'operator.ini']:
         (source/'configs'/name).write_text(config.replace('dbname="'+previous+'"', 'dbname="'+database+'"'))
-    post('prepare'); data = evidence(); post('run', data, 409)
+    post('prepare'); data = evidence(); post('run', data)
+    check(not sql("SHOW TABLES LIKE 'integration_before_stop'", database), 'Ineligible DML plan executed over HTTP')
     command = ['php', str(source/'tools/update-hosting.php'), '--config='+str(source/'configs/database.ini'), '--environment=production', '--command=execute', '--request='+data['job']]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:

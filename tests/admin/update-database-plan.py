@@ -35,13 +35,14 @@ def run(c, h):
         return json.loads(subprocess.check_output(['php','-r',probe,str(source)],text=True))
 
     # The actual published catalog executes with one approval and one command.
+    shipped=[m['file'] for t in json.loads((c['ROOT']/'install/config/migrations/registry.json').read_text())['transitions'] for m in t['migrations']]
     fresh(full=True); post('prepare'); data=evidence()
     body=get()
-    check(all(f'/{n:03d}-' in body for n in range(1,6)), 'Complete actual plan not shown')
+    check(len(shipped)>=7 and all('/'+name in body for name in shipped), 'Complete actual plan not shown')
     technical(data)
-    check(len(records())==6 and sql('SELECT version FROM email_suppression_state WHERE id=1',c['database'])=='1', 'Complete 001-005 execution omitted steps')
+    check(len(records())==len(shipped)+1 and sql('SELECT version FROM email_suppression_state WHERE id=1',c['database'])=='1' and sql("SHOW TABLES LIKE 'mailattachment'",c['database'])=='mailattachment', 'Complete catalog execution omitted steps')
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'approval:%'",c['database'])=='1','Catalog required multiple approvals')
-    check('data-update-progress="5"' in get(),'Complete plan progress omitted migrations')
+    check(f'data-update-progress="{len(shipped)}"' in get(),'Complete plan progress omitted migrations')
     check(c['request']('/ordinary-write')[0]==200,'Complete plan retained maintenance')
     before=sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])
     run_cli(data,False)
@@ -73,9 +74,9 @@ def run(c, h):
     before=sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])
     saved=sql("SELECT * FROM dewawi_system_update WHERE id NOT IN ('gate','maintenance','control') ORDER BY id",c['database'])
     post('prepare'); rest=evidence()
-    check(len(json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id='job:"+rest['job']+"'",c['database']))['plan']['pending'])==4,'Remainder does not contain exactly 002-005')
+    check(len(json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id='job:"+rest['job']+"'",c['database']))['plan']['pending'])==len(shipped)-1,'Remainder does not contain exactly the migrations after 001')
     technical(rest)
-    check(len(records())==6,'Plan after baseline + 001 did not process the remaining four migrations')
+    check(len(records())==len(shipped)+1,'Plan after baseline + 001 did not process the remaining migrations')
     check(set(job_states().values())=={'completed'},'Remainder invalidated a completed baseline or single-step request')
     check(sql("SELECT * FROM dewawi_schema_migration WHERE migration_id='baseline/1.1.8' OR migration_id LIKE '%001-shop-shipping.sql' ORDER BY migration_id",c['database'])==before,'Later plan rewrote completed baseline or 001 history')
     retained=','.join("'"+kind+':'+job['job']+"'" for job in [baseline,data] for kind in ['job','approval','accepted','result'])
@@ -98,7 +99,7 @@ def run(c, h):
     check(set(job_states().values())=={'completed'},'Negative fixtures did not restore the completed request evidence')
     check(sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])==completed_history,'Negative fixtures did not restore the exact history')
 
-    print('PASS: one-command 001-005 and legacy single-step compatibility',flush=True)
+    print('PASS: one-command full catalog and legacy single-step compatibility',flush=True)
 
     # Future conflicts are found before approval; all steps are checked again in M1.
     fresh(full=True); sql('ALTER TABLE address ADD KEY geocoding_due (clientid)',c['database'])

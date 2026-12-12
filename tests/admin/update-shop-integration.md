@@ -9,9 +9,11 @@ update-worker harness, uses a private disposable MariaDB server with networking
 disabled and a loopback HTTP fixture, and never reads installation credentials.
 The unchanged frozen 1.1.8 structure is imported into one synthetic installation.
 The real default UpdatesController verifies/registers its baseline through separate
-CSRF-protected confirmation and executes registered 001 shipping, 002 shipping tax
-and the already present 003 payment migration in catalog order. No CLI feature
-apply or fresh development schema import substitutes for this HTTP upgrade.
+CSRF-protected confirmation. One further approval then binds the complete registered
+catalog (001–007). Because it contains foreign keys, indexes and DML, the plan is
+not HTTP-eligible: HTTP executes nothing and the approved `tools/update-hosting.php`
+command runs every migration in catalog order; a second run is rejected. No fresh
+development schema import substitutes for this upgrade.
 
 The same upgraded database is then passed explicitly to the existing order,
 shipping and tax fixtures. Their default standalone path still creates a fresh
@@ -21,7 +23,7 @@ requests release the parent's lease before forking and acquire independent ones.
 Mail is an in-memory helper fixture; no SMTP, ALBIS or payment provider is called.
 
 Covered: GET without setup/history writes, unauthorized roles, invalid CSRF,
-explicit historical acknowledgement, maintenance during every step, resumed
+no stored historical claims in database mode (tools/updates/DATABASE.md), maintenance during execution, resumed
 ordinary writes, exact completed history, replay rejection and repeated checks
 without reexecution. Existing fixtures exercise cart state, real checkout review
 and confirmation, ERP drafts, tenant/parent-child permissions, snapshot versions
@@ -34,7 +36,9 @@ durable statement marker. Retry and cancellation remain blocked, maintenance
 stays active, and neither history nor partially committed DDL is cleared. The
 successful upgraded shop installation remains intact for the lifetime of the run.
 
-Results: 134 order/ERP, 45 shipping and 45 tax/ERP checks on that same installation;
+Updated 2026-12-12 for complete-plan approvals (25481dfc) and the removed
+historical baseline requirement (5e09814b): 135 order/ERP, 45 shipping, 45 tax/ERP
+and 97 shared-entry checks pass. Earlier results:
 the runner also reports its targeted shared-entry checks. `php
 tests/security/system-updates.php` (122) and `php
 tests/security/shop-shipping-tax.php` (118) pass. Changed PHP fixtures pass lint;
