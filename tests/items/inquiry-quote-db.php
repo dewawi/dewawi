@@ -44,6 +44,11 @@
 	$db->update('item',['price' => null,'specialprice' => null],['id = ?' => $item['id']]);
 	[$unpriced] = $submit(0); $draft = $workflow->createQuoteDraft($unpriced);
 	$check(($draft['warnings'] ?? []) === ['price_missing'] && str_contains((string)$db->fetchOne('SELECT notes FROM quote WHERE id = ?',[$draft['id']]),'kein Preis gepflegt'),'Missing price not flagged for review');
+	// Finalization of the sizing quote stays blocked until the unpriced machine receives a price.
+	$validate = fn() => array_column((new DEEC_Document_FinalizeValidator())->validate($db->fetchRow('SELECT * FROM quote WHERE id = ?',[$draft['id']]),'sales','quote')['errors'],'message');
+	$check(in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$validate(),true),'Unpriced sizing quote could be finalized as free');
+	$db->update('quotepos',['price' => '9000.0000','total' => '9000.0000'],['parentid = ?' => $draft['id']]);
+	$check(!in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$validate(),true),'Priced sizing quote stayed blocked');
 	// A changed article identity or manipulated evidence yields no automatic position.
 	[$renamed,$renamedCandidate] = $submit(1); $renamedItem = (int)$db->fetchOne('SELECT id FROM item WHERE clientid = 500 AND sku = ?',[$renamedCandidate['machine']['sku']]);
 	$db->update('item',['sku' => 'ZZZ-RENAMED'],['id = ?' => $renamedItem]);

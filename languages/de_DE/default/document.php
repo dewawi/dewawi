@@ -211,6 +211,8 @@
 	'DOCUMENT_VALIDATION_POSITION_PRICE_INVALID' => 'Position %s: Der Preis ist ungültig.',
 	'DOCUMENT_VALIDATION_POSITION_TAXRATE_INVALID' => 'Position %s: Der Steuersatz ist ungültig.',
 	'DOCUMENT_VALIDATION_POSITION_QUANTITY_INVALID' => 'Position %s: Die Menge ist ungültig.',
+	'DOCUMENT_VALIDATION_POSITION_PRICE_MISSING' => 'Position %s: Für den Artikel ist kein Preis gepflegt. Bitte prüfen Sie, ob die Position wirklich kostenlos angeboten werden soll.',
+	'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED' => 'Position %s: Für den ausgelegten Artikel ist kein Preis gepflegt. Bitte tragen Sie einen Preis ein.',
 	'DOCUMENT_VALIDATION_ZERO_QUANTITY' => 'Mindestens eine Position hat die Menge 0.',
 	'DOCUMENT_VALIDATION_ZERO_PRICE' => 'Mindestens eine Position hat den Einzelpreis 0.',
 	'DOCUMENT_VALIDATION_DELIVERY_DATE_MISSING' => 'Es ist noch kein Liefertermin eingetragen.',

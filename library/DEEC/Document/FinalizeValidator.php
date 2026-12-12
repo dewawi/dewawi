@@ -62,12 +62,36 @@ class DEEC_Document_FinalizeValidator
 
 	protected function isValidContact(int $contactId): bool
 	{
-		if ($contactId <= 0 || !Zend_Registry::isRegistered('Client')) return false;
-		$client = (array)Zend_Registry::get('Client');
-		$clientId = !empty($client['parentid']) ? (int)($client['modules']['contacts'] ?? 0) : (int)($client['id'] ?? 0);
-		if ($clientId <= 0) return false;
+		$clientId = $this->moduleClientId('contacts');
+		if ($contactId <= 0 || $clientId <= 0) return false;
 		$db = (new Contacts_Model_DbTable_Contact())->setClientId($clientId);
 		return (bool)$db->getContactWithID($contactId);
+	}
+
+	// Positions take the item's base price; options added below an item keep their own SKU and are not checked here.
+	protected function isUnpricedItem(int $itemId, string $sku): bool
+	{
+		$clientId = $this->moduleClientId('items');
+		if ($clientId <= 0) return false;
+		$items = new Zend_Db_Table('item');
+		$item = $items->fetchRow($items->select()->where('id = ?', $itemId)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
+		return $item && (string)$item['sku'] === $sku && (float)$item['price'] <= 0;
+	}
+
+	// Quotes prepared from a product sizing must never offer the sized item for free by accident.
+	protected function isInquiryQuote(int $quoteId): bool
+	{
+		$clientId = $this->moduleClientId('shops');
+		if ($clientId <= 0 || $quoteId <= 0) return false;
+		$inquiries = new Zend_Db_Table('shopinquirydata');
+		return (bool)$inquiries->fetchRow($inquiries->select()->where('quoteid = ?', $quoteId)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
+	}
+
+	protected function moduleClientId(string $module): int
+	{
+		if (!Zend_Registry::isRegistered('Client')) return 0;
+		$client = (array)Zend_Registry::get('Client');
+		return !empty($client['parentid']) ? (int)($client['modules'][$module] ?? 0) : (int)($client['id'] ?? 0);
 	}
 
 	public function assertValid(array $document, string $module, string $controller): array
@@ -84,6 +108,7 @@ class DEEC_Document_FinalizeValidator
 
 		$positions = (new $class())->getPositions((int)$document['id']);
 		if (count($positions) === 0) return $this->positionResult([$this->issue('DOCUMENT_VALIDATION_POSITION_REQUIRED', 'positions')], []);
+		$sizedQuote = null;
 
 		$errors = [];
 		$warnings = [];
@@ -109,7 +134,14 @@ class DEEC_Document_FinalizeValidator
 			if (!empty($requiredErrors['price']) || !isset($row['price']) || !is_numeric($row['price'])) {
 				$errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_INVALID', $number, $positionId, 'price');
 			} elseif ((float)$row['price'] == 0.0) {
-				$hasZeroPrice = true;
+				// An item without any maintained price is reported per position instead of passing as a free position.
+				if ($module === 'sales' && (int)($row['itemid'] ?? 0) > 0 && $this->isUnpricedItem((int)$row['itemid'], (string)($row['sku'] ?? ''))) {
+					$sizedQuote ??= $controller === 'quote' && $this->isInquiryQuote((int)$document['id']);
+					if ($sizedQuote) $errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', $number, $positionId, 'price');
+					else $warnings[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_MISSING', $number, $positionId, 'price');
+				} else {
+					$hasZeroPrice = true;
+				}
 			}
 			if (!empty($requiredErrors['taxrate']) || !isset($row['taxrate']) || !is_numeric($row['taxrate'])) {
 				$errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_TAXRATE_INVALID', $number, $positionId, 'taxrate');

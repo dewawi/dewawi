@@ -306,6 +306,41 @@ check(count(array_keys($messages, 'DOCUMENT_VALIDATION_ZERO_PRICE', true)) === 1
 $adapter->rows['invoicepos'] = [lifecyclePosition('invoice', 1, ['sku' => '', 'title' => '', 'description' => ''])];
 check(!$validator->validate($draft, 'sales', 'invoice')['canFinalize'], 'Empty position counted as business content');
 
+// Items without a maintained price are named per position; only sizing quotes are blocked.
+$adapter->rows['item'] = [
+    ['id' => 31, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => null, 'specialprice' => null],
+    ['id' => 32, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => '250.0000', 'specialprice' => null],
+    ['id' => 33, 'clientid' => 8, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => null, 'specialprice' => null],
+    ['id' => 34, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => '0.0000', 'specialprice' => '90.0000'],
+];
+$adapter->rows['shopinquirydata'] = [['id' => 5, 'clientid' => 8, 'quoteid' => 1, 'deleted' => 0]];
+$quoteDraft = array_replace($draft, ['quoteid' => null]);
+$priceIssues = static function (array $validation): array {
+    $issues = [];
+    foreach (['errors', 'warnings'] as $kind) foreach ($validation[$kind] as $issue) if (in_array($issue['message'], ['DOCUMENT_VALIDATION_POSITION_PRICE_MISSING', 'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', 'DOCUMENT_VALIDATION_ZERO_PRICE'], true)) $issues[] = $kind . ':' . $issue['message'] . ':' . implode(',', $issue['args']);
+    return $issues;
+};
+$adapter->rows['quotepos'] = [
+    lifecyclePosition('quote', 1, ['itemid' => 31, 'price' => 0]),
+    lifecyclePosition('quote', 1, ['id' => 2, 'itemid' => 32, 'price' => 0]),
+    lifecyclePosition('quote', 1, ['id' => 3, 'itemid' => 33, 'price' => 0]),
+    lifecyclePosition('quote', 1, ['id' => 4, 'itemid' => 34, 'price' => 0]),
+    lifecyclePosition('quote', 1, ['id' => 5, 'itemid' => 31, 'price' => 120]),
+    lifecyclePosition('quote', 1, ['id' => 6, 'itemid' => 31, 'masterid' => 1, 'sku' => 'OPT-1', 'price' => 0]),
+];
+$validation = $validator->validate($quoteDraft, 'sales', 'quote');
+check($validation['canFinalize'], 'Regular quote with an unpriced item was blocked');
+check($priceIssues($validation) === ['warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:1', 'warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:4', 'warnings:DOCUMENT_VALIDATION_ZERO_PRICE:'], 'Missing item price was not distinguished from deliberate free positions');
+$adapter->rows['shopinquirydata'][] = ['id' => 6, 'clientid' => 7, 'quoteid' => 1, 'deleted' => 0];
+$validation = $validator->validate($quoteDraft, 'sales', 'quote');
+check(!$validation['canFinalize'] && $priceIssues($validation) === ['errors:DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED:1', 'errors:DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED:4', 'warnings:DOCUMENT_VALIDATION_ZERO_PRICE:'], 'Sizing quote offered an unpriced item for free');
+$adapter->rows['quotepos'][0]['price'] = '1500.0000';
+$adapter->rows['quotepos'][3]['price'] = '900.0000';
+check($validator->validate($quoteDraft, 'sales', 'quote')['canFinalize'], 'Priced sizing quote stayed blocked');
+$adapter->rows['shopinquirydata'][1]['deleted'] = 1;
+$adapter->rows['purchaseorderpos'] = [lifecyclePosition('purchaseorder', 1, ['itemid' => 31, 'price' => 0])];
+check(!in_array('DOCUMENT_VALIDATION_POSITION_PRICE_MISSING', array_column($validator->validate($draft, 'purchases', 'purchaseorder')['warnings'], 'message'), true), 'Sales price note appeared on a purchase document');
+
 // Structured dates and quote validity remain optional.
 foreach ([
     ['sales', 'invoice', array_replace($draft, ['deliverydate' => null])],

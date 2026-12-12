@@ -231,8 +231,8 @@ class Contacts_Service_InquiryWorkflow
 			if ($item) {
 				$quantity = (float)$this->first($data, ['quantity', 'menge', 'qty']);
 				if ($quantity <= 0) $quantity = 1;
-				$price = (float)((float)($item['specialprice'] ?? 0) > 0 ? $item['specialprice'] : ($item['price'] ?? 0));
-				// A missing price stays visible for commercial review instead of becoming a free product.
+				// Same base price and currency as a regular item position; a missing price is flagged and blocks finalization.
+				$price = (float)($item['price'] ?? 0);
 				if ($price <= 0) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_PRICE_MISSING', [(string)$item['sku']]); $warnings[] = 'price_missing'; }
 				$taxrate = (float)$adapter->fetchOne($adapter->select()
 					->from('taxrate', ['rate'])
@@ -258,7 +258,7 @@ class Contacts_Service_InquiryWorkflow
 					'taxrate' => $taxrate,
 					'quantity' => $quantity,
 					'total' => $price * $quantity,
-					'currency' => (string)$quoteData['currency'],
+					'currency' => (string)($item['currency'] ?: $quoteData['currency']),
 					'uom' => $uom,
 				]);
 				Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId, 'sales', 'quote');
