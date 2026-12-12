@@ -12,7 +12,8 @@ import time
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[2]
-MESSAGE = 'Die Sitzung oder der Mandantenkontext hat sich geändert.'
+# A GET on the POST-only action answers 405 with the method message (ErrorController, 29dc9e89).
+MESSAGE = 'Diese Anfrage ist mit der verwendeten HTTP-Methode nicht zulässig.'
 
 
 class GenerationLinks(HTMLParser):
