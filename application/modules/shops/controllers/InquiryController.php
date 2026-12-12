@@ -955,7 +955,8 @@ class Shops_InquiryController extends Shops_Controller_Action
 		if (!$template) throw new RuntimeException('Configured quote template is unavailable');
 
 		$price = self::parseDecimal(!empty($item['specialprice']) && (float)$item['specialprice'] > 0 ? $item['specialprice'] : $item['price']);
-		if($price === null || $price < 0 || ($item['currency'] ?? '') !== $currency['code']) throw new UnexpectedValueException('Item pricing needs review');
+		// A missing base price is never quoted as free; the inquiry stays in manual review.
+		if($price === null || $price <= 0 || ($item['currency'] ?? '') !== $currency['code']) throw new UnexpectedValueException('Item pricing needs review');
 		$tax = (new Shops_Model_DbTable_Taxrate())->getTaxRate((int)($item['taxid'] ?? 0));
 		$taxRate = self::parseDecimal($tax['rate'] ?? null);
 		if ($taxRate === null || $taxRate < 0) throw new UnexpectedValueException('Invalid item tax rate');

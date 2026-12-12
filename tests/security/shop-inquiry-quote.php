@@ -522,10 +522,10 @@ foreach([4, 5, 6, 7, 8] as $invalidOption) {
 		throw new RuntimeException('Unverified option accepted');
 	} catch(UnexpectedValueException $e) { checkInquiryQuote(true, 'Rejected option'); }
 }
-foreach([['price' => null, 'specialprice' => null], ['currency' => 'USD']] as $index => $invalidPrice) {
+foreach([['price' => null, 'specialprice' => null], ['currency' => 'USD'], ['price' => 0, 'specialprice' => null], ['price' => 0, 'specialprice' => 0]] as $index => $invalidPrice) {
 	$before = (int)$adapter->fetchOne('SELECT COUNT(*) FROM quote');
 	$adapter->update('item', $invalidPrice, 'id = 10');
-	$invalidInquiryId = (new Shops_Model_DbTable_Inquirydata())->save(865, str_repeat($index ? 'd9' : 'e9', 16), $fullData);
+	$invalidInquiryId = (new Shops_Model_DbTable_Inquirydata())->save(865, str_repeat(['e9', 'd9', 'e7', 'd7'][$index], 16), $fullData);
 	try {
 		$controller->createQuote($fullData, $invalidInquiryId);
 		throw new RuntimeException('Unverified item price accepted');

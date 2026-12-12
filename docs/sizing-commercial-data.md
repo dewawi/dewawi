@@ -89,3 +89,39 @@ Die vorhandenen Importwege für Optionen sind:
 - **Ersetzen je Maschine:** Für jede Maschine in der Datei gilt deren Optionsliste vollständig. Nicht mehr enthaltene Optionen dieser Maschine werden entfernt, andere Maschinen bleiben unverändert.
 - **Gemeinsame Optionen einer Baureihe:** Die gleiche Optionszeile wird je Maschine der Reihe wiederholt. Platzhalter `#sku#` und `#<Attributtitel>#` sind im Import möglich. Ein künstlicher Zubehörartikel ist nicht nötig.
 - **Preise:** Optionen ohne bekannten Preis werden mit `-1` (auf Anfrage) importiert, nicht mit 0, weil 0 „im Lieferumfang enthalten“ bedeutet.
+
+## Angebotsprozess: Vorbereitung und Versand
+
+### Stufen
+
+| Stufe | Auslöser | Ergebnis |
+| --- | --- | --- |
+| 1. Anfrage | Kunde (Website) oder Mitarbeiter („Neue Auslegung“) | gespeicherte Anfrage; bei Website-Anfragen Eingangsbestätigung und interne Benachrichtigung mit Zustellstatus je Empfänger |
+| 2. Auslegung gespeichert | Kunde wählt öffentlich ein Modell oder Mitarbeiter speichert eine Auswahl im internen Vergleich | unveränderlicher Nachweis (Bedingungen, Modell, Rechenverfahren, Revisionen); immer `eligible=false` |
+| 3. Angebotsentwurf | Mitarbeiter klickt „Angebot erstellen“ | Entwurf ohne Nummer mit Kunde, Betreff, Maschinenposition zum Grundpreis und internen Hinweisen; höchstens ein Entwurf je Anfrage |
+| 4. Prüfung | Mitarbeiter | Preis, Optionen als Unterpositionen, Mengen, Texte und Steuer prüfen; die Abschlussprüfung sperrt fehlende Preise von Artikel und übernommenen Optionen |
+| 5. Abschluss und Versand | Mitarbeiter | Nummer und PDF-Original über den regulären Abschluss; Versand über den vorhandenen E-Mail-Workflow des Belegs |
+
+Automatisch geschehen nur die Stufen 1 und 2: Speichern, vorläufige Berechnung, Eingangsbestätigung und interne Benachrichtigung. Angebote der Produktauslegung werden nie ohne Mitarbeiteraktion erstellt, abgeschlossen oder versendet.
+
+### Schutz gegen automatische Freigabe
+
+- Die Kälteauslegung lehnt `automatic_quote=true` in der Formularkonfiguration ab. Ihre Ergebnisse haben immer `eligible=false`, öffentlich wie intern; die interne Auslegung setzt `automatic_quote=false`.
+- Angebote aus einer Auslegung können ohne positiven Preis des Artikels bzw. einer übernommenen Option nicht abgeschlossen werden.
+- Andere Medien als Wasser erzeugen keine berechnete Auswahl (siehe [Glykol und erweiterte Bedingungen](sizing-fluid-conditions.md)).
+- Der ältere Weg `form_calc` mit ausdrücklich gesetztem `automatic_quote=true` und geprüften Formularwerten erstellt, schließt ab und versendet ein Angebot weiterhin ohne Mitarbeiter. Er wird nur bei vollständiger Freigabe aller Angaben genutzt. Ein Grundpreis von 0 oder ein fehlender Preis führt jetzt ebenfalls zur manuellen Prüfung statt zu einem kostenlosen Angebot. Dieser Weg verwendet nicht die Abschlussprüfung der Belegbearbeitung, sondern eigene Prüfungen (Preis, Währung, Steuer, Einheit, Optionen, Kontakt).
+
+### Voraussetzungen für einen unbeaufsichtigten Versand (nicht aktiviert)
+
+Ein automatischer Versand von Angeboten aus der Produktauslegung ist nicht eingebaut und darf erst nach einer eigenen Freigabe umgesetzt werden. Voraussetzungen:
+
+1. Technisch freigegebene Maschinenleistung je Modell und Verfahren (`eligible=true` nur mit geprüften Gesamtmaschinendaten, Einsatzgrenzen und Kältemittel), nicht die vorläufige 5-K-/15-K-Annäherung.
+2. Gepflegte, geprüfte Grundpreise und Optionspreise sowie Regeln für Pflicht- und unverträgliche Optionen. Kein Artikel oder keine nötige Option darf „auf Anfrage“ sein.
+3. Freigegebene Glykol- und Gerätekorrekturdaten oder die Beschränkung auf Wasser; alle weiteren Bedingungen (Förderhöhe, Schall, Puffer) innerhalb belegter Grenzen.
+4. Dieselbe Abschlussprüfung wie in der Belegbearbeitung (Preis, Kontakt, Steuer, Pflichtangaben) sowie die vorhandenen Länder- und Steuerprüfungen.
+5. Bestätigte Empfängeradresse und eindeutige Kundenzuordnung, damit Angebote nicht an fremde oder falsch eingegebene Adressen gehen.
+6. Freigegebene Angebotsvorlage mit Gültigkeit, Vorbehalten und Rechtstexten.
+7. Ausdrücklicher Schalter je Mandant und Formular (standardmäßig aus), Protokoll, Wiederholungs- und Duplikatschutz (vorhandenes Token und `saveOnce`), Begrenzung der Anfragen und überwachter Zustellstatus.
+8. Eine Möglichkeit, den Versand sofort zu stoppen, ohne Anfragen zu verlieren.
+
+Solange diese Punkte nicht erfüllt sind, bleibt der Versand ein manueller Schritt.
