@@ -12,16 +12,22 @@ $created = $createdTimestamp ? date('d.m.Y H:i', $createdTimestamp) : (string)$t
 		<dl class="view">
 			<dt><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_DATE')); ?></dt>
 			<dd><?php echo $this->escape($created); ?></dd>
+			<?php if (!$this->inquiry['internal']) : ?>
 			<dt><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_WEBSITE')); ?></dt>
 			<dd><?php echo $this->escape($website); ?></dd>
+			<?php endif; ?>
 			<dt><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_TYPE')); ?></dt>
 			<dd><?php echo $this->escape($this->inquiry['translate_inquiry_type'] ? $this->translate($this->inquiry['inquiry_type']) : $this->inquiry['inquiry_type']); ?></dd>
+			<?php if (!$this->inquiry['internal']) : ?>
 			<dt><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_ORIGIN')); ?></dt>
 			<dd><?php echo $this->escape($this->inquiry['source_path'] ?: '/'); ?></dd>
+			<?php endif; ?>
 			<dt><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_STATUS')); ?></dt>
 			<dd><?php echo $this->escape($this->translate($statusLabel)); ?></dd>
+			<?php if (!$this->inquiry['internal']) : ?>
 			<dt><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_REFERENCE')); ?></dt>
 			<dd><?php echo $this->escape($this->inquiry['token']); ?></dd>
+			<?php endif; ?>
 		</dl>
 	</div>
 	<div class="col-sm-12 col-lg-6">

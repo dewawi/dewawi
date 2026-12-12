@@ -29,7 +29,7 @@ class Contacts_Service_InquiryView
 		$fields = [];
 
 		foreach ($data as $name => $value) {
-			if (in_array($name, ['origin', 'source_path', '_quote', '_shipping', '_order', '_positions'], true) || $name === $selectionField) continue;
+			if (in_array($name, ['origin', 'source_path', '_source', '_quote', '_shipping', '_order', '_positions'], true) || $name === $selectionField) continue;
 
 			if($name === '_selection') {
 				$fields[] = ['name' => 'selection_review', 'label' => 'CONTACT_SELECTION_REVIEW', 'value' => !empty($value['eligible']) ? 'CONTACT_SELECTION_ALLOWED' : 'CONTACT_SELECTION_MANUAL', 'value_args' => [implode(', ', (array)($value['reasons'] ?? []))], 'translate_value' => true];
@@ -59,6 +59,8 @@ class Contacts_Service_InquiryView
 			? ((string)($row['form_title'] ?? '') ?: 'CONTACT_INQUIRIES_TYPE_TECHNICAL')
 			: 'CONTACT_INQUIRIES_TYPE_CONTACT';
 		$row['translate_inquiry_type'] = (int)($row['formid'] ?? 0) === 0 || (string)($row['form_title'] ?? '') === '';
+		$row['internal'] = Contacts_Service_InquirySizing::isInternal($row);
+		if ($row['internal']) $row['inquiry_type'] = 'CONTACT_INQUIRIES_INTERNAL_SIZING';
 
 		return $row;
 	}

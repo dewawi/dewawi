@@ -6,6 +6,9 @@ echo $this->Messages();
 echo $this->Pagination();
 ?>
 
+<?php if (!empty($this->permissions['add']) && (new Contacts_Service_InquirySizing())->canCreate()) : ?>
+<p><a class="dw-btn dw-btn--primary" href="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'inquiry', 'action' => 'add'], null, true)); ?>"><?php echo $this->escape($this->translate('CONTACT_SIZING_TITLE')); ?></a></p>
+<?php endif; ?>
 <div class="dw-list-page">
 	<?php echo $this->inquiries->render(); ?>
 </div>

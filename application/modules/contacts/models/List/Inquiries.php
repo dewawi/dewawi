@@ -132,6 +132,7 @@ class Contacts_Model_List_Inquiries extends DEEC_List
 	{
 		$data = $this->getData($item);
 		$subject = trim((string)($data['subject'] ?? ''));
+		if ($subject === '' && ($data['_source'] ?? null) === Contacts_Service_InquirySizing::SOURCE) $subject = trim($this->translate('CONTACT_INQUIRIES_INTERNAL_SIZING').' '.(string)($data['reference'] ?? ''));
 
 		if ($subject === '') $subject = (string)$this->getFieldValue($item, 'form_title', '');
 		if ($subject === '') $subject = $this->translate('CONTACT_INQUIRIES_TYPE_CONTACT');
@@ -147,6 +148,7 @@ class Contacts_Model_List_Inquiries extends DEEC_List
 	public function exportOrigin($item): string
 	{
 		$data = $this->getData($item);
+		if (($data['_source'] ?? null) === Contacts_Service_InquirySizing::SOURCE) return $this->translate('CONTACT_INQUIRIES_INTERNAL');
 		$path = trim((string)($data['source_path'] ?? ''));
 
 		return $path !== '' ? $path : '/';

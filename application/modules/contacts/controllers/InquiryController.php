@@ -24,6 +24,37 @@ class Contacts_InquiryController extends DEEC_Controller_Action
 		return new Contacts_Model_DbTable_Inquiry();
 	}
 
+	// New internal sizing: the same comparison and quote workflow as for inquiries, without shop or form.
+	public function addAction()
+	{
+		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+		$sizing = new Contacts_Service_InquirySizing();
+		$this->view->sizingAllowed = $sizing->canCreate();
+		$this->view->sizingError = $this->view->sizingAllowed ? null : 'CONTACT_TECH_DENIED';
+		$this->view->sizingInput = [];
+		$this->view->assignmentForm = new Contacts_Form_InquiryAssignment();
+		$this->view->toolbar = null;
+		if (!$this->view->sizingAllowed) $this->getResponse()->setHttpResponseCode(403);
+		if (!$this->view->sizingAllowed || !$this->getRequest()->isPost()) return;
+		$post = (array)$this->getRequest()->getPost();
+		$this->view->sizingInput = $post;
+		$this->view->assignmentForm->setValues(array_intersect_key($post, ['contact_search' => true, 'contactid' => true]));
+		try {
+			$contactId = filter_var($post['contactid'] ?? 0, FILTER_VALIDATE_INT);
+			if ($contactId === false && ($post['contactid'] ?? '') !== '') throw new InvalidArgumentException('CONTACT_SIZING_CUSTOMER_INVALID');
+			$id = $sizing->create($post, (int)$contactId);
+		} catch (InvalidArgumentException $e) {
+			$this->getResponse()->setHttpResponseCode(422);
+			$this->view->sizingError = $e->getMessage() === 'CONTACT_SIZING_CUSTOMER_INVALID' ? $e->getMessage() : 'CONTACT_SIZING_INPUT';
+			return;
+		} catch (RuntimeException $e) {
+			$this->getResponse()->setHttpResponseCode(403);
+			$this->view->sizingError = 'CONTACT_TECH_DENIED';
+			return;
+		}
+		$this->_redirect($this->view->url(['module' => 'contacts', 'controller' => 'inquiry', 'action' => 'select', 'id' => $id], null, true).'?bergcold=1', ['prependBase' => false]);
+	}
+
 	public function editAction()
 	{
 		$request = $this->getRequest();

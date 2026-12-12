@@ -71,7 +71,7 @@ class Contacts_Service_InquiryBergcold
 				if(!hash_equals($stored['evidence']['selection_sha256'], $choice)) throw new RuntimeException('BERGCOLD selection already saved', 409);
 				return $stored;
 			}
-			$form = $db->fetchRow('SELECT fields FROM shopinquiryform WHERE id = ? AND shopid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [(int)$row['formid'], (int)$row['shopid'], (int)$row['clientid']]);
+			$form = Contacts_Service_InquirySizing::isInternal($row) ? ['fields' => Contacts_Service_InquirySizing::configJson()] : $db->fetchRow('SELECT fields FROM shopinquiryform WHERE id = ? AND shopid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [(int)$row['formid'], (int)$row['shopid'], (int)$row['clientid']]);
 			if(!$form || $form['fields'] !== $view['inquiry']['form_fields'] || $data !== $view['inquiry']['data'] || !empty($row['quoteid']) || !in_array($row['status'], ['new', 'in_progress'], true)) throw new RuntimeException('BERGCOLD inquiry changed or finalized', 409);
 			$stored = ['version' => 1, 'inquiryid' => $inquiryId, 'clientid' => (int)$row['clientid'], 'shopid' => (int)$row['shopid'], 'formid' => (int)$row['formid'], 'form_sha256' => hash('sha256', $form['fields']), 'evidence' => $candidate, 'original_inputs' => $view['original_inputs'], 'savedby' => (int)Zend_Registry::get('User')['id'], 'saved_at' => gmdate('Y-m-d H:i:s')];
 			$stored['sha256'] = Items_Service_BergcoldSelection::digest($stored);

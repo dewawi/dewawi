@@ -283,7 +283,7 @@ class Contacts_Service_InquiryWorkflow
 		return $summary;
 	}
 
-	private function getContact(int $id): ?array
+	public function getContact(int $id): ?array
 	{
 		if ($id <= 0) return null;
 		return (new Contacts_Model_DbTable_Contact())->setClientId($this->contactClientId)->getById($id);

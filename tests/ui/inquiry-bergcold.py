@@ -108,6 +108,54 @@ with (work / 'bergcold-http.log').open('w') as log:
             marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
             print(str(width) + 'px: ' + marker)
             check(result.returncode == 0 and marker.startswith('PASS:'), 'BERGCOLD browser workflow failed')
+        # Internal sizing without inquiry: form, validation, creation and the same comparison page.
+        check(request('/contacts/inquiry/add?guest=1')[0] == 403, 'Guest internal sizing access')
+        status, page = request('/contacts/inquiry/add')
+        check(status == 200 and 'name="water_outlet"' in page and 'name="contact_search"' in page, 'Internal sizing form unavailable')
+        rows = len(json.loads(request('/state')[1])['shopinquirydata'])
+        check(request('/contacts/inquiry/add', {'water_outlet': '10', 'ambient': '35', 'required_cooling': '0'})[0] == 422, 'Invalid internal sizing accepted')
+        check(request('/contacts/inquiry/add', {'water_outlet': '10', 'ambient': '35', 'required_cooling': '35', 'contactid': '999999'})[0] == 422, 'Unknown customer accepted')
+        check(len(json.loads(request('/state')[1])['shopinquirydata']) == rows, 'Rejected internal sizing stored data')
+        for width in [390, 1280]:
+            script = r'''
+            (async function() {
+              const frame = document.getElementById('workflow'), result = document.getElementById('result');
+              function check(ok, message) { if(!ok) throw Error(message); }
+              function next(action) { return new Promise((resolve,reject) => {
+                const timer = setTimeout(() => reject(Error('Navigation timeout')), 15000);
+                frame.onload = () => { clearTimeout(timer); resolve(); }; action();
+              }); }
+              try {
+                await next(() => frame.src = '/contacts/inquiry/add');
+                let d = frame.contentDocument;
+                check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Sizing form horizontal overflow');
+                ['Mediumaustrittstemperatur','Max. Außenlufttemperatur','Kältebedarf','Projekt / Referenz'].forEach(t => check(d.body.textContent.includes(t), 'Missing label ' + t));
+                const tops = ['water_outlet','ambient','required_cooling'].map(n => d.getElementById('sizing-' + n).getBoundingClientRect().top);
+                check(frame.contentWindow.innerWidth < 768 ? tops[0] < tops[1] && tops[1] < tops[2] : new Set(tops).size === 1, 'Sizing fields not laid out per viewport');
+                check(d.querySelector('label[for=sizing-water_outlet]').getBoundingClientRect().bottom <= tops[0], 'Sizing label overlaps its input');
+                d.querySelector('[name=water_outlet]').value = '10'; d.querySelector('[name=ambient]').value = '35'; d.querySelector('[name=required_cooling]').value = '35';
+                d.querySelector('[name=reference]').value = 'Browser project';
+                await next(() => d.querySelector('button[type=submit]').click());
+                d = frame.contentDocument;
+                check(frame.contentWindow.location.search === '?bergcold=1' && d.querySelectorAll('[name=choice]').length === 4, 'Internal sizing did not open the comparison');
+                check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Internal comparison horizontal overflow');
+                await next(() => d.querySelector('[name=choice]').click());
+                check(frame.contentDocument.body.textContent.includes('unveränderlich gespeichert'), 'Internal sizing selection not saved');
+                const id = frame.contentWindow.location.pathname.match(/\/id\/([0-9]+)$/)[1];
+                await next(() => frame.src = '/contacts/inquiry/view/id/' + id);
+                const text = frame.contentDocument.body.textContent;
+                check(text.includes('Interne Auslegung') && !text.includes('Kontaktanfrage') && !text.includes('Webseite') && !text.includes('"internal"'), 'Internal sizing not labelled as internal');
+                result.textContent = 'PASS: internal sizing form, validation, comparison with four candidates and saved selection';
+              } catch(e) { result.textContent = 'FAIL: ' + e.message; }
+            })();
+            '''
+            (work / 'browser-sizing.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:800px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + script + '</script>')
+            result = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chromium-sizing-' + str(width))), '--window-size=' + str(width) + ',900', '--virtual-time-budget=20000', '--dump-dom', address + '/browser-sizing'], capture_output=True, text=True, timeout=90)
+            marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
+            print(str(width) + 'px: ' + marker)
+            check(result.returncode == 0 and marker.startswith('PASS:'), 'Internal sizing browser workflow failed')
+        sized = [row for row in json.loads(request('/state')[1])['shopinquirydata'] if str(row['formid']) == '0' and '"internal"' in row['data']]
+        check(len(sized) == 2 and all('"bergcold"' in row['data'] and 'Browser project' in row['data'] for row in sized), 'Internal sizing records incomplete')
         after = json.loads(request('/state')[1])
         for table in before:
             if table != 'shopinquirydata':

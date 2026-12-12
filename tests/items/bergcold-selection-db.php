@@ -156,6 +156,7 @@
 	$previewChoice = $internal->open($previewIds[0])['comparison']['candidates'][0]['selection_sha256'];
 	$db->update('shopinquirydata', ['status' => 'completed'], ['id = ?' => $previewIds[0]]);
 	$reject(fn() => $internal->save($previewIds[0], $previewChoice), 'Finalized inquiry modified'); $db->update('shopinquirydata', ['status' => 'new'], ['id = ?' => $previewIds[0]]);
+	require __DIR__.'/inquiry-sizing-db.php';
 	require_once $root.'/application/modules/shops/controllers/InquiryController.php';
 	class BergcoldPublicSessionTest extends Shops_InquiryController {
 		public function init() { $this->formDataSession = new Zend_Session_Namespace('BergcoldPublicSessionTest'); }

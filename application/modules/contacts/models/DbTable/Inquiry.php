@@ -91,7 +91,8 @@ class Contacts_Model_DbTable_Inquiry extends DEEC_Model_DbTable_Entity
 			'website_title' => (string)($shop['title'] ?? ''),
 			'website_url' => (string)($shop['url'] ?? ''),
 			'form_title' => (string)($form['title'] ?? ''),
-			'form_fields' => (string)($form['fields'] ?? ''),
+			// Internal sizings use the fixed internal field definition instead of a shop form.
+			'form_fields' => Contacts_Service_InquirySizing::isInternal($row) ? Contacts_Service_InquirySizing::configJson() : (string)($form['fields'] ?? ''),
 		]);
 	}
 

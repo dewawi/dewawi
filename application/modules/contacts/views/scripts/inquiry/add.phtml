@@ -1,0 +1,35 @@
+<?php
+$this->title = $this->translate('CONTACT_SIZING_TITLE');
+$this->headTitle($this->title);
+$t = fn(string $key): string => $this->escape($this->translate($key));
+$value = fn(string $name): string => $this->escape(is_string($this->sizingInput[$name] ?? null) ? $this->sizingInput[$name] : '');
+?>
+<section id="inquiry-sizing">
+	<h2><?php echo $t('CONTACT_SIZING_TITLE'); ?></h2>
+	<p><?php echo $t('CONTACT_SIZING_INTRO'); ?></p>
+	<?php if ($this->sizingError) : ?><p role="alert" class="text-danger"><?php echo $t($this->sizingError); ?></p><?php endif; ?>
+	<?php if ($this->sizingAllowed) : ?>
+	<form method="post" action="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'inquiry', 'action' => 'add'], null, true)); ?>">
+		<div class="dw-form-row">
+			<?php foreach (['water_outlet' => ['CONTACT_SIZING_WATER_OUTLET', '°C', ''], 'ambient' => ['CONTACT_SIZING_AMBIENT', '°C', ''], 'required_cooling' => ['CONTACT_SIZING_REQUIRED_COOLING', 'kW', ' min="0"']] as $name => [$label, $unit, $min]) : ?>
+			<div class="dw-field dw-field--col-4">
+				<label class="dw-label" for="sizing-<?php echo $name; ?>"><?php echo $t($label); ?> (<?php echo $unit; ?>)</label>
+				<input type="number" step="any"<?php echo $min; ?> id="sizing-<?php echo $name; ?>" name="<?php echo $name; ?>" class="dw-input" value="<?php echo $value($name); ?>" required>
+			</div>
+			<?php endforeach; ?>
+			<div class="dw-field dw-field--col-12">
+				<label class="dw-label" for="sizing-reference"><?php echo $t('CONTACT_SIZING_REFERENCE'); ?></label>
+				<input type="text" id="sizing-reference" name="reference" class="dw-input" maxlength="255" value="<?php echo $value('reference'); ?>">
+			</div>
+			<div class="dw-field dw-field--col-12">
+				<label class="dw-label" for="sizing-message"><?php echo $t('CONTACT_SIZING_NOTES'); ?></label>
+				<textarea id="sizing-message" name="message" class="dw-input" maxlength="4000" rows="3"><?php echo $value('message'); ?></textarea>
+			</div>
+		</div>
+		<?php echo $this->assignmentForm->renderElement('contact_search'); ?>
+		<?php echo $this->assignmentForm->renderElement('contactid'); ?>
+		<p class="text-muted"><?php echo $t('CONTACT_SIZING_CUSTOMER_HINT'); ?></p>
+		<button type="submit" class="dw-btn dw-btn--primary"><?php echo $t('CONTACT_SIZING_COMPARE'); ?></button>
+	</form>
+	<?php endif; ?>
+</section>
