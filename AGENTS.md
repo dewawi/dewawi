@@ -50,6 +50,20 @@
 - Fix root causes; keep unrelated refactoring separate.
 - For UI changes, follow current jQuery/event/data-attribute conventions rather than adding competing client-side systems.
 
+## User Experience and Interface Design
+
+- Treat usability, simplicity and efficient workflows as mandatory quality requirements, not optional improvements after implementation. Design from the perspective of the actual user and their business objective rather than exposing the internal technical implementation.
+- Keep common workflows as simple and direct as possible. Minimize unnecessary clicks, manual inputs, confirmations, navigation steps and configuration requirements. Do not introduce new options or mandatory fields without a demonstrated user or business need.
+- Reuse existing, authoritative and appropriately authorized data. Automatically derive, populate and validate information whenever this can be done reliably. Never ask users to re-enter information already available to the system. Never invent missing business data or silently assume ambiguous values.
+- Use progressive disclosure: show essential information and primary actions first. Group related information logically. Keep advanced settings, technical details, diagnostics, identifiers, revision history and uncommon options accessible when needed without overwhelming the normal workflow.
+- Use sensible, safe and context-appropriate defaults. Show conditional fields only when relevant. Avoid forcing users to configure technical implementation details that the application can determine itself. Preserve meaningful user control and authorized advanced configuration.
+- Perform technical validation and prerequisite checks automatically wherever reliable and permitted. Request human confirmation only where a genuine decision, material risk, legal requirement or necessary external verification exists. Never weaken existing authorization, approval, backup, restoration, migration, publication or integrity safeguards for convenience. Never fabricate evidence of successful checks.
+- Use concise, understandable and actionable user-facing language. Clearly explain what happened, what is missing and what the user should do next. Keep internal codes, raw exceptions, database identifiers and implementation terminology out of ordinary interfaces unless genuinely relevant. Provide technical diagnostic details separately to authorized users.
+- Establish a clear visual hierarchy. Emphasize important results, current status and primary actions. Avoid excessive cards, repetitive status messages, oversized forms, unnecessary explanatory text and unstructured lists. Use compact tables, meaningful summaries, search and filters where appropriate.
+- For public websites, shops and selection tools, prioritize information relevant to customers and purchasing decisions. Present meaningful product data, units, operating conditions, limitations and clear next actions. Do not expose internal technical details unnecessarily or hide material limitations.
+- Reuse established DEWAWI rendering, form, navigation, table, button and styling conventions. Maintain consistent behavior across modules, responsive layouts, accessible labels, keyboard operation and readable visual states. Do not introduce competing UI frameworks without a demonstrated need.
+- Preserve existing data, historical documents, tenant isolation, permissions and business rules when simplifying interfaces. Simplicity must reduce user effort without sacrificing correctness, security or necessary transparency.
+
 ## Database and Versioned SQL Migrations
 
 ### Versioning
@@ -114,7 +128,8 @@
 
 - Run PHP syntax checks on changed PHP files.
 - Reuse and extend existing test suites; add targeted regression tests for defects where practical.
-- Run appropriate unit/integration, controller/HTTP, SQL migration, security or Chromium/browser checks depending on the changed flow. For UI, verify relevant responsive states and interactions.
+- Run appropriate unit/integration, controller/HTTP, SQL migration, security or Chromium/browser checks depending on the changed flow.
+- For user-facing changes, verify the complete common workflow from the perspective of the intended user, including relevant desktop and mobile layouts, loading, empty, success, validation and error states. Check information hierarchy, unnecessary inputs and confirmations, appropriate defaults and consistency with existing DEWAWI interfaces. Use real browser checks and visual inspection where appropriate; passing technical tests alone does not establish good usability.
 - Verify old behavior as well as the requested behavior; do not rewrite tests merely to make a change appear successful.
 - Fix regressions introduced by the task before committing. If a pre-existing failure or unavailable environment prevents a check, describe the exact limitation and do not claim success.
 - Never run tests against production unless separately and explicitly authorized.
@@ -137,9 +152,10 @@ After implementation, respond concisely with:
 1. Root cause or implementation goal; what changed and why.
 2. Relevant changed files.
 3. Tests actually run, results, and any omitted/failed checks.
-4. Local commits: short hashes and exact messages (or why no commit was created).
-5. Compatibility risks, open issues and required manual steps.
-6. Database migration/manual follow-up, if applicable.
-7. Explicit confirmation: **no push performed**.
+4. For user-facing changes: usability impact and the UI checks actually performed (browser, layouts, states).
+5. Local commits: short hashes and exact messages (or why no commit was created).
+6. Compatibility risks, open issues and required manual steps.
+7. Database migration/manual follow-up, if applicable.
+8. Explicit confirmation: **no push performed**.
 
 Do not automatically start another task.
