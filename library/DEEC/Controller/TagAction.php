@@ -6,6 +6,13 @@ abstract class DEEC_Controller_TagAction extends DEEC_Controller_MultiEntityActi
 
 	protected function shouldPrepareAttachmentDirectory(): bool { return false; }
 
+	// Only the tag assignment endpoints; other inherited entity actions stay unreachable.
+	public function init()
+	{
+		if (!in_array($this->getRequest()->getActionName(), ['get', 'add', 'edit', 'copy', 'sort', 'delete'], true)) throw new Zend_Controller_Action_Exception('Not found', 404);
+		parent::init();
+	}
+
 	protected function getDb(): DEEC_Model_DbTable_Entity
 	{
 		return new Application_Model_DbTable_Tagentity();

@@ -87,7 +87,8 @@ foreach (['Client', 'Config', 'Module', 'Index', 'Info', 'Media'] as $name) {
 	deletionCheck($status === 404 && !$result['ok'] && $db->rows === $before && !$db->transactions && !$db->businessReads, 'Production admin initialization performed work before rejecting unsupported deletion');
 }
 require_once $root . '/application/modules/items/controllers/TagController.php';
-foreach (['copy', 'select', 'get', 'history'] as $action) {
+// get/add/delete and the explicit edit/copy/sort rejections are the shared tag endpoints (5baa04a0); inherited entity actions stay closed.
+foreach (['index', 'select', 'search', 'export', 'view', 'pin', 'lock', 'validate', 'history'] as $action) {
 	$db = unsupportedFixture();
 	$request = new DeletionRequest(); $request->setModuleName('items')->setControllerName('tag')->setActionName($action);
 	try { new Items_TagController($request, new Zend_Controller_Response_Http()); throw new LogicException('Migration exposed an additional tag action'); }

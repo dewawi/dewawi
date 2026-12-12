@@ -117,6 +117,18 @@
             }
         },
         {
+            "route": "admin/internaltag/delete",
+            "class": "Admin_InternaltagController",
+            "file": "application/modules/admin/controllers/InternaltagController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 826,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
             "route": "admin/manufacturer/delete",
             "class": "Admin_ManufacturerController",
             "file": "application/modules/admin/controllers/ManufacturerController.php",

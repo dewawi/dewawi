@@ -1,9 +1,9 @@
 {
     "counts": {
-        "routes": 90,
-        "methods": 190,
-        "mutation_candidates": 170,
-        "button_candidates": 276
+        "routes": 91,
+        "methods": 198,
+        "mutation_candidates": 186,
+        "button_candidates": 294
     },
     "families": {
         "blocked": 11,
@@ -12,7 +12,7 @@
         "position": 6,
         "price": 1,
         "special": 3,
-        "unregistered": 16
+        "unregistered": 17
     },
     "routes": [
         {
@@ -20,7 +20,7 @@
             "class": "Admin_CategoryController",
             "file": "application/modules/admin/controllers/CategoryController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "Admin_CategoryController",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -33,7 +33,7 @@
             "class": "Admin_ClientController",
             "file": "application/modules/admin/controllers/ClientController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -46,7 +46,7 @@
             "class": "Admin_ConfigController",
             "file": "application/modules/admin/controllers/ConfigController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -59,7 +59,7 @@
             "class": "Admin_CountryController",
             "file": "application/modules/admin/controllers/CountryController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -72,7 +72,7 @@
             "class": "Admin_CurrencyController",
             "file": "application/modules/admin/controllers/CurrencyController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -85,7 +85,7 @@
             "class": "Admin_DeliverytimeController",
             "file": "application/modules/admin/controllers/DeliverytimeController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -111,7 +111,7 @@
             "class": "Admin_FooterController",
             "file": "application/modules/admin/controllers/FooterController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -124,7 +124,7 @@
             "class": "Admin_IndexController",
             "file": "application/modules/admin/controllers/IndexController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -137,7 +137,20 @@
             "class": "Admin_InfoController",
             "file": "application/modules/admin/controllers/InfoController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "unregistered"
+        },
+        {
+            "route": "admin/internaltag/delete",
+            "class": "Admin_InternaltagController",
+            "file": "application/modules/admin/controllers/InternaltagController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -150,7 +163,7 @@
             "class": "Admin_ManufacturerController",
             "file": "application/modules/admin/controllers/ManufacturerController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -163,7 +176,7 @@
             "class": "Admin_MediaController",
             "file": "application/modules/admin/controllers/MediaController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -176,7 +189,7 @@
             "class": "Admin_MenuController",
             "file": "application/modules/admin/controllers/MenuController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "Admin_MenuController",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -189,7 +202,7 @@
             "class": "Admin_MenuitemController",
             "file": "application/modules/admin/controllers/MenuitemController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "Admin_MenuitemController",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -202,7 +215,7 @@
             "class": "Admin_ModuleController",
             "file": "application/modules/admin/controllers/ModuleController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -215,7 +228,7 @@
             "class": "Admin_PageController",
             "file": "application/modules/admin/controllers/PageController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -228,7 +241,7 @@
             "class": "Admin_PageblockController",
             "file": "application/modules/admin/controllers/PageblockController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -241,7 +254,7 @@
             "class": "Admin_PaymentmethodController",
             "file": "application/modules/admin/controllers/PaymentmethodController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -254,7 +267,7 @@
             "class": "Admin_PermissionController",
             "file": "application/modules/admin/controllers/PermissionController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -267,7 +280,7 @@
             "class": "Admin_ShippingController",
             "file": "application/modules/admin/controllers/ShippingController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -280,7 +293,7 @@
             "class": "Admin_ShippingmethodController",
             "file": "application/modules/admin/controllers/ShippingmethodController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -293,7 +306,7 @@
             "class": "Admin_ShopController",
             "file": "application/modules/admin/controllers/ShopController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -306,7 +319,7 @@
             "class": "Admin_ShoppaymentController",
             "file": "application/modules/admin/controllers/ShoppaymentController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -319,7 +332,7 @@
             "class": "Admin_SlideController",
             "file": "application/modules/admin/controllers/SlideController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -332,7 +345,7 @@
             "class": "Admin_SlugController",
             "file": "application/modules/admin/controllers/SlugController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -345,7 +358,7 @@
             "class": "Admin_TagController",
             "file": "application/modules/admin/controllers/TagController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "Admin_TagController",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -358,7 +371,7 @@
             "class": "Admin_TaxrateController",
             "file": "application/modules/admin/controllers/TaxrateController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -371,7 +384,7 @@
             "class": "Admin_TemplateController",
             "file": "application/modules/admin/controllers/TemplateController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -384,7 +397,7 @@
             "class": "Admin_UomController",
             "file": "application/modules/admin/controllers/UomController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -397,7 +410,7 @@
             "class": "Admin_UpdatesController",
             "file": "application/modules/admin/controllers/UpdatesController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -410,7 +423,7 @@
             "class": "Admin_UserController",
             "file": "application/modules/admin/controllers/UserController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "Admin_UserController",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -423,7 +436,7 @@
             "class": "Admin_WarehouseController",
             "file": "application/modules/admin/controllers/WarehouseController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -445,7 +458,7 @@
             "class": "Campaigns_CampaignController",
             "file": "application/modules/campaigns/controllers/CampaignController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -458,7 +471,7 @@
             "class": "Campaigns_PositionController",
             "file": "application/modules/campaigns/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1153,
+            "line": 1222,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -471,7 +484,7 @@
             "class": "Contacts_AddressController",
             "file": "application/modules/contacts/controllers/AddressController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_MultiEntityAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -498,7 +511,7 @@
             "class": "Contacts_BankaccountController",
             "file": "application/modules/contacts/controllers/BankaccountController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_MultiEntityAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -512,7 +525,7 @@
             "class": "Contacts_ContactController",
             "file": "application/modules/contacts/controllers/ContactController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -525,7 +538,7 @@
             "class": "Contacts_ContactpersonController",
             "file": "application/modules/contacts/controllers/ContactpersonController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_MultiEntityAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -539,7 +552,7 @@
             "class": "Contacts_EmailController",
             "file": "application/modules/contacts/controllers/EmailController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_MultiEntityAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -553,7 +566,7 @@
             "class": "Contacts_InquiryController",
             "file": "application/modules/contacts/controllers/InquiryController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -566,7 +579,7 @@
             "class": "Contacts_InternetController",
             "file": "application/modules/contacts/controllers/InternetController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_MultiEntityAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -580,7 +593,7 @@
             "class": "Contacts_PhoneController",
             "file": "application/modules/contacts/controllers/PhoneController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_MultiEntityAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -594,12 +607,12 @@
             "class": "Contacts_TagController",
             "file": "application/modules/contacts/controllers/TagController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
-                "canDeleteRow": "DEEC_Controller_MultiEntityAction",
+                "canDeleteRow": "DEEC_Controller_TagAction",
                 "beforeDelete": "DEEC_Controller_Action",
                 "afterDelete": "DEEC_Controller_Action",
-                "validateMultiRow": "Contacts_TagController"
+                "validateMultiRow": "DEEC_Controller_MultiEntityAction"
             },
             "family": "pipeline"
         },
@@ -608,7 +621,7 @@
             "class": "CommentController",
             "file": "application/controllers/CommentController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_MultiEntityAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -622,7 +635,7 @@
             "class": "MediaController",
             "file": "application/controllers/MediaController.php",
             "implementation": "MediaController",
-            "line": 330,
+            "line": 374,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -635,7 +648,7 @@
             "class": "Ebay_AccountController",
             "file": "application/modules/ebay/controllers/AccountController.php",
             "implementation": "Ebay_AccountController",
-            "line": 189,
+            "line": 190,
             "hooks": [],
             "family": "blocked"
         },
@@ -644,7 +657,7 @@
             "class": "Ebay_IndexController",
             "file": "application/modules/ebay/controllers/IndexController.php",
             "implementation": "Ebay_IndexController",
-            "line": 319,
+            "line": 320,
             "hooks": [],
             "family": "blocked"
         },
@@ -653,7 +666,7 @@
             "class": "Ebay_ListingController",
             "file": "application/modules/ebay/controllers/ListingController.php",
             "implementation": "Ebay_ListingController",
-            "line": 237,
+            "line": 238,
             "hooks": [],
             "family": "blocked"
         },
@@ -662,7 +675,7 @@
             "class": "Ebay_LogController",
             "file": "application/modules/ebay/controllers/LogController.php",
             "implementation": "Ebay_LogController",
-            "line": 246,
+            "line": 247,
             "hooks": [],
             "family": "blocked"
         },
@@ -671,7 +684,7 @@
             "class": "Ebay_OrderController",
             "file": "application/modules/ebay/controllers/OrderController.php",
             "implementation": "Ebay_OrderController",
-            "line": 237,
+            "line": 238,
             "hooks": [],
             "family": "blocked"
         },
@@ -693,7 +706,7 @@
             "class": "Items_InventoryController",
             "file": "application/modules/items/controllers/InventoryController.php",
             "implementation": "Items_InventoryController",
-            "line": 147,
+            "line": 152,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -706,7 +719,7 @@
             "class": "Items_ItemController",
             "file": "application/modules/items/controllers/ItemController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -719,7 +732,7 @@
             "class": "Items_ItemlistController",
             "file": "application/modules/items/controllers/ItemlistController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -732,7 +745,7 @@
             "class": "Items_LedgerController",
             "file": "application/modules/items/controllers/LedgerController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -758,7 +771,7 @@
             "class": "Items_PositionController",
             "file": "application/modules/items/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1153,
+            "line": 1222,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -780,7 +793,7 @@
             "class": "Items_PriceruleController",
             "file": "application/modules/items/controllers/PriceruleController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -806,7 +819,7 @@
             "class": "Items_StockController",
             "file": "application/modules/items/controllers/StockController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -819,7 +832,7 @@
             "class": "Items_StockplanningController",
             "file": "application/modules/items/controllers/StockplanningController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -832,9 +845,9 @@
             "class": "Items_TagController",
             "file": "application/modules/items/controllers/TagController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
-                "canDeleteRow": "Items_TagController",
+                "canDeleteRow": "DEEC_Controller_TagAction",
                 "beforeDelete": "DEEC_Controller_Action",
                 "afterDelete": "DEEC_Controller_Action",
                 "validateMultiRow": "DEEC_Controller_MultiEntityAction"
@@ -846,7 +859,7 @@
             "class": "Items_VariantController",
             "file": "application/modules/items/controllers/VariantController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -859,7 +872,7 @@
             "class": "Processes_PositionController",
             "file": "application/modules/processes/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1153,
+            "line": 1222,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -871,9 +884,13 @@
             "route": "processes/positionset/delete",
             "class": "Processes_PositionsetController",
             "file": "application/modules/processes/controllers/PositionsetController.php",
-            "implementation": "Processes_PositionsetController",
-            "line": 200,
-            "hooks": [],
+            "implementation": "DEEC_Controller_PositionsetAction",
+            "line": 126,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
             "family": "group"
         },
         {
@@ -881,7 +898,7 @@
             "class": "Processes_ProcessController",
             "file": "application/modules/processes/controllers/ProcessController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -894,7 +911,7 @@
             "class": "Purchases_PositionController",
             "file": "application/modules/purchases/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1153,
+            "line": 1222,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -906,9 +923,13 @@
             "route": "purchases/positionset/delete",
             "class": "Purchases_PositionsetController",
             "file": "application/modules/purchases/controllers/PositionsetController.php",
-            "implementation": "Purchases_PositionsetController",
-            "line": 200,
-            "hooks": [],
+            "implementation": "DEEC_Controller_PositionsetAction",
+            "line": 126,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
             "family": "group"
         },
         {
@@ -916,7 +937,7 @@
             "class": "Purchases_PurchaseorderController",
             "file": "application/modules/purchases/controllers/PurchaseorderController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_DocumentAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -929,7 +950,7 @@
             "class": "Purchases_QuoterequestController",
             "file": "application/modules/purchases/controllers/QuoterequestController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_DocumentAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -942,7 +963,7 @@
             "class": "Sales_CreditnoteController",
             "file": "application/modules/sales/controllers/CreditnoteController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_DocumentAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -955,7 +976,7 @@
             "class": "Sales_DeliveryorderController",
             "file": "application/modules/sales/controllers/DeliveryorderController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "Sales_DeliveryorderController",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -968,7 +989,7 @@
             "class": "Sales_InvoiceController",
             "file": "application/modules/sales/controllers/InvoiceController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_DocumentAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -981,7 +1002,7 @@
             "class": "Sales_PositionController",
             "file": "application/modules/sales/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1153,
+            "line": 1222,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -993,8 +1014,8 @@
             "route": "sales/positionset/delete",
             "class": "Sales_PositionsetController",
             "file": "application/modules/sales/controllers/PositionsetController.php",
-            "implementation": "Sales_PositionsetController",
-            "line": 201,
+            "implementation": "DEEC_Controller_PositionsetAction",
+            "line": 126,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1007,7 +1028,7 @@
             "class": "Sales_QuoteController",
             "file": "application/modules/sales/controllers/QuoteController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_DocumentAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1020,7 +1041,7 @@
             "class": "Sales_ReminderController",
             "file": "application/modules/sales/controllers/ReminderController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_DocumentAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1033,7 +1054,7 @@
             "class": "Sales_SalesorderController",
             "file": "application/modules/sales/controllers/SalesorderController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_DocumentAction",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1046,7 +1067,7 @@
             "class": "Shops_AccountController",
             "file": "application/modules/shops/controllers/AccountController.php",
             "implementation": "Shops_AccountController",
-            "line": 191,
+            "line": 192,
             "hooks": [],
             "family": "blocked"
         },
@@ -1055,7 +1076,7 @@
             "class": "Shops_LogController",
             "file": "application/modules/shops/controllers/LogController.php",
             "implementation": "Shops_LogController",
-            "line": 200,
+            "line": 201,
             "hooks": [],
             "family": "blocked"
         },
@@ -1064,7 +1085,7 @@
             "class": "Shops_OrderController",
             "file": "application/modules/shops/controllers/OrderController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1077,7 +1098,7 @@
             "class": "Statistics_CustomerController",
             "file": "application/modules/statistics/controllers/CustomerController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1090,7 +1111,7 @@
             "class": "Statistics_QuoteController",
             "file": "application/modules/statistics/controllers/QuoteController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1103,7 +1124,7 @@
             "class": "Statistics_ReportingController",
             "file": "application/modules/statistics/controllers/ReportingController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1116,7 +1137,7 @@
             "class": "Statistics_TurnoverController",
             "file": "application/modules/statistics/controllers/TurnoverController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1129,7 +1150,7 @@
             "class": "Tasks_PositionController",
             "file": "application/modules/tasks/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1153,
+            "line": 1222,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1142,7 +1163,7 @@
             "class": "Tasks_TaskController",
             "file": "application/modules/tasks/controllers/TaskController.php",
             "implementation": "DEEC_Controller_Action",
-            "line": 820,
+            "line": 826,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
