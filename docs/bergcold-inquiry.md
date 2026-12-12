@@ -57,7 +57,7 @@ Ein Kandidatennachweis ist auf 64 KiB begrenzt; der gespeicherte Umschlag einsch
 
 Wiederholung derselben gespeicherten Auswahl ist idempotent, auch wenn ihre damaligen Kennlinien später zurückgezogen werden. Eine andere Auswahl überschreibt den gespeicherten Nachweis nicht. Die Kandidaten-Prüfsumme ist zusätzlich an Anfrage-ID und Formularhash gebunden und kann nicht für eine andere Anfrage wiederverwendet werden. Geänderte Kennlinien, Preise oder Bedingungen vor der ersten Speicherung erzeugen einen Konflikt. Nach Speicherung werden historische Werte bei Wiederöffnung nicht neu gerechnet; der aktuelle technische Freigabestand wird dabei ausdrücklich nicht behauptet. Manipulierte oder auf eine andere Anfrage übertragene Nachweise werden abgewiesen.
 
-`eligible` bleibt öffentlich und intern immer `false`. Der vorhandene manuelle Kontakt-/Angebotsworkflow bleibt verfügbar. Diese Aufgabe überträgt die ungeprüfte Auswahl nicht automatisch in bepreiste Angebotspositionen und erzeugt oder veröffentlicht kein automatisches Angebot.
+`eligible` bleibt öffentlich und intern immer `false`. Der vorhandene manuelle Kontakt-/Angebotsworkflow bleibt verfügbar. Ein Angebot entsteht ausschließlich als Entwurf durch die ausdrückliche Mitarbeiteraktion „Angebot erstellen“ (siehe unten); es wird nichts automatisch erzeugt, versendet oder veröffentlicht.
 
 ## Anfragezusammenfassung, Benachrichtigung und interne Anzeige
 
@@ -67,6 +67,34 @@ Die öffentliche Auswahl wird beim Absenden unverändert serverseitig neu berech
 
 Im internen Anfragebereich zeigt die Anfrage zusätzlich „Ausgewähltes Modell“ und „Berechnungsgrundlage“ (Verfahren und Version, Te/Tc, Auslegungskonfiguration mit Revision, Herkunft der Auswahl, vorläufiger Status, Hinweise zu unvollständigen Nachweisen oder Kältemittel-Planungszuordnungen). Historische Anfragen werden dafür nicht verändert. Zur Kontrolle bestehender Produktivanfragen genügt eine lesende Prüfung, ob `data` den Schlüssel `_selection.bergcold_public` enthält.
 
+## Ergebnisdarstellung für Kunden
+
+Die Ergebnisseite zeigt zuerst die eingegebenen Anforderungen mit konfigurierten Bezeichnungen und Einheiten sowie „Anforderungen ändern“. Jede Modellkarte enthält Produktbild und Produktlink (sofern der Artikel im Shop veröffentlicht ist), Bezeichnung, Artikelnummer, Kälteleistung (zwei Nachkommastellen), Leistungsreserve in Prozent und kW, Verdichterleistungsaufnahme, COP, Verdichter- und – nur mit Quellenbeleg – Kreiszahl. Die interne Stufenkennung erscheint nur, wenn sie nicht die Vollaststufe ist. Ein Preis erscheint nur, wenn die bestehende Publikationsregel ihn freigibt; fehlt er, lautet die Angabe „Preis auf Anfrage“ – nie 0. Der Hinweis auf die vorläufige Berechnung steht einmal über den Karten statt in jeder Karte; die vollständige Berechnungsgrundlage (5/15-K-Annäherung, höchstens drei Modelle) ist aufklappbar. Kartenbezogene Hinweise (z. B. unvollständige Nachweise, Kältemittel-Planungszuordnung) bleiben an der Karte sichtbar.
+
+Die gewählte Karte wird markiert; über der Absendeschaltfläche steht eine Kurzfassung (Artikelnummer, Bezeichnung, Kälteleistung, Reserve). Bild- und Linkdaten dienen ausschließlich der Anzeige; die Auswahl bleibt an die serverseitig geprüfte Kandidatenprüfsumme gebunden. Werden die Anforderungen geändert, verwirft der Server nur die Modellauswahl (`item_field`, SKU, Titel); Kontaktdaten bleiben erhalten und müssen nicht erneut eingegeben werden.
+
+## Angebotsentwurf aus der Anfrage
+
+Die vorhandene Aktion „Angebot erstellen“ (`Contacts_Service_InquiryWorkflow::createQuoteDraft`) übernimmt eine verifizierte Modellauswahl als normalen Angebotsentwurf:
+
+- Artikel über die gespeicherte Artikel-ID; die aktuelle Artikelnummer muss mit dem Nachweis übereinstimmen. Ist der Artikel umbenannt, gelöscht oder der Nachweis nicht verifizierbar, entsteht der Entwurf ohne Position mit internem Hinweis; es gibt keinen Rückfall auf eine frei eingegebene Artikelnummer.
+- Positionsbeschreibung = Artikelbeschreibung plus „Auslegungsdaten (vorläufige Berechnung, technische Bestätigung vorbehalten)“ mit Anforderungen, Betriebspunkt, Kälteleistung, Reserve, Leistungsaufnahme, COP, Verdichter-/Kreiszahl. Diese Werte stammen aus dem gespeicherten Nachweis und werden bei späteren Artikel- oder Kennlinienänderungen nicht neu gerechnet.
+- Betreff aus der Anfragezusammenfassung, z. B. „Kaltwassersatz-Anfrage – Modell – 100 kW“; interne Notizen enthalten Anfragenummer, Verfahren/Version, Te/Tc, Auslegungskonfiguration mit Revision, Herkunft und Status.
+- Fehlt ein positiver Preis, bleibt die Position mit Preis 0 sichtbar markiert: interne Notiz und Hinweis „Preis prüfen“ nach der Erstellung. Der Entwurf wird nie als kostenloses Angebot dargestellt; Versand bleibt ein manueller Schritt.
+- Wiederholtes Ausführen liefert den vorhandenen Entwurf (keine Dubletten). Die Anfrage selbst wird nur um die Angebotsverknüpfung ergänzt.
+
+## Priorisierter Ausbauplan
+
+Stand nach dieser Umsetzung, in Reihenfolge der Priorität:
+
+1. **Erledigt – Anfrageprozess (A):** lesbare Zusammenfassung in Kunden-/Mitarbeiter-E-Mails und interner Anfrageansicht, aussagekräftiger Betreff, neutrale Anrede.
+2. **Erledigt – Ergebnisdarstellung (B):** siehe oben.
+3. **Erledigt – Angebotsentwurf (D):** siehe oben.
+4. **Teilweise vorhanden – internes Auslegungswerkzeug (C):** Mitarbeiter können für jede Anfrage über „BERGCOLD-Modelle vergleichen“ alle berechenbaren Modelle mit demselben Rechenkern vergleichen, eine Auswahl revisionssicher speichern, wieder öffnen und daraus einen Angebotsentwurf erstellen. Offen ist eine Auslegung ohne vorherige Kundenanfrage (z. B. „Neue Auslegung“ mit Kundenzuordnung); Vorschlag: interne Anfrage mit Quelle „intern“ anlegen und den vorhandenen Vergleich wiederverwenden statt eines zweiten Speichermodells.
+5. **Offen – Preise und Optionen (E):** benötigt die kommerzielle Datenquelle (Grundpreise, enthaltene Ausstattung, kostenpflichtige Optionen, Kompatibilitäten, Optionsgruppen). Bis dahin gelten die Zustände „Preis veröffentlicht“, „Preis auf Anfrage“ (öffentlich) und „Preis fehlt – prüfen“ (Angebotsentwurf); ein fehlender Preis wird nie als 0 € angeboten.
+6. **Offen – technische Datenqualität (F):** HRH029U4 ist in den Standarddatensätzen als R410A dokumentiert und nur über die bestehende R410A→R454B-Planungszuordnung verwendet; die Kennlinien sind für R454B nicht validiert (siehe [danfoss-operating-envelopes.md](danfoss-operating-envelopes.md)). Die 5-K/15-K-Annäherung bleibt eine vorläufige Methode und wird in Ergebnis, E-Mail und Angebot so bezeichnet. Benötigt werden Herstellerdaten der realen Maschinen (Gesamtmaschinenleistung, Kreisaufbau, Einsatzgrenzen je Kältemittel).
+7. **Vorbereitet, nicht aktiviert – gestufter Angebotsprozess (G):** Stufen „Anfrage → Auslegung gespeichert → Angebotsentwurf → manuell geprüft und versendet“. Ein automatischer Versand setzt voraus: technisch freigegebene Maschinenleistung (`eligible=true`), veröffentlichter Preis inkl. Pflichtoptionen, freigegebene Angebotsvorlage und ein ausdrücklicher Mandantenschalter. Keine dieser Voraussetzungen ist derzeit erfüllt; `automatic_quote=true` bleibt für diese Methode gesperrt.
+
 ## Lokale Prüfung und verbleibende Aufgaben
 
 Die Tests verwenden ausschließlich synthetische Artikel, Bestückungen, Kataloge und Kennlinien in den vorhandenen temporären MariaDB-Läufen:
@@ -75,6 +103,7 @@ Die Tests verwenden ausschließlich synthetische Artikel, Bestückungen, Katalog
 - `python3 tests/items/technical-data.py`: bestehende technische, private Prüfungs-, Artikeldatei-/Danfoss-, HTTP- und Browserregressionen einschließlich der neuen Integration.
 - `python3 tests/security/shop-inquiry-quote.py`: vorhandene FORM_CALC-, Katalog-, Varianten-, Angebots-, PDF-, Transaktions-, CSRF-, Replay- und Formularnavigationstests sowie die neue öffentliche Anforderungserfassung.
 - `php tests/security/inquiry-summary.php`: Zusammenfassung, E-Mail-Betreff/-Anrede/-Inhalt, manipulierte Nachweise, Anfrage ohne Modell, andere Formulare, Englisch und interne Anzeige; die HTTP-Strecke prüft zusätzlich die Übergabe der gespeicherten Anfrage an die Benachrichtigung.
+- `tests/items/inquiry-quote-db.php` (Teil von `technical-data.py --envelope-revisions-only`): Angebotsentwurf aus einer öffentlichen 45-Maschinen-Auswahl mit Preis, ohne Preis, nach Artikeländerung, mit umbenanntem Artikel und mit manipuliertem Nachweis sowie Wiederholung ohne Dublette.
 - Die vorhandenen CLI-Prüfungen `compressor-polynomial.php`, `machine-stage.php`, `inquiry-selection.php` und `shop-inquiry-calculation.php` ergänzen die Regressionen.
 
 Produktive Artikeldateien, die Datenbank `cloud`, reale Zuordnungen und reale Maschinenleistungen wurden nicht verwendet oder geprüft. Vor produktiver interner Verwendung sind die tatsächlichen aktiven Maschinenattribute, eindeutigen Verdichter-SKUs und ausdrücklich aktiven Kennlinienarchive mit ausgewählten Bedingungen fachlich abzugleichen; ein manuelles internes Katalogverzeichnis ist nicht mehr erforderlich. Die öffentliche Auswahl bleibt ohne den separat bereitgestellten, geprüften [Publikationsvertrag](bergcold-publication.md) gesperrt. Es wurden weder Produktivdaten importiert noch Live-Formulare verändert.
