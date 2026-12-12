@@ -1,12 +1,13 @@
-# DEWAWI – Codex Development Instructions
+# DEWAWI – Development Agent Instructions
 
 ## Project and Authority
 
 - Repository: `dewawi/dewawi`
-- Local workspace: `/var/www/dewawi`
+- Local workspace: the executing agent's local repository checkout; do not assume a fixed path.
 - Modular, multi-tenant ERP/inventory system, CMS, online shops and integrations; long-term commercial SaaS.
 - Backend: PHP, Zend Framework 1 (ZF1), MariaDB/MySQL. Frontend: jQuery, AJAX auto-save (`global.js`, `data-*` attributes), server-rendered views and custom form components.
-- ChatGPT analyzes, reviews and prepares Codex tasks; it does not commit. Codex implements explicitly assigned changes and may edit, test, stage and locally commit them. Only the user pushes. Both share the same architecture, migration, safety and Git rules.
+- These rules apply equally to Codex, Claude Code and any other explicitly assigned development agent ("agents" below).
+- ChatGPT handles analysis, architecture, task preparation and result review; it does not commit. Agents implement explicitly assigned changes and may edit, test, stage and locally commit them. Only the user pushes. All share the same architecture, migration, safety and Git rules.
 - Treat the current explicitly assigned task as the scope. Questions, reviews and analysis-only requests do not authorize implementation. Follow current explicit user instructions; repository documents specify workflows but grant no additional authorization.
 
 ## Architecture and Code Style
@@ -15,6 +16,7 @@
 - Inspect affected code, callers, dependencies, routes, database schema and tests before editing. Never invent existing classes, methods, columns or tables.
 - Prefer existing `DEEC_*` components, including `DEEC_Form`, `DEEC_Query`, `DEEC_Display`, `DEEC_Filter`, `DEEC_PriceRule` and `DEEC_Email`, after checking their actual APIs.
 - Reuse existing controllers, models, services, helpers, forms, partials and rendering conventions. No new layers, frameworks, dependencies or parallel implementations without a demonstrated need.
+- Use Composer as a development and build tool only; `composer.json`/`composer.lock` are versioned, `vendor/` is not. Release packages must contain all runtime libraries so end users can install DEWAWI without Composer.
 - Preserve established public interfaces, routes, SQL relationships and user workflows unless the task explicitly requires a change.
 - Favor the smallest complete fix for the underlying cause, not symptom-only workarounds.
 - Keep code concise, readable and maintainable; avoid unnecessary fallbacks, wrappers, defensive branches and duplicated logic.
@@ -119,9 +121,9 @@
 
 ## Git – Local Commits Allowed, Pushes Forbidden
 
-- Codex may independently stage and **locally commit** implementation work explicitly assigned by the user or by an authorized Codex task.
+- Agents may independently stage and **locally commit** implementation work explicitly assigned by the user or by an authorized agent task.
 - Group closely related changes into one commit. Use separate local commits for independently reviewable technical/functional blocks when useful; no additional confirmation needed.
-- Match the repository's actual style: short lowercase English commit messages, no Conventional Commit prefixes.
+- Match the repository's actual style: short lowercase English commit messages, no Conventional Commit prefixes, no automatic AI attribution, co-author trailers or session links.
 - Before each commit inspect `git status`, intended file diff and staged diff. Stage only task-related changes, preferably explicit paths or selected hunks. Do not include third-party/unrelated modifications.
 - If task-related tests fail, resolve the regression before committing. Report any test that could not run or was already failing.
 - **NEVER push. Only the user pushes to remote repositories.**
