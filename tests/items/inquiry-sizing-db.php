@@ -3,12 +3,12 @@
 // Internal sizing without a public inquiry reuses the stored inquiry, comparison, evidence and quote workflow.
 (function() use ($db, $check, $reject, $internal, $opened, $rights, $permission) {
 	$sizing = new Contacts_Service_InquirySizing();
-	$good = ['water_outlet' => '10', 'ambient' => '35', 'required_cooling' => '35'];
+	$good = ['medium' => 'water', 'water_outlet' => '10', 'ambient' => '35', 'required_cooling' => '35'];
 	$db->insert('contact', ['contactid' => 9800, 'catid' => 0, 'clientid' => 100, 'name1' => 'Synthetic internal sizing customer']); $contactId = (int)$db->lastInsertId();
 	$db->insert('contact', ['contactid' => 9801, 'catid' => 0, 'clientid' => 200, 'name1' => 'Synthetic foreign customer']); $foreignContact = (int)$db->lastInsertId();
 	$count = fn() => (int)$db->fetchOne('SELECT COUNT(*) FROM shopinquirydata');
 	$before = $count();
-	foreach([['water_outlet' => ''], ['required_cooling' => '0'], ['water_outlet' => 'NaN'], ['water_outlet' => '60'], ['ambient' => ['35']], ['reference' => str_repeat('x', 256)]] as $bad) $reject(fn() => $sizing->create(array_replace($good, $bad)), 'Invalid internal sizing input stored');
+	foreach([['water_outlet' => ''], ['required_cooling' => '0'], ['water_outlet' => 'NaN'], ['water_outlet' => '60'], ['ambient' => ['35']], ['reference' => str_repeat('x', 256)], ['medium' => ''], ['medium' => 'Wasser'], ['medium' => 'brine']] as $bad) $reject(fn() => $sizing->create(array_replace($good, $bad)), 'Invalid internal sizing input stored');
 	foreach([999999, $foreignContact, -1] as $contact) $reject(fn() => $sizing->create($good, $contact), 'Unavailable customer assigned to internal sizing');
 	putenv('DEWAWI_SELECTION_INTERNAL_CLIENTS=200'); $reject(fn() => $sizing->create($good), 'Internal sizing outside rollout'); putenv('DEWAWI_SELECTION_INTERNAL_CLIENTS=100,101');
 	$db->update('permission', ['contacts' => json_encode(['contact' => ['view']])], ['id = ?' => $rights['id']]);
@@ -20,7 +20,7 @@
 	$id = $sizing->create($good + ['reference' => 'Synthetic project', 'message' => 'Internal note', 'shopid' => '5', 'formid' => '7', '_source' => 'public', '_selection' => 'x'], $contactId);
 	$row = $db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?', [$id]); $data = json_decode($row['data'], true);
 	$check((int)$row['formid'] === 0 && (int)$row['shopid'] === 0 && (int)$row['clientid'] === 100 && (int)$row['contactid'] === $contactId && $row['status'] === 'in_progress' && empty($row['quoteid']), 'Internal sizing not stored as an inquiry record');
-	$check(array_keys($data) === ['water_outlet', 'ambient', 'required_cooling', 'reference', 'message', '_source', '_selection'] && $data['_source'] === 'internal' && $data['_selection'] === ['method' => Items_Service_SelectionMethods::COOLING], 'Internal sizing data not restricted to its fields');
+	$check(array_keys($data) === ['medium', 'water_outlet', 'ambient', 'required_cooling', 'reference', 'message', '_source', '_selection'] && $data['_source'] === 'internal' && $data['_selection'] === ['method' => Items_Service_SelectionMethods::COOLING], 'Internal sizing data not restricted to its fields');
 	$check(Contacts_Service_InquirySizing::isInternal($row) && !Contacts_Service_InquirySizing::isInternal(['formid' => 0, 'shopid' => 0, 'data' => '{}']) && !Contacts_Service_InquirySizing::isInternal(['formid' => 7, 'shopid' => 0, 'data' => $row['data']]), 'Internal marker accepted without its record shape');
 
 	// The same comparison core as the inquiry with identical conditions, then the immutable stored choice.
@@ -35,6 +35,31 @@
 	$view = (new Contacts_Service_InquiryView())->build((new Contacts_Model_DbTable_Inquiry())->getDetail($id));
 	$labels = array_column($view['fields'], 'label', 'name');
 	$check(($labels['water_outlet'] ?? null) === 'CONTACT_SIZING_WATER_OUTLET' && ($labels['required_cooling'] ?? null) === 'CONTACT_SIZING_REQUIRED_COOLING' && !isset($labels['_source']) && $view['selection']['machine']['sku'] === $stored['evidence']['machine']['sku'], 'Reopened internal sizing lacks conditions or selection');
+
+	// Other media are stored for manual sizing; water capacities are neither shown nor saved for them.
+	foreach(['glycol', 'other'] as $medium) {
+		$fluidId = $sizing->create(array_replace($good, ['medium' => $medium, 'message' => 'Ethylene glycol 30 %']));
+		$fluidOpened = $internal->open($fluidId);
+		$check($fluidOpened['fluid_review'] && !$fluidOpened['can_save'] && $fluidOpened['comparison'] === ['candidates' => [], 'rejected' => []], 'Water capacities offered for '.$medium);
+		try { $internal->save($fluidId, $choice); $check(false, 'Water selection saved for '.$medium); } catch(RuntimeException $e) { $check($e->getMessage() === Contacts_Service_InquiryBergcold::FLUID_REVIEW && $e->getCode() === 409, 'Fluid review not reported'); }
+		$fluidData = json_decode($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$fluidId]), true);
+		$check(!isset($fluidData['_selection']['bergcold']) && $fluidData['medium'] === $medium, 'Fluid sizing stored a selection or lost its medium');
+		$db->delete('shopinquirydata', ['id = ?' => $fluidId]);
+	}
+	$check(!$internal->open($id)['fluid_review'] && !Contacts_Service_InquirySizing::fluidReview(['water_outlet' => '10']), 'Water sizing marked for fluid review');
+	// Public inquiries: glycol details or a non-water medium block the comparison just like the public form.
+	$public = $db->fetchRow('SELECT formid, shopid, clientid, data FROM shopinquirydata WHERE id = ?', [(int)$opened['inquiry']['id']]);
+	foreach([['glykol_anteil' => '30'], ['medium' => 'Wasser/Glykol'], ['medium' => 'Sole'], ['medium' => '']] as $extra) {
+		$publicData = array_diff_key(json_decode($public['data'], true), ['_selection' => true]) + ['_selection' => ['method' => Items_Service_SelectionMethods::COOLING]];
+		$db->insert('shopinquirydata', ['formid' => $public['formid'], 'shopid' => $public['shopid'], 'clientid' => $public['clientid'], 'token' => bin2hex(random_bytes(32)), 'data' => json_encode($publicData + $extra), 'status' => 'new']);
+		$publicId = (int)$db->lastInsertId();
+		$publicOpened = $internal->open($publicId);
+		$check($publicOpened['fluid_review'] && !$publicOpened['comparison']['candidates'] && !$publicOpened['can_save'], 'Public fluid inquiry offered water capacities');
+		$db->delete('shopinquirydata', ['id = ?' => $publicId]);
+	}
+	$publicData = array_diff_key(json_decode($public['data'], true), ['_selection' => true]) + ['_selection' => ['method' => Items_Service_SelectionMethods::COOLING], 'medium' => 'Wasser'];
+	$db->insert('shopinquirydata', ['formid' => $public['formid'], 'shopid' => $public['shopid'], 'clientid' => $public['clientid'], 'token' => bin2hex(random_bytes(32)), 'data' => json_encode($publicData), 'status' => 'new']);
+	$publicId = (int)$db->lastInsertId(); $check(count($internal->open($publicId)['comparison']['candidates']) === count($opened['comparison']['candidates']), 'Explicit water inquiry blocked'); $db->delete('shopinquirydata', ['id = ?' => $publicId]);
 
 	// A regular quote draft follows the existing inquiry workflow.
 	if(!$db->fetchOne('SELECT id FROM currency WHERE clientid = 100 AND code = ?', ['EUR'])) $db->insert('currency', ['code' => 'EUR', 'name' => 'Synthetic Euro', 'symbol' => 'EUR', 'clientid' => 100, 'ordering' => 0]);
@@ -52,5 +77,5 @@
 
 	$db->delete('quotepos', ['parentid = ?' => $draft['id']]); $db->delete('quote', ['id = ?' => $draft['id']]);
 	$db->delete('shopinquirydata', ['id = ?' => $id]); $db->delete('contact', ['id IN (?)' => [$contactId, $foreignContact]]);
-	echo "PASS: internal sizing without inquiry (validation, customer scope, rollout, rights, same calculation, immutable choice, tenant, reopen and regular quote draft)\n";
+	echo "PASS: internal sizing without inquiry (validation, customer scope, rollout, rights, same calculation, fluid review, immutable choice, tenant, reopen and regular quote draft)\n";
 })();

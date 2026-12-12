@@ -2,19 +2,22 @@
 
 class Contacts_Service_InquiryBergcold
 {
+	public const FLUID_REVIEW = 'BERGCOLD_FLUID_REVIEW';
+
 	private function context(int $inquiryId): array
 	{
 		$view = (new Contacts_Service_InquiryTechnicalReview())->comparisonContext($inquiryId);
 		if(!Items_Service_SelectionMethods::cooling($view['inquiry']['data']['_selection']['method'] ?? '')) throw new RuntimeException('BERGCOLD inquiry unavailable', 403);
 		$stored = $this->stored($view['inquiry']['data'], $view['inquiry']);
-		if($stored !== null) return ['inquiry' => $view['inquiry'], 'settings' => null, 'original_inputs' => $stored['original_inputs'], 'inputs' => $stored['evidence']['inputs']];
+		if($stored !== null) return ['inquiry' => $view['inquiry'], 'settings' => null, 'original_inputs' => $stored['original_inputs'], 'inputs' => $stored['evidence']['inputs'], 'fluid_review' => false];
 		$form = Shops_Model_FormConfig::decode($view['inquiry']['form_fields']);
 		$steps = Shops_Model_FormConfig::normalize($form);
 		$settings = Shops_Model_FormConfig::bergcoldSettings($steps, $form['_settings']['selection'] ?? []);
 		if(!Items_Service_SelectionMethods::cooling($settings['method'] ?? '')) throw new RuntimeException('BERGCOLD inquiry unavailable', 403);
 		$data = $view['inquiry']['data']; $original = [];
 		foreach(['water_outlet_degC' => 'water_field', 'ambient_degC' => 'ambient_field', 'required_cooling_kW' => 'capacity_field'] as $key => $field) $original[$key] = $data[$settings[$field]] ?? null;
-		return ['inquiry' => $view['inquiry'], 'settings' => $settings, 'original_inputs' => $original, 'inputs' => Items_Service_BergcoldSelection::inputs($original)];
+		$fluid = Contacts_Service_InquirySizing::isInternal($view['inquiry']) ? Contacts_Service_InquirySizing::fluidReview($data) : Shops_Service_InquirySelection::fluidReview(array_column(array_merge(...array_values($steps)), null, 'name'), $data);
+		return ['inquiry' => $view['inquiry'], 'settings' => $settings, 'original_inputs' => $original, 'inputs' => Items_Service_BergcoldSelection::inputs($original), 'fluid_review' => $fluid];
 	}
 
 	private function stored(array $data, array $inquiry): ?array
@@ -28,8 +31,10 @@ class Contacts_Service_InquiryBergcold
 	{
 		$view = $this->context($inquiryId);
 		$view['saved'] = $this->stored($view['inquiry']['data'], $view['inquiry']); $view['comparison'] = null;
-		$view['can_save'] = (new Contacts_Service_InquiryTechnicalReview())->canSave() && empty($view['inquiry']['quoteid']) && in_array($view['inquiry']['status'], ['new', 'in_progress'], true);
-		if($view['saved'] === null) {
+		$view['can_save'] = !$view['fluid_review'] && (new Contacts_Service_InquiryTechnicalReview())->canSave() && empty($view['inquiry']['quoteid']) && in_array($view['inquiry']['status'], ['new', 'in_progress'], true);
+		// Water capacities are never shown as a recommendation for another medium.
+		if($view['fluid_review']) $view['comparison'] = ['candidates' => [], 'rejected' => []];
+		elseif($view['saved'] === null) {
 			$view['comparison'] = (new Items_Service_BergcoldAttributes())->compare($view['inputs']);
 			foreach($view['comparison']['candidates'] as &$candidate) $candidate = $this->bind($candidate, $view);
 			unset($candidate);
@@ -51,6 +56,7 @@ class Contacts_Service_InquiryBergcold
 		if(!preg_match('/^[a-f0-9]{64}$/D', $choice)) throw new InvalidArgumentException('Invalid BERGCOLD selection');
 		$view = $this->context($inquiryId);
 		if(!(new Contacts_Service_InquiryTechnicalReview())->canSave()) throw new RuntimeException('BERGCOLD write access denied', 403);
+		if($view['fluid_review']) throw new RuntimeException(self::FLUID_REVIEW, 409);
 		$stored = $this->stored($view['inquiry']['data'], $view['inquiry']);
 		if($stored !== null) {
 			if(!hash_equals($stored['evidence']['selection_sha256'], $choice)) throw new RuntimeException('BERGCOLD selection already saved', 409);

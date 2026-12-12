@@ -14,7 +14,7 @@ $public = ['under_capacity'];
 	</div>
 	<?php endif; ?>
 	<h3 class="h5"><?= $label('RESULTS'); ?></h3>
-	<?php if(!$selection['candidates']): ?><p role="status"><?= $label('UNAVAILABLE'); ?></p><?php else: ?><p><?= $label('PRELIMINARY_SHORT'); ?></p><?php endif; ?>
+	<?php if(!$selection['candidates']): ?><p role="status"><?= $label(in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FLUID_REVIEW' : 'UNAVAILABLE'); ?></p><?php else: ?><p><?= $label('PRELIMINARY_SHORT'); ?></p><?php endif; ?>
 	<div class="inquiry-catalog-items">
 	<?php foreach($selection['candidates'] as $candidate): $title = $candidate['machine']['title']; ?>
 		<article class="inquiry-catalog-item inquiry-bergcold-item">

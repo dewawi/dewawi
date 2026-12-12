@@ -431,6 +431,7 @@
 	'SHOPS_BERGCOLD_RESULTS' => 'Passende Modelle',
 	'SHOPS_BERGCOLD_PRELIMINARY_SHORT' => 'Die Produktauswahl basiert auf Ihren angegebenen Betriebsbedingungen. Die endgültige Gerätekonfiguration und technische Bestätigung erfolgen im Rahmen der Angebotserstellung.',
 	'SHOPS_BERGCOLD_UNAVAILABLE' => 'Für diese Betriebsbedingungen können wir online keine passende Empfehlung berechnen. Senden Sie uns Ihre Anfrage – wir legen das Gerät individuell für Sie aus.',
+	'SHOPS_BERGCOLD_FLUID_REVIEW' => 'Für Wasser-Glykol-Gemische und andere Medien legen wir das Gerät individuell aus, weil sich Kälteleistung, Durchfluss und Druckverlust gegenüber Wasser ändern. Senden Sie uns Ihre Anfrage – Sie erhalten eine geprüfte Auslegung mit Ihrem Angebot.',
 	'SHOPS_BERGCOLD_SKU' => 'Artikelnummer',
 	'SHOPS_BERGCOLD_COOLING' => 'Berechnete Kälteleistung',
 	'SHOPS_BERGCOLD_DEVIATION' => 'Leistungsreserve',

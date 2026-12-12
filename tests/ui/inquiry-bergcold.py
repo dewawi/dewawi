@@ -111,11 +111,14 @@ with (work / 'bergcold-http.log').open('w') as log:
         # Internal sizing without inquiry: form, validation, creation and the same comparison page.
         check(request('/contacts/inquiry/add?guest=1')[0] == 403, 'Guest internal sizing access')
         status, page = request('/contacts/inquiry/add')
-        check(status == 200 and 'name="water_outlet"' in page and 'name="contact_search"' in page, 'Internal sizing form unavailable')
+        check(status == 200 and 'name="water_outlet"' in page and 'name="contact_search"' in page and '<option value="water" selected>' in page, 'Internal sizing form unavailable')
         rows = len(json.loads(request('/state')[1])['shopinquirydata'])
-        check(request('/contacts/inquiry/add', {'water_outlet': '10', 'ambient': '35', 'required_cooling': '0'})[0] == 422, 'Invalid internal sizing accepted')
-        check(request('/contacts/inquiry/add', {'water_outlet': '10', 'ambient': '35', 'required_cooling': '35', 'contactid': '999999'})[0] == 422, 'Unknown customer accepted')
+        check(request('/contacts/inquiry/add', {'medium': 'water', 'water_outlet': '10', 'ambient': '35', 'required_cooling': '0'})[0] == 422, 'Invalid internal sizing accepted')
+        check(request('/contacts/inquiry/add', {'medium': 'water', 'water_outlet': '10', 'ambient': '35', 'required_cooling': '35', 'contactid': '999999'})[0] == 422, 'Unknown customer accepted')
         check(len(json.loads(request('/state')[1])['shopinquirydata']) == rows, 'Rejected internal sizing stored data')
+        # A glycol sizing is stored for manual work and never shows water capacities as a selection.
+        status, page = request('/contacts/inquiry/add', {'medium': 'glycol', 'water_outlet': '10', 'ambient': '35', 'required_cooling': '35', 'reference': 'Fluid project'})
+        check(status == 200 and 'data-fluid-review' in page and 'name="choice"' not in page, 'Glycol sizing offered water capacities')
         for width in [390, 1280]:
             script = r'''
             (async function() {
@@ -155,7 +158,7 @@ with (work / 'bergcold-http.log').open('w') as log:
             print(str(width) + 'px: ' + marker)
             check(result.returncode == 0 and marker.startswith('PASS:'), 'Internal sizing browser workflow failed')
         sized = [row for row in json.loads(request('/state')[1])['shopinquirydata'] if str(row['formid']) == '0' and '"internal"' in row['data']]
-        check(len(sized) == 2 and all('"bergcold"' in row['data'] and 'Browser project' in row['data'] for row in sized), 'Internal sizing records incomplete')
+        check(len(sized) == 3 and sum('"bergcold"' in row['data'] and 'Browser project' in row['data'] for row in sized) == 2 and sum('Fluid project' in row['data'] and '"bergcold"' not in row['data'] for row in sized) == 1, 'Internal sizing records incomplete')
         after = json.loads(request('/state')[1])
         for table in before:
             if table != 'shopinquirydata':

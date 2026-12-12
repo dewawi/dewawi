@@ -432,6 +432,7 @@ return array(
 	'SHOPS_BERGCOLD_RESULTS' => 'Suitable models',
 	'SHOPS_BERGCOLD_PRELIMINARY_SHORT' => 'The product selection is based on the operating conditions you entered. The final unit configuration and technical confirmation follow as part of the quotation.',
 	'SHOPS_BERGCOLD_UNAVAILABLE' => 'We cannot calculate a suitable recommendation online for these operating conditions. Send us your inquiry – we will size the unit individually for you.',
+	'SHOPS_BERGCOLD_FLUID_REVIEW' => 'For water-glycol mixtures and other fluids we size the unit individually, because cooling capacity, flow rate and pressure drop differ from water. Send us your inquiry – you will receive a verified sizing with your quote.',
 	'SHOPS_BERGCOLD_SKU' => 'Item number',
 	'SHOPS_BERGCOLD_COOLING' => 'Calculated cooling capacity',
 	'SHOPS_BERGCOLD_DEVIATION' => 'Capacity reserve',

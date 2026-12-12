@@ -4,13 +4,15 @@
 class Contacts_Service_InquirySizing
 {
 	public const SOURCE = 'internal';
-	private const FIELDS = ['water_outlet', 'ambient', 'required_cooling', 'reference', 'message'];
+	private const FIELDS = ['medium', 'water_outlet', 'ambient', 'required_cooling', 'reference', 'message'];
+	public const MEDIA = ['water' => 'CONTACT_SIZING_MEDIUM_WATER', 'glycol' => 'CONTACT_SIZING_MEDIUM_GLYCOL', 'other' => 'CONTACT_SIZING_MEDIUM_OTHER'];
 
 	// Fixed field definition used in place of a shop form; labels are translation keys.
 	public static function config(): array
 	{
 		return [
 			'requirements' => [
+				['name' => 'medium', 'type' => 'select', 'label' => 'CONTACT_SIZING_MEDIUM', 'required' => true, 'options' => self::MEDIA],
 				['name' => 'water_outlet', 'type' => 'number', 'label' => 'CONTACT_SIZING_WATER_OUTLET', 'required' => true, 'unit' => '°C', 'attribs' => ['step' => 'any']],
 				['name' => 'ambient', 'type' => 'number', 'label' => 'CONTACT_SIZING_AMBIENT', 'required' => true, 'unit' => '°C', 'attribs' => ['step' => 'any']],
 				['name' => 'required_cooling', 'type' => 'number', 'label' => 'CONTACT_SIZING_REQUIRED_COOLING', 'required' => true, 'unit' => 'kW', 'attribs' => ['step' => 'any', 'data-min-exclusive' => '0']],
@@ -35,6 +37,12 @@ class Contacts_Service_InquirySizing
 		return is_array($data) && ($data['_source'] ?? null) === self::SOURCE;
 	}
 
+	// Only water is calculated; other media are stored for a manual sizing (see Shops_Service_InquirySelection::fluidReview).
+	public static function fluidReview(array $data): bool
+	{
+		return ($data['medium'] ?? 'water') !== 'water';
+	}
+
 	public function canCreate(): bool
 	{
 		return (new Contacts_Service_InquiryTechnicalReview())->canSave();
@@ -51,6 +59,7 @@ class Contacts_Service_InquirySizing
 			$value = trim($value);
 			if ($value !== '') $data[$field] = $value;
 		}
+		if (!isset(self::MEDIA[$data['medium'] ?? ''])) throw new InvalidArgumentException('CONTACT_SIZING_INPUT');
 		// The same input contract as the public form; invalid conditions are rejected instead of stored.
 		try {
 			Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $data['water_outlet'] ?? '', 'ambient_degC' => $data['ambient'] ?? '', 'required_cooling_kW' => $data['required_cooling'] ?? '']);

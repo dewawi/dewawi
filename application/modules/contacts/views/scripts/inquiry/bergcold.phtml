@@ -11,6 +11,8 @@ $label = fn($key): string => $this->escape($this->translate('CONTACT_BERGCOLD_'.
 	<p><?= $this->escape($this->translate('CONTACT_INQUIRIES_REQUEST')); ?> #<?= (int)$view['inquiry']['id']; ?> · <?= $label('WATER'); ?> <?= $this->escape((string)$view['original_inputs']['water_outlet_degC']); ?> °C · <?= $label('AMBIENT'); ?> <?= $this->escape((string)$view['original_inputs']['ambient_degC']); ?> °C · <?= $label('DEMAND'); ?> <?= $this->escape((string)$view['original_inputs']['required_cooling_kW']); ?> kW</p>
 	<?php if($view['saved']): ?>
 		<p role="status"><?= $label('SAVED'); ?></p>
+	<?php elseif($view['fluid_review']): ?>
+		<p role="alert" class="text-warning" data-fluid-review><?= $label('FLUID_REVIEW'); ?></p>
 	<?php else: ?>
 		<p><?= $label('RANKING'); ?></p>
 	<?php endif; ?>
@@ -47,7 +49,7 @@ $label = fn($key): string => $this->escape($this->translate('CONTACT_BERGCOLD_'.
 		</article>
 	<?php endforeach; ?>
 	</div>
-	<?php if(!$view['saved'] && !$view['comparison']['candidates']): ?><p role="status"><?= $label('EMPTY'); ?></p><?php endif; ?>
+	<?php if(!$view['saved'] && !$view['fluid_review'] && !$view['comparison']['candidates']): ?><p role="status"><?= $label('EMPTY'); ?></p><?php endif; ?>
 	<?php if(!$view['saved'] && $view['comparison']['rejected']): ?>
 	<details><summary><?= $label('REJECTED'); ?></summary><ul>
 	<?php foreach($view['comparison']['rejected'] as $rejected): ?><li><?= $this->escape($rejected['sku'].' / '.$rejected['stage_key'].': '.implode(', ', $rejected['reasons'])); ?></li><?php endforeach; ?>

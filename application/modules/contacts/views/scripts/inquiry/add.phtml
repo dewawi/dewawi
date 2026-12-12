@@ -11,6 +11,15 @@ $value = fn(string $name): string => $this->escape(is_string($this->sizingInput[
 	<?php if ($this->sizingAllowed) : ?>
 	<form method="post" action="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'inquiry', 'action' => 'add'], null, true)); ?>">
 		<div class="dw-form-row">
+			<div class="dw-field dw-field--col-12">
+				<label class="dw-label" for="sizing-medium"><?php echo $t('CONTACT_SIZING_MEDIUM'); ?></label>
+				<select id="sizing-medium" name="medium" class="dw-input" required>
+					<?php foreach (Contacts_Service_InquirySizing::MEDIA as $medium => $mediumLabel) : ?>
+					<option value="<?php echo $medium; ?>"<?php if (($this->sizingInput['medium'] ?? 'water') === $medium) echo ' selected'; ?>><?php echo $t($mediumLabel); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<span class="dw-field__description"><?php echo $t('CONTACT_SIZING_MEDIUM_HINT'); ?></span>
+			</div>
 			<?php foreach (['water_outlet' => ['CONTACT_SIZING_WATER_OUTLET', '°C', ''], 'ambient' => ['CONTACT_SIZING_AMBIENT', '°C', ''], 'required_cooling' => ['CONTACT_SIZING_REQUIRED_COOLING', 'kW', ' min="0"']] as $name => [$label, $unit, $min]) : ?>
 			<div class="dw-field dw-field--col-4">
 				<label class="dw-label" for="sizing-<?php echo $name; ?>"><?php echo $t($label); ?> (<?php echo $unit; ?>)</label>

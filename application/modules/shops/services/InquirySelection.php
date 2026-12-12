@@ -13,6 +13,19 @@ class Shops_Service_InquirySelection
 		return $settings;
 	}
 
+	// Capacities are only calculated for water. Any other, unknown or unspecified medium and any glycol detail requires
+	// a manual sizing with verified fluid and machine correction data instead of silently using water values.
+	public static function fluidReview(array $definitions, array $values, string $mediumField = 'medium'): bool
+	{
+		if(isset($values[$mediumField])) {
+			if(!is_scalar($values[$mediumField])) return true;
+			$label = $definitions[$mediumField]['options'][(string)$values[$mediumField]] ?? $values[$mediumField];
+			if(!in_array(mb_strtolower(trim((string)$label)), ['wasser', 'water'], true)) return true;
+		}
+		foreach(['glykol_typ', 'glykol_anteil'] as $field) if(isset($values[$field]) && $values[$field] !== '') return true;
+		return false;
+	}
+
 	public function evaluate(array $config, array $settings, array $values, array $suggestions): array
 	{
 		$selection = $settings['selection'] ?? [];
@@ -31,7 +44,9 @@ class Shops_Service_InquirySelection
 				$result['inputs'] = Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $values[$mapping['water_field']] ?? null, 'ambient_degC' => $values[$mapping['ambient_field']] ?? null, 'required_cooling_kW' => $values[$mapping['capacity_field']] ?? null], isset($mapping['publication_key']));
 			} catch(InvalidArgumentException $e) { $result['invalid'] = true; $result['reasons'][] = 'bergcold_inputs_invalid'; }
 			$choice = $values[$mapping['item_field']] ?? '';
-			if(!$result['invalid'] && isset($mapping['publication_key'])) {
+			$fluid = self::fluidReview($definitions, $values);
+			if($fluid) $result['reasons'][] = 'fluid_not_verified';
+			if(!$result['invalid'] && !$fluid && isset($mapping['publication_key'])) {
 				try {
 					$public = (new Shops_Service_Bergcold())->compare($mapping, $result['inputs'], $choice);
 					$result = array_replace($result, $public);
@@ -112,14 +127,7 @@ class Shops_Service_InquirySelection
 			}
 		}
 		// FORM_CALC has no fluid correction, even if a form configuration accepts the input.
-		$mediumField = (string)($selection['medium_field'] ?? 'medium');
-		if(isset($values[$mediumField])) {
-			$label = $fields[$mediumField]['options'][$values[$mediumField]] ?? $values[$mediumField];
-			if(!in_array(mb_strtolower(trim((string)$label)), ['wasser', 'water'], true)) $result['reasons'][] = 'fluid_not_verified';
-		}
-		foreach(['glykol_typ', 'glykol_anteil'] as $field) {
-			if(isset($values[$field]) && $values[$field] !== '') $result['reasons'][] = 'fluid_not_verified';
-		}
+		if(self::fluidReview($fields, $values, (string)($selection['medium_field'] ?? 'medium'))) $result['reasons'][] = 'fluid_not_verified';
 		$country = strtoupper(trim((string)($values['country'] ?? $values['land'] ?? '')));
 		$taxCountry = $settings['quote']['tax_country'] ?? null;
 		if(!is_string($taxCountry) || !preg_match('/^[A-Z]{2}$/D', $taxCountry) || $country !== $taxCountry) $result['reasons'][] = 'tax_review_required';
