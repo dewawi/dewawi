@@ -2,7 +2,7 @@
 
 class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_Helper_Abstract
 {
-	public function sendEmail($module, $controller, $redirect = false, $items = null, int $shopOrderId = 0, ?array $inquiry = null)
+	public function sendEmail($module, $controller, $redirect = false, $items = null, int $shopOrderId = 0, ?array $inquiry = null, array $attachPaths = [])
 	{
 		$request = $this->getRequest();
 		if (!$request->isPost()) {
@@ -30,8 +30,8 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 				}
 			}
 		}
-		if ($checkoutOrigin) {
-			// Checkout recipients and attachment routing must never come from public form input.
+		if ($module === 'shops') {
+			// Public shop input never routes recipients or attachments; server-side callers pass attachments explicitly.
 			$data = array_diff_key($data, array_flip(['cc', 'bcc', 'replyto', 'files', '__attach_paths']));
 		}
 
@@ -59,9 +59,10 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			$contactid = $request->getParam('contactid', 0);
 			$documentid = $request->getParam('documentid', 0);
 			$campaignid = $request->getParam('campaignid', 0);
-			if ($checkoutOrigin) {
+			if ($module === 'shops') {
+				// Shop messages reference only server-verified records: the checkout order or the stored inquiry.
 				$messageid = $contactid = $campaignid = 0;
-				$documentid = $verifiedOrderId;
+				$documentid = $checkoutOrigin ? $verifiedOrderId : (int)($inquiry['row']['id'] ?? 0);
 			}
 
 			if($module == 'shops') {
@@ -131,7 +132,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 					$formData = $form->getValues();
 				}
 
-				if ($checkoutOrigin) $formData = array_diff_key($formData, array_flip(['cc', 'bcc', 'replyto', 'files', '__attach_paths']));
+				if ($module === 'shops') $formData = array_diff_key($formData, array_flip(['cc', 'bcc', 'replyto', 'files', '__attach_paths'])) + ($attachPaths ? ['__attach_paths' => $attachPaths] : []);
 				if($form->isValid($data) || true) {
 					// Get SMTP settings
 					list($smtpConfig, $fromEmail, $fromName) = $this->getEmailConfig($module);
@@ -450,7 +451,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 		$documentModule = (string)($data['module'] ?? $module);
 		$documentController = (string)($data['controller'] ?? $controller);
 
-		if($documentModule !== 'sales' || $documentController !== 'quote' || $documentid <= 0) return $result;
+		if($module === 'shops' || $documentModule !== 'sales' || $documentController !== 'quote' || $documentid <= 0) return $result;
 
 		$service = new DEEC_Feedback();
 		$result['service'] = $service;

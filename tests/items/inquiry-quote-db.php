@@ -58,6 +58,11 @@
 	$detail = (new Contacts_Model_DbTable_Inquiry())->getDetail($id); $view = (new Contacts_Service_InquiryView())->build($detail);
 	$text = json_encode($view['selection'],JSON_UNESCAPED_UNICODE);
 	$check($view['selection']['machine']['sku'] === $candidate['machine']['sku'] && str_contains($text,$capacity) && str_contains($text,'Berechnungsgrundlage') && !array_filter($view['fields'],fn($field) => $field['name'] === $m['item_field']),'Internal inquiry view lacks the stored selection');
+	// Linked notifications are listed per recipient; other inquiries, tenants and campaigns stay out.
+	$message = fn(int $client, int $document, string $recipient, string $response, ?int $campaign = null) => $db->insert('emailmessage',['contactid' => 0,'documentid' => $document,'campaignid' => $campaign,'purpose' => 'transaction','module' => 'shops','controller' => 'inquiry','sender' => 'shop@example.test','recipient' => $recipient,'subject' => 'Synthetic','body' => '','clientid' => $client,'messagesent' => '2026-12-12 10:00:00','response' => $response]);
+	$message(500,$id,'sizing-quote@example.test','sent'); $message(500,$id,'shop@example.test','550 rejected'); $message(500,$id + 1000,'other@example.test','sent'); $message(501,$id,'foreign@example.test','sent'); $message(500,$id,'campaign@example.test','sent',7);
+	$notifications = (new Contacts_Service_InquiryView())->build($detail + ['notifications' => (new Contacts_Model_DbTable_Inquiry())->getNotifications($detail)])['notifications'];
+	$check(array_column($notifications,'recipient') === ['sizing-quote@example.test','shop@example.test'] && array_column($notifications,'status') === ['CONTACT_INQUIRIES_MAIL_ACCEPTED','CONTACT_INQUIRIES_MAIL_FAILED'] && $notifications[1]['role'] === 'CONTACT_INQUIRIES_MAIL_INTERNAL','Inquiry notifications are not listed per recipient and tenant');
 	// Later suites search and price the same synthetic articles.
 	$db->update('item',['price' => $item['price'],'specialprice' => $item['specialprice'],'title' => $item['title']],['id = ?' => $item['id']]);
 	technicalContext(50,500); $service->save($adminSite,$input,$load()['sha256']);

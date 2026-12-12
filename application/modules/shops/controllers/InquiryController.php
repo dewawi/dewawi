@@ -804,13 +804,11 @@ class Shops_InquiryController extends Shops_Controller_Action
 
 	protected function sendOfferNotification(array $data, string $pdfPath, ?array $inquiry = null): bool
 	{
-		$this->getRequest()->setPost(array_merge($data, [
-			'__attach_paths' => [$pdfPath],
-		]));
+		$this->getRequest()->setPost($data);
 
 		try {
 			$result = Zend_Controller_Action_HelperBroker::getStaticHelper('Email')
-				->sendEmail('shops', 'offer', false, null, 0, $inquiry);
+				->sendEmail('shops', 'offer', false, null, 0, $inquiry, [$pdfPath]);
 			if(($result['internalAccepted'] ?? null) === false) error_log('Stored shop inquiry offer internal notification was not accepted by SMTP');
 
 			return !empty($result['customerAccepted']);

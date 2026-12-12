@@ -43,6 +43,22 @@ class Contacts_Model_DbTable_Inquiry extends DEEC_Model_DbTable_Entity
 		return 'MESSAGES_INQUIRY_DELETE_UNVERIFIED';
 	}
 
+	// Shop notifications of this inquiry, one row per recipient attempt (linked since inquiry messages carry the inquiry ID).
+	public function getNotifications(array $row): array
+	{
+		$db = $this->getAdapter();
+		return $db->fetchAll($db->select()
+			->from('emailmessage', ['id', 'controller', 'sender', 'recipient', 'messagesent', 'response', 'deliverystatus', 'deliverydate', 'deliveryresponse'])
+			// Shop messages never carry a campaign; the condition uses the existing campaign/client/module index.
+			->where('campaignid IS NULL')
+			->where('clientid = ?', $this->getClientId())
+			->where('deleted = 0')
+			->where('module = ?', 'shops')
+			->where('controller IN (?)', ['inquiry', 'offer'])
+			->where('documentid = ?', (int)$row['id'])
+			->order('id ASC'));
+	}
+
 	public function getDetail(int $id): ?array
 	{
 		$row = $this->getById($id);

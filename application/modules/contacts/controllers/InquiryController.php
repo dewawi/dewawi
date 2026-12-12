@@ -313,11 +313,12 @@ class Contacts_InquiryController extends DEEC_Controller_Action
 
 	private function getInquiryView(int $id): array
 	{
-		$detail = $this->getDb()->getDetail($id);
+		$db = $this->getDb();
+		$detail = $db->getDetail($id);
 
 		if (!$detail) throw new RuntimeException('Inquiry not found');
 
-		return (new Contacts_Service_InquiryView())->build($detail);
+		return (new Contacts_Service_InquiryView())->build($detail + ['notifications' => $db->getNotifications($detail)]);
 	}
 
 	private function assignWorkflowView(array $inquiry, ?Contacts_Form_InquiryContact $contactForm = null, ?array $suggestions = null): void

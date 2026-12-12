@@ -161,4 +161,14 @@ $tamperedView = $data; $tamperedView['_selection']['bergcold_public']['evidence'
 $tamperedRow = (new Contacts_Service_InquiryView())->build($row + ['data' => json_encode($tamperedView), 'form_fields' => json_encode($config)]);
 check($tamperedRow['selection']['machine'] === null && !$tamperedRow['selection']['sections'] && str_contains(implode(' ', $tamperedRow['selection']['notes']), 'nicht bestätigt'), 'Admin view trusted tampered evidence');
 
+// Recipient attempts keep SMTP acceptance, provider delivery, blocks and rejections apart.
+$mail = fn(int $id, string $recipient, string $response, ?string $delivery = null, ?string $detail = null) => ['id' => $id, 'controller' => 'inquiry', 'sender' => 'Info@Shop.example', 'recipient' => $recipient, 'messagesent' => '2026-12-12 10:00:00', 'response' => $response, 'deliverystatus' => $delivery, 'deliverydate' => null, 'deliveryresponse' => $detail];
+$mails = (new Contacts_Service_InquiryView())->build($row + ['data' => json_encode($data), 'form_fields' => json_encode($config), 'notifications' => [
+	$mail(1, 'kunde@example.test', 'sent'), $mail(2, 'info@shop.example', 'sent', 'delivered'), $mail(3, 'kunde@example.test', '550 relay denied'),
+	$mail(4, 'kunde@example.test', 'blocked', 'blocked', 'MESSAGES_EMAIL_BLOCKED_CONTEXT'), $mail(5, 'kunde@example.test', 'sent', 'bounce', 'mailbox unavailable'), $mail(6, 'kunde@example.test', 'pending'),
+]])['notifications'];
+check(array_column($mails, 'status') === ['CONTACT_INQUIRIES_MAIL_ACCEPTED', 'CONTACT_INQUIRIES_MAIL_DELIVERED', 'CONTACT_INQUIRIES_MAIL_FAILED', 'CONTACT_INQUIRIES_MAIL_BLOCKED', 'CONTACT_INQUIRIES_MAIL_BOUNCE', 'CONTACT_INQUIRIES_MAIL_PENDING'], 'Mail delivery states are not distinguished');
+check(array_column($mails, 'role') === ['CONTACT_INQUIRIES_MAIL_CUSTOMER', 'CONTACT_INQUIRIES_MAIL_INTERNAL', 'CONTACT_INQUIRIES_MAIL_CUSTOMER', 'CONTACT_INQUIRIES_MAIL_CUSTOMER', 'CONTACT_INQUIRIES_MAIL_CUSTOMER', 'CONTACT_INQUIRIES_MAIL_CUSTOMER'], 'Customer and internal recipients are not separated');
+check($mails[2]['detail'] === '550 relay denied' && $mails[3]['translate_detail'] && $mails[4]['detail'] === 'mailbox unavailable' && $mails[0]['detail'] === '', 'Mail failure details missing');
+
 echo "OK ({$checks} checks)\n";

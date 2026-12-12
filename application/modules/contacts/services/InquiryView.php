@@ -52,6 +52,7 @@ class Contacts_Service_InquiryView
 		$locale = $translator instanceof DEEC_Translate ? $translator->getLocale() : 'de_DE';
 		$summary = (new Shops_Service_InquirySummary($locale))->build($config, $data, $row, true);
 		$row['selection'] = ['sections' => array_values(array_filter($summary['sections'], static fn($section) => in_array($section['key'], ['selected', 'technical'], true))), 'notes' => $summary['notes'], 'machine' => $summary['machine']];
+		$row['notifications'] = array_map([$this, 'notification'], (array)($row['notifications'] ?? []));
 		$row['origin'] = (string)($data['origin'] ?? ((int)($row['formid'] ?? 0) > 0 ? 'technical_inquiry' : 'contact'));
 		$row['source_path'] = (string)($data['source_path'] ?? '');
 		$row['inquiry_type'] = (int)($row['formid'] ?? 0) > 0
@@ -60,6 +61,28 @@ class Contacts_Service_InquiryView
 		$row['translate_inquiry_type'] = (int)($row['formid'] ?? 0) === 0 || (string)($row['form_title'] ?? '') === '';
 
 		return $row;
+	}
+
+	// SMTP acceptance is not delivery: only a provider delivery event confirms receipt by the recipient server.
+	private function notification(array $message): array
+	{
+		$status = match (true) {
+			$message['deliverystatus'] === 'blocked' || $message['response'] === 'blocked' => 'BLOCKED',
+			in_array($message['deliverystatus'], ['delivered', 'bounce', 'complaint'], true) => strtoupper((string)$message['deliverystatus']),
+			$message['response'] === 'sent' => 'ACCEPTED',
+			$message['response'] === 'pending' => 'PENDING',
+			default => 'FAILED',
+		};
+		$detail = (string)($status === 'BLOCKED' ? $message['deliveryresponse'] : ($status === 'FAILED' ? $message['response'] : ($status === 'BOUNCE' ? $message['deliveryresponse'] : '')));
+		return [
+			'id' => (int)$message['id'],
+			'role' => strcasecmp(trim((string)$message['recipient']), trim((string)$message['sender'])) === 0 ? 'CONTACT_INQUIRIES_MAIL_INTERNAL' : 'CONTACT_INQUIRIES_MAIL_CUSTOMER',
+			'recipient' => (string)$message['recipient'],
+			'sent' => (string)$message['messagesent'],
+			'status' => 'CONTACT_INQUIRIES_MAIL_'.$status,
+			'detail' => $detail,
+			'translate_detail' => str_starts_with($detail, 'MESSAGES_EMAIL_BLOCKED'),
+		];
 	}
 
 	private function getDefinitions(string $json): array

@@ -52,3 +52,24 @@ $created = $createdTimestamp ? date('d.m.Y H:i', $createdTimestamp) : (string)$t
 	<?php endforeach; ?>
 </div>
 <?php endif; ?>
+<div class="row" data-inquiry-notifications>
+	<div class="col-sm-12">
+		<h3><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_MAIL')); ?></h3>
+		<?php if (empty($this->inquiry['notifications'])) : ?>
+			<p class="text-muted"><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_MAIL_NONE')); ?></p>
+		<?php else : ?>
+		<table class="table table-sm">
+			<thead><tr><th><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_MAIL_RECIPIENT')); ?></th><th><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_DATE')); ?></th><th><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_STATUS')); ?></th></tr></thead>
+			<tbody>
+			<?php foreach ($this->inquiry['notifications'] as $mail) : $timestamp = strtotime($mail['sent']); ?>
+				<tr data-mail-status="<?php echo $this->escape($mail['status']); ?>">
+					<td><?php echo $this->escape($this->translate($mail['role'])); ?><br><small><?php echo $this->escape($mail['recipient']); ?> · #<?php echo (int)$mail['id']; ?></small></td>
+					<td><?php echo $this->escape($timestamp ? date('d.m.Y H:i', $timestamp) : $mail['sent']); ?></td>
+					<td><?php echo $this->escape($this->translate($mail['status'])); ?><?php if ($mail['detail'] !== '') : ?><br><small class="text-muted"><?php echo $this->escape($mail['translate_detail'] ? $this->translate($mail['detail']) : $mail['detail']); ?></small><?php endif; ?></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<?php endif; ?>
+	</div>
+</div>

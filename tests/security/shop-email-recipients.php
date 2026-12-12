@@ -157,7 +157,7 @@ $viewRenderer->view = new class {
     public function translate(string $message): string { return $message; }
 };
 
-function sendShopEmail(string $customerEmail, string $internalEmail, array $behaviors, string $controller = 'contact', int $orderId = 0, array $overrides = [], ?array $site = null, ?string $requestController = null): array
+function sendShopEmail(string $customerEmail, string $internalEmail, array $behaviors, string $controller = 'contact', int $orderId = 0, array $overrides = [], ?array $site = null, ?string $requestController = null, ?array $inquiry = null, array $attachPaths = []): array
 {
     Zend_Registry::set('Shop', [
         'id' => 41,
@@ -195,10 +195,10 @@ function sendShopEmail(string $customerEmail, string $internalEmail, array $beha
     $_POST = [];
     $request = new Zend_Controller_Request_Http();
     $request->setModuleName('shops')->setControllerName($requestController ?? $controller)->setActionName('send')->setPost($post);
-    if ($controller === 'checkout') $request->setParams(['documentid' => 9999, 'campaignid' => 9999, 'messageid' => 9999, 'contactid' => 9999]);
+    $request->setParams(['documentid' => 9999, 'campaignid' => 9999, 'messageid' => 9999, 'contactid' => 9999]);
     Zend_Controller_Front::getInstance()->setRequest($request);
 
-    return (new Application_Controller_Action_Helper_Email())->sendEmail('shops', $controller, false, null, $orderId);
+    return (new Application_Controller_Action_Helper_Email())->sendEmail('shops', $controller, false, null, $orderId, $inquiry, $attachPaths);
 }
 
 $result = sendShopEmail('customer@example.invalid', 'shop@example.invalid', [true, true]);
@@ -211,12 +211,15 @@ check(array_column($inserted, 'response') === ['pending', 'pending'], 'Email att
 check(array_column($rows, 'response') === ['sent', 'sent'], 'Successful recipient attempts were not marked sent');
 check(array_column($inserted, 'clientid') === [7, 7], 'Shop email history lost tenant ownership');
 check(DEEC_Email::$messages[0]['to'] === ['customer@example.invalid'] && DEEC_Email::$messages[1]['to'] === ['shop@example.invalid'], 'Recipients still share an SMTP envelope');
-check(DEEC_Email::$messages[0]['cc'] === 'copy-one@example.invalid,copy-two@example.invalid' && DEEC_Email::$messages[1]['cc'] === null, 'CC recipients were lost or duplicated');
-check(DEEC_Email::$messages[0]['bcc'] === 'blind@example.invalid' && DEEC_Email::$messages[1]['bcc'] === null, 'BCC recipients were lost or duplicated');
+// Public shop input must not add recipients, reply targets, attachments or record references.
+foreach (DEEC_Email::$messages as $message) check(empty($message['cc']) && empty($message['bcc']) && empty($message['replyTo']) && !$message['attachments'], 'Public shop input routed recipients or attachments');
+check(array_column($inserted, 'documentid') === [0, 0] && array_column($inserted, 'contactid') === [0, 0] && array_column($inserted, 'campaignid') === [null, null], 'Public shop input set message references');
+// Offer notifications attach only the server-generated document and reference the stored inquiry.
+$result = sendShopEmail('customer@example.invalid', 'shop@example.invalid', [true, true], 'offer', 0, [], null, null, ['config' => [], 'data' => ['email' => 'customer@example.invalid'], 'row' => ['id' => 77, 'clientid' => 7, 'shopid' => 41, 'formid' => 0, 'created' => '2026-12-12 10:00:00']], [__FILE__]);
 $expectedAttachments = [['path' => __FILE__, 'name' => basename(__FILE__)]];
-check(DEEC_Email::$messages[0]['attachments'] === $expectedAttachments && DEEC_Email::$messages[1]['attachments'] === $expectedAttachments, 'Attachments were not retained for both recipients');
+check($result['customerAccepted'] === true && DEEC_Email::$messages[0]['attachments'] === $expectedAttachments && DEEC_Email::$messages[1]['attachments'] === $expectedAttachments && empty(DEEC_Email::$messages[0]['cc']), 'Server offer attachment was not sent to both recipients');
+check(array_column(Shops_Model_DbTable_Emailmessage::$inserted, 'documentid') === [77, 77], 'Inquiry notifications are not linked to the stored inquiry');
 check(DEEC_Email::$messages[0]['fromEmail'] === 'shop@example.invalid' && DEEC_Email::$messages[1]['fromEmail'] === 'shop@example.invalid', 'Shop sender changed between attempts');
-check(DEEC_Email::$messages[0]['replyTo'] === 'reply@example.invalid' && DEEC_Email::$messages[1]['replyTo'] === 'reply@example.invalid', 'Reply-To changed between attempts');
 check(DEEC_Email::$messages[0]['subject'] === DEEC_Email::$messages[1]['subject'] && DEEC_Email::$messages[0]['body'] === DEEC_Email::$messages[1]['body'], 'Existing template content changed between recipients');
 check(DEEC_Email::$smtp[0]['host'] === 'smtp.shop.example.invalid' && DEEC_Email::$smtp[1]['host'] === 'smtp.shop.example.invalid', 'An attempt did not use shop SMTP');
 check(DEEC_Email::$messages[0]['emailmessageId'] !== DEEC_Email::$messages[1]['emailmessageId'], 'Attempts did not receive separate message IDs');
