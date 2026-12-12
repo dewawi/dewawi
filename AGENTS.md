@@ -69,7 +69,7 @@
 ### Versioning
 
 - Use `MAJOR.MINOR.PATCH` for long-term versioning: patch versions for backward-compatible fixes, minor versions for compatible feature additions, and major versions for incompatible changes.
-- The published application release is `1.1.8` (`2026-11-20`); current development targets `1.1.9`. Keep the code version label in `configs/version.php` at `1.1.8` until an explicitly approved version change. This does not prohibit authorized development for `1.1.9`.
+- The code version label in `configs/version.php` is `1.1.9` (approved version change; release planned for `2026-12-12`). The last published release is `1.1.8` (`2026-11-20`) until 1.1.9 is actually published. Any further version change requires explicit approval.
 - Distinguish the published release, development target, code version label and each installation's actual schema/migration state. An application version alone does not prove which SQL changes have been applied.
 - Version changes, publication, tags and deployment each require separate explicit authorization. Local release preparation authorizes none of them; only the user pushes.
 

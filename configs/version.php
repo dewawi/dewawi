@@ -1,3 +1,3 @@
 <?php
 
-return '1.1.8';
+return '1.1.9';

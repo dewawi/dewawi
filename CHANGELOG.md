@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.1.9 – 12.12.2026
 
-Vorgesehen als **1.1.9** (Minor-Version: kompatible Erweiterungen, versionierte
-SQL-Migrationen 001–007 ab 1.1.8). Das Versionslabel bleibt bis zur gesonderten
-Freigabe 1.1.8. Veröffentlichung, Tag und Deployment erfolgen separat. Build,
-Installation, Upgrade, Prüfergebnisse und Grenzen: [docs/release-1.1.9.md](docs/release-1.1.9.md).
+Minor-Version: kompatible Erweiterungen, versionierte SQL-Migrationen 001–007 ab 1.1.8.
+Geplantes Veröffentlichungsdatum; vor der Veröffentlichung mit dem tatsächlichen Datum
+abgleichen. Build, Installation, Upgrade, Prüfergebnisse und Grenzen:
+[docs/release-1.1.9.md](docs/release-1.1.9.md).
 
 ### Neue Funktionen
 
