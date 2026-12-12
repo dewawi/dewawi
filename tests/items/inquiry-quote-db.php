@@ -1,0 +1,65 @@
+<?php
+
+// Public 45-machine inquiry with a selected machine becomes a regular quote draft with revision-bound sizing data.
+(function() use ($db,$adminSite,$formId,$mapping,$loadForm,$scope,$adapter,$check,$service,$enabled,$input,$load,$values) {
+	technicalContext(50,500); $service->save($adminSite,$enabled,$load()['sha256']);
+	$db->insert('contact',['contactid' => 9700,'catid' => 0,'clientid' => 500,'name1' => 'Synthetic sizing customer']); $contact = (int)$db->lastInsertId();
+	if(!$db->fetchOne('SELECT id FROM currency WHERE clientid = 500 AND code = ?',['EUR'])) $db->insert('currency',['code' => 'EUR','name' => 'Synthetic Euro','symbol' => 'EUR','clientid' => 500,'ordering' => 0]);
+	if(!$db->fetchOne('SELECT id FROM language WHERE clientid = 500')) $db->insert('language',['code' => 'de_DE','name' => 'Synthetic German','clientid' => 500,'ordering' => 0]);
+	if(!$db->fetchOne('SELECT id FROM template WHERE clientid = 500')) $db->insert('template',['clientid' => 500,'activated' => 1,'default' => 1]);
+	Zend_Controller_Action_HelperBroker::addPath(dirname(__DIR__,2).'/application/controllers/helpers','Application_Controller_Action_Helper');
+	Zend_Registry::set('Zend_Locale',new Zend_Locale('de_DE')); Zend_Registry::set('Zend_Currency',new Zend_Currency('EUR','de_DE'));
+	$translator = new DEEC_Translate('de_DE'); $translator->loadModule('contacts'); Zend_Registry::set('DEEC_Translate',$translator);
+	$m = $mapping($formId); $ip = 0;
+	$submit = function(int $rank) use ($db,$adminSite,$formId,$loadForm,$scope,$adapter,$m,$values,$contact,&$ip) {
+		$scope(500,$adminSite); $_SERVER['REMOTE_ADDR'] = '203.0.113.'.(++$ip);
+		$reference = json_decode($loadForm($formId)['fields'],true)['_settings']['selection'];
+		$point = ['water_outlet_degC' => '7','ambient_degC' => '35','required_cooling_kW' => '100'];
+		$candidate = $adapter->compare($reference,$point)['candidates'][$rank];
+		$posted = array_replace($values,[$m['water_field'] => '7',$m['ambient_field'] => '35',$m['capacity_field'] => '100',$m['item_field'] => $candidate['choice'],'email' => 'sizing-quote@example.test','privacy' => '1']);
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.'.(++$ip);
+		$saved = $adapter->submit($loadForm($formId),$posted,$posted,bin2hex(random_bytes(16)));
+		technicalContext(50,500); $db->update('shopinquirydata',['contactid' => $contact],['id = ?' => $saved['id']]);
+		return [(int)$saved['id'],$candidate];
+	};
+	$workflow = new Contacts_Service_InquiryWorkflow();
+	[$id,$candidate] = $submit(0);
+	$item = $db->fetchRow('SELECT * FROM item WHERE clientid = 500 AND sku = ? AND deleted = 0',[$candidate['machine']['sku']]);
+	$db->update('item',['price' => '12345.5000','specialprice' => null],['id = ?' => $item['id']]);
+	$before = $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$id]);
+	$created = $workflow->createQuoteDraft($id);
+	$quote = $db->fetchRow('SELECT * FROM quote WHERE id = ?',[$created['id']]); $positions = $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? AND deleted = 0',[$created['id']]);
+	$capacity = number_format($candidate['cooling_capacity_kW'],2,',','.').' kW';
+	$check($created['created'] && !isset($created['warnings']) && count($positions) === 1 && (int)$positions[0]['itemid'] === (int)$item['id'] && $positions[0]['sku'] === $item['sku'] && (float)$positions[0]['price'] === 12345.5,'Selected machine not taken over as priced quote position');
+	foreach(['Auslegungsdaten (vorläufige Berechnung','Kältebedarf: 100 kW','Geschätzte Kälteleistung: '.$capacity,'Leistungsreserve','Verdichter-COP'] as $expected) $check(str_contains($positions[0]['description'],$expected),'Quote position misses '.$expected);
+	$check(!str_contains($positions[0]['description'],$candidate['choice']) && !str_contains($positions[0]['description'],'payload_sha256'),'Quote position exposes technical identifiers');
+	$check(str_starts_with((string)$quote['subject'],'Kaltwassersatz-Anfrage – ') && str_contains((string)$quote['notes'],'Erstellt aus Anfrage #'.$id) && str_contains((string)$quote['notes'],'Auslegungskonfiguration') && (float)$quote['subtotal'] === 12345.5,'Quote header, notes or calculation incomplete');
+	$check((int)$db->fetchOne('SELECT quoteid FROM shopinquirydata WHERE id = ?',[$id]) === (int)$created['id'] && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$id]) === $before,'Inquiry link missing or historical inquiry data changed');
+	$quotes = (int)$db->fetchOne('SELECT COUNT(*) FROM quote'); $replay = $workflow->createQuoteDraft($id);
+	$check($replay === ['id' => $created['id'],'created' => false] && (int)$db->fetchOne('SELECT COUNT(*) FROM quote') === $quotes,'Repeated quote creation created a duplicate');
+	// Later article changes do not rewrite the draft; its description keeps the stored calculation.
+	$db->update('item',['price' => '99999.0000','title' => 'Changed title'],['id = ?' => $item['id']]);
+	$check($db->fetchRow('SELECT price, description FROM quotepos WHERE id = ?',[$positions[0]['id']]) === ['price' => $positions[0]['price'],'description' => $positions[0]['description']],'Existing quote position changed with article data');
+	// A missing price is flagged for commercial review, never silently accepted as free.
+	$db->update('item',['price' => null,'specialprice' => null],['id = ?' => $item['id']]);
+	[$unpriced] = $submit(0); $draft = $workflow->createQuoteDraft($unpriced);
+	$check(($draft['warnings'] ?? []) === ['price_missing'] && str_contains((string)$db->fetchOne('SELECT notes FROM quote WHERE id = ?',[$draft['id']]),'kein Preis gepflegt'),'Missing price not flagged for review');
+	// A changed article identity or manipulated evidence yields no automatic position.
+	[$renamed,$renamedCandidate] = $submit(1); $renamedItem = (int)$db->fetchOne('SELECT id FROM item WHERE clientid = 500 AND sku = ?',[$renamedCandidate['machine']['sku']]);
+	$db->update('item',['sku' => 'ZZZ-RENAMED'],['id = ?' => $renamedItem]);
+	$draft = $workflow->createQuoteDraft($renamed);
+	$check(($draft['warnings'] ?? []) === ['item_unavailable'] && !(int)$db->fetchOne('SELECT COUNT(*) FROM quotepos WHERE parentid = ?',[$draft['id']]),'Changed article identity silently replaced');
+	$db->update('item',['sku' => $renamedCandidate['machine']['sku']],['id = ?' => $renamedItem]);
+	[$forged] = $submit(2); $data = json_decode($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$forged]),true);
+	$data['_selection']['bergcold_public']['evidence']['cooling_capacity_kW'] = 999.0; $db->update('shopinquirydata',['data' => json_encode($data)],['id = ?' => $forged]);
+	$draft = $workflow->createQuoteDraft($forged);
+	$check(!(int)$db->fetchOne('SELECT COUNT(*) FROM quotepos WHERE parentid = ?',[$draft['id']]),'Manipulated selection evidence became a quote position');
+	// The internal inquiry view shows the stored selection with its calculation basis.
+	$detail = (new Contacts_Model_DbTable_Inquiry())->getDetail($id); $view = (new Contacts_Service_InquiryView())->build($detail);
+	$text = json_encode($view['selection'],JSON_UNESCAPED_UNICODE);
+	$check($view['selection']['machine']['sku'] === $candidate['machine']['sku'] && str_contains($text,$capacity) && str_contains($text,'Berechnungsgrundlage') && !array_filter($view['fields'],fn($field) => $field['name'] === $m['item_field']),'Internal inquiry view lacks the stored selection');
+	// Later suites search and price the same synthetic articles.
+	$db->update('item',['price' => $item['price'],'specialprice' => $item['specialprice'],'title' => $item['title']],['id = ?' => $item['id']]);
+	technicalContext(50,500); $service->save($adminSite,$input,$load()['sha256']);
+	echo "PASS: quote draft from public selection (article, price, sizing data, notes, inquiry link), replay, unchanged history, missing price, changed article, manipulated evidence and internal view\n";
+})();

@@ -214,4 +214,10 @@
 	'INQUIRY_SUMMARY_SUBJECT_MODEL' => 'Kaltwassersatz-Anfrage – %1$s – %2$s kW',
 	'INQUIRY_SUMMARY_YES' => 'Ja',
 	'INQUIRY_SUMMARY_NO' => 'Nein',
+	'MESSAGES_INQUIRY_QUOTE_SOURCE' => 'Erstellt aus Anfrage #%d.',
+	'MESSAGES_INQUIRY_QUOTE_TECHNICAL' => 'Auslegungsdaten (vorläufige Berechnung, technische Bestätigung vorbehalten)',
+	'MESSAGES_INQUIRY_QUOTE_PRICE_MISSING' => 'Für Artikel %s ist kein Preis gepflegt. Die Position wurde ohne Preis übernommen und muss kaufmännisch geprüft werden.',
+	'MESSAGES_INQUIRY_QUOTE_ITEM_CHANGED' => 'Der ausgewählte Artikel %s ist nicht mehr unverändert verfügbar. Bitte die Position manuell ergänzen.',
+	'MESSAGES_INQUIRY_QUOTE_PRICE_REVIEW' => 'Für den übernommenen Artikel ist kein Preis gepflegt. Bitte den Preis vor dem Versand ergänzen.',
+	'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW' => 'Der ausgewählte Artikel ist nicht mehr unverändert verfügbar. Bitte die Position manuell ergänzen.',
 );

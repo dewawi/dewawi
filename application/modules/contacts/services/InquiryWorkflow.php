@@ -36,8 +36,7 @@ class Contacts_Service_InquiryWorkflow
 
 	public function getContactDefaults(array $inquiry): array
 	{
-		$data = json_decode((string)($inquiry['data'] ?? ''), true);
-		$data = is_array($data) ? $data : [];
+		$data = $this->data($inquiry);
 		$company = $this->first($data, ['firma', 'company', 'name1']);
 		$firstname = $this->first($data, ['firstname', 'vorname']);
 		$lastname = $this->first($data, ['lastname', 'nachname']);
@@ -209,24 +208,32 @@ class Contacts_Service_InquiryWorkflow
 			$contactId = (int)($inquiry['contactid'] ?? 0);
 			if (!$this->getContact($contactId)) throw new RuntimeException('A customer must be assigned first.');
 
-			$data = json_decode((string)($inquiry['data'] ?? ''), true);
-			$data = is_array($data) ? $data : [];
+			$data = $this->data($inquiry);
+			$summary = $this->summary($inquiry);
+			$machine = $summary['machine'] ?? null;
+			$item = $this->findItem($inquiry, $summary);
+			$warnings = [];
 			$quoteData = (new Sales_Service_CreateDataFactory())->build('quote', $contactId);
-			$quoteData['subject'] = $this->first($data, ['subject', 'betreff', 'titel']);
+			$quoteData['subject'] = $this->first($data, ['subject', 'betreff']) ?: (string)($summary['subject'] ?? '') ?: $this->first($data, ['titel']);
 			$quoteData['reference'] = $this->first($data, ['projektname', 'project', 'reference']);
 			$quoteData['info'] = $this->first($data, ['message', 'nachricht']);
 			$quoteData['subtotal'] = 0;
 			$quoteData['taxes'] = 0;
 			$quoteData['total'] = 0;
+			// Internal notes keep the inquiry and the revision-bound sizing basis next to the draft.
+			$notes = [$this->translate('MESSAGES_INQUIRY_QUOTE_SOURCE', [(int)$inquiry['id']])];
+			foreach ($summary['sections'] ?? [] as $section) if ($section['key'] === 'technical') foreach ($section['rows'] as $row) $notes[] = $row['label'].': '.$row['value'];
+			if ($machine && !$item) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_ITEM_CHANGED', [$machine['sku']]); $warnings[] = 'item_unavailable'; }
 
 			$quoteDb = (new Sales_Model_DbTable_Quote())->setClientId($this->salesClientId);
 			$quoteId = $quoteDb->create($quoteData);
-			$item = $this->findItem($inquiry);
 
 			if ($item) {
 				$quantity = (float)$this->first($data, ['quantity', 'menge', 'qty']);
 				if ($quantity <= 0) $quantity = 1;
 				$price = (float)((float)($item['specialprice'] ?? 0) > 0 ? $item['specialprice'] : ($item['price'] ?? 0));
+				// A missing price stays visible for commercial review instead of becoming a free product.
+				if ($price <= 0) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_PRICE_MISSING', [(string)$item['sku']]); $warnings[] = 'price_missing'; }
 				$taxrate = (float)$adapter->fetchOne($adapter->select()
 					->from('taxrate', ['rate'])
 					->where('id = ?', (int)($item['taxid'] ?? 0))
@@ -246,7 +253,7 @@ class Contacts_Service_InquiryWorkflow
 					'possetid' => 0,
 					'sku' => (string)$item['sku'],
 					'title' => (string)$item['title'],
-					'description' => (string)($item['description'] ?? ''),
+					'description' => (string)($item['description'] ?? '').($machine ? $this->technicalDescription($summary, $machine) : ''),
 					'price' => $price,
 					'taxrate' => $taxrate,
 					'quantity' => $quantity,
@@ -257,9 +264,10 @@ class Contacts_Service_InquiryWorkflow
 				Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId, 'sales', 'quote');
 			}
 
+			$quoteDb->updateById($quoteId, ['notes' => implode("\n", $notes)]);
 			$inquiryDb->updateById($inquiryId, ['quoteid' => $quoteId]);
 			$adapter->commit();
-			return ['id' => $quoteId, 'created' => true];
+			return ['id' => $quoteId, 'created' => true] + ($warnings ? ['warnings' => $warnings] : []);
 		} catch (Exception $e) {
 			$adapter->rollBack();
 			throw $e;
@@ -278,15 +286,49 @@ class Contacts_Service_InquiryWorkflow
 		return (new Sales_Model_DbTable_Quote())->setClientId($this->salesClientId)->getById($id);
 	}
 
-	private function findItem(array $inquiry): ?array
+	// Readable, verified selection of an inquiry; the form definition provides labels and options.
+	private function summary(array $inquiry): ?array
+	{
+		$data = $this->data($inquiry);
+		if (!is_array($data['_selection'] ?? null)) return null;
+		$fields = $inquiry['form_fields'] ?? (new Contacts_Model_DbTable_Inquiry())->getDetail((int)$inquiry['id'])['form_fields'] ?? '';
+		$config = json_decode((string)$fields, true);
+		$translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+		return (new Shops_Service_InquirySummary($translator instanceof DEEC_Translate ? $translator->getLocale() : 'de_DE'))->build(is_array($config) ? $config : [], $data, $inquiry, true);
+	}
+
+	private function technicalDescription(array $summary, array $machine): string
+	{
+		$lines = [];
+		foreach ($summary['sections'] as $section) {
+			if (!in_array($section['key'], ['requirements', 'selected'], true)) continue;
+			foreach ($section['rows'] as $row) if (!in_array($row['value'], [$machine['sku'], $machine['title']], true)) $lines[] = htmlspecialchars($row['label'].': '.$row['value'], ENT_QUOTES, 'UTF-8');
+		}
+		return '<p><strong>'.htmlspecialchars($this->translate('MESSAGES_INQUIRY_QUOTE_TECHNICAL'), ENT_QUOTES, 'UTF-8').'</strong><br>'.implode('<br>', $lines).'</p>';
+	}
+
+	private function translate(string $key, array $args = []): string
+	{
+		$translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+		return $translator instanceof DEEC_Translate ? $translator->t($key, $args) : vsprintf($key, $args);
+	}
+
+	private function findItem(array $inquiry, ?array $summary = null): ?array
 	{
 		if ($this->itemClientId <= 0) return null;
-		$data = json_decode((string)($inquiry['data'] ?? ''), true);
-		$data = is_array($data) ? $data : [];
+		$itemDb = (new Items_Model_DbTable_Item())->setClientId($this->itemClientId);
+		// A verified selection names the article by ID; its SKU must still match the stored evidence.
+		$machine = ($summary ?? $this->summary($inquiry))['machine'] ?? null;
+		$data = $this->data($inquiry);
+		if ($machine) {
+			$item = $machine['itemid'] > 0 ? $itemDb->getById($machine['itemid']) : null;
+			return $item && (string)$item['sku'] === $machine['sku'] ? $item : null;
+		}
+		// Unverifiable selection evidence never falls back to the SKU it overwrote.
+		if (isset($data['_selection']['bergcold']) || isset($data['_selection']['bergcold_public'])) return null;
 		$sku = $this->first($data, ['sku', 'item_sku', 'artikelnummer']);
 		if ($sku === '') return null;
 
-		$itemDb = (new Items_Model_DbTable_Item())->setClientId($this->itemClientId);
 		$item = $itemDb->getItemBySKU($sku);
 		if (!$item) return null;
 
@@ -297,6 +339,13 @@ class Contacts_Service_InquiryWorkflow
 			->where('deleted = ?', 0));
 
 		return $count === 1 ? $item : null;
+	}
+
+	// View rows carry decoded data, database rows the stored JSON.
+	private function data(array $inquiry): array
+	{
+		$data = is_array($inquiry['data'] ?? null) ? $inquiry['data'] : json_decode((string)($inquiry['data'] ?? ''), true);
+		return is_array($data) ? $data : [];
 	}
 
 	private function first(array $data, array $keys): string

@@ -214,4 +214,10 @@
 	'INQUIRY_SUMMARY_SUBJECT_MODEL' => 'Chiller inquiry – %1$s – %2$s kW',
 	'INQUIRY_SUMMARY_YES' => 'Yes',
 	'INQUIRY_SUMMARY_NO' => 'No',
+	'MESSAGES_INQUIRY_QUOTE_SOURCE' => 'Created from inquiry #%d.',
+	'MESSAGES_INQUIRY_QUOTE_TECHNICAL' => 'Sizing data (preliminary calculation, subject to technical confirmation)',
+	'MESSAGES_INQUIRY_QUOTE_PRICE_MISSING' => 'No price is maintained for item %s. The position was added without a price and requires commercial review.',
+	'MESSAGES_INQUIRY_QUOTE_ITEM_CHANGED' => 'The selected item %s is no longer available unchanged. Please add the position manually.',
+	'MESSAGES_INQUIRY_QUOTE_PRICE_REVIEW' => 'No price is maintained for the added item. Please add the price before sending.',
+	'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW' => 'The selected item is no longer available unchanged. Please add the position manually.',
 );
