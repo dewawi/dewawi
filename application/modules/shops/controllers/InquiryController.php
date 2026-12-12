@@ -545,12 +545,32 @@ class Shops_InquiryController extends Shops_Controller_Action
 		if(!Items_Service_SelectionMethods::cooling($selection['method'] ?? '') || !isset($selection['publication_key'])) return [];
 		$order = $this->getStepOrder();
 		if(array_search($step, $order, true) <= array_search($selection['step'], $order, true)) return [];
-		return $this->evaluateSelection(array_merge([], ...array_values((array)($this->formDataSession->formData ?? []))));
+		$values = array_merge([], ...array_values((array)($this->formDataSession->formData ?? [])));
+		$result = $this->evaluateSelection($values);
+		// Display data only: article page, image and the customer's requirements; the choice stays bound to the calculation.
+		$summary = (new Shops_Service_InquirySummary(DEEC_Translate::normalizeLocale((string)($this->_site['language'] ?? '')), [$this->view, 'translate']))->build($this->formConfig + ['_settings' => $this->inquirySettings()], $values);
+		$result['requirements'] = array_values(array_filter($summary['sections'], static fn($section) => $section['key'] === 'requirements'))[0]['rows'] ?? [];
+		$items = new Shops_Model_DbTable_Item(); $media = new Shops_Model_DbTable_Media();
+		foreach($result['candidates'] as &$candidate) {
+			$item = $items->getItemBySku($candidate['machine']['sku']);
+			if(!$item) continue;
+			$candidate['url'] = $this->view->SlugUrl('item', (int)$item['id']);
+			$candidate['image'] = array_values(array_filter($media->getMedia((int)$item['id'], 'items', 'item'), static fn(array $row): bool => $row['type'] === 'image'))[0] ?? null;
+		}
+		unset($candidate);
+		return $result;
 	}
 
 	protected function discardFollowingSteps(array $stepOrder, int $currentIndex): void
 	{
+		$selection = $this->inquirySettings()['selection'] ?? [];
+		$cooling = Items_Service_SelectionMethods::cooling($selection['method'] ?? '');
 		foreach (array_slice($stepOrder, $currentIndex + 1) as $laterStep) {
+			// Changed operating conditions invalidate only the model choice; contact details stay filled in.
+			if ($cooling && isset($this->formDataSession->formData[$laterStep])) {
+				foreach ([$selection['item_field'] ?? '', 'sku', 'item_sku', 'artikelnummer', 'titel'] as $field) unset($this->formDataSession->formData[$laterStep][$field]);
+				continue;
+			}
 			unset($this->formDataSession->formData[$laterStep]);
 		}
 

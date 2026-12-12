@@ -119,7 +119,7 @@ with (work / 'public-http.log').open('w') as log:
         check(json.loads(bad[1])['status'] == 'error', 'Invalid requirements accepted')
         page = preview(tokens)
         choices = Inputs(page).choices
-        check(len(choices) == 3 and fixture.get('other_sku', 'ARN-DEMO-8') not in page and all(capacity in page for capacity in fixture.get('capacities', ['31,000', '21,000'])), 'Published adequate top-three candidates')
+        check(len(choices) == 3 and fixture.get('other_sku', 'ARN-DEMO-8') not in page and all(capacity in page for capacity in fixture.get('capacities', ['31,00', '21,00'])), 'Published adequate top-three candidates')
         for secret in ['payload_sha256', 'approval_sha256', 'coefficients_C0_to_C9', 'BERG-SELECT-COMP', 'PUB-ATTR-COMP', 'PRIVATE MACHINE DESCRIPTION', 'attribute_snapshot', 'Maschinenaufbau']:
             check(secret not in page, 'Public response leaked ' + secret)
         values = dict(tokens, step='contact', email='public-http-main@example.test', privacy='1', sku='FORGED', bergcold_choice=choices[0]['data-itemid'])
@@ -208,19 +208,24 @@ with (work / 'public-http.log').open('w') as log:
                 check(d.querySelectorAll('.select-catalog-suggestion').length === 3, 'Top-three recommendations missing');
                 LABELS.forEach(t => check(d.body.textContent.includes(t), 'Missing ' + t));
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Candidate horizontal overflow');
+                check(d.querySelector('.inquiry-bergcold-requirements') && d.querySelector('.inquiry-bergcold-requirements').textContent.includes('Ihre Anforderungen'), 'Requirement summary missing');
+                check(!d.body.textContent.includes('full · full') && !d.body.textContent.includes('Belegte Vergleichsstufen'), 'Internal stage labels shown');
                 const choice = d.querySelector('.select-catalog-suggestion'); choice.click();
                 check(d.querySelector('[name=bergcold_choice]').value === choice.getAttribute('data-itemid') && choice.getAttribute('aria-pressed') === 'true', 'Opaque selection lost');
+                check(choice.closest('.inquiry-catalog-item').classList.contains('is-selected') && d.querySelectorAll('.inquiry-catalog-item.is-selected').length === 1, 'Selected card not marked');
+                check(d.querySelector('.inquiry-catalog-choice').textContent.includes(choice.getAttribute('data-sku')) && d.querySelector('.inquiry-catalog-choice').textContent.includes(' kW'), 'Selection summary missing');
                 d.querySelector('.clear-catalog-suggestion').click();
-                check(d.querySelector('[name=bergcold_choice]').value === '', 'Manual clear failed');
+                check(d.querySelector('[name=bergcold_choice]').value === '' && !d.querySelector('.inquiry-catalog-item.is-selected'), 'Manual clear failed');
                 choice.click();
+                d.querySelector('[name=email]').value = EMAIL;
                 phase = 'back'; d.querySelector('[data-inquiry-back]').click();
                 await wait(() => step('requirements'));
                 d = frame.contentDocument; d.querySelector('[name=load]').value = CHANGED; phase = 'changed preview'; form().requestSubmit();
                 await wait(() => step('contact'));
                 d = frame.contentDocument;
                 check(d.querySelector('[name=bergcold_choice]').value === '', 'Changed input retained stale choice');
+                check(d.querySelector('[name=email]').value === EMAIL, 'Contact details lost after changing requirements');
                 d.querySelector('.select-catalog-suggestion').click();
-                d.querySelector('[name=email]').value = EMAIL;
                 d.querySelector('input[type=checkbox][name=privacy]').checked = true;
                 check(form().checkValidity(), 'Contact form invalid');
                 phase = 'submit'; form().requestSubmit();
@@ -231,7 +236,7 @@ with (work / 'public-http.log').open('w') as log:
                 result.textContent = 'PASS: real shops.js AJAX, adequate top-three recommendations, explicit choice/clear, back navigation, changed inputs, manual-review submission and responsive rendering';
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
-            '''.replace('ENVELOPES', json.dumps('envelopes' in sys.argv[3:])).replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,000', '21,000']) + ['Vorläufig', 'höchstens drei', fixture.get('cop', '4,200')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
+            '''.replace('ENVELOPES', json.dumps('envelopes' in sys.argv[3:])).replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,00', '21,00']) + ['Vorläufig', 'höchstens drei', fixture.get('cop', '4,20')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
             (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:800px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + script + '</script>')
             result = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-public-' + ip)), '--window-size=' + str(width) + ',900', '--virtual-time-budget=30000', '--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=90)
             marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])

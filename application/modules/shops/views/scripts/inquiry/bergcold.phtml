@@ -1,29 +1,51 @@
 <?php
 $selection = $this->selection;
 $label = fn($key): string => $this->escape($this->translate('SHOPS_BERGCOLD_'.$key));
-$number = static fn($value): string => number_format((float)$value, 3, ',', '.');
+$number = static fn($value, int $decimals = 2): string => number_format((float)$value, $decimals, ',', '.');
+// Warnings shared by every candidate are shown once above the results.
+$hidden = ['preliminary', 'price_unavailable'];
+$common = $selection['candidates'] ? array_diff(array_intersect(...array_map(static fn($candidate) => $candidate['warnings'], array_values($selection['candidates']))), $hidden) : [];
 ?>
 <section class="inquiry-bergcold">
-	<h3><?= $label('TITLE'); ?></h3>
-	<p><?= $label('PRELIMINARY'); ?></p>
-	<p><?= $label('TEMPERATURES'); ?></p>
-	<?php if(!$selection['candidates']): ?><p role="status"><?= $label('UNAVAILABLE'); ?></p><?php endif; ?>
-	<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem">
-	<?php foreach($selection['candidates'] as $candidate): ?>
-		<article class="inquiry-catalog-item" style="min-width:0;overflow-wrap:anywhere">
-			<h4><?= $this->escape($candidate['machine']['sku'].' – '.$candidate['machine']['title']); ?></h4>
-			<?php if(isset($candidate['description'])): ?><p><?= $this->escape($candidate['description']); ?></p><?php endif; ?>
-			<p><?= $label('COOLING'); ?>: <?= $number($candidate['cooling_capacity_kW']); ?> kW</p>
-			<p><?= $label('DEVIATION'); ?>: <?= $number($candidate['deviation_kW']); ?> kW (<?= $number($candidate['deviation_percent']); ?> %)</p>
-			<p><?= $label('COUNTS'); ?>: <?= (int)$candidate['compressor_count']; ?><?= array_key_exists('circuit_count', $candidate) ? ' / '.($candidate['circuit_count'] === null ? $label('UNKNOWN') : (int)$candidate['circuit_count']) : ''; ?></p>
-			<p><?= $label('STAGES'); ?>: <?= $this->escape(implode(', ', $candidate['stages'])); ?> · <?= $this->escape($candidate['stage_key']); ?></p>
-			<p><?= $label('POWER_COP'); ?>: <?= $number($candidate['power_input_kW']); ?> kW / <?= $number($candidate['compressor_cop']); ?></p>
-			<?php if(array_key_exists('base_price', $candidate)): ?><p><?= $label('PRICE'); ?>: <?= $candidate['base_price'] === null ? $label('UNKNOWN') : $this->escape($candidate['base_price'].' '.$candidate['currency']); ?></p><?php endif; ?>
-			<ul><?php foreach($candidate['warnings'] as $warning): ?><li><?= $label('WARNING_'.strtoupper($warning)); ?></li><?php endforeach; ?></ul>
-			<button type="button" class="btn btn-outline-primary select-catalog-suggestion" aria-pressed="false" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="<?= $this->escape($candidate['choice']); ?>" data-sku="<?= $this->escape($candidate['machine']['sku']); ?>" data-title="<?= $this->escape($candidate['machine']['title']); ?>"><?= $label('SELECT'); ?></button>
+	<?php if(!empty($selection['requirements'])): ?>
+	<div class="inquiry-bergcold-requirements">
+		<h3 class="h6 mb-1"><?= $label('REQUIREMENTS'); ?></h3>
+		<p><?= $this->escape(implode(' · ', array_map(static fn($row) => $row['label'].': '.$row['value'], $selection['requirements']))); ?></p>
+		<button type="button" class="btn btn-link p-0" data-inquiry-back="1"><?= $label('CHANGE'); ?></button>
+	</div>
+	<?php endif; ?>
+	<h3 class="h5"><?= $label('RESULTS'); ?></h3>
+	<?php if(!$selection['candidates']): ?><p role="status"><?= $label('UNAVAILABLE'); ?></p><?php else: ?><p><?= $label('PRELIMINARY_SHORT'); ?></p><?php endif; ?>
+	<?php if($common): ?><ul class="inquiry-bergcold-warnings"><?php foreach($common as $warning): ?><li><?= $label('WARNING_'.strtoupper($warning)); ?></li><?php endforeach; ?></ul><?php endif; ?>
+	<div class="inquiry-catalog-items">
+	<?php foreach($selection['candidates'] as $candidate): $title = $candidate['machine']['title']; ?>
+		<article class="inquiry-catalog-item inquiry-bergcold-item">
+			<?php if(!empty($candidate['image']['url'])) echo $this->SiteImage('/media/images/'.$candidate['image']['url'], $candidate['image']['title'] ?: $title, ['class' => 'inquiry-catalog-image', 'sizes' => '(max-width: 767.98px) 100vw, 33vw']); ?>
+			<h4 class="h6"><?php if(!empty($candidate['url'])): ?><a href="<?= $this->escape($candidate['url']); ?>" target="_blank" rel="noopener"><?= $this->escape($title); ?></a><?php else: ?><?= $this->escape($title); ?><?php endif; ?></h4>
+			<p class="inquiry-bergcold-sku"><?= $label('SKU'); ?>: <?= $this->escape($candidate['machine']['sku']); ?></p>
+			<?php if(!empty($candidate['description'])): ?><p><?= $this->escape($candidate['description']); ?></p><?php endif; ?>
+			<dl class="inquiry-bergcold-values">
+				<dt><?= $label('COOLING'); ?></dt><dd><strong><?= $number($candidate['cooling_capacity_kW']); ?> kW</strong></dd>
+				<dt><?= $label('DEVIATION'); ?></dt><dd><?= ($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1); ?> % (<?= $number($candidate['deviation_kW']); ?> kW)</dd>
+				<dt><?= $label('POWER'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW</dd>
+				<dt><?= $label('COP'); ?></dt><dd><?= $number($candidate['compressor_cop']); ?></dd>
+				<dt><?= $label('COMPRESSORS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?></dd>
+				<?php if(array_key_exists('circuit_count', $candidate) && $candidate['circuit_count'] !== null): ?><dt><?= $label('CIRCUITS'); ?></dt><dd><?= (int)$candidate['circuit_count']; ?></dd><?php endif; ?>
+				<?php if($candidate['stage_key'] !== 'full'): ?><dt><?= $label('STAGE'); ?></dt><dd><?= $this->escape($candidate['stage_key']); ?></dd><?php endif; ?>
+				<?php if(array_key_exists('base_price', $candidate)): ?><dt><?= $label('PRICE'); ?></dt><dd><?= $candidate['base_price'] === null ? $label('PRICE_ON_REQUEST') : $this->escape($number($candidate['base_price']).' '.$candidate['currency']); ?></dd><?php endif; ?>
+			</dl>
+			<?php $warnings = array_diff($candidate['warnings'], $hidden, $common); if($warnings): ?>
+			<ul class="inquiry-bergcold-warnings"><?php foreach($warnings as $warning): ?><li><?= $label('WARNING_'.strtoupper($warning)); ?></li><?php endforeach; ?></ul>
+			<?php endif; ?>
+			<button type="button" class="btn btn-outline-primary select-catalog-suggestion" aria-pressed="false" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="<?= $this->escape($candidate['choice']); ?>" data-sku="<?= $this->escape($candidate['machine']['sku']); ?>" data-title="<?= $this->escape($title); ?>" data-summary="<?= $this->escape($number($candidate['cooling_capacity_kW']).' kW · '.$this->translate('SHOPS_BERGCOLD_DEVIATION').' '.($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1).' %'); ?>" aria-label="<?= $this->escape($this->translate('SHOPS_BERGCOLD_SELECT').': '.$title); ?>"><?= $label('SELECT'); ?></button>
 		</article>
 	<?php endforeach; ?>
 	</div>
 	<p class="inquiry-catalog-choice" aria-live="polite"></p>
 	<button type="button" class="btn btn-outline-secondary clear-catalog-suggestion" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="" data-sku="" data-title=""><?= $label('MANUAL'); ?></button>
+	<details class="inquiry-bergcold-basis">
+		<summary><?= $label('BASIS'); ?></summary>
+		<p><?= $label('PRELIMINARY'); ?></p>
+		<p><?= $label('TEMPERATURES'); ?></p>
+	</details>
 </section>

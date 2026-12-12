@@ -95,7 +95,7 @@
 	$manifestB->input_ranges = $manifest->input_ranges;
 	$pathB = $path.'/400-'.$siteB.'-'.hash('sha256', $manifestB->publication_key).'.json'; file_put_contents($pathB, Items_Service_TechnicalJson::encode($manifestB));
 	$db->insert('shopinquiryform', ['clientid' => 400, 'shopid' => $siteB, 'title' => 'Second synthetic form', 'fields' => json_encode($form)]); $formB = (int)$db->lastInsertId();
-	file_put_contents($work.'/bergcold-attribute-public.json', json_encode(['siteA' => $site, 'siteB' => $siteB, 'formid' => (int)$formRow['id'], 'formB' => $formB, 'publication_dir' => $path, 'catalog_dir' => $path, 'paths' => [$site => $manifestPath, $siteB => $pathB], 'required_kW' => '100', 'capacity_kW' => 108, 'expected_sku' => $skus[0], 'other_sku' => $secondEntry->sku, 'capacities' => ['108,000'], 'cop' => '3,857', 'changed_load' => '101']));
+	file_put_contents($work.'/bergcold-attribute-public.json', json_encode(['siteA' => $site, 'siteB' => $siteB, 'formid' => (int)$formRow['id'], 'formB' => $formB, 'publication_dir' => $path, 'catalog_dir' => $path, 'paths' => [$site => $manifestPath, $siteB => $pathB], 'required_kW' => '100', 'capacity_kW' => 108, 'expected_sku' => $skus[0], 'other_sku' => $secondEntry->sku, 'capacities' => ['108,00'], 'cop' => '3,86', 'changed_load' => '101']));
 	technicalContext(30, 300);
 	putenv($directoryBefore === false ? 'DEWAWI_BERGCOLD_CATALOG_DIR' : 'DEWAWI_BERGCOLD_CATALOG_DIR='.$directoryBefore); putenv($publicationBefore === false ? 'DEWAWI_BERGCOLD_PUBLICATION_DIR' : 'DEWAWI_BERGCOLD_PUBLICATION_DIR='.$publicationBefore);
 })();

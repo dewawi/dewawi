@@ -470,8 +470,10 @@ function selectInquiryCatalogItem(button, notify = true) {
 	$form.find('[name="sku"]').val($button.attr('data-sku'));
 	$form.find('[name="titel"]').val($button.attr('data-title'));
 	$form.find('.select-catalog-suggestion').attr('aria-pressed', 'false');
-	if ($button.hasClass('select-catalog-suggestion')) $button.attr('aria-pressed', 'true');
-	$form.find('.inquiry-catalog-choice').text($button.attr('data-itemid') ? $form.attr('data-inquiry-selected') + ' ' + $button.attr('data-sku') + ' – ' + $button.attr('data-title') : $form.attr('data-inquiry-unselected'));
+	$form.find('.inquiry-catalog-item').removeClass('is-selected');
+	if ($button.hasClass('select-catalog-suggestion')) $button.attr('aria-pressed', 'true').closest('.inquiry-catalog-item').addClass('is-selected');
+	const summary = $button.attr('data-summary') ? ' (' + $button.attr('data-summary') + ')' : '';
+	$form.find('.inquiry-catalog-choice').text($button.attr('data-itemid') ? $form.attr('data-inquiry-selected') + ' ' + $button.attr('data-sku') + ' – ' + $button.attr('data-title') + summary : $form.attr('data-inquiry-unselected'));
 	if (notify) $input.trigger('change');
 	return true;
 }
