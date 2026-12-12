@@ -1,0 +1,86 @@
+<?php
+
+class Mail_IndexController extends Zend_Controller_Action
+{
+	private ?Mail_Model_Inbox $inbox = null;
+
+	public function init()
+	{
+		$this->view->assign(['module' => 'mail', 'controller' => 'index', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_INBOX')]);
+		$this->view->headLink()->appendStylesheet($this->view->baseUrl('/css/mail.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/mail.css'), 0, 12));
+		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+		try { $this->inbox = new Mail_Model_Inbox(); } catch (RuntimeException $exception) { $this->inbox = null; }
+	}
+
+	private function id(string $name, bool $optional = false): ?int
+	{
+		$value = $this->_getParam($name);
+		if ($optional && ($value === null || $value === '')) return null;
+		$id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+		if ($id === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return $id;
+	}
+
+	private function inbox(): Mail_Model_Inbox
+	{
+		if (!$this->inbox) throw new RuntimeException('MAIL_DENIED', 403);
+		return $this->inbox;
+	}
+
+	public function indexAction()
+	{
+		try {
+			$mailboxId = $this->id('mailbox', true);
+			$page = filter_var($this->_getParam('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+			$this->view->assign(['mailboxes' => $this->inbox()->mailboxes(), 'mailboxId' => $mailboxId, 'list' => $this->inbox()->messages($mailboxId, $page), 'zone' => $this->zone()]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	public function messageAction()
+	{
+		try {
+			$message = $this->inbox()->message($this->id('id'));
+			$html = $message['bodyhtml'] !== null ? DEEC_Mail_Html::sanitize($message['bodyhtml']) : null;
+			if ($html !== null && trim(strip_tags($html['html'], '<img>')) === '') $html = null;
+			$format = $html !== null && $this->_getParam('format') !== 'text' ? 'html' : 'text';
+			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id']]);
+			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	public function attachmentAction()
+	{
+		try {
+			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+			$file = $this->inbox()->attachment($this->id('id'));
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		$fallback = preg_replace('/[^A-Za-z0-9._-]+/', '_', $file['filename']);
+		// Never rendered inline: the declared type of an untrusted attachment is not used.
+		$this->getResponse()
+			->setHeader('Content-Type', 'application/octet-stream', true)
+			->setHeader('Content-Disposition', 'attachment; filename="' . $fallback . '"; filename*=UTF-8\'\'' . rawurlencode($file['filename']), true)
+			->setHeader('Content-Length', (string)strlen($file['content']), true)
+			->setHeader('X-Content-Type-Options', 'nosniff', true)
+			->setHeader('Cache-Control', 'private, no-store', true)
+			->setBody($this->getRequest()->getMethod() === 'HEAD' ? '' : $file['content']);
+	}
+
+	private function zone(): DateTimeZone
+	{
+		$config = Zend_Registry::isRegistered('Config') ? Zend_Registry::get('Config') : [];
+		try { return new DateTimeZone((string)($config['timezone'] ?? 'UTC')); } catch (Exception $exception) { return new DateTimeZone('UTC'); }
+	}
+
+	private function failure(Exception $exception): void
+	{
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		// Message content and SQL values stay out of diagnostics.
+		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
+		$this->getResponse()->setHttpResponseCode($code);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', 'GET, HEAD', true);
+		$this->view->mailError = $this->view->translate($code === 403 ? 'MAIL_DENIED' : ($code === 500 ? 'MAIL_FAILED' : 'MAIL_NOT_FOUND'));
+		$this->_helper->viewRenderer->setRender('error');
+	}
+}

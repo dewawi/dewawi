@@ -17,6 +17,7 @@ RewriteRule ^(?!(?:index\.php|install/index\.php)(?:/|$)).*\.(?:php[0-9]*|phtml|
 RewriteRule ^files/attachments(?:/|$) index.php [NC,L]
 RewriteRule ^files/documents(?:/|$) - [F,NC]
 RewriteRule ^files/import(?:/|$) - [F,NC]
+RewriteRule ^files/mail(?:/|$) - [F,NC]
 RewriteRule ^(?:files|media|cache)(?:/|$) index.php [NC,L]
 
 RewriteCond %{REQUEST_FILENAME} -s [OR]

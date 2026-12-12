@@ -1,0 +1,65 @@
+<?php
+
+require __DIR__ . '/bootstrap.php';
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+// Any request for these paths proves that untrusted content reached the network or executed.
+if (preg_match('#^/(track|xss|remote)#', $path)) { file_put_contents($work . '/leaks.log', $path . "\n", FILE_APPEND); http_response_code(204); exit; }
+if (preg_match('#^/(?:css|js|library/jQuery|images)/#', $path)) {
+	$file = realpath($root . $path);
+	if (!$file || !str_starts_with($file, $root . '/') || !preg_match('/\.(css|js|png|gif)$/', $file, $ext)) { http_response_code(404); exit; }
+	header('Content-Type: ' . (['css' => 'text/css', 'js' => 'application/javascript', 'png' => 'image/png', 'gif' => 'image/gif'][$ext[1]]));
+	readfile($file); exit;
+}
+if ($path === '/leak-count') { header('Content-Type: text/plain'); echo is_file($work . '/leaks.log') ? count(file($work . '/leaks.log')) : 0; exit; }
+if ($path === '/browser.html') { header('Content-Type: text/html'); readfile($work . '/browser.html'); exit; }
+$actor = (int)($_GET['actor'] ?? $_COOKIE['actor'] ?? 1);
+$tenant = (int)($_GET['tenant'] ?? $_COOKIE['tenant'] ?? 1);
+mailActor($actor, $tenant, $actor === 4 ? 1 : 0);
+foreach (['actor', 'tenant', 'locale'] as $name) if (isset($_GET[$name])) setcookie($name, (string)$_GET[$name], 0, '/');
+if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
+if (!preg_match('#^/mail(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
+$controller = ($parts[1] ?? '') ?: 'index';
+$action = ($parts[2] ?? '') ?: 'index';
+$params = ['module' => 'mail', 'controller' => $controller, 'action' => $action];
+preg_match_all('#/([a-z]+)/([^/]+)#', $parts[3] ?? '', $pairs, PREG_SET_ORDER);
+foreach ($pairs as $pair) $params[$pair[1]] = rawurldecode($pair[2]);
+$request = new Zend_Controller_Request_Http();
+$request->setModuleName('mail')->setControllerName($controller)->setActionName($action)->setParams($params);
+$response = new Zend_Controller_Response_Http();
+$front = Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+$front->setControllerDirectory(['default' => $root . '/application/controllers', 'mail' => $root . '/application/modules/mail/controllers']);
+$front->getRouter()->addDefaultRoutes();
+Zend_Controller_Action_HelperBroker::getStaticHelper('redirector')->setExit(false);
+$locale = $_GET['locale'] ?? $_COOKIE['locale'] ?? 'de_DE';
+if (!in_array($locale, ['de_DE', 'en_US'], true)) $locale = 'de_DE';
+$tr = new DEEC_Translate($locale);
+$tr->loadModule('mail');
+Zend_Registry::set('DEEC_Translate', $tr);
+Zend_Registry::set('Zend_Locale', new Zend_Locale($locale));
+// The real ACL plugin decides before the controller runs.
+$acl = new Application_Plugin_Acl();
+$acl->setRequest($request)->setResponse($response);
+if (!Zend_Auth::getInstance()->hasIdentity()) { http_response_code(302); header('Location: /users/user/login'); exit; }
+$acl->routeShutdown($request);
+if ($request->getModuleName() !== 'mail') { http_response_code($response->getHttpResponseCode()); echo 'ACL denied'; exit; }
+$view = new Zend_View(['scriptPath' => $root . '/application/views/scripts']);
+$view->addScriptPath($root . '/application/modules/mail/views/scripts');
+$view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+$view->language = $locale;
+$view->user = Zend_Registry::get('User');
+$renderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer');
+$renderer->setView($view);
+Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
+try {
+	$controller = new Mail_IndexController($request, $response);
+	$controller->{$action . 'Action'}();
+	if (!$renderer->getNoRender()) {
+		$script = $renderer->getScriptAction() ?: $action;
+		$layout = Zend_Layout::getMvcInstance();
+		$layout->content = $view->render('index/' . $script . '.phtml');
+		$view->addScriptPath($root . '/application/layouts/scripts');
+		$response->setBody($view->render('layout.phtml'));
+	}
+} catch (Throwable $e) { error_log((string)$e); $response->setHttpResponseCode(500)->setBody('Fixture request failed'); }
+(new Application_Plugin_SecurityHeaders())->setRequest($request)->setResponse($response)->dispatchLoopShutdown();
+$response->sendResponse();

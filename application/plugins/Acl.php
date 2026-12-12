@@ -52,6 +52,12 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 			return;
 		}
 
+		// Mailbox membership is checked for every read; the open default for unknown modules must not apply here.
+		if ($module === 'mail') {
+			if ($controller !== 'index' || !in_array($request->getActionName(), ['index', 'message', 'attachment'], true)) $this->denyAccess($request);
+			return;
+		}
+
 		if ($module === 'admin' || (in_array($module, ['ebay', 'shops'], true) && $controller === 'log')) {
 			if (!empty($user['admin'])) {
 				return;

@@ -1,0 +1,55 @@
+<?php
+$e = fn($value) => $this->escape((string)$value);
+$message = $this->message;
+$this->headTitle($this->translate('MAIL_INBOX'));
+$formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::FULL, IntlDateFormatter::SHORT, $this->zone->getName());
+$date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : '';
+$addresses = function (array $list) use ($e): string {
+	return implode(', ', array_map(fn($item) => $item['name'] !== '' && $item['address'] !== '' ? $e($item['name']) . ' <span class="dw-mail-muted">&lt;' . $e($item['address']) . '&gt;</span>' : $e($item['address'] ?: $item['name']), $list));
+};
+$self = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']] + $params, 'default', true);
+$subject = trim((string)$message['subject']) !== '' ? $message['subject'] : $this->translate('MAIL_NO_SUBJECT');
+?>
+<article class="dw-mail-detail dw-card">
+	<p><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index', 'mailbox' => (int)$message['mailboxid']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_BACK')); ?></a></p>
+	<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?></h2>
+	<dl class="dw-mail-meta">
+		<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt>
+		<dd><?php echo $message['fromaddress'] || $message['fromname'] ? $addresses([['name' => (string)$message['fromname'], 'address' => (string)$message['fromaddress']]]) : $e($this->translate('MAIL_UNKNOWN_SENDER')); ?></dd>
+		<?php if ($message['recipients']): ?><dt><?php echo $e($this->translate('MAIL_TO')); ?></dt><dd><?php echo $addresses($message['recipients']); ?></dd><?php endif; ?>
+		<?php if ($message['cc']): ?><dt><?php echo $e($this->translate('MAIL_CC')); ?></dt><dd><?php echo $addresses($message['cc']); ?></dd><?php endif; ?>
+		<?php if ($message['replyto']): ?><dt><?php echo $e($this->translate('MAIL_REPLY_TO')); ?></dt><dd><?php echo $addresses($message['replyto']); ?></dd><?php endif; ?>
+		<dt><?php echo $e($this->translate('MAIL_RECEIVED')); ?></dt><dd><?php echo $e($date($message['receivedutc'])); ?></dd>
+		<?php if ($message['sentutc'] && $message['sentutc'] !== $message['receivedutc']): ?><dt><?php echo $e($this->translate('MAIL_SENT')); ?></dt><dd><?php echo $e($date($message['sentutc'])); ?></dd><?php endif; ?>
+		<dt><?php echo $e($this->translate('MAIL_MAILBOX')); ?></dt><dd><?php echo $e($message['mailbox']); ?></dd>
+	</dl>
+	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
+	<?php if ($message['attachments']): ?>
+	<section class="dw-mail-attachments" aria-labelledby="mail-attachments">
+		<h3 id="mail-attachments"><?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></h3>
+		<ul>
+		<?php foreach ($message['attachments'] as $attachment): ?>
+			<li><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a>
+				<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span></li>
+		<?php endforeach; ?>
+		</ul>
+		<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_NOTICE')); ?></p>
+	</section>
+	<?php endif; ?>
+	<section class="dw-mail-body" aria-label="<?php echo $e($this->translate('MAIL_CONTENT')); ?>">
+		<?php if ($this->html !== null && $message['bodytext'] !== null && trim((string)$message['bodytext']) !== ''): ?>
+		<p class="dw-mail-format">
+			<?php if ($this->format === 'html'): ?><strong><?php echo $e($this->translate('MAIL_FORMAT_HTML')); ?></strong> · <a href="<?php echo $e($self(['format' => 'text'])); ?>"><?php echo $e($this->translate('MAIL_FORMAT_TEXT')); ?></a>
+			<?php else: ?><a href="<?php echo $e($self([])); ?>"><?php echo $e($this->translate('MAIL_FORMAT_HTML')); ?></a> · <strong><?php echo $e($this->translate('MAIL_FORMAT_TEXT')); ?></strong><?php endif; ?>
+		</p>
+		<?php endif; ?>
+		<?php if ($this->format === 'html'): ?>
+			<?php if ($this->html['blocked'] > 0): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_EXTERNAL_BLOCKED')); ?></p><?php endif; ?>
+			<iframe class="dw-mail-frame" title="<?php echo $e($this->translate('MAIL_CONTENT')); ?>" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="<?php echo $e($this->srcdoc); ?>"></iframe>
+		<?php elseif (trim((string)$message['bodytext']) !== ''): ?>
+			<div class="dw-mail-text"><?php echo $e($message['bodytext']); ?></div>
+		<?php else: ?>
+			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_NO_CONTENT')); ?></p>
+		<?php endif; ?>
+	</section>
+</article>

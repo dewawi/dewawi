@@ -25,6 +25,13 @@
   CLI-Laufzeit sind getrennt; Auftragsstatus bleibt erhalten, unterbrochene Läufe
   werden nicht automatisch wiederholt. Bestehende Shared-/Worker-Modi behalten
   ihre Schutzprüfungen. Dies veröffentlicht 1.1.9 nicht; das Versionslabel bleibt 1.1.8.
+- E1A Posteingang: neues Modul `mail` mit Liste, Detailansicht und Anhangsdownload
+  für eingehende Nachrichten (RFC 5322/MIME über `Zend_Mime_Decode`), sichere
+  HTML-Darstellung ohne externe Inhalte, Zugriff nur für ausdrücklich zugeordnete
+  Postfachmitglieder des gewählten Mandanten. Migration 007 legt leere Tabellen an;
+  Einlesen und Postfachverwaltung erfolgen in E1A nur über das lokale Werkzeug
+  `tools/mail-import.php`. Keine IMAP-/SMTP-Änderung, ausgehender Versand unverändert.
+  Siehe [E-Mail-Posteingang](docs/mail-inbox.md).
 
 ## 1.1.8 – 20.11.2026
 

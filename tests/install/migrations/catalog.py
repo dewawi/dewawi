@@ -10,7 +10,7 @@ def run(c):
     registry = json.loads((root/'install/config/migrations/registry.json').read_text())
     entries = registry['transitions'][0]['migrations']
     ids = ['1.1.8-1.1.9/'+entry['file'] for entry in entries]
-    check(len(ids) == 6 and ids[5].endswith('006-product-selection.sql'), 'Actual catalog sequence')
+    check(len(ids) == 7 and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql'), 'Actual catalog sequence')
     for entry in entries[:5]:
         path = 'install/config/migrations/1.1.8-1.1.9/'+entry['file']
         original = subprocess.check_output(['git', 'show', '9a4be649:'+path], cwd=root)
@@ -19,8 +19,11 @@ def run(c):
     check((root/'install/config/update-1.1.7-1.1.8.sql').read_bytes() == released_update, 'Historical upgrade exactly matches published release bytes')
     original_registry = json.loads(subprocess.check_output(['git', 'show', '9a4be649:install/config/migrations/registry.json'], cwd=root))
     check(entries[:5] == original_registry['transitions'][0]['migrations'], 'Existing registry entries unchanged')
+    selection_path = 'install/config/migrations/1.1.8-1.1.9/006-product-selection.sql'
+    check(subprocess.check_output(['git', 'show', '97390383:'+selection_path], cwd=root) == (root/selection_path).read_bytes(), 'Migration 006 bytes preserved')
+    check(entries[:6] == json.loads(subprocess.check_output(['git', 'show', '97390383:install/config/migrations/registry.json'], cwd=root))['transitions'][0]['migrations'], 'Registry entries 001-006 unchanged')
 
-    def actual(count=6):
+    def actual(count=7):
         catalog([('1.1.8', '1.1.9', [(e['file'], (root/'install/config/migrations/1.1.8-1.1.9'/e['file']).read_text(), e['depends']) for e in entries[:count]])])
 
     def prepared(name, count=3):
@@ -52,7 +55,7 @@ def run(c):
     check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
     check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
-    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-006 upgrade equals entire fresh schema')
+    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007 upgrade equals entire fresh schema')
     (work/'catalog_fresh.ini').write_text((work/'catalog_full.ini').read_text().replace('dbname = catalog_full', 'dbname = catalog_fresh'))
     cli('catalog_fresh', 'baseline'); before = history('catalog_fresh')
     check('ambiguous' in cli('catalog_fresh', 'apply', success=False).stderr, 'Fresh target schema is not replayed or inferred as completed')
@@ -60,13 +63,14 @@ def run(c):
 
     selection_sql = (root/'install/config/migrations'/ids[5]).read_text()
     selection_first = re.search(r'CREATE TABLE `selectionconfiguration`.*?;', selection_sql, re.S)[0]
-    for name, existing in [('selection_partial', selection_first), ('selection_conflict', 'CREATE TABLE selectionrevision (id int PRIMARY KEY);')]:
-        prepared(name, count=5)
+    mail_first = re.search(r'CREATE TABLE `mailbox`.*?;', (root/'install/config/migrations'/ids[6]).read_text(), re.S)[0]
+    for name, existing, count in [('selection_partial', selection_first, 5), ('selection_conflict', 'CREATE TABLE selectionrevision (id int PRIMARY KEY);', 5), ('mail_partial', mail_first, 6), ('mail_conflict', 'CREATE TABLE mailattachment (id int PRIMARY KEY);', 6)]:
+        prepared(name, count=count)
         before = history(name)
         sql(existing, name)
         state = schema(name)
-        check('ambiguous' in cli(name, 'apply', success=False).stderr, 'Unrecorded selection objects block before DDL: '+name)
-        check(history(name) == before and schema(name) == state, 'Selection conflict changes no schema or migration history: '+name)
+        check('ambiguous' in cli(name, 'apply', success=False).stderr, 'Unrecorded selection/mail objects block before DDL: '+name)
+        check(history(name) == before and schema(name) == state, 'Selection/mail conflict changes no schema or migration history: '+name)
 
     geo = (root/'install/config/migrations'/ids[3]).read_text()
     parts = [s.strip()+';' for s in re.sub(r'--[^\n]*', '', geo).split(';') if s.strip()]
@@ -159,4 +163,4 @@ def run(c):
     check(not sql('SELECT * FROM email_suppression_state', 'email_invalid').stdout.strip(), 'Failed backfill never enables dispatch')
     check('unresolved_migration' in cli('email_invalid', 'apply', success=False).stderr, 'Failed backfill never retried')
     catalog()
-    print('PASS: real 001-006 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)
+    print('PASS: real 001-007 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)

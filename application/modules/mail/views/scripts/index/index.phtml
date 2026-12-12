@@ -1,0 +1,59 @@
+<?php
+$e = fn($value) => $this->escape((string)$value);
+$this->headTitle($this->translate('MAIL_INBOX'));
+$formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
+$url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'] + $params, 'default', true);
+$list = $this->list;
+$multiple = count($this->mailboxes) > 1;
+?>
+<?php if ($multiple): ?>
+<div class="dw-mail-header">
+	<nav class="dw-mail-mailboxes" aria-label="<?php echo $e($this->translate('MAIL_MAILBOXES')); ?>">
+		<a class="dw-btn<?php echo $this->mailboxId === null ? ' is-active' : ''; ?>" href="<?php echo $e($url([])); ?>"<?php echo $this->mailboxId === null ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate('MAIL_ALL_MAILBOXES')); ?></a>
+		<?php foreach ($this->mailboxes as $mailbox): $active = $this->mailboxId === (int)$mailbox['id']; ?>
+		<a class="dw-btn<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo $e($url(['mailbox' => (int)$mailbox['id']])); ?>" title="<?php echo $e($mailbox['address']); ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>><?php echo $e($mailbox['name']); ?></a>
+		<?php endforeach; ?>
+	</nav>
+</div>
+<?php endif; ?>
+<?php if (!$this->mailboxes): ?>
+	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_NO_MAILBOX')); ?></p>
+<?php elseif (!$list['rows']): ?>
+	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_EMPTY')); ?></p>
+<?php else: ?>
+	<div class="dw-table-wrap">
+		<table class="dw-table dw-mail-list">
+			<thead>
+				<tr>
+					<th scope="col"><?php echo $e($this->translate('MAIL_FROM')); ?></th>
+					<th scope="col"><?php echo $e($this->translate('MAIL_SUBJECT')); ?></th>
+					<th scope="col" class="dw-mail-list__date"><?php echo $e($this->translate('MAIL_RECEIVED')); ?></th>
+				</tr>
+			</thead>
+			<tbody>
+			<?php foreach ($list['rows'] as $row):
+				$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true);
+				$received = new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC'));
+			?>
+				<tr>
+					<td class="dw-mail-list__from" data-label="<?php echo $e($this->translate('MAIL_FROM')); ?>"><?php echo $e($row['fromname'] ?: ($row['fromaddress'] ?: $this->translate('MAIL_UNKNOWN_SENDER'))); ?>
+						<?php if ($row['fromname'] && $row['fromaddress']): ?><span class="dw-mail-muted"><?php echo $e($row['fromaddress']); ?></span><?php endif; ?></td>
+					<td class="dw-mail-list__subject" data-label="<?php echo $e($this->translate('MAIL_SUBJECT')); ?>">
+						<a href="<?php echo $e($view); ?>"><?php echo $e(trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></a>
+						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
+						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted"><?php echo $e($row['mailbox']); ?></span><?php endif; ?>
+					</td>
+					<td class="dw-mail-list__date" data-label="<?php echo $e($this->translate('MAIL_RECEIVED')); ?>"><time datetime="<?php echo $e($received->format(DATE_ATOM)); ?>"><?php echo $e($formatter->format($received)); ?></time></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+	</div>
+	<?php if ($list['pages'] > 1): $params = $this->mailboxId !== null ? ['mailbox' => $this->mailboxId] : []; ?>
+	<nav class="dw-mail-pages" aria-label="<?php echo $e($this->translate('MAIL_PAGES')); ?>">
+		<?php if ($list['page'] > 1): ?><a class="dw-btn" href="<?php echo $e($url($params + ['page' => $list['page'] - 1])); ?>"><?php echo $e($this->translate('MAIL_PREVIOUS')); ?></a><?php endif; ?>
+		<span><?php echo $e(sprintf($this->translate('MAIL_PAGE_OF'), $list['page'], $list['pages'])); ?></span>
+		<?php if ($list['page'] < $list['pages']): ?><a class="dw-btn" href="<?php echo $e($url($params + ['page' => $list['page'] + 1])); ?>"><?php echo $e($this->translate('MAIL_NEXT')); ?></a><?php endif; ?>
+	</nav>
+	<?php endif; ?>
+<?php endif; ?>

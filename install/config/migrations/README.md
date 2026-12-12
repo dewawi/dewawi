@@ -1,9 +1,12 @@
 # Versioned SQL catalog
 
 The development catalog contains 001 shop shipping, 002 shipping tax, 003 shop
-payment, 004 contact geocoding, 005 durable email suppression and 006 product
-selection identities/revisions. Migration 006 creates empty configuration/history
-tables; it never imports or activates a publication. See the
+payment, 004 contact geocoding, 005 durable email suppression, 006 product
+selection identities/revisions and 007 inbound email (mailboxes, explicit
+mailbox members, received messages, attachment metadata). Migration 006 creates
+empty configuration/history tables; it never imports or activates a publication.
+Migration 007 creates empty tables only and changes no existing outgoing email
+table; see [inbound email](../../../docs/mail-inbox.md). See the
 [SQL inventory and reconciliation procedure](../../../docs/sql-migration-reconciliation.md).
 Application release remains 1.1.8. These feature migrations do not publish 1.1.9
 or initialize migration history on a fresh development snapshot; see the operator
