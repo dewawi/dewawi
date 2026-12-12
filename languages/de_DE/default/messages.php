@@ -207,7 +207,7 @@
 	'INQUIRY_SUMMARY_WARNING_EVIDENCE' => 'Technische Nachweise oder Einsatzgrenzen sind unvollständig.',
 	'INQUIRY_SUMMARY_WARNING_REFRIGERANT' => 'Die Kältemittelzuordnung ist eine Planungsannahme.',
 	'INQUIRY_SUMMARY_EVIDENCE_INVALID' => 'Der gespeicherte Auswahlnachweis konnte nicht bestätigt werden. Bitte die Anfrage technisch prüfen.',
-	'INQUIRY_SUMMARY_NOTE_PRELIMINARY' => 'Die Leistungswerte sind eine vorläufige Auslegung auf Basis von Verdichterdaten. Technische Eignung, Ausstattung und Preis prüfen wir und bestätigen sie im Angebot.',
+	'INQUIRY_SUMMARY_NOTE_PRELIMINARY' => 'Die Produktauswahl basiert auf Ihren angegebenen Betriebsbedingungen. Die endgültige Gerätekonfiguration und technische Bestätigung erfolgen im Rahmen der Angebotserstellung.',
 	'INQUIRY_SUMMARY_NOTE_MANUAL' => 'Sie haben kein Modell ausgewählt. Wir prüfen Ihre Anforderungen und melden uns mit einem passenden Vorschlag.',
 	'INQUIRY_SUMMARY_SUBJECT' => 'Kaltwassersatz-Anfrage',
 	'INQUIRY_SUMMARY_SUBJECT_CAPACITY' => 'Kaltwassersatz-Anfrage – %s kW',

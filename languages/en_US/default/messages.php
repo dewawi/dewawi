@@ -207,7 +207,7 @@
 	'INQUIRY_SUMMARY_WARNING_EVIDENCE' => 'Technical evidence or operating limits are incomplete.',
 	'INQUIRY_SUMMARY_WARNING_REFRIGERANT' => 'The refrigerant assignment is a planning assumption.',
 	'INQUIRY_SUMMARY_EVIDENCE_INVALID' => 'The stored selection evidence could not be confirmed. Please review the inquiry technically.',
-	'INQUIRY_SUMMARY_NOTE_PRELIMINARY' => 'The performance values are a preliminary sizing based on compressor data. We will check technical suitability, equipment and price and confirm them in the quotation.',
+	'INQUIRY_SUMMARY_NOTE_PRELIMINARY' => 'The product selection is based on the operating conditions you entered. The final unit configuration and technical confirmation follow as part of the quotation.',
 	'INQUIRY_SUMMARY_NOTE_MANUAL' => 'You did not select a model. We will review your requirements and get back to you with a suitable proposal.',
 	'INQUIRY_SUMMARY_SUBJECT' => 'Chiller inquiry',
 	'INQUIRY_SUMMARY_SUBJECT_CAPACITY' => 'Chiller inquiry – %s kW',

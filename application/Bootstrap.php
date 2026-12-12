@@ -220,6 +220,8 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 
 		if ($siteContext) {
 			Zend_Registry::set('SiteContext', $siteContext);
+			$this->bootstrap('db');
+			Application_Model_DbTable_Config::applyTimezone(Zend_Db_Table::getDefaultAdapter(), (int)$siteContext->getClientId());
 
 			// Legacy compatibility
 			Zend_Registry::set('Shop', $siteContext->getSite());

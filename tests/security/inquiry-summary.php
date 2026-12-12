@@ -88,7 +88,7 @@ $translate = static fn(string $key, array $args = []): string => $translator->t(
 $summary = (new Shops_Service_InquirySummary('de_DE', $translate))->build($config, $data, $row);
 $rendered = static fn(array $summary): string => json_encode([$summary['subject'], $summary['name'], $summary['sections'], $summary['notes']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 $text = $rendered($summary);
-check($summary['subject'] === 'Kaltwassersatz-Anfrage – Synthetic chiller 2400 – 20 kW', 'Subject lacks product, model or demand: ' . $summary['subject']);
+check($summary['subject'] === 'Kaltwassersatz-Anfrage – SYN-ARN-2400 – 20 kW', 'Subject lacks product, model or demand: ' . $summary['subject']);
 check($summary['name'] === 'Erika Muster', 'Customer name not derived from first/last name');
 foreach (['Prozesskühlung', 'Wasser', 'Integrierte Pumpe', '"Ja"', '"Nein"', '20 kW', '10 °C', '35 °C', 'SYN-ARN-2400', 'Synthetic chiller 2400', 'Volllast', '22,86 kW', '14,3 % (2,86 kW)', '6,92 kW', '3,31', 'Kältekreisläufe', '#4711', '12.12.2026 10:15'] as $expected) {
 	check(str_contains($text, $expected), 'Summary misses ' . $expected);
@@ -126,7 +126,7 @@ check($genericSummary['subject'] === null && $genericSummary['name'] === 'Max Ex
 
 $english = new DEEC_Translate('en_US'); $english->loadModule('shops');
 $englishSummary = (new Shops_Service_InquirySummary('en_US', static fn(string $key, array $args = []): string => $english->t($key, $args)))->build($config, $data, $row);
-check($englishSummary['subject'] === 'Chiller inquiry – Synthetic chiller 2400 – 20 kW' && str_contains($rendered($englishSummary), '22.86 kW'), 'English summary not localized');
+check($englishSummary['subject'] === 'Chiller inquiry – SYN-ARN-2400 – 20 kW' && str_contains($rendered($englishSummary), '22.86 kW'), 'English summary not localized');
 
 // Notification body and subject use the persisted summary instead of raw POST values.
 Zend_Registry::set('Shop', ['title' => 'Example Shop', 'url' => 'https://shop.example.invalid', 'emailsender' => 'shop@example.invalid', 'language' => 'de_DE']);
@@ -136,13 +136,13 @@ $bodyMethod->setAccessible(true);
 $post = array_merge($data, ['purpose' => 'transaction', 'subject' => 'Anfrageformular', 'message' => 'Vielen Dank für Ihre Anfrage.']);
 unset($post['_selection']);
 [$body, $subject] = $bodyMethod->invoke(new Application_Controller_Action_Helper_Email(), 'shops', 'inquiry', $post, $post, null, ['config' => $config, 'data' => $data, 'row' => $row]);
-check($subject === 'Kaltwassersatz-Anfrage – Synthetic chiller 2400 – 20 kW', 'Notification subject not derived from inquiry: ' . $subject);
+check($subject === 'Kaltwassersatz-Anfrage – SYN-ARN-2400 – 20 kW', 'Notification subject not derived from inquiry: ' . $subject);
 check(str_starts_with($body, 'Hallo Erika Muster,|Kaltwassersatz-Anfrage'), 'Greeting or body subject wrong');
 foreach (['Prozesskühlung', 'Synthetic chiller 2400', '22,86 kW', '14,3 %', '6,92 kW', '3,31', 'Technische Anforderungen', 'Ausgewähltes Modell', 'Kontaktdaten', 'erika@example.invalid'] as $expected) check(str_contains($body, $expected), 'Notification misses ' . $expected);
 foreach ([$choice, 'transaction', 'Purpose', 'Bergcold choice', 'Einsatzbereich</td><td style="padding: 5px; border-bottom: 1px solid #ddd;">0'] as $hidden) check(!str_contains($body, $hidden), 'Notification exposes ' . $hidden);
 Shops_Model_DbTable_Emailtemplate::$subject = 'Shop: #MESSAGES_SUBJECT#';
 [, $placed] = $bodyMethod->invoke(new Application_Controller_Action_Helper_Email(), 'shops', 'inquiry', $post, $post, null, ['config' => $config, 'data' => $data, 'row' => $row]);
-check($placed === 'Shop: Kaltwassersatz-Anfrage – Synthetic chiller 2400 – 20 kW', 'Template subject placeholder ignored');
+check($placed === 'Shop: Kaltwassersatz-Anfrage – SYN-ARN-2400 – 20 kW', 'Template subject placeholder ignored');
 Shops_Model_DbTable_Emailtemplate::$subject = 'Anfrageformular';
 $anonymous = $data; unset($anonymous['vorname'], $anonymous['nachname']);
 [$neutral] = $bodyMethod->invoke(new Application_Controller_Action_Helper_Email(), 'shops', 'inquiry', $post, ['subject' => 'Anfrageformular', 'message' => 'x'], null, ['config' => $config, 'data' => $anonymous, 'row' => $row]);
@@ -160,6 +160,10 @@ check(!str_contains($viewText, $choice), 'Admin view shows the opaque choice has
 $tamperedView = $data; $tamperedView['_selection']['bergcold_public']['evidence']['compressor_cop'] = 9.9;
 $tamperedRow = (new Contacts_Service_InquiryView())->build($row + ['data' => json_encode($tamperedView), 'form_fields' => json_encode($config)]);
 check($tamperedRow['selection']['machine'] === null && !$tamperedRow['selection']['sections'] && str_contains(implode(' ', $tamperedRow['selection']['notes']), 'nicht bestätigt'), 'Admin view trusted tampered evidence');
+
+// The text alternative keeps one line per value and separates sections.
+$plain = Application_Controller_Action_Helper_Email::plainText('<p>Guten Tag,</p>'.Shops_Service_InquirySummary::html($summary));
+check(str_starts_with($plain, "Guten Tag,\n\nIhre Anfrage\n") && preg_match('/^Kältebedarf: 20 kW$/mu', $plain) && preg_match('/^Artikelnummer: SYN-ARN-2400$/mu', $plain) && !str_contains($plain, '<') && !preg_match('/\n{3}/', $plain), 'Plain text alternative unreadable: ' . $plain);
 
 // Recipient attempts keep SMTP acceptance, provider delivery, blocks and rejections apart.
 $mail = fn(int $id, string $recipient, string $response, ?string $delivery = null, ?string $detail = null) => ['id' => $id, 'controller' => 'inquiry', 'sender' => 'Info@Shop.example', 'recipient' => $recipient, 'messagesent' => '2026-12-12 10:00:00', 'response' => $response, 'deliverystatus' => $delivery, 'deliverydate' => null, 'deliveryresponse' => $detail];

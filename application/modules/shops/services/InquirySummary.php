@@ -134,7 +134,8 @@ class Shops_Service_InquirySummary
 		// Evidence stores canonical decimals such as "2e1"; form values may use a decimal comma.
 		$required = is_numeric($required) ? (float)$required : Shops_Service_InquirySelection::decimal($required);
 		$capacity = $required !== null ? $this->number($required) : '';
-		if($machine !== null && !isset($machine['error'])) return $this->t('INQUIRY_SUMMARY_SUBJECT_MODEL', [$machine['title'], $capacity]);
+		// The model designation keeps the subject short; product titles usually repeat the product type.
+		if($machine !== null && !isset($machine['error'])) return $this->t('INQUIRY_SUMMARY_SUBJECT_MODEL', [$machine['sku'] ?: $machine['title'], $capacity]);
 		return $capacity !== '' ? $this->t('INQUIRY_SUMMARY_SUBJECT_CAPACITY', [$capacity]) : $this->t('INQUIRY_SUMMARY_SUBJECT');
 	}
 

@@ -16,6 +16,11 @@
 	foreach($catalog->machines as $machine) {
 		$item = $db->fetchRow('SELECT * FROM item WHERE clientid = 100 AND sku = ?', [$machine->sku]); $siteId = $machine->sku === 'ARN-DEMO-8' ? $siteB : $siteA;
 		$db->update('item', ['shopid' => $siteId, 'shopcatid' => $categories[$siteId], 'shopenabled' => 1, 'shoptitle' => 'Public '.$machine->sku, 'shopdescriptionshort' => 'Public description <b>only</b>', 'description' => 'PRIVATE MACHINE DESCRIPTION'], ['id = ?' => $item['id']]);
+		// Published product image for the result cards (synthetic PNG in the site owner's media directory).
+		$image = BASE_PATH.'/media/'.(new DEEC_Directory())->getShortUrl(100).'/images/synthetic-machine.png';
+		if(!is_file($image)) { @mkdir(dirname($image), 0777, true); $png = imagecreatetruecolor(480, 320); imagefill($png, 0, 0, imagecolorallocate($png, 220, 232, 242)); imagefilledrectangle($png, 90, 70, 390, 250, imagecolorallocate($png, 70, 110, 150)); imagepng($png, $image); }
+		$db->insert('slug', ['shopid' => $siteId, 'module' => 'shops', 'controller' => 'item', 'entityid' => (int)$item['id'], 'slug' => strtolower($machine->sku), 'clientid' => 100]);
+		$db->insert('media', ['parentid' => (int)$item['id'], 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => 'synthetic-machine.png', 'title' => 'Synthetic machine image', 'clientid' => 100]);
 		$fields = array_merge(Shops_Service_BergcoldPublication::REQUIRED_FIELDS, ['description', 'circuit_count']);
 		if($machine->sku !== 'ARN-DEMO-1') $fields[] = 'price';
 		$entries[$siteId][] = (object)['sku' => $machine->sku, 'manufacturersku' => $machine->manufacturersku, 'stage_key' => $machine->stage_key, 'itemid' => (int)$item['id'], 'output_fields' => $fields];

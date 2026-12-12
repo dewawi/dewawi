@@ -120,7 +120,9 @@ with (work / 'public-http.log').open('w') as log:
         page = preview(tokens)
         choices = Inputs(page).choices
         check(len(choices) == 3 and fixture.get('other_sku', 'ARN-DEMO-8') not in page and all(capacity in page for capacity in fixture.get('capacities', ['31,00', '21,00'])), 'Published adequate top-three candidates')
-        for secret in ['payload_sha256', 'approval_sha256', 'coefficients_C0_to_C9', 'BERG-SELECT-COMP', 'PUB-ATTR-COMP', 'PRIVATE MACHINE DESCRIPTION', 'attribute_snapshot', 'Maschinenaufbau']:
+        if 'envelopes' not in sys.argv[3:] and 'attributes' not in sys.argv[3:]:
+            check(page.count('class="inquiry-catalog-image"') == 3 and page.count('target="_blank" rel="noopener"') == 3 and ('Grundpreis' in page or 'Preis auf Anfrage' in page), 'Published product images, links or price information missing')
+        for secret in ['payload_sha256', 'approval_sha256', 'coefficients_C0_to_C9', 'BERG-SELECT-COMP', 'PUB-ATTR-COMP', 'PRIVATE MACHINE DESCRIPTION', 'attribute_snapshot', 'Maschinenaufbau', '5 K', '15 K', 'Verdampfung', 'Verflüssigung', 'Nachweise', 'Kältemittelzuordnung', 'Freigabe']:
             check(secret not in page, 'Public response leaked ' + secret)
         values = dict(tokens, step='contact', email='public-http-main@example.test', privacy='1', sku='FORGED', bergcold_choice=choices[0]['data-itemid'])
         invalid = request('/', dict(values, email='invalid'))
@@ -134,7 +136,7 @@ with (work / 'public-http.log').open('w') as log:
         check('payload_sha256' not in body and 'approval_sha256' not in body and 'Ihr Angebot ist fertig' not in body, 'Private evidence/automatic offer in public success')
         mail = notification()
         capacity = '{:.2f}'.format(evidence['evidence']['cooling_capacity_kW']).replace('.', ',')
-        check(mail['subject'].startswith('Kaltwassersatz-Anfrage – ') and mail['subject'].endswith(' – ' + fixture.get('required_kW', '20') + ' kW') and saved['inquiries'][-1]['_selection']['selected']['title'] in mail['subject'], 'Notification subject lacks model or demand: ' + mail['subject'])
+        check(mail['subject'].startswith('Kaltwassersatz-Anfrage – ') and mail['subject'].endswith(' – ' + fixture.get('required_kW', '20') + ' kW') and saved['inquiries'][-1]['_selection']['selected']['sku'] in mail['subject'] and saved['inquiries'][-1]['_selection']['selected']['title'] not in mail['subject'], 'Notification subject lacks model or demand: ' + mail['subject'])
         for expected in ['Ausgewähltes Modell', fixture.get('expected_sku', 'SRS-DEMO-2'), capacity + ' kW', 'Leistungsreserve', 'Verdichter-COP', 'public-http-main@example.test']:
             check(expected in mail['html'], 'Notification misses ' + expected)
         for hidden in [choices[0]['data-itemid'], 'transaction', 'bergcold_choice', 'Bergcold choice', 'payload_sha256', 'FORGED']:
@@ -199,7 +201,8 @@ with (work / 'public-http.log').open('w') as log:
                   [['water','-10','25'],['ambient','-20','45']].forEach(([name,min,max]) => {
                     const input=d.querySelector('[name='+name+']'); check(Number(input.min)===Number(min) && Number(input.max)===Number(max),'Customer temperature range '+name);
                   });
-                  check(d.body.textContent.includes('Mediumaustritt') && d.body.textContent.includes('Frostschutz'),'Temperature/engineering explanation missing');
+                  check(d.body.textContent.includes('Mediumaustrittstemperatur') && d.body.textContent.includes('Gerätekonfiguration'),'Customer input guidance missing');
+                  ['5 K','15 K','Verdampfung','Verflüssigung'].forEach(t => check(!d.body.textContent.includes(t),'Internal calculation basis shown: '+t));
                 }
                 ['water','ambient','load'].forEach((name,i) => d.querySelector('[name='+name+']').value = [10,35,REQUIRED][i]);
                 phase = 'first preview'; form().requestSubmit();
@@ -236,7 +239,7 @@ with (work / 'public-http.log').open('w') as log:
                 result.textContent = 'PASS: real shops.js AJAX, adequate top-three recommendations, explicit choice/clear, back navigation, changed inputs, manual-review submission and responsive rendering';
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
-            '''.replace('ENVELOPES', json.dumps('envelopes' in sys.argv[3:])).replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,00', '21,00']) + ['Vorläufig', 'höchstens drei', fixture.get('cop', '4,20')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
+            '''.replace('ENVELOPES', json.dumps('envelopes' in sys.argv[3:])).replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,00', '21,00']) + ['Gerätekonfiguration', fixture.get('cop', '4,20')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
             (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:800px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + script + '</script>')
             result = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-public-' + ip)), '--window-size=' + str(width) + ',900', '--virtual-time-budget=30000', '--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=90)
             marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])

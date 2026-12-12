@@ -30,6 +30,8 @@ $state = static function() use ($adapter, $fixture): array {
 if(PHP_SAPI === 'cli') { echo json_encode($state()); exit; }
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 foreach(['/jquery.js' => '/library/jQuery/jquery-4.1.0.min.js', '/shops.js' => '/js/shops.js', '/ui.css' => '/css/ui.css', '/shop.css' => '/css/shop.css'] as $route => $file) if($path === $route) { header('Content-Type: '.(str_ends_with($route, '.css') ? 'text/css' : 'text/javascript')); readfile($root.$file); return; }
+// Published synthetic product images (read-only, restricted to the disposable media directory).
+if(preg_match('#^/media/images/([A-Za-z0-9._-]+\.png)$#D', $path, $media) && is_file($image = BASE_PATH.'/media/1/0/100/images/'.$media[1])) { header('Content-Type: image/png'); readfile($image); return; }
 if($path === '/browser') { header('Content-Type: text/html; charset=utf-8'); readfile(dirname($socket).'/public-browser.html'); return; }
 // These host and address switches exist only in this disposable router.
 $siteId = ($_GET['site'] ?? '') === 'b' ? $fixture['siteB'] : $fixture['siteA'];

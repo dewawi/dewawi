@@ -371,7 +371,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 					'replyTo' => $emailmessage['replyto'],
 					'subject' => $emailmessage['subject'],
 					'body' => $emailmessage['body'],
-					'altBody' => html_entity_decode(strip_tags(str_ireplace(['<br>', '<br/>', '<br />'], "\n", $emailmessage['body'])), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+					'altBody' => self::plainText($emailmessage['body']),
 					'attachments' => $attachmentPaths,
 					'embeddedImages' => $embeddedImages,
 					'emailmessageId' => $messageid,
@@ -744,6 +744,15 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			$subject = $data['subject'];
 			return [$body, $subject];
 		}
+	}
+
+	// Readable text alternative of an HTML body: blocks and table rows become lines, cells "label: value".
+	public static function plainText(string $html): string
+	{
+		$html = preg_replace(['~<(head|style|script)\b[^>]*>.*?</\1>~is', '~</t[dh]>\s*<t[dh]\b[^>]*>~i', '~<br\s*/?>~i', '~</(p|div|tr|table|li|h[1-6])>|<(h[1-6]|p|table|li)\b[^>]*>~i'], ['', ': ', "\n", "\n"], $html);
+		$text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$lines = array_map(static fn(string $line): string => trim(preg_replace('/[ \t\x{00A0}]+/u', ' ', $line)), explode("\n", str_replace("\r", '', $text)));
+		return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)));
 	}
 
 	private function personalizeBody(string $body, array $recipient): string {

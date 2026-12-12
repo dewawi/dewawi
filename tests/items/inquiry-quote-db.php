@@ -63,6 +63,15 @@
 	$message(500,$id,'sizing-quote@example.test','sent'); $message(500,$id,'shop@example.test','550 rejected'); $message(500,$id + 1000,'other@example.test','sent'); $message(501,$id,'foreign@example.test','sent'); $message(500,$id,'campaign@example.test','sent',7);
 	$notifications = (new Contacts_Service_InquiryView())->build($detail + ['notifications' => (new Contacts_Model_DbTable_Inquiry())->getNotifications($detail)])['notifications'];
 	$check(array_column($notifications,'recipient') === ['sizing-quote@example.test','shop@example.test'] && array_column($notifications,'status') === ['CONTACT_INQUIRIES_MAIL_ACCEPTED','CONTACT_INQUIRIES_MAIL_FAILED'] && $notifications[1]['role'] === 'CONTACT_INQUIRIES_MAIL_INTERNAL','Inquiry notifications are not listed per recipient and tenant');
+	// Public site requests use the owner's configured time zone; unknown or missing zones leave it unchanged.
+	$zone = date_default_timezone_get(); $config = $db->fetchRow('SELECT id, timezone FROM config WHERE clientid = 500');
+	if(!$config) $db->insert('config',['clientid' => 500]);
+	$db->update('config',['timezone' => 'America/New_York'],['clientid = ?' => 500]);
+	$applied = Application_Model_DbTable_Config::applyTimezone($db,500) && date_default_timezone_get() === 'America/New_York';
+	$db->update('config',['timezone' => 'Invalid/Zone'],['clientid = ?' => 500]);
+	$check($applied && !Application_Model_DbTable_Config::applyTimezone($db,500) && !Application_Model_DbTable_Config::applyTimezone($db,987654) && date_default_timezone_get() === 'America/New_York','Site time zone not applied from the owner configuration');
+	date_default_timezone_set($zone);
+	if($config) $db->update('config',['timezone' => $config['timezone']],['id = ?' => $config['id']]); else $db->delete('config',['clientid = ?' => 500]);
 	// Later suites search and price the same synthetic articles.
 	$db->update('item',['price' => $item['price'],'specialprice' => $item['specialprice'],'title' => $item['title']],['id = ?' => $item['id']]);
 	technicalContext(50,500); $service->save($adminSite,$input,$load()['sha256']);
