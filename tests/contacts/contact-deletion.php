@@ -84,6 +84,8 @@ class ContactDeleteAdapter extends Zend_Db_Adapter_Pdo_Mysql
 	}; }
 	public function fetchOne($sql, $bind = [], $fetchMode = null)
 	{
+		// Tag cleanup serializes on the active tenant row (Application_Model_DbTable_Tag::lockCatalog()).
+		if ($sql === 'SELECT id FROM client WHERE id = ? AND deleted = 0 FOR UPDATE') return in_array((int)$bind[0], [70, 71], true) ? $bind[0] : false;
 		if ($sql !== 'SELECT id FROM contact WHERE id = ? AND clientid = ? FOR UPDATE') throw new RuntimeException('Unexpected fixture lock');
 		foreach ($this->rows['contact'] as $row) if ((int)$row['id'] === (int)$bind[0] && (int)$row['clientid'] === (int)$bind[1]) return $row['id'];
 		return false;

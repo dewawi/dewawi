@@ -62,15 +62,23 @@ class ShopInquiryCalculationAdapter extends Zend_Db_Adapter_Pdo_Mysql
 
 	public function query($sql, $bind = [])
 	{
-		if (!$sql instanceof Zend_Db_Table_Select || $bind) throw new RuntimeException('Unexpected calculation database access');
-		$sql->assemble();
-		$from = $sql->getPart(Zend_Db_Select::FROM);
-		$table = reset($from)['tableName'];
-		$rows = array_values(array_filter($this->rows[$table], static fn(array $row): bool => inquiryCalculationMatches($sql->getPart(Zend_Db_Select::WHERE), $row)));
-		if ($limit = $sql->getPart(Zend_Db_Select::LIMIT_COUNT)) $rows = array_slice($rows, 0, $limit);
+		if ($bind) throw new RuntimeException('Unexpected calculation database access');
+		if ($sql instanceof Zend_Db_Table_Select) {
+			$sql->assemble();
+			$from = $sql->getPart(Zend_Db_Select::FROM);
+			$table = reset($from)['tableName'];
+			$where = $sql->getPart(Zend_Db_Select::WHERE);
+			$limit = $sql->getPart(Zend_Db_Select::LIMIT_COUNT);
+		} elseif (is_string($sql) && preg_match('/^SELECT `(\w+)`\.\* FROM `\w+` WHERE \((.*)\) LIMIT (\d+)(?: FOR UPDATE| LOCK IN SHARE MODE)?$/s', $sql, $match)) {
+			// Assembled public selects with an appended row lock (Shops_Model_DbTable_Category::getCategory()).
+			[$table, $where, $limit] = [$match[1], explode(') AND (', $match[2]), (int)$match[3]];
+		} else throw new RuntimeException('Unexpected calculation database access');
+		$rows = array_values(array_filter($this->rows[$table], static fn(array $row): bool => inquiryCalculationMatches($where, $row)));
+		if ($limit) $rows = array_slice($rows, 0, $limit);
 		return new class($rows) {
 			public function __construct(private array $rows) {}
 			public function fetchAll($mode) { return $this->rows; }
+			public function fetch($mode = null) { return $this->rows[0] ?? false; }
 		};
 	}
 }
@@ -158,7 +166,7 @@ $adapter->rows = [
 	],
 	'item' => [[
 		'id' => 10, 'shopid' => 120, 'shopcatid' => 20, 'sku' => 'ZCE110', 'title' => 'ZCE 110', 'description' => 'Chiller',
-		'price' => '1000.00', 'specialprice' => '900.00', 'taxid' => 1, 'clientid' => 100, 'deleted' => 0,
+		'price' => '1000.00', 'specialprice' => '900.00', 'taxid' => 1, 'clientid' => 100, 'deleted' => 0, 'shopenabled' => 1,
 	]],
 	'category' => [[
 		'id' => 20, 'shopid' => 120, 'type' => 'shop', 'activated' => 1, 'clientid' => 100, 'deleted' => 0,

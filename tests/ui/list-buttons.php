@@ -99,7 +99,8 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ($groups as $route => [$prefix, 
 		Zend_Registry::set('User', $user);
 		check(((new $class())->renderElement('copy') === '') === ((new $legacyClass())->renderElement('copy') === ''), 'Admin legacy render visibility changed; controller access remains separate');
 	} else {
-		check(!(new DEEC_Permission(['id' => 42, 'clientid' => 70]))->hasModule('tasks'), 'Tasks permission schema changed; review separately');
+		// The fixture injects task rights itself (toolbar-buttons.php); the installed permission schema has no tasks module.
+		check(preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`permission` \((.*?)\n\)/s', file_get_contents($root . '/install/config/structure.sql'), $schema) === 1 && !str_contains($schema[1], '`tasks`'), 'Tasks permission schema changed; review separately');
 	}
 }
 

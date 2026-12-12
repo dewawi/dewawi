@@ -7,6 +7,13 @@ $root = dirname(__DIR__, 2);
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 require_once 'Zend/Loader/Autoloader.php';
 Zend_Loader_Autoloader::getInstance()->registerNamespace('DEEC_');
+// Module classes (e.g. Items_Service_*, Shops_Service_*) as resolved by the application's module autoloader.
+spl_autoload_register(static function(string $class) use ($root): void {
+	$parts = explode('_', $class);
+	if (count($parts) < 3) return;
+	$path = $root . '/application/modules/' . strtolower(array_shift($parts)) . '/' . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php';
+	if (is_file($path)) require_once $path;
+});
 require_once $root . '/application/modules/admin/forms/ToolbarInline.php';
 require_once $root . '/application/modules/shops/forms/DynamicForm.php';
 require_once $root . '/application/modules/shops/models/FormConfig.php';

@@ -66,7 +66,17 @@ class ShopVisibilityTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
 
 	public function query($sql, $bind = [])
 	{
-		if (!$sql instanceof Zend_Db_Table_Select || $bind) throw new RuntimeException('Unexpected shop visibility database access');
+		if ($bind) throw new RuntimeException('Unexpected shop visibility database access');
+		if (is_string($sql) && preg_match('/^SELECT `(\w+)`\.\* FROM `\w+` WHERE \((.*)\) LIMIT (\d+)(?: FOR UPDATE| LOCK IN SHARE MODE)?$/s', $sql, $match)) {
+			// Assembled public selects with an appended row lock (Shops_Model_DbTable_Category::getCategory()).
+			$rows = array_values(array_filter($this->rows[$match[1]], static fn(array $row): bool => shopVisibilityMatches(explode(') AND (', $match[2]), $row)));
+			return new class(array_slice($rows, 0, (int)$match[3])) {
+				public function __construct(private array $rows) {}
+				public function fetch($mode = null) { return $this->rows[0] ?? false; }
+				public function fetchAll($mode) { return $this->rows; }
+			};
+		}
+		if (!$sql instanceof Zend_Db_Table_Select) throw new RuntimeException('Unexpected shop visibility database access');
 		$assembled = $sql->assemble();
 		$isCount = str_contains($assembled, 'COUNT(*)');
 		$from = $sql->getPart(Zend_Db_Select::FROM);

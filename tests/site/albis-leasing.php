@@ -171,7 +171,11 @@ $admin = new Admin_Form_Shop();
 check($admin->getValue('albisenabled') == 0 && $admin->getValue('albisfeenet') === null, 'Admin defaults enable unconfirmed advertising');
 check($admin->isValidPartial(['albisenvironment' => 'evil']) === false && $admin->isValidPartial(['albisproductgroup' => -1]) === false, 'Admin accepts invalid API configuration');
 check((new Items_Form_Item())->getValue('albiseligible') == 0, 'Item defaults enable leasing');
-check($admin->isValidPartial(['albisfeenet' => '0,00']), 'Explicit zero fee fails validation');
+// Decimal input is locale-aware (2fa91afc); an explicit zero fee is valid in each locale's format.
+foreach (['en_US' => '0.00', 'de_DE' => '0,00'] as $locale => $zero) {
+	Zend_Registry::set('Zend_Locale', new Zend_Locale($locale));
+	check($admin->isValidPartial(['albisfeenet' => $zero]), 'Explicit zero fee fails validation: ' . $locale);
+}
 check($admin->getFilteredValuesPartial(['albisfeenet' => '0,00'])['albisfeenet'] === 0.0, 'Confirmed zero fee lost during auto-save');
 check($admin->isValidPartial(['albisfeenet' => '-1,00']) === false && $admin->isValidPartial(['albisthreshold' => '-1']) === false, 'Negative ALBIS money accepted');
 check(DEEC_Filter::applyAll(['price' => '0'], ['price' => ['type' => 'decimal']])['price'] === null, 'Existing decimal zero behavior changed');
@@ -189,10 +193,15 @@ class AlbisTestDb extends Zend_Db_Adapter_Pdo_Mysql {
 		return $metadata;
 	}
 	public function query($sql, $bind = []) {
-		if (!$sql instanceof Zend_Db_Table_Select || $bind) throw new RuntimeException('Unexpected database access');
-		$sql->assemble(); $from = $sql->getPart(Zend_Db_Select::FROM); $table = reset($from)['tableName'];
-		$rows = array_filter($this->rows[$table], static function(array $row) use ($sql): bool {
-			foreach ($sql->getPart(Zend_Db_Select::WHERE) as $where) {
+		if ($bind) throw new RuntimeException('Unexpected database access');
+		if ($sql instanceof Zend_Db_Table_Select) {
+			$sql->assemble(); $from = $sql->getPart(Zend_Db_Select::FROM); $table = reset($from)['tableName']; $wheres = $sql->getPart(Zend_Db_Select::WHERE);
+		} elseif (is_string($sql) && preg_match('/^SELECT `(\w+)`\.\* FROM `\w+` WHERE \((.*)\) LIMIT \d+(?: FOR UPDATE| LOCK IN SHARE MODE)?$/s', $sql, $match)) {
+			// Assembled public selects with an appended row lock (Shops_Model_DbTable_Category::getCategory()).
+			[$table, $wheres] = [$match[1], explode(') AND (', $match[2])];
+		} else throw new RuntimeException('Unexpected database access');
+		$rows = array_filter($this->rows[$table], static function(array $row) use ($wheres): bool {
+			foreach ($wheres as $where) {
 				if (!preg_match('/(?:`?([a-z]+)`?) = (.+)/', trim($where, '()'), $match)) throw new RuntimeException('Unknown fixture predicate');
 				if ((string)($row[$match[1]] ?? '') !== trim($match[2], " '")) return false;
 			}
@@ -201,6 +210,7 @@ class AlbisTestDb extends Zend_Db_Adapter_Pdo_Mysql {
 		return new class(array_values($rows)) {
 			public function __construct(private array $rows) {}
 			public function fetchAll($mode) { return $this->rows; }
+			public function fetch($mode = null) { return $this->rows[0] ?? false; }
 		};
 	}
 }
