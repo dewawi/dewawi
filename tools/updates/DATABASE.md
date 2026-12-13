@@ -93,6 +93,25 @@ editing, upload or execution.
    plus the durable request result. Baseline registration still executes alone.
    With no pending updates the page offers no preparation; a stale preparation
    request still creates no executable request and does not activate maintenance.
+   The only exception: stored SMTP passwords that still need conversion (for
+   example after an older backup was restored) let preparation activate
+   maintenance without a plan, offered as “Activate maintenance for the SMTP
+   conversion”.
+6. **SMTP passwords (from migration 004).** A completed plan ends maintenance only
+   if the SMTP readiness (`DEEC_Mail_SmtpConversion::readiness()`) has no blocking
+   and no open attention items; otherwise maintenance stays active and the
+   terminal reports “Maintenance stays active”. The page shows the accounts
+   concerned and the operator commands bound to this maintenance
+   (`application/cli/smtp-credentials.php --maintenance=<id>`; the tool holds the
+   exclusive gate, so requests and workers stay drained). “Complete the check and
+   release normal operation” (the former cancel form, also used to end
+   maintenance without execution) is refused while anything blocks
+   (`smtp_blocked`) and requires the explicit acceptance of exactly the shown open
+   items (`smtp_acceptance`, digest-bound). Each release is retained as
+   `smtp-release:<random>` (operator, time, digest, accepted items); accepted items
+   need no new acceptance later. Schema state (M1 history) and data-conversion
+   state (readiness) are shown and checked separately; neither implies the other.
+   See the [first upgrade procedure](../../docs/mail-inbox.md#first-upgrade-to-120-with-stored-smtp-passwords).
 
 New feature jobs carry explicit `scope=all` and `plan.m2g_scope=all` markers.
 Approvals and acceptance bind the scope. The plan marker makes older M2G executors
@@ -243,7 +262,9 @@ Browser refusals and `tools/update-hosting.php` use the same stable categories
 (`DewawiDatabaseUpdates::code()`). The CLI prints one line on standard error,
 `Database update stopped [<category>]: <explanation>`, and keeps exit code 1 for
 every refusal and 0 only for verified success (“Database update completed and
-verified against the migration history; maintenance ended.”). Categories raised
+verified against the migration history; maintenance ended.”, or “… Maintenance
+stays active: …” while the SMTP conversion or an explicit release is still
+required). Categories raised
 before durable acceptance add “This run executed no migration.”
 
 | Category | Meaning | Next step |
@@ -259,6 +280,9 @@ before durable acceptance add “This run executed no migration.”
 | `integrity` | Catalog, checksums or history fail validation. | Inspect the unchanged original files and history. |
 | `manual_review` | Failed, interrupted or unverifiable execution. Maintenance stays active. | Do not rerun; inspect schema, history and request records. |
 | `verification` | Any other failure. Success is never assumed. | Technical inspection. |
+| `smtp_blocked` | Stored SMTP passwords still need conversion, the key is unusable, or a session still holds a password. Maintenance stays active. | Run the conversion shown on the page inside this maintenance. |
+| `smtp_acceptance` | Open SMTP attention items were not accepted, or changed since the page was loaded. | Reload, review and accept explicitly. |
+| `maintenance_required`, `maintenance_mismatch` | A data step (SMTP conversion) was started without the active maintenance of this installation. | Use the commands shown on the update page. |
 
 There are no automatic retries. A `busy` refusal leaves the approval unused and
 can be retried within its start window.

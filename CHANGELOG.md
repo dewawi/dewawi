@@ -36,6 +36,18 @@ Entwicklungsstand.
   Integritätsproblem); die Terminalausgabe nennt Kategorie und nächsten Schritt bei
   unveränderten Exit-Codes. Freigabe-, Wartungs- und Migrationsschutz bleiben
   unverändert. Siehe [M2G](tools/updates/DATABASE.md).
+- E-Mail-Versand: Die Update-Seite zeigt unter „E-Mail-Versand (SMTP)“, welche Konten
+  bereit sind, ohne Anmeldung senden, nicht verwendet werden oder Aufmerksamkeit brauchen,
+  mit den passenden Betreiberbefehlen.
+- Persönliche SMTP-Einstellungen ohne die wirkungslosen Felder „Auth“ und „Secure“; der
+  tatsächliche Versand (Port 465, SSL/TLS) steht unter dem Server. Gespeicherte Werte
+  bleiben erhalten.
+- Shopverwaltung: SMTP-Server, Konto und Passwort des Shops im Reiter „Einstellungen“
+  (leeres Feld behält das Passwort, Entfernen möglich); Kopien übernehmen kein Passwort.
+- Nach dem Speichern von Server, Konto oder Passwort leert sich das Passwortfeld und zeigt
+  sofort den Status, z. B. „Bitte Passwort erneut eingeben“ nach einem Serverwechsel.
+  Fehler erscheinen am Feld: zu lang (725 Byte), Konto unvollständig, Schlüssel nicht
+  verfügbar.
 
 ### Sicherheit
 
@@ -71,6 +83,13 @@ Entwicklungsstand.
   Formulare zeigen das Passwort nie an; ein leeres Feld behält es, „Gespeichertes Passwort
   entfernen“ löscht es. Passwörter sind nicht mehr Teil von Sitzung und Seiten und dürfen
   bis 725 Byte lang sein (bisher 32 Zeichen).
+- SMTP-Umstellung im Update (E1B.3): Klartext-Passwörter werden nur noch innerhalb der
+  aktiven Update-Wartung umgestellt (`smtp-credentials.php --maintenance=<id>`, exklusiv
+  gegenüber Anfragen und Workern). Der Normalbetrieb wird erst freigegeben, wenn nichts
+  mehr blockiert; offene Punkte (fehlende Passwörter, ausstehende Freigaben, unvollständige
+  Konten) erfordern eine ausdrückliche, protokollierte Bestätigung. Zeilen werden gesperrt
+  und nur unverändert umgestellt, ohne dass das alte Passwort in einer SQL-Anweisung
+  erscheint. Alte Sitzungen verlieren gespeicherte SMTP-Zugangsdaten, ohne Abmeldung.
 - Versand mit SMTP-Anmeldung: Jeder Versand prüft vor der Anmeldung Server, Port und
   Netzwerkrichtlinie (öffentliche Adressen, Ports 465/587/25; interne Relays und weitere
   Ports nur über `configs/mail.ini`), erzwingt TLS mit Zertifikats- und Hostnamenprüfung
@@ -141,16 +160,19 @@ Entwicklungsstand.
   `configs/` behalten. Optional `configs/mail.ini` nach `configs/mail.sample.ini` anlegen.
 - Benutzern, die persönliche Postfächer einrichten sollen, die Berechtigung
   *E-Mail → Postfächer* geben.
-- Gespeicherte SMTP-Passwörter werden nach Migration 004 nicht mehr im Klartext verwendet:
-  Bis zur Umstellung stoppt der Versand mit Anmeldung mit „Bitte das SMTP-Passwort …
-  erneut eingeben“. Direkt nach dem Ende der Wartung mit
-  `php application/cli/smtp-credentials.php --mode=inventory` prüfen und mit
-  `--mode=convert --execute=<inventory_sha256> --approve-file=…` umstellen; nur geprüfte
-  Konten freigeben. Nicht freigegebene Passwörter geben ihre Eigentümer im Profil bzw. in
-  den Mandanteneinstellungen neu ein, Shop-Passwörter speichert der Betreiber mit
-  `--mode=store`. Die Freigabedatei kann vorab an einer isolierten Kopie vorbereitet
-  werden. Ablauf in 7 Schritten:
-  [E-Mail-Posteingang](docs/mail-inbox.md#backup-restore-and-upgrade).
+- Gespeicherte SMTP-Passwörter werden nach Migration 004 nicht mehr im Klartext verwendet.
+  Die Wartung bleibt nach den Migrationen aktiv, bis sie umgestellt sind: In der Wartung
+  die auf der Update-Seite angezeigten Befehle ausführen
+  (`smtp-credentials.php --mode=inventory --maintenance=<id>`, danach
+  `--mode=convert --maintenance=<id> --execute=<inventory_sha256> --approve-file=…`; nur
+  geprüfte Konten freigeben), Bereitschaft prüfen und den Normalbetrieb auf der
+  Update-Seite freigeben. Die Freigabedatei kann vorab an einer isolierten Kopie
+  vorbereitet werden. Ablauf in 8 Schritten:
+  [Erstes Upgrade auf 1.2.0](docs/mail-inbox.md#first-upgrade-to-120-with-stored-smtp-passwords).
+  Nicht freigegebene Passwörter geben ihre Eigentümer im Profil, in den
+  Mandanteneinstellungen bzw. in der Shopverwaltung neu ein.
+- Im Worker-Updatemodus ist die Umstellung nicht möglich; vorher auf den
+  Datenbank-Updatemodus wechseln.
 - Danach den Schlüssel `configs/mail-credentials.key` sichern. Ältere Sicherungen enthalten
   SMTP-Passwörter im Klartext.
 - Interne SMTP-Relays mit Anmeldung, private Adressen oder andere Ports als 465/587/25 in
@@ -176,11 +198,12 @@ Entwicklungsstand.
 - Keine Anmeldung per OAuth2 (z. B. Microsoft Exchange Online), kein POP3/IDLE, nur INBOX,
   kein Senden aus dem Posteingang. SMTP-Anmeldung nur mit Passwort (kein OAuth2).
 - Die ungenutzte Spalte `portal.smtppass` wird von der Umstellung nur gemeldet, nicht
-  verändert.
+  verändert; die Freigabe verlangt dafür eine Bestätigung (Vorgehen in
+  [docs/mail-inbox.md](docs/mail-inbox.md#sessions-logs-and-the-portal-table)).
+- Die Bereitschaftsprüfung bewertet die gespeicherten Einstellungen, nicht die tatsächliche
+  Zustellung; nach der Freigabe je wichtigem Konto eine Testnachricht senden.
 - Bei falschem Schlüssel und manipulierten Werten lässt sich nicht unterscheiden, was
   vorliegt; beides verlangt die Neueingabe des Passworts.
-- Die Profilfelder „Auth“ und „Secure“ haben für den persönlichen Versand weiterhin keine
-  Wirkung (fest Port 465 mit TLS).
 - Ein Postfach mit abgerufenen Nachrichten kann nicht unter derselben Adresse auf einen
   anderen Anbieter oder ein anderes Konto umgestellt werden.
 

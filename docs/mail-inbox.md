@@ -1,4 +1,4 @@
-# Inbound email (E1A, E1B) and stored SMTP passwords (E1B.2)
+# Inbound email (E1A, E1B) and stored SMTP passwords (E1B.2, E1B.3)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
@@ -227,7 +227,7 @@ app password. POP3, IDLE and folders other than `INBOX` are not supported.
 
 SMTP passwords are stored in three places: the personal settings of a user
 (`user`), the tenant settings (`config`, the first row of a tenant) and shops
-(`shop`, without a field in the interface). From 1.2.0 they are stored only
+(`shop`, tab *Einstellungen* of the shop administration). From 1.2.0 they are stored only
 encrypted in `smtpcredential` (migration `1.1.9-1.2.0/004`); `smtppass` is no
 longer written or read for sending.
 
@@ -264,53 +264,134 @@ longer written or read for sending.
   `configs/mail.ini` (`allow[]`, `smtpports[]`, `cafile`). The resolved address is
   pinned for the connection. Sending without login (internal relays) is unchanged.
   Email suppressions and recipient checks are applied first.
-- **Shops** have no password field; the operator stores a shop password with
+- **Personal settings** show server, account and password only: personal mail
+  is always sent with login over port 465 with SSL/TLS (shown below the server
+  field). The former „Auth“ and „Secure“ fields had no effect and are no longer
+  shown or accepted; stored values stay untouched in the database.
+- **Shops.** Administrators with the existing right to edit the shop set server,
+  account and password in the tab *Einstellungen* (sending over port 465 with
+  SSL/TLS), with the same rules as above; the shop row is read in the tenant
+  context of the request. Shop copies never take over the password (the model
+  returns only its state), so a copy needs its own. Operators can still store a
+  shop password without the interface:
 
   ```sh
   printf '%s\n' "$PASSWORD" | php application/cli/smtp-credentials.php --mode=store --source=shop --id=3
   ```
 
-  Shop copies receive no usable password and need their own.
+- **Autosave.** After a change of server, account or password the password field
+  empties and its description shows the state for the saved settings at once (for
+  example „Bitte Passwort erneut eingeben …“ after a server change). Errors are
+  shown at the field: password too long (725 bytes; umlauts and emoji count
+  several bytes), account incomplete (server and account first), key unavailable.
 
-#### Passwords stored before 1.2.0 (conversion)
+#### Passwords stored before 1.2.0 (conversion during the update)
 
 After migration 004 the old plaintext passwords are no longer used: until they are
-converted, authenticated sending of the affected accounts stops with „Bitte das
-SMTP-Passwort … erneut eingeben“. Web requests, sign-in, sending and the worker
-never convert or read them. The operator converts them once with
-`application/cli/smtp-credentials.php` (uses `configs/database.ini`, refused during
-update maintenance, never prints passwords or ciphertexts; its output names
-servers and accounts and should be treated as confidential):
+converted, authenticated sending of the affected accounts stops. Web requests,
+sign-in, sending and the worker never convert or read them. The conversion is
+therefore a step of the update itself and runs while update maintenance is still
+active; normal operation is only released afterwards (see the
+[first upgrade](#first-upgrade-to-120-with-stored-smtp-passwords)).
 
-1. `php application/cli/smtp-credentials.php --mode=inventory [--resolve]` lists
-   every stored password with source, id, tenant, server, port, transport, account,
-   a 16-character `fingerprint` (owner and endpoint, never the password), the
-   policy result (`--resolve` also resolves names) and its state:
-   `bound` (plaintext with a valid binding of migration 003), `review` (plaintext
-   that needs approval), `incomplete` (plaintext without a complete login),
-   `inconsistent` (plaintext and ciphertext), `pending` (encrypted for its owner,
-   awaiting approval), `ready`, `reauthorize`, `unavailable`. `unused_plaintext`
-   counts plaintext in the unused `portal` table (reported only, never changed).
-2. Review the entries: only approve an endpoint that really belongs to the owner
-   (for example the tenant's provider), never in bulk. Write the approved
-   fingerprints into a file, one per line (`#` comments allowed).
-3. `php application/cli/smtp-credentials.php --mode=convert --execute=<inventory_sha256> --approve-file=approved.txt`
-   converts exactly the listed inventory (a changed inventory is refused with
-   `inventory_changed`): `bound` and approved entries are encrypted for their
-   endpoint and keep working; all others are encrypted for their owner only and
-   need re-entry (or a later approval, which `convert` accepts for `pending`
-   entries). Plaintext is removed only after the ciphertext was verified, row by
-   row with a compare-and-swap; a row changed in the meantime is reported as
-   `conflict` and left unchanged. For `inconsistent` rows the plaintext is removed
-   only if the ciphertext contains the same password. The run is restart-safe: a
-   repeat converts what is left and changes nothing else. A database lock prevents
-   parallel runs. The result lists `plaintext_remaining`.
+The operator tool `application/cli/smtp-credentials.php` uses
+`configs/database.ini`, never prints passwords or ciphertexts (its output names
+servers and accounts: keep it confidential) and adds a `hint` to every error:
 
-Migration 003 is not released, so after an upgrade from 1.1.9 practically every
-existing password is in `review`: without approval its owner must enter it again.
-Fingerprints depend only on owner and endpoint, not on the key or the password, so
-the approval file can be prepared beforehand on an isolated restored copy and the
-conversion run immediately after the upgrade.
+- `--maintenance=<id>` binds a run to the active update maintenance of this
+  installation and database (the id is shown on the update page together with the
+  ready-made commands). The tool then holds the update gate exclusively: requests,
+  workers and other update steps cannot run meanwhile (`busy` while one still
+  runs). Another or no maintenance is refused (`maintenance_mismatch`,
+  `maintenance_required`), as is a run during an unsettled migration. Without
+  `--maintenance` the tool runs only in normal operation and is blocked by
+  maintenance like any request. `convert` always requires `--maintenance`. The
+  worker update mode has no maintenance for data steps: the tool refuses with
+  `maintenance_unsupported`; switch to the database (or shared) update mode first.
+- `--mode=inventory [--resolve]` lists every stored password with source, id,
+  tenant, server, port, transport, account, a 16-character `fingerprint` (owner
+  and endpoint, never the password), the policy result (`--resolve` also resolves
+  names) and its state: `bound` (plaintext with a valid binding of migration 003),
+  `review` (plaintext that needs approval), `incomplete` (plaintext without a
+  complete login), `inconsistent` (plaintext and ciphertext), `pending` (encrypted
+  for its owner, awaiting approval), `ready`, `reauthorize`, `unavailable`.
+  `unused_plaintext` counts plaintext in the unused `portal` table.
+- `--mode=convert --execute=<inventory_sha256> [--approve-file=PATH]` converts
+  exactly the reviewed inventory (a changed one is refused with
+  `inventory_changed`). Only approve an endpoint that really belongs to the owner,
+  never in bulk; the file lists approved fingerprints, one per line (`#` comments
+  allowed). `bound` and approved entries are encrypted for their endpoint and keep
+  working; all others are encrypted for their owner only and need re-entry or a
+  later approval (`convert` accepts it for `pending` entries). Each row is locked,
+  compared with the reviewed values (exactly, letter case included) and changed
+  only if it is still unchanged; the old plaintext never appears in an SQL
+  statement. A row changed in the meantime is reported as `conflict`, a row with
+  plaintext beside a different ciphertext as `inconsistent_kept`: both stay
+  unchanged for review. The run is restart-safe: a repeat after an interruption
+  converts what is left and never re-encrypts converted rows. A missing or
+  unreadable key stops the run (`key_unavailable`); nothing falls back to
+  plaintext. The run also removes SMTP secrets from sessions of earlier versions
+  (see below) and returns the readiness.
+- `--mode=readiness [--resolve]` checks whether sending can be released, from the
+  stored settings only (no proof of delivery). Every configured account is
+  *required* exactly as the sending code uses it (active users, active shops, the
+  tenant settings of an existing tenant, used by campaigns) or *unused*
+  (deactivated or deleted owners, accounts without a server). States:
+  - ready: `ready`, `relay` (sending without login, unchanged);
+  - blocking (release refused): `conversion` (plaintext awaiting conversion, also
+    of unused accounts), `unavailable` (key), `sessions` (a session still holds a
+    password), `verification` (the check failed);
+  - attention (release only with explicit acceptance): `approval` (encrypted for
+    its owner, awaiting approval), `reauthorize`, `missing` (required account with
+    login but without password), `incomplete` (server, account or port missing),
+    `policy` (server refused by the network policy), `inconsistent`,
+    `portal:<n>`, `sessions:unreadable`;
+  - `unused`: never blocks.
+
+  Approvals of migration 003 (users: binding with port 0 and the stored transport
+  field) cover the endpoint that is really used, because users always sent over
+  port 465 with SSL/TLS; tenant bindings cover host, port, transport and account,
+  and sending only adds mandatory TLS for logins. No other historical server
+  setting is approved in bulk.
+
+**Release of normal operation.** In the database update mode a completed update
+ends maintenance automatically only if the readiness has no blocking and no open
+attention items. Otherwise maintenance stays active and the update page shows
+*E-Mail-Versand (SMTP)* with the accounts concerned, the commands for this
+maintenance and, once nothing blocks, the button *Prüfung abschließen und
+Normalbetrieb freigeben*. Open attention items require the checkbox that accepts
+exactly the shown state (its digest); the release is recorded as
+`smtp-release:<random>` in `dewawi_system_update` (operator, time, digest, accepted
+items). Items accepted once need no new acceptance; new ones do. Blocking states
+always refuse the release (`smtp_blocked`), also *Ohne Ausführung beenden*. In the
+shared update mode *Wartung beenden* applies the same rules (recorded in
+`smtp-release.json` of the private update storage). If plaintext appears again
+outside an update (an older backup restored), the update page offers *Wartung für
+die SMTP-Umstellung aktivieren*.
+
+#### Sessions, logs and the `portal` table
+
+- Sessions (`session/sess_*`) of versions before E1B.2 held the complete user row,
+  SMTP password included. Every authenticated request rewrites the identity
+  without SMTP secrets; sessions not used since then are cleaned by `convert`: each
+  secret value is replaced by an empty value in place while the file is locked, so
+  nobody is signed out. A session file that cannot be read or cleaned is reported
+  (`sessions:unreadable`, `failed`); the operator deletes it (only that user has to
+  sign in again). There is no other session or identity storage; user rows are not
+  cached.
+- Logs: the conversion never writes the plaintext into an SQL statement, so it
+  cannot reach the general or slow query log. Older MariaDB logs, binary logs and
+  backups may still contain plaintext from before the conversion; protect and keep
+  them according to your retention rules. The application never changes the
+  database log configuration.
+- `portal.smtppass`: no code reads, writes or exports the `portal` table (only the
+  installation schema and an old update file define it), so it cannot be used for
+  sending and there is no endpoint to encrypt it for. Its plaintext is reported
+  (`portal:<n>`) and accepted explicitly at the release; it is never changed
+  automatically. Operator decision after a verified backup: either keep it
+  protected like the backups, or clear it in a separately authorized step with
+  `UPDATE portal SET smtppass = NULL WHERE smtppass <> '';` (removes only these
+  unused values; the table stays).
 
 ### Network policy (`configs/mail.ini`)
 
@@ -404,25 +485,51 @@ retrieval runs.
 - The key also decrypts the SMTP passwords. Backups made before the conversion
   (and database dumps of 1.1.9 or older) contain SMTP passwords in plaintext;
   protect and keep them as before and delete them only according to your
-  retention rules. A restored old backup has to be converted again.
-- Upgrade from 1.1.9 (keeps sending interruptions short):
-  1. Optionally prepare the approval file on an isolated restored copy (see
-     [conversion](#passwords-stored-before-120-conversion)).
-  2. Back up the database, `files/mail/` and `configs/` (including
-     `configs/mail-credentials.key` if it exists).
-  3. Activate update maintenance.
-  4. Deploy the code and apply the pending migrations `1.1.9-1.2.0/001` to `004`
-     through the normal M1/M2G process.
-  5. End maintenance.
-  6. Immediately run `smtp-credentials.php --mode=inventory`, compare with the
-     prepared review and run `--mode=convert` with the approval file; this creates
-     the key if no IMAP password exists yet. Then back up the key.
-  7. Tell users whose password was not approved to enter it again in their
-     profile, administrators likewise in the tenant settings; store shop passwords
-     with `--mode=store`. Add the worker cron entry once, optionally create
-     `configs/mail.ini` (internal SMTP relays with login need `allow[]`/`smtpports[]`),
-     and grant *E-Mail → Postfächer* to users who may set up personal mailboxes.
-     Existing mailboxes become shared mailboxes without IMAP.
+  retention rules. A restored old backup has to be converted again (the update
+  page then offers maintenance for the conversion); never create a new key while
+  ciphertexts exist.
+
+#### First upgrade to 1.2.0 with stored SMTP passwords
+
+Without interruption of sending outside maintenance: the old code sends until
+maintenance starts, and normal operation is only released once the passwords are
+converted (or their limitations are explicitly accepted).
+
+1. **Read-only preparation.** On the update page check the pending updates. On an
+   isolated restored copy of the current backup (mail worker disabled) run
+   `smtp-credentials.php --mode=inventory`, review the accounts and prepare the
+   approval file; fingerprints depend only on owner and endpoint, so the file
+   stays valid for production.
+2. **Backup and restore test.** Back up the database, `configs/` (including
+   `configs/mail-credentials.key` if it exists), `files/` and `media/` as described
+   in `TECHNICAL_MODERNIZATION.md`, section 5.20 (`session/` is not backed up; old
+   sessions may still hold SMTP passwords until step 6); verify that the backup can
+   be restored.
+3. **Activate maintenance** on the update page (*Updates vorbereiten*);
+   requests and workers are blocked from now on.
+4. **Update the code** (all files of the release).
+5. **Run the migrations** `1.1.9-1.2.0/001`–`004` as shown on the update page
+   (approval in the browser; 003 and 004 run with the shown terminal command). The
+   output says „Maintenance stays active“ while passwords still need conversion.
+6. **Convert** with the commands shown under *E-Mail-Versand (SMTP)*, which contain
+   the maintenance id: `--mode=inventory`, compare with step 1, then
+   `--mode=convert --execute=<inventory_sha256> --approve-file=<file>`. This
+   creates the key if none exists yet; back up `configs/mail-credentials.key`
+   right after. After an interruption simply run inventory and convert again.
+7. **Check readiness** (`--mode=readiness` or the update page): nothing may block.
+   Review the attention items (approvals, missing passwords, incomplete accounts,
+   `portal`); approve further fingerprints with another `convert` where the
+   endpoint belongs to the owner.
+8. **Release normal operation** on the update page; accept the remaining items
+   explicitly if needed. Then send a test message per important account, and ask
+   users with *Passwort erneut eingeben* to enter it in their profile (tenant and
+   shop administrators likewise). Add the worker cron entry once, optionally create
+   `configs/mail.ini`, and grant *E-Mail → Postfächer* where needed.
+
+If the conversion fails or is incomplete, maintenance stays active; nothing is
+released automatically. To return to the old state, restore the backup of step 2
+completely (database, code and configuration together); a restored database with
+plaintext must be converted again during the next upgrade.
 
 ### Limits
 
@@ -430,7 +537,7 @@ Only the INBOX; no OAuth2, POP3, IDLE, sending, server changes, contact
 assignment, threads or inline `cid:` images; attachments that cannot be extracted
 byte-exactly stay unavailable for download (E1A); messages are never physically
 deleted. SMTP sign-in only with a password (no OAuth2); the unused `portal.smtppass`
-column is reported but not changed. Moving an existing mailbox with retrieved messages to another provider
+column is reported but not changed. The readiness check is no proof of delivery. Moving an existing mailbox with retrieved messages to another provider
 or account under the same address is not supported (the address is unique per
 tenant); the old messages stay in the existing mailbox.
 
@@ -448,7 +555,14 @@ tenant); the old messages stay in the existing mailbox.
   German/English views and responsive layout. `DEWAWI_MAIL_SCREENSHOTS=/dir`
   exports screenshots.
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
-  conflicts and the operator tool; `python3 tests/security/mail-transport.py` sends
+  conflicts, the operator tool inside and outside update maintenance (blocked
+  requests and worker, foreign maintenance id, waiting for running requests),
+  old sessions, the readiness categories and the release with acceptance;
+  `tests/admin/update-database-plan.py` upgrades a 1.1.8 installation with a
+  plaintext password and an old session through 003/004 and checks that
+  maintenance stays until conversion and explicit release;
+  `tests/shops/shop-go-live-http.py` covers the shop SMTP settings (keep, change,
+  remove, errors, rights, tenant, DE/EN, 1280/390/320 px); `python3 tests/security/mail-transport.py` sends
   through loopback SMTP servers (TLS, wrong-name/expired certificates, STARTTLS
   refusal, policy).
 - `python3 tests/install/migrations.py` – real catalog upgrade equals the fresh

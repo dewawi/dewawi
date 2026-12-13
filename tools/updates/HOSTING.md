@@ -331,6 +331,21 @@ Without CLI and with unsuitable HTTP limits, automatic execution is unavailable.
 The UI cannot guarantee arbitrary hosting compatibility. Arrange a separately
 authorized manual operating window or the stricter B worker; do not disable checks.
 
+## SMTP passwords at the end of maintenance
+
+From migration 1.1.9-1.2.0/004 “Finish maintenance” applies the same SMTP release
+rules as the database mode: it is refused while stored SMTP passwords still need
+conversion or a session still holds one (`smtp_blocked`), and open attention items
+need the explicit, digest-bound acceptance shown above the form
+(`smtp_acceptance`). The page lists the commands for
+`application/cli/smtp-credentials.php --maintenance=<id>`; the tool holds the
+exclusive file gate while it converts. Each release is kept in
+`smtp-release.json` of the private update storage. See
+[docs/mail-inbox.md](../../docs/mail-inbox.md#first-upgrade-to-120-with-stored-smtp-passwords).
+The worker mode (variant B) has no maintenance for data steps: the tool refuses
+there (`maintenance_unsupported`) and the update page asks the operator to switch
+to the database update mode for the conversion.
+
 ## Failure and recovery
 
 Private immutable plan/request/accepted/evidence/result files identify the actor,
