@@ -5,15 +5,9 @@ require __DIR__ . '/bootstrap.php';
 $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
 function category(callable $call): string { try { $call(); return 'none'; } catch (DEEC_Mail_ImapException $e) { return $e->category(); } }
-$fixture = json_decode(file_get_contents($work . '/imap-fixture.json'), true);
+require __DIR__ . '/imap_helpers.php';
 $ports = $fixture['ports'];
-$control = static function (array $request) use ($fixture): array {
-	$socket = stream_socket_client('tcp://127.0.0.1:' . $fixture['control'], $errno, $error, 5);
-	fwrite($socket, json_encode($request) . "\n");
-	$response = json_decode(fgets($socket), true);
-	fclose($socket);
-	return $response;
-};
+$control = 'imapControl';
 $open = static fn(string $listener, string $security = 'tls', string $host = 'mail.test', array $options = []) => DEEC_Mail_Imap::open($host, $ports[$listener], $security, $options + ['deadline' => microtime(true) + 20]);
 $account = $fixture['accounts']['client'];
 // Three synthetic messages; UIDVALIDITY 7 renumbers them 1..3 as after a server-side folder rebuild.

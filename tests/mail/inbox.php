@@ -156,6 +156,8 @@ $first = $service->import(1, $sales, $messages['plain'], $imap);
 check($first['created'] && $first['id'] !== $ids['plain.eml'] && $service->import(1, $sales, $messages['plain'], $imap) === ['id' => $first['id'], 'created' => false, 'status' => 'complete'], 'IMAP UID identity is idempotent');
 check($db->fetchRow('SELECT folder, uidvalidity, uid FROM mailmessage WHERE id = ?', [$first['id']]) === ['folder' => 'INBOX', 'uidvalidity' => '7', 'uid' => '42'], 'IMAP location stored');
 foreach ([['type' => 'imap'], ['type' => 'imap', 'folder' => "IN\nBOX", 'uidvalidity' => 1, 'uid' => 1], ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 0, 'uid' => 1], ['type' => 'pop3']] as $source) rejects(fn() => $service->import(1, $sales, $messages['plain'], $source), 'MAIL_SOURCE_INVALID', 'Invalid source identity');
+check($db->fetchOne('SELECT mailmessageid FROM mailmessagesource WHERE sourcekey = ?', [Mail_Service_Import::sourceKey('', $imap)]) === (string)$first['id'], 'IMAP location recorded as message source');
+$db->query('DELETE FROM mailmessagesource WHERE mailmessageid = ?', [$first['id']]);
 $db->query('DELETE FROM mailmessage WHERE id = ?', [$first['id']]);
 $stored = $service->import(1, $sales, $wide);
 check($stored['status'] === 'partial' && count(json_decode($db->fetchOne('SELECT cc FROM mailmessage WHERE id = ?', [$stored['id']]), true)) === count($parsedWide['cc']), 'Maximal address list is stored intact');

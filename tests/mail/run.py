@@ -20,8 +20,15 @@ work = Path(tempfile.mkdtemp(prefix='dewawi-mail-'))
 server = web = imap = None
 try:
     # The CLI runs from a mirror so its private storage is created below the disposable directory.
-    for name in ['library', 'application', 'languages']:
+    for name in ['library', 'languages']:
         (work/name).symlink_to(root/name, target_is_directory=True)
+    # The worker locates its installation from its own path, so it runs from a copy inside the mirror.
+    (work/'application').mkdir()
+    for entry in (root/'application').iterdir():
+        if entry.name != 'cli':
+            (work/'application'/entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    (work/'application/cli').mkdir()
+    shutil.copy(root/'application/cli/mail-sync.php', work/'application/cli/mail-sync.php')
     (work/'files').mkdir()
     (work/'configs').mkdir()
     (work/'tools').mkdir()
@@ -49,13 +56,16 @@ try:
     listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
     ports = {name: free_port() for name in [*listeners, 'closed']}
     accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared']}
-    marker = 'SMTP-MARKER-' + secrets.token_hex(12)
+    # The user SMTP password column holds at most 32 characters.
+    marker = 'SMTP-' + secrets.token_hex(8)
     sha = lambda value: hashlib.sha256(value.encode()).hexdigest()
     (work/'imap.json').write_text(json.dumps({'control': free_port(), 'pki': str(work/'pki'), 'ready': str(work/'imap.ready'), 'marker_sha256': sha(marker),
         'listeners': {name: {'port': ports[name], 'mode': mode, 'cert': cert, 'audit': name != 'thunderbird'} for name, (mode, cert) in listeners.items()},
         'accounts': {a['user']: {'password_sha256': sha(a['password']), 'mailbox': name} for name, a in accounts.items()} | {f'smtp-{name}@mail.test': {'password_sha256': sha(marker), 'mailbox': name} for name in accounts}}))
     control = json.loads((work/'imap.json').read_text())['control']
     (work/'imap-fixture.json').write_text(json.dumps({'ports': ports, 'control': control, 'accounts': accounts, 'marker': marker}))
+    (work/'configs/database.ini').write_text(f'[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.unix_socket = "{work}/mysql.sock"\n'
+        'resources.db.params.username = root\nresources.db.params.password = ""\nresources.db.params.dbname = mail_test\nresources.db.params.charset = utf8\n')
     (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'ports[] = {p}\n' for p in ports.values())
         + f'[tls]\ncafile = {work}/pki/ca.pem\n[trust]\nmap[] = "smtp.provider.test = imap.provider.test:{ports["main"]}:tls"\n')
     imap = subprocess.Popen([sys.executable, '-I', str(root/'tests/mail/imap_server.py'), str(work/'imap.json')])
@@ -69,6 +79,7 @@ try:
     env = dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address)
     subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/imap.php')], check=True, env=env)
+    subprocess.run(['php', str(root/'tests/mail/sync.php')], check=True, env=env)
     with (work/'http.log').open('w') as log:
         web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
         time.sleep(.4)

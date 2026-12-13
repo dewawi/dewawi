@@ -1,0 +1,242 @@
+<?php
+
+// IMAP synchronization, identity, coexistence with another client, credential reuse and worker checks.
+require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/imap_helpers.php';
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+$db = Mail_Model_Database::adapter();
+$ports = $fixture['ports'];
+$accounts = $fixture['accounts'];
+$now = gmdate('Y-m-d H:i:s');
+$sync = static fn(int $mailbox, array $limits = []) => (new Mail_Service_Sync($db, $limits))->run(1, $mailbox, microtime(true) + 60);
+$row = static fn(int $mailbox) => $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$mailbox]);
+$messages = static fn(int $mailbox) => $db->fetchAll('SELECT * FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$mailbox]);
+$add = static function (string $mailbox, string $raw, int $hour, array $flags = []): int {
+	return imapControl(['op' => 'add', 'mailbox' => $mailbox, 'data' => $raw, 'flags' => $flags, 'internaldate' => sprintf('02-Dec-2026 %02d:%02d:00 +0000', intdiv($hour, 60), $hour % 60)])['uid'];
+};
+$mailbox = static function (array $values) use ($db, $now, $ports): int {
+	$db->insert('mailbox', $values + ['clientid' => 1, 'name' => 'IMAP', 'address' => 'box-' . bin2hex(random_bytes(4)) . '@mail.test', 'created' => $now, 'type' => 'shared', 'imaphost' => 'mail.test', 'imapport' => $ports['main'],
+		'imapsecurity' => 'tls', 'syncenabled' => 1]);
+	return (int)$db->lastInsertId();
+};
+$protocol = static fn() => imapControl(['op' => 'state']);
+// Every command the synchronization sent on an audited listener must be read-only.
+$readOnly = static function () use ($protocol): bool {
+	$state = $protocol();
+	foreach ($state['log'] as $entry) {
+		if ($entry['listener'] === 'thunderbird') continue;
+		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "INBOX"|UID SEARCH ALL|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|LOGOUT|NOOP)$/D', $entry['command'])) return false;
+	}
+	return $state['violations'] === [];
+};
+
+// --- Initial import: newest first, bounded, resumable ---
+imapControl(['op' => 'reset']);
+$shared = $mailbox(['name' => 'Shared IMAP', 'imapuser' => $accounts['shared']['user'], 'credentialsource' => 'imap']);
+$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 1, $shared, $accounts['shared']['password']), ['id = ?' => $shared]);
+for ($i = 1; $i <= 5; $i++) $add('shared', imapMessage("Sync $i", "Body $i searchable" . str_repeat(' text', $i)), 60 + $i, $i === 2 ? ['\\Seen'] : []);
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'shared', 'value' => 41]);
+$flags = $protocol()['flags']['shared'];
+$first = $sync($shared, ['messages' => 2]);
+check($first['status'] === 'importing' && $first['imported'] === 2 && $first['pending'] === 3, 'First bounded run: ' . json_encode($first));
+check(array_column($messages($shared), 'uid') === ['5', '4'], 'Newest messages first');
+$state = $row($shared);
+check($state['syncstatus'] === 'importing' && $state['nextattempt'] <= gmdate('Y-m-d H:i:s') && (int)$state['failures'] === 0 && $state['lastsuccess'] !== null, 'Initial import continues at the next worker run');
+check($sync($shared, ['messages' => 2])['imported'] === 2 && ($done = $sync($shared, ['messages' => 2]))['status'] === 'ok' && $done['imported'] === 1 && $done['pending'] === 0, 'Resumed until complete');
+$stored = $messages($shared);
+check(count($stored) === 5 && $row($shared)['nextattempt'] > gmdate('Y-m-d H:i:s', time() + 200), 'All messages stored; next check after the interval');
+$byUid = array_column($stored, null, 'uid');
+check($byUid[2]['seenatimport'] === '1' && $byUid[3]['seenatimport'] === '0', 'Server \\Seen at import becomes the initial read state');
+check($byUid[3]['receivedutc'] === '2026-12-02 01:03:00' && $byUid[3]['source'] === 'imap' && $byUid[3]['folder'] === 'INBOX' && $byUid[3]['uidvalidity'] === '41', 'INTERNALDATE is the received time');
+check($byUid[3]['sourcekey'] === hash('sha256', "imap\0INBOX\0" . "41\0" . '3') && str_contains($byUid[3]['searchtext'], 'Body 3 searchable'), 'Source key and search text');
+check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessagesource WHERE mailboxid = ?', [$shared]) === 5, 'IMAP locations recorded');
+$folder = $db->fetchRow('SELECT * FROM mailfolder WHERE mailboxid = ?', [$shared]);
+check($folder['uidvalidity'] === '41' && $folder['servercount'] === '5' && $folder['pendingcount'] === '0', 'Folder progress');
+check($sync($shared)['imported'] === 0 && count($messages($shared)) === 5, 'Repeated run imports nothing twice');
+check($protocol()['flags']['shared'] === $flags && $readOnly(), 'Server flags unchanged; only read-only commands sent');
+
+// --- Another mail client (Thunderbird) on the same mailbox ---
+$thunderbird = static function (array $actions) use ($fixture, $work): array {
+	$process = proc_open(['python3', '-I', __DIR__ . '/thunderbird.py'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w']], $pipes);
+	fwrite($pipes[0], json_encode(['port' => $fixture['ports']['thunderbird'], 'cafile' => $work . '/pki/ca.pem', 'user' => $fixture['accounts']['shared']['user'], 'password' => $fixture['accounts']['shared']['password'], 'actions' => $actions]));
+	fclose($pipes[0]);
+	$output = stream_get_contents($pipes[1]);
+	proc_close($process);
+	return json_decode($output, true) ?? [];
+};
+check($thunderbird([['read', 3], ['delete', 4]])['uids'] === [1, 2, 3, 5], 'Other client read and deleted messages');
+check($protocol()['flags']['shared']['3'] === ['\\Seen'], 'Other client marked a message as read on the server');
+$result = $sync($shared);
+$stored = array_column($messages($shared), null, 'uid');
+check($result['removed'] === 1 && $stored[4]['serverremoved'] !== null && $stored[3]['serverremoved'] === null && count($stored) === 5, 'Deleted on the server: kept and marked locally');
+check($stored[3]['seenatimport'] === '0', 'Later server flag changes do not change the local read state');
+check($readOnly(), 'Coexistence: synchronization stayed read-only');
+check($add('shared', imapMessage('Sync 6'), 66) === 6 && $sync($shared)['imported'] === 1, 'New arrival imported');
+
+// --- Identical copies are never merged by checksum ---
+$copy = imapMessage('Identical copy');
+$add('shared', $copy, 70);
+$add('shared', $copy, 70);
+check($sync($shared)['imported'] === 2 && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND rawsha256 = ?', [$shared, hash('sha256', $copy)]) === 2, 'Two server copies stay two messages');
+
+// --- UIDVALIDITY change: unique matches are linked, ambiguous ones are kept separately ---
+$before = count($messages($shared));
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'shared', 'value' => 42]);
+$result = $sync($shared);
+check($result['linked'] === 5 && $result['ambiguous'] === 2 && $result['imported'] === 2 && $result['removed'] === 2 && $result['pending'] === 0, 'UIDVALIDITY change: ' . json_encode($result));
+$all = $messages($shared);
+check(count($all) === $before + 2, 'No message lost or merged');
+$current = array_filter($all, static fn($m) => $m['uidvalidity'] === '42' && $m['serverremoved'] === null);
+check(count($current) === 7 && count(array_unique(array_column($current, 'uid'))) === 7, 'Each server copy maps to exactly one local message');
+check(count(array_filter($all, static fn($m) => $m['uidvalidity'] === '41' && $m['serverremoved'] !== null)) === 3, 'Unmatched earlier copies kept and marked');
+check((int)$db->fetchOne('SELECT ambiguouscount FROM mailfolder WHERE mailboxid = ?', [$shared]) === 2, 'Ambiguous matches counted');
+$linked = $db->fetchRow('SELECT * FROM mailmessage WHERE mailboxid = ? AND subject = ?', [$shared, 'Sync 3']);
+check($linked['uidvalidity'] === '42' && $linked['sourcekey'] === hash('sha256', "imap\0INBOX\0" . "41\0" . '3') && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessagesource WHERE mailmessageid = ?', [$linked['id']]) === 2, 'Linked message keeps its identity and gains the new location');
+check($sync($shared)['imported'] === 0, 'Stable after UIDVALIDITY change');
+
+// --- An imported .eml file and the same server copy are linked under the same rules ---
+$eml = imapMessage('Imported first', 'Uploaded as file');
+$imported = (new Mail_Service_Import($db, 1))->import(1, $shared, $eml);
+$add('shared', $eml, 80);
+$result = $sync($shared);
+$file = $db->fetchRow('SELECT * FROM mailmessage WHERE id = ?', [$imported['id']]);
+check($result['linked'] === 1 && $result['imported'] === 0 && $file['source'] === 'import' && $file['folder'] === 'INBOX' && $file['uidvalidity'] === '42', 'File import linked to its server copy');
+$importedAgain = (new Mail_Service_Import($db, 1))->import(1, $shared, $eml);
+check($importedAgain['id'] === $imported['id'] && !$importedAgain['created'], 'Re-import of the file still finds it');
+
+// --- Oversized and unreadable server copies are skipped once, without retry loops ---
+file_put_contents($work . '/large.eml', imapMessage('Large', str_repeat("0123456789abcdef\r\n", 1200000)));
+$large = imapControl(['op' => 'add', 'mailbox' => 'shared', 'path' => $work . '/large.eml'])['uid'];
+$broken = $add('shared', "garbage without headers\r\n", 90);
+imapControl(['op' => 'reset']);
+$result = $sync($shared);
+$log = array_column($protocol()['log'], 'command');
+check($result['skipped'] === 2 && $result['imported'] === 0, 'Skipped: ' . json_encode($result));
+check(!in_array("UID FETCH $large (UID BODY.PEEK[])", $log, true) && in_array("UID FETCH $broken (UID BODY.PEEK[])", $log, true), 'Oversized message never downloaded');
+check($db->fetchPairs('SELECT uid, reason FROM mailskip ORDER BY uid') === [$large => 'too_large', $broken => 'invalid'], 'Skip reasons recorded');
+imapControl(['op' => 'reset']);
+check($sync($shared)['skipped'] === 0 && !preg_grep('/BODY\.PEEK/', array_column($protocol()['log'], 'command')), 'Skipped messages are not retried');
+check((int)$db->fetchOne('SELECT skippedcount FROM mailfolder WHERE mailboxid = ?', [$shared]) === 2, 'Skipped count shown');
+imapControl(['op' => 'expunge', 'mailbox' => 'shared', 'uid' => $large]);
+$sync($shared);
+check((int)$db->fetchOne('SELECT skippedcount FROM mailfolder WHERE mailboxid = ?', [$shared]) === 1, 'Skip entries of removed server copies are cleared');
+
+// --- Errors: permanent ones wait for a person, transient ones back off ---
+imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => ['auth_fail' => true]]);
+$result = $sync($shared);
+$state = $row($shared);
+check($result['status'] === 'auth' && $state['syncblocked'] === '1' && $state['syncstatus'] === 'auth', 'Rejected login blocks automatic retries');
+check(!in_array($shared, array_column((new Mail_Service_Sync($db))->due(), 'id'), true) && $sync($shared)['status'] === 'inactive', 'Blocked mailbox is not retried');
+imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => []]);
+$db->update('mailbox', ['syncblocked' => 0, 'imapport' => $ports['closed']], ['id = ?' => $shared]);
+$result = $sync($shared);
+$state = $row($shared);
+check($result['status'] === 'unreachable' && $state['syncblocked'] === '0' && (int)$state['failures'] === 2 && abs(strtotime($state['nextattempt'] . ' UTC') - time() - 600) < 30, 'Transient failure backs off: ' . json_encode($state['nextattempt']));
+$db->update('mailbox', ['failures' => 9], ['id = ?' => $shared]);
+$sync($shared);
+check(abs(strtotime($row($shared)['nextattempt'] . ' UTC') - time() - 21600) < 30, 'Backoff is capped at six hours');
+$db->update('mailbox', ['imapport' => $ports['main'], 'failures' => 0], ['id = ?' => $shared]);
+check($sync($shared)['status'] === 'ok' && (int)$row($shared)['failures'] === 0, 'Recovers after the server is reachable again');
+
+// --- Stored key missing: no new key, credentials must be entered again ---
+$keyFile = $work . DEEC_Mail_Credentials::FILE;
+rename($keyFile, $keyFile . '.away');
+check($sync($shared)['status'] === 'credential_missing' && $row($shared)['syncblocked'] === '1' && !is_file($keyFile), 'Missing key blocks without creating a new one');
+rename($keyFile . '.away', $keyFile);
+$db->update('mailbox', ['syncblocked' => 0], ['id = ?' => $shared]);
+
+// --- Concurrency: one run per mailbox ---
+$other = Zend_Db::factory('Pdo_Mysql', $db->getConfig());
+$other->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-mail-sync-1-' . $shared]);
+check($sync($shared)['status'] === 'busy', 'Parallel run of the same mailbox is refused');
+$other->fetchOne('SELECT RELEASE_LOCK(?)', ['dewawi-mail-sync-1-' . $shared]);
+
+// --- Reuse of a stored sending password ---
+$marker = $fixture['marker'];
+$markerSum = static fn(string $listener) => $protocol()['marker'][$listener];
+$db->update('user', ['smtphost' => 'mail.test', 'smtpuser' => 'smtp-owner@mail.test', 'smtppass' => $marker], ['id = ?' => 2]);
+$personal = $mailbox(['name' => 'Personal', 'type' => 'personal', 'owneruserid' => 2, 'imapuser' => 'smtp-owner@mail.test', 'credentialsource' => 'user_smtp']);
+$authorize = static function (int $id) use ($db, $row): void {
+	$box = $row($id);
+	$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($box, $box['credentialsource'], Mail_Service_Account::smtp($db, $box, $box['credentialsource'])), 'syncblocked' => 0], ['id = ?' => $id]);
+};
+imapControl(['op' => 'reset']);
+check($sync($personal)['status'] === 'authorization_required' && $markerSum('main') === 0, 'Without recorded authorization the sending password is never sent');
+$authorize($personal);
+$add('owner', imapMessage('Personal 1'), 100);
+check($sync($personal)['status'] === 'ok' && $markerSum('main') === 1 && count($messages($personal)) === 1, 'Authorized reuse on the same host');
+$db->update('user', ['smtppass' => 'changed-' . $marker], ['id = ?' => 2]);
+check(Mail_Service_Account::password($db, $row($personal)) === 'changed-' . $marker, 'Changed password of the same account is used without re-authorization');
+$db->update('user', ['smtppass' => $marker], ['id = ?' => 2]);
+// Forged or changed targets: the attacker listener has a valid certificate and must never receive the marker.
+$attempts = [
+	'changed SMTP host' => ['user', ['smtphost' => 'attacker.test']],
+	'changed SMTP account' => ['user', ['smtpuser' => 'smtp-shared@mail.test']],
+	'changed IMAP endpoint' => ['mailbox', ['imaphost' => 'attacker.test', 'imapport' => $ports['attacker']]],
+	'changed IMAP user' => ['mailbox', ['imapuser' => 'smtp-shared@mail.test']],
+	'changed security' => ['mailbox', ['imapsecurity' => 'starttls', 'imapport' => $ports['starttls']]],
+	'other owner' => ['mailbox', ['owneruserid' => 1]],
+];
+foreach ($attempts as $label => [$table, $values]) {
+	$userBefore = $db->fetchRow('SELECT smtphost, smtpuser FROM user WHERE id = 2');
+	$boxBefore = array_intersect_key($row($personal), $values);
+	$table === 'user' ? $db->update('user', $values, ['id = ?' => 2]) : $db->update('mailbox', $values, ['id = ?' => $personal]);
+	imapControl(['op' => 'reset']);
+	check($sync($personal)['status'] === 'authorization_required' && array_sum($protocol()['marker']) === 0 && $protocol()['log'] === [], 'No connection and no password after ' . $label);
+	check($row($personal)['syncblocked'] === '1' && $row($personal)['syncstatus'] === 'authorization_required', 'Confirmation required after ' . $label);
+	$db->update('user', $userBefore, ['id = ?' => 2]);
+	$db->update('mailbox', $boxBefore + ['syncblocked' => 0], ['id = ?' => $personal]);
+}
+// Even a fresh authorization cannot send the password to a host the rules do not allow.
+$db->update('mailbox', ['imaphost' => 'attacker.test', 'imapport' => $ports['attacker']], ['id = ?' => $personal]);
+$authorize($personal);
+imapControl(['op' => 'reset']);
+check($sync($personal)['status'] === 'authorization_required' && $markerSum('attacker') === 0, 'Untrusted host never receives the sending password');
+// Operator mapping in configs/mail.ini allows a different IMAP host.
+$db->update('user', ['smtphost' => 'smtp.provider.test'], ['id = ?' => 2]);
+$db->update('mailbox', ['imaphost' => 'imap.provider.test', 'imapport' => $ports['main']], ['id = ?' => $personal]);
+$authorize($personal);
+imapControl(['op' => 'reset']);
+check($sync($personal)['status'] === 'ok' && $markerSum('main') === 1 && $markerSum('attacker') === 0, 'Operator-mapped host receives the password');
+// Shared mailboxes may only reuse the tenant sending account, personal ones only the owner's.
+check(Mail_Service_Account::smtp($db, ['type' => 'shared', 'owneruserid' => 2, 'clientid' => 1] + $row($personal), 'user_smtp') === null && Mail_Service_Account::smtp($db, $row($personal), 'client_smtp') === null, 'Sending account source bound to mailbox type');
+// Inactive owner: no connection at all.
+$db->update('user', ['activated' => 0], ['id = ?' => 2]);
+imapControl(['op' => 'reset']);
+check($sync($personal)['status'] === 'owner_inactive' && $protocol()['log'] === [] && $row($personal)['syncblocked'] === '1', 'Inactive owner stops retrieval');
+$db->update('user', ['activated' => 1], ['id = ?' => 2]);
+check($readOnly(), 'All personal mailbox runs stayed read-only');
+
+// --- Search text backfill for messages stored before E1B ---
+$db->query('UPDATE mailmessage SET searchtext = NULL WHERE mailboxid = ?', [$shared]);
+check((new Mail_Service_Sync($db))->backfill(1000) > 0 && !$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE searchtext IS NULL AND (bodytext IS NOT NULL OR bodyhtml IS NOT NULL)'), 'Search text backfilled');
+check(Mail_Service_Import::searchText(null, '<style>p{}</style><p>Hallo&nbsp;<b>Welt</b></p><script>x()</script>') === 'Hallo Welt', 'Visible HTML text only');
+
+// --- Worker CLI: one installation-wide cron entry with heartbeat ---
+$cli = static function (string $mode) use ($work): array {
+	$process = proc_open(['php', $work . '/application/cli/mail-sync.php', '--mode=' . $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $work, ['APPLICATION_ENV' => 'production', 'PATH' => getenv('PATH')]);
+	$output = stream_get_contents($pipes[1]);
+	$error = stream_get_contents($pipes[2]);
+	$code = proc_close($process);
+	return ['code' => $code, 'output' => $output, 'error' => $error, 'json' => json_decode($output, true)];
+};
+$db->query('DELETE FROM mailworker');
+$status = $cli('status');
+check($status['code'] === 0 && $status['json']['worker'] === 'missing', 'Worker status without heartbeat: ' . $status['output'] . $status['error']);
+$db->update('mailbox', ['syncenabled' => 0], ['id <> ?' => 0]);
+$cliBox = $mailbox(['name' => 'Worker', 'imaphost' => '127.0.0.1', 'imapuser' => $accounts['client']['user'], 'credentialsource' => 'imap']);
+$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 1, $cliBox, $accounts['client']['password']), ['id = ?' => $cliBox]);
+imapControl(['op' => 'reset']);
+$run = $cli('run');
+check($run['code'] === 0 && $run['json']['mailboxes'][0]['mailbox'] === $cliBox && $run['json']['mailboxes'][0]['status'] === 'ok' && $run['json']['mailboxes'][0]['imported'] === 3, 'Worker run: ' . $run['output'] . $run['error']);
+check(!str_contains($run['output'] . $run['error'], $accounts['client']['password']) && !str_contains($run['output'], 'Synthetic IMAP'), 'Worker output has no secrets or content');
+check($cli('status')['json']['worker'] === 'active' && $db->fetchOne('SELECT finished FROM mailworker') !== null, 'Heartbeat recorded');
+check($cli('run')['json']['mailboxes'] === [] && $readOnly(), 'Nothing due right after a complete run');
+$db->update('mailworker', ['started' => gmdate('Y-m-d H:i:s', time() - 1200)], ['id = ?' => 1]);
+check($cli('status')['json']['worker'] === 'stale' && (new Mail_Model_Worker($db))->state() === 'stale', 'Missed runs are detected');
+$other->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-mail-worker']);
+check($cli('run')['json']['status'] === 'busy', 'Overlapping worker start ends without work');
+$other->fetchOne('SELECT RELEASE_LOCK(?)', ['dewawi-mail-worker']);
+check($cli('bogus')['code'] === 1 && str_contains($cli('bogus')['error'], 'No internal details'), 'Invalid arguments rejected');
+echo "PASS: $checks IMAP synchronization, identity, coexistence, credential reuse and worker checks\n";

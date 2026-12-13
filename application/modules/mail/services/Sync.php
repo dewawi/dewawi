@@ -1,0 +1,211 @@
+<?php
+
+// Read-only synchronization of the INBOX of one IMAP mailbox into the local inbox.
+// Identity: tenant + mailbox + server location (folder, UIDVALIDITY, UID). Each server copy maps to at most one
+// local message and vice versa; content checksums alone never merge two messages.
+class Mail_Service_Sync
+{
+	public const FOLDER = 'INBOX';
+	public const MAX_MESSAGES = 200;
+	public const MAX_BYTES = 209715200;
+	public const INTERVAL = 300;
+	public const MAX_BACKOFF = 21600;
+	private const CHUNK = 500;
+
+	private Zend_Db_Adapter_Abstract $db;
+	private array $limits;
+
+	/** @param array{messages?: int, bytes?: int} $limits */
+	public function __construct(Zend_Db_Adapter_Abstract $db, array $limits = [])
+	{
+		$this->db = $db;
+		$this->limits = $limits + ['messages' => self::MAX_MESSAGES, 'bytes' => self::MAX_BYTES];
+	}
+
+	/** Mailboxes due for a run across the installation; tenant scoping is applied per mailbox. @return list<array{id: int, clientid: int}> */
+	public function due(int $limit = 100): array
+	{
+		return array_map(static fn($row) => ['id' => (int)$row['id'], 'clientid' => (int)$row['clientid']], $this->db->fetchAll(
+			'SELECT id, clientid FROM mailbox WHERE deleted = 0 AND syncenabled = 1 AND syncblocked = 0 AND imaphost IS NOT NULL AND (syncrequested IS NOT NULL OR nextattempt IS NULL OR nextattempt <= ?)'
+			. ' ORDER BY syncrequested IS NULL, nextattempt IS NOT NULL, nextattempt, id LIMIT ' . max(1, $limit), [gmdate('Y-m-d H:i:s')]));
+	}
+
+	/** Runs one mailbox; returns identifiers, counters and a status code only. */
+	public function run(int $clientId, int $mailboxId, float $deadline): array
+	{
+		$result = ['mailbox' => $mailboxId, 'client' => $clientId, 'status' => 'busy', 'imported' => 0, 'linked' => 0, 'skipped' => 0, 'removed' => 0, 'ambiguous' => 0, 'pending' => 0];
+		$lock = 'dewawi-mail-sync-' . $clientId . '-' . $mailboxId;
+		if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) return $result;
+		try {
+			$mailbox = $this->db->fetchRow('SELECT * FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0 AND syncenabled = 1 AND syncblocked = 0 AND imaphost IS NOT NULL', [$clientId, $mailboxId]);
+			if (!$mailbox) return ['status' => 'inactive'] + $result;
+			$this->db->update('mailbox', ['lastattempt' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $clientId, 'id = ?' => $mailboxId]);
+			try {
+				$this->owner($mailbox);
+				$password = Mail_Service_Account::password($this->db, $mailbox);
+				$imap = DEEC_Mail_Imap::open((string)$mailbox['imaphost'], (int)$mailbox['imapport'], (string)$mailbox['imapsecurity'], ['deadline' => $deadline]);
+				try {
+					$imap->login((string)$mailbox['imapuser'], $password);
+					unset($password);
+					$result = $this->folder($imap, $mailbox, $deadline) + $result;
+					$imap->logout();
+				} finally { unset($imap); }
+				$status = $result['pending'] > 0 ? 'importing' : 'ok';
+				$this->finish($mailbox, $status, false);
+			} catch (DEEC_Mail_ImapException $exception) {
+				$status = $exception->category();
+				$this->finish($mailbox, $status, $exception->permanent());
+			} catch (DomainException $exception) {
+				// Owner, credential and authorization problems need a person; no automatic retry.
+				$status = $exception->getMessage();
+				$this->finish($mailbox, $status, true);
+			} catch (RuntimeException $exception) {
+				$status = 'storage';
+				$this->finish($mailbox, $status, false);
+			}
+			return ['status' => $status] + $result;
+		} finally {
+			$this->db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]);
+		}
+	}
+
+	private function owner(array $mailbox): void
+	{
+		if ($mailbox['type'] !== 'personal') return;
+		if (!$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [(int)$mailbox['owneruserid'], (int)$mailbox['clientid']])) throw new DomainException('owner_inactive');
+	}
+
+	private function finish(array $mailbox, string $status, bool $blocked): void
+	{
+		$now = time();
+		$success = in_array($status, ['ok', 'importing'], true);
+		$failures = $success ? 0 : min(65535, (int)$mailbox['failures'] + 1);
+		// Continue an initial import at the next worker run; back off transient errors from 5 minutes up to 6 hours.
+		$delay = $success ? ($status === 'importing' ? 0 : self::INTERVAL) : min(self::MAX_BACKOFF, self::INTERVAL * 2 ** min(7, $failures - 1));
+		$values = ['syncstatus' => $status, 'failures' => $failures, 'syncblocked' => $blocked ? 1 : 0, 'syncrequested' => null, 'nextattempt' => gmdate('Y-m-d H:i:s', $now + $delay)];
+		if ($success) $values['lastsuccess'] = gmdate('Y-m-d H:i:s', $now);
+		$this->db->update('mailbox', $values, ['clientid = ?' => (int)$mailbox['clientid'], 'id = ?' => (int)$mailbox['id']]);
+	}
+
+	private function folder(DEEC_Mail_Imap $imap, array $mailbox, float $deadline): array
+	{
+		$clientId = (int)$mailbox['clientid'];
+		$mailboxId = (int)$mailbox['id'];
+		$state = $imap->examine();
+		$validity = $state['uidvalidity'];
+		$server = $imap->search();
+		$serverSet = array_flip($server);
+		$this->db->query('INSERT IGNORE INTO mailfolder (clientid, mailboxid, name, created) VALUES (?, ?, ?, ?)', [$clientId, $mailboxId, self::FOLDER, gmdate('Y-m-d H:i:s')]);
+		$folder = $this->db->fetchRow('SELECT * FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$clientId, $mailboxId, self::FOLDER]);
+		$counts = ['imported' => 0, 'linked' => 0, 'skipped' => 0, 'removed' => 0, 'ambiguous' => 0];
+		// Copies that left this UIDVALIDITY first, so a message moved back to the INBOX is linked instead of duplicated.
+		$counts['removed'] = $this->removed($clientId, $mailboxId, $validity, $serverSet, false);
+
+		// Locally known locations of the current UIDVALIDITY: stored messages and skipped server copies.
+		$known = array_flip(array_map('intval', $this->db->fetchCol('SELECT uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL', [$clientId, $mailboxId, self::FOLDER, $validity])));
+		$skipped = array_map('intval', $this->db->fetchCol('SELECT uid FROM mailskip WHERE clientid = ? AND mailfolderid = ? AND uidvalidity = ?', [$clientId, (int)$folder['id'], $validity]));
+		$pending = array_values(array_filter(array_reverse($server), static fn($uid) => !isset($known[$uid])));
+		$pending = array_values(array_diff($pending, $skipped));
+
+		// Newest first, within message, byte and time budgets; the rest continues at the next run.
+		$budget = ['messages' => $this->limits['messages'], 'bytes' => $this->limits['bytes']];
+		$processed = [];
+		foreach (array_chunk(array_slice($pending, 0, $this->limits['messages']), 100) as $batch) {
+			$metadata = $imap->metadata($batch);
+			foreach ($batch as $uid) {
+				// Expunged in the meantime: no longer pending.
+				if (!isset($metadata[$uid])) continue;
+				$meta = $metadata[$uid];
+				if ($budget['messages'] < 1 || microtime(true) > $deadline - 15) break 2;
+				if ($meta['size'] > DEEC_Mail_Parser::MAX_SIZE) { $this->skip($folder, $validity, $uid, 'too_large', $meta['size']); $counts['skipped']++; $processed[] = $uid; continue; }
+				if ($meta['size'] > $budget['bytes'] && $processed) break 2;
+				$raw = $imap->body($uid);
+				$budget['messages']--;
+				$budget['bytes'] -= strlen($raw);
+				$processed[] = $uid;
+				$outcome = $this->store($mailbox, $validity, $uid, $raw, $meta);
+				$counts[$outcome] = ($counts[$outcome] ?? 0) + 1;
+				if ($outcome === 'ambiguous') $counts['imported']++;
+			}
+		}
+		$remaining = count(array_diff($pending, $processed));
+		if ($remaining === 0) $counts['removed'] += $this->removed($clientId, $mailboxId, $validity, $serverSet, true);
+		$this->db->query('DELETE FROM mailskip WHERE clientid = ? AND mailfolderid = ? AND uidvalidity <> ?', [$clientId, (int)$folder['id'], $validity]);
+		foreach (array_chunk(array_values(array_diff($skipped, $server)), self::CHUNK) as $gone) {
+			$this->db->query('DELETE FROM mailskip WHERE clientid = ? AND mailfolderid = ? AND uidvalidity = ? AND uid IN (' . implode(',', $gone) . ')', [$clientId, (int)$folder['id'], $validity]);
+		}
+		$this->db->update('mailfolder', ['uidvalidity' => $validity, 'servercount' => count($server), 'pendingcount' => $remaining, 'lastsync' => gmdate('Y-m-d H:i:s'),
+			'skippedcount' => (int)$this->db->fetchOne('SELECT COUNT(*) FROM mailskip WHERE clientid = ? AND mailfolderid = ?', [$clientId, (int)$folder['id']]),
+			'ambiguouscount' => (int)$folder['ambiguouscount'] + $counts['ambiguous']], ['clientid = ?' => $clientId, 'id = ?' => (int)$folder['id']]);
+		return $counts + ['pending' => $remaining];
+	}
+
+	private function skip(array $folder, int $validity, int $uid, string $reason, ?int $size): void
+	{
+		$this->db->query('INSERT IGNORE INTO mailskip (clientid, mailfolderid, uidvalidity, uid, reason, size, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
+			[(int)$folder['clientid'], (int)$folder['id'], $validity, $uid, $reason, $size, gmdate('Y-m-d H:i:s')]);
+	}
+
+	/** @return string imported, linked, ambiguous (stored as a new message) or skipped */
+	private function store(array $mailbox, int $validity, int $uid, string $raw, array $meta): string
+	{
+		$clientId = (int)$mailbox['clientid'];
+		$mailboxId = (int)$mailbox['id'];
+		$source = ['type' => 'imap', 'folder' => self::FOLDER, 'uidvalidity' => $validity, 'uid' => $uid, 'internaldate' => $meta['internaldate'], 'seen' => $meta['seen']];
+		$key = Mail_Service_Import::sourceKey('', $source);
+		$sha256 = hash('sha256', $raw);
+		// Link a local message without a current server location (an imported .eml file or a copy from an earlier
+		// UIDVALIDITY) only when exactly one such candidate has the same content, size and, for IMAP copies, arrival time.
+		$candidates = $this->db->fetchAll('SELECT id, source, receivedutc FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND rawsha256 = ? AND rawsize = ?'
+			. ' AND (uidvalidity IS NULL OR uidvalidity <> ? OR serverremoved IS NOT NULL) AND (folder IS NULL OR folder = ?)'
+			. ' AND NOT EXISTS (SELECT 1 FROM mailmessagesource s WHERE s.clientid = mailmessage.clientid AND s.mailboxid = mailmessage.mailboxid AND s.sourcekey = ?)',
+			[$clientId, $mailboxId, $sha256, strlen($raw), $validity, self::FOLDER, $key]);
+		$date = $meta['internaldate'] ? $meta['internaldate']->format('Y-m-d H:i:s') : null;
+		$candidates = array_values(array_filter($candidates, static fn($row) => $row['source'] !== 'imap' || $date === null || $row['receivedutc'] === $date));
+		if (count($candidates) === 1) {
+			$id = (int)$candidates[0]['id'];
+			$this->db->beginTransaction();
+			try {
+				$this->db->insert('mailmessagesource', ['clientid' => $clientId, 'mailboxid' => $mailboxId, 'sourcekey' => $key, 'mailmessageid' => $id, 'created' => gmdate('Y-m-d H:i:s')]);
+				$this->db->update('mailmessage', ['folder' => self::FOLDER, 'uidvalidity' => $validity, 'uid' => $uid, 'serverremoved' => null], ['clientid = ?' => $clientId, 'id = ?' => $id]);
+				$this->db->commit();
+			} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+			return 'linked';
+		}
+		try {
+			$result = (new Mail_Service_Import($this->db, 0))->import($clientId, $mailboxId, $raw, $source);
+		} catch (InvalidArgumentException $exception) {
+			$folder = $this->db->fetchRow('SELECT id, clientid FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$clientId, $mailboxId, self::FOLDER]);
+			$reason = preg_match('/^MAIL_[A-Z_]{1,27}$/D', $exception->getMessage()) ? strtolower(substr($exception->getMessage(), 5)) : 'unreadable';
+			$this->skip($folder, $validity, $uid, $reason, strlen($raw));
+			return 'skipped';
+		}
+		return count($candidates) > 1 && $result['created'] ? 'ambiguous' : 'imported';
+	}
+
+	// Marks local copies that are no longer on the server; nothing is deleted. Copies from an earlier UIDVALIDITY
+	// are only marked ($complete) once every current server copy has been examined, so they can still be linked before.
+	private function removed(int $clientId, int $mailboxId, int $validity, array $serverSet, bool $complete): int
+	{
+		$now = gmdate('Y-m-d H:i:s');
+		$gone = [];
+		if ($complete) $gone = array_map('intval', $this->db->fetchCol('SELECT id FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity <> ? AND serverremoved IS NULL', [$clientId, $mailboxId, self::FOLDER, $validity]));
+		else foreach ($this->db->fetchAll('SELECT id, uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL', [$clientId, $mailboxId, self::FOLDER, $validity]) as $row) {
+			if (!isset($serverSet[(int)$row['uid']])) $gone[] = (int)$row['id'];
+		}
+		foreach (array_chunk($gone, self::CHUNK) as $ids) $this->db->query('UPDATE mailmessage SET serverremoved = ? WHERE clientid = ? AND mailboxid = ? AND id IN (' . implode(',', $ids) . ')', [$now, $clientId, $mailboxId]);
+		return count($gone);
+	}
+
+	/** Fills the search text of messages stored before it existed. */
+	public function backfill(int $limit = 500): int
+	{
+		$rows = $this->db->fetchAll('SELECT id, clientid, bodytext, bodyhtml FROM mailmessage WHERE searchtext IS NULL AND (bodytext IS NOT NULL OR bodyhtml IS NOT NULL) ORDER BY id LIMIT ' . max(1, $limit));
+		foreach ($rows as $row) {
+			$text = Mail_Service_Import::searchText($row['bodytext'], $row['bodyhtml']);
+			// An empty marker keeps messages without visible text from being selected again.
+			$this->db->update('mailmessage', ['searchtext' => $text ?? ''], ['clientid = ?' => (int)$row['clientid'], 'id = ?' => (int)$row['id']]);
+		}
+		return count($rows);
+	}
+}
