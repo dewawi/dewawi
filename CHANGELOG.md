@@ -63,6 +63,19 @@ Entwicklungsstand.
   auch über mehrere Abrufe und Abrufgrenzen hinweg. Liegen auf dem Server mehrere identische
   Kopien, werden sie getrennt gespeichert; bisher konnte eine von ihnen willkürlich Identität
   und Lesestatus einer früheren Nachricht oder einer importierten .eml-Datei übernehmen.
+- SMTP-Passwörter (E1B.2): Passwörter in Benutzerprofil, Mandanteneinstellungen und Shops
+  werden nur noch verschlüsselt gespeichert (XChaCha20-Poly1305 mit dem
+  Installationsschlüssel, eigener Teilschlüssel je Zweck) und sind an Mandant, Eigentümer,
+  Server, Port, Transportart und Konto gebunden. Ein geänderter Server oder ein kopierter
+  Wert macht das Passwort unbrauchbar, statt es an einen anderen Server zu senden. Die
+  Formulare zeigen das Passwort nie an; ein leeres Feld behält es, „Gespeichertes Passwort
+  entfernen“ löscht es. Passwörter sind nicht mehr Teil von Sitzung und Seiten und dürfen
+  bis 725 Byte lang sein (bisher 32 Zeichen).
+- Versand mit SMTP-Anmeldung: Jeder Versand prüft vor der Anmeldung Server, Port und
+  Netzwerkrichtlinie (öffentliche Adressen, Ports 465/587/25; interne Relays und weitere
+  Ports nur über `configs/mail.ini`), erzwingt TLS mit Zertifikats- und Hostnamenprüfung
+  ohne Rückfall auf unverschlüsselte Verbindungen und bricht sonst mit einer
+  verständlichen Meldung ab. Versand ohne Anmeldung bleibt unverändert.
 - Lesestatus ändert sich nur per POST mit CSRF-Token; das Öffnen einer Nachricht speichert
   nichts.
 - Kampagnen: Automatisches Speichern übernimmt nur Formularfelder mit gültigen Werten;
@@ -100,6 +113,10 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/003-smtp-credential-binding.sql`: Spalten `user.smtpbinding` und
   `config.smtpbinding` (Server und Konto, für die das SMTP-Passwort gespeichert wurde).
   Keine Datenänderung.
+- Migration `1.1.9-1.2.0/004-smtp-credential-encryption.sql`: Spalten `user.smtpcredential`,
+  `config.smtpcredential` und `shop.smtpcredential` für die verschlüsselten SMTP-Passwörter
+  (`smtppass` entfällt damit als Längenbegrenzung). Keine Datenänderung; die Umstellung
+  vorhandener Passwörter erfolgt getrennt durch den Betreiber.
 
 ### Upgrade-Hinweise
 
@@ -111,10 +128,23 @@ Entwicklungsstand.
   `configs/` behalten. Optional `configs/mail.ini` nach `configs/mail.sample.ini` anlegen.
 - Benutzern, die persönliche Postfächer einrichten sollen, die Berechtigung
   *E-Mail → Postfächer* geben.
-- SMTP-Passwörter, die vor Migration 003 gespeichert wurden, werden für den Posteingang
-  erst wieder angeboten, nachdem sie im Profil bzw. in den Mandanteneinstellungen erneut
-  gespeichert wurden; bis dahin das Passwort des Postfachs eingeben. Postfächer, die
-  bereits das SMTP-Passwort nutzen, melden bis dahin „Bitte Zugangsdaten bestätigen“.
+- Gespeicherte SMTP-Passwörter werden nach Migration 004 nicht mehr im Klartext verwendet:
+  Bis zur Umstellung stoppt der Versand mit Anmeldung mit „Bitte das SMTP-Passwort …
+  erneut eingeben“. Direkt nach dem Ende der Wartung mit
+  `php application/cli/smtp-credentials.php --mode=inventory` prüfen und mit
+  `--mode=convert --execute=<inventory_sha256> --approve-file=…` umstellen; nur geprüfte
+  Konten freigeben. Nicht freigegebene Passwörter geben ihre Eigentümer im Profil bzw. in
+  den Mandanteneinstellungen neu ein, Shop-Passwörter speichert der Betreiber mit
+  `--mode=store`. Die Freigabedatei kann vorab an einer isolierten Kopie vorbereitet
+  werden. Ablauf in 7 Schritten:
+  [E-Mail-Posteingang](docs/mail-inbox.md#backup-restore-and-upgrade).
+- Danach den Schlüssel `configs/mail-credentials.key` sichern. Ältere Sicherungen enthalten
+  SMTP-Passwörter im Klartext.
+- Interne SMTP-Relays mit Anmeldung, private Adressen oder andere Ports als 465/587/25 in
+  `configs/mail.ini` freigeben (`allow[]`, `smtpports[]`, ggf. `cafile`).
+- Postfächer, die das SMTP-Passwort nutzen, melden bis zur Umstellung bzw. Neueingabe
+  „Bitte Zugangsdaten bestätigen“; bis dahin kann das Passwort des Postfachs eingegeben
+  werden.
 - Kampagnen, deren Verantwortliche nicht mehr versenden dürfen (z. B. deaktivierte
   Benutzer), überspringt der Cronjob mit einem Eintrag in `logs/cron.log`; in der
   Kampagne eine berechtigte verantwortliche Person wählen.
@@ -126,7 +156,13 @@ Entwicklungsstand.
 ### Bekannte Einschränkungen
 
 - Keine Anmeldung per OAuth2 (z. B. Microsoft Exchange Online), kein POP3/IDLE, nur INBOX,
-  kein Senden. SMTP-Passwörter bleiben unverändert unverschlüsselt gespeichert.
+  kein Senden aus dem Posteingang. SMTP-Anmeldung nur mit Passwort (kein OAuth2).
+- Die ungenutzte Spalte `portal.smtppass` wird von der Umstellung nur gemeldet, nicht
+  verändert.
+- Bei falschem Schlüssel und manipulierten Werten lässt sich nicht unterscheiden, was
+  vorliegt; beides verlangt die Neueingabe des Passworts.
+- Die Profilfelder „Auth“ und „Secure“ haben für den persönlichen Versand weiterhin keine
+  Wirkung (fest Port 465 mit TLS).
 - Ein Postfach mit abgerufenen Nachrichten kann nicht unter derselben Adresse auf einen
   anderen Anbieter oder ein anderes Konto umgestellt werden.
 

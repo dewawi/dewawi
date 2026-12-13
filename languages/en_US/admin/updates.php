@@ -35,7 +35,7 @@
     'UPDATES_DB_BACKUP_SCOPE' => 'What belongs in the backup?',
     'UPDATES_DB_BACKUP_DATABASE' => 'The complete database, including migration history (dewawi_schema_migration) and update management (dewawi_system_update).',
     'UPDATES_DB_BACKUP_CONFIG' => 'Configuration files under configs/, especially database.ini and mail.ini.',
-    'UPDATES_DB_BACKUP_MAIL_KEY' => 'The key file configs/mail-credentials.key – without it, stored mailbox passwords cannot be recovered.',
+    'UPDATES_DB_BACKUP_MAIL_KEY' => 'The key file configs/mail-credentials.key – without it, stored mailbox and SMTP passwords cannot be recovered.',
     'UPDATES_DB_BACKUP_FILES' => 'File storage under files/ (including files/mail, documents and attachments) and media/.',
     'UPDATES_DB_BACKUP_RESTORE' => 'Restore database and files together from the same point in time; never edit the migration history manually.',
     'UPDATES_DB_ERROR_BUSY' => 'The system is busy: running requests, cron jobs or a mail sync hold the update lock. Nothing was changed. Try again in a few minutes.',

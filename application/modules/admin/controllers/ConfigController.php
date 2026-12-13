@@ -12,6 +12,17 @@ class Admin_ConfigController extends DEEC_Controller_AdminAction
 		]);
 	}
 
+	public function editAction()
+	{
+		$result = parent::editAction();
+		// The password field always renders empty, also after a failed save; only the state is shown.
+		if (isset($this->view->form) && $this->view->form instanceof DEEC_Form) {
+			$row = $this->getDb()->getById((int)$this->_getParam('id', 0));
+			DEEC_Mail_Smtp::prepareForm($this->view->form, $row['smtpstate'] ?? 'none', 'ADMIN_');
+		}
+		return $result;
+	}
+
 	protected function getEditToolbar()
 	{
 		return null;
@@ -19,13 +30,11 @@ class Admin_ConfigController extends DEEC_Controller_AdminAction
 
 	protected function beforeEditSave(array $values, array $row): array
 	{
-		if (array_key_exists('smtppass', $values) && $values['smtppass'] === null) {
-			unset($values['smtppass']);
-		} elseif (array_key_exists('smtppass', $values)) {
-			// Records which server and account the sending password was entered for (reuse for the inbox).
-			$values['smtpbinding'] = (string)$values['smtppass'] !== '' ? DEEC_Mail_Credentials::smtpBinding('client', (int)$row['clientid'], array_merge($row, $values)) : null;
-		}
+		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'client', $row, $values);
+	}
 
-		return $values;
+	protected function isPublicUrlError(string $message): bool
+	{
+		return str_starts_with($message, 'MESSAGES_SMTP_') || parent::isPublicUrlError($message);
 	}
 }

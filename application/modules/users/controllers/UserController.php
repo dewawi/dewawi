@@ -56,13 +56,14 @@ class Users_UserController extends Zend_Controller_Action
 					unset($data['password']);
 				}
 
+				// Pages rendered before encrypted storage showed this placeholder; it is never stored as a password.
 				if (isset($data['smtppass']) && $data['smtppass'] === 'xxxxxxxxxx') {
 					unset($data['smtppass']);
 				}
 
 				$allowedFields = array_flip([
 					'name', 'email', 'emailsender', 'smtphost',
-					'smtpauth', 'smtpsecure', 'smtpuser', 'smtppass',
+					'smtpauth', 'smtpsecure', 'smtpuser', 'smtppass', 'smtppassremove',
 				]);
 
 				if (array_diff_key($data, $allowedFields)) {
@@ -88,9 +89,13 @@ class Users_UserController extends Zend_Controller_Action
 						}
 						$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
 						if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
-						// Records which server and account the sending password was entered for (reuse for the inbox).
-						if (array_key_exists('smtppass', $values)) $values['smtpbinding'] = (string)$values['smtppass'] !== '' ? DEEC_Mail_Credentials::smtpBinding('user', (int)$id, array_merge($user, $values)) : null;
-						$userDb->updateUser($id, $values);
+						try {
+							$values = DEEC_Mail_Smtp::values($userDb->getAdapter(), 'user', $user, $values);
+						} catch (DomainException $exception) {
+							echo Zend_Json::encode(['saved' => false, 'message' => $exception->getMessage()]);
+							return;
+						}
+						if ($values) $userDb->updateUser($id, $values);
 					}
 					echo Zend_Json::encode(['saved' => true]);
 				} else {
@@ -105,9 +110,9 @@ class Users_UserController extends Zend_Controller_Action
 				$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
 				if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 				if($id > 0) {
-					$form->setValues($user);
+					$form->setValues(array_diff_key($user, array_flip(DEEC_Mail_Smtp::SECRETS)));
 					$form->setValue('password', 'xxxxxxxxxx');
-					$form->setValue('smtppass', 'xxxxxxxxxx');
+					DEEC_Mail_Smtp::prepareForm($form, DEEC_Mail_Smtp::state('user', $user));
 
 					$this->view->form = $form;
 					$this->view->activeTab = $activeTab;
@@ -246,7 +251,7 @@ class Users_UserController extends Zend_Controller_Action
 
 							if($login) {
 								$storage = $auth->getStorage();
-								$storage->write($user);
+								$storage->write((object)array_diff_key($user->toArray(), array_flip(DEEC_Mail_Smtp::SECRETS)));
 
 								DEEC_Session::login(
 									(bool)$stayLoggedIn

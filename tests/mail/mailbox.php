@@ -19,11 +19,11 @@ $clean = static fn($value) => !str_contains(json_encode($value), $marker) && !ar
 $db->insert('user', ['id' => 8, 'name' => 'Outsider', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
 $db->insert('user', ['id' => 7, 'name' => 'Setup user', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0, 'email' => 'setup@mail.test']);
 foreach ([2, 7] as $user) $db->insert('permission', ['userid' => $user, 'clientid' => 1, 'mail' => json_encode(['mailbox' => ['view', 'add', 'edit']])]);
-$db->update('user', ['email' => 'member2@mail.test', 'smtphost' => 'mail.test', 'smtpuser' => 'smtp-owner@mail.test', 'smtppass' => $marker], ['id = ?' => 2]);
-// Saving a sending password records its server and account, as the profile and the tenant settings do.
-$bindUser = static fn(int $id) => $db->update('user', ['smtpbinding' => DEEC_Mail_Credentials::smtpBinding('user', $id, $db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]))], ['id = ?' => $id]);
-$bindClient = static fn(int $client) => $db->update('config', ['smtpbinding' => DEEC_Mail_Credentials::smtpBinding('client', $client, $db->fetchRow('SELECT * FROM config WHERE clientid = ?', [$client]))], ['clientid = ?' => $client]);
-$bindUser(2);
+$db->update('user', ['email' => 'member2@mail.test', 'smtphost' => 'mail.test', 'smtpuser' => 'smtp-owner@mail.test'], ['id = ?' => 2]);
+// Saving a sending password encrypts it for its owner, server and account, as the profile and the tenant settings do.
+$sealUser = static fn(int $id) => $db->update('user', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'user', $db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]), $marker)], ['id = ?' => $id]);
+$sealClient = static fn(int $client) => $db->update('config', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'client', $db->fetchRow('SELECT * FROM config WHERE clientid = ?', [$client]), $marker)], ['clientid = ?' => $client]);
+$sealUser(2);
 $db->update('mailbox', ['syncenabled' => 0], ['id > ?' => 0]);
 
 // --- Rights: setup needs the explicit permission; administration alone grants no reading ---
@@ -62,23 +62,24 @@ check(fails(fn() => $owner->save(null, 'personal', ['reuse' => '1', 'imapuser' =
 check(fails(fn() => $owner->save(null, 'personal', ['reuse' => '1', 'imaphost' => 'localhost'] + $input, '127.0.0.1')) === 'MAIL_SETUP_PASSWORD_REQUIRED', 'Reuse decided by host name, not by a shared address');
 check(array_sum($state()['marker']) === 0 && $state()['log'] === [] && !$db->fetchOne('SELECT COUNT(*) FROM mailbox WHERE address = ?', ['smtp-owner@mail.test']), 'Refused reuse contacted no server: ' . json_encode($state()['log']));
 // Review finding A: a sending host changed without entering the password again never makes a server trusted, even when it
-// equals the IMAP host. The same holds for a changed transport and for an account name that differs only in case.
+// equals the IMAP host. The same holds for an account name that differs only in case (users always send over 465/TLS,
+// so their unused transport field does not count; the tenant port and transport are checked below).
 $attackerInput = ['reuse' => '1', 'imaphost' => 'attacker.test', 'imapport' => $ports['attacker']] + $input;
-foreach (['host' => ['smtphost' => 'attacker.test'], 'transport' => ['smtpsecure' => 'ssl'], 'account case' => ['smtpuser' => 'SMTP-Owner@mail.test']] as $label => $change) {
+foreach (['host' => ['smtphost' => 'attacker.test'], 'account case' => ['smtpuser' => 'SMTP-Owner@mail.test']] as $label => $change) {
 	$before = $db->fetchRow('SELECT smtphost, smtpsecure, smtpuser FROM user WHERE id = 2');
 	$db->update('user', $change, ['id = ?' => 2]);
 	imapControl(['op' => 'reset']);
 	$target = $label === 'host' ? $attackerInput : ['reuse' => '1'] + $input;
-	check(fails(fn() => $owner->save(null, 'personal', $target + ['credentialsource' => 'user_smtp', 'smtpbinding' => 'forged'], '127.0.0.1')) === 'MAIL_SETUP_PASSWORD_REQUIRED'
+	check(fails(fn() => $owner->save(null, 'personal', $target + ['credentialsource' => 'user_smtp', 'smtpcredential' => 'forged'], '127.0.0.1')) === 'MAIL_SETUP_PASSWORD_REQUIRED'
 		&& array_sum($state()['marker']) === 0 && $state()['log'] === [] && !$owner->defaults('personal')['reuse'], 'Unbound sending password after a changed ' . $label . ' is not reused and contacts no server');
 	$db->update('user', $before, ['id = ?' => 2]);
 }
 check(fails(fn() => $owner->save(null, 'personal', ['reuse' => '1', 'imapuser' => 'SMTP-OWNER@mail.test'] + $input, '127.0.0.1')) === 'MAIL_SETUP_PASSWORD_REQUIRED' && $state()['log'] === [], 'Account names are compared exactly');
-$db->update('user', ['smtpbinding' => null], ['id = ?' => 2]);
-check(!$owner->defaults('personal')['reuse'] && Mail_Service_Account::smtp($db, ['type' => 'personal', 'owneruserid' => 2, 'clientid' => 1], 'user_smtp') === null, 'A sending password saved before the binding existed is not offered');
-$db->update('user', ['smtpbinding' => DEEC_Mail_Credentials::smtpBinding('user', 7, $db->fetchRow('SELECT * FROM user WHERE id = 2'))], ['id = ?' => 2]);
-check(!$owner->defaults('personal')['reuse'], 'A binding copied from another user does not count');
-$bindUser(2);
+$db->update('user', ['smtpcredential' => null, 'smtppass' => $marker, 'smtpbinding' => DEEC_Mail_Credentials::smtpBinding('user', 2, ['smtpport' => 0] + $db->fetchRow('SELECT * FROM user WHERE id = 2'))], ['id = ?' => 2]);
+check(!$owner->defaults('personal')['reuse'] && Mail_Service_Account::smtp($db, ['type' => 'personal', 'owneruserid' => 2, 'clientid' => 1], 'user_smtp') === null, 'A plaintext sending password is never offered, even with a valid unencrypted binding');
+$db->update('user', ['smtppass' => null, 'smtpbinding' => null, 'smtpcredential' => DEEC_Mail_Smtp::seal($db, 'user', ['id' => 7] + $db->fetchRow('SELECT * FROM user WHERE id = 2'), $marker)], ['id = ?' => 2]);
+check(!$owner->defaults('personal')['reuse'], 'A ciphertext copied from another user does not count');
+$sealUser(2);
 $created = $owner->save(null, 'personal', ['reuse' => '1', 'credentialsource' => 'client_smtp', 'credential' => 'x'] + $input, '127.0.0.1');
 $personal = $created['id'];
 $row = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$personal]);
@@ -138,8 +139,8 @@ $admin->member($shared, 1, false, false);
 check($last($shared) === 'member_removed' && count($admin->history($shared)) === 5, 'Removal logged and visible to administrators');
 
 // --- Tenant sending password for shared mailboxes, re-authorization after changes ---
-$db->insert('config', ['clientid' => 1, 'smtphost' => 'mail.test', 'smtpuser' => 'smtp-shared@mail.test', 'smtppass' => $marker]);
-$bindClient(1);
+$db->insert('config', ['clientid' => 1, 'smtphost' => 'mail.test', 'smtpport' => 587, 'smtpsecure' => 'tls', 'smtpuser' => 'smtp-shared@mail.test']);
+$sealClient(1);
 imapControl(['op' => 'reset']);
 $sharedInput = ['name' => 'Team', 'address' => 'shared@mail.test', 'imaphost' => 'mail.test', 'imapport' => $ports['main'], 'imapsecurity' => 'tls', 'imapuser' => 'smtp-shared@mail.test', 'reuse' => '1'];
 $admin->save($shared, 'shared', $sharedInput, '127.0.0.1');
@@ -151,22 +152,27 @@ check(fails(fn() => $service(1)->confirm($shared)) === 'MAIL_DENIED/403', 'Only 
 $admin = $service(4);
 imapControl(['op' => 'reset']);
 check(fails(fn() => $admin->confirm($shared)) === 'MAIL_SETUP_PASSWORD_REQUIRED' && $state()['log'] === [] && $last($shared) !== 'reauthorized', 'Tenant host changed without the password: not confirmed, even for an operator mapping');
-$bindClient(1);
+$sealClient(1);
 $admin->confirm($shared);
 $row = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$shared]);
 check(Mail_Service_Account::password($db, $row) === $marker && $row['syncblocked'] === '0' && $last($shared) === 'reauthorized', 'Confirmed after the password was saved for the operator-mapped host');
 $db->update('config', ['smtpport' => 2525], ['clientid = ?' => 1]);
 check(fails(fn() => Mail_Service_Account::password($db, $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$shared]))) === 'authorization_required', 'Changed sending port without the password stops the automatic reuse');
-$db->update('config', ['smtpport' => null], ['clientid = ?' => 1]);
-// The tenant settings record the binding whenever the password is saved, never for other fields alone.
+$db->update('config', ['smtpport' => 587, 'smtpsecure' => 'ssl'], ['clientid = ?' => 1]);
+check(fails(fn() => Mail_Service_Account::password($db, $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$shared]))) === 'authorization_required', 'Changed sending transport without the password stops the automatic reuse');
+$db->update('config', ['smtpsecure' => 'tls'], ['clientid = ?' => 1]);
+check(Mail_Service_Account::password($db, $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$shared])) === $marker, 'Restored settings make the password usable again');
+// The tenant settings encrypt a new password for the saved settings; other fields alone and an empty field keep it.
 require_once $root . '/application/modules/admin/controllers/ConfigController.php';
 $config = (new ReflectionClass('Admin_ConfigController'))->newInstanceWithoutConstructor();
 $save = new ReflectionMethod($config, 'beforeEditSave');
 $configRow = $db->fetchRow('SELECT * FROM config WHERE clientid = 1');
-$saved = $save->invoke($config, ['smtppass' => 'new-secret', 'smtphost' => 'smtp.provider.test'], ['smtppass' => ''] + $configRow);
-check($saved['smtpbinding'] === DEEC_Mail_Credentials::smtpBinding('client', 1, ['smtphost' => 'smtp.provider.test'] + $configRow), 'Tenant settings bind a saved password to its server');
-check(!array_key_exists('smtpbinding', $save->invoke($config, ['smtphost' => 'attacker.test'], $configRow)) && !array_key_exists('smtpbinding', $save->invoke($config, ['smtppass' => null], $configRow))
-	&& $save->invoke($config, ['smtppass' => ''], $configRow)['smtpbinding'] === null, 'Other fields, an untouched and a cleared password never create a binding');
+$saved = $save->invoke($config, ['smtppass' => 'new-secret', 'smtphost' => 'smtp2.provider.test'], ['smtppass' => ''] + $configRow);
+check(str_starts_with($saved['smtpcredential'], 'v2:') && !str_contains($saved['smtpcredential'], 'new-secret') && $saved['smtppass'] === null && $saved['smtpbinding'] === null && !array_key_exists('smtppassremove', $saved)
+	&& DEEC_Mail_Smtp::password('client', $saved + $configRow) === 'new-secret' && fails(fn() => DEEC_Mail_Smtp::password('client', ['smtpcredential' => $saved['smtpcredential']] + $configRow)) === DEEC_Mail_Smtp::REAUTHORIZE, 'Tenant settings encrypt a saved password for its server only');
+check(!array_key_exists('smtpcredential', $save->invoke($config, ['smtphost' => 'attacker.test'], $configRow)) && !array_key_exists('smtpcredential', $save->invoke($config, ['smtppass' => null], $configRow))
+	&& !array_key_exists('smtpcredential', $save->invoke($config, ['smtppass' => ''], $configRow)) && $save->invoke($config, ['smtppassremove' => true], $configRow) === ['smtpcredential' => null, 'smtppass' => null, 'smtpbinding' => null],
+	'Other fields and an empty field keep the stored password; only the explicit removal clears it');
 $db->update('config', ['smtphost' => 'attacker.test'], ['clientid = ?' => 1]);
 check(fails(fn() => $admin->confirm($shared)) === 'MAIL_SETUP_PASSWORD_REQUIRED', 'Confirmation refused for an untrusted host');
 $db->update('config', ['smtphost' => 'mail.test'], ['clientid = ?' => 1]);

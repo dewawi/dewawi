@@ -1,9 +1,11 @@
-# Inbound email (E1A, E1B)
+# Inbound email (E1A, E1B) and stored SMTP passwords (E1B.2)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
 read-only IMAP retrieval of the INBOX, mailbox setup, per-user read state,
-search and filters (see [IMAP mailboxes](#imap-mailboxes-e1b)). Sending,
+search and filters (see [IMAP mailboxes](#imap-mailboxes-e1b)). E1B.2 encrypts the
+stored SMTP passwords and checks every authenticated send (see
+[SMTP passwords](#smtp-passwords-e1b2)). Sending from the inbox,
 contact/process assignment, threads and AI features are separate later blocks.
 Thunderbird and the existing IMAP/SMTP servers stay unchanged.
 
@@ -20,7 +22,9 @@ Thunderbird and the existing IMAP/SMTP servers stay unchanged.
 | `tools/mail-import.php` | Local operator CLI: `mailbox-add`, `grant`, `revoke`, `list`, `import`. |
 | `library/DEEC/Mail/Imap.php` | Minimal read-only IMAP client (E1B): TLS/STARTTLS, `LOGIN`/`AUTHENTICATE PLAIN`, `EXAMINE`, `UID SEARCH`, `UID FETCH … BODY.PEEK[]`; every command passes an allowlist. |
 | `library/DEEC/Mail/NetworkPolicy.php` | Which servers may be contacted and which may receive a stored sending password (`configs/mail.ini`). |
-| `library/DEEC/Mail/Credentials.php` | Encrypts stored IMAP passwords with the installation key `configs/mail-credentials.key`. |
+| `library/DEEC/Mail/Credentials.php` | Encrypts stored IMAP passwords (format v1) and other secrets such as SMTP passwords (format v2) with the installation key `configs/mail-credentials.key`. |
+| `library/DEEC/Mail/Smtp.php` | Stored SMTP passwords of users, tenants and shops: encryption bound to the sending endpoint, form state, sending settings. |
+| `library/DEEC/Mail/SmtpConversion.php`, `application/cli/smtp-credentials.php` | Operator inventory and conversion of SMTP passwords stored before 1.2.0. |
 | `application/modules/mail/services/{Mailbox,Account,Sync}.php` | Setup and rights, password source and reuse authorization, synchronization. |
 | `application/modules/mail/controllers/MailboxController.php` | Mailbox overview, setup, status, retrieval actions, members, audit trail. |
 | `application/cli/mail-sync.php` | The installation-wide worker (cron, every 5 minutes). |
@@ -182,22 +186,20 @@ app password. POP3, IDLE and folders other than `INBOX` are not supported.
   ciphertext fits `mailbox.credential`; longer input is refused before any server
   contact (`MAIL_SETUP_PASSWORD_TOO_LONG`).
 - The stored SMTP password (user or tenant settings) is reused only while it is
-  provably bound to its server: saving the password in the profile or in the
-  tenant settings records `smtpbinding`, a hash of owner (user or tenant), SMTP
-  host, port, transport and exact account name. Host names alone prove nothing:
-  an SMTP host, port, transport or account changed without entering the password
-  again breaks the binding, and the password is no longer offered, sent or used
-  by the worker. With a valid binding it is reused only for exactly the same host
-  name and account name (compared exactly, never case-folded), or for a server
-  pair listed in `configs/mail.ini` (`[trust] map[]`), and only after the
-  owner/administrator authorized it. Any change of the SMTP host, SMTP user or
-  IMAP endpoint suspends retrieval with „Bitte Zugangsdaten bestätigen“ until it
-  is authorized again; a changed password of the same account stays authorized.
-  Otherwise the form asks: „Für diesen Server bitte das Passwort des Postfachs
-  eingeben.“ Sending passwords stored before migration `1.1.9-1.2.0/003` are
-  unbound until they are saved again; until then the mailbox password is needed.
-- The SMTP passwords themselves remain stored as before (outgoing mail code is
-  unchanged); encrypting them is a separate task.
+  readable for exactly the current SMTP endpoint: it is stored encrypted and bound
+  to owner (user or tenant), SMTP host, port, transport and exact account name
+  (see [SMTP passwords](#smtp-passwords-e1b2)). Host names alone prove nothing: an
+  SMTP host, port, transport or account changed without entering the password
+  again makes it unreadable for the new settings, and it is no longer offered, sent
+  or used by the worker. It is reused only for exactly the same host name and
+  account name (compared exactly, never case-folded), or for a server pair listed
+  in `configs/mail.ini` (`[trust] map[]`), and only after the owner/administrator
+  authorized it. Any change of the SMTP host, SMTP user or IMAP endpoint suspends
+  retrieval with „Bitte Zugangsdaten bestätigen“ until it is authorized again; a
+  changed password of the same account stays authorized. Otherwise the form asks:
+  „Für diesen Server bitte das Passwort des Postfachs eingeben.“ SMTP passwords
+  that are not yet converted, or converted without approval, are not reused until
+  their owner enters them again.
 - The key file is created on the first stored password (mode 0600). It is ignored
   by Git, never part of release packages and denied over HTTP with the rest of
   `configs/`. **Back it up together with the database** and keep it when updating
@@ -213,7 +215,102 @@ app password. POP3, IDLE and folders other than `INBOX` are not supported.
 
   ```sql
   UPDATE mailbox SET credential = NULL, credentialkey = NULL WHERE credential IS NOT NULL;
+  UPDATE user SET smtpcredential = NULL WHERE smtpcredential IS NOT NULL;
+  UPDATE config SET smtpcredential = NULL WHERE smtpcredential IS NOT NULL;
+  UPDATE shop SET smtpcredential = NULL WHERE smtpcredential IS NOT NULL;
   ```
+
+  Afterwards every affected user and administrator enters the SMTP password again;
+  shop passwords are stored again with `smtp-credentials.php --mode=store`.
+
+### SMTP passwords (E1B.2)
+
+SMTP passwords are stored in three places: the personal settings of a user
+(`user`), the tenant settings (`config`, the first row of a tenant) and shops
+(`shop`, without a field in the interface). From 1.2.0 they are stored only
+encrypted in `smtpcredential` (migration `1.1.9-1.2.0/004`); `smtppass` is no
+longer written or read for sending.
+
+- **Encryption.** XChaCha20-Poly1305 (libsodium) with a random nonce, format
+  `v2:`; the key for SMTP is derived from the installation key for this purpose
+  only (`sodium_crypto_kdf`, purpose `smtp`), so an IMAP or later OAuth2/AI secret
+  can never be read as an SMTP password and vice versa. The ciphertext is bound
+  to source (user, tenant, shop), tenant, owner and the endpoint the sending code
+  really uses: canonical host, port, transport and exact account name. Users and
+  shops always send over port 465 with TLS; for the tenant the configured port and
+  transport count, and a login without TLS is never used (an empty transport with
+  login means STARTTLS is required). A copied ciphertext, a changed server, port,
+  transport or account, another owner or another tenant make it unreadable: the
+  password must then be entered again. Wrong keys and manipulated values are
+  indistinguishable and treated the same way. IMAP passwords (format v1) remain
+  readable unchanged.
+- **Forms.** The password field is always empty; below it the state is shown:
+  „Ein Passwort ist verschlüsselt gespeichert. Leer lassen, um es beizubehalten.“,
+  „Bitte Passwort erneut eingeben …“ when it does not apply to the current server
+  settings, or a hint to inform the operator when the key is unusable. An empty
+  field keeps the stored password; „Gespeichertes Passwort entfernen“ (only shown
+  when one is stored) removes it. A new password is encrypted for the server
+  settings saved at the same time; passwords up to 725 bytes (multibyte allowed)
+  are accepted. Passwords, ciphertexts and the binding are never part of the
+  session, page, JSON responses, exports or logs.
+- **Sending.** Every send (quotes and other documents, contact emails, campaigns,
+  calendar, shop notifications) reads the password only for the current endpoint
+  and stops with a plain message otherwise („Für den E-Mail-Versand ist kein
+  SMTP-Passwort gespeichert …“, „Bitte das SMTP-Passwort in den E-Mail-Einstellungen
+  erneut eingeben …“). A login is only attempted over TLS with certificate and
+  host-name verification (TLS 1.2 or newer, no downgrade to an unencrypted
+  connection) to a server the network policy allows: public addresses and the SMTP
+  ports 465, 587 and 25 by default; internal relays and other ports only through
+  `configs/mail.ini` (`allow[]`, `smtpports[]`, `cafile`). The resolved address is
+  pinned for the connection. Sending without login (internal relays) is unchanged.
+  Email suppressions and recipient checks are applied first.
+- **Shops** have no password field; the operator stores a shop password with
+
+  ```sh
+  printf '%s\n' "$PASSWORD" | php application/cli/smtp-credentials.php --mode=store --source=shop --id=3
+  ```
+
+  Shop copies receive no usable password and need their own.
+
+#### Passwords stored before 1.2.0 (conversion)
+
+After migration 004 the old plaintext passwords are no longer used: until they are
+converted, authenticated sending of the affected accounts stops with „Bitte das
+SMTP-Passwort … erneut eingeben“. Web requests, sign-in, sending and the worker
+never convert or read them. The operator converts them once with
+`application/cli/smtp-credentials.php` (uses `configs/database.ini`, refused during
+update maintenance, never prints passwords or ciphertexts; its output names
+servers and accounts and should be treated as confidential):
+
+1. `php application/cli/smtp-credentials.php --mode=inventory [--resolve]` lists
+   every stored password with source, id, tenant, server, port, transport, account,
+   a 16-character `fingerprint` (owner and endpoint, never the password), the
+   policy result (`--resolve` also resolves names) and its state:
+   `bound` (plaintext with a valid binding of migration 003), `review` (plaintext
+   that needs approval), `incomplete` (plaintext without a complete login),
+   `inconsistent` (plaintext and ciphertext), `pending` (encrypted for its owner,
+   awaiting approval), `ready`, `reauthorize`, `unavailable`. `unused_plaintext`
+   counts plaintext in the unused `portal` table (reported only, never changed).
+2. Review the entries: only approve an endpoint that really belongs to the owner
+   (for example the tenant's provider), never in bulk. Write the approved
+   fingerprints into a file, one per line (`#` comments allowed).
+3. `php application/cli/smtp-credentials.php --mode=convert --execute=<inventory_sha256> --approve-file=approved.txt`
+   converts exactly the listed inventory (a changed inventory is refused with
+   `inventory_changed`): `bound` and approved entries are encrypted for their
+   endpoint and keep working; all others are encrypted for their owner only and
+   need re-entry (or a later approval, which `convert` accepts for `pending`
+   entries). Plaintext is removed only after the ciphertext was verified, row by
+   row with a compare-and-swap; a row changed in the meantime is reported as
+   `conflict` and left unchanged. For `inconsistent` rows the plaintext is removed
+   only if the ciphertext contains the same password. The run is restart-safe: a
+   repeat converts what is left and changes nothing else. A database lock prevents
+   parallel runs. The result lists `plaintext_remaining`.
+
+Migration 003 is not released, so after an upgrade from 1.1.9 practically every
+existing password is in `review`: without approval its owner must enter it again.
+Fingerprints depend only on owner and endpoint, not on the key or the password, so
+the approval file can be prepared beforehand on an isolated restored copy and the
+conversion run immediately after the upgrade.
 
 ### Network policy (`configs/mail.ini`)
 
@@ -304,17 +401,36 @@ retrieval runs.
   section 5.20). A database restored without its matching key behaves like a lost
   key (see [Passwords](#passwords)). Keep the mail worker disabled in isolated
   restore tests, so a restored copy never contacts real mail servers.
-- Upgrade from 1.1.9: apply the pending migrations `1.1.9-1.2.0/001` to `003` through the
-  normal M1/M2G process, add the worker cron entry once, optionally create
-  `configs/mail.ini`, and grant *E-Mail → Postfächer* to users who may set up
-  personal mailboxes. Existing mailboxes become shared mailboxes without IMAP.
+- The key also decrypts the SMTP passwords. Backups made before the conversion
+  (and database dumps of 1.1.9 or older) contain SMTP passwords in plaintext;
+  protect and keep them as before and delete them only according to your
+  retention rules. A restored old backup has to be converted again.
+- Upgrade from 1.1.9 (keeps sending interruptions short):
+  1. Optionally prepare the approval file on an isolated restored copy (see
+     [conversion](#passwords-stored-before-120-conversion)).
+  2. Back up the database, `files/mail/` and `configs/` (including
+     `configs/mail-credentials.key` if it exists).
+  3. Activate update maintenance.
+  4. Deploy the code and apply the pending migrations `1.1.9-1.2.0/001` to `004`
+     through the normal M1/M2G process.
+  5. End maintenance.
+  6. Immediately run `smtp-credentials.php --mode=inventory`, compare with the
+     prepared review and run `--mode=convert` with the approval file; this creates
+     the key if no IMAP password exists yet. Then back up the key.
+  7. Tell users whose password was not approved to enter it again in their
+     profile, administrators likewise in the tenant settings; store shop passwords
+     with `--mode=store`. Add the worker cron entry once, optionally create
+     `configs/mail.ini` (internal SMTP relays with login need `allow[]`/`smtpports[]`),
+     and grant *E-Mail → Postfächer* to users who may set up personal mailboxes.
+     Existing mailboxes become shared mailboxes without IMAP.
 
 ### Limits
 
 Only the INBOX; no OAuth2, POP3, IDLE, sending, server changes, contact
 assignment, threads or inline `cid:` images; attachments that cannot be extracted
 byte-exactly stay unavailable for download (E1A); messages are never physically
-deleted. Moving an existing mailbox with retrieved messages to another provider
+deleted. SMTP sign-in only with a password (no OAuth2); the unused `portal.smtppass`
+column is reported but not changed. Moving an existing mailbox with retrieved messages to another provider
 or account under the same address is not supported (the address is unique per
 tenant); the old messages stay in the existing mailbox.
 
@@ -331,6 +447,10 @@ tenant); the old messages stay in the existing mailbox.
   search/filters/read state with 20,000 messages, HTTP/CSRF/IDOR negatives,
   German/English views and responsive layout. `DEWAWI_MAIL_SCREENSHOTS=/dir`
   exports screenshots.
+  `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
+  conflicts and the operator tool; `python3 tests/security/mail-transport.py` sends
+  through loopback SMTP servers (TLS, wrong-name/expired certificates, STARTTLS
+  refusal, policy).
 - `python3 tests/install/migrations.py` – real catalog upgrade equals the fresh
   schema; preexisting unrecorded objects block before DDL.
 

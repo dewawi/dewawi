@@ -60,7 +60,6 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 				'emailsignature' => $account['emailsignature'],
 				'smtphost' => $account['smtphost'],
 				'smtpuser' => $account['smtpuser'],
-				'smtppass' => $account['smtppass'],
 				'admin' => $account['admin'],
 				'clientid' => $account['clientid'],
 				'activated' => $account['activated'],
@@ -80,7 +79,7 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 			$user['clientid'] = $clientId;
 			Zend_Registry::set('User', $user);
 
-			$currentIdentity = (object)$account;
+			$currentIdentity = (object)array_diff_key($account, array_flip(DEEC_Mail_Smtp::SECRETS));
 			$currentIdentity->clientid = $clientId;
 			if(isset($identity->language)) $currentIdentity->language = $identity->language;
 			$auth->getStorage()->write($currentIdentity);

@@ -206,7 +206,7 @@ make an old approval valid. Do not switch to B to clear interrupted A state.
    truth of the independent report. A checkbox is never considered evidence.
    The accompanying file backup must include `files/mail/` and the private key
    `configs/mail-credentials.key` (with the optional `configs/mail.ini`); restoring
-   the database without that key means mailbox passwords must be entered again.
+   the database without that key means mailbox and SMTP passwords must be entered again.
 3. Inventory/stop all writers outside the instrumented installation, including
    external jobs and privileged clients. Record an independently checked report,
    hash, confirmer and time. Keep deployment/code/catalog frozen during the run.

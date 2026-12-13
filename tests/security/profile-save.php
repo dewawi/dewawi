@@ -19,6 +19,13 @@ require_once $root . '/application/modules/users/forms/User.php';
 require_once $root . '/application/modules/users/forms/Password.php';
 require_once $root . '/application/controllers/helpers/Options.php';
 
+// Disposable key directory; the adapter is never connected because the key already exists.
+$work = sys_get_temp_dir() . '/dewawi-profile-save-' . bin2hex(random_bytes(6));
+mkdir($work . '/configs', 0700, true);
+define('BASE_PATH', $work);
+file_put_contents($work . '/configs/mail-credentials.key', 'DEWAWI-MAIL-KEY-1 ' . base64_encode(random_bytes(32)) . "\n");
+register_shutdown_function(static function () use ($work): void { @unlink($work . '/configs/mail-credentials.key'); @rmdir($work . '/configs'); @rmdir($work); });
+
 function check(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
 }
@@ -29,8 +36,9 @@ class Users_Model_DbTable_User {
     public static string $password;
     public function getUser($id) {
         check((int)$id === 42, 'Controller read another user');
-        return ['id'=>42, 'locked'=>0, 'lockedtime'=>null, 'password'=>self::$password];
+        return ['id'=>42, 'clientid'=>7, 'locked'=>0, 'lockedtime'=>null, 'password'=>self::$password, 'smtphost'=>'smtp.example.invalid', 'smtpuser'=>'profile', 'smtppass'=>null, 'smtpcredential'=>null];
     }
+    public function getAdapter() { return Zend_Db::factory('Pdo_Mysql', ['host'=>'127.0.0.1', 'username'=>'unused', 'password'=>'', 'dbname'=>'unused']); }
     public function updateUser($id, $data, $modifiedby = null) {
         self::$writes[] = ['id'=>$id, 'data'=>$data];
     }
@@ -112,9 +120,15 @@ foreach ([0, 1] as $admin) {
     ] as $field => $value) {
         [$status, $body] = saveProfile([$field=>$value]);
         check($status === 200 && $body['saved'] === true, 'Allowed field rejected: ' . $field);
-        // The sending password is stored with the server and account it was entered for.
-        $data = $field === 'smtppass' ? [$field=>$value, 'smtpbinding'=>DEEC_Mail_Credentials::smtpBinding('user', 42, ['id'=>42, 'locked'=>0, 'lockedtime'=>null, 'password'=>Users_Model_DbTable_User::$password, $field=>$value])] : [$field=>$value];
-        check(Users_Model_DbTable_User::$writes === [['id'=>42, 'data'=>$data]], 'Unexpected profile write: ' . $field);
+        if ($field === 'smtppass') {
+            // The sending password is stored only encrypted, for the server and account it was entered for.
+            $data = Users_Model_DbTable_User::$writes[0]['data'] ?? [];
+            check(count(Users_Model_DbTable_User::$writes) === 1 && array_keys($data) === ['smtpcredential', 'smtppass', 'smtpbinding'] && $data['smtppass'] === null && $data['smtpbinding'] === null
+                && str_starts_with($data['smtpcredential'], 'v2:') && !str_contains($data['smtpcredential'], $value)
+                && DEEC_Mail_Smtp::password('user', $data + (new Users_Model_DbTable_User())->getUser(42)) === $value, 'Unexpected profile password write');
+        } else {
+            check(Users_Model_DbTable_User::$writes === [['id'=>42, 'data'=>[$field=>$value]]], 'Unexpected profile write: ' . $field);
+        }
         check(ProfileTestAccess::$locks === [[42, 42]], 'Profile lock targets another user');
         $checks++;
     }
@@ -129,6 +143,21 @@ foreach ([0, 1] as $admin) {
         check(Users_Model_DbTable_User::$writes === [], 'Password placeholder was stored');
         $checks++;
     }
+    // An empty field keeps the stored password; only the explicit removal clears it.
+    foreach ([['smtppass'=>''], ['smtppassremove'=>'0'], ['smtppassremove'=>'']] as $post) {
+        [$status, $body] = saveProfile($post);
+        check($status === 200 && $body['saved'] === true && Users_Model_DbTable_User::$writes === [], 'Empty password field or unchecked removal changed the stored password');
+        $checks++;
+    }
+    [$status, $body] = saveProfile(['smtppassremove'=>'1']);
+    check($body['saved'] === true && Users_Model_DbTable_User::$writes === [['id'=>42, 'data'=>['smtpcredential'=>null, 'smtppass'=>null, 'smtpbinding'=>null]]], 'Explicit removal did not clear the stored password');
+    // Long and multibyte passwords up to the storage limit; longer ones are refused without a write.
+    $long = str_repeat('ü', 362) . 'x';
+    [$status, $body] = saveProfile(['smtppass'=>$long]);
+    check($body['saved'] === true && DEEC_Mail_Smtp::password('user', Users_Model_DbTable_User::$writes[0]['data'] + (new Users_Model_DbTable_User())->getUser(42)) === $long, 'Longest multibyte password not stored');
+    [$status, $body] = saveProfile(['smtppass'=>$long . 'y']);
+    check($body === ['saved'=>false, 'message'=>'MESSAGES_SMTP_PASSWORD_TOO_LONG'] && Users_Model_DbTable_User::$writes === [], 'Overlong password stored or not explained');
+    $checks += 3;
     [$status, $body] = saveProfile(['name'=>'Updated', 'email'=>'profile@example.invalid']);
     check($status === 200 && $body['saved'] === true, 'Multiple allowed fields rejected');
     check(Users_Model_DbTable_User::$writes === [['id'=>42, 'data'=>['name'=>'Updated', 'email'=>'profile@example.invalid']]], 'Multiple fields saved incorrectly');

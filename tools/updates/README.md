@@ -203,7 +203,8 @@ files. See [product selection recovery](../../docs/product-selection.md#backup-a
 Inbound email backup/restore must include the `mail*` tables, the private originals in
 `files/mail/` and the installation key `configs/mail-credentials.key` (plus the optional
 `configs/mail.ini`). The key is not in the database, Git or release packages; without it,
-stored IMAP passwords must be entered again. See
+stored IMAP and SMTP passwords must be entered again. Backups taken before the SMTP
+password conversion contain those passwords in plaintext. See
 [inbound email backup](../../docs/mail-inbox.md#backup-restore-and-upgrade).
 
 

@@ -38,6 +38,13 @@ class ProfileTestFlashMessenger extends Zend_Controller_Action_Helper_Abstract
     public function clearCurrentMessages() { return $this; }
 }
 
+// Disposable key directory for encrypted sending passwords.
+$work = sys_get_temp_dir() . '/dewawi-user-profile-' . bin2hex(random_bytes(6));
+mkdir($work . '/configs', 0700, true);
+define('BASE_PATH', $work);
+file_put_contents($work . '/configs/mail-credentials.key', 'DEWAWI-MAIL-KEY-1 ' . base64_encode(random_bytes(32)) . "\n");
+register_shutdown_function(static function () use ($work): void { @unlink($work . '/configs/mail-credentials.key'); @rmdir($work . '/configs'); @rmdir($work); });
+
 function check(bool $condition, string $message): void
 {
     if (!$condition) throw new RuntimeException($message);
@@ -55,7 +62,7 @@ $user = [
     'username' => 'profile-test', 'name' => 'Original', 'email' => 'original@example.test',
     'password' => password_hash('Current-password-1', PASSWORD_DEFAULT),
     'emailsender' => '', 'smtphost' => '', 'smtpauth' => '', 'smtpsecure' => '',
-    'smtpuser' => '', 'smtppass' => 'Stored SMTP password', 'locked' => 0, 'lockedtime' => null,
+    'smtpuser' => '', 'smtppass' => 'Stored SMTP password', 'smtpcredential' => null, 'locked' => 0, 'lockedtime' => null,
 ];
 
 function profileRequest(array $post, array $user, string $action = 'edit', bool $ajax = true): array
@@ -138,9 +145,12 @@ $profile = ['name' => 'Updated', 'email' => 'updated@example.test'] + $smtp;
 $cases[] = ['full profile', $profile, $profile, true];
 $cases[] = ['full profile with foreign ID', ['id' => 99] + $profile, [], false];
 
-// Saving the sending password records the server and account it was entered for; other fields never do.
+// A sending password is stored only encrypted for the server and account saved with it, replacing any plaintext;
+// without a server and account it is refused instead of being stored.
 foreach ($cases as &$case) {
-    if (isset($case[2]['smtppass'])) $case[2]['smtpbinding'] = DEEC_Mail_Credentials::smtpBinding('user', 42, array_merge($user, $case[2]));
+    if (!isset($case[2]['smtppass'])) continue;
+    if (!isset($case[1]['smtphost'])) { $case[2] = []; $case[3] = false; continue; }
+    $case[2] = array_diff_key($case[2], ['smtppass' => 1]) + ['smtpcredential' => '*', 'smtppass' => null, 'smtpbinding' => null];
 }
 unset($case);
 
@@ -148,6 +158,10 @@ $checks = 0;
 foreach ($cases as [$label, $post, $expected, $saved]) {
     [$result, $updates] = profileRequest($post, $user);
     check(($result['saved'] ?? null) === $saved, $label . ': unexpected response');
+    if (($expected['smtpcredential'] ?? null) === '*') {
+        check(count($updates) === 1 && DEEC_Mail_Smtp::password('user', $updates[0] + $user) === $post['smtppass'] && !str_contains(json_encode($updates), $post['smtppass']), $label . ': password not stored encrypted');
+        $expected['smtpcredential'] = $updates[0]['smtpcredential'];
+    }
     check($updates === ($expected ? [$expected] : []), $label . ': unexpected profile fields were written');
     $checks++;
 }

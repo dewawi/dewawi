@@ -35,7 +35,7 @@
     'UPDATES_DB_BACKUP_SCOPE' => 'Was gehört in die Sicherung?',
     'UPDATES_DB_BACKUP_DATABASE' => 'Vollständige Datenbank einschließlich Migrationshistorie (dewawi_schema_migration) und Updateverwaltung (dewawi_system_update).',
     'UPDATES_DB_BACKUP_CONFIG' => 'Konfigurationsdateien unter configs/, insbesondere database.ini und mail.ini.',
-    'UPDATES_DB_BACKUP_MAIL_KEY' => 'Schlüsseldatei configs/mail-credentials.key – ohne sie sind gespeicherte Postfach-Passwörter nicht wiederherstellbar.',
+    'UPDATES_DB_BACKUP_MAIL_KEY' => 'Schlüsseldatei configs/mail-credentials.key – ohne sie sind gespeicherte Postfach- und SMTP-Passwörter nicht wiederherstellbar.',
     'UPDATES_DB_BACKUP_FILES' => 'Dateiablage unter files/ (einschließlich files/mail, Dokumente und Anhänge) sowie media/.',
     'UPDATES_DB_BACKUP_RESTORE' => 'Datenbank und Dateien nur gemeinsam vom selben Zeitpunkt wiederherstellen; die Migrationshistorie nie manuell ändern.',
     'UPDATES_DB_ERROR_BUSY' => 'Das System ist gerade beschäftigt: Laufende Anfragen, Cronjobs oder ein Mailabruf halten die Updatesperre. Es wurde nichts geändert. In einigen Minuten erneut versuchen.',

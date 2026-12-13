@@ -105,7 +105,16 @@ class Users_Form_User extends DEEC_Form
 			'label' => 'USERS_SMTP_PASSWORD',
 			'attribs' => [
 				'size' => 50,
+				'maxlength' => DEEC_Mail_Credentials::MAX_PASSWORD,
+				'autocomplete' => 'new-password',
 			],
+		]);
+
+		$this->addElement([
+			'name' => 'smtppassremove',
+			'type' => 'checkbox',
+			'label' => 'USERS_SMTP_PASSWORD_REMOVE',
+			'format' => ['type' => 'bool'],
 		]);
 
 		$this->addElement([

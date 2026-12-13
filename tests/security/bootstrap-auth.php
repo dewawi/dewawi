@@ -50,6 +50,7 @@ $account = [
     'username' => 'current-user', 'name' => 'Current name', 'email' => 'current@example.test',
     'emailsender' => 'Current sender', 'emailsignature' => 'Current signature',
     'smtphost' => 'smtp.example.test', 'smtpuser' => 'current-mailer', 'smtppass' => 'fixture-secret',
+    'smtpcredential' => 'v2:fixture-ciphertext', 'smtpbinding' => str_repeat('a', 64),
 ];
 $clients = [
     ['id' => 1, 'parentid' => 0, 'company' => 'Parent', 'deleted' => 0],
@@ -93,9 +94,14 @@ foreach ([1, 2, 4] as $selected) {
     check($auth->hasIdentity(), 'Authorized client lost authentication');
     $user = Zend_Registry::get('User');
     check($user['clientid'] === $selected && Zend_Registry::get('Client')['id'] === $selected, 'Selected client was reset or not loaded');
-    foreach (['admin', 'username', 'name', 'email', 'emailsender', 'emailsignature', 'smtphost', 'smtpuser', 'smtppass'] as $field) {
+    foreach (['admin', 'username', 'name', 'email', 'emailsender', 'emailsignature', 'smtphost', 'smtpuser'] as $field) {
         check($user[$field] === $account[$field] && $auth->getIdentity()->$field === $account[$field], 'Stale identity field retained: ' . $field);
     }
+    // Stored SMTP passwords and their ciphertext never enter the session or the registry.
+    foreach (['smtppass', 'smtpcredential', 'smtpbinding'] as $field) {
+        check(!array_key_exists($field, $user) && !property_exists($auth->getIdentity(), $field), 'SMTP secret kept in the session or registry: ' . $field);
+    }
+    check(!str_contains(serialize($_SESSION), 'fixture-secret') && !str_contains(serialize($_SESSION), 'fixture-ciphertext'), 'SMTP secret serialized into the session');
     check($auth->getIdentity()->language === 'de_DE', 'Session language was lost');
     check($adapter->users[0]['clientid'] === 2, 'Switching modified the account assignment');
     check($bootstrap->hasResource('db') && $bootstrap->hasResource('modules'), 'Authentication dependencies were not bootstrapped');

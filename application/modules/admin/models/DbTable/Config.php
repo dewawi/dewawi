@@ -10,6 +10,9 @@ class Admin_Model_DbTable_Config extends DEEC_Model_DbTable_Entity
 		$data = parent::getById($id);
 
 		if ($data) {
+			// Only the state of the stored sending password leaves the model, never the password or its ciphertext.
+			$data['smtpstate'] = DEEC_Mail_Smtp::state('client', $data);
+			$data = array_diff_key($data, array_flip(DEEC_Mail_Smtp::SECRETS));
 			$data['smtppass'] = '';
 		}
 

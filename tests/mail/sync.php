@@ -214,9 +214,9 @@ $other->fetchOne('SELECT RELEASE_LOCK(?)', ['dewawi-mail-sync-1-' . $shared]);
 // --- Reuse of a stored sending password ---
 $marker = $fixture['marker'];
 $markerSum = static fn(string $listener) => $protocol()['marker'][$listener];
-$db->update('user', ['smtphost' => 'mail.test', 'smtpuser' => 'smtp-owner@mail.test', 'smtppass' => $marker], ['id = ?' => 2]);
-// As when the password is saved in the profile: the binding records the server and account it was entered for.
-$bindUser = static fn() => $db->update('user', ['smtpbinding' => DEEC_Mail_Credentials::smtpBinding('user', 2, $db->fetchRow('SELECT * FROM user WHERE id = 2'))], ['id = ?' => 2]);
+$db->update('user', ['smtphost' => 'mail.test', 'smtpuser' => 'smtp-owner@mail.test'], ['id = ?' => 2]);
+// As when the password is saved in the profile: encrypted for the server and account it was entered for.
+$bindUser = static fn(string $password = '') => $db->update('user', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'user', $db->fetchRow('SELECT * FROM user WHERE id = 2'), $password === '' ? $marker : $password)], ['id = ?' => 2]);
 $bindUser();
 $personal = $mailbox(['name' => 'Personal', 'type' => 'personal', 'owneruserid' => 2, 'imapuser' => 'smtp-owner@mail.test', 'credentialsource' => 'user_smtp']);
 $authorize = static function (int $id) use ($db, $row): void {
@@ -228,9 +228,9 @@ check($sync($personal)['status'] === 'authorization_required' && $markerSum('mai
 $authorize($personal);
 $add('owner', imapMessage('Personal 1'), 100);
 check($sync($personal)['status'] === 'ok' && $markerSum('main') === 1 && count($messages($personal)) === 1, 'Authorized reuse on the same host');
-$db->update('user', ['smtppass' => 'changed-' . $marker], ['id = ?' => 2]);
+$bindUser('changed-' . $marker);
 check(Mail_Service_Account::password($db, $row($personal)) === 'changed-' . $marker, 'Changed password of the same account is used without re-authorization');
-$db->update('user', ['smtppass' => $marker], ['id = ?' => 2]);
+$bindUser();
 // Forged or changed targets: the attacker listener has a valid certificate and must never receive the marker.
 $attempts = [
 	'changed SMTP host' => ['user', ['smtphost' => 'attacker.test']],

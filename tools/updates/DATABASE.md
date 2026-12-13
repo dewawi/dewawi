@@ -269,7 +269,7 @@ Before approving, the operator should hold a consistent backup of:
 
 - the complete database, including `dewawi_schema_migration` and `dewawi_system_update`;
 - configuration under `configs/` (at least `database.ini`, `mail.ini`);
-- `configs/mail-credentials.key` — without it stored mailbox passwords cannot be decrypted;
+- `configs/mail-credentials.key` — without it stored mailbox and SMTP passwords cannot be decrypted;
 - file storage under `files/` (including `files/mail`, documents and attachments) and `media/`.
 
 Restore database and files from the same point in time and never edit the

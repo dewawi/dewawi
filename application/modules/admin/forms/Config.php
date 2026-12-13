@@ -110,12 +110,20 @@ class Admin_Form_Config extends DEEC_Form
 			'name' => 'smtppass',
 			'type' => 'password',
 			'label' => 'ADMIN_SMTP_PASSWORD',
-			'description' => 'ADMIN_SMTP_PASSWORD_INFO',
 			'tab' => 'smtp',
-			'format' => ['type' => 'string'],
 			'attribs' => [
 				'autocomplete' => 'new-password',
+				'maxlength' => DEEC_Mail_Credentials::MAX_PASSWORD,
 			],
+			'col' => 6,
+		]);
+
+		$this->addElement([
+			'name' => 'smtppassremove',
+			'type' => 'checkbox',
+			'label' => 'ADMIN_SMTP_PASSWORD_REMOVE',
+			'tab' => 'smtp',
+			'format' => ['type' => 'bool'],
 			'col' => 6,
 		]);
 
