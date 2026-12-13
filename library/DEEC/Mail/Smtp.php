@@ -106,6 +106,15 @@ final class DEEC_Mail_Smtp
 	}
 
 	/**
+	 * Autosave updates after SMTP settings were saved: the password field empties and its description shows the state
+	 * of the stored password for the saved server and account (for example re-entry after a server change).
+	 */
+	public static function saveFields(string $state, string $prefix, callable $translate): array
+	{
+		return ['smtppass' => ['value' => '', 'description' => $translate($prefix . 'SMTP_PASSWORD_' . strtoupper($state))], 'smtppassremove' => ['value' => 0]];
+	}
+
+	/**
 	 * Turns posted password fields into stored values: a new password is encrypted for the endpoint of the saved
 	 * settings, 'smtppassremove' removes the stored one, an empty field keeps it. Plaintext is never stored.
 	 */

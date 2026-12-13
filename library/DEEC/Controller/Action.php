@@ -6,6 +6,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 	protected $_user = null;
 	protected $_flashMessenger = null;
 	protected array $_saveCalculation = [];
+	protected array $_saveFields = [];
 	protected bool $_reloadPositions = false;
 	protected ?DEEC_List $exportList = null;
 
@@ -351,6 +352,12 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 		$this->_saveCalculation = $calculation;
 	}
 
+	// Field updates for the edit form after a save, per field name: 'value' and/or 'description' (see applySaveResponse).
+	protected function setSaveFields(array $fields): void
+	{
+		$this->_saveFields = $fields;
+	}
+
 	protected function reloadPositionsAfterSave(): void
 	{
 		$this->_reloadPositions = true;
@@ -365,6 +372,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			'display' => $display,
 			'calculation' => $this->_saveCalculation,
 			'reloadPositions' => $this->_reloadPositions,
+			'fields' => $this->_saveFields,
 		]);
 	}
 

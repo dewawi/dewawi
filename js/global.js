@@ -1699,10 +1699,29 @@ function applyPosition(parent, type, itemIds, setid) {
 
 function applySaveResponse(response, parent, type, scrollTo) {
 	applyCalculation(response.calculation);
+	applySaveFields(response.fields);
 
 	if (response.reloadPositions || positionArea(parent, type).data('dw-positions-refresh-needed')) {
 		getPositions(parent, type, scrollTo);
 	}
+}
+
+// Server-side field updates after a save, e.g. an emptied password field and the state of the stored password.
+function applySaveFields(fields) {
+	if (!fields || typeof fields !== 'object') return;
+	$.each(fields, function (name, update) {
+		$('[name="' + name + '"]').not('[type="hidden"]').each(function () {
+			var $field = $(this);
+			if ('value' in update) {
+				if ($field.is(':checkbox')) $field.prop('checked', !!update.value);
+				else $field.val(update.value);
+			}
+			if (typeof update.description !== 'string') return;
+			var $description = $field.closest('.dw-field').find('.dw-field__description');
+			if (!$description.length) $description = $('<div class="dw-field__description"></div>').insertAfter($field);
+			$description.text(update.description);
+		});
+	});
 }
 
 function applyCalculation(calculation) {

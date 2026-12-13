@@ -72,6 +72,20 @@ foreach ([['smtphost' => 'other.example.invalid'], ['smtpcredential' => null, 's
 	$db->update('shop', $before, 'id = 51');
 }
 checkLive($states['entitlements'] === 'warning' && $states['legal'] === 'warning' && $states['operations'] === 'warning', 'Synthetic setup certified manual acceptance');
+// The shop administration sees only the state of the password; a copy never takes the password over.
+$shopDb = new Admin_Model_DbTable_Shop();
+$shopRow = $shopDb->getById(51);
+checkLive($shopRow['smtpstate'] === 'ready' && $shopRow['smtppass'] === '' && !array_key_exists('smtpcredential', $shopRow) && !array_key_exists('smtpbinding', $shopRow), 'Shop administration row exposes SMTP secrets');
+$copy = $shopDb->copyById(51);
+$copied = $db->fetchRow('SELECT smtphost, smtpuser, smtppass, smtpcredential FROM shop WHERE id = ?', [$copy]);
+checkLive($copied['smtpcredential'] === null && (string)$copied['smtppass'] === '' && $copied['smtphost'] === 'smtp.example.invalid' && $shopDb->getById($copy)['smtpstate'] === 'none', 'Shop copy took over the SMTP password: ' . json_encode(array_keys(array_filter($copied))));
+$db->delete('shop', ['id = ?' => $copy]);
+$values = DEEC_Mail_Smtp::values($db, 'shop', $shopRow, ['smtppass' => str_repeat('ü', 362) . 'x']);
+checkLive(strlen((string)$values['smtpcredential']) <= 1024 && $values['smtppass'] === null && !isset($values['smtpbinding']), 'Longest shop password does not fit');
+foreach ([[['smtppass' => str_repeat('ü', 363)], 'MESSAGES_SMTP_PASSWORD_TOO_LONG'], [['smtpuser' => '', 'smtppass' => 'x'], 'MESSAGES_SMTP_ACCOUNT_INCOMPLETE']] as [$change, $error]) {
+	try { DEEC_Mail_Smtp::values($db, 'shop', $shopRow, $change); checkLive(false, 'Accepted: ' . $error); }
+	catch (DomainException $e) { checkLive($e->getMessage() === $error, 'Wrong shop password error: ' . $e->getMessage()); }
+}
 
 // Reads must preserve all business rows, including historical snapshots and configuration.
 $db->insert('shoporder', ['clientid' => 7, 'shopid' => 51, 'orderid' => 'C5A-OLD', 'invoiceid' => 0, 'total' => 10, 'snapshot' => '{"version":1,"historical":"unchanged"}']);

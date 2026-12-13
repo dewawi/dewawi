@@ -18,6 +18,22 @@ class Admin_Model_DbTable_Shop extends DEEC_Model_DbTable_Entity
 		$this->_client = Zend_Registry::get('Client');
 	}
 
+	public function getById(int $id): ?array
+	{
+		$data = parent::getById($id);
+		if (!$data) return $data;
+		// Only the state of the stored sending password leaves the model, never the password or its ciphertext.
+		$data['smtpstate'] = DEEC_Mail_Smtp::state('shop', $data);
+		return ['smtppass' => ''] + array_diff_key($data, array_flip(DEEC_Mail_Smtp::SECRETS));
+	}
+
+	// A copy never takes over the sending password: it is encrypted for the original shop.
+	protected function prepareCopyData(array $data): array
+	{
+		unset($data['smtpstate']);
+		return parent::prepareCopyData($data);
+	}
+
 	public function getShop($id)
 	{
 		$id = (int)$id;

@@ -63,28 +63,12 @@ class Users_Form_User extends DEEC_Form
 			],
 		]);
 
+		// Personal mail is always sent with login on port 465 with SSL/TLS; stored port and transport values are unused.
 		$this->addElement([
 			'name' => 'smtphost',
 			'type' => 'text',
 			'label' => 'USERS_SMTP_HOST',
-			'attribs' => [
-				'size' => 50,
-			],
-		]);
-
-		$this->addElement([
-			'name' => 'smtpauth',
-			'type' => 'text',
-			'label' => 'USERS_SMTP_AUTH',
-			'attribs' => [
-				'size' => 50,
-			],
-		]);
-
-		$this->addElement([
-			'name' => 'smtpsecure',
-			'type' => 'text',
-			'label' => 'USERS_SMTP_SECURE',
+			'description' => 'USERS_SMTP_CONNECTION',
 			'attribs' => [
 				'size' => 50,
 			],

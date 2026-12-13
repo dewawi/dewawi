@@ -212,6 +212,46 @@ class Admin_Form_Shop extends DEEC_Form
 			'col' => 6,
 		]);
 
+		// Shop notifications are sent through this account, always on port 465 with SSL/TLS.
+		$this->addElement([
+			'name' => 'smtphost',
+			'type' => 'text',
+			'label' => 'ADMIN_SMTP_HOST',
+			'description' => 'ADMIN_SMTP_FIXED_CONNECTION',
+			'format' => ['type' => 'string'],
+			'attribs' => ['maxlength' => 255],
+			'tab' => 'settings',
+			'col' => 6,
+		]);
+
+		$this->addElement([
+			'name' => 'smtpuser',
+			'type' => 'text',
+			'label' => 'ADMIN_SMTP_USER',
+			'format' => ['type' => 'string'],
+			'attribs' => ['maxlength' => 255, 'autocomplete' => 'off'],
+			'tab' => 'settings',
+			'col' => 6,
+		]);
+
+		$this->addElement([
+			'name' => 'smtppass',
+			'type' => 'password',
+			'label' => 'ADMIN_SMTP_PASSWORD',
+			'attribs' => ['autocomplete' => 'new-password', 'maxlength' => DEEC_Mail_Credentials::MAX_PASSWORD],
+			'tab' => 'settings',
+			'col' => 6,
+		]);
+
+		$this->addElement([
+			'name' => 'smtppassremove',
+			'type' => 'checkbox',
+			'label' => 'ADMIN_SMTP_PASSWORD_REMOVE',
+			'format' => ['type' => 'bool'],
+			'tab' => 'settings',
+			'col' => 6,
+		]);
+
 		$this->addElement([
 			'name' => 'analytics',
 			'type' => 'textarea',

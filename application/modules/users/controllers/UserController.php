@@ -62,8 +62,7 @@ class Users_UserController extends Zend_Controller_Action
 				}
 
 				$allowedFields = array_flip([
-					'name', 'email', 'emailsender', 'smtphost',
-					'smtpauth', 'smtpsecure', 'smtpuser', 'smtppass', 'smtppassremove',
+					'name', 'email', 'emailsender', 'smtphost', 'smtpuser', 'smtppass', 'smtppassremove',
 				]);
 
 				if (array_diff_key($data, $allowedFields)) {
@@ -96,6 +95,11 @@ class Users_UserController extends Zend_Controller_Action
 							return;
 						}
 						if ($values) $userDb->updateUser($id, $values);
+						// The password field empties and shows the state for the saved server and account.
+						if (array_intersect_key($values, array_flip(['smtphost', 'smtpuser', 'smtpcredential', 'smtppass']))) {
+							echo Zend_Json::encode(['saved' => true, 'fields' => DEEC_Mail_Smtp::saveFields(DEEC_Mail_Smtp::state('user', $userDb->getUser($id)), 'USERS_', [$this->view, 'translate'])]);
+							return;
+						}
 					}
 					echo Zend_Json::encode(['saved' => true]);
 				} else {

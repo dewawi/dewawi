@@ -296,6 +296,7 @@
 	'ADMIN_SMTP_PASSWORD_REAUTHORIZE' => 'Please enter the password again: the stored password does not apply to the current server settings.',
 	'ADMIN_SMTP_PASSWORD_UNAVAILABLE' => 'The stored password cannot be read at the moment. Please inform the operator of this installation.',
 	'ADMIN_SMTP_PASSWORD_REMOVE' => 'Remove stored password',
+	'ADMIN_SMTP_FIXED_CONNECTION' => 'Shop notifications are sent with sign-in on port 465 (SSL/TLS).',
 	'ADMIN_SMTP_SSL' => 'SSL/TLS',
 	'ADMIN_SMTP_TLS' => 'STARTTLS',
 	'ADMIN_CODE' => 'Code',

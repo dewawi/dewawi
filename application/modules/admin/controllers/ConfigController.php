@@ -33,6 +33,12 @@ class Admin_ConfigController extends DEEC_Controller_AdminAction
 		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'client', $row, $values);
 	}
 
+	protected function afterEditSave(int $id, array $values, array $oldRow): void
+	{
+		if (array_intersect_key($values, array_flip(['smtphost', 'smtpport', 'smtpauth', 'smtpsecure', 'smtpuser', 'smtpcredential', 'smtppass'])))
+			$this->setSaveFields(DEEC_Mail_Smtp::saveFields($this->getDb()->getById($id)['smtpstate'], 'ADMIN_', [$this->view, 'translate']));
+	}
+
 	protected function isPublicUrlError(string $message): bool
 	{
 		return str_starts_with($message, 'MESSAGES_SMTP_') || parent::isPublicUrlError($message);
