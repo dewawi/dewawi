@@ -89,7 +89,7 @@ if (PHP_SAPI === 'cli') {
 $path = (string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $prefix = str_starts_with($path, '/erp/') ? '/erp' : '';
 $route = substr($path, strlen($prefix));
-$standardArea = preg_match('#^/(processes/process|items/pricerule|admin/shop)(?:/(index|search|select|edit/id/[0-9]+|view/id/[0-9]+))?$#D', $route) === 1;
+$standardArea = preg_match('#^/(processes/process|items/pricerule|admin/shop)(?:/(index|search|select|edit/id/[0-9]+|view/id/[0-9]+))?$#D', $route) === 1 || preg_match('#^/admin(?:/index(?:/index)?)?$#D', $route) === 1;
 $stockArea = preg_match('#^/items/(stock|ledger)(?:/(index|search))?$#D', $route) === 1;
 if ($stockArea) $standardArea = true;
 if (preg_match('#^/processes/process/view(?:/id/[^/]+)?$#D', $route)) $standardArea = true;
@@ -166,7 +166,7 @@ if ($standardArea) {
 		}
 	});
 	$role = $_GET['fixture_role'] ?? $_SERVER['HTTP_X_BUTTON_FIXTURE_ROLE'] ?? 'full';
-	$user['admin'] = str_starts_with($route, '/admin/') && $role !== 'denied' ? 1 : 0;
+	$user['admin'] = preg_match('#^/admin(/|$)#', $route) === 1 && $role !== 'denied' ? 1 : 0;
 	Zend_Registry::set('User', $user);
 	Zend_Auth::getInstance()->getStorage()->write((object)$user);
 	$client = Zend_Registry::get('Client'); $client['modules']['processes'] = 70; Zend_Registry::set('Client', $client);

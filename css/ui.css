@@ -13,23 +13,43 @@
 /* 1. Tokens                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/* Design rules (details: tests/ui/design-foundation.md):
+ * - One system font stack for all internal text and controls; monospace only for code-like content.
+ * - Font sizes only from the scale below; tables, buttons and labels stay compact at 13px.
+ * - Status text and badge colors keep at least 4.5:1, control boundaries and focus at least 3:1.
+ * - Keyboard focus is always a visible outline in --dw-color-focus, never removed without replacement.
+ */
 :root {
+  /* Named platform UI fonts first: system-ui alone resolves to unpredictable, often wide desktop fonts on Linux. */
+  --dw-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Liberation Sans", system-ui, sans-serif;
+  --dw-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --dw-line-height: 1.45;
+  --dw-line-height-tight: 1.3;
+
   --dw-color-primary: #1f4e79;
   --dw-color-primary-hover: #173a5a;
   --dw-color-bg: #f5f7fa;
   --dw-color-surface: #ffffff;
+  --dw-color-surface-hover: #f8fafc;
   --dw-color-border: #d9e1e8;
+  --dw-color-border-hover: #b8c4d1;
+  /* Boundary of form controls: at least 3:1 against surface and page background. */
+  --dw-color-border-strong: #848f9b;
   --dw-color-text: #1f2937;
-  --dw-color-text-muted: #6b7280;
+  --dw-color-text-muted: #5f6b7a;
+  --dw-color-focus: var(--dw-color-primary);
+  --dw-focus-width: 2px;
+  --dw-focus-offset: 2px;
 
+  /* Status pairs: light background with text/badge color of at least 4.5:1 on it and on white. */
   --dw-color-success: #eefaf2;
-  --dw-color-success-text: #4f9a65;
+  --dw-color-success-text: #2e7445;
   --dw-color-warning: #fffaf0;
-  --dw-color-warning-text: #c48a1c;
+  --dw-color-warning-text: #8f5b00;
   --dw-color-danger: #fff3f3;
-  --dw-color-danger-text: #c96a6a;
+  --dw-color-danger-text: #b42318;
   --dw-color-info: #f2f7fd;
-  --dw-color-info-text: #5d8fc7;
+  --dw-color-info-text: #2c68a6;
 
   --dw-radius-sm: 6px;
   --dw-radius-md: 10px;
@@ -42,10 +62,13 @@
   --dw-space-5: 20px;
   --dw-space-6: 24px;
 
-  --dw-font-size-sm: 14px;
-  --dw-font-size-md: 15px;
-  --dw-font-size-lg: 17px;
+  /* Type scale: xs meta/badges, sm tables/buttons/labels, md body/inputs, lg section titles, xl page titles. */
+  --dw-font-size-xs: 12px;
+  --dw-font-size-sm: 13px;
+  --dw-font-size-md: 14px;
+  --dw-font-size-lg: 16px;
   --dw-font-size-xl: 20px;
+  --dw-font-size-xxl: 24px;
 
   --dw-shadow-sm: 0 1px 2px rgba(0,0,0,0.06);
   --dw-shadow-md: 0 6px 20px rgba(15,23,42,0.08);
@@ -58,19 +81,45 @@
 body {
   background: var(--dw-color-bg);
   color: var(--dw-color-text);
+  font-family: var(--dw-font-family);
   font-size: var(--dw-font-size-md);
-  line-height: 1.45;
+  line-height: var(--dw-line-height);
+}
+
+/* Native controls do not inherit the page font by default; sizes stay as rendered before. */
+button,
+input,
+select,
+optgroup,
+textarea {
+  font-family: inherit;
 }
 
 h1,
 h2,
 h3,
-h4 {
+h4,
+h5,
+h6 {
   color: var(--dw-color-primary);
+  font-weight: 600;
+  line-height: var(--dw-line-height-tight);
 }
+
+h1 { font-size: var(--dw-font-size-xxl); }
+h2 { font-size: var(--dw-font-size-xl); }
+h3 { font-size: var(--dw-font-size-lg); }
+h4 { font-size: var(--dw-font-size-md); }
+h5,
+h6 { font-size: var(--dw-font-size-sm); }
 
 a {
   color: var(--dw-color-primary);
+}
+
+:focus-visible {
+  outline: var(--dw-focus-width) solid var(--dw-color-focus);
+  outline-offset: var(--dw-focus-offset);
 }
 
 .dw-frame,
@@ -133,6 +182,17 @@ a {
   flex: 1 1 auto;
   display: flex;
   justify-content: flex-end;
+}
+
+/* Narrow screens: user links move below the logo instead of overflowing the page. */
+@media (max-width: 600px) {
+  .dw-app-header {
+    flex-wrap: wrap;
+  }
+
+  .dw-app-header__meta {
+    min-width: 0;
+  }
 }
 
 .dw-userbar {
@@ -305,7 +365,7 @@ a {
 	max-width: 100%;
 	min-height: 40px;
 	padding: 9px 12px;
-	border: 1px solid var(--dw-color-border);
+	border: 1px solid var(--dw-color-border-strong);
 	border-radius: var(--dw-radius-sm);
 	background: var(--dw-color-surface);
 	color: var(--dw-color-text);
@@ -330,15 +390,16 @@ a {
 .dw-input:hover,
 .dw-select:hover,
 .dw-textarea:hover {
-	border-color: #b8c4d1;
+	border-color: var(--dw-color-text-muted);
 }
 
+/* Text fields show focus on every focus; the outline covers the border as a 2px ring. */
 .dw-input:focus,
 .dw-select:focus,
 .dw-textarea:focus {
-	outline: none;
-	border-color: var(--dw-color-primary);
-	box-shadow: 0 0 0 3px rgba(31, 78, 121, 0.12);
+	border-color: var(--dw-color-focus);
+	outline: var(--dw-focus-width) solid var(--dw-color-focus);
+	outline-offset: -1px;
 }
 
 .dw-input:disabled,
@@ -382,14 +443,14 @@ select.is-valid {
 
 .dw-field__description,
 .dw-field__info {
-	font-size: 12px;
+	font-size: var(--dw-font-size-xs);
 	color: var(--dw-color-text-muted);
 }
 
 .dw-field__error,
 .dw-field-error {
 	margin-top: 2px;
-	font-size: 12px;
+	font-size: var(--dw-font-size-xs);
 	color: var(--dw-color-danger-text);
 }
 
@@ -542,7 +603,7 @@ select[aria-busy="true"] {
 	background-repeat: no-repeat;
 	background-position: 10px center;
 	color: var(--dw-color-text);
-	font-size: 13px;
+	font-size: var(--dw-font-size-sm);
 	line-height: 1;
 	cursor: pointer;
 	transition:
@@ -552,13 +613,14 @@ select[aria-busy="true"] {
 }
 
 .dw-btn:hover {
-	background-color: #f8fafc;
-	border-color: #b8c4d1;
+	background-color: var(--dw-color-surface-hover);
+	border-color: var(--dw-color-border-hover);
 }
 
 .dw-btn:focus-visible {
-	outline: none;
-	box-shadow: 0 0 0 3px rgba(31, 78, 121, 0.12);
+	outline: var(--dw-focus-width) solid var(--dw-color-focus);
+	outline-offset: var(--dw-focus-offset);
+	box-shadow: none;
 }
 
 .dw-btn:disabled {
@@ -720,8 +782,8 @@ select[aria-busy="true"] {
 	--dw-btn-background: var(--dw-color-surface);
 	--dw-btn-foreground: var(--dw-color-text);
 	--dw-btn-border: var(--dw-color-border);
-	--dw-btn-hover-background: #f8fafc;
-	--dw-btn-hover-border: #b8c4d1;
+	--dw-btn-hover-background: var(--dw-color-surface-hover);
+	--dw-btn-hover-border: var(--dw-color-border-hover);
 	min-height: var(--dw-btn-height);
 	max-width: 100%;
 	padding: 6px 14px;
@@ -731,7 +793,7 @@ select[aria-busy="true"] {
 	border-color: var(--dw-btn-border);
 	color: var(--dw-btn-foreground);
 	font: inherit;
-	font-size: 13px;
+	font-size: var(--dw-font-size-sm);
 	line-height: 1.3;
 	text-align: center;
 	text-decoration: none;
@@ -749,7 +811,7 @@ select[aria-busy="true"] {
 .dw-btn--control.dw-btn--danger {
 	--dw-btn-background: #fff3f3;
 	--dw-btn-foreground: #a61b14;
-	--dw-btn-border: #b42318;
+	--dw-btn-border: var(--dw-color-danger-text);
 	--dw-btn-hover-background: #ffe4e4;
 	--dw-btn-hover-border: #a61b14;
 }
@@ -816,8 +878,8 @@ select[aria-busy="true"] {
 }
 
 .dw-btn--control:focus-visible {
-	outline: 2px solid var(--dw-color-primary);
-	outline-offset: 2px;
+	outline: var(--dw-focus-width) solid var(--dw-color-focus);
+	outline-offset: var(--dw-focus-offset);
 	box-shadow: none;
 }
 
@@ -929,7 +991,7 @@ select[aria-busy="true"] {
   border-radius: 6px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: 12px;
+  font-size: var(--dw-font-size-xs);
 }
 
 .dw-list-page {
@@ -1648,8 +1710,8 @@ select[aria-busy="true"] {
 }
 
 .autocomplete__subtitle {
-	font-size: 12px;
-	color: #777;
+	font-size: var(--dw-font-size-xs);
+	color: var(--dw-color-text-muted);
 	margin-top: 2px;
 }
 
@@ -1731,7 +1793,7 @@ select[aria-busy="true"] {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: var(--dw-font-size-sm);
   table-layout: fixed;
 }
 
@@ -1743,7 +1805,7 @@ select[aria-busy="true"] {
 }
 
 .dw-table thead th {
-  background: #f8fafc;
+  background: var(--dw-color-surface-hover);
   color: var(--dw-color-text-muted);
   font-weight: 600;
   text-align: left;
@@ -1773,7 +1835,7 @@ select[aria-busy="true"] {
   min-height: 24px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--dw-font-size-xs);
   font-weight: 600;
   color: #fff;
   white-space: nowrap;
@@ -1950,8 +2012,10 @@ select[aria-busy="true"] {
   cursor: pointer;
 }
 
+/* Editable notes keep their line breaks but are ordinary text, not code. */
 pre.editable {
   display: block;
+  font-family: inherit;
 }
 
 span.editable {
@@ -1970,14 +2034,14 @@ span.editable {
   border: 1px solid var(--dw-color-border);
   border-radius: 6px;
   background: #fff;
-  font-size: 13px;
+  font-size: var(--dw-font-size-sm);
   box-sizing: border-box;
 }
 
 .editableValue:focus {
-  outline: none;
-  border-color: #7aa7d6;
-  box-shadow: 0 0 0 3px rgba(31, 78, 121, 0.12);
+  border-color: var(--dw-color-focus);
+  outline: var(--dw-focus-width) solid var(--dw-color-focus);
+  outline-offset: -1px;
 }
 
 /* Tabs */
@@ -2568,7 +2632,7 @@ a.dw-nav-link {
 /*CSS for Simple Tree Menu*/
 
 #categories a {
-font-size: 0.9rem;
+font-size: var(--dw-font-size-md);
 }
 
 ul.treeview{
@@ -2576,7 +2640,7 @@ padding-left: 0;
 }
 
 .treeview li{ /*Style for LI elements in general (excludes an LI that contains sub lists)*/
-font-size: 0.9rem;
+font-size: var(--dw-font-size-md);
 background: transparent url('../images/list.png') no-repeat 4px center;
 list-style-type: none;
 padding-left: 24px;
@@ -2792,6 +2856,7 @@ cursor: default;
 #inquiry-technical select, #inquiry-technical textarea { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
 #inquiry-technical .dw-table-wrap { max-width: 100%; overflow-x: auto; }
 #inquiry-technical pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#inquiry-technical textarea[name="request_json"] { font-family: var(--dw-font-family-mono); }
 @media (max-width: 600px) {
   #inquiry-technical .dw-form-row > label { grid-column: span 12; }
 }
@@ -2862,12 +2927,6 @@ cursor: default;
 }
 
 @media (max-width: 600px) {
-  .dw-app-shell__inner.shops .dw-app-header {
-    flex-wrap: wrap;
-  }
-  .dw-app-shell__inner.shops .dw-app-header__meta {
-    min-width: 0;
-  }
   .dw-order-addresses {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2887,8 +2946,6 @@ cursor: default;
 .dw-shipping-management input { max-width: 100%; box-sizing: border-box; }
 @media (max-width: 600px) {
   .dw-shipping-filter > label, .dw-shipping-filter .dw-select, .dw-shipping-filter .dw-input { width: 100%; }
-  .dw-app-shell__inner.admin .dw-app-header, .dw-app-shell__inner.items .dw-app-header { flex-wrap: wrap; }
-  .dw-app-shell__inner.admin .dw-app-header__meta, .dw-app-shell__inner.items .dw-app-header__meta { min-width: 0; }
 }
 
 .dw-system-updates { min-width: 0; overflow-wrap: anywhere; }
