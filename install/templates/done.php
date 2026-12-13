@@ -4,7 +4,7 @@
 
 <hr>
 
-<?php echo $furtherInstructions; ?>
+<p><?= installerText('INSTALL_LOGIN_ADMIN'); ?></p>
 
 <hr>
 <p><a href="<?php echo $config['applicationPath']; ?>"><b><big><?= installerText('INSTALL_LOGIN'); ?></big></b></a></p>

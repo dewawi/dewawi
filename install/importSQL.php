@@ -31,7 +31,11 @@ try {
     $con->set_charset('utf8mb4');
 
     // Never import over existing tables: updates use Administration → System → Updates.
-    if (!installerPlatformSupported($con)) {
+    $adminHash = $_SESSION['installer_admin_hash'] ?? null;
+    if (!is_string($adminHash) || password_get_info($adminHash)['algo'] === null) {
+        // No installation is completed with the administrator password from data.sql.
+        $errors[] = installerTranslate('INSTALL_ADMIN_PASSWORD_MISSING');
+    } elseif (!installerPlatformSupported($con)) {
         $errors[] = installerTranslate('INSTALL_DATABASE_PLATFORM');
     } elseif (installerTableCount($con) > 0) {
         $errors[] = installerTranslate('INSTALL_DATABASE_NOT_EMPTY');
@@ -77,6 +81,13 @@ try {
         }
     }
 
+    if (!$errors) {
+        $statement = $con->prepare("UPDATE user SET password = ? WHERE id = 1 AND username = 'admin'");
+        $statement->bind_param('s', $adminHash);
+        $statement->execute();
+        if ($statement->affected_rows !== 1) throw new RuntimeException('The administrator account of the initial data was not found');
+    }
+
 } catch (Throwable $e) {
     error_log('DEWAWI Installer: ' . (string)$e);
 
@@ -102,5 +113,9 @@ if (!$errors) {
 }
 
 $goToNextStep = empty($errors);
+if ($goToNextStep) {
+    $_SESSION['installer_imported'] = true;
+    unset($_SESSION['installer_admin_hash']);
+}
 
 include __DIR__ . '/templates/importSQL.php';

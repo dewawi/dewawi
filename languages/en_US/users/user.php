@@ -21,5 +21,6 @@
 	'USERS_LOGIN_PAGE_EXPIRED' => 'The login page was open for too long. Please log in again.',
 	'USERS_PASSWORD_ADVICE' => 'Choose a strong password to prevent unauthorized access to your account.',
 	'USERS_PASSWORD_MINIMUM' => 'Use at least 8 characters',
+	'USERS_PASSWORD_DEFAULT' => 'You logged in with a well-known default password. Please choose your own password now to continue using DEWAWI.',
 	'USERS_PASSWORD_CHANGE' => 'Change password',
 );

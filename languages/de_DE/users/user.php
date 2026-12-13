@@ -22,5 +22,6 @@
 	'USERS_LOGIN_PAGE_EXPIRED' => 'Die Anmeldeseite war zu lange geöffnet. Bitte erneut anmelden.',
 	'USERS_PASSWORD_ADVICE' => 'Legen Sie ein starkes Kennwort fest, um den unbefugten Zugriff auf Ihr Konto zu verhindern.',
 	'USERS_PASSWORD_MINIMUM' => 'Nutzen Sie mindestens 8 Zeichen',
+	'USERS_PASSWORD_DEFAULT' => 'Sie haben sich mit einem bekannten Standardpasswort angemeldet. Bitte legen Sie jetzt ein eigenes Passwort fest, um DEWAWI weiter zu verwenden.',
 	'USERS_PASSWORD_CHANGE' => 'Passwort ändern',
 );

@@ -13,6 +13,11 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 		if($this->isPublicRequest($request)) return;
 
 		$auth = Zend_Auth::getInstance();
+		// A session logged in with a known default password can only replace it or log out.
+		if ($auth->hasIdentity() && !empty($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY]) && !$this->isPasswordChangeRequest($request)) {
+			$this->requirePasswordChange($request);
+			return;
+		}
 		if ($request->getModuleName() === 'default' && $request->getControllerName() === 'trash' && $request->getActionName() === 'add') {
 			// The JSON endpoint checks the actual target module and delete permission.
 			if (!$auth->hasIdentity()) $this->denyAccess($request);
@@ -149,6 +154,22 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 		    ->setControllerName('user')
 		    ->setActionName('session');
     }
+
+	private function isPasswordChangeRequest(Zend_Controller_Request_Abstract $request): bool
+	{
+		return $request->getModuleName() === 'users' && $request->getControllerName() === 'user'
+			&& in_array($request->getActionName(), ['password', 'logout', 'lock', 'unlock', 'keepalive', 'language'], true);
+	}
+
+	private function requirePasswordChange(Zend_Controller_Request_Abstract $request): void
+	{
+		if ($request instanceof Zend_Controller_Request_Http && !$request->isXmlHttpRequest() && in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
+			Zend_Controller_Action_HelperBroker::getStaticHelper('redirector')->gotoSimple('password', 'user', 'users');
+			return;
+		}
+		$this->getResponse()->setHttpResponseCode(403);
+		$request->setModuleName('default')->setControllerName('error')->setActionName('forbidden');
+	}
 
 	private function isLoginRequest(
 		Zend_Controller_Request_Abstract $request

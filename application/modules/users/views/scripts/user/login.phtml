@@ -34,12 +34,37 @@ echo $this->doctype();
 			}
 
 			#messages {
-				width: 300px;
-				position: absolute;
-				top: 420px;
-				left: 0;
-				right: 0;
-				margin: auto;
+				margin: 0 30px;
+			}
+
+			/* Messages show within the box; the page loads no script to dismiss them. */
+			.dw-alert {
+				border-left: 4px solid #b30000;
+				background-color: #fff5f5;
+				padding: 8px 12px;
+				margin-bottom: 10px;
+				font-size: 13px;
+				line-height: 1.4;
+			}
+
+			.dw-alert--warning {
+				border-color: #a86400;
+				background-color: #fff8eb;
+			}
+
+			.dw-alert--success {
+				border-color: #2e7d32;
+				background-color: #f1f8f1;
+			}
+
+			.dw-alert ul {
+				margin: 0;
+				padding: 0;
+				list-style: none;
+			}
+
+			.dw-alert__close {
+				display: none;
 			}
 
 			#header {
@@ -135,8 +160,6 @@ echo $this->doctype();
 		</style>
 	</head>
 	<body>
-		<?php echo $this->Messages(); ?>
-
 		<div id="login">
 			<div id="header">
 				<h1>
@@ -145,6 +168,8 @@ echo $this->doctype();
 					</a>
 				</h1>
 			</div>
+
+			<?php echo $this->Messages(); ?>
 
 			<div id="form">
 				<form id="user" enctype="application/x-www-form-urlencoded" action="" method="post">

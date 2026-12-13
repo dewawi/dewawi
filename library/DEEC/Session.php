@@ -5,6 +5,8 @@ class DEEC_Session
 	public const REMEMBER_SECONDS = 2592000; // 30 days
 	public const REMEMBER_KEY = 'dewawi_remember';
 	public const LOGIN_TOKEN_KEY = 'dewawi_login_token';
+	// Set for a session logged in with a known default password, which may then only be replaced.
+	public const PASSWORD_CHANGE_KEY = 'dewawi_password_change';
 
 	public static function configure(): void
 	{

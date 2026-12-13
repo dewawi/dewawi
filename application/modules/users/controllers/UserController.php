@@ -192,6 +192,7 @@ class Users_UserController extends Zend_Controller_Action
 					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_SAVE_FAILED']);
 					return;
 				}
+				unset($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY]);
 				echo Zend_Json::encode(array('saved' => true));
 			} else {
 				$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
@@ -204,7 +205,8 @@ class Users_UserController extends Zend_Controller_Action
 		}
 		$this->view->messages = array_merge(
 			$this->_helper->flashMessenger->getMessages(),
-			$this->_helper->flashMessenger->getCurrentMessages()
+			$this->_helper->flashMessenger->getCurrentMessages(),
+			empty($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY]) ? [] : [['type' => 'warning', 'message' => 'USERS_PASSWORD_DEFAULT']]
 		);
 		$this->_helper->flashMessenger->clearCurrentMessages();
 	}
@@ -296,6 +298,10 @@ class Users_UserController extends Zend_Controller_Action
 		$userTrackingDb = new Users_Model_DbTable_Usertracking();
 		$userTrackingDb->addUsertracking((object)$user, $target ? implode('|', $target) : null);
 
+		if(DEEC_Password::isDefault($password)) {
+			$_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY] = true;
+			$this->_helper->redirector->gotoSimple('password', 'user', 'users');
+		}
 		if($target) {
 			$this->_helper->redirector->gotoSimple($target[2], $target[1], $target[0], isset($target[3]) ? ['id' => $target[3]] : []);
 		}

@@ -170,6 +170,15 @@ Entwicklungsstand.
   überschreiben einander nicht. Bestehende Passwörter bleiben gültig.
 - Benutzerverwaltung: Die Antwort beim Speichern eines Passworts enthält den Passwort-Hash
   nicht mehr.
+- Installation: Der Datenbankschritt des Installers verlangt ein eigenes Passwort für das
+  Administratorkonto „admin“ (mit Wiederholung, nach denselben Regeln); das allgemein
+  bekannte Passwort „admin“ und der Hinweis darauf auf der Abschlussseite entfallen. Bis zum
+  Import hält der Installer nur den Hash in seiner Sitzung. Ohne erfolgreichen Import
+  schreibt die Abschlussseite keine Konfiguration und aktiviert keine unvollständige
+  Installation.
+- Anmeldung mit dem Standardpasswort „admin“ (ältere Installationen oder manuelle Einrichtung
+  über `data.sql`): Die Sitzung öffnet nur noch die Passwortänderung und die Abmeldung; nach
+  dem Festlegen eines eigenen Passworts geht es ohne erneute Anmeldung weiter.
 - Fehlgeschlagene und begrenzte Anmeldungen werden im PHP-Fehlerprotokoll mit Benutzer-ID
   (oder „unknown account“) und Adresse vermerkt, ohne Anmeldename, Passwort, Token oder
   Sitzungskennung; eine Begrenzung wird einmal vermerkt, nicht bei jeder abgewiesenen
@@ -191,6 +200,8 @@ Entwicklungsstand.
 - Anmeldung: Eine Browserkennung mit mehr als 255 Zeichen oder mit Zeichen wie Emoji führte
   nach erfolgreicher Passwortprüfung zu einem Anwendungsfehler; sie wird jetzt gekürzt
   gespeichert.
+- Anmeldeseite: Hinweise wie „Anmeldung fehlgeschlagen“ erscheinen im Anmeldefeld und
+  überdecken die Eingabefelder nicht mehr.
 
 ### SQL/Schema
 
@@ -254,6 +265,10 @@ Entwicklungsstand.
   automatisch. Hinter einem Reverse Proxy oder Load Balancer sieht DEWAWI nur dessen
   Adresse, sodass alle Anmeldungen als eine Adresse zählen. Die Client-Adresse muss dann der
   Webserver für festgelegte vertrauenswürdige Proxys setzen (z. B. Apache `mod_remoteip`).
+- Vorhandene Passwörter bleiben unverändert gültig; es wird nichts zurückgesetzt. Wer sich
+  noch mit „admin“ als Passwort anmeldet, legt dabei ein eigenes Passwort fest. `data.sql`
+  enthält unverändert das Standardkonto; Installationen ohne Installer sind dadurch bis zur
+  ersten Anmeldung mit dem bekannten Passwort erreichbar und sollten sofort angemeldet werden.
 
 ### Bekannte Einschränkungen
 
@@ -271,6 +286,7 @@ Entwicklungsstand.
 - Die Anmeldebegrenzung zählt je Installationsverzeichnis; mehrere Webserver ohne
   gemeinsames Verzeichnis zählen getrennt. bcrypt wertet nur die ersten 72 Byte eines
   Passworts aus.
+- Der Installer ist weiterhin nicht für schmale Bildschirme ausgelegt.
 
 ## 1.1.9 – 12.12.2026
 

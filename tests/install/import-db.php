@@ -19,7 +19,7 @@ $db = new mysqli('localhost', 'root', '');
 $db->set_charset('utf8mb4');
 mkdir($work . '/install/config', 0700, true);
 mkdir($work . '/install/templates', 0700);
-foreach (['importSQL.php', 'helper.php', 'templates/importSQL.php'] as $file) {
+foreach (['importSQL.php', 'helper.php', 'templates/importSQL.php', 'database.php', 'templates/database.php', 'done.php', 'templates/done.php', 'config/config.php', 'config/database_template.ini'] as $file) {
     copy($root . '/install/' . $file, $work . '/install/' . $file);
 }
 symlink($root . '/install/SqlSplitter.php', $work . '/install/SqlSplitter.php');
@@ -50,13 +50,17 @@ function checkCheckoutTokenSchema(mysqli $db, string $context): void {
     }
 }
 
-function importFixture(string $database, string $structure, string $data): array {
-    global $db, $work;
+// The database step keeps only the hash of the administrator password chosen during installation.
+const ADMIN_PASSWORD = 'Isolated installer administrator 1';
+$adminHash = password_hash(ADMIN_PASSWORD, PASSWORD_DEFAULT);
+
+function importFixture(string $database, string $structure, string $data, ?array $session = null): array {
+    global $db, $work, $adminHash;
     $db->query('CREATE DATABASE `' . $database . '`');
     $db->select_db($database);
     file_put_contents($work . '/install/config/structure.sql', $structure);
     file_put_contents($work . '/install/config/data.sql', $data);
-    $_SESSION = ['db_host' => 'localhost', 'db_user' => 'root', 'db_pass' => '', 'db_name' => $database];
+    $_SESSION = $session ?? ['db_host' => 'localhost', 'db_user' => 'root', 'db_pass' => '', 'db_name' => $database, 'installer_admin_hash' => $adminHash];
     ob_start();
     include $work . '/install/importSQL.php';
     return [$errors, $goToNextStep, ob_get_clean()];
@@ -64,6 +68,11 @@ function importFixture(string $database, string $structure, string $data): array
 
 [$errors, $next, $html] = importFixture('install_success', file_get_contents($root . '/install/config/structure.sql'), file_get_contents($root . '/install/config/data.sql'));
 check(!$errors && $next && str_contains($html, 'Data import succeeded!'), 'Full installation failed: ' . implode('; ', $errors));
+// The administrator account has the chosen password, never the default from data.sql.
+$adminStored = $db->query("SELECT password FROM user WHERE id = 1 AND username = 'admin'")->fetch_row()[0];
+check(password_verify(ADMIN_PASSWORD, $adminStored) && !password_verify('admin', $adminStored) && $adminStored !== md5('admin'), 'Installation kept the default administrator password');
+check(($_SESSION['installer_imported'] ?? null) === true && !isset($_SESSION['installer_admin_hash']), 'Installer session kept the administrator password hash after the import');
+check(str_contains(file_get_contents($root . '/install/config/data.sql'), "'" . md5('admin') . "'"), 'data.sql changed; it must stay the release initial data');
 check((int)$db->query('SELECT COUNT(*) FROM client')->fetch_row()[0] === 1, 'Installation data was not imported');
 check($db->query('SELECT GROUP_CONCAT(title ORDER BY id) FROM uom WHERE `default` = 1 AND deleted = 0')->fetch_row()[0] === 'Stück', 'Fresh installation did not select Stück as the only default UOM');
 check($db->query("SHOW COLUMNS FROM address LIKE 'street'")->fetch_assoc()['Type'] === 'text', 'Street type changed');
@@ -103,6 +112,7 @@ check($db->query("SHOW COLUMNS FROM permission LIKE 'mail'")->num_rows === 1 && 
 $release = static fn(string $file): string => (string)shell_exec('git -C ' . escapeshellarg($root) . ' show 1.1.9:install/config/' . $file);
 [$errors, $next, $html] = importFixture('install_release', $release('structure.sql'), $release('data.sql'));
 check(!$errors && $next, 'Release installation failed: ' . implode('; ', $errors));
+check(password_verify(ADMIN_PASSWORD, $db->query('SELECT password FROM user WHERE id = 1')->fetch_row()[0]), 'Release installation kept the default administrator password');
 $snapshotId = 'snapshot/1.1.9';
 $historyRows = $db->query('SELECT migration_id, status, statement_number, started_at, completed_at, error_code FROM dewawi_schema_migration ORDER BY migration_id')->fetch_all(MYSQLI_ASSOC);
 $catalogIds = array_map(static fn($entry) => $entry['id'], json_decode(file_get_contents($root . '/tools/migrations/snapshots/1.1.9.json'), true)['migrations']);
@@ -127,7 +137,7 @@ $db->query('CREATE TABLE install_not_empty.existing (id INT)');
     $db->select_db('install_not_empty');
     file_put_contents($work . '/install/config/structure.sql', file_get_contents($root . '/install/config/structure.sql'));
     file_put_contents($work . '/install/config/data.sql', file_get_contents($root . '/install/config/data.sql'));
-    $_SESSION = ['db_host' => 'localhost', 'db_user' => 'root', 'db_pass' => '', 'db_name' => 'install_not_empty'];
+    $_SESSION = ['db_host' => 'localhost', 'db_user' => 'root', 'db_pass' => '', 'db_name' => 'install_not_empty', 'installer_admin_hash' => $GLOBALS['adminHash']];
     ob_start();
     include $work . '/install/importSQL.php';
     return [$errors, $goToNextStep, ob_get_clean()];
@@ -417,5 +427,69 @@ foreach ($freshTables as [$table]) {
     check($definitions['release_reference'] === $definitions['published_upgrade'], 'Published upgrade differs from fresh installation: ' . $table);
 }
 echo 'PASS: published 1.1.7 full upgrade matches fresh installation across ' . count($freshTables) . " tables; inherited street index preserved\n";
+// No installation without a chosen administrator password: nothing is imported and the installation cannot be completed.
+foreach ([null, '', 'admin', md5('admin')] as $number => $hash) {
+    $session = ['db_host' => 'localhost', 'db_user' => 'root', 'db_pass' => '', 'db_name' => 'install_no_admin_' . $number] + ($hash === null ? [] : ['installer_admin_hash' => $hash]);
+    [$errors, $next, $html] = importFixture('install_no_admin_' . $number, file_get_contents($root . '/install/config/structure.sql'), file_get_contents($root . '/install/config/data.sql'), $session);
+    check(!$next && count($errors) === 1 && str_contains($errors[0], 'No administrator password has been set') && !str_contains($html, 'value="done"'), 'Import without an administrator password was not refused');
+    check($db->query('SHOW TABLES')->num_rows === 0 && empty($_SESSION['installer_imported']), 'Import without an administrator password created tables');
+}
+
+// The database step asks for the administrator password together with the connection and keeps only its hash.
+$db->query('CREATE DATABASE install_flow');
+$db->query("CREATE USER 'installer'@'localhost' IDENTIFIED BY 'isolated-installer-db'");
+$db->query("GRANT ALL ON install_flow.* TO 'installer'@'localhost'");
+$databaseStep = static function (array $post) use ($work): array {
+    $_POST = $post;
+    ob_start();
+    include $work . '/install/database.php';
+    return [$error, $adminError, $goToNextStep, ob_get_clean()];
+};
+$connection = ['nextStep' => 'database', 'database' => 'install_flow', 'username' => 'installer', 'password' => 'isolated-installer-db', 'host' => 'localhost'];
+foreach ([[[], 'Please choose an administrator password.'], [['admin_password' => 'Ein sicheres Passwort 1', 'admin_password_confirm' => 'Ein anderes Passwort 1'], 'do not match'],
+          [['admin_password' => 'admin', 'admin_password_confirm' => 'admin'], 'at least 8 characters'], [['admin_password' => 'administrator', 'admin_password_confirm' => 'administrator'], 'too common'],
+          [['admin_password' => str_repeat('ü', 513), 'admin_password_confirm' => str_repeat('ü', 513)], 'too long'], [['admin_password' => ['x'], 'admin_password_confirm' => ['x']], 'Please choose']] as [$admin, $message]) {
+    $_SESSION = ['installer_csrf' => str_repeat('a', 64)];
+    [$error, $adminError, $next, $html] = $databaseStep($connection + $admin);
+    check(!$error && is_string($adminError) && str_contains($adminError, $message) && !$next && !isset($_SESSION['installer_admin_hash']), 'Weak or missing administrator password accepted: ' . $message);
+    check(str_contains($html, 'name="admin_password"') && str_contains($html, 'autocomplete="new-password"') && !str_contains($html, 'value="importSQL"'), 'Database step did not ask again for the administrator password');
+}
+$chosen = '  Unser Admin-Passwort für 2026  ';
+$_SESSION = ['installer_csrf' => str_repeat('a', 64)];
+[$error, $adminError, $next, $html] = $databaseStep(['password' => 'wrong-database-password', 'admin_password' => $chosen, 'admin_password_confirm' => $chosen] + $connection);
+check($error && !$next && !isset($_SESSION['installer_admin_hash']), 'Administrator password kept without a working database connection');
+[$error, $adminError, $next, $html] = $databaseStep(['admin_password' => $chosen, 'admin_password_confirm' => $chosen] + $connection);
+$hash = $_SESSION['installer_admin_hash'] ?? '';
+check(!$error && !$adminError && $next && password_verify($chosen, $hash) && !password_verify(trim($chosen), $hash), 'Valid administrator password not kept exactly as a hash');
+check(!str_contains($html, $chosen) && !str_contains($html, htmlspecialchars($chosen)) && !str_contains($html, 'name="admin_password"') && str_contains($html, 'The administrator password is set') && str_contains($html, 'value="importSQL"'), 'Database step showed the password or did not continue');
+check(!str_contains(serialize($_SESSION), 'Unser Admin'), 'Installer session holds the administrator password');
+
+// The configuration that activates the installation is only written after the complete import.
+putenv('SCRIPT_FILENAME=' . $work . '/install/index.php');
+mkdir($work . '/configs');
+$config = [];
+$doneStep = static function () use ($work): string {
+    global $config;
+    $cwd = getcwd();
+    chdir($work . '/install');
+    include $work . '/install/config/config.php';
+    ob_start();
+    try { include $work . '/install/done.php'; } finally { chdir($cwd); }
+    return ob_get_clean();
+};
+$html = $doneStep();
+check(str_contains($html, 'The installation is not complete yet') && !file_exists($work . '/configs/database.ini'), 'Installation completed without import and administrator password');
+$flowSession = $_SESSION;
+[$errors, $next, $html] = importFixture('install_flow_import', file_get_contents($root . '/install/config/structure.sql'), file_get_contents($root . '/install/config/data.sql'), ['db_name' => 'install_flow'] + $flowSession);
+check(!$errors && $next, 'Installation with the database step session failed: ' . implode('; ', $errors));
+$db->select_db('install_flow');
+check(password_verify($chosen, $db->query('SELECT password FROM user WHERE id = 1')->fetch_row()[0]), 'Installation did not store the password chosen in the database step');
+$html = $doneStep();
+check(str_contains((string)@file_get_contents($work . '/configs/database.ini'), 'install_flow') && str_contains($html, 'administrator password you chose') && !preg_match('/Password: <b>admin/i', $html), 'Completed installation did not write its configuration or still names a default password');
+unlink($work . '/configs/database.ini');
+$databaseStep(['admin_password' => $chosen, 'admin_password_confirm' => $chosen] + $connection);
+$html = $doneStep();
+check(!isset($_SESSION['installer_imported']) && str_contains($html, 'The installation is not complete yet') && !file_exists($work . '/configs/database.ini'), 'A new database step kept the earlier import');
+echo "PASS: installation requires an individual administrator password; no default password, incomplete import or unprotected completion\n";
 echo "PASS: full installation, schema indexes, upgrade migrations and failure handling on " . $db->server_info . "\n";
 $db->close();

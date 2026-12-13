@@ -2,11 +2,13 @@
 """Login and password security through isolated Apache, PHP and MariaDB: login CSRF, uniform failures, login targets,
 legacy hashes and safe rehashing, attempt limits across addresses and parallel requests, password changes by users and
 administrators, and what is logged. DEWAWI_AUTH_REPORT=1 runs every section and lists all failures instead of stopping."""
+import base64
 import concurrent.futures
 import grp
 import hashlib
 import html
 import http.client
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -28,6 +30,9 @@ if not apache:
 PASSWORD = 'isolated-auth-test-only'
 DATABASE = 'dewawi_auth_test'
 REPORT = os.environ.get('DEWAWI_AUTH_REPORT') == '1'
+# Optional directory for screenshots of the browser checks.
+SHOTS = os.environ.get('DEWAWI_AUTH_SHOTS')
+browser_status = 'NOT checked (chromedriver unavailable)'
 TEXTS = {
     'failed': ('Benutzername oder Passwort ungültig.', 'Invalid username or password.'),
     'expired': ('Die Anmeldeseite war zu lange geöffnet.', 'The login page was open for too long.'),
@@ -96,6 +101,8 @@ try:
         5: ('auth-deleted', modern, 0, 1, 1),
         6: ('auth-magic', MAGIC, 0, 1, 0),
         7: ('auth-cheap', hashed(PASSWORD, 4), 0, 1, 0),
+        # The administrator password of earlier installations, as stored by data.sql.
+        8: ('auth-default', hashlib.md5(b'admin').hexdigest(), 0, 1, 0),
     }
     sql('DELETE FROM user; ' + ' '.join(
         f"INSERT INTO user (id, username, password, name, email, admin, clientid, activated, deleted) VALUES ({uid}, '{name}', '', "
@@ -503,6 +510,113 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check('$2y$' not in json.dumps(result), 'The saved password hash was sent back to the page')
         login('auth-clerk', new)
 
+    def section_default_password():
+        # A login with a known default password may only replace it; nothing else is reachable meanwhile.
+        browser, status, location, _, _ = attempt('auth-default', 'admin')
+        check(status == 302 and location.endswith('/users/user/password'), 'Login with the default password did not lead to the password change: ' + location)
+        for path in ['/contacts/contact/index', '/index/index/index', '/library/FileManager/dialog.php?type=0', '/admin/user/index', '/users/user/edit']:
+            status, location, _, _ = browser.request('GET', path)
+            check(status == 302 and location.endswith('/users/user/password'), f'Session with the default password reached {path}: {status} {location}')
+        status, _, page, _ = browser.request('GET', '/users/user/password')
+        check(status == 200 and ('bekannten Standardpasswort' in page or 'well-known default password' in page) and browser.csrf, 'Password page does not explain the required change')
+        status, _, _, _ = browser.request('POST', '/contacts/contact/edit/id/1', {'name1': 'Default password write'}, ajax=True)
+        check(status == 403 and sql('SELECT name1 FROM contact WHERE id = 1') == 'Auth Contact', 'Session with the default password could write data')
+        for new, key in [('admin', 'MESSAGES_PASSWORD_TOO_SHORT'), ('admin1234', 'MESSAGES_PASSWORD_COMMON'), ('auth-default', 'MESSAGES_PASSWORD_PERSONAL')]:
+            status, result = change(browser, 'admin', new)
+            check(result == {'saved': False, 'message': key}, f'Default password replaced by a weak one: {new} {result}')
+        new = 'Endlich ein eigenes Passwort'
+        status, result = change(browser, 'admin', new)
+        check(result == {'saved': True} and verifies(new, stored(8)), f'Default password could not be replaced: {result}')
+        check(authenticated(browser), 'Session could not continue after replacing the default password')
+        login('auth-default', new)
+        failed('auth-default', 'admin', note='with the replaced default password')
+        # Logging out stays possible; other accounts and logins with their own passwords are not affected.
+        reset_users()
+        browser, status, location, _, _ = attempt('auth-default', 'admin')
+        check(status == 302 and browser.request('GET', '/users/user/password')[0] == 200, 'Default password login failed')
+        check(browser.request('POST', '/users/user/logout', {})[0] == 302 and not authenticated(browser), 'Logout impossible while the password change is required')
+        login('auth-clerk')
+
+    def section_browser():
+        global browser_status
+        if not shutil.which('chromedriver'):
+            return
+        spec = importlib.util.spec_from_file_location('auth_browser', root / 'tests/site/accessibility-http.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        driver = module.WebDriver()
+        base = f'http://localhost:{port}'
+
+        def shot(name):
+            if SHOTS:
+                Path(SHOTS, name + '.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+
+        def text():
+            return driver.execute('return document.body.innerText')
+
+        def submit_login(username, password):
+            driver.command('DELETE', '/cookie')
+            driver.navigate(base + '/users/user/login')
+            check(driver.execute("return ['username', 'current-password'].join() === [...document.querySelectorAll('#user input[autocomplete]')].map(e => e.autocomplete).join()"),
+                  'Login form lost its password manager hints')
+            driver.execute("document.querySelector('[name=username]').value = arguments[0]; document.querySelector('[name=password]').value = arguments[1]; "
+                           "window.dwSubmitted = true;", [username, password])
+            driver.click('#user button[type=submit]')
+            driver.wait("return !window.dwSubmitted && document.readyState === 'complete'", 10)
+
+        def fill(document, actual, new):
+            # The page saves by AJAX; the click runs after the script returns, so a following navigation cannot interrupt it.
+            driver.execute(document + ".querySelector('[name=passwordactual]').value = arguments[0]; " + document + ".querySelector('[name=passwordnew]').value = arguments[1]; "
+                           + document + ".querySelector('[name=passwordconfirm]').value = arguments[1]; var button = " + document + ".querySelector('button.password'); "
+                           "setTimeout(function () { button.click(); });", [actual, new])
+
+        try:
+            # Default password: the change is required on a page of its own and then continues to the start page.
+            for width in [1280, 390]:
+                reset_users()
+                driver.emulate_viewport(width)
+                submit_login('auth-default', 'admin')
+                check(driver.execute("return location.pathname") == '/users/user/password' and ('Standardpasswort' in text() or 'default password' in text()),
+                      'Browser login with the default password did not show the required change')
+                check(driver.execute('return document.documentElement.scrollWidth <= innerWidth'), f'Password page overflows at {width} px')
+                shot(f'password-required-{width}')
+                fill('document', 'admin', 'admin1234')
+                driver.wait("return /verbreitet|too common/.test(document.body.innerText)", 10)
+                check(driver.execute("return location.pathname") == '/users/user/password', 'Weak replacement left the password page')
+                shot(f'password-required-weak-{width}')
+                fill('document', 'admin', 'Im Browser gesetztes Passwort')
+                driver.wait("return location.pathname !== '/users/user/password' && document.readyState === 'complete'", 10)
+                check(verifies('Im Browser gesetztes Passwort', stored(8)) and driver.execute("return location.pathname") == '/index'
+                      and driver.execute("return !!document.querySelector('meta[name=dewawi-csrf-token]') && !document.querySelector('[name=password]')"),
+                      'Replacing the default password in the browser did not continue to the start page')
+                shot(f'start-after-replacement-{width}')
+            # The profile dialog still changes the password in its frame and closes.
+            driver.emulate_viewport(1280)
+            submit_login('auth-clerk', PASSWORD)
+            driver.navigate(base + '/users/user/edit')
+            driver.click('button.password.poplight')
+            frame = "document.querySelector('iframe[src$=\"/users/user/password\"]').contentDocument"
+            driver.wait(f"var d = {frame}; return d && d.readyState === 'complete' && !!d.querySelector('[name=passwordnew]') && !!document.querySelector('iframe[src$=\"/users/user/password\"]').offsetParent", 10)
+            shot('profile-password-dialog')
+            fill(frame, PASSWORD, 'Im Dialog gesetztes Passwort')
+            driver.wait("return modalWindow.current === null", 10)
+            check(driver.execute("return location.pathname") == '/users/user/edit' and verifies('Im Dialog gesetztes Passwort', stored(2)), 'Password dialog in the profile no longer closes after saving')
+            # Repeated failures show the waiting time on the login page, which keeps the login name for the next attempt.
+            reset_throttle()
+            for number in range(6):
+                submit_login('auth-admin', f'browser-wrong-{number}')
+            check(('Zu viele fehlgeschlagene Anmeldeversuche' in text() or 'Too many failed login attempts' in text())
+                  and driver.execute("return document.querySelector('[name=username]').value === 'auth-admin' && document.querySelector('[name=password]').value === ''"),
+                  'Login limit message or form state wrong in the browser')
+            # Messages sit inside the login box above the form, not over its fields.
+            check(driver.execute("var m = document.getElementById('messages').getBoundingClientRect(), f = document.querySelector('#user').getBoundingClientRect(), "
+                                 "b = document.getElementById('login').getBoundingClientRect(); return m.bottom <= f.top && m.top >= b.top && m.right <= b.right"),
+                  'Login messages overlap the form')
+            shot('login-limited')
+            browser_status = 'checked in Chromium'
+        finally:
+            driver.close()
+
     def section_logs():
         agent = 'Mozilla/5.0 (Synthetic Prüfung \U0001F680 '.encode() + b'\xff\xfe) ' + ('ä' * 300).encode()
         _, status, _, _, _ = attempt('auth-admin', PASSWORD, source='127.0.8.9', agent=agent)
@@ -525,7 +639,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
 
     failures = []
     for section in [section_login_csrf, section_uniform_failures, section_login_targets, section_hashes, section_throttle,
-                    section_password_change, section_admin_password, section_logs]:
+                    section_password_change, section_admin_password, section_default_password, section_browser, section_logs]:
         reset_throttle()
         reset_users()
         try:
@@ -538,7 +652,8 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
     if failures:
         raise SystemExit('FAILED sections:\n' + '\n'.join(failures))
     print(f'PASS: {checks} Apache login checks: login CSRF, uniform failures and timing, safe login targets, legacy and outdated hashes with '
-          f'conditional rehash, attempt limits per account and address including parallel and distributed attempts, password changes and logs')
+          f'conditional rehash, attempt limits per account and address including parallel and distributed attempts, password changes, '
+          f'required replacement of default passwords and logs; browser flows {browser_status}')
 finally:
     if server is not None:
         os.killpg(server.pid, 15)

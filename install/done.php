@@ -1,5 +1,12 @@
 <?php
 
+	// The configuration activates the installation, so it is written only after a complete import.
+	if (empty($_SESSION['installer_imported'])) {
+		echo '<div class="error">' . installerText('INSTALL_IMPORT_REQUIRED') . '</div>';
+		echo '<p><a href="index.php" class="button">' . installerText('INSTALL_CANCEL') . '</a></p>';
+		return;
+	}
+
 	$host = $_SESSION['db_host'];
 	$username = $_SESSION['db_user'];
 	$password = $_SESSION['db_pass'];
@@ -17,6 +24,4 @@
 	$dbFile = dirname(getenv('SCRIPT_FILENAME'))."/".$config['applicationPath'].$config['database_file'];
 	file_put_contents($dbFile, $template);
 
-	$furtherInstructions = file_get_contents("config/done.html");
-	
 	include("templates/done.php");

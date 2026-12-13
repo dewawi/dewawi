@@ -1187,7 +1187,9 @@ function save(button) {
 					return;
 				}
 				Dewawi.setDirty(false);
-				window.parent.modalWindowClose(true);
+				// A password page opened on its own, as after a login with a default password, continues to the start page.
+				if (window.parent !== window) window.parent.modalWindowClose(true);
+				else window.location.href = baseUrl + '/index';
 			},
 			error: function (xhr) { showSaveError(xhr.responseJSON, false); },
 			complete: complete
