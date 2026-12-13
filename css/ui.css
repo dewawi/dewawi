@@ -2968,3 +2968,6 @@ cursor: default;
 .dw-import-report__errors > li { padding: 12px 0; border-top: 1px solid var(--dw-color-border); }
 .dw-import-report__errors dl { display: grid; grid-template-columns: minmax(70px, 120px) minmax(0, 1fr); gap: 4px 12px; }
 .dw-import-report__errors dd { margin: 0; white-space: pre-wrap; }
+.dw-import-report__sheets { max-width: 100%; overflow-x: auto; margin: 12px 0; }
+.dw-import-report__sheets .dw-table { min-width: 720px; }
+.dw-import-report__sheets th { text-align: left; overflow-wrap: normal; word-break: normal; }

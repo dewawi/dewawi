@@ -148,6 +148,166 @@ $preview = $import->process($book, $mapping);
 $import->process($book, $mapping, $preview['fingerprint']);
 checkImport((int)$adapter->fetchOne('SELECT clientid FROM item WHERE id = ?', [$id]) === 7, 'XLS tenant override accepted');
 
+// Optional areas: every non-empty combination updates only its own areas; absent sheets never change existing lists.
+function areaWorkbook(string $sku, array $present, string $format, string $suffix): array
+{
+	return workbookFixture(static function($book) use ($sku, $present, $suffix) {
+		$book->getSheet(0)->setCellValueExplicit('A4', $sku, 's')->setCellValue('B4', 'Gerät #Nennleistung# '.$suffix);
+		$book->getSheet(1)->setCellValueExplicit('A2', $sku, 's')->setCellValue('C2', $suffix.' kW');
+		foreach([2, 3] as $line) $book->getSheet(2)->setCellValueExplicit('A'.$line, $sku, 's')->setCellValue('C'.$line, 'Option '.$suffix.' '.$line);
+		foreach([2 => 'option', 1 => 'attribute', 0 => 'item'] as $index => $type) if(!in_array($type, $present, true)) $book->removeSheetByIndex($index);
+	}, 2, $format);
+}
+function areaState(string $sku): array
+{
+	global $adapter;
+	$id = (int)$adapter->fetchOne('SELECT id FROM item WHERE sku = ? AND clientid = 7 AND deleted = 0', [$sku]);
+	return [$adapter->fetchOne('SELECT title FROM item WHERE id = ?', [$id]),
+		$adapter->fetchCol('SELECT description FROM itematr WHERE parentid = ? AND clientid = 7 AND deleted = 0 ORDER BY ordering', [$id]),
+		$adapter->fetchCol('SELECT title FROM itemopt WHERE parentid = ? AND clientid = 7 AND deleted = 0 ORDER BY ordering', [$id])];
+}
+$names = ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen'];
+foreach(['Xls', 'Xlsx'] as $format) for($combination = 1; $combination < 8; $combination++) {
+	$sku = 'AREA-'.$format.'-'.$combination;
+	[$book, $map] = areaWorkbook($sku, ['item', 'attribute', 'option'], $format, 'A');
+	$preview = $import->process($book, $map);
+	$import->process($book, $map, $preview['fingerprint']);
+	$baseline = areaState($sku);
+	$present = array_keys(array_filter(['item' => $combination & 1, 'attribute' => $combination & 2, 'option' => $combination & 4]));
+	[$book, $map] = areaWorkbook($sku, $present, $format, 'B');
+	checkImport($map === array_map(static fn($type) => in_array($type, $present, true) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))), $format.' '.$combination.' mapping');
+	$before = productSnapshot(); $writes = $adapter->writes;
+	$preview = $import->process($book, $map);
+	checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['summary']['options'] === (in_array('option', $present, true) ? 2 : 0) && $preview['summary']['attributes'] === (in_array('attribute', $present, true) ? 1 : 0), $format.' '.$combination.' preview wrote data or counted absent areas');
+	$import->process($book, $map, $preview['fingerprint']);
+	$state = areaState($sku);
+	// The item title uses the incoming attribute only when that area is imported, otherwise the stored one.
+	checkImport($state[0] === (in_array('item', $present, true) ? 'Gerät '.(in_array('attribute', $present, true) ? 'B' : 'A').' kW B' : $baseline[0]), $format.' '.$combination.' item area: '.json_encode($state));
+	checkImport($state[1] === (in_array('attribute', $present, true) ? ['B kW'] : $baseline[1]) && $state[2] === (in_array('option', $present, true) ? ['Option B 2', 'Option B 3'] : $baseline[2]), $format.' '.$combination.' list areas: '.json_encode([$baseline, $state]));
+}
+
+// Attribute or option areas without an item sheet only reference items of the effective tenant.
+foreach(['attribute', 'option'] as $type) {
+	[$book, $map] = areaWorkbook('FOREIGN', [$type], 'Xlsx', 'C');
+	$before = productSnapshot(); $writes = $adapter->writes;
+	try { $import->process($book, $map); throw new RuntimeException('Accepted foreign '.$type.' reference'); }
+	catch(Items_Service_ImportValidation $e) {
+		$report = $e->report();
+		checkImport(productSnapshot() === $before && $adapter->writes === $writes && $report['complete'] && array_unique(array_column($report['errors'], 'reason')) === ['reference_missing'] && $report['errors'][0]['sheet'] === $names[$type], 'Foreign '.$type.' reference not reported: '.json_encode($report));
+		$groups = Items_Service_ImportReport::groups($report['errors']);
+		checkImport(count($groups) === 1 && $groups[0]['reference'] === 'FOREIGN' && count($groups[0]['rows']) === ($type === 'option' ? 2 : 1), 'Reference errors not grouped by item: '.json_encode($groups));
+	}
+}
+
+// Errors in independent worksheets are collected together; equal reference errors are grouped with all rows.
+[$book, $map] = workbookFixture(static function($book) {
+	$items = $book->getSheet(0);
+	$items->setCellValueExplicit('A4', 'BERG-1', 's')->setCellValue('B4', 'Kälte 1')->setCellValueExplicit('C4', '1.23456', 's');
+	$items->setCellValueExplicit('A5', 'BERG-2', 's')->setCellValue('B5', 'Kälte 2')->setCellValue('C5', 2);
+	$attributes = $book->getSheet(1);
+	$attributes->setCellValueExplicit('A2', 'BERG-2', 's');
+	foreach(['PHE6500-79', 'PHE6500-155'] as $offset => $missing) for($i = 0; $i < 8; $i++) $attributes->fromArray([$missing, 'Wert '.$i, (string)$i, 'Technik', (string)$i], null, 'A'.(3 + $offset * 8 + $i));
+	$options = $book->getSheet(2);
+	foreach([2, 3] as $line) $options->setCellValueExplicit('A'.$line, 'BERG-2', 's')->setCellValue('B'.$line, 'SAME')->setCellValue('D'.$line, 'Gruppe');
+});
+$before = productSnapshot(); $writes = $adapter->writes;
+try { $import->process($book, $map); throw new RuntimeException('Accepted multi-sheet errors'); }
+catch(Items_Service_ImportValidation $e) {
+	$report = $e->report();
+	$sheets = array_column($report['sheets'], null, 'sheet');
+	checkImport(productSnapshot() === $before && $adapter->writes === $writes, 'Rejected workbook wrote data');
+	checkImport($report['complete'] && $report['total'] === 21 && $report['checked'] === 21 && $report['errorCount'] === 19 && $report['affected'] === 19, 'Workbook totals incorrect: '.json_encode(array_diff_key($report, ['errors' => 1])));
+	checkImport($sheets['Artikel']['errorCount'] === 1 && $sheets['Attribute']['errorCount'] === 16 && $sheets['Attribute']['total'] === 17 && $sheets['Optionen']['errorCount'] === 2 && array_unique(array_column($report['sheets'], 'status')) === ['complete'], 'Per-sheet counts incorrect: '.json_encode($report['sheets']));
+	$groups = Items_Service_ImportReport::groups($report['errors']);
+	$missing = array_values(array_filter($groups, static fn($g) => $g['reason'] === 'reference_missing'));
+	checkImport(count($groups) === 4 && count($missing) === 2 && $missing[0]['rows'] === range(3, 10) && Items_Service_ImportReport::ranges($missing[1]['rows'])['text'] === '11–18', 'Errors not grouped by cause and item reference: '.json_encode($groups));
+	// Row identities are worksheet related: line 2/3 errors of two sheets remain distinct.
+	checkImport(count(array_filter($report['errors'], static fn($error) => $error['record'] === 3)) === 2, 'Equal row numbers of different sheets merged');
+}
+
+// Dependent checks: item placeholders of SKUs with invalid attributes are skipped, independent rows are checked.
+[$book, $map] = workbookFixture(static function($book) {
+	$items = $book->getSheet(0);
+	$items->setCellValueExplicit('A4', 'DEP-1', 's')->setCellValue('B4', 'Gerät #Nennleistung#')->setCellValueExplicit('C4', '1.23456', 's');
+	$items->setCellValueExplicit('A5', 'DEP-2', 's')->setCellValue('B5', 'Ohne Platzhalter')->setCellValueExplicit('C5', '2.34567', 's');
+	$book->getSheet(1)->setCellValueExplicit('A2', 'DEP-1', 's')->setCellValueExplicit('E2', str_repeat('x', 300), 's');
+	foreach([2, 3] as $line) $book->getSheet(2)->setCellValueExplicit('A'.$line, 'DEP-'.($line - 1), 's');
+});
+try { $import->process($book, $map); throw new RuntimeException('Accepted dependent errors'); }
+catch(Items_Service_ImportValidation $e) {
+	$report = $e->report();
+	$sheets = array_column($report['sheets'], null, 'sheet');
+	checkImport(!$report['complete'] && $sheets['Artikel']['status'] === 'partial' && $sheets['Artikel']['skipped'] === 1 && $sheets['Artikel']['errorCount'] === 1 && $report['errors'][0]['identifier'] === 'DEP-2', 'Dependent item row not skipped or independent row unchecked: '.json_encode($report['sheets']));
+	checkImport($sheets['Optionen']['skipped'] === 1 && $sheets['Optionen']['checked'] === 1 && $sheets['Attribute']['errorCount'] === 1, 'Dependent option placeholders not skipped: '.json_encode($report['sheets']));
+}
+// Unreadable item SKUs make unresolved references undecidable; existing references are still checked.
+[$book, $map] = workbookFixture(static function($book) {
+	$book->getSheet(0)->setCellValue('A4', '=1/0');
+	$book->getSheet(1)->setCellValueExplicit('A2', 'UNKNOWN-AFTER-ERROR', 's')->setCellValueExplicit('A3', 'PRODUCT', 's')->setCellValue('B3', 'Bekannt');
+	$book->getSheet(2)->setCellValueExplicit('A2', 'PRODUCT', 's')->setCellValueExplicit('A3', 'PRODUCT', 's');
+});
+try { $import->process($book, $map); throw new RuntimeException('Accepted unreadable SKU'); }
+catch(Items_Service_ImportValidation $e) {
+	$report = $e->report();
+	$sheets = array_column($report['sheets'], null, 'sheet');
+	checkImport(array_column($report['errors'], 'reason') === ['excel_formula'] && $report['errors'][0]['context']['cell'] === 'Artikel!A4' && $sheets['Attribute']['skipped'] === 1 && $sheets['Attribute']['checked'] === 1 && $sheets['Optionen']['status'] === 'complete', 'Unreliable identities reported as unknown references: '.json_encode($report));
+}
+// An unreadable attribute sheet is reported; only items without incoming placeholders are checked.
+[$book, $map] = workbookFixture(static function($book) {
+	$book->getSheet(1)->setCellValue('D1', 'title');
+	$book->getSheet(0)->setCellValueExplicit('A5', 'NO-PLACEHOLDER', 's')->setCellValue('B5', 'Plain')->setCellValueExplicit('C5', '9.99999', 's');
+});
+try { $import->process($book, $map); throw new RuntimeException('Accepted unreadable attributes'); }
+catch(Items_Service_ImportValidation $e) {
+	$report = $e->report();
+	$sheets = array_column($report['sheets'], null, 'sheet');
+	checkImport($sheets['Attribute']['status'] === 'unchecked' && $sheets['Attribute']['total'] === 1 && $sheets['Artikel']['skipped'] === 1 && $sheets['Artikel']['errorCount'] === 1 && $sheets['Optionen']['skipped'] === 2 && in_array('excel_header', array_column($report['errors'], 'reason'), true), 'Unreadable attribute sheet handling: '.json_encode($report['sheets']));
+}
+// Existing ambiguous SKUs are reported in every referencing worksheet and never chosen automatically.
+$adapter->insert('item', ['sku' => 'AMBIG', 'catid' => 0, 'shopid' => 0, 'clientid' => 7]);
+$adapter->insert('item', ['sku' => 'AMBIG', 'catid' => 0, 'shopid' => 0, 'clientid' => 7]);
+[$book, $map] = areaWorkbook('AMBIG', ['item', 'attribute', 'option'], 'Xlsx', 'D');
+try { $import->process($book, $map); throw new RuntimeException('Accepted ambiguous SKU'); }
+catch(Items_Service_ImportValidation $e) {
+	$report = $e->report();
+	checkImport(array_column(array_filter($report['errors'], static fn($error) => $error['reason'] === 'ambiguous_sku'), 'sheet') === ['Artikel', 'Attribute', 'Optionen', 'Optionen'], 'Ambiguous SKU not reported per sheet: '.json_encode($report['errors']));
+}
+$adapter->query("UPDATE item SET deleted = 1 WHERE sku = 'AMBIG'");
+
+// Numeric Excel values are rounded commercially to the column scale; text, identities and overflows are not.
+[$book, $map] = workbookFixture(static function($book) {
+	$items = $book->getSheet(0);
+	$items->setCellValueExplicit('A4', '00777', 's')->setCellValue('C4', '=ROUND(10,0)+0.123456')->setCellValue('G3', 'cost')->setCellValue('G4', 1.00005)->setCellValue('H3', 'weight')->setCellValue('H4', -0.00004);
+	$book->getSheet(1)->setCellValueExplicit('A2', '00777', 's')->setCellValue('F1', 'price')->setCellValue('F2', 3.33335);
+	foreach([2, 3] as $line) $book->getSheet(2)->setCellValueExplicit('A'.$line, '00777', 's')->setCellValue('E'.$line, $line === 2 ? -1.00004 : 2.99995);
+});
+$preview = $import->process($book, $map);
+$rounded = array_map(static fn($r) => $r['sheet'].'!'.$r['line'].':'.$r['field'].'='.$r['original'].'>'.$r['value'], $preview['rounded']);
+checkImport($rounded === ['Artikel!4:price=10.123456>10.1235', 'Artikel!4:cost=1.00005>1.0001', 'Artikel!4:weight=-0.00004>0', 'Attribute!2:price=3.33335>3.3334', 'Optionen!2:price=-1.00004>-1', 'Optionen!3:price=2.99995>3'], 'Rounding preview incorrect: '.json_encode($rounded));
+$import->process($book, $map, $preview['fingerprint']);
+$rounding = $adapter->fetchRow("SELECT id, price, cost, weight FROM item WHERE sku = '00777' AND clientid = 7 AND deleted = 0");
+checkImport($rounding['price'] === '10.1235' && $rounding['cost'] === '1.0001' && $rounding['weight'] === '0.0000', 'Rounded item values not stored: '.json_encode($rounding));
+checkImport($adapter->fetchCol('SELECT price FROM itemopt WHERE parentid = ? AND deleted = 0 ORDER BY ordering', [$rounding['id']]) === ['-1.0000', '3.0000'] && $adapter->fetchOne('SELECT price FROM itematr WHERE parentid = ? AND deleted = 0', [$rounding['id']]) === '3.3334', 'Rounded attribute/option values not stored');
+foreach([static function($book) { $book->getSheet(0)->setCellValue('C4', 99999999.99995); }, static function($book) { $book->getSheet(0)->setCellValueExplicit('C4', '10.123456', 's'); }] as $change) {
+	[$book, $map] = workbookFixture($change);
+	try { $import->process($book, $map); throw new RuntimeException('Accepted overflow or text decimal'); }
+	catch(Items_Service_ImportValidation $e) { checkImport(array_column($e->report()['errors'], 'reason') === ['decimal'], 'Overflow/text decimal not rejected'); }
+}
+
+// Confirmation is bound to the reviewed areas: an explicitly skipped area cannot be added afterwards.
+excelFixture($path);
+$skipped = $parser->read($path, 'xlsx', ['option' => Items_Service_ExcelImport::NONE]);
+$skippedMap = $parser->mapping($skipped);
+$preview = $import->process($skipped, $skippedMap);
+[$full, $fullMap] = workbookFixture();
+$before = productSnapshot(); $writes = $adapter->writes;
+foreach([[$full, $fullMap], [$skipped, $fullMap]] as [$changedBook, $changedMap]) {
+	try { $import->process($changedBook, $changedMap, $preview['fingerprint']); throw new RuntimeException('Accepted changed areas'); }
+	catch(InvalidArgumentException $e) { checkImport(in_array($e->getMessage(), ['ITEMS_EXCEL_CHANGED', 'ITEMS_EXCEL_MAPPING'], true) && productSnapshot() === $before && $adapter->writes === $writes, 'Changed areas bypassed confirmation'); }
+}
+checkImport($skippedMap['option'] === '' && $import->process($skipped, $skippedMap, $preview['fingerprint'])['saved'], 'Reviewed skipped area failed');
+[$book, $mapping] = workbookFixture();
+
 // CSV and Excel share exactly the same advisory lock, including preview and empty first imports.
 $holder = importAdapter($socket);
 $lock = Items_Service_CsvImport::lockName($adapter, 7);
@@ -207,4 +367,18 @@ foreach(['Xls', 'Xlsx'] as $format) {
 }
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
+// Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).
+excelFixture(dirname($socket).'/http-two-areas.xls', 'Xls', static function($book) {
+	$book->getSheet(0)->setTitle('items')->setCellValueExplicit('A4', 'HTTP-TWO', 's');
+	$book->getSheet(1)->setTitle('attributes')->setCellValueExplicit('A2', 'HTTP-TWO', 's');
+	$book->removeSheetByIndex(2);
+	$book->createSheet()->setTitle('sql')->setCellValue('A1', 'helper');
+});
+excelFixture(dirname($socket).'/http-invalid-option.xlsx', 'Xlsx', static function($book) { $book->getSheet(2)->setCellValue('A1', 'sku'); });
+excelFixture(dirname($socket).'/http-errors.xlsx', 'Xlsx', static function($book) {
+	$book->getSheet(0)->setCellValueExplicit('C4', '1.23456', 's');
+	foreach(['PHE6500-79', 'PHE6500-155'] as $offset => $missing) for($i = 0; $i < 8; $i++) $book->getSheet(1)->fromArray([$missing, 'Wert '.$i, (string)$i, 'Technik', (string)$i], null, 'A'.(3 + $offset * 8 + $i));
+	$book->getSheet(2)->setCellValue('B3', 'OPT1')->setCellValue('D3', 'Gruppe 1');
+});
+excelFixture(dirname($socket).'/http-rounding.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', '=10+0.123456'); });
 echo "PASS: $checks Excel workbook preview, atomicity, identity, replacement, tenant and load checks (+ $csvChecks product and $attributeChecks attribute checks)\n";

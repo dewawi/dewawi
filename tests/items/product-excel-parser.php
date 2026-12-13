@@ -18,6 +18,15 @@ function excelInvalid(callable $run, string $message): void {
 	catch(InvalidArgumentException $e) { excelCheck(true, $message); return; }
 	throw new RuntimeException('Accepted '.$message);
 }
+// Cell and worksheet problems are collected per worksheet instead of aborting the whole workbook.
+function excelError(string $path, string $reason, string $message, string $format = 'xlsx'): array {
+	global $parser;
+	$book = $parser->read($path, $format);
+	$errors = [];
+	foreach($book['sheets'] as $sheet) $errors = array_merge($errors, $sheet['errors'] ?? []);
+	excelCheck(in_array($reason, array_column($errors, 'reason'), true), $message.': '.json_encode($errors));
+	return $book;
+}
 try {
 	foreach(['Xls', 'Xlsx'] as $format) {
 		$path = $directory.'/sample.'.strtolower($format);
@@ -33,10 +42,13 @@ try {
 		excelInvalid(fn() => $parser->read($path, $format === 'Xls' ? 'xlsx' : 'xls'), 'extension/content mismatch');
 	}
 	$path = $directory.'/cases.xlsx';
-	foreach(['=1/0', '=WEBSERVICE("https://example.invalid")', '=HYPERLINK("file:///etc/passwd")', "='[other.xlsx]Sheet1'!A1", '=INDIRECT("A1")', '=UNKNOWN(1)', '=C4', '=SUM(A1:DX50000)'] as $formula) {
+	foreach(['=1/0', '=WEBSERVICE("https://example.invalid")', '=HYPERLINK("file:///etc/passwd")', "='[other.xlsx]Sheet1'!A1", '=INDIRECT("A1")', '=UNKNOWN(1)', '=C4'] as $formula) {
 		excelFixture($path, 'Xlsx', static function($book) use ($formula) { $book->getSheet(0)->setCellValue('C4', $formula); });
-		excelInvalid(fn() => $parser->read($path, 'xlsx'), $formula);
+		$book = excelError($path, 'excel_formula', $formula);
+		excelCheck($book['sheets']['Artikel']['rows'][0]['_invalid'] && $book['sheets']['Artikel']['rows'][0]['price'] === '' && count($book['sheets']['Optionen']['rows']) === 2, $formula.' did not keep other sheets readable');
 	}
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', '=SUM(A1:DX50000)'); });
+	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'oversized formula range remains a workbook limit');
 	foreach([null, '12.0468', '999', '#VALUE!'] as $cache) {
 		excelFixture($path);
 		$zip = new ZipArchive(); $zip->open($path);
@@ -64,11 +76,12 @@ try {
 			$sheet->setCellValue('A71', $cycle ? '=A1' : 5);
 			$book->getSheet(0)->setCellValue('C4', "='helper'!A1");
 		});
-		excelInvalid(fn() => $parser->read($path, 'xlsx'), 'circular/deep formula dependencies');
+		excelError($path, 'excel_formula', 'circular/deep formula dependencies');
 	}
 	foreach(['"ART"000000', '0.00'] as $format) {
 		excelFixture($path, 'Xlsx', static function($book) use ($format) { $book->getSheet(0)->setCellValue('A4', 123); $book->getSheet(0)->getStyle('A4')->getNumberFormat()->setFormatCode($format); });
-		excelInvalid(fn() => $parser->read($path, 'xlsx'), 'ambiguous formatted identifier');
+		$book = excelError($path, 'excel_identity', 'ambiguous formatted identifier');
+		excelCheck(!$book['sheets']['Artikel']['identities'], 'Unreadable SKU kept item identities reliable');
 	}
 	excelFixture($path, 'Xls', static function($book) { $book->getSheet(0)->getStyle('IV65536')->getNumberFormat()->setFormatCode('0.00'); });
 	excelCheck(count($parser->read($path, 'xls')['sheets']['Artikel']['rows']) === 1, 'XLS formatting-only tail');
@@ -81,14 +94,15 @@ try {
 	});
 	$book = $parser->read($path, 'xlsx');
 	excelCheck($book['sheets']['Artikel']['rows'][0]['sku'] === '000123' && $book['sheets']['Artikel']['rows'][0]['price'] === '12.3456', 'Formatted zeroes/decimal/formatting-only tail');
-	foreach(['C4' => '#REF!', 'DX50001' => 'outside limits'] as $cell => $value) {
-		excelFixture($path, 'Xlsx', static function($book) use ($cell, $value) { $book->getSheet(0)->setCellValueExplicit($cell, $value, DataType::TYPE_ERROR); });
-		excelInvalid(fn() => $parser->read($path, 'xlsx'), 'error or oversized cell');
-	}
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValueExplicit('C4', '#REF!', DataType::TYPE_ERROR); });
+	excelError($path, 'excel_formula', 'error cell');
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValueExplicit('DX50001', 'outside limits', DataType::TYPE_ERROR); });
+	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'oversized cell');
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->getStyle('C4')->getNumberFormat()->setFormatCode('0.00%'); });
-	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'percentage ambiguity');
+	excelError($path, 'excel_number_format', 'percentage ambiguity');
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('D3', 'title'); });
-	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'duplicate header');
+	$book = excelError($path, 'excel_header', 'duplicate header');
+	excelCheck(!$book['sheets']['Artikel']['readable'] && $book['sheets']['Artikel']['total'] === 1 && count($book['sheets']['Attribute']['rows']) === 1, 'Unreadable worksheet counts or other sheets incorrect');
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setTitle('Data1'); $book->getSheet(1)->setTitle('Data2'); $book->getSheet(2)->setTitle('Data3'); });
 	$book = $parser->read($path, 'xlsx');
 	excelCheck($parser->mapping($book)['attribute'] === '', 'Ambiguous attributes auto-assigned');
@@ -134,7 +148,8 @@ try {
 			$baseline->disconnectWorksheets();
 		}
 		if($mutation === 'unused-helper') excelCheck(count($parser->read($path, 'xls')['sheets']['Artikel']['rows']) === 1, 'Undecodable unused XLS helper blocked the import');
-		else excelInvalid(fn() => $parser->read($path, 'xls'), 'XLS '.$mutation.' cache fallback/active content');
+		elseif($mutation === 'macro') excelInvalid(fn() => $parser->read($path, 'xls'), 'XLS active content');
+		else excelError($path, 'excel_formula', 'XLS '.$mutation.' cache fallback', 'xls');
 	}
 	foreach(['Xls', 'Xlsx'] as $format) {
 		excelFixture($path, $format, static function($book) {
@@ -158,11 +173,11 @@ try {
 		excelCheck($book['sheets']['Artikel']['rows'][0]['price'] === '11.9' && $book['sheets']['Artikel']['rows'][0]['sku'] === '000123', $format.' unused helpers, required unheaded dependency or locale number mask');
 		excelCheck(count(array_filter($book['warnings'], static fn($w) => $w['message'] === 'ITEMS_EXCEL_UNNAMED_COLUMN')) === 2, 'Unnamed columns are not disclosed: '.json_encode($book['warnings']));
 		excelFixture($path, $format, static function($book) { $book->createSheet()->setTitle('sql')->setCellValue('A1', '=ISBLANK(A2)'); $book->getSheet(0)->setCellValue('C4', "='sql'!A1"); });
-		excelInvalid(fn() => $parser->read($path, strtolower($format)), $format.' referenced unsupported helper formula');
+		excelError($path, 'excel_formula', $format.' referenced unsupported helper formula', strtolower($format));
 		excelFixture($path, $format, static function($book) { $book->createSheet()->setTitle('sql')->setCellValueExplicit('A1', '#VALUE!', DataType::TYPE_ERROR); $book->getSheet(0)->setCellValue('C4', "='sql'!A1"); });
-		excelInvalid(fn() => $parser->read($path, strtolower($format)), $format.' referenced helper error');
+		excelError($path, 'excel_formula', $format.' referenced helper error', strtolower($format));
 		excelFixture($path, $format, static function($book) { $book->getSheet(0)->setCellValue('A4', 123); $book->getSheet(0)->getStyle('A4')->getNumberFormat()->setFormatCode('[$USD-409]000000'); });
-		excelInvalid(fn() => $parser->read($path, strtolower($format)), $format.' currency annotation in SKU must not be stripped');
+		excelError($path, 'excel_identity', $format.' currency annotation in SKU must not be stripped', strtolower($format));
 	}
 	excelFixture($path, 'Xlsx', static function($book) {
 		$book->getSheet(0)->setTitle('Data1');$book->getSheet(1)->setTitle('Data2');$book->getSheet(2)->setTitle('Data3');
@@ -182,6 +197,78 @@ try {
 	excelInvalid(fn() => $parser->read($path, 'xls'), 'HTML disguised as XLS');
 	file_put_contents($path, "PK\x03\x04broken workbook");
 	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'malformed ZIP');
+	// Every non-empty combination of optional areas is detected without manual selection in XLS and XLSX.
+	$names = ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen'];
+	foreach(['Xls', 'Xlsx'] as $format) for($combination = 1; $combination < 8; $combination++) {
+		$present = array_filter(['item' => $combination & 1, 'attribute' => $combination & 2, 'option' => $combination & 4]);
+		$file = $directory.'/combination.'.strtolower($format);
+		excelFixture($file, $format, static function($book) use ($present, $names) {
+			foreach(array_reverse($names, true) as $type => $name) if(!isset($present[$type])) $book->removeSheetByIndex($book->getIndex($book->getSheetByName($name)));
+		});
+		$book = $parser->read($file, strtolower($format));
+		$expected = array_map(static fn($type) => isset($present[$type]) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names)));
+		excelCheck(Items_Service_ExcelImport::resolved($book['areas']) && $parser->mapping($book) === $expected, $format.' combination '.$combination.' mapping: '.json_encode($book['areas']));
+		$rows = $parser->rows($book, $expected);
+		foreach($names as $type => $name) excelCheck((bool)$rows[$type] === isset($present[$type]) && (isset($present[$type]) || $book['areas'][$type]['state'] === 'missing'), $format.' combination '.$combination.' rows '.$type);
+	}
+	// Named but unsuitable sheets are reported, never ignored; an explicit "do not import" resolves them.
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(2)->setCellValue('A1', 'sku'); });
+	$book = $parser->read($path, 'xlsx');
+	excelCheck($book['areas']['option']['state'] === 'invalid' && $book['areas']['option']['columns'] === ['parentsku'] && !$book['sheets']['Artikel']['rows'], 'Invalid named option sheet ignored or evaluated');
+	$book = $parser->read($path, 'xlsx', ['option' => Items_Service_ExcelImport::NONE]);
+	excelCheck($book['areas']['option']['state'] === 'skipped' && $parser->mapping($book)['option'] === '' && count($book['sheets']['Artikel']['rows']) === 1, 'Explicit skip failed');
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(2)->removeRow(1, 3); });
+	excelCheck($parser->read($path, 'xlsx')['areas']['option']['state'] === 'missing', 'Empty named sheet treated as an error');
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(2)->removeRow(2, 2); });
+	$book = $parser->read($path, 'xlsx');
+	excelCheck($book['areas']['option']['state'] === 'detected' && $book['sheets']['Optionen']['total'] === 0 && count($parser->rows($book, $parser->mapping($book))['item']) === 1, 'Header-only option sheet');
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->removeRow(4); $book->getSheet(1)->removeRow(2); $book->getSheet(2)->removeRow(2, 2); });
+	$book = $parser->read($path, 'xlsx');
+	excelInvalid(fn() => $parser->rows($book, $parser->mapping($book)), 'workbook without any data rows');
+	// Unnamed helper sheets with an import signature need a decision once named import sheets exist.
+	excelFixture($path, 'Xlsx', static function($book) { $book->removeSheetByIndex(2); $book->createSheet()->setTitle('alt')->fromArray(['parentsku', 'title'], null, 'A1'); });
+	$book = $parser->read($path, 'xlsx');
+	excelCheck($book['areas']['option']['state'] === 'ambiguous' && $book['areas']['option']['candidates'] === ['alt'] && !$book['sheets']['Artikel']['rows'], 'Unnamed helper sheet auto-imported');
+	excelCheck($parser->read($path, 'xlsx', ['option' => Items_Service_ExcelImport::NONE])['areas']['option']['state'] === 'skipped', 'Helper sheet could not be excluded');
+	excelFixture($path);
+	$book = $parser->read($path, 'xlsx', ['item' => 'Attribute', 'attribute' => 'Attribute']);
+	excelCheck($book['areas']['item']['state'] === 'invalid' && $book['areas']['attribute']['state'] === 'invalid' && $book['areas']['item']['reason'] === 'duplicate', 'Duplicate explicit selection accepted');
+	excelCheck($parser->read($path, 'xlsx', ['item' => ['array']])['areas']['item']['state'] === 'invalid', 'Malformed selection accepted');
+	// Independent cell errors from different worksheets are all collected; identities stay sheet-scoped.
+	excelFixture($path, 'Xlsx', static function($book) {
+		$book->getSheet(0)->setCellValue('C4', '=1/0');
+		$book->getSheet(1)->setCellValue('E2', '=UNKNOWN(1)');
+		$book->getSheet(2)->getStyle('E3')->getNumberFormat()->setFormatCode('0%');
+		$book->getSheet(2)->setCellValue('E3', 0.5);
+	});
+	$book = $parser->read($path, 'xlsx');
+	excelCheck(array_map(static fn($sheet) => array_column($sheet['errors'] ?? [], 'line'), $book['sheets']) === ['Artikel' => [4], 'Attribute' => [2], 'Optionen' => [3]], 'Errors of all worksheets not collected: '.json_encode(array_map(static fn($sheet) => $sheet['errors'] ?? [], $book['sheets'])));
+	excelCheck($book['sheets']['Artikel']['errors'][0]['cell'] === 'Artikel!C4' && $book['sheets']['Artikel']['identities'] && empty($book['sheets']['Optionen']['rows'][0]['_invalid']) && $book['sheets']['Optionen']['rows'][1]['_invalid'], 'Error cell or identity reliability incorrect');
+	// Numeric cells are marked for later decimal normalization; identities and text stay unchanged.
+	excelFixture($path, 'Xls', static function($book) {
+		$sheet = $book->getSheet(0);
+		$sheet->setCellValue('C4', '=10.123456*1');
+		$sheet->setCellValue('G3', 'cost')->setCellValue('G4', '=0.1+0.2');
+		$sheet->setCellValue('H3', 'specialprice')->setCellValueExplicit('H4', '1.234567', DataType::TYPE_STRING);
+		$sheet->setCellValue('A4', 123)->getStyle('A4')->getNumberFormat()->setFormatCode('000000');
+		$sheet->setCellValue('D4', 42);
+	});
+	$book = $parser->read($path, 'xls');
+	$row = $book['sheets']['Artikel']['rows'][0];
+	excelCheck($row['price'] === '10.123456' && $row['cost'] === '0.3' && $row['specialprice'] === '1.234567' && $row['sku'] === '000123' && $row['manufacturersku'] === '42', 'Excel values were rounded early or lost: '.json_encode($row));
+	excelCheck($book['sheets']['Artikel']['numeric'] === [4 => ['price' => true, 'cost' => true]], 'Numeric markers incorrect: '.json_encode($book['sheets']['Artikel']['numeric']));
+	// Commercial rounding is decimal-string based, half away from zero, without binary float drift.
+	foreach([['12.34565', 4, '12.3457'], ['12.34564', 4, '12.3456'], ['-12.34565', 4, '-12.3457'], ['0.00005', 4, '0.0001'], ['-0.00004', 4, '0'], ['1.23449999', 4, '1.2345'], ['9999.99995', 4, '10000'], ['99999999.99995', 4, '100000000'], ['1.005', 2, '1.01'], ['2.5', 0, '3'], ['-2.5', 0, '-3'], ['12.3', 4, '12.3'], ['12', 4, '12'], ['0.1000', 4, '0.1000'], ['abc', 4, 'abc']] as [$value, $scale, $expected]) {
+		excelCheck(Items_Service_ExcelImport::round($value, $scale) === $expected, 'Rounding '.$value.' to '.$scale.' gave '.Items_Service_ExcelImport::round($value, $scale));
+	}
+	// Equal notices are summarized by worksheet, column and cause.
+	excelFixture($path, 'Xlsx', static function($book) {
+		for($line = 5; $line <= 9; $line++) $book->getSheet(0)->setCellValue('A'.$line, 'S'.$line)->setCellValue('C'.$line, '=ROUND(2*'.$line.',4)')->setCellValue('J'.$line, 'helper');
+	});
+	$warnings = $parser->read($path, 'xlsx')['warnings'];
+	$recalculated = array_values(array_filter($warnings, static fn($w) => $w['message'] === 'ITEMS_EXCEL_RECALCULATED'));
+	excelCheck(count($recalculated) === 1 && $recalculated[0]['count'] === 6 && $recalculated[0]['column'] === 'price' && count($recalculated[0]['cells']) === 3, 'Recalculation notices not summarized: '.json_encode($warnings));
+	excelCheck(count($warnings) === 2 && $warnings[1]['count'] === 5 && $warnings[1]['column'] === 'J', 'Helper column notices not summarized');
 	printf("PASS: %d Excel parser, format, mapping, formula and security checks\n", $checks);
 } finally {
 	foreach(glob($directory.'/*') as $file) unlink($file);

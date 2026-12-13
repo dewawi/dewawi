@@ -39,27 +39,61 @@ echo $this->escape($error);
 <?php endforeach; ?>
 </dl>
 <?php endif; ?>
-<?php if($this->workbook): ?>
+<?php if($this->workbook): $areas = $this->workbook['areas']; $resolved = Items_Service_ExcelImport::resolved($areas); ?>
 <form method="post" action="">
 	<?php echo $this->form->import_csrf; ?>
 	<dl class="form">
-	<?php foreach(Items_Service_ExcelImport::REQUIRED as $type => $required): ?>
-		<dt><label for="sheet-<?php echo $type; ?>"><?php echo $this->translate(['item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'][$type]); ?></label></dt>
-		<dd><select class="dw-select" id="sheet-<?php echo $type; ?>" name="mapping[<?php echo $type; ?>]" required>
-			<option value=""><?php echo $this->translate('ITEMS_EXCEL_SELECT'); ?></option>
+	<?php foreach(Items_Service_ExcelImport::REQUIRED as $type => $required): $area = $areas[$type]; $blocking = in_array($area['state'], ['ambiguous', 'invalid'], true); ?>
+		<dt><label for="sheet-<?php echo $type; ?>"><?php echo $this->translate('ITEMS_EXCEL_AREA_'.$type); ?></label></dt>
+		<dd><select class="dw-select" id="sheet-<?php echo $type; ?>" name="mapping[<?php echo $type; ?>]" aria-describedby="sheet-<?php echo $type; ?>-state" required<?php if($blocking) echo ' aria-invalid="true"'; ?>>
+			<?php if($blocking): ?><option value="" selected><?php echo $this->translate('ITEMS_EXCEL_SELECT'); ?></option><?php endif; ?>
 			<?php foreach($this->workbook['sheets'] as $name => $sheet): if(array_diff($required, $sheet['columns'])) continue; ?>
-			<option value="<?php echo $this->escape($name); ?>"<?php if(($this->mapping[$type] ?? '') === (string)$name) echo ' selected'; ?>><?php echo $this->escape($name); ?></option>
+			<option value="<?php echo $this->escape($name); ?>"<?php if($area['sheet'] === (string)$name) echo ' selected'; ?>><?php echo $this->escape($name); ?></option>
 			<?php endforeach; ?>
-		</select></dd>
+			<option value="<?php echo $this->escape(Items_Service_ExcelImport::NONE); ?>"<?php if(in_array($area['state'], ['missing', 'skipped'], true)) echo ' selected'; ?>><?php echo $this->translate('ITEMS_EXCEL_NONE'); ?></option>
+		</select>
+		<span id="sheet-<?php echo $type; ?>-state"<?php if($blocking) echo ' role="alert"'; ?>><?php
+			$state = $this->translate('ITEMS_EXCEL_STATE_'.($area['reason'] ?? $area['state']), [$area['source'] ?? '', implode(', ', $area['columns'] ?? [])]);
+			if(!$blocking && $area['sheet'] !== '' && isset($this->workbook['sheets'][$area['sheet']]['total'])) $state .= ' · '.$this->translate('ITEMS_EXCEL_ROWS', [$this->workbook['sheets'][$area['sheet']]['total']]);
+			echo $this->escape($state);
+		?></span></dd>
 	<?php endforeach; ?>
 	</dl>
 	<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button>
 	<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>
 </form>
-<?php if(!$this->workbookPreview && (in_array('', $this->mapping, true) || count(array_unique($this->mapping)) !== 3)): ?><p role="alert"><?php echo $this->translate('ITEMS_EXCEL_MAPPING'); ?></p><?php endif; ?>
-<?php foreach($this->workbook['warnings'] as $warning): ?>
-<p><?php echo $this->escape($warning['location'].': '.$this->translate($warning['message'])); ?></p>
-<?php endforeach; ?>
+<?php if(!$resolved): ?><p role="alert"><?php echo $this->translate('ITEMS_EXCEL_MAPPING'); ?></p><?php endif; ?>
+<?php if($this->workbook['warnings']): ?>
+<section aria-labelledby="excel-warnings">
+	<h3 id="excel-warnings"><?php echo $this->translate('ITEMS_EXCEL_WARNINGS'); ?></h3>
+	<ul>
+	<?php foreach($this->workbook['warnings'] as $warning): ?>
+		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_WARNING', [$warning['sheet'], $warning['column'], $this->translate($warning['message']), $warning['count'], implode(', ', $warning['cells']).($warning['count'] > count($warning['cells']) ? ', …' : '')])); ?></li>
+	<?php endforeach; ?>
+	</ul>
+</section>
+<?php endif; ?>
+<?php if($this->workbookRounded): $rounding = []; foreach($this->workbookRounded as $value) { $key = $value['sheet']."\0".$value['field']; $rounding[$key] ??= $value + ['count' => 0]; $rounding[$key]['count']++; } ?>
+<section aria-labelledby="excel-rounding">
+	<h3 id="excel-rounding"><?php echo $this->translate('ITEMS_EXCEL_ROUNDED'); ?></h3>
+	<ul>
+	<?php foreach($rounding as $group): ?>
+		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_ROUNDED_GROUP', [$group['sheet'], $group['field'], $group['count'], $group['scale']])); ?></li>
+	<?php endforeach; ?>
+	</ul>
+	<details>
+		<summary><?php echo $this->translate('ITEMS_EXCEL_ROUNDED_DETAILS', [min(count($this->workbookRounded), Items_Service_ImportValidation::DISPLAY_ERRORS), count($this->workbookRounded)]); ?></summary>
+		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $this->escape($this->translate('ITEMS_EXCEL_ROUNDED')); ?>"><table class="dw-table">
+			<thead><tr><?php foreach(['SHEET', 'ROW', 'IDENTIFIER', 'FIELD', 'ORIGINAL', 'IMPORTED'] as $key): ?><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_'.$key); ?></th><?php endforeach; ?></tr></thead>
+			<tbody>
+			<?php foreach(array_slice($this->workbookRounded, 0, Items_Service_ImportValidation::DISPLAY_ERRORS) as $value): ?>
+			<tr><td><?php echo $this->escape($value['sheet']); ?></td><td><?php echo (int)$value['line']; ?></td><td><?php echo $this->escape($value['identifier']); ?></td><td><?php echo $this->escape($value['field']); ?></td><td><?php echo $this->escape($value['original']); ?></td><td><?php echo $this->escape($value['value']); ?></td></tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	</details>
+</section>
+<?php endif; ?>
 <?php if($this->workbookPreview): ?>
 <p><?php echo $this->translate('ITEMS_EXCEL_SCOPE'); ?></p>
 <form method="post" action="">

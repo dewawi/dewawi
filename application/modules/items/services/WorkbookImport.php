@@ -2,6 +2,8 @@
 
 class Items_Service_WorkbookImport
 {
+	const TABLES = ['item' => 'item', 'attribute' => 'itematr', 'option' => 'itemopt'];
+	const IDENTITY = ['item' => 'sku', 'attribute' => 'sku', 'option' => 'parentsku'];
 	private $adapter;
 	private int $clientId;
 	private Items_Model_DbTable_Item $items;
@@ -18,6 +20,7 @@ class Items_Service_WorkbookImport
 	}
 
 	// A preview only prepares plans and reads locked state; it never executes a write/rollback simulation.
+	// Every mapped area is checked even after errors elsewhere; checks needing unreliable data are skipped and reported.
 	public function process(array $workbook, array $mapping, ?string $confirmation = null): array
 	{
 		$rows = (new Items_Service_ExcelImport())->rows($workbook, $mapping);
@@ -25,19 +28,69 @@ class Items_Service_WorkbookImport
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
 		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation) {
 			$state = $this->state($tables);
-			$identities = $this->identities($rows);
-			$attributes = $this->prepare($mapping['attribute'], fn() => $rows['attribute'] ? $this->attributes->prepareImport($rows['attribute'], $identities) : []);
-			$attributeValues = [];
-			foreach($attributes as $id => $list) $attributeValues[$id] = array_column($list, 'description', 'title');
-			$bySku = [];
-			foreach($identities as $sku => $item) if(isset($attributeValues[$item['id']])) $bySku[$sku] = $attributeValues[$item['id']];
-			$items = $this->prepare($mapping['item'], fn() => $this->items->prepareImport($rows['item'], $bySku));
-			// New parents without incoming attributes have an explicitly empty placeholder set.
-			foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']])) $attributeValues[$item['id']] = [];
-			$options = $this->prepare($mapping['option'], fn() => $rows['option'] ? $this->options->prepareImport($rows['option'], $identities, $attributeValues) : []);
+			$sheets = $checks = [];
+			$rounded = [];
+			foreach($mapping as $type => $name) {
+				if($name === '') continue;
+				$sheets[$type] = $workbook['sheets'][$name];
+				$checks[$type] = ['validation' => (new Items_Service_ImportValidation())->defer(), 'skipped' => 0];
+				$checks[$type]['validation']->setRows($rows[$type], self::IDENTITY[$type]);
+				$byLine = array_column($rows[$type], null, '_line');
+				foreach($sheets[$type]['errors'] as $error) $checks[$type]['validation']->add(($byLine[$error['line']] ?? ['_line' => $error['line']]) + [$error['field'] => ''], $error['field'], $error['reason'], ['cell' => $error['cell']]);
+				$rows[$type] = $this->round($type, $name, $rows[$type], $sheets[$type]['numeric'], $rounded);
+			}
+			[$identities, $ambiguous] = $this->identities($rows);
+			$reliable = $mapping['item'] === '' || $sheets['item']['identities'];
+			$attributes = $items = $options = [];
+			$aborted = false;
+			try {
+				// Attributes: references must be planned in this import or exist in the effective tenant.
+				$attributeState = 'none'; $unreliable = [];
+				if(isset($checks['attribute'])) {
+					$check = $this->references('attribute', $rows['attribute'], $identities, $ambiguous, $reliable, $checks['attribute']);
+					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation']);
+					// Unreadable attribute identities could belong to any item, so all incoming attribute values are unreliable.
+					$attributeState = $sheets['attribute']['identities'] ? 'checked' : 'unknown';
+					foreach($rows['attribute'] as $row) if(isset($identities[$row['sku']]) && $checks['attribute']['validation']->rowFailed($row)) $unreliable[$identities[$row['sku']]['id']] = true;
+				}
+				$attributeValues = [];
+				foreach($attributes as $id => $list) if(!isset($unreliable[$id])) $attributeValues[$id] = array_column($list, 'description', 'title');
+				if(isset($checks['item'])) {
+					$bySku = []; $check = [];
+					foreach($identities as $sku => $item) if(isset($attributeValues[$item['id']])) $bySku[$sku] = $attributeValues[$item['id']];
+					foreach($rows['item'] as $row) {
+						if($row['sku'] === 'FORM_CALC') {
+							$checks['item']['validation']->add($row, 'sku', 'reserved_sku');
+							$checks['item']['validation']->checked($row);
+						} elseif(empty($row['_invalid']) && $this->dependent($row, array_keys($row), $attributeState === 'unknown' || isset($unreliable[$identities[$row['sku']]['id'] ?? 0]))) $checks['item']['skipped']++;
+						else $check[] = $row;
+					}
+					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation']);
+				}
+				// New parents without incoming attributes have an explicitly empty placeholder set.
+				foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']]) && !isset($unreliable[$item['id']])) $attributeValues[$item['id']] = [];
+				if(isset($checks['option'])) {
+					$check = [];
+					foreach($this->references('option', $rows['option'], $identities, $ambiguous, $reliable, $checks['option']) as $row) {
+						if(empty($row['_invalid']) && $this->dependent($row, ['sku'], $attributeState === 'unknown' || isset($unreliable[$identities[$row['parentsku']]['id'] ?? 0]))) $checks['option']['skipped']++;
+						else $check[] = $row;
+					}
+					$options = $this->options->prepareImport($check, $identities, $attributeValues, $checks['option']['validation']);
+				}
+			} catch(Items_Service_ImportValidation $e) {
+				// A resource limit stops all further checks; the remaining areas are reported as unchecked.
+				$aborted = true;
+			}
+			$report = new Items_Service_ImportValidation();
+			foreach($checks as $type => $check) {
+				$sheet = $sheets[$type];
+				$report->sheet($type, $mapping[$type], $check['validation'], $sheet['total'], $aborted && $check['validation']->report()['checked'] < $sheet['total'] ? $sheet['total'] - $check['validation']->report()['checked'] : $check['skipped'], (int)$sheet['header'], $type === 'option' ? array_column($rows['option'], 'parentsku', '_line') : []);
+			}
+			$result = $report->report();
+			if($result['errorCount'] || !$result['complete']) throw $report;
 			$summary = $this->summary($items, $attributes, $options);
 			// Hash the normalized scope as well as the exact upload and the complete locked input state.
-			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $rows, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
+			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$created = [];
@@ -47,31 +100,72 @@ class Items_Service_WorkbookImport
 				$this->attributes->saveImport($attributes, $resolved);
 				$this->options->saveImport($options, $resolved);
 			}
-			return ['summary' => $summary, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
+			return ['summary' => $summary, 'rounded' => $rounded, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		});
 	}
 
-	private function prepare(string $sheet, callable $prepare): array
+	// Numeric cells of decimal columns are rounded to the column scale after formula evaluation; text and identities stay unchanged.
+	private function round(string $type, string $sheet, array $rows, array $numeric, array &$rounded): array
 	{
-		try { return $prepare(); }
-		catch(Items_Service_ImportValidation $e) { $e->worksheet($sheet); throw $e; }
-		catch(InvalidArgumentException $e) { throw new InvalidArgumentException($sheet.': '.$e->getMessage(), 0, $e); }
+		if(!$numeric) return $rows;
+		$scales = [];
+		foreach(Items_Service_CsvImport::columns($this->adapter, self::TABLES[$type]) as $field => $column) if(preg_match('/^decimal\(\d+,(\d+)\)/', $column['COLUMN_TYPE'], $match)) $scales[$field] = (int)$match[1];
+		foreach($rows as $index => $row) {
+			if(!empty($row['_invalid'])) continue;
+			foreach($numeric[$row['_line']] ?? [] as $field => $true) {
+				if(!isset($scales[$field])) continue;
+				$value = Items_Service_ExcelImport::round($row[$field], $scales[$field]);
+				if($value === $row[$field]) continue;
+				$rounded[] = ['sheet' => $sheet, 'line' => $row['_line'], 'identifier' => $row[self::IDENTITY[$type]], 'field' => $field, 'scale' => $scales[$field], 'original' => $row[$field], 'value' => $value];
+				$rows[$index][$field] = $value;
+			}
+		}
+		return $rows;
+	}
+
+	// Rows whose item reference cannot be decided reliably are skipped instead of reported as unknown.
+	private function references(string $type, array $rows, array $identities, array $ambiguous, bool $reliable, array &$check): array
+	{
+		$field = self::IDENTITY[$type];
+		$result = [];
+		foreach($rows as $row) {
+			$sku = $row[$field];
+			if(empty($row['_invalid']) && isset($ambiguous[$sku])) {
+				$check['validation']->add($row, $field, 'ambiguous_sku');
+				$check['validation']->checked($row);
+			} elseif(empty($row['_invalid']) && !$reliable && trim($sku) !== '' && $sku !== 'FORM_CALC' && !isset($identities[$sku])) $check['skipped']++;
+			else $result[] = $row;
+		}
+		return $result;
+	}
+
+	// Placeholders other than the row's own columns need attribute values; unreliable values must not be guessed.
+	private function dependent(array $row, array $own, bool $unreliable): bool
+	{
+		if(!$unreliable) return false;
+		$map = [];
+		foreach($own as $key) $map['#'.$key.'#'] = '';
+		foreach($row as $field => $value) if(is_string($value) && $field !== '_line' && preg_match('/#[^#]+#/', strtr($value, $map))) return true;
+		return false;
 	}
 
 	private function identities(array $rows): array
 	{
-		$skus = array_values(array_unique(array_merge(array_column($rows['item'], 'sku'), array_column($rows['attribute'], 'sku'), array_column($rows['option'], 'parentsku'))));
-		$skus = array_values(array_filter($skus, static fn($sku) => $sku !== 'FORM_CALC'));
-		$items = Items_Service_CsvImport::items($this->adapter, $this->clientId, $skus);
+		$skus = [];
+		foreach(self::IDENTITY as $type => $field) $skus = array_merge($skus, array_column($rows[$type], $field));
+		$skus = array_values(array_filter(array_unique($skus), static fn($sku) => trim($sku) !== '' && $sku !== 'FORM_CALC'));
+		$probe = new Items_Service_ImportValidation();
+		$items = Items_Service_CsvImport::items($this->adapter, $this->clientId, $skus, $probe);
+		$ambiguous = array_fill_keys($probe->ambiguousSkus(), true);
 		$keys = Items_Service_CsvImport::skuKeys($this->adapter, $skus);
 		$new = []; $id = 0;
 		foreach($rows['item'] as $row) {
 			$sku = $row['sku'];
-			if($sku === 'FORM_CALC') throw new InvalidArgumentException('ITEMS_EXCEL_RESERVED_SKU');
-			if(!isset($items[$sku]) && !isset($new[$keys[$sku]])) $new[$keys[$sku]] = ['id' => --$id, 'sku' => $sku];
+			if(trim($sku) === '' || $sku === 'FORM_CALC' || isset($items[$sku]) || isset($ambiguous[$sku]) || isset($new[$keys[$sku]])) continue;
+			$new[$keys[$sku]] = ['id' => --$id, 'sku' => $sku];
 		}
 		foreach($skus as $sku) if(!isset($items[$sku]) && isset($new[$keys[$sku]])) $items[$sku] = $new[$keys[$sku]];
-		return $items;
+		return [$items, $ambiguous];
 	}
 
 	private function state(array $writeTables): string

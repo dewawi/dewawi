@@ -8,9 +8,9 @@
  const params=new URLSearchParams(location.search),width=Number(params.get('width')),locale=params.get('locale');
  const api='/item?format=excel&locale='+locale;
  const frame=document.getElementById('fixture');frame.style.width=width+'px';
- async function post(values,file) {
+ async function post(values,file,name='test.xlsx') {
   const data=new FormData();Object.entries(values).forEach(([k,v])=>data.append(k,v));
-  if(file)data.append('file',new File([file],'test.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  if(file)data.append('file',new File([file],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   return (await fetch(api,{method:'POST',body:data})).json();
  }
  async function display(html) {
@@ -35,6 +35,20 @@
  check(!!result.workbookResult&&!result.error,'confirmed upload succeeded');
  check(!!doc.querySelector('[role=status]')&&!doc.querySelector('button[value=confirm]'),'completion and replay prevention');
  check(doc.documentElement.scrollWidth<=width+1,'completion horizontal overflow');
+ const overflow=d=>d.documentElement.scrollWidth>width+1;
+ const fixture=async name=>(await fetch('/fixture?name='+name)).arrayBuffer();
+ result=await post({step:'upload',import_csrf:result.token},await fixture('http-two-areas.xls'),'two.xls');doc=await display(result.html);
+ check(!!result.preview&&doc.querySelector('#sheet-option').value==='[none]'&&!doc.querySelector('[role=alert]'),'optional option area preselected as not imported');
+ check(doc.querySelector('#sheet-option-state').textContent.length>10&&!overflow(doc),'optional area state visible without overflow');
+ result=await post({step:'upload',import_csrf:result.token},await fixture('http-errors.xlsx'));doc=await display(result.html);
+ const report=doc.querySelector('.dw-import-report');
+ check(!!report&&report.querySelectorAll('tbody tr').length===3&&report.querySelectorAll('.dw-import-report__errors > li').length===4,'grouped multi-sheet report');
+ check(!overflow(doc)&&report.getBoundingClientRect().right<=width+1,'report without page overflow at '+width);
+ check(doc.querySelector('.dw-import-report__sheets').scrollWidth<=doc.querySelector('.dw-import-report__sheets').clientWidth+1||width<640,'sheet table fits at desktop width');
+ check(!doc.body.textContent.includes('ITEMS_'),'untranslated report');
+ result=await post({step:'upload',import_csrf:result.token},await fixture('http-rounding.xlsx'));doc=await display(result.html);
+ const details=doc.querySelector('details');check(!!details&&!!result.preview,'rounding summary');
+ details.open=true;check(details.querySelector('tbody tr').textContent.includes('10.1235')&&!overflow(doc),'rounding details without overflow');
  } catch(error) { failures.push(String(error)); }
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
 })();

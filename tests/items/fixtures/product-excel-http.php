@@ -9,6 +9,11 @@ if($path === '/workbook') {
 	readfile(dirname($socket).'/http-workbook.xlsx');
 	return;
 }
+if($path === '/fixture' && in_array($_GET['name'] ?? '', ['http-two-areas.xls', 'http-errors.xlsx', 'http-rounding.xlsx'], true)) {
+	header('Content-Type: application/octet-stream');
+	readfile(dirname($socket).'/'.$_GET['name']);
+	return;
+}
 if($path === '/ui.css') {
 	header('Content-Type: text/css'); readfile(dirname(__DIR__, 3).'/css/ui.css'); return;
 }

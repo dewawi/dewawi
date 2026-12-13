@@ -2,6 +2,8 @@
 
 Prüfdatum: 2026-11-23. Empfehlung: **No-Go für den allgemeinen Produktivimport der vorliegenden Originaldateien.** Daikin besteht den technischen Gesamtimport mit eigens angelegten Testreferenzen; Bergcold, Berling und CF enthalten blockierende Quelldatenfehler. Die lokale Webkonfiguration reicht außerdem nicht für alle Dateien. Diese Empfehlung erteilt keine Release- oder Deploymentfreigabe.
 
+Nachtrag 2026-12-13: Optionale Arbeitsblätter, vollständiger mehrblättriger Prüfbericht und die freigegebene Rundung numerischer Excel-Dezimalwerte sind in `product-excel-import-review.md` beschrieben; die dortigen Originaldateien `danfoss(1).xls` und `bergcold(2|3).xls` wurden in dieser Umgebung nicht geprüft.
+
 ## Prüfgrundlage und Isolation
 
 Berücksichtigt wurden `AGENTS.md`, die Implementierungen `5e0b6962`, `7a0afed8`, `57d081ff`, der neuere lokale Stand einschließlich `4811b19c` sowie `product-import-review.md` und `product-excel-import-review.md`. Parallel hinzugekommene Dokumentregressionsänderungen wurden nicht in diesen Auftrag übernommen. Versionsnummer und SQL-Dateien bleiben unverändert.

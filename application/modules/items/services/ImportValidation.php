@@ -14,6 +14,9 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 	private bool $complete = true;
 	private int $detected = 0;
 	private int $memoryLimit = 0;
+	private bool $deferred = false;
+	private array $ambiguousSkus = [];
+	private array $sheets = [];
 
 	public function __construct(array $rows = [])
 	{
@@ -43,6 +46,16 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 	public function checked(array $row): void { $this->checked[(int)$row['_line']] = true; }
 	public function failed(array $row, string $field): bool { return isset($this->invalid[(int)$row['_line']][$field]); }
 	public function hasErrors(): bool { return (bool)$this->errors; }
+	public function rowFailed(array $row): bool { return isset($this->invalid[(int)$row['_line']]); }
+	public function isComplete(): bool { return $this->complete; }
+	public function ambiguousSkus(): array { return array_keys($this->ambiguousSkus); }
+
+	// Workbook areas keep collecting after their own errors so that dependent areas can still be checked.
+	public function defer(): self
+	{
+		$this->deferred = true;
+		return $this;
+	}
 
 	public function add(array $row, string $field, string $reason, array $context = [], ?string $message = null): void
 	{
@@ -85,6 +98,7 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 
 	public function ambiguous(string $sku, string $field): void
 	{
+		$this->ambiguousSkus[$sku] = true;
 		foreach($this->rows[$sku] ?? [] as $row) $this->add($row + [$field => $sku], $field, 'ambiguous_sku', [], 'Ambiguous existing item SKU: '.$sku);
 	}
 
@@ -102,7 +116,7 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 		foreach($identities as $group) if(count($group) > 1) foreach($group as $row) if(!$this->failed($row, 'sku')) $this->add($row, 'sku', 'duplicate_identity');
 	}
 
-	public function finish(): void { if($this->errors) throw $this; }
+	public function finish(): void { if($this->errors && !$this->deferred) throw $this; }
 
 	public function abort(string $reason): void
 	{
@@ -117,15 +131,39 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 		$this->errors[] = ['record' => 0, 'physicalLine' => null, 'identifier' => '', 'field' => '', 'value' => '', 'reason' => 'fatal_'.$reason, 'context' => []];
 	}
 
-	public function worksheet(string $sheet): void
+	// Rows are identified per worksheet; totals and the shared error/report limits apply to the whole workbook.
+	public function sheet(string $area, string $sheet, self $source, int $total, int $skipped, int $header = 0, array $references = []): void
 	{
-		$this->message = $sheet.': '.$this->getMessage();
-		$this->complete = false;
-		foreach($this->errors as &$error) $error['context']['sheet'] = self::text($sheet);
+		$report = $source->report();
+		$records = [];
+		foreach($report['errors'] as $error) {
+			if(count($this->errors) >= self::MAX_ERRORS || $this->bytes >= self::MAX_REPORT_BYTES) {
+				if($this->complete) $this->fatal('limit');
+				break;
+			}
+			$error['sheet'] = self::text($sheet);
+			// Option rows are grouped by their parent item, other rows by their own SKU.
+			$error['reference'] = self::text($references[$error['record']] ?? $error['identifier']);
+			$this->errors[] = $error;
+			$this->bytes += strlen(serialize($error));
+			if($error['record'] > $header) $records[$error['record']] = true;
+			if(count($this->errors) === 1) $this->message = $sheet.': '.$source->getMessage();
+		}
+		$checked = min($report['checked'], $total);
+		$status = 'complete';
+		if($total === 0 && !$report['errors']) $status = 'empty';
+		elseif($checked === 0) $status = 'unchecked';
+		elseif($skipped || !$report['complete'] || $checked < $total) $status = 'partial';
+		$this->sheets[] = ['area' => $area, 'sheet' => self::text($sheet), 'total' => $total, 'checked' => $checked, 'affected' => count($records), 'errorCount' => count($report['errors']), 'skipped' => $skipped, 'status' => $status];
 	}
 
 	public function report(): array
 	{
+		if($this->sheets) {
+			$sum = fn(string $key): int => array_sum(array_column($this->sheets, $key));
+			$complete = $this->complete && !array_diff(array_column($this->sheets, 'status'), ['complete', 'empty']);
+			return ['total' => $sum('total'), 'checked' => $sum('checked'), 'affected' => $sum('affected'), 'errorCount' => count($this->errors), 'saved' => 0, 'complete' => $complete, 'skipped' => $sum('skipped'), 'sheets' => $this->sheets, 'errors' => $this->errors];
+		}
 		$affected = array_filter(array_keys($this->invalid), static fn($record) => $record > 1);
 		return ['total' => $this->detected, 'checked' => count($this->checked), 'affected' => count($affected), 'errorCount' => count($this->errors), 'saved' => 0, 'complete' => $this->complete, 'errors' => $this->errors];
 	}

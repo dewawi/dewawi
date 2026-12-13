@@ -522,22 +522,24 @@ class Items_ItemController extends DEEC_Controller_Action
 			if(!in_array($step, ['upload', 'preview', 'confirm'], true)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
 			if($step === 'upload') $upload->store($form->upload());
 			$confirmed = $step === 'confirm' ? $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '') : null;
-			$selection = $confirmed['mapping'] ?? (is_array($data['mapping'] ?? null) ? $data['mapping'] : []);
+			// Confirmation re-reads exactly the reviewed areas; posted selections never widen or change them.
+			$selection = $confirmed ? Items_Service_ExcelImport::selection($confirmed['mapping']) : ($step === 'preview' && is_array($data['mapping'] ?? null) ? $data['mapping'] : []);
 			$workbook = $upload->read($selection);
 			$this->view->workbook = $workbook;
-			$this->view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook, $selection);
+			$this->view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook);
 			if($step === 'confirm') {
-				$this->view->mapping = $confirmed['mapping'];
+				if($mapping !== $confirmed['mapping']) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint']);
 				$this->view->workbookResult = $result['summary'];
 				$this->view->workbook = null;
 				$upload->clear();
 			} else {
 				$upload->invalidate();
-				if(in_array('', $mapping, true) || count(array_unique($mapping)) !== 3) return;
+				if(!Items_Service_ExcelImport::resolved($workbook['areas'])) return;
 				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping);
 				$upload->preview($mapping, $result);
 				$this->view->workbookPreview = $result['summary'];
+				$this->view->workbookRounded = $result['rounded'];
 				$this->view->confirmation = $upload->nonce();
 			}
 		} catch(Items_Service_ImportValidation $e) {

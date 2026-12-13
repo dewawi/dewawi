@@ -41,11 +41,19 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 	public function importTables(array $rows): array
 	{
+		$columns = self::importColumns($rows);
 		$tables = ['item'];
-		if(preg_grep('/^(?:image|media)\d*url$/D', array_keys($rows[0]))) $tables[] = 'media';
-		if(array_intersect(['shopid', 'shopcatid', 'shopcategory'], array_keys($rows[0]))) $tables = array_merge($tables, ['slug', 'slugredirect']);
-		if(array_key_exists('ebayuserid', $rows[0])) $tables[] = 'ebaylisting';
+		if(preg_grep('/^(?:image|media)\d*url$/D', $columns)) $tables[] = 'media';
+		if(array_intersect(['shopid', 'shopcatid', 'shopcategory'], $columns)) $tables = array_merge($tables, ['slug', 'slugredirect']);
+		if(in_array('ebayuserid', $columns, true)) $tables[] = 'ebaylisting';
 		return $tables;
+	}
+
+	// Columns of the first structurally valid row; an import area may also be empty.
+	protected static function importColumns(array $rows): array
+	{
+		foreach($rows as $row) if(empty($row['_invalid'])) return array_keys($row);
+		return [];
 	}
 
 	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null): array
@@ -160,6 +168,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$clientId = $this->getClientId();
 		$mediaDb = (new Application_Model_DbTable_Media(['db' => $adapter]))->setClientId($clientId);
 		$result = ['created' => 0, 'updated' => 0, 'replaced' => 0];
+		$shopColumns = (bool)array_intersect(['shopid', 'shopcatid', 'shopcategory'], self::importColumns($rows));
 		foreach($prepared as [$item, $data, $media, $listing]) {
 			if($item) {
 				$id = (int)$item['id'];
@@ -170,7 +179,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				$result['created']++;
 			}
 			$identities[$data['sku']] = $id;
-			if(array_intersect(['shopid', 'shopcatid', 'shopcategory'], array_keys($rows[0]))) {
+			if($shopColumns) {
 				$shop = array_replace($item ?: [], $data);
 				$slugDb = (new Admin_Model_DbTable_Slug(['db' => $adapter]))->setClientId($clientId);
 				$slug = $slugDb->getEntitySlug('shops', 'item', $id);

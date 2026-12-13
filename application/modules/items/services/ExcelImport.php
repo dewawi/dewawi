@@ -19,6 +19,10 @@ class Items_Service_ExcelImport
 	const MAX_COLUMNS = 128;
 	const MAX_CELLS = 400000;
 	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title']];
+	const ALIASES = ['item' => ['artikel', 'items', 'products', 'produkte'], 'attribute' => ['attribute', 'attributes', 'eigenschaften'], 'option' => ['optionen', 'options']];
+	const IDENTITIES = ['sku', 'parentsku', 'manufacturersku'];
+	// Excel forbids brackets in sheet names, so this explicit "do not import" choice never names a sheet.
+	const NONE = '[none]';
 	private int $referenceCount = 0;
 
 	public function read(string $path, string $extension, array $selected = []): array
@@ -90,66 +94,63 @@ class Items_Service_ExcelImport
 			$calculation = Calculation::getInstance($book);
 			$calculation->cyclicFormulaCount = 0;
 			$calculation->setInstanceArrayReturnType(Calculation::RETURN_ARRAY_AS_ARRAY);
-			$sheets = []; $headers = []; $warnings = [];
+			$sheets = []; $headers = [];
 			foreach($book->getAllSheets() as $sheet) {
 				$header = $headers[$sheet->getTitle()] = $this->header($sheet);
-				$sheets[$sheet->getTitle()] = ['columns' => array_values($header['columns']), 'rows' => [], 'header' => $header['line']];
+				$sheets[$sheet->getTitle()] = ['columns' => array_values($header['columns']), 'rows' => [], 'header' => $header['line'], 'content' => $header['content']];
 			}
-			$mapping = $this->mapping(['sheets' => $sheets], $selected);
-			if(in_array('', $mapping, true) || count(array_unique($mapping)) !== 3) return ['sheets' => $sheets, 'warnings' => [], 'sha256' => hash_file('sha256', $path)];
-			foreach($mapping as $name) if($headers[$name]['error']) throw new InvalidArgumentException($name.': '.$headers[$name]['error']);
+			$areas = $this->areas(['sheets' => $sheets], $selected);
+			$result = ['sheets' => $sheets, 'areas' => $areas, 'warnings' => [], 'sha256' => hash_file('sha256', $path)];
+			// Ambiguous or invalid areas are resolved by the user before any import cell is evaluated.
+			if(!self::resolved($areas)) return $result;
+			$mapping = array_filter($this->mapping($result));
 			$invalid = $reader instanceof Xls ? $reader->invalidFormulas : [];
-			$this->checkDependencies($book, $headers, $mapping, $invalid);
-			foreach($mapping as $name) {
+			$failed = $this->checkDependencies($book, $headers, $mapping, $invalid);
+			$warnings = [];
+			foreach($mapping as $type => $name) {
 				$sheet = $book->getSheetByName($name);
 				$header = $headers[$name];
-				$records = [$header['line'] => $header['columns']]; $identityRisks = []; $ignored = [];
+				$records = []; $errors = []; $numeric = []; $identityRisks = [];
 				foreach($sheet->getCellCollection()->getCoordinates() as $address) {
 					if(microtime(true) > $deadline || memory_get_usage(true) > $memory - 33554432) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
-					$cell = $sheet->getCell($address);
 					[$column, $line] = Coordinate::coordinateFromString($address);
+					if($line <= $header['line']) continue;
+					$cell = $sheet->getCell($address);
 					$location = $sheet->getTitle().'!'.$address;
 					$index = Coordinate::columnIndexFromString($column);
-					if($line <= $header['line']) continue;
-					if(!isset($header['columns'][$index])) {
-						if(!isset($ignored[$index]) && (isset($invalid[$location]) || $cell->getValue() !== null && $cell->getValue() !== '')) {
-							$ignored[$index] = true;
-							if(count($warnings) < 30) $warnings[] = ['location' => $location, 'message' => 'ITEMS_EXCEL_UNNAMED_COLUMN'];
-						}
+					if($header['error'] !== '') {
+						// Unreliable headers make the sheet unreadable; only its data lines are counted.
+						if(isset($invalid[$location]) || $cell->getValue() !== null && $cell->getValue() !== '') $records[$line] = [];
 						continue;
 					}
-					$value = $cell->getValue();
-					if($cell->getDataType() === DataType::TYPE_FORMULA) {
-						try { $value = $calculation->calculateCellValue($cell); }
-						catch(Throwable $e) { throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA', 0, $e); }
-						if(is_array($value)) {
-							$values = Functions::flattenArray($value);
-							if(count($values) !== 1) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
-							$value = $values[0];
-						}
-						if($cell->getOldCalculatedValue() === null || (string)$cell->getOldCalculatedValue() !== (string)$value) {
-							if(count($warnings) < 30) $warnings[] = ['location' => $location, 'message' => 'ITEMS_EXCEL_RECALCULATED'];
+					if(!isset($header['columns'][$index])) {
+						if(isset($invalid[$location]) || $cell->getValue() !== null && $cell->getValue() !== '') self::warn($warnings, $name, $column, $address, 'ITEMS_EXCEL_UNNAMED_COLUMN');
+						continue;
+					}
+					if(isset($failed[$location])) { $errors[$line][$index] = $failed[$location]; continue; }
+					[$value, $reason] = $this->value($cell, $calculation, $warnings, $name, $header['columns'][$index], $address);
+					if($reason === null && (is_int($value) || is_float($value))) {
+						$format = preg_replace('/\[\$-[0-9a-f]+\]/i', '', $cell->getStyle()->getNumberFormat()->getFormatCode());
+						if(Date::isDateTimeFormatCode($format) || str_contains($format, '%')) $reason = 'excel_number_format';
+						else {
+							if(!in_array($format, ['General', '@'], true) && !preg_match('/^0+$/D', $format) || abs($value) >= 1e15 || preg_match('/^00+$/D', $format) && floor($value) !== (float)$value) $identityRisks[$line][$index] = true;
+							// Pure zero masks carry significant leading zeroes (for example SKU 000123).
+							if(preg_match('/^00+$/D', $format) && floor($value) === (float)$value) $value = NumberFormat::toFormattedString($value, $format);
+							else { $value = $this->number($value); $numeric[$line][$index] = true; }
 						}
 					}
-					if($value instanceof RichText) $value = $value->getPlainText();
-					if($cell->getDataType() === DataType::TYPE_ERROR || !is_scalar($value) && $value !== null || is_string($value) && preg_match('/^#(?:REF!|VALUE!|DIV\/0!|N\/A|NAME\?|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA|Not Yet Implemented)/i', $value) || is_float($value) && !is_finite($value)) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
-					$format = preg_replace('/\[\$-[0-9a-f]+\]/i', '', $cell->getStyle()->getNumberFormat()->getFormatCode());
-					if(is_int($value) || is_float($value)) {
-						if(Date::isDateTimeFormatCode($format) || str_contains($format, '%')) throw new InvalidArgumentException($location.': ITEMS_EXCEL_NUMBER_FORMAT');
-						if(!in_array($format, ['General', '@'], true) && !preg_match('/^0+$/D', $format) || abs($value) >= 1e15 || preg_match('/^00+$/D', $format) && floor($value) !== (float)$value) $identityRisks[$line][Coordinate::columnIndexFromString($column)] = true;
-						// Pure zero masks carry significant leading zeroes (for example SKU 000123).
-						$value = preg_match('/^00+$/D', $format) && floor($value) === (float)$value ? NumberFormat::toFormattedString($value, $format) : $this->number($value);
+					if($reason === null) {
+						if(is_bool($value)) $value = $value ? '1' : '0';
+						$value = (string)$value;
+						if(strlen($value) > 131072 || !mb_check_encoding($value, 'UTF-8') || str_contains($value, "\0")) $reason = 'excel_cell';
 					}
-					if(is_bool($value)) $value = $value ? '1' : '0';
-					$value = (string)$value;
-					if(strlen($value) > 131072 || !mb_check_encoding($value, 'UTF-8') || str_contains($value, "\0")) throw new InvalidArgumentException($location.': ITEMS_EXCEL_CELL');
-					if($value !== '') $records[$line][Coordinate::columnIndexFromString($column)] = $value;
+					if($reason !== null) $errors[$line][$index] = ['reason' => $reason, 'cell' => $location];
+					elseif($value !== '') $records[$line][$index] = $value;
+					else $records[$line] ??= [];
 				}
-				ksort($records);
-				try { $sheets[$sheet->getTitle()] = $this->table($records, $identityRisks); }
-				catch(InvalidArgumentException $e) { throw new InvalidArgumentException($sheet->getTitle().': '.$e->getMessage(), 0, $e); }
+				$sheets[$name] = $this->table($sheets[$name], $type, $name, $header, $records, $errors, $numeric, $identityRisks);
 			}
-			return ['sheets' => $sheets, 'warnings' => $warnings, 'sha256' => hash_file('sha256', $path)];
+			return ['sheets' => $sheets, 'warnings' => array_values($warnings)] + $result;
 		} finally {
 			if($book) $book->disconnectWorksheets();
 		}
@@ -162,8 +163,10 @@ class Items_Service_ExcelImport
 		if(!preg_match('/^(-?)([0-9]+)(?:\.([0-9]+))?[eE]([+-]?[0-9]+)$/D', $text, $m)) return $text;
 		$digits = $m[2].($m[3] ?? '');
 		$point = strlen($m[2]) + (int)$m[4];
-		if($point <= 0) return $m[1].'0.'.str_repeat('0', -$point).$digits;
 		if($point >= strlen($digits)) return $m[1].$digits.str_repeat('0', $point - strlen($digits));
+		// PHP writes for example -4.0e-5; the mantissa's trailing zero is not a significant decimal place.
+		$digits = rtrim($digits, '0');
+		if($point <= 0) return $m[1].'0.'.str_repeat('0', -$point).$digits;
 		return $m[1].substr($digits, 0, $point).'.'.substr($digits, $point);
 	}
 
@@ -249,9 +252,11 @@ class Items_Service_ExcelImport
 
 	private function header($sheet): array
 	{
+		$content = false;
 		foreach($sheet->getCellCollection()->getSortedCoordinates() as $address) {
 			$value = $sheet->getCell($address)->getValue();
 			if($value instanceof RichText) $value = $value->getPlainText();
+			if($value !== null && $value !== '') $content = true;
 			if(!is_string($value) || !in_array(trim($value), ['sku', 'parentsku'], true)) continue;
 			[, $line] = Coordinate::coordinateFromString($address);
 			$columns = []; $error = '';
@@ -262,22 +267,53 @@ class Items_Service_ExcelImport
 				$field = $cell->getValue();
 				if($field instanceof RichText) $field = $field->getPlainText();
 				if($field === null || trim((string)$field) === '') continue;
-				if(!is_string($field) || $cell->getDataType() === DataType::TYPE_FORMULA) { $error = $cellAddress.': ITEMS_EXCEL_HEADER'; continue; }
+				if(!is_string($field) || $cell->getDataType() === DataType::TYPE_FORMULA) { $error = $sheet->getTitle().'!'.$cellAddress; continue; }
 				$field = trim($field);
-				if(in_array($field, $columns, true) || str_starts_with($field, '_')) $error = $cellAddress.': ITEMS_EXCEL_HEADER';
+				if(in_array($field, $columns, true) || str_starts_with($field, '_')) $error = $sheet->getTitle().'!'.$cellAddress;
 				$columns[$index] = $field;
 			}
-			return ['line' => $line, 'columns' => $columns, 'error' => $error];
+			return ['line' => $line, 'columns' => $columns, 'error' => $error, 'content' => true];
 		}
-		return ['line' => null, 'columns' => [], 'error' => ''];
+		return ['line' => null, 'columns' => [], 'error' => '', 'content' => $content];
 	}
 
-	private function checkDependencies($book, array $headers, array $mapping, array $invalid): void
+	private function value($cell, Calculation $calculation, array &$warnings, string $sheet, string $field, string $address): array
 	{
-		$depths = []; $visiting = []; $formulas = 0;
-		$visit = function($sheet, string $address, int $depth) use (&$visit, &$depths, &$visiting, &$formulas, $book, $invalid): int {
+		$value = $cell->getValue();
+		$formula = $cell->getDataType() === DataType::TYPE_FORMULA;
+		if($formula) {
+			try { $value = $calculation->calculateCellValue($cell); }
+			catch(Throwable $e) { return [null, 'excel_formula']; }
+			if(is_array($value)) {
+				$values = Functions::flattenArray($value);
+				if(count($values) !== 1) return [null, 'excel_formula'];
+				$value = $values[0];
+			}
+		}
+		if($value instanceof RichText) $value = $value->getPlainText();
+		if($cell->getDataType() === DataType::TYPE_ERROR || !is_scalar($value) && $value !== null || is_string($value) && preg_match('/^#(?:REF!|VALUE!|DIV\/0!|N\/A|NAME\?|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA|Not Yet Implemented)/i', $value) || is_float($value) && !is_finite($value)) return [null, 'excel_formula'];
+		if($formula && ($cell->getOldCalculatedValue() === null || (string)$cell->getOldCalculatedValue() !== (string)$value)) self::warn($warnings, $sheet, $field, $address, 'ITEMS_EXCEL_RECALCULATED');
+		return [$value, null];
+	}
+
+	// Equal non-blocking notices are summarized per worksheet, column and cause.
+	private static function warn(array &$warnings, string $sheet, string $column, string $address, string $message): void
+	{
+		$key = $sheet."\0".$column."\0".$message;
+		$warnings[$key] ??= ['sheet' => $sheet, 'column' => $column, 'message' => $message, 'count' => 0, 'cells' => []];
+		$warnings[$key]['count']++;
+		if(count($warnings[$key]['cells']) < 3) $warnings[$key]['cells'][] = $address;
+	}
+
+	private function checkDependencies($book, array $headers, array $mapping, array $invalid): array
+	{
+		$depths = []; $visiting = []; $broken = []; $failed = []; $formulas = 0;
+		$visit = function($sheet, string $address, int $depth) use (&$visit, &$depths, &$visiting, &$broken, &$formulas, $book, $invalid): int {
 			$location = $sheet->getTitle().'!'.$address;
-			if(isset($visiting[$location]) || $depth > 64 || isset($invalid[$location])) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
+			if(isset($broken[$location])) throw new InvalidArgumentException($broken[$location].': ITEMS_EXCEL_FORMULA');
+			// Depth is relative to the evaluated import cell and therefore never cached as broken.
+			if($depth > 64) throw new InvalidArgumentException($location.': ITEMS_EXCEL_DEPTH');
+			if(isset($visiting[$location]) || isset($invalid[$location])) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
 			if(isset($depths[$location])) return $depths[$location];
 			if(!$sheet->cellExists($address)) return 0;
 			$cell = $sheet->getCell($address);
@@ -285,94 +321,163 @@ class Items_Service_ExcelImport
 			if($cell->getDataType() !== DataType::TYPE_FORMULA) return $depths[$location] = 0;
 			if(++$formulas > 20000) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
 			$visiting[$location] = true;
-			$references = $this->checkFormula((string)$cell->getValue(), $sheet->getTitle(), $address, $book);
-			$length = 1;
-			foreach($references as $reference) {
-				$bang = strrpos($reference, '!');
-				$length = max($length, 1 + $visit($book->getSheetByName(substr($reference, 0, $bang)), substr($reference, $bang + 1), $depth + 1));
-			}
-			unset($visiting[$location]);
-			if($length > 64) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
+			try {
+				$references = $this->checkFormula((string)$cell->getValue(), $sheet->getTitle(), $address, $book);
+				$length = 1;
+				foreach($references as $reference) {
+					$bang = strrpos($reference, '!');
+					$length = max($length, 1 + $visit($book->getSheetByName(substr($reference, 0, $bang)), substr($reference, $bang + 1), $depth + 1));
+				}
+				if($length > 64) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
+			} catch(InvalidArgumentException $e) {
+				if(str_ends_with($e->getMessage(), ': ITEMS_EXCEL_FORMULA')) $broken[$location] = strstr($e->getMessage(), ': ', true);
+				throw $e;
+			} finally { unset($visiting[$location]); }
 			return $depths[$location] = $length;
 		};
-		// Validate import cells and their complete dependency closure before executing a formula.
+		// Validate each import cell and its complete dependency closure before executing a formula.
 		foreach($mapping as $name) {
 			$sheet = $book->getSheetByName($name); $header = $headers[$name];
+			if($header['error'] !== '') continue;
 			foreach($sheet->getCellCollection()->getCoordinates() as $address) {
 				[$column, $line] = Coordinate::coordinateFromString($address);
-				if($line > $header['line'] && isset($header['columns'][Coordinate::columnIndexFromString($column)])) $visit($sheet, $address, 1);
-			}
-		}
-	}
-
-	private function table(array $records, array $identityRisks): array
-	{
-		$headerLine = null; $columns = [];
-		foreach($records as $line => $record) {
-			$header = array_map('trim', $record);
-			if(in_array('sku', $header, true) || in_array('parentsku', $header, true)) {
-				foreach($header as $index => $field) {
-					if($field === '') continue;
-					if(in_array($field, $columns, true) || str_starts_with($field, '_')) throw new InvalidArgumentException('ITEMS_EXCEL_HEADER');
-					$columns[$index] = $field;
+				if($line <= $header['line'] || !isset($header['columns'][Coordinate::columnIndexFromString($column)])) continue;
+				try { $visit($sheet, $address, 1); }
+				catch(InvalidArgumentException $e) {
+					if(str_ends_with($e->getMessage(), 'ITEMS_EXCEL_LIMIT')) throw $e;
+					$failed[$sheet->getTitle().'!'.$address] = ['reason' => 'excel_formula', 'cell' => strstr($e->getMessage(), ': ', true)];
 				}
-				$headerLine = $line;
-				break;
 			}
 		}
-		$rows = [];
-		if($headerLine !== null) foreach($records as $line => $record) {
-			if($line <= $headerLine || !array_filter($record, static fn($v) => trim($v) !== '')) continue;
-			$row = [];
-			foreach($columns as $index => $field) {
-				if(isset($identityRisks[$line][$index]) && in_array($field, ['sku', 'parentsku', 'manufacturersku'], true)) throw new InvalidArgumentException('Row '.$line.': '.$field.' / ITEMS_EXCEL_NUMBER_FORMAT');
-				$row[$field] = $record[$index] ?? '';
-			}
-			$row['_line'] = $line;
-			$rows[] = $row;
-		}
-		return ['columns' => array_values($columns), 'rows' => $rows, 'header' => $headerLine];
+		return $failed;
 	}
 
+	private function table(array $sheet, string $type, string $name, array $header, array $records, array $errors, array $numeric, array $identityRisks): array
+	{
+		$columns = $header['columns'];
+		$sheet += ['errors' => [], 'numeric' => [], 'readable' => $header['error'] === '', 'identities' => $header['error'] === ''];
+		if($header['error'] !== '') {
+			$sheet['errors'][] = ['line' => $header['line'], 'field' => '', 'reason' => 'excel_header', 'cell' => $header['error']];
+			$sheet['total'] = count($records);
+			return $sheet;
+		}
+		$lines = array_keys($records + $errors);
+		sort($lines);
+		foreach($lines as $line) {
+			$record = $records[$line] ?? [];
+			if(!isset($errors[$line]) && !array_filter($record, static fn($v) => trim($v) !== '')) continue;
+			foreach($columns as $index => $field) {
+				if(isset($identityRisks[$line][$index]) && in_array($field, self::IDENTITIES, true)) $errors[$line][$index] ??= ['reason' => 'excel_identity', 'cell' => $name.'!'.Coordinate::stringFromColumnIndex($index).$line];
+			}
+			$row = [];
+			foreach($columns as $index => $field) $row[$field] = isset($errors[$line][$index]) ? '' : ($record[$index] ?? '');
+			$row['_line'] = $line;
+			if(isset($errors[$line])) {
+				// Rows with unreadable cells are reported but excluded from business checks.
+				$row['_invalid'] = true;
+				ksort($errors[$line]);
+				foreach($errors[$line] as $index => $error) {
+					$sheet['errors'][] = ['line' => $line, 'field' => $columns[$index], 'reason' => $error['reason'], 'cell' => $error['cell']];
+					if($columns[$index] === self::REQUIRED[$type][0]) $sheet['identities'] = false;
+				}
+			}
+			if(isset($numeric[$line])) ksort($numeric[$line]);
+			foreach($numeric[$line] ?? [] as $index => $true) if(!in_array($columns[$index], self::IDENTITIES, true)) $sheet['numeric'][$line][$columns[$index]] = true;
+			$sheet['rows'][] = $row;
+		}
+		$sheet['total'] = count($sheet['rows']);
+		return $sheet;
+	}
+
+	// Areas are optional: detected, selected, skipped and missing areas are resolved; ambiguous or invalid ones need a choice.
+	public function areas(array $workbook, array $selected = []): array
+	{
+		$sheets = $workbook['sheets'];
+		$areas = []; $named = []; $taken = [];
+		foreach($sheets as $name => $sheet) foreach(self::ALIASES as $type => $aliases) if(in_array(mb_strtolower(trim((string)$name)), $aliases, true)) $named[$type][] = (string)$name;
+		foreach(self::REQUIRED as $type => $required) {
+			if(!array_key_exists($type, $selected) || $selected[$type] === '') continue;
+			$name = $selected[$type];
+			if($name === self::NONE) $areas[$type] = ['state' => 'skipped', 'sheet' => ''];
+			elseif(is_string($name) && isset($sheets[$name]) && !array_diff($required, $sheets[$name]['columns'])) $areas[$type] = ['state' => 'selected', 'sheet' => $name];
+			else $areas[$type] = ['state' => 'invalid', 'sheet' => '', 'reason' => 'selection'];
+		}
+		foreach($areas as $area) if($area['sheet'] !== '') $taken[$area['sheet']] = true;
+		foreach($named as $type => $names) if(!isset($areas[$type])) foreach($names as $name) $taken[$name] = true;
+		foreach(self::REQUIRED as $type => $required) {
+			if(isset($areas[$type])) continue;
+			$names = $named[$type] ?? [];
+			if(count($names) > 1) $areas[$type] = ['state' => 'ambiguous', 'sheet' => '', 'candidates' => $names];
+			elseif($names) {
+				$sheet = $sheets[$names[0]];
+				if(!array_diff($required, $sheet['columns'])) $areas[$type] = ['state' => 'detected', 'sheet' => $names[0]];
+				elseif($sheet['header'] === null && !$sheet['content']) $areas[$type] = ['state' => 'missing', 'sheet' => ''];
+				// A worksheet named for this area is never ignored silently.
+				else $areas[$type] = ['state' => 'invalid', 'sheet' => '', 'reason' => 'columns', 'source' => $names[0], 'columns' => array_values(array_diff($required, $sheet['columns']))];
+			} else {
+				$candidates = [];
+				foreach($sheets as $name => $sheet) if(!isset($taken[(string)$name]) && $this->fits($type, $sheet['columns'])) $candidates[] = (string)$name;
+				// Unnamed candidates are only trusted in workbooks without any named import sheet.
+				if(!$candidates) $areas[$type] = ['state' => 'missing', 'sheet' => ''];
+				elseif(count($candidates) === 1 && !$named) $areas[$type] = ['state' => 'detected', 'sheet' => $candidates[0]];
+				else $areas[$type] = ['state' => 'ambiguous', 'sheet' => '', 'candidates' => $candidates];
+			}
+		}
+		$used = [];
+		foreach($areas as $type => $area) if($area['sheet'] !== '') $used[$area['sheet']][] = $type;
+		foreach($used as $name => $types) if(count($types) > 1) foreach($types as $type) $areas[$type] = ['state' => $areas[$type]['state'] === 'selected' ? 'invalid' : 'ambiguous', 'sheet' => '', 'reason' => 'duplicate', 'candidates' => [$name]];
+		return array_merge(array_fill_keys(array_keys(self::REQUIRED), null), $areas);
+	}
+
+	private function fits(string $type, array $columns): bool
+	{
+		if(array_diff(self::REQUIRED[$type], $columns)) return false;
+		if($type !== 'option' && in_array('parentsku', $columns, true)) return false;
+		return $type !== 'item' || !array_intersect(['value', 'set'], $columns);
+	}
+
+	public static function resolved(array $areas): bool
+	{
+		foreach($areas as $area) if(in_array($area['state'], ['ambiguous', 'invalid'], true)) return false;
+		return true;
+	}
+
+	// Imported areas map to their worksheet, every other area to an empty string.
 	public function mapping(array $workbook, array $selected = []): array
 	{
-		$mapping = [];
-		foreach(self::REQUIRED as $type => $required) {
-			if(array_key_exists($type, $selected)) {
-				$name = $selected[$type];
-				$mapping[$type] = is_string($name) && isset($workbook['sheets'][$name]) && !array_diff($required, $workbook['sheets'][$name]['columns']) ? $name : '';
-				continue;
-			}
-			$candidates = [];
-			foreach($workbook['sheets'] as $name => $sheet) {
-				$columns = $sheet['columns'];
-				if(array_diff($required, $columns)) continue;
-				if($type !== 'option' && in_array('parentsku', $columns, true)) continue;
-				if($type === 'item' && array_intersect(['value', 'set'], $columns)) continue;
-				$candidates[] = (string)$name;
-			}
-			if(count($candidates) === 1) $mapping[$type] = $candidates[0];
-			else {
-				$aliases = ['item' => ['artikel', 'items', 'products', 'produkte'], 'attribute' => ['attribute', 'attributes', 'eigenschaften'], 'option' => ['optionen', 'options']];
-				$named = array_values(array_filter($candidates, static fn($name) => in_array(mb_strtolower(trim($name)), $aliases[$type], true)));
-				$mapping[$type] = count($named) === 1 ? $named[0] : '';
-			}
-		}
-		return $mapping;
+		$areas = $selected || !isset($workbook['areas']) ? $this->areas($workbook, $selected) : $workbook['areas'];
+		return array_map(static fn($area) => in_array($area['state'], ['detected', 'selected'], true) ? $area['sheet'] : '', $areas);
+	}
+
+	public static function selection(array $mapping): array
+	{
+		return array_map(static fn($sheet) => $sheet === '' ? self::NONE : $sheet, $mapping);
 	}
 
 	public function rows(array $workbook, array $mapping): array
 	{
-		if(count($mapping) !== 3 || count(array_unique($mapping)) !== 3) throw new InvalidArgumentException('ITEMS_EXCEL_MAPPING');
-		$result = [];
-		foreach(self::REQUIRED as $type => $required) {
-			$name = $mapping[$type] ?? '';
-			$sheet = $workbook['sheets'][$name] ?? null;
-			if(!$sheet || array_diff($required, $sheet['columns'])) throw new InvalidArgumentException('ITEMS_EXCEL_MAPPING');
-			foreach($sheet['rows'] as $row) foreach($required as $field) if(trim($row[$field]) === '') throw new InvalidArgumentException($name.'!'.$row['_line'].': '.$field.' / ITEMS_EXCEL_REQUIRED');
-			$result[$type] = $sheet['rows'];
+		if(!isset($workbook['areas']) || !self::resolved($workbook['areas']) || $mapping !== $this->mapping($workbook)) throw new InvalidArgumentException('ITEMS_EXCEL_MAPPING');
+		$result = []; $data = false;
+		foreach($mapping as $type => $name) {
+			$result[$type] = $name === '' ? [] : $workbook['sheets'][$name]['rows'];
+			if($name !== '' && $workbook['sheets'][$name]['total'] > 0) $data = true;
 		}
-		if(!$result['item']) throw new InvalidArgumentException('ITEMS_EXCEL_EMPTY');
+		if(!$data) throw new InvalidArgumentException('ITEMS_EXCEL_EMPTY');
 		return $result;
+	}
+
+	// Commercial rounding (half away from zero) of an already normalized decimal string.
+	public static function round(string $value, int $scale): string
+	{
+		if(!preg_match('/^(-?)([0-9]+)\.([0-9]+)$/D', $value, $m) || strlen($m[3]) <= $scale) return $value;
+		$digits = $m[2].substr($m[3], 0, $scale);
+		if($m[3][$scale] >= '5') {
+			for($i = strlen($digits) - 1; $i >= 0 && $digits[$i] === '9'; $i--) $digits[$i] = '0';
+			$digits = $i < 0 ? '1'.$digits : substr_replace($digits, (string)($digits[$i] + 1), $i, 1);
+		}
+		$integer = ltrim($scale ? substr($digits, 0, -$scale) : $digits, '0') ?: '0';
+		$fraction = rtrim($scale ? substr($digits, -$scale) : '', '0');
+		$result = $integer.($fraction !== '' ? '.'.$fraction : '');
+		return ($result !== '0' ? $m[1] : '').$result;
 	}
 }

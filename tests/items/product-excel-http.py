@@ -1,4 +1,5 @@
 """Real multipart Excel uploads and Chromium interaction against an isolated fixture server."""
+import csv
 import html
 import http.cookiejar
 import io
@@ -153,10 +154,10 @@ def run(socket_path):
             ({'xl/worksheets/sheet1.xml': {'G3': 'image1url', 'G4': 'never-uploaded.png'}}, 'Artikel', '4', 'image1url', 'Bilddatei', 'Image file'),
             ({'xl/worksheets/sheet3.xml': {'B3': 'OPT1', 'D3': 'Gruppe 1'}}, 'Optionen', '3', 'set, sku', 'Optionsidentität', 'option identity'),
             ({'xl/worksheets/sheet2.xml': {'A3': '000123', 'B3': 'Nennleistung', 'C3': '12,5 kW', 'D3': 'Technik', 'E3': '12,5'}}, 'Attribute', '3', 'title', 'Attribut mehrfach', 'Duplicate attribute'),
-            ({'xl/worksheets/sheet1.xml': {'A4': ''}}, 'Artikel', '4', 'sku', 'Pflichtwert', 'required value'),
+            ({'xl/worksheets/sheet1.xml': {'A4': ''}}, 'Artikel', '4', 'sku', 'erforderlichen Wert', 'required value'),
             ({'xl/worksheets/sheet1.xml': {'A5': '000123', 'B5': 'Synthetic contradictory duplicate', 'C5': '1'}}, 'Artikel', '5', 'sku', 'Artikel-SKU', 'item SKU'),
         ]
-        for locale, word, mapping_hint in [('de_DE', 'Zeile', 'Bitte jedem Bereich genau'), ('en_US', 'Row', 'Please assign')]:
+        for locale, word, mapping_hint in [('de_DE', 'Zeile', 'markierten Bereiche'), ('en_US', 'Row', 'marked areas')]:
             api = '/item?format=excel&locale=' + locale
             for edits, sheet, line, field, german, english in cases:
                 result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'invalid-source.xlsx', changed_cells(edits))])
@@ -167,6 +168,38 @@ def run(socket_path):
                 if 'CSV row ' in result['error']:
                     assert word + ' ' + line in markup and 'CSV row ' not in markup, result
                 checks += 1
+        # Optional areas, invalid named sheets, grouped multi-sheet reports and rounding through the real view.
+        work = Path(socket_path).parent
+        for locale, missing, none, invalid, rounded in [('de_DE', 'Kein passendes Tabellenblatt', 'Nicht importieren', 'Pflichtspalte', 'Kaufmännisch gerundete'), ('en_US', 'No matching worksheet', 'Do not import', 'required column', 'Commercially rounded')]:
+            api = '/item?format=excel&locale=' + locale
+            result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'two.xls', (work / 'http-two-areas.xls').read_bytes())])
+            markup = html.unescape(result['html'])
+            assert result['preview'] and result['mapping'] == {'item': 'items', 'attribute': 'attributes', 'option': ''} and missing in markup and none in markup and not result['error'], result
+            assert re.search(r'<option value="\[none\]" selected>', result['html']) and 'role="alert"' not in result['html'], result['html']
+            if locale == 'de_DE':
+                result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation'], 'mapping[option]': 'Optionen'})
+                assert result['workbookResult'] and result['workbookResult']['options'] == 0 and not result['error'], result
+            checks += 1
+            result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'invalid.xlsx', (work / 'http-invalid-option.xlsx').read_bytes())])
+            markup = html.unescape(result['html'])
+            assert not result['preview'] and not result['report'] and invalid in markup and 'aria-invalid="true"' in result['html'] and 'name="step" value="confirm"' not in result['html'], result
+            result = post({'import_csrf': token, 'step': 'preview', 'mapping[item]': 'Artikel', 'mapping[attribute]': 'Attribute', 'mapping[option]': '[none]'})
+            assert result['preview'] and result['preview']['options'] == 0 and result['mapping']['option'] == '', result
+            checks += 1
+            result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'errors.xlsx', (work / 'http-errors.xlsx').read_bytes())])
+            report = result['report']
+            markup = html.unescape(result['html'].split('</section>', 1)[0])
+            assert report and report['complete'] and report['errorCount'] == 19 and report['groupCount'] == 4 and [s['errorCount'] for s in report['sheets']] == [1, 16, 2], report
+            assert 'PHE6500-79' in markup and '3–10' in markup and '11–18' in markup and markup.count('<li>') == 4 and 'ITEMS_' not in markup, markup
+            with opener.open(base + '/item?report=' + report['token'] + '&locale=' + locale, timeout=20) as response:
+                rows = list(csv.reader(io.StringIO(response.read().decode('utf-8-sig')), delimiter=';'))
+            errors = rows[rows.index(next(r for r in rows if r[0] == ('Arbeitsblatt' if locale == 'de_DE' else 'Worksheet'))) + 1:]
+            assert len(errors) == 19 and {r[0] for r in errors} == {'Artikel', 'Attribute', 'Optionen'} and sorted(int(r[1]) for r in errors if r[2] == 'PHE6500-155') == list(range(11, 19)), rows
+            checks += 2
+            result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'rounding.xlsx', (work / 'http-rounding.xlsx').read_bytes())])
+            markup = html.unescape(result['html'])
+            assert result['preview'] and rounded in markup and '10.123456' in markup and '10.1235' in markup and '<details>' in markup, result
+            checks += 1
         print(f'PASS: {checks} real Excel multipart, preview, confirmation, mapping, cancellation, CSRF and replay checks')
         chromium = shutil.which('chromium')
         if not chromium:
