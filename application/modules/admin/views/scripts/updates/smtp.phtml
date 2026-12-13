@@ -1,0 +1,53 @@
+<?php
+// Readiness of stored SMTP passwords during and after an update (DEEC_Mail_SmtpConversion::readiness); a configuration
+// check, never proof of delivery. Rendered by database.phtml and hosting.phtml; the release forms carry the acceptance.
+$r = $this->smtpReadiness;
+if (!$r) return;
+$label = function(string $key, array $args = []): string { return $this->escape($this->translate($key, $args)); };
+$open = array_flip($r['open']);
+$items = [];
+foreach ($r['accounts'] as $account) {
+    $key = $account['fingerprint'] . ':' . $account['state'];
+    if (in_array($account['state'], DEEC_Mail_SmtpConversion::BLOCKING, true) || in_array($key, $r['attention'], true)) $items[] = $account + ['open' => !in_array($key, $r['attention'], true) || isset($open[$key])];
+}
+$tone = $r['blocking'] ? 'danger' : ($r['open'] ? 'warning' : 'success');
+$head = $r['blocking'] ? 'UPDATES_SMTP_BLOCKED' : ($r['open'] ? 'UPDATES_SMTP_ATTENTION' : 'UPDATES_SMTP_READY');
+$id = $this->smtpMaintenance; $base = $this->smtpCommand;
+$this->headScript()->appendFile($this->baseUrl() . '/js/admin-updates.js');
+?>
+<section class="dw-system-updates__smtp" aria-labelledby="updates-smtp">
+    <h4 id="updates-smtp"><?php echo $label('UPDATES_SMTP_TITLE'); ?></h4>
+    <p class="dw-alert dw-alert--<?php echo $tone; ?>" role="status" data-smtp-readiness="<?php echo $this->escape($r['blocking'] ? 'blocked' : ($r['open'] ? 'attention' : 'ready')); ?>"><?php echo $label($head); ?></p>
+    <?php $blocking = array_diff($r['blocking'], ['conversion', 'unavailable']); if ($blocking) : ?>
+        <ul><?php foreach ($blocking as $issue) : ?><li><?php echo $label('UPDATES_SMTP_BLOCK_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul>
+    <?php endif; ?>
+    <?php if ($items) : ?>
+        <table class="dw-table">
+            <thead><tr><th><?php echo $label('UPDATES_SMTP_ACCOUNT'); ?></th><th><?php echo $label('UPDATES_SMTP_SERVER'); ?></th><th><?php echo $label('UPDATES_SMTP_STATE'); ?></th></tr></thead>
+            <tbody><?php foreach ($items as $item) : ?>
+                <tr>
+                    <td><?php echo $label('UPDATES_SMTP_SOURCE_' . strtoupper($item['source'])); ?> <?php echo $this->escape($item['name'] !== '' ? $item['name'] : '#' . $item['id']); ?></td>
+                    <td><?php echo $item['host'] !== '' ? $this->escape($item['host'] . ($item['port'] ? ':' . $item['port'] : '') . ($item['user'] !== '' ? ' · ' . $item['user'] : '')) : '—'; ?></td>
+                    <td><?php echo $label('UPDATES_SMTP_STATE_' . strtoupper($item['state'])); ?><?php if (!$item['open']) : ?> · <?php echo $label('UPDATES_SMTP_ACCEPTED'); ?><?php endif; ?></td>
+                </tr>
+            <?php endforeach; ?></tbody>
+        </table>
+    <?php endif; ?>
+    <?php foreach ($r['attention'] as $key) : [$kind, $value] = explode(':', $key, 2); if (!in_array($kind, ['sessions', 'portal'], true)) continue; ?>
+        <p><?php echo $label('UPDATES_SMTP_' . strtoupper($kind), [$kind === 'portal' ? (int)$value : (int)$r['sessions']['unreadable']]); ?><?php if (!isset($open[$key])) : ?> · <?php echo $label('UPDATES_SMTP_ACCEPTED'); ?><?php endif; ?></p>
+    <?php endforeach; ?>
+    <?php $summary = array_intersect_key($r['counts'], array_flip(['ready', 'relay', 'unused'])); if ($summary) : ?>
+        <p><?php echo implode(' · ', array_map(fn($state, $count) => $label('UPDATES_SMTP_STATE_' . strtoupper($state)) . ': ' . (int)$count, array_keys($summary), $summary)); ?></p>
+    <?php endif; ?>
+    <p><?php echo $label('UPDATES_SMTP_SCOPE'); ?></p>
+    <?php if ($id && $base && ($r['blocking'] || $r['open'])) : $field = 'update-smtp-command'; ?>
+        <details<?php if ($r['blocking']) : ?> open<?php endif; ?>><summary><?php echo $label('UPDATES_SMTP_COMMANDS'); ?></summary>
+            <p><?php echo $label('UPDATES_SMTP_COMMANDS_HELP'); ?></p>
+            <textarea id="<?php echo $field; ?>" class="dw-update-command" rows="7" readonly spellcheck="false" aria-label="<?php echo $label('UPDATES_SMTP_COMMANDS'); ?>"><?php
+                echo $this->escape($base . ' --mode=readiness --maintenance=' . $id . "\n" . $base . ' --mode=inventory --maintenance=' . $id . "\n" . $base . ' --mode=convert --maintenance=' . $id . ' --execute=<inventory_sha256> --approve-file=<path>');
+            ?></textarea>
+            <button type="button" class="dw-btn" data-update-copy="<?php echo $field; ?>" data-copied="<?php echo $label('UPDATES_DB_COPIED'); ?>" data-copy-failed="<?php echo $label('UPDATES_DB_COPY_MANUAL'); ?>"><?php echo $label('UPDATES_DB_COPY'); ?></button>
+            <span data-update-copy-status role="status"></span>
+        </details>
+    <?php endif; ?>
+</section>

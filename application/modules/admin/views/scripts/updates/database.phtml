@@ -123,10 +123,18 @@ $checkForm = function() use ($url, $label) { ?>
     <?php endforeach; ?>
     </ul>
 <?php endif; ?>
-<?php if ($s && !empty($s['maintenance']) && empty($s['blocked']) && empty($s['remainder'])) : ?>
+<?php echo $this->render('updates/smtp.phtml'); $smtp = $this->smtpReadiness; ?>
+<?php if ($s && empty($s['maintenance']) && !empty($smtp['blocking']) && !$job && !$blocked && !($open && $preparable)) : // e.g. plaintext restored from an older backup ?>
+    <form method="post" action="<?php echo $url('prepare'); ?>" data-autosave="false">
+        <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
+        <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_SMTP_PREPARE'); ?></button>
+    </form>
+<?php endif; ?>
+<?php if ($s && !empty($s['maintenance']) && empty($s['blocked']) && empty($s['remainder']) && empty($smtp['blocking'])) : ?>
     <form method="post" action="<?php echo $url('cancel'); ?>" data-autosave="false">
         <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
-        <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CANCEL'); ?></button>
+        <?php if (!empty($smtp['open'])) : ?><p><label><input type="checkbox" name="smtp_accept" value="<?php echo $this->escape($smtp['digest']); ?>" required> <?php echo $label('UPDATES_SMTP_ACCEPT'); ?></label></p><?php endif; ?>
+        <button type="submit" class="dw-btn<?php if ($report['pending'] === 0) : ?> dw-btn--primary<?php endif; ?>"><?php echo $label($report['pending'] === 0 ? 'UPDATES_DB_RELEASE' : 'UPDATES_DB_CANCEL'); ?></button>
     </form>
 <?php endif; ?>
 

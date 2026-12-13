@@ -12,7 +12,8 @@ class DewawiHostingUpdates
     private string $catalog;
     private string $path;
     private ?array $selection;
-    public const CODES = ['configuration', 'busy', 'maintenance', 'evidence', 'rights', 'authentication', 'confirmation', 'plan_changed', 'expired', 'manual_review', 'alternative', 'verification', 'state_io', 'storage_unavailable', 'storage_conflict', 'storage_incomplete'];
+    public const CODES = ['configuration', 'busy', 'maintenance', 'evidence', 'rights', 'authentication', 'confirmation', 'plan_changed', 'expired', 'manual_review', 'alternative', 'verification', 'state_io', 'storage_unavailable', 'storage_conflict', 'storage_incomplete',
+        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch'];
 
     public function __construct(string $path, Zend_Db_Adapter_Abstract $db, string $catalog, bool $initializing = false, ?array $selection = null)
     {
@@ -146,7 +147,7 @@ class DewawiHostingUpdates
         foreach ($jobs as $r) if ($r['status'] === 'approved' && $r['context'] === self::context()) $pending = $r['id'];
         $limit = (int)ini_get('max_execution_time');
         $http = str_contains($this->db->fetchOne('SELECT VERSION()'), 'MariaDB') && ($limit === 0 || $limit >= 25) && (!$plan || $plan['http_seconds'] <= 10);
-        return ['maintenance' => $this->files->maintenance(), 'plan' => $plan, 'approval' => $approval, 'pending' => $pending,
+        return ['maintenance' => $this->files->maintenance(), 'smtp' => $this->smtp(), 'plan' => $plan, 'approval' => $approval, 'pending' => $pending,
             'http_available' => $http, 'jobs' => array_slice($jobs, -10), 'evidence' => $this->files->exists('evidence.json'), 'rights' => $this->rights(false)];
     }
 
@@ -158,12 +159,37 @@ class DewawiHostingUpdates
         });
     }
 
-    public function finish(): void
+    /** Readiness of the stored SMTP passwords with 'open': attention keys no earlier explicit release accepted. */
+    public function smtp(): ?array
     {
-        $this->files->exclusive(function(): void {
+        $readiness = DEEC_Mail_SmtpConversion::check($this->db);
+        if ($readiness) $readiness['open'] = array_values(array_diff($readiness['attention'], $this->accepted()));
+        return $readiness;
+    }
+
+    private function accepted(): array { return $this->files->exists('smtp-release.json') ? $this->files->read('smtp-release.json')['attention'] : []; }
+
+    /** Runs a data step (the SMTP password conversion) inside the active maintenance $id with the gate held exclusively. */
+    public function maintained(string $id, callable $action)
+    {
+        return $this->files->exclusive(function() use ($id, $action) {
+            $this->settled();
+            $maintenance = $this->files->maintenance();
+            if (!$maintenance) throw new RuntimeException('maintenance_required');
+            if (!hash_equals((string)$maintenance['id'], $id)) throw new RuntimeException('maintenance_mismatch');
+            return $action();
+        });
+    }
+
+    /** Ends maintenance; refused while stored SMTP passwords block sending or $accept does not accept their open limitations. */
+    public function finish(?string $accept = null): void
+    {
+        $this->files->exclusive(function() use ($accept): void {
             $this->settled();
             $report = (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
             if (array_intersect($report['issues'], ['unresolved', 'invalid_history', 'checksum'])) throw new RuntimeException('manual_review');
+            $release = DEEC_Mail_SmtpConversion::release(DEEC_Mail_SmtpConversion::check($this->db), $this->accepted(), $accept);
+            if ($release) $this->files->write('smtp-release.json', $release + ['operator' => self::context()[0], 'maintenance' => $this->files->maintenance()['id'] ?? null]);
             $this->files->end();
         });
     }

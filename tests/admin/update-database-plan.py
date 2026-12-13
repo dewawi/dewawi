@@ -2,6 +2,8 @@
 import json
 import html
 import re
+import secrets
+import shlex
 import shutil
 import tempfile
 import subprocess
@@ -10,7 +12,7 @@ import time
 
 def run(c, h):
     check, sql, source, work = [c[k] for k in ['check', 'sql', 'source', 'work']]
-    fresh, get, post, evidence, technical, cli_args, state = [h[k] for k in ['fresh','get','post','evidence','technical','cli_args','assert_state']]
+    fresh, get, post, evidence, technical, cli_args, state, fields = [h[k] for k in ['fresh','get','post','evidence','technical','cli_args','assert_state','fields']]
 
     def records():
         return sql('SELECT migration_id FROM dewawi_schema_migration ORDER BY migration_id',c['database']).splitlines()
@@ -51,6 +53,63 @@ def run(c, h):
     post('prepare', h['token']())
     check(sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])==before,'Empty plan or replay rewrote completed history')
     check('name="job"' not in get(),'Empty plan offers approval')
+
+    # First upgrade with plaintext SMTP passwords (1.1.8 data, an old session): the schema completes through 003 and 004,
+    # but maintenance stays until the operator converted the passwords inside it and released normal operation.
+    fresh(full=True)
+    marker='PLAIN-'+secrets.token_hex(6)
+    uid=sql('SELECT id FROM user WHERE activated=1 AND deleted=0 ORDER BY id LIMIT 1',c['database']).strip()
+    sql(f"UPDATE user SET smtphost='mail.test', smtpuser='u{uid}@mail.test', smtppass='{marker}' WHERE id={uid}",c['database'])
+    sessions=source/'session'; sessions.mkdir(exist_ok=True)
+    old_session='Zend_Auth|a:1:{s:7:"storage";O:8:"stdClass":2:{s:2:"id";i:'+uid+';s:8:"smtppass";s:'+str(len(marker))+':"'+marker+'";}}'
+    (sessions/'sess_old').write_text(old_session)
+    post('prepare'); data=evidence(); post('run',data)
+    result=run_cli(data)
+    check('Maintenance stays active' in result.stdout and len(records())==len(shipped)+1,'Schema update did not report the retained maintenance: '+result.stdout)
+    check(c['request']('/ordinary-write')[0]==503,'Plaintext SMTP passwords released maintenance after the schema update')
+    body=get()
+    check('data-smtp-readiness="blocked"' in body and not re.search(r'action="[^"]*/cancel"',body),'Release offered before the conversion')
+    post('cancel',h['token'](),409)
+    check(c['request']('/ordinary-write')[0]==503,'Refused release ended maintenance')
+    commands=html.unescape(re.search(r'id="update-smtp-command"[^>]*>(.*?)</textarea>',body,re.S)[1]).splitlines()
+    maintenance=json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id='maintenance'",c['database']))['id']
+    check(len(commands)==3 and all('--maintenance='+maintenance in line for line in commands),'Operator commands not bound to the maintenance')
+    def tool(command):
+        done=subprocess.run(command,shell=True,capture_output=True,text=True,timeout=60)
+        check(marker not in done.stdout+done.stderr,'SMTP tool printed a password')
+        return done.returncode,json.loads(done.stdout or done.stderr)
+    code,ready=tool(commands[0])
+    check(code==0 and set(ready['blocking'])=={'conversion','sessions'},'Readiness before conversion: '+json.dumps(ready['blocking']))
+    code,inventory=tool(commands[1])
+    convert=commands[2].replace(' --execute=<inventory_sha256> --approve-file=<path>','')
+    code,refused=tool(convert.replace(maintenance,'f'*32)+' --execute='+inventory['inventory_sha256'])
+    check(code==1 and refused['error']=='maintenance_mismatch' and sql(f'SELECT smtppass FROM user WHERE id={uid}',c['database']).strip()==marker,'Conversion outside the active maintenance')
+    code,converted=tool(convert+' --execute='+inventory['inventory_sha256'])
+    check(code==0 and converted['sessions']=={'cleaned':1,'failed':0} and converted['readiness']['status']=='attention','Conversion inside maintenance: '+json.dumps(converted.get('readiness')))
+    check(marker not in (sessions/'sess_old').read_text() and sql(f"SELECT CONCAT(COALESCE(smtppass,''),'|',LEFT(smtpcredential,3)) FROM user WHERE id={uid}",c['database']).strip()=='|v2:','Plaintext left after conversion')
+    stored=sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])
+    code,repeated=tool(convert+' --execute='+tool(commands[1])[1]['inventory_sha256'])
+    check(code==0 and sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])==stored,'Repeated conversion re-encrypted a row')
+    check(c['request']('/ordinary-write')[0]==503,'Conversion ended maintenance')
+    release=fields('cancel')
+    check(release.get('smtp_accept')==converted['readiness']['digest'],'Acceptance of the open items not offered')
+    post('cancel',{'csrf':release['csrf']},409)
+    check(c['request']('/ordinary-write')[0]==503,'Release without acceptance ended maintenance')
+    post('cancel',release)
+    check(c['request']('/ordinary-write')[0]==200,'Explicit release did not end maintenance')
+    check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'smtp-release:%'",c['database']).strip()=='1','Release not recorded')
+    # Plaintext restored later (older backup): maintenance can be activated for the conversion although no migration is pending.
+    sql(f"UPDATE user SET smtppass='{marker}', smtpcredential=NULL WHERE id={uid}",c['database'])
+    check('data-smtp-readiness="blocked"' in get(),'Restored plaintext not reported')
+    post('prepare')
+    check(c['request']('/ordinary-write')[0]==503 and len(records())==len(shipped)+1,'Maintenance for the conversion not activated')
+    body=get(); commands=html.unescape(re.search(r'id="update-smtp-command"[^>]*>(.*?)</textarea>',body,re.S)[1]).splitlines()
+    convert=commands[2].replace(' --execute=<inventory_sha256> --approve-file=<path>','')
+    code,converted=tool(convert+' --execute='+tool(commands[1])[1]['inventory_sha256'])
+    check(code==0 and converted['readiness']['blocking']==[],'Second conversion')
+    post('cancel',fields('cancel'))
+    check(c['request']('/ordinary-write')[0]==200,'Accepted items needed a new acceptance')
+    for path in sessions.glob('sess_*'): path.unlink()
 
     # A pre-batch CLI must reject a new batch instead of silently executing only 001.
     fresh(full=True); post('prepare'); data=evidence(); post('run',data)

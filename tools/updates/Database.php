@@ -27,7 +27,8 @@ class DewawiDatabaseUpdates
     public static function session(): Zend_Session_Namespace { return new Zend_Session_Namespace('DatabaseUpdates'); }
 
     // Stable, user-facing error categories; anything unknown stays a generic verification failure.
-    public const CODES = ['busy', 'authentication', 'rights', 'confirmation', 'evidence', 'expired', 'alternative', 'legacy', 'plan_changed', 'ambiguous', 'integrity', 'manual_review', 'verification'];
+    public const CODES = ['busy', 'authentication', 'rights', 'confirmation', 'evidence', 'expired', 'alternative', 'legacy', 'plan_changed', 'ambiguous', 'integrity', 'manual_review', 'verification',
+        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch'];
 
     public static function code(Throwable $error): string
     {
@@ -80,7 +81,7 @@ class DewawiDatabaseUpdates
     public function authorize(array $post, array $keys): void
     {
         if (!DEEC_SystemOperator::allowed()) throw new RuntimeException('authentication');
-        if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post), ['backup', 'restore', 'historical', 'historical_reference']) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
+        if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post), ['backup', 'restore', 'historical', 'historical_reference', 'smtp_accept']) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
         $this->operator(self::context()[0]);
     }
 
@@ -101,10 +102,58 @@ class DewawiDatabaseUpdates
         return $c;
     }
 
+    /**
+     * Readiness of the stored SMTP passwords (null before migration 004) with 'open': attention keys that no earlier
+     * explicit release accepted. Normal operation is only released without them; see DEEC_Mail_SmtpConversion.
+     */
+    public function smtp(): ?array
+    {
+        $readiness = DEEC_Mail_SmtpConversion::check($this->db);
+        if ($readiness) $readiness['open'] = array_values(array_diff($readiness['attention'], $this->accepted()));
+        return $readiness;
+    }
+
+    // Attention keys accepted by the latest explicit release.
+    private function accepted(): array
+    {
+        if (!$this->store->exists()) return [];
+        $latest = null;
+        foreach ($this->db->fetchCol('SELECT payload FROM ' . DEEC_UpdateDatabase::TABLE . " WHERE id LIKE 'smtp-release:%'") as $payload) {
+            $record = json_decode($payload, true, 32, JSON_THROW_ON_ERROR);
+            if (!$latest || $record['at'] >= $latest['at']) $latest = $record;
+        }
+        return $latest['attention'] ?? [];
+    }
+
+    // Records an explicit release of the current SMTP readiness (or refuses it) before maintenance ends.
+    private function releaseSmtp(?string $accept, int $operator): void
+    {
+        $release = DEEC_Mail_SmtpConversion::release(DEEC_Mail_SmtpConversion::check($this->db), $this->accepted(), $accept);
+        if ($release) $this->store->write('smtp-release:' . bin2hex(random_bytes(16)), $release + ['operator' => $operator, 'maintenance' => $this->store->read('maintenance')['id'] ?? null]);
+    }
+
+    /**
+     * Runs a data step of the update (the SMTP password conversion) inside the active maintenance $id while holding the
+     * installation gate exclusively: no request, worker or other update step runs meanwhile. Refused without that
+     * maintenance, for another installation or database, and while a migration is unsettled.
+     */
+    public function maintained(string $id, callable $action)
+    {
+        $this->legacy();
+        if (!$this->store->exists()) throw new RuntimeException('maintenance_required');
+        return $this->store->exclusive(function() use ($id, $action) {
+            $this->control(); $this->settled();
+            $maintenance = $this->store->read('maintenance');
+            if (!$maintenance) throw new RuntimeException('maintenance_required');
+            if (!hash_equals((string)$maintenance['id'], $id)) throw new RuntimeException('maintenance_mismatch');
+            return $action();
+        });
+    }
+
     public function status(): array
     {
         $this->legacy();
-        if (!$this->store->exists()) return ['initialized' => false, 'maintenance' => false, 'job' => null, 'last' => null, 'blocked' => false, 'remainder' => false];
+        if (!$this->store->exists()) return ['initialized' => false, 'maintenance' => false, 'maintenance_id' => null, 'job' => null, 'last' => null, 'blocked' => false, 'remainder' => false, 'smtp' => $this->smtp()];
         $this->control();
         $last = null; $blocked = false; $remainder = false;
         foreach ($this->store->jobs() as $item) {
@@ -129,7 +178,8 @@ class DewawiDatabaseUpdates
             if (!$current['http']) $job = array_replace($job, $current);
             if ($job['approved'] && $job['http']) $job = array_replace($job, ['http' => false, 'reason' => 'start']);
         }
-        return ['initialized' => true, 'maintenance' => $this->store->read('maintenance') !== null, 'job' => $job, 'last' => $last, 'blocked' => $blocked, 'remainder' => $remainder];
+        return ['initialized' => true, 'maintenance' => $this->store->read('maintenance') !== null, 'maintenance_id' => $this->store->read('maintenance')['id'] ?? null,
+            'job' => $job, 'last' => $last, 'blocked' => $blocked, 'remainder' => $remainder, 'smtp' => $this->smtp()];
     }
 
     public static function targets(array $job): array
@@ -301,7 +351,11 @@ class DewawiDatabaseUpdates
             $m = $this->migrator();
             $m->locked(function() use ($m, $c, $partial): void {
                 $plan = $this->plan($m, $c);
-                if (!$plan['pending']) return;
+                if (!$plan['pending']) {
+                    // Without pending migrations maintenance is only needed for the conversion of stored SMTP passwords.
+                    if (!$this->store->read('maintenance') && (DEEC_Mail_SmtpConversion::check($this->db)['blocking'] ?? [])) $this->store->write('maintenance', ['id' => bin2hex(random_bytes(16)), 'since' => time()]);
+                    return;
+                }
                 if (($plan['operation'] ?? '') !== 'baseline') $plan['m2g_scope'] = 'all';
                 $this->preflight($plan);
                 $this->rights(($plan['operation'] ?? '') === 'baseline');
@@ -319,11 +373,12 @@ class DewawiDatabaseUpdates
         });
     }
 
-    public function execute(string $id, array $evidence, bool $cli = false): void
+    /** Returns whether normal operation was released; it stays in maintenance while stored SMTP passwords are not ready. */
+    public function execute(string $id, array $evidence, bool $cli = false): bool
     {
         if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new RuntimeException('confirmation');
         $this->legacy();
-        $this->store->exclusive(function() use ($id, $evidence, $cli): void {
+        return (bool)$this->store->exclusive(function() use ($id, $evidence, $cli): bool {
             $c = $this->control(); $this->settled(true);
             $job = $this->store->read('job:' . $id);
             if (!$job || (!$cli && ($job['context'] !== self::context() || self::session()->job !== $id))) throw new RuntimeException('confirmation');
@@ -347,7 +402,7 @@ class DewawiDatabaseUpdates
             if (($evidence['confirm'] ?? '') !== '1' || ($evidence['writers'] ?? '') !== '1') throw new RuntimeException('evidence');
             $this->operator($job['context'][0]);
             $m = $this->migrator();
-            $m->locked(function() use ($m, $job, $id, $evidence, $c, $cli, $targets): void {
+            return $m->locked(function() use ($m, $job, $id, $evidence, $c, $cli, $targets): bool {
                 $currentPlan = $this->plan($m, $c);
                 if (($job['scope'] ?? 'single') === 'all') $currentPlan['m2g_scope'] = 'all';
                 if (DewawiMigrationInspector::digest($currentPlan) !== DewawiMigrationInspector::digest($job['plan']) || $this->store->read('maintenance') !== $job['maintenance']) throw new RuntimeException('plan_changed');
@@ -357,7 +412,7 @@ class DewawiDatabaseUpdates
                 if ($approval && ($approval['scope'] ?? 'single') !== ($job['scope'] ?? 'single')) throw new RuntimeException('confirmation');
                 if ($approval && array_intersect_key($approval, $evidence) !== $evidence) throw new RuntimeException('confirmation');
                 if (!$approval) $this->store->write('approval:' . $id, array_replace($evidence, ['operator' => $job['context'][0], 'at' => time(), 'scope' => $job['scope'] ?? 'single', 'plan' => DewawiMigrationInspector::digest($job['plan'])]));
-                if (!$cli && (!$job['http'] || !$this->suitability(array_replace($job['plan'], ['pending' => $targets]))['http'])) return;
+                if (!$cli && (!$job['http'] || !$this->suitability(array_replace($job['plan'], ['pending' => $targets]))['http'])) return false;
                 $statementLimit = str_contains($this->db->fetchOne('SELECT VERSION()'), 'MariaDB') ? (float)$this->db->fetchOne('SELECT @@session.max_statement_time') : null;
                 $waits = $this->db->fetchRow('SELECT @@session.lock_wait_timeout AS metadata_wait, @@session.innodb_lock_wait_timeout AS row_wait');
                 $this->db->query('SET SESSION lock_wait_timeout = ' . min(3, (int)$waits['metadata_wait']) . ', innodb_lock_wait_timeout = ' . min(3, (int)$waits['row_wait']));
@@ -396,22 +451,30 @@ class DewawiDatabaseUpdates
                     $proof = $this->progress($job, time());
                     if (!$proof['valid'] || !$proof['complete']) throw new RuntimeException('manual_review');
                     $this->store->write('result:' . $id, ['status' => 'completed', 'at' => time()]);
-                    $this->store->finish(); if (!$cli) self::session()->job = null;
                 } catch (Throwable $e) {
                     if (!$this->store->read('result:' . $id)) $this->store->write('result:' . $id, ['status' => 'failed', 'at' => time()]);
                     throw new RuntimeException('manual_review');
                 }
+                if (!$cli) self::session()->job = null;
+                // Normal operation is only released automatically when stored SMTP passwords are ready for sending too;
+                // otherwise maintenance stays for the conversion and the explicit release (finish).
+                $smtp = $this->smtp();
+                if ($smtp && ($smtp['blocking'] || $smtp['open'])) return false;
+                $this->store->finish();
+                return true;
             });
         });
     }
 
-    public function finish(): void
+    /** Ends maintenance (releases normal operation); $accept: digest of the SMTP readiness whose limitations are accepted. */
+    public function finish(?string $accept = null): void
     {
         $this->legacy();
-        $this->store->exclusive(function(): void {
+        $this->store->exclusive(function() use ($accept): void {
             $this->control(); $this->settled();
             $report = (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
             if (array_diff($report['issues'], ['history_missing', 'baseline_missing'])) throw new RuntimeException('manual_review');
+            $this->releaseSmtp($accept, self::context()[0]);
             foreach ($this->store->jobs() as $job) {
                 if (!$this->store->read('accepted:' . $job['id']) && !$this->store->read('result:' . $job['id'])) $this->store->write('result:' . $job['id'], ['status' => 'cancelled', 'at' => time()]);
             }

@@ -34,6 +34,9 @@ try:
     (work/'configs').mkdir()
     (work/'tools').mkdir()
     shutil.copy(root/'tools/mail-import.php', work/'tools/mail-import.php')
+    # The SMTP tool binds conversions to the update maintenance of this mirror installation.
+    for name in ['tools/updates', 'tools/migrations', 'install']:
+        (work/name).symlink_to(root/name, target_is_directory=True)
     subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+str(work/'mysql.sock'), '--skip-networking', '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     client = ['mariadb', '--no-defaults', '--socket='+str(work/'mysql.sock'), '-uroot']

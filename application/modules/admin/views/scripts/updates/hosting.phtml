@@ -66,11 +66,15 @@ $csrf = $this->escape($this->hostingCsrf ?? '');
                     <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_HOST_EXECUTE'); ?></button>
                 </form>
             <?php endif; ?>
+            <?php echo $this->render('updates/smtp.phtml'); $smtp = $this->smtpReadiness; ?>
+            <?php if (empty($smtp['blocking'])) : ?>
             <form method="post" action="<?php echo $url('finish'); ?>" data-autosave="false">
                 <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
+                <?php if (!empty($smtp['open'])) : ?><p><label><input type="checkbox" name="smtp_accept" value="<?php echo $this->escape($smtp['digest']); ?>" required> <?php echo $this->escape($this->translate('UPDATES_SMTP_ACCEPT')); ?></label></p><?php endif; ?>
                 <p><label><?php echo $label('UPDATES_HOST_PASSWORD'); ?> <input type="password" name="password" autocomplete="current-password" required></label></p>
                 <button type="submit" class="dw-btn"><?php echo $label('UPDATES_HOST_FINISH'); ?></button>
             </form>
+            <?php endif; ?>
         <?php endif; ?>
         <h4><?php echo $label('UPDATES_RECENT'); ?></h4>
         <ul><?php foreach ($h['jobs'] as $job) : ?><li><code><?php echo $this->escape($job['id']); ?></code> · <code><?php echo $this->escape($job['selected']); ?></code> · <?php echo $label('UPDATES_HOST_STATUS_' . strtoupper($job['status'])); ?>

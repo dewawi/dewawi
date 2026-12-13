@@ -82,6 +82,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             try {
                 $service = $this->database();
                 $this->view->databaseState = $state = $service->status();
+                $this->assignSmtp($state['smtp'], $state['maintenance_id']);
                 $routes = $pending = [];
                 foreach ($report['migrations'] as $migration) {
                     if ($migration['status'] !== 'pending') continue;
@@ -117,6 +118,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
                     if (($selection['record'] && !$selection['ready']) || (is_dir($selection['path']) && iterator_count(new FilesystemIterator($selection['path'])) > 0)) $hostingSetup['status'] = 'incomplete';
                     if ((!$selection['record'] || $selection['ready']) && is_file($selection['path'] . '/control.json')) {
                         $hostingState = $this->hosting()->status(); $hostingSetup['status'] = 'initialized';
+                        $this->assignSmtp($hostingState['smtp'], $hostingState['maintenance']['id'] ?? null);
                     }
                 }
             }
@@ -128,11 +130,22 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             $hostingCsrf = null;
         }
         finally { restore_error_handler(); }
+        // The worker mode has no maintenance for data steps: the readiness is shown, the conversion needs another mode.
+        if (!$hostingMode) $this->assignSmtp(($smtp = DEEC_Mail_SmtpConversion::check(Zend_Db_Table::getDefaultAdapter())) ? $smtp + ['open' => $smtp['attention']] : null, null);
         $this->view->assign(['applicationVersion' => $version, 'updateReport' => $report, 'workerState' => $state, 'updateConfirmation' => $confirmation,
             'hostingMode' => $hostingMode, 'hostingState' => $hostingState, 'hostingCsrf' => $hostingCsrf,
             'hostingSetup' => $hostingSetup,
             'submittedUpdate' => Admin_Service_SystemUpdates::session()->submitted]);
         $this->assignMessages();
+    }
+
+    // SMTP readiness for updates/smtp.phtml with the operator command base for the conversion inside maintenance $id.
+    private function assignSmtp(?array $readiness, ?string $id): void
+    {
+        $php = $this->options()['phpCliPath'] ?? 'php';
+        $environment = Zend_Controller_Front::getInstance()->getParam('bootstrap')->getEnvironment();
+        $this->view->assign(['smtpReadiness' => $readiness, 'smtpMaintenance' => $id,
+            'smtpCommand' => 'cd ' . escapeshellarg(realpath(dirname(APPLICATION_PATH))) . ' && APPLICATION_ENV=' . escapeshellarg($environment) . ' ' . escapeshellarg((string)$php) . ' application/cli/smtp-credentials.php']);
     }
 
     public function approveAction()
@@ -222,11 +235,11 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
         });
         try {
             $service = $this->database(); $post = (array)$this->getRequest()->getPost();
-            $keys = $action === 'run' ? ['csrf', 'job', 'confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference'] : ['csrf'];
+            $keys = $action === 'run' ? ['csrf', 'job', 'confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference'] : ($action === 'cancel' ? ['csrf', 'smtp_accept'] : ['csrf']);
             $service->authorize($post, $keys);
             if ($action === 'check') $service->check();
             elseif ($action === 'prepare') $service->prepare();
-            elseif ($action === 'cancel') $service->finish();
+            elseif ($action === 'cancel') $service->finish(is_string($post['smtp_accept'] ?? null) ? $post['smtp_accept'] : null);
             elseif (!is_string($post['job'])) throw new RuntimeException('confirmation');
             else $service->execute($post['job'], array_intersect_key($post, array_flip(['confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference'])));
             return $this->_helper->redirector->gotoSimple('index', 'updates', 'admin');
@@ -254,6 +267,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             if ($action === 'approve') $keys = array_merge($keys, ['nonce', 'plan', 'confirm']);
             if ($action === 'initialize') $keys[] = 'confirm';
             if ($action === 'execute') $keys[] = 'request';
+            if ($action === 'finish' && array_key_exists('smtp_accept', $post)) $keys[] = 'smtp_accept';
             $h->authorize($post, $keys, in_array('password', $keys, true));
             if ($action === 'initialize') {
                 if ($post['confirm'] !== '1') throw new RuntimeException('confirmation');
@@ -263,7 +277,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             elseif ($action === 'prepare') $h->prepare();
             elseif ($action === 'approve') $h->approve($post);
             elseif ($action === 'execute') $h->execute(is_string($post['request']) ? $post['request'] : '');
-            elseif ($action === 'finish') $h->finish();
+            elseif ($action === 'finish') $h->finish(is_string($post['smtp_accept'] ?? null) ? $post['smtp_accept'] : null);
             return $this->_helper->redirector->gotoSimple('index', 'updates', 'admin');
         } catch (Throwable $error) {
             $code = in_array($error->getMessage(), DewawiHostingUpdates::CODES, true) ? $error->getMessage() : 'verification';

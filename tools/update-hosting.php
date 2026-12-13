@@ -5,7 +5,7 @@ ini_set('display_errors', '0'); ini_set('log_errors', '0');
 try {
     $args = getopt('', ['config:', 'environment:', 'command:', 'request:']);
     if (!isset($args['config'], $args['environment']) || !in_array($args['command'] ?? '', ['init', 'execute'], true) || array_diff(array_keys($args), ['config', 'environment', 'command', 'request'])) throw new RuntimeException();
-    $root = dirname(__DIR__); set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+    $root = dirname(__DIR__); define('BASE_PATH', $root); set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
     spl_autoload_register(static function(string $class): void { if ($p = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $p; });
     $config = (new Zend_Config_Ini($args['config'], $args['environment']))->toArray();
     $options = $config['systemUpdates'] ?? [];
@@ -19,10 +19,11 @@ try {
     if (DEEC_UpdateMaintenance::mode($options) === 'database') {
         if ($args['command'] !== 'execute') throw new RuntimeException();
         require_once __DIR__ . '/updates/Database.php';
-        try { (new DewawiDatabaseUpdates($db, $root, $options))->execute($args['request'] ?? '', [], true); }
+        try { $released = (new DewawiDatabaseUpdates($db, $root, $options))->execute($args['request'] ?? '', [], true); }
         catch (Throwable $e) { fwrite(STDERR, DewawiDatabaseUpdates::cliMessage(DewawiDatabaseUpdates::code($e))); exit(1); }
-        // execute() returns only after every target is verified in the M1 history and maintenance ended.
-        echo "Database update completed and verified against the migration history; maintenance ended. Reload the update page.\n";
+        // execute() returns only after every target is verified in the M1 history.
+        echo $released ? "Database update completed and verified against the migration history; maintenance ended. Reload the update page.\n"
+            : "Database update completed and verified against the migration history. Maintenance stays active: further update steps, the SMTP password conversion or an explicit release are required. Reload the update page.\n";
         exit;
     }
     $selection = DEEC_UpdateMaintenance::storage($options, $root, $args['command'] === 'init');
