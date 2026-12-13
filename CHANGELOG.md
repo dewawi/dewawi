@@ -166,7 +166,8 @@ Entwicklungsstand.
   „admin“, „passwort“, „12345678“) noch Benutzername, E-Mail-Adresse oder Name sein. Keine
   Zusammensetzungsregeln und kein Ablaufdatum; Leerzeichen und alle Zeichen bleiben exakt
   erhalten (die Benutzerverwaltung entfernte bisher Leerzeichen am Rand). Die Prüfung des
-  aktuellen Passworts im Profil ist wie die Anmeldung begrenzt, und gleichzeitige Änderungen
+  aktuellen Passworts im Profil und die Passwortbestätigung von Updates im Hosting-Modus sind
+  wie die Anmeldung begrenzt, und gleichzeitige Änderungen
   überschreiben einander nicht. Bestehende Passwörter bleiben gültig.
 - Benutzerverwaltung: Die Antwort beim Speichern eines Passworts enthält den Passwort-Hash
   nicht mehr.

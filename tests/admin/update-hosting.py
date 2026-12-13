@@ -169,6 +169,11 @@ def run(c, storage_only=False):
     for change in [{'csrf':'wrong'}, {'nonce':'wrong'}, {'confirm':'0'}, {'password':'wrong'}]:
         d = dict(data, password=password, confirm='1'); d.update(change)
         status, _, _ = request('/admin/updates/approve'+query, d); check(status == 403, 'Forged approval accepted: '+str(change))
+    # Guessing the password at the confirmation is limited like a login, until the waiting time has passed.
+    for number in range(5): request('/admin/updates/approve'+query, dict(data, password='wrong-'+str(number), confirm='1'))
+    status, _, _ = request('/admin/updates/approve'+query, dict(data, password=password, confirm='1'))
+    check(status == 403 and (source/'cache/login-rate/state.json').exists(), 'Password guessing at the update confirmation was not limited')
+    (source/'cache/login-rate/state.json').unlink()
     before = count(); old = post('approve'); check(count() == before == 0, 'Approval performed SQL')
     status, _, _ = request('/admin/updates/approve'+query, dict(old, password=password)); check(status == 403, 'Approval replay')
     execution = fields('execute')

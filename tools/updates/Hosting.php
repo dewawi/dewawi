@@ -100,9 +100,14 @@ class DewawiHostingUpdates
     {
         $u = $this->db->fetchRow('SELECT id, admin, activated, deleted, password FROM user WHERE id = ?', [$id]);
         if (!$u || (int)$u['admin'] !== 1 || (int)$u['activated'] !== 1 || (int)$u['deleted'] !== 0) throw new RuntimeException('authentication');
-        // Match the existing login verifier, without rehashing during maintenance.
-        if ($password !== null && ($password === '' || strlen($password) > 4096 || (!password_verify($password, $u['password'])
-            && !(preg_match('/^[a-f0-9]{32}$/D', $u['password']) && hash_equals($u['password'], md5($password)))))) throw new RuntimeException('authentication');
+        if ($password === null) return;
+        // Confirming the password is limited like a login, also for a session used by someone else.
+        $throttle = new DEEC_LoginThrottle();
+        $address = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        if ($throttle->attempt('user:' . $id, $address)['wait'] > 0) throw new RuntimeException('authentication');
+        // The login verifier, without rehashing during maintenance.
+        if ($password === '' || strlen($password) > 4096 || !DEEC_Password::verify($password, $u['password'])['valid']) throw new RuntimeException('authentication');
+        $throttle->success('user:' . $id, $address);
     }
 
     public function authorize(array $post, array $keys, bool $password = false): void
