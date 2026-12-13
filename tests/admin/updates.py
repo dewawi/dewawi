@@ -67,7 +67,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
         catalog_ids = [t['from']+'-'+t['to']+'/'+m['file'] for t in json.loads((source/'install/config/migrations/registry.json').read_text())['transitions'] for m in t['migrations']]
         for state, database in states.items():
             if state not in ['missing', 'completed']:
-                sql('CREATE TABLE permission LIKE '+states['completed']+'.permission', database)
+                # Tables read by the layout (permissions, mail navigation) exist in every real installation.
+                for table in ['permission', 'user']: sql('CREATE TABLE '+table+' LIKE '+states['completed']+'.'+table, database)
             if state in ['missing', 'completed']:
                 continue
             sql('CREATE TABLE '+history+' LIKE '+states['completed']+'.'+history, database)
@@ -125,12 +126,14 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
         check(reports['unknown']['issues'] == ['invalid_history'] and 'PRIVATE_' not in json.dumps(reports['unknown']), 'Unknown history content leaked')
         registry = source/'install/config/migrations/registry.json'
         catalog = registry.read_bytes()
-        shipping_catalog = registry.parent/'1.1.8-1.1.9'
-        shipping_catalog.rename(work/'held-transition')
+        # Every registered file must be held aside; unregistered SQL files make the catalog invalid.
+        held = work/'held-transitions'; held.mkdir()
+        transitions = [d for d in registry.parent.iterdir() if d.is_dir()]
+        for d in transitions: d.rename(held/d.name)
         registry.write_text('{"transitions":[]}')
         check(fixture('baseline')['pending'] == 0, 'Baseline-only catalog')
         registry.write_bytes(catalog)
-        (work/'held-transition').rename(shipping_catalog)
+        for d in transitions: (held/d.name).rename(d)
 
         version_file = source/'configs/version.php'
         version = version_file.read_bytes()
