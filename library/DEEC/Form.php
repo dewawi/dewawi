@@ -166,7 +166,26 @@ class DEEC_Form
 		'copy' => 'copy', 'view' => 'view', 'download' => 'download', 'upload' => 'upload',
 		'send' => 'send', 'search' => 'search', 'close' => 'close', 'clear' => 'close',
 		'filter' => 'filter', 'reset' => 'reset', 'apply' => 'apply',
+		'cancel' => 'cancel', 'pdf' => 'pdf', 'export' => 'export', 'select' => 'select', 'up' => 'up', 'down' => 'down',
+		'tags' => 'tags', 'pin' => 'pin', 'map' => 'map', 'ungroup' => 'ungroup', 'email' => 'email',
 	];
+
+	/**
+	 * Central presentation of standard actions, keyed by the action class that also selects the
+	 * JavaScript handler and formerly the PNG icon: [SVG icon, accessible name for icon-only buttons].
+	 * An action class must keep one meaning system-wide; other meanings set an explicit icon.
+	 */
+	private const STANDARD_BUTTON_ACTIONS = [
+		'add' => ['add', 'TOOLBAR_NEW'], 'edit' => ['edit', 'TOOLBAR_EDIT'], 'view' => ['view', 'TOOLBAR_VIEW'],
+		'copy' => ['copy', 'TOOLBAR_COPY'], 'delete' => ['delete', 'TOOLBAR_DELETE'], 'cancel' => ['cancel', 'TOOLBAR_CANCEL'],
+		'save' => ['save', 'TOOLBAR_SAVE'], 'apply' => ['apply', 'TOOLBAR_APPLY'], 'select' => ['select', 'TOOLBAR_SELECT'],
+		'filter' => ['filter', 'TOOLBAR_FILTER'], 'reset' => ['reset', 'TOOLBAR_RESET'], 'clear' => ['clear', 'CLEAR'],
+		'pdf' => ['pdf', 'TOOLBAR_DOWNLOAD_PDF'], 'export' => ['export', 'TOOLBAR_EXPORT'], 'tags' => ['tags', 'TOOLBAR_EDIT_TAGS'],
+		'up' => ['up', 'TOOLBAR_MOVE_UP'], 'down' => ['down', 'TOOLBAR_MOVE_DOWN'],
+	];
+
+	/** Buttons kept on their legacy presentation while standard icons are used; null when not opted in. */
+	private ?array $standardButtonExceptions = null;
 
 	protected $mode = 'edit';
 	protected array $readonlyEditableFields = [];
@@ -1570,13 +1589,20 @@ class DEEC_Form
 
 			$btnAttribs['type'] = $type;
 
+			$presentation = $this->resolveButtonPresentation($el);
+			$standardName = $presentation['standardName'] ?? null;
+			unset($presentation['standardName']);
+
 			if ($type === 'button' && $btnText === '' && empty($btnAttribs['aria-label'])) {
 				$btnAttribs['aria-label'] = $this->translate(
-					(string)($el['label'] ?: strtoupper($nameRaw))
+					(string)($el['label'] ?: ($standardName ?? strtoupper($nameRaw)))
 				);
 			}
+			// Icon-only buttons presented by the standard mapping name themselves in a tooltip as well (Delete keeps its B17 form without title).
+			if ($standardName && $standardName !== 'TOOLBAR_DELETE' && !empty($presentation['iconOnly']) && empty($btnAttribs['title']) && !array_intersect_key($el, array_flip(['icon', 'iconFormat']))) {
+				$btnAttribs['title'] = $btnAttribs['aria-label'] ?? ($btnText !== '' ? $btnText : $this->translate($standardName));
+			}
 
-			$presentation = array_intersect_key($el, array_flip(['icon', 'iconFormat', 'variant', 'size', 'iconOnly']));
 			$presentation['legacy'] = !$presentation;
 			$presentation['text'] = $btnText;
 			if (!$presentation['legacy'] && ($el['value'] !== null || $el['default'] !== null)) {
@@ -2084,6 +2110,55 @@ class DEEC_Form
 	protected function renderAdditionalMultiActions(array $row, array $ctx): string
 	{
 		return '';
+	}
+
+	/**
+	 * Present every button without explicit metadata through STANDARD_BUTTON_ACTIONS, also buttons added later
+	 * (e.g. export). Names in $except keep their legacy presentation because their action contract is unresolved.
+	 */
+	protected function useStandardButtonIcons(array $except = []): void
+	{
+		$this->standardButtonExceptions = $except;
+	}
+
+	public function usesStandardButtonIcons(): bool
+	{
+		return $this->standardButtonExceptions !== null;
+	}
+
+	/** Effective presentation metadata of a button: explicit metadata first, then the standard action class. */
+	public function getButtonPresentation(string $name): array
+	{
+		$presentation = isset($this->elements[$name]) ? $this->resolveButtonPresentation($this->elements[$name]) : [];
+		unset($presentation['standardName']);
+		return $presentation;
+	}
+
+	protected function resolveButtonPresentation(array $el): array
+	{
+		$presentation = array_intersect_key($el, array_flip(['icon', 'iconFormat', 'variant', 'size', 'iconOnly']));
+		$class = (string)($el['attribs']['class'] ?? '');
+		$action = array_values(array_intersect($this->normalizeCssClasses($class), array_keys(self::STANDARD_BUTTON_ACTIONS)))[0] ?? null;
+		if ($presentation) {
+			// Explicit SVG metadata showing the standard icon of its action class also gets the standard accessible name.
+			if ($action !== null && ($presentation['iconFormat'] ?? '') === 'svg' && ($presentation['icon'] ?? null) === self::STANDARD_BUTTON_ACTIONS[$action][0]) {
+				$presentation['standardName'] = self::STANDARD_BUTTON_ACTIONS[$action][1];
+			}
+			return $presentation;
+		}
+		if ($action === null || $this->standardButtonExceptions === null || in_array($el['name'], $this->standardButtonExceptions, true)
+			|| !in_array($el['type'] ?? '', ['button', 'submit'], true)) {
+			return [];
+		}
+
+		$iconOnly = !is_string($el['label'] ?? null) || trim($el['label']) === '' || preg_match('/(^|\s)nolabel(\s|$)/', $class) === 1;
+		return [
+			'icon' => self::STANDARD_BUTTON_ACTIONS[$action][0],
+			'iconFormat' => 'svg',
+			'iconOnly' => $iconOnly,
+			'size' => $iconOnly && empty($el['toolbar']) ? 'sm' : 'md',
+			'standardName' => self::STANDARD_BUTTON_ACTIONS[$action][1],
+		];
 	}
 
 	/** Render presentation only; callers retain authorization, translation and action routing. */

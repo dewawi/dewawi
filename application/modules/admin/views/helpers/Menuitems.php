@@ -42,15 +42,8 @@ class Zend_View_Helper_Menuitems extends Zend_View_Helper_Abstract
 			 data-menuid="<?php echo $this->view->escape($menuId); ?>">
 
 			<div class="dw-child-list-toolbar">
-				<a class="dw-btn"
-				   href="<?php echo $this->view->url([
-					   'module' => 'admin',
-					   'controller' => 'menuitem',
-					   'action' => 'add',
-					   'menuid' => $menuId,
-				   ], null, true); ?>">
-					<?php echo $this->view->translate('ADMIN_ADD_MENUITEM'); ?>
-				</a>
+				<?php echo $this->view->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->view->translate('ADMIN_ADD_MENUITEM'), 'icon' => 'add', 'iconFormat' => 'svg'], ['class' => 'dw-btn',
+					'href' => $this->view->url(['module' => 'admin', 'controller' => 'menuitem', 'action' => 'add', 'menuid' => $menuId], null, true)]); ?>
 			</div>
 
 			<?php echo $list->render(); ?>

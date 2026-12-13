@@ -5,38 +5,18 @@
 class Zend_View_Helper_Actions extends Zend_View_Helper_Abstract{
 
 	public function Actions() {
-		if($this->view->controller == "quote") : ?>
-			<h4><?php echo $this->view->translate('ACTIONS_GENERATE_DOCUMENTS'); ?></h4>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'salesorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_SALES_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'invoice'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_INVOICE') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'deliveryorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_DELIVERY_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'quoterequest'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_QUOTE_REQUEST') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'purchaseorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_PURCHASE_ORDER') ?></a></p>
-		<?php elseif($this->view->controller == "salesorder") : ?>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'quote'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_QUOTE') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'invoice'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_INVOICE') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'deliveryorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_DELIVERY_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'quoterequest'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_QUOTE_REQUEST') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'purchaseorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_PURCHASE_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'process'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_PROCESS') ?></a></p>
-		<?php elseif($this->view->controller == "invoice") : ?>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'quote'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_QUOTE') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'salesorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_SALES_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'deliveryorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_DELIVERY_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'creditnote'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_CREDIT_NOTE') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'quoterequest'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_QUOTE_REQUEST') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'purchaseorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_PURCHASE_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'process'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_PROCESS') ?></a></p>
-		<?php elseif($this->view->controller == "deliveryorder") : ?>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'salesorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_SALES_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'invoice'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_INVOICE') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'quoterequest'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_QUOTE_REQUEST') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'purchaseorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_PURCHASE_ORDER') ?></a></p>
-		<?php elseif($this->view->controller == "creditnote") : ?>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'salesorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_SALES_ORDER') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'invoice'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_INVOICE') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'quoterequest'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_QUOTE_REQUEST') ?></a></p>
-			<p><a class="dw-btn" data-document-generate href="<?php echo $this->view->url(array('module'=>$this->view->module, 'controller'=>$this->view->controller, 'action'=>'generate', 'target'=>'purchaseorder'));?>"><?php echo $this->view->translate('ACTIONS_GENERATE_PURCHASE_ORDER') ?></a></p>
-		<?php endif;
+		$targets = [
+			'quote' => ['salesorder' => 'ACTIONS_GENERATE_SALES_ORDER', 'invoice' => 'ACTIONS_GENERATE_INVOICE', 'deliveryorder' => 'ACTIONS_GENERATE_DELIVERY_ORDER', 'quoterequest' => 'ACTIONS_GENERATE_QUOTE_REQUEST', 'purchaseorder' => 'ACTIONS_GENERATE_PURCHASE_ORDER'],
+			'salesorder' => ['quote' => 'ACTIONS_GENERATE_QUOTE', 'invoice' => 'ACTIONS_GENERATE_INVOICE', 'deliveryorder' => 'ACTIONS_GENERATE_DELIVERY_ORDER', 'quoterequest' => 'ACTIONS_GENERATE_QUOTE_REQUEST', 'purchaseorder' => 'ACTIONS_GENERATE_PURCHASE_ORDER', 'process' => 'ACTIONS_GENERATE_PROCESS'],
+			'invoice' => ['quote' => 'ACTIONS_GENERATE_QUOTE', 'salesorder' => 'ACTIONS_GENERATE_SALES_ORDER', 'deliveryorder' => 'ACTIONS_GENERATE_DELIVERY_ORDER', 'creditnote' => 'ACTIONS_GENERATE_CREDIT_NOTE', 'quoterequest' => 'ACTIONS_GENERATE_QUOTE_REQUEST', 'purchaseorder' => 'ACTIONS_GENERATE_PURCHASE_ORDER', 'process' => 'ACTIONS_GENERATE_PROCESS'],
+			'deliveryorder' => ['salesorder' => 'ACTIONS_GENERATE_SALES_ORDER', 'invoice' => 'ACTIONS_GENERATE_INVOICE', 'quoterequest' => 'ACTIONS_GENERATE_QUOTE_REQUEST', 'purchaseorder' => 'ACTIONS_GENERATE_PURCHASE_ORDER'],
+			'creditnote' => ['salesorder' => 'ACTIONS_GENERATE_SALES_ORDER', 'invoice' => 'ACTIONS_GENERATE_INVOICE', 'quoterequest' => 'ACTIONS_GENERATE_QUOTE_REQUEST', 'purchaseorder' => 'ACTIONS_GENERATE_PURCHASE_ORDER'],
+		];
+		$view = $this->view;
+		if ($view->controller == 'quote') echo '<h4>' . $view->escape($view->translate('ACTIONS_GENERATE_DOCUMENTS')) . '</h4>';
+		foreach ($targets[$view->controller] ?? [] as $target => $label) {
+			echo '<p>' . $view->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $view->translate($label), 'icon' => false],
+				['class' => 'dw-btn', 'data-document-generate' => '', 'href' => $view->url(['module' => $view->module, 'controller' => $view->controller, 'action' => 'generate', 'target' => $target])]) . '</p>';
+		}
 	}
 }

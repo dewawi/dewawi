@@ -31,5 +31,7 @@ class Ebay_Form_ToolbarInline extends DEEC_Form
 			'attribs' => ['class' => 'delete nolabel'],
 			'wrap' => false,
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

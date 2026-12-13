@@ -821,6 +821,16 @@ select[aria-busy="true"] {
 	--dw-btn-border: transparent;
 }
 
+/* Toggle buttons: pressed state by tint, border and filled icon, not by color alone. */
+.dw-btn--control[aria-pressed="true"] {
+	--dw-btn-background: var(--dw-color-info);
+	--dw-btn-foreground: var(--dw-color-primary);
+	--dw-btn-border: var(--dw-color-primary);
+	--dw-btn-hover-border: var(--dw-color-primary-hover);
+}
+
+.dw-btn--control[aria-pressed="true"] svg.dw-btn__icon { fill: currentColor; }
+
 .dw-btn--control.dw-btn--sm { --dw-btn-height: 32px; }
 .dw-btn--control.dw-btn--touch { --dw-btn-height: 44px; --dw-btn-icon-size: 20px; }
 

@@ -59,9 +59,7 @@ echo $this->FileManager();
 			</div>
 
 			<div class="dw-contact-dialog__actions">
-				<button type="button" class="dw-btn dw-btn--action" data-email-contactperson-submit>
-					<?php echo $this->escape($this->translate('CONTACTS_EMAIL_ASSIGNMENT_SAVE')); ?>
-				</button>
+				<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_EMAIL_ASSIGNMENT_SAVE'), 'icon' => false], ['class' => 'dw-btn', 'data-email-contactperson-submit' => '']); ?>
 			</div>
 		</div>
 	</div>

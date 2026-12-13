@@ -495,5 +495,7 @@ class Purchases_Form_Quoterequest extends DEEC_Form
 			'tab' => 'finish',
 			'col' => 3,
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

@@ -2,7 +2,7 @@
 
 Source: [Lucide 0.468.0](https://github.com/lucide-icons/lucide/tree/0.468.0/icons), commit `f12b0de177fbc2a6795e99be065887e72b237123`.
 
-Only the reviewed geometry of the following 14 icons is included in `dewawi.svg`. Original 24×24 viewBoxes and geometry are unchanged; root SVG wrappers became semantic symbols. `clear` aliases `close` in DEEC_Form. Styling uses the existing button CSS and currentColor.
+Only the reviewed geometry of the following 25 icons is included in `dewawi.svg`. Original 24×24 viewBoxes and geometry are unchanged; root SVG wrappers became semantic symbols. `clear` aliases `close` in DEEC_Form. Styling uses the existing button CSS and currentColor.
 
 Licenses: exact upstream ISC notice in [LICENSE-lucide](LICENSE-lucide), with the additional [Feather MIT notice](LICENSE-feather) from [Feather v4.29.2](https://github.com/feathericons/feather/blob/v4.29.2/LICENSE). Keep both notices with redistributed assets. No font, JavaScript library, CDN, package manager or build dependency.
 
@@ -22,7 +22,18 @@ Licenses: exact upstream ISC notice in [LICENSE-lucide](LICENSE-lucide), with th
 | `dw-icon-filter` | `filter.svg` | `769ad333052a63cacbd71ba1332b986dcee546ea5a53018acb9b8408a4fbe0fd` |
 | `dw-icon-reset` | `rotate-ccw.svg` | `622685386ab4017eabfde01cd74550a20b1924df233b353f73b6b155371f2afd` |
 | `dw-icon-apply` | `check.svg` | `7f33acc9a77a61659531044525fc008edebe215bf4dcf1c789c8674ad3277db0` |
+| `dw-icon-cancel` | `ban.svg` | `d819e57ead1420ced99466ea77e31ae27295cbc5ce97856d290108aefd2729c8` |
+| `dw-icon-pdf` | `file-text.svg` | `486fab70d8ad3cdc69b5ff9b6c356a58d41fcc4c885359cbf9d6e088a7c47f70` |
+| `dw-icon-export` | `file-down.svg` | `5ae3f6e123ee47182883504c7bd2a84f05b2dbd1b308b679abd38c32a7000bac` |
+| `dw-icon-select` | `list.svg` | `e7b0d1d0515c85a22e9996c2a2dee1a89f4729fda46570bb52eafd6e61b31833` |
+| `dw-icon-up` | `arrow-up.svg` | `8c22c25874c80bb062bef985d207d8f1d4a4d7847237d0a8cf720a3235968518` |
+| `dw-icon-down` | `arrow-down.svg` | `2b641c7a59d39450edfed72067fcc9940a1a316a737346af23b4b9103c0689f2` |
+| `dw-icon-tags` | `tags.svg` | `a3c7638cd005d70a7c928be1f2419baea71d4c37aa6f5d344b1d78fd6a30ac7c` |
+| `dw-icon-pin` | `pin.svg` | `55e8e5e04bcb671179fc1dd589abf09cf6a1e71301ff14eb739419cfab6011e7` |
+| `dw-icon-map` | `map.svg` | `41300a8ef2c2a4cf36ec3f8a730bcb4754543889eb23b98e7435de7a0757752d` |
+| `dw-icon-ungroup` | `ungroup.svg` | `a62778b2e7e5ef59990290086b9dc82c28c4f2f83281f8bc038f0e6bb1e53072` |
+| `dw-icon-email` | `mail.svg` | `fc5396c50d0cecd4273e1f6cf533827a0d06b9dc3867d52d8031133561d2536a` |
 
-To update: download only the listed SVGs and LICENSE from the pinned upstream commit (raw.githubusercontent.com/lucide-icons/lucide/<commit>/icons/<file>); verify hashes, review every element/attribute, and transplant only geometry into symbols. Never import scripts, style, events, external references, images, animation or user content. Add semantic mappings explicitly in DEEC_Form, then run the catalog and browser regressions. No automatic text/name mapping.
+To update: download only the listed SVGs and LICENSE from the pinned upstream commit (raw.githubusercontent.com/lucide-icons/lucide/<commit>/icons/<file>); verify hashes, review every element/attribute, and transplant only geometry into symbols. Never import scripts, style, events, external references, images, animation or user content. Add semantic mappings explicitly in DEEC_Form (`BUTTON_SVG_ICONS`; standard action classes in `STANDARD_BUTTON_ACTIONS`), then run the catalog and browser regressions. No automatic mapping from translated text or field names.
 
 Integration and acceptance status: [B3 report](../../tests/ui/button-icons.md).

@@ -85,11 +85,13 @@ with tempfile.TemporaryDirectory(prefix='dewawi-stock-button-sessions-') as sess
                         check(len(new['buttons']) == len(old['buttons']), label+': action visibility changed')
                         for a,b in zip(new['buttons'],old['buttons']):
                             aa,bb = dict(a['attrs']),dict(b['attrs']); ac,bc = set(aa.pop('class','').split()),set(bb.pop('class','').split())
-                            check(aa == bb and bc <= ac and a['text'] == b['text'], label+': native/route/name/hook changed')
+                            # UI3 only adds the SVG filter disclosure, named filter chips (without the textual ×) and the Clear tooltip.
+                            added = {k: v for k, v in aa.items() if k not in bb}
+                            check({k: aa[k] for k in bb if k in aa} == bb and set(added) <= {'aria-controls', 'aria-expanded', 'aria-label', 'title'} and bc <= ac and a['text'] == re.sub(r'\s*×$', '', b['text']), label+': native/route/name/hook changed')
                         metric = driver.execute('''return {banks:document.querySelectorAll('.dw-icon-symbols').length,
                         controls:[...document.querySelectorAll('.dw-toolbar__main .dw-btn--control')].map(b=>{var s=b.querySelector('svg'),r=b.getBoundingClientRect();return {name:b.name,label:b.getAttribute('aria-label')||b.textContent.trim(),h:r.height,geometry:s.querySelector('use').getBBox().width,
                         stroke:getComputedStyle(s).stroke,color:getComputedStyle(b).color,decorative:s.getAttribute('aria-hidden')==='true'&&s.getAttribute('focusable')==='false'}})}''')
-                        check(metric['banks'] == 1 and len(metric['controls']) == (4 if controller == 'stock' else 6), label+': SVG scope/symbol bank')
+                        check(metric['banks'] == 1 and [c['name'] for c in metric['controls']][-4:] == ['filter', 'reset', 'export', 'clear'] and len(metric['controls']) == (8 if controller == 'stock' else 9), label+': SVG scope/symbol bank')
                         for item in metric['controls']:
                             check(item['geometry'] > 0 and item['h'] >= (44 if width < 768 else 32) and item['stroke'] == item['color'] and item['decorative'], label+': SVG geometry/size/color')
                             check(bool(item['label']) and not item['label'].startswith(('ITEMS_', 'TOOLBAR_', 'CLEAR')), label+': untranslated name')

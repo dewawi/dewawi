@@ -223,5 +223,7 @@ class Campaigns_Form_Toolbar extends DEEC_Form
 			'wrap' => false,
 			'format' => ['type' => 'int'],
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

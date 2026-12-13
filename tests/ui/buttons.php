@@ -32,6 +32,12 @@ function check(bool $condition, string $message): void
 	if (!$condition) throw new RuntimeException($message);
 }
 
+/** UI3: buttons presented through DEEC_Form::STANDARD_BUTTON_ACTIONS; their contracts are verified by ui3-buttons.php. */
+function presentedByStandardIcons(DEEC_Form $form, string $name): bool
+{
+	return $form->usesStandardButtonIcons() && !isset($form->getElement($name)['iconFormat']) && ($form->getButtonPresentation($name)['iconFormat'] ?? '') === 'svg';
+}
+
 require_once $root . '/tests/security/fixtures/client-switch.php';
 $adapter = new ClientSwitchFixtureAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
 Zend_Db_Table::setDefaultAdapter($adapter);

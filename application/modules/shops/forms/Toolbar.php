@@ -139,5 +139,7 @@ class Shops_Form_Toolbar extends DEEC_Form
 			'default' => '0',
 			'attribs' => ['class' => 'hidden-sm'],
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

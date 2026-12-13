@@ -60,6 +60,8 @@ class Contacts_Form_ToolbarInline extends DEEC_Form
 				$this->setElementData($name, ['label' => $label, 'icon' => $name, 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm', 'attribs' => $attribs]);
 			}
 			$this->setElementData('delete', ['label' => 'TOOLBAR_DELETE', 'icon' => 'delete', 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm']);
+			// Row PDF stays legacy: contacts have no download target for it.
+			$this->useStandardButtonIcons(['apply', 'pdf']);
 		}
 	}
 }

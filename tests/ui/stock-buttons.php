@@ -48,7 +48,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ($areas as $controller => [$clas
 				if (($old['type'] ?? '') !== 'button') continue;
 				$extra = ['id' => 'fixture-' . $name, 'value' => '0', 'data-id' => '17', 'data-module' => 'items', 'data-controller' => 'item', 'href' => '/fixture', 'onclick' => 'fixture()', 'data-autosave' => 'false'];
 				$newHtml = $form->renderElementWithAttribs($name, $extra); $oldHtml = $legacy->renderElementWithAttribs($name, $extra);
-				if ($expected === $old) { check($newHtml === $oldHtml, 'Excluded stock markup changed'); continue; }
+				if ($expected === $old) { check($newHtml === $oldHtml || presentedByStandardIcons($form, $name), 'Excluded stock markup changed'); continue; }
 				$newButton = buttonDom($newHtml)->firstChild; $oldButton = buttonDom($oldHtml)->firstChild;
 				check(stockButtonAttributes($newButton) === stockButtonAttributes($oldButton), 'Native/event/route attributes changed: ' . $name);
 				foreach (explode(' ', $oldButton->getAttribute('class')) as $css) check(in_array($css, explode(' ', $newButton->getAttribute('class')), true), 'Legacy event class lost');

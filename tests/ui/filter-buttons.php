@@ -127,7 +127,8 @@ foreach ([['contacts', 'email'], ['contacts', 'contactperson'], ['items', 'inven
 		$view = new Zend_View();
 		$view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
 		$view->assign(['module' => $module, 'controller' => $controller, 'action' => 'index', 'toolbar' => $form]);
-		check((new Zend_View_Helper_Toolbar())->setView($view)->toolbar() === (new FilterLegacyHelperFixture())->setView($view)->toolbar(), 'Excluded context changed despite SVG metadata: ' . $module . '/' . $controller);
+		// UI3 standard-icon toolbars (all admin controllers) use the SVG filter disclosure; ui3-buttons.php covers them.
+		if (!$form->usesStandardButtonIcons()) check((new Zend_View_Helper_Toolbar())->setView($view)->toolbar() === (new FilterLegacyHelperFixture())->setView($view)->toolbar(), 'Excluded context changed despite SVG metadata: ' . $module . '/' . $controller);
 	}
 }
 

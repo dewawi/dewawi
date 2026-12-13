@@ -296,8 +296,9 @@ class Zend_View_Helper_Toolbar extends Zend_View_Helper_Abstract
 		];
 		$context = (string)$this->view->module . '/' . (string)$this->view->controller;
 		$action = (string)$this->view->action;
+		if (($toolbar->getButtonPresentation('filter')['iconFormat'] ?? '') !== 'svg') return false;
+		if ($toolbar->usesStandardButtonIcons() && in_array($action, ['index', 'select'], true)) return true;
 		return isset($classes[$context]) && get_class($toolbar) === $classes[$context]
-			&& ($toolbar->getElement('filter')['iconFormat'] ?? '') === 'svg'
 			&& ($action === 'index' || ($action === 'select' && !in_array($classes[$context], ['Contacts_Form_InquiryToolbar', 'Statistics_Form_Toolbar'], true)));
 	}
 

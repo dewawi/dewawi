@@ -64,14 +64,7 @@
 
 				<?php endforeach; ?>
 
-				<button
-					type="submit"
-					class="dw-btn dw-btn--action"
-				>
-					<?php echo $this->translate(
-						'ITEMS_VARIANT_ADD'
-					); ?>
-				</button>
+				<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_VARIANT_ADD'), 'icon' => false], ['type' => 'submit', 'class' => 'dw-btn']); ?>
 
 			</div>
 		</form>

@@ -74,9 +74,7 @@ class Zend_View_Helper_Pageblocks extends Zend_View_Helper_Abstract
 						$params['parentid'] = $parentId;
 					}
 					?>
-					<a class="dw-btn" href="<?php echo $this->view->url($params, null, true); ?>">
-						<?php echo $this->view->translate($label); ?>
-					</a>
+					<?php echo $this->view->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->view->translate($label), 'icon' => 'add', 'iconFormat' => 'svg'], ['class' => 'dw-btn', 'href' => $this->view->url($params, null, true)]); ?>
 				<?php endforeach; ?>
 			</div>
 

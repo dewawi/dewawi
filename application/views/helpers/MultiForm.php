@@ -165,11 +165,8 @@ class Zend_View_Helper_MultiForm extends Zend_View_Helper_Abstract
 			return '';
 		}
 
-		return '<a'
-			. ' class="dw-btn dw-btn--icon email"'
-			. ' href="mailto:' . $this->escape($email) . '"'
-			. ' aria-label="E-Mail"'
-			. '></a>';
+		$label = $this->view->translate('EMAIL');
+		return $this->renderIconButton('email', 'a', ['class' => 'dw-btn email', 'href' => 'mailto:' . $email, 'aria-label' => $label, 'title' => $label]);
 	}
 
 	protected function renderDeleteButton(
@@ -177,15 +174,8 @@ class Zend_View_Helper_MultiForm extends Zend_View_Helper_Abstract
 		string $controller,
 		string $rowId
 	): string {
-		return '<button'
-			. ' type="button"'
-			. ' class="dw-btn dw-btn--icon delete"'
-			. ' data-action="delete"'
-			. ' data-id="' . $this->escape($rowId) . '"'
-			. ' data-module="' . $this->escape($module) . '"'
-			. ' data-controller="' . $this->escape($controller) . '"'
-			. ' aria-label="' . $this->escape($this->view->translate('TOOLBAR_DELETE')) . '"'
-			. '></button>';
+		return $this->renderIconButton('delete', 'button', ['type' => 'button', 'class' => 'dw-btn delete', 'data-action' => 'delete', 'data-id' => $rowId,
+			'data-module' => $module, 'data-controller' => $controller, 'aria-label' => $this->view->translate('TOOLBAR_DELETE')]);
 	}
 
 	protected function renderAddButton(
@@ -193,15 +183,14 @@ class Zend_View_Helper_MultiForm extends Zend_View_Helper_Abstract
 		string $controller
 	): string {
 		return '<div class="dw-multiform__footer">'
-			. '<button'
-			. ' type="button"'
-			. ' class="dw-btn dw-btn--icon add"'
-			. ' data-action="multi-add"'
-			. ' data-module="' . $this->escape($module) . '"'
-			. ' data-controller="' . $this->escape($controller) . '"'
-			. ' aria-label="' . $this->escape($this->view->translate('TOOLBAR_ADD')) . '"'
-			. '></button>'
+			. $this->renderIconButton('add', 'button', ['type' => 'button', 'class' => 'dw-btn add', 'data-action' => 'multi-add',
+				'data-module' => $module, 'data-controller' => $controller, 'aria-label' => $this->view->translate('TOOLBAR_ADD'), 'title' => $this->view->translate('TOOLBAR_ADD')])
 			. '</div>';
+	}
+
+	protected function renderIconButton(string $icon, string $tag, array $attribs): string
+	{
+		return $this->view->getHelper('Button')->renderButton(['tag' => $tag, 'icon' => $icon, 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'], $attribs);
 	}
 
 	protected function renderChildren(

@@ -55,7 +55,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ($groups as $route => [$prefix, 
 			$attrs = ['id' => 'fixture-action', 'data-action' => $name, 'data-id' => '18', 'data-module' => $module, 'data-controller' => $controller, 'data-autosave' => 'false', 'data-setid' => '7', 'value' => '0', 'onclick' => 'fixture()'];
 			$a = $modern->renderElementWithAttribs($name, $attrs);
 			$b = $legacy->renderElementWithAttribs($name, $attrs);
-			if ($expected === $old) check($a === $b, 'Legacy list action HTML changed');
+			if ($expected === $old) check($a === $b || presentedByStandardIcons($modern, $name), 'Legacy list action HTML changed');
 			elseif ($enabled && in_array($name, $actions, true)) {
 				$a = buttonDom($a)->firstChild;
 				$b = buttonDom($b)->firstChild;
@@ -81,7 +81,9 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ($groups as $route => [$prefix, 
 	}
 	$ajax = toolbarPage($locale, $route, 'search', 'layout', ['view', 'add', 'edit', 'delete'], false, 'index', false, false, true);
 	check(array_keys($ajax) === ['content', 'toolbar'] && !str_contains($ajax['content'] . $ajax['toolbar'], '<symbol'), 'Real AJAX list contract/symbol scope changed');
-	check(substr_count($ajax['content'], 'dw-btn--sm') === count($actions) * 2, 'Search lost row opt-in');
+	$rowControls = 0;
+	foreach (buttonDom($ajax['content'])->getElementsByTagName('button') as $button) if (in_array($button->getAttribute('name'), $actions, true) && str_contains($button->getAttribute('class'), 'dw-btn--sm')) $rowControls++;
+	check($rowControls === count($actions) * 2, 'Search lost row opt-in');
 	if (in_array($module, ['contacts', 'items'], true)) {
 		foreach ([[], ['view'], ['edit'], ['add']] as $rights) {
 			$page = toolbarPage($locale, $route, 'index', 'layout', $rights, false, 'index', false, false, true);

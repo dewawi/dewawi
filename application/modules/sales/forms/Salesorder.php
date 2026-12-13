@@ -485,5 +485,7 @@ class Sales_Form_Salesorder extends DEEC_Form
 			'tab' => 'finish',
 			'col' => 3,
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

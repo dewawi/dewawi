@@ -223,6 +223,7 @@ class Tasks_Form_Toolbar extends DEEC_Form
 				$this->setElementData($name, ['icon' => $icon, 'iconFormat' => 'svg']);
 			}
 			$this->setElementData('clear', ['label' => 'CLEAR', 'icon' => 'clear', 'iconFormat' => 'svg', 'iconOnly' => true]);
+			$this->useStandardButtonIcons();
 		}
 	}
 }

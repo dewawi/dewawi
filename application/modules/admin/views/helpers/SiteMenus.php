@@ -43,14 +43,8 @@ class Zend_View_Helper_SiteMenus extends Zend_View_Helper_Abstract
 		?>
 		<div class="dw-child-list" data-list-id="site-menus" data-controller="menu" data-shopid="<?php echo $this->view->escape($shopId); ?>">
 			<div class="dw-child-list-toolbar">
-				<a class="dw-btn" href="<?php echo $this->view->url([
-					'module' => 'admin',
-					'controller' => 'menu',
-					'action' => 'add',
-					'shopid' => $shopId,
-				], null, true); ?>">
-					<?php echo $this->view->translate('ADMIN_NEW_MENU'); ?>
-				</a>
+				<?php echo $this->view->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->view->translate('ADMIN_NEW_MENU'), 'icon' => 'add', 'iconFormat' => 'svg'], ['class' => 'dw-btn',
+					'href' => $this->view->url(['module' => 'admin', 'controller' => 'menu', 'action' => 'add', 'shopid' => $shopId], null, true)]); ?>
 			</div>
 
 			<?php echo $list->render(); ?>

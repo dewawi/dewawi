@@ -73,5 +73,8 @@ class Admin_Form_ToolbarInline extends DEEC_Form
 			&& in_array($request->getActionName(), ['index', 'search'], true) && $request->getParam('context_action', 'index') === 'index') {
 			$this->setElementData('copy', ['icon' => 'copy', 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm']);
 		}
+
+		// Row Delete keeps its legacy form: its media-delete/delete dual attribute contract is unresolved.
+		if ($request && get_class($this) === self::class && $request->getModuleName() === 'admin') $this->useStandardButtonIcons(['delete']);
 	}
 }

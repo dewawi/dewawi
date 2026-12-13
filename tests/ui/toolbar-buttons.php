@@ -201,7 +201,8 @@ foreach (['de_DE', 'en_US'] as $locale) foreach (['contacts', 'items'] as $modul
 	foreach (['index', 'select', 'edit', 'view'] as $action) foreach (['layout', 'plain'] as $layoutName) {
 		$page = toolbarPage($locale, $module, $action, $layoutName);
 		check(substr_count($page['html'], 'class="dw-icon-symbols"') === 1, 'Missing/duplicate full-document symbols');
-		check(substr_count($page['html'], 'dw-btn--control') === ($action === 'index' ? 11 : ($action === 'select' ? 3 : ($action === 'edit' ? 2 : 1))), 'Toolbar migration escaped its bounded scope');
+		// UI3 adds the standard Tags action of the contact index toolbar.
+		check(substr_count($page['html'], 'dw-btn--control') === ($action === 'index' ? ($module === 'contacts' ? 12 : 11) : ($action === 'select' ? 3 : ($action === 'edit' ? 2 : 1))), 'Toolbar migration escaped its bounded scope');
 		foreach ($icons as $name => $symbol) {
 			$config = $page['elements'][$name];
 			check(($config['iconFormat'] ?? '') === 'svg', 'Standard control not explicitly migrated');
@@ -223,7 +224,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach (['contacts', 'items'] as $modul
 	}
 	$ajax = toolbarPage($locale, $module, 'search');
 	check(array_keys($ajax) === ['content', 'toolbar'] && !str_contains($ajax['content'] . $ajax['toolbar'], '<symbol'), 'Search response changed or duplicated symbols');
-	check(substr_count($ajax['toolbar'], 'dw-btn--control') === 7 && substr_count($ajax['content'], 'dw-btn--control') === 4, 'Dynamic top/bottom toolbar missing SVGs');
+	check(substr_count($ajax['toolbar'], 'dw-btn--control') === ($module === 'contacts' ? 8 : 7) && substr_count($ajax['content'], 'dw-btn--control') === 4, 'Dynamic top/bottom toolbar missing SVGs');
 	$selectAjax = toolbarPage($locale, $module, 'search', 'plain', ['view', 'add', 'edit', 'delete'], false, 'select');
 	check(substr_count($selectAjax['toolbar'], 'dw-btn--control') === 2 && substr_count($selectAjax['content'], 'dw-btn--control') === 1, 'Select AJAX changed its apply/footer context');
 }

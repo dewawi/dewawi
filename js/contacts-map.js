@@ -101,7 +101,7 @@
 			$('<small>').text(messages.approximate).appendTo($popup);
 			var $notice = $('<p>').appendTo($popup);
 			var $list = $('<ul>').appendTo($popup);
-			var $more = $('<button>', {type: 'button', 'class': 'dw-btn dw-btn--action'}).text(messages.more).appendTo($popup);
+			var $more = $('<button>', {type: 'button', 'class': 'dw-btn dw-btn--control dw-btn--default dw-btn--md dw-btn--action'}).text(messages.more).appendTo($popup);
 			var cursor = 0;
 			marker.bindPopup($popup[0], {autoPan: false, maxWidth: 300}).openPopup();
 			function load() {

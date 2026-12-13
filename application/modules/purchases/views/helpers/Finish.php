@@ -77,15 +77,12 @@ class Zend_View_Helper_Finish extends Zend_View_Helper_Abstract
 		$html .= '<div class="dw-form-row">';
 		$html .= '<div class="dw-field dw-field--col-12">';
 		$html .= '<div class="dw-toolbar dw-finish__actions">';
-		$html .= '<button type="button" class="dw-btn view" onclick="previewPdf(this)">';
-		$html .= htmlspecialchars($this->view->translate('DOCUMENTS_PREVIEW_PDF'));
-		$html .= '</button>';
-		$html .= '<a class="dw-btn save" data-document-finalize data-error-message="' . htmlspecialchars($this->view->translate('DOCUMENT_VALIDATION_REQUEST_FAILED')) . '" href="' . htmlspecialchars($saveUrl) . '">';
-		$html .= htmlspecialchars($this->view->translate('DOCUMENTS_SAVE_AND_BOOK'));
-		$html .= '</a>';
-		$html .= '<a class="dw-btn pdf" data-document-download href="' . htmlspecialchars($downloadUrl) . '" target="_blank" rel="noopener">';
-		$html .= htmlspecialchars($this->view->translate('DOCUMENTS_DOWNLOAD_PDF'));
-		$html .= '</a>';
+		$button = $this->view->getHelper('Button');
+		$html .= $button->renderButton(['text' => $this->view->translate('DOCUMENTS_PREVIEW_PDF'), 'icon' => 'view', 'iconFormat' => 'svg'], ['type' => 'button', 'class' => 'dw-btn view', 'onclick' => 'previewPdf(this)']);
+		$html .= $button->renderButton(['tag' => 'a', 'text' => $this->view->translate('DOCUMENTS_SAVE_AND_BOOK'), 'icon' => 'save', 'iconFormat' => 'svg', 'variant' => 'primary'],
+			['class' => 'dw-btn save', 'data-document-finalize' => '', 'data-error-message' => $this->view->translate('DOCUMENT_VALIDATION_REQUEST_FAILED'), 'href' => $saveUrl]);
+		$html .= $button->renderButton(['tag' => 'a', 'text' => $this->view->translate('DOCUMENTS_DOWNLOAD_PDF'), 'icon' => 'pdf', 'iconFormat' => 'svg'],
+			['class' => 'dw-btn pdf', 'data-document-download' => '', 'href' => $downloadUrl, 'target' => '_blank', 'rel' => 'noopener']);
 		$html .= '</div>';
 		$html .= '</div>';
 		$html .= '</div>';

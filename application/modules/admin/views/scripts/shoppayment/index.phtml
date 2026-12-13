@@ -8,7 +8,7 @@
 <p><a class="dw-btn" href="<?php echo $this->escape($this->url(['action' => 'edit', 'kind' => 'settings', 'id' => 0])); ?>"><?php echo $this->translate('PAYMENT_SETTINGS'); ?></a></p>
 <?php foreach (['methods' => 'PAYMENT_METHODS', 'credits' => 'PAYMENT_CREDITS'] as $kind => $title) : if ($kind === 'credits' && !$this->creditAccess) continue; ?>
 <h3><?php echo $this->translate($title); ?></h3>
-<p><a class="dw-btn" href="<?php echo $this->escape($this->url(['action' => 'edit', 'kind' => $kind, 'id' => 0])); ?>"><?php echo $this->translate('PAYMENT_ADD'); ?></a></p>
+<p><?php echo $this->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->translate('PAYMENT_ADD'), 'icon' => 'add', 'iconFormat' => 'svg'], ['class' => 'dw-btn', 'href' => $this->url(['action' => 'edit', 'kind' => $kind, 'id' => 0])]); ?></p>
 <ul><?php foreach ($this->$kind as $row) : ?><li><a href="<?php echo $this->escape($this->url(['action' => 'edit', 'kind' => $kind, 'id' => $row['id']])); ?>"><?php echo $this->escape($kind === 'methods' ? ($row['title'] ?: '#' . $row['id']) : '#' . $row['contactid']); ?></a> · <?php echo $this->translate($row['active'] && empty($row['deleted']) ? 'PAYMENT_ACTIVE' : 'PAYMENT_INACTIVE'); ?></li><?php endforeach; ?></ul>
 <?php endforeach; endif; ?>
 </div>

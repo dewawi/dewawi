@@ -83,17 +83,14 @@ class Zend_View_Helper_Finish extends Zend_View_Helper_Abstract
 		$html .= '<div class="dw-form-row">';
 		$html .= '<div class="dw-field dw-field--col-12">';
 		$html .= '<div class="dw-toolbar dw-finish__actions">';
-		$html .= '<button type="button" class="dw-btn view" onclick="previewPdf(this)">';
-		$html .= htmlspecialchars($this->view->translate('DOCUMENTS_PREVIEW_PDF'));
-		$html .= '</button>';
+		$button = $this->view->getHelper('Button');
+		$html .= $button->renderButton(['text' => $this->view->translate('DOCUMENTS_PREVIEW_PDF'), 'icon' => 'view', 'iconFormat' => 'svg'], ['type' => 'button', 'class' => 'dw-btn view', 'onclick' => 'previewPdf(this)']);
 		if ($canFinalize) {
-			$html .= '<a class="dw-btn save" data-document-finalize' . ($revision ? ' data-document-csrf="' . Sales_Service_DocumentRevisionService::token($controller, $id) . '"' : '') . ' data-error-message="' . htmlspecialchars($this->view->translate('DOCUMENT_VALIDATION_REQUEST_FAILED')) . '" href="' . htmlspecialchars($saveUrl) . '">';
-			$html .= htmlspecialchars($this->view->translate('DOCUMENTS_SAVE_AND_BOOK'));
-			$html .= '</a>';
+			$html .= $button->renderButton(['tag' => 'a', 'text' => $this->view->translate('DOCUMENTS_SAVE_AND_BOOK'), 'icon' => 'save', 'iconFormat' => 'svg', 'variant' => 'primary'],
+				['class' => 'dw-btn save', 'data-document-finalize' => '', 'data-document-csrf' => $revision ? Sales_Service_DocumentRevisionService::token($controller, $id) : null, 'data-error-message' => $this->view->translate('DOCUMENT_VALIDATION_REQUEST_FAILED'), 'href' => $saveUrl]);
 		} else $html .= '<p>' . htmlspecialchars($this->view->translate('DOCUMENT_CHANGES_ADMIN_REQUIRED')) . '</p>';
-		$html .= '<a class="dw-btn pdf" data-document-download href="' . htmlspecialchars($downloadUrl) . '" target="_blank" rel="noopener">';
-		$html .= htmlspecialchars($this->view->translate('DOCUMENTS_DOWNLOAD_PDF'));
-		$html .= '</a>';
+		$html .= $button->renderButton(['tag' => 'a', 'text' => $this->view->translate('DOCUMENTS_DOWNLOAD_PDF'), 'icon' => 'pdf', 'iconFormat' => 'svg'],
+			['class' => 'dw-btn pdf', 'data-document-download' => '', 'href' => $downloadUrl, 'target' => '_blank', 'rel' => 'noopener']);
 		$html .= '</div>';
 		$html .= '</div>';
 		$html .= '</div>';

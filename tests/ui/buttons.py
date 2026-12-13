@@ -9,6 +9,9 @@ import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
+# Reviewed symbol catalog size; the catalog itself is verified by button-icons.php.
+SYMBOLS = (Path(__file__).resolve().parents[2] / 'images' / 'icons' / 'dewawi.svg').read_text(encoding='utf-8').count('<symbol ')
+
 sys.dont_write_bytecode = True
 root = Path(__file__).resolve().parents[2]
 svg_mode = '--svg' in sys.argv
@@ -187,7 +190,7 @@ try:
                 expected = {'Anzeigen', 'Bearbeiten', 'Leeren'} if locale == 'de_DE' else {'View', 'Edit', 'Clear'}
                 check(expected <= button_names, f'Accessible tree lost localized names: {expected-button_names}')
                 if svg_mode:
-                    check(driver.execute('return document.querySelectorAll(".dw-icon-symbols").length===1 && document.querySelectorAll("symbol").length===14 && !document.querySelector("#content symbol") && [...document.querySelectorAll("#content use")].every(i=>i.getBBox().width>0 && i.getBBox().height>0)'), 'AJAX/loading lost visible geometry or duplicated symbol definitions')
+                    check(driver.execute('return document.querySelectorAll(".dw-icon-symbols").length===1 && document.querySelectorAll("symbol").length===' + str(SYMBOLS) + ' && !document.querySelector("#content symbol") && [...document.querySelectorAll("#content use")].every(i=>i.getBBox().width>0 && i.getBBox().height>0)'), 'AJAX/loading lost visible geometry or duplicated symbol definitions')
                     check(not any(n.get('role', {}).get('value') in ['image', 'graphics-symbol'] for n in names['nodes'] if not n.get('ignored')), 'Decorative SVG exposed an extra accessible image')
                     driver.execute('inlineClicks=0;var c=document.querySelector("#disabled-link use");c.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}))')
                     check(driver.execute('return inlineClicks===0'), 'SVG use child bypassed disabled capture guard')

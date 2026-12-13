@@ -100,5 +100,7 @@ class Ebay_Form_Toolbar extends DEEC_Form
 			'default' => 'asc',
 			'attribs' => ['class' => 'hidden-sm'],
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

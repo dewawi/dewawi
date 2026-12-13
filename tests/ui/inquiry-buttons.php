@@ -134,7 +134,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach (['layout', 'plain'] as $layoutN
 	foreach (['index', 'edit', 'view'] as $action) {
 		$page = inquiryButtonPage($locale, $action, $layoutName);
 		$dom = inquiryButtonDom($page['html']);
-		check($dom->query('/html/body/svg[@class="dw-icon-symbols"]')->length === 1 && $dom->query('//symbol')->length === 14, 'Full Inquiry document lacks a single complete symbol block');
+		check($dom->query('/html/body/svg[@class="dw-icon-symbols"]')->length === 1 && $dom->query('//symbol')->length === substr_count(file_get_contents($root . '/images/icons/dewawi.svg'), '<symbol '), 'Full Inquiry document lacks a single complete symbol block');
 		$buttons = $dom->query('//button[contains(concat(" ", @class, " "), " dw-btn--control ")]');
 		check($buttons->length === ['index' => 7, 'edit' => 1, 'view' => 0][$action], 'Unexpected production pilot scope');
 		foreach ($buttons as $button) {
@@ -163,7 +163,7 @@ foreach (['de_DE', 'en_US'] as $locale) foreach (['layout', 'plain'] as $layoutN
 		check($dom->query('//button[@name="edit" or @name="save"]')->length === (in_array('edit', $rights, true) ? ($action === 'index' ? 2 : 1) : 0), 'Rendering bypassed edit permission');
 	}
 	$other = inquiryButtonDom(inquiryButtonPage($locale, 'view', $layoutName, ['view', 'edit'], false, 'contactperson')['html']);
-	check($other->query('//symbol')->length === 14 && $other->query('//svg[@class="dw-icon-symbols"]')->length === 1 && $other->query('//button[contains(@class,"dw-btn--control")]')->length === 0, 'Shared definitions activated controls in another controller layout');
+	check($other->query('//symbol')->length === substr_count(file_get_contents($root . '/images/icons/dewawi.svg'), '<symbol ') && $other->query('//svg[@class="dw-icon-symbols"]')->length === 1 && $other->query('//button[contains(@class,"dw-btn--control")]')->length === 0, 'Shared definitions activated controls in another controller layout');
 }
 foreach (['de_DE', 'en_US'] as $locale) {
 	$ajax = inquiryButtonPage($locale, 'index', 'layout', ['view', 'edit'], false, 'inquiry', true);

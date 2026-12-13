@@ -523,5 +523,7 @@ class Sales_Form_Invoice extends DEEC_Form
 			'tab' => 'finish',
 			'col' => 3,
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

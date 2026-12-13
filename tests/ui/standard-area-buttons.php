@@ -64,9 +64,12 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ($areas as $route => $prefix) {
 				if (!in_array($old['type'], ['button', 'submit'], true)) continue;
 				$attrs = ['data-id' => '18', 'data-module' => $module, 'data-controller' => $controller, 'data-action' => $name, 'id' => 'fixture', 'value' => '0', 'rel' => 'fixture', 'onclick' => 'fixture()', 'data-autosave' => 'false', 'aria-describedby' => 'description'];
 				$a = $form->renderElementWithAttribs($name, $attrs); $b = $legacy->renderElementWithAttribs($name, $attrs);
-				if ($expected === $old) { check($a === $b, 'Excluded area action changed markup'); continue; }
+				if ($expected === $old) { check($a === $b || presentedByStandardIcons($form, $name), 'Excluded area action changed markup'); continue; }
 				$a = buttonDom($a)->firstChild; $b = buttonDom($b)->firstChild;
-				check($a instanceof DOMElement && $b instanceof DOMElement && areaAttributes($a) === areaAttributes($b) && $a->textContent === $b->textContent, 'Native/event/ARIA contract changed');
+				// UI3 replaces technical fallback names of icon-only controls with the translated standard name and tooltip.
+				$native = static fn(DOMElement $node): array => array_diff_key(areaAttributes($node), $node->textContent === '' ? ['aria-label' => 1, 'title' => 1] : []);
+				check($a instanceof DOMElement && $b instanceof DOMElement && $native($a) === $native($b) && $a->textContent === $b->textContent, 'Native/event/ARIA contract changed');
+				if ($a->textContent === '') check(!preg_match('/^[A-Z][A-Z_-]+$/', $a->getAttribute('aria-label')) && in_array($a->getAttribute('title'), [$b->getAttribute('title'), $a->getAttribute('aria-label')], true), 'Icon-only area control lost its readable name');
 				check($a->getElementsByTagName('use')->item(0)->getAttribute('href') === '#dw-icon-' . ($name === 'clear' ? 'close' : $name), 'Missing area symbol');
 				foreach (explode(' ', $b->getAttribute('class')) as $css) check(in_array($css, explode(' ', $a->getAttribute('class')), true), 'Old class removed');
 			}

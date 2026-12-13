@@ -12,6 +12,6 @@
 </form>
 <?php if ($this->shopid) : ?>
 <nav class="dw-shipping-tabs" aria-label="<?php echo $this->translate('SHIPPING_MANAGEMENT'); ?>"><?php foreach (['settings', 'classes', 'zones', 'tariffs', 'combinations', 'assignments'] as $kind) : ?><a href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'shipping', 'action' => 'index', 'shopid' => $this->shopid, 'kind' => $kind], null, true)); ?>"<?php if ($kind === $this->kind) echo ' aria-current="page"'; ?>><?php echo $this->translate('SHIPPING_' . strtoupper($kind)); ?></a><?php endforeach; ?></nav>
-<p><a class="dw-btn dw-btn--primary" href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'shipping', 'action' => 'edit', 'shopid' => $this->shopid, 'kind' => $this->kind], null, true)); ?>"><?php echo $this->translate('SHIPPING_ADD'); ?></a></p>
+<p><?php echo $this->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->translate('SHIPPING_ADD'), 'icon' => 'add', 'iconFormat' => 'svg', 'variant' => 'primary'], ['class' => 'dw-btn', 'href' => $this->url(['module' => 'admin', 'controller' => 'shipping', 'action' => 'edit', 'shopid' => $this->shopid, 'kind' => $this->kind], null, true)]); ?></p>
 <?php echo $this->shippingList->render(); endif; ?>
 </div>

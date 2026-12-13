@@ -1037,12 +1037,13 @@ class DEEC_List
 	{
 		$itemId = (int)$this->getFieldValue($item, 'id');
 		$isPinned = (bool)$this->getFieldValue($item, 'pinned');
-		$label = $isPinned ? $this->translate('DETACH') : $this->translate('ATTACH');
 		$function = isset($column['function']) ? (string)$column['function'] : 'pin';
 
-		return '<button type="button" class="dw-btn dw-btn--secondary" onclick="' . $this->escapeAttr($function) . '(' . $itemId . ')">'
-			. $this->escape($label)
-			. '</button>';
+		// Toggle: constant name plus pressed state; the tooltip names the next action.
+		return (new DEEC_Form())->renderButtonHtml(
+			['text' => $this->translate('ATTACH'), 'icon' => 'pin', 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
+			['type' => 'button', 'class' => 'dw-btn', 'onclick' => $function . '(' . $itemId . ')', 'aria-pressed' => $isPinned ? 'true' : 'false', 'title' => $this->translate($isPinned ? 'DETACH' : 'ATTACH')]
+		);
 	}
 
 	protected function renderActionsCell($item, array $column)

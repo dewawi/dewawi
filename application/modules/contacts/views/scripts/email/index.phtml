@@ -121,14 +121,8 @@ echo $this->Messages();
 								<?php endif; ?>
 
 								<?php if ($deliveryStatus !== 'blocked') : ?>
-								<button
-									name="send"
-									type="button"
-									class="dw-btn dw-btn--secondary send"
-									onclick="resendMessage(<?php echo (int)$emailmessage['id']; ?>, this)"
-								>
-									<?php echo $this->translate('MESSAGES_EMAIL_RESEND'); ?>
-								</button>
+								<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('MESSAGES_EMAIL_RESEND'), 'icon' => 'send', 'iconFormat' => 'svg'],
+									['name' => 'send', 'type' => 'button', 'class' => 'dw-btn send', 'onclick' => 'resendMessage(' . (int)$emailmessage['id'] . ', this)']); ?>
 								<?php endif; ?>
 							</td>
 

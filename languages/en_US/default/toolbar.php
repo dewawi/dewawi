@@ -71,4 +71,8 @@
 	'TOOLBAR_COMPLETED' => 'Completed',
 	'TOOLBAR_CANCELLED' => 'Cancelled',
 	'TOOLBAR_ADD' => 'Add',
+	'TOOLBAR_DOWNLOAD_PDF' => 'Download PDF',
+	'TOOLBAR_MOVE_UP' => 'Move up',
+	'TOOLBAR_MOVE_DOWN' => 'Move down',
+	'TOOLBAR_ADD_OPTION' => 'Add option',
 );

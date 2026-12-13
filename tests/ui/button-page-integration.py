@@ -16,6 +16,9 @@ import time
 import urllib.request
 from PIL import Image
 
+# Reviewed symbol catalog size; the catalog itself is verified by button-icons.php.
+SYMBOLS = (Path(__file__).resolve().parents[2] / 'images' / 'icons' / 'dewawi.svg').read_text(encoding='utf-8').count('<symbol ')
+
 sys.dont_write_bytecode = True
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -160,25 +163,25 @@ with tempfile.TemporaryDirectory(prefix='dewawi-button-pages-') as directory:
                     metrics = driver.execute(r'''
                         var icons=[...document.querySelectorAll('.dw-btn--control svg')];return {buttons:document.querySelectorAll('button').length,svgButtons:document.querySelectorAll('button svg').length,symbols:document.querySelectorAll('symbol').length,blocks:document.querySelectorAll('.dw-icon-symbols').length,
                         icons:icons.length,empty:icons.filter(i=>i.querySelector('use').getBBox().width===0).length,
-                        invalid:icons.filter(i=>{var r=i.getBoundingClientRect(),s=getComputedStyle(i),b=i.closest('button'),c=getComputedStyle(b);return !r.width||!r.height||s.display==='none'||s.visibility==='hidden'||s.stroke!==c.color||s.fill!=='none'||c.backgroundImage!=='none'}).length,
+                        invalid:icons.filter(i=>{var r=i.getBoundingClientRect(),s=getComputedStyle(i),b=i.closest('.dw-btn--control'),c=getComputedStyle(b);return !r.width||!r.height||s.display==='none'||s.visibility==='hidden'||s.stroke!==c.color||(s.fill!=='none'&&b.getAttribute('aria-pressed')!=='true')||c.backgroundImage!=='none'}).length,
                         legacy:[...document.querySelectorAll('button:not(.dw-btn--control)')].filter(b=>!b.querySelector('svg')).map(b=>({action:b.dataset.action||b.name||'other',background:getComputedStyle(b).backgroundImage}))};
                     ''')
                     painted = paint(driver, '.dw-btn--control svg', name) if metrics['icons'] else None
                     results.append({'locale': locale, 'path': path, 'width': width, 'html': inventory, 'browser': metrics, 'painted_pixels': painted})
-                    check(inventory['symbols'] == 14 and not inventory['unresolved'], f'{name}: missing HTML definitions: {inventory}')
-                    check(metrics['symbols'] == 14 and metrics['blocks'] == 1 and not metrics['empty'] and not metrics['invalid'], f'{name}: unresolved/invisible browser SVG: {metrics}')
+                    check(inventory['symbols'] == SYMBOLS and not inventory['unresolved'], f'{name}: missing HTML definitions: {inventory}')
+                    check(metrics['symbols'] == SYMBOLS and metrics['blocks'] == 1 and not metrics['empty'] and not metrics['invalid'], f'{name}: unresolved/invisible browser SVG: {metrics}')
                     if metrics['icons']:
                         check(painted >= 3, f'{name}: no actual currentColor icon pixels: {painted}')
                     if path == '/':
                         check(inventory['modern_buttons'] == 26 and inventory['svg_buttons'] == 27, f'{name}: dashboard edit scope changed')
                         check(any(v['action'] == 'pdf' and '/images/pdf.png' in v['background'] for v in metrics['legacy']), f'{name}: dashboard PDF PNG missing')
                     if path == '/sales/quote':
-                        check(inventory['modern_buttons'] == 0 and inventory['references'] == 0, f'{name}: document actions migrated')
-                        check(any(v['action'] == 'pdf' and '/images/pdf.png' in v['background'] for v in metrics['legacy']), f'{name}: document PDF PNG missing')
+                        # UI3 presents the document actions through the standard icons; no PNG action remains.
+                        check(inventory['modern_buttons'] > 0 and not metrics['legacy'], f'{name}: document actions not migrated: {metrics["legacy"]}')
                     if path in ['/contacts/contact', '/items/item']:
                         check(driver.execute('var b=document.querySelector(".dw-toolbar button[name=delete]");return !!b&&b.querySelector("use").getAttribute("href")==="#dw-icon-delete"&&b.textContent.trim()===arguments[0]', ['Löschen' if locale == 'de_DE' else 'Delete']), f'{name}: standard Delete missing from original controller document')
-                        for action in ['apply', 'export']:
-                            check(driver.execute('var b=document.querySelector("button[name=' + action + ']");return !!b&&!b.querySelector("svg")&&!b.classList.contains("dw-btn--control")'), f'{name}: excluded {action} migrated')
+                        check(driver.execute('var b=document.querySelector("button[name=apply]");return !!b&&!b.querySelector("svg")&&!b.classList.contains("dw-btn--control")'), f'{name}: excluded apply migrated')
+                        check(driver.execute('var b=document.querySelector("button[name=export]");return !!b&&b.classList.contains("export")&&b.querySelector("use").getAttribute("href")==="#dw-icon-export"'), f'{name}: standard Export missing')
                     urls = sorted({re.search(r'url\(["\']?(.*?)["\']?\)', v['background']).group(1) for v in metrics['legacy'] if v['background'].startswith('url(')})
                     driver.execute('window.fixtureImages=' + json.dumps(urls) + '.map(u=>{var i=new Image();i.src=u;return i});return true')
                     driver.wait('return fixtureImages.every(i=>i.complete)')
@@ -274,7 +277,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-button-pages-') as directory:
                 driver.execute('var frame=document.createElement("iframe");frame.id="icon-select-frame";frame.src="/items/item/select?parent=processes%7Cprocess%7C501&setid=7";frame.style.width="100%";frame.style.height="600px";document.body.prepend(frame);return true')
                 driver.command('POST', '/frame', {'id': {'element-6066-11e4-a52e-4f735466cecf': driver.element('#icon-select-frame')}})
                 driver.wait('return !!window.DewawiToolbar&&!!document.querySelector("button[name=apply]")')
-                check(driver.execute('return document.querySelectorAll("symbol").length===14&&document.querySelectorAll(".dw-icon-symbols").length===1&&[...document.querySelectorAll(".dw-btn--control use")].every(u=>document.getElementById(u.getAttribute("href").slice(1))&&u.getBBox().width>0)'), f'{locale}/{width}: iframe relies on parent symbols')
+                check(driver.execute('return document.querySelectorAll("symbol").length===' + str(SYMBOLS) + '&&document.querySelectorAll(".dw-icon-symbols").length===1&&[...document.querySelectorAll(".dw-btn--control use")].every(u=>document.getElementById(u.getAttribute("href").slice(1))&&u.getBBox().width>0)'), f'{locale}/{width}: iframe relies on parent symbols')
                 check(paint(driver, 'button[name=apply] svg', f'{locale}-iframe-{width}') >= 3, f'{locale}/{width}: iframe SVG not painted')
                 driver.command('POST', '/frame', {'id': None})
         print(f'PASS: {checks} complete ERP page assertions', flush=True)

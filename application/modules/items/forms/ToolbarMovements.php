@@ -148,6 +148,7 @@ class Items_Form_ToolbarMovements extends Items_Form_Toolbar
 				$this->setElementData($name, ['icon' => 'add', 'iconFormat' => 'svg']);
 			}
 			$this->setElementData('clear', ['label' => 'CLEAR', 'icon' => 'clear', 'iconFormat' => 'svg', 'iconOnly' => true]);
+			$this->useStandardButtonIcons();
 		}
 	}
 

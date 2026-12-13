@@ -79,12 +79,5 @@ foreach(
 
 	<?php endforeach; ?>
 
-	<button
-		type="submit"
-		class="dw-btn dw-btn--action"
-	>
-		<?php echo $this->translate(
-			'ITEMS_VARIANT_OPTIONS_SAVE'
-		); ?>
-	</button>
+	<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_VARIANT_OPTIONS_SAVE'), 'icon' => false], ['type' => 'submit', 'class' => 'dw-btn']); ?>
 </form>

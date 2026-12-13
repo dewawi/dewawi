@@ -4,7 +4,8 @@
 require __DIR__ . '/buttons.php';
 $checks = 0;
 $form = new DEEC_Form();
-$map = ['add' => 'add', 'edit' => 'edit', 'save' => 'save', 'delete' => 'delete', 'copy' => 'copy', 'view' => 'view', 'download' => 'download', 'upload' => 'upload', 'send' => 'send', 'search' => 'search', 'close' => 'close', 'clear' => 'close', 'filter' => 'filter', 'reset' => 'reset', 'apply' => 'apply'];
+$map = ['add' => 'add', 'edit' => 'edit', 'save' => 'save', 'delete' => 'delete', 'copy' => 'copy', 'view' => 'view', 'download' => 'download', 'upload' => 'upload', 'send' => 'send', 'search' => 'search', 'close' => 'close', 'clear' => 'close', 'filter' => 'filter', 'reset' => 'reset', 'apply' => 'apply',
+	'cancel' => 'cancel', 'pdf' => 'pdf', 'export' => 'export', 'select' => 'select', 'up' => 'up', 'down' => 'down', 'tags' => 'tags', 'pin' => 'pin', 'map' => 'map', 'ungroup' => 'ungroup', 'email' => 'email'];
 
 $symbols = new DOMDocument();
 check($symbols->loadXML($form->renderButtonSymbols(), LIBXML_NONET), 'Local symbol file is not valid XML');
@@ -19,6 +20,8 @@ $ids = [];
 foreach ($symbols->getElementsByTagName('*') as $node) {
 	check(isset($allowed[$node->tagName]), 'Unexpected SVG element: ' . $node->tagName);
 	foreach ($node->attributes as $attribute) {
+		// Lucide's tag dot is the only filled shape; it may only follow the button text color.
+		if ($node->tagName === 'circle' && $attribute->name === 'fill') { check($attribute->value === 'currentColor', 'Filled geometry must use currentColor'); continue; }
 		check(in_array($attribute->name, $allowed[$node->tagName], true), 'Unexpected SVG attribute: ' . $attribute->name);
 		if (!in_array($node->tagName, ['svg', 'symbol'], true)) check((bool)preg_match('/^[-+.0-9 eEaAcChHlLmMqQsStTvVzZ,]+$/D', $attribute->value), 'Geometry contains non-geometric data');
 	}
@@ -27,7 +30,7 @@ foreach ($symbols->getElementsByTagName('*') as $node) {
 		check($node->getAttribute('viewBox') === '0 0 24 24' && $node->childElementCount > 0, 'Empty symbol or inconsistent coordinate system');
 	}
 }
-check(count($ids) === 14 && count(array_unique($ids)) === 14, 'Unexpected or duplicate symbols');
+check(count($ids) === 25 && count(array_unique($ids)) === 25, 'Unexpected or duplicate symbols');
 check($symbols->documentElement->getAttribute('aria-hidden') === 'true' && $symbols->documentElement->getAttribute('focusable') === 'false', 'Symbol definitions must be decorative');
 
 foreach ($map as $action => $symbol) {

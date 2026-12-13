@@ -3,6 +3,7 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 // Run complete original MVC pages through the existing read-only synthetic fixture.
+$symbols = substr_count(file_get_contents(dirname(__DIR__, 2) . '/images/icons/dewawi.svg'), '<symbol ');
 $checks = 0;
 function dashboardCheck(bool $condition, string $message): void {
 	global $checks;
@@ -22,7 +23,7 @@ foreach (['de_DE' => 'Bearbeiten', 'en_US' => 'Edit'] as $locale => $label) {
 		$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
 		libxml_clear_errors();
 		$xpath = new DOMXPath($dom);
-		dashboardCheck($xpath->query('//symbol')->length === 14 && $xpath->query('//svg[@class="dw-icon-symbols"]')->length === 1, 'Full page symbol bank missing');
+		dashboardCheck($xpath->query('//symbol')->length === $symbols && $xpath->query('//svg[@class="dw-icon-symbols"]')->length === 1, 'Full page symbol bank missing');
 		$buttons = $xpath->query('//button[@data-action="edit"]');
 		$expected = ['standard' => 26, 'all' => 27, 'no-contacts' => 2, 'no-items' => 25, 'view-only' => 27][$scenario];
 		dashboardCheck($buttons->length === $expected, $locale . '/' . $scenario . ': dashboard visibility changed');

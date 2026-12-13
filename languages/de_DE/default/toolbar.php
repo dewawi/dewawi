@@ -71,4 +71,8 @@
 	'TOOLBAR_EMPTY' => '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;',
 	'TOOLBAR_TAG' => 'Tag',
 	'TOOLBAR_ADD' => 'Hinzufügen',
+	'TOOLBAR_DOWNLOAD_PDF' => 'PDF herunterladen',
+	'TOOLBAR_MOVE_UP' => 'Nach oben verschieben',
+	'TOOLBAR_MOVE_DOWN' => 'Nach unten verschieben',
+	'TOOLBAR_ADD_OPTION' => 'Option hinzufügen',
 );

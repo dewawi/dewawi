@@ -15,6 +15,9 @@ from urllib.parse import urlencode
 
 from PIL import Image
 
+# Reviewed symbol catalog size; the catalog itself is verified by button-icons.php.
+SYMBOLS = (Path(__file__).resolve().parents[2] / 'images' / 'icons' / 'dewawi.svg').read_text(encoding='utf-8').count('<symbol ')
+
 
 def run(root, browser, factory, engine, output):
     checks, measurements = 0, []
@@ -114,7 +117,7 @@ window.confirm=function(message){confirmations.push(message);return confirmResul
                         url = origin + path + '?' + urlencode({'fixture_locale': locale})
                         with urllib.request.urlopen(url) as response:
                             html = response.read().decode()
-                            check(response.status == 200 and html.count('<symbol ') == 14 and '<html ' in html and '<body' in html, path + ': incomplete MVC document')
+                            check(response.status == 200 and html.count('<symbol ') == SYMBOLS and '<html ' in html and '<body' in html, path + ': incomplete MVC document')
                         (output / (locale + '-' + route.replace('/', '-') + '-' + action.replace('/', '-') + '.html')).write_text(html)
                         for width in [320, 390, 768, 1280]:
                             context = f'{locale}/{route}/{action}/{width}'
@@ -134,7 +137,7 @@ window.confirm=function(message){confirmations.push(message);return confirmResul
                                     tables:[...document.querySelectorAll('.dw-table-wrap')].map(e=>({w:e.clientWidth,scroll:e.scrollWidth,overflow:getComputedStyle(e).overflowX})),
                                     contained:[...document.querySelectorAll('.dw-table-wrap')].every(e=>e.scrollWidth<=e.clientWidth+1||['auto','scroll'].includes(getComputedStyle(e).overflowX))};
                             ''')
-                            check(metric['symbols'] == 14 and metric['banks'] == 1 and not metric['unresolved'], context + ': symbol resolution')
+                            check(metric['symbols'] == SYMBOLS and metric['banks'] == 1 and not metric['unresolved'], context + ': symbol resolution')
                             check(metric['controls'] and all(b['type'] == 'button' and b['label'] and b['stroke'] == b['color'] and b['bg'] == 'none' and b['h'] >= (44 if width < 768 else 32) for b in metric['controls']), context + ': native/name/color/touch contract')
                             check(metric['width'] <= legacy['width'] + 1 and len(metric['tables']) == len(legacy['tables']) and all(t['scroll'] <= old['scroll'] + 1 and t['overflow'] == old['overflow'] for t, old in zip(metric['tables'], legacy['tables'])), context + ': layout worsened relative to original forms')
                             metric['legacyLayout'] = legacy
@@ -145,6 +148,11 @@ window.confirm=function(message){confirmations.push(message);return confirmResul
                                 new_classes, old_classes = set(a.pop('class', '').split()), set(b.pop('class', '').split())
                                 if a.get('name') == 'filter':
                                     for key in ['aria-controls', 'aria-expanded']: a.pop(key, None); b.pop(key, None)
+                                if new_button['text'] == '':
+                                    # UI3: icon-only buttons get their translated standard name (instead of e.g. DELETE) and, except Delete, a matching tooltip.
+                                    name, title, old_title = a.pop('aria-label', None), a.pop('title', None), b.pop('title', None)
+                                    old_name = b.pop('aria-label', None)
+                                    check((name, title) == (old_name, old_title) or (name and not re.match(r'^[A-Z][A-Z0-9_-]+$', name) and title in (old_title, name)), context + ': unreadable icon-only name')
                                 check(a == b and old_classes <= new_classes and new_button['text'] == old_button['text'], context + ': native attributes, names, labels or hooks changed')
                             metric['pixels'] = paint('.dw-toolbar .dw-btn--control svg')
                             check(metric['pixels'] >= 3, context + ': SVG draws no pixels')

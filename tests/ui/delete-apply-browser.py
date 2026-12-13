@@ -1,4 +1,5 @@
 """B17 standard Delete probes. Complete layouts, actual JS, memory-only business replies."""
+from pathlib import Path
 import base64
 import io
 import json
@@ -12,6 +13,9 @@ from threading import Thread
 from urllib.parse import urlparse
 
 from PIL import Image
+
+# Reviewed symbol catalog size; the catalog itself is verified by button-icons.php.
+SYMBOLS = (Path(__file__).resolve().parents[2] / 'images' / 'icons' / 'dewawi.svg').read_text(encoding='utf-8').count('<symbol ')
 
 
 def run(root, browser, factory, engine, output):
@@ -127,7 +131,7 @@ $.ajax=function(o){
                             rows:[...document.querySelectorAll('tbody .dw-row')].map(e=>e.getBoundingClientRect().height),
                             tableOverflow:[...document.querySelectorAll('.dw-table-wrap')].every(e=>e.scrollWidth<=e.clientWidth+1||['auto','scroll'].includes(getComputedStyle(e).overflowX))};
                     ''')
-                    check(metric['symbols'] == 14 and metric['banks'] == 1 and not metric['unresolved'], context + ': unresolved symbols')
+                    check(metric['symbols'] == SYMBOLS and metric['banks'] == 1 and not metric['unresolved'], context + ': unresolved symbols')
                     check(metric['label'] == ('Löschen' if locale == 'de_DE' else 'Delete') and metric['type'] == 'button' and metric['center'] < 1 and metric['h'] >= (44 if width < 768 else 32), context + ': label/type/alignment/touch target')
                     check(metric['tableOverflow'], context + ': uncontained table overflow')
                     if route in ['contacts/contact', 'tasks/task'] and width < 768:
@@ -188,7 +192,8 @@ $.ajax=function(o){
                 driver.navigate(f'http://127.0.0.1:{server.server_port}/fixture/{locale}/{route}/readonly')
                 wait('return !!window.calls')
                 click(top)
-                check(driver.execute('return !calls.length&&!confirmations.length&&[...document.querySelectorAll(".dw-btn--control")].every(b=>b.disabled)'), route + ': readonly action executed')
+                # The pin toggle (UI3) stays enabled in readonly mode, as the legacy pin button did.
+                check(driver.execute('return !calls.length&&!confirmations.length&&[...document.querySelectorAll(".dw-btn--control:not([aria-pressed])")].every(b=>b.disabled)'), route + ': readonly action executed')
                 if not route.startswith('admin/'):
                     driver.navigate(f'http://127.0.0.1:{server.server_port}/fixture/{locale}/{route}/index')
                     wait('return !!window.calls')

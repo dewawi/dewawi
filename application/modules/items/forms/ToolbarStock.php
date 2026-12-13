@@ -205,6 +205,7 @@ class Items_Form_ToolbarStock extends Items_Form_Toolbar
 			foreach (['ledger' => 'add', 'incoming' => 'add', 'reservation' => 'add', 'planning' => 'view'] as $name => $icon) {
 				$this->setElementData($name, ['icon' => $icon, 'iconFormat' => 'svg']);
 			}
+			$this->useStandardButtonIcons();
 		}
 	}
 }

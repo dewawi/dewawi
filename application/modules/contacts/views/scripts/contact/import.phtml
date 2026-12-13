@@ -105,12 +105,8 @@ $result = $this->importResult ?? null;
 	<form action="" method="post" class="dw-contact-import-actions">
 		<input type="hidden" name="token" value="<?php echo $this->escape($this->importToken ?? ''); ?>">
 		<?php if (!$preview['errors'] && ($preview['counts']['new'] + $preview['counts']['update'] + $preview['counts']['duplicate']) > 0) : ?>
-			<button type="submit" name="import_action" value="confirm" class="dw-btn dw-btn--action">
-				<?php echo $this->escape($this->translate('CONTACTS_IMPORT_CONFIRM')); ?>
-			</button>
+			<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_IMPORT_CONFIRM'), 'icon' => false], ['type' => 'submit', 'name' => 'import_action', 'value' => 'confirm', 'class' => 'dw-btn']); ?>
 		<?php endif; ?>
-		<button type="submit" name="import_action" value="cancel" class="dw-btn">
-			<?php echo $this->escape($this->translate('CONTACTS_IMPORT_CANCEL')); ?>
-		</button>
+		<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_IMPORT_CANCEL'), 'icon' => false], ['type' => 'submit', 'name' => 'import_action', 'value' => 'cancel', 'class' => 'dw-btn']); ?>
 	</form>
 <?php endif; ?>

@@ -240,5 +240,7 @@ class Sales_Form_Toolbar extends DEEC_Form
 			'format' => ['type' => 'string'],
 			'attribs' => ['class' => 'hidden-sm'],
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

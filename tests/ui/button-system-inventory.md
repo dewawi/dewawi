@@ -1,7 +1,16 @@
 # DEWAWI – Button-System-Inventur
 
 
-## Aktueller Stand – Lagerfortsetzung, 22.11.2026
+## Aktueller Stand – UI3, 13.12.2026
+
+Die Standardaktionen werden zentral über `DEEC_Form::STANDARD_BUTTON_ACTIONS` und
+`useStandardButtonIcons()` dargestellt; Verkauf, Einkauf, Kampagnen, eBay,
+Shopverwaltung, Admin, Positionen, Belegformulare und die Restfelder der bereits
+migrierten Bereiche sind umgestellt. Synthetische Fixture (24 Seiten): Legacy 332 → 23,
+nur dokumentierte Ausnahmen. Details, Ausnahmen und Regeln für neue Buttons:
+[UI3-Bericht](ui3-buttons.md). Die folgenden Abschnitte sind historische Stände.
+
+## Historischer Stand – Lagerfortsetzung, 22.11.2026
 
 Maßgeblich ist der gemeinsame lokale Stand nach `cf452d9d` plus der begrenzten
 [Lagerfortsetzung](stock-buttons.md). Der [Quellenanhang](button-remaining-inventory.md)

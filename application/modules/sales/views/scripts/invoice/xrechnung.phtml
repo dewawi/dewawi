@@ -20,12 +20,8 @@ $actionUrl = $this->baseUrl() . '/sales/invoice/xrechnung/id/' . (int)$this->inv
 
 	<div class="dw-form-row">
 		<div class="dw-field dw-field--col-12">
-			<button type="submit" class="dw-btn dw-btn--action" data-xrechnung-check>
-				<?php echo $this->escape($this->translate('XRECHNUNG_CHECK')); ?>
-			</button>
-			<button type="button" class="dw-btn dw-btn--action" data-xrechnung-download disabled="disabled">
-				<?php echo $this->escape($this->translate('XRECHNUNG_DOWNLOAD')); ?>
-			</button>
+			<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('XRECHNUNG_CHECK'), 'icon' => false], ['type' => 'submit', 'class' => 'dw-btn', 'data-xrechnung-check' => '']); ?>
+			<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('XRECHNUNG_DOWNLOAD'), 'icon' => false], ['class' => 'dw-btn', 'data-xrechnung-download' => '', 'disabled' => 'disabled']); ?>
 		</div>
 	</div>
 </form>

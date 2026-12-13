@@ -7,7 +7,7 @@ echo $this->Pagination();
 ?>
 
 <?php if ($this->contextAction !== 'select' && !empty($this->permissions['view'])): ?>
-	<p><a class="dw-btn dw-btn--action" data-contact-map-open href="<?php echo $this->escape($this->contactMapUrl); ?>"><?php echo $this->translate('CONTACTS_MAP'); ?></a></p>
+	<p><?php echo $this->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->translate('CONTACTS_MAP'), 'icon' => 'map', 'iconFormat' => 'svg'], ['class' => 'dw-btn', 'data-contact-map-open' => '', 'href' => $this->contactMapUrl]); ?></p>
 <?php endif; ?>
 
 <div class="dw-list-page">
@@ -29,12 +29,8 @@ echo $this->Pagination();
 				<h3><?php echo $this->escape($this->translate('TOOLBAR_EDIT_TAGS')); ?></h3>
 				<?php echo $this->toolbar->renderElement('bulk-tagid'); ?>
 				<div class="dw-contact-dialog__actions">
-					<button type="button" class="dw-btn dw-btn--action" data-contact-tag-operation="add">
-						<?php echo $this->escape($this->translate('TOOLBAR_ASSIGN_TAG')); ?>
-					</button>
-					<button type="button" class="dw-btn dw-btn--action" data-contact-tag-operation="remove">
-						<?php echo $this->escape($this->translate('TOOLBAR_REMOVE_TAG')); ?>
-					</button>
+					<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('TOOLBAR_ASSIGN_TAG'), 'icon' => false], ['class' => 'dw-btn', 'data-contact-tag-operation' => 'add']); ?>
+					<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('TOOLBAR_REMOVE_TAG'), 'icon' => false], ['class' => 'dw-btn', 'data-contact-tag-operation' => 'remove']); ?>
 				</div>
 			</div>
 		<?php endif; ?>
@@ -45,15 +41,9 @@ echo $this->Pagination();
 				<p><?php echo $this->escape($this->translate('CONTACTS_EXPORT_DESCRIPTION')); ?></p>
 				<p><?php echo $this->escape($this->translate('CONTACTS_EXPORT_COMBINED_DESCRIPTION')); ?></p>
 				<div class="dw-contact-dialog__actions">
-					<button type="button" class="dw-btn dw-btn--action dw-btn--primary" data-contact-export-profile="combined">
-						<?php echo $this->escape($this->translate('CONTACTS_EXPORT_COMBINED')); ?>
-					</button>
-					<button type="button" class="dw-btn dw-btn--action" data-contact-export-profile="companies">
-						<?php echo $this->escape($this->translate('CONTACTS_EXPORT_COMPANIES')); ?>
-					</button>
-					<button type="button" class="dw-btn dw-btn--action" data-contact-export-profile="contactpersons">
-						<?php echo $this->escape($this->translate('CONTACTS_EXPORT_CONTACTPERSONS')); ?>
-					</button>
+					<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_EXPORT_COMBINED'), 'variant' => 'primary', 'icon' => false], ['class' => 'dw-btn', 'data-contact-export-profile' => 'combined']); ?>
+					<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_EXPORT_COMPANIES'), 'icon' => false], ['class' => 'dw-btn', 'data-contact-export-profile' => 'companies']); ?>
+					<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_EXPORT_CONTACTPERSONS'), 'icon' => false], ['class' => 'dw-btn', 'data-contact-export-profile' => 'contactpersons']); ?>
 				</div>
 			</div>
 		<?php endif; ?>

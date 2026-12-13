@@ -270,6 +270,7 @@ class Processes_Form_Toolbar extends DEEC_Form
 			&& in_array($request->getActionName(), ['index', 'search', 'select', 'edit', 'view'], true)) {
 			foreach (['add', 'edit', 'copy', 'delete', 'filter', 'reset'] as $name) $this->setElementData($name, ['icon' => $name, 'iconFormat' => 'svg']);
 			$this->setElementData('clear', ['label' => 'CLEAR', 'icon' => 'clear', 'iconFormat' => 'svg', 'iconOnly' => true]);
+			$this->useStandardButtonIcons();
 		}
 	}
 }

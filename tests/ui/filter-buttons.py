@@ -174,7 +174,8 @@ try:
                 driver.execute('pending(true)')
                 refreshed = driver.execute('return {chips:document.querySelectorAll("button[data-action=clear-filter]").length,errors:fixtureErrors}')
                 check(refreshed['chips'] == 0 and not refreshed['errors'], f'{locale}/{route}/{width}: Select refresh: {refreshed}')
-        for route in ['contacts/email', 'items/inventory', 'admin/paymentmethod']:
+        # UI3 moved every admin toolbar (also paymentmethod) to the standard icons and the SVG filter disclosure.
+        for route in ['contacts/email', 'items/inventory']:
             navigate_fixture(locale, route)
             driver.wait('return !!window.calls')
             check(driver.execute('var c=document.querySelector("button[data-action=clear-filter]"),b=document.querySelector("button[data-action=filter]");b.click();return c&&!c.classList.contains("dw-btn--control")&&!c.querySelector("svg")&&!b.hasAttribute("aria-controls")&&!b.hasAttribute("aria-expanded")&&$(".dw-filter-panel").hasClass("is-open")'), f'{locale}/{route}: excluded helper context changed')
@@ -186,10 +187,14 @@ try:
             check(driver.execute('return arguments[0]==="multi"?JSON.stringify(calls[0].data.states)===JSON.stringify(["100","101","102","103","104"]):calls[0].data.daterange==="all"&&calls[0].data.from===before.from&&calls[0].data.to===before.to', [state]), f'{locale}/{state}: array/custom-date reset changed')
             driver.execute('pending(true)')
             check(driver.execute('return !document.querySelector("button[data-action=clear-filter]")&&!fixtureErrors.length'), f'{locale}/{state}: reset fragment/errors')
-        for route in ['contacts/email', 'admin/paymentmethod']:
+        for route in ['contacts/email']:
             navigate_fixture(locale, route, 'legacy-select')
             driver.wait('return !!window.calls')
             check(driver.execute('var c=document.querySelector("button[data-action=clear-filter]");DewawiToolbar.refresh("<div class=dw-toolbar></div>");return c.isConnected&&!document.querySelector(".dw-filter-panel[id]")&&!c.querySelector("svg")&&!calls.length'), f'{locale}/{route}: legacy popup refresh changed')
+        # The paymentmethod popup now uses the SVG filter disclosure like the other admin selects.
+        navigate_fixture(locale, 'admin/paymentmethod', 'legacy-select')
+        driver.wait('return !!window.calls')
+        check(driver.execute('var c=document.querySelector("button[data-action=clear-filter]");return !!c&&!!c.querySelector("svg use[href=\'#dw-icon-close\']")&&!!c.getAttribute("aria-label")&&!!document.querySelector(".dw-filter-panel[id]")&&!fixtureErrors.length'), f'{locale}/admin/paymentmethod: SVG popup filter missing')
     print(f'PASS: {checks} shared filter button browser assertions')
 finally:
     if driver:

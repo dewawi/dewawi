@@ -520,5 +520,7 @@ class Purchases_Form_Purchaseorder extends DEEC_Form
 			'tab' => 'finish',
 			'col' => 3,
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

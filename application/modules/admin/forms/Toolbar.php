@@ -194,5 +194,6 @@ class Admin_Form_Toolbar extends DEEC_Form
 			}
 			$this->setElementData('clear', ['label' => 'CLEAR', 'icon' => 'clear', 'iconFormat' => 'svg', 'iconOnly' => true]);
 		}
+		if ($request && get_class($this) === self::class && $request->getModuleName() === 'admin') $this->useStandardButtonIcons();
 	}
 }

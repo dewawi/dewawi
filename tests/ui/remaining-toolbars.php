@@ -65,7 +65,8 @@ foreach (['de_DE', 'en_US'] as $locale) foreach (['admin' => $adminControllers, 
 	$profiles = $module === 'admin' ? ['index', 'select', 'edit', 'view'] : ['index'];
 	foreach ($profiles as $action) foreach (['layout', 'plain'] as $layoutName) {
 		$page = toolbarPage($locale, $module . '/' . $controller, $action, $layoutName);
-		$expectedCount = $module === 'statistics' ? 2 : ($action === 'index' ? 11 : ($action === 'edit' ? 2 : 1));
+		// UI3 also presents the statistics export through the standard action icons.
+		$expectedCount = $module === 'statistics' ? 3 : ($action === 'index' ? 11 : ($action === 'edit' ? 2 : 1));
 		check(substr_count($page['html'], 'class="dw-icon-symbols"') === 1 && substr_count($page['html'], 'dw-btn--control') === $expectedCount, 'Layout symbol count or presentation scope changed');
 		$icons = $module === 'admin' ? $standardIcons : ['filter' => 'filter', 'reset' => 'reset'];
 		$class = ucfirst($module) . '_Form_Toolbar';

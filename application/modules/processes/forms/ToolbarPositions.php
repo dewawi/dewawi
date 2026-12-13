@@ -94,6 +94,7 @@ class Processes_Form_ToolbarPositions extends DEEC_Form
 		$this->addElement([
 			'name' => 'add-option',
 			'type' => 'button',
+			'label' => 'TOOLBAR_ADD_OPTION',
 			'toolbar' => 'position-option',
 			'wrap' => false,
 			'attribs' => ['class' => 'add nolabel'],
@@ -121,6 +122,8 @@ class Processes_Form_ToolbarPositions extends DEEC_Form
 			'name' => 'delete-position-set-grouping',
 			'type' => 'button',
 			'label' => 'POSITIONS_UNGROUP',
+			'icon' => 'ungroup',
+			'iconFormat' => 'svg',
 			'toolbar' => 'positionsets',
 			'wrap' => false,
 			'attribs' => ['class' => 'clear'],
@@ -150,5 +153,7 @@ class Processes_Form_ToolbarPositions extends DEEC_Form
 			'wrap' => false,
 			'attribs' => ['class' => 'down nolabel'],
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

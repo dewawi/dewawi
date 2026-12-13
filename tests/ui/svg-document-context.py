@@ -1,4 +1,5 @@
 """Full-document pixel and behavior probes, invoked by button-release-audit.py --document-icons."""
+from pathlib import Path
 import base64
 import io
 import json
@@ -11,6 +12,9 @@ import time
 import urllib.request
 
 from PIL import Image
+
+# Reviewed symbol catalog size; the catalog itself is verified by button-icons.php.
+SYMBOLS = (Path(__file__).resolve().parents[2] / 'images' / 'icons' / 'dewawi.svg').read_text(encoding='utf-8').count('<symbol ')
 
 
 def run(root, browser, factory, engine, output):
@@ -80,7 +84,7 @@ def run(root, browser, factory, engine, output):
                         check(response.status == 200 and response.headers.get('Content-Security-Policy') == "frame-ancestors 'self'", 'HTTP/CSP changed')
                     (output / (locale + '-' + page + '.html')).write_text(html)
                     shell = 'class="dw-popup-shell ' if page == 'popup' else 'class="dw-app-shell"'
-                    check('<html ' in html and '<body' in html and html.count('<symbol ') == 14 and html.index('<symbol ') < html.index(shell), page + ': missing full-document definitions before shell')
+                    check('<html ' in html and '<body' in html and html.count('<symbol ') == SYMBOLS and html.index('<symbol ') < html.index(shell), page + ': missing full-document definitions before shell')
                     for width in [320, 390, 768, 1280]:
                         name = f'{locale}-{page}-{width}'
                         driver.emulate_viewport(width, 1100)
@@ -93,7 +97,7 @@ def run(root, browser, factory, engine, output):
                             insideInner:document.querySelectorAll('.dw-app-shell__inner symbol,.dw-popup-shell symbol').length,unresolved:uses.filter(u=>!document.getElementById(u.getAttribute('href').slice(1))).length,
                             emptyDefinitions:[...document.querySelectorAll('symbol[id^="dw-icon-"]')].filter(s=>!s.querySelector('path,circle,rect,line,polygon,polyline')).length,focused:document.hasFocus()};
                         ''')
-                        check(dom['symbols'] == 14 and dom['banks'] == 1 and dom['body'] and dom['insideInner'] == 0 and dom['unresolved'] == 0 and dom['emptyDefinitions'] == 0, name + ': full DOM symbol contract')
+                        check(dom['symbols'] == SYMBOLS and dom['banks'] == 1 and dom['body'] and dom['insideInner'] == 0 and dom['unresolved'] == 0 and dom['emptyDefinitions'] == 0, name + ': full DOM symbol contract')
                         record = {'page': page, 'locale': locale, 'viewport': width, 'dom': dom, 'icons': []}
                         measurements.append(record)
                         for index, selector in enumerate(selectors):

@@ -104,6 +104,7 @@ class Statistics_Form_Toolbar extends DEEC_Form
 			foreach (['filter' => 'filter', 'reset' => 'reset'] as $name => $icon) {
 				$this->setElementData($name, ['icon' => $icon, 'iconFormat' => 'svg']);
 			}
+			$this->useStandardButtonIcons();
 		}
 	}
 }

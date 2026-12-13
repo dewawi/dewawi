@@ -94,6 +94,7 @@ class Items_Form_ToolbarPositions extends DEEC_Form
 		$this->addElement([
 			'name' => 'add-option',
 			'type' => 'button',
+			'label' => 'TOOLBAR_ADD_OPTION',
 			'toolbar' => 'position-option',
 			'wrap' => false,
 			'attribs' => ['class' => 'add nolabel'],
@@ -141,5 +142,7 @@ class Items_Form_ToolbarPositions extends DEEC_Form
 			'wrap' => false,
 			'attribs' => ['class' => 'down nolabel'],
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

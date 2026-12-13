@@ -93,6 +93,9 @@ $standardArea = preg_match('#^/(processes/process|items/pricerule|admin/shop)(?:
 $stockArea = preg_match('#^/items/(stock|ledger)(?:/(index|search))?$#D', $route) === 1;
 if ($stockArea) $standardArea = true;
 if (preg_match('#^/processes/process/view(?:/id/[^/]+)?$#D', $route)) $standardArea = true;
+// UI3 document, campaign, eBay and internal shop lists: same read-only standard area rules.
+$documentArea = preg_match('#^/(sales/(quote|salesorder|invoice|deliveryorder|creditnote|reminder)|purchases/(quoterequest|purchaseorder)|campaigns/campaign|ebay/(account|listing|order)|shops/(account|log))(?:/(index|search|select|edit/id/[0-9]+))?$#D', $route) === 1;
+if ($documentArea) $standardArea = true;
 if (preg_match('#^/(?:css|js|images|library)/#', $route) || $route === '/favicon.ico') {
 	$asset = realpath(BASE_PATH . $route);
 	if (!$asset || !str_starts_with($asset, BASE_PATH . '/') || !in_array(pathinfo($asset, PATHINFO_EXTENSION), ['css', 'js', 'png', 'gif', 'svg', 'ico'], true)) { http_response_code(404); exit; }
@@ -182,6 +185,16 @@ if ($standardArea) {
 	$adapter->rows['process'] = [$row, array_replace($row, ['id' => 18, 'state' => 105])];
 	$adapter->rows['pricerule'] = [array_replace($row, ['amount' => 5, 'action' => 'bypercent', 'datefrom' => null, 'dateto' => null, 'priority' => 1, 'itemcatid' => 0, 'contactcatid' => 0, 'activated' => 1]), array_replace($row, ['id' => 18, 'amount' => 10, 'action' => 'byfixed'])];
 	$adapter->rows['shop'] = [array_replace($row, ['url' => 'https://fixture.example.test', 'language' => $locale, 'timezone' => 'Europe/Berlin', 'activated' => 1]), array_replace($row, ['id' => 18])];
+	if ($documentArea) {
+		$areas = ['sales' => ['quote', 'salesorder', 'invoice', 'deliveryorder', 'creditnote', 'reminder'], 'purchases' => ['quoterequest', 'purchaseorder'], 'campaigns' => ['campaign'], 'ebay' => ['account', 'listing', 'order'], 'shops' => ['account', 'log']];
+		foreach ($areas as $module => $controllers) {
+			$adapter->rows['permission'][0][$module] = json_encode(array_fill_keys($controllers, $rights));
+			$client['modules'][$module] = 70;
+		}
+		Zend_Registry::set('Client', $client);
+		$document = array_replace($row, ['billingname1' => 'Synthetic Customer', 'billingname2' => '', 'contactid' => 1, 'subtotal' => 0, 'taxes' => 0, 'pinned' => 0, 'notes' => '']);
+		foreach (array_merge(...array_values($areas)) as $table) $adapter->rows[$table] = [$document, array_replace($document, ['id' => 18, 'state' => 106, 'pinned' => 1])];
+	}
 	foreach (['process', 'pricerule', 'shop'] as $table) {
 		if (str_contains($route, '/edit/') || str_contains($route, '/view/')) $adapter->rows[$table] = [$adapter->rows[$table][0]];
 		if (($_POST['fixture_rows'] ?? '') === 'remaining') $adapter->rows[$table] = array_values(array_filter($adapter->rows[$table], static fn($row) => $row['id'] === 18));

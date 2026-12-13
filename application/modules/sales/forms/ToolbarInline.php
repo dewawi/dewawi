@@ -38,5 +38,7 @@ class Sales_Form_ToolbarInline extends DEEC_Form
 			'attribs' => ['class' => 'pdf nolabel'],
 			'wrap' => false,
 		]);
+
+		$this->useStandardButtonIcons();
 	}
 }

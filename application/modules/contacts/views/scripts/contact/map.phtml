@@ -11,8 +11,8 @@ foreach (['LOADING', 'ERROR', 'EMPTY', 'NO_POSITIONS', 'MORE', 'OPEN', 'ZOOM', '
 	data-messages="<?php echo $this->escape(json_encode($messages)); ?>">
 	<div class="dw-contact-map__navigation">
 		<?php if ($this->unavailableTagId): ?><p data-map-unavailable-tag><?php echo $this->escape($this->translate('TAGS_UNAVAILABLE').' #'.$this->unavailableTagId); ?> <a href="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => 'map'], null, true).'?'.http_build_query(array_replace($this->mapFilters, ['tagid' => 0]))); ?>"><?php echo $this->translate('TOOLBAR_RESET'); ?></a></p><?php endif; ?>
-		<a class="dw-btn dw-btn--action" data-contact-map-list data-url="<?php echo $this->escape($listUrl); ?>" href="<?php echo $this->escape($listUrl.'?'.http_build_query($this->mapFilters)); ?>"><?php echo $this->translate('CONTACTS_MAP_LIST'); ?></a>
-		<button type="button" class="dw-btn dw-btn--action" data-contact-map-fit><?php echo $this->translate('CONTACTS_MAP_FIT'); ?></button>
+		<?php echo $this->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->translate('CONTACTS_MAP_LIST'), 'icon' => false], ['class' => 'dw-btn', 'data-contact-map-list' => '', 'data-url' => $listUrl, 'href' => $listUrl.'?'.http_build_query($this->mapFilters)]); ?>
+		<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_MAP_FIT'), 'icon' => false], ['class' => 'dw-btn', 'data-contact-map-fit' => '']); ?>
 	</div>
 	<details class="dw-contact-map__filter-panel" data-map-filters open>
 		<summary><?php echo $this->translate('CONTACTS_MAP_FILTERS'); ?></summary>
@@ -20,7 +20,7 @@ foreach (['LOADING', 'ERROR', 'EMPTY', 'NO_POSITIONS', 'MORE', 'OPEN', 'ZOOM', '
 			<?php foreach (['keyword' => 'CONTACTS_MAP_SEARCH', 'role' => 'CONTACTS_ROLES', 'catid' => 'CONTACTS_CATEGORY', 'tagid' => 'CONTACTS_TAGS', 'country' => 'CONTACTS_COUNTRY'] as $name => $label): ?>
 				<div class="dw-contact-map__field"><?php echo $this->mapToolbar->renderElementWithAttribs($name, ['class' => 'dw-input', 'aria-label' => $this->translate($label), 'maxlength' => $name === 'keyword' ? 200 : null]); ?></div>
 			<?php endforeach; ?>
-			<button type="submit" class="dw-btn dw-btn--action"><?php echo $this->translate('CONTACTS_MAP_APPLY'); ?></button>
+			<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_MAP_APPLY'), 'icon' => false], ['type' => 'submit', 'class' => 'dw-btn']); ?>
 		</form>
 	</details>
 	<div class="dw-contact-map__counts" aria-live="polite">
@@ -30,6 +30,6 @@ foreach (['LOADING', 'ERROR', 'EMPTY', 'NO_POSITIONS', 'MORE', 'OPEN', 'ZOOM', '
 	</div>
 	<div class="dw-contact-map__status" role="status" aria-live="polite" data-map-status></div>
 	<p><small data-map-approximate><?php echo $this->translate('CONTACTS_MAP_ACCURACY'); ?> · Powered by <a href="https://www.geoapify.com/">Geoapify</a></small></p>
-	<button type="button" class="dw-btn dw-btn--action" data-contact-map-retry hidden><?php echo $this->translate('CONTACTS_MAP_RETRY'); ?></button>
+	<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_MAP_RETRY'), 'icon' => false], ['class' => 'dw-btn', 'data-contact-map-retry' => '', 'hidden' => true]); ?>
 	<div class="dw-contact-map__canvas" data-map-canvas role="region" aria-label="<?php echo $this->escape($this->title); ?>"></div>
 </section>
