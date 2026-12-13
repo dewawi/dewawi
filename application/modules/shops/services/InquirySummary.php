@@ -156,6 +156,12 @@ class Shops_Service_InquirySummary
 		return $name !== '' ? $name : $this->first($data, ['name', 'ansprechpartner', 'contactperson']);
 	}
 
+	// An earlier answer of the visitor as label and readable value (used to explain highlighted equipment groups).
+	public function answer(array $definition, $value): array
+	{
+		return ['label' => $this->t((string)($definition['label'] ?? '') ?: ucfirst(str_replace(['_', '-'], ' ', (string)($definition['name'] ?? '')))), 'value' => $this->value($value, $definition)];
+	}
+
 	private function value($value, array $definition): string
 	{
 		if(is_array($value)) return implode(', ', array_filter(array_map(fn($item) => $this->value($item, $definition), $value), 'strlen'));

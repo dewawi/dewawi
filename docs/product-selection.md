@@ -188,6 +188,57 @@ only for values present in at least one result (for example no circuit explanati
 circuit count is published). Longer technical information belongs on the article page linked from
 the card.
 
+### Public equipment choice
+
+A cooling selection form can show the equipment of the chosen model in a later step. It is
+optional and configured per form in `_settings.selection.equipment`; forms without it are
+unchanged. `Shops_Service_SelectionEquipment` reads the chosen article's maintained option groups
+(`itemoptset`, in their `ordering`) and options (`itemopt`) through the shop-scoped tables. The
+form configuration only names the step, the hidden field and optional explicit rules:
+
+```json
+"equipment": {
+  "step": "ausstattung",
+  "field": "ausstattung",
+  "hints": [{"field": "pumpe", "values": ["ja"], "groups": ["Hydraulik"]}],
+  "rules": [
+    {"type": "one_of", "options": [{"group": "Hydraulik", "code": "P1"}, {"group": "Hydraulik", "code": "P2"}]},
+    {"type": "one_of", "group": "Schallschutz"},
+    {"type": "includes", "option": {"code": "WP"}, "includes": [{"code": "VH"}]}
+  ]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `step` | A step after the model step: a dedicated step or the contact step. Steps after it no longer show the model results. |
+| `field` | A hidden, optional field of that step without default value. It carries the page's choice (`<offer digest>:<o:key>,<g:key>,…`) and is not stored as inquiry data. |
+| `hints` | Highlights (and opens) groups when an earlier answer has one of the values. Hints never select anything. At most 50. |
+| `rules` | `one_of`: listed options or all options of a group are alternatives. `includes`: a package option contains other options, which are then not charged again. Options are referenced by group and code (or title). At most 100. |
+
+Without rules all options are combinable and every combination is marked for technical review
+(`equipment_compatibility_unverified`); nothing is preselected or required. Pump, tank or head
+sizing is not derived. Per group the customer can leave the choice to the supplier.
+
+Public states follow the option price: an explicit `0` is included standard equipment, a positive
+price is a paid option, `-1` is "on request" and selectable, `-2` is hidden. Empty, invalid or other
+negative prices, a foreign currency or an option price rule are shown as "on request" (never as
+included and never as negative amount). The running total is the machine's public price from the
+result (special price, else list price) plus the maintained prices of the chosen paid options, as
+"total net" only when nothing is on request or left to the supplier, otherwise as "subtotal net".
+With the price output disabled no option price or total is part of the page.
+
+An option's identity is its group title and code (title without code), the same identity the
+option import uses, so an identical re-import with new row IDs keeps the choice. Each offer has a
+digest over machine, prices and rules. A changed price, a removed option, a conflicting or forged
+value returns the equipment step with the current offer for review (HTTP 409); after a model change
+still offered choices stay selected and removed ones are named. The choice is checked again inside
+the publication lock when the inquiry is stored and documented in
+`_selection.bergcold_public.equipment` (machine, chosen options with group, code, title, status,
+quantity, unit and shown price, supplier groups, standard equipment, known total and open reviews;
+no descriptions or unselected options). Draft recovery keeps the earlier digest, so a changed offer
+is shown again instead of being sent silently.
+
 ## Controlled legacy file takeover
 
 No file is imported, deleted, moved, overwritten or activated by deployment or by opening

@@ -91,7 +91,7 @@ class Shops_Service_Bergcold
 		return Items_Service_BergcoldSelection::digest(['policy' => self::RECOMMENDATION_POLICY, 'publication' => $identity, 'inputs' => $input, 'machine' => $candidate['machine']['sku'], 'stage_key' => $candidate['stage_key'], 'values' => $values]);
 	}
 
-	public function submit(array $form, array $values, array $data, string $token): array
+	public function submit(array $form, array $values, array $data, string $token, ?callable $equipment = null): array
 	{
 		$existing = (new Shops_Model_DbTable_Inquirydata())->getByToken($token);
 		if($existing) {
@@ -101,11 +101,17 @@ class Shops_Service_Bergcold
 		$config = Shops_Model_FormConfig::decode($form['fields']);
 		$settings = Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($config), $config['_settings']['selection']);
 		$inputs = ['water_outlet_degC' => $values[$settings['water_field']] ?? null, 'ambient_degC' => $values[$settings['ambient_field']] ?? null, 'required_cooling_kW' => $values[$settings['capacity_field']] ?? null];
-		return $this->run($settings, $inputs, $values[$settings['item_field']] ?? '', function($selected, $proof, $publication) use ($form, $data, $token, $inputs) {
+		return $this->run($settings, $inputs, $values[$settings['item_field']] ?? '', function($selected, $proof, $publication) use ($form, $data, $token, $inputs, $equipment) {
 			$scope = $publication->evidence((object)($proof['machine'] + ['stage_key' => $proof['stage_key']])); $db = Zend_Db_Table::getDefaultAdapter();
 			$current = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ? AND shopid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [(int)$form['id'], $scope['siteid'], $scope['ownerid']]);
 			if(!$current || $current['fields'] !== $form['fields']) throw new DomainException('Public selection changed', 409);
 			$evidence = ['version' => 1, 'formid' => (int)$form['id'], 'shopid' => $scope['siteid'], 'clientid' => $scope['ownerid'], 'form_sha256' => hash('sha256', $form['fields']), 'token_sha256' => hash('sha256', $token), 'publication' => $scope, 'original_inputs' => $inputs, 'evidence' => $proof, 'saved_at' => gmdate('Y-m-d H:i:s')];
+			// Chosen equipment of this machine, verified against the prices shown with it (absent without equipment choice).
+			$chosen = $equipment ? $equipment($selected) : null;
+			if($chosen !== null) {
+				if($chosen['machine']['sku'] !== $selected['machine']['sku'] || $chosen['machine']['itemid'] !== (int)$proof['machine']['id']) throw new DomainException('Public selection changed', 409);
+				$evidence['equipment'] = $chosen;
+			}
 			$evidence['sha256'] = Items_Service_BergcoldSelection::digest($evidence);
 			if(strlen(Items_Service_BergcoldSelection::encode($evidence)) > Items_Service_BergcoldSelection::MAX_EVIDENCE_BYTES) throw new DomainException('Public evidence exceeds limit', 409);
 			$data['_selection']['bergcold_public'] = $evidence;

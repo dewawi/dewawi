@@ -67,7 +67,7 @@ class Shops_Model_FormConfig
 
 	public static function bergcoldSettings(array $steps, array $selection): array
 	{
-		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key', 'storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid', 'explanations']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
+		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key', 'storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid', 'explanations', 'equipment']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
 		$order = array_map('strval', array_keys($steps)); $step = $selection['step'] ?? ''; $fields = $locations = [];
 		if(!is_string($step) || !isset($steps[$step]) || $step === end($order)) throw new InvalidArgumentException('Invalid BERGCOLD selection step');
 		foreach($steps as $id => $definitions) foreach($definitions as $field) { $fields[$field['name']] = $field; $locations[$field['name']] = (string)$id; }
@@ -91,6 +91,8 @@ class Shops_Model_FormConfig
 			$explanations = $selection['explanations']; $known = (new Items_Service_SelectionMethods())->definition((string)($selection['method'] ?? ''))['explanations'] ?? [];
 			if(!is_array($explanations) || !$explanations || array_is_list($explanations) || array_diff_key($explanations, $known) || array_filter($explanations, static fn($text): bool => !is_string($text) || trim($text) === '' || mb_strlen($text) > 1000)) throw new InvalidArgumentException('Invalid selection explanations');
 		}
+		// Optional public equipment choice behind the model choice (see Shops_Service_SelectionEquipment).
+		if(isset($selection['equipment'])) $selection['equipment'] = Shops_Service_SelectionEquipment::settings($steps, is_array($selection['equipment']) ? $selection['equipment'] : [], $itemField);
 		return $selection + ['automatic_quote' => false];
 	}
 

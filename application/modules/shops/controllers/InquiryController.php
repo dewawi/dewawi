@@ -218,6 +218,10 @@ class Shops_InquiryController extends Shops_Controller_Action
 				}
 			}
 
+			$equipmentStep = $selectionSettings['equipment']['step'] ?? null;
+			if (Items_Service_SelectionMethods::cooling($selectionSettings['method'] ?? '') && $equipmentStep !== null && $step === (string)$equipmentStep
+				&& !$this->equipmentOffer(array_merge([], ...array_values((array)$this->formDataSession->formData)))['valid']) return $this->equipmentChanged();
+
 			if (($this->inquirySettings()['selection']['method'] ?? 'form_calc') === 'form_calc' && $this->hasCalculation($this->formConfig[$step])) {
 				$suggestions = $this->calculateSuggestions($this->formConfig[$step], $formValues);
 				$this->formDataSession->suggestions = $suggestions;
@@ -278,6 +282,10 @@ class Shops_InquiryController extends Shops_Controller_Action
 			}
 			unset($allFormValues['csrf_token'], $allFormValues['inquiry_token'], $allFormValues['next'], $allFormValues['back']);
 			$selection = $this->evaluateSelection($allFormValues);
+			$equipmentField = $this->inquirySettings()['selection']['equipment']['field'] ?? null;
+			$equipmentValue = $equipmentField !== null ? ($allFormValues[$equipmentField] ?? '') : '';
+			// The technical choice value is not inquiry data; the verified equipment is documented with the selection evidence.
+			if($equipmentField !== null) unset($allFormValues[$equipmentField]);
 			if(Items_Service_SelectionMethods::cooling($selection['method'])) {
 				if($selection['invalid']) return $this->bergcoldSelectionChanged();
 				foreach(['sku', 'item_sku', 'artikelnummer', 'titel'] as $name) if(array_key_exists($name, $allFormValues)) $allFormValues[$name] = '';
@@ -348,8 +356,15 @@ class Shops_InquiryController extends Shops_Controller_Action
 			$inquiryDb = new Shops_Model_DbTable_Inquirydata();
 			try {
 				if(Items_Service_SelectionMethods::cooling($selection['method']) && $selection['selected'] !== null) {
-					try { $stored = (new Shops_Service_Bergcold())->submit($this->formRow, $allFormValues, $storedData, $submittedToken); }
+					// Equipment is verified again with the machine and price of the locked recommendation.
+					$equipment = $equipmentField === null ? null : function(array $selected) use ($allFormValues, $equipmentField, $equipmentValue): ?array {
+						$offer = $this->equipmentOffer([$equipmentField => $equipmentValue] + $allFormValues, $selected);
+						if(!$offer['valid']) throw new DomainException('Selection equipment changed', Shops_Service_SelectionEquipment::CHANGED);
+						return $offer['machine'] === null ? null : Shops_Service_SelectionEquipment::evidence($offer);
+					};
+					try { $stored = (new Shops_Service_Bergcold())->submit($this->formRow, $allFormValues, $storedData, $submittedToken, $equipment); }
 					catch(DomainException|InvalidArgumentException $e) {
+						if($e->getCode() === Shops_Service_SelectionEquipment::CHANGED) return $this->equipmentChanged();
 						if($e->getCode() !== 429) return $this->bergcoldSelectionChanged();
 						$this->getResponse()->setHttpResponseCode(429);
 						return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_RATE_LIMIT')]);
@@ -529,6 +544,12 @@ class Shops_InquiryController extends Shops_Controller_Action
 		$order = $this->getStepOrder();
 		if(array_search($step, $order, true) <= array_search($selection['step'], $order, true)) return [];
 		$values = array_merge([], ...array_values((array)($this->formDataSession->formData ?? [])));
+		if(isset($selection['equipment'])) {
+			$equipmentAt = array_search((string)$selection['equipment']['step'], $order, true);
+			if($step === (string)$selection['equipment']['step']) return ['equipment' => $this->equipmentOffer($values)];
+			// The model can no longer be changed behind the equipment step.
+			if(array_search($step, $order, true) > $equipmentAt) return [];
+		}
 		$result = $this->evaluateSelection($values);
 		// Display data only: article page, image and the customer's requirements; the choice stays bound to the calculation.
 		$summary = (new Shops_Service_InquirySummary(DEEC_Translate::normalizeLocale((string)($this->_site['language'] ?? '')), [$this->view, 'translate']))->build($this->formConfig + ['_settings' => $this->inquirySettings()], $values);
@@ -561,6 +582,35 @@ class Shops_InquiryController extends Shops_Controller_Action
 		$formHtml = $this->view->partial('inquiry/index.phtml', ['form' => $form, 'bergcoldSelection' => $this->bergcoldSelectionForStep($step), 'step' => $step, 'ajax' => true, 'notice' => 'SHOPS_BERGCOLD_SELECTION_INVALID', 'formRow' => $this->formRow]);
 		$this->getResponse()->setHttpResponseCode(409);
 		return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_SELECTION_INVALID'), 'formHtml' => $formHtml]);
+	}
+
+	// Equipment of the selected model with the current prices; without a model the regular inquiry stays possible.
+	protected function equipmentOffer(array $values, ?array $selected = null): array
+	{
+		$selection = $this->inquirySettings()['selection'];
+		$equipment = Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($this->formConfig), $selection)['equipment'];
+		$selected ??= $this->evaluateSelection($values)['selected'] ?? null;
+		$item = $selected === null ? null : (new Shops_Model_DbTable_Item())->getItemBySku((string)$selected['machine']['sku']);
+		if($item === null) return ['available' => false, 'machine' => null, 'field' => $equipment['field'], 'value' => '', 'valid' => true];
+		$definitions = [];
+		foreach(Shops_Model_FormConfig::normalize($this->formConfig) as $fields) foreach($fields as $field) $definitions[$field['name']] = $field;
+		$summary = new Shops_Service_InquirySummary(DEEC_Translate::normalizeLocale((string)($this->_site['language'] ?? '')), [$this->view, 'translate']);
+		$labels = (array)($this->formDataSession->equipmentLabels ?? []);
+		$offer = (new Shops_Service_SelectionEquipment())->offer($item, Shops_Service_SelectionEquipment::base($selected), array_key_exists('base_price', $selected), $equipment, $definitions, $values, $values[$equipment['field']] ?? '', $labels, [$summary, 'answer']);
+		// Names of shown options, so a later machine or data change can tell which choice is no longer offered.
+		foreach($offer['groups'] as $group) foreach($group['options'] as $option) $labels['o:'.$option['key']] = $option['title'];
+		$this->formDataSession->equipmentLabels = array_slice($labels, -400, null, true);
+		return $offer;
+	}
+
+	// Changed equipment, prices or availability are shown for review in the equipment step; nothing is submitted silently.
+	protected function equipmentChanged()
+	{
+		$step = (string)$this->inquirySettings()['selection']['equipment']['step'];
+		$form = $this->createStepForm($step); $form->setValues((array)($this->formDataSession->formData[$step] ?? []));
+		$formHtml = $this->view->partial('inquiry/index.phtml', ['form' => $form, 'bergcoldSelection' => $this->bergcoldSelectionForStep($step), 'step' => $step, 'ajax' => true, 'notice' => 'SHOPS_EQUIPMENT_CHANGED', 'formRow' => $this->formRow]);
+		$this->getResponse()->setHttpResponseCode(409);
+		return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_EQUIPMENT_CHANGED'), 'formHtml' => $formHtml]);
 	}
 
 	protected function discardFollowingSteps(array $stepOrder, int $currentIndex): void

@@ -1,0 +1,99 @@
+<?php
+// Equipment of the selected model: maintained option groups, states and prices; the choice is written to the configured hidden field.
+$offer = $this->selection;
+$label = fn(string $key, array $args = []): string => $this->escape($this->translate('SHOPS_EQUIPMENT_'.$key, $args));
+$locale = Zend_Registry::isRegistered('Zend_Locale') ? (string)Zend_Registry::get('Zend_Locale') : 'de_DE';
+$number = static fn(float $value): string => str_starts_with($locale, 'de') ? number_format($value, 2, ',', '.') : number_format($value, 2, '.', ',');
+$money = fn(?int $units): string => $units === null ? '' : $this->escape($number($units / 10000).' '.$offer['currency']);
+$units = static fn($value): ?int => Shops_Service_SelectionEquipment::units($value);
+$shown = !empty($offer['prices_shown']);
+$base = $shown && isset($offer['base']['price']) ? $units($offer['base']['price']) : null;
+?>
+<section class="inquiry-equipment" data-equipment-field="<?= $this->escape($offer['field']); ?>" data-equipment-value="<?= $this->escape($offer['value']); ?>" data-equipment-digest="<?= $this->escape($offer['digest'] ?? ''); ?>"
+	data-equipment-locale="<?= $this->escape(str_replace('_', '-', $locale)); ?>" data-equipment-currency="<?= $this->escape((string)($offer['currency'] ?? '')); ?>" data-equipment-base="<?= $base === null ? '' : $base; ?>"
+	data-label-total="<?= $label('TOTAL'); ?>" data-label-subtotal="<?= $label('SUBTOTAL'); ?>" data-label-selected="<?= $label('GROUP_SELECTED'); ?>">
+	<?php if(empty($offer['machine'])): ?>
+	<h3 class="h5"><?= $label('TITLE'); ?></h3>
+	<p><?= $label('NO_MODEL'); ?></p>
+	<?php else: ?>
+	<h3 class="h5"><?= $label('TITLE_MODEL', [$offer['machine']['title']]); ?></h3>
+	<p class="inquiry-equipment-intro"><?= $label('INTRO'); ?></p>
+	<?php if($offer['removed']): $named = array_filter($offer['removed'], 'strlen'); ?>
+	<div class="alert alert-info" role="status"><?= $named ? $label('REMOVED', [implode(', ', array_unique($named))]) : $label('REMOVED_UNNAMED'); ?></div>
+	<?php endif; ?>
+	<?php if(!$offer['groups']): ?>
+	<p><?= $label(empty($offer['available']) ? 'UNAVAILABLE' : 'NONE'); ?></p>
+	<?php endif; ?>
+	<?php foreach($offer['groups'] as $group):
+		$selectable = array_filter($group['options'], static fn($option): bool => in_array($option['status'], ['priced', 'on_request'], true));
+		$included = count($group['options']) - count($selectable);
+		$chosen = count(array_filter($group['options'], static fn($option): bool => $option['selected']));
+		// Compact by default; small groups, chosen equipment and groups matching earlier answers stay open.
+		$open = count($group['options']) <= 3 || $chosen || $group['supplier'] || $group['hints']; ?>
+	<details class="inquiry-equipment-group<?= $group['hints'] ? ' is-hinted' : ''; ?>"<?= $open ? ' open' : ''; ?>>
+		<summary>
+			<span class="inquiry-equipment-group-title"><?= $this->escape($group['title']); ?></span>
+			<span class="inquiry-equipment-group-count">
+				<?php if($selectable): ?><?= $label('GROUP_OPTIONS', [count($selectable)]); ?><?php endif; ?>
+				<?php if($included): ?><?= $selectable ? ' · ' : ''; ?><?= $label('GROUP_INCLUDED', [$included]); ?><?php endif; ?>
+				<span data-equipment-count><?= $chosen ? ' · '.$label('GROUP_SELECTED', [$chosen]) : ''; ?></span>
+			</span>
+		</summary>
+		<?php foreach($group['hints'] as $hint): ?>
+		<p class="inquiry-equipment-hint"><?= $label('HINT', [$hint['label'], $hint['value']]); ?></p>
+		<?php endforeach; ?>
+		<ul class="inquiry-equipment-options">
+			<?php foreach($group['options'] as $option): $id = 'equipment-'.$option['key']; $choose = in_array($option['status'], ['priced', 'on_request'], true); ?>
+			<li class="inquiry-equipment-option is-<?= $this->escape($option['status']); ?><?= $option['package'] !== null ? ' is-package' : ''; ?>">
+				<div class="inquiry-equipment-line">
+					<?php if($choose): ?>
+					<input type="checkbox" class="inquiry-equipment-check" id="<?= $id; ?>" data-equipment-option="<?= $option['key']; ?>" data-equipment-status="<?= $option['status']; ?>"
+						data-equipment-price="<?= $shown && $option['price'] !== null ? (int)$option['price'] : ''; ?>" data-equipment-sets="<?= implode(' ', $option['one_of']); ?>" data-equipment-includes="<?= implode(' ', $option['includes']); ?>"
+						<?= $option['selected'] ? 'checked' : ''; ?><?= $option['package'] !== null ? ' disabled' : ''; ?> aria-describedby="<?= $id; ?>-state">
+					<label for="<?= $id; ?>" class="inquiry-equipment-name"><?= $this->escape($option['title']); ?></label>
+					<?php else: ?>
+					<span class="inquiry-equipment-name"><?= $this->escape($option['title']); ?></span>
+					<?php endif; ?>
+					<span class="inquiry-equipment-state" id="<?= $id; ?>-state">
+						<?php if($option['status'] === 'included'): ?><?= $label('INCLUDED'); ?>
+						<?php elseif($option['status'] === 'on_request'): ?><?= $label('ON_REQUEST'); ?>
+						<?php elseif($shown): ?>+ <?= $money($option['price']); ?>
+						<?php else: ?><?= $label('OPTIONAL'); ?><?php endif; ?>
+					</span>
+				</div>
+				<p class="inquiry-equipment-package-note" data-equipment-package-note<?= $option['package'] === null ? ' hidden' : ''; ?>><?= $label('IN_PACKAGE'); ?></p>
+				<?php if($option['code'] !== '' && $option['code'] !== $option['title']): ?><p class="inquiry-equipment-code"><?= $label('CODE', [$option['code']]); ?></p><?php endif; ?>
+				<?php if($option['summary'] !== ''): ?>
+				<p class="inquiry-equipment-summary"><?= $this->escape($option['summary']); ?></p>
+				<?php endif; ?>
+				<?php if($option['description'] !== ''): ?>
+				<details class="inquiry-equipment-more"><summary><?= $label('MORE'); ?></summary><p><?= $this->escape($option['description']); ?></p></details>
+				<?php endif; ?>
+			</li>
+			<?php endforeach; ?>
+		</ul>
+		<?php if($selectable): ?>
+		<div class="inquiry-equipment-supplier">
+			<input type="checkbox" class="inquiry-equipment-check" id="equipment-group-<?= $group['key']; ?>" data-equipment-group="<?= $group['key']; ?>"<?= $group['supplier'] ? ' checked' : ''; ?>>
+			<label for="equipment-group-<?= $group['key']; ?>"><?= $label('SUPPLIER'); ?></label>
+		</div>
+		<?php endif; ?>
+	</details>
+	<?php endforeach; ?>
+	<?php if($offer['groups']): ?>
+	<div class="inquiry-equipment-total" aria-live="polite">
+		<?php if($shown): ?>
+		<dl>
+			<dt><?= $label('BASE'); ?></dt><dd><?= $base === null ? $label('ON_REQUEST') : $money($base); ?></dd>
+			<dt><?= $label('CHOSEN'); ?></dt><dd data-equipment-sum><?= $money((int)array_sum(array_map(static fn($group): int => (int)array_sum(array_map(static fn($option): int => $option['selected'] && $option['status'] === 'priced' ? (int)$option['price'] : 0, $group['options'])), $offer['groups']))); ?></dd>
+			<dt class="inquiry-equipment-total-label" data-equipment-total-label><?= $offer['totals']['complete'] ? $label('TOTAL') : $label('SUBTOTAL'); ?></dt><dd class="inquiry-equipment-total-amount" data-equipment-total><?= $offer['totals']['known'] === null ? $label('ON_REQUEST') : $money($units($offer['totals']['known'])); ?></dd>
+		</dl>
+		<p class="inquiry-equipment-open" data-equipment-open<?= $offer['totals']['complete'] ? ' hidden' : ''; ?>><?= $label('OPEN'); ?></p>
+		<p class="inquiry-equipment-note"><?= $label('NOTE'); ?></p>
+		<?php else: ?>
+		<p class="inquiry-equipment-note"><?= $label('NOTE_NO_PRICES'); ?></p>
+		<?php endif; ?>
+	</div>
+	<?php endif; ?>
+	<?php endif; ?>
+</section>

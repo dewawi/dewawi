@@ -94,9 +94,22 @@ Optionen sind je Maschine als Optionsgruppen (`itemoptset`, z. B. „Hydraulik�
 - Die Darstellung im Angebot ist über die vorhandene Einstellung „Optionen anzeigen“ (`pdfshowoptions`) steuerbar; für Angebote ist sie standardmäßig aktiv.
 - Die interne Auslegungsansicht zeigt beim gewählten Modell, ob für den Artikel Optionen gepflegt sind. Fehlt die Zuordnung, wird das intern als Hinweis angezeigt, nicht öffentlich.
 
+### Öffentliche Ausstattungswahl
+
+Nach der Modellwahl kann die öffentliche Produktauslegung die gepflegten Optionsgruppen des gewählten Artikels zeigen (Konfiguration und Prüfungen in [product-selection.md](product-selection.md#public-equipment-choice)). Öffentlich gilt nur ein ausdrücklich gepflegter Preis 0 als Serienausstattung; ein leerer Preis wird als „auf Anfrage“ gezeigt, damit fehlende Preise nicht als kostenlos erscheinen. Optionen auf Anfrage sind wählbar und blockieren das Absenden nicht. Die laufende Summe ist der angezeigte Maschinenpreis zuzüglich der gepflegten Optionspreise, ohne zusätzlichen Rabatt auf Optionen; bei offenen Positionen heißt sie „Zwischensumme netto – weitere Ausstattung auf Anfrage“.
+
+Beispiel für ein Formular mit Schritten Anforderungen, Modell, Ausstattung und Kontakt:
+
+```json
+"equipment": {"step": "ausstattung", "field": "ausstattung",
+  "hints": [{"field": "pumpe", "values": ["ja"], "groups": ["Hydraulik"]}]}
+```
+
+Alternativen (`one_of`) und Pakete (`includes`) werden nur eingetragen, wenn sie vom Hersteller belegt sind; ohne Regel gelten Kombinationen als technisch zu prüfen.
+
 ### Noch nicht abgebildete Zustände
 
-„Erforderlich“ (Pflichtoption, die abhängig von den Betriebsbedingungen in die Maschine aufgenommen werden muss, z. B. Frostschutz bei Glykolbetrieb) und Kompatibilitätsregeln zwischen Optionen (z. B. Einzel- oder Doppelpumpe) haben keine Datenstruktur. Bis dahin entscheiden Mitarbeiter darüber bei der Angebotsprüfung. Eine spätere Umsetzung braucht je Option eine geprüfte Bedingung (Medium, Temperaturbereich, Förderhöhe) und eine Ausschlussgruppe. Sie darf nur mit Herstellerangaben gepflegt werden und gehört zur Auslegungsmethode, nicht in die allgemeine Optionsliste.
+„Erforderlich“ (Pflichtoption, die abhängig von den Betriebsbedingungen in die Maschine aufgenommen werden muss, z. B. Frostschutz bei Glykolbetrieb) hat keine Datenstruktur; die öffentliche Ausstattungswahl hebt passende Gruppen nur hervor. Kompatibilitätsregeln zwischen Optionen können nur als ausdrückliche Alternativen oder Pakete im Formular gepflegt werden. Bis dahin entscheiden Mitarbeiter darüber bei der Angebotsprüfung. Eine spätere Umsetzung braucht je Option eine geprüfte Bedingung (Medium, Temperaturbereich, Förderhöhe) und eine Ausschlussgruppe. Sie darf nur mit Herstellerangaben gepflegt werden und gehört zur Auslegungsmethode, nicht in die allgemeine Optionsliste.
 
 ### Optionen für viele Maschinen pflegen
 

@@ -1315,6 +1315,196 @@ form .hidden {
   font-weight: 600;
 }
 
+.inquiry-equipment {
+  margin-bottom: 1.5rem;
+}
+
+.inquiry-equipment-intro {
+  color: #3c4650;
+}
+
+.inquiry-equipment-group {
+  margin-bottom: .5rem;
+  border: 1px solid #e3edf5;
+  border-radius: 8px;
+}
+
+.inquiry-equipment-group.is-hinted {
+  border-color: #9ec5fe;
+}
+
+.inquiry-equipment-group > summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  padding: .625rem 1rem;
+  cursor: pointer;
+  background-color: #f7fbff;
+  border-radius: 8px;
+}
+
+.inquiry-equipment-group[open] > summary {
+  border-bottom: 1px solid #e3edf5;
+  border-radius: 8px 8px 0 0;
+}
+
+.inquiry-equipment-group > summary:focus-visible,
+.inquiry-equipment-more summary:focus-visible {
+  outline: 2px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+.inquiry-equipment-group-title {
+  font-weight: 600;
+}
+
+.inquiry-equipment-group-count,
+.inquiry-equipment-code,
+.inquiry-equipment-package-note {
+  color: #5b6770;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-hint {
+  margin: .5rem 1rem 0;
+  color: #0a58ca;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-options {
+  margin: 0;
+  padding: 0 1rem;
+  list-style: none;
+}
+
+.inquiry-equipment-option {
+  padding: .5rem 0;
+  border-bottom: 1px solid #eef2f5;
+}
+
+.inquiry-equipment-line {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+
+.inquiry-equipment-line .inquiry-equipment-check {
+  flex: 0 0 auto;
+}
+
+.inquiry-equipment-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inquiry-equipment-state {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: .9375rem;
+}
+
+.inquiry-equipment-option.is-included .inquiry-equipment-name {
+  padding-left: 1.3rem;
+}
+
+.inquiry-equipment-option.is-included .inquiry-equipment-state {
+  color: #1e7b34;
+}
+
+.inquiry-equipment-option.is-on_request .inquiry-equipment-state,
+.inquiry-equipment-option.is-package .inquiry-equipment-name {
+  color: #5b6770;
+}
+
+/* Opened details replace the shortened text; a package component is not charged separately. */
+.inquiry-equipment-option:has(.inquiry-equipment-more[open]) .inquiry-equipment-summary {
+  display: none;
+}
+
+.inquiry-equipment-option.is-package .inquiry-equipment-state {
+  color: #8a949c;
+  text-decoration: line-through;
+}
+
+.inquiry-equipment-code,
+.inquiry-equipment-summary,
+.inquiry-equipment-package-note,
+.inquiry-equipment-more {
+  margin: .125rem 0 0 1.3rem;
+}
+
+.inquiry-equipment-summary,
+.inquiry-equipment-more p {
+  margin-bottom: 0;
+  color: #3c4650;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-more summary {
+  color: #0d6efd;
+  cursor: pointer;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-supplier {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  padding: .5rem 1rem .75rem;
+  font-size: .9375rem;
+}
+
+.inquiry-equipment-supplier label {
+  margin: 0;
+}
+
+.inquiry-equipment-total {
+  margin-top: 1rem;
+  padding: .75rem 1rem;
+  background-color: #f7fbff;
+  border: 1px solid #e3edf5;
+  border-radius: 8px;
+}
+
+.inquiry-equipment-total dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .25rem 1rem;
+  margin: 0;
+}
+
+.inquiry-equipment-total dt {
+  font-weight: 400;
+}
+
+.inquiry-equipment-total dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.inquiry-equipment-total .inquiry-equipment-total-label,
+.inquiry-equipment-total .inquiry-equipment-total-amount {
+  padding-top: .25rem;
+  border-top: 1px solid #d5e1ea;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.inquiry-equipment-open,
+.inquiry-equipment-note {
+  margin: .5rem 0 0;
+  color: #5b6770;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-open {
+  color: #8a5300;
+}
+
 .sidebar {
   background-color: #f7fbff;
   border: 1px solid #e3edf5;
