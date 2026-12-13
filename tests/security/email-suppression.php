@@ -41,17 +41,24 @@ $bootstrap=null;
 $adapter=new Zend_Db_Adapter_Pdo_Mysql(['host'=>'localhost','unix_socket'=>$socket,'username'=>'root','password'=>'','dbname'=>'suppression_audit','charset'=>'utf8']);
 $adapter->query("SET SESSION sql_mode = ''");
 $schema=file_get_contents($root.'/install/config/structure.sql');
-foreach(['email','emailmessage','contact','contactperson','config','client','campaign','permission','email_suppression','email_suppression_event','email_suppression_state','invoice','reminder'] as $table) {
+foreach(['email','emailmessage','contact','contactperson','config','client','campaign','permission','email_suppression','email_suppression_event','email_suppression_state','invoice','reminder','user','shop'] as $table) {
  if(!preg_match('/CREATE TABLE IF NOT EXISTS `'.preg_quote($table,'/').'` \(.*?\) ENGINE=InnoDB[^;]*;/s',$schema,$m)) throw new RuntimeException('Missing schema: '.$table);
  $adapter->query($m[0]);
 }
 $adapter->insert('email_suppression_state',['id'=>1,'version'=>1]);
+// Only the column that decides whether the mail key may be created; the inbox is outside this audit.
+$adapter->query('CREATE TABLE mailbox (id int NOT NULL PRIMARY KEY, credential varchar(1024) DEFAULT NULL)');
 Zend_Session::$_unitTestEnabled = true;
 Zend_Session::start();
 Zend_Db_Table::setDefaultAdapter($adapter);
 Zend_Registry::set('Client',['id'=>7,'parentid'=>0]);
-$user=['id'=>42,'clientid'=>7,'email'=>'sender@example.invalid','emailsender'=>'Fixture','emailsignature'=>'Fixture','smtphost'=>'smtp.example.invalid','smtpuser'=>'sender@example.invalid','smtppass'=>'fixture-only'];
-Zend_Registry::set('User',$user);
+// The sender's password is stored encrypted for a loopback server the operator file allows (no DNS, no connection).
+mkdir(BASE_PATH.'/configs',0700);
+file_put_contents(BASE_PATH.'/configs/mail.ini',"[network]\nallow[] = 127.0.0.0/8\n");
+$user=['id'=>42,'clientid'=>7,'email'=>'sender@example.invalid','emailsender'=>'Fixture','emailsignature'=>'Fixture','smtphost'=>'127.0.0.1','smtpuser'=>'sender@example.invalid','activated'=>1,'deleted'=>0];
+$adapter->insert('user',$user+['username'=>'fixture','password'=>'not-a-password','smtpcredential'=>DEEC_Mail_Smtp::seal($adapter,'user',$user,'fixture-only')]);
+$user+=$adapter->fetchRow('SELECT * FROM user WHERE id = 42');
+Zend_Registry::set('User',array_diff_key($user,array_flip(DEEC_Mail_Smtp::SECRETS)));
 $mysqli=mysqli_connect('localhost','root','','suppression_audit',0,$socket);
 mysqli_set_charset($mysqli, 'utf8mb4');
 mysqli_query($mysqli,"SET SESSION sql_mode = ''");

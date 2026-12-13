@@ -31,8 +31,11 @@ $db->insert('language', ['code' => 'de_DE', 'name' => 'Deutsch', 'clientid' => 7
 $db->insert('taxrate', ['id' => 71, 'name' => 'Fixture tax', 'rate' => '19', 'clientid' => 7]);
 $shop = ['id' => 51, 'clientid' => 7, 'title' => 'Synthetic go-live shop', 'url' => 'https://readiness.example.invalid/shop', 'activated' => 1, 'indexable' => 1,
 	'catalogenabled' => 1, 'checkoutenabled' => 1, 'contactenabled' => 1, 'language' => 'de_DE', 'timezone' => 'Europe/Berlin', 'shippingcurrency' => 'EUR',
-	'emailsender' => 'shop@example.invalid', 'smtphost' => 'smtp.example.invalid', 'smtpuser' => 'synthetic', 'smtppass' => 'fixture-secret-never-render'];
+	'emailsender' => 'shop@example.invalid', 'smtphost' => 'smtp.example.invalid', 'smtpuser' => 'synthetic'];
 $db->insert('shop', $shop);
+// The shop password is stored only encrypted, bound to this shop and its server (configs/mail-credentials.key of the fixture).
+@mkdir(BASE_PATH . '/configs', 0700);
+$db->update('shop', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'shop', $shop, 'fixture-secret-never-render')], 'id = 51');
 $db->insert('page', ['clientid' => 7, 'shopid' => 51, 'parentid' => 0, 'type' => 'home', 'title' => 'Home', 'activated' => 1]);
 $db->insert('menu', ['clientid' => 7, 'shopid' => 51, 'title' => 'Navigation', 'activated' => 1]);
 $db->insert('category', ['id' => 151, 'parentid' => 0, 'clientid' => 7, 'shopid' => 51, 'title' => 'Products', 'type' => 'shop', 'activated' => 1]);
@@ -60,6 +63,14 @@ $service = new Admin_Service_ShopReadiness();
 $report = $service->inspect(51); $states = statusesLive($report);
 checkLive($report['technicalStatus'] === 'ready' && $report['status'] === 'warning', 'Complete fixture must be technically ready but require manual acceptance: ' . json_encode($report));
 checkLive($states['freight'] === 'ready' && $states['images'] === 'ready', 'Multiple groups or public image failed');
+// Notifications need a password that still belongs to this shop and server; plaintext or a changed server does not count.
+checkLive($states['notifications'] === 'ready', 'Encrypted shop password not recognized');
+foreach ([['smtphost' => 'other.example.invalid'], ['smtpcredential' => null, 'smtppass' => 'fixture-secret-never-render'], ['smtpcredential' => 'v2:changed']] as $change) {
+	$before = $db->fetchRow('SELECT smtphost, smtppass, smtpcredential FROM shop WHERE id = 51');
+	$db->update('shop', $change, 'id = 51');
+	checkLive(statusesLive($service->inspect(51))['notifications'] === 'blocked', 'Unusable shop password reported ready: ' . implode(',', array_keys($change)));
+	$db->update('shop', $before, 'id = 51');
+}
 checkLive($states['entitlements'] === 'warning' && $states['legal'] === 'warning' && $states['operations'] === 'warning', 'Synthetic setup certified manual acceptance');
 
 // Reads must preserve all business rows, including historical snapshots and configuration.

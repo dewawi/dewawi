@@ -328,10 +328,12 @@ class Contacts_EmailController
 			}
 		} catch (Exception $e) {
 			error_log('Email send action failed: ' . $e->getMessage());
+			// A missing or no longer authorized SMTP password is shown with what the user has to do.
+			$smtp = str_starts_with($e->getMessage(), 'MESSAGES_SMTP_');
 			return $this->_helper->json([
 				'ok' => false,
-				'message' => 'send_failed',
-			]);
+				'message' => $smtp ? $e->getMessage() : 'send_failed',
+			] + ($smtp ? ['blocked' => true] : []));
 		}
 
 		return $this->_helper->json([

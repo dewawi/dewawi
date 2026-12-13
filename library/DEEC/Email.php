@@ -1,6 +1,11 @@
 <?php
 
 require_once __DIR__.'/Emailsuppression.php';
+// Stored SMTP passwords and the network policy for password logins (also used by cron.php without autoloader).
+require_once __DIR__.'/Mail/ImapException.php';
+require_once __DIR__.'/Mail/NetworkPolicy.php';
+require_once __DIR__.'/Mail/Credentials.php';
+require_once __DIR__.'/Mail/Smtp.php';
 
 class DEEC_Email {
 
@@ -44,9 +49,10 @@ class DEEC_Email {
 		$clientid = (int)$clientid;
 
 		$query = '
-			SELECT smtphost, smtpport, smtpauth, smtpsecure, smtpuser, smtppass, unsubscribeurl
+			SELECT id, clientid, smtphost, smtpport, smtpauth, smtpsecure, smtpuser, smtppass, smtpcredential, unsubscribeurl
 			FROM config
 			WHERE clientid = '.$clientid.'
+			ORDER BY id
 			LIMIT 1
 		';
 
@@ -63,27 +69,10 @@ class DEEC_Email {
 		return mysqli_fetch_assoc($result);
 	}
 
+	// Tenant SMTP settings (config row) or null when none are configured; the password only for its bound endpoint.
 	public static function buildSmtpConfig(array $config): ?array
 	{
-		$host = trim((string)($config['smtphost'] ?? ''));
-		$port = (int)($config['smtpport'] ?? 0);
-		$auth = (bool)($config['smtpauth'] ?? false);
-		$secure = trim((string)($config['smtpsecure'] ?? ''));
-		$username = trim((string)($config['smtpuser'] ?? ''));
-		$password = (string)($config['smtppass'] ?? '');
-
-		if($host === '' && $port === 0 && $secure === '' && $username === '' && $password === '') return null;
-		if($host === '' || $port <= 0) throw new InvalidArgumentException('SMTP configuration is incomplete');
-		if($auth && ($username === '' || $password === '')) throw new InvalidArgumentException('SMTP authentication configuration is incomplete');
-
-		return [
-			'host' => $host,
-			'auth' => $auth,
-			'username' => $username,
-			'password' => $password,
-			'secure' => $secure,
-			'port' => $port,
-		];
+		return DEEC_Mail_Smtp::config('client', $config);
 	}
 
 	public static function prepareMessageData(array $message): array
@@ -113,6 +102,24 @@ class DEEC_Email {
 		];
 	}
 
+	/**
+	 * A password is only sent over verified TLS (never downgraded to plain text) to an address the operator policy allows
+	 * for this name; the checked address is used, so a later DNS answer cannot redirect the login.
+	 */
+	private static function secureLogin(PHPMailer\PHPMailer\PHPMailer $mail): bool
+	{
+		$mail->SMTPSecure = strtolower($mail->SMTPSecure) === 'ssl' ? 'ssl' : 'tls';
+		try { $target = DEEC_Mail_NetworkPolicy::target($mail->Host, $mail->Port, 'smtp'); }
+		catch (DEEC_Mail_ImapException $exception) { return false; }
+		$mail->Host = str_contains($target['ip'], ':') ? '[' . $target['ip'] . ']' : $target['ip'];
+		$ssl = ['peer_name' => $target['host'], 'verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false, 'SNI_enabled' => true,
+			'disable_compression' => true, 'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT];
+		$cafile = DEEC_Mail_NetworkPolicy::settings()['cafile'];
+		if ($cafile) $ssl['cafile'] = $cafile;
+		$mail->SMTPOptions = ['ssl' => $ssl];
+		return true;
+	}
+
 	public static function sendMessage(array $smtp, array $message, array $context = []): array
 	{
 		require_once(BASE_PATH.'/library/PHPMailer/Exception.php');
@@ -133,7 +140,6 @@ class DEEC_Email {
 		$mail->SMTPSecure = (string)($smtp['secure'] ?? '');
 		$mail->Port = (int)($smtp['port'] ?? 465);
 		if (isset($smtp['timeout'])) $mail->Timeout = max(1, min(60, (int)$smtp['timeout']));
-
 		$mail->setFrom((string)($message['fromEmail'] ?? ''), (string)($message['fromName'] ?? ''));
 
 		foreach(self::normalizeAddresses($message['to'] ?? []) as $address) $mail->addAddress($address);
@@ -185,6 +191,7 @@ class DEEC_Email {
 				$envelope[$field] = array_column($mail->$getter(), 0);
 			}
 			return $protection->dispatch((int)($context['clientid'] ?? 0), $emailmessageId, $envelope, $mail->Subject, $mail->Body, static function () use ($mail, $smtp): array {
+				if ($mail->SMTPAuth && !self::secureLogin($mail)) return ['sent' => false, 'error' => 'MESSAGES_SMTP_SERVER_NOT_ALLOWED'];
 				try { return $mail->postSend() ? ['sent' => true, 'error' => ''] : ['sent' => false, 'error' => self::normalizeDiagnostic($mail->ErrorInfo, $smtp)]; }
 				catch (Throwable $exception) { return ['sent' => false, 'error' => 'Email transport acceptance was not confirmed: '.self::normalizeDiagnostic($exception->getMessage(), $smtp)]; }
 			});
@@ -267,14 +274,7 @@ class DEEC_Email {
 					if(empty($user['email'])) throw new Exception('Campaign sender email is missing');
 					$fromEmail = $user['email'];
 				} else {
-					$smtpConfig = [
-						'host' => $user['smtphost'],
-						'auth' => true,
-						'username' => $user['smtpuser'],
-						'password' => $user['smtppass'],
-						'secure' => 'ssl',
-						'port' => 465,
-					];
+					$smtpConfig = DEEC_Mail_Smtp::config('user', $user) ?? throw new Exception('Campaign sender SMTP host is missing');
 					$fromEmail = $user['smtpuser'];
 				}
 
@@ -304,14 +304,7 @@ class DEEC_Email {
 				$data['module'] = 'campaigns';
 				$data['controller'] = 'campaign';
 			} else {
-				$smtpConfig = [
-					'host' => $user['smtphost'],
-					'auth' => true,
-					'username' => $user['smtpuser'],
-					'password' => $user['smtppass'],
-					'secure' => 'ssl',
-					'port' => 465,
-				];
+				$smtpConfig = DEEC_Mail_Smtp::config('user', $user) ?? throw new Exception('Sender SMTP host is missing');
 			}
 //print_r($recipients);
 

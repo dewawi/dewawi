@@ -109,13 +109,15 @@ foreach (['de_DE', 'en_US'] as $locale) {
     foreach ($view->catalog as $key => $text) {
         if (str_starts_with($key, 'MESSAGES_UPLOAD_')) check($text !== '' && $text !== $key, $locale . ': untranslated upload message ' . $key);
     }
-    check(count($translations) === 95 && !in_array('', $translations, true), $locale . ': incomplete browser translations');
+    check(count($translations) === 101 && !in_array('', $translations, true), $locale . ': incomplete browser translations');
     foreach (['MESSAGES_CSRF_FAILED', 'MESSAGES_DELETE_CONFIRM', 'MESSAGES_VARIANT_CREATE_FAILED', 'MESSAGES_RECORD_UNAVAILABLE',
         'MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT',
         'MESSAGES_EMAIL_BLOCKED_SHARED', 'MESSAGES_EMAIL_BLOCKED', 'MESSAGES_EMAIL_SUPPRESSION_FAILED',
         'CONTACTS_EMAIL_RELEASE_REASON', 'CONTACTS_EMAIL_SUPPRESS_CONFIRM', 'MESSAGES_SLUG_CONFLICT',
         'MESSAGES_SLUG_RESERVED', 'MESSAGES_SLUG_PARENT_INVALID', 'MESSAGES_SLUG_HAS_CHILDREN',
-        'MESSAGES_SLUG_SHOP_INVALID', 'MESSAGES_REDIRECT_CONFLICT', 'MESSAGES_REDIRECT_TARGET_INVALID'] as $key) {
+        'MESSAGES_SLUG_SHOP_INVALID', 'MESSAGES_REDIRECT_CONFLICT', 'MESSAGES_REDIRECT_TARGET_INVALID',
+        'MESSAGES_SMTP_PASSWORD_MISSING', 'MESSAGES_SMTP_PASSWORD_REAUTHORIZE', 'MESSAGES_SMTP_PASSWORD_TOO_LONG',
+        'MESSAGES_SMTP_PASSWORD_UNAVAILABLE', 'MESSAGES_SMTP_ACCOUNT_INCOMPLETE', 'MESSAGES_SMTP_SERVER_NOT_ALLOWED'] as $key) {
         check(($translations[$key] ?? null) === $view->catalog[$key], $locale . ': missing cleanup browser message ' . $key);
     }
     foreach ($translations as $key => $text) check($key !== $text, $locale . ': untranslated browser key ' . $key);

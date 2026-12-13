@@ -2,9 +2,11 @@
 
 // Decides which mail servers DEWAWI may contact and which may receive a stored sending password.
 // Installation settings come from the private file configs/mail.ini; the user interface cannot widen them.
+// Applies to IMAP and to every SMTP connection that transmits a password; SMTP relays without login are not restricted.
 final class DEEC_Mail_NetworkPolicy
 {
 	public const PORTS = [993, 143];
+	public const SMTP_PORTS = [465, 587, 25];
 	public const FILE = '/configs/mail.ini';
 
 	/** @var callable|null host => list of IP addresses (tests only) */
@@ -26,7 +28,9 @@ final class DEEC_Mail_NetworkPolicy
 		$ini = is_file($path) && !is_link($path) ? @parse_ini_file($path, true, INI_SCANNER_RAW) : [];
 		$ini = is_array($ini) ? $ini : [];
 		$allow = array_values(array_filter((array)($ini['network']['allow'] ?? []), static fn($cidr) => self::validCidr((string)$cidr)));
-		$ports = array_values(array_unique(array_merge(self::PORTS, array_map('intval', array_filter((array)($ini['network']['ports'] ?? []), static fn($port) => ctype_digit((string)$port) && (int)$port > 0 && (int)$port < 65536)))));
+		$extra = static fn(string $name) => array_map('intval', array_filter((array)($ini['network'][$name] ?? []), static fn($port) => ctype_digit((string)$port) && (int)$port > 0 && (int)$port < 65536));
+		$ports = array_values(array_unique(array_merge(self::PORTS, $extra('ports'))));
+		$smtpPorts = array_values(array_unique(array_merge(self::SMTP_PORTS, $extra('smtpports'))));
 		$cafile = (string)($ini['tls']['cafile'] ?? '');
 		$map = [];
 		foreach ((array)($ini['trust']['map'] ?? []) as $entry) {
@@ -35,7 +39,7 @@ final class DEEC_Mail_NetworkPolicy
 			$imap = self::host($parts[2]);
 			if ($smtp && $imap) $map[$smtp][] = [$imap, (int)$parts[3], $parts[4]];
 		}
-		return self::$settings = ['allow' => $allow, 'ports' => $ports, 'cafile' => $cafile !== '' && is_file($cafile) ? $cafile : null, 'map' => $map];
+		return self::$settings = ['allow' => $allow, 'ports' => $ports, 'smtpports' => $smtpPorts, 'cafile' => $cafile !== '' && is_file($cafile) ? $cafile : null, 'map' => $map];
 	}
 
 	public static function reset(): void { self::$settings = null; }
@@ -56,10 +60,10 @@ final class DEEC_Mail_NetworkPolicy
 	}
 
 	/** @return array{host: string, ip: string, port: int} the checked address to connect to (prevents DNS rebinding) */
-	public static function target(string $host, int $port): array
+	public static function target(string $host, int $port, string $protocol = 'imap'): array
 	{
 		$host = self::host($host);
-		if (!$host || !in_array($port, self::settings()['ports'], true)) throw new DEEC_Mail_ImapException('policy');
+		if (!$host || !in_array($port, self::settings()[$protocol === 'smtp' ? 'smtpports' : 'ports'], true)) throw new DEEC_Mail_ImapException('policy');
 		$addresses = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : self::resolve($host);
 		if (!$addresses) throw new DEEC_Mail_ImapException('unreachable');
 		// One forbidden address rejects the whole name: no address may be chosen that the policy did not allow.

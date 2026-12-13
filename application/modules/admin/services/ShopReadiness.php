@@ -210,7 +210,7 @@ class Admin_Service_ShopReadiness
 		if (!$needed) return;
 		$host = trim((string)$shop['smtphost']);
 		$valid = DEEC_Filter::isValidEmail(DEEC_Filter::email((string)$shop['emailsender'])) && $host !== '' && strlen($host) <= 255
-			&& !preg_match('/[\x00-\x20\x7f]/', $host) && trim((string)$shop['smtpuser']) !== '' && (string)$shop['smtppass'] !== '';
+			&& !preg_match('/[\x00-\x20\x7f]/', $host) && trim((string)$shop['smtpuser']) !== '' && DEEC_Mail_Smtp::state('shop', $shop) === 'ready';
 		$this->add('notifications', $valid ? 'ready' : 'blocked');
 		$controllers = [];
 		if (!empty($shop['checkoutenabled'])) $controllers[] = 'checkout';

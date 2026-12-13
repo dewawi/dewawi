@@ -91,7 +91,8 @@ def run(c):
     fresh()
     for _ in range(2): get()
     check(sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'GET creates database state')
-    check('password' not in get().lower(), 'Password requested')
+    # The page itself must not ask for a password; global client messages may mention one.
+    check(not re.search(r'<input[^>]+type="password"|name="password"', get()), 'Password requested')
     for user in ['dbupdates', 'dbread']:
         configure(user); post('check')
         sql('DELETE FROM tenant_fixture WHERE id=99', c['database'])

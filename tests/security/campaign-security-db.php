@@ -59,12 +59,12 @@ $users = [
 ];
 foreach ($users as $id => [$name, $clientId, $admin, $activated, $deleted]) {
 	insert('user', ['id' => $id, 'username' => 'user' . $id, 'password' => 'not-a-password', 'name' => $name, 'email' => "user$id@client$clientId.example.invalid", 'admin' => $admin,
-		'emailsender' => $name, 'emailsignature' => "Signature of user $id", 'smtphost' => "user$id.smtp.invalid", 'smtpuser' => "smtp$id@client$clientId.example.invalid", 'smtppass' => "secret-$id",
+		'emailsender' => $name, 'emailsignature' => "Signature of user $id", 'smtphost' => "127.0.1.$id", 'smtpuser' => "smtp$id@client$clientId.example.invalid",
 		'clientid' => $clientId, 'activated' => $activated, 'deleted' => $deleted]);
 	$contacts = $id === 46 ? null : json_encode(['contact' => ['view', 'add', 'edit', 'delete'], 'email' => ['view', 'add', 'edit']]);
 	insert('permission', ['userid' => $id, 'contacts' => $contacts, 'clientid' => $clientId]);
 }
-insert('config', ['clientid' => 7, 'smtphost' => 'tenant7.smtp.invalid', 'smtpport' => 587, 'smtpauth' => 1, 'smtpsecure' => 'tls', 'smtpuser' => 'tenant7-user', 'smtppass' => 'tenant7-secret', 'unsubscribeurl' => 'https://client7.example.invalid/unsubscribe']);
+insert('config', ['clientid' => 7, 'smtphost' => '127.0.0.7', 'smtpport' => 587, 'smtpauth' => 1, 'smtpsecure' => 'tls', 'smtpuser' => 'tenant7-user', 'unsubscribeurl' => 'https://client7.example.invalid/unsubscribe']);
 foreach ([[301, 7, 'Own customers'], [302, 9, 'Foreign customers'], [303, 8, 'Child customers'], [304, 11, 'Second tenant customers']] as [$id, $clientId, $title]) insert('category', ['id' => $id, 'parentid' => 0, 'shopid' => 0, 'title' => $title, 'type' => 'contact', 'clientid' => $clientId, 'activated' => 1]);
 $contactId = 100;
 foreach ([7 => 'Own Recipient GmbH', 8 => 'Child Recipient KG', 9 => 'Foreign Secret AG', 11 => 'Second Tenant Recipient'] as $clientId => $name) {
@@ -93,6 +93,10 @@ $campaignCount = static fn(): int => (int)$pdo->query('SELECT COUNT(*) FROM camp
 // Web context: real controller and models on the isolated database, without layout or bootstrap.
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_campaign_test', 'charset' => 'utf8mb4']);
 Zend_Db_Table::setDefaultAdapter($adapter);
+// Sending passwords are stored encrypted, each bound to its owner and server (loopback literals, no DNS).
+mkdir(BASE_PATH . '/configs', 0700);
+foreach (array_keys($users) as $id) $adapter->update('user', ['smtpcredential' => DEEC_Mail_Smtp::seal($adapter, 'user', $adapter->fetchRow('SELECT * FROM user WHERE id = ?', [$id]), "secret-$id")], ['id = ?' => $id]);
+$adapter->update('config', ['smtpcredential' => DEEC_Mail_Smtp::seal($adapter, 'client', $adapter->fetchRow('SELECT * FROM config WHERE clientid = 7'), 'tenant7-secret')], ['clientid = ?' => 7]);
 Zend_Session::$_unitTestEnabled = true;
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 $translate = new DEEC_Translate('en_US');
@@ -307,6 +311,9 @@ symlink($root . '/application', $cron . '/application');
 foreach (['application.ini', 'version.php'] as $file) symlink($root . '/configs/' . $file, $cron . '/configs/' . $file);
 foreach (scandir($root . '/library') as $entry) if (!in_array($entry, ['.', '..', 'PHPMailer'], true)) symlink($root . '/library/' . $entry, $cron . '/library/' . $entry);
 file_put_contents($cron . '/configs/database.ini', "[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\nresources.db.params.password = \"\"\nresources.db.params.dbname = dewawi_campaign_test\nresources.db.params.charset = utf8mb4\n");
+// The cron installation uses the same key and allows the loopback test servers for password logins.
+copy(BASE_PATH . '/configs/mail-credentials.key', $cron . '/configs/mail-credentials.key');
+file_put_contents($cron . '/configs/mail.ini', "[network]\nallow[] = 127.0.0.0/8\n");
 foreach (['SMTP.php', 'Exception.php'] as $file) file_put_contents($cron . '/library/PHPMailer/' . $file, "<?php // Simulated transport only.\n");
 file_put_contents($cron . '/library/PHPMailer/PHPMailer.php', <<<'PHP'
 <?php
@@ -334,7 +341,7 @@ class PHPMailer
 	public function preSend() { return true; }
 	public function postSend()
 	{
-		file_put_contents(dirname(__DIR__, 2) . '/transport.jsonl', json_encode(['host' => $this->Host, 'username' => $this->Username, 'password' => $this->Password, 'from' => $this->from[0],
+		file_put_contents(dirname(__DIR__, 2) . '/transport.jsonl', json_encode(['host' => $this->Host, 'peer' => $this->SMTPOptions['ssl']['peer_name'] ?? null, 'verify' => $this->SMTPOptions['ssl']['verify_peer'] ?? null, 'secure' => $this->SMTPSecure, 'username' => $this->Username, 'password' => $this->Password, 'from' => $this->from[0],
 			'name' => $this->from[1], 'to' => $this->envelope['to'], 'body' => $this->Body]) . "\n", FILE_APPEND);
 		return true;
 	}
@@ -367,11 +374,12 @@ foreach (array_filter(explode("\n", (is_file($cron . '/transport.jsonl') ? file_
 }
 $log = file_get_contents($cron . '/logs/cron.log');
 $sent = static fn(int $id): bool => !empty($deliveries[$id]);
-check($sent(601) && $deliveries[601][0]['host'] === 'tenant7.smtp.invalid' && $deliveries[601][0]['username'] === 'tenant7-user' && $deliveries[601][0]['from'] === 'user42@client7.example.invalid'
+check($sent(601) && $deliveries[601][0]['host'] === '127.0.0.7' && $deliveries[601][0]['peer'] === '127.0.0.7' && $deliveries[601][0]['verify'] === true && $deliveries[601][0]['secure'] === 'tls'
+	&& $deliveries[601][0]['username'] === 'tenant7-user' && $deliveries[601][0]['password'] === 'tenant7-secret' && $deliveries[601][0]['from'] === 'user42@client7.example.invalid'
 	&& $deliveries[601][0]['to'] === ['recipient@client7.example.invalid'] && str_contains($deliveries[601][0]['body'], 'Signature of user 42'), 'Authorized campaign was not sent with the tenant SMTP account');
-check($sent(602) && $deliveries[602][0]['host'] === 'user47.smtp.invalid' && $deliveries[602][0]['username'] === 'smtp47@client11.example.invalid' && $deliveries[602][0]['password'] === 'secret-47'
+check($sent(602) && $deliveries[602][0]['host'] === '127.0.1.47' && $deliveries[602][0]['secure'] === 'ssl' && $deliveries[602][0]['username'] === 'smtp47@client11.example.invalid' && $deliveries[602][0]['password'] === 'secret-47'
 	&& $deliveries[602][0]['from'] === 'smtp47@client11.example.invalid', 'Authorized personal SMTP sending was changed');
-check($sent(610) && $deliveries[610][0]['host'] === 'tenant7.smtp.invalid' && $deliveries[610][0]['from'] === 'user60@client8.example.invalid', 'Child client user can no longer send for the parent client');
+check($sent(610) && $deliveries[610][0]['host'] === '127.0.0.7' && $deliveries[610][0]['from'] === 'user60@client8.example.invalid', 'Child client user can no longer send for the parent client');
 // The parent user passes the sender check; the existing suppression policy still blocks marketing from child clients.
 check(!$sent(606) && !str_contains($log, 'Campaign 606 skipped') && str_contains($log, 'Campaign 606 send error: Shared marketing scope requires an explicit policy'), 'Sender check or shared marketing policy changed for child clients');
 check($sent(607) && $deliveries[607][0]['from'] === 'user51@client9.example.invalid', 'Administrator can no longer send own campaigns');

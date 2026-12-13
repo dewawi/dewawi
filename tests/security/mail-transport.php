@@ -4,11 +4,12 @@
 if (PHP_SAPI !== 'cli' || !str_starts_with($argv[1] ?? '', '/tmp/dewawi-mail-transport-')) exit(2);
 error_reporting(E_ALL & ~E_DEPRECATED);
 $root = dirname(__DIR__, 2);
-define('BASE_PATH', $root);
+$work = $argv[1];
+// The disposable directory holds the operator file configs/mail.ini and links the library.
+define('BASE_PATH', $work);
 set_include_path($root.'/library'.PATH_SEPARATOR.get_include_path());
 require_once 'Zend/Loader/Autoloader.php';
 Zend_Loader_Autoloader::getInstance()->registerNamespace('DEEC_');
-$work = $argv[1];
 $db = new PDO('mysql:unix_socket='.$work.'/mysql.sock', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $db->exec('CREATE DATABASE mail_transport');
 $db->exec('USE mail_transport');
@@ -64,7 +65,7 @@ foreach (json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR)
     foreach ($case['transport_envelope'] ?? [] as $field => $addresses) $message[$field] = $addresses;
     $storedContent = $db->query('SELECT subject, body FROM emailmessage WHERE id = '.$message['emailmessageId'])->fetch(PDO::FETCH_ASSOC);
     $suppressionBefore = $db->query('SELECT * FROM email_suppression ORDER BY clientid, email')->fetchAll(PDO::FETCH_ASSOC);
-    $smtp = ['host' => '127.0.0.1', 'port' => $case['port'], 'auth' => $case['auth'] ?? false,
+    $smtp = ['host' => $case['host'] ?? '127.0.0.1', 'port' => $case['port'], 'auth' => $case['auth'] ?? false,
         'username' => 'fixture', 'password' => $case['password'] ?? 'fixture-secret', 'secure' => $case['secure'] ?? '', 'timeout' => 3, 'debug' => $case['debug'] ?? 0];
     if (!empty($case['retry'])) {
         $blocked = DEEC_Email::sendMessage($smtp, array_replace($message, ['body' => 'changed-private-body']), ['connection' => $db, 'clientid' => 7]);

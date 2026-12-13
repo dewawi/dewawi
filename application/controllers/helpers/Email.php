@@ -505,40 +505,40 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 	{
 		if($module === 'shops') {
 			$shop = Zend_Registry::get('Shop');
-			$smtpConfig = $this->getDirectSmtpConfig($shop, 'Shop');
+			$smtpConfig = $this->getDirectSmtpConfig('shop', $shop, 'Shop');
 			$fromEmail = DEEC_Filter::email((string)($shop['emailsender'] ?? ''));
 			if(!DEEC_Filter::isValidEmail($fromEmail)) throw new RuntimeException('Shop sender email is missing or invalid');
 
 			return [$smtpConfig, $fromEmail, (string)($shop['title'] ?? '')];
 		}
 
-		$user = Zend_Registry::get('User');
-		$smtpConfig = $this->getDirectSmtpConfig($user, 'User');
+		// The session copy of the user holds no password; the stored one is read for this send only.
+		$user = (new Users_Model_DbTable_User())->getActiveUserById((int)(Zend_Registry::get('User')['id'] ?? 0));
+		if(!$user) throw new RuntimeException('User is not available');
+		$smtpConfig = $this->getDirectSmtpConfig('user', $user, 'User');
 		$fromEmail = DEEC_Filter::email((string)($user['smtpuser'] ?? ''));
 		if(!DEEC_Filter::isValidEmail($fromEmail)) throw new RuntimeException('User SMTP username must be a valid sender email address');
 
 		return [$smtpConfig, $fromEmail, (string)($user['emailsender'] ?? '')];
 	}
 
-	private function getDirectSmtpConfig(array $source, string $context): array
+	// Users and shops send over port 465 with TLS; the password is only released for the endpoint it is bound to.
+	private function getDirectSmtpConfig(string $source, array $row, string $context): array
 	{
-		$host = trim((string)($source['smtphost'] ?? ''));
-		$username = trim((string)($source['smtpuser'] ?? ''));
-		$password = (string)($source['smtppass'] ?? '');
+		$host = trim((string)($row['smtphost'] ?? ''));
+		$username = trim((string)($row['smtpuser'] ?? ''));
 
 		if($host === '') throw new RuntimeException($context.' SMTP host is missing');
 		if(strlen($host) > 255 || preg_match('/[\x00-\x20\x7f]/', $host)) throw new RuntimeException($context.' SMTP host is invalid');
 		if($username === '') throw new RuntimeException($context.' SMTP username is missing');
-		if($password === '') throw new RuntimeException($context.' SMTP password is missing');
 
-		return [
-			'host' => $host,
-			'auth' => true,
-			'username' => $username,
-			'password' => $password,
-			'secure' => 'ssl',
-			'port' => 465,
-		];
+		try {
+			return DEEC_Mail_Smtp::config($source, $row);
+		} catch(DomainException $e) {
+			throw new RuntimeException($e->getMessage());
+		} catch(RuntimeException $e) {
+			throw new RuntimeException('MESSAGES_SMTP_PASSWORD_UNAVAILABLE');
+		}
 	}
 
 	private function getEmailBody($module, $controller, $formData, $data, $items, ?array $inquiry = null)

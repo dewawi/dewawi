@@ -8,7 +8,19 @@ if (PHP_SAPI !== 'cli') {
 // Run with: php tests/security/shop-email-recipients.php (in-memory fixtures, no SMTP connection).
 error_reporting(E_ALL & ~E_DEPRECATED);
 $root = dirname(__DIR__, 2);
-if (!defined('BASE_PATH')) define('BASE_PATH', $root);
+// Mirror of the installation with its own configs directory, so the test key never lands in the repository.
+$work = sys_get_temp_dir() . '/dewawi-shop-email-' . bin2hex(random_bytes(6));
+mkdir($work . '/configs', 0700, true);
+foreach (array_diff(scandir($root), ['.', '..', 'configs']) as $entry) symlink($root . '/' . $entry, $work . '/' . $entry);
+foreach (array_diff(scandir($root . '/configs'), ['.', '..', 'mail-credentials.key', 'mail.ini']) as $entry) symlink($root . '/configs/' . $entry, $work . '/configs/' . $entry);
+file_put_contents($work . '/configs/mail-credentials.key', 'DEWAWI-MAIL-KEY-1 ' . base64_encode(random_bytes(32)) . "\n");
+register_shutdown_function(static function () use ($work): void {
+    foreach (array_diff(scandir($work . '/configs'), ['.', '..']) as $entry) unlink($work . '/configs/' . $entry);
+    rmdir($work . '/configs');
+    foreach (array_diff(scandir($work), ['.', '..']) as $entry) unlink($work . '/' . $entry);
+    rmdir($work);
+});
+define('BASE_PATH', $work);
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 spl_autoload_register(static function (string $class) use ($root): void {
     if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) {
@@ -159,7 +171,7 @@ $viewRenderer->view = new class {
 
 function sendShopEmail(string $customerEmail, string $internalEmail, array $behaviors, string $controller = 'contact', int $orderId = 0, array $overrides = [], ?array $site = null, ?string $requestController = null, ?array $inquiry = null, array $attachPaths = []): array
 {
-    Zend_Registry::set('Shop', [
+    $shop = [
         'id' => 41,
         'clientid' => 7,
         'title' => 'Example Shop',
@@ -168,8 +180,9 @@ function sendShopEmail(string $customerEmail, string $internalEmail, array $beha
         'emailsender' => $internalEmail,
         'smtphost' => 'smtp.shop.example.invalid',
         'smtpuser' => 'shop-smtp-user',
-        'smtppass' => 'shop-smtp-password',
-    ]);
+    ];
+    $shop['smtpcredential'] = DEEC_Mail_Smtp::seal(Zend_Db::factory('Pdo_Mysql', ['host' => '127.0.0.1', 'username' => 'unused', 'password' => '', 'dbname' => 'unused']), 'shop', $shop, 'shop-smtp-password');
+    Zend_Registry::set('Shop', $shop);
     $post = [
         'email' => $customerEmail,
         'name' => 'Ada Example',
@@ -221,7 +234,7 @@ check($result['customerAccepted'] === true && DEEC_Email::$messages[0]['attachme
 check(array_column(Shops_Model_DbTable_Emailmessage::$inserted, 'documentid') === [77, 77], 'Inquiry notifications are not linked to the stored inquiry');
 check(DEEC_Email::$messages[0]['fromEmail'] === 'shop@example.invalid' && DEEC_Email::$messages[1]['fromEmail'] === 'shop@example.invalid', 'Shop sender changed between attempts');
 check(DEEC_Email::$messages[0]['subject'] === DEEC_Email::$messages[1]['subject'] && DEEC_Email::$messages[0]['body'] === DEEC_Email::$messages[1]['body'], 'Existing template content changed between recipients');
-check(DEEC_Email::$smtp[0]['host'] === 'smtp.shop.example.invalid' && DEEC_Email::$smtp[1]['host'] === 'smtp.shop.example.invalid', 'An attempt did not use shop SMTP');
+check(DEEC_Email::$smtp[0]['host'] === 'smtp.shop.example.invalid' && DEEC_Email::$smtp[1]['host'] === 'smtp.shop.example.invalid' && DEEC_Email::$smtp[0]['password'] === 'shop-smtp-password', 'An attempt did not use shop SMTP');
 check(DEEC_Email::$messages[0]['emailmessageId'] !== DEEC_Email::$messages[1]['emailmessageId'], 'Attempts did not receive separate message IDs');
 
 $result = sendShopEmail('SHOP@example.invalid', 'shop@example.invalid', [true]);

@@ -23,6 +23,12 @@ spl_autoload_register(static function (string $class) use ($root): void {
     }
 });
 require_once $root . '/application/controllers/helpers/Email.php';
+// Disposable key directory: the sending password of the fixture user is stored encrypted, as in production.
+$work = sys_get_temp_dir() . '/dewawi-quote-email-' . bin2hex(random_bytes(6));
+mkdir($work . '/configs', 0700, true);
+define('BASE_PATH', $work);
+file_put_contents($work . '/configs/mail-credentials.key', 'DEWAWI-MAIL-KEY-1 ' . base64_encode(random_bytes(32)) . "\n");
+register_shutdown_function(static function () use ($work): void { @unlink($work . '/configs/mail-credentials.key'); @rmdir($work . '/configs'); @rmdir($work); });
 
 $checks = 0;
 function check(bool $condition, string $message): void
@@ -162,8 +168,10 @@ function setupQuoteEmail(bool $shared = false): void
     $contactClientId = $shared ? 70 : 7;
     Zend_Registry::set('User', [
         'id' => 42, 'clientid' => 7, 'email' => 'sender@example.invalid', 'emailsender' => 'Sender', 'emailsignature' => 'Signature',
-        'smtphost' => 'smtp.user.example.invalid', 'smtpuser' => 'smtp-user@example.invalid', 'smtppass' => 'fixture-password',
+        'smtphost' => 'smtp.user.example.invalid', 'smtpuser' => 'smtp-user@example.invalid',
     ]);
+    $account = ['id' => 42, 'clientid' => 7, 'activated' => 1, 'deleted' => 0, 'emailsender' => 'Sender', 'smtphost' => 'smtp.user.example.invalid', 'smtpuser' => 'smtp-user@example.invalid', 'smtppass' => null];
+    $account['smtpcredential'] = DEEC_Mail_Smtp::seal($adapter, 'user', $account, 'fixture-password');
     Zend_Registry::set('Client', ['id' => $contactClientId, 'parentid' => $shared ? 70 : 0, 'modules' => ['contacts' => $contactClientId, 'sales' => 7]]);
     Zend_Registry::set('Config', ['smtphost' => 'ses-central.example.invalid', 'smtpport' => 587, 'smtpuser' => 'central-user', 'smtppass' => 'central-password']);
     DEEC_Email::$result = ['sent' => true, 'error' => ''];
@@ -176,6 +184,7 @@ function setupQuoteEmail(bool $shared = false): void
     $email = ['id' => 300, 'parentid' => 100, 'module' => 'contacts', 'controller' => 'contact', 'clientid' => $contactClientId, 'deleted' => 0, 'email' => 'customer@example.invalid', 'suppressed' => 0];
     $message = ['id' => 400, 'documentid' => 10, 'contactid' => 100, 'campaignid' => null, 'module' => 'sales', 'controller' => 'quote', 'recipient' => $email['email'], 'clientid' => $contactClientId, 'deleted' => 0, 'subject' => 'Quote', 'body' => '[SALUTATION] [SIGNATURE]'];
     $adapter->rows = [
+        'user' => [$account],
         'permission' => [['id' => 1, 'userid' => 42, 'clientid' => 7, 'deleted' => 0, 'sales' => '{"quote":["view","add"]}']],
         'quote' => [$quote, array_replace($quote, ['id' => 11, 'clientid' => 8]), array_replace($quote, ['id' => 12, 'clientid' => 70]), array_replace($quote, ['id' => 13, 'deleted' => 1])],
         'contact' => [$contact, array_replace($contact, ['id' => 101, 'contactid' => 501]), array_replace($contact, ['id' => 102, 'clientid' => 8])],
@@ -237,7 +246,7 @@ foreach ([false, true] as $shared) {
     foreach ([300 => 'customer@example.invalid', 301 => 'person@example.invalid', 311 => 'john@example.invalid', 312 => 'john.alt@example.invalid'] as $id => $address) {
         check(sendQuoteEmail(['recipient' => $id]), 'Allowed contact or contact-person email was rejected');
         check(count(DEEC_Email::$sent) === 1 && DEEC_Email::$sent[0]['to'] === [$address], 'Wrong recipient or duplicate send');
-        check(DEEC_Email::$smtp[0]['host'] === 'smtp.user.example.invalid' && DEEC_Email::$sent[0]['fromEmail'] === 'smtp-user@example.invalid', 'Normal email did not use the user SMTP configuration and sender');
+        check(DEEC_Email::$smtp[0]['host'] === 'smtp.user.example.invalid' && DEEC_Email::$smtp[0]['password'] === 'fixture-password' && DEEC_Email::$sent[0]['fromEmail'] === 'smtp-user@example.invalid', 'Normal email did not use the user SMTP configuration and sender');
         check(QuoteEmailTestFlashMessenger::$messages === ['MESSAGES_EMAIL_SENT_SUCCESS'], 'Normal email success message is missing or duplicated');
         check(DEEC_Feedback::$requests[0][2] === 10 && DEEC_Feedback::$requests[0][3] === 7, 'Feedback used contact tenant instead of quote tenant');
         check($adapter->writes[0][1]['clientid'] === ($shared ? 70 : 7), 'Existing email log tenant changed');

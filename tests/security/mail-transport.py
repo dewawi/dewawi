@@ -7,11 +7,15 @@ from pathlib import Path
 import socketserver
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT/'tests/mail'))
+from imap_server import make_pki  # noqa: E402
 DEFAULT_ENVELOPE = dict(to=['receiver@xn--bcher-kva.invalid'], cc=['cc@example.invalid'], bcc=['bcc@example.invalid'])
 
 
@@ -20,7 +24,7 @@ class Sink(socketserver.StreamRequestHandler):
         self.server.connections.append(self.client_address)
         try:
             self.connection.settimeout(8)
-            if self.server.mode == 'smtps':
+            if self.server.mode.startswith('smtps'):
                 self.connection = self.server.tls.wrap_socket(self.connection, server_side=True)
                 self.rfile = self.connection.makefile('rb')
                 self.wfile = self.connection.makefile('wb', buffering=0)
@@ -34,12 +38,15 @@ class Sink(socketserver.StreamRequestHandler):
                     if self.server.mode in ('starttls', 'untrusted') and not isinstance(self.connection, ssl.SSLSocket):
                         self.wfile.write(b'250-STARTTLS\r\n')
                     self.wfile.write(b'250-AUTH PLAIN\r\n250 SIZE 1000000\r\n')
+                elif upper.startswith(b'STARTTLS') and self.server.mode == 'plain-auth':
+                    self.wfile.write(b'502 Not supported\r\n')
                 elif upper.startswith(b'STARTTLS'):
                     self.wfile.write(b'220 Begin TLS\r\n')
                     self.connection = self.server.tls.wrap_socket(self.connection, server_side=True)
                     self.rfile = self.connection.makefile('rb')
                     self.wfile = self.connection.makefile('wb', buffering=0)
                 elif upper.startswith(b'AUTH PLAIN'):
+                    self.server.logins.append(isinstance(self.connection, ssl.SSLSocket))
                     self.wfile.write(b'334 \r\n')
                     authenticated = base64.b64decode(self.rfile.readline().strip()) == b'\0fixture\0fixture-secret'
                     self.wfile.write(b'235 Accepted\r\n' if authenticated else b'535 Rejected\r\n')
@@ -77,6 +84,9 @@ def main():
         try:
             for name in ('server', 'untrusted'):
                 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', str(work/(name+'.key')), '-out', str(work/(name+'.pem'))], check=True, capture_output=True)
+            # Certificates of a test CA for the password checks: valid, wrong name and expired.
+            make_pki(work/'pki')
+            (work/'ca-bundle.pem').write_bytes((work/'server.pem').read_bytes() + (work/'pki/ca.pem').read_bytes())
             (work/'fixture.pdf').write_bytes(b'%PDF-1.4\n% isolated attachment\n%%EOF\n')
             (work/'fixture.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8e0AAAAASUVORK5CYII='))
             subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, capture_output=True)
@@ -88,17 +98,23 @@ def main():
                     break
                 time.sleep(.1)
             ports = {}
-            for mode in ('plain', 'starttls', 'smtps', 'untrusted', 'reject-recipient', 'reject-data', 'reject-unicode', 'reject-invalid', 'reject-secret', 'reject-data-invalid'):
+            for mode in ('plain', 'starttls', 'smtps', 'untrusted', 'reject-recipient', 'reject-data', 'reject-unicode', 'reject-invalid', 'reject-secret', 'reject-data-invalid', 'plain-auth', 'smtps-wrongname', 'smtps-expired'):
                 server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Sink)
                 server.daemon_threads = True
                 server.mode, server.messages = mode, []
-                server.connections = []
+                server.connections, server.logins = [], []
                 server.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-                cert = 'untrusted' if mode == 'untrusted' else 'server'
+                cert = {'untrusted': 'untrusted', 'smtps-wrongname': 'pki/wrongname', 'smtps-expired': 'pki/expired'}.get(mode, 'server')
                 server.tls.load_cert_chain(work/(cert+'.pem'), work/(cert+'.key'))
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 ports[mode] = server.server_address[1]
                 servers.append(server)
+            # Operator file of this disposable installation: loopback and the fixture ports may receive a password,
+            # the plain sink port may not; certificates are checked against the fixture CAs.
+            (work/'configs').mkdir()
+            (work/'library').symlink_to(ROOT/'library', target_is_directory=True)
+            allowed = [ports[mode] for mode in ('starttls', 'smtps', 'untrusted', 'plain-auth', 'smtps-wrongname', 'smtps-expired')]
+            (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'smtpports[] = {port}\n' for port in allowed) + f'[tls]\ncafile = {work}/ca-bundle.pem\n')
             cases = [
                 dict(name='invoice-subject-whitespace', content={'subject': '  Angebot – Grüße \t\r\n'}, port=ports['plain'], sent=True),
                 dict(name='marketing-subject-whitespace', content={'subject': ' Angebot – Grüße '}, marketing=True, port=ports['plain'], sent=True),
@@ -118,6 +134,13 @@ def main():
                 dict(name='verified-smtps-auth', port=ports['smtps'], secure='ssl', auth=True, sent=True),
                 dict(name='untrusted-certificate', port=ports['untrusted'], secure='tls', sent=False),
                 dict(name='authentication-rejected', port=ports['starttls'], secure='tls', auth=True, password='wrong', sent=False),
+                # A password never travels without verified TLS, to a port or address the operator did not allow.
+                dict(name='auth-port-not-allowed', port=ports['plain'], secure='tls', auth=True, sent=False, error='MESSAGES_SMTP_SERVER_NOT_ALLOWED', noconnect=True),
+                dict(name='auth-address-not-allowed', host='169.254.169.254', port=ports['smtps'], secure='ssl', auth=True, sent=False, error='MESSAGES_SMTP_SERVER_NOT_ALLOWED', noconnect=True),
+                dict(name='auth-no-tls-downgrade', port=ports['plain-auth'], secure='', auth=True, sent=False),
+                dict(name='auth-untrusted-certificate', port=ports['untrusted'], secure='tls', auth=True, sent=False),
+                dict(name='auth-wrong-certificate-name', port=ports['smtps-wrongname'], secure='ssl', auth=True, sent=False),
+                dict(name='auth-expired-certificate', port=ports['smtps-expired'], secure='ssl', auth=True, sent=False),
                 dict(name='recipient-rejected', port=ports['reject-recipient'], sent=False),
                 dict(name='data-rejected', port=ports['reject-data'], sent=False, data_rejected=True),
                 dict(name='unicode-diagnostic', port=ports['reject-unicode'], sent=False, diagnostic='unicode'),
@@ -183,8 +206,13 @@ def main():
             expected = {c['name'] for c in cases if c['sent'] or c.get('data_rejected')}
             assert set(captured) == expected, (set(captured), expected)
             plain = next(server for server in servers if server.mode == 'plain')
-            assert len(plain.connections) == sum(case['port'] == ports['plain'] and not case.get('blocked') for case in cases), 'Blocked recipient reached SMTP'
-            print(json.dumps(dict(version=evidence['version'], cases=len(cases), captured=len(captured), results=evidence['results'], checks='transport, TLS/auth, recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed'), ensure_ascii=False, indent=2))
+            assert len(plain.connections) == sum(case['port'] == ports['plain'] and not case.get('blocked') and not case.get('noconnect') for case in cases), 'Blocked recipient reached SMTP'
+            servers_by_mode = {server.mode: server for server in servers}
+            for mode in ('plain-auth', 'untrusted', 'smtps-wrongname', 'smtps-expired'):
+                assert servers_by_mode[mode].connections and not servers_by_mode[mode].logins, mode + ' received a login'
+            assert all(all(server.logins) for server in servers), 'A password was sent without TLS'
+            assert servers_by_mode['starttls'].logins and servers_by_mode['smtps'].logins, 'Verified servers received no login'
+            print(json.dumps(dict(version=evidence['version'], cases=len(cases), captured=len(captured), results=evidence['results'], checks='transport, TLS/auth, password policy (port, address, downgrade, CA, name, expiry), recipient protection, tenant scope, UTF-8/IDN, MIME, attachment bytes and status passed'), ensure_ascii=False, indent=2))
         finally:
             for server in servers:
                 server.shutdown()
