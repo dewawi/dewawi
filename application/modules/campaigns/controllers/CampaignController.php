@@ -109,6 +109,8 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 					$attachments = $emailattachmentDb->getEmailattachments($id, 'campaigns', 'campaign');
 
 					$form->setValues($data);
+					$form->addOptions('responsible', $this->getSenderOptions($campaignDb, $campaign, $form->getElement('responsible')['options'] ?? []), 'replace');
+					$form->setElementData('responsible', ['description' => $this->getSenderNotice($campaignDb, $campaign)]);
 
 					$userDb = new Users_Model_DbTable_User();
 					$users = $userDb->getUsers();
@@ -191,6 +193,21 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 		}
 
 		return $values;
+	}
+
+	// Offers only users who may send for the campaign; the stored one stays listed so the field shows the saved value.
+	protected function getSenderOptions(Campaigns_Model_DbTable_Campaign $campaignDb, array $campaign, array $users): array
+	{
+		return array_filter($users, fn($name, $id) => (int)$id === (int)$campaign['responsible'] || $campaignDb->isAuthorizedSender(['responsible' => (int)$id] + $campaign), ARRAY_FILTER_USE_BOTH);
+	}
+
+	// Explains next to the responsible user why the cron would not send yet.
+	protected function getSenderNotice(Campaigns_Model_DbTable_Campaign $campaignDb, array $campaign): string
+	{
+		if (!$campaignDb->isAuthorizedSender($campaign)) return 'CAMPAIGNS_RESPONSIBLE_NOT_AUTHORIZED';
+		if (!$campaignDb->sendsFromOwnMailbox($campaign)) return '';
+		if ((int)$campaign['responsible'] !== (int)$this->_user['id']) return 'CAMPAIGNS_RESPONSIBLE_MAILBOX';
+		return $campaignDb->isConfirmedBySender($campaign) ? '' : 'CAMPAIGNS_RESPONSIBLE_MAILBOX_CONFIRM';
 	}
 
 	protected function getViewAssigns(array $row, $form): array

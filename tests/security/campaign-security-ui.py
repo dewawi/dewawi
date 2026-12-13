@@ -49,7 +49,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path.lstrip('/')
-        if path in ('allowed', 'restricted'):
+        if path in ('allowed', 'restricted', 'mailbox'):
             self.send(200, page(f'edit-{path}.html'), 'text/html')
             return
         file = (root / path).resolve()
@@ -104,6 +104,10 @@ try:
         assert tabs == ['#taboverview', '#tabcontacts', '#taberrors', '#tabmessages', '#tabfiles'], tabs
         state = change(driver, 'title', 'Browser title')
         assert not state['invalid'] and not state['unsaved'] and not state['message'] and not state['danger'], state
+        options = driver.execute("return $('[name=responsible] option').map(function(){return this.value;}).get();")
+        assert options == ['42', '43', '46'], options
+        # A user deactivated after the page was loaded is still rejected when saved.
+        driver.execute("$('[name=responsible]').append(new Option('Carl inactive', '44'))")
         state = change(driver, 'responsible', '44')
         assert state['invalid'] and state['aria'] == 'true' and state['unsaved'] and state['visible'], state
         assert state['message'] == 'This user cannot send emails for this client. Please choose an active user of this client.', state
@@ -117,11 +121,25 @@ try:
         assert not field_state(driver, 'state')['invalid'] and not driver.execute("return $('#messages .dw-alert--danger').length"), 'Toolbar state change failed'
         errors = driver.execute('return window.fixtureErrors')
         assert errors == [], errors
-        checks += 9
+        checks += 10
+
+        # Colleagues see next to the responsible user that the campaign is sent from that person's own mailbox.
+        driver.navigate(f'http://127.0.0.1:{server.server_port}/mailbox')
+        driver.wait('return window.fixtureReady === true')
+        notice = driver.execute('''var $d = $('[name=responsible]').closest('.dw-field').find('.dw-field__description'), r = $d.length ? $d[0].getBoundingClientRect() : null;
+            return {text: $d.text(), visible: !!r && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= window.innerWidth, overflow: document.documentElement.scrollWidth > window.innerWidth};''')
+        assert notice['text'].startswith("Sent from this person's own email account.") and notice['visible'] and not notice['overflow'], notice
+        assert driver.execute('return window.fixtureErrors') == []
+        checks += 2
         if screenshots:
-            driver.execute("$('[name=responsible]').val('44').trigger('change'); document.querySelector('[name=responsible]').scrollIntoView({block: 'center'});")
+            driver.execute("document.querySelector('[name=responsible]').scrollIntoView({block: 'center'});")
+            Path(screenshots, f'campaign-mailbox-{width}.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+        driver.navigate(f'http://127.0.0.1:{server.server_port}/allowed')
+        driver.wait('return window.fixtureReady === true')
+        if screenshots:
+            driver.execute("$('[name=responsible]').append(new Option('Carl inactive', '44')).val('44').trigger('change'); document.querySelector('[name=responsible]').scrollIntoView({block: 'center'});")
             Path(screenshots, f'campaign-edit-{width}.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
-    print(f'PASS: {checks} Chromium campaign auto-save, sender error and contact tab checks at 1280px and 390px')
+    print(f'PASS: {checks} Chromium campaign auto-save, sender error, mailbox notice and contact tab checks at 1280px and 390px')
 finally:
     if driver:
         driver.close()

@@ -23,6 +23,8 @@
 	'CAMPAIGNS_RESEND' => 'Send again',
 	'CAMPAIGNS_RESPONSIBLE_PERSON' => 'Responsible person',
 	'CAMPAIGNS_RESPONSIBLE_NOT_AUTHORIZED' => 'This user cannot send emails for this client. Please choose an active user of this client.',
+	'CAMPAIGNS_RESPONSIBLE_MAILBOX' => 'Sent from this person\'s own email account. After changes by other users, sending starts only once this person has edited the campaign.',
+	'CAMPAIGNS_RESPONSIBLE_MAILBOX_CONFIRM' => 'Sent from your own email account. Another user changed the campaign last; sending starts only once you edit it yourself, for example by disabling and enabling it again.',
 	'CAMPAIGNS_TITLE' => 'Title',
 	'CAMPAIGNS_RECIPIENT_CATEGORY' => 'Recipient category',
 	'CAMPAIGNS_ALL_CATEGORIES' => 'All categories',

@@ -55,7 +55,7 @@ function insert(string $table, array $row): void
 foreach ([[7, 0, 0], [8, 7, 0], [9, 0, 0], [10, 0, 1], [11, 0, 0]] as [$id, $parent, $deleted]) insert('client', ['id' => $id, 'parentid' => $parent, 'company' => 'Client ' . $id, 'activated' => 1, 'deleted' => $deleted]);
 $users = [
 	42 => ['Alice', 7, 0, 1, 0], 43 => ['Bob', 7, 0, 1, 0], 44 => ['Carl inactive', 7, 0, 0, 0], 45 => ['Dora deleted', 7, 0, 1, 1], 46 => ['Eve without contacts', 7, 0, 1, 0],
-	47 => ['Finn', 11, 0, 1, 0], 50 => ['Victor foreign', 9, 0, 1, 0], 51 => ['Root foreign admin', 9, 1, 1, 0], 60 => ['Chris child', 8, 0, 1, 0], 61 => ['Dana deleted client', 10, 0, 1, 0],
+	47 => ['Finn', 11, 0, 1, 0], 48 => ['Gina', 11, 0, 1, 0], 50 => ['Victor foreign', 9, 0, 1, 0], 51 => ['Root foreign admin', 9, 1, 1, 0], 60 => ['Chris child', 8, 0, 1, 0], 61 => ['Dana deleted client', 10, 0, 1, 0],
 ];
 foreach ($users as $id => [$name, $clientId, $admin, $activated, $deleted]) {
 	insert('user', ['id' => $id, 'username' => 'user' . $id, 'password' => 'not-a-password', 'name' => $name, 'email' => "user$id@client$clientId.example.invalid", 'admin' => $admin,
@@ -265,17 +265,58 @@ check((save(501, ['title' => 'Edited without contacts'])[2]['ok'] ?? null) === t
 // Browser fixtures for campaign-security-ui.py: the real edit page (GET) and real save responses of the controller.
 Zend_Registry::set('Zend_Currency', new Zend_Currency(['locale' => 'de_DE', 'precision' => 2]));
 mkdir($work . '/ui', 0700);
-$page = static function (int $userId) use ($view, $pdo, $work): string {
-	login($userId);
+$page = static function (int $userId, int $id = 501, int $clientId = 7) use ($view, $pdo, $work): string {
+	login($userId, $clientId);
 	$pdo->exec('UPDATE campaign SET locked = 0, lockedtime = NULL');
 	$view->clearVars();
-	[$status, , , $exception] = campaign('edit', ['id' => 501]);
+	// Option lists are cached per request; each page is a new request.
+	if (Zend_Controller_Action_HelperBroker::hasHelper('Options')) Zend_Controller_Action_HelperBroker::removeHelper('Options');
+	[$status, , , $exception] = campaign('edit', ['id' => $id]);
 	check($status === 200 && $exception === null && $view->form instanceof Campaigns_Form_Campaign, 'Campaign edit page failed: ' . $exception);
 	return '<div class="dw-toolbar">' . $view->toolbar->renderElement('state') . '</div>' . $view->render('campaign/edit.phtml');
 };
 file_put_contents($work . '/ui/edit-restricted.html', $page(46));
 file_put_contents($work . '/ui/edit-allowed.html', $page(42));
-check(str_contains(file_get_contents($work . '/ui/edit-allowed.html'), '<option value="44"'), 'Responsible options changed');
+// The responsible selection offers only users who may send for the campaign, by the same rule as saving and the cron.
+$options = static fn(string $html): array => preg_match('/<select[^>]*name="responsible".*?<\/select>/s', $html, $select) && preg_match_all('/<option value="(\d+)"/', $select[0], $values) ? array_map('intval', $values[1]) : [];
+$description = static fn(string $html): string => preg_match('/name="responsible".*?<\/select>\s*(?:<div class="dw-field__description">(.*?)<\/div>)?/s', $html, $match) ? ($match[1] ?? '') : 'missing';
+$notice = static fn(string $key): string => htmlspecialchars($translate->t($key));
+$html = file_get_contents($work . '/ui/edit-allowed.html');
+check($options($html) === [42, 43, 46] && $description($html) === '', 'Responsible options offer users who cannot send or show a notice: ' . json_encode($options($html)));
+// A stored responsible user who lost the right stays visible, with the reason next to the field.
+$pdo->exec('UPDATE campaign SET responsible = 44 WHERE id = 501');
+$html = $page(42);
+check($options($html) === [42, 43, 44, 46] && str_contains($html, '<option value="44" selected') && $description($html) === $notice('CAMPAIGNS_RESPONSIBLE_NOT_AUTHORIZED'), 'Unauthorized stored responsible user is not explained');
+$pdo->exec('UPDATE campaign SET responsible = 42 WHERE id = 501');
+// Without tenant SMTP the cron sends from the responsible user's own mailbox: colleagues see that, the owner sees when it waits for them.
+insert('campaign', ['id' => 505, 'clientid' => 11, 'createdby' => 47, 'responsible' => 47, 'title' => 'Mailbox campaign'] + $campaign);
+$html = $page(48, 505, 11);
+check($options($html) === [47, 48] && $description($html) === $notice('CAMPAIGNS_RESPONSIBLE_MAILBOX') && $notice('CAMPAIGNS_RESPONSIBLE_MAILBOX') !== 'CAMPAIGNS_RESPONSIBLE_MAILBOX', 'Colleague is not told about the personal mailbox');
+file_put_contents($work . '/ui/edit-mailbox.html', $html);
+check($description($page(47, 505, 11)) === '', 'Owner of an untouched personal mailbox campaign sees a notice');
+$pdo->exec('UPDATE campaign SET locked = 0, lockedtime = NULL');
+login(48, 11);
+check((save(505, ['subject' => 'Changed by Gina'])[2]['ok'] ?? null) === true && (int)$row(505)['modifiedby'] === 48, 'Colleague could not edit the campaign');
+check($description($page(47, 505, 11)) === $notice('CAMPAIGNS_RESPONSIBLE_MAILBOX_CONFIRM'), 'Owner is not told that the campaign waits for their own save');
+check((save(505, ['title' => 'Checked by Finn'])[2]['ok'] ?? null) === true && $description($page(47, 505, 11)) === '', 'Own save of the owner does not release the campaign');
+// A later attachment of someone else needs the owner's save again; the owner's own attachments do not.
+$pdo->exec("UPDATE campaign SET modified = '2026-12-01 10:00:00' WHERE id = 505");
+insert('emailattachment', ['documentid' => 505, 'module' => 'campaigns', 'controller' => 'campaign', 'clientid' => 11, 'filename' => 'own.pdf', 'filesize' => 1, 'uploaded' => '2026-12-01 11:00:00', 'uploadedby' => 47]);
+check($description($page(47, 505, 11)) === '', 'Own attachment requires another save');
+insert('emailattachment', ['documentid' => 505, 'module' => 'campaigns', 'controller' => 'campaign', 'clientid' => 11, 'filename' => 'added.pdf', 'filesize' => 1, 'uploaded' => '2026-12-01 10:00:00', 'uploadedby' => 48]);
+check($description($page(47, 505, 11)) === $notice('CAMPAIGNS_RESPONSIBLE_MAILBOX_CONFIRM'), 'Attachment of a colleague was released without the owner');
+$pdo->exec("UPDATE campaign SET modified = '2026-12-01 10:00:01' WHERE id = 505");
+check($description($page(47, 505, 11)) === '', 'Attachment older than the owner\'s save still blocks');
+foreach ([
+	[['responsible' => 47, 'createdby' => 47, 'created' => '2026-12-01 09:00:00'], [], true, 'created by the owner'],
+	[['responsible' => 47, 'createdby' => 48, 'created' => '2026-12-01 09:00:00'], [], false, 'created by a colleague'],
+	[['responsible' => 47, 'createdby' => 48, 'modifiedby' => 47, 'modified' => '2026-12-01 10:00:00'], [], true, 'saved by the owner'],
+	[['responsible' => 47, 'createdby' => 47, 'modifiedby' => 48, 'modified' => '2026-12-01 10:00:00'], [], false, 'saved by a colleague'],
+	[['responsible' => 0, 'createdby' => 0], [], false, 'without responsible user'],
+	[['responsible' => 47, 'createdby' => 47, 'created' => '2026-12-01 10:00:00'], [['uploadedby' => 0, 'uploaded' => '2026-12-01 10:00:00']], false, 'attachment of the same second by someone else'],
+] as [$state, $files, $expected, $case]) check(DEEC_User::campaignConfirmedBySender($state, $files) === $expected, 'Personal mailbox release changed: ' . $case);
+$pdo->exec('UPDATE campaign SET locked = 0, lockedtime = NULL');
+login(42);
 $responses = [];
 foreach ([['title', 'Browser title'], ['responsible', '44'], ['responsible', '43'], ['batchsize', '5000'], ['state', '101']] as [$field, $value]) {
 	$responses[$field . '=' . $value] = save(501, [$field => $value])[1];
@@ -358,10 +399,19 @@ $cronCampaigns = [
 	607 => [7, 51, 51, 'administrator who created the campaign'],
 	608 => [7, 42, 51, 'administrator who did not create the campaign'],
 	609 => [7, 42, 61, 'user of a deleted client'],
+	611 => [11, 48, 47, 'personal mailbox of a user who never saved the campaign'],
+	612 => [11, 48, 47, 'personal mailbox after the owner saved the campaign'],
+	613 => [11, 47, 47, 'personal mailbox with a later attachment of a colleague'],
+	614 => [11, 47, 47, 'personal mailbox after a colleague changed the campaign'],
+	615 => [7, 43, 42, 'tenant SMTP after a colleague prepared the campaign'],
 ];
 foreach ($cronCampaigns as $id => [$clientId, $createdBy, $responsible]) {
 	insert('campaign', ['id' => $id, 'clientid' => $clientId, 'createdby' => $createdBy, 'responsible' => $responsible, 'title' => 'Cron ' . $id, 'activated' => 1, 'emailbody' => "Campaign $id [SIGNATURE]"] + $campaign);
 }
+$pdo->exec("UPDATE campaign SET modifiedby = 47, modified = '2026-12-01 10:00:00' WHERE id IN (612, 613)");
+$pdo->exec("UPDATE campaign SET modifiedby = 48, modified = '2026-12-01 10:00:00' WHERE id = 614");
+$pdo->exec("UPDATE campaign SET modifiedby = 43, modified = '2026-12-01 10:00:00' WHERE id = 615");
+insert('emailattachment', ['documentid' => 613, 'module' => 'campaigns', 'controller' => 'campaign', 'clientid' => 11, 'filename' => 'added.pdf', 'filesize' => 1, 'uploaded' => '2026-12-01 10:00:05', 'uploadedby' => 48]);
 $run = proc_open(['php', '-d', 'mysqli.default_socket=' . $socket, '-d', 'pdo_mysql.default_socket=' . $socket, 'cron.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cron, ['PATH' => getenv('PATH')]);
 $stdout = stream_get_contents($pipes[1]);
 $stderr = stream_get_contents($pipes[2]);
@@ -383,13 +433,19 @@ check($sent(610) && $deliveries[610][0]['host'] === '127.0.0.7' && $deliveries[6
 // The parent user passes the sender check; the existing suppression policy still blocks marketing from child clients.
 check(!$sent(606) && !str_contains($log, 'Campaign 606 skipped') && str_contains($log, 'Campaign 606 send error: Shared marketing scope requires an explicit policy'), 'Sender check or shared marketing policy changed for child clients');
 check($sent(607) && $deliveries[607][0]['from'] === 'user51@client9.example.invalid', 'Administrator can no longer send own campaigns');
+// Personal mailboxes send only what their owner saved last; tenant SMTP keeps sending campaigns prepared by colleagues.
+check($sent(612) && $deliveries[612][0]['host'] === '127.0.1.47' && $deliveries[612][0]['password'] === 'secret-47' && $deliveries[612][0]['from'] === 'smtp47@client11.example.invalid', 'Campaign saved by the mailbox owner was not sent');
+check($sent(615) && $deliveries[615][0]['host'] === '127.0.0.7' && $deliveries[615][0]['password'] === 'tenant7-secret' && $deliveries[615][0]['from'] === 'user42@client7.example.invalid', 'Tenant SMTP delegation changed');
+foreach ([611, 613, 614] as $id) {
+	check(!$sent($id) && $row($id)['lastsent'] === null && str_contains($log, "Campaign $id send error: Campaign awaits the responsible user's own save to send from their mailbox"), 'Cron used a personal mailbox without its owner: ' . $cronCampaigns[$id][3]);
+}
 foreach ([603, 604, 605, 608, 609] as $id) {
 	check(!$sent($id) && $row($id)['lastsent'] === null && str_contains($log, "Campaign $id skipped: responsible user is not authorized to send for this client."), 'Cron sent with an unauthorized responsible user: ' . $cronCampaigns[$id][3]);
 }
 $transport = (is_file($cron . '/transport.jsonl') ? file_get_contents($cron . '/transport.jsonl') : '');
 foreach (['secret-50', 'user50', 'smtp50', 'Signature of user 50', 'secret-44', 'secret-61', 'user61'] as $secret) check(!str_contains($transport, $secret), 'Unauthorized sender data reached the transport: ' . $secret);
 ksort($deliveries);
-check(array_map('count', $deliveries) === [601 => 1, 602 => 1, 607 => 1, 610 => 1], 'Cron sent unexpected messages');
-check((int)$pdo->query('SELECT COUNT(*) FROM emailmessage WHERE campaignid IN (603, 604, 605, 608, 609)')->fetchColumn() === 0, 'Skipped campaigns stored messages');
+check(array_map('count', $deliveries) === [601 => 1, 602 => 1, 607 => 1, 610 => 1, 612 => 1, 615 => 1], 'Cron sent unexpected messages');
+check((int)$pdo->query('SELECT COUNT(*) FROM emailmessage WHERE campaignid IN (603, 604, 605, 608, 609, 611, 613, 614)')->fetchColumn() === 0, 'Skipped campaigns stored messages');
 
 echo "PASS $checks campaign security checks\n";

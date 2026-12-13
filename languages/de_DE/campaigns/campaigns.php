@@ -86,6 +86,8 @@
 	'CAMPAIGNS_RESEND' => 'Erneut senden',
 	'CAMPAIGNS_RESPONSIBLE_PERSON' => 'Verantwortliche',
 	'CAMPAIGNS_RESPONSIBLE_NOT_AUTHORIZED' => 'Dieser Benutzer darf für diesen Mandanten keine E-Mails versenden. Bitte wählen Sie einen aktiven Benutzer dieses Mandanten.',
+	'CAMPAIGNS_RESPONSIBLE_MAILBOX' => 'Wird über das persönliche E-Mail-Konto dieser Person versendet. Nach Änderungen anderer Benutzer startet der Versand erst, wenn sie die Kampagne selbst bearbeitet hat.',
+	'CAMPAIGNS_RESPONSIBLE_MAILBOX_CONFIRM' => 'Wird über Ihr persönliches E-Mail-Konto versendet. Ein anderer Benutzer hat die Kampagne zuletzt geändert; der Versand startet erst, wenn Sie sie selbst bearbeiten, z. B. deaktivieren und wieder aktivieren.',
 	'CAMPAIGNS_ADDRESS' => 'Adresse',
 	'CAMPAIGNS_CONTACT_DATA' => 'Kontaktdaten',
 	'CAMPAIGNS_BILLING_ADDRESS' => 'Rechnungsadresse',

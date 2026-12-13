@@ -84,6 +84,12 @@ Entwicklungsstand.
   Untermandanten sein (Administratoren für selbst angelegte Kampagnen); der Cronjob prüft
   das vor jedem Versand erneut. Empfänger- und Fehlerlisten erfordern das Ansichtsrecht
   für Kontakte, ohne dieses Recht werden die Reiter nicht angezeigt.
+- Kampagnen ohne SMTP-Konto des Mandanten versendet der Cronjob über das persönliche
+  E-Mail-Konto der verantwortlichen Person nur noch, wenn diese die Kampagne zuletzt selbst
+  gespeichert hat und seitdem keine Anhänge anderer Benutzer hinzukamen. Die Auswahl der
+  Verantwortlichen bietet nur noch Benutzer an, die versenden dürfen; ein Hinweis am Feld
+  erklärt, wann der Versand auf die verantwortliche Person wartet. Kampagnen über das
+  SMTP-Konto des Mandanten sind unverändert.
 - Routen: Modul-, Controller- und Aktionsnamen gelten nur in ihrer Schreibweise aus
   Kleinbuchstaben und Ziffern (Bindestrich nur zwischen Wortteilen). Abweichende
   Schreibweisen wie `/ebay/Log` oder `…/DELETE`, die bisher denselben Controller
@@ -148,6 +154,11 @@ Entwicklungsstand.
 - Kampagnen, deren Verantwortliche nicht mehr versenden dürfen (z. B. deaktivierte
   Benutzer), überspringt der Cronjob mit einem Eintrag in `logs/cron.log`; in der
   Kampagne eine berechtigte verantwortliche Person wählen.
+- Kampagnen ohne SMTP-Konto des Mandanten, die zuletzt nicht von der verantwortlichen
+  Person selbst gespeichert wurden, versendet der Cronjob erst nach deren Bearbeitung
+  (Eintrag „awaits the responsible user's own save“ in `logs/cron.log`). Die verantwortliche
+  Person öffnet die Kampagne und speichert eine Änderung, z. B. durch Deaktivieren und
+  erneutes Aktivieren. Auch das Anheften durch andere Benutzer gilt als Änderung.
 - Eigene Lesezeichen oder Verweise mit Großbuchstaben oder Unterstrichen in
   Modul-, Controller- oder Aktionsnamen (z. B. `/Contacts/contact`) führen jetzt zu
   „Seite nicht gefunden“; die kleingeschriebene Adresse verwenden. Website-, Shop- und

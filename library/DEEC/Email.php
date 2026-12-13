@@ -6,6 +6,7 @@ require_once __DIR__.'/Mail/ImapException.php';
 require_once __DIR__.'/Mail/NetworkPolicy.php';
 require_once __DIR__.'/Mail/Credentials.php';
 require_once __DIR__.'/Mail/Smtp.php';
+require_once __DIR__.'/User.php';
 
 class DEEC_Email {
 
@@ -274,6 +275,8 @@ class DEEC_Email {
 					if(empty($user['email'])) throw new Exception('Campaign sender email is missing');
 					$fromEmail = $user['email'];
 				} else {
+					$attachments = $this->emailattachment->getEmailattachments($campaign['id'], 'campaigns', 'campaign', $campaign['clientid']) ?: [];
+					if(!DEEC_User::campaignConfirmedBySender($campaign, $attachments)) throw new Exception('Campaign awaits the responsible user\'s own save to send from their mailbox');
 					$smtpConfig = DEEC_Mail_Smtp::config('user', $user) ?? throw new Exception('Campaign sender SMTP host is missing');
 					$fromEmail = $user['smtpuser'];
 				}

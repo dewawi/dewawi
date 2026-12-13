@@ -23,6 +23,17 @@ class DEEC_User {
 		return [(int)($campaign['clientid'] ?? 0), (int)($campaign['responsible'] ?? 0), (int)($campaign['createdby'] ?? 0)];
 	}
 
+	// Without tenant SMTP the responsible user's own mailbox sends: only what they saved last, with no attachment added by someone else since.
+	public static function campaignConfirmedBySender(array $campaign, array $attachments): bool {
+		$sender = (int)($campaign['responsible'] ?? 0);
+		$saved = (string)(($campaign['modified'] ?? '') ?: ($campaign['created'] ?? ''));
+		if ($sender <= 0 || (int)(($campaign['modifiedby'] ?? 0) ?: ($campaign['createdby'] ?? 0)) !== $sender) return false;
+		foreach ($attachments as $file) {
+			if ((int)($file['uploadedby'] ?? 0) !== $sender && (string)($file['uploaded'] ?? '') >= $saved) return false;
+		}
+		return true;
+	}
+
 	public function getCampaignSender(array $campaign) {
 		$result = mysqli_execute_query($this->connection, self::CAMPAIGN_SENDER_SQL, self::campaignSenderParams($campaign));
 		return $result ? (mysqli_fetch_assoc($result) ?: false) : false;
