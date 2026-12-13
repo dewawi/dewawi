@@ -2,24 +2,80 @@
 $e = fn($value) => $this->escape((string)$value);
 $this->headTitle($this->translate('MAIL_INBOX'));
 $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
-$url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'] + $params, 'default', true);
+$base = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true);
+$filter = $this->filter;
+// List state lives in the URL: mailbox, search, filters and page.
+$state = array_filter(['q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null, 'attachments' => $filter['attachments'] ? '1' : null,
+	'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null], static fn($value) => $value !== null && $value !== '');
+$url = fn(array $params) => $base . (($query = http_build_query(array_filter($params, static fn($value) => $value !== null))) !== '' ? '?' . $query : '');
+$mailboxParam = $this->mailboxId !== null ? ['mailbox' => $this->mailboxId] : [];
 $list = $this->list;
 $multiple = count($this->mailboxes) > 1;
+$filtered = $state !== [];
+$advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null;
+$unread = 0;
+foreach ($this->mailboxes as $mailbox) if ($this->mailboxId === null || $this->mailboxId === (int)$mailbox['id']) $unread += $mailbox['unread'];
+$count = fn(int $value) => $value > 0 ? ' <span class="dw-mail-count" aria-label="' . $e(sprintf($this->translate('MAIL_UNREAD_COUNT'), $value)) . '">' . $value . '</span>' : '';
+$mailboxView = fn(array $mailbox) => $this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'view', 'id' => (int)$mailbox['id']], 'default', true);
 ?>
-<?php if ($multiple): ?>
 <div class="dw-mail-header">
+	<?php if ($multiple): ?>
 	<nav class="dw-mail-mailboxes" aria-label="<?php echo $e($this->translate('MAIL_MAILBOXES')); ?>">
-		<a class="dw-btn<?php echo $this->mailboxId === null ? ' is-active' : ''; ?>" href="<?php echo $e($url([])); ?>"<?php echo $this->mailboxId === null ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate('MAIL_ALL_MAILBOXES')); ?></a>
+		<?php $total = array_sum(array_column($this->mailboxes, 'unread')); ?>
+		<a class="dw-btn<?php echo $this->mailboxId === null ? ' is-active' : ''; ?>" href="<?php echo $e($url($state)); ?>"<?php echo $this->mailboxId === null ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate('MAIL_ALL_MAILBOXES')) . $count($total); ?></a>
 		<?php foreach ($this->mailboxes as $mailbox): $active = $this->mailboxId === (int)$mailbox['id']; ?>
-		<a class="dw-btn<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo $e($url(['mailbox' => (int)$mailbox['id']])); ?>" title="<?php echo $e($mailbox['address']); ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>><?php echo $e($mailbox['name']); ?></a>
+		<a class="dw-btn<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo $e($url(['mailbox' => (int)$mailbox['id']] + $state)); ?>" title="<?php echo $e($mailbox['address']); ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>><?php echo $e($mailbox['name']) . $count($mailbox['unread']); ?></a>
 		<?php endforeach; ?>
 	</nav>
+	<?php endif; ?>
+	<?php if ($this->manage): ?>
+	<div class="dw-mail-actions"><a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'index'], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_MANAGE')); ?></a></div>
+	<?php endif; ?>
 </div>
-<?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--success" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->worker) echo $this->partial('mailbox/_worker.phtml', ['worker' => $this->worker]); ?>
+<?php foreach ($this->problems as $mailbox): ?>
+<div class="dw-alert dw-alert--danger" role="status"><div class="dw-mail-alert">
+	<p><strong><?php echo $e($mailbox['name']); ?>:</strong> <?php echo $e($this->translate('MAIL_STATUS_' . strtoupper($mailbox['status']))); ?></p>
+	<p><a href="<?php echo $e($mailboxView($mailbox)); ?>"><?php echo $e($this->translate('MAIL_PROBLEM_DETAILS')); ?></a></p>
+</div></div>
+<?php endforeach; ?>
+<?php foreach ($this->importing as $mailbox): ?>
+<p class="dw-alert dw-alert--info" role="status"><?php echo $e(sprintf($this->translate('MAIL_INBOX_IMPORTING'), $mailbox['name'], max(0, (int)$mailbox['servercount'] - (int)$mailbox['pendingcount']), (int)$mailbox['servercount'])); ?></p>
+<?php endforeach; ?>
 <?php if (!$this->mailboxes): ?>
 	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_NO_MAILBOX')); ?></p>
-<?php elseif (!$list['rows']): ?>
-	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_EMPTY')); ?></p>
+<?php else: ?>
+<form class="dw-mail-filter" method="get" action="<?php echo $e($base); ?>" role="search">
+	<?php if ($this->mailboxId !== null): ?><input type="hidden" name="mailbox" value="<?php echo (int)$this->mailboxId; ?>"><?php endif; ?>
+	<div class="dw-mail-filter__main">
+		<label class="dw-mail-sr" for="mail-search"><?php echo $e($this->translate('MAIL_SEARCH')); ?></label>
+		<input class="dw-input" id="mail-search" name="q" type="search" maxlength="<?php echo Mail_Model_Inbox::QUERY_LENGTH; ?>" value="<?php echo $e($filter['q']); ?>" placeholder="<?php echo $e($this->translate('MAIL_SEARCH_PLACEHOLDER')); ?>">
+		<label class="dw-mail-check"><input type="checkbox" name="unread" value="1"<?php echo $filter['unread'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_UNREAD')); ?></label>
+		<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_SEARCH')); ?></button>
+		<?php if ($filtered): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url($mailboxParam)); ?>"><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?>
+	</div>
+	<details class="dw-mail-filter__more"<?php echo $advanced ? ' open' : ''; ?>>
+		<summary><?php echo $e($this->translate('MAIL_FILTER_MORE')); ?></summary>
+		<div class="dw-mail-filter__fields">
+			<label class="dw-mail-check"><input type="checkbox" name="attachments" value="1"<?php echo $filter['attachments'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_ATTACHMENTS')); ?></label>
+			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_FROM')); ?></span> <input class="dw-input" type="date" name="from" value="<?php echo $e($filter['from']); ?>"></label>
+			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_TO')); ?></span> <input class="dw-input" type="date" name="to" value="<?php echo $e($filter['to']); ?>"></label>
+			<label class="dw-mail-check"><input type="checkbox" name="removed" value="1"<?php echo $filter['removed'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_REMOVED')); ?></label>
+		</div>
+	</details>
+</form>
+<div class="dw-mail-summary">
+	<span><?php echo $e(sprintf($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL'), $list['total'])); ?></span>
+	<?php if ($unread > 0 && $list['total'] > 0): ?>
+	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'readall'], 'default', true)); ?>">
+		<?php foreach ($mailboxParam + $state as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+		<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate($filtered ? 'MAIL_READ_FOUND' : 'MAIL_READ_ALL')); ?></button>
+	</form>
+	<?php endif; ?>
+</div>
+<?php if (!$list['rows']): ?>
+	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate($filtered ? 'MAIL_NOTHING_FOUND' : 'MAIL_EMPTY')); ?></p>
 <?php else: ?>
 	<div class="dw-table-wrap">
 		<table class="dw-table dw-mail-list">
@@ -34,13 +90,16 @@ $multiple = count($this->mailboxes) > 1;
 			<?php foreach ($list['rows'] as $row):
 				$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true);
 				$received = new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC'));
+				$isUnread = !(int)$row['seen'];
 			?>
-				<tr>
+				<tr class="<?php echo $isUnread ? 'is-unread' : ''; ?><?php echo $row['serverremoved'] ? ' is-removed' : ''; ?>">
 					<td class="dw-mail-list__from" data-label="<?php echo $e($this->translate('MAIL_FROM')); ?>"><?php echo $e($row['fromname'] ?: ($row['fromaddress'] ?: $this->translate('MAIL_UNKNOWN_SENDER'))); ?>
 						<?php if ($row['fromname'] && $row['fromaddress']): ?><span class="dw-mail-muted"><?php echo $e($row['fromaddress']); ?></span><?php endif; ?></td>
 					<td class="dw-mail-list__subject" data-label="<?php echo $e($this->translate('MAIL_SUBJECT')); ?>">
+						<?php if ($isUnread): ?><span class="dw-mail-dot" title="<?php echo $e($this->translate('MAIL_UNREAD')); ?>"><span class="dw-mail-sr"><?php echo $e($this->translate('MAIL_UNREAD')); ?>:</span></span><?php endif; ?>
 						<a href="<?php echo $e($view); ?>"><?php echo $e(trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></a>
 						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
+						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php endif; ?>
 						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted"><?php echo $e($row['mailbox']); ?></span><?php endif; ?>
 					</td>
 					<td class="dw-mail-list__date" data-label="<?php echo $e($this->translate('MAIL_RECEIVED')); ?>"><time datetime="<?php echo $e($received->format(DATE_ATOM)); ?>"><?php echo $e($formatter->format($received)); ?></time></td>
@@ -49,11 +108,12 @@ $multiple = count($this->mailboxes) > 1;
 			</tbody>
 		</table>
 	</div>
-	<?php if ($list['pages'] > 1): $params = $this->mailboxId !== null ? ['mailbox' => $this->mailboxId] : []; ?>
+	<?php if ($list['pages'] > 1): ?>
 	<nav class="dw-mail-pages" aria-label="<?php echo $e($this->translate('MAIL_PAGES')); ?>">
-		<?php if ($list['page'] > 1): ?><a class="dw-btn" href="<?php echo $e($url($params + ['page' => $list['page'] - 1])); ?>"><?php echo $e($this->translate('MAIL_PREVIOUS')); ?></a><?php endif; ?>
+		<?php if ($list['page'] > 1): ?><a class="dw-btn" href="<?php echo $e($url($mailboxParam + $state + ['page' => $list['page'] - 1])); ?>"><?php echo $e($this->translate('MAIL_PREVIOUS')); ?></a><?php endif; ?>
 		<span><?php echo $e(sprintf($this->translate('MAIL_PAGE_OF'), $list['page'], $list['pages'])); ?></span>
-		<?php if ($list['page'] < $list['pages']): ?><a class="dw-btn" href="<?php echo $e($url($params + ['page' => $list['page'] + 1])); ?>"><?php echo $e($this->translate('MAIL_NEXT')); ?></a><?php endif; ?>
+		<?php if ($list['page'] < $list['pages']): ?><a class="dw-btn" href="<?php echo $e($url($mailboxParam + $state + ['page' => $list['page'] + 1])); ?>"><?php echo $e($this->translate('MAIL_NEXT')); ?></a><?php endif; ?>
 	</nav>
 	<?php endif; ?>
+<?php endif; ?>
 <?php endif; ?>

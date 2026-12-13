@@ -66,3 +66,26 @@
 .dw-mail-alert { flex: 1; min-width: 0; }
 .dw-mail-alert p { margin: 0 0 var(--dw-space-1); }
 .dw-mail-fieldset legend { padding: 0; }
+.dw-mail-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dw-mail-count { display: inline-block; min-width: 1.5em; margin-left: var(--dw-space-1); padding: 0 6px; border-radius: 999px; background: var(--dw-color-primary); color: #fff; font-size: var(--dw-font-size-sm); font-weight: 600; text-align: center; }
+.dw-mail-mailboxes .dw-btn.is-active .dw-mail-count { background: #fff; color: var(--dw-color-primary); }
+.dw-mail-filter { display: flex; flex-direction: column; gap: var(--dw-space-2); margin-bottom: var(--dw-space-3); }
+.dw-mail-filter__main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2) var(--dw-space-3); }
+.dw-mail-filter__main .dw-input { flex: 1 1 280px; min-width: 0; max-width: 520px; }
+.dw-mail-filter__main .dw-mail-check, .dw-mail-filter__fields .dw-mail-check { margin: 0; align-items: center; }
+.dw-mail-filter__more > summary { cursor: pointer; color: var(--dw-color-text-muted); }
+.dw-mail-filter__fields { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2) var(--dw-space-4); margin-top: var(--dw-space-2); }
+.dw-mail-date { display: flex; align-items: center; gap: var(--dw-space-2); }
+.dw-mail-date .dw-input { width: auto; }
+.dw-mail-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2); margin-bottom: var(--dw-space-2); color: var(--dw-color-text-muted); }
+.dw-mail-list__subject a { font-weight: 400; }
+.dw-mail-list tr.is-unread .dw-mail-list__subject a, .dw-mail-list tr.is-unread .dw-mail-list__from { font-weight: 700; }
+.dw-mail-list tr.is-removed { color: var(--dw-color-text-muted); }
+.dw-mail-dot { display: inline-block; width: 8px; height: 8px; margin-right: var(--dw-space-1); border-radius: 50%; background: var(--dw-color-primary); vertical-align: middle; }
+.dw-mail-read { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); margin: 0; }
+.dw-mail-read[hidden] { display: none; }
+
+@media (max-width: 767px) {
+	.dw-mail-filter__main .dw-input { flex-basis: 100%; max-width: none; }
+	.dw-mail-date { width: 100%; justify-content: space-between; }
+}

@@ -81,12 +81,15 @@ try:
     subprocess.run(['php', str(root/'tests/mail/imap.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/sync.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/mailbox.php')], check=True, env=env)
+    subprocess.run(['php', str(root/'tests/mail/search.php')], check=True, env=env)
     with (work/'http.log').open('w') as log:
         web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
         time.sleep(.4)
         result = subprocess.run(['python3', str(root/'tests/mail/workflow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', str(root/'tests/mail/mailbox_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', str(root/'tests/mail/inbox_flow.py'), str(work), address])
         if result.returncode:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)

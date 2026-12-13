@@ -11,7 +11,19 @@ $self = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'in
 $subject = trim((string)$message['subject']) !== '' ? $message['subject'] : $this->translate('MAIL_NO_SUBJECT');
 ?>
 <article class="dw-mail-detail dw-card">
-	<p><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index', 'mailbox' => (int)$message['mailboxid']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_BACK')); ?></a></p>
+	<div class="dw-mail-header">
+		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . '?mailbox=' . (int)$message['mailboxid']); ?>"><?php echo $e($this->translate('MAIL_BACK')); ?></a>
+		<?php // Opening the message stores nothing; scripts submit the read form in the background, without scripts it is a button. ?>
+		<form class="dw-mail-read" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'read'], 'default', true)); ?>"<?php echo (int)$message['seen'] ? ' hidden' : ' data-mail-autoread'; ?>>
+			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>">
+			<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MARK_READ')); ?></button>
+		</form>
+		<form class="dw-mail-read" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'unread'], 'default', true)); ?>" data-mail-unread<?php echo (int)$message['seen'] ? '' : ' hidden'; ?>>
+			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>">
+			<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MARK_UNREAD')); ?></button>
+		</form>
+	</div>
+	<?php if ($message['serverremoved']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_REMOVED_NOTICE')); ?></p><?php endif; ?>
 	<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?></h2>
 	<dl class="dw-mail-meta">
 		<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt>

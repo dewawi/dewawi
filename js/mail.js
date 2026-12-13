@@ -47,6 +47,9 @@ $(function () {
 	// Opening a message marks it read through a POST; the GET request itself changes nothing.
 	var $read = $('form[data-mail-autoread]');
 	if ($read.length) {
-		$.ajax({ url: $read.attr('action'), type: 'POST', data: $read.serialize(), dewawiBackground: true }).done(function () { $read.prop('hidden', true); });
+		$.ajax({ url: $read.attr('action'), type: 'POST', data: $read.serialize(), dewawiBackground: true }).done(function () {
+			$read.prop('hidden', true);
+			$('form[data-mail-unread]').prop('hidden', false);
+		});
 	}
 });

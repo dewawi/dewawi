@@ -33,6 +33,13 @@ class Mail_Model_Worker
 		return ['worker' => $this->state(), 'started' => $row['started'], 'finished' => $row['finished'], 'enabled' => (int)$counts['enabled'], 'blocked' => (int)$counts['blocked']];
 	}
 
+	/** Banner data: plain guidance for users, a hint for tenant administrators, the server command only for the system operator. */
+	public function banner(bool $admin): array
+	{
+		$state = $this->state();
+		return ['state' => $state, 'admin' => $admin, 'command' => $state !== 'active' && DEEC_SystemOperator::allowed() ? self::command() : null];
+	}
+
 	// Only the system operator sees the server path.
 	public static function command(): string { return sprintf(self::COMMAND, rtrim(BASE_PATH, '/')); }
 }

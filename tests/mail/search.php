@@ -1,0 +1,143 @@
+<?php
+
+// Inbox search, filters, per-user read state and their isolation, then list performance with 20,000 synthetic messages.
+require __DIR__ . '/bootstrap.php';
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e->getMessage() . '/' . $e->getCode(); } }
+$db = Mail_Model_Database::adapter();
+$zone = new DateTimeZone('Europe/Berlin');
+$now = date('Y-m-d H:i:s');
+// Users 31/32 share mailbox A, 31 alone has B; 33 is an active user without membership; 34 belongs to tenant 2.
+foreach ([31 => 1, 32 => 1, 33 => 1, 34 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Reader ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$box = static function (int $client, string $name) use ($db, $now): int {
+	$db->insert('mailbox', ['clientid' => $client, 'name' => $name, 'address' => bin2hex(random_bytes(6)) . '@search.test', 'created' => $now]);
+	return (int)$db->lastInsertId();
+};
+[$a, $b, $c] = [$box(1, 'Search A'), $box(1, 'Search B'), $box(2, 'Search C')];
+foreach ([[$a, 31, 1], [$a, 32, 1], [$b, 31, 1], [$c, 34, 2]] as [$mailbox, $user, $client]) $db->insert('mailboxuser', ['clientid' => $client, 'mailboxid' => $mailbox, 'userid' => $user, 'created' => $now]);
+$message = static function (int $mailbox, array $fields) use ($db, $now): int {
+	static $n = 0; $n++;
+	$client = (int)$db->fetchOne('SELECT clientid FROM mailbox WHERE id = ?', [$mailbox]);
+	$fields += ['subject' => 'Message ' . $n, 'fromname' => null, 'fromaddress' => 'sender@search.test', 'recipients' => null, 'cc' => null, 'bodytext' => null, 'receivedutc' => '2026-12-05 10:00:00',
+		'attachmentcount' => 0, 'seenatimport' => 0, 'serverremoved' => null];
+	$fields['searchtext'] ??= Mail_Service_Import::searchText($fields['bodytext'], null, $fields['recipients'], $fields['cc']);
+	$db->insert('mailmessage', $fields + ['clientid' => $client, 'mailboxid' => $mailbox, 'sourcekey' => hash('sha256', 'search' . $n . random_bytes(8)), 'source' => 'import', 'parsestatus' => 'complete',
+		'rawpath' => 'files/mail/search/' . $n, 'rawsize' => 1, 'rawsha256' => str_repeat('a', 64), 'created' => $now]);
+	return (int)$db->lastInsertId();
+};
+$recipient = json_encode([['name' => 'Jörg Empfänger', 'address' => 'joerg@kunde.test']], JSON_UNESCAPED_UNICODE);
+$offer = $message($a, ['subject' => 'Angebot Pumpenanlage', 'fromname' => 'Anna Kundin', 'fromaddress' => 'anna@kunde.test', 'recipients' => $recipient, 'bodytext' => 'Bitte um Preis für Förderpumpe.', 'attachmentcount' => 2]);
+$greeting = $message($a, ['subject' => 'Grüße aus Köln', 'fromaddress' => 'koeln@example.test', 'receivedutc' => '2026-11-30 23:30:00', 'seenatimport' => 1]);
+$percent = $message($a, ['subject' => 'Rabatt 100% sofort', 'receivedutc' => '2026-12-02 08:00:00']);
+$underscore = $message($a, ['subject' => 'file_name check', 'receivedutc' => '2026-12-03 08:00:00']);
+$removed = $message($a, ['subject' => 'Angebot zurückgezogen', 'serverremoved' => $now]);
+$second = $message($b, ['subject' => 'Angebot Zweitpostfach', 'cc' => json_encode([['name' => '', 'address' => 'kopie@kunde.test']])]);
+$foreign = $message($c, ['subject' => 'Angebot Fremdmandant']);
+$ids = static fn(array $list) => array_map('intval', array_column($list['rows'], 'id'));
+$find = static function (array $input, ?int $mailbox = null) use ($zone, $ids): array { return $ids((new Mail_Model_Inbox())->messages($mailbox, 1, Mail_Model_Inbox::filter($input), $zone)); };
+
+// --- Search: scoping first, full-text words, prefix, umlauts, recipients, body; no JSON field names ---
+mailActor(31, 1);
+check($find([]) === [$second, $offer, $underscore, $percent, $greeting], 'Default list: memberships only, server-removed hidden, newest first');
+check($find(['q' => 'angebot']) === [$second, $offer], 'Subject word across member mailboxes, case-insensitive');
+check($find(['q' => 'Angebot'], $a) === [$offer], 'Search within one mailbox');
+check($find(['q' => 'Pump']) === [$offer] && $find(['q' => 'förderpumpe']) === [$offer], 'Prefix and umlaut body search');
+check($find(['q' => 'anna@kunde.test']) === [$offer] && $find(['q' => 'Jörg']) === [$offer] && $find(['q' => 'joerg@kunde.test']) === [$offer], 'Sender and recipient name/address');
+check($find(['q' => 'kopie']) === [$second], 'CC address');
+check($find(['q' => 'Grüße Köln']) === [$greeting] && $find(['q' => 'Angebot Köln']) === [], 'All words required');
+check($find(['q' => 'name']) === [] && $find(['q' => 'address']) === [], 'Stored JSON field names match nothing');
+check($find(['q' => 'the Angebot']) === [$second, $offer], 'Stopwords ignored next to real words');
+check($find(['q' => '%']) === [$percent] && $find(['q' => '_']) === [$underscore], 'Short queries: LIKE wildcards escaped');
+check($find(['q' => '+angebot -pumpenanlage "x* (y) ~z <w> @']) === [$offer], 'Boolean operators are not interpreted: words stay required');
+check($find(['q' => "' OR 1=1 -- "]) === [] && $find(['q' => str_repeat('Angebot ', 200)]) === [$second, $offer], 'Injection text and overlong queries are harmless');
+check(mb_strlen(Mail_Model_Inbox::filter(['q' => str_repeat('ä', 500)])['q']) === Mail_Model_Inbox::QUERY_LENGTH && Mail_Model_Inbox::filter(['q' => ['x']])['q'] === '', 'Query length limit and type check');
+check($find(['q' => 'Fremdmandant']) === [] && $find(['q' => 'zurückgezogen']) === [], 'Foreign tenant and server-removed messages are not found');
+check($find(['q' => 'zurückgezogen', 'removed' => '1']) === [$removed] && in_array($removed, $find(['removed' => '1']), true), 'Server-removed messages on request');
+
+// --- Filters: unread, attachments, tenant-local date range ---
+check($find(['unread' => '1']) === [$second, $offer, $underscore, $percent], 'Unread: initial state from import');
+check($find(['attachments' => '1']) === [$offer], 'Attachments filter');
+check($find(['from' => '2026-12-01', 'to' => '2026-12-01']) === [$greeting], 'Dates are days in the tenant time zone (23:30 UTC = next day in Berlin)');
+check($find(['from' => '2026-12-02', 'to' => '2026-12-03']) === [$underscore, $percent], 'Inclusive date range');
+check(Mail_Model_Inbox::filter(['from' => '2026-02-30', 'to' => '12/01/2026', 'unread' => 'yes'])['from'] === null && Mail_Model_Inbox::filter(['to' => '12/01/2026'])['to'] === null && !Mail_Model_Inbox::filter(['unread' => 'yes'])['unread'], 'Invalid filter values ignored');
+check(fails(fn() => (new Mail_Model_Inbox())->messages($c, 1)) === 'MAIL_NOT_FOUND/404', 'Foreign mailbox filter rejected');
+
+// --- Read state: per user, POST-only changes in the model, nothing stored by reading ---
+$rows = static fn() => (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessageuser WHERE mailmessageid IN (?, ?, ?, ?, ?, ?, ?)', [$offer, $greeting, $percent, $underscore, $removed, $second, $foreign]);
+$inbox = new Mail_Model_Inbox();
+check((int)$inbox->message($offer)['seen'] === 0 && (int)$inbox->message($greeting)['seen'] === 1 && $rows() === 0, 'Reading a message stores nothing');
+$unread = static fn(): array => array_column((new Mail_Model_Inbox())->mailboxes(), 'unread', 'id');
+check($unread() === [$a => 3, $b => 1], 'Unread counters per mailbox exclude server-removed and read messages');
+$inbox->mark($offer, true);
+$inbox->mark($greeting, false);
+check((int)$inbox->message($offer)['seen'] === 1 && (int)$inbox->message($greeting)['seen'] === 0 && $unread() === [$a => 3, $b => 1], 'Read and unread per message');
+check(fails(fn() => $inbox->mark($foreign, true)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox->mark(999999, true)) === 'MAIL_NOT_FOUND/404', 'Foreign and missing messages cannot be marked');
+mailActor(32, 1);
+check((int)(new Mail_Model_Inbox())->message($offer)['seen'] === 0 && (int)(new Mail_Model_Inbox())->message($greeting)['seen'] === 1 && $unread() === [$a => 3], 'Read state is per user');
+check(fails(fn() => (new Mail_Model_Inbox())->mark($second, true)) === 'MAIL_NOT_FOUND/404', 'Member of A cannot mark messages of B');
+mailActor(31, 1);
+check((new Mail_Model_Inbox())->markAll(null, Mail_Model_Inbox::filter(['q' => 'Angebot']), $zone) === 1 && $unread() === [$a => 3, $b => 0], 'Mark all read follows the search');
+check((new Mail_Model_Inbox())->markAll($a, Mail_Model_Inbox::filter([]), $zone) === 3 && $unread() === [$a => 0, $b => 0], 'Mark all read in one mailbox');
+check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessageuser WHERE mailmessageid IN (?, ?)', [$removed, $foreign]) === 0 && !$db->fetchOne('SELECT 1 FROM mailmessageuser WHERE userid <> 31 AND mailmessageid IN (?, ?, ?)', [$offer, $greeting, $second]), 'Mark all touches neither hidden, foreign nor other users\' state');
+foreach ([[33, 1, 0], [4, 1, 1], [34, 2, 0], [31, 2, 0]] as [$user, $client, $admin]) {
+	mailActor($user, $client, $admin);
+	check(fails(fn() => (new Mail_Model_Inbox())->mark($offer, true)) === 'MAIL_NOT_FOUND/404', 'Non-members, administrators and other tenants cannot mark: ' . $user . '/' . $client);
+}
+mailActor(33, 1);
+check((new Mail_Model_Inbox())->markAll(null, [], $zone) === 0, 'Mark all without membership changes nothing');
+mailActor(34, 2);
+check($find(['q' => 'Angebot']) === [$foreign] && (new Mail_Model_Inbox())->markAll(null, [], $zone) === 1 && (int)$db->fetchOne('SELECT seen FROM mailmessageuser WHERE userid = 34 AND mailmessageid = ?', [$foreign]) === 1
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessageuser WHERE userid = 34') === 1, 'Tenant 2 member sees and marks only own tenant');
+
+// --- Performance: 20,000 synthetic messages in mailbox A ---
+$words = ['Angebot', 'Rechnung', 'Lieferung', 'Anfrage', 'Reklamation', 'Termin', 'Bestellung', 'Pumpe', 'Ventil', 'Wartung'];
+$started = microtime(true);
+for ($chunk = 0; $chunk < 40; $chunk++) {
+	$values = [];
+	for ($i = 0; $i < 500; $i++) {
+		$n = $chunk * 500 + $i;
+		$subject = $words[$n % 10] . ' ' . $words[($n * 7) % 10] . ' Nr. ' . $n;
+		$values[] = $db->quoteInto('(1, ?, ', $a) . $db->quote(hash('sha256', 'perf' . $n)) . ", 'import', " . $db->quote($subject) . ", 'Kunde " . ($n % 300) . "', 'kunde" . ($n % 300) . "@perf.test', "
+			. $db->quote(gmdate('Y-m-d H:i:s', 1764547200 + $n * 600)) . ', ' . ($n % 4 === 0 ? 1 : 0) . ', ' . ($n % 3 === 0 ? 1 : 0) . ', ' . ($n % 97 === 0 ? "'2026-12-01 00:00:00'" : 'NULL') . ', '
+			. $db->quote('empfaenger' . ($n % 50) . '@perf.test Text ' . $words[($n * 3) % 10] . ' Vorgang ' . $n) . ", 'complete', 'files/mail/perf', 1, REPEAT('b', 64), NOW())";
+	}
+	$db->query('INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, subject, fromname, fromaddress, receivedutc, attachmentcount, seenatimport, serverremoved, searchtext, parsestatus, rawpath, rawsize, rawsha256, created) VALUES ' . implode(', ', $values));
+}
+$db->query('ANALYZE TABLE mailmessage, mailmessageuser');
+printf("Inserted 20,000 messages in %.1f s\n", microtime(true) - $started);
+mailActor(31, 1);
+$timings = [];
+$time = static function (string $label, callable $run) use (&$timings) {
+	$best = INF;
+	for ($i = 0; $i < 3; $i++) { $start = microtime(true); $result = $run(); $best = min($best, microtime(true) - $start); }
+	$timings[$label] = $best;
+	return $result;
+};
+$inbox = new Mail_Model_Inbox();
+$list = $time('list all mailboxes', fn() => $inbox->messages(null, 1, [], $zone));
+check($list['total'] === 20000 - 207 + 5 && count($list['rows']) === 50, 'Large list total and page size: ' . $list['total']);
+$time('list page 200', fn() => $inbox->messages($a, 200, [], $zone));
+$time('unread filter', fn() => $inbox->messages($a, 1, Mail_Model_Inbox::filter(['unread' => '1']), $zone));
+$common = $time('search common word', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'Angebot']), $zone));
+$rare = $time('search rare words', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'Vorgang 12345']), $zone));
+check($common['total'] > 1500 && $rare['total'] === 1, 'Search results on large data: ' . $common['total'] . '/' . $rare['total']);
+$time('search address', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'kunde17@perf.test']), $zone));
+$time('short query (LIKE)', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'Nr']), $zone));
+$time('date range and attachments', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['from' => '2026-12-10', 'to' => '2026-12-20', 'attachments' => '1']), $zone));
+$counts = $time('unread counters', fn() => (new Mail_Model_Inbox())->mailboxes());
+check(array_column($counts, 'unread', 'id')[$a] > 10000, 'Unread counter on large data');
+$start = microtime(true);
+$marked = $inbox->markAll($a, Mail_Model_Inbox::filter(['q' => 'Rechnung']), $zone);
+$timings['mark search results read'] = microtime(true) - $start;
+check($marked > 1000 && $inbox->messages($a, 1, Mail_Model_Inbox::filter(['q' => 'Rechnung', 'unread' => '1']), $zone)['total'] === 0, 'Mark all on large data');
+foreach ($timings as $label => $seconds) printf("  %-28s %6.1f ms\n", $label, $seconds * 1000);
+check(max($timings) < 2.0, 'Every list operation stays below 2 s on 20,000 messages');
+
+// Leave the shared fixture as it was for the HTTP checks.
+$db->query('DELETE FROM mailmessageuser WHERE userid IN (31, 32, 33, 34)');
+$db->query('DELETE FROM mailmessage WHERE mailboxid IN (?, ?, ?)', [$a, $b, $c]);
+$db->query('DELETE FROM mailboxuser WHERE mailboxid IN (?, ?, ?)', [$a, $b, $c]);
+$db->query('DELETE FROM mailbox WHERE id IN (?, ?, ?)', [$a, $b, $c]);
+$db->query('DELETE FROM user WHERE id IN (31, 32, 33, 34)');
+echo "PASS: $checks inbox search, filter, read state and performance checks\n";

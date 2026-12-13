@@ -5,6 +5,11 @@
 class Mail_Model_Inbox
 {
 	public const PAGE_SIZE = 50;
+	public const QUERY_LENGTH = 200;
+	private const WORDS = 8;
+	// InnoDB indexes words of 3 to 84 characters and skips its default stopwords; required ("+") stopwords would match nothing.
+	private const STOPWORDS = ['a', 'about', 'an', 'are', 'as', 'at', 'be', 'by', 'com', 'de', 'en', 'for', 'from', 'how', 'i', 'in', 'is', 'it', 'la', 'of', 'on', 'or',
+		'that', 'the', 'this', 'to', 'was', 'what', 'when', 'where', 'who', 'will', 'with', 'und', 'www'];
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -25,25 +30,108 @@ class Mail_Model_Inbox
 			->where('b.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0');
 	}
 
+	/** Member mailboxes with sync state for the status banner and the number of unread messages of this user. */
 	public function mailboxes(): array
 	{
-		return $this->db->fetchAll($this->mailboxSelect()->order(['b.name', 'b.id']));
+		$unread = $this->db->select()->from(['m' => 'mailmessage'], ['mailboxid', 'unread' => new Zend_Db_Expr('COUNT(*)')])
+			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
+			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('m.serverremoved IS NULL')
+			->where('COALESCE(r.seen, m.seenatimport) = 0')->group('m.mailboxid');
+		$counts = $this->db->fetchPairs($unread);
+		$rows = $this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.owneruserid', 'b.imaphost', 'b.syncenabled', 'b.syncblocked', 'b.syncstatus', 'b.failures', 'b.lastsuccess'])
+			->joinLeft(['f' => 'mailfolder'], $this->db->quoteInto('f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?', Mail_Service_Sync::FOLDER), ['servercount', 'pendingcount'])
+			->order(['b.name', 'b.id']));
+		foreach ($rows as &$row) $row['unread'] = (int)($counts[$row['id']] ?? 0);
+		return $rows;
 	}
 
-	public function messages(?int $mailboxId, int $page): array
+	/**
+	 * Normalized list filter from request values; invalid values are ignored.
+	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string}
+	 */
+	public static function filter(array $input): array
+	{
+		$date = static function ($value): ?string {
+			$date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
+			return $date && $date->format('Y-m-d') === $value ? $value : null;
+		};
+		$query = is_string($input['q'] ?? null) ? trim(preg_replace('/\s+/u', ' ', $input['q']) ?? '') : '';
+		return ['q' => mb_substr($query, 0, self::QUERY_LENGTH, 'UTF-8'), 'unread' => ($input['unread'] ?? '') === '1', 'attachments' => ($input['attachments'] ?? '') === '1',
+			'removed' => ($input['removed'] ?? '') === '1', 'from' => $date($input['from'] ?? null), 'to' => $date($input['to'] ?? null)];
+	}
+
+	// Messages of the member mailboxes, optionally one mailbox, narrowed by the filter; tenant and membership come first.
+	private function scoped(?int $mailboxId, array $filter, DateTimeZone $zone): Zend_Db_Select
 	{
 		if ($mailboxId !== null && !$this->db->fetchOne($this->mailboxSelect()->where('b.id = ?', $mailboxId))) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$filter += self::filter([]);
 		$select = $this->db->select()->from(['m' => 'mailmessage'], [])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
 			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0');
 		if ($mailboxId !== null) $select->where('m.mailboxid = ?', $mailboxId);
+		if (!$filter['removed']) $select->where('m.serverremoved IS NULL');
+		if ($filter['unread']) $select->where('COALESCE(r.seen, m.seenatimport) = 0');
+		if ($filter['attachments']) $select->where('m.attachmentcount > 0');
+		// Dates are days in the tenant time zone; stored times are UTC.
+		$utc = static fn(string $day, int $days = 0) => (new DateTimeImmutable($day . ' 00:00:00', $zone))->modify('+' . $days . ' day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+		if ($filter['from'] !== null) $select->where('m.receivedutc >= ?', $utc($filter['from']));
+		if ($filter['to'] !== null) $select->where('m.receivedutc < ?', $utc($filter['to'], 1));
+		if ($filter['q'] !== '') $this->search($select, $filter['q']);
+		return $select;
+	}
+
+	/**
+	 * Words of at least three characters use the full-text index (all words required, prefix match). Queries of only
+	 * short words or stopwords fall back to an escaped substring match on subject and sender, which stays bounded by
+	 * the tenant and membership conditions applied first.
+	 */
+	private function search(Zend_Db_Select $select, string $query): void
+	{
+		$words = [];
+		foreach (preg_split('/[^\p{L}\p{N}_]+/u', mb_strtolower($query, 'UTF-8'), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+			$length = mb_strlen($word, 'UTF-8');
+			if ($length >= 3 && $length <= 84 && !in_array($word, self::STOPWORDS, true)) $words[$word] = '+' . $word . '*';
+		}
+		if ($words) {
+			$select->where('MATCH(m.subject, m.fromname, m.fromaddress, m.searchtext) AGAINST (? IN BOOLEAN MODE)', implode(' ', array_slice($words, 0, self::WORDS)));
+			return;
+		}
+		$like = '%' . addcslashes($query, '\\%_') . '%';
+		$select->where('(m.subject LIKE ? OR m.fromname LIKE ? OR m.fromaddress LIKE ?)', $like);
+	}
+
+	public function messages(?int $mailboxId, int $page, array $filter = [], ?DateTimeZone $zone = null): array
+	{
+		$select = $this->scoped($mailboxId, $filter, $zone ?? new DateTimeZone('UTC'));
 		$total = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		$pages = max(1, (int)ceil($total / self::PAGE_SIZE));
 		$page = min(max(1, $page), $pages);
-		$rows = $this->db->fetchAll($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus', 'mailbox' => 'b.name'])
+		$rows = $this->db->fetchAll($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus', 'm.serverremoved',
+			'mailbox' => 'b.name', 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')])
 			->order(['m.receivedutc DESC', 'm.id DESC'])->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
 		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
+	}
+
+	/** Read state of this user for one message; only for messages the user may read. */
+	public function mark(int $id, bool $seen): void
+	{
+		$this->message($id);
+		$this->db->query('INSERT INTO mailmessageuser (clientid, mailmessageid, userid, seen, modified) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE seen = VALUES(seen), modified = VALUES(modified)',
+			[$this->clientId, $id, $this->userId, $seen ? 1 : 0, gmdate('Y-m-d H:i:s')]);
+	}
+
+	/** Marks every unread message matching the list filter as read for this user. @return int number of messages */
+	public function markAll(?int $mailboxId, array $filter, DateTimeZone $zone): int
+	{
+		$select = $this->scoped($mailboxId, ['unread' => true] + $filter, $zone);
+		$count = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
+		if ($count === 0) return 0;
+		$select->columns(['m.clientid', 'm.id', 'userid' => new Zend_Db_Expr((string)$this->userId), 'seen' => new Zend_Db_Expr('1'), 'modified' => new Zend_Db_Expr($this->db->quote(gmdate('Y-m-d H:i:s')))]);
+		$this->db->query('INSERT INTO mailmessageuser (clientid, mailmessageid, userid, seen, modified) ' . $select->assemble() . ' ON DUPLICATE KEY UPDATE seen = 1, modified = VALUES(modified)');
+		return $count;
 	}
 
 	// Missing and foreign messages are indistinguishable to the caller.
@@ -52,6 +140,7 @@ class Mail_Model_Inbox
 		$row = $this->db->fetchRow($this->db->select()->from(['m' => 'mailmessage'])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address'])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), ['seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')])
 			->where('m.id = ?', $id)->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0'));
 		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		foreach (['replyto', 'recipients', 'cc'] as $field) $row[$field] = $row[$field] !== null ? (array)json_decode($row[$field], true) : [];

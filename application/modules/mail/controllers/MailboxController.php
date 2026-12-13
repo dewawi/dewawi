@@ -168,13 +168,9 @@ class Mail_MailboxController extends Zend_Controller_Action
 		catch (Exception $exception) { $this->failure($exception); }
 	}
 
-	// Worker state for the banner; only the system operator receives the server-side command.
 	private function worker(): array
 	{
-		$worker = new Mail_Model_Worker(Mail_Model_Database::adapter());
-		$state = $worker->state();
-		$operator = DEEC_SystemOperator::allowed();
-		return ['state' => $state, 'admin' => $this->mailboxes && $this->mailboxes->admin(), 'command' => $state !== 'active' && $operator ? Mail_Model_Worker::command() : null];
+		return (new Mail_Model_Worker(Mail_Model_Database::adapter()))->banner($this->mailboxes && $this->mailboxes->admin());
 	}
 
 	private function notice(): ?string

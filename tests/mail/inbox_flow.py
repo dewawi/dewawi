@@ -1,0 +1,193 @@
+"""Inbox search, filters, read state and status banners over loopback HTTP with the real ACL and CSRF plugins, then headless Chromium at 1280/390 px."""
+from pathlib import Path
+import http.cookiejar
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+work = Path(sys.argv[1]).resolve()
+address = sys.argv[2]
+if not re.fullmatch(r'/tmp/dewawi-mail-[a-zA-Z0-9_]+', str(work)) or not re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', address):
+    raise RuntimeError('Only the disposable local mail fixture is accepted')
+root = Path(__file__).resolve().parents[2]
+checks = 0
+
+
+def check(ok, message):
+    global checks
+    checks += 1
+    if not ok:
+        raise AssertionError(message)
+
+
+def php(code):
+    """Runs fixture code with the test bootstrap against the isolated database; returns its JSON output."""
+    result = subprocess.run(['php'], input='<?php require ' + json.dumps(str(root/'tests/mail/bootstrap.php')) + '; $db = Mail_Model_Database::adapter(); ' + code,
+                            capture_output=True, text=True, env=dict(os.environ, DEWAWI_MAIL_TEST=str(work)), timeout=60)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return json.loads(result.stdout or 'null')
+
+
+# Users 41 (member of both mailboxes) and 42 (first mailbox only); the second mailbox has a sign-in problem.
+seed = php(r'''
+$now = date('Y-m-d H:i:s');
+foreach ([41, 42] as $user) $db->insert('user', ['id' => $user, 'name' => 'Inbox ' . $user, 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'Vertrieb Inbox', 'address' => 'vertrieb-flow@mail.test', 'created' => $now]);
+$sales = (int)$db->lastInsertId();
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'Service Inbox', 'address' => 'service-flow@mail.test', 'created' => $now, 'imaphost' => 'mail.test', 'imapport' => 993, 'imapsecurity' => 'tls',
+	'imapuser' => 'service-flow@mail.test', 'syncenabled' => 1, 'syncblocked' => 1, 'syncstatus' => 'auth', 'failures' => 1]);
+$service = (int)$db->lastInsertId();
+foreach ([[$sales, 41], [$sales, 42], [$service, 41]] as [$box, $user]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => $user, 'created' => $now]);
+$ids = [];
+foreach ([['Angebot Kompressor', 0, 2, null, '2026-12-10 09:00:00', $sales], ['Lieferschein 4711', 1, 0, null, '2026-12-09 09:00:00', $sales], ['Alte Anfrage', 0, 0, $now, '2026-12-08 09:00:00', $sales],
+	['Störung Wartung', 0, 0, null, '2026-12-07 09:00:00', $service]] as $n => [$subject, $seen, $attachments, $removed, $received, $box]) {
+	$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $box, 'sourcekey' => hash('sha256', 'flow' . $n), 'source' => 'import', 'subject' => $subject, 'fromname' => 'Kunde ' . $n,
+		'fromaddress' => 'kunde' . $n . '@kunde.test', 'bodytext' => 'Inhalt ' . $subject, 'searchtext' => 'Inhalt ' . $subject, 'receivedutc' => $received, 'attachmentcount' => $attachments,
+		'seenatimport' => $seen, 'serverremoved' => $removed, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/flow/' . $n, 'rawsize' => 1, 'rawsha256' => str_repeat('c', 64), 'created' => $now]);
+	$ids[] = (int)$db->lastInsertId();
+}
+$db->query('DELETE FROM mailworker');
+echo json_encode(['sales' => $sales, 'service' => $service, 'ids' => $ids]);
+''')
+offer, delivery, old, fault = seed['ids']
+sales, service = seed['sales'], seed['service']
+link = lambda message: f'/mail/index/message/id/{message}"'
+
+
+def seen(user, message):
+    return php(f'$seen = $db->fetchOne("SELECT seen FROM mailmessageuser WHERE userid = {int(user)} AND mailmessageid = {int(message)}"); echo json_encode($seen === false ? null : $seen);')
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Session:
+    def __init__(self, actor, tenant=1, locale='de_DE'):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
+        self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
+
+    def open(self, path, data=None, headers=None):
+        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        try:
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            response = error
+        return response.status, response.read().decode(), response.headers
+
+    def get(self, path):
+        return self.open(path)
+
+    def post(self, path, fields, token=True, headers=None):
+        if token:
+            fields = dict(fields, _csrf=self.token)
+        return self.open(path, urllib.parse.urlencode(fields).encode(), dict({'Content-Type': 'application/x-www-form-urlencoded'}, **(headers or {})))
+
+
+reader = Session(41)
+colleague = Session(42)
+outsider = Session(8)
+
+# List, counters and status banners.
+status, body, headers = reader.get('/mail/index')
+check(status == 200 and 'private, no-store' in headers.get('Cache-Control', ''), 'Inbox list')
+check(re.search(r'Vertrieb Inbox <span class="dw-mail-count" aria-label="1 ungelesen">1</span>', body) and re.search(r'Service Inbox <span class="dw-mail-count"[^>]*>1</span>', body), 'Unread counters per mailbox')
+check('Alle Postfächer <span class="dw-mail-count" aria-label="2 ungelesen">2</span>' in body, 'Unread total')
+check('Service Inbox:</strong> Anmeldung abgelehnt' in body and f'/mail/mailbox/view/id/{service}' in body, 'Sign-in problem banner with link to the mailbox')
+check('der automatische Abruf ist derzeit nicht aktiv' in body, 'Worker banner while retrieval is not running')
+check('mail-sync.php' not in body, 'No server command for ordinary users')
+check('Postfächer verwalten' in body, 'Link to mailbox management')
+check(body.count('class="is-unread"') == 2 and link(old) not in body and 'Nachrichten: 3' in body, 'Unread rows; server-removed hidden by default')
+status, body, _ = colleague.get('/mail/index')
+check('Service Inbox' not in body and 'Anmeldung abgelehnt' not in body and 'dw-alert--warning' not in body, 'Banners only for own mailboxes')
+
+# Search and filters keep their state in the URL; input is escaped.
+status, body, _ = reader.get('/mail/index?q=' + urllib.parse.quote('Kompressor'))
+check(status == 200 and link(offer) in body and link(delivery) not in body and 'Treffer: 1' in body and 'value="Kompressor"' in body, 'Search result and preserved query')
+status, body, _ = reader.get('/mail/index?q=' + urllib.parse.quote('"><script>alert(1)</script>'))
+check(status == 200 and '<script>alert(1)</script>' not in body and '&quot;&gt;&lt;script&gt;' in body and 'Keine passenden Nachrichten' in body, 'Search input escaped; empty result explained')
+status, body, _ = reader.get(f'/mail/index?mailbox={sales}&unread=1')
+check(link(offer) in body and link(delivery) not in body and 'name="unread" value="1" checked' in body, 'Unread filter')
+status, body, _ = reader.get(f'/mail/index?mailbox={sales}&attachments=1&from=2026-12-01&to=2026-12-31')
+check(link(offer) in body and link(delivery) not in body and '<details class="dw-mail-filter__more" open>' in body, 'Attachment and date filters open the advanced filters')
+status, body, _ = reader.get(f'/mail/index?mailbox={sales}&removed=1')
+check(link(old) in body and 'Auf dem Server gelöscht' in body, 'Server-removed messages on request')
+check(reader.get(f'/mail/index?mailbox={service}&q=x')[0] == 200 and colleague.get(f'/mail/index?mailbox={service}')[0] == 404, 'Mailbox filter only for members')
+check(reader.get('/mail/index?from=garbage&to=2026-99-99&q[]=x')[0] == 200, 'Invalid filter values ignored')
+
+# Reading stores nothing; read state changes only through POST with the session token.
+status, body, _ = reader.get(f'/mail/index/message/id/{offer}')
+check(status == 200 and 'data-mail-autoread' in body and 'Als gelesen markieren' in body and re.search(r'data-mail-unread hidden', body), 'Unread message offers the read form')
+check(seen(41, offer) is None and reader.get('/mail/index').__getitem__(1).count('class="is-unread"') == 2, 'Opening a message changes nothing')
+for path in [f'/mail/index/read/id/{offer}', f'/mail/index/unread/id/{offer}', '/mail/index/readall']:
+    check(reader.get(path)[0] == 405, 'GET cannot change read state: ' + path)
+check(reader.post('/mail/index/read', {'id': offer}, token=False)[0] == 403 and seen(41, offer) is None, 'POST without token rejected')
+status, body, headers = reader.post('/mail/index/read', {'id': offer})
+check(status == 302 and headers['Location'].endswith(f'/mail/index/message/id/{offer}') and seen(41, offer) == '1', 'No-script read form')
+check(seen(42, offer) is None and 'class="is-unread"' in colleague.get('/mail/index')[1], 'Read state is personal')
+status, body, headers = reader.post('/mail/index/unread', {'id': offer})
+check(status == 302 and f'mailbox={sales}' in headers['Location'] and 'notice=unread' in headers['Location'] and seen(41, offer) == '0', 'Mark unread returns to the mailbox')
+status, body, headers = reader.post('/mail/index/read', {'id': offer}, token=False, headers={'X-DEWAWI-CSRF': reader.token, 'X-Requested-With': 'XMLHttpRequest'})
+check(status == 200 and json.loads(body) == {'seen': True} and seen(41, offer) == '1', 'Background read request')
+check(colleague.post('/mail/index/read', {'id': fault})[0] == 404 and outsider.post('/mail/index/read', {'id': offer})[0] == 404 and seen(42, fault) is None and seen(8, offer) is None, 'Foreign messages cannot be marked')
+check(reader.post('/mail/index/read', {'id': 'abc'})[0] == 404, 'Invalid id')
+status, body, headers = reader.post('/mail/index/readall', {'q': 'Störung', 'mailbox': service})
+check(status == 302 and 'q=St%C3%B6rung' in headers['Location'] and 'notice=readall' in headers['Location'] and seen(41, fault) == '1', 'Mark search results read keeps the list state')
+check(reader.post('/mail/index/unread', {'id': fault})[0] == 302, 'Reset for the browser check')
+status, body, _ = Session(41, locale='en_US').get('/mail/index')
+check('Unread only' in body and 'More filters' in body and 'Service Inbox:</strong> Login rejected' in body and 'automatic retrieval is currently not active' in body, 'English inbox')
+
+# Headless Chromium: automatic read marking through the page script, layouts without horizontal overflow, screenshots.
+script = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;
+ const wait=async(test,ms)=>{for(let i=0;i<ms/100;i++){if(test())return true;await new Promise(r=>setTimeout(r,100))}return false};
+ try {
+  await load(()=>frame.src='/mail/index?actor=41&tenant=1&locale=de_DE','list');
+  check(!overflow(),'List layout');
+  check(!doc().querySelector('details.dw-mail-filter__more').open,'Advanced filters collapsed');
+  const unread=doc().querySelectorAll('tr.is-unread').length;check(unread===1,'One unread in the list: '+unread);
+  const search=doc().querySelector('#mail-search');search.value='Störung';
+  await load(()=>doc().querySelector('form.dw-mail-filter').submit(),'search');
+  check(frame.contentWindow.location.search.includes('q=St%C3%B6rung')&&doc().querySelectorAll('tbody tr').length===1&&!overflow(),'Search through the form');
+  await load(()=>doc().querySelector('tbody tr a').click(),'message');
+  check(await wait(()=>doc().querySelector('form[data-mail-autoread]').hidden&&!doc().querySelector('form[data-mail-unread]').hidden,8000),'Opened message is marked read in the background');
+  check(!overflow(),'Message layout');
+  await load(()=>frame.src='/mail/index','back');
+  check(doc().querySelectorAll('tr.is-unread').length===0,'List reflects the read state');
+  await load(()=>doc().querySelector('tbody tr a').click(),'message again');
+  await load(()=>doc().querySelector('form[data-mail-unread] button').click(),'unread');
+  check(doc().querySelectorAll('tr.is-unread').length===1&&doc().querySelector('.dw-alert--success'),'Mark unread from the message');
+  result.textContent='PASS: list, search form, automatic read marking, unread and layouts';
+ } catch (error) { result.textContent='FAIL: '+error.message; }
+})();
+'''
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+for width in [1280, 390]:
+    php(f'$db->query("DELETE FROM mailmessageuser WHERE userid = 41"); $db->update("mailmessage", ["seenatimport" => 1], ["id IN (?)" => [{offer}, {delivery}]]); echo "null";')
+    (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>' % (width, script))
+    browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-inbox-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+    match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+    check(match and match.group(1).startswith('PASS:'), f'Browser {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+    print(f'{width}px: {match.group(1)}')
+    php(f'$db->update("mailmessage", ["seenatimport" => 0], ["id = ?" => {offer}]); $db->query("DELETE FROM mailmessageuser WHERE userid = 41"); echo "null";')
+    for name, path in [('inbox', '/mail/index?actor=41&tenant=1&locale=de_DE'), ('inbox-filter', f'/mail/index?actor=41&tenant=1&locale=de_DE&mailbox={sales}&removed=1&from=2026-12-01'),
+                       ('message', f'/mail/index/message/id/{offer}?actor=41&tenant=1&locale=de_DE'), ('inbox-en', '/mail/index?actor=41&tenant=1&locale=en_US')]:
+        subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1600}', '--screenshot='+str(shots/f'{name}-{width}.png'), '--user-data-dir='+str(work/f'chromium-inbox-shot-{width}'), address+path], capture_output=True, timeout=60)
+        check((shots/f'{name}-{width}.png').stat().st_size > 5000, 'Screenshot ' + name)
+export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')
+if export:
+    shutil.copytree(shots, export, dirs_exist_ok=True)
+print(f'PASS: {checks} inbox HTTP, CSRF, read state and browser checks')
