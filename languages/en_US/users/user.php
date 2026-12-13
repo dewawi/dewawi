@@ -18,6 +18,8 @@
 	'USERS_LOGIN_FAILED' => 'Invalid username or password.',
 	'USERS_LOGIN_LIMITED' => 'Too many failed login attempts. Please try again in %d minutes.',
 	'USERS_LOGIN_LIMITED_MINUTE' => 'Too many failed login attempts. Please try again in one minute.',
+	'USERS_SESSION_EXPIRED' => 'Your session has expired. Please log in again.',
+	'USERS_SESSION_PASSWORD_CHANGED' => 'The password of your account was changed. Please log in with the new password.',
 	'USERS_LOGIN_PAGE_EXPIRED' => 'The login page was open for too long. Please log in again.',
 	'USERS_PASSWORD_ADVICE' => 'Choose a strong password to prevent unauthorized access to your account.',
 	'USERS_PASSWORD_MINIMUM' => 'Use at least 8 characters',

@@ -39,7 +39,9 @@ checkCsrf(!str_contains($form->renderForm(), 'name="_csrf"'), 'CSRF token can en
 checkCsrf(!array_key_exists('_csrf', $form->getParamElements()) && !array_key_exists('_csrf', $form->getFormatSchema()), 'CSRF metadata entered business form data');
 $token = DEEC_Session::csrfToken();
 DEEC_Session::logout();
-checkCsrf(!DEEC_Session::validCsrfToken($token), 'Logout retained a token');
+checkCsrf(!DEEC_Session::validCsrfToken($token) && !$auth->hasIdentity() && $_SESSION === [], 'Logout retained a token or session data');
+// The next login starts a new session.
+$auth->getStorage()->write((object)['id' => 43, 'clientid' => 7]);
 require_once $root.'/application/plugins/Csrf.php';
 $token = DEEC_Session::csrfToken();
 function csrfRequest(string $method, string $action, array $post = [], array $route = []): array {

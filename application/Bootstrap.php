@@ -50,6 +50,12 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 				$this->clearAuthentication();
 				return;
 			}
+			// Every request checks the server-side limits of the session and whether the password changed since.
+			$ended = DEEC_Session::refresh($account['password']);
+			if($ended) {
+				$this->clearAuthentication($ended);
+				return;
+			}
 
 			$user = array(
 				'id' => $account['id'],
@@ -79,22 +85,22 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 			$user['clientid'] = $clientId;
 			Zend_Registry::set('User', $user);
 
-			$currentIdentity = (object)array_diff_key($account, array_flip(DEEC_Mail_Smtp::SECRETS));
-			$currentIdentity->clientid = $clientId;
+			// The session keeps only the account and the selected client; account data is read for each request.
+			$currentIdentity = (object)['id' => (int)$account['id'], 'clientid' => $clientId];
 			if(isset($identity->language)) $currentIdentity->language = $identity->language;
 			$auth->getStorage()->write($currentIdentity);
-
-			DEEC_Session::refresh();
 		}
 	}
 
-	protected function clearAuthentication(): void
+	protected function clearAuthentication(?string $message = null): void
 	{
 		Zend_Auth::getInstance()->clearIdentity();
 		DEEC_Session::logout();
 		foreach(['User', 'Client', 'Config'] as $key) {
 			if(Zend_Registry::isRegistered($key)) Zend_Registry::getInstance()->offsetUnset($key);
 		}
+		// The login page tells why the session ended.
+		if($message) Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger')->addMessage(['type' => 'warning', 'message' => $message]);
 	}
 
 	protected function _initDatabase()

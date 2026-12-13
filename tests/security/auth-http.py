@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Login and password security through isolated Apache, PHP and MariaDB: login CSRF, uniform failures, login targets,
-legacy hashes and safe rehashing, attempt limits across addresses and parallel requests, password changes by users and
-administrators, and what is logged. DEWAWI_AUTH_REPORT=1 runs every section and lists all failures instead of stopping."""
+"""Login, password and session security through isolated Apache, PHP and MariaDB: login CSRF, uniform failures, login
+targets, legacy hashes and safe rehashing, attempt limits across addresses and parallel requests, password changes by users
+and administrators, session fixation, logout, server-side session limits and remember-me, and what is logged. DEWAWI_AUTH_REPORT=1 runs every section and lists all failures instead of stopping."""
 import base64
 import concurrent.futures
 import grp
@@ -38,6 +38,8 @@ TEXTS = {
     'expired': ('Die Anmeldeseite war zu lange geöffnet.', 'The login page was open for too long.'),
     'limited': ('Zu viele fehlgeschlagene Anmeldeversuche.', 'Too many failed login attempts.'),
     'invalid': ('Bitte überprüfen Sie Ihre Eingaben.', 'Please check your entries.'),
+    'session_expired': ('Ihre Sitzung ist abgelaufen.', 'Your session has expired.'),
+    'password_changed': ('Das Passwort Ihres Kontos wurde geändert.', 'The password of your account was changed.'),
 }
 LEGACY = hashlib.md5(PASSWORD.encode()).hexdigest()
 MAGIC = hashlib.md5(b'240610708').hexdigest()
@@ -229,8 +231,8 @@ php_admin_flag log_errors on
             secrets.add(token.group(1))
         return token.group(1) if token else ''
 
-    def submit(browser, username, password, token, path='/users/user/login', headers=None, agent='DEWAWI isolated auth test'):
-        fields = {'username': username, 'password': password, 'stayLoggedIn': '0'}
+    def submit(browser, username, password, token, path='/users/user/login', headers=None, agent='DEWAWI isolated auth test', remember=False):
+        fields = {'username': username, 'password': password, 'stayLoggedIn': '1' if remember else '0'}
         if token is not None:
             fields['_csrf'] = token
         return browser.request('POST', path, fields, headers=headers, agent=agent)
@@ -480,9 +482,11 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         with concurrent.futures.ThreadPoolExecutor(5) as executor:
             results = list(executor.map(lambda item: change(item[0], PASSWORD, item[1]), zip(sessions, passwords)))
         saved = [password for password, (status, result) in zip(passwords, results) if result == {'saved': True}]
-        others = [result for status, result in results if result != {'saved': True}]
+        others = [(status, result) for status, result in results if result != {'saved': True}]
         check(len(saved) == 1 and verifies(saved[0], stored(2)), f'Concurrent password changes did not apply exactly one: {results}')
-        check(all(result.get('message') in ('MESSAGES_SAVE_FAILED', 'MESSAGES_PASSWORD_ACTUAL_INVALID') for result in others), f'Concurrent password change reported success wrongly: {results}')
+        # The other sessions either lost the race or had already ended because of the change.
+        check(all(status == 401 or result.get('message') in ('MESSAGES_SAVE_FAILED', 'MESSAGES_PASSWORD_ACTUAL_INVALID') for status, result in others),
+              f'Concurrent password change reported success wrongly: {results}')
 
     def section_admin_password():
         admin = login('auth-admin')
@@ -536,6 +540,129 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check(status == 302 and browser.request('GET', '/users/user/password')[0] == 200, 'Default password login failed')
         check(browser.request('POST', '/users/user/logout', {})[0] == 302 and not authenticated(browser), 'Logout impossible while the password change is required')
         login('auth-clerk')
+
+    def session_file(browser):
+        return site / 'session' / ('sess_' + browser.cookies.get('PHPSESSID', 'missing'))
+
+    def age_session(browser, login=0, seen=0):
+        # Moves the login and the last request of a session back in time instead of waiting.
+        path = session_file(browser)
+        data = path.read_text()
+        for key, seconds in [('login', login), ('seen', seen)]:
+            data, count = re.subn(rf'(s:{len(key)}:"{key}";i:)(\d+);', lambda match: f'{match.group(1)}{int(match.group(2)) - seconds};', data, count=1)
+            check(count == 1, 'Session file has no login metadata')
+        path.write_text(data)
+
+    def ended(browser, key):
+        # The next page of an ended session leads to the login page, which says why.
+        status, location, _, _ = browser.request('GET', '/contacts/contact/index')
+        check(status == 302 and '/users/user/login' in location, f'Ended session still opened a page: {status} {location}')
+        status, _, page, _ = browser.request('GET', re.sub(r'^https?://[^/]+', '', location))
+        check(status == 200 and shows(page, key) and not authenticated(browser), f'Login page does not explain why the session ended ({key})')
+
+    def section_sessions():
+        # Fixation: neither a guest session nor a planted unknown ID becomes the authenticated session.
+        browser = Browser()
+        token = login_form(browser)
+        guest = browser.cookies['PHPSESSID']
+        status, _, _, _ = submit(browser, 'auth-clerk', PASSWORD, token)
+        check(status == 302 and browser.cookies['PHPSESSID'] != guest and not (site / 'session' / ('sess_' + guest)).exists(), 'Login kept the guest session ID')
+        attacker = Browser()
+        attacker.cookies['PHPSESSID'] = guest
+        check(not authenticated(attacker), 'The guest session ID before the login became authenticated')
+        planted = Browser()
+        planted.cookies['PHPSESSID'] = 'a1b2c3d4e5f6a7b8c9d0e1f2a3'
+        token = login_form(planted)
+        check(planted.cookies['PHPSESSID'] != 'a1b2c3d4e5f6a7b8c9d0e1f2a3', 'An unknown session ID from a cookie was adopted')
+        submit(planted, 'auth-clerk', PASSWORD, token)
+        attacker.cookies['PHPSESSID'] = 'a1b2c3d4e5f6a7b8c9d0e1f2a3'
+        check(authenticated(planted) and not authenticated(attacker), 'A planted session ID became authenticated')
+        # The session keeps no account data, password hash or SMTP data, only the account and client.
+        data = session_file(browser).read_text()
+        check('auth-clerk' not in data and 'example.invalid' not in data and '$2y$' not in data and stored(2) not in data and '"clientid";i:1' in data,
+              'Session file holds account data or the password hash')
+        # Several windows of one session work in parallel.
+        with concurrent.futures.ThreadPoolExecutor(8) as executor:
+            statuses = list(executor.map(lambda _: browser.request('GET', '/contacts/contact/index')[0], range(16)))
+        check(statuses == [200] * 16 and authenticated(browser), f'Parallel requests of one session failed: {statuses}')
+        # Logout ends the session for good; its cookie is not accepted again.
+        before = dict(browser.cookies)
+        check(browser.request('POST', '/users/user/logout', {})[0] == 302 and not authenticated(browser), 'Logout failed')
+        check(browser.cookies.get('PHPSESSID') != before['PHPSESSID'] and not (site / 'session' / ('sess_' + before['PHPSESSID'])).exists(), 'Logout kept the session ID')
+        replay = Browser()
+        replay.cookies = before
+        check(not authenticated(replay), 'The session cookie from before the logout was accepted again')
+        # Server-side limits: idle and absolute, with and without "stay logged in", regardless of the cookie.
+        browser = login('auth-clerk')
+        age_session(browser, login=3600, seen=4 * 3600 - 120)
+        check(authenticated(browser), 'Session ended before its idle limit')
+        age_session(browser, login=3600, seen=4 * 3600 + 60)
+        ended(browser, 'session_expired')
+        browser = login('auth-clerk')
+        age_session(browser, login=12 * 3600 + 60, seen=60)
+        ended(browser, 'session_expired')
+        status, _, page, _ = Browser().request('GET', '/users/user/login')
+        check(not shows(page, 'session_expired'), 'Expiry message shown to another browser')
+        remembered = Browser()
+        status, location, _, response = submit(remembered, 'auth-clerk', PASSWORD, login_form(remembered), remember=True)
+        cookie = next(value for name, value in response.getheaders() if name.lower() == 'set-cookie' and 'PHPSESSID' in value and 'Max-Age' in value)
+        check(status == 302 and abs(int(re.search(r'Max-Age=(\d+)', cookie).group(1)) - 14 * 86400) <= 5, 'Remembered login cookie does not follow the idle limit: ' + cookie)
+        age_session(remembered, login=3 * 86400, seen=2 * 86400)
+        check(authenticated(remembered), 'Remembered session ended after a weekend')
+        age_session(remembered, login=12 * 86400, seen=14 * 86400 + 60)
+        ended(remembered, 'session_expired')
+        remembered = Browser()
+        submit(remembered, 'auth-clerk', PASSWORD, login_form(remembered), remember=True)
+        age_session(remembered, login=30 * 86400 + 60, seen=60)
+        status, _, page, _ = remembered.request('POST', '/contacts/contact/edit/id/1', {'name1': 'Expired write'}, ajax=True)
+        check(status == 401 and json.loads(page).get('message') == 'session_expired' and sql('SELECT name1 FROM contact WHERE id = 1') == 'Auth Contact',
+              'Expired remembered session could still write')
+        status, _, page, _ = remembered.request('GET', '/users/user/login')
+        check(shows(page, 'session_expired'), 'Login page after an expired auto-save does not explain the expiry')
+        # Sessions from before these limits stay logged in and count from now on.
+        browser = login('auth-clerk')
+        path = session_file(browser)
+        path.write_text(re.sub(r'dewawi_auth\|a:3:\{[^}]*\}', '', path.read_text()))
+        check('dewawi_auth' not in path.read_text() and authenticated(browser) and 'dewawi_auth' in path.read_text(), 'Session from before the limits was not adopted')
+        # A password change ends the other sessions of the account; the changing session continues with its CSRF token.
+        first, second, other = login('auth-clerk', source='127.0.9.1'), login('auth-clerk', source='127.0.9.2'), login('auth-legacy', source='127.0.9.3')
+        previous = dict(first.cookies)
+        status, result = change(first, PASSWORD, 'Neues Passwort für alle Fenster')
+        check(result == {'saved': True}, f'Password change failed: {result}')
+        check(first.cookies['PHPSESSID'] != previous['PHPSESSID'], 'Password change kept the session ID')
+        status, _, page, _ = first.request('POST', '/contacts/contact/edit/id/1', {'name1': 'Written after the password change'}, ajax=True)
+        check(status == 200 and json.loads(page).get('ok') is not False and sql('SELECT name1 FROM contact WHERE id = 1') == 'Written after the password change',
+              'Session lost its CSRF token or access after changing its own password')
+        sql("UPDATE contact SET name1 = 'Auth Contact' WHERE id = 1")
+        stolen = Browser()
+        stolen.cookies = previous
+        check(not authenticated(stolen), 'The session ID from before the password change was accepted')
+        ended(second, 'password_changed')
+        check(authenticated(other), 'A password change ended sessions of another account')
+        # Administrators: setting another account's password ends its sessions; setting their own keeps the current one.
+        reset_users()
+        clerk, admin, admin_elsewhere = login('auth-clerk'), login('auth-admin', source='127.0.9.4'), login('auth-admin', source='127.0.9.5')
+        status, _, page, _ = admin.request('POST', '/admin/user/edit/id/2', {'password': 'Vom Admin neu gesetzt 1'}, ajax=True)
+        check(status == 200 and json.loads(page).get('ok') is not False, 'Administrator could not set a password')
+        ended(clerk, 'password_changed')
+        status, _, page, _ = admin.request('POST', '/admin/user/edit/id/1', {'password': 'Eigenes Admin Passwort 1'}, ajax=True)
+        check(status == 200 and json.loads(page).get('ok') is not False and verifies('Eigenes Admin Passwort 1', stored(1)), 'Administrator could not set their own password')
+        check(authenticated(admin) and admin.request('GET', '/admin/user/index')[0] == 200, 'Administrator was logged out by setting their own password')
+        status, _, page, _ = admin.request('POST', '/admin/user/edit/id/2', {'name': 'Auth Clerk'}, ajax=True)
+        check(status == 200 and json.loads(page).get('ok') is not False, 'Administrator lost the CSRF token after setting their own password')
+        ended(admin_elsewhere, 'password_changed')
+        # Deactivation and revoked permissions apply to running sessions with their next request.
+        reset_users()
+        clerk = login('auth-clerk')
+        sql('UPDATE permission SET contacts = \'{"contact":[]}\' WHERE userid = 2')
+        check(clerk.request('GET', '/contacts/contact/index')[0] in (302, 403), 'Revoked permission still applied to a running session')
+        sql('UPDATE permission SET contacts = \'{"contact":["view","edit"]}\' WHERE userid = 2')
+        check(authenticated(clerk), 'Restored permission did not apply')
+        sql('UPDATE user SET activated = 0 WHERE id = 2')
+        status, location, _, _ = clerk.request('GET', '/contacts/contact/index')
+        check(status == 302 and '/users/user/login' in location, 'Deactivated account kept its session')
+        sql('UPDATE user SET activated = 1 WHERE id = 2')
+        check(not authenticated(clerk), 'Session of a deactivated account came back after reactivation')
 
     def section_browser():
         global browser_status
@@ -613,6 +740,26 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
                                  "b = document.getElementById('login').getBoundingClientRect(); return m.bottom <= f.top && m.top >= b.top && m.right <= b.right"),
                   'Login messages overlap the form')
             shot('login-limited')
+            # An expired session leads to the login page, which says why, and the next login returns to the open page.
+            reset_throttle()
+            reset_users()
+            driver.emulate_viewport(390)
+            submit_login('auth-clerk', PASSWORD)
+            driver.navigate(base + '/contacts/contact/edit/id/1')
+            holder = Browser()
+            holder.cookies['PHPSESSID'] = driver.command('GET', '/cookie/PHPSESSID')['value']
+            age_session(holder, login=3600, seen=4 * 3600 + 60)
+            driver.navigate(base + '/contacts/contact/edit/id/1')
+            check(driver.execute("return location.pathname").startswith('/users/user/login') and ('Ihre Sitzung ist abgelaufen' in text() or 'Your session has expired' in text())
+                  and driver.execute('return document.documentElement.scrollWidth <= innerWidth'), 'Browser was not told on a fitting login page that the session expired')
+            shot('session-expired-390')
+            driver.execute("document.querySelector('[name=username]').value = 'auth-clerk'; document.querySelector('[name=password]').value = arguments[0]; "
+                           "window.dwSubmitted = true;", [PASSWORD])
+            driver.click('#user button[type=submit]')
+            driver.wait("return !window.dwSubmitted && document.readyState === 'complete'", 10)
+            check(driver.execute("return location.pathname") == '/contacts/contact/edit/id/1' and not re.search('Sitzung ist abgelaufen|session has expired', text()),
+                  'Login after an expired session did not return to the open page')
+            driver.emulate_viewport(1280)
             browser_status = 'checked in Chromium'
         finally:
             driver.close()
@@ -639,7 +786,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
 
     failures = []
     for section in [section_login_csrf, section_uniform_failures, section_login_targets, section_hashes, section_throttle,
-                    section_password_change, section_admin_password, section_default_password, section_browser, section_logs]:
+                    section_password_change, section_admin_password, section_default_password, section_sessions, section_browser, section_logs]:
         reset_throttle()
         reset_users()
         try:
@@ -653,7 +800,8 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         raise SystemExit('FAILED sections:\n' + '\n'.join(failures))
     print(f'PASS: {checks} Apache login checks: login CSRF, uniform failures and timing, safe login targets, legacy and outdated hashes with '
           f'conditional rehash, attempt limits per account and address including parallel and distributed attempts, password changes, '
-          f'required replacement of default passwords and logs; browser flows {browser_status}')
+          f'required replacement of default passwords, session fixation, logout, server-side session limits, remember-me, ended sessions after '
+          f'password changes, deactivation and revoked permissions, and logs; browser flows {browser_status}')
 finally:
     if server is not None:
         os.killpg(server.pid, 15)

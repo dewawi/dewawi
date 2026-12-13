@@ -46,7 +46,7 @@ Zend_Session::$_unitTestEnabled = true;
 Zend_Session::start();
 
 $account = [
-    'id' => 42, 'clientid' => 2, 'admin' => 0, 'activated' => 1, 'deleted' => 0,
+    'id' => 42, 'clientid' => 2, 'admin' => 0, 'activated' => 1, 'deleted' => 0, 'password' => password_hash('Fixture account password', PASSWORD_DEFAULT),
     'username' => 'current-user', 'name' => 'Current name', 'email' => 'current@example.test',
     'emailsender' => 'Current sender', 'emailsignature' => 'Current signature',
     'smtphost' => 'smtp.example.test', 'smtpuser' => 'current-mailer', 'smtppass' => 'fixture-secret',
@@ -61,7 +61,7 @@ $clients = [
     ['id' => 6, 'parentid' => 0, 'company' => 'Other company', 'deleted' => 0],
 ];
 
-function bootstrapAccount(?array $account, array $clients, $selected, array $identityChanges = [], string $resource = 'Client', bool $legacyIdentity = false): array {
+function bootstrapAccount(?array $account, array $clients, $selected, array $identityChanges = [], string $resource = 'Client', bool $legacyIdentity = false, array $session = []): array {
     global $application;
     Zend_Controller_Front::getInstance()->resetInstance();
     Zend_Registry::_unsetInstance();
@@ -75,7 +75,9 @@ function bootstrapAccount(?array $account, array $clients, $selected, array $ide
     ], $identityChanges);
     if ($legacyIdentity) $identity = new Zend_Db_Table_Row(['data' => (array)$identity]);
     $auth->getStorage()->write($identity);
-    $_SESSION[DEEC_Session::REMEMBER_KEY] = false;
+    // Without login metadata, as in sessions from before the server-side limits, unless a case sets it.
+    unset($_SESSION[DEEC_Session::AUTH_KEY], $_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY], $_SESSION['FlashMessenger']);
+    $_SESSION = array_replace($_SESSION, [DEEC_Session::REMEMBER_KEY => false], $session);
 
     $adapter = new ClientSwitchFixtureAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
     $adapter->users = $account ? [$account] : [];
@@ -95,13 +97,14 @@ foreach ([1, 2, 4] as $selected) {
     $user = Zend_Registry::get('User');
     check($user['clientid'] === $selected && Zend_Registry::get('Client')['id'] === $selected, 'Selected client was reset or not loaded');
     foreach (['admin', 'username', 'name', 'email', 'emailsender', 'emailsignature', 'smtphost', 'smtpuser'] as $field) {
-        check($user[$field] === $account[$field] && $auth->getIdentity()->$field === $account[$field], 'Stale identity field retained: ' . $field);
+        check($user[$field] === $account[$field], 'Stale account field used: ' . $field);
     }
-    // Stored SMTP passwords and their ciphertext never enter the session or the registry.
-    foreach (['smtppass', 'smtpcredential', 'smtpbinding'] as $field) {
-        check(!array_key_exists($field, $user) && !property_exists($auth->getIdentity(), $field), 'SMTP secret kept in the session or registry: ' . $field);
+    // The session keeps only the account and client selection; account data, SMTP secrets and the password hash stay out.
+    check(array_keys((array)$auth->getIdentity()) === ['id', 'clientid', 'language'] && $auth->getIdentity()->id === 42, 'Session identity holds more than the account and client');
+    foreach (['smtppass', 'smtpcredential', 'smtpbinding', 'password'] as $field) {
+        check(!array_key_exists($field, $user), 'Secret kept in the registry: ' . $field);
     }
-    check(!str_contains(serialize($_SESSION), 'fixture-secret') && !str_contains(serialize($_SESSION), 'fixture-ciphertext'), 'SMTP secret serialized into the session');
+    check(!str_contains(serialize($_SESSION), 'fixture-secret') && !str_contains(serialize($_SESSION), 'fixture-ciphertext') && !str_contains(serialize($_SESSION), $account['password']), 'Secret serialized into the session');
     check($auth->getIdentity()->language === 'de_DE', 'Session language was lost');
     check($adapter->users[0]['clientid'] === 2, 'Switching modified the account assignment');
     check($bootstrap->hasResource('db') && $bootstrap->hasResource('modules'), 'Authentication dependencies were not bootstrapped');
@@ -114,6 +117,51 @@ foreach ([1, 2, 4] as $selected) {
     }
     $checks++;
 }
+
+// Server-side session limits: sessions from before them start counting, every request is recorded, and idle or
+// absolute limits, also for "stay logged in", and a password changed elsewhere end the session with a message.
+$fingerprint = hash('sha256', $account['password']);
+$ended = static function (string $message): bool {
+    return !Zend_Auth::getInstance()->hasIdentity() && !Zend_Registry::isRegistered('User') && !isset($_SESSION[DEEC_Session::REMEMBER_KEY], $_SESSION[DEEC_Session::AUTH_KEY])
+        && ($_SESSION['FlashMessenger']['default'] ?? null) === [['type' => 'warning', 'message' => $message]];
+};
+$now = time();
+[, , $auth] = bootstrapAccount($account, $clients, 2);
+$state = $_SESSION[DEEC_Session::AUTH_KEY] ?? [];
+check($auth->hasIdentity() && $state['password'] === $fingerprint && abs($state['login'] - $now) <= 5 && $state['seen'] === $state['login'] && empty($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY]), 'Session from before the limits was not adopted');
+foreach ([
+    'just within the idle limit' => [false, ['login' => $now - 3600, 'seen' => $now - DEEC_Session::IDLE_SECONDS + 60], null],
+    'idle' => [false, ['login' => $now - 3600 - DEEC_Session::IDLE_SECONDS, 'seen' => $now - DEEC_Session::IDLE_SECONDS - 60], 'USERS_SESSION_EXPIRED'],
+    'absolute' => [false, ['login' => $now - DEEC_Session::ABSOLUTE_SECONDS - 60, 'seen' => $now - 60], 'USERS_SESSION_EXPIRED'],
+    'remembered after a weekend' => [true, ['login' => $now - 4 * 86400, 'seen' => $now - 3 * 86400], null],
+    'remembered idle' => [true, ['login' => $now - 20 * 86400, 'seen' => $now - DEEC_Session::REMEMBER_IDLE_SECONDS - 60], 'USERS_SESSION_EXPIRED'],
+    'remembered absolute' => [true, ['login' => $now - DEEC_Session::REMEMBER_SECONDS - 60, 'seen' => $now - 60], 'USERS_SESSION_EXPIRED'],
+    'password changed elsewhere' => [false, ['login' => $now - 60, 'seen' => $now - 60, 'password' => hash('sha256', password_hash('Previous password', PASSWORD_DEFAULT))], 'USERS_SESSION_PASSWORD_CHANGED'],
+] as $case => [$remember, $state, $message]) {
+    [, , $auth] = bootstrapAccount($account, $clients, 2, [], 'Client', false, [DEEC_Session::REMEMBER_KEY => $remember, DEEC_Session::AUTH_KEY => $state + ['password' => $fingerprint]]);
+    if ($message === null) {
+        $recorded = $_SESSION[DEEC_Session::AUTH_KEY];
+        check($auth->hasIdentity() && $recorded['login'] === $state['login'] && abs($recorded['seen'] - time()) <= 5, 'Valid session was ended or its request not recorded: ' . $case);
+    } else {
+        check($ended($message), 'Session was not ended on the server: ' . $case);
+    }
+    $checks++;
+}
+// A session from before the limits whose account still uses the default password must replace it like after a login.
+foreach ([md5('admin'), password_hash('admin', PASSWORD_DEFAULT)] as $hash) {
+    [, , $auth] = bootstrapAccount(array_replace($account, ['password' => $hash]), $clients, 2);
+    check($auth->hasIdentity() && $_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY] === true, 'Adopted session with the default password was not limited to the password change');
+    $checks++;
+}
+// A password change by the session itself keeps it, under a new fingerprint, and keeps its CSRF scope.
+bootstrapAccount($account, $clients, 2);
+$token = DEEC_Session::csrfToken();
+$changed = password_hash('Changed fixture password', PASSWORD_DEFAULT);
+DEEC_Session::passwordChanged($changed);
+check($_SESSION[DEEC_Session::AUTH_KEY]['password'] === hash('sha256', $changed) && DEEC_Session::validCsrfToken($token), 'Own password change ended the session or its CSRF token');
+[, , $auth] = bootstrapAccount(array_replace($account, ['password' => $changed]), $clients, 2, [], 'Client', false, [DEEC_Session::AUTH_KEY => $_SESSION[DEEC_Session::AUTH_KEY]]);
+check($auth->hasIdentity(), 'Session ended after changing its own password');
+$checks += 2;
 
 // The existing client plugin must still resolve shared data for the real table models.
 foreach (['items' => 1, 'contacts' => 1, 'sales' => 2, 'purchases' => 2, 'processes' => 2, 'statistics' => 2] as $module => $owner) {
@@ -205,4 +253,4 @@ $guestBootstrap->bootstrap('Client');
 check(!$guestBootstrap->hasResource('db') && !Zend_Registry::isRegistered('Client'), 'Guest initialized tenant data');
 $checks++;
 
-echo 'PASS: ' . $checks . " bootstrap identity, tenant and sharing cases\n";
+echo 'PASS: ' . $checks . " bootstrap identity, session limit, tenant and sharing cases\n";

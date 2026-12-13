@@ -19,6 +19,8 @@
 	'USERS_LOGIN_FAILED' => 'Benutzername oder Passwort ungültig.',
 	'USERS_LOGIN_LIMITED' => 'Zu viele fehlgeschlagene Anmeldeversuche. Bitte in %d Minuten erneut versuchen.',
 	'USERS_LOGIN_LIMITED_MINUTE' => 'Zu viele fehlgeschlagene Anmeldeversuche. Bitte in einer Minute erneut versuchen.',
+	'USERS_SESSION_EXPIRED' => 'Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.',
+	'USERS_SESSION_PASSWORD_CHANGED' => 'Das Passwort Ihres Kontos wurde geändert. Bitte melden Sie sich mit dem neuen Passwort an.',
 	'USERS_LOGIN_PAGE_EXPIRED' => 'Die Anmeldeseite war zu lange geöffnet. Bitte erneut anmelden.',
 	'USERS_PASSWORD_ADVICE' => 'Legen Sie ein starkes Kennwort fest, um den unbefugten Zugriff auf Ihr Konto zu verhindern.',
 	'USERS_PASSWORD_MINIMUM' => 'Nutzen Sie mindestens 8 Zeichen',

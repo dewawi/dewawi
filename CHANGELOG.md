@@ -179,6 +179,18 @@ Entwicklungsstand.
 - Anmeldung mit dem Standardpasswort „admin“ (ältere Installationen oder manuelle Einrichtung
   über `data.sql`): Die Sitzung öffnet nur noch die Passwortänderung und die Abmeldung; nach
   dem Festlegen eines eigenen Passworts geht es ohne erneute Anmeldung weiter.
+- Sitzungen enden auf dem Server, unabhängig von Cookie und Browser: nach 4 Stunden ohne
+  Anfrage und spätestens 12 Stunden nach der Anmeldung, mit „Eingeloggt bleiben“ nach 14 Tagen
+  ohne Anfrage und spätestens 30 Tage nach der Anmeldung. Bisher blieb eine benutzte Sitzung
+  unbegrenzt gültig. Das Cookie läuft mit derselben Frist ab; die Anmeldeseite nennt den Grund
+  und öffnet danach wieder die zuletzt angeforderte Seite.
+- Nach einer Passwortänderung im Profil oder in der Benutzerverwaltung enden alle anderen
+  Sitzungen des Kontos mit ihrer nächsten Anfrage. Die ändernde Sitzung bleibt unter einer neuen
+  Sitzungskennung angemeldet; ihre offenen Fenster arbeiten weiter.
+- Abmelden löscht alle Sitzungsdaten und vergibt eine neue Sitzungskennung. Unbekannte
+  Sitzungskennungen aus Cookies werden nicht übernommen.
+- Die Sitzung enthält nur noch Benutzer, gewählten Mandanten und Sprache. Kontodaten und der
+  Passwort-Hash liegen nicht mehr in den Sitzungsdateien, nur ein Fingerabdruck des Hashes.
 - Fehlgeschlagene und begrenzte Anmeldungen werden im PHP-Fehlerprotokoll mit Benutzer-ID
   (oder „unknown account“) und Adresse vermerkt, ohne Anmeldename, Passwort, Token oder
   Sitzungskennung; eine Begrenzung wird einmal vermerkt, nicht bei jeder abgewiesenen
@@ -202,6 +214,7 @@ Entwicklungsstand.
   gespeichert.
 - Anmeldeseite: Hinweise wie „Anmeldung fehlgeschlagen“ erscheinen im Anmeldefeld und
   überdecken die Eingabefelder nicht mehr.
+- Ein ungültiges Sitzungscookie führte zu einer Fehlerseite; es erhält jetzt eine neue Sitzung.
 
 ### SQL/Schema
 
@@ -269,6 +282,10 @@ Entwicklungsstand.
   noch mit „admin“ als Passwort anmeldet, legt dabei ein eigenes Passwort fest. `data.sql`
   enthält unverändert das Standardkonto; Installationen ohne Installer sind dadurch bis zur
   ersten Anmeldung mit dem bekannten Passwort erreichbar und sollten sofort angemeldet werden.
+- Bestehende Sitzungen bleiben beim Update angemeldet; ihre Fristen zählen ab der ersten Anfrage
+  danach. Mit „Eingeloggt bleiben“ ist spätestens alle 30 Tage eine neue Anmeldung nötig.
+  Sitzungsdateien in `session/`, die 30 Tage nicht genutzt wurden, entfernt PHP jetzt auch
+  dort, wo `php.ini` das Aufräumen abschaltet (bei etwa jeder tausendsten Anfrage).
 
 ### Bekannte Einschränkungen
 
@@ -287,6 +304,10 @@ Entwicklungsstand.
   gemeinsames Verzeichnis zählen getrennt. bcrypt wertet nur die ersten 72 Byte eines
   Passworts aus.
 - Der Installer ist weiterhin nicht für schmale Bildschirme ausgelegt.
+- Ersetzt eine Anmeldung einen alten Passwort-Hash (MD5 oder geringere bcrypt-Kosten, z. B. nach
+  einem PHP-Update), enden die anderen Sitzungen dieses Kontos einmalig.
+- Ein Feldwert, dessen automatisches Speichern genau am Sitzungsende abgewiesen wird, muss nach
+  der erneuten Anmeldung wie bisher neu eingegeben werden.
 
 ## 1.1.9 – 12.12.2026
 

@@ -41,7 +41,17 @@ try {
             $manager = new Zend_Session_Namespace($name);
             $manager->verify = 'old-grant';
         }
-        DEEC_Session::login(!empty($_GET['remember']));
+        DEEC_Session::login(!empty($_GET['remember']), 'fixture-password-hash');
+    }
+    if ($action === 'age') {
+        // Moves the login and the last request into the past instead of waiting.
+        $_SESSION[DEEC_Session::AUTH_KEY]['login'] -= (int)$_GET['login'];
+        $_SESSION[DEEC_Session::AUTH_KEY]['seen'] -= (int)$_GET['seen'];
+    }
+    if ($action === 'password') {
+        $before = DEEC_Session::csrfToken();
+        DEEC_Session::passwordChanged('changed-password-hash');
+        $csrfKept = DEEC_Session::validCsrfToken($before);
     }
     if ($action === 'logout') {
         foreach (['FileManager', 'MediaManager'] as $name) {
@@ -56,7 +66,7 @@ try {
         Zend_Session::destroy();
         Zend_Session::start();
     }
-    if ($action === 'refresh') DEEC_Session::refresh();
+    if ($action === 'refresh') $ended = DEEC_Session::refresh($_GET['hash'] ?? 'fixture-password-hash');
     DEEC_Session::configure();
     new Zend_Session_Namespace('Zend_Auth');
     new Zend_Session_Namespace('AnotherNamespace');
@@ -64,11 +74,14 @@ try {
         'id' => session_id(), 'started' => Zend_Session::isStarted(),
         'identity' => $auth->hasIdentity() ? (array)$auth->getIdentity() : null,
         'remember' => $_SESSION[DEEC_Session::REMEMBER_KEY] ?? false,
+        'auth' => $_SESSION[DEEC_Session::AUTH_KEY] ?? null, 'ended' => $ended ?? null, 'csrfKept' => $csrfKept ?? null,
+        'keys' => array_keys($_SESSION),
         'clientSwitch' => Zend_Session::namespaceIsset('ClientSwitch'),
         'managers' => Zend_Session::namespaceIsset('FileManager') || Zend_Session::namespaceIsset('MediaManager'),
         'locale' => Zend_Registry::isRegistered('Zend_Locale'),
         'db' => $bootstrap->hasResource('db'),
         'cookie' => session_get_cookie_params(),
+        'ini' => array_map('ini_get', ['session.gc_maxlifetime', 'session.gc_probability', 'session.gc_divisor', 'session.use_strict_mode']),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
     http_response_code(500);
@@ -98,6 +111,9 @@ with tempfile.TemporaryDirectory(prefix='dewawi-session-http-') as temp:
                 except OSError:
                     time.sleep(0.05)
 
+            def max_age(cookie):
+                return int(next(part.split('=', 1)[1] for part in cookie.split('; ') if part.lower().startswith('max-age=')))
+
             def request(action='bootstrap', sid=None, expected=200, **params):
                 global checks
                 connection = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
@@ -116,6 +132,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-session-http-') as temp:
             assert fresh['cookie']['secure'] and fresh['cookie']['httponly'] and fresh['cookie']['samesite'] == 'Lax'
             assert cookies and all('secure' in c.lower() and 'HttpOnly' in c and 'SameSite=Lax' in c for c in cookies)
             assert 'expires=' not in cookies[-1].lower(), 'Guest cookie became persistent'
+            # Guest data such as shop carts is collected after 30 days without use; unknown IDs are never adopted.
+            assert fresh['ini'] == [str(30 * 86400), '1', '1000', '1'], fresh['ini']
             same, _ = request(sid=fresh['id'])
             assert same['id'] == fresh['id'], 'Existing cookie changed unexpectedly'
 
@@ -128,9 +146,11 @@ with tempfile.TemporaryDirectory(prefix='dewawi-session-http-') as temp:
             stale = 'a' * 32
             result, _ = request(sid=stale)
             assert result['identity'] is None, 'Unknown session gained authentication'
+            assert result['id'] != stale and not (temp / 'session' / ('sess_' + stale)).exists(), 'Unknown session ID from a cookie was adopted'
+            # Strict session IDs: an invalid cookie gets a new guest session instead of an error.
             for invalid in ['invalid!session', 'a' * 257]:
-                result, _ = request(sid=invalid, expected=500)
-                assert 'Zend_Session_Exception' in result['error'], 'Invalid ID was not rejected'
+                result, _ = request(sid=invalid)
+                assert result['id'] != invalid and result['identity'] is None and result['started'], 'Invalid ID was not rejected'
             repaired, _ = request('prestart')
             assert repaired['started'] and repaired['identity'] is None
             assert repaired['id'] not in ['invalid!session', hashlib.md5(b'invalid!session').hexdigest()], 'Invalid explicit ID was not regenerated'
@@ -142,22 +162,45 @@ with tempfile.TemporaryDirectory(prefix='dewawi-session-http-') as temp:
                 assert login['id'] != guest['id'] and not login['clientSwitch'] and not login['managers']
                 assert login['remember'] == bool(remember)
                 assert ('expires=' in cookies[-1].lower()) == bool(remember), 'Remember-me cookie lifetime changed'
+                assert login['auth']['password'] == hashlib.sha256(b'fixture-password-hash').hexdigest() and login['auth']['login'] == login['auth']['seen']
+                if remember:
+                    assert abs(max_age(cookies[-1]) - 14 * 86400) <= 5, 'Remembered cookie outlives the idle limit'
                 assert not (temp / 'session' / ('sess_' + guest['id'])).exists(), 'Login did not remove the old session'
                 resumed, _ = request('status', login['id'])
                 assert resumed['identity'] == login['identity'] and resumed['id'] == login['id']
                 refreshed, refresh_cookies = request('refresh', resumed['id'])
-                assert refreshed['identity'] == login['identity'] and bool(refresh_cookies) == bool(remember)
+                assert refreshed['identity'] == login['identity'] and bool(refresh_cookies) == bool(remember) and refreshed['ended'] is None
                 if remember:
                     assert 'expires=' in refresh_cookies[-1].lower()
-                regenerated, _ = request('regenerate', login['id'])
-                assert regenerated['id'] != login['id'] and regenerated['identity'] == login['identity']
-                assert not (temp / 'session' / ('sess_' + login['id'])).exists()
-                logout, _ = request('logout', regenerated['id'])
-                assert logout['identity'] is None and not logout['remember'] and not logout['clientSwitch'] and not logout['managers']
+                    # Near the absolute limit the cookie ends with it.
+                    request('age', resumed['id'], login=25 * 86400, seen=0)
+                    aged, aged_cookies = request('refresh', resumed['id'])
+                    assert aged['ended'] is None and abs(max_age(aged_cookies[-1]) - 5 * 86400) <= 5, 'Remembered cookie outlives the absolute limit'
+                    request('age', resumed['id'], login=-25 * 86400, seen=0)
+                changed, _ = request('refresh', resumed['id'], hash='other-password-hash')
+                assert changed['ended'] == 'USERS_SESSION_PASSWORD_CHANGED', 'Session survived a password change elsewhere'
+                # The session that changes its own password continues under a new ID with its CSRF token.
+                own, own_cookies = request('password', resumed['id'])
+                assert own['id'] != resumed['id'] and own['identity'] == login['identity'] and own['csrfKept'] and not (temp / 'session' / ('sess_' + resumed['id'])).exists()
+                assert own['auth']['login'] == login['auth']['login'] and own['auth']['password'] == hashlib.sha256(b'changed-password-hash').hexdigest()
+                assert ('expires=' in own_cookies[-1].lower()) == bool(remember), 'Password change dropped the remembered cookie'
+                stolen, _ = request('status', resumed['id'])
+                assert stolen['identity'] is None, 'Previous ID kept access after the password change'
+                resumed = own
+                request('refresh', resumed['id'], hash='changed-password-hash')
+                regenerated, _ = request('regenerate', resumed['id'])
+                assert regenerated['id'] != resumed['id'] and regenerated['identity'] == login['identity']
+                assert not (temp / 'session' / ('sess_' + resumed['id'])).exists()
+                logout, logout_cookies = request('logout', regenerated['id'])
+                assert logout['identity'] is None and not logout['remember'] and not logout['clientSwitch'] and not logout['managers'] and logout['auth'] is None
+                # Logout keeps nothing of the session and gives the browser a new ID that is not remembered.
+                assert logout['id'] != regenerated['id'] and not (temp / 'session' / ('sess_' + regenerated['id'])).exists()
+                assert logout_cookies and 'expires=' not in logout_cookies[-1].lower()
                 after, _ = request('status', logout['id'])
-                assert after['identity'] is None and not after['remember']
-                replay, _ = request('status', login['id'])
-                assert replay['identity'] is None, 'Old session restored authentication'
+                assert after['identity'] is None and not after['remember'] and set(after['keys']) <= {'Zend_Auth', 'AnotherNamespace'}
+                for previous in [login['id'], regenerated['id']]:
+                    replay, _ = request('status', previous)
+                    assert replay['identity'] is None and replay['id'] != previous, 'Old session restored authentication'
 
             destroyed, _ = request('destroy', expected=500)
             assert 'explicitly destroyed' in destroyed['error'], 'Destroyed session was restarted'
@@ -169,4 +212,4 @@ with tempfile.TemporaryDirectory(prefix='dewawi-session-http-') as temp:
         finally:
             server.terminate()
             server.wait(timeout=10)
-print(f'PASS: {checks} HTTP session cases (guest bootstrap, legacy/invalid/stale cookies, login/logout, regeneration, remember-me)')
+print(f'PASS: {checks} HTTP session cases (guest bootstrap, legacy/invalid/stale cookies, strict IDs, login/logout, regeneration, remember-me limits, password changes)')

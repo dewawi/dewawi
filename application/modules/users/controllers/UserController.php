@@ -188,10 +188,12 @@ class Users_UserController extends Zend_Controller_Action
 				$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
 				if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 				// The change applies only to the password that was just confirmed, not to one changed elsewhere meanwhile.
-				if(!$userDb->replacePassword((int)$id, $user['password'], DEEC_Password::hash($new), (int)$id)) {
+				$hash = DEEC_Password::hash($new);
+				if(!$userDb->replacePassword((int)$id, $user['password'], $hash, (int)$id)) {
 					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_SAVE_FAILED']);
 					return;
 				}
+				DEEC_Session::passwordChanged($hash);
 				unset($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY]);
 				echo Zend_Json::encode(array('saved' => true));
 			} else {
@@ -290,8 +292,8 @@ class Users_UserController extends Zend_Controller_Action
 		}
 		$throttle->success($account, $address);
 
-		Zend_Auth::getInstance()->getStorage()->write((object)array_diff_key($user, array_flip(DEEC_Mail_Smtp::SECRETS)));
-		DEEC_Session::login($remember);
+		Zend_Auth::getInstance()->getStorage()->write((object)['id' => (int)$user['id'], 'clientid' => (int)$user['clientid']]);
+		DEEC_Session::login($remember, $user['password']);
 		$userDb->updateLoginTime($user['id']);
 
 		$target = $this->loginTarget($this->_getParam('url', null));

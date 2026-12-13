@@ -161,7 +161,7 @@ check(!isset($csrfSession->token), 'Logout retained the client switch token');
 $afterLogout = (new Application_Form_Client())->getValue('client_csrf');
 check($afterLogout !== $beforeLogout, 'Logout reused the previous client switch token');
 check(switchClient('POST', ['clientid'=>'4', 'client_csrf'=>$beforeLogout]) === [403, 2], 'Token survived logout and reauthentication');
-DEEC_Session::login(false);
+DEEC_Session::login(false, 'fixture-password-hash');
 check(!isset($csrfSession->token), 'Login retained the previous client switch token');
 $afterLogin = (new Application_Form_Client())->getValue('client_csrf');
 check($afterLogin !== $afterLogout, 'Login reused a preauthentication token');

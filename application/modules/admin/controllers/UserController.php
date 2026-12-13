@@ -88,6 +88,8 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 
 	protected function sendSaveResponse(?int $id = null, array $values = [], array $display = [])
 	{
+		// After the commit, an administrator who set their own password stays logged in; the account's other sessions end.
+		if (isset($values['password']) && $id === (int)$this->_user['id']) DEEC_Session::passwordChanged($values['password']);
 		// The stored hash never goes back to the page.
 		return parent::sendSaveResponse($id, array_diff_key($values, ['password' => true]), array_diff_key($display, ['password' => true]));
 	}

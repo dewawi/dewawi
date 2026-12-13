@@ -27,9 +27,9 @@ $prefix = str_starts_with($path, '/erp/') ? '/erp' : '';
 $path = substr($path, strlen($prefix));
 if ($path === '/_fixture/login') {
     $auth->getStorage()->write((object)['id' => 42, 'clientid' => 7]);
-    DEEC_Session::login(false);
+    DEEC_Session::login(false, 'fixture-password-hash');
 } elseif ($path === '/_fixture/rotate') {
-    DEEC_Session::login(false);
+    DEEC_Session::login(false, 'fixture-password-hash');
 } elseif ($path === '/_fixture/identity') {
     $auth->getIdentity()->id = 43;
 } elseif ($path === '/_fixture/tenant') {
