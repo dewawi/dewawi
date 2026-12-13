@@ -111,11 +111,9 @@ class ShopInquiryTestController extends Shops_InquiryController
     {
         return $this->hasCompletedPriorSteps($step, $steps, $data);
     }
-    public function validateInquiryToken(string $current, string $last, string $submitted): bool
+    public function validateInquiryToken(string $draft, string $submitted): bool
     {
-        $this->formDataSession = new stdClass();
-        $this->formDataSession->inquiryToken = $current;
-        $this->formDataSession->lastInquiryToken = $last;
+        $this->inquiryToken = $draft;
         return $this->isValidInquiryToken($submitted);
     }
     public function validateAllSteps(array $config, array $data): bool
@@ -275,9 +273,9 @@ check(!$contactForm->isValid(['csrf_token' => 'csrf-value', 'inquiry_token' => s
 $controller = new ShopInquiryTestController(new Zend_Controller_Request_Simple(), new Zend_Controller_Response_Http());
 check($controller->validateCsrf('csrf-value', 'csrf-value'), 'Valid inquiry CSRF token was rejected');
 check(!$controller->validateCsrf('csrf-value', 'other-value'), 'Invalid inquiry CSRF token was accepted');
-check($controller->validateInquiryToken(str_repeat('a', 32), '', str_repeat('a', 32)), 'Current inquiry token was rejected');
-check($controller->validateInquiryToken(str_repeat('b', 32), str_repeat('a', 32), str_repeat('a', 32)), 'Safe inquiry replay token was rejected');
-check(!$controller->validateInquiryToken(str_repeat('a', 32), '', str_repeat('b', 32)), 'Manipulated inquiry token was accepted');
+check($controller->validateInquiryToken(str_repeat('a', 32), str_repeat('a', 32)), 'Token of the open draft was rejected');
+check(!$controller->validateInquiryToken('', str_repeat('a', 32)), 'Token without an open draft in this form context was accepted');
+check(!$controller->validateInquiryToken(str_repeat('a', 32), str_repeat('b', 32)), 'Manipulated inquiry token was accepted');
 check(!$controller->validatePriorSteps('contact', ['details', 'contact'], []), 'Later inquiry step was accepted without prior data');
 check($controller->validatePriorSteps('contact', ['details', 'contact'], ['details' => ['firma' => 'Example GmbH']]), 'Reachable inquiry step was rejected');
 check($controller->validateAllSteps($config->getConfig(11), [

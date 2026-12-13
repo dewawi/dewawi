@@ -2,7 +2,11 @@
 
 class Shops_InquiryController extends Shops_Controller_Action
 {
+	// Shared session: CSRF tokens per form context, open drafts and the last completed result (success page, quote download).
+	protected $session;
+	// Working state of one opened form (one browser tab), bound to its inquiry token.
 	protected $formDataSession;
+	public const DRAFT_LIMIT = 8;
 	protected $formConfig = [];
 	protected $formRow = null;
 	protected int $formId = 0;
@@ -15,47 +19,39 @@ class Shops_InquiryController extends Shops_Controller_Action
 	{
 		parent::init();
 
-		$this->formDataSession = new Zend_Session_Namespace('MultiStepForm');
+		$this->session = new Zend_Session_Namespace('MultiStepForm');
+		$this->formDataSession = new stdClass();
+		if ($this->getRequest()->getActionName() !== 'index') return;
 
-		if ($this->getRequest()->getActionName() === 'index') {
-			$this->formId = (int)$this->_getParam('id', 0);
-			$inquiryformDb = new Shops_Model_DbTable_Inquiryform();
-			$this->formRow = $this->formId > 0 ? $inquiryformDb->getInquiryform($this->formId) : null;
-			$this->formConfig = $this->formRow
-				? (new Shops_Model_FormConfig($inquiryformDb))->getConfig($this->formId)
-				: [];
+		$this->formId = (int)$this->_getParam('id', 0);
+		$inquiryformDb = new Shops_Model_DbTable_Inquiryform();
+		$this->formRow = $this->formId > 0 ? $inquiryformDb->getInquiryform($this->formId) : null;
+		$this->formConfig = $this->formRow
+			? (new Shops_Model_FormConfig($inquiryformDb))->getConfig($this->formId)
+			: [];
 
-			$context = $this->_siteContext->getClientId() . ':' . $this->_siteContext->getSiteId() . ':' . $this->formId;
+		// Tokens are bound to tenant, website and form; parallel forms and tabs no longer reset each other.
+		$context = $this->_siteContext->getClientId() . ':' . $this->_siteContext->getSiteId() . ':' . $this->formId;
+		$tokens = (array)($this->session->csrfTokens ?? []);
+		$this->csrfToken = (string)($tokens[$context] ?? bin2hex(random_bytes(32)));
+		unset($tokens[$context]);
+		$this->session->csrfTokens = array_slice($tokens, 1 - self::DRAFT_LIMIT, null, true) + [$context => $this->csrfToken];
 
-			if (($this->formDataSession->context ?? '') !== $context) {
-				unset(
-					$this->formDataSession->formData,
-					$this->formDataSession->suggestions,
-					$this->formDataSession->suggestionStep,
-					$this->formDataSession->catalogReady,
-					$this->formDataSession->requestValues,
-					$this->formDataSession->downloadUrl,
-					$this->formDataSession->downloadFile,
-					$this->formDataSession->offerStatus,
-					$this->formDataSession->submittedData,
-					$this->formDataSession->inquiryToken,
-					$this->formDataSession->lastInquiryToken,
-					$this->formDataSession->csrfToken
-				);
-				$this->formDataSession->context = $context;
+		// Every page load opens a new draft; steps continue the draft named by their inquiry token. Unknown tokens get no state.
+		$drafts = (array)($this->session->drafts ?? []);
+		$posted = strtolower(trim((string)$this->getRequest()->getPost('inquiry_token', '')));
+		if ($this->getRequest()->isPost()) {
+			if (($drafts[$posted] ?? null) === $context) $this->inquiryToken = $posted;
+		} elseif ($this->formRow && $this->formConfig) {
+			$this->inquiryToken = bin2hex(random_bytes(16));
+			$drafts[$this->inquiryToken] = $context;
+			while (count($drafts) > self::DRAFT_LIMIT) {
+				Zend_Session::namespaceUnset('MultiStepForm_' . array_key_first($drafts));
+				unset($drafts[array_key_first($drafts)]);
 			}
+			$this->session->drafts = $drafts;
 		}
-
-		if (empty($this->formDataSession->inquiryToken)) {
-			$this->formDataSession->inquiryToken = bin2hex(random_bytes(16));
-		}
-
-		if (empty($this->formDataSession->csrfToken)) {
-			$this->formDataSession->csrfToken = bin2hex(random_bytes(32));
-		}
-
-		$this->inquiryToken = (string)$this->formDataSession->inquiryToken;
-		$this->csrfToken = (string)$this->formDataSession->csrfToken;
+		if ($this->inquiryToken !== '') $this->formDataSession = new Zend_Session_Namespace('MultiStepForm_' . $this->inquiryToken);
 	}
 
 	public function indexAction()
@@ -113,26 +109,15 @@ class Shops_InquiryController extends Shops_Controller_Action
 				return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_SUBMISSION_TOO_LARGE')]);
 			}
 
-			if (!$this->isValidCsrf($post)) {
-				$this->getResponse()->setHttpResponseCode(400);
-				return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_FORM_EXPIRED')]);
-			}
-
 			$submittedToken = strtolower(trim((string)($post['inquiry_token'] ?? '')));
+			if (!$this->isValidCsrf($post) || !$this->isValidInquiryToken($submittedToken)) return $this->expiredForm($post, $step, $stepOrder);
+			// A restored draft names the token of its earlier attempt: an inquiry stored under it is never sent again.
+			if (isset($post['resume_token']) && $this->storedDraft((string)$post['resume_token'])) return $this->alreadySent();
+
 			$selectionSettings = $this->inquirySettings()['selection'] ?? [];
 			if(($selectionSettings['method'] ?? '') === 'variant_config' && $request->getPost('preview') && $step !== $selectionSettings['step']) {
 				$this->getResponse()->setHttpResponseCode(400);
 				return $this->_helper->json(['status' => 'error', 'message' => 'Ungültiger Konfigurationsschritt.']);
-			}
-
-			if (!preg_match('/^[a-f0-9]{32,64}$/D', $submittedToken)) {
-				$this->getResponse()->setHttpResponseCode(400);
-				return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_INVALID_TOKEN')]);
-			}
-
-			if (!$this->isValidInquiryToken($submittedToken)) {
-				$this->getResponse()->setHttpResponseCode(400);
-				return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_INVALID_TOKEN')]);
 			}
 
 			if (!$request->getPost('back')) {
@@ -141,7 +126,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				if ($existing) {
 					$data = json_decode((string)$existing['data'], true);
 					$result = $this->restoreInquiryResult($existing);
-					$this->completeInquiry(is_array($data) ? $data : [], $result['url'], null, true, $submittedToken, $result['status']);
+					$this->completeInquiry(is_array($data) ? $data : [], $result['url'], null, true, $result['status']);
 
 					return $this->_helper->redirector->gotoRoute([], 'inquiry_success', true);
 				}
@@ -379,7 +364,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 			if (!$stored['inserted']) {
 				$existing = $inquiryDb->getByToken($submittedToken);
 				$result = $existing ? $this->restoreInquiryResult($existing) : ['url' => null, 'status' => null];
-				$this->completeInquiry($allFormValues, $result['url'], null, true, $submittedToken, $result['status']);
+				$this->completeInquiry($allFormValues, $result['url'], null, true, $result['status']);
 
 				return $this->_helper->redirector->gotoRoute([], 'inquiry_success', true);
 			}
@@ -424,7 +409,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				}
 			}
 
-			$this->completeInquiry($allFormValues, $pdfInfo['url'] ?? null, $notificationSent, false, $submittedToken, $offerStatus);
+			$this->completeInquiry($allFormValues, $pdfInfo['url'] ?? null, $notificationSent, false, $offerStatus);
 
 			return $this->_helper->redirector->gotoRoute([], 'inquiry_success', true);
 		}
@@ -436,11 +421,11 @@ class Shops_InquiryController extends Shops_Controller_Action
 	public function successAction()
 	{
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
-		$this->view->formData = $this->formDataSession->submittedData ?? [];
-		$this->view->downloadUrl = $this->formDataSession->downloadUrl ?? null;
-		$this->view->notificationSent = $this->formDataSession->notificationSent ?? null;
-		$this->view->duplicate = $this->formDataSession->duplicate ?? false;
-		$this->view->offerStatus = $this->formDataSession->offerStatus ?? null;
+		$this->view->formData = $this->session->submittedData ?? [];
+		$this->view->downloadUrl = $this->session->downloadUrl ?? null;
+		$this->view->notificationSent = $this->session->notificationSent ?? null;
+		$this->view->duplicate = $this->session->duplicate ?? false;
+		$this->view->offerStatus = $this->session->offerStatus ?? null;
 		if (!$this->view->formData) {
 			if ($this->getRequest()->isXmlHttpRequest()) {
 				$this->getResponse()->setHttpResponseCode(400);
@@ -749,13 +734,40 @@ class Shops_InquiryController extends Shops_Controller_Action
 		return $token !== '' && hash_equals($this->csrfToken, $token);
 	}
 
+	// The token names an open draft of this tenant, website and form; a completed draft stays known for idempotent replays.
 	protected function isValidInquiryToken(string $token): bool
 	{
-		$currentToken = (string)($this->formDataSession->inquiryToken ?? '');
-		$lastToken = (string)($this->formDataSession->lastInquiryToken ?? '');
-		if ($currentToken !== '' && hash_equals($currentToken, $token)) return true;
+		return $this->inquiryToken !== '' && hash_equals($this->inquiryToken, $token);
+	}
 
-		return $lastToken !== '' && hash_equals($lastToken, $token);
+	// The draft is no longer available (session expired, draft evicted, manipulated or foreign token). Nothing is processed:
+	// the page reloads a fresh draft and the browser restores its own entries, which are validated again step by step.
+	protected function expiredForm(array $post, string $step, array $stepOrder)
+	{
+		$token = strtolower(trim((string)($post['inquiry_token'] ?? '')));
+		$resumable = $this->getRequest()->isXmlHttpRequest() && preg_match('/^[a-f0-9]{64}$/D', (string)($post['csrf_token'] ?? '')) && preg_match('/^[a-f0-9]{32,64}$/D', $token);
+		if (!$resumable) {
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_FORM_EXPIRED')]);
+		}
+		if ($this->storedDraft($token)) return $this->alreadySent();
+		$this->getResponse()->setHttpResponseCode(409);
+		return $this->_helper->json(['status' => 'expired', 'message' => $this->view->translate('SHOPS_FORM_SESSION_EXPIRED'), 'final' => $step === (string)end($stepOrder)]);
+	}
+
+	// Only states that an inquiry of this form was stored under the token; its data is never returned.
+	protected function storedDraft(string $token): bool
+	{
+		$token = strtolower(trim($token));
+		if (!preg_match('/^[a-f0-9]{32,64}$/D', $token)) return false;
+		$existing = (new Shops_Model_DbTable_Inquirydata())->getByToken($token);
+		return $existing && (int)$existing['formid'] === $this->formId;
+	}
+
+	protected function alreadySent()
+	{
+		$this->getResponse()->setHttpResponseCode(409);
+		return $this->_helper->json(['status' => 'submitted', 'message' => $this->view->translate('SHOPS_INQUIRY_DUPLICATE')]);
 	}
 
 	protected function hasCompletedPriorSteps(string $step, array $stepOrder, array $formData): bool
@@ -835,17 +847,14 @@ class Shops_InquiryController extends Shops_Controller_Action
 		}
 	}
 
-	protected function completeInquiry(array $data, ?string $downloadUrl, ?bool $notificationSent, bool $duplicate, ?string $completedToken = null, ?string $offerStatus = null): void
+	protected function completeInquiry(array $data, ?string $downloadUrl, ?bool $notificationSent, bool $duplicate, ?string $offerStatus = null): void
 	{
 		if(Items_Service_SelectionMethods::cooling($data['_selection']['method'] ?? '')) unset($data['_selection']);
-		$this->formDataSession->submittedData = $data;
-		$this->formDataSession->downloadUrl = $downloadUrl;
-		$this->formDataSession->notificationSent = $notificationSent;
-		$this->formDataSession->duplicate = $duplicate;
-		$this->formDataSession->offerStatus = $offerStatus;
-		$this->formDataSession->lastInquiryToken = $completedToken ?? $this->inquiryToken;
-		$this->formDataSession->inquiryToken = bin2hex(random_bytes(16));
-		$this->inquiryToken = (string)$this->formDataSession->inquiryToken;
+		$this->session->submittedData = $data;
+		$this->session->downloadUrl = $downloadUrl;
+		$this->session->notificationSent = $notificationSent;
+		$this->session->duplicate = $duplicate;
+		$this->session->offerStatus = $offerStatus;
 
 		unset(
 			$this->formDataSession->formData,
@@ -1284,14 +1293,14 @@ class Shops_InquiryController extends Shops_Controller_Action
 			throw new RuntimeException('Quote PDF path is invalid');
 		}
 
-		$this->formDataSession->downloadFile = [
+		$this->session->downloadFile = [
 			'siteid' => (int)$this->_siteContext->getSiteId(),
 			'clientid' => (int)$this->_siteContext->getClientId(),
 			'quoteid' => $quoteId,
 			'relative' => substr($realPath, strlen($basePath) + 1),
 		];
 
-		return rtrim((string)$this->view->baseUrl(), '/') . '/' . $this->formDataSession->downloadFile['relative'];
+		return rtrim((string)$this->view->baseUrl(), '/') . '/' . $this->session->downloadFile['relative'];
 	}
 
 	protected function removeUncommittedQuotePdf(int $quoteId, array $file): void

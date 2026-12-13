@@ -161,6 +161,8 @@ def check_http(work, socket):
             ui = subprocess.run(['python3', str(root / 'tests/ui/inquiry-variants.py'), str(work)], capture_output=True, text=True)
             print(ui.stdout)
             check(ui.returncode == 0, 'Variant Chromium regression failed: ' + ui.stderr)
+            resume = runpy.run_path(str(root / 'tests/ui/inquiry-resume.py'))
+            resume['check_resume_browser'](work, address, state, request, Inputs, check, Path(os.environ['DEWAWI_RESUME_SHOTS']) if os.environ.get('DEWAWI_RESUME_SHOTS') else None)
         except Exception:
             print(log_path.read_text())
             raise

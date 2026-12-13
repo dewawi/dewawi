@@ -66,6 +66,7 @@ class ShopInquiryQuoteController extends Shops_InquiryController
 		$this->formConfig = [1 => [['name' => 'kuehlleistung', 'type' => 'number', 'calculate' => ['target' => 'vorlauf_temp / umgebung_temp_max', 'reference' => 'referenzleistung', 'tolerance' => 0.1]]]];
 		$formRow['fields'] = json_encode(array_merge($this->formConfig, ['_settings' => ['selection' => ['method' => 'form_calc', 'automatic_quote' => true], 'quote' => ['tax_country' => 'DE', 'pdf' => ['cover' => false]]]]));
 		$this->formRow = $formRow;
+		$this->session = new stdClass();
 		$this->formDataSession = new stdClass();
 		$this->formDataSession->suggestions = $suggestions;
 	}
@@ -91,8 +92,6 @@ class ShopInquiryQuoteController extends Shops_InquiryController
 		$this->csrfToken = 'csrf-value';
 		$this->inquiryToken = str_repeat('9', 32);
 		$this->formDataSession->formData = [];
-		$this->formDataSession->inquiryToken = $this->inquiryToken;
-		$this->formDataSession->lastInquiryToken = '';
 	}
 
 	protected function consumeSubmissionLimit(string $operation, int $limit, int $window): array { return ['allowed' => true]; }

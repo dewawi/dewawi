@@ -640,12 +640,118 @@ function enhanceCheckout() {
 	});
 }
 
+// Tab-bound draft of a public multi-step form: the visitor's entries only (no tokens, prices or results), kept in sessionStorage
+// for this window and form address and removed after submission or "start again". Restored steps are validated by the server again.
+const inquiryDraft = {
+	key: function () { return 'dewawi-inquiry:' + window.location.pathname + window.location.search; },
+	read: function () {
+		try {
+			const draft = JSON.parse(window.sessionStorage.getItem(this.key()) || 'null');
+			return draft && draft.version === 1 && Date.now() - draft.saved < 86400000 ? draft : null;
+		} catch (e) {
+			return null;
+		}
+	},
+	write: function (draft) {
+		try {
+			window.sessionStorage.setItem(this.key(), JSON.stringify(Object.assign(draft, { version: 1, saved: Date.now() })));
+		} catch (e) { /* Storage unavailable: the form works without a draft. */ }
+	},
+	clear: function () {
+		try { window.sessionStorage.removeItem(this.key()); } catch (e) { /* Nothing stored. */ }
+	}
+};
+let inquiryResuming = false;
+let inquiryDraftTimer = null;
+
+function inquiryFieldLabel(input) {
+	const label = (input.id && input.form ? input.form.querySelector('label[for="' + CSS.escape(input.id) + '"]') : null) || input.closest('label');
+	return label ? label.textContent.replace(/\s+/g, ' ').trim() : '';
+}
+
+function captureInquiryStep(form) {
+	const step = { values: {}, checks: {}, choices: {} };
+	const choiceFields = $(form).find('[data-item-field], [data-variant-field]').map(function () { return $(this).attr('data-item-field') || $(this).attr('data-variant-field'); }).get();
+	$(form).find(':input[name]').each(function () {
+		const type = String(this.type || '').toLowerCase();
+		if (this.disabled || ['csrf_token', 'inquiry_token'].includes(this.name) || ['submit', 'button', 'reset', 'image', 'file', 'password'].includes(type)) return;
+		if (type === 'hidden') {
+			if (choiceFields.includes(this.name) && this.value) step.choices[this.name] = this.value;
+		} else if (type === 'checkbox' || type === 'radio') {
+			step.checks[this.name + '\u0000' + this.value] = { checked: this.checked, label: inquiryFieldLabel(this) };
+		} else step.values[this.name] = $(this).val();
+	});
+	return step;
+}
+
+// Returns false when an earlier model choice is no longer offered; it is then left for the visitor to choose again.
+function fillInquiryStep(form, step) {
+	if (!step) return true;
+	const $form = $(form);
+	const choices = $form.find('.select-catalog-suggestion').length > 0;
+	$form.find(':input[name]').each(function () {
+		const type = String(this.type || '').toLowerCase();
+		if (type === 'checkbox' || type === 'radio') {
+			const saved = step.checks[this.name + '\u0000' + this.value];
+			// A confirmation is only restored for unchanged wording; changed consents are asked again.
+			if (saved) this.checked = saved.checked && saved.label === inquiryFieldLabel(this);
+		} else if (type !== 'hidden' && Object.prototype.hasOwnProperty.call(step.values, this.name) && !(choices && ['sku', 'titel'].includes(this.name))) {
+			$(this).val(step.values[this.name]);
+		}
+	});
+	toggleDependentFields();
+	let kept = true;
+	// Product and variant choices are only kept while the current server answer still offers them.
+	Object.keys(step.choices).forEach(function (name) {
+		const $item = $form.find('.select-catalog-suggestion').filter(function () { return $(this).attr('data-item-field') === name && $(this).attr('data-itemid') === step.choices[name]; });
+		const $variant = $form.find('.inquiry-variants .select-inquiry-variant:not(:disabled)').filter(function () { return $(this).closest('.inquiry-variants').attr('data-variant-field') === name && $(this).attr('data-variantid') === step.choices[name]; });
+		if ($item.length) selectInquiryCatalogItem($item[0], false);
+		else if ($variant.length) selectInquiryVariant($variant[0]);
+		else kept = false;
+	});
+	return kept;
+}
+
+function saveInquiryDraft() {
+	const $form = $('#inquiry-form');
+	const step = String($form.attr('data-current-step') || '');
+	if (inquiryResuming || !step) return;
+	const draft = inquiryDraft.read() || { steps: {}, order: [] };
+	draft.steps[step] = captureInquiryStep($form[0]);
+	draft.current = step;
+	draft.token = String($form.find('[name="inquiry_token"]').val() || '');
+	inquiryDraft.write(draft);
+}
+
+// A posted step was accepted: later steps follow it in the restore order.
+function recordInquiryStep(step) {
+	const draft = inquiryDraft.read();
+	if (!draft) return;
+	const index = draft.order.indexOf(step);
+	draft.order = (index < 0 ? draft.order : draft.order.slice(0, index)).concat([step]);
+	inquiryDraft.write(draft);
+}
+
+// Token of an earlier attempt of a restored draft: the server answers "already sent" if an inquiry was stored under it.
+function inquiryResumeParam() {
+	const draft = inquiryDraft.read();
+	return draft && draft.resume ? '&resume_token=' + encodeURIComponent(draft.resume) : '';
+}
+
+function showInquiryNotice(text) {
+	const $form = $('#inquiry-form');
+	if (!$form.length || !text) return;
+	$form.find('[data-inquiry-notice]').remove();
+	$('<div class="alert alert-info" role="status" tabindex="-1" data-inquiry-notice>').text(text).prependTo($form).trigger('focus');
+}
+
 function replaceInquiryForm(response) {
 	const newContainer = response && response.formHtml ? $(response.formHtml).find('#form-container') : $();
 	if (!newContainer.length) return false;
 	$('#form-container').replaceWith(newContainer);
 	toggleDependentFields();
 	enhancePublicForms(newContainer);
+	if (!newContainer.find('#inquiry-form').length) inquiryDraft.clear();
 	const $invalid = newContainer.find('.is-invalid').first();
 	const $notice = newContainer.find('.alert[role="alert"]').first();
 	if ($invalid.length) $invalid.trigger('focus');
@@ -653,7 +759,76 @@ function replaceInquiryForm(response) {
 	return true;
 }
 
+// Expired or already stored drafts. Returns true when the response was handled.
+function handleInquiryState(response, step, proceed) {
+	if (response.status === 'submitted') {
+		inquiryDraft.clear();
+		showInquiryNotice(response.message);
+		$('#inquiry-form').data('closed', true).find('button, input[type="submit"]').prop('disabled', true);
+		return true;
+	}
+	if (response.status !== 'expired') return false;
+	resumeInquiry(step, proceed && !response.final, $('#inquiry-form').attr('data-inquiry-expired'), true);
+	return true;
+}
+
+// Opens a fresh server draft and replays the visitor's accepted steps through the regular step requests. Restoring never
+// submits the inquiry; with proceed, a non-final step the visitor had just confirmed is continued.
+function resumeInquiry(target, proceed, notice, reload) {
+	const draft = inquiryDraft.read();
+	if (!draft || inquiryResuming) return;
+	inquiryResuming = true;
+	draft.resume = draft.token || draft.resume || '';
+	inquiryDraft.write(draft);
+	let remaining = draft.order.length + 1;
+	function stop(message) {
+		inquiryResuming = false;
+		saveInquiryDraft();
+		showInquiryNotice(message);
+	}
+	function failed(xhr) {
+		const response = (xhr && xhr.responseJSON) || {};
+		inquiryResuming = false;
+		if (response.status === 'submitted') return handleInquiryState(response, target, false);
+		if (!replaceInquiryForm(response)) window.alert(response.message || $('#inquiry-form').attr('data-inquiry-failed'));
+	}
+	function next() {
+		const form = $('#inquiry-form')[0];
+		if (!form) return stop('');
+		const step = String($(form).attr('data-current-step') || '');
+		const kept = fillInquiryStep(form, draft.steps[step]);
+		if (step === target || draft.order.indexOf(step) < 0 || --remaining < 0) {
+			inquiryResuming = false;
+			saveInquiryDraft();
+			if (!kept) return showInquiryNotice($(form).attr('data-inquiry-choice-changed'));
+			if (proceed && step === target && form.checkValidity()) return submitStep(form, step);
+			return showInquiryNotice(notice);
+		}
+		if (!form.checkValidity()) {
+			stop(notice);
+			return form.reportValidity();
+		}
+		const data = $(form).serialize() + '&step=' + encodeURIComponent(step) + inquiryResumeParam();
+		$.post(window.location.href, data, null, 'json').done(function (response) {
+			if (!replaceInquiryForm(response) || response.status !== 'ok') return stop(notice);
+			recordInquiryStep(step);
+			next();
+		}).fail(failed);
+	}
+	if (!reload) return next();
+	$.get(window.location.href).done(function (html) {
+		const $container = $('<div>').append($.parseHTML(String(html))).find('#form-container');
+		if (!$container.length) return failed();
+		$container.find('[data-inquiry-resume]').remove();
+		$('#form-container').replaceWith($container);
+		toggleDependentFields();
+		enhancePublicForms($container);
+		next();
+	}).fail(failed);
+}
+
 function submitStep(formElement, currentStep, preview = false) {
+	if (inquiryResuming) return false;
 	if (!formElement.checkValidity()) {
 		formElement.reportValidity();
 		return false;
@@ -662,26 +837,55 @@ function submitStep(formElement, currentStep, preview = false) {
 	const $form = $(formElement);
 	if ($form.data('submitting')) return false;
 	$form.data('submitting', true);
+	saveInquiryDraft();
 	const $buttons = $form.find('button, input[type="submit"]');
 	$buttons.prop('disabled', true);
-	const formData = $(formElement).serialize() + '&step=' + encodeURIComponent(currentStep) + (preview ? '&preview=1' : '');
+	const formData = $(formElement).serialize() + '&step=' + encodeURIComponent(currentStep) + (preview ? '&preview=1' : '') + inquiryResumeParam();
 
 	$.post(window.location.href, formData, function (response) {
 		dispatchSiteConversions(response && response.conversionEvents);
+		if (response && response.status === 'ok' && !preview) recordInquiryStep(currentStep);
 		if (!replaceInquiryForm(response) && (!response || response.status !== 'ok')) {
 			window.alert((response && response.message) || $form.attr('data-inquiry-failed'));
 		}
 	}, 'json').fail(function (xhr) {
 		const response = xhr.responseJSON || {};
+		if (handleInquiryState(response, currentStep, !preview)) return;
 		// A refused step may return the current form, e.g. updated recommendations; its notice explains the change.
 		if (!replaceInquiryForm(response)) window.alert(response.message || $form.attr('data-inquiry-failed'));
 	}).always(function () {
 		$form.data('submitting', false);
-		$buttons.prop('disabled', false);
+		if (!$form.data('closed')) $buttons.prop('disabled', false);
 	});
 
 	return false;
 }
+
+$(document).on('input change', '#inquiry-form :input', function () {
+	clearTimeout(inquiryDraftTimer);
+	inquiryDraftTimer = setTimeout(saveInquiryDraft, 250);
+});
+
+$(document).on('click', '[data-inquiry-resume-continue]', function () {
+	const draft = inquiryDraft.read();
+	$('[data-inquiry-resume]').remove();
+	if (draft) resumeInquiry(draft.current || '', false, '', false);
+});
+
+$(document).on('click', '[data-inquiry-resume-restart]', function () {
+	inquiryDraft.clear();
+	$('[data-inquiry-resume]').remove();
+	$('#inquiry-form :input:visible').first().trigger('focus');
+});
+
+$(function () {
+	const $offer = $('[data-inquiry-resume]');
+	const draft = $offer.length ? inquiryDraft.read() : null;
+	const entered = draft && Object.keys(draft.steps).some(function (step) {
+		return Object.values(draft.steps[step].values).some(function (value) { return Array.isArray(value) ? value.length : String(value || '').trim() !== ''; });
+	});
+	if (entered) $offer.prop('hidden', false);
+});
 
 $(document).on('submit', '#inquiry-form', function (event) {
 	event.preventDefault();
@@ -750,8 +954,9 @@ $(document).on('change', '[data-albis-term]', function () {
 
 function goBackStep(currentStep) {
 	var $form = $('#inquiry-form');
-	if ($form.data('submitting')) return false;
+	if ($form.data('submitting') || inquiryResuming) return false;
 	$form.data('submitting', true);
+	saveInquiryDraft();
 	var $buttons = $form.find('button, input[type="submit"]');
 	$buttons.prop('disabled', true);
 	var url = $form.attr('action') || window.location.href;
@@ -771,7 +976,7 @@ function goBackStep(currentStep) {
 		}
 	}, 'json').fail(function (xhr) {
 		const response = xhr.responseJSON || {};
-		window.alert(response.message || $form.attr('data-inquiry-failed'));
+		if (!handleInquiryState(response, currentStep, false)) window.alert(response.message || $form.attr('data-inquiry-failed'));
 	}).always(function () {
 		$form.data('submitting', false);
 		$buttons.prop('disabled', false);

@@ -36,16 +36,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 		}
 
 		if ($module === 'shops' && ($controller === 'inquiry' || $controller === 'offer')) {
-			$formDataSession = new Zend_Session_Namespace('MultiStepForm');
-
-			if (!empty($formDataSession->formData)) {
-				foreach ($formDataSession->formData as $step => $stepData) {
-					if (is_array($stepData)) {
-						$data = array_merge($stepData, $data); // Priorität für aktuelle POST-Daten
-					}
-				}
-			}
-
+			// The inquiry controller passes the revalidated values of all steps; unfiltered session drafts are never merged.
 			// Optional: Subject und Nachricht aus einem freien Feld ergänzen (z. B. wenn letzte Eingabeseite)
 			if (!isset($data['subject'])) {
 				$data['subject'] = 'Anfrageformular';

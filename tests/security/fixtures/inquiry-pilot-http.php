@@ -22,17 +22,46 @@ spl_autoload_register(static function(string $class) use ($root): void {
 });
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_shop_inquiry_quote_test', 'charset' => 'utf8mb4']);
 Zend_Db_Table::setDefaultAdapter($adapter);
+// Resume fixtures: a changed consent wording and a catalog item that is withdrawn and offered again.
+$fixtureChange = static function(string $change) use ($adapter): void {
+	if(in_array($change, ['privacy-label', 'privacy-restore'], true)) {
+		$fields = json_decode($adapter->fetchOne('SELECT fields FROM shopinquiryform WHERE id = 865'), true);
+		foreach($fields as &$definitions) if(is_array($definitions)) foreach($definitions as &$field) if(($field['name'] ?? '') === 'privacy') {
+			if($change === 'privacy-label') $field['label'] = 'Ich stimme der geänderten Datenschutzerklärung zu';
+			else unset($field['label']);
+		}
+		unset($definitions, $field);
+		$adapter->update('shopinquiryform', ['fields' => json_encode($fields)], 'id = 865');
+	}
+	if(in_array($change, ['catalog-retire', 'catalog-restore'], true)) $adapter->update('item', ['shopenabled' => (int)($change === 'catalog-restore')], 'id = 1001 AND clientid = 100');
+};
 if(PHP_SAPI === 'cli') {
 	if(($argv[1] ?? '') === 'variant-retire') $adapter->update('item', ['shopenabled' => 0], 'id = 2001 AND clientid = 100');
 	if(($argv[1] ?? '') === 'variant-price') $adapter->update('item', ['shopenabled' => 1, 'price' => 1400.125], 'id = 2001 AND clientid = 100');
+	$fixtureChange($argv[1] ?? '');
+	$resume = $adapter->fetchAll("SELECT formid, data FROM shopinquirydata WHERE data LIKE '%resume-%@example.test%' ORDER BY id");
 	$rows = $adapter->fetchAll("SELECT clientid, shopid, data FROM shopinquirydata WHERE data LIKE '%http-pilot@example.test%'");
 	$catalogRows = $adapter->fetchAll("SELECT data FROM shopinquirydata WHERE data LIKE '%catalog-http@example.test%'");
 	$variantRows = $adapter->fetchAll("SELECT data FROM shopinquirydata WHERE data LIKE '%variant-http@example.test%'");
 	$bergcoldRows = $adapter->fetchAll("SELECT data FROM shopinquirydata WHERE data LIKE '%bergcold-http@example.test%'");
-	echo json_encode(['quotes' => (int)$adapter->fetchOne('SELECT COUNT(*) FROM quote'), 'inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $rows), 'scopes' => array_map(static fn(array $row): array => ['clientid' => (int)$row['clientid'], 'shopid' => (int)$row['shopid']], $rows), 'catalog_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $catalogRows), 'variant_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $variantRows), 'bergcold_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $bergcoldRows)]);
+	echo json_encode(['quotes' => (int)$adapter->fetchOne('SELECT COUNT(*) FROM quote'), 'inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $rows), 'scopes' => array_map(static fn(array $row): array => ['clientid' => (int)$row['clientid'], 'shopid' => (int)$row['shopid']], $rows), 'catalog_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $catalogRows), 'variant_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $variantRows), 'bergcold_inquiries' => array_map(static fn(array $row): array => json_decode($row['data'], true), $bergcoldRows), 'resume_inquiries' => array_map(static fn(array $row): array => ['formid' => (int)$row['formid']] + json_decode($row['data'], true), $resume)]);
 	exit;
 }
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+foreach(['/jquery.js' => '/library/jQuery/jquery-4.1.0.min.js', '/shops.js' => '/js/shops.js', '/ui.css' => '/css/ui.css', '/shop.css' => '/css/shop.css'] as $route => $file) if($path === $route) { header('Content-Type: '.(str_ends_with($route, '.css') ? 'text/css' : 'text/javascript')); readfile($root.$file); return; }
+if($path === '/browser') { header('Content-Type: text/html; charset=utf-8'); readfile(dirname($socket).'/resume-browser.html'); return; }
 Zend_Session::setOptions(['save_path' => dirname($socket).'/sessions', 'use_cookies' => true]);
+// Simulated expiry without waiting: all session data, only the CSRF tokens, or only the open drafts of this browser session.
+if($path === '/test/expire') {
+	Zend_Session::start();
+	$mode = (string)($_GET['mode'] ?? 'all');
+	if($mode === 'all') foreach(array_keys($_SESSION) as $key) unset($_SESSION[$key]);
+	if($mode === 'csrf') unset($_SESSION['MultiStepForm']['csrfTokens']);
+	if($mode === 'drafts') unset($_SESSION['MultiStepForm']['drafts']);
+	Zend_Session::writeClose();
+	header('Content-Type: application/json'); echo json_encode(['expired' => $mode]); return;
+}
+if($path === '/test/fixture') { $fixtureChange((string)($_GET['change'] ?? '')); header('Content-Type: application/json'); echo '{"changed":true}'; return; }
 Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 120, 'clientid' => 100], [], ['inquiry', 'catalog']));
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 Zend_Registry::set('Zend_Currency', new Zend_Currency('EUR', 'de_DE'));
@@ -74,4 +103,6 @@ $controller = new PilotHttpController($request, $response);
 $action = $request->getActionName();
 $controller->{$action.'Action'}();
 if(!$response->getBody() && !$response->isRedirect()) $response->setBody($view->render('inquiry/'.$action.'.phtml'));
+$page = !$request->isPost() && !$request->isXmlHttpRequest() && !$response->isRedirect() && $response->getHttpResponseCode() === 200;
+if($page) $response->setBody('<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/shop.css">'.$response->getBody().'<script src="/jquery.js"></script><script src="/shops.js"></script>');
 $response->sendResponse();

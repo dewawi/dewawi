@@ -41,6 +41,8 @@ via the existing SES/SNS feedback endpoint); bounces arriving later go to the se
   these values were taken from public POST/GET input for contact and inquiry forms, so a request
   could add recipients, attach readable server files to the confirmation or block both messages
   with a campaign reference. Automatic offer PDFs are passed server-side only.
+- Inquiry and offer emails contain only the revalidated values of all steps passed by the controller. Unfiltered
+  step data from the session is no longer merged in (see `docs/inquiry-form-recovery.md`).
 
 ## Finding for inquiries 5211/5212 (12.12.2026)
 

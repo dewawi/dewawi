@@ -163,6 +163,8 @@ are not part of it. On submission the machine is recalculated under locks; a cha
 result, or an unavailable machine, returns the selection step with the current recommendations,
 clears only the stale choice and keeps all other entries. Another machine is never selected
 silently; an inquiry without a model stays possible.
+When the form session expired in between, the browser draft restores the choice only while it is
+still offered for the same inputs (`docs/inquiry-form-recovery.md`).
 
 ## Controlled legacy file takeover
 

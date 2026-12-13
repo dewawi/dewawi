@@ -37,6 +37,10 @@ def check_bergcold_http(work, request, state, Inputs, check):
     check(after['quotes'] == before['quotes'], 'BERGCOLD generated an automatic quote')
     post(values)
     check(len(state()['bergcold_inquiries']) == len(after['bergcold_inquiries']), 'BERGCOLD replay duplicate')
+    # Opening another form keeps this form's draft; its tokens are never accepted by the other form.
     request('/?id=865')
-    check(post({'step': 'contact', 'email': 'bergcold-http@example.test', 'privacy': '1', 'bergcold_choice': ''})[0] == 400, 'Cross-form stale token accepted')
+    status, body = request('/?id=865', dict(tokens, step='contact', email='bergcold-http@example.test', privacy='1', bergcold_choice=''))
+    check(status in (400, 409) and json.loads(body)['status'] in ('error', 'expired') and len(state()['bergcold_inquiries']) == len(after['bergcold_inquiries']), 'Cross-form stale token accepted')
+    post(values)
+    check(len(state()['bergcold_inquiries']) == len(after['bergcold_inquiries']), 'Parallel form lost its draft or duplicated the inquiry')
     print('PASS: BERGCOLD public fallback, CSRF/tokens, no private publication, tamper rejection, navigation, canonical inputs, manual persistence and replay')

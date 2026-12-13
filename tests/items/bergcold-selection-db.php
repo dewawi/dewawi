@@ -159,8 +159,8 @@
 	require __DIR__.'/inquiry-sizing-db.php';
 	require_once $root.'/application/modules/shops/controllers/InquiryController.php';
 	class BergcoldPublicSessionTest extends Shops_InquiryController {
-		public function init() { $this->formDataSession = new Zend_Session_Namespace('BergcoldPublicSessionTest'); }
-		public function finish(array $data): array { $this->completeInquiry($data, null, null, true); return $this->formDataSession->submittedData; }
+		public function init() { $this->session = new Zend_Session_Namespace('BergcoldPublicSessionTest'); $this->formDataSession = new stdClass(); }
+		public function finish(array $data): array { $this->completeInquiry($data, null, null, true); return $this->session->submittedData; }
 	}
 	$publicController = new BergcoldPublicSessionTest(new Zend_Controller_Request_HttpTestCase(), new Zend_Controller_Response_HttpTestCase());
 	$check(!isset($publicController->finish(json_decode($savedRow, true))['_selection']), 'Public replay session includes private evidence');
