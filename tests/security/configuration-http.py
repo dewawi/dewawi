@@ -4,6 +4,7 @@ import grp
 import gzip
 import hashlib
 import http.client
+import io
 import json
 import os
 import re
@@ -12,10 +13,12 @@ import pwd
 import shutil
 import socket
 import subprocess
+import tarfile
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
+import zipfile
 
 try:
     import brotli
@@ -470,6 +473,38 @@ php_admin_value session.save_path "{temp}"
                 assert (site / prefix.lstrip("/") / ("files" if manager == "FileManager" else "media") / folder / "uploaded.pdf").read_bytes() == pdf, "Authorized multipart upload affected"
                 unsafe_payload = payload.replace(b'filename="uploaded.pdf"', b'filename="evil.php.png"')
                 assert fetch(endpoint + 'upload.php', 'POST', unsafe_payload, {'X-Manager-Fixture': 'admin', 'Content-Type': 'multipart/form-data; boundary=' + boundary})[0] == 403, 'Executable multipart filename accepted'
+                # Archive entries cannot introduce folder or file names with markup; existing ones are listed escaped.
+                storage = site / prefix.lstrip('/') / ('files' if manager == 'FileManager' else 'media') / folder
+                hostile = ['x" data-injected="1', '<img src=x onerror=alert(1)>', 'safe/<b>note</b>.txt']
+                for index, name in enumerate(hostile):
+                    with zipfile.ZipFile(storage / f'hostile-{index}.zip', 'w') as archive:
+                        archive.writestr(name.split('/')[0] + '/', '')
+                        archive.writestr(name if name.endswith('.txt') else name + '/note.txt', 'x')
+                    with tarfile.open(storage / f'hostile-{index}.tar', 'w') as archive:
+                        entry = tarfile.TarInfo(name if name.endswith('.txt') else name + '/note.txt'); entry.size = 1
+                        archive.addfile(entry, io.BytesIO(b'x'))
+                    for kind in ['zip', 'tar']:
+                        assert fetch(endpoint + 'ajax_calls.php?action=extract', 'POST', urlencode({'path': f'{folder}/hostile-{index}.{kind}'}), headers)[0] == 403, f'Archive with markup name extracted: {name}'
+                    assert not (storage / name.split('/')[0]).exists(), f'Rejected archive left files: {name}'
+                legitimate = ["Angebote 2026/Preise & Konditionen.txt", "Müller's Notizen/Übersicht.txt"]
+                with zipfile.ZipFile(storage / 'legitimate.zip', 'w') as archive:
+                    for name in legitimate:
+                        archive.writestr(name.split('/')[0] + '/', '')
+                        archive.writestr(name, 'legitimate')
+                assert fetch(endpoint + 'ajax_calls.php?action=extract', 'POST', urlencode({'path': folder + '/legitimate.zip'}), headers) == (200, b''), 'Legitimate archive was not extracted'
+                assert all((storage / name).read_text() == 'legitimate' for name in legitimate), 'Legitimate archive names changed'
+                for name in hostile[:2]:
+                    (storage / name).mkdir()
+                status, body = fetch(endpoint + 'dialog.php', headers=headers)
+                assert status == 200 and b'data-injected="1"' not in body and b'<img src=x' not in body, 'Stored folder name broke out of the manager listing'
+                assert b'data-name="x&quot; data-injected=&quot;1"' in body and b'&lt;img src=x onerror=alert(1)&gt;</a>' in body, 'Stored folder names are not listed escaped'
+                assert b'data-name="Angebote 2026"' in body and b'data-name="M\xc3\xbcller&#039;s Notizen"' in body, 'Legitimate folder names are not listed'
+                status, body = fetch(endpoint + 'dialog.php?fldr=' + quote('Angebote 2026/'), headers=headers)
+                assert status == 200 and b'Preise &amp; Konditionen.txt' in body and b'&amp;amp;' not in body, 'Stored file names are listed with visible entities'
+                status, body = fetch(endpoint + 'dialog.php?fldr=' + quote(hostile[0] + '/'), headers=headers)
+                assert status == 200 and b'data-injected="1"' not in body and b'value="x&quot; data-injected=&quot;1/"' in body, 'Stored folder path broke out of the manager page'
+                for name in hostile[:2] + ['Angebote 2026', "Müller's Notizen"]:
+                    shutil.rmtree(storage / name, ignore_errors=True)
                 if manager == "FileManager":
                     for mode in ["readonly", "shared"]:
                         scoped_headers = dict(headers, **{"X-Manager-Fixture": mode})

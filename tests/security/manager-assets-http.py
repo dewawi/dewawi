@@ -16,6 +16,7 @@ import urllib.error
 import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[2]
+STORED_FOLDERS = ['x" data-injected="1', '<img src=x onerror=alert(1)>', "Müller's Notizen & Co"]
 
 
 def port():
@@ -117,6 +118,9 @@ def main():
                     (app/folder).mkdir(parents=True)
                     (app/folder/'fixture.png').write_bytes(png)
                     (app/folder/'large.pdf').write_bytes(b'%PDF-1.4\n'+b'0'*65536+b'\n%%EOF\n')
+                    # Folders extracted from archives before their names were checked must still list as plain names.
+                    for name in STORED_FOLDERS:
+                        (app/folder/name).mkdir()
                 policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri "+prefix+'/_fixture/csp'
                 page_source = front.replace('<?php', '<?php header('+json.dumps('Content-Security-Policy-Report-Only: '+policy)+');', 1) if report_only else front
                 (app/'index.php').write_text(page_source)
@@ -159,6 +163,9 @@ def main():
                         assert result['jquery'] == (override_version or versions[manager][0]) and result['ui'] == versions[manager][1], result
                         assert all(result[k] == 'function' for k in ['player', 'templates', 'loadImage', 'blob']), result
                         assert result['template'] == '<b>Fixture</b>', result
+                        listed = execute('var d=frames[0].document;return {names:Array.from(d.querySelectorAll("h4 a.folder-link")).map(a=>a.textContent),data:Array.from(d.querySelectorAll("figure.directory")).map(f=>f.getAttribute("data-name")),injected:d.querySelectorAll("[data-injected],img[src=x]").length}')
+                        assert listed['injected'] == 0 and all(name in listed['names'] and name in listed['data'] for name in STORED_FOLDERS), (manager, listed)
+                        checks += 1
                         if args.touch:
                             assert execute('return frames[0].jQuery.support.touch === true'), 'Touch widgets were not enabled'
                         selection = execute('''var w=frames[0], item=w.jQuery('a.link').filter(function(){return String(w.jQuery(this).attr('data-file')).indexOf('fixture.png')!==-1;}).first();

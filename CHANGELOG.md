@@ -121,6 +121,9 @@ Entwicklungsstand.
   ohne Semikolon), Ausbrüche aus Attributwerten, Ereignisattribute sowie Skript-, Stil-,
   SVG- und MathML-Inhalte werden entfernt. Erlaubte Formatierungen, Links und Bilder aus
   der Medienverwaltung bleiben erhalten.
+- Datei- und Medienmanager: Archive mit Datei- oder Ordnernamen, die `"`, `<` oder `>`
+  enthalten oder sonst nicht hochgeladen werden dürften, werden in allen Ordnern nicht mehr
+  entpackt. Bereits vorhandene Namen werden in der Liste als Text angezeigt.
 
 ### Fehlerbehebungen
 

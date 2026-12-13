@@ -97,8 +97,7 @@ class MediaController extends DEEC_Controller_Action
 		if (!empty($managerSession->clipboard['path']) && !$this->isManagerPath($base, $folder, $managerSession->clipboard['path'])) unset($managerSession->clipboard, $managerSession->clipboard_action);
 		if ($script === 'execute' && $action === 'paste_clipboard' && !empty($managerSession->clipboard['path'])
 			&& (!is_string($_POST['path'] ?? null) || !$this->isManagerPath($base, $folder, rtrim($_POST['path'], '/') . '/' . basename($managerSession->clipboard['path']), 'edit'))) return $this->rejectManager(403);
-		if ($manager === 'FileManager' && $script === 'ajax_calls' && $action === 'extract' && str_starts_with($folder, 'items/')
-			&& (!is_string($_POST['path'] ?? null) || !$this->canExtractManagerArchive($base, $folder, $_POST['path']))) return $this->rejectManager(403);
+		if ($script === 'ajax_calls' && $action === 'extract' && (!is_string($_POST['path'] ?? null) || !$this->canExtractManagerArchive($base, $folder, $_POST['path']))) return $this->rejectManager(403);
 		$directories = $script === 'execute' && in_array($action, ['delete_files', 'delete_folder', 'rename_folder', 'chmod'], true) ? array_merge((array)($_POST['path'] ?? []), (array)($_POST['paths'] ?? [])) : [];
 		if ($script === 'execute' && $action === 'paste_clipboard' && !empty($managerSession->clipboard['path'])) $directories[] = $managerSession->clipboard['path'];
 		foreach ($directories as $path) {
@@ -202,17 +201,26 @@ class MediaController extends DEEC_Controller_Action
 				if($zip->open($base.$path, ZipArchive::RDONLY) !== true) return false;
 				try {
 					if($zip->numFiles > 1000) return false;
-					for($i = 0; $i < $zip->numFiles; $i++) if(!$this->isManagerPath($base, $folder, $parent.$zip->getNameIndex($i), 'edit')) return false;
+					for($i = 0; $i < $zip->numFiles; $i++) if(!$this->isArchiveEntry($base, $folder, $parent, $zip->getNameIndex($i))) return false;
 				} finally { $zip->close(); }
 			} elseif($extension === 'tar') {
 				$archive = new PharData($base.$path); $count = 0;
 				foreach(new RecursiveIteratorIterator($archive, RecursiveIteratorIterator::SELF_FIRST) as $entry) {
 					$name = substr($entry->getPathname(), strlen('phar://'.$base.$path.'/'));
-					if(++$count > 1000 || $entry->isLink() || !$this->isManagerPath($base, $folder, $parent.$name, 'edit')) return false;
+					if(++$count > 1000 || $entry->isLink() || !$this->isArchiveEntry($base, $folder, $parent, $name)) return false;
 				}
 			}
 			return true;
 		} catch(Exception $e) { return false; }
+	}
+
+	// Archive entries bypass the name fixing of uploads and folder creation: every segment must be a valid upload name without
+	// the markup characters '"', '<' and '>', which no Windows file name contains either.
+	protected function isArchiveEntry(string $base, string $folder, string $parent, $name): bool
+	{
+		if(!is_string($name) || $name === '') return false;
+		foreach(explode('/', rtrim($name, '/')) as $segment) if(!DEEC_Directory::validUploadName($segment) || strpbrk($segment, '"<>') !== false) return false;
+		return $this->isManagerPath($base, $folder, $parent.$name, 'edit');
 	}
 
 	protected function getDbTableClass(): string
