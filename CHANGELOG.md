@@ -95,6 +95,13 @@ Entwicklungsstand.
   Schreibweisen wie `/ebay/Log` oder `…/DELETE`, die bisher denselben Controller
   erreichten, ohne dass Rechte-, CSRF- und Statusprüfungen griffen, werden vor diesen
   Prüfungen mit „Seite nicht gefunden“ (HTTP 404) beantwortet.
+- HTML aus den Editoren (Shopbeschreibungen der Artikel, CMS-Seiten, Kategorien,
+  Schlagwörter, Shopangaben, Kopf- und Fußtexte von Aufgaben, Seitenblöcke) bereinigt der
+  Server jetzt mit einem HTML-Parser und einer festen Liste erlaubter Elemente, Attribute,
+  Stilangaben und Adressen. Verschleierte `javascript:`-Links (z. B. Zeichenreferenzen
+  ohne Semikolon), Ausbrüche aus Attributwerten, Ereignisattribute sowie Skript-, Stil-,
+  SVG- und MathML-Inhalte werden entfernt. Erlaubte Formatierungen, Links und Bilder aus
+  der Medienverwaltung bleiben erhalten.
 
 ### Fehlerbehebungen
 
