@@ -15,7 +15,10 @@ The unreleased 1.1.9 → 1.2.0 transition contains 001 inbound email IMAP sync: 
 folder progress, skipped sources, additional source identities, per-user read
 state, a full-text search index, the mailbox audit log and the worker heartbeat.
 It migrates no data and stores no plain-text secret; existing mailboxes become
-shared mailboxes without IMAP and with sync disabled. Fresh
+shared mailboxes without IMAP and with sync disabled. 002 replaces the inbound email
+full-text index with one over subject, sender and `searchtext` (which carries recipient
+and CC names and addresses) instead of the stored JSON address lists; it changes no
+data, and the mail worker fills `searchtext` of existing messages. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

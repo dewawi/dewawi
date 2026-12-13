@@ -200,9 +200,9 @@ class Mail_Service_Sync
 	/** Fills the search text of messages stored before it existed. */
 	public function backfill(int $limit = 500): int
 	{
-		$rows = $this->db->fetchAll('SELECT id, clientid, bodytext, bodyhtml FROM mailmessage WHERE searchtext IS NULL AND (bodytext IS NOT NULL OR bodyhtml IS NOT NULL) ORDER BY id LIMIT ' . max(1, $limit));
+		$rows = $this->db->fetchAll('SELECT id, clientid, bodytext, bodyhtml, recipients, cc FROM mailmessage WHERE searchtext IS NULL ORDER BY id LIMIT ' . max(1, $limit));
 		foreach ($rows as $row) {
-			$text = Mail_Service_Import::searchText($row['bodytext'], $row['bodyhtml']);
+			$text = Mail_Service_Import::searchText($row['bodytext'], $row['bodyhtml'], $row['recipients'], $row['cc']);
 			// An empty marker keeps messages without visible text from being selected again.
 			$this->db->update('mailmessage', ['searchtext' => $text ?? ''], ['clientid = ?' => (int)$row['clientid'], 'id = ?' => (int)$row['id']]);
 		}

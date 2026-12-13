@@ -223,8 +223,9 @@ check($readOnly(), 'All personal mailbox runs stayed read-only');
 
 // --- Search text backfill for messages stored before E1B ---
 $db->query('UPDATE mailmessage SET searchtext = NULL WHERE mailboxid = ?', [$shared]);
-check((new Mail_Service_Sync($db))->backfill(1000) > 0 && !$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE searchtext IS NULL AND (bodytext IS NOT NULL OR bodyhtml IS NOT NULL)'), 'Search text backfilled');
+check((new Mail_Service_Sync($db))->backfill(1000) > 0 && !$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE searchtext IS NULL'), 'Search text backfilled');
 check(Mail_Service_Import::searchText(null, '<style>p{}</style><p>Hallo&nbsp;<b>Welt</b></p><script>x()</script>') === 'Hallo Welt', 'Visible HTML text only');
+check(Mail_Service_Import::searchText('Body', null, '[{"name":"Jörg Empfänger","address":"joerg@example.test"}]', '[{"name":"","address":"cc@example.test"}]') === 'Jörg Empfänger joerg@example.test cc@example.test Body', 'Recipient and CC names and addresses are searchable without JSON field names');
 
 // --- Worker CLI: one installation-wide cron entry with heartbeat ---
 $cli = static function (string $mode) use ($work): array {

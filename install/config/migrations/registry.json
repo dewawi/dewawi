@@ -17,7 +17,8 @@
             "from": "1.1.9",
             "to": "1.2.0",
             "migrations": [
-                {"file": "001-mail-imap-sync.sql", "depends": ["1.1.8-1.1.9/007-mail-inbox.sql"]}
+                {"file": "001-mail-imap-sync.sql", "depends": ["1.1.8-1.1.9/007-mail-inbox.sql"]},
+                {"file": "002-mail-search-index.sql", "depends": ["1.1.9-1.2.0/001-mail-imap-sync.sql"]}
             ]
         }
     ]

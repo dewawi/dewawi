@@ -26,14 +26,19 @@ class Mail_Service_Import
 		return hash('sha256', "imap\0" . $folder . "\0" . $validity . "\0" . $uid);
 	}
 
-	// Bounded plain text for the full-text index: the text part, otherwise the visible text of the HTML part.
-	public static function searchText(?string $text, ?string $html): ?string
+	/**
+	 * Bounded plain text for the full-text index: recipient and CC names and addresses (stored JSON lists),
+	 * then the text part, otherwise the visible text of the HTML part.
+	 */
+	public static function searchText(?string $text, ?string $html, ?string $recipients = null, ?string $cc = null): ?string
 	{
 		if (($text === null || trim($text) === '') && $html !== null) {
 			$html = preg_replace('#<(script|style|head|title)\b[^>]*>.*?</\1\s*>#is', ' ', $html) ?? '';
 			$text = html_entity_decode(strip_tags(preg_replace('#<(br|/p|/div|/li|/tr|/h[1-6])\b[^>]*>#i', "\n", $html) ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 		}
-		$text = trim(preg_replace('/\s+/u', ' ', (string)$text) ?? '');
+		$addresses = [];
+		foreach ([$recipients, $cc] as $list) foreach ((array)json_decode((string)$list, true) as $item) if (is_array($item)) $addresses[] = trim(($item['name'] ?? '') . ' ' . ($item['address'] ?? ''));
+		$text = trim(preg_replace('/\s+/u', ' ', implode(' ', $addresses) . ' ' . $text) ?? '');
 		return $text === '' ? null : mb_substr($text, 0, self::SEARCH_TEXT, 'UTF-8');
 	}
 
@@ -71,7 +76,7 @@ class Mail_Service_Import
 				'attachmentcount' => count($parsed['attachments']), 'parsestatus' => $parsed['status'],
 				'parseissues' => $parsed['issues'] ? substr(implode(',', $parsed['issues']), 0, 255) : null,
 				'rawpath' => $relative, 'rawsize' => strlen($raw), 'rawsha256' => $sha256,
-				'seenatimport' => empty($source['seen']) ? 0 : 1, 'searchtext' => self::searchText($parsed['text'], $parsed['html']),
+				'seenatimport' => empty($source['seen']) ? 0 : 1, 'searchtext' => self::searchText($parsed['text'], $parsed['html'], $json($parsed['to']), $json($parsed['cc'])),
 				'created' => date('Y-m-d H:i:s'), 'createdby' => $this->actor,
 			]);
 			$id = (int)$this->db->lastInsertId();
