@@ -77,6 +77,8 @@ function profileRequest(array $post, array $user, string $action = 'edit', bool 
     }
     $adapter->setDescribeTable('user', $metadata);
     $adapter->appendStatementToStack(Zend_Test_DbStatement::createSelectStatement([$user]));
+    // SMTP saves read the stored row again to report the state of the stored password.
+    $adapter->appendStatementToStack(Zend_Test_DbStatement::createSelectStatement([$user]));
     Zend_Db_Table::setDefaultAdapter($adapter);
 
     $_POST = $post;
@@ -124,8 +126,7 @@ $cases = [
     ['SMTP placeholder with name', ['smtppass' => 'xxxxxxxxxx', 'name' => 'Updated'], ['name' => 'Updated'], true],
 ];
 $smtp = [
-    'emailsender' => 'Sender', 'smtphost' => 'smtp.example.test', 'smtpauth' => 'login',
-    'smtpsecure' => 'tls', 'smtpuser' => 'mailer', 'smtppass' => 'New SMTP password',
+    'emailsender' => 'Sender', 'smtphost' => 'smtp.example.test', 'smtpuser' => 'mailer', 'smtppass' => 'New SMTP password',
 ];
 foreach ($smtp as $field => $value) {
     $cases[] = [$field, [$field => $value], [$field => $value], true];
@@ -135,6 +136,8 @@ $forbidden = [
     'username' => 'other-user', 'password' => 'Injected password',
     'created' => '2000-01-01', 'createdby' => 99, 'modified' => '2000-01-01', 'modifiedby' => 99,
     'emailsignature' => 'Injected signature', 'stayLoggedIn' => 1, 'submit' => 'Save', 'unknown' => 'value',
+    // Personal sending always uses port 465 with SSL/TLS; these settings are no longer part of the profile.
+    'smtpauth' => 'login', 'smtpsecure' => 'tls',
 ];
 foreach ($forbidden as $field => $value) {
     $cases[] = [$field . ' alone', [$field => $value], [], false];
@@ -158,6 +161,11 @@ $checks = 0;
 foreach ($cases as [$label, $post, $expected, $saved]) {
     [$result, $updates] = profileRequest($post, $user);
     check(($result['saved'] ?? null) === $saved, $label . ': unexpected response');
+    if ($saved && array_intersect_key($expected, ['smtphost' => 1, 'smtpuser' => 1, 'smtpcredential' => 1])) {
+        // The saved form receives an emptied password field and the state of the stored password, never the password.
+        check(($result['fields']['smtppass']['value'] ?? null) === '' && is_string($result['fields']['smtppass']['description'] ?? null)
+            && !str_contains(json_encode($result), 'SMTP password'), $label . ': password state missing or password returned');
+    }
     if (($expected['smtpcredential'] ?? null) === '*') {
         check(count($updates) === 1 && DEEC_Mail_Smtp::password('user', $updates[0] + $user) === $post['smtppass'] && !str_contains(json_encode($updates), $post['smtppass']), $label . ': password not stored encrypted');
         $expected['smtpcredential'] = $updates[0]['smtpcredential'];

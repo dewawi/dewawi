@@ -103,6 +103,8 @@ foreach ([0, 1] as $admin) {
         'admin'=>'1', 'clientid'=>'999', 'id'=>'99', 'username'=>'another-user',
         'activated'=>'1', 'deleted'=>'0', 'createdby'=>'99', 'modifiedby'=>'99',
         'password'=>'new-password', 'stayLoggedIn'=>'1', 'submit'=>'Save', 'unknown'=>'value',
+        // Personal sending always uses port 465 with SSL/TLS; these settings are no longer part of the profile.
+        'smtpauth'=>'1', 'smtpsecure'=>'tls',
     ];
     foreach ($forbidden as $field => $value) {
         foreach ([['name'=>'Updated', $field=>$value], [$field=>$value], [$field=>$value, 'name'=>'Updated']] as $post) {
@@ -115,8 +117,7 @@ foreach ([0, 1] as $admin) {
     }
     foreach ([
         'name'=>'Updated', 'email'=>'profile@example.invalid', 'emailsender'=>'Sender',
-        'smtphost'=>'smtp.example.invalid', 'smtpauth'=>'1', 'smtpsecure'=>'tls',
-        'smtpuser'=>'profile', 'smtppass'=>'smtp-test-password',
+        'smtphost'=>'smtp.example.invalid', 'smtpuser'=>'profile', 'smtppass'=>'smtp-test-password',
     ] as $field => $value) {
         [$status, $body] = saveProfile([$field=>$value]);
         check($status === 200 && $body['saved'] === true, 'Allowed field rejected: ' . $field);
