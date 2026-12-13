@@ -2,7 +2,7 @@
 
 Source: [Lucide 0.468.0](https://github.com/lucide-icons/lucide/tree/0.468.0/icons), commit `f12b0de177fbc2a6795e99be065887e72b237123`.
 
-Only the reviewed geometry of the following 25 icons is included in `dewawi.svg`. Original 24×24 viewBoxes and geometry are unchanged; root SVG wrappers became semantic symbols. `clear` aliases `close` in DEEC_Form. Styling uses the existing button CSS and currentColor.
+Only the reviewed geometry of the following 31 icons is included in `dewawi.svg`. Original 24×24 viewBoxes and geometry are unchanged; root SVG wrappers became semantic symbols. `clear` aliases `close` in DEEC_Form. Styling uses the existing button CSS and currentColor.
 
 Licenses: exact upstream ISC notice in [LICENSE-lucide](LICENSE-lucide), with the additional [Feather MIT notice](LICENSE-feather) from [Feather v4.29.2](https://github.com/feathericons/feather/blob/v4.29.2/LICENSE). Keep both notices with redistributed assets. No font, JavaScript library, CDN, package manager or build dependency.
 
@@ -33,6 +33,14 @@ Licenses: exact upstream ISC notice in [LICENSE-lucide](LICENSE-lucide), with th
 | `dw-icon-map` | `map.svg` | `41300a8ef2c2a4cf36ec3f8a730bcb4754543889eb23b98e7435de7a0757752d` |
 | `dw-icon-ungroup` | `ungroup.svg` | `a62778b2e7e5ef59990290086b9dc82c28c4f2f83281f8bc038f0e6bb1e53072` |
 | `dw-icon-email` | `mail.svg` | `fc5396c50d0cecd4273e1f6cf533827a0d06b9dc3867d52d8031133561d2536a` |
+| `dw-icon-building` | `building-2.svg` | `dc6cec6c483ea72d8fda92f582d2528f0fdfa0873c877e676582500a1a172e4d` |
+| `dw-icon-wallet` | `wallet.svg` | `76c9596f629a2abf9cfabb573452f3113ed7e9502c699aa811e630f156eb7556` |
+| `dw-icon-truck` | `truck.svg` | `61e3eb5c3c73e3d3df34cec1e316b3d8e1804b760d5ae35daa846c3680bd95ed` |
+| `dw-icon-store` | `store.svg` | `487f0f2b61a46cf2de715a701e3383fbf8e7a1f6f982e380dc580e1512dbee1d` |
+| `dw-icon-folder` | `folder-open.svg` | `ee57452b40e71df310214091dd9da1941a397c83197b8ff8d7ae66dd4242578b` |
+| `dw-icon-server` | `server.svg` | `f7bea54b609dc488f3b848995014041846b2443fd2a880653e9e583d7a034f61` |
+
+The last six are group symbols of the administration overview (`Admin_Service_Navigation`), not button actions.
 
 To update: download only the listed SVGs and LICENSE from the pinned upstream commit (raw.githubusercontent.com/lucide-icons/lucide/<commit>/icons/<file>); verify hashes, review every element/attribute, and transplant only geometry into symbols. Never import scripts, style, events, external references, images, animation or user content. Add semantic mappings explicitly in DEEC_Form (`BUTTON_SVG_ICONS`; standard action classes in `STANDARD_BUTTON_ACTIONS`), then run the catalog and browser regressions. No automatic mapping from translated text or field names.
 

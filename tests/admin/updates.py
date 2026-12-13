@@ -187,7 +187,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
                 menu = request('/fixture-menu'+query)[1]
                 dashboard = request('/fixture-dashboard'+query)[1]
                 check('/admin/updates' in menu and 'UPDATES_' not in menu, 'Administrator menu entry missing')
-                check(dashboard.count('href="/admin/updates"') == 2, 'Sidebar and System dashboard entry disagree')
+                check(dashboard.count('href="/admin/updates"') == 1 and 'dw-admin-nav' not in dashboard, 'Administration overview and menu disagree')
         for role in ['reader', 'guest', 'inactive', 'deleted', 'mismatch']:
             check('/admin/updates' not in request('/fixture-dashboard?role='+role)[1], 'Dashboard exposed updates to an unauthorized account')
         for method in ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']:
@@ -230,9 +230,9 @@ Promise.all([f,dashboard].map(frame=>new Promise(resolve=>frame.onload=resolve))
  const dd=dashboard.contentDocument,dw=dashboard.contentWindow;
  check(dd.documentElement.scrollWidth<=dw.innerWidth,'Dashboard horizontal overflow');
  check(!dd.body.textContent.includes('UPDATES_'),'Dashboard translation missing');
- const entry=dd.querySelector('.dw-dashboard a[href="/admin/updates"]');
- check(!!entry&&dd.querySelectorAll('a[href="/admin/updates"]').length===2,'Dashboard and menu disagree');
- if(entry){entry.focus();check(dd.activeElement===entry,'Dashboard update link cannot receive keyboard focus');check(entry.closest('.dw-dashboard-card').querySelector('h3').textContent.trim()==='System','Updates outside System card')}
+ const entry=dd.querySelector('.dw-admin-overview a[href="/admin/updates"]');
+ check(!!entry&&dd.querySelectorAll('a[href="/admin/updates"]').length===1,'Dashboard and menu disagree');
+ if(entry){entry.focus();check(dd.activeElement===entry,'Dashboard update link cannot receive keyboard focus');check(entry.closest('.dw-admin-group').querySelector('h3').textContent.trim()==='System','Updates outside System group')}
  document.querySelector('#metrics').textContent=JSON.stringify({checks,failures});
 },250)});
 '''

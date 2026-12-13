@@ -90,7 +90,7 @@ $front = Zend_Controller_Front::getInstance(); $front->setRequest($request)->set
 $front->addControllerDirectory($root . '/application/controllers', 'default')->addControllerDirectory($root . '/application/modules/admin/controllers', 'admin');
 $front->getRouter()->addDefaultRoutes();
 try {
-    if ($path === '/fixture-menu') { $view->AdminMenu(); exit; }
+    if ($path === '/fixture-menu') { echo $view->AdminMenu(); exit; }
     if ($path === '/fixture-dashboard') {
         $request->setModuleName('admin')->setControllerName('index')->setActionName('index')->setParams(['module' => 'admin', 'controller' => 'index', 'action' => 'index']);
         require $root . '/application/modules/admin/controllers/IndexController.php';

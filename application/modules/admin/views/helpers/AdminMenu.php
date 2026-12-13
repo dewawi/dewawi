@@ -1,74 +1,65 @@
 <?php
 /**
-* Class inserts neccery code for Toolbar
-*/
+ * Admin sidebar ('sidebar') and admin dashboard ('overview') from the shared Admin_Service_Navigation definition.
+ */
 class Zend_View_Helper_AdminMenu extends Zend_View_Helper_Abstract
 {
-	public function AdminMenu() { ?>
-		<ul>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'index', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_DASHBOARD'); ?></a></li>
-		</ul>
-		<h4><?php echo $this->view->translate('ADMIN_SYSTEM_SETTINGS'); ?></h4>
-		<ul>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'config', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_CONFIG'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'client', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_CLIENTS'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'country', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_COUNTRIES'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'media', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_MEDIA'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'export', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_EXPORT'); ?></a></li>
-		</ul>
-		<h4><?php echo $this->view->translate('ADMIN_ITEMS'); ?></h4>
-		<ul>
-			<?php if (Application_Model_DbTable_Tag::canManage('items')): ?><li><a href="<?php echo $this->view->escape($this->view->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => 'items'], null, true)); ?>"><?php echo $this->view->translate('TAGS_MANAGE'); ?></a></li><?php endif; ?>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'category', 'action'=>'index', 'type'=>'item', 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_CATEGORIES'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'taxrate', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_TAX_RATES'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'uom', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_UOMS'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'manufacturer', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_MANUFACTURERS'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'warehouse', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_WAREHOUSES'); ?></a></li>
-		</ul>
-		<h4><?php echo $this->view->translate('ADMIN_CONTACTS'); ?></h4>
-		<ul>
-			<?php if (Application_Model_DbTable_Tag::canManage('contacts')): ?><li><a href="<?php echo $this->view->escape($this->view->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => 'contacts'], null, true)); ?>"><?php echo $this->view->translate('TAGS_MANAGE'); ?></a></li><?php endif; ?>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'category', 'action'=>'index', 'type'=>'contact', 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_CATEGORIES'); ?></a></li>
-		</ul>
-		<h4><?php echo $this->view->translate('ADMIN_PAYMENT'); ?></h4>
-		<ul>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'paymentmethod', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_PAYMENT_METHODS'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'currency', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_CURRENCIES'); ?></a></li>
-		</ul>
-		<h4><?php echo $this->view->translate('ADMIN_DELIVERY'); ?></h4>
-		<p><a href="<?php echo $this->view->escape($this->view->url(['module' => 'admin', 'controller' => 'shipping', 'action' => 'index'], null, true)); ?>"><?php echo $this->view->translate('SHIPPING_MANAGEMENT'); ?></a></p>
-		<ul>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'shippingmethod', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_SHIPPING_METHODS'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'deliverytime', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_DELIVERY_TIMES'); ?></a></li>
-		</ul>
-		<h4><?php echo $this->view->translate('ADMIN_USERS'); ?></h4>
-		<ul>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'user', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_USERS'); ?></a></li>
-		</ul>
-		<h4><?php echo $this->view->translate('ADMIN_DESIGN'); ?></h4>
-		<ul>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'template', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_TEMPLATES'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'footer', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_FOOTERS'); ?></a></li>
-		</ul>
-		<h4><?php echo $this->view->translate('ADMIN_SHOPS'); ?></h4>
-		<ul>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'shop', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_SHOPS'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'page', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_PAGES'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'tag', 'action'=>'index', 'type'=>'shop', 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_TAGS'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'menu', 'action'=>'index', 'type'=>'null', 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_MENUS'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'category', 'action'=>'index', 'type'=>'shop', 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_CATEGORIES'); ?></a></li>
-			<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'slide', 'action'=>'index', 'type'=>'null', 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_SLIDES'); ?></a></li>
+	public function AdminMenu(string $mode = 'sidebar'): string
+	{
+		$navigation = new Admin_Service_Navigation();
+		$groups = $navigation->groups();
+		if (!$groups) return '';
 
-		</ul>
-		<?php if($this->view->user['admin']) : ?>
-			<h4><?php echo $this->view->translate('ADMIN_SYSTEM'); ?></h4>
-			<ul>
-				<?php if (DEEC_SystemOperator::allowed()) : ?><li><a href="<?php echo $this->view->escape($this->view->url(['module' => 'admin', 'controller' => 'updates', 'action' => 'index'], null, true)); ?>"><?php echo $this->view->translate('UPDATES_TITLE'); ?></a></li><?php endif; ?>
-				<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'info', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_INFO'); ?></a></li>
-				<li><a href="<?php echo $this->view->url(array('module'=>'admin', 'controller'=>'module', 'action'=>'index', 'type'=>null, 'id'=>null)); ?>"><?php echo $this->view->translate('ADMIN_MODULES'); ?></a></li>
-			</ul>
-		<?php endif; ?>
-		<br>
-		<br>
-	<?php }
+		$request = Zend_Controller_Front::getInstance()->getRequest();
+		$controller = $request ? (string)$request->getControllerName() : 'index';
+		$active = $controller !== 'index' ? $navigation->activeId($controller, $request->getParams()) : null;
+		return $mode === 'overview' ? $this->overview($groups) : $this->sidebar($groups, $active);
+	}
+
+	private function sidebar(array $groups, ?string $active): string
+	{
+		$view = $this->view;
+		$html = '<nav class="dw-admin-nav" aria-label="' . $view->escape($view->translate('ADMIN')) . '">'
+			. '<a class="dw-admin-nav__link dw-admin-nav__overview" href="' . $view->escape($view->url(['module' => 'admin', 'controller' => 'index', 'action' => 'index'], null, true)) . '">'
+			. $view->escape($view->translate('ADMIN_OVERVIEW')) . '</a>';
+		foreach ($groups as $group) {
+			$html .= '<div class="dw-admin-nav__group"><h3 class="dw-admin-nav__title">' . $view->escape($view->translate($group['label'])) . '</h3>'
+				. $this->note($group, 'dw-admin-nav__note') . '<ul class="dw-admin-nav__list">';
+			foreach ($group['items'] as $item) {
+				$current = $item['id'] === $active;
+				$html .= '<li><a class="dw-admin-nav__link' . ($current ? ' is-active" aria-current="page' : '') . '" href="' . $this->href($item) . '">'
+					. $view->escape($view->translate($item['label'])) . '</a></li>';
+			}
+			$html .= '</ul></div>';
+		}
+		return $html . '</nav>';
+	}
+
+	private function overview(array $groups): string
+	{
+		$view = $this->view;
+		$html = '<div class="dw-admin-overview">';
+		foreach ($groups as $group) {
+			$id = 'dw-admin-group-' . $group['id'];
+			$html .= '<section class="dw-admin-group" aria-labelledby="' . $id . '"><h3 class="dw-admin-group__title" id="' . $id . '">'
+				. '<svg class="dw-admin-group__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#dw-icon-' . $view->escape($group['icon']) . '"></use></svg>'
+				. $view->escape($view->translate($group['label'])) . '</h3>' . $this->note($group, 'dw-admin-group__note') . '<ul class="dw-admin-group__list">';
+			foreach ($group['items'] as $item) {
+				$html .= '<li><a class="dw-admin-group__link" href="' . $this->href($item) . '">' . $view->escape($view->translate($item['label'])) . '</a>'
+					. (isset($item['description']) ? '<span class="dw-admin-group__hint">' . $view->escape($view->translate($item['description'])) . '</span>' : '') . '</li>';
+			}
+			$html .= '</ul></section>';
+		}
+		return $html . '</div>';
+	}
+
+	private function note(array $group, string $class): string
+	{
+		return isset($group['description']) ? '<p class="' . $class . '">' . $this->view->escape($this->view->translate($group['description'])) . '</p>' : '';
+	}
+
+	private function href(array $item): string
+	{
+		return $this->view->escape($this->view->url(['module' => 'admin', 'controller' => $item['controller'], 'action' => 'index'] + $item['params'], null, true));
+	}
 }

@@ -9,7 +9,8 @@ $this->language = str_replace('_', '-', $this->language);
 $isDetailPage = in_array($this->action, ['edit', 'view'], true);
 $isContactsIndex = ($this->action === 'index' && $this->controller === 'contact' && $this->module === 'contacts');
 $isItemsIndex = ($this->action === 'index' && $this->controller === 'item' && $this->module === 'items');
-$isAdminIndex = ($this->action === 'index' && $this->module === 'admin');
+// The admin overview itself shows the full navigation, so only the other admin lists get the sidebar.
+$isAdminIndex = ($this->action === 'index' && $this->module === 'admin' && $this->controller !== 'index');
 
 $date = new Zend_Date();
 $currentDate = $date->get(Zend_Date::WEEKDAY) . ', '

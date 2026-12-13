@@ -89,7 +89,9 @@ if (PHP_SAPI === 'cli') {
 $path = (string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $prefix = str_starts_with($path, '/erp/') ? '/erp' : '';
 $route = substr($path, strlen($prefix));
-$standardArea = preg_match('#^/(processes/process|items/pricerule|admin/shop)(?:/(index|search|select|edit/id/[0-9]+|view/id/[0-9]+))?$#D', $route) === 1 || preg_match('#^/admin(?:/index(?:/index)?)?$#D', $route) === 1;
+$standardArea = preg_match('#^/(processes/process|items/pricerule|admin/shop)(?:/(index|search|select|edit/id/[0-9]+|view/id/[0-9]+))?$#D', $route) === 1 || preg_match('#^/admin(?:/index(?:/index)?)?$#D', $route) === 1
+	// UI4: admin lists whose index renders read-only with this adapter (sidebar and active state).
+	|| preg_match('#^/admin/(client|user|country|currency|taxrate|uom|manufacturer|warehouse|paymentmethod|shippingmethod|deliverytime|shipping|template|footer|page|menu|slide|media|export|info|module|category|tag)(?:/index)?(?:/type/[a-z]+)?$#D', $route) === 1;
 $stockArea = preg_match('#^/items/(stock|ledger)(?:/(index|search))?$#D', $route) === 1;
 if ($stockArea) $standardArea = true;
 if (preg_match('#^/processes/process/view(?:/id/[^/]+)?$#D', $route)) $standardArea = true;
@@ -170,6 +172,12 @@ if ($standardArea) {
 	});
 	$role = $_GET['fixture_role'] ?? $_SERVER['HTTP_X_BUTTON_FIXTURE_ROLE'] ?? 'full';
 	$user['admin'] = preg_match('#^/admin(/|$)#', $route) === 1 && $role !== 'denied' ? 1 : 0;
+	// UI4: active undeleted administrator account (system operator gate) and administrator of a child client.
+	if (($_GET['fixture_operator'] ?? '') === '1') $user += ['activated' => 1, 'deleted' => 0];
+	if (($_GET['fixture_child'] ?? '') === '1') {
+		$user['clientid'] = 71;
+		Zend_Registry::set('Client', ['id' => 71, 'parentid' => 70, 'modules' => ['contacts' => 70, 'items' => 70]]);
+	}
 	Zend_Registry::set('User', $user);
 	Zend_Auth::getInstance()->getStorage()->write((object)$user);
 	$client = Zend_Registry::get('Client'); $client['modules']['processes'] = 70; Zend_Registry::set('Client', $client);

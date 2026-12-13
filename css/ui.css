@@ -300,6 +300,113 @@ a {
   margin-top: var(--dw-space-4);
 }
 
+/* Administration overview and sidebar: both render Admin_Service_Navigation. Groups are sections, not nested cards. */
+.dw-admin-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--dw-space-5) var(--dw-space-6);
+  align-items: start;
+}
+
+.dw-admin-group {
+  min-width: 0;
+  padding-top: var(--dw-space-3);
+  border-top: 1px solid var(--dw-color-border);
+}
+
+.dw-admin-group__title,
+.dw-admin-nav__title {
+  display: flex;
+  align-items: center;
+  gap: var(--dw-space-2);
+  margin: 0 0 var(--dw-space-2);
+  font-size: var(--dw-font-size-md);
+  line-height: var(--dw-line-height-tight);
+  color: var(--dw-color-text);
+}
+
+.dw-admin-group__icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--dw-color-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dw-admin-group__note,
+.dw-admin-nav__note,
+.dw-admin-group__hint {
+  color: var(--dw-color-text-muted);
+  font-size: var(--dw-font-size-sm);
+}
+
+.dw-admin-group__note,
+.dw-admin-nav__note {
+  margin: 0 0 var(--dw-space-2);
+}
+
+.dw-admin-group__list,
+.dw-admin-nav__list {
+  list-style: none;
+  margin: 0 calc(-1 * var(--dw-space-2));
+  padding: 0;
+}
+
+.dw-admin-group__link,
+.dw-admin-nav__link {
+  display: block;
+  padding: var(--dw-space-1) var(--dw-space-2);
+  border-radius: var(--dw-radius-sm);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.dw-admin-group__link:hover,
+.dw-admin-nav__link:hover {
+  background: var(--dw-color-info);
+  text-decoration: underline;
+}
+
+.dw-admin-group__hint {
+  display: block;
+  margin: -2px 0 var(--dw-space-1);
+  padding: 0 var(--dw-space-2);
+}
+
+.dw-admin-nav__overview {
+  margin: 0 calc(-1 * var(--dw-space-2)) var(--dw-space-3);
+}
+
+.dw-admin-nav__group + .dw-admin-nav__group {
+  margin-top: var(--dw-space-3);
+  padding-top: var(--dw-space-3);
+  border-top: 1px solid var(--dw-color-border);
+}
+
+/* Current function: weight, bar and tint, announced by aria-current. */
+.dw-admin-nav__link.is-active {
+  background: var(--dw-color-info);
+  box-shadow: inset 3px 0 0 var(--dw-color-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .dw-admin-group__link,
+  .dw-admin-nav__link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* Below the sidebar breakpoint the admin page content, including the update status and its primary action, comes before the admin menu. */
+@media (max-width: 1199px) {
+  .dw-page-layout--with-sidebar:has(.dw-admin-nav) > .dw-page-main { order: -1; }
+}
+
 .dw-footer {
   margin-top: var(--dw-space-5);
 }
@@ -3032,10 +3139,6 @@ cursor: default;
 .dw-system-updates details > summary { cursor: pointer; }
 .dw-system-updates__sql { margin-block: 8px 0; }
 .dw-system-updates__sql textarea { white-space: pre; overflow-wrap: normal; }
-/* Below the sidebar breakpoint the update status and its primary action come before the admin menu. */
-@media (max-width: 1199px) {
-  .dw-page-layout--with-sidebar:has(.dw-system-updates) > .dw-page-main { order: -1; }
-}
 
 /* Import validation reports use bounded, wrapping cards at all viewport sizes. */
 .dw-import-report { min-width: 0; overflow-wrap: anywhere; }

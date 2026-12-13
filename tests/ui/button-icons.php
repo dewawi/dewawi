@@ -30,7 +30,7 @@ foreach ($symbols->getElementsByTagName('*') as $node) {
 		check($node->getAttribute('viewBox') === '0 0 24 24' && $node->childElementCount > 0, 'Empty symbol or inconsistent coordinate system');
 	}
 }
-check(count($ids) === 25 && count(array_unique($ids)) === 25, 'Unexpected or duplicate symbols');
+check(count($ids) === 31 && count(array_unique($ids)) === 31, 'Unexpected or duplicate symbols');
 check($symbols->documentElement->getAttribute('aria-hidden') === 'true' && $symbols->documentElement->getAttribute('focusable') === 'false', 'Symbol definitions must be decorative');
 
 foreach ($map as $action => $symbol) {
