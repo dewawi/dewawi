@@ -203,6 +203,84 @@ check($sealed && fails(fn() => Mail_Service_Account::password($db, $sealed)) ===
 rename($keyFile . '.lost', $keyFile);
 check(DEEC_Mail_Credentials::ready($db) && file_exists($keyFile), 'Restored key is usable again');
 
+// --- Review finding B: a changed server or user name never mixes the messages of two accounts ---
+$unlimit = static fn() => array_map('unlink', glob($work . '/cache/submission-rate/*.json'));
+$unlimit();
+foreach (['client' => 'Client', 'owner' => 'Owner'] as $name => $label) {
+	for ($i = 1; $i <= 3; $i++) imapControl(['op' => 'add', 'mailbox' => $name, 'data' => imapMessage("$label identity $i"), 'internaldate' => sprintf('03-Dec-2026 10:%02d:00 +0000', $i)]);
+	// Both accounts report the same UIDVALIDITY and the same UIDs.
+	imapControl(['op' => 'uidvalidity', 'mailbox' => $name, 'value' => 777]);
+}
+$admin = $service(4);
+$identityInput = ['name' => 'Identity', 'address' => 'identity@mail.test', 'imaphost' => 'mail.test', 'imapport' => $ports['main'], 'imapsecurity' => 'tls', 'imapuser' => 'client@mail.test'];
+$identity = $admin->save(null, 'shared', $identityInput + ['password' => $accounts['client']['password']], '127.0.0.1')['id'];
+$admin->member($identity, 1, true, false);
+$sync = static fn(int $box) => (new Mail_Service_Sync($db))->run(1, $box, microtime(true) + 60);
+$snapshot = static fn(int $box) => $db->fetchAll('SELECT id, sourcekey, folder, uidvalidity, uid, rawsha256, serverremoved FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$box]);
+check($sync($identity)['status'] === 'ok', 'Identity mailbox retrieved');
+$stored = $snapshot($identity);
+$first = (int)$stored[0]['id'];
+$db->insert('mailmessageuser', ['clientid' => 1, 'mailmessageid' => $first, 'userid' => 1, 'seen' => 1, 'modified' => gmdate('Y-m-d H:i:s')]);
+$keep = static fn() => [$snapshot($identity), $db->fetchCol('SELECT userid FROM mailboxuser WHERE mailboxid = ? ORDER BY userid', [$identity]), $db->fetchOne('SELECT seen FROM mailmessageuser WHERE mailmessageid = ?', [$first])];
+$before = $keep();
+check(count($stored) >= 6 && $before[1] === ['1'] && $before[2] === '1', 'Retrieved messages, a member and a read state');
+
+$unlimit();
+$admin->save($identity, 'shared', $identityInput + ['password' => $accounts['client']['password']], '127.0.0.1');
+check($keep() === $before && $sync($identity)['imported'] === 0, 'Password change of the same account keeps identities and read states');
+$admin->save($identity, 'shared', ['imapsecurity' => 'starttls', 'imapport' => $ports['starttls'], 'password' => $accounts['client']['password']] + $identityInput, '127.0.0.1');
+check($keep() === $before && $sync($identity)['imported'] === 0, 'Changed transport of the same server keeps the mailbox');
+$unlimit();
+imapControl(['op' => 'reset']);
+$admin->save($identity, 'shared', ['imaphost' => 'imap.provider.test', 'password' => $accounts['client']['password']] + $identityInput, '127.0.0.1');
+$commands = array_column($state()['log'], 'command');
+check($db->fetchOne('SELECT imaphost FROM mailbox WHERE id = ?', [$identity]) === 'imap.provider.test' && preg_grep('/BODY\.PEEK/', $commands) && !preg_grep('/^(SELECT|STORE|EXPUNGE)/', $commands), 'Other host name of the same mailbox proven by identical messages (read-only)');
+check($keep() === $before && ($result = $sync($identity))['imported'] === 0 && $result['linked'] === 0, 'Proven host change keeps identities and imports nothing twice');
+$unlimit();
+// Another account with identical UIDVALIDITY and UIDs, on the same and on another server name.
+foreach (['other account' => ['imapuser' => 'owner@mail.test'], 'other account and host' => ['imapuser' => 'owner@mail.test', 'imaphost' => 'mail.test']] as $label => $change) {
+	$changed = fails(fn() => $admin->save($identity, 'shared', $change + ['password' => $accounts['owner']['password']] + $identityInput, '127.0.0.1'));
+	check($changed === 'MAIL_SETUP_ACCOUNT_CHANGED' && $db->fetchOne('SELECT imapuser FROM mailbox WHERE id = ?', [$identity]) === 'client@mail.test' && $keep() === $before, 'Refused for ' . $label . ': ' . $changed);
+}
+check($sync($identity)['imported'] === 0 && $keep() === $before, 'Previous account still retrieved unchanged');
+// Same address, removed and set up again with another account: not attached to the old messages.
+$admin->act($identity, 'pause');
+check(fails(fn() => $admin->save($identity, 'shared', ['imapuser' => 'owner@mail.test', 'password' => $accounts['owner']['password']] + $identityInput, '127.0.0.1')) === 'MAIL_SETUP_ACCOUNT_CHANGED', 'Paused mailbox: same rule');
+$admin->remove($identity);
+$unlimit();
+check(fails(fn() => $admin->save(null, 'shared', ['imapuser' => 'owner@mail.test', 'password' => $accounts['owner']['password']] + $identityInput, '127.0.0.1')) === 'MAIL_SETUP_ACCOUNT_CHANGED'
+	&& $db->fetchOne('SELECT deleted FROM mailbox WHERE id = ?', [$identity]) === '1' && $keep() === $before, 'Removed mailbox is not restored for another account with the same address');
+check($admin->save(null, 'shared', ['imaphost' => 'imap.provider.test', 'password' => $accounts['client']['password']] + $identityInput, '127.0.0.1')['id'] === $identity
+	&& $db->fetchOne('SELECT deleted FROM mailbox WHERE id = ?', [$identity]) === '0' && $keep() === $before, 'Restored for the same account with messages, members and read states');
+// A running retrieval finishes before the account may change; other changes do not wait.
+$other = Zend_Db::factory('Pdo_Mysql', $db->getConfig());
+$other->fetchOne('SELECT GET_LOCK(?, 0)', [Mail_Service_Sync::lock(1, $identity)]);
+$unlimit();
+imapControl(['op' => 'reset']);
+check(fails(fn() => $admin->save($identity, 'shared', ['imaphost' => 'mail.test', 'password' => $accounts['client']['password']] + $identityInput, '127.0.0.1')) === 'MAIL_SETUP_BUSY' && $state()['log'] === []
+	&& $db->fetchOne('SELECT imaphost FROM mailbox WHERE id = ?', [$identity]) === 'imap.provider.test', 'Account change during a retrieval refused without server contact');
+check($admin->save($identity, 'shared', ['name' => 'Identity renamed', 'imaphost' => 'imap.provider.test'] + $identityInput, '127.0.0.1')['tested'] === false, 'Name change does not wait for the retrieval');
+$other->fetchOne('SELECT RELEASE_LOCK(?)', [Mail_Service_Sync::lock(1, $identity)]);
+// Without retrieved messages another account may take over; skip marks of the previous one are cleared.
+$unlimit();
+$empty = $admin->save(null, 'shared', ['name' => 'Empty', 'address' => 'empty@mail.test', 'password' => $accounts['client']['password']] + $identityInput, '127.0.0.1')['id'];
+(new Mail_Service_Sync($db, ['messages' => 0]))->run(1, $empty, microtime(true) + 60);
+$folder = $db->fetchRow('SELECT * FROM mailfolder WHERE mailboxid = ?', [$empty]);
+$db->insert('mailskip', ['clientid' => 1, 'mailfolderid' => $folder['id'], 'uidvalidity' => 777, 'uid' => 1, 'reason' => 'invalid', 'created' => gmdate('Y-m-d H:i:s')]);
+$admin->save($empty, 'shared', ['name' => 'Empty', 'address' => 'empty@mail.test', 'imapuser' => 'owner@mail.test', 'password' => $accounts['owner']['password']] + $identityInput, '127.0.0.1');
+check($folder['uidvalidity'] === '777' && $db->fetchOne('SELECT uidvalidity FROM mailfolder WHERE id = ?', [$folder['id']]) === null && !$db->fetchOne('SELECT COUNT(*) FROM mailskip WHERE mailfolderid = ?', [$folder['id']]), 'Message-free mailbox changes account; previous skip marks cleared');
+check(($result = $sync($empty))['imported'] >= 3 && !$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND subject LIKE ?', [$empty, 'Client identity%']), 'New account retrieved completely, nothing of the previous one');
+// A mailbox with imported .eml files only (E1A) is connected to IMAP; its files stay.
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'E1A', 'address' => 'e1a@mail.test', 'created' => gmdate('Y-m-d H:i:s')]);
+$e1a = (int)$db->lastInsertId();
+$eml = (new Mail_Service_Import($db, 4))->import(1, $e1a, imapMessage('Uploaded file only'));
+$unlimit();
+check($admin->save($e1a, 'shared', ['name' => 'E1A', 'address' => 'e1a@mail.test', 'password' => $accounts['client']['password']] + $identityInput, '127.0.0.1')['tested'] && $sync($e1a)['status'] === 'ok'
+	&& $db->fetchOne('SELECT source FROM mailmessage WHERE id = ?', [$eml['id']]) === 'import', 'Existing E1A mailbox connected to IMAP, imported files kept');
+$unlimit();
+$admin->member($identity, 1, false, false);
+foreach ([$identity, $empty, $e1a] as $box) $admin->remove($box);
+
 // The HTTP checks expect user 2 without mailbox and permission again.
 $service(2)->remove($personal);
 $db->delete('permission', ['userid = ?' => 2]);

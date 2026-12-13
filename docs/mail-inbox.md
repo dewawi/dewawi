@@ -138,6 +138,16 @@ web upload. Use only synthetic or explicitly authorized messages.
 - Removing a mailbox hides it and stops retrieval; stored messages are kept.
   Setting it up again with the same address restores it. An inactive owner stops
   retrieval of a personal mailbox (`owner_inactive`).
+- A mailbox stays bound to its email account. Password, name, port and transport
+  changes keep it. A changed IMAP host or account name (also when restoring a
+  removed or paused mailbox) is accepted only if the connection test proves the
+  same account: same UIDVALIDITY and, for up to five of the newest retrieved
+  messages, identical size and SHA-256 at the same UID (fetched read-only with
+  `BODY.PEEK[]`). Otherwise the change is refused (`MAIL_SETUP_ACCOUNT_CHANGED`) and
+  messages, members and read states stay with the previous account. A mailbox
+  without retrieved IMAP messages (e.g. E1A imports only) may change freely; its
+  folder state and skip marks are reset. Account changes wait for the retrieval
+  lock (`MAIL_SETUP_BUSY` after 5 s), so a running worker never mixes accounts.
 - `mailboxlog` records creation, changes, connection settings, authorizations,
   pause/resume, removal and membership changes with actor and UTC time; it never
   contains passwords or message content.
@@ -296,7 +306,9 @@ retrieval runs.
 Only the INBOX; no OAuth2, POP3, IDLE, sending, server changes, contact
 assignment, threads or inline `cid:` images; attachments that cannot be extracted
 byte-exactly stay unavailable for download (E1A); messages are never physically
-deleted.
+deleted. Moving an existing mailbox with retrieved messages to another provider
+or account under the same address is not supported (the address is unique per
+tenant); the old messages stay in the existing mailbox.
 
 ## Tests
 

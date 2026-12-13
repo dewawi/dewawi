@@ -30,11 +30,14 @@ class Mail_Service_Sync
 			. ' ORDER BY syncrequested IS NULL, nextattempt IS NOT NULL, nextattempt, id LIMIT ' . max(1, $limit), [gmdate('Y-m-d H:i:s')]));
 	}
 
+	// Named database lock held by a run and by account changes of the mailbox (Mail_Service_Mailbox::save()).
+	public static function lock(int $clientId, int $mailboxId): string { return 'dewawi-mail-sync-' . $clientId . '-' . $mailboxId; }
+
 	/** Runs one mailbox; returns identifiers, counters and a status code only. */
 	public function run(int $clientId, int $mailboxId, float $deadline): array
 	{
 		$result = ['mailbox' => $mailboxId, 'client' => $clientId, 'status' => 'busy', 'imported' => 0, 'linked' => 0, 'skipped' => 0, 'removed' => 0, 'ambiguous' => 0, 'pending' => 0];
-		$lock = 'dewawi-mail-sync-' . $clientId . '-' . $mailboxId;
+		$lock = self::lock($clientId, $mailboxId);
 		if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) return $result;
 		try {
 			$mailbox = $this->db->fetchRow('SELECT * FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0 AND syncenabled = 1 AND syncblocked = 0 AND imaphost IS NOT NULL', [$clientId, $mailboxId]);

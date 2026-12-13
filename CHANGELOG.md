@@ -50,6 +50,14 @@ Entwicklungsstand.
   im Profil oder in den Mandanteneinstellungen den SMTP-Server oder das Konto ändert,
   ohne das Passwort neu einzugeben, kann es damit nicht an einen anderen Server leiten.
   Kontonamen werden exakt verglichen.
+- Posteingang: Ein Postfach bleibt an sein E-Mail-Konto gebunden. Ändern sich IMAP-Server
+  oder Benutzername (auch beim Wiederherstellen eines entfernten Postfachs), wird die
+  Änderung nur übernommen, wenn der Verbindungstest anhand bereits abgerufener Nachrichten
+  dasselbe Konto nachweist; sonst wird sie mit einem Hinweis abgelehnt. Bisher konnten
+  Nachrichten, Mitglieder und Lesestatus eines Postfachs einem anderen Konto zugeordnet
+  und dessen Nachrichten bei gleicher UIDVALIDITY als bekannt übersprungen werden.
+  Passwort-, Namens- und Transportänderungen bleiben ohne Einschränkung möglich; während
+  eines laufenden Abrufs wird ein Kontowechsel erst danach angenommen.
 - Lesestatus ändert sich nur per POST mit CSRF-Token; das Öffnen einer Nachricht speichert
   nichts.
 - Kampagnen: Automatisches Speichern übernimmt nur Formularfelder mit gültigen Werten;
@@ -109,6 +117,8 @@ Entwicklungsstand.
 
 - Keine Anmeldung per OAuth2 (z. B. Microsoft Exchange Online), kein POP3/IDLE, nur INBOX,
   kein Senden. SMTP-Passwörter bleiben unverändert unverschlüsselt gespeichert.
+- Ein Postfach mit abgerufenen Nachrichten kann nicht unter derselben Adresse auf einen
+  anderen Anbieter oder ein anderes Konto umgestellt werden.
 
 ## 1.1.9 – 12.12.2026
 

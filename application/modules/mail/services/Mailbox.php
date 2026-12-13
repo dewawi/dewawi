@@ -242,19 +242,62 @@ class Mail_Service_Mailbox
 			}
 		}
 
+		unset($password);
+		// Retrieved messages are identified by folder, UIDVALIDITY and UID, which another account may reuse. A changed server
+		// or user name therefore keeps the mailbox only while nothing was retrieved yet, or when the server proves to hold
+		// the same messages; otherwise the change is refused. A running retrieval of the mailbox finishes first.
+		$accountChanged = $existing && ((string)$existing['imaphost'] !== $values['imaphost'] || (string)$existing['imapuser'] !== $values['imapuser']);
+		$lock = $accountChanged ? Mail_Service_Sync::lock($this->clientId, (int)$id) : null;
+		if ($lock && (int)$this->db->fetchOne('SELECT GET_LOCK(?, 5)', [$lock]) !== 1) throw new DomainException('MAIL_SETUP_BUSY');
+		try {
+			$proof = $accountChanged ? $this->identity((int)$id) : null;
+			return $this->store($id, $type, $existing, $values, $draft, $source, $secret, $smtp ?? null, $credentialChanged, $endpointChanged, $accountChanged && $proof === null, $proof, $remoteAddress);
+		} finally {
+			if ($lock) $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]);
+		}
+	}
+
+	/**
+	 * Proof that a changed server or account still holds the retrieved messages: the current UIDVALIDITY and the newest
+	 * stored server copies. Null when nothing was retrieved yet. @throws DomainException when nothing could prove it
+	 */
+	private function identity(int $id): ?array
+	{
+		if (!$this->db->fetchOne('SELECT 1 FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND uidvalidity IS NOT NULL LIMIT 1', [$this->clientId, $id])) return null;
+		$validity = (int)$this->db->fetchOne('SELECT uidvalidity FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$this->clientId, $id, Mail_Service_Sync::FOLDER]);
+		$messages = $validity ? $this->db->fetchAll('SELECT uid, rawsize, rawsha256 FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL ORDER BY uid DESC LIMIT 5',
+			[$this->clientId, $id, Mail_Service_Sync::FOLDER, $validity]) : [];
+		if (!$messages) throw new DomainException('MAIL_SETUP_ACCOUNT_CHANGED');
+		return ['uidvalidity' => $validity, 'messages' => $messages];
+	}
+
+	/** Connection test and storage of save(); $reset clears the folder progress of the previous, message-free account. */
+	private function store(?int $id, string $type, ?array $existing, array $values, array $draft, string $source, string $secret, ?array $smtp, bool $credentialChanged, bool $endpointChanged,
+		bool $reset, ?array $proof, string $remoteAddress): array
+	{
 		// Checked before the connection test, so a password is never sent when it could not be stored afterwards.
 		if ($source === 'imap' && $credentialChanged && !DEEC_Mail_Credentials::ready($this->db)) throw new DomainException('MAIL_SETUP_KEY_MISSING');
 		$tested = $credentialChanged || $endpointChanged;
 		if ($tested) {
 			$limit = (new DEEC_Site_SubmissionLimiter())->consume($this->clientId, $this->userId, 'mail-connection-test', $remoteAddress, self::TEST_LIMIT, self::TEST_WINDOW);
 			if (!$limit['allowed']) throw new DomainException('MAIL_SETUP_RATE_LIMITED');
-			$failure = $this->test($values, $secret, microtime(true) + self::TEST_BUDGET);
+			$failure = $this->test($values, $secret, microtime(true) + self::TEST_BUDGET, $proof);
+			if ($failure === 'account_changed') throw new DomainException('MAIL_SETUP_ACCOUNT_CHANGED');
 			if ($failure !== null) throw new DomainException('MAIL_STATUS_' . strtoupper($failure));
 		}
 
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
 		try {
+			if ($reset) {
+				// Skip marks and progress of the previous account must not hide messages of the new one.
+				$folder = (int)$this->db->fetchOne('SELECT id FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$this->clientId, (int)$id, Mail_Service_Sync::FOLDER]);
+				if ($folder) {
+					$this->db->delete('mailskip', ['clientid = ?' => $this->clientId, 'mailfolderid = ?' => $folder]);
+					$this->db->update('mailfolder', ['uidvalidity' => null, 'servercount' => null, 'pendingcount' => null, 'skippedcount' => 0, 'ambiguouscount' => 0, 'lastsync' => null],
+						['clientid = ?' => $this->clientId, 'id = ?' => $folder]);
+				}
+			}
 			$row = $values + ['modified' => $now, 'modifiedby' => $this->userId];
 			if (!$existing) {
 				$this->db->insert('mailbox', $row + ['clientid' => $this->clientId, 'type' => $type, 'owneruserid' => $draft['owneruserid'], 'created' => date('Y-m-d H:i:s'), 'createdby' => $this->userId]);
@@ -277,17 +320,33 @@ class Mail_Service_Mailbox
 				['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 			$this->db->commit();
 		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
-		unset($secret, $password);
+		unset($secret);
 		return ['id' => $id, 'tested' => $tested];
 	}
 
-	/** Login, EXAMINE INBOX and LOGOUT within the budget; null on success, otherwise the failure category. */
-	private function test(array $endpoint, string $password, float $deadline): ?string
+	/**
+	 * Login, EXAMINE INBOX and LOGOUT within the budget; null on success, otherwise the failure category. With $proof the
+	 * server must also report the same UIDVALIDITY and hold byte-identical copies under the stored UIDs: at least one of
+	 * them, and no different message under any of them (account_changed).
+	 */
+	private function test(array $endpoint, string $password, float $deadline, ?array $proof = null): ?string
 	{
 		try {
 			$imap = DEEC_Mail_Imap::open($endpoint['imaphost'], (int)$endpoint['imapport'], $endpoint['imapsecurity'], ['deadline' => $deadline]);
 			$imap->login($endpoint['imapuser'], $password);
-			$imap->examine();
+			$state = $imap->examine();
+			if ($proof) {
+				if ($state['uidvalidity'] !== $proof['uidvalidity']) return 'account_changed';
+				$present = $imap->metadata(array_map('intval', array_column($proof['messages'], 'uid')));
+				$matched = 0;
+				foreach ($proof['messages'] as $message) {
+					$meta = $present[(int)$message['uid']] ?? null;
+					if (!$meta) continue;
+					if ($meta['size'] !== (int)$message['rawsize'] || !hash_equals($message['rawsha256'], hash('sha256', $imap->body((int)$message['uid'])))) return 'account_changed';
+					$matched++;
+				}
+				if (!$matched) return 'account_changed';
+			}
 			$imap->logout();
 			return null;
 		} catch (DEEC_Mail_ImapException $exception) { return $exception->category(); }
