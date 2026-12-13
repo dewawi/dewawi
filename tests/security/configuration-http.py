@@ -511,6 +511,9 @@ php_admin_value session.save_path "{temp}"
                         assert fetch(endpoint + "dialog.php", headers=scoped_headers)[0] == 200, f"Valid shared/read context denied: {mode}"
                         assert fetch(endpoint + "force_download.php", "POST", "path=contacts/7/0/7/1/0/10/&name=fixture.pdf", scoped_headers) == (200, pdf)
                     assert fetch(endpoint + "execute.php?action=delete_file", "POST", "path=contacts/7/0/7/1/0/10/fixture.pdf", dict(headers, **{"X-Manager-Fixture": "readonly"}))[0] == 403, "Read-only manager allowed writes"
+                    # Deletions from the manager send an empty name; it must not bypass the scope or the write checks.
+                    assert fetch(endpoint + "execute.php?action=delete_file", "POST", "path=contacts/7/0/7/1/0/10/fixture.pdf&name=", dict(headers, **{"X-Manager-Fixture": "readonly"}))[0] == 403, "Empty name bypassed the read-only check"
+                    assert fetch(endpoint + "execute.php?action=delete_file", "POST", "path=contacts/7/0/7/1/0/11/fixture.pdf&name=", headers)[0] == 403, "Empty name bypassed the manager scope"
                     assert fetch(endpoint + "ajax_calls.php?action=save_img", "POST", "path=contacts/7/0/7/1/0/10/", dict(headers, **{"X-Manager-Fixture": "readonly"}))[0] == 403, "Read-only image write accepted"
                     assert fetch(endpoint + 'dialog.php', 'POST', urlencode({'url': 'http://127.0.0.1/file.pdf'}), dict(headers, **{'X-Manager-Fixture': 'readonly'}))[0] == 403, 'Read-only dialog initiated a URL upload'
             # The real initial iframe GET prepares only an authorized article root.

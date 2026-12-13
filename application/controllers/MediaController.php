@@ -87,6 +87,8 @@ class MediaController extends DEEC_Controller_Action
 		if (isset($_GET['file']) && (!is_string($_GET['file']) || !$this->isManagerPath($base, $folder, $_GET['file']))) return $this->rejectManager(403);
 		foreach (['name', 'names'] as $field) {
 			foreach ((array)($_POST[$field] ?? []) as $name) {
+				// The managers send an empty name with deletions, which address their target by path alone.
+				if ($name === '') continue;
 				if (!is_string($name) || !DEEC_Directory::validUploadName(rawurldecode($name))) return $this->rejectManager(403);
 				if (is_string($_POST['path'] ?? null) && !$this->isManagerPath($base, $folder, rtrim($_POST['path'], '/') . '/' . $name, $writes ? 'edit' : 'view')) return $this->rejectManager(403);
 			}

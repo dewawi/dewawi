@@ -144,6 +144,8 @@ Entwicklungsstand.
   GET-Aufrufe abgewiesen (HTTP 405); sie sind jetzt als lesende Routen freigegeben.
 - Kampagnen: Das automatische Speichern meldet Erfolg und Eingabefehler wieder direkt am
   Feld statt „Status unbekannt“.
+- Datei- und Medienmanager: Löschen über das Papierkorbsymbol und die Mehrfachauswahl wurde
+  seit 1.1.8 mit HTTP 403 abgewiesen, weil die Manager dabei einen leeren Namen senden.
 
 ### SQL/Schema
 
