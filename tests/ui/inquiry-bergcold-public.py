@@ -121,7 +121,9 @@ with (work / 'public-http.log').open('w') as log:
         choices = Inputs(page).choices
         check(len(choices) == 3 and fixture.get('other_sku', 'ARN-DEMO-8') not in page and all(capacity in page for capacity in fixture.get('capacities', ['31,00', '21,00'])), 'Published adequate top-three candidates')
         if 'envelopes' not in sys.argv[3:] and 'attributes' not in sys.argv[3:]:
-            check(page.count('class="inquiry-catalog-image"') == 3 and page.count('target="_blank" rel="noopener"') == 3 and ('Grundpreis' in page or 'Preis auf Anfrage' in page), 'Published product images, links or price information missing')
+            check(page.count('class="inquiry-catalog-image"') == 3 and page.count('target="_blank" rel="noopener"') == 3 and 'Preis auf Anfrage' in page, 'Published product images, links or price information missing')
+            # Maintained special price: highlighted offer price, struck-through list price, actual saving and net note.
+            check(all(text in page for text in ['Angebotspreis', '1.080,11 EUR', 'Listenpreis <del>1.200,1', '10 % Preisvorteil', 'zzgl. gesetzlicher Umsatzsteuer']), 'Public special price display missing')
         for secret in ['payload_sha256', 'approval_sha256', 'coefficients_C0_to_C9', 'BERG-SELECT-COMP', 'PUB-ATTR-COMP', 'PRIVATE MACHINE DESCRIPTION', 'attribute_snapshot', 'Maschinenaufbau', '5 K', '15 K', 'Verdampfung', 'Verflüssigung', 'Nachweise', 'Kältemittelzuordnung', 'Freigabe']:
             check(secret not in page, 'Public response leaked ' + secret)
         values = dict(tokens, step='contact', email='public-http-main@example.test', privacy='1', sku='FORGED', bergcold_choice=choices[0]['data-itemid'])

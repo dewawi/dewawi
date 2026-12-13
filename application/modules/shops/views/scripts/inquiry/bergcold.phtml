@@ -1,7 +1,10 @@
 <?php
 $selection = $this->selection;
 $label = fn($key): string => $this->escape($this->translate('SHOPS_BERGCOLD_'.$key));
-$number = static fn($value, int $decimals = 2): string => number_format((float)$value, $decimals, ',', '.');
+$locale = Zend_Registry::isRegistered('Zend_Locale') ? (string)Zend_Registry::get('Zend_Locale') : 'de_DE';
+$number = static fn($value, int $decimals = 2): string => str_starts_with($locale, 'de') ? number_format((float)$value, $decimals, ',', '.') : number_format((float)$value, $decimals, '.', ',');
+$money = fn($value, string $currency): string => $this->escape($number($value).' '.$currency);
+$prices = array_filter($selection['candidates'], static fn($candidate) => ($candidate['base_price'] ?? null) !== null);
 // Only customer-relevant warnings are public; evidence, release and data-quality findings stay internal.
 $public = ['under_capacity'];
 ?>
@@ -30,8 +33,21 @@ $public = ['under_capacity'];
 				<dt><?= $label('COMPRESSORS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?></dd>
 				<?php if(array_key_exists('circuit_count', $candidate) && $candidate['circuit_count'] !== null): ?><dt><?= $label('CIRCUITS'); ?></dt><dd><?= (int)$candidate['circuit_count']; ?></dd><?php endif; ?>
 				<?php if($candidate['stage_key'] !== 'full'): ?><dt><?= $label('STAGE'); ?></dt><dd><?= $label('STAGE_OTHER'); ?></dd><?php endif; ?>
-				<?php if(array_key_exists('base_price', $candidate)): ?><dt><?= $label('PRICE'); ?></dt><dd><?= $candidate['base_price'] === null ? $label('PRICE_ON_REQUEST') : $this->escape($number($candidate['base_price']).' '.$candidate['currency']); ?></dd><?php endif; ?>
 			</dl>
+			<?php if(array_key_exists('base_price', $candidate)): ?>
+			<?php // Valid special price: highlighted with the struck-through list price and the actual saving; otherwise the list price. ?>
+			<p class="inquiry-bergcold-price">
+				<?php if($candidate['base_price'] === null): ?><span class="inquiry-bergcold-price-label"><?= $label('PRICE'); ?></span> <strong><?= $label('PRICE_ON_REQUEST'); ?></strong>
+				<?php else: ?>
+				<span class="inquiry-bergcold-price-label"><?= $label(($candidate['offer_price'] ?? null) !== null ? 'OFFER_PRICE' : 'PRICE'); ?></span>
+				<strong class="inquiry-bergcold-price-amount"><?= $money($candidate['offer_price'] ?? $candidate['base_price'], $candidate['currency']); ?></strong> <span class="inquiry-bergcold-price-net"><?= $label('NET'); ?></span>
+				<?php if(($candidate['offer_price'] ?? null) !== null): ?>
+				<span class="inquiry-bergcold-price-list"><?= $label('LIST_PRICE'); ?> <del><?= $money($candidate['base_price'], $candidate['currency']); ?></del></span>
+				<?php if(($candidate['discount_percent'] ?? null) !== null): ?><span class="inquiry-bergcold-saving"><?= $this->escape($this->translate('SHOPS_BERGCOLD_SAVING', [$number($candidate['discount_percent'], str_contains($candidate['discount_percent'], '.') ? 1 : 0)])); ?></span><?php endif; ?>
+				<?php endif; ?>
+				<?php endif; ?>
+			</p>
+			<?php endif; ?>
 			<?php $warnings = array_intersect($candidate['warnings'], $public); if($warnings): ?>
 			<ul class="inquiry-bergcold-warnings"><?php foreach($warnings as $warning): ?><li><?= $label('WARNING_'.strtoupper($warning)); ?></li><?php endforeach; ?></ul>
 			<?php endif; ?>
@@ -39,6 +55,7 @@ $public = ['under_capacity'];
 		</article>
 	<?php endforeach; ?>
 	</div>
+	<?php if($prices): ?><p class="inquiry-bergcold-price-note"><?= $label('PRICE_NOTE'); ?></p><?php endif; ?>
 	<p class="inquiry-catalog-choice" aria-live="polite"></p>
 	<button type="button" class="btn btn-outline-secondary clear-catalog-suggestion" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="" data-sku="" data-title=""><?= $label('MANUAL'); ?></button>
 </section>

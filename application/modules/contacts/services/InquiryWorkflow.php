@@ -233,6 +233,18 @@ class Contacts_Service_InquiryWorkflow
 				if ($quantity <= 0) $quantity = 1;
 				// Same base price and currency as a regular item position; a missing price is flagged and blocks finalization.
 				$price = (float)($item['price'] ?? 0);
+				$currency = (string)($item['currency'] ?: $quoteData['currency']);
+				// A public selection documents the net price the customer was shown (special price if valid). It is the starting point
+				// without further price rules; a later change of the article prices is noted for review, never applied silently.
+				$documented = $machine['evidence']['commercial']['public_price'] ?? null;
+				if ($machine && is_array($documented) && is_numeric($documented['price'] ?? null) && (float)$documented['price'] > 0) {
+					$price = (float)$documented['price'];
+					$currency = (string)$documented['currency'];
+					$formatter = new Shops_Service_InquirySummary($this->locale());
+					$notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_PUBLIC_PRICE', [$formatter->price($documented)]);
+					$current = Shops_Service_InquirySelection::publicPrice($item, $this->currencyActive((string)$item['currency']));
+					if ($current !== array_intersect_key($documented, $current ?? $documented)) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED', [$formatter->price($current)]); $warnings[] = 'price_changed'; }
+				}
 				if ($price <= 0) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_PRICE_MISSING', [(string)$item['sku']]); $warnings[] = 'price_missing'; }
 				$taxrate = (float)$adapter->fetchOne($adapter->select()
 					->from('taxrate', ['rate'])
@@ -258,7 +270,7 @@ class Contacts_Service_InquiryWorkflow
 					'taxrate' => $taxrate,
 					'quantity' => $quantity,
 					'total' => $price * $quantity,
-					'currency' => (string)($item['currency'] ?: $quoteData['currency']),
+					'currency' => $currency,
 					'uom' => $uom,
 				]);
 				Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId, 'sales', 'quote');
@@ -302,8 +314,7 @@ class Contacts_Service_InquiryWorkflow
 		if (!is_array($data['_selection'] ?? null)) return null;
 		$fields = $inquiry['form_fields'] ?? (new Contacts_Model_DbTable_Inquiry())->getDetail((int)$inquiry['id'])['form_fields'] ?? '';
 		$config = json_decode((string)$fields, true);
-		$translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
-		return (new Shops_Service_InquirySummary($translator instanceof DEEC_Translate ? $translator->getLocale() : 'de_DE'))->build(is_array($config) ? $config : [], $data, $inquiry, true);
+		return (new Shops_Service_InquirySummary($this->locale()))->build(is_array($config) ? $config : [], $data, $inquiry, true);
 	}
 
 	private function technicalDescription(array $summary, array $machine): string
@@ -311,9 +322,22 @@ class Contacts_Service_InquiryWorkflow
 		$lines = [];
 		foreach ($summary['sections'] as $section) {
 			if (!in_array($section['key'], ['requirements', 'selected'], true)) continue;
-			foreach ($section['rows'] as $row) if (!in_array($row['value'], [$machine['sku'], $machine['title']], true)) $lines[] = htmlspecialchars($row['label'].': '.$row['value'], ENT_QUOTES, 'UTF-8');
+			foreach ($section['rows'] as $row) if (($row['key'] ?? '') !== 'price' && !in_array($row['value'], [$machine['sku'], $machine['title']], true)) $lines[] = htmlspecialchars($row['label'].': '.$row['value'], ENT_QUOTES, 'UTF-8');
 		}
 		return '<p><strong>'.htmlspecialchars($this->translate('MESSAGES_INQUIRY_QUOTE_TECHNICAL'), ENT_QUOTES, 'UTF-8').'</strong><br>'.implode('<br>', $lines).'</p>';
+	}
+
+	private function locale(): string
+	{
+		$translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+		return $translator instanceof DEEC_Translate ? $translator->getLocale() : 'de_DE';
+	}
+
+	private function currencyActive(string $code): bool
+	{
+		if ($code === '' || $this->itemClientId <= 0) return false;
+		$adapter = Zend_Db_Table::getDefaultAdapter();
+		return (bool)$adapter->fetchOne($adapter->select()->from('currency', ['id'])->where('clientid = ?', $this->itemClientId)->where('code = ?', $code)->where('deleted = ?', 0)->limit(1));
 	}
 
 	private function translate(string $key, array $args = []): string

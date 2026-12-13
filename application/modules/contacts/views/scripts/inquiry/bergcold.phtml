@@ -2,6 +2,8 @@
 $view = $this->bergcold;
 $number = static fn($value): string => number_format((float)$value, 3, ',', '.');
 $label = fn($key): string => $this->escape($this->translate('CONTACT_BERGCOLD_'.$key));
+// Public selections document the net price shown to the customer (list or valid special price).
+$prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->getLocale() : 'de_DE', [$this, 'translate']);
 ?>
 <section id="inquiry-bergcold">
 	<h2><?= $label('TITLE'); ?></h2>
@@ -27,7 +29,7 @@ $label = fn($key): string => $this->escape($this->translate('CONTACT_BERGCOLD_'.
 				<dt><?= $label('COUNTS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?> / <?= $candidate['circuit_count'] === null ? $label('UNPROVEN') : (int)$candidate['circuit_count']; ?></dd>
 				<dt><?= $label('POWER_COP'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW / <?= $number($candidate['compressor_cop']); ?></dd>
 				<dt>Te / Tc</dt><dd><?= $this->escape($candidate['point']->Te_degC ?? $candidate['point']['Te_degC']); ?> °C / <?= $this->escape($candidate['point']->Tc_degC ?? $candidate['point']['Tc_degC']); ?> °C</dd>
-				<dt><?= $label('PRICE'); ?><?= $view['saved'] ? ' ('.$label('HISTORICAL').')' : ''; ?></dt><dd><?= $candidate['commercial']['base_price'] === null ? $label('PRICE_MISSING') : $this->escape($candidate['commercial']['base_price'].' '.$candidate['commercial']['currency']).' – '.$label('COMMERCIAL_REVIEW'); ?></dd>
+				<dt><?= $label('PRICE'); ?><?= $view['saved'] ? ' ('.$label('HISTORICAL').')' : ''; ?></dt><dd><?php if(array_key_exists('public_price', $candidate['commercial'])): ?><?= $this->escape($prices->price($candidate['commercial']['public_price'])).' – '.$label('COMMERCIAL_REVIEW'); ?><?php else: ?><?= $candidate['commercial']['base_price'] === null ? $label('PRICE_MISSING') : $this->escape($candidate['commercial']['base_price'].' '.$candidate['commercial']['currency']).' – '.$label('COMMERCIAL_REVIEW'); ?><?php endif; ?></dd>
 			</dl>
 			<?php foreach($candidate['compressors'] as $compressor): if(!isset($compressor['curve']['refrigerant_assignment'])) continue; ?>
 				<p><?= $label('REFRIGERANT_ASSIGNMENT'); ?></p>

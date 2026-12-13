@@ -107,7 +107,17 @@ class Shops_Service_InquirySummary
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COP'), 'value' => $this->number($e['compressor_cop'], 2)];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COMPRESSORS'), 'value' => (string)(int)$e['compressor_count']];
 		if(isset($e['circuit_count'])) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_CIRCUITS'), 'value' => (string)(int)$e['circuit_count']];
+		// Only a price the visitor was shown is documented; it is the net price of the article without equipment or shipping.
+		if(is_array($e['commercial'] ?? null) && array_key_exists('public_price', $e['commercial'])) $rows[] = ['key' => 'price', 'label' => $this->t('INQUIRY_SUMMARY_PRICE'), 'value' => $this->price($e['commercial']['public_price'])];
 		return $rows;
+	}
+
+	public function price(?array $price): string
+	{
+		if(!is_array($price) || !is_numeric($price['price'] ?? null)) return $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST');
+		$money = fn($value): string => $this->number($value, 2).' '.(string)($price['currency'] ?? '');
+		if(!is_numeric($price['special_price'] ?? null)) return $money($price['price']);
+		return $this->t(is_numeric($price['discount_percent'] ?? null) ? 'INQUIRY_SUMMARY_PRICE_SPECIAL' : 'INQUIRY_SUMMARY_PRICE_SPECIAL_PLAIN', [$money($price['price']), $money($price['list_price']), $this->number($price['discount_percent'] ?? 0)]);
 	}
 
 	private function technicalRows(array $machine): array

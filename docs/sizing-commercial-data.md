@@ -9,12 +9,31 @@ Dieses Dokument beschreibt, wie Preise und Ausstattungsoptionen der ausgelegten 
 | Struktur | Verwendung im Angebot |
 | --- | --- |
 | `item.price` mit `item.currency` | Grundpreis. Eine Artikelposition übernimmt ihn beim regulären Hinzufügen (`DEEC_Controller_PositionAction`) und beim Angebotsentwurf aus einer Auslegung unverändert. Die Positionswährung ist die Artikelwährung, ersatzweise die Dokumentwährung. |
-| `item.specialprice` | Shop-Sonderpreis. Er wird in Angeboten nicht übernommen. |
+| `item.specialprice` | Shop-Sonderpreis. In regulären Angeboten wird er nicht übernommen; ein Angebotsentwurf aus einer öffentlichen Auslegung übernimmt den dort angezeigten Preis (siehe unten). |
 | `item.taxid` → `taxrate` | Steuersatz der Position; die Steuerbeträge berechnet der vorhandene `Calculate`-Helper. |
 | Preisregeln (`DEEC_PriceRule`, `pricerule`, Positions-Preisregeln, `pricerulemaster`) | Kunden-, Kategorie-, Hersteller- und Artikeltyp-Rabatte werden wie bei jedem anderen Angebot an der Position angewendet. Es gibt keine separate Preisberechnung für Auslegungen. |
 | `itemopt.price` | Optionspreis, siehe [Ausstattungsoptionen](#ausstattungsoptionen). |
 
-Die öffentliche Auslegung zeigt einen Grundpreis nur, wenn `item.price` positiv ist und eine aktive Währung desselben Artikeleigentümers besitzt. Andernfalls erscheint „Preis auf Anfrage“.
+### Öffentliche Preise der Produktauslegung
+
+Die Preisanzeige wird in der Auslegungskonfiguration über das Ausgabefeld „Preis“ ein- oder ausgeschaltet. Bei eingeschalteter Anzeige gilt für jede empfohlene Maschine (`Shops_Service_InquirySelection::publicPrice`, herstellerneutral):
+
+| Artikeldaten | Anzeige |
+| --- | --- |
+| `price` positiv, aktive Währung des Artikeleigentümers, `specialprice` positiv und kleiner als `price` | hervorgehobener Angebotspreis (Sonderpreis), kleiner durchgestrichener Listenpreis, Preisvorteil in Prozent |
+| `price` positiv, Währung aktiv, kein gültiger Sonderpreis (leer, 0, negativ, gleich oder höher als `price`) | Listenpreis |
+| `price` leer, 0 oder negativ, Währung leer, ungültig oder nicht beim Artikeleigentümer aktiv | „Preis auf Anfrage“ |
+
+- Der Preisvorteil ergibt sich ausschließlich aus den gepflegten Preisen: `(price − specialprice) / price`, auf 0,1 % **abgerundet**, damit er nie höher ausgewiesen wird als tatsächlich. Ein fester Rabattsatz ist nirgends hinterlegt. Bei der Excel-Pflege mit `specialprice = 90 % von price` ergibt sich so z. B. 10 %.
+- Alle Preise sind unverbindliche Nettopreise; unter den Ergebnissen steht der Hinweis auf Umsatzsteuer, zusätzliche Ausstattung und gegebenenfalls Versand. Einstandspreise (`cost`), Margen, Preisregeln und Kundenkonditionen werden öffentlich nie verwendet oder angezeigt.
+- Listenpreis, Sonderpreis, Vorteil und Währung gehören zur Modellwahl. Ändert sich einer dieser Werte nach der Auswahl, lehnt die serverseitige Prüfung die alte Wahl ab und zeigt die aktuellen Empfehlungen; alle übrigen Formularangaben bleiben erhalten.
+- Der gespeicherte Auslegungsnachweis enthält unter `commercial.public_price` genau den angezeigten Preis (`list_price`, `special_price`, `price`, `currency`, `discount_percent`; `null` für „Preis auf Anfrage“). Fehlt der Schlüssel, war die Preisanzeige ausgeschaltet. Anfrageübersicht, Eingangsbestätigung und interne Benachrichtigung zeigen nur einen so dokumentierten Preis („Angezeigter Preis (netto)“).
+
+### Angebotsentwurf aus einer öffentlichen Auslegung
+
+- Ist ein Preis dokumentiert, wird er als Positionspreis übernommen (bei gültigem Sonderpreis also der Sonderpreis) und in den internen Notizen festgehalten. Es werden keine weiteren Preisregeln oder Rabatte angelegt; der Sonderpreis wird so nicht unbeabsichtigt mit anderen Rabatten kombiniert. Mitarbeiter können die Position wie jede andere bearbeiten.
+- Weicht der aktuelle öffentliche Preis des Artikels vom dokumentierten ab, steht der aktuelle Preis zusätzlich in den Notizen und der Entwurf meldet „Preis prüfen“ (`price_changed`). Der dokumentierte Preis bleibt Ausgangspunkt; nichts wird still umgerechnet.
+- Ohne dokumentierten Preis (Anzeige ausgeschaltet, „Preis auf Anfrage“ oder ältere Anfragen) gilt unverändert der Grundpreis des Artikels wie bei jeder Artikelposition. Interne Auslegungen und reguläre Angebote sind nicht betroffen; bestehende Anfragen und Angebote werden nicht verändert.
 
 ### Fehlender Preis gegenüber einer bewusst kostenlosen Position
 

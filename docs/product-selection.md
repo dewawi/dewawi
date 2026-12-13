@@ -157,7 +157,7 @@ maintenance never rewrites them. The evidence hash describes the rows used; it d
 later calculations.
 
 A public model choice (database and file publications) identifies the recommended machine with the values shown to the
-visitor (capacity, power, COP, deviation, compressor/circuit count, price/currency) for the same
+visitor (capacity, power, COP, deviation, compressor/circuit count, list/special price, saving and currency; see `docs/sizing-commercial-data.md`) for the same
 inputs and publication key. Row IDs, evidence hashes, descriptions and configuration revisions
 are not part of it. On submission the machine is recalculated under locks; a changed price or
 result, or an unavailable machine, returns the selection step with the current recommendations,
@@ -222,6 +222,8 @@ contracts/rollback/isolation; full envelope/publication integration; file/databa
 comparison of all 45 machines / 129 compressor instances / 26 models at the six documented temperature pairs;
 current-data behaviour (`selection-current-data-db.php`: prices, identical attribute re-import, relevant and
 unrelated attributes, curve activation, missing/withdrawn curves, blocked/unselected machines, history);
+public prices (`selection-public-price-db.php`: list/special/invalid prices and currencies, price-bound choices,
+documented evidence and summaries, quote draft basis, later price changes, disabled display);
 concurrent visitors with a concurrent attribute import; v1/v2/v3 takeover and legacy restrictions; historical replay;
 and full ERP HTTP/Chromium administration at 390/1280 px with 45 articles across pages and
 three categories. Migration regressions compare fresh and upgraded schemas and preserve

@@ -558,6 +558,23 @@ class Shops_Service_InquirySelection
 		return $options;
 	}
 
+	// Public net price of an article from its maintained prices. A special price counts only when it is positive and below the
+	// valid list price; the advantage follows from both prices, rounded down to 0.1 %. Null means "price on request" (no positive
+	// list price or no active currency). Amounts are canonical four-decimal strings as stored for articles.
+	public static function publicPrice(array $item, bool $currencyActive): ?array
+	{
+		$units = static fn($value): ?int => is_numeric($value) && is_finite((float)$value) && abs((float)$value) < 1e8 ? (int)round((float)$value * 10000) : null;
+		$list = $units($item['price'] ?? null);
+		$currency = (string)($item['currency'] ?? '');
+		if($list === null || $list <= 0 || !$currencyActive || !preg_match('/^[A-Z]{3}$/D', $currency)) return null;
+		$special = $units($item['specialprice'] ?? null);
+		if($special !== null && ($special <= 0 || $special >= $list)) $special = null;
+		$tenths = $special === null ? 0 : intdiv(($list - $special) * 1000, $list);
+		$amount = static fn(int $value): string => sprintf('%d.%04d', intdiv($value, 10000), $value % 10000);
+		return ['list_price' => $amount($list), 'special_price' => $special === null ? null : $amount($special), 'price' => $amount($special ?? $list), 'currency' => $currency,
+			'discount_percent' => $tenths > 0 ? intdiv($tenths, 10).($tenths % 10 ? '.'.($tenths % 10) : '') : null];
+	}
+
 	public static function decimal($value): ?float
 	{
 		if(is_int($value) || is_float($value)) return is_finite((float)$value) ? (float)$value : null;

@@ -140,6 +140,10 @@
 	foreach(range(1, 30) as $n) $rate->consume(100, $siteA, 'bergcold_calc', $_SERVER['REMOTE_ADDR'], 30, 60);
 	try { $adapter->compare($settings, $input); throw new RuntimeException('Rate limit missing'); } catch(DomainException $e) { $check($e->getCode() === 429, 'Calculation rate limit not enforced'); }
 	unset($_SERVER['REMOTE_ADDR']); technicalContext();
+	// The browser check shows a maintained special price; the saving follows from both prices only.
+	$db->update('item', ['specialprice' => '1080.1125'], ['clientid = ?' => 100, 'sku = ?' => 'TGS-DEMO-4', 'deleted = ?' => 0]);
+	$_SERVER['REMOTE_ADDR'] = '192.0.2.98'; $scope($siteA); $offer = $adapter->compare($settings, $input)['candidates'][1]; unset($_SERVER['REMOTE_ADDR']); technicalContext();
+	$check([$offer['base_price'], $offer['offer_price'], $offer['discount_percent'], $offer['currency']] === ['1200.1250', '1080.1125', '10', 'EUR'], 'Public special price not shown');
 	file_put_contents($work.'/bergcold-public.json', json_encode(['siteA' => $siteA, 'siteB' => $siteB, 'formid' => $formId, 'formB' => $formB, 'publication_dir' => $publicDir, 'catalog_dir' => $catalogDir, 'paths' => $paths]));
 	echo "PASS: $count public BERGCOLD publication/access/output/persistence checks\n";
 })();

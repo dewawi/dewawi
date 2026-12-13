@@ -1222,6 +1222,40 @@ form .hidden {
   text-align: right;
 }
 
+.inquiry-bergcold-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .5rem;
+  margin: .75rem 0;
+}
+
+.inquiry-bergcold-price-label {
+  width: 100%;
+  color: #5b6770;
+  font-size: .875rem;
+}
+
+.inquiry-bergcold-price-amount {
+  font-size: 1.25rem;
+}
+
+.inquiry-bergcold-price-net,
+.inquiry-bergcold-price-list,
+.inquiry-bergcold-price-note {
+  color: #5b6770;
+  font-size: .875rem;
+}
+
+.inquiry-bergcold-saving {
+  padding: .125rem .5rem;
+  color: #ffffff;
+  background-color: #1e7b34;
+  border-radius: 4px;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
 .inquiry-bergcold .inquiry-catalog-choice {
   margin: 1rem 0;
   font-weight: 600;

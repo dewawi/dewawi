@@ -16,9 +16,10 @@ class Shops_Service_Bergcold
 				try {
 					$item = $publication->machine($assignment); $entry = $publication->entry($assignment);
 					$evaluation = $evaluate($assignment);
-					$fields = $entry->output_fields; $price = null; $currency = null;
-					if(in_array('price', $fields, true) && $item['price'] !== null && (float)$item['price'] > 0 && ($currencies[(string)$item['currency']] ??= (bool)Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT id FROM currency WHERE clientid = ? AND code = ? AND deleted = 0 LIMIT 1'.$publication->lock(), [$publication->owner(), (string)$item['currency']]))) { $price = (string)$item['price']; $currency = (string)$item['currency']; }
-					$commercial = ['status' => 'review_required', 'base_price' => $price, 'currency' => $currency];
+					$fields = $entry->output_fields; $shown = in_array('price', $fields, true); $price = null;
+					// Current list and special price of the article; the shown price is part of the evidence and of the choice.
+					if($shown) { $code = (string)$item['currency']; $price = Shops_Service_InquirySelection::publicPrice($item, $code !== '' && ($currencies[$code] ??= (bool)Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT id FROM currency WHERE clientid = ? AND code = ? AND deleted = 0 LIMIT 1'.$publication->lock(), [$publication->owner(), $code]))); }
+					$commercial = ['status' => 'review_required', 'base_price' => $price['list_price'] ?? null, 'currency' => $price['currency'] ?? null] + ($shown ? ['public_price' => $price] : []);
 					$proof = $core->describe($evaluation, $input, $item, $commercial);
 					if($proof === null || Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) continue;
 					if($snapshot = $publication->attributeEvidence($assignment)) {
@@ -36,7 +37,10 @@ class Shops_Service_Bergcold
 					}
 					if(in_array('circuit_count', $fields, true)) $candidate['circuit_count'] = $proof['circuit_count'];
 					if(in_array('description', $fields, true)) $candidate['description'] = mb_substr(html_entity_decode(strip_tags((string)$item['shopdescriptionshort']), ENT_QUOTES, 'UTF-8'), 0, 512);
-					if(in_array('price', $fields, true)) { $candidate['base_price'] = $price; $candidate['currency'] = $currency; if($price === null) $candidate['warnings'][] = 'price_unavailable'; }
+					if($shown) {
+						$candidate += ['base_price' => $price['list_price'] ?? null, 'offer_price' => $price['special_price'] ?? null, 'discount_percent' => $price['discount_percent'] ?? null, 'currency' => $price['currency'] ?? null];
+						if($price === null) $candidate['warnings'][] = 'price_unavailable';
+					}
 					$candidate['warnings'] = array_values(array_unique($candidate['warnings']));
 					$candidates[] = $candidate; $proofs[$item['sku']][$assignment->stage_key] = $proof;
 				} catch(DomainException $e) { if($e->getCode() !== 404) throw $e; }
@@ -82,7 +86,7 @@ class Shops_Service_Bergcold
 	private static function choice(Shops_Service_BergcoldPublication $publication, array $input, array $candidate): string
 	{
 		$identity = array_intersect_key($publication->identity(), array_flip(['publication_key', 'ownerid', 'siteid']));
-		$values = array_intersect_key($candidate, array_flip(['cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count', 'circuit_count', 'base_price', 'currency']));
+		$values = array_intersect_key($candidate, array_flip(['cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count', 'circuit_count', 'base_price', 'offer_price', 'discount_percent', 'currency']));
 		ksort($values);
 		return Items_Service_BergcoldSelection::digest(['policy' => self::RECOMMENDATION_POLICY, 'publication' => $identity, 'inputs' => $input, 'machine' => $candidate['machine']['sku'], 'stage_key' => $candidate['stage_key'], 'values' => $values]);
 	}
