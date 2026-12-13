@@ -29,3 +29,7 @@ function mailActor(int $id, int $client, int $admin = 0): void {
 	Zend_Registry::set('Client', ['id' => $client, 'parentid' => $client === 2 ? 1 : 0, 'modules' => $client === 2 ? ['contacts' => 1, 'items' => 1, 'sales' => 2] : []]);
 	Zend_Registry::set('Config', ['timezone' => 'Europe/Berlin']);
 }
+// Synthetic names resolve to loopback only; nothing in the tests queries real DNS.
+DEEC_Mail_NetworkPolicy::$resolver = static fn(string $host): array => ['mail.test' => ['127.0.0.1'], 'imap.provider.test' => ['127.0.0.1'], 'attacker.test' => ['127.0.0.1'], 'localhost' => ['127.0.0.1'],
+	'mixed.test' => ['127.0.0.1', '10.0.0.5'], 'metadata.test' => ['169.254.169.254']][$host] ?? [];
+DEEC_Mail_NetworkPolicy::$srvResolver = static fn(string $name): array => $name === '_imaps._tcp.provider.test' ? [['target' => 'imap.provider.test', 'port' => 993, 'pri' => 10]] : [];

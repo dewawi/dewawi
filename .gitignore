@@ -3,6 +3,9 @@
 /configs/update-storage.ready.json
 /configs/magento.ini
 /configs/albis.env
+/configs/mail.ini
+/configs/mail-credentials.key
+/configs/mail-credentials.key.*
 /cache/*
 !/cache/.gitkeep
 /files/*/*

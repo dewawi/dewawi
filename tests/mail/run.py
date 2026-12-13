@@ -1,20 +1,29 @@
-"""Run E1A inbox checks with a disposable MariaDB, a loopback PHP fixture and headless Chromium only."""
+"""Run inbox and IMAP checks with a disposable MariaDB, a synthetic loopback IMAP server, a loopback PHP fixture and headless Chromium only."""
 from pathlib import Path
+import hashlib
+import json
 import os
+import secrets
 import shutil
 import socket
 import subprocess
 import tempfile
+import sys
 import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from imap_server import make_pki  # noqa: E402
 
 root = Path(__file__).resolve().parents[2]
 work = Path(tempfile.mkdtemp(prefix='dewawi-mail-'))
-server = web = None
+server = web = imap = None
 try:
     # The CLI runs from a mirror so its private storage is created below the disposable directory.
     for name in ['library', 'application', 'languages']:
         (work/name).symlink_to(root/name, target_is_directory=True)
     (work/'files').mkdir()
+    (work/'configs').mkdir()
     (work/'tools').mkdir()
     shutil.copy(root/'tools/mail-import.php', work/'tools/mail-import.php')
     subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -30,12 +39,36 @@ try:
     subprocess.run(client + ['-e', 'CREATE DATABASE mail_test'], check=True)
     # Fresh installation schema, exactly as the installer imports it.
     subprocess.run(client + ['mail_test'], stdin=(root/'install/config/structure.sql').open('rb'), check=True)
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        port = sock.getsockname()[1]
+    def free_port():
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            return sock.getsockname()[1]
+    port = free_port()
+    # Synthetic IMAP endpoints; the operator file allows loopback and these ports only for this fixture.
+    make_pki(work/'pki')
+    listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
+    ports = {name: free_port() for name in [*listeners, 'closed']}
+    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared']}
+    marker = 'SMTP-MARKER-' + secrets.token_hex(12)
+    sha = lambda value: hashlib.sha256(value.encode()).hexdigest()
+    (work/'imap.json').write_text(json.dumps({'control': free_port(), 'pki': str(work/'pki'), 'ready': str(work/'imap.ready'), 'marker_sha256': sha(marker),
+        'listeners': {name: {'port': ports[name], 'mode': mode, 'cert': cert, 'audit': name != 'thunderbird'} for name, (mode, cert) in listeners.items()},
+        'accounts': {a['user']: {'password_sha256': sha(a['password']), 'mailbox': name} for name, a in accounts.items()} | {f'smtp-{name}@mail.test': {'password_sha256': sha(marker), 'mailbox': name} for name in accounts}}))
+    control = json.loads((work/'imap.json').read_text())['control']
+    (work/'imap-fixture.json').write_text(json.dumps({'ports': ports, 'control': control, 'accounts': accounts, 'marker': marker}))
+    (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'ports[] = {p}\n' for p in ports.values())
+        + f'[tls]\ncafile = {work}/pki/ca.pem\n[trust]\nmap[] = "smtp.provider.test = imap.provider.test:{ports["main"]}:tls"\n')
+    imap = subprocess.Popen([sys.executable, '-I', str(root/'tests/mail/imap_server.py'), str(work/'imap.json')])
+    for _ in range(100):
+        if (work/'imap.ready').exists() or imap.poll() is not None:
+            break
+        time.sleep(.05)
+    if not (work/'imap.ready').exists():
+        raise RuntimeError('Synthetic IMAP server did not start')
     address = f'http://127.0.0.1:{port}'
     env = dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address)
     subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
+    subprocess.run(['php', str(root/'tests/mail/imap.php')], check=True, env=env)
     with (work/'http.log').open('w') as log:
         web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
         time.sleep(.4)
@@ -44,7 +77,7 @@ try:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)
 finally:
-    for service in [web, server]:
+    for service in [web, imap, server]:
         if service:
             service.terminate()
             service.wait(timeout=20)

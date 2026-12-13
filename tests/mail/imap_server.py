@@ -1,0 +1,338 @@
+"""Synthetic IMAP4rev1 server for DEWAWI mail tests (loopback only, standard library only).
+
+The command log never contains credentials, literals or message content. Received passwords are only
+compared with the SHA-256 of a marker password; write commands and \\Seen changes from audited listeners
+are recorded as violations. A JSON-line control port adds messages, changes UIDVALIDITY, expunges and
+configures fault injection.
+"""
+import asyncio
+import hashlib
+import json
+import re
+import ssl
+import subprocess
+import sys
+from pathlib import Path
+
+WRITE_COMMANDS = {'SELECT', 'STORE', 'EXPUNGE', 'CLOSE', 'COPY', 'MOVE', 'APPEND', 'CREATE', 'DELETE', 'RENAME', 'SUBSCRIBE', 'UNSUBSCRIBE'}
+
+
+def make_pki(directory):
+    """CA plus server certificates (valid for *.test names, localhost and 127.0.0.1; wrong name; expired)."""
+    d = Path(directory)
+    d.mkdir(parents=True, exist_ok=True)
+    run = lambda *args: subprocess.run(['openssl', *args], cwd=d, check=True, capture_output=True)
+    run('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'ca.key', '-out', 'ca.pem', '-days', '2', '-subj', '/CN=DEWAWI Test CA')
+    (d/'index.txt').write_text('')
+    (d/'serial').write_text('1000\n')
+    for name, sans in [('valid', 'DNS:mail.test,DNS:imap.provider.test,DNS:attacker.test,DNS:localhost,IP:127.0.0.1'), ('wrongname', 'DNS:other.test'), ('expired', 'DNS:mail.test,DNS:localhost,IP:127.0.0.1')]:
+        (d/f'{name}.cnf').write_text(f"[ca]\ndefault_ca=test\n[test]\ndir=.\ndatabase=index.txt\nserial=serial\nnew_certs_dir=.\ncertificate=ca.pem\nprivate_key=ca.key\ndefault_md=sha256\npolicy=any\ncopy_extensions=none\nunique_subject=no\nx509_extensions=ext\n[any]\ncommonName=supplied\n[ext]\nsubjectAltName={sans}\nbasicConstraints=CA:FALSE\n")
+        run('req', '-newkey', 'rsa:2048', '-nodes', '-keyout', f'{name}.key', '-out', f'{name}.csr', '-subj', f'/CN={name}')
+        dates = ['-startdate', '20200101000000Z', '-enddate', '20200102000000Z'] if name == 'expired' else ['-days', '2']
+        run('ca', '-batch', '-config', f'{name}.cnf', '-in', f'{name}.csr', '-out', f'{name}.pem', *dates)
+    return d
+
+
+class Server:
+    def __init__(self, config):
+        self.config = config
+        self.log, self.violations = [], []
+        self.marker = {name: 0 for name in config['listeners']}
+        self.logins = {name: 0 for name in config['listeners']}
+        self.flags = {name: dict(listener.get('flags', {})) for name, listener in config['listeners'].items()}
+        self.mailboxes = {}
+
+    def mailbox(self, name):
+        return self.mailboxes.setdefault(name, {'uidvalidity': 1, 'uidnext': 1, 'messages': []})
+
+    def record(self, listener, entry):
+        self.log.append({'listener': listener, 'command': entry})
+
+    async def control(self, reader, writer):
+        while line := await reader.readline():
+            request = json.loads(line)
+            op, result = request['op'], {'ok': True}
+            if op == 'add':
+                box = self.mailbox(request['mailbox'])
+                data = Path(request['path']).read_bytes() if 'path' in request else request['data'].encode()
+                message = {'uid': box['uidnext'], 'flags': set(request.get('flags', [])), 'date': request.get('internaldate', '01-Dec-2026 10:00:00 +0000'), 'data': data}
+                box['uidnext'] += 1
+                box['messages'].append(message)
+                result['uid'] = message['uid']
+            elif op == 'uidvalidity':
+                box = self.mailbox(request['mailbox'])
+                box['uidvalidity'] = request['value']
+                for number, message in enumerate(box['messages'], 1):
+                    message['uid'] = number
+                box['uidnext'] = len(box['messages']) + 1
+            elif op == 'expunge':
+                box = self.mailbox(request['mailbox'])
+                box['messages'] = [m for m in box['messages'] if m['uid'] != request['uid']]
+            elif op == 'configure':
+                self.flags[request['listener']] = dict(request.get('flags', {}))
+            elif op == 'state':
+                result.update(log=self.log, violations=self.violations, marker=self.marker, logins=self.logins,
+                              flags={name: {str(m['uid']): sorted(m['flags']) for m in box['messages']} for name, box in self.mailboxes.items()},
+                              uids={name: [m['uid'] for m in box['messages']] for name, box in self.mailboxes.items()})
+            elif op == 'reset':
+                self.log, self.violations = [], []
+                self.marker = {name: 0 for name in self.config['listeners']}
+                self.logins = {name: 0 for name in self.config['listeners']}
+            writer.write((json.dumps(result) + '\n').encode())
+            await writer.drain()
+        writer.close()
+
+    def context(self, cert):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        pki = Path(self.config['pki'])
+        context.load_cert_chain(pki/f'{cert}.pem', pki/f'{cert}.key')
+        return context
+
+    async def session(self, name, reader, writer):
+        listener = self.config['listeners'][name]
+        session = Session(self, name, listener, reader, writer)
+        try:
+            await session.run()
+        except (ConnectionError, asyncio.IncompleteReadError, ssl.SSLError, ValueError):
+            pass
+        finally:
+            writer.close()
+
+
+class Session:
+    def __init__(self, server, name, listener, reader, writer):
+        self.server, self.name, self.listener, self.reader, self.writer = server, name, listener, reader, writer
+        self.tls = listener['mode'] == 'tls'
+        self.user = None
+        self.box = None
+        self.readonly = True
+
+    @property
+    def flags(self):
+        return self.server.flags[self.name]
+
+    async def send(self, data):
+        if self.flags.get('delay'):
+            await asyncio.sleep(self.flags['delay'])
+        self.writer.write(data if isinstance(data, bytes) else (data + '\r\n').encode())
+        await self.writer.drain()
+
+    async def command_line(self):
+        """Reads one command including literals; returns (text with literals replaced, literals)."""
+        line, literals = (await self.reader.readline()), []
+        if not line:
+            raise ConnectionError
+        text = line.decode('latin-1').rstrip('\r\n')
+        while (match := re.search(r'\{(\d+)(\+?)\}$', text)):
+            if not match.group(2):
+                await self.send('+ go ahead')
+            literals.append(await self.reader.readexactly(int(match.group(1))))
+            text = text[:match.start()] + '\0' + str(len(literals) - 1) + '\0' + (await self.reader.readline()).decode('latin-1').rstrip('\r\n')
+        return text, literals
+
+    def capabilities(self):
+        if 'capabilities' in self.flags:
+            return self.flags['capabilities']
+        caps = ['IMAP4rev1', 'AUTH=PLAIN', 'SASL-IR', 'UIDPLUS']
+        if self.listener['mode'] == 'starttls' and not self.tls:
+            caps = ['IMAP4rev1', 'STARTTLS', 'LOGINDISABLED']
+        return caps
+
+    def password(self, user, password):
+        if hashlib.sha256(password).hexdigest() == self.server.config['marker_sha256']:
+            self.server.marker[self.name] += 1
+        account = self.server.config['accounts'].get(user.decode('utf-8', 'replace'))
+        if self.flags.get('auth_fail') or not account or hashlib.sha256(password).hexdigest() != account['password_sha256']:
+            return False
+        self.user = account
+        self.server.logins[self.name] += 1
+        return True
+
+    async def run(self):
+        if self.flags.get('greeting'):
+            return await self.send(self.flags['greeting'])
+        await self.send('* OK DEWAWI synthetic IMAP ready')
+        while True:
+            text, literals = await self.command_line()
+            parts = text.split(' ', 2)
+            if len(parts) < 2:
+                await self.send('* BAD missing tag')
+                continue
+            tag, verb, args = parts[0], parts[1].upper(), parts[2] if len(parts) > 2 else ''
+            if verb == 'UID':
+                sub = args.split(' ', 1)
+                verb, args = 'UID ' + sub[0].upper(), sub[1] if len(sub) > 1 else ''
+            audited = self.listener.get('audit', True)
+            redacted = verb in ('LOGIN', 'AUTHENTICATE')
+            self.server.record(self.name, verb + (' [redacted]' if redacted else (' ' + re.sub(r'\0\d+\0', '[literal]', args) if args else '')))
+            base = verb.replace('UID ', '')
+            if audited and base in WRITE_COMMANDS:
+                self.server.violations.append({'listener': self.name, 'command': verb})
+            handler = getattr(self, 'cmd_' + verb.replace(' ', '_').lower(), None)
+            if handler is None:
+                await self.send(f'{tag} BAD unknown command')
+                continue
+            if await handler(tag, args, literals) == 'close':
+                return
+
+    async def cmd_capability(self, tag, args, literals):
+        if self.flags.get('longline'):
+            await self.send('* CAPABILITY ' + 'X' * 4200000)
+        await self.send('* CAPABILITY ' + ' '.join(self.capabilities()))
+        await self.send(f'{tag} OK CAPABILITY completed')
+
+    async def cmd_noop(self, tag, args, literals):
+        await self.send(f'{tag} OK NOOP completed')
+
+    async def cmd_logout(self, tag, args, literals):
+        await self.send('* BYE logging out')
+        await self.send(f'{tag} OK LOGOUT completed')
+        return 'close'
+
+    async def cmd_starttls(self, tag, args, literals):
+        if self.listener['mode'] != 'starttls' or self.tls:
+            return await self.send(f'{tag} BAD STARTTLS not available')
+        await self.send(f'{tag} OK begin TLS')
+        await self.writer.start_tls(self.server.context(self.listener['cert']))
+        self.tls = True
+
+    async def authenticated(self, tag, ok):
+        if not ok:
+            return await self.send(f'{tag} NO [AUTHENTICATIONFAILED] invalid credentials')
+        await self.send(f'{tag} OK logged in')
+        if self.flags.get('bye_after_login'):
+            await self.send('* BYE server shutting down')
+            return 'close'
+
+    async def cmd_login(self, tag, args, literals):
+        if 'LOGINDISABLED' in self.capabilities():
+            return await self.send(f'{tag} NO LOGIN disabled')
+        values = [literals[int(m[1])] if m[1] else m[0].strip('"').encode() for m in re.findall(r'("(?:[^"\\]|\\.)*"|\0(\d+)\0|[^\s"\0]+)', args)]
+        return await self.authenticated(tag, len(values) == 2 and self.password(values[0], values[1]))
+
+    async def cmd_authenticate(self, tag, args, literals):
+        mechanism, _, initial = args.partition(' ')
+        if mechanism.upper() != 'PLAIN' or 'AUTH=PLAIN' not in self.capabilities():
+            return await self.send(f'{tag} NO mechanism not supported')
+        if not initial:
+            await self.send('+ ')
+            initial = (await self.reader.readline()).decode('latin-1').strip()
+        try:
+            _, user, password = __import__('base64').b64decode(initial, validate=True).split(b'\0', 2)
+        except Exception:
+            return await self.send(f'{tag} BAD invalid response')
+        return await self.authenticated(tag, self.password(user, password))
+
+    async def open(self, tag, args, readonly):
+        if not self.user:
+            return await self.send(f'{tag} NO not authenticated')
+        self.box = self.server.mailbox(self.user['mailbox'])
+        self.readonly = readonly
+        box = self.box
+        await self.send(f"* {len(box['messages'])} EXISTS")
+        await self.send('* 0 RECENT')
+        await self.send(f"* OK [UIDVALIDITY {box['uidvalidity']}] UIDs valid")
+        await self.send(f"* OK [UIDNEXT {box['uidnext']}] next UID")
+        await self.send('* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)')
+        state = 'READ-ONLY' if readonly and not self.flags.get('no_readonly') else 'READ-WRITE'
+        await self.send(f'{tag} OK [{state}] completed')
+
+    async def cmd_examine(self, tag, args, literals):
+        await self.open(tag, args, True)
+
+    async def cmd_select(self, tag, args, literals):
+        await self.open(tag, args, False)
+
+    def matching(self, spec):
+        uids = set()
+        highest = max([m['uid'] for m in self.box['messages']] or [0])
+        for part in spec.split(','):
+            low, _, high = part.partition(':')
+            low = highest if low == '*' else int(low)
+            high = low if not high else (highest if high == '*' else int(high))
+            uids.update(range(min(low, high), max(low, high) + 1))
+        return [(number, m) for number, m in enumerate(self.box['messages'], 1) if m['uid'] in uids]
+
+    async def cmd_uid_search(self, tag, args, literals):
+        if not self.box:
+            return await self.send(f'{tag} NO no mailbox selected')
+        await self.send('* SEARCH' + ''.join(f" {m['uid']}" for m in self.box['messages']))
+        await self.send(f'{tag} OK SEARCH completed')
+
+    async def cmd_uid_fetch(self, tag, args, literals):
+        if not self.box:
+            return await self.send(f'{tag} NO no mailbox selected')
+        spec, _, items = args.partition(' ')
+        items = items.strip('()').upper().split()
+        audited = self.listener.get('audit', True)
+        for number, message in self.matching(spec):
+            if self.flags.get('malformed'):
+                await self.send(f'* {number} FETCH (UID')
+                continue
+            parts = [f"UID {message['uid']}"]
+            body = None
+            for item in items:
+                if item == 'RFC822.SIZE':
+                    parts.append(f"RFC822.SIZE {len(message['data'])}")
+                elif item == 'FLAGS':
+                    parts.append('FLAGS (' + ' '.join(sorted(message['flags'])) + ')')
+                elif item == 'INTERNALDATE':
+                    parts.append(f'INTERNALDATE "{message["date"]}"')
+                elif item in ('BODY.PEEK[]', 'BODY[]', 'RFC822'):
+                    body = message['data']
+                    if item != 'BODY.PEEK[]':
+                        if audited:
+                            self.server.violations.append({'listener': self.name, 'command': 'FETCH ' + item})
+                        if not self.readonly:
+                            message['flags'].add('\\Seen')
+            if body is None:
+                await self.send(f"* {number} FETCH ({' '.join(parts)})")
+                continue
+            size = 999999999 if self.flags.get('huge_literal') else len(body)
+            head = f"* {number} FETCH ({' '.join(parts)} BODY[] {{{size}}}\r\n".encode()
+            if self.flags.get('drop_literal'):
+                await self.send(head + body[:len(body) // 2])
+                return 'close'
+            await self.send(head + body + b')\r\n')
+        await self.send(f'{tag} OK FETCH completed')
+
+    async def cmd_uid_store(self, tag, args, literals):
+        spec, _, rest = args.partition(' ')
+        mode, _, flags = rest.partition(' ')
+        for _, message in self.matching(spec):
+            values = set(flags.strip('()').split())
+            message['flags'] = message['flags'] | values if mode.upper().startswith('+') else message['flags'] - values if mode.upper().startswith('-') else values
+        await self.send(f'{tag} OK STORE completed')
+
+    async def cmd_store(self, tag, args, literals):
+        await self.cmd_uid_store(tag, args, literals)
+
+    async def cmd_expunge(self, tag, args, literals):
+        self.box['messages'] = [m for m in self.box['messages'] if '\\Deleted' not in m['flags']]
+        await self.send(f'{tag} OK EXPUNGE completed')
+
+    async def cmd_close(self, tag, args, literals):
+        self.box = None
+        await self.send(f'{tag} OK CLOSE completed')
+
+    async def cmd_append(self, tag, args, literals):
+        box = self.server.mailbox(self.user['mailbox'])
+        box['messages'].append({'uid': box['uidnext'], 'flags': set(), 'date': '01-Dec-2026 12:00:00 +0000', 'data': literals[-1] if literals else b''})
+        box['uidnext'] += 1
+        await self.send(f'{tag} OK APPEND completed')
+
+
+async def main(config_path):
+    config = json.loads(Path(config_path).read_text())
+    server = Server(config)
+    servers = [await asyncio.start_server(server.control, '127.0.0.1', config['control'])]
+    for name, listener in config['listeners'].items():
+        context = server.context(listener['cert']) if listener['mode'] == 'tls' else None
+        handler = (lambda n: lambda r, w: server.session(n, r, w))(name)
+        servers.append(await asyncio.start_server(handler, '127.0.0.1', listener['port'], ssl=context, limit=8 * 1024 * 1024))
+    Path(config['ready']).write_text('ready')
+    await asyncio.gather(*(s.serve_forever() for s in servers))
+
+
+if __name__ == '__main__':
+    asyncio.run(main(sys.argv[1]))
