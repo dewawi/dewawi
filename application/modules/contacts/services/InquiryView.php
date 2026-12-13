@@ -51,7 +51,7 @@ class Contacts_Service_InquiryView
 		$translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
 		$locale = $translator instanceof DEEC_Translate ? $translator->getLocale() : 'de_DE';
 		$summary = (new Shops_Service_InquirySummary($locale))->build($config, $data, $row, true);
-		$row['selection'] = ['sections' => array_values(array_filter($summary['sections'], static fn($section) => in_array($section['key'], ['selected', 'technical'], true))), 'notes' => $summary['notes'], 'machine' => $summary['machine']];
+		$row['selection'] = ['sections' => array_values(array_filter($summary['sections'], static fn($section) => in_array($section['key'], ['selected', 'equipment', 'technical'], true))), 'notes' => $summary['notes'], 'machine' => $summary['machine']];
 		$row['notifications'] = array_map([$this, 'notification'], (array)($row['notifications'] ?? []));
 		$row['origin'] = (string)($data['origin'] ?? ((int)($row['formid'] ?? 0) > 0 ? 'technical_inquiry' : 'contact'));
 		$row['source_path'] = (string)($data['source_path'] ?? '');

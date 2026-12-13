@@ -163,10 +163,78 @@ return (function() use ($db,$adminSite,$newForm,$unboundForm,$loadForm,$mapping,
 	$none = $submit($x['choice'],$equipment(''));
 	$check($stored($none['id'])['_selection']['bergcold_public']['equipment']['selected'] === [] && $stored($none['id'])['_selection']['bergcold_public']['equipment']['totals'] === ['known' => '9540.0000','complete' => true,'currency' => 'EUR'],'Inquiry without extra equipment');
 
+	// Summary and notification: standard equipment, chosen options with shown price or state, supplier groups and known total.
+	$config = json_decode($loadForm($eqForm)['fields'],true); $row = $db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?',[$saved['id']]);
+	foreach(['de_DE' => ['Serienausstattung' => 'Standardgehäuse','Schallschutz' => 'Schallhaube (SH) – + 420,50 EUR|Super-Silent (SS) – Preis auf Anfrage','Regelung' => 'Winterpaket (WP) – + 600,00 EUR|Verdampferheizung (VH) – im Paket Winterpaket enthalten','Hydraulik' => 'Auswahl durch den Anbieter','Zwischensumme netto (weitere Ausstattung auf Anfrage)' => '10.560,50 EUR'],
+		'en_US' => ['Standard equipment' => 'Standardgehäuse','Schallschutz' => 'Schallhaube (SH) – + 420.50 EUR|Super-Silent (SS) – Price on request','Regelung' => 'Winterpaket (WP) – + 600.00 EUR|Verdampferheizung (VH) – included in package Winterpaket','Hydraulik' => 'to be chosen by the supplier','Subtotal net (further equipment on request)' => '10,560.50 EUR']] as $locale => $expected) {
+		$translator = new DEEC_Translate($locale); $translator->loadModule('shops');
+		$summary = (new Shops_Service_InquirySummary($locale,fn($key,$args = []) => $translator->t($key,$args)))->build($config,$stored($saved['id']),$row);
+		$keys = array_column($summary['sections'],'key'); $rows = array_values(array_filter($summary['sections'],fn($section) => $section['key'] === 'equipment'))[0]['rows'] ?? [];
+		$actual = []; foreach($rows as $entry) $actual[$entry['label']] = isset($actual[$entry['label']]) ? $actual[$entry['label']].'|'.$entry['value'] : $entry['value'];
+		$check(array_search('equipment',$keys,true) === array_search('selected',$keys,true) + 1 && $actual === $expected,'Equipment summary in '.$locale.': '.json_encode($actual,JSON_UNESCAPED_UNICODE));
+		$html = Shops_Service_InquirySummary::html($summary);
+		$check(str_contains($html,htmlspecialchars($expected[array_key_last($expected)])) && count($summary['notes']) === 2,'Notification lacks the equipment total or review note in '.$locale);
+		foreach(array_merge(array_column($record['selected'],'key'),['Pumpe P1','Revisionsklappen',$record['offer_sha256']]) as $hidden) $check(!str_contains($html,$hidden),'Notification exposes '.$hidden);
+	}
+	$german = new DEEC_Translate('de_DE'); $german->loadModule('shops');
+	$plainSummary = (new Shops_Service_InquirySummary('de_DE',fn($key,$args = []) => $german->t($key,$args)))->build($config,$stored($none['id']),$db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?',[$none['id']]));
+	$plainRows = array_values(array_filter($plainSummary['sections'],fn($section) => $section['key'] === 'equipment'))[0]['rows'];
+	$check(in_array(['label' => 'Zusatzausstattung','value' => 'keine gewählt'],$plainRows,true) && end($plainRows)['value'] === '9.540,00 EUR' && end($plainRows)['label'] === 'Gesamtpreis netto' && count($plainSummary['notes']) === 1,'Summary without extra equipment');
+
+	// Quote draft: paid options as sub-positions at the documented price, on request at 0 (finalization requires a price),
+	// standard equipment and package components not charged again, supplier choices noted; no price rules are combined.
+	Zend_Controller_Action_HelperBroker::addPath(dirname(__DIR__,2).'/application/controllers/helpers','Application_Controller_Action_Helper');
+	Zend_Registry::set('Zend_Locale',new Zend_Locale('de_DE')); Zend_Registry::set('Zend_Currency',new Zend_Currency('EUR','de_DE'));
+	$translator = new DEEC_Translate('de_DE'); $translator->loadModule('contacts'); Zend_Registry::set('DEEC_Translate',$translator);
+	technicalContext(50,500);
+	$db->insert('contact',['contactid' => 9720,'catid' => 0,'clientid' => 500,'name1' => 'Synthetic equipment customer']); $contact = (int)$db->lastInsertId();
+	$db->insert('pricerule',['title' => 'Synthetic general discount','amount' => 5,'action' => 'bypercent','itemcatid' => 0,'clientid' => 500,'activated' => 1]); $rule = (int)$db->lastInsertId();
+	$workflow = new Contacts_Service_InquiryWorkflow();
+	$historical = $db->fetchAll('SELECT * FROM quotepos ORDER BY id');
+	$draft = function(int $id) use ($db,$contact,$workflow) {
+		technicalContext(50,500); $db->update('shopinquirydata',['contactid' => $contact],['id = ?' => $id]);
+		$created = $workflow->createQuoteDraft($id);
+		return $created + ['quote' => $db->fetchRow('SELECT * FROM quote WHERE id = ?',[$created['id']]),'positions' => array_column($db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? AND deleted = 0 ORDER BY id',[$created['id']]),null,'sku')];
+	};
+	$errors = fn(int $quoteId) => array_column((new DEEC_Document_FinalizeValidator())->validate($db->fetchRow('SELECT * FROM quote WHERE id = ?',[$quoteId]),'sales','quote')['errors'],'message');
+	$evidenceBefore = $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$saved['id']]);
+	$quote = $draft($saved['id']); $positions = $quote['positions']; $machinePosition = $positions['ZZZ-SELECTION-00'];
+	$check(array_keys($positions) === ['ZZZ-SELECTION-00','SH','SS','WP'] && (float)$machinePosition['price'] === 9540.0 && (float)$positions['SH']['price'] === 420.5 && (float)$positions['SS']['price'] === 0.0 && (float)$positions['WP']['price'] === 600.0,'Equipment sub-positions: '.json_encode(array_map(fn($p) => $p['price'],$positions)));
+	$check(!array_filter(['SH','SS','WP'],fn($sku) => (int)$positions[$sku]['masterid'] !== (int)$machinePosition['id'] || (int)$positions[$sku]['itemid'] !== (int)$machine || $positions[$sku]['currency'] !== 'EUR' || (float)$positions[$sku]['taxrate'] !== (float)$machinePosition['taxrate'] || (float)$positions[$sku]['quantity'] !== 1.0) && $positions['SH']['uom'] === 'Stk.' && str_contains($positions['SH']['description'],'Revisionsklappen'),'Sub-positions differ from the regular option takeover');
+	$check((float)$quote['quote']['subtotal'] === 10560.5 && in_array('equipment_review',$quote['warnings'],true) && !(int)$db->fetchOne('SELECT COUNT(*) FROM pricerulepos WHERE parentid IN ('.implode(',',array_map(fn($p) => (int)$p['id'],$positions)).') AND deleted = 0'),'Draft totals, review warning or double discounts: '.json_encode([$quote['quote']['subtotal'],$quote['warnings'] ?? null]));
+	foreach(['Super-Silent','Hydraulik','Schallhaube (SH) – + 420,50 EUR','10.560,50 EUR'] as $text) $check(str_contains((string)$quote['quote']['notes'],$text),'Draft notes miss '.$text);
+	$check(!str_contains($machinePosition['description'],'Schallhaube') && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$saved['id']]) === $evidenceBefore,'Equipment in the technical description or inquiry changed');
+	$check(in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$errors($quote['id']),true),'On request equipment could be finalized without a price');
+	$db->update('quotepos',['price' => '300.0000'],['id = ?' => $positions['SS']['id']]); Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quote['id'],'sales','quote');
+	$check(!in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$errors($quote['id']),true) && (float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?',[$quote['id']]) === 10860.5,'Priced equipment still blocked or missing from totals');
+	$count = (int)$db->fetchOne('SELECT COUNT(*) FROM quotepos');
+	$check($workflow->createQuoteDraft($saved['id']) === ['id' => $quote['id'],'created' => false] && (int)$db->fetchOne('SELECT COUNT(*) FROM quotepos') === $count,'Repeated draft duplicated equipment');
+	// PDF of the draft: sub-positions in the offer and its sums; taken over options are not offered again as optional equipment.
+	technicalContext(50,500); $translator->loadModule('sales'); Zend_Controller_Action_HelperBroker::getStaticHelper('ViewRenderer')->view = new Zend_View();
+	require_once dirname(__DIR__,2).'/application/modules/sales/controllers/helpers/Positions.php';
+	$db->update('quote',['pdfshowprices' => 1,'pdfshowoptions' => 1],['id = ?' => $quote['id']]);
+	$pdf = (new DEEC_Pdf())->generate(['module' => 'sales','controller' => 'quote','documentId' => (int)$quote['id'],'output' => 'file']);
+	$text = shell_exec('pdftotext '.escapeshellarg($pdf['path']).' - 2>/dev/null') ?: '';
+	$check(str_contains($text,'Schallhaube') && str_contains($text,'10.860,50') && substr_count($text,'Pumpe P1') === 1 && substr_count($text,'Super-Silent') === 1,'Quote PDF sums or option lists: '.substr(preg_replace('/\s+/',' ',$text),0,600));
+
+	// Later changes: a changed option price is noted and the documented price kept; an unavailable option is not taken over;
+	// an option with an empty price stays open at 0 and blocks finalization.
+	$x = $candidates()['ZZZ-SELECTION-00'];
+	$later = $submit($x['choice'],$equipment($value($offer($x),['SH','P1','TE'])));
+	technicalContext(50,500);
+	$db->update('itemopt',['price' => '430.0000'],['parentid = ?' => $machine,'sku = ?' => 'SH','clientid = ?' => 500]); $db->update('itemopt',['price' => '-2.0000'],['parentid = ?' => $machine,'sku = ?' => 'P1','clientid = ?' => 500]);
+	$changed = $draft($later['id']);
+	$check(array_keys($changed['positions']) === ['ZZZ-SELECTION-00','SH','TE'] && (float)$changed['positions']['SH']['price'] === 420.5 && (float)$changed['positions']['TE']['price'] === 0.0 && !array_diff(['price_changed','equipment_unavailable','equipment_review'],$changed['warnings']),'Changed or unavailable equipment applied silently: '.json_encode([array_keys($changed['positions']),$changed['warnings'] ?? null]));
+	$check(str_contains((string)$changed['quote']['notes'],'Angefragt: 420,50 EUR, aktuell: 430,00 EUR') && str_contains((string)$changed['quote']['notes'],'Pumpe P1 ist nicht mehr verfügbar') && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$errors($changed['id']),true),'Equipment change notes or missing price finalization check');
+	$db->update('itemopt',['price' => '420.5000'],['parentid = ?' => $machine,'sku = ?' => 'SH','clientid = ?' => 500]); $db->update('itemopt',['price' => '310.0000'],['parentid = ?' => $machine,'sku = ?' => 'P1','clientid = ?' => 500]);
+	$check(array_slice($db->fetchAll('SELECT * FROM quotepos ORDER BY id'),0,count($historical)) === $historical,'Existing quote positions changed');
+	$db->delete('pricerule',['id = ?' => $rule]);
+
 	technicalContext(50,500);
 	foreach($original as $item) $db->update('item',['price' => $item['price'],'specialprice' => $item['specialprice'],'currency' => $item['currency']],['id = ?' => $item['id']]);
 	// Real controller and browser check (tests/ui/inquiry-equipment.py) on the same synthetic machines and options.
 	file_put_contents($work.'/selection-equipment-public.json',json_encode(['siteA' => $adminSite,'siteB' => $adminSite,'formid' => $eqForm,'formB' => $eqForm,'machines' => $ids,'prices' => ['ZZZ-SELECTION-00' => ['10600.0000','9540.0000'],'ZZZ-SELECTION-01' => ['11500.0000',null]]]));
 	echo "PASS: public equipment configuration, groups and states, hints, alternatives and packages, running totals, hidden prices, forged values, re-import identity, price and machine changes, foreign data, documented and verified choice\n";
+	echo "PASS: equipment summary and notification in two languages, quote draft sub-positions at documented prices, on request and empty prices blocking finalization, no double discounts or duplicates, PDF sums and option lists, later price changes and unavailable options\n";
 	return ['formid' => $eqForm,'machine' => $machine,'saved' => (int)$saved['id'],'none' => (int)$none['id']];
 })();

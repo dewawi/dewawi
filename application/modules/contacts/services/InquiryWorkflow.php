@@ -222,7 +222,7 @@ class Contacts_Service_InquiryWorkflow
 			$quoteData['total'] = 0;
 			// Internal notes keep the inquiry and the revision-bound sizing basis next to the draft.
 			$notes = [$this->translate('MESSAGES_INQUIRY_QUOTE_SOURCE', [(int)$inquiry['id']])];
-			foreach ($summary['sections'] ?? [] as $section) if ($section['key'] === 'technical') foreach ($section['rows'] as $row) $notes[] = $row['label'].': '.$row['value'];
+			foreach ($summary['sections'] ?? [] as $section) if (in_array($section['key'], ['equipment', 'technical'], true)) foreach ($section['rows'] as $row) $notes[] = $row['label'].': '.$row['value'];
 			if ($machine && !$item) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_ITEM_CHANGED', [$machine['sku']]); $warnings[] = 'item_unavailable'; }
 
 			$quoteDb = (new Sales_Model_DbTable_Quote())->setClientId($this->salesClientId);
@@ -259,7 +259,7 @@ class Contacts_Service_InquiryWorkflow
 					->where('deleted = ?', 0)
 					->limit(1));
 				$positionDb = (new Sales_Model_DbTable_Quotepos())->setClientId($this->salesClientId);
-				$positionDb->addPosition([
+				$machinePosition = $positionDb->addPosition([
 					'parentid' => $quoteId,
 					'itemid' => (int)$item['id'],
 					'possetid' => 0,
@@ -273,6 +273,7 @@ class Contacts_Service_InquiryWorkflow
 					'currency' => $currency,
 					'uom' => $uom,
 				]);
+				if (is_array($machine['equipment'] ?? null)) $this->addEquipment($positionDb, $quoteId, $machinePosition, (int)$item['id'], $machine['equipment'], $taxrate, $currency, $notes, $warnings);
 				Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId, 'sales', 'quote');
 			}
 
@@ -284,6 +285,57 @@ class Contacts_Service_InquiryWorkflow
 			$adapter->rollBack();
 			throw $e;
 		}
+	}
+
+	// Chosen equipment of a public selection as sub-positions of the machine, like the regular option takeover: paid options at
+	// the documented price, options on request at 0 (finalization then requires a price). Standard equipment and package
+	// components are not charged again; changed, missing and unavailable options are noted for review, never applied silently.
+	private function addEquipment(Sales_Model_DbTable_Quotepos $positionDb, int $quoteId, int $masterId, int $itemId, array $equipment, float $taxrate, string $currency, array &$notes, array &$warnings): void
+	{
+		$sets = $current = [];
+		foreach ((new Items_Model_DbTable_Itemoptset())->setClientId($this->itemClientId)->getPositionSets($itemId) as $set) $sets[(int)$set->id] = trim((string)$set->title);
+		foreach ((new Items_Model_DbTable_Itemopt())->setClientId($this->itemClientId)->getPositions($itemId) as $option) {
+			if (!isset($sets[(int)$option->optsetid])) continue;
+			$code = trim((string)$option->sku);
+			$current[Shops_Service_SelectionEquipment::key($sets[(int)$option->optsetid], $code !== '' ? 'code:'.$code : 'title:'.trim((string)$option->title))] = $option;
+		}
+		$formatter = new Shops_Service_InquirySummary($this->locale());
+		$money = fn(?float $amount): string => $amount === null ? $this->translate('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $formatter->price(['price' => $amount, 'currency' => $currency]);
+		$open = [];
+		foreach ($equipment['selected'] as $entry) {
+			if ($entry['status'] === 'package') continue;
+			$option = $current[$entry['key']] ?? null;
+			if (!$option || Items_Model_DbTable_Itemopt::priceState($option->price) === 'unavailable') {
+				$notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE', [$entry['title']]); $warnings[] = 'equipment_unavailable';
+				continue;
+			}
+			$maintained = is_numeric($option->price) && (float)$option->price > 0 ? (float)$option->price : null;
+			$documented = $entry['status'] === 'priced' && $entry['price'] !== null ? (float)$entry['price'] : null;
+			// Without a shown price (or on request) the maintained price is the start, as in the regular option takeover.
+			$price = $documented ?? $maintained ?? 0.0;
+			if ($documented !== null && $documented !== $maintained) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PRICE_CHANGED', [$entry['title'], $money($documented), $money($maintained)]); $warnings[] = 'price_changed'; }
+			if ($entry['status'] === 'on_request' || $price <= 0) $open[] = $entry['title'];
+			$quantity = (float)$entry['quantity'] > 0 ? (float)$entry['quantity'] : 1.0;
+			$positionDb->addPosition([
+				'parentid' => $quoteId,
+				'masterid' => $masterId,
+				'possetid' => 0,
+				'itemid' => (int)$option->itemid ?: $itemId,
+				'sku' => (string)$option->sku,
+				'title' => (string)$option->title,
+				'description' => (string)$option->description,
+				'price' => $price,
+				'taxrate' => $taxrate,
+				'quantity' => $quantity,
+				'total' => $price * $quantity,
+				'currency' => $currency,
+				'uom' => (string)$option->uom,
+			]);
+		}
+		if ($open) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_ON_REQUEST', [implode(', ', $open)]); $warnings[] = 'equipment_review'; }
+		if ($equipment['supplier']) $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_SUPPLIER', [implode(', ', array_column($equipment['supplier'], 'group'))]);
+		if ($equipment['reviews']) $warnings[] = 'equipment_review';
+		$warnings = array_values(array_unique($warnings));
 	}
 
 	// Option states maintained for an item; an empty result means the item has no option mapping yet.

@@ -162,6 +162,11 @@ with (work / 'equipment-http.log').open('w') as log:
         record = inquiry['_selection']['bergcold_public']['equipment']
         check([(e['code'], e['status'], e['price']) for e in record['selected']] == [('SH', 'priced', '450.0000'), ('SS', 'on_request', None)] and record['totals'] == {'known': '9990.0000', 'complete': False, 'currency': 'EUR'}, 'Stored equipment: ' + json.dumps(record))
         check('ausstattung' not in inquiry and inquiry['hinweis'] == 'Dachaufstellung', 'Technical choice value stored as inquiry data')
+        mail = json.loads((work / 'inquiry-notifications.jsonl').read_text().splitlines()[-1])
+        for text in ['Ausstattung', 'Serienausstattung', 'Standardgehäuse', 'Schallhaube (SH) – + 450,00 EUR', 'Super-Silent (SS) – Preis auf Anfrage', 'Zwischensumme netto (weitere Ausstattung auf Anfrage)', '9.990,00 EUR', 'technisch und kaufmännisch geprüft']:
+            check(text in mail['html'], 'Notification misses ' + text)
+        for text in ['Pumpe P1', record['offer_sha256'], record['selected'][0]['key'], 'itemoptid', 'Revisionsklappen']:
+            check(text not in mail['html'], 'Notification exposes ' + text)
         sql("UPDATE itemopt SET price = '420.5000' WHERE clientid = 500 AND sku = 'SH'")
 
         # Machine change: still offered equipment stays chosen, the missing option is named, contact details stay.
@@ -181,7 +186,7 @@ with (work / 'equipment-http.log').open('w') as log:
         post(dict(tokens, step='ausstattung', ausstattung='', hinweis=''))
         reset_rate()
         check('gespeichert' in post(dict(tokens, step='contact', email='public-http-equipment-manual@example.test', privacy='1'))['formHtml'] and state()['inquiries'][-1]['_selection']['selected'] is None, 'Inquiry without model not stored')
-        print('PASS: public equipment HTTP step, group order and states, hints, forged values, price change review, verified storage, machine change and inquiry without model')
+        print('PASS: public equipment HTTP step, group order and states, hints, forged values, price change review, verified storage and notification, machine change and inquiry without model')
 
         for width, ip, lang in [(390, 'mobile', 'de'), (1280, 'desktop', 'de'), (390, 'mobile', 'en'), (1280, 'desktop', 'en')]:
             script = r'''

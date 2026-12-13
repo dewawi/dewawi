@@ -239,6 +239,11 @@ quantity, unit and shown price, supplier groups, standard equipment, known total
 no descriptions or unselected options). Draft recovery keeps the earlier digest, so a changed offer
 is shown again instead of being sent silently.
 
+The inquiry summary (confirmation, notification, internal inquiry view and quote notes) shows the
+documented equipment in its own section: standard equipment, chosen options with their shown price
+or state, groups left to the supplier and the known total or subtotal. The quote draft takes chosen
+options over as sub-positions of the machine (see `docs/sizing-commercial-data.md`).
+
 ## Controlled legacy file takeover
 
 No file is imported, deleted, moved, overwritten or activated by deployment or by opening

@@ -80,7 +80,8 @@ class DEEC_Document_FinalizeValidator
 		if ($sku === '') return false;
 		$options = new Zend_Db_Table('itemopt');
 		$option = $options->fetchRow($options->select()->where('parentid = ?', $itemId)->where('sku = ?', $sku)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
-		return $option && Items_Model_DbTable_Itemopt::priceState($option['price']) === 'on_request';
+		// Missing or invalid option prices are not "included" for a position: only an explicit price may be offered at 0.
+		return $option && (Items_Model_DbTable_Itemopt::priceState($option['price']) === 'on_request' || $option['price'] === null || $option['price'] === '' || (float)$option['price'] < 0);
 	}
 
 	// Quotes prepared from a product sizing must never offer the sized item for free by accident.

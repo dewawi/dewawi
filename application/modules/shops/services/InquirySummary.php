@@ -52,6 +52,10 @@ class Shops_Service_InquirySummary
 		if($machine !== null && isset($machine['error'])) $notes[] = $this->t('INQUIRY_SUMMARY_EVIDENCE_INVALID');
 		elseif($machine !== null) {
 			$sections[] = ['key' => 'selected', 'title' => $this->t('INQUIRY_SUMMARY_SELECTED'), 'rows' => $this->machineRows($machine)];
+			if(is_array($machine['equipment'])) {
+				$sections[] = ['key' => 'equipment', 'title' => $this->t('INQUIRY_SUMMARY_EQUIPMENT'), 'rows' => $this->equipmentRows($machine['equipment'], $internal)];
+				if($machine['equipment']['reviews']) $notes[] = $this->t('INQUIRY_SUMMARY_NOTE_EQUIPMENT');
+			}
 			if($internal) $sections[] = ['key' => 'technical', 'title' => $this->t('INQUIRY_SUMMARY_TECHNICAL'), 'rows' => $this->technicalRows($machine)];
 			$notes[] = $this->t('INQUIRY_SUMMARY_NOTE_PRELIMINARY');
 		} elseif($cooling) $notes[] = $this->t('INQUIRY_SUMMARY_NOTE_MANUAL');
@@ -93,7 +97,34 @@ class Shops_Service_InquirySummary
 			'publication' => $record['publication'] ?? null,
 			'saved_at' => $record['saved_at'] ?? null,
 			'public' => isset($data['_selection']['bergcold_public']) && !isset($data['_selection']['bergcold']),
+			// Documented equipment choice of a public selection (absent in older evidence).
+			'equipment' => is_array($record['equipment'] ?? null) ? $record['equipment'] : null,
 		];
+	}
+
+	// Chosen equipment as documented with the inquiry: standard equipment, chosen options with their shown price or state,
+	// groups left to the supplier and the known total. Unselected options, identifiers and rules are not shown.
+	private function equipmentRows(array $equipment, bool $internal): array
+	{
+		$money = fn($amount, $currency): string => $this->number($amount, 2).' '.(string)$currency;
+		$rows = [];
+		if($equipment['included']) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_STANDARD'), 'value' => implode(', ', array_column($equipment['included'], 'title')).($equipment['included_complete'] ? '' : ', …')];
+		$titles = array_column($equipment['selected'], 'title', 'key');
+		foreach($equipment['selected'] as $entry) {
+			$name = $entry['title'].($entry['code'] !== '' && $entry['code'] !== $entry['title'] ? ' ('.$entry['code'].')' : '');
+			$state = match($entry['status']) {
+				'package' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_PACKAGE', [$titles[$entry['package']] ?? '']),
+				'on_request' => $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST'),
+				default => $entry['price'] !== null ? '+ '.$money($entry['price'], $entry['currency']) : '',
+			};
+			if($internal && isset($entry['review'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REVIEW_'.strtoupper($entry['review'])), ' ·');
+			$rows[] = ['label' => $entry['group'], 'value' => $name.($state !== '' ? ' – '.$state : '')];
+		}
+		foreach($equipment['supplier'] as $group) $rows[] = ['label' => $group['group'], 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_SUPPLIER')];
+		if(!$equipment['selected'] && !$equipment['supplier']) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPTIONS'), 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_NONE')];
+		if(is_array($equipment['totals'])) $rows[] = ['key' => 'total', 'label' => $this->t($equipment['totals']['complete'] ? 'INQUIRY_SUMMARY_EQUIPMENT_TOTAL' : 'INQUIRY_SUMMARY_EQUIPMENT_SUBTOTAL'),
+			'value' => $equipment['totals']['known'] === null ? $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $money($equipment['totals']['known'], $equipment['totals']['currency'])];
+		return $rows;
 	}
 
 	private function machineRows(array $machine): array
