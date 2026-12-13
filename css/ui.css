@@ -2959,6 +2959,16 @@ cursor: default;
 }
 
 .dw-system-updates .dw-update-command { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-block: 8px; font-family: monospace; resize: vertical; }
+.dw-system-updates__head { margin-top: 0; }
+.dw-system-updates__steps .dw-badge { margin-inline-start: 6px; }
+.dw-system-updates details { margin-block: 12px; }
+.dw-system-updates details > summary { cursor: pointer; }
+.dw-system-updates__sql { margin-block: 8px 0; }
+.dw-system-updates__sql textarea { white-space: pre; overflow-wrap: normal; }
+/* Below the sidebar breakpoint the update status and its primary action come before the admin menu. */
+@media (max-width: 1199px) {
+  .dw-page-layout--with-sidebar:has(.dw-system-updates) > .dw-page-main { order: -1; }
+}
 
 /* Import validation reports use bounded, wrapping cards at all viewport sizes. */
 .dw-import-report { min-width: 0; overflow-wrap: anywhere; }

@@ -1,0 +1,141 @@
+"""U1: database update overview, names, plan route, SQL preview, error categories and layout, on the disposable M2G fixture."""
+import datetime
+import hashlib
+import html
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import zoneinfo
+
+
+def run(c, h):
+    check, sql, request, source, work = [c[k] for k in ['check', 'sql', 'request', 'source', 'work']]
+    fresh, get, post, evidence, token, cli_args, state = [h[k] for k in ['fresh', 'get', 'post', 'evidence', 'token', 'cli_args', 'assert_state']]
+    prepare_form = re.compile(r'action="[^"]*/prepare"')
+
+    def head(body):
+        return re.search(r'data-update-head="([a-z_]+)"', body)[1]
+
+    def page(query=''):
+        return request('/admin/updates/index'+query)
+
+    def hold_gate(seconds):
+        # A running request or worker holds the shared gate row; this emulates it with a separate connection.
+        holder = subprocess.Popen(['mariadb', '--no-defaults', '--socket='+str(work/'mysql.sock'), '-uroot', c['database']], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+        holder.stdin.write("BEGIN; SELECT id FROM dewawi_system_update WHERE id='gate' LOCK IN SHARE MODE; SELECT SLEEP("+str(seconds)+"); COMMIT;\n"); holder.stdin.close()
+        for _ in range(100):
+            if 'LOCK IN SHARE MODE' in sql('SHOW FULL PROCESSLIST') or 'SLEEP(' in sql('SHOW FULL PROCESSLIST'): break
+            time.sleep(.03)
+        time.sleep(.2)
+        return holder
+
+    # Complete real catalog: one plan, translated names, unreleased development steps, original SQL, read-only GET.
+    fresh(full=True)
+    registry = json.loads((c['ROOT']/'install/config/migrations/registry.json').read_text())
+    shipped = [(t['from']+'-'+t['to']+'/'+m['file'], t['to']) for t in registry['transitions'] for m in t['migrations']]
+    body = get()
+    check(sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '' and request('/ordinary-write')[0] == 200, 'Overview created update state or maintenance')
+    check(head(body) == 'pending' and str(len(shipped))+' Datenbank-Updates ausstehend' in body, 'Pending headline missing')
+    check(body.count('data-update-head=') == 1 and '<h2' not in body.split('class="dw-system-updates"', 1)[1], 'Duplicate update headings')
+    check(len(prepare_form.findall(body)) == 1 and 'action="/admin/updates/check"' not in body and not re.search(r'action="[^"]*/check"', body), 'Prepare/check offer wrong in pending state')
+    main, details = body.split('class="dw-system-updates__details"', 1)
+    for name in ['E-Mail-Posteingang: Datenbankgrundlage', 'E-Mail-Posteingang: IMAP-Abruf und Synchronisation', 'E-Mail-Posteingang: Volltextsuche', 'Shop: Versandklassen, Lieferzonen und Tarife']:
+        check(name in main, 'Translated migration name missing: '+name)
+    route = re.search(r'<p><strong>([^<]+)</strong> – ([^<]+)</p>\s*<form method="post" action="[^"]*/prepare"', main)
+    check(route and route[1] == 'Ausführung im Terminal durch den Betreiber' and 'Umfang' in route[2], 'Plan route not shown once before the primary action')
+    released = [i for i, to in shipped if to == '1.1.9']; unreleased = [i for i, to in shipped if to != '1.1.9']
+    check(len(unreleased) >= 2 and main.count('Unveröffentlicht (1.2.0)') == len(unreleased), 'Unreleased development steps not marked')
+    check('Entwicklungsstand im installierten Code</dt><dd>1.2.0 (unveröffentlicht)' in main and 'Veröffentlichte Anwendungsversion</dt><dd>1.1.9' in main, 'Version distinction missing')
+    for migration, _ in shipped:
+        raw = (source/'install/config/migrations'/migration).read_bytes()
+        check(hashlib.sha256(raw).hexdigest() in main and '<code>'+migration+'</code>' in main, 'SQL source identity missing: '+migration)
+        shown = re.search(r'<code>'+re.escape(migration)+r'</code>.*?<textarea[^>]*readonly[^>]*>(.*?)</textarea>', main, re.S)
+        check(shown and html.unescape(shown[1]) == raw.decode(), 'SQL preview differs from the catalog file: '+migration)
+    check(main.count('data-update-copy="update-sql-') == len(shipped) and '<details class="dw-system-updates__sql" open' not in main, 'SQL previews not closed or not copyable')
+    check('id="updates-baseline-notice"' in details and 'id="updates-baseline-notice"' not in main, 'Registered baseline notice not limited to details')
+    en = get('?locale=en_US')
+    check('Email inbox: IMAP retrieval and synchronization' in en and 'Email inbox: full-text search' in en and 'Unreleased (1.2.0)' in en and 'database updates pending' in en, 'English overview incomplete')
+    check(sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Localized GET created update state')
+    for role in ['reader', 'guest', 'inactive', 'deleted', 'mismatch']:
+        status, denied, _ = request('/admin/updates/index?role='+role+'&direct=1')
+        check(status == 403 and 'CREATE TABLE' not in denied and 'update-sql-' not in denied, 'SQL preview disclosed to '+role)
+
+    # One pending step with hostile SQL text: escaped, readable fallback name, browser route, no development badge.
+    hostile = "-- </textarea><script>alert('sql')</script> & ok\nCREATE TABLE ui_marker (id int PRIMARY KEY);"
+    fresh(hostile); body = get()
+    check(head(body) == 'pending_one' and '1 Datenbank-Update ausstehend' in body and '<strong>Test</strong>' in body, 'Single pending headline or fallback name missing')
+    check("<script>alert('sql')" not in body and '&lt;/textarea&gt;&lt;script&gt;alert(\'sql\')&lt;/script&gt; &amp; ok' in body, 'SQL preview not escaped')
+    check('dw-badge' not in body and 'Entwicklungsstand im installierten Code' not in body, 'Released step marked as development state')
+    check(re.search(r'<p><strong>Ausführung im Browser</strong></p>', body) is not None, 'Browser route for short plan missing')
+    check(hashlib.sha256(hostile.encode()).hexdigest() in body, 'Checksum of displayed SQL missing')
+    # Preparation keeps the SQL preview available during maintenance and states the start deadline in the application time zone.
+    post('prepare'); check(request('/ordinary-write')[0] == 503, 'Preparation did not fence writes')
+    body = get('?tz=Europe/Berlin')
+    check(head(body) == 'approval' and 'id="update-sql-' in body and '&lt;/textarea&gt;' in body, 'SQL preview missing during maintenance')
+    deadline = int(json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id LIKE 'job:%'", c['database']))['expires'])
+    local = datetime.datetime.fromtimestamp(deadline, zoneinfo.ZoneInfo('Europe/Berlin')).strftime('%d.%m.%Y %H:%M %Z')
+    check('Start spätestens '+local in body, 'Start deadline not in the application time zone: '+local)
+    check('Start spätestens' in get() and ' UTC' in get(), 'UTC application zone not stated')
+    check('mail-credentials.key' in body and 'dewawi_schema_migration' in body and 'files/mail' in body, 'Backup scope incomplete')
+    check('<details><summary>Was gehört in die Sicherung?</summary>' in body, 'Backup scope not collapsed')
+    post('run', evidence()); body = get()
+    check(head(body) == 'current' and not prepare_form.search(body) and 'dw-alert dw-alert--success' in body and 'data-update-state="completed"' in body, 'Success not shown clearly')
+    check(not re.search(r'action="[^"]*/check"', body) and 'id="update-sql-' not in body, 'Settled state offers status reload or SQL')
+    check(re.search(r'Test — Erfolgreich · \d\d\.\d\d\.\d{4} \d\d:\d\d UTC', body) is not None, 'Completed update time missing')
+    check(re.search(r'Test — Erfolgreich · \d\d\.\d\d\.\d{4} \d\d:\d\d CE[S]?T', get('?tz=Europe/Berlin')) is not None, 'Completion time ignores the application time zone')
+
+    # A failed step blocks further updates, keeps its SQL inspectable and never offers preparation.
+    fresh('CREATE TABLE ui_failure (id impossible_type);'); post('prepare'); post('run', evidence(), 409)
+    body = get()
+    check(head(body) == 'review' and not prepare_form.search(body) and 'impossible_type' in body and 'id="update-sql-' in body, 'Failed step not reviewable')
+    check('Fehlgeschlagen – manuelle Prüfung erforderlich' in body and 'Wartung aktiv' in body, 'Failure or maintenance state unclear')
+
+    # A busy gate is temporary, not a database failure, in the browser and in the terminal.
+    statements = ''.join('CREATE TABLE ui_extent_'+str(n)+' (id int);' for n in range(11))
+    fresh(statements); post('prepare'); post('cancel')
+    holder = hold_gate(6)
+    try:
+        status, body, _ = request('/admin/updates/prepare', token())
+        check(status == 409 and 'gerade beschäftigt' in body and 'Prüfung fehlgeschlagen' not in body, 'Busy gate reported as failure: '+str(status))
+    finally: holder.wait(timeout=20)
+    check(request('/ordinary-write')[0] == 200, 'Busy preparation activated maintenance')
+    post('prepare'); data = evidence(); post('run', data); state('approved')
+    body = get()
+    check(head(body) == 'terminal' and body.index('id="update-command"') < body.index('<p>Enthaltene Updates') and re.search(r'action="[^"]*/check"', body), 'Terminal step not leading with command and status reload')
+    holder = hold_gate(6)
+    try:
+        result = subprocess.run(cli_args(data), capture_output=True, text=True, timeout=30)
+        check(result.returncode == 1 and '[busy]' in result.stderr and 'executed no migration' in result.stderr, 'CLI busy gate not explained: '+result.stderr)
+    finally: holder.wait(timeout=20)
+    check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'", c['database']) == '0' and not sql("SHOW TABLES LIKE 'ui_extent_0'", c['database']), 'Busy CLI accepted or executed')
+    result = subprocess.run(cli_args(data), capture_output=True, text=True, timeout=60)
+    check(result.returncode == 0 and 'completed and verified' in result.stdout and sql("SHOW TABLES LIKE 'ui_extent_10'", c['database']) == 'ui_extent_10', 'CLI success not reported after verification')
+    again = subprocess.run(cli_args(data), capture_output=True, text=True, timeout=30)
+    check(again.returncode == 1 and '[confirmation]' in again.stderr, 'Replayed completed request not refused clearly')
+
+    # Expired approvals and missing privileges are named as such.
+    fresh(); post('prepare'); data = evidence()
+    sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.expires',1) WHERE id LIKE 'job:%'", c['database'])
+    status, body, _ = request('/admin/updates/run', data)
+    check(status == 403 and 'Startfreigabe ist abgelaufen' in body, 'Expired approval not explained')
+    post('cancel', token())
+    fresh(); h['configure']('dbcreate')
+    status, body, _ = request('/admin/updates/prepare', token())
+    check(status == 409 and 'fehlen erforderliche Rechte' in body and sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Missing privileges not explained: '+str(status))
+    h['configure']()
+
+    # Layout: the primary action is reachable without scrolling on phones; the update status precedes the admin menu.
+    chrome = shutil.which('chromium') or shutil.which('google-chrome'); check(bool(chrome), 'Chromium missing')
+    fresh(full=True)
+    for locale in ['de_DE', 'en_US']:
+        for width, height in [(1280, 900), (390, 844)]:
+            script = """const f=document.querySelector('iframe');f.onload=()=>setTimeout(()=>{const d=f.contentDocument,w=f.contentWindow,e=[];try{const b=d.querySelector('form[action$="/prepare"] button').getBoundingClientRect(),main=d.querySelector('main'),side=d.querySelector('.dw-page-sidebar');if(b.bottom>w.innerHeight)e.push('action below fold '+b.bottom);if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow');if(side&&side.getBoundingClientRect().top<main.getBoundingClientRect().top&&w.innerWidth<1200)e.push('menu first');if([...d.querySelectorAll('details')].some(x=>x.open))e.push('details open');if(d.body.textContent.includes('UPDATES_'))e.push('translation');const t=d.querySelector('.dw-system-updates__sql textarea');t.closest('details').open=true;if(t.getBoundingClientRect().width>w.innerWidth)e.push('sql width')}catch(x){e.push(String(x))}document.querySelector('#metrics').textContent=JSON.stringify(e)},400)"""
+            (work/'browser.html').write_text('<body style="margin:0"><iframe style="width:'+str(width)+'px;height:'+str(height)+'px;border:0" src="/admin/updates/index?locale='+locale+'"></iframe><pre id="metrics"></pre><script>'+script+'</script></body>')
+            with tempfile.TemporaryDirectory(prefix='dewawi-u1-chrome-') as profile:
+                result = subprocess.run([chrome, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--user-data-dir='+profile, '--virtual-time-budget=6000', '--window-size='+str(width)+','+str(height+200), '--screenshot=/tmp/dewawi-updates-u1-'+locale+'-'+str(width)+'.png', '--dump-dom', c['origin']+'/browser.html'], capture_output=True, text=True, timeout=30)
+            metrics = re.findall(r'<pre id="metrics">(.*?)</pre>', result.stdout, re.S)
+            check(result.returncode == 0 and metrics and json.loads(html.unescape(metrics[-1])) == [], 'Layout '+locale+' '+str(width)+': '+str(metrics))
+    check(sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Browser overview changed update state')

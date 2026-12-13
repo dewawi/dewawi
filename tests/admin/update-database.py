@@ -34,9 +34,13 @@ def run(c):
         sql('SET GLOBAL read_only=0; GRANT ALL ON '+c['database']+'.* TO dbupdates@localhost; GRANT SELECT ON '+c['database']+'.* TO dbread@localhost; GRANT SELECT,CREATE ON '+c['database']+'.* TO dbcreate@localhost')
         configure(); c['browser'] = c['client']()
 
+    tokens = {}
+
     def get(query='', agent=None):
         status, body, _ = request('/admin/updates/index'+query, agent=agent)
         check(status == 200 and 'UPDATES_' not in body, 'Database overview failed: '+str(status)+' '+body[-1200:])
+        seen = re.search(r'name="csrf" value="([0-9a-f]+)"', body)
+        if seen: tokens[id(agent or c['browser'])] = seen[1]
         return body
 
     def fields(action, query='', agent=None):
@@ -44,8 +48,13 @@ def run(c):
         check(action in forms, 'Missing '+action+' form: '+body[-2000:])
         return forms[action]
 
+    def token(query='', agent=None):
+        # The status reload form only appears where a manual reload is useful; any update form carries the session token.
+        # Without any open action the page shows no form; the session token stays valid.
+        get(query, agent); return {'csrf': tokens[id(agent or c['browser'])]}
+
     def post(action, data=None, expected=302, query='', agent=None):
-        if data is None: data = fields(action, query, agent)
+        if data is None: data = token(query, agent) if action == 'check' else fields(action, query, agent)
         status, body, _ = request('/admin/updates/'+action+query, data, agent)
         check(status == expected, action+' returned '+str(status)+' instead of '+str(expected)+': '+body[-1800:])
         return data
@@ -70,7 +79,7 @@ def run(c):
         args = shlex.split(command)
         check(args[1:] == cli_args(data)[1:] and Path(args[0]).resolve() == Path(shutil.which('php')).resolve(), 'Command does not match trusted installation')
         result = subprocess.run(args, capture_output=True, text=True)
-        check(result.returncode == 0, 'Technical execution failed: '+result.stderr)
+        check(result.returncode == 0 and 'completed and verified' in result.stdout, 'Technical execution failed: '+result.stderr)
         assert_state('completed')
 
     mode=subprocess.check_output(['php','-r','require $argv[1]."/library/DEEC/UpdateMaintenance.php"; echo DEEC_UpdateMaintenance::mode([]);',str(source)],text=True)
@@ -114,7 +123,8 @@ def run(c):
     post('run',data,403)
     check(request('/ordinary-write')[0]==200,'Successful migration leaves maintenance')
     identity=sql("SELECT payload FROM dewawi_system_update WHERE id='control'",c['database'])
-    post('prepare'); check(sql("SELECT payload FROM dewawi_system_update WHERE id='control'",c['database'])==identity,'Check resets identity')
+    body = get(); check(not re.search(r'action="[^"]*/prepare"', body) and 'data-update-head="current"' in body, 'Nothing pending still offers preparation')
+    post('prepare', token()); check(sql("SELECT payload FROM dewawi_system_update WHERE id='control'",c['database'])==identity,'Check resets identity')
     check(not (source/'configs/update-storage.json').exists(), 'Database mode writes private locator')
 
     fresh(full=True,baseline=False); get(); post('prepare')
@@ -215,6 +225,7 @@ def run(c):
         assert_state('completed')
 
     runpy.run_path(str(c['ROOT']/'tests/admin/update-database-plan.py'))['run'](c, locals())
+    runpy.run_path(str(c['ROOT']/'tests/admin/update-database-ui.py'))['run'](c, locals())
 
     # A current fresh schema can contain unrecorded feature objects. Never infer completion.
     fresh(baseline=False); sql('DROP TABLE user,permission,tenant_fixture',c['database'])
@@ -495,7 +506,7 @@ def run(c):
     for locale in ['de_DE','en_US']:
         for width in [1280,390,320]:
             fresh()
-            script='''const f=document.querySelector('iframe');let stage=0;const e=[];f.onload=()=>setTimeout(()=>{try{const d=f.contentDocument,w=f.contentWindow;if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow '+stage);if(d.body.textContent.includes('UPDATES_'))e.push('translation');if(d.querySelector('[name=historical],[name=historical_reference]'))e.push('retired historical input');if(!d.querySelector('#updates-baseline-notice'))e.push('schema-only notice');const main=d.querySelector('main').cloneNode(true);main.querySelectorAll('details').forEach(x=>x.remove());if(/\\bM[12]G?\\b/.test(main.textContent))e.push('internal protocol in main UI');if(d.querySelector('[type=password]'))e.push('password');if([...d.querySelectorAll('details')].some(x=>x.open))e.push('details');if([...d.querySelectorAll('form')].some(x=>x.dataset.autosave!=='false'))e.push('autosave');if(stage===0){const form=d.querySelector('form[action$="/check"]');if(!form)throw Error('check');stage++;form.requestSubmit();return}if(stage===1){if(d.querySelector('form[action$="/run"]'))e.push('check prepared SQL');const form=d.querySelector('form[action$="/prepare"]');if(!form)throw Error('prepare');stage++;form.requestSubmit();return}if(stage===2){const form=d.querySelector('form[action$="/run"]');if(!form)throw Error('approval');if(form.checkValidity())e.push('missing operational confirmation');for(const name of ['backup','restore']){const field=form.querySelector('[name='+name+']');if(field.required||field.value||!field.closest('details')||field.closest('details').open)e.push('optional reference');const optional=field.closest('details');optional.open=true;field.focus();if(d.activeElement!==field||d.documentElement.scrollWidth>w.innerWidth)e.push('expanded optional reference');optional.open=false;}for(const name of ['writers','confirm'])form.querySelector('[name='+name+']').checked=true;const checkbox=form.querySelector('[name=confirm]');checkbox.focus();if(d.activeElement!==checkbox||!form.checkValidity())e.push('confirmation');stage++;form.requestSubmit();return}if(!d.querySelector('form[action$="/prepare"]')||d.querySelector('form[action$="/run"]'))e.push('execution incomplete');document.querySelector('#metrics').textContent=JSON.stringify(e)}catch(error){document.querySelector('#metrics').textContent=JSON.stringify([String(error)])}},300)'''
+            script='''const f=document.querySelector('iframe');let stage=0;const e=[];f.onload=()=>setTimeout(()=>{try{const d=f.contentDocument,w=f.contentWindow;if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow '+stage);if(d.body.textContent.includes('UPDATES_'))e.push('translation');if(d.querySelector('[name=historical],[name=historical_reference]'))e.push('retired historical input');if(!d.querySelector('#updates-baseline-notice'))e.push('schema-only notice');const main=d.querySelector('main').cloneNode(true);main.querySelectorAll('details').forEach(x=>x.remove());if(/\\bM[12]G?\\b/.test(main.textContent))e.push('internal protocol in main UI');if(d.querySelector('[type=password]'))e.push('password');if([...d.querySelectorAll('details')].some(x=>x.open))e.push('details');if([...d.querySelectorAll('form')].some(x=>x.dataset.autosave!=='false'))e.push('autosave');if(stage===0){if(d.querySelector('form[action$="/check"]'))e.push('needless status reload');stage++}if(stage===1){if(d.querySelector('form[action$="/run"]'))e.push('check prepared SQL');const form=d.querySelector('form[action$="/prepare"]');if(!form)throw Error('prepare');stage++;form.requestSubmit();return}if(stage===2){const form=d.querySelector('form[action$="/run"]');if(!form)throw Error('approval');if(form.checkValidity())e.push('missing operational confirmation');for(const name of ['backup','restore']){const field=form.querySelector('[name='+name+']');if(field.required||field.value||!field.closest('details')||field.closest('details').open)e.push('optional reference');const optional=field.closest('details');optional.open=true;field.focus();if(d.activeElement!==field||d.documentElement.scrollWidth>w.innerWidth)e.push('expanded optional reference');optional.open=false;}for(const name of ['writers','confirm'])form.querySelector('[name='+name+']').checked=true;const checkbox=form.querySelector('[name=confirm]');checkbox.focus();if(d.activeElement!==checkbox||!form.checkValidity())e.push('confirmation');stage++;form.requestSubmit();return}const head=d.querySelector('[data-update-head]').dataset.updateHead;if(d.querySelector('form[action$="/run"]')||!d.querySelector('[data-update-state="completed"]')||!['current','pending','pending_one'].includes(head)||(head==='current')===!!d.querySelector('form[action$="/prepare"]'))e.push('execution incomplete '+head);document.querySelector('#metrics').textContent=JSON.stringify(e)}catch(error){document.querySelector('#metrics').textContent=JSON.stringify([String(error)])}},300)'''
             (work/'browser.html').write_text('<iframe style="width:'+str(width)+'px;height:2000px;border:0" src="/admin/updates/index?locale='+locale+'"></iframe><pre id="metrics"></pre><script>'+script+'</script>')
             with tempfile.TemporaryDirectory(prefix='dewawi-m2g-chrome-') as profile:
                 result=subprocess.run([chrome,'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+profile,'--virtual-time-budget=8000','--dump-dom',c['origin']+'/browser.html'],capture_output=True,text=True,timeout=30)
@@ -512,7 +523,7 @@ def run(c):
             proof=json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id LIKE 'approval:%'",c['database']))
             check('historical' not in proof and 'historical_reference' not in proof, 'Browser stored historical verification claims')
             fresh('UPDATE tenant_fixture SET balance=balance+1;')
-            script = """const f=document.querySelector('iframe');let stage=0;const e=[];f.onload=()=>setTimeout(()=>{const d=f.contentDocument,w=f.contentWindow;try{if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow '+stage);if(stage===0){stage++;d.querySelector('form[action$="/prepare"]').requestSubmit();return}if(stage===1){const form=d.querySelector('form[action$="/run"]');for(const name of ['backup','restore']){const field=form.querySelector('[name='+name+']');if(field.required||field.value||!field.closest('details')||field.closest('details').open)e.push('optional reference');const optional=field.closest('details');optional.open=true;field.focus();if(d.activeElement!==field||d.documentElement.scrollWidth>w.innerWidth)e.push('expanded optional reference');optional.open=false;}for(const name of ['writers','confirm'])form.querySelector('[name='+name+']').checked=true;stage++;form.requestSubmit();return}const field=d.querySelector('#update-command'),button=d.querySelector('[data-update-copy]');if(!field||!button||d.querySelector('form[action$="/run"]'))throw Error('approved command UI');Object.defineProperty(w.navigator,'clipboard',{value:undefined});Object.defineProperty(d,'execCommand',{value:()=>false});button.click();if(field.selectionStart!==0||field.selectionEnd!==field.value.length)e.push('copy selection');if(!d.querySelector('[data-update-copy-status]').textContent)e.push('copy feedback');if(!d.querySelector('form[action$="/check"]'))e.push('status reload');document.querySelector('#metrics').textContent=JSON.stringify(e)}catch(error){document.querySelector('#metrics').textContent=JSON.stringify([String(error)])}},500)"""
+            script = """const f=document.querySelector('iframe');let stage=0;const e=[];f.onload=()=>setTimeout(()=>{const d=f.contentDocument,w=f.contentWindow;try{if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow '+stage);if(stage===0){stage++;d.querySelector('form[action$="/prepare"]').requestSubmit();return}if(stage===1){const form=d.querySelector('form[action$="/run"]');for(const name of ['backup','restore']){const field=form.querySelector('[name='+name+']');if(field.required||field.value||!field.closest('details')||field.closest('details').open)e.push('optional reference');const optional=field.closest('details');optional.open=true;field.focus();if(d.activeElement!==field||d.documentElement.scrollWidth>w.innerWidth)e.push('expanded optional reference');optional.open=false;}for(const name of ['writers','confirm'])form.querySelector('[name='+name+']').checked=true;stage++;form.requestSubmit();return}const field=d.querySelector('#update-command'),button=d.querySelector('[data-update-copy="update-command"]');if(!field||!button||d.querySelector('form[action$="/run"]'))throw Error('approved command UI');Object.defineProperty(w.navigator,'clipboard',{value:undefined});Object.defineProperty(d,'execCommand',{value:()=>false});button.click();if(field.selectionStart!==0||field.selectionEnd!==field.value.length)e.push('copy selection');if(!button.parentElement.querySelector(':scope > [data-update-copy-status]').textContent)e.push('copy feedback');if(!d.querySelector('form[action$="/check"]'))e.push('status reload');document.querySelector('#metrics').textContent=JSON.stringify(e)}catch(error){document.querySelector('#metrics').textContent=JSON.stringify([String(error)])}},500)"""
             (work/'browser.html').write_text('<iframe style="width:'+str(width)+'px;height:2000px;border:0" src="/admin/updates/index?locale='+locale+'"></iframe><pre id="metrics"></pre><script>'+script+'</script>')
             with tempfile.TemporaryDirectory(prefix='dewawi-m2g-copy-chrome-') as profile:
                 result=subprocess.run([chrome,'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+profile,'--virtual-time-budget=7000','--window-size='+str(width+32)+',2400','--screenshot=/tmp/dewawi-updates-terminal-'+locale+'-'+str(width)+'.png','--dump-dom',c['origin']+'/browser.html'],capture_output=True,text=True,timeout=30)

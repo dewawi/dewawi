@@ -26,6 +26,44 @@ class DewawiDatabaseUpdates
 
     public static function session(): Zend_Session_Namespace { return new Zend_Session_Namespace('DatabaseUpdates'); }
 
+    // Stable, user-facing error categories; anything unknown stays a generic verification failure.
+    public const CODES = ['busy', 'authentication', 'rights', 'confirmation', 'evidence', 'expired', 'alternative', 'legacy', 'plan_changed', 'ambiguous', 'integrity', 'manual_review', 'verification'];
+
+    public static function code(Throwable $error): string
+    {
+        $message = explode(':', $error->getMessage(), 2)[0];
+        if (in_array($message, self::CODES, true)) return $message;
+        if ($message === 'migration_lock_busy') return 'busy';
+        if (in_array($message, ['unresolved_migration', 'migration_failed', 'completion_not_recorded'], true)) return 'manual_review';
+        if (in_array($message, ['approved_plan_changed', 'approved_history_changed', 'execution_time_mismatch'], true)) return 'plan_changed';
+        if ($error instanceof DewawiMigrationException) return 'integrity';
+        // Row or metadata lock wait timeouts: other requests or workers still hold the shared gate.
+        for ($cause = $error; $cause; $cause = $cause->getPrevious()) {
+            if ($cause instanceof PDOException && (int)($cause->errorInfo[1] ?? 0) === 1205) return 'busy';
+        }
+        return 'verification';
+    }
+
+    // Plain CLI summary per category; codes before durable acceptance never started SQL.
+    public static function cliMessage(string $code): string
+    {
+        $messages = [
+            'busy' => 'another update step or a running request/worker (for example the mail worker) still holds the installation gate. Wait a minute and run the same command again.',
+            'authentication' => 'the approving administrator is no longer an active administrator. Approve the update again with an authorized account.',
+            'rights' => 'the database account lacks privileges required for this update. Have the operator grant them on this database only.',
+            'confirmation' => 'the request is unknown, already completed or cancelled, or no longer valid. Reload the update page in the browser.',
+            'evidence' => 'the request has not been approved in the browser. Approve it there first.',
+            'expired' => 'the start window of this approval has expired. Prepare and approve the update again in the browser.',
+            'legacy' => 'an existing file-based or worker update configuration must be reviewed first.',
+            'plan_changed' => 'the database or the migration catalog changed since approval. Prepare a new update plan in the browser.',
+            'ambiguous' => 'objects of a not yet recorded migration already exist. A technical review is required; nothing is registered or repaired automatically.',
+            'integrity' => 'the migration catalog, history or schema does not match the verified references. A technical review is required.',
+            'manual_review' => 'a migration failed, was interrupted or could not be verified. Maintenance stays active. Do not run the command again; inspect the update page and the migration history.',
+        ];
+        $pre = !in_array($code, ['manual_review', 'verification'], true) ? ' This run executed no migration.' : '';
+        return 'Database update stopped [' . $code . ']: ' . ($messages[$code] ?? 'verification failed. Inspect the update page and the migration history; success is never assumed.') . $pre . "\n";
+    }
+
     public static function csrf(): string
     {
         $s = self::session();
@@ -288,8 +326,11 @@ class DewawiDatabaseUpdates
         $this->store->exclusive(function() use ($id, $evidence, $cli): void {
             $c = $this->control(); $this->settled(true);
             $job = $this->store->read('job:' . $id);
-            if (!$job || $job['expires'] <= time() || (!$cli && ($job['context'] !== self::context() || self::session()->job !== $id))) throw new RuntimeException('confirmation');
-            if ($this->store->read('accepted:' . $id) || $this->store->read('result:' . $id)) throw new RuntimeException('manual_review');
+            if (!$job || (!$cli && ($job['context'] !== self::context() || self::session()->job !== $id))) throw new RuntimeException('confirmation');
+            if ($job['expires'] <= time()) throw new RuntimeException('expired');
+            $settledResult = $this->store->read('result:' . $id);
+            // A completed or cancelled request is simply no longer usable; anything else needs review.
+            if ($this->store->read('accepted:' . $id) || $settledResult) throw new RuntimeException(in_array($settledResult['status'] ?? '', ['completed', 'cancelled'], true) ? 'confirmation' : 'manual_review');
             // Keep legacy approvals intact; new approvals carry no historical data review claims.
             if ($cli) $evidence = $this->store->read('approval:' . $id) ?? [];
             else unset($evidence['historical'], $evidence['historical_reference']);
@@ -337,7 +378,7 @@ class DewawiDatabaseUpdates
                     }
                 };
                 $guard();
-                if ($job['expires'] <= time()) throw new RuntimeException('confirmation');
+                if ($job['expires'] <= time()) throw new RuntimeException('expired');
                 $this->store->write('accepted:' . $id, ['at' => time(), 'scope' => $job['scope'] ?? 'single', 'plan' => DewawiMigrationInspector::digest($job['plan']), 'operator' => $job['context'][0], 'transport' => $cli ? 'cli' : 'http', 'connection' => (int)$this->db->fetchOne('SELECT CONNECTION_ID()'), 'deadline' => (int)$deadline]);
                 $verify = function(?string $next = null) use ($job, $targets, $c): void {
                     $proof = $this->progress($job);

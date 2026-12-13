@@ -145,13 +145,18 @@ Betriebseingriff aus.
 
 ## Updateoberfläche und Betriebsgrenzen
 
-„Updates prüfen“ ist rein lesend. Erst „Wartung aktivieren und nächsten Schritt
-vorbereiten“ kann M2G-Zustand einrichten und andere Anwendungszugriffe sperren.
-Die anschließende Freigabe registriert entweder die geprüfte Basis oder führt
-**genau eine** geeignete Migration durch M1 aus. 004 ist grundsätzlich additive
-DDL; die tatsächlichen Größen-, Laufzeit-, MariaDB- und Rechteprüfungen bleiben
-maßgeblich. 005 enthält DML und benötigt die schon vorhandene betreute technische
-Ausführung nach Freigabe. Details: [M2G](../tools/updates/DATABASE.md).
+Das Öffnen der Updateseite ist rein lesend; auch die dort angezeigte Ausführungsart
+(Browser oder Terminal) des vollständigen Plans wird ohne Zustandsänderung ermittelt.
+Erst „Updates vorbereiten“ (bzw. „Basisregistrierung vorbereiten“) kann M2G-Zustand
+einrichten und andere Anwendungszugriffe sperren. Die anschließende Freigabe
+registriert entweder allein die geprüfte Basis oder führt den **vollständigen**
+geordneten Plan aller ausstehenden Migrationen durch M1 aus; gespeicherte ältere
+Einzelschrittaufträge behalten ihren Umfang. Ein ungeklärter Zielzustand
+(`ambiguous`) oder eine fehlgeschlagene Migration sperrt den gesamten Plan vor bzw.
+ab der betroffenen Migration. 004 ist grundsätzlich additive DDL; die tatsächlichen
+Größen-, Laufzeit-, MariaDB- und Rechteprüfungen bleiben maßgeblich. 005 enthält
+DML; ein Plan mit 005 läuft über den freigegebenen Terminalbefehl.
+Details: [M2G](../tools/updates/DATABASE.md).
 
 Keine Migration aktiviert Geoapify, erteilt Datenschutzfreigaben oder richtet Cron
 ein. Das Geocoding-Schema muss vor Nutzung der neuen Speicherkette vollständig

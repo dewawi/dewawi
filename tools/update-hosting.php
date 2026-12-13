@@ -19,8 +19,10 @@ try {
     if (DEEC_UpdateMaintenance::mode($options) === 'database') {
         if ($args['command'] !== 'execute') throw new RuntimeException();
         require_once __DIR__ . '/updates/Database.php';
-        (new DewawiDatabaseUpdates($db, $root, $options))->execute($args['request'] ?? '', [], true);
-        echo "Execution finished; inspect retained result and M1 history\n";
+        try { (new DewawiDatabaseUpdates($db, $root, $options))->execute($args['request'] ?? '', [], true); }
+        catch (Throwable $e) { fwrite(STDERR, DewawiDatabaseUpdates::cliMessage(DewawiDatabaseUpdates::code($e))); exit(1); }
+        // execute() returns only after every target is verified in the M1 history and maintenance ended.
+        echo "Database update completed and verified against the migration history; maintenance ended. Reload the update page.\n";
         exit;
     }
     $selection = DEEC_UpdateMaintenance::storage($options, $root, $args['command'] === 'init');
@@ -33,4 +35,4 @@ try {
         if ((new DewawiHostingUpdates($selection['path'], $db, $root . '/install/config/migrations', false, $selection))->execute($args['request'] ?? '', true) !== 'completed') throw new RuntimeException();
         echo "Execution finished; inspect retained result and M1 history\n";
     }
-} catch (Throwable $e) { fwrite(STDERR, "Hosting update stopped; inspect prerequisites and retained state\n"); exit(1); }
+} catch (Throwable $e) { fwrite(STDERR, "Update stopped: check --config, --environment, the database connection and the retained update state; success is never assumed.\n"); exit(1); }

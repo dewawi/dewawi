@@ -22,6 +22,21 @@ Entwicklungsstand.
   im eigenen Mandanten. Administratorrechte allein erlauben weiterhin kein Lesen.
   Mitgliedschaften und Änderungen werden protokolliert.
 
+### Verbesserungen
+
+- Updateverwaltung (U1): Die Seite beginnt mit dem Gesamtstatus, den ausstehenden
+  Updates und der nächsten Aktion; abgeschlossene Updates und technische Details sind
+  eingeklappt, mobil erscheint der Status vor dem Administrationsmenü. Verständliche
+  Updatenamen, Kennzeichnung unveröffentlichter Entwicklungsstände, getrennte Angabe
+  von veröffentlichter Version, Entwicklungsstand und Migrationsstand der Datenbank,
+  Ausführungsart (Browser/Terminal) des Gesamtplans bereits in der lesenden Ansicht,
+  optionale schreibgeschützte SQL-Anzeige mit Prüfsumme, Zeiten in der
+  Anwendungszeitzone und ein kurzer Sicherungsumfang. Fehler werden nach Kategorie
+  erklärt (u. a. „System beschäftigt“, fehlende Rechte, abgelaufene Freigabe,
+  Integritätsproblem); die Terminalausgabe nennt Kategorie und nächsten Schritt bei
+  unveränderten Exit-Codes. Freigabe-, Wartungs- und Migrationsschutz bleiben
+  unverändert. Siehe [M2G](tools/updates/DATABASE.md).
+
 ### Sicherheit
 
 - Nur TLS/STARTTLS mit Zertifikatsprüfung, Netzwerkrichtlinie gegen interne Ziele,

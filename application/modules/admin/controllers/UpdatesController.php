@@ -59,6 +59,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             if (!(error_reporting() & $severity)) return false;
             throw new ErrorException('update_inspection_failed');
         });
+        $inspector = null;
         try {
             $inspector = $this->inspector();
             $report = $inspector->inspect();
@@ -70,25 +71,28 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
         $version = dewawiVersion();
         if ($version === null) $report['issues'][] = 'version_invalid';
         $names = [];
-        $labels = ['baseline/1.1.8' => 'UPDATES_DB_REGISTER', '1.1.8-1.1.9/001-shop-shipping.sql' => 'UPDATES_DB_SHIPPING', '1.1.8-1.1.9/002-shop-shipping-tax.sql' => 'UPDATES_DB_SHIPPING_TAX', '1.1.8-1.1.9/003-shop-payment.sql' => 'UPDATES_DB_PAYMENT', '1.1.8-1.1.9/004-contact-geocoding.sql' => 'UPDATES_DB_GEOCODING', '1.1.8-1.1.9/005-email-suppression.sql' => 'UPDATES_DB_SUPPRESSION', '1.1.8-1.1.9/006-product-selection.sql' => 'UPDATES_DB_SELECTION', '1.1.8-1.1.9/007-mail-inbox.sql' => 'UPDATES_DB_MAIL_INBOX'];
-        foreach ($report['migrations'] as $migration) $names[$migration['id']] = isset($labels[$migration['id']]) ? $this->view->translate($labels[$migration['id']]) : ucwords(str_replace('-', ' ', preg_replace('/^[0-9]+-/', '', basename($migration['id'], '.sql'))));
+        foreach ($report['migrations'] as $migration) $names[$migration['id']] = $this->migrationName($migration['id']);
         $this->view->migrationNames = $names;
         $databaseMode = DEEC_UpdateMaintenance::mode($this->options()) === 'database';
         $this->view->databaseMode = $databaseMode;
         if ($databaseMode) {
             require_once dirname(APPLICATION_PATH) . '/tools/updates/Database.php';
-            $this->view->assign(['applicationVersion' => $version, 'updateReport' => $report, 'databaseCsrf' => DewawiDatabaseUpdates::csrf(), 'databaseState' => null]);
+            $this->view->assign(['applicationVersion' => $version, 'updateReport' => $report, 'databaseCsrf' => DewawiDatabaseUpdates::csrf(), 'databaseState' => null, 'databaseRoute' => null, 'databaseRoutes' => []]
+                + $this->catalogOverview($report, $version, $inspector));
             try {
                 $service = $this->database();
                 $this->view->databaseState = $state = $service->status();
-                $routes = [];
+                $routes = $pending = [];
                 foreach ($report['migrations'] as $migration) {
                     if ($migration['status'] !== 'pending') continue;
                     $plan = ['pending' => [$migration['id']]];
                     if ($migration['id'] === DewawiMigrationInspector::BASELINE) $plan['operation'] = 'baseline';
                     $routes[$migration['id']] = $service->suitability($plan);
+                    $pending[] = $migration['id'];
                 }
                 $this->view->databaseRoutes = $routes;
+                // The plan preparation would bind: the baseline registers alone, feature updates run as one complete plan.
+                if ($pending) $this->view->databaseRoute = $service->suitability($pending[0] === DewawiMigrationInspector::BASELINE ? ['pending' => [$pending[0]], 'operation' => 'baseline'] : ['pending' => $pending]);
                 if ($state['job']) $this->view->terminal = $service->terminalCommand($state['job'], Zend_Controller_Front::getInstance()->getParam('bootstrap')->getEnvironment());
             }
             catch (Throwable $e) { $this->view->updateApprovalError = $this->databaseError($e); }
@@ -166,8 +170,44 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
 
     private function databaseError(Throwable $error): string
     {
-        $code = in_array($error->getMessage(), ['authentication', 'confirmation', 'evidence', 'alternative', 'legacy', 'manual_review', 'plan_changed', 'ambiguous'], true) ? $error->getMessage() : 'verification';
-        return 'UPDATES_DB_ERROR_' . strtoupper($code);
+        require_once dirname(APPLICATION_PATH) . '/tools/updates/Database.php';
+        return 'UPDATES_DB_ERROR_' . strtoupper(DewawiDatabaseUpdates::code($error));
+    }
+
+    // Convention: UPDATES_MIGRATION_<FILE DESCRIPTION>; the readable file description is shown until a translation exists.
+    private function migrationName(string $id): string
+    {
+        if ($id === DewawiMigrationInspector::BASELINE) return $this->view->translate('UPDATES_DB_REGISTER');
+        $slug = preg_replace('/^[0-9]+-/', '', basename($id, '.sql'));
+        $suffix = strtoupper(str_replace('-', '_', $slug));
+        $translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+        return $translator instanceof DEEC_Translate && $translator->has('UPDATES_MIGRATION_' . $suffix) ? $this->view->translate('UPDATES_MIGRATION_' . $suffix) : ucfirst(str_replace('-', ' ', $slug));
+    }
+
+    // Release state per transition, actual migration level and original SQL of open steps, all from the validated catalog.
+    private function catalogOverview(array $report, ?string $version, ?DewawiMigrationInspector $inspector): array
+    {
+        $development = null; $unreleased = $sources = $transitions = [];
+        foreach ($report['migrations'] as $migration) {
+            if ($migration['transition'] === null) continue;
+            $to = explode('-', $migration['transition'], 2)[1];
+            if ($version !== null && version_compare($to, $version, '>')) {
+                $unreleased[$migration['id']] = $to;
+                if ($development === null || version_compare($to, $development, '>')) $development = $to;
+            }
+            $transitions[$to]['total'] = ($transitions[$to]['total'] ?? 0) + 1;
+            $transitions[$to]['done'] = ($transitions[$to]['done'] ?? 0) + ($migration['status'] === 'completed' ? 1 : 0);
+            if ($inspector && in_array($migration['status'], ['pending', 'started', 'failed'], true)) $sources[$migration['id']] = $inspector->source($migration['id']);
+        }
+        // Only a valid history establishes a level: the baseline, then every completely applied transition in order.
+        $level = $report['pending'] !== null && $report['baseline'] === 'completed' ? substr(DewawiMigrationInspector::BASELINE, strlen('baseline/')) : null;
+        $partial = null;
+        if ($level !== null) foreach ($transitions as $to => $counts) {
+            if ($counts['done'] === $counts['total']) { $level = (string)$to; continue; }
+            if ($counts['done'] > 0) $partial = ['version' => (string)$to] + $counts;
+            break;
+        }
+        return ['developmentVersion' => $development, 'unreleasedMigrations' => $unreleased, 'schemaLevel' => $level, 'schemaPartial' => $partial, 'migrationSources' => $sources];
     }
 
     public function checkAction() { return $this->databaseAction('check'); }
@@ -191,8 +231,9 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             else $service->execute($post['job'], array_intersect_key($post, array_flip(['confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference'])));
             return $this->_helper->redirector->gotoSimple('index', 'updates', 'admin');
         } catch (Throwable $error) {
-            $this->getResponse()->setHttpResponseCode(in_array($error->getMessage(), ['authentication', 'confirmation'], true) ? 403 : 409);
-            $this->view->updateApprovalError = $this->databaseError($error);
+            $this->view->updateApprovalError = $key = $this->databaseError($error);
+            // Unusable requests keep their 403 contract; every other refusal is a state conflict.
+            $this->getResponse()->setHttpResponseCode(in_array($key, ['UPDATES_DB_ERROR_AUTHENTICATION', 'UPDATES_DB_ERROR_CONFIRMATION', 'UPDATES_DB_ERROR_EXPIRED'], true) ? 403 : 409);
             $this->_helper->viewRenderer->setRender('index'); $this->indexAction();
         } finally { restore_error_handler(); }
     }

@@ -92,6 +92,13 @@ class DewawiMigrationInspector
         return $result;
     }
 
+    // Original bytes of a registered, already validated catalog file; never resolves a free path.
+    public function source(string $id): array
+    {
+        if (!isset($this->catalog[$id])) throw new DewawiMigrationException('unknown_migration');
+        return ['sql' => $this->catalog[$id]['sql'], 'checksum' => $this->catalog[$id]['checksum']];
+    }
+
     public function verifyUnapplied(string $id): void
     {
         if (!isset($this->catalog[$id])) throw new DewawiMigrationException('unknown_migration');

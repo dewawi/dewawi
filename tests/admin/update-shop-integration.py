@@ -1,5 +1,6 @@
 """Real default update UI -> registered feature catalog -> existing checkout/ERP fixtures."""
 import json
+import re
 import runpy
 import shutil
 import subprocess
@@ -34,8 +35,17 @@ def run(c):
         check(action in forms, 'Missing '+action+' form')
         return forms[action]
 
+    seen = {}
+
+    def token():
+        # The status reload form is only shown where useful; any update form of this session carries its token.
+        status, body, _ = request('/admin/updates/index')
+        found = re.search(r'name="csrf" value="([0-9a-f]+)"', body)
+        if found: seen['csrf'] = found[1]
+        return {'csrf': seen['csrf']}
+
     def post(action, data=None, expected=302):
-        status, body, _ = request('/admin/updates/'+action, fields(action) if data is None else data)
+        status, body, _ = request('/admin/updates/'+action, (token() if action == 'check' else fields(action)) if data is None else data)
         check(status == expected, action+' failed: '+str(status)+' '+body[-1500:])
 
     def evidence():
@@ -43,13 +53,13 @@ def run(c):
                     restore='synthetic restore drill', historical='1', historical_reference='synthetic baseline verification')
 
     before = sql('SHOW TABLES', database)
-    fields('check'); fields('check')
+    fields('prepare'); fields('prepare')
     check(sql('SHOW TABLES', database) == before, 'GET set up update infrastructure or history')
     for role in ['guest', 'reader', 'inactive', 'deleted', 'mismatch']:
         for action in ['index', 'check', 'prepare', 'run']:
             check(request('/admin/updates/'+action+'?role='+role+'&direct=1', None if action == 'index' else {})[0] == 403,
                   'Unauthorized shared update entry: '+role+'/'+action)
-    post('check', dict(fields('check'), csrf='invalid'), 403)
+    post('check', dict(fields('prepare'), csrf='invalid'), 403)
     check(sql('SHOW TABLES', database) == before, 'CSRF failure mutated schema')
     post('check')
     check(sql('SHOW TABLES', database) == before, 'Read-only check mutated schema')

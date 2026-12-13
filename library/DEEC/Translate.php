@@ -93,6 +93,12 @@ class DEEC_Translate
 		if (is_dir($base . '/' . $module)) $this->loadDir($module, $base . '/' . $module);
 	}
 
+	public function has(string $key): bool
+	{
+		foreach ($this->data as $entries) if (isset($entries[$key])) return true;
+		return false;
+	}
+
 	public function t(string $key, array $args = [], array $domains = []): string
 	{
 		if ($key === '') return '';

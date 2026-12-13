@@ -45,8 +45,10 @@ def run(c, h):
     check(f'data-update-progress="{len(shipped)}"' in get(),'Complete plan progress omitted migrations')
     check(c['request']('/ordinary-write')[0]==200,'Complete plan retained maintenance')
     before=sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])
-    run_cli(data,False)
-    post('prepare')
+    replay=run_cli(data,False)
+    check('[confirmation]' in replay.stderr and 'executed no migration' in replay.stderr, 'Replay of a completed request is not explained: '+replay.stderr)
+    check(not re.search(r'action="[^"]*/prepare"', get()), 'Nothing pending still offers preparation')
+    post('prepare', h['token']())
     check(sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])==before,'Empty plan or replay rewrote completed history')
     check('name="job"' not in get(),'Empty plan offers approval')
 

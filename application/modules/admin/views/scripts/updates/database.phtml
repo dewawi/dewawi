@@ -1,48 +1,99 @@
 <?php
-$label = function(string $key): string { return $this->escape($this->translate($key)); };
+$label = function(string $key, array $args = []): string { return $this->escape($this->translate($key, $args)); };
 $url = function(string $action): string { return $this->escape($this->url(['module' => 'admin', 'controller' => 'updates', 'action' => $action], null, true)); };
-$s = $this->databaseState; $job = $s['job'] ?? null; $last = $s['last'] ?? null; $terminal = $this->terminal ?? [];
+$report = $this->updateReport; $s = $this->databaseState; $job = $s['job'] ?? null; $last = $s['last'] ?? null; $terminal = $this->terminal ?? [];
+$names = $this->migrationNames; $sources = $this->migrationSources ?? []; $unreleased = $this->unreleasedMigrations ?? [];
 $this->headScript()->appendFile($this->baseUrl() . '/js/admin-updates.js');
-echo $this->render('updates/summary.phtml');
+// Times are stored in UTC and shown in the application's configured time zone, with its abbreviation.
+$zone = new DateTimeZone(date_default_timezone_get());
+$time = function($value) use ($zone): string {
+    $date = is_int($value) ? new DateTimeImmutable('@' . $value) : DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)$value, new DateTimeZone('UTC'));
+    return $date ? $this->escape($date->setTimezone($zone)->format($this->translate('UPDATES_DB_TIME_FORMAT'))) : '—';
+};
+$name = function(string $id) use ($names): string { return $this->escape($names[$id] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); };
+$badge = function(string $id) use ($unreleased, $label): string {
+    return isset($unreleased[$id]) ? ' <span class="dw-badge dw-badge--warning">' . $label('UPDATES_DB_UNRELEASED', [$unreleased[$id]]) . '</span>' : '';
+};
+$sql = function(string $id) use ($sources, $label): string {
+    if (!isset($sources[$id])) return '';
+    $field = 'update-sql-' . substr(hash('sha256', $id), 0, 12);
+    return '<details class="dw-system-updates__sql"><summary>' . $label('UPDATES_DB_SQL_SHOW') . '</summary>'
+        . '<p><code>' . $this->escape($id) . '</code><br>SHA-256 <code>' . $this->escape($sources[$id]['checksum']) . '</code></p>'
+        . '<textarea id="' . $field . '" class="dw-update-command" rows="12" readonly spellcheck="false" aria-label="' . $label('UPDATES_DB_SQL_LABEL', [$id]) . '">' . $this->escape($sources[$id]['sql']) . '</textarea>'
+        . '<button type="button" class="dw-btn" data-update-copy="' . $field . '" data-copied="' . $label('UPDATES_DB_SQL_COPIED') . '" data-copy-failed="' . $label('UPDATES_DB_SQL_COPY_MANUAL') . '">' . $label('UPDATES_DB_SQL_COPY') . '</button>'
+        . ' <span data-update-copy-status role="status"></span></details>';
+};
+$blocking = array_values(array_intersect($report['issues'], ['history_unavailable', 'unresolved', 'checksum', 'invalid_history', 'catalog_invalid', 'version_invalid']));
+$open = array_values(array_filter($report['migrations'], static fn(array $m): bool => !in_array($m['status'], ['completed', 'unknown'], true)));
+$done = array_values(array_filter($report['migrations'], static fn(array $m): bool => $m['status'] === 'completed'));
+$lastState = $last['state'] ?? null;
+$blocked = $blocking || !empty($s['blocked']);
+$preparable = $s && !$job && !$blocked && ($report['pending'] > 0 || $report['baseline'] === 'not_registered');
+$awaitingExternal = ($job && !empty($job['approved']) && !$job['http']) || $lastState === 'running';
+// The latest request stays prominent while it matters; an old success moves into the details once new updates are pending.
+$showLast = $last && !($job && $last['id'] === $job['id'])
+    && (!empty($s['blocked']) || !empty($s['remainder']) || !in_array($lastState, ['completed', 'cancelled', 'expired'], true) || ($lastState === 'completed' && $report['pending'] === 0));
+if ($blocked) $head = $lastState === 'running' && !$blocking ? ['UPDATES_DB_HEAD_RUNNING', []] : ['UPDATES_DB_HEAD_REVIEW', []];
+elseif ($job) $head = [!empty($job['approved']) && !$job['http'] ? 'UPDATES_DB_HEAD_TERMINAL' : 'UPDATES_DB_HEAD_APPROVAL', []];
+elseif ($report['pending'] === null) $head = ['UPDATES_DB_HEAD_UNKNOWN', []];
+elseif ($report['baseline'] === 'not_registered') $head = ['UPDATES_DB_HEAD_BASELINE', []];
+elseif ($report['pending'] > 0) $head = [$report['pending'] === 1 ? 'UPDATES_DB_HEAD_PENDING_ONE' : 'UPDATES_DB_HEAD_PENDING', [(int)$report['pending']]];
+else $head = ['UPDATES_DB_HEAD_CURRENT', []];
+$baselineNotice = '<p id="updates-baseline-notice" class="dw-alert dw-alert--warning">' . $label('UPDATES_DB_BASELINE_NOTICE') . '</p>';
+$baselineProminent = $report['baseline'] !== 'completed' || ($job && ($job['plan']['operation'] ?? '') === 'baseline');
+$lastBlock = function() use ($last, $label, $name) {
+    $progress = $last['progress']; ?>
+    <p role="status"<?php if ($last['state'] === 'completed') : ?> class="dw-alert dw-alert--success"<?php endif; ?>><?php echo $label('UPDATES_DB_LAST'); ?> <strong><?php echo count($last['targets']) > 1 ? $label('UPDATES_DB_PLAN') . ' (' . count($last['targets']) . ')' : $name($last['plan']['pending'][0]); ?></strong> — <span data-update-state="<?php echo $this->escape($last['state']); ?>"><?php echo $label('UPDATES_DB_STATE_' . strtoupper($last['state'])); ?></span></p>
+    <?php if ($progress) : ?>
+        <p <?php if ($last['state'] === 'running') : ?>data-update-running="1"<?php endif; ?>><?php echo $label('UPDATES_DB_PROGRESS'); ?> <span data-update-progress="<?php echo (int)$progress['completed']; ?>"><?php echo (int)$progress['completed']; ?> / <?php echo (int)$progress['total']; ?></span></p>
+        <progress max="<?php echo max(1, (int)$progress['total']); ?>" value="<?php echo (int)$progress['completed']; ?>" aria-label="<?php echo $label('UPDATES_DB_PROGRESS'); ?>"></progress>
+        <?php if (count($last['targets']) > 1) : ?><ol><?php foreach ($last['targets'] as $number => $target) :
+            $step = $number < $progress['completed'] ? 'UPDATES_DB_SUCCESS' : ($number === $progress['completed'] && $progress['current_status'] === 'started' ? 'UPDATES_DB_STATE_RUNNING' : ($number === $progress['completed'] && $progress['current_status'] === 'failed' ? 'UPDATES_DB_FAILED' : 'UPDATES_DB_PENDING')); ?>
+            <li><?php echo $name($target); ?> — <?php echo $label($step); ?></li>
+        <?php endforeach; ?></ol><?php endif; ?>
+        <?php if ($last['state'] === 'running' && $progress['current']) : ?><p><?php echo $label('UPDATES_DB_CURRENT'); ?> <?php echo $name($progress['current']); ?></p><?php endif; ?>
+    <?php endif; ?>
+    <?php if ($last['state'] === 'partial') : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_PARTIAL_NOTICE'); ?></p><?php endif; ?>
+<?php };
+// Manual status reload only where an external terminal run or a running request can change the state.
+$checkForm = function() use ($url, $label) { ?>
+    <form method="post" action="<?php echo $url('check'); ?>" data-autosave="false">
+        <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
+        <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CHECK'); ?></button>
+    </form>
+<?php };
 ?>
 <div class="dw-system-updates">
 <?php if ($this->updateApprovalError) : ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $label($this->updateApprovalError); ?></p><?php endif; ?>
-<?php if ($s) : ?>
-<p><?php echo $label('UPDATES_DB_CHECK_NOTICE'); ?></p>
-<form method="post" action="<?php echo $url('check'); ?>" data-autosave="false">
-    <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
-    <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CHECK'); ?></button>
-</form>
+<h3 class="dw-system-updates__head" data-update-head="<?php echo $this->escape(strtolower(substr($head[0], strlen('UPDATES_DB_HEAD_')))); ?>"><?php echo $label($head[0], $head[1]); ?></h3>
+<?php if ($blocking) : ?>
+    <div class="dw-alert dw-alert--danger" role="alert"><ul><?php foreach ($blocking as $issue) : ?><li><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul></div>
+<?php endif; ?>
+<?php if ($showLast) : $lastBlock(); endif; ?>
+<?php if (!empty($s['blocked']) && $lastState !== 'running') : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_ERROR_MANUAL_REVIEW'); ?></p><?php endif; ?>
+<?php if (!empty($s['maintenance'])) : ?><p class="dw-alert dw-alert--info" role="status"><?php echo $label('UPDATES_DB_MAINTENANCE'); ?></p><?php endif; ?>
+<?php if ($baselineProminent && $report['baseline'] !== 'unknown') echo $baselineNotice; ?>
 
-    <?php if ($last) : ?>
-        <p role="status"><?php echo $label('UPDATES_DB_LAST'); ?> <strong><?php echo count($last['targets']) > 1 ? $label('UPDATES_DB_PLAN') . ' (' . count($last['targets']) . ')' : $this->escape($this->migrationNames[$last['plan']['pending'][0]] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></strong> — <span data-update-state="<?php echo $this->escape($last['state']); ?>"><?php echo $label('UPDATES_DB_STATE_' . strtoupper($last['state'])); ?></span></p>
-        <?php if ($last['progress']) : $progress = $last['progress']; ?>
-            <p <?php if ($last['state'] === 'running') : ?>data-update-running="1"<?php endif; ?>><?php echo $label('UPDATES_DB_PROGRESS'); ?> <span data-update-progress="<?php echo (int)$progress['completed']; ?>"><?php echo (int)$progress['completed']; ?> / <?php echo (int)$progress['total']; ?></span></p>
-            <progress max="<?php echo max(1, (int)$progress['total']); ?>" value="<?php echo (int)$progress['completed']; ?>" aria-label="<?php echo $label('UPDATES_DB_PROGRESS'); ?>"></progress>
-            <?php if (count($last['targets']) > 1) : ?><ol><?php foreach ($last['targets'] as $number => $target) :
-                $stepStatus = $number < $progress['completed'] ? 'UPDATES_DB_SUCCESS' : ($number === $progress['completed'] && $progress['current_status'] === 'started' ? 'UPDATES_DB_STATE_RUNNING' : ($number === $progress['completed'] && $progress['current_status'] === 'failed' ? 'UPDATES_DB_FAILED' : 'UPDATES_DB_PENDING')); ?>
-                <li><?php echo $this->escape($this->migrationNames[$target] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?> — <?php echo $label($stepStatus); ?></li>
-            <?php endforeach; ?></ol><?php endif; ?>
-            <?php if ($last['state'] === 'running' && $progress['current']) : ?><p><?php echo $label('UPDATES_DB_CURRENT'); ?> <?php echo $this->escape($this->migrationNames[$progress['current']] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></p><?php endif; ?>
-        <?php endif; ?>
-        <?php if ($last['state'] === 'partial') : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_PARTIAL_NOTICE'); ?></p><?php endif; ?>
-        <?php if ($s['blocked']) : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_ERROR_MANUAL_REVIEW'); ?></p><?php endif; ?>
-    <?php endif; ?>
-    <?php if ($s['maintenance']) : ?><p role="status"><?php echo $label('UPDATES_DB_MAINTENANCE'); ?></p><?php endif; ?>
-    <?php if ($job) : $baseline = ($job['plan']['operation'] ?? '') === 'baseline'; ?>
-        <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
-        <ol><?php foreach ($job['targets'] as $target) : ?><li><?php echo $this->escape($this->migrationNames[$target] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); ?></li><?php endforeach; ?></ol>
-        <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p>
-        <p><?php echo $label($job['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?> · <?php echo $label('UPDATES_DB_START_UNTIL'); ?> <?php echo $this->escape(gmdate('Y-m-d H:i:s', $job['expires'])); ?> UTC</p>
-        <?php if (!$job['http']) : ?><p><?php echo $label('UPDATES_DB_REASON_' . strtoupper($job['reason'] ?? 'ddl')); ?></p><?php endif; ?>
+<?php if ($awaitingExternal && !$job) $checkForm(); ?>
+<?php if ($job) : $baseline = ($job['plan']['operation'] ?? '') === 'baseline'; ?>
+    <section aria-label="<?php echo $label('UPDATES_DB_NEXT'); ?>">
         <?php if ($terminal) : ?>
             <?php if (isset($terminal['command'])) : ?>
                 <p><?php echo $label('UPDATES_DB_TERMINAL_HELP'); ?></p>
-                <textarea id="update-command" class="dw-update-command" rows="5" readonly aria-label="<?php echo $label('UPDATES_DB_COMMAND'); ?>"><?php echo $this->escape($terminal['command']); ?></textarea>
+                <textarea id="update-command" class="dw-update-command" rows="5" readonly spellcheck="false" aria-label="<?php echo $label('UPDATES_DB_COMMAND'); ?>"><?php echo $this->escape($terminal['command']); ?></textarea>
                 <button type="button" class="dw-btn" data-update-copy="update-command" data-copied="<?php echo $label('UPDATES_DB_COPIED'); ?>" data-copy-failed="<?php echo $label('UPDATES_DB_COPY_MANUAL'); ?>"><?php echo $label('UPDATES_DB_COPY'); ?></button>
                 <span data-update-copy-status role="status"></span>
             <?php else : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_COMMAND_' . strtoupper($terminal['error'])); ?></p><?php endif; ?>
         <?php endif; ?>
+        <?php if ($awaitingExternal) $checkForm(); ?>
+        <p><strong><?php echo $label($job['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?></strong><?php if (!$job['http']) : ?> – <?php echo $label('UPDATES_DB_REASON_' . strtoupper($job['reason'] ?? 'ddl')); ?><?php endif; ?></p>
+        <p><?php echo $label('UPDATES_DB_START_UNTIL'); ?> <?php echo $time((int)$job['expires']); ?></p>
+        <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
+        <ol class="dw-system-updates__steps"><?php foreach ($job['targets'] as $target) : ?><li><strong><?php echo $name($target); ?></strong><?php echo $badge($target) . $sql($target); ?></li><?php endforeach; ?></ol>
+        <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p>
+        <details><summary><?php echo $label('UPDATES_DB_BACKUP_SCOPE'); ?></summary>
+            <ul><?php foreach (['DATABASE', 'CONFIG', 'MAIL_KEY', 'FILES', 'RESTORE'] as $item) : ?><li><?php echo $label('UPDATES_DB_BACKUP_' . $item); ?></li><?php endforeach; ?></ul>
+        </details>
         <?php if (empty($job['approved']) || $job['http']) : ?>
         <form method="post" action="<?php echo $url('run'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
@@ -56,29 +107,61 @@ echo $this->render('updates/summary.phtml');
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($job['http'] ? 'UPDATES_DB_EXECUTE' : 'UPDATES_DB_APPROVE'); ?></button>
         </form>
         <?php endif; ?>
-    <?php elseif (!$s['blocked']) : ?>
-        <p><?php echo $label($this->updateReport['pending'] === 0 ? 'UPDATES_DB_NO_PENDING' : 'UPDATES_DB_PREPARE_NOTICE'); ?></p>
+    </section>
+<?php elseif ($open && ($preparable || $blocked)) : ?>
+    <?php if ($preparable) : $route = $this->databaseRoute; ?>
+        <?php if ($route) : ?><p><strong><?php echo $label($route['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?></strong><?php if (!$route['http']) : ?> – <?php echo $label('UPDATES_DB_REASON_' . strtoupper($route['reason'])); ?><?php endif; ?></p><?php endif; ?>
         <form method="post" action="<?php echo $url('prepare'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
-            <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_DB_PREPARE'); ?></button>
+            <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($report['baseline'] === 'not_registered' ? 'UPDATES_DB_PREPARE_BASELINE' : 'UPDATES_DB_PREPARE'); ?></button>
         </form>
+        <p><?php echo $label('UPDATES_DB_PREPARE_NOTICE'); ?></p>
     <?php endif; ?>
-    <?php if ($s['maintenance'] && !$s['blocked'] && !$s['remainder']) : ?>
-        <form method="post" action="<?php echo $url('cancel'); ?>" data-autosave="false">
-            <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
-            <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CANCEL'); ?></button>
-        </form>
-    <?php endif; ?>
+    <ul class="dw-system-updates__steps">
+    <?php foreach ($open as $migration) : ?>
+        <li><strong><?php echo $name($migration['id']); ?></strong><?php echo $badge($migration['id']); ?><?php if ($migration['status'] !== 'pending') : ?> — <?php echo $label('UPDATES_STATUS_' . strtoupper($migration['status'])); ?><?php endif; ?><?php echo $sql($migration['id']); ?></li>
+    <?php endforeach; ?>
+    </ul>
 <?php endif; ?>
-<details><summary><?php echo $label('UPDATES_DB_DETAILS'); ?></summary>
+<?php if ($s && !empty($s['maintenance']) && empty($s['blocked']) && empty($s['remainder'])) : ?>
+    <form method="post" action="<?php echo $url('cancel'); ?>" data-autosave="false">
+        <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
+        <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_CANCEL'); ?></button>
+    </form>
+<?php endif; ?>
+
+<dl class="dw-system-updates__versions">
+    <dt><?php echo $label('UPDATES_RELEASED_VERSION'); ?></dt><dd><?php echo $this->escape($this->applicationVersion ?? $this->translate('APP_VERSION_UNKNOWN')); ?></dd>
+    <?php if ($this->developmentVersion) : ?><dt><?php echo $label('UPDATES_DB_DEVELOPMENT'); ?></dt><dd><?php echo $label('UPDATES_DB_DEVELOPMENT_VALUE', [$this->developmentVersion]); ?></dd><?php endif; ?>
+    <dt><?php echo $label('UPDATES_DB_LEVEL'); ?></dt><dd><?php
+        if ($this->schemaLevel === null) echo $label($report['pending'] !== null && $report['baseline'] === 'not_registered' ? 'UPDATES_BASELINE_NOT_REGISTERED' : 'UPDATES_STATUS_UNKNOWN');
+        else echo (in_array($this->schemaLevel, $unreleased, true) ? $label('UPDATES_DB_DEVELOPMENT_VALUE', [$this->schemaLevel]) : $this->escape($this->schemaLevel)) . ($this->schemaPartial ? ' · ' . $label('UPDATES_DB_LEVEL_PARTIAL', [$this->schemaPartial['version'], $this->schemaPartial['done'], $this->schemaPartial['total']]) : '');
+    ?></dd>
+</dl>
+
+<?php if ($done) : ?>
+<details class="dw-system-updates__done"><summary><?php echo $label(count($done) === 1 ? 'UPDATES_DB_DONE_ONE' : 'UPDATES_DB_DONE', [count($done)]); ?></summary>
+    <?php if (!empty($report['snapshot'])) : ?><p id="updates-snapshot-notice" class="dw-alert dw-alert--info"><?php echo $label('UPDATES_DB_SNAPSHOT_NOTICE'); ?></p><?php endif; ?>
+    <ul class="dw-system-updates__steps">
+    <?php foreach ($done as $migration) : ?>
+        <li><?php echo $name($migration['id']); ?> — <?php echo $label(($migration['origin'] ?? null) === 'snapshot' ? 'UPDATES_DB_INCLUDED' : 'UPDATES_DB_SUCCESS'); ?><?php if ($migration['completed']) : ?> · <?php echo $time($migration['completed']); ?><?php endif; ?></li>
+    <?php endforeach; ?>
+    </ul>
+</details>
+<?php endif; ?>
+
+<details class="dw-system-updates__details"><summary><?php echo $label('UPDATES_DB_DETAILS'); ?></summary>
     <p><?php echo $label('UPDATES_DB_DIAGNOSTICS'); ?></p>
-    <ul><?php foreach ($this->updateReport['issues'] as $issue) : ?><li><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul>
-    <?php if ($job) : ?><p><?php echo $label('UPDATES_DB_NEXT'); ?> <code><?php echo $this->escape(implode(', ', $job['targets'])); ?></code></p><p><code><?php echo $this->escape($job['id']); ?></code></p><?php endif; ?>
+    <?php if (!$baselineProminent || $report['baseline'] === 'unknown') echo $baselineNotice; ?>
+    <?php if ($report['issues']) : ?><ul><?php foreach ($report['issues'] as $issue) : ?><li><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php if ($last && !$showLast) $lastBlock(); ?>
+    <?php if ($this->databaseRoutes) : ?><ul><?php foreach ($this->databaseRoutes as $id => $route) : ?><li><code><?php echo $this->escape($id); ?></code>: <?php echo $label($route['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?><?php if (!$route['http']) : ?> – <?php echo $label('UPDATES_DB_REASON_' . strtoupper($route['reason'])); ?><?php endif; ?></li><?php endforeach; ?></ul><?php endif; ?>
     <?php if ($job) : $entries = array_column($job['plan']['catalog'], null, 'id'); ?>
+        <p><?php echo $label('UPDATES_DB_NEXT'); ?> <code><?php echo $this->escape(implode(', ', $job['targets'])); ?></code></p><p><code><?php echo $this->escape($job['id']); ?></code></p>
         <p><?php echo $label('UPDATES_DB_PLAN_BINDING'); ?> <code><?php echo $this->escape($job['plan']['version']); ?></code> · <code><?php echo $this->escape($job['plan']['database']); ?></code> · <code><?php echo $this->escape($job['plan']['history']); ?></code></p>
         <ol><?php foreach ($job['targets'] as $target) : ?><li><code><?php echo $this->escape($target); ?></code> · <code><?php echo $this->escape($entries[$target]['checksum'] ?? $job['plan']['baseline']); ?></code></li><?php endforeach; ?></ol>
     <?php endif; ?>
     <?php if ($last) : ?><p><?php echo $label('UPDATES_DB_LAST'); ?> <code><?php echo $this->escape($last['id']); ?></code> · <code><?php echo $this->escape($last['plan']['pending'][0]); ?></code></p><?php endif; ?>
-    <ul><?php foreach ($this->updateReport['migrations'] as $migration) : ?><li><code><?php echo $this->escape($migration['id']); ?></code> — <?php echo $label('UPDATES_STATUS_' . strtoupper($migration['status'])); ?> — <?php echo $label('UPDATES_CHECKSUM_' . strtoupper($migration['checksum'])); ?></li><?php endforeach; ?></ul>
+    <ul><?php foreach ($report['migrations'] as $migration) : ?><li><code><?php echo $this->escape($migration['id']); ?></code><?php echo isset($unreleased[$migration['id']]) ? ' · ' . $label('UPDATES_DB_UNRELEASED', [$unreleased[$migration['id']]]) : ''; ?> — <?php echo $label('UPDATES_STATUS_' . strtoupper($migration['status'])); ?> — <?php echo $label('UPDATES_CHECKSUM_' . strtoupper($migration['checksum'])); ?></li><?php endforeach; ?></ul>
 </details>
 </div>

@@ -1,21 +1,50 @@
 # Database-backed administration (M2G)
 
-Administration → System → Updates shows application version, installed catalog
-updates and their status, the registered baseline and the latest durable request.
-Every pending step shows its route and any technical reason. One approval covers
-the complete ordered feature-update plan; schema baseline registration stays separate.
-Technical identifiers and history/checksum diagnostics are in collapsed details.
-An approved terminal command and concrete operating instructions are shown directly
-with the request, only in its original account/tenant/session context. The
-application release remains 1.1.8; a release number never proves a schema state.
+Administration → System → Updates opens with the overall state (“N database
+updates pending”, “up to date”, “approval required”, “review required”, …), the
+open updates and the next action. Below phone/tablet width the update status comes
+before the administration menu. Completed updates are summarized in a collapsed
+list with completion times in the application's configured time zone (never a
+guessed browser zone); technical identifiers, per-step routes, history/checksum
+diagnostics and the schema-only baseline notice are in collapsed details. The
+baseline notice is shown prominently only while the baseline is unregistered or
+its registration is prepared. An approved terminal command, its copy button and
+“Reload status” lead the page, only in the original account/tenant/session context.
+
+The page separates three facts: the published application version
+(`configs/version.php`), an unreleased development state in the installed catalog
+(any transition ending above that version, e.g. 1.1.9 → 1.2.0, whose steps carry an
+“Unreleased (1.2.0)” badge) and the database migration level (the baseline plus
+every transition whose steps are all verified in the M1 history, with a partially
+applied transition shown as “6 of 7 updates for 1.1.9”). A release number never
+proves a schema state.
+
+Update names come from the translation convention
+`UPDATES_MIGRATION_<FILE DESCRIPTION>` (e.g. `001-mail-imap-sync.sql` →
+`UPDATES_MIGRATION_MAIL_IMAP_SYNC`); without a translation the readable file
+description is shown. The complete ordered plan is always prepared; there is no
+selection of individual migrations or version limits.
+
+The read-only overview already evaluates the browser/terminal route of the
+complete pending plan with the same `suitability()` check that preparation and
+execution apply, and shows it once with its reason. This evaluation creates no
+state, job or maintenance; preparation and execution recheck it bindingly.
+
+“Show SQL” (collapsed per pending, started or failed step, also during
+maintenance) displays the original bytes of the validated catalog file with its
+catalog ID and SHA-256, escaped in a read-only field with a copy button. It uses
+the overview's installation-wide authorization, accepts no path and offers no
+editing, upload or execution.
 
 ## Normal operation
 
-1. An authenticated, active, undeleted administrator chooses “Check updates”.
-   GET and this CSRF-protected POST read catalog/history only; neither creates
-   tables, writes approvals/history nor activates maintenance. Inspection is a
+1. An authenticated, active, undeleted administrator opens the page; it reads
+   catalog/history automatically. GET and the CSRF-protected “Reload status” POST
+   (offered only while a terminal run is approved or running) neither create
+   tables, write approvals/history nor activate maintenance. Inspection is a
    snapshot, not full baseline verification or proof of historical backfills.
-2. “Prepare complete update plan” is a separate authenticated,
+2. “Prepare updates” (“Prepare baseline registration” without a registered
+   baseline) is a separate authenticated,
    CSRF-protected POST. It creates `dewawi_system_update` if needed under the
    existing named setup lock, drains participating requests and activates
    maintenance when a pending plan can be prepared. Its label/notice explicitly
@@ -62,8 +91,8 @@ application release remains 1.1.8; a release number never proves a schema state.
    registered history after each completed migration. It stops at the first error.
    Completion and maintenance release require verified M1 rows for **all** targets
    plus the durable request result. Baseline registration still executes alone.
-   No pending updates means preparation creates no executable request and does
-   not activate maintenance.
+   With no pending updates the page offers no preparation; a stale preparation
+   request still creates no executable request and does not activate maintenance.
 
 New feature jobs carry explicit `scope=all` and `plan.m2g_scope=all` markers.
 Approvals and acceptance bind the scope. The plan marker makes older M2G executors
@@ -184,7 +213,7 @@ every statement. The one-hour budget covers the entire plan. A new remainder
 after a clean interruption requires its own preparation and approval.
 Expired, cancelled, accepted or changed requests cannot be started again.
 
-After CLI completion, use “Reload status and updates” in the original browser.
+After CLI completion, use “Reload status” in the original browser.
 The latest request and verified completed/total counts are retained across
 expiry, session changes and CLI execution. During a running CLI the page reloads
 read-only status every five seconds; the reload never starts SQL. States include:
@@ -207,6 +236,53 @@ SQL upload or arbitrary command/SQL from the browser is accepted. The CLI is an
 exceptional alternative, not a prerequisite for short web updates. The original
 `tools/migrate.php` remains available for separately reviewed emergency work;
 it does not bypass active database maintenance.
+
+## Error categories and terminal messages
+
+Browser refusals and `tools/update-hosting.php` use the same stable categories
+(`DewawiDatabaseUpdates::code()`). The CLI prints one line on standard error,
+`Database update stopped [<category>]: <explanation>`, and keeps exit code 1 for
+every refusal and 0 only for verified success (“Database update completed and
+verified against the migration history; maintenance ended.”). Categories raised
+before durable acceptance add “This run executed no migration.”
+
+| Category | Meaning | Next step |
+| --- | --- | --- |
+| `busy` | Running requests, cron jobs or a worker (e.g. mail sync) still hold the shared gate, or the M1 named lock is taken. Nothing changed. | Wait and retry; never kill other processes blindly. |
+| `rights` | The database account lacks required privileges. | Have the operator grant database-scoped privileges. |
+| `authentication` | The approving account is no longer an active administrator. | Approve again with an authorized account. |
+| `confirmation` | Unknown, foreign-session, already completed or cancelled request. | Reload the page. |
+| `expired` | The ten-minute start window passed before acceptance. | Prepare again. |
+| `evidence` | Approval or write-pause confirmation missing or invalid. | Approve in the browser. |
+| `plan_changed` | Catalog, version, identity or history changed since approval. | Prepare a new plan. |
+| `ambiguous` | Target objects of an unrecorded migration exist. | Reconciliation review; nothing is registered automatically. |
+| `integrity` | Catalog, checksums or history fail validation. | Inspect the unchanged original files and history. |
+| `manual_review` | Failed, interrupted or unverifiable execution. Maintenance stays active. | Do not rerun; inspect schema, history and request records. |
+| `verification` | Any other failure. Success is never assumed. | Technical inspection. |
+
+There are no automatic retries. A `busy` refusal leaves the approval unused and
+can be retried within its start window.
+
+## Backup scope
+
+Before approving, the operator should hold a consistent backup of:
+
+- the complete database, including `dewawi_schema_migration` and `dewawi_system_update`;
+- configuration under `configs/` (at least `database.ini`, `mail.ini`);
+- `configs/mail-credentials.key` — without it stored mailbox passwords cannot be decrypted;
+- file storage under `files/` (including `files/mail`, documents and attachments) and `media/`.
+
+Restore database and files from the same point in time and never edit the
+migration history by hand. The application neither takes nor verifies backups;
+the optional backup/restore references remain unverified notes.
+
+## Supported database versions and browser suitability
+
+The general database support stated in the release notes (MariaDB 10.5, 10.6,
+10.11, 11.4) is independent of browser execution. Browser (HTTP) execution is
+additionally limited to the verified MariaDB 10.5.29+/10.11.14+ branches and to
+short plans as described above; every other supported server runs the same plan
+through the approved terminal command.
 
 ## Existing M2E/M2F and worker installations
 

@@ -68,6 +68,8 @@ if ($role !== 'guest') Zend_Auth::getInstance()->getStorage()->write((object)['i
 else Zend_Auth::getInstance()->clearIdentity();
 $app = new Zend_Application('production', $options + ['config' => $root . '/configs/application.ini']);
 $locale = ($_GET['locale'] ?? '') === 'en_US' ? 'en_US' : 'de_DE';
+// Stands in for the configured application time zone that the bootstrap sets.
+if (isset($_GET['tz']) && in_array($_GET['tz'], DateTimeZone::listIdentifiers(), true)) date_default_timezone_set($_GET['tz']);
 Zend_Registry::set('Config', ['language' => $locale]);
 Zend_Registry::set('Zend_Locale', new Zend_Locale($locale));
 Zend_Registry::set('Zend_Currency', new Zend_Currency(['locale' => $locale]));
