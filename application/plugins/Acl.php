@@ -4,6 +4,12 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 {
 	public function routeShutdown(Zend_Controller_Request_Abstract $request): void
 	{
+		// All access, CSRF and state rules compare route names exactly, so only the one spelling that dispatches is accepted.
+		if (!$this->isCanonicalRoute($request)) {
+			$this->rejectRoute($request);
+			return;
+		}
+
 		if($this->isPublicRequest($request)) return;
 
 		$auth = Zend_Auth::getInstance();
@@ -223,6 +229,38 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 		return $request->getModuleName() === 'campaigns'
 			&& $request->getControllerName() === 'feedback'
 			&& $request->getActionName() === 'index';
+	}
+
+	/**
+	 * The dispatcher maps "Log", "log-" or "DELETE" to the same controller or action as "log" and "delete";
+	 * a case-insensitive filesystem would also load LogController.php for "lo-g".
+	 */
+	private function isCanonicalRoute(Zend_Controller_Request_Abstract $request): bool
+	{
+		foreach ([$request->getModuleName(), $request->getControllerName(), $request->getActionName()] as $name) {
+			if (!is_string($name) || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $name)) return false;
+		}
+
+		$dispatcher = Zend_Controller_Front::getInstance()->getDispatcher();
+		$directory = $dispatcher->getControllerDirectory($request->getModuleName());
+		if (!is_string($directory)) return true;
+		$file = $dispatcher->formatControllerName($request->getControllerName()) . '.php';
+
+		// Action methods are already matched case-sensitively by Zend_Controller_Action::dispatch().
+		return !is_file($directory . '/' . $file) || in_array($file, scandir($directory), true);
+	}
+
+	private function rejectRoute(Zend_Controller_Request_Abstract $request): void
+	{
+		$error = new ArrayObject([], ArrayObject::ARRAY_AS_PROPS);
+		$error->type = Zend_Controller_Plugin_ErrorHandler::EXCEPTION_NO_ROUTE;
+		$error->exception = new Zend_Controller_Router_Exception('Non-canonical route name', 404);
+		$error->request = clone $request;
+		$request
+			->setParam('error_handler', $error)
+			->setModuleName('default')
+			->setControllerName('error')
+			->setActionName('error');
 	}
 
 	private function redirectToLogin(

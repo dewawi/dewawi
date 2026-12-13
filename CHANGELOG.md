@@ -52,6 +52,11 @@ Entwicklungsstand.
   Untermandanten sein (Administratoren für selbst angelegte Kampagnen); der Cronjob prüft
   das vor jedem Versand erneut. Empfänger- und Fehlerlisten erfordern das Ansichtsrecht
   für Kontakte, ohne dieses Recht werden die Reiter nicht angezeigt.
+- Routen: Modul-, Controller- und Aktionsnamen gelten nur in ihrer Schreibweise aus
+  Kleinbuchstaben und Ziffern (Bindestrich nur zwischen Wortteilen). Abweichende
+  Schreibweisen wie `/ebay/Log` oder `…/DELETE`, die bisher denselben Controller
+  erreichten, ohne dass Rechte-, CSRF- und Statusprüfungen griffen, werden vor diesen
+  Prüfungen mit „Seite nicht gefunden“ (HTTP 404) beantwortet.
 
 ### Fehlerbehebungen
 
@@ -82,6 +87,10 @@ Entwicklungsstand.
 - Kampagnen, deren Verantwortliche nicht mehr versenden dürfen (z. B. deaktivierte
   Benutzer), überspringt der Cronjob mit einem Eintrag in `logs/cron.log`; in der
   Kampagne eine berechtigte verantwortliche Person wählen.
+- Eigene Lesezeichen oder Verweise mit Großbuchstaben oder Unterstrichen in
+  Modul-, Controller- oder Aktionsnamen (z. B. `/Contacts/contact`) führen jetzt zu
+  „Seite nicht gefunden“; die kleingeschriebene Adresse verwenden. Website-, Shop- und
+  CMS-Adressen sowie Slugs sind nicht betroffen.
 
 ### Bekannte Einschränkungen
 
