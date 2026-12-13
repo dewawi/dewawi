@@ -387,7 +387,7 @@ if (isset($_GET['action'])) {
             } else {
                 // check for writability
                 if (is_really_writable($path) === false || is_really_writable($path_thumb) === false) {
-                    response(trans('Dir_No_Write') . '<br/>' . str_replace('../', '', $path) . '<br/>' . str_replace('../', '', $path_thumb) . AddErrorLocation())->send();
+                    response(trans('Dir_No_Write') . '<br/>' . htmlspecialchars(str_replace('../', '', $path), ENT_QUOTES, 'UTF-8') . '<br/>' . htmlspecialchars(str_replace('../', '', $path_thumb), ENT_QUOTES, 'UTF-8') . AddErrorLocation())->send();
                     exit;
                 }
 

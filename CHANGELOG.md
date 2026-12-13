@@ -132,6 +132,12 @@ Entwicklungsstand.
 - Datei- und Medienmanager: Archive mit Datei- oder Ordnernamen, die `"`, `<` oder `>`
   enthalten oder sonst nicht hochgeladen werden dürften, werden in allen Ordnern nicht mehr
   entpackt. Bereits vorhandene Namen werden in der Liste als Text angezeigt.
+- Datei- und Medienmanager: Datei- und Ordnernamen erscheinen auch in Dialogen,
+  Umbenennungsfeldern, Kontextmenüs, Vorschauen und in den Editor eingefügten Bildern und
+  Links nur als Text. Die Liste benennt vorhandene Dateien nicht mehr um; bisher wurden
+  Namen mit `&` oder `'` bei jedem Öffnen erneut kodiert (z. B. `&amp;amp;`). Umbenennen,
+  Löschen, Herunterladen und Vorschau funktionieren auch für solche Namen; Vorschaubilder
+  von Namen mit Apostroph werden wieder geladen.
 
 ### Fehlerbehebungen
 

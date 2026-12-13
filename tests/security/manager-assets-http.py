@@ -3,6 +3,7 @@ import ast
 import argparse
 import base64
 import hashlib
+import html
 import json
 from pathlib import Path
 import re
@@ -17,6 +18,10 @@ import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[2]
 STORED_FOLDERS = ['x" data-injected="1', '<img src=x onerror=alert(1)>', "Müller's Notizen & Co"]
+# Files keep their stored names: raw names from earlier archives or server copies, and names the manager stored HTML-encoded.
+STORED_FILES = ["x' onmouseover='alert(2).png", '<img src=x onerror=alert(3)>.png', 'Preise &amp; Konditionen.png', 'Müller&#039;s Notizen.png', '&lt;svg onload=alert(4)&gt;.png', 'Übersicht Größe.png']
+RENAMED = {'from': 'Preise &amp; Konditionen.png', 'to': 'Preise & Bedingungen', 'stored': 'Preise &amp; Bedingungen.png'}
+REMOVED = 'Müller&#039;s Notizen.png'
 
 
 def port():
@@ -78,6 +83,8 @@ def main():
                 capabilities['capabilities']['alwaysMatch']['goog:chromeOptions']['mobileEmulation'] = {'deviceMetrics': {'width': 390, 'height': 844, 'pixelRatio': 1, 'touch': True}}
             session = request(endpoint+'/session', capabilities)['value']['sessionId']
             browser = endpoint+'/session/'+session
+            # Record dialogs instead of opening them, so that markup executed from a name is reported as such.
+            request(browser+'/goog/cdp/execute', {'cmd': 'Page.addScriptToEvaluateOnNewDocument', 'params': {'source': 'window.__alerts=[];window.alert=function(m){window.__alerts.push(String(m))};'}})
 
             def execute(script, asynchronous=False):
                 return request(browser+('/execute/async' if asynchronous else '/execute/sync'), {'script': script, 'args': []})['value']
@@ -121,11 +128,13 @@ def main():
                     # Folders extracted from archives before their names were checked must still list as plain names.
                     for name in STORED_FOLDERS:
                         (app/folder/name).mkdir()
+                    for name in STORED_FILES:
+                        (app/folder/name).write_bytes(png)
                 policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri "+prefix+'/_fixture/csp'
                 page_source = front.replace('<?php', '<?php header('+json.dumps('Content-Security-Policy-Report-Only: '+policy)+');', 1) if report_only else front
                 (app/'index.php').write_text(page_source)
                 reporter = 'if($p==='+json.dumps(prefix+'/_fixture/csp')+'){ $b=file_get_contents("php://input",false,null,0,4096); file_put_contents('+json.dumps(str(app/'csp-reports.jsonl'))+',$b."\\n",FILE_APPEND|LOCK_EX); http_response_code(204); exit; }'
-                (site/'router.php').write_text('<?php $p=parse_url($_SERVER["REQUEST_URI"],PHP_URL_PATH); '+(reporter if report_only else '')+' if(is_file(__DIR__.$p) && !str_ends_with($p,".php")) return false; $_SERVER["SCRIPT_NAME"]='+repr(prefix+'/index.php')+'; $_SERVER["PHP_SELF"]=$_SERVER["SCRIPT_NAME"]; $_SERVER["SCRIPT_FILENAME"]='+repr(str(app/'index.php'))+'; require $_SERVER["SCRIPT_FILENAME"];')
+                (site/'router.php').write_text('<?php $p=parse_url($_SERVER["REQUEST_URI"],PHP_URL_PATH); '+(reporter if report_only else '')+' if(is_file(__DIR__.rawurldecode($p)) && !str_ends_with($p,".php")) return false; $_SERVER["SCRIPT_NAME"]='+repr(prefix+'/index.php')+'; $_SERVER["PHP_SELF"]=$_SERVER["SCRIPT_NAME"]; $_SERVER["SCRIPT_FILENAME"]='+repr(str(app/'index.php'))+'; require $_SERVER["SCRIPT_FILENAME"];')
                 server_port = port()
                 log = (site/'server.log').open('w')
                 server = subprocess.Popen(['php', '-d', 'output_buffering='+args.output_buffering, '-S', f'127.0.0.1:{server_port}', '-t', str(site), str(site/'router.php')], stdout=log, stderr=log)
@@ -166,6 +175,22 @@ def main():
                         listed = execute('var d=frames[0].document;return {names:Array.from(d.querySelectorAll("h4 a.folder-link")).map(a=>a.textContent),data:Array.from(d.querySelectorAll("figure.directory")).map(f=>f.getAttribute("data-name")),injected:d.querySelectorAll("[data-injected],img[src=x]").length}')
                         assert listed['injected'] == 0 and all(name in listed['names'] and name in listed['data'] for name in STORED_FOLDERS), (manager, listed)
                         checks += 1
+                        folder = app/('media/7/0/7' if manager == 'MediaManager' else 'files/contacts/7/0/7/1/0/10')
+                        # Listing neither renames nor encodes stored names again.
+                        assert all((folder/name).is_file() for name in STORED_FILES) and not [n for n in (p.name for p in folder.iterdir()) if '&amp;amp;' in n or '&amp;#' in n or n.endswith('].png')], sorted(p.name for p in folder.iterdir())
+                        form = execute('var f=frames[0].jQuery("figure").filter(function(){return this.getAttribute("data-name")==='+json.dumps(RENAMED['from'])+'}).find(".download-form");return {path:f.find("input[name=path]").val(),name:f.find("input[name=name]").val(),token:frames[0].dewawiFileManagerToken}')
+                        cookies = '; '.join(c['name']+'='+c['value'] for c in request(browser+'/cookie')['value'])
+                        download_request = urllib.request.Request(url.split('dialog.php')[0]+'force_download.php', data=urllib.parse.urlencode({'path': form['path'], 'name': form['name'], 'csrf_token': form['token']}).encode(), headers={'X-Manager-Fixture': 'admin' if manager == 'MediaManager' else 'owner', 'Cookie': cookies})
+                        with urllib.request.urlopen(download_request) as response:
+                            assert response.read() == png, 'Stored name download failed'
+                        script = (ROOT/'tests/security/manager-legacy-names.js').read_text().replace('__STORED__', json.dumps({name: html.unescape(name) for name in STORED_FILES})).replace('__RENAMED__', json.dumps(RENAMED)).replace('__REMOVED__', json.dumps(REMOVED))
+                        legacy = execute(script, True)
+                        assert not legacy.get('error'), legacy
+                        names = {p.name for p in folder.iterdir()}
+                        assert RENAMED['stored'] in names and RENAMED['from'] not in names and REMOVED not in names, sorted(names)
+                        assert all(name in names for name in STORED_FILES if name not in (RENAMED['from'], REMOVED)), sorted(names)
+                        checks += legacy['checks'] + 5
+                        print('LEGACY_NAMES:', manager, prefix or '/', json.dumps(legacy), flush=True)
                         if args.touch:
                             assert execute('return frames[0].jQuery.support.touch === true'), 'Touch widgets were not enabled'
                         selection = execute('''var w=frames[0], item=w.jQuery('a.link').filter(function(){return String(w.jQuery(this).attr('data-file')).indexOf('fixture.png')!==-1;}).first();

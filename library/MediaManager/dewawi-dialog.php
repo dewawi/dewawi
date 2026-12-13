@@ -42,7 +42,7 @@
 	            $('#main-item-container').on('click', 'figure', function() {
                     //$.featherlight.close()
 		            data = {};
-		            data['image'] = $(this).data('name');
+		            data['image'] = $(this).attr('data-name');
 		            window.parent.edit(data);
                     $("input#image", parent.document).val(data['image']);
                     $("img#preview", parent.document).attr('src', window.parent.baseUrl+'/files/images/'+data['image']);

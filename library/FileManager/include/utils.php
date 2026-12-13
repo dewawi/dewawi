@@ -723,7 +723,20 @@ function check_extension($extension,$config){
 */
 function sanitize($str)
 {
-	return strip_tags(htmlspecialchars($str));
+	// Names are stored HTML-encoded and pass through here repeatedly, so existing entities must not be encoded again.
+	return strip_tags(htmlspecialchars($str, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401, 'UTF-8', false));
+}
+
+/**
+* Encode the characters of a stored path that would end or change it when used as a URL path
+*
+* @param  string  $path
+*
+* @return  string
+*/
+function url_path($path)
+{
+	return strtr($path, array('%' => '%25', '#' => '%23', '?' => '%3F'));
 }
 
 /**

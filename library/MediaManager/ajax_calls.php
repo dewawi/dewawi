@@ -300,10 +300,10 @@ if (isset($_GET['action'])) {
                         ready: function () {
                             $(this).jPlayer("setMedia", {
                                 title: "<?php $_GET['title']; ?>",
-                                mp3: "<?php echo $preview_file; ?>",
-                                m4a: "<?php echo $preview_file; ?>",
-                                oga: "<?php echo $preview_file; ?>",
-                                wav: "<?php echo $preview_file; ?>"
+                                mp3: <?php echo json_encode(url_path($preview_file), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); ?>,
+                                m4a: <?php echo json_encode(url_path($preview_file), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); ?>,
+                                oga: <?php echo json_encode(url_path($preview_file), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); ?>,
+                                wav: <?php echo json_encode(url_path($preview_file), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); ?>
                             });
                         },
                         swfPath: "js",
@@ -324,9 +324,9 @@ if (isset($_GET['action'])) {
                         ready: function () {
                             $(this).jPlayer("setMedia", {
                                 title: "<?php $_GET['title']; ?>",
-                                m4v: "<?php echo $preview_file; ?>",
-                                ogv: "<?php echo $preview_file; ?>",
-                                flv: "<?php echo $preview_file; ?>"
+                                m4v: <?php echo json_encode(url_path($preview_file), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); ?>,
+                                ogv: <?php echo json_encode(url_path($preview_file), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); ?>,
+                                flv: <?php echo json_encode(url_path($preview_file), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); ?>
                             });
                         },
                         swfPath: "js",
@@ -561,7 +561,7 @@ if (isset($_GET['action'])) {
             }
 
             $cad_url = urlencode($url_file);
-            $cad_html = "<iframe src=\"//sharecad.org/cadframe/load?url=" . $url_file . "\" class=\"google-iframe\" scrolling=\"no\"></iframe>";
+            $cad_html = "<iframe src=\"//sharecad.org/cadframe/load?url=" . htmlspecialchars($cad_url, ENT_QUOTES, 'UTF-8') . "\" class=\"google-iframe\" scrolling=\"no\"></iframe>";
             $ret = $cad_html;
             response($ret)->send();
             break;
@@ -627,7 +627,7 @@ if (isset($_GET['action'])) {
                     }
 
 					$googledoc_url = urlencode($url_file);
-					$ret = "<iframe src=\"https://docs.google.com/viewer?url=" . $url_file . "&embedded=true\" class=\"google-iframe\"></iframe>";
+					$ret = "<iframe src=\"https://docs.google.com/viewer?url=" . htmlspecialchars($googledoc_url, ENT_QUOTES, 'UTF-8') . "&amp;embedded=true\" class=\"google-iframe\"></iframe>";
 				}
 			}else{
 				$data = file_get_contents($selected_file);

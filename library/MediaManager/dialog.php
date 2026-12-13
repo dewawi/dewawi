@@ -43,9 +43,10 @@ if (isset($_POST['submit'])) {
 
 include 'include/utils.php';
 
-// Names fixed by fix_filename() are stored HTML-encoded and keep their entities; raw markup characters, e.g. in folders
-// extracted from archives before they were checked, are escaped.
+// Names fixed by fix_filename() are stored HTML-encoded: visible text keeps their entities so that it shows the decoded name,
+// while attributes that scripts send back as names or paths carry the exact stored name.
 $h = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+$a = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
 $subdir_path = '';
 
@@ -415,13 +416,13 @@ $scriptVersion = static function (string $file): string { return substr(hash_fil
     <input type="hidden" id="crossdomain" value="<?php echo $crossdomain;?>" />
     <input type="hidden" id="editor" value="<?php echo $editor;?>" />
     <input type="hidden" id="view" value="<?php echo $view;?>" />
-    <input type="hidden" id="subdir" value="<?php echo $h($subdir);?>" />
+    <input type="hidden" id="subdir" value="<?php echo $a($subdir);?>" />
     <input type="hidden" id="field_id" value="<?php echo $field_id;?>" />
     <input type="hidden" id="multiple" value="<?php echo $multiple;?>" />
     <input type="hidden" id="type_param" value="<?php echo $type_param;?>" />
     <input type="hidden" id="upload_dir" value="<?php echo $config['upload_dir'];?>" />
-    <input type="hidden" id="cur_dir" value="<?php echo $h($cur_dir);?>" />
-    <input type="hidden" id="cur_dir_thumb" value="<?php echo $h($cur_dir_thumb);?>" />
+    <input type="hidden" id="cur_dir" value="<?php echo $a($cur_dir);?>" />
+    <input type="hidden" id="cur_dir_thumb" value="<?php echo $a($cur_dir_thumb);?>" />
     <input type="hidden" id="insert_folder_name" value="<?php echo trans('Insert_Folder_Name');?>" />
     <input type="hidden" id="rename_existing_folder" value="<?php echo trans('Rename_existing_folder');?>" />
     <input type="hidden" id="new_folder" value="<?php echo trans('New_Folder');?>" />
@@ -432,8 +433,8 @@ $scriptVersion = static function (string $file): string { return substr(hash_fil
     <input type="hidden" id="duplicate" value="<?php if($config['duplicate_files']) echo 1; else echo 0;?>" />
     <input type="hidden" id="base_url" value="<?php echo $config['base_url']?>"/>
     <input type="hidden" id="ftp_base_url" value="<?php echo $config['ftp_base_url']?>"/>
-    <input type="hidden" id="fldr_value" value="<?php echo $h($subdir);?>"/>
-    <input type="hidden" id="sub_folder" value="<?php echo $h($rfm_subfolder);?>"/>
+    <input type="hidden" id="fldr_value" value="<?php echo $a($subdir);?>"/>
+    <input type="hidden" id="sub_folder" value="<?php echo $a($rfm_subfolder);?>"/>
     <input type="hidden" id="return_relative_url" value="<?php echo $return_relative_url == true ? 1 : 0;?>"/>
     <input type="hidden" id="file_number_limit_js" value="<?php echo $config['file_number_limit_js'];?>" />
     <input type="hidden" id="sort_by" value="<?php echo $sort_by;?>" />
@@ -890,7 +891,7 @@ $files = $sorted;
         if($k==count($bc)-2){
     ?> <li class="active"><?php echo $h($b)?></li><?php
         }elseif($b!=""){ ?>
-        <li><a href="<?php echo $h($link.$tmp_path)?>"><?php echo $h($b)?></a></li><li><span class="divider"><?php echo "/";?></span></li>
+        <li><a href="<?php echo $a($link.rawurlencode($tmp_path))?>"><?php echo $h($b)?></a></li><li><span class="divider"><?php echo "/";?></span></li>
     <?php }
     }
     ?>
@@ -899,7 +900,7 @@ $files = $sorted;
     <?php if($config['show_language_selection']){ ?>
     <li class="pull-right"><a class="btn-small" href="javascript:void('')" id="change_lang_btn"><i class="icon-globe"></i></a></li>
     <?php } ?>
-    <li class="pull-right"><a id="refresh" class="btn-small" href="dialog.php?<?php echo $h($get_params.$subdir."&".uniqid()) ?>"><i class="icon-refresh"></i></a></li>
+    <li class="pull-right"><a id="refresh" class="btn-small" href="dialog.php?<?php echo $a($get_params.rawurlencode($subdir)."&".uniqid()) ?>"><i class="icon-refresh"></i></a></li>
 
 	<li class="pull-right">
 		<div class="btn-group">
@@ -982,16 +983,16 @@ $files = $sorted;
                 }
 
             ?>
-                <li data-name="<?php echo $h($file) ?>" class="<?php if($file=='..') echo 'back'; else echo 'dir';?> <?php if(!$config['multiple_selection']){ ?>no-selector<?php } ?>" <?php if(($filter!='' && stripos($file,$filter)===false)) echo ' style="display:none;"';?>><?php
+                <li data-name="<?php echo $a($file) ?>" class="<?php if($file=='..') echo 'back'; else echo 'dir';?> <?php if(!$config['multiple_selection']){ ?>no-selector<?php } ?>" <?php if(($filter!='' && stripos($file,$filter)===false)) echo ' style="display:none;"';?>><?php
                 $file_prevent_rename = false;
                 $file_prevent_delete = false;
                 if (isset($filePermissions[$file])) {
                 $file_prevent_rename = isset($filePermissions[$file]['prevent_rename']) && $filePermissions[$file]['prevent_rename'];
                 $file_prevent_delete = isset($filePermissions[$file]['prevent_delete']) && $filePermissions[$file]['prevent_delete'];
                 }
-                ?><figure data-name="<?php echo $h($file) ?>" data-path="<?php echo $h($rfm_subfolder.$subdir.$file);?>" class="<?php if($file=="..") echo "back-";?>directory" data-type="<?php if($file!=".."){ echo "dir"; } ?>">
+                ?><figure data-name="<?php echo $a($file) ?>" data-path="<?php echo $a($rfm_subfolder.$subdir.$file);?>" class="<?php if($file=="..") echo "back-";?>directory" data-type="<?php if($file!=".."){ echo "dir"; } ?>">
                 <?php if($file==".."){ ?>
-                    <input type="hidden" class="path" value="<?php echo $h(str_replace('.','',dirname($rfm_subfolder.$subdir)));?>"/>
+                    <input type="hidden" class="path" value="<?php echo $a(str_replace('.','',dirname($rfm_subfolder.$subdir)));?>"/>
                     <input type="hidden" class="path_thumb" value="<?php echo dirname($thumbs_path)."/";?>"/>
                 <?php } ?>
                 <a class="folder-link" href="dialog.php?<?php echo $get_params.rawurlencode($src)."&".($callback?'callback='.$callback."&":'').uniqid() ?>">
@@ -1015,7 +1016,7 @@ $files = $sorted;
             <?php }else{ ?>
                     </a>
                     <div class="box">
-                    <h4 class="<?php if($config['ellipsis_title_after_first_row']){ echo "ellipsis"; } ?>"><a class="folder-link" data-file="<?php echo $h($file) ?>" href="dialog.php?<?php echo $get_params.rawurlencode($src)."&".uniqid() ?>"><?php echo $h($file);?></a></h4>
+                    <h4 class="<?php if($config['ellipsis_title_after_first_row']){ echo "ellipsis"; } ?>"><a class="folder-link" data-file="<?php echo $a($file) ?>" href="dialog.php?<?php echo $get_params.rawurlencode($src)."&".uniqid() ?>"><?php echo $h($file);?></a></h4>
                     </div>
                     <input type="hidden" class="name" value="<?php echo $h($file_array['file_lcase']);?>"/>
                     <input type="hidden" class="date" value="<?php echo $file_array['date'];?>"/>
@@ -1059,30 +1060,7 @@ $files = $sorted;
                 }
                 if(!$ftp){
                     $file_path=$config['current_path'].$rfm_subfolder.$subdir.$file;
-                    //check if file have illegal caracter
-
-                    if($file!=fix_filename($file,$config)){
-                        $file1=fix_filename($file,$config);
-                        $file_path1=($config['current_path'].$rfm_subfolder.$subdir.$file1);
-                        if(file_exists($file_path1)){
-                            $i = 1;
-                            $info=pathinfo($file1);
-                            while(file_exists($config['current_path'].$rfm_subfolder.$subdir.$info['filename'].".[".$i."].".$info['extension'])) {
-                                $i++;
-                            }
-                            $file1=$info['filename'].".[".$i."].".$info['extension'];
-                            $file_path1=($config['current_path'].$rfm_subfolder.$subdir.$file1);
-                        }
-
-                        $filename=substr($file1, 0, '-' . (strlen($file_array['extension']) + 1));
-                        if(strlen($file_array['extension'])===0){
-                            $filename = $file1;
-                        }
-                        rename_file($file_path,fix_filename($filename,$config),$ftp,$config);
-                        $file=$file1;
-                        $file_array['extension']=fix_filename($file_array['extension'],$config);
-                        $file_path=$file_path1;
-                    }
+                    // Stored names are listed as they are; renaming them here would break references to existing files.
                 }else{
                     $file_path = $config['ftp_base_url'].$config['upload_dir'].$rfm_subfolder.$subdir.$file;
                 }
@@ -1156,7 +1134,7 @@ $files = $sorted;
                 }
                 if((!($_GET['type']==1 && !$is_img) && !(($_GET['type']==3 && !$is_video) && ($_GET['type']==3 && !$is_audio))) && $class_ext>0){
 ?>
-            <li class="ff-item-type-<?php echo $class_ext;?> file <?php if(!$config['multiple_selection']){ ?>no-selector<?php } ?>"  data-name="<?php echo $h($file);?>" <?php if(($filter!='' && stripos($file,$filter)===false)) echo ' style="display:none;"';?>><?php
+            <li class="ff-item-type-<?php echo $class_ext;?> file <?php if(!$config['multiple_selection']){ ?>no-selector<?php } ?>"  data-name="<?php echo $a($file);?>" <?php if(($filter!='' && stripos($file,$filter)===false)) echo ' style="display:none;"';?>><?php
             $file_prevent_rename = false;
             $file_prevent_delete = false;
             if (isset($filePermissions[$file])) {
@@ -1167,20 +1145,20 @@ $files = $sorted;
             $file_prevent_delete = isset($filePermissions[$file]['prevent_delete']) && $filePermissions[$file]['prevent_delete'];
             }
             ?>
-            <figure data-name="<?php echo $h($file) ?>" data-path="<?php echo $h($rfm_subfolder.$subdir.$file);?>" data-type="<?php if($is_img){ echo "img"; }else{ echo "file"; } ?>">
+            <figure data-name="<?php echo $a($file) ?>" data-path="<?php echo $a($rfm_subfolder.$subdir.$file);?>" data-type="<?php if($is_img){ echo "img"; }else{ echo "file"; } ?>">
             <?php if($config['multiple_selection']){ ?><div class="selector">
                         <label class="cont">
-                            <input type="checkbox" class="selection" name="selection[]" value="<?php echo $h($file);?>">
+                            <input type="checkbox" class="selection" name="selection[]" value="<?php echo $a($file);?>">
                             <span class="checkmark"></span>
                         </label>
                     </div>
                     <?php } ?>
-                <a href="javascript:void('')" class="link" data-file="<?php echo $h($file);?>" data-function="<?php echo $apply;?>">
+                <a href="javascript:void('')" class="link" data-file="<?php echo $a($file);?>" data-function="<?php echo $apply;?>">
                 <div class="img-precontainer">
                     <?php if($is_icon_thumb){ ?><div class="filetype"><?php echo $file_array['extension'] ?></div><?php } ?>
                     
                     <div class="img-container">
-                        <img class="<?php echo $show_original ? "original" : "" ?><?php echo $is_icon_thumb ? " icon" : "" ?>" data-src="<?php echo $h($src_thumb);?>">
+                        <img class="<?php echo $show_original ? "original" : "" ?><?php echo $is_icon_thumb ? " icon" : "" ?>" data-src="<?php echo $a(url_path($src_thumb));?>">
                     </div>
                 </div>
                 <div class="img-precontainer-mini <?php if($is_img) echo 'original-thumb' ?>">
@@ -1189,7 +1167,7 @@ $files = $sorted;
                     <div class="filetype <?php echo $file_array['extension'] ?> <?php if(in_array($file_array['extension'], $config['editable_text_file_exts'])) echo 'edit-text-file-allowed' ?> <?php if(!$is_icon_thumb){ echo "hide"; }?>"><?php echo $file_array['extension'] ?></div>
                     <div class="img-container-mini">
                     <?php if($mini_src!=""){ ?>
-                    <img class="<?php echo $show_original_mini ? "original" : "" ?><?php echo $is_icon_thumb_mini ? " icon" : "" ?>" data-src="<?php echo $h($mini_src);?>">
+                    <img class="<?php echo $show_original_mini ? "original" : "" ?><?php echo $is_icon_thumb_mini ? " icon" : "" ?>" data-src="<?php echo $a(url_path($mini_src));?>">
                     <?php } ?>
                     </div>
                 </div>
@@ -1210,25 +1188,25 @@ $files = $sorted;
                 <div class='file-extension'><?php echo $file_array['extension'];?></div>
                 <figcaption>
                     <form action="force_download.php" method="post" class="download-form" id="form<?php echo $nu;?>">
-                    <input type="hidden" name="path" value="<?php echo $h($rfm_subfolder.$subdir)?>"/>
-                    <input type="hidden" class="name_download" name="name" value="<?php echo $h($file)?>"/>
+                    <input type="hidden" name="path" value="<?php echo $a($rfm_subfolder.$subdir)?>"/>
+                    <input type="hidden" class="name_download" name="name" value="<?php echo $a($file)?>"/>
 
                     <a title="<?php echo trans('Download')?>" class="tip-right" href="javascript:void('')" <?php if($config['download_files']) echo "onclick=\"$('#form".$nu."').trigger('submit');\"" ?>><i class="icon-download <?php if(!$config['download_files']) echo 'icon-white'; ?>"></i></a>
 
                     <?php if($is_img && $src_thumb!=""){ ?>
-                    <a class="tip-right preview" title="<?php echo trans('Preview')?>" data-featherlight="<?php echo $h($src);?>"  href="#"><i class=" icon-eye-open"></i></a>
+                    <a class="tip-right preview" title="<?php echo trans('Preview')?>" data-featherlight="<?php echo $a(url_path($src));?>"  href="#"><i class=" icon-eye-open"></i></a>
                     <?php }elseif(($is_video || $is_audio) && in_array($file_array['extension'],$config['jplayer_exts'])){ ?>
                     <a class="tip-right modalAV <?php if($is_audio){ echo "audio"; }else{ echo "video"; } ?>"
-                    title="<?php echo trans('Preview')?>" data-url="ajax_calls.php?action=media_preview&title=<?php echo $h($filename);?>&file=<?php echo $h($rfm_subfolder.$subdir.$file);?>"
+                    title="<?php echo trans('Preview')?>" data-url="ajax_calls.php?action=media_preview&title=<?php echo $a(rawurlencode($filename));?>&file=<?php echo $a(rawurlencode($rfm_subfolder.$subdir.$file));?>"
                     href="javascript:void('');" ><i class=" icon-eye-open"></i></a>
                     <?php }elseif(in_array($file_array['extension'],$config['cad_exts'])){ ?>
-                    <a class="tip-right file-preview-btn" title="<?php echo trans('Preview')?>" data-url="ajax_calls.php?action=cad_preview&title=<?php echo $h($filename);?>&file=<?php echo $h($rfm_subfolder.$subdir.$file);?>"
+                    <a class="tip-right file-preview-btn" title="<?php echo trans('Preview')?>" data-url="ajax_calls.php?action=cad_preview&title=<?php echo $a(rawurlencode($filename));?>&file=<?php echo $a(rawurlencode($rfm_subfolder.$subdir.$file));?>"
                     href="javascript:void('');" ><i class=" icon-eye-open"></i></a>
                     <?php }elseif($config['preview_text_files'] && in_array($file_array['extension'],$config['previewable_text_file_exts'])){ ?>
-                    <a class="tip-right file-preview-btn" title="<?php echo trans('Preview')?>" data-url="ajax_calls.php?action=get_file&sub_action=preview&preview_mode=text&title=<?php echo $h($filename);?>&file=<?php echo $h($rfm_subfolder.$subdir.$file);?>"
+                    <a class="tip-right file-preview-btn" title="<?php echo trans('Preview')?>" data-url="ajax_calls.php?action=get_file&sub_action=preview&preview_mode=text&title=<?php echo $a(rawurlencode($filename));?>&file=<?php echo $a(rawurlencode($rfm_subfolder.$subdir.$file));?>"
                     href="javascript:void('');" ><i class=" icon-eye-open"></i></a>
                     <?php }elseif($config['googledoc_enabled'] && in_array($file_array['extension'],$config['googledoc_file_exts'])){ ?>
-                    <a class="tip-right file-preview-btn" title="<?php echo trans('Preview')?>" data-url="ajax_calls.php?action=get_file&sub_action=preview&preview_mode=google&title=<?php echo $h($filename);?>&file=<?php echo $h($rfm_subfolder.$subdir.$file);?>"
+                    <a class="tip-right file-preview-btn" title="<?php echo trans('Preview')?>" data-url="ajax_calls.php?action=get_file&sub_action=preview&preview_mode=google&title=<?php echo $a(rawurlencode($filename));?>&file=<?php echo $a(rawurlencode($rfm_subfolder.$subdir.$file));?>"
                     href="docs.google.com;" ><i class=" icon-eye-open"></i></a>
                     <?php }else{ ?>
                     <a class="preview disabled"><i class="icon-eye-open icon-white"></i></a>
@@ -1257,7 +1235,7 @@ $files = $sorted;
 <script>
     var files_prevent_duplicate = [];
     <?php foreach ($files_prevent_duplicate as $key => $value): ?>
-    files_prevent_duplicate[<?php echo $key;?>] = '<?php echo $value;?>';
+    files_prevent_duplicate[<?php echo (int)$key;?>] = <?php echo json_encode((string)$value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);?>;
     <?php endforeach;?>
 </script>
 
@@ -1368,10 +1346,12 @@ $files = $sorted;
                 }).done(function( msg ) {
                     exitTUI();
                     d = new Date();
-                    $("figure[data-name='"+$('#tui-image-editor').attr('data-name')+"']").find('.img-container img').each(function(){
+                    // Names are compared as data; a selector built from a name breaks on quotes.
+                    var edited = $('figure').filter(function(){ return $(this).attr('data-name') === $('#tui-image-editor').attr('data-name'); });
+                    edited.find('.img-container img').each(function(){
                     $(this).attr('src',$(this).attr('src')+"?"+d.getTime());
                     });
-                    $("figure[data-name='"+$('#tui-image-editor').attr('data-name')+"']").find('figcaption a.preview').each(function(){
+                    edited.find('figcaption a.preview').each(function(){
                     $(this).attr('data-url',$(this).data('url')+"?"+d.getTime());
                     });
                     hide_animation();
