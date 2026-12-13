@@ -37,6 +37,8 @@ class RouteTestController extends Zend_Controller_Action
 {
     public static array $calls = [];
     public function deleteAction() { self::$calls[] = 'delete'; }
+    private function hiddenAction() { self::$calls[] = 'hidden'; }
+    protected function internalAction() { self::$calls[] = 'internal'; }
 }
 
 $adapter = new ClientSwitchFixtureAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
@@ -221,6 +223,31 @@ foreach (['deLeteAction', 'DeleteAction', 'DELETEAction'] as $method) {
         check($exception->getCode() === 404 && RouteTestController::$calls === ['delete'], 'Action case variant was not a 404: ' . $method);
     }
 }
+// Zend lists action methods from its own scope: private ones are never dispatched, protected ones would be.
+foreach (['hiddenAction' => false, 'internalAction' => true] as $method => $dispatched) {
+    RouteTestController::$calls = [];
+    try { $controller->dispatch($method); } catch (Zend_Controller_Action_Exception $exception) { check($exception->getCode() === 404, 'Unexpected dispatch error: ' . $method); }
+    check((RouteTestController::$calls !== []) === $dispatched, 'Dispatch of non-public action methods changed: ' . $method);
+}
+// Every dispatchable action method has exactly one route spelling: public, lowercase letters and digits, no __call fallback.
+$actions = 0;
+$sources = array_merge(glob($root . '/application/controllers/*.php'), glob($root . '/application/modules/*/controllers/*.php'), glob($root . '/library/DEEC/Controller/*.php'));
+foreach ($sources as $source) {
+    $tokens = array_values(array_filter(token_get_all(file_get_contents($source)), static fn($token) => !is_array($token) || !in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+    foreach ($tokens as $i => $token) {
+        if (!is_array($token) || $token[0] !== T_FUNCTION || !is_array($tokens[$i + 1]) || $tokens[$i + 1][0] !== T_STRING) continue;
+        $name = $tokens[$i + 1][1];
+        check(strcasecmp($name, '__call') !== 0, 'Controller defines __call: ' . $source);
+        if (!str_ends_with($name, 'Action')) continue;
+        $modifiers = [];
+        for ($j = $i - 1; is_array($tokens[$j]) && in_array($tokens[$j][0], [T_PUBLIC, T_PROTECTED, T_PRIVATE, T_STATIC, T_ABSTRACT, T_FINAL], true); $j--) $modifiers[] = $tokens[$j][0];
+        if (in_array(T_PRIVATE, $modifiers, true)) continue;
+        check(!in_array(T_PROTECTED, $modifiers, true) && preg_match('/^[a-z][a-z0-9]*Action$/D', $name) === 1, 'Action method with an ambiguous route spelling: ' . basename($source) . '::' . $name);
+        $actions++;
+    }
+}
+check(count($sources) > 100 && $actions > 300, "Controller action audit found too few files or actions: $actions");
+check(!str_contains(file_get_contents($root . '/application/Bootstrap.php') . file_get_contents($root . '/index.php'), 'useCaseSensitiveActions'), 'Action matching configuration changed');
 
 // A case-insensitive filesystem would load LogController.php for "lo-g" and EmailDeliveryController.php for "emaildelivery".
 $casefold = getenv('DEWAWI_CASEFOLD_DIR');
