@@ -85,6 +85,9 @@ status, body, _ = setup.post('/mail/mailbox/save', dict(fields, password='Wrong-
 check(status == 422 and 'Anmeldung abgelehnt' in body and 'Wrong-Password-123' not in body and 'value="Kundenpostfach"' in body, 'Rejected login shown in the form')
 status, body, _ = setup.post('/mail/mailbox/save', dict(fields, imaphost='', password='Lang-' + 'ü' * 361))
 check(status == 422 and 'Das Passwort ist zu lang' in body and 'Lang-' not in body and 'value="Kundenpostfach"' in body, 'Overlong password explained before the server search')
+errors = {'de': body}
+status, errors['en'], _ = Session(7, locale='en_US').post('/mail/mailbox/save', dict(fields, imaphost='', password='Lang-' + 'ü' * 361))
+check(status == 422 and 'The password is too long' in errors['en'], 'Overlong password explained in English')
 status, body, headers = setup.post('/mail/mailbox/save', dict(fields, password=imap['accounts']['client']['password']))
 location = headers.get('Location', '')
 check(status == 302 and '/mail/mailbox/view/id/' in location and 'notice/connected' in location, 'Saved after a successful connection test: ' + str(status) + location)
@@ -155,6 +158,9 @@ script = r'''
 '''.replace('PORT', str(imap['ports']['main'])).replace('BOX', str(box))
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
+# The rejected form as returned by the server (a POST result), rendered with the page styles.
+for lang, page in errors.items():
+    (work/f'setup-error-{lang}.html').write_text(page)
 for width in [1280, 390]:
     (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>' % (width, script))
     browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-setup-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
@@ -162,7 +168,8 @@ for width in [1280, 390]:
     check(match and match.group(1).startswith('PASS:'), f'Browser {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
     print(f'{width}px: {match.group(1)}')
     for name, path in [('mailboxes', '/mail/mailbox?actor=7&tenant=1&locale=de_DE'), ('setup', '/mail/mailbox/edit/type/personal?actor=7&tenant=1&locale=de_DE'),
-                       ('status', f'/mail/mailbox/view/id/{box}?actor=7&tenant=1&locale=de_DE'), ('status-admin-en', f'/mail/mailbox/view/id/{box}?actor=4&tenant=1&locale=en_US')]:
+                       ('status', f'/mail/mailbox/view/id/{box}?actor=7&tenant=1&locale=de_DE'), ('status-admin-en', f'/mail/mailbox/view/id/{box}?actor=4&tenant=1&locale=en_US'),
+                       *[(f'setup-error-{lang}', f'/setup-error-{lang}.html') for lang in errors]]:
         subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1600}', '--screenshot='+str(shots/f'{name}-{width}.png'), '--user-data-dir='+str(work/f'chromium-setup-shot-{width}'), address+path], capture_output=True, timeout=60)
         check((shots/f'{name}-{width}.png').stat().st_size > 5000, 'Screenshot ' + name)
 export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')

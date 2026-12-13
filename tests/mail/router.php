@@ -11,7 +11,7 @@ if (preg_match('#^/(?:css|js|library/jQuery|images)/#', $path)) {
 	readfile($file); exit;
 }
 if ($path === '/leak-count') { header('Content-Type: text/plain'); echo is_file($work . '/leaks.log') ? count(file($work . '/leaks.log')) : 0; exit; }
-if ($path === '/browser.html') { header('Content-Type: text/html'); readfile($work . '/browser.html'); exit; }
+if (preg_match('#^/(browser|setup-error-(?:de|en))\.html$#D', $path, $page)) { header('Content-Type: text/html'); readfile($work . '/' . $page[1] . '.html'); exit; }
 $actor = (int)($_GET['actor'] ?? $_COOKIE['actor'] ?? 1);
 $tenant = (int)($_GET['tenant'] ?? $_COOKIE['tenant'] ?? 1);
 mailActor($actor, $tenant, $actor === 4 ? 1 : 0);
