@@ -6,7 +6,9 @@
 	<?php if(!$options) return; ?>
 	<p><?= $t('NOTICE'); ?></p>
 	<?php if(!$options['forms']): ?><p><?= $t('FORM'); ?></p><?php return; endif; ?>
-	<?php if(!$options['load_error']): ?><p role="status" data-configuration-status="<?= $this->escape($options['status']); ?>"><?= $t('STATUS_'.strtoupper($options['status'])); ?></p><?php endif; ?>
+	<?php if(!$options['load_error']): ?><p role="status" data-configuration-status="<?= $this->escape($options['status']); ?>"><?= $t('STATUS_'.strtoupper($options['status'])); ?></p>
+	<?php if($options['summary']['selected']): ?><p data-selection-summary><strong><?= $t('COUNT_SELECTED'); ?>:</strong> <span data-count="selected"><?= (int)$options['summary']['selected']; ?></span> · <strong><?= $t('COUNT_READY'); ?>:</strong> <span data-count="ready"><?= (int)$options['summary']['ready']; ?></span> · <strong><?= $t('COUNT_UNAVAILABLE'); ?>:</strong> <span data-count="unavailable"><?= (int)$options['summary']['unavailable']; ?></span></p><?php endif; ?>
+	<?php endif; ?>
 	<?php if($options['legacy']): ?><p role="alert"><?= $t('LEGACY_IMPORT_REQUIRED'); ?></p><?php endif; ?>
 	<?php if($options['legacy_expiry']): ?><p><?= $t('LEGACY_EXPIRY'); ?> <?= $this->escape($options['legacy_expiry']); ?></p><?php endif; ?>
 	<form method="get" data-autosave="false"><label><?= $t('FORM_LABEL'); ?> <select name="formid"><?php foreach($options['forms'] as $form): ?><option value="<?= (int)$form['id']; ?>" <?= (int)$values['formid'] === (int)$form['id'] ? 'selected' : ''; ?>><?= $this->escape($form['title']); ?></option><?php endforeach; ?></select></label> <button type="submit"><?= $t('LOAD'); ?></button></form>
@@ -32,10 +34,12 @@
 				<div class="dw-card" style="padding:.5rem;margin:.5rem 0" data-item-id="<?= (int)$item['id']; ?>" data-item-state="<?= $this->escape($status['state']); ?>">
 					<label><input type="checkbox" name="items[]" value="<?= (int)$item['id']; ?>" <?= $selected ? 'checked' : ''; ?>> <?= $this->escape($item['sku'].' · '.$item['title']); ?></label>
 					<strong><?= $t($status['state'] === 'unavailable' ? 'UNAVAILABLE_ITEM' : strtoupper($status['state'])); ?></strong>
-					<?php if($status['reasons']): ?><details><summary><?= $t('TECHNICAL_DETAILS'); ?></summary><?php foreach($status['reasons'] as $reason): ?><p><?= $this->escape($this->translate((new Admin_Service_SelectionConfiguration())->diagnosticKey($options['method']['id'],$reason))); ?></p><?php endforeach; ?></details><?php endif; ?>
+					<?php foreach(array_unique(array_map(fn($reason) => (new Admin_Service_SelectionConfiguration())->diagnosticKey($options['method']['id'],$reason), $status['reasons'])) as $reason): ?><p style="margin:.25rem 0 0" data-item-reason><?= $this->escape($this->translate($reason)); ?></p><?php endforeach; ?>
 				</div>
 			<?php }; ?>
-			<?php foreach($options['selected'] as $item) $renderItem($item, true); ?>
+			<?php // Machines needing attention come first; the order is otherwise kept.
+			$attention = fn(array $item): bool => (array_key_exists('available', $item) && empty($item['available'])) || ($options['diagnostics'][$item['id']]['state'] ?? 'ready') !== 'ready';
+			foreach([true, false] as $first) foreach($options['selected'] as $item) if($attention($item) === $first) $renderItem($item, true); ?>
 			<h2><?= $t('PAGE_CANDIDATES'); ?></h2>
 			<button class="btn btn-secondary" type="button" data-selection-select-page><?= $t('SELECT_PAGE'); ?></button>
 			<div data-selection-page><?php foreach($options['items'] as $item) if(!in_array((int)$item['id'], array_map('intval', $values['items'] ?? []), true)) $renderItem($item, false); ?></div>

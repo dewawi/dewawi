@@ -66,8 +66,13 @@ class Admin_Service_SelectionConfiguration
 		$configured = $values['items']; if($selected !== null) $values['items'] = Items_Service_SelectionCandidates::ids($selected);
 		$choices = (new Items_Service_SelectionCandidates($c['owner'],$siteId,$method['id'],$this->methods))->browse($values['items'],$browse);
 		if($status === 'enabled' && (array_diff($configured,$values['items']) || array_diff($values['items'],$configured))) $status = 'draft';
-		if($status === 'enabled' && $stored && $this->methods->implementation($method['id'])->needsRefresh($stored['payload']->catalog,$choices['selected'],$choices['diagnostics'])) $status = 'needs_refresh';
-		return $c + ['forms' => $forms,'values' => $values,'method' => $method,'etag' => $etag,'status' => $status,'load_error' => $error,'legacy' => $legacy,'legacy_expiry' => $legacyExpiry] + $choices;
+		$summary = ['selected' => count($choices['selected']),'ready' => 0];
+		foreach($choices['selected'] as $item) if(!empty($item['available']) && ($choices['diagnostics'][$item['id']]['state'] ?? '') === 'ready') $summary['ready']++;
+		$summary['unavailable'] = $summary['selected'] - $summary['ready'];
+		$imported = $stored && ($stored['payload']->origin->kind ?? null) === 'legacy_file' && (int)($stored['payload']->origin->import_revision ?? 0) === $stored['revision'];
+		if($status === 'enabled' && $imported && $this->methods->implementation($method['id'])->needsRefresh($stored['payload']->catalog,$choices['selected'],$choices['diagnostics'])) $status = 'needs_refresh';
+		elseif($status === 'enabled' && $summary['unavailable']) $status = $summary['ready'] ? 'partial' : 'unavailable';
+		return $c + ['forms' => $forms,'values' => $values,'method' => $method,'etag' => $etag,'status' => $status,'summary' => $summary,'load_error' => $error,'legacy' => $legacy,'legacy_expiry' => $legacyExpiry] + $choices;
 	}
 
 	public function diagnosticKey(string $method, string $reason): string { return $this->methods->implementation($method)->diagnosticKey($reason); }

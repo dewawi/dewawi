@@ -426,7 +426,7 @@ return array(
 	'SHOPS_ORDER_NO_HISTORY' => 'No status history stored.',
 	'SHOPS_BERGCOLD_REVIEW' => 'The product selection is based on the operating conditions you entered. The final unit configuration and technical confirmation follow as part of the quotation.',
 	'SHOPS_BERGCOLD_TEMPERATURES' => 'Please enter the required medium outlet temperature, the maximum ambient air temperature at the installation site and the required cooling capacity.',
-	'SHOPS_BERGCOLD_SELECTION_INVALID' => 'The selection is no longer current. Please check your details and select a model again – or send your inquiry without a model selection.',
+	'SHOPS_BERGCOLD_SELECTION_INVALID' => 'The results for your details have changed, for example price, performance values or availability. Please review the current models and choose again – or send your inquiry without selecting a model. Your other details are kept.',
 	'SHOPS_BERGCOLD_REQUIREMENTS' => 'Your requirements',
 	'SHOPS_BERGCOLD_CHANGE' => 'Change requirements',
 	'SHOPS_BERGCOLD_RESULTS' => 'Suitable models',

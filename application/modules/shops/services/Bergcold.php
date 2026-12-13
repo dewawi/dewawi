@@ -57,7 +57,7 @@ class Shops_Service_Bergcold
 				$candidate['stages'] = array_values(array_unique($stages[$candidate['machine']['sku']])); sort($candidate['stages'], SORT_STRING);
 				$proof = $proofs[$candidate['machine']['sku']][$candidate['stage_key']];
 				$proof['public_ranking'] = ['policy' => self::RECOMMENDATION_POLICY, 'recommendations_sha256' => $ranking];
-				$candidate['choice'] = Items_Service_BergcoldSelection::digest(['publication' => $publication->identity(), 'inputs' => $input, 'public' => $candidate, 'mapping' => $proof['selection_sha256'], 'recommendations' => $ranking]);
+				$candidate['choice'] = self::choice($publication, $input, $candidate);
 				$evidence[$candidate['choice']] = $proof;
 				if(is_string($choice) && hash_equals($candidate['choice'], $choice)) $selected = $candidate;
 			}
@@ -75,6 +75,16 @@ class Shops_Service_Bergcold
 			}
 			return $result;
 		}, $persist !== null);
+	}
+
+	// A choice names one recommended machine with the values the visitor saw. Article maintenance that does not change them
+	// (row IDs, descriptions, images, identical imports, configuration re-saves) keeps it valid; a changed price or result does not.
+	private static function choice(Shops_Service_BergcoldPublication $publication, array $input, array $candidate): string
+	{
+		$identity = array_intersect_key($publication->identity(), array_flip(['publication_key', 'ownerid', 'siteid']));
+		$values = array_intersect_key($candidate, array_flip(['cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count', 'circuit_count', 'base_price', 'currency']));
+		ksort($values);
+		return Items_Service_BergcoldSelection::digest(['policy' => self::RECOMMENDATION_POLICY, 'publication' => $identity, 'inputs' => $input, 'machine' => $candidate['machine']['sku'], 'stage_key' => $candidate['stage_key'], 'values' => $values]);
 	}
 
 	public function submit(array $form, array $values, array $data, string $token): array

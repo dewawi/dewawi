@@ -294,10 +294,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 			unset($allFormValues['csrf_token'], $allFormValues['inquiry_token'], $allFormValues['next'], $allFormValues['back']);
 			$selection = $this->evaluateSelection($allFormValues);
 			if(Items_Service_SelectionMethods::cooling($selection['method'])) {
-				if($selection['invalid']) {
-					$this->getResponse()->setHttpResponseCode(400);
-					return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_SELECTION_INVALID')]);
-				}
+				if($selection['invalid']) return $this->bergcoldSelectionChanged();
 				foreach(['sku', 'item_sku', 'artikelnummer', 'titel'] as $name) if(array_key_exists($name, $allFormValues)) $allFormValues[$name] = '';
 				if($selection['selected'] !== null) foreach(['sku' => 'sku', 'titel' => 'title'] as $field => $key) if(array_key_exists($field, $allFormValues)) $allFormValues[$field] = $selection['selected']['machine'][$key];
 			}
@@ -368,8 +365,9 @@ class Shops_InquiryController extends Shops_Controller_Action
 				if(Items_Service_SelectionMethods::cooling($selection['method']) && $selection['selected'] !== null) {
 					try { $stored = (new Shops_Service_Bergcold())->submit($this->formRow, $allFormValues, $storedData, $submittedToken); }
 					catch(DomainException|InvalidArgumentException $e) {
-						$this->getResponse()->setHttpResponseCode($e->getCode() === 429 ? 429 : 400);
-						return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_SELECTION_INVALID')]);
+						if($e->getCode() !== 429) return $this->bergcoldSelectionChanged();
+						$this->getResponse()->setHttpResponseCode(429);
+						return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_RATE_LIMIT')]);
 					}
 				} else $stored = $inquiryDb->saveOnce($this->formId, $submittedToken, $storedData);
 			} catch (Throwable $e) {
@@ -559,6 +557,24 @@ class Shops_InquiryController extends Shops_Controller_Action
 		}
 		unset($candidate);
 		return $result;
+	}
+
+	// A changed recommendation never selects another machine: only the stale choice is cleared and the current results are shown
+	// in its step, with every other entry kept. Customers may choose again or send the inquiry without a model.
+	protected function bergcoldSelectionChanged()
+	{
+		$selection = $this->inquirySettings()['selection'];
+		$step = null;
+		foreach($this->formConfig as $id => $fields) foreach($fields as $field) if($field['name'] === $selection['item_field']) $step = (string)$id;
+		// Model-derived fields (SKU, title) follow the choice and are cleared with it, in whichever step they are.
+		foreach((array)$this->formDataSession->formData as $id => $stored) foreach(['sku', 'item_sku', 'artikelnummer', 'titel'] as $field) if(isset($stored[$field])) $this->formDataSession->formData[$id][$field] = '';
+		$values = (array)($this->formDataSession->formData[$step] ?? []);
+		$values[$selection['item_field']] = '';
+		$this->formDataSession->formData[$step] = $values;
+		$form = $this->createStepForm($step); $form->setValues($values);
+		$formHtml = $this->view->partial('inquiry/index.phtml', ['form' => $form, 'bergcoldSelection' => $this->bergcoldSelectionForStep($step), 'step' => $step, 'ajax' => true, 'notice' => 'SHOPS_BERGCOLD_SELECTION_INVALID', 'formRow' => $this->formRow]);
+		$this->getResponse()->setHttpResponseCode(409);
+		return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_SELECTION_INVALID'), 'formHtml' => $formHtml]);
 	}
 
 	protected function discardFollowingSteps(array $stepOrder, int $currentIndex): void

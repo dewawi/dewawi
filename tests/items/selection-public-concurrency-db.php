@@ -39,7 +39,7 @@
 	$started = hrtime(true); $result = $adapter->compare($reference,$point(7,35)); $elapsed = (hrtime(true) - $started) / 1e9;
 	$queries = array_map(fn($q) => $q->getQuery(),$profiler->getQueryProfiles() ?: []); $profiler->setEnabled(false); $profiler->clear();
 	$check(count($result['candidates']) === 3 && $elapsed < 5.0 && count($queries) < 800,'Public calculation exceeds its request budget: '.count($queries).' queries, '.round($elapsed,3).' s');
-	$check(!preg_grep('/GET_LOCK|FOR UPDATE/',$queries) && count(preg_grep('/FROM itematr WHERE itemid = \? .*LOCK IN SHARE MODE/',$queries)) === 90 && !preg_grep('/FROM itematr WHERE parentid .*LOCK/',$queries) && count(preg_grep('/^DESCRIBE/',$queries)) <= 4,'Public calculation uses exclusive or repeated locks/metadata');
+	$check(!preg_grep('/GET_LOCK|FOR UPDATE/',$queries) && count(preg_grep('/FROM itematr WHERE itemid = \? .*LOCK IN SHARE MODE/',$queries)) === 45 && !preg_grep('/FROM itematr WHERE parentid .*LOCK/',$queries) && count(preg_grep('/^DESCRIBE/',$queries)) <= 4,'Public calculation uses exclusive or repeated locks/metadata');
 	echo 'PASS: public calculation budget '.count($queries).' queries, '.round($elapsed * 1000)." ms, shared row locks only\n";
 	// Child processes share the synthetic database; the parent keeps a public calculation open while they run.
 	$spawn = function(string $mode,array $payload) use ($work) {
@@ -117,6 +117,15 @@
 	$blocked('update',['table' => 'item','id' => $ids[0],'values' => ['shopenabled' => 0]]);
 	$next(); $check(!in_array('ZZZ-SELECTION-00',array_column(array_column($adapter->compare($reference,$point(7,35))['candidates'],'machine'),'sku'),true),'Concurrently deactivated machine still recommended');
 	$db->update('item',['shopenabled' => 1],['id = ?' => $ids[0]]);
+	// A regular attribute import replacing the rows of all machines waits for running calculations; afterwards results are unchanged.
+	$before = (int)$db->fetchOne('SELECT MAX(id) FROM itematr WHERE parentid IN ('.implode(',',array_map('intval',$ids)).') AND deleted = 0');
+	$import = $blocked('attributes',['csv' => selectionAttributeCsv($db,$ids)]);
+	$check($import['out']['created'] > 45 * 5 && (int)$db->fetchOne('SELECT MIN(id) FROM itematr WHERE parentid IN ('.implode(',',array_map('intval',$ids)).') AND deleted = 0') > $before,'Concurrent attribute import did not replace rows');
+	$next(); $check($top($adapter->compare($reference,$point(7,35))) === $expected,'Results changed after an identical concurrent attribute import');
+	$children = [$publicChild(500,$reference,$point(7,35)),$publicChild(500,$reference,$point(7,35))];
+	technicalContext(50,500); $parallelImport = $spawn('attributes',['csv' => selectionAttributeCsv($db,array_slice($ids,0,5))]);
+	foreach(array_map($finish,$children) as $child) $check($child['code'] === 0 && $child['out']['candidates'] === $expected,'Visitor failed during a parallel attribute import: '.trim($child['error']));
+	$check($finish($parallelImport)['code'] === 0,'Parallel attribute import failed'); $scope(500,$adminSite);
 	$blocked('update',['table' => 'shop','id' => $adminSite,'values' => ['inquiryenabled' => 0]]);
 	$next(); $reject(fn() => $adapter->compare($reference,$point(7,35)),'Concurrently deactivated shop still calculates');
 	$db->update('shop',['inquiryenabled' => 1],['id = ?' => $adminSite]);

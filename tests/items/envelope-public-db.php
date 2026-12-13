@@ -54,7 +54,9 @@ foreach([['min' => '30','max' => '10'], ['min' => '-273.15','max' => '10'], ['mi
  $bad = clone $manifest; $bad->input_ranges = clone $manifest->input_ranges; $bad->input_ranges->water_outlet_degC = (object)$invalidRange; $write($bad);
  $reject(fn() => $adapter->compare($settings, $input), 'Invalid configured range accepted');
 } $write($manifest);
-$bad = clone $manifest; $bad->revision = 2; $write($bad); $check($adapter->compare($settings, $input, $values['bergcold_choice'])['invalid'], 'Stale publication token');
+$bad = clone $manifest; $bad->revision = 2; $write($bad); $kept = $adapter->compare($settings, $input, $values['bergcold_choice']);
+$check(!$kept['invalid'] && $kept['selected']['machine']['sku'] === $public['candidates'][0]['machine']['sku'], 'Unchanged re-publication invalidated the visitor choice');
+$check($adapter->compare($settings, array_replace($input, ['ambient_degC' => '34']), $values['bergcold_choice'])['invalid'], 'Choice survived changed operating conditions');
 $bad->status = 'revoked'; $write($bad); $reject(fn() => $adapter->submit($formRow, $values, $values, bin2hex(random_bytes(16))), 'Revoked derived publication accepted');
 $check(!$adapter->submit($formRow, $values, $values, $token)['inserted'] && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$saved['id']]) === $evidenceBytes, 'Historical inquiry replay changed'); $write($manifest);
 $scope(200); $reject(fn() => $adapter->compare($settings, $input), 'Foreign site owner'); $scope(500, $site + 100000); $reject(fn() => $adapter->compare($settings, $input), 'Foreign website'); $scope();

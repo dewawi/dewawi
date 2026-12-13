@@ -32,6 +32,14 @@ try {
 		$target=json_decode(file_get_contents($work.'/selection-race.json'),true,32,JSON_THROW_ON_ERROR);
 		(new Admin_Service_SelectionConfiguration())->save($target['site'],$target['input'],$target['hash']); $result=['saved'=>true];
 	}
+	elseif($argv[3]==='attributes') {
+		// The regular attribute importer replaces all rows and groups of the listed machines with new IDs.
+		define('BASE_PATH',$work.'/article-files');
+		Zend_Registry::set('User',$db->fetchRow('SELECT * FROM user WHERE id=50')); Zend_Registry::set('Client',$db->fetchRow('SELECT * FROM client WHERE id=500')); Zend_Auth::getInstance()->getStorage()->write((object)['id'=>50]);
+		$file=realpath($argv[4]??''); if(!$file || !str_starts_with($file,$work.'/')) throw new InvalidArgumentException('Invalid race input');
+		$stream=fopen('php://temp','w+'); fwrite($stream,json_decode(file_get_contents($file),true,32,JSON_THROW_ON_ERROR)['csv']); rewind($stream);
+		$started=microtime(true); $result=(new Items_Model_DbTable_Itematr())->setClientId(500)->importCsv($stream,';')+['waited_ms'=>round((microtime(true)-$started)*1000)];
+	}
 	elseif($argv[3]==='public' || $argv[3]==='update') {
 		// Parallel public calculations and concurrent data changes against the same synthetic database.
 		define('BASE_PATH',$work.'/article-files');

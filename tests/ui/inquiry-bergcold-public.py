@@ -127,7 +127,10 @@ with (work / 'public-http.log').open('w') as log:
         values = dict(tokens, step='contact', email='public-http-main@example.test', privacy='1', sku='FORGED', bergcold_choice=choices[0]['data-itemid'])
         invalid = request('/', dict(values, email='invalid'))
         check(json.loads(invalid[1])['status'] == 'error' and len(Inputs(json.loads(invalid[1])['formHtml']).choices) == 3, 'Validation lost published alternatives')
-        check(request('/', dict(values, bergcold_choice='1000'))[0] == 400, 'Guessed candidate ID accepted')
+        # A guessed or outdated choice is indistinguishable: it is cleared and the current results are shown again, nothing is stored.
+        before = state()
+        guessed = request('/', dict(values, bergcold_choice='1000'))
+        check(guessed[0] == 409 and len(Inputs(json.loads(guessed[1])['formHtml']).choices) == 3 and state() == before, 'Guessed candidate ID accepted')
         status, body = request('/', dict(values, payload_sha256='0' * 64, cooling_capacity_kW='999', price='1', _selection='forged'))
         check(status == 200 and 'gespeichert' in json.loads(body)['formHtml'], 'Selected inquiry not saved')
         saved = state()
@@ -149,7 +152,7 @@ with (work / 'public-http.log').open('w') as log:
         page = preview(tokens)
         stale = dict(tokens, step='contact', email='public-http-revoked@example.test', privacy='1', bergcold_choice=Inputs(page).choices[0]['data-itemid'])
         publication('revoked')
-        check(request('/', stale)[0] == 400 and state() == saved, 'Revoked selection stored')
+        check(request('/', stale)[0] in (400, 409) and state() == saved, 'Revoked selection stored')
         status, body = request('/', dict(stale, email='invalid'))
         check('clear-catalog-suggestion' in json.loads(body)['formHtml'] and not Inputs(json.loads(body)['formHtml']).choices, 'Revocation has no manual fallback')
         status, body = request('/', dict(stale, bergcold_choice=''))
@@ -228,6 +231,20 @@ with (work / 'public-http.log').open('w') as log:
                 d = frame.contentDocument;
                 check(d.querySelector('[name=bergcold_choice]').value === '', 'Changed input retained stale choice');
                 check(d.querySelector('[name=email]').value === EMAIL, 'Contact details lost after changing requirements');
+                // An outdated choice is refused without losing details: current results and an explanation replace the form.
+                const offered = d.querySelectorAll('.select-catalog-suggestion').length;
+                d.querySelector('.select-catalog-suggestion').click();
+                d.querySelector('[name=bergcold_choice]').value = '1000';
+                d.querySelector('input[type=checkbox][name=privacy]').checked = true;
+                phase = 'outdated choice'; form().requestSubmit();
+                await wait(() => frame.contentDocument.querySelector('#inquiry-form .alert-warning[role=alert]'));
+                d = frame.contentDocument;
+                check(!alertText && step('contact'), 'Outdated choice left the contact step: ' + alertText);
+                check(d.querySelector('[name=email]').value === EMAIL, 'Outdated choice lost contact details');
+                check(d.querySelector('[name=bergcold_choice]').value === '' && d.querySelectorAll('.select-catalog-suggestion').length === offered && !d.querySelector('.inquiry-catalog-item.is-selected') && [...d.querySelectorAll('[name=sku],[name=titel]')].every(i => i.value === ''), 'Outdated choice kept or recommendations missing');
+                check(d.activeElement === d.querySelector('.alert-warning'), 'Outdated choice notice not focused');
+                check(!/[A-Z]+_[A-Z_]+/.test(d.querySelector('.alert-warning').textContent), 'Technical code shown to customer');
+                check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Notice horizontal overflow');
                 d.querySelector('.select-catalog-suggestion').click();
                 d.querySelector('input[type=checkbox][name=privacy]').checked = true;
                 check(form().checkValidity(), 'Contact form invalid');
@@ -236,7 +253,7 @@ with (work / 'public-http.log').open('w') as log:
                 d = frame.contentDocument;
                 check(!d.body.textContent.includes('payload_sha256') && !d.body.textContent.includes('Ihr Angebot ist fertig'), 'Evidence or offer leak');
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Success horizontal overflow');
-                result.textContent = 'PASS: real shops.js AJAX, adequate top-three recommendations, explicit choice/clear, back navigation, changed inputs, manual-review submission and responsive rendering';
+                result.textContent = 'PASS: real shops.js AJAX, adequate top-three recommendations, explicit choice/clear, back navigation, changed inputs, outdated choice with kept details, manual-review submission and responsive rendering';
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
             '''.replace('ENVELOPES', json.dumps('envelopes' in sys.argv[3:])).replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,00', '21,00']) + ['Gerätekonfiguration', fixture.get('cop', '4,20')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))

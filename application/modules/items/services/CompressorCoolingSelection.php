@@ -63,13 +63,15 @@ class Items_Service_CompressorCoolingSelection
 		return $out;
 	}
 
+	// Saving needs one currently usable machine; the others stay configured and are offered again as soon as their data is complete.
 	public function prepareSelection(array $rows): array
 	{
 		$prepared = $this->prepare(array_column($rows,'sku'));
-		if(count($prepared['catalog']->machines) !== count($rows) || $prepared['rejected']) throw new DomainException('SELECTION_TECHNICAL');
+		if(!$prepared['catalog']->machines) throw new DomainException('SELECTION_TECHNICAL');
 		return $prepared;
 	}
 
+	// Only an imported legacy document is pinned to its former rows and revisions; regular configurations follow current data.
 	public function needsRefresh(?stdClass $catalog, array $selected, array $diagnostics): bool
 	{
 		$hashes = []; foreach($catalog->snapshots ?? [] as $snapshot) $hashes[(int)$snapshot->machine->id] = $snapshot->sha256;

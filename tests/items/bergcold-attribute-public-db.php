@@ -71,11 +71,13 @@
 	$check($db->fetchOne('SELECT COUNT(*) FROM shopinquirydata') === $inquiriesBefore && $db->fetchRow('SELECT * FROM itematr WHERE id = ?', [$marker['id']]) === $marker, 'Attribute revalidation failed to roll back consumer writes');
 	$bad = clone $manifest; $bad->rights = clone $manifest->rights; $bad->rights->source_sha256s = [$catalog->source->sha256]; $write($bad);
 	$reject(fn() => $adapter->compare($settings, $request), 'Derived archive source rights missing'); $write($manifest);
-	$bad = clone $manifest; $bad->revision = 2; $write($bad); $check($adapter->compare($settings, $request, $values['bergcold_choice'])['invalid'], 'Changed publication token accepted'); $write($manifest);
+	$bad = clone $manifest; $bad->revision = 2; $write($bad); $kept = $adapter->compare($settings, $request, $values['bergcold_choice']); $check(!$kept['invalid'] && $kept['selected'] !== null, 'Unchanged re-publication invalidated the visitor choice'); $write($manifest);
 	$bad = clone $manifest; $bad->status = 'revoked'; $write($bad); $reject(fn() => $adapter->submit($formRow, $values, $values, bin2hex(random_bytes(16))), 'Revoked derived publication'); $write($manifest);
-	$hidden = $items[$skus[0]]; $db->update('item', ['shopenabled' => 0], ['id = ?' => $hidden]);
+	// Hiding the chosen machine refuses its submission; the choice of another, unchanged machine stays valid.
+	$hiddenSku = $result['candidates'][0]['machine']['sku']; $hidden = $items[$hiddenSku]; $db->update('item', ['shopenabled' => 0], ['id = ?' => $hidden]);
 	$changed = $adapter->compare($settings, $request, $result['candidates'][1]['choice']);
-	$check(count($changed['candidates']) === 3 && $changed['invalid'] && !in_array($skus[0], array_column(array_column($changed['candidates'], 'machine'), 'sku'), true), 'Hidden candidate or stale recommendation-set token accepted');
+	$check(count($changed['candidates']) === 3 && !$changed['invalid'] && $changed['selected']['machine']['sku'] === $result['candidates'][1]['machine']['sku'] && !in_array($hiddenSku, array_column(array_column($changed['candidates'], 'machine'), 'sku'), true), 'Hidden candidate offered or unaffected choice discarded');
+	$check($adapter->compare($settings, $request, $values['bergcold_choice'])['invalid'], 'Hidden candidate choice accepted');
 	$reject(fn() => $adapter->submit($formRow, $values, $values, bin2hex(random_bytes(16))), 'Hidden candidate final submission'); $db->update('item', ['shopenabled' => 1], ['id = ?' => $hidden]);
 	$curveId = (int)$db->fetchOne('SELECT id FROM technicaldataset WHERE clientid = 400 AND dataset_key = ? AND revision = ?', [$archive['record']->dataset_key, $archive['reference']->revision]);
 	$db->update('technicaldataset', ['status' => 'withdrawn'], ['id = ?' => $curveId]); $check(!$adapter->compare($settings, $request)['candidates'], 'Withdrawn curve recommended'); $db->update('technicaldataset', ['status' => 'draft'], ['id = ?' => $curveId]);

@@ -93,7 +93,8 @@ return (function() use ($db,$adminSite,$adminItems,$selectionFixture,$unboundFor
 	$check(!$adapter->submit($oldForm,$inquiry,[],$token)['inserted'] && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$saved['id']]) === $evidence,'Database disable modified historical replay');
 	technicalContext(50,500); $db->update('item',['shopenabled' => 1],['id = ?' => $ids[0]]); $service->save($adminSite,$enabled,$load()['sha256']);
 	$settings = $mapping($formId); $files = new Items_Service_TechnicalFiles(); $model = array_key_first($items); $active = $files->active($items[$model]); $files->activate($originals[$model]['reference']);
-	$scope(500,$adminSite); $reject(fn() => $adapter->compare($settings,$publicInput),'Changed active revision allowed by DB publication'); technicalContext(50,500); $files->activate($active);
+	// The explicitly activated revision is current technical data (details in selection-current-data-db.php).
+	$scope(500,$adminSite); $check(count($adapter->compare($settings,$publicInput)['candidates']) === 3,'Activated curve revision blocked the DB publication'); technicalContext(50,500); $files->activate($active);
 	$curveRow = $db->fetchRow('SELECT * FROM technicaldataset WHERE clientid = 500 AND dataset_key = ? AND revision = ?',[$load()['payload']->catalog->catalog->machines[0]->compressors[0]->polynomial->dataset_key,$load()['payload']->catalog->catalog->machines[0]->compressors[0]->polynomial->revision]);
 	$db->update('technicaldataset',['status' => 'withdrawn'],['id = ?' => $curveRow['id']]);
 	$scope(500,$adminSite); $remaining = $adapter->compare($settings,$publicInput);
@@ -105,6 +106,7 @@ return (function() use ($db,$adminSite,$adminItems,$selectionFixture,$unboundFor
 	$other = array_replace($input,['formid' => $browserForm,'items' => $adminItems,'output_fields' => ['description']]); $service->save($adminSite,$other,'');
 	$check($load()['configuration']['enabled'] === 1 && count($service->options($adminSite,$browserForm)['selected']) === 5,'Two DB configurations overwrote each other');
 	$service->save($adminSite,$input,$load()['sha256']);
+	require __DIR__.'/selection-current-data-db.php';
 	require __DIR__.'/selection-public-concurrency-db.php';
 	require __DIR__.'/inquiry-quote-db.php';
 	require __DIR__.'/selection-legacy-db.php';

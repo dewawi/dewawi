@@ -191,14 +191,18 @@ with (work / 'publication-admin-http.log').open('w') as log:
                     form().querySelector('[name=enabled]').checked=true; await save(); retained();
                     check(status()==='enabled','45-machine reactivation failed');
                     const stale=form().querySelector('[name=configuration_sha256]').value;
-                    await save(); const current=(await state()).hash;
+                    await save(); let current=(await state()).hash;
                     form().querySelector('[name=configuration_sha256]').value=stale; await save();
                     check(d().querySelector('[role=alert]') && selected().length===45 && (await state()).hash===current,'Concurrent save lost draft or overwrote configuration');
                     await nav(()=>frame.contentWindow.location.assign(TARGET));
                     form().querySelector('[name=query]').value='ZZZ-INCOMPLETE'; await browse();
                     check(d().querySelector('[data-item-state=incomplete]') && d().body.textContent.includes('Verdichteranzahl'),'Incomplete candidate/diagnosis missing');
-                    d().querySelector('[data-item-state=incomplete] input').checked=true; await save();
-                    check(d().querySelector('[role=alert]') && selected().length===46 && (await state()).hash===current,'Invalid selection lost choices or changed publication');
+                    // An incomplete machine may stay selected: it is reported with its reason and offered once its data is complete.
+                    const incomplete=d().querySelector('[data-item-state=incomplete] input').value; d().querySelector('[data-item-state=incomplete] input').checked=true; await save();
+                    const count=name=>Number(d().querySelector('[data-count='+name+']').textContent);
+                    check(!d().querySelector('[role=alert]') && selected().length===46 && status()==='partial' && count('selected')===46 && count('ready')===45 && count('unavailable')===1 && d().querySelector('[data-item-state=incomplete] [data-item-reason]').textContent.includes('Verdichteranzahl') && (await state()).hash!==current,'Incomplete machine not kept with its reason');
+                    form().querySelector('[name="items[]"][value="'+incomplete+'"]').checked=false; await save();
+                    check(status()==='enabled' && selected().length===45,'Removing the incomplete machine failed'); current=(await state()).hash;
                     await nav(()=>frame.contentWindow.location.assign(TARGET));
                     form().querySelector('[name=enabled]').checked=false;
                     form().action=TARGET+'&database=write-failure'; await save();

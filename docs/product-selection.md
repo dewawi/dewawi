@@ -118,6 +118,52 @@ snapshots, source restrictions, withdrawal, envelopes and work/size/time limits.
 returns full technical coefficient data to the public. Historical inquiry evidence and
 idempotent token replay retain their previous contracts, including `bergcold` method names.
 
+## Current article data and per-machine availability
+
+A configuration saved through this administration records **which** machines may be offered,
+the input bounds and output fields. It does not freeze their article or attribute rows. Each
+public calculation resolves the explicitly selected machines again inside its read transaction,
+under shared row locks, with the same rules as private preparation (`BergcoldAttributes`):
+current shop visibility, opt-in and method attributes, the compressor article, its explicitly
+**active** archive revision, the registered dataset, withdrawal, refrigerant, condition set,
+public-use prohibition and operating envelope. Results therefore follow, without re-saving:
+prices and descriptions, identical attribute re-imports (new row/group IDs, ordering, audit
+fields), unrelated attributes, permitted relevant attribute changes and newly activated
+curve revisions. The highest or newest revision is never chosen implicitly.
+
+A machine that fails a check is excluded with its reason; the other machines continue.
+Triggers include missing/contradictory attributes, a missing or withdrawn active curve, a
+wrong compressor reference, a missing envelope, or a removed shop release. All machines
+sharing the faulty compressor are affected, others are not. After correction the machine
+is offered again automatically. Machines outside the saved selection are never added,
+even if they carry the opt-in. Publication-level failures still abort the calculation
+(invalid tenant/site, disabled or changed configuration, damaged stored revision, rate,
+time, work and file budgets, database errors); public visitors can then still send an
+inquiry without a model.
+
+Administration shows the activation state, the number of selected, currently available and
+unavailable machines, and the concrete reason for each unavailable machine (`partial` /
+`unavailable` status). Ordinary article maintenance never produces `needs_refresh`. Saving an
+enabled configuration needs at least one currently usable machine; the others stay selected.
+
+Revisions created by a controlled legacy takeover keep their former pinned scope until an
+operator saves the configuration (`needs_refresh` remains for them). Revisions that carry
+earlier explicit `rights_records` keep those sources as an upper bound: a technical record
+whose sources are not covered is excluded per machine (`source_not_released`). Regular
+operator configurations have no explicit rights restriction beyond the records' own
+public-use flags. Stored calculations, inquiries and quotes keep their own immutable
+evidence (attribute rows at calculation time, archive/dataset references and hashes); later
+maintenance never rewrites them. The evidence hash describes the rows used; it does not gate
+later calculations.
+
+A public model choice (database and file publications) identifies the recommended machine with the values shown to the
+visitor (capacity, power, COP, deviation, compressor/circuit count, price/currency) for the same
+inputs and publication key. Row IDs, evidence hashes, descriptions and configuration revisions
+are not part of it. On submission the machine is recalculated under locks; a changed price or
+result, or an unavailable machine, returns the selection step with the current recommendations,
+clears only the stale choice and keeps all other entries. Another machine is never selected
+silently; an inquiry without a model stays possible.
+
 ## Controlled legacy file takeover
 
 No file is imported, deleted, moved, overwritten or activated by deployment or by opening
@@ -171,7 +217,10 @@ of the code update. Review form/file inventory separately before controlled lega
 
 Regression suites use disposable databases and synthetic archives: selection storage
 contracts/rollback/isolation; full envelope/publication integration; file/database numerical
-comparison of all 45 machines / 129 compressor instances / 26 models at the six documented temperature pairs; v1/v2/v3 takeover; historical replay;
+comparison of all 45 machines / 129 compressor instances / 26 models at the six documented temperature pairs;
+current-data behaviour (`selection-current-data-db.php`: prices, identical attribute re-import, relevant and
+unrelated attributes, curve activation, missing/withdrawn curves, blocked/unselected machines, history);
+concurrent visitors with a concurrent attribute import; v1/v2/v3 takeover and legacy restrictions; historical replay;
 and full ERP HTTP/Chromium administration at 390/1280 px with 45 articles across pages and
 three categories. Migration regressions compare fresh and upgraded schemas and preserve
 historical migration/baseline bytes. These do not replace a separately approved installation

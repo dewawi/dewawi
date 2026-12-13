@@ -320,7 +320,8 @@ class Items_Service_TechnicalFiles
 	{
 		if($type !== 'compressor_polynomial') throw new DomainException('Technical publication unavailable');
 		$ref = (new Items_Service_TechnicalSchema())->fileReference($reference);
-		$data = $this->readArchive($ref, $publication->fileContext($key, $ref), $publication);
+		$c = $publication->fileContext($key, $ref);
+		$data = $publication->remember('archive:'.Items_Service_TechnicalJson::encode($ref), fn() => $this->readArchive($ref, $c, $publication));
 		foreach($data->datasets as $record) if($record->dataset_key === $key && $record->dataset_type === $type) { $publication->authorizeRecord($record); $record->file_ref = $ref; return $record; }
 		throw new DomainException('Technical publication unavailable');
 	}
@@ -359,6 +360,14 @@ class Items_Service_TechnicalFiles
 		$ref = $this->activeReference($itemId, $this->context($itemId));
 		if($ref) $this->read($ref);
 		return $ref;
+	}
+
+	// The active archive of a compressor article for a current website publication: same file checks and budget, no private access.
+	public function publishedCurrent(array $item, Shops_Service_BergcoldPublication $publication): ?array
+	{
+		$c = $publication->articleContext($item);
+		$ref = $this->activeReference((int)$item['id'], $c);
+		return $ref ? [$ref, $publication->remember('archive:'.Items_Service_TechnicalJson::encode($ref), fn() => $this->readArchive($ref, $c, $publication))] : null;
 	}
 
 	public function publishedActive(string $key, stdClass $ref, Shops_Service_BergcoldPublication $publication): void

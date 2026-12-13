@@ -640,6 +640,19 @@ function enhanceCheckout() {
 	});
 }
 
+function replaceInquiryForm(response) {
+	const newContainer = response && response.formHtml ? $(response.formHtml).find('#form-container') : $();
+	if (!newContainer.length) return false;
+	$('#form-container').replaceWith(newContainer);
+	toggleDependentFields();
+	enhancePublicForms(newContainer);
+	const $invalid = newContainer.find('.is-invalid').first();
+	const $notice = newContainer.find('.alert[role="alert"]').first();
+	if ($invalid.length) $invalid.trigger('focus');
+	else ($notice.length ? $notice : newContainer).attr('tabindex', '-1').trigger('focus');
+	return true;
+}
+
 function submitStep(formElement, currentStep, preview = false) {
 	if (!formElement.checkValidity()) {
 		formElement.reportValidity();
@@ -655,23 +668,13 @@ function submitStep(formElement, currentStep, preview = false) {
 
 	$.post(window.location.href, formData, function (response) {
 		dispatchSiteConversions(response && response.conversionEvents);
-		const newContainer = response && response.formHtml ? $(response.formHtml).find('#form-container') : $();
-		if (newContainer.length) {
-			$('#form-container').replaceWith(newContainer);
-			toggleDependentFields();
-			enhancePublicForms(newContainer);
-			const $invalid = newContainer.find('.is-invalid').first();
-			if ($invalid.length) {
-				$invalid.trigger('focus');
-			} else {
-				newContainer.attr('tabindex', '-1').trigger('focus');
-			}
-		} else if (!response || response.status !== 'ok') {
+		if (!replaceInquiryForm(response) && (!response || response.status !== 'ok')) {
 			window.alert((response && response.message) || $form.attr('data-inquiry-failed'));
 		}
 	}, 'json').fail(function (xhr) {
 		const response = xhr.responseJSON || {};
-		window.alert(response.message || $form.attr('data-inquiry-failed'));
+		// A refused step may return the current form, e.g. updated recommendations; its notice explains the change.
+		if (!replaceInquiryForm(response)) window.alert(response.message || $form.attr('data-inquiry-failed'));
 	}).always(function () {
 		$form.data('submitting', false);
 		$buttons.prop('disabled', false);

@@ -1,5 +1,7 @@
 <?php
 
+// Legacy files pin the attribute rows they were prepared from: build them from the rows as they are now (after the re-imports above).
+technicalContext(50,500); $service->save($adminSite,$input,$load()['sha256']); $stored = $load();
 $import = new Admin_Service_SelectionImport();
 foreach([[1,'published'],[2,'published'],[2,'revoked'],[2,'expired'],[3,'published'],[3,'revoked'],[3,'empty']] as [$version,$state]) {
 	$_SERVER['REMOTE_ADDR'] = '198.51.100.'.($version*10+strlen($state));
@@ -66,11 +68,28 @@ foreach([[1,'published'],[2,'published'],[2,'revoked'],[2,'expired'],[3,'publish
 		$check($adapter->compare($reference,$publicInput) === $beforePublic && count($beforePublic['candidates']) === 3,'Imported active manifest changed results/choice identities');
 		$identity = Shops_Service_BergcoldPublication::with($reference,fn($publication) => $publication->identity());
 		$check($identity['sha256'] === hash('sha256',$bytes) && $identity['revision'] === 42,'Imported public hash identity changed');
+		if($version === 3) {
+			// An imported legacy document keeps its pinned rows until an operator saves it: no silent widening.
+			$db->insert('itematr',['parentid' => $ids[0],'itemid' => $ids[0],'atrsetid' => 0,'title' => 'Synthetic legacy note','description' => 'x','clientid' => 500]); $note = (int)$db->lastInsertId();
+			$reject(fn() => $adapter->compare($reference,$publicInput),'Imported legacy publication followed changed rows');
+			technicalContext(50,500); $check($service->options($adminSite,$id)['status'] === 'needs_refresh','Pinned legacy publication change not explained');
+			$db->delete('itematr',['id = ?' => $note]); $scope(500,$adminSite);
+			$check($adapter->compare($reference,$publicInput) === $beforePublic,'Restored rows did not restore the imported publication');
+		}
 	} else $reject(fn() => $adapter->compare($reference,$publicInput),'Revoked/expired imported publication activated');
 	technicalContext(50,500);
 	$off = array_replace($input,['formid' => $id]); $service->save($adminSite,$off,$loadedLegacy['sha256']);
 	$new = $store->find(500,$adminSite,$id,$reference['configuration_key']);
 	$check($new['payload']->publication->revision === 43 && $new['row']['expires_at'] === null,'Explicit post-import save did not append next revision');
+	if($version === 2 && $state === 'published') {
+		// After an operator save the configuration uses current data, but the explicit former rights still bound the sources.
+		$service->save($adminSite,array_replace($enabled,['formid' => $id]),$new['sha256']); $resaved = $store->find(500,$adminSite,$id,$reference['configuration_key']);
+		$scope(500,$adminSite); $current = $mapping($id); $allowed = $legacy->rights->source_sha256s[0];
+		$record = fn($hash) => (object)['source' => (object)['sha256' => $hash],'data' => (object)['operating_envelope' => (object)['vertices' => []]]];
+		$rules = Shops_Service_BergcoldPublication::with($current,fn($publication) => [$publication->recordReason($record(str_repeat('a',64))),$publication->recordReason($record($allowed))]);
+		$check($resaved['payload']->publication->rights_records && $rules === ['source_not_released',null] && count($adapter->compare($current,$publicInput)['candidates']) === 3,'Former explicit rights no longer bound the current sources');
+		technicalContext(50,500); $service->save($adminSite,$off,$resaved['sha256']);
+	}
 	$reject(fn() => (new Admin_Service_BergcoldPublication())->revoke($adminSite,$id),'Legacy writer overwrote DB authority');
 	echo 'PASS: controlled legacy v'.$version.' '.$state." dry-run/import, source preservation, exact identity/expiry, authoritative takeover and duplicate denial\n";
 }

@@ -425,7 +425,7 @@
 	'SHOPS_ORDER_NO_HISTORY' => 'Keine Statushistorie gespeichert.',
 	'SHOPS_BERGCOLD_REVIEW' => 'Die Produktauswahl basiert auf Ihren angegebenen Betriebsbedingungen. Die endgültige Gerätekonfiguration und technische Bestätigung erfolgen im Rahmen der Angebotserstellung.',
 	'SHOPS_BERGCOLD_TEMPERATURES' => 'Bitte geben Sie die gewünschte Mediumaustrittstemperatur, die maximale Außenlufttemperatur am Aufstellort und den benötigten Kältebedarf an.',
-	'SHOPS_BERGCOLD_SELECTION_INVALID' => 'Die Auswahl ist nicht mehr aktuell. Bitte prüfen Sie Ihre Angaben und wählen Sie erneut ein Modell – oder senden Sie Ihre Anfrage ohne Modellauswahl.',
+	'SHOPS_BERGCOLD_SELECTION_INVALID' => 'Die Ergebnisse für Ihre Angaben haben sich geändert, zum Beispiel Preis, Leistungswerte oder Verfügbarkeit. Bitte prüfen Sie die aktuellen Modelle und wählen Sie erneut – oder senden Sie Ihre Anfrage ohne Modellauswahl. Ihre übrigen Angaben bleiben erhalten.',
 	'SHOPS_BERGCOLD_REQUIREMENTS' => 'Ihre Anforderungen',
 	'SHOPS_BERGCOLD_CHANGE' => 'Anforderungen ändern',
 	'SHOPS_BERGCOLD_RESULTS' => 'Passende Modelle',

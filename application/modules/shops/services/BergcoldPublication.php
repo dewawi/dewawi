@@ -18,6 +18,11 @@ final class Shops_Service_BergcoldPublication
 	private bool $shared = false;
 	private bool $siteLocked = false;
 	private array $machines = [];
+	private bool $current = false;
+	private bool $resolved = false;
+	private ?array $sources = null;
+	private array $unavailable = [];
+	private array $cache = [];
 	private ?Shops_Model_DbTable_Item $items = null;
 	private ?Shops_Model_DbTable_Category $categories = null;
 	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
@@ -27,7 +32,12 @@ final class Shops_Service_BergcoldPublication
 	private function __construct(stdClass $data, stdClass $catalog, string $path, string $hash)
 	{
 		$this->data = $data; $this->catalog = $catalog; $this->path = $path; $this->hash = $hash; $this->started = hrtime(true) / 1e9;
-		$work = 0;
+		$this->references();
+	}
+
+	private function references(): void
+	{
+		$work = 0; $this->references = [];
 		foreach($this->assignments() as $machine) foreach($machine->compressors as $compressor) {
 			$ref = $compressor->polynomial; $key = $ref->dataset_key.'@'.$ref->revision;
 			if(isset($this->references[$key]) && $this->references[$key]['sha256'] !== $ref->sha256) throw new DomainException('Publication unavailable');
@@ -46,7 +56,7 @@ final class Shops_Service_BergcoldPublication
 		if(($reference['storage'] ?? null) === 'database') {
 			return Shops_Service_SelectionPublication::with($reference, function($lease) use ($reference,$consume,$key,$site,$shared) {
 				$document = $lease->document();
-				return self::read($reference,$consume,$key,$site,$document['publication'],'',fn() => $document['catalog'],fn() => $lease->assertCurrent(),$document['sha256'],$shared);
+				return self::read($reference,$consume,$key,$site,$document['publication'],'',fn() => $document['catalog'],fn() => $lease->assertCurrent(),$document['sha256'],$shared,$document['current']);
 			}, null, $shared);
 		}
 		if(isset($reference['storage']) && $reference['storage'] !== 'legacy_file') throw new DomainException('Publication storage unavailable');
@@ -66,13 +76,24 @@ final class Shops_Service_BergcoldPublication
 		} finally { flock($handle, LOCK_UN); fclose($handle); }
 	}
 
-	private static function read(array $reference, callable $consume, string $key, DEEC_Site_Context $site, string $json, string $path, callable $catalogBytes, ?Closure $databaseGuard, ?string $identityHash, bool $shared): array
+	private static function read(array $reference, callable $consume, string $key, DEEC_Site_Context $site, string $json, string $path, callable $catalogBytes, ?Closure $databaseGuard, ?string $identityHash, bool $shared, bool $current = false): array
 	{
 		$parsed = self::inspect($reference,$site->getClientId(),$site->getSiteId(),$json,$catalogBytes);
 		$data = $parsed['data'];
 		if($data->publication_key !== $key || $data->status !== 'published' || !self::validTime($data) || !$parsed['catalog']) throw new DomainException('Publication unavailable');
 		$publication = new self($data,$parsed['catalog'],$path,$identityHash ?? hash('sha256',$json));
 		$publication->snapshots = $parsed['snapshots']; $publication->databaseGuard = $databaseGuard; $publication->shared = $shared;
+		// Regular database configurations name their machines; legacy publications keep their pinned rows, revisions and sources.
+		if($current && $databaseGuard && $data->format_version === 3) {
+			$data->configuration = (new Items_Service_TechnicalSchema())->fields($data->configuration, ['formid' => 'int', 'enabled' => 'number', 'machines' => 'list:int', 'categories' => 'list:int', 'fields' => 'list:text', 'ranges' => 'object']);
+			if(!$data->configuration->machines || count($data->configuration->machines) > 100 || array_diff(self::REQUIRED_FIELDS, $data->configuration->fields) || array_diff($data->configuration->fields, array_merge(self::REQUIRED_FIELDS, self::OPTIONAL_FIELDS))) throw new DomainException('Publication unavailable');
+			$publication->current = true;
+			// Explicit earlier rights decisions still bound the sources; automatically derived provenance is evidence only.
+			if($data->rights_records ?? []) {
+				$publication->sources = $data->provenance->source_sha256s;
+				foreach($data->rights_records as $rights) foreach((array)($rights->source_sha256s ?? []) as $hash) if(is_string($hash)) $publication->sources[] = $hash;
+			}
+		} else $publication->sources = self::sourceHashes($data);
 		try { $publication->assertCurrent(); return $consume($publication); }
 		finally { $publication->active = false; }
 	}
@@ -195,12 +216,38 @@ final class Shops_Service_BergcoldPublication
 	public function catalog(): stdClass { $this->assertCurrent(); return $this->catalog; }
 	public function identity(): array { return ['publication_key' => $this->data->publication_key, 'revision' => $this->data->revision, 'ownerid' => $this->data->ownerid, 'siteid' => $this->data->siteid, 'sha256' => $this->hash]; }
 
-	// Runs before and after a calculation; machine rows are read again so writes within the transaction are detected too.
+	// Runs before and after a calculation. Pinned publications read machine rows again so writes within the transaction are detected;
+	// current publications resolve their machines once under the calculation's row locks.
 	public function verifyAttributes(): void
 	{
+		if($this->current) {
+			if($this->resolved) return;
+			if(!Zend_Db_Table::getDefaultAdapter()->getConnection()->inTransaction()) throw new DomainException('Publication unavailable');
+			$live = (new Items_Service_BergcoldAttributes())->resolvePublished($this->data->configuration->machines, $this);
+			$this->catalog = $live['catalog']; $this->unavailable = $live['rejected']; $this->machines = []; $this->attributeEvidence = [];
+			$this->data->machines = [];
+			foreach($this->catalog->machines as $machine) {
+				$item = $live['items'][$machine->sku];
+				$this->data->machines[] = (object)['sku' => $machine->sku, 'manufacturersku' => $machine->manufacturersku, 'stage_key' => $machine->stage_key, 'itemid' => (int)$item['id'], 'output_fields' => $this->data->configuration->fields];
+				$this->machines[(int)$item['id']] = $item;
+				$this->attributeEvidence[$machine->sku] = json_decode(Items_Service_BergcoldSelection::encode($live['snapshots'][$machine->sku]), false, 32, JSON_THROW_ON_ERROR);
+			}
+			$this->references(); $this->resolved = true;
+			return;
+		}
 		if($this->data->format_version < 2) return;
 		$this->machines = [];
 		$this->attributeEvidence = (new Items_Service_BergcoldAttributes())->verifyPublishedSnapshots($this->snapshots, $this->assignments(), $this);
+	}
+
+	// Configured machines that are not currently usable, with the reason; diagnostics only, never public output.
+	public function unavailable(): array { $this->assertCurrent(); return $this->unavailable; }
+
+	// Request-scoped memo for immutable reads (technical archives keyed by their content hash).
+	public function remember(string $key, callable $load)
+	{
+		$this->assertCurrent();
+		return array_key_exists($key, $this->cache) ? $this->cache[$key] : $this->cache[$key] = $load();
 	}
 
 	public function attributeEvidence(stdClass $assignment): ?stdClass
@@ -253,6 +300,16 @@ final class Shops_Service_BergcoldPublication
 		throw new DomainException('Machine unpublished');
 	}
 
+	public function currentMachine(int $id): array
+	{
+		$this->assertCurrent();
+		if(!$this->current || !in_array($id, $this->data->configuration->machines, true)) throw new DomainException('Machine unpublished');
+		$lock = Zend_Db_Table::getDefaultAdapter()->getConnection()->inTransaction() ? $this->lock() : '';
+		$item = ($this->items ??= new Shops_Model_DbTable_Item())->getInquiryItemForUpdate($id, $lock);
+		if(!$item || (int)$item['clientid'] !== $this->data->ownerid || !($this->categories ??= new Shops_Model_DbTable_Category())->getCategory((int)$item['shopcatid'], $lock)) throw new DomainException('Machine unpublished', 404);
+		return $item;
+	}
+
 	public function machine(stdClass $assignment): array
 	{
 		$entry = $this->entry($assignment);
@@ -275,10 +332,27 @@ final class Shops_Service_BergcoldPublication
 	public function authorizeRecord(stdClass $record): void
 	{
 		$this->assertCurrent();
-		if(($record->import_context->production_import_allowed ?? null) === false) throw new DomainException('Source not authorized for public use');
-		if(($record->data->operating_envelope ?? null) === null) throw new DomainException('Publication operating envelope missing');
-		if(count($record->data->operating_envelope->vertices ?? []) > 128) throw new DomainException('Public operating envelope exceeds limit');
-		foreach(array_merge([$record->source], $record->sources ?? []) as $source) if(!in_array($source->sha256, self::sourceHashes($this->data), true)) throw new DomainException('Publication source evidence missing');
+		if($reason = $this->recordReason($record)) throw new DomainException('Technical publication unavailable: '.$reason);
+	}
+
+	// Public use rules of one technical record; current publications check them per machine before any calculation.
+	public function recordReason(stdClass $record): ?string
+	{
+		if(($record->import_context->production_import_allowed ?? null) === false) return 'source_public_use_prohibited';
+		if(($record->data->operating_envelope ?? null) === null) return 'operating_envelope_missing';
+		if(count($record->data->operating_envelope->vertices ?? []) > 128) return 'operating_envelope_limit';
+		if($this->sources !== null) foreach(array_merge([$record->source], $record->sources ?? []) as $source) if(!in_array($source->sha256, $this->sources, true)) return 'source_not_released';
+		return null;
+	}
+
+	// Website context for the active archive of a compressor article named by a configured machine.
+	public function articleContext(array $item): array
+	{
+		$this->assertCurrent();
+		if(!$this->current || (int)$item['clientid'] !== $this->data->ownerid || (int)($item['deleted'] ?? 0) !== 0) throw new DomainException('Technical publication unavailable');
+		$path = BASE_PATH.'/files/items/'.(new DEEC_Directory())->getUrl((int)$item['id'], $this->data->ownerid);
+		DEEC_Emailattachment::checkPath($path);
+		return ['owner' => $this->data->ownerid, 'item' => array_intersect_key($item, array_flip(['id', 'clientid', 'parentid', 'manufacturersku', 'manufacturerid', 'sku'])), 'path' => $path];
 	}
 
 	public function fileContext(string $key, stdClass $ref): array

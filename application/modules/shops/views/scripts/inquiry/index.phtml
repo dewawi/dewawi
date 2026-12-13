@@ -25,6 +25,10 @@ $categories = $this->{'categories'};
 								<p class="text-muted"><?= $this->escape($this->translate('SHOPS_BERGCOLD_REVIEW')); ?></p>
 							<?php endif; ?>
 
+							<?php if (!empty($this->notice)): ?>
+								<div class="alert alert-warning" role="alert"><?php echo $this->escape($this->translate($this->notice)); ?></div>
+							<?php endif; ?>
+
 							<?php if (!empty($this->errors)): ?>
 								<div class="alert alert-danger" role="alert">
 									<?php echo $this->escape($this->translate('SHOPS_INQUIRY_INPUT_ERRORS')); ?>

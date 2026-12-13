@@ -20,7 +20,9 @@ def check_bergcold_http(work, request, state, Inputs, check):
     contact = json.loads(body)['formHtml']
     check(status == 200 and 'data-current-step="contact"' in contact and 'coefficients_C0_to_C9' not in contact and 'data-itemid=' not in contact, 'Public form exposed private candidates')
     values = {'step': 'contact', 'email': 'bergcold-http@example.test', 'privacy': '1', 'sku': 'FORGED', 'bergcold_choice': 'a' * 64, '_selection': 'forged'}
-    check(post(values)[0] == 400, 'Public caller selected an unpublished machine')
+    # A forged or outdated choice is cleared and the selection step returned (409); nothing is stored.
+    status, body = post(values)
+    check(status == 409 and 'data-itemid=' not in json.loads(body)['formHtml'] and state()['bergcold_inquiries'] == before['bergcold_inquiries'], 'Public caller selected an unpublished machine')
     post(dict(values, back='1'))
     status, body = post({'step': 'requirements', 'water': '7,5', 'ambient': '35', 'load': '36'})
     check(Inputs(json.loads(body)['formHtml']).values.get('bergcold_choice', '') == '', 'Changed requirements retained stale choice')

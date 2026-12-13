@@ -73,11 +73,12 @@ final class Shops_Service_SelectionPublication
 		$this->assertCurrent(); $payload = $this->stored['payload'];
 		if(!$payload->publication instanceof stdClass || !$payload->catalog instanceof stdClass) throw new DomainException('Selection catalog unavailable');
 		$json = Items_Service_TechnicalJson::encode($payload->publication);
-		$hash = hash('sha256',$json);
+		$hash = hash('sha256',$json); $imported = false;
 		if(($payload->origin->kind ?? null) === 'legacy_file' && (int)($payload->origin->import_revision ?? 0) === $this->stored['revision']) {
 			$origin = (new Items_Service_TechnicalSchema())->fields($payload->origin,['kind' => ['legacy_file'],'import_revision' => 'int','manifest_sha256' => 'hash','catalog_file_sha256' => '?hash']);
-			$hash = $origin->manifest_sha256;
+			$hash = $origin->manifest_sha256; $imported = true;
 		}
-		return ['publication' => $json, 'catalog' => Items_Service_TechnicalJson::encode($payload->catalog), 'sha256' => $hash];
+		// An imported legacy document keeps its exact former scope; revisions saved through the configuration use current data.
+		return ['publication' => $json, 'catalog' => Items_Service_TechnicalJson::encode($payload->catalog), 'sha256' => $hash, 'current' => !$imported];
 	}
 }
