@@ -1,7 +1,7 @@
 <?php
 
 $title = trim((string)($this->data['title'] ?? ''));
-$contactInfo = trim((string)($this->shop['contact'] ?? ''));
+$contactInfo = DEEC_HtmlSanitizer::sanitize((string)($this->shop['contact'] ?? ''));
 
 if (!$this->siteContext instanceof DEEC_Site_Context || !$this->siteContext->hasFeature('contact') || !$this->contact) {
 	return;

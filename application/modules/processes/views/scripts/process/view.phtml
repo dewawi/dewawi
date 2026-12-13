@@ -21,35 +21,35 @@ $fileManager->writable = false;
 				<dl class="view">
 					<?php if($this->process['vatin']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_VATIN') ?></label></dt>
-						<dd><?php echo $this->process['vatin']; ?></dd>
+						<dd><?php echo $this->escape($this->process['vatin']); ?></dd>
 					<?php } ?>
 					<?php if($this->process['processdate']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_PROCESS_DATE') ?></label></dt>
-						<dd><?php echo $this->process['processdate']; ?></dd>
+						<dd><?php echo $this->escape($this->process['processdate']); ?></dd>
 					<?php } ?>
 					<?php if($this->process['deliverydate']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_DELIVERY_DATE') ?></label></dt>
-						<dd><?php echo $this->process['deliverydate']; ?></dd>
+						<dd><?php echo $this->escape($this->process['deliverydate']); ?></dd>
 					<?php } ?>
 					<?php if($this->process['paymentmethod']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_PAYMENT_METHOD') ?></label></dt>
-						<dd><?php echo $this->process['paymentmethod']; ?></dd>
+						<dd><?php echo $this->escape($this->process['paymentmethod']); ?></dd>
 					<?php } ?>
 					<?php if($this->process['shippingmethod']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_SHIPPING_METHOD') ?></label></dt>
-						<dd><?php echo $this->process['shippingmethod']; ?></dd>
+						<dd><?php echo $this->escape($this->process['shippingmethod']); ?></dd>
 					<?php } ?>
 					<?php if($this->process['header']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_HEADER') ?></label></dt>
-						<dd><?php echo $this->process['header']; ?></dd>
+						<dd><?php echo DEEC_HtmlSanitizer::sanitize((string)$this->process['header']); ?></dd>
 					<?php } ?>
 					<?php if($this->process['footer']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_FOOTER') ?></label></dt>
-						<dd><?php echo $this->process['footer']; ?></dd>
+						<dd><?php echo DEEC_HtmlSanitizer::sanitize((string)$this->process['footer']); ?></dd>
 					<?php } ?>
 					<?php if($this->process['info']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_INFO') ?></label></dt>
-						<dd><?php echo $this->process['info']; ?></dd>
+						<dd><?php echo nl2br($this->escape($this->process['info'])); ?></dd>
 					<?php } ?>
 				</dl>
 			</div>
@@ -58,39 +58,39 @@ $fileManager->writable = false;
 					<dt><label><?php echo $this->translate('PROCESSES_CUSTOMER_ID') ?></label></dt>
 					<dd>
 						<?php if (!empty($this->contact['id'])): ?>
-							<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$this->contact['id']));?>"><?php echo $this->process['contactid']; ?></a>
+							<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$this->contact['id']));?>"><?php echo $this->escape($this->process['contactid']); ?></a>
 						<?php else: ?>
-							<?php echo $this->process['contactid']; ?>
+							<?php echo $this->escape($this->process['contactid']); ?>
 						<?php endif; ?>
-						<input id="contactid" type="hidden" value="<?php echo $this->process['contactid']; ?>" size="5" readonly="readonly" name="contactid"/>
+						<input id="contactid" type="hidden" value="<?php echo $this->escape($this->process['contactid']); ?>" size="5" readonly="readonly" name="contactid"/>
 					</dd>
 					<dt><label><?php echo $this->translate('PROCESSES_BILLING_ADDRESS') ?></label></dt>
 					<dd>
-						<?php echo $this->process['billingname1']; ?>
-						<?php if($this->process['billingname2']) echo "</br>".$this->process['billingname2']; ?>
-						<?php if($this->process['billingdepartment']) echo "</br>".$this->process['billingdepartment']; ?>
-						<?php if($this->process['billingstreet']) echo "</br>".$this->process['billingstreet']; ?>
+						<?php echo $this->escape($this->process['billingname1']); ?>
+						<?php if($this->process['billingname2']) echo "</br>".$this->escape($this->process['billingname2']); ?>
+						<?php if($this->process['billingdepartment']) echo "</br>".$this->escape($this->process['billingdepartment']); ?>
+						<?php if($this->process['billingstreet']) echo "</br>".$this->escape($this->process['billingstreet']); ?>
 						<?php if($this->process['billingpostcode'] || $this->process['billingcity']) { ?>
 							</br>
-							<?php if($this->process['billingpostcode']) echo $this->process['billingpostcode']; ?>
-							<?php if($this->process['billingcity']) echo $this->process['billingcity']; ?>
+							<?php if($this->process['billingpostcode']) echo $this->escape($this->process['billingpostcode']); ?>
+							<?php if($this->process['billingcity']) echo $this->escape($this->process['billingcity']); ?>
 						<?php } ?>
 						<?php if($this->process['billingcountry']) echo "</br>".$this->translate($this->process['billingcountry']); ?>
 					</dd>
 					<?php if($this->process['shippingname1'] || $this->process['shippingname2']) { ?>
 						<dt><label><?php echo $this->translate('PROCESSES_SHIPPING_ADDRESS') ?></label></dt>
 						<dd>
-							<?php echo $this->process['shippingname1']; ?>
-							<?php if($this->process['shippingname2']) echo "</br>".$this->process['shippingname2']; ?>
-							<?php if($this->process['shippingdepartment']) echo "</br>".$this->process['shippingdepartment']; ?>
-							<?php if($this->process['shippingstreet']) echo "</br>".$this->process['shippingstreet']; ?>
+							<?php echo $this->escape($this->process['shippingname1']); ?>
+							<?php if($this->process['shippingname2']) echo "</br>".$this->escape($this->process['shippingname2']); ?>
+							<?php if($this->process['shippingdepartment']) echo "</br>".$this->escape($this->process['shippingdepartment']); ?>
+							<?php if($this->process['shippingstreet']) echo "</br>".$this->escape($this->process['shippingstreet']); ?>
 							<?php if($this->process['shippingpostcode'] || $this->process['shippingcity']) { ?>
 								</br>
-								<?php if($this->process['shippingpostcode']) echo $this->process['shippingpostcode']; ?>
-								<?php if($this->process['shippingcity']) echo $this->process['shippingcity']; ?>
+								<?php if($this->process['shippingpostcode']) echo $this->escape($this->process['shippingpostcode']); ?>
+								<?php if($this->process['shippingcity']) echo $this->escape($this->process['shippingcity']); ?>
 							<?php } ?>
 							<?php if($this->process['shippingcountry']) echo "</br>".$this->translate($this->process['shippingcountry']); ?>
-							<?php if($this->process['shippingphone']) echo "</br>".$this->process['shippingphone']; ?>
+							<?php if($this->process['shippingphone']) echo "</br>".$this->escape($this->process['shippingphone']); ?>
 						</dd>
 					<?php } ?>
 				</dl>
@@ -118,14 +118,14 @@ $fileManager->writable = false;
 					</thead>
 					<tbody>
 					<?php foreach ($this->positions as $position) { ?>
-						<tr id="position<?php echo $position['id']; ?>">
-						<td id="id"><span><?php echo $position['id']; ?></span></td>
-						<td id="sku"><span><?php echo $position['sku']; ?></span></td>
-						<td id="title"><span><?php echo $position['title']; ?></span></td>
-						<td id="description"><span><?php echo str_replace("\n", "<br>", (string)$position['description']); ?></span></td>
-						<td id="price"><span><?php echo $position['price']; ?></span></td>
-						<td id="quantity"><span><?php echo $position['quantity']; ?></span></td>
-						<td id="uom"><span><?php echo $position['uom']; ?></span></td>
+						<tr id="position<?php echo $this->escape($position['id']); ?>">
+						<td id="id"><span><?php echo $this->escape($position['id']); ?></span></td>
+						<td id="sku"><span><?php echo $this->escape($position['sku']); ?></span></td>
+						<td id="title"><span><?php echo $this->escape($position['title']); ?></span></td>
+						<td id="description"><span><?php echo DEEC_HtmlSanitizer::sanitize(nl2br((string)$position['description'])); ?></span></td>
+						<td id="price"><span><?php echo $this->escape($position['price']); ?></span></td>
+						<td id="quantity"><span><?php echo $this->escape($position['quantity']); ?></span></td>
+						<td id="uom"><span><?php echo $this->escape($position['uom']); ?></span></td>
 						</tr>
 						<?php ++$i; ?>
 					<?php } ?>
@@ -136,15 +136,15 @@ $fileManager->writable = false;
 						<tbody>
 							<tr>
 								<td><?php echo $this->translate('POSITIONS_SUBTOTAL'); ?></td>
-								<td align="right"><?php echo $this->process['subtotal']; ?></td>
+								<td align="right"><?php echo $this->escape($this->process['subtotal']); ?></td>
 							</tr>
 							<tr>
 								<td><?php echo $this->translate('POSITIONS_TAXES'); ?></td>
-								<td align="right"><?php echo $this->process['taxes']; ?></td>
+								<td align="right"><?php echo $this->escape($this->process['taxes']); ?></td>
 							</tr>
 							<tr>
 								<td><?php echo $this->translate('POSITIONS_TOTAL'); ?></td>
-								<td align="right"><?php echo $this->process['total']; ?></td>
+								<td align="right"><?php echo $this->escape($this->process['total']); ?></td>
 							</tr>
 						</tbody>
 					</table>

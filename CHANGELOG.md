@@ -121,6 +121,14 @@ Entwicklungsstand.
   ohne Semikolon), Ausbrüche aus Attributwerten, Ereignisattribute sowie Skript-, Stil-,
   SVG- und MathML-Inhalte werden entfernt. Erlaubte Formatierungen, Links und Bilder aus
   der Medienverwaltung bleiben erhalten.
+- Gespeicherte Inhalte werden bei der Anzeige abgesichert, ohne die Datensätze zu ändern:
+  Shopseiten (Artikel, Kategorien, Schlagwörter, CMS-Seiten, Kontakt, Fußzeile), Aufgaben
+  und Vorgänge zeigen Editor-HTML erneut bereinigt. Artikel- und Positionsbeschreibungen
+  behalten Zeilenumbrüche und importierte Formatierungen und werden ebenso bereinigt;
+  Merkmale, Optionen, Adressfelder, Kontaktdaten in Belegen sowie eBay-/Shop-Protokolle
+  erscheinen als Text. Der E-Mail-Verlauf zeigt Nachrichten mit Formatierung, Tabellen,
+  Links und Signaturbildern, aber ohne Skripte, Ereignisattribute und seitenweite Stile;
+  gespeicherte und versendete Nachrichten bleiben unverändert.
 - Datei- und Medienmanager: Archive mit Datei- oder Ordnernamen, die `"`, `<` oder `>`
   enthalten oder sonst nicht hochgeladen werden dürften, werden in allen Ordnern nicht mehr
   entpackt. Bereits vorhandene Namen werden in der Liste als Text angezeigt.

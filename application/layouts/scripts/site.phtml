@@ -118,7 +118,7 @@ echo $this->doctype();
 					<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_INQUIRY_HEADING'); ?></h2>
 					<div class="row">
 						<div class="col-md-6">
-							<?php echo $shop['contact'] ?? ''; ?>
+							<?php echo DEEC_HtmlSanitizer::sanitize((string)($shop['contact'] ?? '')); ?>
 						</div>
 						<div class="col-md-6">
 							<?php echo $this->ContactForm($this->translate('SHOPS_INQUIRY_FORM').' '.$this->category['title']); ?>
@@ -140,8 +140,9 @@ echo $this->doctype();
 					<?php endforeach; ?>
 				</ul>
 			</nav>
-			<p><?php echo $this->shop['copyright']; ?></p>
-			<p><?php echo $this->shop['footer']; ?></p>
+			<?php // The copyright line was the HTML footer before 1.1.2, so stored values may still hold markup. ?>
+			<p><?php echo DEEC_HtmlSanitizer::sanitize((string)($shop['copyright'] ?? '')); ?></p>
+			<p><?php echo DEEC_HtmlSanitizer::sanitize((string)($shop['footer'] ?? '')); ?></p>
 			<p><?php echo $this->translate('SHOPS_FOOTER_LEGAL_NOTICE'); ?></p>
 			<p><?php echo $this->translate('SHOPS_FOOTER_COOKIE_NOTICE'); ?></p>
 			<?php if($hasAnalytics) : ?>

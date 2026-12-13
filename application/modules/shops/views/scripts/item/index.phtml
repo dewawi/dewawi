@@ -1,10 +1,13 @@
 <?php
 
 $item = $this->item;
-$item['shopdescription'] = DEEC_Filter::removeEmptyHeadings((string)($item['shopdescription'] ?? ''));
-$item['shopdescriptionshort'] = DEEC_Filter::removeEmptyHeadings((string)($item['shopdescriptionshort'] ?? ''));
-$item['shopdescriptionmini'] = DEEC_Filter::removeEmptyHeadings((string)($item['shopdescriptionmini'] ?? ''));
+// Stored rich text is sanitized again on output, so content saved before the current sanitizer stays inert.
+$item['shopdescription'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($item['shopdescription'] ?? '')));
+$item['shopdescriptionshort'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($item['shopdescriptionshort'] ?? '')));
+$item['shopdescriptionmini'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($item['shopdescriptionmini'] ?? '')));
 $this->item = $item;
+// Imported texts may hold character references: they render as before, while markup is escaped.
+$text = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 $itemId = (int)$item['id'];
 $itemTitle = trim((string)($item['title'] ?? ''));
 $itemUrl = $this->SlugUrl('item', $itemId);
@@ -155,7 +158,8 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 				<?php if($this->item['shopdescription']) : ?>
 					<p><?php echo $this->item['shopdescription']; ?></p>
 				<?php else : ?>
-					<p><?php echo nl2br($this->item['description']); ?></p>
+					<?php // The description may hold HTML from imports; it keeps its line breaks and is sanitized like rich text. ?>
+					<p><?php echo DEEC_HtmlSanitizer::sanitize(nl2br((string)$this->item['description'])); ?></p>
 				<?php endif; ?>
 				<p><?php //echo $this->item['shopdescriptionshort']; ?></p>
 
@@ -228,13 +232,13 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 						<div class="col-md-4 mb-4">
 							<div class="card">
 								<div class="card-header">
-									<h5 class="mb-0"><?php echo $attributeSet['title']; ?></h5>
+									<h5 class="mb-0"><?php echo $text($attributeSet['title']); ?></h5>
 								</div>
 								<div class="card-body">
 									<ul class="list-unstyled">
 										<?php foreach ($attributeSet['attributes'] as $attribute) : ?>
 											<li>
-												<strong><?php echo $attribute['title']; ?>:</strong> <?php echo $attribute['description']; ?>
+												<strong><?php echo $text($attribute['title']); ?>:</strong> <?php echo $text($attribute['description']); ?>
 											</li>
 										<?php endforeach; ?>
 									</ul>
@@ -254,12 +258,12 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 		<?php if (!empty($this->optionSets)) : ?>
 			<div class="card card-body">
 				<?php foreach ($this->optionSets as $optionSet) : ?>
-					<h5><?php echo $optionSet['title']; ?></h5>
+					<h5><?php echo $text($optionSet['title']); ?></h5>
 					<ul>
 						<?php foreach ($optionSet['options'] as $option) : ?>
-							<li><strong><?php echo $option['title']; ?>:</strong>
+							<li><strong><?php echo $text($option['title']); ?>:</strong>
 								<?php if ($option['description']) : ?>
-									<?php echo $option['description']; ?>
+									<?php echo $text($option['description']); ?>
 								<?php else : ?>
 									<span><?php echo $this->translate('SHOPS_ALREADY_INCLUDED'); ?></span>
 								<?php endif; ?>
@@ -331,7 +335,7 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 								<li>
 									<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($filePath); ?>" target="_blank">
 										<?php echo $this->escape($fileName); ?></a>
-									(<?php echo strtoupper($lang); ?>)
+									(<?php echo $this->escape(strtoupper($lang)); ?>)
 								</li>
 							<?php } ?>
 						<?php } ?>

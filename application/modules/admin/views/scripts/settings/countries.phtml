@@ -21,11 +21,11 @@ echo $this->MenuSettings();
 		<?php foreach($this->countries as $country) { ?>
 		<tr id="line<?php echo $country['id']; ?>">
 			<td id="code">
-				<div><?php echo $country['code']; ?></div>
+				<div><?php echo $this->escape($country['code']); ?></div>
 				<?php echo $this->forms[$country['id']]->getElement('code'); ?>
 			</td>
 			<td id="name">
-				<div><?php echo $country['name']; ?></div>
+				<div><?php echo $this->escape($country['name']); ?></div>
 				<?php echo $this->forms[$country['id']]->getElement('name'); ?>
 			</td>
 			<td id="id">

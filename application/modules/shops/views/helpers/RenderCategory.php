@@ -7,7 +7,7 @@ class Zend_View_Helper_RenderCategory extends Zend_View_Helper_Abstract
 		$url = (string)$this->view->SlugUrl('category', (int)$category['id']);
 		$title = (string)($category['title'] ?? '');
 		$subtitle = (string)($category['subtitle'] ?? '');
-		$description = (string)($category['minidescription'] ?? '');
+		$description = DEEC_HtmlSanitizer::sanitize((string)($category['minidescription'] ?? ''));
 		$media = $this->view->images['categories'][$category['id']] ?? [];
 		$image = null;
 

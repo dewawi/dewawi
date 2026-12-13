@@ -1,11 +1,14 @@
 <?php
 
 $category = $this->category;
-$category['header'] = DEEC_Filter::removeEmptyHeadings((string)($category['header'] ?? ''));
-$category['shortdescription'] = DEEC_Filter::removeEmptyHeadings((string)($category['shortdescription'] ?? ''));
-$category['description'] = DEEC_Filter::removeEmptyHeadings((string)($category['description'] ?? ''));
-$category['footer'] = DEEC_Filter::removeEmptyHeadings((string)($category['footer'] ?? ''));
+// Stored rich text is sanitized again on output, so content saved before the current sanitizer stays inert.
+$category['header'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($category['header'] ?? '')));
+$category['shortdescription'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($category['shortdescription'] ?? '')));
+$category['description'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($category['description'] ?? '')));
+$category['footer'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($category['footer'] ?? '')));
 $this->category = $category;
+// Imported texts may hold character references: they render as before, while markup is escaped.
+$text = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 $categoryId = (int)$category['id'];
 $parentCategoryId = (int)$category['parentid'];
 
@@ -366,9 +369,9 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 												<?php endif; ?>
 												<div class="col-md-8 mb-8">
 													<?php if($item->shopdescriptionshort) : ?>
-														<p><?php echo $item->shopdescriptionshort; ?></p>
+														<p><?php echo DEEC_HtmlSanitizer::sanitize((string)$item->shopdescriptionshort); ?></p>
 													<?php else : ?>
-														<p><?php echo nl2br($item->description); ?></p>
+														<p><?php echo DEEC_HtmlSanitizer::sanitize(nl2br((string)$item->description)); ?></p>
 													<?php endif; ?>
 													<p><?php //echo $item->shopdescription; ?></p>
 												</div>
@@ -385,13 +388,13 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 														<div class="col-md-4 mb-4">
 															<div class="card">
 																<div class="card-header">
-																	<h5 class="mb-0"><?php echo $attributeSet['title']; ?></h5>
+																	<h5 class="mb-0"><?php echo $text($attributeSet['title']); ?></h5>
 																</div>
 																<div class="card-body">
 																	<ul class="list-unstyled">
 																		<?php foreach ($attributeSet['attributes'] as $attribute) : ?>
 																			<li>
-																				<strong><?php echo $attribute['title']; ?>:</strong> <?php echo $attribute['description']; ?>
+																				<strong><?php echo $text($attribute['title']); ?>:</strong> <?php echo $text($attribute['description']); ?>
 																			</li>
 																		<?php endforeach; ?>
 																	</ul>
@@ -415,7 +418,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 															<li>
 																<strong><?php echo $this->escape($option['title']); ?>:</strong>
 																<?php if($option['description']) : ?>
-																	<?php echo $option['description']; ?>
+																	<?php echo $text($option['description']); ?>
 																<?php else : ?>
 																	<span><?php echo $this->translate('SHOPS_ALREADY_INCLUDED'); ?></span>
 																<?php endif; ?>
@@ -457,7 +460,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 															<li>
 																<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($filePath); ?>" target="_blank">
 																	<?php echo $this->escape($fileName); ?></a>
-																(<?php echo strtoupper($lang); ?>)
+																(<?php echo $this->escape(strtoupper($lang)); ?>)
 															</li>
 														<?php } ?>
 													<?php } ?>

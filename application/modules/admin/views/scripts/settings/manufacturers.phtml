@@ -18,7 +18,7 @@ echo $this->MenuSettings();
 		<?php foreach($this->manufacturers as $manufactur) { ?>
 		<tr id="line<?php echo $manufactur['id']; ?>">
 			<td id="name">
-				<div><?php echo $manufactur['name']; ?></div>
+				<div><?php echo $this->escape($manufactur['name']); ?></div>
 				<?php echo $this->forms[$manufactur['id']]->getElement('name'); ?>
 			</td>
 			<td id="id">

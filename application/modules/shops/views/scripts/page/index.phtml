@@ -3,7 +3,7 @@
 $title = trim((string)($this->page['title'] ?? ''));
 $metaTitle = trim((string)($this->page['metatitle'] ?? ''));
 $metaDescription = trim((string)($this->page['metadescription'] ?? ''));
-$content = DEEC_Filter::removeEmptyHeadings((string)($this->page['content'] ?? ''));
+$content = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($this->page['content'] ?? '')));
 
 $this->title = $title;
 $descriptionSource = $metaDescription !== '' ? $metaDescription : trim(html_entity_decode(strip_tags($content), ENT_QUOTES | ENT_HTML5, 'UTF-8'));

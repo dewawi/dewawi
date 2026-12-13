@@ -30,8 +30,8 @@ echo $this->Messages();
 							<td class="dw-col-check">
 								<input class="check-id" type="checkbox" value="<?php echo (int)$emailmessage['id']; ?>" name="id" />
 								<input class="id" type="hidden" value="<?php echo (int)$emailmessage['id']; ?>" name="id" />
-								<input class="controller" type="hidden" value="<?php echo $this->controller; ?>" name="controller" />
-								<input class="module" type="hidden" value="<?php echo $this->module; ?>" name="module" />
+								<input class="controller" type="hidden" value="<?php echo $this->escape($this->controller); ?>" name="controller" />
+								<input class="module" type="hidden" value="<?php echo $this->escape($this->module); ?>" name="module" />
 							</td>
 
 							<td class="dw-col-recipient" data-label="<?php echo $this->translate('CONTACTS_EMAIL_RECIPIENT'); ?>">
@@ -53,8 +53,9 @@ echo $this->Messages();
 									<span class="dw-email-subject__value"><?php echo $this->escape($emailmessage['subject']); ?></span>
 								</div>
 
+								<?php // Stored bodies are shown sanitized; the stored and sent message stays unchanged. ?>
 								<div class="dw-email-body">
-									<?php echo $emailmessage['body']; ?>
+									<?php echo DEEC_HtmlSanitizer::sanitize((string)$emailmessage['body'], DEEC_HtmlSanitizer::EMAIL); ?>
 								</div>
 							</td>
 
