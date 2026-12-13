@@ -79,6 +79,11 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Posteingang: Postfachpasswörter sind auf 725 Byte begrenzt – so lang, wie die verschlüsselte
+  Form in die vorhandene Spalte passt. Längere Eingaben werden vor jedem Serverkontakt mit
+  einem verständlichen Hinweis abgelehnt. Bisher wurden Passwörter bis 1024 Byte angenommen
+  und an den Server gesendet, obwohl sie verschlüsselt ab 726 Byte nicht mehr in die Spalte
+  passten. Keine Schemaänderung.
 - Posteingang: Detailansicht und Anhangsdownload wurden vom CSRF-Schutz als verändernde
   GET-Aufrufe abgewiesen (HTTP 405); sie sind jetzt als lesende Routen freigegeben.
 - Kampagnen: Das automatische Speichern meldet Erfolg und Eingabefehler wieder direkt am

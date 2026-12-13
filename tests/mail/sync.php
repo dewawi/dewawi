@@ -112,6 +112,7 @@ check($importedAgain['id'] === $imported['id'] && !$importedAgain['created'], 'R
 // --- Linking needs a unique match on both sides, also across runs and budgets ---
 $rec = $mailbox(['name' => 'Reconcile', 'imapuser' => $accounts['reconcile']['user'], 'credentialsource' => 'imap']);
 $own($rec, $accounts['reconcile']['password']);
+check(strlen($accounts['reconcile']['password']) === DEEC_Mail_Credentials::MAX_PASSWORD && strlen($row($rec)['credential']) <= 1024, 'Longest multibyte password encrypted within the column');
 imapControl(['op' => 'uidvalidity', 'mailbox' => 'reconcile', 'value' => 500]);
 // Same subject length: equal sizes, so pending server copies are compared by content.
 [$unique, $twice, $two] = [imapMessage('Reconcile U'), imapMessage('Reconcile D'), imapMessage('Reconcile E')];

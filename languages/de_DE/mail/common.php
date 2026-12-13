@@ -163,6 +163,7 @@ return [
 	'MAIL_SETUP_ACCOUNT_CHANGED' => 'Server oder Benutzername gehören zu einem anderen E-Mail-Konto: Der Server enthält die bereits abgerufenen Nachrichten dieses Postfachs nicht. Damit Nachrichten verschiedener Konten nicht vermischt werden, ist dieser Wechsel nicht möglich. Verwenden Sie die bisherigen Zugangsdaten oder richten Sie das andere Konto als neues Postfach ein; die bisherigen Nachrichten bleiben erhalten.',
 	'MAIL_SETUP_BUSY' => 'Dieses Postfach wird gerade abgerufen. Bitte speichern Sie in einer Minute erneut.',
 	'MAIL_SETUP_PASSWORD_REQUIRED' => 'Für diesen Server bitte das Passwort des Postfachs eingeben.',
+	'MAIL_SETUP_PASSWORD_TOO_LONG' => 'Das Passwort ist zu lang. Es darf höchstens 725 Zeichen haben; Umlaute und Sonderzeichen zählen dabei als zwei bis vier Zeichen.',
 	'MAIL_SETUP_RATE_LIMITED' => 'Zu viele Verbindungsversuche. Bitte in einigen Minuten erneut versuchen.',
 	'MAIL_SETUP_NOT_FOUND' => 'Kein Server gefunden. Bitte die Servereinstellungen Ihres Anbieters angeben.',
 	'MAIL_UNREAD' => 'Ungelesen',

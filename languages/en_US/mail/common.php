@@ -163,6 +163,7 @@ return [
 	'MAIL_SETUP_ACCOUNT_CHANGED' => 'The server or user name belongs to another email account: the server does not hold the messages already retrieved for this mailbox. To keep messages of different accounts apart, this change is not possible. Use the previous credentials or set up the other account as a new mailbox; the existing messages are kept.',
 	'MAIL_SETUP_BUSY' => 'This mailbox is being retrieved right now. Please save again in a minute.',
 	'MAIL_SETUP_PASSWORD_REQUIRED' => 'Please enter the mailbox password for this server.',
+	'MAIL_SETUP_PASSWORD_TOO_LONG' => 'The password is too long. It may have at most 725 characters; accented letters and special characters count as two to four characters.',
 	'MAIL_SETUP_RATE_LIMITED' => 'Too many connection attempts. Please try again in a few minutes.',
 	'MAIL_SETUP_NOT_FOUND' => 'No server found. Please enter your provider\'s server settings.',
 	'MAIL_UNREAD' => 'Unread',

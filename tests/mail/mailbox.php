@@ -281,6 +281,26 @@ $unlimit();
 $admin->member($identity, 1, false, false);
 foreach ([$identity, $empty, $e1a] as $box) $admin->remove($box);
 
+// --- Review finding D: password length matches the encrypted column ---
+$column = (int)$db->fetchOne("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mailbox' AND COLUMN_NAME = 'credential'");
+foreach (['short' => 'a', 'longest single-byte' => str_repeat('x', 725), 'longest multibyte' => str_repeat('🔑', 181) . 'x', 'four-byte only' => str_repeat('🔑', 181)] as $label => $password) {
+	$stored = DEEC_Mail_Credentials::encrypt($db, 1, 999, $password);
+	check(strlen($stored['credential']) <= $column && DEEC_Mail_Credentials::decrypt(1, 999, $stored['credential'], $stored['credentialkey']) === $password, 'Encrypted and decrypted within the column: ' . $label);
+}
+check(strlen(DEEC_Mail_Credentials::encrypt($db, 1, 999, str_repeat('x', 726))['credential']) > $column, 'One byte more would not fit the column');
+$longInput = ['name' => 'Long', 'address' => 'reconcile@mail.test', 'imaphost' => 'mail.test', 'imapport' => $ports['main'], 'imapsecurity' => 'tls', 'imapuser' => 'reconcile@mail.test'];
+$unlimit();
+imapControl(['op' => 'reset']);
+$long = $admin->save(null, 'shared', $longInput + ['password' => $accounts['reconcile']['password']], '127.0.0.1');
+check($long['tested'] && Mail_Service_Account::password($db, $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$long['id']])) === $accounts['reconcile']['password'], 'Longest multibyte password tested by login, stored and decrypted unchanged');
+$existing = $db->fetchOne('SELECT credential FROM mailbox WHERE id = ?', [$long['id']]);
+imapControl(['op' => 'reset']);
+foreach (['one byte more' => $accounts['reconcile']['password'] . 'x', 'multibyte overflow' => str_repeat('ü', 363)] as $label => $password) {
+	check(fails(fn() => $admin->save($long['id'], 'shared', $longInput + ['password' => $password], '127.0.0.1')) === 'MAIL_SETUP_PASSWORD_TOO_LONG', 'Refused: ' . $label);
+}
+check($state()['log'] === [] && $db->fetchOne('SELECT credential FROM mailbox WHERE id = ?', [$long['id']]) === $existing, 'Overlong passwords refused without server contact; stored password unchanged');
+$admin->remove($long['id']);
+
 // The HTTP checks expect user 2 without mailbox and permission again.
 $service(2)->remove($personal);
 $db->delete('permission', ['userid = ?' => 2]);

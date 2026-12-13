@@ -177,7 +177,10 @@ app password. POP3, IDLE and folders other than `INBOX` are not supported.
   (libsodium) using the installation key `configs/mail-credentials.key`, bound to
   tenant, mailbox and key version, and to the server/user it was entered for: a
   changed server or user name requires entering it again. The form never shows
-  it; „Leer lassen, um das gespeicherte Passwort beizubehalten“.
+  it; „Leer lassen, um das gespeicherte Passwort beizubehalten“. Passwords may have
+  at most 725 bytes (`DEEC_Mail_Credentials::MAX_PASSWORD`), the longest whose
+  ciphertext fits `mailbox.credential`; longer input is refused before any server
+  contact (`MAIL_SETUP_PASSWORD_TOO_LONG`).
 - The stored SMTP password (user or tenant settings) is reused only while it is
   provably bound to its server: saving the password in the profile or in the
   tenant settings records `smtpbinding`, a hash of owner (user or tenant), SMTP

@@ -236,7 +236,7 @@ class Mail_Service_Mailbox
 				try { $secret = Mail_Service_Account::password($this->db, $existing); } catch (DomainException $exception) { throw new DomainException('MAIL_SETUP_PASSWORD_REQUIRED'); }
 				$credentialChanged = false;
 			} else {
-				if (strlen($password) > 1024) throw new DomainException('MAIL_SETUP_PASSWORD_REQUIRED');
+				if (strlen($password) > DEEC_Mail_Credentials::MAX_PASSWORD) throw new DomainException('MAIL_SETUP_PASSWORD_TOO_LONG');
 				$secret = $password;
 				$credentialChanged = true;
 			}

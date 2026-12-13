@@ -70,7 +70,7 @@ check(status == 200 and 'Persönliches Postfach einrichten' in body and 'Gemeins
 check('private, no-store' in headers.get('Cache-Control', ''), 'Private caching headers')
 check(re.search(r'class="dw-nav-link[^"]*" href="[^"]*/mail', body), 'Navigation entry for users with setup permission')
 status, body, _ = setup.get('/mail/mailbox/edit/type/personal')
-check(status == 200 and 'value="setup@mail.test"' in body and 'name="password" type="password" autocomplete="new-password" maxlength="1024" value=""' in body, 'Prefilled setup form, empty password')
+check(status == 200 and 'value="setup@mail.test"' in body and 'name="password" type="password" autocomplete="new-password" maxlength="725" value=""' in body, 'Prefilled setup form, empty password')
 check('OAuth2' in body and 'name="_csrf"' in body, 'Provider limits explained; form carries the CSRF token')
 check(setup.post('/mail/mailbox/save', {'type': 'personal', 'address': 'client@mail.test'}, token=False)[0] == 403, 'POST without token rejected')
 for path in ['/mail/mailbox/save', '/mail/mailbox/sync/id/1', '/mail/mailbox/pause/id/1', '/mail/mailbox/remove/id/1', '/mail/mailbox/member/id/1', '/mail/mailbox/discover']:
@@ -83,6 +83,8 @@ check(status == 200 and found['found'] and found['imaphost'] == 'mail.test' and 
 fields = {'type': 'personal', 'address': 'client@mail.test', 'name': 'Kundenpostfach', 'imaphost': 'mail.test', 'imapport': imap['ports']['main'], 'imapsecurity': 'tls', 'imapuser': 'client@mail.test', 'reuse': ''}
 status, body, _ = setup.post('/mail/mailbox/save', dict(fields, password='Wrong-Password-123'))
 check(status == 422 and 'Anmeldung abgelehnt' in body and 'Wrong-Password-123' not in body and 'value="Kundenpostfach"' in body, 'Rejected login shown in the form')
+status, body, _ = setup.post('/mail/mailbox/save', dict(fields, imaphost='', password='Lang-' + 'ü' * 361))
+check(status == 422 and 'Das Passwort ist zu lang' in body and 'Lang-' not in body and 'value="Kundenpostfach"' in body, 'Overlong password explained before the server search')
 status, body, headers = setup.post('/mail/mailbox/save', dict(fields, password=imap['accounts']['client']['password']))
 location = headers.get('Location', '')
 check(status == 302 and '/mail/mailbox/view/id/' in location and 'notice/connected' in location, 'Saved after a successful connection test: ' + str(status) + location)

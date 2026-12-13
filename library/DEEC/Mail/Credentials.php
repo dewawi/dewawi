@@ -6,6 +6,8 @@ final class DEEC_Mail_Credentials
 {
 	public const FILE = '/configs/mail-credentials.key';
 	public const VERSION = 1;
+	// Longest password in bytes whose ciphertext ('v1:' + base64 of 24-byte nonce, password and 16-byte tag) fits mailbox.credential (1024).
+	public const MAX_PASSWORD = 725;
 	private const HEADER = 'DEWAWI-MAIL-KEY-1 ';
 
 	public static function available(): bool { return function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt'); }

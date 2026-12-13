@@ -85,6 +85,8 @@ class Mail_MailboxController extends Zend_Controller_Action
 		try {
 			$service = $this->service();
 			$type = $request->getPost('type') === 'shared' ? 'shared' : 'personal';
+			// Refused before the server search as well, so overlong input never leads to a server contact.
+			if (strlen((string)($input['password'] ?? '')) > DEEC_Mail_Credentials::MAX_PASSWORD) throw new DomainException('MAIL_SETUP_PASSWORD_TOO_LONG');
 			if (trim((string)($input['imaphost'] ?? '')) === '') {
 				// Without JavaScript the server is found while saving.
 				$found = $service->discover($type, (string)($input['address'] ?? ''), microtime(true) + Mail_Service_Mailbox::TEST_BUDGET);

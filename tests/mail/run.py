@@ -56,6 +56,9 @@ try:
     listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
     ports = {name: free_port() for name in [*listeners, 'closed']}
     accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile']}
+    # The longest storable mailbox password (DEEC_Mail_Credentials::MAX_PASSWORD bytes), multibyte.
+    pad = 725 - len(accounts['reconcile']['password'].encode())
+    accounts['reconcile']['password'] += 'ü' * (pad // 2) + 'x' * (pad % 2)
     # The user SMTP password column holds at most 32 characters.
     marker = 'SMTP-' + secrets.token_hex(8)
     sha = lambda value: hashlib.sha256(value.encode()).hexdigest()

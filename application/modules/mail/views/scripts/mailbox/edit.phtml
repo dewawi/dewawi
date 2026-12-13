@@ -32,7 +32,7 @@ $openServer = $this->error !== null && in_array($this->error, ['MAIL_SETUP_SERVE
 		<label class="dw-mail-check" data-mail-own<?php echo $reuse ? '' : ' hidden'; ?>><input type="radio" name="reuse" value=""<?php echo $useReuse ? '' : ' checked'; ?>> <?php echo $e($this->translate('MAIL_OWN_PASSWORD')); ?></label>
 		<div class="dw-field" data-mail-password>
 			<label class="dw-label" for="mail-password"><?php echo $e($this->translate('MAIL_MAILBOX_PASSWORD')); ?></label>
-			<input class="dw-input" id="mail-password" name="password" type="password" autocomplete="new-password" maxlength="1024" value="">
+			<input class="dw-input" id="mail-password" name="password" type="password" autocomplete="new-password" maxlength="<?php echo DEEC_Mail_Credentials::MAX_PASSWORD; ?>" value="">
 			<span class="dw-field__description"><?php echo $e($this->translate($stored ? 'MAIL_PASSWORD_KEEP' : 'MAIL_PASSWORD_HELP')); ?></span>
 		</div>
 	</fieldset>
