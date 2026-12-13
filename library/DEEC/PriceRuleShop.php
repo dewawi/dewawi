@@ -128,15 +128,15 @@ class DEEC_PriceRuleShop {
 	}
 
 	public function getPricerules($connection, $options, $clientid) {
+		// Option keys are fixed column names from the caller; only their values are bound.
 		$where = '';
+		$params = array();
 		foreach($options as $key => $option) {
-			if($where) $where .= ' AND ';
-			$where .= '('.$key.' = "'.$option.'" OR '.$key.' = 0 OR '.$key.' IS NULL)';
+			$where .= '('.$key.' = ? OR '.$key.' = 0 OR '.$key.' IS NULL) AND ';
+			$params[] = $option;
 		}
-		if($where) $where .= ' AND ';
-		$where .= 'clientid = '.$clientid;
-		$where .= ' AND activated = 1 ';
-		$where .= ' AND deleted = 0';
+		$where .= 'clientid = ? AND activated = 1 AND deleted = 0';
+		$params[] = $clientid;
 		$query = '
 				SELECT
 					* FROM pricerule
@@ -144,8 +144,7 @@ class DEEC_PriceRuleShop {
 					'.$where.'
 				ORDER
 					BY priority;';
-		//echo $query;
-		$result = mysqli_query($connection, $query);
+		$result = mysqli_execute_query($connection, $query, $params);
 		if($result && (mysqli_num_rows($result) > 0)) {
 			return mysqli_fetch_all($result, MYSQLI_ASSOC);
 		} else {

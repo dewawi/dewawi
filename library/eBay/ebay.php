@@ -79,10 +79,10 @@ class eBay {
 		return $productIndex;
 	}
 
-	public function getProductLines($connection, $account) {
+	public function getProductLines($connection, $account, $itemClientId) {
 		$accountid = $account['id'];
 		$clientid = $account['clientid'];
-		$items = $this->getItems($connection, $accountid, $clientid);
+		$items = $this->getItems($connection, $accountid, $clientid, $itemClientId);
 		$productLines = array();
 		if($items) {
 			require_once(BASE_PATH.'/library/DEEC/PriceRuleShop.php');
@@ -387,22 +387,22 @@ class eBay {
 									}
 								}
 
-								$this->updateItem($connection, $item['id'], 1);
+								$this->updateItem($connection, $accountid, $clientid, $item['id'], 1);
 								++$productCount;
 							} else {
-								$this->updateItem($connection, $item['id'], 0);
+								$this->updateItem($connection, $accountid, $clientid, $item['id'], 0);
 								$this->log('Error: price or title not set for: '.$item['sku']);
 							}
 						//} else {
-						//	$this->updateItem($connection, $item['id'], 0);
+						//	$this->updateItem($connection, $accountid, $clientid, $item['id'], 0);
 						//	$this->log('Error: no valid gtin/ean found for: '.$item['sku']);
 						//}
 					} else {
-						$this->updateItem($connection, $item['id'], 0);
+						$this->updateItem($connection, $accountid, $clientid, $item['id'], 0);
 						$this->log('Error: longest side of your eBay images must be a minimum of 500 pixels '.$item['sku'].': '.$width.'x'.$height.' px');
 					}
 				} else {
-					$this->updateItem($connection, $item['id'], 0);
+					$this->updateItem($connection, $accountid, $clientid, $item['id'], 0);
 					$this->log('Error: there is no image for: '.$item['sku'].' ('.$imagePath.'/'.$images[0]['url'].')');
 				}
 			}
@@ -495,7 +495,7 @@ class eBay {
 		ssh2_disconnect($connection);*/
 	}
 
-	public function getItems($connection, $accountid, $clientid) {
+	public function getItems($connection, $accountid, $clientid, $itemClientId) {
 		$query = '
 				SELECT
 					e.*, i.*
@@ -506,11 +506,12 @@ class eBay {
 				ON
 					i.id = e.itemid
 				WHERE
-					e.accountid = '.$accountid.'
-					AND e.clientid = '.$clientid.'
+					e.accountid = ?
+					AND e.clientid = ?
+					AND i.clientid = ?
 					AND i.deleted = 0
 					AND e.deleted = 0;';
-		$result = mysqli_query($connection, $query);
+		$result = mysqli_execute_query($connection, $query, [$accountid, $clientid, $itemClientId]);
 		if($result && (mysqli_num_rows($result) > 0)) {
 			return mysqli_fetch_all($result, MYSQLI_ASSOC);
 		} else {
@@ -523,11 +524,10 @@ class eBay {
 				SELECT
 					* FROM item
 				WHERE
-					id = '.$itemid.'
-					AND clientid = '.$clientid.'
+					id = ?
+					AND clientid = ?
 					AND deleted = 0;';
-		//var_dump($query);
-		$result = mysqli_query($connection, $query);
+		$result = mysqli_execute_query($connection, $query, [$itemid, $clientid]);
 		if($result && (mysqli_num_rows($result) > 0)) {
 			return mysqli_fetch_array($result);
 		} else {
@@ -540,11 +540,11 @@ class eBay {
 				SELECT
 					* FROM itematr
 				WHERE
-					itemid = "'.$itemid.'"
+					itemid = ?
 					AND deleted = 0
 				ORDER
 					BY ordering;';
-		$result = mysqli_query($connection, $query);
+		$result = mysqli_execute_query($connection, $query, [$itemid]);
 		if($result && (mysqli_num_rows($result) > 0)) {
 			return mysqli_fetch_all($result, MYSQLI_ASSOC);
 		} else {
@@ -557,14 +557,14 @@ class eBay {
 				SELECT
 					* FROM media
 				WHERE
-					parentid = "'.$parentid.'"
-					AND module = "'.$module.'"
-					AND controller = "'.$controller.'"
+					parentid = ?
+					AND module = ?
+					AND controller = ?
 					AND type = "image"
 					AND deleted = 0
 				ORDER
 					BY ordering;';
-		$result = mysqli_query($connection, $query);
+		$result = mysqli_execute_query($connection, $query, [$parentid, $module, $controller]);
 		if($result && (mysqli_num_rows($result) > 0)) {
 			return mysqli_fetch_all($result, MYSQLI_ASSOC);
 		} else {
@@ -577,11 +577,10 @@ class eBay {
 				SELECT
 					* FROM ebaytemplate
 				WHERE
-					accountid = '.$accountid.'
-					AND clientid = '.$clientid.'
+					accountid = ?
+					AND clientid = ?
 					AND deleted = 0;';
-		//var_dump($query);
-		$result = mysqli_query($connection, $query);
+		$result = mysqli_execute_query($connection, $query, [$accountid, $clientid]);
 		if($result && (mysqli_num_rows($result) > 0)) {
 			return mysqli_fetch_array($result);
 		} else {
@@ -590,16 +589,15 @@ class eBay {
 	}
 
 	public function getTaxRates($connection, $clientid) {
-		$where = 'clientid = '.$clientid;
-		$where .= ' AND deleted = 0';
 		$query = '
 				SELECT
 					* FROM taxrate
 				WHERE
-					'.$where.'
+					clientid = ?
+					AND deleted = 0
 				ORDER
 					BY ordering;';
-		$result = mysqli_query($connection, $query);
+		$result = mysqli_execute_query($connection, $query, [$clientid]);
 		if($result && (mysqli_num_rows($result) > 0)) {
 			$taxrates = array();
 			$data = mysqli_fetch_all($result, MYSQLI_ASSOC);
@@ -613,16 +611,15 @@ class eBay {
 	}
 
 	public function getManufacturers($connection, $clientid) {
-		$where = 'clientid = '.$clientid;
-		$where .= ' AND deleted = 0';
 		$query = '
 				SELECT
 					* FROM manufacturer
 				WHERE
-					'.$where.'
+					clientid = ?
+					AND deleted = 0
 				ORDER
 					BY ordering;';
-		$result = mysqli_query($connection, $query);
+		$result = mysqli_execute_query($connection, $query, [$clientid]);
 		if($result && (mysqli_num_rows($result) > 0)) {
 			$manufacturers = array();
 			$data = mysqli_fetch_all($result, MYSQLI_ASSOC);
@@ -637,17 +634,18 @@ class eBay {
 		}
 	}
 
-	public function updateItem($connection, $itemid, $listedby) {
-		$modified = date("Y-m-d H:i:s");
+	public function updateItem($connection, $accountid, $clientid, $itemid, $listedby) {
 		$query = '
 				UPDATE
 					ebaylisting
 				SET
-					modified = "'.$modified.'",
-					listedby = '.$listedby.'
+					modified = ?,
+					listedby = ?
 				WHERE
-					itemid = '.$itemid.';';
-		$result = mysqli_query($connection, $query);
+					itemid = ?
+					AND accountid = ?
+					AND clientid = ?;';
+		$result = mysqli_execute_query($connection, $query, [date("Y-m-d H:i:s"), $listedby, $itemid, $accountid, $clientid]);
 		if($result) {
 			return true;
 		} else {

@@ -114,29 +114,14 @@ class Ebay_IndexController extends Zend_Controller_Action
 		$this->_helper->viewRenderer->setNoRender();
 		$this->_helper->getHelper('layout')->disableLayout();
 
-		$accountid = $this->_getParam('accountid', 0);
+		$accountDb = new Ebay_Model_DbTable_Account();
+		if($account = $this->getAuthorizedAccount($accountDb)) {
+			$client = Zend_Registry::get('Client');
+			$this->getEbay()->listItems($account, (int)($client['modules']['items'] ?? $client['id']));
 
-		if($accountid) {
-			$accountDb = new Ebay_Model_DbTable_Account();
-			$account = $accountDb->getAccount($accountid);
+			$accountDb->updateAccount($account['id'], array('updated' => date('Y-m-d H:i:s'), 'updatedby' => $this->_user['id']));
 
-			if($account) {
-				$config = parse_ini_file(BASE_PATH.'/configs/database.ini');
-
-				// DB Settings 
-				define('DB_SERVER', $config['resources.db.params.host']);
-				define('DB_USER', $config['resources.db.params.username']);
-				define('DB_PASSWORD', $config['resources.db.params.password']);
-				define('DB_NAME', $config['resources.db.params.dbname']);
-
-				require_once(BASE_PATH.'/library/DEEC/Ebay.php');
-				$eBay = new DEEC_eBay(BASE_PATH, DB_SERVER, DB_USER, DB_PASSWORD, DB_NAME);
-				$eBay->listItems($accountid);
-
-				$accountDb->updateAccount($accountid, array('updated' => date('Y-m-d H:i:s'), 'updatedby' => $this->_user['id']));
-
-				$this->_flashMessenger->addMessage('MESSAGES_RECORDS_SUCCESFULLY_UPDATED');
-			}
+			$this->_flashMessenger->addMessage('MESSAGES_RECORDS_SUCCESFULLY_UPDATED');
 		}
 
 		$this->_helper->redirector->gotoSimple('index', 'index');
@@ -147,29 +132,13 @@ class Ebay_IndexController extends Zend_Controller_Action
 		$this->_helper->viewRenderer->setNoRender();
 		$this->_helper->getHelper('layout')->disableLayout();
 
-		$accountid = $this->_getParam('accountid', 0);
-
-		if($accountid) {
-			$accountDb = new Ebay_Model_DbTable_Account();
-			$account = $accountDb->getAccount($accountid);
-
-			if($account) {
-				$config = parse_ini_file(BASE_PATH.'/configs/database.ini');
-
-				// DB Settings 
-				define('DB_SERVER', $config['resources.db.params.host']);
-				define('DB_USER', $config['resources.db.params.username']);
-				define('DB_PASSWORD', $config['resources.db.params.password']);
-				define('DB_NAME', $config['resources.db.params.dbname']);
-
-				require_once(BASE_PATH.'/library/DEEC/Ebay.php');
-				$eBay = new DEEC_eBay(BASE_PATH, DB_SERVER, DB_USER, DB_PASSWORD, DB_NAME);
-				if($eBay->uploadFile($accountid)) {
-					$accountDb->updateAccount($accountid, array('uploaded' => date('Y-m-d H:i:s'), 'uploadedby' => $this->_user['id']));
-					$this->_flashMessenger->addMessage('MESSAGES_RECORDS_SUCCESFULLY_UPLOADED');
-				} else {
-					$this->_flashMessenger->addMessage('MESSAGES_RECORDS_ERROR');
-				}
+		$accountDb = new Ebay_Model_DbTable_Account();
+		if($account = $this->getAuthorizedAccount($accountDb)) {
+			if($this->getEbay()->uploadFile($account)) {
+				$accountDb->updateAccount($account['id'], array('uploaded' => date('Y-m-d H:i:s'), 'uploadedby' => $this->_user['id']));
+				$this->_flashMessenger->addMessage('MESSAGES_RECORDS_SUCCESFULLY_UPLOADED');
+			} else {
+				$this->_flashMessenger->addMessage('MESSAGES_RECORDS_ERROR');
 			}
 		}
 
@@ -346,6 +315,20 @@ class Ebay_IndexController extends Zend_Controller_Action
 	public function validateAction()
 	{
 		$this->_helper->Validate();
+	}
+
+	// Accept only a positive account ID of a non-deleted account owned by the current tenant.
+	protected function getAuthorizedAccount(Ebay_Model_DbTable_Account $accountDb): ?array
+	{
+		$id = filter_var($this->_getParam('accountid'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		return $id ? $accountDb->getById($id) : null;
+	}
+
+	protected function getEbay(): DEEC_eBay
+	{
+		$config = parse_ini_file(BASE_PATH.'/configs/database.ini');
+		require_once(BASE_PATH.'/library/DEEC/Ebay.php');
+		return new DEEC_eBay(BASE_PATH, $config['resources.db.params.host'], $config['resources.db.params.username'], $config['resources.db.params.password'], $config['resources.db.params.dbname']);
 	}
 
 	public function getProductCategoryIndex() {

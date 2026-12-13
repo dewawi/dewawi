@@ -1,8 +1,8 @@
 file	line	source
 js/global.js	4108	url: '/media/edit',
 application/layouts/scripts/site.phtml	51	<img src="<?php echo $this->baseUrl(); ?>/media/header/<?php echo $shop['logo'] ?? ''; ?>" alt="<?php echo $shop['title'] ?? ''; ?>" height="75">
-library/DEEC/Ebay.php	32	$filePath = $this->basePath.'/files/ebay/'.$fileUrl;
-library/DEEC/Ebay.php	71	$filePath = $this->basePath.'/files/ebay/'.$fileUrl;
+library/DEEC/Ebay.php	26	$filePath = $this->basePath.'/files/ebay/'.$fileUrl;
+library/DEEC/Ebay.php	64	$filePath = $this->basePath.'/files/ebay/'.$fileUrl;
 library/DEEC/Campaign.php	36	$path = BASE_PATH.'/files/';
 library/DEEC/Campaign.php	54	$path = BASE_PATH.'/media/';
 library/DEEC/Campaign.php	81	if(!file_exists(BASE_PATH.'/cache/'.$controller.'/')) {
