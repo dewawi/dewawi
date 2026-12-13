@@ -166,6 +166,28 @@ silently; an inquiry without a model stays possible.
 When the form session expired in between, the browser draft restores the choice only while it is
 still offered for the same inputs (`docs/inquiry-form-recovery.md`).
 
+### Result display and explanatory texts
+
+Each public result card shows the decisive values first: model, estimated cooling capacity,
+price (if the price output is enabled), capacity reserve and the model choice. Compressor power
+input, compressor COP, compressor and circuit counts and a deviating capacity stage are in a
+closed native `<details>` element per card. Below the results, one shared `<details>` element
+explains the shown values once (not per machine). Explanatory texts are maintained in three places,
+without product-specific texts in code or per-article copies:
+
+| Text | Source | Maintenance |
+| --- | --- | --- |
+| Help for an input field | `description` of the field in the inquiry form JSON (`DEEC_Form` renders it below the field) | per form; text or translation key |
+| Explanation of a calculated value | `explanations` in the method definition (`CompressorCoolingSelection::definition()`), keyed by output field, values are translation keys `SELECTION_EXPLAIN_*` | translation catalogues, de_DE/en_US |
+| Form-specific wording of such an explanation | `_settings.selection.explanations` in the form JSON, e.g. `{"deviation": "…"}` | per form; text or translation key, replaces the method default |
+
+`Shops_Model_FormConfig::bergcoldSettings` accepts only explanation keys declared by the method,
+with non-empty texts of at most 1,000 characters; `Items_Service_SelectionMethods::explanations()`
+merges defaults and form replacements. A method without `explanations` shows none. Texts are shown
+only for values present in at least one result (for example no circuit explanation when no
+circuit count is published). Longer technical information belongs on the article page linked from
+the card.
+
 ## Controlled legacy file takeover
 
 No file is imported, deleted, moved, overwritten or activated by deployment or by opening
@@ -224,6 +246,7 @@ current-data behaviour (`selection-current-data-db.php`: prices, identical attri
 unrelated attributes, curve activation, missing/withdrawn curves, blocked/unselected machines, history);
 public prices (`selection-public-price-db.php`: list/special/invalid prices and currencies, price-bound choices,
 documented evidence and summaries, quote draft basis, later price changes, disabled display);
+result layout, field help and validated explanation texts (`bergcold-public-db.php`, `tests/ui/inquiry-bergcold-public.py`);
 concurrent visitors with a concurrent attribute import; v1/v2/v3 takeover and legacy restrictions; historical replay;
 and full ERP HTTP/Chromium administration at 390/1280 px with 45 articles across pages and
 three categories. Migration regressions compare fresh and upgraded schemas and preserve

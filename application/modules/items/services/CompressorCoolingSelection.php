@@ -10,7 +10,10 @@ class Items_Service_CompressorCoolingSelection
 				'ambient_degC' => ['type' => 'number', 'unit' => 'degC', 'minimum_exclusive' => '-273.15', 'default' => [-20,45]],
 				'required_cooling_kW' => ['type' => 'number', 'unit' => 'kW', 'minimum_exclusive' => '0', 'default' => [0.1,1000]]],
 			'required_fields' => ['model','cooling_capacity','deviation','compressor_count','stages','power_input','compressor_cop'],
-			'optional_fields' => ['description','circuit_count','price']];
+			'optional_fields' => ['description','circuit_count','price'],
+			// Customer explanations of the calculated values (translation keys); forms may replace them in their selection settings.
+			'explanations' => ['cooling_capacity' => 'SELECTION_EXPLAIN_COOLING_CAPACITY','deviation' => 'SELECTION_EXPLAIN_RESERVE','power_input' => 'SELECTION_EXPLAIN_POWER_INPUT',
+				'compressor_cop' => 'SELECTION_EXPLAIN_COMPRESSOR_COP','compressor_count' => 'SELECTION_EXPLAIN_COMPRESSOR_COUNT','circuit_count' => 'SELECTION_EXPLAIN_CIRCUIT_COUNT']];
 	}
 
 	public function candidateCondition(): string { return (new Items_Service_BergcoldAttributes())->candidateCondition(); }

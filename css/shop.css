@@ -1211,6 +1211,16 @@ form .hidden {
   font-size: .875rem;
 }
 
+.inquiry-bergcold-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.inquiry-bergcold-item > .select-catalog-suggestion {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
 .inquiry-bergcold-values {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1227,7 +1237,7 @@ form .hidden {
   flex-wrap: wrap;
   align-items: baseline;
   gap: .25rem .5rem;
-  margin: .75rem 0;
+  margin: 0 0 .75rem;
 }
 
 .inquiry-bergcold-price-label {
@@ -1247,6 +1257,10 @@ form .hidden {
   font-size: .875rem;
 }
 
+.inquiry-bergcold-price-note {
+  margin: .75rem 0;
+}
+
 .inquiry-bergcold-saving {
   padding: .125rem .5rem;
   color: #ffffff;
@@ -1254,6 +1268,46 @@ form .hidden {
   border-radius: 4px;
   font-size: .8125rem;
   font-weight: 600;
+}
+
+.inquiry-bergcold-details,
+.inquiry-bergcold-explanations {
+  margin: 0 0 1rem;
+}
+
+.inquiry-bergcold-details summary,
+.inquiry-bergcold-explanations summary {
+  color: #0d6efd;
+  cursor: pointer;
+}
+
+.inquiry-bergcold-details summary:focus-visible,
+.inquiry-bergcold-explanations summary:focus-visible {
+  outline: 2px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+.inquiry-bergcold-details .inquiry-bergcold-values {
+  margin: .5rem 0 0;
+  font-size: .9375rem;
+}
+
+.inquiry-bergcold-details dt {
+  font-weight: 400;
+}
+
+.inquiry-bergcold-explanations dl {
+  margin: .5rem 0 0;
+  font-size: .9375rem;
+}
+
+.inquiry-bergcold-explanations dt {
+  font-weight: 600;
+}
+
+.inquiry-bergcold-explanations dd {
+  margin: 0 0 .5rem;
+  color: #3c4650;
 }
 
 .inquiry-bergcold .inquiry-catalog-choice {

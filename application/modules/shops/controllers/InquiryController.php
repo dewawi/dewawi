@@ -533,6 +533,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 		// Display data only: article page, image and the customer's requirements; the choice stays bound to the calculation.
 		$summary = (new Shops_Service_InquirySummary(DEEC_Translate::normalizeLocale((string)($this->_site['language'] ?? '')), [$this->view, 'translate']))->build($this->formConfig + ['_settings' => $this->inquirySettings()], $values);
 		$result['requirements'] = array_values(array_filter($summary['sections'], static fn($section) => $section['key'] === 'requirements'))[0]['rows'] ?? [];
+		$result['explanations'] = (new Items_Service_SelectionMethods())->explanations($selection);
 		$items = new Shops_Model_DbTable_Item(); $media = new Shops_Model_DbTable_Media();
 		foreach($result['candidates'] as &$candidate) {
 			$item = $items->getItemBySku($candidate['machine']['sku']);

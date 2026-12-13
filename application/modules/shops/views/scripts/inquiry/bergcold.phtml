@@ -5,6 +5,10 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? (string)Zend_Registry::ge
 $number = static fn($value, int $decimals = 2): string => str_starts_with($locale, 'de') ? number_format((float)$value, $decimals, ',', '.') : number_format((float)$value, $decimals, '.', ',');
 $money = fn($value, string $currency): string => $this->escape($number($value).' '.$currency);
 $prices = array_filter($selection['candidates'], static fn($candidate) => ($candidate['base_price'] ?? null) !== null);
+// Explanations (method defaults or form settings) only for values shown in at least one result.
+$metrics = ['cooling_capacity' => 'COOLING', 'deviation' => 'DEVIATION', 'power_input' => 'POWER', 'compressor_cop' => 'COP', 'compressor_count' => 'COMPRESSORS', 'circuit_count' => 'CIRCUITS'];
+$shown = static fn(string $field): bool => $field !== 'circuit_count' || array_filter($selection['candidates'], static fn($candidate) => ($candidate['circuit_count'] ?? null) !== null);
+$explanations = $selection['candidates'] ? array_filter(array_intersect_key($selection['explanations'] ?? [], $metrics), $shown, ARRAY_FILTER_USE_KEY) : [];
 // Only customer-relevant warnings are public; evidence, release and data-quality findings stay internal.
 $public = ['under_capacity'];
 ?>
@@ -25,14 +29,9 @@ $public = ['under_capacity'];
 			<h4 class="h6"><?php if(!empty($candidate['url'])): ?><a href="<?= $this->escape($candidate['url']); ?>" target="_blank" rel="noopener"><?= $this->escape($title); ?></a><?php else: ?><?= $this->escape($title); ?><?php endif; ?></h4>
 			<p class="inquiry-bergcold-sku"><?= $label('SKU'); ?>: <?= $this->escape($candidate['machine']['sku']); ?></p>
 			<?php if(!empty($candidate['description'])): ?><p><?= $this->escape($candidate['description']); ?></p><?php endif; ?>
+			<?php // Decisive values first: estimated capacity, price and reserve; further technical values on demand. ?>
 			<dl class="inquiry-bergcold-values">
 				<dt><?= $label('COOLING'); ?></dt><dd><strong><?= $number($candidate['cooling_capacity_kW']); ?> kW</strong></dd>
-				<dt><?= $label('DEVIATION'); ?></dt><dd><?= ($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1); ?> % (<?= $number($candidate['deviation_kW']); ?> kW)</dd>
-				<dt><?= $label('POWER'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW</dd>
-				<dt><?= $label('COP'); ?></dt><dd><?= $number($candidate['compressor_cop']); ?></dd>
-				<dt><?= $label('COMPRESSORS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?></dd>
-				<?php if(array_key_exists('circuit_count', $candidate) && $candidate['circuit_count'] !== null): ?><dt><?= $label('CIRCUITS'); ?></dt><dd><?= (int)$candidate['circuit_count']; ?></dd><?php endif; ?>
-				<?php if($candidate['stage_key'] !== 'full'): ?><dt><?= $label('STAGE'); ?></dt><dd><?= $label('STAGE_OTHER'); ?></dd><?php endif; ?>
 			</dl>
 			<?php if(array_key_exists('base_price', $candidate)): ?>
 			<?php // Valid special price: highlighted with the struck-through list price and the actual saving; otherwise the list price. ?>
@@ -48,6 +47,19 @@ $public = ['under_capacity'];
 				<?php endif; ?>
 			</p>
 			<?php endif; ?>
+			<dl class="inquiry-bergcold-values">
+				<dt><?= $label('DEVIATION'); ?></dt><dd><?= ($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1); ?> % (<?= $number($candidate['deviation_kW']); ?> kW)</dd>
+			</dl>
+			<details class="inquiry-bergcold-details">
+				<summary><?= $label('DETAILS'); ?></summary>
+				<dl class="inquiry-bergcold-values">
+					<dt><?= $label('POWER'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW</dd>
+					<dt><?= $label('COP'); ?></dt><dd><?= $number($candidate['compressor_cop']); ?></dd>
+					<dt><?= $label('COMPRESSORS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?></dd>
+					<?php if(array_key_exists('circuit_count', $candidate) && $candidate['circuit_count'] !== null): ?><dt><?= $label('CIRCUITS'); ?></dt><dd><?= (int)$candidate['circuit_count']; ?></dd><?php endif; ?>
+					<?php if($candidate['stage_key'] !== 'full'): ?><dt><?= $label('STAGE'); ?></dt><dd><?= $label('STAGE_OTHER'); ?></dd><?php endif; ?>
+				</dl>
+			</details>
 			<?php $warnings = array_intersect($candidate['warnings'], $public); if($warnings): ?>
 			<ul class="inquiry-bergcold-warnings"><?php foreach($warnings as $warning): ?><li><?= $label('WARNING_'.strtoupper($warning)); ?></li><?php endforeach; ?></ul>
 			<?php endif; ?>
@@ -56,6 +68,12 @@ $public = ['under_capacity'];
 	<?php endforeach; ?>
 	</div>
 	<?php if($prices): ?><p class="inquiry-bergcold-price-note"><?= $label('PRICE_NOTE'); ?></p><?php endif; ?>
+	<?php if($explanations): ?>
+	<details class="inquiry-bergcold-explanations">
+		<summary><?= $label('EXPLANATIONS'); ?></summary>
+		<dl><?php foreach($explanations as $field => $text): ?><dt><?= $label($metrics[$field]); ?></dt><dd><?= $this->escape($this->translate($text)); ?></dd><?php endforeach; ?></dl>
+	</details>
+	<?php endif; ?>
 	<p class="inquiry-catalog-choice" aria-live="polite"></p>
 	<button type="button" class="btn btn-outline-secondary clear-catalog-suggestion" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="" data-sku="" data-title=""><?= $label('MANUAL'); ?></button>
 </section>

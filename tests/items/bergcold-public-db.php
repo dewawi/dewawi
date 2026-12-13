@@ -34,6 +34,16 @@
 		file_put_contents($paths[$siteId], $encode($manifests[$siteId]));
 	}
 	$form = bergcoldSelectionForm($catalog); $form['_settings']['selection']['publication_key'] = 'fixture:public';
+	// Field help lives in the form field; explanations of calculated values come from the method and may be replaced per form.
+	$form['requirements'][2]['description'] = 'Synthetic field help: cooling demand at full load';
+	$form['_settings']['selection']['explanations'] = ['deviation' => 'Synthetic form explanation of the reserve'];
+	$explained = (new Items_Service_SelectionMethods())->explanations($form['_settings']['selection']);
+	$check(array_keys($explained) === ['cooling_capacity', 'deviation', 'power_input', 'compressor_cop', 'compressor_count', 'circuit_count'] && $explained['deviation'] === 'Synthetic form explanation of the reserve' && $explained['compressor_cop'] === 'SELECTION_EXPLAIN_COMPRESSOR_COP', 'Method explanations not resolved with form replacements');
+	Shops_Model_FormConfig::normalize($form);
+	foreach([['price' => 'Unknown value'], ['deviation' => ''], ['deviation' => ['nested']], ['Synthetic list'], [], ['deviation' => str_repeat('x', 1001)], 'text'] as $bad) {
+		$invalid = $form; $invalid['_settings']['selection']['explanations'] = $bad;
+		$reject(fn() => Shops_Model_FormConfig::normalize($invalid), 'Invalid selection explanation accepted: '.json_encode($bad));
+	}
 	$db->update('shopinquiryform', ['fields' => json_encode($form)], ['id = ?' => $formId]);
 	$formRow = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ?', [$formId]);
 	$settings = $form['_settings']['selection']; $input = ['water_outlet_degC' => '10', 'ambient_degC' => '35', 'required_cooling_kW' => '20'];

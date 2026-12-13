@@ -124,6 +124,8 @@ with (work / 'public-http.log').open('w') as log:
             check(page.count('class="inquiry-catalog-image"') == 3 and page.count('target="_blank" rel="noopener"') == 3 and 'Preis auf Anfrage' in page, 'Published product images, links or price information missing')
             # Maintained special price: highlighted offer price, struck-through list price, actual saving and net note.
             check(all(text in page for text in ['Angebotspreis', '1.080,11 EUR', 'Listenpreis <del>1.200,1', '10 % Preisvorteil', 'zzgl. gesetzlicher Umsatzsteuer']), 'Public special price display missing')
+            # Decisive values on the card, further values in one closed native details element per card, explanations once.
+            check(page.count('<details class="inquiry-bergcold-details">') == 3 and page.count('class="inquiry-bergcold-explanations"') == 1 and 'Synthetic form explanation of the reserve' in page and 'Verhältnis von Kälteleistung zu elektrischer Leistungsaufnahme der Verdichter' in page and 'Geschätzte Kälteleistung' in page, 'Result details or explanations missing')
         for secret in ['payload_sha256', 'approval_sha256', 'coefficients_C0_to_C9', 'BERG-SELECT-COMP', 'PUB-ATTR-COMP', 'PRIVATE MACHINE DESCRIPTION', 'attribute_snapshot', 'Maschinenaufbau', '5 K', '15 K', 'Verdampfung', 'Verflüssigung', 'Nachweise', 'Kältemittelzuordnung', 'Freigabe']:
             check(secret not in page, 'Public response leaked ' + secret)
         values = dict(tokens, step='contact', email='public-http-main@example.test', privacy='1', sku='FORGED', bergcold_choice=choices[0]['data-itemid'])
@@ -209,12 +211,18 @@ with (work / 'public-http.log').open('w') as log:
                   check(d.body.textContent.includes('Mediumaustrittstemperatur') && d.body.textContent.includes('Gerätekonfiguration'),'Customer input guidance missing');
                   ['5 K','15 K','Verdampfung','Verflüssigung'].forEach(t => check(!d.body.textContent.includes(t),'Internal calculation basis shown: '+t));
                 }
+                if(!ENVELOPES && !ATTRIBUTES) check(d.body.textContent.includes('Synthetic field help: cooling demand at full load'), 'Field help from the form missing');
                 ['water','ambient','load'].forEach((name,i) => d.querySelector('[name='+name+']').value = [10,35,REQUIRED][i]);
                 phase = 'first preview'; form().requestSubmit();
                 await wait(() => step('contact'));
                 d = frame.contentDocument;
                 check(d.querySelectorAll('.select-catalog-suggestion').length === 3, 'Top-three recommendations missing');
                 LABELS.forEach(t => check(d.body.textContent.includes(t), 'Missing ' + t));
+                const details = [...d.querySelectorAll('.inquiry-bergcold-details')];
+                check(details.length === 3 && details.every(e => !e.open && e.querySelector('summary').textContent.trim() && e.querySelector('.inquiry-bergcold-values')), 'Technical details not collapsed per card');
+                details[0].querySelector('summary').click();
+                check(details[0].open && details[0].querySelector('.inquiry-bergcold-values').getBoundingClientRect().height > 0, 'Technical details do not open');
+                check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Opened details horizontal overflow');
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Candidate horizontal overflow');
                 check(d.querySelector('.inquiry-bergcold-requirements') && d.querySelector('.inquiry-bergcold-requirements').textContent.includes('Ihre Anforderungen'), 'Requirement summary missing');
                 check(!d.body.textContent.includes('full · full') && !d.body.textContent.includes('Belegte Vergleichsstufen'), 'Internal stage labels shown');
@@ -258,7 +266,7 @@ with (work / 'public-http.log').open('w') as log:
                 result.textContent = 'PASS: real shops.js AJAX, adequate top-three recommendations, explicit choice/clear, back navigation, changed inputs, outdated choice with kept details, manual-review submission and responsive rendering';
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
-            '''.replace('ENVELOPES', json.dumps('envelopes' in sys.argv[3:])).replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,00', '21,00']) + ['Gerätekonfiguration', fixture.get('cop', '4,20')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
+            '''.replace('ENVELOPES', json.dumps('envelopes' in sys.argv[3:])).replace('ATTRIBUTES', json.dumps('attributes' in sys.argv[3:])).replace('REQUIRED', json.dumps(fixture.get('required_kW', '20'))).replace('CHANGED', json.dumps(fixture.get('changed_load', '36'))).replace('LABELS', json.dumps(fixture.get('capacities', ['31,00', '21,00']) + ['Gerätekonfiguration', fixture.get('cop', '4,20')])).replace('TARGET', json.dumps('/?ip=' + ip)).replace('EMAIL', json.dumps('public-http-' + ip + '@example.test'))
             (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:800px;border:0}pre{white-space:pre-wrap}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + script + '</script>')
             result = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-public-' + ip)), '--window-size=' + str(width) + ',900', '--virtual-time-budget=30000', '--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=90)
             marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])

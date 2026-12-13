@@ -29,6 +29,14 @@ class Items_Service_SelectionMethods
 		return $definitions[$id];
 	}
 
+	// Customer explanations of the shown values: method defaults, replaced per form by `explanations` in its selection settings
+	// (text or translation key, validated with the form). Field help stays in the field's `description`.
+	public function explanations(array $settings): array
+	{
+		$defaults = $this->definition((string)($settings['method'] ?? ''))['explanations'] ?? [];
+		return array_replace($defaults, array_intersect_key(is_array($settings['explanations'] ?? null) ? $settings['explanations'] : [], $defaults));
+	}
+
 	public function configuration(string $method, array $input): array
 	{
 		$definition = $this->definition($method);
