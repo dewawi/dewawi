@@ -137,7 +137,8 @@ class Mail_Service_Mailbox
 			$name = '';
 			$smtp = (string)($config['smtphost'] ?? '');
 		} else throw new RuntimeException('MAIL_DENIED', 403);
-		return ['type' => $type, 'name' => $name, 'address' => strtolower($address), 'imaphost' => '', 'imapport' => 993, 'imapsecurity' => 'tls', 'imapuser' => strtolower($address),
+		// The sending account name is used exactly as entered: account names are never assumed to be case-insensitive.
+		return ['type' => $type, 'name' => $name, 'address' => strtolower($address), 'imaphost' => '', 'imapport' => 993, 'imapsecurity' => 'tls', 'imapuser' => $address,
 			'smtphost' => strtolower($smtp), 'reuse' => $this->smtpFor($type) !== null];
 	}
 
@@ -175,8 +176,9 @@ class Mail_Service_Mailbox
 				$imap->logout();
 			} catch (DEEC_Mail_ImapException $exception) { continue; }
 			$oauth = !in_array('AUTH=PLAIN', $capabilities, true) && in_array('LOGINDISABLED', $capabilities, true);
-			return ['imaphost' => $host, 'imapport' => (int)$candidate['port'], 'imapsecurity' => $candidate['security'], 'imapuser' => $address, 'oauth' => $oauth,
-				'reuse' => Mail_Service_Account::reusable($smtp, $host, (int)$candidate['port'], $candidate['security'], $address)];
+			$user = $smtp && strcasecmp($smtp['user'], $address) === 0 ? $smtp['user'] : $address;
+			return ['imaphost' => $host, 'imapport' => (int)$candidate['port'], 'imapsecurity' => $candidate['security'], 'imapuser' => $user, 'oauth' => $oauth,
+				'reuse' => Mail_Service_Account::reusable($smtp, $host, (int)$candidate['port'], $candidate['security'], $user)];
 		}
 		return null;
 	}

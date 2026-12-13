@@ -6,24 +6,31 @@ class Mail_Service_Account
 {
 	public const SOURCES = ['imap', 'user_smtp', 'client_smtp'];
 
-	/** Current SMTP account of the source, read only: ['host', 'user', 'password'] or null. */
+	/**
+	 * Current SMTP account of the source, read only: ['host', 'user', 'password'] or null. Only a password whose
+	 * recorded binding still matches the current host, port, transport and account counts; one left behind by a
+	 * changed host or account is never offered for reuse.
+	 */
 	public static function smtp(Zend_Db_Adapter_Abstract $db, array $mailbox, string $source): ?array
 	{
 		if ($source === 'user_smtp') {
 			if ($mailbox['type'] !== 'personal' || empty($mailbox['owneruserid'])) return null;
-			$row = $db->fetchRow('SELECT smtphost AS host, smtpuser AS user, smtppass AS password FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [(int)$mailbox['owneruserid'], (int)$mailbox['clientid']]);
+			$row = $db->fetchRow('SELECT smtphost, 0 AS smtpport, smtpsecure, smtpuser, smtppass, smtpbinding FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [(int)$mailbox['owneruserid'], (int)$mailbox['clientid']]);
+			$binding = ['user', (int)$mailbox['owneruserid']];
 		} elseif ($source === 'client_smtp') {
 			if ($mailbox['type'] !== 'shared') return null;
-			$row = $db->fetchRow('SELECT smtphost AS host, smtpuser AS user, smtppass AS password FROM config WHERE clientid = ? ORDER BY id LIMIT 1', [(int)$mailbox['clientid']]);
+			$row = $db->fetchRow('SELECT smtphost, smtpport, smtpsecure, smtpuser, smtppass, smtpbinding FROM config WHERE clientid = ? ORDER BY id LIMIT 1', [(int)$mailbox['clientid']]);
+			$binding = ['client', (int)$mailbox['clientid']];
 		} else return null;
-		if (!$row || trim((string)$row['host']) === '' || trim((string)$row['user']) === '' || (string)$row['password'] === '') return null;
-		return ['host' => strtolower(trim((string)$row['host'])), 'user' => trim((string)$row['user']), 'password' => (string)$row['password']];
+		if (!$row || trim((string)$row['smtphost']) === '' || trim((string)$row['smtpuser']) === '' || (string)$row['smtppass'] === '') return null;
+		if (!hash_equals(DEEC_Mail_Credentials::smtpBinding($binding[0], $binding[1], $row), (string)$row['smtpbinding'])) return null;
+		return ['host' => strtolower(trim((string)$row['smtphost'])), 'user' => trim((string)$row['smtpuser']), 'password' => (string)$row['smtppass']];
 	}
 
-	/** Whether $smtp may authenticate at the endpoint: same host or operator mapping, and the same account name. */
+	/** Whether $smtp may authenticate at the endpoint: same host or operator mapping, and exactly the same account name. */
 	public static function reusable(?array $smtp, string $host, int $port, string $security, string $user): bool
 	{
-		return $smtp !== null && strtolower($smtp['user']) === strtolower(trim($user)) && DEEC_Mail_NetworkPolicy::trusted($smtp['host'], $host, $port, $security);
+		return $smtp !== null && $smtp['user'] === trim($user) && DEEC_Mail_NetworkPolicy::trusted($smtp['host'], $host, $port, $security);
 	}
 
 	// Everything except the password itself: a changed password of the same account stays authorized.

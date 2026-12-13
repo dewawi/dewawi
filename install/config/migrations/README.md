@@ -18,7 +18,11 @@ It migrates no data and stores no plain-text secret; existing mailboxes become
 shared mailboxes without IMAP and with sync disabled. 002 replaces the inbound email
 full-text index with one over subject, sender and `searchtext` (which carries recipient
 and CC names and addresses) instead of the stored JSON address lists; it changes no
-data, and the mail worker fills `searchtext` of existing messages. Fresh
+data, and the mail worker fills `searchtext` of existing messages. 003 adds
+`user.smtpbinding` and `config.smtpbinding`: the server, port, transport and account a
+sending password was entered for, recorded when the password is saved. The inbox only
+reuses a sending password while this binding matches; existing passwords stay unbound
+until they are saved again. It changes no data. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

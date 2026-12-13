@@ -29,7 +29,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 
 <section class="dw-mail-section">
 	<p class="dw-mail-state"><?php echo $this->partial('mailbox/_status.phtml', ['box' => $box, 'zone' => $this->zone]); ?></p>
-	<?php if ($blocked && $box['manage']): ?><p class="dw-field__description"><?php echo $e($this->translate($box['syncstatus'] === 'authorization_required' ? 'MAIL_HELP_CONFIRM' : 'MAIL_HELP_BLOCKED')); ?></p><?php endif; ?>
+	<?php if ($blocked && $box['manage']): ?><p class="dw-field__description"><?php echo $e($this->translate($box['syncstatus'] === 'authorization_required' ? ($box['reuse'] ? 'MAIL_HELP_CONFIRM' : 'MAIL_HELP_PASSWORD_UNBOUND') : 'MAIL_HELP_BLOCKED')); ?></p><?php endif; ?>
 	<div class="dw-mail-actions">
 		<?php if ($imap && (int)$box['syncenabled'] && !(int)$box['syncblocked']) echo $post('sync', 'MAIL_SYNC_NOW', 'dw-btn dw-btn--primary'); ?>
 		<?php if ($blocked && $box['manage'] && $box['syncstatus'] === 'authorization_required' && $box['reuse'] && $box['credentialsource'] !== 'imap') echo $post('confirm', 'MAIL_CONFIRM_CREDENTIALS', 'dw-btn dw-btn--primary'); ?>

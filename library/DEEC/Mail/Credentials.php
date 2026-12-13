@@ -39,6 +39,17 @@ final class DEEC_Mail_Credentials
 	}
 
 	/**
+	 * Server, port, transport and exact account a sending password was entered for, bound to its owner ('user' id or
+	 * 'client' id). Recorded whenever the password is saved; a later change of any part breaks the binding, so a
+	 * stored sending password never follows a host or account changed without entering the password again.
+	 */
+	public static function smtpBinding(string $scope, int $ownerId, array $smtp): string
+	{
+		return hash('sha256', json_encode([$scope, $ownerId, strtolower(trim((string)($smtp['smtphost'] ?? ''))), (int)($smtp['smtpport'] ?? 0),
+			strtolower(trim((string)($smtp['smtpsecure'] ?? ''))), trim((string)($smtp['smtpuser'] ?? ''))], JSON_THROW_ON_ERROR));
+	}
+
+	/**
 	 * Whether a password can be stored now: the key is usable, or it may still be created because no ciphertext exists.
 	 * A missing key with existing ciphertexts must be restored from the backup; it is never replaced silently.
 	 */

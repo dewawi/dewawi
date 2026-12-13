@@ -168,13 +168,21 @@ app password. POP3, IDLE and folders other than `INBOX` are not supported.
   tenant, mailbox and key version, and to the server/user it was entered for: a
   changed server or user name requires entering it again. The form never shows
   it; „Leer lassen, um das gespeicherte Passwort beizubehalten“.
-- The stored SMTP password (user or tenant settings) is reused only for exactly
-  the same host name and user name, or for a server pair listed in
-  `configs/mail.ini` (`[trust] map[]`), and only after the owner/administrator
-  authorized it. Any change of the SMTP host, SMTP user or IMAP endpoint suspends
-  retrieval with „Bitte Zugangsdaten bestätigen“ until it is authorized again; a
-  changed password of the same account stays authorized. Otherwise the form asks:
-  „Für diesen Server bitte das Passwort des Postfachs eingeben.“
+- The stored SMTP password (user or tenant settings) is reused only while it is
+  provably bound to its server: saving the password in the profile or in the
+  tenant settings records `smtpbinding`, a hash of owner (user or tenant), SMTP
+  host, port, transport and exact account name. Host names alone prove nothing:
+  an SMTP host, port, transport or account changed without entering the password
+  again breaks the binding, and the password is no longer offered, sent or used
+  by the worker. With a valid binding it is reused only for exactly the same host
+  name and account name (compared exactly, never case-folded), or for a server
+  pair listed in `configs/mail.ini` (`[trust] map[]`), and only after the
+  owner/administrator authorized it. Any change of the SMTP host, SMTP user or
+  IMAP endpoint suspends retrieval with „Bitte Zugangsdaten bestätigen“ until it
+  is authorized again; a changed password of the same account stays authorized.
+  Otherwise the form asks: „Für diesen Server bitte das Passwort des Postfachs
+  eingeben.“ Sending passwords stored before migration `1.1.9-1.2.0/003` are
+  unbound until they are saved again; until then the mailbox password is needed.
 - The SMTP passwords themselves remain stored as before (outgoing mail code is
   unchanged); encrypting them is a separate task.
 - The key file is created on the first stored password (mode 0600). It is ignored
@@ -278,7 +286,7 @@ retrieval runs.
   section 5.20). A database restored without its matching key behaves like a lost
   key (see [Passwords](#passwords)). Keep the mail worker disabled in isolated
   restore tests, so a restored copy never contacts real mail servers.
-- Upgrade from 1.1.9: apply migrations `1.1.9-1.2.0/001` and `002` through the
+- Upgrade from 1.1.9: apply the pending migrations `1.1.9-1.2.0/001` to `003` through the
   normal M1/M2G process, add the worker cron entry once, optionally create
   `configs/mail.ini`, and grant *E-Mail → Postfächer* to users who may set up
   personal mailboxes. Existing mailboxes become shared mailboxes without IMAP.

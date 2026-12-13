@@ -138,6 +138,12 @@ $profile = ['name' => 'Updated', 'email' => 'updated@example.test'] + $smtp;
 $cases[] = ['full profile', $profile, $profile, true];
 $cases[] = ['full profile with foreign ID', ['id' => 99] + $profile, [], false];
 
+// Saving the sending password records the server and account it was entered for; other fields never do.
+foreach ($cases as &$case) {
+    if (isset($case[2]['smtppass'])) $case[2]['smtpbinding'] = DEEC_Mail_Credentials::smtpBinding('user', 42, array_merge($user, $case[2]));
+}
+unset($case);
+
 $checks = 0;
 foreach ($cases as [$label, $post, $expected, $saved]) {
     [$result, $updates] = profileRequest($post, $user);

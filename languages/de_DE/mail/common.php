@@ -84,6 +84,7 @@ return [
 	'MAIL_PROGRESS' => '%d von %d Nachrichten abgerufen',
 	'MAIL_LAST_SUCCESS' => 'Zuletzt abgerufen: %s',
 	'MAIL_HELP_CONFIRM' => 'Das Konto oder der Server des E-Mail-Versands hat sich geändert. Das Passwort wird erst nach Ihrer Bestätigung wieder verwendet.',
+	'MAIL_HELP_PASSWORD_UNBOUND' => 'Das Passwort des E-Mail-Versands kann für dieses Postfach nicht verwendet werden, weil Server oder Konto des Versands ohne erneute Eingabe des Passworts geändert wurden. Geben Sie unter „Einstellungen bearbeiten“ das Passwort des Postfachs ein oder speichern Sie das Passwort des E-Mail-Versands erneut.',
 	'MAIL_HELP_BLOCKED' => 'Der automatische Abruf wartet, bis das Problem behoben ist. Prüfen Sie die Zugangsdaten oder versuchen Sie es erneut.',
 	'MAIL_SYNC_NOW' => 'Jetzt abrufen',
 	'MAIL_CONFIRM_CREDENTIALS' => 'Zugangsdaten bestätigen',

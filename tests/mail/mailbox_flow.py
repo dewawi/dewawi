@@ -115,6 +115,15 @@ check(member.get('/mail/mailbox/edit/type/shared')[0] == 403, 'Shared setup refu
 status, body, _ = Session(7, locale='en_US').get(f'/mail/mailbox/view/id/{box}')
 check(status == 200 and 'Retrieve now' in body and 'Technical details' in body, 'English status page')
 
+# A sending password that is no longer bound to its server: no confirmation offered, the next step is explained.
+def sql(query):
+    return subprocess.run(['mariadb', '--no-defaults', '--socket=' + str(work/'mysql.sock'), '-uroot', 'mail_test', '-N', '-e', query], check=True, capture_output=True, text=True).stdout
+sql(f"UPDATE mailbox SET credentialsource = 'user_smtp', syncblocked = 1, syncstatus = 'authorization_required' WHERE id = {box}")
+for locale, text, edit in [('de_DE', 'ohne erneute Eingabe des Passworts geändert', 'Einstellungen bearbeiten'), ('en_US', 'changed without entering the password again', 'Edit settings')]:
+    status, body, _ = Session(7, locale=locale).get(f'/mail/mailbox/view/id/{box}')
+    check(status == 200 and text in body and '/mail/mailbox/confirm/' not in body and re.search(r'class="dw-btn dw-btn--primary" href="[^"]*/mail/mailbox/edit/id/%d">%s<' % (box, edit), body), 'Unbound sending password explained: ' + locale)
+sql(f"UPDATE mailbox SET credentialsource = 'imap', syncblocked = 0, syncstatus = NULL WHERE id = {box}")
+
 # Headless Chromium: discovery through the page script, layout without horizontal overflow, screenshots.
 script = r'''
 (async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');

@@ -44,6 +44,12 @@ Entwicklungsstand.
   Installationsschlüssel `configs/mail-credentials.key` verschlüsselt; gespeicherte
   SMTP-Passwörter werden nur für denselben Server oder eine vom Betreiber in
   `configs/mail.ini` hinterlegte Zuordnung und nur nach Freigabe wiederverwendet.
+- Posteingang: Ein gespeichertes SMTP-Passwort wird nur noch wiederverwendet, solange
+  nachweisbar ist, dass es für genau diesen Server, Port, diese Transportart und dieses
+  Konto gespeichert wurde. Übereinstimmende Hostnamen allein genügen nicht mehr: Wer
+  im Profil oder in den Mandanteneinstellungen den SMTP-Server oder das Konto ändert,
+  ohne das Passwort neu einzugeben, kann es damit nicht an einen anderen Server leiten.
+  Kontonamen werden exakt verglichen.
 - Lesestatus ändert sich nur per POST mit CSRF-Token; das Öffnen einer Nachricht speichert
   nichts.
 - Kampagnen: Automatisches Speichern übernimmt nur Formularfelder mit gültigen Werten;
@@ -73,6 +79,9 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/002-mail-search-index.sql`: Volltextindex der Suche ohne die
   gespeicherten JSON-Adresslisten. Keine Datenänderung; `structure.sql` enthält denselben
   Endstand.
+- Migration `1.1.9-1.2.0/003-smtp-credential-binding.sql`: Spalten `user.smtpbinding` und
+  `config.smtpbinding` (Server und Konto, für die das SMTP-Passwort gespeichert wurde).
+  Keine Datenänderung.
 
 ### Upgrade-Hinweise
 
@@ -84,6 +93,10 @@ Entwicklungsstand.
   `configs/` behalten. Optional `configs/mail.ini` nach `configs/mail.sample.ini` anlegen.
 - Benutzern, die persönliche Postfächer einrichten sollen, die Berechtigung
   *E-Mail → Postfächer* geben.
+- SMTP-Passwörter, die vor Migration 003 gespeichert wurden, werden für den Posteingang
+  erst wieder angeboten, nachdem sie im Profil bzw. in den Mandanteneinstellungen erneut
+  gespeichert wurden; bis dahin das Passwort des Postfachs eingeben. Postfächer, die
+  bereits das SMTP-Passwort nutzen, melden bis dahin „Bitte Zugangsdaten bestätigen“.
 - Kampagnen, deren Verantwortliche nicht mehr versenden dürfen (z. B. deaktivierte
   Benutzer), überspringt der Cronjob mit einem Eintrag in `logs/cron.log`; in der
   Kampagne eine berechtigte verantwortliche Person wählen.

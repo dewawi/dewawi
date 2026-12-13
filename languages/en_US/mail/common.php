@@ -84,6 +84,7 @@ return [
 	'MAIL_PROGRESS' => '%d of %d messages retrieved',
 	'MAIL_LAST_SUCCESS' => 'Last retrieved: %s',
 	'MAIL_HELP_CONFIRM' => 'The sending account or server has changed. The password is only used again after your confirmation.',
+	'MAIL_HELP_PASSWORD_UNBOUND' => 'The sending password cannot be used for this mailbox because the sending server or account was changed without entering the password again. Enter the mailbox password under “Edit settings” or save the sending password again.',
 	'MAIL_HELP_BLOCKED' => 'Automatic retrieval waits until the problem is fixed. Check the credentials or try again.',
 	'MAIL_SYNC_NOW' => 'Retrieve now',
 	'MAIL_CONFIRM_CREDENTIALS' => 'Confirm credentials',

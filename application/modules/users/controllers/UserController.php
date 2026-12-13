@@ -88,6 +88,8 @@ class Users_UserController extends Zend_Controller_Action
 						}
 						$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
 						if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
+						// Records which server and account the sending password was entered for (reuse for the inbox).
+						if (array_key_exists('smtppass', $values)) $values['smtpbinding'] = (string)$values['smtppass'] !== '' ? DEEC_Mail_Credentials::smtpBinding('user', (int)$id, array_merge($user, $values)) : null;
 						$userDb->updateUser($id, $values);
 					}
 					echo Zend_Json::encode(['saved' => true]);

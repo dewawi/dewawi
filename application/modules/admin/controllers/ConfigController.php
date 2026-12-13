@@ -21,6 +21,9 @@ class Admin_ConfigController extends DEEC_Controller_AdminAction
 	{
 		if (array_key_exists('smtppass', $values) && $values['smtppass'] === null) {
 			unset($values['smtppass']);
+		} elseif (array_key_exists('smtppass', $values)) {
+			// Records which server and account the sending password was entered for (reuse for the inbox).
+			$values['smtpbinding'] = (string)$values['smtppass'] !== '' ? DEEC_Mail_Credentials::smtpBinding('client', (int)$row['clientid'], array_merge($row, $values)) : null;
 		}
 
 		return $values;

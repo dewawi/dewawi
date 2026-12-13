@@ -169,6 +169,9 @@ $other->fetchOne('SELECT RELEASE_LOCK(?)', ['dewawi-mail-sync-1-' . $shared]);
 $marker = $fixture['marker'];
 $markerSum = static fn(string $listener) => $protocol()['marker'][$listener];
 $db->update('user', ['smtphost' => 'mail.test', 'smtpuser' => 'smtp-owner@mail.test', 'smtppass' => $marker], ['id = ?' => 2]);
+// As when the password is saved in the profile: the binding records the server and account it was entered for.
+$bindUser = static fn() => $db->update('user', ['smtpbinding' => DEEC_Mail_Credentials::smtpBinding('user', 2, $db->fetchRow('SELECT * FROM user WHERE id = 2'))], ['id = ?' => 2]);
+$bindUser();
 $personal = $mailbox(['name' => 'Personal', 'type' => 'personal', 'owneruserid' => 2, 'imapuser' => 'smtp-owner@mail.test', 'credentialsource' => 'user_smtp']);
 $authorize = static function (int $id) use ($db, $row): void {
 	$box = $row($id);
@@ -201,13 +204,23 @@ foreach ($attempts as $label => [$table, $values]) {
 	$db->update('user', $userBefore, ['id = ?' => 2]);
 	$db->update('mailbox', $boxBefore + ['syncblocked' => 0], ['id = ?' => $personal]);
 }
+// Review finding A: the sending host changed in the profile without entering the password again. Even an authorization
+// recorded for exactly this state, as the earlier host comparison allowed, never sends the password to that host.
+$db->update('user', ['smtphost' => 'attacker.test'], ['id = ?' => 2]);
+$db->update('mailbox', ['imaphost' => 'attacker.test', 'imapport' => $ports['attacker']], ['id = ?' => $personal]);
+$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row($personal), 'user_smtp', ['host' => 'attacker.test', 'user' => 'smtp-owner@mail.test']), 'syncblocked' => 0], ['id = ?' => $personal]);
+imapControl(['op' => 'reset']);
+check($sync($personal)['status'] === 'authorization_required' && array_sum($protocol()['marker']) === 0 && $protocol()['log'] === [], 'Changed sending host without the password: matching host names are no proof');
+$db->update('user', ['smtphost' => 'mail.test'], ['id = ?' => 2]);
+$db->update('mailbox', ['imaphost' => 'mail.test', 'imapport' => $ports['main'], 'syncblocked' => 0], ['id = ?' => $personal]);
 // Even a fresh authorization cannot send the password to a host the rules do not allow.
 $db->update('mailbox', ['imaphost' => 'attacker.test', 'imapport' => $ports['attacker']], ['id = ?' => $personal]);
 $authorize($personal);
 imapControl(['op' => 'reset']);
 check($sync($personal)['status'] === 'authorization_required' && $markerSum('attacker') === 0, 'Untrusted host never receives the sending password');
-// Operator mapping in configs/mail.ini allows a different IMAP host.
+// Operator mapping in configs/mail.ini allows a different IMAP host once the password was saved for the mapped sending host.
 $db->update('user', ['smtphost' => 'smtp.provider.test'], ['id = ?' => 2]);
+$bindUser();
 $db->update('mailbox', ['imaphost' => 'imap.provider.test', 'imapport' => $ports['main']], ['id = ?' => $personal]);
 $authorize($personal);
 imapControl(['op' => 'reset']);

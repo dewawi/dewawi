@@ -104,7 +104,8 @@ final class DEEC_Mail_NetworkPolicy
 		return array_map(static fn($entry) => array_diff_key($entry, ['priority' => 0]), $found);
 	}
 
-	// A stored sending password may only go to the very same host or to an operator-defined mapping.
+	// A stored sending password may only go to the very same host or to an operator-defined mapping. Host names alone
+	// prove nothing: callers only pass a password that is bound to $smtpHost (Mail_Service_Account::smtp()).
 	public static function trusted(string $smtpHost, string $imapHost, int $port, string $security): bool
 	{
 		$smtp = self::host($smtpHost);

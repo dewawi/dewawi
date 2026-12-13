@@ -112,7 +112,9 @@ foreach ([0, 1] as $admin) {
     ] as $field => $value) {
         [$status, $body] = saveProfile([$field=>$value]);
         check($status === 200 && $body['saved'] === true, 'Allowed field rejected: ' . $field);
-        check(Users_Model_DbTable_User::$writes === [['id'=>42, 'data'=>[$field=>$value]]], 'Unexpected profile write: ' . $field);
+        // The sending password is stored with the server and account it was entered for.
+        $data = $field === 'smtppass' ? [$field=>$value, 'smtpbinding'=>DEEC_Mail_Credentials::smtpBinding('user', 42, ['id'=>42, 'locked'=>0, 'lockedtime'=>null, 'password'=>Users_Model_DbTable_User::$password, $field=>$value])] : [$field=>$value];
+        check(Users_Model_DbTable_User::$writes === [['id'=>42, 'data'=>$data]], 'Unexpected profile write: ' . $field);
         check(ProfileTestAccess::$locks === [[42, 42]], 'Profile lock targets another user');
         $checks++;
     }
