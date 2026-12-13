@@ -1,0 +1,386 @@
+<?php
+
+// Mailbox setup and administration in the selected (home) tenant.
+// Personal mailboxes: created and changed only by their owner with the mail/mailbox permission; the owner is the
+// only member. Shared mailboxes: managed by tenant administrators; members are assigned explicitly.
+// Administrator status alone never grants reading messages; reading always requires membership.
+class Mail_Service_Mailbox
+{
+	public const TEST_BUDGET = 20;
+	public const TEST_LIMIT = 5;
+	public const TEST_WINDOW = 600;
+	private const COLUMNS = ['id', 'clientid', 'name', 'address', 'type', 'owneruserid', 'imaphost', 'imapport', 'imapsecurity', 'imapuser', 'credentialsource', 'credential', 'credentialkey',
+		'authfingerprint', 'authorizedby', 'authorized', 'verified', 'syncenabled', 'syncrequested', 'syncblocked', 'syncstatus', 'lastattempt', 'lastsuccess', 'nextattempt', 'failures', 'deleted'];
+
+	private Zend_Db_Adapter_Abstract $db;
+	private int $clientId;
+	private int $userId;
+	private bool $admin;
+	private bool $home;
+	private DEEC_Permission $permission;
+
+	public function __construct(?Zend_Db_Adapter_Abstract $db = null)
+	{
+		$context = DEEC_Mail_Access::context();
+		if (!$context) throw new RuntimeException('MAIL_DENIED', 403);
+		[$this->clientId, $this->userId] = $context;
+		$user = (array)Zend_Registry::get('User');
+		// Administration and setup only in the account's own tenant, never through tenant switching.
+		$this->home = DEEC_Mail_Access::home();
+		$this->admin = !empty($user['admin']) && $this->home;
+		$this->permission = new DEEC_Permission($user);
+		$this->db = $db ?? Mail_Model_Database::adapter();
+	}
+
+	public function admin(): bool { return $this->admin; }
+	public function userId(): int { return $this->userId; }
+	public function canCreatePersonal(): bool { return $this->home && $this->permission->hasPermission('mail', 'mailbox', 'add'); }
+	private function canEditPersonal(): bool { return $this->home && $this->permission->hasPermission('mail', 'mailbox', 'edit'); }
+
+	/** Whether the management page is available at all: setup permission, administration or a membership. */
+	public function available(): bool
+	{
+		return $this->admin || $this->canCreatePersonal() || (bool)$this->db->fetchOne('SELECT 1 FROM mailboxuser mu JOIN mailbox b ON b.clientid = mu.clientid AND b.id = mu.mailboxid AND b.deleted = 0 WHERE mu.clientid = ? AND mu.userid = ? LIMIT 1', [$this->clientId, $this->userId]);
+	}
+
+	/** Mailboxes this user may see on the management page, each with its role. */
+	public function overview(): array
+	{
+		$rows = $this->db->fetchAll('SELECT b.*, u.name AS ownername, f.servercount, f.pendingcount, f.skippedcount, f.ambiguouscount, (mu.userid IS NOT NULL) AS member FROM mailbox b'
+			. ' LEFT JOIN user u ON u.id = b.owneruserid AND u.clientid = b.clientid LEFT JOIN mailfolder f ON f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?'
+			. ' LEFT JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id AND mu.userid = ? WHERE b.clientid = ? AND b.deleted = 0 ORDER BY b.type DESC, b.name, b.id',
+			[Mail_Service_Sync::FOLDER, $this->userId, $this->clientId]);
+		$visible = [];
+		foreach ($rows as $row) if (($role = $this->role($row)) !== null) $visible[] = ['role' => $role, 'status' => self::status($row)] + $this->safe($row);
+		return $visible;
+	}
+
+	/** owner, admin (manages shared, may pause personal), member or null. */
+	private function role(array $row): ?string
+	{
+		if ($row['type'] === 'personal' && (int)$row['owneruserid'] === $this->userId) return 'owner';
+		if ($this->admin) return 'admin';
+		return !empty($row['member']) ? 'member' : null;
+	}
+
+	// Never hand stored secrets or fingerprints to views.
+	private function safe(array $row): array
+	{
+		$row['credentialstored'] = (string)($row['credential'] ?? '') !== '';
+		unset($row['credential'], $row['credentialkey'], $row['authfingerprint']);
+		return $row;
+	}
+
+	/** @return array the mailbox with role and status; missing and foreign mailboxes are indistinguishable (404) */
+	public function find(int $id): array
+	{
+		$row = $this->db->fetchRow('SELECT b.*, u.name AS ownername, f.servercount, f.pendingcount, f.skippedcount, f.ambiguouscount, f.lastsync, (mu.userid IS NOT NULL) AS member FROM mailbox b'
+			. ' LEFT JOIN user u ON u.id = b.owneruserid AND u.clientid = b.clientid LEFT JOIN mailfolder f ON f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?'
+			. ' LEFT JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id AND mu.userid = ? WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0',
+			[Mail_Service_Sync::FOLDER, $this->userId, $this->clientId, $id]);
+		$role = $row ? $this->role($row) : null;
+		if (!$role) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return ['role' => $role, 'status' => self::status($row), 'manage' => $this->manages($row), 'reuse' => $this->manages($row) && Mail_Service_Account::reusable(
+			($source = $this->reuseSource($row)) ? Mail_Service_Account::smtp($this->db, $row, $source) : null, (string)$row['imaphost'], (int)$row['imapport'], (string)$row['imapsecurity'], (string)$row['imapuser'])] + $this->safe($row);
+	}
+
+	// Raw row for changes after the role check.
+	private function row(int $id): array
+	{
+		$row = $this->db->fetchRow('SELECT ' . implode(', ', self::COLUMNS) . ' FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0', [$this->clientId, $id]);
+		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return $row;
+	}
+
+	/** Display state: paused, waiting, ok, importing, retrying or a problem code that needs action. */
+	public static function status(array $row): string
+	{
+		if (empty($row['imaphost'])) return 'local';
+		if (!(int)$row['syncenabled']) return 'paused';
+		if ((int)$row['syncblocked']) return (string)$row['syncstatus'];
+		if (in_array($row['syncstatus'], ['ok', 'importing'], true)) return $row['syncstatus'];
+		return $row['syncstatus'] === null ? 'waiting' : 'retrying';
+	}
+
+	/** May the current user change the settings of this mailbox? */
+	private function manages(array $row): bool
+	{
+		return $row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId && $this->canEditPersonal() : $this->admin;
+	}
+
+	private function managed(int $id): array
+	{
+		$row = $this->row($id);
+		if (!$this->manages($row)) throw new RuntimeException('MAIL_DENIED', 403);
+		return $row;
+	}
+
+	// Which stored sending account could be reused: the owner's own for personal, the tenant's for shared mailboxes.
+	private function reuseSource(array $row): ?string
+	{
+		if ($row['type'] === 'personal') return (int)$row['owneruserid'] === $this->userId ? 'user_smtp' : null;
+		return $this->admin ? 'client_smtp' : null;
+	}
+
+	/** Prefill for a new mailbox from data the system already has. */
+	public function defaults(string $type): array
+	{
+		if ($type === 'personal') {
+			if (!$this->canCreatePersonal()) throw new RuntimeException('MAIL_DENIED', 403);
+			$user = $this->db->fetchRow('SELECT name, email, smtphost, smtpuser FROM user WHERE id = ? AND clientid = ?', [$this->userId, $this->clientId]) ?: [];
+			$address = DEEC_Filter::isValidEmail((string)($user['smtpuser'] ?? '')) ? (string)$user['smtpuser'] : (string)($user['email'] ?? '');
+			$name = (string)($user['name'] ?? '');
+			$smtp = (string)($user['smtphost'] ?? '');
+		} elseif ($type === 'shared' && $this->admin) {
+			$config = $this->db->fetchRow('SELECT smtphost, smtpuser FROM config WHERE clientid = ? ORDER BY id LIMIT 1', [$this->clientId]) ?: [];
+			$address = DEEC_Filter::isValidEmail((string)($config['smtpuser'] ?? '')) ? (string)$config['smtpuser'] : '';
+			$name = '';
+			$smtp = (string)($config['smtphost'] ?? '');
+		} else throw new RuntimeException('MAIL_DENIED', 403);
+		return ['type' => $type, 'name' => $name, 'address' => strtolower($address), 'imaphost' => '', 'imapport' => 993, 'imapsecurity' => 'tls', 'imapuser' => strtolower($address),
+			'smtphost' => strtolower($smtp), 'reuse' => $this->smtpFor($type) !== null];
+	}
+
+	private function smtpFor(string $type): ?array
+	{
+		return Mail_Service_Account::smtp($this->db, ['type' => $type, 'owneruserid' => $this->userId, 'clientid' => $this->clientId], $type === 'personal' ? 'user_smtp' : 'client_smtp');
+	}
+
+	/**
+	 * Finds the IMAP server for an address: the sending server, RFC 6186 records, imap.<domain> and mail.<domain>.
+	 * Each candidate only gets a TLS handshake and CAPABILITY, never a login. @return array|null endpoint with reuse and oauth flags
+	 */
+	public function discover(string $type, string $address, float $deadline): ?array
+	{
+		$this->defaults($type);
+		$address = strtolower(trim($address));
+		if (!DEEC_Filter::isValidEmail($address)) return null;
+		$domain = substr($address, strrpos($address, '@') + 1);
+		$smtp = $this->smtpFor($type);
+		$candidates = [];
+		if ($smtp) {
+			if (str_starts_with($smtp['host'], 'smtp.')) $candidates[] = ['host' => 'imap.' . substr($smtp['host'], 5), 'port' => 993, 'security' => 'tls'];
+			$candidates[] = ['host' => $smtp['host'], 'port' => 993, 'security' => 'tls'];
+		}
+		$candidates = array_merge($candidates, DEEC_Mail_NetworkPolicy::services($domain), [['host' => 'imap.' . $domain, 'port' => 993, 'security' => 'tls'], ['host' => 'mail.' . $domain, 'port' => 993, 'security' => 'tls']]);
+		$seen = [];
+		foreach ($candidates as $candidate) {
+			$host = DEEC_Mail_NetworkPolicy::host($candidate['host']);
+			$key = $host . ':' . $candidate['port'] . ':' . $candidate['security'];
+			if (!$host || isset($seen[$key]) || microtime(true) > $deadline - 1) continue;
+			$seen[$key] = true;
+			try {
+				$imap = DEEC_Mail_Imap::open($host, (int)$candidate['port'], $candidate['security'], ['deadline' => min($deadline, microtime(true) + 8), 'connect' => 5]);
+				$capabilities = $imap->capabilities();
+				$imap->logout();
+			} catch (DEEC_Mail_ImapException $exception) { continue; }
+			$oauth = !in_array('AUTH=PLAIN', $capabilities, true) && in_array('LOGINDISABLED', $capabilities, true);
+			return ['imaphost' => $host, 'imapport' => (int)$candidate['port'], 'imapsecurity' => $candidate['security'], 'imapuser' => $address, 'oauth' => $oauth,
+				'reuse' => Mail_Service_Account::reusable($smtp, $host, (int)$candidate['port'], $candidate['security'], $address)];
+		}
+		return null;
+	}
+
+	/**
+	 * Creates or changes a mailbox. A connection test (login and EXAMINE) runs whenever the server or the
+	 * credentials change; nothing is stored when it fails. @return array{id: int, tested: bool}
+	 * @throws DomainException with a translation key for the form
+	 */
+	public function save(?int $id, string $type, array $input, string $remoteAddress): array
+	{
+		$existing = $id ? $this->managed($id) : null;
+		if (!$existing) $this->defaults($type);
+		$type = $existing['type'] ?? $type;
+		$values = [
+			'name' => trim((string)($input['name'] ?? '')),
+			'address' => strtolower(trim((string)($input['address'] ?? ''))),
+			'imaphost' => DEEC_Mail_NetworkPolicy::host((string)($input['imaphost'] ?? '')),
+			'imapport' => filter_var($input['imapport'] ?? 993, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]),
+			'imapsecurity' => in_array($input['imapsecurity'] ?? 'tls', ['tls', 'starttls'], true) ? (string)($input['imapsecurity'] ?? 'tls') : null,
+			'imapuser' => trim((string)($input['imapuser'] ?? '')),
+		];
+		if ($values['name'] === '') $values['name'] = $values['address'];
+		if (!DEEC_Filter::isValidEmail($values['address']) || strlen($values['address']) > 254) throw new DomainException('MAIL_SETUP_ADDRESS_INVALID');
+		if (mb_strlen($values['name']) > 255 || preg_match('/[\x00-\x1f\x7f]/', $values['name'])) throw new DomainException('MAIL_SETUP_NAME_INVALID');
+		if ($values['imapuser'] === '') $values['imapuser'] = $values['address'];
+		if (strlen($values['imapuser']) > 255 || preg_match('/[\x00-\x1f\x7f]/', $values['imapuser'])) throw new DomainException('MAIL_SETUP_USER_INVALID');
+		if (!$values['imaphost'] || !$values['imapport'] || !$values['imapsecurity']) throw new DomainException('MAIL_SETUP_SERVER_INVALID');
+		if (!in_array($values['imapport'], DEEC_Mail_NetworkPolicy::settings()['ports'], true)) throw new DomainException('MAIL_STATUS_POLICY');
+		$other = $this->db->fetchRow('SELECT id, type, owneruserid, deleted FROM mailbox WHERE clientid = ? AND address = ? AND id <> ?', [$this->clientId, $values['address'], (int)$id]);
+		if ($other) {
+			// A removed mailbox of the same kind and owner is restored together with its stored messages.
+			$restorable = !$existing && (int)$other['deleted'] === 1 && $other['type'] === $type && ($type === 'shared' || (int)$other['owneruserid'] === $this->userId);
+			if (!$restorable) throw new DomainException('MAIL_SETUP_ADDRESS_EXISTS');
+			$id = (int)$other['id'];
+			$existing = $this->db->fetchRow('SELECT ' . implode(', ', self::COLUMNS) . ' FROM mailbox WHERE clientid = ? AND id = ?', [$this->clientId, $id]);
+		}
+
+		// The credential source follows from the mailbox type; a submitted source name is never trusted.
+		$reuse = !empty($input['reuse']);
+		$password = (string)($input['password'] ?? '');
+		$draft = $values + ['id' => (int)$id, 'clientid' => $this->clientId, 'type' => $type, 'owneruserid' => $type === 'personal' ? ($existing['owneruserid'] ?? $this->userId) : null];
+		$endpointChanged = !$existing || array_intersect_key($existing, array_flip(['imaphost', 'imapport', 'imapsecurity', 'imapuser'])) != array_intersect_key($values, array_flip(['imaphost', 'imapport', 'imapsecurity', 'imapuser']));
+		if ($reuse) {
+			$source = $this->reuseSource($draft);
+			$smtp = $source ? Mail_Service_Account::smtp($this->db, $draft, $source) : null;
+			if (!$source || !Mail_Service_Account::reusable($smtp, $values['imaphost'], $values['imapport'], $values['imapsecurity'], $values['imapuser'])) throw new DomainException('MAIL_SETUP_PASSWORD_REQUIRED');
+			$secret = $smtp['password'];
+			$credentialChanged = $endpointChanged || ($existing['credentialsource'] ?? '') !== $source || !hash_equals((string)($existing['authfingerprint'] ?? ''), Mail_Service_Account::fingerprint($draft, $source, $smtp));
+		} else {
+			$source = 'imap';
+			if ($password === '') {
+				// The stored password is kept only for the endpoint it was entered for.
+				if (!$existing || $existing['credentialsource'] !== 'imap' || $endpointChanged) throw new DomainException('MAIL_SETUP_PASSWORD_REQUIRED');
+				try { $secret = Mail_Service_Account::password($this->db, $existing); } catch (DomainException $exception) { throw new DomainException('MAIL_SETUP_PASSWORD_REQUIRED'); }
+				$credentialChanged = false;
+			} else {
+				if (strlen($password) > 1024) throw new DomainException('MAIL_SETUP_PASSWORD_REQUIRED');
+				$secret = $password;
+				$credentialChanged = true;
+			}
+		}
+
+		$tested = $credentialChanged || $endpointChanged;
+		if ($tested) {
+			$limit = (new DEEC_Site_SubmissionLimiter())->consume($this->clientId, $this->userId, 'mail-connection-test', $remoteAddress, self::TEST_LIMIT, self::TEST_WINDOW);
+			if (!$limit['allowed']) throw new DomainException('MAIL_SETUP_RATE_LIMITED');
+			$failure = $this->test($values, $secret, microtime(true) + self::TEST_BUDGET);
+			if ($failure !== null) throw new DomainException('MAIL_STATUS_' . strtoupper($failure));
+		}
+
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->beginTransaction();
+		try {
+			$row = $values + ['modified' => $now, 'modifiedby' => $this->userId];
+			if (!$existing) {
+				$this->db->insert('mailbox', $row + ['clientid' => $this->clientId, 'type' => $type, 'owneruserid' => $draft['owneruserid'], 'created' => date('Y-m-d H:i:s'), 'createdby' => $this->userId]);
+				$id = (int)$this->db->lastInsertId();
+				if ($type === 'personal') $this->db->insert('mailboxuser', ['clientid' => $this->clientId, 'mailboxid' => $id, 'userid' => $this->userId, 'created' => date('Y-m-d H:i:s'), 'createdby' => $this->userId]);
+				$this->log($id, 'created');
+			} else {
+				$this->db->update('mailbox', $row + ['deleted' => 0], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				$this->log($id, (int)$existing['deleted'] === 1 ? 'restored' : 'updated');
+			}
+			$draft['id'] = $id;
+			if ($credentialChanged) {
+				$credential = $source === 'imap' ? DEEC_Mail_Credentials::encrypt($this->db, $this->clientId, $id, $secret) : ['credential' => null, 'credentialkey' => null];
+				$fingerprint = Mail_Service_Account::fingerprint($draft, $source, $source === 'imap' ? Mail_Service_Account::own($draft) : $smtp);
+				$this->db->update('mailbox', $credential + ['credentialsource' => $source, 'authfingerprint' => $fingerprint, 'authorizedby' => $this->userId, 'authorized' => $now],
+					['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				$this->log($id, $source === 'imap' ? 'credential_changed' : 'credential_authorized');
+			}
+			if ($tested) $this->db->update('mailbox', ['verified' => $now, 'syncenabled' => 1, 'syncblocked' => 0, 'syncstatus' => null, 'failures' => 0, 'nextattempt' => null, 'syncrequested' => $now],
+				['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->db->commit();
+		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+		unset($secret, $password);
+		return ['id' => $id, 'tested' => $tested];
+	}
+
+	/** Login, EXAMINE INBOX and LOGOUT within the budget; null on success, otherwise the failure category. */
+	private function test(array $endpoint, string $password, float $deadline): ?string
+	{
+		try {
+			$imap = DEEC_Mail_Imap::open($endpoint['imaphost'], (int)$endpoint['imapport'], $endpoint['imapsecurity'], ['deadline' => $deadline]);
+			$imap->login($endpoint['imapuser'], $password);
+			$imap->examine();
+			$imap->logout();
+			return null;
+		} catch (DEEC_Mail_ImapException $exception) { return $exception->category(); }
+	}
+
+	/** Re-authorizes the reuse of the sending password after the account or endpoint changed, if the rules still allow it. */
+	public function confirm(int $id): void
+	{
+		$row = $this->managed($id);
+		$source = (string)$row['credentialsource'];
+		$smtp = in_array($source, ['user_smtp', 'client_smtp'], true) && $this->reuseSource($row) === $source ? Mail_Service_Account::smtp($this->db, $row, $source) : null;
+		if (!Mail_Service_Account::reusable($smtp, (string)$row['imaphost'], (int)$row['imapport'], (string)$row['imapsecurity'], (string)$row['imapuser'])) throw new DomainException('MAIL_SETUP_PASSWORD_REQUIRED');
+		$this->db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row, $source, $smtp), 'authorizedby' => $this->userId, 'authorized' => gmdate('Y-m-d H:i:s'),
+			'syncblocked' => 0, 'syncstatus' => null, 'failures' => 0, 'nextattempt' => null, 'syncrequested' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+		$this->log($id, 'reauthorized');
+	}
+
+	/** request (any role), pause (managers and administrators), resume and retry (managers). */
+	public function act(int $id, string $action): void
+	{
+		$row = $this->find($id);
+		$manager = $this->manages($this->row($id));
+		$now = gmdate('Y-m-d H:i:s');
+		if (empty($row['imaphost'])) throw new RuntimeException('MAIL_DENIED', 403);
+		switch ($action) {
+			case 'request':
+				$this->db->update('mailbox', ['syncrequested' => $now], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				return;
+			case 'pause':
+				if (!$manager && $row['role'] !== 'admin') throw new RuntimeException('MAIL_DENIED', 403);
+				$this->db->update('mailbox', ['syncenabled' => 0], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				$this->log($id, 'paused');
+				return;
+			case 'resume':
+			case 'retry':
+				if (!$manager) throw new RuntimeException('MAIL_DENIED', 403);
+				if ($action === 'resume' && !$row['verified']) throw new RuntimeException('MAIL_DENIED', 403);
+				$this->db->update('mailbox', ['syncenabled' => 1, 'syncblocked' => 0, 'syncstatus' => null, 'failures' => 0, 'nextattempt' => null, 'syncrequested' => $now], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				$this->log($id, $action === 'resume' ? 'resumed' : 'retried');
+				return;
+		}
+		throw new RuntimeException('MAIL_NOT_FOUND', 404);
+	}
+
+	/** Hides the mailbox and stops retrieval; stored messages are kept. */
+	public function remove(int $id): void
+	{
+		$this->managed($id);
+		$this->db->update('mailbox', ['deleted' => 1, 'syncenabled' => 0, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+		$this->log($id, 'removed');
+	}
+
+	/** Members of a shared mailbox (administrators only). */
+	public function members(int $id): array
+	{
+		$row = $this->sharedAdmin($id);
+		return [
+			'members' => $this->db->fetchAll('SELECT u.id, u.name, u.email FROM mailboxuser mu JOIN user u ON u.id = mu.userid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name, u.id', [$this->clientId, (int)$row['id']]),
+			'candidates' => $this->db->fetchAll('SELECT u.id, u.name FROM user u WHERE u.clientid = ? AND u.activated = 1 AND u.deleted = 0 AND NOT EXISTS (SELECT 1 FROM mailboxuser mu WHERE mu.clientid = ? AND mu.mailboxid = ? AND mu.userid = u.id) ORDER BY u.name, u.id',
+				[$this->clientId, $this->clientId, (int)$row['id']]),
+		];
+	}
+
+	private function sharedAdmin(int $id): array
+	{
+		$row = $this->row($id);
+		if ($row['type'] !== 'shared' || !$this->admin) throw new RuntimeException($this->admin ? 'MAIL_DENIED' : 'MAIL_NOT_FOUND', $this->admin ? 403 : 404);
+		return $row;
+	}
+
+	/** Membership changes; giving oneself access needs an explicit confirmation and is logged separately. */
+	public function member(int $id, int $userId, bool $add, bool $confirmSelf): void
+	{
+		$this->sharedAdmin($id);
+		if ($add) {
+			// Only active users whose home tenant is this tenant; parent/child tenant sharing does not count.
+			if (!$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
+			if ($userId === $this->userId && !$confirmSelf) throw new DomainException('MAIL_MEMBER_SELF_CONFIRM');
+			$this->db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, created, createdby) VALUES (?, ?, ?, ?, ?)', [$this->clientId, $id, $userId, date('Y-m-d H:i:s'), $this->userId]);
+			$this->log($id, $userId === $this->userId ? 'member_self_added' : 'member_added', $userId);
+		} else {
+			$this->db->delete('mailboxuser', ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId]);
+			$this->log($id, 'member_removed', $userId);
+		}
+	}
+
+	/** Audit trail without secrets, for administrators and the owner of a personal mailbox. */
+	public function history(int $id): array
+	{
+		$row = $this->find($id);
+		if (!in_array($row['role'], ['owner', 'admin'], true)) return [];
+		return $this->db->fetchAll('SELECT l.action, l.created, l.userid, a.name AS actorname, m.name AS username FROM mailboxlog l LEFT JOIN user a ON a.id = l.actor LEFT JOIN user m ON m.id = l.userid'
+			. ' WHERE l.clientid = ? AND l.mailboxid = ? ORDER BY l.id DESC LIMIT 100', [$this->clientId, $id]);
+	}
+
+	private function log(int $mailboxId, string $action, ?int $userId = null): void
+	{
+		$this->db->insert('mailboxlog', ['clientid' => $this->clientId, 'mailboxid' => $mailboxId, 'action' => $action, 'userid' => $userId, 'actor' => $this->userId, 'created' => gmdate('Y-m-d H:i:s')]);
+	}
+}

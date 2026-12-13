@@ -42,6 +42,10 @@ $acl->setRequest($request)->setResponse($response);
 if (!Zend_Auth::getInstance()->hasIdentity()) { http_response_code(302); header('Location: /users/user/login'); exit; }
 $acl->routeShutdown($request);
 if ($request->getModuleName() !== 'mail') { http_response_code($response->getHttpResponseCode()); echo 'ACL denied'; exit; }
+// The real CSRF plugin: read-only GET routes only, POST with the session token.
+$csrf = (new Application_Plugin_Csrf())->setRequest($request)->setResponse($response);
+$csrf->preDispatch($request);
+if ($request->getModuleName() !== 'mail') { http_response_code($response->getHttpResponseCode()); echo 'CSRF rejected'; exit; }
 $view = new Zend_View(['scriptPath' => $root . '/application/views/scripts']);
 $view->addScriptPath($root . '/application/modules/mail/views/scripts');
 $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
@@ -51,15 +55,18 @@ $renderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')
 $renderer->setView($view);
 Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
 try {
-	$controller = new Mail_IndexController($request, $response);
-	$controller->{$action . 'Action'}();
-	if (!$renderer->getNoRender()) {
+	if (!in_array($controller, ['index', 'mailbox'], true)) throw new RuntimeException('Unknown fixture controller');
+	$class = 'Mail_' . ucfirst($controller) . 'Controller';
+	$instance = new $class($request, $response);
+	$instance->{$action . 'Action'}();
+	if (!$renderer->getNoRender() && !$response->isRedirect()) {
 		$script = $renderer->getScriptAction() ?: $action;
 		$layout = Zend_Layout::getMvcInstance();
-		$layout->content = $view->render('index/' . $script . '.phtml');
+		$layout->content = $view->render($controller . '/' . $script . '.phtml');
 		$view->addScriptPath($root . '/application/layouts/scripts');
 		$response->setBody($view->render('layout.phtml'));
 	}
 } catch (Throwable $e) { error_log((string)$e); $response->setHttpResponseCode(500)->setBody('Fixture request failed'); }
+$csrf->dispatchLoopShutdown();
 (new Application_Plugin_SecurityHeaders())->setRequest($request)->setResponse($response)->dispatchLoopShutdown();
 $response->sendResponse();

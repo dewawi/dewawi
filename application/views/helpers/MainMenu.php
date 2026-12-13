@@ -9,7 +9,7 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 		$menu = $this->getMenuConfig();
 		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
 		$menu = array_filter($menu, static fn($item) => ($item['module'] ?? '') !== 'calendar' || $permission->hasPermission('calendar', 'index', 'view'));
-		$menu = array_filter($menu, static fn($item) => ($item['module'] ?? '') !== 'mail' || DEEC_Mail_Access::hasMailbox());
+		$menu = array_filter($menu, static fn($item) => ($item['module'] ?? '') !== 'mail' || DEEC_Mail_Access::visible($permission));
 
 		foreach ($menu as &$item) {
 			if (isset($item['children'])) $item['children'] = array_filter($item['children'], static fn($child) => ($child['module'] ?? '') !== 'shops' || ($child['controller'] ?? '') !== 'order' || $permission->hasPermission('sales', 'salesorder', 'view'));

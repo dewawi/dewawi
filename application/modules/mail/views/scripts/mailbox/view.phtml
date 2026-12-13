@@ -1,0 +1,107 @@
+<?php
+$e = fn($value) => $this->escape((string)$value);
+$box = $this->mailbox;
+$this->headTitle($box['name']);
+$url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'mailbox'] + $params, 'default', true);
+$formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
+$time = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : '–';
+$post = function (string $action, string $label, string $class = 'dw-btn', array $fields = []) use ($e, $url, $box): string {
+	$hidden = '';
+	foreach ($fields as $name => $value) $hidden .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+	return '<form class="dw-mail-inline" method="post" action="' . $e($url(['action' => $action, 'id' => (int)$box['id']])) . '">' . $hidden . '<button type="submit" class="' . $e($class) . '">' . $e($this->translate($label)) . '</button></form>';
+};
+$imap = !empty($box['imaphost']);
+$technical = in_array($box['role'], ['owner', 'admin'], true);
+$blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
+?>
+<div class="dw-mail-header">
+	<div>
+		<h2 class="dw-mail-title"><?php echo $e($box['name']); ?></h2>
+		<span class="dw-mail-muted"><?php echo $e($box['address']); ?> · <?php echo $e($this->translate($box['type'] === 'personal' ? 'MAIL_TYPE_PERSONAL' : 'MAIL_TYPE_SHARED')); ?><?php if ($box['type'] === 'personal' && $box['role'] !== 'owner'): ?> · <?php echo $e($box['ownername']); ?><?php endif; ?></span>
+	</div>
+	<div class="dw-mail-actions">
+		<?php if ($box['member']): ?><a class="dw-btn" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index', 'mailbox' => (int)$box['id']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_OPEN_INBOX')); ?></a><?php endif; ?>
+		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_MAILBOXES')); ?></a>
+	</div>
+</div>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['password', 'confirm', 'member', 'self'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($imap) echo $this->partial('mailbox/_worker.phtml', ['worker' => $this->worker]); ?>
+
+<section class="dw-mail-section">
+	<p class="dw-mail-state"><?php echo $this->partial('mailbox/_status.phtml', ['box' => $box, 'zone' => $this->zone]); ?></p>
+	<?php if ($blocked && $box['manage']): ?><p class="dw-field__description"><?php echo $e($this->translate($box['syncstatus'] === 'authorization_required' ? 'MAIL_HELP_CONFIRM' : 'MAIL_HELP_BLOCKED')); ?></p><?php endif; ?>
+	<div class="dw-mail-actions">
+		<?php if ($imap && (int)$box['syncenabled'] && !(int)$box['syncblocked']) echo $post('sync', 'MAIL_SYNC_NOW', 'dw-btn dw-btn--primary'); ?>
+		<?php if ($blocked && $box['manage'] && $box['syncstatus'] === 'authorization_required' && $box['reuse'] && $box['credentialsource'] !== 'imap') echo $post('confirm', 'MAIL_CONFIRM_CREDENTIALS', 'dw-btn dw-btn--primary'); ?>
+		<?php if ($blocked && $box['manage'] && !in_array($box['syncstatus'], ['authorization_required', 'credential_missing'], true)) echo $post('retry', 'MAIL_RETRY', 'dw-btn dw-btn--primary'); ?>
+		<?php if ($box['manage']): ?><a class="dw-btn<?php echo $blocked && in_array($box['syncstatus'], ['credential_missing', 'authorization_required', 'auth'], true) ? ' dw-btn--primary' : ''; ?>" href="<?php echo $e($url(['action' => 'edit', 'id' => (int)$box['id']])); ?>"><?php echo $e($this->translate($imap ? 'MAIL_EDIT' : 'MAIL_CONNECT')); ?></a><?php endif; ?>
+		<?php if ($imap && (int)$box['syncenabled'] && ($box['manage'] || $box['role'] === 'admin')) echo $post('pause', 'MAIL_PAUSE'); ?>
+		<?php if ($imap && !(int)$box['syncenabled'] && $box['manage'] && $box['verified']) echo $post('resume', 'MAIL_RESUME', 'dw-btn dw-btn--primary'); ?>
+	</div>
+</section>
+
+<?php if ($this->members !== null): ?>
+<section class="dw-mail-section">
+	<h3><?php echo $e($this->translate('MAIL_MEMBERS')); ?></h3>
+	<?php if (!$this->members['members']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_MEMBERS_NONE')); ?></p><?php endif; ?>
+	<ul class="dw-mail-members">
+		<?php foreach ($this->members['members'] as $member): ?>
+		<li><span><?php echo $e($member['name']); ?><?php if ((int)$member['id'] === $this->self): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MEMBER_YOU')); ?></span><?php endif; ?></span>
+			<?php echo $post('member', 'MAIL_MEMBER_REMOVE', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'remove', 'user' => (int)$member['id']]); ?></li>
+		<?php endforeach; ?>
+	</ul>
+	<?php if ($this->members['candidates']): ?>
+	<form class="dw-mail-member-add" method="post" action="<?php echo $e($url(['action' => 'member', 'id' => (int)$box['id']])); ?>">
+		<input type="hidden" name="op" value="add">
+		<label class="dw-label" for="mail-member"><?php echo $e($this->translate('MAIL_MEMBER_ADD')); ?></label>
+		<select class="dw-select" id="mail-member" name="user" data-mail-self="<?php echo (int)$this->self; ?>">
+			<?php foreach ($this->members['candidates'] as $candidate): ?><option value="<?php echo (int)$candidate['id']; ?>"><?php echo $e($candidate['name']); ?></option><?php endforeach; ?>
+		</select>
+		<label class="dw-mail-check" data-mail-self-confirm><input type="checkbox" name="confirmself" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_SELF_CONFIRM')); ?></label>
+		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_MEMBER_ADD_BUTTON')); ?></button>
+	</form>
+	<?php endif; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($technical && $imap): ?>
+<details class="dw-mail-details">
+	<summary><?php echo $e($this->translate('MAIL_TECHNICAL')); ?></summary>
+	<dl class="dw-mail-meta">
+		<dt><?php echo $e($this->translate('MAIL_SERVER')); ?></dt><dd><?php echo $e($box['imaphost'] . ':' . $box['imapport'] . ' (' . strtoupper((string)$box['imapsecurity']) . ')'); ?></dd>
+		<dt><?php echo $e($this->translate('MAIL_USERNAME')); ?></dt><dd><?php echo $e($box['imapuser']); ?></dd>
+		<dt><?php echo $e($this->translate('MAIL_CREDENTIAL')); ?></dt><dd><?php echo $e($this->translate('MAIL_CREDENTIAL_' . strtoupper((string)$box['credentialsource']))); ?></dd>
+		<dt><?php echo $e($this->translate('MAIL_VERIFIED')); ?></dt><dd><?php echo $e($time($box['verified'])); ?></dd>
+		<dt><?php echo $e($this->translate('MAIL_LAST_ATTEMPT')); ?></dt><dd><?php echo $e($time($box['lastattempt'])); ?><?php if ((int)$box['failures']): ?> · <?php echo $e(sprintf($this->translate('MAIL_FAILURES'), (int)$box['failures'])); ?><?php endif; ?></dd>
+		<dt><?php echo $e($this->translate('MAIL_NEXT_ATTEMPT')); ?></dt><dd><?php echo $e((int)$box['syncenabled'] && !(int)$box['syncblocked'] ? $time($box['nextattempt']) : '–'); ?></dd>
+		<?php if ($box['servercount'] !== null): ?>
+		<dt><?php echo $e($this->translate('MAIL_SERVER_COUNT')); ?></dt><dd><?php echo (int)$box['servercount']; ?><?php if ((int)$box['pendingcount']): ?> · <?php echo $e(sprintf($this->translate('MAIL_PENDING'), (int)$box['pendingcount'])); ?><?php endif; ?></dd>
+		<?php if ((int)$box['skippedcount'] || (int)$box['ambiguouscount']): ?>
+		<dt><?php echo $e($this->translate('MAIL_NOT_IMPORTED')); ?></dt><dd><?php echo $e(sprintf($this->translate('MAIL_SKIPPED'), (int)$box['skippedcount'], (int)$box['ambiguouscount'])); ?></dd>
+		<?php endif; ?>
+		<?php endif; ?>
+	</dl>
+</details>
+<?php endif; ?>
+
+<?php if ($this->history): ?>
+<details class="dw-mail-details">
+	<summary><?php echo $e($this->translate('MAIL_HISTORY')); ?></summary>
+	<ul class="dw-mail-history">
+		<?php foreach ($this->history as $entry): ?>
+		<li><time><?php echo $e($time($entry['created'])); ?></time> <?php echo $e($this->translate('MAIL_LOG_' . strtoupper($entry['action']))); ?><?php if ($entry['username'] !== null): ?>: <?php echo $e($entry['username']); ?><?php endif; ?> <span class="dw-mail-muted dw-mail-inline-text">(<?php echo $e($entry['actorname'] ?? '–'); ?>)</span></li>
+		<?php endforeach; ?>
+	</ul>
+</details>
+<?php endif; ?>
+
+<?php if ($box['manage']): ?>
+<details class="dw-mail-details">
+	<summary><?php echo $e($this->translate('MAIL_REMOVE')); ?></summary>
+	<form method="post" action="<?php echo $e($url(['action' => 'remove', 'id' => (int)$box['id']])); ?>">
+		<p class="dw-field__description"><?php echo $e($this->translate('MAIL_REMOVE_HELP')); ?></p>
+		<label class="dw-mail-check"><input type="checkbox" name="confirm" value="1" required> <?php echo $e($this->translate('MAIL_REMOVE_CONFIRM')); ?></label>
+		<button type="submit" class="dw-btn dw-btn--danger"><?php echo $e($this->translate('MAIL_REMOVE')); ?></button>
+	</form>
+</details>
+<?php endif; ?>

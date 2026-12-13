@@ -1,0 +1,39 @@
+<?php
+$e = fn($value) => $this->escape((string)$value);
+$this->headTitle($this->translate('MAIL_MAILBOXES'));
+$url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'mailbox'] + $params, 'default', true);
+$imap = (bool)array_filter($this->rows, static fn($row) => !empty($row['imaphost']));
+?>
+<div class="dw-mail-header">
+	<div class="dw-mail-actions">
+		<?php if ($this->createPersonal): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($url(['action' => 'edit', 'type' => 'personal'])); ?>"><?php echo $e($this->translate('MAIL_SETUP_PERSONAL')); ?></a><?php endif; ?>
+		<?php if ($this->admin): ?><a class="dw-btn" href="<?php echo $e($url(['action' => 'edit', 'type' => 'shared'])); ?>"><?php echo $e($this->translate('MAIL_SETUP_SHARED')); ?></a><?php endif; ?>
+		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_INBOX')); ?></a>
+	</div>
+</div>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--success" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($imap) echo $this->partial('mailbox/_worker.phtml', ['worker' => $this->worker]); ?>
+<?php if (!$this->rows): ?>
+	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate($this->createPersonal || $this->admin ? 'MAIL_NO_MAILBOX_SETUP' : 'MAIL_NO_MAILBOX')); ?></p>
+<?php else: ?>
+	<div class="dw-table-wrap">
+		<table class="dw-table dw-mail-list dw-mail-boxes">
+			<thead><tr>
+				<th scope="col"><?php echo $e($this->translate('MAIL_MAILBOX')); ?></th>
+				<th scope="col"><?php echo $e($this->translate('MAIL_TYPE')); ?></th>
+				<th scope="col"><?php echo $e($this->translate('MAIL_STATUS')); ?></th>
+			</tr></thead>
+			<tbody>
+			<?php foreach ($this->rows as $row): ?>
+				<tr>
+					<td data-label="<?php echo $e($this->translate('MAIL_MAILBOX')); ?>"><a href="<?php echo $e($url(['action' => 'view', 'id' => (int)$row['id']])); ?>"><?php echo $e($row['name']); ?></a>
+						<span class="dw-mail-muted"><?php echo $e($row['address']); ?></span></td>
+					<td data-label="<?php echo $e($this->translate('MAIL_TYPE')); ?>"><?php echo $e($this->translate($row['type'] === 'personal' ? 'MAIL_TYPE_PERSONAL' : 'MAIL_TYPE_SHARED')); ?>
+						<?php if ($row['type'] === 'personal' && $row['role'] === 'admin'): ?><span class="dw-mail-muted"><?php echo $e($row['ownername']); ?></span><?php endif; ?></td>
+					<td data-label="<?php echo $e($this->translate('MAIL_STATUS')); ?>"><?php echo $this->partial('mailbox/_status.phtml', ['box' => $row, 'zone' => $this->zone]); ?></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+	</div>
+<?php endif; ?>

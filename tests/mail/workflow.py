@@ -93,7 +93,8 @@ status, data, headers = request(f"/mail/index/attachment/id/{fixture['evil']}?ac
 check(status == 409 and b'<script>' not in data and 'Content-Disposition' not in headers and 'nicht nachweisbar unver'.encode() in data, 'Unverifiable (and HTML) attachment is neither delivered nor rendered')
 status, data, headers = request(f"/mail/index/attachment/id/{fixture['pdf']}?actor=1&tenant=1", method='HEAD')
 check(status == 200 and data == b'' and headers['Content-Length'] == '35', 'HEAD download')
-check(request(f"/mail/index/attachment/id/{fixture['pdf']}?actor=1&tenant=1", method='POST', data=b'x=1')[0] == 405, 'POST download rejected')
+# The fixture now runs the real CSRF plugin, which rejects a POST without session token before the controller (405 there).
+check(request(f"/mail/index/attachment/id/{fixture['pdf']}?actor=1&tenant=1", method='POST', data=b'x=1')[0] == 403, 'POST download rejected')
 
 # Unauthorized users, foreign tenants and generic routes.
 for actor, tenant, label in [(2, 1, 'non-member'), (4, 1, 'tenant administrator'), (3, 2, 'child tenant member'), (1, 2, 'member in child tenant context'), (5, 3, 'other tenant')]:

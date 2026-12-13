@@ -1,0 +1,16 @@
+<?php
+// One status line: state, last successful retrieval and progress of the initial import.
+$box = $this->box;
+$state = $box['status'];
+$tone = in_array($state, ['ok', 'local'], true) ? 'success' : (in_array($state, ['importing', 'waiting', 'paused'], true) ? 'info' : (in_array($state, ['retrying'], true) ? 'warning' : 'danger'));
+$formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
+$time = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : null;
+$message = $state === 'retrying' ? sprintf($this->translate('MAIL_STATUS_RETRYING'), $this->translate('MAIL_STATUS_' . strtoupper((string)$box['syncstatus']))) : $this->translate('MAIL_STATUS_' . strtoupper($state));
+?>
+<span class="dw-mail-status dw-mail-status--<?php echo $this->escape($tone); ?>"><?php echo $this->escape($message); ?></span>
+<?php if ($state === 'importing' && $box['servercount'] !== null): ?>
+<span class="dw-mail-muted"><?php echo $this->escape(sprintf($this->translate('MAIL_PROGRESS'), max(0, (int)$box['servercount'] - (int)$box['pendingcount']), (int)$box['servercount'])); ?></span>
+<?php endif; ?>
+<?php if ($box['imaphost'] && $time($box['lastsuccess'])): ?>
+<span class="dw-mail-muted"><?php echo $this->escape(sprintf($this->translate('MAIL_LAST_SUCCESS'), $time($box['lastsuccess']))); ?></span>
+<?php endif; ?>

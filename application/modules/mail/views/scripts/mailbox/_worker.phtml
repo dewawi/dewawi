@@ -1,0 +1,14 @@
+<?php
+// Automatic retrieval is not running: plain guidance for users, a hint for tenant administrators, the command for the system operator.
+$worker = $this->worker;
+if ($worker['state'] === 'active') return;
+?>
+<div class="dw-alert dw-alert--warning" role="status"><div class="dw-mail-alert">
+	<p><?php echo $this->escape($this->translate('MAIL_WORKER_INACTIVE')); ?></p>
+	<?php if ($worker['command'] !== null): ?>
+	<p><?php echo $this->escape($this->translate('MAIL_WORKER_OPERATOR')); ?></p>
+	<code class="dw-mail-command"><?php echo $this->escape($worker['command']); ?></code>
+	<?php elseif ($worker['admin']): ?>
+	<p><?php echo $this->escape($this->translate('MAIL_WORKER_ADMIN')); ?></p>
+	<?php endif; ?>
+</div></div>

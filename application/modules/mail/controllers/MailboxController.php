@@ -1,0 +1,201 @@
+<?php
+
+// Mailbox setup and status. Every change is a POST with the session CSRF token (Application_Plugin_Csrf).
+class Mail_MailboxController extends Zend_Controller_Action
+{
+	private ?Mail_Service_Mailbox $mailboxes = null;
+
+	public function init()
+	{
+		$this->view->assign(['module' => 'mail', 'controller' => 'mailbox', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_MAILBOXES')]);
+		$this->view->headLink()->appendStylesheet($this->view->baseUrl('/css/mail.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/mail.css'), 0, 12));
+		$this->view->headScript()->appendFile($this->view->baseUrl('/js/mail.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/mail.js'), 0, 12));
+		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+		try { $this->mailboxes = new Mail_Service_Mailbox(); } catch (RuntimeException $exception) { $this->mailboxes = null; }
+	}
+
+	// State changes are never accepted through GET, independent of the global CSRF route lists.
+	private function post(): void
+	{
+		if (!$this->getRequest()->isPost()) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+	}
+
+	private function service(): Mail_Service_Mailbox
+	{
+		if (!$this->mailboxes || !$this->mailboxes->available()) throw new RuntimeException('MAIL_DENIED', 403);
+		return $this->mailboxes;
+	}
+
+	private function id(string $name = 'id'): int
+	{
+		$id = filter_var($this->_getParam($name), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+		if ($id === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return $id;
+	}
+
+	private function back(?int $id, string $notice): void
+	{
+		$params = ['module' => 'mail', 'controller' => 'mailbox', 'action' => $id ? 'view' : 'index'] + ($id ? ['id' => $id] : []) + ['notice' => $notice];
+		$this->_helper->redirector->gotoUrl($this->view->url($params, 'default', true), ['prependBase' => false]);
+	}
+
+	public function indexAction()
+	{
+		try {
+			$service = $this->service();
+			$this->view->assign(['rows' => $service->overview(), 'createPersonal' => $service->canCreatePersonal(), 'admin' => $service->admin(), 'worker' => $this->worker(),
+				'notice' => $this->notice(), 'zone' => $this->zone()]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	public function viewAction()
+	{
+		try {
+			$service = $this->service();
+			$id = $this->id();
+			$mailbox = $service->find($id);
+			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $mailbox['type'] === 'shared' && $service->admin() ? $service->members($id) : null,
+				'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone()]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	public function editAction()
+	{
+		try {
+			$service = $this->service();
+			$id = $this->_getParam('id') !== null ? $this->id() : null;
+			if ($id) {
+				$mailbox = $service->find($id);
+				if (!in_array($mailbox['role'], ['owner', 'admin'], true) || ($mailbox['type'] === 'personal' && $mailbox['role'] !== 'owner')) throw new RuntimeException('MAIL_DENIED', 403);
+				$form = $mailbox + ['reuse' => $mailbox['reuse'] && in_array($mailbox['credentialsource'], ['user_smtp', 'client_smtp'], true), 'reusable' => $mailbox['reuse']];
+			} else {
+				$form = $service->defaults($this->_getParam('type') === 'shared' ? 'shared' : 'personal');
+				$form['reusable'] = $form['reuse'];
+			}
+			$this->view->assign(['form' => $form, 'id' => $id, 'error' => null]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	public function saveAction()
+	{
+		$request = $this->getRequest();
+		try { $this->post(); } catch (RuntimeException $exception) { return $this->failure($exception); }
+		$id = $request->getPost('id') ? $this->id() : null;
+		$input = array_intersect_key($request->getPost(), array_flip(['name', 'address', 'imaphost', 'imapport', 'imapsecurity', 'imapuser', 'reuse', 'password']));
+		try {
+			$service = $this->service();
+			$type = $request->getPost('type') === 'shared' ? 'shared' : 'personal';
+			if (trim((string)($input['imaphost'] ?? '')) === '') {
+				// Without JavaScript the server is found while saving.
+				$found = $service->discover($type, (string)($input['address'] ?? ''), microtime(true) + Mail_Service_Mailbox::TEST_BUDGET);
+				if (!$found) throw new DomainException('MAIL_SETUP_NOT_FOUND');
+				$input = array_merge($input, array_intersect_key($found, array_flip(['imaphost', 'imapport', 'imapsecurity'])), trim((string)($input['imapuser'] ?? '')) === '' ? ['imapuser' => $found['imapuser']] : []);
+			}
+			$result = $service->save($id, $type, $input, (string)$request->getServer('REMOTE_ADDR'));
+			$this->back($result['id'], $result['tested'] ? 'connected' : 'saved');
+		} catch (DomainException $exception) {
+			// The form is shown again with the inputs; the password is never sent back.
+			unset($input['password']);
+			$this->getResponse()->setHttpResponseCode(422);
+			$mailbox = $id ? $this->mailboxes->find($id) : $this->mailboxes->defaults($request->getPost('type') === 'shared' ? 'shared' : 'personal');
+			$form = array_merge($mailbox, $input, ['reuse' => !empty($input['reuse']), 'reusable' => (bool)($mailbox['reuse'] ?? false)]);
+			$this->view->assign(['form' => $form, 'id' => $id, 'error' => $exception->getMessage()]);
+			$this->_helper->viewRenderer->setRender('edit');
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// JSON: endpoint suggestion for the form (TLS handshake and CAPABILITY only, no login).
+	public function discoverAction()
+	{
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		try {
+			$this->post();
+			$found = $this->service()->discover($this->getRequest()->getPost('type') === 'shared' ? 'shared' : 'personal', (string)$this->getRequest()->getPost('address'), microtime(true) + Mail_Service_Mailbox::TEST_BUDGET);
+			$body = $found ?? ['found' => false];
+		} catch (Exception $exception) {
+			$this->getResponse()->setHttpResponseCode(in_array($exception->getCode(), [403, 404], true) ? $exception->getCode() : 500);
+			$body = ['found' => false];
+		}
+		$this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode($body + ['found' => true], JSON_THROW_ON_ERROR));
+	}
+
+	public function syncAction() { $this->simple('request', 'requested'); }
+	public function pauseAction() { $this->simple('pause', 'paused'); }
+	public function resumeAction() { $this->simple('resume', 'resumed'); }
+	public function retryAction() { $this->simple('retry', 'requested'); }
+
+	private function simple(string $action, string $notice): void
+	{
+		try {
+			$this->post();
+			$id = $this->id();
+			$this->service()->act($id, $action);
+			$this->back($id, $notice);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	public function confirmAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id();
+			$this->service()->confirm($id);
+			$this->back($id, 'confirmed');
+		} catch (DomainException $exception) { $this->back($id, 'password'); }
+		catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	public function removeAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id();
+			if ($this->getRequest()->getPost('confirm') !== '1') { $this->back($id, 'confirm'); return; }
+			$this->service()->remove($id);
+			$this->back(null, 'removed');
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	public function memberAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id();
+			$this->service()->member($id, $this->id('user'), $this->getRequest()->getPost('op') !== 'remove', $this->getRequest()->getPost('confirmself') === '1');
+			$this->back($id, 'members');
+		} catch (DomainException $exception) { $this->back($id, $exception->getMessage() === 'MAIL_MEMBER_SELF_CONFIRM' ? 'self' : 'member'); }
+		catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// Worker state for the banner; only the system operator receives the server-side command.
+	private function worker(): array
+	{
+		$worker = new Mail_Model_Worker(Mail_Model_Database::adapter());
+		$state = $worker->state();
+		$operator = DEEC_SystemOperator::allowed();
+		return ['state' => $state, 'admin' => $this->mailboxes && $this->mailboxes->admin(), 'command' => $state !== 'active' && $operator ? Mail_Model_Worker::command() : null];
+	}
+
+	private function notice(): ?string
+	{
+		$notice = (string)$this->_getParam('notice', '');
+		return in_array($notice, ['connected', 'saved', 'requested', 'paused', 'resumed', 'confirmed', 'password', 'removed', 'confirm', 'members', 'member', 'self'], true) ? $notice : null;
+	}
+
+	private function zone(): DateTimeZone
+	{
+		$config = Zend_Registry::isRegistered('Config') ? Zend_Registry::get('Config') : [];
+		try { return new DateTimeZone((string)($config['timezone'] ?? 'UTC')); } catch (Exception $exception) { return new DateTimeZone('UTC'); }
+	}
+
+	private function failure(Exception $exception): void
+	{
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		if ($code === 500) error_log('Mailbox management failed: ' . get_class($exception));
+		$this->getResponse()->setHttpResponseCode($code);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', 'POST', true);
+		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
+		$this->_helper->viewRenderer->setRender('error');
+	}
+}

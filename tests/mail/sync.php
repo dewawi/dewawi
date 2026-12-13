@@ -34,7 +34,11 @@ $readOnly = static function () use ($protocol): bool {
 // --- Initial import: newest first, bounded, resumable ---
 imapControl(['op' => 'reset']);
 $shared = $mailbox(['name' => 'Shared IMAP', 'imapuser' => $accounts['shared']['user'], 'credentialsource' => 'imap']);
-$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 1, $shared, $accounts['shared']['password']), ['id = ?' => $shared]);
+$own = static function (int $id, string $password) use ($db, $row): void {
+	$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 1, $id, $password), ['id = ?' => $id]);
+	$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row($id), 'imap', Mail_Service_Account::own($row($id)))], ['id = ?' => $id]);
+};
+$own($shared, $accounts['shared']['password']);
 for ($i = 1; $i <= 5; $i++) $add('shared', imapMessage("Sync $i", "Body $i searchable" . str_repeat(' text', $i)), 60 + $i, $i === 2 ? ['\\Seen'] : []);
 imapControl(['op' => 'uidvalidity', 'mailbox' => 'shared', 'value' => 41]);
 $flags = $protocol()['flags']['shared'];
@@ -130,6 +134,7 @@ check($result['status'] === 'auth' && $state['syncblocked'] === '1' && $state['s
 check(!in_array($shared, array_column((new Mail_Service_Sync($db))->due(), 'id'), true) && $sync($shared)['status'] === 'inactive', 'Blocked mailbox is not retried');
 imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => []]);
 $db->update('mailbox', ['syncblocked' => 0, 'imapport' => $ports['closed']], ['id = ?' => $shared]);
+$own($shared, $accounts['shared']['password']);
 $result = $sync($shared);
 $state = $row($shared);
 check($result['status'] === 'unreachable' && $state['syncblocked'] === '0' && (int)$state['failures'] === 2 && abs(strtotime($state['nextattempt'] . ' UTC') - time() - 600) < 30, 'Transient failure backs off: ' . json_encode($state['nextattempt']));
@@ -137,6 +142,7 @@ $db->update('mailbox', ['failures' => 9], ['id = ?' => $shared]);
 $sync($shared);
 check(abs(strtotime($row($shared)['nextattempt'] . ' UTC') - time() - 21600) < 30, 'Backoff is capped at six hours');
 $db->update('mailbox', ['imapport' => $ports['main'], 'failures' => 0], ['id = ?' => $shared]);
+$own($shared, $accounts['shared']['password']);
 check($sync($shared)['status'] === 'ok' && (int)$row($shared)['failures'] === 0, 'Recovers after the server is reachable again');
 
 // --- Stored key missing: no new key, credentials must be entered again ---
@@ -145,6 +151,13 @@ rename($keyFile, $keyFile . '.away');
 check($sync($shared)['status'] === 'credential_missing' && $row($shared)['syncblocked'] === '1' && !is_file($keyFile), 'Missing key blocks without creating a new one');
 rename($keyFile . '.away', $keyFile);
 $db->update('mailbox', ['syncblocked' => 0], ['id = ?' => $shared]);
+
+// A stored mailbox password is never sent to a changed endpoint.
+$db->update('mailbox', ['imaphost' => 'attacker.test', 'imapport' => $ports['attacker']], ['id = ?' => $shared]);
+imapControl(['op' => 'reset']);
+check($sync($shared)['status'] === 'credential_missing' && $protocol()['log'] === [], 'Changed endpoint of a stored mailbox password needs the password again');
+$db->update('mailbox', ['imaphost' => 'mail.test', 'imapport' => $ports['main'], 'syncblocked' => 0], ['id = ?' => $shared]);
+check($sync($shared)['status'] === 'ok', 'Original endpoint works again');
 
 // --- Concurrency: one run per mailbox ---
 $other = Zend_Db::factory('Pdo_Mysql', $db->getConfig());
@@ -226,7 +239,7 @@ $status = $cli('status');
 check($status['code'] === 0 && $status['json']['worker'] === 'missing', 'Worker status without heartbeat: ' . $status['output'] . $status['error']);
 $db->update('mailbox', ['syncenabled' => 0], ['id <> ?' => 0]);
 $cliBox = $mailbox(['name' => 'Worker', 'imaphost' => '127.0.0.1', 'imapuser' => $accounts['client']['user'], 'credentialsource' => 'imap']);
-$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 1, $cliBox, $accounts['client']['password']), ['id = ?' => $cliBox]);
+$own($cliBox, $accounts['client']['password']);
 imapControl(['op' => 'reset']);
 $run = $cli('run');
 check($run['code'] === 0 && $run['json']['mailboxes'][0]['mailbox'] === $cliBox && $run['json']['mailboxes'][0]['status'] === 'ok' && $run['json']['mailboxes'][0]['imported'] === 3, 'Worker run: ' . $run['output'] . $run['error']);

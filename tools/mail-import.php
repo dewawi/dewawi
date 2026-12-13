@@ -57,6 +57,7 @@ try {
 			if (!DEEC_Filter::isValidEmail($address) || strlen($address) > 254 || $name === '' || mb_strlen($name) > 255 || preg_match('/[\x00-\x1f\x7f]/', $name)) throw new InvalidArgumentException('Invalid mailbox name or address');
 			$db->insert('mailbox', ['clientid' => $clientId, 'name' => $name, 'address' => $address, 'created' => $now, 'createdby' => $actor]);
 			$result = ['mailbox' => (int)$db->lastInsertId()];
+			$db->insert('mailboxlog', ['clientid' => $clientId, 'mailboxid' => $result['mailbox'], 'action' => 'created', 'userid' => null, 'actor' => $actor, 'created' => gmdate('Y-m-d H:i:s')]);
 			break;
 		case 'grant':
 		case 'revoke':
@@ -66,10 +67,12 @@ try {
 			if ($command === 'grant') {
 				// Membership requires an active account that may select this tenant itself, not a parent/child sharing path.
 				if (!$db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$member, $clientId])) throw new DomainException('Member must be an active user of this tenant');
-				$db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, created, createdby) VALUES (?, ?, ?, ?, ?)', [$clientId, $mailbox, $member, $now, $actor]);
+				$changed = $db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, created, createdby) VALUES (?, ?, ?, ?, ?)', [$clientId, $mailbox, $member, $now, $actor])->rowCount();
 			} else {
-				$db->delete('mailboxuser', ['clientid = ?' => $clientId, 'mailboxid = ?' => $mailbox, 'userid = ?' => $member]);
+				$changed = $db->delete('mailboxuser', ['clientid = ?' => $clientId, 'mailboxid = ?' => $mailbox, 'userid = ?' => $member]);
 			}
+			// Membership changes appear in the mailbox history like those made in the interface.
+			if ($changed) $db->insert('mailboxlog', ['clientid' => $clientId, 'mailboxid' => $mailbox, 'action' => $command === 'revoke' ? 'member_removed' : ($member === $actor ? 'member_self_added' : 'member_added'), 'userid' => $member, 'actor' => $actor, 'created' => gmdate('Y-m-d H:i:s')]);
 			$result = ['mailbox' => $mailbox, 'member' => $member, 'access' => $command === 'grant'];
 			break;
 		case 'list':

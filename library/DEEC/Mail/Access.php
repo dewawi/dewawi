@@ -12,6 +12,22 @@ final class DEEC_Mail_Access
 		return [(int)$user['clientid'], (int)$user['id']];
 	}
 
+	// The selected tenant is the account's own tenant (not one reached through tenant switching).
+	public static function home(): bool
+	{
+		$context = self::context();
+		$db = Zend_Db_Table::getDefaultAdapter();
+		return $context && $db && (int)$db->fetchOne('SELECT clientid FROM user WHERE id = ? AND activated = 1 AND deleted = 0', [$context[1]]) === $context[0];
+	}
+
+	// Members read; users with the setup permission and tenant administrators of their own tenant set up mailboxes.
+	public static function visible(DEEC_Permission $permission): bool
+	{
+		if (self::hasMailbox()) return true;
+		$user = Zend_Registry::get('User');
+		return (!empty($user['admin']) || $permission->hasPermission('mail', 'mailbox', 'add')) && self::home();
+	}
+
 	public static function hasMailbox(): bool
 	{
 		$context = self::context();

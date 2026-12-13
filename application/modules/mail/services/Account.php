@@ -34,12 +34,17 @@ class Mail_Service_Account
 			'security' => (string)$mailbox['imapsecurity'], 'imapuser' => (string)$mailbox['imapuser']]);
 	}
 
+	// Account parts for a password entered for this mailbox itself.
+	public static function own(array $mailbox): array { return ['host' => '', 'user' => trim((string)$mailbox['imapuser'])]; }
+
 	/** @throws DomainException with a status code: credential_missing, authorization_required */
 	public static function password(Zend_Db_Adapter_Abstract $db, array $mailbox): string
 	{
 		$source = (string)$mailbox['credentialsource'];
 		if ($source === 'imap') {
 			if ((string)$mailbox['credential'] === '') throw new DomainException('credential_missing');
+			// A stored mailbox password is bound to the endpoint it was entered for.
+			if (empty($mailbox['authfingerprint']) || !hash_equals((string)$mailbox['authfingerprint'], self::fingerprint($mailbox, 'imap', self::own($mailbox)))) throw new DomainException('credential_missing');
 			try { return DEEC_Mail_Credentials::decrypt((int)$mailbox['clientid'], (int)$mailbox['id'], (string)$mailbox['credential'], (int)$mailbox['credentialkey']); }
 			catch (RuntimeException $exception) { throw new DomainException('credential_missing'); }
 		}

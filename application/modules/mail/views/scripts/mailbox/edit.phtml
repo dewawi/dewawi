@@ -1,0 +1,71 @@
+<?php
+$e = fn($value) => $this->escape((string)$value);
+$form = $this->form;
+$type = $form['type'];
+$this->headTitle($this->translate($this->id ? 'MAIL_EDIT' : ($type === 'personal' ? 'MAIL_SETUP_PERSONAL' : 'MAIL_SETUP_SHARED')));
+$stored = $this->id && !empty($form['credentialstored']) && ($form['credentialsource'] ?? '') === 'imap';
+$reuse = !empty($form['reusable']);
+$useReuse = $reuse && (!empty($form['reuse']) || (!$this->id && !isset($form['password'])));
+// Server settings stay folded away unless they need attention.
+$openServer = $this->error !== null && in_array($this->error, ['MAIL_SETUP_SERVER_INVALID', 'MAIL_SETUP_NOT_FOUND', 'MAIL_SETUP_USER_INVALID', 'MAIL_STATUS_POLICY', 'MAIL_STATUS_UNREACHABLE', 'MAIL_STATUS_CERTIFICATE', 'MAIL_STATUS_TLS_UNAVAILABLE', 'MAIL_STATUS_TIMEOUT'], true);
+?>
+<div class="dw-mail-header">
+	<h2 class="dw-mail-title"><?php echo $e($this->translate($this->id ? 'MAIL_EDIT' : ($type === 'personal' ? 'MAIL_SETUP_PERSONAL' : 'MAIL_SETUP_SHARED'))); ?></h2>
+</div>
+<?php if ($this->error): ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
+<form class="dw-mail-setup" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'save'], 'default', true)); ?>" data-mail-setup
+	data-discover="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'discover'], 'default', true)); ?>">
+	<input type="hidden" name="type" value="<?php echo $e($type); ?>">
+	<?php if ($this->id): ?><input type="hidden" name="id" value="<?php echo (int)$this->id; ?>"><?php endif; ?>
+	<div class="dw-field">
+		<label class="dw-label" for="mail-address"><?php echo $e($this->translate('MAIL_ADDRESS')); ?></label>
+		<input class="dw-input" id="mail-address" name="address" type="email" required maxlength="254" autocomplete="email" value="<?php echo $e($form['address']); ?>">
+	</div>
+	<div class="dw-field">
+		<label class="dw-label" for="mail-name"><?php echo $e($this->translate('MAIL_NAME')); ?></label>
+		<input class="dw-input" id="mail-name" name="name" maxlength="255" value="<?php echo $e($form['name']); ?>">
+		<span class="dw-field__description"><?php echo $e($this->translate('MAIL_NAME_HELP')); ?></span>
+	</div>
+	<fieldset class="dw-mail-fieldset">
+		<legend class="dw-label"><?php echo $e($this->translate('MAIL_PASSWORD')); ?></legend>
+		<label class="dw-mail-check" data-mail-reuse<?php echo $reuse ? '' : ' hidden'; ?>><input type="radio" name="reuse" value="1"<?php echo $useReuse ? ' checked' : ''; ?><?php echo $reuse ? '' : ' disabled'; ?>> <?php echo $e($this->translate($type === 'personal' ? 'MAIL_REUSE_PERSONAL' : 'MAIL_REUSE_SHARED')); ?></label>
+		<label class="dw-mail-check" data-mail-own<?php echo $reuse ? '' : ' hidden'; ?>><input type="radio" name="reuse" value=""<?php echo $useReuse ? '' : ' checked'; ?>> <?php echo $e($this->translate('MAIL_OWN_PASSWORD')); ?></label>
+		<div class="dw-field" data-mail-password>
+			<label class="dw-label" for="mail-password"><?php echo $e($this->translate('MAIL_MAILBOX_PASSWORD')); ?></label>
+			<input class="dw-input" id="mail-password" name="password" type="password" autocomplete="new-password" maxlength="1024" value="">
+			<span class="dw-field__description"><?php echo $e($this->translate($stored ? 'MAIL_PASSWORD_KEEP' : 'MAIL_PASSWORD_HELP')); ?></span>
+		</div>
+	</fieldset>
+	<p class="dw-field__description" data-mail-discovery aria-live="polite" data-busy="<?php echo $e($this->translate('MAIL_DISCOVERY_BUSY')); ?>" data-found="<?php echo $e($this->translate('MAIL_DISCOVERY_FOUND')); ?>"
+		data-missing="<?php echo $e($this->translate('MAIL_DISCOVERY_MISSING')); ?>" data-oauth="<?php echo $e($this->translate('MAIL_DISCOVERY_OAUTH')); ?>"></p>
+	<details class="dw-mail-details" data-mail-server<?php echo $openServer || ($this->id && !$form['imaphost']) ? ' open' : ''; ?>>
+		<summary><?php echo $e($this->translate('MAIL_SERVER_SETTINGS')); ?></summary>
+		<p class="dw-field__description"><?php echo $e($this->translate('MAIL_SERVER_HELP')); ?></p>
+		<div class="dw-mail-grid">
+			<div class="dw-field">
+				<label class="dw-label" for="mail-host"><?php echo $e($this->translate('MAIL_SERVER')); ?></label>
+				<input class="dw-input" id="mail-host" name="imaphost" maxlength="253" autocomplete="off" spellcheck="false" value="<?php echo $e($form['imaphost']); ?>">
+			</div>
+			<div class="dw-field">
+				<label class="dw-label" for="mail-port"><?php echo $e($this->translate('MAIL_PORT')); ?></label>
+				<input class="dw-input" id="mail-port" name="imapport" inputmode="numeric" pattern="[0-9]{1,5}" value="<?php echo $e($form['imapport'] ?: 993); ?>">
+			</div>
+			<div class="dw-field">
+				<label class="dw-label" for="mail-security"><?php echo $e($this->translate('MAIL_SECURITY')); ?></label>
+				<select class="dw-select" id="mail-security" name="imapsecurity">
+					<option value="tls"<?php echo ($form['imapsecurity'] ?? 'tls') !== 'starttls' ? ' selected' : ''; ?>>SSL/TLS</option>
+					<option value="starttls"<?php echo ($form['imapsecurity'] ?? '') === 'starttls' ? ' selected' : ''; ?>>STARTTLS</option>
+				</select>
+			</div>
+			<div class="dw-field">
+				<label class="dw-label" for="mail-user"><?php echo $e($this->translate('MAIL_USERNAME')); ?></label>
+				<input class="dw-input" id="mail-user" name="imapuser" maxlength="255" autocomplete="username" spellcheck="false" value="<?php echo $e($form['imapuser']); ?>">
+			</div>
+		</div>
+	</details>
+	<p class="dw-field__description"><?php echo $e($this->translate('MAIL_PROVIDER_HELP')); ?></p>
+	<div class="dw-mail-actions">
+		<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($this->translate('MAIL_SAVE_CONNECT')); ?></button>
+		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => $this->id ? 'view' : 'index'] + ($this->id ? ['id' => (int)$this->id] : []), 'default', true)); ?>"><?php echo $e($this->translate('MAIL_CANCEL')); ?></a>
+	</div>
+</form>
