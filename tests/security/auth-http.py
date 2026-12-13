@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+"""Login and password security through isolated Apache, PHP and MariaDB: login CSRF, uniform failures, login targets,
+legacy hashes and safe rehashing, attempt limits across addresses and parallel requests, password changes by users and
+administrators, and what is logged. DEWAWI_AUTH_REPORT=1 runs every section and lists all failures instead of stopping."""
+import concurrent.futures
+import grp
+import hashlib
+import html
+import http.client
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import socket
+import statistics
+import subprocess
+import tempfile
+import time
+import traceback
+from urllib.parse import urlencode
+
+root = Path(__file__).resolve().parents[2]
+apache = shutil.which('apache2')
+if not apache:
+    raise SystemExit('Apache is required for this HTTP regression test')
+PASSWORD = 'isolated-auth-test-only'
+DATABASE = 'dewawi_auth_test'
+REPORT = os.environ.get('DEWAWI_AUTH_REPORT') == '1'
+TEXTS = {
+    'failed': ('Benutzername oder Passwort ungültig.', 'Invalid username or password.'),
+    'expired': ('Die Anmeldeseite war zu lange geöffnet.', 'The login page was open for too long.'),
+    'limited': ('Zu viele fehlgeschlagene Anmeldeversuche.', 'Too many failed login attempts.'),
+    'invalid': ('Bitte überprüfen Sie Ihre Eingaben.', 'Please check your entries.'),
+}
+LEGACY = hashlib.md5(PASSWORD.encode()).hexdigest()
+MAGIC = hashlib.md5(b'240610708').hexdigest()
+checks = 0
+# Synthetic secrets of this run; none of them may appear in a log.
+secrets = {PASSWORD}
+
+
+def check(condition, message):
+    global checks
+    if not condition:
+        raise AssertionError(message)
+    checks += 1
+
+
+def php(script, *args):
+    return subprocess.run(['php', '-r', script, '--', *args], check=True, capture_output=True, text=True).stdout
+
+
+def hashed(value, cost=None):
+    return php("echo password_hash($argv[1], PASSWORD_BCRYPT, $argv[2] ? ['cost' => (int)$argv[2]] : []);", value, str(cost or ''))
+
+
+def verifies(value, stored):
+    return php("echo password_verify($argv[1], $argv[2]) ? (password_needs_rehash($argv[2], PASSWORD_DEFAULT) ? 'old' : 'yes') : 'no';", value, stored) == 'yes'
+
+
+work = Path(tempfile.mkdtemp(prefix='dewawi-auth-http-'))
+database = server = None
+try:
+    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if init.returncode:
+        raise SystemExit(init.stdout)
+    sock = str(work / 'mysql.sock')
+    database = subprocess.Popen(['mariadbd', '--no-defaults', '--user=root', '--datadir=' + str(work / 'data'), '--socket=' + sock, '--skip-networking',
+                                 '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if database.poll() is not None:
+            raise SystemExit((work / 'server.log').read_text())
+        if Path(sock).exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket=' + sock, '--user=root', 'ping'], capture_output=True).returncode == 0:
+            break
+        time.sleep(0.1)
+    client = ['mariadb', '--no-defaults', '--socket=' + sock, '--user=root', '--batch', '--skip-column-names']
+    subprocess.run(client + ['-e', f'CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4'], check=True)
+    for name in ['structure.sql', 'data.sql']:
+        with open(root / 'install/config' / name, 'rb') as sql_file:
+            subprocess.run(client + [DATABASE], stdin=sql_file, check=True)
+
+    def sql(statement):
+        return subprocess.run(client + [DATABASE, '-e', statement], check=True, capture_output=True, text=True).stdout.strip()
+
+    # Synthetic tenant 1: administrator, clerk, a legacy MD5 account, deactivated and deleted accounts, an account
+    # whose legacy hash is a "magic" 0e number, and one with a bcrypt hash of a lower cost than the current default.
+    modern = hashed(PASSWORD)
+    USERS = {
+        1: ('auth-admin', modern, 1, 1, 0),
+        2: ('auth-clerk', modern, 0, 1, 0),
+        3: ('auth-legacy', LEGACY, 0, 1, 0),
+        4: ('auth-inactive', modern, 0, 0, 0),
+        5: ('auth-deleted', modern, 0, 1, 1),
+        6: ('auth-magic', MAGIC, 0, 1, 0),
+        7: ('auth-cheap', hashed(PASSWORD, 4), 0, 1, 0),
+    }
+    sql('DELETE FROM user; ' + ' '.join(
+        f"INSERT INTO user (id, username, password, name, email, admin, clientid, activated, deleted) VALUES ({uid}, '{name}', '', "
+        f"'{name.replace('-', ' ').title()}', '{name[5:]}@example.invalid', {admin}, 1, 1, 0);" for uid, (name, _, admin, _, _) in USERS.items()))
+    sql(' '.join(f"""INSERT INTO permission (id, userid, clientid, `default`, contacts, deleted) VALUES ({100 + uid}, {uid}, 1, '{{"index":["view"]}}', '{{"contact":["view","edit"]}}', 0);"""
+                 for uid in USERS if uid > 1))
+    sql("INSERT INTO contact (id, contactid, catid, name1, clientid, deleted) VALUES (1, 1001, 0, 'Auth Contact', 1, 0)")
+
+    def reset_users():
+        sql(' '.join(f"UPDATE user SET password = '{stored}', activated = {active}, deleted = {deleted}, modified = '2020-01-02 03:04:05', modifiedby = 0, "
+                     f"locked = 0, lockedtime = NULL WHERE id = {uid};" for uid, (_, stored, _, active, deleted) in USERS.items()))
+
+    def stored(uid):
+        return sql(f'SELECT password FROM user WHERE id = {uid}')
+
+    def modified(uid):
+        return sql(f"SELECT CONCAT(IFNULL(modified, ''), '/', modifiedby) FROM user WHERE id = {uid}")
+
+    site = work / 'site'
+    for folder in ['cache', 'session', 'logs', 'files', 'media', 'configs']:
+        (site / folder).mkdir(parents=True)
+    for name in ['application', 'library', 'languages', 'templates', 'js', 'css', 'images']:
+        (site / name).symlink_to(root / name, target_is_directory=True)
+    for name in ['application.ini', 'version.php']:
+        (site / 'configs' / name).symlink_to(root / 'configs' / name)
+    shutil.copy(root / 'index.php', site / 'index.php')
+    shutil.copy(root / '.htaccess', site / '.htaccess')
+    (site / 'configs/database.ini').write_text('[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\n'
+                                               f'resources.db.params.password = ""\nresources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n')
+    throttle_state = site / 'cache/login-rate/state.json'
+    with socket.socket() as port_socket:
+        port_socket.bind(('127.0.0.1', 0))
+        port = port_socket.getsockname()[1]
+    modules = Path('/usr/lib/apache2/modules')
+    php_log = work / 'php.log'
+    (work / 'apache.conf').write_text(f'''
+ServerRoot "{work}"
+DefaultRuntimeDir "{work}"
+PidFile "{work}/apache.pid"
+Listen 127.0.0.1:{port}
+ServerName localhost
+User {pwd.getpwuid(os.getuid()).pw_name}
+Group {grp.getgrgid(os.getgid()).gr_name}
+ErrorLog "{work}/error.log"
+LogLevel warn
+LoadModule mpm_prefork_module "{modules}/mod_mpm_prefork.so"
+LoadModule authz_core_module "{modules}/mod_authz_core.so"
+LoadModule rewrite_module "{modules}/mod_rewrite.so"
+LoadModule php_module "{modules}/libphp8.3.so"
+StartServers 8
+MinSpareServers 8
+DocumentRoot "{site}"
+php_admin_value pdo_mysql.default_socket "{sock}"
+php_admin_value mysqli.default_socket "{sock}"
+php_admin_value error_log "{php_log}"
+php_admin_flag log_errors on
+<Directory "{site}">
+    AllowOverride All
+    Options FollowSymLinks
+    Require all granted
+</Directory>
+<FilesMatch "\\.php$">
+    SetHandler application/x-httpd-php
+</FilesMatch>
+''')
+    server = subprocess.Popen([apache, '-f', str(work / 'apache.conf'), '-DFOREGROUND'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    for _ in range(100):
+        if server.poll() is not None:
+            raise SystemExit(server.communicate()[1].decode())
+        try:
+            with socket.create_connection(('127.0.0.1', port), timeout=0.1):
+                break
+        except OSError:
+            time.sleep(0.05)
+
+    class Browser:
+        """One browser with its own cookies, connecting from its own loopback address."""
+        def __init__(self, source='127.0.0.1'):
+            self.cookies = {}
+            self.csrf = None
+            self.source = source
+
+        def request(self, method, path, fields=None, ajax=False, csrf=True, headers=None, agent='DEWAWI isolated auth test'):
+            sent = {'Host': 'localhost', 'User-Agent': agent if isinstance(agent, bytes) else agent.encode(), **(headers or {})}
+            if self.cookies:
+                sent['Cookie'] = '; '.join(f'{name}={value}' for name, value in self.cookies.items())
+            if ajax:
+                sent['X-Requested-With'] = 'XMLHttpRequest'
+            if csrf and self.csrf:
+                sent['X-DEWAWI-CSRF'] = self.csrf
+            body = None
+            if method == 'POST':
+                body = urlencode(fields or {}, doseq=True)
+                sent['Content-Type'] = 'application/x-www-form-urlencoded'
+            connection = http.client.HTTPConnection('127.0.0.1', port, timeout=60, source_address=(self.source, 0))
+            connection.request(method, path, body, sent)
+            response = connection.getresponse()
+            payload = response.read().decode('utf-8', 'replace')
+            connection.close()
+            for name, value in response.getheaders():
+                if name.lower() == 'set-cookie':
+                    cookie, _, _ = value.partition(';')
+                    key, _, content = cookie.partition('=')
+                    if content in ('', 'deleted'):
+                        self.cookies.pop(key, None)
+                    else:
+                        self.cookies[key] = content
+                        secrets.add(content)
+            token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', payload)
+            if token:
+                self.csrf = token.group(1)
+                secrets.add(self.csrf)
+            check(response.status != 500, f'Application error for {method} {path}: {payload[:300]} {php_log.read_text()[-2000:] if php_log.exists() else ""}')
+            return response.status, response.getheader('Location') or '', payload, response
+
+    def shows(page, key):
+        return any(text in page for text in TEXTS[key])
+
+    def login_form(browser, path='/users/user/login'):
+        status, _, page, _ = browser.request('GET', path)
+        check(status == 200 and 'autocomplete="username"' in page and 'autocomplete="current-password"' in page, f'Login form unavailable: {path} {status}')
+        token = re.search(r'name="_csrf" value="([a-f0-9]{64})"', page)
+        if token:
+            secrets.add(token.group(1))
+        return token.group(1) if token else ''
+
+    def submit(browser, username, password, token, path='/users/user/login', headers=None, agent='DEWAWI isolated auth test'):
+        fields = {'username': username, 'password': password, 'stayLoggedIn': '0'}
+        if token is not None:
+            fields['_csrf'] = token
+        return browser.request('POST', path, fields, headers=headers, agent=agent)
+
+    def attempt(username, password, source='127.0.0.1', path='/users/user/login', headers=None, agent='DEWAWI isolated auth test'):
+        browser = Browser(source)
+        status, location, page, response = submit(browser, username, password, login_form(browser, path), path, headers, agent)
+        return browser, status, location, page, response
+
+    def authenticated(browser):
+        return browser.request('GET', '/contacts/contact/index')[0] == 200
+
+    def login(username, password=PASSWORD, source='127.0.0.1'):
+        browser, status, location, page, _ = attempt(username, password, source)
+        check(status == 302 and '/users/user/login' not in location, f'Login failed for {username} from {source}: {status} {location} {re.findall(r"<li[^>]*>(.*?)</li>", page)}')
+        check(authenticated(browser) and browser.csrf, f'Authenticated page or CSRF token unavailable for {username}')
+        return browser
+
+    def failed(username, password, source='127.0.0.1', note=''):
+        browser, status, location, page, _ = attempt(username, password, source)
+        check(status == 200 and not location and shows(page, 'failed'), f'Login did not fail as expected {note}: {username} {status} {location}')
+        return browser, page
+
+    def limited(username, password, source='127.0.0.1', headers=None, note=''):
+        browser, status, location, page, response = attempt(username, password, source, headers=headers)
+        wait = int(response.getheader('Retry-After') or 0)
+        check(status == 429 and 0 < wait <= 900 and not location and shows(page, 'limited'), f'Login was not limited {note}: {username} from {source}: {status} {location} {wait}')
+        check(not authenticated(browser), f'Limited login created a session {note}: {username}')
+        return wait
+
+    def reset_throttle():
+        throttle_state.unlink(missing_ok=True)
+
+    def age_throttle(seconds):
+        # Moves every stored attempt back in time instead of waiting for it.
+        state = json.loads(throttle_state.read_text())
+        for entry in state['entries'].values():
+            entry['last'] -= seconds
+        throttle_state.write_text(json.dumps(state))
+
+    def change(browser, actual, new, confirm=None, csrf=True):
+        status, _, page, _ = browser.request('POST', '/users/user/password', {'passwordactual': actual, 'passwordnew': new,
+                                             'passwordconfirm': new if confirm is None else confirm}, ajax=True, csrf=csrf)
+        secrets.update(value for value in (actual, new) if len(value) >= 12)
+        return status, json.loads(page) if status == 200 else page
+
+    def section_login_csrf():
+        browser = Browser()
+        token = login_form(browser)
+        check(token, 'Login form has no request token')
+        for value in [None, '', 'x', token.upper(), token + '0', token[:-1]]:
+            status, location, page, _ = submit(browser, 'auth-clerk', PASSWORD, value)
+            check(status == 200 and not location and shows(page, 'expired'), f'Login without its page token was accepted: {value!r} {status} {location}')
+            check(PASSWORD not in page and 'value="auth-clerk"' in page, 'Login page after an expired token lost the login name or showed the password')
+            check(not authenticated(browser), 'Login without its page token created a session')
+        status, location, page, _ = browser.request('POST', '/users/user/login', {'_csrf[]': token, 'username': 'auth-clerk', 'password': PASSWORD})
+        check(status == 200 and not location and shows(page, 'expired') and not authenticated(browser), 'Login with an array token was accepted')
+        # The token of another guest session, also when posted without any session as from another site.
+        other = Browser()
+        foreign = login_form(other)
+        for target in [browser, Browser()]:
+            status, location, page, _ = submit(target, 'auth-clerk', PASSWORD, foreign)
+            check(status == 200 and not location and shows(page, 'expired') and not authenticated(target), 'Login with the token of another session was accepted')
+        # The token outlives a failed attempt and ends with the login.
+        status, location, page, _ = submit(browser, 'auth-clerk', 'wrong-password-csrf', token)
+        check(status == 200 and shows(page, 'failed'), 'Failed login with a valid token did not fail normally')
+        status, location, _, _ = submit(browser, 'auth-clerk', PASSWORD, token)
+        check(status == 302 and authenticated(browser), 'Login with the page token failed after an earlier failed attempt')
+        check(browser.request('POST', '/users/user/logout', {})[0] == 302 and not authenticated(browser), 'Logout failed')
+        status, location, page, _ = submit(browser, 'auth-clerk', PASSWORD, token)
+        check(status == 200 and shows(page, 'expired') and not authenticated(browser), 'A used login token was accepted again')
+        status, location, _, _ = submit(other, 'auth-clerk', PASSWORD, foreign)
+        check(status == 302 and authenticated(other), 'The other session lost its own login token')
+
+    def section_uniform_failures():
+        cases = [('auth-unknown', 'unknown-password-1'), ('nobody@example.invalid', 'unknown-password-1'), ('auth-inactive', PASSWORD),
+                 ('inactive@example.invalid', PASSWORD), ('auth-deleted', PASSWORD), ('deleted@example.invalid', PASSWORD),
+                 ('auth-clerk', 'wrong-password-1'), ('clerk@example.invalid', 'wrong-password-1'), ('auth-legacy', 'wrong-password-1')]
+        pages = {}
+        for name, password in cases:
+            secrets.add(password)
+            browser, page = failed(name, password, note='for uniform answers')
+            check(not authenticated(browser) and password not in page, f'Failed login for {name} created a session or showed the password')
+            pages[name] = re.sub(r'[a-f0-9]{64}', '', page).replace('value="' + html.escape(name) + '"', 'value=""')
+        variants = {page: name for name, page in pages.items()}
+        check(len(variants) == 1, 'Failed logins differ between unknown, deactivated, deleted and existing accounts: ' + ', '.join(variants.values()))
+        # Unknown and deactivated accounts take the same password hashing time as a wrong password.
+        reset_throttle()
+        samples = {name: [] for name in ['auth-unknown', 'auth-inactive', 'auth-deleted', 'auth-clerk']}
+        for round_number in range(7):
+            for name, values in samples.items():
+                browser = Browser(f'127.0.3.{round_number + 1}')
+                token = login_form(browser)
+                start = time.perf_counter()
+                submit(browser, name, 'timing-password-1', token)
+                values.append(time.perf_counter() - start)
+        medians = {name: statistics.median(values) for name, values in samples.items()}
+        check(all(medians[name] > 0.5 * medians['auth-clerk'] for name in medians), 'Accounts are distinguishable by response time: '
+              + ', '.join(f'{name} {value * 1000:.0f} ms' for name, value in medians.items()))
+
+    def section_login_targets():
+        _, status, start, _, _ = attempt('auth-clerk', PASSWORD)
+        check(status == 302 and start and 'users/user' not in start, 'Login without a target did not lead to the start page: ' + start)
+        # The page a guest asked for is opened after the login.
+        guest = Browser()
+        status, location, _, _ = guest.request('GET', '/contacts/contact/edit/id/1')
+        check(status == 302 and location.endswith('/users/user/login/url/contacts%7Ccontact%7Cedit%7C1'), 'Guest login redirect changed: ' + location)
+        path = '/users/user/login/url/contacts%7Ccontact%7Cedit%7C1'
+        status, location, _, _ = submit(guest, 'auth-clerk', PASSWORD, login_form(guest, path), path)
+        check(status == 302 and location.endswith('/contacts/contact/edit/id/1'), 'Login did not open the requested page: ' + location)
+        _, status, location, _, _ = attempt('auth-clerk', PASSWORD, path='/users/user/login/url/contacts%7Ccontact%7Cindex')
+        check(status == 302 and re.search(r'/contacts/contact(?:/index)?$', location), 'Login did not open the requested list: ' + location)
+        for target in ['/url/users%7Cuser%7Clogout', '/url/users%7Cuser%7Clogin', '/url/users%7Cuser%7Csession', '/url/Contacts%7Ccontact%7Cindex',
+                       '/url/contacts%7Ccontact%7Cedit%7C1x', '/url/contacts%7Ccontact%7Cedit%7C0', '/url/contacts%7Ccontact', '/url/contacts%7Ccontact%7Cedit%7C1%7C2',
+                       '/url/contacts%7Ccontact%7Cedit%7C-1', '/url/contacts%7Cco_ntact%7Cindex', '/url/contacts%7Ccontact%7Cindex%7C%7C',
+                       '?url=%2F%2Fevil.example%7Cx%7Cy', '?url=https%3A%2F%2Fevil.example%2F%7Cx%7Cy', '?url=contacts%7Ccontact%7Cindex%0d%0aX-Injected%3A+1']:
+            browser, status, location, _, response = attempt('auth-clerk', PASSWORD, path='/users/user/login' + target)
+            check(status == 302 and location == start and response.getheader('X-Injected') is None, f'Unsafe login target was followed: {target} -> {location}')
+            check(authenticated(browser), 'Login with an unsafe target did not keep the session: ' + target)
+
+    def section_hashes():
+        before = modified(3)
+        failed('auth-legacy', 'wrong-password-2', note='for a legacy hash')
+        check(stored(3) == LEGACY, 'Failed login changed a legacy hash')
+        login('auth-legacy')
+        check(stored(3).startswith('$2y$') and verifies(PASSWORD, stored(3)) and modified(3) == before, 'Legacy MD5 hash was not replaced safely at login')
+        login('auth-legacy')
+        # PHP compares numeric strings such as "0e…" numerically; these passwords share no MD5 with the stored one.
+        for number, value in enumerate(['QNKCDZO', 'aabg7XSs', '0', '0e1', MAGIC, MAGIC.upper()]):
+            failed('auth-magic', value, source=f'127.0.4.{number + 1}', note='for a magic MD5 hash')
+        check(stored(6) == MAGIC, 'Rejected magic hash login changed the stored hash')
+        login('auth-magic', '240610708')
+        check(verifies('240610708', stored(6)), 'Legacy login with a numeric MD5 was not rehashed')
+        before = modified(7)
+        login('auth-cheap')
+        check(verifies(PASSWORD, stored(7)) and modified(7) == before, 'Outdated bcrypt cost was not rehashed at login, or the rehash changed the modification fields')
+        # A rehash or change based on an outdated hash does not overwrite a password changed in the meantime.
+        script = work / 'replace-password.php'
+        script.write_text('''<?php
+[, $root, $socket, $name] = $argv;
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+spl_autoload_register(static function ($class) { if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path; });
+require_once $root . '/application/modules/users/models/DbTable/User.php';
+$db = Zend_Db::factory('Pdo_Mysql', ['unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => $name, 'charset' => 'utf8mb4']);
+Zend_Db_Table_Abstract::setDefaultAdapter($db);
+$table = new Users_Model_DbTable_User();
+$current = $db->fetchOne('SELECT password FROM user WHERE id = 2');
+$elsewhere = password_hash('changed-elsewhere-1', PASSWORD_DEFAULT);
+$db->update('user', ['password' => $elsewhere, 'modifiedby' => 1], 'id = 2');
+$stale = $table->replacePassword(2, $current, password_hash('stale-rehash-1', PASSWORD_DEFAULT));
+$kept = $db->fetchOne('SELECT password FROM user WHERE id = 2') === $elsewhere;
+$fresh = $table->replacePassword(2, $elsewhere, password_hash('fresh-change-1', PASSWORD_DEFAULT), 2);
+echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' => $db->fetchOne('SELECT modifiedby FROM user WHERE id = 2')]);
+''')
+        result = subprocess.run(['php', str(script), str(root), sock, DATABASE], capture_output=True, text=True)
+        check(result.returncode == 0 and json.loads(result.stdout) == {'stale': False, 'kept': True, 'fresh': True, 'by': '2'},
+              'Password replacement is not conditional on the current hash: ' + (result.stdout + result.stderr)[:500])
+        check(verifies('fresh-change-1', stored(2)), 'Conditional password replacement stored the wrong hash')
+
+    def section_throttle():
+        for number in range(5):
+            failed('auth-clerk', f'wrong-throttle-{number}', note=f'before the limit ({number + 1})')
+        wait = limited('auth-clerk', PASSWORD, note='after five failures, even with the right password')
+        check(wait <= 30, f'First waiting time too long: {wait}')
+        # Forwarding headers come from the client and do not change the address.
+        for headers in [{'X-Forwarded-For': '203.0.113.7'}, {'X-Real-IP': '203.0.113.7'}, {'Forwarded': 'for=203.0.113.7'}, {'Client-IP': '203.0.113.7'}]:
+            limited('auth-clerk', PASSWORD, headers=headers, note='with a forwarding header ' + next(iter(headers)))
+        # The restriction concerns this account from this address only.
+        login('auth-clerk', source='127.0.0.2')
+        login('auth-admin')
+        # It ends after its waiting time; a further failure then doubles it.
+        age_throttle(31)
+        failed('auth-clerk', 'wrong-throttle-5', note='after the waiting time')
+        wait = limited('auth-clerk', PASSWORD, note='after another failure')
+        check(30 < wait <= 60, f'Second waiting time is not doubled: {wait}')
+        age_throttle(61)
+        login('auth-clerk')
+        # Parallel requests of different sessions cannot exceed the limit.
+        reset_throttle()
+        browsers = [Browser() for _ in range(20)]
+        tokens = [login_form(browser) for browser in browsers]
+        with concurrent.futures.ThreadPoolExecutor(20) as executor:
+            statuses = list(executor.map(lambda item: submit(item[0], 'auth-admin', 'wrong-parallel-1', item[1])[0], zip(browsers, tokens)))
+        check(statuses.count(200) == 5 and statuses.count(429) == 15, f'Parallel failed logins exceeded the limit: {sorted(statuses)}')
+        # Failures from many addresses restrict the account for unknown addresses for a limited time, but not where its user logged in before.
+        reset_throttle()
+        login('auth-admin', source='127.0.0.2')
+        statuses = [attempt('auth-admin', f'distributed-guess-{number}', source=f'127.0.6.{number + 1}')[1] for number in range(25)]
+        check(statuses == [200] * 20 + [429] * 5, f'Distributed guessing was not limited per account: {statuses}')
+        wait = limited('auth-admin', PASSWORD, source='127.0.7.1', note='from a new address after distributed guessing')
+        check(wait <= 30, f'Account restriction too long: {wait}')
+        login('auth-admin', source='127.0.0.2')
+        age_throttle(31)
+        login('auth-admin', source='127.0.7.1')
+        # Many failures from one shared address do not lock out users who logged in there before, nor other addresses.
+        reset_throttle()
+        login('auth-clerk', source='127.0.0.3')
+        for number in range(50):
+            failed(f'auth-unknown-{number}', 'shared-address-guess', source='127.0.0.3', note='before the address limit')
+        limited('auth-unknown-50', 'shared-address-guess', source='127.0.0.3', note='after 50 failures from one address')
+        limited('auth-admin', PASSWORD, source='127.0.0.3', note='for an account new to a restricted address')
+        login('auth-clerk', source='127.0.0.3')
+        login('auth-admin', source='127.0.0.4')
+        # The state stays in a private directory and holds no login names or addresses.
+        state = throttle_state.read_text()
+        check(throttle_state.parent.stat().st_mode & 0o777 == 0o700, 'Login rate directory is not private')
+        check(not re.search(r'auth-|example\.invalid|127\.0\.', state) and len(json.loads(state)['entries']) < 200, 'Login rate state holds plain identities or too many entries')
+        status, _, page, _ = Browser().request('GET', '/cache/login-rate/state.json')
+        check(status != 200 or '"entries"' not in page, 'Login rate state is readable over HTTP')
+
+    def section_password_change():
+        browser = login('auth-clerk')
+        status, _, page, _ = browser.request('GET', '/users/user/password')
+        check(status == 200 and page.count('autocomplete="new-password"') == 2 and 'autocomplete="current-password"' in page and 'onpaste' not in page,
+              'Password page does not support password managers')
+        original = stored(2)
+        for new, key in [('kurz', 'MESSAGES_PASSWORD_TOO_SHORT'), ('sieben7', 'MESSAGES_PASSWORD_TOO_SHORT'), ('x' * 1025, 'MESSAGES_PASSWORD_TOO_LONG'),
+                         ('Passwort', 'MESSAGES_PASSWORD_COMMON'), ('admin123', 'MESSAGES_PASSWORD_COMMON'), ('12345678', 'MESSAGES_PASSWORD_COMMON'),
+                         ('Auth-Clerk', 'MESSAGES_PASSWORD_PERSONAL'), ('clerk@example.invalid', 'MESSAGES_PASSWORD_PERSONAL'), ('AUTH CLERK', 'MESSAGES_PASSWORD_PERSONAL')]:
+            status, result = change(browser, PASSWORD, new)
+            check(status == 200 and result == {'saved': False, 'message': key}, f'Weak new password not rejected with {key}: {new[:20]} {result}')
+        status, result = change(browser, PASSWORD, 'Ein langes neues Passwort 1', 'Ein anderes neues Passwort 1')
+        check(status == 200 and result.get('saved') is not True and shows(result.get('message', ''), 'invalid'), f'Unconfirmed new password not rejected: {result}')
+        status, result = change(browser, 'wrong-actual-password', 'Ein langes neues Passwort 1')
+        check(status == 200 and result == {'saved': False, 'message': 'MESSAGES_PASSWORD_ACTUAL_INVALID'}, f'Wrong current password not reported: {result}')
+        status, _ = change(browser, PASSWORD, 'Ein langes neues Passwort 1', csrf=False)
+        check(status == 403, 'Password change without CSRF token was not rejected')
+        check(stored(2) == original, 'A rejected password change stored a password')
+        # Long passphrases are taken exactly, with spaces and any characters.
+        new = '  Grüne Wiese über dem Fluss – 2026  '
+        status, result = change(browser, PASSWORD, new)
+        check(status == 200 and result == {'saved': True}, f'Valid password change failed: {result}')
+        check(verifies(new, stored(2)) and not verifies(new.strip(), stored(2)) and modified(2).endswith('/2'), 'Changed password not stored exactly')
+        failed('auth-clerk', PASSWORD, note='with the old password')
+        login('auth-clerk', new)
+        # Checking the current password is limited like a login.
+        for number in range(5):
+            status, result = change(browser, f'wrong-actual-{number}', 'Noch ein neues Passwort 2')
+            check(result == {'saved': False, 'message': 'MESSAGES_PASSWORD_ACTUAL_INVALID'}, f'Wrong current password not reported: {result}')
+        status, result = change(browser, new, 'Noch ein neues Passwort 2')
+        check(result == {'saved': False, 'message': 'MESSAGES_PASSWORD_LIMITED'} and verifies(new, stored(2)), f'Guessing the current password was not limited: {result}')
+        # Of several sessions changing the same password at once, exactly one change applies.
+        reset_throttle()
+        reset_users()
+        sessions = [login('auth-clerk', source=f'127.0.5.{number + 1}') for number in range(5)]
+        passwords = [f'Paralleles neues Passwort {number}' for number in range(5)]
+        with concurrent.futures.ThreadPoolExecutor(5) as executor:
+            results = list(executor.map(lambda item: change(item[0], PASSWORD, item[1]), zip(sessions, passwords)))
+        saved = [password for password, (status, result) in zip(passwords, results) if result == {'saved': True}]
+        others = [result for status, result in results if result != {'saved': True}]
+        check(len(saved) == 1 and verifies(saved[0], stored(2)), f'Concurrent password changes did not apply exactly one: {results}')
+        check(all(result.get('message') in ('MESSAGES_SAVE_FAILED', 'MESSAGES_PASSWORD_ACTUAL_INVALID') for result in others), f'Concurrent password change reported success wrongly: {results}')
+
+    def section_admin_password():
+        admin = login('auth-admin')
+        original = stored(2)
+        status, _, page, _ = admin.request('GET', '/admin/user/edit/id/2')
+        check(status == 200 and original not in page, 'Administrator user page unavailable or shows the password hash')
+
+        def save(value):
+            status, _, page, _ = admin.request('POST', '/admin/user/edit/id/2', {'password': value}, ajax=True)
+            check(status == 200, f'Administrator password save failed with HTTP {status}')
+            return json.loads(page)
+
+        for value, key in [('kurz', 'MESSAGES_PASSWORD_TOO_SHORT'), ('x' * 1025, 'MESSAGES_PASSWORD_TOO_LONG'), ('passwort', 'MESSAGES_PASSWORD_COMMON'),
+                           ('admin', 'MESSAGES_PASSWORD_TOO_SHORT'), ('administrator', 'MESSAGES_PASSWORD_COMMON'), ('Auth-Clerk', 'MESSAGES_PASSWORD_PERSONAL'),
+                           ('CLERK@example.invalid', 'MESSAGES_PASSWORD_PERSONAL')]:
+            result = save(value)
+            check(result == {'ok': False, 'message': key}, f'Administrator could set a weak password without {key}: {result}')
+        check(stored(2) == original, 'A rejected administrator password change stored a password')
+        result = save('')
+        check(result.get('ok') is not False and stored(2) == original, f'An empty password field changed the password: {result}')
+        new = ' Vom Admin gesetzt 2026 '
+        secrets.add(new)
+        result = save(new)
+        check(result.get('ok') is not False and verifies(new, stored(2)), f'Administrator could not set a valid password exactly: {result}')
+        check('$2y$' not in json.dumps(result), 'The saved password hash was sent back to the page')
+        login('auth-clerk', new)
+
+    def section_logs():
+        agent = 'Mozilla/5.0 (Synthetic Prüfung \U0001F680 '.encode() + b'\xff\xfe) ' + ('ä' * 300).encode()
+        _, status, _, _, _ = attempt('auth-admin', PASSWORD, source='127.0.8.9', agent=agent)
+        check(status == 302, 'Login with a long user agent failed')
+        address, length = sql('SELECT remoteip, CHAR_LENGTH(useragent) FROM usertracking ORDER BY id DESC LIMIT 1').split('\t')
+        check(address == '127.0.8.0' and int(length) <= 255, f'Login tracking keeps the full address or an unbounded user agent: {address} {length}')
+        check(sql('SELECT useragent FROM usertracking ORDER BY id DESC LIMIT 1').startswith('Mozilla/5.0 (Synthetic Prüfung'), 'Login tracking lost the readable user agent')
+        check(all(value.endswith('.0') for value in sql('SELECT DISTINCT remoteip FROM usertracking').split()), 'Login tracking stored a full address')
+        logs = (php_log.read_text() if php_log.exists() else '') + (work / 'error.log').read_text()
+        logs += ''.join(path.read_text(errors='replace') for path in (site / 'logs').rglob('*') if path.is_file())
+        for line in ['DEWAWI security: login failed for user 2 from 127.0.0.1', 'DEWAWI security: login failed for an unknown account from 127.0.0.1',
+                     'DEWAWI security: login limited for user 2 from 127.0.0.1', 'DEWAWI security: login limited for user 1 from 127.0.6.21', 'DEWAWI security: login limited for an unknown account from 127.0.0.3']:
+            check(line in logs, 'Security event not logged: ' + line)
+        check(logs.count('login limited') < 15 and 'login limited for user 1 from 127.0.7.1' not in logs, 'Every refused login was logged instead of each restriction once')
+        leaked = sorted(secret for secret in secrets if len(secret) >= 8 and secret in logs)
+        check(not leaked, f'{len(leaked)} passwords, tokens or session ids were logged')
+        check(not re.search(r'auth-unknown|nobody@example|distributed-guess|shared-address-guess', logs), 'Entered login names or passwords were logged')
+        problems = [line for line in logs.splitlines() if re.search(r'PHP (?:Warning|Notice|Fatal|Parse|Deprecated)', line)]
+        check(not problems, 'PHP problems logged: ' + '\n'.join(problems[:5]))
+
+    failures = []
+    for section in [section_login_csrf, section_uniform_failures, section_login_targets, section_hashes, section_throttle,
+                    section_password_change, section_admin_password, section_logs]:
+        reset_throttle()
+        reset_users()
+        try:
+            section()
+        except Exception as error:
+            if not REPORT:
+                raise
+            failures.append(f'{section.__name__}: {type(error).__name__}: {str(error)[:400]}')
+            traceback.print_exc(limit=1)
+    if failures:
+        raise SystemExit('FAILED sections:\n' + '\n'.join(failures))
+    print(f'PASS: {checks} Apache login checks: login CSRF, uniform failures and timing, safe login targets, legacy and outdated hashes with '
+          f'conditional rehash, attempt limits per account and address including parallel and distributed attempts, password changes and logs')
+finally:
+    if server is not None:
+        os.killpg(server.pid, 15)
+        server.wait(timeout=20)
+    if database is not None:
+        database.terminate()
+        database.wait(timeout=20)
+    shutil.rmtree(work)

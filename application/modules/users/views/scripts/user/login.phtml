@@ -148,6 +148,7 @@ echo $this->doctype();
 
 			<div id="form">
 				<form id="user" enctype="application/x-www-form-urlencoded" action="" method="post">
+					<input type="hidden" name="_csrf" value="<?php echo $this->escape($this->loginToken); ?>">
 					<?php echo $this->form->render(); ?>
 				</form>
 			</div>

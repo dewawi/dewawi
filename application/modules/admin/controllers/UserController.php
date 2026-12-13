@@ -61,19 +61,35 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 
 	protected function beforeEditSave(array $values, array $row): array {
 		if (array_key_exists('password', $values)) {
-			$password = trim((string)$values['password']);
+			// Passwords are taken exactly as entered, without the trimming of text fields; an empty field keeps the current password.
+			$raw = $this->getRequest()->getPost('password');
+			$password = is_string($raw) ? $raw : (string)$values['password'];
 
 			if ($password === '') {
 				unset($values['password']);
 			} else {
-				$values['password'] = password_hash(
-					$password,
-					PASSWORD_DEFAULT
-				);
+				$error = DEEC_Password::policyError($password, [
+					$values['username'] ?? $row['username'] ?? '',
+					$values['email'] ?? $row['email'] ?? '',
+					$values['name'] ?? $row['name'] ?? '',
+				]);
+				if ($error) throw new DomainException($error);
+				$values['password'] = DEEC_Password::hash($password);
 			}
 		}
 
 		return $values;
+	}
+
+	protected function isPublicUrlError(string $message): bool
+	{
+		return str_starts_with($message, 'MESSAGES_PASSWORD_') || parent::isPublicUrlError($message);
+	}
+
+	protected function sendSaveResponse(?int $id = null, array $values = [], array $display = [])
+	{
+		// The stored hash never goes back to the page.
+		return parent::sendSaveResponse($id, array_diff_key($values, ['password' => true]), array_diff_key($display, ['password' => true]));
 	}
 
 	protected function afterCopy(int $oldId, int $newId, array $oldRow, array $newRow): void

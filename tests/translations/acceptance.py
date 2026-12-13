@@ -102,9 +102,11 @@ def main():
                 page = request('/users/user/login')
                 record('guest login form ' + locale, page['http_status'] == 200 and ('Benutzername' if locale == 'de_DE' else 'Username') in page['text'], http_status=page['http_status'], meta=page['meta'], error=page['text'][:500] if page['http_status'] != 200 else None)
                 record('login HTML language ' + locale, f'lang="{locale[:2]}"' in page['text'], observed=re.findall(r'<html[^>]+>', page['text']))
-                page = request('/users/user/login', {'username': 'fixture', 'password': 'wrong'})
+                token = re.search(r'name="_csrf" value="([a-f0-9]{64})"', page['text'])
+                page = request('/users/user/login', {'_csrf': token[1] if token else '', 'username': 'fixture', 'password': 'wrong'})
                 record('failed login message ' + locale, page['http_status'] == 200 and (locale == 'de_DE' or 'Benutzername und Passwort' not in page['text']), german_message_present='Benutzername und Passwort' in page['text'], http_status=page['http_status'])
-            page = request('/users/user/login', {'username': 'fixture', 'password': 'isolated-test-only'})
+            token = re.search(r'name="_csrf" value="([a-f0-9]{64})"', request('/users/user/login')['text'])
+            page = request('/users/user/login', {'_csrf': token[1] if token else '', 'username': 'fixture', 'password': 'isolated-test-only'})
             record('real login with synthetic account', page['http_status'] == 302 and bool(page['meta'] and page['meta']['authenticated']), **{k: v for k, v in page.items() if k != 'text'}, error=page['text'][:500] if page['http_status'] != 302 else None)
             pages = []
             page_contexts = {}

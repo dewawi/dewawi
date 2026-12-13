@@ -22,9 +22,12 @@ require_once $root . '/application/modules/users/forms/Password.php';
 class ProfileTestAdapter extends Zend_Test_DbAdapter
 {
     public array $updates = [];
+    // Simulates a password changed by another request after this one read the user.
+    public static bool $changedElsewhere = false;
 
     public function update($table, array $bind, $where = '')
     {
+        if (self::$changedElsewhere && is_array($where)) return 0;
         $this->updates[] = ['table' => $table, 'data' => $bind, 'where' => $where];
         return 1;
     }
@@ -43,7 +46,10 @@ $work = sys_get_temp_dir() . '/dewawi-user-profile-' . bin2hex(random_bytes(6));
 mkdir($work . '/configs', 0700, true);
 define('BASE_PATH', $work);
 file_put_contents($work . '/configs/mail-credentials.key', 'DEWAWI-MAIL-KEY-1 ' . base64_encode(random_bytes(32)) . "\n");
-register_shutdown_function(static function () use ($work): void { @unlink($work . '/configs/mail-credentials.key'); @rmdir($work . '/configs'); @rmdir($work); });
+register_shutdown_function(static function () use ($work): void {
+    @unlink($work . '/configs/mail-credentials.key'); @rmdir($work . '/configs');
+    @unlink($work . '/cache/login-rate/state.json'); @rmdir($work . '/cache/login-rate'); @rmdir($work . '/cache'); @rmdir($work);
+});
 
 function check(bool $condition, string $message): void
 {
@@ -105,7 +111,10 @@ function profileRequest(array $post, array $user, string $action = 'edit', bool 
 
     $updates = [];
     foreach ($adapter->updates as $update) {
-        check($update['table'] === 'user' && $update['where'] === 'id = 42', 'Update targeted another user');
+        // Password changes apply only to the hash the current password was checked against.
+        $where = $update['where'];
+        $conditional = is_array($where) && array_keys($where) === ['id = ?', 'password = ?'] && $where['id = ?'] === 42 && $where['password = ?'] === $user['password'];
+        check($update['table'] === 'user' && ($where === 'id = 42' || $conditional), 'Update targeted another user');
         $data = $update['data'];
         if (array_keys($data) === ['locked', 'lockedtime']) continue;
         check(($data['modifiedby'] ?? null) === 42, 'Audit user was overwritten');
@@ -214,6 +223,20 @@ foreach (['passwordactual' => 'Wrong password', 'passwordconfirm' => 'Different 
     check(empty($result['saved']) && !$updates, 'Invalid password change succeeded');
     $checks++;
 }
+[$result] = profileRequest(array_replace($passwordPost, ['passwordactual' => 'Wrong password']), $user, 'password');
+check($result === ['saved' => false, 'message' => 'MESSAGES_PASSWORD_ACTUAL_INVALID'], 'Wrong current password not reported');
+$checks++;
+// New passwords need a minimum length and are neither common nor the account's own name or address.
+foreach (['short1' => 'MESSAGES_PASSWORD_TOO_SHORT', 'Passwort' => 'MESSAGES_PASSWORD_COMMON', 'PROFILE-TEST' => 'MESSAGES_PASSWORD_PERSONAL', 'original@example.test' => 'MESSAGES_PASSWORD_PERSONAL'] as $new => $message) {
+    [$result, $updates] = profileRequest(array_replace($passwordPost, ['passwordnew' => $new, 'passwordconfirm' => $new]), $user, 'password');
+    check($result === ['saved' => false, 'message' => $message] && !$updates, 'Weak new password accepted: ' . $new);
+    $checks++;
+}
+ProfileTestAdapter::$changedElsewhere = true;
+[$result, $updates] = profileRequest($passwordPost, $user, 'password');
+ProfileTestAdapter::$changedElsewhere = false;
+check($result === ['saved' => false, 'message' => 'MESSAGES_SAVE_FAILED'] && !$updates, 'Concurrent password change was overwritten');
+$checks++;
 
 foreach (['passwordactual', 'passwordnew', 'passwordconfirm'] as $field) {
     [$result, $updates, $status] = profileRequest(array_replace($passwordPost, [$field => ['unexpected']]), $user, 'password');

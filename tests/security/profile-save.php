@@ -24,7 +24,10 @@ $work = sys_get_temp_dir() . '/dewawi-profile-save-' . bin2hex(random_bytes(6));
 mkdir($work . '/configs', 0700, true);
 define('BASE_PATH', $work);
 file_put_contents($work . '/configs/mail-credentials.key', 'DEWAWI-MAIL-KEY-1 ' . base64_encode(random_bytes(32)) . "\n");
-register_shutdown_function(static function () use ($work): void { @unlink($work . '/configs/mail-credentials.key'); @rmdir($work . '/configs'); @rmdir($work); });
+register_shutdown_function(static function () use ($work): void {
+    @unlink($work . '/configs/mail-credentials.key'); @rmdir($work . '/configs');
+    @unlink($work . '/cache/login-rate/state.json'); @rmdir($work . '/cache/login-rate'); @rmdir($work . '/cache'); @rmdir($work);
+});
 
 function check(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -34,9 +37,17 @@ function check(bool $condition, string $message): void {
 class Users_Model_DbTable_User {
     public static array $writes = [];
     public static string $password;
+    // The stored hash as another request may have changed it after this one read the user.
+    public static ?string $storedNow = null;
     public function getUser($id) {
         check((int)$id === 42, 'Controller read another user');
-        return ['id'=>42, 'clientid'=>7, 'locked'=>0, 'lockedtime'=>null, 'password'=>self::$password, 'smtphost'=>'smtp.example.invalid', 'smtpuser'=>'profile', 'smtppass'=>null, 'smtpcredential'=>null];
+        return ['id'=>42, 'username'=>'profile-user', 'email'=>'profile@example.invalid', 'name'=>'Profile User', 'clientid'=>7, 'locked'=>0, 'lockedtime'=>null,
+            'password'=>self::$password, 'smtphost'=>'smtp.example.invalid', 'smtpuser'=>'profile', 'smtppass'=>null, 'smtpcredential'=>null];
+    }
+    public function replacePassword(int $id, string $current, string $hash, ?int $modifiedby = null): bool {
+        if ($current !== (self::$storedNow ?? self::$password)) return false;
+        self::$writes[] = ['id'=>$id, 'data'=>['password'=>$hash], 'current'=>$current, 'by'=>$modifiedby];
+        return true;
     }
     public function getAdapter() { return Zend_Db::factory('Pdo_Mysql', ['host'=>'127.0.0.1', 'username'=>'unused', 'password'=>'', 'dbname'=>'unused']); }
     public function updateUser($id, $data, $modifiedby = null) {
@@ -173,14 +184,27 @@ Zend_Registry::set('User', ['id'=>42, 'admin'=>0, 'clientid'=>7]);
 ], 'password');
 $writes = Users_Model_DbTable_User::$writes;
 check($status === 200 && $body['saved'] === true, 'Password change failed');
-check(count($writes) === 1 && $writes[0]['id'] === 42, 'Password change targets another user');
+check(count($writes) === 1 && $writes[0]['id'] === 42 && $writes[0]['by'] === 42, 'Password change targets another user');
 check(array_keys($writes[0]['data']) === ['password'], 'Password change persisted extra fields');
 check(password_verify('new-test-password', $writes[0]['data']['password']), 'Password was not hashed');
+// The new hash replaces only the hash the current password was checked against.
+check($writes[0]['current'] === Users_Model_DbTable_User::$password, 'Password change was not conditional on the checked hash');
 $checks++;
 [$status, $body] = saveProfile([
     'passwordactual'=>'wrong-password', 'passwordnew'=>'new-test-password',
     'passwordconfirm'=>'new-test-password',
 ], 'password');
-check(Users_Model_DbTable_User::$writes === [], 'Wrong current password allowed an update');
+check($body === ['saved'=>false, 'message'=>'MESSAGES_PASSWORD_ACTUAL_INVALID'] && Users_Model_DbTable_User::$writes === [], 'Wrong current password allowed an update');
+$checks++;
+foreach (['kurz'=>'MESSAGES_PASSWORD_TOO_SHORT', 'passwort'=>'MESSAGES_PASSWORD_COMMON', 'Profile-User'=>'MESSAGES_PASSWORD_PERSONAL'] as $new => $message) {
+    [$status, $body] = saveProfile(['passwordactual'=>'current-test-password', 'passwordnew'=>$new, 'passwordconfirm'=>$new], 'password');
+    check($body === ['saved'=>false, 'message'=>$message] && Users_Model_DbTable_User::$writes === [], 'Weak new password accepted: ' . $message);
+    $checks++;
+}
+// A password changed by another request after this one checked the current password is not overwritten.
+Users_Model_DbTable_User::$storedNow = password_hash('changed-elsewhere', PASSWORD_DEFAULT);
+[$status, $body] = saveProfile(['passwordactual'=>'current-test-password', 'passwordnew'=>'new-test-password', 'passwordconfirm'=>'new-test-password'], 'password');
+check($body === ['saved'=>false, 'message'=>'MESSAGES_SAVE_FAILED'] && Users_Model_DbTable_User::$writes === [], 'Concurrent password change was overwritten');
+Users_Model_DbTable_User::$storedNow = null;
 $checks++;
 echo 'PASS: ' . $checks . " profile and password security cases\n";

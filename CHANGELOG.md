@@ -138,6 +138,42 @@ Entwicklungsstand.
   Namen mit `&` oder `'` bei jedem Öffnen erneut kodiert (z. B. `&amp;amp;`). Umbenennen,
   Löschen, Herunterladen und Vorschau funktionieren auch für solche Namen; Vorschaubilder
   von Namen mit Apostroph werden wieder geladen.
+- Anmeldung: Fehlversuche werden auf dem Server je Konto und Adresse begrenzt, unabhängig
+  von Sitzung und Browser und auch bei parallelen Anfragen. Nach 5 Fehlversuchen für ein
+  Konto von einer Adresse, 20 für ein Konto insgesamt oder 50 von einer Adresse wartet die
+  nächste Anmeldung 30 Sekunden, nach jedem weiteren Fehlversuch doppelt so lange,
+  höchstens 15 Minuten (Hinweis mit Wartezeit, HTTP 429). Die Zähler verfallen eine Stunde
+  nach dem letzten Fehlversuch. Wer sich an einer Adresse in den letzten 30 Tagen
+  erfolgreich angemeldet hat, wird dort nicht durch Fehlversuche anderer ausgesperrt.
+  Maßgeblich ist die Verbindungsadresse; `X-Forwarded-For` und ähnliche Kopfzeilen werden
+  nicht ausgewertet. Der Zustand liegt ohne Klartext-Namen oder -Adressen in
+  `cache/login-rate/` und ist auf 10 000 Einträge begrenzt.
+- Anmeldung: Unbekannte, deaktivierte und gelöschte Konten erhalten dieselbe Antwort mit
+  derselben Passwortprüfung wie ein falsches Passwort. Bisher antworteten unbekannte Konten
+  schneller, behielten als einzige den Anmeldenamen im Formular und zeigten das eingegebene
+  Passwort im Feldwert der Seite.
+- Anmeldung: Das Anmeldeformular enthält ein an die Sitzung gebundenes Token; von anderen
+  Seiten abgeschickte Anmeldungen (Login-CSRF) werden mit „Die Anmeldeseite war zu lange
+  geöffnet“ abgewiesen. Nach der Anmeldung wird nur eine angeforderte ERP-Seite in gültiger
+  Schreibweise geöffnet, nicht An- oder Abmeldeseiten oder andere Ziele.
+- Passwörter: Alte MD5-Hashes gelten nur noch bei genau 32 Hexadezimalzeichen und werden
+  zeitkonstant verglichen. Bisher genügte durch den losen Vergleich bei einem Hash der Form
+  „0e…“ ein anderes Passwort mit ebensolchem MD5 (z. B. „QNKCDZO“). MD5- und veraltete
+  bcrypt-Hashes werden bei der Anmeldung sofort ersetzt, jedoch nie über ein inzwischen
+  anderweitig geändertes Passwort; Änderungsdatum und -benutzer bleiben dabei unverändert.
+- Passwörter: Neue Passwörter in Profil und Benutzerverwaltung brauchen mindestens 8 Zeichen
+  (höchstens 1024 Byte) und dürfen weder ein Standard- oder sehr häufiges Passwort (z. B.
+  „admin“, „passwort“, „12345678“) noch Benutzername, E-Mail-Adresse oder Name sein. Keine
+  Zusammensetzungsregeln und kein Ablaufdatum; Leerzeichen und alle Zeichen bleiben exakt
+  erhalten (die Benutzerverwaltung entfernte bisher Leerzeichen am Rand). Die Prüfung des
+  aktuellen Passworts im Profil ist wie die Anmeldung begrenzt, und gleichzeitige Änderungen
+  überschreiben einander nicht. Bestehende Passwörter bleiben gültig.
+- Benutzerverwaltung: Die Antwort beim Speichern eines Passworts enthält den Passwort-Hash
+  nicht mehr.
+- Fehlgeschlagene und begrenzte Anmeldungen werden im PHP-Fehlerprotokoll mit Benutzer-ID
+  (oder „unknown account“) und Adresse vermerkt, ohne Anmeldename, Passwort, Token oder
+  Sitzungskennung; eine Begrenzung wird einmal vermerkt, nicht bei jeder abgewiesenen
+  Anfrage. Die Anmeldehistorie kürzt IPv6-Adressen jetzt ebenfalls (auf /48).
 
 ### Fehlerbehebungen
 
@@ -152,6 +188,9 @@ Entwicklungsstand.
   Feld statt „Status unbekannt“.
 - Datei- und Medienmanager: Löschen über das Papierkorbsymbol und die Mehrfachauswahl wurde
   seit 1.1.8 mit HTTP 403 abgewiesen, weil die Manager dabei einen leeren Namen senden.
+- Anmeldung: Eine Browserkennung mit mehr als 255 Zeichen oder mit Zeichen wie Emoji führte
+  nach erfolgreicher Passwortprüfung zu einem Anwendungsfehler; sie wird jetzt gekürzt
+  gespeichert.
 
 ### SQL/Schema
 
@@ -211,6 +250,10 @@ Entwicklungsstand.
   Modul-, Controller- oder Aktionsnamen (z. B. `/Contacts/contact`) führen jetzt zu
   „Seite nicht gefunden“; die kleingeschriebene Adresse verwenden. Website-, Shop- und
   CMS-Adressen sowie Slugs sind nicht betroffen.
+- `cache/` muss wie bisher für den Webserver beschreibbar sein; `cache/login-rate/` entsteht
+  automatisch. Hinter einem Reverse Proxy oder Load Balancer sieht DEWAWI nur dessen
+  Adresse, sodass alle Anmeldungen als eine Adresse zählen. Die Client-Adresse muss dann der
+  Webserver für festgelegte vertrauenswürdige Proxys setzen (z. B. Apache `mod_remoteip`).
 
 ### Bekannte Einschränkungen
 
@@ -225,6 +268,9 @@ Entwicklungsstand.
   vorliegt; beides verlangt die Neueingabe des Passworts.
 - Ein Postfach mit abgerufenen Nachrichten kann nicht unter derselben Adresse auf einen
   anderen Anbieter oder ein anderes Konto umgestellt werden.
+- Die Anmeldebegrenzung zählt je Installationsverzeichnis; mehrere Webserver ohne
+  gemeinsames Verzeichnis zählen getrennt. bcrypt wertet nur die ersten 72 Byte eines
+  Passworts aus.
 
 ## 1.1.9 – 12.12.2026
 

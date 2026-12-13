@@ -4,6 +4,7 @@ class DEEC_Session
 {
 	public const REMEMBER_SECONDS = 2592000; // 30 days
 	public const REMEMBER_KEY = 'dewawi_remember';
+	public const LOGIN_TOKEN_KEY = 'dewawi_login_token';
 
 	public static function configure(): void
 	{
@@ -31,6 +32,7 @@ class DEEC_Session
 		Zend_Session::namespaceUnset('FileManager');
 		Zend_Session::namespaceUnset('MediaManager');
 
+		unset($_SESSION[self::LOGIN_TOKEN_KEY]);
 		$_SESSION[self::REMEMBER_KEY] = $remember;
 
 		if ($remember) {
@@ -56,6 +58,26 @@ class DEEC_Session
 		Zend_Session::namespaceUnset('ClientSwitch');
 		Zend_Session::namespaceUnset('FileManager');
 		Zend_Session::namespaceUnset('MediaManager');
+	}
+
+	/**
+	 * Binds the login form to the guest session that displayed it, so that a login cannot be submitted from
+	 * another site. The token outlives failed attempts and is replaced with the session at login.
+	 */
+	public static function loginToken(): string
+	{
+		Zend_Session::start();
+		if (!is_string($_SESSION[self::LOGIN_TOKEN_KEY] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $_SESSION[self::LOGIN_TOKEN_KEY])) {
+			$_SESSION[self::LOGIN_TOKEN_KEY] = bin2hex(random_bytes(32));
+		}
+		return $_SESSION[self::LOGIN_TOKEN_KEY];
+	}
+
+	public static function validLoginToken($token): bool
+	{
+		Zend_Session::start();
+		$expected = $_SESSION[self::LOGIN_TOKEN_KEY] ?? null;
+		return is_string($expected) && is_string($token) && strlen($token) === 64 && hash_equals($expected, $token);
 	}
 
 	public static function csrfToken(): string

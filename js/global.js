@@ -1182,7 +1182,8 @@ function save(button) {
 			timeout: 120000,
 			success: function (response) {
 				if (!response || response.saved !== true || response.ok === false || response.errors) {
-					showSaveError(response, false);
+					if (response && /^MESSAGES_PASSWORD_/.test(response.message || '')) pushMessages(Dewawi.message(response.message), 'danger', '#messages');
+					else showSaveError(response, false);
 					return;
 				}
 				Dewawi.setDirty(false);

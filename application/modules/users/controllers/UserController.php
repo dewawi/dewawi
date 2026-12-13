@@ -158,34 +158,41 @@ class Users_UserController extends Zend_Controller_Action
 						return;
 					}
 				}
-				if(isset($data['passwordactual']) && $data['passwordactual']) {
-					if(isset($data['passwordnew']) && $data['passwordnew']) {
-						if(isset($data['passwordconfirm']) && $data['passwordconfirm']) {
-							if($data['passwordnew'] == $data['passwordconfirm']) {
-								if(password_verify($data['passwordactual'], $user['password'])) {
-									if ($this->_helper->Access->isLocked($user['locked'], $user['lockedtime'], $this->_user['id'])) {
-										echo Zend_Json::encode(['saved' => false, 'message' => 'locked']);
-										return;
-									}
-									$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
-									if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
-									$userDb->updateUser($id, array('password' => password_hash($data['passwordnew'], PASSWORD_DEFAULT)));
-									echo Zend_Json::encode(array('saved' => true));
-								} else {
-									echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
-								}
-							} else {
-								echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
-							}
-						} else {
-							echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
-						}
-					} else {
-						echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
-					}
-				} else {
+				$actual = (string)($data['passwordactual'] ?? '');
+				$new = (string)($data['passwordnew'] ?? '');
+				if($actual === '' || $new === '' || $new !== (string)($data['passwordconfirm'] ?? '')) {
 					echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
+					return;
 				}
+				$error = DEEC_Password::policyError($new, [$user['username'], $user['email'], $user['name']]);
+				if($error) {
+					echo Zend_Json::encode(['saved' => false, 'message' => $error]);
+					return;
+				}
+				// Checking the current password is limited like a login, also for a session used by someone else.
+				$address = (string)$request->getServer('REMOTE_ADDR');
+				$throttle = new DEEC_LoginThrottle();
+				if($throttle->attempt('user:' . $id, $address)['wait'] > 0) {
+					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_PASSWORD_LIMITED']);
+					return;
+				}
+				if(!DEEC_Password::verify($actual, $user['password'])['valid']) {
+					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_PASSWORD_ACTUAL_INVALID']);
+					return;
+				}
+				$throttle->success('user:' . $id, $address);
+				if ($this->_helper->Access->isLocked($user['locked'], $user['lockedtime'], $this->_user['id'])) {
+					echo Zend_Json::encode(['saved' => false, 'message' => 'locked']);
+					return;
+				}
+				$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
+				if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
+				// The change applies only to the password that was just confirmed, not to one changed elsewhere meanwhile.
+				if(!$userDb->replacePassword((int)$id, $user['password'], DEEC_Password::hash($new), (int)$id)) {
+					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_SAVE_FAILED']);
+					return;
+				}
+				echo Zend_Json::encode(array('saved' => true));
 			} else {
 				$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
 				if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
@@ -209,99 +216,114 @@ class Users_UserController extends Zend_Controller_Action
 
 		$this->_helper->getHelper('layout')->disableLayout();
 
+		$request = $this->getRequest();
 		$form = new Users_Form_Login();
 		$this->view->form = $form;
 
-		if($this->getRequest()->isPost()) {
-			$formData = $this->getRequest()->getPost();
-			if($form->isValid($formData)) {
-				$username = $formData['username'];
-				$password = $formData['password'];
-				$stayLoggedIn = !empty($formData['stayLoggedIn']) ? 1 : 0;
+		if($request->isPost()) {
+			$data = (array)$request->getPost();
+			$login = is_string($data['username'] ?? null) ? $data['username'] : '';
+			$password = is_string($data['password'] ?? null) ? $data['password'] : '';
+			$remember = !empty($data['stayLoggedIn']);
+			// The password is never rendered back into the page.
+			$form->setValues(['username' => $login, 'stayLoggedIn' => $remember ? 1 : 0]);
 
-				$userDb = new Users_Model_DbTable_User();
-				try {
-					if (filter_var($username, FILTER_VALIDATE_EMAIL)) {
-						$user = $userDb->getUserByEmail($username);
-					} else {
-						$user = $userDb->getUserByUsername($username);
-					}
-				} catch (Exception $e) {
-					$user = null;
-				}
-
-				if($user) {
-					if($user->deleted) {
-						$auth->clearIdentity();
-						$this->_flashMessenger->addMessage('USERS_LOGIN_FAILED');
-					} else {
-						if($user->activated) {
-							if(password_verify($password, $user->password)) {
-								$rehash = password_needs_rehash($user->password, PASSWORD_DEFAULT);
-								$login = true;
-							} elseif($user->password == md5($password)) {
-								$rehash = true;
-								$login = true;
-							} else {
-								$rehash = false;
-								$login = false;
-								$auth->clearIdentity();
-								$this->_flashMessenger->addMessage('USERS_LOGIN_FAILED');
-							}
-
-							if($rehash) {
-								$userDb->updateUser($user->id, array('password' => password_hash($password, PASSWORD_DEFAULT)), $user->id);
-							}
-
-							if($login) {
-								$storage = $auth->getStorage();
-								$storage->write((object)array_diff_key($user->toArray(), array_flip(DEEC_Mail_Smtp::SECRETS)));
-
-								DEEC_Session::login(
-									(bool)$stayLoggedIn
-								);
-
-								$userDb->updateLoginTime($user->id);
-
-								$target = $this->_getParam('url', null);
-
-								$userTrackingDb = new Users_Model_DbTable_Usertracking();
-								$userTrackingDb->addUsertracking($user, $target);
-
-								if($target) {
-									$url = explode('|', $target);
-
-									if(isset($url[3]) && $url[3]) {
-										$this->_helper->redirector->gotoSimple($url[2], $url[1], $url[0], ['id' => $url[3]]);
-									} else {
-										$this->_helper->redirector->gotoSimple($url[2], $url[1], $url[0]);
-									}
-								}
-
-								$this->_helper->redirector->gotoSimple('index', 'index', 'index');
-							}
-						} else {
-							$auth->clearIdentity();
-							$this->_flashMessenger->addMessage('USERS_LOGIN_FAILED');
-						}
-					}
-				} else {
-					$auth->clearIdentity();
-					$this->_flashMessenger->addMessage('USERS_LOGIN_FAILED');
-					$form->setValues($formData);
-				}
-			} else {
-				$auth->clearIdentity();
+			if(!DEEC_Session::validLoginToken($data['_csrf'] ?? null)) {
+				// The page was open longer than its session, or the form was submitted from another site.
+				$this->_flashMessenger->addMessage(['type' => 'warning', 'message' => 'USERS_LOGIN_PAGE_EXPIRED']);
+			} elseif($login === '' || $password === '') {
 				$this->_flashMessenger->addMessage('USERS_LOGIN_FAILED');
-				$form->setValues($formData);
+			} else {
+				$message = $this->authenticate($login, $password, $remember);
+				if($message) $this->_flashMessenger->addMessage($message);
 			}
-
 		}
+
+		$this->view->loginToken = DEEC_Session::loginToken();
 		$this->view->messages = array_merge(
 						$this->_flashMessenger->getMessages(),
 						$this->_flashMessenger->getCurrentMessages()
 						);
 		$this->_flashMessenger->clearCurrentMessages();
+	}
+
+	/**
+	 * Logs the user in and redirects, or returns the message to show. Unknown, deleted and deactivated accounts
+	 * fail like a wrong password, with the same message and the same password hashing work.
+	 */
+	private function authenticate(string $login, string $password, bool $remember)
+	{
+		$userDb = new Users_Model_DbTable_User();
+		try {
+			$row = filter_var($login, FILTER_VALIDATE_EMAIL) ? $userDb->getUserByEmail($login) : $userDb->getUserByUsername($login);
+		} catch (Exception $e) {
+			$row = null;
+		}
+		$user = $row ? $row->toArray() : null;
+		$address = (string)$this->getRequest()->getServer('REMOTE_ADDR');
+		$account = $user ? 'user:' . $user['id'] : 'login:' . $login;
+		$throttle = new DEEC_LoginThrottle();
+
+		$attempt = $throttle->attempt($account, $address);
+		if($attempt['wait'] > 0) {
+			if($attempt['notice']) $this->logLogin('limited', $user, $address);
+			$this->getResponse()->setHttpResponseCode(429)->setHeader('Retry-After', (string)$attempt['wait'], true);
+			$minutes = (int)ceil($attempt['wait'] / 60);
+			return ['type' => 'warning', 'message' => $minutes === 1
+				? $this->view->translate('USERS_LOGIN_LIMITED_MINUTE')
+				: sprintf($this->view->translate('USERS_LOGIN_LIMITED'), $minutes)];
+		}
+
+		$check = DEEC_Password::verify($password, $user['password'] ?? null);
+		$valid = $check['valid'] && !empty($user['activated']);
+		if($valid && $check['rehash']) {
+			$hash = DEEC_Password::hash($password);
+			// A password changed in the meantime is kept; the login then fails like any outdated password.
+			if($userDb->replacePassword((int)$user['id'], $user['password'], $hash)) $user['password'] = $hash;
+			else $valid = false;
+		}
+		if(!$valid) {
+			$this->logLogin('failed', $user, $address);
+			return 'USERS_LOGIN_FAILED';
+		}
+		$throttle->success($account, $address);
+
+		Zend_Auth::getInstance()->getStorage()->write((object)array_diff_key($user, array_flip(DEEC_Mail_Smtp::SECRETS)));
+		DEEC_Session::login($remember);
+		$userDb->updateLoginTime($user['id']);
+
+		$target = $this->loginTarget($this->_getParam('url', null));
+		$userTrackingDb = new Users_Model_DbTable_Usertracking();
+		$userTrackingDb->addUsertracking((object)$user, $target ? implode('|', $target) : null);
+
+		if($target) {
+			$this->_helper->redirector->gotoSimple($target[2], $target[1], $target[0], isset($target[3]) ? ['id' => $target[3]] : []);
+		}
+		$this->_helper->redirector->gotoSimple('index', 'index', 'index');
+	}
+
+	/**
+	 * Returns the page the login was requested for as [module, controller, action, id], in the route spelling the
+	 * application dispatches. Anything else, and the login pages themselves, lead to the start page.
+	 */
+	private function loginTarget($value): ?array
+	{
+		if(!is_string($value) || $value === '') return null;
+		$parts = explode('|', $value);
+		if(count($parts) < 3 || count($parts) > 4) return null;
+		foreach(array_slice($parts, 0, 3) as $part) {
+			if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $part)) return null;
+		}
+		if(isset($parts[3]) && !preg_match('/^[1-9][0-9]{0,9}$/D', $parts[3])) return null;
+		if($parts[0] === 'users' && $parts[1] === 'user' && in_array($parts[2], ['login', 'logout', 'session'], true)) return null;
+		return $parts;
+	}
+
+	private function logLogin(string $event, ?array $user, string $address): void
+	{
+		// Only the account id and the address are logged, never the entered login name or password.
+		error_log(sprintf('DEWAWI security: login %s for %s from %s', $event, $user ? 'user ' . (int)$user['id'] : 'an unknown account',
+			filter_var($address, FILTER_VALIDATE_IP) ? $address : 'an unknown address'));
 	}
 
 	public function logoutAction()

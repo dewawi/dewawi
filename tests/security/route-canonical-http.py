@@ -172,8 +172,9 @@ php_admin_flag log_errors on
     def login(username):
         browser = Browser()
         status, _, page = browser.request('GET', '/users/user/login')
-        check(status == 200 and 'name="password"' in page, 'Login form unavailable')
-        status, location, _ = browser.request('POST', '/users/user/login', {'username': username, 'password': PASSWORD, 'stayLoggedIn': '0'})
+        token = re.search(r'name="_csrf" value="([a-f0-9]{64})"', page)
+        check(status == 200 and 'name="password"' in page and token, 'Login form unavailable')
+        status, location, _ = browser.request('POST', '/users/user/login', {'_csrf': token.group(1), 'username': username, 'password': PASSWORD, 'stayLoggedIn': '0'})
         check(status == 302 and '/users/user/login' not in location, f'Login failed for {username}: {status} {location}')
         status, _, _ = browser.request('GET', '/contacts/contact/index')
         check(status == 200 and browser.csrf, f'Authenticated page or CSRF token unavailable for {username}')

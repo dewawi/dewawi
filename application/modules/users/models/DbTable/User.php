@@ -82,6 +82,20 @@ class Users_Model_DbTable_User extends Zend_Db_Table_Abstract
 		$this->update($data, $where);
 	}
 
+	/**
+	 * Stores a new password hash only while the current one is unchanged, so that a rehash at login or a second
+	 * change cannot overwrite a password changed in the meantime. Rehashes keep the modification fields.
+	 */
+	public function replacePassword(int $id, string $current, string $hash, ?int $modifiedby = null): bool
+	{
+		$data = ['password' => $hash];
+		if($modifiedby) {
+			$data['modified'] = $this->_date;
+			$data['modifiedby'] = $modifiedby;
+		}
+		return $this->update($data, ['id = ?' => $id, 'password = ?' => $current]) === 1;
+	}
+
 	public function updateLoginTime($id)
 	{
 		$id = (int)$id;
