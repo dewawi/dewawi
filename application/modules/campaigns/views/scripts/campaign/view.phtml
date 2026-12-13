@@ -7,8 +7,10 @@ $this->headTitle($this->title);
 	'id' => 'campaign',
 	'tabs' => [
 		'overview' => ['title' => 'TABS_OVERVIEW'],
+		// Recipient and delivery error lists contain contact data.
 		'contacts' => [
 			'title' => 'TABS_CONTACTS',
+			'show' => $this->canViewContacts,
 			'html' => '<div id="campaign-recipients"></div>',
 			'a_attrs' => [
 				'data-tab-load' => 'getCampaignRecipients',
@@ -16,6 +18,7 @@ $this->headTitle($this->title);
 		],
 		'errors' => [
 			'title' => 'TABS_ERRORS',
+			'show' => $this->canViewContacts,
 			'html' => '<div id="campaign-errors"></div>',
 			'a_attrs' => [
 				'data-tab-load' => 'getCampaignErrors',

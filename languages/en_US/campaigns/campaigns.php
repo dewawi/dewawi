@@ -22,6 +22,7 @@
 	'CAMPAIGNS_NO_ERRORS' => 'No delivery errors',
 	'CAMPAIGNS_RESEND' => 'Send again',
 	'CAMPAIGNS_RESPONSIBLE_PERSON' => 'Responsible person',
+	'CAMPAIGNS_RESPONSIBLE_NOT_AUTHORIZED' => 'This user cannot send emails for this client. Please choose an active user of this client.',
 	'CAMPAIGNS_TITLE' => 'Title',
 	'CAMPAIGNS_RECIPIENT_CATEGORY' => 'Recipient category',
 	'CAMPAIGNS_ALL_CATEGORIES' => 'All categories',

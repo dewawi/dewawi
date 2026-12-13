@@ -85,6 +85,7 @@
 	'CAMPAIGNS_CONTACT_PERSONS' => 'Kontaktpersonen',
 	'CAMPAIGNS_RESEND' => 'Erneut senden',
 	'CAMPAIGNS_RESPONSIBLE_PERSON' => 'Verantwortliche',
+	'CAMPAIGNS_RESPONSIBLE_NOT_AUTHORIZED' => 'Dieser Benutzer darf für diesen Mandanten keine E-Mails versenden. Bitte wählen Sie einen aktiven Benutzer dieses Mandanten.',
 	'CAMPAIGNS_ADDRESS' => 'Adresse',
 	'CAMPAIGNS_CONTACT_DATA' => 'Kontaktdaten',
 	'CAMPAIGNS_BILLING_ADDRESS' => 'Rechnungsadresse',

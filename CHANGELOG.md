@@ -46,11 +46,19 @@ Entwicklungsstand.
   `configs/mail.ini` hinterlegte Zuordnung und nur nach Freigabe wiederverwendet.
 - Lesestatus ändert sich nur per POST mit CSRF-Token; das Öffnen einer Nachricht speichert
   nichts.
+- Kampagnen: Automatisches Speichern übernimmt nur Formularfelder mit gültigen Werten;
+  interne Felder wie Löschung, Abschluss oder letzter Versand setzt nur der Server.
+  Verantwortliche müssen aktive Benutzer des Kampagnenmandanten oder seines Haupt- bzw.
+  Untermandanten sein (Administratoren für selbst angelegte Kampagnen); der Cronjob prüft
+  das vor jedem Versand erneut. Empfänger- und Fehlerlisten erfordern das Ansichtsrecht
+  für Kontakte, ohne dieses Recht werden die Reiter nicht angezeigt.
 
 ### Fehlerbehebungen
 
 - Posteingang: Detailansicht und Anhangsdownload wurden vom CSRF-Schutz als verändernde
   GET-Aufrufe abgewiesen (HTTP 405); sie sind jetzt als lesende Routen freigegeben.
+- Kampagnen: Das automatische Speichern meldet Erfolg und Eingabefehler wieder direkt am
+  Feld statt „Status unbekannt“.
 
 ### SQL/Schema
 
@@ -71,6 +79,9 @@ Entwicklungsstand.
   `configs/` behalten. Optional `configs/mail.ini` nach `configs/mail.sample.ini` anlegen.
 - Benutzern, die persönliche Postfächer einrichten sollen, die Berechtigung
   *E-Mail → Postfächer* geben.
+- Kampagnen, deren Verantwortliche nicht mehr versenden dürfen (z. B. deaktivierte
+  Benutzer), überspringt der Cronjob mit einem Eintrag in `logs/cron.log`; in der
+  Kampagne eine berechtigte verantwortliche Person wählen.
 
 ### Bekannte Einschränkungen
 

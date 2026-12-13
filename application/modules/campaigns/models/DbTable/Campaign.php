@@ -16,6 +16,12 @@ class Campaigns_Model_DbTable_Campaign extends DEEC_Model_DbTable_Entity
 		return $row;
 	}
 
+	// Same rule as the cron sender check, so a saved responsible user can actually send.
+	public function isAuthorizedSender(array $campaign): bool
+	{
+		return (bool)$this->getAdapter()->fetchRow(DEEC_User::CAMPAIGN_SENDER_SQL, DEEC_User::campaignSenderParams($campaign));
+	}
+
 	public function getLatestCampaigns()
 	{
 		$where = array();

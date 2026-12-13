@@ -85,9 +85,13 @@ foreach ($campaigns as $campaign) {
 
 	if (!$okByInterval) continue;
 
-	// responsible must exist
+	// The stored responsible user must still be allowed to send for the campaign's client.
 	if (!empty($campaign['responsible'])) {
-		$user = $User->getUser($campaign['responsible']);
+		$user = $User->getCampaignSender($campaign);
+		if (!$user) {
+			error_log(date("Y-m-d H:i:s")." Campaign {$campaign['id']} skipped: responsible user is not authorized to send for this client.\n", 3, $log_file);
+			continue;
+		}
 		try {
 			$result = $Email->send($user, 0, 0, $campaign);
 
@@ -105,22 +109,6 @@ foreach ($campaigns as $campaign) {
 		}
 	}
 }
-
-// Test cron for campaigns
-/*if(date("i") % 3 == 0) {
-	//if(isBetween("03:00", "23:00", date("H:i"))) {
-		foreach($campaigns as $campaign) {
-			//echo $campaign['title'];
-			if($campaign['activated'] && !$campaign['deleted']) {
-				if($campaign['responsible']) {
-					$user = $User->getUser($campaign['responsible']);
-					$Email->send($user, 0, 0, $campaign);
-					//echo 123;
-				}
-			}
-		}
-	//}
-}*/
 
 // Public Nominatim requires a manually reviewed single address; see application/cli/contact-geocode.php.
 

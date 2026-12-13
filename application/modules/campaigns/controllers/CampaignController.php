@@ -2,6 +2,9 @@
 
 class Campaigns_CampaignController extends DEEC_Controller_Action
 {
+	// Campaign columns edited through the shared email form.
+	protected const EMAIL_FIELDS = ['cc' => 'emailcc', 'bcc' => 'emailbcc', 'replyto' => 'emailreplyto', 'subject' => 'emailsubject', 'body' => 'emailbody'];
+
 	protected function buildIndexView(): void
 	{
 		$this->buildListView([
@@ -45,128 +48,8 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 			$options = $this->_helper->Options->getOptions($form);
 
 			if($request->isPost()) {
-				header('Content-type: application/json');
-				$this->_helper->viewRenderer->setNoRender();
-				$this->_helper->getHelper('layout')->disableLayout();
-				$data = $request->getPost();
-				$element = key($data);
-				if(isset($form->$element) && $form->isValidPartial($data) || true) {
-					$data['contactperson'] = $this->_user['name'];
-					if(isset($data['currency'])) {
-						$positionsDb = new Campaigns_Model_DbTable_Campaignpos();
-						/*$positions = $positionsDb->getPositions($id);
-						foreach($positions as $position) {
-							$positionsDb->updatePosition($position->id, array('currency' => $data['currency']));
-						}*/
-						//$this->_helper->Currency->convert($id, 'creditnote');
-					}
-					if(isset($data['expectedrevenue'])) {
-						$locale = Zend_Registry::get('Zend_Locale');
-						$data['expectedrevenue'] = Zend_Locale_Format::getNumber($data['expectedrevenue'], array('precision' => 2,'locale' => $locale));
-					}
-					if(isset($data['budgetedcost'])) {
-						if($data['budgetedcost']) {
-							$locale = Zend_Registry::get('Zend_Locale');
-							$data['budgetedcost'] = Zend_Locale_Format::getNumber($data['budgetedcost'], array('precision' => 2,'locale' => $locale));
-						} else {
-							$data['budgetedcost'] = NULL;
-						}
-					}
-					if(isset($data['actualcost'])) {
-						if($data['actualcost']) {
-							$locale = Zend_Registry::get('Zend_Locale');
-							$data['actualcost'] = Zend_Locale_Format::getNumber($data['actualcost'], array('precision' => 2,'locale' => $locale));
-						} else {
-							$data['actualcost'] = NULL;
-						}
-					}
-					if (isset($data['interval'])) {
-						$interval = (int)$data['interval'];
-						$data['interval'] = $interval > 0 ? $interval : 60;
-					}
-					if(isset($data['batchsize'])) {
-						$batchSize = (int)$data['batchsize'];
-						$data['batchsize'] = $batchSize > 0 ? min($batchSize, 1000) : 1;
-					}
-					// Normalize campaign sending window.
-					foreach (['startwindow', 'endwindow'] as $key) {
-						if (!isset($data[$key])) {
-							continue;
-						}
-
-						$value = trim($data[$key]);
-
-						if ($value === '') {
-							$data[$key] = null;
-							continue;
-						}
-
-						if (!preg_match('/^\d{2}:\d{2}$/', $value)) {
-							$data[$key] = null;
-							continue;
-						}
-
-						$data[$key] = $value . ':00';
-					}
-					if(isset($data['startdate'])) {
-						$data['startdate'] = trim($data['startdate']);
-						if ($data['startdate']) {
-							try {
-								// Accept either date or datetime
-								$fmt = (strpos($data['startdate'], ':') !== false) ? 'dd.MM.yyyy HH:mm' : 'dd.MM.yyyy';
-								$zd = new Zend_Date($data['startdate'], $fmt, 'de');
-								// If only a date was given, we start at 00:00
-								$data['startdate'] = $zd->toString('yyyy-MM-dd') . (strpos($fmt, 'HH') ? ' ' . $zd->toString('HH:mm:00') : ' 00:00:00');
-							} catch (Exception $e) {
-								$data['startdate'] = null;
-							}
-						} else {
-							$data['startdate'] = null;
-						}
-					}
-					if(isset($data['duedate'])) {
-						$data['duedate'] = trim($data['duedate']);
-						if ($data['duedate']) {
-							try {
-								$fmt = (strpos($data['duedate'], ':') !== false) ? 'dd.MM.yyyy HH:mm' : 'dd.MM.yyyy';
-								$zd = new Zend_Date($data['duedate'], $fmt, 'de');
-								// If only a date was given, end at 23:59
-								$data['duedate'] = $zd->toString('yyyy-MM-dd') . (strpos($fmt, 'HH') ? ' ' . $zd->toString('HH:mm:00') : ' 23:59:59');
-							} catch (Exception $e) {
-								$data['duedate'] = null;
-							}
-						} else {
-							$data['duedate'] = null;
-						}
-					}
-					if(isset($data['cc'])) {
-						$data['emailcc'] = $data['cc'];
-						unset($data['cc']);
-					}
-					if(isset($data['bcc'])) {
-						$data['emailbcc'] = $data['bcc'];
-						unset($data['bcc']);
-					}
-					if(isset($data['replyto'])) {
-						$data['emailreplyto'] = $data['replyto'];
-						unset($data['replyto']);
-					}
-					if(isset($data['subject'])) {
-						$data['emailsubject'] = $data['subject'];
-						unset($data['subject']);
-					}
-					if(isset($data['body'])) {
-						$data['emailbody'] = $data['body'];
-						unset($data['body']);
-					}
-
-					unset($data['id']);
-
-					$campaignDb->updateById($id, $data);
-					echo Zend_Json::encode($campaignDb->getCampaign($id));
-				} else {
-					echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
-				}
+				$this->disableView();
+				return $this->saveCampaign($form, $options, $campaignDb, $campaign);
 			} else {
 				if($id > 0) {
 					$data = $campaign;
@@ -232,6 +115,7 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 
 					$this->view->form = $form;
 					$this->view->users = $users;
+					$this->view->canViewContacts = $this->canViewContacts();
 					$this->view->activeTab = $activeTab;
 					$this->view->attachments = $attachments;
 					$this->view->toolbar = $toolbar;
@@ -242,9 +126,94 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 		$this->view->messages = $this->_flashMessenger->getMessages();
 	}
 
+	// Saves only campaign form fields, the campaign email fields and the toolbar state; internal columns stay server-controlled.
+	protected function saveCampaign(Campaigns_Form_Campaign $form, array $options, Campaigns_Model_DbTable_Campaign $campaignDb, array $campaign)
+	{
+		$post = (array)$this->getRequest()->getPost();
+		unset($post['id']);
+		$posted = array_intersect_key($post, $form->getElements() + self::EMAIL_FIELDS + ['state' => true]);
+		if (!$posted) return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_FORM_IS_INVALID']);
+
+		if (array_key_exists('state', $posted)) $options['state'] = $this->_helper->Options->getOptions(new Campaigns_Form_Toolbar())['state'] ?? [];
+		$errors = [];
+		foreach ($posted as $name => $value) {
+			if (!is_scalar($value)) $errors[$name][] = 'invalid';
+			elseif ($name !== 'responsible' && isset($options[$name]) && !array_key_exists((string)$value, $options[$name])) $errors[$name][] = 'invalid';
+		}
+		if (!$errors && !$form->isValidPartial($post)) $errors = $form->getErrors();
+		if ($errors) return $this->_helper->json(['ok' => false, 'errors' => $this->toErrorMessages($errors, $form)]);
+
+		$values = $form->getFilteredValuesPartial($post);
+		foreach (self::EMAIL_FIELDS as $name => $column) {
+			if (array_key_exists($name, $posted)) $values[$column] = (string)$posted[$name];
+		}
+		if (array_key_exists('state', $posted)) $values['state'] = (int)$posted['state'];
+
+		if (array_key_exists('responsible', $values) && !$campaignDb->isAuthorizedSender(['responsible' => $values['responsible']] + $campaign)) {
+			return $this->_helper->json(['ok' => false, 'errors' => ['responsible' => [$this->view->translate('CAMPAIGNS_RESPONSIBLE_NOT_AUTHORIZED')]]]);
+		}
+
+		$values = $this->normalizeCampaignValues($values);
+		$values['contactperson'] = $this->_user['name'];
+		$campaignDb->updateById((int)$campaign['id'], $values);
+
+		return $this->sendSaveResponse((int)$campaign['id'], array_intersect_key($campaignDb->getCampaign((int)$campaign['id']), $values));
+	}
+
+	protected function normalizeCampaignValues(array $values): array
+	{
+		if (array_key_exists('interval', $values)) {
+			$interval = (int)$values['interval'];
+			$values['interval'] = $interval > 0 ? $interval : 60;
+		}
+		if (array_key_exists('batchsize', $values)) {
+			$batchSize = (int)$values['batchsize'];
+			$values['batchsize'] = $batchSize > 0 ? min($batchSize, 1000) : 1;
+		}
+		// Sending window as HH:MM:00, otherwise unrestricted.
+		foreach (['startwindow', 'endwindow'] as $key) {
+			if (!array_key_exists($key, $values)) continue;
+			$value = trim((string)$values[$key]);
+			$values[$key] = preg_match('/^\d{2}:\d{2}$/', $value) ? $value . ':00' : null;
+		}
+		// Accept a date or a date with time; a date alone starts at 00:00 and ends at 23:59:59.
+		foreach (['startdate' => ' 00:00:00', 'duedate' => ' 23:59:59'] as $key => $defaultTime) {
+			if (!array_key_exists($key, $values)) continue;
+			$value = trim((string)$values[$key]);
+			$values[$key] = null;
+			if ($value === '') continue;
+			try {
+				$withTime = strpos($value, ':') !== false;
+				$date = new Zend_Date($value, $withTime ? 'dd.MM.yyyy HH:mm' : 'dd.MM.yyyy', 'de');
+				$values[$key] = $date->toString('yyyy-MM-dd') . ($withTime ? ' ' . $date->toString('HH:mm:00') : $defaultTime);
+			} catch (Exception $e) {
+			}
+		}
+
+		return $values;
+	}
+
+	protected function getViewAssigns(array $row, $form): array
+	{
+		return ['canViewContacts' => $this->canViewContacts()];
+	}
+
+	protected function canViewContacts(): bool
+	{
+		return (new DEEC_Permission((array)$this->_user))->hasPermission('contacts', 'contact', 'view');
+	}
+
+	// Recipient and delivery error lists expose contact data and need the contacts view permission.
+	protected function denyContactData()
+	{
+		$this->getResponse()->setHttpResponseCode(403);
+		return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_ACCESS_DENIED']);
+	}
+
 	public function recipientsAction()
 	{
 		$this->disableView();
+		if (!$this->canViewContacts()) return $this->denyContactData();
 
 		$id = (int)$this->_getParam('id', 0);
 		$page = max(1, (int)$this->_getParam('page', 1));
@@ -291,6 +260,7 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 	public function errorsAction()
 	{
 		$this->disableView();
+		if (!$this->canViewContacts()) return $this->denyContactData();
 
 		$id = (int)$this->_getParam('id', 0);
 
@@ -328,6 +298,8 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 		$data['modifiedby'] = 0;
 		$data['locked'] = 0;
 		$data['lockedtime'] = null;
+		// The copy keeps its responsible sender only while that user may still send for this client.
+		if (!$campaignDb->isAuthorizedSender(['createdby' => (int)$this->_user['id']] + $campaign)) $data['responsible'] = (int)$this->_user['id'];
 
 		$newID = $campaignDb->create($data);
 		echo $newID;
