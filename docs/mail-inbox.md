@@ -250,9 +250,14 @@ worker also fills the search text of messages stored before E1B.
   mailbox (`mailmessagesource` holds additional identities of one message).
   Message-ID and content hash are never used to merge messages.
 - A changed UIDVALIDITY yields new identities. A server copy is linked to an
-  existing local message only if exactly one candidate without a current server
-  location has the same SHA-256, size and (for IMAP copies) arrival time; with
-  several candidates a new message is stored and counted as ambiguous.
+  existing local message only if the match is unique on both sides: exactly one
+  candidate without a current server location has the same SHA-256, size and (for
+  IMAP copies) arrival time, and no other server copy of the current UIDVALIDITY
+  (already stored, or still pending in this or a later run) has the same content
+  (and arrival time). Pending copies of the same size are compared by content
+  (`BODY.PEEK[]`; more than 20 count as ambiguous). Otherwise a new message is
+  stored and counted as ambiguous; the earlier copies are kept and marked
+  `serverremoved` once the whole folder was examined.
 - Messages removed or moved on the server are kept and marked `serverremoved`;
   the list hides them unless „Auf dem Server gelöschte Nachrichten einbeziehen“ is
   selected. Messages over 20 MiB or unreadable are skipped and counted.

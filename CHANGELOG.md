@@ -58,6 +58,11 @@ Entwicklungsstand.
   und dessen Nachrichten bei gleicher UIDVALIDITY als bekannt übersprungen werden.
   Passwort-, Namens- und Transportänderungen bleiben ohne Einschränkung möglich; während
   eines laufenden Abrufs wird ein Kontowechsel erst danach angenommen.
+- Posteingang: Nach einer geänderten UIDVALIDITY wird eine Servernachricht nur noch mit
+  einer vorhandenen Nachricht verknüpft, wenn die Zuordnung auf beiden Seiten eindeutig ist –
+  auch über mehrere Abrufe und Abrufgrenzen hinweg. Liegen auf dem Server mehrere identische
+  Kopien, werden sie getrennt gespeichert; bisher konnte eine von ihnen willkürlich Identität
+  und Lesestatus einer früheren Nachricht oder einer importierten .eml-Datei übernehmen.
 - Lesestatus ändert sich nur per POST mit CSRF-Token; das Öffnen einer Nachricht speichert
   nichts.
 - Kampagnen: Automatisches Speichern übernimmt nur Formularfelder mit gültigen Werten;

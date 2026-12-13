@@ -11,9 +11,13 @@ class Mail_Service_Sync
 	public const INTERVAL = 300;
 	public const MAX_BACKOFF = 21600;
 	private const CHUNK = 500;
+	// Pending server copies of the same size whose content is compared before linking; more counts as ambiguous.
+	private const MAX_TWINS = 20;
 
 	private Zend_Db_Adapter_Abstract $db;
 	private array $limits;
+	// Per folder run: pending server UIDs, their metadata (loaded once when needed) and content hashes.
+	private array $server = [];
 
 	/** @param array{messages?: int, bytes?: int} $limits */
 	public function __construct(Zend_Db_Adapter_Abstract $db, array $limits = [])
@@ -109,6 +113,7 @@ class Mail_Service_Sync
 		$skipped = array_map('intval', $this->db->fetchCol('SELECT uid FROM mailskip WHERE clientid = ? AND mailfolderid = ? AND uidvalidity = ?', [$clientId, (int)$folder['id'], $validity]));
 		$pending = array_values(array_filter(array_reverse($server), static fn($uid) => !isset($known[$uid])));
 		$pending = array_values(array_diff($pending, $skipped));
+		$this->server = ['imap' => $imap, 'pending' => $pending, 'meta' => null, 'sha256' => []];
 
 		// Newest first, within message, byte and time budgets; the rest continues at the next run.
 		$budget = ['messages' => $this->limits['messages'], 'bytes' => $this->limits['bytes']];
@@ -158,14 +163,16 @@ class Mail_Service_Sync
 		$key = Mail_Service_Import::sourceKey('', $source);
 		$sha256 = hash('sha256', $raw);
 		// Link a local message without a current server location (an imported .eml file or a copy from an earlier
-		// UIDVALIDITY) only when exactly one such candidate has the same content, size and, for IMAP copies, arrival time.
+		// UIDVALIDITY) only when the match is unique on both sides: exactly one such candidate has the same content, size
+		// and, for IMAP copies, arrival time, and no other server copy of the current UIDVALIDITY could be the same message.
 		$candidates = $this->db->fetchAll('SELECT id, source, receivedutc FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND rawsha256 = ? AND rawsize = ?'
 			. ' AND (uidvalidity IS NULL OR uidvalidity <> ? OR serverremoved IS NOT NULL) AND (folder IS NULL OR folder = ?)'
 			. ' AND NOT EXISTS (SELECT 1 FROM mailmessagesource s WHERE s.clientid = mailmessage.clientid AND s.mailboxid = mailmessage.mailboxid AND s.sourcekey = ?)',
 			[$clientId, $mailboxId, $sha256, strlen($raw), $validity, self::FOLDER, $key]);
 		$date = $meta['internaldate'] ? $meta['internaldate']->format('Y-m-d H:i:s') : null;
 		$candidates = array_values(array_filter($candidates, static fn($row) => $row['source'] !== 'imap' || $date === null || $row['receivedutc'] === $date));
-		if (count($candidates) === 1) {
+		$ambiguous = count($candidates) > 1 || ($candidates && $this->twin($mailbox, $validity, $uid, $sha256, strlen($raw), $candidates[0]['source'] === 'imap' ? $date : null));
+		if (count($candidates) === 1 && !$ambiguous) {
 			$id = (int)$candidates[0]['id'];
 			$this->db->beginTransaction();
 			try {
@@ -183,7 +190,36 @@ class Mail_Service_Sync
 			$this->skip($folder, $validity, $uid, $reason, strlen($raw));
 			return 'skipped';
 		}
-		return count($candidates) > 1 && $result['created'] ? 'ambiguous' : 'imported';
+		return $ambiguous && $result['created'] ? 'ambiguous' : 'imported';
+	}
+
+	// Another server copy of the current UIDVALIDITY with the same content (and arrival time, if given): already stored,
+	// or still pending in this or a later run. Pending copies of the same size are compared by content.
+	private function twin(array $mailbox, int $validity, int $uid, string $sha256, int $size, ?string $date): bool
+	{
+		$sql = 'SELECT 1 FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND uid <> ? AND serverremoved IS NULL AND rawsha256 = ? AND rawsize = ?';
+		$bind = [(int)$mailbox['clientid'], (int)$mailbox['id'], self::FOLDER, $validity, $uid, $sha256, $size];
+		if ($date !== null) { $sql .= ' AND receivedutc = ?'; $bind[] = $date; }
+		if ($this->db->fetchOne($sql . ' LIMIT 1', $bind)) return true;
+		$imap = $this->server['imap'];
+		if ($this->server['meta'] === null) {
+			$this->server['meta'] = [];
+			foreach (array_chunk($this->server['pending'], self::CHUNK) as $batch) $this->server['meta'] += $imap->metadata($batch);
+		}
+		$same = array_keys(array_filter($this->server['meta'], static fn($meta, $other) => $other !== $uid && $meta['size'] === $size
+			&& ($date === null || ($meta['internaldate'] && $meta['internaldate']->format('Y-m-d H:i:s') === $date)), ARRAY_FILTER_USE_BOTH));
+		if (count($same) > self::MAX_TWINS) return true;
+		try {
+			foreach ($same as $other) {
+				$this->server['sha256'][$other] ??= hash('sha256', $imap->body($other));
+				if (hash_equals($this->server['sha256'][$other], $sha256)) return true;
+			}
+		} catch (DEEC_Mail_ImapException $exception) {
+			// Expunged meanwhile: not proven unique. Connection failures end the run as usual, so nothing is decided on them.
+			if ($exception->category() !== 'protocol') throw $exception;
+			return true;
+		}
+		return false;
 	}
 
 	// Marks local copies that are no longer on the server; nothing is deleted. Copies from an earlier UIDVALIDITY

@@ -109,6 +109,51 @@ check($result['linked'] === 1 && $result['imported'] === 0 && $file['source'] ==
 $importedAgain = (new Mail_Service_Import($db, 1))->import(1, $shared, $eml);
 check($importedAgain['id'] === $imported['id'] && !$importedAgain['created'], 'Re-import of the file still finds it');
 
+// --- Linking needs a unique match on both sides, also across runs and budgets ---
+$rec = $mailbox(['name' => 'Reconcile', 'imapuser' => $accounts['reconcile']['user'], 'credentialsource' => 'imap']);
+$own($rec, $accounts['reconcile']['password']);
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'reconcile', 'value' => 500]);
+// Same subject length: equal sizes, so pending server copies are compared by content.
+[$unique, $twice, $two] = [imapMessage('Reconcile U'), imapMessage('Reconcile D'), imapMessage('Reconcile E')];
+$add('reconcile', $unique, 200);
+$add('reconcile', $twice, 201);
+$add('reconcile', $two, 202);
+$add('reconcile', $two, 202);
+check($sync($rec)['imported'] === 4, 'Reconcile mailbox imported');
+$old = static fn(string $raw) => array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? AND rawsha256 = ? AND uidvalidity = 500 ORDER BY id', [$rec, hash('sha256', $raw)]));
+[$oldUnique, $oldTwice, $oldTwo] = [$old($unique)[0], $old($twice)[0], $old($two)];
+foreach ([$oldUnique, $oldTwice] as $id) $db->insert('mailmessageuser', ['clientid' => 1, 'mailmessageid' => $id, 'userid' => 1, 'seen' => 1, 'modified' => gmdate('Y-m-d H:i:s')]);
+$file = imapMessage('Reconcile F');
+$fileId = (new Mail_Service_Import($db, 1))->import(1, $rec, $file)['id'];
+// New UIDVALIDITY: one old copy and two identical new ones, two old and one new, a file and two server copies.
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'reconcile', 'value' => 501]);
+imapControl(['op' => 'expunge', 'mailbox' => 'reconcile', 'uid' => 4]);
+$add('reconcile', $twice, 201);
+$add('reconcile', $file, 203);
+$add('reconcile', $file, 204);
+$total = ['imported' => 0, 'linked' => 0, 'ambiguous' => 0, 'removed' => 0];
+for ($run = 0; $run < 5 && ($result = $sync($rec, ['messages' => 2]))['pending'] >= 0; $run++) {
+	foreach ($total as $key => $value) $total[$key] += $result[$key];
+	if ($result['pending'] === 0) break;
+}
+check($run === 2 && $total === ['imported' => 5, 'linked' => 1, 'ambiguous' => 5, 'removed' => 3], 'Bounded runs over a UIDVALIDITY change: ' . json_encode($total + ['runs' => $run + 1]));
+$message = static fn(int $id) => $db->fetchRow('SELECT * FROM mailmessage WHERE id = ?', [$id]);
+check($message($oldUnique)['uidvalidity'] === '501' && $message($oldUnique)['serverremoved'] === null && (int)$db->fetchOne('SELECT seen FROM mailmessageuser WHERE mailmessageid = ?', [$oldUnique]) === 1,
+	'Unique copy linked despite server copies of the same size; read state kept');
+check($message($oldTwice)['uidvalidity'] === '500' && $message($oldTwice)['serverremoved'] !== null && (int)$db->fetchOne('SELECT seen FROM mailmessageuser WHERE mailmessageid = ?', [$oldTwice]) === 1,
+	'One old and two identical new copies: not linked, old copy kept and marked, read state kept');
+check(array_map(static fn($id) => $message($id)['serverremoved'] !== null && $message($id)['uidvalidity'] === '500', $oldTwo) === [true, true], 'Two old and one new copy: both old copies kept and marked');
+check($message($fileId)['source'] === 'import' && $message($fileId)['folder'] === null, 'File with two identical server copies stays unlinked');
+$current = $db->fetchCol('SELECT uid FROM mailmessage WHERE mailboxid = ? AND uidvalidity = 501 AND serverremoved IS NULL ORDER BY uid', [$rec]);
+check($current === ['1', '2', '3', '5', '6', '7'] && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$rec]) === 10, 'Each server copy maps to exactly one local message; nothing deleted');
+check(($again = $sync($rec))['imported'] === 0 && $again['linked'] === 0 && $again['removed'] === 0, 'Repeated run changes nothing');
+check((int)$db->fetchOne('SELECT ambiguouscount FROM mailfolder WHERE mailboxid = ?', [$rec]) === 5, 'Ambiguous copies counted');
+// Another change: the unique message is linked again, every copy with a twin stays separate.
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'reconcile', 'value' => 502]);
+$result = $sync($rec);
+check($result['linked'] === 1 && $result['ambiguous'] === 5 && $message($oldUnique)['uidvalidity'] === '502', 'Second change: ' . json_encode($result));
+check($readOnly(), 'Reconciliation stayed read-only');
+
 // --- Oversized and unreadable server copies are skipped once, without retry loops ---
 file_put_contents($work . '/large.eml', imapMessage('Large', str_repeat("0123456789abcdef\r\n", 1200000)));
 $large = imapControl(['op' => 'add', 'mailbox' => 'shared', 'path' => $work . '/large.eml'])['uid'];
