@@ -29,6 +29,7 @@ try:
             (work/'application'/entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
     (work/'application/cli').mkdir()
     shutil.copy(root/'application/cli/mail-sync.php', work/'application/cli/mail-sync.php')
+    shutil.copy(root/'application/cli/smtp-credentials.php', work/'application/cli/smtp-credentials.php')
     (work/'files').mkdir()
     (work/'configs').mkdir()
     (work/'tools').mkdir()
@@ -59,7 +60,6 @@ try:
     # The longest storable mailbox password (DEEC_Mail_Credentials::MAX_PASSWORD bytes), multibyte.
     pad = 725 - len(accounts['reconcile']['password'].encode())
     accounts['reconcile']['password'] += 'ü' * (pad // 2) + 'x' * (pad % 2)
-    # The user SMTP password column holds at most 32 characters.
     marker = 'SMTP-' + secrets.token_hex(8)
     sha = lambda value: hashlib.sha256(value.encode()).hexdigest()
     (work/'imap.json').write_text(json.dumps({'control': free_port(), 'pki': str(work/'pki'), 'ready': str(work/'imap.ready'), 'marker_sha256': sha(marker),
@@ -85,6 +85,7 @@ try:
     subprocess.run(['php', str(root/'tests/mail/sync.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/mailbox.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/search.php')], check=True, env=env)
+    subprocess.run(['php', str(root/'tests/mail/smtp.php')], check=True, env=env)
     with (work/'http.log').open('w') as log:
         web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
         time.sleep(.4)
