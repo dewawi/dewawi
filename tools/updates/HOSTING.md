@@ -204,9 +204,14 @@ make an old approval valid. Do not switch to B to clear interrupted A state.
    verifier/time and actual SHA-256. A readable backup and report hash are verified
    by the application; it cannot itself certify the external restoration or the
    truth of the independent report. A checkbox is never considered evidence.
+   The accompanying file backup must include `files/mail/` and the private key
+   `configs/mail-credentials.key` (with the optional `configs/mail.ini`); restoring
+   the database without that key means mailbox passwords must be entered again.
 3. Inventory/stop all writers outside the instrumented installation, including
    external jobs and privileged clients. Record an independently checked report,
    hash, confirmer and time. Keep deployment/code/catalog frozen during the run.
+   The inbound email worker (`application/cli/mail-sync.php`) does nothing while
+   maintenance is active; its cron entry may stay.
 4. For first registration, independently audit historical data/backfills through
    1.1.8 and installation provenance. Matching schema is insufficient. Retain a
    dated report with the actual checks/results, verifier and SHA-256. Never attest

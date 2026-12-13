@@ -3,7 +3,64 @@
 ## Unreleased
 
 Entwicklung für **1.2.0**. Neue Schemaänderungen werden als Migrationsübergang
-1.1.9 → 1.2.0 angelegt.
+1.1.9 → 1.2.0 angelegt. Noch nicht veröffentlicht; Angaben beschreiben den
+Entwicklungsstand.
+
+### Neue Funktionen
+
+- E-Mail-Posteingang mit IMAP (E1B): persönliche und gemeinsame Postfächer werden
+  automatisch und ausschließlich lesend aus dem Posteingang (INBOX) des Mailservers
+  abgerufen; Thunderbird und andere Programme behalten ihren Stand. Einrichtung mit
+  Servervorschlag aus vorhandenen SMTP-Daten und DNS, Verbindungstest, Statusanzeige,
+  „Jetzt abrufen“, Pausieren und „Erneut versuchen“. Siehe
+  [E-Mail-Posteingang](docs/mail-inbox.md#imap-mailboxes-e1b).
+- Persönlicher Lesestatus je Benutzer, Ungelesen-Zähler, Suche über Betreff, Absender,
+  Empfänger, CC und Text sowie Filter (Postfach, ungelesen, Anhänge, Zeitraum, auf dem
+  Server gelöschte Nachrichten).
+- Rechte und Protokoll: neue Berechtigung *E-Mail → Postfächer* (standardmäßig nicht
+  vergeben) für persönliche Postfächer; gemeinsame Postfächer verwalten Administratoren
+  im eigenen Mandanten. Administratorrechte allein erlauben weiterhin kein Lesen.
+  Mitgliedschaften und Änderungen werden protokolliert.
+
+### Sicherheit
+
+- Nur TLS/STARTTLS mit Zertifikatsprüfung, Netzwerkrichtlinie gegen interne Ziele,
+  IMAP-Befehls-Allowlist ohne schreibende Befehle. IMAP-Passwörter werden mit dem
+  Installationsschlüssel `configs/mail-credentials.key` verschlüsselt; gespeicherte
+  SMTP-Passwörter werden nur für denselben Server oder eine vom Betreiber in
+  `configs/mail.ini` hinterlegte Zuordnung und nur nach Freigabe wiederverwendet.
+- Lesestatus ändert sich nur per POST mit CSRF-Token; das Öffnen einer Nachricht speichert
+  nichts.
+
+### Fehlerbehebungen
+
+- Posteingang: Detailansicht und Anhangsdownload wurden vom CSRF-Schutz als verändernde
+  GET-Aufrufe abgewiesen (HTTP 405); sie sind jetzt als lesende Routen freigegeben.
+
+### SQL/Schema
+
+- Migration `1.1.9-1.2.0/001-mail-imap-sync.sql`: Berechtigungsspalte `permission.mail`,
+  Verbindungs-, Abruf- und Zugangsdatenspalten in `mailbox`, Tabellen `mailfolder`,
+  `mailskip`, `mailmessagesource`, `mailmessageuser`, `mailboxlog`, `mailworker`.
+- Migration `1.1.9-1.2.0/002-mail-search-index.sql`: Volltextindex der Suche ohne die
+  gespeicherten JSON-Adresslisten. Keine Datenänderung; `structure.sql` enthält denselben
+  Endstand.
+
+### Upgrade-Hinweise
+
+- Migrationen über Administration → System → Updates (M1/M2G) ausführen.
+- Den Abruf genau einmal je Installation einplanen:
+  `*/5 * * * * php /pfad/zu/dewawi/application/cli/mail-sync.php --mode=run`.
+- `configs/mail-credentials.key` entsteht beim ersten gespeicherten Postfachpasswort und
+  gehört zusammen mit Datenbank und `files/mail/` in jede Sicherung; bei Dateiupdates
+  `configs/` behalten. Optional `configs/mail.ini` nach `configs/mail.sample.ini` anlegen.
+- Benutzern, die persönliche Postfächer einrichten sollen, die Berechtigung
+  *E-Mail → Postfächer* geben.
+
+### Bekannte Einschränkungen
+
+- Keine Anmeldung per OAuth2 (z. B. Microsoft Exchange Online), kein POP3/IDLE, nur INBOX,
+  kein Senden. SMTP-Passwörter bleiben unverändert unverschlüsselt gespeichert.
 
 ## 1.1.9 – 12.12.2026
 

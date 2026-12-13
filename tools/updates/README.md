@@ -200,6 +200,12 @@ Product selection backup/restore must include `selectionconfiguration` and
 Keep their matching original technical archives and separately retained legacy publication
 files. See [product selection recovery](../../docs/product-selection.md#backup-and-recovery).
 
+Inbound email backup/restore must include the `mail*` tables, the private originals in
+`files/mail/` and the installation key `configs/mail-credentials.key` (plus the optional
+`configs/mail.ini`). The key is not in the database, Git or release packages; without it,
+stored IMAP passwords must be entered again. See
+[inbound email backup](../../docs/mail-inbox.md#backup-restore-and-upgrade).
+
 
 Perform these steps under a separately authorized operational change:
 

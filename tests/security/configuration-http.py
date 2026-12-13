@@ -158,6 +158,7 @@ with tempfile.TemporaryDirectory(prefix="dewawi-configuration-http-") as temp:
     private = [
         "configs/application.ini", "configs/database.ini", "configs/magento.ini", "configs/albis.env", "configs/albis.env.bak",
         "configs/update-storage.json", "configs/update-storage.ready.json",
+        "configs/mail-credentials.key", "configs/mail-credentials.key.bak", "configs/mail.ini",
         "composer.json", "composer.lock", "vendor/autoload.php", "vendor/phpoffice/phpspreadsheet/LICENSE",
         "application/Bootstrap.php", "languages/de_DE/default/default.php",
         "logs/cron.log", "logs/extensionless", "session/sess_fixture", "templates/private.phtml",

@@ -1,8 +1,10 @@
-# Inbound email (E1A)
+# Inbound email (E1A, E1B)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
-stored per mailbox and tenant and can be read in DEWAWI (`/mail`). IMAP sync,
-sending, contact/process assignment and AI features are separate later blocks.
+stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
+read-only IMAP retrieval of the INBOX, mailbox setup, per-user read state,
+search and filters (see [IMAP mailboxes](#imap-mailboxes-e1b)). Sending,
+contact/process assignment, threads and AI features are separate later blocks.
 Thunderbird and the existing IMAP/SMTP servers stay unchanged.
 
 ## Components
@@ -14,8 +16,14 @@ Thunderbird and the existing IMAP/SMTP servers stay unchanged.
 | `library/DEEC/Mail/Html.php` | DOM allowlist sanitizer and the sandbox document for HTML bodies. |
 | `application/modules/mail/services/Import.php` | Stores one source for an explicitly chosen mailbox (idempotent). |
 | `application/modules/mail/models/Inbox.php` | All reads; enforces tenant and mailbox membership. |
-| `application/modules/mail/controllers/IndexController.php` | `index` (list), `message` (detail), `attachment` (download). |
+| `application/modules/mail/controllers/IndexController.php` | `index` (list, search, filters), `message` (detail), `attachment` (download), POST `read`/`unread`/`readall`. |
 | `tools/mail-import.php` | Local operator CLI: `mailbox-add`, `grant`, `revoke`, `list`, `import`. |
+| `library/DEEC/Mail/Imap.php` | Minimal read-only IMAP client (E1B): TLS/STARTTLS, `LOGIN`/`AUTHENTICATE PLAIN`, `EXAMINE`, `UID SEARCH`, `UID FETCH … BODY.PEEK[]`; every command passes an allowlist. |
+| `library/DEEC/Mail/NetworkPolicy.php` | Which servers may be contacted and which may receive a stored sending password (`configs/mail.ini`). |
+| `library/DEEC/Mail/Credentials.php` | Encrypts stored IMAP passwords with the installation key `configs/mail-credentials.key`. |
+| `application/modules/mail/services/{Mailbox,Account,Sync}.php` | Setup and rights, password source and reuse authorization, synchronization. |
+| `application/modules/mail/controllers/MailboxController.php` | Mailbox overview, setup, status, retrieval actions, members, audit trail. |
+| `application/cli/mail-sync.php` | The installation-wide worker (cron, every 5 minutes). |
 
 Outgoing mail (`emailmessage`, `emailmessageattachment`, `emailattachment`,
 suppressions, calendar dispatch) is neither read nor changed by this module.
@@ -59,9 +67,12 @@ Concurrent imports of one source yield one row (unique key + reuse of the winner
   explicit `mailboxuser` row. Administrator status, module permission defaults and
   parent/child tenant sharing grant nothing. Foreign and missing objects both
   return 404.
-- The ACL plugin allows only `mail/index/{index,message,attachment}`; the open
-  default for modules without permission column does not apply. Generic delete and
-  object-context endpoints do not know the module.
+- The ACL plugin allows only `mail/index/{index,message,attachment,read,unread,readall}`
+  and `mail/mailbox/*`; the open default for modules without permission column does
+  not apply. Generic delete and object-context endpoints do not know the module.
+  Every state change is a POST with the session CSRF token; `message` and
+  `attachment` are the only read routes with non-generic names
+  (`Application_Plugin_Csrf::READ_ROUTES`).
 - HTML: allowlisted elements/attributes/CSS; scripts, event handlers, forms,
   frames, objects, SVG/MathML, `<style>`, `url()`, remote/`cid:` images and
   non-http(s)/mailto links are removed; links get `target=_blank rel=noopener
@@ -110,25 +121,195 @@ Only regular `.eml` files (no symlinks, at most 100 per call) are accepted.
 Members must be active users whose home tenant is the mailbox tenant. There is no
 web upload. Use only synthetic or explicitly authorized messages.
 
+## IMAP mailboxes (E1B)
+
+### Setup and rights
+
+- **Personal mailbox**: set up by its owner under *E-Mail → Postfächer verwalten*
+  in the account's own (home) tenant. Requires the permission *E-Mail → Postfächer*
+  (`permission.mail`, actions add/edit); new installations and existing users have
+  no grant. The owner is the only member.
+- **Shared mailbox**: set up by tenant administrators in their home tenant; members
+  are assigned explicitly. Administrators assigning themselves must confirm it
+  separately; this is recorded as `member_self_added`.
+- Administrators see name, address, owner and status of every mailbox of their
+  tenant and may pause personal mailboxes, but administrator status never grants
+  reading messages. Tenant switching grants no setup or administration.
+- Removing a mailbox hides it and stops retrieval; stored messages are kept.
+  Setting it up again with the same address restores it. An inactive owner stops
+  retrieval of a personal mailbox (`owner_inactive`).
+- `mailboxlog` records creation, changes, connection settings, authorizations,
+  pause/resume, removal and membership changes with actor and UTC time; it never
+  contains passwords or message content.
+
+The form needs only the address and, if necessary, the password. The server is
+suggested from the stored SMTP host (`smtp.` → `imap.`, same host), the domain's
+`_imaps._tcp` SRV record, then `imap.`/`mail.` + domain, port 993/TLS; each
+suggestion is checked with a TLS handshake and `CAPABILITY` only (no login,
+about 20 s in total). Saving connection data runs one connection test (login,
+`EXAMINE INBOX`, logout; POST with CSRF, at most 5 per user and 10 minutes);
+nothing is stored when it fails.
+
+### Providers and authentication
+
+Only TLS (port 993) or STARTTLS (port 143) with password authentication
+(`LOGIN`, `AUTHENTICATE PLAIN`) is supported, with certificate and host name
+verification. Servers that offer neither, or only after a failed STARTTLS, are
+rejected. Providers that allow only OAuth2 (e.g. Microsoft Exchange Online) are
+reported as „Dieser Anbieter erlaubt keine Anmeldung mit Passwort; die dafür
+nötige Anmeldung (OAuth2) wird noch nicht unterstützt.“ Providers that need an
+app password (Gmail, iCloud, many with two-factor authentication) work with that
+app password. POP3, IDLE and folders other than `INBOX` are not supported.
+
+### Passwords
+
+- A password entered for the mailbox is encrypted with XChaCha20-Poly1305
+  (libsodium) using the installation key `configs/mail-credentials.key`, bound to
+  tenant, mailbox and key version, and to the server/user it was entered for: a
+  changed server or user name requires entering it again. The form never shows
+  it; „Leer lassen, um das gespeicherte Passwort beizubehalten“.
+- The stored SMTP password (user or tenant settings) is reused only for exactly
+  the same host name and user name, or for a server pair listed in
+  `configs/mail.ini` (`[trust] map[]`), and only after the owner/administrator
+  authorized it. Any change of the SMTP host, SMTP user or IMAP endpoint suspends
+  retrieval with „Bitte Zugangsdaten bestätigen“ until it is authorized again; a
+  changed password of the same account stays authorized. Otherwise the form asks:
+  „Für diesen Server bitte das Passwort des Postfachs eingeben.“
+- The SMTP passwords themselves remain stored as before (outgoing mail code is
+  unchanged); encrypting them is a separate task.
+- The key file is created on the first stored password (mode 0600). It is ignored
+  by Git, never part of release packages and denied over HTTP with the rest of
+  `configs/`. **Back it up together with the database** and keep it when updating
+  files.
+- If the key is missing while encrypted passwords exist, DEWAWI never creates a
+  replacement silently (that would make a later restore of the right key fail for
+  newly saved passwords). Retrieval stops with „Zugangsdaten bitte neu eingeben“,
+  and saving a new password is refused before any connection test with a message
+  to contact the operator. The operator restores the key from the backup. Only if
+  no backup of the key exists, the operator deliberately discards the unreadable
+  ciphertexts, after which a new key is created with the next saved password and
+  every affected mailbox asks for its password:
+
+  ```sql
+  UPDATE mailbox SET credential = NULL, credentialkey = NULL WHERE credential IS NOT NULL;
+  ```
+
+### Network policy (`configs/mail.ini`)
+
+Without the optional file DEWAWI connects only to public addresses on ports 993
+and 143 and trusts the system CA store. Loopback, private, link-local, metadata,
+multicast and reserved ranges are refused for every resolved address. Operators
+may allow internal ranges, extra ports, an extra CA file and SMTP→IMAP trust
+mappings; see `configs/mail.sample.ini`. The web interface cannot change it.
+
+### Worker
+
+Schedule exactly one worker per installation:
+
+```sh
+*/5 * * * * php /path/to/dewawi/application/cli/mail-sync.php --mode=run
+```
+
+`--mode=status` (default) prints the state without network access. The worker
+uses `configs/database.ini` (`APPLICATION_ENV`, default production), takes a
+named database lock (a second instance exits), honors update maintenance, writes
+a heartbeat and processes due mailboxes newest message first within budgets
+(200 messages, 200 MiB per mailbox and run, 120 s per mailbox). Temporary errors
+retry with backoff from 5 minutes to 6 hours; permanent errors (sign-in,
+certificate, TLS, OAuth2-only, policy, missing read-only access) stop retrieval
+until someone selects „Erneut versuchen“ or changes the settings. „Jetzt abrufen“
+queues a retrieval for the next run. Without a heartbeat for 15 minutes the
+interface shows that retrieval is not running: users get plain guidance,
+administrators a hint, and only the system operator the command above. The
+worker also fills the search text of messages stored before E1B.
+
+### Synchronization rules
+
+- Read-only: the mailbox is opened with `EXAMINE`, messages are fetched with
+  `BODY.PEEK[]`; no flag, folder or message is ever changed on the server, so
+  Thunderbird and other clients keep their state.
+- Identity: `sha256("imap\0" + folder + "\0" + UIDVALIDITY + "\0" + UID)` per
+  mailbox (`mailmessagesource` holds additional identities of one message).
+  Message-ID and content hash are never used to merge messages.
+- A changed UIDVALIDITY yields new identities. A server copy is linked to an
+  existing local message only if exactly one candidate without a current server
+  location has the same SHA-256, size and (for IMAP copies) arrival time; with
+  several candidates a new message is stored and counted as ambiguous.
+- Messages removed or moved on the server are kept and marked `serverremoved`;
+  the list hides them unless „Auf dem Server gelöschte Nachrichten einbeziehen“ is
+  selected. Messages over 20 MiB or unreadable are skipped and counted.
+- The initial read state is the server's `\Seen` flag at import.
+
+### Read state, search and filters
+
+- Read state is per user (`mailmessageuser`), falling back to the flag at import.
+  Opening a message changes nothing; the page marks it read through a background
+  POST, without JavaScript through a button. Users can mark messages unread and
+  mark all messages of the current list (mailbox, search and filters) read.
+  Mailbox buttons show unread counts (server-removed messages excluded).
+- Search covers subject, sender, recipients, CC and text (InnoDB full-text index
+  `message_search` over subject, sender and `searchtext`, which holds recipient
+  and CC names/addresses and up to 64 KiB of plain text). All words of at least
+  three characters are required and matched as prefixes; operators are not
+  interpreted; InnoDB stopwords are ignored. Queries with only shorter words use
+  an escaped substring match on subject and sender. Tenant and membership
+  conditions always apply first; the query is limited to 200 characters.
+- Filters: mailbox, unread only, with attachments, received date range (days in
+  the tenant time zone), server-removed messages. All list state is in the URL.
+- Measured with 20,000 synthetic messages (isolated MariaDB 10.11, 32 MB buffer
+  pool): list pages 20–50 ms, full-text searches 9–21 ms, short-word search 57 ms,
+  unread counters 21 ms, marking ~4,000 search results read 171 ms.
+
+### Status
+
+The mailbox page shows the state (current, initial retrieval with progress,
+waiting, paused, temporary problem with automatic retry, or a problem that needs
+action), the last successful retrieval, technical details (server, security,
+counts, last attempt) folded away, and the actions allowed for the user. The
+inbox shows a banner per member mailbox that needs action and while the initial
+retrieval runs.
+
+### Backup, restore and upgrade
+
+- Back up the database (all `mail*` tables, including `mailmessageuser`,
+  `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`), `files/mail/`
+  and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
+  Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
+  section 5.20). A database restored without its matching key behaves like a lost
+  key (see [Passwords](#passwords)). Keep the mail worker disabled in isolated
+  restore tests, so a restored copy never contacts real mail servers.
+- Upgrade from 1.1.9: apply migrations `1.1.9-1.2.0/001` and `002` through the
+  normal M1/M2G process, add the worker cron entry once, optionally create
+  `configs/mail.ini`, and grant *E-Mail → Postfächer* to users who may set up
+  personal mailboxes. Existing mailboxes become shared mailboxes without IMAP.
+
+### Limits
+
+Only the INBOX; no OAuth2, POP3, IDLE, sending, server changes, contact
+assignment, threads or inline `cid:` images; attachments that cannot be extracted
+byte-exactly stay unavailable for download (E1A); messages are never physically
+deleted.
+
 ## Tests
 
-- `python3 tests/mail/run.py` – disposable MariaDB (fresh `structure.sql`), PHP
-  fixture on loopback, headless Chromium at 1280/390 px: parser/encodings/limits,
-  sanitizer vectors, CLI, idempotent and concurrent import, IMAP identity,
-  storage integrity, tenant/member/administrator/child-tenant negatives, ACL,
-  HTTP downloads, German/English views, responsive layout, no network requests
-  from message content, unchanged outgoing tables. `DEWAWI_MAIL_SCREENSHOTS=/dir`
+- `python3 tests/mail/run.py` – disposable MariaDB (fresh `structure.sql`), a
+  synthetic TLS IMAP server on loopback (own CA, wrong-name/expired certificates,
+  STARTTLS, plain-only, OAuth2-only and attacker listeners; protocol logs without
+  passwords or contents), PHP fixture on loopback and headless Chromium at
+  1280/390 px: parser/encodings/limits, sanitizer vectors, CLI, import identity,
+  storage integrity, IMAP client allowlist and TLS/policy cases, credentials,
+  sync identity/UIDVALIDITY/removal/budgets/backoff, coexistence with a second
+  client (flags unchanged), worker lock and heartbeat, setup/rights/audit,
+  search/filters/read state with 20,000 messages, HTTP/CSRF/IDOR negatives,
+  German/English views and responsive layout. `DEWAWI_MAIL_SCREENSHOTS=/dir`
   exports screenshots.
-- `python3 tests/install/migrations.py` – real 001–007 catalog upgrade equals the
-  fresh schema; preexisting unrecorded 007 objects block before DDL.
+- `python3 tests/install/migrations.py` – real catalog upgrade equals the fresh
+  schema; preexisting unrecorded objects block before DDL.
 
-## Connection point for E1B (IMAP)
+## Next block (E1C)
 
-E1B adds per-mailbox IMAP settings with protected credentials and a sync worker
-(outside normal web requests) that fetches messages read-only and calls
-`Mail_Service_Import::import($clientId, $mailboxId, $raw, ['type' => 'imap',
-'folder' => ..., 'uidvalidity' => ..., 'uid' => ...])`. A UIDVALIDITY change yields
-new identities; the existing `mailbox_folder_uid` index supports incremental sync
-state. `Zend_Mail_Storage_Imap`/`Zend_Mail_Protocol_Imap` are available in the
-bundled library. Reconciling an earlier `.eml` import with the IMAP copy (e.g. via
-`rawsha256`) is a decision for E1B.
+E1C can build on: per-mailbox identities and `mailmessagesource`, stored
+`messageid`/`inreplyto`/`threadreferences` for threading, per-user read state,
+the search index and the audit log. Contact/process assignment needs a new
+explicit link table with tenant keys; sending replies must reuse the existing
+outgoing email path (`DEEC_Email`) and its suppression rules.

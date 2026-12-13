@@ -447,6 +447,7 @@ Der Sicherungsumfang folgt den tatsächlichen Schreibpfaden der Anwendung:
 | `media/` | Vollständig sichern | Enthält öffentliche, nach Mandant getrennte Website- und Shopmedien. |
 | `templates/` | Sichern | Kann installationsbezogene Druck- und Anwendungsvorlagen enthalten. |
 | `configs/database.ini` und vorhandenes `configs/magento.ini` | Verschlüsselt sichern | Diese ignorierten lokalen Dateien werden nicht durch Git wiederhergestellt und können Zugangsdaten enthalten. |
+| Vorhandenes `configs/mail-credentials.key` und `configs/mail.ini` | Verschlüsselt sichern, zusammen mit Datenbank und `files/mail/` | Der Schlüssel entschlüsselt die in der Datenbank gespeicherten IMAP-Passwörter des Posteingangs; ohne ihn müssen sie neu eingegeben werden. Er ist weder in Git noch im Installationspaket enthalten. `mail.ini` enthält optionale Betreiberfreigaben für Mailserver. |
 | `cache/`, `session/` | Nicht sichern | Enthalten regenerierbare Vorschaubilder, Cache-, Rate-Limit- und Sitzungsdaten, aber keine maßgebliche Wiederherstellungsquelle. Nach einem Restore müssen Sitzungen bewusst neu beginnen. |
 | `logs/` | Nicht als Anwendungsbackup behandeln | Operative Logs benötigen eine eigene, zugriffs- und aufbewahrungsgeregelte Archivierung, sind aber nicht zum Wiederanlauf erforderlich. |
 | VHost-/Proxy-, TLS-, Dienst-, Cron-, Queue-, Firewall- und Secret-Store-Konfiguration außerhalb des Repositorys | Getrennt sichern und inventarisieren | Diese Werte sind installationsabhängig und dürfen nicht in dieses Repository oder das öffentliche Dokumentverzeichnis kopiert werden. |
@@ -493,16 +494,21 @@ test -s "$STAGE/application.tar.partial"
 mv "$STAGE/application.tar.partial" "$STAGE/application.tar"
 
 test ! -L "$APP_ROOT/configs/database.ini"
-test ! -e "$APP_ROOT/configs/magento.ini" || test ! -L "$APP_ROOT/configs/magento.ini"
+OPTIONAL_CONFIGS=(configs/magento.ini configs/mail-credentials.key configs/mail.ini)
+for path in "${OPTIONAL_CONFIGS[@]}"; do
+    test ! -L "$APP_ROOT/$path"
+done
 if find "$APP_ROOT/files" "$APP_ROOT/media" "$APP_ROOT/templates" -type l -print -quit | grep -q .; then
     echo "Persistent paths contain a symbolic link; backup aborted" >&2
     exit 1
 fi
 
 FILE_PATHS=(files media templates configs/database.ini)
-if test -e "$APP_ROOT/configs/magento.ini"; then
-    FILE_PATHS+=(configs/magento.ini)
-fi
+for path in "${OPTIONAL_CONFIGS[@]}"; do
+    if test -e "$APP_ROOT/$path"; then
+        FILE_PATHS+=("$path")
+    fi
+done
 tar --create --numeric-owner --file="$STAGE/files.tar.partial" \
     --directory="$APP_ROOT" --exclude='files/import' --exclude='files/import/**' \
     -- "${FILE_PATHS[@]}"
@@ -514,7 +520,9 @@ mv "$STAGE/files.tar.partial" "$STAGE/files.tar"
     {
         find files media templates -type f ! -path 'files/import/*' -print0
         printf '%s\0' configs/database.ini
-        test ! -e configs/magento.ini || printf '%s\0' configs/magento.ini
+        for path in "${OPTIONAL_CONFIGS[@]}"; do
+            test ! -e "$path" || printf '%s\0' "$path"
+        done
     } | sort -z | xargs -0 sha256sum
 ) > "$STAGE/files.sha256.partial"
 test -s "$STAGE/files.sha256.partial"
@@ -559,7 +567,7 @@ Der Metadatensatz muss zusätzlich das betriebliche Wartungsfenster, Sicherungsz
 
 #### Isolierte Wiederherstellungsprobe
 
-Eine Wiederherstellung erfolgt zunächst ausschließlich auf einem getrennten Host oder in einem abgeschotteten Testnetz mit leerer MariaDB-Instanz und leerem Restore-Verzeichnis. Ausgehende E-Mails, Tracking, Webhooks, Cronjobs, Queues und externe Integrationen bleiben deaktiviert. Das ursprüngliche `database.ini` wird nur als verschlüsseltes Sicherungsobjekt behandelt; vor dem ersten Anwendungsstart muss eine Testkonfiguration auf die isolierte Datenbank und kontrollierte Testdienste zeigen. Niemals mit den wiederhergestellten Produktionszugängen eine Testanwendung starten.
+Eine Wiederherstellung erfolgt zunächst ausschließlich auf einem getrennten Host oder in einem abgeschotteten Testnetz mit leerer MariaDB-Instanz und leerem Restore-Verzeichnis. Ausgehende E-Mails, Tracking, Webhooks, Cronjobs (einschließlich des E-Mail-Abrufs `application/cli/mail-sync.php`), Queues und externe Integrationen bleiben deaktiviert. Das ursprüngliche `database.ini` wird nur als verschlüsseltes Sicherungsobjekt behandelt; vor dem ersten Anwendungsstart muss eine Testkonfiguration auf die isolierte Datenbank und kontrollierte Testdienste zeigen. Niemals mit den wiederhergestellten Produktionszugängen eine Testanwendung starten.
 
 Beispiel für die vorbereitenden Schritte; `RESTORE_CNF` darf ausschließlich die leere isolierte MariaDB erreichen:
 

@@ -10,6 +10,8 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[2]
+# Ignored installation files that exist only on some installations; the mail key protects stored IMAP passwords.
+OPTIONAL_CONFIGS = ('configs/magento.ini', 'configs/mail-credentials.key', 'configs/mail.ini')
 checks = 0
 
 
@@ -44,7 +46,7 @@ def persistent_files(source):
             if relative.parts[:2] == ('files', 'import') or not path.is_file():
                 continue
             result[relative.as_posix()] = (file_hash(path), stat.S_IMODE(path.stat().st_mode))
-    for relative in ('configs/database.ini', 'configs/magento.ini'):
+    for relative in ('configs/database.ini',) + OPTIONAL_CONFIGS:
         path = source / relative
         if path.exists():
             result[relative] = (file_hash(path), stat.S_IMODE(path.stat().st_mode))
@@ -56,6 +58,9 @@ def reject_symlinks(source):
         for path in (source / top).rglob('*'):
             if path.is_symlink():
                 raise RuntimeError('persistent path contains a symbolic link: ' + str(path))
+    for relative in ('configs/database.ini',) + OPTIONAL_CONFIGS:
+        if (source / relative).is_symlink():
+            raise RuntimeError('configuration is a symbolic link: ' + relative)
 
 
 def create_file_backup(source, target):
@@ -72,8 +77,7 @@ def create_file_backup(source, target):
         '--exclude=files/import/**', '--', 'files', 'media', 'templates',
         'configs/database.ini'
     ]
-    if (source / 'configs/magento.ini').exists():
-        command.append('configs/magento.ini')
+    command += [relative for relative in OPTIONAL_CONFIGS if (source / relative).exists()]
     try:
         run(command)
         if not partial.is_file() or partial.stat().st_size == 0:
@@ -189,6 +193,9 @@ def fixture_files(source):
         'templates/modules/items/itemlist/custom.phtml': b'custom template',
         'configs/database.ini': b'[production]\nresources.db.params.dbname = database\n',
         'configs/magento.ini': b'[production]\nurl = example.invalid\n',
+        'configs/mail-credentials.key': b'DEWAWI-MAIL-KEY-1 synthetic-test-key-material\n',
+        'configs/mail.ini': b'[network]\nallow[] = "192.0.2.0/24"\n',
+        'files/mail/0/7/1/ab/' + 'ab' * 32 + '.eml': b'Subject: synthetic\r\n\r\nbody\r\n',
         'cache/thumbs/media/generated.jpg': b'regenerable thumbnail',
         'session/sess_test': b'regenerable session',
         'logs/application.log': b'operational log',
@@ -219,6 +226,10 @@ def test_code(work, commit):
               'restored code differs from recorded commit: ' + relative)
     check(not (restored / 'configs/database.ini').exists(),
           'ignored installation secret was included in code archive')
+    with tarfile.open(archive) as handle:
+        names = set(handle.getnames())
+    check(not names & {'configs/database.ini', 'configs/mail-credentials.key', 'configs/mail.ini'},
+          'ignored installation secrets were included in code archive')
 
 
 def test_files(work):
@@ -259,6 +270,11 @@ def test_files(work):
           (restored / 'media/8/0/8/images/product.jpg').read_bytes(),
           'tenant media was merged')
     check(not (restored / 'files/import').exists(), 'temporary import was restored')
+    key = restored / 'configs/mail-credentials.key'
+    check(key.read_bytes() == (source / 'configs/mail-credentials.key').read_bytes() and stat.S_IMODE(key.stat().st_mode) == 0o600,
+          'mail credential key not restored unchanged with mode 0600')
+    check((restored / 'configs/mail.ini').is_file() and any(name.startswith('files/mail/') for name in names),
+          'mail settings or private mail originals missing from the backup')
     check(not any((restored / name).exists() for name in ('cache', 'session', 'logs')),
           'runtime directories were restored')
 
@@ -282,6 +298,18 @@ def test_files(work):
         handle.seek(-1, os.SEEK_END)
         handle.write(b'X')
     check(file_hash(damaged) != recorded_hash, 'archive corruption was not detectable')
+
+    linked = work / 'linked-key'
+    shutil.copytree(source, linked)
+    (linked / 'configs/mail-credentials.key').unlink()
+    (linked / 'configs/mail-credentials.key').symlink_to(outside)
+    try:
+        create_file_backup(linked, work / 'backup' / 'linked.tar')
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError('symbolic link as mail credential key was accepted')
+    check(not (work / 'backup' / 'linked.tar').exists(), 'rejected key link left a final archive')
 
     missing_source = work / 'missing-config'
     shutil.copytree(source, missing_source)
