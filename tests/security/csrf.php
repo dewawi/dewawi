@@ -82,6 +82,13 @@ foreach (Application_Plugin_Csrf::ADD_FORMS as $route) {
     $plugin->preDispatch($request);
     checkCsrf($response->getHttpResponseCode() === 200, 'Creation form blocked: '.$route);
 }
+// Mail message views and attachment downloads are read-only GET routes; the same action names elsewhere stay protected.
+foreach ([['mail', 'index', 'message', 200], ['mail', 'index', 'attachment', 200], ['mail', 'mailbox', 'message', 405], ['sales', 'index', 'message', 405], ['contacts', 'contact', 'attachment', 405],
+	['mail', 'mailbox', 'sync', 405], ['mail', 'mailbox', 'save', 405], ['mail', 'mailbox', 'remove', 405], ['mail', 'index', 'read', 405], ['mail', 'index', 'readall', 405]] as [$module, $controller, $action, $status]) {
+    [$request, $response, $plugin] = csrfRequest('GET', $action, [], [$module, $controller]);
+    $plugin->preDispatch($request);
+    checkCsrf($response->getHttpResponseCode() === $status, "Mail read route list mismatch: $module/$controller/$action");
+}
 foreach (['GET', 'HEAD'] as $method) foreach ([['contacts', 'attachment', 200], ['contacts', 'contact', 405], ['items', 'attachment', 405]] as [$module, $controller, $status]) {
     [$request, $response, $plugin] = csrfRequest($method, 'upload', [], [$module, $controller]);
     $plugin->preDispatch($request);

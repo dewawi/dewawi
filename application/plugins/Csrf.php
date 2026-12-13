@@ -7,6 +7,8 @@ class Application_Plugin_Csrf extends Zend_Controller_Plugin_Abstract
 		'recipients', 'errors', 'reminders', 'contacts', 'preview', 'correction', 'correctionpdf', 'correctionexport',
 		'xrechnung', 'reconstructed', 'reviewdownload', 'error', 'forbidden', 'session', 'request'];
 	public const ADD_FORMS = ['calendar/index', 'contacts/download', 'contacts/inquiry', 'contacts/downloadset', 'items/ledger', 'items/inventory'];
+	// Read-only routes whose action names are not generic read actions.
+	public const READ_ROUTES = ['mail/index/message', 'mail/index/attachment'];
 	public const PUBLIC_ROUTES = [
 		'index' => ['index'], 'item' => ['index', 'leasing', 'feed'], 'category' => ['index'], 'page' => ['index'],
 		'tag' => ['index'], 'search' => ['index'], 'robots' => ['index'], 'sitemap' => ['index'], 'redirect' => ['index'],
@@ -30,7 +32,7 @@ class Application_Plugin_Csrf extends Zend_Controller_Plugin_Abstract
 			if ($request->getModuleName() === 'admin' && $request->getControllerName() === 'export' && $action === 'export') return $this->reject($request, 405);
 			$form = $request->getModuleName().'/'.$request->getControllerName();
 			if ($form === 'contacts/attachment' && $action === 'upload') return;
-			if (in_array($action, self::READ_ACTIONS, true) || ($action === 'add' && in_array($form, self::ADD_FORMS, true))) return;
+			if (in_array($action, self::READ_ACTIONS, true) || ($action === 'add' && in_array($form, self::ADD_FORMS, true)) || in_array($form . '/' . $action, self::READ_ROUTES, true)) return;
 			return $this->reject($request, 405);
 		}
 		if (!$request->isPost()) return $this->reject($request, 405);
