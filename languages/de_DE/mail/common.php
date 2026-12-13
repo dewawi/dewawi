@@ -158,6 +158,7 @@ return [
 	'MAIL_SETUP_USER_INVALID' => 'Der Benutzername ist ungültig.',
 	'MAIL_SETUP_SERVER_INVALID' => 'Bitte Server, Port und Verschlüsselung prüfen.',
 	'MAIL_SETUP_ADDRESS_EXISTS' => 'Für diese E-Mail-Adresse besteht bereits ein Postfach.',
+	'MAIL_SETUP_KEY_MISSING' => 'Das Passwort kann derzeit nicht sicher gespeichert werden, weil der Schlüssel der Installation für Postfachpasswörter fehlt oder nicht lesbar ist. Bitte wenden Sie sich an den Betreiber der Installation; der Schlüssel muss aus der Sicherung wiederhergestellt werden.',
 	'MAIL_SETUP_PASSWORD_REQUIRED' => 'Für diesen Server bitte das Passwort des Postfachs eingeben.',
 	'MAIL_SETUP_RATE_LIMITED' => 'Zu viele Verbindungsversuche. Bitte in einigen Minuten erneut versuchen.',
 	'MAIL_SETUP_NOT_FOUND' => 'Kein Server gefunden. Bitte die Servereinstellungen Ihres Anbieters angeben.',

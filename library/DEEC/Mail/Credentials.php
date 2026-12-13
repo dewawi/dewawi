@@ -38,6 +38,19 @@ final class DEEC_Mail_Credentials
 		return hash('sha256', json_encode(array_map(static fn($value) => is_string($value) ? strtolower(trim($value)) : $value, $parts), JSON_THROW_ON_ERROR));
 	}
 
+	/**
+	 * Whether a password can be stored now: the key is usable, or it may still be created because no ciphertext exists.
+	 * A missing key with existing ciphertexts must be restored from the backup; it is never replaced silently.
+	 */
+	public static function ready(Zend_Db_Adapter_Abstract $db): bool
+	{
+		if (!self::available()) return false;
+		try { self::key(null, false); return true; }
+		catch (RuntimeException $exception) {
+			return $exception->getMessage() === 'MAIL_KEY_MISSING' && is_writable(dirname(BASE_PATH . self::FILE)) && !$db->fetchOne('SELECT 1 FROM mailbox WHERE credential IS NOT NULL LIMIT 1');
+		}
+	}
+
 	public static function keyExists(): bool
 	{
 		$path = BASE_PATH . self::FILE;

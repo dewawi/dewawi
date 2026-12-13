@@ -240,6 +240,8 @@ class Mail_Service_Mailbox
 			}
 		}
 
+		// Checked before the connection test, so a password is never sent when it could not be stored afterwards.
+		if ($source === 'imap' && $credentialChanged && !DEEC_Mail_Credentials::ready($this->db)) throw new DomainException('MAIL_SETUP_KEY_MISSING');
 		$tested = $credentialChanged || $endpointChanged;
 		if ($tested) {
 			$limit = (new DEEC_Site_SubmissionLimiter())->consume($this->clientId, $this->userId, 'mail-connection-test', $remoteAddress, self::TEST_LIMIT, self::TEST_WINDOW);

@@ -158,6 +158,7 @@ return [
 	'MAIL_SETUP_USER_INVALID' => 'The user name is invalid.',
 	'MAIL_SETUP_SERVER_INVALID' => 'Please check server, port and encryption.',
 	'MAIL_SETUP_ADDRESS_EXISTS' => 'A mailbox already exists for this email address.',
+	'MAIL_SETUP_KEY_MISSING' => 'The password cannot be stored securely right now because the installation key for mailbox passwords is missing or unreadable. Please contact the operator of this installation; the key must be restored from the backup.',
 	'MAIL_SETUP_PASSWORD_REQUIRED' => 'Please enter the mailbox password for this server.',
 	'MAIL_SETUP_RATE_LIMITED' => 'Too many connection attempts. Please try again in a few minutes.',
 	'MAIL_SETUP_NOT_FOUND' => 'No server found. Please enter your provider\'s server settings.',

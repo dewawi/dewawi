@@ -152,6 +152,19 @@ check(count(preg_grep('/^AUTHENTICATE/', array_column($state()['log'], 'command'
 check($db->fetchOne('SELECT COUNT(*) FROM mailbox WHERE address = ?', ['rate@mail.test']) === '0', 'Failed tests store nothing');
 array_map('unlink', glob($work . '/cache/submission-rate/*.json'));
 
+// --- A lost key is never replaced while stored passwords exist, and no password is sent before that is known ---
+$keyFile = $work . DEEC_Mail_Credentials::FILE;
+check(is_file($keyFile) && (bool)$db->fetchOne('SELECT 1 FROM mailbox WHERE credential IS NOT NULL LIMIT 1') && DEEC_Mail_Credentials::ready($db), 'Fixture holds stored passwords and a usable key');
+rename($keyFile, $keyFile . '.lost');
+imapControl(['op' => 'reset']);
+$lost = fails(fn() => $service(7)->save(null, 'personal', ['name' => 'Lost', 'address' => 'lost@mail.test', 'imaphost' => 'mail.test', 'imapport' => $ports['main'], 'imapsecurity' => 'tls',
+	'imapuser' => 'client@mail.test', 'password' => $accounts['client']['password']], '127.0.0.1'));
+check($lost === 'MAIL_SETUP_KEY_MISSING' && $state()['log'] === [] && !is_file($keyFile) && !$db->fetchOne('SELECT COUNT(*) FROM mailbox WHERE address = ?', ['lost@mail.test']), 'Missing key: clear refusal, no replacement key, no server contact: ' . $lost);
+$sealed = $db->fetchRow('SELECT * FROM mailbox WHERE credentialsource = ? AND credential IS NOT NULL LIMIT 1', ['imap']);
+check($sealed && fails(fn() => Mail_Service_Account::password($db, $sealed)) === 'credential_missing', 'Worker reports a missing key as credentials to re-enter, without trying to log in');
+rename($keyFile . '.lost', $keyFile);
+check(DEEC_Mail_Credentials::ready($db) && file_exists($keyFile), 'Restored key is usable again');
+
 // The HTTP checks expect user 2 without mailbox and permission again.
 $service(2)->remove($personal);
 $db->delete('permission', ['userid = ?' => 2]);
