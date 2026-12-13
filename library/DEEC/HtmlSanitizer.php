@@ -18,16 +18,26 @@ final class DEEC_HtmlSanitizer
 		'managedMediaOnly' => true,
 	];
 
+	// Display of stored email bodies: formatting, tables, links and images of signatures and templates, without classes or ids.
+	public const EMAIL = [
+		'allowTags' => ['a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'hr', 'pre', 'code',
+			'sub', 'sup', 'small', 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'],
+		'allowAttribs' => ['href', 'src', 'title', 'alt', 'style', 'width', 'height', 'colspan', 'rowspan', 'align', 'valign', 'border', 'cellpadding', 'cellspacing'],
+		'allowStyles' => [...self::STYLES, 'font-family', 'vertical-align', 'white-space', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-color', 'border-style',
+			'border-width', 'border-collapse', 'border-spacing', 'border-radius', 'list-style-type'],
+	];
+
 	// Field schemas can only choose from these; any other element is unwrapped to its content.
-	private const ELEMENTS = ['a', 'abbr', 'b', 'blockquote', 'br', 'code', 'del', 'div', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'li', 'ol', 'p', 'pre', 's', 'small', 'span', 'strong', 'sub', 'sup', 'u', 'ul'];
+	private const ELEMENTS = ['a', 'abbr', 'b', 'blockquote', 'br', 'caption', 'code', 'del', 'div', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'li', 'ol', 'p', 'pre', 's', 'small',
+		'span', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul'];
 	private const DROPPED = ['applet', 'audio', 'base', 'button', 'canvas', 'embed', 'form', 'frame', 'frameset', 'head', 'iframe', 'input', 'link', 'listing', 'math', 'meta', 'noembed', 'noframes',
 		'noscript', 'object', 'option', 'param', 'plaintext', 'script', 'select', 'source', 'style', 'svg', 'template', 'textarea', 'title', 'track', 'video', 'xmp'];
 	private const VOID = ['br', 'hr', 'img'];
-	private const ATTRIBUTES = ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height'];
+	private const ATTRIBUTES = ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height', 'colspan', 'rowspan', 'align', 'valign', 'border', 'cellpadding', 'cellspacing'];
 	private const STYLES = ['text-align', 'color', 'background-color', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'line-height', 'margin', 'margin-top', 'margin-right',
 		'margin-bottom', 'margin-left', 'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'max-width', 'height'];
 
-	/** @param array $policy allowTags, allowAttribs and managedMediaOnly as in the 'html' format of DEEC_Filter */
+	/** @param array $policy allowTags, allowAttribs and managedMediaOnly as in the 'html' format of DEEC_Filter; allowStyles narrows or widens the CSS properties */
 	public static function sanitize(string $html, array $policy = self::RICH_TEXT): string
 	{
 		$html = str_replace("\0", '', mb_scrub($html, 'UTF-8'));
@@ -36,6 +46,7 @@ final class DEEC_HtmlSanitizer
 			'tags' => array_intersect(array_map('strtolower', $policy['allowTags'] ?? self::DEFAULT_TAGS), self::ELEMENTS),
 			'attributes' => array_intersect(array_map('strtolower', $policy['allowAttribs'] ?? self::DEFAULT_ATTRIBUTES), self::ATTRIBUTES),
 			'managed' => !empty($policy['managedMediaOnly']),
+			'styles' => $policy['allowStyles'] ?? self::STYLES,
 		];
 
 		$document = new DOMDocument();
@@ -88,7 +99,7 @@ final class DEEC_HtmlSanitizer
 			if (($key === 'href' && $name !== 'a') || ($key === 'src' && $name !== 'img')) continue;
 			$value = match ($key) {
 				'href', 'src' => self::url($attribute->value, $key, $rules['managed']),
-				'style' => self::style($attribute->value),
+				'style' => self::style($attribute->value, $rules['styles']),
 				default => $attribute->value,
 			};
 			if ($value !== null) $attributes[$key] = $value;
@@ -138,7 +149,7 @@ final class DEEC_HtmlSanitizer
 	}
 
 	// Formatting properties only; values without quotes, escapes, comments or functions that load or compute content.
-	private static function style(string $value): ?string
+	private static function style(string $value, array $styles): ?string
 	{
 		$declarations = [];
 		foreach (explode(';', $value) as $declaration) {
@@ -146,7 +157,7 @@ final class DEEC_HtmlSanitizer
 			[$property, $propertyValue] = explode(':', $declaration, 2);
 			$property = strtolower(trim($property));
 			$propertyValue = trim(preg_replace('~\s*!important\s*$~i', '', trim($propertyValue)));
-			if (!in_array($property, self::STYLES, true) || $propertyValue === '' || !preg_match('~^[\w\s#%.,()+/-]+$~u', $propertyValue)) continue;
+			if (!in_array($property, $styles, true) || $propertyValue === '' || !preg_match('~^[\w\s#%.,()+/-]+$~u', $propertyValue)) continue;
 			if (preg_match('~(?:url|expression|image|image-set|element|attr|env|src)\s*\(~i', $propertyValue)) continue;
 			$declarations[] = $property . ': ' . $propertyValue;
 		}

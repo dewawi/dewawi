@@ -21,9 +21,6 @@ spec = importlib.util.spec_from_file_location('html_sanitizer_browser', root / '
 browser = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(browser)
 
-ALLOWED_ELEMENTS = {'a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}
-ALLOWED_ATTRIBUTES = {'href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height', 'data-case', 'data-managed'}
-
 with tempfile.TemporaryDirectory(prefix='dewawi-html-sanitizer-') as work:
     result = subprocess.run(['php', str(root / 'tests/security/html-sanitizer.php'), work], capture_output=True, text=True)
     print(result.stdout.strip(), result.stderr.strip(), sep='\n' if result.stderr else '')
@@ -60,9 +57,10 @@ with tempfile.TemporaryDirectory(prefix='dewawi-html-sanitizer-') as work:
         # Interaction that would trigger handlers if any survived.
         driver.execute('''document.querySelectorAll('section *').forEach(function(e){['mouseover','focus','click','toggle','animationstart'].forEach(function(t){
             if (t === 'click' && e.closest('a')) return; e.dispatchEvent(new Event(t, {bubbles: true}));});});''')
-        report = driver.execute('''var allowed = new Set(arguments[0]), attributes = new Set(arguments[1]), out = [];
+        # Elements and attributes of each case's schema as listed by the PHP test.
+        report = driver.execute('''var schemas = arguments[0], out = [];
             document.querySelectorAll('section').forEach(function(s){
-                var problems = [], managed = s.dataset.managed === '1';
+                var problems = [], managed = s.dataset.managed === '1', allowed = new Set(schemas[s.dataset.case][0]), attributes = new Set(schemas[s.dataset.case][1]);
                 s.querySelectorAll('*').forEach(function(e){
                     var tag = e.localName;
                     if (!allowed.has(tag) || e.namespaceURI !== 'http://www.w3.org/1999/xhtml') problems.push('element ' + tag);
@@ -78,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-html-sanitizer-') as work:
                 out.push({id: +s.dataset.case, problems: problems, browser: s.innerHTML});
             });
             var images = [...document.images].map(function(i){ var u = new URL(i.getAttribute('src'), location.href); return u.origin === location.origin ? u.pathname + u.search : null; });
-            return {hits: window.hits, cases: out, title: document.title, images: images.filter(Boolean)};''', [sorted(ALLOWED_ELEMENTS), sorted(ALLOWED_ATTRIBUTES)])
+            return {hits: window.hits, cases: out, title: document.title, images: images.filter(Boolean)};''', [{case['id']: [case['tags'], case['attributes']] for case in corpus}])
     finally:
         if driver:
             driver.close()

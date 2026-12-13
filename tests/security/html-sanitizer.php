@@ -33,6 +33,7 @@ check(count($schemas) >= 25, 'Editor HTML schemas were not found: ' . count($sch
 // The documented defaults of the 'html' format (images from any web address) and the rendering of stored rich text.
 $schemas['default'] = ['type' => 'html'];
 $schemas['rich text'] = ['type' => 'html'] + DEEC_HtmlSanitizer::RICH_TEXT;
+$schemas['email history'] = ['type' => 'html'] + DEEC_HtmlSanitizer::EMAIL;
 $styles = ['text-align', 'color', 'background-color', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'line-height', 'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
 	'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'max-width', 'height'];
 $sanitize = static fn(string $html, array $schema): string => (string)(DEEC_Filter::applyAll(['value' => $html], ['value' => $schema])['value'] ?? '');
@@ -147,13 +148,17 @@ $legit = [
 $media = ['<p><img src="/media/items/pumpe.png" alt="Pumpe" width="300" height="200"> <img src="media/header/logo.png" alt=""> <img src="/erp/media/a%20b.png" alt="Leerzeichen"></p>',
 	'<p><img src="/media/items/pumpe.png" alt="Pumpe" width="300" height="200"> <img src="media/header/logo.png" alt=""> <img src="/erp/media/a%20b.png" alt="Leerzeichen"></p>'];
 
+// Email templates and signatures: tables, borders, fonts and images from web addresses.
+$email = ['<table style="border-collapse: collapse; width: 100%;" border="1" cellpadding="4" cellspacing="0"><thead><tr><th style="text-align: left; border-bottom: 1px solid #cccccc;">Position</th><th>Menge</th></tr></thead><tbody><tr><td valign="top">Pumpe &amp; Zubehör</td><td align="right" colspan="2">2</td></tr></tbody></table><p style="font-family: Arial, sans-serif;">Mit freundlichen Grüßen<br><img src="https://www.example.invalid/media/header/logo.png" alt="Firma" width="120"></p><blockquote>Zitat <i>alt</i></blockquote>',
+	'<table style="border-collapse: collapse; width: 100%" border="1" cellpadding="4" cellspacing="0"><thead><tr><th style="text-align: left; border-bottom: 1px solid #cccccc">Position</th><th>Menge</th></tr></thead><tbody><tr><td valign="top">Pumpe &amp; Zubehör</td><td align="right" colspan="2">2</td></tr></tbody></table><p style="font-family: Arial, sans-serif">Mit freundlichen Grüßen<br><img src="https://www.example.invalid/media/header/logo.png" alt="Firma" width="120"></p><blockquote>Zitat <i>alt</i></blockquote>'];
+
 $corpus = [];
 foreach ($schemas as $schemaName => $schema) {
 	$tags = $schema['allowTags'] ?? DEEC_HtmlSanitizer::DEFAULT_TAGS;
 	$attributes = $schema['allowAttribs'] ?? DEEC_HtmlSanitizer::DEFAULT_ATTRIBUTES;
 	foreach ($unsafe as $caseName => $html) {
 		$output = $sanitize($html, $schema);
-		$corpus[] = ['id' => count($corpus), 'schema' => $schemaName, 'case' => $caseName, 'input' => $html, 'output' => $output, 'managed' => !empty($schema['managedMediaOnly'])];
+		$corpus[] = ['id' => count($corpus), 'schema' => $schemaName, 'case' => $caseName, 'input' => $html, 'output' => $output, 'managed' => !empty($schema['managedMediaOnly']), 'tags' => array_values($tags), 'attributes' => array_values($attributes)];
 		// Canonical markup: escaped text, allowed elements, double-quoted escaped attribute values only.
 		check(preg_match('~^(?:[^<>]|<(?:[a-z0-9]+)(?: [a-z]+="[^"<>]*")*>|</[a-z0-9]+>)*$~D', $output) === 1, "Non-canonical output for $caseName in $schemaName: $output");
 		preg_match_all('~<([a-z0-9]+)((?: [a-z]+="[^"<>]*")*)>~', $output, $elements, PREG_SET_ORDER);
@@ -173,19 +178,19 @@ foreach ($schemas as $schemaName => $schema) {
 					if ($attribute === 'src' && !empty($schema['managedMediaOnly'])) check(preg_match('~^(?:/[^/\\\\]|media/)~', $browser) && str_contains($browser, 'media/') && !str_contains(rawurldecode($browser), '..'), "Unmanaged image in $schemaName: $caseName => $browser");
 				}
 				if ($attribute === 'href') check(!preg_match('~(?:^|[/\\\\])(?:\.\.|files|cache|library)(?:[/\\\\]|$)~i', rawurldecode((string)parse_url(str_replace('\\', '/', $decoded), PHP_URL_PATH))), "Link to stored files in $schemaName: $caseName => $decoded");
-				if ($attribute === 'style') foreach (explode('; ', $decoded) as $declaration) check(in_array(explode(':', $declaration)[0], $styles, true), "Style property not allowed in $schemaName: $caseName => $declaration");
+				if ($attribute === 'style') foreach (explode('; ', $decoded) as $declaration) check(in_array(explode(':', $declaration)[0], $schema['allowStyles'] ?? $styles, true), "Style property not allowed in $schemaName: $caseName => $declaration");
 				if ($attribute === 'style') check(!preg_match('~url|expression|\\\\|/\*|behavior|import~i', $decoded), "Unsafe style in $schemaName: $caseName => $decoded");
 			}
 		}
 		check($sanitize($output, $schema) === $output, "Sanitizing again changed $caseName in $schemaName");
 	}
-	foreach ($legit + ($schema['managedMediaOnly'] ?? false ? ['media' => $media] : []) as $caseName => [$html, $expected]) {
+	foreach ($legit + ($schema['managedMediaOnly'] ?? false ? ['media' => $media] : []) + (isset($schema['allowStyles']) ? ['email template' => $email] : []) as $caseName => [$html, $expected]) {
 		if (!in_array('style', $attributes, true)) $expected = preg_replace('~ style="[^"]*"~', '', $expected);
 		if (!in_array('id', $attributes, true)) $expected = str_replace([' id="technik"', '<a id="oben"></a>'], '', $expected);
 		if (!in_array('class', $attributes, true)) $expected = str_replace(' class="dw-anchor"', '', $expected);
 		foreach (['h2', 'h3', 'ul', 'ol', 'li', 'span', 'img', 'a'] as $element) if (!in_array($element, $tags, true)) $expected = preg_replace('~</?' . $element . '\b[^>]*>~', '', $expected);
 		$output = $sanitize($html, $schema);
-		$corpus[] = ['id' => count($corpus), 'schema' => $schemaName, 'case' => 'legit ' . $caseName, 'input' => $html, 'output' => $output, 'managed' => !empty($schema['managedMediaOnly']), 'expected' => $expected];
+		$corpus[] = ['id' => count($corpus), 'schema' => $schemaName, 'case' => 'legit ' . $caseName, 'input' => $html, 'output' => $output, 'managed' => !empty($schema['managedMediaOnly']), 'expected' => $expected, 'tags' => array_values($tags), 'attributes' => array_values($attributes)];
 		check($output === $expected, "Legitimate $caseName changed in $schemaName:\n  $output\n  $expected");
 		check($sanitize($output, $schema) === $output, "Sanitizing legitimate $caseName again changed it in $schemaName");
 	}
