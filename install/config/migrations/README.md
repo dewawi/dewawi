@@ -22,7 +22,11 @@ data, and the mail worker fills `searchtext` of existing messages. 003 adds
 `user.smtpbinding` and `config.smtpbinding`: the server, port, transport and account a
 sending password was entered for, recorded when the password is saved. The inbox only
 reuses a sending password while this binding matches; existing passwords stay unbound
-until they are saved again. It changes no data. Fresh
+until they are saved again. It changes no data. 004 adds `smtpcredential` to `user`,
+`config` and `shop`: the encrypted SMTP password, bound to owner and endpoint. It changes
+no data; existing plaintext passwords are converted afterwards by the separately approved
+tool `application/cli/smtp-credentials.php` (see `docs/mail-inbox.md`, SMTP passwords),
+never by a migration. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

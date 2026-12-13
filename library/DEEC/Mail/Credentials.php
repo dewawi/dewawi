@@ -1,13 +1,20 @@
 <?php
 
-// Protects stored IMAP passwords with an installation key kept outside the database (configs/mail-credentials.key).
-// Ciphertexts are bound to tenant, mailbox and key version, so they cannot be moved to another mailbox.
+// Protects stored passwords with an installation key kept outside the database (configs/mail-credentials.key), using
+// libsodium XChaCha20-Poly1305 with a random nonce. IMAP passwords (format v1) are bound to tenant, mailbox and key
+// version. Other secrets (format v2, see seal()) use a key derived per purpose and are bound to a caller context, so a
+// ciphertext can neither be read for another purpose nor moved to another owner, tenant or endpoint.
 final class DEEC_Mail_Credentials
 {
 	public const FILE = '/configs/mail-credentials.key';
 	public const VERSION = 1;
-	// Longest password in bytes whose ciphertext ('v1:' + base64 of 24-byte nonce, password and 16-byte tag) fits mailbox.credential (1024).
+	// Longest password in bytes whose ciphertext ('v1:'/'v2:' + base64 of 24-byte nonce, password and 16-byte tag) fits
+	// the 1024-character credential columns.
 	public const MAX_PASSWORD = 725;
+	// Purposes of v2 secrets and their key derivation ids; an id is never reused or renumbered.
+	public const PURPOSES = ['smtp' => 1];
+	private const FORMAT = 2;
+	private const KDF_CONTEXT = 'DWCRED02';
 	private const HEADER = 'DEWAWI-MAIL-KEY-1 ';
 
 	public static function available(): bool { return function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt'); }
@@ -33,6 +40,32 @@ final class DEEC_Mail_Credentials
 		return $plain;
 	}
 
+	/** Encrypts a secret for $purpose, bound to $context (e.g. owner and endpoint); the same context is needed to open it. */
+	public static function seal(Zend_Db_Adapter_Abstract $db, string $purpose, array $context, string $secret): string
+	{
+		if (!self::available()) throw new RuntimeException('MAIL_CRYPTO_UNAVAILABLE');
+		if ($secret === '' || strlen($secret) > self::MAX_PASSWORD) throw new LengthException('MAIL_CREDENTIAL_LENGTH');
+		$nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+		$cipher = sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($secret, self::associated($purpose, $context), $nonce, self::subkey($purpose, self::key($db, true)));
+		return 'v' . self::FORMAT . ':' . base64_encode($nonce . $cipher);
+	}
+
+	/**
+	 * Decrypts a secret of seal(). @throws RuntimeException MAIL_CREDENTIAL_INVALID when it was sealed for another purpose
+	 * or context or was changed; MAIL_KEY_MISSING/MAIL_KEY_UNAVAILABLE when the key cannot be used.
+	 */
+	public static function open(string $purpose, array $context, string $sealed): string
+	{
+		if (!self::available()) throw new RuntimeException('MAIL_CRYPTO_UNAVAILABLE');
+		$key = self::subkey($purpose, self::key(null, false));
+		$raw = str_starts_with($sealed, 'v' . self::FORMAT . ':') ? base64_decode(substr($sealed, 3), true) : false;
+		$size = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
+		if ($raw === false || strlen($raw) <= $size + SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_ABYTES) throw new RuntimeException('MAIL_CREDENTIAL_INVALID');
+		$plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($raw, $size), self::associated($purpose, $context), substr($raw, 0, $size), $key);
+		if ($plain === false) throw new RuntimeException('MAIL_CREDENTIAL_INVALID');
+		return $plain;
+	}
+
 	// Identity of an authorized reuse of a stored sending password; any change invalidates the authorization.
 	public static function fingerprint(array $parts): string
 	{
@@ -41,9 +74,9 @@ final class DEEC_Mail_Credentials
 	}
 
 	/**
-	 * Server, port, transport and exact account a sending password was entered for, bound to its owner ('user' id or
-	 * 'client' id). Recorded whenever the password is saved; a later change of any part breaks the binding, so a
-	 * stored sending password never follows a host or account changed without entering the password again.
+	 * Unencrypted binding of migration 1.1.9-1.2.0/003 (server, port, transport and exact account a sending password was
+	 * entered for, bound to its owner 'user' id or 'client' id). Only read when existing plaintext passwords are
+	 * converted (DEEC_Mail_Smtp); encrypted passwords carry their binding in the ciphertext.
 	 */
 	public static function smtpBinding(string $scope, int $ownerId, array $smtp): string
 	{
@@ -60,7 +93,7 @@ final class DEEC_Mail_Credentials
 		if (!self::available()) return false;
 		try { self::key(null, false); return true; }
 		catch (RuntimeException $exception) {
-			return $exception->getMessage() === 'MAIL_KEY_MISSING' && is_writable(dirname(BASE_PATH . self::FILE)) && !$db->fetchOne('SELECT 1 FROM mailbox WHERE credential IS NOT NULL LIMIT 1');
+			return $exception->getMessage() === 'MAIL_KEY_MISSING' && is_writable(dirname(BASE_PATH . self::FILE)) && !self::stored($db);
 		}
 	}
 
@@ -69,6 +102,26 @@ final class DEEC_Mail_Credentials
 		$path = BASE_PATH . self::FILE;
 		clearstatcache(true, $path);
 		return is_file($path) && !is_link($path);
+	}
+
+	// Whether any encrypted password exists: then a missing key must be restored, never replaced.
+	public static function stored(Zend_Db_Adapter_Abstract $db): bool
+	{
+		return (bool)$db->fetchOne('SELECT EXISTS(SELECT 1 FROM mailbox WHERE credential IS NOT NULL) OR EXISTS(SELECT 1 FROM user WHERE smtpcredential IS NOT NULL)'
+			. ' OR EXISTS(SELECT 1 FROM config WHERE smtpcredential IS NOT NULL) OR EXISTS(SELECT 1 FROM shop WHERE smtpcredential IS NOT NULL)');
+	}
+
+	private static function associated(string $purpose, array $context): string
+	{
+		if (!isset(self::PURPOSES[$purpose])) throw new InvalidArgumentException('Invalid credential purpose');
+		return json_encode(['dewawi-credential', self::FORMAT, $purpose, $context], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+	}
+
+	// Separate key per purpose, so ciphertexts of one purpose never open under another.
+	private static function subkey(string $purpose, string $key): string
+	{
+		if (!isset(self::PURPOSES[$purpose])) throw new InvalidArgumentException('Invalid credential purpose');
+		return sodium_crypto_kdf_derive_from_key(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES, self::PURPOSES[$purpose], self::KDF_CONTEXT, $key);
 	}
 
 	private static function context(int $clientId, int $mailboxId): string
@@ -85,7 +138,7 @@ final class DEEC_Mail_Credentials
 		clearstatcache(true, $path);
 		if (!file_exists($path) && !is_link($path)) {
 			// A new key would make every stored password unreadable; it is only created for the very first one.
-			if (!$create || !$db || $db->fetchOne('SELECT 1 FROM mailbox WHERE credential IS NOT NULL LIMIT 1')) throw new RuntimeException('MAIL_KEY_MISSING');
+			if (!$create || !$db || self::stored($db)) throw new RuntimeException('MAIL_KEY_MISSING');
 			self::create($path);
 		}
 		if (is_link($path) || !is_file($path)) throw new RuntimeException('MAIL_KEY_UNAVAILABLE');
