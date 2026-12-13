@@ -9,8 +9,17 @@ def run(c):
     check, sql, cli, create, catalog = [c[k] for k in ['check', 'sql', 'cli', 'create', 'catalog']]
     registry = json.loads((root/'install/config/migrations/registry.json').read_text())
     entries = registry['transitions'][0]['migrations']
-    ids = ['1.1.8-1.1.9/'+entry['file'] for entry in entries]
-    check(len(ids) == 7 and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql'), 'Actual catalog sequence')
+    later = registry['transitions'][1]['migrations']
+    ids = ['1.1.8-1.1.9/'+entry['file'] for entry in entries] + ['1.1.9-1.2.0/'+entry['file'] for entry in later]
+    check(len(registry['transitions']) == 2 and registry['transitions'][1]['from'] == '1.1.9' and registry['transitions'][1]['to'] == '1.2.0', 'Unreleased 1.2.0 transition follows the published chain')
+    check(len(ids) == 8 and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql') and ids[7] == '1.1.9-1.2.0/001-mail-imap-sync.sql', 'Actual catalog sequence')
+    released_registry = json.loads(subprocess.check_output(['git', 'show', '1.1.9:install/config/migrations/registry.json'], cwd=root))
+    check(registry['transitions'][0] == released_registry['transitions'][0] and len(released_registry['transitions']) == 1, 'Published 1.1.8-1.1.9 registry transition unchanged')
+    for entry in entries:
+        path = 'install/config/migrations/1.1.8-1.1.9/'+entry['file']
+        check(subprocess.check_output(['git', 'show', '1.1.9:'+path], cwd=root) == (root/path).read_bytes(), 'Published migration bytes preserved: '+path)
+    for path in ['tools/migrations/snapshots/1.1.9.json', 'tools/migrations/baseline-1.1.8.json']:
+        check(subprocess.check_output(['git', 'show', '1.1.9:'+path], cwd=root) == (root/path).read_bytes(), 'Published reference unchanged: '+path)
     for entry in entries[:5]:
         path = 'install/config/migrations/1.1.8-1.1.9/'+entry['file']
         original = subprocess.check_output(['git', 'show', '9a4be649:'+path], cwd=root)
@@ -23,8 +32,11 @@ def run(c):
     check(subprocess.check_output(['git', 'show', '97390383:'+selection_path], cwd=root) == (root/selection_path).read_bytes(), 'Migration 006 bytes preserved')
     check(entries[:6] == json.loads(subprocess.check_output(['git', 'show', '97390383:install/config/migrations/registry.json'], cwd=root))['transitions'][0]['migrations'], 'Registry entries 001-006 unchanged')
 
-    def actual(count=7):
-        catalog([('1.1.8', '1.1.9', [(e['file'], (root/'install/config/migrations/1.1.8-1.1.9'/e['file']).read_text(), e['depends']) for e in entries[:count]])])
+    def actual(count=8):
+        transitions = [('1.1.8', '1.1.9', [(e['file'], (root/'install/config/migrations/1.1.8-1.1.9'/e['file']).read_text(), e['depends']) for e in entries[:count]])]
+        if count > len(entries):
+            transitions.append(('1.1.9', '1.2.0', [(e['file'], (root/'install/config/migrations/1.1.9-1.2.0'/e['file']).read_text(), e['depends']) for e in later[:count - len(entries)]]))
+        catalog(transitions)
 
     def prepared(name, count=3):
         actual(count)
@@ -55,7 +67,8 @@ def run(c):
     check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
     check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
-    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007 upgrade equals entire fresh schema')
+    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007 and 1.2.0/001 upgrade equals entire fresh schema')
+    check(sql("SELECT COUNT(*) FROM permission WHERE mail IS NOT NULL", 'catalog_full').stdout.strip() == '0', '1.2.0/001 grants no mail permission')
     (work/'catalog_fresh.ini').write_text((work/'catalog_full.ini').read_text().replace('dbname = catalog_full', 'dbname = catalog_fresh'))
     cli('catalog_fresh', 'baseline'); before = history('catalog_fresh')
     check('ambiguous' in cli('catalog_fresh', 'apply', success=False).stderr, 'Fresh target schema is not replayed or inferred as completed')
@@ -64,13 +77,25 @@ def run(c):
     selection_sql = (root/'install/config/migrations'/ids[5]).read_text()
     selection_first = re.search(r'CREATE TABLE `selectionconfiguration`.*?;', selection_sql, re.S)[0]
     mail_first = re.search(r'CREATE TABLE `mailbox`.*?;', (root/'install/config/migrations'/ids[6]).read_text(), re.S)[0]
-    for name, existing, count in [('selection_partial', selection_first, 5), ('selection_conflict', 'CREATE TABLE selectionrevision (id int PRIMARY KEY);', 5), ('mail_partial', mail_first, 6), ('mail_conflict', 'CREATE TABLE mailattachment (id int PRIMARY KEY);', 6)]:
+    imap_first = re.search(r'ALTER TABLE `permission`.*?;', (root/'install/config/migrations'/ids[7]).read_text(), re.S)[0]
+    for name, existing, count in [('selection_partial', selection_first, 5), ('selection_conflict', 'CREATE TABLE selectionrevision (id int PRIMARY KEY);', 5), ('mail_partial', mail_first, 6), ('mail_conflict', 'CREATE TABLE mailattachment (id int PRIMARY KEY);', 6),
+                                  ('imap_partial', imap_first, 7), ('imap_column', 'ALTER TABLE mailmessage ADD COLUMN searchtext text;', 7), ('imap_index', 'ALTER TABLE mailbox ADD KEY sync_due (clientid);', 7), ('imap_conflict', 'CREATE TABLE mailworker (id int PRIMARY KEY);', 7)]:
         prepared(name, count=count)
         before = history(name)
         sql(existing, name)
         state = schema(name)
         check('ambiguous' in cli(name, 'apply', success=False).stderr, 'Unrecorded selection/mail objects block before DDL: '+name)
         check(history(name) == before and schema(name) == state, 'Selection/mail conflict changes no schema or migration history: '+name)
+
+    # Duplicate IMAP locations make the third 1.2.0/001 statement fail after earlier DDL committed.
+    prepared('imap_failed', count=7)
+    sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailbox (id,clientid,name,address,created) VALUES (1,7,'Box','box@example.invalid','2026-01-01 00:00:00')", 'imap_failed')
+    for n in (1, 2):
+        sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailmessage (clientid,mailboxid,sourcekey,source,folder,uidvalidity,uid,receivedutc,parsestatus,rawpath,rawsize,rawsha256,created) VALUES (7,1,REPEAT('%d',64),'imap','INBOX',1,1,'2026-01-01 00:00:00','complete','x',1,REPEAT('a',64),'2026-01-01 00:00:00')" % n, 'imap_failed')
+    check('migration_failed' in cli('imap_failed', 'apply', success=False).stderr, 'Interrupted 1.2.0/001 is reported as failed')
+    check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id = '1.1.9-1.2.0/001-mail-imap-sync.sql'", 'imap_failed').stdout.strip() == 'failed', 'Failed 1.2.0/001 durably recorded')
+    state = schema('imap_failed')
+    check('unresolved_migration' in cli('imap_failed', 'apply', success=False).stderr and schema('imap_failed') == state, 'Failed 1.2.0/001 is never retried automatically')
 
     geo = (root/'install/config/migrations'/ids[3]).read_text()
     parts = [s.strip()+';' for s in re.sub(r'--[^\n]*', '', geo).split(';') if s.strip()]
@@ -163,4 +188,4 @@ def run(c):
     check(not sql('SELECT * FROM email_suppression_state', 'email_invalid').stdout.strip(), 'Failed backfill never enables dispatch')
     check('unresolved_migration' in cli('email_invalid', 'apply', success=False).stderr, 'Failed backfill never retried')
     catalog()
-    print('PASS: real 001-007 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)
+    print('PASS: real 001-007 and 1.2.0/001 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)

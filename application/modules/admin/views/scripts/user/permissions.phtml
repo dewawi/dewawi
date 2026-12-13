@@ -16,6 +16,8 @@ $permissionId = (int)($this->permission['id'] ?? 0);
 			<?php
 			$controllers = $this->permission[$module] ?? [];
 			if ($module === 'calendar' && !array_key_exists('index', $controllers)) $controllers['index'] = [];
+			// Personal mailbox setup (add) and changes (edit) are granted explicitly; reading requires mailbox membership.
+			if ($module === 'mail' && !array_key_exists('mailbox', $controllers)) $controllers['mailbox'] = [];
 
 			if($module === 'statistics' && !array_key_exists('reporting', $controllers)) $controllers['reporting'] = [];
 

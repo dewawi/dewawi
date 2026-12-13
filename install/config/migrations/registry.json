@@ -12,6 +12,13 @@
                 {"file": "006-product-selection.sql", "depends": ["1.1.8-1.1.9/005-email-suppression.sql"]},
                 {"file": "007-mail-inbox.sql", "depends": ["1.1.8-1.1.9/006-product-selection.sql"]}
             ]
+        },
+        {
+            "from": "1.1.9",
+            "to": "1.2.0",
+            "migrations": [
+                {"file": "001-mail-imap-sync.sql", "depends": ["1.1.8-1.1.9/007-mail-inbox.sql"]}
+            ]
         }
     ]
 }

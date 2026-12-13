@@ -186,6 +186,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 			'calendar',
 			'contacts',
 			'items',
+			'mail',
 			'processes',
 			'purchases',
 			'sales',

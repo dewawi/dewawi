@@ -8,9 +8,14 @@ empty configuration/history tables; it never imports or activates a publication.
 Migration 007 creates empty tables only and changes no existing outgoing email
 table; see [inbound email](../../../docs/mail-inbox.md). See the
 [SQL inventory and reconciliation procedure](../../../docs/sql-migration-reconciliation.md).
-These migrations were published with release 1.1.9 and are immutable. Changes for
-1.2.0 start a new transition `1.1.9-1.2.0/001-…`, added to `registry.json` only
-together with its first real migration. Fresh
+These migrations were published with release 1.1.9 and are immutable.
+
+The unreleased 1.1.9 → 1.2.0 transition contains 001 inbound email IMAP sync: the
+`permission.mail` column (no grant), mailbox connection/sync/credential columns,
+folder progress, skipped sources, additional source identities, per-user read
+state, a full-text search index, the mailbox audit log and the worker heartbeat.
+It migrates no data and stores no plain-text secret; existing mailboxes become
+shared mailboxes without IMAP and with sync disabled. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

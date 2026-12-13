@@ -9,8 +9,8 @@ def run(c):
     root, work = c['ROOT'], c['work']
     check, sql, cli, create, catalog = [c[k] for k in ['check', 'sql', 'cli', 'create', 'catalog']]
     name = 'baseline_drift'
-    entries = json.loads((root/'install/config/migrations/registry.json').read_text())['transitions'][0]['migrations']
-    catalog([('1.1.8', '1.1.9', [(e['file'], (root/'install/config/migrations/1.1.8-1.1.9'/e['file']).read_text(), e['depends']) for e in entries])])
+    transitions = json.loads((root/'install/config/migrations/registry.json').read_text())['transitions']
+    catalog([(t['from'], t['to'], [(e['file'], (root/'install/config/migrations'/(t['from']+'-'+t['to'])/e['file']).read_text(), e['depends']) for e in t['migrations']]) for t in transitions])
     create(name)
 
     def schema():

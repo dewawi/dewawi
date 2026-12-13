@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
         def write(path, value, mode=0o640):
             path.write_text(json.dumps(value, separators=(',', ':'))+'\n'); path.chmod(mode)
         def catalog(content=None):
-            for entry in (registry.parent/'1.1.8-1.1.9').iterdir(): entry.unlink()
+            for entry in registry.parent.glob('*/*.sql'): entry.unlink()
             if content is None:
                 registry.write_bytes(original_catalog)
                 for relative, data in original_files.items(): (registry.parent/relative).write_bytes(data)

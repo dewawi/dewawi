@@ -29,7 +29,7 @@ class DEEC_Permission
 	}
 
 	private const MODULES = [
-		'default', 'calendar', 'contacts', 'items',
+		'default', 'calendar', 'contacts', 'items', 'mail',
 		'processes', 'purchases', 'sales', 'statistics',
 	];
 
