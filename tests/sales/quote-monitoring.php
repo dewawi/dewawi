@@ -176,7 +176,8 @@ foreach ([null, 'interested', 'question', 'pending', 'declined'] as $status) {
     ])];
     $row = $service->enrich([$quote])[0];
     $html = $render($row);
-    $badge = $status === null ? 'QUOTES_MONITORING_FEEDBACK_OPEN' : 'QUOTES_MONITORING_FEEDBACK_RECEIVED';
+    // UI6: an answered request shows the customer's concrete response instead of a generic "response received".
+    $badge = $status === null ? 'QUOTES_MONITORING_FEEDBACK_OPEN' : 'QUOTES_MONITORING_RESPONSE_' . strtoupper($status);
     check(str_contains($html, $badge) && str_contains($html, 'QUOTES_MONITORING_SCHEDULED_OVERDUE'), 'Feedback or due task hidden: ' . ($status ?? 'open'));
     check(str_contains($html, '/tasks/task/edit/10'), 'Task link missing alongside feedback');
     check(!str_contains($html, '<script>'), 'Feedback message was not escaped');
@@ -189,12 +190,12 @@ foreach ([null, 2001] as $number) {
     $row = $service->enrich([$quote])[0];
     $html = $render($row);
     check($row['monitoring_status'] === ($number === null ? 'followup_draft' : 'continued'), 'Follow-up status changed');
-    check(str_contains($html, 'QUOTES_MONITORING_FEEDBACK_RECEIVED') && str_contains($html, $number === null ? 'QUOTES_MONITORING_SCHEDULED_OVERDUE' : 'QUOTES_MONITORING_OPEN_TASK_OVERDUE'), 'Follow-up document hid feedback or task');
+    check(str_contains($html, 'QUOTES_MONITORING_RESPONSE_DECLINED') && str_contains($html, $number === null ? 'QUOTES_MONITORING_SCHEDULED_OVERDUE' : 'QUOTES_MONITORING_OPEN_TASK_OVERDUE'), 'Follow-up document hid feedback or task');
 }
 
 foreach ([array_replace($quote, ['state' => 106]), array_replace($quote, ['cancelled' => 1]), array_replace($quote, ['quoteid' => null])] as $closedQuote) {
     $html = $render($service->enrich([$closedQuote])[0]);
-    check(!str_contains($html, 'SCHEDULED_') && !str_contains($html, 'FEEDBACK_RECEIVED'), 'Cancelled quote or draft showed follow-up activity');
+    check(!str_contains($html, 'SCHEDULED_') && !str_contains($html, 'FEEDBACK_RECEIVED') && !str_contains($html, 'RESPONSE_'), 'Cancelled quote or draft showed follow-up activity');
 }
 
 // Compile the real filter SQL: these filters describe independent facts, not mutually exclusive buckets.
@@ -282,7 +283,7 @@ foreach (['today' => date('Y-m-d'), 'overdue' => date('Y-m-d', strtotime('-1 day
         $row = $service->enrich([$quote])[0];
         $html = $render($row);
         check($row['monitoring_status'] === 'feedback_response' && $row['monitoring_action'] === $action, 'Task displaced customer action: ' . $status . '/' . $dueState);
-        check(str_contains($html, 'QUOTES_MONITORING_FEEDBACK_RECEIVED') && str_contains($html, '/tasks/task/edit/10'), 'Feedback or task link disappeared');
+        check(str_contains($html, 'QUOTES_MONITORING_RESPONSE_' . strtoupper($status)) && str_contains($html, '/tasks/task/edit/10'), 'Feedback or task link disappeared');
         if ($status === 'declined') check(!str_contains($html, 'QUOTES_MONITORING_FOLLOW_UP'), 'Rejected quote suggested general follow-up');
     }
 }
@@ -390,6 +391,48 @@ foreach ([['cancelled' => 1], ['state' => 106], ['quoteid' => null]] as $overrid
 $adapter->rows = ['emailmessage' => [array_replace($oldMail, ['documentid' => 2])], 'feedback' => [array_replace($feedback, ['clientid' => 8, 'responded' => '2026-01-01'])], 'task' => [array_replace($task, ['clientid' => 8])]];
 $twoQuotes = $service->enrich([$quote, array_replace($quote, ['id' => 2, 'clientid' => 8])]);
 check($twoQuotes[0]['monitoring_sentcount'] === 0 && $twoQuotes[1]['monitoring_sentcount'] === 1, 'Same visible quote number mixed mail between tenants');
+
+// UI6 presentation: one status badge led by the most urgent step, no repeated action text and every link kept.
+$matrixList = (new Sales_Model_List_Quotes(['view' => new QuoteMonitoringTestView()]))->setTranslator(new DEEC_Translate('en_US'));
+$matrixColumn = array_values(array_filter($matrixList->getColumns(), static fn($column) => $column['name'] === 'monitoring'))[0];
+$renderMatrix = static fn($row) => $matrixList->renderCell($row, $matrixColumn);
+$sent = static fn(int $days, array $rows = []) => $rows + ['emailmessage' => [array_replace($email, ['messagesent' => $sentAgo($days)])]];
+$answer = static fn(string $status, array $rows = []) => $rows + ['feedback' => [array_replace($feedback, ['status' => $status, 'responded' => date('Y-m-d'), 'reason' => $status === 'declined' ? 'price' : null, 'message' => '<b>Text</b>'])]];
+$dueTask = static fn(?string $date) => ['task' => [array_replace($task, ['duedate' => $date])]];
+$order = static fn(?int $number) => ['salesorder' => [['id' => 50, 'clientid' => 7, 'quoteid' => 1001, 'salesorderid' => $number, 'state' => 105, 'deleted' => 0]]];
+$matrix = [
+    'draft' => [[], ['quoteid' => null], 'DRAFT', 'default', []],
+    'cancelled' => [$sent(10, $dueTask(null)), ['state' => 106], 'CANCELLED', 'default', []],
+    'not sent' => [[], ['quotedate' => '2026-01-01'], 'CHECK_SEND', 'warning', ['QUOTES_MONITORING_NOT_SENT', 'QUOTES_MONITORING_OPEN_DAYS']],
+    'sent, not due' => [$sent(3), [], 'SENT', 'info', ['QUOTES_MONITORING_SENT</span><span class="dw-monitoring__date">' . date('d.m.Y', strtotime('-3 days')), 'QUOTES_MONITORING_FOLLOWUP_DATE', '/sales/quote/view/1/1', '/tasks/task/add/1']],
+    'sent, due today' => [$sent(7), [], 'FOLLOWUP_TODAY', 'warning', ['QUOTES_MONITORING_FOLLOWUP_DATE', '/sales/quote/view/1/1', '/tasks/task/add/1']],
+    'sent, overdue' => [$sent(10), [], 'FOLLOWUP_OVERDUE', 'cancelled', ['QUOTES_MONITORING_FOLLOWUP_DATE', 'QUOTES_MONITORING_SENT_AT', '/sales/quote/view/1/1', '/tasks/task/add/1']],
+    'response requested' => [$sent(3, ['feedback' => [$feedback]]), [], 'FEEDBACK_OPEN', 'info', ['QUOTES_MONITORING_FOLLOWUP_DATE', '/sales/quote/view/1/1']],
+    'response requested, overdue' => [$sent(10, ['feedback' => [$feedback]]), [], 'FOLLOWUP_OVERDUE', 'cancelled', ['QUOTES_MONITORING_FEEDBACK_OPEN', '/tasks/task/add/1']],
+    'task planned' => [$sent(10, $dueTask('2099-01-01')), [], 'SCHEDULED_PLANNED', 'info', ['QUOTES_MONITORING_TASK_DUE', '/tasks/task/edit/10', '&lt;Task&gt;', 'QUOTES_MONITORING_SENT_AT']],
+    'task today' => [$dueTask(date('Y-m-d')), [], 'SCHEDULED_DUE', 'warning', ['/tasks/task/edit/10', 'QUOTES_MONITORING_NOT_SENT']],
+    'task overdue' => [$dueTask('2000-01-01'), [], 'SCHEDULED_OVERDUE', 'cancelled', ['/tasks/task/edit/10']],
+    'task undated' => [$dueTask(null), [], 'SCHEDULED_UNDATED', 'default', ['/tasks/task/edit/10']],
+    'interested' => [$answer('interested'), [], 'RESPONSE_INTERESTED', 'completed', ['QUOTES_MONITORING_NEXT_STEP', 'QUOTES_MONITORING_VIEW_RESPONSE', '&lt;b&gt;Text']],
+    'question' => [$answer('question'), [], 'RESPONSE_QUESTION', 'warning', ['QUOTES_MONITORING_CONTACT', 'QUOTES_MONITORING_VIEW_RESPONSE']],
+    'pending' => [$answer('pending'), [], 'RESPONSE_PENDING', 'info', ['QUOTES_MONITORING_VIEW_RESPONSE']],
+    'pending, task due' => [$answer('pending', $dueTask('2000-01-01')), [], 'RESPONSE_PENDING', 'warning', ['QUOTES_MONITORING_REVIEW_TASK', 'QUOTES_MONITORING_SCHEDULED_OVERDUE', '/tasks/task/edit/10']],
+    'declined' => [$answer('declined'), [], 'RESPONSE_DECLINED', 'warning', ['QUOTES_MONITORING_REVIEW_DECLINE', 'FEEDBACK_QUOTE_REASON_PRICE']],
+    'follow-up draft, overdue' => [$sent(10, $order(null)), [], 'REVIEW_FOLLOWUP', 'warning', ['QUOTES_MONITORING_SALESORDER', 'QUOTES_MONITORING_FOLLOWUP_OVERDUE', '/sales/quote/view/1/1', '/tasks/task/add/1']],
+    'continued' => [$answer('interested', $order(2001) + $dueTask(date('Y-m-d'))), [], 'CONTINUED', 'completed', ['QUOTES_MONITORING_SALESORDER 2001', 'QUOTES_MONITORING_OPEN_TASK_TODAY', 'QUOTES_MONITORING_RESPONSE_INTERESTED', 'QUOTES_MONITORING_VIEW_RESPONSE']],
+];
+foreach ($matrix as $case => [$rows, $override, $primary, $tone, $expected]) {
+    $adapter->rows = $rows;
+    $html = $renderMatrix($service->enrich([array_replace($quote, ['cid' => 300], $override)])[0]);
+    preg_match_all('/class="dw-badge dw-badge--([a-z]+)">([^<]*)</', $html, $badges);
+    check($badges[2] === ['QUOTES_MONITORING_' . $primary] && $badges[1] === [$tone], 'Not exactly one ' . $primary . '/' . $tone . ' status badge: ' . $case);
+    check(substr_count($html, 'QUOTES_MONITORING_' . $primary . '<') === 1, 'Status repeated in cell: ' . $case);
+    foreach ($expected as $part) check(str_contains($html, $part), 'Monitoring cell lost ' . $part . ': ' . $case);
+    // The badge already says these steps: follow up, check sending, review the draft, await the decision.
+    foreach (['FOLLOW_UP<', 'CHECK_SEND<', 'REVIEW<', 'WAITING<'] as $repeat) check(!str_contains($html, '>QUOTES_MONITORING_' . $repeat) || $primary . '<' === $repeat, 'Repeated next step ' . $repeat . ': ' . $case);
+    check(!str_contains($html, '<b>') && !str_contains($html, '<script'), 'Unescaped customer or task text: ' . $case);
+    if (in_array($primary, ['DRAFT', 'CANCELLED'], true)) check(substr_count($html, '<a ') === 0 && !str_contains($html, 'SENT_AT'), 'Closed quote kept monitoring details: ' . $case);
+}
 
 // Execute generated SQL on isolated SQLite fixtures via Python's standard library; never connect to production.
 $fixtures = ['quote' => [], 'emailmessage' => [], 'feedback' => [], 'task' => [], 'salesorder' => [], 'invoice' => [], 'deliveryorder' => []];
@@ -603,7 +646,7 @@ foreach ([[], [$openRequest], [$pendingAnswer], [$pendingAnswer, $interestedAnsw
         $html = $renderFeedback($row);
         check(str_contains($html, 'QUOTES_MONITORING_VIEW_RESPONSE') && str_contains($html, '#quote-feedback-history'), 'Response history link missing');
         check(str_contains($html, '/sales/quote/view/1/1#quote-feedback-history'), 'History link did not use internal quote ID and separate history parameter');
-        check(str_contains($html, 'QUOTES_MONITORING_FEEDBACK_RECEIVED') && !str_contains($html, '<script>'), 'Latest answer badge missing or unsafe');
+        check(str_contains($html, 'QUOTES_MONITORING_RESPONSE_' . strtoupper($row['monitoring_feedback_status'])) && !str_contains($html, '<script>'), 'Latest answer badge missing or unsafe');
         check(!str_contains($html, str_repeat('Full customer message ', 30)), 'Monitoring summary did not truncate long customer messages');
         if (count($requests) === 3) check(str_contains($html, 'QUOTES_MONITORING_FEEDBACK_OPEN') && $row['monitoring_action'] === 'next_step', 'Open request hid customer action or open badge');
     }

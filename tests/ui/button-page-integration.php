@@ -246,6 +246,8 @@ if (str_starts_with($route, '/processes/process')) {
 }
 // UI5: realistic long synthetic list data and record counts for density measurements.
 if (($_GET['fixture_data'] ?? $_COOKIE['fixture_data'] ?? '') === 'dense') require __DIR__ . '/fixtures/list-density.php';
+// UI6: every quote monitoring state, with mails, customer responses, tasks and follow-up documents.
+if (($_GET['fixture_monitoring'] ?? $_COOKIE['fixture_monitoring'] ?? '') === '1' && str_starts_with($route, '/sales/quote')) require __DIR__ . '/fixtures/quote-monitoring.php';
 $front = Zend_Controller_Front::getInstance();
 $front->setParam('bootstrap', $bootstrap)->setParam('noErrorHandler', true)->throwExceptions(true)->returnResponse(true);
 $front->setBaseUrl($prefix);

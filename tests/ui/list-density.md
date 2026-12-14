@@ -40,6 +40,7 @@ Gilt für jede Tabelle aus `list/list.phtml` (`.dw-table-wrap[data-list-id]`). A
    | `text`, `link`, `contact`, `address`, `callback` | teilen sich die Restbreite nach Inhaltslänge, Umbruch zwischen Wörtern |
    | `dw-col-title`, `contact`, `address`, `dw-col-email`, `dw-col-url` | ab 1024 px dürfen lange Namen/Token auch im Wort umbrechen, damit die Tabelle in die Breite passt; Titel/Kontakt min. 4,5 rem |
    | `editable_note` | 9 rem (min. 6,5 rem), höchstens drei Zeilen; voller Text im Editor |
+   | `dw-col-monitoring` (UI6) | unter 1024 px min. 12 rem; ab 1024 px 14 % nur aus freiem Platz, die Tabelle passt weiter (siehe `quote-monitoring.md`) |
 
 2. **Mengen sind `number`.** Neue Mengen-/Zahlenspalten verwenden `'type' => 'number'`
    (Ausgabe identisch zu `text`, nur Ausrichtung). Beträge bleiben `currency`.

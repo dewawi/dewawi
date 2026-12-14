@@ -99,7 +99,7 @@ foreach ([1, 10, 50] as $count) {
 }
 
 // One large mailbox with 20,000 messages.
-imapControl(['op' => 'generate', 'mailbox' => 'large', 'count' => 20000, 'prefix' => 'Large']);
+imapControl(['op' => 'generate', 'mailbox' => 'large', 'count' => 20000, 'prefix' => 'Large', 'internaldate' => gmdate('d-M-Y H:i:s +0000')]);
 $large = $create('large');
 $only([$large]);
 $results['large_initial_import_20000'] = $complete([$large]);
@@ -111,6 +111,48 @@ foreach (['no_new_messages' => 0, 'one_new_message' => 1, 'ten_new_messages' => 
 		$runs[] = $worker();
 	}
 	$results['large_20000'][$name] = $median($runs);
+}
+
+// Shared processing on the same 20,000 messages (shared mailbox): requests after the initial import, new arrivals, then the
+// web requests of a member with 1,000 open requests and 200 of the member's own: counters, lists per filter and one takeover.
+// Earlier versions without the processing state measure the counters and the list for comparison.
+$processing = (bool)$db->fetchOne("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mailmessage' AND COLUMN_NAME = 'workstate'");
+$db->insert('user', ['id' => 95, 'name' => 'Perf member', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $large, 'userid' => 95, 'created' => gmdate('Y-m-d H:i:s')] + ($processing ? ['canwork' => 1] : []));
+if ($processing) {
+	$results['shared_work_20000']['open_after_initial_import'] = (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND workstate IS NOT NULL", [$large]);
+	$runs = [];
+	for ($repeat = 0; $repeat < 3; $repeat++) {
+		imapControl(['op' => 'generate', 'mailbox' => 'large', 'count' => 10, 'prefix' => "LargeRequest$repeat", 'internaldate' => gmdate('d-M-Y H:i:s +0000')]);
+		$due([$large]);
+		$runs[] = $worker();
+	}
+	$results['shared_work_20000']['ten_new_requests'] = $median($runs) + ['opened' => (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND workstate = 'open'", [$large])];
+	$db->query("UPDATE mailmessage SET workstate = 'open' WHERE mailboxid = ? AND workstate IS NULL ORDER BY id LIMIT 970", [$large]);
+	$db->query("UPDATE mailmessage SET workstate = 'progress', workuserid = 95 WHERE mailboxid = ? AND workstate IS NULL ORDER BY id DESC LIMIT 200", [$large]);
+}
+mailActor(95, 1);
+$timed = static function (callable $call) use ($questions): array {
+	$runs = [];
+	for ($i = 0; $i < 3; $i++) {
+		$before = $questions();
+		$begin = microtime(true);
+		$call($i);
+		$runs[] = ['seconds' => round(microtime(true) - $begin, 3), 'db_queries' => $questions() - $before - 1];
+	}
+	sort($runs);
+	return $runs[1];
+};
+$results['shared_work_20000']['counters'] = $timed(static function () use ($db) { $inbox = new Mail_Model_Inbox($db); $inbox->folders($inbox->mailboxes()); });
+$results['shared_work_20000']['list_all'] = $timed(static fn() => (new Mail_Model_Inbox($db))->messages($large, 1, Mail_Model_Inbox::filter([])));
+if ($processing) {
+	foreach (['open', 'mine', 'done'] as $filter) $results['shared_work_20000']['list_' . $filter] = $timed(static fn() => (new Mail_Model_Inbox($db))->messages($large, 1, Mail_Model_Inbox::filter(['work' => $filter])));
+	$results['shared_work_20000']['list_open_search'] = $timed(static fn() => (new Mail_Model_Inbox($db))->messages($large, 1, Mail_Model_Inbox::filter(['work' => 'open', 'q' => 'Large'])));
+	$targets = array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND workstate = 'open' ORDER BY id LIMIT 3", [$large]));
+	$results['shared_work_20000']['take'] = $timed(static fn($i) => (new Mail_Model_Inbox($db))->work($targets[$i], 'take', 0));
+	$results['shared_work_20000']['explain_open_list'] = array_map(static fn($row) => [$row['table'], $row['type'], $row['key'], (int)$row['rows']],
+		$db->fetchAll('EXPLAIN SELECT m.id FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid JOIN mailboxuser mu ON mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid'
+			. " WHERE m.clientid = 1 AND mu.userid = 95 AND b.deleted = 0 AND m.mailboxid = ? AND (m.folder = 'INBOX' OR m.folder IS NULL) AND b.type = 'shared' AND m.workstate = 'open' ORDER BY m.receivedutc DESC, m.id DESC LIMIT 50", [$large]));
 }
 
 // The same 20,000 messages as a personal mailbox: regular starts compare the read state with the server. Without the read

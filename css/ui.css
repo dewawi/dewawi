@@ -1291,6 +1291,70 @@ select[aria-busy="true"] {
   resize: vertical;
 }
 
+/* Monitoring cells (quotes): one status badge with its date, the next step, details, muted facts and direct links.
+   The column keeps room for a status and a short date line; longer values wrap between their words. */
+.dw-table-wrap[data-list-id] > .dw-table td.dw-col-monitoring {
+  min-width: 12rem;
+}
+
+/* Wide screens: the table has to fit. The share is only taken from room the other columns leave. */
+@media (min-width: 1024px) {
+  .dw-table-wrap[data-list-id] > .dw-table :is(th, td).dw-col-monitoring {
+    width: 14%;
+    min-width: 0;
+  }
+}
+
+.dw-monitoring {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  line-height: 1.35;
+}
+
+.dw-monitoring > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  max-width: 100%;
+}
+
+.dw-monitoring__status {
+  align-items: center;
+  row-gap: 2px;
+}
+
+.dw-monitoring__status .dw-badge {
+  min-height: 22px;
+  padding-block: 2px;
+  border-radius: 11px;
+  white-space: normal;
+}
+
+.dw-monitoring__action,
+.dw-monitoring__flag {
+  font-weight: 600;
+}
+
+.dw-monitoring__facts {
+  color: var(--dw-color-text-muted);
+  font-size: var(--dw-font-size-sm);
+}
+
+.dw-monitoring__flag--warning { color: var(--dw-color-warning-text); }
+.dw-monitoring__flag--cancelled { color: var(--dw-color-danger-text); }
+.dw-monitoring__flag--info,
+.dw-monitoring__flag--default { color: var(--dw-color-text); }
+
+/* Task titles and customer messages keep two lines; the task and the response history show the full text. */
+.dw-monitoring :is(.dw-monitoring__title, .dw-monitoring__message) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 .dw-table--item-attributes .dw-item-attribute-title {
 	width: 45%;
 	font-weight: 600;
