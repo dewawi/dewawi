@@ -546,6 +546,11 @@ select.is-valid {
 	display: none;
 }
 
+.dw-sizing-advanced > summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
 .dw-label {
 	font-size: var(--dw-font-size-sm);
 	font-weight: 600;

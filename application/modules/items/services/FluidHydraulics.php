@@ -4,6 +4,9 @@ class Items_Service_FluidHydraulics
 {
 	public const VERSION = 'known_flow_serial_parallel_hydraulics_v1';
 	public const GRAVITY_M_S2 = 9.80665;
+	public const DESIGN_VERSION = 'hydraulic_design_targets_v1';
+	// Agreement required between a stated spread, return temperature and known volume flow.
+	private const SPREAD_TOLERANCE_K = 0.1;
 
 	public function pressure(stdClass $record, stdClass $fluid, string $sectionKey, stdClass $composition, string $temperature, string $flow): array
 	{
@@ -175,4 +178,47 @@ class Items_Service_FluidHydraulics
 
 	private function massBalance(float $actual,float $expected): void { if(abs($actual-$expected)>max(1e-10,$expected*1e-9))throw new DomainException('hydraulic_mass_continuity_violated'); }
 	private function pressureFactor(string $unit): float { return ['Pa'=>1.0,'kPa'=>1000.0,'bar'=>100000.0][$unit]; }
+
+	// Thermal and hydraulic design values of one machine in a product selection: return temperature, volume flow of the customer's
+	// demand and the machine's design volume flow, from the central fluid properties and the machine's design profile ($basis).
+	// Missing data or contradictory customer details leave these values unavailable; the cooling selection itself is unaffected.
+	public function design(?array $basis, array $input, float $capacity_kW): array
+	{
+		$result = ['version' => 1, 'method' => self::DESIGN_VERSION, 'status' => 'unavailable', 'reasons' => $basis === null ? ['hydraulic_basis_missing'] : $basis['reasons'], 'profile' => $basis['profile']['identity'] ?? null, 'fluid' => $basis['fluid']['identity'] ?? null];
+		if($result['reasons']) return $result;
+		$f = new Items_Service_FluidProperties(); $fluid = $basis['fluid']['record']->data; $range = $basis['profile']['record']->data->temperature_spread_K;
+		$medium = Items_Service_BergcoldSelection::medium($input);
+		$composition = (object)['basis' => $fluid->concentration_basis, 'fraction' => $medium === null ? '0' : $f::decimal((float)$medium['concentration_percent'] / 100), 'volume_reference_degC' => $fluid->volume_reference_degC];
+		$supply = $input['water_outlet_degC']; $demand = 1000 * (float)$input['required_cooling_kW'];
+		try {
+			// The customer's spread follows from an explicit spread, a return temperature or a known volume flow; several must agree.
+			$given = [];
+			if(isset($input['temperature_spread_K'])) $given['temperature_spread'] = (float)$input['temperature_spread_K'];
+			if(isset($input['return_degC'])) $given['return_temperature'] = (float)$input['return_degC'] - (float)$supply;
+			if(isset($input['volume_flow_m3_h'])) {
+				$known = $f->flow($fluid, $composition, (object)['value' => $input['volume_flow_m3_h'], 'unit' => 'm3/h', 'at_degC' => $supply]);
+				$given['volume_flow'] = $f->temperature($fluid, $composition, $f->state($fluid, $composition, $supply)['specific_enthalpy_J_kg'] + $demand / $known['mass_flow_kg_s'])['temperature_degC'] - (float)$supply;
+			}
+			if($given && (min($given) <= 0 || max($given) - min($given) > self::SPREAD_TOLERANCE_K)) return array_replace($result, ['reasons' => ['hydraulic_inputs_contradictory'], 'given' => array_keys($given)]);
+			$spread = $given ? reset($given) : (float)$range->default; $min = (float)$range->min; $max = (float)$range->max;
+			// The machine is designed within its spread range; outside of it the nearest limit applies.
+			$design = min(max($spread, $min), $max);
+			$at = fn(float $heat, float $dT): array => $f->heatFlow($fluid, $composition, $heat, $supply, $f::decimal((float)$supply + $dT));
+			$required = $at($demand, $spread); $machine = $at(1000 * $capacity_kW, $design);
+			$low = $at(1000 * $capacity_kW, $max)['volume_flow_m3_h']; $high = $at(1000 * $capacity_kW, $min)['volume_flow_m3_h'];
+			$flow = isset($known) ? $known['volume_flow_m3_h'] : $required['volume_flow_m3_h'];
+			$status = $flow < $low * (1 - 1e-9) ? 'below' : ($flow > $high * (1 + 1e-9) ? 'above' : 'inside');
+			$hints = [];
+			if($spread < $min - 1e-9 || $spread > $max + 1e-9) $hints[] = 'temperature_spread_outside_design_range';
+			if($status !== 'inside') $hints[] = 'hydraulic_adjustment_required';
+			$result = array_replace($result, ['status' => 'calculated', 'composition' => (array)$composition,
+				'temperature_spread_K' => ['value' => $spread, 'source' => $given ? array_key_first($given) : 'profile_default', 'default' => (float)$range->default, 'min' => $min, 'max' => $max],
+				'supply_degC' => (float)$supply, 'return_degC' => round((float)$supply + $spread, 9), 'density_reference' => 'supply_temperature',
+				'required' => ['cooling_capacity_kW' => (float)$input['required_cooling_kW'], 'volume_flow_m3_h' => $flow, 'mass_flow_kg_s' => isset($known) ? $known['mass_flow_kg_s'] : $required['mass_flow_kg_s'], 'known' => isset($known)],
+				'machine' => ['cooling_capacity_kW' => $capacity_kW, 'temperature_spread_K' => $design, 'return_degC' => round((float)$supply + $design, 9), 'volume_flow_m3_h' => $machine['volume_flow_m3_h'], 'mass_flow_kg_s' => $machine['mass_flow_kg_s']],
+				'machine_range' => ['volume_flow_min_m3_h' => $low, 'volume_flow_max_m3_h' => $high], 'flow_status' => $status, 'hints' => $hints]);
+			(new Items_Service_FluidProperties())->finite($result);
+			return $result;
+		} catch(DomainException $e) { return array_replace($result, ['reasons' => [$e->getMessage()]]); }
+	}
 }

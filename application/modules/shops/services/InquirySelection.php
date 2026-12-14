@@ -2,6 +2,8 @@
 
 class Shops_Service_InquirySelection
 {
+	// Form settings of optional hydraulic details and the calculation input each fills.
+	public const HYDRAULIC_INPUTS = ['spread_field' => 'temperature_spread_K', 'return_field' => 'return_degC', 'flow_field' => 'volume_flow_m3_h'];
 	// Existing quote/option quantities use DECIMAL(12,4).
 	private const POSITION_QUANTITY_MAX = 99999999.9999;
 
@@ -31,6 +33,11 @@ class Shops_Service_InquirySelection
 	public static function coolingInputs(array $definitions, array $settings, array $values): ?array
 	{
 		$inputs = ['water_outlet_degC' => $values[$settings['water_field']] ?? null, 'ambient_degC' => $values[$settings['ambient_field']] ?? null, 'required_cooling_kW' => $values[$settings['capacity_field']] ?? null];
+		// Stated hydraulic details only; an empty field keeps the machine's standard design.
+		foreach(self::HYDRAULIC_INPUTS as $setting => $key) {
+			$value = $values[$settings['hydraulics'][$setting] ?? ''] ?? null;
+			if(is_scalar($value) && trim((string)$value) !== '') $inputs[$key] = $value;
+		}
 		$fluid = $settings['fluid'] ?? null;
 		if($fluid === null) return self::fluidReview($definitions, $values) ? null : $inputs;
 		$medium = $values[$fluid['medium_field']] ?? null;

@@ -931,6 +931,14 @@ function submitStep(formElement, currentStep, preview = false) {
 	return false;
 }
 
+// Inline explanation of a selection value: the button shows or hides the text below it.
+$(document).on('click', '.inquiry-bergcold-info', function () {
+	const $text = $('#' + $(this).attr('aria-controls'));
+	const open = $text.prop('hidden');
+	$text.prop('hidden', !open);
+	$(this).attr('aria-expanded', String(open));
+});
+
 $(document).on('input change', '#inquiry-form :input', function () {
 	clearTimeout(inquiryDraftTimer);
 	inquiryDraftTimer = setTimeout(saveInquiryDraft, 250);

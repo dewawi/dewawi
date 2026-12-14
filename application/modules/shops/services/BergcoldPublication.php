@@ -27,6 +27,8 @@ final class Shops_Service_BergcoldPublication
 	private ?Shops_Model_DbTable_Category $categories = null;
 	public const REQUIRED_FIELDS = ['model', 'cooling_capacity', 'deviation', 'compressor_count', 'stages', 'power_input', 'compressor_cop'];
 	public const OPTIONAL_FIELDS = ['description', 'circuit_count', 'price'];
+	// Owner datasets used by a website calculation without being named in the catalog.
+	private const CENTRAL_TYPES = ['machine_fluid_correction', 'machine_hydraulic_design', 'fluid_properties'];
 	public const DEFAULT_TEMPERATURE_RANGES = ['water_outlet_degC' => [-10, 25], 'ambient_degC' => [-20, 45]];
 
 	private function __construct(stdClass $data, stdClass $catalog, string $path, string $hash)
@@ -326,9 +328,9 @@ final class Shops_Service_BergcoldPublication
 	public function authorizeRow(array $row): void
 	{
 		$this->assertCurrent(); $key = $row['dataset_key'].'@'.$row['revision'];
-		// Compressor curves are named by the catalog; fluid correction profiles of the owner are found by machine assignment.
+		// Compressor curves are named by the catalog; central profiles and fluid properties of the owner are found by assignment or medium.
 		$curve = $row['dataset_type'] === 'compressor_polynomial' && isset($this->references[$key]) && hash_equals($this->references[$key]['sha256'], $row['payload_sha256']);
-		if((int)$row['clientid'] !== $this->data->ownerid || (!$curve && $row['dataset_type'] !== 'machine_fluid_correction') || strlen($row['payload_json']) > 262144) throw new DomainException('Technical publication unavailable');
+		if((int)$row['clientid'] !== $this->data->ownerid || (!$curve && !in_array($row['dataset_type'], self::CENTRAL_TYPES, true)) || strlen($row['payload_json']) > 262144) throw new DomainException('Technical publication unavailable');
 	}
 
 	public function authorizeRecord(stdClass $record): void
@@ -341,7 +343,7 @@ final class Shops_Service_BergcoldPublication
 	public function recordReason(stdClass $record): ?string
 	{
 		if(($record->import_context->production_import_allowed ?? null) === false) return 'source_public_use_prohibited';
-		if(($record->dataset_type ?? null) !== 'machine_fluid_correction' && ($record->data->operating_envelope ?? null) === null) return 'operating_envelope_missing';
+		if(!in_array($record->dataset_type ?? null, self::CENTRAL_TYPES, true) && ($record->data->operating_envelope ?? null) === null) return 'operating_envelope_missing';
 		if(count($record->data->operating_envelope->vertices ?? []) > 128) return 'operating_envelope_limit';
 		if($this->sources !== null) foreach(array_merge([$record->source], $record->sources ?? []) as $source) if(!in_array($source->sha256, $this->sources, true)) return 'source_not_released';
 		return null;

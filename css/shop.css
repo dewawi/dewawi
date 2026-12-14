@@ -1237,6 +1237,47 @@ form .hidden {
   text-align: right;
 }
 
+/* Inline explanation of a value: a small button below which the text opens across the full width. */
+.inquiry-bergcold-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: .25rem;
+  padding: 0;
+  border: 1px solid #8a99a6;
+  border-radius: 50%;
+  background: transparent;
+  color: #3d4f5c;
+  font: italic 600 .8125rem/1 Georgia, serif;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.inquiry-bergcold-info[aria-expanded="true"] {
+  background: #e8eef3;
+}
+
+.inquiry-bergcold-info:focus-visible {
+  outline: 2px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+.inquiry-bergcold-values .inquiry-bergcold-info-text {
+  grid-column: 1 / -1;
+  margin: 0 0 .25rem;
+  color: #4a5864;
+  font-size: .875rem;
+  text-align: left;
+}
+
+.inquiry-bergcold-notice {
+  padding: .5rem .75rem;
+  border-left: 3px solid #b8860b;
+  background: #fff8e6;
+}
+
 .inquiry-bergcold-price {
   display: flex;
   flex-wrap: wrap;

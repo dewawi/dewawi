@@ -4,7 +4,9 @@
 class Contacts_Service_InquirySizing
 {
 	public const SOURCE = 'internal';
-	private const FIELDS = ['medium', 'glycol_type', 'glycol_concentration', 'water_outlet', 'ambient', 'required_cooling', 'reference', 'message'];
+	private const FIELDS = ['medium', 'glycol_type', 'glycol_concentration', 'water_outlet', 'ambient', 'required_cooling', 'temperature_spread', 'return_temperature', 'volume_flow', 'reference', 'message'];
+	// Optional operating details; empty fields keep the machine's standard hydraulic design.
+	public const HYDRAULIC_FIELDS = ['temperature_spread', 'return_temperature', 'volume_flow'];
 	public const MEDIA = ['water' => 'CONTACT_SIZING_MEDIUM_WATER', 'glycol' => 'CONTACT_SIZING_MEDIUM_GLYCOL', 'other' => 'CONTACT_SIZING_MEDIUM_OTHER'];
 	public const GLYCOL_TYPES = ['ethylene' => 'CONTACT_SIZING_GLYCOL_ETHYLENE', 'propylene' => 'CONTACT_SIZING_GLYCOL_PROPYLENE'];
 
@@ -19,13 +21,17 @@ class Contacts_Service_InquirySizing
 				['name' => 'water_outlet', 'type' => 'number', 'label' => 'CONTACT_SIZING_WATER_OUTLET', 'required' => true, 'unit' => '°C', 'attribs' => ['step' => 'any']],
 				['name' => 'ambient', 'type' => 'number', 'label' => 'CONTACT_SIZING_AMBIENT', 'required' => true, 'unit' => '°C', 'attribs' => ['step' => 'any']],
 				['name' => 'required_cooling', 'type' => 'number', 'label' => 'CONTACT_SIZING_REQUIRED_COOLING', 'required' => true, 'unit' => 'kW', 'attribs' => ['step' => 'any', 'data-min-exclusive' => '0']],
+				['name' => 'temperature_spread', 'type' => 'number', 'label' => 'CONTACT_SIZING_TEMPERATURE_SPREAD', 'unit' => 'K', 'attribs' => ['step' => 'any', 'data-min-exclusive' => '0']],
+				['name' => 'return_temperature', 'type' => 'number', 'label' => 'CONTACT_SIZING_RETURN_TEMPERATURE', 'unit' => '°C', 'attribs' => ['step' => 'any']],
+				['name' => 'volume_flow', 'type' => 'number', 'label' => 'CONTACT_SIZING_VOLUME_FLOW', 'unit' => 'm³/h', 'attribs' => ['step' => 'any', 'data-min-exclusive' => '0']],
 				['name' => 'reference', 'type' => 'text', 'label' => 'CONTACT_SIZING_REFERENCE'],
 				['name' => 'message', 'type' => 'textarea', 'label' => 'CONTACT_SIZING_NOTES'],
 			],
 			'selection' => [['name' => 'item_choice', 'type' => 'hidden']],
 			'_settings' => ['selection' => ['method' => Items_Service_SelectionMethods::COOLING, 'automatic_quote' => false, 'step' => 'requirements', 'item_field' => 'item_choice', 'water_field' => 'water_outlet', 'ambient_field' => 'ambient', 'capacity_field' => 'required_cooling',
 				'fluid' => ['medium_field' => 'medium', 'water' => ['water'], 'glycol' => ['glycol'], 'type_field' => 'glycol_type', 'types' => ['ethylene' => 'ethylene_glycol_water', 'propylene' => 'propylene_glycol_water'],
-					'concentration_field' => 'glycol_concentration', 'concentration_basis' => 'mass_fraction']]],
+					'concentration_field' => 'glycol_concentration', 'concentration_basis' => 'mass_fraction'],
+				'hydraulics' => ['spread_field' => 'temperature_spread', 'return_field' => 'return_temperature', 'flow_field' => 'volume_flow']]],
 		];
 	}
 
@@ -74,7 +80,7 @@ class Contacts_Service_InquirySizing
 		if ((isset($data['glycol_type']) && !isset(self::GLYCOL_TYPES[$data['glycol_type']])) || $concentration === null || $concentration <= 0 || $concentration > 100) throw new InvalidArgumentException('CONTACT_SIZING_INPUT');
 		// The same input contract as the public form; invalid conditions are rejected instead of stored.
 		try {
-			Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $data['water_outlet'] ?? '', 'ambient_degC' => $data['ambient'] ?? '', 'required_cooling_kW' => $data['required_cooling'] ?? '']);
+			Items_Service_BergcoldSelection::inputs(self::inputs(['medium' => 'water'] + $data) ?? []);
 		} catch (InvalidArgumentException|RuntimeException $e) {
 			throw new InvalidArgumentException('CONTACT_SIZING_INPUT', 0, $e);
 		}

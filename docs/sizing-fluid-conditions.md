@@ -20,7 +20,7 @@ Die Kälteauslegung (`compressor_polynomial_cooling`, BERGCOLD-Vergleich) rechne
 6. Reserve und Bedarfsdeckung mit `Q_korrigiert`.
 7. Filter (Bedarf gedeckt) und Rangfolge (kleinste Reserve) mit `Q_korrigiert`.
 
-Der Leistungsaufnahmefaktor wird nur angewendet, wenn seine Basis `compressor_power_input` ist (die Rechnung kennt nur Verdichterleistung). Andernfalls bleibt die Leistungsaufnahme leer. Bei Glykol wird kein Verdichter-COP ausgegeben. Durchfluss- und Druckverlustfaktoren werden dokumentiert, aber nicht gerechnet (keine Hydraulikauslegung).
+Der Leistungsaufnahmefaktor wird nur angewendet, wenn seine Basis `compressor_power_input` ist (die Rechnung kennt nur Verdichterleistung). Andernfalls bleibt die Leistungsaufnahme leer. Bei Glykol wird kein Verdichter-COP ausgegeben. Durchfluss- und Druckverlustfaktoren des Profils werden dokumentiert, aber nicht gerechnet. Volumenströme berechnet die hydraulische Auslegung allein aus der korrigierten Kälteleistung und den Stoffwerten (siehe [Hydraulische Auslegung](sizing-hydraulics.md)); ein Profilfaktor wird nicht zusätzlich angewendet.
 
 Ein Profil wird je Berechnung einmal geladen (eine Abfrage für alle Maschinen). Ein Profil, dessen aktuelle Revision zurückgezogen ist, wirkt nicht mehr; ältere Revisionen werden nicht ersatzweise verwendet.
 
@@ -112,7 +112,7 @@ Diese Angaben ergänzen die Auslegung später, ohne Angebote zu blockieren. Bis 
 
 | Größe | Benötigt | Vorhandene Grundlage |
 | --- | --- | --- |
-| Ein-/Austrittstemperatur, ΔT, Durchfluss | Fluid und Stoffwerte; Durchfluss = Leistung / (ρ · cp · ΔT) | `fluid_properties`, D5A-Enthalpierechnung |
+| Ein-/Austrittstemperatur, ΔT, Durchfluss | Fluid und Stoffwerte; Durchfluss = Leistung / (ρ · cp · ΔT) | umgesetzt: [Hydraulische Auslegung](sizing-hydraulics.md) |
 | Druckverlust der Maschine | Kennfeld je Modell und Fluid | `pressure_loss_map` |
 | Externe Förderhöhe, Pumpe | Pumpenkennlinie, Anlagenverlust | `pump_curve`, `hydraulic_path` |
 | Pufferspeicher | Mindestwasserinhalt laut Hersteller (Verdichterstufen, Taktzeit) | fehlt; Option bzw. Herstellerangabe |

@@ -6,10 +6,22 @@ $number = static fn($value, int $decimals = 2): string => str_starts_with($local
 $money = fn($value, string $currency): string => $this->escape($number($value).' '.$currency);
 $prices = array_filter($selection['candidates'], static fn($candidate) => ($candidate['base_price'] ?? null) !== null);
 // Explanations (method defaults or form settings) only for values shown in at least one result.
-$metrics = ['cooling_capacity' => 'COOLING', 'deviation' => 'DEVIATION', 'power_input' => 'POWER', 'compressor_cop' => 'COP', 'compressor_count' => 'COMPRESSORS', 'circuit_count' => 'CIRCUITS'];
-$values = ['circuit_count' => 'circuit_count', 'power_input' => 'power_input_kW', 'compressor_cop' => 'compressor_cop'];
-$shown = static fn(string $field): bool => !isset($values[$field]) || array_filter($selection['candidates'], static fn($candidate) => ($candidate[$values[$field]] ?? null) !== null);
+$metrics = ['cooling_capacity' => 'COOLING', 'deviation' => 'DEVIATION', 'volume_flow' => 'DESIGN_FLOW', 'temperature_spread' => 'SPREAD', 'power_input' => 'POWER', 'compressor_cop' => 'COP', 'compressor_count' => 'COMPRESSORS', 'circuit_count' => 'CIRCUITS', 'bypass' => 'BYPASS'];
+$hydraulic = static fn($candidate): bool => ($candidate['hydraulics']['status'] ?? null) === 'calculated';
+$conditions = ['circuit_count' => static fn($candidate): bool => ($candidate['circuit_count'] ?? null) !== null, 'power_input' => static fn($candidate): bool => $candidate['power_input_kW'] !== null, 'compressor_cop' => static fn($candidate): bool => $candidate['compressor_cop'] !== null,
+	'volume_flow' => $hydraulic, 'temperature_spread' => $hydraulic, 'bypass' => static fn($candidate): bool => in_array('hydraulic_adjustment_required', $candidate['hydraulics']['hints'] ?? [], true)];
+$shown = static fn(string $field): bool => !isset($conditions[$field]) || array_filter($selection['candidates'], $conditions[$field]);
 $explanations = $selection['candidates'] ? array_filter(array_intersect_key($selection['explanations'] ?? [], $metrics), $shown, ARRAY_FILTER_USE_KEY) : [];
+// Inline explanation of a value: a small button that shows the text below it (no pop-up), keyboard and touch operable.
+$info = function(string $field, string $id) use ($explanations, $metrics): string {
+	if(!isset($explanations[$field])) return '';
+	return ' <button type="button" class="inquiry-bergcold-info" aria-expanded="false" aria-controls="'.$id.'" aria-label="'.$this->escape($this->translate('SHOPS_BERGCOLD_INFO', [$this->translate('SHOPS_BERGCOLD_'.$metrics[$field])])).'">i</button>';
+};
+$infoText = fn(string $field, string $id): string => isset($explanations[$field]) ? '<dd class="inquiry-bergcold-info-text" id="'.$id.'" hidden>'.$this->escape($this->translate($explanations[$field])).'</dd>' : '';
+$flow = static fn($value): string => $number($value).' m³/h';
+$kelvin = static fn($value): string => rtrim(rtrim($number($value, 1), '0'), ',.');
+// Customer details that prevent the hydraulic values are named once; missing design data is not a customer topic.
+$notices = array_values(array_unique(array_filter(array_map(static fn($candidate) => $candidate['hydraulics']['notice'] ?? null, $selection['candidates']))));
 // Only customer-relevant warnings are public; evidence, release and data-quality findings stay internal.
 $public = ['under_capacity'];
 // An empty result names the concrete, customer-relevant reason: another medium, a water-glycol limit or general conditions.
@@ -26,8 +38,9 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 	<?php endif; ?>
 	<h3 class="h5"><?= $label('RESULTS'); ?></h3>
 	<?php if(!$selection['candidates']): ?><p role="status"><?= $label($empty); ?></p><?php else: ?><p><?= $label('PRELIMINARY_SHORT'); ?></p><?php endif; ?>
+	<?php foreach($notices as $notice): ?><p class="inquiry-bergcold-notice" role="status"><?= $label('HYDRAULIC_'.strtoupper($notice)); ?></p><?php endforeach; ?>
 	<div class="inquiry-catalog-items">
-	<?php foreach($selection['candidates'] as $candidate): $title = $candidate['machine']['title']; ?>
+	<?php foreach($selection['candidates'] as $index => $candidate): $title = $candidate['machine']['title']; $h = $hydraulic($candidate) ? $candidate['hydraulics'] : null; $id = static fn(string $field): string => 'bergcold-info-'.$index.'-'.$field; ?>
 		<article class="inquiry-catalog-item inquiry-bergcold-item">
 			<?php if(!empty($candidate['image']['url'])) echo $this->SiteImage('/media/images/'.$candidate['image']['url'], $candidate['image']['title'] ?: $title, ['class' => 'inquiry-catalog-image', 'sizes' => '(max-width: 767.98px) 100vw, 33vw']); ?>
 			<h4 class="h6"><?php if(!empty($candidate['url'])): ?><a href="<?= $this->escape($candidate['url']); ?>" target="_blank" rel="noopener"><?= $this->escape($title); ?></a><?php else: ?><?= $this->escape($title); ?><?php endif; ?></h4>
@@ -35,7 +48,7 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 			<?php if(!empty($candidate['description'])): ?><p><?= $this->escape($candidate['description']); ?></p><?php endif; ?>
 			<?php // Decisive values first: estimated capacity, price and reserve; further technical values on demand. ?>
 			<dl class="inquiry-bergcold-values">
-				<dt><?= $label('COOLING'); ?></dt><dd><strong><?= $number($candidate['cooling_capacity_kW']); ?> kW</strong></dd>
+				<dt><?= $label('COOLING'); ?><?= $info('cooling_capacity', $id('cooling_capacity')); ?></dt><dd><strong><?= $number($candidate['cooling_capacity_kW']); ?> kW</strong></dd><?= $infoText('cooling_capacity', $id('cooling_capacity')); ?>
 			</dl>
 			<?php if(array_key_exists('base_price', $candidate)): ?>
 			<?php // Valid special price: highlighted with the struck-through list price and the actual saving; otherwise the list price. ?>
@@ -52,7 +65,8 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 			</p>
 			<?php endif; ?>
 			<dl class="inquiry-bergcold-values">
-				<dt><?= $label('DEVIATION'); ?></dt><dd><?= ($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1); ?> % (<?= $number($candidate['deviation_kW']); ?> kW)</dd>
+				<dt><?= $label('DEVIATION'); ?><?= $info('deviation', $id('deviation')); ?></dt><dd><?= ($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1); ?> % (<?= $number($candidate['deviation_kW']); ?> kW)</dd><?= $infoText('deviation', $id('deviation')); ?>
+				<?php if($h): ?><dt><?= $label('DESIGN_FLOW'); ?><?= $info('volume_flow', $id('volume_flow')); ?></dt><dd><?= $flow($h['machine']['volume_flow_m3_h']); ?> (<?= $kelvin($h['machine']['temperature_spread_K']); ?> K)</dd><?= $infoText('volume_flow', $id('volume_flow')); ?><?php endif; ?>
 			</dl>
 			<details class="inquiry-bergcold-details">
 				<summary><?= $label('DETAILS'); ?></summary>
@@ -60,17 +74,27 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 					<?php if(isset($candidate['fluid'])): $fluid = $candidate['fluid']; ?>
 					<dt><?= $label('MEDIUM'); ?></dt><dd><?= $label($fluid['mixture'] === 'propylene_glycol_water' ? 'FLUID_PROPYLENE' : 'FLUID_ETHYLENE'); ?>, <?= $this->escape($this->translate($fluid['concentration_basis'] === 'volume_fraction' ? 'SHOPS_BERGCOLD_FLUID_VOLUME' : 'SHOPS_BERGCOLD_FLUID_MASS', [rtrim(rtrim($number($fluid['concentration_percent']), '0'), ',.')])); ?></dd>
 					<dt><?= $label('WATER_COOLING'); ?></dt><dd><?= $number($fluid['reference_cooling_capacity_kW']); ?> kW</dd>
+					<?php elseif($h): ?><dt><?= $label('MEDIUM'); ?></dt><dd><?= $label('FLUID_WATER'); ?></dd><?php endif; ?>
+					<?php if($h): ?>
+					<dt><?= $label('SUPPLY_RETURN'); ?></dt><dd><?= $number($h['supply_degC'], 1); ?> / <?= $number($h['return_degC'], 1); ?> °C</dd>
+					<dt><?= $label('SPREAD'); ?><?= $info('temperature_spread', $id('temperature_spread')); ?></dt><dd><?= $this->escape($this->translate($h['temperature_spread_K']['source'] === 'profile_default' ? 'SHOPS_BERGCOLD_SPREAD_STANDARD' : 'SHOPS_BERGCOLD_KELVIN', [$kelvin($h['temperature_spread_K']['value'])])); ?></dd><?= $infoText('temperature_spread', $id('temperature_spread')); ?>
+					<dt><?= $label($h['required']['known'] ? 'KNOWN_FLOW' : 'DEMAND_FLOW'); ?></dt><dd><?= $flow($h['required']['volume_flow_m3_h']); ?></dd>
+					<dt><?= $label('FLOW_RANGE'); ?></dt><dd><?= $this->escape($this->translate('SHOPS_BERGCOLD_FLOW_RANGE_VALUE', [$number($h['machine_range']['volume_flow_min_m3_h']), $number($h['machine_range']['volume_flow_max_m3_h']), $kelvin($h['temperature_spread_K']['max']), $kelvin($h['temperature_spread_K']['min'])])); ?></dd>
 					<?php endif; ?>
 					<?php // Values without a matching basis (e.g. compressor power for a water-glycol estimate) are not shown. ?>
-					<?php if($candidate['power_input_kW'] !== null): ?><dt><?= $label('POWER'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW</dd><?php endif; ?>
-					<?php if($candidate['compressor_cop'] !== null): ?><dt><?= $label('COP'); ?></dt><dd><?= $number($candidate['compressor_cop']); ?></dd><?php endif; ?>
-					<dt><?= $label('COMPRESSORS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?></dd>
-					<?php if(array_key_exists('circuit_count', $candidate) && $candidate['circuit_count'] !== null): ?><dt><?= $label('CIRCUITS'); ?></dt><dd><?= (int)$candidate['circuit_count']; ?></dd><?php endif; ?>
+					<?php if($candidate['power_input_kW'] !== null): ?><dt><?= $label('POWER'); ?><?= $info('power_input', $id('power_input')); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW</dd><?= $infoText('power_input', $id('power_input')); ?><?php endif; ?>
+					<?php if($candidate['compressor_cop'] !== null): ?><dt><?= $label('COP'); ?><?= $info('compressor_cop', $id('compressor_cop')); ?></dt><dd><?= $number($candidate['compressor_cop']); ?></dd><?= $infoText('compressor_cop', $id('compressor_cop')); ?><?php endif; ?>
+					<dt><?= $label('COMPRESSORS'); ?><?= $info('compressor_count', $id('compressor_count')); ?></dt><dd><?= (int)$candidate['compressor_count']; ?></dd><?= $infoText('compressor_count', $id('compressor_count')); ?>
+					<?php if(array_key_exists('circuit_count', $candidate) && $candidate['circuit_count'] !== null): ?><dt><?= $label('CIRCUITS'); ?><?= $info('circuit_count', $id('circuit_count')); ?></dt><dd><?= (int)$candidate['circuit_count']; ?></dd><?= $infoText('circuit_count', $id('circuit_count')); ?><?php endif; ?>
 					<?php if($candidate['stage_key'] !== 'full'): ?><dt><?= $label('STAGE'); ?></dt><dd><?= $label('STAGE_OTHER'); ?></dd><?php endif; ?>
 				</dl>
 			</details>
-			<?php $warnings = array_intersect($candidate['warnings'], $public); if($warnings): ?>
-			<ul class="inquiry-bergcold-warnings"><?php foreach($warnings as $warning): ?><li><?= $label('WARNING_'.strtoupper($warning)); ?></li><?php endforeach; ?></ul>
+			<?php // Concrete limits of the machine for the customer's conditions, besides the public warnings.
+			$warnings = array_map(fn($warning) => $label('WARNING_'.strtoupper($warning)), array_intersect($candidate['warnings'], $public));
+			if($h && in_array('temperature_spread_outside_design_range', $h['hints'], true)) $warnings[] = $this->escape($this->translate('SHOPS_BERGCOLD_SPREAD_OUTSIDE', [$kelvin($h['temperature_spread_K']['min']), $kelvin($h['temperature_spread_K']['max']), $kelvin($h['machine']['temperature_spread_K'])]));
+			if($h && in_array('hydraulic_adjustment_required', $h['hints'], true)) $warnings[] = $label('HYDRAULIC_ADJUSTMENT');
+			if($warnings): ?>
+			<ul class="inquiry-bergcold-warnings"><?php foreach($warnings as $warning): ?><li><?= $warning; ?></li><?php endforeach; ?></ul>
 			<?php endif; ?>
 			<button type="button" class="btn btn-outline-primary select-catalog-suggestion" aria-pressed="false" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="<?= $this->escape($candidate['choice']); ?>" data-sku="<?= $this->escape($candidate['machine']['sku']); ?>" data-title="<?= $this->escape($title); ?>" data-summary="<?= $this->escape($number($candidate['cooling_capacity_kW']).' kW · '.$this->translate('SHOPS_BERGCOLD_DEVIATION').' '.($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1).' %'); ?>" aria-label="<?= $this->escape($this->translate('SHOPS_BERGCOLD_SELECT').': '.$title); ?>"><?= $label('SELECT'); ?></button>
 		</article>

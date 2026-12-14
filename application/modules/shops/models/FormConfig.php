@@ -67,7 +67,7 @@ class Shops_Model_FormConfig
 
 	public static function bergcoldSettings(array $steps, array $selection): array
 	{
-		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key', 'storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid', 'explanations', 'equipment', 'fluid']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
+		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key', 'storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid', 'explanations', 'equipment', 'fluid', 'hydraulics']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
 		$order = array_map('strval', array_keys($steps)); $step = $selection['step'] ?? ''; $fields = $locations = [];
 		if(!is_string($step) || !isset($steps[$step]) || $step === end($order)) throw new InvalidArgumentException('Invalid BERGCOLD selection step');
 		foreach($steps as $id => $definitions) foreach($definitions as $field) { $fields[$field['name']] = $field; $locations[$field['name']] = (string)$id; }
@@ -94,7 +94,22 @@ class Shops_Model_FormConfig
 		// Optional public equipment choice behind the model choice (see Shops_Service_SelectionEquipment).
 		if(isset($selection['equipment'])) $selection['equipment'] = Shops_Service_SelectionEquipment::settings($steps, is_array($selection['equipment']) ? $selection['equipment'] : [], $itemField);
 		if(isset($selection['fluid'])) $selection['fluid'] = self::fluidSettings($fields, $locations, $order, $step, $selection['fluid']);
+		if(isset($selection['hydraulics'])) $selection['hydraulics'] = self::hydraulicSettings($fields, $locations, $order, $step, $selection['hydraulics'], $names);
 		return $selection + ['automatic_quote' => false];
+	}
+
+	// Optional hydraulic details of a cooling selection (Shops_Service_InquirySelection::HYDRAULIC_INPUTS): optional number fields
+	// with their unit, at or before the selection step (e.g. behind an "advanced operating conditions" checkbox).
+	private static function hydraulicSettings(array $fields, array $locations, array $order, string $step, $hydraulics, array $used): array
+	{
+		$units = ['spread_field' => 'K', 'return_field' => '°C', 'flow_field' => 'm³/h'];
+		if(!is_array($hydraulics) || !$hydraulics || array_diff(array_keys($hydraulics), array_keys($units))) throw new InvalidArgumentException('Invalid hydraulic settings');
+		foreach($hydraulics as $key => $name) {
+			if(!is_string($name) || !isset($fields[$name]) || $fields[$name]['type'] !== 'number' || !empty($fields[$name]['required']) || isset($fields[$name]['format']) || ($fields[$name]['unit'] ?? '') !== $units[$key]
+				|| array_search($locations[$name], $order, true) > array_search($step, $order, true) || in_array($name, $used, true)) throw new InvalidArgumentException('Invalid hydraulic field');
+			$used[] = $name;
+		}
+		return $hydraulics;
 	}
 
 	// Optional water-glycol inputs of a cooling selection: explicit option values of the existing medium, glycol type and concentration

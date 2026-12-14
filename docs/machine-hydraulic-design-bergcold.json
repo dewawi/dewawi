@@ -1,0 +1,40 @@
+{
+	"format": "dewawi-technical-import",
+	"format_version": 1,
+	"template_kind": "machine_hydraulic_design",
+	"provenance_note": "BERGCOLD hydraulic design targets given by the operator (docs/hydraulic-design-targets-2026-12-14.txt). Design and production targets, not measured evaporator limits. Add the SKUs of the BERGCOLD machines to assignment.machine_skus before import.",
+	"datasets": [
+		{
+			"dataset_key": "bergcold_hydraulic_design",
+			"revision": 1,
+			"dataset_type": "machine_hydraulic_design",
+			"schema_version": 1,
+			"requested_status": "draft",
+			"manufacturer_name": "BERGCOLD",
+			"manufacturer_revision": null,
+			"data_owner": "BERGCOLD (operator specification)",
+			"source": {
+				"source_key": "bergcold_design_targets_2026_12_14",
+				"filename": "hydraulic-design-targets-2026-12-14.txt",
+				"sha256": "b54c6a842ba7d558fa3dde6370bc6b1e2da6898c499cbc8cac214cd9bfd6eec8",
+				"locator": "Temperature spread",
+				"revision": "2026-12-14",
+				"rights_reference": "Operator specification"
+			},
+			"data": {
+				"contract_version": 1,
+				"usage": "operator_specification",
+				"title": "BERGCOLD standard hydraulic design (ARION, SIRIS, TIGRIS)",
+				"temperature_spread_K": {
+					"default": "5",
+					"min": "3",
+					"max": "8"
+				},
+				"assignment": {
+					"machine_skus": []
+				},
+				"missing_evidence": []
+			}
+		}
+	]
+}

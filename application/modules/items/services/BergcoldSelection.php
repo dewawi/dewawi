@@ -14,7 +14,10 @@ class Items_Service_BergcoldSelection
 		unset($value);
 		// Water has no medium fields, so its inputs and evidence stay unchanged; a water-glycol mixture names all three.
 		$optional = ['fluid_mixture' => Items_Service_FluidCorrection::MIXTURES, 'fluid_concentration_basis' => Items_Service_FluidCorrection::BASES, 'fluid_concentration_percent' => 'positive'];
-		$input = (new Items_Service_TechnicalSchema())->fields((object)$values, ['water_outlet_degC' => 'number', 'ambient_degC' => 'number', 'required_cooling_kW' => 'positive'], $optional);
+		// Optional hydraulic details (only when stated): they change the hydraulic design values, never the cooling calculation.
+		$hydraulic = ['temperature_spread_K' => 'positive', 'return_degC' => 'number', 'volume_flow_m3_h' => 'positive'];
+		$input = (new Items_Service_TechnicalSchema())->fields((object)$values, ['water_outlet_degC' => 'number', 'ambient_degC' => 'number', 'required_cooling_kW' => 'positive'], $optional + $hydraulic);
+		foreach(['temperature_spread_K' => 50, 'return_degC' => 200, 'volume_flow_m3_h' => 100000] as $field => $limit) if(isset($input->$field) && abs((float)$input->$field) > $limit) throw new InvalidArgumentException('BERGCOLD hydraulic input outside range');
 		$medium = array_intersect_key((array)$input, $optional);
 		if($medium && (count($medium) !== 3 || Items_Service_TechnicalJson::compareDecimal($medium['fluid_concentration_percent'], '100') > 0)) throw new InvalidArgumentException('Incomplete BERGCOLD medium');
 		$core = new Items_Service_Bergcold();
@@ -101,6 +104,7 @@ class Items_Service_BergcoldSelection
 			'deviation_kW' => $deviation, 'deviation_percent' => $percent, 'technical' => ['status' => 'review_required', 'machine_status' => 'not_released', 'reasons' => $evaluation['reasons']], 'commercial' => $commercial, 'eligible' => false];
 		// The compressor sums stay the water reference; no COP is formed from a corrected capacity and an uncorrected input.
 		if($medium !== null) $candidate['fluid_correction'] = $correction;
+		$candidate['hydraulics'] = (new Items_Service_FluidHydraulics())->design($evaluation['hydraulic_basis'] ?? null, $input, $capacity);
 		$candidate = json_decode(self::encode($candidate), true, 32, JSON_THROW_ON_ERROR);
 		$candidate['selection_sha256'] = self::digest($candidate);
 		if(strlen(self::encode($candidate)) > self::MAX_EVIDENCE_BYTES) throw new RuntimeException('BERGCOLD evidence exceeds limit');

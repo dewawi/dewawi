@@ -13,7 +13,8 @@ class Items_Service_CompressorCoolingSelection
 			'optional_fields' => ['description','circuit_count','price'],
 			// Customer explanations of the calculated values (translation keys); forms may replace them in their selection settings.
 			'explanations' => ['cooling_capacity' => 'SELECTION_EXPLAIN_COOLING_CAPACITY','deviation' => 'SELECTION_EXPLAIN_RESERVE','power_input' => 'SELECTION_EXPLAIN_POWER_INPUT',
-				'compressor_cop' => 'SELECTION_EXPLAIN_COMPRESSOR_COP','compressor_count' => 'SELECTION_EXPLAIN_COMPRESSOR_COUNT','circuit_count' => 'SELECTION_EXPLAIN_CIRCUIT_COUNT']];
+				'compressor_cop' => 'SELECTION_EXPLAIN_COMPRESSOR_COP','compressor_count' => 'SELECTION_EXPLAIN_COMPRESSOR_COUNT','circuit_count' => 'SELECTION_EXPLAIN_CIRCUIT_COUNT',
+				'temperature_spread' => 'SELECTION_EXPLAIN_TEMPERATURE_SPREAD','volume_flow' => 'SELECTION_EXPLAIN_VOLUME_FLOW','differential_pressure' => 'SELECTION_EXPLAIN_DIFFERENTIAL_PRESSURE','bypass' => 'SELECTION_EXPLAIN_BYPASS']];
 	}
 
 	public function candidateCondition(): string { return (new Items_Service_BergcoldAttributes())->candidateCondition(); }

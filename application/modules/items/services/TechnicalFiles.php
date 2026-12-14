@@ -39,8 +39,7 @@ class Items_Service_TechnicalFiles
 
 	private function normalize(array $c, string $filename, string $bytes, string $type): stdClass
 	{
-		// Fluid corrections are central profiles of several machines, imported with their own key instead of an article archive.
-		if(!in_array($type, Items_Service_TechnicalSchema::TYPES, true) || $type === 'machine_fluid_correction') throw new InvalidArgumentException('Unknown technical data type');
+		if(!in_array($type, Items_Service_TechnicalSchema::TYPES, true) || in_array($type, Items_Service_TechnicalSchema::CENTRAL_TYPES, true)) throw new InvalidArgumentException('Unknown technical data type');
 		$prefix = 'article:'.$c['owner'].':'.$c['item']['id'].':'.$type;
 		if(strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'xls') {
 			if($type !== 'compressor_polynomial') throw new InvalidArgumentException('Unsupported technical XLS adapter');

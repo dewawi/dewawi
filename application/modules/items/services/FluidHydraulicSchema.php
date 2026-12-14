@@ -59,6 +59,15 @@ class Items_Service_FluidHydraulicSchema
 					if($d->numerics->max_iterations > 100) throw new InvalidArgumentException('Distribution iteration budget exceeded');
 				}
 				break;
+			case 'machine_hydraulic_design':
+				// Operator design targets shared by the assigned machines; no measured evaporator or pump characteristic.
+				$d = $this->schema->fields($value, ['contract_version' => 'int', 'usage' => ['synthetic_test_only', 'operator_specification'], 'title' => 'text', 'temperature_spread_K' => 'object', 'assignment' => 'object', 'missing_evidence' => 'list:key']);
+				$d->temperature_spread_K = $this->schema->fields($d->temperature_spread_K, ['default' => 'positive', 'min' => 'positive', 'max' => 'positive']);
+				$spread = $d->temperature_spread_K;
+				if(Items_Service_TechnicalJson::compareDecimal($spread->min, $spread->default) > 0 || Items_Service_TechnicalJson::compareDecimal($spread->default, $spread->max) > 0 || Items_Service_TechnicalJson::compareDecimal($spread->max, '50') > 0) throw new InvalidArgumentException('Invalid temperature spread range');
+				$d->assignment = $this->schema->fields($d->assignment, ['machine_skus' => 'list:text']);
+				if(count($d->assignment->machine_skus) > 500 || count($d->assignment->machine_skus) !== count(array_unique($d->assignment->machine_skus))) throw new InvalidArgumentException('Invalid hydraulic design assignment');
+				break;
 			default: throw new InvalidArgumentException('Unsupported fluid/hydraulic contract');
 		}
 		if($d->contract_version !== 1 && !($type === 'hydraulic_path' && $d->contract_version === 2)) throw new InvalidArgumentException('Unsupported fluid/hydraulic version');

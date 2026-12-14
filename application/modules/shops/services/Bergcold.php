@@ -36,6 +36,7 @@ class Shops_Service_Bergcold
 					$candidate['machine'] = ['sku' => (string)$item['sku'], 'title' => trim((string)$item['shoptitle']) ?: (string)$item['title']];
 					// Water-glycol: the corrected estimate with its medium and water reference; factors and sources stay internal.
 					if(isset($proof['fluid_correction'])) $candidate['fluid'] = $proof['fluid_correction']['medium'] + ['reference_cooling_capacity_kW' => $proof['fluid_correction']['reference']['cooling_capacity_kW'], 'level' => $proof['fluid_correction']['level']];
+					$candidate['hydraulics'] = self::hydraulics($proof['hydraulics']);
 					$candidate['warnings'] = ['preliminary'];
 					foreach($proof['compressors'] as $compressor) {
 						if($compressor['operating_region']['status'] !== 'inside' || $compressor['package']['status'] !== 'approved' || count($compressor['reasons']) > 1) $candidate['warnings'][] = 'missing_evidence';
@@ -89,10 +90,24 @@ class Shops_Service_Bergcold
 
 	// A choice names one recommended machine with the values the visitor saw. Article maintenance that does not change them
 	// (row IDs, descriptions, images, identical imports, configuration re-saves) keeps it valid; a changed price or result does not.
+	// Customer-facing hydraulic design values; profiles, fluid revisions and mass flows stay in the internal evidence. Without
+	// values only a reason the customer can act on is named (contradictory details, conditions outside the fluid data).
+	private static function hydraulics(array $design): array
+	{
+		if($design['status'] !== 'calculated') {
+			$notices = ['hydraulic_inputs_contradictory' => 'contradictory', 'fluid_or_hydraulic_extrapolation_forbidden' => 'outside_fluid_data', 'fluid_enthalpy_outside_table' => 'outside_fluid_data', 'fluid_freezing_limit_violated' => 'outside_fluid_data'];
+			return ['status' => 'unavailable', 'notice' => $notices[$design['reasons'][0] ?? ''] ?? null];
+		}
+		return array_intersect_key($design, array_flip(['status', 'supply_degC', 'return_degC', 'machine_range', 'flow_status', 'hints'])) + [
+			'temperature_spread_K' => array_intersect_key($design['temperature_spread_K'], array_flip(['value', 'source', 'min', 'max'])),
+			'required' => array_intersect_key($design['required'], array_flip(['volume_flow_m3_h', 'known'])),
+			'machine' => array_intersect_key($design['machine'], array_flip(['temperature_spread_K', 'return_degC', 'volume_flow_m3_h']))];
+	}
+
 	private static function choice(Shops_Service_BergcoldPublication $publication, array $input, array $candidate): string
 	{
 		$identity = array_intersect_key($publication->identity(), array_flip(['publication_key', 'ownerid', 'siteid']));
-		$values = array_intersect_key($candidate, array_flip(['cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count', 'circuit_count', 'base_price', 'offer_price', 'discount_percent', 'currency', 'fluid']));
+		$values = array_intersect_key($candidate, array_flip(['cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count', 'circuit_count', 'base_price', 'offer_price', 'discount_percent', 'currency', 'fluid', 'hydraulics']));
 		ksort($values);
 		return Items_Service_BergcoldSelection::digest(['policy' => self::RECOMMENDATION_POLICY, 'publication' => $identity, 'inputs' => $input, 'machine' => $candidate['machine']['sku'], 'stage_key' => $candidate['stage_key'], 'values' => $values]);
 	}

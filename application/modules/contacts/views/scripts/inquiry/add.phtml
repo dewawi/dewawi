@@ -38,6 +38,19 @@ $value = fn(string $name): string => $this->escape(is_string($this->sizingInput[
 				<input type="number" step="any"<?php echo $min; ?> id="sizing-<?php echo $name; ?>" name="<?php echo $name; ?>" class="dw-input" value="<?php echo $value($name); ?>" required>
 			</div>
 			<?php endforeach; ?>
+			<?php // Advanced operating conditions: optional, open only when one of them was entered. ?>
+			<details class="dw-field dw-field--col-12 dw-sizing-advanced"<?php if (array_filter(array_map($value, Contacts_Service_InquirySizing::HYDRAULIC_FIELDS), 'strlen')) echo ' open'; ?>>
+				<summary><?php echo $t('CONTACT_SIZING_ADVANCED'); ?></summary>
+				<p class="dw-field__description"><?php echo $t('CONTACT_SIZING_ADVANCED_HINT'); ?></p>
+				<div class="dw-form-row">
+					<?php foreach (['temperature_spread' => ['CONTACT_SIZING_TEMPERATURE_SPREAD', 'K', ' min="0"'], 'return_temperature' => ['CONTACT_SIZING_RETURN_TEMPERATURE', '°C', ''], 'volume_flow' => ['CONTACT_SIZING_VOLUME_FLOW', 'm³/h', ' min="0"']] as $name => [$label, $unit, $min]) : ?>
+					<div class="dw-field dw-field--col-4">
+						<label class="dw-label" for="sizing-<?php echo $name; ?>"><?php echo $t($label); ?> (<?php echo $unit; ?>)</label>
+						<input type="number" step="any"<?php echo $min; ?> id="sizing-<?php echo $name; ?>" name="<?php echo $name; ?>" class="dw-input" value="<?php echo $value($name); ?>">
+					</div>
+					<?php endforeach; ?>
+				</div>
+			</details>
 			<div class="dw-field dw-field--col-12">
 				<label class="dw-label" for="sizing-reference"><?php echo $t('CONTACT_SIZING_REFERENCE'); ?></label>
 				<input type="text" id="sizing-reference" name="reference" class="dw-input" maxlength="255" value="<?php echo $value('reference'); ?>">

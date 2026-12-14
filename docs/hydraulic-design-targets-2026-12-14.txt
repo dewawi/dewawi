@@ -1,0 +1,18 @@
+BERGCOLD hydraulic design targets (operator specification, 2026-12-14)
+
+Source: specification of the operator for development block E2C.2, recorded verbatim in values.
+These are design and production targets, not measured evaporator limits or pump characteristics.
+
+Temperature spread (return minus supply) of the chilled water circuit:
+- standard: 5 K
+- minimum: 3 K
+- maximum: 8 K
+
+Pump variants, gross differential pressure at the intended design flow,
+assumed internal machine pressure loss and resulting available differential pressure:
+- P2: 2.0 bar gross, 0.5 bar internal loss, 1.5 bar available
+- P3: 3.0 bar gross, 0.5 bar internal loss, 2.5 bar available
+- P5: 5.0 bar gross, 0.5 bar internal loss, 4.5 bar available
+
+The assumed internal machine loss of 0.5 bar may later be replaced per machine or series.
+No values or prices are specified for further pump sizes (e.g. P6, P7, P8).

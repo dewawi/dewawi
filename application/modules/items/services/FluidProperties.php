@@ -72,6 +72,16 @@ class Items_Service_FluidProperties
 		if(!is_finite($sum) || $sum<=0)throw new DomainException('fluid_enthalpy_difference_outside_numeric_range');return (float)$to>(float)$from?$sum:-$sum;
 	}
 
+	// Mass flow carrying a heat flow between two temperatures (enthalpy difference of the cp integral); the volume flow refers
+	// to the density at the first temperature (the supply of a cooling circuit).
+	public function heatFlow(stdClass $data, stdClass $composition, float $heat_W, string $from, string $to): array
+	{
+		$dh = abs($this->enthalpyDifference($data, $composition, $from, $to)); $p = $this->state($data, $composition, $from);
+		if(!is_finite($heat_W) || $heat_W <= 0 || $dh <= 0) throw new DomainException('fluid_heat_flow_outside_numeric_range');
+		$m = $heat_W / $dh;
+		$r = ['mass_flow_kg_s' => $m, 'volume_flow_m3_h' => 3600 * $m / $p['density_kg_m3'], 'density_kg_m3' => $p['density_kg_m3'], 'enthalpy_difference_J_kg' => $dh]; $this->finite($r); return $r;
+	}
+
 	public function flow(stdClass $data, stdClass $composition, stdClass $value): array
 	{
 		$f = (new Items_Service_TechnicalSchema())->fields($value, ['value' => 'positive', 'unit' => ['m3/h', 'kg/s', 'kg/h'], 'at_degC' => 'number']);

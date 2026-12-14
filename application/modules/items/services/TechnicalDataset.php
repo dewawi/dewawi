@@ -729,31 +729,55 @@ class Items_Service_TechnicalDataset
 			$result['fluid_correction'] = $this->fluidCorrection($result, $medium, $input->water_outlet_degC);
 			if($result['fluid_correction']['status'] !== 'calculated') $result['reasons'] = array_values(array_unique(array_merge($result['reasons'], $result['fluid_correction']['reasons'])));
 		}
+		// Hydraulic design data for the selection (see Items_Service_FluidHydraulics::design); never part of the cooling calculation.
+		$result['hydraulic_basis'] = $this->hydraulicBasis($machine['sku'], $medium);
 		return $consume ? $consume($result) : $result;
 	}
 
-	// Current revision (highest per key) of each fluid correction profile of the owner, loaded once per calculation.
-	// A withdrawn current revision disables its key; earlier revisions are not used as a silent fallback.
-	private function fluidCorrections(): array
+	// Current revision (highest per key) of each central dataset of one type of the owner (fluid correction and hydraulic design
+	// profiles, fluid properties), loaded once per calculation. A withdrawn current revision disables its key; earlier revisions
+	// are not used as a silent fallback. Website use keeps the publication's source rules: a refused dataset is listed without
+	// record, with the machines it names, so that it only disables those.
+	private function currentDatasets(string $type): array
 	{
-		$load = function(): array {
-			$rows = $this->db->fetchAll('SELECT * FROM technicaldataset WHERE clientid = ? AND dataset_type = ? ORDER BY dataset_key, revision DESC LIMIT 201'.$this->lock(), [$this->owner, 'machine_fluid_correction']);
-			if(count($rows) > 200) throw new RuntimeException('Too many fluid correction revisions');
-			$profiles = [];
+		$load = function() use ($type): array {
+			$rows = $this->db->fetchAll('SELECT * FROM technicaldataset WHERE clientid = ? AND dataset_type = ? ORDER BY dataset_key, revision DESC LIMIT 201'.$this->lock(), [$this->owner, $type]);
+			if(count($rows) > 200) throw new RuntimeException('Too many central technical revisions');
+			$datasets = [];
 			foreach($rows as $row) {
-				if(isset($profiles[$row['dataset_key']])) continue;
-				$profiles[$row['dataset_key']] = null;
+				if(array_key_exists($row['dataset_key'], $datasets)) continue;
+				$datasets[$row['dataset_key']] = null;
 				if($row['status'] === 'withdrawn') continue;
-				$profile = ['identity' => ['id' => (int)$row['id'], 'dataset_key' => $row['dataset_key'], 'revision' => (int)$row['revision'], 'payload_sha256' => $row['payload_sha256'], 'status' => $row['status']], 'record' => null, 'reasons' => []];
-				// Website use keeps the publication's source rules; a refused profile only disables the machines it names.
-				try { $profile['record'] = $this->verifyRow('technicaldataset', $row)->record; }
-				catch(DomainException $e) { if(!$this->publication) throw $e; $profile['reasons'][] = 'fluid_correction_source_not_released'; $profile['skus'] = (array)(json_decode($row['payload_json'])->record->data->assignment->machine_skus ?? []); }
-				if($profile['record'] && $profile['record']->dataset_type !== 'machine_fluid_correction') throw new RuntimeException('Technical dataset header mismatch');
-				$profiles[$row['dataset_key']] = $profile;
+				$dataset = ['identity' => ['id' => (int)$row['id'], 'dataset_key' => $row['dataset_key'], 'revision' => (int)$row['revision'], 'payload_sha256' => $row['payload_sha256'], 'status' => $row['status']], 'record' => null, 'skus' => []];
+				try { $dataset['record'] = $this->verifyRow('technicaldataset', $row)->record; }
+				catch(DomainException $e) { if(!$this->publication) throw $e; $dataset['skus'] = (array)(json_decode($row['payload_json'])->record->data->assignment->machine_skus ?? []); }
+				if($dataset['record'] && $dataset['record']->dataset_type !== $type) throw new RuntimeException('Technical dataset header mismatch');
+				$datasets[$row['dataset_key']] = $dataset;
 			}
-			return array_values(array_filter($profiles));
+			return array_values(array_filter($datasets));
 		};
-		return ($this->publication || $this->bergcoldBatch) ? ($this->bergcoldCache['fluid_corrections'] ??= $load()) : $load();
+		return ($this->publication || $this->bergcoldBatch) ? ($this->bergcoldCache['central:'.$type] ??= $load()) : $load();
+	}
+
+	// Design profile of a machine and the fluid properties of the medium; reasons name what is missing. Both are optional data:
+	// without them the selection continues without hydraulic values.
+	private function hydraulicBasis(string $sku, ?array $medium): array
+	{
+		$reasons = []; $profiles = []; $fluids = [];
+		foreach($this->currentDatasets('machine_hydraulic_design') as $profile) {
+			if($profile['record'] === null) { if(in_array($sku, $profile['skus'], true)) $reasons[] = 'hydraulic_design_source_not_released'; continue; }
+			if(in_array($sku, $profile['record']->data->assignment->machine_skus, true)) $profiles[] = $profile;
+		}
+		if(count($profiles) > 1) $reasons[] = 'hydraulic_design_profile_ambiguous';
+		elseif(!$profiles && !$reasons) $reasons[] = 'hydraulic_design_profile_missing';
+		elseif($profiles && $profiles[0]['record']->data->usage === 'synthetic_test_only') $reasons[] = 'hydraulic_design_synthetic_only';
+		// General fluid properties of the medium; synthetic test tables are never used for a selection.
+		foreach($this->currentDatasets('fluid_properties') as $fluid) {
+			$d = $fluid['record']->data ?? null;
+			if($d !== null && $d->usage === 'source_documented' && $d->mixture === ($medium['mixture'] ?? 'water') && $d->concentration_basis === ($medium['concentration_basis'] ?? 'mass_fraction')) $fluids[] = $fluid;
+		}
+		if(count($fluids) !== 1) $reasons[] = $fluids ? 'fluid_properties_ambiguous' : 'fluid_properties_missing';
+		return ['profile' => count($profiles) === 1 ? $profiles[0] : null, 'fluid' => count($fluids) === 1 ? $fluids[0] : null, 'reasons' => array_values(array_unique($reasons))];
 	}
 
 	// Exactly one assigned profile of the requested mixture and concentration basis corrects a machine; none or several do not.
@@ -761,8 +785,8 @@ class Items_Service_TechnicalDataset
 	{
 		$sku = $result['machine_article']['sku']; $unavailable = fn(array $reasons): array => ['version' => 1, 'method' => Items_Service_FluidCorrection::VERSION, 'status' => 'unavailable', 'medium' => $medium, 'reasons' => $reasons];
 		$listed = $matching = []; $reasons = [];
-		foreach($this->fluidCorrections() as $profile) {
-			if($profile['record'] === null) { if(in_array($sku, $profile['skus'], true)) $reasons = array_merge($reasons, $profile['reasons']); continue; }
+		foreach($this->currentDatasets('machine_fluid_correction') as $profile) {
+			if($profile['record'] === null) { if(in_array($sku, $profile['skus'], true)) $reasons[] = 'fluid_correction_source_not_released'; continue; }
 			$d = $profile['record']->data;
 			if(!in_array($sku, $d->assignment->machine_skus, true)) continue;
 			$listed[] = $profile;
@@ -1212,6 +1236,11 @@ class Items_Service_TechnicalDataset
 				break;
 			case 'machine_fluid_correction':
 				$reasons = array_merge($reasons, (new Items_Service_FluidCorrection())->readiness($r->data));
+				break;
+			case 'machine_hydraulic_design':
+				if($r->data->usage === 'synthetic_test_only') $reasons[] = 'synthetic_model_not_releasable';
+				if(!$r->data->assignment->machine_skus) $reasons[] = 'hydraulic_design_unassigned';
+				$reasons = array_merge($reasons, $r->data->missing_evidence);
 				break;
 			case 'operating_mode_model': case 'heat_exchanger_map': case 'thermal_balance_model':
 				$reasons[] = 'synthetic_model_not_releasable';

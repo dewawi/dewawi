@@ -112,6 +112,7 @@ return (function() use ($db,$adminSite,$adminItems,$selectionFixture,$unboundFor
 	require __DIR__.'/selection-public-price-db.php';
 	$equipmentFixture = require __DIR__.'/selection-equipment-db.php';
 	require __DIR__.'/selection-fluid-db.php';
+	require __DIR__.'/selection-hydraulics-db.php';
 	require __DIR__.'/selection-legacy-db.php';
 	putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR='.$directories[0]); putenv('DEWAWI_BERGCOLD_CATALOG_DIR='.$directories[1]);
 	$db->update('item',['deleted' => 1],['id IN (?)' => $ids]);

@@ -134,6 +134,15 @@ class Shops_Service_InquirySummary
 		if(($e['stage_key'] ?? '') !== '') $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_STAGE'), 'value' => $this->stage((string)$e['stage_key'])];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COOLING'), 'value' => $this->number($e['cooling_capacity_kW'], 2).' kW'];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_RESERVE'), 'value' => $this->number($e['deviation_percent'], 1).' % ('.$this->number($e['deviation_kW'], 2).' kW)'];
+		// Hydraulic design values as calculated with the selection (absent in older evidence).
+		if(($h = $e['hydraulics'] ?? null) && $h['status'] === 'calculated') {
+			$kelvin = fn($value): string => rtrim(rtrim($this->number($value, 1), '0'), ',.').' K';
+			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_TEMPERATURES'), 'value' => $this->number($h['supply_degC'], 1).' / '.$this->number($h['return_degC'], 1).' °C'];
+			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_SPREAD'), 'value' => $kelvin($h['temperature_spread_K']['value'])];
+			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_DEMAND_FLOW'), 'value' => $this->number($h['required']['volume_flow_m3_h'], 2).' m³/h'];
+			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_DESIGN_FLOW'), 'value' => $this->number($h['machine']['volume_flow_m3_h'], 2).' m³/h ('.$kelvin($h['machine']['temperature_spread_K']).')'];
+			if(in_array('hydraulic_adjustment_required', $h['hints'], true)) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_HYDRAULIC'), 'value' => $this->t('INQUIRY_SUMMARY_HYDRAULIC_ADJUSTMENT')];
+		}
 		// A water-glycol estimate has no compressor COP and shows power only with a matching basis.
 		if(($e['power_input_kW'] ?? null) !== null) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_POWER'), 'value' => $this->number($e['power_input_kW'], 2).' kW'];
 		if(($e['compressor_cop'] ?? null) !== null) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COP'), 'value' => $this->number($e['compressor_cop'], 2)];
@@ -165,6 +174,10 @@ class Shops_Service_InquirySummary
 			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_FLUID'), 'value' => $this->number($fluid['reference']['cooling_capacity_kW'], 2).' kW × '.$fluid['factors']['cooling_capacity'].' · '.$fluid['profile']['dataset_key'].' r'.(int)$fluid['profile']['revision']];
 			if($fluid['level'] !== 'confirmed') $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_WARNING'), 'value' => $this->t('INQUIRY_SUMMARY_WARNING_FLUID')];
 		}
+		// Hydraulic basis: design profile and fluid data revisions, or why no hydraulic values were calculated.
+		if(is_array($h = $e['hydraulics'] ?? null)) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_HYDRAULIC_BASIS'), 'value' => $h['status'] === 'calculated'
+			? $h['profile']['dataset_key'].' r'.(int)$h['profile']['revision'].' · '.$h['fluid']['dataset_key'].' r'.(int)$h['fluid']['revision'].' · '.$this->t('INQUIRY_SUMMARY_DENSITY_REFERENCE')
+			: $this->t('INQUIRY_SUMMARY_HYDRAULIC_UNAVAILABLE').': '.implode(', ', $h['reasons'])];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_STATUS'), 'value' => $this->t('INQUIRY_SUMMARY_STATUS_PRELIMINARY')];
 		$warnings = [];
 		foreach((array)($e['compressors'] ?? []) as $compressor) {

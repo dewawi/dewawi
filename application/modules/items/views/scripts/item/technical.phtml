@@ -13,7 +13,7 @@
 <?php foreach($t['sources'] as $filename): ?><option value="<?php echo $this->escape($filename); ?>"><?php echo $this->escape($filename); ?></option><?php endforeach; ?>
 </select></label>
 <label><?php echo $this->translate('ITEMS_TECH_TYPE'); ?> <select name="type">
-<?php foreach(array_diff(Items_Service_TechnicalSchema::TYPES, ['machine_fluid_correction']) as $type): ?><option value="<?php echo $this->escape($type); ?>"><?php echo $this->escape($type); ?></option><?php endforeach; ?>
+<?php foreach(array_diff(Items_Service_TechnicalSchema::TYPES, Items_Service_TechnicalSchema::CENTRAL_TYPES) as $type): ?><option value="<?php echo $this->escape($type); ?>"><?php echo $this->escape($type); ?></option><?php endforeach; ?>
 </select></label>
 <button class="dw-btn" type="submit"><?php echo $this->translate('ITEMS_TECH_PREVIEW'); ?></button>
 </form>
