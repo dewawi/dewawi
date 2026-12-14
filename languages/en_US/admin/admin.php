@@ -306,6 +306,7 @@
 	'ADMIN_SMTP_SECURE' => 'Encryption',
 	'ADMIN_SMTP_USER' => 'Username',
 	'ADMIN_SMTP_PASSWORD' => 'Password',
+	'ADMIN_SMTP_PASSWORD_INFO' => 'Leave blank to keep the current password.',
 	'ADMIN_SMTP_PASSWORD_NONE' => 'Stored encrypted and not shown again.',
 	'ADMIN_SMTP_PASSWORD_READY' => 'A password is stored encrypted. Leave blank to keep it.',
 	'ADMIN_SMTP_PASSWORD_REAUTHORIZE' => 'Please enter the password again: the stored password does not apply to the current server settings.',

@@ -153,6 +153,7 @@
 	'ADMIN_SMTP_SECURE' => 'Verschlüsselung',
 	'ADMIN_SMTP_USER' => 'Benutzername',
 	'ADMIN_SMTP_PASSWORD' => 'Passwort',
+	'ADMIN_SMTP_PASSWORD_INFO' => 'Leer lassen, um das vorhandene Passwort beizubehalten.',
 	'ADMIN_SMTP_PASSWORD_NONE' => 'Wird verschlüsselt gespeichert und danach nicht mehr angezeigt.',
 	'ADMIN_SMTP_PASSWORD_READY' => 'Ein Passwort ist verschlüsselt gespeichert. Leer lassen, um es beizubehalten.',
 	'ADMIN_SMTP_PASSWORD_REAUTHORIZE' => 'Bitte Passwort erneut eingeben: Das gespeicherte Passwort gilt nicht für die aktuellen Servereinstellungen.',
