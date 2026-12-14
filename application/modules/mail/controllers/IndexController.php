@@ -31,13 +31,40 @@ class Mail_IndexController extends Zend_Controller_Action
 	public function indexAction()
 	{
 		try {
-			$mailboxId = $this->id('mailbox', true);
+			[$mailboxId, $folder] = $this->place();
 			$page = filter_var($this->_getParam('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
 			$filter = Mail_Model_Inbox::filter($this->getRequest()->getParams());
 			$mailboxes = $this->inbox()->mailboxes();
-			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone());
-			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'filter' => $filter, 'list' => $list, 'zone' => $this->zone(), 'notice' => $this->notice()] + $this->status($mailboxes));
+			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone(), $folder);
+			$folders = $this->inbox()->folders($mailboxes);
+			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'zone' => $this->zone(),
+				'notice' => $this->notice()] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// Selected place of the list: a folder (which implies its mailbox), otherwise the INBOX of one or all mailboxes.
+	private function place(?array $values = null): array
+	{
+		$values ??= $this->getRequest()->getParams();
+		$valid = static fn($value) => $value === null || $value === '' ? null : (filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) ?: false);
+		[$mailboxId, $folderId] = [$valid($values['mailbox'] ?? null), $valid($values['folder'] ?? null)];
+		if ($mailboxId === false || $folderId === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$folder = $folderId !== null ? $this->inbox()->folder($folderId) : null;
+		return [$folder ? (int)$folder['id'] : $mailboxId, $folder];
+	}
+
+	/**
+	 * List context carried from the list into a message and back: place, filter and page, validated again on each use. A
+	 * place that is no longer valid (another folder, a withdrawn release) is dropped.
+	 */
+	private function context(array $values): array
+	{
+		try { [$mailboxId, $folder] = $this->place($values); } catch (RuntimeException $exception) { [$mailboxId, $folder] = [null, null]; }
+		$filter = Mail_Model_Inbox::filter($values);
+		$page = filter_var($values['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]) ?: null;
+		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
+			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'page' => $page],
+			static fn($value) => $value !== null && $value !== '');
 	}
 
 	// Sync problems of the member mailboxes and the worker state; administrators see the setup hints, nobody sees secrets.
@@ -68,6 +95,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->post();
 			$id = $this->id('id');
 			$this->inbox()->mark($id, true);
+			$context = $this->context($this->getRequest()->getPost());
 		} catch (Exception $exception) { return $this->failure($exception); }
 		if ($this->getRequest()->isXmlHttpRequest()) {
 			$this->_helper->viewRenderer->setNoRender(true);
@@ -75,7 +103,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody('{"seen":true}');
 			return;
 		}
-		$this->back(['action' => 'message', 'id' => $id]);
+		$this->back(['action' => 'message', 'id' => $id] + $context);
 	}
 
 	public function unreadAction()
@@ -84,22 +112,42 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->post();
 			$id = $this->id('id');
 			$this->inbox()->mark($id, false);
-			$mailboxId = (int)$this->inbox()->message($id)['mailboxid'];
+			$message = $this->inbox()->message($id);
+			$context = $this->context($this->getRequest()->getPost());
 		} catch (Exception $exception) { return $this->failure($exception); }
-		$this->back(['action' => 'index', 'mailbox' => $mailboxId, 'notice' => 'unread']);
+		if (!isset($context['folder']) && !isset($context['mailbox'])) $context = $message['folderid'] !== null ? ['folder' => (int)$message['folderid']] + $context : ['mailbox' => (int)$message['mailboxid']] + $context;
+		$this->back(['action' => 'index'] + $context + ['notice' => 'unread']);
 	}
 
-	// Marks the unread messages of the current list (mailbox and filter) as read.
+	// Marks the unread messages of the current list (folder or mailbox and filter) as read.
 	public function readallAction()
 	{
 		try {
 			$this->post();
-			$mailboxId = $this->id('mailbox', true);
+			[$mailboxId, $folder] = $this->place($this->getRequest()->getPost());
 			$filter = Mail_Model_Inbox::filter($this->getRequest()->getPost());
-			$this->inbox()->markAll($mailboxId, $filter, $this->zone());
+			$this->inbox()->markAll($mailboxId, $filter, $this->zone(), $folder);
+			$context = $this->context($this->getRequest()->getPost());
 		} catch (Exception $exception) { return $this->failure($exception); }
-		$filter = array_filter(['q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null, 'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to']], static fn($value) => $value !== null && $value !== '');
-		$this->back(['action' => 'index'] + ($mailboxId ? ['mailbox' => $mailboxId] : []) + $filter + ['notice' => 'readall']);
+		unset($context['page']);
+		$this->back(['action' => 'index'] + $context + ['notice' => 'readall']);
+	}
+
+	// The owner of a personal mailbox retrieves a folder that is not retrieved automatically; back to that folder.
+	public function folderAction()
+	{
+		try {
+			$this->post();
+			$folder = $this->inbox()->folder($this->id('folder'));
+			if (!$this->mailboxes()) throw new RuntimeException('MAIL_DENIED', 403);
+			$this->mailboxes()->folder((int)$folder['id'], (int)$folder['folderid'], true);
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'index', 'folder' => (int)$folder['folderid'], 'notice' => 'folder']);
+	}
+
+	private function mailboxes(): ?Mail_Service_Mailbox
+	{
+		try { return new Mail_Service_Mailbox(); } catch (RuntimeException $exception) { return null; }
 	}
 
 	private function back(array $params): void
@@ -112,7 +160,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -122,7 +170,11 @@ class Mail_IndexController extends Zend_Controller_Action
 			$html = $message['bodyhtml'] !== null ? DEEC_Mail_Html::sanitize($message['bodyhtml']) : null;
 			if ($html !== null && trim(strip_tags($html['html'], '<img>')) === '') $html = null;
 			$format = $html !== null && $this->_getParam('format') !== 'text' ? 'html' : 'text';
-			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message)]);
+			// Without a list context the way back leads to the folder of the message.
+			$context = $this->context($this->getRequest()->getQuery());
+			if (!isset($context['folder']) && !isset($context['mailbox'])) $context = $message['folderid'] !== null ? ['folder' => (int)$message['folderid']] + $context : ['mailbox' => (int)$message['mailboxid']] + $context;
+			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
+				'context' => $context]);
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -158,7 +210,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

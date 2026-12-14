@@ -7,19 +7,24 @@ $date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, 
 $addresses = function (array $list) use ($e): string {
 	return implode(', ', array_map(fn($item) => $item['name'] !== '' && $item['address'] !== '' ? $e($item['name']) . ' <span class="dw-mail-muted">&lt;' . $e($item['address']) . '&gt;</span>' : $e($item['address'] ?: $item['name']), $list));
 };
-$self = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']] + $params, 'default', true);
+$self = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']] + $params, 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '');
 $subject = trim((string)$message['subject']) !== '' ? $message['subject'] : $this->translate('MAIL_NO_SUBJECT');
+// The list the message was opened from: folder or mailbox, search, filters and page.
+$context = '';
+foreach ($this->context as $name => $value) $context .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+$folderLabel = $message['folder'] !== null ? Mail_Service_Folders::label(['name' => $message['folder'], 'role' => $message['folderrole'], 'specialuse' => (int)$message['folderspecialuse'],
+	'pathdelimiter' => $message['folderdelimiter']], fn(string $key) => $this->translate($key)) : null;
 ?>
 <article class="dw-mail-detail dw-card">
 	<div class="dw-mail-header">
-		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . '?mailbox=' . (int)$message['mailboxid']); ?>"><?php echo $e($this->translate('MAIL_BACK')); ?></a>
+		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '')); ?>"><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a>
 		<?php // Opening the message stores nothing; scripts submit the read form in the background, without scripts it is a button. ?>
 		<form class="dw-mail-read" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'read'], 'default', true)); ?>"<?php echo (int)$message['seen'] ? ' hidden' : ' data-mail-autoread'; ?>>
-			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>">
+			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><?php echo $context; ?>
 			<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MARK_READ')); ?></button>
 		</form>
 		<form class="dw-mail-read" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'unread'], 'default', true)); ?>" data-mail-unread<?php echo (int)$message['seen'] ? '' : ' hidden'; ?>>
-			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>">
+			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><?php echo $context; ?>
 			<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MARK_UNREAD')); ?></button>
 		</form>
 	</div>
@@ -35,7 +40,7 @@ $subject = trim((string)$message['subject']) !== '' ? $message['subject'] : $thi
 		<?php if ($message['replyto']): ?><dt><?php echo $e($this->translate('MAIL_REPLY_TO')); ?></dt><dd><?php echo $addresses($message['replyto']); ?></dd><?php endif; ?>
 		<dt><?php echo $e($this->translate('MAIL_RECEIVED')); ?></dt><dd><?php echo $e($date($message['receivedutc'])); ?></dd>
 		<?php if ($message['sentutc'] && $message['sentutc'] !== $message['receivedutc']): ?><dt><?php echo $e($this->translate('MAIL_SENT')); ?></dt><dd><?php echo $e($date($message['sentutc'])); ?></dd><?php endif; ?>
-		<dt><?php echo $e($this->translate('MAIL_MAILBOX')); ?></dt><dd><?php echo $e($message['mailbox']); ?></dd>
+		<dt><?php echo $e($this->translate('MAIL_MAILBOX')); ?></dt><dd><?php echo $e($message['mailbox']); ?><?php if ($folderLabel !== null): ?> · <?php echo $e($folderLabel); ?><?php endif; ?></dd>
 	</dl>
 	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
 	<?php if ($message['attachments']): ?>

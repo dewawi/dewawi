@@ -64,6 +64,38 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 </section>
 <?php endif; ?>
 
+<?php if ($this->folders): ?>
+<?php
+// Folder choice: the owner of a personal mailbox decides what is retrieved, administrators release folders of a shared one.
+$personal = $box['type'] === 'personal';
+$translate = fn(string $key) => $this->translate($key);
+$rows = function (array $nodes) use (&$rows, $e, $post, $personal, $translate): string {
+	$html = '';
+	foreach ($nodes as $node) {
+		$folder = $node['folder'];
+		$html .= '<li><span class="dw-mail-folders__name">';
+		if (!$folder || !(int)$folder['selectable']) {
+			$html .= '<span class="dw-mail-muted dw-mail-inline-text">' . $e($node['label']) . '</span></span>';
+		} else {
+			$state = $folder['state'] === 'off' && !$personal ? 'OFF_SHARED' : strtoupper($folder['state']);
+			$html .= $e(Mail_Service_Folders::label($folder, $translate)) . ' <span class="dw-mail-muted dw-mail-inline-text">' . $e($this->translate('MAIL_FOLDER_STATUS_' . $state)) . '</span></span>';
+			if ($folder['name'] !== Mail_Service_Folders::INBOX && $folder['serverremoved'] === null) {
+				$html .= $post('folder', $folder['enabled'] ? ($personal ? 'MAIL_FOLDER_STOP' : 'MAIL_FOLDER_WITHDRAW') : ($personal ? 'MAIL_FOLDER_FETCH' : 'MAIL_FOLDER_RELEASE'),
+					'dw-btn dw-btn--sm' . ($folder['enabled'] ? ' dw-btn--ghost' : ''), ['folder' => (int)$folder['id'], 'op' => $folder['enabled'] ? 'disable' : 'enable']);
+			}
+		}
+		$html .= ($node['children'] ? '<ul class="dw-mail-folders">' . $rows($node['children']) . '</ul>' : '') . '</li>';
+	}
+	return $html;
+};
+?>
+<details class="dw-mail-details"<?php echo in_array($this->notice, ['folder_on', 'folder_off'], true) ? ' open' : ''; ?>>
+	<summary><?php echo $e(sprintf($this->translate('MAIL_FOLDERS_COUNT'), count(array_filter($this->folders, static fn($folder) => (int)$folder['selectable'] && $folder['enabled'])))); ?></summary>
+	<p class="dw-field__description"><?php echo $e($this->translate($personal ? 'MAIL_FOLDERS_HELP_PERSONAL' : 'MAIL_FOLDERS_HELP_SHARED')); ?></p>
+	<ul class="dw-mail-folders"><?php echo $rows(Mail_Service_Folders::tree($this->folders, class_exists('Collator') ? new Collator((string)Zend_Registry::get('Zend_Locale')) : null)); ?></ul>
+</details>
+<?php endif; ?>
+
 <?php if ($technical && $imap): ?>
 <details class="dw-mail-details">
 	<summary><?php echo $e($this->translate('MAIL_TECHNICAL')); ?></summary>

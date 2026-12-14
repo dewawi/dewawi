@@ -58,7 +58,8 @@ echo json_encode(['sales' => $sales, 'service' => $service, 'ids' => $ids]);
 ''')
 offer, delivery, old, fault = seed['ids']
 sales, service = seed['sales'], seed['service']
-link = lambda message: f'/mail/index/message/id/{message}"'
+# Message links carry the list context (folder, search, filters, page) as query parameters.
+linked = lambda body, message: re.search(rf'/mail/index/message/id/{message}["?]', body) is not None
 
 
 def seen(user, message):
@@ -100,27 +101,27 @@ outsider = Session(8)
 # List, counters and status banners.
 status, body, headers = reader.get('/mail/index')
 check(status == 200 and 'private, no-store' in headers.get('Cache-Control', ''), 'Inbox list')
-check(re.search(r'Vertrieb Inbox <span class="dw-mail-count" aria-label="1 ungelesen">1</span>', body) and re.search(r'Service Inbox <span class="dw-mail-count"[^>]*>1</span>', body), 'Unread counters per mailbox')
-check('Alle Postfächer <span class="dw-mail-count" aria-label="2 ungelesen">2</span>' in body, 'Unread total')
+check(re.search(r'Vertrieb Inbox <.*?Posteingang <span class="dw-mail-count" aria-label="1 ungelesen">1</span>', body, re.S) and re.search(r'Service Inbox <.*?Posteingang <span class="dw-mail-count"[^>]*>1</span>', body, re.S), 'Unread counters per mailbox')
+check('Alle Posteingänge <span class="dw-mail-count" aria-label="2 ungelesen">2</span>' in body, 'Unread total')
 check('Service Inbox:</strong> Anmeldung abgelehnt' in body and f'/mail/mailbox/view/id/{service}' in body, 'Sign-in problem banner with link to the mailbox')
 check('der automatische Abruf ist derzeit nicht aktiv' in body, 'Worker banner while retrieval is not running')
 check('mail-sync.php' not in body, 'No server command for ordinary users')
 check('Postfächer verwalten' in body, 'Link to mailbox management')
-check(body.count('class="is-unread"') == 2 and link(old) not in body and 'Nachrichten: 3' in body, 'Unread rows; server-removed hidden by default')
+check(body.count('class="is-unread"') == 2 and not linked(body, old) and 'Nachrichten: 3' in body, 'Unread rows; server-removed hidden by default')
 status, body, _ = colleague.get('/mail/index')
 check('Service Inbox' not in body and 'Anmeldung abgelehnt' not in body and 'dw-alert--warning' not in body, 'Banners only for own mailboxes')
 
 # Search and filters keep their state in the URL; input is escaped.
 status, body, _ = reader.get('/mail/index?q=' + urllib.parse.quote('Kompressor'))
-check(status == 200 and link(offer) in body and link(delivery) not in body and 'Treffer: 1' in body and 'value="Kompressor"' in body, 'Search result and preserved query')
+check(status == 200 and linked(body, offer) and not linked(body, delivery) and 'Treffer: 1' in body and 'value="Kompressor"' in body, 'Search result and preserved query')
 status, body, _ = reader.get('/mail/index?q=' + urllib.parse.quote('"><script>alert(1)</script>'))
 check(status == 200 and '<script>alert(1)</script>' not in body and '&quot;&gt;&lt;script&gt;' in body and 'Keine passenden Nachrichten' in body, 'Search input escaped; empty result explained')
 status, body, _ = reader.get(f'/mail/index?mailbox={sales}&unread=1')
-check(link(offer) in body and link(delivery) not in body and 'name="unread" value="1" checked' in body, 'Unread filter')
+check(linked(body, offer) and not linked(body, delivery) and 'name="unread" value="1" checked' in body, 'Unread filter')
 status, body, _ = reader.get(f'/mail/index?mailbox={sales}&attachments=1&from=2026-12-01&to=2026-12-31')
-check(link(offer) in body and link(delivery) not in body and '<details class="dw-mail-filter__more" open>' in body, 'Attachment and date filters open the advanced filters')
+check(linked(body, offer) and not linked(body, delivery) and '<details class="dw-mail-filter__more" open>' in body, 'Attachment and date filters open the advanced filters')
 status, body, _ = reader.get(f'/mail/index?mailbox={sales}&removed=1')
-check(link(old) in body and 'Auf dem Server gelöscht' in body, 'Server-removed messages on request')
+check(linked(body, old) and 'Auf dem Server gelöscht' in body, 'Server-removed messages on request')
 check(reader.get(f'/mail/index?mailbox={service}&q=x')[0] == 200 and colleague.get(f'/mail/index?mailbox={service}')[0] == 404, 'Mailbox filter only for members')
 check(reader.get('/mail/index?from=garbage&to=2026-99-99&q[]=x')[0] == 200, 'Invalid filter values ignored')
 

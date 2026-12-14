@@ -54,7 +54,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$service = $this->service();
 			$id = $this->id();
 			$mailbox = $service->find($id);
-			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $mailbox['type'] === 'shared' && $service->admin() ? $service->members($id) : null,
+			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $mailbox['type'] === 'shared' && $service->admin() ? $service->members($id) : null, 'folders' => $service->folders($id),
 				'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone()]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -159,6 +159,18 @@ class Mail_MailboxController extends Zend_Controller_Action
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
+	// Retrieves a folder from now on (personal) or releases it to the members (shared), or stops that again.
+	public function folderAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id();
+			$enable = $this->getRequest()->getPost('op') === 'enable';
+			$this->service()->folder($id, $this->id('folder'), $enable);
+			$this->back($id, $enable ? 'folder_on' : 'folder_off');
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
 	public function memberAction()
 	{
 		try {
@@ -178,7 +190,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['connected', 'saved', 'requested', 'paused', 'resumed', 'confirmed', 'password', 'removed', 'confirm', 'members', 'member', 'self'], true) ? $notice : null;
+		return in_array($notice, ['connected', 'saved', 'requested', 'paused', 'resumed', 'confirmed', 'password', 'removed', 'confirm', 'members', 'member', 'self', 'folder_on', 'folder_off'], true) ? $notice : null;
 	}
 
 	private function zone(): DateTimeZone

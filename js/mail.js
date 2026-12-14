@@ -1,4 +1,4 @@
-/* Mail module: server discovery for mailbox setup and automatic read marking. Uses the global AJAX CSRF header. */
+/* Mail module: server discovery for mailbox setup, folder navigation and automatic read marking. Uses the global AJAX CSRF header. */
 $(function () {
 	var $setup = $('form[data-mail-setup]');
 	if ($setup.length) {
@@ -46,6 +46,25 @@ $(function () {
 		$select.on('change', update);
 		update();
 	});
+
+	// Folder tree: branches without the selected folder start collapsed; without scripts every folder stays visible.
+	$('.dw-mail-tree__toggle').each(function () {
+		var $toggle = $(this), $list = $('#' + $toggle.attr('aria-controls'));
+		var open = $list.find('.is-active').length > 0;
+		$toggle.prop('hidden', false).attr('aria-expanded', open ? 'true' : 'false');
+		$list.prop('hidden', !open);
+		$toggle.on('click', function () {
+			var expand = $toggle.attr('aria-expanded') !== 'true';
+			$toggle.attr('aria-expanded', expand ? 'true' : 'false');
+			$list.prop('hidden', !expand);
+		});
+	});
+	// The folder panel is a collapsible list on small screens only; it starts closed there.
+	var $nav = $('[data-mail-nav]'), small = window.matchMedia('(max-width: 767px)');
+	if ($nav.length) {
+		if (small.matches) $nav.prop('open', false);
+		$nav.children('summary').on('click', function (event) { if (!small.matches) event.preventDefault(); });
+	}
 
 	// Opening a message marks it read through a POST; the GET request itself changes nothing.
 	var $read = $('form[data-mail-autoread]');
