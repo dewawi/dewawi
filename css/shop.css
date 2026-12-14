@@ -1407,7 +1407,9 @@ form .hidden {
 
 .inquiry-equipment-group-count,
 .inquiry-equipment-code,
-.inquiry-equipment-package-note {
+.inquiry-equipment-package-note,
+.inquiry-equipment-replaced-note,
+.inquiry-equipment-rule {
   color: #5b6770;
   font-size: .875rem;
 }
@@ -1478,9 +1480,38 @@ form .hidden {
 .inquiry-equipment-code,
 .inquiry-equipment-summary,
 .inquiry-equipment-package-note,
+.inquiry-equipment-replaced-note,
+.inquiry-equipment-rule,
 .inquiry-equipment-pump,
 .inquiry-equipment-more {
   margin: .125rem 0 0 1.3rem;
+}
+
+/* A recommendation is a marking only; options blocked by a chosen option stay visible with their reason. */
+.inquiry-equipment-recommended {
+  flex: 0 0 auto;
+  padding: 0 .375rem;
+  border-radius: .25rem;
+  background: #e7f1ff;
+  color: #0a58ca;
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.inquiry-equipment-option.is-excluded .inquiry-equipment-name,
+.inquiry-equipment-option.is-excluded .inquiry-equipment-state {
+  color: #8a949c;
+}
+
+.inquiry-equipment-option.is-unmet .inquiry-equipment-requires {
+  color: #9a5b00;
+  font-weight: 600;
+}
+
+.inquiry-equipment-required {
+  margin: 0 0 .75rem;
+  font-size: .9375rem;
 }
 
 /* Hydraulic design target of a pump option; a match with the stated pressure is emphasized, never preselected. */

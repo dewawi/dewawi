@@ -1,8 +1,10 @@
 <?php
 
 // Public equipment choice for the article selected in a product selection. Groups and options are the article's maintained
-// item options (itemoptset/itemopt) with their existing price states; the form configuration only names the step and field,
-// optional hints from earlier answers and explicitly maintained alternatives and packages. Nothing here is manufacturer specific.
+// item options (itemoptset/itemopt) with their existing price states and generic option data (alternatives group, package
+// contents, exclusions, requirements, delivery mode, recommendation, technical reference; see Items_Service_OptionRules).
+// The form configuration only names the step and field, hints from earlier answers (optionally as requirements) and the
+// older form rules for alternatives and packages. Nothing here is manufacturer specific.
 class Shops_Service_SelectionEquipment
 {
 	public const POLICY = 'selection_equipment_v1';
@@ -10,6 +12,7 @@ class Shops_Service_SelectionEquipment
 	public const CHANGED = 4091;
 	private const MAX_TOKENS = 60;
 	private const MAX_INCLUDED = 60;
+	private const MAX_REQUIREMENTS = 20;
 
 	// Validates `_settings.selection.equipment`; the hidden field carries the visitor's choice behind the model choice step.
 	public static function settings(array $steps, array $equipment, string $itemField): array
@@ -25,9 +28,14 @@ class Shops_Service_SelectionEquipment
 		$list = static fn($value, int $max): bool => is_array($value) && array_is_list($value) && $value && count($value) <= $max;
 		$hints = $equipment['hints'] ?? [];
 		if(!is_array($hints) || !array_is_list($hints) || count($hints) > 50) throw new InvalidArgumentException('Invalid equipment hints');
+		// `groups` names visible option groups, `components` alternatives groups of the options; `require` makes the answer an
+		// equipment requirement: without a choice there (or a supplier choice) the total stays open.
+		$names = static fn($value): bool => $list($value, 20) && !array_filter($value, static fn($name): bool => !$text($name));
 		foreach($hints as $hint) {
-			if(!is_array($hint) || array_diff(array_keys($hint), ['field', 'values', 'groups']) || !is_string($hint['field'] ?? null) || !isset($positions[$hint['field']]) || $positions[$hint['field']] > $index
-				|| !$list($hint['values'] ?? null, 50) || array_filter($hint['values'], static fn($value): bool => !is_string($value) && !is_int($value)) || !$list($hint['groups'] ?? null, 20) || array_filter($hint['groups'], static fn($group): bool => !$text($group))) throw new InvalidArgumentException('Invalid equipment hint');
+			if(!is_array($hint) || array_diff(array_keys($hint), ['field', 'values', 'groups', 'components', 'require']) || !is_string($hint['field'] ?? null) || !isset($positions[$hint['field']]) || $positions[$hint['field']] > $index
+				|| !$list($hint['values'] ?? null, 50) || array_filter($hint['values'], static fn($value): bool => !is_string($value) && !is_int($value))
+				|| (!isset($hint['groups']) && !isset($hint['components'])) || (isset($hint['groups']) && !$names($hint['groups'])) || (isset($hint['components']) && !$names($hint['components']))
+				|| (isset($hint['require']) && !is_bool($hint['require']))) throw new InvalidArgumentException('Invalid equipment hint');
 		}
 		$reference = static fn($ref): bool => is_array($ref) && !array_diff(array_keys($ref), ['group', 'code', 'title']) && (!isset($ref['group']) || $text($ref['group'])) && (isset($ref['code']) xor isset($ref['title'])) && $text($ref['code'] ?? $ref['title']);
 		$rules = $equipment['rules'] ?? [];
@@ -74,7 +82,7 @@ class Shops_Service_SelectionEquipment
 	{
 		$offer = ['machine' => ['itemid' => (int)$item['id'], 'sku' => (string)$item['sku'], 'title' => trim((string)($item['shoptitle'] ?? '')) ?: (string)$item['title']],
 			'prices_shown' => $pricesShown, 'base' => $pricesShown ? $base : null, 'currency' => $pricesShown ? ($base['currency'] ?? null) : null, 'field' => $equipment['field'],
-			'groups' => [], 'reasons' => [], 'removed' => [], 'conflict' => false, 'available' => true];
+			'groups' => [], 'reasons' => [], 'removed' => [], 'conflict' => false, 'available' => true, 'required' => [], 'requirements' => []];
 		$groups = (new Shops_Model_DbTable_Itemoptset())->getInquiryGroups((int)$item['id']);
 		$options = (new Shops_Model_DbTable_Itemopt())->getInquiryOptions((int)$item['id']);
 		if(count($groups) > Shops_Model_DbTable_Itemoptset::INQUIRY_GROUP_LIMIT || count($options) > Shops_Model_DbTable_Itemopt::INQUIRY_OPTION_LIMIT) {
@@ -89,7 +97,7 @@ class Shops_Service_SelectionEquipment
 			$byTitle[$title] ??= ['key' => self::key($title), 'title' => $title, 'options' => [], 'hints' => [], 'one_of' => false];
 		}
 		$currency = $base['currency'] ?? (string)$item['currency'];
-		$all = [];
+		$all = $rules = [];
 		foreach($options as $option) {
 			$group = $titles[(int)$option['optsetid']] ?? null;
 			$title = trim((string)$option['title']); $code = trim((string)$option['sku']);
@@ -100,9 +108,14 @@ class Shops_Service_SelectionEquipment
 			if($state['status'] === 'unavailable') continue;
 			$text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$option['description']), ENT_QUOTES, 'UTF-8')));
 			$short = mb_strlen($text) > 160 ? rtrim(mb_substr($text, 0, mb_strrpos(mb_substr($text, 0, 160), ' ') ?: 160)).' …' : $text;
+			try { $technical = Items_Service_OptionRules::reference($option['technicalref'] ?? null); }
+			catch(InvalidArgumentException $e) { $technical = null; $offer['reasons'][] = 'equipment_rule_invalid'; }
 			$all[$key] = ['key' => $key, 'itemoptid' => (int)$option['id'], 'group' => $group, 'group_key' => $byTitle[$group]['key'], 'code' => $code, 'title' => $title !== '' ? $title : $code,
 				'summary' => $short, 'description' => $short !== $text ? $text : '', 'status' => $state['status'], 'price' => $pricesShown && $state['status'] === 'priced' ? $state['units'] : null,
-				'review' => $state['review'], 'uom' => trim((string)$option['uom']), 'selected' => false, 'package' => null, 'includes' => [], 'one_of' => []];
+				'review' => $state['review'], 'uom' => trim((string)$option['uom']), 'selected' => false, 'package' => null, 'includes' => [], 'one_of' => [],
+				'delivery' => in_array($option['deliverymode'] ?? null, Items_Service_OptionRules::DELIVERY, true) ? $option['deliverymode'] : null, 'component' => trim((string)($option['configgroup'] ?? '')),
+				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false];
+			$rules[$key] = $option;
 			$byTitle[$group]['options'][] = $key;
 		}
 		// Explicit rules only; options of one group are combinable unless a rule names them as alternatives.
@@ -129,8 +142,50 @@ class Shops_Service_SelectionEquipment
 				$all[$package]['includes'] = array_values(array_unique($all[$package]['includes']));
 			}
 		}
+		// Maintained option data: codes name options of this article (unique codes only); unavailable options are not offered.
+		$codes = [];
+		foreach($all as $key => $option) if($option['code'] !== '') $codes[$option['code']][] = $key;
+		$byCode = static fn(string $code): ?string => count($codes[$code] ?? []) === 1 ? $codes[$code][0] : null;
+		foreach($rules as $key => $option) {
+			try { $parsed = ['includes' => Items_Service_OptionRules::codes($option['includes'] ?? ''), 'excludes' => Items_Service_OptionRules::codes($option['excludes'] ?? ''), 'requires' => Items_Service_OptionRules::codes($option['requires'] ?? '', true)]; }
+			catch(InvalidArgumentException $e) { $offer['reasons'][] = 'equipment_rule_invalid'; continue; }
+			if(!$selectable($key)) continue;
+			foreach(array_map($byCode, array_merge([], ...$parsed['includes'])) as $component) if($component !== null && $component !== $key && $all[$component]['status'] !== 'included') $all[$key]['includes'][] = $component;
+			$all[$key]['includes'] = array_values(array_unique($all[$key]['includes']));
+			foreach(array_map($byCode, array_merge([], ...$parsed['excludes'])) as $other) if($selectable($other) && $other !== $key) { $all[$key]['excludes'][] = $other; $all[$other]['excludes'][] = $key; }
+			// A requirement is met by one of its alternatives (chosen, in a chosen package or standard) or by a supplier choice of its group.
+			foreach($parsed['requires'] as $alternatives) {
+				$tokens = $names = [];
+				foreach($alternatives as $code) {
+					$other = $byCode($code);
+					$names[] = $other !== null ? $all[$other]['title'] : $code;
+					if($other === null) continue;
+					if($all[$other]['status'] === 'included') continue 2;
+					array_push($tokens, 'o:'.$other, 'g:'.$all[$other]['group_key']);
+				}
+				$all[$key]['requires'][] = ['tokens' => array_values(array_unique($tokens)), 'names' => $names];
+			}
+		}
+		// A package is not combinable with what its contents exclude.
+		foreach($all as $key => $option) foreach($option['includes'] as $component) foreach($all[$component]['excludes'] as $other) {
+			if($other !== $key && !in_array($other, $option['includes'], true)) { $all[$key]['excludes'][] = $other; $all[$other]['excludes'][] = $key; }
+		}
+		foreach($all as $key => $option) $all[$key]['excludes'] = array_values(array_unique($all[$key]['excludes']));
+		// Options of one alternatives group exclude each other; a standard option there is replaced by a chosen alternative.
+		$components = [];
+		foreach($all as $key => $option) if($option['component'] !== '') $components[$option['component']][] = $key;
+		foreach($components as $keys) {
+			$choices = array_values(array_filter($keys, $selectable));
+			if(count($choices) > 1) { $sets[] = $choices; foreach($choices as $key) $all[$key]['one_of'][] = count($sets) - 1; }
+			foreach($keys as $key) if($all[$key]['status'] === 'included') $all[$key]['replaced_by'] = $choices;
+		}
+		// Option data is part of the digest only where maintained, so offers without it keep their digest.
 		$digest = Items_Service_BergcoldSelection::digest(['policy' => self::POLICY, 'machine' => $offer['machine']['sku'], 'prices_shown' => $pricesShown, 'base' => $offer['base'], 'sets' => $sets,
-			'options' => array_values(array_map(static fn($option): array => [$option['key'], $option['group'], $option['code'], $option['title'], $option['status'], $option['price'], $option['includes']], $all))]);
+			'options' => array_values(array_map(static function(array $option): array {
+				$entry = [$option['key'], $option['group'], $option['code'], $option['title'], $option['status'], $option['price'], $option['includes']];
+				$data = array_filter(['delivery' => $option['delivery'], 'component' => $option['component'], 'recommended' => $option['recommended'], 'excludes' => $option['excludes'], 'requires' => array_column($option['requires'], 'tokens')]);
+				return $data ? array_merge($entry, [$data]) : $entry;
+			}, $all))]);
 		// The visitor's choice: unknown, unselectable or superseded entries are dropped and named, never replaced by others.
 		$parsed = self::parse($value);
 		$supplier = [];
@@ -145,17 +200,47 @@ class Shops_Service_SelectionEquipment
 			$chosen = array_values(array_filter($keys, static fn($key): bool => $all[$key]['selected']));
 			foreach(array_slice($chosen, 1) as $key) { $all[$key]['selected'] = false; $offer['conflict'] = true; }
 		}
+		// Not combinable options: the first chosen (with its package contents) stays, a later one is a conflict.
+		$present = $blocked = [];
+		foreach($all as $key => $option) {
+			if(!$option['selected'] || isset($present[$key])) continue;
+			$adds = array_merge([$key], $option['includes']);
+			if(array_intersect($adds, array_keys($blocked))) { $all[$key]['selected'] = false; $offer['conflict'] = true; continue; }
+			foreach($adds as $added) { $present[$added] = true; foreach($all[$added]['excludes'] as $other) $blocked[$other] = true; }
+		}
 		foreach($all as $key => $option) if($option['selected']) foreach($option['includes'] as $component) {
 			$all[$component]['selected'] = false; $all[$component]['package'] = $key;
+		}
+		$present = [];
+		foreach($all as $key => $option) if($option['selected'] || $option['package'] !== null) $present[$key] = true;
+		$met = static fn(array $tokens): bool => (bool)array_filter($tokens, static fn(string $token): bool => isset(($token[0] === 'o' ? $present : $supplier)[substr($token, 2)]));
+		foreach($all as $key => $option) {
+			$all[$key]['blocked'] = !isset($present[$key]) && (bool)array_intersect($option['excludes'], array_keys($present));
+			$all[$key]['recommended'] = $option['recommended'] && $selectable($key) && !$all[$key]['blocked'];
+			$by = array_values(array_filter($option['replaced_by'], static fn($choice): bool => isset($present[$choice])));
+			if($by) { $all[$key]['replaced'] = true; $all[$by[0]]['replaces'][] = $option['title']; }
+			if(isset($present[$key])) foreach($option['requires'] as $requirement) if(!$met($requirement['tokens'])) $offer['requirements'][] = ['type' => 'option', 'group' => $option['group'], 'option' => $option['title'], 'requires' => $requirement['names']];
 		}
 		foreach($equipment['hints'] as $hint) {
 			$answer = $values[$hint['field']] ?? null;
 			$given = is_array($answer) ? array_map('strval', $answer) : (is_scalar($answer) ? [(string)$answer] : []);
 			if(!array_intersect($given, array_map('strval', $hint['values']))) continue;
 			$row = $describe ? $describe($definitions[$hint['field']] ?? [], $answer) : ['label' => $hint['field'], 'value' => implode(', ', $given)];
-			foreach($hint['groups'] as $title) if(isset($byTitle[trim($title)]) && !in_array($row, $byTitle[trim($title)]['hints'], true)) $byTitle[trim($title)]['hints'][] = $row;
+			$targets = [];
+			foreach($hint['groups'] ?? [] as $title) array_push($targets, ...($byTitle[trim($title)]['options'] ?? []));
+			foreach($hint['components'] ?? [] as $name) array_push($targets, ...($components[trim($name)] ?? []));
+			$named = array_values(array_unique(array_merge(array_map('trim', $hint['groups'] ?? []), array_map(static fn($key): string => $all[$key]['group'], $targets))));
+			foreach($named as $title) if(isset($byTitle[$title]) && !in_array($row, $byTitle[$title]['hints'], true)) $byTitle[$title]['hints'][] = $row;
+			// A required answer is met by standard equipment, a chosen option or a supplier choice in the named groups.
+			$targets = array_values(array_unique($targets));
+			if(empty($hint['require']) || array_filter($targets, static fn($key): bool => $all[$key]['status'] === 'included')) continue;
+			$tokens = [];
+			foreach($targets as $key) array_push($tokens, 'o:'.$key, 'g:'.$all[$key]['group_key']);
+			$tokens = array_values(array_unique($tokens));
+			$offer['required'][] = ['label' => $row['label'], 'value' => $row['value'], 'groups' => $named ?: array_map('trim', $hint['components'] ?? []), 'tokens' => $tokens, 'met' => $met($tokens)];
+			if(!$met($tokens)) $offer['requirements'][] = ['type' => 'answer', 'label' => $row['label'], 'value' => $row['value'], 'groups' => $named ?: array_map('trim', $hint['components'] ?? [])];
 		}
-		$tokens = []; $known = $pricesShown && isset($base['price']) ? self::units($base['price']) : null; $open = $known === null;
+		$tokens = []; $known = $pricesShown && isset($base['price']) ? self::units($base['price']) : null; $open = $known === null || $offer['requirements'];
 		foreach($byTitle as $title => $group) {
 			if(!$group['options']) { unset($byTitle[$title]); continue; }
 			$byTitle[$title]['options'] = array_map(static fn($key): array => $all[$key], $group['options']);
@@ -174,6 +259,24 @@ class Shops_Service_SelectionEquipment
 		return $offer;
 	}
 
+	// Display only: the pump variant of an option in the model's calculated hydraulic design (by its technical reference, or by
+	// its code when none is maintained) and its fit to a stated pressure; a static recommendation that does not fit is dropped.
+	public static function technical(array $offer, ?array $hydraulics): array
+	{
+		$pumps = [];
+		foreach(($hydraulics['status'] ?? null) === 'calculated' ? ($hydraulics['pumps']['classes'] ?? []) : [] as $class) foreach($class['options'] as $pump) $pumps[$pump['option_code']] = $pump + ['class' => $class];
+		$required = $hydraulics['pumps']['required_external_bar'] ?? null;
+		foreach($offer['groups'] ?? [] as $g => $group) foreach($group['options'] as $o => $option) {
+			$variant = $option['technical'] === null ? $option['code'] : ($option['technical']['kind'] === 'hydraulic_pump' ? ($option['technical']['variant'] ?? $option['code']) : null);
+			$pump = $variant !== null ? ($pumps[$variant] ?? null) : null;
+			if($pump === null) continue;
+			$fit = $required === null ? null : ($pump['class']['pressure_class'] === $hydraulics['pumps']['suggested_class'] ? 'suggested' : ($pump['class']['available_pressure_bar'] < $required ? 'low' : 'higher'));
+			$offer['groups'][$g]['options'][$o]['pump'] = ['pressure_class' => $pump['class']['pressure_class'], 'available_pressure_bar' => $pump['class']['available_pressure_bar'], 'arrangement' => $pump['arrangement'], 'speed_control' => $pump['speed_control'], 'fit' => $fit];
+			if($fit === 'low') $offer['groups'][$g]['options'][$o]['recommended'] = false;
+		}
+		return $offer;
+	}
+
 	// Documented choice for the inquiry evidence: what the visitor saw and chose, without descriptions or other options.
 	public static function evidence(array $offer): array
 	{
@@ -182,20 +285,24 @@ class Shops_Service_SelectionEquipment
 			if($group['supplier']) $supplier[] = ['group' => $group['title']];
 			foreach($group['options'] as $option) {
 				$entry = ['group' => $group['title'], 'code' => $option['code'], 'title' => $option['title']];
-				if($option['status'] === 'included') { if(++$standard <= self::MAX_INCLUDED) $included[] = $entry; continue; }
+				// Standard equipment replaced by a chosen alternative is not delivered; the alternative names it.
+				if($option['status'] === 'included') { if(empty($option['replaced']) && ++$standard <= self::MAX_INCLUDED) $included[] = $entry; continue; }
 				$entry = ['itemoptid' => $option['itemoptid'], 'key' => $option['key']] + $entry;
 				if(!$option['selected'] && $option['package'] === null) continue;
 				$status = $option['package'] !== null ? 'package' : $option['status'];
 				$selected[] = $entry + ['status' => $status, 'quantity' => '1.0000', 'uom' => $option['uom'], 'price' => $offer['prices_shown'] && $status === 'priced' ? self::amount($option['price']) : null,
-					'currency' => $offer['prices_shown'] && $status === 'priced' ? $offer['currency'] : null] + ($status === 'package' ? ['package' => $option['package']] : []) + ($option['review'] ? ['review' => $option['review']] : []);
+					'currency' => $offer['prices_shown'] && $status === 'priced' ? $offer['currency'] : null] + ($status === 'package' ? ['package' => $option['package']] : []) + ($option['review'] ? ['review' => $option['review']] : [])
+					+ array_filter(['delivery' => $option['delivery'] ?? null, 'recommended' => !empty($option['recommended']) ?: null, 'replaces' => $option['replaces'] ?? [], 'technical' => $option['technical'] ?? null]);
 				if($status === 'on_request') $reviews['equipment_price_on_request'] = true;
 			}
 		}
 		if(array_filter($selected, static fn($entry): bool => $entry['status'] !== 'package')) $reviews['equipment_compatibility_unverified'] = true;
 		if($supplier) $reviews['equipment_supplier_choice'] = true;
+		$requirements = array_slice($offer['requirements'] ?? [], 0, self::MAX_REQUIREMENTS);
+		if($requirements) $reviews['equipment_requirement_open'] = true;
 		return ['version' => 1, 'policy' => self::POLICY, 'offer_sha256' => $offer['digest'], 'machine' => $offer['machine'], 'prices_shown' => $offer['prices_shown'],
 			'base' => $offer['base'], 'selected' => $selected, 'supplier' => $supplier, 'included' => $included, 'included_complete' => $standard <= self::MAX_INCLUDED,
-			'totals' => $offer['totals'], 'reviews' => array_keys($reviews)];
+			'totals' => $offer['totals'], 'reviews' => array_keys($reviews)] + ($requirements ? ['requirements' => $requirements] : []);
 	}
 
 	// Public state of an option. Only an explicit 0 is included equipment; empty, invalid, other negative values, foreign

@@ -111,6 +111,7 @@ return (function() use ($db,$adminSite,$adminItems,$selectionFixture,$unboundFor
 	require __DIR__.'/inquiry-quote-db.php';
 	require __DIR__.'/selection-public-price-db.php';
 	$equipmentFixture = require __DIR__.'/selection-equipment-db.php';
+	require __DIR__.'/selection-equipment-rules-db.php';
 	require __DIR__.'/selection-fluid-db.php';
 	require __DIR__.'/selection-hydraulics-db.php';
 	require __DIR__.'/selection-legacy-db.php';

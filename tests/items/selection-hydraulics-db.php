@@ -215,10 +215,15 @@
 	$item = (new Shops_Model_DbTable_Item())->getItemBySku($second['machine']['sku']);
 	$set = (int)$db->fetchOne('SELECT id FROM itemoptset WHERE parentid = ? AND title = ? AND clientid = 500',[$item['id'],'Hydraulik']);
 	$check($set > 0,'Equipment fixture lacks the hydraulic option group');
-	foreach([['D3','Doppelpumpe D3','900.0000'],['IP3','Frequenzgeregelte Pumpe IP3','1100.0000']] as $n => [$code,$title,$price]) $db->insert('itemopt',['parentid' => $item['id'],'itemid' => $item['id'],'optsetid' => $set,'sku' => $code,'title' => $title,'price' => $price,'ordering' => 20 + $n,'clientid' => 500,'uom' => 'Stk.','quantity' => 1]);
+	// HP references the P3 variant explicitly (its code is no profile code); P2 and HP are maintained as recommended.
+	foreach([['D3','Doppelpumpe D3','900.0000',null,null],['IP3','Frequenzgeregelte Pumpe IP3','1100.0000',null,null],['HP','Hochdruckpumpe','1000.0000','hydraulic_pump:P3',1]] as $n => [$code,$title,$price,$reference,$recommended]) $db->insert('itemopt',['parentid' => $item['id'],'itemid' => $item['id'],'optsetid' => $set,'sku' => $code,'title' => $title,'price' => $price,'technicalref' => $reference,'recommended' => $recommended,'ordering' => 20 + $n,'clientid' => 500,'uom' => 'Stk.','quantity' => 1]);
+	$db->update('itemopt',['recommended' => 1],['optsetid = ?' => $set,'sku = ?' => 'P2']);
 	$equipment = ['field' => 'ausstattung','rules' => [],'hints' => []];
 	$offer = (new Shops_Service_SelectionEquipment())->offer($item,null,false,$equipment,[],[],'');
 	$offer['hydraulics'] = $stated['hydraulics']; $offer['explanations'] = (new Items_Service_SelectionMethods())->explanations($mapping($hydraulicForm));
+	$offer = Shops_Service_SelectionEquipment::technical($offer,$offer['hydraulics']);
+	$pumpOptions = array_column(array_merge(...array_column($offer['groups'],'options')),null,'code');
+	$check($pumpOptions['HP']['pump']['pressure_class'] === 'P3' && $pumpOptions['HP']['pump']['fit'] === 'suggested' && $pumpOptions['HP']['recommended'] && $pumpOptions['P2']['pump']['fit'] === 'low' && !$pumpOptions['P2']['recommended'] && !isset($pumpOptions['P1']['pump']),'Technical pump reference or fitting recommendation: '.json_encode(array_map(fn($o) => [$o['pump'] ?? null,$o['recommended']],$pumpOptions)));
 	$check($offer['digest'] === (new Shops_Service_SelectionEquipment())->offer($item,null,false,$equipment,[],[],'')['digest'] && !array_filter(array_merge(...array_column($offer['groups'],'options')),fn($o) => $o['selected']),'Pump data changed or preselected the equipment');
 	// The translate view helper of this process may be the application's (DEEC_Translate) or ZF1's (Zend_Translate): provide both.
 	$languages = dirname(__DIR__,2).'/languages/de_DE';
@@ -232,7 +237,13 @@
 	$check(str_contains($option('Doppelpumpe D3'),'ca. 2,5 bar') && str_contains($option('Doppelpumpe D3'),'Passend zu Ihrem angegebenen Differenzdruck von 2 bar') && str_contains($option('Doppelpumpe D3'),'verdoppeln sich dadurch nicht'),'Twin pump target');
 	$check(str_contains($option('Frequenzgeregelte Pumpe IP3'),'Eine frequenzgeregelte Kreislaufpumpe kann an den erforderlichen hydraulischen Betriebspunkt angepasst werden. Dadurch sind insbesondere bei reduziertem Durchfluss oder geringerem Anlagenwiderstand Energieeinsparungen möglich. Der erforderliche Mindestvolumenstrom des Kaltwassersatzes muss jederzeit eingehalten werden.') && str_contains($option('Frequenzgeregelte Pumpe IP3'),'ca. 2,5 bar'),'Variable-speed pump explanation');
 	$check(str_contains($option('Pumpe P2'),'Auslegungsvolumenstrom '.number_format($stated['hydraulics']['machine']['volume_flow_m3_h'],2,',','.').' m³/h') && !preg_match('/data-equipment-option="[^"]+"[^>]*checked/',$html) && !preg_match('/%|Energieeinsparungen von/',$option('Frequenzgeregelte Pumpe IP3')),'Equipment pump details');
-	$db->delete('itemopt',['optsetid = ?' => $set,'sku IN (?)' => ['D3','IP3']]);
+	$check(str_contains($option('Hochdruckpumpe'),'ca. 2,5 bar') && str_contains($option('Hochdruckpumpe'),'Passend zu Ihrem angegebenen Differenzdruck') && str_contains($option('Hochdruckpumpe'),'Empfohlen') && !str_contains($option('Pumpe P2'),'Empfohlen'),'Referenced pump or recommendation display: '.$option('Hochdruckpumpe'));
+	// The documented choice names the referenced variant, so the summary carries the design target of P3.
+	$hpEntry = ['key' => 'c','group' => 'Hydraulik','code' => 'HP','title' => 'Hochdruckpumpe','status' => 'priced','price' => '1000.0000','currency' => 'EUR','technical' => ['kind' => 'hydraulic_pump','variant' => 'P3']];
+	$hpRows = (new ReflectionMethod(Shops_Service_InquirySummary::class,'equipmentRows'))->invoke($summary,['included' => [],'included_complete' => true,'supplier' => [],'totals' => null,'selected' => [$hpEntry]],false,$proof);
+	$check(array_column($hpRows,'value') === ['Hochdruckpumpe (HP) – + 1.000,00 EUR · verfügbarer Differenzdruck ca. 2,5 bar (Auslegungsziel)'],'Referenced pump in the summary: '.json_encode(array_column($hpRows,'value'),JSON_UNESCAPED_UNICODE));
+	$db->delete('itemopt',['optsetid = ?' => $set,'sku IN (?)' => ['D3','IP3','HP']]);
+	$db->update('itemopt',['recommended' => null],['optsetid = ?' => $set,'sku = ?' => 'P2']);
 	// Real controller and browser check (tests/ui/inquiry-hydraulics.py) on the same form, machines and current profile revision.
 	file_put_contents($work.'/selection-hydraulics-public.json',json_encode(['siteA' => $adminSite,'siteB' => $adminSite,'formid' => $hydraulicForm,'formB' => $hydraulicForm,'machines' => $ids,'demand' => $demand,'sku' => $second['machine']['sku']]));
 	echo 'PASS: hydraulic design values from central fluid properties and one assigned design profile, unchanged cooling ranking, contradictions, glycol without double correction, pump pressure classes and suggestion, equipment pump targets, evidence, summaries, revisions, sources and tenants ('.round($seconds,2)." s for 45 machines)\n";

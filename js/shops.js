@@ -513,18 +513,57 @@ function inquiryEquipmentInput($section) {
 	return $section.closest('form').find(':input').filter(function () { return this.name === name; });
 }
 
+function inquiryEquipmentList(element, name) {
+	return String($(element).attr(name) || '').split(' ').filter(Boolean);
+}
+
 function updateInquiryEquipment(section, digest) {
 	const $section = $(section);
 	const $options = $section.find('[data-equipment-option]');
+	const byKey = {};
+	$options.each(function () { byKey[$(this).attr('data-equipment-option')] = this; });
+	// Not combinable options: a chosen option (with its package contents) blocks the options it excludes.
+	const blocked = {};
+	$options.filter(':checked').each(function () {
+		const adds = [$(this).attr('data-equipment-option')].concat(inquiryEquipmentList(this, 'data-equipment-includes'));
+		if (adds.some(function (key) { return blocked[key]; })) { this.checked = false; return; }
+		adds.forEach(function (key) { if (byKey[key]) inquiryEquipmentList(byKey[key], 'data-equipment-excludes').forEach(function (other) { blocked[other] = true; }); });
+	});
 	// Components of a chosen package are included in it: not selectable on their own and not charged twice.
 	const packaged = {};
-	$options.filter(':checked').each(function () { String($(this).attr('data-equipment-includes') || '').split(' ').filter(Boolean).forEach(function (key) { packaged[key] = true; }); });
+	$options.filter(':checked').each(function () { inquiryEquipmentList(this, 'data-equipment-includes').forEach(function (key) { packaged[key] = true; }); });
+	const present = {};
 	$options.each(function () {
-		const inPackage = !!packaged[$(this).attr('data-equipment-option')];
+		const key = $(this).attr('data-equipment-option');
+		const inPackage = !!packaged[key];
+		const excluded = !inPackage && !this.checked && !!blocked[key];
 		if (inPackage) this.checked = false;
-		this.disabled = inPackage;
-		$(this).closest('.inquiry-equipment-option').toggleClass('is-package', inPackage).find('[data-equipment-package-note]').prop('hidden', !inPackage);
+		this.disabled = inPackage || excluded;
+		if (this.checked || inPackage) present[key] = true;
+		$(this).closest('.inquiry-equipment-option').toggleClass('is-package', inPackage).toggleClass('is-excluded', excluded).find('[data-equipment-package-note]').prop('hidden', !inPackage);
+		$(this).closest('.inquiry-equipment-option').find('[data-equipment-recommended]').prop('hidden', this.disabled);
 	});
+	// Requirements: met by a chosen (or packaged) alternative or by a supplier choice of its group; open ones keep the total open.
+	const supplier = {};
+	$section.find('[data-equipment-group]:checked').each(function () { supplier[$(this).attr('data-equipment-group')] = true; });
+	const met = function (tokens) {
+		return tokens.split('|').some(function (token) { return (token.charAt(0) === 'o' ? present : supplier)[token.slice(2)] === true; });
+	};
+	let unmet = false;
+	$options.each(function () {
+		const missing = !!present[$(this).attr('data-equipment-option')] && inquiryEquipmentList(this, 'data-equipment-requires').some(function (tokens) { return !met(tokens); });
+		$(this).closest('.inquiry-equipment-option').toggleClass('is-unmet', missing);
+		if (missing) unmet = true;
+	});
+	$section.find('[data-equipment-required]').each(function () {
+		const ok = met($(this).attr('data-equipment-required'));
+		$(this).prop('hidden', ok);
+		if (!ok) unmet = true;
+	});
+	$section.find('[data-equipment-replaced-by]').each(function () {
+		$(this).prop('hidden', !inquiryEquipmentList(this, 'data-equipment-replaced-by').some(function (key) { return present[key]; }));
+	});
+	$section.find('[data-equipment-requirements-open]').prop('hidden', !unmet);
 	const tokens = $section.find('[data-equipment-option]:checked, [data-equipment-group]:checked').map(function () {
 		return $(this).is('[data-equipment-group]') ? 'g:' + $(this).attr('data-equipment-group') : 'o:' + $(this).attr('data-equipment-option');
 	}).get();
@@ -540,7 +579,7 @@ function updateInquiryEquipment(section, digest) {
 	};
 	const base = $section.attr('data-equipment-base');
 	let sum = 0;
-	let open = base === '' || $section.find('[data-equipment-group]:checked').length > 0;
+	let open = base === '' || unmet || $section.find('[data-equipment-group]:checked').length > 0;
 	$options.filter(':checked').each(function () {
 		const price = $(this).attr('data-equipment-price');
 		if ($(this).attr('data-equipment-status') === 'priced' && price !== '') sum += Number(price); else open = true;
@@ -558,15 +597,15 @@ function restoreInquiryEquipment($section, value) {
 	if (!match) return false;
 	const tokens = match[2] ? match[2].split(',') : [];
 	$section.find('[data-equipment-option], [data-equipment-group]').prop('checked', false);
-	let kept = true;
-	tokens.forEach(function (token) {
-		const $input = $section.find(token.charAt(0) === 'g' ? '[data-equipment-group]' : '[data-equipment-option]').filter(function () {
+	const inputs = tokens.map(function (token) {
+		return $section.find(token.charAt(0) === 'g' ? '[data-equipment-group]' : '[data-equipment-option]').filter(function () {
 			return $(this).attr(token.charAt(0) === 'g' ? 'data-equipment-group' : 'data-equipment-option') === token.slice(2);
 		});
-		if ($input.length && !$input.prop('disabled')) $input.prop('checked', true); else kept = false;
 	});
+	inputs.forEach(function ($input) { $input.prop('checked', true); });
+	// Package contents and not combinable options are deselected again; such a draft is not kept as it was.
 	updateInquiryEquipment($section, match[1]);
-	return kept;
+	return inputs.every(function ($input) { return $input.length && $input.prop('checked'); });
 }
 
 function toggleShippingFields() {

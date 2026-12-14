@@ -194,13 +194,15 @@ A cooling selection form can show the equipment of the chosen model in a later s
 optional and configured per form in `_settings.selection.equipment`; forms without it are
 unchanged. `Shops_Service_SelectionEquipment` reads the chosen article's maintained option groups
 (`itemoptset`, in their `ordering`) and options (`itemopt`) through the shop-scoped tables. The
-form configuration only names the step, the hidden field and optional explicit rules:
+technical and commercial option rules are maintained once with the options themselves (see
+[option data and rules](#option-data-and-rules)); the form configuration only names the step,
+the hidden field, hints from earlier answers and, for older forms, explicit rules:
 
 ```json
 "equipment": {
   "step": "ausstattung",
   "field": "ausstattung",
-  "hints": [{"field": "pumpe", "values": ["ja"], "groups": ["Hydraulik"]}],
+  "hints": [{"field": "pumpe", "values": ["ja"], "groups": ["Hydraulik"], "require": true}],
   "rules": [
     {"type": "one_of", "options": [{"group": "Hydraulik", "code": "P1"}, {"group": "Hydraulik", "code": "P2"}]},
     {"type": "one_of", "group": "Schallschutz"},
@@ -213,12 +215,34 @@ form configuration only names the step, the hidden field and optional explicit r
 | --- | --- |
 | `step` | A step after the model step: a dedicated step or the contact step. Steps after it no longer show the model results. |
 | `field` | A hidden, optional field of that step without default value. It carries the page's choice (`<offer digest>:<o:key>,<g:key>,…`) and is not stored as inquiry data. |
-| `hints` | Highlights (and opens) groups when an earlier answer has one of the values. Hints never select anything. At most 50. |
-| `rules` | `one_of`: listed options or all options of a group are alternatives. `includes`: a package option contains other options, which are then not charged again. Options are referenced by group and code (or title). At most 100. |
+| `hints` | Highlights (and opens) groups when an earlier answer has one of the values: `groups` names visible option groups, `components` alternatives groups of the options (at least one of both). With `"require": true` the answer is an equipment requirement: until an option of these groups is chosen (or included as standard, part of a chosen package or left to the supplier) the page shows a notice, the amount stays a subtotal and the inquiry documents the open requirement. Hints never select anything. At most 50. |
+| `rules` | Older form rules, still applied: `one_of`: listed options or all options of a group are alternatives. `includes`: a package option contains other options, which are then not charged again. Options are referenced by group and code (or title). At most 100. New rules belong to the option data. |
 
 Without rules all options are combinable and every combination is marked for technical review
-(`equipment_compatibility_unverified`); nothing is preselected or required. Pump, tank or head
-sizing is not derived. Per group the customer can leave the choice to the supplier.
+(`equipment_compatibility_unverified`); nothing is preselected. Pump, tank or head sizing is not
+derived. Per group the customer can leave the choice to the supplier.
+
+#### Option data and rules
+
+The option import (CSV or the options sheet of the Excel import, one row per article and option,
+identity group + code) carries optional columns. They are the one authoritative source for option
+rules; the article, shop and form keep no copy. Empty columns keep an option's earlier behaviour,
+and its offer digest stays the same. Nothing is derived from titles or codes.
+
+| Column | Meaning |
+| --- | --- |
+| `deliverymode` | `factory` (factory-fitted), `accessory` (supplied loose) or `service`. Shown with the option, in the documented choice and in the summary. |
+| `configgroup` | Technical alternatives group, independent of the visible group (for example `Pumpenausführung`, `Lüfterausführung`). Options of one alternatives group exclude each other; a standard option (price `0`) there is replaced by a chosen alternative and is then no longer listed as standard equipment. |
+| `recommended` | `1` marks the option or package as preferred standard. It is only a marking: never preselected, never added to the price, and not shown while the option is blocked by the current choice or, for a pump, its pressure class is below the stated pressure. |
+| `technicalref` | Registered technical reference: `hydraulic_pump` (variant = option code) or `hydraulic_pump:P3`. It links the option to the pump variant of the hydraulic design profile, so pressure values stay only in that profile. Options without reference keep the earlier match by code. |
+| `includes` | Package contents: codes of options of the same article separated by `;`. Contents are not charged again and cannot be chosen separately; the package takes over what its contents exclude. |
+| `excludes` | Codes of options that cannot be combined with this option (in both directions). A blocked option stays visible, disabled, with the reason. |
+| `requires` | Codes this option needs; `P2\|P3; PS` means P2 or P3, and PS. A requirement is met by a chosen or packaged option, standard equipment or a supplier choice in its group; otherwise it is named, the amount is a subtotal and the inquiry documents it. Nothing is added automatically. |
+
+The import rejects unknown delivery modes and references, empty or self references, an option in
+both `includes` and `excludes`, and codes the article's imported option list does not contain;
+nothing is stored then. An identical re-import keeps option rows and their data. The article's
+options tab lists the maintained data in a compact column.
 
 Public states follow the option price: an explicit `0` is included standard equipment, a positive
 price is a paid option, `-1` is "on request" and selectable, `-2` is hidden. Empty, invalid or other
@@ -235,13 +259,16 @@ value returns the equipment step with the current offer for review (HTTP 409); a
 still offered choices stay selected and removed ones are named. The choice is checked again inside
 the publication lock when the inquiry is stored and documented in
 `_selection.bergcold_public.equipment` (machine, chosen options with group, code, title, status,
-quantity, unit and shown price, supplier groups, standard equipment, known total and open reviews;
-no descriptions or unselected options). Draft recovery keeps the earlier digest, so a changed offer
+quantity, unit and shown price, and where maintained delivery mode, recommendation, replaced
+standard equipment and technical reference; supplier groups, standard equipment, open
+requirements, known total and open reviews including `equipment_requirement_open`; no
+descriptions or unselected options). Draft recovery keeps the earlier digest, so a changed offer
 is shown again instead of being sent silently.
 
 The inquiry summary (confirmation, notification, internal inquiry view and quote notes) shows the
 documented equipment in its own section: standard equipment, chosen options with their shown price
-or state, groups left to the supplier and the known total or subtotal. The quote draft takes chosen
+or state and delivery mode, groups left to the supplier, open equipment requirements and the known
+total or subtotal; the quote draft takes these rows into its notes. The quote draft takes chosen
 options over as sub-positions of the machine (see `docs/sizing-commercial-data.md`).
 
 ## Controlled legacy file takeover

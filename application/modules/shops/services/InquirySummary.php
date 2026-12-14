@@ -121,10 +121,19 @@ class Shops_Service_InquirySummary
 				default => $entry['price'] !== null ? '+ '.$money($entry['price'], $entry['currency']) : '',
 			};
 			if($internal && isset($entry['review'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REVIEW_'.strtoupper($entry['review'])), ' ·');
-			if(isset($pumps[$entry['code']])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_PUMP_DESIGN', [$this->number($pumps[$entry['code']], 1)]), ' ·');
+			// Pump variant: the maintained technical reference, else the option code (options without reference).
+			$variant = !isset($entry['technical']) ? $entry['code'] : ($entry['technical']['kind'] === 'hydraulic_pump' ? ($entry['technical']['variant'] ?? $entry['code']) : null);
+			if($variant !== null && isset($pumps[$variant])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_PUMP_DESIGN', [$this->number($pumps[$variant], 1)]), ' ·');
+			if(isset($entry['delivery'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_'.strtoupper($entry['delivery'])), ' ·');
+			if(!empty($entry['replaces'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REPLACES', [implode(', ', $entry['replaces'])]), ' ·');
 			$rows[] = ['label' => $entry['group'], 'value' => $name.($state !== '' ? ' – '.$state : '')];
 		}
 		foreach($equipment['supplier'] as $group) $rows[] = ['label' => $group['group'], 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_SUPPLIER')];
+		// Requested or required equipment without a choice: named for the offer, never priced or added here.
+		$or = ' '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_OR').' ';
+		foreach($equipment['requirements'] ?? [] as $open) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN'), 'value' => $open['type'] === 'answer'
+			? $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN_ANSWER', [$open['label'], $open['value'], implode(', ', $open['groups'])])
+			: $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN_OPTION', [$open['option'], implode($or, $open['requires'])])];
 		if(!$equipment['selected'] && !$equipment['supplier']) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPTIONS'), 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_NONE')];
 		if(is_array($equipment['totals'])) $rows[] = ['key' => 'total', 'label' => $this->t($equipment['totals']['complete'] ? 'INQUIRY_SUMMARY_EQUIPMENT_TOTAL' : 'INQUIRY_SUMMARY_EQUIPMENT_SUBTOTAL'),
 			'value' => $equipment['totals']['known'] === null ? $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $money($equipment['totals']['known'], $equipment['totals']['currency'])];

@@ -279,6 +279,69 @@ with (work / 'equipment-http.log').open('w') as log:
                 marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
                 print(str(width) + 'px ' + lang + ': ' + marker)
                 check(result.returncode == 0 and marker.startswith('PASS:'), 'Public equipment browser workflow failed')
+        # Maintained option data on the same machine: alternatives group with replaced standard equipment, exclusion of a package,
+        # requirement of an option, recommendation and delivery mode, evaluated by shops.js without any preselection.
+        machine = "(SELECT id FROM item WHERE clientid = 500 AND sku = 'ZZZ-SELECTION-00')"
+        sql("UPDATE itemopt SET configgroup = 'Gehäuse' WHERE clientid = 500 AND sku IN ('SG', 'SH', 'SS') AND parentid = " + machine)
+        sql("UPDATE itemopt SET excludes = 'WP' WHERE clientid = 500 AND sku = 'SH' AND parentid = " + machine)
+        sql("UPDATE itemopt SET requires = 'P1|P2' WHERE clientid = 500 AND sku = 'VH' AND parentid = " + machine)
+        sql("UPDATE itemopt SET recommended = 1, deliverymode = 'factory' WHERE clientid = 500 AND sku = 'P2' AND parentid = " + machine)
+        try:
+            rules = r'''
+            (async function() {
+              const frame = document.getElementById('workflow'), result = document.getElementById('result');
+              function check(ok, message) { if(!ok) throw Error(message); }
+              function wait(test) { return new Promise((resolve, reject) => {
+                let n = 0; const timer = setInterval(() => { let ok = false; try { ok = test(); } catch(e) {} if(ok) { clearInterval(timer); resolve(); } else if(++n > 300) { clearInterval(timer); reject(Error('Timeout')); } }, 50);
+              }); }
+              const d = () => frame.contentDocument;
+              const form = () => d().querySelector('#inquiry-form');
+              const step = name => form() && form().getAttribute('data-current-step') === name;
+              const option = title => [...d().querySelectorAll('.inquiry-equipment-option')].find(li => li.querySelector('.inquiry-equipment-name').textContent.trim() === title);
+              const box = title => option(title).querySelector('input');
+              const shown = el => el && !el.hidden;
+              const label = () => d().querySelector('[data-equipment-total-label]').textContent.trim();
+              const open = () => shown(d().querySelector('[data-equipment-requirements-open]'));
+              try {
+                await new Promise(resolve => { frame.onload = resolve; frame.src = TARGET; });
+                await wait(() => frame.contentWindow.jQuery && step('requirements'));
+                ['water', 'ambient', 'load'].forEach((name, i) => d().querySelector('[name=' + name + ']').value = ['7', '35', '100'][i]);
+                d().querySelector('[name=pumpe]').value = 'ja';
+                form().requestSubmit();
+                await wait(() => step('modell'));
+                d().querySelector('.select-catalog-suggestion[data-sku="ZZZ-SELECTION-00"]').click();
+                form().requestSubmit();
+                await wait(() => step('ausstattung'));
+                check(shown(option('Pumpe P2').querySelector('[data-equipment-recommended]')) && option('Pumpe P2').textContent.includes('werkseitig montiert') && !box('Pumpe P2').checked && !option('Pumpe P1').querySelector('[data-equipment-recommended]'), 'Recommendation or delivery mode');
+                check(option('Verdampferheizung').textContent.includes('Erfordert zusätzlich: Pumpe P1 oder Pumpe P2') && option('Schallhaube').textContent.includes('Nicht kombinierbar mit: Winterpaket') && label() === 'Gesamtpreis netto' && !open(), 'Rules or initial state');
+                box('Verdampferheizung').click();
+                check(option('Verdampferheizung').classList.contains('is-unmet') && open() && label().startsWith('Zwischensumme'), 'Open option requirement presented as complete');
+                box('Pumpe P1').click();
+                check(!option('Verdampferheizung').classList.contains('is-unmet') && !open() && label() === 'Gesamtpreis netto', 'Met requirement still open');
+                box('Schallhaube').click();
+                check(box('Winterpaket').disabled && option('Winterpaket').classList.contains('is-excluded') && shown(option('Standardgehäuse').querySelector('[data-equipment-replaced-by]')), 'Exclusion or replaced standard equipment');
+                box('Super-Silent').click();
+                check(!box('Schallhaube').checked && box('Super-Silent').checked && !box('Winterpaket').disabled, 'Alternatives group or released exclusion');
+                box('Super-Silent').click(); box('Winterpaket').click();
+                check(box('Schallhaube').disabled && !shown(option('Standardgehäuse').querySelector('[data-equipment-replaced-by]')) && !box('Verdampferheizung').checked && box('Verdampferheizung').disabled, 'Package blocks the excluded option');
+                check(d().documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Horizontal overflow');
+                result.textContent = 'PASS: option data rules in the browser';
+              } catch(e) { result.textContent = 'FAIL: ' + e.message; }
+            })();
+            '''
+            for width, ip in [(390, 'rules-mobile'), (1280, 'rules-desktop')]:
+                reset_rate()
+                body = rules.replace('TARGET', json.dumps('/?ip=' + ip + '&lang=de'))
+                (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:860px;border:0}pre{white-space:pre-wrap;margin:0;height:40px;overflow:hidden}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + body + '</script>')
+                args = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-equipment-' + ip)), '--window-size=' + str(width) + ',900', '--virtual-time-budget=40000']
+                if shots:
+                    subprocess.run(args + ['--hide-scrollbars', '--force-device-scale-factor=1', '--screenshot=' + str(shots / ('equipment-rules-' + str(width) + '.png')), address + '/browser'], capture_output=True, text=True, timeout=120)
+                result = subprocess.run(args + ['--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=120)
+                marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
+                print(str(width) + 'px rules: ' + marker)
+                check(result.returncode == 0 and marker.startswith('PASS:'), 'Option data rules browser workflow failed')
+        finally:
+            sql("UPDATE itemopt SET configgroup = NULL, excludes = NULL, requires = NULL, recommended = NULL, deliverymode = NULL WHERE clientid = 500 AND parentid = " + machine)
         check(state()['hashes']['quote'] == before['hashes']['quote'] and state()['hashes']['quotepos'] == before['hashes']['quotepos'] and state()['hashes']['technicaldataset'] == before['hashes']['technicaldataset'], 'Public equipment flow changed quotes or technical data')
         log.flush()
         check('PHP Warning' not in (work / 'equipment-http.log').read_text() and 'PHP Fatal' not in (work / 'equipment-http.log').read_text(), 'PHP errors in public equipment path')

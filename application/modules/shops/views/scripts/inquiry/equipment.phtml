@@ -8,9 +8,12 @@ $money = fn(?int $units): string => $units === null ? '' : $this->escape($number
 $units = static fn($value): ?int => Shops_Service_SelectionEquipment::units($value);
 $shown = !empty($offer['prices_shown']);
 $base = $shown && isset($offer['base']['price']) ? $units($offer['base']['price']) : null;
-// Pump options of the model's design profile, by option code: pressure class, available differential pressure and design flow.
-$hydraulics = $offer['hydraulics'] ?? null; $pumps = [];
-foreach($hydraulics['pumps']['classes'] ?? [] as $class) foreach($class['options'] as $pump) $pumps[$pump['option_code']] = $pump + ['class' => $class];
+// Pump options carry their design target (Shops_Service_SelectionEquipment::technical): pressure class, available pressure, fit.
+$hydraulics = $offer['hydraulics'] ?? null;
+// Option names by key for package contents, exclusions and requirements.
+$names = [];
+foreach($offer['groups'] ?? [] as $group) foreach($group['options'] as $option) $names[$option['key']] = $option['title'];
+$or = ' '.$this->translate('SHOPS_EQUIPMENT_OR').' ';
 $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_starts_with($locale, 'de') ? number_format($value, $digits, ',', '.') : number_format($value, $digits, '.', ','), '0'), ',.');
 ?>
 <section class="inquiry-equipment" data-equipment-field="<?= $this->escape($offer['field']); ?>" data-equipment-value="<?= $this->escape($offer['value']); ?>" data-equipment-digest="<?= $this->escape($offer['digest'] ?? ''); ?>"
@@ -28,6 +31,10 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 	<?php if(!$offer['groups']): ?>
 	<p><?= $label(empty($offer['available']) ? 'UNAVAILABLE' : 'NONE'); ?></p>
 	<?php endif; ?>
+	<?php // Equipment the visitor asked for earlier: open until an option or a supplier choice in the named groups is made.
+	foreach($offer['required'] ?? [] as $required): ?>
+	<p class="inquiry-equipment-required alert alert-warning" role="status" data-equipment-required="<?= $this->escape(implode('|', $required['tokens'])); ?>"<?= $required['met'] ? ' hidden' : ''; ?>><?= $label('REQUIRED', [$required['label'], $required['value'], implode(', ', $required['groups'])]); ?></p>
+	<?php endforeach; ?>
 	<?php foreach($offer['groups'] as $group):
 		$selectable = array_filter($group['options'], static fn($option): bool => in_array($option['status'], ['priced', 'on_request'], true));
 		$included = count($group['options']) - count($selectable);
@@ -47,17 +54,20 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 		<p class="inquiry-equipment-hint"><?= $label('HINT', [$hint['label'], $hint['value']]); ?></p>
 		<?php endforeach; ?>
 		<ul class="inquiry-equipment-options">
-			<?php foreach($group['options'] as $option): $id = 'equipment-'.$option['key']; $choose = in_array($option['status'], ['priced', 'on_request'], true); ?>
-			<li class="inquiry-equipment-option is-<?= $this->escape($option['status']); ?><?= $option['package'] !== null ? ' is-package' : ''; ?>">
+			<?php foreach($group['options'] as $option): $id = 'equipment-'.$option['key']; $choose = in_array($option['status'], ['priced', 'on_request'], true);
+				$requires = array_map(static fn(array $requirement): string => implode('|', $requirement['tokens']), $option['requires'] ?? []); ?>
+			<li class="inquiry-equipment-option is-<?= $this->escape($option['status']); ?><?= $option['package'] !== null ? ' is-package' : ''; ?><?= !empty($option['blocked']) ? ' is-excluded' : ''; ?>">
 				<div class="inquiry-equipment-line">
 					<?php if($choose): ?>
 					<input type="checkbox" class="inquiry-equipment-check" id="<?= $id; ?>" data-equipment-option="<?= $option['key']; ?>" data-equipment-status="<?= $option['status']; ?>"
 						data-equipment-price="<?= $shown && $option['price'] !== null ? (int)$option['price'] : ''; ?>" data-equipment-sets="<?= implode(' ', $option['one_of']); ?>" data-equipment-includes="<?= implode(' ', $option['includes']); ?>"
-						<?= $option['selected'] ? 'checked' : ''; ?><?= $option['package'] !== null ? ' disabled' : ''; ?> aria-describedby="<?= $id; ?>-state">
+						data-equipment-excludes="<?= implode(' ', $option['excludes'] ?? []); ?>" data-equipment-requires="<?= $this->escape(implode(' ', $requires)); ?>"
+						<?= $option['selected'] ? 'checked' : ''; ?><?= $option['package'] !== null || !empty($option['blocked']) ? ' disabled' : ''; ?> aria-describedby="<?= $id; ?>-state">
 					<label for="<?= $id; ?>" class="inquiry-equipment-name"><?= $this->escape($option['title']); ?></label>
 					<?php else: ?>
 					<span class="inquiry-equipment-name"><?= $this->escape($option['title']); ?></span>
 					<?php endif; ?>
+					<?php if(!empty($option['recommended'])): ?><span class="inquiry-equipment-recommended" data-equipment-recommended><?= $label('RECOMMENDED'); ?></span><?php endif; ?>
 					<span class="inquiry-equipment-state" id="<?= $id; ?>-state">
 						<?php if($option['status'] === 'included'): ?><?= $label('INCLUDED'); ?>
 						<?php elseif($option['status'] === 'on_request'): ?><?= $label('ON_REQUEST'); ?>
@@ -66,11 +76,16 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 					</span>
 				</div>
 				<p class="inquiry-equipment-package-note" data-equipment-package-note<?= $option['package'] === null ? ' hidden' : ''; ?>><?= $label('IN_PACKAGE'); ?></p>
-				<?php if($option['code'] !== '' && $option['code'] !== $option['title']): ?><p class="inquiry-equipment-code"><?= $label('CODE', [$option['code']]); ?></p><?php endif; ?>
+				<?php if(!empty($option['replaced_by'])): ?><p class="inquiry-equipment-replaced-note" data-equipment-replaced-by="<?= implode(' ', $option['replaced_by']); ?>"<?= empty($option['replaced']) ? ' hidden' : ''; ?>><?= $label('REPLACED'); ?></p><?php endif; ?>
+				<?php $meta = array_filter([$option['code'] !== '' && $option['code'] !== $option['title'] ? $label('CODE', [$option['code']]) : '', !empty($option['delivery']) ? $label('DELIVERY_'.strtoupper($option['delivery'])) : '']);
+				if($meta): ?><p class="inquiry-equipment-code"><?= implode(' · ', $meta); ?></p><?php endif; ?>
+				<?php if($option['includes']): ?><p class="inquiry-equipment-rule"><?= $label('PACKAGE_CONTENTS', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['includes']))]); ?></p><?php endif; ?>
+				<?php if(!empty($option['excludes'])): ?><p class="inquiry-equipment-rule"><?= $label('EXCLUDES', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['excludes']))]); ?></p><?php endif; ?>
+				<?php if(!empty($option['requires'])): ?><p class="inquiry-equipment-rule inquiry-equipment-requires" data-equipment-requires-note><?= $label('REQUIRES', [implode('; ', array_map(static fn(array $requirement): string => implode($or, $requirement['names']), $option['requires']))]); ?></p><?php endif; ?>
 				<?php // Design target of a pump option (no pump curve); a stated external pressure is compared, nothing is selected.
-				if(isset($pumps[$option['code']])): $pump = $pumps[$option['code']]; $required = $hydraulics['pumps']['required_external_bar']; ?>
-				<p class="inquiry-equipment-pump"><?= $label('PUMP_TARGET', [$decimal($pump['class']['available_pressure_bar'], 1), $number($hydraulics['machine']['volume_flow_m3_h'])]); ?>
-					<?php if($required !== null): ?><strong class="inquiry-equipment-pump-fit"><?= $label($pump['class']['pressure_class'] === $hydraulics['pumps']['suggested_class'] ? 'PUMP_SUGGESTED' : ($pump['class']['available_pressure_bar'] < $required ? 'PUMP_LOW' : 'PUMP_HIGHER'), [$decimal($required, 2)]); ?></strong><?php endif; ?></p>
+				if(isset($option['pump'])): $pump = $option['pump']; $required = $hydraulics['pumps']['required_external_bar']; ?>
+				<p class="inquiry-equipment-pump"><?= $label('PUMP_TARGET', [$decimal($pump['available_pressure_bar'], 1), $number($hydraulics['machine']['volume_flow_m3_h'])]); ?>
+					<?php if($pump['fit'] !== null): ?><strong class="inquiry-equipment-pump-fit"><?= $label(['suggested' => 'PUMP_SUGGESTED', 'low' => 'PUMP_LOW', 'higher' => 'PUMP_HIGHER'][$pump['fit']], [$decimal($required, 2)]); ?></strong><?php endif; ?></p>
 				<?php if($pump['arrangement'] === 'twin_standby'): ?><p class="inquiry-equipment-pump"><?= $label('PUMP_TWIN'); ?></p><?php endif; ?>
 				<?php if($pump['speed_control'] === 'variable' && isset($offer['explanations']['variable_speed_pump'])): ?><p class="inquiry-equipment-pump"><?= $this->escape($this->translate($offer['explanations']['variable_speed_pump'])); ?></p><?php endif; ?>
 				<?php endif; ?>
@@ -100,6 +115,7 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 			<dt class="inquiry-equipment-total-label" data-equipment-total-label><?= $offer['totals']['complete'] ? $label('TOTAL') : $label('SUBTOTAL'); ?></dt><dd class="inquiry-equipment-total-amount" data-equipment-total><?= $offer['totals']['known'] === null ? $label('ON_REQUEST') : $money($units($offer['totals']['known'])); ?></dd>
 		</dl>
 		<p class="inquiry-equipment-open" data-equipment-open<?= $offer['totals']['complete'] ? ' hidden' : ''; ?>><?= $label('OPEN'); ?></p>
+		<p class="inquiry-equipment-open" data-equipment-requirements-open<?= empty($offer['requirements']) ? ' hidden' : ''; ?>><?= $label('REQUIREMENTS_OPEN'); ?></p>
 		<p class="inquiry-equipment-note"><?= $label('NOTE'); ?></p>
 		<?php else: ?>
 		<p class="inquiry-equipment-note"><?= $label('NOTE_NO_PRICES'); ?></p>
