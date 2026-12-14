@@ -2,9 +2,11 @@
 
 The command log never contains credentials, literals or message content. Received passwords are only
 compared with the SHA-256 of a marker password; write commands and \\Seen changes from audited listeners
-are recorded as violations. A JSON-line control port adds messages, changes UIDVALIDITY, expunges and
-configures fault injection (also missing or contradictory UIDNEXT/EXISTS); `generate` adds many small
-synthetic messages at once and `state` reports the bytes exchanged with IMAP clients.
+are recorded as violations, except SELECT of the INBOX and UID STORE of exactly \\Seen on listed UIDs, which are
+recorded in `stores`. A JSON-line control port adds messages, changes UIDVALIDITY, expunges, sets flags as
+another client would and configures fault injection (also missing or contradictory UIDNEXT/EXISTS, refused or
+dropped STORE, missing or contradictory FLAGS, CONDSTORE); `generate` adds many small synthetic messages at once
+and `state` reports the bytes exchanged with IMAP clients. HIGHESTMODSEQ grows with every change of a mailbox.
 """
 import asyncio
 import hashlib
@@ -16,6 +18,8 @@ import sys
 from pathlib import Path
 
 WRITE_COMMANDS = {'SELECT', 'STORE', 'EXPUNGE', 'CLOSE', 'COPY', 'MOVE', 'APPEND', 'CREATE', 'DELETE', 'RENAME', 'SUBSCRIBE', 'UNSUBSCRIBE'}
+# The only writes DEWAWI may send: opening the INBOX for writing and setting or removing \\Seen on listed UIDs.
+ALLOWED_WRITES = re.compile(r'(SELECT "INBOX"( \(CONDSTORE\))?|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\Seen\))')
 
 
 def make_pki(directory):
@@ -37,7 +41,7 @@ def make_pki(directory):
 class Server:
     def __init__(self, config):
         self.config = config
-        self.log, self.violations = [], []
+        self.log, self.violations, self.stores = [], [], []
         self.bytes = {'sent': 0, 'received': 0}
         self.marker = {name: 0 for name in config['listeners']}
         self.logins = {name: 0 for name in config['listeners']}
@@ -45,7 +49,7 @@ class Server:
         self.mailboxes = {}
 
     def mailbox(self, name):
-        return self.mailboxes.setdefault(name, {'uidvalidity': 1, 'uidnext': 1, 'messages': []})
+        return self.mailboxes.setdefault(name, {'uidvalidity': 1, 'uidnext': 1, 'modseq': 1, 'messages': []})
 
     def record(self, listener, entry):
         self.log.append({'listener': listener, 'command': entry})
@@ -59,6 +63,7 @@ class Server:
                 data = Path(request['path']).read_bytes() if 'path' in request else request['data'].encode()
                 message = {'uid': box['uidnext'], 'flags': set(request.get('flags', [])), 'date': request.get('internaldate', '01-Dec-2026 10:00:00 +0000'), 'data': data}
                 box['uidnext'] += 1
+                box['modseq'] += 1
                 box['messages'].append(message)
                 result['uid'] = message['uid']
             elif op == 'generate':
@@ -69,6 +74,7 @@ class Server:
                             f'Date: Tue, 01 Dec 2026 10:00:00 +0000\r\n\r\nSynthetic body {number}\r\n').encode()
                     box['messages'].append({'uid': box['uidnext'], 'flags': set(), 'date': '01-Dec-2026 10:00:00 +0000', 'data': data})
                     box['uidnext'] += 1
+                box['modseq'] += 1
                 result['uidnext'] = box['uidnext']
             elif op == 'uidvalidity':
                 box = self.mailbox(request['mailbox'])
@@ -76,18 +82,29 @@ class Server:
                 for number, message in enumerate(box['messages'], 1):
                     message['uid'] = number
                 box['uidnext'] = len(box['messages']) + 1
+                box['modseq'] += 1
             elif op == 'expunge':
                 box = self.mailbox(request['mailbox'])
                 box['messages'] = [m for m in box['messages'] if m['uid'] != request['uid']]
+                box['modseq'] += 1
+            elif op == 'flag':
+                # Another client sets or removes a flag; `silent` leaves HIGHESTMODSEQ unchanged (a broken server).
+                box = self.mailbox(request['mailbox'])
+                for message in box['messages']:
+                    if message['uid'] in request['uids']:
+                        (message['flags'].add if request.get('set', True) else message['flags'].discard)(request.get('flag', '\\Seen'))
+                if not request.get('silent'):
+                    box['modseq'] += 1
             elif op == 'configure':
                 self.flags[request['listener']] = dict(request.get('flags', {}))
             elif op == 'state':
-                result.update(log=self.log, violations=self.violations, marker=self.marker, logins=self.logins, bytes=self.bytes)
+                result.update(log=self.log, violations=self.violations, stores=self.stores, marker=self.marker, logins=self.logins, bytes=self.bytes,
+                              modseq={name: box['modseq'] for name, box in self.mailboxes.items()})
                 if not request.get('brief'):
                     result.update(flags={name: {str(m['uid']): sorted(m['flags']) for m in box['messages']} for name, box in self.mailboxes.items()},
                                   uids={name: [m['uid'] for m in box['messages']] for name, box in self.mailboxes.items()})
             elif op == 'reset':
-                self.log, self.violations = [], []
+                self.log, self.violations, self.stores = [], [], []
                 self.bytes = {'sent': 0, 'received': 0}
                 self.marker = {name: 0 for name in self.config['listeners']}
                 self.logins = {name: 0 for name in self.config['listeners']}
@@ -149,7 +166,7 @@ class Session:
     def capabilities(self):
         if 'capabilities' in self.flags:
             return self.flags['capabilities']
-        caps = ['IMAP4rev1', 'AUTH=PLAIN', 'SASL-IR', 'UIDPLUS']
+        caps = ['IMAP4rev1', 'AUTH=PLAIN', 'SASL-IR', 'UIDPLUS'] + (['CONDSTORE'] if self.flags.get('condstore') else [])
         if self.listener['mode'] == 'starttls' and not self.tls:
             caps = ['IMAP4rev1', 'STARTTLS', 'LOGINDISABLED']
         return caps
@@ -182,7 +199,7 @@ class Session:
             redacted = verb in ('LOGIN', 'AUTHENTICATE')
             self.server.record(self.name, verb + (' [redacted]' if redacted else (' ' + re.sub(r'\0\d+\0', '[literal]', args) if args else '')))
             base = verb.replace('UID ', '')
-            if audited and base in WRITE_COMMANDS:
+            if audited and base in WRITE_COMMANDS and not ALLOWED_WRITES.fullmatch(verb + ' ' + args):
                 self.server.violations.append({'listener': self.name, 'command': verb})
             handler = getattr(self, 'cmd_' + verb.replace(' ', '_').lower(), None)
             if handler is None:
@@ -248,9 +265,13 @@ class Session:
         await self.send(f"* {len(box['messages']) + self.flags.get('exists_offset', 0)} EXISTS")
         await self.send('* 0 RECENT')
         await self.send(f"* OK [UIDVALIDITY {box['uidvalidity']}] UIDs valid")
+        if 'CONDSTORE' in args.upper() and 'CONDSTORE' in self.capabilities():
+            await self.send('* OK [NOMODSEQ] no modseq' if self.flags.get('nomodseq') else f"* OK [HIGHESTMODSEQ {box['modseq']}] modseq")
         if not self.flags.get('no_uidnext'):
             await self.send(f"* OK [UIDNEXT {box['uidnext'] + self.flags.get('uidnext_offset', 0)}] next UID")
         await self.send('* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)')
+        if not readonly and self.flags.get('select_readonly'):
+            self.readonly = readonly = True
         state = 'READ-ONLY' if readonly and not self.flags.get('no_readonly') else 'READ-WRITE'
         await self.send(f'{tag} OK [{state}] completed')
 
@@ -278,6 +299,8 @@ class Session:
             uids = [m['uid'] for _, m in self.matching(criteria[1])]
         elif args.upper() == 'ALL':
             uids = [m['uid'] for m in self.box['messages']]
+        elif args.upper() == 'UNSEEN':
+            uids = [m['uid'] for m in self.box['messages'] if '\\Seen' not in m['flags']]
         else:
             return await self.send(f'{tag} BAD unsupported search')
         if self.flags.get('bad_search'):
@@ -301,8 +324,11 @@ class Session:
             for item in items:
                 if item == 'RFC822.SIZE':
                     parts.append(f"RFC822.SIZE {len(message['data'])}")
-                elif item == 'FLAGS':
-                    parts.append('FLAGS (' + ' '.join(sorted(message['flags'])) + ')')
+                elif item == 'FLAGS' and not (self.flags.get('flags_missing') and items == ['UID', 'FLAGS']):
+                    flags = set(message['flags'])
+                    if self.flags.get('flags_inverted') and items == ['UID', 'FLAGS']:
+                        flags ^= {'\\Seen'}
+                    parts.append('FLAGS (' + ' '.join(sorted(flags)) + ')')
                 elif item == 'INTERNALDATE':
                     parts.append(f'INTERNALDATE "{message["date"]}"')
                 elif item in ('BODY.PEEK[]', 'BODY[]', 'RFC822'):
@@ -310,8 +336,9 @@ class Session:
                     if item != 'BODY.PEEK[]':
                         if audited:
                             self.server.violations.append({'listener': self.name, 'command': 'FETCH ' + item})
-                        if not self.readonly:
+                        if not self.readonly and '\\Seen' not in message['flags']:
                             message['flags'].add('\\Seen')
+                            self.box['modseq'] += 1
             if body is None:
                 await self.send(f"* {number} FETCH ({' '.join(parts)})")
                 continue
@@ -326,9 +353,21 @@ class Session:
     async def cmd_uid_store(self, tag, args, literals):
         spec, _, rest = args.partition(' ')
         mode, _, flags = rest.partition(' ')
-        for _, message in self.matching(spec):
-            values = set(flags.strip('()').split())
-            message['flags'] = message['flags'] | values if mode.upper().startswith('+') else message['flags'] - values if mode.upper().startswith('-') else values
+        if not self.box or self.readonly or self.flags.get('store_no'):
+            return await self.send(f'{tag} NO [CANNOT] read state cannot be changed')
+        if self.flags.get('store_drop'):
+            return 'close'
+        targets = self.matching(spec)
+        if not self.flags.get('store_ignore'):
+            for _, message in targets:
+                values = set(flags.strip('()').split())
+                before = set(message['flags'])
+                message['flags'] = message['flags'] | values if mode.upper().startswith('+') else message['flags'] - values if mode.upper().startswith('-') else values
+                if message['flags'] != before:
+                    self.box['modseq'] += 1
+            self.server.stores.append({'listener': self.name, 'mailbox': self.user['mailbox'], 'mode': mode, 'flags': flags, 'uids': [m['uid'] for _, m in targets]})
+        if self.flags.get('store_drop_after'):
+            return 'close'
         await self.send(f'{tag} OK STORE completed')
 
     async def cmd_store(self, tag, args, literals):
@@ -336,6 +375,7 @@ class Session:
 
     async def cmd_expunge(self, tag, args, literals):
         self.box['messages'] = [m for m in self.box['messages'] if '\\Deleted' not in m['flags']]
+        self.box['modseq'] += 1
         await self.send(f'{tag} OK EXPUNGE completed')
 
     async def cmd_close(self, tag, args, literals):

@@ -1,6 +1,7 @@
 <?php
 
-// Read-only IMAP client, network policy and credential protection against the synthetic loopback server.
+// IMAP client (reading, and only \Seen on listed UIDs as its single change), network policy and credential protection
+// against the synthetic loopback server.
 require __DIR__ . '/bootstrap.php';
 $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
@@ -18,8 +19,14 @@ foreach ([['\\Seen'], [], []] as $index => $flags) {
 $control(['op' => 'uidvalidity', 'mailbox' => 'client', 'value' => 7]);
 
 // --- Command allowlist ---
-foreach (['CAPABILITY', 'STARTTLS', 'NOOP', 'LOGOUT', 'LOGIN {5}', 'AUTHENTICATE PLAIN', 'AUTHENTICATE PLAIN AGFiAGM=', 'EXAMINE "INBOX"', 'UID SEARCH ALL', 'UID SEARCH UID 5:*', 'UID FETCH 1,2,3 (UID RFC822.SIZE FLAGS INTERNALDATE)', 'UID FETCH 7 (UID BODY.PEEK[])'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Read-only command rejected: ' . $command);
-foreach (['SELECT "INBOX"', 'SELECT INBOX', 'EXAMINE "Sent"', 'UID STORE 1 +FLAGS (\\Seen)', 'STORE 1 +FLAGS (\\Seen)', 'EXPUNGE', 'UID EXPUNGE 1', 'CLOSE', 'COPY 1 Trash', 'UID MOVE 1 Trash', 'APPEND INBOX {3}', 'CREATE x', 'DELETE x', 'RENAME a b', 'SUBSCRIBE x',
+foreach (['CAPABILITY', 'STARTTLS', 'NOOP', 'LOGOUT', 'LOGIN {5}', 'AUTHENTICATE PLAIN', 'AUTHENTICATE PLAIN AGFiAGM=', 'EXAMINE "INBOX"', 'UID SEARCH ALL', 'UID SEARCH UID 5:*', 'UID FETCH 1,2,3 (UID RFC822.SIZE FLAGS INTERNALDATE)', 'UID FETCH 7 (UID BODY.PEEK[])',
+	'EXAMINE "INBOX" (CONDSTORE)', 'UID SEARCH UNSEEN', 'UID FETCH 1,2 (UID FLAGS)'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Read-only command rejected: ' . $command);
+// The only changes: opening the INBOX for writing and \Seen on explicitly listed UIDs.
+foreach (['SELECT "INBOX"', 'SELECT "INBOX" (CONDSTORE)', 'UID STORE 1,2 +FLAGS.SILENT (\\Seen)', 'UID STORE 3 -FLAGS.SILENT (\\Seen)'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Read state command rejected: ' . $command);
+foreach (['UID STORE 1 +FLAGS.SILENT (\\Deleted)', 'UID STORE 1 -FLAGS.SILENT (\\Flagged)', 'UID STORE 1 +FLAGS.SILENT (\\Answered)', 'UID STORE 1 FLAGS.SILENT (\\Seen)', 'UID STORE 1:* +FLAGS.SILENT (\\Seen)',
+	'UID STORE * +FLAGS.SILENT (\\Seen)', 'UID STORE 1 +FLAGS.SILENT (\\Seen \\Deleted)', 'UID STORE 1 +FLAGS.SILENT (Seen)', 'STORE 1 +FLAGS.SILENT (\\Seen)', "UID STORE 1 +FLAGS.SILENT (\\Seen)\r\nEXPUNGE",
+	'UID STORE 1 +FLAGS.SILENT (\\Seen) UNCHANGEDSINCE 5', 'SELECT "INBOX" (QRESYNC (1 2))', 'UID SEARCH UNSEEN DELETED', 'UID SEARCH SEEN'] as $command) check(!DEEC_Mail_Imap::allowed($command), 'Unsafe change allowed: ' . $command);
+foreach (['SELECT INBOX', 'EXAMINE "Sent"', 'UID STORE 1 +FLAGS (\\Seen)', 'STORE 1 +FLAGS (\\Seen)', 'EXPUNGE', 'UID EXPUNGE 1', 'CLOSE', 'COPY 1 Trash', 'UID MOVE 1 Trash', 'APPEND INBOX {3}', 'CREATE x', 'DELETE x', 'RENAME a b', 'SUBSCRIBE x',
 	'UID FETCH 1 (BODY[])', 'UID FETCH 1 (RFC822)', 'UID FETCH 1 (RFC822.TEXT)', 'FETCH 1 (BODY.PEEK[])', 'UID FETCH 1:* (FLAGS)', 'UID FETCH 1 (BODY.PEEK[]) EXPUNGE', 'LOGIN user pass', "NOOP\r\nEXPUNGE", 'UID FETCH 1 (BODY[TEXT])', 'ENABLE QRESYNC', 'UID SEARCH UID *:1', 'UID SEARCH UID 1:* DELETED', "UID SEARCH UID 1:*\r\nEXPUNGE", 'SEARCH UID 1:*'] as $command) check(!DEEC_Mail_Imap::allowed($command), 'Write or unsafe command allowed: ' . $command);
 
 // --- Network policy ---
@@ -75,6 +82,59 @@ foreach (['bad_search', 'no_search'] as $flag) {
 }
 $control(['op' => 'configure', 'listener' => 'main', 'flags' => []]);
 $imap->logout();
+
+// --- Read state: \Seen on listed UIDs only, other flags and messages unchanged, success only from the flags read again ---
+foreach (['one', 'two', 'three'] as $number) $control(['op' => 'add', 'mailbox' => 'imapflags', 'data' => "Subject: Flags $number\r\n\r\nBody\r\n"]);
+$control(['op' => 'flag', 'mailbox' => 'imapflags', 'uids' => [2], 'flag' => '\\Flagged']);
+$control(['op' => 'flag', 'mailbox' => 'imapflags', 'uids' => [3], 'flag' => '\\Answered']);
+$flagged = $fixture['accounts']['imapflags'];
+$session = static function (array $flags = []) use ($control, $open, $flagged): DEEC_Mail_Imap {
+	$control(['op' => 'configure', 'listener' => 'main', 'flags' => $flags]);
+	$imap = $open('main');
+	$imap->login($flagged['user'], $flagged['password']);
+	return $imap;
+};
+$control(['op' => 'reset']);
+$imap = $session();
+$selected = $imap->select();
+check($selected['writable'] === true && $selected['exists'] === 3 && $selected['highestmodseq'] === null, 'SELECT grants writing: ' . json_encode($selected));
+check($imap->unseen() === [1, 2, 3] && $imap->flags([1, 2, 3]) === [1 => false, 2 => false, 3 => false], 'Unseen UIDs and flags');
+check($imap->seen([2, 3], true) && $imap->flags([1, 2, 3]) === [1 => false, 2 => true, 3 => true] && $imap->unseen() === [1], 'Seen set on the listed UIDs only');
+check($imap->seen([3], false) && $imap->flags([3]) === [3 => false], 'Seen removed');
+$check = $control(['op' => 'state']);
+$imap->logout();
+check($check['flags']['imapflags'] === ['1' => [], '2' => ['\\Flagged', '\\Seen'], '3' => ['\\Answered']] && $check['violations'] === [], 'Other flags kept: ' . json_encode($check['flags']['imapflags']));
+check(array_map(static fn($s) => [$s['mode'], $s['uids']], $check['stores']) === [['+FLAGS.SILENT', [2, 3]], ['-FLAGS.SILENT', [3]]], 'Exactly the listed UIDs changed');
+check(count($check['flags']['imapflags']) === 3 && !preg_grep('/EXPUNGE|CLOSE|COPY|MOVE|APPEND/', array_column($check['log'], 'command')), 'Nothing deleted, closed or moved');
+// A refusal is reported, not thrown, and the session stays usable; a dropped connection is an error.
+$imap = $session(['store_no' => true]);
+$imap->select();
+check($imap->seen([1], true) === false && $imap->flags([1]) === [1 => false], 'Refused STORE: reported and nothing changed');
+$imap->logout();
+$imap = $session(['select_readonly' => true]);
+check($imap->select()['writable'] === false, 'A read-only INBOX is reported as not writable');
+$imap->logout();
+$imap = $session(['store_drop' => true]);
+$imap->select();
+check(category(fn() => $imap->seen([1], true)) === 'unreachable', 'Connection lost during STORE');
+$imap = $session(['flags_missing' => true]);
+$imap->select();
+check($imap->flags([1, 2]) === [], 'FLAGS missing in the answer: unknown, never assumed');
+$imap->logout();
+// CONDSTORE: HIGHESTMODSEQ changes with every flag change; NOMODSEQ or no capability means no value.
+$imap = $session(['condstore' => true]);
+$first = $imap->examine()['highestmodseq'];
+$imap->logout();
+$control(['op' => 'flag', 'mailbox' => 'imapflags', 'uids' => [1]]);
+$imap = $session(['condstore' => true]);
+check(is_int($first) && $imap->examine()['highestmodseq'] > $first, 'HIGHESTMODSEQ reported and increased by a flag change');
+$imap->logout();
+$imap = $session(['condstore' => true, 'nomodseq' => true]);
+check($imap->examine()['highestmodseq'] === null, 'NOMODSEQ: no value');
+$imap->logout();
+$log = array_column($control(['op' => 'state'])['log'], 'command');
+check(in_array('EXAMINE "INBOX" (CONDSTORE)', $log, true) && in_array('SELECT "INBOX"', $log, true), 'CONDSTORE requested only when announced');
+$control(['op' => 'configure', 'listener' => 'main', 'flags' => []]);
 check($state['flags'] === $before && $state['violations'] === [], 'Server flags unchanged and no write command: ' . json_encode($state['violations']));
 check(array_column($state['log'], 'command') === ['CAPABILITY', 'AUTHENTICATE [redacted]', 'CAPABILITY', 'EXAMINE "INBOX"', 'UID SEARCH ALL', 'UID FETCH 1,2,3 (UID RFC822.SIZE FLAGS INTERNALDATE)', 'UID FETCH 2 (UID BODY.PEEK[])', 'LOGOUT'], 'Exact read-only command sequence: ' . json_encode(array_column($state['log'], 'command')));
 $encoded = json_encode($state);

@@ -1,8 +1,9 @@
 <?php
 
-// Minimal read-only IMAP4rev1 client. Every command passes allowed(): the client can only examine
-// a folder and fetch with BODY.PEEK, so it never changes flags, messages or folders on the server.
-// TLS is mandatory and always verified; the socket connects to the address checked by the network policy.
+// Minimal IMAP4rev1 client. Every command passes allowed(): the client examines or selects the INBOX, fetches with
+// BODY.PEEK and can only set or remove \Seen on explicitly listed UIDs; it never changes other flags, deletes, moves or
+// copies messages or changes folders. TLS is mandatory and always verified; the socket connects to the address
+// checked by the network policy.
 final class DEEC_Mail_Imap
 {
 	public const CONNECT_TIMEOUT = 10;
@@ -16,12 +17,13 @@ final class DEEC_Mail_Imap
 	private array $capabilities = [];
 	private float $deadline;
 
-	// Read-only commands; FETCH may only request metadata and BODY.PEEK sections.
+	// Reading commands, FETCH only of metadata and BODY.PEEK sections; the only change is \Seen on listed UIDs.
 	public static function allowed(string $command): bool
 	{
 		$item = '(?:UID|FLAGS|RFC822\.SIZE|INTERNALDATE|BODY\.PEEK\[\])';
-		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|EXAMINE "INBOX"|UID SEARCH ALL|UID SEARCH UID [0-9]+:\*'
-			. '|UID FETCH [0-9]+(?:,[0-9]+)* \(' . $item . '(?: ' . $item . ')*\))$/D', $command);
+		$uids = '[0-9]+(?:,[0-9]+)*';
+		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|(?:EXAMINE|SELECT) "INBOX"(?: \(CONDSTORE\))?'
+			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\))$/D', $command);
 	}
 
 	/** @param array{deadline?: float, cafile?: ?string, connect?: int} $options */
@@ -85,25 +87,54 @@ final class DEEC_Mail_Imap
 		$this->capabilities = $this->capability();
 	}
 
-	/** @return array{exists: int, uidvalidity: int, uidnext: ?int} */
+	/**
+	 * Opens the INBOX read-only. With CONDSTORE the server also reports HIGHESTMODSEQ, which changes with every flag change.
+	 * @return array{exists: int, uidvalidity: int, uidnext: ?int, highestmodseq: ?int, writable: bool}
+	 */
 	public function examine(): array
 	{
-		$state = ['exists' => 0, 'uidvalidity' => 0, 'uidnext' => null];
-		$done = $this->command('EXAMINE "INBOX"', [], static function (string $line) use (&$state): void {
+		$state = $this->inbox('EXAMINE');
+		if ($state['writable'] !== false) throw new DEEC_Mail_ImapException('readonly');
+		return $state;
+	}
+
+	/** Opens the INBOX for read state changes; writable only when the server grants it ([READ-WRITE]). */
+	public function select(): array
+	{
+		$state = $this->inbox('SELECT');
+		$state['writable'] = $state['writable'] === true;
+		return $state;
+	}
+
+	private function inbox(string $verb): array
+	{
+		$state = ['exists' => 0, 'uidvalidity' => 0, 'uidnext' => null, 'highestmodseq' => null, 'writable' => null];
+		$condstore = in_array('CONDSTORE', $this->capabilities, true);
+		$done = $this->command($verb . ' "INBOX"' . ($condstore ? ' (CONDSTORE)' : ''), [], static function (string $line) use (&$state): void {
 			if (preg_match('/^\* ([0-9]+) EXISTS$/iD', $line, $match)) $state['exists'] = (int)$match[1];
 			if (preg_match('/^\* OK \[UIDVALIDITY ([0-9]+)\]/i', $line, $match)) $state['uidvalidity'] = (int)$match[1];
 			if (preg_match('/^\* OK \[UIDNEXT ([0-9]+)\]/i', $line, $match)) $state['uidnext'] = (int)$match[1];
+			if (preg_match('/^\* OK \[HIGHESTMODSEQ ([0-9]{1,18})\]/i', $line, $match)) $state['highestmodseq'] = (int)$match[1];
 		});
-		if (!preg_match('/^\[READ-ONLY\]/i', $done)) throw new DEEC_Mail_ImapException('readonly');
+		if (preg_match('/^\[READ-(ONLY|WRITE)\]/i', $done, $match)) $state['writable'] = strtoupper($match[1]) === 'WRITE';
 		if ($state['uidvalidity'] < 1 || $state['uidvalidity'] > 4294967295) throw new DEEC_Mail_ImapException('protocol');
+		if (!$condstore) $state['highestmodseq'] = null;
 		return $state;
 	}
 
 	/** @return list<int> all UIDs, or with $from the UIDs from $from on (the newest message may be lower), ascending */
 	public function search(?int $from = null): array
 	{
+		return $this->searchCommand($from === null ? 'UID SEARCH ALL' : 'UID SEARCH UID ' . max(1, $from) . ':*');
+	}
+
+	/** @return list<int> UIDs of all messages without \Seen, ascending */
+	public function unseen(): array { return $this->searchCommand('UID SEARCH UNSEEN'); }
+
+	private function searchCommand(string $command): array
+	{
 		$uids = null;
-		$this->command($from === null ? 'UID SEARCH ALL' : 'UID SEARCH UID ' . max(1, $from) . ':*', [], static function (string $line) use (&$uids): void {
+		$this->command($command, [], static function (string $line) use (&$uids): void {
 			if (!preg_match('/^\* SEARCH(?: |$)/iD', $line)) return;
 			// Split without a repeated pattern: a large mailbox answers with one line of tens of thousands of UIDs.
 			$uids ??= [];
@@ -134,6 +165,30 @@ final class DEEC_Mail_Imap
 			$result[$uid] = ['size' => (int)$item['RFC822.SIZE'], 'seen' => in_array('\\seen', $flags, true), 'internaldate' => $date ? $date->setTimezone(new DateTimeZone('UTC')) : null];
 		});
 		return $result;
+	}
+
+	/** @param list<int> $uids @return array<int, bool> \Seen per UID the server reported with its flags; missing UIDs are unknown */
+	public function flags(array $uids): array
+	{
+		if (!$uids) return [];
+		$result = [];
+		$this->command('UID FETCH ' . implode(',', array_map('intval', $uids)) . ' (UID FLAGS)', [], function (string $line, array $literals) use (&$result): void {
+			$item = $this->fetchItems($line, $literals);
+			$uid = (int)($item['UID'] ?? 0);
+			if ($uid >= 1 && is_array($item['FLAGS'] ?? null)) $result[$uid] = in_array('\\seen', array_map('strtolower', $item['FLAGS']), true);
+		});
+		return $result;
+	}
+
+	/**
+	 * Sets or removes only \Seen on the listed UIDs of the selected INBOX; other flags stay unchanged. Returns false when the
+	 * server refuses (NO or BAD). Success is proven only by reading the flags again (flags()).
+	 * @param list<int> $uids
+	 */
+	public function seen(array $uids, bool $seen): bool
+	{
+		if (!$uids) return true;
+		return $this->command('UID STORE ' . implode(',', array_map('intval', $uids)) . ' ' . ($seen ? '+' : '-') . 'FLAGS.SILENT (\\Seen)', [], null, true) !== null;
 	}
 
 	public function body(int $uid): string
@@ -181,9 +236,9 @@ final class DEEC_Mail_Imap
 
 	/**
 	 * Sends one tagged command; $continuations are sent after each "+" request. Untagged responses go to $untagged.
-	 * Returns the text after "OK"; NO/BAD become a protocol category the caller may refine.
+	 * Returns the text after "OK"; NO/BAD become a protocol category the caller may refine, or null with $refusable.
 	 */
-	private function command(string $command, array $continuations = [], ?callable $untagged = null): string
+	private function command(string $command, array $continuations = [], ?callable $untagged = null, bool $refusable = false): ?string
 	{
 		if (!self::allowed($command)) throw new LogicException('IMAP command not allowed');
 		$tag = 'D' . str_pad((string)++$this->tag, 4, '0', STR_PAD_LEFT);
@@ -198,6 +253,7 @@ final class DEEC_Mail_Imap
 			if (str_starts_with($line, $tag . ' ')) {
 				$status = substr($line, strlen($tag) + 1);
 				if (preg_match('/^OK\b ?/i', $status)) return (string)substr($status, 3);
+				if ($refusable && preg_match('/^(?:NO|BAD)\b/i', $status)) return null;
 				throw new DEEC_Mail_ImapException('protocol');
 			}
 			if (!str_starts_with($line, '* ')) throw new DEEC_Mail_ImapException('protocol');
