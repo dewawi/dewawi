@@ -65,12 +65,16 @@ def run(c, h):
     sessions=source/'session'; sessions.mkdir(exist_ok=True)
     old_session='Zend_Auth|a:1:{s:7:"storage";O:8:"stdClass":2:{s:2:"id";i:'+uid+';s:8:"smtppass";s:'+str(len(marker))+':"'+marker+'";}}'
     (sessions/'sess_old').write_text(old_session)
+    # An eBay upload password of an earlier version is converted by the same maintenance (migration 008, DEEC_Ebay_Credentials).
+    ebay='EBAY-'+secrets.token_hex(6)
+    sql(f"INSERT INTO ebayaccount (userid,ftphost,ftpport,ftpusername,ftptoken,clientid) SELECT 'update-seller','sftp.test','22','seller','{ebay}',clientid FROM user WHERE id={uid}",c['database'])
     post('prepare'); data=evidence(); post('run',data)
     result=run_cli(data)
     check('Maintenance stays active' in result.stdout and len(records())==len(shipped)+1,'Schema update did not report the retained maintenance: '+result.stdout)
     check(c['request']('/ordinary-write')[0]==503,'Open SMTP approval released maintenance without acceptance')
     check(marker not in (sessions/'sess_old').read_text() and 'Zend_Auth' in (sessions/'sess_old').read_text(),'Old session not cleaned or not kept')
     check(sql(f"SELECT CONCAT(COALESCE(smtppass,''),'|',LEFT(smtpcredential,3)) FROM user WHERE id={uid}",c['database']).strip()=='|v2:','Update left the plaintext password')
+    check(sql("SELECT CONCAT(COALESCE(ftptoken,''),'|',LEFT(ftpcredential,3)) FROM ebayaccount WHERE userid='update-seller'",c['database']).strip()=='|v2:','Update left the plaintext eBay password')
     body=get()
     check('data-smtp-readiness="attention"' in body and re.search(r'action="[^"]*/cancel"',body) and re.search(r'data-smtp-count="approval">[^<]*<strong>1<',body),'Open approval not summarized: '+body[-3000:])
     commands=html.unescape(re.search(r'id="update-smtp-command"[^>]*>(.*?)</textarea>',body,re.S)[1]).splitlines()
