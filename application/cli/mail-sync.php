@@ -1,7 +1,8 @@
 <?php
 
-// Installation-wide IMAP inbox worker. Schedule exactly once per installation, every 5 minutes:
-//   */5 * * * * php /path/to/dewawi/application/cli/mail-sync.php --mode=run
+// Installation-wide IMAP inbox worker. Schedule exactly once per installation, every minute:
+//   * * * * * php /path/to/dewawi/application/cli/mail-sync.php --mode=run
+// An existing 5-minute entry keeps working, with retrieval every 5 minutes.
 // Uses configs/database.ini (APPLICATION_ENV, default production) and honors update maintenance.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $root = dirname(__DIR__, 2);
@@ -18,7 +19,7 @@ try {
 	$mode = 'status';
 	foreach (array_slice($argv, 1) as $argument) {
 		if ($argument === '--help') {
-			echo "IMAP inbox worker (read-only). Schedule once per installation every 5 minutes with --mode=run.\n"
+			echo "IMAP inbox worker (read-only). Schedule once per installation every minute with --mode=run.\n"
 				. "Modes: --mode=status (default; no network access), --mode=run.\n"
 				. "Output: JSON with identifiers, counters and status codes only. See docs/mail-inbox.md.\n";
 			exit(0);
@@ -52,12 +53,15 @@ try {
 	$started = microtime(true);
 	$worker->beat();
 	$sync = new Mail_Service_Sync($db);
-	$results = [];
-	// Stay well inside the 5-minute interval; each mailbox gets the time that remains.
-	$end = $started + Mail_Service_Sync::INTERVAL - 30;
-	foreach ($sync->due() as $mailbox) {
-		if (microtime(true) > $end - 30) break;
-		$results[] = $sync->run($mailbox['clientid'], $mailbox['id'], min($end, microtime(true) + 120));
+	$results = $skip = [];
+	// The next due mailbox, until none is due or the run time is used up: requested retrievals come first and an
+	// import continues in short slices between regular retrievals. No mailbox starts in the last 30 seconds.
+	$end = $started + Mail_Service_Sync::RUNTIME;
+	while (microtime(true) < $end - 30 && ($mailbox = $sync->due(1, $skip)[0] ?? null)) {
+		$slice = $mailbox['importing'] ? Mail_Service_Sync::IMPORT_SLICE : Mail_Service_Sync::SLICE;
+		$results[] = $result = $sync->run($mailbox['clientid'], $mailbox['id'], min($end, microtime(true) + $slice));
+		// Locked by an account change or no longer active: not again in this run.
+		if (in_array($result['status'], ['busy', 'inactive'], true)) $skip[] = $mailbox['id'];
 	}
 	$sync->backfill();
 	$worker->beat(true);

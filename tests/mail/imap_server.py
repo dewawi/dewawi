@@ -3,7 +3,8 @@
 The command log never contains credentials, literals or message content. Received passwords are only
 compared with the SHA-256 of a marker password; write commands and \\Seen changes from audited listeners
 are recorded as violations. A JSON-line control port adds messages, changes UIDVALIDITY, expunges and
-configures fault injection.
+configures fault injection (also missing or contradictory UIDNEXT/EXISTS); `generate` adds many small
+synthetic messages at once and `state` reports the bytes exchanged with IMAP clients.
 """
 import asyncio
 import hashlib
@@ -37,6 +38,7 @@ class Server:
     def __init__(self, config):
         self.config = config
         self.log, self.violations = [], []
+        self.bytes = {'sent': 0, 'received': 0}
         self.marker = {name: 0 for name in config['listeners']}
         self.logins = {name: 0 for name in config['listeners']}
         self.flags = {name: dict(listener.get('flags', {})) for name, listener in config['listeners'].items()}
@@ -59,6 +61,15 @@ class Server:
                 box['uidnext'] += 1
                 box['messages'].append(message)
                 result['uid'] = message['uid']
+            elif op == 'generate':
+                box = self.mailbox(request['mailbox'])
+                for number in range(request['count']):
+                    subject = f"{request.get('prefix', 'Generated')} {number}"
+                    data = (f'From: Sender <sender@mail.test>\r\nTo: inbox@mail.test\r\nSubject: {subject}\r\nMessage-ID: <{request.get("prefix", "g")}-{number}@mail.test>\r\n'
+                            f'Date: Tue, 01 Dec 2026 10:00:00 +0000\r\n\r\nSynthetic body {number}\r\n').encode()
+                    box['messages'].append({'uid': box['uidnext'], 'flags': set(), 'date': '01-Dec-2026 10:00:00 +0000', 'data': data})
+                    box['uidnext'] += 1
+                result['uidnext'] = box['uidnext']
             elif op == 'uidvalidity':
                 box = self.mailbox(request['mailbox'])
                 box['uidvalidity'] = request['value']
@@ -71,11 +82,13 @@ class Server:
             elif op == 'configure':
                 self.flags[request['listener']] = dict(request.get('flags', {}))
             elif op == 'state':
-                result.update(log=self.log, violations=self.violations, marker=self.marker, logins=self.logins,
-                              flags={name: {str(m['uid']): sorted(m['flags']) for m in box['messages']} for name, box in self.mailboxes.items()},
-                              uids={name: [m['uid'] for m in box['messages']] for name, box in self.mailboxes.items()})
+                result.update(log=self.log, violations=self.violations, marker=self.marker, logins=self.logins, bytes=self.bytes)
+                if not request.get('brief'):
+                    result.update(flags={name: {str(m['uid']): sorted(m['flags']) for m in box['messages']} for name, box in self.mailboxes.items()},
+                                  uids={name: [m['uid'] for m in box['messages']] for name, box in self.mailboxes.items()})
             elif op == 'reset':
                 self.log, self.violations = [], []
+                self.bytes = {'sent': 0, 'received': 0}
                 self.marker = {name: 0 for name in self.config['listeners']}
                 self.logins = {name: 0 for name in self.config['listeners']}
             writer.write((json.dumps(result) + '\n').encode())
@@ -114,7 +127,9 @@ class Session:
     async def send(self, data):
         if self.flags.get('delay'):
             await asyncio.sleep(self.flags['delay'])
-        self.writer.write(data if isinstance(data, bytes) else (data + '\r\n').encode())
+        data = data if isinstance(data, bytes) else (data + '\r\n').encode()
+        self.server.bytes['sent'] += len(data)
+        self.writer.write(data)
         await self.writer.drain()
 
     async def command_line(self):
@@ -122,6 +137,7 @@ class Session:
         line, literals = (await self.reader.readline()), []
         if not line:
             raise ConnectionError
+        self.server.bytes['received'] += len(line)
         text = line.decode('latin-1').rstrip('\r\n')
         while (match := re.search(r'\{(\d+)(\+?)\}$', text)):
             if not match.group(2):
@@ -229,10 +245,11 @@ class Session:
         self.box = self.server.mailbox(self.user['mailbox'])
         self.readonly = readonly
         box = self.box
-        await self.send(f"* {len(box['messages'])} EXISTS")
+        await self.send(f"* {len(box['messages']) + self.flags.get('exists_offset', 0)} EXISTS")
         await self.send('* 0 RECENT')
         await self.send(f"* OK [UIDVALIDITY {box['uidvalidity']}] UIDs valid")
-        await self.send(f"* OK [UIDNEXT {box['uidnext']}] next UID")
+        if not self.flags.get('no_uidnext'):
+            await self.send(f"* OK [UIDNEXT {box['uidnext'] + self.flags.get('uidnext_offset', 0)}] next UID")
         await self.send('* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)')
         state = 'READ-ONLY' if readonly and not self.flags.get('no_readonly') else 'READ-WRITE'
         await self.send(f'{tag} OK [{state}] completed')
@@ -256,7 +273,17 @@ class Session:
     async def cmd_uid_search(self, tag, args, literals):
         if not self.box:
             return await self.send(f'{tag} NO no mailbox selected')
-        await self.send('* SEARCH' + ''.join(f" {m['uid']}" for m in self.box['messages']))
+        criteria = args.split(' ', 1)
+        if criteria[0].upper() == 'UID' and len(criteria) == 2:
+            uids = [m['uid'] for _, m in self.matching(criteria[1])]
+        elif args.upper() == 'ALL':
+            uids = [m['uid'] for m in self.box['messages']]
+        else:
+            return await self.send(f'{tag} BAD unsupported search')
+        if self.flags.get('bad_search'):
+            await self.send('* SEARCH 1 x2')
+        elif not self.flags.get('no_search'):
+            await self.send('* SEARCH' + ''.join(f' {uid}' for uid in uids))
         await self.send(f'{tag} OK SEARCH completed')
 
     async def cmd_uid_fetch(self, tag, args, literals):

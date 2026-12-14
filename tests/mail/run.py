@@ -1,4 +1,6 @@
-"""Run inbox and IMAP checks with a disposable MariaDB, a synthetic loopback IMAP server, a loopback PHP fixture and headless Chromium only."""
+"""Run inbox and IMAP checks with a disposable MariaDB, a synthetic loopback IMAP server, a loopback PHP fixture and headless Chromium only.
+
+With --performance, only the synthetic worker measurement (tests/mail/performance.php) runs on the same fixture."""
 from pathlib import Path
 import hashlib
 import json
@@ -16,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from imap_server import make_pki  # noqa: E402
 
 root = Path(__file__).resolve().parents[2]
+performance = '--performance' in sys.argv[1:]
 work = Path(tempfile.mkdtemp(prefix='dewawi-mail-'))
 server = web = imap = None
 try:
@@ -59,7 +62,7 @@ try:
     make_pki(work/'pki')
     listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
     ports = {name: free_port() for name in [*listeners, 'closed']}
-    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile']}
+    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many'] + (['large'] + [f'perf{i}' for i in range(50)] if performance else [])}
     # The longest storable mailbox password (DEEC_Mail_Credentials::MAX_PASSWORD bytes), multibyte.
     pad = 725 - len(accounts['reconcile']['password'].encode())
     accounts['reconcile']['password'] += 'ü' * (pad // 2) + 'x' * (pad % 2)
@@ -83,6 +86,8 @@ try:
         raise RuntimeError('Synthetic IMAP server did not start')
     address = f'http://127.0.0.1:{port}'
     env = dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address)
+    if performance:
+        raise SystemExit(subprocess.run(['php', str(root/'tests/mail/performance.php')], env=env).returncode)
     subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/imap.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/sync.php')], check=True, env=env)

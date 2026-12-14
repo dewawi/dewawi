@@ -47,7 +47,7 @@ return [
 	'MAIL_OPEN_INBOX' => 'Open inbox',
 	'MAIL_NOTICE_CONNECTED' => 'Connection successful. Messages will be retrieved within the next few minutes.',
 	'MAIL_NOTICE_SAVED' => 'Changes saved.',
-	'MAIL_NOTICE_REQUESTED' => 'Retrieval requested. It runs with the next automatic run, within 5 minutes.',
+	'MAIL_NOTICE_REQUESTED' => 'Retrieval requested. It runs with the next automatic run, usually within a minute.',
 	'MAIL_NOTICE_PAUSED' => 'Retrieval is paused.',
 	'MAIL_NOTICE_RESUMED' => 'Retrieval resumes.',
 	'MAIL_NOTICE_CONFIRMED' => 'Credentials confirmed. Retrieval resumes.',

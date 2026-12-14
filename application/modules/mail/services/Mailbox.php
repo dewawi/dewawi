@@ -294,7 +294,7 @@ class Mail_Service_Mailbox
 				$folder = (int)$this->db->fetchOne('SELECT id FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$this->clientId, (int)$id, Mail_Service_Sync::FOLDER]);
 				if ($folder) {
 					$this->db->delete('mailskip', ['clientid = ?' => $this->clientId, 'mailfolderid = ?' => $folder]);
-					$this->db->update('mailfolder', ['uidvalidity' => null, 'servercount' => null, 'pendingcount' => null, 'skippedcount' => 0, 'ambiguouscount' => 0, 'lastsync' => null],
+					$this->db->update('mailfolder', ['uidvalidity' => null, 'uidnext' => null, 'servercount' => null, 'pendingcount' => null, 'skippedcount' => 0, 'ambiguouscount' => 0, 'lastsync' => null, 'fullsync' => null],
 						['clientid = ?' => $this->clientId, 'id = ?' => $folder]);
 				}
 			}

@@ -26,7 +26,7 @@ $readOnly = static function () use ($protocol): bool {
 	$state = $protocol();
 	foreach ($state['log'] as $entry) {
 		if ($entry['listener'] === 'thunderbird') continue;
-		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "INBOX"|UID SEARCH ALL|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|LOGOUT|NOOP)$/D', $entry['command'])) return false;
+		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "INBOX"|UID SEARCH ALL|UID SEARCH UID [0-9]+:\*|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|LOGOUT|NOOP)$/D', $entry['command'])) return false;
 	}
 	return $state['violations'] === [];
 };
@@ -49,7 +49,7 @@ $state = $row($shared);
 check($state['syncstatus'] === 'importing' && $state['nextattempt'] <= gmdate('Y-m-d H:i:s') && (int)$state['failures'] === 0 && $state['lastsuccess'] !== null, 'Initial import continues at the next worker run');
 check($sync($shared, ['messages' => 2])['imported'] === 2 && ($done = $sync($shared, ['messages' => 2]))['status'] === 'ok' && $done['imported'] === 1 && $done['pending'] === 0, 'Resumed until complete');
 $stored = $messages($shared);
-check(count($stored) === 5 && $row($shared)['nextattempt'] > gmdate('Y-m-d H:i:s', time() + 200), 'All messages stored; next check after the interval');
+check(count($stored) === 5 && abs(strtotime($row($shared)['nextattempt'] . ' UTC') - time() - Mail_Service_Sync::INTERVAL) < 5, 'All messages stored; next check after the one-minute interval');
 $byUid = array_column($stored, null, 'uid');
 check($byUid[2]['seenatimport'] === '1' && $byUid[3]['seenatimport'] === '0', 'Server \\Seen at import becomes the initial read state');
 check($byUid[3]['receivedutc'] === '2026-12-02 01:03:00' && $byUid[3]['source'] === 'imap' && $byUid[3]['folder'] === 'INBOX' && $byUid[3]['uidvalidity'] === '41', 'INTERNALDATE is the received time');
@@ -171,6 +171,132 @@ check((int)$db->fetchOne('SELECT skippedcount FROM mailfolder WHERE mailboxid = 
 imapControl(['op' => 'expunge', 'mailbox' => 'shared', 'uid' => $large]);
 $sync($shared);
 check((int)$db->fetchOne('SELECT skippedcount FROM mailfolder WHERE mailboxid = ?', [$shared]) === 1, 'Skip entries of removed server copies are cleared');
+
+// --- Incremental retrieval: only new server copies between complete comparisons ---
+$inc = $mailbox(['name' => 'Incremental', 'imapuser' => $accounts['incremental']['user'], 'credentialsource' => 'imap']);
+$own($inc, $accounts['incremental']['password']);
+$folderOf = static fn(int $id) => $db->fetchRow('SELECT * FROM mailfolder WHERE mailboxid = ?', [$id]);
+$commands = static fn() => array_values(array_map(static fn($entry) => $entry['command'], array_filter($protocol()['log'], static fn($entry) => $entry['listener'] === 'main')));
+$searches = static fn() => array_values(preg_grep('/^UID SEARCH /', $commands()));
+$fetches = static fn() => array_values(preg_grep('/^UID FETCH /', $commands()));
+$run = static function (int $id, array $limits = []) use ($sync): array { imapControl(['op' => 'reset']); return $sync($id, $limits); };
+// Local copies of the current server UIDs: stored messages and skipped server copies.
+$uids = static fn(int $id) => array_map('intval', $db->fetchCol('SELECT m.uid FROM mailmessage m JOIN mailfolder f ON f.mailboxid = m.mailboxid AND f.uidvalidity = m.uidvalidity WHERE m.mailboxid = ? AND m.serverremoved IS NULL'
+	. ' UNION SELECT s.uid FROM mailskip s JOIN mailfolder f ON f.id = s.mailfolderid AND f.uidvalidity = s.uidvalidity WHERE f.mailboxid = ? ORDER BY uid', [$id, $id]));
+$server = static fn(string $box) => $protocol()['uids'][$box];
+for ($i = 1; $i <= 3; $i++) $add('incremental', imapMessage("Inc $i"), 300 + $i);
+$result = $run($inc);
+$state = $folderOf($inc);
+check($result['imported'] === 3 && $searches() === ['UID SEARCH ALL'] && $state['uidnext'] === '4' && $state['servercount'] === '3' && $state['fullsync'] !== null, 'First run compares completely and records the state: ' . json_encode($state));
+$fullsync = $state['fullsync'];
+$result = $run($inc);
+check($result['status'] === 'ok' && $result['imported'] + $result['removed'] === 0 && $searches() === ['UID SEARCH UID 4:*'] && $fetches() === [] && $folderOf($inc)['fullsync'] === $fullsync,
+	'Nothing new: one search from the recorded UIDNEXT, nothing fetched: ' . json_encode($commands()));
+$add('incremental', imapMessage('Inc 4'), 304);
+$result = $run($inc);
+check($result['imported'] === 1 && $searches() === ['UID SEARCH UID 4:*'] && $fetches() === ['UID FETCH 4 (UID RFC822.SIZE FLAGS INTERNALDATE)', 'UID FETCH 4 (UID BODY.PEEK[])'] && $folderOf($inc)['uidnext'] === '5',
+	'One new message: only its UID is fetched: ' . json_encode($commands()));
+foreach ([5, 6, 7] as $n) $add('incremental', imapMessage("Inc $n"), 300 + $n);
+$result = $run($inc);
+check($result['imported'] === 3 && $searches() === ['UID SEARCH UID 5:*'] && $db->fetchCol('SELECT uid FROM mailmessage WHERE mailboxid = ? ORDER BY id DESC LIMIT 3', [$inc]) === ['5', '6', '7'] && $folderOf($inc)['servercount'] === '7',
+	'Several new messages at once, newest first');
+// A copy that left is noticed by the message count, also when a new one arrives at the same time.
+imapControl(['op' => 'expunge', 'mailbox' => 'incremental', 'uid' => 2]);
+$result = $run($inc);
+check($result['removed'] === 1 && $result['imported'] === 0 && $searches() === ['UID SEARCH UID 8:*', 'UID SEARCH ALL'] && !in_array(2, $uids($inc), true), 'Deleted on the server: complete comparison marks it');
+imapControl(['op' => 'expunge', 'mailbox' => 'incremental', 'uid' => 3]);
+$add('incremental', imapMessage('Inc 8'), 308);
+$result = $run($inc);
+check($result['removed'] === 1 && $result['imported'] === 1 && $searches() === ['UID SEARCH UID 8:*', 'UID SEARCH ALL'] && $uids($inc) === $server('incremental'), 'Deletion and arrival together: UIDNEXT alone would hide the deletion');
+// Moved out of the INBOX and back: the same message gets a new UID and stays one local message with its read state.
+$moved = $db->fetchRow('SELECT * FROM mailmessage WHERE mailboxid = ? AND uid = 5', [$inc]);
+$db->insert('mailmessageuser', ['clientid' => 1, 'mailmessageid' => $moved['id'], 'userid' => 1, 'seen' => 1, 'modified' => gmdate('Y-m-d H:i:s')]);
+$count = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$inc]);
+imapControl(['op' => 'expunge', 'mailbox' => 'incremental', 'uid' => 5]);
+$add('incremental', imapMessage('Inc 5'), 305);
+$result = $run($inc);
+$after = $db->fetchRow('SELECT * FROM mailmessage WHERE id = ?', [$moved['id']]);
+check($result['linked'] === 1 && $result['imported'] === 0 && $after['uid'] === '9' && $after['serverremoved'] === null && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$inc]) === $count
+	&& (int)$db->fetchOne('SELECT seen FROM mailmessageuser WHERE mailmessageid = ?', [$moved['id']]) === 1, 'Moved back: linked, not duplicated, read state kept: ' . json_encode($result));
+// Budget exhausted: the rest continues with a complete comparison, then incrementally again.
+for ($i = 10; $i <= 14; $i++) $add('incremental', imapMessage("Inc $i"), 300 + $i);
+$result = $run($inc, ['messages' => 2]);
+$state = $folderOf($inc);
+check($result['status'] === 'importing' && $result['imported'] === 2 && $result['pending'] === 3 && $searches() === ['UID SEARCH UID 10:*'] && $state['uidnext'] === null && $state['pendingcount'] === '3', 'Partial run leaves no incremental state');
+check(($result = $run($inc, ['messages' => 2]))['pending'] === 1 && $searches() === ['UID SEARCH ALL'] && ($result = $run($inc))['pending'] === 0 && $result['imported'] === 1 && $folderOf($inc)['uidnext'] === '15', 'Import completed by complete comparisons');
+check($run($inc)['imported'] === 0 && $searches() === ['UID SEARCH UID 15:*'] && $uids($inc) === $server('incremental'), 'Incremental again after the import');
+// A run that stopped before recording its state: the recorded UIDNEXT still covers every copy it may have missed.
+$keep = static fn(array $folder) => array_intersect_key($folder, array_flip(['uidvalidity', 'uidnext', 'servercount', 'pendingcount', 'lastsync', 'fullsync']));
+$saved = $keep($folderOf($inc));
+for ($i = 15; $i <= 17; $i++) $add('incremental', imapMessage("Inc $i"), 300 + $i);
+$run($inc, ['messages' => 1]);
+$db->update('mailfolder', $saved, ['mailboxid = ?' => $inc]);
+$result = $run($inc);
+check($result['imported'] === 2 && $searches() === ['UID SEARCH UID 15:*'] && $uids($inc) === $server('incremental') && (int)$db->fetchOne('SELECT COUNT(DISTINCT rawsha256) FROM mailmessage WHERE mailboxid = ? AND uid >= 15', [$inc]) === 3, 'Interrupted run resumed without duplicates');
+$saved = $keep($folderOf($inc));
+for ($i = 18; $i <= 22; $i++) $add('incremental', imapMessage("Inc $i"), 300 + $i);
+$run($inc, ['messages' => 3]);
+$db->update('mailfolder', $saved, ['mailboxid = ?' => $inc]);
+// Imported newest first: the two oldest new copies are missing locally while two old ones leave, so the count alone would match.
+imapControl(['op' => 'expunge', 'mailbox' => 'incremental', 'uid' => 1]);
+imapControl(['op' => 'expunge', 'mailbox' => 'incremental', 'uid' => 4]);
+$result = $run($inc);
+check($result['imported'] === 2 && $result['removed'] === 2 && $searches() === ['UID SEARCH UID 18:*', 'UID SEARCH ALL'] && $uids($inc) === $server('incremental'), 'Interrupted run with deletions: nothing missed: ' . json_encode($result));
+// Skipped and identical new copies behave as in a complete comparison.
+$broken = $add('incremental', "garbage without headers\r\n", 330);
+$copy = imapMessage('Inc copy');
+$add('incremental', $copy, 331);
+$add('incremental', $copy, 331);
+$skippedBefore = (int)$folderOf($inc)['skippedcount'];
+$result = $run($inc);
+check($result['skipped'] === 1 && $result['imported'] === 2 && $searches() === ['UID SEARCH UID 23:*'] && (int)$folderOf($inc)['skippedcount'] === $skippedBefore + 1
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND rawsha256 = ?', [$inc, hash('sha256', $copy)]) === 2, 'New skipped and identical copies: ' . json_encode($result));
+check($run($inc)['skipped'] === 0 && $fetches() === [], 'Skipped copy not fetched again');
+// Every doubt falls back to the complete comparison: UIDVALIDITY, missing or contradictory metadata, the periodic check, a request.
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'incremental', 'value' => 7]);
+$count = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$inc]);
+$result = $run($inc);
+check($searches() === ['UID SEARCH ALL'] && $result['imported'] === 2 && $result['ambiguous'] === 2 && $result['skipped'] === 1 && $result['linked'] === count($server('incremental')) - 3 && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$inc]) === $count + 2
+	&& $folderOf($inc)['uidvalidity'] === '7', 'UIDVALIDITY change: complete comparison, identical copies kept apart: ' . json_encode($result));
+check($run($inc)['imported'] === 0 && $searches() === ['UID SEARCH UID ' . (count($server('incremental')) + 1) . ':*'], 'Incremental after the UIDVALIDITY change');
+foreach (['no_uidnext' => true, 'uidnext_offset' => -3, 'exists_offset' => 1] as $flag => $value) {
+	imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => [$flag => $value]]);
+	$add('incremental', imapMessage('Inc ' . $flag), 340);
+	$result = $run($inc);
+	check($result['imported'] === 1 && in_array('UID SEARCH ALL', $searches(), true) && $uids($inc) === $server('incremental'), 'Missing or contradictory metadata (' . $flag . '): complete comparison: ' . json_encode([$result, $searches()]));
+	imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => []]);
+}
+check($run($inc)['imported'] === 0 && preg_match('/^UID SEARCH UID [0-9]+:\*$/D', implode('|', $searches())), 'Incremental again with plausible metadata');
+$db->update('mailfolder', ['fullsync' => gmdate('Y-m-d H:i:s', time() - Mail_Service_Sync::FULL_CHECK - 5)], ['mailboxid = ?' => $inc]);
+check($run($inc)['status'] === 'ok' && $searches() === ['UID SEARCH ALL'] && strtotime($folderOf($inc)['fullsync'] . ' UTC') >= time() - 5, 'Periodic complete comparison');
+$db->update('mailbox', ['syncrequested' => gmdate('Y-m-d H:i:s')], ['id = ?' => $inc]);
+check($run($inc)['status'] === 'ok' && $searches() === ['UID SEARCH ALL'] && $row($inc)['syncrequested'] === null, 'Requested retrieval compares completely');
+$db->update('mailbox', ['syncrequested' => gmdate('Y-m-d H:i:s', time() + 30)], ['id = ?' => $inc]);
+check($run($inc)['status'] === 'ok' && $row($inc)['syncrequested'] !== null && (new Mail_Service_Sync($db))->due()[0]['id'] === $inc, 'A request made during a run is kept for the next run');
+$db->update('mailbox', ['syncrequested' => null], ['id = ?' => $inc]);
+// Mailboxes and tenants keep separate states: a new copy for one account reaches only its mailbox.
+$tenantBox = $mailbox(['clientid' => 2, 'name' => 'Child IMAP', 'imapuser' => $accounts['tenant']['user'], 'credentialsource' => 'imap']);
+$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 2, $tenantBox, $accounts['tenant']['password']), ['id = ?' => $tenantBox]);
+$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row($tenantBox), 'imap', Mail_Service_Account::own($row($tenantBox)))], ['id = ?' => $tenantBox]);
+$add('tenant', imapMessage('Child 1'), 400);
+$childRun = static fn() => (new Mail_Service_Sync($db))->run(2, $tenantBox, microtime(true) + 60);
+check($childRun()['imported'] === 1 && $sync($tenantBox)['status'] === 'inactive', 'Child tenant mailbox only runs for its tenant');
+$before = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$inc]);
+$add('tenant', imapMessage('Child 2'), 401);
+$childResult = $childRun();
+check($childResult['imported'] === 1 && $run($inc)['imported'] === 0 && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$inc]) === $before
+	&& $db->fetchCol('SELECT DISTINCT clientid FROM mailmessage WHERE mailboxid = ?', [$tenantBox]) === ['2'] && $folderOf($tenantBox)['uidnext'] === '3' && $folderOf($tenantBox)['clientid'] === '2', 'States and messages stay per mailbox and tenant');
+// More than about 9,000 UIDs exceeded the former pattern of the SEARCH parser: the folder looked empty and stored
+// copies were marked as removed. Thousands of UIDs are read completely, and imports of such mailboxes resume.
+imapControl(['op' => 'generate', 'mailbox' => 'many', 'count' => 12000, 'prefix' => 'Many']);
+$many = $mailbox(['name' => 'Many', 'imapuser' => $accounts['many']['user'], 'credentialsource' => 'imap']);
+$own($many, $accounts['many']['password']);
+$first = $run($many, ['messages' => 50]);
+$second = $run($many, ['messages' => 50]);
+check($first['imported'] === 50 && $first['pending'] === 11950 && $second['imported'] === 50 && $second['removed'] === 0 && $second['pending'] === 11900
+	&& !$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND serverremoved IS NOT NULL', [$many]) && $uids($many) === range(11901, 12000), 'Mailbox with 12,000 messages: ' . json_encode([$first, $second]));
+$db->update('mailbox', ['syncenabled' => 0], ['id = ?' => $many]);
+check($readOnly(), 'Incremental retrieval stayed read-only');
 
 // --- Errors: permanent ones wait for a person, transient ones back off ---
 imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => ['auth_fail' => true]]);
@@ -312,4 +438,31 @@ $other->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-mail-worker']);
 check($cli('run')['json']['status'] === 'busy', 'Overlapping worker start ends without work');
 $other->fetchOne('SELECT RELEASE_LOCK(?)', ['dewawi-mail-worker']);
 check($cli('bogus')['code'] === 1 && str_contains($cli('bogus')['error'], 'No internal details'), 'Invalid arguments rejected');
+
+// --- Worker scheduling: requests first, regular retrievals before imports, imports in slices within one start ---
+$bulk = $mailbox(['name' => 'Bulk', 'imaphost' => '127.0.0.1', 'imapuser' => $accounts['bulk']['user'], 'credentialsource' => 'imap']);
+$own($bulk, $accounts['bulk']['password']);
+imapControl(['op' => 'generate', 'mailbox' => 'bulk', 'count' => 450, 'prefix' => 'Bulk']);
+$add('client', imapMessage('Worker new'), 500);
+$db->update('mailbox', ['nextattempt' => gmdate('Y-m-d H:i:s', time() - 120)], ['id = ?' => $bulk]);
+$db->update('mailbox', ['nextattempt' => gmdate('Y-m-d H:i:s', time() - 5)], ['id = ?' => $cliBox]);
+$due = (new Mail_Service_Sync($db))->due();
+check(array_column($due, 'id') === [$cliBox, $bulk] && array_column($due, 'importing') === [false, true], 'Regular retrieval before a longer waiting import: ' . json_encode($due));
+$db->update('mailbox', ['syncrequested' => gmdate('Y-m-d H:i:s')], ['id = ?' => $bulk]);
+check(array_column((new Mail_Service_Sync($db))->due(), 'id') === [$bulk, $cliBox] && array_column((new Mail_Service_Sync($db))->due(5, [$bulk]), 'id') === [$cliBox], 'Requested retrieval first; excluded mailboxes are left out');
+$db->update('mailbox', ['syncrequested' => null], ['id = ?' => $bulk]);
+imapControl(['op' => 'reset']);
+$run = $cli('run');
+$steps = array_map(static fn($result) => [$result['mailbox'], $result['status'], $result['imported']], $run['json']['mailboxes'] ?? []);
+check($run['code'] === 0 && $steps === [[$cliBox, 'ok', 1], [$bulk, 'importing', 200], [$bulk, 'importing', 200], [$bulk, 'ok', 50]], 'One worker start: regular retrieval first, then the import in slices: ' . json_encode($steps));
+check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$bulk]) === 450 && $folderOf($bulk)['uidnext'] === '451' && $cli('run')['json']['mailboxes'] === [] && $readOnly(), 'Import complete; nothing due afterwards');
+// A mailbox locked by an account change is skipped for the rest of the run instead of being retried in a loop.
+$other->fetchOne('SELECT GET_LOCK(?, 0)', [Mail_Service_Sync::lock(1, $cliBox)]);
+$db->update('mailbox', ['nextattempt' => null], ['id = ?' => $cliBox]);
+$run = $cli('run');
+check($run['code'] === 0 && array_map(static fn($result) => [$result['mailbox'], $result['status']], $run['json']['mailboxes']) === [[$cliBox, 'busy']], 'Locked mailbox skipped once: ' . $run['output']);
+$other->fetchOne('SELECT RELEASE_LOCK(?)', [Mail_Service_Sync::lock(1, $cliBox)]);
+check($cli('run')['json']['mailboxes'][0]['status'] === 'ok', 'Locked mailbox retrieved at the next start');
+// The browser checks that follow expect a worker that stopped, as before these runs.
+$db->update('mailworker', ['started' => gmdate('Y-m-d H:i:s', time() - 1200)], ['id = ?' => 1]);
 echo "PASS: $checks IMAP synchronization, identity, coexistence, credential reuse and worker checks\n";

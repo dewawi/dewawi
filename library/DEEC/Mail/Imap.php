@@ -20,7 +20,7 @@ final class DEEC_Mail_Imap
 	public static function allowed(string $command): bool
 	{
 		$item = '(?:UID|FLAGS|RFC822\.SIZE|INTERNALDATE|BODY\.PEEK\[\])';
-		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|EXAMINE "INBOX"|UID SEARCH ALL'
+		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|EXAMINE "INBOX"|UID SEARCH ALL|UID SEARCH UID [0-9]+:\*'
 			. '|UID FETCH [0-9]+(?:,[0-9]+)* \(' . $item . '(?: ' . $item . ')*\))$/D', $command);
 	}
 
@@ -99,14 +99,22 @@ final class DEEC_Mail_Imap
 		return $state;
 	}
 
-	/** @return list<int> all UIDs, ascending */
-	public function search(): array
+	/** @return list<int> all UIDs, or with $from the UIDs from $from on (the newest message may be lower), ascending */
+	public function search(?int $from = null): array
 	{
-		$uids = [];
-		$this->command('UID SEARCH ALL', [], static function (string $line) use (&$uids): void {
-			if (!preg_match('/^\* SEARCH((?: [0-9]+)*)$/iD', $line, $match)) return;
-			foreach (preg_split('/ /', trim($match[1]), -1, PREG_SPLIT_NO_EMPTY) as $uid) $uids[] = (int)$uid;
+		$uids = null;
+		$this->command($from === null ? 'UID SEARCH ALL' : 'UID SEARCH UID ' . max(1, $from) . ':*', [], static function (string $line) use (&$uids): void {
+			if (!preg_match('/^\* SEARCH(?: |$)/iD', $line)) return;
+			// Split without a repeated pattern: a large mailbox answers with one line of tens of thousands of UIDs.
+			$uids ??= [];
+			foreach (explode(' ', substr($line, 9)) as $uid) {
+				if ($uid === '') continue;
+				if (!ctype_digit($uid)) throw new DEEC_Mail_ImapException('protocol');
+				$uids[] = (int)$uid;
+			}
 		});
+		// No result line is no proof of an empty folder.
+		if ($uids === null) throw new DEEC_Mail_ImapException('protocol');
 		$uids = array_values(array_unique(array_filter($uids, static fn($uid) => $uid >= 1 && $uid <= 4294967295)));
 		sort($uids);
 		return $uids;

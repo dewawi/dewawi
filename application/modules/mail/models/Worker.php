@@ -3,9 +3,10 @@
 // Heartbeat of the installation-wide mail worker, so the interface can tell when automatic retrieval is not running.
 class Mail_Model_Worker
 {
-	// Three missed 5-minute runs.
+	// No start for 15 minutes: longer than a worker run (Mail_Service_Sync::RUNTIME) plus the gap of an older 5-minute
+	// schedule, so long runs and existing 5-minute entries are never reported as stopped.
 	public const STALE = 900;
-	public const COMMAND = '*/5 * * * * php %s/application/cli/mail-sync.php --mode=run';
+	public const COMMAND = '* * * * * php %s/application/cli/mail-sync.php --mode=run';
 
 	private Zend_Db_Adapter_Abstract $db;
 

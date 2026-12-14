@@ -18,9 +18,9 @@ foreach ([['\\Seen'], [], []] as $index => $flags) {
 $control(['op' => 'uidvalidity', 'mailbox' => 'client', 'value' => 7]);
 
 // --- Command allowlist ---
-foreach (['CAPABILITY', 'STARTTLS', 'NOOP', 'LOGOUT', 'LOGIN {5}', 'AUTHENTICATE PLAIN', 'AUTHENTICATE PLAIN AGFiAGM=', 'EXAMINE "INBOX"', 'UID SEARCH ALL', 'UID FETCH 1,2,3 (UID RFC822.SIZE FLAGS INTERNALDATE)', 'UID FETCH 7 (UID BODY.PEEK[])'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Read-only command rejected: ' . $command);
+foreach (['CAPABILITY', 'STARTTLS', 'NOOP', 'LOGOUT', 'LOGIN {5}', 'AUTHENTICATE PLAIN', 'AUTHENTICATE PLAIN AGFiAGM=', 'EXAMINE "INBOX"', 'UID SEARCH ALL', 'UID SEARCH UID 5:*', 'UID FETCH 1,2,3 (UID RFC822.SIZE FLAGS INTERNALDATE)', 'UID FETCH 7 (UID BODY.PEEK[])'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Read-only command rejected: ' . $command);
 foreach (['SELECT "INBOX"', 'SELECT INBOX', 'EXAMINE "Sent"', 'UID STORE 1 +FLAGS (\\Seen)', 'STORE 1 +FLAGS (\\Seen)', 'EXPUNGE', 'UID EXPUNGE 1', 'CLOSE', 'COPY 1 Trash', 'UID MOVE 1 Trash', 'APPEND INBOX {3}', 'CREATE x', 'DELETE x', 'RENAME a b', 'SUBSCRIBE x',
-	'UID FETCH 1 (BODY[])', 'UID FETCH 1 (RFC822)', 'UID FETCH 1 (RFC822.TEXT)', 'FETCH 1 (BODY.PEEK[])', 'UID FETCH 1:* (FLAGS)', 'UID FETCH 1 (BODY.PEEK[]) EXPUNGE', 'LOGIN user pass', "NOOP\r\nEXPUNGE", 'UID FETCH 1 (BODY[TEXT])', 'ENABLE QRESYNC'] as $command) check(!DEEC_Mail_Imap::allowed($command), 'Write or unsafe command allowed: ' . $command);
+	'UID FETCH 1 (BODY[])', 'UID FETCH 1 (RFC822)', 'UID FETCH 1 (RFC822.TEXT)', 'FETCH 1 (BODY.PEEK[])', 'UID FETCH 1:* (FLAGS)', 'UID FETCH 1 (BODY.PEEK[]) EXPUNGE', 'LOGIN user pass', "NOOP\r\nEXPUNGE", 'UID FETCH 1 (BODY[TEXT])', 'ENABLE QRESYNC', 'UID SEARCH UID *:1', 'UID SEARCH UID 1:* DELETED', "UID SEARCH UID 1:*\r\nEXPUNGE", 'SEARCH UID 1:*'] as $command) check(!DEEC_Mail_Imap::allowed($command), 'Write or unsafe command allowed: ' . $command);
 
 // --- Network policy ---
 foreach (['Mail.Test.' => 'mail.test', ' imap.example.com ' => 'imap.example.com', 'bücher.example' => 'xn--bcher-kva.example', '127.0.0.1' => '127.0.0.1', '::1' => '::1'] as $input => $expected) check(DEEC_Mail_NetworkPolicy::host($input) === $expected, 'Host normalization: ' . $input);
@@ -59,6 +59,22 @@ $body = $imap->body(2);
 check(strlen($body) === $meta[2]['size'] && str_contains($body, 'Subject: Synthetic IMAP two'), 'BODY.PEEK fetch is byte exact');
 $imap->logout();
 $state = $control(['op' => 'state']);
+$imap = $open('main'); $imap->login($account['user'], $account['password']); $imap->examine();
+check($imap->search(2) === [2, 3] && $imap->search(9) === [3], 'UID SEARCH from a UID (the newest message is always included)');
+$imap->logout();
+// A large mailbox answers with one line of 20,000 UIDs; a malformed or missing result is a protocol error, never an empty folder.
+$control(['op' => 'generate', 'mailbox' => 'huge', 'count' => 20000, 'prefix' => 'Huge']);
+$huge = $fixture['accounts']['huge'];
+$imap = $open('main'); $imap->login($huge['user'], $huge['password']); $imap->examine();
+check($imap->search() === range(1, 20000) && $imap->search(19990) === range(19990, 20000), 'UID SEARCH with 20,000 results');
+foreach (['bad_search', 'no_search'] as $flag) {
+	$control(['op' => 'configure', 'listener' => 'main', 'flags' => [$flag => true]]);
+	try { $imap->search(); $category = null; } catch (DEEC_Mail_ImapException $exception) { $category = $exception->category(); }
+	check($category === 'protocol', 'Unusable SEARCH result is a protocol error: ' . $flag);
+	$imap = $open('main'); $imap->login($huge['user'], $huge['password']); $imap->examine();
+}
+$control(['op' => 'configure', 'listener' => 'main', 'flags' => []]);
+$imap->logout();
 check($state['flags'] === $before && $state['violations'] === [], 'Server flags unchanged and no write command: ' . json_encode($state['violations']));
 check(array_column($state['log'], 'command') === ['CAPABILITY', 'AUTHENTICATE [redacted]', 'CAPABILITY', 'EXAMINE "INBOX"', 'UID SEARCH ALL', 'UID FETCH 1,2,3 (UID RFC822.SIZE FLAGS INTERNALDATE)', 'UID FETCH 2 (UID BODY.PEEK[])', 'LOGOUT'], 'Exact read-only command sequence: ' . json_encode(array_column($state['log'], 'command')));
 $encoded = json_encode($state);

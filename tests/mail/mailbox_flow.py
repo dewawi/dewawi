@@ -108,7 +108,7 @@ for session, label in [(member, 'member of other mailboxes'), (outsider, 'user w
 check(outsider.get('/mail/mailbox')[0] == 403, 'Management page needs membership, permission or administration')
 status, body, _ = admin.get(f'/mail/mailbox/view/id/{box}')
 check(status == 200 and 'Setup user' in body and 'Abruf pausieren' in body and 'Einstellungen bearbeiten' not in body and 'Posteingang öffnen' not in body, 'Administrator view of a personal mailbox')
-check('crontab' in body or '*/5 * * * * php' in body, 'System operator receives the worker command')
+check('crontab' in body or '* * * * * php' in body, 'System operator receives the worker command')
 check(admin.get(f'/mail/mailbox/edit/id/{box}')[0] == 403 and admin.post(f'/mail/mailbox/remove/id/{box}', {'confirm': '1'})[0] == 403, 'Administrator cannot change a personal mailbox')
 check(admin.post(f'/mail/mailbox/pause/id/{box}', {})[0] == 302, 'Administrator pauses')
 status, body, _ = setup.get(f'/mail/mailbox/view/id/{box}')

@@ -47,7 +47,7 @@ return [
 	'MAIL_OPEN_INBOX' => 'Posteingang öffnen',
 	'MAIL_NOTICE_CONNECTED' => 'Verbindung erfolgreich. Die Nachrichten werden in den nächsten Minuten abgerufen.',
 	'MAIL_NOTICE_SAVED' => 'Änderungen gespeichert.',
-	'MAIL_NOTICE_REQUESTED' => 'Abruf angefordert. Er erfolgt beim nächsten automatischen Lauf, spätestens in 5 Minuten.',
+	'MAIL_NOTICE_REQUESTED' => 'Abruf angefordert. Er erfolgt beim nächsten automatischen Lauf, in der Regel innerhalb einer Minute.',
 	'MAIL_NOTICE_PAUSED' => 'Der Abruf ist pausiert.',
 	'MAIL_NOTICE_RESUMED' => 'Der Abruf wird fortgesetzt.',
 	'MAIL_NOTICE_CONFIRMED' => 'Zugangsdaten bestätigt. Der Abruf wird fortgesetzt.',
