@@ -24,6 +24,15 @@ Entwicklungsstand.
 
 ### Verbesserungen
 
+- E-Mail-Abruf jede Minute (E1B.4): Neue Nachrichten erscheinen in der Regel innerhalb
+  einer Minute. Zwischen vollständigen Abgleichen fragt der Abruf nur noch neue
+  Nachrichten ab (`UID SEARCH UID n:*`); bei jedem Zweifel (geänderte UIDVALIDITY,
+  fehlende oder widersprüchliche Serverangaben, gelöschte oder verschobene Nachrichten,
+  unterbrochene Importe, „Jetzt abrufen“) und mindestens stündlich gleicht er wie bisher
+  alle Nachrichten ab. Ein Erstimport läuft in kurzen Abschnitten innerhalb eines
+  Worker-Laufs weiter, reguläre Abrufe anderer Postfächer und angeforderte Abrufe haben
+  Vorrang. Ein während eines Abrufs angeforderter Abruf geht nicht mehr verloren.
+  Messungen und Bedingungen: [E-Mail-Posteingang](docs/mail-inbox.md#retrieval-measurements-e1b4).
 - Updateverwaltung (U1): Die Seite beginnt mit dem Gesamtstatus, den ausstehenden
   Updates und der nächsten Aktion; abgeschlossene Updates und technische Details sind
   eingeklappt, mobil erscheint der Status vor dem Administrationsmenü. Verständliche
@@ -217,6 +226,11 @@ Entwicklungsstand.
   einem verständlichen Hinweis abgelehnt. Bisher wurden Passwörter bis 1024 Byte angenommen
   und an den Server gesendet, obwohl sie verschlüsselt ab 726 Byte nicht mehr in die Spalte
   passten. Keine Schemaänderung.
+- Posteingang: Postfächer mit mehr als etwa 9.000 Nachrichten wurden nicht abgerufen. Die
+  UID-Liste des Servers ließ sich ab dieser Größe nicht auswerten (Grenze des
+  regulären Ausdrucks) und galt als leer; vorhandene Nachrichten wären dadurch als „auf dem
+  Server gelöscht“ markiert worden. Die Liste wird jetzt ohne diese Grenze gelesen, eine
+  unlesbare oder fehlende Antwort bricht den Abruf als Protokollfehler ab.
 - Posteingang: Detailansicht und Anhangsdownload wurden vom CSRF-Schutz als verändernde
   GET-Aufrufe abgewiesen (HTTP 405); sie sind jetzt als lesende Routen freigegeben.
 - Kampagnen: Das automatische Speichern meldet Erfolg und Eingabefehler wieder direkt am
@@ -245,12 +259,17 @@ Entwicklungsstand.
   `config.smtpcredential` und `shop.smtpcredential` für die verschlüsselten SMTP-Passwörter
   (`smtppass` entfällt damit als Längenbegrenzung). Keine Datenänderung; die Umstellung
   vorhandener Passwörter erfolgt getrennt durch den Betreiber.
+- Migration `1.1.9-1.2.0/005-mail-sync-state.sql`: Spalten `mailfolder.uidnext` und
+  `mailfolder.fullsync` (Abrufstand für den inkrementellen Abruf). Keine Datenänderung; der
+  erste Lauf nach dem Update gleicht vollständig ab.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Den Abruf genau einmal je Installation einplanen:
-  `*/5 * * * * php /pfad/zu/dewawi/application/cli/mail-sync.php --mode=run`.
+- Den Abruf genau einmal je Installation jede Minute einplanen:
+  `* * * * * php /pfad/zu/dewawi/application/cli/mail-sync.php --mode=run`. Ein
+  vorhandener Fünf-Minuten-Eintrag (`*/5 * * * *`) funktioniert weiter, ruft dann aber nur
+  alle fünf Minuten ab; ihn ersetzen, nicht zusätzlich eintragen.
 - `configs/mail-credentials.key` entsteht beim ersten gespeicherten Postfachpasswort und
   gehört zusammen mit Datenbank und `files/mail/` in jede Sicherung; bei Dateiupdates
   `configs/` behalten. Optional `configs/mail.ini` nach `configs/mail.sample.ini` anlegen.
@@ -310,7 +329,10 @@ Entwicklungsstand.
 ### Bekannte Einschränkungen
 
 - Keine Anmeldung per OAuth2 (z. B. Microsoft Exchange Online), kein POP3/IDLE, nur INBOX,
-  kein Senden aus dem Posteingang. SMTP-Anmeldung nur mit Passwort (kein OAuth2).
+  kein Senden aus dem Posteingang. SMTP-Anmeldung nur mit Passwort (kein OAuth2). IMAP IDLE
+  ist als spätere Optimierung dokumentiert, aber nicht umgesetzt.
+- Treffen in einer Minute mehr als 200 Nachrichten in einem Postfach ein, zeigt es bis
+  zum Abschluss „Erstabruf läuft“ und gleicht danach vollständig ab.
 - Die ungenutzte Spalte `portal.smtppass` wird von der Umstellung nur gemeldet, nicht
   verändert; die Freigabe verlangt dafür eine Bestätigung (Vorgehen in
   [docs/mail-inbox.md](docs/mail-inbox.md#sessions-logs-and-the-portal-table)).

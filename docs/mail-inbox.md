@@ -1,11 +1,13 @@
-# Inbound email (E1A, E1B) and stored SMTP passwords (E1B.2, E1B.3)
+# Inbound email (E1A, E1B, E1B.4) and stored SMTP passwords (E1B.2, E1B.3)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
 read-only IMAP retrieval of the INBOX, mailbox setup, per-user read state,
 search and filters (see [IMAP mailboxes](#imap-mailboxes-e1b)). E1B.2 encrypts the
 stored SMTP passwords and checks every authenticated send (see
-[SMTP passwords](#smtp-passwords-e1b2)). Sending from the inbox,
+[SMTP passwords](#smtp-passwords-e1b2)). E1B.4 retrieves every minute and fetches
+only new server copies between complete comparisons (see [Worker](#worker) and
+[Architecture decisions](#architecture-decisions-e1b4)). Sending from the inbox,
 contact/process assignment, threads and AI features are separate later blocks.
 Thunderbird and the existing IMAP/SMTP servers stay unchanged.
 
@@ -27,7 +29,7 @@ Thunderbird and the existing IMAP/SMTP servers stay unchanged.
 | `library/DEEC/Mail/SmtpConversion.php`, `application/cli/smtp-credentials.php` | Operator inventory and conversion of SMTP passwords stored before 1.2.0. |
 | `application/modules/mail/services/{Mailbox,Account,Sync}.php` | Setup and rights, password source and reuse authorization, synchronization. |
 | `application/modules/mail/controllers/MailboxController.php` | Mailbox overview, setup, status, retrieval actions, members, audit trail. |
-| `application/cli/mail-sync.php` | The installation-wide worker (cron, every 5 minutes). |
+| `application/cli/mail-sync.php` | The installation-wide worker (cron, every minute). |
 
 Outgoing mail (`emailmessage`, `emailmessageattachment`, `emailattachment`,
 suppressions, calendar dispatch) is neither read nor changed by this module.
@@ -403,24 +405,50 @@ mappings; see `configs/mail.sample.ini`. The web interface cannot change it.
 
 ### Worker
 
-Schedule exactly one worker per installation:
+Schedule exactly one worker per installation, every minute (user of the web
+server):
 
 ```sh
-*/5 * * * * php /path/to/dewawi/application/cli/mail-sync.php --mode=run
+* * * * * php /path/to/dewawi/application/cli/mail-sync.php --mode=run
 ```
+
+No entry per user or mailbox and no permanently running service is needed. An
+existing 5-minute entry (`*/5 * * * *`) keeps working and then retrieves every
+5 minutes; replace it with the line above for one-minute retrieval. Do not keep
+both entries.
 
 `--mode=status` (default) prints the state without network access. The worker
 uses `configs/database.ini` (`APPLICATION_ENV`, default production), takes a
-named database lock (a second instance exits), honors update maintenance, writes
-a heartbeat and processes due mailboxes newest message first within budgets
-(200 messages, 200 MiB per mailbox and run, 120 s per mailbox). Temporary errors
-retry with backoff from 5 minutes to 6 hours; permanent errors (sign-in,
-certificate, TLS, OAuth2-only, policy, missing read-only access) stop retrieval
-until someone selects „Erneut versuchen“ or changes the settings. „Jetzt abrufen“
-queues a retrieval for the next run. Without a heartbeat for 15 minutes the
-interface shows that retrieval is not running: users get plain guidance,
-administrators a hint, and only the system operator the command above. The
-worker also fills the search text of messages stored before E1B.
+named database lock (a start while another one runs exits at once with
+`"status": "busy"`, so runs never overlap), honors update maintenance and writes a
+heartbeat. The retrieval interval and the run time are separate
+(`Mail_Service_Sync`):
+
+| Setting | Value | Meaning |
+| --- | --- | --- |
+| `INTERVAL` | 60 s | A healthy, complete mailbox is due again one minute after its last retrieval. |
+| `RUNTIME` | 270 s | One start works at most this long, then the next start continues; no mailbox starts in the last 30 s. |
+| `SLICE` / `IMPORT_SLICE` | 120 s / 45 s | Time per mailbox and turn; mailboxes still importing get the shorter slice. |
+| `MAX_MESSAGES`, `MAX_BYTES` | 200, 200 MiB | Budget per mailbox and turn; newest messages first. |
+| `RETRY` … `MAX_BACKOFF` | 5 min … 6 h | Temporary errors wait 5 minutes, doubled per failure, at most 6 hours. |
+| `FULL_CHECK` | 1 h | Complete comparison of all server UIDs at least this often. |
+
+Each start takes the next due mailbox until none is due or the run time is used
+up: first retrievals someone requested („Jetzt abrufen“, also after setup and
+account changes), then regular retrievals, then mailboxes still in their initial
+import, each longest waiting first. An import therefore continues in slices within
+the same start, and regular retrievals that become due in between are taken
+first: a large import never holds back small mailboxes for more than one slice. A
+mailbox locked by an account change is left for the next start. A requested
+retrieval made while that mailbox is being retrieved is kept for another turn.
+
+Permanent errors (sign-in, certificate, TLS, OAuth2-only, policy, missing
+read-only access) stop retrieval until someone selects „Erneut versuchen“ or
+changes the settings. Without a heartbeat for 15 minutes the interface shows that
+retrieval is not running: users get plain guidance, administrators a hint, and
+only the system operator the command above. A regular long run (at most 270 s) or
+an older 5-minute entry never triggers this warning. The worker also fills the
+search text of messages stored before E1B.
 
 ### Synchronization rules
 
@@ -439,6 +467,23 @@ worker also fills the search text of messages stored before E1B.
   (`BODY.PEEK[]`; more than 20 count as ambiguous). Otherwise a new message is
   stored and counted as ambiguous; the earlier copies are kept and marked
   `serverremoved` once the whole folder was examined.
+- Incremental retrieval: after a complete comparison the folder records
+  `uidnext` (every server copy below it is stored or skipped) and `fullsync`. A
+  regular run then only asks for UIDs from `uidnext` on (`UID SEARCH UID n:*`) and
+  fetches nothing when nothing is new. It is used only while UIDVALIDITY is
+  unchanged, the server reports UIDNEXT, no import is unfinished, the server's
+  UIDNEXT is not lower than the recorded one, the last complete comparison is at
+  most an hour old, no retrieval was requested, and the message count shows that
+  no server copy below `uidnext` left (`EXISTS` minus the new UIDs equals the
+  recorded count; UIDNEXT alone proves nothing about deletions or moves). Every
+  other case uses the complete comparison of all server UIDs, which also marks
+  removed copies and links moved ones. A run that stops before recording its state
+  or within its budget leaves `uidnext` empty or unchanged, so nothing new can be
+  missed; already stored copies are recognised by their location.
+- The UID list of `UID SEARCH` is split without a regular expression over the
+  whole line; before E1B.4 lists of more than about 9,000 UIDs exceeded the PCRE
+  limit and were read as empty. A missing or malformed `SEARCH` response is a
+  protocol error and changes nothing locally.
 - Messages removed or moved on the server are kept and marked `serverremoved`;
   the list hides them unless „Auf dem Server gelöschte Nachrichten einbeziehen“ is
   selected. Messages over 20 MiB or unreadable are skipped and counted.
@@ -549,8 +594,13 @@ tenant); the old messages stay in the existing mailbox.
   passwords or contents), PHP fixture on loopback and headless Chromium at
   1280/390 px: parser/encodings/limits, sanitizer vectors, CLI, import identity,
   storage integrity, IMAP client allowlist and TLS/policy cases, credentials,
-  sync identity/UIDVALIDITY/removal/budgets/backoff, coexistence with a second
-  client (flags unchanged), worker lock and heartbeat, setup/rights/audit,
+  sync identity/UIDVALIDITY/removal/budgets/backoff, incremental retrieval (no,
+  one and several new messages, deletion with and without a simultaneous arrival,
+  moved messages, interrupted runs with and without deletions, skipped and
+  identical copies, UIDVALIDITY change, missing or contradictory UIDNEXT/EXISTS,
+  the periodic and the requested complete comparison, mailboxes of two tenants),
+  coexistence with a second client (flags unchanged), worker lock, heartbeat and
+  scheduling (order, import slices, locked mailbox), setup/rights/audit,
   search/filters/read state with 20,000 messages, HTTP/CSRF/IDOR negatives,
   German/English views and responsive layout. `DEWAWI_MAIL_SCREENSHOTS=/dir`
   exports screenshots.
@@ -565,8 +615,76 @@ tenant); the old messages stay in the existing mailbox.
   remove, errors, rights, tenant, DE/EN, 1280/390/320 px); `python3 tests/security/mail-transport.py` sends
   through loopback SMTP servers (TLS, wrong-name/expired certificates, STARTTLS
   refusal, policy).
+- `python3 tests/mail/run.py --performance` – synthetic worker measurement on the
+  same disposable fixture (see [measurements](#retrieval-measurements-e1b4)); takes
+  several minutes and is not part of the regular run.
 - `python3 tests/install/migrations.py` – real catalog upgrade equals the fresh
   schema; preexisting unrecorded objects block before DDL.
+
+### Retrieval measurements (E1B.4)
+
+`tests/mail/run.py --performance`, before (state `f9581016` with only the
+`UID SEARCH` parsing fix, without which the large mailbox imports nothing) and
+after E1B.4. Conditions: PHP 8.3.6, MariaDB 10.11.14 (disposable, 32 MB buffer
+pool), 20 CPUs, synthetic Python IMAP server with TLS on loopback, messages of
+about 250 bytes, real worker starts (`mail-sync.php --mode=run`); median of three
+starts, measured from outside: wall time, peak memory (RSS) of the PHP process,
+database statements (`QUESTIONS`), IMAP commands and bytes sent by the server.
+These numbers describe the fixture only: real servers add network latency, larger
+messages and their own limits, so they are no proof of production capacity.
+
+| Regular start | DB statements | IMAP bytes from server | Time |
+| --- | --- | --- | --- |
+| 1 mailbox, nothing new | 22 → 17 | 765 → 477 | 0.04 → 0.05 s |
+| 10 mailboxes, nothing new | 148 → 98 | 7,674 → 4,770 | 0.07 → 0.12 s |
+| 50 mailboxes, nothing new | 708 → 458 | 38,406 → 23,850 | 0.45 → 0.52 s |
+| 50 mailboxes, one new message each | 1,058 → 908 | 58,718 → 43,750 | 0.87 → 0.84 s |
+| 20,000 messages, nothing new | 22 → 17 | 109,371 → 483 | 0.09 → 0.05 s |
+| 20,000 messages, ten new | 92 → 89 | 113,215 → 4,243 | 0.28 → 0.23 s |
+
+IMAP commands per start are unchanged (6 per mailbox without new messages; one
+`UID SEARCH` either way). Peak memory stays at about 34 MB; with the large mailbox
+it falls from 47 MB to 34 MB, because the whole UID list is only read at the
+complete comparison. Times under one second are dominated by the TLS sign-in and
+vary between starts.
+
+Initial imports: 50 mailboxes with 100 messages each take one start (46 s) before
+and after. 20,000 messages took 100 starts (306 s of work) before, that is about
+8 hours with a 5-minute schedule; now 2 starts (302 s), a few minutes with the
+one-minute schedule. Throughput per working second is unchanged.
+
+Fairness: a mailbox starting its import of 20,000 messages and ten regular
+mailboxes with one new message each, a second message each 65 seconds after the
+start. Before, the regular mailboxes followed the first import slice and the
+second wave waited for the next start (up to 5 minutes later). Now they run first,
+are retrieved again every minute between import slices (four times within the
+start) and the second wave was stored in the same start, while the import
+progressed by 11,800 messages instead of 200. Delay until a new message is
+stored: at most about one minute plus one slice of another mailbox (before: up to
+5 minutes plus the run).
+
+## Architecture decisions (E1B.4)
+
+Decided for the further development of the email module; this block implements
+none of the account or permission structures below.
+
+- A user may own several personal mailboxes. Shared mailboxes are set up once
+  centrally and assigned to several users.
+- IMAP retrieval and SMTP sending stay independent: not every IMAP mailbox needs
+  an SMTP account, and an SMTP sending account needs no IMAP mailbox.
+- In the long run several mailboxes shall use authorized, reusable sending
+  accounts. Reading, sending, editing and administration shall be grantable
+  independently of each other.
+- Staff need no direct access to the credentials of shared mailboxes. Credentials
+  are stored once where possible and protected with the existing encryption
+  (`DEEC_Mail_Credentials`, installation key).
+- The existing automatic ERP, shop and system email (`DEEC_Email`, tenant, user and
+  shop SMTP settings) stays available independently of the inbox.
+- The central management of sending accounts is specified at the latest in E3
+  (writing, replying, forwarding).
+- Later optimization: IMAP IDLE (push notification of new messages) could shorten
+  the delay below one minute. It needs a permanently running process per mailbox
+  and is deliberately not implemented; the one-minute worker covers the need.
 
 ## Next block (E1C)
 
