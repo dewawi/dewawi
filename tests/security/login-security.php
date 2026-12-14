@@ -77,10 +77,20 @@ $other = str_repeat('Lange Passphrase ', 5) . 'mit Ende B';
 check(strlen($long) > 72 && substr($long, 0, 72) === substr($other, 0, 72), 'Long password premise');
 check(password_verify($other, password_hash($long, PASSWORD_BCRYPT)), 'bcrypt truncation premise');
 $longHash = DEEC_Password::hash($long);
-check(password_get_info($longHash)['algo'] === PASSWORD_DEFAULT, 'Long password not stored as a standard hash');
+// The format is marked, so that the digest check is the only one for such a hash.
+check(str_starts_with($longHash, '$dewawi-sha384$') && password_get_info(substr($longHash, 15))['algo'] === PASSWORD_BCRYPT && strlen($longHash) <= 255, 'Long password format not marked');
 check(DEEC_Password::verify($long, $longHash) === ['valid' => true, 'rehash' => false], 'Long password rejected');
 check(!DEEC_Password::verify($other, $longHash)['valid'], 'Long password truncated: a different ending was accepted');
 check(!DEEC_Password::verify(substr($long, 0, 72), $longHash)['valid'], 'Long password truncated: its first 72 bytes were accepted');
+$digest = new ReflectionMethod(DEEC_Password::class, 'digest');
+$longDigest = $digest->invoke(null, $long);
+check(!DEEC_Password::verify($longDigest, $longHash)['valid'] && !DEEC_Password::verify($longDigest . "\0" . str_repeat('x', 10), $longHash)['valid'], 'Digest itself accepted as the long password');
+foreach (['$dewawi-sha384$', '$dewawi-sha384$' . md5($long), '$dewawi-sha384$' . md5($longDigest), '$dewawi-sha384$$dewawi-sha384$' . substr($longHash, 15), '$DEWAWI-SHA384$' . substr($longHash, 15)] as $broken) {
+    check(DEEC_Password::verify($long, $broken) === ['valid' => false, 'rehash' => false], 'Damaged marked hash accepted: ' . substr($broken, 0, 30));
+}
+$cheapMarked = '$dewawi-sha384$' . password_hash($longDigest, PASSWORD_BCRYPT, ['cost' => 4]);
+check(DEEC_Password::verify($long, $cheapMarked) === ['valid' => true, 'rehash' => true], 'Marked long hash with outdated cost not rehashed');
+foreach ([str_repeat('Kurz ', 4), str_repeat('wrong ', 15)] as $wrong) check(!DEEC_Password::verify($wrong, $longHash)['valid'], 'Marked long hash accepts another password');
 $umlauts = str_repeat('Größe ', 11) . 'Tür';
 check(strlen($umlauts) > 72 && mb_strlen($umlauts) < 72, 'Multibyte passphrase premise');
 check(DEEC_Password::verify($umlauts, DEEC_Password::hash($umlauts))['valid'] && !DEEC_Password::verify(substr($umlauts, 0, -1) . 'X', DEEC_Password::hash($umlauts))['valid'], 'Multibyte passphrase not hashed completely');
@@ -93,13 +103,23 @@ $legacyLong = password_hash($long, PASSWORD_BCRYPT, ['cost' => 4]);
 check(DEEC_Password::verify($long, $legacyLong) === ['valid' => true, 'rehash' => false], 'Existing long bcrypt password rejected or rehashed');
 check(DEEC_Password::verify($other, $legacyLong) === ['valid' => true, 'rehash' => false], 'Existing long bcrypt password: ambiguous variant rehashed');
 check(!DEEC_Password::verify(str_repeat('x', 80), $legacyLong)['valid'], 'Existing long bcrypt password accepts other passwords');
-$digest = new ReflectionMethod(DEEC_Password::class, 'digest');
-$cheapLong = password_hash($digest->invoke(null, $long), PASSWORD_BCRYPT, ['cost' => 4]);
-check(DEEC_Password::verify($long, $cheapLong) === ['valid' => true, 'rehash' => true] && !DEEC_Password::verify($other, $cheapLong)['valid'], 'Complete long hash with outdated cost not rehashed');
+// Unmarked digest hashes of earlier development versions stay valid and are marked at the next login.
+$unmarked = password_hash($longDigest, PASSWORD_BCRYPT);
+check(DEEC_Password::verify($long, $unmarked) === ['valid' => true, 'rehash' => true] && !DEEC_Password::verify($other, $unmarked)['valid'], 'Unmarked long hash not marked at login');
+check(str_starts_with(DEEC_Password::hash($long), '$dewawi-sha384$') && !DEEC_Password::verify($longDigest, DEEC_Password::hash($long))['valid'], 'Rehash of an unmarked long hash stays ambiguous');
 check(DEEC_Password::verify($long, md5($long)) === ['valid' => true, 'rehash' => true] && DEEC_Password::verify($long, DEEC_Password::hash($long))['valid'], 'Long legacy MD5 password not modernised');
+// Long Unicode passphrases count completely, in every byte, also beyond 72 bytes and close to the limit.
+$unicode = str_repeat('Größe 🌧 Tür ', 55) . 'Ende';
+check(strlen($unicode) > 900 && strlen($unicode) <= DEEC_Password::MAX_BYTES && DEEC_Password::policyError($unicode) === null, 'Long Unicode passphrase premise');
+$unicodeHash = DEEC_Password::hash($unicode);
+check(DEEC_Password::verify($unicode, $unicodeHash)['valid'] && !DEEC_Password::verify(substr($unicode, 0, -4) . '🌦', $unicodeHash)['valid']
+    && !DEEC_Password::verify(substr($unicode, 0, 512), $unicodeHash)['valid'], 'Long Unicode passphrase not hashed completely');
+// User passwords never depend on the mail credential key (configs/mail-credentials.key) or any other installation file.
+check(!preg_match('/Credentials|BASE_PATH|file_get_contents|configs/', file_get_contents($root . '/library/DEEC/Password.php')), 'Password hashing depends on an installation key');
 $longWrong = median(fn() => DEEC_Password::verify(str_repeat('wrong ', 15), $longHash));
+$longUnmarked = median(fn() => DEEC_Password::verify(str_repeat('wrong ', 15), $unmarked));
 $longUnknown = median(fn() => DEEC_Password::verify(str_repeat('wrong ', 15), null));
-check($longUnknown > $longWrong * 0.5, sprintf('Timing differs for long passwords: known %.1f ms, unknown %.1f ms', $longWrong / 1e6, $longUnknown / 1e6));
+check($longUnknown > $longWrong * 0.6 && $longUnknown > $longUnmarked * 0.6 && $longWrong > $longUnknown * 0.6, sprintf('Timing differs for long passwords: marked %.1f ms, unmarked %.1f ms, unknown %.1f ms', $longWrong / 1e6, $longUnmarked / 1e6, $longUnknown / 1e6));
 
 // Plaintext passwords stay out of exception traces in logs, also where arguments are recorded.
 foreach ((new ReflectionClass(DEEC_Password::class))->getMethods() as $method) {

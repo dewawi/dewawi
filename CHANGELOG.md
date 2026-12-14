@@ -224,8 +224,11 @@ Entwicklungsstand.
   Zusammensetzungsregeln und kein Ablaufdatum; Leerzeichen, Umlaute und alle Zeichen bleiben
   exakt erhalten (die Benutzerverwaltung entfernte bisher Leerzeichen am Rand). Passwörter
   über 72 Byte werden vollständig geprüft: bcrypt allein wertet nur die ersten 72 Byte aus,
-  daher wird eine solche Eingabe vor bcrypt zu einem Schlüsselwert verdichtet (Format und
-  Algorithmus bleiben der PHP-Standard bcrypt). Die Prüfung des
+  daher wird eine solche Eingabe vor bcrypt zu einem Schlüsselwert verdichtet. Dieses Format
+  ist gekennzeichnet (`$dewawi-sha384$` vor dem bcrypt-Hash) und wird nur so geprüft; der
+  verdichtete Wert selbst gilt nicht als Passwort. Ungekennzeichnete Hashes dieses Formats aus
+  Entwicklungsständen bleiben gültig und werden bei der nächsten Anmeldung gekennzeichnet.
+  Benutzerpasswörter hängen von keinem Installationsschlüssel ab. Die Prüfung des
   aktuellen Passworts im Profil und die Passwortbestätigung von Updates im Hosting-Modus sind
   wie die Anmeldung begrenzt, und gleichzeitige Änderungen
   überschreiben einander nicht. Bestehende Passwörter bleiben gültig.

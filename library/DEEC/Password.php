@@ -10,6 +10,8 @@ class DEEC_Password
 	public const DEFAULTS = ['admin'];
 	// bcrypt evaluates only the first 72 bytes of its input.
 	private const BCRYPT_BYTES = 72;
+	// Marks the format of hash(): bcrypt of the keyed digest of a password longer than 72 bytes; only that check applies.
+	private const DIGEST_FORMAT = '$dewawi-sha384$';
 	private const COMMON = ['password', 'passwort', 'kennwort', '12345678', '123456789', '1234567890', '87654321', '11111111',
 		'qwertz12', 'qwertz123', 'qwerty12', 'qwerty123', 'abcd1234', 'admin123', 'admin1234', 'administrator', 'dewawi', 'dewawi123', 'letmein1',
 		'administrator1', 'administrator12', 'administrator123', 'passwort1234567', 'password1234567', 'iloveyouiloveyou', 'dewawi123456789'];
@@ -20,9 +22,11 @@ class DEEC_Password
 	/**
 	 * Checks a login password against a stored hash with the same hashing work in every case, so that unknown
 	 * accounts, legacy hashes and wrong passwords take the same time. Legacy hashes are unsalted MD5 from early
-	 * releases; they only count as such in their exact format and are compared in constant time. bcrypt hashes of
-	 * passwords longer than 72 bytes stored before hash() reduced them only know the first 72 bytes: such a password
-	 * stays valid but is never rehashed automatically, as that would bind the account to the variant just entered.
+	 * releases; they only count as such in their exact format and are compared in constant time. A marked digest hash
+	 * (see hash()) is only checked as such. bcrypt hashes of passwords longer than 72 bytes stored before hash() reduced
+	 * them only know the first 72 bytes: such a password stays valid but is never rehashed automatically, as that would
+	 * bind the account to the variant just entered. Unmarked digest hashes of earlier development versions are marked
+	 * at their next login.
 	 */
 	public static function verify(#[\SensitiveParameter] string $password, ?string $hash): array
 	{
@@ -32,12 +36,23 @@ class DEEC_Password
 			if (!$valid) self::dummy($password);
 			return ['valid' => $valid, 'rehash' => $valid];
 		}
+		if ($hash !== null && str_starts_with($hash, self::DIGEST_FORMAT)) {
+			$inner = substr($hash, strlen(self::DIGEST_FORMAT));
+			if (password_get_info($inner)['algo'] !== PASSWORD_BCRYPT) {
+				self::dummy($password);
+				return ['valid' => false, 'rehash' => false];
+			}
+			$valid = password_verify(self::digest($password), $inner);
+			// A wrong long password costs as much as for any other account (see dummy()).
+			if (!$valid && strlen($password) > self::BCRYPT_BYTES) password_verify($password, $inner);
+			return ['valid' => $valid, 'rehash' => $valid && password_needs_rehash($inner, PASSWORD_DEFAULT)];
+		}
 		if ($hash === null || $hash === '' || password_get_info($hash)['algo'] === null) {
 			self::dummy($password);
 			return ['valid' => false, 'rehash' => false];
 		}
 		if (self::reduced($password, password_get_info($hash)['algo'])) {
-			if (password_verify(self::digest($password), $hash)) return ['valid' => true, 'rehash' => password_needs_rehash($hash, PASSWORD_DEFAULT)];
+			if (password_verify(self::digest($password), $hash)) return ['valid' => true, 'rehash' => true];
 			return ['valid' => password_verify($password, $hash), 'rehash' => false];
 		}
 		$valid = password_verify($password, $hash);
@@ -46,15 +61,20 @@ class DEEC_Password
 
 	private static function dummy(#[\SensitiveParameter] string $password): void
 	{
-		$hash = self::hash(str_replace("\0", '', $password));
+		$reduced = self::reduced($password, PASSWORD_DEFAULT);
+		$hash = password_hash($reduced ? self::digest($password) : str_replace("\0", '', $password), PASSWORD_DEFAULT);
 		// A long password costs two checks against a bcrypt hash (see verify()).
-		if (self::reduced($password, password_get_info($hash)['algo'])) password_verify($password, $hash);
+		if ($reduced) password_verify($password, $hash);
 	}
 
-	/** Hashes a new password completely: bcrypt input longer than 72 bytes is first reduced to a keyed digest. */
+	/**
+	 * Hashes a new password completely: bcrypt input longer than 72 bytes is first reduced to a keyed digest, and that
+	 * format is marked so that verify() never confuses it with a plain bcrypt hash.
+	 */
 	public static function hash(#[\SensitiveParameter] string $password): string
 	{
-		return password_hash(self::reduced($password, PASSWORD_DEFAULT) ? self::digest($password) : $password, PASSWORD_DEFAULT);
+		if (!self::reduced($password, PASSWORD_DEFAULT)) return password_hash($password, PASSWORD_DEFAULT);
+		return self::DIGEST_FORMAT . password_hash(self::digest($password), PASSWORD_DEFAULT);
 	}
 
 	private static function reduced(#[\SensitiveParameter] string $password, ?string $algorithm): bool

@@ -486,7 +486,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         long = 'Über den Wolken muss die Freiheit wohl grenzenlos sein – Reinhard Mey 1974'
         secrets.add(long)
         status, result = change(browser, new, long)
-        check(len(long.encode()) > 72 and result == {'saved': True} and stored(2).startswith('$2y$'), f'Long passphrase not accepted: {result}')
+        check(len(long.encode()) > 72 and result == {'saved': True} and stored(2).startswith('$dewawi-sha384$$2y$'), f'Long passphrase not accepted or its format not marked: {result}')
         failed('auth-clerk', long.encode()[:72].decode(errors='ignore') + 'Andere Fortsetzung', note='with only the first 72 bytes of the passphrase')
         failed('auth-clerk', long[:-4] + '1975', note='with another ending of the passphrase')
         browser = login('auth-clerk', long)
@@ -590,8 +590,35 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         # Logging out stays possible; other accounts and logins with their own passwords are not affected.
         reset_users()
         browser, status, location, _, _ = attempt('auth-default', 'admin')
-        check(status == 302 and browser.request('GET', '/users/user/password')[0] == 200, 'Default password login failed')
+        status, _, page, _ = browser.request('GET', '/users/user/password')
+        check(status == 200, 'Default password login failed')
+        first = operator_code(page)
         check(browser.request('POST', '/users/user/logout', {})[0] == 302 and not authenticated(browser), 'Logout impossible while the password change is required')
+        # A code belongs to the session that showed it: the next session of the account gets another one.
+        browser, status, location, _, _ = attempt('auth-default', 'admin')
+        status, _, page, _ = browser.request('GET', '/users/user/password')
+        code = operator_code(page)
+        check(code != first, 'Operator code survived the logout')
+        confirmation.write_text(first)
+        status, result = change(browser, 'admin', 'Uebernahme mit altem Code 1')
+        check(result == {'saved': False, 'message': 'MESSAGES_PASSWORD_OPERATOR_REQUIRED'} and verifies('admin', stored(8)), f'Code of an ended session accepted: {result}')
+        # A used confirmation the web server cannot delete never confirms a later change.
+        confirmation.write_text(code)
+        mode = (site / 'configs').stat().st_mode & 0o777
+        (site / 'configs').chmod(0o555)
+        try:
+            status, result = change(browser, 'admin', 'Erster Wechsel mit Bestaetigung')
+        finally:
+            (site / 'configs').chmod(mode)
+        check(result == {'saved': True} and confirmation.exists(), f'Premise: confirmation kept when it cannot be deleted: {result}')
+        reset_users()
+        for source in ['127.0.0.1', '127.0.9.2']:
+            later, status, _, _, _ = attempt('auth-default', 'admin', source=source)
+            later.request('GET', '/users/user/password')
+            status, result = change(later, 'admin', 'Zweiter Wechsel ohne Betreiber')
+            check(result == {'saved': False, 'message': 'MESSAGES_PASSWORD_OPERATOR_REQUIRED'} and verifies('admin', stored(8)), f'Used operator confirmation confirmed again: {result}')
+        confirmation.unlink()
+        reset_users()
         login('auth-clerk')
 
     def session_file(browser):
