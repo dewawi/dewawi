@@ -3896,6 +3896,8 @@ CREATE TABLE `mailfolder` (
   `ambiguouscount` int(10) unsigned NOT NULL DEFAULT 0,
   `lastsync` datetime DEFAULT NULL,
   `fullsync` datetime DEFAULT NULL,
+  `flagmodseq` bigint(20) unsigned DEFAULT NULL,
+  `flagsync` datetime DEFAULT NULL,
   `created` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
@@ -3932,9 +3934,13 @@ CREATE TABLE `mailmessageuser` (
   `mailmessageid` int(11) NOT NULL,
   `userid` int(11) NOT NULL,
   `seen` tinyint(1) NOT NULL,
+  `serverstate` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `serverrevision` int(10) unsigned NOT NULL DEFAULT 0,
+  `serverattempts` tinyint(3) unsigned NOT NULL DEFAULT 0,
   `modified` datetime NOT NULL,
   PRIMARY KEY (`clientid`, `mailmessageid`, `userid`),
   KEY `client_user` (`clientid`, `userid`),
+  KEY `client_serverstate` (`clientid`, `serverstate`),
   CONSTRAINT `mailmessageuser_message` FOREIGN KEY (`clientid`, `mailmessageid`) REFERENCES `mailmessage` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

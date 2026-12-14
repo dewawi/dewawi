@@ -29,7 +29,12 @@ tool `application/cli/smtp-credentials.php` (see `docs/mail-inbox.md`, SMTP pass
 never by a migration. 005 adds `mailfolder.uidnext` and `mailfolder.fullsync`: the
 retrieval state that lets the mail worker fetch only new server copies between complete
 comparisons. Both start empty, so the first run after the update compares completely; it
-changes no data. Fresh
+changes no data. 006 adds `mailmessageuser.serverstate`, `serverrevision` and
+`serverattempts` (read state changes of personal IMAP mailboxes still to be written to the
+server, or refused by it) and `mailfolder.flagmodseq` and `flagsync` (the last comparison
+of the server's read flags). Existing read states get no pending change, so nothing stored
+before the update is written to a server; personal mailboxes adopt the server's read state
+at their first run. It changes no data. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).
