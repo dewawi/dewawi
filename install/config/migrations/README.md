@@ -51,7 +51,13 @@ of its mailbox instead of reading the whole table; it changes no data. 010 adds 
 option data to `itemopt`: `deliverymode`, `configgroup`, `recommended`, `technicalref`,
 `includes`, `excludes` and `requires`, maintained with the option import (see
 `docs/product-selection.md`, equipment rules). All start empty, so existing options keep
-their behaviour; it changes no data. Fresh
+their behaviour; it changes no data. 011 adds the shared processing of requests in shared
+mailboxes: `mailmessage.workstate`, `workuserid`, `workby`, `workchanged` and `workrevision`
+with the index `mailbox_work`, `mailboxuser.canwork` (edit permission; existing members keep
+reading only) and `mailfolder.arrivaluid`/`arrivalsince` (the arrival boundary of new
+requests). Existing messages get no state. The boundary is set only for folders whose
+retrieval is complete, so only messages arriving after the update become open requests (see
+`docs/mail-inbox.md`). Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).
