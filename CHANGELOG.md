@@ -45,6 +45,24 @@ Entwicklungsstand.
   Integritätsproblem); die Terminalausgabe nennt Kategorie und nächsten Schritt bei
   unveränderten Exit-Codes. Freigabe-, Wartungs- und Migrationsschutz bleiben
   unverändert. Siehe [M2G](tools/updates/DATABASE.md).
+- Updateverwaltung (U2): Vorbereiten, Prüfen, SQL-Anzeige, Freigabe und das Anzeigen
+  des Terminalbefehls aktivieren keine Wartung mehr; Anwendung, Shops, Cronjobs und
+  Mailabruf laufen bis zum tatsächlichen Start normal weiter. Erst der gestartete Lauf
+  pausiert die Installation: Er wartet laufende Anfragen und Worker begrenzt ab (Browser
+  bis 8 Sekunden, Terminal bis 5 Minuten), prüft Plan, Freigabe und Berechtigung erneut
+  und beendet die Wartung nach nachgewiesenem Erfolg automatisch. Ist das System dabei
+  beschäftigt, wird nichts ausgeführt, die Pause sofort aufgehoben und die Freigabe
+  bleibt gültig („Jetzt im Browser starten“ oder derselbe Befehl). Eine Vorbereitung
+  gilt 30 Minuten, die Startfrist von 10 Minuten beginnt erst mit der Freigabe; nie
+  gestartete Aufträge laufen ab, werden verworfen oder entfallen nach einem anderen
+  Lauf, ohne den Betrieb zu blockieren.
+  Ein Mandantenwechsel in derselben Sitzung behält den Auftrag. Fehlgeschlagene,
+  unterbrochene oder unklare Läufe bleiben wie bisher in Wartung geschützt.
+  Upgrade: Web- und Terminalcode gemeinsam aktualisieren und danach Vorbereitung,
+  Freigabe und Start direkt anschließen, denn bis zum Start läuft der neue Code auf
+  dem bisherigen Schema (für 1.2.0 betrifft das z. B. den SMTP-Versand). Ältere
+  Ausführungen lehnen neue Aufträge vor jeder SQL-Anweisung ab; vorhandene Aufträge
+  und Wartungen bleiben unverändert. Siehe [M2G](tools/updates/DATABASE.md#lifecycle-and-maintenance-timing).
 - E-Mail-Versand: Die Update-Seite zeigt unter „E-Mail-Versand (SMTP)“, welche Konten
   bereit sind, ohne Anmeldung senden, nicht verwendet werden oder Aufmerksamkeit brauchen,
   mit den passenden Betreiberbefehlen.

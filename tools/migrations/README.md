@@ -12,7 +12,8 @@ the published `1.1.8` tag byte for byte. All five catalog migrations are unchang
 complete [inventory and reconciliation procedure](../../docs/sql-migration-reconciliation.md).
 
 The default [M2G database mode](../updates/DATABASE.md) separates read-only checks,
-explicit maintenance/preparation, approval and actual M1 execution. Bounded eligible
+explicit preparation, approval and actual M1 execution; maintenance begins only with
+the started execution. Bounded eligible
 SQL can execute through the approved HTTP path; other steps use the existing
 supervised technical entry. Existing [shared hosting mode](../updates/HOSTING.md)
 and separate worker installations retain their safeguards. No ordinary application

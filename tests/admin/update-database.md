@@ -1,5 +1,25 @@
 # M2G verification and operating boundaries
 
+## Execution-start maintenance (U2): 2026-12-14
+
+Preparation, approval and the terminal command no longer pause the installation;
+the started execution marks maintenance, drains participating requests on the
+exclusive gate, rechecks and accepts. `update-database-start.py` covers the new
+request format (`maintenance` false), 30-minute draft and 10-minute approval
+window, unextended status reads, tenant switch, foreign session/user, revoked
+operator, the previous adapter rejecting a new request before SQL, expired
+approval, discard, foreign and stale start markers, busy retry, abort during the
+drain and after acceptance before the first SQL, an unstarted request made
+obsolete by another execution, and a legacy request prepared by the old adapter
+that keeps its maintenance across the code update. The existing M2G, UI and shop
+cases now assert that preparation and approval leave ordinary writes available.
+
+The full mail catalog (007, 1.2.0/001–005) in the disposable fixture stayed
+available through overview, preparation and approval; maintenance lasted 2.1 s
+of a 2.2 s CLI run. Ordinary requests arriving during it waited at the gate
+(at most 2.1 s, limit 3 s) instead of failing. A scratch copy of a pre-007
+database showed 1.8 s maintenance for the same plan.
+
 ## Retained completed requests after later migrations: 2026-12-06
 
 `executionProgress()` previously reconstructed starting history by removing the

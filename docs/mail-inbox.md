@@ -536,9 +536,12 @@ retrieval runs.
 
 #### First upgrade to 1.2.0 with stored SMTP passwords
 
-Without interruption of sending outside maintenance: the old code sends until
-maintenance starts, and normal operation is only released once the passwords are
-converted (or their limitations are explicitly accepted).
+Preparation and approval pause nothing; maintenance begins when the approved
+command starts, and normal operation is only released once the passwords are
+converted (or their limitations are explicitly accepted). The 1.2.0 code already
+reads the new SMTP columns, so sending can fail between the code update (step 3)
+and the start of the migrations (step 5): carry out steps 3–5 directly one after
+another.
 
 1. **Read-only preparation.** On the update page check the pending updates. On an
    isolated restored copy of the current backup (mail worker disabled) run
@@ -550,12 +553,14 @@ converted (or their limitations are explicitly accepted).
    in `TECHNICAL_MODERNIZATION.md`, section 5.20 (`session/` is not backed up; old
    sessions may still hold SMTP passwords until step 6); verify that the backup can
    be restored.
-3. **Activate maintenance** on the update page (*Updates vorbereiten*);
-   requests and workers are blocked from now on.
-4. **Update the code** (all files of the release).
-5. **Run the migrations** `1.1.9-1.2.0/001`–`004` as shown on the update page
-   (approval in the browser; 003 and 004 run with the shown terminal command). The
-   output says „Maintenance stays active“ while passwords still need conversion.
+3. **Update the code** (all files of the release).
+4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`004` on the update
+   page (*Updates vorbereiten*, then the approval in the browser); neither step
+   pauses the installation.
+5. **Run the migrations** with the shown terminal command (003 and 004 need the
+   terminal). Maintenance begins when the command starts: running requests and
+   workers are awaited, then requests and workers are blocked. The output says
+   „Maintenance stays active“ while passwords still need conversion.
 6. **Convert** with the commands shown under *E-Mail-Versand (SMTP)*, which contain
    the maintenance id: `--mode=inventory`, compare with step 1, then
    `--mode=convert --execute=<inventory_sha256> --approve-file=<file>`. This
