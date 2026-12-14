@@ -24,7 +24,8 @@
                 {"file": "005-mail-sync-state.sql", "depends": ["1.1.9-1.2.0/004-smtp-credential-encryption.sql"]},
                 {"file": "006-mail-read-state.sql", "depends": ["1.1.9-1.2.0/005-mail-sync-state.sql"]},
                 {"file": "007-mail-folders.sql", "depends": ["1.1.9-1.2.0/006-mail-read-state.sql"]},
-                {"file": "008-ebay-credentials.sql", "depends": ["1.1.9-1.2.0/007-mail-folders.sql"]}
+                {"file": "008-ebay-credentials.sql", "depends": ["1.1.9-1.2.0/007-mail-folders.sql"]},
+                {"file": "009-mail-content-index.sql", "depends": ["1.1.9-1.2.0/008-ebay-credentials.sql"]}
             ]
         }
     ]

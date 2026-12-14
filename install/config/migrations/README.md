@@ -45,7 +45,9 @@ certificate ID, bound to tenant, account and, for the SFTP password, server, por
 and `ftphostkey` (the server key an administrator confirmed for that server and port). It
 changes no data; existing plaintext values are converted inside the update maintenance or by
 `application/cli/ebay-credentials.php` (see `docs/ebay-credentials.md`), never by a
-migration. Fresh
+migration. 009 adds the index `mailmessage.mailbox_content` (tenant, mailbox, SHA-256 of the
+original), with which the mail worker compares each new server copy with the stored messages
+of its mailbox instead of reading the whole table; it changes no data. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).
