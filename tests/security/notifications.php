@@ -71,7 +71,7 @@ if ($documentModule !== null) {
         $view = new NotificationTestView();
         // Finish renders its controls with the shared Button helper, as the real view does.
         $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
-        $view->catalog = array_replace(require $root . '/languages/' . $locale . '/default/document.php',require $root . '/languages/' . $locale . '/' . $documentModule . '/common.php');
+        $view->catalog = array_replace(require $root . '/languages/' . $locale . '/default/document.php', require $root . '/languages/' . $locale . '/' . $documentModule . '/common.php');
         $view->form = $view;
         $view->module = $documentModule;
         $view->documentValidation = ['status' => 'success'];
