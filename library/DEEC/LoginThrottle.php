@@ -30,6 +30,7 @@ class DEEC_LoginThrottle
 	 * Counts an attempt for the account (a user id or the entered login) from the address. Returns the seconds to
 	 * wait instead when a limit applies; such an attempt is not counted. 'notice' marks the first refusal after a
 	 * counted failure, so a restriction is logged once and not for every further request.
+	 * @throws RuntimeException when the storage cannot be used; no password may be checked then.
 	 */
 	public function attempt(string $account, string $address, ?int $now = null): array
 	{
@@ -89,10 +90,11 @@ class DEEC_LoginThrottle
 
 	private function update(string $account, string $address, int $now, callable $change): array
 	{
-		if (!is_dir($this->directory) && !mkdir($this->directory, 0700, true) && !is_dir($this->directory)) {
+		// The caller logs the reason of a failure; PHP warnings would only repeat it.
+		if (!is_dir($this->directory) && !@mkdir($this->directory, 0700, true) && !is_dir($this->directory)) {
 			throw new RuntimeException('Could not create login rate directory');
 		}
-		$handle = fopen($this->directory . '/state.json', 'c+');
+		$handle = @fopen($this->directory . '/state.json', 'c+');
 		if (!$handle) throw new RuntimeException('Could not open login rate storage');
 
 		try {
@@ -119,9 +121,12 @@ class DEEC_LoginThrottle
 			];
 			$result = $change($entries, $keys, $now);
 
-			// Counters give way before trusted addresses, the oldest first.
+			// The entries with the fewest failures give way first, the oldest of them first. Many attempts with new
+			// names or addresses therefore displace each other, not the counters that already restrict an account or
+			// address; trusted addresses rank just below the first restriction, so logins cannot displace those either.
 			if (count($entries) > $this->maxEntries) {
-				uasort($entries, static fn($left, $right) => [isset($left['count']) ? 0 : 1, $left['last']] <=> [isset($right['count']) ? 0 : 1, $right['last']]);
+				$weight = static fn(array $entry): int => isset($entry['count']) ? 2 * (int)$entry['count'] : 2 * self::LIMITS['pair'] - 1;
+				uasort($entries, static fn($left, $right) => [$weight($left), $left['last']] <=> [$weight($right), $right['last']]);
 				$entries = array_slice($entries, count($entries) - $this->maxEntries, null, true);
 			}
 

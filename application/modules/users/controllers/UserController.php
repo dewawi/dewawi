@@ -172,7 +172,14 @@ class Users_UserController extends Zend_Controller_Action
 				// Checking the current password is limited like a login, also for a session used by someone else.
 				$address = (string)$request->getServer('REMOTE_ADDR');
 				$throttle = new DEEC_LoginThrottle();
-				if($throttle->attempt('user:' . $id, $address)['wait'] > 0) {
+				try {
+					$wait = $throttle->attempt('user:' . $id, $address)['wait'];
+				} catch(RuntimeException $exception) {
+					$this->logThrottleUnavailable($exception);
+					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_SAVE_FAILED']);
+					return;
+				}
+				if($wait > 0) {
 					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_PASSWORD_LIMITED']);
 					return;
 				}
@@ -180,7 +187,7 @@ class Users_UserController extends Zend_Controller_Action
 					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_PASSWORD_ACTUAL_INVALID']);
 					return;
 				}
-				$throttle->success('user:' . $id, $address);
+				$this->throttleSuccess($throttle, 'user:' . $id, $address);
 				if ($this->_helper->Access->isLocked($user['locked'], $user['lockedtime'], $this->_user['id'])) {
 					echo Zend_Json::encode(['saved' => false, 'message' => 'locked']);
 					return;
@@ -268,7 +275,14 @@ class Users_UserController extends Zend_Controller_Action
 		$account = $user ? 'user:' . $user['id'] : 'login:' . $login;
 		$throttle = new DEEC_LoginThrottle();
 
-		$attempt = $throttle->attempt($account, $address);
+		try {
+			$attempt = $throttle->attempt($account, $address);
+		} catch(RuntimeException $exception) {
+			// Without the failure counters no password is checked; the cause is in the server log.
+			$this->logThrottleUnavailable($exception);
+			$this->getResponse()->setHttpResponseCode(503);
+			return ['type' => 'danger', 'message' => 'USERS_LOGIN_UNAVAILABLE'];
+		}
 		if($attempt['wait'] > 0) {
 			if($attempt['notice']) $this->logLogin('limited', $user, $address);
 			$this->getResponse()->setHttpResponseCode(429)->setHeader('Retry-After', (string)$attempt['wait'], true);
@@ -290,7 +304,7 @@ class Users_UserController extends Zend_Controller_Action
 			$this->logLogin('failed', $user, $address);
 			return 'USERS_LOGIN_FAILED';
 		}
-		$throttle->success($account, $address);
+		$this->throttleSuccess($throttle, $account, $address);
 
 		Zend_Auth::getInstance()->getStorage()->write((object)['id' => (int)$user['id'], 'clientid' => (int)$user['clientid']]);
 		DEEC_Session::login($remember, $user['password']);
@@ -325,6 +339,18 @@ class Users_UserController extends Zend_Controller_Action
 		if(isset($parts[3]) && !preg_match('/^[1-9][0-9]{0,9}$/D', $parts[3])) return null;
 		if($parts[0] === 'users' && $parts[1] === 'user' && in_array($parts[2], ['login', 'logout', 'session'], true)) return null;
 		return $parts;
+	}
+
+	// A login that succeeded is not refused because its attempt could not be taken back; it then simply stays counted.
+	private function throttleSuccess(DEEC_LoginThrottle $throttle, string $account, string $address): void
+	{
+		try { $throttle->success($account, $address); }
+		catch(RuntimeException $exception) { $this->logThrottleUnavailable($exception); }
+	}
+
+	private function logThrottleUnavailable(RuntimeException $exception): void
+	{
+		error_log('DEWAWI security: login attempts cannot be counted, logins are refused (' . $exception->getMessage() . '); cache/login-rate must be writable for the web server');
 	}
 
 	private function logLogin(string $event, ?array $user, string $address): void

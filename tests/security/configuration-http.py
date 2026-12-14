@@ -204,6 +204,8 @@ with tempfile.TemporaryDirectory(prefix="dewawi-configuration-http-") as temp:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(contents)
     (site / "media/linked.png").symlink_to(site / "media/header/logo.png")
+    (site / "cache/login-rate").mkdir(parents=True)
+    (site / "cache/login-rate/state.json").write_bytes(marker)
     (site / "index.php").write_text(front)
     for relative in [
         "index.php", "helper.php", "SqlSplitter.php", "introduction.php", "requirements.php", "config/config.php",
@@ -432,6 +434,10 @@ php_admin_value session.save_path "{temp}"
             assert fetch(prefix + "/media/")[0] in (403, 404), "Directory listing enabled"
             for path in ['files/contacts/unmapped.pdf', 'files/uploads/unmapped.pdf', 'cache/item/42.pdf', 'cache/thumbs/files/unmapped.png', 'media/linked.png']:
                 assert fetch(prefix + '/' + path)[0] == 404, f'Unmapped file exposed: {path}'
+            # The login limiter state (with its key) is only reachable through the front controller, which serves no such path.
+            for method in ["GET", "HEAD", "POST"]:
+                status, body = fetch(prefix + "/cache/login-rate/state.json", method)
+                assert status == (405 if method == "POST" else 404) and marker not in body, f"Login limiter state exposed: {method} (HTTP {status})"
             for manager in ["FileManager", "MediaManager"]:
                 endpoint = prefix + "/library/" + manager + "/"
                 folder = "uploads/7/0/7" if manager == "FileManager" else "7/0/7"

@@ -21,6 +21,7 @@
 	'USERS_SESSION_EXPIRED' => 'Your session has expired. Please log in again.',
 	'USERS_SESSION_PASSWORD_CHANGED' => 'The password of your account was changed. Please log in with the new password.',
 	'USERS_LOGIN_PAGE_EXPIRED' => 'The login page was open for too long. Please log in again.',
+	'USERS_LOGIN_UNAVAILABLE' => 'Login is temporarily unavailable. Please inform the operator.',
 	'USERS_PASSWORD_ADVICE' => 'Choose a strong password to prevent unauthorized access to your account.',
 	'USERS_PASSWORD_MINIMUM' => 'Use at least 15 characters, for example a sentence of several words',
 	'USERS_PASSWORD_DEFAULT' => 'You logged in with a well-known default password. Please choose your own password now to continue using DEWAWI.',

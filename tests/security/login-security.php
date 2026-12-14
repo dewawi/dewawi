@@ -154,6 +154,23 @@ check(count($entries) === 100, 'Stored entries not bounded: ' . count($entries))
 check(!str_contains($state, 'spray') && !str_contains($state, '2001:db8') && !str_contains($state, 'user:7') && !str_contains($state, '203.0.113'), 'Login names or addresses stored in plain text');
 check(count(array_filter($entries, fn($entry) => !isset($entry['count']))) === 1, 'Trusted address evicted before counters');
 check(substr(sprintf('%o', fileperms($directory . '-bounded')), -3) === '700', 'Throttle directory is not private');
+// Many attempts with new names from new networks displace each other, not a restriction that already applies.
+$throttle = new DEEC_LoginThrottle($directory . '-flood', 100);
+for ($i = 0; $i < 20; $i++) $throttle->attempt('user:1', '2001:db8:0:' . dechex($i) . '::1', $now);
+check($throttle->attempt('user:1', '2001:db8:ffff::1', $now + 1)['wait'] > 0, 'Flood premise: account not restricted');
+for ($i = 0; $i < 1000; $i++) $throttle->attempt('login:flood' . $i, '2001:db8:1:' . dechex($i) . '::1', $now + 2);
+check($throttle->attempt('user:1', '2001:db8:fffe::1', $now + 3)['wait'] > 0, 'Attempts with new names and networks lifted an account restriction');
+check(count(json_decode(file_get_contents($directory . '-flood/state.json'), true)['entries']) === 100, 'Flooded state not bounded');
+// Logins of one account from many networks do not displace a restriction either.
+for ($i = 0; $i < 300; $i++) $throttle->success('user:2', '2001:db8:2:' . dechex($i) . '::1', $now + 4);
+check($throttle->attempt('user:1', '2001:db8:fffd::1', $now + 5)['wait'] > 0, 'Successful logins from many networks lifted an account restriction');
+// Without a writable storage no attempt passes: the caller refuses the login instead of checking the password.
+$readonly = $directory . '-readonly';
+mkdir($readonly, 0500);
+try { (new DEEC_LoginThrottle($readonly . '/login-rate'))->attempt('user:1', '198.51.100.7', $now); $failed = false; }
+catch (RuntimeException $exception) { $failed = true; }
+check($failed || posix_geteuid() === 0, 'Unusable login rate storage did not fail closed');
+chmod($readonly, 0700);
 
 // Parallel requests: exactly the free attempts pass, however many arrive at once.
 $parallel = new DEEC_LoginThrottle($directory . '-parallel');

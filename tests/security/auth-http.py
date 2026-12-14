@@ -436,6 +436,18 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         limited('auth-admin', PASSWORD, source='127.0.0.3', note='for an account new to a restricted address')
         login('auth-clerk', source='127.0.0.3')
         login('auth-admin', source='127.0.0.4')
+        # Without a usable storage no password is checked; the page says so and the log names the cause.
+        throttle_state.parent.chmod(0o500)
+        throttle_state.chmod(0o400)
+        try:
+            browser, status, _, page, _ = attempt('auth-clerk', PASSWORD, source='127.0.0.5')
+            check(status == 503 and ('Anmeldung ist vorübergehend nicht möglich' in page or 'Login is temporarily unavailable' in page) and not authenticated(browser),
+                  f'Unusable login rate storage did not refuse the login clearly: {status}')
+            check('cache/login-rate must be writable' in php_log.read_text(errors='replace'), 'Unusable login rate storage not logged')
+        finally:
+            throttle_state.parent.chmod(0o700)
+            throttle_state.chmod(0o600)
+        login('auth-clerk', source='127.0.0.5')
         # The state stays in a private directory and holds no login names or addresses.
         state = throttle_state.read_text()
         check(throttle_state.parent.stat().st_mode & 0o777 == 0o700, 'Login rate directory is not private')

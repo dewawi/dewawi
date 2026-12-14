@@ -147,7 +147,11 @@ Entwicklungsstand.
   erfolgreich angemeldet hat, wird dort nicht durch Fehlversuche anderer ausgesperrt.
   Maßgeblich ist die Verbindungsadresse; `X-Forwarded-For` und ähnliche Kopfzeilen werden
   nicht ausgewertet. Der Zustand liegt ohne Klartext-Namen oder -Adressen in
-  `cache/login-rate/` und ist auf 10 000 Einträge begrenzt.
+  `cache/login-rate/` und ist auf 10 000 Einträge begrenzt; ist er voll, weichen zuerst die
+  Einträge mit den wenigsten Fehlversuchen, sodass Versuche mit immer neuen Namen oder
+  Adressen eine greifende Begrenzung nicht aufheben. Kann der Zustand nicht gespeichert
+  werden, prüft DEWAWI kein Passwort: Die Anmeldeseite meldet „Die Anmeldung ist
+  vorübergehend nicht möglich“ (HTTP 503), das Fehlerprotokoll nennt die Ursache.
 - Anmeldung: Unbekannte, deaktivierte und gelöschte Konten erhalten dieselbe Antwort mit
   derselben Passwortprüfung wie ein falsches Passwort. Bisher antworteten unbekannte Konten
   schneller, behielten als einzige den Anmeldenamen im Formular und zeigten das eingegebene
@@ -280,9 +284,10 @@ Entwicklungsstand.
   „Seite nicht gefunden“; die kleingeschriebene Adresse verwenden. Website-, Shop- und
   CMS-Adressen sowie Slugs sind nicht betroffen.
 - `cache/` muss wie bisher für den Webserver beschreibbar sein; `cache/login-rate/` entsteht
-  automatisch. Hinter einem Reverse Proxy oder Load Balancer sieht DEWAWI nur dessen
-  Adresse, sodass alle Anmeldungen als eine Adresse zählen. Die Client-Adresse muss dann der
-  Webserver für festgelegte vertrauenswürdige Proxys setzen (z. B. Apache `mod_remoteip`).
+  automatisch; ohne Schreibrecht sind Anmeldungen nicht möglich. Hinter einem Reverse Proxy
+  oder Load Balancer sieht DEWAWI nur dessen Adresse, sodass alle Anmeldungen als eine
+  Adresse zählen. Die Client-Adresse muss dann der Webserver für festgelegte
+  vertrauenswürdige Proxys setzen (z. B. Apache `mod_remoteip`).
 - Vorhandene Passwörter bleiben unverändert gültig, auch kürzere als 15 Zeichen; es wird
   nichts zurückgesetzt. Wer sich noch mit „admin“ als Passwort anmeldet, legt dabei ein
   eigenes Passwort fest. `data.sql`
