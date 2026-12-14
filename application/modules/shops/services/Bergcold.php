@@ -3,6 +3,8 @@
 class Shops_Service_Bergcold
 {
 	public const RECOMMENDATION_POLICY = 'bergcold_adequate_top3_v1';
+	// Fluid correction reasons a customer can act on (shown only when no machine can be recommended).
+	private const FLUID_LIMITS = ['fluid_correction_freezing_limit_violated' => 'fluid_freezing', 'fluid_correction_concentration_outside_profile' => 'fluid_concentration'];
 	public function compare(array $settings, array $inputs, $choice = ''): array
 	{
 		return $this->run($settings, $inputs, $choice);
@@ -11,7 +13,7 @@ class Shops_Service_Bergcold
 	private function run(array $settings, array $inputs, $choice, ?callable $persist = null): array
 	{
 		return (new Items_Service_TechnicalDataset())->withPublishedBergcold($settings, $inputs, function($publication, $input, $evaluate) use ($choice, $persist) {
-			$core = new Items_Service_BergcoldSelection(); $candidates = []; $proofs = []; $stages = []; $currencies = [];
+			$core = new Items_Service_BergcoldSelection(); $candidates = []; $proofs = []; $stages = []; $currencies = []; $limits = [];
 			foreach($publication->assignments() as $assignment) {
 				try {
 					$item = $publication->machine($assignment); $entry = $publication->entry($assignment);
@@ -21,6 +23,8 @@ class Shops_Service_Bergcold
 					if($shown) { $code = (string)$item['currency']; $price = Shops_Service_InquirySelection::publicPrice($item, $code !== '' && ($currencies[$code] ??= (bool)Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT id FROM currency WHERE clientid = ? AND code = ? AND deleted = 0 LIMIT 1'.$publication->lock(), [$publication->owner(), $code]))); }
 					$commercial = ['status' => 'review_required', 'base_price' => $price['list_price'] ?? null, 'currency' => $price['currency'] ?? null] + ($shown ? ['public_price' => $price] : []);
 					$proof = $core->describe($evaluation, $input, $item, $commercial);
+					// Customer-relevant limits of the medium explain an empty result; profiles and sources stay internal.
+					if($proof === null) foreach(array_intersect_key(self::FLUID_LIMITS, array_flip($evaluation['fluid_correction']['reasons'] ?? [])) as $limit) $limits[$limit] = $limit;
 					if($proof === null || Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) continue;
 					if($snapshot = $publication->attributeEvidence($assignment)) {
 						foreach($proof['compressors'] as $compressor) if($compressor['curve']['refrigerant'] !== $snapshot->compressor->refrigerant) throw new DomainException('BERGCOLD_ATTRIBUTE_REFRIGERANT');
@@ -30,6 +34,8 @@ class Shops_Service_Bergcold
 					if(strlen($core::encode($proof)) > $core::MAX_EVIDENCE_BYTES) throw new RuntimeException('BERGCOLD evidence exceeds limit');
 					$candidate = array_intersect_key($proof, array_flip(['stage_key', 'cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count']));
 					$candidate['machine'] = ['sku' => (string)$item['sku'], 'title' => trim((string)$item['shoptitle']) ?: (string)$item['title']];
+					// Water-glycol: the corrected estimate with its medium and water reference; factors and sources stay internal.
+					if(isset($proof['fluid_correction'])) $candidate['fluid'] = $proof['fluid_correction']['medium'] + ['reference_cooling_capacity_kW' => $proof['fluid_correction']['reference']['cooling_capacity_kW'], 'level' => $proof['fluid_correction']['level']];
 					$candidate['warnings'] = ['preliminary'];
 					foreach($proof['compressors'] as $compressor) {
 						if($compressor['operating_region']['status'] !== 'inside' || $compressor['package']['status'] !== 'approved' || count($compressor['reasons']) > 1) $candidate['warnings'][] = 'missing_evidence';
@@ -66,7 +72,7 @@ class Shops_Service_Bergcold
 				if(is_string($choice) && hash_equals($candidate['choice'], $choice)) $selected = $candidate;
 			}
 			unset($candidate);
-			$result = ['candidates' => $core->rank($candidates), 'selected' => $selected, 'invalid' => $choice !== '' && $choice !== null && $selected === null, 'inputs' => $input, 'eligible' => false];
+			$result = ['candidates' => $core->rank($candidates), 'selected' => $selected, 'invalid' => $choice !== '' && $choice !== null && $selected === null, 'inputs' => $input, 'eligible' => false] + ($limits ? ['limits' => array_values($limits)] : []);
 			if(strlen(Items_Service_BergcoldSelection::encode($result)) > 131072) throw new DomainException('Public response exceeds limit');
 			$publication->assertCurrent();
 			if($persist) {
@@ -86,7 +92,7 @@ class Shops_Service_Bergcold
 	private static function choice(Shops_Service_BergcoldPublication $publication, array $input, array $candidate): string
 	{
 		$identity = array_intersect_key($publication->identity(), array_flip(['publication_key', 'ownerid', 'siteid']));
-		$values = array_intersect_key($candidate, array_flip(['cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count', 'circuit_count', 'base_price', 'offer_price', 'discount_percent', 'currency']));
+		$values = array_intersect_key($candidate, array_flip(['cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count', 'circuit_count', 'base_price', 'offer_price', 'discount_percent', 'currency', 'fluid']));
 		ksort($values);
 		return Items_Service_BergcoldSelection::digest(['policy' => self::RECOMMENDATION_POLICY, 'publication' => $identity, 'inputs' => $input, 'machine' => $candidate['machine']['sku'], 'stage_key' => $candidate['stage_key'], 'values' => $values]);
 	}
@@ -99,8 +105,9 @@ class Shops_Service_Bergcold
 			return ['id' => (int)$existing['id'], 'inserted' => false];
 		}
 		$config = Shops_Model_FormConfig::decode($form['fields']);
-		$settings = Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($config), $config['_settings']['selection']);
-		$inputs = ['water_outlet_degC' => $values[$settings['water_field']] ?? null, 'ambient_degC' => $values[$settings['ambient_field']] ?? null, 'required_cooling_kW' => $values[$settings['capacity_field']] ?? null];
+		$steps = Shops_Model_FormConfig::normalize($config); $settings = Shops_Model_FormConfig::bergcoldSettings($steps, $config['_settings']['selection']);
+		$inputs = Shops_Service_InquirySelection::coolingInputs(array_column(array_merge(...array_values($steps)), null, 'name'), $settings, $values);
+		if($inputs === null) throw new DomainException('Public selection changed', 409);
 		return $this->run($settings, $inputs, $values[$settings['item_field']] ?? '', function($selected, $proof, $publication) use ($form, $data, $token, $inputs, $equipment) {
 			$scope = $publication->evidence((object)($proof['machine'] + ['stage_key' => $proof['stage_key']])); $db = Zend_Db_Table::getDefaultAdapter();
 			$current = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ? AND shopid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [(int)$form['id'], $scope['siteid'], $scope['ownerid']]);

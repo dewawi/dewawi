@@ -20,6 +20,18 @@ $value = fn(string $name): string => $this->escape(is_string($this->sizingInput[
 				</select>
 				<span class="dw-field__description"><?php echo $t('CONTACT_SIZING_MEDIUM_HINT'); ?></span>
 			</div>
+			<?php // Water-glycol details only for that medium; without them the sizing is stored for a manual check. ?>
+			<div class="dw-field dw-field--col-4" data-sizing-glycol<?php if (($this->sizingInput['medium'] ?? 'water') !== 'glycol') echo ' hidden'; ?>>
+				<label class="dw-label" for="sizing-glycol_type"><?php echo $t('CONTACT_SIZING_GLYCOL_TYPE'); ?></label>
+				<select id="sizing-glycol_type" name="glycol_type" class="dw-input">
+					<option value=""><?php echo $t('CONTACT_SIZING_GLYCOL_CHOOSE'); ?></option>
+					<?php foreach (Contacts_Service_InquirySizing::GLYCOL_TYPES as $option => $optionLabel) : ?><option value="<?php echo $option; ?>"<?php if (($this->sizingInput['glycol_type'] ?? '') === $option) echo ' selected'; ?>><?php echo $t($optionLabel); ?></option><?php endforeach; ?>
+				</select>
+			</div>
+			<div class="dw-field dw-field--col-4" data-sizing-glycol<?php if (($this->sizingInput['medium'] ?? 'water') !== 'glycol') echo ' hidden'; ?>>
+				<label class="dw-label" for="sizing-glycol_concentration"><?php echo $t('CONTACT_SIZING_GLYCOL_CONCENTRATION'); ?></label>
+				<input type="number" step="any" min="0" max="100" id="sizing-glycol_concentration" name="glycol_concentration" class="dw-input" value="<?php echo $value('glycol_concentration'); ?>">
+			</div>
 			<?php foreach (['water_outlet' => ['CONTACT_SIZING_WATER_OUTLET', '°C', ''], 'ambient' => ['CONTACT_SIZING_AMBIENT', '°C', ''], 'required_cooling' => ['CONTACT_SIZING_REQUIRED_COOLING', 'kW', ' min="0"']] as $name => [$label, $unit, $min]) : ?>
 			<div class="dw-field dw-field--col-4">
 				<label class="dw-label" for="sizing-<?php echo $name; ?>"><?php echo $t($label); ?> (<?php echo $unit; ?>)</label>

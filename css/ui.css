@@ -542,6 +542,10 @@ select.is-valid {
 	gap: 6px;
 }
 
+.dw-field[hidden] {
+	display: none;
+}
+
 .dw-label {
 	font-size: var(--dw-font-size-sm);
 	font-weight: 600;

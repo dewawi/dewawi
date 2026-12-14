@@ -12,11 +12,22 @@ class Items_Service_BergcoldSelection
 			$value = str_replace(',', '.', trim((string)$value));
 		}
 		unset($value);
-		$input = (new Items_Service_TechnicalSchema())->fields((object)$values, ['water_outlet_degC' => 'number', 'ambient_degC' => 'number', 'required_cooling_kW' => 'positive']);
+		// Water has no medium fields, so its inputs and evidence stay unchanged; a water-glycol mixture names all three.
+		$optional = ['fluid_mixture' => Items_Service_FluidCorrection::MIXTURES, 'fluid_concentration_basis' => Items_Service_FluidCorrection::BASES, 'fluid_concentration_percent' => 'positive'];
+		$input = (new Items_Service_TechnicalSchema())->fields((object)$values, ['water_outlet_degC' => 'number', 'ambient_degC' => 'number', 'required_cooling_kW' => 'positive'], $optional);
+		$medium = array_intersect_key((array)$input, $optional);
+		if($medium && (count($medium) !== 3 || Items_Service_TechnicalJson::compareDecimal($medium['fluid_concentration_percent'], '100') > 0)) throw new InvalidArgumentException('Incomplete BERGCOLD medium');
 		$core = new Items_Service_Bergcold();
 		$request = $core->input((object)['machine_sku' => 'validation', 'stage_key' => 'validation', 'operating_mode' => 'cooling', 'water_outlet_degC' => $input->water_outlet_degC, 'ambient_degC' => $input->ambient_degC]);
 		if(!$allowUnusablePoint) $core->point($request);
 		return (array)$input;
+	}
+
+	// The water-glycol mixture of validated inputs, or null for water.
+	public static function medium(array $input): ?array
+	{
+		if(!isset($input['fluid_mixture'])) return null;
+		return ['mixture' => $input['fluid_mixture'], 'concentration_basis' => $input['fluid_concentration_basis'], 'concentration_percent' => $input['fluid_concentration_percent']];
 	}
 
 	public function compare(stdClass $catalog, array $values, ?callable $evaluate = null): array
@@ -28,7 +39,7 @@ class Items_Service_BergcoldSelection
 		foreach($catalog->machines as $machine) {
 			try {
 				$request = $this->request($machine, $input);
-				$evaluation = $evaluate ? $evaluate($catalog, $request) : $technical->evaluateBergcold($catalog, $request, 'mathematical_reference');
+				$evaluation = $evaluate ? $evaluate($catalog, $request, self::medium($input)) : $technical->evaluateBergcold($catalog, $request, 'mathematical_reference', null, self::medium($input));
 				$candidate = $this->candidate($evaluation, $input);
 				if($candidate === null) $result['rejected'][] = ['sku' => $machine->sku, 'stage_key' => $machine->stage_key, 'reasons' => $evaluation['reasons']];
 				else $result['candidates'][] = $candidate;
@@ -70,7 +81,11 @@ class Items_Service_BergcoldSelection
 		foreach(['cooling_capacity', 'power_input', 'compressor_cop'] as $key) if($sums[$key]['status'] !== 'calculated') return null;
 		$article = $evaluation['machine_article'];
 		if($item['sku'] !== $article['sku'] || $item['manufacturersku'] !== $article['manufacturersku']) throw new RuntimeException('BERGCOLD article unavailable');
-		$deviation = $sums['cooling_capacity']['value'] - (float)$input['required_cooling_kW'];
+		// Another medium is compared with its corrected capacity only; without a usable correction the machine is not a candidate.
+		$medium = self::medium($input); $correction = $evaluation['fluid_correction'] ?? null;
+		if($medium !== null && (($correction['status'] ?? null) !== 'calculated' || $correction['medium'] !== $medium)) return null;
+		$capacity = $medium === null ? $sums['cooling_capacity']['value'] : $correction['cooling_capacity_kW'];
+		$deviation = $capacity - (float)$input['required_cooling_kW'];
 		$percent = $deviation / (float)$input['required_cooling_kW'] * 100;
 		if(!is_finite($percent)) throw new InvalidArgumentException('BERGCOLD required capacity outside comparison range');
 		$compressors = [];
@@ -82,8 +97,10 @@ class Items_Service_BergcoldSelection
 			'inputs' => $input, 'approaches_K' => $evaluation['approaches_K'], 'point' => $evaluation['point'], 'catalog' => $evaluation['catalog'],
 			'machine' => $article + ['title' => (string)$item['title']], 'stage_key' => $evaluation['assignment']->stage_key, 'stage_source_locator' => $evaluation['assignment']->source_locator,
 			'compressor_count' => count($compressors), 'circuit_count' => $evaluation['assignment']->circuit_count ?? null, 'circuit_source_locator' => $evaluation['assignment']->circuit_source_locator ?? null,
-			'compressors' => $compressors, 'cooling_capacity_kW' => $sums['cooling_capacity']['value'], 'power_input_kW' => $sums['power_input']['value'], 'compressor_cop' => $sums['compressor_cop']['value'],
+			'compressors' => $compressors, 'cooling_capacity_kW' => $capacity, 'power_input_kW' => $medium === null ? $sums['power_input']['value'] : $correction['power_input_kW'], 'compressor_cop' => $medium === null ? $sums['compressor_cop']['value'] : null,
 			'deviation_kW' => $deviation, 'deviation_percent' => $percent, 'technical' => ['status' => 'review_required', 'machine_status' => 'not_released', 'reasons' => $evaluation['reasons']], 'commercial' => $commercial, 'eligible' => false];
+		// The compressor sums stay the water reference; no COP is formed from a corrected capacity and an uncorrected input.
+		if($medium !== null) $candidate['fluid_correction'] = $correction;
 		$candidate = json_decode(self::encode($candidate), true, 32, JSON_THROW_ON_ERROR);
 		$candidate['selection_sha256'] = self::digest($candidate);
 		if(strlen(self::encode($candidate)) > self::MAX_EVIDENCE_BYTES) throw new RuntimeException('BERGCOLD evidence exceeds limit');

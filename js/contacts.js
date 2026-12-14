@@ -392,3 +392,8 @@ function contactActionError($dialog, response, failureKey) {
 		});
 	});
 })(jQuery);
+
+// New sizing: water-glycol details are shown only for that medium.
+jQuery(document).on('change', '#sizing-medium', function () {
+	jQuery('[data-sizing-glycol]').prop('hidden', this.value !== 'glycol');
+});

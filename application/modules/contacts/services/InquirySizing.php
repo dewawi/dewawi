@@ -4,8 +4,9 @@
 class Contacts_Service_InquirySizing
 {
 	public const SOURCE = 'internal';
-	private const FIELDS = ['medium', 'water_outlet', 'ambient', 'required_cooling', 'reference', 'message'];
+	private const FIELDS = ['medium', 'glycol_type', 'glycol_concentration', 'water_outlet', 'ambient', 'required_cooling', 'reference', 'message'];
 	public const MEDIA = ['water' => 'CONTACT_SIZING_MEDIUM_WATER', 'glycol' => 'CONTACT_SIZING_MEDIUM_GLYCOL', 'other' => 'CONTACT_SIZING_MEDIUM_OTHER'];
+	public const GLYCOL_TYPES = ['ethylene' => 'CONTACT_SIZING_GLYCOL_ETHYLENE', 'propylene' => 'CONTACT_SIZING_GLYCOL_PROPYLENE'];
 
 	// Fixed field definition used in place of a shop form; labels are translation keys.
 	public static function config(): array
@@ -13,6 +14,8 @@ class Contacts_Service_InquirySizing
 		return [
 			'requirements' => [
 				['name' => 'medium', 'type' => 'select', 'label' => 'CONTACT_SIZING_MEDIUM', 'required' => true, 'options' => self::MEDIA],
+				['name' => 'glycol_type', 'type' => 'select', 'label' => 'CONTACT_SIZING_GLYCOL_TYPE', 'options' => self::GLYCOL_TYPES, 'depends_on' => 'medium', 'depends_value' => 'glycol'],
+				['name' => 'glycol_concentration', 'type' => 'number', 'label' => 'CONTACT_SIZING_GLYCOL_CONCENTRATION', 'unit' => '%', 'attribs' => ['step' => 'any'], 'depends_on' => 'medium', 'depends_value' => 'glycol'],
 				['name' => 'water_outlet', 'type' => 'number', 'label' => 'CONTACT_SIZING_WATER_OUTLET', 'required' => true, 'unit' => '°C', 'attribs' => ['step' => 'any']],
 				['name' => 'ambient', 'type' => 'number', 'label' => 'CONTACT_SIZING_AMBIENT', 'required' => true, 'unit' => '°C', 'attribs' => ['step' => 'any']],
 				['name' => 'required_cooling', 'type' => 'number', 'label' => 'CONTACT_SIZING_REQUIRED_COOLING', 'required' => true, 'unit' => 'kW', 'attribs' => ['step' => 'any', 'data-min-exclusive' => '0']],
@@ -20,7 +23,9 @@ class Contacts_Service_InquirySizing
 				['name' => 'message', 'type' => 'textarea', 'label' => 'CONTACT_SIZING_NOTES'],
 			],
 			'selection' => [['name' => 'item_choice', 'type' => 'hidden']],
-			'_settings' => ['selection' => ['method' => Items_Service_SelectionMethods::COOLING, 'automatic_quote' => false, 'step' => 'requirements', 'item_field' => 'item_choice', 'water_field' => 'water_outlet', 'ambient_field' => 'ambient', 'capacity_field' => 'required_cooling']],
+			'_settings' => ['selection' => ['method' => Items_Service_SelectionMethods::COOLING, 'automatic_quote' => false, 'step' => 'requirements', 'item_field' => 'item_choice', 'water_field' => 'water_outlet', 'ambient_field' => 'ambient', 'capacity_field' => 'required_cooling',
+				'fluid' => ['medium_field' => 'medium', 'water' => ['water'], 'glycol' => ['glycol'], 'type_field' => 'glycol_type', 'types' => ['ethylene' => 'ethylene_glycol_water', 'propylene' => 'propylene_glycol_water'],
+					'concentration_field' => 'glycol_concentration', 'concentration_basis' => 'mass_fraction']]],
 		];
 	}
 
@@ -37,10 +42,13 @@ class Contacts_Service_InquirySizing
 		return is_array($data) && ($data['_source'] ?? null) === self::SOURCE;
 	}
 
-	// Only water is calculated; other media are stored for a manual sizing (see Shops_Service_InquirySelection::fluidReview).
-	public static function fluidReview(array $data): bool
+	// Calculation inputs of an internal sizing, or null for a manual sizing (another medium or an incomplete water-glycol mixture).
+	// Sizings saved before the medium field existed were water sizings.
+	public static function inputs(array $data): ?array
 	{
-		return ($data['medium'] ?? 'water') !== 'water';
+		$config = self::config(); $steps = Shops_Model_FormConfig::normalize($config);
+		$settings = Shops_Model_FormConfig::bergcoldSettings($steps, $config['_settings']['selection']);
+		return Shops_Service_InquirySelection::coolingInputs(array_column($steps['requirements'], null, 'name'), $settings, $data + ['medium' => 'water']);
 	}
 
 	public function canCreate(): bool
@@ -60,6 +68,10 @@ class Contacts_Service_InquirySizing
 			if ($value !== '') $data[$field] = $value;
 		}
 		if (!isset(self::MEDIA[$data['medium'] ?? ''])) throw new InvalidArgumentException('CONTACT_SIZING_INPUT');
+		// Glycol details belong to a water-glycol mixture only; an incomplete mixture is stored for a manual sizing.
+		if ($data['medium'] !== 'glycol') unset($data['glycol_type'], $data['glycol_concentration']);
+		$concentration = Shops_Service_InquirySelection::decimal($data['glycol_concentration'] ?? '1');
+		if ((isset($data['glycol_type']) && !isset(self::GLYCOL_TYPES[$data['glycol_type']])) || $concentration === null || $concentration <= 0 || $concentration > 100) throw new InvalidArgumentException('CONTACT_SIZING_INPUT');
 		// The same input contract as the public form; invalid conditions are rejected instead of stored.
 		try {
 			Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $data['water_outlet'] ?? '', 'ambient_degC' => $data['ambient'] ?? '', 'required_cooling_kW' => $data['required_cooling'] ?? '']);

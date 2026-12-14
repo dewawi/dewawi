@@ -14,10 +14,11 @@ class Contacts_Service_InquiryBergcold
 		$steps = Shops_Model_FormConfig::normalize($form);
 		$settings = Shops_Model_FormConfig::bergcoldSettings($steps, $form['_settings']['selection'] ?? []);
 		if(!Items_Service_SelectionMethods::cooling($settings['method'] ?? '')) throw new RuntimeException('BERGCOLD inquiry unavailable', 403);
-		$data = $view['inquiry']['data']; $original = [];
-		foreach(['water_outlet_degC' => 'water_field', 'ambient_degC' => 'ambient_field', 'required_cooling_kW' => 'capacity_field'] as $key => $field) $original[$key] = $data[$settings[$field]] ?? null;
-		$fluid = Contacts_Service_InquirySizing::isInternal($view['inquiry']) ? Contacts_Service_InquirySizing::fluidReview($data) : Shops_Service_InquirySelection::fluidReview(array_column(array_merge(...array_values($steps)), null, 'name'), $data);
-		return ['inquiry' => $view['inquiry'], 'settings' => $settings, 'original_inputs' => $original, 'inputs' => Items_Service_BergcoldSelection::inputs($original), 'fluid_review' => $fluid];
+		// The same medium rules as the public form: water, a completely described water-glycol mixture, or a manual sizing.
+		$data = $view['inquiry']['data'];
+		$inputs = Contacts_Service_InquirySizing::isInternal($view['inquiry']) ? Contacts_Service_InquirySizing::inputs($data) : Shops_Service_InquirySelection::coolingInputs(array_column(array_merge(...array_values($steps)), null, 'name'), $settings, $data);
+		$original = $inputs ?? ['water_outlet_degC' => $data[$settings['water_field']] ?? null, 'ambient_degC' => $data[$settings['ambient_field']] ?? null, 'required_cooling_kW' => $data[$settings['capacity_field']] ?? null];
+		return ['inquiry' => $view['inquiry'], 'settings' => $settings, 'original_inputs' => $original, 'inputs' => Items_Service_BergcoldSelection::inputs($original), 'fluid_review' => $inputs === null];
 	}
 
 	private function stored(array $data, array $inquiry): ?array

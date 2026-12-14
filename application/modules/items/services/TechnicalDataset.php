@@ -637,14 +637,14 @@ class Items_Service_TechnicalDataset
 		return $this->transaction(fn() => $this->compressorEvaluation($id, $revision, $expectedHash, $request, $mode));
 	}
 
-	public function evaluateBergcold(stdClass $catalog, stdClass $request, string $mode = 'technical', ?callable $consume = null): array
+	public function evaluateBergcold(stdClass $catalog, stdClass $request, string $mode = 'technical', ?callable $consume = null, ?array $medium = null): array
 	{
 		if(!in_array($mode, ['technical', 'mathematical_reference'], true)) throw new InvalidArgumentException('Unknown BERGCOLD evaluation mode');
 		$this->context('view');
 		if($mode === 'mathematical_reference') $this->context('import');
 		$core = new Items_Service_Bergcold(); $catalog = $core->catalog($catalog); $input = $core->input($request);
 		$core->assignment($catalog, $input);
-		return $this->transaction(fn() => $this->bergcoldEvaluation($catalog, $input, $mode, $consume));
+		return $this->transaction(fn() => $this->bergcoldEvaluation($catalog, $input, $mode, $consume, $medium));
 	}
 
 	// Attribute resolution and its consumer share the existing import and technical locks.
@@ -655,7 +655,7 @@ class Items_Service_TechnicalDataset
 		if((int)$this->db->fetchOne('SELECT GET_LOCK(?, 10)', [$lock]) !== 1) throw new RuntimeException('BERGCOLD attribute import is busy');
 		try {
 			return $this->transaction(function() use ($consume) {
-				$evaluate = fn(stdClass $catalog, stdClass $request): array => $this->bergcoldEvaluation($catalog, $request, 'mathematical_reference');
+				$evaluate = fn(stdClass $catalog, stdClass $request, ?array $medium = null): array => $this->bergcoldEvaluation($catalog, $request, 'mathematical_reference', null, $medium);
 				$this->bergcoldBatch = true;
 				try { return $consume($this->owner, $evaluate); }
 				finally { $this->bergcoldBatch = false; $this->bergcoldSnapshots = []; $this->bergcoldCache = []; }
@@ -683,7 +683,7 @@ class Items_Service_TechnicalDataset
 				$evaluate = function(stdClass $assignment) use ($publication, $input): array {
 					$publication->entry($assignment); $publication->machine($assignment);
 					$request = (new Items_Service_BergcoldSelection())->request($assignment, $input);
-					return $this->bergcoldEvaluation($publication->catalog(), $request, 'mathematical_reference');
+					return $this->bergcoldEvaluation($publication->catalog(), $request, 'mathematical_reference', null, Items_Service_BergcoldSelection::medium($input));
 				};
 				$result = $consume($publication, $input, $evaluate);
 				$publication->verifyAttributes();
@@ -701,7 +701,7 @@ class Items_Service_TechnicalDataset
 		return $this->publication ? $this->publication->lock() : ' FOR UPDATE';
 	}
 
-	private function bergcoldEvaluation(stdClass $catalog, stdClass $input, string $mode, ?callable $consume = null): array
+	private function bergcoldEvaluation(stdClass $catalog, stdClass $input, string $mode, ?callable $consume = null, ?array $medium = null): array
 	{
 		if($catalog->ownerid !== $this->owner) throw new RuntimeException('BERGCOLD catalog owner access denied');
 		$core = new Items_Service_Bergcold(); $assignment = $core->assignment($catalog, $input);
@@ -724,7 +724,62 @@ class Items_Service_TechnicalDataset
 			return $evaluation;
 		}, $mode);
 		$result['machine_article'] = ['id' => (int)$machine['id'], 'sku' => $machine['sku'], 'manufacturersku' => $machine['manufacturersku']];
+		// Another medium corrects the water reference after the unchanged compressor calculation, before any comparison with the demand.
+		if($medium !== null) {
+			$result['fluid_correction'] = $this->fluidCorrection($result, $medium, $input->water_outlet_degC);
+			if($result['fluid_correction']['status'] !== 'calculated') $result['reasons'] = array_values(array_unique(array_merge($result['reasons'], $result['fluid_correction']['reasons'])));
+		}
 		return $consume ? $consume($result) : $result;
+	}
+
+	// Current revision (highest per key) of each fluid correction profile of the owner, loaded once per calculation.
+	// A withdrawn current revision disables its key; earlier revisions are not used as a silent fallback.
+	private function fluidCorrections(): array
+	{
+		$load = function(): array {
+			$rows = $this->db->fetchAll('SELECT * FROM technicaldataset WHERE clientid = ? AND dataset_type = ? ORDER BY dataset_key, revision DESC LIMIT 201'.$this->lock(), [$this->owner, 'machine_fluid_correction']);
+			if(count($rows) > 200) throw new RuntimeException('Too many fluid correction revisions');
+			$profiles = [];
+			foreach($rows as $row) {
+				if(isset($profiles[$row['dataset_key']])) continue;
+				$profiles[$row['dataset_key']] = null;
+				if($row['status'] === 'withdrawn') continue;
+				$profile = ['identity' => ['id' => (int)$row['id'], 'dataset_key' => $row['dataset_key'], 'revision' => (int)$row['revision'], 'payload_sha256' => $row['payload_sha256'], 'status' => $row['status']], 'record' => null, 'reasons' => []];
+				// Website use keeps the publication's source rules; a refused profile only disables the machines it names.
+				try { $profile['record'] = $this->verifyRow('technicaldataset', $row)->record; }
+				catch(DomainException $e) { if(!$this->publication) throw $e; $profile['reasons'][] = 'fluid_correction_source_not_released'; $profile['skus'] = (array)(json_decode($row['payload_json'])->record->data->assignment->machine_skus ?? []); }
+				if($profile['record'] && $profile['record']->dataset_type !== 'machine_fluid_correction') throw new RuntimeException('Technical dataset header mismatch');
+				$profiles[$row['dataset_key']] = $profile;
+			}
+			return array_values(array_filter($profiles));
+		};
+		return ($this->publication || $this->bergcoldBatch) ? ($this->bergcoldCache['fluid_corrections'] ??= $load()) : $load();
+	}
+
+	// Exactly one assigned profile of the requested mixture and concentration basis corrects a machine; none or several do not.
+	private function fluidCorrection(array $result, array $medium, string $outlet): array
+	{
+		$sku = $result['machine_article']['sku']; $unavailable = fn(array $reasons): array => ['version' => 1, 'method' => Items_Service_FluidCorrection::VERSION, 'status' => 'unavailable', 'medium' => $medium, 'reasons' => $reasons];
+		$listed = $matching = []; $reasons = [];
+		foreach($this->fluidCorrections() as $profile) {
+			if($profile['record'] === null) { if(in_array($sku, $profile['skus'], true)) $reasons = array_merge($reasons, $profile['reasons']); continue; }
+			$d = $profile['record']->data;
+			if(!in_array($sku, $d->assignment->machine_skus, true)) continue;
+			$listed[] = $profile;
+			if($d->mixture === $medium['mixture'] && $d->concentration_basis === $medium['concentration_basis']) $matching[] = $profile;
+		}
+		if(count($matching) > 1) return $unavailable(['fluid_correction_profile_ambiguous']);
+		if(!$matching) {
+			if($reasons || !$listed) return $unavailable($reasons ? array_values(array_unique($reasons)) : ['fluid_correction_profile_missing']);
+			// Explain the closest assigned profile without choosing it.
+			$profile = $listed[0];
+			foreach($listed as $candidate) if($candidate['record']->data->mixture === $medium['mixture']) $profile = $candidate;
+		} else $profile = $matching[0];
+		$refrigerants = array_values(array_unique(array_map(fn($instance) => $instance['evaluation']['curve']['refrigerant'] ?? null, $result['compressors'])));
+		if(count($refrigerants) !== 1 || !in_array($refrigerants[0], $profile['record']->data->assignment->refrigerants, true)) return $unavailable(['fluid_correction_refrigerant_mismatch']);
+		$sums = $result['compressor_sums'];
+		if($sums['cooling_capacity']['status'] !== 'calculated' || $sums['power_input']['status'] !== 'calculated') return $unavailable(['fluid_correction_reference_unavailable']);
+		return (new Items_Service_FluidCorrection())->apply($profile['record'], $profile['identity'], $medium, $outlet, (float)$sums['cooling_capacity']['value'], (float)$sums['power_input']['value']);
 	}
 
 	private function bergcoldArticle(stdClass $entry): array

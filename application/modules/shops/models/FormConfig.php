@@ -67,7 +67,7 @@ class Shops_Model_FormConfig
 
 	public static function bergcoldSettings(array $steps, array $selection): array
 	{
-		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key', 'storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid', 'explanations', 'equipment']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
+		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key', 'storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid', 'explanations', 'equipment', 'fluid']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');
 		$order = array_map('strval', array_keys($steps)); $step = $selection['step'] ?? ''; $fields = $locations = [];
 		if(!is_string($step) || !isset($steps[$step]) || $step === end($order)) throw new InvalidArgumentException('Invalid BERGCOLD selection step');
 		foreach($steps as $id => $definitions) foreach($definitions as $field) { $fields[$field['name']] = $field; $locations[$field['name']] = (string)$id; }
@@ -93,7 +93,39 @@ class Shops_Model_FormConfig
 		}
 		// Optional public equipment choice behind the model choice (see Shops_Service_SelectionEquipment).
 		if(isset($selection['equipment'])) $selection['equipment'] = Shops_Service_SelectionEquipment::settings($steps, is_array($selection['equipment']) ? $selection['equipment'] : [], $itemField);
+		if(isset($selection['fluid'])) $selection['fluid'] = self::fluidSettings($fields, $locations, $order, $step, $selection['fluid']);
 		return $selection + ['automatic_quote' => false];
+	}
+
+	// Optional water-glycol inputs of a cooling selection: explicit option values of the existing medium, glycol type and concentration
+	// fields, and the concentration basis (fixed per form or chosen in a field). Without them a medium other than water needs a manual sizing.
+	private static function fluidSettings(array $fields, array $locations, array $order, string $step, $fluid): array
+	{
+		$keys = ['medium_field', 'water', 'glycol', 'type_field', 'types', 'concentration_field', 'concentration_basis', 'basis_field', 'bases'];
+		if(!is_array($fluid) || array_diff(array_keys($fluid), $keys) || isset($fluid['concentration_basis']) === isset($fluid['basis_field']) || isset($fluid['basis_field']) !== isset($fluid['bases'])) throw new InvalidArgumentException('Invalid fluid settings');
+		$field = function(string $key, array $types) use ($fluid, $fields, $locations, $order, $step): array {
+			$name = $fluid[$key] ?? null;
+			if(!is_string($name) || !isset($fields[$name]) || !in_array($fields[$name]['type'], $types, true) || array_search($locations[$name], $order, true) > array_search($step, $order, true)) throw new InvalidArgumentException('Invalid fluid field');
+			return $fields[$name];
+		};
+		// Lists name option values; maps assign option values to the calculation's mixture or basis.
+		$values = function(array $field, $map, array $allowed = []): void {
+			if(!is_array($map) || !$map || array_is_list($map) === (bool)$allowed) throw new InvalidArgumentException('Invalid fluid values');
+			foreach($map as $key => $target) {
+				$value = $allowed ? $key : $target;
+				if((!is_string($value) && !is_int($value)) || !array_key_exists((string)$value, $field['options'] ?? []) || ($allowed && !in_array($target, $allowed, true))) throw new InvalidArgumentException('Invalid fluid values');
+			}
+		};
+		$medium = $field('medium_field', ['select', 'radio']);
+		$values($medium, $fluid['water'] ?? null); $values($medium, $fluid['glycol'] ?? null);
+		if(array_intersect(array_map('strval', $fluid['water']), array_map('strval', $fluid['glycol']))) throw new InvalidArgumentException('Ambiguous fluid values');
+		$values($field('type_field', ['select', 'radio']), $fluid['types'] ?? null, Items_Service_FluidCorrection::MIXTURES);
+		$concentration = $field('concentration_field', ['number']);
+		if(($concentration['unit'] ?? '') !== '%' || isset($concentration['format'])) throw new InvalidArgumentException('Invalid fluid concentration field');
+		if(isset($fluid['basis_field'])) $values($field('basis_field', ['select', 'radio']), $fluid['bases'], Items_Service_FluidCorrection::BASES);
+		elseif(!in_array($fluid['concentration_basis'], Items_Service_FluidCorrection::BASES, true)) throw new InvalidArgumentException('Invalid fluid concentration basis');
+		$fluid['water'] = array_map('strval', $fluid['water']); $fluid['glycol'] = array_map('strval', $fluid['glycol']);
+		return $fluid;
 	}
 
 	public static function variantSettings(array $steps, array $selection): array

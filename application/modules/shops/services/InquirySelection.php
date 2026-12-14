@@ -26,6 +26,22 @@ class Shops_Service_InquirySelection
 		return false;
 	}
 
+	// Calculation inputs of a cooling selection form, or null when the medium needs a manual sizing. A form with fluid settings maps
+	// its water and water-glycol options explicitly; the concentration basis is never inferred and a missing detail is not assumed.
+	public static function coolingInputs(array $definitions, array $settings, array $values): ?array
+	{
+		$inputs = ['water_outlet_degC' => $values[$settings['water_field']] ?? null, 'ambient_degC' => $values[$settings['ambient_field']] ?? null, 'required_cooling_kW' => $values[$settings['capacity_field']] ?? null];
+		$fluid = $settings['fluid'] ?? null;
+		if($fluid === null) return self::fluidReview($definitions, $values) ? null : $inputs;
+		$medium = $values[$fluid['medium_field']] ?? null;
+		if(is_scalar($medium) && in_array((string)$medium, $fluid['water'], true)) return $inputs;
+		if(!is_scalar($medium) || !in_array((string)$medium, $fluid['glycol'], true)) return null;
+		$type = $values[$fluid['type_field']] ?? null; $percent = self::decimal($values[$fluid['concentration_field']] ?? null);
+		$basis = $fluid['concentration_basis'] ?? (is_scalar($values[$fluid['basis_field']] ?? null) ? ($fluid['bases'][(string)$values[$fluid['basis_field']]] ?? null) : null);
+		if(!is_scalar($type) || !isset($fluid['types'][(string)$type]) || $basis === null || $percent === null || $percent <= 0 || $percent > 100) return null;
+		return $inputs + ['fluid_mixture' => $fluid['types'][(string)$type], 'fluid_concentration_basis' => $basis, 'fluid_concentration_percent' => str_replace(',', '.', trim((string)$values[$fluid['concentration_field']]))];
+	}
+
 	public function evaluate(array $config, array $settings, array $values, array $suggestions): array
 	{
 		$selection = $settings['selection'] ?? [];
@@ -40,17 +56,19 @@ class Shops_Service_InquirySelection
 			$mapping = Shops_Model_FormConfig::bergcoldSettings($config, $selection);
 			$result['item_field'] = $mapping['item_field']; $result['invalid'] = false;
 			$result['reasons'] = ['bergcold_publication_required', 'technical_review_required', 'commercial_review_required'];
+			$inputs = self::coolingInputs($definitions, $mapping, $values); $fluid = $inputs === null; $glycol = isset($inputs['fluid_mixture']);
 			try {
-				$result['inputs'] = Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => $values[$mapping['water_field']] ?? null, 'ambient_degC' => $values[$mapping['ambient_field']] ?? null, 'required_cooling_kW' => $values[$mapping['capacity_field']] ?? null], isset($mapping['publication_key']));
+				$result['inputs'] = Items_Service_BergcoldSelection::inputs($inputs ?? ['water_outlet_degC' => $values[$mapping['water_field']] ?? null, 'ambient_degC' => $values[$mapping['ambient_field']] ?? null, 'required_cooling_kW' => $values[$mapping['capacity_field']] ?? null], isset($mapping['publication_key']));
 			} catch(InvalidArgumentException $e) { $result['invalid'] = true; $result['reasons'][] = 'bergcold_inputs_invalid'; }
 			$choice = $values[$mapping['item_field']] ?? '';
-			$fluid = self::fluidReview($definitions, $values);
 			if($fluid) $result['reasons'][] = 'fluid_not_verified';
+			// A water-glycol result without any corrected machine still leads to the individual sizing notice.
+			elseif($glycol) $result['reasons'][] = 'preliminary_fluid_correction';
 			if(!$result['invalid'] && !$fluid && isset($mapping['publication_key'])) {
 				try {
 					$public = (new Shops_Service_Bergcold())->compare($mapping, $result['inputs'], $choice);
 					$result = array_replace($result, $public);
-					$result['reasons'] = ['preliminary_compressor_estimate', 'technical_review_required', 'commercial_review_required'];
+					$result['reasons'] = array_merge(['preliminary_compressor_estimate', 'technical_review_required', 'commercial_review_required'], $glycol ? ['preliminary_fluid_correction'] : []);
 					return $result;
 				} catch(DomainException|RuntimeException|InvalidArgumentException $e) {
 					error_log('BERGCOLD public comparison blocked: '.$e->getMessage());

@@ -278,7 +278,7 @@ final class Shops_Service_BergcoldPublication
 	public function inputs(array $values): array
 	{
 		$this->assertCurrent(); $input = Items_Service_BergcoldSelection::inputs($values, true);
-		foreach($input as $field => $value) if(Items_Service_TechnicalJson::compareDecimal($value, $this->data->input_ranges->$field->min) < 0 || Items_Service_TechnicalJson::compareDecimal($value, $this->data->input_ranges->$field->max) > 0) throw new InvalidArgumentException('Public BERGCOLD input outside range');
+		foreach(array_intersect_key($input, (array)$this->data->input_ranges) as $field => $value) if(Items_Service_TechnicalJson::compareDecimal($value, $this->data->input_ranges->$field->min) < 0 || Items_Service_TechnicalJson::compareDecimal($value, $this->data->input_ranges->$field->max) > 0) throw new InvalidArgumentException('Public BERGCOLD input outside range');
 		return $input;
 	}
 
@@ -326,7 +326,9 @@ final class Shops_Service_BergcoldPublication
 	public function authorizeRow(array $row): void
 	{
 		$this->assertCurrent(); $key = $row['dataset_key'].'@'.$row['revision'];
-		if((int)$row['clientid'] !== $this->data->ownerid || $row['dataset_type'] !== 'compressor_polynomial' || !isset($this->references[$key]) || !hash_equals($this->references[$key]['sha256'], $row['payload_sha256']) || strlen($row['payload_json']) > 262144) throw new DomainException('Technical publication unavailable');
+		// Compressor curves are named by the catalog; fluid correction profiles of the owner are found by machine assignment.
+		$curve = $row['dataset_type'] === 'compressor_polynomial' && isset($this->references[$key]) && hash_equals($this->references[$key]['sha256'], $row['payload_sha256']);
+		if((int)$row['clientid'] !== $this->data->ownerid || (!$curve && $row['dataset_type'] !== 'machine_fluid_correction') || strlen($row['payload_json']) > 262144) throw new DomainException('Technical publication unavailable');
 	}
 
 	public function authorizeRecord(stdClass $record): void
@@ -339,7 +341,7 @@ final class Shops_Service_BergcoldPublication
 	public function recordReason(stdClass $record): ?string
 	{
 		if(($record->import_context->production_import_allowed ?? null) === false) return 'source_public_use_prohibited';
-		if(($record->data->operating_envelope ?? null) === null) return 'operating_envelope_missing';
+		if(($record->dataset_type ?? null) !== 'machine_fluid_correction' && ($record->data->operating_envelope ?? null) === null) return 'operating_envelope_missing';
 		if(count($record->data->operating_envelope->vertices ?? []) > 128) return 'operating_envelope_limit';
 		if($this->sources !== null) foreach(array_merge([$record->source], $record->sources ?? []) as $source) if(!in_array($source->sha256, $this->sources, true)) return 'source_not_released';
 		return null;

@@ -46,7 +46,34 @@
 		$check(!isset($fluidData['_selection']['bergcold']) && $fluidData['medium'] === $medium, 'Fluid sizing stored a selection or lost its medium');
 		$db->delete('shopinquirydata', ['id = ?' => $fluidId]);
 	}
-	$check(!$internal->open($id)['fluid_review'] && !Contacts_Service_InquirySizing::fluidReview(['water_outlet' => '10']), 'Water sizing marked for fluid review');
+	$check(!$internal->open($id)['fluid_review'] && Contacts_Service_InquirySizing::inputs(['water_outlet' => '10', 'ambient' => '35', 'required_cooling' => '35']) === ['water_outlet_degC' => '10', 'ambient_degC' => '35', 'required_cooling_kW' => '35'], 'Water sizing marked for fluid review');
+	// Complete water-glycol details (mass percent) calculate with the assigned planning profile; details of other media are dropped.
+	foreach([['glycol_type' => 'brine', 'glycol_concentration' => '30'], ['glycol_type' => 'ethylene', 'glycol_concentration' => '0'], ['glycol_type' => 'ethylene', 'glycol_concentration' => '101'], ['glycol_type' => 'ethylene', 'glycol_concentration' => 'x']] as $bad) $reject(fn() => $sizing->create(array_replace($good, ['medium' => 'glycol'], $bad)), 'Invalid glycol details stored');
+	$waterId = $sizing->create($good + ['glycol_type' => 'ethylene', 'glycol_concentration' => '30']);
+	$check(!array_intersect_key(json_decode($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$waterId]), true), ['glycol_type' => 1, 'glycol_concentration' => 1]), 'Glycol details stored for water'); $db->delete('shopinquirydata', ['id = ?' => $waterId]);
+	$glycolId = $sizing->create(array_replace($good, ['medium' => 'glycol', 'glycol_type' => 'ethylene', 'glycol_concentration' => '30']));
+	$glycolOpened = $internal->open($glycolId);
+	$check(!$glycolOpened['fluid_review'] && $glycolOpened['original_inputs']['fluid_concentration_basis'] === 'mass_fraction' && !$glycolOpened['comparison']['candidates'] && in_array('fluid_correction_profile_missing', array_merge(...array_column($glycolOpened['comparison']['rejected'], 'reasons')), true), 'Glycol sizing without profile offered water capacities');
+	require_once __DIR__.'/fixtures/fluid-correction.php';
+	$skus = array_column(array_column($opened['comparison']['candidates'], 'machine'), 'sku'); $refrigerant = array_values($opened['comparison']['candidates'][0]['compressors'])[0]['curve']['refrigerant'];
+	$profile = fluidCorrectionFixture('fixture:glycol:sizing', $skus, [$refrigerant]);
+	$imported = (new Items_Service_TechnicalDataset())->importJson(Items_Service_TechnicalJson::encode((object)['format' => 'dewawi-technical-import', 'format_version' => 1, 'datasets' => [$profile]]))['revisions']['technicaldataset:fixture:glycol:sizing@1'];
+	$glycolOpened = $internal->open($glycolId); $water = array_column($opened['comparison']['candidates'], null, 'selection_sha256');
+	$check(count($glycolOpened['comparison']['candidates']) > 0 && $glycolOpened['can_save'], 'Glycol sizing with an assigned profile not calculated');
+	foreach($glycolOpened['comparison']['candidates'] as $candidate) {
+		$reference = $candidate['fluid_correction']['reference']['cooling_capacity_kW'];
+		$check(abs($candidate['cooling_capacity_kW'] - $reference * 0.97) < 1e-9 && $candidate['compressor_cop'] === null && $candidate['fluid_correction']['profile']['dataset_key'] === 'fixture:glycol:sizing' && $candidate['fluid_correction']['level'] === 'planning', 'Internal glycol candidate not corrected once from the water reference');
+	}
+	$glycolChoice = $glycolOpened['comparison']['candidates'][0]['selection_sha256'];
+	$glycolStored = $internal->save($glycolId, $glycolChoice);
+	$check($glycolStored['evidence']['fluid_correction']['profile']['revision'] === 1 && $glycolStored['evidence']['fluid_correction']['profile']['payload_sha256'] === $imported['sha256'] && array_slice($glycolStored['evidence']['fluid_correction']['medium'], 0, 2) === ['mixture' => 'ethylene_glycol_water', 'concentration_basis' => 'mass_fraction'] && (float)$glycolStored['evidence']['fluid_correction']['medium']['concentration_percent'] === 30.0, 'Glycol evidence lacks medium or profile revision');
+	// A later profile revision changes new calculations only; the stored evidence keeps the revision used.
+	$next = fluidCorrectionFixture('fixture:glycol:sizing', $skus, [$refrigerant], 2); $next->supersedes = (object)['dataset_key' => 'fixture:glycol:sizing', 'revision' => 1]; $next->data->rows[2]->cooling_capacity = '0.960';
+	(new Items_Service_TechnicalDataset())->importJson(Items_Service_TechnicalJson::encode((object)['format' => 'dewawi-technical-import', 'format_version' => 1, 'datasets' => [$next]]));
+	$reopened = $internal->open($glycolId); $newId = $sizing->create(array_replace($good, ['medium' => 'glycol', 'glycol_type' => 'ethylene', 'glycol_concentration' => '30'])); $fresh = $internal->open($newId)['comparison']['candidates'][0];
+	$check($reopened['saved'] == $glycolStored && $reopened['comparison'] === null && $fresh['fluid_correction']['profile']['revision'] === 2 && abs($fresh['cooling_capacity_kW'] - $fresh['fluid_correction']['reference']['cooling_capacity_kW'] * 0.96) < 1e-9, 'Profile revision recalculated history or not used for new calculations');
+	$db->update('technicaldataset', ['status' => 'withdrawn'], ['dataset_key = ?' => 'fixture:glycol:sizing']);
+	$check(!$internal->open($newId)['comparison']['candidates'], 'Withdrawn profile still corrects'); $db->delete('shopinquirydata', ['id IN (?)' => [$glycolId, $newId]]);
 	// Public inquiries: glycol details or a non-water medium block the comparison just like the public form.
 	$public = $db->fetchRow('SELECT formid, shopid, clientid, data FROM shopinquirydata WHERE id = ?', [(int)$opened['inquiry']['id']]);
 	foreach([['glykol_anteil' => '30'], ['medium' => 'Wasser/Glykol'], ['medium' => 'Sole'], ['medium' => '']] as $extra) {
