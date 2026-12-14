@@ -2,6 +2,18 @@
 
 class Admin_ExportController extends DEEC_Controller_AdminAction
 {
+	// Tables of the CSV and SQL export; only rows of the own client are exported.
+	public const TABLES = ['address', 'bankaccount', 'campaign', 'category', 'comment', 'contact', 'contactperson', 'country', 'creditnote', 'creditnotepos', 'creditnoteposset', 'currency', 'deliveryorder', 'deliveryorderpos', 'deliveryorderposset', 'deliverytime', 'email', 'emailmessage', 'emailtemplate', 'feedback', 'footer', 'increment', 'internet', 'inventory', 'invoice', 'invoicepos', 'invoiceposset', 'item', 'itematr', 'itematrset', 'itemlist', 'itemopt', 'itemoptset', 'manufacturer', 'media', 'menu', 'menuitem', 'page', 'paymentmethod', 'permission', 'phone', 'pricerule', 'pricerulepos', 'process', 'processpos', 'processposset', 'purchaseorder', 'purchaseorderpos', 'purchaseorderposset', 'quote', 'quotepos', 'quoteposset', 'quoterequest', 'quoterequestpos', 'quoterequestposset', 'reminder', 'reminderpos', 'reminderposset', 'salesorder', 'salesorderpos', 'salesorderposset', 'shippingmethod', 'shop', 'shoporder', 'shoporderpos', 'slide', 'slug', 'state', 'tag', 'tagentity', 'task', 'taskpos', 'taskposset', 'taxrate', 'template', 'textblock', 'uom', 'usertracking', 'warehouse'];
+
+	// Columns that grant access and therefore never leave the server with an export: SMTP passwords, the secret that
+	// signs the unsubscribe links of an address and the tokens of public feedback and checkout pages.
+	public const SECRET_COLUMNS = [
+		'shop' => DEEC_Mail_Smtp::SECRETS,
+		'email' => ['password'],
+		'feedback' => ['token'],
+		'shoporder' => ['token'],
+	];
+
 	public function indexAction()
 	{
 		if ($this->getRequest()->isPost()) {
@@ -229,7 +241,6 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 	{
 		$db = Zend_Db_Table::getDefaultAdapter();
 		$tables = $db->listTables();
-		$tablesToExport = ['address', 'bankaccount', 'campaign', 'category', 'comment', 'contact', 'contactperson', 'country', 'creditnote', 'creditnotepos', 'creditnoteposset', 'currency', 'deliveryorder', 'deliveryorderpos', 'deliveryorderposset', 'deliverytime', 'email', 'emailmessage', 'emailtemplate', 'feedback', 'footer', 'increment', 'internet', 'inventory', 'invoice', 'invoicepos', 'invoiceposset', 'item', 'itematr', 'itematrset', 'itemlist', 'itemopt', 'itemoptset', 'manufacturer', 'media', 'menu', 'menuitem', 'page', 'paymentmethod', 'permission', 'phone', 'pricerule', 'pricerulepos', 'process', 'processpos', 'processposset', 'purchaseorder', 'purchaseorderpos', 'purchaseorderposset', 'quote', 'quotepos', 'quoteposset', 'quoterequest', 'quoterequestpos', 'quoterequestposset', 'reminder', 'reminderpos', 'reminderposset', 'salesorder', 'salesorderpos', 'salesorderposset', 'shippingmethod', 'shop', 'shoporder', 'shoporderpos', 'slide', 'slug', 'state', 'tag', 'tagentity', 'task', 'taskpos', 'taskposset', 'taxrate', 'template', 'textblock', 'uom', 'usertracking', 'warehouse'];
 		$clientidTables = [];
 
 		// Check each table for the presence of the 'clientid' column
@@ -237,7 +248,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 			$columns = $db->describeTable($table);
 			// Check if the 'clientid' column exists in the table
 			if (array_key_exists('clientid', $columns)) {
-				if (in_array($table, $tablesToExport)) {
+				if (in_array($table, self::TABLES, true)) {
 					$clientidTables[] = $table;
 				}
 			}
@@ -250,11 +261,11 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 	{
 		$db = Zend_Db_Table::getDefaultAdapter();
 
-		$select = $db->select()
-			->from($tableName)
-			->where('clientid = ?', $this->_user['clientid']);
-
 		$columns = $db->describeTable($tableName);
+
+		$select = $db->select()
+			->from($tableName, array_values(array_diff(array_keys($columns), self::SECRET_COLUMNS[$tableName] ?? [])))
+			->where('clientid = ?', $this->_user['clientid']);
 
 		if (array_key_exists('id', $columns)) {
 			$select->order('id ASC');

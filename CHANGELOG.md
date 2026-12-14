@@ -218,6 +218,13 @@ Entwicklungsstand.
   (oder „unknown account“) und Adresse vermerkt, ohne Anmeldename, Passwort, Token oder
   Sitzungskennung; eine Begrenzung wird einmal vermerkt, nicht bei jeder abgewiesenen
   Anfrage. Die Anmeldehistorie kürzt IPv6-Adressen jetzt ebenfalls (auf /48).
+- Datenexport (Administration → Export, CSV und SQL): Zugangsgeheimnisse verlassen den Server
+  nicht mehr. Ausgenommen sind die SMTP-Passwörter des Shops (auch verschlüsselt), das
+  Geheimnis, mit dem die Abmeldelinks einer E-Mail-Adresse gebildet werden, sowie die Tokens
+  öffentlicher Angebotsrückmeldungen und Bestellungen. Bisher konnte, wer eine Exportdatei
+  erhielt, damit Abmeldelinks fälschen oder Rückmeldungen im Namen des Kunden abgeben. Die
+  Liste der ausgenommenen Spalten ist zentral; ein Test meldet jede neue Spalte mit
+  Passwort-, Token- oder Schlüsselnamen in exportierten Tabellen.
 
 ### Fehlerbehebungen
 
@@ -352,6 +359,10 @@ Entwicklungsstand.
   Verfügung, die DEWAWI nicht voraussetzt; eine Sicherung ließe sich dann auf einem Server
   ohne diese Unterstützung nicht mehr anmelden. bcrypt (PHP-Standard) bleibt das Format.
 - Der Installer ist weiterhin nicht für schmale Bildschirme ausgelegt.
+- Der SQL-Export ist kein Wiederherstellungsformat: Zeilen der Tabellen `email` und
+  `feedback` enthalten ihre Pflichtspalten mit Geheimnissen nicht. Für Sicherung und
+  Wiederherstellung Datenbanksicherung, `files/`, `media/` und `configs/` (insbesondere
+  `configs/mail-credentials.key`) verwenden.
 - Ersetzt eine Anmeldung einen alten Passwort-Hash (MD5 oder geringere bcrypt-Kosten, z. B. nach
   einem PHP-Update), enden die anderen Sitzungen dieses Kontos einmalig.
 - Ein Feldwert, dessen automatisches Speichern genau am Sitzungsende abgewiesen wird, muss nach
