@@ -30,7 +30,7 @@ $hints = [
 	'maintenance' => 'Update maintenance is active. Pass its id with --maintenance.',
 	'busy' => 'A request, worker or update step still holds the installation. Wait a minute and run the command again.',
 	'manual_review' => 'A migration is unsettled. Resolve it on the update page first.',
-	'key_unavailable' => 'The mail key configs/mail.key is missing or unreadable. Restore it from the backup; nothing was changed.',
+	'key_unavailable' => 'The mail key configs/mail-credentials.key is missing or unreadable. Restore it from the backup; nothing was changed.',
 	'inventory_changed' => 'The stored settings changed since the inventory. Run the inventory again and review it.',
 	'schema_missing' => 'Run the pending database update (migrations up to 004) first.',
 ];
