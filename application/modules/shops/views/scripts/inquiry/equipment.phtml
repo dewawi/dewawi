@@ -31,9 +31,10 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 	<?php if(!$offer['groups']): ?>
 	<p><?= $label(empty($offer['available']) ? 'UNAVAILABLE' : 'NONE'); ?></p>
 	<?php endif; ?>
-	<?php // Equipment the visitor asked for earlier: open until an option or a supplier choice in the named groups is made.
+	<?php // Equipment the visitor asked for earlier: shown until an option or a supplier choice in the named groups is made
+	// (the supplier choice lets the inquiry be sent; the requirement stays documented as open).
 	foreach($offer['required'] ?? [] as $required): ?>
-	<p class="inquiry-equipment-required alert alert-warning" role="status" data-equipment-required="<?= $this->escape(implode('|', $required['tokens'])); ?>"<?= $required['met'] ? ' hidden' : ''; ?>><?= $label('REQUIRED', [$required['label'], $required['value'], implode(', ', $required['groups'])]); ?></p>
+	<p class="inquiry-equipment-required alert alert-warning" role="status" data-equipment-required="<?= $this->escape(implode('|', $required['tokens'])); ?>"<?= $required['met'] || !empty($required['supplier']) ? ' hidden' : ''; ?>><?= $label('REQUIRED', [$required['label'], $required['value'], implode(', ', $required['groups'])]); ?></p>
 	<?php endforeach; ?>
 	<?php foreach($offer['groups'] as $group):
 		$selectable = array_filter($group['options'], static fn($option): bool => in_array($option['status'], ['priced', 'on_request'], true));
@@ -115,7 +116,7 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 			<dt class="inquiry-equipment-total-label" data-equipment-total-label><?= $offer['totals']['complete'] ? $label('TOTAL') : $label('SUBTOTAL'); ?></dt><dd class="inquiry-equipment-total-amount" data-equipment-total><?= $offer['totals']['known'] === null ? $label('ON_REQUEST') : $money($units($offer['totals']['known'])); ?></dd>
 		</dl>
 		<p class="inquiry-equipment-open" data-equipment-open<?= $offer['totals']['complete'] ? ' hidden' : ''; ?>><?= $label('OPEN'); ?></p>
-		<p class="inquiry-equipment-open" data-equipment-requirements-open<?= empty($offer['requirements']) ? ' hidden' : ''; ?>><?= $label('REQUIREMENTS_OPEN'); ?></p>
+		<p class="inquiry-equipment-open" data-equipment-requirements-open<?= !array_filter($offer['requirements'] ?? [], static fn($open): bool => ($open['status'] ?? 'open') === 'open') ? ' hidden' : ''; ?>><?= $label('REQUIREMENTS_OPEN'); ?></p>
 		<p class="inquiry-equipment-note"><?= $label('NOTE'); ?></p>
 		<?php else: ?>
 		<p class="inquiry-equipment-note"><?= $label('NOTE_NO_PRICES'); ?></p>

@@ -340,8 +340,94 @@ with (work / 'equipment-http.log').open('w') as log:
                 marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
                 print(str(width) + 'px rules: ' + marker)
                 check(result.returncode == 0 and marker.startswith('PASS:'), 'Option data rules browser workflow failed')
-        finally:
+            # Required pump answer ("integrierte Pumpe erforderlich"): open notice and subtotal until a pump is chosen; a supplier
+            # choice lets the inquiry be sent without meeting it; the choice survives an expired session and back navigation.
+            # A package across two alternatives groups replaces their alternatives (and vice versa), compatible options stay chosen.
             sql("UPDATE itemopt SET configgroup = NULL, excludes = NULL, requires = NULL, recommended = NULL, deliverymode = NULL WHERE clientid = 500 AND parentid = " + machine)
+            sql("UPDATE shopinquiryform SET fields = JSON_SET(fields, '$._settings.selection.equipment.hints[0].require', true) WHERE id = " + str(int(fixture['formid'])))
+            sql("UPDATE itemopt SET configgroup = 'Gehäuse' WHERE clientid = 500 AND sku IN ('SG', 'SH', 'SS') AND parentid = " + machine)
+            sql("UPDATE itemopt SET configgroup = 'Pumpe' WHERE clientid = 500 AND sku IN ('P1', 'P2') AND parentid = " + machine)
+            sql("UPDATE itemopt SET includes = 'VH; P2; SH' WHERE clientid = 500 AND sku = 'WP' AND parentid = " + machine)
+            required = r'''
+            (async function() {
+              const frame = document.getElementById('workflow'), result = document.getElementById('result');
+              function check(ok, message) { if(!ok) throw Error(message); }
+              let phase = 'load';
+              function wait(test) { return new Promise((resolve, reject) => {
+                let n = 0; const timer = setInterval(() => { let ok = false; try { ok = test(); } catch(e) {} if(ok) { clearInterval(timer); resolve(); } else if(++n > 300) { clearInterval(timer); reject(Error('Timeout at ' + phase)); } }, 50);
+              }); }
+              const d = () => frame.contentDocument;
+              const form = () => d().querySelector('#inquiry-form');
+              const step = name => form() && form().getAttribute('data-current-step') === name;
+              const option = title => [...d().querySelectorAll('.inquiry-equipment-option')].find(li => li.querySelector('.inquiry-equipment-name').textContent.trim() === title);
+              const box = title => option(title).querySelector('input');
+              const shown = el => !!el && !el.hidden;
+              const notice = () => d().querySelector('[data-equipment-required]');
+              const label = () => d().querySelector('[data-equipment-total-label]').textContent.trim();
+              const total = () => d().querySelector('[data-equipment-total]').textContent.trim();
+              const money = n => new Intl.NumberFormat('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(n) + ' EUR';
+              const supplier = group => [...d().querySelectorAll('[data-equipment-group]')].find(input => input.closest('.inquiry-equipment-group').querySelector('.inquiry-equipment-group-title').textContent.trim() === group);
+              const hidden = () => d().querySelector('[name=ausstattung]').value;
+              try {
+                await new Promise(resolve => { frame.onload = resolve; frame.src = TARGET; });
+                await wait(() => frame.contentWindow.jQuery && step('requirements'));
+                ['water', 'ambient', 'load'].forEach((name, i) => d().querySelector('[name=' + name + ']').value = ['7', '35', '100'][i]);
+                d().querySelector('[name=pumpe]').value = 'ja';
+                phase = 'requirements'; form().requestSubmit();
+                await wait(() => step('modell'));
+                d().querySelector('.select-catalog-suggestion[data-sku="ZZZ-SELECTION-00"]').click();
+                phase = 'model'; form().requestSubmit();
+                await wait(() => step('ausstattung'));
+                check(shown(notice()) && notice().textContent.includes('„Pumpe gewünscht: Ja“') && notice().textContent.includes('„Hydraulik“') && label().startsWith('Zwischensumme') && total() === money(9540) && shown(d().querySelector('[data-equipment-requirements-open]')), 'Required pump not shown as open');
+                supplier('Hydraulik').click();
+                check(!shown(notice()) && !shown(d().querySelector('[data-equipment-requirements-open]')) && label().startsWith('Zwischensumme'), 'Supplier choice not accepted or shown as complete');
+                supplier('Hydraulik').click(); box('Pumpe P1').click();
+                check(!shown(notice()) && label() === 'Gesamtpreis netto' && total() === money(9850), 'Chosen pump does not meet the requirement');
+                // Package across the pump and housing alternatives: replaces P1 and Super-Silent, keeps the compatible tank.
+                d().querySelectorAll('.inquiry-equipment-group').forEach(group => { group.open = true; });
+                box('Super-Silent').click(); box('Tank ohne Preis').click();
+                check(box('Pumpe P1').checked && box('Super-Silent').checked && box('Tank ohne Preis').checked, 'Single configuration');
+                box('Winterpaket').click();
+                check(box('Winterpaket').checked && !box('Pumpe P1').checked && !box('Super-Silent').checked && box('Tank ohne Preis').checked && ['Pumpe P2', 'Schallhaube', 'Verdampferheizung'].every(t => box(t).disabled && !box(t).checked)
+                  && !shown(notice()) && total() === money(10140) && label().startsWith('Zwischensumme') && shown(option('Standardgehäuse').querySelector('[data-equipment-replaced-by]')), 'Package does not replace the alternatives of its contents');
+                box('Pumpe P1').click();
+                check(!box('Winterpaket').checked && box('Pumpe P1').checked && !box('Pumpe P2').disabled && !box('Schallhaube').disabled && box('Tank ohne Preis').checked && !shown(notice()), 'Alternative does not replace the package');
+                box('Winterpaket').click();
+                const choice = hidden();
+                check(/^[a-f0-9]{64}:o:[a-f0-9]{16},o:[a-f0-9]{16}$/.test(choice), 'Package choice value: ' + choice);
+                // Expired session and back navigation restore the package choice and the met requirement.
+                await new Promise(resolve => setTimeout(resolve, 400));
+                await fetch('/test/expire', {credentials: 'same-origin'});
+                phase = 'expired'; form().requestSubmit();
+                await wait(() => step('contact') || (step('ausstattung') && d().querySelector('[data-inquiry-notice]')));
+                if(step('ausstattung')) { check(hidden() === choice, 'Package choice not restored after expiry'); form().requestSubmit(); await wait(() => step('contact')); }
+                phase = 'back'; d().querySelector('[data-inquiry-back]').click();
+                await wait(() => step('ausstattung'));
+                check(box('Winterpaket').checked && box('Tank ohne Preis').checked && box('Pumpe P2').disabled && !shown(notice()) && hidden() === choice && total() === money(10140), 'Package choice or met requirement not restored on back navigation');
+                check(d().documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Horizontal overflow');
+                result.textContent = 'PASS: required pump with open notice, subtotal and supplier choice, package across alternatives groups, restoration after expiry and back navigation';
+              } catch(e) { result.textContent = 'FAIL: ' + e.message; }
+            })();
+            '''
+            for width, ip in [(390, 'required-mobile'), (1280, 'required-desktop')]:
+                reset_rate()
+                body = required.replace('TARGET', json.dumps('/?ip=' + ip + '&lang=de'))
+                (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:860px;border:0}pre{white-space:pre-wrap;margin:0;height:40px;overflow:hidden}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + body + '</script>')
+                args = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-equipment-' + ip)), '--window-size=' + str(width) + ',900', '--virtual-time-budget=40000']
+                result = subprocess.run(args + ['--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=120)
+                marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
+                print(str(width) + 'px required: ' + marker)
+                check(result.returncode == 0 and marker.startswith('PASS:'), 'Required equipment browser workflow failed')
+            if shots:
+                # The state after choosing the package with a compatible option, for visual review.
+                shot = required.replace("const choice = hidden();", "if(SHOT) { result.textContent = 'PASS: shot'; return; } const choice = hidden();")
+                for width, ip in [(390, 'required-shot-mobile'), (1280, 'required-shot-desktop')]:
+                    reset_rate()
+                    (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:2560px;border:0}pre{white-space:pre-wrap;margin:0;height:40px;overflow:hidden}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + shot.replace('TARGET', json.dumps('/?ip=' + ip + '&lang=de')).replace('SHOT', 'true') + '</script>')
+                    subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-equipment-' + ip)), '--window-size=' + str(width) + ',2600', '--virtual-time-budget=40000', '--hide-scrollbars', '--force-device-scale-factor=1', '--screenshot=' + str(shots / ('equipment-package-' + str(width) + '.png')), address + '/browser'], capture_output=True, text=True, timeout=120)
+        finally:
+            sql("UPDATE itemopt SET configgroup = NULL, excludes = NULL, requires = NULL, recommended = NULL, deliverymode = NULL, includes = NULL WHERE clientid = 500 AND parentid = " + machine)
+            sql("UPDATE shopinquiryform SET fields = JSON_REMOVE(fields, '$._settings.selection.equipment.hints[0].require') WHERE id = " + str(int(fixture['formid'])))
         check(state()['hashes']['quote'] == before['hashes']['quote'] and state()['hashes']['quotepos'] == before['hashes']['quotepos'] and state()['hashes']['technicaldataset'] == before['hashes']['technicaldataset'], 'Public equipment flow changed quotes or technical data')
         log.flush()
         check('PHP Warning' not in (work / 'equipment-http.log').read_text() and 'PHP Fatal' not in (work / 'equipment-http.log').read_text(), 'PHP errors in public equipment path')

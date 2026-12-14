@@ -131,9 +131,13 @@ class Shops_Service_InquirySummary
 		foreach($equipment['supplier'] as $group) $rows[] = ['label' => $group['group'], 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_SUPPLIER')];
 		// Requested or required equipment without a choice: named for the offer, never priced or added here.
 		$or = ' '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_OR').' ';
-		foreach($equipment['requirements'] ?? [] as $open) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN'), 'value' => $open['type'] === 'answer'
-			? $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN_ANSWER', [$open['label'], $open['value'], implode(', ', $open['groups'])])
-			: $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN_OPTION', [$open['option'], implode($or, $open['requires'])])];
+		// A supplier choice does not meet a requirement; it is named as left to the supplier.
+		foreach($equipment['requirements'] ?? [] as $open) {
+			$supplier = ($open['status'] ?? 'open') === 'supplier' ? '_SUPPLIER' : '';
+			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN'), 'value' => $open['type'] === 'answer'
+				? $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN_ANSWER'.$supplier, [$open['label'], $open['value'], implode(', ', $open['groups'])])
+				: $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPEN_OPTION'.$supplier, [$open['option'], implode($or, $open['requires'])])];
+		}
 		if(!$equipment['selected'] && !$equipment['supplier']) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_OPTIONS'), 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_NONE')];
 		if(is_array($equipment['totals'])) $rows[] = ['key' => 'total', 'label' => $this->t($equipment['totals']['complete'] ? 'INQUIRY_SUMMARY_EQUIPMENT_TOTAL' : 'INQUIRY_SUMMARY_EQUIPMENT_SUBTOTAL'),
 			'value' => $equipment['totals']['known'] === null ? $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $money($equipment['totals']['known'], $equipment['totals']['currency'])];

@@ -55,18 +55,44 @@ class Application_Controller_Action_Helper_Positions extends Zend_Controller_Act
 
 		foreach($positions as $position) {
 			if($position->itemid && !$position->masterid) {
+				$hidden = $this->replacedOptions($optionsDb->getPositions($position->itemid), $positions, (int)$position->id);
 				$optionSets[$position->id] = $optionSetsDb->getPositionSets($position->itemid);
 				foreach($optionSets[$position->id] as $optionSet) {
-					$options[$position->id][$optionSet->id] = $optionsDb->getPositions($position->itemid, $optionSet->id);
-					foreach($options[$position->id][$optionSet->id] as $key => $option) {
+					$options[$position->id][$optionSet->id] = [];
+					foreach($optionsDb->getPositions($position->itemid, $optionSet->id) as $option) {
+						if(isset($hidden[(int)$option->id])) continue;
 						$price = $this->calculatePrice($option, $position, $priceRuleHelper, $positionTable);
-						$options[$position->id][$optionSet->id][$key]->price = $this->formatPrice($option, $price, $currency);
+						$option->price = $this->formatPrice($option, $price, $currency);
+						$options[$position->id][$optionSet->id][] = $option;
 					}
 				}
 			}
 		}
 
 		return [$options, $optionSets];
+	}
+
+	// IDs of item options not to list for a document position: contents of a package taken over as sub-position (not
+	// offered again) and standard equipment of an alternatives group in which a sub-position or package content is chosen.
+	private function replacedOptions($options, $positions, int $masterId): array
+	{
+		$chosen = $contained = $groups = $hidden = [];
+		foreach($positions as $position) if((int)$position->masterid === $masterId && trim((string)$position->sku) !== '') $chosen[trim((string)$position->sku)] = true;
+		if(!$chosen) return [];
+		foreach($options as $option) if(isset($chosen[trim((string)$option->sku)])) {
+			foreach(preg_split('/\s*[;\r\n]+\s*/u', trim((string)($option->includes ?? ''))) as $code) if($code !== '') $contained[$code] = true;
+		}
+		foreach($options as $option) {
+			$code = trim((string)$option->sku);
+			if((isset($chosen[$code]) || isset($contained[$code])) && trim((string)($option->configgroup ?? '')) !== '') $groups[trim((string)$option->configgroup)] = true;
+		}
+		foreach($options as $option) {
+			$code = trim((string)$option->sku);
+			if(isset($chosen[$code])) continue;
+			$standard = $option->price === null || (is_numeric($option->price) && (float)$option->price === 0.0);
+			if($standard ? isset($groups[trim((string)($option->configgroup ?? ''))]) : isset($contained[$code])) $hidden[(int)$option->id] = true;
+		}
+		return $hidden;
 	}
 
 	private function calculatePrice($option, $position, $priceRuleHelper, $positionTable)

@@ -301,7 +301,12 @@ class Contacts_Service_InquiryWorkflow
 		}
 		$formatter = new Shops_Service_InquirySummary($this->locale());
 		$money = fn(?float $amount): string => $amount === null ? $this->translate('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $formatter->price(['price' => $amount, 'currency' => $currency]);
-		$open = [];
+		$open = $contents = $replaced = [];
+		// Package contents are not positions of their own; the package position names them and what they replace.
+		foreach ($equipment['selected'] as $entry) if ($entry['status'] === 'package') {
+			$contents[$entry['package']][] = $entry['title'];
+			$replaced[$entry['package']] = array_merge($replaced[$entry['package']] ?? [], $entry['replaces'] ?? []);
+		}
 		foreach ($equipment['selected'] as $entry) {
 			if ($entry['status'] === 'package') continue;
 			$option = $current[$entry['key']] ?? null;
@@ -316,6 +321,10 @@ class Contacts_Service_InquiryWorkflow
 			if ($documented !== null && $documented !== $maintained) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PRICE_CHANGED', [$entry['title'], $money($documented), $money($maintained)]); $warnings[] = 'price_changed'; }
 			if ($entry['status'] === 'on_request' || $price <= 0) $open[] = $entry['title'];
 			$quantity = (float)$entry['quantity'] > 0 ? (float)$entry['quantity'] : 1.0;
+			$replaces = array_values(array_unique(array_merge($entry['replaces'] ?? [], $replaced[$entry['key']] ?? [])));
+			$description = implode("\n", array_filter([trim((string)$option->description),
+				empty($contents[$entry['key']]) ? '' : $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CONTENTS', [implode(', ', $contents[$entry['key']])]),
+				$replaces ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES', [implode(', ', $replaces)]) : ''], 'strlen'));
 			$positionDb->addPosition([
 				'parentid' => $quoteId,
 				'masterid' => $masterId,
@@ -323,7 +332,7 @@ class Contacts_Service_InquiryWorkflow
 				'itemid' => (int)$option->itemid ?: $itemId,
 				'sku' => (string)$option->sku,
 				'title' => (string)$option->title,
-				'description' => (string)$option->description,
+				'description' => $description,
 				'price' => $price,
 				'taxrate' => $taxrate,
 				'quantity' => $quantity,

@@ -153,7 +153,7 @@ class Shops_Service_SelectionEquipment
 			foreach(array_map($byCode, array_merge([], ...$parsed['includes'])) as $component) if($component !== null && $component !== $key && $all[$component]['status'] !== 'included') $all[$key]['includes'][] = $component;
 			$all[$key]['includes'] = array_values(array_unique($all[$key]['includes']));
 			foreach(array_map($byCode, array_merge([], ...$parsed['excludes'])) as $other) if($selectable($other) && $other !== $key) { $all[$key]['excludes'][] = $other; $all[$other]['excludes'][] = $key; }
-			// A requirement is met by one of its alternatives (chosen, in a chosen package or standard) or by a supplier choice of its group.
+			// A requirement names its alternatives and their groups; an alternative that is standard equipment meets it already.
 			foreach($parsed['requires'] as $alternatives) {
 				$tokens = $names = [];
 				foreach($alternatives as $code) {
@@ -178,6 +178,15 @@ class Shops_Service_SelectionEquipment
 			$choices = array_values(array_filter($keys, $selectable));
 			if(count($choices) > 1) { $sets[] = $choices; foreach($choices as $key) $all[$key]['one_of'][] = count($sets) - 1; }
 			foreach($keys as $key) if($all[$key]['status'] === 'included') $all[$key]['replaced_by'] = $choices;
+		}
+		// A package is an alternative to the other options of each set that holds one of its contents (also across several
+		// alternatives groups): choosing it replaces them and choosing one of them replaces the package; other options stay.
+		foreach($all as $key => $option) if($option['includes'] && $selectable($key)) foreach(array_slice($sets, 0) as $keys) {
+			if(!array_intersect($keys, $option['includes'])) continue;
+			$set = array_values(array_unique(array_merge(array_diff($keys, $option['includes']), [$key])));
+			if(count($set) < 2 || in_array($set, $sets, true)) continue;
+			$sets[] = $set;
+			foreach($set as $member) $all[$member]['one_of'][] = count($sets) - 1;
 		}
 		// Option data is part of the digest only where maintained, so offers without it keep their digest.
 		$digest = Items_Service_BergcoldSelection::digest(['policy' => self::POLICY, 'machine' => $offer['machine']['sku'], 'prices_shown' => $pricesShown, 'base' => $offer['base'], 'sets' => $sets,
@@ -213,13 +222,18 @@ class Shops_Service_SelectionEquipment
 		}
 		$present = [];
 		foreach($all as $key => $option) if($option['selected'] || $option['package'] !== null) $present[$key] = true;
-		$met = static fn(array $tokens): bool => (bool)array_filter($tokens, static fn(string $token): bool => isset(($token[0] === 'o' ? $present : $supplier)[substr($token, 2)]));
+		// A requirement is met by a chosen or packaged option; a supplier choice in a named group lets the inquiry be sent,
+		// but the requirement stays open (status "supplier") until the supplier has chosen.
+		$state = static function(array $tokens) use ($present, $supplier): string {
+			$has = static fn(string $type, array $keys): bool => (bool)array_filter($tokens, static fn(string $token): bool => $token[0] === $type && isset($keys[substr($token, 2)]));
+			return $has('o', $present) ? 'met' : ($has('g', $supplier) ? 'supplier' : 'open');
+		};
 		foreach($all as $key => $option) {
 			$all[$key]['blocked'] = !isset($present[$key]) && (bool)array_intersect($option['excludes'], array_keys($present));
 			$all[$key]['recommended'] = $option['recommended'] && $selectable($key) && !$all[$key]['blocked'];
 			$by = array_values(array_filter($option['replaced_by'], static fn($choice): bool => isset($present[$choice])));
 			if($by) { $all[$key]['replaced'] = true; $all[$by[0]]['replaces'][] = $option['title']; }
-			if(isset($present[$key])) foreach($option['requires'] as $requirement) if(!$met($requirement['tokens'])) $offer['requirements'][] = ['type' => 'option', 'group' => $option['group'], 'option' => $option['title'], 'requires' => $requirement['names']];
+			if(isset($present[$key])) foreach($option['requires'] as $requirement) if(($status = $state($requirement['tokens'])) !== 'met') $offer['requirements'][] = ['type' => 'option', 'group' => $option['group'], 'option' => $option['title'], 'requires' => $requirement['names'], 'status' => $status];
 		}
 		foreach($equipment['hints'] as $hint) {
 			$answer = $values[$hint['field']] ?? null;
@@ -231,14 +245,15 @@ class Shops_Service_SelectionEquipment
 			foreach($hint['components'] ?? [] as $name) array_push($targets, ...($components[trim($name)] ?? []));
 			$named = array_values(array_unique(array_merge(array_map('trim', $hint['groups'] ?? []), array_map(static fn($key): string => $all[$key]['group'], $targets))));
 			foreach($named as $title) if(isset($byTitle[$title]) && !in_array($row, $byTitle[$title]['hints'], true)) $byTitle[$title]['hints'][] = $row;
-			// A required answer is met by standard equipment, a chosen option or a supplier choice in the named groups.
+			// A required answer is met by standard equipment or a chosen option in the named groups (a supplier choice leaves it open).
 			$targets = array_values(array_unique($targets));
 			if(empty($hint['require']) || array_filter($targets, static fn($key): bool => $all[$key]['status'] === 'included')) continue;
 			$tokens = [];
 			foreach($targets as $key) array_push($tokens, 'o:'.$key, 'g:'.$all[$key]['group_key']);
 			$tokens = array_values(array_unique($tokens));
-			$offer['required'][] = ['label' => $row['label'], 'value' => $row['value'], 'groups' => $named ?: array_map('trim', $hint['components'] ?? []), 'tokens' => $tokens, 'met' => $met($tokens)];
-			if(!$met($tokens)) $offer['requirements'][] = ['type' => 'answer', 'label' => $row['label'], 'value' => $row['value'], 'groups' => $named ?: array_map('trim', $hint['components'] ?? [])];
+			$status = $state($tokens);
+			$offer['required'][] = ['label' => $row['label'], 'value' => $row['value'], 'groups' => $named ?: array_map('trim', $hint['components'] ?? []), 'tokens' => $tokens, 'met' => $status === 'met', 'supplier' => $status === 'supplier'];
+			if($status !== 'met') $offer['requirements'][] = ['type' => 'answer', 'label' => $row['label'], 'value' => $row['value'], 'groups' => $named ?: array_map('trim', $hint['components'] ?? []), 'status' => $status];
 		}
 		$tokens = []; $known = $pricesShown && isset($base['price']) ? self::units($base['price']) : null; $open = $known === null || $offer['requirements'];
 		foreach($byTitle as $title => $group) {
