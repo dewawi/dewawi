@@ -10,7 +10,7 @@ $prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tra
 	<p><?= $label('NOTICE'); ?></p>
 	<?php if($this->bergcoldError): ?><p role="alert"><?= $this->escape($this->translate($this->bergcoldError)); ?></p><?php endif; ?>
 	<?php if(!$view) { echo '</section>'; return; } ?>
-	<p><?= $this->escape($this->translate('CONTACT_INQUIRIES_REQUEST')); ?> #<?= (int)$view['inquiry']['id']; ?> · <?= $label('WATER'); ?> <?= $this->escape((string)$view['original_inputs']['water_outlet_degC']); ?> °C · <?= $label('AMBIENT'); ?> <?= $this->escape((string)$view['original_inputs']['ambient_degC']); ?> °C · <?= $label('DEMAND'); ?> <?= $this->escape((string)$view['original_inputs']['required_cooling_kW']); ?> kW</p>
+	<p><?= $this->escape($this->translate('CONTACT_INQUIRIES_REQUEST')); ?> #<?= (int)$view['inquiry']['id']; ?> · <?= $label('WATER'); ?> <?= $this->escape((string)$view['original_inputs']['water_outlet_degC']); ?> °C · <?= $label('AMBIENT'); ?> <?= $this->escape((string)$view['original_inputs']['ambient_degC']); ?> °C · <?= $label('DEMAND'); ?> <?= $this->escape((string)$view['original_inputs']['required_cooling_kW']); ?> kW<?php if(isset($view['original_inputs']['fluid_mixture'])): ?> · <?= $this->escape($this->translate('CONTACT_BERGCOLD_FLUID_'.strtoupper($view['original_inputs']['fluid_mixture']), [$view['original_inputs']['fluid_concentration_percent'], $this->translate('CONTACT_BERGCOLD_FLUID_'.strtoupper($view['original_inputs']['fluid_concentration_basis']))])); ?><?php endif; ?></p>
 	<?php if($view['saved']): ?>
 		<p role="status"><?= $label('SAVED'); ?></p>
 	<?php elseif($view['fluid_review']): ?>
@@ -27,7 +27,11 @@ $prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tra
 				<dt><?= $label('COOLING'); ?></dt><dd><?= $number($candidate['cooling_capacity_kW']); ?> kW</dd>
 				<dt><?= $label('DEVIATION'); ?></dt><dd><?= $number($candidate['deviation_kW']); ?> kW (<?= $number($candidate['deviation_percent']); ?> %) · <?= $label($candidate['deviation_kW'] < 0 ? 'BELOW' : ($candidate['deviation_kW'] > 0 ? 'ABOVE' : 'EXACT')); ?></dd>
 				<dt><?= $label('COUNTS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?> / <?= $candidate['circuit_count'] === null ? $label('UNPROVEN') : (int)$candidate['circuit_count']; ?></dd>
-				<dt><?= $label('POWER_COP'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW / <?= $number($candidate['compressor_cop']); ?></dd>
+				<?php // A water-glycol estimate keeps the water reference and the factor used; no COP across different boundaries. ?>
+				<?php if(isset($candidate['fluid_correction'])): $correction = $candidate['fluid_correction']; ?>
+				<dt><?= $label('FLUID_CORRECTION'); ?></dt><dd><?= $number($correction['reference']['cooling_capacity_kW']); ?> kW × <?= $this->escape((string)$correction['factors']['cooling_capacity']); ?> · <?= $label($correction['level'] === 'confirmed' ? 'FLUID_CONFIRMED' : 'FLUID_PLANNING'); ?></dd>
+				<?php endif; ?>
+				<dt><?= $label('POWER_COP'); ?></dt><dd><?= $candidate['power_input_kW'] === null ? '–' : $number($candidate['power_input_kW']).' kW'; ?> / <?= $candidate['compressor_cop'] === null ? '–' : $number($candidate['compressor_cop']); ?></dd>
 				<dt>Te / Tc</dt><dd><?= $this->escape($candidate['point']->Te_degC ?? $candidate['point']['Te_degC']); ?> °C / <?= $this->escape($candidate['point']->Tc_degC ?? $candidate['point']['Tc_degC']); ?> °C</dd>
 				<dt><?= $label('PRICE'); ?><?= $view['saved'] ? ' ('.$label('HISTORICAL').')' : ''; ?></dt><dd><?php if(array_key_exists('public_price', $candidate['commercial'])): ?><?= $this->escape($prices->price($candidate['commercial']['public_price'])).' – '.$label('COMMERCIAL_REVIEW'); ?><?php else: ?><?= $candidate['commercial']['base_price'] === null ? $label('PRICE_MISSING') : $this->escape($candidate['commercial']['base_price'].' '.$candidate['commercial']['currency']).' – '.$label('COMMERCIAL_REVIEW'); ?><?php endif; ?></dd>
 			</dl>
@@ -37,6 +41,12 @@ $prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tra
 			<details><summary><?= $label('EVIDENCE'); ?></summary>
 				<ul><?php foreach($candidate['technical']['reasons'] as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>
 				<?php foreach($candidate['compressors'] as $key => $compressor): ?><p><?= $this->escape($key.' · '.$compressor['package']['dataset_key'].' @'.$compressor['package']['revision'].' · '.$compressor['curve']['condition_set'].' · '.$compressor['package']['payload_sha256']); ?></p><?php endforeach; ?>
+				<?php if(isset($candidate['fluid_correction'])): $profile = $candidate['fluid_correction']['profile']; $series = (array)$profile['reference_series']; $source = (array)$profile['source']; ?>
+				<p><?= $this->escape($label('FLUID_PROFILE').': '.$profile['dataset_key'].' @'.$profile['revision'].' · '.$profile['title'].' · '.$profile['payload_sha256']); ?></p>
+				<p><?= $this->escape(implode(' · ', array_filter([$series['manufacturer'].' '.$series['series'], $series['refrigerant'] ?? null, $source['filename'] ?? null, $source['locator'] ?? null]))); ?></p>
+				<p><?= $this->escape(implode(', ', array_map(fn($f, $v) => $f.' '.($v ?? '?'), array_keys($candidate['fluid_correction']['factors']), $candidate['fluid_correction']['factors']))); ?></p>
+				<ul><?php foreach($candidate['fluid_correction']['open_checks'] as $check): ?><li><?= $this->escape($check); ?></li><?php endforeach; ?></ul>
+				<?php endif; ?>
 				<?php if(isset($candidate['attribute_snapshot'])): ?>
 				<p><?= $this->escape($candidate['attribute_snapshot']['kind'].' · '.$candidate['attribute_snapshot']['sha256']); ?></p>
 				<ul><?php foreach($candidate['attribute_snapshot']['attributes'] as $attribute): ?><li><?= $this->escape(($candidate['attribute_snapshot']['groups'][$attribute['atrsetid']]['title'] ?? '').' / '.$attribute['title'].' : '.$attribute['description'].' '.$attribute['uom']); ?></li><?php endforeach; ?></ul>

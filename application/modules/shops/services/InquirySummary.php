@@ -134,8 +134,9 @@ class Shops_Service_InquirySummary
 		if(($e['stage_key'] ?? '') !== '') $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_STAGE'), 'value' => $this->stage((string)$e['stage_key'])];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COOLING'), 'value' => $this->number($e['cooling_capacity_kW'], 2).' kW'];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_RESERVE'), 'value' => $this->number($e['deviation_percent'], 1).' % ('.$this->number($e['deviation_kW'], 2).' kW)'];
-		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_POWER'), 'value' => $this->number($e['power_input_kW'], 2).' kW'];
-		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COP'), 'value' => $this->number($e['compressor_cop'], 2)];
+		// A water-glycol estimate has no compressor COP and shows power only with a matching basis.
+		if(($e['power_input_kW'] ?? null) !== null) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_POWER'), 'value' => $this->number($e['power_input_kW'], 2).' kW'];
+		if(($e['compressor_cop'] ?? null) !== null) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COP'), 'value' => $this->number($e['compressor_cop'], 2)];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COMPRESSORS'), 'value' => (string)(int)$e['compressor_count']];
 		if(isset($e['circuit_count'])) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_CIRCUITS'), 'value' => (string)(int)$e['circuit_count']];
 		// Only a price the visitor was shown is documented; it is the net price of the article without equipment or shipping.
@@ -159,6 +160,11 @@ class Shops_Service_InquirySummary
 		if(isset($e['point']['Te_degC'], $e['point']['Tc_degC'])) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_POINT'), 'value' => 'Te '.$this->number($e['point']['Te_degC'], 1).' °C / Tc '.$this->number($e['point']['Tc_degC'], 1).' °C'];
 		if(is_array($machine['publication'])) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_PUBLICATION'), 'value' => (string)$machine['publication']['publication_key'].' · r'.(int)$machine['publication']['revision']];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_SOURCE'), 'value' => $this->t($machine['public'] ? 'INQUIRY_SUMMARY_SOURCE_PUBLIC' : 'INQUIRY_SUMMARY_SOURCE_INTERNAL').($machine['saved_at'] ? ' · '.$machine['saved_at'].' UTC' : '')];
+		// Water-glycol: the water reference, the factor and the profile revision actually used.
+		if(is_array($fluid = $e['fluid_correction'] ?? null)) {
+			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_FLUID'), 'value' => $this->number($fluid['reference']['cooling_capacity_kW'], 2).' kW × '.$fluid['factors']['cooling_capacity'].' · '.$fluid['profile']['dataset_key'].' r'.(int)$fluid['profile']['revision']];
+			if($fluid['level'] !== 'confirmed') $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_WARNING'), 'value' => $this->t('INQUIRY_SUMMARY_WARNING_FLUID')];
+		}
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_STATUS'), 'value' => $this->t('INQUIRY_SUMMARY_STATUS_PRELIMINARY')];
 		$warnings = [];
 		foreach((array)($e['compressors'] ?? []) as $compressor) {

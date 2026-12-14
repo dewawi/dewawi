@@ -69,6 +69,8 @@ try:
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-admin.py'), str(work), socket], cwd=root, check=True)
     if (work / 'selection-equipment-public.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-equipment.py'), str(work), socket], cwd=root, check=True)
+    if (work / 'selection-fluid-public.json').exists():
+        subprocess.run(['python3', str(root / 'tests/ui/inquiry-glycol.py'), str(work), socket], cwd=root, check=True)
 finally:
     if server is not None:
         server.terminate()

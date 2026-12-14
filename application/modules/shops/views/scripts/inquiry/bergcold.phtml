@@ -7,10 +7,14 @@ $money = fn($value, string $currency): string => $this->escape($number($value).'
 $prices = array_filter($selection['candidates'], static fn($candidate) => ($candidate['base_price'] ?? null) !== null);
 // Explanations (method defaults or form settings) only for values shown in at least one result.
 $metrics = ['cooling_capacity' => 'COOLING', 'deviation' => 'DEVIATION', 'power_input' => 'POWER', 'compressor_cop' => 'COP', 'compressor_count' => 'COMPRESSORS', 'circuit_count' => 'CIRCUITS'];
-$shown = static fn(string $field): bool => $field !== 'circuit_count' || array_filter($selection['candidates'], static fn($candidate) => ($candidate['circuit_count'] ?? null) !== null);
+$values = ['circuit_count' => 'circuit_count', 'power_input' => 'power_input_kW', 'compressor_cop' => 'compressor_cop'];
+$shown = static fn(string $field): bool => !isset($values[$field]) || array_filter($selection['candidates'], static fn($candidate) => ($candidate[$values[$field]] ?? null) !== null);
 $explanations = $selection['candidates'] ? array_filter(array_intersect_key($selection['explanations'] ?? [], $metrics), $shown, ARRAY_FILTER_USE_KEY) : [];
 // Only customer-relevant warnings are public; evidence, release and data-quality findings stay internal.
 $public = ['under_capacity'];
+// An empty result names the concrete, customer-relevant reason: another medium, a water-glycol limit or general conditions.
+$glycol = in_array('preliminary_fluid_correction', $selection['reasons'] ?? [], true); $limits = $selection['limits'] ?? [];
+$empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FLUID_REVIEW' : (!$glycol ? 'UNAVAILABLE' : (in_array('fluid_freezing', $limits, true) ? 'FLUID_FREEZING' : (in_array('fluid_concentration', $limits, true) ? 'FLUID_CONCENTRATION' : 'FLUID_UNAVAILABLE')));
 ?>
 <section class="inquiry-bergcold">
 	<?php if(!empty($selection['requirements'])): ?>
@@ -21,7 +25,7 @@ $public = ['under_capacity'];
 	</div>
 	<?php endif; ?>
 	<h3 class="h5"><?= $label('RESULTS'); ?></h3>
-	<?php if(!$selection['candidates']): ?><p role="status"><?= $label(in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FLUID_REVIEW' : 'UNAVAILABLE'); ?></p><?php else: ?><p><?= $label('PRELIMINARY_SHORT'); ?></p><?php endif; ?>
+	<?php if(!$selection['candidates']): ?><p role="status"><?= $label($empty); ?></p><?php else: ?><p><?= $label('PRELIMINARY_SHORT'); ?></p><?php endif; ?>
 	<div class="inquiry-catalog-items">
 	<?php foreach($selection['candidates'] as $candidate): $title = $candidate['machine']['title']; ?>
 		<article class="inquiry-catalog-item inquiry-bergcold-item">
@@ -53,8 +57,13 @@ $public = ['under_capacity'];
 			<details class="inquiry-bergcold-details">
 				<summary><?= $label('DETAILS'); ?></summary>
 				<dl class="inquiry-bergcold-values">
-					<dt><?= $label('POWER'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW</dd>
-					<dt><?= $label('COP'); ?></dt><dd><?= $number($candidate['compressor_cop']); ?></dd>
+					<?php if(isset($candidate['fluid'])): $fluid = $candidate['fluid']; ?>
+					<dt><?= $label('MEDIUM'); ?></dt><dd><?= $label($fluid['mixture'] === 'propylene_glycol_water' ? 'FLUID_PROPYLENE' : 'FLUID_ETHYLENE'); ?>, <?= $this->escape($this->translate($fluid['concentration_basis'] === 'volume_fraction' ? 'SHOPS_BERGCOLD_FLUID_VOLUME' : 'SHOPS_BERGCOLD_FLUID_MASS', [rtrim(rtrim($number($fluid['concentration_percent']), '0'), ',.')])); ?></dd>
+					<dt><?= $label('WATER_COOLING'); ?></dt><dd><?= $number($fluid['reference_cooling_capacity_kW']); ?> kW</dd>
+					<?php endif; ?>
+					<?php // Values without a matching basis (e.g. compressor power for a water-glycol estimate) are not shown. ?>
+					<?php if($candidate['power_input_kW'] !== null): ?><dt><?= $label('POWER'); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW</dd><?php endif; ?>
+					<?php if($candidate['compressor_cop'] !== null): ?><dt><?= $label('COP'); ?></dt><dd><?= $number($candidate['compressor_cop']); ?></dd><?php endif; ?>
 					<dt><?= $label('COMPRESSORS'); ?></dt><dd><?= (int)$candidate['compressor_count']; ?></dd>
 					<?php if(array_key_exists('circuit_count', $candidate) && $candidate['circuit_count'] !== null): ?><dt><?= $label('CIRCUITS'); ?></dt><dd><?= (int)$candidate['circuit_count']; ?></dd><?php endif; ?>
 					<?php if($candidate['stage_key'] !== 'full'): ?><dt><?= $label('STAGE'); ?></dt><dd><?= $label('STAGE_OTHER'); ?></dd><?php endif; ?>

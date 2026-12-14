@@ -29,7 +29,7 @@ $comparison = $this->comparison;
 		<article class="dw-card" style="min-width:0">
 			<h4><?= $this->escape($candidate['machine']['sku'].' – '.$candidate['machine']['title']); ?></h4>
 			<p><?= $label('COOLING'); ?>: <?= $number($candidate['cooling_capacity_kW']); ?> kW · <?= $number($candidate['deviation_percent']); ?> %</p>
-			<p><?= $label('POWER_COP'); ?>: <?= $number($candidate['power_input_kW']); ?> kW / <?= $number($candidate['compressor_cop']); ?></p>
+			<p><?= $label('POWER_COP'); ?>: <?= $candidate['power_input_kW'] === null ? '–' : $number($candidate['power_input_kW']).' kW'; ?> / <?= $candidate['compressor_cop'] === null ? '–' : $number($candidate['compressor_cop']); ?></p>
 			<p><?= $label('COUNTS'); ?>: <?= (int)$candidate['compressor_count']; ?> / <?= (int)$candidate['circuit_count']; ?> · <?= $this->escape($candidate['stage_key']); ?></p>
 			<p>Te / Tc: <?= $this->escape($candidate['point']['Te_degC'].' / '.$candidate['point']['Tc_degC']); ?> °C</p>
 			<details><summary><?= $label('EVIDENCE'); ?></summary>

@@ -1223,8 +1223,13 @@ form .hidden {
 
 .inquiry-bergcold-values {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* Labels keep whole words (cards allow breaks anywhere); long values wrap instead. */
+  grid-template-columns: minmax(min-content, 1fr) auto;
   gap: .25rem 1rem;
+}
+
+.inquiry-bergcold-values dt {
+  overflow-wrap: normal;
 }
 
 .inquiry-bergcold-values dd {

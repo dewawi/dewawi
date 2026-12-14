@@ -142,7 +142,7 @@ Automatisch geschehen nur die Stufen 1 und 2: Speichern, vorläufige Berechnung,
 
 - Die Kälteauslegung lehnt `automatic_quote=true` in der Formularkonfiguration ab. Ihre Ergebnisse haben immer `eligible=false`, öffentlich wie intern; die interne Auslegung setzt `automatic_quote=false`.
 - Angebote aus einer Auslegung können ohne positiven Preis des Artikels bzw. einer übernommenen Option nicht abgeschlossen werden.
-- Andere Medien als Wasser erzeugen keine berechnete Auswahl (siehe [Glykol und erweiterte Bedingungen](sizing-fluid-conditions.md)).
+- Wasser-Glykol rechnet nur mit einem zugeordneten Korrekturprofil; andere Medien erzeugen keine berechnete Auswahl (siehe [Glykol und erweiterte Bedingungen](sizing-fluid-conditions.md)).
 - Der ältere Weg `form_calc` mit ausdrücklich gesetztem `automatic_quote=true` und geprüften Formularwerten erstellt, schließt ab und versendet ein Angebot weiterhin ohne Mitarbeiter. Er wird nur bei vollständiger Freigabe aller Angaben genutzt. Ein Grundpreis von 0 oder ein fehlender Preis führt jetzt ebenfalls zur manuellen Prüfung statt zu einem kostenlosen Angebot. Dieser Weg verwendet nicht die Abschlussprüfung der Belegbearbeitung, sondern eigene Prüfungen (Preis, Währung, Steuer, Einheit, Optionen, Kontakt).
 
 ### Voraussetzungen für einen unbeaufsichtigten Versand (nicht aktiviert)

@@ -1,47 +1,110 @@
 # Produktauslegung: Glykol und erweiterte Betriebsbedingungen
 
-## Ausgangslage
+## Überblick
 
-Die Kälteauslegung (`compressor_polynomial_cooling`, BERGCOLD-Vergleich) rechnet ausschließlich mit drei Eingaben: Mediumaustrittstemperatur, maximaler Außenlufttemperatur und Kältebedarf. Die Leistungen beruhen auf Verdichterkennlinien und der vorläufigen 5-K-/15-K-Annäherung. Sie gelten für Wasser, eine Glykolkorrektur gibt es nicht.
+Die Kälteauslegung (`compressor_polynomial_cooling`, BERGCOLD-Vergleich) rechnet Wasser wie bisher aus Verdichterkennlinien. Für Wasser-Glykol (Ethylen- oder Propylenglykol) korrigiert sie das unveränderte Wasserergebnis anschließend mit einem zentral gepflegten Korrekturprofil der Maschine. Erst danach werden Bedarfsdeckung, Leistungsreserve und Rangfolge berechnet. Sonderpreise, Ausstattung und Angebotsablauf bleiben unverändert.
 
-Vor dieser Änderung wirkten die Formularfelder `medium`, `glykol_typ`, `glykol_anteil` usw. nur bei der älteren Formularberechnung (`form_calc`). Dort sperrt die Angabe `fluid_not_verified` die automatische Freigabe. In der Kälteauslegung wurden diese Felder dagegen ignoriert: Ein Kunde mit Wasser-Glykol erhielt öffentlich und intern Wasserleistungen als Empfehlung, die Auswahl wurde gespeichert und als Angebotsposition übernommen. Damit wurde stillschweigend mit Wasserwerten gerechnet.
+- Wasser: Ergebnisse, Nachweise und Auswahlkennungen sind byteidentisch zu vorher.
+- Wasser-Glykol mit zugeordnetem, nutzbarem Profil: reguläre Modellvorschläge mit „Kälteleistung (Auslegungswert)“, Reserve, Preis und Ausstattung, ohne manuelle Freigabe je Anfrage.
+- Maschine ohne passendes Profil: wird für dieses Medium nicht empfohlen; andere Maschinen bleiben verfügbar. Es wird nie still mit Wasserwerten gerechnet.
+- Keine Maschine berechenbar oder anderes Medium: Anfrage ohne Modellauswahl wie bisher, mit verständlichem Grund (z. B. zu nahe am Gefrierpunkt).
+- Historische Anfragen und gespeicherte Auswahlen werden nie neu berechnet.
 
-## Umgesetzte Sperre
+## Rechenweg
 
-`Shops_Service_InquirySelection::fluidReview()` ist die gemeinsame Regel für `form_calc` und die Kälteauslegung:
+1. Eingaben und Medium aus den vorhandenen Formularfeldern bestimmen (`Shops_Service_InquirySelection::coolingInputs`). Glykolart, Konzentrationsbasis und Anteil (0 < x ≤ 100) müssen vollständig sein; sonst manuelle Auslegung (`fluid_not_verified`).
+2. Verdichterrechnung unverändert (Wasserreferenz `compressor_sums`).
+3. Profil der Maschine suchen: genau ein aktuelles Profil, das die Artikelnummer ausdrücklich nennt, mit derselben Glykolart und Konzentrationsbasis und dem Kältemittel der Kennlinien. Mehrere Treffer sind mehrdeutig und sperren die Maschine.
+4. Faktoren für den Anteil (und ggf. die Austrittstemperatur) linear zwischen dokumentierten Stützstellen interpolieren, nie extrapolieren.
+5. `Q_korrigiert = Q_Wasserreferenz × Faktor_Kälteleistung`.
+6. Reserve und Bedarfsdeckung mit `Q_korrigiert`.
+7. Filter (Bedarf gedeckt) und Rangfolge (kleinste Reserve) mit `Q_korrigiert`.
 
-- Ist ein Medium angegeben, wird nur „Wasser“ oder „Water“ (Optionsbezeichnung, ohne Groß-/Kleinschreibung) gerechnet. Andere Werte wie „Wasser/Glykol“, „Sole“ oder ein frei eingegebener Text werden manuell geprüft. Das gilt auch für eine leere Angabe, wenn ein Medium abgefragt wird.
-- Jede Angabe in `glykol_typ` oder `glykol_anteil` führt ebenfalls zur manuellen Prüfung, auch „0“.
-- Formulare ohne Mediumfeld bleiben unverändert (Wasser).
+Der Leistungsaufnahmefaktor wird nur angewendet, wenn seine Basis `compressor_power_input` ist (die Rechnung kennt nur Verdichterleistung). Andernfalls bleibt die Leistungsaufnahme leer. Bei Glykol wird kein Verdichter-COP ausgegeben. Durchfluss- und Druckverlustfaktoren werden dokumentiert, aber nicht gerechnet (keine Hydraulikauslegung).
 
-Wirkung:
+Ein Profil wird je Berechnung einmal geladen (eine Abfrage für alle Maschinen). Ein Profil, dessen aktuelle Revision zurückgezogen ist, wirkt nicht mehr; ältere Revisionen werden nicht ersatzweise verwendet.
 
-- **Öffentlich:** Es wird keine Berechnung ausgeführt und kein Modell angezeigt. Stattdessen erscheint der Hinweis „Für Wasser-Glykol-Gemische und andere Medien legen wir das Gerät individuell aus …“, und die Anfrage kann ohne Modellauswahl gesendet werden. Die Anfrage speichert den Grund `fluid_not_verified`. Eine bereits gewählte Modellkennung wird abgewiesen. Das kann vorkommen, wenn das Medium erst in einem späteren Formularschritt abgefragt wird; der Kunde erhält dann die bestehende Meldung, ohne Modellauswahl zu senden. Mediumfelder gehören deshalb in den Schritt der Betriebsbedingungen.
-- **Intern (Anfrage und „Neue Auslegung“):** Der Vergleich zeigt keine Wasserleistungen, sondern den Hinweis, das Gerät anhand der Herstellerunterlagen manuell auszulegen. Speichern einer Auswahl wird serverseitig abgewiesen (409). Kundenzuordnung und Angebotsentwurf bleiben möglich; der Entwurf enthält dann keine berechnete Position.
-- **Neue Auslegung:** Das Formular hat das Pflichtfeld „Medium“ (Wasser vorausgewählt, Wasser-Glykol-Gemisch, anderes Medium). Andere Medien werden mit allen Bedingungen gespeichert; Glykolart und Konzentration stehen in der Notiz.
-- Bereits gespeicherte Auswahlen und historische Anfragen werden nicht neu bewertet oder verändert.
+## Datenvertrag `machine_fluid_correction`
 
-## Zielstruktur für Glykolkorrekturen (vorbereitet, nicht umgesetzt)
+Datensatztyp in `technicaldataset` (bestehender JSON-Import, Revisionen, Quellen, Prüfsummen, Freigabe und Entzug). Keine SQL-Migration: `dataset_type` ist bereits ein freies Feld. Geprüft durch `Items_Service_FluidCorrection::data()`.
 
-Stoffwerte und gerätespezifische Korrekturen bleiben getrennt und revisionsgebunden in den vorhandenen technischen Datensätzen (`technicaldataset`: Import, Quellen, Prüfsummen, Freigabe und Entzug). Neue Tabellen oder SQL-Migrationen sind nicht nötig.
+| Feld | Inhalt |
+| --- | --- |
+| Kopf (`dataset_key`, `revision`, `manufacturer_name`, `manufacturer_revision`, `data_owner`, `source`, `sources`) | Schlüssel, unveränderliche Revision, Datenverantwortung, Quelldokument mit SHA-256, Fundstelle und Revision |
+| `contract_version` | `1` |
+| `usage` | `planning_estimate` (Planungsprofil), `technically_confirmed` (technisch bestätigt) oder `synthetic_test_only` |
+| `title`, `reference_series` | Bezeichnung; Hersteller, Baureihe, Kältemittel und Fundstelle der Referenz |
+| `mixture`, `concentration_basis` | `ethylene_glycol_water`/`propylene_glycol_water`; `mass_fraction`/`volume_fraction`. `null` = unbekannt (rechnet nicht) |
+| `reference_basis` | `water_same_outlet_temperature` (gerechnet), `water_same_mean_temperature` (nicht unterstützt) oder `null` |
+| `power_input_basis` | `compressor_power_input`, `unit_power_input` oder `null` |
+| `temperatures_degC` | optionale Temperaturachse (Austrittstemperatur); `null` = nur Konzentrationsachse |
+| `rows[]` | `concentration_percent`, `freezing_degC`, `cooling_capacity`, `power_input`, `volume_flow`, `pressure_loss` (jeweils `null` = unbekannt, nie 1) und bei Temperaturachse `fluid_outlet_degC`; vollständiges Raster, streng aufsteigend |
+| `freeze_margin_K`, `fluid_outlet_degC` | Mindestabstand zum Gefrierpunkt; Gültigkeitsbereich der Austrittstemperatur |
+| `assignment` | `machine_skus` (genaue Artikelnummern, höchstens 500) und `refrigerants` |
+| `missing_evidence`, `calculation_basis` | offene Nachweise; Rechenbasis als Text |
 
-| Baustein | Status | Inhalt |
-| --- | --- | --- |
-| `fluid_properties` | vorhanden (D5A) | Fluidprodukt, Ethylen-/Propylenglykol, Massen- oder Volumenanteil, Raster für Dichte, cp, Viskosität und Gefriergrenzen; ohne Extrapolation |
-| `pressure_loss_map`, `pump_curve`, `hydraulic_path` | vorhanden (D5A) | Druckverlust je Fluidrevision, Pumpenkennlinie und Kreislaufbilanz |
-| Gerätekorrektur (z. B. `machine_fluid_correction`) | fehlt | herstellerbezogene Korrekturfaktoren einer Baureihe oder eines Modells |
+Nutzungsstufen: Ein Planungsprofil rechnet ohne Freigabe, sobald es einer Maschine zugeordnet ist; Ergebnisse tragen intern die Stufe `planning`. Freigeben (`approve`) lässt sich nur ein vollständiges `technically_confirmed`-Profil ohne offene Nachweise; erst dann lautet die Stufe `confirmed`. Die Bestätigung der Gesamtmaschine bleibt davon getrennt.
 
-Ein künftiger Vertrag für die Gerätekorrektur braucht mindestens:
+Quellenregeln: Ein Import mit `production_import_allowed: false` wird intern genutzt, aber nie öffentlich. Öffentliche Auswahlen mit ausdrücklich freigegebenen Quellen (Rechteprüfungen älterer Veröffentlichungen) nutzen nur Profile dieser Quellen; ein abgewiesenes Profil sperrt nur die Maschinen, die es nennt. Profile anderer Mandanten werden nie gelesen; Untermandanten lesen Profile des Hauptmandanten über die bestehende Artikelfreigabe.
 
-- Bindung an Artikel, Modell oder Baureihe und Kältemittel sowie Herstellerdokument, Revision, Seite und Tabelle.
-- Fluidbezug: Glykolart, Konzentrationsbasis (Masse/Volumen), gegebenenfalls exakte `fluid_properties`-Revision.
-- Achsen: Konzentration, bei Bedarf Austrittstemperatur, jeweils streng aufsteigend und ohne Extrapolation.
-- Faktoren je Stützstelle: Kälteleistung, Leistungsaufnahme, Durchfluss und Druckverlust. Fehlende Faktoren bleiben unbekannt und werden nicht mit 1 ersetzt.
-- Ausdrücklich angegebene Bezugsgröße: z. B. gegenüber Wasser bei gleicher Austrittstemperatur oder bei gleicher mittlerer Temperatur. Hersteller verwenden unterschiedliche Bezüge.
-- Gültigkeitsgrenzen: minimale Austrittstemperatur je Konzentration, Frostabstand und Konzentrationsbereich.
-- `usage` (`synthetic_test_only`/`source_documented`), Freigabestatus und `missing_evidence`.
+## Planungsprofile Ethylen- und Propylenglykol
 
-Eine Glykolleistung darf erst ausgegeben werden, wenn für die gewählte Maschine ein freigegebener Korrekturdatensatz derselben Glykolart und Konzentrationsbasis vorliegt und alle Eingaben innerhalb der Grenzen liegen. Andernfalls bleibt die manuelle Prüfung bestehen. Faktoren aus anderen Herstellerunterlagen dürfen nicht auf fremde Maschinen übertragen werden. Die im Auftrag genannten Beispiele (Daikin AGZ-3, S. 11, Tabellen 4/5; Trane CG-PRC048B-GB, S. 20) zeigen nur, wie solche Tabellen aufgebaut sind. Ihre Werte wurden nicht übernommen.
+Datei: [`machine-fluid-correction-glycol-planning.json`](machine-fluid-correction-glycol-planning.json), zwei Profile (`glycol_ethylene_mass_planning`, `glycol_propylene_mass_planning`), Revision 1, Massen-%, 5–50 %.
+
+| Inhalt | Grundlage |
+| --- | --- |
+| Kälteleistung, Verdichter-Leistungsaufnahme, Druckverlust Verdampfer | Airedale SpiraChill Cooling Only 80.3–240.6, Technical Bulletin v.1.0 (05.2023), S. 20, „% … glycol by weight“, R32; SHA-256 der am 14.12.2026 geladenen Datei `d6cd218c…5f96` |
+| Durchfluss | nicht angegeben (`null`) |
+| Gefrierpunkte Ethylenglykol | Airedale druckt für beide Glykole dieselbe Tabelle; je Zeile gilt der wärmere Wert aus Airedale und MAXA HWA1-A Rev. 05, S. 41 (10–50 %, linear, 0 °C für Wasser) |
+| Gefrierpunkte Propylenglykol | je Zeile der wärmere Wert aus Airedale und einer Propylenglykol-Gefrierpunkttabelle nach Gewichts-% (SHA-256 `ac07776f…b3c1`) |
+| Frostabstand, Gültigkeitsbereich | Planungsannahmen: 5 K; Austrittstemperatur −10 bis 20 °C. Die Betriebsgrenzen der Maschine (Verdichter-Einsatzgrenzen, veröffentlichte Eingabebereiche) gelten unverändert |
+| Bezug | Annahme: Wasser bei gleicher Austrittstemperatur (Airedale nennt 12/7 °C als Datenbedingung) |
+
+Plausibilisierung: MAXA HWA1-A (R410A) nennt für 10/20/30/40/50 % die Leistungsfaktoren 0,985/0,980/0,970/0,965/0,955; Airedale Ethylenglykol 0,994/0,986/0,976/0,964/0,950, Propylenglykol 0,990/0,976/0,960/0,939/0,916. Die Größenordnung stimmt überein; Propylenglykol mindert die Leistung stärker. Trane CG-PRC015-E4 (Zertifikat des Servers abgelaufen) und Johnson Controls 150.72-ICOM6 (Datei zu groß für den Abruf) konnten nicht verglichen werden.
+
+Offene Punkte (`missing_evidence`): Übertragbarkeit auf BERGCOLD/R454B, Bezugsgröße, Anwendungsgrenzen, Frostabstand, fehlender Durchflussfaktor, Nutzungsrechte. Das Airedale-Dokument untersagt die Vervielfältigung („Reproduction, even in part, is FORBIDDEN © CLIVET S.p.A.“); die Nutzung der Faktoren ist vor dem produktiven Import zu bestätigen. Die Profile sind Planungswerte, keine bestätigten BERGCOLD-Messwerte.
+
+Die vorbereitete MAXA-Referenz [`machine-fluid-correction-reference.json`](machine-fluid-correction-reference.json) bleibt eine Vergleichsgrundlage: Glykolart und Basis sind dort unbekannt, sie rechnet daher nicht und ist nicht öffentlich nutzbar.
+
+## Gemeinsame Zuordnung zu den BERGCOLD-Baureihen
+
+Einmalig je Mandant (Eigentümer der Produktauslegung):
+
+1. Artikelnummern der Maschinen ermitteln, die für Glykol angeboten werden (genaue SKUs aus der Maschinenauswahl der Produktauslegung; keine Ableitung aus ähnlichen Bezeichnungen). Kältemittel der Kennlinien prüfen (vorbelegt: `R454B`).
+2. Dieselbe Liste in beide Profile eintragen, z. B.:
+
+   ```sh
+   jq --slurpfile skus skus.json '.datasets[].data.assignment.machine_skus = $skus[0]' docs/machine-fluid-correction-glycol-planning.json > glycol-planning.json
+   ```
+
+   (`skus.json` enthält ein JSON-Array der Artikelnummern.) Baureihenspezifische Profile sind möglich: eigenes Profil mit anderem `dataset_key` und nur den Artikeln dieser Baureihe; eine Maschine darf je Glykolart und Basis nur in einem Profil stehen.
+3. Offline prüfen: `php tools/technical-import.php --file=glycol-planning.json --validate`
+4. Probelauf und Import in den Mandanten (ohne `--write` nur Probelauf): `php tools/technical-import.php --file=glycol-planning.json --socket=… --database=… --db-user=… --user=<Benutzer> --client=<Mandant> --write`
+
+Danach rechnen interne Auslegung und Website sofort mit Glykol; weitere Freigaben sind nicht nötig. Ein identischer erneuter Import ändert nichts. Neue Maschinen oder geänderte Faktoren: neue Revision mit `"supersedes": {"dataset_key": …, "revision": <alt>}` importieren. Neue Berechnungen nutzen sofort die neue Revision; gewählte Modelle mit geänderten Werten werden vor dem Absenden zur Prüfung neu angezeigt, gespeicherte Nachweise behalten die verwendete Revision. Abschalten: aktuelle Revision zurückziehen.
+
+## Formular
+
+Öffentliche Formulare nutzen die vorhandenen Felder; die Zuordnung steht in `_settings.selection.fluid` (geprüft in `Shops_Model_FormConfig::bergcoldSettings`). Beispiel:
+
+```json
+"fluid": {"medium_field": "medium", "water": ["wasser"], "glycol": ["glykol"],
+  "type_field": "glykol_typ", "types": {"eg": "ethylene_glycol_water", "pg": "propylene_glycol_water"},
+  "concentration_field": "glykol_anteil", "concentration_basis": "mass_fraction"}
+```
+
+- Felder müssen im Schritt der Betriebsbedingungen oder davor stehen; Medium und Glykolart als Auswahl, Anteil als Zahl mit Einheit `%`. Die Werte müssen in den Feldoptionen vorkommen; Wasser- und Glykolwerte dürfen sich nicht überschneiden.
+- Die Basis ist fest (`concentration_basis`) oder kommt aus einem Auswahlfeld (`basis_field` mit `bases`). Massen- und Volumenprozent werden nie gleichgesetzt; das Feld sollte z. B. „Glykolanteil (Massen-%)“ heißen. Glykolfelder werden über `depends_on` nur bei Wasser-Glykol gezeigt.
+- Formulare ohne `fluid` verhalten sich wie bisher (jedes andere Medium und jede Glykolangabe → manuelle Auslegung). `form_calc`, Varianten und andere Formulare sind unverändert.
+- Für Formular 865 (Produktivumgebung) ist die Einstellung noch nicht gesetzt; sie wird mit den tatsächlichen Optionswerten des Formulars ergänzt (keine Änderung produktiver Daten in diesem Auftrag).
+
+Interne „Neue Auslegung“: Medium, Glykolart (Ethylen-/Propylenglykol) und „Glykolanteil (Massen-%)“; die Glykolfelder erscheinen nur bei Wasser-Glykol und bleiben bei Fehlern und Wiederaufnahme erhalten. Glykolangaben zu anderen Medien werden nicht gespeichert.
+
+## Darstellung und Nachweis
+
+- **Website:** „Kälteleistung (Auslegungswert)“, Reserve, Preis/Sonderpreis und Ausstattung wie bei Wasser; ein allgemeiner Hinweis („Die Auslegungswerte basieren auf Ihren angegebenen Betriebsbedingungen. Die endgültige Gerätekonfiguration wird im Angebot bestätigt.“). In den Details: Medium mit Anteil und Kälteleistung mit Wasser; Leistungsaufnahme und COP nur, wenn sie zur Rechnung passen. Faktoren, Profile, Quellen und Prüfstände werden nicht öffentlich gezeigt. Leeres Ergebnis: Hinweis auf zu geringen Abstand zum Gefrierpunkt, nicht berechenbaren Anteil oder allgemein nicht berechenbares Gemisch.
+- **Nachweis** (`fluid_correction` in der Auswahl): Medium, Glykolart, Anteil und Basis, Profilschlüssel, Revision, Prüfsumme, Stufe, Quelle, verwendete Faktoren, Grenzen, Bezugsbasis, Wasserreferenz, korrigierte Leistung und offene Prüfungen. Teil der Auswahlprüfsumme; vom Browser gesendete Faktoren oder Leistungen werden ignoriert.
+- **Intern:** Vergleich und gespeicherte Auswahl zeigen Wasserreferenz × Faktor, Stufe, Profil mit Revision und Quelle sowie offene Prüfungen. E-Mail-Zusammenfassung und Angebotsentwurf übernehmen Medium und Auslegungswert; die internen Notizen des Entwurfs enthalten Glykolkorrektur und Prüfhinweis.
 
 ## Weitere Betriebsbedingungen
 
@@ -61,7 +124,7 @@ Diese Angaben ergänzen die Auslegung später, ohne Angebote zu blockieren. Bis 
 
 Für jede angebotene Baureihe:
 
-- Glykolkorrekturtabellen für Leistung, Leistungsaufnahme, Durchfluss und Druckverlust je Glykolart und Konzentration, mit Bezugsgröße und Grenzen.
+- Eigene Glykolkorrekturtabellen (ersetzen die Planungsprofile) für Leistung, Leistungsaufnahme, Durchfluss und Druckverlust je Glykolart und Konzentration, mit Bezugsgröße und Grenzen.
 - Minimale Austrittstemperatur und Frostschutzanforderungen je Konzentration; erforderliche Optionen bei Glykolbetrieb.
 - Wasserseitige Druckverlustkennfelder und Kennlinien der Pumpenoptionen.
 - Gesamtmaschinenleistung und Leistungsaufnahme (statt nur Verdichterkennlinien), Mindestwasserinhalt, Schalldaten je Option.
@@ -69,5 +132,6 @@ Für jede angebotene Baureihe:
 
 ## Prüfung
 
-- `php tests/security/inquiry-selection.php`: Regel für Wasser, Glykol, leeres oder unbekanntes Medium und Glykolfelder; Kälteauslegung ohne Berechnungsaufruf, abgewiesene Modellwahl und öffentlicher Hinweis.
-- `python3 tests/items/technical-data.py --bergcold-selection-only`: interne Auslegung mit Glykol oder anderem Medium (gespeichert, kein Vergleich, Speichern abgewiesen), öffentliche Anfragen mit Glykolangaben, ausdrücklich Wasser weiterhin berechnet, HTTP-Weg der neuen Auslegung.
+- `php tests/items/fluid-correction.php`: Vertrag, Stützstellen, Interpolation (35 % → 0,9675/0,975/1,12/1,235), Referenzfall 30 % (22,85 kW → 22,1645 kW, Reserve 2,1645 kW / 10,8225 %), Grenzen, Gefrierabstand, Leistungsbasis und die gelieferten Planungsprofile.
+- `python3 tests/items/technical-data.py --php-only`: Import, Revisionen, Freigabe/Entzug, Mandanten (`fluid-correction-db.php`); öffentliche und interne Auslegung mit 45 Maschinen, Filter und Rangfolge, eine Profilabfrage je Berechnung, Nachweis, Profiländerung, Quellen, Mehrdeutigkeit, Kältemittel, Formularbewertung (`selection-fluid-db.php`); interne „Neue Auslegung“ mit Glykol (`inquiry-sizing-db.php`).
+- `php tests/security/inquiry-selection.php`: Formulare ohne `fluid`-Einstellung (unverändertes Verhalten).

@@ -125,7 +125,7 @@ with (work / 'public-http.log').open('w') as log:
             # Maintained special price: highlighted offer price, struck-through list price, actual saving and net note.
             check(all(text in page for text in ['Angebotspreis', '1.080,11 EUR', 'Listenpreis <del>1.200,1', '10 % Preisvorteil', 'zzgl. gesetzlicher Umsatzsteuer']), 'Public special price display missing')
             # Decisive values on the card, further values in one closed native details element per card, explanations once.
-            check(page.count('<details class="inquiry-bergcold-details">') == 3 and page.count('class="inquiry-bergcold-explanations"') == 1 and 'Synthetic form explanation of the reserve' in page and 'Verhältnis von Kälteleistung zu elektrischer Leistungsaufnahme der Verdichter' in page and 'Geschätzte Kälteleistung' in page, 'Result details or explanations missing')
+            check(page.count('<details class="inquiry-bergcold-details">') == 3 and page.count('class="inquiry-bergcold-explanations"') == 1 and 'Synthetic form explanation of the reserve' in page and 'Verhältnis von Kälteleistung zu elektrischer Leistungsaufnahme der Verdichter' in page and 'Kälteleistung (Auslegungswert)' in page, 'Result details or explanations missing')
         for secret in ['payload_sha256', 'approval_sha256', 'coefficients_C0_to_C9', 'BERG-SELECT-COMP', 'PUB-ATTR-COMP', 'PRIVATE MACHINE DESCRIPTION', 'attribute_snapshot', 'Maschinenaufbau', '5 K', '15 K', 'Verdampfung', 'Verflüssigung', 'Nachweise', 'Kältemittelzuordnung', 'Freigabe']:
             check(secret not in page, 'Public response leaked ' + secret)
         values = dict(tokens, step='contact', email='public-http-main@example.test', privacy='1', sku='FORGED', bergcold_choice=choices[0]['data-itemid'])
