@@ -85,7 +85,7 @@ class Server:
                     subject = f"{request.get('prefix', 'Generated')} {number}"
                     data = (f'From: Sender <sender@mail.test>\r\nTo: inbox@mail.test\r\nSubject: {subject}\r\nMessage-ID: <{request.get("prefix", "g")}-{number}@mail.test>\r\n'
                             f'Date: Tue, 01 Dec 2026 10:00:00 +0000\r\n\r\nSynthetic body {number}\r\n').encode()
-                    box['messages'].append({'uid': box['uidnext'], 'flags': set(), 'date': '01-Dec-2026 10:00:00 +0000', 'data': data})
+                    box['messages'].append({'uid': box['uidnext'], 'flags': set(), 'date': request.get('internaldate', '01-Dec-2026 10:00:00 +0000'), 'data': data})
                     box['uidnext'] += 1
                 box['modseq'] += 1
                 result['uidnext'] = box['uidnext']

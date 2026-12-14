@@ -1,0 +1,246 @@
+"""Shared processing over loopback HTTP with the real ACL and CSRF plugins: actions only by POST with the CSRF token, readers,
+foreign tenants and administrators without membership, outdated views (conflict with the current state), manipulated
+values, the edit permission per member; then headless Chromium in German and English at 1280/390 px (quick filters,
+counters, take over and finish from the message without a dialog) and screenshots."""
+from pathlib import Path
+import http.cookiejar
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+work = Path(sys.argv[1]).resolve()
+address = sys.argv[2]
+if not re.fullmatch(r'/tmp/dewawi-mail-[a-zA-Z0-9_]+', str(work)) or not re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', address):
+    raise RuntimeError('Only the disposable local mail fixture is accepted')
+root = Path(__file__).resolve().parents[2]
+checks = 0
+
+
+def check(ok, message):
+    global checks
+    checks += 1
+    if not ok:
+        raise AssertionError(message)
+
+
+def php(code):
+    """Runs fixture code with the test bootstrap against the isolated database; returns its JSON output."""
+    result = subprocess.run(['php'], input='<?php require ' + json.dumps(str(root/'tests/mail/bootstrap.php')) + '; $db = Mail_Model_Database::adapter(); ' + code,
+                            capture_output=True, text=True, env=dict(os.environ, DEWAWI_MAIL_TEST=str(work)), timeout=60)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return json.loads(result.stdout or 'null')
+
+
+# 91 and 92 work on requests of the shared mailbox, 93 only reads, 94 belongs to tenant 2; 91 also owns a personal mailbox.
+seed = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+foreach ([91 => 1, 92 => 1, 93 => 1, 94 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Flow user ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$box = static function (array $values) use ($db, $now): int {
+	$db->insert('mailbox', $values + ['clientid' => 1, 'created' => $now, 'imaphost' => 'mail.test', 'imapport' => 993, 'imapsecurity' => 'tls', 'credentialsource' => 'imap', 'syncenabled' => 1,
+		'syncstatus' => 'ok', 'lastsuccess' => $now, 'foldersync' => $now]);
+	return (int)$db->lastInsertId();
+};
+$team = $box(['name' => 'Service', 'address' => 'service@mail.test', 'imapuser' => 'service@mail.test', 'type' => 'shared']);
+$own = $box(['name' => 'Eigenes Postfach', 'address' => 'flow91@mail.test', 'imapuser' => 'flow91@mail.test', 'type' => 'personal', 'owneruserid' => 91]);
+foreach ([[$team, 91, 1], [$team, 92, 1], [$team, 93, 0], [$own, 91, 0]] as [$mailbox, $user, $canWork]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+foreach ([$team, $own] as $mailbox) $db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $mailbox, 'name' => 'INBOX', 'role' => 'inbox', 'pathdelimiter' => '/', 'uidvalidity' => 7, 'uidnext' => 10,
+	'servercount' => 6, 'pendingcount' => 0, 'lastsync' => $now, 'fullsync' => $now, 'syncstatus' => 'ok', 'created' => $now]);
+$ids = [];
+$message = static function (int $mailbox, int $uid, string $subject, string $received, array $values = []) use ($db, $now, &$ids): void {
+	$db->insert('mailmessage', $values + ['clientid' => 1, 'mailboxid' => $mailbox, 'sourcekey' => hash('sha256', 'workflow' . $mailbox . $uid), 'source' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 7,
+		'uid' => $uid, 'subject' => $subject, 'fromname' => 'Kunde ' . $uid, 'fromaddress' => 'kunde' . $uid . '@kunde.test', 'bodytext' => 'Bitte um Rückmeldung zu ' . $subject, 'searchtext' => 'Rückmeldung ' . $subject,
+		'receivedutc' => $received, 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/workflow/' . count($ids), 'rawsize' => 1, 'rawsha256' => str_repeat('f', 64), 'created' => $now]);
+	$ids[$subject] = (int)$db->lastInsertId();
+};
+$message($team, 1, 'Anfrage Pumpe', '2026-12-13 09:00:00', ['workstate' => 'open']);
+$message($team, 2, 'Anfrage Ventil', '2026-12-13 08:00:00', ['workstate' => 'open']);
+$message($team, 3, 'Reklamation Lager', '2026-12-12 15:00:00', ['workstate' => 'progress', 'workuserid' => 92, 'workby' => 92, 'workchanged' => '2026-12-12 16:00:00', 'workrevision' => 1]);
+$message($team, 4, 'Bestellung erledigt', '2026-12-12 10:00:00', ['workstate' => 'done', 'workuserid' => 91, 'workby' => 91, 'workchanged' => '2026-12-12 11:00:00', 'workrevision' => 2]);
+$message($team, 5, 'Newsletter alt', '2026-12-01 10:00:00');
+$message($team, 6, 'Anfrage entfernt', '2026-12-11 10:00:00', ['workstate' => 'open', 'serverremoved' => $now]);
+$message($own, 1, 'Persönliche Nachricht', '2026-12-13 07:00:00');
+echo json_encode(['team' => $team, 'own' => $own, 'ids' => $ids]);
+''')
+team, own, ids = seed['team'], seed['own'], seed['ids']
+PUMPE, VENTIL, LAGER, DONE, OLD, PERSONAL = ids['Anfrage Pumpe'], ids['Anfrage Ventil'], ids['Reklamation Lager'], ids['Bestellung erledigt'], ids['Newsletter alt'], ids['Persönliche Nachricht']
+
+
+def state(message):
+    return php(f'echo json_encode($db->fetchRow("SELECT workstate, workuserid, workby, workrevision FROM mailmessage WHERE id = {int(message)}"));')
+
+
+def reset():
+    php(f'''$db->update('mailmessage', ['workstate' => 'open', 'workuserid' => null, 'workby' => null, 'workchanged' => null, 'workrevision' => 0], ['id IN (?)' => [{PUMPE}, {VENTIL}]]);
+$db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => {team}, 'userid = ?' => 93]); echo 'null';''')
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Session:
+    def __init__(self, actor, tenant=1, locale='de_DE'):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
+        self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
+
+    def open(self, path, data=None, headers=None):
+        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        try:
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            response = error
+        return response.status, response.read().decode(), response.headers
+
+    def get(self, path):
+        return self.open(path)
+
+    def post(self, path, fields, token=True):
+        if token:
+            fields = dict(fields, _csrf=self.token)
+        return self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
+
+
+one, two, reader, admin = Session(91), Session(92), Session(93), Session(4)
+foreign = Session(94, tenant=2)
+action = lambda session, message, op, revision, **extra: session.post('/mail/index/work', {'id': message, 'op': op, 'revision': revision, **extra})
+filters = lambda body: re.findall(r'class="dw-mail-work-filter__item[^"]*"[^>]*>([^<]+?)\s*<', body)
+section = lambda body: body[body.index('class="dw-mail-work"'):body.index('</section>', body.index('class="dw-mail-work"'))] if 'class="dw-mail-work"' in body else ''
+
+# List: quick filters with counters (open, own), state and employee responsible per row; personal mailboxes stay plain.
+status, body, _ = one.get('/mail/index')
+nav = body[body.index('class="dw-mail-work-filter"'):body.index('</nav>', body.index('class="dw-mail-work-filter"'))]
+check(status == 200 and filters(nav) == ['Alle', 'Offen', 'Meine Bearbeitung', 'Erledigt'] and 'aria-label="3 offene Anfragen">3<' in nav, 'Quick filters with the open count')
+check('<th scope="col" class="dw-mail-list__work">Bearbeitung</th>' in body and 'Flow user 92' in body and 'aria-label="3 offene Anfragen"' in body[:body.index('class="dw-mail-main"')], 'State column and open count in the folder navigation')
+check(re.search(r'<tr class="is-unread is-open">', body) and 'dw-mail-state--done' in body, 'Open requests marked')
+status, body, _ = one.get('/mail/index?work=open')
+check(status == 200 and all(subject in body for subject in ['Anfrage Pumpe', 'Anfrage Ventil', 'Anfrage entfernt']) and 'Reklamation Lager' not in body and 'Newsletter alt' not in body, 'Open filter, including requests no longer on the server')
+check('Keine offenen Anfragen.' in one.get('/mail/index?work=mine')[1] or 'Sie bearbeiten derzeit keine Anfragen.' in one.get('/mail/index?work=mine')[1], 'Empty own requests')
+check('Reklamation Lager' in two.get('/mail/index?work=mine')[1] and 'Bestellung erledigt' in one.get('/mail/index?work=done&q=Bestellung')[1], 'Own and done filters, combined with search')
+status, body, _ = one.get(f'/mail/index?mailbox={own}')
+check(status == 200 and 'dw-mail-work-filter' not in body and 'dw-mail-list__work' not in body, 'Personal mailbox without processing')
+check('dw-mail-work' not in one.get(f'/mail/index/message/id/{PERSONAL}')[1], 'Personal message without processing')
+
+# Only POST with the CSRF token; readers, other tenants and administrators without membership change nothing.
+status, _, headers = one.get(f'/mail/index/work?id={PUMPE}&op=take&revision=0')
+check(status == 405 and state(PUMPE)['workstate'] == 'open', 'GET refused')
+check(one.post('/mail/index/work', {'id': PUMPE, 'op': 'take', 'revision': 0}, token=False)[0] == 403, 'No token, no change')
+check(action(reader, PUMPE, 'take', 0)[0] == 403 and action(foreign, PUMPE, 'take', 0)[0] == 404 and action(admin, PUMPE, 'take', 0)[0] == 404 and state(PUMPE)['workstate'] == 'open', 'Reader, other tenant, administrator without membership')
+status, body, _ = reader.get(f'/mail/index/message/id/{PUMPE}')
+check(status == 200 and 'Offen' in section(body) and '/mail/index/work' not in body, 'Reader sees the state without actions')
+for fields in [{'op': 'close', 'revision': 0}, {'op': 'take', 'revision': 'x'}, {'op': 'take', 'revision': -1}, {'op': 'assign', 'revision': 0, 'user': 'x'}, {'op': 'take', 'revision': 0, 'id': 'x'}]:
+    check(one.post('/mail/index/work', {'id': PUMPE, **fields})[0] == 404, 'Manipulated values refused: ' + json.dumps(fields))
+check(state(PUMPE)['workstate'] == 'open', 'Nothing changed by manipulated values')
+
+# Take over, outdated view, handover, done; every step one POST without a dialog.
+status, body, _ = one.get(f'/mail/index/message/id/{PUMPE}?work=open')
+check('Übernehmen</button>' in section(body) and 'name="revision" value="0"' in body and 'name="work" value="open"' in body, 'Take offered with the revision shown and the list context')
+status, _, headers = action(one, PUMPE, 'take', 0, work='open')
+check(status == 302 and f'/message/id/{PUMPE}' in headers['Location'] and 'work_take' in headers['Location'] and 'work=open' in headers['Location'] and state(PUMPE)['workuserid'] == '91', 'Taken, back to the message')
+status, body, _ = one.get(headers['Location'][len(address):] if headers['Location'].startswith('http') else headers['Location'])
+work_section = section(body)
+check('Sie bearbeiten diese Anfrage.' in body and 'In Bearbeitung' in work_section and '>Sie<' in work_section and 'Erledigen</button>' in work_section and 'Zuständigkeit freigeben' in work_section
+      and '<option value="92">Flow user 92</option>' in work_section and 'value="93"' not in work_section and 'value="91"' not in work_section and 'Übernehmen' not in work_section, 'Actions of the employee responsible')
+status, _, headers = action(two, PUMPE, 'take', 0)
+check(status == 302 and 'conflict' in headers['Location'] and state(PUMPE)['workuserid'] == '91', 'Outdated view: conflict')
+status, body, _ = two.get(f'/mail/index/message/id/{PUMPE}?notice=conflict')
+check('Diese Anfrage wurde inzwischen geändert.' in body and 'Flow user 91' in section(body) and 'Zuletzt geändert von Flow user 91' in body and 'Übernehmen</button>' in section(body) and 'Erledigen' not in section(body),
+      'Conflict shows the current employee; a colleague may only take over')
+check('conflict' in action(one, PUMPE, 'assign', 1, user=93)[2]['Location'] and 'conflict' in action(one, PUMPE, 'assign', 1, user=94)[2]['Location'] and state(PUMPE)['workuserid'] == '91', 'Handover only to editors of the mailbox')
+check('work_assign' in action(one, PUMPE, 'assign', 1, user=92)[2]['Location'] and state(PUMPE)['workuserid'] == '92', 'Handed over')
+status, _, headers = action(two, PUMPE, 'done', 2)
+check(status == 302 and 'work_done' in headers['Location'] and '/message/' not in headers['Location'] and state(PUMPE)['workstate'] == 'done', 'Done, back to the list: ' + headers['Location'])
+check('Die Anfrage ist erledigt.' in two.get(headers['Location'][len(address):] if headers['Location'].startswith('http') else headers['Location'])[1], 'Done notice in the list')
+check('work_reopen' in action(reader, PUMPE, 'reopen', 3)[2].get('Location', '') or action(reader, PUMPE, 'reopen', 3)[0] == 403, 'Reader cannot reopen')
+check(state(PUMPE)['workstate'] == 'done' and 'work_reopen' in action(one, PUMPE, 'reopen', 3)[2]['Location'] and state(PUMPE)['workstate'] == 'open', 'Reopened')
+status, body, _ = one.get(f'/mail/index/message/id/{OLD}')
+check('Ohne Bearbeitungsstand' in section(body) and 'Übernehmen</button>' in section(body), 'Messages without a state can be taken')
+check(state(OLD)['workstate'] is None and one.post(f'/mail/index/read/id/{OLD}', {})[0] in (200, 302) and state(OLD)['workstate'] is None, 'Reading does not take over')
+
+# Edit permission per member: administrators only, POST with the token.
+status, body, _ = admin.get(f'/mail/mailbox/view/id/{team}')
+members = body[body.index('Flow user 91'):]
+check(status == 200 and 'Lesen und gemeinsam bearbeiten' in members and '>Lesen<' in members and 'Bearbeiten erlauben' in members and 'Nur lesen' in members
+      and re.search(r'<input type="checkbox" name="canwork" value="1" checked>', body), 'Members with their permission, add form allows working by default')
+check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93}, token=False)[0] == 403 and one.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93})[0] in (403, 404)
+      and php(f'echo json_encode($db->fetchOne("SELECT canwork FROM mailboxuser WHERE mailboxid = {team} AND userid = 93"));') == '0', 'Only administrators with the token change permissions')
+check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT canwork FROM mailboxuser WHERE mailboxid = {team} AND userid = 93"));') == '1', 'Edit permission granted')
+check('Übernehmen</button>' in section(reader.get(f'/mail/index/message/id/{VENTIL}')[1]), 'Granted permission shows the actions')
+check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'read', 'user': 93})[0] == 302 and action(reader, VENTIL, 'take', 0)[0] == 403, 'Withdrawn at once')
+check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 94})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT COUNT(*) FROM mailboxuser WHERE mailboxid = {team} AND userid = 94"));') == '0', 'No permission for non-members')
+
+# English.
+english = Session(91, locale='en_US')
+status, body, _ = english.get(f'/mail/index/message/id/{VENTIL}')
+check(status == 200 and 'Assign to me</button>' in section(body) and 'Open' in section(body), 'English actions')
+check(filters(english.get('/mail/index')[1]) == ['All', 'Open', 'Assigned to me', 'Done'], 'English quick filters')
+
+# Headless Chromium: quick filter, open the request, take it over and finish it, back in the filtered list.
+script = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
+ const tap=(element)=>{const box=element.getBoundingClientRect();return box.height>=(small?40:24)};
+ try {
+  await load(()=>frame.src='/mail/index?actor=91&tenant=1&locale=LOCALE','list');
+  check(!overflow(),'List layout');
+  const filters=[...doc().querySelectorAll('.dw-mail-work-filter__item')];
+  check(filters.length===4&&filters[0].classList.contains('is-active')&&filters[1].textContent.includes(T.open)&&filters[1].querySelector('.dw-mail-open-count').textContent==='3','Quick filters');
+  check(filters.every(tap),'Quick filters easy to tap');
+  await load(()=>filters[1].click(),'open filter');
+  check(doc().querySelectorAll('tbody tr').length===3&&doc().querySelectorAll('tbody tr.is-open').length===3&&!overflow(),'Open requests listed');
+  const link=[...doc().querySelectorAll('tbody tr a')].find(a=>a.textContent.includes('Anfrage Ventil'));
+  await load(()=>link.click(),'message');
+  const take=[...doc().querySelectorAll('.dw-mail-work button')].find(b=>b.textContent===T.take);
+  check(take&&take.classList.contains('dw-btn--primary')&&tap(take)&&!overflow(),'Take offered');
+  await load(()=>take.click(),'take');
+  const work=doc().querySelector('.dw-mail-work');
+  check(doc().body.textContent.includes(T.taken)&&work.textContent.includes(T.progress)&&work.textContent.includes(T.you)&&!overflow(),'Taken without a dialog');
+  check(doc().querySelector('#mail-work-user')&&[...doc().querySelectorAll('#mail-work-user option')].map(o=>o.textContent).join()==='Flow user 92','Handover to the colleague');
+  const done=[...work.querySelectorAll('button')].find(b=>b.textContent===T.done);
+  check(done&&done.classList.contains('dw-btn--primary'),'Finish offered');
+  await load(()=>done.click(),'done');
+  check(frame.contentWindow.location.pathname.startsWith('/mail')&&!frame.contentWindow.location.pathname.includes('message')&&doc().body.textContent.includes(T.finished),'Back to the list');
+  check(doc().querySelector('.dw-mail-work-filter__item.is-active').textContent.startsWith(T.open)&&doc().querySelectorAll('tbody tr').length===2&&!overflow(),'Same filter, one request less');
+  result.textContent='PASS: quick filter, take over and finish without a dialog, back to the filtered list';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+'''
+texts = {'de_DE': {'open': 'Offen', 'take': 'Übernehmen', 'taken': 'Sie bearbeiten diese Anfrage.', 'progress': 'In Bearbeitung', 'you': 'Sie', 'done': 'Erledigen', 'finished': 'Die Anfrage ist erledigt.'},
+         'en_US': {'open': 'Open', 'take': 'Assign to me', 'taken': 'This request is now assigned to you.', 'progress': 'In progress', 'you': 'You', 'done': 'Mark as done', 'finished': 'The request is marked as done.'}}
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
+for locale, text in texts.items():
+    for width in [1280, 390]:
+        reset()
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, script.replace('LOCALE', locale).replace('TEXT', json.dumps(text))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-work-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+        reset()
+        php(f"$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 91, 'workby' => 92, 'workchanged' => '2026-12-13 10:00:00', 'workrevision' => 1], ['id = ?' => {VENTIL}]); echo 'null';")
+        query = f'actor=91&tenant=1&locale={locale}'
+        for name, path in [('work-list', f'/mail/index?{query}'), ('work-open', f'/mail/index?{query}&work=open'), ('work-message', f'/mail/index/message/id/{VENTIL}?{query}'),
+                           ('work-take', f'/mail/index/message/id/{PUMPE}?{query}'), ('work-reader', f'/mail/index/message/id/{LAGER}?actor=93&tenant=1&locale={locale}'),
+                           ('work-conflict', f'/mail/index/message/id/{LAGER}?{query}&notice=conflict'), ('work-members', f'/mail/mailbox/view/id/{team}?actor=4&tenant=1&locale={locale}')]:
+            target = shots/f'{name}-{locale[:2]}-{width}.png'
+            subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1600}', '--screenshot='+str(target),
+                                       '--user-data-dir='+str(work/f'chromium-work-shot-{width}'), address+path], capture_output=True, timeout=60)
+            check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+reset()
+export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')
+if export:
+    shutil.copytree(shots, export, dirs_exist_ok=True)
+print(f'PASS: {checks} shared processing HTTP, CSRF, rights and browser checks')
