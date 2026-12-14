@@ -1384,6 +1384,81 @@ select[aria-busy="true"] {
 	overflow-wrap: anywhere;
 }
 
+.dw-table--item-options .dw-item-option-rules span[hidden] {
+	display: none;
+}
+
+.dw-item-option-edit summary {
+	cursor: pointer;
+	color: var(--dw-color-primary);
+	font-size: var(--dw-font-size-sm, 0.875em);
+}
+
+.dw-item-option-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 0.5rem 0.75rem;
+	margin-top: 0.5rem;
+}
+
+.dw-item-option-field label {
+	display: block;
+	font-size: var(--dw-font-size-sm, 0.875em);
+}
+
+.dw-item-option-field input[type="text"],
+.dw-item-option-field select {
+	width: 100%;
+}
+
+.dw-item-option-field--check {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	align-self: end;
+}
+
+.dw-item-option-field--check label {
+	display: inline;
+}
+
+.dw-table.dw-table--item-options tbody td {
+	vertical-align: top;
+}
+
+/* On narrow screens each option is one block: code, title and price in a line, its option data below in full width. */
+@media (max-width: 767px) {
+	.dw-table.dw-table--item-options thead {
+		display: none;
+	}
+
+	.dw-table.dw-table--item-options,
+	.dw-table.dw-table--item-options tbody {
+		display: block;
+	}
+
+	.dw-table.dw-table--item-options tbody tr {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		column-gap: 0.75rem;
+		padding: 10px 12px;
+		border-bottom: 1px solid #eef2f7;
+	}
+
+	.dw-table.dw-table--item-options tbody td {
+		display: block;
+		width: auto;
+		padding: 0;
+		border-bottom: 0;
+	}
+
+	.dw-table.dw-table--item-options tbody td.dw-item-option-rules {
+		grid-column: 1 / -1;
+		order: 1;
+		margin-top: 0.4rem;
+	}
+}
+
 /* Positions */
 
 .dw-positions {

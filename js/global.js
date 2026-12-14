@@ -593,6 +593,14 @@ $(document).ready(function(){
 			editPosition(parent, type, data, params, $field);
 		}
 	});
+	// Item option data: after a successful inline save the summary of the field shows the new value.
+	$(document).on('change', '.dw-item-option-edit :input', function() {
+		var $field = $(this);
+		if ($field.data('dw-field-error') || $field.attr('data-autosave-unsaved')) return;
+		var $summary = $field.closest('.dw-item-option-rules').find('[data-option-summary="' + this.name + '"]');
+		var value = $field.is(':checkbox') ? '' : ($field.is('select') ? ($field.val() ? $field.find('option:selected').text() : '') : String($field.val()).trim().replace(/\s*[;\r\n]+\s*/g, '; ').replace(/\s*\|\s*/g, ' | '));
+		$summary.text($summary.attr('data-label') + (value ? ': ' + value : '')).prop('hidden', $field.is(':checkbox') ? !$field.is(':checked') : value === '');
+	});
 	$('.edit form').on('change', '.dw-permission-all', function() {
 		var $all = $(this);
 		var moduleName = $all.data('permission-module');

@@ -79,14 +79,16 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 				}
 				$seen[$itemId][$key] = $source;
 				$sources[$itemId][] = $source;
-				$options[$itemId][] = array_replace(array_fill_keys(array_keys($allowed), null), ['value' => null], $data);
+				// Option data columns missing in the import keep the stored values (new options get none); an empty cell clears.
+				$options[$itemId][] = array_replace(array_fill_keys(array_diff(array_keys($allowed), Items_Service_OptionRules::FIELDS), null), ['value' => null], $data);
 			} catch(Items_Service_ImportValueError $e) {
 				$validation->add($source, $e->field ?: $identityField, $e->reason, $e->context, $e->getMessage());
 			}
 			$validation->checked($source);
 		}
-		// Rules name option codes of the same item: an unknown code or an included and excluded option is an error.
-		foreach($options as $itemId => $itemOptions) foreach(Items_Service_OptionRules::check($itemOptions) as $index => [$field, $reason, $code]) {
+		// Rules name option codes of the same item and are checked on the resulting option list, with stored option data
+		// for columns the import does not contain.
+		foreach($options as $itemId => $itemOptions) foreach(Items_Service_OptionRules::check($this->effectiveOptions($itemId, $itemOptions)) as $index => [$field, $reason, $code]) {
 			if(!$validation->failed($sources[$itemId][$index], $field)) $validation->add($sources[$itemId][$index], $field, $reason, ['code' => $code]);
 		}
 
@@ -175,6 +177,35 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 			$options[] = [$data, $id];
 		}
 		return ['sets' => $sets, 'options' => $options, 'removed' => array_values(array_diff(array_column($current, 'id'), $used)), 'removedSets' => array_values(array_diff(array_column($currentSets, 'id'), array_values($sets)))];
+	}
+
+	// Imported options with the stored option data of the matched existing options for fields the import does not contain.
+	protected function effectiveOptions(int $itemId, array $itemRows): array
+	{
+		$fields = array_flip(Items_Service_OptionRules::FIELDS);
+		if($itemId < 1 || !array_filter($itemRows, static fn(array $row): bool => (bool)array_diff_key($fields, $row))) return $itemRows;
+		$stored = array_column($this->getPositions($itemId)->toArray(), null, 'id');
+		foreach($this->importPlan($itemId, $itemRows)['options'] as $index => [$data, $id]) if($id) $itemRows[$index] += array_intersect_key($stored[$id], $fields);
+		return $itemRows;
+	}
+
+	// Saves option data (see Items_Service_OptionRules) of one option; a change that makes a rule of the item invalid is
+	// rejected with Items_Service_ImportValueError naming the changed field. Returns the stored values.
+	public function updateOptionData(int $id, array $data): array
+	{
+		$data = array_intersect_key($data, array_flip(Items_Service_OptionRules::FIELDS));
+		$option = $this->getPosition($id);
+		$data = Items_Service_OptionRules::normalize($data + ['sku' => $option['sku']], 0);
+		unset($data['sku']);
+		if(array_key_exists('recommended', $data)) $data['recommended'] = !empty($data['recommended']) ? 1 : null;
+		$options = $this->getPositions((int)$option['parentid'])->toArray();
+		$before = Items_Service_OptionRules::check($options);
+		foreach($options as $index => $row) if((int)$row['id'] === $id) $options[$index] = array_replace($row, $data);
+		foreach(Items_Service_OptionRules::check($options) as $index => $error) if(($before[$index] ?? null) !== $error) {
+			throw new Items_Service_ImportValueError('Invalid option data', $error[1], (string)key($data), ['code' => $error[2]]);
+		}
+		$this->updatePosition($id, $data);
+		return array_intersect_key($this->getPosition($id), $data);
 	}
 
 	protected function importKey(array $row): string

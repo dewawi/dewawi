@@ -17,5 +17,11 @@
 	'ITEMS_OPTION_INCLUDES' => 'Includes',
 	'ITEMS_OPTION_EXCLUDES' => 'Not combinable with',
 	'ITEMS_OPTION_REQUIRES' => 'Requires',
-	'ITEMS_OPTION_TECHNICALREF' => 'Technical reference'
+	'ITEMS_OPTION_TECHNICALREF' => 'Technical reference',
+	'ITEMS_OPTION_EDIT' => 'Edit delivery mode and rules',
+	'ITEMS_OPTION_CONFIGGROUP_PLACEHOLDER' => 'e.g. Pump',
+	'ITEMS_OPTION_INCLUDES_PLACEHOLDER' => 'Codes, e.g. P3; FRS',
+	'ITEMS_OPTION_EXCLUDES_PLACEHOLDER' => 'Codes, e.g. FEC',
+	'ITEMS_OPTION_REQUIRES_PLACEHOLDER' => 'Codes, alternatives with |, e.g. P2|P3',
+	'ITEMS_OPTION_TECHNICALREF_PLACEHOLDER' => 'e.g. hydraulic_pump:P3'
 );

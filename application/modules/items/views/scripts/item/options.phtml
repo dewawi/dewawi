@@ -1,18 +1,19 @@
 <?php
-// Generic option data (delivery mode, alternatives group, recommendation, rules, technical reference) is maintained with the
-// option import; the column is only shown when an option has such data.
-$rules = static function($option): array {
-	$codes = static fn(string $value): string => str_replace('|', ' | ', $value);
-	$rows = [];
-	if(!empty($option->deliverymode)) $rows[] = ['ITEMS_OPTION_DELIVERY', 'ITEMS_OPTION_DELIVERY_'.strtoupper($option->deliverymode)];
-	if(!empty($option->configgroup)) $rows[] = ['ITEMS_OPTION_CONFIGGROUP', $option->configgroup, true];
-	if(!empty($option->recommended)) $rows[] = ['ITEMS_OPTION_RECOMMENDED'];
-	foreach(['includes' => 'ITEMS_OPTION_INCLUDES', 'excludes' => 'ITEMS_OPTION_EXCLUDES', 'requires' => 'ITEMS_OPTION_REQUIRES'] as $field => $label) if(!empty($option->$field)) $rows[] = [$label, $codes($option->$field), true];
-	if(!empty($option->technicalref)) $rows[] = ['ITEMS_OPTION_TECHNICALREF', $option->technicalref, true];
-	return $rows;
+// Options are maintained with the option import (CSV/Excel). Their generic option data (delivery mode, alternatives group,
+// recommendation, rules, technical reference) is shown as a summary and, for editors, edited inline per option.
+$fields = [
+	'deliverymode' => 'ITEMS_OPTION_DELIVERY', 'configgroup' => 'ITEMS_OPTION_CONFIGGROUP', 'recommended' => 'ITEMS_OPTION_RECOMMENDED',
+	'includes' => 'ITEMS_OPTION_INCLUDES', 'excludes' => 'ITEMS_OPTION_EXCLUDES', 'requires' => 'ITEMS_OPTION_REQUIRES', 'technicalref' => 'ITEMS_OPTION_TECHNICALREF',
+];
+$value = function($option, string $field): string {
+	$value = trim((string)($option->$field ?? ''));
+	if($value === '') return '';
+	if($field === 'deliverymode') return $this->translate('ITEMS_OPTION_DELIVERY_'.strtoupper($value));
+	if($field === 'recommended') return '';
+	return in_array($field, Items_Service_OptionRules::RULES, true) ? str_replace('|', ' | ', $value) : $value;
 };
-$described = false;
-foreach($this->options as $option) if($rules($option)) { $described = true; break; }
+$described = $this->editable;
+foreach($this->options as $option) foreach(array_keys($fields) as $field) if(!empty($option->$field)) $described = true;
 ?>
 <div
 	class="dw-positions"
@@ -34,14 +35,44 @@ foreach($this->options as $option) if($rules($option)) { $described = true; brea
 				</thead>
 				<tbody>
 					<?php foreach($this->options as $option): ?>
+						<?php $id = (int)$option->id; ?>
 						<tr>
 							<td class="dw-item-option-sku"><?php echo $this->escape($option->sku); ?></td>
 							<td><?php echo $this->escape($option->title); ?></td>
 							<?php if($described): ?>
 							<td class="dw-item-option-rules">
-								<?php foreach($rules($option) as $row): ?>
-								<span><?php echo $this->escape($this->translate($row[0])); ?><?php if(isset($row[1])): ?>: <?php echo $this->escape(empty($row[2]) ? $this->translate($row[1]) : $row[1]); ?><?php endif; ?></span>
+								<?php foreach($fields as $field => $label): ?>
+								<?php $shown = $value($option, $field); ?>
+								<span data-option-summary="<?php echo $field; ?>" data-label="<?php echo $this->escape($this->translate($label)); ?>"<?php echo empty($option->$field) ? ' hidden' : ''; ?>><?php echo $this->escape($this->translate($label)); ?><?php if($shown !== ''): ?>: <?php echo $this->escape($shown); ?><?php endif; ?></span>
 								<?php endforeach; ?>
+								<?php if($this->editable): ?>
+								<details class="dw-item-option-edit">
+									<summary><?php echo $this->translate('ITEMS_OPTION_EDIT'); ?></summary>
+									<div class="dw-item-option-fields">
+										<?php foreach($fields as $field => $label): ?>
+										<?php $input = 'itemopt-'.$id.'-'.$field; $current = (string)($option->$field ?? ''); ?>
+										<div class="dw-item-option-field<?php echo $field === 'recommended' ? ' dw-item-option-field--check' : ''; ?>">
+											<?php if($field === 'recommended'): ?>
+											<input type="checkbox" id="<?php echo $input; ?>" name="recommended" value="1" data-id="<?php echo $id; ?>"<?php echo $current !== '' && $current !== '0' ? ' checked' : ''; ?>>
+											<label for="<?php echo $input; ?>"><?php echo $this->translate($label); ?></label>
+											<?php else: ?>
+											<label for="<?php echo $input; ?>"><?php echo $this->translate($label); ?></label>
+											<?php if($field === 'deliverymode'): ?>
+											<select id="<?php echo $input; ?>" name="deliverymode" data-id="<?php echo $id; ?>">
+												<option value=""></option>
+												<?php foreach(Items_Service_OptionRules::DELIVERY as $mode): ?>
+												<option value="<?php echo $mode; ?>"<?php echo $current === $mode ? ' selected' : ''; ?>><?php echo $this->translate('ITEMS_OPTION_DELIVERY_'.strtoupper($mode)); ?></option>
+												<?php endforeach; ?>
+											</select>
+											<?php else: ?>
+											<input type="text" id="<?php echo $input; ?>" name="<?php echo $field; ?>" value="<?php echo $this->escape($current); ?>" data-id="<?php echo $id; ?>" maxlength="<?php echo in_array($field, Items_Service_OptionRules::RULES, true) ? 1000 : 255; ?>" placeholder="<?php echo $this->escape($this->translate($label.'_PLACEHOLDER')); ?>" autocomplete="off">
+											<?php endif; ?>
+											<?php endif; ?>
+										</div>
+										<?php endforeach; ?>
+									</div>
+								</details>
+								<?php endif; ?>
 							</td>
 							<?php endif; ?>
 							<td class="dw-col-total">

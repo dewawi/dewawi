@@ -39,6 +39,7 @@ try:
         subprocess.run(['python3', str(root / 'tests/ui/envelope-batch.py'), str(work), socket], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-admin.py'), str(work), socket], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-equipment.py'), str(work), socket], cwd=root, check=True)
+        subprocess.run(['python3', str(root / 'tests/ui/item-options.py'), str(work), socket], cwd=root, check=True)
         sys.exit(0)
     if '--bergcold-attributes-only' in sys.argv:
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-attributes.py'), str(work), socket], cwd=root, check=True)
@@ -69,6 +70,7 @@ try:
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-admin.py'), str(work), socket], cwd=root, check=True)
     if (work / 'selection-equipment-public.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-equipment.py'), str(work), socket], cwd=root, check=True)
+        subprocess.run(['python3', str(root / 'tests/ui/item-options.py'), str(work), socket], cwd=root, check=True)
     if (work / 'selection-fluid-public.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-glycol.py'), str(work), socket], cwd=root, check=True)
     if (work / 'selection-hydraulics-public.json').exists():
