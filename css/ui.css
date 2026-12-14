@@ -1313,6 +1313,13 @@ select[aria-busy="true"] {
 	width: 140px;
 }
 
+.dw-table--item-options .dw-item-option-rules span {
+	display: block;
+	font-size: var(--dw-font-size-sm, 0.875em);
+	color: var(--dw-color-text-muted, inherit);
+	overflow-wrap: anywhere;
+}
+
 /* Positions */
 
 .dw-positions {

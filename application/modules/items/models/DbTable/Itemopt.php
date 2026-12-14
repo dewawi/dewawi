@@ -33,7 +33,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$items = $items ?? Items_Service_CsvImport::items($adapter, $clientId, array_column($rows, 'parentsku'), $validation, 'parentsku');
 		$columns = Items_Service_CsvImport::columns($adapter, 'itemopt');
 		$setColumns = Items_Service_CsvImport::columns($adapter, 'itemoptset');
-		$allowed = array_flip(['sku', 'title', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku']);
+		$allowed = array_flip(array_merge(['sku', 'title', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'], Items_Service_OptionRules::FIELDS));
 		$map = [];
 		foreach($rows as $row) if(empty($row['_invalid'])) { $map = $row; break; }
 		$currencies = array_key_exists('currency', $map) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
@@ -42,6 +42,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$placeholders = [];
 		$options = [];
 		$seen = [];
+		$sources = [];
 		foreach($rows as $row) {
 			$validation->resources();
 			if(!empty($row['_invalid'])) { $validation->checked($row); continue; }
@@ -62,6 +63,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 				if(!$validation->failed($source, 'title') && trim($data['title'] ?? '') === '') $validation->add($source, 'title', 'required');
 				$data = $validation->capture($source, 'dewawidiscount', fn() => Items_Service_CsvImport::discount($data, $row['dewawidiscount'] ?? '', $line, !$validation->failed($source, 'price'))) ?? $data;
 				$validation->capture($source, 'priceruleaction', fn() => Items_Service_CsvImport::priceRule($data, $line));
+				$data = $validation->capture($source, 'deliverymode', fn() => Items_Service_OptionRules::normalize($data, $line)) ?? $data;
 				if(isset($data['currency'])) $data['currency'] = $validation->capture($source, 'currency', fn() => Items_Service_CsvImport::currency($data['currency'], $currencies, $line));
 				if(!empty($data['manufacturerid']) && !in_array($data['manufacturerid'], $manufacturers)) $validation->add($source, 'manufacturerid', 'reference_missing');
 				$set = Items_Service_CsvImport::placeholders(['title' => $row['set'] ?? ''], $placeholders[$itemId]);
@@ -76,11 +78,16 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 					throw new Items_Service_ImportValueError('CSV row '.$line.': duplicate option identity (set, '.$optionIdentityField.')', 'duplicate_option', $optionIdentityField, $context);
 				}
 				$seen[$itemId][$key] = $source;
+				$sources[$itemId][] = $source;
 				$options[$itemId][] = array_replace(array_fill_keys(array_keys($allowed), null), ['value' => null], $data);
 			} catch(Items_Service_ImportValueError $e) {
 				$validation->add($source, $e->field ?: $identityField, $e->reason, $e->context, $e->getMessage());
 			}
 			$validation->checked($source);
+		}
+		// Rules name option codes of the same item: an unknown code or an included and excluded option is an error.
+		foreach($options as $itemId => $itemOptions) foreach(Items_Service_OptionRules::check($itemOptions) as $index => [$field, $reason, $code]) {
+			if(!$validation->failed($sources[$itemId][$index], $field)) $validation->add($sources[$itemId][$index], $field, $reason, ['code' => $code]);
 		}
 
 		$validation->finish();

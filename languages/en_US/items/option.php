@@ -7,4 +7,15 @@
 	'ITEMS_OPTION_VALUE' => 'Value',
 	'ITEMS_OPTION_ORDERING' => 'Quantity',
 	'ITEMS_OPTION_MODIFIED' => 'Last modified',
+	'ITEMS_OPTION_RULES' => 'Delivery and rules',
+	'ITEMS_OPTION_DELIVERY' => 'Delivery',
+	'ITEMS_OPTION_DELIVERY_FACTORY' => 'factory-fitted',
+	'ITEMS_OPTION_DELIVERY_ACCESSORY' => 'accessory, supplied loose',
+	'ITEMS_OPTION_DELIVERY_SERVICE' => 'service',
+	'ITEMS_OPTION_CONFIGGROUP' => 'Alternatives group',
+	'ITEMS_OPTION_RECOMMENDED' => 'Recommended',
+	'ITEMS_OPTION_INCLUDES' => 'Includes',
+	'ITEMS_OPTION_EXCLUDES' => 'Not combinable with',
+	'ITEMS_OPTION_REQUIRES' => 'Requires',
+	'ITEMS_OPTION_TECHNICALREF' => 'Technical reference'
 );

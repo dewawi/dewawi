@@ -1,3 +1,19 @@
+<?php
+// Generic option data (delivery mode, alternatives group, recommendation, rules, technical reference) is maintained with the
+// option import; the column is only shown when an option has such data.
+$rules = static function($option): array {
+	$codes = static fn(string $value): string => str_replace('|', ' | ', $value);
+	$rows = [];
+	if(!empty($option->deliverymode)) $rows[] = ['ITEMS_OPTION_DELIVERY', 'ITEMS_OPTION_DELIVERY_'.strtoupper($option->deliverymode)];
+	if(!empty($option->configgroup)) $rows[] = ['ITEMS_OPTION_CONFIGGROUP', $option->configgroup, true];
+	if(!empty($option->recommended)) $rows[] = ['ITEMS_OPTION_RECOMMENDED'];
+	foreach(['includes' => 'ITEMS_OPTION_INCLUDES', 'excludes' => 'ITEMS_OPTION_EXCLUDES', 'requires' => 'ITEMS_OPTION_REQUIRES'] as $field => $label) if(!empty($option->$field)) $rows[] = [$label, $codes($option->$field), true];
+	if(!empty($option->technicalref)) $rows[] = ['ITEMS_OPTION_TECHNICALREF', $option->technicalref, true];
+	return $rows;
+};
+$described = false;
+foreach($this->options as $option) if($rules($option)) { $described = true; break; }
+?>
 <div
 	class="dw-positions"
 	data-section="options"
@@ -12,6 +28,7 @@
 					<tr>
 						<th><?php echo $this->translate('POSITIONS_SKU'); ?></th>
 						<th><?php echo $this->translate('ITEMS_OPTION_TITLE'); ?></th>
+						<?php if($described): ?><th><?php echo $this->translate('ITEMS_OPTION_RULES'); ?></th><?php endif; ?>
 						<th class="dw-col-total"><?php echo $this->translate('POSITIONS_PRICE'); ?></th>
 					</tr>
 				</thead>
@@ -20,6 +37,13 @@
 						<tr>
 							<td class="dw-item-option-sku"><?php echo $this->escape($option->sku); ?></td>
 							<td><?php echo $this->escape($option->title); ?></td>
+							<?php if($described): ?>
+							<td class="dw-item-option-rules">
+								<?php foreach($rules($option) as $row): ?>
+								<span><?php echo $this->escape($this->translate($row[0])); ?><?php if(isset($row[1])): ?>: <?php echo $this->escape(empty($row[2]) ? $this->translate($row[1]) : $row[1]); ?><?php endif; ?></span>
+								<?php endforeach; ?>
+							</td>
+							<?php endif; ?>
 							<td class="dw-col-total">
 								<?php if($option->price !== null && $option->price !== ''): ?>
 									<?php echo $this->currency((float)$option->price, $option->currency); ?>
