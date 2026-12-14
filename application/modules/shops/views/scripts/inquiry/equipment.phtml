@@ -8,6 +8,10 @@ $money = fn(?int $units): string => $units === null ? '' : $this->escape($number
 $units = static fn($value): ?int => Shops_Service_SelectionEquipment::units($value);
 $shown = !empty($offer['prices_shown']);
 $base = $shown && isset($offer['base']['price']) ? $units($offer['base']['price']) : null;
+// Pump options of the model's design profile, by option code: pressure class, available differential pressure and design flow.
+$hydraulics = $offer['hydraulics'] ?? null; $pumps = [];
+foreach($hydraulics['pumps']['classes'] ?? [] as $class) foreach($class['options'] as $pump) $pumps[$pump['option_code']] = $pump + ['class' => $class];
+$decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_starts_with($locale, 'de') ? number_format($value, $digits, ',', '.') : number_format($value, $digits, '.', ','), '0'), ',.');
 ?>
 <section class="inquiry-equipment" data-equipment-field="<?= $this->escape($offer['field']); ?>" data-equipment-value="<?= $this->escape($offer['value']); ?>" data-equipment-digest="<?= $this->escape($offer['digest'] ?? ''); ?>"
 	data-equipment-locale="<?= $this->escape(str_replace('_', '-', $locale)); ?>" data-equipment-currency="<?= $this->escape((string)($offer['currency'] ?? '')); ?>" data-equipment-base="<?= $base === null ? '' : $base; ?>"
@@ -63,6 +67,13 @@ $base = $shown && isset($offer['base']['price']) ? $units($offer['base']['price'
 				</div>
 				<p class="inquiry-equipment-package-note" data-equipment-package-note<?= $option['package'] === null ? ' hidden' : ''; ?>><?= $label('IN_PACKAGE'); ?></p>
 				<?php if($option['code'] !== '' && $option['code'] !== $option['title']): ?><p class="inquiry-equipment-code"><?= $label('CODE', [$option['code']]); ?></p><?php endif; ?>
+				<?php // Design target of a pump option (no pump curve); a stated external pressure is compared, nothing is selected.
+				if(isset($pumps[$option['code']])): $pump = $pumps[$option['code']]; $required = $hydraulics['pumps']['required_external_bar']; ?>
+				<p class="inquiry-equipment-pump"><?= $label('PUMP_TARGET', [$decimal($pump['class']['available_pressure_bar'], 1), $number($hydraulics['machine']['volume_flow_m3_h'])]); ?>
+					<?php if($required !== null): ?><strong class="inquiry-equipment-pump-fit"><?= $label($pump['class']['pressure_class'] === $hydraulics['pumps']['suggested_class'] ? 'PUMP_SUGGESTED' : ($pump['class']['available_pressure_bar'] < $required ? 'PUMP_LOW' : 'PUMP_HIGHER'), [$decimal($required, 2)]); ?></strong><?php endif; ?></p>
+				<?php if($pump['arrangement'] === 'twin_standby'): ?><p class="inquiry-equipment-pump"><?= $label('PUMP_TWIN'); ?></p><?php endif; ?>
+				<?php if($pump['speed_control'] === 'variable' && isset($offer['explanations']['variable_speed_pump'])): ?><p class="inquiry-equipment-pump"><?= $this->escape($this->translate($offer['explanations']['variable_speed_pump'])); ?></p><?php endif; ?>
+				<?php endif; ?>
 				<?php if($option['summary'] !== ''): ?>
 				<p class="inquiry-equipment-summary"><?= $this->escape($option['summary']); ?></p>
 				<?php endif; ?>

@@ -4,9 +4,9 @@
 class Contacts_Service_InquirySizing
 {
 	public const SOURCE = 'internal';
-	private const FIELDS = ['medium', 'glycol_type', 'glycol_concentration', 'water_outlet', 'ambient', 'required_cooling', 'temperature_spread', 'return_temperature', 'volume_flow', 'reference', 'message'];
+	private const FIELDS = ['medium', 'glycol_type', 'glycol_concentration', 'water_outlet', 'ambient', 'required_cooling', 'temperature_spread', 'return_temperature', 'volume_flow', 'external_pressure', 'reference', 'message'];
 	// Optional operating details; empty fields keep the machine's standard hydraulic design.
-	public const HYDRAULIC_FIELDS = ['temperature_spread', 'return_temperature', 'volume_flow'];
+	public const HYDRAULIC_FIELDS = ['temperature_spread', 'return_temperature', 'volume_flow', 'external_pressure'];
 	public const MEDIA = ['water' => 'CONTACT_SIZING_MEDIUM_WATER', 'glycol' => 'CONTACT_SIZING_MEDIUM_GLYCOL', 'other' => 'CONTACT_SIZING_MEDIUM_OTHER'];
 	public const GLYCOL_TYPES = ['ethylene' => 'CONTACT_SIZING_GLYCOL_ETHYLENE', 'propylene' => 'CONTACT_SIZING_GLYCOL_PROPYLENE'];
 
@@ -24,6 +24,7 @@ class Contacts_Service_InquirySizing
 				['name' => 'temperature_spread', 'type' => 'number', 'label' => 'CONTACT_SIZING_TEMPERATURE_SPREAD', 'unit' => 'K', 'attribs' => ['step' => 'any', 'data-min-exclusive' => '0']],
 				['name' => 'return_temperature', 'type' => 'number', 'label' => 'CONTACT_SIZING_RETURN_TEMPERATURE', 'unit' => '°C', 'attribs' => ['step' => 'any']],
 				['name' => 'volume_flow', 'type' => 'number', 'label' => 'CONTACT_SIZING_VOLUME_FLOW', 'unit' => 'm³/h', 'attribs' => ['step' => 'any', 'data-min-exclusive' => '0']],
+				['name' => 'external_pressure', 'type' => 'number', 'label' => 'CONTACT_SIZING_EXTERNAL_PRESSURE', 'unit' => 'bar', 'attribs' => ['step' => 'any', 'data-min-exclusive' => '0']],
 				['name' => 'reference', 'type' => 'text', 'label' => 'CONTACT_SIZING_REFERENCE'],
 				['name' => 'message', 'type' => 'textarea', 'label' => 'CONTACT_SIZING_NOTES'],
 			],
@@ -31,7 +32,7 @@ class Contacts_Service_InquirySizing
 			'_settings' => ['selection' => ['method' => Items_Service_SelectionMethods::COOLING, 'automatic_quote' => false, 'step' => 'requirements', 'item_field' => 'item_choice', 'water_field' => 'water_outlet', 'ambient_field' => 'ambient', 'capacity_field' => 'required_cooling',
 				'fluid' => ['medium_field' => 'medium', 'water' => ['water'], 'glycol' => ['glycol'], 'type_field' => 'glycol_type', 'types' => ['ethylene' => 'ethylene_glycol_water', 'propylene' => 'propylene_glycol_water'],
 					'concentration_field' => 'glycol_concentration', 'concentration_basis' => 'mass_fraction'],
-				'hydraulics' => ['spread_field' => 'temperature_spread', 'return_field' => 'return_temperature', 'flow_field' => 'volume_flow']]],
+				'hydraulics' => ['spread_field' => 'temperature_spread', 'return_field' => 'return_temperature', 'flow_field' => 'volume_flow', 'pressure_field' => 'external_pressure']]],
 		];
 	}
 

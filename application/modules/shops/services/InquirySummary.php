@@ -53,7 +53,7 @@ class Shops_Service_InquirySummary
 		elseif($machine !== null) {
 			$sections[] = ['key' => 'selected', 'title' => $this->t('INQUIRY_SUMMARY_SELECTED'), 'rows' => $this->machineRows($machine)];
 			if(is_array($machine['equipment'])) {
-				$sections[] = ['key' => 'equipment', 'title' => $this->t('INQUIRY_SUMMARY_EQUIPMENT'), 'rows' => $this->equipmentRows($machine['equipment'], $internal)];
+				$sections[] = ['key' => 'equipment', 'title' => $this->t('INQUIRY_SUMMARY_EQUIPMENT'), 'rows' => $this->equipmentRows($machine['equipment'], $internal, $machine['evidence']['hydraulics'] ?? null)];
 				if($machine['equipment']['reviews']) $notes[] = $this->t('INQUIRY_SUMMARY_NOTE_EQUIPMENT');
 			}
 			if($internal) $sections[] = ['key' => 'technical', 'title' => $this->t('INQUIRY_SUMMARY_TECHNICAL'), 'rows' => $this->technicalRows($machine)];
@@ -104,8 +104,11 @@ class Shops_Service_InquirySummary
 
 	// Chosen equipment as documented with the inquiry: standard equipment, chosen options with their shown price or state,
 	// groups left to the supplier and the known total. Unselected options, identifiers and rules are not shown.
-	private function equipmentRows(array $equipment, bool $internal): array
+	private function equipmentRows(array $equipment, bool $internal, ?array $hydraulics = null): array
 	{
+		// Chosen pump options with the design target of their pressure class (as calculated with the selection).
+		$pumps = [];
+		foreach(($hydraulics['status'] ?? null) === 'calculated' ? ($hydraulics['pumps']['classes'] ?? []) : [] as $class) foreach($class['options'] as $pump) $pumps[$pump['option_code']] = $class['available_pressure_bar'];
 		$money = fn($amount, $currency): string => $this->number($amount, 2).' '.(string)$currency;
 		$rows = [];
 		if($equipment['included']) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_STANDARD'), 'value' => implode(', ', array_column($equipment['included'], 'title')).($equipment['included_complete'] ? '' : ', …')];
@@ -118,6 +121,7 @@ class Shops_Service_InquirySummary
 				default => $entry['price'] !== null ? '+ '.$money($entry['price'], $entry['currency']) : '',
 			};
 			if($internal && isset($entry['review'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REVIEW_'.strtoupper($entry['review'])), ' ·');
+			if(isset($pumps[$entry['code']])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_PUMP_DESIGN', [$this->number($pumps[$entry['code']], 1)]), ' ·');
 			$rows[] = ['label' => $entry['group'], 'value' => $name.($state !== '' ? ' – '.$state : '')];
 		}
 		foreach($equipment['supplier'] as $group) $rows[] = ['label' => $group['group'], 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_SUPPLIER')];
@@ -142,6 +146,12 @@ class Shops_Service_InquirySummary
 			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_DEMAND_FLOW'), 'value' => $this->number($h['required']['volume_flow_m3_h'], 2).' m³/h'];
 			$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_DESIGN_FLOW'), 'value' => $this->number($h['machine']['volume_flow_m3_h'], 2).' m³/h ('.$kelvin($h['machine']['temperature_spread_K']).')'];
 			if(in_array('hydraulic_adjustment_required', $h['hints'], true)) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_HYDRAULIC'), 'value' => $this->t('INQUIRY_SUMMARY_HYDRAULIC_ADJUSTMENT')];
+			// A stated external differential pressure and the smallest sufficient pump pressure class (suggestion, nothing selected).
+			if(($p = $h['pumps'] ?? null) && $p['required_external_bar'] !== null) {
+				$classes = array_column($p['classes'], null, 'pressure_class'); $suggested = $classes[$p['suggested_class']] ?? null;
+				$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EXTERNAL_PRESSURE'), 'value' => $this->number($p['required_external_bar'], 2).' bar'];
+				$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_PUMP_SUGGESTED'), 'value' => $suggested ? $this->t('INQUIRY_SUMMARY_PUMP_CLASS', [implode(', ', array_column($suggested['options'], 'option_code')), $this->number($suggested['available_pressure_bar'], 1)]) : $this->t('INQUIRY_SUMMARY_PUMP_NONE')];
+			}
 		}
 		// A water-glycol estimate has no compressor COP and shows power only with a matching basis.
 		if(($e['power_input_kW'] ?? null) !== null) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_POWER'), 'value' => $this->number($e['power_input_kW'], 2).' kW'];
@@ -177,6 +187,7 @@ class Shops_Service_InquirySummary
 		// Hydraulic basis: design profile and fluid data revisions, or why no hydraulic values were calculated.
 		if(is_array($h = $e['hydraulics'] ?? null)) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_HYDRAULIC_BASIS'), 'value' => $h['status'] === 'calculated'
 			? $h['profile']['dataset_key'].' r'.(int)$h['profile']['revision'].' · '.$h['fluid']['dataset_key'].' r'.(int)$h['fluid']['revision'].' · '.$this->t('INQUIRY_SUMMARY_DENSITY_REFERENCE')
+				.(isset($h['pumps']) ? ' · '.$this->t('INQUIRY_SUMMARY_PUMP_LOSS', [$this->number($h['pumps']['internal_pressure_loss_bar'], 2)]) : '')
 			: $this->t('INQUIRY_SUMMARY_HYDRAULIC_UNAVAILABLE').': '.implode(', ', $h['reasons'])];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_STATUS'), 'value' => $this->t('INQUIRY_SUMMARY_STATUS_PRELIMINARY')];
 		$warnings = [];

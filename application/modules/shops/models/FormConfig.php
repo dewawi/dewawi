@@ -102,7 +102,7 @@ class Shops_Model_FormConfig
 	// with their unit, at or before the selection step (e.g. behind an "advanced operating conditions" checkbox).
 	private static function hydraulicSettings(array $fields, array $locations, array $order, string $step, $hydraulics, array $used): array
 	{
-		$units = ['spread_field' => 'K', 'return_field' => '°C', 'flow_field' => 'm³/h'];
+		$units = ['spread_field' => 'K', 'return_field' => '°C', 'flow_field' => 'm³/h', 'pressure_field' => 'bar'];
 		if(!is_array($hydraulics) || !$hydraulics || array_diff(array_keys($hydraulics), array_keys($units))) throw new InvalidArgumentException('Invalid hydraulic settings');
 		foreach($hydraulics as $key => $name) {
 			if(!is_string($name) || !isset($fields[$name]) || $fields[$name]['type'] !== 'number' || !empty($fields[$name]['required']) || isset($fields[$name]['format']) || ($fields[$name]['unit'] ?? '') !== $units[$key]

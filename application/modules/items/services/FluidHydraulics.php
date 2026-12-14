@@ -182,6 +182,23 @@ class Items_Service_FluidHydraulics
 	// Thermal and hydraulic design values of one machine in a product selection: return temperature, volume flow of the customer's
 	// demand and the machine's design volume flow, from the central fluid properties and the machine's design profile ($basis).
 	// Missing data or contradictory customer details leave these values unavailable; the cooling selection itself is unaffected.
+	// Pump design targets per pressure class at the machine design flow (no pump curve): available = gross - internal loss. A stated
+	// external differential pressure suggests the smallest sufficient class; no option is selected. A twin pump in standby has the
+	// pressure of one pump, so arrangement and speed control never change the class values.
+	private function pumps(stdClass $pumps, $required): array
+	{
+		$loss = (float)$pumps->internal_pressure_loss_bar; $classes = [];
+		foreach($pumps->variants as $v) {
+			$classes[$v->pressure_class] ??= ['pressure_class' => $v->pressure_class, 'gross_pressure_bar' => (float)$v->gross_pressure_bar, 'available_pressure_bar' => round((float)$v->gross_pressure_bar - $loss, 9), 'options' => []];
+			$classes[$v->pressure_class]['options'][] = ['option_code' => $v->option_code, 'arrangement' => $v->arrangement, 'speed_control' => $v->speed_control, 'mounting' => $v->mounting];
+		}
+		usort($classes, static fn(array $a, array $b): int => $a['available_pressure_bar'] <=> $b['available_pressure_bar']);
+		$suggested = null;
+		if($required !== null) foreach($classes as $class) if($class['available_pressure_bar'] >= (float)$required - 1e-9) { $suggested = $class['pressure_class']; break; }
+		return ['basis' => 'design_target', 'internal_pressure_loss_bar' => $loss, 'classes' => $classes, 'required_external_bar' => $required === null ? null : (float)$required,
+			'suggested_class' => $suggested, 'status' => $required === null ? 'not_stated' : ($suggested === null ? 'above_classes' : 'covered')];
+	}
+
 	public function design(?array $basis, array $input, float $capacity_kW): array
 	{
 		$result = ['version' => 1, 'method' => self::DESIGN_VERSION, 'status' => 'unavailable', 'reasons' => $basis === null ? ['hydraulic_basis_missing'] : $basis['reasons'], 'profile' => $basis['profile']['identity'] ?? null, 'fluid' => $basis['fluid']['identity'] ?? null];
@@ -217,6 +234,7 @@ class Items_Service_FluidHydraulics
 				'required' => ['cooling_capacity_kW' => (float)$input['required_cooling_kW'], 'volume_flow_m3_h' => $flow, 'mass_flow_kg_s' => isset($known) ? $known['mass_flow_kg_s'] : $required['mass_flow_kg_s'], 'known' => isset($known)],
 				'machine' => ['cooling_capacity_kW' => $capacity_kW, 'temperature_spread_K' => $design, 'return_degC' => round((float)$supply + $design, 9), 'volume_flow_m3_h' => $machine['volume_flow_m3_h'], 'mass_flow_kg_s' => $machine['mass_flow_kg_s']],
 				'machine_range' => ['volume_flow_min_m3_h' => $low, 'volume_flow_max_m3_h' => $high], 'flow_status' => $status, 'hints' => $hints]);
+			if(isset($basis['profile']['record']->data->pumps)) $result['pumps'] = $this->pumps($basis['profile']['record']->data->pumps, $input['external_pressure_bar'] ?? null);
 			(new Items_Service_FluidProperties())->finite($result);
 			return $result;
 		} catch(DomainException $e) { return array_replace($result, ['reasons' => [$e->getMessage()]]); }

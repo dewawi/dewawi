@@ -7,7 +7,7 @@ Die Kälteauslegung (`compressor_polynomial_cooling`, BERGCOLD-Vergleich) ergän
 - **Stoffwerte** (`fluid_properties`): Dichte, spezifische Wärmekapazität, Viskosität und Gefrierpunkt von Wasser und Wasser-Glykol, temperatur- und konzentrationsabhängig. Allgemeine Daten, keine Maschinenfaktoren.
 - **Hydraulisches Auslegungsprofil** (`machine_hydraulic_design`): Standard-, Mindest- und Höchstspreizung, einmal mehreren Maschinen zugeordnet.
 
-Die Spreizung ändert weder die Kälteleistung noch Bedarfsfilter, Reserve oder Rangfolge. Die Glykolkorrektur der Kälteleistung (siehe [Glykol und erweiterte Bedingungen](sizing-fluid-conditions.md)) wird nicht ein zweites Mal angewendet: Volumenströme kommen ausschließlich aus Leistung und Stoffwerten. Fehlen Profil oder Stoffwerte, bleibt die Maschine wählbar; es werden nur keine hydraulischen Werte angezeigt.
+Optional enthält das Profil Pumpendruckstufen als Auslegungsziele (siehe [Pumpenauslegung](#pumpenauslegung)). Die Spreizung ändert weder die Kälteleistung noch Bedarfsfilter, Reserve oder Rangfolge. Die Glykolkorrektur der Kälteleistung (siehe [Glykol und erweiterte Bedingungen](sizing-fluid-conditions.md)) wird nicht ein zweites Mal angewendet: Volumenströme kommen ausschließlich aus Leistung und Stoffwerten. Fehlen Profil oder Stoffwerte, bleibt die Maschine wählbar; es werden nur keine hydraulischen Werte angezeigt.
 
 ## Rechenweg
 
@@ -62,11 +62,35 @@ Datensatztyp in `technicaldataset` (bestehender JSON-Import mit Revisionen, Quel
 | `title` | Bezeichnung |
 | `temperature_spread_K` | `default`, `min`, `max` in K, `0 < min ≤ default ≤ max ≤ 50` |
 | `assignment.machine_skus` | genaue Artikelnummern (höchstens 500, eindeutig) |
+| `pumps` (optional) | `internal_pressure_loss_bar` und `variants[]` (siehe [Pumpenauslegung](#pumpenauslegung)) |
 | `missing_evidence` | offene Nachweise |
 
 Eine Maschine darf nur in einem aktuellen Profil stehen; mehrere Treffer sind mehrdeutig und liefern keine Werte. Baureihenspezifische Werte: eigenes Profil mit anderem `dataset_key` und nur den Artikeln dieser Baureihe (die Artikel aus dem allgemeinen Profil entfernen). Die Spreizung ist eine Auslegungsvorgabe und unabhängig von der Grädigkeit des Verdampfers.
 
-Datei für BERGCOLD: [`machine-hydraulic-design-bergcold.json`](machine-hydraulic-design-bergcold.json) (Standard 5 K, Bereich 3–8 K). Quelle ist die Vorgabe [`hydraulic-design-targets-2026-12-14.txt`](hydraulic-design-targets-2026-12-14.txt) mit ihrer SHA-256-Prüfsumme.
+Datei für BERGCOLD: [`machine-hydraulic-design-bergcold.json`](machine-hydraulic-design-bergcold.json) (Standard 5 K, Bereich 3–8 K; Pumpen P2/P3/P5, D2/D3/D5, IP3 mit 0,5 bar internem Druckverlust). Quelle ist die Vorgabe [`hydraulic-design-targets-2026-12-14.txt`](hydraulic-design-targets-2026-12-14.txt) mit ihrer SHA-256-Prüfsumme.
+
+## Pumpenauslegung
+
+Pumpendaten im Auslegungsprofil sind **Anforderungen und Planungsannahmen beim Auslegungsvolumenstrom**, keine Pumpenkennlinien. Je Druckstufe gilt `verfügbarer Differenzdruck = Bruttodruck − interner Druckverlust der Maschine`.
+
+| Druckstufe | Brutto | interner Verlust | verfügbar (Auslegungsziel) | Optionscodes (BERGCOLD-Profil) |
+| --- | --- | --- | --- | --- |
+| P2 | 2,0 bar | 0,5 bar | 1,5 bar | P2, D2 |
+| P3 | 3,0 bar | 0,5 bar | 2,5 bar | P3, D3, IP3 |
+| P5 | 5,0 bar | 0,5 bar | 4,5 bar | P5, D5 |
+
+`pumps.variants[]`: `option_code` (Code der gepflegten Ausstattungsoption, eindeutig), `pressure_class` (Druckstufe), `gross_pressure_bar` (je Stufe einheitlich, ≤ 50 bar, größer als der interne Verlust), `arrangement` (`single` oder `twin_standby`), `speed_control` (`fixed` oder `variable`), `mounting` (`factory` oder `external`). Die Zuordnung von Codes zu Stufen steht ausdrücklich in den Daten; aus Codes wird nichts abgeleitet.
+
+- **Interner Druckverlust** (`internal_pressure_loss_bar`): gilt für alle Maschinen des Profils. Andere Werte je Baureihe oder Maschine: eigenes Profil für diese Artikel.
+- **Weitere Stufen** (z. B. P6, P7, P8): nur durch eine neue Profilrevision mit weiteren Varianten; ohne bestätigte Werte werden keine angelegt. Preise bleiben ausschließlich in den Ausstattungsoptionen.
+- **Doppelpumpen** (eine Pumpe in Reserve) haben den Druck ihrer Stufe; die Förderleistung verdoppelt sich nicht. Frequenzgeregelte Pumpen haben ebenfalls den Wert ihrer Stufe; der Hinweis zur Anpassung an den Betriebspunkt nennt keine Einsparquote.
+- **Externer Differenzdruck des Kunden** (optional): Vorschlag der kleinsten Druckstufe mit `verfügbar ≥ Angabe`, sonst „höher als die Standardpumpen“ (individuelle Prüfung). Es wird nie eine Option ausgewählt oder ein Preis hinzugefügt; „durch den Lieferanten auswählen“ bleibt möglich. Eine bindende Eignung wird nicht zugesagt.
+- Pumpenwerte erscheinen nur, wenn die hydraulischen Werte berechnet wurden (Profil, Stoffwerte und widerspruchsfreie Angaben).
+- Spätere Pumpenkennlinien (`pump_curve`) ersetzen die Auslegungsziele, ohne Optionspreise zu ändern.
+
+Darstellung: In den Details jedes Modells die Druckstufen („P3, D3, IP3: ca. 2,5 bar“) mit Erläuterung; bei angegebenem Druck die passende Druckstufe in der Hauptansicht. Im Ausstattungsschritt zeigen gepflegte Optionen mit passendem Code Auslegungsvolumenstrom und verfügbaren Differenzdruck, den Vergleich mit der Angabe, den Doppelpumpenhinweis und für frequenzgeregelte Pumpen die Erläuterung `SELECTION_EXPLAIN_VARIABLE_SPEED_PUMP` (über `_settings.selection.explanations.variable_speed_pump` überschreibbar). Zusammenfassung, E-Mail und Angebotsentwurf nennen Angabe und Vorschlag; gewählte Pumpenoptionen tragen den Auslegungsdruck ihrer Stufe. Der interne Druckverlust steht nur in der internen Nachweiszeile.
+
+Annahmen im BERGCOLD-Profil (`missing_evidence`): D2/D3/D5 sind Doppelpumpen mit Reservepumpe derselben Stufe, IP3 ist eine frequenzgeregelte P3, alle Pumpen sind werkseitig montiert. Vor dem produktiven Import bestätigen oder korrigieren.
 
 ## Import und Zuordnung der 45 BERGCOLD-Maschinen
 
@@ -93,7 +117,7 @@ Ein identischer erneuter Import ändert nichts. Andere Spreizung oder neue Masch
 
 ## Formular
 
-Ohne Formularänderung rechnet die Auslegung mit der Standardspreizung. Optional können Kunden unter „Erweiterte Betriebsbedingungen“ eine andere Spreizung, die Rücklauftemperatur oder einen bekannten Volumenstrom angeben. Die Zuordnung steht in `_settings.selection.hydraulics` (geprüft in `Shops_Model_FormConfig::bergcoldSettings`): Zahlenfelder ohne Pflicht und ohne Format, mit den Einheiten `K`, `°C` und `m³/h`, im Schritt der Betriebsbedingungen oder davor, nicht zugleich für andere Eingaben verwendet. Jeder Schlüssel ist optional.
+Ohne Formularänderung rechnet die Auslegung mit der Standardspreizung. Optional können Kunden unter „Erweiterte Betriebsbedingungen“ eine andere Spreizung, die Rücklauftemperatur oder einen bekannten Volumenstrom angeben. Die Zuordnung steht in `_settings.selection.hydraulics` (geprüft in `Shops_Model_FormConfig::bergcoldSettings`): Zahlenfelder ohne Pflicht und ohne Format, mit den Einheiten `K`, `°C`, `m³/h` und `bar`, im Schritt der Betriebsbedingungen oder davor, nicht zugleich für andere Eingaben verwendet. Jeder Schlüssel ist optional.
 
 Vorschlag für Formular 865 (Produktivformular, in diesem Auftrag nicht geändert), im Schritt der Betriebsbedingungen nach den bestehenden Feldern:
 
@@ -101,14 +125,15 @@ Vorschlag für Formular 865 (Produktivformular, in diesem Auftrag nicht geänder
 {"name": "erweitert", "type": "checkbox", "label": "Erweiterte Betriebsbedingungen angeben"},
 {"name": "spreizung", "type": "number", "label": "Temperaturspreizung", "unit": "K", "depends_on": "erweitert", "depends_value": "1", "attribs": {"step": "any", "min": "1", "max": "20"}},
 {"name": "ruecklauf", "type": "number", "label": "Rücklauftemperatur", "unit": "°C", "depends_on": "erweitert", "depends_value": "1", "attribs": {"step": "any"}},
-{"name": "volumenstrom", "type": "number", "label": "Bekannter Volumenstrom", "unit": "m³/h", "depends_on": "erweitert", "depends_value": "1", "attribs": {"step": "any", "min": "0"}}
+{"name": "volumenstrom", "type": "number", "label": "Bekannter Volumenstrom", "unit": "m³/h", "depends_on": "erweitert", "depends_value": "1", "attribs": {"step": "any", "min": "0"}},
+{"name": "differenzdruck", "type": "number", "label": "Externer Differenzdruck (Anlagenwiderstand)", "unit": "bar", "depends_on": "erweitert", "depends_value": "1", "attribs": {"step": "any", "min": "0"}}
 ```
 
 ```json
-"hydraulics": {"spread_field": "spreizung", "return_field": "ruecklauf", "flow_field": "volumenstrom"}
+"hydraulics": {"spread_field": "spreizung", "return_field": "ruecklauf", "flow_field": "volumenstrom", "pressure_field": "differenzdruck"}
 ```
 
-Ein leeres Feld behält die Standardauslegung. Ist „Erweiterte Betriebsbedingungen“ nicht angehakt, werden die abhängigen Felder serverseitig verworfen (`Shops_Form_DynamicForm::getActiveValues`). Die interne „Neue Auslegung“ hat dieselben drei Angaben unter „Erweiterte Betriebsbedingungen“.
+Ein leeres Feld behält die Standardauslegung. Ist „Erweiterte Betriebsbedingungen“ nicht angehakt, werden die abhängigen Felder serverseitig verworfen (`Shops_Form_DynamicForm::getActiveValues`). Die interne „Neue Auslegung“ hat dieselben vier Angaben unter „Erweiterte Betriebsbedingungen“.
 
 ## Darstellung und Nachweis
 
@@ -118,12 +143,12 @@ Ein leeres Feld behält die Standardauslegung. Ist „Erweiterte Betriebsbedingu
 
 ## Grenzen
 
-- Auslegungswerte, keine Pumpenkennlinien, kein Druckverlust der Anlage und keine Netzberechnung. Pufferspeicher und Mindestwasserinhalt werden nicht berechnet.
+- Auslegungswerte, keine Pumpenkennlinien, kein berechneter Druckverlust der Anlage und keine Netzberechnung. Der interne Druckverlust der Maschine ist eine Annahme (0,5 bar), kein Kennfeld. Pufferspeicher und Mindestwasserinhalt werden nicht berechnet.
 - Der Mindestvolumenstrom des Verdampfers ist nicht hinterlegt; der Auslegungsbereich folgt nur aus der Spreizungsvorgabe.
 - Stoffwerte reiner Glykole; Inhibitoren und Herstellerprodukte können abweichen.
 
 ## Prüfung
 
-- `php tests/items/fluid-hydraulic-design.php`: CoolProp-Referenzen (Wasser 20 kW, ARION 22,85 kW, Ethylen-/Propylenglykol), vereinfachte Formel, Interpolation, Gefrierpunkte, Rücklauftemperatur, bekannter Volumenstrom, Widersprüche, Bereichsgrenzen, fehlende Grundlage, Vertrag.
-- `python3 tests/items/technical-data.py --php-only` (`selection-hydraulics-db.php`): Formulareinstellungen, Import, unveränderte Kälteauslegung und Rangfolge, je eine Abfrage für 45 Maschinen, öffentlich = intern = Stoffwerte, Kundenspreizung, Rücklauf, bekannter Volumenstrom, Widersprüche, Glykol ohne Doppelkorrektur, Nachweis und Prüfsumme, Zusammenfassung de/en, Profilrevision, Mehrdeutigkeit, synthetische und gesperrte Quellen, fremde Mandanten.
+- `php tests/items/fluid-hydraulic-design.php`: CoolProp-Referenzen (Wasser 20 kW, ARION 22,85 kW, Ethylen-/Propylenglykol), vereinfachte Formel, Interpolation, Gefrierpunkte, Rücklauftemperatur, bekannter Volumenstrom, Widersprüche, Bereichsgrenzen, fehlende Grundlage, Vertrag; Pumpen P2/P3/P5 = 1,5/2,5/4,5 bar, Doppel- und frequenzgeregelte Pumpen ohne Verdopplung, Druckstufenvorschlag inkl. Grenzwerten, P6 nur über Daten, anderer interner Verlust, gelieferte BERGCOLD-Datei.
+- `python3 tests/items/technical-data.py --php-only` (`selection-hydraulics-db.php`): Formulareinstellungen, Import, unveränderte Kälteauslegung und Rangfolge, je eine Abfrage für 45 Maschinen, öffentlich = intern = Stoffwerte, Kundenspreizung, Rücklauf, bekannter Volumenstrom, Widersprüche, Glykol ohne Doppelkorrektur, Pumpendruckstufen und Vorschlag, Ausstattungsschritt mit Pumpenzielen (keine Vorauswahl, unveränderte Preise und Prüfsumme), Nachweis und Prüfsumme, Zusammenfassung de/en, Profilrevision, Mehrdeutigkeit, synthetische und gesperrte Quellen, fremde Mandanten.
 - `python3 tests/ui/inquiry-hydraulics.py`: Browserprüfung de/en, Desktop und Mobil.

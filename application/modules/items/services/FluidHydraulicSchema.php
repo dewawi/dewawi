@@ -61,17 +61,35 @@ class Items_Service_FluidHydraulicSchema
 				break;
 			case 'machine_hydraulic_design':
 				// Operator design targets shared by the assigned machines; no measured evaporator or pump characteristic.
-				$d = $this->schema->fields($value, ['contract_version' => 'int', 'usage' => ['synthetic_test_only', 'operator_specification'], 'title' => 'text', 'temperature_spread_K' => 'object', 'assignment' => 'object', 'missing_evidence' => 'list:key']);
+				$d = $this->schema->fields($value, ['contract_version' => 'int', 'usage' => ['synthetic_test_only', 'operator_specification'], 'title' => 'text', 'temperature_spread_K' => 'object', 'assignment' => 'object', 'missing_evidence' => 'list:key'], ['pumps' => 'object']);
 				$d->temperature_spread_K = $this->schema->fields($d->temperature_spread_K, ['default' => 'positive', 'min' => 'positive', 'max' => 'positive']);
 				$spread = $d->temperature_spread_K;
 				if(Items_Service_TechnicalJson::compareDecimal($spread->min, $spread->default) > 0 || Items_Service_TechnicalJson::compareDecimal($spread->default, $spread->max) > 0 || Items_Service_TechnicalJson::compareDecimal($spread->max, '50') > 0) throw new InvalidArgumentException('Invalid temperature spread range');
 				$d->assignment = $this->schema->fields($d->assignment, ['machine_skus' => 'list:text']);
 				if(count($d->assignment->machine_skus) > 500 || count($d->assignment->machine_skus) !== count(array_unique($d->assignment->machine_skus))) throw new InvalidArgumentException('Invalid hydraulic design assignment');
+				if(isset($d->pumps)) $d->pumps = $this->pumps($d->pumps);
 				break;
 			default: throw new InvalidArgumentException('Unsupported fluid/hydraulic contract');
 		}
 		if($d->contract_version !== 1 && !($type === 'hydraulic_path' && $d->contract_version === 2)) throw new InvalidArgumentException('Unsupported fluid/hydraulic version');
 		return $d;
+	}
+
+	// Pump design targets at the design flow (no pump curve): gross differential pressure per pressure class, one internal machine
+	// loss for the profile, and the option codes that offer the class with their arrangement, speed control and mounting.
+	private function pumps(stdClass $value): stdClass
+	{
+		$p = $this->schema->fields($value, ['internal_pressure_loss_bar' => 'nonnegative', 'variants' => 'list:object']);
+		if(!$p->variants || count($p->variants) > 50) throw new InvalidArgumentException('Invalid pump variants');
+		$codes = $classes = [];
+		foreach($p->variants as $i => $variant) {
+			$v = $p->variants[$i] = $this->schema->fields($variant, ['option_code' => 'text', 'pressure_class' => 'key', 'gross_pressure_bar' => 'positive', 'arrangement' => ['single', 'twin_standby'], 'speed_control' => ['fixed', 'variable'], 'mounting' => ['factory', 'external']]);
+			if(isset($codes[$v->option_code]) || mb_strlen($v->option_code) > 64 || Items_Service_TechnicalJson::compareDecimal($v->gross_pressure_bar, '50') > 0) throw new InvalidArgumentException('Invalid pump variant');
+			// One gross pressure per class; the available pressure (gross minus internal loss) must remain positive.
+			if((isset($classes[$v->pressure_class]) && Items_Service_TechnicalJson::compareDecimal($classes[$v->pressure_class], $v->gross_pressure_bar) !== 0) || Items_Service_TechnicalJson::compareDecimal($v->gross_pressure_bar, $p->internal_pressure_loss_bar) <= 0) throw new InvalidArgumentException('Invalid pump pressure class');
+			$codes[$v->option_code] = true; $classes[$v->pressure_class] = $v->gross_pressure_bar;
+		}
+		return $p;
 	}
 
 	private function range(stdClass $value, bool $temperature): stdClass

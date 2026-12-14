@@ -38,7 +38,7 @@
 	$form['requirements'][2]['description'] = 'Synthetic field help: cooling demand at full load';
 	$form['_settings']['selection']['explanations'] = ['deviation' => 'Synthetic form explanation of the reserve'];
 	$explained = (new Items_Service_SelectionMethods())->explanations($form['_settings']['selection']);
-	$check(array_keys($explained) === ['cooling_capacity', 'deviation', 'power_input', 'compressor_cop', 'compressor_count', 'circuit_count', 'temperature_spread', 'volume_flow', 'differential_pressure', 'bypass'] && $explained['deviation'] === 'Synthetic form explanation of the reserve' && $explained['compressor_cop'] === 'SELECTION_EXPLAIN_COMPRESSOR_COP', 'Method explanations not resolved with form replacements');
+	$check(array_keys($explained) === ['cooling_capacity', 'deviation', 'power_input', 'compressor_cop', 'compressor_count', 'circuit_count', 'temperature_spread', 'volume_flow', 'differential_pressure', 'bypass', 'variable_speed_pump'] && $explained['deviation'] === 'Synthetic form explanation of the reserve' && $explained['compressor_cop'] === 'SELECTION_EXPLAIN_COMPRESSOR_COP', 'Method explanations not resolved with form replacements');
 	Shops_Model_FormConfig::normalize($form);
 	foreach([['price' => 'Unknown value'], ['deviation' => ''], ['deviation' => ['nested']], ['Synthetic list'], [], ['deviation' => str_repeat('x', 1001)], 'text'] as $bad) {
 		$invalid = $form; $invalid['_settings']['selection']['explanations'] = $bad;

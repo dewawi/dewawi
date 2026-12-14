@@ -140,24 +140,32 @@ with (work / 'hydraulics-http.log').open('w') as log:
         check(text.count('passen nicht zusammen') == 1 and len(Page(contradictory).choices) == 3 and 'Auslegungsvolumenstrom' not in text, 'Contradiction not explained once')
         _, outside = results(erweitert='1', volumenstrom='500')
         check('hydraulische Anpassung' in article(outside) and 'Ihr Volumenstrom' in article(outside), 'Flow far above the design range not explained')
+        # Pump options as design targets; a stated external pressure suggests the smallest sufficient class (nothing selected).
+        for expected in ['Pumpenausführungen (verfügbarer Differenzdruck)', 'P2, D2: ca. 1,5 bar', 'P3, D3, IP3: ca. 2,5 bar', 'P5, D5: ca. 4,5 bar']:
+            check(expected in card, 'Pump classes miss ' + expected)
+        check('Passende Pumpendruckstufe' not in card, 'Pump class suggested without a stated pressure')
+        _, pressure = results(erweitert='1', differenzdruck='2')
+        check('Passende Pumpendruckstufe' in article(pressure).split('<details')[0] and 'P3, D3, IP3: ca. 2,5 bar' in article(pressure).split('<details')[0] and 'Ihr externer Differenzdruck' in article(pressure), 'Pressure class suggestion missing')
+        _, high = results(erweitert='1', differenzdruck='6')
+        check('Höher als bei den Standardpumpen' in article(high) and len(Page(high).choices) == 3, 'Pressure above the standard pumps not explained')
         _, wide = results(erweitert='1', spreizung='12')
         check('außerhalb des Auslegungsbereichs dieser Maschine (3 – 8 K)' in article(wide) and len(Page(wide).choices) == 3, 'Spread outside the design range not explained')
 
         # Submission documents the hydraulic values; browser values cannot replace them.
-        tokens, page = results(erweitert='1', spreizung='7')
+        tokens, page = results(erweitert='1', spreizung='7', differenzdruck='2')
         choice = Page(page).choices[sku]
         reset_rate()
         saved = post(dict(tokens, step='contact', bergcold_choice=choice, sku='', email='public-http-hydraulic@example.test', privacy='1', volume_flow_m3_h='99', hydraulics='forged'))
         check('gespeichert' in saved['formHtml'], 'Hydraulic inquiry not stored')
         inquiry = state()['inquiries'][-1]
         proof = inquiry['_selection']['bergcold_public']['evidence']['hydraulics']
-        check(proof['status'] == 'calculated' and proof['temperature_spread_K']['value'] == 7 and proof['profile']['revision'] == 3 and proof['fluid']['dataset_key'] == 'fluid_water' and inquiry['spreizung'] == '7', 'Stored hydraulic evidence: ' + json.dumps(proof.get('profile')))
+        check(proof['status'] == 'calculated' and proof['temperature_spread_K']['value'] == 7 and proof['profile']['revision'] == 3 and proof['fluid']['dataset_key'] == 'fluid_water' and inquiry['spreizung'] == '7' and proof['pumps']['suggested_class'] == 'P3', 'Stored hydraulic evidence: ' + json.dumps(proof.get('profile')))
         mail = html.unescape(json.loads((work / 'inquiry-notifications.jsonl').read_text().splitlines()[-1])['html'])
-        for expected in ['Vorlauf / Rücklauf', 'Temperaturspreizung', 'Auslegungsvolumenstrom']:
+        for expected in ['Vorlauf / Rücklauf', 'Temperaturspreizung', 'Auslegungsvolumenstrom', 'Passende Pumpendruckstufe', 'P3, D3, IP3 (verfügbar ca. 2,5 bar, Auslegungsziel)']:
             check(expected in mail, 'Notification misses ' + expected)
-        for hidden in ['fixture:hydraulic', 'fluid_water', 'Hydraulische Grundlage']:
+        for hidden in ['fixture:hydraulic', 'fluid_water', 'Hydraulische Grundlage', 'Druckverlust']:
             check(hidden not in mail, 'Notification shows ' + hidden)
-        print('PASS: public hydraulic HTTP results, standard and customer spread, inactive fields, contradictions, limits, stored evidence and notification')
+        print('PASS: public hydraulic HTTP results, standard and customer spread, inactive fields, contradictions, limits, pump classes and pressure suggestion, stored evidence and notification')
 
         for width, ip, lang in [(390, 'mobile', 'de'), (1280, 'desktop', 'de'), (390, 'mobile', 'en'), (1280, 'desktop', 'en')]:
             script = r'''
@@ -179,15 +187,15 @@ with (work / 'hydraulics-http.log').open('w') as log:
                 await new Promise(resolve => { frame.onload = resolve; frame.src = TARGET; });
                 frame.contentWindow.alert = text => { alertText = text; };
                 await wait(() => frame.contentWindow.jQuery && step('requirements'));
-                check(!shown('spreizung') && !shown('ruecklauf') && !shown('volumenstrom'), 'Advanced fields shown by default');
+                check(!shown('spreizung') && !shown('ruecklauf') && !shown('volumenstrom') && !shown('differenzdruck'), 'Advanced fields shown by default');
                 const advanced = d().querySelector('input[type=checkbox][name=erweitert]');
                 advanced.click();
                 await wait(() => shown('spreizung') && shown('ruecklauf') && shown('volumenstrom'));
-                ['water', 'ambient', 'load', 'spreizung'].forEach((name, i) => set(name, ['7', '35', DEMAND, '7'][i]));
+                ['water', 'ambient', 'load', 'spreizung', 'differenzdruck'].forEach((name, i) => set(name, ['7', '35', DEMAND, '7', '2'][i]));
                 phase = 'requirements'; form().requestSubmit();
                 await wait(() => d().querySelectorAll('.select-catalog-suggestion').length === 3);
                 const card = [...d().querySelectorAll('.inquiry-bergcold-item')].find(item => item.querySelector('[data-sku="' + SKU + '"]'));
-                check(card.querySelector('.inquiry-bergcold-values').parentNode === card && card.textContent.includes(TEXT.flow), 'Design flow not in the main values');
+                check(card.querySelector('.inquiry-bergcold-values').parentNode === card && card.textContent.includes(TEXT.flow) && card.querySelector('.inquiry-bergcold-details').previousElementSibling.textContent.includes(TEXT.pump), 'Design flow or pump suggestion not in the main values');
                 // Inline explanation: a real button toggles the text below the value, without a pop-up.
                 const info = card.querySelector('.inquiry-bergcold-info');
                 const target = d().getElementById(info.getAttribute('aria-controls'));
@@ -200,6 +208,8 @@ with (work / 'hydraulics-http.log').open('w') as log:
                 check(details.open && details.textContent.includes(TEXT.spread) && details.textContent.includes('7 K') && details.textContent.includes(TEXT.range) && fits(), 'Details or horizontal overflow');
                 const spreadInfo = details.querySelector('.inquiry-bergcold-info[aria-controls$="-temperature_spread"]');
                 spreadInfo.click(); check(d().getElementById(spreadInfo.getAttribute('aria-controls')).textContent.includes(TEXT.explanation) && fits(), 'Spread explanation');
+                const pumpInfo = details.querySelector('.inquiry-bergcold-info[aria-controls$="-differential_pressure"]');
+                pumpInfo.click(); check(d().getElementById(pumpInfo.getAttribute('aria-controls')).textContent.includes(TEXT.pressure) && fits(), 'Differential pressure explanation');
                 check(!/fixture|mass_flow|profile/.test(d().querySelector('.inquiry-bergcold').textContent), 'Internal data shown');
                 if(SHOT) { result.textContent = 'PASS: shot'; return; }
                 // Back to the conditions: the advanced details are kept.
@@ -218,8 +228,8 @@ with (work / 'hydraulics-http.log').open('w') as log:
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
             '''
-            text = {'de': {'flow': 'Auslegungsvolumenstrom', 'spread': 'Temperaturspreizung', 'range': 'Auslegungsbereich Volumenstrom', 'explanation': 'Temperaturdifferenz zwischen Rücklauf und Vorlauf', 'saved': 'gespeichert'},
-                    'en': {'flow': 'Design flow rate', 'spread': 'Temperature difference', 'range': 'Design flow range', 'explanation': 'Temperature difference between return and supply', 'saved': ''}}[lang]
+            text = {'de': {'flow': 'Auslegungsvolumenstrom', 'spread': 'Temperaturspreizung', 'range': 'Auslegungsbereich Volumenstrom', 'explanation': 'Temperaturdifferenz zwischen Rücklauf und Vorlauf', 'pump': 'Passende Pumpendruckstufe', 'pressure': 'Anlagenwiderstands', 'saved': 'gespeichert'},
+                    'en': {'flow': 'Design flow rate', 'spread': 'Temperature difference', 'range': 'Design flow range', 'explanation': 'Temperature difference between return and supply', 'pump': 'Suitable pump pressure class', 'pressure': 'hydraulic resistance', 'saved': ''}}[lang]
             for shot in ([False, True] if shots else [False]):
                 reset_rate()
                 body = script.replace('TARGET', json.dumps('/?ip=' + ip + '&lang=' + lang)).replace('DEMAND', json.dumps(demand)).replace('SKU', json.dumps(sku)).replace('TEXT', json.dumps(text)).replace('SHOT', json.dumps(shot)).replace('EMAIL', json.dumps('public-http-hydraulic-' + ip + '-' + lang + '@example.test'))

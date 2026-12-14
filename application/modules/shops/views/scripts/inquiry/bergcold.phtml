@@ -6,10 +6,10 @@ $number = static fn($value, int $decimals = 2): string => str_starts_with($local
 $money = fn($value, string $currency): string => $this->escape($number($value).' '.$currency);
 $prices = array_filter($selection['candidates'], static fn($candidate) => ($candidate['base_price'] ?? null) !== null);
 // Explanations (method defaults or form settings) only for values shown in at least one result.
-$metrics = ['cooling_capacity' => 'COOLING', 'deviation' => 'DEVIATION', 'volume_flow' => 'DESIGN_FLOW', 'temperature_spread' => 'SPREAD', 'power_input' => 'POWER', 'compressor_cop' => 'COP', 'compressor_count' => 'COMPRESSORS', 'circuit_count' => 'CIRCUITS', 'bypass' => 'BYPASS'];
+$metrics = ['cooling_capacity' => 'COOLING', 'deviation' => 'DEVIATION', 'volume_flow' => 'DESIGN_FLOW', 'temperature_spread' => 'SPREAD', 'differential_pressure' => 'PUMPS', 'power_input' => 'POWER', 'compressor_cop' => 'COP', 'compressor_count' => 'COMPRESSORS', 'circuit_count' => 'CIRCUITS', 'bypass' => 'BYPASS'];
 $hydraulic = static fn($candidate): bool => ($candidate['hydraulics']['status'] ?? null) === 'calculated';
 $conditions = ['circuit_count' => static fn($candidate): bool => ($candidate['circuit_count'] ?? null) !== null, 'power_input' => static fn($candidate): bool => $candidate['power_input_kW'] !== null, 'compressor_cop' => static fn($candidate): bool => $candidate['compressor_cop'] !== null,
-	'volume_flow' => $hydraulic, 'temperature_spread' => $hydraulic, 'bypass' => static fn($candidate): bool => in_array('hydraulic_adjustment_required', $candidate['hydraulics']['hints'] ?? [], true)];
+	'volume_flow' => $hydraulic, 'temperature_spread' => $hydraulic, 'differential_pressure' => static fn($candidate): bool => isset($candidate['hydraulics']['pumps']), 'bypass' => static fn($candidate): bool => in_array('hydraulic_adjustment_required', $candidate['hydraulics']['hints'] ?? [], true)];
 $shown = static fn(string $field): bool => !isset($conditions[$field]) || array_filter($selection['candidates'], $conditions[$field]);
 $explanations = $selection['candidates'] ? array_filter(array_intersect_key($selection['explanations'] ?? [], $metrics), $shown, ARRAY_FILTER_USE_KEY) : [];
 // Inline explanation of a value: a small button that shows the text below it (no pop-up), keyboard and touch operable.
@@ -20,6 +20,9 @@ $info = function(string $field, string $id) use ($explanations, $metrics): strin
 $infoText = fn(string $field, string $id): string => isset($explanations[$field]) ? '<dd class="inquiry-bergcold-info-text" id="'.$id.'" hidden>'.$this->escape($this->translate($explanations[$field])).'</dd>' : '';
 $flow = static fn($value): string => $number($value).' m³/h';
 $kelvin = static fn($value): string => rtrim(rtrim($number($value, 1), '0'), ',.');
+// Pump pressure classes: the option codes offering a class and its available differential pressure (design target).
+$bar = static fn($value): string => rtrim(rtrim($number($value, 1), '0'), ',.');
+$pumpClass = fn(array $class): string => $this->escape($this->translate('SHOPS_BERGCOLD_PUMP_CLASS', [implode(', ', array_column($class['options'], 'option_code')), $bar($class['available_pressure_bar'])]));
 // Customer details that prevent the hydraulic values are named once; missing design data is not a customer topic.
 $notices = array_values(array_unique(array_filter(array_map(static fn($candidate) => $candidate['hydraulics']['notice'] ?? null, $selection['candidates']))));
 // Only customer-relevant warnings are public; evidence, release and data-quality findings stay internal.
@@ -67,6 +70,10 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 			<dl class="inquiry-bergcold-values">
 				<dt><?= $label('DEVIATION'); ?><?= $info('deviation', $id('deviation')); ?></dt><dd><?= ($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1); ?> % (<?= $number($candidate['deviation_kW']); ?> kW)</dd><?= $infoText('deviation', $id('deviation')); ?>
 				<?php if($h): ?><dt><?= $label('DESIGN_FLOW'); ?><?= $info('volume_flow', $id('volume_flow')); ?></dt><dd><?= $flow($h['machine']['volume_flow_m3_h']); ?> (<?= $kelvin($h['machine']['temperature_spread_K']); ?> K)</dd><?= $infoText('volume_flow', $id('volume_flow')); ?><?php endif; ?>
+				<?php // A stated external differential pressure: the smallest sufficient pressure class, as a suggestion only. ?>
+				<?php if(($p = $h['pumps'] ?? null) && $p['status'] !== 'not_stated'): $suggested = array_values(array_filter($p['classes'], static fn($class) => $class['pressure_class'] === $p['suggested_class']))[0] ?? null; ?>
+				<dt><?= $label('PUMP_SUGGESTED'); ?></dt><dd><?= $suggested ? $pumpClass($suggested) : $label('PUMP_NONE'); ?></dd>
+				<?php endif; ?>
 			</dl>
 			<details class="inquiry-bergcold-details">
 				<summary><?= $label('DETAILS'); ?></summary>
@@ -80,6 +87,10 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 					<dt><?= $label('SPREAD'); ?><?= $info('temperature_spread', $id('temperature_spread')); ?></dt><dd><?= $this->escape($this->translate($h['temperature_spread_K']['source'] === 'profile_default' ? 'SHOPS_BERGCOLD_SPREAD_STANDARD' : 'SHOPS_BERGCOLD_KELVIN', [$kelvin($h['temperature_spread_K']['value'])])); ?></dd><?= $infoText('temperature_spread', $id('temperature_spread')); ?>
 					<dt><?= $label($h['required']['known'] ? 'KNOWN_FLOW' : 'DEMAND_FLOW'); ?></dt><dd><?= $flow($h['required']['volume_flow_m3_h']); ?></dd>
 					<dt><?= $label('FLOW_RANGE'); ?></dt><dd><?= $this->escape($this->translate('SHOPS_BERGCOLD_FLOW_RANGE_VALUE', [$number($h['machine_range']['volume_flow_min_m3_h']), $number($h['machine_range']['volume_flow_max_m3_h']), $kelvin($h['temperature_spread_K']['max']), $kelvin($h['temperature_spread_K']['min'])])); ?></dd>
+					<?php if(isset($h['pumps'])): ?>
+					<?php if($h['pumps']['required_external_bar'] !== null): ?><dt><?= $label('EXTERNAL_PRESSURE'); ?></dt><dd><?= $bar($h['pumps']['required_external_bar']); ?> bar</dd><?php endif; ?>
+					<dt><?= $label('PUMPS'); ?><?= $info('differential_pressure', $id('differential_pressure')); ?></dt><dd><?= implode('<br>', array_map($pumpClass, $h['pumps']['classes'])); ?></dd><?= $infoText('differential_pressure', $id('differential_pressure')); ?>
+					<?php endif; ?>
 					<?php endif; ?>
 					<?php // Values without a matching basis (e.g. compressor power for a water-glycol estimate) are not shown. ?>
 					<?php if($candidate['power_input_kW'] !== null): ?><dt><?= $label('POWER'); ?><?= $info('power_input', $id('power_input')); ?></dt><dd><?= $number($candidate['power_input_kW']); ?> kW</dd><?= $infoText('power_input', $id('power_input')); ?><?php endif; ?>

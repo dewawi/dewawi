@@ -3,7 +3,7 @@
 class Shops_Service_InquirySelection
 {
 	// Form settings of optional hydraulic details and the calculation input each fills.
-	public const HYDRAULIC_INPUTS = ['spread_field' => 'temperature_spread_K', 'return_field' => 'return_degC', 'flow_field' => 'volume_flow_m3_h'];
+	public const HYDRAULIC_INPUTS = ['spread_field' => 'temperature_spread_K', 'return_field' => 'return_degC', 'flow_field' => 'volume_flow_m3_h', 'pressure_field' => 'external_pressure_bar'];
 	// Existing quote/option quantities use DECIMAL(12,4).
 	private const POSITION_QUANTITY_MAX = 99999999.9999;
 

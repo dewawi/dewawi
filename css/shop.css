@@ -1478,8 +1478,21 @@ form .hidden {
 .inquiry-equipment-code,
 .inquiry-equipment-summary,
 .inquiry-equipment-package-note,
+.inquiry-equipment-pump,
 .inquiry-equipment-more {
   margin: .125rem 0 0 1.3rem;
+}
+
+/* Hydraulic design target of a pump option; a match with the stated pressure is emphasized, never preselected. */
+.inquiry-equipment-pump {
+  color: #3c4650;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-pump-fit {
+  display: block;
+  color: #0a58ca;
+  font-weight: 600;
 }
 
 .inquiry-equipment-summary,

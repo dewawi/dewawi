@@ -2,7 +2,7 @@
 	"format": "dewawi-technical-import",
 	"format_version": 1,
 	"template_kind": "machine_hydraulic_design",
-	"provenance_note": "BERGCOLD hydraulic design targets given by the operator (docs/hydraulic-design-targets-2026-12-14.txt). Design and production targets, not measured evaporator limits. Add the SKUs of the BERGCOLD machines to assignment.machine_skus before import.",
+	"provenance_note": "BERGCOLD hydraulic design targets given by the operator (docs/hydraulic-design-targets-2026-12-14.txt): spread 5 K (3 to 8 K); pump classes P2/P3/P5 with 2.0/3.0/5.0 bar gross and an assumed internal machine loss of 0.5 bar. Assumptions to confirm: D2/D3/D5 are twin pumps (one on standby) of the same class, IP3 is a variable-speed pump of class P3, all pumps are factory-mounted. Design and production targets, not measured evaporator limits or pump curves. Add the SKUs of the BERGCOLD machines to assignment.machine_skus before import.",
 	"datasets": [
 		{
 			"dataset_key": "bergcold_hydraulic_design",
@@ -33,7 +33,72 @@
 				"assignment": {
 					"machine_skus": []
 				},
-				"missing_evidence": []
+				"pumps": {
+					"internal_pressure_loss_bar": "0.5",
+					"variants": [
+						{
+							"option_code": "P2",
+							"pressure_class": "P2",
+							"gross_pressure_bar": "2.0",
+							"arrangement": "single",
+							"speed_control": "fixed",
+							"mounting": "factory"
+						},
+						{
+							"option_code": "P3",
+							"pressure_class": "P3",
+							"gross_pressure_bar": "3.0",
+							"arrangement": "single",
+							"speed_control": "fixed",
+							"mounting": "factory"
+						},
+						{
+							"option_code": "P5",
+							"pressure_class": "P5",
+							"gross_pressure_bar": "5.0",
+							"arrangement": "single",
+							"speed_control": "fixed",
+							"mounting": "factory"
+						},
+						{
+							"option_code": "D2",
+							"pressure_class": "P2",
+							"gross_pressure_bar": "2.0",
+							"arrangement": "twin_standby",
+							"speed_control": "fixed",
+							"mounting": "factory"
+						},
+						{
+							"option_code": "D3",
+							"pressure_class": "P3",
+							"gross_pressure_bar": "3.0",
+							"arrangement": "twin_standby",
+							"speed_control": "fixed",
+							"mounting": "factory"
+						},
+						{
+							"option_code": "D5",
+							"pressure_class": "P5",
+							"gross_pressure_bar": "5.0",
+							"arrangement": "twin_standby",
+							"speed_control": "fixed",
+							"mounting": "factory"
+						},
+						{
+							"option_code": "IP3",
+							"pressure_class": "P3",
+							"gross_pressure_bar": "3.0",
+							"arrangement": "single",
+							"speed_control": "variable",
+							"mounting": "factory"
+						}
+					]
+				},
+				"missing_evidence": [
+					"twin_pump_standby_assumed",
+					"ip3_variable_speed_assumed",
+					"pump_factory_mounting_assumed"
+				]
 			}
 		}
 	]

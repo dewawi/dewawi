@@ -13,12 +13,12 @@
 	$form = $unboundForm;
 	$advanced = fn(string $name, string $label, string $unit) => ['name' => $name,'type' => 'number','label' => $label,'unit' => $unit,'depends_on' => 'erweitert','depends_value' => '1','attribs' => ['step' => 'any']];
 	$form['requirements'] = array_merge($unboundForm['requirements'],[['name' => 'erweitert','type' => 'checkbox','label' => 'Erweiterte Betriebsbedingungen'],
-		$advanced('spreizung','Temperaturspreizung','K'),$advanced('ruecklauf','Rücklauftemperatur','°C'),$advanced('volumenstrom','Bekannter Volumenstrom','m³/h')]);
+		$advanced('spreizung','Temperaturspreizung','K'),$advanced('ruecklauf','Rücklauftemperatur','°C'),$advanced('volumenstrom','Bekannter Volumenstrom','m³/h'),$advanced('differenzdruck','Externer Differenzdruck','bar')]);
 	$form['_settings']['selection']['method'] = Items_Service_SelectionMethods::COOLING;
-	$hydraulics = ['spread_field' => 'spreizung','return_field' => 'ruecklauf','flow_field' => 'volumenstrom'];
+	$hydraulics = ['spread_field' => 'spreizung','return_field' => 'ruecklauf','flow_field' => 'volumenstrom','pressure_field' => 'differenzdruck'];
 	$form['_settings']['selection']['hydraulics'] = $hydraulics;
 	Shops_Model_FormConfig::normalize($form);
-	foreach([['extra' => 'spreizung'],['spread_field' => 'load'],['spread_field' => 'email'],['return_field' => 'spreizung'],['flow_field' => 'ruecklauf'],['spread_field' => 'missing'],['spread_field' => ['spreizung']]] as $change) {
+	foreach([['extra' => 'spreizung'],['spread_field' => 'load'],['spread_field' => 'email'],['return_field' => 'spreizung'],['flow_field' => 'ruecklauf'],['pressure_field' => 'spreizung'],['pressure_field' => 'volumenstrom'],['spread_field' => 'missing'],['spread_field' => ['spreizung']]] as $change) {
 		$invalid = $form; $invalid['_settings']['selection']['hydraulics'] = array_replace($hydraulics,$change);
 		$reject(fn() => Shops_Model_FormConfig::normalize($invalid),'Invalid hydraulic settings accepted: '.json_encode($change));
 	}
@@ -182,10 +182,58 @@
 	$reject(fn() => (new Items_Service_TechnicalDataset())->load('machine_hydraulic_design','fixture:hydraulic:selection',2),'Foreign tenant read the design profile');
 	$isolated = $public($water);
 	$check($isolated['candidates'][0]['hydraulics'] === ['status' => 'unavailable','notice' => null] && $isolated['candidates'][1]['hydraulics']['status'] === 'calculated','Foreign tenant profile used for this owner\'s machines');
-	// Back to the standard design 5 K (3 to 8 K) as revision 3 for the browser check.
-	$restored = hydraulicDesignFixture('fixture:hydraulic:selection',$assigned,['5','3','8'],3); $restored->supersedes = (object)['dataset_key' => 'fixture:hydraulic:selection','revision' => 2];
-	$import([$restored]);
+	// Pump design targets (revision 3, back to 5 K from 3 to 8 K): P2/P3/P5 with 0.5 bar internal loss, twin and variable-speed pumps.
+	$cooled = $cooling($public($base));
+	$restored = hydraulicDesignFixture('fixture:hydraulic:selection',$assigned,['5','3','8'],3,'operator_specification',hydraulicPumps()); $restored->supersedes = (object)['dataset_key' => 'fixture:hydraulic:selection','revision' => 2];
+	$pumpProfile = $import([$restored])['revisions']['technicaldataset:fixture:hydraulic:selection@3'];
+	$plain = $pick($public($base));
+	$check($cooling($public($base)) === $cooled && $plain['hydraulics']['pumps']['status'] === 'not_stated' && $plain['hydraulics']['pumps']['suggested_class'] === null,'Pump data changed the cooling calculation');
+	$check(array_map(fn($c) => [$c['pressure_class'],$c['available_pressure_bar'],array_column($c['options'],'option_code')],$plain['hydraulics']['pumps']['classes']) === [['P2',1.5,['P2','D2']],['P3',2.5,['P3','D3','IP3']],['P5',4.5,['P5','D5']]],'Public pump classes');
+	$check(!str_contains(json_encode($plain),'internal_pressure_loss') && !str_contains(json_encode($plain),'mounting') && !str_contains(json_encode($plain),'gross'),'Public pump data exposes internal values');
+	$stated = $pick($public(array_replace($base,['external_pressure_bar' => '2'])));
+	$check($stated['hydraulics']['pumps']['suggested_class'] === 'P3' && $stated['hydraulics']['pumps']['required_external_bar'] === 2.0 && $stated['choice'] !== $plain['choice'] && $cooling($public(array_replace($base,['external_pressure_bar' => '2']))) === $cooled,'Pressure class suggestion');
+	$check($pick($public(array_replace($base,['external_pressure_bar' => '4.6'])))['hydraulics']['pumps']['status'] === 'above_classes','Pressure above the standard classes');
+	// Submission: the stated pressure and the suggested class are documented; the internal loss stays internal.
+	$saved = $submit($values($pick($public(array_replace($base,['temperature_spread_K' => '7','external_pressure_bar' => '2'])))['choice'],['differenzdruck' => '2']));
+	$proof = $stored($saved['id'])['_selection']['bergcold_public']['evidence']['hydraulics'];
+	$check($proof['profile']['revision'] === 3 && $proof['profile']['payload_sha256'] === $pumpProfile['sha256'] && $proof['pumps']['internal_pressure_loss_bar'] == 0.5 && $proof['pumps']['suggested_class'] === 'P3' && $proof['pumps']['required_external_bar'] == 2,'Pump evidence');
+	$reject(fn() => $submit($values($pick($public(array_replace($base,['temperature_spread_K' => '7','external_pressure_bar' => '2'])))['choice'],['differenzdruck' => '3'])),'Choice accepted with another pressure');
+	$row = $db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?',[$saved['id']]);
+	$german = new DEEC_Translate('de_DE'); $german->loadModule('shops'); $summary = new Shops_Service_InquirySummary('de_DE',fn($key,$args = []) => $german->t($key,$args));
+	$rows = []; foreach($summary->build($config,$stored($saved['id']),$row,true)['sections'] as $section) foreach($section['rows'] as $entry) $rows[$section['key'].':'.$entry['label']] = $entry['value'];
+	$check(($rows['selected:Externer Differenzdruck (Angabe)'] ?? null) === '2,00 bar' && ($rows['selected:Passende Pumpendruckstufe'] ?? null) === 'P3, D3, IP3 (verfügbar ca. 2,5 bar, Auslegungsziel)' && str_contains($rows['technical:Hydraulische Grundlage'] ?? '','interner Druckverlust 0,50 bar'),'Pump summary rows: '.json_encode($rows,JSON_UNESCAPED_UNICODE));
+	$publicRows = []; foreach($summary->build($config,$stored($saved['id']),$row)['sections'] as $section) foreach($section['rows'] as $entry) $publicRows[] = $entry['value'];
+	$check(!str_contains(implode('|',$publicRows),'Druckverlust'),'Notification exposes the internal loss');
+	// Chosen pump options in the equipment summary and quote notes carry the design target of their class.
+	$equipmentRows = (new ReflectionMethod(Shops_Service_InquirySummary::class,'equipmentRows'))->invoke($summary,['included' => [],'included_complete' => true,'supplier' => [],'totals' => null,
+		'selected' => [['key' => 'a','group' => 'Hydraulik','code' => 'D3','title' => 'Doppelpumpe D3','status' => 'priced','price' => '900.0000','currency' => 'EUR'],['key' => 'b','group' => 'Schallschutz','code' => 'SH','title' => 'Schallhaube','status' => 'priced','price' => '420.5000','currency' => 'EUR']]],false,$proof);
+	$check(array_column($equipmentRows,'value') === ['Doppelpumpe D3 (D3) – + 900,00 EUR · verfügbarer Differenzdruck ca. 2,5 bar (Auslegungsziel)','Schallhaube (SH) – + 420,50 EUR'],'Pump design target in the equipment summary: '.json_encode(array_column($equipmentRows,'value'),JSON_UNESCAPED_UNICODE));
+
+	// Equipment step: the maintained pump options of the model show the design target of their class, compare a stated pressure,
+	// explain twin and variable-speed pumps, and are never preselected; prices and the offer digest stay unchanged.
+	$scope(500,$adminSite);
+	$item = (new Shops_Model_DbTable_Item())->getItemBySku($second['machine']['sku']);
+	$set = (int)$db->fetchOne('SELECT id FROM itemoptset WHERE parentid = ? AND title = ? AND clientid = 500',[$item['id'],'Hydraulik']);
+	$check($set > 0,'Equipment fixture lacks the hydraulic option group');
+	foreach([['D3','Doppelpumpe D3','900.0000'],['IP3','Frequenzgeregelte Pumpe IP3','1100.0000']] as $n => [$code,$title,$price]) $db->insert('itemopt',['parentid' => $item['id'],'itemid' => $item['id'],'optsetid' => $set,'sku' => $code,'title' => $title,'price' => $price,'ordering' => 20 + $n,'clientid' => 500,'uom' => 'Stk.','quantity' => 1]);
+	$equipment = ['field' => 'ausstattung','rules' => [],'hints' => []];
+	$offer = (new Shops_Service_SelectionEquipment())->offer($item,null,false,$equipment,[],[],'');
+	$offer['hydraulics'] = $stated['hydraulics']; $offer['explanations'] = (new Items_Service_SelectionMethods())->explanations($mapping($hydraulicForm));
+	$check($offer['digest'] === (new Shops_Service_SelectionEquipment())->offer($item,null,false,$equipment,[],[],'')['digest'] && !array_filter(array_merge(...array_column($offer['groups'],'options')),fn($o) => $o['selected']),'Pump data changed or preselected the equipment');
+	// The translate view helper of this process may be the application's (DEEC_Translate) or ZF1's (Zend_Translate): provide both.
+	$languages = dirname(__DIR__,2).'/languages/de_DE';
+	$previous = array_map(fn($key) => Zend_Registry::isRegistered($key) ? Zend_Registry::get($key) : null,['DEEC_Translate' => 'DEEC_Translate','Zend_Translate' => 'Zend_Translate']);
+	Zend_Registry::set('DEEC_Translate',$german); Zend_Registry::set('Zend_Translate',new Zend_Translate('array',array_merge(require $languages.'/default/messages.php',require $languages.'/shops/shops.php'),'de'));
+	$view = new Zend_View(); $view->addScriptPath(dirname(__DIR__,2).'/application/modules/shops/views/scripts'); $view->addHelperPath(dirname(__DIR__,2).'/application/views/helpers','Zend_View_Helper');
+	$html = html_entity_decode($view->partial('inquiry/equipment.phtml',['selection' => $offer]),ENT_QUOTES,'UTF-8');
+	foreach($previous as $key => $value) if($value !== null) Zend_Registry::set($key,$value);
+	$option = function(string $title) use ($html): string { $start = strpos($html,'>'.$title.'<'); $end = strpos($html,'</li>',$start); return $start === false ? '' : substr($html,$start,$end - $start); };
+	$check(str_contains($option('Pumpe P2'),'verfügbarer Differenzdruck als Auslegungsziel ca. 1,5 bar') && str_contains($option('Pumpe P2'),'Geringer als Ihr angegebener Differenzdruck von 2 bar') && !str_contains($option('Pumpe P1'),'Differenzdruck'),'P2 design target or P1 without pump data: '.$option('Pumpe P2'));
+	$check(str_contains($option('Doppelpumpe D3'),'ca. 2,5 bar') && str_contains($option('Doppelpumpe D3'),'Passend zu Ihrem angegebenen Differenzdruck von 2 bar') && str_contains($option('Doppelpumpe D3'),'verdoppeln sich dadurch nicht'),'Twin pump target');
+	$check(str_contains($option('Frequenzgeregelte Pumpe IP3'),'Eine frequenzgeregelte Kreislaufpumpe kann an den erforderlichen hydraulischen Betriebspunkt angepasst werden. Dadurch sind insbesondere bei reduziertem Durchfluss oder geringerem Anlagenwiderstand Energieeinsparungen möglich. Der erforderliche Mindestvolumenstrom des Kaltwassersatzes muss jederzeit eingehalten werden.') && str_contains($option('Frequenzgeregelte Pumpe IP3'),'ca. 2,5 bar'),'Variable-speed pump explanation');
+	$check(str_contains($option('Pumpe P2'),'Auslegungsvolumenstrom '.number_format($stated['hydraulics']['machine']['volume_flow_m3_h'],2,',','.').' m³/h') && !preg_match('/data-equipment-option="[^"]+"[^>]*checked/',$html) && !preg_match('/%|Energieeinsparungen von/',$option('Frequenzgeregelte Pumpe IP3')),'Equipment pump details');
+	$db->delete('itemopt',['optsetid = ?' => $set,'sku IN (?)' => ['D3','IP3']]);
 	// Real controller and browser check (tests/ui/inquiry-hydraulics.py) on the same form, machines and current profile revision.
 	file_put_contents($work.'/selection-hydraulics-public.json',json_encode(['siteA' => $adminSite,'siteB' => $adminSite,'formid' => $hydraulicForm,'formB' => $hydraulicForm,'machines' => $ids,'demand' => $demand,'sku' => $second['machine']['sku']]));
-	echo 'PASS: hydraulic design values from central fluid properties and one assigned design profile, unchanged cooling ranking, contradictions, glycol without double correction, evidence, summaries, revisions, sources and tenants ('.round($seconds,2)." s for 45 machines)\n";
+	echo 'PASS: hydraulic design values from central fluid properties and one assigned design profile, unchanged cooling ranking, contradictions, glycol without double correction, pump pressure classes and suggestion, equipment pump targets, evidence, summaries, revisions, sources and tenants ('.round($seconds,2)." s for 45 machines)\n";
 })();

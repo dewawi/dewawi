@@ -600,6 +600,9 @@ class Shops_InquiryController extends Shops_Controller_Action
 		// Names of shown options, so a later machine or data change can tell which choice is no longer offered.
 		foreach($offer['groups'] as $group) foreach($group['options'] as $option) $labels['o:'.$option['key']] = $option['title'];
 		$this->formDataSession->equipmentLabels = array_slice($labels, -400, null, true);
+		// Display only: hydraulic design targets of the chosen model for its pump options (not part of the choice or its digest).
+		$offer['hydraulics'] = ($selected['hydraulics']['status'] ?? null) === 'calculated' ? $selected['hydraulics'] : null;
+		$offer['explanations'] = (new Items_Service_SelectionMethods())->explanations($selection);
 		return $offer;
 	}
 

@@ -36,6 +36,10 @@ $prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tra
 				<dt><?= $label('HYDRAULIC_TEMPERATURES'); ?></dt><dd><?= $number($h['supply_degC']); ?> / <?= $number($h['return_degC']); ?> °C · <?= $number($h['temperature_spread_K']['value']); ?> K (<?= $label($h['temperature_spread_K']['source'] === 'profile_default' ? 'SPREAD_DEFAULT' : 'SPREAD_GIVEN'); ?>)</dd>
 				<dt><?= $label('HYDRAULIC_FLOWS'); ?></dt><dd><?= $number($h['required']['volume_flow_m3_h']); ?> / <?= $number($h['machine']['volume_flow_m3_h']); ?> m³/h (<?= $number($h['machine']['temperature_spread_K']); ?> K)</dd>
 				<dt><?= $label('HYDRAULIC_RANGE'); ?></dt><dd><?= $number($h['machine_range']['volume_flow_min_m3_h']); ?> – <?= $number($h['machine_range']['volume_flow_max_m3_h']); ?> m³/h · <?= $label('FLOW_'.strtoupper($h['flow_status'])); ?></dd>
+				<?php if(isset($h['pumps'])): $p = $h['pumps']; ?>
+				<dt><?= $label('PUMP_CLASSES'); ?></dt><dd><?= $this->escape(implode(' · ', array_map(fn($class) => implode('/', array_column($class['options'], 'option_code')).' '.$number($class['available_pressure_bar']).' bar', $p['classes']))); ?> (<?= $this->escape($this->translate('CONTACT_BERGCOLD_PUMP_LOSS', [$number($p['internal_pressure_loss_bar'])])); ?>)</dd>
+				<?php if($p['required_external_bar'] !== null): ?><dt><?= $label('PUMP_REQUIRED'); ?></dt><dd><?= $number($p['required_external_bar']); ?> bar → <?= $p['suggested_class'] === null ? $label('PUMP_NONE') : $this->escape($p['suggested_class']); ?></dd><?php endif; ?>
+				<?php endif; ?>
 				<?php elseif($h !== null): ?>
 				<dt><?= $label('HYDRAULICS'); ?></dt><dd><?= $label('HYDRAULIC_UNAVAILABLE'); ?>: <?= $this->escape(implode(', ', $h['reasons'])); ?></dd>
 				<?php endif; ?>

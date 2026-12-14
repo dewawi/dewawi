@@ -96,4 +96,39 @@ $check(!array_key_exists('temperature_spread_K', Items_Service_BergcoldSelection
 $check(Items_Service_BergcoldSelection::inputs($input(['temperature_spread_K' => '6,5', 'return_degC' => '13,5', 'volume_flow_m3_h' => '4']), true)['temperature_spread_K'] === '6.5', 'Decimal comma not accepted');
 foreach([['temperature_spread_K' => '0'], ['temperature_spread_K' => '51'], ['volume_flow_m3_h' => '-1'], ['return_degC' => 'warm'], ['volume_flow_m3_h' => '100001']] as $details) $reject(fn() => Items_Service_BergcoldSelection::inputs($input($details), true), 'Invalid detail accepted: '.json_encode($details));
 
+// Pump design targets: available = gross - internal loss at the design flow; twin pumps and speed control keep the class value.
+$pumped = fn(array $extra = [], string $loss = '0.5', array $more = []) => $hydraulics->design($basis('water', $schema->dataset(hydraulicDesignFixture('fixture:pumps', ['FIX-HYD-1'], ['5', '3', '8'], 1, 'operator_specification', hydraulicPumps($loss, $more)))), $input($extra), 22.85);
+$r = $pumped();
+$classes = array_column($r['pumps']['classes'], null, 'pressure_class');
+$check(array_map(fn($c) => $c['available_pressure_bar'], $classes) === ['P2' => 1.5, 'P3' => 2.5, 'P5' => 4.5] && array_column($classes, 'gross_pressure_bar') === [2.0, 3.0, 5.0], 'P2/P3/P5 available pressures');
+$check(array_column($classes['P3']['options'], 'option_code') === ['P3', 'D3', 'IP3'] && array_column($classes['P3']['options'], 'arrangement') === ['single', 'twin_standby', 'single'] && array_column($classes['P3']['options'], 'speed_control') === ['fixed', 'fixed', 'variable'], 'Twin and variable-speed pumps not in their pressure class');
+$check($r['pumps']['internal_pressure_loss_bar'] === 0.5 && $r['pumps']['status'] === 'not_stated' && $r['pumps']['suggested_class'] === null && $r['pumps']['basis'] === 'design_target', 'Pump result without stated pressure');
+// A stated external differential pressure suggests the smallest sufficient class; boundary values included; above all classes: none.
+foreach(['0.2' => 'P2', '1.5' => 'P2', '1.51' => 'P3', '2.5' => 'P3', '4.5' => 'P5'] as $pressure => $class) {
+	$r = $pumped(['external_pressure_bar' => $pressure]);
+	$check($r['pumps']['suggested_class'] === $class && $r['pumps']['status'] === 'covered' && $r['pumps']['required_external_bar'] === (float)$pressure, 'Pressure class for '.$pressure.' bar: '.$r['pumps']['suggested_class']);
+}
+$r = $pumped(['external_pressure_bar' => '4.6']);
+$check($r['pumps']['suggested_class'] === null && $r['pumps']['status'] === 'above_classes' && $r['machine'] === $pumped()['machine'], 'Pressure above all classes');
+// Further classes by data only; another internal loss (machine or series) changes every class.
+$r = $pumped(['external_pressure_bar' => '5'], '0.5', [(object)['option_code' => 'P6', 'pressure_class' => 'P6', 'gross_pressure_bar' => '6.0', 'arrangement' => 'single', 'speed_control' => 'fixed', 'mounting' => 'external']]);
+$check($r['pumps']['suggested_class'] === 'P6' && end($r['pumps']['classes'])['available_pressure_bar'] === 5.5 && end($r['pumps']['classes'])['options'][0]['mounting'] === 'external', 'Pressure class added by data');
+$check(array_column($pumped([], '0.7')['pumps']['classes'], 'available_pressure_bar') === [1.3, 2.3, 4.3], 'Internal loss of the profile');
+// Pump targets never change the cooling or flow values; a profile without pumps has no pump result.
+$check(array_diff_key($pumped(['external_pressure_bar' => '2']), ['pumps' => 1]) === array_diff_key($hydraulics->design($basis(), $input(), 22.85), ['pumps' => 1]) && !isset($hydraulics->design($basis(), $input(), 22.85)['pumps']), 'Pump data changed the hydraulic values');
+// Contract: unique codes, one gross pressure per class, positive available pressure, known enumerations, at least one variant.
+$variant = fn(array $change) => (object)(array_replace(['option_code' => 'P9', 'pressure_class' => 'P9', 'gross_pressure_bar' => '9', 'arrangement' => 'single', 'speed_control' => 'fixed', 'mounting' => 'factory'], $change));
+foreach(['duplicate code' => [$variant(['option_code' => 'P3'])], 'class pressure differs' => [$variant(['pressure_class' => 'P3'])], 'gross not above loss' => [$variant(['gross_pressure_bar' => '0.5'])],
+	'gross too high' => [$variant(['gross_pressure_bar' => '51'])], 'unknown arrangement' => [$variant(['arrangement' => 'parallel_doubled'])], 'unknown speed control' => [$variant(['speed_control' => 'auto'])], 'missing mounting' => [(object)['option_code' => 'P9', 'pressure_class' => 'P9', 'gross_pressure_bar' => '9', 'arrangement' => 'single', 'speed_control' => 'fixed']]] as $case => $extra)
+	$reject(fn() => $schema->dataset(hydraulicDesignFixture('fixture:bad', ['A'], ['5', '3', '8'], 1, 'operator_specification', hydraulicPumps('0.5', $extra))), 'Invalid pump data accepted: '.$case);
+$reject(fn() => $schema->dataset(hydraulicDesignFixture('fixture:bad', ['A'], ['5', '3', '8'], 1, 'operator_specification', (object)['internal_pressure_loss_bar' => '0.5', 'variants' => []])), 'Empty pump variants');
+$reject(fn() => $schema->dataset(hydraulicDesignFixture('fixture:bad', ['A'], ['5', '3', '8'], 1, 'operator_specification', (object)['internal_pressure_loss_bar' => '-0.1', 'variants' => hydraulicPumps()->variants])), 'Negative internal loss');
+$reject(fn() => $schema->dataset(hydraulicDesignFixture('fixture:bad', ['A'], ['5', '3', '8'], 1, 'operator_specification', (object)['internal_pressure_loss_bar' => '0.5', 'variants' => hydraulicPumps()->variants, 'price' => '100'])), 'Pump price in the design profile');
+foreach([['external_pressure_bar' => '0'], ['external_pressure_bar' => '51'], ['external_pressure_bar' => 'hoch']] as $details) $reject(fn() => Items_Service_BergcoldSelection::inputs($input($details), true), 'Invalid pressure accepted: '.json_encode($details));
+$check(Items_Service_BergcoldSelection::inputs($input(['external_pressure_bar' => '2,5']), true)['external_pressure_bar'] === '2.5', 'Pressure input');
+// The delivered BERGCOLD profile: spread 5 K (3 to 8 K), P2/P3/P5 with 0.5 bar internal loss.
+$bergcold = json_decode(file_get_contents(__DIR__.'/../../docs/machine-hydraulic-design-bergcold.json'), false, 64, JSON_THROW_ON_ERROR)->datasets[0];
+$bergcold->data->assignment->machine_skus = ['FIX-HYD-1']; $r = $hydraulics->design($basis('water', $schema->dataset($bergcold)), $input(['external_pressure_bar' => '2']), 22.85);
+$check(array_column($r['pumps']['classes'], 'available_pressure_bar', 'pressure_class') === ['P2' => 1.5, 'P3' => 2.5, 'P5' => 4.5] && $r['pumps']['suggested_class'] === 'P3' && $r['temperature_spread_K']['default'] === 5.0, 'Delivered BERGCOLD profile');
+
 echo "PASS: hydraulic design values ({$count} assertions)\n";

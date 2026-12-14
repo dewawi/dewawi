@@ -43,7 +43,7 @@ $value = fn(string $name): string => $this->escape(is_string($this->sizingInput[
 				<summary><?php echo $t('CONTACT_SIZING_ADVANCED'); ?></summary>
 				<p class="dw-field__description"><?php echo $t('CONTACT_SIZING_ADVANCED_HINT'); ?></p>
 				<div class="dw-form-row">
-					<?php foreach (['temperature_spread' => ['CONTACT_SIZING_TEMPERATURE_SPREAD', 'K', ' min="0"'], 'return_temperature' => ['CONTACT_SIZING_RETURN_TEMPERATURE', '°C', ''], 'volume_flow' => ['CONTACT_SIZING_VOLUME_FLOW', 'm³/h', ' min="0"']] as $name => [$label, $unit, $min]) : ?>
+					<?php foreach (['temperature_spread' => ['CONTACT_SIZING_TEMPERATURE_SPREAD', 'K', ' min="0"'], 'return_temperature' => ['CONTACT_SIZING_RETURN_TEMPERATURE', '°C', ''], 'volume_flow' => ['CONTACT_SIZING_VOLUME_FLOW', 'm³/h', ' min="0"'], 'external_pressure' => ['CONTACT_SIZING_EXTERNAL_PRESSURE', 'bar', ' min="0"']] as $name => [$label, $unit, $min]) : ?>
 					<div class="dw-field dw-field--col-4">
 						<label class="dw-label" for="sizing-<?php echo $name; ?>"><?php echo $t($label); ?> (<?php echo $unit; ?>)</label>
 						<input type="number" step="any"<?php echo $min; ?> id="sizing-<?php echo $name; ?>" name="<?php echo $name; ?>" class="dw-input" value="<?php echo $value($name); ?>">

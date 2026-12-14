@@ -101,7 +101,11 @@ class Shops_Service_Bergcold
 		return array_intersect_key($design, array_flip(['status', 'supply_degC', 'return_degC', 'machine_range', 'flow_status', 'hints'])) + [
 			'temperature_spread_K' => array_intersect_key($design['temperature_spread_K'], array_flip(['value', 'source', 'min', 'max'])),
 			'required' => array_intersect_key($design['required'], array_flip(['volume_flow_m3_h', 'known'])),
-			'machine' => array_intersect_key($design['machine'], array_flip(['temperature_spread_K', 'return_degC', 'volume_flow_m3_h']))];
+			'machine' => array_intersect_key($design['machine'], array_flip(['temperature_spread_K', 'return_degC', 'volume_flow_m3_h']))]
+			// Pump pressure classes as design targets with the option codes that offer them; the internal loss stays in the evidence.
+			+ (isset($design['pumps']) ? ['pumps' => array_intersect_key($design['pumps'], array_flip(['required_external_bar', 'suggested_class', 'status'])) + ['classes' => array_map(static fn(array $class): array => [
+				'pressure_class' => $class['pressure_class'], 'available_pressure_bar' => $class['available_pressure_bar'],
+				'options' => array_map(static fn(array $option): array => array_intersect_key($option, array_flip(['option_code', 'arrangement', 'speed_control'])), $class['options'])], $design['pumps']['classes'])]] : []);
 	}
 
 	private static function choice(Shops_Service_BergcoldPublication $publication, array $input, array $candidate): string

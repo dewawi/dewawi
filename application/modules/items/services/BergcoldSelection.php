@@ -15,9 +15,9 @@ class Items_Service_BergcoldSelection
 		// Water has no medium fields, so its inputs and evidence stay unchanged; a water-glycol mixture names all three.
 		$optional = ['fluid_mixture' => Items_Service_FluidCorrection::MIXTURES, 'fluid_concentration_basis' => Items_Service_FluidCorrection::BASES, 'fluid_concentration_percent' => 'positive'];
 		// Optional hydraulic details (only when stated): they change the hydraulic design values, never the cooling calculation.
-		$hydraulic = ['temperature_spread_K' => 'positive', 'return_degC' => 'number', 'volume_flow_m3_h' => 'positive'];
+		$hydraulic = ['temperature_spread_K' => 'positive', 'return_degC' => 'number', 'volume_flow_m3_h' => 'positive', 'external_pressure_bar' => 'positive'];
 		$input = (new Items_Service_TechnicalSchema())->fields((object)$values, ['water_outlet_degC' => 'number', 'ambient_degC' => 'number', 'required_cooling_kW' => 'positive'], $optional + $hydraulic);
-		foreach(['temperature_spread_K' => 50, 'return_degC' => 200, 'volume_flow_m3_h' => 100000] as $field => $limit) if(isset($input->$field) && abs((float)$input->$field) > $limit) throw new InvalidArgumentException('BERGCOLD hydraulic input outside range');
+		foreach(['temperature_spread_K' => 50, 'return_degC' => 200, 'volume_flow_m3_h' => 100000, 'external_pressure_bar' => 50] as $field => $limit) if(isset($input->$field) && abs((float)$input->$field) > $limit) throw new InvalidArgumentException('BERGCOLD hydraulic input outside range');
 		$medium = array_intersect_key((array)$input, $optional);
 		if($medium && (count($medium) !== 3 || Items_Service_TechnicalJson::compareDecimal($medium['fluid_concentration_percent'], '100') > 0)) throw new InvalidArgumentException('Incomplete BERGCOLD medium');
 		$core = new Items_Service_Bergcold();
