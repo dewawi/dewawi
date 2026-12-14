@@ -1155,6 +1155,9 @@ class Items_Service_TechnicalDataset
 				if($r->dataset_type === 'fluid_properties' && $r->data->freezing_degC === null) $reasons[] = 'fluid_freezing_evidence_missing';
 				if($r->dataset_type === 'hydraulic_path' && $r->data->external_loss_ref === null) $reasons[] = 'external_pressure_loss_missing';
 				break;
+			case 'machine_fluid_correction':
+				$reasons = array_merge($reasons, (new Items_Service_FluidCorrection())->readiness($r->data));
+				break;
 			case 'operating_mode_model': case 'heat_exchanger_map': case 'thermal_balance_model':
 				$reasons[] = 'synthetic_model_not_releasable';
 				$reasons = array_merge($reasons, $r->data->missing_evidence);

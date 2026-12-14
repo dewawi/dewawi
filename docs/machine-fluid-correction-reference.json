@@ -1,0 +1,49 @@
+{
+	"format": "dewawi-technical-import",
+	"format_version": 1,
+	"template_kind": "machine_fluid_correction_reference",
+	"production_import_allowed": false,
+	"provenance_note": "Prepared reference values from MAXA HWA1-A 02106-04349 (R410A), document BTE01300120001_05, revision 05 (October 2022), chapter 5.1, page 41. Column 'Yeld corrective factor' is read as cooling capacity factor and 'Absolute power corrective factor' as power input factor. Glycol type, concentration basis, reference condition, power boundary, application limits, source rights and any transfer to other manufacturers or refrigerants are not confirmed. Replace the source checksum placeholder with the SHA-256 of the supplied PDF before import; the import rejects the placeholder.",
+	"datasets": [
+		{
+			"dataset_key": "maxa_hwa1a_glycol_reference",
+			"revision": 1,
+			"dataset_type": "machine_fluid_correction",
+			"schema_version": 1,
+			"requested_status": "draft",
+			"manufacturer_name": "MAXA",
+			"manufacturer_revision": "05 (2022-10)",
+			"data_owner": null,
+			"source": {
+				"filename": "BTE01300120001_05 HWA1-A_EN.pdf",
+				"sha256": "SHA256_OF_SUPPLIED_PDF_REQUIRED",
+				"locator": "Chapter 5.1, page 41, glycol correction factors",
+				"revision": "05, October 2022",
+				"rights_reference": null
+			},
+			"data": {
+				"contract_version": 1,
+				"usage": "planning_estimate",
+				"title": "MAXA HWA1-A 02106-04349 glycol correction (reference, unconfirmed)",
+				"reference_series": {"manufacturer": "MAXA", "series": "HWA1-A 02106-04349", "refrigerant": "R410A", "source_locator": "BTE01300120001_05 HWA1-A_EN.pdf, chapter 5.1, page 41"},
+				"mixture": null,
+				"concentration_basis": null,
+				"reference_basis": null,
+				"power_input_basis": null,
+				"temperatures_degC": null,
+				"rows": [
+					{"concentration_percent": "10", "freezing_degC": "-3.2", "cooling_capacity": "0.985", "power_input": "1.000", "volume_flow": "1.02", "pressure_loss": "1.08"},
+					{"concentration_percent": "20", "freezing_degC": "-7.8", "cooling_capacity": "0.980", "power_input": "0.990", "volume_flow": "1.05", "pressure_loss": "1.12"},
+					{"concentration_percent": "30", "freezing_degC": "-14.1", "cooling_capacity": "0.970", "power_input": "0.980", "volume_flow": "1.10", "pressure_loss": "1.22"},
+					{"concentration_percent": "40", "freezing_degC": "-22.3", "cooling_capacity": "0.965", "power_input": "0.970", "volume_flow": "1.14", "pressure_loss": "1.25"},
+					{"concentration_percent": "50", "freezing_degC": "-33.8", "cooling_capacity": "0.955", "power_input": "0.965", "volume_flow": "1.20", "pressure_loss": "1.33"}
+				],
+				"freeze_margin_K": null,
+				"fluid_outlet_degC": null,
+				"assignment": {"machine_skus": [], "refrigerants": []},
+				"missing_evidence": ["glycol_type_unconfirmed", "concentration_basis_unconfirmed", "reference_basis_unconfirmed", "power_input_basis_unconfirmed", "application_limits_unconfirmed", "freeze_margin_unconfirmed", "source_rights_unconfirmed", "transfer_to_other_series_unconfirmed"],
+				"calculation_basis": "Factors relative to water for the reference series as printed in the source table. Interpolated linearly between the printed concentrations (10 to 50 percent), no extrapolation. Volume flow and pressure loss factors are stored for later hydraulic use. The source names neither glycol type nor concentration basis; both must be confirmed before a profile derived from this reference can calculate."
+			}
+		}
+	]
+}

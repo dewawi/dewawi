@@ -4,7 +4,7 @@ class Items_Service_TechnicalSchema
 {
 	public const HRH_R454B_MODELS = ['HRH029U4', 'HRH032U4', 'HRH034U4', 'HRH038U4', 'HRH044U4'];
 	public const ROLES = ['compressor', 'evaporator', 'air_condenser', 'water_condenser', 'pump', 'fan', 'recovery_exchanger', 'tank', 'technical_option', 'machine'];
-	public const TYPES = ['compressor_polynomial', 'machine_configuration', 'machine_family', 'component_spec', 'reference_points', 'heat_exchanger_map', 'thermal_balance_model', 'fluid_properties', 'pressure_loss_map', 'pump_curve', 'hydraulic_path', 'operating_mode_model'];
+	public const TYPES = ['compressor_polynomial', 'machine_configuration', 'machine_family', 'component_spec', 'reference_points', 'heat_exchanger_map', 'thermal_balance_model', 'fluid_properties', 'pressure_loss_map', 'pump_curve', 'hydraulic_path', 'operating_mode_model', 'machine_fluid_correction'];
 	public const OPERATING_MODES = ['cooling', 'partial_heat_recovery', 'full_heat_recovery', 'heat_pump'];
 	public const QUANTITIES = ['cooling_capacity' => ['W', 'kW'], 'power_input' => ['W', 'kW'], 'current' => ['A'], 'refrigerant_mass_flow' => ['kg/h', 'kg/s'], 'discharge_temperature' => ['degC']];
 
@@ -85,6 +85,9 @@ class Items_Service_TechnicalSchema
 			case 'thermal_balance_model': $d->data = $this->thermalBalanceModel($d->data); break;
 			case 'operating_mode_model': $d->data = (new Items_Service_OperatingModeSchema())->model($d->data); break;
 			case 'fluid_properties': case 'pressure_loss_map': case 'pump_curve': case 'hydraulic_path': $d->data = (new Items_Service_FluidHydraulicSchema())->data($d->dataset_type, $d->data); break;
+			case 'machine_fluid_correction':
+				if(isset($d->file_ref)) throw new InvalidArgumentException('Fluid corrections are stored without file reference');
+				$d->data = (new Items_Service_FluidCorrection())->data($d->data); break;
 		}
 		if(strlen(Items_Service_TechnicalJson::encode($d)) > 1048576 || $this->entries($d) > 5000) throw new InvalidArgumentException('Technical package budget exceeded');
 		if(isset($d->data->refrigerant_assignment) && $d->manufacturer_name !== 'Danfoss') throw new InvalidArgumentException('Invalid refrigerant assignment manufacturer');

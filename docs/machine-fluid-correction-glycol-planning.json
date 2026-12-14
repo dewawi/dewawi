@@ -1,0 +1,290 @@
+{
+	"format": "dewawi-technical-import",
+	"format_version": 1,
+	"template_kind": "machine_fluid_correction_planning",
+	"provenance_note": "Planning profiles for water-glycol mixtures from Airedale SpiraChill Cooling Only 80.3-240.6 technical bulletin (file TM_SpiraChill-Cooling-Only-80.3-240.6_v.1.0_05.2023.pdf, page 20, SHA-256 of the file downloaded on 2026-12-14). Airedale prints identical freezing tables for both glycols; they are not used unchecked: each row uses the warmer of the Airedale value and a glycol-specific value (ethylene: MAXA HWA1-A Rev. 05 freezing points 10 to 50 percent, linear between them and 0 degC for water; propylene: freeze point chart by weight percent). The source document states that reproduction is forbidden (copyright CLIVET S.p.A.); confirm the right to use these factors before a productive import. Trane CG-PRC015-E4 and Johnson Controls 150.72-ICOM6 could not be retrieved for comparison. Add the BERGCOLD machine SKUs to assignment.machine_skus before import.",
+	"datasets": [
+		{
+			"dataset_key": "glycol_ethylene_mass_planning",
+			"revision": 1,
+			"dataset_type": "machine_fluid_correction",
+			"schema_version": 1,
+			"requested_status": "draft",
+			"manufacturer_name": "Airedale",
+			"manufacturer_revision": "v.1.0 (05.2023)",
+			"data_owner": null,
+			"source": {
+				"source_key": "airedale_spirachill_tb_2023_05",
+				"filename": "TM_SpiraChill-Cooling-Only-80.3-240.6_v.1.0_05.2023.pdf",
+				"sha256": "d6cd218c46ca0968bf1b1ce271f326a3f60af9be0a0e924c11728691231f5f96",
+				"locator": "Page 20, Correction factors for ethylene glycol use",
+				"revision": "v.1.0, 05.2023 (file name); PDF created 2022-09-02",
+				"rights_reference": null
+			},
+			"data": {
+				"contract_version": 1,
+				"usage": "planning_estimate",
+				"title": "Ethylene glycol by mass, planning profile (Airedale SpiraChill reference)",
+				"reference_series": {
+					"manufacturer": "Airedale",
+					"series": "SpiraChill Cooling Only 80.3-240.6",
+					"refrigerant": "R32",
+					"source_locator": "TM_SpiraChill Cooling Only 80.3-240.6, page 20"
+				},
+				"mixture": "ethylene_glycol_water",
+				"concentration_basis": "mass_fraction",
+				"reference_basis": "water_same_outlet_temperature",
+				"power_input_basis": "compressor_power_input",
+				"temperatures_degC": null,
+				"rows": [
+					{
+						"concentration_percent": "5",
+						"freezing_degC": "-1.6",
+						"cooling_capacity": "0.997",
+						"power_input": "0.999",
+						"volume_flow": null,
+						"pressure_loss": "1.016"
+					},
+					{
+						"concentration_percent": "10",
+						"freezing_degC": "-3.2",
+						"cooling_capacity": "0.994",
+						"power_input": "0.999",
+						"volume_flow": null,
+						"pressure_loss": "1.035"
+					},
+					{
+						"concentration_percent": "15",
+						"freezing_degC": "-5.5",
+						"cooling_capacity": "0.990",
+						"power_input": "0.998",
+						"volume_flow": null,
+						"pressure_loss": "1.056"
+					},
+					{
+						"concentration_percent": "20",
+						"freezing_degC": "-7.8",
+						"cooling_capacity": "0.986",
+						"power_input": "0.997",
+						"volume_flow": null,
+						"pressure_loss": "1.080"
+					},
+					{
+						"concentration_percent": "25",
+						"freezing_degC": "-10.95",
+						"cooling_capacity": "0.981",
+						"power_input": "0.996",
+						"volume_flow": null,
+						"pressure_loss": "1.106"
+					},
+					{
+						"concentration_percent": "30",
+						"freezing_degC": "-14.1",
+						"cooling_capacity": "0.976",
+						"power_input": "0.996",
+						"volume_flow": null,
+						"pressure_loss": "1.135"
+					},
+					{
+						"concentration_percent": "35",
+						"freezing_degC": "-18.2",
+						"cooling_capacity": "0.970",
+						"power_input": "0.995",
+						"volume_flow": null,
+						"pressure_loss": "1.166"
+					},
+					{
+						"concentration_percent": "40",
+						"freezing_degC": "-22.3",
+						"cooling_capacity": "0.964",
+						"power_input": "0.994",
+						"volume_flow": null,
+						"pressure_loss": "1.200"
+					},
+					{
+						"concentration_percent": "45",
+						"freezing_degC": "-27.8",
+						"cooling_capacity": "0.957",
+						"power_input": "0.993",
+						"volume_flow": null,
+						"pressure_loss": "1.236"
+					},
+					{
+						"concentration_percent": "50",
+						"freezing_degC": "-32.7",
+						"cooling_capacity": "0.950",
+						"power_input": "0.993",
+						"volume_flow": null,
+						"pressure_loss": "1.275"
+					}
+				],
+				"freeze_margin_K": "5",
+				"fluid_outlet_degC": {
+					"min": "-10",
+					"max": "20"
+				},
+				"assignment": {
+					"machine_skus": [],
+					"refrigerants": [
+						"R454B"
+					]
+				},
+				"missing_evidence": [
+					"transfer_to_bergcold_r454b_unconfirmed",
+					"reference_basis_assumed_same_outlet",
+					"application_limits_assumed",
+					"freeze_margin_assumed",
+					"volume_flow_factor_missing",
+					"source_rights_unconfirmed"
+				],
+				"calculation_basis": "Cooling capacity, compressor power input and internal exchanger pressure drop factors relative to water as printed by Airedale for the SpiraChill range (R32, ethylene glycol by weight, 5 to 50 percent). Applied to the unchanged BERGCOLD compressor reference at the same fluid outlet temperature; interpolated linearly between the printed concentrations, no extrapolation. No volume flow factor is printed. Freezing points: the warmer of the Airedale table and MAXA HWA1-A Rev. 05 (10 to 50 percent, linear, 0 degC for water) for each row. Freeze margin 5 K and fluid outlet validity -10 to 20 degC are planning assumptions; the machine's compressor envelope and the published input ranges remain the operating limits. Plausibility: MAXA HWA1-A (R410A, Rev. 05, 2022-10, page 41) prints 0.985/0.980/0.970/0.965/0.955 for 10/20/30/40/50 percent. Planning estimate, not confirmed BERGCOLD data."
+			}
+		},
+		{
+			"dataset_key": "glycol_propylene_mass_planning",
+			"revision": 1,
+			"dataset_type": "machine_fluid_correction",
+			"schema_version": 1,
+			"requested_status": "draft",
+			"manufacturer_name": "Airedale",
+			"manufacturer_revision": "v.1.0 (05.2023)",
+			"data_owner": null,
+			"source": {
+				"source_key": "airedale_spirachill_tb_2023_05",
+				"filename": "TM_SpiraChill-Cooling-Only-80.3-240.6_v.1.0_05.2023.pdf",
+				"sha256": "d6cd218c46ca0968bf1b1ce271f326a3f60af9be0a0e924c11728691231f5f96",
+				"locator": "Page 20, Correction factors for propylene glycol use",
+				"revision": "v.1.0, 05.2023 (file name); PDF created 2022-09-02",
+				"rights_reference": null
+			},
+			"sources": [
+				{
+					"source_key": "propylene_glycol_freeze_point_chart",
+					"filename": "Propylene-Glycol-Heat-Transfer-Fluid-Freeze-Point-Chart.pdf",
+					"sha256": "ac07776f558534da8d292f77e06a1d850cac642b9b7c1f044b825c6716e7b3c1",
+					"locator": "Freezing point by propylene glycol Wt. %, rows 5 to 50",
+					"revision": null,
+					"rights_reference": null
+				}
+			],
+			"data": {
+				"contract_version": 1,
+				"usage": "planning_estimate",
+				"title": "Propylene glycol by mass, planning profile (Airedale SpiraChill reference)",
+				"reference_series": {
+					"manufacturer": "Airedale",
+					"series": "SpiraChill Cooling Only 80.3-240.6",
+					"refrigerant": "R32",
+					"source_locator": "TM_SpiraChill Cooling Only 80.3-240.6, page 20"
+				},
+				"mixture": "propylene_glycol_water",
+				"concentration_basis": "mass_fraction",
+				"reference_basis": "water_same_outlet_temperature",
+				"power_input_basis": "compressor_power_input",
+				"temperatures_degC": null,
+				"rows": [
+					{
+						"concentration_percent": "5",
+						"freezing_degC": "-1.6",
+						"cooling_capacity": "0.995",
+						"power_input": "0.999",
+						"volume_flow": null,
+						"pressure_loss": "1.027"
+					},
+					{
+						"concentration_percent": "10",
+						"freezing_degC": "-3.3",
+						"cooling_capacity": "0.990",
+						"power_input": "0.997",
+						"volume_flow": null,
+						"pressure_loss": "1.058"
+					},
+					{
+						"concentration_percent": "15",
+						"freezing_degC": "-5.1",
+						"cooling_capacity": "0.983",
+						"power_input": "0.995",
+						"volume_flow": null,
+						"pressure_loss": "1.093"
+					},
+					{
+						"concentration_percent": "20",
+						"freezing_degC": "-7.1",
+						"cooling_capacity": "0.976",
+						"power_input": "0.993",
+						"volume_flow": null,
+						"pressure_loss": "1.133"
+					},
+					{
+						"concentration_percent": "25",
+						"freezing_degC": "-9.6",
+						"cooling_capacity": "0.968",
+						"power_input": "0.991",
+						"volume_flow": null,
+						"pressure_loss": "1.176"
+					},
+					{
+						"concentration_percent": "30",
+						"freezing_degC": "-12.7",
+						"cooling_capacity": "0.960",
+						"power_input": "0.988",
+						"volume_flow": null,
+						"pressure_loss": "1.224"
+					},
+					{
+						"concentration_percent": "35",
+						"freezing_degC": "-16.4",
+						"cooling_capacity": "0.950",
+						"power_input": "0.986",
+						"volume_flow": null,
+						"pressure_loss": "1.276"
+					},
+					{
+						"concentration_percent": "40",
+						"freezing_degC": "-21.1",
+						"cooling_capacity": "0.939",
+						"power_input": "0.983",
+						"volume_flow": null,
+						"pressure_loss": "1.332"
+					},
+					{
+						"concentration_percent": "45",
+						"freezing_degC": "-26.7",
+						"cooling_capacity": "0.928",
+						"power_input": "0.980",
+						"volume_flow": null,
+						"pressure_loss": "1.393"
+					},
+					{
+						"concentration_percent": "50",
+						"freezing_degC": "-32.7",
+						"cooling_capacity": "0.916",
+						"power_input": "0.977",
+						"volume_flow": null,
+						"pressure_loss": "1.457"
+					}
+				],
+				"freeze_margin_K": "5",
+				"fluid_outlet_degC": {
+					"min": "-10",
+					"max": "20"
+				},
+				"assignment": {
+					"machine_skus": [],
+					"refrigerants": [
+						"R454B"
+					]
+				},
+				"missing_evidence": [
+					"transfer_to_bergcold_r454b_unconfirmed",
+					"reference_basis_assumed_same_outlet",
+					"application_limits_assumed",
+					"freeze_margin_assumed",
+					"volume_flow_factor_missing",
+					"source_rights_unconfirmed"
+				],
+				"calculation_basis": "Cooling capacity, compressor power input and internal exchanger pressure drop factors relative to water as printed by Airedale for the SpiraChill range (R32, propylene glycol by weight, 5 to 50 percent). Applied to the unchanged BERGCOLD compressor reference at the same fluid outlet temperature; interpolated linearly between the printed concentrations, no extrapolation. No volume flow factor is printed. Freezing points: the warmer of the Airedale table and the propylene glycol freeze point chart by weight percent for each row. Freeze margin 5 K and fluid outlet validity -10 to 20 degC are planning assumptions; the machine's compressor envelope and the published input ranges remain the operating limits. Plausibility: MAXA HWA1-A (R410A, Rev. 05, 2022-10, page 41) prints 0.985/0.980/0.970/0.965/0.955 for 10/20/30/40/50 percent. Planning estimate, not confirmed BERGCOLD data."
+			}
+		}
+	]
+}
