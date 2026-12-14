@@ -26,7 +26,10 @@ until they are saved again. It changes no data. 004 adds `smtpcredential` to `us
 `config` and `shop`: the encrypted SMTP password, bound to owner and endpoint. It changes
 no data; existing plaintext passwords are converted afterwards by the separately approved
 tool `application/cli/smtp-credentials.php` (see `docs/mail-inbox.md`, SMTP passwords),
-never by a migration. Fresh
+never by a migration. 005 adds `mailfolder.uidnext` and `mailfolder.fullsync`: the
+retrieval state that lets the mail worker fetch only new server copies between complete
+comparisons. Both start empty, so the first run after the update compares completely; it
+changes no data. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

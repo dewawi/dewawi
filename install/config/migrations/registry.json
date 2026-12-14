@@ -20,7 +20,8 @@
                 {"file": "001-mail-imap-sync.sql", "depends": ["1.1.8-1.1.9/007-mail-inbox.sql"]},
                 {"file": "002-mail-search-index.sql", "depends": ["1.1.9-1.2.0/001-mail-imap-sync.sql"]},
                 {"file": "003-smtp-credential-binding.sql", "depends": ["1.1.9-1.2.0/002-mail-search-index.sql"]},
-                {"file": "004-smtp-credential-encryption.sql", "depends": ["1.1.9-1.2.0/003-smtp-credential-binding.sql"]}
+                {"file": "004-smtp-credential-encryption.sql", "depends": ["1.1.9-1.2.0/003-smtp-credential-binding.sql"]},
+                {"file": "005-mail-sync-state.sql", "depends": ["1.1.9-1.2.0/004-smtp-credential-encryption.sql"]}
             ]
         }
     ]
