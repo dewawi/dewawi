@@ -44,6 +44,19 @@ Entwicklungsstand.
   oder gelöschte Ordner löschen nie Nachrichten in DEWAWI. Der Posteingang wird in jedem
   Abruf zuerst abgerufen und bleibt auch während des Erstabrufs großer Archive aktuell.
   Siehe [Ordner](docs/mail-inbox.md#folders-e1c2).
+- Gemeinsame Bearbeitung in gemeinsamen Postfächern (E1C.3): Anfragen sind *Offen*,
+  *In Bearbeitung* (mit zuständiger Person) oder *Erledigt*. Neue Nachrichten im Posteingang
+  eines gemeinsamen Postfachs werden automatisch offen; mit einem Klick übernehmen,
+  erledigen, wieder öffnen, die Zuständigkeit freigeben oder an ein anderes berechtigtes
+  Mitglied übergeben – ohne Dialog, Pflichtkommentar oder Fristen. Schnellfilter *Alle*,
+  *Offen*, *Meine Bearbeitung* und *Erledigt* mit Zählern, eine Spalte *Bearbeitung* in der
+  Liste und die Zahl offener Anfragen in der Ordnernavigation (getrennt von ungelesenen).
+  Zwei gleichzeitige Übernahmen führen nie zu zwei Zuständigen; eine veraltete Ansicht
+  überschreibt nichts und zeigt den aktuellen Stand. Mitglieder lesen; Anfragen bearbeiten
+  dürfen nur Mitglieder mit dem neuen Recht *Lesen und gemeinsam bearbeiten*, das
+  Administratoren je Mitglied mit *Bearbeiten erlauben* vergeben. Der Bearbeitungsstand bleibt in DEWAWI und verändert
+  den Mailserver nicht; persönliche Postfächer bleiben unverändert. Siehe
+  [Gemeinsame Bearbeitung](docs/mail-inbox.md#shared-processing-e1c3).
 - Rechte und Protokoll: neue Berechtigung *E-Mail → Postfächer* (standardmäßig nicht
   vergeben) für persönliche Postfächer; gemeinsame Postfächer verwalten Administratoren
   im eigenen Mandanten. Administratorrechte allein erlauben weiterhin kein Lesen.
@@ -389,6 +402,12 @@ Entwicklungsstand.
   (Mandant, Postfach, SHA-256 des Originals). Der Abruf vergleicht jede neue Serverkopie damit
   nur mit den Nachrichten ihres Postfachs statt die ganze Tabelle aller Mandanten zu lesen.
   Keine Datenänderung.
+- Migration `1.1.9-1.2.0/011-mail-shared-work.sql` (hängt von 010 ab): Bearbeitungsstand
+  `mailmessage.workstate`, `workuserid`, `workby`, `workchanged`, `workrevision` mit Index
+  `mailbox_work`, Berechtigung `mailboxuser.canwork` und Eingangsgrenze neuer Anfragen
+  `mailfolder.arrivaluid`/`arrivalsince`. Datenänderung: Die Eingangsgrenze wird nur für
+  vollständig abgerufene Ordner gesetzt; vorhandene Nachrichten erhalten keinen Stand,
+  vorhandene Mitglieder behalten nur das Leserecht.
 
 ### Upgrade-Hinweise
 
@@ -416,6 +435,11 @@ Entwicklungsstand.
   persönlicher Postfächer nach und nach ab; große Postfächer brauchen dafür mehrere Abrufe,
   der Posteingang bleibt dabei aktuell. Ordner gemeinsamer Postfächer erscheinen erst nach
   Freigabe durch einen Administrator.
+- Gemeinsame Bearbeitung (Migration 011): Nach dem Update vorhandene Nachrichten haben keinen
+  Bearbeitungsstand und lassen sich bei Bedarf manuell übernehmen; offen werden nur danach
+  eingehende Nachrichten. Bisherige Mitglieder gemeinsamer Postfächer dürfen weiter nur
+  lesen: In den Postfachdetails den Mitgliedern, die Anfragen bearbeiten, *Bearbeiten
+  erlauben* geben.
 - Gespeicherte SMTP-Passwörter werden vom neuen Code nicht mehr im Klartext verwendet,
   auch nicht vor Migration 004: Zwischen Code-Update und Migrationen senden betroffene
   Konten nicht mit Anmeldung, neue SMTP-Passwörter lassen sich erst danach speichern.
@@ -493,6 +517,12 @@ Entwicklungsstand.
   oder mit „Jetzt abrufen“. Höchstens 1.000 Ordner je Postfach; Ordnernamen mit 8-Bit-Zeichen
   oder über 255 Byte werden nicht angezeigt. Eine auf dem Server verschobene Nachricht ohne
   eindeutigen Nachweis erscheint im neuen Ordner als neue Nachricht.
+- Gemeinsame Bearbeitung: kein Ticketsystem (keine Kommentare, Fristen, Prioritäten,
+  Benachrichtigungen, Teams oder Antwortfunktionen). Automatisch offen werden nur neue
+  Nachrichten im Posteingang gemeinsamer Postfächer; eine Nachricht, deren Eingangszeit auf
+  dem Server mehr als eine Stunde vor dem letzten Abruf liegt (verspätete Zustellung, falsche
+  Serveruhr), sowie verschobene, kopierte oder nicht eindeutig zuordenbare Nachrichten
+  erhalten keinen Stand und lassen sich manuell übernehmen.
 - Die ungenutzte Spalte `portal.smtppass` wird von der Umstellung nur gemeldet, nicht
   verändert; die Freigabe verlangt dafür eine Bestätigung. Leeren nur als gesonderter,
   ausdrücklich freigegebener Schritt nach einer Sicherung mit

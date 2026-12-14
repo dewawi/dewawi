@@ -1,4 +1,4 @@
-# Inbound email (E1A, E1B, E1B.4, E1C.1, E1C.2) and stored SMTP passwords (E1B.2, E1B.3)
+# Inbound email (E1A, E1B, E1B.4, E1C.1, E1C.2, E1C.3) and stored SMTP passwords (E1B.2, E1B.3)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
@@ -11,10 +11,12 @@ only new server copies between complete comparisons (see [Worker](#worker) and
 personal mailboxes in step with the mail server in both directions (see
 [Read state synchronization](#read-state-synchronization-e1c1)). E1C.2 takes over the
 folder structure of the account and retrieves further folders such as Sent and Archive
-(see [Folders](#folders-e1c2)). Sending from the inbox, contact/process assignment,
-threads and AI features are separate later blocks. Messages, folders and all other
-flags on the existing IMAP servers stay unchanged; the only server change is the read
-flag of personal mailboxes.
+(see [Folders](#folders-e1c2)). E1C.3 lets the members of a shared mailbox work on its
+requests together: open, in progress (with the employee responsible) and done (see
+[Shared processing](#shared-processing-e1c3)). Sending from the inbox, contact/process
+assignment, threads and AI features are separate later blocks. Messages, folders and all
+other flags on the existing IMAP servers stay unchanged; the only server change is the
+read flag of personal mailboxes.
 
 ## Components
 
@@ -744,6 +746,93 @@ with 8-bit characters (not allowed by IMAP4rev1) or longer than 255 bytes and fo
 first 1,000 are not shown. Drafts are read-only. A moved message is linked only when provable;
 otherwise it appears again as a new message in its new folder.
 
+### Shared processing (E1C.3)
+
+Staff of a shared mailbox (info, service, sales) see which requests are open, who is
+working on which and which are done. This is no ticket system: no comments, deadlines,
+priorities, forms, teams or automatic replies, and nothing of it reaches the mail server.
+
+**States.** Each message of a shared mailbox has one common state (`mailmessage.workstate`):
+none, *Offen* (`open`), *In Bearbeitung* (`progress`, with the employee responsible
+`workuserid`) or *Erledigt* (`done`). `workby` and `workchanged` record who changed it last
+and when; `workrevision` counts the changes. The state belongs to the stored message (its
+proven server identity, see [Identity and duplicates](#identity-and-duplicates)), not to a
+user; the read state stays per user and independent of it. Reading or marking as read never
+takes over or finishes a request. Personal mailboxes have no states, filters or actions.
+
+**Actions** (one POST each, no dialog, on the message page):
+
+| Action | Allowed from | Result |
+| --- | --- | --- |
+| Übernehmen | none, open, in progress by a colleague (explicit takeover) | in progress, responsible: me |
+| Erledigen | none, open, own; a colleague's only if that colleague may no longer edit | done (responsible: me) |
+| Zuständigkeit freigeben | own; a colleague's only if that colleague may no longer edit | open, nobody responsible |
+| Übergeben an … | like *Erledigen*; target: another active member with the edit permission | in progress, responsible: target |
+| Wieder öffnen | done | open, nobody responsible |
+
+A request of an active colleague can only be taken over explicitly; finishing, releasing or
+handing it over belongs to that colleague. When the employee responsible is deactivated,
+deleted, removed from the mailbox or loses the edit permission, the request keeps showing
+the name (marked *nicht mehr verfügbar*) and every editor can release, finish, hand over or
+take it over.
+
+**Concurrency.** Each action is one `UPDATE` that checks tenant, membership, edit permission,
+folder release, the allowed state and the revision the user saw (optimistic locking; no
+persistent locks). Of two simultaneous takeovers exactly one succeeds; an action on an
+outdated page changes nothing and shows the message with its current state, employee and last
+change („Diese Anfrage wurde inzwischen geändert …“). The list shows changes of others at the
+next refresh.
+
+**Rights.** Membership (`mailboxuser`) means reading. Working on requests needs the edit
+permission per member (`mailboxuser.canwork`), granted or withdrawn by tenant administrators
+on the mailbox page (*Bearbeiten erlauben* / *Nur lesen*, logged as `member_work_granted` /
+`member_work_revoked`); when adding a member the checkbox *Darf Anfragen gemeinsam bearbeiten*
+is preselected. Existing members keep reading only after the upgrade. Administrators without
+membership still read nothing; tenant switching and parent/child tenant sharing give no mail
+rights. Every action checks all of this on the server (`Mail_Model_Inbox::work()`), via the
+existing ACL and CSRF protection, POST only; readers see state and employee without actions.
+
+**New requests.** Only messages that arrive in the INBOX of a shared mailbox *after* a complete
+retrieval of it become open. Per folder `mailfolder.arrivaluid`/`arrivalsince` hold the
+boundary: UIDNEXT and the start time of the last complete retrieval of the current
+UIDVALIDITY. A new server copy is open when its UID is at or above that boundary, its server
+arrival time (INTERNALDATE) is not more than one hour before the boundary time (tolerated
+clock difference) and
+
+- its identity is certain (not an ambiguous copy, see [Folders](#folders-e1c2)),
+- its content is not already stored in the mailbox (a copy or a message moved into the INBOX
+  from another folder),
+- it was not sent from the mailbox address itself.
+
+A retrieval interrupted by the run budget keeps the boundary until it is complete, so its new
+arrivals still become open. Everything else gets no state: the initial import (however large
+and recent, also over several runs), further folders (Sent, Drafts, archives, released folders), imported files, messages moved in
+from elsewhere with an older arrival time and every copy after a UIDVALIDITY change until the
+new UIDVALIDITY has been retrieved completely. Messages stored before the upgrade have no state
+and can be taken over manually; the migration sets the boundary only for folders whose
+retrieval was complete, so only messages arriving after the update become open.
+
+**Moves and removals.** A move proven by the existing rules keeps the stored message and with
+it state and employee, also into a released folder. Unclear copies get no state; nothing is
+transferred between copies, folders or mailboxes. A request no longer on the server (deleted
+or moved by another client without proof) stays as it is; open and own requests remain in the
+filters *Offen* and *Meine Bearbeitung* and in their counters, so they can still be finished.
+Requests in a folder whose release is withdrawn are hidden with the folder.
+
+**List.** Shared mailboxes (and *Alle Posteingänge* when one of them is shared) show the quick
+filters *Alle*, *Offen*, *Meine Bearbeitung* and *Erledigt*, a column *Bearbeitung* (state and
+employee) and mark open and own requests; the folder navigation shows the open requests
+before the unread count. Search, unread filter, date filters, folders and „Alle als gelesen
+markieren“ work together with the quick filters. Counters come from one grouped query per
+page (index `mailbox_work`); lists add two joins for the employee's name and availability.
+
+**Limits.** No comments, deadlines, priorities, notifications, teams or departments; no reply
+functions. New requests come only from the INBOX. A message the server records with an arrival
+time more than one hour before the last retrieval (for example a delayed delivery or a server
+with a wrong clock) is not opened automatically; it can be taken over manually. A message
+moved back into the INBOX after it had been linked elsewhere appears as a new message without
+state (as in E1C.2), the earlier one keeps its state.
+
 ### Read state, search and filters
 
 - Read state is per user (`mailmessageuser`), falling back to the flag at import.
@@ -818,7 +907,7 @@ with old passwords stops and new SMTP passwords cannot be saved: carry out steps
    sessions may still hold SMTP passwords until step 6); verify that the backup can
    be restored.
 3. **Update the code** (all files of the release).
-4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`009` on the update
+4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`011` on the update
    page (*Updates vorbereiten*, then the approval in the browser); neither step
    pauses the installation.
 5. **Run the migrations** with the shown terminal command (003 and 004 need the
@@ -836,7 +925,9 @@ with old passwords stops and new SMTP passwords cannot be saved: carry out steps
    explicitly if needed. Then send a test message per important account, and ask
    users with *Passwort erneut eingeben* to enter it in their profile (tenant and
    shop administrators likewise). Add the worker cron entry once, optionally create
-   `configs/mail.ini`, and grant *E-Mail → Postfächer* where needed.
+   `configs/mail.ini`, and grant *E-Mail → Postfächer* where needed. For shared
+   processing grant *Bearbeiten erlauben* to the members of shared mailboxes who work on
+   requests (existing members keep reading only).
 
 If the conversion fails or is incomplete (for example the key is missing),
 maintenance stays active and the page names the blocking step; nothing is released
@@ -900,6 +991,18 @@ tenant); the old messages stay in the existing mailbox.
   HTTP, CSRF and IDOR checks and Chromium checks of the folder panel, sent folder,
   search, return to the list and saving the mailbox settings without a leave warning
   (DE/EN, 1280/390 px).
+  `tests/mail/work.php` covers shared processing: no requests from initial imports (450
+  current messages over several runs), other folders, imported files, own messages, copies
+  and older moved-in messages; new INBOX arrivals with a tolerated clock difference, during an
+  interrupted retrieval and after a UIDVALIDITY change; every transition with outdated
+  revisions, explicit takeover, handover targets (readers, other tenants, unknown users),
+  concurrent takeovers by four processes, readers, administrators without membership, other
+  tenants and tenant switching, deactivated, revoked and removed employees, filters, counters,
+  search and „mark all“ with quick filters, removed requests, proven and unclear moves,
+  withdrawn releases, the permission administration and the arrival boundary of the migration,
+  without any IMAP write; `tests/mail/work_flow.py` adds the HTTP, CSRF, method, IDOR and
+  manipulated-value checks, the conflict page, the member permissions and Chromium checks of
+  the quick filters, takeover and finishing (DE/EN, 1280/390 px).
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),
@@ -913,7 +1016,8 @@ tenant); the old messages stay in the existing mailbox.
   refusal, policy).
 - `python3 tests/mail/run.py --performance` – synthetic worker measurement on the
   same disposable fixture (see [measurements](#retrieval-measurements-e1b4) and
-  [folder measurements](#folder-measurements-e1c2)); takes about 40 minutes and is not
+  [folder measurements](#folder-measurements-e1c2), [shared processing
+  measurements](#shared-processing-measurements-e1c3)); takes about 40 minutes and is not
   part of the regular run.
 - `python3 tests/install/migrations.py` – real catalog upgrade equals the fresh
   schema; preexisting unrecorded objects block before DDL.
@@ -1030,6 +1134,38 @@ new“ reads one folder (the INBOX; the others are due every 5 or 10 minutes), i
 `UID SEARCH UNSEEN` answer of a mostly unread personal INBOX. The 206 folders of the list
 cost 4 statements and 2 commands (`LIST`, `LSUB`) every 15 minutes. As above, these numbers
 describe the synthetic fixture, not the capacity of a production server.
+
+### Shared processing measurements (E1C.3)
+
+`tests/mail/run.py --performance` before (state `d7186d9b`, without shared processing) and
+after E1C.3 (with migration `011`), same fixture and conditions as above (median of three; an
+unrelated process kept several CPUs busy during both runs, so times vary).
+
+Worker: every regular start of all scenarios has exactly the same number of database
+statements and IMAP commands before and after (for example 20 statements and 6 commands for
+one mailbox without new messages, 608 and 300 for 50 mailboxes, 25 and 7 for the personal
+mailbox with 20,000 messages, 94 and 29 when all five folders are due); times stay within the
+variation (50 mailboxes 0.43 → 0.42 s), peak memory at about 35 MB. The initial import of
+20,000 messages with current arrival times took 1 start (226 s before, 190 s after) and opened
+no request. Ten new messages of the shared INBOX became ten open requests in one start with 102
+instead of 92 statements: one indexed content check per new request. Fairness, the folder
+import (INBOX complete after 15.6 s, a new INBOX message stored 0.2 s later) and „Alle als
+gelesen markieren“ are unchanged.
+
+Web requests of a member of the shared mailbox with 20,000 messages, 1,000 open requests and
+200 of the member's own:
+
+| Request | Statements | Time |
+| --- | --- | --- |
+| Folder navigation with unread and request counters | 5 → 6 | 42 → 52 ms |
+| List page *Alle* | 3 → 3 | 8 → 11 ms |
+| List page *Offen* / *Meine Bearbeitung* / *Erledigt* | 3 | 18 / 1 / 0 ms |
+| *Offen* with search | 3 | 67 ms |
+| Übernehmen (one atomic update) | 1 | 2 ms |
+
+The list of open requests reads only these rows through the index `mailbox_work` (EXPLAIN:
+`ref`, 1,000 rows of 20,000); counters come from one grouped query, the employee's name and
+availability from two joins of the page, never from one query per row.
 
 ## Architecture decisions (E1B.4)
 
