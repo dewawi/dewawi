@@ -205,7 +205,9 @@ class Mail_Service_Sync
 		$state = $changes ? $imap->select($folder['name']) : $imap->examine($folder['name']);
 		$counts = $changes ? $this->write($imap, $mailbox, $folder, $state, $changes, $deadline) : [];
 		$counts = $this->folder($imap, $mailbox, $folder, $state, $deadline, $complete) + $counts;
-		if ($mailbox['type'] === 'personal' && microtime(true) < $deadline - 10) $counts['adopted'] = $this->adopt($imap, $mailbox, $folder, $state);
+		// While a folder is still importing, its new copies bring the server's read state along; the comparison of the
+		// stored ones follows once the folder is complete, so an import does not compare the growing folder in every run.
+		if ($mailbox['type'] === 'personal' && $counts['pending'] === 0 && microtime(true) < $deadline - 10) $counts['adopted'] = $this->adopt($imap, $mailbox, $folder, $state);
 		$where = ['clientid = ?' => (int)$mailbox['clientid'], 'id = ?' => (int)$folder['id']];
 		$importing = $counts['pending'] > 0;
 		$this->db->update('mailfolder', ['syncstatus' => $importing ? 'importing' : 'ok', 'failures' => 0,

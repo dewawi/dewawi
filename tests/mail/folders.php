@@ -336,6 +336,14 @@ $add('bigfolders', 'Wanted', 'Wanted one');
 $big = $mailbox(1, 'bigfolders', ['type' => 'personal', 'owneruserid' => 61], [61]);
 $slice = $run($big, 1, ['messages' => 50]);
 check($slice['status'] === 'ok' && $slice['imported'] === 50 && $bySubject($big, 'Big inbox one') !== null && (int)$folderRow($big, 'Archive')['pendingcount'] === 551, 'First slice: INBOX, then the archive within the budget');
+// Another client reads a stored archive message during the import: compared once the folder is complete, not in every slice.
+$archived = $db->fetchRow("SELECT id, uid FROM mailmessage WHERE mailboxid = ? AND folder = 'Archive' ORDER BY uid LIMIT 1", [$big]);
+imapControl(['op' => 'flag', 'mailbox' => 'bigfolders', 'folder' => 'Archive', 'uids' => [(int)$archived['uid']]]);
+$searched = static function () use (&$log): array {
+	$open = null; $folders = [];
+	foreach ($log as $command) if (preg_match('/^EXAMINE "([^"]*)"/', $command, $match)) $open = $match[1]; elseif (str_starts_with($command, 'UID SEARCH UNSEEN')) $folders[] = $open;
+	return $folders;
+};
 $state = $db->fetchRow('SELECT folderpending, nextattempt, syncstatus FROM mailbox WHERE id = ?', [$big]);
 check((int)$state['folderpending'] >= 551 && $state['nextattempt'] <= gmdate('Y-m-d H:i:s', time() + 1) && $state['syncstatus'] === 'ok', 'Backlog of further folders continues in the next run, the INBOX counts as current');
 $db->update('mailbox', ['nextattempt' => gmdate('Y-m-d H:i:s', time() - 30)], ['id = ?' => $personal]);
@@ -349,8 +357,10 @@ $slice = $run($big, 1, ['messages' => 50]);
 $opened = array_values(preg_grep('/^EXAMINE/', $log));
 check($bySubject($big, 'Big inbox two') !== null && $bySubject($big, 'Wanted one') !== null && str_starts_with($opened[0], 'EXAMINE "INBOX"') && str_starts_with($opened[1], 'EXAMINE "Wanted"')
 	&& in_array('EXAMINE "Archive"', $opened, true) && (int)$folderRow($big, 'Archive')['pendingcount'] === 503, 'Order within a run: INBOX, requested folder, then the others: ' . json_encode($opened));
+check(!in_array('Archive', $searched(), true) && ($entry((int)$archived['id'], 61)['seen'] ?? '0') === '0', 'An importing folder is not compared for read states in every slice: ' . json_encode($searched()));
 for ($i = 0; $i < 20 && ((int)$folderRow($big, 'Archive')['pendingcount'] > 0 || (int)$db->fetchOne('SELECT folderpending FROM mailbox WHERE id = ?', [$big]) > 0); $i++) $run($big, 1, ['messages' => 100]);
 check((int)$folderRow($big, 'Archive')['pendingcount'] === 0 && (int)$db->fetchOne('SELECT folderpending FROM mailbox WHERE id = ?', [$big]) === 0 && $count($big) === 603, 'Import completed in slices');
+check($entry((int)$archived['id'], 61)['seen'] === '1', 'Read state of the folder compared once its import is complete');
 
 // --- Large folder structures: bounded records, an incomplete list removes nothing ---
 $structure = [['name' => 'INBOX'], ['name' => 'Archive', 'attributes' => ['\\Archive']], ['name' => 'Wanted', 'subscribed' => false], ['name' => 'Other']];
