@@ -302,7 +302,7 @@ class Mail_Service_Mailbox
 				// folder list is read again.
 				$this->db->query('DELETE s FROM mailskip s JOIN mailfolder f ON f.clientid = s.clientid AND f.id = s.mailfolderid WHERE f.clientid = ? AND f.mailboxid = ?', [$this->clientId, (int)$id]);
 				$this->db->update('mailfolder', ['uidvalidity' => null, 'uidnext' => null, 'servercount' => null, 'pendingcount' => null, 'skippedcount' => 0, 'ambiguouscount' => 0, 'lastsync' => null, 'fullsync' => null,
-					'flagmodseq' => null, 'flagsync' => null, 'syncstatus' => null, 'failures' => 0, 'nextattempt' => null], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => (int)$id]);
+					'arrivaluid' => null, 'arrivalsince' => null, 'flagmodseq' => null, 'flagsync' => null, 'syncstatus' => null, 'failures' => 0, 'nextattempt' => null], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => (int)$id]);
 				$this->db->update('mailbox', ['foldersync' => null, 'folderpending' => 0], ['clientid = ?' => $this->clientId, 'id = ?' => (int)$id]);
 			}
 			$row = $values + ['modified' => $now, 'modifiedby' => $this->userId];
@@ -447,7 +447,7 @@ class Mail_Service_Mailbox
 	{
 		$row = $this->sharedAdmin($id);
 		return [
-			'members' => $this->db->fetchAll('SELECT u.id, u.name, u.email FROM mailboxuser mu JOIN user u ON u.id = mu.userid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name, u.id', [$this->clientId, (int)$row['id']]),
+			'members' => $this->db->fetchAll('SELECT u.id, u.name, u.email, mu.canwork FROM mailboxuser mu JOIN user u ON u.id = mu.userid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name, u.id', [$this->clientId, (int)$row['id']]),
 			'candidates' => $this->db->fetchAll('SELECT u.id, u.name FROM user u WHERE u.clientid = ? AND u.activated = 1 AND u.deleted = 0 AND NOT EXISTS (SELECT 1 FROM mailboxuser mu WHERE mu.clientid = ? AND mu.mailboxid = ? AND mu.userid = u.id) ORDER BY u.name, u.id',
 				[$this->clientId, $this->clientId, (int)$row['id']]),
 		];
@@ -460,20 +460,40 @@ class Mail_Service_Mailbox
 		return $row;
 	}
 
-	/** Membership changes; giving oneself access needs an explicit confirmation and is logged separately. */
-	public function member(int $id, int $userId, bool $add, bool $confirmSelf): void
+	/**
+	 * Membership changes; giving oneself access needs an explicit confirmation and is logged separately. A new member may
+	 * also get the permission to work on requests together ($canWork); an existing membership stays as it is.
+	 */
+	public function member(int $id, int $userId, bool $add, bool $confirmSelf, bool $canWork = false): void
 	{
 		$this->sharedAdmin($id);
 		if ($add) {
 			// Only active users whose home tenant is this tenant; parent/child tenant sharing does not count.
 			if (!$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
 			if ($userId === $this->userId && !$confirmSelf) throw new DomainException('MAIL_MEMBER_SELF_CONFIRM');
-			$this->db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, created, createdby) VALUES (?, ?, ?, ?, ?)', [$this->clientId, $id, $userId, date('Y-m-d H:i:s'), $this->userId]);
+			$added = $this->db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, canwork, created, createdby) VALUES (?, ?, ?, ?, ?, ?)',
+				[$this->clientId, $id, $userId, $canWork ? 1 : 0, date('Y-m-d H:i:s'), $this->userId])->rowCount();
 			$this->log($id, $userId === $this->userId ? 'member_self_added' : 'member_added', $userId);
+			if ($added && $canWork) $this->log($id, 'member_work_granted', $userId);
 		} else {
 			$this->db->delete('mailboxuser', ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId]);
 			$this->log($id, 'member_removed', $userId);
 		}
+	}
+
+	/**
+	 * Permission of a member to work on requests together (take, finish, reopen, release, hand over); reading needs only
+	 * the membership. Withdrawing it keeps the requests the member is responsible for: other editors can take them over.
+	 */
+	public function permission(int $id, int $userId, bool $canWork): void
+	{
+		$this->sharedAdmin($id);
+		if ($canWork && !$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
+		$member = $this->db->fetchOne('SELECT canwork FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ?', [$this->clientId, $id, $userId]);
+		if ($member === false) throw new DomainException('MAIL_MEMBER_INVALID');
+		if ((int)$member === ($canWork ? 1 : 0)) return;
+		$this->db->update('mailboxuser', ['canwork' => $canWork ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId]);
+		$this->log($id, $canWork ? 'member_work_granted' : 'member_work_revoked', $userId);
 	}
 
 	/** Audit trail without secrets, for administrators and the owner of a personal mailbox. */

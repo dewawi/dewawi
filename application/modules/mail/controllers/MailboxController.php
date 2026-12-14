@@ -176,7 +176,9 @@ class Mail_MailboxController extends Zend_Controller_Action
 		try {
 			$this->post();
 			$id = $this->id();
-			$this->service()->member($id, $this->id('user'), $this->getRequest()->getPost('op') !== 'remove', $this->getRequest()->getPost('confirmself') === '1');
+			$op = (string)$this->getRequest()->getPost('op', 'add');
+			if (in_array($op, ['work', 'read'], true)) $this->service()->permission($id, $this->id('user'), $op === 'work');
+			else $this->service()->member($id, $this->id('user'), $op !== 'remove', $this->getRequest()->getPost('confirmself') === '1', $this->getRequest()->getPost('canwork') === '1');
 			$this->back($id, 'members');
 		} catch (DomainException $exception) { $this->back($id, $exception->getMessage() === 'MAIL_MEMBER_SELF_CONFIRM' ? 'self' : 'member'); }
 		catch (Exception $exception) { $this->failure($exception); }

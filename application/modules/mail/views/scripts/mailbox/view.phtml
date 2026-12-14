@@ -46,8 +46,12 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 	<?php if (!$this->members['members']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_MEMBERS_NONE')); ?></p><?php endif; ?>
 	<ul class="dw-mail-members">
 		<?php foreach ($this->members['members'] as $member): ?>
-		<li><span><?php echo $e($member['name']); ?><?php if ((int)$member['id'] === $this->self): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MEMBER_YOU')); ?></span><?php endif; ?></span>
-			<?php echo $post('member', 'MAIL_MEMBER_REMOVE', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'remove', 'user' => (int)$member['id']]); ?></li>
+		<li><span><?php echo $e($member['name']); ?><?php if ((int)$member['id'] === $this->self): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MEMBER_YOU')); ?></span><?php endif; ?>
+			<span class="dw-mail-muted dw-mail-member-right"><?php echo $e($this->translate((int)$member['canwork'] ? 'MAIL_MEMBER_RIGHT_WORK' : 'MAIL_MEMBER_RIGHT_READ')); ?></span></span>
+			<span class="dw-mail-member-actions">
+				<?php echo $post('member', (int)$member['canwork'] ? 'MAIL_MEMBER_READ_ONLY' : 'MAIL_MEMBER_ALLOW_WORK', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => (int)$member['canwork'] ? 'read' : 'work', 'user' => (int)$member['id']]); ?>
+				<?php echo $post('member', 'MAIL_MEMBER_REMOVE', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'remove', 'user' => (int)$member['id']]); ?>
+			</span></li>
 		<?php endforeach; ?>
 	</ul>
 	<?php if ($this->members['candidates']): ?>
@@ -57,6 +61,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 		<select class="dw-select" id="mail-member" name="user" data-mail-self="<?php echo (int)$this->self; ?>">
 			<?php foreach ($this->members['candidates'] as $candidate): ?><option value="<?php echo (int)$candidate['id']; ?>"><?php echo $e($candidate['name']); ?></option><?php endforeach; ?>
 		</select>
+		<label class="dw-mail-check"><input type="checkbox" name="canwork" value="1" checked> <?php echo $e($this->translate('MAIL_MEMBER_CAN_WORK')); ?></label>
 		<label class="dw-mail-check" data-mail-self-confirm><input type="checkbox" name="confirmself" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_SELF_CONFIRM')); ?></label>
 		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_MEMBER_ADD_BUTTON')); ?></button>
 	</form>

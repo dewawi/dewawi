@@ -134,3 +134,40 @@
 	.dw-mail-tree__link { min-height: 44px; }
 	.dw-mail-tree__toggle { top: 10px; }
 }
+
+/* Shared processing: requests (open, in progress, done), quick filters and the actions on a message */
+.dw-mail-open-count { display: inline-block; min-width: 1.5em; margin-left: var(--dw-space-1); padding: 0 5px; border: 1px solid currentColor; border-radius: 999px; background: var(--dw-color-warning); color: var(--dw-color-warning-text); font-size: var(--dw-font-size-sm); font-weight: 600; text-align: center; }
+.dw-mail-tree__link .dw-mail-open-count { margin-left: auto; }
+.dw-mail-tree__link .dw-mail-open-count + .dw-mail-count { margin-left: var(--dw-space-1); }
+.dw-mail-state { display: inline-block; padding: 0 var(--dw-space-2); border-radius: 999px; font-size: var(--dw-font-size-sm); font-weight: 600; white-space: nowrap; }
+.dw-mail-state--open { background: var(--dw-color-warning); color: var(--dw-color-warning-text); }
+.dw-mail-state--progress { background: var(--dw-color-info); color: var(--dw-color-info-text); }
+.dw-mail-state--done { background: var(--dw-color-success); color: var(--dw-color-success-text); }
+.dw-mail-state--none { color: var(--dw-color-text-muted); font-weight: 400; padding-left: 0; }
+.dw-mail-work-user { font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
+.dw-mail-work-user .dw-mail-muted { display: inline; }
+.dw-mail-list__work { width: 170px; }
+.dw-mail-list__work .dw-mail-work-user { display: block; }
+.dw-mail-list tr.is-open > td:first-child { box-shadow: inset 3px 0 0 var(--dw-color-warning-text); }
+.dw-mail-list tr.is-mine > td:first-child { box-shadow: inset 3px 0 0 var(--dw-color-info-text); }
+.dw-mail-work-filter { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); margin-bottom: var(--dw-space-3); }
+.dw-mail-work-filter__item { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: 999px; color: inherit; text-decoration: none; }
+.dw-mail-work-filter__item:hover, .dw-mail-work-filter__item:focus-visible { background: var(--dw-color-surface-hover); }
+.dw-mail-work-filter__item.is-active { border-color: var(--dw-color-primary); background: var(--dw-color-primary); color: #fff; }
+.dw-mail-work { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2) var(--dw-space-3); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
+.dw-mail-work__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1) var(--dw-space-2); margin: 0; }
+.dw-mail-work__changed { display: block; flex-basis: 100%; }
+.dw-mail-work__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); }
+.dw-mail-work__assign { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1); }
+.dw-mail-work__assign .dw-select { width: auto; max-width: 14rem; }
+.dw-mail-member-right { display: block; }
+.dw-mail-member-actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); justify-content: flex-end; }
+
+@media (max-width: 767px) {
+	.dw-mail-list__work { width: auto; }
+	.dw-mail-list__work:empty { display: none; }
+	.dw-mail-work-filter__item { min-height: 44px; }
+	.dw-mail-work__actions, .dw-mail-work__assign { width: 100%; }
+	.dw-mail-work__actions .dw-btn, .dw-mail-work__assign .dw-select { min-height: 44px; }
+	.dw-mail-work__assign .dw-select { flex: 1; max-width: none; }
+}

@@ -14,6 +14,20 @@ $context = '';
 foreach ($this->context as $name => $value) $context .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
 $folderLabel = $message['folder'] !== null ? Mail_Service_Folders::label(['name' => $message['folder'], 'role' => $message['folderrole'], 'specialuse' => (int)$message['folderspecialuse'],
 	'pathdelimiter' => $message['folderdelimiter']], fn(string $key) => $this->translate($key)) : null;
+// Shared processing: state and employee responsible for every member, the actions only for members who may edit and only
+// those the current state allows (the server checks the same with the revision shown here).
+$work = $message['workstate'];
+$mine = $work === 'progress' && (int)$message['workuserid'] === $this->self;
+$available = (bool)(int)$message['workavailable'];
+$free = $work === null || $work === 'open' || $mine || ($work === 'progress' && !$available);
+$actions = $message['canwork'] ? array_keys(array_filter(['take' => $work !== 'done' && !$mine, 'done' => $free, 'release' => $work === 'progress' && ($mine || !$available), 'reopen' => $work === 'done'])) : [];
+$targets = $message['canwork'] && $free ? array_values(array_filter($this->editors, fn(array $user) => (int)$user['id'] !== $this->self && (int)$user['id'] !== (int)$message['workuserid'])) : [];
+$workForm = function (string $op, string $content, string $class = 'dw-mail-inline') use ($e, $message, $context): string {
+	return '<form class="' . $class . '" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'work'], 'default', true)) . '">'
+		. '<input type="hidden" name="id" value="' . (int)$message['id'] . '"><input type="hidden" name="op" value="' . $e($op) . '"><input type="hidden" name="revision" value="' . (int)$message['workrevision'] . '">'
+		. $context . $content . '</form>';
+};
+$responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] === $this->self ? $this->translate('MAIL_WORK_YOU') : ($message['workname'] ?? $this->translate('MAIL_WORK_UNKNOWN'))) : null;
 ?>
 <article class="dw-mail-detail dw-card">
 	<div class="dw-mail-header">
@@ -31,6 +45,28 @@ $folderLabel = $message['folder'] !== null ? Mail_Service_Folders::label(['name'
 	<?php if ($message['serverremoved']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_REMOVED_NOTICE')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
+	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo $this->notice === 'conflict' ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+	<?php if ($message['mailboxtype'] === 'shared' && ($work !== null || $actions)): ?>
+	<section class="dw-mail-work" aria-label="<?php echo $e($this->translate('MAIL_WORK')); ?>">
+		<p class="dw-mail-work__state">
+			<span class="dw-mail-state dw-mail-state--<?php echo $e($work ?? 'none'); ?>"><?php echo $e($this->translate('MAIL_WORK_STATE_' . strtoupper($work ?? 'none'))); ?></span>
+			<?php if ($work !== 'open' && $responsible !== null): ?><span class="dw-mail-work-user"><?php echo $e($responsible); ?><?php if (!$available): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_WORK_UNAVAILABLE')); ?></span><?php endif; ?></span><?php endif; ?>
+			<?php if ($message['workchanged']): ?><span class="dw-mail-muted dw-mail-work__changed"><?php echo $e(sprintf($this->translate('MAIL_WORK_CHANGED'), $message['workbyname'] ?? $this->translate('MAIL_WORK_UNKNOWN'), $date($message['workchanged']))); ?></span><?php endif; ?>
+		</p>
+		<?php if ($actions || $targets): ?>
+		<div class="dw-mail-work__actions">
+			<?php foreach ($actions as $op): ?>
+			<?php echo $workForm($op, '<button class="dw-btn' . (($op === 'take' && !$mine && $work !== 'progress') || ($op === 'done' && $mine) || $op === 'reopen' ? ' dw-btn--primary' : '') . '" type="submit">' . $e($this->translate('MAIL_WORK_ACTION_' . strtoupper($op))) . '</button>'); ?>
+			<?php endforeach; ?>
+			<?php if ($targets): ?>
+			<?php $options = ''; foreach ($targets as $user) $options .= '<option value="' . (int)$user['id'] . '">' . $e($user['name']) . '</option>'; ?>
+			<?php echo $workForm('assign', '<label class="dw-mail-sr" for="mail-work-user">' . $e($this->translate('MAIL_WORK_ASSIGN_TO')) . '</label><select class="dw-select" id="mail-work-user" name="user">' . $options . '</select>'
+				. '<button class="dw-btn" type="submit">' . $e($this->translate('MAIL_WORK_ASSIGN')) . '</button>', 'dw-mail-inline dw-mail-work__assign'); ?>
+			<?php endif; ?>
+		</div>
+		<?php endif; ?>
+	</section>
+	<?php endif; ?>
 	<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?></h2>
 	<dl class="dw-mail-meta">
 		<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt>

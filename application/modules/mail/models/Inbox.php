@@ -6,10 +6,14 @@
 // Read state: each user has an own read state per message. In a personal IMAP mailbox the owner's explicit changes are
 // also registered, in the same statement, for the worker to write to the server (Mail_Service_Sync); shared mailboxes
 // and messages without a current server location change nothing on the server.
+// Shared processing (shared mailboxes only): one common state per message (workstate: none, open, progress, done) with the
+// employee responsible. Members read; members with the edit permission (mailboxuser.canwork) change it, see work().
 class Mail_Model_Inbox
 {
 	public const PAGE_SIZE = 50;
 	public const QUERY_LENGTH = 200;
+	public const WORK_FILTERS = ['open', 'mine', 'done'];
+	public const WORK_ACTIONS = ['take', 'done', 'reopen', 'release', 'assign'];
 	private const WORDS = 8;
 	// InnoDB indexes words of 3 to 84 characters and skips its default stopwords; required ("+") stopwords would match nothing.
 	private const STOPWORDS = ['a', 'about', 'an', 'are', 'as', 'at', 'be', 'by', 'com', 'de', 'en', 'for', 'from', 'how', 'i', 'in', 'is', 'it', 'la', 'of', 'on', 'or',
@@ -18,6 +22,7 @@ class Mail_Model_Inbox
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
 	private int $userId;
+	private ?array $requests = null;
 
 	public function __construct(?Zend_Db_Adapter_Abstract $db = null)
 	{
@@ -72,15 +77,38 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Member mailboxes with sync state for the status banner, the number of unread messages of this user in the INBOX and
-	 * the read state changes of this user the server refused.
+	 * Requests of shared mailboxes per mailbox and folder: open ones and those this user is working on. Copies no longer on
+	 * the server count, as an open request stays to be done when another client moved or deleted it there.
+	 * @return array<int, array<string, array{open: int, mine: int}>>
+	 */
+	private function requests(): array
+	{
+		if ($this->requests !== null) return $this->requests;
+		$rows = $this->db->fetchAll($this->db->select()->from(['m' => 'mailmessage'], ['mailboxid', 'folder', 'open' => new Zend_Db_Expr("SUM(m.workstate = 'open')"),
+				'mine' => new Zend_Db_Expr($this->db->quoteInto("SUM(m.workstate = 'progress' AND m.workuserid = ?)", $this->userId))])
+			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
+			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where("b.type = 'shared'")
+			->where("m.workstate IN ('open', 'progress')")->where($this->visible())->group(['m.mailboxid', 'm.folder']));
+		$this->requests = [];
+		foreach ($rows as $row) {
+			$folder = $row['folder'] ?? Mail_Service_Folders::INBOX;
+			$count = $this->requests[(int)$row['mailboxid']][$folder] ?? ['open' => 0, 'mine' => 0];
+			$this->requests[(int)$row['mailboxid']][$folder] = ['open' => $count['open'] + (int)$row['open'], 'mine' => $count['mine'] + (int)$row['mine']];
+		}
+		return $this->requests;
+	}
+
+	/**
+	 * Member mailboxes with sync state for the status banner, the number of unread messages of this user in the INBOX, the
+	 * read state changes of this user the server refused and the edit permission of this user (shared mailboxes).
 	 */
 	public function mailboxes(): array
 	{
 		$counts = array_map(static fn(array $folders) => $folders[Mail_Service_Folders::INBOX] ?? 0, $this->unread());
 		$refused = $this->db->fetchPairs('SELECT m.mailboxid, COUNT(*) FROM mailmessageuser r JOIN mailmessage m ON m.clientid = r.clientid AND m.id = r.mailmessageid'
 			. ' WHERE r.clientid = ? AND r.serverstate = \'rejected\' AND r.userid = ? GROUP BY m.mailboxid', [$this->clientId, $this->userId]);
-		$rows = $this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.owneruserid', 'b.imaphost', 'b.syncenabled', 'b.syncblocked', 'b.syncstatus', 'b.failures', 'b.lastsuccess'])
+		$rows = $this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.owneruserid', 'b.imaphost', 'b.syncenabled', 'b.syncblocked', 'b.syncstatus', 'b.failures', 'b.lastsuccess', 'canwork' => 'mu.canwork'])
 			->joinLeft(['f' => 'mailfolder'], $this->db->quoteInto('f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?', Mail_Service_Sync::FOLDER), ['servercount', 'pendingcount'])
 			->order(['b.name', 'b.id']));
 		foreach ($rows as &$row) $row += ['unread' => (int)($counts[$row['id']] ?? 0), 'refused' => (int)($refused[$row['id']] ?? 0)];
@@ -88,7 +116,7 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Folders this user may open, by mailbox, with retrieval state and unread messages. Personal mailboxes show every listed
+	 * Folders this user may open, by mailbox, with retrieval state, unread messages and requests (open, own in progress). Personal mailboxes show every listed
 	 * folder (also those not retrieved, which can be requested); shared mailboxes the INBOX and released folders. Folders
 	 * no longer on the server stay while messages are stored for them. @return array<int, list<array>>
 	 */
@@ -102,14 +130,17 @@ class Mail_Model_Inbox
 			. " AND (f.name = 'INBOX' OR b.type = 'personal' OR f.syncenabled = 1)"
 			. ' AND (f.serverremoved IS NULL OR EXISTS (SELECT 1 FROM mailmessage m WHERE m.clientid = f.clientid AND m.mailboxid = f.mailboxid AND m.folder = f.name)) ORDER BY f.id', [$this->clientId]);
 		$unread = $this->unread();
+		$requests = $this->requests();
 		$folders = [];
 		foreach ($rows as $row) {
 			$mailbox = $byId[(int)$row['mailboxid']];
-			$folders[(int)$row['mailboxid']][] = $row + ['unread' => (int)($unread[(int)$row['mailboxid']][$row['name']] ?? 0), 'state' => Mail_Service_Folders::state($mailbox, $row)];
+			$folders[(int)$row['mailboxid']][] = $row + ['unread' => (int)($unread[(int)$row['mailboxid']][$row['name']] ?? 0), 'state' => Mail_Service_Folders::state($mailbox, $row),
+				'open' => $requests[(int)$row['mailboxid']][$row['name']]['open'] ?? 0, 'mine' => $requests[(int)$row['mailboxid']][$row['name']]['mine'] ?? 0];
 		}
 		// A mailbox without a recorded folder yet (imported files only, or before the first retrieval) shows its INBOX.
 		foreach ($byId as $id => $mailbox) $folders[$id] ??= [['id' => null, 'mailboxid' => $id, 'name' => Mail_Service_Folders::INBOX, 'pathdelimiter' => null, 'role' => 'inbox', 'specialuse' => 0,
-			'selectable' => 1, 'serverremoved' => null, 'unread' => (int)($unread[$id][Mail_Service_Folders::INBOX] ?? 0), 'state' => 'ok']];
+			'selectable' => 1, 'serverremoved' => null, 'unread' => (int)($unread[$id][Mail_Service_Folders::INBOX] ?? 0), 'state' => 'ok',
+			'open' => $requests[$id][Mail_Service_Folders::INBOX]['open'] ?? 0, 'mine' => $requests[$id][Mail_Service_Folders::INBOX]['mine'] ?? 0]];
 		return $folders;
 	}
 
@@ -123,8 +154,9 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Normalized list filter from request values; invalid values are ignored.
-	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string}
+	 * Normalized list filter from request values; invalid values are ignored. work: requests of shared mailboxes that are
+	 * open, in progress by this user (mine) or done; empty for all messages.
+	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string}
 	 */
 	public static function filter(array $input): array
 	{
@@ -134,7 +166,8 @@ class Mail_Model_Inbox
 		};
 		$query = is_string($input['q'] ?? null) ? trim(preg_replace('/\s+/u', ' ', $input['q']) ?? '') : '';
 		return ['q' => mb_substr($query, 0, self::QUERY_LENGTH, 'UTF-8'), 'unread' => ($input['unread'] ?? '') === '1', 'attachments' => ($input['attachments'] ?? '') === '1',
-			'removed' => ($input['removed'] ?? '') === '1', 'from' => $date($input['from'] ?? null), 'to' => $date($input['to'] ?? null)];
+			'removed' => ($input['removed'] ?? '') === '1', 'from' => $date($input['from'] ?? null), 'to' => $date($input['to'] ?? null),
+			'work' => in_array($input['work'] ?? '', self::WORK_FILTERS, true) ? $input['work'] : ''];
 	}
 
 	// Messages of one folder (from folder()), otherwise of the INBOX of the member mailboxes or of one mailbox, narrowed by the
@@ -153,8 +186,12 @@ class Mail_Model_Inbox
 		$name = $folder['folder'] ?? Mail_Service_Folders::INBOX;
 		// Imported files have no folder and belong to the INBOX list.
 		$select->where($name === Mail_Service_Folders::INBOX ? '(m.folder = ? OR m.folder IS NULL)' : 'm.folder = ?', $name);
-		// A folder no longer on the server only holds messages marked as removed.
-		if (!$filter['removed'] && ($folder['serverremoved'] ?? null) === null) $select->where('m.serverremoved IS NULL');
+		// A folder no longer on the server only holds messages marked as removed. Open requests and own ones in progress are
+		// listed also when they left the server, so they can still be done.
+		$pending = in_array($filter['work'], ['open', 'mine'], true);
+		if (!$filter['removed'] && !$pending && ($folder['serverremoved'] ?? null) === null) $select->where('m.serverremoved IS NULL');
+		if ($filter['work'] !== '') $select->where("b.type = 'shared'")->where('m.workstate = ?', $filter['work'] === 'mine' ? 'progress' : $filter['work']);
+		if ($filter['work'] === 'mine') $select->where('m.workuserid = ?', $this->userId);
 		if ($filter['unread']) $select->where('COALESCE(r.seen, m.seenatimport) = 0');
 		if ($filter['attachments']) $select->where('m.attachmentcount > 0');
 		// Dates are days in the tenant time zone; stored times are UTC.
@@ -191,8 +228,8 @@ class Mail_Model_Inbox
 		$total = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		$pages = max(1, (int)ceil($total / self::PAGE_SIZE));
 		$page = min(max(1, $page), $pages);
-		$rows = $this->db->fetchAll($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus', 'm.serverremoved',
-			'mailbox' => 'b.name', 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')])
+		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus',
+			'm.serverremoved', 'm.workstate', 'm.workuserid', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			->order(['m.receivedutc DESC', 'm.id DESC'])->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
 		foreach ($rows as &$row) $row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
 		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
@@ -219,19 +256,76 @@ class Mail_Model_Inbox
 		return $count;
 	}
 
+	// Name of the employee responsible and whether that employee may still work on the request (active member with the
+	// edit permission); kept when not, so the request shows who had it.
+	private function worker(Zend_Db_Select $select): Zend_Db_Select
+	{
+		return $select->joinLeft(['wu' => 'user'], 'wu.id = m.workuserid AND wu.clientid = m.clientid', ['workname' => 'name'])
+			->joinLeft(['wmu' => 'mailboxuser'], 'wmu.clientid = m.clientid AND wmu.mailboxid = m.mailboxid AND wmu.userid = m.workuserid AND wmu.canwork = 1',
+				['workavailable' => new Zend_Db_Expr('(wmu.userid IS NOT NULL AND wu.activated = 1 AND wu.deleted = 0)')]);
+	}
+
 	// Missing and foreign messages are indistinguishable to the caller.
 	public function message(int $id): array
 	{
-		$row = $this->db->fetchRow($this->db->select()->from(['m' => 'mailmessage'])
-			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address'])
-			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+		$row = $this->db->fetchRow($this->worker($this->db->select()->from(['m' => 'mailmessage'])
+			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address', 'mailboxtype' => 'type'])
+			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', ['canwork'])
+			->joinLeft(['wb' => 'user'], 'wb.id = m.workby AND wb.clientid = m.clientid', ['workbyname' => 'name']))
 			->joinLeft(['f' => 'mailfolder'], 'f.clientid = m.clientid AND f.mailboxid = m.mailboxid AND f.name = m.folder', ['folderid' => 'id', 'folderrole' => 'role', 'folderspecialuse' => 'specialuse', 'folderdelimiter' => 'pathdelimiter'])
 			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), ['seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)'), 'serverstate'])
 			->where('m.id = ?', $id)->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where($this->visible()));
 		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$row['canwork'] = $row['mailboxtype'] === 'shared' && (int)$row['canwork'];
 		foreach (['replyto', 'recipients', 'cc'] as $field) $row[$field] = $row[$field] !== null ? (array)json_decode($row[$field], true) : [];
 		$row['attachments'] = $this->db->fetchAll('SELECT id, ordering, filename, contenttype, disposition, size FROM mailattachment WHERE clientid = ? AND mailmessageid = ? ORDER BY ordering', [$this->clientId, $id]);
 		return $row;
+	}
+
+	// An active member of the message's mailbox with the edit permission; $user is a user id or a column.
+	private function editor(string $user): string
+	{
+		return 'EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0'
+			. ' WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = ' . $user . ' AND e.canwork = 1)';
+	}
+
+	/**
+	 * Changes the shared processing state of a message of a shared mailbox: take (this user becomes responsible), done,
+	 * reopen (a done request), release (open again without anybody responsible) or assign to another editor. One
+	 * statement checks tenant, membership, edit permission, folder release, the state transition and the revision the
+	 * user saw, so two users cannot both take a request and an outdated view never overwrites a newer change. A request of
+	 * an active colleague can only be taken over explicitly; finishing, releasing and handing it over belong to the
+	 * employee responsible, or to every editor when nobody is or that employee may no longer work on it.
+	 * @throws RuntimeException 404 (not visible or invalid), 403 (no edit permission), 409 (changed meanwhile or not possible now)
+	 */
+	public function work(int $id, string $action, int $revision, ?int $target = null): void
+	{
+		if (!in_array($action, self::WORK_ACTIONS, true) || ($action === 'assign') !== ($target !== null)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$me = (string)$this->userId;
+		$free = "(m.workstate IS NULL OR m.workstate = 'open' OR (m.workstate = 'progress' AND (m.workuserid = $me OR NOT " . $this->editor('m.workuserid') . ')))';
+		[$state, $user, $allowed] = match ($action) {
+			'take' => ['progress', $this->userId, "(m.workstate IS NULL OR m.workstate = 'open' OR (m.workstate = 'progress' AND m.workuserid <> $me))"],
+			'done' => ['done', $this->userId, $free],
+			'reopen' => ['open', null, "m.workstate = 'done'"],
+			'release' => ['open', null, "m.workstate = 'progress' AND (m.workuserid = $me OR NOT " . $this->editor('m.workuserid') . ')'],
+			'assign' => ['progress', $target, $free . ' AND ' . $this->editor((string)(int)$target) . ' AND NOT (m.workuserid <=> ' . (int)$target . ')'],
+		};
+		$changed = $this->db->query('UPDATE mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid'
+			. ' SET m.workstate = ?, m.workuserid = ?, m.workby = ?, m.workchanged = ?, m.workrevision = m.workrevision + 1'
+			. " WHERE m.clientid = ? AND m.id = ? AND m.workrevision = ? AND b.deleted = 0 AND b.type = 'shared' AND " . $this->editor($me) . ' AND ' . $this->visible() . ' AND ' . $allowed,
+			[$state, $user, $this->userId, gmdate('Y-m-d H:i:s'), $this->clientId, $id, $revision])->rowCount();
+		if ($changed === 1) return;
+		$message = $this->message($id);
+		if (!$message['canwork']) throw new RuntimeException('MAIL_DENIED', 403);
+		throw new RuntimeException('MAIL_WORK_CONFLICT', 409);
+	}
+
+	/** Active members with the edit permission of the message's mailbox, for handing a request over; only for its editors. */
+	public function editors(array $message): array
+	{
+		if (!$message['canwork']) return [];
+		return $this->db->fetchAll('SELECT u.id, u.name FROM mailboxuser e JOIN user u ON u.id = e.userid AND u.clientid = e.clientid AND u.activated = 1 AND u.deleted = 0'
+			. ' WHERE e.clientid = ? AND e.mailboxid = ? AND e.canwork = 1 ORDER BY u.name, u.id', [$this->clientId, (int)$message['mailboxid']]);
 	}
 
 	/** @return array{filename: string, content: string} */
