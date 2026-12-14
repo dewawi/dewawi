@@ -5,6 +5,9 @@ class Shops_Model_DbTable_Account extends DEEC_Model_DbTable_Entity
 
 	protected $_name = 'shopaccount';
 
+	// Settings users edit in the legacy account list; the access key is stored, but never sent back to the browser.
+	public const FIELDS = ['title', 'type', 'host', 'username', 'key'];
+
 	protected $_date = null;
 
 	protected $_user = null;
@@ -24,6 +27,13 @@ class Shops_Model_DbTable_Account extends DEEC_Model_DbTable_Entity
 		$where = $this->getEntityWhere($id);
 		$data = $this->fetchRow($where);
 		return $data ? $data->toArray() : $data;
+	}
+
+	// The account as the browser receives it, without access key or password.
+	public function getPublicAccount($id): ?array
+	{
+		$account = $this->getAccount($id);
+		return $account ? array_intersect_key($account, array_flip(['id', 'created', 'modified', 'title', 'type', 'host', 'username'])) : null;
 	}
 
 	public function getAccounts($ids)

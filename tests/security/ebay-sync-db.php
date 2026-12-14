@@ -144,6 +144,9 @@ final class EbaySyncFlash extends Zend_Controller_Action_Helper_Abstract
 	public static array $messages = [];
 	public function getName() { return 'FlashMessenger'; }
 	public function addMessage($message) { self::$messages[] = $message; return $this; }
+	public function getMessages() { return []; }
+	public function getCurrentMessages() { return []; }
+	public function clearCurrentMessages() { return true; }
 }
 final class EbaySyncController extends Ebay_IndexController
 {
@@ -254,6 +257,83 @@ $csv = file_get_contents($app . '/files/ebay/1/2/12/product-child-seller.csv');
 check(str_contains($csv, 'OWN-101') && !preg_match('/FOREIGN|Foreign/', $csv), 'Child export lost shared items or exposed foreign items');
 check((int)$after[6]['listedby'] === 1 && $after[7] === $previous[0][7] && $after[1] === $previous[0][1], 'Child sync changed another listing');
 
+// Account settings: responses carry only the visible settings, other columns cannot be set through the browser.
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);
+require_once $root . '/application/modules/ebay/controllers/AccountController.php';
+final class EbayAccountTestController extends Ebay_AccountController
+{
+	public function init() { $this->_user = Zend_Registry::get('User'); $this->view = new Zend_View(); }
+}
+final class EbayAccountOptions extends Zend_Controller_Action_Helper_Abstract
+{
+	public function getName() { return 'Options'; }
+	public function getOptions($form) { return []; }
+}
+final class EbayAccountParams extends Zend_Controller_Action_Helper_Abstract
+{
+	public function getName() { return 'Params'; }
+	public function getParams($form, $options) { return []; }
+}
+require_once $root . '/application/controllers/helpers/Access.php';
+Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Access());
+Zend_Controller_Action_HelperBroker::addHelper(new EbayAccountOptions());
+Zend_Controller_Action_HelperBroker::addHelper(new EbayAccountParams());
+Zend_Controller_Action_HelperBroker::getStaticHelper('json')->suppressExit = true;
+function accountRequest(string $action, array $post, int $id = 0): array
+{
+	$_POST = [];
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
+	$request = new Zend_Controller_Request_Http('https://erp.example.invalid/ebay/account/' . $action . ($id ? '/id/' . $id : ''));
+	$request->setModuleName('ebay')->setControllerName('account')->setActionName($action)->setParams(['module' => 'ebay', 'controller' => 'account', 'action' => $action] + ($id ? ['id' => (string)$id] : []))->setPost($post);
+	$response = new Zend_Controller_Response_Http();
+	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+	ob_start();
+	(new EbayAccountTestController($request, $response))->{$action . 'Action'}();
+	$body = ob_get_clean() . $response->getBody();
+	unset($_SERVER['HTTP_X_REQUESTED_WITH']);
+	$_POST = [];
+	return [$response->getHttpResponseCode(), $body, json_decode($body, true)];
+}
+// Editing locks the account, which updates its lock and modification columns.
+$rows = static fn(): array => array_map(static fn(array $row): array => array_diff_key($row, array_flip(['modified', 'modifiedby', 'locked', 'lockedtime'])),
+	$pdo->query('SELECT * FROM ebayaccount ORDER BY id')->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC));
+$secret = static fn(string $body): bool => (bool)preg_match('/secret|api-token|sftp\.invalid|-user|attacker|forged|ftp|token|devid|appid|certid|serverurl|clientid/i', $body);
+$public = ['id', 'created', 'modified', 'userid', 'locale', 'measurementsystem', 'shippingpolicy', 'paymentpolicy', 'returnpolicy'];
+$before = $rows();
+[$status, $body, $json] = accountRequest('edit', ['locale' => 'en_US'], 1);
+check($status === 200 && is_array($json) && $json['locale'] === 'en_US' && $rows()[1]['locale'] === 'en_US', 'Own account setting not saved: ' . $body);
+check(!array_diff(array_keys($json), $public) && !$secret($body), 'Account response exposes credentials or internal columns: ' . implode(',', array_keys($json)));
+foreach (['ftphost', 'ftptoken', 'token', 'serverurl', 'devid', 'clientid', 'deleted', 'modified', 'created', 'id'] as $column) {
+	$current = $rows();
+	[$status, $body, $json] = accountRequest('edit', [$column => $column === 'clientid' ? '9' : 'attacker.invalid'], 1);
+	check(($json['message'] ?? null) === 'MESSAGES_FORM_IS_INVALID' && $rows() == $current && !$secret($body), 'Account column set through the browser: ' . $column);
+}
+$current = $rows();
+[$status, $body, $json] = accountRequest('edit', ['locale' => 'fr_FR', 'ftphost' => 'attacker.invalid', 'ftptoken' => 'forged', 'token' => 'forged', 'serverurl' => 'https://attacker.invalid', 'clientid' => '9'], 1);
+$after = $rows();
+check($after[1]['locale'] === 'fr_FR' && array_diff_key($after[1], ['locale' => 0]) == array_diff_key($current[1], ['locale' => 0]), 'Additional account columns were saved with a setting');
+check(!$secret($body), 'Account response with additional fields exposes credentials');
+foreach (['own/../../x', 'own\\x', "own\nx", str_repeat('x', 65)] as $userid) {
+	$current = $rows();
+	[$status, $body, $json] = accountRequest('edit', ['userid' => $userid], 1);
+	check(($json['message'] ?? null) === 'MESSAGES_FORM_IS_INVALID' && $rows() == $current, 'eBay user ID that cannot name an export file accepted: ' . json_encode($userid));
+}
+[$status, $body, $json] = accountRequest('edit', ['userid' => 'Händler.01*_-'], 1);
+check($status === 200 && ($json['userid'] ?? null) === 'Händler.01*_-', 'Valid eBay user ID rejected');
+accountRequest('edit', ['userid' => 'own-seller'], 1);
+$current = $rows();
+foreach ([2, 6, 999] as $id) {
+	[$status, $body, $json] = accountRequest('edit', ['locale' => 'xx_XX'], $id);
+	check($status === 404 && $json === ['ok' => false, 'message' => 'MESSAGES_RECORD_UNAVAILABLE'] && !$secret($body), 'Foreign or unknown account answered: ' . $id);
+}
+check($rows() == $current, 'Foreign or unknown account changed');
+[$status, $body, $json] = accountRequest('add', ['userid' => 'new-seller', 'locale' => 'de_DE', 'ftphost' => 'attacker.invalid', 'ftptoken' => 'forged', 'token' => 'forged', 'serverurl' => 'https://attacker.invalid', 'clientid' => '9', 'id' => '1', 'created' => '2000-01-01 00:00:00']);
+$added = $rows()[$json['id'] ?? 0] ?? [];
+check(($added['userid'] ?? null) === 'new-seller' && (int)$added['clientid'] === 7 && $added['ftphost'] === null && $added['token'] === null && $added['serverurl'] === null && $added['created'] !== '2000-01-01 00:00:00', 'New account took over credentials, tenant or dates from the request');
+check(!array_diff(array_keys($json), $public) && !$secret($body), 'New account response exposes credentials');
+check(array_intersect_key($rows(), $before) == array_intersect_key($current, $before), 'Adding an account changed existing accounts');
+
 // Price rule lookup binds item values instead of executing them.
 $connection = mysqli_connect('localhost', 'root', '', 'dewawi_ebay_sync_test');
 $rules = new DEEC_PriceRuleShop();
@@ -261,4 +341,4 @@ check($rules->getPricerules($connection, ['itemtype' => 'stockItem") OR clientid
 check(count($rules->getPricerules($connection, ['itemtype' => 'stockItem', 'itemmanufacturer' => 2], 9) ?: []) === 1, 'Applicable price rule no longer found');
 check($rules->getPricerules($connection, ['itemtype' => 'stockItem'], 7) === false, 'Price rule lookup crossed the tenant boundary');
 
-echo 'PASS: ' . $checks . " eBay sync/upload authorization, SQL parameter and tenant isolation checks\n";
+echo 'PASS: ' . $checks . " eBay sync/upload authorization, account settings without credentials, SQL parameter and tenant isolation checks\n";

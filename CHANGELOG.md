@@ -225,6 +225,15 @@ Entwicklungsstand.
   erhielt, damit Abmeldelinks fälschen oder Rückmeldungen im Namen des Kunden abgeben. Die
   Liste der ausgenommenen Spalten ist zentral; ein Test meldet jede neue Spalte mit
   Passwort-, Token- oder Schlüsselnamen in exportierten Tabellen.
+- eBay-Konten: Das Speichern einer Einstellung in der Kontenliste gab bisher den vollständigen
+  Datensatz zurück, einschließlich API-Token, SFTP-Zugangsdaten und Anwendungsschlüsseln, und
+  übernahm weitere Spalten aus der Anfrage (z. B. Upload-Server oder Token). Jetzt werden nur
+  die sichtbaren Einstellungen gespeichert und zurückgegeben (eBay-Nutzer-ID, Sprache,
+  Maßsystem, Richtlinien); fremde oder unbekannte Konten antworten mit „nicht verfügbar“.
+  Die eBay-Nutzer-ID benennt die Exportdateien und darf daher keine Schräg- oder
+  Steuerzeichen enthalten (höchstens 64 Zeichen); vorhandene IDs bleiben unverändert.
+  Ebenso für die alten Shop-Konten (Tabelle `shopaccount` aus Installationen vor 1.1.1):
+  Zugangsschlüssel und Datenbankpasswort werden nicht mehr an den Browser gesendet.
 
 ### Fehlerbehebungen
 

@@ -17,6 +17,8 @@ class Ebay_Form_Account extends Zend_Form
 			->addFilter('StripTags')
 			->addFilter('StringTrim')
 			->addValidator('NotEmpty')
+			// The ID names the export files locally and on the upload server.
+			->addValidator('Regex', false, ['pattern' => '/^[^\\\\\/\x00-\x1f\x7f]{1,64}$/u'])
 			->setAttrib('size', '20')
 			->setAttrib('class', 'required');
 

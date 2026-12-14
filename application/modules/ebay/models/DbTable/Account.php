@@ -5,6 +5,9 @@ class Ebay_Model_DbTable_Account extends DEEC_Model_DbTable_Entity
 
 	protected $_name = 'ebayaccount';
 
+	// Settings users edit in the account list. Tokens, application keys and upload servers are maintained only on the server.
+	public const FIELDS = ['userid', 'locale', 'measurementsystem', 'shippingpolicy', 'paymentpolicy', 'returnpolicy'];
+
 	protected $_date = null;
 
 	protected $_user = null;
@@ -26,6 +29,13 @@ class Ebay_Model_DbTable_Account extends DEEC_Model_DbTable_Entity
 		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_client['id']);
 		$data = $this->fetchRow($where);
 		return $data ? $data->toArray() : $data;
+	}
+
+	// The account as the browser receives it, without tokens, keys or upload credentials.
+	public function getPublicAccount($id): ?array
+	{
+		$account = $this->getAccount($id);
+		return $account ? array_intersect_key($account, array_flip(array_merge(['id', 'created', 'modified'], self::FIELDS))) : null;
 	}
 
 	public function getAccountByUserID($userid)

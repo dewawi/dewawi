@@ -110,8 +110,8 @@ class Shops_AccountController extends Zend_Controller_Action
 			$data = $request->getPost();
 			if($form->isValid($data)) {
 				$accountDb = new Shops_Model_DbTable_Account();
-				$id = $accountDb->addAccount($data);
-				echo Zend_Json::encode($accountDb->getAccount($id));
+				$id = $accountDb->addAccount(array_intersect_key($data, array_flip(Shops_Model_DbTable_Account::FIELDS)));
+				echo Zend_Json::encode($accountDb->getPublicAccount($id));
 			} else {
 				echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
 			}
@@ -126,6 +126,10 @@ class Shops_AccountController extends Zend_Controller_Action
 
 		$accountDb = new Shops_Model_DbTable_Account();
 		$account = $accountDb->getAccount($id);
+		if(!$account) {
+			$this->getResponse()->setHttpResponseCode(404);
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_RECORD_UNAVAILABLE']);
+		}
 
 		if(false) {
 			$this->_helper->redirector->gotoSimple('view', 'account', null, array('id' => $id));
@@ -141,10 +145,9 @@ class Shops_AccountController extends Zend_Controller_Action
 				$this->_helper->getHelper('layout')->disableLayout();
 				$data = $request->getPost();
 				$element = key($data);
-				if(isset($form->$element) && $form->isValidPartial($data)) {
-					$data = array_intersect_key($data, $form->getElements());
-					$accountDb->updateAccount($id, $data);
-					echo Zend_Json::encode($accountDb->getAccount($id));
+				if(in_array($element, Shops_Model_DbTable_Account::FIELDS, true) && $form->isValidPartial($data)) {
+					$accountDb->updateAccount($id, array_intersect_key($data, array_flip(Shops_Model_DbTable_Account::FIELDS)));
+					echo Zend_Json::encode($accountDb->getPublicAccount($id));
 				} else {
 					echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
 				}
