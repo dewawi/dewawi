@@ -1,9 +1,10 @@
 <?php
 
-// Connection failure with a fixed category code only; never carries server text, addresses or credentials.
+// Connection failure (or, with the category folder, a folder the server refused to open) with a fixed category code
+// only; never carries server text, addresses or credentials.
 final class DEEC_Mail_ImapException extends RuntimeException
 {
-	public const CATEGORIES = ['unreachable', 'certificate', 'tls_unavailable', 'auth', 'oauth_only', 'timeout', 'protocol', 'policy', 'readonly', 'too_large'];
+	public const CATEGORIES = ['unreachable', 'certificate', 'tls_unavailable', 'auth', 'oauth_only', 'timeout', 'protocol', 'policy', 'readonly', 'too_large', 'folder'];
 	// Categories that need a configuration change; automatic retries would only repeat them or lock accounts.
 	public const PERMANENT = ['certificate', 'tls_unavailable', 'auth', 'oauth_only', 'policy', 'readonly'];
 

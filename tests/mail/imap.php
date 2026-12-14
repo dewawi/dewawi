@@ -26,7 +26,14 @@ foreach (['SELECT "INBOX"', 'SELECT "INBOX" (CONDSTORE)', 'UID STORE 1,2 +FLAGS.
 foreach (['UID STORE 1 +FLAGS.SILENT (\\Deleted)', 'UID STORE 1 -FLAGS.SILENT (\\Flagged)', 'UID STORE 1 +FLAGS.SILENT (\\Answered)', 'UID STORE 1 FLAGS.SILENT (\\Seen)', 'UID STORE 1:* +FLAGS.SILENT (\\Seen)',
 	'UID STORE * +FLAGS.SILENT (\\Seen)', 'UID STORE 1 +FLAGS.SILENT (\\Seen \\Deleted)', 'UID STORE 1 +FLAGS.SILENT (Seen)', 'STORE 1 +FLAGS.SILENT (\\Seen)', "UID STORE 1 +FLAGS.SILENT (\\Seen)\r\nEXPUNGE",
 	'UID STORE 1 +FLAGS.SILENT (\\Seen) UNCHANGEDSINCE 5', 'SELECT "INBOX" (QRESYNC (1 2))', 'UID SEARCH UNSEEN DELETED', 'UID SEARCH SEEN'] as $command) check(!DEEC_Mail_Imap::allowed($command), 'Unsafe change allowed: ' . $command);
-foreach (['SELECT INBOX', 'EXAMINE "Sent"', 'UID STORE 1 +FLAGS (\\Seen)', 'STORE 1 +FLAGS (\\Seen)', 'EXPUNGE', 'UID EXPUNGE 1', 'CLOSE', 'COPY 1 Trash', 'UID MOVE 1 Trash', 'APPEND INBOX {3}', 'CREATE x', 'DELETE x', 'RENAME a b', 'SUBSCRIBE x',
+// Folders: listed with fixed arguments only, opened by a quoted printable ASCII name; nothing that creates, renames,
+// deletes or subscribes folders, no literals, no status or extended list commands.
+foreach (['LIST "" "*"', 'LSUB "" "*"', 'EXAMINE "Sent"', 'EXAMINE "Entw&APw-rfe"', 'SELECT "Sent" (CONDSTORE)', 'EXAMINE "a \\"quoted\\" \\\\ name"', 'EXAMINE "INBOX/Sub folder"'] as $command)
+	check(DEEC_Mail_Imap::allowed($command), 'Folder command rejected: ' . $command);
+foreach (['LIST "" "%"', 'LIST "INBOX" "*"', 'LIST (SUBSCRIBED) "" "*"', 'LIST "" "*" RETURN (SPECIAL-USE)', 'XLIST "" "*"', 'EXAMINE {5}', 'EXAMINE "a"b"', 'EXAMINE ""', "EXAMINE \"a\r\nDELETE x\"", "EXAMINE \"\xc3\xa4\"",
+	'SELECT Sent', 'STATUS "Sent" (MESSAGES)', 'EXAMINE "' . str_repeat('a', 600) . '"', 'CREATE "Sent"', 'RENAME "a" "b"', 'DELETE "Sent"', 'SUBSCRIBE "x"', 'UNSUBSCRIBE "x"', 'EXAMINE "a\\"', 'EXAMINE "Sent" (QRESYNC (1 2))'] as $command)
+	check(!DEEC_Mail_Imap::allowed($command), 'Unsafe folder command allowed: ' . $command);
+foreach (['SELECT INBOX', 'UID STORE 1 +FLAGS (\\Seen)', 'STORE 1 +FLAGS (\\Seen)', 'EXPUNGE', 'UID EXPUNGE 1', 'CLOSE', 'COPY 1 Trash', 'UID MOVE 1 Trash', 'APPEND INBOX {3}', 'CREATE x', 'DELETE x', 'RENAME a b', 'SUBSCRIBE x',
 	'UID FETCH 1 (BODY[])', 'UID FETCH 1 (RFC822)', 'UID FETCH 1 (RFC822.TEXT)', 'FETCH 1 (BODY.PEEK[])', 'UID FETCH 1:* (FLAGS)', 'UID FETCH 1 (BODY.PEEK[]) EXPUNGE', 'LOGIN user pass', "NOOP\r\nEXPUNGE", 'UID FETCH 1 (BODY[TEXT])', 'ENABLE QRESYNC', 'UID SEARCH UID *:1', 'UID SEARCH UID 1:* DELETED', "UID SEARCH UID 1:*\r\nEXPUNGE", 'SEARCH UID 1:*'] as $command) check(!DEEC_Mail_Imap::allowed($command), 'Write or unsafe command allowed: ' . $command);
 
 // --- Network policy ---

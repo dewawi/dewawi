@@ -1,8 +1,8 @@
 <?php
 
-// Minimal IMAP4rev1 client. Every command passes allowed(): the client examines or selects the INBOX, fetches with
-// BODY.PEEK and can only set or remove \Seen on explicitly listed UIDs; it never changes other flags, deletes, moves or
-// copies messages or changes folders. TLS is mandatory and always verified; the socket connects to the address
+// Minimal IMAP4rev1 client. Every command passes allowed(): the client lists the folders, examines or selects one folder,
+// fetches with BODY.PEEK and can only set or remove \Seen on explicitly listed UIDs; it never changes other flags, deletes,
+// moves or copies messages or creates, renames, deletes or subscribes folders. TLS is mandatory and always verified; the socket connects to the address
 // checked by the network policy.
 final class DEEC_Mail_Imap
 {
@@ -17,12 +17,17 @@ final class DEEC_Mail_Imap
 	private array $capabilities = [];
 	private float $deadline;
 
-	// Reading commands, FETCH only of metadata and BODY.PEEK sections; the only change is \Seen on listed UIDs.
+	// Longest folder name used: the stored server name (mailfolder.name).
+	public const MAX_FOLDER = 255;
+
+	// Reading commands, FETCH only of metadata and BODY.PEEK sections; the only change is \Seen on listed UIDs. Folders are
+	// listed with fixed arguments and opened by a quoted name of printable ASCII (IMAP modified UTF-7), never by a literal.
 	public static function allowed(string $command): bool
 	{
 		$item = '(?:UID|FLAGS|RFC822\.SIZE|INTERNALDATE|BODY\.PEEK\[\])';
 		$uids = '[0-9]+(?:,[0-9]+)*';
-		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|(?:EXAMINE|SELECT) "INBOX"(?: \(CONDSTORE\))?'
+		$folder = '"(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\\\[\\\\"]){1,' . self::MAX_FOLDER . '}"';
+		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|(?:LIST|LSUB) "" "\*"|(?:EXAMINE|SELECT) ' . $folder . '(?: \(CONDSTORE\))?'
 			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\))$/D', $command);
 	}
 
@@ -88,34 +93,84 @@ final class DEEC_Mail_Imap
 	}
 
 	/**
-	 * Opens the INBOX read-only. With CONDSTORE the server also reports HIGHESTMODSEQ, which changes with every flag change.
+	 * Opens a folder read-only (by default the INBOX). With CONDSTORE the server also reports HIGHESTMODSEQ, which changes
+	 * with every flag change. A folder other than the INBOX that the server refuses to open fails with the category folder.
 	 * @return array{exists: int, uidvalidity: int, uidnext: ?int, highestmodseq: ?int, writable: bool}
 	 */
-	public function examine(): array
+	public function examine(string $folder = 'INBOX'): array
 	{
-		$state = $this->inbox('EXAMINE');
+		$state = $this->mailbox('EXAMINE', $folder);
 		if ($state['writable'] !== false) throw new DEEC_Mail_ImapException('readonly');
 		return $state;
 	}
 
-	/** Opens the INBOX for read state changes; writable only when the server grants it ([READ-WRITE]). */
-	public function select(): array
+	/** Opens a folder for read state changes; writable only when the server grants it ([READ-WRITE]). */
+	public function select(string $folder = 'INBOX'): array
 	{
-		$state = $this->inbox('SELECT');
+		$state = $this->mailbox('SELECT', $folder);
 		$state['writable'] = $state['writable'] === true;
 		return $state;
 	}
 
-	private function inbox(string $verb): array
+	/** Whether a server folder name can be stored and opened: printable ASCII (modified UTF-7), at most MAX_FOLDER bytes. */
+	public static function folderName(string $name): bool
 	{
+		return (bool)preg_match('/^[\x20-\x7e]{1,' . self::MAX_FOLDER . '}$/D', $name);
+	}
+
+	/** Display form of a server folder name (IMAP modified UTF-7), or null when it is not valid modified UTF-7. */
+	public static function decode(string $name): ?string
+	{
+		if (!self::folderName($name)) return null;
+		$decoded = mb_convert_encoding($name, 'UTF-8', 'UTF7-IMAP');
+		return is_string($decoded) && mb_check_encoding($decoded, 'UTF-8') && mb_convert_encoding($decoded, 'UTF7-IMAP', 'UTF-8') === $name ? $decoded : null;
+	}
+
+	/**
+	 * All folders of the account, subscribed or not (LIST "" "*"); null when the server refuses the list or sends a response
+	 * that cannot be read, so an incomplete list is never mistaken for a complete one.
+	 * @return ?list<array{name: string, delimiter: ?string, attributes: list<string>}> attributes in lower case
+	 */
+	public function folders(): ?array { return $this->listing('LIST'); }
+
+	/** Subscribed folders (LSUB "" "*"), same form and null rules as folders(). */
+	public function subscriptions(): ?array { return $this->listing('LSUB'); }
+
+	private function listing(string $verb): ?array
+	{
+		$folders = [];
+		$broken = false;
+		$done = $this->command($verb . ' "" "*"', [], static function (string $line, array $literals) use ($verb, &$folders, &$broken): void {
+			if (!preg_match('/^\* ' . $verb . ' /i', $line)) return;
+			$folder = self::listed($line, $literals, $verb);
+			if ($folder === null) $broken = true;
+			else $folders[] = $folder;
+		}, true);
+		return $done === null || $broken ? null : $folders;
+	}
+
+	// One LIST or LSUB response: attributes, delimiter (quoted character or NIL) and name (quoted, atom or literal).
+	private static function listed(string $line, array $literals, string $verb): ?array
+	{
+		if (!preg_match('/^\* ' . $verb . ' \(([^()]*)\) (NIL|"(?:[^"\\\\]|\\\\["\\\\])") ("(?:[^"\\\\]|\\\\["\\\\])*"|\0[0-9]+\0|[^\s"()\0]+)(?: .*)?$/iD', $line, $match)) return null;
+		$unquote = static fn(string $value) => preg_replace('/\\\\(["\\\\])/', '$1', substr($value, 1, -1));
+		$name = $match[3][0] === '"' ? $unquote($match[3]) : ($match[3][0] === "\0" ? (string)($literals[(int)trim($match[3], "\0")] ?? '') : $match[3]);
+		return ['name' => $name, 'delimiter' => strtoupper($match[2]) === 'NIL' ? null : $unquote($match[2]),
+			'attributes' => array_map('strtolower', preg_split('/\s+/', trim($match[1]), -1, PREG_SPLIT_NO_EMPTY))];
+	}
+
+	private function mailbox(string $verb, string $folder): array
+	{
+		if (!self::folderName($folder)) throw new LogicException('IMAP folder name not allowed');
 		$state = ['exists' => 0, 'uidvalidity' => 0, 'uidnext' => null, 'highestmodseq' => null, 'writable' => null];
 		$condstore = in_array('CONDSTORE', $this->capabilities, true);
-		$done = $this->command($verb . ' "INBOX"' . ($condstore ? ' (CONDSTORE)' : ''), [], static function (string $line) use (&$state): void {
+		$done = $this->command($verb . ' "' . addcslashes($folder, '"\\') . '"' . ($condstore ? ' (CONDSTORE)' : ''), [], static function (string $line) use (&$state): void {
 			if (preg_match('/^\* ([0-9]+) EXISTS$/iD', $line, $match)) $state['exists'] = (int)$match[1];
 			if (preg_match('/^\* OK \[UIDVALIDITY ([0-9]+)\]/i', $line, $match)) $state['uidvalidity'] = (int)$match[1];
 			if (preg_match('/^\* OK \[UIDNEXT ([0-9]+)\]/i', $line, $match)) $state['uidnext'] = (int)$match[1];
 			if (preg_match('/^\* OK \[HIGHESTMODSEQ ([0-9]{1,18})\]/i', $line, $match)) $state['highestmodseq'] = (int)$match[1];
-		});
+		}, $folder !== 'INBOX');
+		if ($done === null) throw new DEEC_Mail_ImapException('folder');
 		if (preg_match('/^\[READ-(ONLY|WRITE)\]/i', $done, $match)) $state['writable'] = strtoupper($match[1]) === 'WRITE';
 		if ($state['uidvalidity'] < 1 || $state['uidvalidity'] > 4294967295) throw new DEEC_Mail_ImapException('protocol');
 		if (!$condstore) $state['highestmodseq'] = null;
@@ -181,7 +236,7 @@ final class DEEC_Mail_Imap
 	}
 
 	/**
-	 * Sets or removes only \Seen on the listed UIDs of the selected INBOX; other flags stay unchanged. Returns false when the
+	 * Sets or removes only \Seen on the listed UIDs of the selected folder; other flags stay unchanged. Returns false when the
 	 * server refuses (NO or BAD). Success is proven only by reading the flags again (flags()).
 	 * @param list<int> $uids
 	 */
