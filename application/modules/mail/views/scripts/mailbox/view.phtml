@@ -80,6 +80,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 		<dt><?php echo $e($this->translate('MAIL_NOT_IMPORTED')); ?></dt><dd><?php echo $e(sprintf($this->translate('MAIL_SKIPPED'), (int)$box['skippedcount'], (int)$box['ambiguouscount'])); ?></dd>
 		<?php endif; ?>
 		<?php endif; ?>
+		<dt><?php echo $e($this->translate('MAIL_READ_STATE')); ?></dt><dd><?php echo $e($this->translate($box['type'] === 'personal' ? 'MAIL_READ_STATE_SERVER' : 'MAIL_READ_STATE_MEMBER')); ?><?php if ((int)$box['readpending'] || (int)$box['readrefused']): ?> · <?php echo $e(sprintf($this->translate('MAIL_READ_STATE_OPEN'), (int)$box['readpending'], (int)$box['readrefused'])); ?><?php endif; ?></dd>
 	</dl>
 </details>
 <?php endif; ?>

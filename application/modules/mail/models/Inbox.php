@@ -2,6 +2,9 @@
 
 // Every read is limited to the selected tenant and to mailboxes the current user is an explicit member of.
 // Administrator status, module ACL defaults and parent/child tenant sharing grant no mailbox access.
+// Read state: each user has an own read state per message. In a personal IMAP mailbox the owner's explicit changes are
+// also registered, in the same statement, for the worker to write to the server (Mail_Service_Sync); shared mailboxes
+// and messages without a current server location change nothing on the server.
 class Mail_Model_Inbox
 {
 	public const PAGE_SIZE = 50;
@@ -30,7 +33,22 @@ class Mail_Model_Inbox
 			->where('b.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0');
 	}
 
-	/** Member mailboxes with sync state for the status banner and the number of unread messages of this user. */
+	// A read state change of this user that the worker writes to the server: own personal mailbox, current server location.
+	private function writable(): string
+	{
+		return $this->db->quoteInto("IF(b.type = 'personal' AND b.owneruserid = ? AND b.imaphost IS NOT NULL AND m.folder IS NOT NULL AND m.uidvalidity IS NOT NULL AND m.uid IS NOT NULL"
+			. " AND m.serverremoved IS NULL, 'pending', NULL)", $this->userId);
+	}
+
+	// Insert or update the read state; a registered server change counts a new revision and starts its attempts anew.
+	private const UPSERT = ' ON DUPLICATE KEY UPDATE mailmessageuser.serverrevision = mailmessageuser.serverrevision + (VALUES(serverstate) IS NOT NULL),'
+		. ' mailmessageuser.serverattempts = IF(VALUES(serverstate) IS NULL, mailmessageuser.serverattempts, 0), mailmessageuser.serverstate = COALESCE(VALUES(serverstate), mailmessageuser.serverstate),'
+		. ' mailmessageuser.seen = VALUES(seen), mailmessageuser.modified = VALUES(modified)';
+
+	/**
+	 * Member mailboxes with sync state for the status banner, the number of unread messages of this user and the read state
+	 * changes of this user the server refused.
+	 */
 	public function mailboxes(): array
 	{
 		$unread = $this->db->select()->from(['m' => 'mailmessage'], ['mailboxid', 'unread' => new Zend_Db_Expr('COUNT(*)')])
@@ -39,10 +57,12 @@ class Mail_Model_Inbox
 			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('m.serverremoved IS NULL')
 			->where('COALESCE(r.seen, m.seenatimport) = 0')->group('m.mailboxid');
 		$counts = $this->db->fetchPairs($unread);
+		$refused = $this->db->fetchPairs('SELECT m.mailboxid, COUNT(*) FROM mailmessageuser r JOIN mailmessage m ON m.clientid = r.clientid AND m.id = r.mailmessageid'
+			. ' WHERE r.clientid = ? AND r.serverstate = \'rejected\' AND r.userid = ? GROUP BY m.mailboxid', [$this->clientId, $this->userId]);
 		$rows = $this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.owneruserid', 'b.imaphost', 'b.syncenabled', 'b.syncblocked', 'b.syncstatus', 'b.failures', 'b.lastsuccess'])
 			->joinLeft(['f' => 'mailfolder'], $this->db->quoteInto('f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?', Mail_Service_Sync::FOLDER), ['servercount', 'pendingcount'])
 			->order(['b.name', 'b.id']));
-		foreach ($rows as &$row) $row['unread'] = (int)($counts[$row['id']] ?? 0);
+		foreach ($rows as &$row) $row += ['unread' => (int)($counts[$row['id']] ?? 0), 'refused' => (int)($refused[$row['id']] ?? 0)];
 		return $rows;
 	}
 
@@ -119,8 +139,9 @@ class Mail_Model_Inbox
 	public function mark(int $id, bool $seen): void
 	{
 		$this->message($id);
-		$this->db->query('INSERT INTO mailmessageuser (clientid, mailmessageid, userid, seen, modified) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE seen = VALUES(seen), modified = VALUES(modified)',
-			[$this->clientId, $id, $this->userId, $seen ? 1 : 0, gmdate('Y-m-d H:i:s')]);
+		$this->db->query('INSERT INTO mailmessageuser (clientid, mailmessageid, userid, seen, modified, serverstate, serverrevision) SELECT m.clientid, m.id, ?, ?, ?, ' . $this->writable() . ', 1'
+			. ' FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid WHERE m.clientid = ? AND m.id = ?' . self::UPSERT,
+			[$this->userId, $seen ? 1 : 0, gmdate('Y-m-d H:i:s'), $this->clientId, $id]);
 	}
 
 	/** Marks every unread message matching the list filter as read for this user. @return int number of messages */
@@ -129,8 +150,9 @@ class Mail_Model_Inbox
 		$select = $this->scoped($mailboxId, ['unread' => true] + $filter, $zone);
 		$count = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		if ($count === 0) return 0;
-		$select->columns(['m.clientid', 'm.id', 'userid' => new Zend_Db_Expr((string)$this->userId), 'seen' => new Zend_Db_Expr('1'), 'modified' => new Zend_Db_Expr($this->db->quote(gmdate('Y-m-d H:i:s')))]);
-		$this->db->query('INSERT INTO mailmessageuser (clientid, mailmessageid, userid, seen, modified) ' . $select->assemble() . ' ON DUPLICATE KEY UPDATE seen = 1, modified = VALUES(modified)');
+		$select->columns(['m.clientid', 'm.id', 'userid' => new Zend_Db_Expr((string)$this->userId), 'seen' => new Zend_Db_Expr('1'), 'modified' => new Zend_Db_Expr($this->db->quote(gmdate('Y-m-d H:i:s'))),
+			'serverstate' => new Zend_Db_Expr($this->writable()), 'serverrevision' => new Zend_Db_Expr('1')]);
+		$this->db->query('INSERT INTO mailmessageuser (clientid, mailmessageid, userid, seen, modified, serverstate, serverrevision) ' . $select->assemble() . self::UPSERT);
 		return $count;
 	}
 
@@ -140,7 +162,7 @@ class Mail_Model_Inbox
 		$row = $this->db->fetchRow($this->db->select()->from(['m' => 'mailmessage'])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address'])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
-			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), ['seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')])
+			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), ['seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)'), 'serverstate'])
 			->where('m.id = ?', $id)->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0'));
 		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		foreach (['replyto', 'recipients', 'cc'] as $field) $row[$field] = $row[$field] !== null ? (array)json_decode($row[$field], true) : [];

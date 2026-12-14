@@ -94,6 +94,7 @@ try:
     subprocess.run(['php', str(root/'tests/mail/mailbox.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/search.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/smtp.php')], check=True, env=env)
+    subprocess.run(['php', str(root/'tests/mail/flags.php')], check=True, env=env)
     with (work/'http.log').open('w') as log:
         web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
         time.sleep(.4)

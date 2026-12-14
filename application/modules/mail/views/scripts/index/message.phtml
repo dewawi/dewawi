@@ -24,6 +24,8 @@ $subject = trim((string)$message['subject']) !== '' ? $message['subject'] : $thi
 		</form>
 	</div>
 	<?php if ($message['serverremoved']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_REMOVED_NOTICE')); ?></p><?php endif; ?>
+	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
+	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
 	<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?></h2>
 	<dl class="dw-mail-meta">
 		<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt>

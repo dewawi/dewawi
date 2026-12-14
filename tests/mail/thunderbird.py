@@ -1,6 +1,6 @@
-"""A second, ordinary mail client on the same mailbox: reads (sets \\Seen), deletes and expunges.
+"""A second, ordinary mail client on the same mailbox: reads (sets \\Seen), marks as read or unread, deletes and expunges.
 
-Input on stdin as JSON: {"port", "cafile", "user", "password", "actions": [["read"|"delete", uid], ...]}.
+Input on stdin as JSON: {"port", "cafile", "user", "password", "actions": [["read"|"seen"|"unseen"|"delete", uid], ...]}.
 Prints only the resulting UIDs; never the credentials or message content.
 """
 import imaplib
@@ -16,6 +16,8 @@ client.select('INBOX')
 for action, uid in request['actions']:
     if action == 'read':
         client.uid('FETCH', str(uid), '(BODY[])')
+    elif action in ('seen', 'unseen'):
+        client.uid('STORE', str(uid), '+FLAGS' if action == 'seen' else '-FLAGS', '(\\Seen)')
     elif action == 'delete':
         client.uid('STORE', str(uid), '+FLAGS', '(\\Deleted)')
 client.expunge()

@@ -40,6 +40,9 @@ $mailboxView = fn(array $mailbox) => $this->url(['module' => 'mail', 'controller
 	<p><a href="<?php echo $e($mailboxView($mailbox)); ?>"><?php echo $e($this->translate('MAIL_PROBLEM_DETAILS')); ?></a></p>
 </div></div>
 <?php endforeach; ?>
+<?php foreach ($this->mailboxes as $mailbox): if ($mailbox['refused']): ?>
+<p class="dw-alert dw-alert--warning" role="status"><?php echo $e(sprintf($this->translate('MAIL_INBOX_REFUSED'), $mailbox['name'], $mailbox['refused'])); ?></p>
+<?php endif; endforeach; ?>
 <?php foreach ($this->importing as $mailbox): ?>
 <p class="dw-alert dw-alert--info" role="status"><?php echo $e(sprintf($this->translate('MAIL_INBOX_IMPORTING'), $mailbox['name'], max(0, (int)$mailbox['servercount'] - (int)$mailbox['pendingcount']), (int)$mailbox['servercount'])); ?></p>
 <?php endforeach; ?>

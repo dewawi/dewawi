@@ -146,6 +146,52 @@ check(reader.post('/mail/index/unread', {'id': fault})[0] == 302, 'Reset for the
 status, body, _ = Session(41, locale='en_US').get('/mail/index')
 check('Unread only' in body and 'More filters' in body and 'Service Inbox:</strong> Login rejected' in body and 'automatic retrieval is currently not active' in body, 'English inbox')
 
+# Personal IMAP mailbox of user 43, who is also a member of the shared sales mailbox: own read state changes are registered
+# for the mail server, shared ones never; pending and refused changes are shown where relevant.
+own = php(r"""
+$now = date('Y-m-d H:i:s');
+$db->insert('user', ['id' => 43, 'name' => 'Inbox 43', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'Mein Postfach 43', 'address' => 'own43-flow@mail.test', 'created' => $now, 'type' => 'personal', 'owneruserid' => 43, 'imaphost' => 'mail.test', 'imapport' => 993,
+	'imapsecurity' => 'tls', 'imapuser' => 'own43-flow@mail.test', 'credentialsource' => 'imap', 'syncenabled' => 1, 'syncstatus' => 'ok', 'lastsuccess' => gmdate('Y-m-d H:i:s')]);
+$box = (int)$db->lastInsertId();
+foreach ([$box, %d] as $member) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $member, 'userid' => 43, 'created' => $now]);
+$ids = [];
+foreach (['Eigene Anfrage', 'Eigene Rechnung', 'Eigene Notiz'] as $n => $subject) {
+	$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $box, 'sourcekey' => hash('sha256', 'own' . $n), 'source' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 5, 'uid' => $n + 1, 'subject' => $subject,
+		'fromaddress' => 'partner@kunde.test', 'bodytext' => 'Inhalt', 'searchtext' => 'Inhalt', 'receivedutc' => '2026-12-11 0' . $n . ':00:00', 'seenatimport' => 0, 'parsestatus' => 'complete',
+		'rawpath' => 'files/mail/flow/own' . $n, 'rawsize' => 1, 'rawsha256' => str_repeat('d', 64), 'created' => $now]);
+	$ids[] = (int)$db->lastInsertId();
+}
+echo json_encode(['box' => $box, 'ids' => $ids]);
+""" % sales)
+own_box = own['box']
+first, second, third = own['ids']
+
+
+def state(user, message):
+    return php(f'echo json_encode($db->fetchRow("SELECT seen, serverstate FROM mailmessageuser WHERE userid = {int(user)} AND mailmessageid = {int(message)}") ?: null);')
+
+
+owner = Session(43)
+check(owner.post('/mail/index/read', {'id': first})[0] == 302 and state(43, first) == {'seen': '1', 'serverstate': 'pending'}, 'Personal mailbox: read state registered for the mail server')
+check('Der Lesestatus wird beim nächsten Abruf auf dem Mailserver übernommen.' in owner.get(f'/mail/index/message/id/{first}')[1], 'Pending server change noted on the message')
+check(owner.post('/mail/index/unread', {'id': offer})[0] == 302 and state(43, offer) == {'seen': '0', 'serverstate': None}, 'Shared mailbox: read state of this member only')
+check(colleague.post('/mail/index/read', {'id': second})[0] == 404 and reader.post('/mail/index/unread', {'id': second})[0] == 404 and outsider.post('/mail/index/read', {'id': second})[0] == 404
+      and state(42, second) is None and state(41, second) is None and state(8, second) is None, 'Foreign personal messages cannot be marked')
+check(owner.get(f'/mail/index/read/id/{second}')[0] == 405 and owner.post('/mail/index/read', {'id': second}, token=False)[0] == 403 and state(43, second) is None, 'Personal read state only by POST with token')
+status, body, headers = owner.post('/mail/index/readall', {})
+check(status == 302 and state(43, second)['serverstate'] == 'pending' and state(43, third)['serverstate'] == 'pending' and state(43, offer) == {'seen': '1', 'serverstate': None} and state(41, offer)['seen'] == '1',
+      'Mark all in the combined list: per mailbox its own rule')
+php(f'$db->update("mailmessageuser", ["serverstate" => "rejected"], ["userid = ?" => 43, "mailmessageid = ?" => {first}]); echo "null";')
+status, body, _ = owner.get('/mail/index')
+check(status == 200 and 'Mein Postfach 43: Der Mailserver hat den Lesestatus nicht übernommen (Nachrichten: 1).' in body and body.count('Lesestatus nicht übernommen') == 1, 'Refused read state shown once for the mailbox')
+check('Der Mailserver hat den Lesestatus dieser Nachricht nicht übernommen.' in owner.get(f'/mail/index/message/id/{first}')[1], 'Refusal explained on the message')
+check('Mit dem Mailserver abgeglichen · 2 noch zu übertragen, 1 vom Server abgelehnt' in owner.get(f'/mail/mailbox/view/id/{own_box}')[1], 'Mailbox details: rule and open changes')
+check('Mein Postfach 43' not in reader.get('/mail/index')[1] and 'Lesestatus nicht übernommen' not in reader.get('/mail/index')[1], 'Refusals only for their owner')
+english = Session(43, locale='en_US')
+check('Mein Postfach 43: the mail server did not accept the read state (messages: 1).' in english.get('/mail/index')[1] and 'did not accept the read state of this message' in english.get(f'/mail/index/message/id/{first}')[1]
+      and 'Kept in step with the mail server · 2 still to be written, 1 refused by the server' in english.get(f'/mail/mailbox/view/id/{own_box}')[1], 'English read state notes')
+
 # Headless Chromium: automatic read marking through the page script, layouts without horizontal overflow, screenshots.
 script = r'''
 (async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');
@@ -184,9 +230,32 @@ for width in [1280, 390]:
     print(f'{width}px: {match.group(1)}')
     php(f'$db->update("mailmessage", ["seenatimport" => 0], ["id = ?" => {offer}]); $db->query("DELETE FROM mailmessageuser WHERE userid = 41"); echo "null";')
     for name, path in [('inbox', '/mail/index?actor=41&tenant=1&locale=de_DE'), ('inbox-filter', f'/mail/index?actor=41&tenant=1&locale=de_DE&mailbox={sales}&removed=1&from=2026-12-01'),
-                       ('message', f'/mail/index/message/id/{offer}?actor=41&tenant=1&locale=de_DE'), ('inbox-en', '/mail/index?actor=41&tenant=1&locale=en_US')]:
+                       ('message', f'/mail/index/message/id/{offer}?actor=41&tenant=1&locale=de_DE'), ('inbox-en', '/mail/index?actor=41&tenant=1&locale=en_US'),
+                       ('inbox-refused', '/mail/index?actor=43&tenant=1&locale=de_DE'), ('message-refused', f'/mail/index/message/id/{first}?actor=43&tenant=1&locale=de_DE'),
+                       ('message-pending', f'/mail/index/message/id/{second}?actor=43&tenant=1&locale=en_US')]:
         subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1600}', '--screenshot='+str(shots/f'{name}-{width}.png'), '--user-data-dir='+str(work/f'chromium-inbox-shot-{width}'), address+path], capture_output=True, timeout=60)
         check((shots/f'{name}-{width}.png').stat().st_size > 5000, 'Screenshot ' + name)
+notes = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');
+ const load=src=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Page load timeout '+src)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};frame.src=src});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;
+ try {
+  await load('/mail/index?actor=43&tenant=1&locale=de_DE');
+  if(overflow()||[...doc().querySelectorAll('.dw-alert--warning')].filter(e=>e.textContent.includes('Lesestatus nicht übernommen')).length!==1)throw new Error('List with refusal banner');
+  await load('/mail/index/message/id/%d');
+  if(overflow()||!doc().querySelector('.dw-alert--warning[role=status]'))throw new Error('Message with refusal');
+  await load('/mail/index/message/id/%d');
+  if(overflow()||!doc().querySelector('p.dw-mail-muted[role=status]'))throw new Error('Message with pending note');
+  result.textContent='PASS: read state notes without overflow';
+ } catch (error) { result.textContent='FAIL: '+error.message; }
+})();
+''' % (first, second)
+for width in [1280, 390]:
+    (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>' % (width, notes))
+    browser = subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--virtual-time-budget=30000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-notes-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+    match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+    check(match and match.group(1).startswith('PASS:'), f'Browser notes {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+    print(f'{width}px: {match.group(1)}')
 export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')
 if export:
     shutil.copytree(shots, export, dirs_exist_ok=True)

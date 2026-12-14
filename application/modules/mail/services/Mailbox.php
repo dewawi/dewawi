@@ -74,7 +74,11 @@ class Mail_Service_Mailbox
 	/** @return array the mailbox with role and status; missing and foreign mailboxes are indistinguishable (404) */
 	public function find(int $id): array
 	{
-		$row = $this->db->fetchRow('SELECT b.*, u.name AS ownername, f.servercount, f.pendingcount, f.skippedcount, f.ambiguouscount, f.lastsync, (mu.userid IS NOT NULL) AS member FROM mailbox b'
+		// Read state changes still to be written to the server or refused by it (personal mailboxes only have them).
+		$open = static fn(string $state) => '(SELECT COUNT(*) FROM mailmessageuser r JOIN mailmessage m ON m.clientid = r.clientid AND m.id = r.mailmessageid WHERE r.clientid = b.clientid'
+			. ' AND r.serverstate = \'' . $state . '\' AND m.mailboxid = b.id)';
+		$row = $this->db->fetchRow('SELECT b.*, u.name AS ownername, f.servercount, f.pendingcount, f.skippedcount, f.ambiguouscount, f.lastsync, (mu.userid IS NOT NULL) AS member,'
+			. ' ' . $open('pending') . ' AS readpending, ' . $open('rejected') . ' AS readrefused FROM mailbox b'
 			. ' LEFT JOIN user u ON u.id = b.owneruserid AND u.clientid = b.clientid LEFT JOIN mailfolder f ON f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?'
 			. ' LEFT JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id AND mu.userid = ? WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0',
 			[Mail_Service_Sync::FOLDER, $this->userId, $this->clientId, $id]);
@@ -294,7 +298,7 @@ class Mail_Service_Mailbox
 				$folder = (int)$this->db->fetchOne('SELECT id FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$this->clientId, (int)$id, Mail_Service_Sync::FOLDER]);
 				if ($folder) {
 					$this->db->delete('mailskip', ['clientid = ?' => $this->clientId, 'mailfolderid = ?' => $folder]);
-					$this->db->update('mailfolder', ['uidvalidity' => null, 'uidnext' => null, 'servercount' => null, 'pendingcount' => null, 'skippedcount' => 0, 'ambiguouscount' => 0, 'lastsync' => null, 'fullsync' => null],
+					$this->db->update('mailfolder', ['uidvalidity' => null, 'uidnext' => null, 'servercount' => null, 'pendingcount' => null, 'skippedcount' => 0, 'ambiguouscount' => 0, 'lastsync' => null, 'fullsync' => null, 'flagmodseq' => null, 'flagsync' => null],
 						['clientid = ?' => $this->clientId, 'id = ?' => $folder]);
 				}
 			}
