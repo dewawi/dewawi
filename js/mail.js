@@ -2,6 +2,9 @@
 $(function () {
 	var $setup = $('form[data-mail-setup]');
 	if ($setup.length) {
+		// The setup form is saved only by its button (data-autosave="false"): typing marks unsaved changes, sending it does not warn.
+		$setup.on('input change', 'input, select', function () { if (window.Dewawi) Dewawi.setDirty(true); });
+		$setup.on('submit', function () { if (window.Dewawi) Dewawi.setDirty(false); });
 		var $host = $setup.find('[name=imaphost]'), $address = $setup.find('[name=address]'), $user = $setup.find('[name=imapuser]');
 		var $status = $setup.find('[data-mail-discovery]'), manual = $host.val() !== '', lastAddress = $address.val();
 		var togglePassword = function () {

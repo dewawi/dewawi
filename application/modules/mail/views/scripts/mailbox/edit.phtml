@@ -13,7 +13,7 @@ $openServer = $this->error !== null && in_array($this->error, ['MAIL_SETUP_SERVE
 	<h2 class="dw-mail-title"><?php echo $e($this->translate($this->id ? 'MAIL_EDIT' : ($type === 'personal' ? 'MAIL_SETUP_PERSONAL' : 'MAIL_SETUP_SHARED'))); ?></h2>
 </div>
 <?php if ($this->error): ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
-<form class="dw-mail-setup" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'save'], 'default', true)); ?>" data-mail-setup
+<form class="dw-mail-setup" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'save'], 'default', true)); ?>" data-mail-setup data-autosave="false"
 	data-discover="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'discover'], 'default', true)); ?>">
 	<input type="hidden" name="type" value="<?php echo $e($type); ?>">
 	<?php if ($this->id): ?><input type="hidden" name="id" value="<?php echo (int)$this->id; ?>"><?php endif; ?>
