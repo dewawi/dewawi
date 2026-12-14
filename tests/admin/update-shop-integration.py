@@ -64,7 +64,8 @@ def run(c):
     post('check')
     check(sql('SHOW TABLES', database) == before, 'Read-only check mutated schema')
     post('prepare')
-    check(request('/ordinary-write')[0] == 503, 'Baseline preparation did not fence writes')
+    check(request('/ordinary-write')[0] == 200, 'Baseline preparation paused the application')
+    sql('DELETE FROM tenant_fixture WHERE id=99', database)
     # Database mode asks for no historical attestation and stores none (tools/updates/DATABASE.md).
     post('run', dict(evidence(), historical='0'))
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'approval:%' AND (JSON_EXISTS(payload,'$.historical') OR JSON_EXISTS(payload,'$.historical_reference'))", database) == '0', 'Database mode stored historical claims')
@@ -79,7 +80,8 @@ def run(c):
     data = evidence()
     overview = request('/admin/updates/index')[1]
     for migration in ids: check(migration in overview, 'Registered pending migration not shown: '+migration)
-    check(request('/ordinary-write')[0] == 503, 'Feature preparation did not fence writes')
+    check(request('/ordinary-write')[0] == 200, 'Feature preparation paused the application')
+    sql('DELETE FROM tenant_fixture WHERE id=99', database)
     check(request('/admin/updates/run?role=reader&direct=1', data)[0] == 403, 'Revoked role ran migration')
     post('run', dict(data, csrf='invalid'), 403)
     post('run', data)

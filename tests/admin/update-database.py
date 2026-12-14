@@ -56,7 +56,7 @@ def run(c):
     def post(action, data=None, expected=302, query='', agent=None):
         if data is None: data = token(query, agent) if action == 'check' else fields(action, query, agent)
         status, body, _ = request('/admin/updates/'+action+query, data, agent)
-        check(status == expected, action+' returned '+str(status)+' instead of '+str(expected)+': '+body[-1800:])
+        check(status == expected, action+' returned '+str(status)+' instead of '+str(expected)+': '+body[-1800:]+'\nServer log: '+(work/'http.log').read_text()[-3000:])
         return data
 
     def evidence():
@@ -65,6 +65,15 @@ def run(c):
 
     def cli_args(data):
         return ['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=execute','--request='+data['job']]
+
+    def writable():
+        # Ordinary request that writes; the fixture row is removed again so later probes stay comparable.
+        status = request('/ordinary-write')[0]
+        sql('DELETE FROM tenant_fixture WHERE id=99', c['database'])
+        return status == 200
+
+    def paused():
+        return sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id='maintenance'", c['database']) == '1'
 
     def assert_state(expected):
         check('data-update-state="'+expected+'"' in get(), 'Expected durable request status '+expected)
@@ -108,7 +117,7 @@ def run(c):
     invalid = fields('prepare'); invalid['csrf']='forged'; post('prepare', invalid, 403)
     check(sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Invalid CSRF creates state')
     post('prepare'); data=evidence()
-    check(request('/ordinary-write')[0] == 503, 'Early maintenance permits ordinary writer')
+    check(writable() and not paused(), 'Preparation paused the application')
     check(subprocess.run(cli_args(data),capture_output=True,text=True).returncode != 0, 'CLI without stored approval executed SQL')
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%' OR id LIKE 'approval:%'",c['database'])=='0', 'Unapproved CLI invented acceptance or approval')
     for key in ['confirm', 'writers']:
@@ -185,7 +194,7 @@ def run(c):
             check(result.returncode!=0, 'CLI registered an incompatible baseline')
         else: post('run',data,409)
         check(not sql("SHOW TABLES LIKE 'dewawi_schema_migration'",c['database']), 'Incompatible baseline fabricated history')
-        check(request('/ordinary-write')[0]==503, 'Rejected baseline released maintenance')
+        check(writable() and not paused(), 'Refused baseline start left the application paused')
         check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'",c['database'])=='0', 'Invalid baseline reached SQL acceptance')
 
     fresh(full=True,baseline=False); post('prepare',query='?limit=10'); data=evidence(); post('run',data)
@@ -227,6 +236,7 @@ def run(c):
 
     runpy.run_path(str(c['ROOT']/'tests/admin/update-database-plan.py'))['run'](c, locals())
     runpy.run_path(str(c['ROOT']/'tests/admin/update-database-ui.py'))['run'](c, locals())
+    runpy.run_path(str(c['ROOT']/'tests/admin/update-database-start.py'))['run'](c, locals())
 
     # A current fresh schema can contain unrecorded feature objects. Never infer completion.
     fresh(baseline=False); sql('DROP TABLE user,permission,tenant_fixture',c['database'])
@@ -261,7 +271,7 @@ def run(c):
     fresh(); post('prepare'); data=evidence()
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         statuses=list(pool.map(lambda _: request('/admin/updates/run',data)[0],range(2)))
-    check(sorted(statuses)==[302,403],'Parallel requests execute twice: '+str(statuses))
+    check(sorted(statuses) in ([302,403],[302,409]),'Parallel requests execute twice: '+str(statuses))
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'",c['database'])=='1','Duplicate accepted requests')
 
     fresh('CREATE TABLE sql_failure (id impossible_type);'); post('prepare'); data=evidence(); post('run',data,409)
@@ -272,7 +282,10 @@ def run(c):
     check('name="csrf"' not in get(),'Existing legacy configuration ignored')
 
     fresh(); post('prepare'); data=evidence(); configure(extra='systemUpdates.statePath="'+str(work/'mixed-state')+'"\n')
-    post('run',data,409); check(request('/ordinary-write')[0]==503,'Mixed update state bypassed maintenance')
+    post('run',data,409); check(not paused(),'Refused start under a mixed configuration paused the application')
+    sql("INSERT INTO dewawi_system_update VALUES ('maintenance','{\"id\":\""+'c'*32+"\",\"since\":1}')",c['database'])
+    check(request('/ordinary-write')[0]==503,'Mixed update state bypassed maintenance')
+    sql("DELETE FROM dewawi_system_update WHERE id='maintenance'",c['database'])
     config.write_text(config.read_text().replace('systemUpdates.mode=database','systemUpdates.mode=shared'))
     mixed=subprocess.run(['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=init'],capture_output=True,text=True)
     check(mixed.returncode!=0 and not (work/'mixed-state').exists(),'Legacy CLI ignored database state')
@@ -290,7 +303,7 @@ def run(c):
     fresh(); post('prepare'); data=evidence()
     sql('REVOKE CREATE ON '+c['database']+'.* FROM dbupdates@localhost')
     post('run',data,409)
-    check(request('/ordinary-write')[0]==503,'Missing DDL rights releases maintenance')
+    check(writable() and not paused(),'Refused start (missing DDL rights) left the application paused')
     check(sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database'])=='0','Missing rights started a migration')
 
     fresh('CREATE TABLE alternative_marker (id int); INSERT INTO alternative_marker VALUES (1);'); post('prepare'); data=evidence(); post('run',data)
@@ -318,18 +331,27 @@ def run(c):
     check(not sql("SHOW TABLES LIKE 'after_kill'",c['database']),'Interrupted SQL resumed')
     check(request('/ordinary-write')[0]==503,'Interrupted process releases maintenance')
 
-    # A separate connection holds a shared request lease; maintenance cannot drain it.
+    # A separate process holds a shared request lease (a running request or worker): preparation and approval do not
+    # wait for it; the start drains it only boundedly, then lifts its pause again and keeps the approval usable.
     fresh(); post('prepare'); post('cancel')
-    php='set_include_path($argv[1]."/library".PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace("_","/",$c).".php"))require_once $p;});$c=(new Zend_Config_Ini($argv[1]."/configs/database.ini","production"))->toArray();require $argv[1]."/library/DEEC/UpdateDatabase.php";DEEC_UpdateDatabase::enter($c["resources"]["db"],false);echo "leased\\n";flush();sleep(8);'
+    php='set_include_path($argv[1]."/library".PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace("_","/",$c).".php"))require_once $p;});$c=(new Zend_Config_Ini($argv[1]."/configs/database.ini","production"))->toArray();require $argv[1]."/library/DEEC/UpdateDatabase.php";DEEC_UpdateDatabase::enter($c["resources"]["db"],false);echo "leased\\n";flush();sleep(12);'
     lease=subprocess.Popen(['php','-r',php,str(source)],stdout=subprocess.PIPE,text=True)
     try:
-        check(lease.stdout.readline().strip()=='leased','Shared DB lease not held'); post('prepare',expected=409)
+        check(lease.stdout.readline().strip()=='leased','Shared DB lease not held'); post('prepare'); data=evidence()
+        started=time.monotonic(); post('run',data,409)
+        check(time.monotonic()-started < 11, 'Browser start waited for the lease without bound')
+        check(not paused() and sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'",c['database'])=='0', 'Busy start kept its pause or reached acceptance')
     finally: lease.terminate(); lease.wait(timeout=10)
-    post('prepare'); post('cancel')
+    check(writable(), 'Busy start left the application paused')
+    assert_state('approved'); body=get()
+    check('data-update-head="start"' in body and 'id="update-command"' in body, 'Busy start offers neither a browser retry nor the terminal')
+    post('run',{'csrf':data['csrf'],'job':data['job']})
+    assert_state('completed'); check(writable() and not paused(), 'Retried start did not end its own maintenance')
 
     # A persisted accepted record without a result represents process interruption.
     fresh(); post('prepare'); data=evidence()
-    sql("INSERT INTO dewawi_system_update VALUES ('accepted:"+data['job']+"','{\"at\":1}')",c['database'])
+    # The start marker of an accepted execution keeps blocking after its drain deadline.
+    sql("INSERT INTO dewawi_system_update VALUES ('accepted:"+data['job']+"','{\"at\":1}'),('maintenance','{\"id\":\""+'a'*32+"\",\"since\":1,\"job\":\""+data['job']+"\",\"until\":1}')",c['database'])
     post('run',data,409); check(request('/ordinary-write')[0]==503,'Interrupted job ignored')
 
     # Closing the HTTP client after acceptance must not invent failure or success.
@@ -387,6 +409,7 @@ def run(c):
                     'ALTER TABLE tenant_fixture ADD COLUMN extra_field int DEFAULT (SLEEP(2));']:
         fresh(content); post('prepare'); data=evidence(); post('run', data); assert_state('approved')
         check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'", c['database']) == '0', 'Unsafe statement executed in browser')
+        check(writable() and not paused(), 'Terminal approval paused the application')
         post('cancel'); assert_state('cancelled')
         check(subprocess.run(cli_args(data), capture_output=True).returncode != 0, 'Cancelled approval reused by CLI')
 
@@ -444,7 +467,7 @@ def run(c):
     # Approval expiry is a start deadline, not a deadline between CLI statements.
     fresh('CREATE TABLE slow_cli (id int); INSERT INTO slow_cli SELECT SLEEP(8); CREATE TABLE after_expiry (id int);')
     post('prepare'); data=evidence(); post('run',data)
-    sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.expires',UNIX_TIMESTAMP()+2) WHERE id='job:"+data['job']+"'",c['database'])
+    sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.until',UNIX_TIMESTAMP()+3) WHERE id='approval:"+data['job']+"'",c['database'])
     running=subprocess.Popen(cli_args(data),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
         for _ in range(100):
@@ -472,7 +495,7 @@ def run(c):
     check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database']) == 'completed', 'Missing result changed history')
 
     fresh('UPDATE tenant_fixture SET balance=balance+1;'); post('prepare'); data=evidence(); post('run',data)
-    sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.expires',1) WHERE id LIKE 'job:%'",c['database'])
+    sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.until',1) WHERE id LIKE 'approval:%'",c['database'])
     assert_state('expired')
     check(subprocess.run(cli_args(data),capture_output=True).returncode != 0, 'Expired approval started CLI')
     check(sql('SELECT balance FROM tenant_fixture WHERE id=7',c['database'])=='100', 'Expired request changed data')

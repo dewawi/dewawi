@@ -196,6 +196,9 @@ class DewawiMigrationInspector
         return self::digest([$installation, $identity]);
     }
 
+    // Digest of the current migration history, as bound into an execution plan.
+    public function historyDigest(): string { return self::digest(array_values($this->history())); }
+
     public static function digest(array $value): string { return hash('sha256', json_encode($value, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)); }
 
     public function lockName(): string
@@ -243,6 +246,91 @@ class DewawiMigrationInspector
         if (!hash_equals($plan['database'], $this->databaseIdentity($plan['installation']))) return false;
         $progress = $this->executionProgress($plan, $targets ?? [$plan['pending'][0]], $accepted, $finished);
         return $progress['valid'] && $progress['complete'];
+    }
+
+    // Read-only schema verification and baseline planning; registration stays in the migrator.
+    protected static function charset(?string $value): ?string
+    {
+        return $value === null ? null : str_replace('utf8mb3', 'utf8', strtolower($value));
+    }
+
+    public static function schema(Zend_Db_Adapter_Abstract $db): array
+    {
+        $schema = [];
+        $database = $db->fetchOne('SELECT DATABASE()');
+        $quoted = '`(?:``|[^`])+`';
+        $identifier = static function(string $value): string { return str_replace('``', '`', substr($value, 1, -1)); };
+        $tables = $db->fetchAll('SELECT TABLE_NAME, TABLE_TYPE, ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME');
+        foreach ($tables as $table) {
+            $name = $table['TABLE_NAME'];
+            if ($name === self::HISTORY) continue;
+            $definition = ['type' => $table['TABLE_TYPE'], 'engine' => $table['ENGINE'], 'collation' => self::charset($table['TABLE_COLLATION']), 'columns' => [], 'indexes' => [], 'foreign_keys' => []];
+            $columns = $db->fetchAll('SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, CHARACTER_SET_NAME, COLLATION_NAME, GENERATION_EXPRESSION FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY COLUMN_NAME', [$name]);
+            foreach ($columns as $column) {
+                $type = preg_replace('/\b(tinyint|smallint|mediumint|int|bigint)\([0-9]+\)/', '$1', strtolower($column['COLUMN_TYPE']));
+                $default = $column['COLUMN_DEFAULT'];
+                if ($default === 'NULL') $default = null;
+                elseif ($default !== null && strlen($default) >= 2 && $default[0] === "'" && substr($default, -1) === "'") $default = str_replace(["''", "\\'"], "'", substr($default, 1, -1));
+                $extra = strtolower(str_replace('DEFAULT_GENERATED', '', $column['EXTRA']));
+                $definition['columns'][$column['COLUMN_NAME']] = [$type, $column['IS_NULLABLE'], $default, trim($extra), self::charset($column['CHARACTER_SET_NAME']), self::charset($column['COLLATION_NAME']), $column['GENERATION_EXPRESSION'] ?: ''];
+            }
+            $indexes = $db->fetchAll('SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SUB_PART, COLLATION, INDEX_TYPE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY INDEX_NAME, SEQ_IN_INDEX', [$name]);
+            foreach ($indexes as $index) $definition['indexes'][$index['INDEX_NAME']][] = [(int)$index['NON_UNIQUE'], $index['COLUMN_NAME'], $index['SUB_PART'] === null ? null : (int)$index['SUB_PART'], $index['COLLATION'], $index['INDEX_TYPE']];
+            // REFERENTIAL_CONSTRAINTS hides rows from SELECT-only accounts on MariaDB.
+            // SHOW CREATE TABLE exposes the authoritative FK definitions with read privileges.
+            $create = array_values($db->fetchRow('SHOW CREATE TABLE ' . $db->quoteIdentifier($name)))[1];
+            preg_match_all('/CONSTRAINT (' . $quoted . ') FOREIGN KEY \(([^)]+)\) REFERENCES (?:(' . $quoted . ')\.)?(' . $quoted . ') \(([^)]+)\)([^,\n]*)/i', $create, $keys, PREG_SET_ORDER);
+            foreach ($keys as $key) {
+                preg_match_all('/' . $quoted . '/', $key[2], $local);
+                preg_match_all('/' . $quoted . '/', $key[5], $remote);
+                if (count($local[0]) !== count($remote[0])) throw new DewawiMigrationException('unsupported_foreign_key');
+                $target = $key[3] === '' ? $database : $identifier($key[3]);
+                preg_match('/ON UPDATE (RESTRICT|CASCADE|SET NULL|NO ACTION|SET DEFAULT)/i', $key[6], $update);
+                preg_match('/ON DELETE (RESTRICT|CASCADE|SET NULL|NO ACTION|SET DEFAULT)/i', $key[6], $delete);
+                foreach ($local[0] as $position => $column) $definition['foreign_keys'][$identifier($key[1])][] = [$identifier($column), $target === $database ? '@self' : $target, $identifier($key[4]), $identifier($remote[0][$position]), strtoupper($update[1] ?? 'RESTRICT'), strtoupper($delete[1] ?? 'RESTRICT')];
+            }
+            ksort($definition['foreign_keys']);
+            $schema[$name] = $definition;
+        }
+        return $schema;
+    }
+
+    public function verifyBaseline(): array
+    {
+        $reference = json_decode(file_get_contents($this->reference), true, 512, JSON_THROW_ON_ERROR);
+        $actual = self::schema($this->db);
+        $errors = [];
+        $aliases = ['internet' => ['parentid' => 'contactid'], 'phone' => ['parentid' => 'contactid'], 'warehouse' => ['activated' => 'active']];
+        foreach ($reference['tables'] as $table => $expected) {
+            if (!isset($actual[$table])) { $errors[] = $table; continue; }
+            foreach (['type', 'engine', 'collation'] as $property) {
+                if ($actual[$table][$property] !== $expected[$property]) $errors[] = $table . '.' . $property;
+            }
+            foreach (['columns', 'indexes', 'foreign_keys'] as $property) {
+                foreach ($expected[$property] as $name => $value) {
+                    if (isset($actual[$table][$property][$name]) && $actual[$table][$property][$name] === $value) continue;
+                    // Known legacy names are equivalent only with the full frozen index definition.
+                    $alias = $property === 'indexes' ? ($aliases[$table][$name] ?? null) : null;
+                    if ($alias !== null && !isset($actual[$table][$property][$name]) && ($actual[$table]['indexes'][$alias] ?? null) === $value) continue;
+                    // Preserve existing large signatures; every other column attribute must match.
+                    if ($table === 'user' && $property === 'columns' && $name === 'emailsignature' && $value[0] === 'text') {
+                        $wider = $value;
+                        $wider[0] = 'longtext';
+                        if (($actual[$table]['columns'][$name] ?? null) === $wider) continue;
+                    }
+                    $errors[] = $table . '.' . $property . '.' . $name;
+                }
+            }
+        }
+        if ($errors) throw new DewawiMigrationException('incomplete_1.1.8_schema: ' . implode(', ', array_slice($errors, 0, 20)));
+        return $actual;
+    }
+
+    public function baselinePlan(string $installation): array
+    {
+        $plan = $this->executionPlan($installation, 'baseline');
+        $plan['schema'] = self::digest($this->verifyBaseline());
+        return $plan;
     }
 
     public function executionPlan(string $installation, string $operation = 'migrate'): array

@@ -19,6 +19,7 @@ try {
     if (DEEC_UpdateMaintenance::mode($options) === 'database') {
         if ($args['command'] !== 'execute') throw new RuntimeException();
         require_once __DIR__ . '/updates/Database.php';
+        echo "Starting the approved database update. Running requests and workers (for example the mail retrieval) are awaited for up to five minutes before the installation pauses.\n";
         try { $released = (new DewawiDatabaseUpdates($db, $root, $options))->execute($args['request'] ?? '', [], true); }
         catch (Throwable $e) { fwrite(STDERR, DewawiDatabaseUpdates::cliMessage(DewawiDatabaseUpdates::code($e))); exit(1); }
         // execute() returns only after every target is verified in the M1 history.

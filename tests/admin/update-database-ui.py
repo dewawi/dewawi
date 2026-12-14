@@ -13,7 +13,7 @@ import zoneinfo
 
 def run(c, h):
     check, sql, request, source, work = [c[k] for k in ['check', 'sql', 'request', 'source', 'work']]
-    fresh, get, post, evidence, token, cli_args, state = [h[k] for k in ['fresh', 'get', 'post', 'evidence', 'token', 'cli_args', 'assert_state']]
+    fresh, get, post, evidence, token, cli_args, state, writable, paused = [h[k] for k in ['fresh', 'get', 'post', 'evidence', 'token', 'cli_args', 'assert_state', 'writable', 'paused']]
     prepare_form = re.compile(r'action="[^"]*/prepare"')
 
     def head(body):
@@ -71,14 +71,19 @@ def run(c, h):
     check('dw-badge' not in body and 'Entwicklungsstand im installierten Code' not in body, 'Released step marked as development state')
     check(re.search(r'<p><strong>Ausführung im Browser</strong></p>', body) is not None, 'Browser route for short plan missing')
     check(hashlib.sha256(hostile.encode()).hexdigest() in body, 'Checksum of displayed SQL missing')
-    # Preparation keeps the SQL preview available during maintenance and states the start deadline in the application time zone.
-    post('prepare'); check(request('/ordinary-write')[0] == 503, 'Preparation did not fence writes')
+    # Preparation leaves the application running, keeps the SQL preview and states the draft validity in the application
+    # time zone, announces the later write pause and shows no maintenance message.
+    post('prepare'); check(writable() and not paused(), 'Preparation paused the application')
     body = get('?tz=Europe/Berlin')
-    check(head(body) == 'approval' and 'id="update-sql-' in body and '&lt;/textarea&gt;' in body, 'SQL preview missing during maintenance')
+    check(head(body) == 'approval' and 'id="update-sql-' in body and '&lt;/textarea&gt;' in body, 'SQL preview missing in the prepared request')
     deadline = int(json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id LIKE 'job:%'", c['database']))['expires'])
     local = datetime.datetime.fromtimestamp(deadline, zoneinfo.ZoneInfo('Europe/Berlin')).strftime('%d.%m.%Y %H:%M %Z')
-    check('Start spätestens '+local in body, 'Start deadline not in the application time zone: '+local)
-    check('Start spätestens' in get() and ' UTC' in get(), 'UTC application zone not stated')
+    check('Vorbereitung gültig bis '+local in body and '(noch etwa 30 Min.)' in body, 'Draft validity not in the application time zone: '+local)
+    check('Vorbereitung gültig bis' in get() and ' UTC' in get(), 'UTC application zone not stated')
+    check('Bis zum Start bleibt die Anwendung normal nutzbar' in body and 'Wartung aktiv' not in body, 'Write pause not announced, or maintenance shown without maintenance')
+    check(re.search(r'action="[^"]*/cancel"', body) and 'Auftrag ohne Ausführung verwerfen' in body, 'Unstarted request cannot be discarded')
+    for _ in range(2): get(); post('check')
+    check(int(json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id LIKE 'job:%'", c['database']))['expires']) == deadline, 'Status reads extended the draft')
     check('mail-credentials.key' in body and 'dewawi_schema_migration' in body and 'files/mail' in body, 'Backup scope incomplete')
     check('<details><summary>Was gehört in die Sicherung?</summary>' in body, 'Backup scope not collapsed')
     post('run', evidence()); body = get()
@@ -93,26 +98,45 @@ def run(c, h):
     check(head(body) == 'review' and not prepare_form.search(body) and 'impossible_type' in body and 'id="update-sql-' in body, 'Failed step not reviewable')
     check('Fehlgeschlagen – manuelle Prüfung erforderlich' in body and 'Wartung aktiv' in body, 'Failure or maintenance state unclear')
 
-    # A busy gate is temporary, not a database failure, in the browser and in the terminal.
+    # A running request or worker never blocks preparation or approval; the browser start reports a busy gate as temporary.
     statements = ''.join('CREATE TABLE ui_extent_'+str(n)+' (id int);' for n in range(11))
-    fresh(statements); post('prepare'); post('cancel')
-    holder = hold_gate(6)
+    fresh('CREATE TABLE ui_busy (id int);'); post('prepare'); post('cancel')
+    holder = hold_gate(12)
     try:
-        status, body, _ = request('/admin/updates/prepare', token())
-        check(status == 409 and 'gerade beschäftigt' in body and 'Prüfung fehlgeschlagen' not in body, 'Busy gate reported as failure: '+str(status))
+        post('prepare'); data = evidence()
+        status, body, _ = request('/admin/updates/run', data)
+        check(status == 409 and 'gerade beschäftigt' in body and 'Prüfung fehlgeschlagen' not in body and 'Jetzt im Browser starten' in body, 'Busy gate reported as failure: '+str(status))
+        check(not paused(), 'Busy browser start kept its pause')
     finally: holder.wait(timeout=20)
-    check(request('/ordinary-write')[0] == 200, 'Busy preparation activated maintenance')
-    post('prepare'); data = evidence(); post('run', data); state('approved')
+    check(writable() and not sql("SHOW TABLES LIKE 'ui_busy'", c['database']), 'Busy start paused the application or executed')
+    post('run', {'csrf': data['csrf'], 'job': data['job']}); state('completed')
+    fresh(statements); post('prepare'); data = evidence(); post('run', data); state('approved')
+    check(writable() and not paused(), 'Terminal approval paused the application')
     body = get()
     check(head(body) == 'terminal' and body.index('id="update-command"') < body.index('<p>Enthaltene Updates') and re.search(r'action="[^"]*/check"', body), 'Terminal step not leading with command and status reload')
-    holder = hold_gate(6)
+    check('Start spätestens' in body and 'Wartung aktiv' not in body, 'Approved start window missing or maintenance shown without maintenance')
+    # Another update step holding the M1 lock makes the terminal start busy: nothing accepted, no pause left behind.
+    lock = subprocess.Popen(['mariadb', '--no-defaults', '--socket='+str(work/'mysql.sock'), '-uroot', c['database']], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+    lock.stdin.write("SELECT GET_LOCK(CONCAT('dewawi-migrate:', LEFT(SHA2(LOWER(DATABASE()), 256), 40)), 5); SELECT SLEEP(8);\n"); lock.stdin.close()
+    time.sleep(.5)
     try:
         result = subprocess.run(cli_args(data), capture_output=True, text=True, timeout=30)
         check(result.returncode == 1 and '[busy]' in result.stderr and 'executed no migration' in result.stderr, 'CLI busy gate not explained: '+result.stderr)
+    finally: lock.wait(timeout=20)
+    check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'", c['database']) == '0' and not sql("SHOW TABLES LIKE 'ui_extent_0'", c['database']) and not paused(), 'Busy CLI accepted, executed or kept its pause')
+    # A running request or worker is awaited by the terminal start: writes continue until the start, then pause.
+    holder = hold_gate(5)
+    try:
+        before = writable()
+        running = subprocess.Popen(cli_args(data), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        for _ in range(100):
+            if paused(): break
+            time.sleep(.03)
+        check(before and paused() and request('/ordinary-write')[0] == 503, 'Draining start did not pause new requests')
+        out, err = running.communicate(timeout=60)
     finally: holder.wait(timeout=20)
-    check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'", c['database']) == '0' and not sql("SHOW TABLES LIKE 'ui_extent_0'", c['database']), 'Busy CLI accepted or executed')
-    result = subprocess.run(cli_args(data), capture_output=True, text=True, timeout=60)
-    check(result.returncode == 0 and 'completed and verified' in result.stdout and sql("SHOW TABLES LIKE 'ui_extent_10'", c['database']) == 'ui_extent_10', 'CLI success not reported after verification')
+    check(running.returncode == 0 and 'completed and verified' in out and sql("SHOW TABLES LIKE 'ui_extent_10'", c['database']) == 'ui_extent_10', 'CLI success not reported after verification: '+err)
+    check(writable() and not paused(), 'Verified terminal success kept maintenance')
     again = subprocess.run(cli_args(data), capture_output=True, text=True, timeout=30)
     check(again.returncode == 1 and '[confirmation]' in again.stderr, 'Replayed completed request not refused clearly')
 

@@ -29,12 +29,13 @@ $done = array_values(array_filter($report['migrations'], static fn(array $m): bo
 $lastState = $last['state'] ?? null;
 $blocked = $blocking || !empty($s['blocked']);
 $preparable = $s && !$job && !$blocked && ($report['pending'] > 0 || $report['baseline'] === 'not_registered');
-$awaitingExternal = ($job && !empty($job['approved']) && !$job['http']) || $lastState === 'running';
+$awaitingExternal = ($job && !empty($job['approved']) && !$job['http']) || in_array($lastState, ['running', 'starting'], true);
 // The latest request stays prominent while it matters; an old success moves into the details once new updates are pending.
 $showLast = $last && !($job && $last['id'] === $job['id'])
     && (!empty($s['blocked']) || !empty($s['remainder']) || !in_array($lastState, ['completed', 'cancelled', 'expired'], true) || ($lastState === 'completed' && $report['pending'] === 0));
 if ($blocked) $head = $lastState === 'running' && !$blocking ? ['UPDATES_DB_HEAD_RUNNING', []] : ['UPDATES_DB_HEAD_REVIEW', []];
-elseif ($job) $head = [!empty($job['approved']) && !$job['http'] ? 'UPDATES_DB_HEAD_TERMINAL' : 'UPDATES_DB_HEAD_APPROVAL', []];
+elseif ($job) $head = [empty($job['approved']) || $job['http'] ? 'UPDATES_DB_HEAD_APPROVAL' : (!empty($job['retry']) ? 'UPDATES_DB_HEAD_START' : 'UPDATES_DB_HEAD_TERMINAL'), []];
+elseif ($lastState === 'starting') $head = ['UPDATES_DB_HEAD_STARTING', []];
 elseif ($report['pending'] === null) $head = ['UPDATES_DB_HEAD_UNKNOWN', []];
 elseif ($report['baseline'] === 'not_registered') $head = ['UPDATES_DB_HEAD_BASELINE', []];
 elseif ($report['pending'] > 0) $head = [$report['pending'] === 1 ? 'UPDATES_DB_HEAD_PENDING_ONE' : 'UPDATES_DB_HEAD_PENDING', [(int)$report['pending']]];
@@ -75,8 +76,15 @@ $checkForm = function() use ($url, $label) { ?>
 <?php if ($baselineProminent && $report['baseline'] !== 'unknown') echo $baselineNotice; ?>
 
 <?php if ($awaitingExternal && !$job) $checkForm(); ?>
-<?php if ($job) : $baseline = ($job['plan']['operation'] ?? '') === 'baseline'; ?>
+<?php if ($job) : $baseline = ($job['plan']['operation'] ?? '') === 'baseline'; $fresh = ($job['maintenance'] ?? null) === false; ?>
     <section aria-label="<?php echo $label('UPDATES_DB_NEXT'); ?>">
+        <?php if (!empty($job['retry'])) : ?>
+        <form method="post" action="<?php echo $url('run'); ?>" data-autosave="false">
+            <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
+            <input type="hidden" name="job" value="<?php echo $this->escape($job['id']); ?>">
+            <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_DB_START'); ?></button>
+        </form>
+        <?php endif; ?>
         <?php if ($terminal) : ?>
             <?php if (isset($terminal['command'])) : ?>
                 <p><?php echo $label('UPDATES_DB_TERMINAL_HELP'); ?></p>
@@ -87,7 +95,9 @@ $checkForm = function() use ($url, $label) { ?>
         <?php endif; ?>
         <?php if ($awaitingExternal) $checkForm(); ?>
         <p><strong><?php echo $label($job['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?></strong><?php if (!$job['http']) : ?> – <?php echo $label('UPDATES_DB_REASON_' . strtoupper($job['reason'] ?? 'ddl')); ?><?php endif; ?></p>
-        <p><?php echo $label('UPDATES_DB_START_UNTIL'); ?> <?php echo $time((int)$job['expires']); ?></p>
+        <p><?php echo $label($fresh && empty($job['approved']) ? 'UPDATES_DB_VALID_UNTIL' : 'UPDATES_DB_START_UNTIL'); ?> <?php echo $time((int)$job['until']); ?>
+            <?php echo $label('UPDATES_DB_REMAINING', [max(1, (int)ceil(((int)$job['until'] - time()) / 60))]); ?></p>
+        <?php if ($fresh && empty($job['approved'])) : ?><p class="dw-alert dw-alert--info"><?php echo $label('UPDATES_DB_PAUSE_NOTICE'); ?></p><?php endif; ?>
         <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
         <ol class="dw-system-updates__steps"><?php foreach ($job['targets'] as $target) : ?><li><strong><?php echo $name($target); ?></strong><?php echo $badge($target) . $sql($target); ?></li><?php endforeach; ?></ol>
         <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p>
@@ -105,6 +115,12 @@ $checkForm = function() use ($url, $label) { ?>
             <p><label><input type="checkbox" name="writers" value="1" required> <?php echo $label('UPDATES_DB_WRITERS'); ?></label></p>
             <p><label><input type="checkbox" name="confirm" value="1" required> <?php echo $label('UPDATES_DB_CONFIRM'); ?></label></p>
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($job['http'] ? 'UPDATES_DB_EXECUTE' : 'UPDATES_DB_APPROVE'); ?></button>
+        </form>
+        <?php endif; ?>
+        <?php if (empty($s['maintenance'])) : // Without maintenance nothing needs to be released; an unstarted request can simply be discarded. ?>
+        <form method="post" action="<?php echo $url('cancel'); ?>" data-autosave="false">
+            <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
+            <button type="submit" class="dw-btn"><?php echo $label('UPDATES_DB_DISCARD'); ?></button>
         </form>
         <?php endif; ?>
     </section>

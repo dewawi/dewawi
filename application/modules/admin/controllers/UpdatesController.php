@@ -235,7 +235,9 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
         });
         try {
             $service = $this->database(); $post = (array)$this->getRequest()->getPost();
-            $keys = $action === 'run' ? ['csrf', 'job', 'confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference'] : ($action === 'cancel' ? ['csrf', 'smtp_accept'] : ['csrf']);
+            // Starting an already approved request again (e.g. after a busy gate) posts only the request; its stored approval applies.
+            $retry = $action === 'run' && !array_diff(array_keys($post), ['csrf', 'job']);
+            $keys = $action === 'run' ? ($retry ? ['csrf', 'job'] : ['csrf', 'job', 'confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference']) : ($action === 'cancel' ? ['csrf', 'smtp_accept'] : ['csrf']);
             $service->authorize($post, $keys);
             if ($action === 'check') $service->check();
             elseif ($action === 'prepare') $service->prepare();

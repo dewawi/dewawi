@@ -53,6 +53,29 @@ class DEEC_UpdateDatabase
         $this->db->insert(self::TABLE, ['id' => $id, 'payload' => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
     }
 
+    /**
+     * The maintenance row while it blocks ordinary work. An execution start writes a marker with its job and drain
+     * deadline ('until') before draining the gate; a marker that was never accepted stops blocking at that deadline,
+     * so an aborted start cannot pause the installation for good. Every other row blocks until it is removed.
+     */
+    public function active(): ?array
+    {
+        $row = $this->read('maintenance');
+        if (!$row || !array_key_exists('job', $row)) return $row;
+        if (!is_string($row['job']) || !preg_match('/^[a-f0-9]{32}$/D', $row['job']) || !is_int($row['until'] ?? null)) return $row;
+        return $row['until'] >= time() || $this->read('accepted:' . $row['job']) !== null ? $row : null;
+    }
+
+    // Inserts the maintenance row unless one exists (the primary key serializes concurrent starts).
+    public function claim(array $row): bool
+    {
+        try { $this->write('maintenance', $row); return true; }
+        catch (Zend_Db_Statement_Exception $e) {
+            if ($e->getPrevious() instanceof PDOException && (int)($e->getPrevious()->errorInfo[1] ?? 0) === 1062) return false;
+            throw $e;
+        }
+    }
+
     public function jobs(): array
     {
         $rows = $this->db->fetchCol('SELECT payload FROM ' . self::TABLE . " WHERE id LIKE 'job:%' ORDER BY id");
@@ -98,11 +121,17 @@ class DEEC_UpdateDatabase
                 register_shutdown_function([self::class, 'release']);
             } catch (Throwable $e) { $gate->rollBack(); throw $e; }
         }
-        self::$maintenance = $store->read('maintenance') !== null;
+        self::$maintenance = $store->active() !== null;
         if (self::$maintenance && !$updateRoute) { self::release(); throw new RuntimeException('maintenance'); }
     }
 
-    public function finish(): void { $this->db->delete(self::TABLE, ['id = ?' => 'maintenance']); }
+    // Ends maintenance; with $row only while that exact row is still the maintenance (an own or stale start marker).
+    public function finish(?array $row = null): void
+    {
+        if ($row === null) { $this->db->delete(self::TABLE, ['id = ?' => 'maintenance']); return; }
+        $stored = $this->db->fetchOne('SELECT payload FROM ' . self::TABLE . " WHERE id = 'maintenance'");
+        if ($stored !== false && json_decode($stored, true, 512, JSON_THROW_ON_ERROR) === $row) $this->db->delete(self::TABLE, ['id = ?' => 'maintenance', 'payload = ?' => $stored]);
+    }
     public static function exclusiveHeld(): bool { return self::$exclusive; }
     public static function maintenance(): bool { return self::$maintenance; }
     public static function release(): void
