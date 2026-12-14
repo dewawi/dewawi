@@ -1,5 +1,4 @@
 """Run isolated browser fixtures; AJAX is captured and no email or database is used."""
-from html import escape
 import argparse
 from html.parser import HTMLParser
 from pathlib import Path
@@ -102,14 +101,17 @@ with tempfile.TemporaryDirectory(prefix='dewawi-notifications-ui-') as directory
     html = html.replace((root / 'js/contacts.js').as_uri(), contacts_script.as_uri())
     fixture = Path(directory) / 'fixture.html'
     for width in [1280, 390]:
-        # Chromium enforces a 500px window minimum; use an iframe for a true mobile viewport.
-        content = html
+        # Chromium enforces a 500px window minimum; use an iframe for a true mobile viewport. The frame is a file
+        # like the page itself (not srcdoc), so application URLs and CSRF preparation see the same origin rules.
+        content, frame_access = html, []
         if width < 500:
+            (Path(directory) / 'fixture-frame.html').write_text(html)
             content = '<pre id="result">RUNNING</pre><script>window.addEventListener("message", function(event) { document.getElementById("result").textContent = event.data; });</script>'
-            content += '<iframe style="width:' + str(width) + 'px;height:900px;border:0" srcdoc="' + escape(html, quote=True) + '"></iframe>'
+            content += '<iframe style="width:' + str(width) + 'px;height:900px;border:0" src="fixture-frame.html"></iframe>'
+            frame_access = ['--allow-file-access-from-files']
         fixture.write_text(content)
         result = subprocess.run([
-            'chromium', '--headless', '--disable-gpu', '--disable-background-networking',
+            'chromium', '--headless', '--disable-gpu', '--disable-background-networking', *frame_access,
             '--no-first-run', '--no-default-browser-check', '--window-size=' + str(width) + ',900',
             '--user-data-dir=' + str(Path(directory) / ('profile-' + str(width))),
             '--virtual-time-budget=1000', '--dump-dom', fixture.as_uri(),

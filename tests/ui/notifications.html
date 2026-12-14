@@ -175,7 +175,7 @@ $(function() {
   check($('#messages .dw-alert--danger li').text() === dwMessages.DOCUMENT_STATUS_UNKNOWN, 'Unknown finalize result claimed definitive failure');
 
   // Exercise the real toolbar dispatch and request lifecycle; navigation is recorded only.
-  var searches = [], navigations = [], originalSearch = search;
+  var searches = [], navigations = [], originalSearch = search, realSetLocation = setLocation;
   setLocation = function(url) { navigations.push(url); };
   search = function(callback) { searches.push(callback); };
   $('<div id="action-fixture"></div>').appendTo('#content');
@@ -545,27 +545,43 @@ $(function() {
     check(isDirty && !$('#native-save').prop('disabled') && !Dewawi.nativeSubmission && !Object.keys(Dewawi.actionRequests).length, locale + ': native submit exception left pending state');
     HTMLFormElement.prototype.submit = function() { submitted++; submittedValues = $(this).serializeArray(); };
 
-    saveFixture(); action = 'password'; module = 'users'; controller = 'user';
-    $('#password [name="passwordnew"]').val(''); $('#password-save').trigger('click');
-    check(!calls.length && isDirty && !$('#password-save').prop('disabled'), locale + ': invalid password sent a request');
-    $('#password [name="passwordnew"]').val('different'); $('#password-save').trigger('click');
-    check(!calls.length && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_FORM_IS_INVALID, locale + ': mismatched password was sent');
-    $('#password [name="passwordnew"]').val('new-fixture'); $('#password-save').trigger('click').trigger('click'); save();
-    check(calls.length === 1 && $('#password-save').prop('disabled') && calls[0].options.async === true && calls[0].options.url === '/fixture/users/user/password' && confirms === 0, locale + ': password request duplicated or blocked rendering');
-    finish(calls[0], {saved: false, message: 'locked'});
-    check(isDirty && !closed && !$('#password-save').prop('disabled') && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_SAVE_FAILED, locale + ': password rejection reset dirty, closed dialog or lost feedback');
-    calls = []; $('#password-save').trigger('click'); finish(calls[0], {message: dwMessages.MESSAGES_FORM_IS_INVALID});
-    check(isDirty && !closed && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_FORM_IS_INVALID, locale + ': legacy password validation response not recognized');
-    [null, {}, {saved: 1}].forEach(function(response) {
-      calls = []; $('#password-save').trigger('click'); finish(calls[0], response);
-      check(isDirty && !closed && !$('#password-save').prop('disabled') && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_ACTION_STATUS_UNKNOWN, locale + ': invalid password response closed dialog or reset dirty');
+    // The password page runs in a popup (closed after success) or on its own after a login with a default
+    // password (start page after success). window.parent selects the context; the start page navigation is
+    // recorded and cancelled so the fixture keeps running.
+    var realParent = window.parent, passwordNavigations = [], startPage = new URL(baseUrl + '/index', document.baseURI).href;
+    var recordNavigation = function(event) { passwordNavigations.push(event.destination.url); event.preventDefault(); };
+    navigation.addEventListener('navigate', recordNavigation);
+    [true, false].forEach(function(popup) {
+      var context = locale + (popup ? ' popup' : ' page');
+      window.parent = popup ? {document: realParent.document, modalWindowClose: function() { closed++; }} : window;
+      passwordNavigations = [];
+      saveFixture(); action = 'password'; module = 'users'; controller = 'user';
+      $('#password [name="passwordnew"]').val(''); $('#password-save').trigger('click');
+      check(!calls.length && isDirty && !$('#password-save').prop('disabled'), context + ': invalid password sent a request');
+      $('#password [name="passwordnew"]').val('different'); $('#password-save').trigger('click');
+      check(!calls.length && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_FORM_IS_INVALID, context + ': mismatched password was sent');
+      $('#password [name="passwordnew"]').val('new-fixture'); $('#password-save').trigger('click').trigger('click'); save();
+      check(calls.length === 1 && $('#password-save').prop('disabled') && calls[0].options.async === true && calls[0].options.url === '/fixture/users/user/password' && confirms === 0, context + ': password request duplicated or blocked rendering');
+      finish(calls[0], {saved: false, message: 'locked'});
+      check(isDirty && !closed && !$('#password-save').prop('disabled') && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_SAVE_FAILED, context + ': password rejection reset dirty, closed dialog or lost feedback');
+      calls = []; $('#password-save').trigger('click'); finish(calls[0], {message: dwMessages.MESSAGES_FORM_IS_INVALID});
+      check(isDirty && !closed && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_FORM_IS_INVALID, context + ': legacy password validation response not recognized');
+      [null, {}, {saved: 1}].forEach(function(response) {
+        calls = []; $('#password-save').trigger('click'); finish(calls[0], response);
+        check(isDirty && !closed && !$('#password-save').prop('disabled') && $('#messages .dw-alert--danger li').text() === dwMessages.MESSAGES_ACTION_STATUS_UNKNOWN, context + ': invalid password response closed dialog or reset dirty');
+      });
+      [{status: 0}, {status: 0, kind: 'timeout'}, {status: 200, kind: 'parsererror'}, {status: 500}].forEach(function(error) {
+        calls = []; $('#password-save').trigger('click'); finish(calls[0], null, error);
+        check(calls.length === 1 && isDirty && !closed && !$('#password-save').prop('disabled') && !Object.keys(Dewawi.actionRequests).length, context + ': password error retried or stayed loading');
+      });
+      check(!passwordNavigations.length, context + ': rejected or failed password change left the page');
+      calls = []; $('#password-save').trigger('click'); finish(calls[0], {saved: true});
+      check(!isDirty && !$('#password-save').prop('disabled') && !Object.keys(Dewawi.actionRequests).length, context + ': confirmed password save failed to restore state');
+      if (popup) check(closed === 1 && !passwordNavigations.length, context + ': confirmed password save did not close the popup or navigated');
+      else check(!closed && passwordNavigations.length === 1 && passwordNavigations[0] === startPage, context + ': confirmed password save did not continue to the start page');
     });
-    [{status: 0}, {status: 0, kind: 'timeout'}, {status: 200, kind: 'parsererror'}, {status: 500}].forEach(function(error) {
-      calls = []; $('#password-save').trigger('click'); finish(calls[0], null, error);
-      check(calls.length === 1 && isDirty && !closed && !$('#password-save').prop('disabled') && !Object.keys(Dewawi.actionRequests).length, locale + ': password error retried or stayed loading');
-    });
-    calls = []; $('#password-save').trigger('click'); finish(calls[0], {saved: true});
-    check(closed === 1 && !isDirty && !$('#password-save').prop('disabled') && !Object.keys(Dewawi.actionRequests).length, locale + ': confirmed password save failed to close/restore state');
+    window.parent = realParent;
+    navigation.removeEventListener('navigate', recordNavigation);
 
     saveFixture(); action = 'index';
     $('#save-fixture').append('<div class="add"><input name="subject" value="Legacy subject"></div>');
@@ -579,6 +595,14 @@ $(function() {
 
   // Keep document AJAX, navigation intent and native download guards inside this fixture.
   var nativeDocumentIntents = [], popups = [], originalOpen = window.open;
+  // Generation navigates by POST: the real setLocation builds and prepares the form; its submit is recorded
+  // instead of leaving the fixture. Other navigations stay recorded by the fixture's setLocation.
+  var documentPosts = [], fixtureSetLocation = setLocation, csrfMeta = $('<meta name="dewawi-csrf-token" content="fixture-csrf-token">').appendTo('head');
+  setLocation = function(url, method) { if (method === 'POST') realSetLocation(url, method); else fixtureSetLocation(url); };
+  HTMLFormElement.prototype.submit = function() {
+    documentPosts.push({method: this.getAttribute('method'), action: this.getAttribute('action'), csrf: $(this).find('input[name="_csrf"]').val(), fields: $(this).serializeArray().length});
+    $(this).remove();
+  };
   var guardTimers = {}, guardTimerId = -1, realSetTimeout = window.setTimeout, realClearTimeout = window.clearTimeout;
   // Advance only the 1-second native download guards with a controlled fixture clock.
   window.setTimeout = function(callback, delay) {
@@ -614,7 +638,7 @@ $(function() {
     );
     $('#document-fixture .dw-finish__preview').append($(document.createElement('iframe')).attr({title: 'Existing preview', src: 'about:blank'}));
     action = 'edit'; module = documentModule; controller = documentModule === 'sales' ? 'invoice' : 'purchaseorder'; id = 100;
-    calls = []; navigations = []; popups = []; nativeDocumentIntents = []; confirms = 0;
+    calls = []; navigations = []; popups = []; nativeDocumentIntents = []; documentPosts = []; confirms = 0;
     removeMessages();
   }
   function previewClick() { $('#document-preview').trigger('click'); }
@@ -688,19 +712,24 @@ $(function() {
 
       documentFixture(documentModule); var generateHref = $('#document-generate').attr('href'), generateMarkup = $('#document-generate').html();
       $('#document-generate').trigger('click').trigger('click'); $('#document-generate-other').trigger('click');
-      check(calls.length === 0 && nativeDocumentIntents.length === 1 && nativeDocumentIntents[0] === generateHref && $('#document-generate').attr('href') === generateHref && $('#document-generate').attr('aria-busy') === 'true', 'Generation changed native GET or permitted duplicate navigation');
+      check(calls.length === 0 && !nativeDocumentIntents.length && !navigations.length && documentPosts.length === 1 && documentPosts[0].method === 'post' && documentPosts[0].action === generateHref && $('#document-generate').attr('href') === generateHref && $('#document-generate').attr('aria-busy') === 'true', 'Generation did not post once to its route or permitted duplicate navigation');
+      check(documentPosts[0].csrf === 'fixture-csrf-token' && documentPosts[0].fields === 1, 'Generation POST lacks the CSRF token or sent other fields');
       check($('#messages .dw-alert--info li').text() === dwMessages.DOCUMENTS_GENERATING && !$('#messages .dw-alert--success').length && confirms === 0, 'Generation progress falsely reported success or introduced confirmation');
       $('#document-generate-independent').trigger('click');
-      check(nativeDocumentIntents.length === 2, 'Independent follow-up document blocked');
+      check(documentPosts.length === 2 && documentPosts[1].action === '/fixture/' + documentModule + '/document/generate/id/100/target/salesorder' && documentPosts[1].csrf === 'fixture-csrf-token', 'Independent follow-up document blocked');
       releaseDocumentNavigation();
       check($('#document-generate').html() === generateMarkup && !$('#document-generate').hasClass('is-loading') && !Object.keys(Dewawi.actionRequests).length, 'Generation navigation state not restored on pageshow');
+      // Back on the page (pageshow), the same document can be generated again, still only once per click series.
+      $('#document-generate').trigger('click').trigger('click');
+      check(documentPosts.length === 3 && documentPosts[2].action === generateHref && documentPosts[2].csrf === 'fixture-csrf-token' && $('#document-generate').attr('aria-busy') === 'true', 'Generation not repeatable after returning to the page or duplicated');
+      releaseDocumentNavigation();
       documentFixture(documentModule); var modified = $.Event('click', {ctrlKey: true}); $('#document-generate').trigger(modified);
-      check(!modified.isDefaultPrevented() && !$('#document-generate').hasClass('is-loading') && !Object.keys(Dewawi.actionRequests).length, 'Modified native navigation was overridden');
+      check(!modified.isDefaultPrevented() && !documentPosts.length && !$('#document-generate').hasClass('is-loading') && !Object.keys(Dewawi.actionRequests).length, 'Modified native navigation was overridden');
       documentFixture(documentModule); $('#document-generate').one('click.cancel-fixture', function(event) { event.preventDefault(); }); $('#document-generate').trigger('click');
-      check(!nativeDocumentIntents.length && !$('#document-generate').hasClass('is-loading') && !$('#messages .dw-alert--success').length, 'Cancelled generation navigation claimed success or locked button');
+      check(!nativeDocumentIntents.length && !documentPosts.length && !$('#document-generate').hasClass('is-loading') && !$('#messages .dw-alert--success').length, 'Cancelled generation navigation claimed success or locked button');
 
       documentFixture(documentModule); $('#document-download').trigger('click').trigger('click');
-      check(nativeDocumentIntents.length === 1 && calls.length === 0 && $('#document-download').attr('target') === '_blank' && $('#document-download').attr('aria-busy') === 'true' && !$('#messages .dw-alert--success').length, 'Native download changed or falsely confirmed completion');
+      check(nativeDocumentIntents.length === 1 && !documentPosts.length && calls.length === 0 && $('#document-download').attr('target') === '_blank' && $('#document-download').attr('aria-busy') === 'true' && !$('#messages .dw-alert--success').length, 'Native download changed or falsely confirmed completion');
       releaseDocumentNavigation();
       $('#toolbar-pdf').trigger('click').trigger('click');
       check(popups.length === 1 && popups[0].target === '_blank' && popups[0].url === '/fixture/' + documentModule + '/document/download/id/100' && calls.length === 0, 'Toolbar PDF did not retain native popup or duplicate guard');
@@ -710,6 +739,7 @@ $(function() {
       releaseDocumentNavigation();
     });
   });
+  setLocation = fixtureSetLocation; HTMLFormElement.prototype.submit = nativeSubmit; csrfMeta.remove();
   documentFixture('sales'); $('#document-download').trigger('click');
   $('#toolbar-pdf').attr('data-id', '200').data('id', 200).trigger('click');
   // Advance the captured guards without waiting for browser navigation events.
