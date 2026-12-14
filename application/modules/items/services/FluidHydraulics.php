@@ -4,7 +4,7 @@ class Items_Service_FluidHydraulics
 {
 	public const VERSION = 'known_flow_serial_parallel_hydraulics_v1';
 	public const GRAVITY_M_S2 = 9.80665;
-	public const DESIGN_VERSION = 'hydraulic_design_targets_v1';
+	public const DESIGN_VERSION = 'hydraulic_design_targets_v2';
 	// Agreement required between a stated spread, return temperature and known volume flow.
 	private const SPREAD_TOLERANCE_K = 0.1;
 
@@ -224,10 +224,14 @@ class Items_Service_FluidHydraulics
 			$required = $at($demand, $spread); $machine = $at(1000 * $capacity_kW, $design);
 			$low = $at(1000 * $capacity_kW, $max)['volume_flow_m3_h']; $high = $at(1000 * $capacity_kW, $min)['volume_flow_m3_h'];
 			$flow = isset($known) ? $known['volume_flow_m3_h'] : $required['volume_flow_m3_h'];
+			$outside = $spread < $min - 1e-9 || $spread > $max + 1e-9;
 			$status = $flow < $low * (1 - 1e-9) ? 'below' : ($flow > $high * (1 + 1e-9) ? 'above' : 'inside');
+			// A flow derived from a smaller demand at a spread inside the design range is ordinary part load, not a hydraulic
+			// adjustment; stated flows and spreads outside the range keep the hint.
+			if($status === 'below' && !isset($known) && !$outside) $status = 'part_load';
 			$hints = [];
-			if($spread < $min - 1e-9 || $spread > $max + 1e-9) $hints[] = 'temperature_spread_outside_design_range';
-			if($status !== 'inside') $hints[] = 'hydraulic_adjustment_required';
+			if($outside) $hints[] = 'temperature_spread_outside_design_range';
+			if(in_array($status, ['below', 'above'], true)) $hints[] = 'hydraulic_adjustment_required';
 			$result = array_replace($result, ['status' => 'calculated', 'composition' => (array)$composition,
 				'temperature_spread_K' => ['value' => $spread, 'source' => $given ? array_key_first($given) : 'profile_default', 'default' => (float)$range->default, 'min' => $min, 'max' => $max],
 				'supply_degC' => (float)$supply, 'return_degC' => round((float)$supply + $spread, 9), 'density_reference' => 'supply_temperature',

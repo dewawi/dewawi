@@ -68,7 +68,12 @@ foreach([['temperature_spread_K' => '5', 'return_degC' => '14'], ['temperature_s
 $r = $hydraulics->design($basis(), $input(['temperature_spread_K' => '10']), 22.85);
 $check($r['status'] === 'calculated' && $r['machine']['temperature_spread_K'] === 8.0 && $r['return_degC'] === 17.0 && in_array('temperature_spread_outside_design_range', $r['hints'], true) && $r['flow_status'] === 'below' && in_array('hydraulic_adjustment_required', $r['hints'], true), 'Spread above the design range');
 $r = $hydraulics->design($basis(), $input([], '7', '5'), 22.85);
-$check($r['flow_status'] === 'below' && $r['hints'] === ['hydraulic_adjustment_required'], 'Oversized machine without bypass hint');
+// Part load: a demand flow derived at a spread inside the range is below the machine's range without an adjustment hint.
+$check($r['flow_status'] === 'part_load' && $r['hints'] === [] && $r['required']['known'] === false, 'Part load marked for hydraulic adjustment');
+$r = $hydraulics->design($basis(), $input(['temperature_spread_K' => '6'], '7', '5'), 22.85);
+$check($r['flow_status'] === 'part_load' && $r['hints'] === [], 'Part load at a stated spread marked for hydraulic adjustment');
+$r = $hydraulics->design($basis(), $input(['volume_flow_m3_h' => '0.8'], '7', '5'), 22.85);
+$check($r['flow_status'] === 'below' && $r['hints'] === ['hydraulic_adjustment_required'] && $r['required']['known'] === true, 'Stated flow below the range without hint');
 $r = $hydraulics->design($basis(), $input(['volume_flow_m3_h' => '9']), 22.85);
 $check($r['flow_status'] === 'above' && in_array('hydraulic_adjustment_required', $r['hints'], true), 'Flow above the design range');
 $r = $hydraulics->design($basis(), $input(['temperature_spread_K' => '3'], '7', '22.85'), 22.85);

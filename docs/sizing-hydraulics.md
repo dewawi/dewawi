@@ -11,7 +11,7 @@ Optional enthält das Profil Pumpendruckstufen als Auslegungsziele (siehe [Pumpe
 
 ## Rechenweg
 
-`Items_Service_FluidHydraulics::design()` (Methode `hydraulic_design_targets_v1`), aufgerufen in `Items_Service_BergcoldSelection::describe()` für interne und öffentliche Auslegung:
+`Items_Service_FluidHydraulics::design()` (Methode `hydraulic_design_targets_v2`), aufgerufen in `Items_Service_BergcoldSelection::describe()` für interne und öffentliche Auslegung:
 
 1. Vorlauf `T_VL` = Austrittstemperatur des Kaltwassers aus dem Formular.
 2. Spreizung des Kunden: ausdrücklich angegebene Spreizung, `T_RL − T_VL` aus einer Rücklauftemperatur oder aus einem bekannten Volumenstrom zurückgerechnet. Mehrere Angaben müssen auf 0,1 K übereinstimmen, sonst Hinweis „widersprüchlich“. Ohne Angabe gilt die Standardspreizung des Profils.
@@ -20,7 +20,7 @@ Optional enthält das Profil Pumpendruckstufen als Auslegungsziele (siehe [Pumpe
 5. Zwei Volumenströme:
    - **Bedarf:** geforderte Kälteleistung bei Kundenspreizung (oder bekannter Volumenstrom).
    - **Maschine (Auslegungswert):** berechnete, bei Glykol bereits korrigierte Kälteleistung der Maschine bei der Kundenspreizung, begrenzt auf den Bereich des Profils (z. B. 2 K → 3 K).
-6. Auslegungsbereich der Maschine: Volumenstrom bei Höchst- bis Mindestspreizung. Liegt der Bedarf außerhalb, bleibt das Modell anfragbar, mit dem Hinweis, dass eine hydraulische Anpassung (z. B. Bypass oder hydraulische Entkopplung) nötig sein kann. Ein Bypass wird nicht als Lösung unterstellt.
+6. Auslegungsbereich der Maschine: Volumenstrom bei Höchst- bis Mindestspreizung. Liegt der Bedarf außerhalb, bleibt das Modell anfragbar, mit dem Hinweis, dass eine hydraulische Anpassung (z. B. Bypass oder hydraulische Entkopplung) nötig sein kann. Ein Bypass wird nicht als Lösung unterstellt. Ausnahme Teillast: Ist der Volumenstrom nur aus einem kleineren Leistungsbedarf bei einer Spreizung innerhalb des Auslegungsbereichs abgeleitet (kein bekannter Volumenstrom), lautet der Status `part_load` ohne Anpassungshinweis. Ein angegebener Volumenstrom außerhalb des Bereichs und eine Spreizung außerhalb des Bereichs behalten den Hinweis (`below`/`above`).
 
 Vereinfacht gilt `V = 3600 · Q / (ρ · cp · ΔT)`. Mit ρ = 999 kg/m³ und cp = 4,18 kJ/(kg·K) ergeben 20 kW bei 3/5/8 K etwa 5,75/3,45/2,16 m³/h; mit den CoolProp-Stoffwerten bei 7 °C sind es 5,718/3,432/2,146 m³/h. ARION 2400 (22,85 kW, 5 K, 7 °C): 3,921 m³/h, Auslegungsbereich 2,452–6,533 m³/h.
 

@@ -280,6 +280,7 @@
 	'CONTACT_BERGCOLD_FLOW_INSIDE' => 'within the design range',
 	'CONTACT_BERGCOLD_FLOW_BELOW' => 'below – check hydraulic adjustment',
 	'CONTACT_BERGCOLD_FLOW_ABOVE' => 'above – check hydraulic adjustment',
+	'CONTACT_BERGCOLD_FLOW_PART_LOAD' => 'part load – demand below the design range, no adjustment required',
 	'CONTACT_BERGCOLD_HYDRAULIC_PROFILE' => 'Hydraulic design profile',
 	'CONTACT_BERGCOLD_FLUID_DATA' => 'Fluid data',
 	'CONTACT_BERGCOLD_DENSITY_REFERENCE' => 'density at supply temperature',

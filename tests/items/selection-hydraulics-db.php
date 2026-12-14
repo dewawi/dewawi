@@ -64,8 +64,8 @@
 		$check($h['status'] === 'calculated' && $h['temperature_spread_K'] === ['value' => 5.0,'source' => 'profile_default','min' => 3.0,'max' => 8.0] && $h['supply_degC'] === 7.0 && $h['return_degC'] === 12.0,'Default spread not applied for '.$candidate['machine']['sku']);
 		$check(abs($h['machine']['volume_flow_m3_h'] - $flow($waterData,$candidate['cooling_capacity_kW'],5)) < 1e-9 && abs($h['required']['volume_flow_m3_h'] - $flow($waterData,0.1,5)) < 1e-12 && $h['required']['known'] === false,'Public flows differ from the fluid properties for '.$candidate['machine']['sku']);
 		$check(abs($h['machine_range']['volume_flow_min_m3_h'] - $flow($waterData,$candidate['cooling_capacity_kW'],8)) < 1e-9 && abs($h['machine_range']['volume_flow_max_m3_h'] - $flow($waterData,$candidate['cooling_capacity_kW'],3)) < 1e-9,'Machine flow range');
-		// A tiny demand needs far less flow than the machine's minimum: requestable, with the adjustment hint.
-		$check($h['flow_status'] === 'below' && $h['hints'] === ['hydraulic_adjustment_required'],'Low demand flow not marked');
+		// A tiny demand at the default spread is ordinary part load: requestable, without an adjustment hint.
+		$check($h['flow_status'] === 'part_load' && $h['hints'] === [],'Part load marked for hydraulic adjustment');
 		$check(array_keys($h) === ['status','supply_degC','return_degC','machine_range','flow_status','hints','temperature_spread_K','required','machine'] && !str_contains(json_encode($candidate),'fixture:hydraulic') && !str_contains(json_encode($candidate),'mass_flow'),'Public hydraulic values expose internal evidence');
 	}
 	// The internal comparison of the same owner gives the same flows.

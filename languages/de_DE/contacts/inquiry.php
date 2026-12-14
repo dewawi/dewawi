@@ -280,6 +280,7 @@
 	'CONTACT_BERGCOLD_FLOW_INSIDE' => 'im Auslegungsbereich',
 	'CONTACT_BERGCOLD_FLOW_BELOW' => 'unterhalb – hydraulische Anpassung prüfen',
 	'CONTACT_BERGCOLD_FLOW_ABOVE' => 'oberhalb – hydraulische Anpassung prüfen',
+	'CONTACT_BERGCOLD_FLOW_PART_LOAD' => 'Teillast – Bedarf unter dem Auslegungsbereich, keine Anpassung erforderlich',
 	'CONTACT_BERGCOLD_HYDRAULIC_PROFILE' => 'Hydraulisches Auslegungsprofil',
 	'CONTACT_BERGCOLD_FLUID_DATA' => 'Stoffdaten',
 	'CONTACT_BERGCOLD_DENSITY_REFERENCE' => 'Dichte bei Vorlauftemperatur',
