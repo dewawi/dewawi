@@ -109,16 +109,19 @@ Pfeile zeigen vorher → nachher, DE:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 320/390 | 156 → **105** | 298 → **228** | 8 → **5** | 169 → **156** | 4462 → **3794** | 4/5 → 4/5 | 191 → 204 | ja → ja |
 | 768 | 156 → **105** | 298 → **228** | 8 → **5** | 169 → **156** | 4462 → **3794** | 6 → **7** | 191 → 204 | ja → ja |
-| 1280 | 156 → **130** | 298 → 298 | 8 → **7** | 239 → 239 | 5663 → **5511** | 4 → 4 | 191 → 156 | **ja → nein** |
-| 1440 | 156 → **105** | 298 → **228** | 8 → **5** | 193 → **164** | 5002 → **4555** | 5 → 5 | 208 → 211 | nein → nein |
+| 1280 | 156 → **126** | 298 → 298 | 8 → **6** | 239 → 239 | 5663 → **5501** | 4 → 4 | 191 → 160 | **ja → nein** |
+| 1440 | 156 → **120** | 298 → **246** | 8 → **6** | 193 → **174** | 5002 → **4495** | 5 → 5 | 208 → 187 | nein → nein |
 
-Bei EN sinkt der Median der Zellhöhe bei allen Breiten von 142–161 auf 104–120 px.
-Für 25 Angebote braucht die Tabelle 4602 → 3788 px (mobil) und 5476 → 4914 px (1280).
+Bei EN sinkt der Median der Zellhöhe bei allen Breiten von 142–161 auf 105–122 px.
+Die Zeilenhöhe sinkt von 169–220 auf 145–183 px.
+Für 25 Angebote braucht die Tabelle 4602 → 3788 px (mobil), 5476 → 4862 px (1280) und 4404 → 3990 px (1440).
+Sichtbar sind 5 statt 4 Angebote bei 1280 px und 6 statt 5 bei 1440 px.
 Die Zahl der Badges sinkt in beiden Sprachen von 33 auf 25, also auf eins je Zeile.
 
-Bei 1280 px bestimmen die schmalen Titel- und Kundenspalten die Zeilenhöhe; das ist das UI5-Layout.
-Die Überwachungsspalte gibt dort Breite ab, damit die Tabelle ohne horizontales Scrollen passt.
-Sie ist deshalb nur noch in 10 von 25 Zeilen die höchste Zelle.
+Bei 1280 px (DE) bestimmen die schmalen Titel- und Kundenspalten die Zeilenhöhe; das ist das UI5-Layout.
+Ab 1024 px bekommt die Überwachungsspalte 14 % der Breite, aber nur aus Platz, den die anderen Spalten frei lassen.
+Eine Mindestbreite gibt es dort nicht. So passt die Tabelle weiter in die Karte, auch mit den langen Belegnummern
+der UI5-Daten. Eine feste Mindestbreite von 9 rem ließ diese Liste bei 1280 px horizontal scrollen (1213 > 1173 px).
 Unter 1024 px scrollt die Tabelle ohnehin. Dort hat die Spalte 12 rem Mindestbreite;
 die Tabelle wird dadurch 16 px breiter, die Zellen aber ein Drittel niedriger.
 
@@ -136,7 +139,7 @@ Screenshots liegen in `/home/ai-dev/dewawi-ui6-screenshots/`:
     Das ist strenger als vorher.
   - Neu ist die Darstellungsmatrix: 19 Fälle mit genau einem Status-Badge und dessen Farbe.
     Sie prüft auch, dass Handlungen nicht wiederholt werden, dass alle Links erhalten bleiben und Texte maskiert sind.
-- `python3 -B tests/ui/quote-monitoring.py [--baseline before/ui6-summary.json]` prüft im Browser:
+- `python3 -B tests/ui/quote-monitoring.py [--baseline before/ui6-summary.json]` prüft im Browser (1712 Prüfungen):
   - Status und Links aller 25 Szenarien in DE/EN bei 5 Breiten;
   - keine Seitenüberläufe, keine unerreichbaren Aktionen;
   - Tastaturreihenfolge und sichtbaren Fokus der Überwachungslinks;
