@@ -113,6 +113,55 @@ foreach (['no_new_messages' => 0, 'one_new_message' => 1, 'ten_new_messages' => 
 	$results['large_20000'][$name] = $median($runs);
 }
 
+// The same 20,000 messages as a personal mailbox: regular starts compare the read state with the server. Without the read
+// state synchronization (earlier versions) the section measures the same starts for comparison.
+$flagSync = class_exists('Mail_Service_Sync') && defined('Mail_Service_Sync::FLAG_LIMIT');
+$db->insert('user', ['id' => 90, 'name' => 'Perf owner', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$db->update('mailbox', ['type' => 'personal', 'owneruserid' => 90], ['id = ?' => $large]);
+// The stored mailbox password is bound to the owner as well, as when a personal mailbox is set up.
+$row = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$large]);
+$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row, 'imap', Mail_Service_Account::own($row))], ['id = ?' => $large]);
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $large, 'userid' => 90, 'created' => gmdate('Y-m-d H:i:s')]);
+$repeat = static function (?callable $before = null) use ($worker, $due, $large, $median): array {
+	$runs = [];
+	for ($i = 0; $i < 3; $i++) {
+		if ($before) $before($i);
+		$due([$large]);
+		$runs[] = $worker();
+	}
+	return $median($runs) + ['adopted' => array_sum(array_map(static fn($run) => array_sum(array_column($run['mailboxes'], 'adopted')), $runs))];
+};
+$results['personal_20000']['no_changes'] = $repeat();
+if (!$results['personal_20000']['no_changes']['imap_commands']) throw new RuntimeException('Personal mailbox was not retrieved');
+$results['personal_20000']['changed_elsewhere_100'] = $repeat(static fn($i) => imapControl(['op' => 'flag', 'mailbox' => 'large', 'uids' => range(1 + $i * 100, 100 + $i * 100), 'set' => true]));
+imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => ['condstore' => true]]);
+$due([$large]);
+$worker();
+$results['personal_20000']['no_changes_condstore'] = $repeat();
+imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => []]);
+if ($flagSync) {
+	// Mark all as read in the web request, then the worker writes the changes in bounded runs.
+	mailActor(90, 1);
+	$before = $questions();
+	$begin = microtime(true);
+	$marked = (new Mail_Model_Inbox($db))->markAll($large, Mail_Model_Inbox::filter([]), new DateTimeZone('Europe/Berlin'));
+	$request = ['messages' => $marked, 'seconds' => round(microtime(true) - $begin, 3), 'db_queries' => $questions() - $before - 1];
+	$total = ['starts' => 0, 'seconds' => 0.0, 'written' => 0, 'store_commands' => 0, 'max_rss_kb' => 0];
+	do {
+		$due([$large]);
+		$run = $worker();
+		$total['starts']++;
+		$total['seconds'] += $run['seconds'];
+		$total['written'] += array_sum(array_column($run['mailboxes'], 'written'));
+		$total['store_commands'] += count(preg_grep('/^UID STORE /', array_column(imapControl(['op' => 'state', 'brief' => true])['log'], 'command')));
+		$total['max_rss_kb'] = max($total['max_rss_kb'], $run['rss_kb']);
+		$open = (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessageuser WHERE serverstate = 'pending' AND userid = 90");
+	} while ($open && $total['starts'] < 20);
+	$total['seconds'] = round($total['seconds'], 1);
+	$results['personal_20000']['mark_all_read'] = ['request' => $request, 'worker' => $total];
+	$results['personal_20000']['no_changes_after_mark_all'] = $repeat();
+}
+
 // Fairness: a second large mailbox starts its initial import while ten regular mailboxes wait for one new message each.
 imapControl(['op' => 'generate', 'mailbox' => 'bulk', 'count' => 20000, 'prefix' => 'Bulk']);
 $bulk = $create('bulk');

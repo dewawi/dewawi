@@ -567,7 +567,7 @@ Der Metadatensatz muss zusätzlich das betriebliche Wartungsfenster, Sicherungsz
 
 #### Isolierte Wiederherstellungsprobe
 
-Eine Wiederherstellung erfolgt zunächst ausschließlich auf einem getrennten Host oder in einem abgeschotteten Testnetz mit leerer MariaDB-Instanz und leerem Restore-Verzeichnis. Ausgehende E-Mails, Tracking, Webhooks, Cronjobs (einschließlich des E-Mail-Abrufs `application/cli/mail-sync.php`), Queues und externe Integrationen bleiben deaktiviert. Das ursprüngliche `database.ini` wird nur als verschlüsseltes Sicherungsobjekt behandelt; vor dem ersten Anwendungsstart muss eine Testkonfiguration auf die isolierte Datenbank und kontrollierte Testdienste zeigen. Niemals mit den wiederhergestellten Produktionszugängen eine Testanwendung starten.
+Eine Wiederherstellung erfolgt zunächst ausschließlich auf einem getrennten Host oder in einem abgeschotteten Testnetz mit leerer MariaDB-Instanz und leerem Restore-Verzeichnis. Ausgehende E-Mails, Tracking, Webhooks, Cronjobs (einschließlich des E-Mail-Abrufs `application/cli/mail-sync.php`, der sonst u. a. noch ausstehende Lesestatusänderungen persönlicher Postfächer auf den Mailserver schriebe), Queues und externe Integrationen bleiben deaktiviert. Das ursprüngliche `database.ini` wird nur als verschlüsseltes Sicherungsobjekt behandelt; vor dem ersten Anwendungsstart muss eine Testkonfiguration auf die isolierte Datenbank und kontrollierte Testdienste zeigen. Niemals mit den wiederhergestellten Produktionszugängen eine Testanwendung starten.
 
 Beispiel für die vorbereitenden Schritte; `RESTORE_CNF` darf ausschließlich die leere isolierte MariaDB erreichen:
 

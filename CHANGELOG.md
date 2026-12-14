@@ -9,14 +9,26 @@ Entwicklungsstand.
 ### Neue Funktionen
 
 - E-Mail-Posteingang mit IMAP (E1B): persönliche und gemeinsame Postfächer werden
-  automatisch und ausschließlich lesend aus dem Posteingang (INBOX) des Mailservers
-  abgerufen; Thunderbird und andere Programme behalten ihren Stand. Einrichtung mit
+  automatisch aus dem Posteingang (INBOX) des Mailservers abgerufen; Nachrichten werden
+  dabei nur gelesen, Thunderbird und andere Programme behalten ihren Stand. Einrichtung mit
   Servervorschlag aus vorhandenen SMTP-Daten und DNS, Verbindungstest, Statusanzeige,
   „Jetzt abrufen“, Pausieren und „Erneut versuchen“. Siehe
   [E-Mail-Posteingang](docs/mail-inbox.md#imap-mailboxes-e1b).
 - Persönlicher Lesestatus je Benutzer, Ungelesen-Zähler, Suche über Betreff, Absender,
   Empfänger, CC und Text sowie Filter (Postfach, ungelesen, Anhänge, Zeitraum, auf dem
   Server gelöschte Nachrichten).
+- Lesestatus persönlicher Postfächer mit dem Mailserver abgeglichen (E1C.1): Öffnen,
+  „Als gelesen/ungelesen markieren“ und „Alle als gelesen markieren“ (nur für die
+  angezeigte Liste) wirken sofort in DEWAWI und werden beim nächsten Abruf, in der Regel
+  innerhalb einer Minute, auf dem Mailserver übernommen; in Thunderbird, Webmail oder am
+  Telefon gelesene oder als ungelesen markierte Nachrichten erscheinen ebenso in DEWAWI,
+  auch ohne neue Nachrichten und für ältere Nachrichten. Geschrieben wird nur das
+  Gelesen-Kennzeichen (`\Seen`) der betroffenen Nachrichten und erst nach Bestätigung durch
+  den Server als übernommen gezählt; Webanfragen verbinden sich nie mit dem Mailserver.
+  Gemeinsame Postfächer behalten den individuellen Lesestatus je Mitglied und verändern
+  den Server nie. Lehnt ein Server die Änderung ab, gilt sie nur in DEWAWI; Posteingang,
+  Nachricht und Postfachdetails zeigen das. Regeln und Grenzen:
+  [Lesestatus-Abgleich](docs/mail-inbox.md#read-state-synchronization-e1c1).
 - Rechte und Protokoll: neue Berechtigung *E-Mail → Postfächer* (standardmäßig nicht
   vergeben) für persönliche Postfächer; gemeinsame Postfächer verwalten Administratoren
   im eigenen Mandanten. Administratorrechte allein erlauben weiterhin kein Lesen.
@@ -319,6 +331,11 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/005-mail-sync-state.sql`: Spalten `mailfolder.uidnext` und
   `mailfolder.fullsync` (Abrufstand für den inkrementellen Abruf). Keine Datenänderung; der
   erste Lauf nach dem Update gleicht vollständig ab.
+- Migration `1.1.9-1.2.0/006-mail-read-state.sql`: Spalten `mailmessageuser.serverstate`,
+  `serverrevision`, `serverattempts` (noch zu übertragende bzw. abgelehnte
+  Lesestatusänderungen persönlicher Postfächer) und `mailfolder.flagmodseq`, `flagsync`
+  (letzter Abgleich der Gelesen-Kennzeichen). Keine Datenänderung; vorhandene Lesestatus
+  erhalten keine ausstehende Änderung.
 
 ### Upgrade-Hinweise
 
@@ -332,6 +349,15 @@ Entwicklungsstand.
   `configs/` behalten. Optional `configs/mail.ini` nach `configs/mail.sample.ini` anlegen.
 - Benutzern, die persönliche Postfächer einrichten sollen, die Berechtigung
   *E-Mail → Postfächer* geben.
+- Lesestatus persönlicher Postfächer: Vor dem Update in DEWAWI gesetzte Markierungen werden
+  nie auf den Mailserver geschrieben. Beim ersten Abruf nach dem Update übernimmt jedes
+  persönliche Postfach den Lesestatus des Servers; nur in DEWAWI als gelesen markierte, auf
+  dem Server ungelesene Nachrichten erscheinen danach wieder ungelesen. Aktionen nach dem
+  Update werden übertragen, auch vor diesem ersten Abruf. Gemeinsame Postfächer, lokal
+  importierte und auf dem Server gelöschte Nachrichten bleiben unverändert; keine
+  Neueinrichtung nötig. Nach dem Zurückspielen einer älteren Sicherung schreibt der Abruf
+  darin noch ausstehende Änderungen; siehe
+  [Sicherung](docs/mail-inbox.md#backup-restore-and-upgrade).
 - Gespeicherte SMTP-Passwörter werden vom neuen Code nicht mehr im Klartext verwendet,
   auch nicht vor Migration 004: Zwischen Code-Update und Migrationen senden betroffene
   Konten nicht mit Anmeldung, neue SMTP-Passwörter lassen sich erst danach speichern.
@@ -389,6 +415,13 @@ Entwicklungsstand.
   ist als spätere Optimierung dokumentiert, aber nicht umgesetzt.
 - Treffen in einer Minute mehr als 200 Nachrichten in einem Postfach ein, zeigt es bis
   zum Abschluss „Erstabruf läuft“ und gleicht danach vollständig ab.
+- Lesestatus-Abgleich nur für persönliche Postfächer, nur im Posteingang und nur für
+  „gelesen“; andere Kennzeichen (beantwortet, markiert) werden nicht abgeglichen. Eine
+  Änderung, die in einem anderen Programm kurz vor der Übertragung einer DEWAWI-Aktion
+  erfolgt, wird von dieser überschrieben. Server ohne CONDSTORE werden bei jedem Abruf
+  verglichen. Das Öffnen zum Schreiben kann bei anderen Programmen die Kennzeichnung
+  „neu“ (`\Recent`) entfernen. Abgelehnte Änderungen werden erst nach erneutem Markieren
+  wieder versucht; bei geänderter UIDVALIDITY verfällt eine noch ausstehende Änderung.
 - Die ungenutzte Spalte `portal.smtppass` wird von der Umstellung nur gemeldet, nicht
   verändert; die Freigabe verlangt dafür eine Bestätigung. Leeren nur als gesonderter,
   ausdrücklich freigegebener Schritt nach einer Sicherung mit

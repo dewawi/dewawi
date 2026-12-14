@@ -1,4 +1,4 @@
-# Inbound email (E1A, E1B, E1B.4) and stored SMTP passwords (E1B.2, E1B.3)
+# Inbound email (E1A, E1B, E1B.4, E1C.1) and stored SMTP passwords (E1B.2, E1B.3)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
@@ -7,9 +7,12 @@ search and filters (see [IMAP mailboxes](#imap-mailboxes-e1b)). E1B.2 encrypts t
 stored SMTP passwords and checks every authenticated send (see
 [SMTP passwords](#smtp-passwords-e1b2)). E1B.4 retrieves every minute and fetches
 only new server copies between complete comparisons (see [Worker](#worker) and
-[Architecture decisions](#architecture-decisions-e1b4)). Sending from the inbox,
+[Architecture decisions](#architecture-decisions-e1b4)). E1C.1 keeps the read state of
+personal mailboxes in step with the mail server in both directions (see
+[Read state synchronization](#read-state-synchronization-e1c1)). Sending from the inbox,
 contact/process assignment, threads and AI features are separate later blocks.
-Thunderbird and the existing IMAP/SMTP servers stay unchanged.
+Messages, folders and all other flags on the existing IMAP servers stay unchanged;
+the only server change is the read flag of personal mailboxes.
 
 ## Components
 
@@ -22,7 +25,7 @@ Thunderbird and the existing IMAP/SMTP servers stay unchanged.
 | `application/modules/mail/models/Inbox.php` | All reads; enforces tenant and mailbox membership. |
 | `application/modules/mail/controllers/IndexController.php` | `index` (list, search, filters), `message` (detail), `attachment` (download), POST `read`/`unread`/`readall`. |
 | `tools/mail-import.php` | Local operator CLI: `mailbox-add`, `grant`, `revoke`, `list`, `import`. |
-| `library/DEEC/Mail/Imap.php` | Minimal read-only IMAP client (E1B): TLS/STARTTLS, `LOGIN`/`AUTHENTICATE PLAIN`, `EXAMINE`, `UID SEARCH`, `UID FETCH … BODY.PEEK[]`; every command passes an allowlist. |
+| `library/DEEC/Mail/Imap.php` | Minimal IMAP client (E1B, E1C.1): TLS/STARTTLS, `LOGIN`/`AUTHENTICATE PLAIN`, `EXAMINE` (`SELECT` only to write read flags), `UID SEARCH`, `UID FETCH … BODY.PEEK[]`, `UID STORE <uids> ±FLAGS.SILENT (\Seen)`; every command passes an allowlist. |
 | `library/DEEC/Mail/NetworkPolicy.php` | Which servers may be contacted and which may receive a stored sending password (`configs/mail.ini`). |
 | `library/DEEC/Mail/Credentials.php` | Encrypts stored IMAP passwords (format v1) and other secrets such as SMTP passwords (format v2) with the installation key `configs/mail-credentials.key`. |
 | `library/DEEC/Mail/Smtp.php` | Stored SMTP passwords of users, tenants and shops: encryption bound to the sending endpoint, form state, sending settings. |
@@ -495,9 +498,11 @@ search text of messages stored before E1B.
 
 ### Synchronization rules
 
-- Read-only: the mailbox is opened with `EXAMINE`, messages are fetched with
-  `BODY.PEEK[]`; no flag, folder or message is ever changed on the server, so
-  Thunderbird and other clients keep their state.
+- Messages are only read: the mailbox is opened with `EXAMINE`, messages are
+  fetched with `BODY.PEEK[]`; no folder, message or other flag is ever changed on
+  the server, so Thunderbird and other clients keep their state. The only write is
+  the read flag (`\Seen`) of personal mailboxes (see
+  [Read state synchronization](#read-state-synchronization-e1c1)).
 - Identity: `sha256("imap\0" + folder + "\0" + UIDVALIDITY + "\0" + UID)` per
   mailbox (`mailmessagesource` holds additional identities of one message).
   Message-ID and content hash are never used to merge messages.
@@ -532,13 +537,92 @@ search text of messages stored before E1B.
   selected. Messages over 20 MiB or unreadable are skipped and counted.
 - The initial read state is the server's `\Seen` flag at import.
 
+### Read state synchronization (E1C.1)
+
+| | Personal mailbox (`type = personal`) | Shared mailbox |
+| --- | --- | --- |
+| Read state | The owner's, kept in step with the mail server | One per member, as before |
+| DEWAWI → server | Explicit actions of the owner: opening an unread message (background read), „Als gelesen markieren“, „Als ungelesen markieren“, „Alle als gelesen markieren“ for the current list | Never; the server is opened read-only (`EXAMINE`) |
+| Server → DEWAWI | Read and unread made in Thunderbird, webmail or on the phone, also for older messages | Never; a member's read state changes only by that member |
+
+Only messages with a current server location (folder INBOX, UIDVALIDITY, UID, not
+removed on the server) of the owner's own IMAP mailbox take part. Local imports and
+messages removed on the server keep their local read state. Retrieval itself,
+filters, counters or other users never change a read state on the server.
+
+**Flow.** A request never connects to the mail server. Marking stores the new read
+state and, in the same statement, a pending server change in the same row
+(`mailmessageuser.serverstate = 'pending'`; each action increases
+`serverrevision`, repeated actions on one message are one row). The list shows the
+new state at once. The next worker run of the mailbox (normally within a minute):
+
+1. Opens the INBOX with `SELECT` only if the owner has pending changes, otherwise
+   with `EXAMINE` as before; a server that answers `[READ-ONLY]` refuses them.
+2. Writes them oldest first, at most 5,000 per run, in batches of 500:
+   `UID STORE <uids> +FLAGS.SILENT (\Seen)` or `-FLAGS.SILENT (\Seen)`, exactly the
+   listed UIDs and only `\Seen`; `\Answered`, `\Flagged`, `\Draft`, `\Deleted` and
+   all other flags stay. It then reads `UID FETCH <uids> (UID FLAGS)` and completes
+   a change only if the server reports the intended flag, and only the revision that
+   was written: a newer action on the same message stays pending.
+3. Retrieves new messages as before (incremental or complete comparison).
+4. Compares the read state: `UID SEARCH UNSEEN` against the owner's unread messages
+   of the current UIDVALIDITY and adopts every difference without a pending or
+   refused change. No contents are downloaded. This also detects changes when no
+   message arrived and UIDNEXT and the count are unchanged. With CONDSTORE an
+   unchanged `HIGHESTMODSEQ` (`mailfolder.flagmodseq`) skips the comparison; at
+   least once per hour (`flagsync`) it runs anyway.
+
+**Failures.** Only a reported flag counts as written. A tagged `NO`/`BAD`, a lost
+connection before or after `UID STORE`, a missing or contradictory `FLAGS` answer
+leave the change pending; connection problems back off as before. After three
+runs that wrote but could not confirm (`serverattempts`) the change counts as
+refused (`serverstate = 'rejected'`), as at once on a read-only server: the read
+state then applies in DEWAWI only, is never retried automatically, and is named in
+the inbox banner of the mailbox, on the message and in the mailbox details. Marking
+the message again tries once more. Reading is never affected: a server that
+refuses writes keeps being retrieved.
+
+**Conflicts.** A pending change is never replaced by the server state; once it is
+confirmed, the server state applies again. The newest action in DEWAWI wins; no
+order is derived from IMAP timestamps. A change made in another client between the
+action in DEWAWI and its write (normally under a minute) is overwritten by it.
+
+**Identity.** A change is written only to the server location it was made for:
+same tenant (each run serves one tenant and mailbox), the owner as member, the
+mailbox account (credentials are bound to server and account; changing the account
+of a mailbox with retrieved messages is refused), INBOX, the same UIDVALIDITY and
+UID, still on the server. Otherwise it is cancelled and nothing is written: the
+message was removed or moved on the server, it was linked to a new location
+(UIDVALIDITY change, moved back), the owner is no longer a member, or the change
+belongs to another user. The local state stays until the next comparison applies
+the server's. While the mailbox is paused, needs action, its owner is inactive,
+another run holds its lock or update maintenance blocks the worker, changes stay
+pending and nothing is written.
+
+**Transition.** Migration `1.1.9-1.2.0/006-mail-read-state.sql` gives existing read
+states no pending change: nothing stored before the update is ever written to a
+server. At their first run after the update, personal mailboxes adopt the server's
+read state for every stored message (for example, messages marked read in DEWAWI
+only, but unread on the server, appear unread again). Actions after the update are
+written, also when they happen before that first run. Shared mailboxes, local
+imports and messages removed on the server keep their read states. No mailbox has
+to be set up again.
+
+**Limits.** Only the INBOX and only `\Seen`. `SELECT` (only with own changes) may
+clear the `\Recent` flag other clients see. Servers without CONDSTORE are compared
+at every run (one `UID SEARCH UNSEEN`). A change refused three times or by a
+read-only server is not retried until the owner marks the message again (for a
+read message: unread, then read).
+
 ### Read state, search and filters
 
 - Read state is per user (`mailmessageuser`), falling back to the flag at import.
   Opening a message changes nothing; the page marks it read through a background
   POST, without JavaScript through a button. Users can mark messages unread and
   mark all messages of the current list (mailbox, search and filters) read.
-  Mailbox buttons show unread counts (server-removed messages excluded).
+  Mailbox buttons show unread counts (server-removed messages excluded). In
+  personal IMAP mailboxes the owner's changes also reach the mail server (see
+  [Read state synchronization](#read-state-synchronization-e1c1)).
 - Search covers subject, sender, recipients, CC and text (InnoDB full-text index
   `message_search` over subject, sender and `searchtext`, which holds recipient
   and CC names/addresses and up to 64 KiB of plain text). All words of at least
@@ -559,7 +643,9 @@ waiting, paused, temporary problem with automatic retry, or a problem that needs
 action), the last successful retrieval, technical details (server, security,
 counts, last attempt) folded away, and the actions allowed for the user. The
 inbox shows a banner per member mailbox that needs action and while the initial
-retrieval runs.
+retrieval runs, and per personal mailbox whose server refused read state changes.
+A message shows when its read state is still to be written or was refused; the
+mailbox details name the read state rule and the open changes.
 
 ### Backup, restore and upgrade
 
@@ -570,6 +656,12 @@ retrieval runs.
   section 5.20). A database restored without its matching key behaves like a lost
   key (see [Passwords](#passwords)). Keep the mail worker disabled in isolated
   restore tests, so a restored copy never contacts real mail servers.
+- Read state changes still pending at backup time are part of the database: after
+  restoring an older backup into operation, the worker writes them at its next run
+  (only `\Seen` of the owners' messages, only at the recorded server locations).
+  If that is not wanted, clear them before the worker runs again:
+  `UPDATE mailmessageuser SET serverstate = NULL, serverattempts = 0 WHERE serverstate = 'pending'`;
+  the next comparison then applies the server state.
 - The key also decrypts the SMTP passwords. Backups made before the conversion
   (and database dumps of 1.1.9 or older) contain SMTP passwords in plaintext;
   protect and keep them as before and delete them only according to your
@@ -595,7 +687,7 @@ with old passwords stops and new SMTP passwords cannot be saved: carry out steps
    sessions may still hold SMTP passwords until step 6); verify that the backup can
    be restored.
 3. **Update the code** (all files of the release).
-4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`004` on the update
+4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`006` on the update
    page (*Updates vorbereiten*, then the approval in the browser); neither step
    pauses the installation.
 5. **Run the migrations** with the shown terminal command (003 and 004 need the
@@ -650,6 +742,18 @@ tenant); the old messages stay in the existing mailbox.
   search/filters/read state with 20,000 messages, HTTP/CSRF/IDOR negatives,
   German/English views and responsive layout. `DEWAWI_MAIL_SCREENSHOTS=/dir`
   exports screenshots.
+  `tests/mail/flags.php` covers the read state synchronization: transition
+  (historical marks never written, a new action before the first comparison),
+  read/unread in both directions with a second client, changes without new
+  messages, CONDSTORE and a server changing flags silently, rapid opposite actions,
+  an older confirmation, mark all with search across personal and shared mailboxes,
+  shared mailboxes with two members, local and removed messages, lost connections
+  before and after `UID STORE`, refused, ignored and unconfirmed writes, read-only
+  servers, UIDVALIDITY and account changes, inactive owner, pause, revoked
+  membership, changes of other users, tenants, locks, update maintenance, 1,200
+  messages in bounded batches, other flags unchanged and the command allowlist;
+  `tests/mail/inbox_flow.py` adds the HTTP, IDOR, CSRF and browser checks of the
+  pending and refused notes (DE/EN, 1280/390 px).
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),
@@ -708,6 +812,33 @@ start) and the second wave was stored in the same start, while the import
 progressed by 11,800 messages instead of 200. Delay until a new message is
 stored: at most about one minute plus one slice of another mailbox (before: up to
 5 minutes plus the run).
+
+### Read state measurements (E1C.1)
+
+`tests/mail/run.py --performance` before (HEAD `21ac6034`, without read state
+synchronization, with the same test fixture) and after E1C.1, same conditions as
+above; median of three real worker starts.
+
+Shared mailboxes and all retrieval scenarios above are unchanged: identical
+database statements, IMAP commands and bytes (for example 20,000 messages, nothing
+new: 17 statements, 6 commands, 483 bytes), initial import (2 starts) and fairness.
+
+The 20,000 messages as a personal mailbox (worst case: almost all unread):
+
+| Regular start | DB statements | IMAP commands | IMAP bytes from server | Peak memory | Time |
+| --- | --- | --- | --- | --- | --- |
+| Nothing changed, no CONDSTORE | 18 → 22 | 6 → 7 | 483 → 109,612 | 34 → 39 MB | 0.04 → 0.07 s |
+| 100 messages read in another client | 18 → 24 | 6 → 7 | 483 → 108,920 | 34 → 39 MB | 0.04 → 0.08 s |
+| Nothing changed, with CONDSTORE | 18 → 20 | 6 → 6 | 503 → 535 | 34 MB | 0.05 s |
+| Nothing changed, after all were read | – → 22 | – → 7 | – → 520 | 35 MB | 0.07 s |
+
+The additional bytes are the `UID SEARCH UNSEEN` answer, which lists the unread
+messages; it shrinks with the number of unread messages and is skipped while
+CONDSTORE reports no change. „Alle als gelesen markieren“ for 19,733 messages takes
+3 statements and 0.45 s in the request; the worker writes them in 4 starts of at
+most 5,000 changes (40 `UID STORE` commands of 500 UIDs, 9 s of work in total,
+at most 41 MB), so the changes reach the server within about four minutes while
+other mailboxes keep their turn.
 
 ## Architecture decisions (E1B.4)
 
