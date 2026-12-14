@@ -2,7 +2,8 @@
 
 // Encrypted SMTP passwords: purpose and key separation, owner and endpoint binding, tampering, key loss, length limits
 // and the operator conversion of plaintext passwords (inventory, approval, repetition, conflicts, lock, shop storage)
-// inside update maintenance only, old sessions, the sending readiness and the release of normal operation.
+// inside update maintenance only, old sessions, the sending readiness and the release of normal operation, the automatic
+// steps of the release, the targeted approval and removal of stored settings, large stocks and the portal cleanup.
 require __DIR__ . '/bootstrap.php';
 $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
@@ -134,6 +135,7 @@ $request->fetchOne('SELECT payload FROM ' . DEEC_UpdateDatabase::TABLE . " WHERE
 check($code === 1 && $result['error'] === 'busy' && $row('user', 21)['smtppass'] === $plain['approve'], 'Conversion waits for running requests: ' . json_encode($result));
 $request->rollBack();
 $request->closeConnection();
+$normal = $cli;
 $cli = static fn(array $arguments, string $input = '') => $cli(array_merge($arguments, ['--maintenance=' . $maintenance]), $input);
 $entry = static function (array $inventory, string $source, int $id): array {
 	foreach ($inventory['entries'] as $entry) if ($entry['source'] === $source && $entry['id'] === $id) return $entry;
@@ -244,8 +246,13 @@ check($code === 0 && $row('user', 29)['smtppass'] === null && $result['readiness
 // Release: blocked states always refuse, attention items need the acceptance of exactly this readiness.
 mailActor(1, 3, 1);
 $updates = new DewawiDatabaseUpdates($db, $work, []);
+// The release cleans old sessions itself (users stay signed in); a session it cannot clean keeps blocking.
 file_put_contents($sessions . '/sess_late', $identity('late-secret'));
-check(fails(fn() => $updates->finish()) === 'smtp_blocked' && $store->read('maintenance') !== null, 'Release refused while a session still holds a password');
+$held = fopen($sessions . '/sess_late', 'rb'); flock($held, LOCK_SH);
+check(fails(fn() => $updates->finish()) === 'smtp_blocked' && $store->read('maintenance') !== null && str_contains(file_get_contents($sessions . '/sess_late'), 'late-secret'), 'Release refused while a session still holds a password');
+flock($held, LOCK_UN); fclose($held);
+check(fails(fn() => $updates->finish()) === 'smtp_acceptance' && $store->read('maintenance') !== null, 'Release cleaned the session and still needs the acceptance');
+check(!str_contains(file_get_contents($sessions . '/sess_late'), 'late-secret') && str_contains(file_get_contents($sessions . '/sess_late'), 's:4:"name";s:7:"SMTP 20"'), 'Cleaned session keeps the sign-in');
 unlink($sessions . '/sess_late');
 $smtp = $updates->status()['smtp'];
 check($updates->status()['maintenance_id'] === $maintenance && $smtp['open'] === $smtp['attention'] && $smtp['attention'], 'Status lists the open attention items');
@@ -264,10 +271,126 @@ $db->update('user', ['smtpuser' => ''], ['id = ?' => 28]);
 check(fails(fn() => $updates->finish()) === 'smtp_acceptance', 'A new attention item needs a new acceptance');
 $db->update('user', ['smtpuser' => 'u28@mail.test'], ['id = ?' => 28]);
 check(DEEC_Mail_SmtpConversion::release(null, [], null) === null && fails(fn() => DEEC_Mail_SmtpConversion::release(['blocking' => ['conversion'], 'attention' => [], 'digest' => 'x'], [], 'x')) === 'smtp_blocked', 'Release rules');
+// --- Automatic steps of the release: plaintext without an operator decision, missing key, aborted conversion ---
+$plain32 = 'P32-' . bin2hex(random_bytes(4));
+$user(32, ['smtppass' => $plain32]);
+rename($keyFile, $keyFile . '.moved');
+check(fails(fn() => $updates->finish()) === 'smtp_blocked' && $row('user', 32)['smtppass'] === $plain32 && $store->read('maintenance') !== null, 'Without the key the plaintext stays and blocks the release');
+rename($keyFile . '.moved', $keyFile);
+$other = Zend_Db::factory('Pdo_Mysql', $db->getConfig());
+check((int)$other->fetchOne('SELECT GET_LOCK(?, 0)', [DEEC_Mail_SmtpConversion::LOCK]) === 1, 'Parallel conversion holds the lock');
+check(fails(fn() => $updates->finish()) === 'smtp_blocked' && $row('user', 32)['smtppass'] === $plain32 && $store->read('maintenance') !== null, 'An aborted conversion is never reported as done');
+$other->fetchOne('SELECT RELEASE_LOCK(?)', [DEEC_Mail_SmtpConversion::LOCK]);
+check(fails(fn() => $updates->finish()) === 'smtp_acceptance' && $row('user', 32)['smtppass'] === null && DEEC_Mail_Smtp::pending('user', $row('user', 32)) === $plain32
+	&& DEEC_Mail_Smtp::state('user', $row('user', 32)) === 'reauthorize', 'The release encrypts plaintext for its owner only, without a decision');
+$updates->finish($updates->status()['smtp']['digest']);
+check($store->read('maintenance') === null, 'Accepted approval item ends maintenance');
+
+// --- Targeted approval in normal operation, without the password ---
+$account = static function (string $source, int $id) use ($db): ?array {
+	foreach ((new DEEC_Mail_SmtpConversion($db))->readiness()['accounts'] as $a) if ($a['source'] === $source && $a['id'] === $id) return $a;
+	return null;
+};
+foreach ([33, 34, 35, 36] as $id) {
+	$user($id, []);
+	$db->update('user', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'user', $row('user', $id), "P$id", false)], ['id = ?' => $id]);
+}
+$a32 = $account('user', 32);
+check($a32['state'] === 'approval' && $a32['tenant'] === 3 && $a32['name'] === 'SMTP 32' && $a32['host'] === 'mail.test' && $a32['user'] === 'u32@mail.test', 'Pending account names owner, tenant, server and account');
+$groups = DEEC_Mail_SmtpConversion::groups(array_filter((new DEEC_Mail_SmtpConversion($db))->readiness()['accounts'], static fn(array $a): bool => $a['state'] === 'approval'));
+check(count($groups) === 5 && !array_filter($groups, static fn(array $g): bool => $g['count'] !== 1), 'Accounts on one server are never grouped by server alone');
+$conversion = new DEEC_Mail_SmtpConversion($db);
+$ready20 = $row('user', 20);
+$credentials = static fn() => $db->fetchPairs('SELECT id, smtpcredential FROM user WHERE id BETWEEN 32 AND 36');
+$before = $credentials();
+check(fails(fn() => $conversion->approve([])) === 'selection_invalid' && fails(fn() => $conversion->approve(array_map('strval', range(1, 1001)))) === 'selection_invalid'
+	&& fails(fn() => $conversion->approve([str_repeat('0', 32)])) === 'selection_changed', 'Empty, oversized or unknown selections are refused');
+check(fails(fn() => $conversion->approve([$account('user', 20)['fingerprint']])) === 'selection_changed', 'Ready accounts cannot be approved again');
+$other->fetchOne('SELECT GET_LOCK(?, 0)', [DEEC_Mail_SmtpConversion::LOCK]);
+check(fails(fn() => $conversion->approve([$a32['fingerprint']])) === 'busy', 'Approval waits for a parallel conversion');
+$other->fetchOne('SELECT RELEASE_LOCK(?)', [DEEC_Mail_SmtpConversion::LOCK]);
+rename($keyFile, $keyFile . '.moved');
+check(fails(fn() => $conversion->approve([$a32['fingerprint']])) === 'key_unavailable', 'Approval without the key is refused');
+rename($keyFile . '.moved', $keyFile);
+// The page showed the accounts; afterwards the server, the tenant or the password changed (parallel profile saves).
+[$a33, $a34, $a35] = [$account('user', 33), $account('user', 34), $account('user', 35)];
+$db->update('user', ['smtphost' => 'attacker.test'], ['id = ?' => 33]);
+$db->update('user', ['clientid' => 4], ['id = ?' => 34]);
+$db->update('user', DEEC_Mail_Smtp::values($db, 'user', $row('user', 35), ['smtppass' => 'P35-new']), ['id = ?' => 35]);
+foreach ([[$a33, 'endpoint'], [$a34, 'tenant'], [$a35, 'password']] as [$stale, $label])
+	check(fails(fn() => $conversion->approve([$a32['fingerprint'], $stale['fingerprint']])) === 'selection_changed', 'Approval after a changed ' . $label);
+check(array_diff_key($credentials(), [35 => 1]) === array_diff_key($before, [35 => 1]) && DEEC_Mail_Smtp::password('user', $row('user', 35)) === 'P35-new', 'Refused approvals change nothing');
+$db->update('user', ['smtphost' => 'mail.test'], ['id = ?' => 33]);
+$db->update('user', ['clientid' => 3], ['id = ?' => 34]);
+check(DEEC_Mail_Smtp::state('user', array_replace($row('user', 34), ['clientid' => 4])) === 'reauthorize', 'A credential never opens for another tenant');
+check($conversion->approve([$a32['fingerprint'], $account('user', 33)['fingerprint']]) === ['approved' => 2, 'conflict' => 0], 'Selected accounts approved');
+check(DEEC_Mail_Smtp::password('user', $row('user', 32)) === $plain32 && DEEC_Mail_Smtp::password('user', $row('user', 33)) === 'P33' && $row('user', 34)['smtpcredential'] === $before[34]
+	&& DEEC_Mail_Smtp::state('user', $row('user', 34)) === 'reauthorize', 'Approval opens exactly the selected passwords, without re-entry');
+check(fails(fn() => $conversion->approve([$a32['fingerprint']])) === 'selection_changed' && $row('user', 20) == $ready20, 'Approval is not repeated; ready accounts stay unchanged');
+
+// --- Removal of settings that are not needed: never ready accounts, never users, tenants or shops ---
+$a36 = $account('user', 36);
+check(fails(fn() => $conversion->remove([$account('user', 20)['fingerprint']])) === 'selection_changed' && $row('user', 20) == $ready20, 'Ready accounts are never removed');
+check($conversion->remove([$account('user', 34)['fingerprint'], $a36['fingerprint']]) === ['removed' => 2, 'conflict' => 0], 'Selected settings removed');
+$removed = $row('user', 36);
+check($removed && $removed['name'] === 'SMTP 36' && $removed['activated'] == 1 && $removed['smtphost'] === null && $removed['smtpuser'] === null && $removed['smtpcredential'] === null && $account('user', 36) === null,
+	'Only the SMTP settings were removed, the user stays');
+check(DEEC_Mail_Smtp::password('user', $row('user', 32)) === $plain32 && $row('user', 20) == $ready20, 'Other accounts unchanged by the removal');
+
+// --- Large stocks: 2,100 tenant settings with the same old default account, converted, shown and cleaned up ---
+$db->query("INSERT INTO client (id, company) SELECT seq, CONCAT('Bulk tenant ', seq) FROM seq_1000_to_3099");
+$db->query("INSERT INTO config (clientid, smtphost, smtpport, smtpsecure, smtpuser, smtppass) SELECT seq, 'mail.test', 587, 'tls', 'default@mail.test', 'BULK-SECRET' FROM seq_1000_to_3099");
+$started = microtime(true);
+$bulk = new DEEC_Mail_SmtpConversion($db);
+$bulk->convert($bulk->inventory()['inventory_sha256'], []);
+check((int)$db->fetchOne("SELECT COUNT(*) FROM config WHERE clientid >= 1000 AND smtppass IS NULL AND smtpcredential LIKE 'v2:%'") === 2100, 'Bulk plaintext encrypted for the owners');
+$largest = static fn() => DEEC_Mail_SmtpConversion::groups((new DEEC_Mail_SmtpConversion($db))->readiness()['accounts'])[0];
+$group = $largest();
+check($group['count'] === 2100 && $group['state'] === 'approval' && $group['source'] === 'client' && $group['user'] === 'default@mail.test', 'Identical settings form one group: ' . json_encode(array_diff_key($group, ['accounts' => 1])));
+check(microtime(true) - $started < 60, 'Large stock handled in reasonable time: ' . round(microtime(true) - $started, 1) . ' s');
+$db->update('config', ['smtpuser' => 'own@mail.test'], ['clientid = ?' => 1500]);
+check(fails(fn() => $conversion->remove([$group['key']])) === 'selection_changed' && (int)$db->fetchOne('SELECT COUNT(*) FROM config WHERE clientid >= 1000 AND smtphost IS NOT NULL') === 2100,
+	'A stale group selection changes nothing');
+$group = $largest();
+check($group['count'] === 2099 && $conversion->remove([$group['key']]) === ['removed' => 2099, 'conflict' => 0], 'Current group selection removed');
+check((int)$db->fetchOne('SELECT COUNT(*) FROM config WHERE clientid >= 1000 AND smtphost IS NOT NULL') === 1 && $db->fetchOne('SELECT smtpuser FROM config WHERE clientid = 1500') === 'own@mail.test'
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM config WHERE clientid >= 1000') === 2100 && (int)$db->fetchOne('SELECT COUNT(*) FROM client WHERE id >= 1000') === 2100
+	&& DEEC_Mail_Smtp::password('user', $row('user', 32)) === $plain32 && $row('user', 20) == $ready20, 'Only the selected settings were removed; tenants, other and ready accounts stay');
+$db->delete('config', 'clientid >= 1000');
+$db->delete('client', 'id >= 1000');
+
+// --- Separately authorized cleanup of the unused portal passwords ---
+check(in_array('portal:1', (new DEEC_Mail_SmtpConversion($db))->readiness()['attention'], true), 'Portal plaintext reported');
+[$code, $result] = $normal(['--mode=clear-portal']);
+check($code === 2 && $result['error'] === 'invalid_arguments', 'Portal cleanup needs the expected number');
+[$code, $result] = $normal(['--mode=clear-portal', '--expect=2']);
+check($code === 1 && $result['error'] === 'inventory_changed' && $db->fetchOne('SELECT smtppass FROM portal WHERE clientid = 3') === $plain['portal'], 'Portal cleanup refuses another number');
+[$code, $result, $text] = $normal(['--mode=clear-portal', '--expect=1']);
+check($code === 0 && $result['cleared'] === 1 && $clean($text) && $db->fetchOne('SELECT smtppass FROM portal WHERE clientid = 3') === null && (int)$db->fetchOne('SELECT COUNT(*) FROM portal WHERE clientid = 3') === 1,
+	'Portal plaintext emptied, the row stays');
+check(!array_filter((new DEEC_Mail_SmtpConversion($db))->readiness()['attention'], static fn(string $key): bool => str_starts_with($key, 'portal:')), 'Portal no longer reported');
+
+// --- New code on the schema before migration 004 (until the update ran): plaintext is never used or stored ---
+$legacy = ['id' => 40, 'clientid' => 3, 'activated' => 1, 'smtphost' => 'mail.test', 'smtpuser' => 'u40@mail.test', 'smtppass' => 'old-plain'];
+check(DEEC_Mail_Smtp::state('user', $legacy) === 'unavailable' && fails(fn() => DEEC_Mail_Smtp::config('user', $legacy)) === 'SMTP_UPDATE_PENDING', 'Plaintext of the old schema is never sent');
+$db->query('ALTER TABLE shop RENAME COLUMN smtpcredential TO smtpcredential_pending');
+try {
+	// A new password or its removal only writes the credential column: the old schema refuses the save as a whole.
+	$shop = ['id' => 60, 'clientid' => 3, 'smtphost' => 'mail.test', 'smtpuser' => 's60@mail.test', 'smtppass' => ''];
+	$stored = $row('shop', 60);
+	foreach ([['smtppass' => 'new-plain'], ['smtppassremove' => '1']] as $posted) {
+		$values = DEEC_Mail_Smtp::values($db, 'shop', $shop, $posted);
+		check(array_key_exists('smtppass', $values) && $values['smtppass'] === null && fails(fn() => $db->update('shop', $values, 'id = 60')) !== 'none' && $row('shop', 60) == $stored, 'No password is stored before the update');
+	}
+	check(DEEC_Mail_Smtp::values($db, 'shop', $shop, ['smtphost' => 'mail.test', 'smtppass' => '']) === ['smtphost' => 'mail.test'], 'Other settings still save before the update');
+	check(DEEC_Mail_SmtpConversion::check($db) === null && fails(fn() => (new DEEC_Mail_SmtpConversion($db))->approve(['x'])) === 'schema_missing', 'Approval waits for the update');
+} finally {
+	$db->query('ALTER TABLE shop RENAME COLUMN smtpcredential_pending TO smtpcredential');
+}
 $db->query('DROP TABLE ' . DEEC_UpdateDatabase::TABLE);
 array_map('unlink', glob($sessions . '/sess_*'));
 
-$db->delete('user', 'id BETWEEN 20 AND 31');
+$db->delete('user', 'id BETWEEN 20 AND 36');
 $db->delete('config', 'id IN (' . $configId . ', ' . $relayId . ')');
 $db->delete('shop', 'id IN (60, 61)');
 $db->delete('portal', 'clientid = 3');

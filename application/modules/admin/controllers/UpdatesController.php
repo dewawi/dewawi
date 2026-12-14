@@ -12,7 +12,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             require_once dirname(APPLICATION_PATH) . '/library/DEEC/UpdateDatabase.php';
             if ((new DEEC_UpdateDatabase(Zend_Db_Table::getDefaultAdapter()))->exists()) throw new Zend_Controller_Action_Exception('Conflicting update storage', 409);
         }
-        $actions = $mode === 'database' ? ['index', 'check', 'prepare', 'run', 'cancel'] : ($mode === 'shared' ? ['index', 'initialize', 'approve', 'maintenance', 'prepare', 'execute', 'finish'] : ['index', 'approve']);
+        $actions = $mode === 'database' ? ['index', 'check', 'prepare', 'run', 'cancel', 'smtp'] : ($mode === 'shared' ? ['index', 'initialize', 'approve', 'maintenance', 'prepare', 'execute', 'finish'] : ['index', 'approve']);
         if (!in_array($action, $actions, true)) throw new Zend_Controller_Action_Exception('Not found', 404);
         $methods = $action !== 'index' ? ['POST'] : ['GET', 'HEAD'];
         if (!in_array($this->getRequest()->getMethod(), $methods, true)) {
@@ -83,6 +83,10 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
                 $service = $this->database();
                 $this->view->databaseState = $state = $service->status();
                 $this->assignSmtp($state['smtp'], $state['maintenance_id']);
+                // Approval and removal of stored SMTP settings while no update request is unsettled.
+                $this->view->smtpActions = empty($state['blocked']) && empty($state['remainder']);
+                $session = DewawiDatabaseUpdates::session();
+                $this->view->smtpResult = $session->smtpResult; $session->smtpResult = null;
                 $routes = $pending = [];
                 foreach ($report['migrations'] as $migration) {
                     if ($migration['status'] !== 'pending') continue;
@@ -226,6 +230,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
     public function checkAction() { return $this->databaseAction('check'); }
     public function runAction() { return $this->databaseAction('run'); }
     public function cancelAction() { return $this->databaseAction('cancel'); }
+    public function smtpAction() { return $this->databaseAction('smtp'); }
 
     private function databaseAction(string $action)
     {
@@ -237,9 +242,15 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             $service = $this->database(); $post = (array)$this->getRequest()->getPost();
             // Starting an already approved request again (e.g. after a busy gate) posts only the request; its stored approval applies.
             $retry = $action === 'run' && !array_diff(array_keys($post), ['csrf', 'job']);
-            $keys = $action === 'run' ? ($retry ? ['csrf', 'job'] : ['csrf', 'job', 'confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference']) : ($action === 'cancel' ? ['csrf', 'smtp_accept'] : ['csrf']);
+            $keys = $action === 'run' ? ($retry ? ['csrf', 'job'] : ['csrf', 'job', 'confirm', 'backup', 'restore', 'writers', 'historical', 'historical_reference'])
+                : ($action === 'cancel' ? ['csrf', 'smtp_accept'] : ($action === 'smtp' ? ['csrf', 'operation', 'select', 'confirm'] : ['csrf']));
             $service->authorize($post, $keys);
             if ($action === 'check') $service->check();
+            elseif ($action === 'smtp') {
+                if (!in_array($post['operation'], ['approve', 'remove'], true) || $post['confirm'] !== '1') throw new RuntimeException('confirmation');
+                if (!is_array($post['select'] ?? null)) throw new RuntimeException('selection_invalid');
+                DewawiDatabaseUpdates::session()->smtpResult = ['operation' => $post['operation']] + $service->smtpAccounts($post['operation'], array_values($post['select']));
+            }
             elseif ($action === 'prepare') $service->prepare();
             elseif ($action === 'cancel') $service->finish(is_string($post['smtp_accept'] ?? null) ? $post['smtp_accept'] : null);
             elseif (!is_string($post['job'])) throw new RuntimeException('confirmation');

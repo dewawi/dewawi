@@ -51,6 +51,7 @@ final class DEEC_Mail_Smtp
 	 */
 	public static function password(string $source, array $row): string
 	{
+		self::schema($row);
 		$sealed = (string)($row['smtpcredential'] ?? '');
 		if ($sealed === '') throw new DomainException(self::stored($row) ? self::REAUTHORIZE : self::MISSING);
 		$endpoint = self::endpoint($source, $row);
@@ -137,6 +138,15 @@ final class DEEC_Mail_Smtp
 	public static function stored(array $row): bool
 	{
 		return (string)($row['smtpcredential'] ?? '') !== '' || (string)($row['smtppass'] ?? '') !== '';
+	}
+
+	/**
+	 * Rows read before migration 1.1.9-1.2.0/004 (new code on the previous schema until the update runs) have no
+	 * credential column: their plaintext password is never used and nothing is stored until the update completed.
+	 */
+	private static function schema(array $row): void
+	{
+		if (!array_key_exists('smtpcredential', $row) && (string)($row['smtppass'] ?? '') !== '') throw new RuntimeException('SMTP_UPDATE_PENDING');
 	}
 
 	private static function complete(?array $endpoint): bool

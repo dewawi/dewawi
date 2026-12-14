@@ -3143,6 +3143,20 @@ cursor: default;
 .dw-system-updates details > summary { cursor: pointer; }
 .dw-system-updates__sql { margin-block: 8px 0; }
 .dw-system-updates__sql textarea { white-space: pre; overflow-wrap: normal; }
+/* SMTP account groups: compact table, stacked rows with the selection beside them on narrow screens. */
+.dw-system-updates__smtp-summary { padding-inline-start: 20px; }
+.dw-system-updates__smtp-groups { width: 100%; }
+.dw-system-updates__smtp-groups td { vertical-align: top; overflow-wrap: break-word; }
+.dw-system-updates__smtp-groups details { margin-block: 0; }
+.dw-system-updates__smtp-groups ul { margin-block: 6px 0; padding-inline-start: 0; list-style: none; }
+@media (max-width: 600px) {
+  .dw-system-updates__smtp-groups thead { display: none; }
+  .dw-system-updates__smtp-groups, .dw-system-updates__smtp-groups tbody, .dw-system-updates__smtp-groups tr, .dw-system-updates__smtp-groups td { display: block; }
+  .dw-system-updates__smtp-groups tr { position: relative; padding-block: 10px; border-top: 1px solid var(--dw-color-border); }
+  .dw-system-updates__smtp-groups tr:has(input[type="checkbox"]) { padding-inline-start: 32px; }
+  .dw-system-updates .dw-system-updates__smtp-groups td { padding: 2px 0; border: 0; }
+  .dw-system-updates__smtp-groups td:has(> input[type="checkbox"]) { position: absolute; inset-inline-start: 0; top: 10px; }
+}
 
 /* Import validation reports use bounded, wrapping cards at all viewport sizes. */
 .dw-import-report { min-width: 0; overflow-wrap: anywhere; }

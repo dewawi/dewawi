@@ -1,0 +1,95 @@
+<?php
+// SMTP accounts grouped by state and complete endpoint (DEEC_Mail_SmtpConversion::groups), below the release actions.
+// Large stocks stay compact: groups with counts, members only on demand and capped. With $this->smtpActions the
+// operator approves owner-only passwords or removes settings that are not needed; each selection binds its members.
+$r = $this->smtpReadiness;
+if (!$r) return;
+$label = function(string $key, array $args = []): string { return $this->escape($this->translate($key, $args)); };
+$groups = DEEC_Mail_SmtpConversion::groups($r['accounts']);
+$in = static fn(array $states) => array_values(array_filter($groups, static fn(array $g): bool => in_array($g['state'], $states, true)));
+$actions = !empty($this->smtpActions);
+$limit = 50;
+$endpoint = function(array $g) use ($label): string {
+    return $label('UPDATES_SMTP_SOURCE_' . strtoupper($g['source'])) . ': ' . ($g['host'] !== '' ? $this->escape($g['host'] . ($g['port'] ? ':' . $g['port'] : '') . ($g['user'] !== '' ? ' · ' . $g['user'] : '')) : '—');
+};
+$owner = function(array $a) use ($label): string {
+    $name = $this->escape($a['name'] !== '' ? $a['name'] : '#' . $a['id']);
+    return $a['source'] === 'client' ? $label('UPDATES_SMTP_OWNER_TENANT', [$a['name'] !== '' ? $a['name'] : '#' . $a['tenant']]) . ' (#' . (int)$a['tenant'] . ')'
+        : $name . ' (#' . (int)$a['id'] . ') · ' . $label('UPDATES_SMTP_OWNER_TENANT', [$a['tenantname'] !== '' ? $a['tenantname'] : '#' . $a['tenant']]) . ' (#' . (int)$a['tenant'] . ')';
+};
+$accepted = function(array $g) use ($r): bool {
+    foreach ($g['accounts'] as $a) if (!in_array($a['fingerprint'] . ':' . $a['state'], $r['attention'], true) || in_array($a['fingerprint'] . ':' . $a['state'], $r['open'], true)) return false;
+    return true;
+};
+// One row per group: optional selection of the whole group, endpoint, owners (single owner inline, else on demand).
+$table = function(array $list, bool $select, string $name) use ($label, $endpoint, $owner, $accepted, $limit): void { ?>
+    <table class="dw-table dw-system-updates__smtp-groups">
+        <thead><tr><?php if ($select) : ?><th><?php echo $label('UPDATES_SMTP_SELECT'); ?></th><?php endif; ?><th><?php echo $label('UPDATES_SMTP_SERVER'); ?></th><th><?php echo $label('UPDATES_SMTP_OWNER'); ?></th><th><?php echo $label('UPDATES_SMTP_STATE'); ?></th></tr></thead>
+        <tbody><?php foreach (array_slice($list, 0, $limit) as $g) : $single = $g['count'] === 1; ?>
+            <tr data-smtp-group="<?php echo $this->escape($g['key']); ?>">
+                <?php if ($select) : ?><td><input type="checkbox" name="<?php echo $name; ?>[]" value="<?php echo $this->escape($g['key']); ?>" aria-label="<?php echo $single ? $owner($g['accounts'][0]) : $label('UPDATES_SMTP_SELECT_GROUP', [$g['count']]); ?>"></td><?php endif; ?>
+                <td><?php echo $endpoint($g); ?></td>
+                <td><?php if ($single) : echo $owner($g['accounts'][0]); else : ?>
+                    <details><summary><?php echo $label('UPDATES_SMTP_ACCOUNTS', [$g['count']]); ?></summary><ul>
+                        <?php foreach (array_slice($g['accounts'], 0, $limit) as $a) : ?><li><?php if ($select) : ?><label><input type="checkbox" name="<?php echo $name; ?>[]" value="<?php echo $this->escape($a['fingerprint']); ?>"> <?php endif; ?><?php echo $owner($a); ?><?php if ($select) : ?></label><?php endif; ?></li><?php endforeach; ?>
+                        <?php if ($g['count'] > $limit) : ?><li><?php echo $label('UPDATES_SMTP_MORE', [$g['count'] - $limit]); ?></li><?php endif; ?>
+                    </ul></details>
+                <?php endif; ?></td>
+                <td><?php echo $label('UPDATES_SMTP_STATE_' . strtoupper($g['state'])); ?><?php if ($accepted($g)) : ?> · <?php echo $label('UPDATES_SMTP_ACCEPTED'); ?><?php endif; ?></td>
+            </tr>
+        <?php endforeach; ?></tbody>
+    </table>
+    <?php if (count($list) > $limit) : ?><p><?php echo $label('UPDATES_SMTP_MORE_GROUPS', [count($list) - $limit]); ?></p><?php endif; ?>
+<?php };
+$form = function(string $operation, array $list, string $confirm, string $button) use ($label, $table): void { ?>
+    <form method="post" action="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'updates', 'action' => 'smtp'], null, true)); ?>" data-autosave="false">
+        <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
+        <input type="hidden" name="operation" value="<?php echo $operation; ?>">
+        <?php $table($list, true, 'select'); ?>
+        <p><label><input type="checkbox" name="confirm" value="1" required> <?php echo $label($confirm); ?></label></p>
+        <button type="submit" class="dw-btn<?php if ($operation === 'approve') : ?> dw-btn--primary<?php endif; ?>"><?php echo $label($button); ?></button>
+    </form>
+<?php };
+$approval = $in(['approval']);
+$fix = $in(['reauthorize', 'missing', 'incomplete', 'policy', 'inconsistent', 'conversion', 'unavailable']);
+$removable = $in(DEEC_Mail_SmtpConversion::REMOVABLE);
+$ready = $in(['ready', 'relay']);
+$unused = $in(['unused']);
+$id = $this->smtpMaintenance; $base = $this->smtpCommand;
+$this->headScript()->appendFile($this->baseUrl() . '/js/admin-updates.js');
+?>
+<section class="dw-system-updates__smtp-accounts" aria-label="<?php echo $label('UPDATES_SMTP_TITLE'); ?>">
+<?php if ($approval) : ?>
+    <h5><?php echo $label('UPDATES_SMTP_GROUP_APPROVAL'); ?> (<?php echo (int)array_sum(array_column($approval, 'count')); ?>)</h5>
+    <p><?php echo $label('UPDATES_SMTP_APPROVE_HELP'); ?></p>
+    <?php if ($actions) $form('approve', $approval, 'UPDATES_SMTP_APPROVE_CONFIRM', 'UPDATES_SMTP_APPROVE'); else $table($approval, false, ''); ?>
+<?php endif; ?>
+<?php if ($fix) : ?>
+    <details><summary><?php echo $label('UPDATES_SMTP_GROUP_FIX'); ?> (<?php echo (int)array_sum(array_column($fix, 'count')); ?>)</summary>
+        <p><?php echo $label('UPDATES_SMTP_FIX_HELP'); ?></p>
+        <?php $table($fix, false, ''); ?>
+    </details>
+<?php endif; ?>
+<?php if ($unused) : ?>
+    <details><summary><?php echo $label('UPDATES_SMTP_GROUP_UNUSED'); ?> (<?php echo (int)array_sum(array_column($unused, 'count')); ?>)</summary><?php $table($unused, false, ''); ?></details>
+<?php endif; ?>
+<?php if ($ready) : ?>
+    <details><summary><?php echo $label('UPDATES_SMTP_GROUP_READY'); ?> (<?php echo (int)array_sum(array_column($ready, 'count')); ?>)</summary><?php $table($ready, false, ''); ?></details>
+<?php endif; ?>
+<?php if ($actions && $removable) : ?>
+    <details><summary><?php echo $label('UPDATES_SMTP_REMOVE_TITLE'); ?></summary>
+        <p><?php echo $label('UPDATES_SMTP_REMOVE_HELP'); ?></p>
+        <?php $form('remove', $removable, 'UPDATES_SMTP_REMOVE_CONFIRM', 'UPDATES_SMTP_REMOVE'); ?>
+    </details>
+<?php endif; ?>
+<?php if ($base) : $field = 'update-smtp-command'; $suffix = $id ? ' --maintenance=' . $id : ''; ?>
+    <details><summary><?php echo $label('UPDATES_SMTP_COMMANDS'); ?></summary>
+        <p><?php echo $label($id ? 'UPDATES_SMTP_COMMANDS_HELP' : 'UPDATES_SMTP_COMMANDS_NORMAL'); ?></p>
+        <textarea id="<?php echo $field; ?>" class="dw-update-command" rows="3" readonly spellcheck="false" aria-label="<?php echo $label('UPDATES_SMTP_COMMANDS'); ?>"><?php
+            echo $this->escape($base . ' --mode=readiness' . $suffix . "\n" . $base . ' --mode=inventory' . $suffix);
+        ?></textarea>
+        <button type="button" class="dw-btn" data-update-copy="<?php echo $field; ?>" data-copied="<?php echo $label('UPDATES_DB_COPIED'); ?>" data-copy-failed="<?php echo $label('UPDATES_DB_COPY_MANUAL'); ?>"><?php echo $label('UPDATES_DB_COPY'); ?></button>
+        <span data-update-copy-status role="status"></span>
+    </details>
+<?php endif; ?>
+</section>

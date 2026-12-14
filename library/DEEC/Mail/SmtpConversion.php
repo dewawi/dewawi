@@ -5,9 +5,10 @@
 // with a fingerprint of its owner and endpoint but never the password. The conversion only runs for exactly the
 // reviewed inventory (its digest), changes each row only while it is locked and still unchanged, and clears the
 // plaintext only together with a ciphertext that was opened and compared before. The conversion runs only inside the
-// update maintenance (see the tool), so no request, sign-in, send or worker runs meanwhile. A password keeps working
-// for its endpoint when an existing binding of migration 003 confirms it or the operator approved its fingerprint;
-// every other one is encrypted for its owner only and works again after it was entered again or approved later.
+// update maintenance (see the tool, or secure() when the update releases normal operation), so no request, sign-in,
+// send or worker runs meanwhile. A password keeps working for its endpoint when an existing binding of migration 003
+// confirms it or the operator approved its fingerprint; every other one is encrypted for its owner only and works again
+// after it was entered again or approved later (approve(), also in normal operation: only ciphertexts change).
 final class DEEC_Mail_SmtpConversion
 {
 	private const SOURCES = ['user' => 'user', 'client' => 'config', 'shop' => 'shop'];
@@ -20,6 +21,8 @@ final class DEEC_Mail_SmtpConversion
 	// Readiness states that block releasing normal operation, and those that need an explicit acceptance.
 	public const BLOCKING = ['conversion', 'unavailable'];
 	public const ATTENTION = ['approval', 'reauthorize', 'missing', 'incomplete', 'policy', 'inconsistent'];
+	// States whose settings the operator may remove on the update page; ready, relay and plaintext accounts never.
+	public const REMOVABLE = ['approval', 'reauthorize', 'missing', 'incomplete', 'policy', 'unused'];
 	public const LOCK = 'dewawi-smtp-credentials';
 
 	private Zend_Db_Adapter_Abstract $db;
@@ -120,18 +123,13 @@ final class DEEC_Mail_SmtpConversion
 		$blocking = $attention = $accounts = [];
 		if (!$this->ready()) $blocking[] = 'schema_missing';
 		else {
-			$companies = $this->db->fetchPairs('SELECT id, company FROM client WHERE deleted = 0');
+			$companies = $this->companies();
 			foreach (self::SOURCES as $source => $table) foreach ($this->rows($source) as $row) {
-				$endpoint = DEEC_Mail_Smtp::endpoint($source, $row);
-				if (!$endpoint && !DEEC_Mail_Smtp::stored($row)) continue;
-				$required = $endpoint && $endpoint['host'] !== '' && ($source === 'client' ? isset($companies[$row['clientid']])
-					: (int)($row['activated'] ?? 0) === 1 && (int)($row['deleted'] ?? 0) === 0);
-				$state = $this->readyState($source, $row, $endpoint, $required, $resolve);
-				$fingerprint = self::fingerprint($source, $row);
-				$accounts[] = ['source' => $source, 'id' => (int)$row['id'], 'tenant' => (int)$row['clientid'], 'name' => (string)($source === 'client' ? ($companies[$row['clientid']] ?? '') : ($row['title'] ?? $row['name'] ?? '')),
-					'fingerprint' => $fingerprint, 'required' => $required, 'state' => $state, 'host' => $endpoint['host'] ?? '', 'port' => $endpoint['port'] ?? 0, 'user' => $endpoint['user'] ?? ''];
-				if (in_array($state, self::BLOCKING, true)) $blocking[] = $state;
-				if (in_array($state, self::ATTENTION, true)) $attention[] = $fingerprint . ':' . $state;
+				$account = $this->account($source, $row, $companies, $resolve);
+				if (!$account) continue;
+				$accounts[] = $account;
+				if (in_array($account['state'], self::BLOCKING, true)) $blocking[] = $account['state'];
+				if (in_array($account['state'], self::ATTENTION, true)) $attention[] = $account['fingerprint'] . ':' . $account['state'];
 			}
 		}
 		$sessions = $this->sessions();
@@ -145,6 +143,86 @@ final class DEEC_Mail_SmtpConversion
 		return ['status' => $blocking ? 'blocked' : ($attention ? 'attention' : 'ready'), 'blocking' => $blocking, 'attention' => $attention,
 			'digest' => hash('sha256', json_encode([$blocking, $attention], JSON_THROW_ON_ERROR)), 'counts' => $counts, 'sessions' => $sessions,
 			'unused_plaintext' => $portal ?? 0, 'accounts' => $accounts];
+	}
+
+	/**
+	 * Accounts grouped by state, source and complete endpoint (server, port, transport and account; never by server
+	 * alone), largest first. A group key binds exactly the fingerprints of its members, so a selection made on a page
+	 * applies only while every member is unchanged and still in that state.
+	 */
+	public static function groups(array $accounts): array
+	{
+		$groups = [];
+		foreach ($accounts as $account) {
+			$identity = json_encode([$account['state'], $account['source'], strtolower($account['host']), $account['port'], $account['secure'], $account['user']], JSON_THROW_ON_ERROR);
+			$groups[$identity] ??= array_intersect_key($account, array_flip(['state', 'source', 'host', 'port', 'secure', 'user'])) + ['accounts' => []];
+			$groups[$identity]['accounts'][] = $account;
+		}
+		foreach ($groups as &$group) {
+			$fingerprints = array_column($group['accounts'], 'fingerprint');
+			sort($fingerprints);
+			$group['key'] = substr(hash('sha256', json_encode([$group['state'], $fingerprints], JSON_THROW_ON_ERROR)), 0, 32);
+			$group['count'] = count($group['accounts']);
+		}
+		unset($group);
+		usort($groups, static fn(array $a, array $b): int => [$b['count'], $a['state'], $a['host'], $a['user']] <=> [$a['count'], $b['state'], $b['host'], $b['user']]);
+		return $groups;
+	}
+
+	/**
+	 * Authorizes the owner-only passwords (state approval) of the selected accounts for their current endpoint, without
+	 * re-entry. Safe in normal operation: only a ciphertext is replaced, under the row lock and only while tenant, owner,
+	 * endpoint and credential are unchanged; the network policy was checked by the state. $keys: group keys or account
+	 * fingerprints of the page; any change of the selection refuses it as a whole (selection_changed).
+	 */
+	public function approve(array $keys): array
+	{
+		if (!$this->ready()) throw new RuntimeException('schema_missing');
+		if (!DEEC_Mail_Credentials::ready($this->db)) throw new RuntimeException('key_unavailable');
+		return $this->locked(function() use ($keys): array {
+			$counts = ['approved' => 0, 'conflict' => 0];
+			foreach ($this->selected($keys, ['approval']) as [$account, $row]) {
+				$result = $row ? $this->seal($account['source'], $row, DEEC_Mail_Smtp::pending($account['source'], $row), true) : 'conflict';
+				$counts[$result === 'authorized' ? 'approved' : 'conflict']++;
+			}
+			return $counts;
+		});
+	}
+
+	/**
+	 * Removes the SMTP settings (server, account and stored password) of the selected accounts whose state is removable;
+	 * users, tenants, shops, messages and mailboxes stay. Ready and relay accounts and plaintext awaiting conversion are
+	 * never touched; a row changed since the page was shown is left alone.
+	 */
+	public function remove(array $keys): array
+	{
+		if (!$this->ready()) throw new RuntimeException('schema_missing');
+		return $this->locked(function() use ($keys): array {
+			$counts = ['removed' => 0, 'conflict' => 0];
+			foreach ($this->selected($keys, self::REMOVABLE) as [$account, $row]) {
+				$source = $account['source'];
+				$values = ['smtphost' => null, 'smtpuser' => null, 'smtppass' => null, 'smtpcredential' => null] + ($source === 'client' ? ['smtpport' => null, 'smtpsecure' => null] : []);
+				$counts[$row && $this->update($source, $row, $values + $this->bindingReset($source)) ? 'removed' : 'conflict']++;
+			}
+			return $counts;
+		});
+	}
+
+	/**
+	 * Steps of an update maintenance that need no operator decision, run before normal operation is released: plaintext
+	 * passwords are converted (bound ones stay usable, others are encrypted for their owner and can be approved later)
+	 * and old sessions lose their secrets. Only inside the maintenance, where no request or worker runs; a step that
+	 * cannot run (key, lock, verification) throws and the readiness keeps blocking.
+	 */
+	public function secure(): void
+	{
+		if (!$this->ready()) return;
+		try {
+			$inventory = $this->inventory();
+			if ($inventory['plaintext'] && DEEC_Mail_Credentials::ready($this->db)) $this->convert($inventory['inventory_sha256'], []);
+		} finally {
+			if ($this->sessions()['secrets']) $this->cleanSessions();
+		}
 	}
 
 	/** Readiness for the update pages and release; null before migration 004. A failed check counts as blocking. */
@@ -234,6 +312,60 @@ final class DEEC_Mail_SmtpConversion
 			$offset = $start + strlen($name) + 2;
 		}
 		return $data;
+	}
+
+	// The readiness entry of a stored row, or null when it has neither a server nor a stored password.
+	private function account(string $source, array $row, array $companies, bool $resolve): ?array
+	{
+		$endpoint = DEEC_Mail_Smtp::endpoint($source, $row);
+		if (!$endpoint && !DEEC_Mail_Smtp::stored($row)) return null;
+		$required = $endpoint && $endpoint['host'] !== '' && ($source === 'client' ? isset($companies[$row['clientid']])
+			: (int)($row['activated'] ?? 0) === 1 && (int)($row['deleted'] ?? 0) === 0);
+		return ['source' => $source, 'id' => (int)$row['id'], 'tenant' => (int)$row['clientid'], 'tenantname' => (string)($companies[$row['clientid']] ?? ''),
+			'name' => (string)($source === 'client' ? ($companies[$row['clientid']] ?? '') : ($row['title'] ?? $row['name'] ?? '')),
+			'fingerprint' => self::fingerprint($source, $row), 'required' => $required, 'state' => $this->readyState($source, $row, $endpoint, $required, $resolve),
+			'host' => $endpoint['host'] ?? '', 'port' => $endpoint['port'] ?? 0, 'secure' => $endpoint['secure'] ?? '', 'user' => $endpoint['user'] ?? ''];
+	}
+
+	private function companies(): array { return $this->db->fetchPairs('SELECT id, company FROM client WHERE deleted = 0'); }
+
+	/**
+	 * Resolves $keys against the current accounts in $states: [account, row read now or null when it changed since].
+	 * A key that no longer names exactly the same accounts in the same state refuses the selection as a whole.
+	 */
+	private function selected(array $keys, array $states): array
+	{
+		$keys = array_values(array_unique(array_filter($keys, 'is_string')));
+		if (!$keys || count($keys) > 1000) throw new RuntimeException('selection_invalid');
+		$companies = $this->companies();
+		$accounts = [];
+		foreach (self::SOURCES as $source => $table) foreach ($this->rows($source) as $row) {
+			$account = $this->account($source, $row, $companies, false);
+			if ($account && in_array($account['state'], $states, true)) $accounts[] = $account;
+		}
+		$named = [];
+		foreach (self::groups($accounts) as $group) $named[$group['key']] = $group['accounts'];
+		foreach ($accounts as $account) $named[$account['fingerprint']] = [$account];
+		$selected = [];
+		foreach ($keys as $key) {
+			if (!isset($named[$key])) throw new RuntimeException('selection_changed');
+			foreach ($named[$key] as $account) $selected[$account['source'] . ':' . $account['id']] = $account;
+		}
+		$result = [];
+		foreach ($selected as $account) {
+			$row = $this->row($account['source'], $account['id']);
+			$now = $row ? $this->account($account['source'], $row, $companies, false) : null;
+			$result[] = [$account, $now && $now['fingerprint'] === $account['fingerprint'] && $now['state'] === $account['state'] ? $row : null];
+		}
+		return $result;
+	}
+
+	// Runs $action under the credential lock that serializes conversion, approval and removal.
+	private function locked(callable $action)
+	{
+		if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [self::LOCK]) !== 1) throw new RuntimeException('busy');
+		try { return $action(); }
+		finally { $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [self::LOCK]); }
 	}
 
 	private function readyState(string $source, array $row, ?array $endpoint, bool $required, bool $resolve): string
@@ -367,7 +499,28 @@ final class DEEC_Mail_SmtpConversion
 		return $this->columns[$table] ??= array_map('strtolower', $this->db->fetchCol('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table]));
 	}
 
-	// Plaintext SMTP passwords in tables no code reads (portal); reported for a separate decision, never changed here.
+	/**
+	 * Separately authorized cleanup of the unused portal table: empties only its plaintext SMTP passwords, all at once and
+	 * only when exactly $expect are stored (the number the readiness check reported); rows and other columns stay.
+	 */
+	public function clearPortal(int $expect): int
+	{
+		if ($expect < 1 || $this->unused() !== $expect) throw new RuntimeException('inventory_changed');
+		return $this->locked(function () use ($expect): int {
+			$this->db->beginTransaction();
+			try {
+				$count = $this->db->update('portal', ['smtppass' => null], "smtppass IS NOT NULL AND smtppass <> ''");
+				if ($count !== $expect) throw new RuntimeException('inventory_changed');
+				$this->db->commit();
+				return $count;
+			} catch (Throwable $exception) {
+				$this->db->rollBack();
+				throw $exception;
+			}
+		});
+	}
+
+	// Plaintext SMTP passwords in tables no code reads (portal); reported for a separate decision (clearPortal()).
 	private function unused(): int
 	{
 		if (!in_array('smtppass', $this->columns('portal'), true)) return 0;

@@ -49,8 +49,9 @@ class DEEC_Email {
 	private function getSmtpConfig($clientid) {
 		$clientid = (int)$clientid;
 
+		// All columns: before migration 1.1.9-1.2.0/004 the credential column is missing and the account reads as unavailable.
 		$query = '
-			SELECT id, clientid, smtphost, smtpport, smtpauth, smtpsecure, smtpuser, smtppass, smtpcredential, unsubscribeurl
+			SELECT *
 			FROM config
 			WHERE clientid = '.$clientid.'
 			ORDER BY id

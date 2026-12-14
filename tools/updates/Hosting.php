@@ -193,6 +193,8 @@ class DewawiHostingUpdates
             $this->settled();
             $report = (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
             if (array_intersect($report['issues'], ['unresolved', 'invalid_history', 'checksum'])) throw new RuntimeException('manual_review');
+            // Steps without an operator decision (conversion, old sessions); a failure keeps the readiness blocking.
+            if ($this->files->maintenance()) try { (new DEEC_Mail_SmtpConversion($this->db))->secure(); } catch (Throwable $e) {}
             $release = DEEC_Mail_SmtpConversion::release(DEEC_Mail_SmtpConversion::check($this->db), $this->accepted(), $accept);
             if ($release) $this->files->write('smtp-release.json', $release + ['operator' => self::context()[0], 'maintenance' => $this->files->maintenance()['id'] ?? null]);
             $this->files->end();

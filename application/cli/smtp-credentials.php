@@ -7,6 +7,8 @@
 //                                                         encrypts plaintext passwords of exactly that inventory;
 //                                                         PATH lists the reviewed fingerprints, one per line
 //   --mode=store --source=shop --id=N                     reads a new shop password from standard input
+//   --mode=clear-portal --expect=N                        empties the N plaintext SMTP passwords of the unused portal
+//                                                         table (separately authorized; N from --mode=readiness)
 //   --maintenance=<id>                                    runs inside that active update maintenance (required for
 //                                                         convert); without it the tool runs only in normal operation
 // Uses configs/database.ini (APPLICATION_ENV, default production).
@@ -31,7 +33,7 @@ $hints = [
 	'busy' => 'A request, worker or update step still holds the installation. Wait a minute and run the command again.',
 	'manual_review' => 'A migration is unsettled. Resolve it on the update page first.',
 	'key_unavailable' => 'The mail key configs/mail-credentials.key is missing or unreadable. Restore it from the backup; nothing was changed.',
-	'inventory_changed' => 'The stored settings changed since the inventory. Run the inventory again and review it.',
+	'inventory_changed' => 'The stored settings changed since the inventory. Run the inventory (or readiness check) again and review it.',
 	'schema_missing' => 'Run the pending database update (migrations up to 004) first.',
 ];
 $fail = static function (string $code, int $exit = 1) use ($hints): void {
@@ -44,18 +46,20 @@ try {
 	foreach (array_slice($argv, 1) as $argument) {
 		if ($argument === '--help') {
 			echo "Stored SMTP passwords: --mode=inventory|readiness [--resolve] | --mode=convert --execute=SHA256 [--approve-file=PATH]"
-				. " | --mode=store --source=shop --id=N (password on standard input); --maintenance=ID inside update maintenance"
+				. " | --mode=store --source=shop --id=N (password on standard input) | --mode=clear-portal --expect=N;"
+				. " --maintenance=ID inside update maintenance"
 				. " (required for convert). See docs/mail-inbox.md.\n";
 			exit(0);
 		}
-		if (!preg_match('/^--(mode|execute|approve-file|source|id|resolve|maintenance)(?:=(.+))?$/sD', $argument, $match)) $fail('invalid_arguments', 2);
+		if (!preg_match('/^--(mode|execute|approve-file|source|id|resolve|maintenance|expect)(?:=(.+))?$/sD', $argument, $match)) $fail('invalid_arguments', 2);
 		$options[$match[1]] = $match[2] ?? true;
 	}
 	$mode = $options['mode'];
 	$maintenance = $options['maintenance'] ?? null;
-	if (!in_array($mode, ['inventory', 'readiness', 'convert', 'store'], true)
+	if (!in_array($mode, ['inventory', 'readiness', 'convert', 'store', 'clear-portal'], true)
 		|| $maintenance !== null && (!is_string($maintenance) || !preg_match('/^[a-f0-9]{32}$/D', $maintenance))
 		|| $mode === 'convert' && (!is_string($options['execute'] ?? null) || !preg_match('/^[0-9a-f]{64}$/D', $options['execute']))
+		|| $mode === 'clear-portal' && !preg_match('/^[1-9][0-9]{0,8}$/D', (string)($options['expect'] ?? ''))
 		|| $mode === 'store' && (($options['source'] ?? '') !== 'shop' || !ctype_digit((string)($options['id'] ?? '')))) $fail('invalid_arguments', 2);
 	$approved = [];
 	if (isset($options['approve-file'])) {
@@ -107,6 +111,7 @@ try {
 	$result = $run(static function () use ($mode, $options, $conversion, $approved, $fail): array {
 		if ($mode === 'inventory') return ['mode' => 'inventory'] + $conversion->inventory(!empty($options['resolve']));
 		if ($mode === 'readiness') return ['mode' => 'readiness'] + $conversion->readiness(!empty($options['resolve']));
+		if ($mode === 'clear-portal') return ['mode' => 'clear-portal', 'status' => 'ok', 'cleared' => $conversion->clearPortal((int)$options['expect'])];
 		if ($mode === 'convert') return ['mode' => 'convert', 'status' => 'ok'] + $conversion->convert($options['execute'], array_values(array_unique($approved)));
 		$password = stream_get_contents(STDIN);
 		$password = is_string($password) ? rtrim($password, "\r\n") : '';

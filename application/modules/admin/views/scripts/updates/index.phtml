@@ -74,6 +74,7 @@ if ($this->databaseMode) { echo $this->render('updates/database.phtml'); return;
         <h3 id="updates-worker"><?php echo $label('UPDATES_WORKER'); ?></h3>
         <?php if (!empty($this->smtpReadiness['blocking'])) : ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $label('UPDATES_SMTP_WORKER'); ?></p><?php endif; ?>
         <?php echo $this->render('updates/smtp.phtml'); ?>
+        <?php echo $this->render('updates/smtp-accounts.phtml'); ?>
         <p><a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'updates', 'action' => 'index'], null, true)); ?>"><?php echo $label('UPDATES_REFRESH'); ?></a></p>
         <?php $state = $this->workerState; ?>
         <?php if (!$state) : ?>

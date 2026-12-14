@@ -110,7 +110,7 @@ def run(c):
     sql('DELETE FROM tenant_fixture WHERE id=99', c['database'])
     configure()
     for role in ['reader','guest','inactive','deleted','mismatch']:
-        for action in ['index','check','prepare','run','cancel']:
+        for action in ['index','check','prepare','run','cancel','smtp']:
             status = request('/admin/updates/'+action+'?role='+role+'&direct=1', None if action=='index' else {})[0]
             check(status == 403, 'Unauthorized database action '+role+' '+action)
     for tenant in [7,8,9]: get('?tenant='+str(tenant))

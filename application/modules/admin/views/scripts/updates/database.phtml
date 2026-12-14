@@ -146,13 +146,14 @@ $checkForm = function() use ($url, $label) { ?>
         <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_SMTP_PREPARE'); ?></button>
     </form>
 <?php endif; ?>
-<?php if ($s && !empty($s['maintenance']) && empty($s['blocked']) && empty($s['remainder']) && empty($smtp['blocking'])) : ?>
+<?php if ($s && !empty($s['maintenance']) && empty($s['blocked']) && empty($s['remainder']) && !array_diff($smtp['blocking'] ?? [], ['conversion', 'sessions'])) : // the release runs these steps itself ?>
     <form method="post" action="<?php echo $url('cancel'); ?>" data-autosave="false">
         <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
         <?php if (!empty($smtp['open'])) : ?><p><label><input type="checkbox" name="smtp_accept" value="<?php echo $this->escape($smtp['digest']); ?>" required> <?php echo $label('UPDATES_SMTP_ACCEPT'); ?></label></p><?php endif; ?>
         <button type="submit" class="dw-btn<?php if ($report['pending'] === 0) : ?> dw-btn--primary<?php endif; ?>"><?php echo $label($report['pending'] === 0 ? 'UPDATES_DB_RELEASE' : 'UPDATES_DB_CANCEL'); ?></button>
     </form>
 <?php endif; ?>
+<?php echo $this->render('updates/smtp-accounts.phtml'); ?>
 
 <dl class="dw-system-updates__versions">
     <dt><?php echo $label('UPDATES_RELEASED_VERSION'); ?></dt><dd><?php echo $this->escape($this->applicationVersion ?? $this->translate('APP_VERSION_UNKNOWN')); ?></dd>

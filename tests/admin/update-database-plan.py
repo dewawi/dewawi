@@ -1,4 +1,5 @@
 """Complete M2G plans using the existing disposable MariaDB/HTTP fixture."""
+import hashlib
 import json
 import html
 import re
@@ -54,8 +55,9 @@ def run(c, h):
     check(sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])==before,'Empty plan or replay rewrote completed history')
     check('name="job"' not in get(),'Empty plan offers approval')
 
-    # First upgrade with plaintext SMTP passwords (1.1.8 data, an old session): the schema completes through 003 and 004,
-    # but maintenance stays until the operator converted the passwords inside it and released normal operation.
+    # First upgrade with plaintext SMTP passwords (1.1.8 data, an old session): the update itself encrypts them and cleans
+    # the session inside its maintenance. A password without binding then waits for approval: the operator accepts this
+    # limitation to end maintenance and approves the account later in normal operation, without the password.
     fresh(full=True)
     marker='PLAIN-'+secrets.token_hex(6)
     uid=sql('SELECT id FROM user WHERE activated=1 AND deleted=0 ORDER BY id LIMIT 1',c['database']).strip()
@@ -66,49 +68,66 @@ def run(c, h):
     post('prepare'); data=evidence(); post('run',data)
     result=run_cli(data)
     check('Maintenance stays active' in result.stdout and len(records())==len(shipped)+1,'Schema update did not report the retained maintenance: '+result.stdout)
-    check(c['request']('/ordinary-write')[0]==503,'Plaintext SMTP passwords released maintenance after the schema update')
+    check(c['request']('/ordinary-write')[0]==503,'Open SMTP approval released maintenance without acceptance')
+    check(marker not in (sessions/'sess_old').read_text() and 'Zend_Auth' in (sessions/'sess_old').read_text(),'Old session not cleaned or not kept')
+    check(sql(f"SELECT CONCAT(COALESCE(smtppass,''),'|',LEFT(smtpcredential,3)) FROM user WHERE id={uid}",c['database']).strip()=='|v2:','Update left the plaintext password')
     body=get()
-    check('data-smtp-readiness="blocked"' in body and not re.search(r'action="[^"]*/cancel"',body),'Release offered before the conversion')
-    post('cancel',h['token'](),409)
-    check(c['request']('/ordinary-write')[0]==503,'Refused release ended maintenance')
+    check('data-smtp-readiness="attention"' in body and re.search(r'action="[^"]*/cancel"',body) and re.search(r'data-smtp-count="approval">[^<]*<strong>1<',body),'Open approval not summarized: '+body[-3000:])
     commands=html.unescape(re.search(r'id="update-smtp-command"[^>]*>(.*?)</textarea>',body,re.S)[1]).splitlines()
     maintenance=json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id='maintenance'",c['database']))['id']
-    check(len(commands)==3 and all('--maintenance='+maintenance in line for line in commands),'Operator commands not bound to the maintenance')
+    check(len(commands)==2 and all('--maintenance='+maintenance in line and '<' not in line for line in commands),'Operator commands not executable or not bound to the maintenance')
     def tool(command):
         done=subprocess.run(command,shell=True,capture_output=True,text=True,timeout=60)
         check(marker not in done.stdout+done.stderr,'SMTP tool printed a password')
         return done.returncode,json.loads(done.stdout or done.stderr)
     code,ready=tool(commands[0])
-    check(code==0 and set(ready['blocking'])=={'conversion','sessions'},'Readiness before conversion: '+json.dumps(ready['blocking']))
-    code,inventory=tool(commands[1])
-    convert=commands[2].replace(' --execute=<inventory_sha256> --approve-file=<path>','')
-    code,refused=tool(convert.replace(maintenance,'f'*32)+' --execute='+inventory['inventory_sha256'])
-    check(code==1 and refused['error']=='maintenance_mismatch' and sql(f'SELECT smtppass FROM user WHERE id={uid}',c['database']).strip()==marker,'Conversion outside the active maintenance')
-    code,converted=tool(convert+' --execute='+inventory['inventory_sha256'])
-    check(code==0 and converted['sessions']=={'cleaned':1,'failed':0} and converted['readiness']['status']=='attention','Conversion inside maintenance: '+json.dumps(converted.get('readiness')))
-    check(marker not in (sessions/'sess_old').read_text() and sql(f"SELECT CONCAT(COALESCE(smtppass,''),'|',LEFT(smtpcredential,3)) FROM user WHERE id={uid}",c['database']).strip()=='|v2:','Plaintext left after conversion')
-    stored=sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])
-    code,repeated=tool(convert+' --execute='+tool(commands[1])[1]['inventory_sha256'])
-    check(code==0 and sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])==stored,'Repeated conversion re-encrypted a row')
-    check(c['request']('/ordinary-write')[0]==503,'Conversion ended maintenance')
+    check(code==0 and ready['blocking']==[] and ready['status']=='attention','Readiness after the update: '+json.dumps(ready['blocking']))
     release=fields('cancel')
-    check(release.get('smtp_accept')==converted['readiness']['digest'],'Acceptance of the open items not offered')
+    check(release.get('smtp_accept')==ready['digest'],'Acceptance of the open items not offered')
     post('cancel',{'csrf':release['csrf']},409)
     check(c['request']('/ordinary-write')[0]==503,'Release without acceptance ended maintenance')
     post('cancel',release)
     check(c['request']('/ordinary-write')[0]==200,'Explicit release did not end maintenance')
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'smtp-release:%'",c['database']).strip()=='1','Release not recorded')
-    # Plaintext restored later (older backup): maintenance can be activated for the conversion although no migration is pending.
+    body=get()
+    check('data-smtp-readiness="accepted"' in body,'Accepted limitation shown as ready or open')
+
+    # Targeted approval in normal operation: only the exact selection shown, confirmed, for authorized operators.
+    def opened():
+        probe=r'''define('BASE_PATH',$argv[1]);set_include_path($argv[1].'/library'.PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace('_','/',$c).'.php'))require_once $p;});$c=(new Zend_Config_Ini($argv[1].'/configs/database.ini','production'))->toArray();$db=Zend_Db::factory('Pdo_Mysql',$c['resources']['db']['params']);try{echo hash('sha256',DEEC_Mail_Smtp::password('user',$db->fetchRow('SELECT * FROM user WHERE id=?',[(int)$argv[2]])));}catch(Throwable $e){echo $e->getMessage();}'''
+        return subprocess.check_output(['php','-r',probe,str(source),uid],text=True)
+    check(opened()!=hashlib.sha256(marker.encode()).hexdigest(),'Owner-only password used before approval')
+    group=re.search(r'data-smtp-group="([0-9a-f]{32})"',body)[1]
+    def smtp(operation,keys,expected=302,confirm='1',csrf=None,agent=None,query=''):
+        values=[('csrf',csrf or h['token'](query,agent)['csrf']),('operation',operation),('confirm',confirm)]+[('select[]',key) for key in keys]
+        status=c['request']('/admin/updates/smtp'+query,values,agent)[0]
+        check(status==expected,'SMTP '+operation+' returned '+str(status)+' instead of '+str(expected))
+    stored=sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])
+    smtp('approve',[group],403,confirm='0')
+    smtp('approve',[group],403,csrf='f'*64)
+    smtp('approve',[],409)
+    smtp('approve',['0'*32],409)
+    smtp('delete',[group],403)
+    for role in ['reader','guest','inactive','deleted','mismatch']: smtp('approve',[group],403,csrf='f'*64,query='?role='+role+'&direct=1')
+    check(sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])==stored,'Refused approval changed the stored password')
+    # A save between showing and approving (the server changed) refuses the old selection.
+    sql(f"UPDATE user SET smtphost='other.test' WHERE id={uid}",c['database'])
+    smtp('approve',[group],409)
+    sql(f"UPDATE user SET smtphost='mail.test' WHERE id={uid}",c['database'])
+    check(sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])==stored,'Approval used a changed endpoint')
+    smtp('approve',[group])
+    body=get()
+    check(opened()==hashlib.sha256(marker.encode()).hexdigest() and 'data-smtp-readiness="ready"' in body and 'data-smtp-count="approval"' not in body,'Approval without re-entry failed: '+opened())
+    check(c['request']('/ordinary-write')[0]==200 and marker not in body,'Approval paused the application or showed the password')
+    smtp('approve',[group],409)
+    # Plaintext restored later (older backup): maintenance can be activated although no migration is pending; the
+    # release itself encrypts it again (the approval stays to be given, its acceptance still applies).
     sql(f"UPDATE user SET smtppass='{marker}', smtpcredential=NULL WHERE id={uid}",c['database'])
     check('data-smtp-readiness="blocked"' in get(),'Restored plaintext not reported')
     post('prepare')
     check(c['request']('/ordinary-write')[0]==503 and len(records())==len(shipped)+1,'Maintenance for the conversion not activated')
-    body=get(); commands=html.unescape(re.search(r'id="update-smtp-command"[^>]*>(.*?)</textarea>',body,re.S)[1]).splitlines()
-    convert=commands[2].replace(' --execute=<inventory_sha256> --approve-file=<path>','')
-    code,converted=tool(convert+' --execute='+tool(commands[1])[1]['inventory_sha256'])
-    check(code==0 and converted['readiness']['blocking']==[],'Second conversion')
     post('cancel',fields('cancel'))
-    check(c['request']('/ordinary-write')[0]==200,'Accepted items needed a new acceptance')
+    check(c['request']('/ordinary-write')[0]==200 and sql(f"SELECT COALESCE(smtppass,'') FROM user WHERE id={uid}",c['database']).strip()=='','Release did not encrypt the restored plaintext')
     for path in sessions.glob('sess_*'): path.unlink()
 
     # A pre-batch CLI must reject a new batch instead of silently executing only 001.

@@ -45,7 +45,7 @@ class DewawiDatabaseUpdates
 
     // Stable, user-facing error categories; anything unknown stays a generic verification failure.
     public const CODES = ['busy', 'authentication', 'rights', 'confirmation', 'evidence', 'expired', 'alternative', 'legacy', 'plan_changed', 'ambiguous', 'integrity', 'manual_review', 'verification',
-        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch'];
+        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch', 'selection_changed', 'selection_invalid', 'key_unavailable', 'schema_missing'];
 
     public static function code(Throwable $error): string
     {
@@ -100,7 +100,7 @@ class DewawiDatabaseUpdates
     public function authorize(array $post, array $keys): void
     {
         if (!DEEC_SystemOperator::allowed()) throw new RuntimeException('authentication');
-        if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post), ['backup', 'restore', 'historical', 'historical_reference', 'smtp_accept']) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
+        if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post), ['backup', 'restore', 'historical', 'historical_reference', 'smtp_accept', 'select']) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
         $this->operator(self::context()[0]);
     }
 
@@ -142,6 +142,29 @@ class DewawiDatabaseUpdates
             if (!$latest || $record['at'] >= $latest['at']) $latest = $record;
         }
         return $latest['attention'] ?? [];
+    }
+
+    /**
+     * Approves ($action 'approve') or removes ('remove') stored SMTP settings selected on the update page; see
+     * DEEC_Mail_SmtpConversion. Possible in normal operation and in maintenance, but only under the M1 lock (no migration
+     * runs meanwhile) and while the migration history and every update request are settled. Returns the counts.
+     */
+    public function smtpAccounts(string $action, array $keys): array
+    {
+        $this->legacy();
+        return $this->planned(function(DewawiMigrationInspector $m) use ($action, $keys): array {
+            if ($this->store->exists()) { $this->control(); $this->settled(); }
+            if (array_intersect($m->inspect()['issues'], ['unresolved', 'invalid_history', 'checksum'])) throw new RuntimeException('manual_review');
+            $conversion = new DEEC_Mail_SmtpConversion($this->db);
+            return $action === 'remove' ? $conversion->remove($keys) : $conversion->approve($keys);
+        });
+    }
+
+    // Steps without an operator decision (conversion, old sessions) inside maintenance; a failure keeps the readiness blocking.
+    private function secureSmtp(): void
+    {
+        try { (new DEEC_Mail_SmtpConversion($this->db))->secure(); }
+        catch (Throwable $e) { /* The readiness still names the open step; nothing is reported as done. */ }
     }
 
     // Records an explicit release of the current SMTP readiness (or refuses it) before maintenance ends.
@@ -504,12 +527,14 @@ class DewawiDatabaseUpdates
         }
     }
 
-    // Normal operation is only released automatically when stored SMTP passwords are ready for sending too; otherwise
-    // maintenance stays for the conversion and the explicit release (finish).
+    // After an own execution the SMTP steps without an operator decision run; normal operation is only released
+    // automatically when nothing blocks or awaits acceptance, otherwise maintenance stays for the explicit release (finish).
     private function released(bool $own): bool
     {
+        if (!$own) return false;
+        $this->secureSmtp();
         $smtp = $this->smtp();
-        if (!$own || ($smtp && ($smtp['blocking'] || $smtp['open']))) return false;
+        if ($smtp && ($smtp['blocking'] || $smtp['open'])) return false;
         $this->store->finish();
         return true;
     }
@@ -666,6 +691,7 @@ class DewawiDatabaseUpdates
             $this->control(); $this->settled();
             $report = (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
             if (array_diff($report['issues'], ['history_missing', 'baseline_missing'])) throw new RuntimeException('manual_review');
+            $this->secureSmtp();
             $this->releaseSmtp($accept, self::context()[0]);
             $cancel();
             $this->store->finish();
