@@ -69,7 +69,9 @@ if ($documentModule !== null) {
     Zend_Registry::set('Client', ['id' => 7]);
     foreach (['de_DE', 'en_US'] as $locale) {
         $view = new NotificationTestView();
-        $view->catalog = array_replace(require $root . '/languages/' . $locale . '/default/document.php', require $root . '/languages/' . $locale . '/' . $documentModule . '/common.php');
+        // Finish renders its controls with the shared Button helper, as the real view does.
+        $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+        $view->catalog = array_replace(require $root . '/languages/' . $locale . '/default/document.php',require $root . '/languages/' . $locale . '/' . $documentModule . '/common.php');
         $view->form = $view;
         $view->module = $documentModule;
         $view->documentValidation = ['status' => 'success'];
