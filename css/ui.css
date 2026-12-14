@@ -3250,3 +3250,6 @@ cursor: default;
 .dw-import-report__sheets { max-width: 100%; overflow-x: auto; margin: 12px 0; }
 .dw-import-report__sheets .dw-table { min-width: 720px; }
 .dw-import-report__sheets th { text-align: left; overflow-wrap: normal; word-break: normal; }
+
+/* eBay upload server: server key fingerprints wrap on small screens. */
+.dw-ebay-server code { overflow-wrap: anywhere; }

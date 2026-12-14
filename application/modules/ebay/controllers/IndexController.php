@@ -68,6 +68,7 @@ class Ebay_IndexController extends Zend_Controller_Action
 		$this->view->form = $form;
 		$this->view->stats = $stats;
 		$this->view->files = $files;
+		$this->view->servers = DEEC_Ebay_Sftp::statuses($accounts);
 		$this->view->accounts = $accounts;
 		$this->view->options = $options;
 		$this->view->toolbar = $toolbar;
@@ -103,6 +104,7 @@ class Ebay_IndexController extends Zend_Controller_Action
 
 		$this->view->form = $form;
 		$this->view->stats = $stats;
+		$this->view->servers = DEEC_Ebay_Sftp::statuses($accounts);
 		$this->view->accounts = $accounts;
 		$this->view->options = $options;
 		$this->view->toolbar = $toolbar;
@@ -134,11 +136,12 @@ class Ebay_IndexController extends Zend_Controller_Action
 
 		$accountDb = new Ebay_Model_DbTable_Account();
 		if($account = $this->getAuthorizedAccount($accountDb)) {
-			if($this->getEbay()->uploadFile($account)) {
+			try {
+				$this->getEbay()->uploadFile($account);
 				$accountDb->updateAccount($account['id'], array('uploaded' => date('Y-m-d H:i:s'), 'uploadedby' => $this->_user['id']));
 				$this->_flashMessenger->addMessage('MESSAGES_RECORDS_SUCCESFULLY_UPLOADED');
-			} else {
-				$this->_flashMessenger->addMessage('MESSAGES_RECORDS_ERROR');
+			} catch(DomainException $exception) {
+				$this->_flashMessenger->addMessage($exception->getMessage());
 			}
 		}
 

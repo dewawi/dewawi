@@ -284,6 +284,20 @@ Entwicklungsstand.
   Funktionsargumente protokolliert (`zend.exception_ignore_args = Off`). Der Installer
   entfernt die Datenbankzugangsdaten nach dem Schreiben von `configs/database.ini` aus seiner
   PHP-Sitzung.
+- eBay-Upload (SFTP): Der Upload sendete das im Klartext gespeicherte Passwort an jeden
+  Server, ohne dessen Schlüssel zu prüfen. Jetzt muss ein Administrator den Schlüssel des
+  Upload-Servers einmal bestätigen (*eBay → Konten → Upload-Server → Einrichten*: Server,
+  Port, Benutzername, Passwort speichern, angezeigten Fingerabdruck mit den Angaben des
+  Anbieters vergleichen, „Diesem Schlüssel vertrauen“). Jeder Upload prüft den Schlüssel vor
+  der Anmeldung; bei fehlendem, unbestätigtem oder geändertem Schlüssel werden keine
+  Zugangsdaten gesendet. Server in privaten Netzen nur nach Freigabe in `configs/mail.ini`.
+- eBay-Zugangsdaten (SFTP-Passwort, eBay-Token, Zertifikats-ID) werden nur noch verschlüsselt
+  gespeichert, mit dem vorhandenen Installationsschlüssel `configs/mail-credentials.key`
+  (eigener Verwendungszweck, gebunden an Mandant, Konto und beim SFTP-Passwort an Server,
+  Port und Benutzer). Ein Klartextwert wird nie mehr verwendet. Das Passwort ist nur noch für
+  Administratoren und nur schreibend zugänglich; der Upload-Link der Übersicht verlangt
+  POST mit CSRF-Token und erscheint erst, wenn der Server bereit ist. Siehe
+  [eBay-Zugangsdaten](docs/ebay-credentials.md).
 
 ### Fehlerbehebungen
 
@@ -414,6 +428,13 @@ Entwicklungsstand.
   danach. Mit „Eingeloggt bleiben“ ist spätestens alle 30 Tage eine neue Anmeldung nötig.
   Sitzungsdateien in `session/`, die 30 Tage nicht genutzt wurden, entfernt PHP jetzt auch
   dort, wo `php.ini` das Aufräumen abschaltet (bei etwa jeder tausendsten Anfrage).
+- eBay-Upload: Vorhandene eBay-Zugangsdaten stellt das Update in der Wartung automatisch
+  auf die verschlüsselte Form um; sonst `php application/cli/ebay-credentials.php
+  --mode=inventory` und `--mode=convert --execute=<inventory_sha256>` ausführen. Danach den
+  Schlüssel `configs/mail-credentials.key` sichern. Vor dem nächsten Upload bestätigt ein
+  Administrator je Konto den Serverschlüssel. Der Upload benötigt phpseclib (Paket
+  `php-phpseclib` des Betriebssystems oder `vendor/` mit phpseclib 3); ohne es meldet der
+  Upload „SFTP-Unterstützung nicht installiert“, die Artikeldatei wird weiter erzeugt.
 
 ### Bekannte Einschränkungen
 

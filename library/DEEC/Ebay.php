@@ -52,25 +52,24 @@ class DEEC_eBay {
 		}
 	}
 
-	public function uploadFile(array $account) {
-		$userid = $account['userid'];
+	/**
+	 * Uploads the account's export archive through DEEC_Ebay_Sftp (confirmed server key, encrypted password).
+	 * @throws DomainException with the message key of the reason it did not happen
+	 */
+	public function uploadFile(array $account): void {
 		require_once($this->basePath.'/library/eBay/ebay.php');
 		$eBay = new eBay();
-		//Upload file to eBay FTP
-		$productFileZip = 'product-'.$userid.'.zip';
 		require_once(BASE_PATH.'/library/DEEC/Directory.php');
 		$Directory = new DEEC_Directory();
-		$fileUrl = $Directory->getShortUrl($account['clientid']);
-		$filePath = $this->basePath.'/files/ebay/'.$fileUrl;
-		if(file_exists($filePath.'/'.$productFileZip)) {
-			if($eBay->uploadFTP($account, $filePath, $productFileZip, 'product')) {
-				return true;
-			} else {
-				return false; // Return false to indicate failure
-			}
-		} else {
-			$eBay->log('File not found for upload: '.$filePath.$productFileZip);
-			return false; // Return false to indicate failure
+		$productFileZip = 'product-'.$account['userid'].'.zip';
+		$filePath = $this->basePath.'/files/ebay/'.$Directory->getShortUrl($account['clientid']);
+		try {
+			if(!is_file($filePath.'/'.$productFileZip)) throw new DomainException('EBAY_UPLOAD_FILE_MISSING');
+			DEEC_Ebay_Sftp::upload($account, $filePath.'/'.$productFileZip, '/store/product/'.$productFileZip);
+		} catch(DomainException $exception) {
+			$eBay->log('Upload for account '.(int)$account['id'].' not done: '.$exception->getMessage());
+			throw $exception;
 		}
+		$eBay->log('Upload for account '.(int)$account['id'].' successful: '.$productFileZip);
 	}
 }

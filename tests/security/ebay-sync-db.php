@@ -41,30 +41,36 @@ function check(bool $condition, string $message): void
 
 // Temporary application root: repository code, synthetic configuration, media, export files and logs.
 $app = $work . '/app';
-foreach (['library/eBay', 'configs', 'logs', 'files/ebay/7/0/7', 'files/ebay/9/0/9', 'files/ebay/1/2/12', 'media/7/0/7/images', 'media/9/0/9/images', 'media/1/2/12/images', 'stub/phpseclib/Net'] as $dir) mkdir($app . '/' . $dir, 0700, true);
+foreach (['library/eBay', 'configs', 'logs', 'files/ebay/7/0/7', 'files/ebay/9/0/9', 'files/ebay/1/2/12', 'media/7/0/7/images', 'media/9/0/9/images', 'media/1/2/12/images', 'vendor'] as $dir) mkdir($app . '/' . $dir, 0700, true);
 symlink($root . '/library/DEEC', $app . '/library/DEEC');
-// The eBay library loads a system SFTP client by absolute path; only that path is redirected to the simulation.
+// The feed library is used unchanged; it neither loads an SFTP client nor reads the upload password.
 $source = file_get_contents($root . '/library/eBay/ebay.php');
-$copy = str_replace("'/usr/share/php/phpseclib/", "'" . $app . '/stub/phpseclib/', $source, $replaced);
-check($replaced === 2 && str_replace("'" . $app . '/stub/phpseclib/', "'/usr/share/php/phpseclib/", $copy) === $source, 'eBay library copy differs beyond the SFTP client path');
-file_put_contents($app . '/library/eBay/ebay.php', $copy);
-file_put_contents($app . '/stub/phpseclib/autoload.php', "<?php\n");
-file_put_contents($app . '/stub/phpseclib/Net/SFTP.php', <<<'PHP'
+check(!preg_match('/phpseclib|ssh2_|ftptoken|ftpusername|ftphost/i', $source), 'eBay feed library loads an SFTP client or reads upload credentials');
+copy($root . '/library/eBay/ebay.php', $app . '/library/eBay/ebay.php');
+// Simulated phpseclib 3 of vendor/ as DEEC_Ebay_Sftp loads it: records calls, never opens a connection.
+file_put_contents($app . '/vendor/autoload.php', "<?php\nspl_autoload_register(static function (\$class) { if (\$class === 'phpseclib3\\\\Net\\\\SFTP') require __DIR__ . '/sftp.php'; });\n");
+file_put_contents($app . '/vendor/sftp.php', <<<'PHP'
 <?php
 
-namespace phpseclib\Net;
+namespace phpseclib3\Net;
 
-// Simulated SFTP client: records calls and never opens a connection.
 class SFTP
 {
 	const SOURCE_LOCAL_FILE = 1;
 	public static array $calls = [];
+	public static string $key = '';
 	private string $host;
 
-	public function __construct($host, $port = 22)
+	public function __construct($host, $port = 22, $timeout = 10)
 	{
 		$this->host = (string)$host;
 		self::$calls[] = ['connect', $this->host, (string)$port];
+	}
+
+	public function getServerPublicHostKey()
+	{
+		self::$calls[] = ['hostkey', $this->host];
+		return self::$key;
 	}
 
 	public function login($username, $password)
@@ -78,8 +84,17 @@ class SFTP
 		self::$calls[] = ['put', $this->host, (string)$remote, (string)$local];
 		return true;
 	}
+
+	public function disconnect()
+	{
+		self::$calls[] = ['disconnect', $this->host];
+	}
 }
 PHP);
+// Synthetic upload servers in a documentation network that only this fixture allows.
+file_put_contents($app . '/configs/mail.ini', "[network]\nallow[] = 203.0.113.0/24\n");
+DEEC_Mail_NetworkPolicy::$resolver = static fn(string $host): array => ['own-seller.sftp.invalid' => ['203.0.113.1'], 'foreign-seller.sftp.invalid' => ['203.0.113.2'], 'own-second.sftp.invalid' => ['203.0.113.3']][$host] ?? [];
+$serverKey = 'ssh-ed25519 ' . base64_encode(pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . str_repeat("\x5a", 32));
 file_put_contents($app . '/configs/database.ini', "[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\nresources.db.params.password = \"\"\nresources.db.params.dbname = dewawi_ebay_sync_test\n");
 $image = imagecreatetruecolor(600, 600);
 foreach (['7/0/7', '9/0/9', '1/2/12'] as $dir) imagepng($image, $app . '/media/' . $dir . '/images/product.png');
@@ -96,8 +111,10 @@ $pdo = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE =>
 $pdo->exec('CREATE DATABASE dewawi_ebay_sync_test CHARACTER SET utf8mb4');
 $pdo->exec('USE dewawi_ebay_sync_test');
 $structure = file_get_contents($root . '/install/config/structure.sql');
-foreach (['ebayaccount', 'ebaylisting', 'ebaytemplate', 'item', 'itematr', 'media', 'taxrate', 'manufacturer', 'pricerule', 'category'] as $table) {
-	check(preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\n\) ENGINE=[^;]+;/s', $structure, $match) === 1, 'Schema missing: ' . $table);
+// The credential tables are those the stored-credential check of the installation key reads.
+$pdo->exec('SET foreign_key_checks = 0');
+foreach (['ebayaccount', 'ebaylisting', 'ebaytemplate', 'item', 'itematr', 'media', 'taxrate', 'manufacturer', 'pricerule', 'category', 'mailbox', 'user', 'config', 'shop'] as $table) {
+	check(preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\n\) ENGINE=[^;]+;/s', $structure, $match) === 1, 'Schema missing: ' . $table);
 	$pdo->exec($match[0]);
 }
 function insert(PDO $pdo, string $table, array $row): void
@@ -201,7 +218,7 @@ foreach ($invalid as $case => $value) {
 		check(microtime(true) - $started < 2, "Rejected $action took the injected delay: $case");
 	}
 }
-check(EbaySyncController::$services === 0 && !class_exists('DEEC_eBay', false) && !class_exists('eBay', false) && !class_exists('phpseclib\\Net\\SFTP', false) && EbaySyncFlash::$messages === [], 'Rejected request loaded the eBay service or SFTP client, or reported success');
+check(EbaySyncController::$services === 0 && !class_exists('DEEC_eBay', false) && !class_exists('eBay', false) && !class_exists('phpseclib3\\Net\\SFTP', false) && EbaySyncFlash::$messages === [], 'Rejected request loaded the eBay service or SFTP client, or reported success');
 check([$listings(), $accounts(), $files()] === $before && !is_file($app . '/logs/ebay.log'), 'Rejected request changed listings, accounts, export files or logs');
 check(!str_contains(file_get_contents($work . '/general.log'), 'ebay-probe'), 'Injected account ID reached the database');
 
@@ -220,25 +237,41 @@ check(!preg_match('/FOREIGN|Foreign/', $csv) && !str_contains(file_get_contents(
 $rows = array_map('str_getcsv', array_filter(explode("\n", $csv)));
 $line = array_values(array_filter($rows, static fn(array $row): bool => in_array('OWN-101', $row, true)))[0] ?? [];
 check(in_array('11.9', $line, true) && in_array('Own brand', $line, true), 'Own listing price or brand changed (foreign price rule or tax rate applied)');
-check(\phpseclib\Net\SFTP::$calls === [], 'Sync contacted SFTP');
+check(!class_exists('phpseclib3\\Net\\SFTP', false) && !class_exists('phpseclib\\Net\\SFTP', false), 'Sync loaded an SFTP client');
 $log = file_get_contents($work . '/general.log');
 check(str_contains($log, 'ebaylisting') && str_contains($log, 'Execute') && !str_contains($log, 'ebay-probe'), 'Database query log unavailable or injected value executed');
 
-// Authorized upload uses only the own account credentials and the own export archive.
+// Upload passwords of earlier versions are never used: nothing connects before conversion and server confirmation.
 EbaySyncFlash::$messages = [];
 dispatchEbay('upload', ['accountid' => '1']);
-check(\phpseclib\Net\SFTP::$calls === [
-	['connect', 'own-seller.sftp.invalid', '22'],
-	['login', 'own-seller.sftp.invalid', 'own-seller-user', 'own-seller-secret'],
-	['put', 'own-seller.sftp.invalid', '/store/product/product-own-seller.zip', $app . '/files/ebay/7/0/7/product-own-seller.zip'],
+check(!class_exists('phpseclib3\\Net\\SFTP', false) && EbaySyncFlash::$messages === ['EBAY_HOSTKEY_UNCONFIRMED'] && $accounts()[1]['uploaded'] === null, 'Upload used an unconfirmed server');
+// The update converts the stored values; an administrator confirms the server key of the own account.
+$credentials = new DEEC_Ebay_Credentials(Zend_Db_Table::getDefaultAdapter());
+$credentials->convert($credentials->inventory()['inventory_sha256']);
+check((int)$pdo->query('SELECT COUNT(*) FROM ebayaccount WHERE ftptoken IS NOT NULL OR token IS NOT NULL OR ftpcredential IS NULL')->fetchColumn() === 0, 'Stored credentials not converted');
+$own = $pdo->query('SELECT * FROM ebayaccount WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+check($credentials->trust(7, 1, $own, DEEC_Ebay_Sftp::trust($own, DEEC_Ebay_Sftp::fingerprint($serverKey))), 'Server key not confirmed');
+
+// Authorized upload checks the server key first and uses only the own account credentials and export archive.
+EbaySyncFlash::$messages = [];
+check(DEEC_Ebay_Sftp::library() === 'phpseclib3\Net\SFTP', 'Simulated phpseclib 3 not loaded from vendor/');
+\phpseclib3\Net\SFTP::$key = $serverKey;
+dispatchEbay('upload', ['accountid' => '1']);
+check(\phpseclib3\Net\SFTP::$calls === [
+	['connect', '203.0.113.1', '22'],
+	['hostkey', '203.0.113.1'],
+	['login', '203.0.113.1', 'own-seller-user', 'own-seller-secret'],
+	['put', '203.0.113.1', '/store/product/product-own-seller.zip', $app . '/files/ebay/7/0/7/product-own-seller.zip'],
+	['disconnect', '203.0.113.1'],
 ] && EbaySyncFlash::$messages === ['MESSAGES_RECORDS_SUCCESFULLY_UPLOADED'], 'Authorized upload used other credentials or files');
+check(!preg_match('/secret|api-token/', file_get_contents($app . '/logs/ebay.log')), 'Upload log shows credentials');
 check($accounts()[1]['uploaded'] !== null && (int)$accounts()[1]['uploadedby'] === 42, 'Authorized upload was not recorded');
 
 // A second own account keeps its separate export, listings and missing-file error.
 EbaySyncFlash::$messages = [];
-\phpseclib\Net\SFTP::$calls = [];
+\phpseclib3\Net\SFTP::$calls = [];
 dispatchEbay('upload', ['accountid' => '3']);
-check(\phpseclib\Net\SFTP::$calls === [] && EbaySyncFlash::$messages === ['MESSAGES_RECORDS_ERROR'] && $accounts()[3]['uploaded'] === null, 'Missing own export was uploaded or not reported');
+check(\phpseclib3\Net\SFTP::$calls === [] && EbaySyncFlash::$messages === ['EBAY_UPLOAD_FILE_MISSING'] && $accounts()[3]['uploaded'] === null, 'Missing own export was uploaded or not reported');
 $previous = $listings();
 dispatchEbay('sync', ['accountid' => '3']);
 $after = $listings();
@@ -304,7 +337,7 @@ $before = $rows();
 [$status, $body, $json] = accountRequest('edit', ['locale' => 'en_US'], 1);
 check($status === 200 && is_array($json) && $json['locale'] === 'en_US' && $rows()[1]['locale'] === 'en_US', 'Own account setting not saved: ' . $body);
 check(!array_diff(array_keys($json), $public) && !$secret($body), 'Account response exposes credentials or internal columns: ' . implode(',', array_keys($json)));
-foreach (['ftphost', 'ftptoken', 'token', 'serverurl', 'devid', 'clientid', 'deleted', 'modified', 'created', 'id'] as $column) {
+foreach (['ftphost', 'ftptoken', 'ftpcredential', 'ftphostkey', 'token', 'tokencredential', 'certcredential', 'serverurl', 'devid', 'clientid', 'deleted', 'modified', 'created', 'id'] as $column) {
 	$current = $rows();
 	[$status, $body, $json] = accountRequest('edit', [$column => $column === 'clientid' ? '9' : 'attacker.invalid'], 1);
 	check(($json['message'] ?? null) === 'MESSAGES_FORM_IS_INVALID' && $rows() == $current && !$secret($body), 'Account column set through the browser: ' . $column);
@@ -330,7 +363,7 @@ foreach ([2, 6, 999] as $id) {
 check($rows() == $current, 'Foreign or unknown account changed');
 [$status, $body, $json] = accountRequest('add', ['userid' => 'new-seller', 'locale' => 'de_DE', 'ftphost' => 'attacker.invalid', 'ftptoken' => 'forged', 'token' => 'forged', 'serverurl' => 'https://attacker.invalid', 'clientid' => '9', 'id' => '1', 'created' => '2000-01-01 00:00:00']);
 $added = $rows()[$json['id'] ?? 0] ?? [];
-check(($added['userid'] ?? null) === 'new-seller' && (int)$added['clientid'] === 7 && $added['ftphost'] === null && $added['token'] === null && $added['serverurl'] === null && $added['created'] !== '2000-01-01 00:00:00', 'New account took over credentials, tenant or dates from the request');
+check(($added['userid'] ?? null) === 'new-seller' && (int)$added['clientid'] === 7 && $added['ftphost'] === null && $added['token'] === null && $added['ftpcredential'] === null && $added['ftphostkey'] === null && $added['serverurl'] === null && $added['created'] !== '2000-01-01 00:00:00', 'New account took over credentials, tenant or dates from the request');
 check(!array_diff(array_keys($json), $public) && !$secret($body), 'New account response exposes credentials');
 check(array_intersect_key($rows(), $before) == array_intersect_key($current, $before), 'Adding an account changed existing accounts');
 

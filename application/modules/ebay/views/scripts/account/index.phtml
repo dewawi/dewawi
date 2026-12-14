@@ -28,6 +28,9 @@ echo $this->Pagination();
 			<th class="returnpolicy" width="8%">
 				<?php echo $this->translate('EBAY_RETURN_POLICY'); ?>
 			</th>
+			<th class="uploadserver" width="10%">
+				<?php echo $this->translate('EBAY_UPLOAD_SERVER'); ?>
+			</th>
 			<th width="8%"></th>
 		</tr>
 	</thead>
@@ -52,6 +55,9 @@ echo $this->Pagination();
 				</td>
 				<td data-label="<?php echo $this->translate('EBAY_RETURN_POLICY') ?>" class="returnpolicy">
 					<span class="editable" data-name="returnpolicy"><?php echo $this->escape($account->returnpolicy); ?></span>
+				</td>
+				<td data-label="<?php echo $this->translate('EBAY_UPLOAD_SERVER') ?>" class="uploadserver">
+					<?php echo $this->partial('account/server.phtml', ['status' => $this->servers[$account->id] ?? 'unconfigured', 'id' => $account->id, 'admin' => !empty($this->user['admin'])]); ?>
 				</td>
 				<td class="buttons">
 					<?php echo $this->Button('copy'); ?>
@@ -80,6 +86,7 @@ echo $this->Pagination();
 			<td>
 				<?php echo $this->form->returnpolicy; ?>
 			</td>
+			<td></td>
 			<td class="buttons">
 				<?php echo $this->toolbar->save; ?>
 			</td>

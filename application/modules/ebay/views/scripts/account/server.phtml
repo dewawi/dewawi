@@ -1,0 +1,9 @@
+<?php
+// Upload server state of an account, with the setup link for administrators.
+$label = $this->escape($this->translate('EBAY_SERVER_STATUS_' . strtoupper($this->status)));
+$badge = ['ready' => 'released', 'unavailable' => 'delete', 'unconfigured' => 'default'][$this->status] ?? 'warning';
+?>
+<span class="dw-badge dw-badge--<?php echo $badge; ?>"><?php echo $label; ?></span>
+<?php if ($this->admin) : ?>
+	<a href="<?php echo $this->escape($this->url(['module' => 'ebay', 'controller' => 'account', 'action' => 'view', 'id' => (int)$this->id], 'default', true)); ?>"><?php echo $this->escape($this->translate('EBAY_UPLOAD_SERVER_SETUP')); ?></a>
+<?php endif; ?>

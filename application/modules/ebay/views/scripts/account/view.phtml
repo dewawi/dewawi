@@ -1,0 +1,89 @@
+<?php
+$e = fn($value) => $this->escape((string)$value);
+$back = $this->url(['module' => 'ebay', 'controller' => 'account', 'action' => 'index'], 'default', true);
+if ($this->denied) :
+	$this->headTitle($this->translate('EBAY_UPLOAD_SERVER'));
+?>
+<p class="dw-alert dw-alert--danger" role="alert"><?php echo $e($this->translate($this->denied)); ?></p>
+<p><a class="dw-btn" href="<?php echo $e($back); ?>"><?php echo $e($this->translate('EBAY_BACK_TO_ACCOUNTS')); ?></a></p>
+<?php
+	return;
+endif;
+$id = (int)$this->account['id'];
+$action = fn(string $name) => $this->url(['module' => 'ebay', 'controller' => 'account', 'action' => $name, 'id' => $id], 'default', true);
+$badges = ['ready' => 'released', 'unavailable' => 'delete', 'unconfigured' => 'default'];
+$password = $this->password;
+$trusted = $this->trusted;
+$probe = $this->probe;
+$matches = $probe && $trusted && hash_equals($trusted['fingerprint'], $probe['fingerprint']);
+$title = sprintf($this->translate('EBAY_UPLOAD_SERVER_TITLE'), $this->account['userid']);
+$this->headTitle($title);
+echo $this->Messages();
+?>
+<div class="dw-form-layout dw-ebay-server">
+	<div>
+		<h2><?php echo $e($title); ?> <span class="dw-badge dw-badge--<?php echo $badges[$this->status] ?? 'warning'; ?>"><?php echo $e($this->translate('EBAY_SERVER_STATUS_' . strtoupper($this->status))); ?></span></h2>
+		<p class="dw-field__description"><?php echo $e($this->translate('EBAY_UPLOAD_SERVER_HELP')); ?></p>
+	</div>
+	<?php if (!$this->library) : ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('EBAY_SFTP_UNAVAILABLE')); ?></p><?php endif; ?>
+	<?php if ($this->error) : ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
+
+	<form class="dw-card" method="post" action="<?php echo $e($action('server')); ?>" autocomplete="off">
+		<h3 class="dw-card__title"><?php echo $e($this->translate('EBAY_SERVER_ACCESS')); ?></h3>
+		<div class="dw-filter-grid">
+			<div class="dw-field">
+				<label class="dw-label" for="ebay-host"><?php echo $e($this->translate('EBAY_SERVER_HOST')); ?></label>
+				<input class="dw-input" id="ebay-host" name="ftphost" required maxlength="253" spellcheck="false" value="<?php echo $e($this->settings['ftphost']); ?>">
+			</div>
+			<div class="dw-field">
+				<label class="dw-label" for="ebay-port"><?php echo $e($this->translate('EBAY_SERVER_PORT')); ?></label>
+				<input class="dw-input" id="ebay-port" name="ftpport" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" value="<?php echo $e($this->settings['ftpport']); ?>">
+			</div>
+			<div class="dw-field">
+				<label class="dw-label" for="ebay-user"><?php echo $e($this->translate('EBAY_SERVER_USER')); ?></label>
+				<input class="dw-input" id="ebay-user" name="ftpusername" required maxlength="255" autocomplete="off" spellcheck="false" value="<?php echo $e($this->settings['ftpusername']); ?>">
+			</div>
+			<div class="dw-field">
+				<label class="dw-label" for="ebay-password"><?php echo $e($this->translate('EBAY_SERVER_PASSWORD')); ?></label>
+				<input class="dw-input" id="ebay-password" name="password" type="password" autocomplete="new-password" maxlength="<?php echo DEEC_Ebay_Credentials::TYPES['sftp'][2]; ?>" value="">
+				<span class="dw-field__description"><?php echo $e($this->translate('EBAY_SERVER_PASSWORD_' . strtoupper($password))); ?></span>
+				<?php if ($password !== 'none') : ?>
+					<label><input type="checkbox" name="remove" value="1"> <?php echo $e($this->translate('EBAY_SERVER_PASSWORD_REMOVE')); ?></label>
+				<?php endif; ?>
+			</div>
+		</div>
+		<p class="dw-field__description"><?php echo $e($this->translate('EBAY_SERVER_MOVE_HELP')); ?></p>
+		<p><button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($this->translate('EBAY_SERVER_SAVE')); ?></button></p>
+	</form>
+
+	<section class="dw-card" aria-labelledby="ebay-identity">
+		<h3 class="dw-card__title" id="ebay-identity"><?php echo $e($this->translate('EBAY_SERVER_IDENTITY')); ?></h3>
+		<?php if ($trusted) : ?>
+			<p><span class="dw-label"><?php echo $e($this->translate('EBAY_HOSTKEY_TRUSTED_KEY')); ?>:</span> <code><?php echo $e($trusted['type'] . ' ' . $trusted['fingerprint']); ?></code></p>
+		<?php elseif ($this->saved) : ?>
+			<p class="dw-field__description"><?php echo $e($this->translate('EBAY_HOSTKEY_NONE')); ?></p>
+		<?php else : ?>
+			<p class="dw-field__description"><?php echo $e($this->translate('EBAY_HOSTKEY_SAVE_FIRST')); ?></p>
+		<?php endif; ?>
+		<?php if ($matches) : ?>
+			<p class="dw-alert dw-alert--success" role="status"><?php echo $e($this->translate('EBAY_HOSTKEY_MATCHES')); ?></p>
+		<?php elseif ($probe) : ?>
+			<?php if ($trusted) : ?><p class="dw-alert dw-alert--warning" role="alert"><?php echo $e($this->translate('EBAY_HOSTKEY_DIFFERS')); ?></p><?php endif; ?>
+			<p><span class="dw-label"><?php echo $e($this->translate('EBAY_HOSTKEY_REPORTED')); ?>:</span> <code><?php echo $e($probe['type'] . ' ' . $probe['fingerprint']); ?></code></p>
+			<p class="dw-field__description"><?php echo $e($this->translate('EBAY_HOSTKEY_COMPARE')); ?></p>
+			<form method="post" action="<?php echo $e($action('hostkey')); ?>">
+				<input type="hidden" name="step" value="trust">
+				<input type="hidden" name="fingerprint" value="<?php echo $e($probe['fingerprint']); ?>">
+				<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($this->translate('EBAY_HOSTKEY_TRUST')); ?></button>
+			</form>
+		<?php endif; ?>
+		<?php if ($this->saved && $this->library) : ?>
+			<form method="post" action="<?php echo $e($action('hostkey')); ?>">
+				<input type="hidden" name="step" value="fetch">
+				<p><button type="submit" class="dw-btn"><?php echo $e($this->translate('EBAY_HOSTKEY_FETCH')); ?></button></p>
+			</form>
+		<?php endif; ?>
+	</section>
+
+	<p><a href="<?php echo $e($back); ?>"><?php echo $e($this->translate('EBAY_BACK_TO_ACCOUNTS')); ?></a></p>
+</div>

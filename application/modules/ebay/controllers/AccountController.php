@@ -47,6 +47,7 @@ class Ebay_AccountController extends Zend_Controller_Action
 		$accounts = $get->accounts($params, $options);
 
 		$this->view->form = $form;
+		$this->view->servers = DEEC_Ebay_Sftp::statuses($accounts);
 		$this->view->accounts = $accounts;
 		$this->view->options = $options;
 		$this->view->toolbar = $toolbar;
@@ -69,6 +70,7 @@ class Ebay_AccountController extends Zend_Controller_Action
 		$accounts = $get->accounts($params, $options);
 
 		$this->view->form = $form;
+		$this->view->servers = DEEC_Ebay_Sftp::statuses($accounts);
 		$this->view->accounts = $accounts;
 		$this->view->options = $options;
 		$this->view->toolbar = $toolbar;
@@ -219,6 +221,111 @@ class Ebay_AccountController extends Zend_Controller_Action
 	public function validateAction()
 	{
 		$this->_helper->Validate();
+	}
+
+	// Upload server of an account (administrators only): settings, write-only password and the confirmed server key.
+	public function viewAction()
+	{
+		if($account = $this->serverAccount()) $this->showServer($account);
+	}
+
+	public function serverAction()
+	{
+		if(!$account = $this->serverAccount()) return;
+		$post = $this->getRequest()->getPost();
+		$settings = [];
+		foreach(['ftphost', 'ftpport', 'ftpusername'] as $name) $settings[$name] = is_string($post[$name] ?? null) ? $post[$name] : '';
+		$password = is_string($post['password'] ?? null) ? $post['password'] : null;
+		try {
+			$this->credentials()->saveServer((int)$account['clientid'], (int)$account['id'], $settings, $password, !empty($post['remove']));
+		} catch(DomainException $exception) {
+			$this->getResponse()->setHttpResponseCode(422);
+			return $this->showServer($account, $exception->getMessage(), $settings);
+		}
+		$this->_flashMessenger->addMessage(['type' => 'success', 'message' => 'EBAY_SERVER_SAVED']);
+		// A server without a confirmed key shows its key right away for the confirmation.
+		$account = (new Ebay_Model_DbTable_Account())->getById((int)$account['id']);
+		if($account && !DEEC_Ebay_Sftp::trusted($account)) $this->fetchKey($account);
+		$this->_helper->redirector->gotoSimple('view', 'account', 'ebay', ['id' => (int)$account['id']]);
+	}
+
+	// step=fetch shows the key the server proves now; step=trust confirms exactly that key for the current settings.
+	public function hostkeyAction()
+	{
+		if(!$account = $this->serverAccount()) return;
+		$request = $this->getRequest();
+		if($request->getPost('step') === 'trust') {
+			$probe = $this->probe($account);
+			$fingerprint = $request->getPost('fingerprint');
+			if($probe && is_string($fingerprint) && hash_equals($probe['fingerprint'], $fingerprint)
+				&& $this->credentials()->trust((int)$account['clientid'], (int)$account['id'], $probe, DEEC_Ebay_Sftp::trust($account, $probe))) {
+				$session = new Zend_Session_Namespace('EbayHostKey');
+				unset($session->probe);
+				$this->_flashMessenger->addMessage(['type' => 'success', 'message' => 'EBAY_HOSTKEY_TRUSTED']);
+			} else {
+				$this->_flashMessenger->addMessage(['type' => 'warning', 'message' => 'EBAY_HOSTKEY_PROBE_EXPIRED']);
+			}
+		} else {
+			$this->fetchKey($account);
+		}
+		$this->_helper->redirector->gotoSimple('view', 'account', 'ebay', ['id' => (int)$account['id']]);
+	}
+
+	// The account of the current tenant for an administrator; otherwise 403 or 404 and null.
+	private function serverAccount(): ?array
+	{
+		$this->_helper->viewRenderer->setRender('view');
+		$this->view->denied = null;
+		$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		$account = $id && !empty($this->_user['admin']) ? (new Ebay_Model_DbTable_Account())->getById($id) : null;
+		if($account) return $account;
+		$this->getResponse()->setHttpResponseCode(empty($this->_user['admin']) ? 403 : 404);
+		$this->view->denied = empty($this->_user['admin']) ? 'EBAY_SERVER_DENIED' : 'MESSAGES_RECORD_UNAVAILABLE';
+		return null;
+	}
+
+	private function showServer(array $account, ?string $error = null, array $settings = []): void
+	{
+		$this->_helper->viewRenderer->setRender('view');
+		$probe = $this->probe($account);
+		$this->view->assign([
+			'account' => ['id' => (int)$account['id'], 'userid' => (string)$account['userid']],
+			'settings' => $settings + ['ftphost' => (string)$account['ftphost'], 'ftpport' => (string)($account['ftpport'] ?: DEEC_Ebay_Credentials::DEFAULT_PORT), 'ftpusername' => (string)$account['ftpusername']],
+			'saved' => DEEC_Ebay_Credentials::server($account)['host'] !== '',
+			'password' => DEEC_Ebay_Credentials::state('sftp', $account),
+			'status' => DEEC_Ebay_Sftp::status($account),
+			'trusted' => DEEC_Ebay_Sftp::trusted($account),
+			'probe' => $probe ? ['type' => $probe['type'], 'fingerprint' => $probe['fingerprint']] : null,
+			'library' => DEEC_Ebay_Sftp::library() !== null,
+			'error' => $error,
+			'messages' => $this->_flashMessenger->getMessages(),
+		]);
+	}
+
+	// Connects without credentials and keeps the proved key in the session for the confirmation.
+	private function fetchKey(array $account): void
+	{
+		$session = new Zend_Session_Namespace('EbayHostKey');
+		unset($session->probe);
+		try {
+			$session->probe = ['id' => (int)$account['id'], 'ftphost' => $account['ftphost'], 'ftpport' => $account['ftpport'], 'time' => time()] + DEEC_Ebay_Sftp::probe($account);
+		} catch(DomainException $exception) {
+			$this->_flashMessenger->addMessage(['type' => 'warning', 'message' => $exception->getMessage()]);
+		}
+	}
+
+	// The key fetched in this session for exactly the current settings of $account within the last 15 minutes.
+	private function probe(array $account): ?array
+	{
+		$session = new Zend_Session_Namespace('EbayHostKey');
+		$probe = isset($session->probe) ? $session->probe : null;
+		if(!is_array($probe) || $probe['id'] !== (int)$account['id'] || $probe['ftphost'] !== $account['ftphost'] || $probe['ftpport'] !== $account['ftpport'] || $probe['time'] < time() - 900) return null;
+		return $probe;
+	}
+
+	private function credentials(): DEEC_Ebay_Credentials
+	{
+		return new DEEC_Ebay_Credentials((new Ebay_Model_DbTable_Account())->getAdapter());
 	}
 
 	public function getProductCategoryIndex() {

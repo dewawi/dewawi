@@ -161,10 +161,13 @@ class DewawiDatabaseUpdates
     }
 
     // Steps without an operator decision (conversion, old sessions) inside maintenance; a failure keeps the readiness blocking.
+    // The eBay credentials are converted independently; a failure leaves them unused until the operator converts them.
     private function secureSmtp(): void
     {
         try { (new DEEC_Mail_SmtpConversion($this->db))->secure(); }
         catch (Throwable $e) { /* The readiness still names the open step; nothing is reported as done. */ }
+        try { (new DEEC_Ebay_Credentials($this->db))->secure(); }
+        catch (Throwable $e) { /* The inventory of application/cli/ebay-credentials.php still names them. */ }
     }
 
     // Records an explicit release of the current SMTP readiness (or refuses it) before maintenance ends.

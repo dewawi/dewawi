@@ -1,10 +1,6 @@
 <?php
 
-require_once '/usr/share/php/phpseclib/autoload.php';
-require_once '/usr/share/php/phpseclib/Net/SFTP.php';
-
-use phpseclib\Net\SFTP;
-
+// Feed generation of the eBay export; the upload is DEEC_Ebay_Sftp.
 class eBay {
 
 	public function getProductIndex() {
@@ -411,88 +407,6 @@ class eBay {
 		}
 
 		return $productLines;
-	}
-
-	public function uploadFTP($account, $filePath, $filename, $type)
-	{
-		$host = $account['ftphost'];
-		$user = $account['ftpusername'];
-		$pass = $account['ftptoken'];
-		$port = $account['ftpport'];
-		$remoteDir = '/store/'.$type.'/';
-
-		// Create an SFTP object
-		$sftp = new SFTP($host, $port);
-
-		// Connect and authenticate
-		if (!$sftp->login($user, $pass)) {
-			$this->log("SSH login failed");
-			return false; // Return false to indicate failure
-		} else {
-			$this->log("SSH login successful");
-		}
-
-		// Upload the file
-		$remoteFilePath = $remoteDir.$filename;
-		$localFilePath = $filePath.'/'.$filename;
-		if ($sftp->put($remoteFilePath, $localFilePath, SFTP::SOURCE_LOCAL_FILE)) {
-			$this->log("Upload successful");
-		} else {
-			$this->log("Upload failed");
-			return false; // Return false to indicate failure
-		}
-
-		$this->log('Write the contents to the server successful');
-		return true;
-
-		// Attempt to connect
-		/*$connection = ssh2_connect($host, $port);
-		if (!$connection) {
-			$error = error_get_last();
-			$this->log("SSH connection failed: " . $error['message']);
-			return false; // Return false to indicate failure
-		}
-		$this->log("SSH connection established.");
-
-		// Proceed with authentication
-		/*if (!ssh2_auth_password($connection, $user, $pass)) {
-			$this->log("Authentication failed.");
-			ssh2_disconnect($connection);
-			return false;
-		}
-		$this->log("Authentication successful.");
-
-		$sftp = ssh2_sftp($connection);
-		if (!$sftp) {
-			$this->log('Failed to create a SFTP connection');
-			ssh2_disconnect($connection);
-			return false;
-		}
-
-		$stream = fopen("ssh2.sftp://$sftp$remoteDir$filename", 'w');
-		if (!$stream) {
-			$this->log('Open SFTP file connection failed');
-			ssh2_disconnect($connection);
-			return false;
-		}
-
-		$file = file_get_contents($filePath.'/'.$filename);
-		if ($file === false) {
-			$this->log("Couldn't get the file contents");
-			fclose($stream);
-			ssh2_disconnect($connection);
-			return false;
-		}
-
-		if(fwrite($stream, $file) === false) {
-			$this->log("Couldn't write the contents to the server");
-			fclose($stream);
-			ssh2_disconnect($connection);
-			return false;
-		}
-
-		fclose($stream);
-		ssh2_disconnect($connection);*/
 	}
 
 	public function getItems($connection, $accountid, $clientid, $itemClientId) {

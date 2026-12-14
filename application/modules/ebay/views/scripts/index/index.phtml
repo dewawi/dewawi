@@ -56,7 +56,11 @@ echo $this->Pagination();
 				</td>
 				<td class="buttons">
 					<a data-method="post" href="<?php echo $this->url(array('module'=>'ebay', 'controller'=>'index', 'action'=>'sync', 'accountid'=>$account->id)); ?>"><?php echo $this->translate('ACTIONS_REFRESH') ?></a><br>
-					<a href="<?php echo $this->url(array('module'=>'ebay', 'controller'=>'index', 'action'=>'upload', 'accountid'=>$account->id)); ?>"><?php echo $this->translate('ACTIONS_UPLOAD') ?></a>
+					<?php if (($this->servers[$account->id] ?? '') === 'ready') : ?>
+						<a data-method="post" href="<?php echo $this->url(array('module'=>'ebay', 'controller'=>'index', 'action'=>'upload', 'accountid'=>$account->id)); ?>"><?php echo $this->translate('ACTIONS_UPLOAD') ?></a>
+					<?php else : ?>
+						<?php echo $this->partial('account/server.phtml', ['status' => $this->servers[$account->id] ?? 'unconfigured', 'id' => $account->id, 'admin' => !empty($this->user['admin'])]); ?>
+					<?php endif; ?>
 				</td>
 			</tr>
 		<?php endforeach; ?>
