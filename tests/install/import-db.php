@@ -487,6 +487,7 @@ $db->select_db('install_flow');
 check(password_verify($chosen, $db->query('SELECT password FROM user WHERE id = 1')->fetch_row()[0]), 'Installation did not store the password chosen in the database step');
 $html = $doneStep();
 check(str_contains((string)@file_get_contents($work . '/configs/database.ini'), 'install_flow') && str_contains($html, 'administrator password you chose') && !preg_match('/Password: <b>admin/i', $html), 'Completed installation did not write its configuration or still names a default password');
+check(!array_intersect_key($_SESSION, array_flip(['db_host', 'db_user', 'db_pass', 'db_name', 'installer_imported'])), 'Installer session kept the database access after completion');
 unlink($work . '/configs/database.ini');
 $databaseStep(['admin_password' => $chosen, 'admin_password_confirm' => $chosen] + $connection);
 $html = $doneStep();

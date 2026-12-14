@@ -234,6 +234,10 @@ Entwicklungsstand.
   Steuerzeichen enthalten (höchstens 64 Zeichen); vorhandene IDs bleiben unverändert.
   Ebenso für die alten Shop-Konten (Tabelle `shopaccount` aus Installationen vor 1.1.1):
   Zugangsschlüssel und Datenbankpasswort werden nicht mehr an den Browser gesendet.
+- Passwörter erscheinen nicht in Stacktraces des Fehlerprotokolls, auch wenn PHP
+  Funktionsargumente protokolliert (`zend.exception_ignore_args = Off`). Der Installer
+  entfernt die Datenbankzugangsdaten nach dem Schreiben von `configs/database.ini` aus seiner
+  PHP-Sitzung.
 
 ### Fehlerbehebungen
 

@@ -280,7 +280,7 @@ class Users_UserController extends Zend_Controller_Action
 	 * Logs the user in and redirects, or returns the message to show. Unknown, deleted and deactivated accounts
 	 * fail like a wrong password, with the same message and the same password hashing work.
 	 */
-	private function authenticate(string $login, string $password, bool $remember)
+	private function authenticate(string $login, #[\SensitiveParameter] string $password, bool $remember)
 	{
 		$userDb = new Users_Model_DbTable_User();
 		try {

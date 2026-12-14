@@ -24,7 +24,7 @@ class DEEC_Password
 	 * passwords longer than 72 bytes stored before hash() reduced them only know the first 72 bytes: such a password
 	 * stays valid but is never rehashed automatically, as that would bind the account to the variant just entered.
 	 */
-	public static function verify(string $password, ?string $hash): array
+	public static function verify(#[\SensitiveParameter] string $password, ?string $hash): array
 	{
 		if ($hash !== null && preg_match('/^[a-f0-9]{32}$/D', $hash)) {
 			$valid = hash_equals($hash, md5($password));
@@ -44,7 +44,7 @@ class DEEC_Password
 		return ['valid' => $valid, 'rehash' => $valid && password_needs_rehash($hash, PASSWORD_DEFAULT)];
 	}
 
-	private static function dummy(string $password): void
+	private static function dummy(#[\SensitiveParameter] string $password): void
 	{
 		$hash = self::hash(str_replace("\0", '', $password));
 		// A long password costs two checks against a bcrypt hash (see verify()).
@@ -52,23 +52,23 @@ class DEEC_Password
 	}
 
 	/** Hashes a new password completely: bcrypt input longer than 72 bytes is first reduced to a keyed digest. */
-	public static function hash(string $password): string
+	public static function hash(#[\SensitiveParameter] string $password): string
 	{
 		return password_hash(self::reduced($password, PASSWORD_DEFAULT) ? self::digest($password) : $password, PASSWORD_DEFAULT);
 	}
 
-	private static function reduced(string $password, ?string $algorithm): bool
+	private static function reduced(#[\SensitiveParameter] string $password, ?string $algorithm): bool
 	{
 		return $algorithm === PASSWORD_BCRYPT && strlen($password) > self::BCRYPT_BYTES;
 	}
 
 	// 64 characters, which bcrypt evaluates completely.
-	private static function digest(string $password): string
+	private static function digest(#[\SensitiveParameter] string $password): string
 	{
 		return base64_encode(hash_hmac('sha384', $password, 'dewawi-password-bcrypt', true));
 	}
 
-	public static function isDefault(string $password): bool
+	public static function isDefault(#[\SensitiveParameter] string $password): bool
 	{
 		return in_array($password, self::DEFAULTS, true);
 	}
@@ -77,7 +77,7 @@ class DEEC_Password
 	 * Returns the message key why a new password cannot be used, or null. Passwords are taken exactly as
 	 * entered: no trimming and no composition rules, only a minimum length and no known, expected or personal values.
 	 */
-	public static function policyError(string $password, array $personal = []): ?string
+	public static function policyError(#[\SensitiveParameter] string $password, array $personal = []): ?string
 	{
 		if (strlen($password) > self::MAX_BYTES) return 'MESSAGES_PASSWORD_TOO_LONG';
 		if (!preg_match('//u', $password) || str_contains($password, "\0")) return 'MESSAGES_PASSWORD_INVALID';
@@ -90,7 +90,7 @@ class DEEC_Password
 	}
 
 	// Repetitions of a short or known part ("aaaa…", "adminadmin…") and parts of keyboard, letter and digit sequences.
-	private static function expected(string $lower, array $personal): bool
+	private static function expected(#[\SensitiveParameter] string $lower, array $personal): bool
 	{
 		$compact = str_replace(' ', '', $lower);
 		foreach (self::SEQUENCES as $sequence) {

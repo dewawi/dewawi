@@ -101,6 +101,18 @@ $longWrong = median(fn() => DEEC_Password::verify(str_repeat('wrong ', 15), $lon
 $longUnknown = median(fn() => DEEC_Password::verify(str_repeat('wrong ', 15), null));
 check($longUnknown > $longWrong * 0.5, sprintf('Timing differs for long passwords: known %.1f ms, unknown %.1f ms', $longWrong / 1e6, $longUnknown / 1e6));
 
+// Plaintext passwords stay out of exception traces in logs, also where arguments are recorded.
+foreach ((new ReflectionClass(DEEC_Password::class))->getMethods() as $method) {
+    foreach ($method->getParameters() as $parameter) {
+        if (in_array($parameter->getName(), ['password', 'lower'], true)) check($parameter->getAttributes(SensitiveParameter::class) !== [], 'Password parameter recorded in traces: ' . $method->getName());
+    }
+}
+$controller = file_get_contents(dirname(__DIR__, 2) . '/application/modules/users/controllers/UserController.php');
+check(str_contains($controller, 'function authenticate(string $login, #[\\SensitiveParameter] string $password,'), 'Login password recorded in traces');
+ini_set('zend.exception_ignore_args', '0');
+$trace = (static fn(#[\SensitiveParameter] string $password): string => (new Exception())->getTraceAsString())('trace-secret');
+check(!str_contains($trace, 'trace-secret') && str_contains($trace, 'SensitiveParameterValue'), 'SensitiveParameter not effective');
+
 // Throttling with injected time.
 $directory = sys_get_temp_dir() . '/dewawi-login-throttle-' . bin2hex(random_bytes(6));
 $throttle = new DEEC_LoginThrottle($directory);

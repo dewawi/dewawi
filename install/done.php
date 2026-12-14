@@ -20,8 +20,8 @@
 	$template = str_replace("%%password%%", $password, $template);
 	$template = str_replace("%%database%%", $database, $template);
 	
-	// write config file
+	// write config file; the session then no longer keeps the database password
 	$dbFile = dirname(getenv('SCRIPT_FILENAME'))."/".$config['applicationPath'].$config['database_file'];
-	file_put_contents($dbFile, $template);
+	if (file_put_contents($dbFile, $template) !== false) unset($_SESSION['db_host'], $_SESSION['db_user'], $_SESSION['db_pass'], $_SESSION['db_name'], $_SESSION['installer_imported']);
 
 	include("templates/done.php");
