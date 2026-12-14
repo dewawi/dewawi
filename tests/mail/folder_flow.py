@@ -180,6 +180,8 @@ for folder, text in [(F(own, 'Neu'), 'Dieser Ordner wurde noch nicht abgerufen. 
                      (F(own, 'Import'), 'Der Ordner wird abgerufen: 5 von 10 Nachrichten.')]:
     check(text in owner.get(f'/mail/index?folder={folder}')[1], 'State shown: ' + text)
 check('dw-mail-folder-state' not in owner.get(f'/mail/index?folder={ARCHIVE}')[1], 'No state note for current folders')
+empty = owner.get(f'/mail/index?folder={F(own, "Fehler")}')[1]
+check('In diesem Ordner sind keine Nachrichten vorhanden.' in empty and 'In diesem Posteingang' not in empty, 'An empty folder is not called an inbox')
 
 # Shared mailbox: members see the INBOX and released folders only; administrators release and withdraw.
 status, body, _ = member.get('/mail/index')

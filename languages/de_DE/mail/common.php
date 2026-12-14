@@ -27,6 +27,7 @@ return [
 	'MAIL_PARTIAL' => 'Diese Nachricht ist unvollständig oder fehlerhaft aufgebaut. Einzelne Inhalte werden möglicherweise nicht angezeigt.',
 	'MAIL_NO_MAILBOX' => 'Ihnen ist noch kein Postfach zugeordnet. Bitte wenden Sie sich an Ihre Administration.',
 	'MAIL_EMPTY' => 'In diesem Posteingang sind noch keine Nachrichten vorhanden.',
+	'MAIL_FOLDER_EMPTY' => 'In diesem Ordner sind keine Nachrichten vorhanden.',
 	'MAIL_BACK' => 'Zurück zum Posteingang',
 	'MAIL_BACK_LIST' => 'Zurück zur Liste',
 	'MAIL_PAGES' => 'Seiten',

@@ -138,7 +138,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	<?php endif; ?>
 </div>
 <?php if (!$list['rows']): ?>
-	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate($filtered ? 'MAIL_NOTHING_FOUND' : 'MAIL_EMPTY')); ?></p>
+	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate($filtered ? 'MAIL_NOTHING_FOUND' : ($folder && ($selected['role'] ?? null) !== 'inbox' ? 'MAIL_FOLDER_EMPTY' : 'MAIL_EMPTY'))); ?></p>
 <?php else: ?>
 	<div class="dw-table-wrap">
 		<table class="dw-table dw-mail-list">

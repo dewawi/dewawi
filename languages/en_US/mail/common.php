@@ -27,6 +27,7 @@ return [
 	'MAIL_PARTIAL' => 'This message is incomplete or malformed. Some content may not be shown.',
 	'MAIL_NO_MAILBOX' => 'No mailbox has been assigned to you yet. Please contact your administrator.',
 	'MAIL_EMPTY' => 'There are no messages in this inbox yet.',
+	'MAIL_FOLDER_EMPTY' => 'There are no messages in this folder.',
 	'MAIL_BACK' => 'Back to inbox',
 	'MAIL_BACK_LIST' => 'Back to the list',
 	'MAIL_PAGES' => 'Pages',
