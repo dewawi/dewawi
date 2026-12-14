@@ -39,7 +39,13 @@ at their first run. It changes no data. 007 adds the folder structure columns to
 subscription, sync choice, per-folder schedule and removal mark) and `mailbox.foldersync`
 and `folderpending` (last complete folder list, messages of further folders still to be
 imported). Existing INBOX rows keep their progress and get the inbox role; messages, read
-states and pending read state changes are not altered. Fresh
+states and pending read state changes are not altered. 008 adds `ebayaccount.ftpcredential`,
+`tokencredential` and `certcredential` (the encrypted SFTP password, eBay token and
+certificate ID, bound to tenant, account and, for the SFTP password, server, port and login)
+and `ftphostkey` (the server key an administrator confirmed for that server and port). It
+changes no data; existing plaintext values are converted inside the update maintenance or by
+`application/cli/ebay-credentials.php` (see `docs/ebay-credentials.md`), never by a
+migration. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

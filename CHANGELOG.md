@@ -339,6 +339,10 @@ Entwicklungsstand.
   Lesestatusänderungen persönlicher Postfächer) und `mailfolder.flagmodseq`, `flagsync`
   (letzter Abgleich der Gelesen-Kennzeichen). Keine Datenänderung; vorhandene Lesestatus
   erhalten keine ausstehende Änderung.
+- Migration `1.1.9-1.2.0/008-ebay-credentials.sql`: Spalten `ebayaccount.ftpcredential`,
+  `tokencredential`, `certcredential` (verschlüsselte eBay-Zugangsdaten) und `ftphostkey`
+  (bestätigter Serverschlüssel). Keine Datenänderung; vorhandene Klartextwerte stellt die
+  Updatewartung oder der Betreiber um (`application/cli/ebay-credentials.php`).
 
 ### Upgrade-Hinweise
 
