@@ -3,7 +3,8 @@
 // Protects stored passwords with an installation key kept outside the database (configs/mail-credentials.key), using
 // libsodium XChaCha20-Poly1305 with a random nonce. IMAP passwords (format v1) are bound to tenant, mailbox and key
 // version. Other secrets (format v2, see seal()) use a key derived per purpose and are bound to a caller context, so a
-// ciphertext can neither be read for another purpose nor moved to another owner, tenant or endpoint.
+// ciphertext can neither be read for another purpose nor moved to another owner, tenant or endpoint. Besides mail, the
+// eBay upload credentials use this key (purpose 'ebay', DEEC_Ebay_Credentials); there is no second key.
 final class DEEC_Mail_Credentials
 {
 	public const FILE = '/configs/mail-credentials.key';
@@ -12,7 +13,12 @@ final class DEEC_Mail_Credentials
 	// the 1024-character credential columns.
 	public const MAX_PASSWORD = 725;
 	// Purposes of v2 secrets and their key derivation ids; an id is never reused or renumbered.
-	public const PURPOSES = ['smtp' => 1];
+	public const PURPOSES = ['smtp' => 1, 'ebay' => 2];
+	// Encrypted columns per table: while any of them holds a value, a missing key is restored, never replaced.
+	private const STORED = ['mailbox' => ['credential'], 'user' => ['smtpcredential'], 'config' => ['smtpcredential'], 'shop' => ['smtpcredential'],
+		'ebayaccount' => ['ftpcredential', 'tokencredential', 'certcredential']];
+	// Tables whose encrypted columns exist only after a later update; before it they cannot hold a ciphertext.
+	private const LATER = ['ebayaccount'];
 	private const FORMAT = 2;
 	private const KDF_CONTEXT = 'DWCRED02';
 	private const HEADER = 'DEWAWI-MAIL-KEY-1 ';
@@ -40,11 +46,14 @@ final class DEEC_Mail_Credentials
 		return $plain;
 	}
 
-	/** Encrypts a secret for $purpose, bound to $context (e.g. owner and endpoint); the same context is needed to open it. */
-	public static function seal(Zend_Db_Adapter_Abstract $db, string $purpose, array $context, string $secret): string
+	/**
+	 * Encrypts a secret for $purpose, bound to $context (e.g. owner and endpoint); the same context is needed to open it.
+	 * $max: longest secret in bytes whose ciphertext fits the caller's column (MAX_PASSWORD for 1024 characters).
+	 */
+	public static function seal(Zend_Db_Adapter_Abstract $db, string $purpose, array $context, #[\SensitiveParameter] string $secret, int $max = self::MAX_PASSWORD): string
 	{
 		if (!self::available()) throw new RuntimeException('MAIL_CRYPTO_UNAVAILABLE');
-		if ($secret === '' || strlen($secret) > self::MAX_PASSWORD) throw new LengthException('MAIL_CREDENTIAL_LENGTH');
+		if ($secret === '' || strlen($secret) > $max) throw new LengthException('MAIL_CREDENTIAL_LENGTH');
 		$nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
 		$cipher = sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($secret, self::associated($purpose, $context), $nonce, self::subkey($purpose, self::key($db, true)));
 		return 'v' . self::FORMAT . ':' . base64_encode($nonce . $cipher);
@@ -104,11 +113,24 @@ final class DEEC_Mail_Credentials
 		return is_file($path) && !is_link($path);
 	}
 
-	// Whether any encrypted password exists: then a missing key must be restored, never replaced.
+	/**
+	 * Whether any encrypted secret exists (mail or eBay): then a missing key must be restored, never replaced. Columns of
+	 * LATER tables count once their update created them; the mail columns are required, so a failed check never reads
+	 * as "nothing stored".
+	 */
 	public static function stored(Zend_Db_Adapter_Abstract $db): bool
 	{
-		return (bool)$db->fetchOne('SELECT EXISTS(SELECT 1 FROM mailbox WHERE credential IS NOT NULL) OR EXISTS(SELECT 1 FROM user WHERE smtpcredential IS NOT NULL)'
-			. ' OR EXISTS(SELECT 1 FROM config WHERE smtpcredential IS NOT NULL) OR EXISTS(SELECT 1 FROM shop WHERE smtpcredential IS NOT NULL)');
+		$existing = [];
+		foreach ($db->fetchAll('SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (' . implode(', ', array_map([$db, 'quote'], self::LATER)) . ')') as $column) {
+			$existing[strtolower($column['TABLE_NAME'])][] = strtolower($column['COLUMN_NAME']);
+		}
+		$checks = [];
+		foreach (self::STORED as $table => $columns) {
+			if (in_array($table, self::LATER, true)) $columns = array_intersect($columns, $existing[$table] ?? []);
+			if (!$columns) continue;
+			$checks[] = 'EXISTS(SELECT 1 FROM ' . $db->quoteIdentifier($table) . ' WHERE ' . implode(' OR ', array_map(static fn(string $column): string => $db->quoteIdentifier($column) . ' IS NOT NULL', $columns)) . ')';
+		}
+		return (bool)$db->fetchOne('SELECT ' . implode(' OR ', $checks));
 	}
 
 	private static function associated(string $purpose, array $context): string
