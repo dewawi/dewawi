@@ -63,9 +63,20 @@ Entwicklungsstand.
   dem bisherigen Schema (für 1.2.0 betrifft das z. B. den SMTP-Versand). Ältere
   Ausführungen lehnen neue Aufträge vor jeder SQL-Anweisung ab; vorhandene Aufträge
   und Wartungen bleiben unverändert. Siehe [M2G](tools/updates/DATABASE.md#lifecycle-and-maintenance-timing).
-- E-Mail-Versand: Die Update-Seite zeigt unter „E-Mail-Versand (SMTP)“, welche Konten
-  bereit sind, ohne Anmeldung senden, nicht verwendet werden oder Aufmerksamkeit brauchen,
-  mit den passenden Betreiberbefehlen.
+- E-Mail-Versand: Die Update-Seite zeigt unter „E-Mail-Versand (SMTP)“ zuerst den
+  Gesamtstand („Versandbereit“, „Freigabe erforderlich“, „Einschränkung akzeptiert“ oder
+  blockiert) mit Anzahlen je Kategorie, danach die Freigabe des Normalbetriebs und erst
+  darunter die Konten – gruppiert nach Server, Konto und Status statt einzeln, auch bei
+  tausenden gleichen Einträgen kompakt. Konten, deren Passwort nur für den Eigentümer
+  verschlüsselt ist, gibt der Betreiber dort gezielt frei (Eigentümer, Mandant, Server und
+  Benutzername sichtbar, ohne erneute Passworteingabe, auch nachträglich im Normalbetrieb
+  und nach einer akzeptierten Einschränkung). Nicht benötigte SMTP-Einstellungen (z. B.
+  tausendfach übernommene alte Standardkonten) lassen sich ebenso gezielt entfernen;
+  Benutzer, Mandanten, Shops, Nachrichten und Postfächer bleiben erhalten, bereite Konten
+  werden nie angeboten. Eine zwischenzeitlich geänderte Auswahl wird vollständig
+  abgelehnt. Die Terminalbefehle sind nur noch lesende, direkt ausführbare Prüfbefehle.
+  „Für betreuten technischen Lauf bestätigen“ heißt jetzt „Update für Terminal
+  freigeben“.
 - Persönliche SMTP-Einstellungen ohne die wirkungslosen Felder „Auth“ und „Secure“; der
   tatsächliche Versand (Port 465, SSL/TLS) steht unter dem Server. Gespeicherte Werte
   bleiben erhalten.
@@ -111,9 +122,11 @@ Entwicklungsstand.
   entfernen“ löscht es. Passwörter sind nicht mehr Teil von Sitzung und Seiten und dürfen
   bis 725 Byte lang sein (bisher 32 Zeichen).
 - SMTP-Umstellung im Update (E1B.3): Klartext-Passwörter werden nur noch innerhalb der
-  aktiven Update-Wartung umgestellt (`smtp-credentials.php --maintenance=<id>`, exklusiv
-  gegenüber Anfragen und Workern). Der Normalbetrieb wird erst freigegeben, wenn nichts
-  mehr blockiert; offene Punkte (fehlende Passwörter, ausstehende Freigaben, unvollständige
+  aktiven Update-Wartung umgestellt, exklusiv gegenüber Anfragen und Workern – automatisch
+  durch das Update selbst, bevor es die Wartung beendet, ebenso die Bereinigung alter
+  Sitzungen (kein manueller Inventar- und Umstellungslauf mehr nötig). Schlägt ein Schritt
+  fehl (Schlüssel, Sperre, Prüfung), bleibt die Wartung aktiv und der Schritt wird nicht als
+  erledigt gemeldet. Der Normalbetrieb wird erst freigegeben, wenn nichts mehr blockiert; offene Punkte (fehlende Passwörter, ausstehende Freigaben, unvollständige
   Konten) erfordern eine ausdrückliche, protokollierte Bestätigung. Zeilen werden gesperrt
   und nur unverändert umgestellt, ohne dass das alte Passwort in einer SQL-Anweisung
   erscheint. Alte Sitzungen verlieren gespeicherte SMTP-Zugangsdaten, ohne Abmeldung.
@@ -259,6 +272,12 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Kampagnenversand über das SMTP-Konto des Mandanten brach mit neuem Code auf dem Schema
+  vor Migration 004 mit einem SQL-Fehler ab; das Konto gilt dort jetzt als „nicht
+  verfügbar“, ohne das Klartext-Passwort zu verwenden.
+- Übersetzungen: Die nicht mehr angezeigten Schlüssel `USERS_SMTP_AUTH`,
+  `USERS_SMTP_SECURE` und `ADMIN_SMTP_PASSWORD_INFO` sind wieder im Katalog, wie es die
+  Übersetzungsprüfung für ursprüngliche Schlüssel verlangt.
 - Posteingang: Postfachpasswörter sind auf 725 Byte begrenzt – so lang, wie die verschlüsselte
   Form in die vorhandene Spalte passt. Längere Eingaben werden vor jedem Serverkontakt mit
   einem verständlichen Hinweis abgelehnt. Bisher wurden Passwörter bis 1024 Byte angenommen
@@ -313,14 +332,13 @@ Entwicklungsstand.
   `configs/` behalten. Optional `configs/mail.ini` nach `configs/mail.sample.ini` anlegen.
 - Benutzern, die persönliche Postfächer einrichten sollen, die Berechtigung
   *E-Mail → Postfächer* geben.
-- Gespeicherte SMTP-Passwörter werden nach Migration 004 nicht mehr im Klartext verwendet.
-  Die Wartung bleibt nach den Migrationen aktiv, bis sie umgestellt sind: In der Wartung
-  die auf der Update-Seite angezeigten Befehle ausführen
-  (`smtp-credentials.php --mode=inventory --maintenance=<id>`, danach
-  `--mode=convert --maintenance=<id> --execute=<inventory_sha256> --approve-file=…`; nur
-  geprüfte Konten freigeben), Bereitschaft prüfen und den Normalbetrieb auf der
-  Update-Seite freigeben. Die Freigabedatei kann vorab an einer isolierten Kopie
-  vorbereitet werden. Ablauf in 8 Schritten:
+- Gespeicherte SMTP-Passwörter werden vom neuen Code nicht mehr im Klartext verwendet,
+  auch nicht vor Migration 004: Zwischen Code-Update und Migrationen senden betroffene
+  Konten nicht mit Anmeldung, neue SMTP-Passwörter lassen sich erst danach speichern.
+  Das Update stellt die Passwörter in der Wartung automatisch um und bereinigt alte
+  Sitzungen. Danach auf der Update-Seite die Konten unter „Freigabe erforderlich“ prüfen
+  und gezielt freigeben (oder die Einschränkung akzeptieren und später freigeben) und den
+  Normalbetrieb freigeben. Ablauf:
   [Erstes Upgrade auf 1.2.0](docs/mail-inbox.md#first-upgrade-to-120-with-stored-smtp-passwords).
   Nicht freigegebene Passwörter geben ihre Eigentümer im Profil, in den
   Mandanteneinstellungen bzw. in der Shopverwaltung neu ein.
@@ -372,7 +390,9 @@ Entwicklungsstand.
 - Treffen in einer Minute mehr als 200 Nachrichten in einem Postfach ein, zeigt es bis
   zum Abschluss „Erstabruf läuft“ und gleicht danach vollständig ab.
 - Die ungenutzte Spalte `portal.smtppass` wird von der Umstellung nur gemeldet, nicht
-  verändert; die Freigabe verlangt dafür eine Bestätigung (Vorgehen in
+  verändert; die Freigabe verlangt dafür eine Bestätigung. Leeren nur als gesonderter,
+  ausdrücklich freigegebener Schritt nach einer Sicherung mit
+  `smtp-credentials.php --mode=clear-portal --expect=<Anzahl>` (Vorgehen in
   [docs/mail-inbox.md](docs/mail-inbox.md#sessions-logs-and-the-portal-table)).
 - Die Bereitschaftsprüfung bewertet die gespeicherten Einstellungen, nicht die tatsächliche
   Zustellung; nach der Freigabe je wichtigem Konto eine Testnachricht senden.

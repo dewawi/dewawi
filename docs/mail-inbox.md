@@ -26,7 +26,7 @@ Thunderbird and the existing IMAP/SMTP servers stay unchanged.
 | `library/DEEC/Mail/NetworkPolicy.php` | Which servers may be contacted and which may receive a stored sending password (`configs/mail.ini`). |
 | `library/DEEC/Mail/Credentials.php` | Encrypts stored IMAP passwords (format v1) and other secrets such as SMTP passwords (format v2) with the installation key `configs/mail-credentials.key`. |
 | `library/DEEC/Mail/Smtp.php` | Stored SMTP passwords of users, tenants and shops: encryption bound to the sending endpoint, form state, sending settings. |
-| `library/DEEC/Mail/SmtpConversion.php`, `application/cli/smtp-credentials.php` | Operator inventory and conversion of SMTP passwords stored before 1.2.0. |
+| `library/DEEC/Mail/SmtpConversion.php`, `application/cli/smtp-credentials.php` | Inventory, conversion, approval and cleanup of stored SMTP passwords (update page and operator tool). |
 | `application/modules/mail/services/{Mailbox,Account,Sync}.php` | Setup and rights, password source and reuse authorization, synchronization. |
 | `application/modules/mail/controllers/MailboxController.php` | Mailbox overview, setup, status, retrieval actions, members, audit trail. |
 | `application/cli/mail-sync.php` | The installation-wide worker (cron, every minute). |
@@ -289,14 +289,23 @@ longer written or read for sending.
 
 #### Passwords stored before 1.2.0 (conversion during the update)
 
-After migration 004 the old plaintext passwords are no longer used: until they are
-converted, authenticated sending of the affected accounts stops. Web requests,
+The old plaintext passwords are never used by the new code, neither before nor
+after migration 004: until they are converted, authenticated sending of the
+affected accounts stops (before 004 they read as unavailable, and a new password
+cannot be stored until the update ran; other settings still save). Web requests,
 sign-in, sending and the worker never convert or read them. The conversion is
-therefore a step of the update itself and runs while update maintenance is still
-active; normal operation is only released afterwards (see the
+therefore a step of the update itself: when the update ends its maintenance
+(after its own successful execution, or with the release on the update page) it
+converts every plaintext password and cleans old sessions before anything else,
+inside the maintenance where no request or worker runs. Passwords with a valid
+binding of migration 003 stay usable; all others are encrypted for their owner
+only and wait for an approval (see below). If a step cannot run (key, lock,
+verification), the readiness keeps blocking and maintenance stays; nothing is
+reported as done (see the
 [first upgrade](#first-upgrade-to-120-with-stored-smtp-passwords)).
 
-The operator tool `application/cli/smtp-credentials.php` uses
+The operator tool `application/cli/smtp-credentials.php` is only needed for
+reviews, approval files, shop passwords and the `portal` cleanup. It uses
 `configs/database.ini`, never prints passwords or ciphertexts (its output names
 servers and accounts: keep it confidential) and adds a `hint` to every error:
 
@@ -307,7 +316,8 @@ servers and accounts: keep it confidential) and adds a `hint` to every error:
   runs). Another or no maintenance is refused (`maintenance_mismatch`,
   `maintenance_required`), as is a run during an unsettled migration. Without
   `--maintenance` the tool runs only in normal operation and is blocked by
-  maintenance like any request. `convert` always requires `--maintenance`. The
+  maintenance like any request. `convert` always requires `--maintenance`; the
+  update page shows the read-only commands with the real id. The
   worker update mode has no maintenance for data steps: the tool refuses with
   `maintenance_unsupported`; switch to the database (or shared) update mode first.
 - `--mode=inventory [--resolve]` lists every stored password with source, id,
@@ -333,7 +343,13 @@ servers and accounts: keep it confidential) and adds a `hint` to every error:
   converts what is left and never re-encrypts converted rows. A missing or
   unreadable key stops the run (`key_unavailable`); nothing falls back to
   plaintext. The run also removes SMTP secrets from sessions of earlier versions
-  (see below) and returns the readiness.
+  (see below) and returns the readiness. The automatic conversion of the update is
+  this run without approvals.
+- `--mode=clear-portal --expect=<n>` (separately authorized, normal operation, after
+  a verified backup): empties the `n` plaintext passwords of the unused `portal`
+  table that the readiness reported as `portal:<n>`, in one transaction and only
+  if exactly `n` are stored (else `inventory_changed`, nothing changed); rows and
+  other columns stay.
 - `--mode=readiness [--resolve]` checks whether sending can be released, from the
   stored settings only (no proof of delivery). Every configured account is
   *required* exactly as the sending code uses it (active users, active shops, the
@@ -357,29 +373,56 @@ servers and accounts: keep it confidential) and adds a `hint` to every error:
   setting is approved in bulk.
 
 **Release of normal operation.** In the database update mode a completed update
-ends maintenance automatically only if the readiness has no blocking and no open
-attention items. Otherwise maintenance stays active and the update page shows
-*E-Mail-Versand (SMTP)* with the accounts concerned, the commands for this
-maintenance and, once nothing blocks, the button *Prüfung abschließen und
-Normalbetrieb freigeben*. Open attention items require the checkbox that accepts
-exactly the shown state (its digest); the release is recorded as
-`smtp-release:<random>` in `dewawi_system_update` (operator, time, digest, accepted
-items). Items accepted once need no new acceptance; new ones do. Blocking states
-always refuse the release (`smtp_blocked`), also *Ohne Ausführung beenden*. In the
-shared update mode *Wartung beenden* applies the same rules (recorded in
-`smtp-release.json` of the private update storage). If plaintext appears again
-outside an update (an older backup restored), the update page offers *Wartung für
-die SMTP-Umstellung aktivieren*.
+runs the automatic steps and ends maintenance automatically only if the readiness
+then has no blocking and no open attention items. Otherwise maintenance stays
+active and the update page shows *E-Mail-Versand (SMTP)*: first the overall state
+(*Versandbereit*, *Freigabe erforderlich*, *Einschränkung akzeptiert* or blocked),
+the counts per category (ready, approval needed, correction or password needed,
+unused, blocking) and the button *Prüfung abschließen und Normalbetrieb
+freigeben*, which is offered as soon as only the automatic steps (conversion,
+sessions) are open. Open attention items require the checkbox that accepts exactly
+the shown state (its digest); the release is recorded as `smtp-release:<random>` in
+`dewawi_system_update` (operator, time, digest, accepted items). Items accepted once
+need no new acceptance; new ones do. Other blocking states (key, a session that
+cannot be cleaned) always refuse the release (`smtp_blocked`), also *Ohne
+Ausführung beenden*. In the shared update mode *Wartung beenden* applies the same
+rules (recorded in `smtp-release.json` of the private update storage). If plaintext
+appears again outside an update (an older backup restored), the update page offers
+*Wartung für die SMTP-Umstellung aktivieren*. A shown state is a check of the
+stored settings, never proof that sending works.
+
+**Approval and cleanup on the update page (database update mode).** Below the
+release the accounts follow, grouped by state, source and complete endpoint
+(server, port, transport and account, never by server alone), largest group first;
+large stocks show at most 50 groups and 50 owners per group, owners on demand.
+Each owner is named with user or tenant and number. *Freigabe erforderlich* lists
+the passwords encrypted for their owner only: select single accounts or a whole
+group, confirm that the server and account belong to the owner and choose
+*Ausgewählte Konten freigeben*; the password is then bound to that endpoint
+without being entered again. *Nicht benötigte Einstellungen entfernen* (collapsed)
+removes server, account and password of selected accounts that are not ready
+(approval, re-entry, missing, incomplete, policy, unused); users, tenants, shops,
+messages and mailboxes stay, ready accounts and plaintext awaiting conversion are
+never offered. Both work in normal operation and during maintenance, for
+installation operators only (CSRF-protected), under the M1 lock while no migration
+or update request is unsettled, and under the credential lock. A selection binds
+the exact accounts shown (owner, tenant, endpoint and state): if any of them
+changed since the page was shown, the whole selection is refused
+(`selection_changed`) and nothing is changed; a row changed during the step is
+left alone (`conflict`). An accepted limitation does not prevent a later approval.
+The shared and worker update modes show the same overview read-only; there the
+operator approves with `convert --approve-file` inside maintenance.
 
 #### Sessions, logs and the `portal` table
 
 - Sessions (`session/sess_*`) of versions before E1B.2 held the complete user row,
   SMTP password included. Every authenticated request rewrites the identity
-  without SMTP secrets; sessions not used since then are cleaned by `convert`: each
-  secret value is replaced by an empty value in place while the file is locked, so
-  nobody is signed out. A session file that cannot be read or cleaned is reported
-  (`sessions:unreadable`, `failed`); the operator deletes it (only that user has to
-  sign in again). There is no other session or identity storage; user rows are not
+  without SMTP secrets; sessions not used since then are cleaned automatically when
+  the update releases normal operation (and by `convert`): each secret value is
+  replaced by an empty value in place while the file is locked, so nobody is signed
+  out. A session file that cannot be cleaned keeps blocking the release, one that
+  cannot be read is reported (`sessions:unreadable`); the operator deletes it (only
+  that user has to sign in again). There is no other session or identity storage; user rows are not
   cached.
 - Logs: the conversion never writes the plaintext into an SQL statement, so it
   cannot reach the general or slow query log. Older MariaDB logs, binary logs and
@@ -392,8 +435,8 @@ die SMTP-Umstellung aktivieren*.
   (`portal:<n>`) and accepted explicitly at the release; it is never changed
   automatically. Operator decision after a verified backup: either keep it
   protected like the backups, or clear it in a separately authorized step with
-  `UPDATE portal SET smtppass = NULL WHERE smtppass <> '';` (removes only these
-  unused values; the table stays).
+  `php application/cli/smtp-credentials.php --mode=clear-portal --expect=<n>`
+  (`<n>` from the readiness; removes only these unused values, the table stays).
 
 ### Network policy (`configs/mail.ini`)
 
@@ -538,16 +581,14 @@ retrieval runs.
 
 Preparation and approval pause nothing; maintenance begins when the approved
 command starts, and normal operation is only released once the passwords are
-converted (or their limitations are explicitly accepted). The 1.2.0 code already
-reads the new SMTP columns, so sending can fail between the code update (step 3)
-and the start of the migrations (step 5): carry out steps 3–5 directly one after
-another.
+converted (or their limitations are explicitly accepted). Between the code update
+(step 3) and the end of the migrations (step 5) authenticated sending of accounts
+with old passwords stops and new SMTP passwords cannot be saved: carry out steps
+3–5 directly one after another. The inbox (*E-Mail*) needs the 1.2.0 migrations.
 
-1. **Read-only preparation.** On the update page check the pending updates. On an
-   isolated restored copy of the current backup (mail worker disabled) run
-   `smtp-credentials.php --mode=inventory`, review the accounts and prepare the
-   approval file; fingerprints depend only on owner and endpoint, so the file
-   stays valid for production.
+1. **Read-only preparation.** On the update page check the pending updates
+   (optional: review `smtp-credentials.php --mode=inventory` on an isolated
+   restored copy of the current backup with the mail worker disabled).
 2. **Backup and restore test.** Back up the database, `configs/` (including
    `configs/mail-credentials.key` if it exists), `files/` and `media/` as described
    in `TECHNICAL_MODERNIZATION.md`, section 5.20 (`session/` is not backed up; old
@@ -559,25 +600,25 @@ another.
    pauses the installation.
 5. **Run the migrations** with the shown terminal command (003 and 004 need the
    terminal). Maintenance begins when the command starts: running requests and
-   workers are awaited, then requests and workers are blocked. The output says
-   „Maintenance stays active“ while passwords still need conversion.
-6. **Convert** with the commands shown under *E-Mail-Versand (SMTP)*, which contain
-   the maintenance id: `--mode=inventory`, compare with step 1, then
-   `--mode=convert --execute=<inventory_sha256> --approve-file=<file>`. This
-   creates the key if none exists yet; back up `configs/mail-credentials.key`
-   right after. After an interruption simply run inventory and convert again.
-7. **Check readiness** (`--mode=readiness` or the update page): nothing may block.
-   Review the attention items (approvals, missing passwords, incomplete accounts,
-   `portal`); approve further fingerprints with another `convert` where the
-   endpoint belongs to the owner.
-8. **Release normal operation** on the update page; accept the remaining items
+   workers are awaited, then requests and workers are blocked. After the
+   migrations the command converts the passwords and cleans old sessions; this
+   creates the key if none exists yet, back up `configs/mail-credentials.key`
+   right after. The output says „Maintenance stays active“ while something blocks
+   or awaits acceptance.
+6. **Review** *E-Mail-Versand (SMTP)* on the update page: nothing may block.
+   Approve the accounts under *Freigabe erforderlich* whose server and account
+   belong to the owner (this is also possible later in normal operation), and
+   remove settings that are not needed.
+7. **Release normal operation** on the update page; accept the remaining items
    explicitly if needed. Then send a test message per important account, and ask
    users with *Passwort erneut eingeben* to enter it in their profile (tenant and
    shop administrators likewise). Add the worker cron entry once, optionally create
    `configs/mail.ini`, and grant *E-Mail → Postfächer* where needed.
 
-If the conversion fails or is incomplete, maintenance stays active; nothing is
-released automatically. To return to the old state, restore the backup of step 2
+If the conversion fails or is incomplete (for example the key is missing),
+maintenance stays active and the page names the blocking step; nothing is released
+automatically. After fixing the cause, *Prüfung abschließen und Normalbetrieb
+freigeben* runs the steps again. To return to the old state, restore the backup of step 2
 completely (database, code and configuration together); a restored database with
 plaintext must be converted again during the next upgrade.
 
@@ -587,7 +628,7 @@ Only the INBOX; no OAuth2, POP3, IDLE, sending, server changes, contact
 assignment, threads or inline `cid:` images; attachments that cannot be extracted
 byte-exactly stay unavailable for download (E1A); messages are never physically
 deleted. SMTP sign-in only with a password (no OAuth2); the unused `portal.smtppass`
-column is reported but not changed. The readiness check is no proof of delivery. Moving an existing mailbox with retrieved messages to another provider
+column is reported and only cleared by the separate `clear-portal` command. The readiness check is no proof of delivery. Moving an existing mailbox with retrieved messages to another provider
 or account under the same address is not supported (the address is unique per
 tenant); the old messages stay in the existing mailbox.
 
