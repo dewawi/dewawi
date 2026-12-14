@@ -171,6 +171,7 @@ with tempfile.TemporaryDirectory(prefix="dewawi-configuration-http-") as temp:
         "files/export.sql", "files/export.SQL.gz", "media/error.log", "media/error.log.1",
         "cache/zend_cache---fixture", "cache/zend_cache---internal-metadatas---fixture",
         "cache/zend_cache--a/zend_cache---fixture", "install/config/data.sql",
+        "configs/password-change.txt",
     ]
     marker = b"Private HTTP security fixture"
     for relative in private:

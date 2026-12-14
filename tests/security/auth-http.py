@@ -538,6 +538,11 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check('$2y$' not in json.dumps(result), 'The saved password hash was sent back to the page')
         login('auth-clerk', new)
 
+    def operator_code(page):
+        found = re.search(r'id="operator-code">([A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4})<', page)
+        check(found and 'configs/password-change.txt' in page, 'Password page does not show the operator confirmation')
+        return found.group(1)
+
     def section_default_password():
         # A login with a known default password may only replace it; nothing else is reachable meanwhile.
         browser, status, location, _, _ = attempt('auth-default', 'admin')
@@ -552,10 +557,34 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         for new, key in [('admin', 'MESSAGES_PASSWORD_TOO_SHORT'), ('adminadminadmin', 'MESSAGES_PASSWORD_COMMON'), ('default@example.invalid', 'MESSAGES_PASSWORD_PERSONAL')]:
             status, result = change(browser, 'admin', new)
             check(result == {'saved': False, 'message': key}, f'Default password replaced by a weak one: {new} {result}')
+        # Knowing the default password is not enough: whoever replaces it must also be able to store a code on the server.
+        code = operator_code(page)
         new = 'Endlich ein eigenes Passwort'
         status, result = change(browser, 'admin', new)
-        check(result == {'saved': True} and verifies(new, stored(8)), f'Default password could not be replaced: {result}')
+        check(result == {'saved': False, 'message': 'MESSAGES_PASSWORD_OPERATOR_REQUIRED'} and verifies('admin', stored(8)), f'Default password replaced without the operator: {result}')
+        attacker, status, _, _, _ = attempt('auth-default', 'admin', source='127.0.9.1')
+        status, _, attacker_page, _ = attacker.request('GET', '/users/user/password')
+        check(operator_code(attacker_page) != code, 'Two sessions got the same operator code')
+        confirmation = site / 'configs/password-change.txt'
+        for content in [operator_code(attacker_page), code + 'X', '', 'x' * 300]:
+            confirmation.write_text(content)
+            status, result = change(browser, 'admin', new)
+            check(result == {'saved': False, 'message': 'MESSAGES_PASSWORD_OPERATOR_REQUIRED'} and verifies('admin', stored(8)), f'Wrong operator confirmation accepted: {content[:20]!r} {result}')
+        (work / 'outside-code.txt').write_text(code)
+        confirmation.unlink()
+        confirmation.symlink_to(work / 'outside-code.txt')
+        status, result = change(browser, 'admin', new)
+        check(result == {'saved': False, 'message': 'MESSAGES_PASSWORD_OPERATOR_REQUIRED'}, f'Operator confirmation through a link accepted: {result}')
+        confirmation.unlink()
+        # The session of whoever else knows the password cannot use the confirmation of the operator.
+        confirmation.write_text('\n ' + code.lower().replace('-', ' ') + ' \n')
+        status, result = change(attacker, 'admin', 'Uebernahme durch Unbefugte 1')
+        check(result == {'saved': False, 'message': 'MESSAGES_PASSWORD_OPERATOR_REQUIRED'} and verifies('admin', stored(8)), f'Other session used the operator confirmation: {result}')
+        status, result = change(browser, 'admin', new)
+        check(result == {'saved': True} and verifies(new, stored(8)), f'Default password could not be replaced with the operator confirmation: {result}')
+        check(not confirmation.exists(), 'Operator confirmation was not removed after use')
         check(authenticated(browser), 'Session could not continue after replacing the default password')
+        check(not authenticated(attacker), 'Other session with the default password survived the replacement')
         login('auth-default', new)
         failed('auth-default', 'admin', note='with the replaced default password')
         # Logging out stays possible; other accounts and logins with their own passwords are not affected.
@@ -735,6 +764,11 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
                 driver.wait("return /15 Zeichen|15 characters/.test(document.querySelector('#messages').innerText)", 10)
                 check(driver.execute("return location.pathname") == '/users/user/password', 'Weak replacement left the password page')
                 shot(f'password-required-weak-{width}')
+                fill('document', 'admin', 'Im Browser gesetztes Passwort')
+                driver.wait("return /Betreiber hat den Wechsel|operator has not confirmed/.test(document.querySelector('#messages').innerText)", 10)
+                check(verifies('admin', stored(8)), 'Default password replaced in the browser without the operator')
+                shot(f'password-required-operator-{width}')
+                (site / 'configs/password-change.txt').write_text(driver.execute("return document.getElementById('operator-code').textContent"))
                 fill('document', 'admin', 'Im Browser gesetztes Passwort')
                 driver.wait("return location.pathname !== '/users/user/password' && document.readyState === 'complete'", 10)
                 check(verifies('Im Browser gesetztes Passwort', stored(8)) and driver.execute("return location.pathname") == '/index'

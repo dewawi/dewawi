@@ -167,6 +167,7 @@
 	'MESSAGES_PASSWORD_PERSONAL' => 'The password must not match the username, email address or name.',
 	'MESSAGES_PASSWORD_ACTUAL_INVALID' => 'The current password is incorrect.',
 	'MESSAGES_PASSWORD_LIMITED' => 'Too many failed attempts. Please try again in a few minutes.',
+	'MESSAGES_PASSWORD_OPERATOR_REQUIRED' => 'The operator has not confirmed the change yet. Please create the file with the code shown on the server and save again.',
 	'MESSAGES_EMAIL_SUPPRESSION_FAILED' => 'The advertising suppression could not be changed. Check permission and the release reason.',
 	'CONTACTS_EMAIL_RELEASE_REASON' => 'Reason for explicitly releasing the advertising suppression:',
 	'CONTACTS_EMAIL_SUPPRESS_CONFIRM' => 'Permanently suppress advertising for this address?',

@@ -167,6 +167,7 @@
 	'MESSAGES_PASSWORD_PERSONAL' => 'Das Passwort darf nicht dem Benutzernamen, der E-Mail-Adresse oder dem Namen entsprechen.',
 	'MESSAGES_PASSWORD_ACTUAL_INVALID' => 'Das aktuelle Passwort ist nicht korrekt.',
 	'MESSAGES_PASSWORD_LIMITED' => 'Zu viele fehlgeschlagene Versuche. Bitte in einigen Minuten erneut versuchen.',
+	'MESSAGES_PASSWORD_OPERATOR_REQUIRED' => 'Der Betreiber hat den Wechsel noch nicht bestätigt. Bitte die Datei mit dem angezeigten Code auf dem Server anlegen und erneut speichern.',
 	'MESSAGES_EMAIL_SUPPRESSION_FAILED' => 'Die Werbesperre konnte nicht geändert werden. Berechtigung und Begründung prüfen.',
 	'CONTACTS_EMAIL_RELEASE_REASON' => 'Begründung für die ausdrückliche Aufhebung der Werbesperre:',
 	'CONTACTS_EMAIL_SUPPRESS_CONFIRM' => 'Werbesperre für diese Adresse dauerhaft setzen?',

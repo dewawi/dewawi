@@ -26,4 +26,6 @@
 	'USERS_PASSWORD_MINIMUM' => 'Use at least 15 characters, for example a sentence of several words',
 	'USERS_PASSWORD_DEFAULT' => 'You logged in with a well-known default password. Please choose your own password now to continue using DEWAWI.',
 	'USERS_PASSWORD_CHANGE' => 'Change password',
+	'USERS_PASSWORD_OPERATOR' => 'So that nobody can take over this account with the well-known default password alone, the operator of the installation confirms the change: on the server, create the file %1$s in the DEWAWI directory with this content:',
+	'USERS_PASSWORD_OPERATOR_AFTER' => 'Then save the new password here; the file is removed in the process. Alternatively, another administrator can set a new password in the user administration.',
 );

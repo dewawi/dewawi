@@ -186,8 +186,13 @@ Entwicklungsstand.
   schreibt die Abschlussseite keine Konfiguration und aktiviert keine unvollständige
   Installation.
 - Anmeldung mit dem Standardpasswort „admin“ (ältere Installationen oder manuelle Einrichtung
-  über `data.sql`): Die Sitzung öffnet nur noch die Passwortänderung und die Abmeldung; nach
-  dem Festlegen eines eigenen Passworts geht es ohne erneute Anmeldung weiter.
+  über `data.sql`): Die Sitzung öffnet nur noch die Passwortänderung und die Abmeldung. Weil
+  jeder das Standardpasswort kennt, bestätigt der Betreiber den Wechsel auf dem Server: Die
+  Seite zeigt einen Code, der in der Datei `configs/password-change.txt` abgelegt wird; erst
+  dann wird das neue Passwort gespeichert und die Datei entfernt. Ohne diesen Nachweis
+  könnte jeder, der „admin“ kennt, ein eigenes Passwort setzen und das Konto übernehmen.
+  Alternativ vergibt ein anderer Administrator in der Benutzerverwaltung ein neues Passwort.
+  Nach dem Wechsel geht es ohne erneute Anmeldung weiter.
 - Sitzungen enden auf dem Server, unabhängig von Cookie und Browser: nach 4 Stunden ohne
   Anfrage und spätestens 12 Stunden nach der Anmeldung, mit „Eingeloggt bleiben“ nach 14 Tagen
   ohne Anfrage und spätestens 30 Tage nach der Anmeldung. Bisher blieb eine benutzte Sitzung
@@ -290,7 +295,11 @@ Entwicklungsstand.
   vertrauenswürdige Proxys setzen (z. B. Apache `mod_remoteip`).
 - Vorhandene Passwörter bleiben unverändert gültig, auch kürzere als 15 Zeichen; es wird
   nichts zurückgesetzt. Wer sich noch mit „admin“ als Passwort anmeldet, legt dabei ein
-  eigenes Passwort fest. `data.sql`
+  eigenes Passwort fest; dafür legt der Betreiber den angezeigten Code per FTP/SSH in
+  `configs/password-change.txt` ab. Hat ein Betreiber kein nutzbares Administratorkonto
+  mehr, setzt er dessen Passwort per Datenbankzugriff auf das Standardpasswort
+  (`UPDATE user SET password = MD5('admin') WHERE username = '…'`) und vergibt es so neu;
+  andere Konten bleiben unberührt. `data.sql`
   enthält unverändert das Standardkonto; Installationen ohne Installer sind dadurch bis zur
   ersten Anmeldung mit dem bekannten Passwort erreichbar und sollten sofort angemeldet werden.
 - Bestehende Sitzungen bleiben beim Update angemeldet; ihre Fristen zählen ab der ersten Anfrage

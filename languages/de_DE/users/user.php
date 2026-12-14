@@ -27,4 +27,6 @@
 	'USERS_PASSWORD_MINIMUM' => 'Nutzen Sie mindestens 15 Zeichen, zum Beispiel einen Satz aus mehreren Wörtern',
 	'USERS_PASSWORD_DEFAULT' => 'Sie haben sich mit einem bekannten Standardpasswort angemeldet. Bitte legen Sie jetzt ein eigenes Passwort fest, um DEWAWI weiter zu verwenden.',
 	'USERS_PASSWORD_CHANGE' => 'Passwort ändern',
+	'USERS_PASSWORD_OPERATOR' => 'Damit niemand allein mit dem bekannten Standardpasswort dieses Konto übernehmen kann, bestätigt der Betreiber der Installation den Wechsel: auf dem Server im DEWAWI-Verzeichnis die Datei %1$s mit diesem Inhalt anlegen:',
+	'USERS_PASSWORD_OPERATOR_AFTER' => 'Danach hier das neue Passwort speichern; die Datei wird dabei entfernt. Alternativ kann ein anderer Administrator in der Benutzerverwaltung ein neues Passwort vergeben.',
 );

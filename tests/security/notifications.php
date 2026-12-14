@@ -109,7 +109,7 @@ foreach (['de_DE', 'en_US'] as $locale) {
     foreach ($view->catalog as $key => $text) {
         if (str_starts_with($key, 'MESSAGES_UPLOAD_')) check($text !== '' && $text !== $key, $locale . ': untranslated upload message ' . $key);
     }
-    check(count($translations) === 108 && !in_array('', $translations, true), $locale . ': incomplete browser translations');
+    check(count($translations) === 109 && !in_array('', $translations, true), $locale . ': incomplete browser translations');
     foreach (['MESSAGES_CSRF_FAILED', 'MESSAGES_DELETE_CONFIRM', 'MESSAGES_VARIANT_CREATE_FAILED', 'MESSAGES_RECORD_UNAVAILABLE',
         'MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT',
         'MESSAGES_EMAIL_BLOCKED_SHARED', 'MESSAGES_EMAIL_BLOCKED', 'MESSAGES_EMAIL_SUPPRESSION_FAILED',
@@ -119,7 +119,7 @@ foreach (['de_DE', 'en_US'] as $locale) {
         'MESSAGES_SMTP_PASSWORD_MISSING', 'MESSAGES_SMTP_PASSWORD_REAUTHORIZE', 'MESSAGES_SMTP_PASSWORD_TOO_LONG',
         'MESSAGES_SMTP_PASSWORD_UNAVAILABLE', 'MESSAGES_SMTP_ACCOUNT_INCOMPLETE', 'MESSAGES_SMTP_SERVER_NOT_ALLOWED',
         'MESSAGES_PASSWORD_TOO_SHORT', 'MESSAGES_PASSWORD_TOO_LONG', 'MESSAGES_PASSWORD_INVALID', 'MESSAGES_PASSWORD_COMMON',
-        'MESSAGES_PASSWORD_PERSONAL', 'MESSAGES_PASSWORD_ACTUAL_INVALID', 'MESSAGES_PASSWORD_LIMITED'] as $key) {
+        'MESSAGES_PASSWORD_PERSONAL', 'MESSAGES_PASSWORD_ACTUAL_INVALID', 'MESSAGES_PASSWORD_LIMITED', 'MESSAGES_PASSWORD_OPERATOR_REQUIRED'] as $key) {
         check(($translations[$key] ?? null) === $view->catalog[$key], $locale . ': missing cleanup browser message ' . $key);
     }
     foreach ($translations as $key => $text) check($key !== $text, $locale . ': untranslated browser key ' . $key);

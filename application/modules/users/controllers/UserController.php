@@ -2,6 +2,10 @@
 
 class Users_UserController extends Zend_Controller_Action
 {
+	// Confirmation an operator stores on the server before a known default password may be replaced (see operatorConfirmed()).
+	public const OPERATOR_FILE = '/configs/password-change.txt';
+	private const OPERATOR_CODE_KEY = 'dewawi_operator_code';
+
 	protected $_date = null;
 
 	protected $_user = null;
@@ -169,6 +173,11 @@ class Users_UserController extends Zend_Controller_Action
 					echo Zend_Json::encode(['saved' => false, 'message' => $error]);
 					return;
 				}
+				$default = !empty($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY]);
+				if($default && !$this->operatorConfirmed()) {
+					echo Zend_Json::encode(['saved' => false, 'message' => 'MESSAGES_PASSWORD_OPERATOR_REQUIRED']);
+					return;
+				}
 				// Checking the current password is limited like a login, also for a session used by someone else.
 				$address = (string)$request->getServer('REMOTE_ADDR');
 				$throttle = new DEEC_LoginThrottle();
@@ -201,7 +210,12 @@ class Users_UserController extends Zend_Controller_Action
 					return;
 				}
 				DEEC_Session::passwordChanged($hash);
-				unset($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY]);
+				if($default) {
+					unset($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY], $_SESSION[self::OPERATOR_CODE_KEY]);
+					// The confirmation is used up; it is removed where the web server may delete it.
+					@unlink(BASE_PATH . self::OPERATOR_FILE);
+					error_log(sprintf('DEWAWI security: default password of user %d replaced after confirmation by the operator', (int)$id));
+				}
 				echo Zend_Json::encode(array('saved' => true));
 			} else {
 				$lock = $this->_helper->Access->lock($id, $this->_user['id'], $user['locked'], $user['lockedtime']);
@@ -209,6 +223,10 @@ class Users_UserController extends Zend_Controller_Action
 				if($id > 0) {
 					$this->view->form = $form;
 					$this->view->activeTab = $activeTab;
+					if(!empty($_SESSION[DEEC_Session::PASSWORD_CHANGE_KEY])) {
+						$this->view->operatorFile = ltrim(self::OPERATOR_FILE, '/');
+						$this->view->operatorCode = $this->operatorCode();
+					}
 				}
 			}
 		}
@@ -351,6 +369,31 @@ class Users_UserController extends Zend_Controller_Action
 	private function logThrottleUnavailable(RuntimeException $exception): void
 	{
 		error_log('DEWAWI security: login attempts cannot be counted, logins are refused (' . $exception->getMessage() . '); cache/login-rate must be writable for the web server');
+	}
+
+	/**
+	 * The code that confirms the replacement of a known default password in this session. Whoever only knows the
+	 * default password cannot store it on the server, so the account cannot be taken over that way.
+	 */
+	private function operatorCode(): string
+	{
+		$code = $_SESSION[self::OPERATOR_CODE_KEY] ?? null;
+		if(!is_string($code) || !preg_match('/^[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/D', $code)) {
+			$code = $_SESSION[self::OPERATOR_CODE_KEY] = implode('-', str_split(strtoupper(bin2hex(random_bytes(6))), 4));
+		}
+		return $code;
+	}
+
+	// Whether the operator stored the code of this session in OPERATOR_FILE; case, spaces and dashes do not matter.
+	private function operatorConfirmed(): bool
+	{
+		$code = $_SESSION[self::OPERATOR_CODE_KEY] ?? null;
+		$path = BASE_PATH . self::OPERATOR_FILE;
+		clearstatcache(true, $path);
+		if(!is_string($code) || is_link($path) || !is_file($path) || filesize($path) > 256) return false;
+		$content = @file_get_contents($path);
+		$normalize = static fn(string $value): string => strtoupper(preg_replace('/[\s-]+/', '', $value));
+		return is_string($content) && hash_equals($normalize($code), $normalize($content));
 	}
 
 	private function logLogin(string $event, ?array $user, string $address): void
