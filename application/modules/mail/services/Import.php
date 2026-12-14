@@ -44,7 +44,8 @@ class Mail_Service_Import
 
 	/**
 	 * $source for IMAP: type, folder, uidvalidity, uid and optionally internaldate (DateTimeInterface, used as the
-	 * received time) and seen (the server's \Seen flag at import, the initial read state).
+	 * received time), seen (the server's \Seen flag at import, the initial read state) and open (a new request of a shared
+	 * mailbox, Mail_Service_Sync; not for messages sent from the mailbox's own address).
 	 * @return array{id: int, created: bool, status: string}
 	 */
 	public function import(int $clientId, int $mailboxId, string $raw, array $source = []): array
@@ -52,7 +53,7 @@ class Mail_Service_Import
 		$parsed = DEEC_Mail_Parser::parse($raw);
 		$sha256 = hash('sha256', $raw);
 		$key = self::sourceKey($sha256, $source);
-		$mailbox = $this->db->fetchOne('SELECT id FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0', [$clientId, $mailboxId]);
+		$mailbox = $this->db->fetchRow('SELECT id, address FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0', [$clientId, $mailboxId]);
 		if (!$mailbox) throw new RuntimeException('MAIL_MAILBOX_UNAVAILABLE');
 		$existing = $this->existing($clientId, $mailboxId, $key);
 		if ($existing) return $existing;
@@ -76,7 +77,8 @@ class Mail_Service_Import
 				'attachmentcount' => count($parsed['attachments']), 'parsestatus' => $parsed['status'],
 				'parseissues' => $parsed['issues'] ? substr(implode(',', $parsed['issues']), 0, 255) : null,
 				'rawpath' => $relative, 'rawsize' => strlen($raw), 'rawsha256' => $sha256,
-				'seenatimport' => empty($source['seen']) ? 0 : 1, 'searchtext' => self::searchText($parsed['text'], $parsed['html'], $json($parsed['to']), $json($parsed['cc'])),
+				'seenatimport' => empty($source['seen']) ? 0 : 1,
+				'workstate' => !empty($source['open']) && strcasecmp($from['address'], (string)$mailbox['address']) !== 0 ? 'open' : null, 'searchtext' => self::searchText($parsed['text'], $parsed['html'], $json($parsed['to']), $json($parsed['cc'])),
 				'created' => date('Y-m-d H:i:s'), 'createdby' => $this->actor,
 			]);
 			$id = (int)$this->db->lastInsertId();

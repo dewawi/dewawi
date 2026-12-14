@@ -7,6 +7,8 @@
 // state per member and never change the server.
 // Identity: tenant + mailbox + server location (folder, UIDVALIDITY, UID). Each server copy maps to at most one
 // local message and vice versa; content checksums alone never merge two messages that are both on the server.
+// New requests: a message that arrives in the INBOX of a shared mailbox after a complete retrieval of it is stored as open
+// (shared processing, Mail_Model_Inbox::work()); initial imports, other folders and moved-in older messages are not.
 class Mail_Service_Sync
 {
 	public const FOLDER = Mail_Service_Folders::INBOX;
@@ -32,6 +34,8 @@ class Mail_Service_Sync
 	public const FLAG_ATTEMPTS = 3;
 	// Pending server copies of the same size whose content is compared before linking; more counts as ambiguous.
 	private const MAX_TWINS = 20;
+	// Tolerated difference between the clock of the mail server (arrival time) and of DEWAWI for new requests.
+	private const ARRIVAL_SLACK = 3600;
 
 	private Zend_Db_Adapter_Abstract $db;
 	private array $limits;
@@ -204,7 +208,7 @@ class Mail_Service_Sync
 	{
 		$state = $changes ? $imap->select($folder['name']) : $imap->examine($folder['name']);
 		$counts = $changes ? $this->write($imap, $mailbox, $folder, $state, $changes, $deadline) : [];
-		$counts = $this->folder($imap, $mailbox, $folder, $state, $deadline, $complete) + $counts;
+		$counts = $this->folder($imap, $mailbox, $folder, $state, $deadline, $complete, $attempt) + $counts;
 		// While a folder is still importing, its new copies bring the server's read state along; the comparison of the
 		// stored ones follows once the folder is complete, so an import does not compare the growing folder in every run.
 		if ($mailbox['type'] === 'personal' && $counts['pending'] === 0 && microtime(true) < $deadline - 10) $counts['adopted'] = $this->adopt($imap, $mailbox, $folder, $state);
@@ -270,12 +274,17 @@ class Mail_Service_Sync
 	 * are searched; every doubt (other UIDVALIDITY, missing UIDNEXT, unfinished import, a server copy below `uidnext` that
 	 * left, a requested retrieval or the periodic check) falls back to the complete comparison of all server UIDs.
 	 */
-	private function folder(DEEC_Mail_Imap $imap, array $mailbox, array $folder, array $state, float $deadline, bool $complete): array
+	private function folder(DEEC_Mail_Imap $imap, array $mailbox, array $folder, array $state, float $deadline, bool $complete, string $attempt): array
 	{
 		$clientId = (int)$mailbox['clientid'];
 		$mailboxId = (int)$mailbox['id'];
 		$name = $folder['name'];
 		$validity = $state['uidvalidity'];
+		// A copy of the shared INBOX is a new request only when it was added after the last complete retrieval of this
+		// UIDVALIDITY (UID from `arrivaluid` on) and also arrived on the server since then: an initial import, a new
+		// UIDVALIDITY or an older message moved into the INBOX by another client creates no open request.
+		$arrival = $mailbox['type'] === 'shared' && $name === self::FOLDER && $folder['arrivaluid'] !== null && (int)$folder['uidvalidity'] === $validity
+			? [(int)$folder['arrivaluid'], strtotime($folder['arrivalsince'] . ' UTC') - self::ARRIVAL_SLACK] : null;
 		$counts = ['imported' => 0, 'linked' => 0, 'skipped' => 0, 'removed' => 0, 'ambiguous' => 0];
 		$arrivals = $complete ? null : $this->arrivals($imap, $folder, $state);
 		if ($arrivals !== null) {
@@ -325,7 +334,8 @@ class Mail_Service_Sync
 				$budget['bytes'] -= strlen($raw);
 				$budget['fetched'] = true;
 				$processed[] = $uid;
-				$outcome = $this->store($mailbox, $folder, $validity, $uid, $raw, $meta);
+				$open = $arrival !== null && $uid >= $arrival[0] && $meta['internaldate'] !== null && $meta['internaldate']->getTimestamp() >= $arrival[1];
+				$outcome = $this->store($mailbox, $folder, $validity, $uid, $raw, $meta, $open);
 				$counts[$outcome] = ($counts[$outcome] ?? 0) + 1;
 				if ($outcome === 'ambiguous') $counts['imported']++;
 			}
@@ -351,6 +361,10 @@ class Mail_Service_Sync
 		// server may be lower than a copy seen after EXAMINE, which then counts as seen.
 		$next = max((int)$state['uidnext'], $server ? max($server) + 1 : 1);
 		$values['uidnext'] = $remaining === 0 && $next <= 4294967295 ? $next : null;
+		// The boundary of new requests moves with each complete retrieval; while copies are pending it stays, so they still
+		// count. It belongs to one UIDVALIDITY.
+		if ($remaining === 0) $values += ['arrivaluid' => $values['uidnext'], 'arrivalsince' => $attempt];
+		elseif ((int)$folder['uidvalidity'] !== $validity) $values += ['arrivaluid' => null, 'arrivalsince' => null];
 		$this->db->update('mailfolder', $values, ['clientid = ?' => $clientId, 'id = ?' => (int)$folder['id']]);
 		return $counts + ['pending' => $remaining];
 	}
@@ -376,12 +390,12 @@ class Mail_Service_Sync
 	}
 
 	/** @return string imported, linked, ambiguous (stored as a new message) or skipped */
-	private function store(array $mailbox, array $folder, int $validity, int $uid, string $raw, array $meta): string
+	private function store(array $mailbox, array $folder, int $validity, int $uid, string $raw, array $meta, bool $open = false): string
 	{
 		$clientId = (int)$mailbox['clientid'];
 		$mailboxId = (int)$mailbox['id'];
 		$name = $folder['name'];
-		$source = ['type' => 'imap', 'folder' => $name, 'uidvalidity' => $validity, 'uid' => $uid, 'internaldate' => $meta['internaldate'], 'seen' => $meta['seen']];
+		$source = ['type' => 'imap', 'folder' => $name, 'uidvalidity' => $validity, 'uid' => $uid, 'internaldate' => $meta['internaldate'], 'seen' => $meta['seen'], 'open' => $open];
 		$key = Mail_Service_Import::sourceKey('', $source);
 		$sha256 = hash('sha256', $raw);
 		// Link a local message without a current server location (an imported .eml file, a copy from an earlier UIDVALIDITY
@@ -408,7 +422,10 @@ class Mail_Service_Sync
 			return 'linked';
 		}
 		try {
-			$result = (new Mail_Service_Import($this->db, 0))->import($clientId, $mailboxId, $raw, $source);
+			// A copy whose identity is in doubt never becomes an open request, nor one whose content is already stored in this
+			// mailbox: copied or moved in from another folder (the INBOX is retrieved before the folder it left).
+			$open = $open && !$ambiguous && !$this->db->fetchOne('SELECT 1 FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND rawsha256 = ? AND rawsize = ? LIMIT 1', [$clientId, $mailboxId, $sha256, strlen($raw)]);
+			$result = (new Mail_Service_Import($this->db, 0))->import($clientId, $mailboxId, $raw, ['open' => $open] + $source);
 		} catch (InvalidArgumentException $exception) {
 			$reason = preg_match('/^MAIL_[A-Z_]{1,27}$/D', $exception->getMessage()) ? strtolower(substr($exception->getMessage(), 5)) : 'unreadable';
 			$this->skip($folder, $validity, $uid, $reason, strlen($raw));
