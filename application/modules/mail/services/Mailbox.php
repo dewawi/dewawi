@@ -263,16 +263,20 @@ class Mail_Service_Mailbox
 
 	/**
 	 * Proof that a changed server or account still holds the retrieved messages: the current UIDVALIDITY and the newest
-	 * stored server copies. Null when nothing was retrieved yet. @throws DomainException when nothing could prove it
+	 * stored server copies of the INBOX or, when it holds none, of another retrieved folder. Null when nothing was
+	 * retrieved yet in any folder. @throws DomainException when nothing could prove it
 	 */
 	private function identity(int $id): ?array
 	{
 		if (!$this->db->fetchOne('SELECT 1 FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND uidvalidity IS NOT NULL LIMIT 1', [$this->clientId, $id])) return null;
-		$validity = (int)$this->db->fetchOne('SELECT uidvalidity FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$this->clientId, $id, Mail_Service_Sync::FOLDER]);
-		$messages = $validity ? $this->db->fetchAll('SELECT uid, rawsize, rawsha256 FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL ORDER BY uid DESC LIMIT 5',
-			[$this->clientId, $id, Mail_Service_Sync::FOLDER, $validity]) : [];
-		if (!$messages) throw new DomainException('MAIL_SETUP_ACCOUNT_CHANGED');
-		return ['uidvalidity' => $validity, 'messages' => $messages];
+		$folders = $this->db->fetchPairs('SELECT name, uidvalidity FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND uidvalidity IS NOT NULL AND serverremoved IS NULL ORDER BY name = ? DESC, id',
+			[$this->clientId, $id, Mail_Service_Sync::FOLDER]);
+		foreach ($folders as $folder => $validity) {
+			$messages = $this->db->fetchAll('SELECT uid, rawsize, rawsha256 FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL ORDER BY uid DESC LIMIT 5',
+				[$this->clientId, $id, (string)$folder, (int)$validity]);
+			if ($messages) return ['folder' => (string)$folder, 'uidvalidity' => (int)$validity, 'messages' => $messages];
+		}
+		throw new DomainException('MAIL_SETUP_ACCOUNT_CHANGED');
 	}
 
 	/** Connection test and storage of save(); $reset clears the folder progress of the previous, message-free account. */
@@ -294,13 +298,12 @@ class Mail_Service_Mailbox
 		$this->db->beginTransaction();
 		try {
 			if ($reset) {
-				// Skip marks and progress of the previous account must not hide messages of the new one.
-				$folder = (int)$this->db->fetchOne('SELECT id FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$this->clientId, (int)$id, Mail_Service_Sync::FOLDER]);
-				if ($folder) {
-					$this->db->delete('mailskip', ['clientid = ?' => $this->clientId, 'mailfolderid = ?' => $folder]);
-					$this->db->update('mailfolder', ['uidvalidity' => null, 'uidnext' => null, 'servercount' => null, 'pendingcount' => null, 'skippedcount' => 0, 'ambiguouscount' => 0, 'lastsync' => null, 'fullsync' => null, 'flagmodseq' => null, 'flagsync' => null],
-						['clientid = ?' => $this->clientId, 'id = ?' => $folder]);
-				}
+				// Skip marks and progress of the previous account in any folder must not hide messages of the new one; its
+				// folder list is read again.
+				$this->db->query('DELETE s FROM mailskip s JOIN mailfolder f ON f.clientid = s.clientid AND f.id = s.mailfolderid WHERE f.clientid = ? AND f.mailboxid = ?', [$this->clientId, (int)$id]);
+				$this->db->update('mailfolder', ['uidvalidity' => null, 'uidnext' => null, 'servercount' => null, 'pendingcount' => null, 'skippedcount' => 0, 'ambiguouscount' => 0, 'lastsync' => null, 'fullsync' => null,
+					'flagmodseq' => null, 'flagsync' => null, 'syncstatus' => null, 'failures' => 0, 'nextattempt' => null], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => (int)$id]);
+				$this->db->update('mailbox', ['foldersync' => null, 'folderpending' => 0], ['clientid = ?' => $this->clientId, 'id = ?' => (int)$id]);
 			}
 			$row = $values + ['modified' => $now, 'modifiedby' => $this->userId];
 			if (!$existing) {
@@ -330,8 +333,8 @@ class Mail_Service_Mailbox
 
 	/**
 	 * Login, EXAMINE INBOX and LOGOUT within the budget; null on success, otherwise the failure category. With $proof the
-	 * server must also report the same UIDVALIDITY and hold byte-identical copies under the stored UIDs: at least one of
-	 * them, and no different message under any of them (account_changed).
+	 * proof folder must also exist with the same UIDVALIDITY and hold byte-identical copies under the stored UIDs: at least
+	 * one of them, and no different message under any of them (account_changed).
 	 */
 	private function test(array $endpoint, string $password, float $deadline, ?array $proof = null): ?string
 	{
@@ -340,6 +343,9 @@ class Mail_Service_Mailbox
 			$imap->login($endpoint['imapuser'], $password);
 			$state = $imap->examine();
 			if ($proof) {
+				if ($proof['folder'] !== Mail_Service_Sync::FOLDER) {
+					try { $state = $imap->examine($proof['folder']); } catch (DEEC_Mail_ImapException $exception) { return $exception->category() === 'folder' ? 'account_changed' : $exception->category(); }
+				}
 				if ($state['uidvalidity'] !== $proof['uidvalidity']) return 'account_changed';
 				$present = $imap->metadata(array_map('intval', array_column($proof['messages'], 'uid')));
 				$matched = 0;
@@ -393,6 +399,39 @@ class Mail_Service_Mailbox
 				return;
 		}
 		throw new RuntimeException('MAIL_NOT_FOUND', 404);
+	}
+
+	/**
+	 * Folders of the mailbox with their retrieval state, for the owner of a personal and administrators of a shared
+	 * mailbox; null for everybody else. Folders no longer on the server are listed while messages are stored for them.
+	 */
+	public function folders(int $id): ?array
+	{
+		$row = $this->find($id);
+		if (!($row['type'] === 'personal' ? $row['role'] === 'owner' : $this->admin) || empty($row['imaphost'])) return null;
+		$folders = $this->db->fetchAll('SELECT f.* FROM mailfolder f WHERE f.clientid = ? AND f.mailboxid = ? AND (f.serverremoved IS NULL'
+			. ' OR EXISTS (SELECT 1 FROM mailmessage m WHERE m.clientid = f.clientid AND m.mailboxid = f.mailboxid AND m.folder = f.name)) ORDER BY f.id', [$this->clientId, $id]);
+		foreach ($folders as &$folder) $folder += ['enabled' => Mail_Service_Folders::enabled($row['type'], $folder), 'state' => Mail_Service_Folders::state($row, $folder)];
+		return $folders;
+	}
+
+	/**
+	 * Retrieves a folder from now on (personal: the owner asks for it; shared: an administrator releases it to the members)
+	 * or stops it. Only folders the server listed; the INBOX is always retrieved. Stored messages are never removed.
+	 */
+	public function folder(int $id, int $folderId, bool $enable): void
+	{
+		$row = $this->row($id);
+		// The owner decides about the folders of a personal mailbox (like requesting a retrieval, no setup permission needed).
+		if (!($row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId && $this->home : $this->admin) || empty($row['imaphost'])) throw new RuntimeException('MAIL_DENIED', 403);
+		$folder = $this->db->fetchRow('SELECT id, name, selectable FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND id = ? AND serverremoved IS NULL', [$this->clientId, $id, $folderId]);
+		if (!$folder || $folder['name'] === Mail_Service_Folders::INBOX || !(int)$folder['selectable']) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->update('mailfolder', $enable ? ['syncenabled' => 1, 'syncrequested' => $now, 'failures' => 0, 'nextattempt' => null] : ['syncenabled' => 0, 'syncrequested' => null],
+			['clientid = ?' => $this->clientId, 'id = ?' => $folderId]);
+		// The worker takes up a requested folder with its next start.
+		if ($enable) $this->db->update('mailbox', ['nextattempt' => null], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+		if ($row['type'] === 'shared') $this->log($id, $enable ? 'folder_released' : 'folder_withdrawn');
 	}
 
 	/** Hides the mailbox and stops retrieval; stored messages are kept. */

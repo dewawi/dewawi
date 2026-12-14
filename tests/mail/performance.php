@@ -162,6 +162,71 @@ if ($flagSync) {
 	$results['personal_20000']['no_changes_after_mark_all'] = $repeat();
 }
 
+// One personal mailbox with 20,000 messages in five folders and 200 further folders that are not retrieved: the import of all
+// folders, how soon a new INBOX message arrives while the other folders are still importing, then regular starts.
+if (class_exists('Mail_Service_Folders')) {
+	$structure = [['name' => 'INBOX'], ['name' => 'Sent', 'attributes' => ['\\Sent']], ['name' => 'Archive', 'attributes' => ['\\Archive']], ['name' => 'Projekte', 'attributes' => ['\\Noselect']],
+		['name' => 'Projekte/A'], ['name' => 'Projekte/B']];
+	for ($i = 0; $i < 200; $i++) $structure[] = ['name' => sprintf('Kunden/%03d', $i), 'subscribed' => false];
+	imapControl(['op' => 'folders', 'mailbox' => 'perffolders', 'folders' => $structure]);
+	$sizes = ['INBOX' => 2000, 'Sent' => 3000, 'Archive' => 12000, 'Projekte/A' => 1500, 'Projekte/B' => 1500];
+	foreach ($sizes as $folder => $count) imapControl(['op' => 'generate', 'mailbox' => 'perffolders', 'folder' => $folder, 'count' => $count, 'prefix' => 'Folder ' . $folder]);
+	$multi = $create('perffolders');
+	$db->update('mailbox', ['type' => 'personal', 'owneruserid' => 90], ['id = ?' => $multi]);
+	$row = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$multi]);
+	$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row, 'imap', Mail_Service_Account::own($row))], ['id = ?' => $multi]);
+	$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $multi, 'userid' => 90, 'created' => gmdate('Y-m-d H:i:s')]);
+	$only([$multi]);
+	$pending = static fn(string $name) => $db->fetchOne('SELECT pendingcount FROM mailfolder WHERE mailboxid = ? AND name = ? AND fullsync IS NOT NULL', [$multi, $name]);
+	$total = ['starts' => 0, 'seconds' => 0.0, 'imported' => 0, 'max_rss_kb' => 0, 'db_queries' => 0, 'imap_commands' => 0, 'inbox_complete_after_seconds' => null, 'inbox_latency_during_import_seconds' => null];
+	do {
+		$due([$multi]);
+		imapControl(['op' => 'reset']);
+		$before = $questions();
+		$begin = microtime(true);
+		$started = $start();
+		if ($total['inbox_latency_during_import_seconds'] === null) {
+			// As soon as the INBOX is complete while other folders still import, a new INBOX message arrives.
+			// $pending() is false until a folder is complete.
+			while (proc_get_status($started[0])['running'] && $pending('INBOX') !== '0') usleep(200000);
+			if (proc_get_status($started[0])['running'] && $pending('Archive') !== '0') {
+				$total['inbox_complete_after_seconds'] = round($total['seconds'] + microtime(true) - $begin, 1);
+				imapControl(['op' => 'add', 'mailbox' => 'perffolders', 'data' => imapMessage('Folder latency')]);
+				$added = microtime(true);
+				while (!$db->fetchOne('SELECT 1 FROM mailmessage WHERE mailboxid = ? AND subject = ?', [$multi, 'Folder latency']) && microtime(true) - $added < 300) usleep(100000);
+				$total['inbox_latency_during_import_seconds'] = round(microtime(true) - $added, 1);
+				$total['archive_stored_when_measured'] = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder = ?', [$multi, 'Archive']);
+			}
+		}
+		$run = $finish($started, $begin, $before);
+		$total['starts']++;
+		$total['seconds'] += $run['seconds'];
+		$total['imported'] += $run['imported'];
+		$total['db_queries'] += $run['db_queries'];
+		$total['imap_commands'] += $run['imap_commands'];
+		$total['max_rss_kb'] = max($total['max_rss_kb'], $run['rss_kb']);
+		$state = $db->fetchRow('SELECT syncstatus, folderpending FROM mailbox WHERE id = ?', [$multi]);
+	} while (($state['syncstatus'] !== 'ok' || (int)$state['folderpending'] > 0) && $total['starts'] < 100);
+	$total['seconds'] = round($total['seconds'], 1);
+	$total['stored'] = $db->fetchPairs('SELECT folder, COUNT(*) FROM mailmessage WHERE mailboxid = ? GROUP BY folder ORDER BY folder', [$multi]);
+	$total['folders_recorded'] = (int)$db->fetchOne('SELECT COUNT(*) FROM mailfolder WHERE mailboxid = ?', [$multi]);
+	$results['folders_20000']['initial_import'] = $total;
+	$folderRuns = static function (callable $before) use ($worker, $due, $multi, $median): array {
+		$runs = [];
+		for ($i = 0; $i < 3; $i++) { $before($i); $due([$multi]); $runs[] = $worker(); }
+		return $median($runs);
+	};
+	$results['folders_20000']['no_new_messages'] = $folderRuns(static fn($i) => null);
+	$results['folders_20000']['one_new_inbox_message'] = $folderRuns(static fn($i) => imapControl(['op' => 'generate', 'mailbox' => 'perffolders', 'count' => 1, 'prefix' => "FolderNew$i"]));
+	// Every folder due at once (their regular refresh): each is examined and compared, new copies retrieved.
+	$results['folders_20000']['all_folders_due_one_new_each'] = $folderRuns(static function ($i) use ($db, $multi, $sizes) {
+		foreach (array_keys($sizes) as $folder) imapControl(['op' => 'generate', 'mailbox' => 'perffolders', 'folder' => $folder, 'count' => 1, 'prefix' => "FolderDue$i $folder"]);
+		$db->update('mailfolder', ['nextattempt' => null], ['mailboxid = ?' => $multi]);
+	});
+	// The folder list (206 folders) read again.
+	$results['folders_20000']['folder_list_read_again'] = $folderRuns(static fn($i) => $db->update('mailbox', ['foldersync' => null], ['id = ?' => $multi]));
+}
+
 // Fairness: a second large mailbox starts its initial import while ten regular mailboxes wait for one new message each.
 imapControl(['op' => 'generate', 'mailbox' => 'bulk', 'count' => 20000, 'prefix' => 'Bulk']);
 $bulk = $create('bulk');

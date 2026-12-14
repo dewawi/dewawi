@@ -1,13 +1,17 @@
 <?php
 
-// Synchronization of the INBOX of one IMAP mailbox into the local inbox. Messages are only read; in personal mailboxes the
-// read state is also kept in step with the server (read state changes of the owner are written as \Seen, changes made
-// elsewhere are adopted). Shared mailboxes keep an individual read state per member and never change the server.
+// Synchronization of the folders of one IMAP mailbox into the local inbox: the INBOX in every run, further folders that
+// are retrieved (Mail_Service_Folders::enabled()) on their own schedule, all over one connection. Messages are only read;
+// in personal mailboxes the read state is also kept in step with the server (read state changes of the owner are written
+// as \Seen to the folder they were made in, changes made elsewhere are adopted). Shared mailboxes keep an individual read
+// state per member and never change the server.
 // Identity: tenant + mailbox + server location (folder, UIDVALIDITY, UID). Each server copy maps to at most one
-// local message and vice versa; content checksums alone never merge two messages.
+// local message and vice versa; content checksums alone never merge two messages that are both on the server.
 class Mail_Service_Sync
 {
-	public const FOLDER = 'INBOX';
+	public const FOLDER = Mail_Service_Folders::INBOX;
+	// The folder list is read again at most this often (and on requests and after a folder could not be opened).
+	public const FOLDER_LIST = 900;
 	public const MAX_MESSAGES = 200;
 	public const MAX_BYTES = 209715200;
 	// Regular retrieval of a healthy, complete mailbox; the worker is started every minute.
@@ -31,6 +35,8 @@ class Mail_Service_Sync
 
 	private Zend_Db_Adapter_Abstract $db;
 	private array $limits;
+	// Per run: messages and bytes still to fetch over all folders, and whether anything was fetched yet.
+	private array $budget = [];
 	// Per folder run: pending server UIDs, their metadata (loaded once when needed) and content hashes.
 	private array $server = [];
 
@@ -42,17 +48,19 @@ class Mail_Service_Sync
 	}
 
 	/**
-	 * Mailboxes due for a run across the installation, in processing order: requested retrievals, then regular ones, then
-	 * mailboxes still importing, each longest waiting first. Tenant scoping is applied per mailbox.
+	 * Mailboxes due for a run across the installation, in processing order: requested retrievals (of the mailbox or of one
+	 * of its folders), then regular ones, then mailboxes still importing (the INBOX or further folders), each longest
+	 * waiting first. Tenant scoping is applied per mailbox.
 	 * @param list<int> $exclude @return list<array{id: int, clientid: int, importing: bool}>
 	 */
 	public function due(int $limit = 100, array $exclude = []): array
 	{
 		return array_map(static fn($row) => ['id' => (int)$row['id'], 'clientid' => (int)$row['clientid'], 'importing' => (bool)$row['importing']], $this->db->fetchAll(
-			'SELECT id, clientid, (syncstatus <=> \'importing\' OR lastsuccess IS NULL) AS importing FROM mailbox'
-			. ' WHERE deleted = 0 AND syncenabled = 1 AND syncblocked = 0 AND imaphost IS NOT NULL AND (syncrequested IS NOT NULL OR nextattempt IS NULL OR nextattempt <= ?)'
-			. ($exclude ? ' AND id NOT IN (' . implode(',', array_map('intval', $exclude)) . ')' : '')
-			. ' ORDER BY syncrequested IS NULL, importing, nextattempt IS NOT NULL, nextattempt, id LIMIT ' . max(1, $limit), [gmdate('Y-m-d H:i:s')]));
+			'SELECT b.id, b.clientid, (b.syncstatus <=> \'importing\' OR b.lastsuccess IS NULL OR b.folderpending > 0) AS importing,'
+			. ' (b.syncrequested IS NOT NULL OR EXISTS (SELECT 1 FROM mailfolder f WHERE f.clientid = b.clientid AND f.mailboxid = b.id AND f.syncrequested IS NOT NULL AND f.serverremoved IS NULL)) AS requested FROM mailbox b'
+			. ' WHERE b.deleted = 0 AND b.syncenabled = 1 AND b.syncblocked = 0 AND b.imaphost IS NOT NULL AND (b.syncrequested IS NOT NULL OR b.nextattempt IS NULL OR b.nextattempt <= ?)'
+			. ($exclude ? ' AND b.id NOT IN (' . implode(',', array_map('intval', $exclude)) . ')' : '')
+			. ' ORDER BY requested DESC, importing, b.nextattempt IS NOT NULL, b.nextattempt, b.id LIMIT ' . max(1, $limit), [gmdate('Y-m-d H:i:s')]));
 	}
 
 	// Named database lock held by a run and by account changes of the mailbox (Mail_Service_Mailbox::save()).
@@ -62,7 +70,7 @@ class Mail_Service_Sync
 	public function run(int $clientId, int $mailboxId, float $deadline): array
 	{
 		$result = ['mailbox' => $mailboxId, 'client' => $clientId, 'status' => 'busy', 'imported' => 0, 'linked' => 0, 'skipped' => 0, 'removed' => 0, 'ambiguous' => 0, 'pending' => 0,
-			'written' => 0, 'refused' => 0, 'cancelled' => 0, 'adopted' => 0];
+			'written' => 0, 'refused' => 0, 'cancelled' => 0, 'adopted' => 0, 'folders' => 0, 'failed' => 0];
 		$lock = self::lock($clientId, $mailboxId);
 		if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) return $result;
 		try {
@@ -77,14 +85,14 @@ class Mail_Service_Sync
 				try {
 					$imap->login((string)$mailbox['imapuser'], $password);
 					unset($password);
-					// The INBOX is opened for writing only while the owner of a personal mailbox has changes to write.
-					$personal = $mailbox['type'] === 'personal';
-					$changes = $personal ? $this->changes($mailbox) : [];
-					$state = $changes ? $imap->select() : $imap->examine();
-					if ($changes) $result = $this->write($imap, $mailbox, $state, $changes, $deadline) + $result;
-					// A requested retrieval (also after account changes) always compares completely.
-					$result = $this->folder($imap, $mailbox, $state, $deadline, $mailbox['syncrequested'] !== null) + $result;
-					if ($personal && microtime(true) < $deadline - 10) $result['adopted'] = $this->adopt($imap, $mailbox, $state);
+					$this->budget = $this->limits + ['fetched' => false];
+					$requested = $mailbox['syncrequested'] !== null;
+					if ($requested || $mailbox['foldersync'] === null || strtotime($mailbox['foldersync'] . ' UTC') < time() - self::FOLDER_LIST) $this->discover($imap, $mailbox, $deadline);
+					$folders = $this->folders($mailbox);
+					$changes = $mailbox['type'] === 'personal' ? $this->changes($mailbox, $folders) : [];
+					// The INBOX first and in every run; a requested retrieval (also after account changes) compares it completely.
+					$result = $this->process($imap, $mailbox, $folders[self::FOLDER], $changes[self::FOLDER] ?? [], $deadline, $requested, $attempt) + $result;
+					$result = $this->add($result, $this->further($imap, $mailbox, $folders, $changes, $deadline, $attempt));
 					$imap->logout();
 				} finally { unset($imap); }
 				$status = $result['pending'] > 0 ? 'importing' : 'ok';
@@ -117,10 +125,16 @@ class Mail_Service_Sync
 		$now = time();
 		$success = in_array($status, ['ok', 'importing'], true);
 		$failures = $success ? 0 : min(65535, (int)$mailbox['failures'] + 1);
-		// Continue an initial import in the next slice; back off transient errors from 5 minutes up to 6 hours.
-		$delay = $success ? ($status === 'importing' ? 0 : self::INTERVAL) : min(self::MAX_BACKOFF, self::RETRY * 2 ** min(7, $failures - 1));
+		// Further folders still to retrieve now: their pending messages, at least one per due folder.
+		$backlog = 0;
+		if ($success) foreach ($this->folders($mailbox) as $folder) {
+			if ($folder['name'] === self::FOLDER || !Mail_Service_Folders::enabled($mailbox['type'], $folder)) continue;
+			if ($folder['syncrequested'] !== null || $folder['nextattempt'] === null || strtotime($folder['nextattempt'] . ' UTC') <= $now) $backlog += max(1, (int)$folder['pendingcount']);
+		}
+		// Continue an import (of the INBOX or of further folders) in the next slice; back off transient errors from 5 minutes up to 6 hours.
+		$delay = $success ? ($status === 'importing' || $backlog ? 0 : self::INTERVAL) : min(self::MAX_BACKOFF, self::RETRY * 2 ** min(7, $failures - 1));
 		$values = ['syncstatus' => $status, 'failures' => $failures, 'syncblocked' => $blocked ? 1 : 0, 'nextattempt' => gmdate('Y-m-d H:i:s', $now + $delay)];
-		if ($success) $values['lastsuccess'] = gmdate('Y-m-d H:i:s', $now);
+		if ($success) $values += ['lastsuccess' => gmdate('Y-m-d H:i:s', $now), 'folderpending' => min(4294967295, $backlog)];
 		$where = ['clientid = ?' => (int)$mailbox['clientid'], 'id = ?' => (int)$mailbox['id']];
 		$this->db->update('mailbox', $values, $where);
 		// A retrieval requested while this one was running is kept for the next run.
@@ -128,20 +142,138 @@ class Mail_Service_Sync
 	}
 
 	/**
-	 * Retrieves new server copies of the INBOX. Between complete comparisons only the UIDs from the recorded `uidnext` on are
-	 * searched; every doubt (other UIDVALIDITY, missing UIDNEXT, unfinished import, a server copy below `uidnext` that left,
-	 * a requested retrieval or the periodic check) falls back to the complete comparison of all server UIDs.
+	 * Records the folder list of the server. Only a complete list (readable, with the INBOX, not cut) can show a folder as
+	 * missing, and a missing folder counts as removed only when the server also refuses to open it; its messages are then
+	 * marked as no longer on the server, nothing is deleted. A refused or unreadable list changes nothing.
 	 */
-	private function folder(DEEC_Mail_Imap $imap, array $mailbox, array $state, float $deadline, bool $complete): array
+	private function discover(DEEC_Mail_Imap $imap, array $mailbox, float $deadline): void
 	{
 		$clientId = (int)$mailbox['clientid'];
 		$mailboxId = (int)$mailbox['id'];
-		$validity = $state['uidvalidity'];
-		$select = static fn(Zend_Db_Adapter_Abstract $db) => $db->fetchRow('SELECT * FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$clientId, $mailboxId, self::FOLDER]);
-		if (!$folder = $select($this->db)) {
-			$this->db->query('INSERT IGNORE INTO mailfolder (clientid, mailboxid, name, created) VALUES (?, ?, ?, ?)', [$clientId, $mailboxId, self::FOLDER, gmdate('Y-m-d H:i:s')]);
-			$folder = $select($this->db);
+		$now = gmdate('Y-m-d H:i:s');
+		$list = $imap->folders();
+		if ($list !== null) {
+			$listed = Mail_Service_Folders::parse($list, $imap->subscriptions());
+			foreach (array_chunk($listed['folders'], 200) as $batch) {
+				$bind = [];
+				foreach ($batch as $folder) array_push($bind, $clientId, $mailboxId, $folder['name'], $folder['pathdelimiter'], $folder['role'], $folder['specialuse'], $folder['selectable'], $folder['subscribed'], $now);
+				// A folder that is listed again is compared completely, so its messages are found at their location again.
+				$this->db->query('INSERT INTO mailfolder (clientid, mailboxid, name, pathdelimiter, role, specialuse, selectable, subscribed, created) VALUES '
+					. implode(',', array_fill(0, count($batch), '(?, ?, ?, ?, ?, ?, ?, ?, ?)'))
+					. ' ON DUPLICATE KEY UPDATE pathdelimiter = VALUES(pathdelimiter), role = VALUES(role), specialuse = VALUES(specialuse), selectable = VALUES(selectable),'
+					. ' subscribed = VALUES(subscribed), fullsync = IF(serverremoved IS NULL, fullsync, NULL), serverremoved = NULL', $bind);
+			}
+			if ($listed['complete']) {
+				$known = $this->db->fetchCol('SELECT name FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND serverremoved IS NULL', [$clientId, $mailboxId]);
+				foreach (array_diff($known, array_keys($listed['folders'])) as $name) {
+					// Many missing folders (a renamed parent) are checked over several runs; the INBOX keeps its time.
+					if (microtime(true) > $deadline - 30) break;
+					if ($name === self::FOLDER) continue;
+					try {
+						$imap->examine($name);
+						continue;
+					} catch (DEEC_Mail_ImapException $exception) {
+						if ($exception->category() !== 'folder') throw $exception;
+					}
+					$this->db->query('UPDATE mailfolder SET serverremoved = ?, syncrequested = NULL WHERE clientid = ? AND mailboxid = ? AND name = ?', [$now, $clientId, $mailboxId, $name]);
+					$this->gone($clientId, $mailboxId, array_map('intval', $this->db->fetchCol('SELECT id FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND serverremoved IS NULL', [$clientId, $mailboxId, $name])));
+				}
+			}
 		}
+		// Also after a refused list: the next attempt follows with the regular interval.
+		$this->db->update('mailbox', ['foldersync' => $now], ['clientid = ?' => $clientId, 'id = ?' => $mailboxId]);
+	}
+
+	/** Folders of the mailbox that are on the server, by name; the INBOX always exists. @return array<string, array> */
+	private function folders(array $mailbox): array
+	{
+		$select = fn() => $this->db->fetchAll('SELECT * FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND serverremoved IS NULL ORDER BY id', [(int)$mailbox['clientid'], (int)$mailbox['id']]);
+		$folders = array_column($select(), null, 'name');
+		if (!isset($folders[self::FOLDER])) {
+			$this->db->query('INSERT IGNORE INTO mailfolder (clientid, mailboxid, name, role, created) VALUES (?, ?, ?, ?, ?)', [(int)$mailbox['clientid'], (int)$mailbox['id'], self::FOLDER, 'inbox', gmdate('Y-m-d H:i:s')]);
+			$folders = array_column($select(), null, 'name');
+		}
+		return $folders;
+	}
+
+	/**
+	 * One folder: opened for writing only while the owner of a personal mailbox has changes to write in it, read state
+	 * changes, new server copies, then the server's read state. Schedules the folder's next refresh.
+	 */
+	private function process(DEEC_Mail_Imap $imap, array $mailbox, array $folder, array $changes, float $deadline, bool $complete, string $attempt): array
+	{
+		$state = $changes ? $imap->select($folder['name']) : $imap->examine($folder['name']);
+		$counts = $changes ? $this->write($imap, $mailbox, $folder, $state, $changes, $deadline) : [];
+		$counts = $this->folder($imap, $mailbox, $folder, $state, $deadline, $complete) + $counts;
+		if ($mailbox['type'] === 'personal' && microtime(true) < $deadline - 10) $counts['adopted'] = $this->adopt($imap, $mailbox, $folder, $state);
+		$where = ['clientid = ?' => (int)$mailbox['clientid'], 'id = ?' => (int)$folder['id']];
+		$importing = $counts['pending'] > 0;
+		$this->db->update('mailfolder', ['syncstatus' => $importing ? 'importing' : 'ok', 'failures' => 0,
+			'nextattempt' => gmdate('Y-m-d H:i:s', time() + ($importing ? 0 : Mail_Service_Folders::interval($folder)))], $where);
+		$this->db->update('mailfolder', ['syncrequested' => null], $where + ['syncrequested <= ?' => $attempt]);
+		return $counts;
+	}
+
+	/**
+	 * Further folders after the INBOX, as long as time and the message budget of the run last: requested folders, folders
+	 * with read state changes to write, then due folders (complete ones before importing ones, sent before archive and
+	 * regular folders, longest waiting first). A folder the server refuses to open is retried later with growing waits;
+	 * after any other failure in a folder the connection is not used any further, the INBOX result stays.
+	 */
+	private function further(DEEC_Mail_Imap $imap, array $mailbox, array $folders, array $changes, float $deadline, string $attempt): array
+	{
+		$now = time();
+		$queue = [];
+		foreach ($folders as $name => $folder) {
+			if ($name === self::FOLDER || !Mail_Service_Folders::enabled($mailbox['type'], $folder)) continue;
+			$urgency = $folder['syncrequested'] !== null ? 0 : (isset($changes[$name]) ? 1 : ($mailbox['syncrequested'] !== null || $folder['nextattempt'] === null || strtotime($folder['nextattempt'] . ' UTC') <= $now ? 2 : null));
+			if ($urgency === null) continue;
+			$queue[] = [$urgency, $folder['fullsync'] === null || (int)$folder['pendingcount'] > 0 ? 1 : 0, Mail_Service_Folders::priority($folder), (string)($folder['syncrequested'] ?? $folder['nextattempt']), (int)$folder['id'], $folder];
+		}
+		sort($queue);
+		$counts = [];
+		foreach ($queue as [$urgency, , , , , $folder]) {
+			if (microtime(true) > $deadline - 20 || ($this->budget['messages'] < 1 && $urgency > 1)) break;
+			try {
+				$result = $this->process($imap, $mailbox, $folder, $changes[$folder['name']] ?? [], $deadline, $folder['syncrequested'] !== null, $attempt);
+				unset($result['pending']);
+				$counts = $this->add($counts, $result + ['folders' => 1]);
+			} catch (DEEC_Mail_ImapException $exception) {
+				$this->failed($mailbox, $folder, $exception->category());
+				$counts = $this->add($counts, ['failed' => 1]);
+				if ($exception->category() !== 'folder') break;
+			}
+		}
+		return $counts;
+	}
+
+	private function failed(array $mailbox, array $folder, string $category): void
+	{
+		$failures = min(65535, (int)$folder['failures'] + 1);
+		$this->db->update('mailfolder', ['syncstatus' => $category, 'failures' => $failures, 'syncrequested' => null,
+			'nextattempt' => gmdate('Y-m-d H:i:s', time() + min(self::MAX_BACKOFF, self::RETRY * 2 ** min(7, $failures - 1)))], ['clientid = ?' => (int)$mailbox['clientid'], 'id = ?' => (int)$folder['id']]);
+		// A folder that cannot be opened may have been renamed or removed: the next run reads the folder list again.
+		if ($category === 'folder') $this->db->update('mailbox', ['foldersync' => null], ['clientid = ?' => (int)$mailbox['clientid'], 'id = ?' => (int)$mailbox['id']]);
+	}
+
+	/** Sums the counters of $counts into $result. */
+	private function add(array $result, array $counts): array
+	{
+		foreach ($counts as $key => $value) $result[$key] = ($result[$key] ?? 0) + $value;
+		return $result;
+	}
+
+	/**
+	 * Retrieves new server copies of one folder. Between complete comparisons only the UIDs from the recorded `uidnext` on
+	 * are searched; every doubt (other UIDVALIDITY, missing UIDNEXT, unfinished import, a server copy below `uidnext` that
+	 * left, a requested retrieval or the periodic check) falls back to the complete comparison of all server UIDs.
+	 */
+	private function folder(DEEC_Mail_Imap $imap, array $mailbox, array $folder, array $state, float $deadline, bool $complete): array
+	{
+		$clientId = (int)$mailbox['clientid'];
+		$mailboxId = (int)$mailbox['id'];
+		$name = $folder['name'];
+		$validity = $state['uidvalidity'];
 		$counts = ['imported' => 0, 'linked' => 0, 'skipped' => 0, 'removed' => 0, 'ambiguous' => 0];
 		$arrivals = $complete ? null : $this->arrivals($imap, $folder, $state);
 		if ($arrivals !== null) {
@@ -149,7 +281,7 @@ class Mail_Service_Sync
 			$from = (int)$folder['uidnext'];
 			$server = $arrivals;
 			if ($server) {
-				$known = array_flip(array_map('intval', $this->db->fetchCol('SELECT uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND uid >= ? AND serverremoved IS NULL', [$clientId, $mailboxId, self::FOLDER, $validity, $from])));
+				$known = array_flip(array_map('intval', $this->db->fetchCol('SELECT uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND uid >= ? AND serverremoved IS NULL', [$clientId, $mailboxId, $name, $validity, $from])));
 				$skipped = array_map('intval', $this->db->fetchCol('SELECT uid FROM mailskip WHERE clientid = ? AND mailfolderid = ? AND uidvalidity = ? AND uid >= ?', [$clientId, (int)$folder['id'], $validity, $from]));
 			} else {
 				[$known, $skipped] = [[], []];
@@ -157,20 +289,27 @@ class Mail_Service_Sync
 		} else {
 			$server = $imap->search();
 			$serverSet = array_flip($server);
-			// Copies that left this UIDVALIDITY first, so a message moved back to the INBOX is linked instead of duplicated.
-			$counts['removed'] = $this->removed($clientId, $mailboxId, $validity, $serverSet, false);
+			// Copies that left this UIDVALIDITY first, so a message moved back to the folder is linked instead of duplicated.
+			$counts['removed'] = $this->removed($clientId, $mailboxId, $name, $validity, $serverSet, false);
+			// A location marked removed (when the folder was missing from the server) that is listed again is the same message:
+			// UIDs are never reused within a UIDVALIDITY of a folder name.
+			$back = [];
+			foreach ($this->db->fetchAll('SELECT id, uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NOT NULL', [$clientId, $mailboxId, $name, $validity]) as $row) {
+				if (isset($serverSet[(int)$row['uid']])) $back[] = (int)$row['id'];
+			}
+			foreach (array_chunk($back, self::CHUNK) as $ids) $this->db->query('UPDATE mailmessage SET serverremoved = NULL WHERE clientid = ? AND mailboxid = ? AND id IN (' . implode(',', $ids) . ')', [$clientId, $mailboxId]);
 			// Locally known locations of the current UIDVALIDITY: stored messages and skipped server copies.
-			$known = array_flip(array_map('intval', $this->db->fetchCol('SELECT uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL', [$clientId, $mailboxId, self::FOLDER, $validity])));
+			$known = array_flip(array_map('intval', $this->db->fetchCol('SELECT uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL', [$clientId, $mailboxId, $name, $validity])));
 			$skipped = array_map('intval', $this->db->fetchCol('SELECT uid FROM mailskip WHERE clientid = ? AND mailfolderid = ? AND uidvalidity = ?', [$clientId, (int)$folder['id'], $validity]));
 		}
 		$pending = array_values(array_filter(array_reverse($server), static fn($uid) => !isset($known[$uid])));
 		$pending = array_values(array_diff($pending, $skipped));
 		$this->server = ['imap' => $imap, 'pending' => $pending, 'meta' => null, 'sha256' => []];
 
-		// Newest first, within message, byte and time budgets; the rest continues at the next run.
-		$budget = ['messages' => $this->limits['messages'], 'bytes' => $this->limits['bytes']];
+		// Newest first, within the message, byte and time budgets of the run; the rest continues at the next run.
+		$budget = &$this->budget;
 		$processed = [];
-		foreach (array_chunk(array_slice($pending, 0, $this->limits['messages']), 100) as $batch) {
+		foreach (array_chunk(array_slice($pending, 0, max(0, $budget['messages'])), 100) as $batch) {
 			$metadata = $imap->metadata($batch);
 			foreach ($batch as $uid) {
 				// Expunged in the meantime: no longer pending.
@@ -178,12 +317,13 @@ class Mail_Service_Sync
 				$meta = $metadata[$uid];
 				if ($budget['messages'] < 1 || microtime(true) > $deadline - 15) break 2;
 				if ($meta['size'] > DEEC_Mail_Parser::MAX_SIZE) { $this->skip($folder, $validity, $uid, 'too_large', $meta['size']); $counts['skipped']++; $processed[] = $uid; continue; }
-				if ($meta['size'] > $budget['bytes'] && $processed) break 2;
+				if ($meta['size'] > $budget['bytes'] && $budget['fetched']) break 2;
 				$raw = $imap->body($uid);
 				$budget['messages']--;
 				$budget['bytes'] -= strlen($raw);
+				$budget['fetched'] = true;
 				$processed[] = $uid;
-				$outcome = $this->store($mailbox, $validity, $uid, $raw, $meta);
+				$outcome = $this->store($mailbox, $folder, $validity, $uid, $raw, $meta);
 				$counts[$outcome] = ($counts[$outcome] ?? 0) + 1;
 				if ($outcome === 'ambiguous') $counts['imported']++;
 			}
@@ -194,7 +334,7 @@ class Mail_Service_Sync
 		// The recorded flag state belongs to the previous UIDVALIDITY.
 		if ((int)$folder['uidvalidity'] !== $validity) $values['flagmodseq'] = null;
 		if ($arrivals === null) {
-			if ($remaining === 0) $counts['removed'] += $this->removed($clientId, $mailboxId, $validity, $serverSet, true);
+			if ($remaining === 0) $counts['removed'] += $this->removed($clientId, $mailboxId, $name, $validity, $serverSet, true);
 			$this->db->query('DELETE FROM mailskip WHERE clientid = ? AND mailfolderid = ? AND uidvalidity <> ?', [$clientId, (int)$folder['id'], $validity]);
 			foreach (array_chunk(array_values(array_diff($skipped, $server)), self::CHUNK) as $gone) {
 				$this->db->query('DELETE FROM mailskip WHERE clientid = ? AND mailfolderid = ? AND uidvalidity = ? AND uid IN (' . implode(',', $gone) . ')', [$clientId, (int)$folder['id'], $validity]);
@@ -234,30 +374,32 @@ class Mail_Service_Sync
 	}
 
 	/** @return string imported, linked, ambiguous (stored as a new message) or skipped */
-	private function store(array $mailbox, int $validity, int $uid, string $raw, array $meta): string
+	private function store(array $mailbox, array $folder, int $validity, int $uid, string $raw, array $meta): string
 	{
 		$clientId = (int)$mailbox['clientid'];
 		$mailboxId = (int)$mailbox['id'];
-		$source = ['type' => 'imap', 'folder' => self::FOLDER, 'uidvalidity' => $validity, 'uid' => $uid, 'internaldate' => $meta['internaldate'], 'seen' => $meta['seen']];
+		$name = $folder['name'];
+		$source = ['type' => 'imap', 'folder' => $name, 'uidvalidity' => $validity, 'uid' => $uid, 'internaldate' => $meta['internaldate'], 'seen' => $meta['seen']];
 		$key = Mail_Service_Import::sourceKey('', $source);
 		$sha256 = hash('sha256', $raw);
-		// Link a local message without a current server location (an imported .eml file or a copy from an earlier
-		// UIDVALIDITY) only when the match is unique on both sides: exactly one such candidate has the same content, size
-		// and, for IMAP copies, arrival time, and no other server copy of the current UIDVALIDITY could be the same message.
+		// Link a local message without a current server location (an imported .eml file, a copy from an earlier UIDVALIDITY
+		// of this folder, or a copy that left another folder: a move) only when the match is unique on both sides: exactly
+		// one such candidate has the same content, size and, for IMAP copies, arrival time, and no other server copy of
+		// this folder could be the same message. Messages that are still on the server at their location never qualify.
 		$candidates = $this->db->fetchAll('SELECT id, source, receivedutc FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND rawsha256 = ? AND rawsize = ?'
-			. ' AND (uidvalidity IS NULL OR uidvalidity <> ? OR serverremoved IS NOT NULL) AND (folder IS NULL OR folder = ?)'
+			. ' AND (folder IS NULL OR serverremoved IS NOT NULL OR (folder = ? AND uidvalidity <> ?))'
 			. ' AND NOT EXISTS (SELECT 1 FROM mailmessagesource s WHERE s.clientid = mailmessage.clientid AND s.mailboxid = mailmessage.mailboxid AND s.sourcekey = ?)',
-			[$clientId, $mailboxId, $sha256, strlen($raw), $validity, self::FOLDER, $key]);
+			[$clientId, $mailboxId, $sha256, strlen($raw), $name, $validity, $key]);
 		$date = $meta['internaldate'] ? $meta['internaldate']->format('Y-m-d H:i:s') : null;
 		$candidates = array_values(array_filter($candidates, static fn($row) => $row['source'] !== 'imap' || $date === null || $row['receivedutc'] === $date));
-		$ambiguous = count($candidates) > 1 || ($candidates && $this->twin($mailbox, $validity, $uid, $sha256, strlen($raw), $candidates[0]['source'] === 'imap' ? $date : null));
+		$ambiguous = count($candidates) > 1 || ($candidates && $this->twin($mailbox, $name, $validity, $uid, $sha256, strlen($raw), $candidates[0]['source'] === 'imap' ? $date : null));
 		if (count($candidates) === 1 && !$ambiguous) {
 			$id = (int)$candidates[0]['id'];
 			$this->db->beginTransaction();
 			try {
 				$this->db->insert('mailmessagesource', ['clientid' => $clientId, 'mailboxid' => $mailboxId, 'sourcekey' => $key, 'mailmessageid' => $id, 'created' => gmdate('Y-m-d H:i:s')]);
-				$this->db->update('mailmessage', ['folder' => self::FOLDER, 'uidvalidity' => $validity, 'uid' => $uid, 'serverremoved' => null], ['clientid = ?' => $clientId, 'id = ?' => $id]);
-				// A change made for the earlier location is never written to the new one.
+				$this->db->update('mailmessage', ['folder' => $name, 'uidvalidity' => $validity, 'uid' => $uid, 'serverremoved' => null], ['clientid = ?' => $clientId, 'id = ?' => $id]);
+				// A change made for the earlier location (also in another folder) is never written to the new one.
 				$this->cancel($clientId, [$id]);
 				$this->db->commit();
 			} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
@@ -266,7 +408,6 @@ class Mail_Service_Sync
 		try {
 			$result = (new Mail_Service_Import($this->db, 0))->import($clientId, $mailboxId, $raw, $source);
 		} catch (InvalidArgumentException $exception) {
-			$folder = $this->db->fetchRow('SELECT id, clientid FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$clientId, $mailboxId, self::FOLDER]);
 			$reason = preg_match('/^MAIL_[A-Z_]{1,27}$/D', $exception->getMessage()) ? strtolower(substr($exception->getMessage(), 5)) : 'unreadable';
 			$this->skip($folder, $validity, $uid, $reason, strlen($raw));
 			return 'skipped';
@@ -276,10 +417,10 @@ class Mail_Service_Sync
 
 	// Another server copy of the current UIDVALIDITY with the same content (and arrival time, if given): already stored,
 	// or still pending in this or a later run. Pending copies of the same size are compared by content.
-	private function twin(array $mailbox, int $validity, int $uid, string $sha256, int $size, ?string $date): bool
+	private function twin(array $mailbox, string $name, int $validity, int $uid, string $sha256, int $size, ?string $date): bool
 	{
 		$sql = 'SELECT 1 FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND uid <> ? AND serverremoved IS NULL AND rawsha256 = ? AND rawsize = ?';
-		$bind = [(int)$mailbox['clientid'], (int)$mailbox['id'], self::FOLDER, $validity, $uid, $sha256, $size];
+		$bind = [(int)$mailbox['clientid'], (int)$mailbox['id'], $name, $validity, $uid, $sha256, $size];
 		if ($date !== null) { $sql .= ' AND receivedutc = ?'; $bind[] = $date; }
 		if ($this->db->fetchOne($sql . ' LIMIT 1', $bind)) return true;
 		$imap = $this->server['imap'];
@@ -305,19 +446,24 @@ class Mail_Service_Sync
 
 	// Marks local copies that are no longer on the server; nothing is deleted. Copies from an earlier UIDVALIDITY
 	// are only marked ($complete) once every current server copy has been examined, so they can still be linked before.
-	private function removed(int $clientId, int $mailboxId, int $validity, array $serverSet, bool $complete): int
+	private function removed(int $clientId, int $mailboxId, string $name, int $validity, array $serverSet, bool $complete): int
 	{
-		$now = gmdate('Y-m-d H:i:s');
 		$gone = [];
-		if ($complete) $gone = array_map('intval', $this->db->fetchCol('SELECT id FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity <> ? AND serverremoved IS NULL', [$clientId, $mailboxId, self::FOLDER, $validity]));
-		else foreach ($this->db->fetchAll('SELECT id, uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL', [$clientId, $mailboxId, self::FOLDER, $validity]) as $row) {
+		if ($complete) $gone = array_map('intval', $this->db->fetchCol('SELECT id FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity <> ? AND serverremoved IS NULL', [$clientId, $mailboxId, $name, $validity]));
+		else foreach ($this->db->fetchAll('SELECT id, uid FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL', [$clientId, $mailboxId, $name, $validity]) as $row) {
 			if (!isset($serverSet[(int)$row['uid']])) $gone[] = (int)$row['id'];
 		}
-		foreach (array_chunk($gone, self::CHUNK) as $ids) {
-			$this->db->query('UPDATE mailmessage SET serverremoved = ? WHERE clientid = ? AND mailboxid = ? AND id IN (' . implode(',', $ids) . ')', [$now, $clientId, $mailboxId]);
-			$this->cancel($clientId, $ids);
+		return $this->gone($clientId, $mailboxId, $gone);
+	}
+
+	private function gone(int $clientId, int $mailboxId, array $ids): int
+	{
+		$now = gmdate('Y-m-d H:i:s');
+		foreach (array_chunk($ids, self::CHUNK) as $batch) {
+			$this->db->query('UPDATE mailmessage SET serverremoved = ? WHERE clientid = ? AND mailboxid = ? AND id IN (' . implode(',', $batch) . ')', [$now, $clientId, $mailboxId]);
+			$this->cancel($clientId, $batch);
 		}
-		return count($gone);
+		return count($ids);
 	}
 
 	// A read state change waiting for (or refused at) a server location that no longer exists, or that now belongs to another
@@ -328,10 +474,12 @@ class Mail_Service_Sync
 	}
 
 	/**
-	 * Read state changes the owner of a personal mailbox made in DEWAWI and that are still to be written, oldest first.
-	 * Pending changes of anybody else (not the owner, or no longer a member) are cancelled instead.
+	 * Read state changes the owner of a personal mailbox made in DEWAWI and that are still to be written, oldest first,
+	 * by folder name. Pending changes of anybody else (not the owner, or no longer a member) and changes in folders that
+	 * are not retrieved (any more) are cancelled instead.
+	 * @return array<string, list<array>>
 	 */
-	private function changes(array $mailbox): array
+	private function changes(array $mailbox, array $folders): array
 	{
 		$clientId = (int)$mailbox['clientid'];
 		$rows = $this->db->fetchAll('SELECT r.mailmessageid AS id, r.userid, r.seen, r.serverrevision AS revision, r.serverattempts AS attempts, m.folder, m.uidvalidity, m.uid, m.serverremoved,'
@@ -339,26 +487,28 @@ class Mail_Service_Sync
 			. ' FROM mailmessageuser r JOIN mailmessage m ON m.clientid = r.clientid AND m.id = r.mailmessageid'
 			. ' WHERE r.clientid = ? AND r.serverstate = \'pending\' AND m.mailboxid = ? ORDER BY r.modified, r.mailmessageid LIMIT ' . self::FLAG_LIMIT,
 			[(int)$mailbox['owneruserid'], $clientId, (int)$mailbox['id']]);
-		$foreign = array_filter($rows, static fn($row) => !(int)$row['allowed']);
+		$foreign = array_filter($rows, static fn($row) => !(int)$row['allowed'] || !isset($folders[$row['folder']]) || !Mail_Service_Folders::enabled($mailbox['type'], $folders[$row['folder']]));
 		$this->settle($clientId, $foreign, 'cancel');
-		return array_values(array_diff_key($rows, $foreign));
+		$changes = [];
+		foreach (array_diff_key($rows, $foreign) as $row) $changes[$row['folder']][] = $row;
+		return $changes;
 	}
 
 	/**
-	 * Writes pending read state changes as \Seen and confirms each one only when the server reports the intended flag
-	 * afterwards. A change is written only to the server location it was made for: same folder and UIDVALIDITY, still on
-	 * the server; UIDs are never reused within a UIDVALIDITY, so no other message can be changed.
+	 * Writes pending read state changes of the selected folder as \Seen and confirms each one only when the server reports
+	 * the intended flag afterwards. A change is written only to the server location it was made for: same folder and
+	 * UIDVALIDITY, still on the server; UIDs are never reused within a UIDVALIDITY, so no other message can be changed.
 	 */
-	private function write(DEEC_Mail_Imap $imap, array $mailbox, array $state, array $changes, float $deadline): array
+	private function write(DEEC_Mail_Imap $imap, array $mailbox, array $folder, array $state, array $changes, float $deadline): array
 	{
 		$clientId = (int)$mailbox['clientid'];
 		$counts = ['written' => 0, 'refused' => 0, 'cancelled' => 0];
 		if (!$state['writable']) {
-			// The server opens the INBOX read-only: the changes stay local until the owner changes the read state again.
+			// The server opens the folder read-only: the changes stay local until the owner changes the read state again.
 			$this->settle($clientId, $changes, 'reject');
 			return ['refused' => count($changes)] + $counts;
 		}
-		$valid = static fn($row) => $row['folder'] === self::FOLDER && (int)$row['uidvalidity'] === $state['uidvalidity'] && $row['serverremoved'] === null && (int)$row['uid'] > 0;
+		$valid = static fn($row) => $row['folder'] === $folder['name'] && (int)$row['uidvalidity'] === $state['uidvalidity'] && $row['serverremoved'] === null && (int)$row['uid'] > 0;
 		$gone = array_filter($changes, static fn($row) => !$valid($row));
 		$this->settle($clientId, $gone, 'cancel');
 		$counts['cancelled'] = count($gone);
@@ -403,20 +553,21 @@ class Mail_Service_Sync
 	}
 
 	/**
-	 * Adopts the server's read state for the owner of a personal mailbox: every stored message of the current UIDVALIDITY
-	 * that is still on the server and has no change of the owner waiting to be written (or refused) gets the server's \Seen.
+	 * Adopts the server's read state of one folder for the owner of a personal mailbox: every stored message of the current
+	 * UIDVALIDITY that is still on the server and has no change of the owner waiting to be written (or refused) gets the
+	 * server's \Seen.
 	 * With CONDSTORE an unchanged HIGHESTMODSEQ proves that no flag changed since the last comparison; at least once per
 	 * FULL_CHECK the flags are compared anyway. Returns the number of read states changed.
 	 */
-	private function adopt(DEEC_Mail_Imap $imap, array $mailbox, array $state): int
+	private function adopt(DEEC_Mail_Imap $imap, array $mailbox, array $folder, array $state): int
 	{
 		$clientId = (int)$mailbox['clientid'];
 		$mailboxId = (int)$mailbox['id'];
-		$folder = $this->db->fetchRow('SELECT id, flagmodseq, flagsync FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$clientId, $mailboxId, self::FOLDER]);
+		$folder = $this->db->fetchRow('SELECT id, name, flagmodseq, flagsync FROM mailfolder WHERE clientid = ? AND id = ?', [$clientId, (int)$folder['id']]);
 		if ($state['highestmodseq'] !== null && $folder['flagmodseq'] !== null && (int)$folder['flagmodseq'] === $state['highestmodseq'] && strtotime($folder['flagsync'] . ' UTC') >= time() - self::FULL_CHECK) return 0;
 		$owner = (int)$mailbox['owneruserid'];
 		$where = 'm.clientid = ? AND m.mailboxid = ? AND m.folder = ? AND m.uidvalidity = ? AND m.serverremoved IS NULL';
-		$bind = [$clientId, $mailboxId, self::FOLDER, $state['uidvalidity']];
+		$bind = [$clientId, $mailboxId, $folder['name'], $state['uidvalidity']];
 		$join = 'mailmessage m LEFT JOIN mailmessageuser r ON r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ' . $owner . ' WHERE ' . $where;
 		$unseen = $imap->unseen();
 		$local = array_map('intval', $this->db->fetchCol('SELECT m.uid FROM ' . $join . ' AND COALESCE(r.seen, m.seenatimport) = 0', $bind));

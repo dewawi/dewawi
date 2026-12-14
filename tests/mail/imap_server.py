@@ -7,6 +7,10 @@ recorded in `stores`. A JSON-line control port adds messages, changes UIDVALIDIT
 another client would and configures fault injection (also missing or contradictory UIDNEXT/EXISTS, refused or
 dropped STORE, missing or contradictory FLAGS, CONDSTORE); `generate` adds many small synthetic messages at once
 and `state` reports the bytes exchanged with IMAP clients. HIGHESTMODSEQ grows with every change of a mailbox.
+Folders: every op takes an optional `folder` (default INBOX; state keys are `mailbox` or `mailbox:folder`); `folders`
+sets the listed folders of an account (names exactly as sent, attributes, subscription, literal transfer), `rename`,
+`delfolder` and `move` change them as another client would; the flags list_no, list_broken and list_drop disturb LIST.
+A folder item may be `hidden` (selectable but missing from LIST) or `refuse` (listed but SELECT/EXAMINE answer NO).
 """
 import asyncio
 import hashlib
@@ -18,8 +22,12 @@ import sys
 from pathlib import Path
 
 WRITE_COMMANDS = {'SELECT', 'STORE', 'EXPUNGE', 'CLOSE', 'COPY', 'MOVE', 'APPEND', 'CREATE', 'DELETE', 'RENAME', 'SUBSCRIBE', 'UNSUBSCRIBE'}
-# The only writes DEWAWI may send: opening the INBOX for writing and setting or removing \\Seen on listed UIDs.
-ALLOWED_WRITES = re.compile(r'(SELECT "INBOX"( \(CONDSTORE\))?|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\Seen\))')
+# The only writes DEWAWI may send: opening a folder for writing and setting or removing \\Seen on listed UIDs.
+ALLOWED_WRITES = re.compile(r'(SELECT "(?:[^"\\]|\\.)+"( \(CONDSTORE\))?|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\Seen\))')
+
+
+def key(name, folder='INBOX'):
+    return name if folder == 'INBOX' else f'{name}:{folder}'
 
 
 def make_pki(directory):
@@ -47,6 +55,11 @@ class Server:
         self.logins = {name: 0 for name in config['listeners']}
         self.flags = {name: dict(listener.get('flags', {})) for name, listener in config['listeners'].items()}
         self.mailboxes = {}
+        # Listed folders per account mailbox: name as sent, attributes, subscription and literal transfer of the name.
+        self.folders = {}
+
+    def listed(self, name):
+        return self.folders.get(name, {'delimiter': '/', 'items': [{'name': 'INBOX', 'attributes': [], 'subscribed': True}]})
 
     def mailbox(self, name):
         return self.mailboxes.setdefault(name, {'uidvalidity': 1, 'uidnext': 1, 'modseq': 1, 'messages': []})
@@ -59,7 +72,7 @@ class Server:
             request = json.loads(line)
             op, result = request['op'], {'ok': True}
             if op == 'add':
-                box = self.mailbox(request['mailbox'])
+                box = self.mailbox(key(request['mailbox'], request.get('folder', 'INBOX')))
                 data = Path(request['path']).read_bytes() if 'path' in request else request['data'].encode()
                 message = {'uid': box['uidnext'], 'flags': set(request.get('flags', [])), 'date': request.get('internaldate', '01-Dec-2026 10:00:00 +0000'), 'data': data}
                 box['uidnext'] += 1
@@ -67,7 +80,7 @@ class Server:
                 box['messages'].append(message)
                 result['uid'] = message['uid']
             elif op == 'generate':
-                box = self.mailbox(request['mailbox'])
+                box = self.mailbox(key(request['mailbox'], request.get('folder', 'INBOX')))
                 for number in range(request['count']):
                     subject = f"{request.get('prefix', 'Generated')} {number}"
                     data = (f'From: Sender <sender@mail.test>\r\nTo: inbox@mail.test\r\nSubject: {subject}\r\nMessage-ID: <{request.get("prefix", "g")}-{number}@mail.test>\r\n'
@@ -77,24 +90,53 @@ class Server:
                 box['modseq'] += 1
                 result['uidnext'] = box['uidnext']
             elif op == 'uidvalidity':
-                box = self.mailbox(request['mailbox'])
+                box = self.mailbox(key(request['mailbox'], request.get('folder', 'INBOX')))
                 box['uidvalidity'] = request['value']
                 for number, message in enumerate(box['messages'], 1):
                     message['uid'] = number
                 box['uidnext'] = len(box['messages']) + 1
                 box['modseq'] += 1
             elif op == 'expunge':
-                box = self.mailbox(request['mailbox'])
+                box = self.mailbox(key(request['mailbox'], request.get('folder', 'INBOX')))
                 box['messages'] = [m for m in box['messages'] if m['uid'] != request['uid']]
                 box['modseq'] += 1
             elif op == 'flag':
                 # Another client sets or removes a flag; `silent` leaves HIGHESTMODSEQ unchanged (a broken server).
-                box = self.mailbox(request['mailbox'])
+                box = self.mailbox(key(request['mailbox'], request.get('folder', 'INBOX')))
                 for message in box['messages']:
                     if message['uid'] in request['uids']:
                         (message['flags'].add if request.get('set', True) else message['flags'].discard)(request.get('flag', '\\Seen'))
                 if not request.get('silent'):
                     box['modseq'] += 1
+            elif op == 'folders':
+                self.folders[request['mailbox']] = {'delimiter': request.get('delimiter', '/'), 'items': [{'attributes': [], 'subscribed': True, **item} for item in request['folders']]}
+            elif op == 'rename':
+                listed = self.listed(request['mailbox'])
+                for item in listed['items']:
+                    if item['name'] == request['from']:
+                        item['name'] = request['to']
+                self.folders[request['mailbox']] = listed
+                box = self.mailboxes.pop(key(request['mailbox'], request['from']), None)
+                if box is not None:
+                    if request.get('uidvalidity'):
+                        box['uidvalidity'] = request['uidvalidity']
+                    self.mailboxes[key(request['mailbox'], request['to'])] = box
+            elif op == 'delfolder':
+                listed = self.listed(request['mailbox'])
+                listed['items'] = [item for item in listed['items'] if item['name'] != request['name']]
+                self.folders[request['mailbox']] = listed
+                self.mailboxes.pop(key(request['mailbox'], request['name']), None)
+            elif op == 'move':
+                # Another client moves a message: it leaves the source folder and gets a new UID in the target, same bytes,
+                # flags and arrival time.
+                source, target = self.mailbox(key(request['mailbox'], request['from'])), self.mailbox(key(request['mailbox'], request['to']))
+                message = next(m for m in source['messages'] if m['uid'] == request['uid'])
+                source['messages'].remove(message)
+                source['modseq'] += 1
+                target['messages'].append({**message, 'uid': target['uidnext'], 'flags': set(message['flags'])})
+                result['uid'] = target['uidnext']
+                target['uidnext'] += 1
+                target['modseq'] += 1
             elif op == 'configure':
                 self.flags[request['listener']] = dict(request.get('flags', {}))
             elif op == 'state':
@@ -135,6 +177,7 @@ class Session:
         self.tls = listener['mode'] == 'tls'
         self.user = None
         self.box = None
+        self.selected = 'INBOX'
         self.readonly = True
 
     @property
@@ -256,10 +299,25 @@ class Session:
             return await self.send(f'{tag} BAD invalid response')
         return await self.authenticated(tag, self.password(user, password))
 
+    def folder(self, args):
+        match = re.match(r'"((?:[^"\\]|\\.)*)"', args)
+        name = re.sub(r'\\(.)', r'\1', match.group(1)) if match else args.split(' ')[0]
+        if name.upper() == 'INBOX':
+            return 'INBOX'
+        for item in self.server.listed(self.user['mailbox'])['items']:
+            if item['name'] == name and not item.get('refuse') and not {'\\Noselect', '\\NonExistent'} & set(item['attributes']):
+                return name
+        return None
+
     async def open(self, tag, args, readonly):
         if not self.user:
             return await self.send(f'{tag} NO not authenticated')
-        self.box = self.server.mailbox(self.user['mailbox'])
+        folder = self.folder(args)
+        if folder is None:
+            self.box = None
+            return await self.send(f'{tag} NO [NONEXISTENT] no such folder')
+        self.selected = folder
+        self.box = self.server.mailbox(key(self.user['mailbox'], folder))
         self.readonly = readonly
         box = self.box
         await self.send(f"* {len(box['messages']) + self.flags.get('exists_offset', 0)} EXISTS")
@@ -274,6 +332,37 @@ class Session:
             self.readonly = readonly = True
         state = 'READ-ONLY' if readonly and not self.flags.get('no_readonly') else 'READ-WRITE'
         await self.send(f'{tag} OK [{state}] completed')
+
+    async def listing(self, tag, verb):
+        if not self.user:
+            return await self.send(f'{tag} NO not authenticated')
+        if self.flags.get('list_no'):
+            return await self.send(f'{tag} NO [UNAVAILABLE] list not available')
+        listed = self.server.listed(self.user['mailbox'])
+        delimiter = 'NIL' if listed['delimiter'] is None else '"' + listed['delimiter'].replace('\\', '\\\\').replace('"', '\\"') + '"'
+        for number, item in enumerate(listed['items']):
+            if item.get('hidden') or verb == 'LSUB' and not item['subscribed']:
+                continue
+            if self.flags.get('list_drop') and number == 1:
+                return 'close'
+            if self.flags.get('list_broken') and number == 1:
+                await self.send(f'* {verb} (\\HasNoChildren "/" broken')
+                continue
+            name = item['name']
+            raw = name.encode()
+            if item.get('literal'):
+                await self.send(f'* {verb} ({" ".join(item["attributes"])}) {delimiter} {{{len(raw)}}}\r\n'.encode() + raw + b'\r\n')
+            else:
+                await self.send(f'* {verb} ({" ".join(item["attributes"])}) {delimiter} "' + name.replace('\\', '\\\\').replace('"', '\\"') + '"')
+        await self.send(f'{tag} OK {verb} completed')
+
+    async def cmd_list(self, tag, args, literals):
+        return await self.listing(tag, 'LIST')
+
+    async def cmd_lsub(self, tag, args, literals):
+        if self.flags.get('lsub_no'):
+            return await self.send(f'{tag} NO lsub not available')
+        return await self.listing(tag, 'LSUB')
 
     async def cmd_examine(self, tag, args, literals):
         await self.open(tag, args, True)
@@ -365,7 +454,7 @@ class Session:
                 message['flags'] = message['flags'] | values if mode.upper().startswith('+') else message['flags'] - values if mode.upper().startswith('-') else values
                 if message['flags'] != before:
                     self.box['modseq'] += 1
-            self.server.stores.append({'listener': self.name, 'mailbox': self.user['mailbox'], 'mode': mode, 'flags': flags, 'uids': [m['uid'] for _, m in targets]})
+            self.server.stores.append({'listener': self.name, 'mailbox': self.user['mailbox'], 'folder': self.selected, 'mode': mode, 'flags': flags, 'uids': [m['uid'] for _, m in targets]})
         if self.flags.get('store_drop_after'):
             return 'close'
         await self.send(f'{tag} OK STORE completed')
@@ -383,7 +472,7 @@ class Session:
         await self.send(f'{tag} OK CLOSE completed')
 
     async def cmd_append(self, tag, args, literals):
-        box = self.server.mailbox(self.user['mailbox'])
+        box = self.server.mailbox(key(self.user['mailbox'], self.selected))
         box['messages'].append({'uid': box['uidnext'], 'flags': set(), 'date': '01-Dec-2026 12:00:00 +0000', 'data': literals[-1] if literals else b''})
         box['uidnext'] += 1
         await self.send(f'{tag} OK APPEND completed')

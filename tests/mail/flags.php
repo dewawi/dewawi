@@ -34,7 +34,7 @@ $run = static function (int $id, int $client = 1, array $limits = []) use ($db, 
 	$result = (new Mail_Service_Sync($db, $limits))->run($client, $id, microtime(true) + 60);
 	$state = $protocol();
 	foreach ($state['log'] as $entry) {
-		if ($entry['listener'] === 'main' && !preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|(EXAMINE|SELECT) "INBOX"( \(CONDSTORE\))?|UID SEARCH (ALL|UNSEEN|UID [0-9]+:\*)'
+		if ($entry['listener'] === 'main' && !preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|(EXAMINE|SELECT) "INBOX"( \(CONDSTORE\))?|(LIST|LSUB) "" "\*"|UID SEARCH (ALL|UNSEEN|UID [0-9]+:\*)'
 			. '|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\\\Seen\)|LOGOUT|NOOP)$/D', $entry['command'])) $unsafe[] = $entry['command'];
 	}
 	array_push($unsafe, ...array_column($state['violations'], 'command'));
@@ -146,7 +146,7 @@ $result = $run($personal);
 check($stores() === [['-FLAGS.SILENT', [5]]] && $serverSeen('personal') === [1, 6], 'Rapid opposite marks: one write with the last state: ' . json_encode($stores()));
 $box = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$personal]);
 $mark(51, $message($personal, 5), true);
-$older = $private('changes', $box);
+$older = $private('changes', $box, $private('folders', $box))['INBOX'];
 $mark(51, $message($personal, 5), false);
 $private('settle', 1, $older, 'confirm');
 check($entry($message($personal, 5), 51)['serverstate'] === 'pending' && $entry($message($personal, 5), 51)['seen'] === '0', 'Confirmation of the older revision leaves the newer change pending');
@@ -306,7 +306,7 @@ check(fails(fn() => $mark(51, $message($tenant, 1), true)) === 'MAIL_NOT_FOUND/4
 $serverBefore = $flags('personal');
 check($run($tenant, 1)['status'] === 'inactive' && $protocol()['log'] === [] && $run($personal)['written'] === 0, 'Other tenant run writes nothing');
 $run($tenant, 2);
-check($protocol()['stores'] === [['listener' => 'main', 'mailbox' => 'tenantflags', 'mode' => '+FLAGS.SILENT', 'flags' => '(\\Seen)', 'uids' => [1]]] && $flags('personal') === $serverBefore, 'Written to its own account only');
+check($protocol()['stores'] === [['listener' => 'main', 'mailbox' => 'tenantflags', 'folder' => 'INBOX', 'mode' => '+FLAGS.SILENT', 'flags' => '(\\Seen)', 'uids' => [1]]] && $flags('personal') === $serverBefore, 'Written to its own account only');
 
 // --- Concurrency and maintenance: nothing is written outside a regular, exclusive run ---
 $mark(51, $target, false);

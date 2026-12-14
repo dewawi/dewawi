@@ -1,7 +1,8 @@
 <?php
 
-// Every read is limited to the selected tenant and to mailboxes the current user is an explicit member of.
-// Administrator status, module ACL defaults and parent/child tenant sharing grant no mailbox access.
+// Every read is limited to the selected tenant and to mailboxes the current user is an explicit member of, and in shared
+// mailboxes to the INBOX and the folders an administrator released (visible()). Administrator status, module ACL
+// defaults and parent/child tenant sharing grant no mailbox access. Lists show one folder: by default the INBOX.
 // Read state: each user has an own read state per message. In a personal IMAP mailbox the owner's explicit changes are
 // also registered, in the same statement, for the worker to write to the server (Mail_Service_Sync); shared mailboxes
 // and messages without a current server location change nothing on the server.
@@ -45,18 +46,38 @@ class Mail_Model_Inbox
 		. ' mailmessageuser.serverattempts = IF(VALUES(serverstate) IS NULL, mailmessageuser.serverattempts, 0), mailmessageuser.serverstate = COALESCE(VALUES(serverstate), mailmessageuser.serverstate),'
 		. ' mailmessageuser.seen = VALUES(seen), mailmessageuser.modified = VALUES(modified)';
 
+	// Messages of a member mailbox this user may read: every folder of a personal mailbox (the owner is its only member);
+	// in a shared mailbox the INBOX, imported files and the folders an administrator released.
+	private function visible(): string
+	{
+		return "(b.type = 'personal' OR m.folder IS NULL OR m.folder = 'INBOX' OR EXISTS (SELECT 1 FROM mailfolder vf WHERE vf.clientid = m.clientid AND vf.mailboxid = m.mailboxid"
+			. ' AND vf.name = m.folder AND vf.syncenabled = 1))';
+	}
+
+	/** Unread messages of this user per mailbox and folder (null: imported files, shown with the INBOX). @return array<int, array<string, int>> */
+	private function unread(): array
+	{
+		$rows = $this->db->fetchAll($this->db->select()->from(['m' => 'mailmessage'], ['mailboxid', 'folder', 'unread' => new Zend_Db_Expr('COUNT(*)')])
+			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
+			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
+			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where('m.serverremoved IS NULL')
+			->where('COALESCE(r.seen, m.seenatimport) = 0')->where($this->visible())->group(['m.mailboxid', 'm.folder']));
+		$counts = [];
+		foreach ($rows as $row) {
+			$folder = $row['folder'] ?? Mail_Service_Folders::INBOX;
+			$counts[(int)$row['mailboxid']][$folder] = ($counts[(int)$row['mailboxid']][$folder] ?? 0) + (int)$row['unread'];
+		}
+		return $counts;
+	}
+
 	/**
-	 * Member mailboxes with sync state for the status banner, the number of unread messages of this user and the read state
-	 * changes of this user the server refused.
+	 * Member mailboxes with sync state for the status banner, the number of unread messages of this user in the INBOX and
+	 * the read state changes of this user the server refused.
 	 */
 	public function mailboxes(): array
 	{
-		$unread = $this->db->select()->from(['m' => 'mailmessage'], ['mailboxid', 'unread' => new Zend_Db_Expr('COUNT(*)')])
-			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
-			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
-			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('m.serverremoved IS NULL')
-			->where('COALESCE(r.seen, m.seenatimport) = 0')->group('m.mailboxid');
-		$counts = $this->db->fetchPairs($unread);
+		$counts = array_map(static fn(array $folders) => $folders[Mail_Service_Folders::INBOX] ?? 0, $this->unread());
 		$refused = $this->db->fetchPairs('SELECT m.mailboxid, COUNT(*) FROM mailmessageuser r JOIN mailmessage m ON m.clientid = r.clientid AND m.id = r.mailmessageid'
 			. ' WHERE r.clientid = ? AND r.serverstate = \'rejected\' AND r.userid = ? GROUP BY m.mailboxid', [$this->clientId, $this->userId]);
 		$rows = $this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.owneruserid', 'b.imaphost', 'b.syncenabled', 'b.syncblocked', 'b.syncstatus', 'b.failures', 'b.lastsuccess'])
@@ -64,6 +85,41 @@ class Mail_Model_Inbox
 			->order(['b.name', 'b.id']));
 		foreach ($rows as &$row) $row += ['unread' => (int)($counts[$row['id']] ?? 0), 'refused' => (int)($refused[$row['id']] ?? 0)];
 		return $rows;
+	}
+
+	/**
+	 * Folders this user may open, by mailbox, with retrieval state and unread messages. Personal mailboxes show every listed
+	 * folder (also those not retrieved, which can be requested); shared mailboxes the INBOX and released folders. Folders
+	 * no longer on the server stay while messages are stored for them. @return array<int, list<array>>
+	 */
+	public function folders(array $mailboxes): array
+	{
+		if (!$mailboxes) return [];
+		$byId = array_column($mailboxes, null, 'id');
+		$rows = $this->db->fetchAll('SELECT f.id, f.mailboxid, f.name, f.pathdelimiter, f.role, f.specialuse, f.selectable, f.subscribed, f.syncenabled, f.syncrequested, f.syncstatus, f.failures,'
+			. ' f.lastsync, f.fullsync, f.servercount, f.pendingcount, f.serverremoved FROM mailfolder f JOIN mailbox b ON b.clientid = f.clientid AND b.id = f.mailboxid'
+			. ' WHERE f.clientid = ? AND f.mailboxid IN (' . implode(',', array_map('intval', array_keys($byId))) . ')'
+			. " AND (f.name = 'INBOX' OR b.type = 'personal' OR f.syncenabled = 1)"
+			. ' AND (f.serverremoved IS NULL OR EXISTS (SELECT 1 FROM mailmessage m WHERE m.clientid = f.clientid AND m.mailboxid = f.mailboxid AND m.folder = f.name)) ORDER BY f.id', [$this->clientId]);
+		$unread = $this->unread();
+		$folders = [];
+		foreach ($rows as $row) {
+			$mailbox = $byId[(int)$row['mailboxid']];
+			$folders[(int)$row['mailboxid']][] = $row + ['unread' => (int)($unread[(int)$row['mailboxid']][$row['name']] ?? 0), 'state' => Mail_Service_Folders::state($mailbox, $row)];
+		}
+		// A mailbox without a recorded folder yet (imported files only, or before the first retrieval) shows its INBOX.
+		foreach ($byId as $id => $mailbox) $folders[$id] ??= [['id' => null, 'mailboxid' => $id, 'name' => Mail_Service_Folders::INBOX, 'pathdelimiter' => null, 'role' => 'inbox', 'specialuse' => 0,
+			'selectable' => 1, 'serverremoved' => null, 'unread' => (int)($unread[$id][Mail_Service_Folders::INBOX] ?? 0), 'state' => 'ok']];
+		return $folders;
+	}
+
+	/** One folder this user may open; missing, foreign and unreleased folders are indistinguishable (404). */
+	public function folder(int $id): array
+	{
+		$row = $this->db->fetchRow($this->mailboxSelect()->columns(['type', 'syncstatus'])->join(['f' => 'mailfolder'], 'f.clientid = b.clientid AND f.mailboxid = b.id', ['folderid' => 'id', 'folder' => 'name', 'role', 'selectable',
+			'serverremoved', 'syncenabled']) ->where('f.id = ?', $id)->where("f.name = 'INBOX' OR b.type = 'personal' OR f.syncenabled = 1"));
+		if (!$row || !(int)$row['selectable']) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return $row;
 	}
 
 	/**
@@ -81,18 +137,24 @@ class Mail_Model_Inbox
 			'removed' => ($input['removed'] ?? '') === '1', 'from' => $date($input['from'] ?? null), 'to' => $date($input['to'] ?? null)];
 	}
 
-	// Messages of the member mailboxes, optionally one mailbox, narrowed by the filter; tenant and membership come first.
-	private function scoped(?int $mailboxId, array $filter, DateTimeZone $zone): Zend_Db_Select
+	// Messages of one folder (from folder()), otherwise of the INBOX of the member mailboxes or of one mailbox, narrowed by the
+	// filter; tenant, membership and folder visibility come first.
+	private function scoped(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): Zend_Db_Select
 	{
-		if ($mailboxId !== null && !$this->db->fetchOne($this->mailboxSelect()->where('b.id = ?', $mailboxId))) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if ($folder !== null) $mailboxId = (int)$folder['id'];
+		elseif ($mailboxId !== null && !$this->db->fetchOne($this->mailboxSelect()->where('b.id = ?', $mailboxId))) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$filter += self::filter([]);
 		$select = $this->db->select()->from(['m' => 'mailmessage'], [])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
 			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
-			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0');
+			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where($this->visible());
 		if ($mailboxId !== null) $select->where('m.mailboxid = ?', $mailboxId);
-		if (!$filter['removed']) $select->where('m.serverremoved IS NULL');
+		$name = $folder['folder'] ?? Mail_Service_Folders::INBOX;
+		// Imported files have no folder and belong to the INBOX list.
+		$select->where($name === Mail_Service_Folders::INBOX ? '(m.folder = ? OR m.folder IS NULL)' : 'm.folder = ?', $name);
+		// A folder no longer on the server only holds messages marked as removed.
+		if (!$filter['removed'] && ($folder['serverremoved'] ?? null) === null) $select->where('m.serverremoved IS NULL');
 		if ($filter['unread']) $select->where('COALESCE(r.seen, m.seenatimport) = 0');
 		if ($filter['attachments']) $select->where('m.attachmentcount > 0');
 		// Dates are days in the tenant time zone; stored times are UTC.
@@ -123,15 +185,16 @@ class Mail_Model_Inbox
 		$select->where('(m.subject LIKE ? OR m.fromname LIKE ? OR m.fromaddress LIKE ?)', $like);
 	}
 
-	public function messages(?int $mailboxId, int $page, array $filter = [], ?DateTimeZone $zone = null): array
+	public function messages(?int $mailboxId, int $page, array $filter = [], ?DateTimeZone $zone = null, ?array $folder = null): array
 	{
-		$select = $this->scoped($mailboxId, $filter, $zone ?? new DateTimeZone('UTC'));
+		$select = $this->scoped($mailboxId, $folder, $filter, $zone ?? new DateTimeZone('UTC'));
 		$total = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		$pages = max(1, (int)ceil($total / self::PAGE_SIZE));
 		$page = min(max(1, $page), $pages);
-		$rows = $this->db->fetchAll($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus', 'm.serverremoved',
+		$rows = $this->db->fetchAll($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus', 'm.serverremoved',
 			'mailbox' => 'b.name', 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')])
 			->order(['m.receivedutc DESC', 'm.id DESC'])->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
+		foreach ($rows as &$row) $row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
 		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
 	}
 
@@ -145,9 +208,9 @@ class Mail_Model_Inbox
 	}
 
 	/** Marks every unread message matching the list filter as read for this user. @return int number of messages */
-	public function markAll(?int $mailboxId, array $filter, DateTimeZone $zone): int
+	public function markAll(?int $mailboxId, array $filter, DateTimeZone $zone, ?array $folder = null): int
 	{
-		$select = $this->scoped($mailboxId, ['unread' => true] + $filter, $zone);
+		$select = $this->scoped($mailboxId, $folder, ['unread' => true] + $filter, $zone);
 		$count = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		if ($count === 0) return 0;
 		$select->columns(['m.clientid', 'm.id', 'userid' => new Zend_Db_Expr((string)$this->userId), 'seen' => new Zend_Db_Expr('1'), 'modified' => new Zend_Db_Expr($this->db->quote(gmdate('Y-m-d H:i:s'))),
@@ -162,8 +225,9 @@ class Mail_Model_Inbox
 		$row = $this->db->fetchRow($this->db->select()->from(['m' => 'mailmessage'])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address'])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+			->joinLeft(['f' => 'mailfolder'], 'f.clientid = m.clientid AND f.mailboxid = m.mailboxid AND f.name = m.folder', ['folderid' => 'id', 'folderrole' => 'role', 'folderspecialuse' => 'specialuse', 'folderdelimiter' => 'pathdelimiter'])
 			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), ['seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)'), 'serverstate'])
-			->where('m.id = ?', $id)->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0'));
+			->where('m.id = ?', $id)->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where($this->visible()));
 		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		foreach (['replyto', 'recipients', 'cc'] as $field) $row[$field] = $row[$field] !== null ? (array)json_decode($row[$field], true) : [];
 		$row['attachments'] = $this->db->fetchAll('SELECT id, ordering, filename, contenttype, disposition, size FROM mailattachment WHERE clientid = ? AND mailmessageid = ? ORDER BY ordering', [$this->clientId, $id]);

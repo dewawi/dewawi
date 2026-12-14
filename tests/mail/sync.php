@@ -26,7 +26,7 @@ $readOnly = static function () use ($protocol): bool {
 	$state = $protocol();
 	foreach ($state['log'] as $entry) {
 		if ($entry['listener'] === 'thunderbird') continue;
-		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "INBOX"|UID SEARCH ALL|UID SEARCH UID [0-9]+:\*|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|LOGOUT|NOOP)$/D', $entry['command'])) return false;
+		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "INBOX"|LIST "" "\*"|LSUB "" "\*"|UID SEARCH ALL|UID SEARCH UID [0-9]+:\*|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|LOGOUT|NOOP)$/D', $entry['command'])) return false;
 	}
 	return $state['violations'] === [];
 };
