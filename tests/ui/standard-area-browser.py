@@ -124,7 +124,7 @@ window.confirm=function(message){confirmations.push(message);return confirmResul
                             driver.emulate_viewport(width, 1100)
                             driver.navigate(url + '&fixture_legacy=1')
                             wait('return !!window.DewawiToolbar&&!!window.jQuery')
-                            legacy = driver.execute('return {width:document.documentElement.scrollWidth,tables:[...document.querySelectorAll(".dw-table-wrap")].map(e=>({w:e.clientWidth,scroll:e.scrollWidth,overflow:getComputedStyle(e).overflowX})),buttons:[...document.querySelectorAll(".dw-toolbar button,.dw-row-actions button")].map(b=>({attributes:Object.fromEntries([...b.attributes].map(a=>[a.name,a.value])),text:b.textContent.trim()}))}')
+                            legacy = driver.execute('return {width:document.documentElement.scrollWidth,tables:[...document.querySelectorAll(".dw-table-wrap")].map(e=>({w:e.clientWidth,scroll:e.scrollWidth,overflow:getComputedStyle(e).overflowX,actions:(e.querySelector("thead .dw-col-actions")||{offsetWidth:0}).offsetWidth})),buttons:[...document.querySelectorAll(".dw-toolbar button,.dw-row-actions button")].map(b=>({attributes:Object.fromEntries([...b.attributes].map(a=>[a.name,a.value])),text:b.textContent.trim()}))}')
                             driver.navigate(url)
                             wait('return !!window.DewawiToolbar&&!!window.jQuery')
                             driver.execute(setup + ';$.ajaxSetup({headers:{"X-Icon-Fixture-Locale":' + json.dumps(locale) + '}});return true')
@@ -134,12 +134,13 @@ window.confirm=function(message){confirmations.push(message);return confirmResul
                                     unresolved:[...document.querySelectorAll('use[href^="#dw-icon-"]')].filter(u=>!document.getElementById(u.getAttribute('href').slice(1))).length,
                                     controls:controls.map(b=>{var i=b.querySelector('svg'),r=b.getBoundingClientRect();return {name:b.name,type:b.type,w:r.width,h:r.height,label:b.getAttribute('aria-label')||b.textContent.trim(),stroke:getComputedStyle(i).stroke,color:getComputedStyle(b).color,bg:getComputedStyle(b).backgroundImage};}),
                                     rows:[...document.querySelectorAll('tbody .dw-row')].map(e=>e.getBoundingClientRect().height),width:document.documentElement.scrollWidth,
-                                    tables:[...document.querySelectorAll('.dw-table-wrap')].map(e=>({w:e.clientWidth,scroll:e.scrollWidth,overflow:getComputedStyle(e).overflowX})),
+                                    tables:[...document.querySelectorAll('.dw-table-wrap')].map(e=>({w:e.clientWidth,scroll:e.scrollWidth,overflow:getComputedStyle(e).overflowX,actions:(e.querySelector('thead .dw-col-actions')||{offsetWidth:0}).offsetWidth})),
                                     contained:[...document.querySelectorAll('.dw-table-wrap')].every(e=>e.scrollWidth<=e.clientWidth+1||['auto','scroll'].includes(getComputedStyle(e).overflowX))};
                             ''')
                             check(metric['symbols'] == SYMBOLS and metric['banks'] == 1 and not metric['unresolved'], context + ': symbol resolution')
                             check(metric['controls'] and all(b['type'] == 'button' and b['label'] and b['stroke'] == b['color'] and b['bg'] == 'none' and b['h'] >= (44 if width < 768 else 32) for b in metric['controls']), context + ': native/name/color/touch contract')
-                            check(metric['width'] <= legacy['width'] + 1 and len(metric['tables']) == len(legacy['tables']) and all(t['scroll'] <= old['scroll'] + 1 and t['overflow'] == old['overflow'] for t, old in zip(metric['tables'], legacy['tables'])), context + ': layout worsened relative to original forms')
+                            # UI5: row actions stay on one line, so the larger touch controls widen only the action column of a scrolling table.
+                            check(metric['width'] <= legacy['width'] + 1 and len(metric['tables']) == len(legacy['tables']) and all(t['scroll'] <= old['scroll'] + max(0, t['actions'] - old['actions']) + 1 and t['overflow'] == old['overflow'] for t, old in zip(metric['tables'], legacy['tables'])), context + ': layout worsened relative to original forms')
                             metric['legacyLayout'] = legacy
                             current_buttons = driver.execute('return [...document.querySelectorAll(".dw-toolbar button,.dw-row-actions button")].map(b=>({attributes:Object.fromEntries([...b.attributes].map(a=>[a.name,a.value])),text:b.textContent.trim()}))')
                             check(len(current_buttons) == len(legacy['buttons']), context + ': action count changed')

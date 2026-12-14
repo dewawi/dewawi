@@ -20,9 +20,9 @@ class Items_Model_List_Stockplannings extends DEEC_List
 			['name' => 'sku', 'label' => 'ITEMS_SKU', 'type' => 'text', 'class' => 'dw-col-sku'],
 			['name' => 'itemtitle', 'label' => 'ITEMS_TITLE', 'type' => 'text', 'class' => 'dw-col-title'],
 			['name' => 'warehousetitle', 'label' => 'ITEMS_WAREHOUSE', 'type' => 'text'],
-			['name' => 'quantity', 'label' => 'ITEMS_PLANNING_QUANTITY', 'type' => 'text'],
-			['name' => 'fulfilled', 'label' => 'ITEMS_PLANNING_FULFILLED', 'type' => 'text'],
-			['name' => 'remaining', 'label' => 'ITEMS_PLANNING_REMAINING', 'type' => 'text'],
+			['name' => 'quantity', 'label' => 'ITEMS_PLANNING_QUANTITY', 'type' => 'number'],
+			['name' => 'fulfilled', 'label' => 'ITEMS_PLANNING_FULFILLED', 'type' => 'number'],
+			['name' => 'remaining', 'label' => 'ITEMS_PLANNING_REMAINING', 'type' => 'number'],
 			[
 				'name' => 'status',
 				'label' => 'ITEMS_PLANNING_STATUS',

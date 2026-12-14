@@ -759,6 +759,12 @@ $(document).ready(function(){
 			}
 		}
 	});
+	// List values that are focusable (DEEC_List notes and states) open the same editor by keyboard.
+	$('#content').on('keydown', '.editable[tabindex]', function(event) {
+		if (event.key !== 'Enter' && event.key !== ' ') return;
+		event.preventDefault();
+		$(this).trigger('click');
+	});
 	$(document).on('click', function(e) {
 		var $target = $(e.target);
 

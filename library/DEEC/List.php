@@ -712,9 +712,11 @@ class DEEC_List
 		return $value !== '' ? $value : 'default';
 	}
 
+	// The column type class lets the shared list CSS size and align cells by their content (UI5).
 	public function getCellClass(array $column)
 	{
-		return trim((string)($column['class'] ?? ''));
+		$type = str_replace('_', '-', $this->sanitizeStateClass((string)($column['type'] ?? 'text')));
+		return trim((string)($column['class'] ?? '') . ' dw-col--' . $type);
 	}
 
 	public function getFieldValue($item, $field, $default = null)
@@ -777,6 +779,7 @@ class DEEC_List
 				return $this->renderCurrencyCell($item, $column);
 			case 'callback':
 				return $this->renderCallbackCell($item, $column);
+			case 'number':
 			case 'text':
 			default:
 				return $this->renderTextCell($item, $column);
@@ -956,6 +959,9 @@ class DEEC_List
 			'data-id' => (string)$itemId,
 			'data-value' => $value,
 			'data-type' => 'textarea',
+			// Opened by click or by Enter/Space; global.js handles both the same way.
+			'tabindex' => '0',
+			'role' => 'button',
 		];
 
 		if (!$hasValue) {
@@ -1024,8 +1030,9 @@ class DEEC_List
 			'data-value' => $value,
 			'data-type' => 'select',
 			'data-row-class' => $rowClass,
-			'data-row-class' => $rowClass,
 			'data-state-map' => json_encode($stateMap),
+			'tabindex' => '0',
+			'role' => 'button',
 		];
 
 		return '<div class="editableContainer"><span' . $this->renderAttributes($attrs) . '>'

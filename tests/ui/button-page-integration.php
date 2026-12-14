@@ -26,6 +26,8 @@ class ButtonPageReadAdapter extends Zend_Db_Adapter_Pdo_Mysql
 	public bool $standardArea = false;
 	public bool $stockArea = false;
 	public bool $processView = false;
+	public int $records = 25;
+	public bool $dense = false;
 	protected function _connect() {}
 	protected function _quote($value) { return Zend_Db_Adapter_Abstract::_quote($value); }
 	public function describeTable($table, $schema = null) {
@@ -49,8 +51,9 @@ class ButtonPageReadAdapter extends Zend_Db_Adapter_Pdo_Mysql
 			foreach ($columns as $column) if (preg_match('/\b' . $column . '\s*=\s*\x27?(-?[0-9]+)/', $where, $match)) $rows = array_values(array_filter($rows, static fn($row) => (int)($row[$column] ?? 0) === (int)$match[1]));
 			if ($this->processView && $table === 'processpos') usort($rows, static fn($a, $b) => [(int)$a['ordering'], (int)$a['id']] <=> [(int)$b['ordering'], (int)$b['id']]);
 		}
-		if (preg_match('/^\s*SELECT\s+COUNT\s*\(/i', $text)) $rows = [['records' => 25]];
-		if (preg_match('/\bSUM\s*\(/i', $text)) $rows = [['total' => 0]];
+		if (preg_match('/^\s*SELECT\s+COUNT\s*\(/i', $text)) $rows = [['records' => $this->records]];
+		// Dense stock rows carry their own synthetic sums; other SUM queries stay neutral.
+		if (preg_match('/\bSUM\s*\(/i', $text) && !($this->dense && $table === 'itemstock')) $rows = [['total' => 0]];
 		return new class($rows) {
 			public function __construct(private array $rows) {}
 			public function fetchAll($mode = null) { return $this->rows; }
@@ -241,6 +244,8 @@ if (str_starts_with($route, '/processes/process')) {
 	unset($processRow);
 	if (isset($_GET['fixture_process_view'])) require __DIR__ . '/../processes/fixtures/process-view.php';
 }
+// UI5: realistic long synthetic list data and record counts for density measurements.
+if (($_GET['fixture_data'] ?? $_COOKIE['fixture_data'] ?? '') === 'dense') require __DIR__ . '/fixtures/list-density.php';
 $front = Zend_Controller_Front::getInstance();
 $front->setParam('bootstrap', $bootstrap)->setParam('noErrorHandler', true)->throwExceptions(true)->returnResponse(true);
 $front->setBaseUrl($prefix);

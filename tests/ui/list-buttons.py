@@ -122,10 +122,11 @@ try:
                 check((metrics['width'] <= width or header_only) and all(t['scroll'] <= t['width'] + 1 or t['overflow'] in ['auto', 'scroll'] for t in metrics['tables']), f'{context}: uncontained table overflow: {metrics}')
                 check(all(32 <= h <= 250 for h in metrics['rows']), f'{context}: unexpected row heights: {metrics["rows"]}')
                 if mobile_mode:
-                    check(driver.execute('return getComputedStyle(document.querySelector("table")).tableLayout===arguments[0]', ['auto' if width < 768 else 'fixed']), f'{context}: mobile scope escaped breakpoint')
+                    # UI5: every DEEC_List table sizes its columns automatically; row actions stay on one line at every width.
+                    check(driver.execute('return getComputedStyle(document.querySelector("table")).tableLayout==="auto"'), f'{context}: list table lost its content-based layout')
                     if width < 768:
                         check(all(h <= 116 for h in metrics['rows']), f'{context}: stacked actions returned')
-                        check(driver.execute('var b=[...document.querySelector(".dw-row-actions").querySelectorAll("button")].map(e=>e.getBoundingClientRect());return Math.abs(b[0].y-b[1].y)<1&&b[1].x-b[0].right>=5&&b[2].y>b[0].bottom&&[...document.querySelectorAll("thead th")].every(e=>e.getBoundingClientRect().width>=24)'), f'{context}: action wrapping or collapsed columns')
+                        check(driver.execute('var b=[...document.querySelector(".dw-row-actions").querySelectorAll("button")].map(e=>e.getBoundingClientRect());return b.every(e=>Math.abs(e.y-b[0].y)<1)&&b.slice(1).every((e,i)=>e.x-b[i].right>=4)&&[...document.querySelectorAll("thead th")].every(e=>e.getBoundingClientRect().width>=24)'), f'{context}: action wrapping or collapsed columns')
                         check(driver.execute('return document.querySelector("thead").getBoundingClientRect().height<=80&&[...document.querySelectorAll("thead th")].every(e=>e.scrollWidth<=e.clientWidth+1)'), f'{context}: vertically fragmented or clipped table headings')
                 for b in metrics['buttons']:
                     check(b['type'] == 'button' and b['title'] == ('' if b['name'] == 'delete' else b['label']) and b['label'] and not b['label'].startswith('TOOLBAR_'), f'{context}: native semantics/name/tooltip: {b}')
@@ -193,7 +194,7 @@ try:
                         driver.wait('return !!window.calls')
                         enabled = module in ['contacts', 'tasks'] and action == 'index' and width < 768
                         context = f'{locale}/{module}/{layout}/{action}/{variant}/{width}'
-                        check(driver.execute('return getComputedStyle(document.querySelector("table")).tableLayout===arguments[0]', ['auto' if enabled else 'fixed']), f'{context}: special/full/plain context changed')
+                        check(driver.execute('return getComputedStyle(document.querySelector("table")).tableLayout==="auto"'), f'{context}: list table lost its content-based layout')
                         check(driver.execute('var c=document.querySelector(".dw-table-wrap"),rs=[...document.querySelectorAll(".dw-row-actions button")].map(e=>e.getBoundingClientRect());return c.getBoundingClientRect().right<=innerWidth&&rs.every((a,i)=>rs.every((b,j)=>i===j||a.right<=b.x||b.right<=a.x||a.bottom<=b.y||b.bottom<=a.y))'), f'{context}: table overflow/control overlap')
                         if enabled:
                             check(driver.execute('return [...document.querySelectorAll(".dw-row-actions .dw-btn--control")].every(e=>{var r=e.getBoundingClientRect();return r.width>=44&&r.height>=44})'), f'{context}: touch targets shrank')

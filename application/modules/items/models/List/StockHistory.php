@@ -30,7 +30,7 @@ class Items_Model_List_StockHistory extends DEEC_List
 			[
 				'name' => 'quantity',
 				'label' => 'ITEMS_STOCK_QUANTITY',
-				'type' => 'text',
+				'type' => 'number',
 			],
 		];
 	}

@@ -46,7 +46,7 @@ class Items_Model_List_Ledgers extends DEEC_List
 			[
 				'name' => 'quantity',
 				'label' => 'ITEMS_LEDGER_QUANTITY',
-				'type' => 'text',
+				'type' => 'number',
 			],
 			[
 				'name' => 'comment',

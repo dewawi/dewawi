@@ -16,29 +16,15 @@ class Zend_View_Helper_Pagination extends Zend_View_Helper_Abstract
 
 		$html = '<div id="pagination" class="dw-pagination">';
 
-		$html .= '<div class="dw-pagination__summary">';
-		$html .= '<span>'
-			. $this->escape(
-				$this->view->translate('PAGINATION_DISPLAYED')
-			)
-			. ': '
-			. $count
-			. '</span>';
-
-		$html .= '<span>'
-			. $start
-			. '–'
-			. $end
-			. '</span>';
-
-		$html .= '<span>'
-			. $this->escape(
-				$this->view->translate('PAGINATION_TOTAL')
-			)
-			. ': '
-			. $records
-			. '</span>';
-		$html .= '</div>';
+		// One compact range such as "26–50 of 148"; the total is the existing filtered record count.
+		if ($records === 0) {
+			$summary = $this->view->translate('PAGINATION_NONE');
+		} elseif ($count <= 1) {
+			$summary = $this->view->translate('PAGINATION_SINGLE', [$this->number($count ? $start : 0), $this->number($records)]);
+		} else {
+			$summary = $this->view->translate('PAGINATION_RANGE', [$this->number($start), $this->number($end), $this->number($records)]);
+		}
+		$html .= '<div class="dw-pagination__summary">' . $this->escape($summary) . '</div>';
 
 		$html .= '<div class="dw-pagination__controls">';
 
@@ -113,6 +99,11 @@ class Zend_View_Helper_Pagination extends Zend_View_Helper_Abstract
 		$html .= '</div>';
 
 		return $html;
+	}
+
+	protected function number(int $value): string
+	{
+		return Zend_Locale_Format::toNumber($value, ['locale' => Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_Locale') : null]);
 	}
 
 	protected function escape($value): string

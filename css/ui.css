@@ -1183,6 +1183,109 @@ select[aria-busy="true"] {
   }
 }
 
+/*
+ * List tables (DEEC_List, list/list.phtml). Columns are sized by their content type (dw-col--<type>):
+ * selection, pin and actions shrink to their controls, dates, amounts and states keep one line,
+ * descriptive values share the remaining width and wrap between words (see below for long names on wide screens).
+ * Other tables keep their rules; tests/ui/list-density.md describes the rules for new list columns.
+ */
+.dw-table-wrap[data-list-id] > .dw-table {
+  table-layout: auto;
+}
+
+.dw-table-wrap[data-list-id] > .dw-table th,
+.dw-table-wrap[data-list-id] > .dw-table td {
+  padding: 6px;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: auto;
+  vertical-align: top;
+}
+
+.dw-table-wrap[data-list-id] > .dw-table thead th {
+  padding-block: 8px;
+  vertical-align: bottom;
+  line-height: var(--dw-line-height-tight);
+}
+
+.dw-table-wrap[data-list-id] > .dw-table :is(th, td):first-child { padding-left: 12px; }
+.dw-table-wrap[data-list-id] > .dw-table :is(th, td):last-child { padding-right: 12px; }
+
+.dw-table-wrap[data-list-id] > .dw-table :is(.dw-col-check, .dw-col--pin, .dw-col--actions) {
+  width: 1%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.dw-table-wrap[data-list-id] > .dw-table td:is(.dw-col--date, .dw-col--currency, .dw-col--state-badge, .dw-col-id) {
+  white-space: nowrap;
+}
+
+/* Descriptive values share the remaining width by their length and keep their words whole. On wide screens the
+   long names and tokens (titles, contacts, addresses, e-mail addresses, URLs) may break anywhere instead of pushing
+   the table past the screen; narrow screens scroll the table. */
+.dw-table-wrap[data-list-id] > .dw-table :is(th, td):is(.dw-col--link, .dw-col--text, .dw-col--contact, .dw-col--address, .dw-col--callback) {
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .dw-table-wrap[data-list-id] > .dw-table td:is(.dw-col-title, .dw-col--contact, .dw-col--address, .dw-col-email, .dw-col-url) {
+    overflow-wrap: anywhere;
+  }
+
+  /* Titles and contacts carry the longest names; they keep a few characters per line. */
+  .dw-table-wrap[data-list-id] > .dw-table td:is(.dw-col-title, .dw-col--contact) {
+    min-width: 4.5rem;
+  }
+}
+
+/* Amounts and quantities align on their last digit; currency symbols and units stay with the value.
+   Headers of short values may wrap between words, never inside one. */
+.dw-table-wrap[data-list-id] > .dw-table :is(.dw-col--currency, .dw-col--number) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-table-wrap[data-list-id] > .dw-table td:is(.dw-col--currency, .dw-col--number) {
+  white-space: nowrap;
+}
+
+.dw-table-wrap[data-list-id] > .dw-table .dw-col--editable-note {
+  width: 9rem;
+  min-width: 6.5rem;
+}
+
+.dw-table-wrap[data-list-id] .dw-row-actions {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+/* Notes: up to three lines in the row; the editor (click, Enter or Space) shows and edits the full text. */
+.dw-table-wrap[data-list-id] .dw-editable-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  min-height: 0;
+  padding: 2px 6px;
+  line-height: 1.45;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.dw-table-wrap[data-list-id] .dw-editable-note[data-empty="true"] {
+  display: inline-block;
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--dw-color-border-strong);
+  color: var(--dw-color-text-muted);
+}
+
+.dw-table-wrap[data-list-id] textarea.editableValue {
+  min-height: 5.5em;
+  resize: vertical;
+}
+
 .dw-table--item-attributes .dw-item-attribute-title {
 	width: 45%;
 	font-weight: 600;
@@ -1907,7 +2010,8 @@ select[aria-busy="true"] {
   border: 1px solid var(--dw-color-border);
   border-radius: var(--dw-radius-md);
   box-shadow: var(--dw-shadow-sm);
-  overflow: hidden;
+  /* A table that needs more room scrolls inside its card; nothing is clipped and the page keeps its width. */
+  overflow-x: auto;
 }
 
 .dw-table {
@@ -2510,34 +2614,6 @@ a.dw-nav-link {
 	.dw-field--col-4,
 	.dw-field--col-3 {
 		grid-column: span 1;
-	}
-
-	.dw-table-wrap {
-		overflow-x: auto;
-	}
-
-	.dw-app-shell__inner.contacts.index .dw-table--contacts-contact,
-	.dw-app-shell__inner.tasks.index .dw-table--tasks-task,
-	.dw-popup-shell--contacts.dw-popup-shell--contact.dw-popup-shell--index .dw-table--contacts-contact,
-	.dw-popup-shell--tasks.dw-popup-shell--task.dw-popup-shell--index .dw-table--tasks-task {
-		table-layout: auto;
-	}
-
-	/* Two 44px touch targets and the existing 6px action gap. */
-	.dw-app-shell__inner.contacts.index .dw-table--contacts-contact .dw-col-actions,
-	.dw-app-shell__inner.tasks.index .dw-table--tasks-task .dw-col-actions,
-	.dw-popup-shell--contacts.dw-popup-shell--contact.dw-popup-shell--index .dw-table--contacts-contact .dw-col-actions,
-	.dw-popup-shell--tasks.dw-popup-shell--task.dw-popup-shell--index .dw-table--tasks-task .dw-col-actions {
-		width: 94px;
-		min-width: 94px;
-	}
-
-	.dw-app-shell__inner.contacts.index .dw-table--contacts-contact thead th,
-	.dw-app-shell__inner.tasks.index .dw-table--tasks-task thead th,
-	.dw-popup-shell--contacts.dw-popup-shell--contact.dw-popup-shell--index .dw-table--contacts-contact thead th,
-	.dw-popup-shell--tasks.dw-popup-shell--task.dw-popup-shell--index .dw-table--tasks-task thead th {
-		overflow-wrap: normal;
-		word-break: normal;
 	}
 
 	.dw-toolbar {

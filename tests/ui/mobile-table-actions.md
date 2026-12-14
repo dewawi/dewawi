@@ -1,5 +1,7 @@
 # B11 – Mobile Kontakt- und Aufgabenaktionen
 
+> **Abgelöst durch UI5 (14.12.2026):** Die drei kontextbezogenen Mobilregeln unten (Auto-Layout, 94-px-Aktionsspalte, Kopfumbruch nur für Kontakte/Aufgaben) sind entfernt. Alle `DEEC_List`-Tabellen verwenden jetzt die zentralen Inhaltstyp-Regeln aus [UI5](list-density.md): automatisches Layout auf allen Breiten, Aktionen einzeilig, horizontales Scrollen in der Tabellenkarte. `list-buttons.py --mobile` prüft entsprechend Auto-Layout und einzeilige Aktionen; Touchziele, Erreichbarkeit, Zellcontainment und ACL-Sichtbarkeit unverändert. Der Text unten dokumentiert den historischen B11-Stand.
+
 Stand: 19.11.2026. Lokale Grundlage: `AGENTS.md`, [B1](buttons-icons-analysis.md) bis [B10](list-buttons.md), insbesondere [B8](button-quality-audit.md). Ausgangs-HEAD `f337ba70`; Arbeitsverzeichnis zu Beginn sauber. Der zuletzt fremd geänderte Dokument-Recovery-Code ist inzwischen separat committed und bleibt unverändert. B10 liegt als `96549509` vor. Die aktuelle [Gesamtinventur](button-system-inventory.md) gehört ebenfalls zu B11.
 
 ## Reproduktion und Ursache

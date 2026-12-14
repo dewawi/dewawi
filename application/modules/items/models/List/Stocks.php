@@ -30,27 +30,27 @@ class Items_Model_List_Stocks extends DEEC_List
 			[
 				'name' => 'quantity',
 				'label' => 'ITEMS_STOCK_QUANTITY',
-				'type' => 'text',
+				'type' => 'number',
 			],
 			[
 				'name' => 'reserved',
 				'label' => 'ITEMS_STOCK_RESERVED',
-				'type' => 'text',
+				'type' => 'number',
 			],
 			[
 				'name' => 'available',
 				'label' => 'ITEMS_STOCK_AVAILABLE',
-				'type' => 'text',
+				'type' => 'number',
 			],
 			[
 				'name' => 'incoming',
 				'label' => 'ITEMS_STOCK_INCOMING',
-				'type' => 'text',
+				'type' => 'number',
 			],
 			[
 				'name' => 'forecastavailable',
 				'label' => 'ITEMS_STOCK_FORECAST_AVAILABLE',
-				'type' => 'text',
+				'type' => 'number',
 			],
 			[
 				'name' => 'cost',
