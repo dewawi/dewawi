@@ -2,13 +2,13 @@
 
 // SFTP upload of the eBay export files. The server must first prove the key an administrator confirmed for exactly its
 // host and port (ebayaccount.ftphostkey); only then is the password sent. Unknown or changed keys are never accepted
-// automatically, and a confirmation is not transferred to other server settings. phpseclib is loaded only here: version 3
-// when the installation provides it (vendor/), else version 2 of the operating system package; both verify the server's
-// signature over the key exchange in getServerPublicHostKey(). See docs/ebay-credentials.md.
+// automatically, and a confirmation is not transferred to other server settings. phpseclib 3 (Composer runtime library
+// in vendor/ of the installation package) is loaded only here; getServerPublicHostKey() verifies the server's signature
+// over the key exchange, and the login runs on that same connection. See docs/ebay-credentials.md.
 final class DEEC_Ebay_Sftp
 {
 	public const TIMEOUT = 15;
-	public const SYSTEM = '/usr/share/php/phpseclib';
+	public const LIBRARY = 'phpseclib3\Net\SFTP';
 	// Reasons an upload or a key check did not happen; translated message keys.
 	public const UNAVAILABLE = 'EBAY_SFTP_UNAVAILABLE';
 	public const INCOMPLETE = 'EBAY_SFTP_INCOMPLETE';
@@ -106,21 +106,16 @@ final class DEEC_Ebay_Sftp
 		self::session($server, static function($sftp, array $key) use ($trusted, $server, $password, $local, $remote): void {
 			if (!hash_equals($trusted['fingerprint'], $key['fingerprint'])) throw new DomainException(self::CHANGED);
 			if ($sftp->login($server['user'], $password) !== true) throw new DomainException(self::LOGIN);
-			if ($sftp->put($remote, $local, constant(get_class($sftp) . '::SOURCE_LOCAL_FILE')) !== true) throw new DomainException(self::UPLOAD);
+			if ($sftp->put($remote, $local, \phpseclib3\Net\SFTP::SOURCE_LOCAL_FILE) !== true) throw new DomainException(self::UPLOAD);
 		});
 	}
 
-	/** Name of the available phpseclib SFTP class, or null. */
+	/** The phpseclib SFTP class of vendor/, or null when the runtime libraries of the installation package are missing. */
 	public static function library(): ?string
 	{
-		foreach (['phpseclib3\Net\SFTP', 'phpseclib\Net\SFTP'] as $class) if (class_exists($class)) return $class;
-		$vendor = BASE_PATH . '/vendor/autoload.php';
-		if (is_file($vendor)) {
-			require_once $vendor;
-			if (class_exists('phpseclib3\Net\SFTP')) return 'phpseclib3\Net\SFTP';
-		}
-		foreach (['/autoload.php', '/Net/SFTP.php'] as $file) if (is_file(self::SYSTEM . $file)) require_once self::SYSTEM . $file;
-		return class_exists('phpseclib\Net\SFTP', false) ? 'phpseclib\Net\SFTP' : null;
+		$autoload = BASE_PATH . '/vendor/autoload.php';
+		if (!class_exists(self::LIBRARY, false) && is_file($autoload)) require_once $autoload;
+		return class_exists(self::LIBRARY) ? self::LIBRARY : null;
 	}
 
 	// Address to connect to: every address of the name must be allowed by the network policy of the mail connections
@@ -139,6 +134,8 @@ final class DEEC_Ebay_Sftp
 		$class = self::library();
 		if (!$class) throw new DomainException(self::UNAVAILABLE);
 		set_error_handler(static function(): bool { throw new DomainException(self::CONNECTION); }, E_WARNING | E_NOTICE | E_USER_ERROR | E_USER_WARNING | E_USER_NOTICE);
+		// After its own timeout phpseclib still waits for the server identification up to default_socket_timeout.
+		$socketTimeout = ini_set('default_socket_timeout', (string) self::TIMEOUT);
 		$sftp = null;
 		try {
 			$sftp = new $class(self::address($server['host']), $server['port'], self::TIMEOUT);
@@ -152,6 +149,7 @@ final class DEEC_Ebay_Sftp
 			throw new DomainException(self::CONNECTION);
 		} finally {
 			try { if ($sftp && method_exists($sftp, 'disconnect')) $sftp->disconnect(); } catch (Throwable $exception) {}
+			if ($socketTimeout !== false) ini_set('default_socket_timeout', $socketTimeout);
 			restore_error_handler();
 		}
 	}

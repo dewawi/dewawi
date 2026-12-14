@@ -180,7 +180,7 @@
 	'EBAY_HOSTKEY_PROBE_EXPIRED' => 'The fetched key is no longer valid because it expired or the settings changed. Please fetch it again.',
 	'EBAY_HOSTKEY_UNCONFIRMED' => 'The upload server is not confirmed yet. An administrator must confirm its key at the account.',
 	'EBAY_HOSTKEY_CHANGED' => 'The upload server presented a key other than the confirmed one. No credentials were sent.',
-	'EBAY_SFTP_UNAVAILABLE' => 'SFTP support (phpseclib) is not installed on this server.',
+	'EBAY_SFTP_UNAVAILABLE' => 'SFTP support is missing because the installation is incomplete (folder vendor/ of the installation package). Please upload the complete installation package.',
 	'EBAY_SFTP_INCOMPLETE' => 'Server, port or user name of the upload server are missing.',
 	'EBAY_SFTP_POLICY' => 'The upload server is in a network that is not allowed.',
 	'EBAY_SFTP_CONNECTION' => 'The connection to the upload server failed.',

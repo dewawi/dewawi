@@ -313,8 +313,8 @@ $credentials->saveServer(7, $uploads, $server('seller'), $secret, false);
 $local = $app . '/files/ebay/7/0/7/product-upload.zip';
 file_put_contents($local, 'archive');
 $upload = static fn(?array $changes = null) => fails(fn() => DEEC_Ebay_Sftp::upload(($changes ?? []) + $row($uploads), $local, '/store/product/product-upload.zip'));
-// Without phpseclib nothing connects (the operating system package is not installed here).
-check(!is_dir(DEEC_Ebay_Sftp::SYSTEM) && DEEC_Ebay_Sftp::library() === null, 'SFTP library unexpectedly available');
+// Without the runtime libraries of the installation package (vendor/) nothing connects.
+check(!is_file($app . '/vendor/autoload.php') && DEEC_Ebay_Sftp::library() === null, 'SFTP library unexpectedly available');
 $db->update('ebayaccount', ['ftphostkey' => DEEC_Ebay_Sftp::trust($row($uploads), $keys['ed25519'])], ['id = ?' => $uploads]);
 check($upload() === DEEC_Ebay_Sftp::UNAVAILABLE && fails(fn() => DEEC_Ebay_Sftp::probe($row($uploads))) === DEEC_Ebay_Sftp::UNAVAILABLE, 'Missing SFTP library not reported');
 // Simulated phpseclib 3 from vendor/: records every call and presents the configured server key.

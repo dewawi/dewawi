@@ -67,14 +67,22 @@ permits its network, and the connection uses the checked address.
 
 ## SFTP library (phpseclib)
 
-The upload needs phpseclib, loaded only for the upload and the key retrieval:
-version 3 when the installation provides `vendor/autoload.php` with
-`phpseclib3\Net\SFTP`, otherwise version 2 of the operating system package
-(`/usr/share/php/phpseclib`, Debian/Ubuntu `php-phpseclib`). Both verify the server's
-signature in `getServerPublicHostKey()`, which runs before the login. Without either,
-uploads and key retrieval report "SFTP support is not installed"; the feed generation
-(*Aktualisieren*) works without it. Release packages do not contain phpseclib yet; until
-it is added as a Composer runtime dependency the operating system package is required.
+The upload and the key retrieval use phpseclib 3 (`phpseclib/phpseclib`, at least 3.0.59;
+the exact version is locked in `composer.lock`). It is a Composer runtime dependency in
+`vendor/`, which installation packages contain: the server needs no Composer, SSH access or
+operating system package, and a phpseclib of the operating system (`/usr/share/php`) is
+not used. `DEEC_Ebay_Sftp` loads `vendor/autoload.php` only for the upload and the key
+retrieval; the item file (*Aktualisieren*) does not need it. Source checkouts install it
+with `composer install --no-dev --prefer-dist --no-scripts`.
+
+`getServerPublicHostKey()` verifies the server's signature over the key exchange; the
+fingerprint is compared before the login, which runs on the same connection. If phpseclib
+reconnects during the login, the server must present the same key again, otherwise
+phpseclib stops without sending the password. The minimum 3.0.59 excludes the 3.0.x
+versions with published security advisories (`composer audit`). A connection waits up to
+15 seconds for the server; a server that accepts the connection but never identifies itself
+is given up after about 30 seconds. Without `vendor/` (incomplete upload of the package) the setup page,
+uploads and key retrieval report that the installation is incomplete.
 
 ## Converting values of earlier versions
 
@@ -110,3 +118,11 @@ Converted SFTP passwords remain unused until an administrator confirmed the serv
 no network), `python3 tests/security/ebay-sync-db.py` and
 `python3 tests/security/ebay-credentials-http.py` (Apache, setup pages and upload, Chromium
 when `chromedriver` is available).
+
+With the real phpseclib of `vendor/` against the isolated loopback SFTP server
+`tests/security/sftp_server.py` (synthetic credentials; requires the Python package
+`cryptography` and `ssh-keygen`): `python3 tests/security/ebay-sftp-integration.py`
+(fingerprints, key check before the login, changed and unproved keys, reconnects, network
+policy, timeouts; compared with the OpenSSH client when installed) and
+`python3 tests/security/ebay-upload-http.py` (Apache: key confirmation, item file and
+upload end to end). Run them without network access to other hosts.

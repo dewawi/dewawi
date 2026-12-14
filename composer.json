@@ -4,6 +4,7 @@
     "license": "GPL-3.0-or-later",
     "require": {
         "phpoffice/phpspreadsheet": "~5.12.0",
+        "phpseclib/phpseclib": "~3.0.59",
         "tecnickcom/tc-lib-pdf": "8.90.1"
     },
     "config": {

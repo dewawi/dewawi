@@ -306,6 +306,10 @@ Entwicklungsstand.
   Anbieters vergleichen, „Diesem Schlüssel vertrauen“). Jeder Upload prüft den Schlüssel vor
   der Anmeldung; bei fehlendem, unbestätigtem oder geändertem Schlüssel werden keine
   Zugangsdaten gesendet. Server in privaten Netzen nur nach Freigabe in `configs/mail.ini`.
+  Die SFTP-Verbindung nutzt phpseclib 3.0.59 (neue Laufzeitabhängigkeit in `vendor/` des
+  Installationspakets; frühere 3.0.x-Versionen haben veröffentlichte Sicherheitshinweise).
+  Ein Server, der die Verbindung annimmt und nicht antwortet, hält den Upload nur noch etwa
+  30 Sekunden auf.
 - eBay-Zugangsdaten (SFTP-Passwort, eBay-Token, Zertifikats-ID) werden nur noch verschlüsselt
   gespeichert, mit dem vorhandenen Installationsschlüssel `configs/mail-credentials.key`
   (eigener Verwendungszweck, gebunden an Mandant, Konto und beim SFTP-Passwort an Server,
@@ -465,9 +469,10 @@ Entwicklungsstand.
   auf die verschlüsselte Form um; sonst `php application/cli/ebay-credentials.php
   --mode=inventory` und `--mode=convert --execute=<inventory_sha256>` ausführen. Danach den
   Schlüssel `configs/mail-credentials.key` sichern. Vor dem nächsten Upload bestätigt ein
-  Administrator je Konto den Serverschlüssel. Der Upload benötigt phpseclib (Paket
-  `php-phpseclib` des Betriebssystems oder `vendor/` mit phpseclib 3); ohne es meldet der
-  Upload „SFTP-Unterstützung nicht installiert“, die Artikeldatei wird weiter erzeugt.
+  Administrator je Konto den Serverschlüssel. phpseclib liegt in `vendor/` des
+  Installationspakets; ein Paket des Betriebssystems, Composer oder SSH-Zugang sind nicht
+  nötig. Das Paket vollständig hochladen, sonst meldet der Upload eine unvollständige
+  Installation (die Artikeldatei wird weiter erzeugt).
 
 ### Bekannte Einschränkungen
 
