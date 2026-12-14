@@ -34,7 +34,12 @@ changes no data. 006 adds `mailmessageuser.serverstate`, `serverrevision` and
 server, or refused by it) and `mailfolder.flagmodseq` and `flagsync` (the last comparison
 of the server's read flags). Existing read states get no pending change, so nothing stored
 before the update is written to a server; personal mailboxes adopt the server's read state
-at their first run. It changes no data. Fresh
+at their first run. It changes no data. 007 adds the folder structure columns to
+`mailfolder` (exact server name with its path separator, standard role, selectability,
+subscription, sync choice, per-folder schedule and removal mark) and `mailbox.foldersync`
+and `folderpending` (last complete folder list, messages of further folders still to be
+imported). Existing INBOX rows keep their progress and get the inbox role; messages, read
+states and pending read state changes are not altered. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).
