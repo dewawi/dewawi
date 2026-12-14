@@ -1,4 +1,4 @@
-# Inbound email (E1A, E1B, E1B.4, E1C.1) and stored SMTP passwords (E1B.2, E1B.3)
+# Inbound email (E1A, E1B, E1B.4, E1C.1, E1C.2) and stored SMTP passwords (E1B.2, E1B.3)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
@@ -9,10 +9,12 @@ stored SMTP passwords and checks every authenticated send (see
 only new server copies between complete comparisons (see [Worker](#worker) and
 [Architecture decisions](#architecture-decisions-e1b4)). E1C.1 keeps the read state of
 personal mailboxes in step with the mail server in both directions (see
-[Read state synchronization](#read-state-synchronization-e1c1)). Sending from the inbox,
-contact/process assignment, threads and AI features are separate later blocks.
-Messages, folders and all other flags on the existing IMAP servers stay unchanged;
-the only server change is the read flag of personal mailboxes.
+[Read state synchronization](#read-state-synchronization-e1c1)). E1C.2 takes over the
+folder structure of the account and retrieves further folders such as Sent and Archive
+(see [Folders](#folders-e1c2)). Sending from the inbox, contact/process assignment,
+threads and AI features are separate later blocks. Messages, folders and all other
+flags on the existing IMAP servers stay unchanged; the only server change is the read
+flag of personal mailboxes.
 
 ## Components
 
@@ -25,7 +27,8 @@ the only server change is the read flag of personal mailboxes.
 | `application/modules/mail/models/Inbox.php` | All reads; enforces tenant and mailbox membership. |
 | `application/modules/mail/controllers/IndexController.php` | `index` (list, search, filters), `message` (detail), `attachment` (download), POST `read`/`unread`/`readall`. |
 | `tools/mail-import.php` | Local operator CLI: `mailbox-add`, `grant`, `revoke`, `list`, `import`. |
-| `library/DEEC/Mail/Imap.php` | Minimal IMAP client (E1B, E1C.1): TLS/STARTTLS, `LOGIN`/`AUTHENTICATE PLAIN`, `EXAMINE` (`SELECT` only to write read flags), `UID SEARCH`, `UID FETCH … BODY.PEEK[]`, `UID STORE <uids> ±FLAGS.SILENT (\Seen)`; every command passes an allowlist. |
+| `library/DEEC/Mail/Imap.php` | Minimal IMAP client (E1B, E1C.1, E1C.2): TLS/STARTTLS, `LOGIN`/`AUTHENTICATE PLAIN`, `LIST`/`LSUB "" "*"`, `EXAMINE "<folder>"` (`SELECT` only to write read flags), `UID SEARCH`, `UID FETCH … BODY.PEEK[]`, `UID STORE <uids> ±FLAGS.SILENT (\Seen)`; every command passes an allowlist. |
+| `application/modules/mail/services/Folders.php` | Folder list parsing, standard folders, the default choice of retrieved folders, display names and the folder tree (E1C.2). |
 | `library/DEEC/Mail/NetworkPolicy.php` | Which servers may be contacted and which may receive a stored sending password (`configs/mail.ini`). |
 | `library/DEEC/Mail/Credentials.php` | Encrypts stored IMAP passwords (format v1) and other secrets such as SMTP passwords (format v2) with the installation key `configs/mail-credentials.key`. |
 | `library/DEEC/Mail/Smtp.php` | Stored SMTP passwords of users, tenants and shops: encryption bound to the sending endpoint, form state, sending settings. |
@@ -65,6 +68,9 @@ characters survive although the application connection uses `utf8`.
   same bytes returns the stored message;
 - IMAP (prepared for E1B): `sha256("imap\0" + folder + "\0" + UIDVALIDITY + "\0" + UID)`,
   with `folder`, `uidvalidity`, `uid` also stored and indexed.
+
+The content comparison of new IMAP copies (moves, earlier file imports) uses the index
+`mailbox_content` (`clientid`, `mailboxid`, `rawsha256`, migration `1.1.9-1.2.0/009`).
 
 `Message-ID` is stored and indexed for threading only; it is not unique (missing
 and duplicated IDs are normal). The same source in two mailboxes is two messages.
@@ -152,10 +158,11 @@ web upload. Use only synthetic or explicitly authorized messages.
   removed or paused mailbox) is accepted only if the connection test proves the
   same account: same UIDVALIDITY and, for up to five of the newest retrieved
   messages, identical size and SHA-256 at the same UID (fetched read-only with
-  `BODY.PEEK[]`). Otherwise the change is refused (`MAIL_SETUP_ACCOUNT_CHANGED`) and
+  `BODY.PEEK[]`) in the INBOX or, when it holds no retrieved message, in another
+  retrieved folder. Otherwise the change is refused (`MAIL_SETUP_ACCOUNT_CHANGED`) and
   messages, members and read states stay with the previous account. A mailbox
-  without retrieved IMAP messages (e.g. E1A imports only) may change freely; its
-  folder state and skip marks are reset. Account changes wait for the retrieval
+  without retrieved IMAP messages in any folder (e.g. E1A imports only) may change
+  freely; the state and skip marks of all its folders are reset. Account changes wait for the retrieval
   lock (`MAIL_SETUP_BUSY` after 5 s), so a running worker never mixes accounts.
 - `mailboxlog` records creation, changes, connection settings, authorizations,
   pause/resume, removal and membership changes with actor and UTC time; it never
@@ -498,7 +505,7 @@ search text of messages stored before E1B.
 
 ### Synchronization rules
 
-- Messages are only read: the mailbox is opened with `EXAMINE`, messages are
+- Messages are only read: each folder is opened with `EXAMINE`, messages are
   fetched with `BODY.PEEK[]`; no folder, message or other flag is ever changed on
   the server, so Thunderbird and other clients keep their state. The only write is
   the read flag (`\Seen`) of personal mailboxes (see
@@ -545,8 +552,8 @@ search text of messages stored before E1B.
 | DEWAWI → server | Explicit actions of the owner: opening an unread message (background read), „Als gelesen markieren“, „Als ungelesen markieren“, „Alle als gelesen markieren“ for the current list | Never; the server is opened read-only (`EXAMINE`) |
 | Server → DEWAWI | Read and unread made in Thunderbird, webmail or on the phone, also for older messages | Never; a member's read state changes only by that member |
 
-Only messages with a current server location (folder INBOX, UIDVALIDITY, UID, not
-removed on the server) of the owner's own IMAP mailbox take part. Local imports and
+Only messages with a current server location (folder, UIDVALIDITY, UID, not removed
+on the server) in a retrieved folder of the owner's own IMAP mailbox take part. Local imports and
 messages removed on the server keep their local read state. Retrieval itself,
 filters, counters or other users never change a read state on the server.
 
@@ -556,8 +563,9 @@ state and, in the same statement, a pending server change in the same row
 `serverrevision`, repeated actions on one message are one row). The list shows the
 new state at once. The next worker run of the mailbox (normally within a minute):
 
-1. Opens the INBOX with `SELECT` only if the owner has pending changes, otherwise
-   with `EXAMINE` as before; a server that answers `[READ-ONLY]` refuses them.
+1. Opens each folder (the INBOX first) with `SELECT` only if the owner has pending
+   changes in it, otherwise with `EXAMINE` as before; a server that answers
+   `[READ-ONLY]` refuses them.
 2. Writes them oldest first, at most 5,000 per run, in batches of 500:
    `UID STORE <uids> +FLAGS.SILENT (\Seen)` or `-FLAGS.SILENT (\Seen)`, exactly the
    listed UIDs and only `\Seen`; `\Answered`, `\Flagged`, `\Draft`, `\Deleted` and
@@ -570,7 +578,9 @@ new state at once. The next worker run of the mailbox (normally within a minute)
    refused change. No contents are downloaded. This also detects changes when no
    message arrived and UIDNEXT and the count are unchanged. With CONDSTORE an
    unchanged `HIGHESTMODSEQ` (`mailfolder.flagmodseq`) skips the comparison; at
-   least once per hour (`flagsync`) it runs anyway.
+   least once per hour (`flagsync`) it runs anyway. While a folder is still in its
+   initial import, the new copies bring the server's read state along and the
+   comparison of the stored ones waits until the folder is complete.
 
 **Failures.** Only a reported flag counts as written. A tagged `NO`/`BAD`, a lost
 connection before or after `UID STORE`, a missing or contradictory `FLAGS` answer
@@ -590,7 +600,7 @@ action in DEWAWI and its write (normally under a minute) is overwritten by it.
 **Identity.** A change is written only to the server location it was made for:
 same tenant (each run serves one tenant and mailbox), the owner as member, the
 mailbox account (credentials are bound to server and account; changing the account
-of a mailbox with retrieved messages is refused), INBOX, the same UIDVALIDITY and
+of a mailbox with retrieved messages is refused), the same folder, UIDVALIDITY and
 UID, still on the server. Otherwise it is cancelled and nothing is written: the
 message was removed or moved on the server, it was linked to a new location
 (UIDVALIDITY change, moved back), the owner is no longer a member, or the change
@@ -608,11 +618,131 @@ written, also when they happen before that first run. Shared mailboxes, local
 imports and messages removed on the server keep their read states. No mailbox has
 to be set up again.
 
-**Limits.** Only the INBOX and only `\Seen`. `SELECT` (only with own changes) may
+**Limits.** Only retrieved folders and only `\Seen`. `SELECT` (only with own changes) may
 clear the `\Recent` flag other clients see. Servers without CONDSTORE are compared
 at every run (one `UID SEARCH UNSEEN`). A change refused three times or by a
 read-only server is not retried until the owner marks the message again (for a
 read message: unread, then read).
+
+### Folders (E1C.2)
+
+**Folder list.** The worker reads the folder list of the account (`LIST "" "*"` and
+`LSUB "" "*"`, both read-only) at the first run, on „Jetzt abrufen“, after an account
+change, every 15 minutes (`FOLDER_LIST`) and after a folder could not be opened. Per
+folder `mailfolder` stores the exact server name (modified UTF-7 as listed, case kept;
+only `INBOX` is normalized), the hierarchy separator (`pathdelimiter`), the role, whether
+the server declared it (SPECIAL-USE), `\Noselect` (`selectable`) and the subscription.
+Names that cannot be stored or opened exactly (8-bit characters, control characters,
+more than 255 bytes) are left out, never shortened. At most 1,000 folders per mailbox
+are recorded (`MAX_FOLDERS`); a longer list counts as incomplete. Folder names are
+untrusted: they are only sent to the server as quoted strings from this list (never from
+a request), bound as SQL parameters and escaped in every view. Displayed is the decoded
+name of the last path segment, for the INBOX and folders the server declares as standard
+folders the translated name; the full server path is in the tooltip.
+
+**Standard folders.** Roles come from the SPECIAL-USE attributes (`\Sent`, `\Drafts`,
+`\Archive`, `\Trash`, `\Junk`, `\All`, `\Flagged`), so they do not depend on the language
+of the folder names. Without them a folder at the top level or directly below the INBOX
+gets a role by its exact name (common German and English names such as „Gesendet“,
+„Sent Items“, „Entwürfe“, „Papierkorb“, „Spam“), only if the server declares no folder
+with that role and exactly one folder matches; such folders keep the name the user gave
+them. In doubt a folder stays a regular folder with its real name. No folder is created
+on the server.
+
+**Retrieved folders.**
+
+| Folder | Personal mailbox | Shared mailbox |
+| --- | --- | --- |
+| INBOX | always | always |
+| Sent, Archive and other subscribed folders | automatically | after an administrator released it |
+| Drafts, Trash, Junk, All, Flagged, unsubscribed folders | on request | after an administrator released it |
+| Folders without messages of their own (`\Noselect`) | never | never |
+
+The owner of a personal mailbox requests a folder with „Ordner abrufen“ in the folder or
+switches folders on and off under *Ordner* in the mailbox details (`mailfolder.syncenabled`;
+empty means the automatic choice). Administrators of the tenant release folders of a shared
+mailbox for all its members in the mailbox details; releases and withdrawals are logged.
+Members see the INBOX and released folders only; a withdrawn folder disappears for them,
+its messages stay stored and reappear with their read states when it is released again.
+Drafts are only read, never edited. No configuration is needed for the usual case.
+
+**Scheduling.** Same worker, one connection per mailbox and run. Each run retrieves the
+INBOX first, as before, then further folders while time and the run's budget last
+(200 messages, 200 MiB, shared by all folders of the run): requested folders, folders with
+read state changes to write, then due folders (complete before importing ones, sent before
+archive and regular folders, longest waiting first). Complete folders are refreshed every
+5 minutes (sent) or 10 minutes (others; `SENT_INTERVAL`, `INTERVAL`); importing folders
+continue in the next run. A mailbox with such a backlog counts as importing in the worker
+order (after regular retrievals of other mailboxes, shorter slice), so a large archive never
+delays the INBOX of its own or of other mailboxes; a new INBOX message arrives with the next
+run. A folder the server refuses to open waits 5 minutes, doubled per failure up to 6 hours,
+and the folder list is read again; the other folders continue. Any other error ends the run
+as before. The INBOX state shown for the mailbox is unaffected by further folders.
+
+**Identity.** A message is identified by its location: folder, UIDVALIDITY and UID. The
+same UID in two folders is two messages; identical contents or the same Message-ID in two
+folders (a sent copy in the INBOX, a message filed twice) are two messages, never merged;
+the original file is stored once. UIDVALIDITY, `uidnext`, counts, pending and skipped copies,
+the last complete comparison and the read state comparison are kept per folder, so the
+incremental retrieval of E1B.4 works per folder and a new UIDVALIDITY of one folder affects
+only that folder.
+
+**Moved, renamed and removed.** A message moved by another client (it leaves one folder and
+appears in another) is linked to the existing message, with its read states, only when that
+is provable: the earlier location is marked removed, exactly one such candidate has the same
+SHA-256, size and arrival time, and no other copy in the target folder could be the same
+message. Otherwise both stay separate (the earlier one marked removed). The INBOX is compared
+first in every run, so moves out of the INBOX are usually linked in the same run. A folder
+missing from a complete list counts as removed only when the server also refuses to open it;
+its messages are then marked as no longer on the server. A renamed folder is a removed folder
+plus a new one whose messages are linked as moves. Nothing is ever deleted: removed folders
+with messages stay visible („nicht mehr auf dem Server“) and readable. A folder that appears
+again is compared completely. A refused, malformed, aborted, cut or INBOX-less folder list
+changes nothing; neither does a folder the server stops listing but still opens.
+
+**Read state.** The rules of [Read state synchronization](#read-state-synchronization-e1c1)
+apply per folder: a change is written only to the folder, UIDVALIDITY and UID it was made for,
+`SELECT` only for that folder and only with own changes. A change pending for an earlier
+location is cancelled when the message moved or the folder is no longer retrieved; the server
+state of the new location then applies. A folder in its initial import compares the read
+state of its stored messages once it is complete; until then new copies arrive with the server
+state. Shared mailboxes keep the individual read state per member and never change the server.
+
+**Account changes.** The proof of the [account](#setup-and-rights) uses the INBOX or, when it
+holds no retrieved message, another retrieved folder: an account whose INBOX is empty but
+whose Sent or Archive folder holds retrieved messages can only change its server name if the
+new server shows the same messages there. After a permitted change of an account without
+retrieved messages the progress of all folders is reset and the folder list is read again.
+
+**IMAP commands.** In addition to E1C.1 the allowlist permits only `LIST "" "*"`,
+`LSUB "" "*"` and `EXAMINE`/`SELECT` of one quoted folder name (printable ASCII, `"` and `\`
+escaped, at most 255 bytes). `CREATE`, `DELETE`, `RENAME`, `SUBSCRIBE`, `APPEND`, `COPY`,
+`MOVE`, `EXPUNGE`, `STATUS` and every other change stay refused.
+
+**Interface.** `/mail` still starts with the INBOX of all mailboxes. The folder panel lists per
+mailbox the INBOX, the standard folders, then the other folders alphabetically with collapsible
+subfolders, an unread counter per retrieved folder and marks for folders not retrieved, failing
+or removed; on phones it is a collapsed panel above the list. Sent and draft folders list the
+recipients. Search, filters, paging and „Alle als gelesen markieren“ apply to the open folder.
+The message shows its mailbox and folder; „Zurück zur Liste“ returns to the same folder, search,
+filters and page. A folder shows its state when it is not current: initial retrieval with
+progress, requested, waiting for its first retrieval, temporarily failing (retried
+automatically), not retrieved (personal: „Ordner abrufen“), not released (shared) or no longer
+on the server.
+
+**Upgrade.** Migration `1.1.9-1.2.0/007-mail-folders.sql` adds the folder columns and marks
+existing INBOX rows; `009-mail-content-index.sql` adds the index `mailbox_content` (tenant,
+mailbox, `rawsha256`), with which each new server copy is compared with the stored messages of
+its mailbox by content (moves, earlier imports) instead of reading the whole `mailmessage` table
+of all tenants. Existing mailboxes keep running without new setup: the next run reads the
+folder list and starts retrieving the automatic folders over several runs, while the INBOX stays
+current.
+
+**Limits.** No folder management, no moving or deleting on the server, no NOTIFY/IDLE. New,
+renamed or (un)subscribed folders appear within 15 minutes or on „Jetzt abrufen“. Folder names
+with 8-bit characters (not allowed by IMAP4rev1) or longer than 255 bytes and folders beyond the
+first 1,000 are not shown. Drafts are read-only. A moved message is linked only when provable;
+otherwise it appears again as a new message in its new folder.
 
 ### Read state, search and filters
 
@@ -630,8 +760,9 @@ read message: unread, then read).
   interpreted; InnoDB stopwords are ignored. Queries with only shorter words use
   an escaped substring match on subject and sender. Tenant and membership
   conditions always apply first; the query is limited to 200 characters.
-- Filters: mailbox, unread only, with attachments, received date range (days in
-  the tenant time zone), server-removed messages. All list state is in the URL.
+- Filters: mailbox or folder, unread only, with attachments, received date range
+  (days in the tenant time zone), server-removed messages. All list state is in the
+  URL and carried into the message and back.
 - Measured with 20,000 synthetic messages (isolated MariaDB 10.11, 32 MB buffer
   pool): list pages 20–50 ms, full-text searches 9–21 ms, short-word search 57 ms,
   unread counters 21 ms, marking ~4,000 search results read 171 ms.
@@ -687,7 +818,7 @@ with old passwords stops and new SMTP passwords cannot be saved: carry out steps
    sessions may still hold SMTP passwords until step 6); verify that the backup can
    be restored.
 3. **Update the code** (all files of the release).
-4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`006` on the update
+4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`009` on the update
    page (*Updates vorbereiten*, then the approval in the browser); neither step
    pauses the installation.
 5. **Run the migrations** with the shown terminal command (003 and 004 need the
@@ -716,7 +847,7 @@ plaintext must be converted again during the next upgrade.
 
 ### Limits
 
-Only the INBOX; no OAuth2, POP3, IDLE, sending, server changes, contact
+Only folders of the account (see [Folders](#folders-e1c2)); no OAuth2, POP3, IDLE, sending, server changes, contact
 assignment, threads or inline `cid:` images; attachments that cannot be extracted
 byte-exactly stay unavailable for download (E1A); messages are never physically
 deleted. SMTP sign-in only with a password (no OAuth2); the unused `portal.smtppass`
@@ -754,6 +885,21 @@ tenant); the old messages stay in the existing mailbox.
   messages in bounded batches, other flags unchanged and the command allowlist;
   `tests/mail/inbox_flow.py` adds the HTTP, IDOR, CSRF and browser checks of the
   pending and refused notes (DE/EN, 1280/390 px).
+  `tests/mail/folders.php` covers folders: list parsing (roles by SPECIAL-USE and by
+  German/English names, ambiguity, modified UTF-7, quotes, backslashes, literals,
+  8-bit and overlong names, `\Noselect`, subscriptions, 1,000-folder cut, tree order),
+  the default choice, the same UID and identical messages in several folders, moves with
+  and without proof, a pending change at the earlier location, renamed and removed
+  folders, refused, malformed, aborted, INBOX-less and incomplete lists, a folder missing
+  from the list but still on the server, a UIDVALIDITY change of one folder, a refused
+  folder with backoff, read states written to the sent folder and adopted from the
+  archive, retrieval on request, shared releases with two members, foreign users and
+  tenants, account changes proven by the sent folder with an empty INBOX, priorities
+  during a large import, the read state comparison of an importing folder only once it is
+  complete and 1,204 listed folders; `tests/mail/folder_flow.py` adds the
+  HTTP, CSRF and IDOR checks and Chromium checks of the folder panel, sent folder,
+  search, return to the list and saving the mailbox settings without a leave warning
+  (DE/EN, 1280/390 px).
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),
@@ -766,8 +912,9 @@ tenant); the old messages stay in the existing mailbox.
   through loopback SMTP servers (TLS, wrong-name/expired certificates, STARTTLS
   refusal, policy).
 - `python3 tests/mail/run.py --performance` – synthetic worker measurement on the
-  same disposable fixture (see [measurements](#retrieval-measurements-e1b4)); takes
-  several minutes and is not part of the regular run.
+  same disposable fixture (see [measurements](#retrieval-measurements-e1b4) and
+  [folder measurements](#folder-measurements-e1c2)); takes about 40 minutes and is not
+  part of the regular run.
 - `python3 tests/install/migrations.py` – real catalog upgrade equals the fresh
   schema; preexisting unrecorded objects block before DDL.
 
@@ -839,6 +986,50 @@ CONDSTORE reports no change. „Alle als gelesen markieren“ for 19,733 message
 most 5,000 changes (40 `UID STORE` commands of 500 UIDs, 9 s of work in total,
 at most 41 MB), so the changes reach the server within about four minutes while
 other mailboxes keep their turn.
+
+### Folder measurements (E1C.2)
+
+`tests/mail/run.py --performance` before (HEAD `84725ac0`, INBOX only) and after E1C.2
+(with migration `009`), same fixture and conditions as above, median of three real worker
+starts. The machine ran an unrelated process with about three busy CPUs during both
+measurements, so times vary more than the counted values.
+
+Regular starts of all scenarios above: IMAP commands and bytes are identical (for example 6
+commands and 477 bytes for a mailbox without new messages); each mailbox run needs 3 more
+database statements (its folder rows at the start and end of the run, the INBOX folder
+state), for example 17 → 20 for one mailbox and 458 → 608 for 50 mailboxes. Times stay within
+the variation (one mailbox 0.04 s, 50 mailboxes 0.32 → 0.42 s), peak memory at about 35 MB.
+„Alle als gelesen markieren“ is unchanged (3 statements in the request, 4 worker starts).
+
+Initial imports became faster through the index `mailbox_content` (migration 009): before,
+each new copy was compared with the whole `mailmessage` table of all tenants, so every
+import slowed down with the stored messages of other mailboxes. 50 mailboxes with 100
+messages each: 1 start, 45 s before and after. 20,000 messages in one INBOX: 2 starts and
+260 s before, 1 start and 188 s after. Fairness: the regular mailboxes still run first and
+every minute between import slices (40 runs, the second wave in the same start), while the
+import progressed by 20,000 instead of 12,400 messages within that start.
+
+One personal mailbox with 20,000 messages in five folders (INBOX 2,000, Sent 3,000, Archive
+12,000, two project folders with 1,500 each, below a `\Noselect` parent) and 200 unsubscribed
+folders that are not retrieved:
+
+| Start | DB statements | IMAP commands | IMAP bytes from server | Peak memory | Time |
+| --- | --- | --- | --- | --- | --- |
+| Initial import of all five folders | 142,722 | 21,094 | – | 44 MB | 1 start, 174 s |
+| Nothing new | 25 | 7 | 9,415 | 35 MB | 0.11 s |
+| One new INBOX message | 34 | 9 | 9,783 | 36 MB | 0.11 s |
+| All five folders due, one new message each | 94 | 29 | 99,946 | 37 MB | 0.28 s |
+| Folder list read again (206 folders) | 29 | 9 | 15,443 | 36 MB | 0.11 s |
+
+The INBOX was complete 16 s after the start, before the other folders; a message delivered
+to the INBOX while the archive was still importing was stored 1.7 s later in the same start.
+Without migration 009 and with the read state comparison in every import slice (an earlier
+state of this block) the same import took 4 starts and 796 s while the table held the
+messages of the other scenarios; the comparison now waits until a folder is complete. „Nothing
+new“ reads one folder (the INBOX; the others are due every 5 or 10 minutes), its bytes are the
+`UID SEARCH UNSEEN` answer of a mostly unread personal INBOX. The 206 folders of the list
+cost 4 statements and 2 commands (`LIST`, `LSUB`) every 15 minutes. As above, these numbers
+describe the synthetic fixture, not the capacity of a production server.
 
 ## Architecture decisions (E1B.4)
 

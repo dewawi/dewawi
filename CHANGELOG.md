@@ -29,6 +29,21 @@ Entwicklungsstand.
   den Server nie. Lehnt ein Server die Änderung ab, gilt sie nur in DEWAWI; Posteingang,
   Nachricht und Postfachdetails zeigen das. Regeln und Grenzen:
   [Lesestatus-Abgleich](docs/mail-inbox.md#read-state-synchronization-e1c1).
+- IMAP-Ordner (E1C.2): Die Ordnerstruktur des Kontos wird automatisch übernommen – mit
+  Unterordnern, Sonderzeichen und internationalen Namen, ohne Ordner neu anzulegen. Gesendet,
+  Archiv und eigene (abonnierte) Ordner persönlicher Postfächer werden automatisch abgerufen,
+  Entwürfe, Papierkorb und Spam auf Wunsch mit „Ordner abrufen“. Standardordner werden an den
+  Kennzeichnungen des Servers erkannt, unabhängig von der Sprache der Ordnernamen. In
+  gemeinsamen Postfächern sehen Mitglieder den Posteingang und die Ordner, die ein
+  Administrator in den Postfachdetails freigibt. Der Posteingang zeigt links die Ordner je
+  Postfach mit Ungelesen-Zählern (auf dem Telefon einklappbar), Gesendet listet die
+  Empfänger, Suche, Filter und „Alle als gelesen markieren“ wirken im geöffneten Ordner, und
+  „Zurück zur Liste“ führt in denselben Ordner mit derselben Suche zurück. Der Lesestatus
+  persönlicher Postfächer wird auch in diesen Ordnern mit dem Server abgeglichen. Auf dem
+  Server verschobene Nachrichten werden nur bei eindeutigem Nachweis zugeordnet, umbenannte
+  oder gelöschte Ordner löschen nie Nachrichten in DEWAWI. Der Posteingang wird in jedem
+  Abruf zuerst abgerufen und bleibt auch während des Erstabrufs großer Archive aktuell.
+  Siehe [Ordner](docs/mail-inbox.md#folders-e1c2).
 - Rechte und Protokoll: neue Berechtigung *E-Mail → Postfächer* (standardmäßig nicht
   vergeben) für persönliche Postfächer; gemeinsame Postfächer verwalten Administratoren
   im eigenen Mandanten. Administratorrechte allein erlauben weiterhin kein Lesen.
@@ -301,6 +316,10 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Posteingang: Nach „Speichern und verbinden“ in der Postfacheinrichtung warnte der Browser
+  unnötig vor dem Verlassen der Seite; zudem wurde jedes geänderte Feld einzeln im
+  Hintergrund an eine nicht vorgesehene Adresse gesendet. Das Formular wird jetzt nur über
+  die Schaltfläche gespeichert; ungespeicherte Eingaben bleiben beim Verlassen geschützt.
 - Kampagnenversand über das SMTP-Konto des Mandanten brach mit neuem Code auf dem Schema
   vor Migration 004 mit einem SQL-Fehler ab; das Konto gilt dort jetzt als „nicht
   verfügbar“, ohne das Klartext-Passwort zu verwenden.
@@ -353,10 +372,19 @@ Entwicklungsstand.
   Lesestatusänderungen persönlicher Postfächer) und `mailfolder.flagmodseq`, `flagsync`
   (letzter Abgleich der Gelesen-Kennzeichen). Keine Datenänderung; vorhandene Lesestatus
   erhalten keine ausstehende Änderung.
+- Migration `1.1.9-1.2.0/007-mail-folders.sql`: Spalten in `mailfolder` für Ordnerliste und
+  Abruf je Ordner (`pathdelimiter`, `role`, `specialuse`, `selectable`, `subscribed`,
+  `syncenabled`, `syncrequested`, `syncstatus`, `nextattempt`, `failures`, `serverremoved`)
+  und in `mailbox` (`foldersync`, `folderpending`). Datenänderung: vorhandene INBOX-Zeilen
+  erhalten die Rolle `inbox`.
 - Migration `1.1.9-1.2.0/008-ebay-credentials.sql`: Spalten `ebayaccount.ftpcredential`,
   `tokencredential`, `certcredential` (verschlüsselte eBay-Zugangsdaten) und `ftphostkey`
   (bestätigter Serverschlüssel). Keine Datenänderung; vorhandene Klartextwerte stellt die
   Updatewartung oder der Betreiber um (`application/cli/ebay-credentials.php`).
+- Migration `1.1.9-1.2.0/009-mail-content-index.sql`: Index `mailmessage.mailbox_content`
+  (Mandant, Postfach, SHA-256 des Originals). Der Abruf vergleicht jede neue Serverkopie damit
+  nur mit den Nachrichten ihres Postfachs statt die ganze Tabelle aller Mandanten zu lesen.
+  Keine Datenänderung.
 
 ### Upgrade-Hinweise
 
@@ -379,6 +407,11 @@ Entwicklungsstand.
   Neueinrichtung nötig. Nach dem Zurückspielen einer älteren Sicherung schreibt der Abruf
   darin noch ausstehende Änderungen; siehe
   [Sicherung](docs/mail-inbox.md#backup-restore-and-upgrade).
+- Ordner (Migrationen 007 und 009): Bestehende Postfächer laufen ohne Neueinrichtung weiter. Der
+  nächste Abruf liest die Ordnerliste und ruft Gesendet, Archiv und eigene Ordner
+  persönlicher Postfächer nach und nach ab; große Postfächer brauchen dafür mehrere Abrufe,
+  der Posteingang bleibt dabei aktuell. Ordner gemeinsamer Postfächer erscheinen erst nach
+  Freigabe durch einen Administrator.
 - Gespeicherte SMTP-Passwörter werden vom neuen Code nicht mehr im Klartext verwendet,
   auch nicht vor Migration 004: Zwischen Code-Update und Migrationen senden betroffene
   Konten nicht mit Anmeldung, neue SMTP-Passwörter lassen sich erst danach speichern.
@@ -438,18 +471,23 @@ Entwicklungsstand.
 
 ### Bekannte Einschränkungen
 
-- Keine Anmeldung per OAuth2 (z. B. Microsoft Exchange Online), kein POP3/IDLE, nur INBOX,
-  kein Senden aus dem Posteingang. SMTP-Anmeldung nur mit Passwort (kein OAuth2). IMAP IDLE
+- Keine Anmeldung per OAuth2 (z. B. Microsoft Exchange Online), kein POP3/IDLE, kein Senden
+  aus dem Posteingang. SMTP-Anmeldung nur mit Passwort (kein OAuth2). IMAP IDLE
   ist als spätere Optimierung dokumentiert, aber nicht umgesetzt.
 - Treffen in einer Minute mehr als 200 Nachrichten in einem Postfach ein, zeigt es bis
   zum Abschluss „Erstabruf läuft“ und gleicht danach vollständig ab.
-- Lesestatus-Abgleich nur für persönliche Postfächer, nur im Posteingang und nur für
+- Lesestatus-Abgleich nur für persönliche Postfächer, nur in abgerufenen Ordnern und nur für
   „gelesen“; andere Kennzeichen (beantwortet, markiert) werden nicht abgeglichen. Eine
   Änderung, die in einem anderen Programm kurz vor der Übertragung einer DEWAWI-Aktion
   erfolgt, wird von dieser überschrieben. Server ohne CONDSTORE werden bei jedem Abruf
   verglichen. Das Öffnen zum Schreiben kann bei anderen Programmen die Kennzeichnung
   „neu“ (`\Recent`) entfernen. Abgelehnte Änderungen werden erst nach erneutem Markieren
   wieder versucht; bei geänderter UIDVALIDITY verfällt eine noch ausstehende Änderung.
+- Ordner: keine Ordnerverwaltung, kein Verschieben oder Löschen auf dem Server, Entwürfe nur
+  lesend. Neue, umbenannte oder (de)abonnierte Ordner erscheinen innerhalb von 15 Minuten
+  oder mit „Jetzt abrufen“. Höchstens 1.000 Ordner je Postfach; Ordnernamen mit 8-Bit-Zeichen
+  oder über 255 Byte werden nicht angezeigt. Eine auf dem Server verschobene Nachricht ohne
+  eindeutigen Nachweis erscheint im neuen Ordner als neue Nachricht.
 - Die ungenutzte Spalte `portal.smtppass` wird von der Umstellung nur gemeldet, nicht
   verändert; die Freigabe verlangt dafür eine Bestätigung. Leeren nur als gesonderter,
   ausdrücklich freigegebener Schritt nach einer Sicherung mit
