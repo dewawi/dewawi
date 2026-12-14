@@ -447,7 +447,8 @@ $databaseStep = static function (array $post) use ($work): array {
 };
 $connection = ['nextStep' => 'database', 'database' => 'install_flow', 'username' => 'installer', 'password' => 'isolated-installer-db', 'host' => 'localhost'];
 foreach ([[[], 'Please choose an administrator password.'], [['admin_password' => 'Ein sicheres Passwort 1', 'admin_password_confirm' => 'Ein anderes Passwort 1'], 'do not match'],
-          [['admin_password' => 'admin', 'admin_password_confirm' => 'admin'], 'at least 8 characters'], [['admin_password' => 'administrator', 'admin_password_confirm' => 'administrator'], 'too common'],
+          [['admin_password' => 'admin', 'admin_password_confirm' => 'admin'], 'at least 15 characters'], [['admin_password' => 'Vierzehn Zeich', 'admin_password_confirm' => 'Vierzehn Zeich'], 'at least 15 characters'],
+          [['admin_password' => 'administrator123', 'admin_password_confirm' => 'administrator123'], 'too common'],
           [['admin_password' => str_repeat('ü', 513), 'admin_password_confirm' => str_repeat('ü', 513)], 'too long'], [['admin_password' => ['x'], 'admin_password_confirm' => ['x']], 'Please choose']] as [$admin, $message]) {
     $_SESSION = ['installer_csrf' => str_repeat('a', 64)];
     [$error, $adminError, $next, $html] = $databaseStep($connection + $admin);

@@ -210,13 +210,13 @@ foreach ([true, false] as $ajax) {
 
 // Password changes must continue to use the existing current-password check and hashing.
 $passwordPost = [
-    'passwordactual' => 'Current-password-1', 'passwordnew' => 'New-password-2',
-    'passwordconfirm' => 'New-password-2', 'admin' => 1, 'clientid' => 99, 'id' => 99,
+    'passwordactual' => 'Current-password-1', 'passwordnew' => 'New password for profile 2',
+    'passwordconfirm' => 'New password for profile 2', 'admin' => 1, 'clientid' => 99, 'id' => 99,
 ];
 [$result, $updates] = profileRequest($passwordPost, $user, 'password');
 check(($result['saved'] ?? false) && count($updates) === 1, 'Password change failed');
 check(array_keys($updates[0]) === ['password'], 'Password change wrote other fields');
-check(password_verify('New-password-2', $updates[0]['password']), 'New password was not hashed');
+check(password_verify('New password for profile 2', $updates[0]['password']), 'New password was not hashed');
 $checks++;
 foreach (['passwordactual' => 'Wrong password', 'passwordconfirm' => 'Different password'] as $field => $value) {
     [$result, $updates] = profileRequest(array_replace($passwordPost, [$field => $value]), $user, 'password');
@@ -227,7 +227,7 @@ foreach (['passwordactual' => 'Wrong password', 'passwordconfirm' => 'Different 
 check($result === ['saved' => false, 'message' => 'MESSAGES_PASSWORD_ACTUAL_INVALID'], 'Wrong current password not reported');
 $checks++;
 // New passwords need a minimum length and are neither common nor the account's own name or address.
-foreach (['short1' => 'MESSAGES_PASSWORD_TOO_SHORT', 'Passwort' => 'MESSAGES_PASSWORD_COMMON', 'PROFILE-TEST' => 'MESSAGES_PASSWORD_PERSONAL', 'original@example.test' => 'MESSAGES_PASSWORD_PERSONAL'] as $new => $message) {
+foreach (['short1' => 'MESSAGES_PASSWORD_TOO_SHORT', 'New-password-2' => 'MESSAGES_PASSWORD_TOO_SHORT', 'passwortpasswort' => 'MESSAGES_PASSWORD_COMMON', 'ORIGINAL@EXAMPLE.TEST' => 'MESSAGES_PASSWORD_PERSONAL', 'original@example.test' => 'MESSAGES_PASSWORD_PERSONAL'] as $new => $message) {
     [$result, $updates] = profileRequest(array_replace($passwordPost, ['passwordnew' => $new, 'passwordconfirm' => $new]), $user, 'password');
     check($result === ['saved' => false, 'message' => $message] && !$updates, 'Weak new password accepted: ' . $new);
     $checks++;
@@ -251,7 +251,7 @@ foreach ([true, false] as $ajax) {
         $unlockedUser = array_replace($user, ['locked' => $owner, 'lockedtime' => $time]);
         [$result, $updates] = profileRequest($passwordPost, $unlockedUser, 'password', $ajax);
         check($result['saved'] === true && count($updates) === 1, 'Own or expired lock blocked password change');
-        check(array_keys($updates[0]) === ['password'] && password_verify('New-password-2', $updates[0]['password']), 'Password lock handling changed stored fields');
+        check(array_keys($updates[0]) === ['password'] && password_verify('New password for profile 2', $updates[0]['password']), 'Password lock handling changed stored fields');
         $checks++;
     }
 }

@@ -2,18 +2,27 @@
 
 class DEEC_Password
 {
-	public const MIN_LENGTH = 8;
-	// Passphrases from password managers fit; bcrypt itself evaluates the first 72 bytes.
+	// Single-factor login: NIST SP 800-63B-4 asks for at least 15 characters.
+	public const MIN_LENGTH = 15;
+	// Passphrases from password managers fit; longer input is refused before any hashing.
 	public const MAX_BYTES = 1024;
 	// The administrator password that installations shipped with before the installer asked for one.
 	public const DEFAULTS = ['admin'];
+	// bcrypt evaluates only the first 72 bytes of its input.
+	private const BCRYPT_BYTES = 72;
 	private const COMMON = ['password', 'passwort', 'kennwort', '12345678', '123456789', '1234567890', '87654321', '11111111',
-		'qwertz12', 'qwertz123', 'qwerty12', 'qwerty123', 'abcd1234', 'admin123', 'admin1234', 'administrator', 'dewawi', 'dewawi123', 'letmein1'];
+		'qwertz12', 'qwertz123', 'qwerty12', 'qwerty123', 'abcd1234', 'admin123', 'admin1234', 'administrator', 'dewawi', 'dewawi123', 'letmein1',
+		'administrator1', 'administrator12', 'administrator123', 'passwort1234567', 'password1234567', 'iloveyouiloveyou', 'dewawi123456789'];
+	// Sequences whose parts are typical expected passwords, also read backwards.
+	private const SEQUENCES = ['abcdefghijklmnopqrstuvwxyz', '012345678901234567890123456789', 'qwertzuiopüasdfghjklöäyxcvbnm', 'qwertzuiopasdfghjklyxcvbnm', 'qwertyuiopasdfghjklzxcvbnm',
+		'1qay2wsx3edc4rfv5tgb6zhn7ujm8ik9ol0p', '1qaz2wsx3edc4rfv5tgb6yhn7ujm8ik9ol0p'];
 
 	/**
-	 * Checks a login password against a stored hash with one bcrypt-cost operation in every case, so that
-	 * unknown accounts, legacy hashes and wrong passwords take the same time. Legacy hashes are unsalted MD5
-	 * from early releases; they only count as such in their exact format and are compared in constant time.
+	 * Checks a login password against a stored hash with the same hashing work in every case, so that unknown
+	 * accounts, legacy hashes and wrong passwords take the same time. Legacy hashes are unsalted MD5 from early
+	 * releases; they only count as such in their exact format and are compared in constant time. bcrypt hashes of
+	 * passwords longer than 72 bytes stored before hash() reduced them only know the first 72 bytes: such a password
+	 * stays valid but is never rehashed automatically, as that would bind the account to the variant just entered.
 	 */
 	public static function verify(string $password, ?string $hash): array
 	{
@@ -27,18 +36,36 @@ class DEEC_Password
 			self::dummy($password);
 			return ['valid' => false, 'rehash' => false];
 		}
+		if (self::reduced($password, password_get_info($hash)['algo'])) {
+			if (password_verify(self::digest($password), $hash)) return ['valid' => true, 'rehash' => password_needs_rehash($hash, PASSWORD_DEFAULT)];
+			return ['valid' => password_verify($password, $hash), 'rehash' => false];
+		}
 		$valid = password_verify($password, $hash);
 		return ['valid' => $valid, 'rehash' => $valid && password_needs_rehash($hash, PASSWORD_DEFAULT)];
 	}
 
 	private static function dummy(string $password): void
 	{
-		password_hash(str_replace("\0", '', $password), PASSWORD_DEFAULT);
+		$hash = self::hash(str_replace("\0", '', $password));
+		// A long password costs two checks against a bcrypt hash (see verify()).
+		if (self::reduced($password, password_get_info($hash)['algo'])) password_verify($password, $hash);
 	}
 
+	/** Hashes a new password completely: bcrypt input longer than 72 bytes is first reduced to a keyed digest. */
 	public static function hash(string $password): string
 	{
-		return password_hash($password, PASSWORD_DEFAULT);
+		return password_hash(self::reduced($password, PASSWORD_DEFAULT) ? self::digest($password) : $password, PASSWORD_DEFAULT);
+	}
+
+	private static function reduced(string $password, ?string $algorithm): bool
+	{
+		return $algorithm === PASSWORD_BCRYPT && strlen($password) > self::BCRYPT_BYTES;
+	}
+
+	// 64 characters, which bcrypt evaluates completely.
+	private static function digest(string $password): string
+	{
+		return base64_encode(hash_hmac('sha384', $password, 'dewawi-password-bcrypt', true));
 	}
 
 	public static function isDefault(string $password): bool
@@ -48,7 +75,7 @@ class DEEC_Password
 
 	/**
 	 * Returns the message key why a new password cannot be used, or null. Passwords are taken exactly as
-	 * entered: no trimming and no composition rules, only a minimum length and no known or personal values.
+	 * entered: no trimming and no composition rules, only a minimum length and no known, expected or personal values.
 	 */
 	public static function policyError(string $password, array $personal = []): ?string
 	{
@@ -56,10 +83,26 @@ class DEEC_Password
 		if (!preg_match('//u', $password) || str_contains($password, "\0")) return 'MESSAGES_PASSWORD_INVALID';
 		if (mb_strlen($password, 'UTF-8') < self::MIN_LENGTH) return 'MESSAGES_PASSWORD_TOO_SHORT';
 		$lower = mb_strtolower($password, 'UTF-8');
-		if (self::isDefault($password) || in_array($lower, self::COMMON, true)) return 'MESSAGES_PASSWORD_COMMON';
-		foreach ($personal as $value) {
-			if (is_string($value) && trim($value) !== '' && $lower === mb_strtolower(trim($value), 'UTF-8')) return 'MESSAGES_PASSWORD_PERSONAL';
-		}
+		$personal = array_filter(array_map(static fn($value) => is_string($value) ? mb_strtolower(trim($value), 'UTF-8') : '', $personal), 'strlen');
+		if (in_array($lower, $personal, true)) return 'MESSAGES_PASSWORD_PERSONAL';
+		if (self::isDefault($password) || in_array($lower, self::COMMON, true) || self::expected($lower, $personal)) return 'MESSAGES_PASSWORD_COMMON';
 		return null;
+	}
+
+	// Repetitions of a short or known part ("aaaa…", "adminadmin…") and parts of keyboard, letter and digit sequences.
+	private static function expected(string $lower, array $personal): bool
+	{
+		$compact = str_replace(' ', '', $lower);
+		foreach (self::SEQUENCES as $sequence) {
+			if (str_contains($sequence, $compact) || str_contains(implode('', array_reverse(mb_str_split($sequence, 1, 'UTF-8'))), $compact)) return true;
+		}
+		$length = mb_strlen($compact, 'UTF-8');
+		for ($size = 1; $size <= intdiv($length, 2); $size++) {
+			if ($length % $size !== 0) continue;
+			$unit = mb_substr($compact, 0, $size, 'UTF-8');
+			if (str_repeat($unit, intdiv($length, $size)) === $compact
+				&& ($size < 8 || in_array($unit, self::COMMON, true) || in_array($unit, $personal, true) || in_array($unit, self::DEFAULTS, true))) return true;
+		}
+		return false;
 	}
 }

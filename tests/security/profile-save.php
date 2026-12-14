@@ -196,7 +196,7 @@ $checks++;
 ], 'password');
 check($body === ['saved'=>false, 'message'=>'MESSAGES_PASSWORD_ACTUAL_INVALID'] && Users_Model_DbTable_User::$writes === [], 'Wrong current password allowed an update');
 $checks++;
-foreach (['kurz'=>'MESSAGES_PASSWORD_TOO_SHORT', 'passwort'=>'MESSAGES_PASSWORD_COMMON', 'Profile-User'=>'MESSAGES_PASSWORD_PERSONAL'] as $new => $message) {
+foreach (['kurz'=>'MESSAGES_PASSWORD_TOO_SHORT', 'Profile-User'=>'MESSAGES_PASSWORD_TOO_SHORT', 'passwortpasswort'=>'MESSAGES_PASSWORD_COMMON', 'PROFILE@EXAMPLE.INVALID'=>'MESSAGES_PASSWORD_PERSONAL'] as $new => $message) {
     [$status, $body] = saveProfile(['passwordactual'=>'current-test-password', 'passwordnew'=>$new, 'passwordconfirm'=>$new], 'password');
     check($body === ['saved'=>false, 'message'=>$message] && Users_Model_DbTable_User::$writes === [], 'Weak new password accepted: ' . $message);
     $checks++;

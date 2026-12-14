@@ -49,18 +49,57 @@ $unknown = median(fn() => DEEC_Password::verify('wrong password', null));
 $legacy = median(fn() => DEEC_Password::verify('wrong password', md5('legacy-pass')));
 check($unknown > $modern * 0.5 && $legacy > $modern * 0.5, sprintf('Timing differs: modern %.1f ms, unknown %.1f ms, legacy %.1f ms', $modern / 1e6, $unknown / 1e6, $legacy / 1e6));
 
-// New passwords: length, known and personal values; no trimming, no composition rules.
+// New passwords: at least 15 characters; known, expected and personal values; no trimming, no composition rules.
 $policy = [
-    ['abc1234', 'MESSAGES_PASSWORD_TOO_SHORT'], ['admin', 'MESSAGES_PASSWORD_TOO_SHORT'], ['äöüßäöü', 'MESSAGES_PASSWORD_TOO_SHORT'],
-    ['äöüßäöüx', null], ['abcdefgh', null], ['  leerzeichen  ', null], ['Passwort', 'MESSAGES_PASSWORD_COMMON'], ['12345678', 'MESSAGES_PASSWORD_COMMON'],
-    ['administrator', 'MESSAGES_PASSWORD_COMMON'], ['max.mustermann', 'MESSAGES_PASSWORD_PERSONAL'], ['Max@Example.invalid', 'MESSAGES_PASSWORD_PERSONAL'],
-    [str_repeat('Lange Passphrase ', 60), null], [str_repeat('x', 1025), 'MESSAGES_PASSWORD_TOO_LONG'], ["abcdefgh\0", 'MESSAGES_PASSWORD_INVALID'], ["abcdefgh\xff", 'MESSAGES_PASSWORD_INVALID'],
+    ['abc1234', 'MESSAGES_PASSWORD_TOO_SHORT'], ['admin', 'MESSAGES_PASSWORD_TOO_SHORT'], ['abcdefghxyz1234', null], ['Sommer Regen 26', null],
+    ['äöüßäöüßäöüßäö', 'MESSAGES_PASSWORD_TOO_SHORT'], ['äöüß Grüße Tür x', null], ['😀😀😀 Emoji Satz 🌧', null], ['  leerzeichen  !', null],
+    ['Sommer Regen 2026', null], ['max.mustermann', 'MESSAGES_PASSWORD_TOO_SHORT'], ['max.mustermann.x', null],
+    ['Max@Example.invalid', 'MESSAGES_PASSWORD_PERSONAL'], ['Maximilian Mustermann', 'MESSAGES_PASSWORD_PERSONAL'],
+    ['administrator123', 'MESSAGES_PASSWORD_COMMON'], ['Passwort1234567', 'MESSAGES_PASSWORD_COMMON'], ['aaaaaaaaaaaaaaa', 'MESSAGES_PASSWORD_COMMON'],
+    ['abcabcabcabcabc', 'MESSAGES_PASSWORD_COMMON'], ['adminadminadmin', 'MESSAGES_PASSWORD_COMMON'], ['PasswortPasswort', 'MESSAGES_PASSWORD_COMMON'],
+    ['dewawi dewawi dewawi', 'MESSAGES_PASSWORD_COMMON'], ['123456789012345', 'MESSAGES_PASSWORD_COMMON'], ['abcdefghijklmnop', 'MESSAGES_PASSWORD_COMMON'],
+    ['ponmlkjihgfedcba', 'MESSAGES_PASSWORD_COMMON'], ['qwertzuiopasdfgh', 'MESSAGES_PASSWORD_COMMON'], ['QWERTYUIOPASDFGH', 'MESSAGES_PASSWORD_COMMON'],
+    ['1qay2wsx3edc4rfv', 'MESSAGES_PASSWORD_COMMON'], ['               ', 'MESSAGES_PASSWORD_COMMON'], ['mustermannmustermann', 'MESSAGES_PASSWORD_COMMON'],
+    ['Kaffeetasse Kaffeetasse', null], ['Regenschirm123456', null],
+    [str_repeat('Lange Passphrase ', 60), null], [str_repeat('x', 1025), 'MESSAGES_PASSWORD_TOO_LONG'], ["abcdefghijklmno\0", 'MESSAGES_PASSWORD_INVALID'], ["abcdefghijklmno\xff", 'MESSAGES_PASSWORD_INVALID'],
 ];
 foreach ($policy as [$password, $expected]) {
-    check(DEEC_Password::policyError($password, ['max.mustermann', 'max@example.invalid', '']) === $expected, 'Policy result for ' . json_encode(mb_substr($password, 0, 20)));
+    $result = DEEC_Password::policyError($password, ['max.mustermann', 'max@example.invalid', 'Maximilian Mustermann', 'mustermann', '']);
+    check($result === $expected, 'Policy result for ' . json_encode(mb_substr($password, 0, 20)) . ': ' . var_export($result, true));
 }
-check(DEEC_Password::verify('  leerzeichen  ', DEEC_Password::hash('  leerzeichen  '))['valid'] && !DEEC_Password::verify('leerzeichen', DEEC_Password::hash('  leerzeichen  '))['valid'], 'Password was trimmed');
+check(DEEC_Password::policyError(str_repeat('x', 15), [null, 5, '']) === 'MESSAGES_PASSWORD_COMMON', 'Non-string personal values break the policy');
+check(DEEC_Password::verify('  leerzeichen  !', DEEC_Password::hash('  leerzeichen  !'))['valid'] && !DEEC_Password::verify('leerzeichen  !', DEEC_Password::hash('  leerzeichen  !'))['valid'], 'Password was trimmed');
 check(DEEC_Password::isDefault('admin') && !DEEC_Password::isDefault('Admin') && !DEEC_Password::isDefault('admin '), 'Default password detection');
+
+// New long passwords are hashed completely: bcrypt alone would ignore everything after 72 bytes.
+$long = str_repeat('Lange Passphrase ', 5) . 'mit Ende A';
+$other = str_repeat('Lange Passphrase ', 5) . 'mit Ende B';
+check(strlen($long) > 72 && substr($long, 0, 72) === substr($other, 0, 72), 'Long password premise');
+check(password_verify($other, password_hash($long, PASSWORD_BCRYPT)), 'bcrypt truncation premise');
+$longHash = DEEC_Password::hash($long);
+check(password_get_info($longHash)['algo'] === PASSWORD_DEFAULT, 'Long password not stored as a standard hash');
+check(DEEC_Password::verify($long, $longHash) === ['valid' => true, 'rehash' => false], 'Long password rejected');
+check(!DEEC_Password::verify($other, $longHash)['valid'], 'Long password truncated: a different ending was accepted');
+check(!DEEC_Password::verify(substr($long, 0, 72), $longHash)['valid'], 'Long password truncated: its first 72 bytes were accepted');
+$umlauts = str_repeat('Größe ', 11) . 'Tür';
+check(strlen($umlauts) > 72 && mb_strlen($umlauts) < 72, 'Multibyte passphrase premise');
+check(DEEC_Password::verify($umlauts, DEEC_Password::hash($umlauts))['valid'] && !DEEC_Password::verify(substr($umlauts, 0, -1) . 'X', DEEC_Password::hash($umlauts))['valid'], 'Multibyte passphrase not hashed completely');
+// Passwords of exactly 72 bytes and shorter keep the plain bcrypt format of all existing hashes.
+$exact = str_repeat('a1b2c3d4e', 8);
+check(strlen($exact) === 72 && password_verify($exact, DEEC_Password::hash($exact)), 'Passwords up to 72 bytes no longer stored as before');
+// Stored before: bcrypt of a long password knows only its first 72 bytes. It stays valid, but is never rehashed,
+// because an automatic replacement would bind the account to the variant just entered.
+$legacyLong = password_hash($long, PASSWORD_BCRYPT, ['cost' => 4]);
+check(DEEC_Password::verify($long, $legacyLong) === ['valid' => true, 'rehash' => false], 'Existing long bcrypt password rejected or rehashed');
+check(DEEC_Password::verify($other, $legacyLong) === ['valid' => true, 'rehash' => false], 'Existing long bcrypt password: ambiguous variant rehashed');
+check(!DEEC_Password::verify(str_repeat('x', 80), $legacyLong)['valid'], 'Existing long bcrypt password accepts other passwords');
+$digest = new ReflectionMethod(DEEC_Password::class, 'digest');
+$cheapLong = password_hash($digest->invoke(null, $long), PASSWORD_BCRYPT, ['cost' => 4]);
+check(DEEC_Password::verify($long, $cheapLong) === ['valid' => true, 'rehash' => true] && !DEEC_Password::verify($other, $cheapLong)['valid'], 'Complete long hash with outdated cost not rehashed');
+check(DEEC_Password::verify($long, md5($long)) === ['valid' => true, 'rehash' => true] && DEEC_Password::verify($long, DEEC_Password::hash($long))['valid'], 'Long legacy MD5 password not modernised');
+$longWrong = median(fn() => DEEC_Password::verify(str_repeat('wrong ', 15), $longHash));
+$longUnknown = median(fn() => DEEC_Password::verify(str_repeat('wrong ', 15), null));
+check($longUnknown > $longWrong * 0.5, sprintf('Timing differs for long passwords: known %.1f ms, unknown %.1f ms', $longWrong / 1e6, $longUnknown / 1e6));
 
 // Throttling with injected time.
 $directory = sys_get_temp_dir() . '/dewawi-login-throttle-' . bin2hex(random_bytes(6));

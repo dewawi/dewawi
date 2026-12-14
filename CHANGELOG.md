@@ -161,11 +161,15 @@ Entwicklungsstand.
   „0e…“ ein anderes Passwort mit ebensolchem MD5 (z. B. „QNKCDZO“). MD5- und veraltete
   bcrypt-Hashes werden bei der Anmeldung sofort ersetzt, jedoch nie über ein inzwischen
   anderweitig geändertes Passwort; Änderungsdatum und -benutzer bleiben dabei unverändert.
-- Passwörter: Neue Passwörter in Profil und Benutzerverwaltung brauchen mindestens 8 Zeichen
-  (höchstens 1024 Byte) und dürfen weder ein Standard- oder sehr häufiges Passwort (z. B.
-  „admin“, „passwort“, „12345678“) noch Benutzername, E-Mail-Adresse oder Name sein. Keine
-  Zusammensetzungsregeln und kein Ablaufdatum; Leerzeichen und alle Zeichen bleiben exakt
-  erhalten (die Benutzerverwaltung entfernte bisher Leerzeichen am Rand). Die Prüfung des
+- Passwörter: Neue Passwörter in Profil, Benutzerverwaltung und Installer brauchen nach
+  NIST SP 800-63B-4 mindestens 15 Zeichen (höchstens 1024 Byte) und dürfen weder ein Standard-
+  oder sehr häufiges Passwort, eine Wiederholung (z. B. „adminadminadmin“), eine Tastatur-,
+  Buchstaben- oder Ziffernfolge noch Benutzername, E-Mail-Adresse oder Name sein. Keine
+  Zusammensetzungsregeln und kein Ablaufdatum; Leerzeichen, Umlaute und alle Zeichen bleiben
+  exakt erhalten (die Benutzerverwaltung entfernte bisher Leerzeichen am Rand). Passwörter
+  über 72 Byte werden vollständig geprüft: bcrypt allein wertet nur die ersten 72 Byte aus,
+  daher wird eine solche Eingabe vor bcrypt zu einem Schlüsselwert verdichtet (Format und
+  Algorithmus bleiben der PHP-Standard bcrypt). Die Prüfung des
   aktuellen Passworts im Profil und die Passwortbestätigung von Updates im Hosting-Modus sind
   wie die Anmeldung begrenzt, und gleichzeitige Änderungen
   überschreiben einander nicht. Bestehende Passwörter bleiben gültig.
@@ -279,8 +283,9 @@ Entwicklungsstand.
   automatisch. Hinter einem Reverse Proxy oder Load Balancer sieht DEWAWI nur dessen
   Adresse, sodass alle Anmeldungen als eine Adresse zählen. Die Client-Adresse muss dann der
   Webserver für festgelegte vertrauenswürdige Proxys setzen (z. B. Apache `mod_remoteip`).
-- Vorhandene Passwörter bleiben unverändert gültig; es wird nichts zurückgesetzt. Wer sich
-  noch mit „admin“ als Passwort anmeldet, legt dabei ein eigenes Passwort fest. `data.sql`
+- Vorhandene Passwörter bleiben unverändert gültig, auch kürzere als 15 Zeichen; es wird
+  nichts zurückgesetzt. Wer sich noch mit „admin“ als Passwort anmeldet, legt dabei ein
+  eigenes Passwort fest. `data.sql`
   enthält unverändert das Standardkonto; Installationen ohne Installer sind dadurch bis zur
   ersten Anmeldung mit dem bekannten Passwort erreichbar und sollten sofort angemeldet werden.
 - Bestehende Sitzungen bleiben beim Update angemeldet; ihre Fristen zählen ab der ersten Anfrage
@@ -302,8 +307,14 @@ Entwicklungsstand.
 - Ein Postfach mit abgerufenen Nachrichten kann nicht unter derselben Adresse auf einen
   anderen Anbieter oder ein anderes Konto umgestellt werden.
 - Die Anmeldebegrenzung zählt je Installationsverzeichnis; mehrere Webserver ohne
-  gemeinsames Verzeichnis zählen getrennt. bcrypt wertet nur die ersten 72 Byte eines
-  Passworts aus.
+  gemeinsames Verzeichnis zählen getrennt.
+- Bereits gespeicherte Passwörter mit mehr als 72 Byte werden wie bisher nur anhand ihrer
+  ersten 72 Byte geprüft und nicht automatisch umgestellt, weil die Anmeldung nicht zeigt,
+  wie sie danach weiterging; die nächste Passwortänderung speichert sie vollständig. Neue
+  Passwörter werden nicht gegen Listen aus Datenlecks geprüft (keine externe Abfrage).
+- Argon2id wird nicht verwendet: Es steht nur mit libargon2 oder der Erweiterung sodium zur
+  Verfügung, die DEWAWI nicht voraussetzt; eine Sicherung ließe sich dann auf einem Server
+  ohne diese Unterstützung nicht mehr anmelden. bcrypt (PHP-Standard) bleibt das Format.
 - Der Installer ist weiterhin nicht für schmale Bildschirme ausgelegt.
 - Ersetzt eine Anmeldung einen alten Passwort-Hash (MD5 oder geringere bcrypt-Kosten, z. B. nach
   einem PHP-Update), enden die anderen Sitzungen dieses Kontos einmalig.

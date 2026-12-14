@@ -236,7 +236,7 @@ def main():
                     extra('client CSRF remains enforced ' + target, csrf['status'] == 403 and browser_request('/contacts/contact')['meta']['clientid'] == 7, http_status=csrf['status'])
                 driver.navigate(origin + '/users/user/password')
                 password_text = driver.execute('return document.body.innerText')
-                extra('English password advice and button', 'Use at least 8 characters' in password_text and 'Change password' in password_text and 'Kennwort' not in password_text, text=password_text[:800])
+                extra('English password advice and button', 'Use at least 15 characters' in password_text and 'Change password' in password_text and 'Kennwort' not in password_text, text=password_text[:800])
                 fields = driver.execute('return Array.from(document.querySelectorAll("form#password input[type=password]")).map(e=>e.name)')
                 extra('password fields rendered as inputs', set(fields) == {'passwordactual', 'passwordnew', 'passwordconfirm'} and 'Array' not in password_text, fields=fields)
                 for field, value in [('passwordactual', 'wrong'), ('passwordnew', 'fixture-only-new'), ('passwordconfirm', 'fixture-only-new')]:

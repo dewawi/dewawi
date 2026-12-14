@@ -449,9 +449,10 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check(status == 200 and page.count('autocomplete="new-password"') == 2 and 'autocomplete="current-password"' in page and 'onpaste' not in page,
               'Password page does not support password managers')
         original = stored(2)
-        for new, key in [('kurz', 'MESSAGES_PASSWORD_TOO_SHORT'), ('sieben7', 'MESSAGES_PASSWORD_TOO_SHORT'), ('x' * 1025, 'MESSAGES_PASSWORD_TOO_LONG'),
-                         ('Passwort', 'MESSAGES_PASSWORD_COMMON'), ('admin123', 'MESSAGES_PASSWORD_COMMON'), ('12345678', 'MESSAGES_PASSWORD_COMMON'),
-                         ('Auth-Clerk', 'MESSAGES_PASSWORD_PERSONAL'), ('clerk@example.invalid', 'MESSAGES_PASSWORD_PERSONAL'), ('AUTH CLERK', 'MESSAGES_PASSWORD_PERSONAL')]:
+        for new, key in [('kurz', 'MESSAGES_PASSWORD_TOO_SHORT'), ('sieben7', 'MESSAGES_PASSWORD_TOO_SHORT'), ('Vierzehn Zeich', 'MESSAGES_PASSWORD_TOO_SHORT'),
+                         ('x' * 1025, 'MESSAGES_PASSWORD_TOO_LONG'), ('Passwort1234567', 'MESSAGES_PASSWORD_COMMON'), ('123456789012345', 'MESSAGES_PASSWORD_COMMON'),
+                         ('qwertzuiopasdfgh', 'MESSAGES_PASSWORD_COMMON'), ('clerkclerkclerk', 'MESSAGES_PASSWORD_COMMON'),
+                         ('clerk@example.invalid', 'MESSAGES_PASSWORD_PERSONAL'), ('CLERK@EXAMPLE.INVALID', 'MESSAGES_PASSWORD_PERSONAL')]:
             status, result = change(browser, PASSWORD, new)
             check(status == 200 and result == {'saved': False, 'message': key}, f'Weak new password not rejected with {key}: {new[:20]} {result}')
         status, result = change(browser, PASSWORD, 'Ein langes neues Passwort 1', 'Ein anderes neues Passwort 1')
@@ -468,6 +469,17 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check(verifies(new, stored(2)) and not verifies(new.strip(), stored(2)) and modified(2).endswith('/2'), 'Changed password not stored exactly')
         failed('auth-clerk', PASSWORD, note='with the old password')
         login('auth-clerk', new)
+        # A passphrase longer than 72 bytes counts completely, not only its first 72 bytes as with plain bcrypt.
+        browser = login('auth-clerk', new)
+        long = 'Über den Wolken muss die Freiheit wohl grenzenlos sein – Reinhard Mey 1974'
+        secrets.add(long)
+        status, result = change(browser, new, long)
+        check(len(long.encode()) > 72 and result == {'saved': True} and stored(2).startswith('$2y$'), f'Long passphrase not accepted: {result}')
+        failed('auth-clerk', long.encode()[:72].decode(errors='ignore') + 'Andere Fortsetzung', note='with only the first 72 bytes of the passphrase')
+        failed('auth-clerk', long[:-4] + '1975', note='with another ending of the passphrase')
+        browser = login('auth-clerk', long)
+        status, result = change(browser, long, new)
+        check(result == {'saved': True}, f'Long passphrase not usable as current password: {result}')
         # Checking the current password is limited like a login.
         for number in range(5):
             status, result = change(browser, f'wrong-actual-{number}', 'Noch ein neues Passwort 2')
@@ -499,9 +511,9 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
             check(status == 200, f'Administrator password save failed with HTTP {status}')
             return json.loads(page)
 
-        for value, key in [('kurz', 'MESSAGES_PASSWORD_TOO_SHORT'), ('x' * 1025, 'MESSAGES_PASSWORD_TOO_LONG'), ('passwort', 'MESSAGES_PASSWORD_COMMON'),
-                           ('admin', 'MESSAGES_PASSWORD_TOO_SHORT'), ('administrator', 'MESSAGES_PASSWORD_COMMON'), ('Auth-Clerk', 'MESSAGES_PASSWORD_PERSONAL'),
-                           ('CLERK@example.invalid', 'MESSAGES_PASSWORD_PERSONAL')]:
+        for value, key in [('kurz', 'MESSAGES_PASSWORD_TOO_SHORT'), ('x' * 1025, 'MESSAGES_PASSWORD_TOO_LONG'), ('passwortpasswort', 'MESSAGES_PASSWORD_COMMON'),
+                           ('admin', 'MESSAGES_PASSWORD_TOO_SHORT'), ('administrator', 'MESSAGES_PASSWORD_TOO_SHORT'), ('administrator123', 'MESSAGES_PASSWORD_COMMON'),
+                           ('Auth-Clerk', 'MESSAGES_PASSWORD_TOO_SHORT'), ('CLERK@example.invalid', 'MESSAGES_PASSWORD_PERSONAL')]:
             result = save(value)
             check(result == {'ok': False, 'message': key}, f'Administrator could set a weak password without {key}: {result}')
         check(stored(2) == original, 'A rejected administrator password change stored a password')
@@ -525,7 +537,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check(status == 200 and ('bekannten Standardpasswort' in page or 'well-known default password' in page) and browser.csrf, 'Password page does not explain the required change')
         status, _, _, _ = browser.request('POST', '/contacts/contact/edit/id/1', {'name1': 'Default password write'}, ajax=True)
         check(status == 403 and sql('SELECT name1 FROM contact WHERE id = 1') == 'Auth Contact', 'Session with the default password could write data')
-        for new, key in [('admin', 'MESSAGES_PASSWORD_TOO_SHORT'), ('admin1234', 'MESSAGES_PASSWORD_COMMON'), ('auth-default', 'MESSAGES_PASSWORD_PERSONAL')]:
+        for new, key in [('admin', 'MESSAGES_PASSWORD_TOO_SHORT'), ('adminadminadmin', 'MESSAGES_PASSWORD_COMMON'), ('default@example.invalid', 'MESSAGES_PASSWORD_PERSONAL')]:
             status, result = change(browser, 'admin', new)
             check(result == {'saved': False, 'message': key}, f'Default password replaced by a weak one: {new} {result}')
         new = 'Endlich ein eigenes Passwort'
@@ -708,7 +720,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
                 check(driver.execute('return document.documentElement.scrollWidth <= innerWidth'), f'Password page overflows at {width} px')
                 shot(f'password-required-{width}')
                 fill('document', 'admin', 'admin1234')
-                driver.wait("return /verbreitet|too common/.test(document.body.innerText)", 10)
+                driver.wait("return /15 Zeichen|15 characters/.test(document.querySelector('#messages').innerText)", 10)
                 check(driver.execute("return location.pathname") == '/users/user/password', 'Weak replacement left the password page')
                 shot(f'password-required-weak-{width}')
                 fill('document', 'admin', 'Im Browser gesetztes Passwort')
