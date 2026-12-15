@@ -4,6 +4,7 @@ values, the edit permission per member; then headless Chromium in German and Eng
 counters, take over and finish from the message without a dialog) and screenshots."""
 from pathlib import Path
 import http.cookiejar
+import html
 import json
 import os
 import re
@@ -39,9 +40,10 @@ def php(code):
 
 
 # 91 and 92 work on requests of the shared mailbox, 93 only reads, 94 belongs to tenant 2; 91 also owns a personal mailbox.
+# 95 to 97 are users of tenant 1 without membership, to be added by the administrator.
 seed = php(r'''
 $now = gmdate('Y-m-d H:i:s');
-foreach ([91 => 1, 92 => 1, 93 => 1, 94 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Flow user ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+foreach ([91 => 1, 92 => 1, 93 => 1, 94 => 2, 95 => 1, 96 => 1, 97 => 1] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Flow user ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
 $box = static function (array $values) use ($db, $now): int {
 	$db->insert('mailbox', $values + ['clientid' => 1, 'created' => $now, 'imaphost' => 'mail.test', 'imapport' => 993, 'imapsecurity' => 'tls', 'credentialsource' => 'imap', 'syncenabled' => 1,
 		'syncstatus' => 'ok', 'lastsuccess' => $now, 'foldersync' => $now]);
@@ -66,10 +68,12 @@ $message($team, 4, 'Bestellung erledigt', '2026-12-12 10:00:00', ['workstate' =>
 $message($team, 5, 'Newsletter alt', '2026-12-01 10:00:00');
 $message($team, 6, 'Anfrage entfernt', '2026-12-11 10:00:00', ['workstate' => 'open', 'serverremoved' => $now]);
 $message($own, 1, 'Persönliche Nachricht', '2026-12-13 07:00:00');
+// Retrieved last, with a server arrival time older than all others: no request.
+$message($team, 7, 'Spät abgerufen', '2026-11-20 10:00:00');
 echo json_encode(['team' => $team, 'own' => $own, 'ids' => $ids]);
 ''')
 team, own, ids = seed['team'], seed['own'], seed['ids']
-PUMPE, VENTIL, LAGER, DONE, OLD, PERSONAL = ids['Anfrage Pumpe'], ids['Anfrage Ventil'], ids['Reklamation Lager'], ids['Bestellung erledigt'], ids['Newsletter alt'], ids['Persönliche Nachricht']
+PUMPE, VENTIL, LAGER, DONE, OLD, PERSONAL, LATE = (ids[name] for name in ['Anfrage Pumpe', 'Anfrage Ventil', 'Reklamation Lager', 'Bestellung erledigt', 'Newsletter alt', 'Persönliche Nachricht', 'Spät abgerufen'])
 
 
 def state(message):
@@ -78,6 +82,7 @@ def state(message):
 
 def reset():
     php(f'''$db->update('mailmessage', ['workstate' => 'open', 'workuserid' => null, 'workby' => null, 'workchanged' => null, 'workrevision' => 0], ['id IN (?)' => [{PUMPE}, {VENTIL}]]);
+$db->update('mailmessage', ['workstate' => null, 'workuserid' => null, 'workby' => null, 'workchanged' => null, 'workrevision' => 0], ['id = ?' => {LATE}]);
 $db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => {team}, 'userid = ?' => 93]); echo 'null';''')
 
 
@@ -118,7 +123,7 @@ section = lambda body: body[body.index('class="dw-mail-work"'):body.index('</sec
 # List: quick filters with counters (open, own), state and employee responsible per row; personal mailboxes stay plain.
 status, body, _ = one.get('/mail/index')
 nav = body[body.index('class="dw-mail-work-filter"'):body.index('</nav>', body.index('class="dw-mail-work-filter"'))]
-check(status == 200 and filters(nav) == ['Alle', 'Offen', 'Meine Bearbeitung', 'Erledigt'] and 'aria-label="3 offene Anfragen">3<' in nav, 'Quick filters with the open count')
+check(status == 200 and filters(nav) == ['Alle', 'Offen', 'Meine Bearbeitung', 'Erledigt', 'Ohne Bearbeitungsstatus'] and 'aria-label="3 offene Anfragen">3<' in nav, 'Quick filters with the open count')
 check('<th scope="col" class="dw-mail-list__work">Bearbeitung</th>' in body and 'Flow user 92' in body and 'aria-label="3 offene Anfragen"' in body[:body.index('class="dw-mail-main"')], 'State column and open count in the folder navigation')
 check(re.search(r'<tr class="is-unread is-open">', body) and 'dw-mail-state--done' in body, 'Open requests marked')
 status, body, _ = one.get('/mail/index?work=open')
@@ -162,14 +167,57 @@ check('Die Anfrage ist erledigt.' in two.get(headers['Location'][len(address):] 
 check('work_reopen' in action(reader, PUMPE, 'reopen', 3)[2].get('Location', '') or action(reader, PUMPE, 'reopen', 3)[0] == 403, 'Reader cannot reopen')
 check(state(PUMPE)['workstate'] == 'done' and 'work_reopen' in action(one, PUMPE, 'reopen', 3)[2]['Location'] and state(PUMPE)['workstate'] == 'open', 'Reopened')
 status, body, _ = one.get(f'/mail/index/message/id/{OLD}')
-check('Ohne Bearbeitungsstand' in section(body) and 'Übernehmen</button>' in section(body), 'Messages without a state can be taken')
+check('Ohne Bearbeitungsstatus' in section(body) and 'Übernehmen</button>' in section(body), 'Messages without a state can be taken')
 check(state(OLD)['workstate'] is None and one.post(f'/mail/index/read/id/{OLD}', {})[0] in (200, 302) and state(OLD)['workstate'] is None, 'Reading does not take over')
+
+# Without a processing state: messages of shared mailboxes only, latest retrieved first, no counter; readers may filter.
+canwork = lambda user: php(f'echo json_encode($db->fetchOne("SELECT canwork FROM mailboxuser WHERE mailboxid = {team} AND userid = {int(user)}"));')
+reads = lambda: php('echo json_encode($db->fetchAll("SELECT mailmessageid, userid, seen, serverstate FROM mailmessageuser ORDER BY mailmessageid, userid"));')
+rows = lambda body: re.findall(r'/mail/index/message/id/(\d+)', body[body.index('<tbody'):]) if '<tbody' in body else []
+status, body, _ = one.get('/mail/index?work=none')
+nav = body[body.index('class="dw-mail-work-filter"'):body.index('</nav>', body.index('class="dw-mail-work-filter"'))]
+check(status == 200 and re.search(r'is-active" href="[^"]*work=none" aria-current="page">Ohne Bearbeitungsstatus</a>', nav) and 'zuletzt abgerufene zuerst' in body, 'Filter without a state active, its order explained, no counter')
+listed = list(dict.fromkeys(rows(body)))
+check(listed == [str(LATE), str(OLD)], 'Late message first, the personal message and all requests excluded: ' + json.dumps(listed))
+status, body, _ = reader.get('/mail/index?work=none')
+check(status == 200 and list(dict.fromkeys(rows(body))) == [str(LATE), str(OLD)], 'Readers may filter')
+status, body, _ = reader.get(f'/mail/index/message/id/{LATE}?work=none')
+check('/mail/index/work' not in body and action(reader, LATE, 'take', 0)[0] == 403 and state(LATE)['workstate'] is None, 'Readers cannot take over')
+status, body, _ = one.get('/mail/index?work=none&q=nichtvorhanden')
+check(status == 200 and 'Keine passenden Nachrichten gefunden.' in body and not rows(body) and 'name="work" value="none"' in body, 'Empty hit list keeps the selection')
+php(f"$db->update('mailmessage', ['workstate' => 'done'], ['id IN (?)' => [{OLD}, {LATE}]]); echo 'null';")
+status, body, _ = one.get('/mail/index?work=none')
+check(status == 200 and 'Keine Nachrichten ohne Bearbeitungsstatus.' in body and 'zuletzt abgerufene zuerst' not in body, 'Empty selection explained')
+php(f"$db->update('mailmessage', ['workstate' => null], ['id IN (?)' => [{OLD}, {LATE}]]); echo 'null';")
+check(foreign.get('/mail/index?work=none')[0] == 200 and not rows(foreign.get('/mail/index?work=none')[1]) and 'dw-mail-work-filter' not in foreign.get('/mail/index')[1], 'Other tenant: no filter, nothing found')
+check(not rows(one.get(f'/mail/index?mailbox={own}&work=none')[1]), 'Personal mailbox: nothing without a processing state')
+# Back from a message to the same selection; taken over, the message leaves it and appears in the own processing.
+status, body, _ = one.get(f'/mail/index/message/id/{LATE}?work=none&q=abgerufen')
+back = re.search(r'<a href="(/mail[^"?]*\?[^"]*)">Zurück zur Liste</a>', body)
+check(status == 200 and back and 'work=none' in back.group(1) and 'q=abgerufen' in back.group(1) and 'name="work" value="none"' in section(body), 'Return to the selection kept')
+check(list(dict.fromkeys(rows(one.get(html.unescape(back.group(1)))[1]))) == [str(LATE)], 'Return lists the same selection')
+status, _, headers = action(one, LATE, 'take', 0, work='none')
+check(status == 302 and 'work_take' in headers['Location'] and 'work=none' in headers['Location'] and state(LATE)['workuserid'] == '91', 'Taken over from the selection')
+check(action(two, LATE, 'take', 0)[2]['Location'].find('conflict') > 0 and state(LATE)['workuserid'] == '91', 'Outdated view of a colleague: conflict')
+check(list(dict.fromkeys(rows(one.get('/mail/index?work=none')[1]))) == [str(OLD)] and str(LATE) in rows(one.get('/mail/index?work=mine')[1]), 'Gone from the selection, in the own processing')
+reset()
+# Marking the hits as read: same subset, own read state only; an invalid filter is refused instead of widening the action.
+php(f"$db->delete('mailmessageuser', ['mailmessageid IN (?)' => [{OLD}, {LATE}]]); echo 'null';")
+before = reads()
+check(one.post('/mail/index/readall', {'work': 'bogus'})[0] == 404 and one.post('/mail/index/readall', {'work[]': 'none'})[0] == 404 and reads() == before, 'Invalid filter refused, nothing marked')
+check(one.post('/mail/index/readall', {'work': 'none'}, token=False)[0] == 403 and reads() == before, 'No token, nothing marked')
+status, _, headers = one.post('/mail/index/readall', {'work': 'none'})
+after = reads()
+added = [row for row in after if row not in before]
+check(status == 302 and 'work=none' in headers['Location'] and 'notice=readall' in headers['Location'] and sorted(int(row['mailmessageid']) for row in added) == sorted([OLD, LATE])
+      and all(row['userid'] == '91' and row['seen'] == '1' and row['serverstate'] is None for row in added) and all(row in after for row in before), 'Only own read states of the selection, no server change: ' + json.dumps(added))
+check(all(state(message)['workstate'] is None for message in [OLD, LATE]) and state(PUMPE)['workstate'] == 'open' and 'is-unread' in one.get(f'/mail/index?mailbox={own}')[1], 'No state changed, personal message still unread')
 
 # Edit permission per member: administrators only, POST with the token.
 status, body, _ = admin.get(f'/mail/mailbox/view/id/{team}')
 members = body[body.index('Flow user 91'):]
 check(status == 200 and 'Lesen und gemeinsam bearbeiten' in members and '>Lesen<' in members and 'Bearbeiten erlauben' in members and 'Nur lesen' in members
-      and re.search(r'<input type="checkbox" name="canwork" value="1" checked>', body), 'Members with their permission, add form allows working by default')
+      and '<input type="checkbox" name="canwork" value="1"> Darf Anfragen gemeinsam bearbeiten' in body and 'name="canwork" value="1" checked' not in body, 'Members with their permission, add form for reading only by default')
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93}, token=False)[0] == 403 and one.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93})[0] in (403, 404)
       and php(f'echo json_encode($db->fetchOne("SELECT canwork FROM mailboxuser WHERE mailboxid = {team} AND userid = 93"));') == '0', 'Only administrators with the token change permissions')
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT canwork FROM mailboxuser WHERE mailboxid = {team} AND userid = 93"));') == '1', 'Edit permission granted')
@@ -177,11 +225,31 @@ check('Übernehmen</button>' in section(reader.get(f'/mail/index/message/id/{VEN
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'read', 'user': 93})[0] == 302 and action(reader, VENTIL, 'take', 0)[0] == 403, 'Withdrawn at once')
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 94})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT COUNT(*) FROM mailboxuser WHERE mailboxid = {team} AND userid = 94"));') == '0', 'No permission for non-members')
 
+# Adding members: reading only unless the edit permission is chosen explicitly; an existing membership keeps its permission.
+member = lambda fields, session=admin, token=True: session.post(f'/mail/mailbox/member/id/{team}', fields, token)
+logs = lambda user: php(f'echo json_encode($db->fetchCol("SELECT action FROM mailboxlog WHERE mailboxid = {team} AND userid = {int(user)} ORDER BY id"));')
+check(member({'op': 'add', 'user': 95})[0] == 302 and canwork(95) == '0' and logs(95) == ['member_added'], 'Added without the field: reading only')
+check(member({'user': 96, 'canwork': '1'})[0] == 302 and canwork(96) == '1' and logs(96) == ['member_added', 'member_work_granted'], 'Explicit choice grants the edit permission, logged')
+for value in ['yes', '2', 'on', ' 1', '']:
+    check(member({'op': 'add', 'user': 97, 'canwork': value})[0] == 302 and canwork(97) == '0' and member({'op': 'remove', 'user': 97})[0] == 302 and canwork(97) is False, f'Invalid value {value!r} grants nothing')
+check(member({'op': 'add', 'user': 97, 'canwork[]': '1'})[0] == 302 and canwork(97) == '0', 'Array value grants nothing')
+check(member({'op': 'bogus', 'user': 95, 'canwork': '1'})[0] == 404 and member({'op': ['add'], 'user': 95})[0] in (302, 404) and canwork(95) == '0', 'Unknown operation changes nothing')
+check(member({'op': 'add', 'user': 96})[0] == 302 and canwork(96) == '1' and member({'op': 'add', 'user': 95, 'canwork': '1'})[0] == 302 and canwork(95) == '0', 'Re-adding (older form) keeps the permission either way')
+check(member({'op': 'read', 'user': 96})[0] == 302 and canwork(96) == '0' and logs(96)[-1] == 'member_work_revoked', 'Revoked')
+check(member({'op': 'add', 'user': 95}, token=False)[0] == 403 and member({'op': 'add', 'user': 97, 'canwork': '1'}, one)[0] in (403, 404) and member({'op': 'add', 'user': 97, 'canwork': '1'}, foreign)[0] in (403, 404)
+      and canwork(97) == '0', 'Without token, administrator rights or tenant nothing changes')
+status, _, headers = member({'op': 'add', 'user': 4, 'canwork': '1'})
+check(status == 302 and headers['Location'].endswith('/notice/self') and canwork(4) is False, 'Adding oneself needs the confirmation')
+check(member({'op': 'add', 'user': 4, 'confirmself': '1'})[0] == 302 and canwork(4) == '0' and logs(4) == ['member_self_added'], 'Self-added after confirmation, reading only')
+for user in [4, 95, 96, 97]:
+    member({'op': 'remove', 'user': user})
+check(php(f'echo json_encode($db->fetchCol("SELECT userid FROM mailboxuser WHERE mailboxid = {team} ORDER BY userid"));') == ['91', '92', '93'], 'Members restored')
+
 # English.
 english = Session(91, locale='en_US')
 status, body, _ = english.get(f'/mail/index/message/id/{VENTIL}')
 check(status == 200 and 'Assign to me</button>' in section(body) and 'Open' in section(body), 'English actions')
-check(filters(english.get('/mail/index')[1]) == ['All', 'Open', 'Assigned to me', 'Done'], 'English quick filters')
+check(filters(english.get('/mail/index')[1]) == ['All', 'Open', 'Assigned to me', 'Done', 'No processing state'], 'English quick filters')
 
 # Headless Chromium: quick filter, open the request, take it over and finish it, back in the filtered list.
 script = r'''
@@ -194,7 +262,7 @@ script = r'''
   await load(()=>frame.src='/mail/index?actor=91&tenant=1&locale=LOCALE','list');
   check(!overflow(),'List layout');
   const filters=[...doc().querySelectorAll('.dw-mail-work-filter__item')];
-  check(filters.length===4&&filters[0].classList.contains('is-active')&&filters[1].textContent.includes(T.open)&&filters[1].querySelector('.dw-mail-open-count').textContent==='3','Quick filters');
+  check(filters.length===5&&filters[0].classList.contains('is-active')&&filters[1].textContent.includes(T.open)&&filters[1].querySelector('.dw-mail-open-count').textContent==='3','Quick filters');
   check(filters.every(tap),'Quick filters easy to tap');
   await load(()=>filters[1].click(),'open filter');
   check(doc().querySelectorAll('tbody tr').length===3&&doc().querySelectorAll('tbody tr.is-open').length===3&&!overflow(),'Open requests listed');
@@ -215,6 +283,51 @@ script = r'''
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
+# Second flow: messages without a state (late retrieval first), take over, back to the selection; then add members as administrator.
+script_none = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
+ const subjects=()=>[...doc().querySelectorAll('tbody tr')].map(r=>r.textContent.includes('Spät abgerufen')?'late':r.textContent.includes('Newsletter alt')?'old':'other');
+ try {
+  await load(()=>frame.src='/mail/index?actor=91&tenant=1&locale=LOCALE','list');
+  const none=[...doc().querySelectorAll('.dw-mail-work-filter__item')].find(a=>a.textContent.trim()===T.none);
+  check(none&&!none.querySelector('.dw-mail-open-count')&&none.getBoundingClientRect().height>=(small?40:24),'Filter offered without a counter');
+  await load(()=>none.click(),'none filter');
+  const order=doc().querySelector('.dw-mail-summary__order');
+  check(doc().querySelector('.dw-mail-work-filter__item.is-active').textContent.trim()===T.none&&order&&order.textContent.includes(T.order)&&order.getBoundingClientRect().width>0,'Order explained');
+  check(subjects().join()==='late,old'&&!overflow(),'Late retrieval first: '+subjects().join());
+  const link=[...doc().querySelectorAll('tbody tr a')].find(a=>a.textContent.includes('Spät abgerufen'));
+  await load(()=>link.click(),'message');
+  const take=[...doc().querySelectorAll('.dw-mail-work button')].find(b=>b.textContent===T.take);
+  check(take&&!overflow(),'Take offered');
+  await load(()=>take.click(),'take');
+  check(doc().body.textContent.includes(T.taken),'Taken');
+  const back=[...doc().querySelectorAll('a')].find(a=>a.textContent===T.back);
+  await load(()=>back.click(),'back');
+  check(doc().querySelector('.dw-mail-work-filter__item.is-active').textContent.trim()===T.none&&subjects().join()==='old'&&!overflow(),'Back to the selection, the message left it');
+  await load(()=>frame.src='/mail/mailbox/view/id/TEAM?actor=4&tenant=1&locale=LOCALE','members');
+  const form=doc().querySelector('.dw-mail-member-add');const box=form.querySelector('input[name=canwork]');
+  check(!box.checked&&!overflow(),'Reading only preselected');
+  form.querySelector('select[name=user]').value='95';
+  await load(()=>form.querySelector('button[type=submit]').click(),'add reader');
+  const right=(name)=>{const item=[...doc().querySelectorAll('.dw-mail-members li')].find(li=>li.textContent.includes(name));return item&&item.querySelector('.dw-mail-member-right').textContent.trim()};
+  check(right('Flow user 95')===T.read,'Added for reading');
+  const again=doc().querySelector('.dw-mail-member-add');
+  check(!again.querySelector('input[name=canwork]').checked,'Form reset to reading only');
+  again.querySelector('select[name=user]').value='96';again.querySelector('input[name=canwork]').click();
+  await load(()=>again.querySelector('button[type=submit]').click(),'add editor');
+  check(right('Flow user 96')===T.work&&right('Flow user 95')===T.read&&!overflow(),'Explicitly granted');
+  result.textContent='PASS: late retrieval found first, taken over, back to the selection; members added for reading unless chosen';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+'''
+none_texts = {'de_DE': {'none': 'Ohne Bearbeitungsstatus', 'order': 'zuletzt abgerufene zuerst', 'take': 'Übernehmen', 'taken': 'Sie bearbeiten diese Anfrage.', 'back': 'Zurück zur Liste',
+                        'read': 'Lesen', 'work': 'Lesen und gemeinsam bearbeiten'},
+              'en_US': {'none': 'No processing state', 'order': 'most recently retrieved first', 'take': 'Assign to me', 'taken': 'This request is now assigned to you.', 'back': 'Back to the list',
+                        'read': 'Read', 'work': 'Read and work on requests'}}
+unmember = lambda: php(f"$db->delete('mailboxuser', ['mailboxid = ?' => {team}, 'userid IN (?)' => [95, 96]]); echo 'null';")
 texts = {'de_DE': {'open': 'Offen', 'take': 'Übernehmen', 'taken': 'Sie bearbeiten diese Anfrage.', 'progress': 'In Bearbeitung', 'you': 'Sie', 'done': 'Erledigen', 'finished': 'Die Anfrage ist erledigt.'},
          'en_US': {'open': 'Open', 'take': 'Assign to me', 'taken': 'This request is now assigned to you.', 'progress': 'In progress', 'you': 'You', 'done': 'Mark as done', 'finished': 'The request is marked as done.'}}
 shots = work/'screenshots'
@@ -230,11 +343,21 @@ for locale, text in texts.items():
         check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
         print(f'{locale} {width}px: {match.group(1)}')
         reset()
+        unmember()
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, script_none.replace('LOCALE', locale).replace('TEAM', str(team)).replace('TEXT', json.dumps(none_texts[locale]))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-none-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+        reset()
+        unmember()
         php(f"$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 91, 'workby' => 92, 'workchanged' => '2026-12-13 10:00:00', 'workrevision' => 1], ['id = ?' => {VENTIL}]); echo 'null';")
         query = f'actor=91&tenant=1&locale={locale}'
         for name, path in [('work-list', f'/mail/index?{query}'), ('work-open', f'/mail/index?{query}&work=open'), ('work-message', f'/mail/index/message/id/{VENTIL}?{query}'),
                            ('work-take', f'/mail/index/message/id/{PUMPE}?{query}'), ('work-reader', f'/mail/index/message/id/{LAGER}?actor=93&tenant=1&locale={locale}'),
-                           ('work-conflict', f'/mail/index/message/id/{LAGER}?{query}&notice=conflict'), ('work-members', f'/mail/mailbox/view/id/{team}?actor=4&tenant=1&locale={locale}')]:
+                           ('work-conflict', f'/mail/index/message/id/{LAGER}?{query}&notice=conflict'), ('work-members', f'/mail/mailbox/view/id/{team}?actor=4&tenant=1&locale={locale}'),
+                           ('work-none', f'/mail/index?{query}&work=none')]:
             target = shots/f'{name}-{locale[:2]}-{width}.png'
             subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1600}', '--screenshot='+str(target),
                                        '--user-data-dir='+str(work/f'chromium-work-shot-{width}'), address+path], capture_output=True, timeout=60)

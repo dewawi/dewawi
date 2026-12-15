@@ -139,6 +139,59 @@ check($state($personal, 'Persönlich neu') === null && $folderRow($personal, 'IN
 check(!$inbox(87)->message($own)['canwork'] && $work(87, $own, 'take') === 'MAIL_DENIED/403' && $inbox(87)->editors($inbox(87)->message($own)) === [] && $total(87, $personal, ['work' => 'open']) === 0,
 	'Personal mailbox: no actions, filters empty');
 
+// --- Retrieved late: a new UID whose server arrival time lies far before the boundary and before the whole stock ---
+// It stays without a state (no request), is found first under "without a processing state" and can be taken manually.
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $big, 'userid' => 82, 'canwork' => 1, 'created' => $now]);
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $big, 'userid' => 87, 'canwork' => 0, 'created' => $now]);
+$add('workbig', 'INBOX', 'Spät abgerufen', ['internaldate' => '20-Nov-2026 10:00:00 +0000']);
+$add('workbig', 'INBOX', 'Regulär neu', ['internaldate' => $recent()]);
+imapControl(['op' => 'expunge', 'mailbox' => 'workbig', 'uid' => 1]);
+$run($big);
+$lateId = $id($big, 'Spät abgerufen');
+$none = Mail_Model_Inbox::filter(['work' => 'none']);
+$removed = (int)$db->fetchOne('SELECT id FROM mailmessage WHERE mailboxid = ? AND serverremoved IS NOT NULL', [$big]);
+check($state($big, 'Spät abgerufen') === null && $state($big, 'Regulär neu') === 'open' && $removed > 0, 'Late retrieval stays without a state, a regular arrival is open');
+$first = $inbox(81)->messages($big, 1, $none);
+check($first['rows'][0]['id'] === (string)$lateId && $first['total'] === 450 && $first['pages'] === 9 && count($first['rows']) === Mail_Model_Inbox::PAGE_SIZE
+	&& array_column($first['rows'], 'id') === array_map('strval', array_slice($db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND workstate IS NULL AND serverremoved IS NULL ORDER BY id DESC", [$big]), 0, Mail_Model_Inbox::PAGE_SIZE)),
+	'Filter without a state: latest stored first, one page of 50 among 450: ' . json_encode([$first['total'], $first['rows'][0]['subject']]));
+$all = $inbox(81)->messages($big, 1, []);
+check(!in_array((string)$lateId, array_column($all['rows'], 'id'), true) && in_array('Spät abgerufen', array_column($inbox(81)->messages($big, $all['pages'], [])['rows'], 'subject'), true),
+	'The usual list keeps the server arrival order: the late message is on the last page');
+$open = array_column($inbox(81)->messages($big, 1, ['work' => 'open'])['rows'], 'subject');
+sort($open);
+check($open === ['Erste neue Anfrage', 'Regulär neu'] && !in_array('Regulär neu', array_column($first['rows'], 'subject'), true), 'Open stays separate from messages without a state');
+check($inbox(81)->messages($big, 1, ['removed' => '1'] + $none)['total'] === 451 && !in_array((string)$removed, array_column($inbox(81)->messages($big, 9, $none)['rows'], 'id'), true),
+	'Messages removed from the server only with the removed filter');
+check($inbox(81)->messages($big, 1, ['q' => 'abgerufen'] + $none)['total'] === 1 && $inbox(81)->messages($big, 1, ['to' => '2026-11-20'] + $none)['total'] === 1
+	&& $inbox(81)->messages($big, 1, ['from' => '2026-11-21'] + $none)['total'] === 449 && $inbox(81)->messages($big, 1, ['q' => 'nichtvorhanden'] + $none)['total'] === 0,
+	'Search and the date filters (server arrival) combine, an empty hit list stays empty');
+// Overall view of a reader with a personal mailbox: only shared mailboxes, never the personal one.
+$overall = $inbox(87)->messages(null, 1, $none);
+check($overall['total'] === 450 && $overall['rows'][0]['id'] === (string)$lateId && !in_array('personal', array_column($overall['rows'], 'mailboxtype'), true) && $total(87, $personal, $none) === 0,
+	'All inboxes: shared mailboxes only, personal messages excluded');
+check($work(87, $lateId, 'take') === 'MAIL_DENIED/403' && $state($big, 'Spät abgerufen') === null, 'Readers may filter, but not take over');
+check(fails(fn() => $inbox(83)->messages($big, 1, $none)) === 'MAIL_NOT_FOUND/404' && $inbox(83)->messages(null, 1, $none)['total'] === (int)$db->fetchOne(
+	"SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND workstate IS NULL AND serverremoved IS NULL AND (folder = 'INBOX' OR folder IS NULL)", [$box])
+	&& fails(fn() => $inbox(85)->messages($big, 1, $none)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(84, 2)->messages($big, 1, $none)) === 'MAIL_NOT_FOUND/404'
+	&& $inbox(84, 2)->messages(null, 1, $none)['total'] === 0, 'Without membership or in another tenant nothing is found');
+// Marking the hits as read: only the own read state of matching messages; no personal message, no other user, no state, no server write.
+$inbox(81)->mark($lateId, false);
+$snapshot = static fn() => [$db->fetchAll('SELECT mailmessageid, seen, serverstate FROM mailmessageuser WHERE userid <> 87 ORDER BY mailmessageid, userid'),
+	$db->fetchAll('SELECT id, workstate, workrevision FROM mailmessage ORDER BY id'), (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessageuser WHERE serverstate IS NOT NULL")];
+$before = $snapshot();
+$marked = $inbox(87)->markAll(null, $none, new DateTimeZone('UTC'));
+$seen87 = $db->fetchCol('SELECT mailmessageid FROM mailmessageuser WHERE userid = 87 AND seen = 1 ORDER BY mailmessageid');
+check($marked === 450 && $seen87 === $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND workstate IS NULL AND serverremoved IS NULL ORDER BY id", [$big]) && $snapshot() === $before
+	&& $total(87, $personal, ['unread' => '1']) === 2 && $total(87, $big, ['unread' => '1', 'work' => 'open']) === 2,
+	'Marked as read: only own read states of matching shared messages: ' . json_encode([$marked, count($seen87)]));
+check($inbox(87)->markAll(null, $none, new DateTimeZone('UTC')) === 0, 'Nothing left to mark');
+// Taken over: leaves the selection, appears in the own processing; an outdated view of a colleague conflicts.
+check($work(81, $lateId, 'take') === 'none' && $work(82, $lateId, 'take', null, 0) === 'MAIL_WORK_CONFLICT/409' && $row($big, 'Spät abgerufen')['workuserid'] === '81', 'Late message taken over manually');
+$after = $inbox(81)->messages($big, 1, $none);
+check($after['total'] === 449 && !in_array((string)$lateId, array_column($after['rows'], 'id'), true) && array_column($inbox(81)->messages($big, 1, ['work' => 'mine'])['rows'], 'id') === [(string)$lateId],
+	'After the takeover: gone from the selection, listed in the own processing');
+
 // --- Permissions: readers, foreign tenants, administrators without membership, tenant switching ---
 $request = $id($box, 'Neue Anfrage');
 $reader = $inbox(83)->message($request);
@@ -235,7 +288,10 @@ $moved = $row($box, 'Schub 1');
 check($moved['id'] === $movedRow['id'] && $moved['folder'] === 'Archiv' && (int)$moved['uid'] === $movedUid && $moved['workstate'] === 'progress' && $moved['workuserid'] === $movedRow['workuserid'] && $moved['serverremoved'] === null,
 	'Proven move keeps state and employee: ' . json_encode($moved));
 check($counts(81, $box, 'Archiv')[0] === 0 && $total((int)$moved['workuserid'], $box, ['work' => 'mine'], $archiv) === 1, 'Counted in the new folder');
+$archivNone = $total(81, $box, ['work' => 'none'], $archiv);
+check($archivNone > 0 && $archivNone === (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder = 'Archiv' AND workstate IS NULL AND serverremoved IS NULL", [$box]), 'Released folder: messages without a state are found');
 $service(85)->folder($box, $archiv, false);
+check(fails(fn() => $inbox(81)->folder($archiv)) === 'MAIL_NOT_FOUND/404', 'Withdrawn folder: its messages are no longer found');
 $holder = (int)$moved['workuserid'];
 $model = $inbox($holder);
 $visibleMine = array_sum(array_map(static fn($folder) => $folder['mine'], $model->folders($model->mailboxes())[$box]));
@@ -301,6 +357,8 @@ $logs = (int)$db->fetchOne('SELECT COUNT(*) FROM mailboxlog WHERE mailboxid = ?'
 $admin()->permission($box, 88, true);
 $admin()->permission($box, 88, true);
 check($db->fetchOne('SELECT canwork FROM mailboxuser WHERE mailboxid = ? AND userid = 88', [$box]) === '1' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailboxlog WHERE mailboxid = ?', [$box]) === $logs + 1, 'Granted once, logged once');
+$admin()->member($box, 88, true, false);
+check($db->fetchOne('SELECT canwork FROM mailboxuser WHERE mailboxid = ? AND userid = 88', [$box]) === '1', 'Adding an existing member again (older form) keeps a granted permission');
 $permissions = array_column($admin()->members($box)['members'], 'canwork', 'id');
 check($permissions === [81 => '1', 82 => '1', 83 => '0', 86 => '0', 88 => '1'], 'Members list their permission: ' . json_encode($permissions));
 check(fails(fn() => $admin()->permission($box, 87, true)) === 'MAIL_MEMBER_INVALID' && fails(fn() => $admin()->permission($box, 84, true)) === 'MAIL_MEMBER_INVALID'

@@ -131,6 +131,25 @@ $start = microtime(true);
 $marked = $inbox->markAll($a, Mail_Model_Inbox::filter(['q' => 'Rechnung']), $zone);
 $timings['mark search results read'] = microtime(true) - $start;
 check($marked > 1000 && $inbox->messages($a, 1, Mail_Model_Inbox::filter(['q' => 'Rechnung', 'unread' => '1']), $zone)['total'] === 0, 'Mark all on large data');
+// Messages without a processing state (shared mailbox A): two statements per page however many rows, an index on m, no full scan.
+$db->query("UPDATE mailmessage SET workstate = IF(id % 3 = 0, 'done', 'open') WHERE mailboxid = ? AND (id % 3 = 0 OR id % 5 = 0)", [$a]);
+$db->query('ANALYZE TABLE mailmessage');
+$none = Mail_Model_Inbox::filter(['work' => 'none']);
+$profiler = $db->getProfiler();
+$profiler->setEnabled(true);
+$stateless = $time('without processing state', fn() => $inbox->messages(null, 1, $none, $zone));
+$statements = $profiler->getQueryProfiles(null, true) ?: [];
+$profiler->setEnabled(false);
+$time('without state, page 100', fn() => $inbox->messages(null, 100, $none, $zone));
+$expected = $db->fetchCol("SELECT m.id FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid JOIN mailboxuser mu ON mu.mailboxid = m.mailboxid AND mu.userid = 31"
+	. " WHERE m.clientid = 1 AND b.type = 'shared' AND b.deleted = 0 AND m.workstate IS NULL AND m.serverremoved IS NULL AND (m.folder = 'INBOX' OR m.folder IS NULL) ORDER BY m.id DESC");
+check($stateless['total'] === count($expected) && array_column($stateless['rows'], 'id') === array_slice($expected, 0, 50) && count($statements) === 6, 'Without a state: latest stored first, 2 statements per page: '
+	. json_encode([$stateless['total'], count($expected), count($statements)]));
+$plan = $db->fetchAll('EXPLAIN ' . end($statements)->getQuery(), end($statements)->getQueryParams());
+$message = array_values(array_filter($plan, static fn($step) => $step['table'] === 'm'))[0];
+printf("  plan of the list without state: %s\n", implode(' | ', array_map(static fn($step) => $step['table'] . ':' . $step['type'] . ':' . ($step['key'] ?? '-') . ':' . $step['rows'], $plan)));
+check($message['type'] !== 'ALL' && $message['key'] !== null, 'Messages read by index: ' . json_encode($message));
+$db->query('UPDATE mailmessage SET workstate = NULL WHERE mailboxid = ?', [$a]);
 foreach ($timings as $label => $seconds) printf("  %-28s %6.1f ms\n", $label, $seconds * 1000);
 check(max($timings) < 2.0, 'Every list operation stays below 2 s on 20,000 messages');
 
