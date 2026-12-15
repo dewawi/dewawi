@@ -462,7 +462,8 @@ class Mail_Service_Mailbox
 
 	/**
 	 * Membership changes; giving oneself access needs an explicit confirmation and is logged separately. A new member may
-	 * also get the permission to work on requests together ($canWork); an existing membership stays as it is.
+	 * also get the permission to work on requests together ($canWork); an existing membership stays as it is. Only an
+	 * effective change is logged, in the same transaction: repeated, parallel and void requests leave no entry.
 	 */
 	public function member(int $id, int $userId, bool $add, bool $confirmSelf, bool $canWork = false): void
 	{
@@ -471,14 +472,18 @@ class Mail_Service_Mailbox
 			// Only active users whose home tenant is this tenant; parent/child tenant sharing does not count.
 			if (!$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
 			if ($userId === $this->userId && !$confirmSelf) throw new DomainException('MAIL_MEMBER_SELF_CONFIRM');
+		}
+		$this->logged(function () use ($id, $userId, $add, $canWork): void {
+			if (!$add) {
+				if ($this->db->delete('mailboxuser', ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId])) $this->log($id, 'member_removed', $userId);
+				return;
+			}
 			$added = $this->db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, canwork, created, createdby) VALUES (?, ?, ?, ?, ?, ?)',
 				[$this->clientId, $id, $userId, $canWork ? 1 : 0, date('Y-m-d H:i:s'), $this->userId])->rowCount();
+			if (!$added) return;
 			$this->log($id, $userId === $this->userId ? 'member_self_added' : 'member_added', $userId);
-			if ($added && $canWork) $this->log($id, 'member_work_granted', $userId);
-		} else {
-			$this->db->delete('mailboxuser', ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId]);
-			$this->log($id, 'member_removed', $userId);
-		}
+			if ($canWork) $this->log($id, 'member_work_granted', $userId);
+		});
 	}
 
 	/**
@@ -489,11 +494,20 @@ class Mail_Service_Mailbox
 	{
 		$this->sharedAdmin($id);
 		if ($canWork && !$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
-		$member = $this->db->fetchOne('SELECT canwork FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ?', [$this->clientId, $id, $userId]);
-		if ($member === false) throw new DomainException('MAIL_MEMBER_INVALID');
-		if ((int)$member === ($canWork ? 1 : 0)) return;
-		$this->db->update('mailboxuser', ['canwork' => $canWork ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId]);
-		$this->log($id, $canWork ? 'member_work_granted' : 'member_work_revoked', $userId);
+		if ($this->db->fetchOne('SELECT 1 FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ?', [$this->clientId, $id, $userId]) === false) throw new DomainException('MAIL_MEMBER_INVALID');
+		// The update itself decides whether the permission changes; a parallel or repeated request changes and logs nothing.
+		$this->logged(function () use ($id, $userId, $canWork): void {
+			if ($this->db->update('mailboxuser', ['canwork' => $canWork ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'canwork <> ?' => $canWork ? 1 : 0]))
+				$this->log($id, $canWork ? 'member_work_granted' : 'member_work_revoked', $userId);
+		});
+	}
+
+	// A membership change and its log entries are stored together or not at all.
+	private function logged(callable $change): void
+	{
+		$this->db->beginTransaction();
+		try { $change(); $this->db->commit(); }
+		catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
 	}
 
 	/** Audit trail without secrets, for administrators and the owner of a personal mailbox. */
