@@ -20,6 +20,8 @@
     'UPDATES_MIGRATION_MAIL_SHARED_WORK' => 'Email inbox: shared processing',
     'UPDATES_MIGRATION_MAIL_SEARCH_PENDING' => 'Email inbox: search text backfill without full scans',
     'UPDATES_MIGRATION_MAIL_MESSAGE_LINKS' => 'Email inbox: assignment to contacts and records',
+    'UPDATES_MIGRATION_MAIL_COMPOSE' => 'Email: writing, replying and forwarding',
+    'UPDATES_MIGRATION_EMAIL_MESSAGE_TEXT' => 'Email sending: complete addresses and subject of sent messages',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

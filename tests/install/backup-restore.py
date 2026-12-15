@@ -196,6 +196,9 @@ def fixture_files(source):
         'configs/mail-credentials.key': b'DEWAWI-MAIL-KEY-1 synthetic-test-key-material\n',
         'configs/mail.ini': b'[network]\nallow[] = "192.0.2.0/24"\n',
         'files/mail/0/7/1/ab/' + 'ab' * 32 + '.eml': b'Subject: synthetic\r\n\r\nbody\r\n',
+        # Writing email (E3): a private draft attachment and the prepared copy of a sent message.
+        'files/mail/0/7/draft/5/' + 'cd' * 32: b'%PDF-1.4 synthetic draft attachment',
+        'files/mail/0/7/send/ef/' + 'ef' * 32 + '.eml': b'Subject: sent\r\n\r\nbody\r\n',
         'cache/thumbs/media/generated.jpg': b'regenerable thumbnail',
         'session/sess_test': b'regenerable session',
         'logs/application.log': b'operational log',
@@ -275,6 +278,8 @@ def test_files(work):
           'mail credential key not restored unchanged with mode 0600')
     check((restored / 'configs/mail.ini').is_file() and any(name.startswith('files/mail/') for name in names),
           'mail settings or private mail originals missing from the backup')
+    check(all((restored / name).read_bytes() == (source / name).read_bytes() for name in ('files/mail/0/7/draft/5/' + 'cd' * 32, 'files/mail/0/7/send/ef/' + 'ef' * 32 + '.eml')),
+          'draft attachments or prepared sent messages not restored unchanged')
     check(not any((restored / name).exists() for name in ('cache', 'session', 'logs')),
           'runtime directories were restored')
 

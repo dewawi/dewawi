@@ -64,7 +64,18 @@ search text directly instead of reading the whole message table; it changes no d
 mail tenant, message, fixed target type, target tenant and internal target ID),
 `mailmessagelinklog` (who linked, corrected and removed which target, without texts or
 addresses) and the index `mailmessage.mailbox_inreplyto` for the conversation view; existing
-messages get no assignments. Fresh
+messages get no assignments. 014 adds writing email: `mailboxuser.cansend` (send permission,
+0 for existing members), the sender of a shared mailbox (`mailbox.sendmode`, `sendaddress`,
+`sendername`, `sendsignature`, an own SMTP account with the encrypted, endpoint-bound password
+`smtpcredential`, and the approval `sendbinding`, `sendauthorized`, `sendauthorizedby`), the copy
+in Sent (`mailbox.sentcopy`, off, `sentfolderid`) and the tables `maildraft`, `maildraftfile`,
+`mailsend` (one attempt per draft revision, unique) and `mailsendlink`; it changes no data and
+creates no jobs. 015 widens `emailmessage.recipient`, `cc`, `bcc` and `subject` to `text` and
+stores the texts of sent messages (`sender`, `recipient`, `cc`, `bcc`, `replyto`, `subject`,
+`body`) in utf8mb4; values stay unchanged, the table is rebuilt once (about 11 s for 200,000
+messages of 2.3 KB in the test) and writes to it wait meanwhile. The 1.1.8 baseline
+verification accepts exactly these definitions (see
+[narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

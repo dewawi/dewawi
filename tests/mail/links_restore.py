@@ -2,7 +2,7 @@
 """Message assignments with filled data across upgrade, backup and restore (A16); disposable MariaDB servers only.
 
 A release 1.1.9 installation (its structure, data and registered snapshot) gets old sending history, mailboxes,
-memberships and messages, then the M1 runner applies the pending migrations up to 1.2.0/013. Status checks stay
+memberships and messages, then the M1 runner applies the pending migrations up to 1.2.0/015. Status checks stay
 read-only and nothing is assigned automatically. Confirmed shared and personal assignments and a logged correction
 follow through the regular services. The database is backed up with the documented mariadb-dump call
 (TECHNICAL_MODERNIZATION.md, tests/install/backup-restore.py) and restored into a second, separate server, where
@@ -92,7 +92,7 @@ def contents(server):
     return {name: server.sql(query) for name, query in queries.items()}
 
 
-def complete(server, tables=('mailmessage', 'mailmessagelink', 'mailmessagelinklog', 'emailmessage', 'mailbox', 'mailboxuser', 'mailboxlog', 'dewawi_schema_migration', 'permission', 'user', 'quote', 'contact', 'contactperson')):
+def complete(server, tables=('mailmessage', 'mailmessagelink', 'mailmessagelinklog', 'emailmessage', 'mailbox', 'mailboxuser', 'mailboxlog', 'dewawi_schema_migration', 'permission', 'user', 'quote', 'contact', 'contactperson', 'maildraft', 'mailsend', 'mailsendlink')):
     return {table: server.sql(f'SELECT * FROM `{table}` ORDER BY 1, 2, 3') for table in tables}
 
 
@@ -147,7 +147,7 @@ try:
 
     registry = json.loads((ROOT/'install/config/migrations/registry.json').read_text())
     expected = ['1.1.9-1.2.0/' + entry['file'] for entry in registry['transitions'][1]['migrations']]
-    check(expected[-1] == '1.1.9-1.2.0/013-mail-message-links.sql' and len(expected) == 13, 'Catalog does not end with 1.2.0/013')
+    check(expected[-1] == '1.1.9-1.2.0/015-email-message-text.sql' and len(expected) == 15, 'Catalog does not end with 1.2.0/015')
     status = migrate('status')
     check([item['id'] if isinstance(item, dict) else item for item in status['pending']] == expected, 'Pending migrations of the release installation: ' + json.dumps(status)[:800])
     applied = migrate('apply')
@@ -163,6 +163,9 @@ try:
     check(contents(source) == before, 'Upgrade changed old messages, sending history, memberships or records')
     check(source.sql('SELECT COUNT(*) FROM mailmessagelink') == '0' and source.sql('SELECT COUNT(*) FROM mailmessagelinklog') == '0', 'Upgrade created assignments')
     check(source.sql('SELECT GROUP_CONCAT(canwork) FROM mailboxuser') == '0,0,0', 'Upgrade granted the work right to existing members')
+    # E3: no member may send, no mailbox has a sender or a copy in Sent, no draft, attempt or copy job exists.
+    check(source.sql('SELECT GROUP_CONCAT(cansend) FROM mailboxuser') == '0,0,0' and source.sql('SELECT COUNT(*) FROM mailbox WHERE sendmode IS NOT NULL OR sentcopy <> 0 OR smtpcredential IS NOT NULL') == '0'
+          and source.sql('SELECT (SELECT COUNT(*) FROM maildraft) + (SELECT COUNT(*) FROM maildraftfile) + (SELECT COUNT(*) FROM mailsend) + (SELECT COUNT(*) FROM mailsendlink)') == '0', 'Upgrade granted sending or created jobs')
 
     # 5. Confirmed assignments through the services, a logged correction and refusals that change nothing.
     changes = source.php('links', json.dumps(ids))
@@ -214,7 +217,7 @@ try:
     # 8. The copy is separate: a change there leaves the source untouched.
     restored.sql(f"DELETE FROM mailmessagelink WHERE mailmessageid = {ids['personal']}")
     check(complete(restored) != state and complete(source) == state, 'The comparison misses a change, or a change in the restored copy reached the source')
-    print(f"PASS: {checks} checks: release 1.1.9 with data upgraded to 1.2.0/013 without assignments, {len(links)} confirmed assignments and {len(log)} log entries "
+    print(f"PASS: {checks} checks: release 1.1.9 with data upgraded to 1.2.0/015 without assignments or send rights, {len(links)} confirmed assignments and {len(log)} log entries "
           'backed up and restored separately with the same messages, sending and migration history, rights and schema')
 finally:
     for server in [restored, source]:

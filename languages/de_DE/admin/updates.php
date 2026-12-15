@@ -20,6 +20,8 @@
     'UPDATES_MIGRATION_MAIL_SHARED_WORK' => 'E-Mail-Posteingang: gemeinsame Bearbeitung',
     'UPDATES_MIGRATION_MAIL_SEARCH_PENDING' => 'E-Mail-Posteingang: Suchtext-Nachtrag ohne Vollscan',
     'UPDATES_MIGRATION_MAIL_MESSAGE_LINKS' => 'E-Mail-Posteingang: Zuordnung zu Kontakten und Vorgängen',
+    'UPDATES_MIGRATION_MAIL_COMPOSE' => 'E-Mail: Schreiben, Antworten und Weiterleiten',
+    'UPDATES_MIGRATION_EMAIL_MESSAGE_TEXT' => 'E-Mail-Versand: vollständige Adressen und Betreff gesendeter Nachrichten',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

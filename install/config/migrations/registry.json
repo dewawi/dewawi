@@ -29,7 +29,9 @@
                 {"file": "010-item-option-rules.sql", "depends": ["1.1.9-1.2.0/009-mail-content-index.sql"]},
                 {"file": "011-mail-shared-work.sql", "depends": ["1.1.9-1.2.0/010-item-option-rules.sql"]},
                 {"file": "012-mail-search-pending.sql", "depends": ["1.1.9-1.2.0/011-mail-shared-work.sql"]},
-                {"file": "013-mail-message-links.sql", "depends": ["1.1.9-1.2.0/012-mail-search-pending.sql"]}
+                {"file": "013-mail-message-links.sql", "depends": ["1.1.9-1.2.0/012-mail-search-pending.sql"]},
+                {"file": "014-mail-compose.sql", "depends": ["1.1.9-1.2.0/013-mail-message-links.sql"]},
+                {"file": "015-email-message-text.sql", "depends": ["1.1.9-1.2.0/014-mail-compose.sql"]}
             ]
         }
     ]
