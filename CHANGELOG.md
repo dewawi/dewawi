@@ -495,8 +495,9 @@ Entwicklungsstand.
   Postfächer keinen Absender, es entstehen keine Aufträge.
 - Migration `1.1.9-1.2.0/015-email-message-text.sql` (hängt von 014 ab): `emailmessage.recipient`,
   `cc`, `bcc` und `subject` als `text`, die gespeicherten Texte (`sender`, `recipient`, `cc`,
-  `bcc`, `replyto`, `subject`, `body`) in utf8mb4. Werte bleiben unverändert. Die Tabelle wird
-  einmal neu aufgebaut (200.000 Nachrichten mit je 2,3 KB Text: 11 s im Test); während dessen
+  `bcc`, `replyto`, `subject`, `body`) in utf8mb4 mit fester Sortierung `utf8mb4_general_ci`
+  (unabhängig von der Voreinstellung des Datenbankservers). Werte bleiben unverändert. Die
+  Tabelle wird einmal neu aufgebaut (200.000 Nachrichten mit je 2,3 KB Text: 11 s im Test); während dessen
   warten Schreibzugriffe auf gesendete Nachrichten. Die Baseline-Prüfung 1.1.8 akzeptiert genau
   diese Definition (enge Kompatibilitätsregel, siehe `tools/migrations/README.md`).
 

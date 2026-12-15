@@ -151,11 +151,11 @@ INSERT INTO user (id,clientid,password,emailsignature) VALUES
     # 1.1.9-1.2.0/015 widens the stored texts of sent messages: exactly that definition is accepted, nothing else.
     texts = [('sender', 'varchar(255)', 'varchar(255)'), ('recipient', 'text', 'varchar(255)'), ('cc', 'text', 'varchar(255)'), ('bcc', 'text', 'varchar(255)'), ('replyto', 'varchar(255)', 'varchar(255)'),
              ('subject', 'text', 'varchar(255)'), ('body', 'longtext', 'longtext')]
-    widened = 'ALTER TABLE emailmessage ' + ', '.join(f'MODIFY COLUMN `{column}` {wide} CHARACTER SET utf8mb4 DEFAULT NULL' for column, wide, _ in texts)
+    widened = 'ALTER TABLE emailmessage ' + ', '.join(f'MODIFY COLUMN `{column}` {wide} CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL' for column, wide, _ in texts)
     sql(widened, name)
     check(json.loads(cli(name, 'plan').stdout)['baseline'] == 'verified_not_registered' and c['no_history'](name), 'Exact 015 definition of the sent message texts accepted')
     for change, issue in [('MODIFY COLUMN subject mediumtext CHARACTER SET utf8mb4 DEFAULT NULL', 'emailmessage.columns.subject'), ('MODIFY COLUMN cc text CHARACTER SET utf8mb4 NOT NULL', 'emailmessage.columns.cc'),
-                          ('MODIFY COLUMN recipient text CHARACTER SET utf8 DEFAULT NULL', 'emailmessage.columns.recipient'), ('MODIFY COLUMN attachment longtext DEFAULT NULL', 'emailmessage.columns.attachment')]:
+                          ('MODIFY COLUMN recipient text CHARACTER SET utf8 DEFAULT NULL', 'emailmessage.columns.recipient'), ('MODIFY COLUMN body longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL', 'emailmessage.columns.body'), ('MODIFY COLUMN attachment longtext DEFAULT NULL', 'emailmessage.columns.attachment')]:
         sql('ALTER TABLE emailmessage ' + change, name)
         check(issue in cli(name, 'plan', success=False).stderr and c['no_history'](name), 'Other variation of the sent message texts remains blocked: ' + change)
         sql(widened + ', MODIFY COLUMN attachment text DEFAULT NULL', name)

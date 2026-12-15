@@ -72,9 +72,9 @@ in Sent (`mailbox.sentcopy`, off, `sentfolderid`) and the tables `maildraft`, `m
 `mailsend` (one attempt per draft revision, unique) and `mailsendlink`; it changes no data and
 creates no jobs. 015 widens `emailmessage.recipient`, `cc`, `bcc` and `subject` to `text` and
 stores the texts of sent messages (`sender`, `recipient`, `cc`, `bcc`, `replyto`, `subject`,
-`body`) in utf8mb4; values stay unchanged, the table is rebuilt once (about 11 s for 200,000
-messages of 2.3 KB in the test) and writes to it wait meanwhile. The 1.1.8 baseline
-verification accepts exactly these definitions (see
+`body`) in utf8mb4 with the named collation `utf8mb4_general_ci`, not the server default;
+values stay unchanged, the table is rebuilt once (about 11 s for 200,000 messages of 2.3 KB
+in the test) and writes to it wait meanwhile. The 1.1.8 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
