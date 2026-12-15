@@ -57,7 +57,9 @@ with the index `mailbox_work`, `mailboxuser.canwork` (edit permission; existing 
 reading only) and `mailfolder.arrivaluid`/`arrivalsince` (the arrival boundary of new
 requests). Existing messages get no state. The boundary is set only for folders whose
 retrieval is complete, so only messages arriving after the update become open requests (see
-`docs/mail-inbox.md`). Fresh
+`docs/mail-inbox.md`). 012 adds the index `mailmessage.search_pending` on the first character
+of `searchtext`, with which each start of the mail worker finds the messages still without
+search text directly instead of reading the whole message table; it changes no data. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

@@ -18,6 +18,7 @@
     'UPDATES_MIGRATION_MAIL_CONTENT_INDEX' => 'Email inbox: content index for retrieval',
     'UPDATES_MIGRATION_ITEM_OPTION_RULES' => 'Items: option data and option rules',
     'UPDATES_MIGRATION_MAIL_SHARED_WORK' => 'Email inbox: shared processing',
+    'UPDATES_MIGRATION_MAIL_SEARCH_PENDING' => 'Email inbox: search text backfill without full scans',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

@@ -18,6 +18,7 @@
     'UPDATES_MIGRATION_MAIL_CONTENT_INDEX' => 'E-Mail-Posteingang: Inhaltsindex für den Abruf',
     'UPDATES_MIGRATION_ITEM_OPTION_RULES' => 'Artikel: Optionsdaten und Optionsregeln',
     'UPDATES_MIGRATION_MAIL_SHARED_WORK' => 'E-Mail-Posteingang: gemeinsame Bearbeitung',
+    'UPDATES_MIGRATION_MAIL_SEARCH_PENDING' => 'E-Mail-Posteingang: Suchtext-Nachtrag ohne Vollscan',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

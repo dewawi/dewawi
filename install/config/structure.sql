@@ -3884,6 +3884,7 @@ CREATE TABLE `mailmessage` (
   KEY `mailbox_messageid` (`clientid`, `mailboxid`, `messageid`),
   KEY `mailbox_content` (`clientid`, `mailboxid`, `rawsha256`),
   KEY `mailbox_work` (`clientid`, `mailboxid`, `workstate`, `workuserid`),
+  KEY `search_pending` (`searchtext`(1)),
   FULLTEXT KEY `message_search` (`subject`, `fromname`, `fromaddress`, `searchtext`),
   CONSTRAINT `mailmessage_mailbox` FOREIGN KEY (`clientid`, `mailboxid`) REFERENCES `mailbox` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

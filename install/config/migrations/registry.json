@@ -27,7 +27,8 @@
                 {"file": "008-ebay-credentials.sql", "depends": ["1.1.9-1.2.0/007-mail-folders.sql"]},
                 {"file": "009-mail-content-index.sql", "depends": ["1.1.9-1.2.0/008-ebay-credentials.sql"]},
                 {"file": "010-item-option-rules.sql", "depends": ["1.1.9-1.2.0/009-mail-content-index.sql"]},
-                {"file": "011-mail-shared-work.sql", "depends": ["1.1.9-1.2.0/010-item-option-rules.sql"]}
+                {"file": "011-mail-shared-work.sql", "depends": ["1.1.9-1.2.0/010-item-option-rules.sql"]},
+                {"file": "012-mail-search-pending.sql", "depends": ["1.1.9-1.2.0/011-mail-shared-work.sql"]}
             ]
         }
     ]

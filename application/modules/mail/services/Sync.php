@@ -605,10 +605,14 @@ class Mail_Service_Sync
 		return $changed;
 	}
 
-	/** Fills the search text of messages stored before it existed. */
+	// Messages still without search text (NULL), found through the index search_pending (migration 012): a complete index
+	// costs one index lookup per start, not a scan of the message table. No order is needed, every message is reached.
+	public const BACKFILL = 'SELECT id, clientid, bodytext, bodyhtml, recipients, cc FROM mailmessage WHERE searchtext IS NULL';
+
+	/** Fills the search text of messages stored before it existed, at most $limit per worker start. */
 	public function backfill(int $limit = 500): int
 	{
-		$rows = $this->db->fetchAll('SELECT id, clientid, bodytext, bodyhtml, recipients, cc FROM mailmessage WHERE searchtext IS NULL ORDER BY id LIMIT ' . max(1, $limit));
+		$rows = $this->db->fetchAll(self::BACKFILL . ' LIMIT ' . max(1, $limit));
 		foreach ($rows as $row) {
 			$text = Mail_Service_Import::searchText($row['bodytext'], $row['bodyhtml'], $row['recipients'], $row['cc']);
 			// An empty marker keeps messages without visible text from being selected again.
