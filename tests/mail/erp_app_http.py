@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+"""E2 through the regular application: isolated Apache, PHP and MariaDB with the real index.php, Bootstrap, plugin chain
+(ACL, CSRF), the real mail, quote, contact, task, process and shop inquiry pages and their tabs, driven by Chromium
+(chromedriver) in German and English at 1280 and 390 px. Synthetic data only; nothing leaves the loopback. The Apache
+access log is the network record: one click on a messages tab must load the history once. Screenshots are kept with
+DEWAWI_MAIL_SCREENSHOTS=<directory>."""
+import base64
+import grp
+import http.client
+import urllib.error
+import importlib.util
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+from urllib.parse import urlencode
+
+root = Path(__file__).resolve().parents[2]
+apache = shutil.which('apache2')
+if not apache or not shutil.which('chromedriver'):
+    raise SystemExit('Apache and chromedriver are required for this test')
+PASSWORD = 'isolated-mail-erp-test-only'
+DATABASE = 'dewawi_mail_erp_test'
+checks = 0
+
+
+def check(condition, message):
+    global checks
+    if not condition:
+        raise AssertionError(message)
+    checks += 1
+
+
+work = Path(tempfile.mkdtemp(prefix='dewawi-mail-erp-'))
+database = server = driver = None
+try:
+    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if init.returncode:
+        raise SystemExit(init.stdout)
+    sock = str(work / 'mysql.sock')
+    database = subprocess.Popen(['mariadbd', '--no-defaults', '--user=root', '--datadir=' + str(work / 'data'), '--socket=' + sock, '--skip-networking',
+                                 '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if database.poll() is not None:
+            raise SystemExit((work / 'server.log').read_text())
+        if Path(sock).exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket=' + sock, '--user=root', 'ping'], capture_output=True).returncode == 0:
+            break
+        time.sleep(0.1)
+    client = ['mariadb', '--no-defaults', '--socket=' + sock, '--user=root', '--batch', '--skip-column-names', '--default-character-set=utf8mb4']
+    subprocess.run(client + ['-e', f'CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4'], check=True)
+    for name in ['structure.sql', 'data.sql']:
+        with open(root / 'install/config' / name, 'rb') as sql_file:
+            subprocess.run(client + [DATABASE], stdin=sql_file, check=True)
+
+    def sql(statement):
+        return subprocess.run(client + [DATABASE, '-e', statement], check=True, capture_output=True, text=True).stdout.rstrip('\n')
+
+    def php(code):
+        script = ('<?php error_reporting(E_ALL & ~E_DEPRECATED); set_include_path(' + json.dumps(str(root / 'library')) + ');'
+                  ' spl_autoload_register(static function ($class) { if ($path = stream_resolve_include_path(str_replace("_", "/", $class) . ".php")) require_once $path; });'
+                  f" $db = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => {json.dumps(sock)}, 'username' => 'root', 'password' => '', 'dbname' => '{DATABASE}', 'charset' => 'utf8mb4']);"
+                  ' $row = static function (string $table, array $values) use ($db): int {'
+                  "  foreach ($db->fetchAll(\"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'\", [$table]) as $column) {"
+                  "   $values += [$column['COLUMN_NAME'] => match (true) { str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) => 0,"
+                  "    in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) => '2026-01-01 00:00:00', default => '' }]; }"
+                  '  $db->insert($table, $values); return (int)$db->lastInsertId(); };' + code)
+        result = subprocess.run(['php'], input=script, capture_output=True, text=True, timeout=120)
+        if result.returncode:
+            raise RuntimeError(result.stdout + result.stderr)
+        return json.loads(result.stdout or 'null')
+
+    # Tenant 1: Anna (2001) handles the shared mailbox "Info" and owns a personal one; Lea (2002) reads "Info" and may
+    # only view quotes; Otto (2003) sees contacts and quotes without any mailbox; the administrator (2004) has no
+    # membership; Fritz (2005) works in tenant 2. Contact 31001 with contact person Max, quote 41123 (numbered, read
+    # view) with a sending record and 30 older assigned messages, task 4101 and shop inquiry 4201 without a customer.
+    hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
+    seed = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+$db->query("SET SESSION sql_mode = ''");
+foreach (['permission', 'user'] as $table) $db->query('DELETE FROM ' . $table);
+$db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (2, 0, 'Zweiter Mandant', 0)");
+$db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Europe/Berlin', 'de_DE', 2)");
+$editor = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view', 'add', 'edit'], 'inquiry' => ['view']], 'sales' => ['quote' => ['view', 'edit']], 'processes' => ['process' => ['view', 'edit']]];
+$viewer = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view'], 'inquiry' => ['view']], 'sales' => ['quote' => ['view']]];
+foreach ([2001 => ['anna', 1, 0, $editor], 2002 => ['lea', 1, 0, $viewer], 2003 => ['otto', 1, 0, $viewer], 2004 => ['admin', 1, 1, $editor], 2005 => ['fritz', 2, 0, $editor]] as $id => [$name, $client, $admin, $rights]) {
+	$row('user', ['id' => $id, 'username' => 'mail-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => $admin, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
+	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
+}
+$db->query("UPDATE increment SET contactid = 31100 WHERE clientid = 1");
+$row('contact', ['id' => 3001, 'contactid' => 31001, 'catid' => 0, 'name1' => 'Kälte & Söhne GmbH', 'clientid' => 1, 'deleted' => 0]);
+$row('address', ['parentid' => 3001, 'module' => 'contacts', 'controller' => 'contact', 'type' => 'billing', 'city' => 'Kassel', 'clientid' => 1, 'deleted' => 0]);
+$row('contactperson', ['id' => 3011, 'parentid' => 3001, 'module' => 'contacts', 'controller' => 'contact', 'firstname' => 'Max', 'lastname' => 'Mustermann', 'clientid' => 1, 'deleted' => 0]);
+$row('email', ['module' => 'contacts', 'controller' => 'contactperson', 'parentid' => 3011, 'email' => 'max@kaelte.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
+// The same service address at two companies: never chosen automatically.
+foreach ([3002 => [31002, 'Frost AG', 'Fulda'], 3003 => [31003, 'Eis GmbH', 'Erfurt']] as $id => [$number, $name, $city]) {
+	$row('contact', ['id' => $id, 'contactid' => $number, 'catid' => 0, 'name1' => $name, 'clientid' => 1, 'deleted' => 0]);
+	$row('address', ['parentid' => $id, 'module' => 'contacts', 'controller' => 'contact', 'type' => 'billing', 'city' => $city, 'clientid' => 1, 'deleted' => 0]);
+	$row('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => $id, 'email' => 'service@doppelt.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
+}
+$quote = ['quoteid' => 41123, 'contactid' => 31001, 'title' => 'Kühlzelle', 'billingname1' => 'Kälte & Söhne GmbH', 'quotedate' => '2026-12-01', 'state' => 105, 'clientid' => 1, 'deleted' => 0];
+$row('quote', ['id' => 4001] + $quote);
+$row('quote', ['id' => 4002, 'quoteid' => 41124, 'title' => 'Tiefkühlraum'] + $quote);
+$row('quote', ['id' => 4091, 'quoteid' => 41123, 'title' => 'Fremdes Angebot', 'billingname1' => 'Fremd', 'clientid' => 2] + $quote);
+$row('task', ['id' => 4101, 'contactid' => 0, 'title' => 'Rückruf Kühlraum', 'taskdate' => '2026-12-08', 'clientid' => 1, 'deleted' => 0]);
+$row('process', ['id' => 4301, 'title' => 'Projekt Kühlhaus', 'contactid' => 0, 'clientid' => 1, 'deleted' => 0]);
+$row('shopinquirydata', ['id' => 4201, 'formid' => 1, 'shopid' => 1, 'token' => 'erp-flow', 'data' => '{}', 'status' => 'new', 'contactid' => 0, 'quoteid' => 0, 'clientid' => 1, 'created' => '2026-12-09 10:00:00', 'deleted' => 0]);
+// Sending records of both quotes and the shop inquiry's notification, which stays in the inquiry's own list.
+foreach ([[8001, 4001, 'Ihr Angebot 41123', '2026-12-01 09:00:00', 'sales', 'quote'], [8002, 4002, 'Ihr Angebot 41124', '2026-12-02 09:00:00', 'sales', 'quote'],
+	[8003, 4201, 'Ihre Shop-Anfrage', '2026-12-09 10:01:00', 'shops', 'inquiry']] as [$id, $document, $subject, $sent, $module, $controller]) {
+	$row('emailmessage', ['id' => $id, 'contactid' => $module === 'sales' ? 3001 : 0, 'documentid' => $document, 'module' => $module, 'controller' => $controller, 'sender' => 'info@firma.test', 'recipient' => 'max@kaelte.test',
+		'subject' => $subject, 'body' => 'Anbei', 'clientid' => 1, 'messagesent' => $sent, 'messagesentby' => 2001, 'response' => 'sent', 'deliverystatus' => 'accepted', 'deleted' => 0]);
+}
+$box = static function (array $values) use ($db, $now): int { $db->insert('mailbox', $values + ['created' => $now]); return (int)$db->lastInsertId(); };
+$info = $box(['clientid' => 1, 'name' => 'Info', 'address' => 'info@firma.test', 'type' => 'shared']);
+$own = $box(['clientid' => 1, 'name' => 'Anna privat', 'address' => 'anna@firma.test', 'type' => 'personal', 'owneruserid' => 2001]);
+$foreign = $box(['clientid' => 2, 'name' => 'Info Zwei', 'address' => 'info@zwei.test', 'type' => 'shared']);
+foreach ([[1, $info, 2001, 1], [1, $own, 2001, 0], [1, $info, 2002, 0], [2, $foreign, 2005, 1]] as [$client, $mailbox, $user, $canWork]) {
+	$db->insert('mailboxuser', ['clientid' => $client, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+}
+$n = 0;
+$add = static function (int $mailbox, string $subject, string $received, array $values = []) use ($db, $now, &$n): int {
+	$n++;
+	$db->insert('mailmessage', $values + ['clientid' => 1, 'mailboxid' => $mailbox, 'sourcekey' => hash('sha256', 'erpflow' . $n), 'source' => 'import', 'folder' => 'INBOX', 'subject' => $subject,
+		'fromname' => 'Max Mustermann', 'fromaddress' => 'max@kaelte.test', 'recipients' => json_encode([['name' => '', 'address' => 'info@firma.test']]), 'bodytext' => 'Guten Tag, ' . $subject,
+		'searchtext' => $subject . ' Guten Tag', 'receivedutc' => $received, 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/erpflow/' . $n, 'rawsize' => 1,
+		'rawsha256' => str_repeat('a', 64), 'created' => $now]);
+	return (int)$db->lastInsertId();
+};
+$at = static fn(string $day, int $minutes) => gmdate('Y-m-d H:i:s', strtotime($day . ' UTC') + $minutes * 60);
+// 30 earlier messages assigned to quote 41123: two history pages; the oldest has an emoji and HTML in its subject.
+for ($i = 0; $i < 30; $i++) {
+	$id = $add($info, 'Frühere Abstimmung ' . $i . ($i ? '' : ' – Kälte 😀 <b>fett</b>'), $at('2026-11-01 08:00:00', $i * 60));
+	$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $id, 'targettype' => 'quote', 'targetclientid' => 1, 'targetid' => 4001, 'created' => $now, 'createdby' => 2001]);
+}
+// One request per browser run, each on page 2 of the search "Kühlzelle" across all inboxes (50 newer hits on page 1),
+// plus a message to assign from the quote, from the task and from the inquiry.
+$runs = [];
+foreach (['de_DE', 'en_US'] as $l => $locale) foreach ([1280, 390] as $w => $width) {
+	$k = $l * 2 + $w;
+	$runs[$locale . $width] = ['request' => $add($info, 'Rückfrage zu Angebot 41123 Kühlzelle (' . $locale . ' ' . $width . ')', $at('2026-12-10 08:00:00', $k)),
+		'extra' => $add($info, 'Nachtrag Maße ' . $locale . ' ' . $width, $at('2026-12-09 08:00:00', $k))];
+}
+for ($i = 0; $i < 50; $i++) $add($info, 'Kühlzelle Rundschreiben ' . $i, $at('2026-12-12 08:00:00', $i));
+$personal = $add($own, 'Privat: Angebot 41123', $at('2026-12-11 08:00:00', 0));
+$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $personal, 'targettype' => 'quote', 'targetclientid' => 1, 'targetid' => 4001, 'created' => $now, 'createdby' => 2001]);
+$ambiguous = $add($info, 'Wartungsvertrag', $at('2026-12-11 09:00:00', 0), ['fromname' => 'Service', 'fromaddress' => 'service@doppelt.test']);
+$unknown = $add($info, 'Anfrage Kühlraum', $at('2026-12-11 10:00:00', 0), ['fromname' => 'Nora Neu', 'fromaddress' => 'nora@neu.test']);
+$call = $add($info, 'Bitte um Rückruf', $at('2026-12-11 11:00:00', 0), ['fromname' => '', 'fromaddress' => 'anonym@extern.test']);
+$shop = $add($info, 'Frage zur Shop-Anfrage', $at('2026-12-11 12:00:00', 0), ['fromname' => '', 'fromaddress' => 'kunde@shop.test']);
+$revoked = $add($info, 'Angebot 41124 Rückfrage', $at('2026-12-11 13:00:00', 0));
+$db->insert('mailmessage', ['clientid' => 2, 'mailboxid' => $foreign, 'sourcekey' => hash('sha256', 'erpflow-foreign'), 'source' => 'import', 'folder' => 'INBOX', 'subject' => 'Fremde Rückfrage zu Angebot 41123',
+	'fromname' => 'Max Mustermann', 'fromaddress' => 'max@kaelte.test', 'recipients' => '[]', 'bodytext' => 'Fremd', 'searchtext' => 'Fremd', 'receivedutc' => $now, 'seenatimport' => 0,
+	'parsestatus' => 'complete', 'rawpath' => 'files/mail/erpflow/foreign', 'rawsize' => 1, 'rawsha256' => str_repeat('b', 64), 'created' => $now]);
+echo json_encode(['runs' => $runs, 'personal' => $personal, 'ambiguous' => $ambiguous, 'unknown' => $unknown, 'call' => $call, 'shop' => $shop, 'revoked' => $revoked, 'info' => $info]);
+'''.replace('HASH', "'" + hashed + "'"))
+
+    site = work / 'site'
+    for folder in ['cache', 'session', 'logs', 'files', 'media', 'configs']:
+        (site / folder).mkdir(parents=True)
+    for name in ['application', 'library', 'languages', 'templates', 'js', 'css', 'images']:
+        (site / name).symlink_to(root / name, target_is_directory=True)
+    for name in ['application.ini', 'version.php']:
+        (site / 'configs' / name).symlink_to(root / 'configs' / name)
+    shutil.copy(root / 'index.php', site / 'index.php')
+    shutil.copy(root / '.htaccess', site / '.htaccess')
+    (site / 'configs/database.ini').write_text('[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\n'
+                                               f'resources.db.params.password = ""\nresources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n')
+    with socket.socket() as port_socket:
+        port_socket.bind(('127.0.0.1', 0))
+        port = port_socket.getsockname()[1]
+    modules = Path('/usr/lib/apache2/modules')
+    php_log = work / 'php.log'
+    access_log = work / 'access.log'
+    (work / 'apache.conf').write_text(f'''
+ServerRoot "{work}"
+DefaultRuntimeDir "{work}"
+PidFile "{work}/apache.pid"
+Listen 127.0.0.1:{port}
+ServerName localhost
+User {pwd.getpwuid(os.getuid()).pw_name}
+Group {grp.getgrgid(os.getgid()).gr_name}
+ErrorLog "{work}/error.log"
+LogLevel warn
+LoadModule mpm_prefork_module "{modules}/mod_mpm_prefork.so"
+LoadModule authz_core_module "{modules}/mod_authz_core.so"
+LoadModule rewrite_module "{modules}/mod_rewrite.so"
+LoadModule mime_module "{modules}/mod_mime.so"
+LoadModule php_module "{modules}/libphp8.3.so"
+TypesConfig /etc/mime.types
+LogFormat "%m %U %>s" plain
+CustomLog "{access_log}" plain
+StartServers 4
+MinSpareServers 4
+DocumentRoot "{site}"
+php_admin_value pdo_mysql.default_socket "{sock}"
+php_admin_value mysqli.default_socket "{sock}"
+php_admin_value error_log "{php_log}"
+php_admin_flag log_errors on
+<Directory "{site}">
+    AllowOverride All
+    Options FollowSymLinks
+    Require all granted
+</Directory>
+<FilesMatch "\\.php$">
+    SetHandler application/x-httpd-php
+</FilesMatch>
+''')
+    server = subprocess.Popen([apache, '-f', str(work / 'apache.conf'), '-DFOREGROUND'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    for _ in range(100):
+        if server.poll() is not None:
+            raise SystemExit(server.communicate()[1].decode())
+        try:
+            with socket.create_connection(('127.0.0.1', port), timeout=0.1):
+                break
+        except OSError:
+            time.sleep(0.05)
+    base = f'http://localhost:{port}'
+
+    # Labels from the language files, so German and English are checked against the shipped texts.
+    labels = php(r"""
+$out = [];
+foreach (['de_DE', 'en_US'] as $locale) {
+	$t = (include 'ROOT/languages/' . $locale . '/mail/common.php') + (include 'ROOT/languages/' . $locale . '/contacts/common.php') + (include 'ROOT/languages/' . $locale . '/default/messages.php');
+	$quote = $t['MAIL_LINK_TYPE_QUOTE'] . ' 41123';
+	$out[$locale] = ['both' => sprintf($t['MAIL_LINK_ASSIGN_BOTH'], $quote, 'Max Mustermann'), 'back' => sprintf($t['MAIL_BACK_ORIGIN'], $quote), 'via' => $t['CONTACTS_HISTORY_VIA'],
+		'removed' => $t['MAIL_NOTICE_LINK_REMOVED'], 'none' => $t['CONTACTS_HISTORY_NONE'], 'created' => $t['MAIL_NOTICE_CONTACT_CREATED'], 'ambiguous' => $t['MAIL_LINK_AMBIGUOUS'],
+		'failed' => $t['MESSAGES_EMAIL_HISTORY_FAILED'], 'replace' => $t['MAIL_LINK_REPLACE'], 'denied' => $t['MAIL_LINK_DENIED'], 'added' => $t['MAIL_NOTICE_LINK_ADDED']];
+}
+echo json_encode($out);
+""".replace('ROOT', str(root)))
+
+    def links(message):
+        return set((kind, int(target)) for kind, target in (line.split('\t') for line in sql(f'SELECT targettype, targetid FROM mailmessagelink WHERE mailmessageid = {int(message)}').splitlines()))
+
+    # Records the pages must never change: quotes, positions, sending records, task, process and inquiry.
+    def records():
+        return sql('SELECT id, quoteid, contactid, title, state, notes, modified FROM quote ORDER BY id; SELECT COUNT(*) FROM quotepos; '
+                   'SELECT id, subject, messagesent, response, deliverystatus, deleted FROM emailmessage ORDER BY id; SELECT id, title, contactid, modified FROM task; '
+                   'SELECT id, title, contactid, modified FROM process; SELECT id, contactid, quoteid, status FROM shopinquirydata')
+
+    def access():
+        return access_log.read_text().splitlines() if access_log.exists() else []
+
+    class Session:
+        def __init__(self):
+            self.cookies = {}
+            self.csrf = None
+
+        def request(self, method, path, fields=None, headers=None):
+            sent = {'Host': 'localhost', **(headers or {})}
+            if self.cookies:
+                sent['Cookie'] = '; '.join(f'{name}={value}' for name, value in self.cookies.items())
+            body = None
+            if fields is not None:
+                body = urlencode(fields, doseq=True)
+                sent['Content-Type'] = 'application/x-www-form-urlencoded'
+            connection = http.client.HTTPConnection('127.0.0.1', port, timeout=60)
+            connection.request(method, path, body, sent)
+            response = connection.getresponse()
+            payload = response.read().decode('utf-8', 'replace')
+            connection.close()
+            for name, value in response.getheaders():
+                if name.lower() == 'set-cookie':
+                    key, _, content = value.partition(';')[0].partition('=')
+                    if content in ('', 'deleted'):
+                        self.cookies.pop(key, None)
+                    else:
+                        self.cookies[key] = content
+            token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', payload)
+            if token:
+                self.csrf = token.group(1)
+            return response.status, response.getheader('Location') or '', payload
+
+        def history(self, fields):
+            return self.request('POST', '/contacts/email/index/contactid/0', fields, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': self.csrf})
+
+    def login(username):
+        session = Session()
+        _, _, page = session.request('GET', '/users/user/login')
+        token = re.search(r'name="_csrf" value="([a-f0-9]{64})"', page)
+        status, location, page = session.request('POST', '/users/user/login', {'username': username, 'password': PASSWORD, 'stayLoggedIn': '0', '_csrf': token.group(1) if token else ''})
+        check(status == 302 and '/users/user/login' not in location, f'Login failed for {username}: {status} {location} ' + ' '.join(re.findall(r'class="dw-alert[^"]*"[^>]*>(.*?)</', page, re.S)))
+        session.request('GET', '/mail')
+        return session
+
+    # HTTP through the real routes: the other tenant reaches neither the quote, its history nor the messages; the history
+    # endpoint of the quote is the same for every user, filtered by mailbox access and personal ownership.
+    quote = {'documentid': 4001, 'module': 'sales', 'controller': 'quote'}
+    request_de = seed['runs']['de_DE1280']['request']
+    fritz = login('mail-fritz')
+    status, location, page = fritz.request('GET', '/sales/quote/view/id/4001')
+    check(status != 200 or 'Kühlzelle' not in page, f'Other tenant opened the quote: {status} {location}')
+    check('Rückfrage zu Angebot 41123' not in fritz.history(quote)[2], 'Other tenant read the quote history')
+    check(fritz.request('GET', f'/mail/index/message/id/{request_de}')[0] in (403, 404), 'Other tenant opened a message of tenant 1')
+    otto = login('mail-otto')
+    status, _, page = otto.history(quote)
+    check(status == 200 and 'Ihr Angebot 41123' in page and 'Frühere Abstimmung' not in page, 'Without a mailbox the quote history shows only the sending record')
+    check(otto.request('GET', f'/mail/index/message/id/{request_de}')[0] in (302, 403, 404), 'User without a mailbox opened a message')
+    admin = login('mail-admin')
+    page = admin.history(quote)[2]
+    check('Ihr Angebot 41123' in page and 'Frühere Abstimmung' not in page and 'Privat' not in page, 'Administrator without membership sees mailbox messages')
+
+    # Chromium on the real pages. The access log counts history requests per click.
+    spec = importlib.util.spec_from_file_location('erp_browser', root / 'tests/site/accessibility-http.py')
+    browser_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(browser_module)
+    driver = browser_module.WebDriver()
+    shots = work / 'shots'
+    shots.mkdir()
+
+    def js(script, *args):
+        return driver.execute(script, list(args))
+
+    def wait(script, message, seconds=15):
+        try:
+            driver.wait(script, seconds)
+        except AssertionError:
+            raise AssertionError(message + ': ' + str(js("var el = document.getElementById('emailmessages') || document.body; return location.pathname + location.search + ' | ' + el.innerText.replace(/\\s+/g, ' ').slice(0, 900)")))
+
+    def go(path):
+        driver.navigate(base + path)
+
+    # Clicks the element a script finds (or a selector) and, for navigation, waits for the next page.
+    def click(find, navigate=True):
+        script = find if find.startswith('return') else f'return document.querySelector({json.dumps(find)})'
+        wait('return window.jQuery ? jQuery.active === 0 : true', 'Requests still running before clicking ' + find)
+        for attempt in range(3):
+            check(js(f"var el = (function () {{ {script} }})(); if (!el) return false; document.querySelectorAll('[data-erp-click]').forEach(function (e) {{ e.removeAttribute('data-erp-click'); }}); el.setAttribute('data-erp-click', '1'); el.scrollIntoView({{block: 'center'}}); window.dwOldPage = true; return true;"),
+                  'Element not found: ' + find + ' on ' + str(js('return location.pathname + location.search')))
+            try:
+                driver.click('[data-erp-click="1"]')
+                break
+            except urllib.error.HTTPError:
+                # The history was replaced between finding and clicking (a reload that just finished); find it again.
+                if attempt == 2:
+                    raise
+                time.sleep(0.5)
+        if navigate:
+            wait("return !window.dwOldPage && document.readyState === 'complete'", 'Page did not load after clicking ' + find)
+
+    def button(text, scope='document'):
+        return f"return Array.prototype.find.call({scope}.querySelectorAll('button'), function (b) {{ return b.textContent.trim() === {json.dumps(text)}; }})"
+
+    def url():
+        return js('return location.pathname + location.search')
+
+    def text(selector='body'):
+        return js(f"var el = document.querySelector({json.dumps(selector)}); return el ? el.innerText : ''")
+
+    def shot(name):
+        size = js('return [document.documentElement.scrollWidth, Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)]')
+        image = driver.command('POST', '/goog/cdp/execute', {'cmd': 'Page.captureScreenshot', 'params': {'format': 'png', 'captureBeyondViewport': True,
+                                                                                                         'clip': {'x': 0, 'y': 0, 'width': size[0], 'height': min(size[1], 7000), 'scale': 1}}})
+        (shots / f'{name}.png').write_bytes(base64.b64decode(image['data']))
+
+    def sign_in(username, locale):
+        driver.command('DELETE', '/cookie')
+        go('/users/user/login')
+        js("document.querySelector('[name=username]').value = arguments[0]; document.querySelector('[name=password]').value = arguments[1];", username, PASSWORD)
+        click('#user button[type=submit]')
+        status = js("var token = document.querySelector('meta[name=dewawi-csrf-token]').content;"
+                    "return fetch('/users/user/language', {method: 'POST', headers: {'X-DEWAWI-CSRF': token, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded'}, body: 'language=' + arguments[0]}).then(function (r) { return r.status; });", locale)
+        check(status == 200, f'Language change for {username} refused: {status}')
+        go(url())
+
+    # Opens the messages tab of an ERP page and returns the number of history requests it caused.
+    def messages_tab(wait_for, message):
+        # A tab remembered from an earlier visit loads with the page; count only what the click causes.
+        wait('return !!window.jQuery && jQuery.active === 0', message + ' (page requests pending)')
+        time.sleep(0.5)
+        since = len(access())
+        click('.dw-tabs__link[href="#tabmessages"]', navigate=False)
+        wait(f"var el = document.getElementById('emailmessages'); return !!el && el.innerText.indexOf({json.dumps(wait_for)}) >= 0", message)
+        time.sleep(0.8)
+        return sum('/contacts/email/index' in line for line in access()[since:])
+
+    def unsaved():
+        return js("return document.querySelectorAll('[data-autosave-unsaved]').length")
+
+    # On narrow screens each history entry is a card whose message uses (almost) the full card width.
+    def cards_fill_width(label):
+        if js('return window.innerWidth') >= 768:
+            return
+        ratio = js("var cell = document.querySelector('#emailmessages tbody tr td.dw-col-body'); return cell ? cell.getBoundingClientRect().width / cell.closest('tr').getBoundingClientRect().width : 0")
+        check(ratio > 0.8, f'{label}: history cards squeezed on a narrow screen ({ratio:.2f} of the card width)')
+
+    def history_search(form, value):
+        if form == 'data-history-assign' and not js("return document.querySelector('#emailmessages details.dw-history-assign').open"):
+            click('#emailmessages details.dw-history-assign > summary', navigate=False)
+        js(f"var input = document.querySelector('#emailmessages [{form}] input[type=search], #emailmessages [{form}] input[type=text]'); input.focus(); input.value = arguments[0];"
+           "input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));", value)
+        click(f'#emailmessages [{form}] button[type=submit]', navigate=False)
+        wait('return jQuery.active === 0', 'History search did not finish')
+
+    untouched = records()
+    for locale in ['de_DE', 'en_US']:
+        for width in [1280, 390]:
+            label, t, run = f'{locale} {width}px', labels[locale], seed['runs'][locale + str(width)]
+            request, extra = run['request'], run['extra']
+            subject = f'Rückfrage zu Angebot 41123 Kühlzelle ({locale} {width})'
+            name = f'{locale[:2]}-{width}'
+            driver.emulate_viewport(width)
+            sign_in('mail-anna', locale)
+            check(js('return document.documentElement.lang') == locale.replace('_', '-'), f'{label}: language not applied')
+            # 1. All inboxes, search, page 2; open the request; one click assigns the quote and the contact person.
+            go('/mail?all=1&q=' + 'K%C3%BChlzelle')
+            click("return Array.prototype.find.call(document.querySelectorAll('a[href*=\"page=2\"]'), function (a) { return a.href.indexOf('/message/') < 0; })")
+            # The list without a mailbox is the combined list; only the message link marks it with all=1.
+            check('page=2' in url() and 'mailbox=' not in url() and 'folder=' not in url(), f'{label}: page 2 of all inboxes not reached: {url()}')
+            click(f'a[href*="/mail/index/message/id/{request}?"]')
+            check(all(part in url() for part in ['page=2', 'all=1', 'q=']), f'{label}: message lost the list context: {url()}')
+            shot(f'erp-suggest-{name}')
+            click(button(t['both']))
+            check(links(request) == {('quote', 4001), ('contactperson', 3011)}, f'{label}: one click did not assign quote and contact person: {links(request)}')
+            check(js("return !!document.querySelector('.dw-mail-links__list a[href*=\"/sales/quote/\"]') && !!document.querySelector('.dw-mail-links__list a[href*=\"/contacts/contact/edit/id/3001\"]')"),
+                  f'{label}: assigned quote and contact not offered as links')
+            check(js("return Array.prototype.some.call(document.querySelectorAll('a'), function (a) { return a.href.indexOf('page=2') > 0 && a.href.indexOf('all=1') > 0 && a.href.indexOf('/message/') < 0; })"),
+                  f'{label}: way back to page 2 of all inboxes lost after assigning')
+            shot(f'erp-assigned-{name}')
+            # 2. The real quote (read view): the messages tab loads once and shows sending record and mailbox messages.
+            click('.dw-mail-links__list a[href*="/sales/quote/"]')
+            check('/sales/quote/view/id/4001' in url(), f'{label}: quote link did not open the quote: {url()}')
+            loads = messages_tab(subject, f'{label}: quote history without the request')
+            check(loads == 1, f'{label}: one click on the messages tab loaded the history {loads} times')
+            history = text('#emailmessages')
+            check('Ihr Angebot 41123' in history and 'Privat: Angebot 41123' in history, f'{label}: quote history lacks the sending record or the own personal message')
+            cards_fill_width(label)
+            shot(f'erp-quote-history-{name}')
+            since = len(access())
+            click('#emailmessages [data-history-page="2"]', navigate=False)
+            wait("return document.getElementById('emailmessages').innerText.indexOf('Frühere Abstimmung 0') >= 0", f'{label}: second history page not shown')
+            time.sleep(0.5)
+            check(sum('/contacts/email/index' in line for line in access()[since:]) == 1, f'{label}: page change loaded more than once')
+            check('😀 <b>fett</b>' in text('#emailmessages') and not js("return !!document.querySelector('#emailmessages b')"), f'{label}: subject with emoji and HTML not shown as text')
+            # The quote page with its history loads nothing from elsewhere.
+            check(js("return performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf(location.origin + '/') !== 0; }).map(function (e) { return e.name; })") == [],
+                  f'{label}: the quote page loaded resources from another origin')
+            # 3. From the quote: search a mailbox message and assign it there.
+            history_search('data-history-assign', f'Nachtrag Maße {locale} {width}')
+            wait(f"return !!document.querySelector('#emailmessages [data-history-link=\"{extra}\"]')", f'{label}: mailbox search from the quote found nothing')
+            click(f'#emailmessages [data-history-link="{extra}"]', navigate=False)
+            wait(f"return document.getElementById('emailmessages').innerText.indexOf('Nachtrag Maße {locale} {width}') >= 0 && !document.querySelector('#emailmessages [data-history-link=\"{extra}\"]')",
+                 f'{label}: message assigned from the quote not shown in its history')
+            check(links(extra) == {('quote', 4001)}, f'{label}: assignment from the quote not stored: {links(extra)}')
+            check(unsaved() == 0, f'{label}: history search marked the quote as unsaved')
+            if locale == 'de_DE' and width == 1280:
+                # A late answer (page 2, delayed) must not replace a newer search result.
+                js("var original = $.ajax; $.ajax = function (options) { if (options.data && String(options.data.page) === '2') { var success = options.success; options.success = function (r) { setTimeout(function () { success(r); }, 1500); }; } return original.apply(this, arguments); };")
+                click('#emailmessages [data-history-page="2"]', navigate=False)
+                history_search('data-history-filter', 'Privat')
+                time.sleep(2.5)
+                late = text('#emailmessages')
+                check('Privat: Angebot 41123' in late and 'Frühere Abstimmung 0' not in late, f'{label}: a late page replaced the newer search result')
+                go('/sales/quote/view/id/4001')
+                # A failed load says so inside the tab.
+                driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.enable', 'params': {}})
+                driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.setBlockedURLs', 'params': {'urls': ['*contacts/email/index*']}})
+                click('.dw-tabs__link[href="#tabmessages"]', navigate=False)
+                wait(f"return document.getElementById('emailmessages').innerText.indexOf({json.dumps(t['failed'])}) >= 0", f'{label}: failed history load not reported')
+                shot(f'erp-quote-history-failed-{name}')
+                driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.setBlockedURLs', 'params': {'urls': []}})
+            check(records() == untouched, f'{label}: tabs, search or assignment changed a record or sending data')
+            # 4. Open the request from the quote history and return to the quote.
+            go('/sales/quote/view/id/4001')
+            messages_tab(subject, f'{label}: quote history without the request')
+            click(f'#emailmessages a[href*="/mail/index/message/id/{request}"]')
+            check('origin=quote' in url(), f'{label}: message opened without its origin: {url()}')
+            click(f"return Array.prototype.find.call(document.querySelectorAll('a'), function (a) {{ return a.textContent.trim() === {json.dumps(t['back'])}; }})")
+            check('/sales/quote/view/id/4001' in url(), f'{label}: way back did not lead to the quote: {url()}')
+            # 5. The real contact: its messages tab shows the request through the contact person, once per click.
+            go(f'/mail/index/message/id/{request}')
+            click('.dw-mail-links__list a[href*="/contacts/contact/edit/id/3001"]')
+            loads = messages_tab(subject, f'{label}: contact history without the request')
+            check(loads == 1, f'{label}: one click on the contact messages tab loaded the history {loads} times')
+            history = text('#emailmessages')
+            check(t['via'] in history, f'{label}: contact history does not name the object in between')
+            # The long history pages; the old sending record of the quote is found by the history search.
+            history_search('data-history-filter', 'Ihr Angebot')
+            wait("return document.getElementById('emailmessages').innerText.indexOf('Ihr Angebot 41123') >= 0", f'{label}: contact history lacks the sending record of the quote')
+            history_search('data-history-filter', 'Rückfrage')
+            wait(f"return document.getElementById('emailmessages').innerText.indexOf({json.dumps(subject)}) >= 0", f'{label}: contact history search failed')
+            check(unsaved() == 0, f'{label}: history search marked the contact as unsaved')
+            cards_fill_width(label)
+            shot(f'erp-contact-history-{name}')
+            # 6. Remove one assignment on the message; the other stays.
+            go(f'/mail/index/message/id/{request}')
+            click("return Array.prototype.find.call(document.querySelectorAll('.dw-mail-links__list > li'), function (li) { return !!li.querySelector('a[href*=\"/contacts/contact/edit/id/3001\"]'); }).querySelector('form button')")
+            check(links(request) == {('quote', 4001)} and t['removed'] in text(), f'{label}: removing the contact person changed more than that: {links(request)}')
+            check(records() == untouched, f'{label}: a record or sending data changed')
+            print(f'{label}: PASS: all inboxes page 2, one-click assignment, quote and contact tabs (one load each), search and assignment from the quote, way back, removal')
+
+    # The other users and objects, in German at 1280 px and (read only) in English at 390 px.
+    for locale, width in [('de_DE', 1280), ('en_US', 390)]:
+        label, t, name, changes = f'{locale} {width}px', labels[locale], f'{locale[:2]}-{width}', locale == 'de_DE'
+        subject = 'Rückfrage zu Angebot 41123 Kühlzelle (de_DE 1280)'
+        driver.emulate_viewport(width)
+        # Reader: sees the shared request at the quote, not Anna's personal message, and can assign nothing.
+        sign_in('mail-lea', locale)
+        go('/sales/quote/view/id/4001')
+        messages_tab(subject, f'{label}: reader without the shared request at the quote')
+        check('Privat: Angebot 41123' not in text('#emailmessages'), f'{label}: reader sees the personal message of another member')
+        history_search('data-history-assign', 'Rückfrage')
+        time.sleep(1)
+        check(not js("return !!document.querySelector('#emailmessages [data-history-link]')"), f'{label}: reader offered a message to assign')
+        shot(f'erp-reader-{name}')
+        go(f"/mail/index/message/id/{seed['runs']['de_DE1280']['request']}")
+        check(not js("return !!document.querySelector('.dw-mail-links form')") and js("return !!document.querySelector('.dw-mail-links__list a[href*=\"/sales/quote/\"]')"),
+              f'{label}: reader can change assignments or does not see them')
+        # Without any mailbox: the quote history keeps its sending record, mailbox messages stay hidden.
+        sign_in('mail-otto', locale)
+        go('/sales/quote/view/id/4001')
+        messages_tab('Ihr Angebot 41123', f'{label}: user without mailbox lost the sending history')
+        history = text('#emailmessages')
+        check('Rückfrage zu Angebot' not in history and 'Frühere Abstimmung' not in history and 'Privat' not in history, f'{label}: user without mailbox sees mailbox messages')
+        shot(f'erp-no-mailbox-{name}')
+        sign_in('mail-anna', locale)
+        # Task and process without a customer: own history (empty first), assignment from the task.
+        since = len(access())
+        go('/tasks/task/edit/id/4101')
+        wait(f"var el = document.getElementById('emailmessages'); return !!el && el.innerText.indexOf({json.dumps(t['none'] if changes else 'Bitte um Rückruf')}) >= 0", f'{label}: task history not shown')
+        time.sleep(0.5)
+        check(sum('/contacts/email/index' in line for line in access()[since:]) == 1, f'{label}: task history not loaded exactly once')
+        if changes:
+            history_search('data-history-assign', 'Rückruf')
+            wait(f"return !!document.querySelector('#emailmessages [data-history-link=\"{seed['call']}\"]')", f'{label}: task offers no matching message')
+            click(f"#emailmessages [data-history-link=\"{seed['call']}\"]", navigate=False)
+            # The candidate list names the message too; the assignment is done when its button is gone.
+            wait(f"return jQuery.active === 0 && !document.querySelector('#emailmessages [data-history-link=\"{seed['call']}\"]') && document.getElementById('emailmessages').innerText.indexOf('Bitte um Rückruf') >= 0",
+                 f'{label}: message assigned from the task not shown')
+            check(links(seed['call']) == {('task', 4101)} and unsaved() == 0, f"{label}: task assignment not stored or the task marked unsaved: {links(seed['call'])} ")
+        shot(f'erp-task-{name}')
+        go('/processes/process/edit/id/4301')
+        check(messages_tab(t['none'], f'{label}: process history not shown') == 1, f'{label}: process history not loaded exactly once')
+        shot(f'erp-process-{name}')
+        # Shop inquiry without a customer: the assigned message appears, the inquiry's notification stays in its own list.
+        go('/contacts/inquiry/view/id/4201')
+        wait(f"var el = document.getElementById('emailmessages'); return !!el && el.innerText.indexOf({json.dumps(t['none'] if changes else 'Frage zur Shop-Anfrage')}) >= 0", f'{label}: inquiry history not shown')
+        if changes:
+            history_search('data-history-assign', 'Shop-Anfrage')
+            wait(f"return !!document.querySelector('#emailmessages [data-history-link=\"{seed['shop']}\"]')", f'{label}: inquiry offers no matching message')
+            click(f"#emailmessages [data-history-link=\"{seed['shop']}\"]", navigate=False)
+            # The candidate list names the message too; the assignment is done when its button is gone.
+            wait(f"return jQuery.active === 0 && !document.querySelector('#emailmessages [data-history-link=\"{seed['shop']}\"]') && document.getElementById('emailmessages').innerText.indexOf('Frage zur Shop-Anfrage') >= 0",
+                 f'{label}: message assigned from the inquiry not shown')
+        check('Ihre Shop-Anfrage' not in text('#emailmessages') and links(seed['shop']) == {('inquiry', 4201)}, f'{label}: inquiry history repeats the notification or lacks the assignment')
+        shot(f'erp-inquiry-{name}')
+        # The same address at two companies: both offered with company and place, nothing chosen.
+        go(f"/mail/index/message/id/{seed['ambiguous']}")
+        page = text()
+        check(t['ambiguous'] in page and all(part in page for part in ['Frost AG', 'Eis GmbH', 'Fulda', 'Erfurt']) and links(seed['ambiguous']) == set(), f'{label}: ambiguous address not offered for a choice')
+        shot(f'erp-ambiguous-{name}')
+        if not changes:
+            continue
+        # Unknown sender: create the contact from the message; it gets the next contact number and the assignment.
+        go(f"/mail/index/message/id/{seed['unknown']}")
+        click('.dw-mail-links__create > summary', navigate=False)
+        js("document.querySelector('.dw-mail-links__create input[name=name1]').value = 'Neu Kühltechnik GmbH';")
+        click('.dw-mail-links__create button[type=submit]')
+        created = sql("SELECT c.id, c.contactid FROM contact c JOIN email e ON e.parentid = c.id AND e.module = 'contacts' AND e.controller = 'contact' AND e.deleted = 0 WHERE e.email = 'nora@neu.test' AND c.deleted = 0").splitlines()
+        check(t['created'] in text() and len(created) == 1 and created[0].split('\t')[1] == '31100' and links(seed['unknown']) == {('contact', int(created[0].split('\t')[0]))},
+              f"{label}: contact creation from the message failed: {created} {links(seed['unknown'])}")
+        shot(f'erp-created-{name}')
+        # Correction: the message assigned from the quote is moved to the other quote in one step.
+        extra = seed['runs']['de_DE1280']['extra']
+        go(f'/mail/index/message/id/{extra}')
+        click("return Array.prototype.find.call(document.querySelectorAll('.dw-mail-links__list > li'), function (li) { return !!li.querySelector('a[href*=\"/sales/quote/\"]'); }).querySelector('a.dw-btn')")
+        js("document.getElementById('mail-link-find').value = '41124';")
+        click('form.dw-mail-links__find button[type=submit]')
+        click(button(t['replace']))
+        check(links(extra) == {('quote', 4002)}, f'{label}: correction did not replace the quote: {links(extra)}')
+        # A right withdrawn between display and save: the click is refused and nothing is stored.
+        go(f"/mail/index/message/id/{seed['revoked']}")
+        sql(f"UPDATE mailboxuser SET canwork = 0 WHERE userid = 2001 AND mailboxid = {seed['info']}")
+        click("return document.querySelector('.dw-mail-links form.dw-mail-inline button.dw-btn--primary')")
+        page = text()
+        # Back on the message with the reason; it stays readable, without controls to change assignments.
+        check(links(seed['revoked']) == set() and t['denied'] in page and f"/mail/index/message/id/{seed['revoked']}" in url() and not js("return !!document.querySelector('.dw-mail-links form')"),
+              f"{label}: withdrawn right not refused on the message: {links(seed['revoked'])} {url()} {page[:300]}")
+        shot(f'erp-revoked-{name}')
+        sql(f"UPDATE mailboxuser SET canwork = 1 WHERE userid = 2001 AND mailboxid = {seed['info']}")
+        check(records() == untouched, f'{label}: a record or sending data changed')
+        print(f'{label}: PASS: reader, user without mailbox, task, process, shop inquiry, ambiguous address, contact creation, correction, withdrawn right')
+
+    # Opening edit pages locks the record for others and opening a message marks it read; every other write is an assignment.
+    unknown_posts = sorted(set(line.split(' ')[1] for line in access() if line.startswith('POST ') and not re.match(r'POST /(mail/index/(link|contact|read)|contacts/email/index|users/user/(login|language)|(contacts/contact|tasks/task|processes/process)/(lock|unlock|keepalive)/)', line)))
+    check(not unknown_posts, 'Unexpected write requests: ' + ', '.join(unknown_posts))
+    if os.environ.get('DEWAWI_MAIL_SCREENSHOTS'):
+        shutil.copytree(shots, os.environ['DEWAWI_MAIL_SCREENSHOTS'], dirs_exist_ok=True)
+    log = php_log.read_text() if php_log.exists() else ''
+    check('Fatal error' not in log and 'Uncaught' not in log, 'PHP errors: ' + log[-2000:])
+    print(f'PASS: {checks} checks of assignments and histories on the real mail, quote, contact, task, process and shop inquiry pages (DE/EN, 1280/390 px)')
+finally:
+    if driver:
+        driver.close()
+    if server and server.poll() is None:
+        os.killpg(server.pid, 15)
+        server.wait(timeout=10)
+    if database and database.poll() is None:
+        database.terminate()
+        database.wait(timeout=30)
+    shutil.rmtree(work, ignore_errors=True)

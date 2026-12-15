@@ -193,6 +193,13 @@ check(fails(fn() => $as(1105)->change($request, $as(1105)->links($request)['stat
 foreach ([[$supplier, [['purchaseorder', 6301], ['quoterequest', 6401], ['contact', 5005]]], [$task, [['task', 6601]]], [$unknown, [['inquiry', 6701], ['process', 6501]]], [$ambiguous, [['invoice', 6201], ['contact', 5002], ['salesorder', 6101]]]] as [$id, $targets]) {
 	check($as(1101)->change($id, $state(1101, $id), $targets, []), 'Linked ' . json_encode($targets));
 }
+// The other side: the history of each linked record lists the message (contacts through their internal ID).
+mailActor(1101, 1);
+foreach ([[$supplier, 'purchaseorder', 6301], [$supplier, 'quoterequest', 6401], [$supplier, 'contact', 5005], [$task, 'task', 6601], [$unknown, 'inquiry', 6701], [$unknown, 'process', 6501],
+	[$ambiguous, 'invoice', 6201], [$ambiguous, 'salesorder', 6101], [$ambiguous, 'contact', 5002], [$request, 'quote', 6001]] as [$id, $type, $target]) {
+	$object = $type === 'contact' ? ['contactid' => $target] : ['documentid' => $target, 'module' => Mail_Service_Links::TYPES[$type][0], 'controller' => Mail_Service_Links::TYPES[$type][1]];
+	check(in_array('mail:' . $id, array_map(fn($row) => $row['source'] . ':' . $row['id'], (new Contacts_Model_Get())->communication($object)['rows']), true), "The $type history lists the message linked to it");
+}
 check(fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6003]], [])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6004]], [])) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6005]], [])) === 'MAIL_NOT_FOUND/404', 'Deleted, foreign and child-tenant documents cannot be linked from tenant 1');
 check(fails(fn() => Mail_Service_Links::keys(['quote:1 OR 1=1'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => Mail_Service_Links::keys(['User:1'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => Mail_Service_Links::keys(array_map(fn($i) => 'quote:' . $i, range(1, 11)))) === 'MAIL_NOT_FOUND/404', 'Only fixed target types, valid IDs and a bounded number');
@@ -304,6 +311,10 @@ mailActor(1102, 1);
 check(!in_array($sent, $ids((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows']), true), 'A personal message stays its owner\'s, also at the quote');
 mailActor(1101, 1);
 check(in_array($sent, $ids((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows']), true), 'The owner sees it at the quote');
+// The copy from the Sent folder stays a mailbox row of its own, marked as sent, next to the unchanged sending records.
+$copy = array_values(array_filter((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows'], fn($row) => $row['source'] === 'mail' && (int)$row['id'] === $sent));
+check(count($copy) === 1 && $copy[0]['direction'] === 'out' && count(array_filter((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows'], fn($row) => $row['source'] === 'sent')) === 3,
+	'A Sent copy is neither merged with nor replaces the sending records');
 $pageTwo = (new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote', 'page' => 2]);
 check($pageTwo['page'] === 1 && $pageTwo['pages'] === 1, 'Pages are clamped to existing ones');
 $search = (new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote', 'keyword' => 'Kältetechnik']);
