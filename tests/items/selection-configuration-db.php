@@ -229,6 +229,49 @@ $db->delete('itemopt', ['parentid = ?' => $machine, 'clientid = ?' => 500, 'sku 
 echo "PASS: medium deliveries: registered fluid_supply references, import rejection with line, matching, deviating and unmapped deliveries for water, ethylene and propylene glycol, unchanged digests without them, stale choice after a medium change, documented separate wish in summary and quote draft\n";
 echo "PASS: factory packages in the shop offer: exactly one, not dissolved by competing options in either order, compatible additions, requirements met by contents, deliberate switch without former contents, recommended first\n";
 
+// Reference case modeled on a real inquiry (synthetic data): base 12,600 net, package PREM, service WVT and piping PIPE on request,
+// RP priced. Customer view and confirmation, draft structure, finalization before and after clarification, reprint after master
+// data changes; counter-check with the package MAG. Maintained amounts are taken over without smoothing or further discounts.
+$import(array_merge([$header], $mag, $configurationRows, [['ZZZ-SELECTION-03','Zubehör','WVT','Wartungsvertrag','-1','service','','','','','',''], ['ZZZ-SELECTION-03','Zubehör','PIPE','Hydraulische Verrohrung','-1','accessory','','','','','','']]));
+$scope(500, $adminSite);
+$caseShop = $shopOffer(); $caseOptions = array_column(array_merge(...array_column($caseShop['groups'], 'options')), null, 'code');
+$caseValue = fn(array $codes) => $caseShop['digest'].':'.implode(',', array_map(fn($code) => 'o:'.$caseOptions[$code]['key'], $codes));
+$case = $shopOffer($caseValue(['PREM','RP','WVT','PIPE'])); $caseEvidence = Shops_Service_SelectionEquipment::evidence($case);
+$confirmation = (new Shops_Service_InquirySummary('de_DE'))->confirmation(['machine' => ['title' => 'Synthetic rules machine', 'sku' => 'ZZZ-SELECTION-03', 'equipment' => $caseEvidence, 'evidence' => []]], ['id' => 4711]);
+$openTitles = $confirmation['open']; sort($openTitles);
+$check($case['valid'] && $case['totals'] === ['known' => '12910.0000', 'complete' => false, 'currency' => 'EUR'] && $openTitles === ['Hydraulische Verrohrung', 'Premium-Paket', 'Wartungsvertrag']
+	&& array_diff_key($confirmation, ['open' => 0]) === ['number' => 4711, 'model' => 'Synthetic rules machine', 'total' => '12.910,00 EUR', 'complete' => false], 'Customer view of the reference case: '.json_encode([$case['totals'], $confirmation], JSON_UNESCAPED_UNICODE));
+$caseSummary = implode("\n", array_map(fn($row) => $row['label'].': '.$row['value'], (new ReflectionMethod(Shops_Service_InquirySummary::class, 'equipmentRows'))->invoke(new Shops_Service_InquirySummary('de_DE'), $caseEvidence, false)));
+$check(substr_count($caseSummary, 'Premium-Paket (PREM) – Preis auf Anfrage · werkseitig montiert · enthält Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF') === 1 && !str_contains($caseSummary, 'Pumpe P3 (P3)'), 'Package contents not summarized once under the package: '.$caseSummary);
+$caseQuote = $newQuote(); $caseMaster = $addMaster($caseQuote); $db->update('quotepos', ['price' => 12600, 'total' => 12600], ['id = ?' => $caseMaster]);
+$caseNotes = $caseWarnings = [];
+(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $caseQuote, $caseMaster, $machine, $caseEvidence, 19.0, 'EUR', &$caseNotes, &$caseWarnings]);
+Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($caseQuote, 'sales', 'quote');
+$casePositions = $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? AND deleted = 0 ORDER BY id', [$caseQuote]); $caseSubs = array_column(array_filter($casePositions, fn($p) => (int)$p['masterid'] === $caseMaster), null, 'sku');
+$caseCodes = array_keys($caseSubs); sort($caseCodes);
+$check(count($casePositions) === 5 && $caseCodes === ['PIPE', 'PREM', 'RP', 'WVT'] && array_map(fn($p) => (float)$p['price'], $caseSubs) == ['PREM' => 0.0, 'RP' => 310.0, 'WVT' => 0.0, 'PIPE' => 0.0] && (float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?', [$caseQuote]) === 12910.0
+	&& array_map(fn($title) => substr_count(implode(' ', array_column($casePositions, 'description')), $title), ['Pumpe P3', 'Schmutzfänger AF1P', 'Füllarmatur KFA', 'Kappenventil KCF']) === [1, 1, 1, 1], 'Reference draft: '.json_encode(array_map(fn($p) => [$p['sku'], $p['masterid'], $p['price']], $casePositions)));
+$check(count(array_filter($validateQuote($caseQuote)['errors'], fn($e) => $e['message'] === 'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED')) >= 1, 'Reference draft with three open prices could be finalized');
+foreach(['PREM' => '4100,00', 'WVT' => '780,00', 'PIPE' => '1450,00'] as $code => $amount) $check($call('edit', $caseQuote, ['id' => (int)$caseSubs[$code]['id']], ['price' => $amount])['ok'] === true, 'Price of '.$code.' not clarified');
+Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($caseQuote, 'sales', 'quote');
+$caseErrors = array_column($validateQuote($caseQuote)['errors'], 'message');
+$check(!in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', $caseErrors, true) && !in_array('DOCUMENT_VALIDATION_POSITION_CONFIGURATION', $caseErrors, true) && (float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?', [$caseQuote]) === 19240.0, 'Clarified reference draft: '.json_encode($caseErrors));
+$db->update('quote', ['pdfshowprices' => 1, 'pdfshowoptions' => 1], ['id = ?' => $caseQuote]);
+$caseText = fn() => preg_replace('/\s+/u', ' ', shell_exec('pdftotext '.escapeshellarg((new DEEC_Pdf())->generate(['module' => 'sales', 'controller' => 'quote', 'documentId' => $caseQuote, 'output' => 'file'])['path']).' - 2>/dev/null') ?: '');
+$printed = $caseText();
+$db->update('itemopt', ['price' => '9999.0000', 'title' => 'Geänderter Titel'], ['parentid = ?' => $machine, 'clientid = ?' => 500, 'sku IN (?)' => ['PREM', 'RP', 'P3']]); $db->update('item', ['price' => '99999.0000'], ['id = ?' => $machine]);
+$check($printed !== '' && str_contains($printed, '19.240,00') && substr_count($printed, 'Pumpe P3') === 1 && $caseText() === $printed, 'Reprint of the reference quote changed with master data: '.substr($printed, 0, 600));
+$db->update('item', ['price' => '10350.0000'], ['id = ?' => $machine]);
+$import(array_merge([$header], $mag, $configurationRows, [['ZZZ-SELECTION-03','Zubehör','WVT','Wartungsvertrag','-1','service','','','','','',''], ['ZZZ-SELECTION-03','Zubehör','PIPE','Hydraulische Verrohrung','-1','accessory','','','','','','']]));
+// Counter-check: the package price counts as a whole, not as the sum of its contents, and without a second discount.
+$db->update('itemopt', ['price' => '6630.0000'], ['parentid = ?' => $machine, 'clientid = ?' => 500, 'sku = ?' => 'MAG']);
+$scope(500, $adminSite); $caseShop = $shopOffer(); $caseOptions = array_column(array_merge(...array_column($caseShop['groups'], 'options')), null, 'code');
+$caseValue = fn(array $codes) => $caseShop['digest'].':'.implode(',', array_map(fn($code) => 'o:'.$caseOptions[$code]['key'], $codes));
+$check($shopOffer($caseValue(['MAG']))['totals'] === ['known' => '19230.0000', 'complete' => true, 'currency' => 'EUR'] && $shopOffer($caseValue(['MAG','RP']))['totals'] === ['known' => '19540.0000', 'complete' => true, 'currency' => 'EUR'], 'Package counter-check totals');
+$db->delete('quotepos', ['parentid = ?' => $caseQuote]); $db->delete('quote', ['id = ?' => $caseQuote]);
+$db->delete('itemopt', ['parentid = ?' => $machine, 'clientid = ?' => 500, 'sku IN (?)' => ['WVT', 'PIPE']]);
+echo "PASS: reference case: 12,910 net known with exactly three open prices, confirmation, package contents once, draft with one main and four direct positions, finalization blocked until clarified, identical reprint after master data changes, package counter-check\n";
+
 $db->delete('shopinquirydata', ['id = ?' => $inquiryRow]);
 foreach([$quote, $manualQuote, $inquiryQuote] as $quoteId) { $db->delete('quotepos', ['parentid = ?' => $quoteId]); $db->delete('quote', ['id = ?' => $quoteId]); }
 $db->delete('itemopt', ['parentid = ?' => $foreignItem]); $db->delete('itemoptset', ['id = ?' => $foreignSet]); $db->delete('item', ['id = ?' => $foreignItem]); $db->delete('contact', ['id = ?' => $configContact]);

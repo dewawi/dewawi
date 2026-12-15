@@ -113,7 +113,17 @@ class Shops_Service_InquirySummary
 		$rows = [];
 		if($equipment['included']) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_STANDARD'), 'value' => implode(', ', array_column($equipment['included'], 'title')).($equipment['included_complete'] ? '' : ', …')];
 		$titles = array_column($equipment['selected'], 'title', 'key');
+		// Pump variant: the maintained technical reference, else the option code (options without reference).
+		$pump = static fn(array $entry): ?float => $pumps[!isset($entry['technical']) ? $entry['code'] : ($entry['technical']['kind'] === 'hydraulic_pump' ? ($entry['technical']['variant'] ?? $entry['code']) : '')] ?? null;
+		// Package contents are named once under their package, with the design target of a contained pump and the standard
+		// equipment they replace.
+		$contents = $replaced = [];
+		foreach($equipment['selected'] as $entry) if($entry['status'] === 'package' && isset($titles[$entry['package']])) {
+			$contents[$entry['package']][] = $entry['title'].(($design = $pump($entry)) !== null ? ' ('.$this->t('INQUIRY_SUMMARY_PUMP_DESIGN', [$this->number($design, 1)]).')' : '');
+			$replaced[$entry['package']] = array_merge($replaced[$entry['package']] ?? [], $entry['replaces'] ?? []);
+		}
 		foreach($equipment['selected'] as $entry) {
+			if($entry['status'] === 'package' && isset($titles[$entry['package']])) continue;
 			$name = $entry['title'].($entry['code'] !== '' && $entry['code'] !== $entry['title'] ? ' ('.$entry['code'].')' : '');
 			$state = match($entry['status']) {
 				'package' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_PACKAGE', [$titles[$entry['package']] ?? '']),
@@ -121,11 +131,11 @@ class Shops_Service_InquirySummary
 				default => $entry['price'] !== null ? '+ '.$money($entry['price'], $entry['currency']) : '',
 			};
 			if($internal && isset($entry['review'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REVIEW_'.strtoupper($entry['review'])), ' ·');
-			// Pump variant: the maintained technical reference, else the option code (options without reference).
-			$variant = !isset($entry['technical']) ? $entry['code'] : ($entry['technical']['kind'] === 'hydraulic_pump' ? ($entry['technical']['variant'] ?? $entry['code']) : null);
-			if($variant !== null && isset($pumps[$variant])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_PUMP_DESIGN', [$this->number($pumps[$variant], 1)]), ' ·');
+			if(($design = $pump($entry)) !== null) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_PUMP_DESIGN', [$this->number($design, 1)]), ' ·');
 			if(isset($entry['delivery'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_'.strtoupper($entry['delivery'])), ' ·');
-			if(!empty($entry['replaces'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REPLACES', [implode(', ', $entry['replaces'])]), ' ·');
+			if(!empty($contents[$entry['key']])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_CONTAINS', [implode(', ', $contents[$entry['key']])]), ' ·');
+			$replaces = array_values(array_unique(array_merge($entry['replaces'] ?? [], $replaced[$entry['key']] ?? [])));
+			if($replaces) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REPLACES', [implode(', ', $replaces)]), ' ·');
 			// A medium delivery that does not match the design medium is a separate wish, never the circuit filling.
 			if(isset($entry['fluid']) && !$entry['fluid']['match']) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_FLUID_DEVIATES', [$this->medium($entry['fluid']['variant']), $this->medium($entry['fluid']['design'])]), ' ·');
 			$rows[] = ['label' => $entry['group'], 'value' => $name.($state !== '' ? ' – '.$state : '')];
@@ -144,6 +154,28 @@ class Shops_Service_InquirySummary
 		if(is_array($equipment['totals'])) $rows[] = ['key' => 'total', 'label' => $this->t($equipment['totals']['complete'] ? 'INQUIRY_SUMMARY_EQUIPMENT_TOTAL' : 'INQUIRY_SUMMARY_EQUIPMENT_SUBTOTAL'),
 			'value' => $equipment['totals']['known'] === null ? $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $money($equipment['totals']['known'], $equipment['totals']['currency'])];
 		return $rows;
+	}
+
+	// Public confirmation of a stored inquiry, taken field by field from its build() result: number, model, the known net sum
+	// and the titles still without a price. Without verified evidence only the number remains; nothing internal is returned.
+	public function confirmation(array $summary, array $row): array
+	{
+		$result = ['number' => (int)$row['id'], 'model' => null, 'total' => null, 'complete' => false, 'open' => []];
+		$machine = $summary['machine'] ?? null;
+		if($machine === null) return $result;
+		$result['model'] = $machine['title'] !== '' ? $machine['title'] : $machine['sku'];
+		$totals = $machine['equipment']['totals'] ?? null; $commercial = $machine['evidence']['commercial'] ?? null;
+		if(is_array($totals)) {
+			if($totals['known'] !== null) $result['total'] = $this->number($totals['known'], 2).' '.$totals['currency'];
+			$result['complete'] = $totals['complete'];
+			foreach($machine['equipment']['selected'] as $entry) if($entry['status'] === 'on_request') $result['open'][] = $entry['title'];
+		} elseif(is_array($commercial) && is_numeric($commercial['public_price']['price'] ?? null)) {
+			$result['total'] = $this->number($commercial['public_price']['price'], 2).' '.(string)($commercial['public_price']['currency'] ?? '');
+			$result['complete'] = true;
+		}
+		// A machine price on request is named as open as well, never as zero.
+		if($result['total'] === null && (is_array($totals) || (is_array($commercial) && array_key_exists('public_price', $commercial)))) array_unshift($result['open'], $result['model']);
+		return $result;
 	}
 
 	public function medium(string $medium): string

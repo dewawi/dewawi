@@ -268,6 +268,7 @@
 	'INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_FACTORY' => 'factory-fitted',
 	'INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_ACCESSORY' => 'accessory, supplied loose',
 	'INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_SERVICE' => 'service',
+	'INQUIRY_SUMMARY_EQUIPMENT_CONTAINS' => 'includes %s',
 	'INQUIRY_SUMMARY_EQUIPMENT_REPLACES' => 'replaces %s',
 	'INQUIRY_SUMMARY_EQUIPMENT_FLUID_DEVIATES' => 'contains %1$s, deviating from the design medium %2$s (separate wish)',
 	'INQUIRY_SUMMARY_MEDIUM_WATER' => 'water',

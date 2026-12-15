@@ -9,6 +9,7 @@ import importlib.util
 import http.cookiejar
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -163,6 +164,29 @@ with (work / 'equipment-http.log').open('w') as log:
         record = inquiry['_selection']['bergcold_public']['equipment']
         check([(e['code'], e['status'], e['price']) for e in record['selected']] == [('SH', 'priced', '450.0000'), ('SS', 'on_request', None)] and record['totals'] == {'known': '9990.0000', 'complete': False, 'currency': 'EUR'}, 'Stored equipment: ' + json.dumps(record))
         check('ausstattung' not in inquiry and inquiry['hinweis'] == 'Dachaufstellung', 'Technical choice value stored as inquiry data')
+        # Confirmation from the stored inquiry: number, model, known subtotal, open prices and next step, each once; nothing internal.
+        mails = len((work / 'inquiry-notifications.jsonl').read_text().splitlines())
+        latest = sql('SELECT MAX(id) FROM shopinquirydata', True)[0][0]
+        titles = sql("SELECT title, IFNULL(shoptitle, '') FROM item WHERE clientid = 500 AND sku = 'ZZZ-SELECTION-00'", True)[0]
+
+        def confirmed(page):
+            found = re.search(r'Ihre Anfrage zum (.+?) ist unter der Anfragenummer (\d+) gespeichert\.', page)
+            check(found and html.unescape(found.group(1)) in titles and found.group(2) == latest, 'Confirmation misses number or model: ' + page[:600])
+            for text in ['Zwischensumme netto der bepreisten Positionen: 9.990,00 EUR', 'Die Preise für Super-Silent ergänzen wir im Angebot.', 'Wir prüfen Ihre Auswahl technisch und kaufmännisch']:
+                check(page.count(text) == 1, 'Confirmation misses ' + text)
+            for text in ['Ihre Anfrage wurde gespeichert', record['offer_sha256'], 'review_required', 'Telefon:', 'Schallhaube (SH)']:
+                check(text not in page, 'Confirmation shows ' + text)
+        confirmed(saved['formHtml'])
+        if shots:
+            (shots / 'confirmation.html').write_text(saved['formHtml'])
+        status, page = request('/success')
+        check(status == 200, 'Success page unavailable')
+        confirmed(page)
+        # A repeated submission with the same token shows the same confirmation and stores or sends nothing again.
+        reset_rate()
+        again = post(dict(tokens, step='contact', email='public-http-equipment@example.test', privacy='1'))
+        confirmed(again['formHtml'])
+        check('nicht erneut angelegt' in again['formHtml'] and len(state()['inquiries']) == count + 1 and len((work / 'inquiry-notifications.jsonl').read_text().splitlines()) == mails, 'Repeated submission stored or sent again')
         mail = json.loads((work / 'inquiry-notifications.jsonl').read_text().splitlines()[-1])
         for text in ['Ausstattung', 'Serienausstattung', 'Standardgehäuse', 'Schallhaube (SH) – + 450,00 EUR', 'Super-Silent (SS) – Preis auf Anfrage', 'Zwischensumme netto (weitere Ausstattung auf Anfrage)', '9.990,00 EUR', 'technisch und kaufmännisch geprüft']:
             check(text in mail['html'], 'Notification misses ' + text)

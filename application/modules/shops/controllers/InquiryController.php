@@ -126,7 +126,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				if ($existing) {
 					$data = json_decode((string)$existing['data'], true);
 					$result = $this->restoreInquiryResult($existing);
-					$this->completeInquiry(is_array($data) ? $data : [], $result['url'], null, true, $result['status']);
+					$this->completeInquiry(is_array($data) ? $data : [], $result['url'], null, true, $result['status'], $this->confirmation($existing));
 
 					return $this->_helper->redirector->gotoRoute([], 'inquiry_success', true);
 				}
@@ -379,7 +379,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 			if (!$stored['inserted']) {
 				$existing = $inquiryDb->getByToken($submittedToken);
 				$result = $existing ? $this->restoreInquiryResult($existing) : ['url' => null, 'status' => null];
-				$this->completeInquiry($allFormValues, $result['url'], null, true, $result['status']);
+				$this->completeInquiry($allFormValues, $result['url'], null, true, $result['status'], $existing ? $this->confirmation($existing) : null);
 
 				return $this->_helper->redirector->gotoRoute([], 'inquiry_success', true);
 			}
@@ -424,7 +424,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				}
 			}
 
-			$this->completeInquiry($allFormValues, $pdfInfo['url'] ?? null, $notificationSent, false, $offerStatus);
+			$this->completeInquiry($allFormValues, $pdfInfo['url'] ?? null, $notificationSent, false, $offerStatus, $this->confirmation($storedInquiry['row'] ?? null));
 
 			return $this->_helper->redirector->gotoRoute([], 'inquiry_success', true);
 		}
@@ -441,6 +441,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 		$this->view->notificationSent = $this->session->notificationSent ?? null;
 		$this->view->duplicate = $this->session->duplicate ?? false;
 		$this->view->offerStatus = $this->session->offerStatus ?? null;
+		$this->view->confirmation = $this->session->confirmation ?? null;
 		if (!$this->view->formData) {
 			if ($this->getRequest()->isXmlHttpRequest()) {
 				$this->getResponse()->setHttpResponseCode(400);
@@ -460,6 +461,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				'notificationSent' => $this->view->notificationSent,
 				'duplicate' => $this->view->duplicate,
 				'offerStatus' => $this->view->offerStatus,
+				'confirmation' => $this->view->confirmation,
 			]);
 
 			$this->_helper->json([
@@ -906,10 +908,12 @@ class Shops_InquiryController extends Shops_Controller_Action
 		}
 	}
 
-	protected function completeInquiry(array $data, ?string $downloadUrl, ?bool $notificationSent, bool $duplicate, ?string $offerStatus = null): void
+	protected function completeInquiry(array $data, ?string $downloadUrl, ?bool $notificationSent, bool $duplicate, ?string $offerStatus = null, ?array $confirmation = null): void
 	{
 		if(Items_Service_SelectionMethods::cooling($data['_selection']['method'] ?? '')) unset($data['_selection']);
 		$this->session->submittedData = $data;
+		// Replaced on every completion, so an earlier inquiry's confirmation is never shown again.
+		$this->session->confirmation = $confirmation;
 		$this->session->downloadUrl = $downloadUrl;
 		$this->session->notificationSent = $notificationSent;
 		$this->session->duplicate = $duplicate;
@@ -1375,6 +1379,21 @@ class Shops_InquiryController extends Shops_Controller_Action
 			if (hash_equals($expected, $file['path'])) (new DEEC_DocumentArchive(BASE_PATH))->discardUncommitted($file);
 		} catch (Throwable $e) {
 			error_log('Failed to verify uncommitted inquiry quote PDF cleanup: ' . $e->getMessage());
+		}
+	}
+
+	// Public confirmation of the inquiry this session stored (found by its own token or ID): display values only, from the
+	// verified evidence through the shared summary; null if it cannot be built.
+	protected function confirmation(?array $row): ?array
+	{
+		if($row === null) return null;
+		try {
+			$data = json_decode((string)$row['data'], true, 512, JSON_THROW_ON_ERROR);
+			$summary = new Shops_Service_InquirySummary(DEEC_Translate::normalizeLocale((string)($this->_site['language'] ?? '')), [$this->view, 'translate']);
+			return $summary->confirmation($summary->build(Shops_Model_FormConfig::decode((string)$this->formRow['fields']), is_array($data) ? $data : [], $row), $row);
+		} catch (Throwable $e) {
+			error_log('Shop inquiry confirmation unavailable: ' . $e->getMessage());
+			return null;
 		}
 	}
 

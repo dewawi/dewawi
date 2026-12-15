@@ -268,6 +268,7 @@
 	'INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_FACTORY' => 'werkseitig montiert',
 	'INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_ACCESSORY' => 'Zubehör, lose geliefert',
 	'INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_SERVICE' => 'Dienstleistung',
+	'INQUIRY_SUMMARY_EQUIPMENT_CONTAINS' => 'enthält %s',
 	'INQUIRY_SUMMARY_EQUIPMENT_REPLACES' => 'ersetzt %s',
 	'INQUIRY_SUMMARY_EQUIPMENT_FLUID_DEVIATES' => 'enthält %1$s, abweichend vom Auslegungsmedium %2$s (gesonderter Wunsch)',
 	'INQUIRY_SUMMARY_MEDIUM_WATER' => 'Wasser',

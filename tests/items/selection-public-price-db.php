@@ -83,6 +83,17 @@
 	$check(str_contains((string)$quote['quote']['notes'],'9.540,00 EUR Sonderpreis (Listenpreis 10.600,00 EUR, Preisvorteil 10 %)') && str_contains((string)$quote['quote']['notes'],'nicht angewendet') && !str_contains($position['description'],'9.540'),'Public price note missing or price in the technical description');
 	$check(!(int)$db->fetchOne('SELECT COUNT(*) FROM pricerulepos WHERE parentid = ? AND deleted = 0',[$position['id']]),'Price rules combined with the special price');
 	$check($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$saved['id']]) === $before,'Quote draft changed the stored inquiry');
+	// Individual machine prices reach the draft exactly as maintained: no smoothing, no price steps, no second discount, also
+	// for a special price without a round percentage.
+	foreach([['8540.0000','7686.0000','10'],['9350.0000','8415.0000','10'],['9350.0000','8333.3300','10.8']] as [$base,$special,$percent]) {
+		technicalContext(50,500); $db->update('item',['price' => $base,'specialprice' => $special],['id = ?' => $skus['ZZZ-SELECTION-00']]);
+		$individual = $submit(array_column(array_map(fn($c) => [$c['machine']['sku'],$c['choice']],$compare()['candidates']),1,0)['ZZZ-SELECTION-00']);
+		$shownPrice = $stored($individual['id'])['_selection']['bergcold_public']['evidence']['commercial']['public_price'];
+		$individual = $draft($individual['id']);
+		$check($shownPrice === ['list_price' => $base,'special_price' => $special,'price' => $special,'currency' => 'EUR','discount_percent' => $percent] && !isset($individual['warnings'])
+			&& (float)$individual['positions'][0]['price'] === (float)$special && (float)$individual['quote']['subtotal'] === (float)$special,'Individual machine price changed on its way to the draft: '.json_encode([$shownPrice,$individual['positions'][0]['price']]));
+	}
+	$setPrices();
 
 	// A later price change is shown for review; the documented price stays the starting point and the evidence unchanged.
 	$second = $submit($choices['ZZZ-SELECTION-01']); $evidence = $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$second['id']]);
