@@ -125,7 +125,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 <?php endif; ?>
 <?php if ($shared): ?>
 <nav class="dw-mail-work-filter" aria-label="<?php echo $e($this->translate('MAIL_WORK_FILTER')); ?>">
-	<?php foreach (['' => 'MAIL_WORK_ALL', 'open' => 'MAIL_WORK_OPEN', 'mine' => 'MAIL_WORK_MINE', 'done' => 'MAIL_WORK_DONE'] as $value => $key): $active = $filter['work'] === $value; ?>
+	<?php foreach (['' => 'MAIL_WORK_ALL', 'open' => 'MAIL_WORK_OPEN', 'mine' => 'MAIL_WORK_MINE', 'done' => 'MAIL_WORK_DONE', 'none' => 'MAIL_WORK_NONE'] as $value => $key): $active = $filter['work'] === $value; ?>
 	<a class="dw-mail-work-filter__item<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo $e($url($placeParam + ['work' => $value !== '' ? $value : null] + $state)); ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate($key)); ?><?php echo $value === 'open' ? $open($requests['open']) : ($value === 'mine' ? $open($requests['mine'], 'MAIL_WORK_MINE_COUNT') : ''); ?></a>
 	<?php endforeach; ?>
 </nav>
@@ -150,7 +150,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</details>
 </form>
 <div class="dw-mail-summary">
-	<span><?php echo $e(sprintf($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL'), $list['total'])); ?></span>
+	<span><?php echo $e(sprintf($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL'), $list['total'])); ?><?php if ($filter['work'] === 'none' && $list['total'] > 0): ?> <span class="dw-mail-muted dw-mail-inline-text dw-mail-summary__order">· <?php echo $e($this->translate('MAIL_WORK_NONE_ORDER')); ?></span><?php endif; ?></span>
 	<?php if ($unread > 0 && $list['total'] > 0): ?>
 	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'readall'], 'default', true)); ?>">
 		<?php foreach ($placeParam + $state as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>

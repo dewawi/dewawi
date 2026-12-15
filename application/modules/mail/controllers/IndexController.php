@@ -126,6 +126,9 @@ class Mail_IndexController extends Zend_Controller_Action
 		try {
 			$this->post();
 			[$mailboxId, $folder] = $this->place($this->getRequest()->getPost());
+			// An invalid request filter would widen the action to every message of the list; refused instead of ignored.
+			$work = $this->getRequest()->getPost('work', '');
+			if ($work !== '' && !in_array($work, Mail_Model_Inbox::WORK_FILTERS, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$filter = Mail_Model_Inbox::filter($this->getRequest()->getPost());
 			$this->inbox()->markAll($mailboxId, $filter, $this->zone(), $folder);
 			$context = $this->context($this->getRequest()->getPost());

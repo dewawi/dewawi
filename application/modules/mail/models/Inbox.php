@@ -12,7 +12,7 @@ class Mail_Model_Inbox
 {
 	public const PAGE_SIZE = 50;
 	public const QUERY_LENGTH = 200;
-	public const WORK_FILTERS = ['open', 'mine', 'done'];
+	public const WORK_FILTERS = ['open', 'mine', 'done', 'none'];
 	public const WORK_ACTIONS = ['take', 'done', 'reopen', 'release', 'assign'];
 	private const WORDS = 8;
 	// InnoDB indexes words of 3 to 84 characters and skips its default stopwords; required ("+") stopwords would match nothing.
@@ -154,8 +154,8 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Normalized list filter from request values; invalid values are ignored. work: requests of shared mailboxes that are
-	 * open, in progress by this user (mine) or done; empty for all messages.
+	 * Normalized list filter from request values; invalid values are ignored. work: messages of shared mailboxes that are
+	 * open, in progress by this user (mine), done or without a processing state (none); empty for all messages.
 	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string}
 	 */
 	public static function filter(array $input): array
@@ -190,7 +190,8 @@ class Mail_Model_Inbox
 		// listed also when they left the server, so they can still be done.
 		$pending = in_array($filter['work'], ['open', 'mine'], true);
 		if (!$filter['removed'] && !$pending && ($folder['serverremoved'] ?? null) === null) $select->where('m.serverremoved IS NULL');
-		if ($filter['work'] !== '') $select->where("b.type = 'shared'")->where('m.workstate = ?', $filter['work'] === 'mine' ? 'progress' : $filter['work']);
+		if ($filter['work'] === 'none') $select->where("b.type = 'shared'")->where('m.workstate IS NULL');
+		elseif ($filter['work'] !== '') $select->where("b.type = 'shared'")->where('m.workstate = ?', $filter['work'] === 'mine' ? 'progress' : $filter['work']);
 		if ($filter['work'] === 'mine') $select->where('m.workuserid = ?', $this->userId);
 		if ($filter['unread']) $select->where('COALESCE(r.seen, m.seenatimport) = 0');
 		if ($filter['attachments']) $select->where('m.attachmentcount > 0');
@@ -230,7 +231,8 @@ class Mail_Model_Inbox
 		$page = min(max(1, $page), $pages);
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus',
 			'm.serverremoved', 'm.workstate', 'm.workuserid', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
-			->order(['m.receivedutc DESC', 'm.id DESC'])->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
+			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
+			->order(($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC'])->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
 		foreach ($rows as &$row) $row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
 		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
 	}
