@@ -68,7 +68,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 	<?php if ($message['serverremoved']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_REMOVED_NOTICE')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
-	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'link_conflict', 'link_known', 'link_invalid'], true) ? 'warning' : ($this->notice === 'link_unchanged' ? 'info' : 'success'); ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'link_conflict', 'link_known', 'link_invalid', 'link_denied'], true) ? 'warning' : ($this->notice === 'link_unchanged' ? 'info' : 'success'); ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 	<?php if ($message['mailboxtype'] === 'shared' && ($work !== null || $actions)): ?>
 	<section class="dw-mail-work" aria-label="<?php echo $e($this->translate('MAIL_WORK')); ?>">
 		<p class="dw-mail-work__state">

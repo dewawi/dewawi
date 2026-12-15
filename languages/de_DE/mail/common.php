@@ -338,6 +338,7 @@ return [
 	'MAIL_NOTICE_LINK_CONFLICT' => 'Die Zuordnung wurde inzwischen geändert. Bitte den aktuellen Stand prüfen.',
 	'MAIL_NOTICE_LINK_KNOWN' => 'Diese Adresse gehört inzwischen zu einem Kontakt. Bitte diesen zuordnen.',
 	'MAIL_NOTICE_LINK_INVALID' => 'Bitte einen Namen (bei Ansprechpartnern den Nachnamen) und mindestens eine Rolle angeben.',
+	'MAIL_NOTICE_LINK_DENIED' => 'Sie dürfen die Zuordnung dieser Nachricht nicht ändern.',
 	'MAIL_NOTICE_CONTACT_CREATED' => 'Kontakt angelegt und zugeordnet.',
 	'MAIL_NOTICE_PERSON_CREATED' => 'Ansprechpartner angelegt und zugeordnet.',
 	'MAIL_THREAD' => 'Unterhaltung (%d Nachrichten)',

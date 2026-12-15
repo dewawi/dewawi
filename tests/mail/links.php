@@ -177,7 +177,7 @@ check(fails(fn() => $as(1301, 3)->links($request)) === 'MAIL_NOT_FOUND/404' && f
 mailActor(1101, 1);
 Zend_Registry::set('Client', ['id' => 2, 'parentid' => 1, 'modules' => ['contacts' => 1, 'items' => 1, 'sales' => 2]]);
 check(fails(fn() => new Mail_Service_Links()) === 'MAIL_DENIED/403', 'A switched tenant grants no mailbox access');
-check(fails(fn() => $as(1103)->change($request, $state(1103, $request), [['quote', 6001]], [])) === 'MAIL_DENIED/403', 'A reader cannot link');
+check(fails(fn() => $as(1103)->change($request, $state(1103, $request), [['quote', 6001]], [])) === 'MAIL_LINK_DENIED/403', 'A reader cannot link');
 
 // A07: link quote and customer together, every other target type, each on the version the user saw.
 $s = $state(1101, $request);
@@ -207,7 +207,7 @@ check(!array_filter($db->fetchAll('SHOW COLUMNS FROM mailmessagelinklog'), fn(ar
 
 // Responsibility: while a colleague handles the request, only that colleague changes its assignments.
 $inbox(1102)->work($task, 'take', (int)$mail->fetchOne('SELECT workrevision FROM mailmessage WHERE id = ?', [$task]));
-check(!$as(1101)->links($task)['canlink'] && $as(1102)->links($task)['canlink'] && fails(fn() => $as(1101)->change($task, $state(1101, $task), [], [['task', 6601]])) === 'MAIL_DENIED/403', 'Another responsible colleague blocks changes');
+check(!$as(1101)->links($task)['canlink'] && $as(1102)->links($task)['canlink'] && fails(fn() => $as(1101)->change($task, $state(1101, $task), [], [['task', 6601]])) === 'MAIL_LINK_DENIED/403', 'Another responsible colleague blocks changes');
 $mail->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $info, 'userid = ?' => 1102]);
 check($as(1101)->links($task)['canlink'], 'A colleague who may no longer work on it does not block');
 $mail->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $info, 'userid = ?' => 1102]);

@@ -174,7 +174,8 @@ for broken in [[('add[]', 'user:1')], [('add[]', 'quote:abc')], [('add[]', 'quot
 check(anna.post(action, [(n, v) for n, v in fields if n != 'id'] + [('id', str(PERSONAL + 1000))])[0] == 404, 'Unknown message rejected')
 status, _, headers = anna.post(action, [(n, v) for n, v in fields if n not in ('state',)] + [('state', 'x' * 16), ('origin', 'javascript:alert(1)'), ('return', 'https://evil.test/')])
 check(status == 302 and 'notice=link_conflict' in headers['Location'] and 'evil' not in headers['Location'] and 'javascript' not in headers['Location'], 'Outdated version reported, foreign return targets ignored')
-check(reader.post(action, fields)[0] == 403, 'A reader cannot assign')
+status, _, headers = reader.post(action, fields)
+check(status == 302 and headers['Location'].startswith(f'/mail/index/message/id/{REQUEST}?') and 'notice=link_denied' in headers['Location'], 'A reader cannot assign and returns to the message with the reason')
 check(state() == before, 'No rejected request changed anything')
 
 # Assign both; the way back keeps all inboxes and the search.

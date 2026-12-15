@@ -480,7 +480,7 @@ class Mail_Service_Links
 	 * succeeds without a further entry, a different change on an outdated view is rejected. Each target is checked
 	 * against its module permission and current tenant on every save.
 	 * @return bool whether anything changed
-	 * @throws RuntimeException 404 (message or target not visible), 403 (no edit right), 409 (changed meanwhile)
+	 * @throws RuntimeException 404 (message or target not visible), 403 (MAIL_LINK_DENIED: visible, but no edit right), 409 (changed meanwhile)
 	 */
 	public function change(int $id, string $state, array $add, array $remove, ?callable $create = null): bool
 	{
@@ -498,7 +498,7 @@ class Mail_Service_Links
 	private function apply(int $id, string $state, array $add, array $remove, ?callable $create): bool
 	{
 		$access = $this->access($id, true);
-		if (!$access['canlink']) throw new RuntimeException('MAIL_DENIED', 403);
+		if (!$access['canlink']) throw new RuntimeException('MAIL_LINK_DENIED', 403);
 		$stored = $this->stored([$id])[$id] ?? [];
 		$current = [];
 		foreach ($stored as $row) $current[$row['targettype'] . ':' . $row['targetid']] = $row;
@@ -544,7 +544,7 @@ class Mail_Service_Links
 	{
 		if (!$this->permission->hasActionPermission('contacts', 'contact', 'edit') || !$this->permission->hasActionPermission('contacts', 'contact', 'add')) throw new RuntimeException('MAIL_DENIED', 403);
 		$message = $this->access($id);
-		if (!$message['canlink']) throw new RuntimeException('MAIL_DENIED', 403);
+		if (!$message['canlink']) throw new RuntimeException('MAIL_LINK_DENIED', 403);
 		// Only an address of this message: sender, recipients, copies or reply address.
 		$headers = $this->db->fetchRow('SELECT fromaddress, recipients, cc, replyto FROM mailmessage WHERE clientid = ? AND id = ?', [$this->clientId, $id]);
 		foreach (['recipients', 'cc', 'replyto'] as $field) $headers[$field] = $headers[$field] !== null ? (array)json_decode($headers[$field], true) : [];

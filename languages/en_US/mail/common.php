@@ -338,6 +338,7 @@ return [
 	'MAIL_NOTICE_LINK_CONFLICT' => 'The assignment was changed meanwhile. Please check the current state.',
 	'MAIL_NOTICE_LINK_KNOWN' => 'This address now belongs to a contact. Please assign that contact.',
 	'MAIL_NOTICE_LINK_INVALID' => 'Please enter a name (for contact persons the last name) and at least one role.',
+	'MAIL_NOTICE_LINK_DENIED' => 'You may not change the assignment of this message.',
 	'MAIL_NOTICE_CONTACT_CREATED' => 'Contact created and assigned.',
 	'MAIL_NOTICE_PERSON_CREATED' => 'Contact person created and assigned.',
 	'MAIL_THREAD' => 'Conversation (%d messages)',

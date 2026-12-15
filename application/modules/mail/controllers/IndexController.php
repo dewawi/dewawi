@@ -256,7 +256,11 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	private function linkFailure(Exception $exception)
 	{
-		if (!$this->getRequest()->isXmlHttpRequest()) return $this->failure($exception);
+		if (!$this->getRequest()->isXmlHttpRequest()) {
+			// A right withdrawn since the page was shown: back to the still visible message, which shows what the user may do.
+			if ($exception instanceof RuntimeException && $exception->getMessage() === 'MAIL_LINK_DENIED') return $this->back(['action' => 'message', 'id' => $this->id('id')] + $this->context($this->getRequest()->getPost()) + ['notice' => 'link_denied']);
+			return $this->failure($exception);
+		}
 		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
 		if ($code === 500) error_log('Mail link failed: ' . get_class($exception));
 		$this->_helper->viewRenderer->setNoRender(true);
@@ -306,7 +310,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
-	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'contact_created', 'person_created'];
+	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 
 	/**
 	 * Assignments of a message, the conversation and, for users who may change them, suggestions and the search (find,
