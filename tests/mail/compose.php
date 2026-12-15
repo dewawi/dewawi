@@ -420,6 +420,13 @@ $withoutCopy = $copy('Verlauf ohne Kopie', ['contact:9001']);
 check(in_array((int)$withoutCopy['id'], $history(503), true) && !in_array((int)$result['id'], $history(503), true), 'Author sees the send in the history; one with a visible copy appears as that copy only: ' . json_encode([$withoutCopy['id'], $result['id'], $history(503)]));
 check($history(507) === [] && $history(504) === [], 'Other users never see the author\'s send');
 check(!$db->fetchOne("SELECT COUNT(*) FROM emailmessage WHERE module = 'mail' AND documentid > 0"), 'No document is touched');
+// The tenant export (admin/export) leaves out messages written in the mail module, but keeps all others.
+require_once dirname(__DIR__, 2) . '/application/modules/admin/controllers/ExportController.php';
+$db->insert('emailmessage', ['clientid' => 5, 'contactid' => 9001, 'module' => 'contacts', 'controller' => 'email', 'documentid' => 0, 'recipient' => 'export@kunde.test', 'subject' => 'Export']);
+$export = (new ReflectionClass('Admin_ExportController'))->newInstanceWithoutConstructor();
+(new ReflectionProperty($export, '_user'))->setValue($export, ['id' => 503, 'clientid' => 5]);
+$exported = (new ReflectionMethod($export, 'fetchDataFromTable'))->invoke($export, 'emailmessage');
+check($exported && !in_array('mail', array_column($exported, 'module'), true) && in_array('export@kunde.test', array_column($exported, 'recipient'), true), 'Export without the mail module\'s messages (and their Bcc)');
 
 // Nothing of a password, ciphertext or private content reached a log or output of these checks.
 $server = smtpControl(['op' => 'state']);
