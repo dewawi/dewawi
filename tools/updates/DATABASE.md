@@ -174,7 +174,12 @@ access outside the application (web server) for the code update.
    the steps that need no operator decision run inside it: plaintext passwords are
    converted (`DEEC_Mail_SmtpConversion::secure()`; without approvals, so only
    bindings of migration 003 stay usable) and sessions of earlier versions lose
-   their SMTP secrets. A step that cannot run (key, lock, verification) is never
+   their SMTP secrets. The same step converts stored eBay credentials of earlier
+   versions (`DEEC_Ebay_Credentials::secure()`, see
+   [eBay credentials](../../docs/ebay-credentials.md#converting-values-of-earlier-versions));
+   it is not part of the SMTP readiness and the release: if it cannot run, the values
+   stay unused until `ebay-credentials.php --mode=inventory|convert` converts them.
+   An SMTP step that cannot run (key, lock, verification) is never
    reported as done: the readiness keeps blocking. A completed plan then ends
    maintenance only if the SMTP readiness (`readiness()`) has no blocking and no
    open attention items; otherwise maintenance stays active and the terminal
