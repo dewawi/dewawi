@@ -887,13 +887,22 @@ Messages stored before the update are not assigned retroactively. The migration 
 **Rights.** A link never grants access. Reading an assignment needs the message (membership,
 released folder, personal mailboxes only for their owner – also against administrators) and
 the view permission of the target's module in the tenant that currently owns that module's
-data; targets the user may not see are hidden and only counted. Changing needs the edit right
+data; targets the user may not see are hidden and only counted. The permission is the one the
+regular pages check (`DEEC_Permission::resolveController()`): shop inquiries need the
+*Kontakte* permission of contacts, like the inquiry pages themselves, and the inquiries of a
+shop's tenant appear with the contacts of the tenant that owns them; an inquiry entry without
+the contact permission grants nothing. Links open the record's edit page with the edit
+permission, otherwise its read view; issued documents, which only have a read view, are
+linked there directly. Changing needs the edit right
 on the message: the owner of a personal mailbox, or in a shared mailbox an active member with
 *Lesen und gemeinsam bearbeiten*, while no active colleague with that permission is
 responsible for the request (shared processing). Readers see assignments without actions.
 Creating a contact needs the regular *Kontakte* add and edit permissions. Administrators
 without membership, other tenants and a switched tenant get nothing. Every change is a POST
-with the CSRF token (`/mail/index/link`, `/mail/index/contact`), checked again on save;
+with the CSRF token (`/mail/index/link`, `/mail/index/contact`), checked again on save. Every
+requested target must be visible at that moment, also one that is linked already, so a
+repeated request for a hidden target is refused like an unknown one instead of revealing the
+link;
 opening a message or a history changes nothing, not even the read state. Processing state,
 read states and server queues stay untouched.
 
@@ -928,11 +937,21 @@ per request.
 
 *Suchen und zuordnen* finds records by their exact number or by all words in the partner name
 or title, contacts through the existing contact search (number, name, address, place, email
-address), per type or across all permitted types, ten per type.
+address), per type or across all permitted types, ten per type. Processes, requests for
+quotation, purchase orders, quotes, sales orders and invoices are also found by their
+reference field (customer order or project code): words match within it, digits match the
+document number exactly or a whole number in the reference (`4711` finds `PRJ-4711`, not
+`47110`). Each hit names its number and, labelled *Referenz*, its reference; an exact number
+comes first, so a number that is one document's number and another's reference shows both
+and the user chooses. Search values are posted with the form and appear in no URL; one query
+per type, whatever the number of hits; searching stores nothing.
 
 **Unknown addresses.** *Kontakt anlegen* creates a contact (name, roles customer/supplier/
 prospect, default prospect) with the address; *Als Ansprechpartner zu bestehendem Kontakt*
-searches the contact and adds a contact person. Both use the existing capture path
+searches the contact and adds a contact person. The address is chosen by its place among the
+message's addresses (`person=2`), resolved on the server against the addresses of the message
+that may be offered now; the address itself is never part of a link, search request or
+redirect. *Abbrechen* returns to the message without creating anything. Both use the existing capture path
 (`Contacts_Service_ContactCapture`, shared with shop inquiries): regular contact numbering
 under the tenant's counter lock, roles, and the email table that applies an existing
 advertising suppression of the address. Nothing is created before the form is sent; creation
@@ -949,6 +968,12 @@ resend) and assigned mailbox messages the user may read now. A contact also show
 assigned to its contact persons and to its records, naming the object in between (*über
 Angebot 47123*). Each row shows direction, counterpart, subject, mailbox, attachments and the
 time in the tenant zone; mailbox messages open in the inbox with the way back to the record.
+That way back returns to the same tab with the same search, date range and page: the link
+carries only a random return key (`back`, 16 hexadecimal characters) that refers to the filter
+kept in the user's session (the last 20 per session, bound to the record), so two browser tabs
+keep their own state and no search text or date appears in a URL. The returned history is
+authorized and loaded again, so a right withdrawn meanwhile shows only what is still visible;
+an unknown, foreign or expired key shows the first page.
 Search, date range (local days) and pages of 25 apply to the merged set; the order is stable
 (time, source, ID); a message assigned several times appears once. Sending attempts without a
 sending time (failed or blocked) come first, newest first, as before, and fall outside a date
@@ -959,8 +984,12 @@ zuordnen* searches the user's changeable messages and assigns them to this recor
 same write path; searching and assigning there never marks the record as changed. One
 click on the tab loads the history once; a response that arrives after a newer page, search or
 tab is dropped, and a history that cannot be loaded says so in the tab. Documents in draft
-(editable quotes and other documents before they are issued) have no messages tab; it appears
-with the issued document's read view. The general list *Kontakte → Nachrichten* is unchanged. A copy of a sent
+(saved quotes and other documents before they are issued) show the history in a messages tab
+without the send form, on the edit page and in the read view of users who may only view them;
+the read view of a draft prepares no PDF attachment, and reading the history changes neither the
+draft nor its PDF. The contact's read
+view has the messages tab too, so users who may only view contacts reach the history from a
+message without an access notice. The general list *Kontakte → Nachrichten* is unchanged. A copy of a sent
 message in an IMAP Sent folder is listed as a mailbox message of its own: DEWAWI stores no
 reliable identity linking it to the sending record, so it is not merged.
 
@@ -1174,13 +1203,21 @@ tenant); the old messages stay in the existing mailbox.
   three parallel requests, a failure after creation before linking), the merged history
   (sources, order at equal times, paging, search, local date range, personal messages, users
   without mailbox access, tasks and shop inquiries without a customer, daylight saving),
-  conversations (hidden intermediate message, cycles) and moves; documents, work and read
-  states stay unchanged. `tests/mail/links_flow.py` adds the HTTP checks through the real ACL,
+  conversations (hidden intermediate message, cycles) and moves, the reference search (project
+  code, numeric reference, a number that is also a reference, whole numbers, foreign tenant, one
+  query per type), shop inquiries with the regular contact permission (reader, editor, an
+  inquiry entry alone, a shop tenant with its parent's contacts, foreign tenant), the read view
+  for issued documents and readers, and a hidden target that is linked already; documents, work
+  and read states stay unchanged. `tests/mail/links_flow.py` adds the HTTP checks through the real ACL,
   CSRF plugin and `contacts/email/index` (missing login, missing or wrong token, GET, invalid
   types, IDs and return targets, readers, administrators, tenants), the acceptance story from
   *Alle Posteingänge* to the quote and back, the history of a quote, a contact and a task, and
   Chromium checks of the one-click assignment, the history search, pages and assignment from
-  the quote and the way back (DE/EN, 1280/390 px).
+  the quote and the way back (DE/EN, 1280/390 px); also the posted search (a search in the URL
+  is ignored), shop inquiries for readers, users without mailbox or contact permission and the
+  foreign tenant, and a contact person for the second of two recipients chosen by its place,
+  searched by its email address, cancelled and created once, with no address in any request
+  line.
   `tests/mail/erp_app_http.py` runs the same story through the regular application (Apache,
   `index.php`, Bootstrap, ACL and CSRF plugins) on the real mail, quote, contact, task,
   process and shop inquiry pages with their tabs, in Chromium (DE/EN, 1280/390 px): page 2 of
@@ -1188,8 +1225,14 @@ tenant); the old messages stay in the existing mailbox.
   Apache access log shows one history request per click), assigning from the quote, the way
   back, removal and correction, a late response after a newer search, a failed history load,
   reader, user without mailbox access and the foreign tenant, task, process and shop inquiry
-  without a customer, ambiguous and unknown addresses, a right withdrawn before saving; records,
-  sending data and documents stay unchanged and no other write request is sent.
+  without a customer, ambiguous and unknown addresses, a right withdrawn before saving; for a
+  user who may only view contacts and quotes the contact read view with its history, the shop
+  inquiry without an inquiry entry and the read view of a saved draft (no send form, attachment
+  or archived PDF); the history of the draft on its edit page and the way back to it (no send
+  form, preview or save); the reference search; the way back to a filtered second history page of a
+  quote (in two browser tabs at once, and after the mailbox membership was withdrawn) and of a
+  contact; a new contact person for the second of two recipients without its address in any
+  URL; records, sending data and documents stay unchanged and no other write request is sent.
   `tests/mail/links_restore.py` upgrades a filled release 1.1.9 installation through the M1
   runner up to `1.2.0/013` (old messages, sending history and memberships unchanged, read-only
   status, no assignments), stores shared and personal assignments with a correction, backs the
@@ -1383,6 +1426,8 @@ one contact: 1,000 messages assigned to one quote, 2,000 to the contact's contac
 | Contact history, first page / last page (5,000 entries through the contact person and 2,000 quotes) | 19 | 69 / 67 ms | 98,840 / 103,743 |
 | Contact history with search | 19 | 138 ms | 138,954 |
 | *Nachricht aus dem Postfach zuordnen* search from the quote | 5 | 52 ms | 20,310 |
+| *Suchen und zuordnen*: quotes by number `10` / by reference `PRJ-50010` | 3 / 3 | 8 / 9 ms | 20,025 / 20,024 |
+| *Suchen und zuordnen*: all types by number `10` | 8 | 10 ms | 20,069 |
 | Message page of a conversation of 300 messages (50 shown) | 15 | 3 ms | 495 |
 
 Rows read are the server's handler read counters during the request, minus the cost of an empty
@@ -1397,7 +1442,9 @@ starts from the user's memberships (`client_user`), reads the messages of these 
 through `mailbox_received` and checks each against the link through the unique key
 `message_target` (semi-join, `FirstMatch`; for a quote an `eq_ref` on the same key); folder
 release, personal mailbox and the target's documents are primary-key or unique lookups. The ERP document tables have no index on their
-number or contact columns: a subject hint (`quoteid IN (…)`) and the records of a contact
+number, reference or contact columns: the manual search reads each document table once (number and
+reference in the same query, a whole number in the reference by `REGEXP`), as the number search
+did before; a subject hint (`quoteid IN (…)`) and the records of a contact
 read the table (EXPLAIN `ALL`, 20,046 rows), which costs a few milliseconds at this size and
 is part of the times above. No ERP index was added; tenants with several hundred thousand
 documents of one type would need one on (`clientid`, number) and (`clientid`, `contactid`)

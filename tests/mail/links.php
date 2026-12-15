@@ -42,13 +42,16 @@ $row = static function (string $table, array $values) use ($db): void {
 foreach ([1 => 0, 2 => 1, 3 => 0] as $client => $parent) $db->query('INSERT IGNORE INTO client (id, parentid, company, activated) VALUES (?, ?, ?, 1)', [$client, $parent, 'Tenant ' . $client]);
 $db->query('INSERT IGNORE INTO increment (clientid, contactid, creditnoteid, deliveryorderid, invoiceid, purchaseorderid, quoteid, quoterequestid, reminderid, salesorderid) VALUES (1, 48000, 0, 0, 0, 0, 0, 0, 0, 0)');
 $db->query('INSERT IGNORE INTO email_suppression_state (id, version) VALUES (1, 1)');
-$full = ['contacts' => ['contact' => ['view', 'add', 'edit'], 'inquiry' => ['view']], 'sales' => ['quote' => ['view', 'edit'], 'salesorder' => ['view'], 'invoice' => ['view']],
+// Regular rights as the user administration grants them: shop inquiries (contacts/inquiry) are covered by contacts/contact.
+$full = ['contacts' => ['contact' => ['view', 'add', 'edit']], 'sales' => ['quote' => ['view', 'edit'], 'salesorder' => ['view'], 'invoice' => ['view']],
 	'purchases' => ['quoterequest' => ['view'], 'purchaseorder' => ['view']], 'processes' => ['process' => ['view']]];
 // 1101 handles requests in "Info" and "Einkauf" and owns a personal mailbox; 1102 is a colleague in "Info"; 1103 only
 // reads "Info"; 1104 administrates tenant 1 without membership; 1105 handles "Info" but may not see sales documents;
-// 1106 sees quotes without any mailbox; 1201 works in the child tenant 2; 1301 in the foreign tenant 3.
+// 1106 sees quotes without any mailbox; 1107 handles "Info" with an isolated inquiry entry but no contact right; 1201
+// works in the child tenant 2; 1301 in the foreign tenant 3.
 $users = [1101 => [1, 0, $full], 1102 => [1, 0, $full], 1103 => [1, 0, ['contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]]], 1104 => [1, 1, $full],
-	1105 => [1, 0, ['contacts' => ['contact' => ['view']]]], 1106 => [1, 0, ['contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]]], 1201 => [2, 0, $full], 1301 => [3, 0, $full]];
+	1105 => [1, 0, ['contacts' => ['contact' => ['view']]]], 1106 => [1, 0, ['contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]]],
+	1107 => [1, 0, ['contacts' => ['inquiry' => ['view', 'edit']], 'sales' => ['quote' => ['view']]]], 1201 => [2, 0, $full], 1301 => [3, 0, $full]];
 foreach ($users as $id => [$client, $admin, $rights]) {
 	$row('user', ['id' => $id, 'name' => 'Links ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
@@ -72,19 +75,22 @@ foreach ([['contact', 5001, 'info@muster.test', 0], ['contactperson', 5101, 'max
 }
 // Documents: one quote number in two document types and three tenants, drafts, a deleted quote, objects without contact.
 $doc = static function (string $table, array $values) use ($row): void { $row($table, $values + ['clientid' => 1, 'deleted' => 0, 'state' => 105]); };
-$doc('quote', ['id' => 6001, 'quoteid' => 47123, 'contactid' => 47001, 'title' => 'Kälteanlage Nord', 'billingname1' => 'Muster GmbH', 'quotedate' => '2026-12-01']);
-$doc('quote', ['id' => 6002, 'quoteid' => 47124, 'contactid' => 47002, 'title' => 'Wartung', 'billingname1' => 'Beispiel AG', 'quotedate' => '2026-12-02']);
+// References: 6001 carries the number of quote 6002, 6002 and the foreign 6004 a project code, process 6501 a numeric one.
+$doc('quote', ['id' => 6001, 'quoteid' => 47123, 'contactid' => 47001, 'title' => 'Kälteanlage Nord', 'billingname1' => 'Muster GmbH', 'quotedate' => '2026-12-01', 'reference' => '47124']);
+$doc('quote', ['id' => 6002, 'quoteid' => 47124, 'contactid' => 47002, 'title' => 'Wartung', 'billingname1' => 'Beispiel AG', 'quotedate' => '2026-12-02', 'reference' => 'PRJ-4711']);
 $doc('quote', ['id' => 6003, 'quoteid' => 47125, 'contactid' => 47001, 'title' => 'Alt', 'billingname1' => 'Muster GmbH', 'quotedate' => '2026-11-01', 'deleted' => 1]);
-$doc('quote', ['id' => 6004, 'quoteid' => 47123, 'contactid' => 47001, 'title' => 'Fremd', 'billingname1' => 'Fremd GmbH', 'quotedate' => '2026-12-01', 'clientid' => 3]);
+$doc('quote', ['id' => 6004, 'quoteid' => 47123, 'contactid' => 47001, 'title' => 'Fremd', 'billingname1' => 'Fremd GmbH', 'quotedate' => '2026-12-01', 'clientid' => 3, 'reference' => 'PRJ-4711']);
 $doc('quote', ['id' => 6005, 'quoteid' => 47123, 'contactid' => 47001, 'title' => 'Kind', 'billingname1' => 'Muster GmbH', 'quotedate' => '2026-12-03', 'clientid' => 2]);
 $doc('quote', ['id' => 6006, 'quoteid' => 0, 'contactid' => 47001, 'title' => 'Entwurf', 'billingname1' => 'Muster GmbH', 'quotedate' => null, 'state' => 100]);
 $doc('salesorder', ['id' => 6101, 'salesorderid' => 47123, 'contactid' => 47001, 'title' => 'Auftrag Nord', 'billingname1' => 'Muster GmbH', 'salesorderdate' => '2026-12-05']);
 $doc('invoice', ['id' => 6201, 'invoiceid' => 900, 'contactid' => 47002, 'title' => 'Rechnung', 'billingname1' => 'Beispiel AG', 'invoicedate' => '2026-12-06']);
 $doc('purchaseorder', ['id' => 6301, 'purchaseorderid' => 3301, 'contactid' => 47005, 'title' => 'Verdichter', 'billingname1' => 'Lieferant GmbH', 'purchaseorderdate' => '2026-12-07']);
 $doc('quoterequest', ['id' => 6401, 'quoterequestid' => 2201, 'contactid' => 47005, 'title' => 'Preisanfrage Verdichter', 'billingname1' => 'Lieferant GmbH', 'quoterequestdate' => '2026-12-04']);
-$doc('process', ['id' => 6501, 'contactid' => 47001, 'title' => 'Projekt Nord', 'billingname1' => 'Muster GmbH', 'processdate' => '2026-12-01']);
+$doc('process', ['id' => 6501, 'contactid' => 47001, 'title' => 'Projekt Nord', 'billingname1' => 'Muster GmbH', 'processdate' => '2026-12-01', 'reference' => '880512']);
 $doc('task', ['id' => 6601, 'contactid' => 0, 'title' => 'Rückruf Kältetechnik', 'taskdate' => '2026-12-08']);
 $row('shopinquirydata', ['id' => 6701, 'formid' => 1, 'shopid' => 1, 'token' => 'links-fixture', 'data' => '{}', 'status' => 'new', 'contactid' => 0, 'quoteid' => 0, 'clientid' => 1, 'created' => '2026-12-09 10:00:00', 'deleted' => 0]);
+// A shop of the child tenant 2 whose customer is a contact of the parent tenant 1 (shared contacts).
+$row('shopinquirydata', ['id' => 6702, 'formid' => 1, 'shopid' => 2, 'token' => 'links-child', 'data' => '{}', 'status' => 'new', 'contactid' => 5001, 'quoteid' => 0, 'clientid' => 2, 'created' => '2026-12-09 11:00:00', 'deleted' => 0]);
 // Sent history of the quote (emailmessage, local times) with a failed and a blocked attempt.
 foreach ([[8001, '2026-12-01 09:00:00', 'sent', 'accepted'], [8002, null, 'Connection refused', 'failed'], [8003, null, 'blocked', 'blocked']] as [$id, $sent, $response, $status]) {
 	$row('emailmessage', ['id' => $id, 'contactid' => 47001, 'documentid' => 6001, 'module' => 'sales', 'controller' => 'quote', 'sender' => 'info@firma.test', 'recipient' => 'max@muster.test', 'subject' => 'Angebot 47123',
@@ -98,7 +104,7 @@ $buy = $box(['name' => 'Einkauf', 'address' => 'einkauf@firma.test']);
 $own = $box(['name' => 'Anna privat', 'address' => 'anna@firma.test', 'type' => 'personal', 'owneruserid' => 1101]);
 $foreign = $box(['name' => 'Fremd', 'address' => 'info@fremd.test', 'clientid' => 3]);
 $child = $box(['name' => 'Kind', 'address' => 'info@kind.test', 'clientid' => 2]);
-foreach ([[$info, 1101, 1], [$buy, 1101, 1], [$own, 1101, 0], [$info, 1102, 1], [$info, 1103, 0], [$info, 1105, 1]] as [$mailbox, $user, $canWork]) $mail->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+foreach ([[$info, 1101, 1], [$buy, 1101, 1], [$own, 1101, 0], [$info, 1102, 1], [$info, 1103, 0], [$info, 1105, 1], [$info, 1107, 1]] as [$mailbox, $user, $canWork]) $mail->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
 $mail->insert('mailboxuser', ['clientid' => 3, 'mailboxid' => $foreign, 'userid' => 1301, 'canwork' => 1, 'created' => $now]);
 $mail->insert('mailboxuser', ['clientid' => 2, 'mailboxid' => $child, 'userid' => 1201, 'canwork' => 1, 'created' => $now]);
 $mail->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $info, 'name' => 'Intern', 'syncenabled' => 0, 'created' => $now]);
@@ -167,6 +173,33 @@ check($keys($as(1101)->search('contact', 'Zweitort')) === ['contact:5003'] && $k
 check($keys($as(1101)->search('process', 'Nord')) === ['process:6501'] && $keys($as(1101)->search('task', 'Rückruf')) === ['task:6601'] && $keys($as(1101)->search('inquiry', '6701')) === ['inquiry:6701'], 'Process by its project title, task and shop inquiry without a contact');
 check($keys($as(1101)->search('', 'Nord')) === ['quote:6001', 'salesorder:6101', 'process:6501'] && $keys($as(1101)->search('', 'Verdichter')) === ['quoterequest:6401', 'purchaseorder:6301'], 'Text search over every permitted type: ' . json_encode($keys($as(1101)->search('', 'Nord'))));
 check($keys($as(1101)->search('quote', 'Entwurf')) === ['quote:6006'] && $as(1101)->search('quote', 'Entwurf')[0]['number'] === null, 'A draft is found by title and shows no number');
+$opened = array_column(array_merge($as(1101)->search('quote', 'Entwurf'), $as(1101)->search('quote', '47123')), 'link', 'id');
+check(array_column($opened, 'action') === ['edit', 'view'] && !array_intersect(['state', 'completed', 'cancelled'], array_keys($as(1101)->search('quote', 'Entwurf')[0])),
+	'An editor opens a draft for editing and an issued document in its read view, which keeps the way back');
+// The reference field: found by a project code, by digits within it and as a purely numeric reference; an exact document
+// number comes first and stays distinguishable from a reference with the same digits; other tenants' references stay out.
+$hits = $as(1101)->search('', 'PRJ-4711');
+check($keys($hits) === ['quote:6002'] && $hits[0]['reference'] === 'PRJ-4711' && (int)$hits[0]['number'] === 47124, 'A project code found only in the reference: ' . json_encode($keys($hits)));
+check($keys($as(1101)->search('', '4711')) === ['quote:6002'] && $keys($as(1101)->search('', '880512')) === ['process:6501'] && $keys($as(1101)->search('process', '880512')) === ['process:6501'], 'Digits within a reference and a numeric reference');
+$hits = $as(1101)->search('quote', '47124');
+check($keys($hits) === ['quote:6002', 'quote:6001'] && (int)$hits[0]['number'] === 47124 && (int)$hits[1]['number'] === 47123 && $hits[1]['reference'] === '47124', 'Number before a reference with the same digits, both shown apart');
+check($keys($as(1301, 3)->search('', 'PRJ-4711')) === ['quote:6004'] && $keys($as(1105)->search('', 'PRJ-4711')) === [], 'References of other tenants and without permission stay out');
+check($keys($as(1101)->search('', '4712')) === [] && $keys($as(1101)->search('', 'RJ-47')) === ['quote:6002'], 'Digits match whole numbers in a reference, text matches parts');
+$db->getProfiler()->setEnabled(true);
+$queries = static function (string $query) use ($db, $as): int { $links = $as(1101); $db->getProfiler()->clear(); $links->search('', $query); return $db->getProfiler()->getTotalNumQueries(); };
+check($queries('4711') === $queries('999999') && $queries('47124') === $queries('999999') && $queries('Nord') === $queries('Nichtsda'), 'One query per type, whatever the number of hits');
+$db->getProfiler()->setEnabled(false);
+check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessagelink') === 0, 'Searching stores no assignment');
+// Shop inquiries with regular rights: the route contacts/inquiry is covered by contacts/contact; an isolated inquiry entry
+// without the contact right grants nothing. The shop tenant and the contact tenant are resolved as the ERP does.
+check($as(1101)->allowed('inquiry') && $as(1103)->allowed('inquiry') && !$as(1107)->allowed('inquiry'), 'Inquiries follow the contact right');
+check($keys($as(1107)->search('inquiry', '6701')) === [] && $keys($as(1107)->search('', '6701')) === [], 'An isolated inquiry entry finds no inquiry');
+check($as(1101)->action('inquiry') === 'edit' && $as(1103)->action('inquiry') === 'view' && $as(1103)->action('contact') === 'view' && $as(1101)->action('contact') === 'edit', 'Readers open inquiries and contacts in the read view');
+mailActor(1201, 2);
+Zend_Registry::set('Client', ['id' => 2, 'parentid' => 1, 'modules' => ['contacts' => 1, 'sales' => 2, 'shops' => 2]]);
+$child = (new Mail_Service_Links())->search('inquiry', '6702');
+check($keys($child) === ['inquiry:6702'] && $child[0]['name'] === 'Muster GmbH' && (int)$child[0]['contact'] === 5001 && $keys((new Mail_Service_Links())->search('inquiry', '6701')) === [], 'Shop tenant 2 with the contacts of tenant 1');
+check($keys($as(1201, 2)->search('inquiry', '6702')) === [] && $keys($as(1301, 3)->search('inquiry', '6701')) === [] && $keys($as(1301, 3)->search('inquiry', '6702')) === [], 'No inquiries without the shop tenant or across tenants');
 
 // A09: who may read and who may change.
 check(!$as(1103)->links($request)['canlink'] && $as(1101)->links($request)['canlink'], 'A reader may not change, an editor may');
@@ -190,6 +223,7 @@ check($keys($as(1103)->links($request)['targets']) === ['quote:6001', 'contactpe
 check($keys($as(1105)->links($request)['targets']) === ['contactperson:5101'] && $as(1105)->links($request)['hidden'] === 1, 'Sales documents hidden and counted without sales permission');
 check(fails(fn() => $as(1105)->change($request, $as(1105)->links($request)['state'], [['salesorder', 6101]], [])) === 'MAIL_NOT_FOUND/404', 'A target without permission cannot be linked');
 check(fails(fn() => $as(1105)->change($request, $as(1105)->links($request)['state'], [], [['quote', 6001]])) === 'MAIL_NOT_FOUND/404', 'A hidden assignment cannot be removed');
+check(fails(fn() => $as(1105)->change($request, $as(1105)->links($request)['state'], [['quote', 6001]], [])) === 'MAIL_NOT_FOUND/404', 'Adding a hidden target that is linked already does not reveal the link');
 foreach ([[$supplier, [['purchaseorder', 6301], ['quoterequest', 6401], ['contact', 5005]]], [$task, [['task', 6601]]], [$unknown, [['inquiry', 6701], ['process', 6501]]], [$ambiguous, [['invoice', 6201], ['contact', 5002], ['salesorder', 6101]]]] as [$id, $targets]) {
 	check($as(1101)->change($id, $state(1101, $id), $targets, []), 'Linked ' . json_encode($targets));
 }
@@ -200,6 +234,13 @@ foreach ([[$supplier, 'purchaseorder', 6301], [$supplier, 'quoterequest', 6401],
 	$object = $type === 'contact' ? ['contactid' => $target] : ['documentid' => $target, 'module' => Mail_Service_Links::TYPES[$type][0], 'controller' => Mail_Service_Links::TYPES[$type][1]];
 	check(in_array('mail:' . $id, array_map(fn($row) => $row['source'] . ':' . $row['id'], (new Contacts_Model_Get())->communication($object)['rows']), true), "The $type history lists the message linked to it");
 }
+// The inquiry from the other roles: a reader opens it read-only, the isolated inquiry entry neither sees nor links it.
+$readerLinks = $as(1103)->links($unknown)['targets'];
+check(in_array('inquiry:6701', $keys($readerLinks), true) && $readerLinks[array_search('inquiry:6701', $keys($readerLinks), true)]['link']['action'] === 'view', 'A reader sees the inquiry and opens its read view');
+check(!in_array('inquiry:6701', $keys($as(1107)->links($unknown)['targets']), true) && $as(1107)->links($unknown)['hidden'] >= 1
+	&& fails(fn() => $as(1107)->change($task, $state(1107, $task), [['inquiry', 6701]], [])) === 'MAIL_NOT_FOUND/404' && count($rows('mailmessagelink', $task)) === 1, 'Without the contact right the inquiry stays hidden and cannot be linked');
+mailActor(1107, 1);
+check(array_column((new Contacts_Model_Get())->communication(['documentid' => 6701, 'module' => 'contacts', 'controller' => 'inquiry'])['rows'], 'source') === [], 'Nor does its history show the message');
 check(fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6003]], [])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6004]], [])) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6005]], [])) === 'MAIL_NOT_FOUND/404', 'Deleted, foreign and child-tenant documents cannot be linked from tenant 1');
 check(fails(fn() => Mail_Service_Links::keys(['quote:1 OR 1=1'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => Mail_Service_Links::keys(['User:1'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => Mail_Service_Links::keys(array_map(fn($i) => 'quote:' . $i, range(1, 11)))) === 'MAIL_NOT_FOUND/404', 'Only fixed target types, valid IDs and a bounded number');

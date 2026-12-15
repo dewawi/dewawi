@@ -24,6 +24,8 @@ class Mail_Service_Links
 		'task' => ['tasks', 'task', 'task', null, 'taskdate'],
 	];
 	public const DOCUMENTS = ['inquiry', 'quoterequest', 'purchaseorder', 'quote', 'salesorder', 'invoice', 'process', 'task'];
+	// Types with the free reference field (customer order or project reference), searched besides number, name and title.
+	private const REFERENCES = ['quoterequest', 'purchaseorder', 'quote', 'salesorder', 'invoice', 'process'];
 	// Subject words naming a document type, German and English; a number follows (with "Nr.", "No.", "#" or ":").
 	private const HINTS = [
 		'angebotsanfrage|preisanfrage|request for quotation|rfq' => ['quoterequest'],
@@ -66,20 +68,26 @@ class Mail_Service_Links
 		return $this->owners[$type] = $owner;
 	}
 
+	// Module and permission area of a target type as the ACL resolves its route: contacts/inquiry and contact persons are
+	// covered by contacts/contact, so a regular user needs no extra entry.
+	private function area(string $type): array
+	{
+		[$module, $controller] = self::TYPES[$type];
+		return [$module, $this->permission->resolveController(new Zend_Controller_Request_Simple('view', $controller, $module))];
+	}
+
 	/** View permission of a target type; modules without their own permission entry keep the ACL default, as the ERP history does. */
 	public function allowed(string $type): bool
 	{
-		[$module, $controller] = self::TYPES[$type];
-		if ($type === 'contactperson') $controller = 'contact';
-		return $this->owner($type) > 0 && (!$this->permission->hasModule($module) || $this->permission->hasActionPermission($module, $controller, 'view'));
+		[$module, $area] = $this->area($type);
+		return $this->owner($type) > 0 && (!$this->permission->hasModule($module) || $this->permission->hasActionPermission($module, $area, 'view'));
 	}
 
-	/** Action that opens a target for this user. */
+	/** Action that opens a target for this user: its edit page with the edit permission, otherwise its read view. */
 	public function action(string $type): string
 	{
-		[$module, $controller] = self::TYPES[$type];
-		if (in_array($type, ['contact', 'contactperson'], true)) return 'edit';
-		return !$this->permission->hasModule($module) || $this->permission->hasActionPermission($module, $controller, 'edit') ? 'edit' : 'view';
+		[$module, $area] = $this->area($type);
+		return !$this->permission->hasModule($module) || $this->permission->hasActionPermission($module, $area, 'edit') ? 'edit' : 'view';
 	}
 
 	/** Visible messages of the user, as SQL condition on m (mailmessage), b (mailbox) and mu (mailboxuser of this user). */
@@ -164,8 +172,9 @@ class Mail_Service_Links
 		return $result;
 	}
 
-	// Display rows of one target type for a condition on t; the partner contact is resolved within the contact tenant.
-	private function fetch(string $type, string $where, int $limit = 0): array
+	// Display rows of one target type for a condition on t, with $first (an SQL condition) ordered first; the partner
+	// contact is resolved within the contact tenant.
+	private function fetch(string $type, string $where, int $limit = 0, ?string $first = null): array
 	{
 		[$module, $controller, $table, $number, $date] = self::TYPES[$type];
 		$owner = $this->owner($type);
@@ -185,15 +194,24 @@ class Mail_Service_Links
 					'name' => $type === 'inquiry' ? new Zend_Db_Expr("TRIM(CONCAT_WS(' ', c.name1, c.name2))") : new Zend_Db_Expr("COALESCE(NULLIF(TRIM(t.billingname1), ''), TRIM(CONCAT_WS(' ', c.name1, c.name2)))"),
 					'detail' => $type === 'inquiry' ? 't.status' : new Zend_Db_Expr($type === 'process' || $type === 'task' ? 't.title' : "COALESCE(NULLIF(t.title, ''), t.subject)")]);
 		}
-		if ($limit > 0) $select->order('t.id DESC')->limit($limit);
+		$select->columns(['reference' => in_array($type, self::REFERENCES, true) ? new Zend_Db_Expr("NULLIF(TRIM(t.reference), '')") : new Zend_Db_Expr('NULL')]);
+		$document = DEEC_Permission::isDocument($module, $controller);
+		if ($document) $select->columns(['state' => 't.state', 'completed' => 't.completed', 'cancelled' => 't.cancelled']);
+		if ($limit > 0) $select->order(array_merge($first !== null ? [new Zend_Db_Expr('(' . $first . ') DESC')] : [], ['t.id DESC']))->limit($limit);
 		$rows = $this->db->fetchAll($select);
 		$action = $this->action($type);
 		foreach ($rows as &$row) {
 			$row['id'] = (int)$row['id'];
 			$row['contact'] = $row['contact'] !== null ? (int)$row['contact'] : null;
+			// Issued documents open read-only; linking them there directly keeps the query that a redirect would drop.
+			$open = $action;
+			if ($document) {
+				if ($action === 'edit' && DEEC_Permission::isDocumentReadonly($module, $controller, [$controller . 'id' => $row['number']] + $row)) $open = 'view';
+				unset($row['state'], $row['completed'], $row['cancelled']);
+			}
 			// A contact person is opened on its contact's page.
-			$row += ['type' => $type, 'clientid' => $owner, 'link' => $type === 'contactperson' ? ['module' => 'contacts', 'controller' => 'contact', 'action' => 'edit', 'id' => $row['contact']]
-				: ['module' => $module, 'controller' => $controller, 'action' => $action, 'id' => $row['id']]];
+			$row += ['type' => $type, 'clientid' => $owner, 'link' => $type === 'contactperson' ? ['module' => 'contacts', 'controller' => 'contact', 'action' => $action, 'id' => $row['contact']]
+				: ['module' => $module, 'controller' => $controller, 'action' => $open, 'id' => $row['id']]];
 			// Drafts carry no document number yet.
 			if ($number !== null && !(int)$row['number']) $row['number'] = null;
 		}
@@ -391,10 +409,13 @@ class Mail_Service_Links
 		$addresses = $this->addresses($message);
 		$matches = $this->matches($addresses);
 		$contacts = [];
+		$position = 0;
 		foreach ($addresses as $address => $role) {
+			$position++;
 			$rows = array_values(array_filter($matches[$address] ?? [], fn(array $row) => !isset($linked[$row['type'] . ':' . $row['id']])));
 			$known = isset($matches[$address]);
-			if ($rows || (!$known && in_array($role, ['from', 'to'], true))) $contacts[] = ['address' => $address, 'role' => $role, 'targets' => $rows, 'known' => $known];
+			// position: the address's place among addresses(), which a request names instead of the address itself.
+			if ($rows || (!$known && in_array($role, ['from', 'to'], true))) $contacts[] = ['address' => $address, 'position' => $position, 'role' => $role, 'targets' => $rows, 'known' => $known];
 		}
 		$documents = [];
 		foreach (self::hints((string)$message['subject']) as $type => $numbers) {
@@ -436,23 +457,26 @@ class Mail_Service_Links
 				$ids = array_map(fn(array $row) => (int)$row['id'], (new Contacts_Model_DbTable_Contact())->suggestContacts($query, $this->owner('contact'), self::SEARCH_LIMIT));
 				$found = $ids ? $this->fetch('contact', $this->db->quoteInto('t.id IN (?)', $ids)) : [];
 			} else {
-				$found = $this->fetch($type, $this->condition($type, $query), self::SEARCH_LIMIT);
+				// An exact number comes before references that contain the same digits.
+				$found = $this->fetch($type, $this->condition($type, $query), self::SEARCH_LIMIT, ctype_digit($query) ? $this->number($type, $query) : null);
 			}
 			foreach ($found as $row) $results[] = $row;
 		}
 		return $results;
 	}
 
-	// Search condition of a target type: an exact number, otherwise every word in the partner name or the title.
+	// Search condition of a target type: digits are the exact number or a number within the reference, otherwise every
+	// word in the partner name, the title or the reference.
 	private function condition(string $type, string $query): string
 	{
-		$column = self::TYPES[$type][3] ?? 'id';
-		if (ctype_digit($query)) return $this->db->quoteInto('t.' . $column . ' = ?', (int)$query);
+		$reference = in_array($type, self::REFERENCES, true);
+		if (ctype_digit($query)) return $this->number($type, $query) . ($reference ? ' OR ' . $this->db->quoteInto('t.reference REGEXP ?', '(^|[^[:alnum:]])' . $query . '([^[:alnum:]]|$)') : '');
 		$fields = match ($type) {
 			'contactperson' => ['t.firstname', 't.lastname', 'c.name1'],
 			'inquiry' => ['c.name1', 'c.name2'],
-			'process', 'task' => ['t.title', 't.billingname1'],
-			default => ['t.billingname1', 't.billingname2', 't.title', 't.subject'],
+			'process' => ['t.title', 't.billingname1', 't.reference'],
+			'task' => ['t.title', 't.billingname1'],
+			default => ['t.billingname1', 't.billingname2', 't.title', 't.subject', ...($reference ? ['t.reference'] : [])],
 		};
 		$parts = [];
 		foreach (array_slice(explode(' ', $query), 0, 5) as $word) {
@@ -460,6 +484,11 @@ class Mail_Service_Links
 			$parts[] = '(' . implode(' OR ', array_map(fn($field) => $field . ' LIKE ' . $like, $fields)) . ')';
 		}
 		return implode(' AND ', $parts);
+	}
+
+	private function number(string $type, string $digits): string
+	{
+		return $this->db->quoteInto('t.' . (self::TYPES[$type][3] ?? 'id') . ' = ?', (int)$digits);
 	}
 
 	/** Parses "type:id" keys of a request into the fixed target types; anything else is rejected. */
@@ -504,13 +533,13 @@ class Mail_Service_Links
 		foreach ($stored as $row) $current[$row['targettype'] . ':' . $row['targetid']] = $row;
 		// A created contact is linked like a chosen one; it exists only inside this transaction until the commit.
 		if ($create) $add[] = $create();
+		// Every requested target must be visible now, also one that is linked already: "unchanged" would reveal a hidden link.
+		$valid = $this->targets(array_map(fn(array $key) => [$key[0], $this->owner($key[0]), $key[1]], $add));
+		foreach ($add as [$type, $target]) if (!isset($valid[$type . ':' . $target])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$added = array_filter($add, fn(array $key) => !isset($current[$key[0] . ':' . $key[1]]));
 		$removed = array_filter($remove, fn(array $key) => isset($current[$key[0] . ':' . $key[1]]));
 		if (!$added && !$removed) return false;
 		if (!hash_equals(self::state($stored), $state)) throw new RuntimeException('MAIL_LINK_CONFLICT', 409);
-		$keys = array_map(fn(array $key) => [$key[0], $this->owner($key[0]), $key[1]], $added);
-		$valid = $this->targets($keys);
-		foreach ($added as [$type, $target]) if (!isset($valid[$type . ':' . $target])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		// Removing needs the target to be visible too: a hidden assignment stays as it is.
 		$visible = $this->targets(array_map(fn(array $key) => [$key[0], (int)$current[$key[0] . ':' . $key[1]]['targetclientid'], $key[1]], $removed));
 		foreach ($removed as [$type, $target]) if (!isset($visible[$type . ':' . $target])) throw new RuntimeException('MAIL_NOT_FOUND', 404);

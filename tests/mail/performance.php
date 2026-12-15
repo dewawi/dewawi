@@ -165,7 +165,8 @@ if ($processing) {
 // Assignments to contacts and ERP objects on the same 20,000 messages: 20,000 quotes of the tenant (2,000 of one contact),
 // 1,000 messages assigned to one quote, 2,000 to the contact's contact person and 2,000 to other quotes of the contact.
 // Measured for member 95: the message view (assignments, suggestions, conversation), the merged history of the quote and
-// of the contact (first page, search), the assignment search from the quote; EXPLAIN of the history and of a subject hint.
+// of the contact (first page, search), the assignment search from the quote, the manual search by number and reference;
+// EXPLAIN of the history and of a subject hint.
 if (class_exists('Mail_Service_Links')) {
 	$erp = Zend_Db_Table::getDefaultAdapter();
 	$required = static function (string $table) use ($erp): array {
@@ -179,7 +180,7 @@ if (class_exists('Mail_Service_Links')) {
 	$erp->insert('contact', ['id' => 9001, 'contactid' => 90001, 'catid' => 0, 'name1' => 'Perf Kunde GmbH', 'clientid' => 1, 'deleted' => 0] + array_map(fn($v) => trim($v, "'"), $required('contact')));
 	$erp->insert('contactperson', ['id' => 9002, 'parentid' => 9001, 'module' => 'contacts', 'controller' => 'contact', 'firstname' => 'Perf', 'lastname' => 'Person', 'clientid' => 1, 'deleted' => 0] + array_map(fn($v) => trim($v, "'"), $required('contactperson')));
 	$erp->insert('email', ['module' => 'contacts', 'controller' => 'contactperson', 'parentid' => 9002, 'email' => 'perf-kunde@perf.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
-	$columns = ['id' => '700000 + seq', 'quoteid' => 'seq', 'contactid' => 'IF(seq % 10 = 0, 90001, 90002)', 'title' => "CONCAT('Perf quote ', seq)", 'quotedate' => "'2026-12-01'", 'state' => '105', 'clientid' => '1', 'deleted' => '0'] + $required('quote');
+	$columns = ['id' => '700000 + seq', 'quoteid' => 'seq', 'contactid' => 'IF(seq % 10 = 0, 90001, 90002)', 'title' => "CONCAT('Perf quote ', seq)", 'reference' => "CONCAT('PRJ-', seq + 50000)", 'quotedate' => "'2026-12-01'", 'state' => '105', 'clientid' => '1', 'deleted' => '0'] + $required('quote');
 	$erp->query('INSERT INTO quote (' . implode(', ', array_keys($columns)) . ') SELECT ' . implode(', ', $columns) . ' FROM seq_1_to_20000');
 	$ids = array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$large]));
 	$link = static function (array $messages, callable $target) use ($db): void {
@@ -209,6 +210,11 @@ if (class_exists('Mail_Service_Links')) {
 	$results['links_20000']['history_contact_last_page'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001, 'page' => (int)ceil(5000 / Contacts_Model_Get::HISTORY_PAGE_SIZE)]));
 	$results['links_20000']['history_contact_search'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001, 'keyword' => 'Large']));
 	$results['links_20000']['assign_search'] = $timed(static fn() => (new Mail_Service_Links())->candidates(['type' => 'quote', 'id' => 700010], 'Large'));
+	// The manual search: a number is the exact document number or a whole number in the reference, text also matches the reference.
+	$results['links_20000']['search_number'] = $timed(static fn() => (new Mail_Service_Links())->search('quote', '10'));
+	$results['links_20000']['search_number_all_types'] = $timed(static fn() => (new Mail_Service_Links())->search('', '10'));
+	$results['links_20000']['search_reference'] = $timed(static fn() => (new Mail_Service_Links())->search('quote', 'PRJ-50010'));
+	$results['links_20000']['search_reference_hits'] = array_column((new Mail_Service_Links())->search('quote', '50010'), 'id');
 	$results['links_20000']['totals'] = ['quote' => (new Contacts_Model_Get())->communication(['documentid' => 700010, 'module' => 'sales', 'controller' => 'quote'])['total'],
 		'contact' => (new Contacts_Model_Get())->communication(['contactid' => 9001])['total']];
 	$explain = static fn(Zend_Db_Adapter_Abstract $adapter, string $sql) => array_map(static fn($row) => [$row['table'], $row['type'], $row['key'], (int)$row['rows'], $row['Extra']], $adapter->fetchAll('EXPLAIN ' . $sql));

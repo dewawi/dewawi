@@ -4,9 +4,15 @@ $this->headTitle($this->title);
 echo $this->Messages();
 echo $this->form->renderForm([
 	'id' => 'contact',
+	'activeTab' => $this->activeTab,
 	'tabs' => [
 		'overview' => ['title' => 'TABS_OVERVIEW'],
 		'contactperson' => ['title' => 'TABS_CONTACT_PERSONS'],
 		'payment' => ['title' => 'TABS_PAYMENT'],
+		'messages' => [
+			'title' => 'TABS_MESSAGES',
+			'html' => $this->EmailMessages(['mode' => 'history']),
+			'a_attrs' => ['data-tab-load' => 'getEmailmessages'],
+		],
 	],
 ]);

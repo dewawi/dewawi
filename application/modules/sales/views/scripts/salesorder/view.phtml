@@ -26,7 +26,7 @@ echo $this->DocumentChanges('salesorder', (array)$this->salesorder);
 		'document' => ['title' => 'TABS_DOCUMENT', 'html' => $this->Document()],
 		'messages' => [
 			'title' => 'TABS_MESSAGES',
-			'html' => $this->EmailMessages(),
+			'html' => $this->EmailMessages($this->emailForm ? [] : ['mode' => 'history']),
 			'a_attrs' => [
 				'data-tab-load' => 'getEmailmessages',
 			],

@@ -32,8 +32,10 @@ $links = $this->links;
 $target = fn(array $row) => $this->translate('MAIL_LINK_TYPE_' . strtoupper($row['type'])) . ($row['number'] !== null ? ' ' . $row['number'] : '') . ($row['type'] === 'contactperson' && $row['detail'] ? ' ' . $row['detail'] : '');
 $targetUrl = fn(array $row) => $this->url($row['link'], 'default', true);
 $targetDate = fn($value) => $value && $value !== '0000-00-00' && ($day = date_create((string)$value)) ? IntlDateFormatter::formatObject($day, [IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE], (string)Zend_Registry::get('Zend_Locale')) : '';
+// The reference (customer order or project reference) is labelled, so it is never mistaken for the document number.
 $targetLine = function (array $row) use ($e, $target, $targetUrl, $targetDate): string {
-	$details = array_filter([$row['name'], $row['type'] !== 'contactperson' && $row['type'] !== 'inquiry' ? $row['detail'] : null, $row['place'], $targetDate($row['date'])],
+	$details = array_filter([$row['name'], $row['type'] !== 'contactperson' && $row['type'] !== 'inquiry' ? $row['detail'] : null,
+		$row['reference'] !== null ? sprintf($this->translate('MAIL_LINK_REFERENCE'), $row['reference']) : null, $row['place'], $targetDate($row['date'])],
 		fn($value) => $value !== null && trim((string)$value) !== '');
 	return '<a href="' . $e($targetUrl($row)) . '">' . $e($target($row)) . '</a>' . ($details ? ' <span class="dw-mail-muted">' . $e(implode(' · ', $details)) . '</span>' : '');
 };
@@ -51,7 +53,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 <article class="dw-mail-detail dw-card">
 	<div class="dw-mail-header">
 		<?php if ($this->origin): ?>
-		<a href="<?php echo $e($targetUrl($this->origin)); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $target($this->origin))); ?></a>
+		<a href="<?php echo $e($targetUrl($this->origin) . (isset($this->context['back']) ? '?' . http_build_query(['back' => $this->context['back']]) : '')); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $target($this->origin))); ?></a>
 		<?php else: ?>
 		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '')); ?>"><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a>
 		<?php endif; ?>
@@ -154,7 +156,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 							<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_LINK_CREATE_SUBMIT')); ?></button>
 						</form>
 					</details>
-					<a class="dw-mail-links__person" href="<?php echo $e($query(['person' => $candidate['address'], 'kind' => 'contact'])); ?>"><?php echo $e($this->translate('MAIL_LINK_CREATE_PERSON')); ?></a>
+					<a class="dw-mail-links__person" href="<?php echo $e($query(['person' => $candidate['position'], 'kind' => 'contact'])); ?>"><?php echo $e($this->translate('MAIL_LINK_CREATE_PERSON')); ?></a>
 					<?php endif; ?>
 				</li>
 				<?php endforeach; ?>
@@ -169,11 +171,11 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 		<details class="dw-mail-links__search" id="mail-link-search"<?php echo $this->find !== '' || $this->replace || $this->person ? ' open' : ''; ?>>
 			<summary><?php echo $e($this->translate($this->person ? 'MAIL_LINK_SEARCH_PERSON' : 'MAIL_LINK_SEARCH')); ?></summary>
 			<?php if ($this->replace): ?><p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_LINK_REPLACING'), $target($this->replace))); ?></p><?php endif; ?>
-			<?php if ($this->person): ?><p class="dw-mail-muted"><?php echo $e($this->person); ?></p><?php endif; ?>
-			<form class="dw-mail-links__find" method="get" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']], 'default', true)); ?>#mail-link-search">
-				<?php foreach ($this->context as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+			<?php if ($this->person): ?><p class="dw-mail-muted"><?php echo $e($this->person['address']); ?> · <a href="<?php echo $e($self([])); ?>"><?php echo $e($this->translate('MAIL_CANCEL')); ?></a></p><?php endif; ?>
+			<?php // POST: the search text never enters the URL; the list context stays in the address of the page. ?>
+			<form class="dw-mail-links__find" method="post" action="<?php echo $e($self([])); ?>#mail-link-search">
 				<?php if ($this->replace): ?><input type="hidden" name="replace" value="<?php echo $e($this->replace['type'] . ':' . $this->replace['id']); ?>"><?php endif; ?>
-				<?php if ($this->person): ?><input type="hidden" name="person" value="<?php echo $e($this->person); ?>"><input type="hidden" name="kind" value="contact"><?php else: ?>
+				<?php if ($this->person): ?><input type="hidden" name="person" value="<?php echo (int)$this->person['position']; ?>"><input type="hidden" name="kind" value="contact"><?php else: ?>
 				<label class="dw-mail-sr" for="mail-link-kind"><?php echo $e($this->translate('MAIL_LINK_SEARCH_TYPE')); ?></label>
 				<select class="dw-select" id="mail-link-kind" name="kind">
 					<option value=""><?php echo $e($this->translate('MAIL_LINK_SEARCH_ALL')); ?></option>
@@ -192,7 +194,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 				<?php if ($this->person): ?>
 					<?php $field = 'mail-person-' . (int)$row['id']; [$first, $last] = array_pad(explode(' ', trim((string)$message['fromname']), 2), 2, ''); if ($last === '') [$first, $last] = ['', $first]; ?>
 					<form class="dw-mail-links__form" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'contact'], 'default', true)); ?>">
-						<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="state" value="<?php echo $e($links['state']); ?>"><input type="hidden" name="address" value="<?php echo $e($this->person); ?>"><input type="hidden" name="parent" value="<?php echo (int)$row['id']; ?>"><?php echo $context; ?>
+						<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="state" value="<?php echo $e($links['state']); ?>"><input type="hidden" name="address" value="<?php echo $e($this->person['address']); ?>"><input type="hidden" name="parent" value="<?php echo (int)$row['id']; ?>"><?php echo $context; ?>
 						<label for="<?php echo $field; ?>-first"><?php echo $e($this->translate('MAIL_LINK_FIRSTNAME')); ?></label><input class="dw-input" id="<?php echo $field; ?>-first" name="firstname" maxlength="255" value="<?php echo $e($first); ?>">
 						<label for="<?php echo $field; ?>-last"><?php echo $e($this->translate('MAIL_LINK_LASTNAME')); ?></label><input class="dw-input" id="<?php echo $field; ?>-last" name="lastname" maxlength="255" required value="<?php echo $e($last); ?>">
 						<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_LINK_PERSON_SUBMIT')); ?></button>

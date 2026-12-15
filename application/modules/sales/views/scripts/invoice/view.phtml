@@ -38,7 +38,7 @@ if (!empty($this->xRechnungAvailable) && $this->xRechnungForm) {
 		],
 		'messages' => [
 			'title' => 'TABS_MESSAGES',
-			'html' => $this->EmailMessages(),
+			'html' => $this->EmailMessages($this->emailForm ? [] : ['mode' => 'history']),
 			'a_attrs' => [
 				'data-tab-load' => 'getEmailmessages',
 			],

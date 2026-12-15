@@ -56,7 +56,8 @@ $row = static function (string $table, array $values) use ($db): int {
 	return (int)$db->lastInsertId();
 };
 $full = ['contacts' => ['contact' => ['view', 'add', 'edit']], 'sales' => ['quote' => ['view', 'edit']]];
-foreach ([1501 => array_merge_recursive($full, ['contacts' => ['inquiry' => ['view']]]), 1502 => $full, 1503 => ['contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]]] as $id => $rights) {
+// Regular rights without an extra inquiry entry; 1504 handles "Info Flow" with an isolated inquiry entry but no contact right.
+foreach ([1501 => $full, 1502 => $full, 1503 => ['contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]], 1504 => ['contacts' => ['inquiry' => ['view', 'edit']], 'sales' => ['quote' => ['view']]]] as $id => $rights) {
 	$row('user', ['id' => $id, 'name' => 'Flow ' . $id, 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => 1, 'deleted' => 0] + array_map('json_encode', $rights));
 }
@@ -74,7 +75,7 @@ $row('emailmessage', ['id' => 8801, 'contactid' => 55001, 'documentid' => 6801, 
 $box = static function (array $values) use ($db, $now): int { $db->insert('mailbox', $values + ['clientid' => 1, 'created' => $now]); return (int)$db->lastInsertId(); };
 $info = $box(['name' => 'Info Flow', 'address' => 'info-flow@firma.test', 'type' => 'shared']);
 $own = $box(['name' => 'Privat Flow', 'address' => 'privat-flow@firma.test', 'type' => 'personal', 'owneruserid' => 1501]);
-foreach ([[$info, 1501, 1], [$own, 1501, 0], [$info, 1502, 0]] as [$mailbox, $user, $canWork]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+foreach ([[$info, 1501, 1], [$own, 1501, 0], [$info, 1502, 0], [$info, 1504, 1]] as [$mailbox, $user, $canWork]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
 $n = 0;
 $add = static function (int $mailbox, string $subject, array $values = []) use ($db, $now, &$n): int {
 	$n++;
@@ -93,14 +94,17 @@ $request = $add($info, 'Rückfrage zu Angebot 55123 – Kälte 😀 <b>fett</b> 
 $unknown = $add($info, 'Anfrage Kühlraum', ['fromname' => 'Nora Neu', 'fromaddress' => 'nora@neu-flow.test']);
 $call = $add($info, 'Bitte um Rückruf', ['fromname' => '', 'fromaddress' => 'anonym@extern-flow.test']);
 $personal = $add($own, 'Privat: Angebot 55123');
+// Sent from the shared mailbox to two unknown recipients: a new contact person must get the address chosen for it.
+$two = $add($info, 'Unser Angebot an zwei Empfänger', ['fromname' => 'Info Flow', 'fromaddress' => 'info-flow@firma.test',
+	'recipients' => json_encode([['name' => '', 'address' => 'erste@zwei-flow.test'], ['name' => 'Zora Zweite', 'address' => 'zweite@zwei-flow.test']])]);
 // Untouched for the screenshots: an unknown sender and a request with quote and contact person suggested together.
 $stranger = $add($info, 'Frage zur Wartung', ['fromname' => 'Lea Lange', 'fromaddress' => 'lea@neu-flow.test']);
 $pending = $add($info, 'AW: Angebot Nr. 55123 – Termin');
 $browser = [];
 foreach (['de_DE', 'en_US'] as $locale) foreach ([1280, 390] as $width) $browser[$locale . $width] = $add($info, 'Rückfrage zu Angebot 55123 (' . $locale . ' ' . $width . ')');
-echo json_encode(compact('info', 'own', 'older', 'reply', 'request', 'unknown', 'call', 'personal', 'stranger', 'pending', 'browser'));
+echo json_encode(compact('info', 'own', 'older', 'reply', 'request', 'unknown', 'call', 'personal', 'two', 'stranger', 'pending', 'browser'));
 ''')
-INFO, REQUEST, REPLY, UNKNOWN, CALL, PERSONAL = seed['info'], seed['request'], seed['reply'], seed['unknown'], seed['call'], seed['personal']
+INFO, REQUEST, REPLY, UNKNOWN, CALL, PERSONAL, TWO = seed['info'], seed['request'], seed['reply'], seed['unknown'], seed['call'], seed['personal'], seed['two']
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -145,11 +149,20 @@ def form(body, button):
     raise AssertionError('No form with the button ' + button)
 
 
+def form_with(body, field):
+    """Action and fields of the form that carries the hidden field `field` (name, value)."""
+    for match in re.finditer(r'<form[^>]*action="([^"]+)"[^>]*>(.*?)</form>', body, re.S):
+        fields = [(html.unescape(n), html.unescape(v)) for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', match.group(2)) if n != '_csrf']
+        if field in fields:
+            return html.unescape(match.group(1)), fields
+    raise AssertionError('No form with ' + str(field))
+
+
 def history(session, fields):
     return session.post('/contacts/email/index/contactid/' + str(fields.pop('contactid', 0)), fields, token=False, headers={'X-Requested-With': 'XMLHttpRequest'})
 
 
-anna, reader, sales = Session(1501), Session(1502), Session(1503)
+anna, reader, sales, isolated = Session(1501), Session(1502), Session(1503), Session(1504)
 before = state()
 
 # Section 1: open the request from all inboxes with a search; contact person and quote are recognised.
@@ -220,12 +233,16 @@ check(f'/mail/index/message/id/{REQUEST}?origin=contact%3A5501' in body and 'üb
 
 # Open from the quote and back.
 status, page, _ = anna.get(f'/mail/index/message/id/{REQUEST}?origin=quote:6801')
-check('href="/sales/quote/edit/id/6801">Zurück zu Angebot 55123</a>' in page, 'Way back to the quote')
+check('href="/sales/quote/view/id/6801">Zurück zu Angebot 55123</a>' in page, 'Way back to the quote')
 status, page, _ = anna.get(f'/mail/index/message/id/{REQUEST}?origin=quote:999')
 check('Zurück zu Angebot' not in page and 'Zurück zur Liste' in page, 'An invalid origin falls back to the list')
 
-# Correct one assignment, remove one; the other stays.
+# Correct one assignment, remove one; the other stays. The search text is posted, never part of the URL.
 status, page, _ = anna.get(f'/mail/index/message/id/{REQUEST}?replace=contactperson:5511&kind=contact&find=55001')
+check(status == 200 and 'Stattdessen zuordnen' not in page and 'Ersetzt die Zuordnung zu Ansprechpartner' in page, 'A search text in the URL is ignored')
+check(re.search(rf'<form class="dw-mail-links__find" method="post" action="/mail/index/message/id/{REQUEST}\?mailbox={INFO}#mail-link-search">', page) and 'name="find"' in page, 'The search form posts to the message with its list context')
+check(anna.post(f'/mail/index/message/id/{REQUEST}?replace=contactperson:5511&kind=contact', {'replace': 'contactperson:5511', 'kind': 'contact', 'find': '55001'}, token=False)[0] == 403, 'The search needs the CSRF token')
+status, page, _ = anna.post(f'/mail/index/message/id/{REQUEST}?replace=contactperson:5511&kind=contact', {'replace': 'contactperson:5511', 'kind': 'contact', 'find': '55001'})
 action3, fields3 = form(page, 'Stattdessen zuordnen')
 check(('add[]', 'contact:5501') in fields3 and ('remove[]', 'contactperson:5511') in fields3, 'Correction offers the contact instead of the contact person')
 check('notice=link_corrected' in anna.post(action3, fields3)[2]['Location'], 'Corrected')
@@ -266,7 +283,51 @@ status, body, _ = anna.post('/mail/index/link', {'id': match.group(1), 'state': 
 check(status == 200 and json.loads(body)['ok'], 'Assigned from the inquiry')
 body = history(anna, dict(inquiry))[1]
 check(f'/mail/index/message/id/{CALL}?origin=inquiry%3A6803' in body and 'Ihre Shop-Anfrage' not in body, 'Inquiry history shows the mailbox message, not the notification')
-check(f'/mail/index/message/id/{CALL}' not in history(reader, dict(inquiry, _csrf=reader.token))[1], 'Without the inquiry right the inquiry history stays empty')
+body = history(reader, dict(inquiry, _csrf=reader.token))[1]
+check(f'/mail/index/message/id/{CALL}?origin=inquiry%3A6803' in body and 'data-history-link' not in body, 'A reader with the regular contact right sees it without assigning')
+check(f'/mail/index/message/id/{CALL}' not in history(isolated, dict(inquiry, _csrf=isolated.token))[1] and f'/mail/index/message/id/{CALL}' not in history(sales, dict(inquiry, _csrf=sales.token))[1]
+      and f'/mail/index/message/id/{CALL}' not in history(Session(1501, 3), dict(inquiry, _csrf=Session(1501, 3).token))[1], 'Neither an isolated inquiry entry, nor no mailbox, nor another tenant')
+# The other direction: from the message, found by its number and shown with the way to the inquiry (read view for readers).
+before_inquiry = state()
+status, page, _ = anna.post(f'/mail/index/message/id/{UNKNOWN}', {'kind': 'inquiry', 'find': '6803'})
+action7, fields7 = form_with(page, ('add[]', 'inquiry:6803'))
+check('Shop-Anfrage 6803' in page, 'The message finds the shop inquiry without a customer')
+check('notice=link_added' in anna.post(action7, fields7)[2]['Location'], 'Assigned from the message')
+check('href="/contacts/inquiry/edit/id/6803">Shop-Anfrage 6803</a>' in anna.get(f'/mail/index/message/id/{UNKNOWN}')[1] and 'Shop-Anfrage 6803</a>' in reader.get(f'/mail/index/message/id/{UNKNOWN}')[1], 'Shown at the message with the way to the inquiry')
+page = isolated.get(f'/mail/index/message/id/{UNKNOWN}')[1]
+check('Shop-Anfrage 6803' not in page and isolated.post('/mail/index/link', {'id': str(UNKNOWN), 'state': re.search(r'name="state" value="([0-9a-f]{16})"', page).group(1), 'add[]': 'task:6802'}, headers={'X-Requested-With': 'XMLHttpRequest'})[0] == 200
+      and isolated.post('/mail/index/link', {'id': str(UNKNOWN), 'state': re.search(r'name="state" value="([0-9a-f]{16})"', isolated.get(f'/mail/index/message/id/{UNKNOWN}')[1]).group(1), 'add[]': 'inquiry:6803'}, headers={'X-Requested-With': 'XMLHttpRequest'})[0] == 404
+      and 'Shop-Anfrage 6803' not in isolated.post(f'/mail/index/message/id/{UNKNOWN}', {'kind': 'inquiry', 'find': '6803'})[1], 'An isolated inquiry entry neither finds nor assigns it')
+check(len(state()[0]) == len(before_inquiry[0]) + 2, 'Only the inquiry and the permitted task were assigned')
+
+# A new contact person for one of two recipients: the address is named by its place in the message, never in a URL.
+counts = php("echo json_encode([$db->fetchOne('SELECT COUNT(*) FROM contactperson'), $db->fetchOne('SELECT COUNT(*) FROM email')]);")
+status, page, _ = anna.get(f'/mail/index/message/id/{TWO}?all=1')
+attributes = lambda body: re.findall(r'(?:href|action)="([^"]*)"', body)
+leaks = lambda values: [v for v in values if re.search(r'zwei-flow|erste|zweite|%40|@', urllib.parse.unquote(v), re.I) or re.search(r'%40', v)]
+check('erste@zwei-flow.test' in page and 'zweite@zwei-flow.test' in page and not leaks(attributes(page)), 'Both recipients offered, no address in any link: ' + str(leaks(attributes(page))))
+persons = re.findall(r'<a class="dw-mail-links__person" href="([^"]+)"', page)
+check([html.unescape(p) for p in persons] == [f'/mail/index/message/id/{TWO}?all=1&person=1&kind=contact#mail-link-search', f'/mail/index/message/id/{TWO}?all=1&person=2&kind=contact#mail-link-search'], 'Each address by its position: ' + str(persons))
+status, page, _ = anna.get(html.unescape(persons[1]).split('#')[0])
+check('<p class="dw-mail-muted">zweite@zwei-flow.test · <a href' in page and 'name="person" value="2"' in page and not leaks(attributes(page)), 'The second address chosen, carried by its position')
+for wrong in ['0', '3', 'zweite@zwei-flow.test', '1e0']:
+    check('name="person"' not in anna.get(f'/mail/index/message/id/{TWO}?person={urllib.parse.quote(wrong)}&kind=contact')[1], 'Unknown position ignored: ' + wrong)
+status, page, _ = anna.post(f'/mail/index/message/id/{TWO}?all=1', {'person': '2', 'kind': 'contact', 'find': 'max@kaelte.test'})
+action8, fields8 = form(page, 'Ansprechpartner anlegen und zuordnen')
+check(('address', 'zweite@zwei-flow.test') in fields8 and ('parent', '5501') in fields8 and not leaks(attributes(page)), 'Contact found by an email address; the form keeps the chosen address in its body')
+# Cancelled: back to the message, nothing created, the address no longer chosen.
+cancel = re.search(r'zweite@zwei-flow.test · <a href="([^"]+)"', page).group(1)
+status, page, _ = anna.get(html.unescape(cancel))
+check(status == 200 and 'name="person"' not in page and php("echo json_encode([$db->fetchOne('SELECT COUNT(*) FROM contactperson'), $db->fetchOne('SELECT COUNT(*) FROM email')]);") == counts, 'Cancelling leaves nothing behind')
+# Then created after a new search by name: the second address, once, in one transaction with its assignment.
+status, page, _ = anna.post(f'/mail/index/message/id/{TWO}?all=1', {'person': '2', 'kind': 'contact', 'find': 'Kälte'})
+action8, fields8 = form(page, 'Ansprechpartner anlegen und zuordnen')
+status, _, headers = anna.post(action8, fields8 + [('firstname', 'Zora'), ('lastname', 'Zweite')])
+check(status == 302 and 'notice=person_created' in headers['Location'] and not leaks([headers['Location']]) and 'all=1' in headers['Location'], 'Created, back without the address in the redirect')
+check(php("echo json_encode($db->fetchAll(\"SELECT e.email, p.parentid, p.lastname FROM email e JOIN contactperson p ON p.id = e.parentid WHERE e.controller = 'contactperson' AND e.email LIKE '%zwei-flow.test' AND e.deleted = 0\"));")
+      == [{'email': 'zweite@zwei-flow.test', 'parentid': '5501', 'lastname': 'Zweite'}], 'Only the chosen address became a contact person of the found contact')
+check(anna.post(action8, fields8 + [('firstname', 'Zora'), ('lastname', 'Zweite')])[2]['Location'].endswith(('notice=link_conflict', 'notice=link_known')), 'A repeated submit creates nothing more')
+check(not [line for line in (work/'http.log').read_text().splitlines() if leaks([line.split(': ', 1)[-1]]) and ('GET' in line or 'POST' in line)], 'No address in any request line of the access log')
 
 # Headless Chromium: assign from the message, open the quote's history, search and page there, assign from the quote.
 script = r'''
@@ -303,7 +364,7 @@ script = r'''
   const link=[...doc().querySelectorAll('#emailmessages tr.dw-row--mailbox a.dw-email-subject__value')].find(a=>a.textContent.includes('LABEL'));
   await load(()=>link.click(),'open from the quote');
   const back=[...doc().querySelectorAll('a')].find(a=>a.textContent===T.back);
-  check(back&&back.getAttribute('href')==='/sales/quote/edit/id/6801','Back to the quote');
+  check(back&&/^\/sales\/quote\/view\/id\/6801\?back=[0-9a-f]{16}$/.test(back.getAttribute('href')),'Back to the quote with the token of its history page');
   result.textContent='PASS: assigned in one click, history searched and paged, assigned from the quote, opened with the way back';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
@@ -327,7 +388,7 @@ for locale, text in texts.items():
         print(f'{locale} {width}px: {match.group(1)}')
         query = f'actor=1501&tenant=1&locale={locale}'
         for name, path in [('links-suggest', f'/mail/index/message/id/{seed["stranger"]}?{query}'), ('links-both', f'/mail/index/message/id/{seed["pending"]}?{query}'), ('links-assigned', f'/mail/index/message/id/{message}?{query}&origin=quote:6801'),
-                           ('links-reader', f'/mail/index/message/id/{REQUEST}?actor=1502&tenant=1&locale={locale}'), ('links-search', f'/mail/index/message/id/{REPLY}?{query}&find=55&kind='),
+                           ('links-reader', f'/mail/index/message/id/{REQUEST}?actor=1502&tenant=1&locale={locale}'), ('links-search', f'/mail/index/message/id/{REPLY}?{query}&kind=quote'),
                            ('links-history', f'/host/sales/quote/6801/contact/55001?{query}'), ('links-contact', f'/host/contacts/contact/5501?{query}')]:
             target = shots/f'{name}-{locale[:2]}-{width}.png'
             subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 and name != "links-search" else 1800}', '--screenshot='+str(target),

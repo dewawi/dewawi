@@ -23,6 +23,11 @@ echo $this->DocumentChanges('quote', ['id' => (int)$this->id]);
 		'customer' => ['title' => 'TABS_CUSTOMER'],
 		'shipping' => ['title' => 'TABS_SHIPPING_ADDRESS'],
 		'files' => ['title' => 'TABS_FILES', 'html' => $this->Files()],
+		'messages' => [
+			'title' => 'TABS_MESSAGES',
+			'html' => $this->EmailMessages(['mode' => 'history']),
+			'a_attrs' => ['data-tab-load' => 'getEmailmessages'],
+		],
 		'finish' => [
 			'title' => 'TABS_FINISH',
 			'html' => $this->Finish(),

@@ -3,6 +3,9 @@
 class Contacts_EmailController
 	extends DEEC_Controller_MultiEntityAction
 {
+	// Filters of history pages kept for the way back from a mailbox message, per session.
+	private const HISTORY_RETURNS = 20;
+
 	protected function getParentFormClass(): string
 	{
 		return Contacts_Form_Contact::class;
@@ -165,6 +168,32 @@ class Contacts_EmailController
 		return $form->getFilteredValuesPartial($data);
 	}
 
+	// Readers open the contact in its read view instead of being sent there with an access message.
+	private function contactAction(): string
+	{
+		return (new DEEC_Permission(Zend_Registry::get('User')))->hasActionPermission('contacts', 'contact', 'edit') ? 'edit' : 'view';
+	}
+
+	/**
+	 * Stores the filter of a history page under a random token for the way back from a mailbox message opened there; the
+	 * token is the only value in the URL, so search terms and dates stay out of it, and each tab keeps its own page.
+	 */
+	private function rememberHistory(string $origin, array $filter): string
+	{
+		$session = new Zend_Session_Namespace('MailHistoryReturn');
+		$token = bin2hex(random_bytes(8));
+		$session->returns = array_slice((array)($session->returns ?? []), 1 - self::HISTORY_RETURNS, null, true) + [$token => ['origin' => $origin] + $filter];
+		return $token;
+	}
+
+	// The stored filter of a token, only for the history of the object it was stored for and as far as it is visible now.
+	private function historyReturn(?string $origin, $token): ?array
+	{
+		if ($origin === null || !is_string($token) || !preg_match('/^[a-f0-9]{16}$/D', $token)) return null;
+		$stored = (new Zend_Session_Namespace('MailHistoryReturn'))->returns[$token] ?? null;
+		return is_array($stored) && $stored['origin'] === $origin ? array_diff_key($stored, ['origin' => 1]) : null;
+	}
+
 	private function getContactClientId(): int
 	{
 		$client = Zend_Registry::get('Client');
@@ -220,9 +249,14 @@ class Contacts_EmailController
 		// The history of a contact or object merges sent and assigned mailbox messages, with search, date range and pages.
 		if ((int)$params['documentid'] > 0 || (int)$params['contactid'] > 0) {
 			$query = static fn(string $name) => is_string($request->getParam($name)) ? $request->getParam($name) : null;
-			$this->view->history = $get->communication(['page' => $query('page'), 'from' => $query('from'), 'to' => $query('to'), 'keyword' => $query('historyq') ?? ''] + $params);
-			$this->view->historyFilter = ['historyq' => (string)$query('historyq'), 'from' => (string)$query('from'), 'to' => (string)$query('to')];
 			$this->view->historyOrigin = $get->historyOrigin($params);
+			// Back from a message opened here: the search, date range and page of that history page, for the same object only.
+			$filter = $this->historyReturn($this->view->historyOrigin, $request->getPost('back'))
+				?? ['historyq' => (string)$query('historyq'), 'from' => (string)$query('from'), 'to' => (string)$query('to'), 'page' => $query('page')];
+			$this->view->history = $get->communication(['page' => $filter['page'], 'from' => $filter['from'], 'to' => $filter['to'], 'keyword' => $filter['historyq']] + $params);
+			$this->view->historyFilter = array_intersect_key($filter, ['historyq' => 1, 'from' => 1, 'to' => 1]);
+			$this->view->historyBack = $this->view->historyOrigin && in_array('mail', array_column($this->view->history['rows'], 'source'), true)
+				? $this->rememberHistory($this->view->historyOrigin, ['page' => $this->view->history['page']] + $this->view->historyFilter) : null;
 			// Messages of the user's mailboxes that can be assigned to this object from here (POST /mail/index/link).
 			$this->view->assignQuery = (string)$query('assignq');
 			$this->view->candidates = $this->view->historyOrigin && $this->view->assignQuery !== '' ? (new Mail_Service_Links())->candidates(
@@ -251,6 +285,7 @@ class Contacts_EmailController
 		$userDb = new Users_Model_DbTable_User();
 
 		$this->view->users = $userDb->getUsers();
+		$this->view->contactAction = $this->contactAction();
 		$this->view->emailmessages = $emailMessages;
 		$this->view->options = $options;
 		$this->view->toolbar = $toolbar;
@@ -313,6 +348,7 @@ class Contacts_EmailController
 		$userDb = new Users_Model_DbTable_User();
 
 		$this->view->users = $userDb->getUsers();
+		$this->view->contactAction = $this->contactAction();
 		$this->view->emailmessages = $emailMessages;
 		$this->view->options = $options;
 		$this->view->toolbar = $toolbar;

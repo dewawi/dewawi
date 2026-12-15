@@ -8,6 +8,7 @@ import base64
 import grp
 import http.client
 import urllib.error
+import urllib.parse
 import importlib.util
 import json
 import os
@@ -87,8 +88,9 @@ $db->query("SET SESSION sql_mode = ''");
 foreach (['permission', 'user'] as $table) $db->query('DELETE FROM ' . $table);
 $db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (2, 0, 'Zweiter Mandant', 0)");
 $db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Europe/Berlin', 'de_DE', 2)");
-$editor = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view', 'add', 'edit'], 'inquiry' => ['view']], 'sales' => ['quote' => ['view', 'edit']], 'processes' => ['process' => ['view', 'edit']]];
-$viewer = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view'], 'inquiry' => ['view']], 'sales' => ['quote' => ['view']]];
+// Regular rights as the user administration grants them: no separate shop inquiry entry (contacts/contact covers it).
+$editor = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view', 'add', 'edit']], 'sales' => ['quote' => ['view', 'edit']], 'processes' => ['process' => ['view', 'edit']]];
+$viewer = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]];
 foreach ([2001 => ['anna', 1, 0, $editor], 2002 => ['lea', 1, 0, $viewer], 2003 => ['otto', 1, 0, $viewer], 2004 => ['admin', 1, 1, $editor], 2005 => ['fritz', 2, 0, $editor]] as $id => [$name, $client, $admin, $rights]) {
 	$row('user', ['id' => $id, 'username' => 'mail-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => $admin, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
@@ -105,8 +107,10 @@ foreach ([3002 => [31002, 'Frost AG', 'Fulda'], 3003 => [31003, 'Eis GmbH', 'Erf
 	$row('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => $id, 'email' => 'service@doppelt.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
 }
 $quote = ['quoteid' => 41123, 'contactid' => 31001, 'title' => 'Kühlzelle', 'billingname1' => 'Kälte & Söhne GmbH', 'quotedate' => '2026-12-01', 'state' => 105, 'clientid' => 1, 'deleted' => 0];
-$row('quote', ['id' => 4001] + $quote);
-$row('quote', ['id' => 4002, 'quoteid' => 41124, 'title' => 'Tiefkühlraum'] + $quote);
+// References: 4001 carries the number of 4002 as its reference, 4002 a project code; 4003 is a saved draft without number.
+$row('quote', ['id' => 4001, 'reference' => '41124'] + $quote);
+$row('quote', ['id' => 4002, 'quoteid' => 41124, 'title' => 'Tiefkühlraum', 'reference' => 'KH-2026-77'] + $quote);
+$row('quote', ['id' => 4003, 'quoteid' => 0, 'title' => 'Entwurf Kühlregal', 'state' => 100, 'quotedate' => null] + $quote);
 $row('quote', ['id' => 4091, 'quoteid' => 41123, 'title' => 'Fremdes Angebot', 'billingname1' => 'Fremd', 'clientid' => 2] + $quote);
 $row('task', ['id' => 4101, 'contactid' => 0, 'title' => 'Rückruf Kühlraum', 'taskdate' => '2026-12-08', 'clientid' => 1, 'deleted' => 0]);
 $row('process', ['id' => 4301, 'title' => 'Projekt Kühlhaus', 'contactid' => 0, 'clientid' => 1, 'deleted' => 0]);
@@ -145,7 +149,14 @@ $runs = [];
 foreach (['de_DE', 'en_US'] as $l => $locale) foreach ([1280, 390] as $w => $width) {
 	$k = $l * 2 + $w;
 	$runs[$locale . $width] = ['request' => $add($info, 'Rückfrage zu Angebot 41123 Kühlzelle (' . $locale . ' ' . $width . ')', $at('2026-12-10 08:00:00', $k)),
-		'extra' => $add($info, 'Nachtrag Maße ' . $locale . ' ' . $width, $at('2026-12-09 08:00:00', $k))];
+		'extra' => $add($info, 'Nachtrag Maße ' . $locale . ' ' . $width, $at('2026-12-09 08:00:00', $k)),
+		// Assigned to the company and its contact person, to the draft, and sent to two unknown recipients.
+		'contact' => $add($info, 'Kontaktfrage ' . $locale . ' ' . $width, $at('2026-12-08 08:00:00', $k)),
+		'draft' => $add($info, 'Entwurfsfrage ' . $locale . ' ' . $width, $at('2026-12-07 08:00:00', $k)),
+		'two' => $add($info, 'Angebot an zwei Empfänger ' . $locale . ' ' . $width, $at('2026-12-06 08:00:00', $k), ['fromname' => 'Info', 'fromaddress' => 'info@firma.test',
+			'recipients' => json_encode([['name' => '', 'address' => 'erste-' . $k . '@empfang.test'], ['name' => 'Zora Zweite', 'address' => 'zweite-' . $k . '@empfang.test']])])];
+	foreach ([['contact', 3001], ['contactperson', 3011]] as [$type, $target]) $db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $runs[$locale . $width]['contact'], 'targettype' => $type, 'targetclientid' => 1, 'targetid' => $target, 'created' => $now, 'createdby' => 2001]);
+	$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $runs[$locale . $width]['draft'], 'targettype' => 'quote', 'targetclientid' => 1, 'targetid' => 4003, 'created' => $now, 'createdby' => 2001]);
 }
 for ($i = 0; $i < 50; $i++) $add($info, 'Kühlzelle Rundschreiben ' . $i, $at('2026-12-12 08:00:00', $i));
 $personal = $add($own, 'Privat: Angebot 41123', $at('2026-12-11 08:00:00', 0));
@@ -194,7 +205,7 @@ LoadModule rewrite_module "{modules}/mod_rewrite.so"
 LoadModule mime_module "{modules}/mod_mime.so"
 LoadModule php_module "{modules}/libphp8.3.so"
 TypesConfig /etc/mime.types
-LogFormat "%m %U %>s" plain
+LogFormat "%m %U%q %>s" plain
 CustomLog "{access_log}" plain
 StartServers 4
 MinSpareServers 4
@@ -231,7 +242,10 @@ foreach (['de_DE', 'en_US'] as $locale) {
 	$quote = $t['MAIL_LINK_TYPE_QUOTE'] . ' 41123';
 	$out[$locale] = ['both' => sprintf($t['MAIL_LINK_ASSIGN_BOTH'], $quote, 'Max Mustermann'), 'back' => sprintf($t['MAIL_BACK_ORIGIN'], $quote), 'via' => $t['CONTACTS_HISTORY_VIA'],
 		'removed' => $t['MAIL_NOTICE_LINK_REMOVED'], 'none' => $t['CONTACTS_HISTORY_NONE'], 'created' => $t['MAIL_NOTICE_CONTACT_CREATED'], 'ambiguous' => $t['MAIL_LINK_AMBIGUOUS'],
-		'failed' => $t['MESSAGES_EMAIL_HISTORY_FAILED'], 'replace' => $t['MAIL_LINK_REPLACE'], 'denied' => $t['MAIL_LINK_DENIED'], 'added' => $t['MAIL_NOTICE_LINK_ADDED']];
+		'failed' => $t['MESSAGES_EMAIL_HISTORY_FAILED'], 'replace' => $t['MAIL_LINK_REPLACE'], 'denied' => $t['MAIL_LINK_DENIED'], 'added' => $t['MAIL_NOTICE_LINK_ADDED'],
+		'access' => $t['MESSAGES_ACCESS_DENIED'], 'quote' => $t['MAIL_LINK_TYPE_QUOTE'], 'reference' => $t['MAIL_LINK_REFERENCE'], 'page' => $t['CONTACTS_HISTORY_PAGE'], 'found' => $t['CONTACTS_HISTORY_NONE_FOUND'],
+		'person' => $t['MAIL_LINK_CREATE_PERSON'], 'personsubmit' => $t['MAIL_LINK_PERSON_SUBMIT'], 'personcreated' => $t['MAIL_NOTICE_PERSON_CREATED'], 'cancel' => $t['MAIL_CANCEL'],
+		'draftback' => sprintf($t['MAIL_BACK_ORIGIN'], $t['MAIL_LINK_TYPE_QUOTE']), 'inquiry' => $t['MAIL_LINK_TYPE_INQUIRY'] . ' 4201'];
 }
 echo json_encode($out);
 """.replace('ROOT', str(root)))
@@ -588,8 +602,176 @@ echo json_encode($out);
         check(records() == untouched, f'{label}: a record or sending data changed')
         print(f'{label}: PASS: reader, user without mailbox, task, process, shop inquiry, ambiguous address, contact creation, correction, withdrawn right')
 
+    def history_filter(query, start='', end=''):
+        js("var f = document.querySelector('#emailmessages [data-history-filter]'); f.elements['historyq'].value = arguments[0]; f.elements['from'].value = arguments[1]; f.elements['to'].value = arguments[2];", query, start, end)
+        click('#emailmessages [data-history-filter] button[type=submit]', navigate=False)
+        wait('return jQuery.active === 0', 'History filter did not finish')
+
+    # What the user sees of a history: active tab, search and dates, page and the listed mailbox messages.
+    def history_view():
+        wait("return !!window.jQuery && jQuery.active === 0 && !!document.querySelector('#emailmessages [data-history-filter]')", 'History not shown')
+        return js("var f = document.querySelector('#emailmessages [data-history-filter]'), tab = document.querySelector('.dw-tabs__item.is-active > .dw-tabs__link'), pages = document.querySelector('#emailmessages .dw-history-pages span');"
+                  "return [tab ? tab.getAttribute('href') : '', [f.elements['historyq'].value, f.elements['from'].value, f.elements['to'].value], pages ? pages.textContent.trim() : '',"
+                  " Array.prototype.map.call(document.querySelectorAll('#emailmessages tr.dw-row--mailbox a.dw-email-subject__value'), function (a) { return a.textContent; })]")
+
+    def back_link(label):
+        return f"return Array.prototype.find.call(document.querySelectorAll('a'), function (a) {{ return a.textContent.trim() === {json.dumps(label)}; }})"
+
+    def addresses_in(lines):
+        return [line for line in lines if re.search(r'empfang\.test|kaelte\.test|%40|@', urllib.parse.unquote(line))]
+
+    # The remaining E2 paths in German and English at 1280 and 390 px: regular rights for shop inquiries, the contact read
+    # view and the draft with their histories, the reference field, the way back to a filtered history page (also with two
+    # tabs and after a withdrawn right) and a new contact person chosen without its address in any URL.
+    for locale in ['de_DE', 'en_US']:
+        for width in [1280, 390]:
+            label, t, run, name = f'{locale} {width}px', labels[locale], seed['runs'][locale + str(width)], f'{locale[:2]}-{width}'
+            k = ['de_DE1280', 'de_DE390', 'en_US1280', 'en_US390'].index(locale + str(width))
+            driver.emulate_viewport(width)
+            # 1. Lea may only view contacts and quotes and has no inquiry entry: person and company open their read view
+            # directly, without an access message, with the history tab; the shop inquiry shows its assigned message.
+            sign_in('mail-lea', locale)
+            go(f"/mail/index/message/id/{run['contact']}")
+            hrefs = js("return Array.prototype.map.call(document.querySelectorAll('.dw-mail-links__list a'), function (a) { return a.getAttribute('href'); })")
+            check(hrefs == ['/contacts/contact/view/id/3001', '/contacts/contact/view/id/3001'], f'{label}: reader not sent to the contact read view: {hrefs}')
+            for index in [1, 0]:
+                go(f"/mail/index/message/id/{run['contact']}")
+                click(f"return document.querySelectorAll('.dw-mail-links__list a')[{index}]")
+                check(url() == '/contacts/contact/view/id/3001' and t['access'] not in text(), f'{label}: contact read view with an access message: {url()}')
+                check(messages_tab(f"Kontaktfrage {locale} {width}", f'{label}: contact read view without the message history') == 1, f'{label}: contact read view loaded the history more than once')
+            check('Ihr Angebot 41123' in text('#emailmessages') and not js("return !!document.querySelector('#emailmessages a[href*=\"/contacts/contact/edit/\"], #emailmessage, #emailmessages [data-history-link]')"),
+                  f'{label}: reader history lacks the sending record or offers editing, sending or assigning')
+            cards_fill_width(label)
+            shot(f'erp-contact-view-{name}')
+            go('/contacts/inquiry/view/id/4201')
+            wait("var el = document.getElementById('emailmessages'); return !!el && el.innerText.indexOf('Frage zur Shop-Anfrage') >= 0", f'{label}: reader without inquiry entry does not see the inquiry history')
+            go(f"/mail/index/message/id/{seed['shop']}")
+            check(js(f"return Array.prototype.some.call(document.querySelectorAll('.dw-mail-links__list a'), function (a) {{ return a.getAttribute('href') === '/contacts/inquiry/view/id/4201' && a.textContent === {json.dumps(t['inquiry'])}; }})"),
+                  f'{label}: the message does not lead the reader to the inquiry')
+            # The saved draft for the reader: its read view shows the history without the send form, no PDF attachment is
+            # prepared and the way back returns to the same tab.
+            since = len(access())
+            go(f"/mail/index/message/id/{run['draft']}")
+            click('.dw-mail-links__list a[href="/sales/quote/view/id/4003"]')
+            check(url() == '/sales/quote/view/id/4003' and t['access'] not in text(), f'{label}: reader draft view with an access message: {url()}')
+            check(messages_tab(f"Entwurfsfrage {locale} {width}", f'{label}: reader draft view without history') == 1, f'{label}: reader draft history loaded more than once')
+            check(not js("return !!document.querySelector('#emailmessage, #emailmessages [data-history-link]')"), f'{label}: the reader draft view offers sending or assigning')
+            click(f"#emailmessages a[href*=\"/mail/index/message/id/{run['draft']}?\"]")
+            click(back_link(t['draftback']))
+            check(re.fullmatch(r'/sales/quote/view/id/4003\?back=[0-9a-f]{16}', url()) and history_view()[0] == '#tabmessages' and t['access'] not in text(),
+                  f'{label}: way back to the reader draft view: {url()}')
+            shot(f'erp-draft-view-{name}')
+            # The read view shows its usual cached preview; nothing is archived, attached, generated or saved.
+            check(sql("SELECT COUNT(*) FROM emailattachment WHERE module = 'sales' AND controller = 'quote' AND documentid = 4003") == '0' and records() == untouched
+                  and sql("SELECT COUNT(*) FROM documentarchive WHERE module = 'sales' AND controller = 'quote' AND documentid = 4003") == '0'
+                  and not [line for line in access()[since:] if re.search(r'/sales/quote/(save|pdf|generate)', line) or line.startswith('POST /sales/quote')],
+                  f'{label}: the reader draft view prepared an attachment, archived a PDF or changed a record')
+            sign_in('mail-anna', locale)
+            # 2. The saved draft without a number: from the message to its edit page, history tab, back to the same tab;
+            # nothing in the draft changes and no PDF preview is requested.
+            since = len(access())
+            go(f"/mail/index/message/id/{run['draft']}")
+            click('.dw-mail-links__list a[href="/sales/quote/edit/id/4003"]')
+            check(messages_tab(f"Entwurfsfrage {locale} {width}", f'{label}: draft without history') == 1, f'{label}: draft history loaded more than once')
+            check(not js("return !!document.querySelector('#emailmessage')"), f'{label}: the draft shows a send form')
+            click(f"#emailmessages a[href*=\"/mail/index/message/id/{run['draft']}?\"]")
+            click(back_link(t['draftback']))
+            check(re.fullmatch(r'/sales/quote/edit/id/4003\?back=[0-9a-f]{16}', url()) and history_view()[0] == '#tabmessages' and f"Entwurfsfrage {locale} {width}" in text('#emailmessages'),
+                  f'{label}: way back to the draft does not show its history: {url()}')
+            shot(f'erp-draft-{name}')
+            check(not [line for line in access()[since:] if re.search(r'/sales/quote/(preview|save|pdf|generate)', line) or (line.startswith('POST /sales/quote') and not re.search(r'/(lock|unlock|keepalive)/', line))],
+                  f'{label}: the draft was previewed or saved: ' + str([line for line in access()[since:] if '/sales/quote' in line]))
+            check(records() == untouched, f'{label}: opening the draft changed a record')
+            # 3. The reference field in the manual search: a project code, and a number that is a reference elsewhere.
+            go(f"/mail/index/message/id/{run['contact']}")
+            for query, expected in [('KH-2026-77', [[f"{t['quote']} 41124", t['reference'] % 'KH-2026-77']]),
+                                    ('41124', [[f"{t['quote']} 41124", t['reference'] % 'KH-2026-77'], [f"{t['quote']} 41123", t['reference'] % '41124']])]:
+                if not js("return document.getElementById('mail-link-search').open"):
+                    click('#mail-link-search > summary', navigate=False)
+                js("document.getElementById('mail-link-kind').value = 'quote'; document.getElementById('mail-link-find').value = arguments[0];", query)
+                click('form.dw-mail-links__find button[type=submit]')
+                rows = js("return Array.prototype.map.call(document.querySelectorAll('#mail-link-search .dw-mail-links__list > li'), function (li) { return li.querySelector('.dw-mail-links__target').innerText; })")
+                check(len(rows) == len(expected) and all(all(part in row for part in parts) for row, parts in zip(rows, expected)) and query not in url(), f'{label}: reference search {query}: {rows} {url()}')
+            check(links(run['contact']) == {('contact', 3001), ('contactperson', 3011)}, f'{label}: the search stored an assignment')
+            shot(f'erp-reference-{name}')
+            # 4. Back from a message to the filtered second history page of the quote, in two tabs at the same time.
+            go('/sales/quote/view/id/4001')
+            messages_tab('Ihr Angebot 41123', f'{label}: quote history not shown')
+            history_filter('Abstimmung', '2026-11-01', '2026-11-02')
+            click('#emailmessages [data-history-page="2"]', navigate=False)
+            wait(f"return document.querySelector('#emailmessages .dw-history-pages span').textContent.trim() === {json.dumps(t['page'] % (2, 2))}", f'{label}: filtered second page not shown')
+            first = history_view()
+            check(first[1] == ['Abstimmung', '2026-11-01', '2026-11-02'] and len(first[3]) == 5, f'{label}: filtered page 2: {first}')
+            click('#emailmessages tr.dw-row--mailbox a.dw-email-subject__value')
+            check('origin=quote%3A4001' in url() or 'origin=quote:4001' in url(), f'{label}: message opened without its origin: {url()}')
+            check(not re.search(r'Abstimmung|2026-11|historyq|from=|page=2', url()), f'{label}: filter data in the URL: {url()}')
+            tab_a = driver.command('GET', '/window')
+            tab_b = driver.command('POST', '/window/new', {'type': 'tab'})['handle']
+            driver.command('POST', '/window', {'handle': tab_b})
+            driver.emulate_viewport(width)
+            go('/sales/quote/view/id/4001')
+            messages_tab('Ihr Angebot 41123', f'{label}: quote history not shown in the second tab')
+            history_filter('Rückfrage')
+            second = history_view()
+            click('#emailmessages tr.dw-row--mailbox a.dw-email-subject__value')
+            driver.command('POST', '/window', {'handle': tab_a})
+            click(back_link(t['back']))
+            check(re.fullmatch(r'/sales/quote/view/id/4001\?back=[0-9a-f]{16}', url()) and history_view() == first, f'{label}: first tab came back to {history_view()} instead of {first}')
+            shot(f'erp-return-{name}')
+            driver.command('POST', '/window', {'handle': tab_b})
+            click(back_link(t['back']))
+            check(history_view() == second and second[1] == ['Rückfrage', '', ''], f'{label}: second tab came back to {history_view()} instead of {second}')
+            driver.command('DELETE', '/window')
+            driver.command('POST', '/window', {'handle': tab_a})
+            if k == 0:
+                # A right withdrawn before the way back: the history is authorized again and shows what is left.
+                click('#emailmessages tr.dw-row--mailbox a.dw-email-subject__value')
+                sql(f"DELETE FROM mailboxuser WHERE userid = 2001 AND mailboxid = {seed['info']}")
+                click(back_link(t['back']))
+                restored = history_view()
+                check(restored[1] == ['Abstimmung', '2026-11-01', '2026-11-02'] and restored[3] == [] and t['found'] in text('#emailmessages'), f'{label}: withdrawn membership still shows messages: {restored}')
+                sql(f"INSERT INTO mailboxuser (clientid, mailboxid, userid, canwork, created) VALUES (1, {seed['info']}, 2001, 1, NOW())")
+            # The same way back from the contact's history, which also lists the messages of its quotes.
+            go('/contacts/contact/edit/id/3001')
+            messages_tab('Ihr Angebot 41123', f'{label}: contact history not shown')
+            history_filter('Abstimmung', '2026-11-01', '2026-11-02')
+            click('#emailmessages [data-history-page="2"]', navigate=False)
+            wait(f"return document.querySelector('#emailmessages .dw-history-pages span').textContent.trim() === {json.dumps(t['page'] % (2, 2))}", f'{label}: filtered second contact page not shown')
+            contact = history_view()
+            click('#emailmessages tr.dw-row--mailbox a.dw-email-subject__value')
+            check('origin=contact' in url() and not re.search(r'Abstimmung|2026-11|historyq|from=|page=2', url()), f'{label}: contact message URL: {url()}')
+            click("return document.querySelector('.dw-mail-header > a')")
+            check(re.fullmatch(r'/contacts/contact/edit/id/3001\?back=[0-9a-f]{16}', url()) and history_view() == contact and contact[1] == ['Abstimmung', '2026-11-01', '2026-11-02'] and contact[3],
+                  f'{label}: contact came back to {history_view()} instead of {contact}')
+            # 5. A new contact person for the second of two recipients: chosen by its place, searched by an email address,
+            # cancelled, searched again by name and created; no address appears in a URL, request or redirect.
+            since = len(access())
+            go(f"/mail/index/message/id/{run['two']}")
+            persons = js("return Array.prototype.map.call(document.querySelectorAll('a.dw-mail-links__person'), function (a) { return a.getAttribute('href'); })")
+            check(len(persons) == 2 and not addresses_in(persons), f'{label}: person links {persons}')
+            click('return document.querySelectorAll("a.dw-mail-links__person")[1]')
+            check('person=2' in url() and f'zweite-{k}@empfang.test' in text('#mail-link-search'), f'{label}: second recipient not chosen: {url()}')
+            js("document.getElementById('mail-link-find').value = 'max@kaelte.test';")
+            click('form.dw-mail-links__find button[type=submit]')
+            check('Kälte & Söhne GmbH' in text('#mail-link-search') and js("return !!document.querySelector('#mail-link-search input[name=lastname]')"), f'{label}: contact not found by an email address')
+            click(back_link(t['cancel']))
+            check(not js("return !!document.querySelector('#mail-link-search input[name=person]')") and sql(f"SELECT COUNT(*) FROM email WHERE email LIKE '%-{k}@empfang.test'") == '0', f'{label}: cancelling left something behind')
+            click('return document.querySelectorAll("a.dw-mail-links__person")[1]')
+            js("document.getElementById('mail-link-find').value = 'Kälte';")
+            click('form.dw-mail-links__find button[type=submit]')
+            js("document.querySelector('#mail-link-search input[name=lastname]').value = 'Zweite';")
+            click(button(t['personsubmit']))
+            created = sql(f"SELECT e.email, p.parentid FROM email e JOIN contactperson p ON p.id = e.parentid AND e.controller = 'contactperson' WHERE e.email LIKE '%-{k}@empfang.test' AND e.deleted = 0").splitlines()
+            check(t['personcreated'] in text() and created == [f'zweite-{k}@empfang.test\t3001'], f'{label}: wrong contact person created: {created}')
+            shot(f'erp-person-{name}')
+            leaked = addresses_in([line.split(' ')[1] for line in access()[since:]] + [url()])
+            check(not leaked, f'{label}: an address in a URL: {leaked}')
+            check(records() == untouched, f'{label}: a record or sending data changed')
+            print(f'{label}: PASS: contact read view, inquiry and draft read view with regular rights, draft history, reference search, filtered way back from quote (two tabs) and contact, new contact person without address in URLs')
+
     # Opening edit pages locks the record for others and opening a message marks it read; every other write is an assignment.
-    unknown_posts = sorted(set(line.split(' ')[1] for line in access() if line.startswith('POST ') and not re.match(r'POST /(mail/index/(link|contact|read)|contacts/email/index|users/user/(login|language)|(contacts/contact|tasks/task|processes/process)/(lock|unlock|keepalive)/)', line)))
+    # The message page itself is posted to by its search form, which reads only.
+    unknown_posts = sorted(set(line.split(' ')[1] for line in access() if line.startswith('POST ') and not re.match(r'POST /(mail/index/(link|contact|read|message/id/[0-9]+)|contacts/email/index|users/user/(login|language)|(contacts/contact|tasks/task|processes/process|sales/quote)/(lock|unlock|keepalive)/)', line)))
     check(not unknown_posts, 'Unexpected write requests: ' + ', '.join(unknown_posts))
     if os.environ.get('DEWAWI_MAIL_SCREENSHOTS'):
         shutil.copytree(shots, os.environ['DEWAWI_MAIL_SCREENSHOTS'], dirs_exist_ok=True)

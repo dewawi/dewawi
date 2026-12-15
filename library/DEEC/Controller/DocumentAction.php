@@ -90,6 +90,8 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 		$assign = [
 			'contact' => $contact,
 		];
+		// A draft has no number to send yet: its read view shows only the message history, and no PDF attachment is prepared.
+		if (!$this->isReadonlyState($row)) return $assign;
 
 		$emailFactory = $this->getEmailFormFactory();
 		if($emailFactory) {

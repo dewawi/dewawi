@@ -68,8 +68,10 @@ class Mail_IndexController extends Zend_Controller_Action
 		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
 		// The ERP object a message was opened from (type:id); shown as way back only when the user may see it.
 		$origin = is_string($values['origin'] ?? null) && preg_match('/^([a-z]+):[1-9][0-9]{0,9}$/D', $values['origin'], $parts) && isset(Mail_Service_Links::TYPES[$parts[1]]) ? $values['origin'] : null;
+		// back: the token of the history page it was opened from (contacts/email), which restores that page's filter there.
+		$back = $origin !== null && is_string($values['back'] ?? null) && preg_match('/^[a-f0-9]{16}$/D', $values['back']) ? $values['back'] : null;
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
-			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'], 'page' => $page, 'origin' => $origin],
+			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'], 'page' => $page, 'origin' => $origin, 'back' => $back],
 			static fn($value) => $value !== null && $value !== '');
 	}
 
@@ -314,13 +316,17 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	/**
 	 * Assignments of a message, the conversation and, for users who may change them, suggestions and the search (find,
-	 * kind; replace: the assignment a result replaces; person: the address a new contact person gets). A failure here
-	 * leaves the message readable.
+	 * kind; replace: the assignment a result replaces; person: the address a new contact person gets). The search text
+	 * comes only with the POST of the search form and a new contact person's address by its position among the message's
+	 * addresses, so names and addresses stay out of URLs, the browser history and the access log. A failure here leaves
+	 * the message readable.
 	 */
 	private function assignments(array $message, array $context): array
 	{
-		$query = $this->getRequest()->getQuery();
-		$text = static fn(string $name) => is_string($query[$name] ?? null) ? trim($query[$name]) : '';
+		$request = $this->getRequest();
+		$values = ($request->isPost() ? $request->getPost() : []) + $request->getQuery();
+		$text = static fn(string $name) => is_string($values[$name] ?? null) ? trim($values[$name]) : '';
+		$find = $request->isPost() ? $text('find') : '';
 		try {
 			$links = new Mail_Service_Links();
 			$current = $links->links((int)$message['id']);
@@ -328,11 +334,12 @@ class Mail_IndexController extends Zend_Controller_Action
 			$kind = isset(Mail_Service_Links::TYPES[$text('kind')]) ? $text('kind') : '';
 			$replace = $person = null;
 			foreach ($current['targets'] as $target) if ($text('replace') === $target['type'] . ':' . $target['id']) $replace = $target;
-			$addresses = $current['canlink'] ? $links->addresses($message) : [];
-			if (isset($addresses[$text('person')])) [$person, $kind] = [$text('person'), 'contact'];
+			$addresses = $current['canlink'] ? array_keys($links->addresses($message)) : [];
+			$position = filter_var($text('person'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => count($addresses) ?: 1]]);
+			if ($position && isset($addresses[$position - 1])) [$person, $kind] = [['address' => $addresses[$position - 1], 'position' => $position], 'contact'];
 			$origin = isset($context['origin']) ? $links->targets([[strstr($context['origin'], ':', true), $links->owner(strstr($context['origin'], ':', true)), (int)substr(strrchr($context['origin'], ':'), 1)]]) : [];
-			return ['links' => $current, 'thread' => $thread, 'suggestions' => $current['canlink'] ? $links->suggestions($message, $thread) : null, 'find' => $text('find'), 'kind' => $kind,
-				'results' => $current['canlink'] && $text('find') !== '' ? $links->search($kind, $text('find')) : null, 'replace' => $replace, 'person' => $person, 'origin' => reset($origin) ?: null,
+			return ['links' => $current, 'thread' => $thread, 'suggestions' => $current['canlink'] ? $links->suggestions($message, $thread) : null, 'find' => $find, 'kind' => $kind,
+				'results' => $current['canlink'] && $find !== '' ? $links->search($kind, $find) : null, 'replace' => $replace, 'person' => $person, 'origin' => reset($origin) ?: null,
 				'types' => array_values(array_filter(array_keys(Mail_Service_Links::TYPES), [$links, 'allowed']))];
 		} catch (Exception $exception) {
 			if ($exception instanceof RuntimeException && $exception->getCode() === 404) throw $exception;

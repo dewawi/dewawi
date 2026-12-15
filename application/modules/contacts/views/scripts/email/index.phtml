@@ -72,7 +72,7 @@ echo $this->Messages();
 							<td class="dw-col-body" data-label="<?php echo $this->translate('CONTACTS_EMAIL_BODY'); ?>">
 								<div class="dw-email-subject">
 									<span class="dw-email-subject__label"><?php echo $this->translate('CONTACTS_EMAIL_SUBJECT'); ?>:</span>
-									<a class="dw-email-subject__value" href="<?php echo $this->escape($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$emailmessage['id']], 'default', true) . ($this->historyOrigin ? '?' . http_build_query(['origin' => $this->historyOrigin]) : '')); ?>"><?php echo $this->escape(trim((string)$emailmessage['subject']) !== '' ? $emailmessage['subject'] : $this->translate('CONTACTS_HISTORY_NO_SUBJECT')); ?></a>
+									<a class="dw-email-subject__value" href="<?php echo $this->escape($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$emailmessage['id']], 'default', true) . ($this->historyOrigin ? '?' . http_build_query(array_filter(['origin' => $this->historyOrigin, 'back' => $this->historyBack])) : '')); ?>"><?php echo $this->escape(trim((string)$emailmessage['subject']) !== '' ? $emailmessage['subject'] : $this->translate('CONTACTS_HISTORY_NO_SUBJECT')); ?></a>
 								</div>
 								<div class="dw-history-source"><?php echo $this->escape(sprintf($this->translate($emailmessage['direction'] === 'in' ? 'CONTACTS_HISTORY_RECEIVED_IN' : 'CONTACTS_HISTORY_SENT_FROM'), $emailmessage['mailbox'])); ?></div>
 								<?php foreach ($emailmessage['via'] as $via) : ?>
@@ -99,7 +99,7 @@ echo $this->Messages();
 								<a href="<?php echo $this->url(array(
 									'module' => 'contacts',
 									'controller' => 'contact',
-									'action' => 'edit',
+									'action' => $this->contactAction,
 									'id' => $emailmessage['contactid']
 								)); ?>">
 									<?php foreach (explode(',', $emailmessage['recipient']) as $recipient) : ?>

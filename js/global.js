@@ -2062,6 +2062,8 @@ function deletePriceRule(parent, type, priceRuleId, button) {
 // Objects without a contact (tasks, processes, shop inquiries) have their own history; an unsaved object has none.
 // Each request gets a number; a response that arrives after a newer request (another page, search or tab) is dropped.
 var emailHistoryRequest = 0;
+// Back from a mailbox message opened in this history (?back=token): the first load restores that page's search, dates and page.
+var emailHistoryBack = (/[?&]back=([a-f0-9]{16})(?:&|$)/.exec(window.location.search) || [])[1] || null;
 function getEmailmessages(scrollTo, reportError, filter) {
 	var contactid = 0;
 	var request = ++emailHistoryRequest;
@@ -2075,6 +2077,8 @@ function getEmailmessages(scrollTo, reportError, filter) {
 	}
 
 	var data = $.extend({}, filter || {});
+	if (emailHistoryBack && !filter) data.back = emailHistoryBack;
+	emailHistoryBack = null;
 
 	if (controller !== 'contact') {
 		if (!(Number(id) > 0)) {
@@ -4268,6 +4272,10 @@ function initDwTabs(scope) {
 		if(!$activeLink.length) {
 			$activeLink = $tabs.find('> .dw-tabs__nav > .dw-tabs__item > .dw-tabs__link').first();
 		}
+
+		// The way back from a mailbox message opens the messages tab again.
+		var $messagesLink = emailHistoryBack ? $tabs.find('> .dw-tabs__nav > .dw-tabs__item > .dw-tabs__link[href="#tabmessages"]').first() : $();
+		if ($messagesLink.length) $activeLink = $messagesLink;
 
 		if(!$activeLink.length) return;
 
