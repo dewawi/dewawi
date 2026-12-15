@@ -155,6 +155,59 @@ if ($processing) {
 			. " WHERE m.clientid = 1 AND mu.userid = 95 AND b.deleted = 0 AND m.mailboxid = ? AND (m.folder = 'INBOX' OR m.folder IS NULL) AND b.type = 'shared' AND m.workstate = 'open' ORDER BY m.receivedutc DESC, m.id DESC LIMIT 50", [$large]));
 }
 
+// Assignments to contacts and ERP objects on the same 20,000 messages: 20,000 quotes of the tenant (2,000 of one contact),
+// 1,000 messages assigned to one quote, 2,000 to the contact's contact person and 2,000 to other quotes of the contact.
+// Measured for member 95: the message view (assignments, suggestions, conversation), the merged history of the quote and
+// of the contact (first page, search), the assignment search from the quote; EXPLAIN of the history and of a subject hint.
+if (class_exists('Mail_Service_Links')) {
+	$erp = Zend_Db_Table::getDefaultAdapter();
+	$required = static function (string $table) use ($erp): array {
+		$values = [];
+		foreach ($erp->fetchAll("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'", [$table]) as $column) {
+			$values[$column['COLUMN_NAME']] = str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) ? '0' : (in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) ? "'2026-01-01'" : "''");
+		}
+		return $values;
+	};
+	$erp->insert('permission', ['userid' => 95, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view', 'edit', 'add']]), 'sales' => json_encode(['quote' => ['view', 'edit']])]);
+	$erp->insert('contact', ['id' => 9001, 'contactid' => 90001, 'catid' => 0, 'name1' => 'Perf Kunde GmbH', 'clientid' => 1, 'deleted' => 0] + array_map(fn($v) => trim($v, "'"), $required('contact')));
+	$erp->insert('contactperson', ['id' => 9002, 'parentid' => 9001, 'module' => 'contacts', 'controller' => 'contact', 'firstname' => 'Perf', 'lastname' => 'Person', 'clientid' => 1, 'deleted' => 0] + array_map(fn($v) => trim($v, "'"), $required('contactperson')));
+	$erp->insert('email', ['module' => 'contacts', 'controller' => 'contactperson', 'parentid' => 9002, 'email' => 'perf-kunde@perf.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
+	$columns = ['id' => '700000 + seq', 'quoteid' => 'seq', 'contactid' => 'IF(seq % 10 = 0, 90001, 90002)', 'title' => "CONCAT('Perf quote ', seq)", 'quotedate' => "'2026-12-01'", 'state' => '105', 'clientid' => '1', 'deleted' => '0'] + $required('quote');
+	$erp->query('INSERT INTO quote (' . implode(', ', array_keys($columns)) . ') SELECT ' . implode(', ', $columns) . ' FROM seq_1_to_20000');
+	$ids = array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$large]));
+	$link = static function (array $messages, callable $target) use ($db): void {
+		foreach (array_chunk($messages, 500) as $chunk) {
+			$rows = [];
+			foreach ($chunk as $i => $id) { [$type, $targetId] = $target($id); $rows[] = "(1, $id, '$type', 1, $targetId, UTC_TIMESTAMP(), 95)"; }
+			$db->query('INSERT INTO mailmessagelink (clientid, mailmessageid, targettype, targetclientid, targetid, created, createdby) VALUES ' . implode(', ', $rows));
+		}
+	};
+	$link(array_slice($ids, 0, 1000), fn($id) => ['quote', 700010]);
+	$link(array_slice($ids, 1000, 2000), fn($id) => ['contactperson', 9002]);
+	$link(array_slice($ids, 3000, 2000), fn($id) => ['quote', 700000 + 10 * (1 + $id % 2000)]);
+	$message = $ids[19999];
+	$db->update('mailmessage', ['subject' => 'Rückfrage zu Angebot 10', 'fromaddress' => 'perf-kunde@perf.test'], ['id = ?' => $message]);
+	mailActor(95, 1);
+	$view = static function () use ($db, $message): void {
+		$inbox = new Mail_Model_Inbox($db);
+		$row = $inbox->message($message);
+		$links = new Mail_Service_Links();
+		$links->links($message);
+		$links->suggestions($row, $inbox->thread($row));
+	};
+	$results['links_20000']['message_view'] = $timed(static fn() => $view());
+	$results['links_20000']['history_quote'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['documentid' => 700010, 'module' => 'sales', 'controller' => 'quote']));
+	$results['links_20000']['history_quote_last_page'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['documentid' => 700010, 'module' => 'sales', 'controller' => 'quote', 'page' => 40]));
+	$results['links_20000']['history_contact'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001]));
+	$results['links_20000']['history_contact_search'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001, 'keyword' => 'Large']));
+	$results['links_20000']['assign_search'] = $timed(static fn() => (new Mail_Service_Links())->candidates(['type' => 'quote', 'id' => 700010], 'Large'));
+	$results['links_20000']['totals'] = ['quote' => (new Contacts_Model_Get())->communication(['documentid' => 700010, 'module' => 'sales', 'controller' => 'quote'])['total'],
+		'contact' => (new Contacts_Model_Get())->communication(['contactid' => 9001])['total']];
+	$explain = static fn(Zend_Db_Adapter_Abstract $adapter, string $sql) => array_map(static fn($row) => [$row['table'], $row['type'], $row['key'], (int)$row['rows'], $row['Extra']], $adapter->fetchAll('EXPLAIN ' . $sql));
+	$results['links_20000']['explain_history_contact'] = $explain($db, (new Mail_Service_Links())->history(['type' => 'contact', 'id' => 9001], '', null, null, new DateTimeZone('Europe/Berlin'))->assemble());
+	$results['links_20000']['explain_subject_hint'] = $explain($erp, 'SELECT id FROM quote t WHERE t.clientid = 1 AND t.deleted = 0 AND t.quoteid IN (10)');
+}
+
 // The same 20,000 messages as a personal mailbox: regular starts compare the read state with the server. Without the read
 // state synchronization (earlier versions) the section measures the same starts for comparison.
 $flagSync = class_exists('Mail_Service_Sync') && defined('Mail_Service_Sync::FLAG_LIMIT');

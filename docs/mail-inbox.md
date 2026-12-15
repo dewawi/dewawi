@@ -1,4 +1,4 @@
-# Inbound email (E1A, E1B, E1B.4, E1C.1, E1C.2, E1C.3) and stored SMTP passwords (E1B.2, E1B.3)
+# Inbound email (E1A, E1B, E1B.4, E1C.1, E1C.2, E1C.3, E2) and stored SMTP passwords (E1B.2, E1B.3)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
@@ -13,8 +13,10 @@ personal mailboxes in step with the mail server in both directions (see
 folder structure of the account and retrieves further folders such as Sent and Archive
 (see [Folders](#folders-e1c2)). E1C.3 lets the members of a shared mailbox work on its
 requests together: open, in progress (with the employee responsible) and done (see
-[Shared processing](#shared-processing-e1c3)). Sending from the inbox, contact/process
-assignment, threads and AI features are separate later blocks. Messages, folders and all
+[Shared processing](#shared-processing-e1c3)). E2 assigns stored messages to contacts and
+ERP records, shows them in the communication history of the contact or record and groups
+conversations (see [Assignments, history and conversations](#assignments-history-and-conversations-e2)).
+Sending from the inbox and AI features are separate later blocks. Messages, folders and all
 other flags on the existing IMAP servers stay unchanged; the only server change is the
 read flag of personal mailboxes.
 
@@ -845,6 +847,127 @@ and can be taken over manually. A message moved back into the INBOX after it had
 elsewhere appears as a new message without state (as in E1C.2), the earlier one keeps its
 state.
 
+### Assignments, history and conversations (E2)
+
+A stored message can be assigned to contacts and ERP records, so a request in the shared
+info mailbox is found later at the customer and at the quote, together with what was sent
+from DEWAWI. Nothing is assigned automatically: DEWAWI suggests, an employee confirms.
+
+**Targets.** A fixed list of types (`Mail_Service_Links::TYPES`); no class, table or SQL comes
+from input:
+
+| Type | Record | Number shown |
+| --- | --- | --- |
+| `contact` | contact (customer, supplier, prospect) | contact number |
+| `contactperson` | contact person of a contact (opens the contact) | – |
+| `inquiry` | shop inquiry (`shopinquirydata`) | ID |
+| `quoterequest`, `purchaseorder` | purchases: request for quotation, purchase order | document number |
+| `quote`, `salesorder`, `invoice` | sales: quote, sales order, invoice | document number |
+| `process` | process (project) | ID |
+| `task` | task | ID |
+
+A message may have several targets (for example the quote and the customer's contact
+person). Drafts without a number are found by title. A project is assigned through its
+process record.
+
+**Data model** (migration `1.1.9-1.2.0/013-mail-message-links.sql`): `mailmessagelink`
+(`clientid`, `mailmessageid`, `targettype`, `targetclientid`, `targetid`, `created`,
+`createdby`) with one unique active relation per message and target (`message_target`) and
+the reverse index `target_message` for the history of a record; `mailmessagelinklog` records
+`linked`, `unlinked` and `corrected` with actor and UTC time, without subjects, names or
+addresses. `targetclientid` is the tenant that owned the record's module when it was assigned
+(for a child tenant with shared contacts the parent). Both tables refer to the message by
+`(clientid, mailmessageid)`; the link belongs to the stored message, so a move proven by the
+existing rules keeps it, while an unclear copy, a message after a UIDVALIDITY change without
+proof or a newly imported source is a different message without links. Deleting an ERP record
+is not blocked: its links stay stored but are hidden; restoring the record shows them again.
+Messages stored before the update are not assigned retroactively. The migration also adds
+`mailmessage.mailbox_inreplyto` for conversations.
+
+**Rights.** A link never grants access. Reading an assignment needs the message (membership,
+released folder, personal mailboxes only for their owner – also against administrators) and
+the view permission of the target's module in the tenant that currently owns that module's
+data; targets the user may not see are hidden and only counted. Changing needs the edit right
+on the message: the owner of a personal mailbox, or in a shared mailbox an active member with
+*Lesen und gemeinsam bearbeiten*, while no active colleague with that permission is
+responsible for the request (shared processing). Readers see assignments without actions.
+Creating a contact needs the regular *Kontakte* add and edit permissions. Administrators
+without membership, other tenants and a switched tenant get nothing. Every change is a POST
+with the CSRF token (`/mail/index/link`, `/mail/index/contact`), checked again on save;
+opening a message or a history changes nothing, not even the read state. Processing state,
+read states and server queues stay untouched.
+
+**Changes.** Each change runs in one transaction that locks the message row, compares the
+version of the assignments the user saw (`state`), validates every target and writes link and
+log together. Repeating the same click changes nothing (*Keine Änderung*); a change on an
+outdated page is refused (*Die Zuordnung wurde inzwischen geändert …*). *Korrigieren* replaces
+one target in one step (`corrected` + `linked`), *Entfernen* removes one; the others stay. At
+most ten targets per request.
+
+**Suggestions** (never stored) on the message page for users who may change assignments:
+
+- Contacts: the sender; for a message sent from an own mailbox address its external
+  recipients. CC and Reply-To appear only as labelled hints; own mailbox addresses never.
+  Matching is exact on active email entries of contacts and contact persons of the tenant
+  (case-insensitive), without domain or plus-address merging and never by display name. One
+  match offers *Zuordnen*; several matches (the same address at two companies) are listed with
+  company, place and contact person to choose from; deleted contacts and entries never match.
+- Records from subject hints in German and English, such as „Rückfrage zu Angebot 47123“,
+  „Invoice No. 900“, „PO 3301“, „Kundennummer 5001“: only the user's tenant and permitted
+  types, deleted records excluded; a number shared by several types or tenants shows only the
+  permitted hits, each with its type. A contact number is the visible number, never an
+  internal ID.
+- *Angebot 47123 und Max Muster zuordnen*: a record together with its partner – the matching
+  sender when it belongs to the record's contact, otherwise the record's own contact; another
+  contact is never swapped in.
+- Assignments of earlier messages of the same conversation.
+- A suggestion the user removed or corrected is not offered again for that message.
+
+*Suchen und zuordnen* finds records by their exact number or by all words in the partner name
+or title, contacts through the existing contact search (number, name, address, place, email
+address), per type or across all permitted types, ten per type.
+
+**Unknown addresses.** *Kontakt anlegen* creates a contact (name, roles customer/supplier/
+prospect, default prospect) with the address; *Als Ansprechpartner zu bestehendem Kontakt*
+searches the contact and adds a contact person. Both use the existing capture path
+(`Contacts_Service_ContactCapture`, shared with shop inquiries): regular contact numbering
+under the tenant's counter lock, roles, and the email table that applies an existing
+advertising suppression of the address. Nothing is created before the form is sent; creation
+and link commit together, a failure leaves neither. Only an address of the message is
+accepted; an address that meanwhile belongs to a contact is refused
+(*Diese Adresse gehört inzwischen zu einem Kontakt …*), so double clicks and parallel
+requests create one contact.
+
+**History.** The messages tab of a contact and of every supported record (also in the read
+view, for tasks, processes and shop inquiries without a customer) shows one merged list,
+newest first: messages sent from DEWAWI (`emailmessage`, with their real sending status and
+resend) and assigned mailbox messages the user may read now. A contact also shows messages
+assigned to its contact persons and to its records, naming the object in between (*über
+Angebot 47123*). Each row shows direction, counterpart, subject, mailbox, attachments and the
+time in the tenant zone; mailbox messages open in the inbox with the way back to the record.
+Search, date range (local days) and pages of 25 apply to the merged set; the order is stable
+(time, source, ID); a message assigned several times appears once. Sending attempts without a
+sending time (failed or blocked) come first, newest first, as before, and fall outside a date
+range. Without mailbox access only the sent messages appear. On a shop inquiry the history
+lists the assigned mailbox messages; the inquiry's own notifications to the customer stay in
+its existing notification list and are not repeated there. *Nachricht aus dem Postfach
+zuordnen* searches the user's changeable messages and assigns them to this record through the
+same write path. The general list *Kontakte → Nachrichten* is unchanged. A copy of a sent
+message in an IMAP Sent folder is listed as a mailbox message of its own: DEWAWI stores no
+reliable identity linking it to the sending record, so it is not merged.
+
+**Conversations.** *Unterhaltung (n Nachrichten)* on the message page lists the messages
+connected through `messageid`, `inreplyto` and `threadreferences` in the user's visible
+mailboxes and folders, ordered by receipt (replies retrieved before the original included).
+Invisible messages (another member's personal mailbox, unreleased folders) are left out without
+hiding the rest; missing, duplicate and cyclic headers end the search, which is bounded to five
+rounds and 50 messages.
+
+**Limits.** No automatic assignment and no assignment of old messages during the update; no
+merging of IMAP Sent copies with sending records; subject hints need a type word before the
+number. Suggestions and searches look up document numbers and a contact's records without
+dedicated indexes on the ERP tables (see [measurements](#assignment-measurements-e2)).
+
 ### Read state, search and filters
 
 - Read state is per user (`mailmessageuser`), falling back to the flag at import.
@@ -867,8 +990,8 @@ state.
 - Filters: mailbox or folder, unread only, with attachments, received date range
   (days in the tenant time zone), server-removed messages. All list state is in the
   URL and carried into the message and back – also for *Alle Posteingänge* and across
-  marking read or unread, processing actions and conflicts; an opened message without list
-  context leads back to its folder.
+  marking read or unread, processing actions, assignments and conflicts; an opened message
+  without list context leads back to its folder.
 - Measured with 20,000 synthetic messages (isolated MariaDB 10.11, 32 MB buffer
   pool): list pages 20–50 ms, full-text searches 9–21 ms, short-word search 57 ms,
   unread counters 21 ms, marking ~4,000 search results read 171 ms.
@@ -887,7 +1010,8 @@ mailbox details name the read state rule and the open changes.
 ### Backup, restore and upgrade
 
 - Back up the database (all `mail*` tables, including `mailmessageuser`,
-  `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`), `files/mail/`
+  `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
+  `mailmessagelinklog`), `files/mail/`
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
   section 5.20). A database restored without its matching key behaves like a lost
@@ -924,7 +1048,7 @@ with old passwords stops and new SMTP passwords cannot be saved: carry out steps
    sessions may still hold SMTP passwords until step 6); verify that the backup can
    be restored.
 3. **Update the code** (all files of the release).
-4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`012` on the update
+4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`013` on the update
    page (*Updates vorbereiten*, then the approval in the browser); neither step
    pauses the installation.
 5. **Run the migrations** with the shown terminal command (003 and 004 need the
@@ -955,8 +1079,8 @@ plaintext must be converted again during the next upgrade.
 
 ### Limits
 
-Only folders of the account (see [Folders](#folders-e1c2)); no OAuth2, POP3, IDLE, sending, server changes, contact
-assignment, threads or inline `cid:` images; attachments that cannot be extracted
+Only folders of the account (see [Folders](#folders-e1c2)); no OAuth2, POP3, IDLE, sending, server changes
+or inline `cid:` images; attachments that cannot be extracted
 byte-exactly stay unavailable for download (E1A); messages are never physically
 deleted. SMTP sign-in only with a password (no OAuth2); the unused `portal.smtppass`
 column is reported and only cleared by the separate `clear-portal` command. The readiness check is no proof of delivery. Moving an existing mailbox with retrieved messages to another provider
@@ -1030,6 +1154,25 @@ tenant); the old messages stay in the existing mailbox.
   and page across opening, text view, read state, processing and conflicts;
   `tests/mail/members.php` the membership log (only effective changes, in the same
   transaction); `tests/mail/backfill.php` the search text backfill through `search_pending`.
+  `tests/mail/links.php` covers assignments on the service level: suggestions (unique and
+  ambiguous addresses, contact persons, the same address at two companies, deleted contacts,
+  sent mail with several recipients, Reply-To and CC, own addresses, misleading display names,
+  German and English subject hints, numbers shared by document types and tenants, a contact
+  number equal to a foreign internal ID), every target type with search, link, correction and
+  removal, read and change rights (personal mailbox, reader, editor, responsible colleague,
+  administrator without membership, foreign and child tenant, switched tenant), rights,
+  memberships and records withdrawn or deleted between display and save, outdated versions,
+  five parallel identical clicks, contact creation (number, roles, suppression, duplicate,
+  three parallel requests, a failure after creation before linking), the merged history
+  (sources, order at equal times, paging, search, local date range, personal messages, users
+  without mailbox access, tasks and shop inquiries without a customer, daylight saving),
+  conversations (hidden intermediate message, cycles) and moves; documents, work and read
+  states stay unchanged. `tests/mail/links_flow.py` adds the HTTP checks through the real ACL,
+  CSRF plugin and `contacts/email/index` (missing login, missing or wrong token, GET, invalid
+  types, IDs and return targets, readers, administrators, tenants), the acceptance story from
+  *Alle Posteingänge* to the quote and back, the history of a quote, a contact and a task, and
+  Chromium checks of the one-click assignment, the history search, pages and assignment from
+  the quote and the way back (DE/EN, 1280/390 px).
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),
@@ -1197,6 +1340,38 @@ Bearbeitungsstatus* (`tests/mail/search.php`, 20,000 messages, 10,560 without a 
 two statements per page (count and page) and reads the messages through `mailbox_work`
 (EXPLAIN: `ref` on `workstate IS NULL`): 35 ms for the first page and for page 100.
 
+### Assignment measurements (E2)
+
+`tests/mail/run.py --performance` with migration `013`, same fixture and conditions as above
+(median of three). The worker is unchanged: 20 statements and 6 IMAP commands for one mailbox
+without new messages, 608 and 300 for 50 mailboxes, 25 and 7 for the personal mailbox with
+20,000 messages, 94 and 29 when all five folders are due; the initial import of 20,000
+messages took one start (190 s).
+
+On the shared mailbox with 20,000 messages and 20,000 quotes of the tenant, 2,000 of them for
+one contact: 1,000 messages assigned to one quote, 2,000 to the contact's contact person and
+2,000 to other quotes of the contact (5,000 in the contact's history). Requests of a member:
+
+| Request | Statements | Time |
+| --- | --- | --- |
+| Message page data (assignments, suggestions with a subject hint, conversation) | 14 | 9 ms |
+| Quote history, first page / page 40 (1,001 entries) | 21 | 87 / 59 ms |
+| Contact history, first page (5,000 entries through the contact person and 2,000 quotes) | 19 | 68 ms |
+| Contact history with search | 19 | 137 ms |
+| *Nachricht aus dem Postfach zuordnen* search from the quote | 5 | 61 ms |
+
+The history counts and pages the merged set in the database (one count, one page of keys,
+then the details of the 25 rows), never all entries in PHP. EXPLAIN of the mailbox part
+starts from the user's memberships (`client_user`), reads the messages of these mailboxes
+through `mailbox_received` and checks each against the link through the unique key
+`message_target` (semi-join, `FirstMatch`); folder release, personal mailbox and the target's
+documents are primary-key or unique lookups. The ERP document tables have no index on their
+number or contact columns: a subject hint (`quoteid IN (…)`) and the records of a contact
+read the table (EXPLAIN `ALL`, 20,046 rows), which costs a few milliseconds at this size and
+is part of the times above. No ERP index was added; tenants with several hundred thousand
+documents of one type would need one on (`clientid`, number) and (`clientid`, `contactid`)
+as a separate migration.
+
 ## Architecture decisions (E1B.4)
 
 Decided for the further development of the email module; this block implements
@@ -1220,10 +1395,9 @@ none of the account or permission structures below.
   the delay below one minute. It needs a permanently running process per mailbox
   and is deliberately not implemented; the one-minute worker covers the need.
 
-## Next block (E1C)
+## Next block (E3)
 
-E1C can build on: per-mailbox identities and `mailmessagesource`, stored
-`messageid`/`inreplyto`/`threadreferences` for threading, per-user read state,
-the search index and the audit log. Contact/process assignment needs a new
-explicit link table with tenant keys; sending replies must reuse the existing
-outgoing email path (`DEEC_Email`) and its suppression rules.
+E3 (writing, replying, forwarding) can build on: per-mailbox identities and
+`mailmessagesource`, conversations, assignments (`mailmessagelink`) and the merged
+history, per-user read state, the search index and the audit log. Sending replies must
+reuse the existing outgoing email path (`DEEC_Email`) and its suppression rules.

@@ -64,6 +64,25 @@ Entwicklungsstand.
   vergeben) für persönliche Postfächer; gemeinsame Postfächer verwalten Administratoren
   im eigenen Mandanten. Administratorrechte allein erlauben weiterhin kein Lesen.
   Mitgliedschaften und Änderungen werden protokolliert.
+- E-Mails zuordnen, Kommunikationsverlauf und Unterhaltungen (E2): Eine Nachricht im Posteingang
+  lässt sich Kontakten, Ansprechpartnern, Shop-Anfragen, Angebotsanfragen, Bestellungen,
+  Angeboten, Auftragsbestätigungen, Rechnungen, Vorgängen und Aufgaben zuordnen, auch mehreren
+  zugleich. DEWAWI schlägt vor, ein Mitarbeiter bestätigt: Absender (bei gesendeten Nachrichten
+  die externen Empfänger) werden exakt über die E-Mail-Adressen der Kontakte erkannt, CC und
+  Antwortadresse nur als Hinweis; Belegnummern im Betreff („Rückfrage zu Angebot 47123“,
+  „Invoice No. 900“) führen zum Beleg, „Angebot 47123 und Max Muster zuordnen“ bestätigt Beleg
+  und Ansprechpartner mit einem Klick. Mehrdeutige Treffer werden mit Firma und Ort zur Auswahl
+  gezeigt, nie automatisch gewählt. Unbekannte Absender werden direkt als Kontakt oder als
+  Ansprechpartner eines bestehenden Kontakts angelegt (reguläre Kontaktnummer, Rollen,
+  bestehende Werbesperre gilt). Zuordnungen lassen sich korrigieren und einzeln entfernen.
+  Kontakte und Belege zeigen im Reiter *Nachrichten* – auch in der Leseansicht und bei
+  Aufgaben, Vorgängen und Shop-Anfragen ohne Kunde – einen gemeinsamen Verlauf aus gesendeten
+  Nachrichten und zugeordneten Postfachnachrichten mit Suche, Zeitraum und Seiten; ein Kontakt
+  zeigt auch die Nachrichten seiner Ansprechpartner und Belege mit dem Objekt dazwischen.
+  Postfachnachrichten lassen sich dort suchen und zuordnen. Die Nachricht zeigt ihre
+  Unterhaltung. Eine Zuordnung gibt keinen Zugriff: Sichtbar bleibt nur, was Postfach- und
+  Modulrechte erlauben; persönliche Nachrichten sieht nur ihr Inhaber. Siehe
+  [Zuordnungen](docs/mail-inbox.md#assignments-history-and-conversations-e2).
 
 ### Verbesserungen
 
@@ -130,8 +149,8 @@ Entwicklungsstand.
   Fehler erscheinen am Feld: zu lang (725 Byte), Konto unvollständig, Schlüssel nicht
   verfügbar.
 - Posteingang: Der Rückweg führt aus einer Nachricht zur selben Liste zurück, auch bei *Alle
-  Posteingänge* und nach Lesestatus, Bearbeitung oder einem Konflikt – mit Suche, Filtern und
-  Seite; ohne Listenkontext zum Ordner der Nachricht.
+  Posteingänge* und nach Lesestatus, Bearbeitung, Zuordnung oder einem Konflikt – mit Suche,
+  Filtern und Seite; ohne Listenkontext zum Ordner der Nachricht.
 - Posteingang: Nachrichten ohne Suchtext findet der Abruf über einen Index statt die ganze
   Nachrichtentabelle zu lesen (20.000 Nachrichten: 1 statt 20.001 gelesene Zeilen je Start).
 
@@ -376,6 +395,9 @@ Entwicklungsstand.
 - Posteingang: Das Postfachprotokoll verzeichnete Mitgliedschaftsänderungen auch ohne Wirkung
   (erneutes Hinzufügen, Entfernen eines Nichtmitglieds); jetzt nur wirksame Änderungen, in
   derselben Transaktion.
+- Nachrichtenverlauf: Aufgaben, Vorgänge und andere Belege ohne Kunde zeigten keinen Verlauf;
+  ein noch nicht gespeicherter Beleg zeigte dagegen Nachrichten anderer Belege desselben Kunden.
+  Der Verlauf wird jetzt für jedes gespeicherte Objekt geladen und nie ohne Objektbezug.
 
 ### SQL/Schema
 
@@ -421,6 +443,11 @@ Entwicklungsstand.
   vorhandene Mitglieder behalten nur das Leserecht.
 - Migration `1.1.9-1.2.0/012-mail-search-pending.sql`: Index `mailmessage.search_pending`
   für Nachrichten ohne Suchtext. Keine Datenänderung.
+- Migration `1.1.9-1.2.0/013-mail-message-links.sql` (hängt von 012 ab): Tabellen
+  `mailmessagelink` (Zuordnung Nachricht → Kontakt oder Beleg, eindeutig je Ziel, Index für
+  den Verlauf des Ziels) und `mailmessagelinklog` (Protokoll ohne Texte oder Adressen), Index
+  `mailmessage.mailbox_inreplyto` für Unterhaltungen. Keine Datenänderung; vorhandene
+  Nachrichten werden nicht nachträglich zugeordnet.
 
 ### Upgrade-Hinweise
 
@@ -511,6 +538,10 @@ Entwicklungsstand.
   Installationspakets; ein Paket des Betriebssystems, Composer oder SSH-Zugang sind nicht
   nötig. Das Paket vollständig hochladen, sonst meldet der Upload eine unvollständige
   Installation (die Artikeldatei wird weiter erzeugt).
+- Zuordnungen (Migration 013): Nach dem Update sind vorhandene Nachrichten keinem Kontakt
+  oder Beleg zugeordnet; zuordnen darf, wer die Nachricht bearbeiten darf. Keine weiteren
+  Schritte; Sicherungen enthalten die neuen Tabellen `mailmessagelink` und
+  `mailmessagelinklog`.
 
 ### Bekannte Einschränkungen
 
@@ -567,6 +598,11 @@ Entwicklungsstand.
   einem PHP-Update), enden die anderen Sitzungen dieses Kontos einmalig.
 - Ein Feldwert, dessen automatisches Speichern genau am Sitzungsende abgewiesen wird, muss nach
   der erneuten Anmeldung wie bisher neu eingegeben werden.
+- Zuordnungen: keine automatische Zuordnung; Betreffhinweise brauchen ein Typwort vor der Nummer
+  („Angebot 47123“). Eine Kopie im IMAP-Ordner *Gesendet* erscheint im Verlauf als eigene
+  Postfachnachricht neben dem Versandeintrag, weil keine verlässliche gemeinsame Kennung
+  gespeichert ist. Fehlgeschlagene Versandversuche ohne Versandzeit stehen im Verlauf vorn und
+  fallen aus einem Zeitraumfilter heraus.
 
 ## 1.1.9 – 12.12.2026
 
