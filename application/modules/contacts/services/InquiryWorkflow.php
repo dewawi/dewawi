@@ -112,8 +112,7 @@ class Contacts_Service_InquiryWorkflow
 	{
 		$inquiryDb = new Contacts_Model_DbTable_Inquiry();
 		$adapter = $inquiryDb->getAdapter();
-		$contactDb = (new Contacts_Model_DbTable_Contact())->setClientId($this->contactClientId);
-		$incrementDb = (new Application_Model_DbTable_Increment())->setClientId($this->contactClientId);
+		$capture = new Contacts_Service_ContactCapture($this->contactClientId);
 
 		try {
 			$adapter->beginTransaction();
@@ -121,62 +120,7 @@ class Contacts_Service_InquiryWorkflow
 			if (!$inquiry) throw new RuntimeException('Inquiry not found.');
 			if (!empty($inquiry['contactid'])) throw new RuntimeException('Inquiry already has a contact.');
 
-			$contactNumber = (int)$incrementDb->getIncrement('contactid', true);
-			while ($contactDb->fetchRow($contactDb->select()
-				->where('contactid = ?', $contactNumber)
-				->where('clientid = ?', $this->contactClientId)
-				->where('deleted = ?', 0)
-			)) $contactNumber++;
-
-			$contactId = $contactDb->create([
-				'contactid' => $contactNumber,
-				'catid' => 0,
-				'name1' => trim((string)$data['name1']),
-				'name2' => trim((string)($data['name2'] ?? '')),
-			]);
-			$incrementDb->setIncrement($contactNumber, 'contactid');
-
-			$roleDb = (new Contacts_Model_DbTable_Contactrole())->setClientId($this->contactClientId);
-			$roleDb->syncForContact($contactId, ['prospect']);
-
-			if ($this->hasAny($data, ['street', 'postcode', 'city'])) {
-				$addressDb = (new Contacts_Model_DbTable_Address())->setClientId($this->contactClientId);
-				$addressDb->createForParent($contactId, 'contacts', 'contact', [
-					'type' => 'billing',
-					'street' => trim((string)($data['street'] ?? '')),
-					'postcode' => trim((string)($data['postcode'] ?? '')),
-					'city' => trim((string)($data['city'] ?? '')),
-					'country' => trim((string)($data['country'] ?? '')),
-				]);
-			}
-
-			if (trim((string)($data['phone'] ?? '')) !== '') {
-				$phoneDb = (new Contacts_Model_DbTable_Phone())->setClientId($this->contactClientId);
-				$phoneDb->createForParent($contactId, 'contacts', 'contact', [
-					'type' => 'phone',
-					'phone' => trim((string)$data['phone']),
-				]);
-			}
-
-			$emailParentId = $contactId;
-			$emailController = 'contact';
-			if ($this->hasAny($data, ['firstname', 'lastname'])) {
-				$personDb = (new Contacts_Model_DbTable_Contactperson())->setClientId($this->contactClientId);
-				$emailParentId = $personDb->createForParent($contactId, 'contacts', 'contact', [
-					'firstname' => trim((string)($data['firstname'] ?? '')),
-					'lastname' => trim((string)($data['lastname'] ?? '')) ?: trim((string)$data['name1']),
-				]);
-				$emailController = 'contactperson';
-			}
-
-			if (trim((string)($data['email'] ?? '')) !== '') {
-				$emailDb = (new Contacts_Model_DbTable_Email())->setClientId($this->contactClientId);
-				$emailDb->createForParent($emailParentId, 'contacts', $emailController, [
-					'email' => trim((string)$data['email']),
-					'password' => password_hash(bin2hex(random_bytes(10)), PASSWORD_DEFAULT),
-				]);
-			}
-
+			$contactId = $capture->contact($data, ['prospect']);
 			$inquiryDb->updateById($inquiryId, ['contactid' => $contactId]);
 			$adapter->commit();
 			return $contactId;
@@ -449,13 +393,5 @@ class Contacts_Service_InquiryWorkflow
 			if (is_scalar($value) && trim((string)$value) !== '') return trim((string)$value);
 		}
 		return '';
-	}
-
-	private function hasAny(array $data, array $keys): bool
-	{
-		foreach ($keys as $key) {
-			if (trim((string)($data[$key] ?? '')) !== '') return true;
-		}
-		return false;
 	}
 }
