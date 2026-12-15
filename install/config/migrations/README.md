@@ -59,7 +59,12 @@ requests). Existing messages get no state. The boundary is set only for folders 
 retrieval is complete, so only messages arriving after the update become open requests (see
 `docs/mail-inbox.md`). 012 adds the index `mailmessage.search_pending` on the first character
 of `searchtext`, with which each start of the mail worker finds the messages still without
-search text directly instead of reading the whole message table; it changes no data. Fresh
+search text directly instead of reading the whole message table; it changes no data. 013 adds
+`mailmessagelink` (confirmed assignments of stored messages to contacts and ERP objects, by
+mail tenant, message, fixed target type, target tenant and internal target ID),
+`mailmessagelinklog` (who linked, corrected and removed which target, without texts or
+addresses) and the index `mailmessage.mailbox_inreplyto` for the conversation view; existing
+messages get no assignments. Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see
 [fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).

@@ -178,6 +178,91 @@ class Mail_IndexController extends Zend_Controller_Action
 		$this->back(['action' => 'index', 'folder' => (int)$folder['folderid'], 'notice' => 'folder']);
 	}
 
+	/**
+	 * Confirms, corrects or removes assignments of a message (add[] and remove[] as type:id) on the version of the
+	 * assignments the user saw (state). Scripts of ERP pages receive JSON, forms return to the message with its context.
+	 */
+	public function linkAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id('id');
+			$post = $this->getRequest()->getPost();
+			if (!is_array($post['add'] ?? []) || !is_array($post['remove'] ?? []) || !is_string($post['state'] ?? null)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$add = Mail_Service_Links::keys($post['add'] ?? []);
+			$remove = Mail_Service_Links::keys($post['remove'] ?? []);
+			if (!$add && !$remove) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$context = $this->context($post);
+			$notice = $this->linked(fn(Mail_Service_Links $links) => $links->change($id, $post['state'], $add, $remove), $add && $remove ? 'link_corrected' : ($add ? 'link_added' : 'link_removed'));
+		} catch (Exception $exception) { return $this->linkFailure($exception); }
+		$this->linkResult($id, $notice, $context);
+	}
+
+	/**
+	 * Creates a contact, or a contact person of an existing contact, for an address of the message and links it in one
+	 * transaction. Nothing is created before this request: cancelling the form leaves no data behind.
+	 */
+	public function contactAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id('id');
+			$post = $this->getRequest()->getPost();
+			if (!is_string($post['state'] ?? null)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$context = $this->context($post);
+			try {
+				$text = static fn(string $name) => is_string($post[$name] ?? '') ? trim((string)preg_replace('/\s+/u', ' ', $post[$name] ?? '')) : null;
+				$values = ['name1' => $text('name1'), 'firstname' => $text('firstname'), 'lastname' => $text('lastname')];
+				$roles = $post['roles'] ?? [];
+				$parent = $this->id('parent', true);
+				$address = DEEC_Filter::email(is_string($post['address'] ?? null) ? $post['address'] : '');
+				if (in_array(null, $values, true) || !is_array($roles) || array_diff($roles, Mail_Service_Links::ROLES) || $address === null || !DEEC_Filter::isValidEmail($address)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+				foreach ($values as $value) if (mb_strlen($value, 'UTF-8') > 255) throw new RuntimeException('MAIL_LINK_INVALID', 422);
+				if ($parent === null ? $values['name1'] === '' || !$roles : $values['lastname'] === '') throw new RuntimeException('MAIL_LINK_INVALID', 422);
+				$notice = $this->linked(fn(Mail_Service_Links $links) => (bool)$links->create($id, $post['state'], $address, $values + ['parent' => $parent ?? 0, 'roles' => array_values(array_unique($roles))]),
+					$parent === null ? 'contact_created' : 'person_created');
+			} catch (RuntimeException $exception) {
+				if ($exception->getCode() !== 422) throw $exception;
+				$notice = 'link_invalid';
+			}
+		} catch (Exception $exception) { return $this->linkFailure($exception); }
+		$this->linkResult($id, $notice, $context);
+	}
+
+	// Runs a change of the assignments; an outdated view or an address known meanwhile become notices on the message.
+	private function linked(callable $change, string $notice): string
+	{
+		try {
+			return $change(new Mail_Service_Links()) ? $notice : 'link_unchanged';
+		} catch (RuntimeException $exception) {
+			if ($exception->getCode() !== 409) throw $exception;
+			return $exception->getMessage() === 'MAIL_LINK_KNOWN' ? 'link_known' : 'link_conflict';
+		}
+	}
+
+	private function linkResult(int $id, string $notice, array $context): void
+	{
+		if ($this->getRequest()->isXmlHttpRequest()) {
+			$this->_helper->viewRenderer->setNoRender(true);
+			$this->_helper->layout->disableLayout();
+			$this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode(['ok' => !in_array($notice, ['link_conflict', 'link_known', 'link_invalid'], true), 'notice' => $notice,
+				'message' => $this->view->translate('MAIL_NOTICE_' . strtoupper($notice))]));
+			return;
+		}
+		$this->back(['action' => 'message', 'id' => $id] + $context + ['notice' => $notice]);
+	}
+
+	private function linkFailure(Exception $exception)
+	{
+		if (!$this->getRequest()->isXmlHttpRequest()) return $this->failure($exception);
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		if ($code === 500) error_log('Mail link failed: ' . get_class($exception));
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		$this->getResponse()->setHttpResponseCode($code)->setHeader('Content-Type', 'application/json', true)
+			->setBody(json_encode(['ok' => false, 'message' => $this->view->translate($code === 403 ? 'MAIL_LINK_DENIED' : 'MAIL_LINK_FAILED')]));
+	}
+
 	private function mailboxes(): ?Mail_Service_Mailbox
 	{
 		try { return new Mail_Service_Mailbox(); } catch (RuntimeException $exception) { return null; }
@@ -250,7 +335,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

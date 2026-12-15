@@ -3885,6 +3885,7 @@ CREATE TABLE `mailmessage` (
   KEY `mailbox_content` (`clientid`, `mailboxid`, `rawsha256`),
   KEY `mailbox_work` (`clientid`, `mailboxid`, `workstate`, `workuserid`),
   KEY `search_pending` (`searchtext`(1)),
+  KEY `mailbox_inreplyto` (`clientid`, `mailboxid`, `inreplyto`),
   FULLTEXT KEY `message_search` (`subject`, `fromname`, `fromaddress`, `searchtext`),
   CONSTRAINT `mailmessage_mailbox` FOREIGN KEY (`clientid`, `mailboxid`) REFERENCES `mailbox` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -3990,6 +3991,36 @@ CREATE TABLE `mailboxlog` (
   PRIMARY KEY (`id`),
   KEY `mailbox_created` (`clientid`, `mailboxid`, `created`),
   CONSTRAINT `mailboxlog_mailbox` FOREIGN KEY (`clientid`, `mailboxid`) REFERENCES `mailbox` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailmessagelink` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `mailmessageid` int(11) NOT NULL,
+  `targettype` varchar(16) CHARACTER SET ascii NOT NULL,
+  `targetclientid` int(11) NOT NULL,
+  `targetid` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `message_target` (`clientid`, `mailmessageid`, `targettype`, `targetclientid`, `targetid`),
+  KEY `target_message` (`targetclientid`, `targettype`, `targetid`, `clientid`, `mailmessageid`),
+  CONSTRAINT `mailmessagelink_message` FOREIGN KEY (`clientid`, `mailmessageid`) REFERENCES `mailmessage` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailmessagelinklog` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `mailmessageid` int(11) NOT NULL,
+  `action` varchar(16) CHARACTER SET ascii NOT NULL,
+  `targettype` varchar(16) CHARACTER SET ascii NOT NULL,
+  `targetclientid` int(11) NOT NULL,
+  `targetid` int(11) NOT NULL,
+  `actor` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `message_created` (`clientid`, `mailmessageid`, `created`),
+  CONSTRAINT `mailmessagelinklog_message` FOREIGN KEY (`clientid`, `mailmessageid`) REFERENCES `mailmessage` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `mailworker` (

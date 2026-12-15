@@ -15,6 +15,8 @@ class Mail_Model_Inbox
 	public const WORK_FILTERS = ['open', 'mine', 'done', 'none'];
 	public const WORK_ACTIONS = ['take', 'done', 'reopen', 'release', 'assign'];
 	private const WORDS = 8;
+	public const THREAD_LIMIT = 50;
+	private const THREAD_ROUNDS = 5;
 	// InnoDB indexes words of 3 to 84 characters and skips its default stopwords; required ("+") stopwords would match nothing.
 	private const STOPWORDS = ['a', 'about', 'an', 'are', 'as', 'at', 'be', 'by', 'com', 'de', 'en', 'for', 'from', 'how', 'i', 'in', 'is', 'it', 'la', 'of', 'on', 'or',
 		'that', 'the', 'this', 'to', 'was', 'what', 'when', 'where', 'who', 'will', 'with', 'und', 'www'];
@@ -214,7 +216,7 @@ class Mail_Model_Inbox
 	 * short words or stopwords fall back to an escaped substring match on subject and sender, which stays bounded by
 	 * the tenant and membership conditions applied first.
 	 */
-	private function search(Zend_Db_Select $select, string $query): void
+	public static function search(Zend_Db_Select $select, string $query): void
 	{
 		$words = [];
 		foreach (preg_split('/[^\p{L}\p{N}_]+/u', mb_strtolower($query, 'UTF-8'), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
@@ -288,6 +290,38 @@ class Mail_Model_Inbox
 		foreach (['replyto', 'recipients', 'cc'] as $field) $row[$field] = $row[$field] !== null ? (array)json_decode($row[$field], true) : [];
 		$row['attachments'] = $this->db->fetchAll('SELECT id, ordering, filename, contenttype, disposition, size FROM mailattachment WHERE clientid = ? AND mailmessageid = ? ORDER BY ordering', [$this->clientId, $id]);
 		return $row;
+	}
+
+	/**
+	 * Visible messages of the conversation of a message, oldest first, found through Message-ID, In-Reply-To and
+	 * References. Only visible messages are read and followed, so hidden ones neither appear nor lead further; every
+	 * message is visited once (cycles, copies in several folders) and the search ends after a few rounds and THREAD_LIMIT.
+	 */
+	public function thread(array $message): array
+	{
+		$mailboxes = array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')));
+		$found = [(int)$message['id'] => $message];
+		$queue = [$message];
+		for ($round = 0; $round < self::THREAD_ROUNDS && $queue && count($found) < self::THREAD_LIMIT; $round++) {
+			$references = $replies = [];
+			foreach ($queue as $row) {
+				foreach (array_merge([(string)$row['inreplyto']], explode(' ', (string)$row['threadreferences'])) as $reference) if ($reference !== '') $references[$reference] = $reference;
+				if ((string)$row['messageid'] !== '') $replies[$row['messageid']] = $row['messageid'];
+			}
+			$conditions = [];
+			if ($references) $conditions[] = $this->db->quoteInto('m.messageid IN (?)', array_values(array_slice($references, 0, 100)));
+			if ($replies) $conditions[] = $this->db->quoteInto('m.inreplyto IN (?)', array_values(array_slice($replies, 0, 100)));
+			if (!$conditions || !$mailboxes) break;
+			$queue = $this->db->fetchAll($this->db->select()->from(['m' => 'mailmessage'], ['id', 'mailboxid', 'messageid', 'inreplyto', 'threadreferences', 'fromname', 'fromaddress', 'subject', 'receivedutc', 'attachmentcount'])
+				->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name'])
+				->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+				->where('m.clientid = ?', $this->clientId)->where('m.mailboxid IN (?)', $mailboxes)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where($this->visible())
+				->where('(' . implode(' OR ', $conditions) . ')')->where('m.id NOT IN (?)', array_keys($found))->limit(self::THREAD_LIMIT - count($found)));
+			foreach ($queue as $row) $found[(int)$row['id']] = $row;
+		}
+		if (count($found) === 1) return [];
+		uasort($found, fn(array $a, array $b) => [$a['receivedutc'], (int)$a['id']] <=> [$b['receivedutc'], (int)$b['id']]);
+		return array_values($found);
 	}
 
 	// An active member of the message's mailbox with the edit permission; $user is a user id or a column.
