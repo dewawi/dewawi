@@ -1,4 +1,4 @@
-# Inbound email (E1A, E1B, E1B.4, E1C.1, E1C.2, E1C.3, E2) and stored SMTP passwords (E1B.2, E1B.3)
+# Email: inbox (E1A, E1B, E1B.4, E1C.1, E1C.2, E1C.3, E2), writing (E3) and stored SMTP passwords (E1B.2, E1B.3)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
@@ -16,9 +16,11 @@ requests together: open, in progress (with the employee responsible) and done (s
 [Shared processing](#shared-processing-e1c3)). E2 assigns stored messages to contacts and
 ERP records, shows them in the communication history of the contact or record and groups
 conversations (see [Assignments, history and conversations](#assignments-history-and-conversations-e2)).
-Sending from the inbox and AI features are separate later blocks. Messages, folders and all
-other flags on the existing IMAP servers stay unchanged; the only server change is the
-read flag of personal mailboxes.
+E3 writes, replies and forwards with private drafts and sends exactly once through the existing
+outgoing path (see [Writing, replying and forwarding](#writing-replying-and-forwarding-e3)). AI
+features are a separate later block. Messages, folders and all other flags on the existing IMAP
+servers stay unchanged; the only server changes are the read flag of personal mailboxes and,
+when switched on, one copy of a sent message in the Sent folder.
 
 ## Components
 
@@ -1005,6 +1007,125 @@ merging of IMAP Sent copies with sending records; subject hints need a type word
 number. Suggestions and searches look up document numbers and a contact's records without
 dedicated indexes on the ERP tables (see [measurements](#assignment-measurements-e2)).
 
+### Writing, replying and forwarding (E3)
+
+Users who may send write new messages, reply (to the sender or to all), forward and keep
+private drafts. Everything is sent through the existing outgoing path (`DEEC_Email`) and the
+suppression list; the inbox only supplies the source messages.
+
+**Where things are anchored.**
+
+| What | Where | Who sees it |
+| --- | --- | --- |
+| Personal sender | `user.smtphost`, `smtpuser`, `emailsender`, `emailsignature`, encrypted `smtpcredential` (profile, fixed port 465 with SSL) | the user |
+| Shared sender | `mailbox.sendmode` (`client`: the tenant account approved for its endpoint in `sendbinding`; `own`: an own account with the encrypted, endpoint-bound `smtpcredential`), `sendaddress`, `sendername`, `sendsignature` | administrators configure, members see the address |
+| Send permission | `mailboxuser.cansend` (separate from reading and `canwork`); personally the permission *Send email* (`contacts/email/send`, granted with *add*) | administrators, logged in `mailboxlog` |
+| Draft | `maildraft` (author, revision, state `open`/`sending`/`sent`/`discarded`), `maildraftfile` (uploaded files under `files/mail/<tenant>/draft/<id>/`, forwarded parts by reference) | the author only |
+| Send attempt | `mailsend` (one per draft revision, unique; state, refused addresses, Message-ID, the prepared message under `files/mail/<tenant>/send/`), `emailmessage` (the existing sending record, purpose `marketing`, module `mail`) | the author only; the reply fact (who, when) for all readers of the source |
+| Assignments of a sent message | `mailsendlink` (chosen in the editor; offered from the source and the page the editor was opened from) | the author in the history of the object |
+| Copy in Sent | `mailbox.sentcopy`/`sentfolderid`, `mailsend.copy*` (job and location by UIDVALIDITY and UID), then the imported `mailmessage` of the Sent folder | as every message of that folder |
+
+**Senders and rights.** SMTP account, sender identity and IMAP mailbox are separate: a profile
+with an SMTP account and the *Send email* permission writes without any mailbox; *E-Mail* appears in
+the navigation for such users. A shared mailbox sends only after an administrator set its sender
+in the mailbox details (*Absender*): the tenant account (approved for its current server, port,
+transport and login; a change of the tenant account needs a new approval) or an own account.
+Every save tests the login without sending (`DEEC_Email::testConnection`, rate-limited) and keeps
+TLS verification and the network policy; the password is stored only encrypted, never shown,
+and needed again when server, port, transport or login change. An address belonging to another
+mailbox is refused. Sending as a shared mailbox is granted per member with *Senden erlauben*
+(default off, also for old forms, re-additions and changes of the edit permission; an
+administrator granting it to themself confirms it; every grant and withdrawal is logged).
+Readers write nothing; an administrator without membership only manages. A shared address
+used as `smtpuser` in a profile is shown to the user and the administrator as a conflict and
+blocks that personal sender. Nothing is inherited by switched, parent or child tenants. Rights,
+the sender's endpoint and the suppression list are checked again directly before the message
+is handed to the SMTP server; an IMAP problem never blocks sending.
+
+**Editor.** One form for new messages, replies, replies to all and forwards (*Antworten*,
+*Allen antworten*, *Weiterleiten* on the message page; *Neue E-Mail* and *Meine Entwürfe* in the
+inbox header). The sender is always shown (a choice when several are usable), Cc and Bcc open on
+demand, recipient suggestions come only from contacts the user may see (POST, at most 10).
+Replies take recipients only from the source headers: Reply-To before From; for an own sent
+message its recipients; reply to all adds To and Cc without the user's own addresses (every
+usable sender address, the profile address and the mailbox addresses) and without duplicates;
+a forward starts without recipients. The subject gets exactly one prefix (*AW:*/*WG:*, *Re:*/*Fwd:*),
+the sender's signature appears once and is replaced when the sender changes, the quote is
+sanitized (no scripts, forms or external images; `{placeholders}` stay text). The sent message
+has a text alternative, its own Message-ID and, for answers, In-Reply-To and a bounded
+References chain built only from stored, verified IDs; header values are never taken from
+input unchecked.
+
+**Drafts.** Private to the author, never stored on the IMAP server. A new message is stored with
+the first change, then two seconds after each change (*Entwurf gespeichert*; *Nicht gespeichert*
+while typing); untouched messages and messages with only the signature are never stored.
+Leaving with unsaved input warns. Each save names the revision it replaces: a late response or
+a second window gets *Dieser Entwurf wurde in einem anderen Fenster geändert* and never
+overwrites the newer state. A sent or discarded draft never comes back. Files are checked like
+other email attachments (`DEEC_Emailattachment::validUpload`: PDF, images, CSV, ZIP; 10 MB
+each, 15 MB and 20 files per message) and attached right after choosing them; a reply carries
+no attachments of the original, a forward only its verified parts (byte-exact base64 parts).
+Removing or discarding deletes only the draft's own files.
+
+**Sending.** *Senden* stores the visible state as the next revision when it differs from the
+saved one and sends exactly that revision, at most once: the attempt is reserved atomically
+(unique per draft revision), repeated or parallel requests and double clicks return the known
+attempt. Reservation and recording are short transactions; no transaction is open during SMTP or
+IMAP. Each address of To, Cc and Bcc is checked; a suppressed address in any field blocks the
+whole message before any connection (purpose `marketing`, see limits). Outcomes:
+
+| State | Meaning | Draft |
+| --- | --- | --- |
+| blocked | permission, sender or suppression problem: nothing was sent | editable |
+| failed | server not reachable, login or TLS refused, connection lost before the content | editable again as a new revision |
+| rejected | the server refused the sender, the content or every recipient | editable again as a new revision |
+| accepted | *Vom Mailserver angenommen* | closed |
+| partial | some recipients refused; only the author sees which; *Neuer Entwurf an die abgelehnten Adressen* opens a new draft for those addresses with the same content and attachments | closed |
+| unclear | the connection ended after the content or the request was interrupted (an attempt older than 15 minutes in `reserved`/`handoff` settles as unclear): *Versand unklar – vor erneutem Senden prüfen*; after checking, *Geprüft: als neuen Entwurf übernehmen* is a deliberate new draft | locked |
+
+Partial results come from the SMTP replies recorded by DEWAWI's own code
+(`DEEC_Mail_SmtpEvidence`), never from translated error texts. When the server accepted the
+message but a follow-up step failed (sending record, copy job, file cleanup), the attempt stays
+accepted and only the missing step runs again with the next status view.
+
+**Replies of a team.** The message page shows who answered and when (*Von Ihnen beantwortet* /
+*Beantwortet von … am …*, also while a reply is being sent). A second reply is refused while
+another one is being sent, and needs an explicit *Trotzdem als weitere Antwort senden* when a reply was
+sent after the draft was started; a request a colleague is responsible for (E1C.3) is answered by
+that colleague or taken over first, which a send-only member cannot do.
+
+**Copy in Sent.** Per mailbox, off by default (*Kopie in Gesendet*, mailbox details; owner for
+a personal, administrators for a shared mailbox). Only after acceptance, only the prepared
+message (same bytes and Message-ID), only to the folder the server marks as `\Sent` or one
+chosen explicitly, never the INBOX. The worker writes it with its next run: one `APPEND`
+(`\Seen`, at most 25 MB) per message, 20 per run, the only new IMAP write. The location comes
+from `APPENDUID` or, when the answer is missing, from comparing the complete content of the
+messages that arrived since; a changed UIDVALIDITY before the copy was found marks it
+*unclear*; the Message-ID alone never identifies it. Refused three times: *failed*. The imported
+copy is matched to the attempt once and carries its assignments; providers that store sent
+messages themselves need the option off.
+
+**Visibility.** A sent message and its attempt are visible only to the author (with Bcc and
+refused addresses); a shared sender's attempts only while the author is still a member. Others
+see the copy in a released Sent folder like any message there, and only as long as the folder
+stays released. `X-DEWAWI-*` headers are never part of a message. The history of a contact or
+document lists the author's own sent messages (marked *Aus dem Postfach gesendet*, with the
+mailbox) and, once imported, the visible copy instead – never both. Messages of the mail module
+are excluded from *Kontakte → Nachrichten*, resend and the admin export; the sending record
+stores no attachment files.
+
+**Setup.** 1. Run the update (migrations 014 and 015). 2. Users who send personally need
+*Send email* and an SMTP account in their profile. 3. For a shared mailbox open *E-Mail →
+Postfächer → <mailbox> → Absender*, choose the tenant account or enter an own account and save
+(the test logs in without sending). 4. Allow sending for the members who answer for this
+mailbox. 5. Optionally switch on *Kopie in Gesendet* after the Sent folder was retrieved once.
+
+**Recovery.** An *unclear* attempt: check the recipient's mailbox or the provider's sent items,
+then either leave it or take it over as a new draft from the attempt page. A sender whose
+tenant account changed or whose own account is incomplete is shown with that problem; the
+administrator saves the sender again. A copy in state *failed* or *unclear* is not retried automatically; the message itself was
+sent.
+
 ### Read state, search and filters
 
 - Read state is per user (`mailmessageuser`), falling back to the flag at import.
@@ -1048,7 +1169,8 @@ mailbox details name the read state rule and the open changes.
 
 - Back up the database (all `mail*` tables, including `mailmessageuser`,
   `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
-  `mailmessagelinklog`), `files/mail/`
+  `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`), `files/mail/`
+  (originals, draft attachments and prepared sent messages)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
   section 5.20). A database restored without its matching key behaves like a lost
@@ -1116,7 +1238,7 @@ plaintext must be converted again during the next upgrade.
 
 ### Limits
 
-Only folders of the account (see [Folders](#folders-e1c2)); no OAuth2, POP3, IDLE, sending, server changes
+Only folders of the account (see [Folders](#folders-e1c2)); no OAuth2, POP3, IDLE, server changes
 or inline `cid:` images; attachments that cannot be extracted
 byte-exactly stay unavailable for download (E1A); messages are never physically
 deleted. SMTP sign-in only with a password (no OAuth2); the unused `portal.smtppass`
@@ -1234,12 +1356,33 @@ tenant); the old messages stay in the existing mailbox.
   contact; a new contact person for the second of two recipients without its address in any
   URL; records, sending data and documents stay unchanged and no other write request is sent.
   `tests/mail/links_restore.py` upgrades a filled release 1.1.9 installation through the M1
-  runner up to `1.2.0/013` (old messages, sending history and memberships unchanged, read-only
-  status, no assignments), stores shared and personal assignments with a correction, backs the
+  runner up to `1.2.0/015` (old messages, sending history and memberships unchanged, read-only
+  status, no assignments, no send permission, sender, draft or job), stores shared and personal assignments with a correction, backs the
   database up with the documented `mariadb-dump` call and restores it into a second server:
   messages, assignments, their log, sending and migration history, the rights of owner, reader,
   user without mailbox, administrator and foreign tenant and the schema (also against a fresh
   installation) match. Both run as part of `tests/mail/run.py`.
+  `tests/mail/compose.php` covers writing (E3) on the service level against the synthetic SMTP
+  sink `tests/mail/smtp_server.py` (implicit TLS with the test CA, AUTH, per-recipient refusals,
+  refused or dropped content, connection closed before DATA; nothing is relayed) and the IMAP
+  server (bounded `APPEND`, refused, without `APPENDUID`, answer lost, UIDVALIDITY changed):
+  member addition, re-addition, edit, self-grant and removal with the log; senders with SMTP and
+  without IMAP, with and without the permission, two shared mailboxes, an address of a mailbox in
+  a profile, other tenants; server, login and account changes, withdrawn approval and permission
+  right before sending; the received bytes of replies, replies to all, forwards, own sent
+  messages and Reply-To (Message-ID, In-Reply-To/References, no Bcc or internal header, text
+  alternative, the stored message byte for byte the transmitted one); duplicates, suppression in
+  To, Cc and Bcc, the child tenant; drafts, revisions, uploads and discards; parallel replies;
+  five parallel sends of one revision, refusal, partial acceptance (retry with the attachment),
+  abort after DATA and interrupted attempts; the copy in Sent and its reconciliation; the history.
+  `tests/mail/compose_flow.py` adds the HTTP checks through the real ACL and CSRF plugins (the
+  administrator's member and sender forms with a real connection test, missing login, wrong or
+  missing token, GET on every change, readers, foreign drafts and tenants), autosave and
+  conflicts, resume after a new sign-in, upload and removal, sending with a double submit and the
+  received bytes, the outcome page, the reply state and the contact history, and Chromium (DE/EN,
+  1280/390 px) from the message through autosave, reload and a double click on *Senden* to the
+  outcome, with screenshots of editor, new message, outcome, drafts, message, sender settings
+  and history. Both run as part of `tests/mail/run.py`.
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),
@@ -1254,7 +1397,8 @@ tenant); the old messages stay in the existing mailbox.
 - `python3 tests/mail/run.py --performance` – synthetic worker measurement on the
   same disposable fixture (see [measurements](#retrieval-measurements-e1b4) and
   [folder measurements](#folder-measurements-e1c2), [shared processing
-  measurements](#shared-processing-measurements-e1c3)); takes about 40 minutes and is not
+  measurements](#shared-processing-measurements-e1c3), [writing
+  measurements](#writing-measurements-e3)); takes about 40 minutes and is not
   part of the regular run.
 - `python3 tests/install/migrations.py` – real catalog upgrade equals the fresh
   schema; preexisting unrecorded objects block before DDL.
@@ -1450,6 +1594,33 @@ is part of the times above. No ERP index was added; tenants with several hundred
 documents of one type would need one on (`clientid`, number) and (`clientid`, `contactid`)
 as a separate migration.
 
+### Writing measurements (E3)
+
+`tests/mail/run.py --performance` with migrations `014` and `015`, same fixture and conditions as
+above (one run). The worker sends the same IMAP commands as before and two more statements per
+mailbox: the due copies in *Gesendet* (key `copy_due`) and the matching of copies already stored
+(22 instead of 20 statements and 6 IMAP commands for one mailbox without new messages, 708 and
+300 for 50 mailboxes, 27 and 7 for the personal mailbox with 20,000 messages, 96 and 29 when all
+five folders are due). On top of the E2 fixture, the member may send as the shared
+mailbox (own sending account) and has 3,000 drafts (2,000 sent replies to one message, 1,000
+open) and 2,000 sent messages linked to the contact, 200 of them replies to the measured message:
+
+| Request | Statements | Time | Rows read |
+| --- | --- | --- | --- |
+| Editor of a reply (sender check, prefill, quote, recipient check) | 19 | 2 ms | 71 |
+| Reply state on the message page | 1 | < 1 ms | 6 |
+| Contact history, first page / last page (7,000 entries: 5,000 messages and 2,000 sent) | 27 / 21 | 66 / 55 ms | 172,901 / 179,756 |
+| Drafts list (100 of 1,000 open) / recent sent messages | 2 / 2 | < 1 ms | 102 / 63 |
+
+The contact history with 2,000 additional sent messages costs about 20 ms and 24,000 row reads
+more than the E2 measurement (48 ms, 148,871 rows in this run). EXPLAIN of the sent part reads
+`mailsend` completely here (`ALL`, 1,996 rows), because every sent message of the fixture
+belongs to the contact; the link is checked through the unique key `send_target`, the
+author's membership through `client_user`. For a contact with few of many sent messages the
+index `target_send` (`targetclientid`, `targettype`, `targetid`) starts from the links instead.
+Migration `015` (widening the stored texts of `emailmessage`) took 11.2 s for 200,000 rows
+with about 2.3 KB of body each, values unchanged.
+
 ## Architecture decisions (E1B.4)
 
 Decided for the further development of the email module; this block implements
@@ -1473,9 +1644,8 @@ none of the account or permission structures below.
   the delay below one minute. It needs a permanently running process per mailbox
   and is deliberately not implemented; the one-minute worker covers the need.
 
-## Next block (E3)
+## Next blocks
 
-E3 (writing, replying, forwarding) can build on: per-mailbox identities and
-`mailmessagesource`, conversations, assignments (`mailmessagelink`) and the merged
-history, per-user read state, the search index and the audit log. Sending replies must
-reuse the existing outgoing email path (`DEEC_Email`) and its suppression rules.
+E4 starts only after the evaluation of E3. Later AI text proposals need no new sending path:
+a proposal can be inserted into an ordinary draft (`maildraft`), which the author edits and
+sends like any other; nothing of this is implemented.

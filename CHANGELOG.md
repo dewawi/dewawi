@@ -83,6 +83,27 @@ Entwicklungsstand.
   Unterhaltung. Eine Zuordnung gibt keinen Zugriff: Sichtbar bleibt nur, was Postfach- und
   Modulrechte erlauben; persönliche Nachrichten sieht nur ihr Inhaber. Siehe
   [Zuordnungen](docs/mail-inbox.md#assignments-history-and-conversations-e2).
+- E-Mails schreiben, beantworten und weiterleiten (E3): Unter *E-Mail* schreibt, wer senden
+  darf, neue Nachrichten, antwortet (auch an alle) und leitet weiter – in einem Editor mit
+  sichtbarem Absender, Kopie/Blindkopie bei Bedarf, Empfängervorschlägen aus den sichtbaren
+  Kontakten, Anhängen und der Auswahl, in welchem Kontakt- oder Belegverlauf die Nachricht
+  erscheint. Antworten übernehmen Empfänger nur aus den Kopfzeilen (Antwortadresse vor
+  Absender, bei eigenen gesendeten Nachrichten der Partner), entfernen eigene Adressen und
+  Doppelte, setzen Signatur und Präfix je einmal und zitieren das Original bereinigt (keine
+  externen Bilder, Platzhalter bleiben Text). Entwürfe sind privat, werden kurz nach jeder
+  Änderung gespeichert, lassen sich nach einer neuen Anmeldung fortsetzen oder verwerfen und
+  sind gegen späte Antworten und ein zweites Fenster geschützt. Gesendet wird genau die
+  sichtbare Fassung und jede Fassung höchstens einmal; das Ergebnis lautet „Vom Mailserver
+  angenommen“, „Teilweise angenommen“ (abgelehnte Adressen nur für den Verfasser), „Nicht
+  gesendet“ (Entwurf bleibt bearbeitbar) oder „Versand unklar – vor erneutem Senden prüfen“.
+  Die Nachricht zeigt, wer sie bereits beantwortet hat; parallele Antworten werden verhindert.
+  Absender: das persönliche SMTP-Konto des Profils oder ein von der Administration
+  eingerichteter Absender eines gemeinsamen Postfachs (Mandantenkonto oder eigenes Konto,
+  mit Verbindungstest ohne Versand); Senden als gemeinsames Postfach erlaubt die
+  Administration je Mitglied ausdrücklich. Wahlweise legt DEWAWI eine Kopie im Ordner
+  *Gesendet* des Postfachs ab (Standard aus). Siehe
+  [E-Mails schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3), Messungen:
+  [Schreiben](docs/mail-inbox.md#writing-measurements-e3).
 
 ### Verbesserungen
 
@@ -153,6 +174,9 @@ Entwicklungsstand.
   Filtern und Seite; ohne Listenkontext zum Ordner der Nachricht.
 - Posteingang: Nachrichten ohne Suchtext findet der Abruf über einen Index statt die ganze
   Nachrichtentabelle zu lesen (20.000 Nachrichten: 1 statt 20.001 gelesene Zeilen je Start).
+- Gesendete Nachrichten speichern Empfänger, Kopie, Blindkopie und Betreff vollständig statt nach
+  255 Zeichen abzuschneiden, und Texte mit Zeichen außerhalb der Basisebene (z. B. Emojis in
+  zitierten Kundennachrichten) unverändert.
 
 ### Sicherheit
 
@@ -357,6 +381,19 @@ Entwicklungsstand.
   Administratoren und nur schreibend zugänglich; der Upload-Link der Übersicht verlangt
   POST mit CSRF-Token und erscheint erst, wenn der Server bereit ist. Siehe
   [eBay-Zugangsdaten](docs/ebay-credentials.md).
+- E-Mails schreiben (E3): Senderecht für gemeinsame Postfächer getrennt vom Lese- und
+  Bearbeitungsrecht, standardmäßig aus, nur ausdrücklich und protokolliert (Selbstfreigabe
+  eines Administrators mit Bestätigung); persönliches Senden nur mit dem Recht „E-Mails
+  senden“ und eigenem Profilkonto; eine gemeinsame Adresse im Profil ist ein anzuzeigender
+  Konflikt, kein Weg am Senderecht vorbei. Rechte werden unmittelbar vor der Übergabe an den
+  Mailserver erneut geprüft; Änderungen nur per POST mit CSRF-Token. SMTP-Passwörter eigener
+  Postfachkonten nur verschlüsselt und an Server, Port, Transport und Konto gebunden; eine
+  Änderung des Mandantenkontos verlangt eine neue Freigabe. Werbesperre in An, CC und BCC
+  unmittelbar vor der Übergabe; eine gesperrte Adresse verhindert die ganze Nachricht.
+  Keine Kopfzeilen-Injektion, In-Reply-To/References nur aus geprüften Kennungen, BCC und die
+  interne Nachrichtenkennung nie in der Nachricht. Entwürfe, Anhänge und gesendete Kopien
+  liegen privat unter `files/mail/` und sind nur für den Verfasser abrufbar; Export und
+  Kontakt-Nachrichten zeigen keine Inhalte aus dem Mailmodul.
 
 ### Fehlerbehebungen
 
@@ -448,6 +485,20 @@ Entwicklungsstand.
   den Verlauf des Ziels) und `mailmessagelinklog` (Protokoll ohne Texte oder Adressen), Index
   `mailmessage.mailbox_inreplyto` für Unterhaltungen. Keine Datenänderung; vorhandene
   Nachrichten werden nicht nachträglich zugeordnet.
+- Migration `1.1.9-1.2.0/014-mail-compose.sql` (hängt von 013 ab): Senderecht
+  `mailboxuser.cansend` (Standard 0), Absender gemeinsamer Postfächer (`mailbox.sendmode`,
+  `sendaddress`, `sendername`, `sendsignature`, eigenes SMTP-Konto mit verschlüsseltem
+  Passwort `smtpcredential`, Freigabe `sendbinding`/`sendauthorized`/`sendauthorizedby`),
+  Kopie in *Gesendet* (`mailbox.sentcopy`, Standard 0, `sentfolderid`) sowie die Tabellen
+  `maildraft`, `maildraftfile`, `mailsend` (ein Versandversuch je Entwurfsfassung, eindeutig)
+  und `mailsendlink`. Keine Datenänderung: vorhandene Mitglieder erhalten kein Senderecht,
+  Postfächer keinen Absender, es entstehen keine Aufträge.
+- Migration `1.1.9-1.2.0/015-email-message-text.sql` (hängt von 014 ab): `emailmessage.recipient`,
+  `cc`, `bcc` und `subject` als `text`, die gespeicherten Texte (`sender`, `recipient`, `cc`,
+  `bcc`, `replyto`, `subject`, `body`) in utf8mb4. Werte bleiben unverändert. Die Tabelle wird
+  einmal neu aufgebaut (200.000 Nachrichten mit je 2,3 KB Text: 11 s im Test); während dessen
+  warten Schreibzugriffe auf gesendete Nachrichten. Die Baseline-Prüfung 1.1.8 akzeptiert genau
+  diese Definition (enge Kompatibilitätsregel, siehe `tools/migrations/README.md`).
 
 ### Upgrade-Hinweise
 
@@ -542,6 +593,13 @@ Entwicklungsstand.
   oder Beleg zugeordnet; zuordnen darf, wer die Nachricht bearbeiten darf. Keine weiteren
   Schritte; Sicherungen enthalten die neuen Tabellen `mailmessagelink` und
   `mailmessagelinklog`.
+- E-Mails schreiben (Migrationen 014, 015): Nach dem Update darf niemand als gemeinsames
+  Postfach senden und kein Postfach hat einen Absender. Persönlich schreibt, wer das Recht
+  „E-Mails senden“ und ein SMTP-Konto im Profil hat. Für gemeinsame Postfächer richtet die
+  Administration in den Postfachdetails den Absender ein (Verbindungstest ohne Versand) und
+  erlaubt einzelnen Mitgliedern das Senden; die Kopie in *Gesendet* ist optional. Sicherungen
+  enthalten die neuen Tabellen und die privaten Dateien unter `files/mail/` (Entwurfsanhänge,
+  gesendete Nachrichten); beides mit `configs/mail-credentials.key` zusammen sichern.
 
 ### Bekannte Einschränkungen
 
@@ -603,6 +661,13 @@ Entwicklungsstand.
   Postfachnachricht neben dem Versandeintrag, weil keine verlässliche gemeinsame Kennung
   gespeichert ist. Fehlgeschlagene Versandversuche ohne Versandzeit stehen im Verlauf vorn und
   fallen aus einem Zeitraumfilter heraus.
+- E-Mails schreiben: Der Versandzweck ist immer „Werbung“ im Sinne der Werbesperre; auch eine
+  Serviceantwort an eine gesperrte Adresse und jede Nachricht aus einem untergeordneten
+  Mandanten wird deshalb blockiert (Rückmeldung an den Verfasser). Persönliches Senden nutzt
+  fest Port 465 mit SSL. Die Kopie in *Gesendet* wird nur nach der Annahme durch den
+  Mailserver mit dem nächsten Abruf angelegt; ein Postfach ohne IMAP erhält keine. Die Liste
+  der Entwürfe zeigt die 100 zuletzt geänderten. Keine Vorlagen, Serienbriefe, zeitversetzter
+  Versand oder KI-Vorschläge.
 
 ## 1.1.9 – 12.12.2026
 
