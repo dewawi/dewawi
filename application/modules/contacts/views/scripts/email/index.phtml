@@ -8,7 +8,7 @@ echo $this->Messages();
 <?php $history = $this->history; ?>
 <?php if ($history !== null) : ?>
 	<?php // History of a contact or object: search and date range apply to sent and assigned mailbox messages together. ?>
-	<form class="dw-history-filter" data-history-filter>
+	<form class="dw-history-filter" data-history-filter data-autosave="false">
 		<label class="dw-history-filter__field"><span><?php echo $this->translate('CONTACTS_HISTORY_SEARCH'); ?></span>
 			<input class="dw-input" type="search" name="historyq" maxlength="200" value="<?php echo $this->escape($this->historyFilter['historyq']); ?>"></label>
 		<label class="dw-history-filter__field"><span><?php echo $this->translate('CONTACTS_HISTORY_FROM'); ?></span>
@@ -20,7 +20,7 @@ echo $this->Messages();
 	<?php if ($this->historyOrigin) : ?>
 	<details class="dw-history-assign"<?php echo $this->candidates !== null ? ' open' : ''; ?>>
 		<summary><?php echo $this->translate('CONTACTS_HISTORY_ASSIGN'); ?></summary>
-		<form class="dw-history-filter" data-history-assign>
+		<form class="dw-history-filter" data-history-assign data-autosave="false">
 			<label class="dw-history-filter__field"><span><?php echo $this->translate('CONTACTS_HISTORY_ASSIGN_SEARCH'); ?></span>
 				<input class="dw-input" type="search" name="assignq" maxlength="200" value="<?php echo $this->escape($this->assignQuery); ?>"></label>
 			<button class="dw-btn" type="submit"><?php echo $this->translate('CONTACTS_HISTORY_FILTER'); ?></button>

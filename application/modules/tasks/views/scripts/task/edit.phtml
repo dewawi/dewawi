@@ -11,4 +11,11 @@ echo $this->Messages();
 </form>
 <?php else: ?>
 <?php echo $this->form->renderForm(); ?>
+<?php // Sent and assigned mailbox messages of the task, also without a customer; loaded by global.js. ?>
+<div class="row">
+	<div class="col-sm-12">
+		<h3><?php echo $this->escape($this->translate('TABS_MESSAGES')); ?></h3>
+		<div id="emailmessages" class="dw-email-history" data-history-autoload></div>
+	</div>
+</div>
 <?php endif; ?>

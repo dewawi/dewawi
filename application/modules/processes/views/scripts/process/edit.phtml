@@ -25,6 +25,12 @@ echo $this->FileManager();
 		'shipping' => ['title' => 'TABS_SHIPPING_ADDRESS'],
 		'files' => ['title' => 'TABS_FILES', 'html' => $this->Files()],
 		'finish' => ['title' => 'TABS_FINISH'],
+		// Sent and assigned mailbox messages of the process (contacts/email/index), loaded when the tab opens.
+		'messages' => [
+			'title' => 'TABS_MESSAGES',
+			'html' => '<div id="emailmessages" class="dw-email-history"></div>',
+			'a_attrs' => ['data-tab-load' => 'getEmailmessages'],
+		],
 	],
 ]); ?>
 <?php echo $this->Popup(); ?>

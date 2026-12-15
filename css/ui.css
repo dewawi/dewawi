@@ -2438,14 +2438,17 @@ select[aria-busy="true"] {
   gap: var(--dw-space-2);
 }
 
-/* Column widths of the history: the message carries subject, mailbox and assigned objects; the action column is empty. */
-.dw-email-history .dw-table .dw-col-check { width: 40px; }
-.dw-email-history .dw-table .dw-col-recipient { width: 17%; }
-.dw-email-history .dw-table .dw-col-body { width: 30%; }
-.dw-email-history .dw-table :is(.dw-col-attachments, .dw-col-sent-by, .dw-col-access-time) { width: 8%; }
-.dw-email-history .dw-table .dw-col-sent { width: 11%; }
-.dw-email-history .dw-table .dw-col-status { width: 15%; }
-.dw-email-history .dw-table .dw-col-actions { width: 3%; }
+/* Column widths of the history: the message carries subject, mailbox and assigned objects; the action column is empty.
+   Only for the table layout, so the cards on narrow screens use the full width. */
+@media (min-width: 768px) {
+  .dw-email-history .dw-table .dw-col-check { width: 40px; }
+  .dw-email-history .dw-table .dw-col-recipient { width: 17%; }
+  .dw-email-history .dw-table .dw-col-body { width: 30%; }
+  .dw-email-history .dw-table :is(.dw-col-attachments, .dw-col-sent-by, .dw-col-access-time) { width: 8%; }
+  .dw-email-history .dw-table .dw-col-sent { width: 11%; }
+  .dw-email-history .dw-table .dw-col-status { width: 15%; }
+  .dw-email-history .dw-table .dw-col-actions { width: 3%; }
+}
 
 /* On narrow screens each history entry becomes a card with labelled values instead of squeezed columns. */
 @media (max-width: 767px) {

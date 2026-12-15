@@ -2060,8 +2060,11 @@ function deletePriceRule(parent, type, priceRuleId, button) {
 //Get Email Messages
 // History of the current contact or object: sent messages and assigned mailbox messages, with the filter and page given.
 // Objects without a contact (tasks, processes, shop inquiries) have their own history; an unsaved object has none.
+// Each request gets a number; a response that arrives after a newer request (another page, search or tab) is dropped.
+var emailHistoryRequest = 0;
 function getEmailmessages(scrollTo, reportError, filter) {
 	var contactid = 0;
+	var request = ++emailHistoryRequest;
 
 	if (module === 'contacts' && controller === 'contact') {
 		contactid = Number(id) || 0;
@@ -2096,6 +2099,7 @@ function getEmailmessages(scrollTo, reportError, filter) {
 		data: data,
 		cache: false,
 		success: function (response) {
+			if (request !== emailHistoryRequest) return;
 			$('#emailmessages').html(response);
 
 			autosize(
@@ -2115,7 +2119,10 @@ function getEmailmessages(scrollTo, reportError, filter) {
 			}
 		},
 		error: function () {
+			if (request !== emailHistoryRequest) return;
+			// After an action the failure is an alert; a tab that failed to load says so in place of the history.
 			if (reportError) pushMessages(Dewawi.message('MESSAGES_EMAIL_HISTORY_FAILED'), 'warning', '#output');
+			else $('#emailmessages').empty().append($('<p>', {'class': 'dw-history-empty', role: 'status'}).text(Dewawi.message('MESSAGES_EMAIL_HISTORY_FAILED')));
 		}
 	});
 }
@@ -4365,7 +4372,8 @@ $(document).on('click', '.dw-tabs__link', function (event) {
 	activateDwTab($link, true);
 	runDwTabAction($link, true);
 
-	if ($link.attr('href') === '#tabmessages' && typeof getEmailmessages === 'function') {
+	// Tabs that load the history themselves (data-tab-load) must not load it a second time.
+	if ($link.attr('href') === '#tabmessages' && $link.data('tab-load') !== 'getEmailmessages' && typeof getEmailmessages === 'function') {
 		getEmailmessages();
 	}
 
