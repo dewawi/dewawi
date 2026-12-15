@@ -174,7 +174,8 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 			</thead>
 			<tbody>
 			<?php foreach ($list['rows'] as $row):
-				$view = $url(['page' => $list['page'] > 1 ? $list['page'] : null] + $placeParam + $state);
+				// The combined list of all inboxes is marked, so the way back does not end in the folder of the message.
+				$view = $url(['page' => $list['page'] > 1 ? $list['page'] : null] + ($placeParam ?: ['all' => '1']) + $state);
 				$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . substr($view, strlen($base));
 				$first = $row['recipients'][0] ?? null;
 				$received = new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC'));

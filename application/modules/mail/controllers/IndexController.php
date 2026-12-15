@@ -56,14 +56,17 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	/**
 	 * List context carried from the list into a message and back: place, filter and page, validated again on each use. A
-	 * place that is no longer valid (another folder, a withdrawn release) is dropped.
+	 * place that is no longer valid (another folder, a withdrawn release) is dropped. all=1 marks the combined list of all
+	 * inboxes, which has no place of its own; it only keeps the way back and never widens what a list or an action covers.
 	 */
 	private function context(array $values): array
 	{
 		try { [$mailboxId, $folder] = $this->place($values); } catch (RuntimeException $exception) { [$mailboxId, $folder] = [null, null]; }
+		if ($folder === null && $mailboxId !== null && !$this->inbox()->member($mailboxId)) $mailboxId = null;
 		$filter = Mail_Model_Inbox::filter($values);
 		$page = filter_var($values['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]) ?: null;
-		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
+		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
+		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'], 'page' => $page],
 			static fn($value) => $value !== null && $value !== '');
 	}
@@ -116,7 +119,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$message = $this->inbox()->message($id);
 			$context = $this->context($this->getRequest()->getPost());
 		} catch (Exception $exception) { return $this->failure($exception); }
-		if (!isset($context['folder']) && !isset($context['mailbox'])) $context = $message['folderid'] !== null ? ['folder' => (int)$message['folderid']] + $context : ['mailbox' => (int)$message['mailboxid']] + $context;
+		$context = $this->home($message, $context);
 		$this->back(['action' => 'index'] + $context + ['notice' => 'unread']);
 	}
 
@@ -158,10 +161,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				if ($exception->getCode() !== 409) throw $exception;
 				$notice = 'conflict';
 			}
-			if ($notice === 'work_done' && !isset($context['folder']) && !isset($context['mailbox'])) {
-				$message = $this->inbox()->message($id);
-				$context = $message['folderid'] !== null ? ['folder' => (int)$message['folderid']] + $context : ['mailbox' => (int)$message['mailboxid']] + $context;
-			}
+			if ($notice === 'work_done') $context = $this->home($this->inbox()->message($id), $context);
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(($notice === 'work_done' ? ['action' => 'index'] : ['action' => 'message', 'id' => $id]) + $context + ['notice' => $notice]);
 	}
@@ -181,6 +181,13 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function mailboxes(): ?Mail_Service_Mailbox
 	{
 		try { return new Mail_Service_Mailbox(); } catch (RuntimeException $exception) { return null; }
+	}
+
+	// Without a list context (a direct link) the way back leads to the folder of the message.
+	private function home(array $message, array $context): array
+	{
+		if (isset($context['folder']) || isset($context['mailbox']) || isset($context['all'])) return $context;
+		return ($message['folderid'] !== null ? ['folder' => (int)$message['folderid']] : ['mailbox' => (int)$message['mailboxid']]) + $context;
 	}
 
 	private function back(array $params): void
@@ -203,9 +210,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$html = $message['bodyhtml'] !== null ? DEEC_Mail_Html::sanitize($message['bodyhtml']) : null;
 			if ($html !== null && trim(strip_tags($html['html'], '<img>')) === '') $html = null;
 			$format = $html !== null && $this->_getParam('format') !== 'text' ? 'html' : 'text';
-			// Without a list context the way back leads to the folder of the message.
-			$context = $this->context($this->getRequest()->getQuery());
-			if (!isset($context['folder']) && !isset($context['mailbox'])) $context = $message['folderid'] !== null ? ['folder' => (int)$message['folderid']] + $context : ['mailbox' => (int)$message['mailboxid']] + $context;
+			$context = $this->home($message, $this->context($this->getRequest()->getQuery()));
 			$notice = (string)$this->_getParam('notice', '');
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
 				'context' => $context, 'editors' => $this->inbox()->editors($message),

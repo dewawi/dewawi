@@ -144,6 +144,12 @@ class Mail_Model_Inbox
 		return $folders;
 	}
 
+	/** Whether this user is a member of the mailbox (of the selected tenant, not removed). */
+	public function member(int $mailboxId): bool
+	{
+		return (bool)$this->db->fetchOne($this->mailboxSelect()->where('b.id = ?', $mailboxId));
+	}
+
 	/** One folder this user may open; missing, foreign and unreleased folders are indistinguishable (404). */
 	public function folder(int $id): array
 	{
@@ -175,7 +181,7 @@ class Mail_Model_Inbox
 	private function scoped(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): Zend_Db_Select
 	{
 		if ($folder !== null) $mailboxId = (int)$folder['id'];
-		elseif ($mailboxId !== null && !$this->db->fetchOne($this->mailboxSelect()->where('b.id = ?', $mailboxId))) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		elseif ($mailboxId !== null && !$this->member($mailboxId)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$filter += self::filter([]);
 		$select = $this->db->select()->from(['m' => 'mailmessage'], [])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
