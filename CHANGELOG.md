@@ -129,6 +129,11 @@ Entwicklungsstand.
   sofort den Status, z. B. „Bitte Passwort erneut eingeben“ nach einem Serverwechsel.
   Fehler erscheinen am Feld: zu lang (725 Byte), Konto unvollständig, Schlüssel nicht
   verfügbar.
+- Posteingang: Der Rückweg führt aus einer Nachricht zur selben Liste zurück, auch bei *Alle
+  Posteingänge* und nach Lesestatus, Bearbeitung oder einem Konflikt – mit Suche, Filtern und
+  Seite; ohne Listenkontext zum Ordner der Nachricht.
+- Posteingang: Nachrichten ohne Suchtext findet der Abruf über einen Index statt die ganze
+  Nachrichtentabelle zu lesen (20.000 Nachrichten: 1 statt 20.001 gelesene Zeilen je Start).
 
 ### Sicherheit
 
@@ -368,6 +373,9 @@ Entwicklungsstand.
 - Anmeldeseite: Hinweise wie „Anmeldung fehlgeschlagen“ erscheinen im Anmeldefeld und
   überdecken die Eingabefelder nicht mehr.
 - Ein ungültiges Sitzungscookie führte zu einer Fehlerseite; es erhält jetzt eine neue Sitzung.
+- Posteingang: Das Postfachprotokoll verzeichnete Mitgliedschaftsänderungen auch ohne Wirkung
+  (erneutes Hinzufügen, Entfernen eines Nichtmitglieds); jetzt nur wirksame Änderungen, in
+  derselben Transaktion.
 
 ### SQL/Schema
 
@@ -411,6 +419,8 @@ Entwicklungsstand.
   `mailfolder.arrivaluid`/`arrivalsince`. Datenänderung: Die Eingangsgrenze wird nur für
   vollständig abgerufene Ordner gesetzt; vorhandene Nachrichten erhalten keinen Stand,
   vorhandene Mitglieder behalten nur das Leserecht.
+- Migration `1.1.9-1.2.0/012-mail-search-pending.sql`: Index `mailmessage.search_pending`
+  für Nachrichten ohne Suchtext. Keine Datenänderung.
 
 ### Upgrade-Hinweise
 

@@ -168,7 +168,9 @@ web upload. Use only synthetic or explicitly authorized messages.
   lock (`MAIL_SETUP_BUSY` after 5 s), so a running worker never mixes accounts.
 - `mailboxlog` records creation, changes, connection settings, authorizations,
   pause/resume, removal and membership changes with actor and UTC time; it never
-  contains passwords or message content.
+  contains passwords or message content. A membership change is logged only when it took
+  effect, in the same transaction (adding an existing member again or removing a missing one
+  logs nothing).
 
 The form needs only the address and, if necessary, the password. The server is
 suggested from the stored SMTP host (`smtp.` → `imap.`, same host), the domain's
@@ -858,10 +860,15 @@ state.
   three characters are required and matched as prefixes; operators are not
   interpreted; InnoDB stopwords are ignored. Queries with only shorter words use
   an escaped substring match on subject and sender. Tenant and membership
-  conditions always apply first; the query is limited to 200 characters.
+  conditions always apply first; the query is limited to 200 characters. Messages
+  stored before the search text existed receive it from the worker, at most 500 per
+  start; they are found through the index `search_pending` (migration `012`), so a
+  complete index costs one index lookup per start instead of a table scan.
 - Filters: mailbox or folder, unread only, with attachments, received date range
   (days in the tenant time zone), server-removed messages. All list state is in the
-  URL and carried into the message and back.
+  URL and carried into the message and back – also for *Alle Posteingänge* and across
+  marking read or unread, processing actions and conflicts; an opened message without list
+  context leads back to its folder.
 - Measured with 20,000 synthetic messages (isolated MariaDB 10.11, 32 MB buffer
   pool): list pages 20–50 ms, full-text searches 9–21 ms, short-word search 57 ms,
   unread counters 21 ms, marking ~4,000 search results read 171 ms.
@@ -917,7 +924,7 @@ with old passwords stops and new SMTP passwords cannot be saved: carry out steps
    sessions may still hold SMTP passwords until step 6); verify that the backup can
    be restored.
 3. **Update the code** (all files of the release).
-4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`011` on the update
+4. **Prepare and approve** the migrations `1.1.9-1.2.0/001`–`012` on the update
    page (*Updates vorbereiten*, then the approval in the browser); neither step
    pauses the installation.
 5. **Run the migrations** with the shown terminal command (003 and 004 need the
@@ -1019,6 +1026,10 @@ tenant); the old messages stay in the existing mailbox.
   values, adding again, self-add) and Chromium checks of the quick filters, takeover and
   finishing, the selection *Ohne Bearbeitungsstatus* with return from a message and adding
   members (DE/EN, 1280/390 px).
+  `tests/mail/context_flow.py` covers the way back to *Alle Posteingänge* with search, filter
+  and page across opening, text view, read state, processing and conflicts;
+  `tests/mail/members.php` the membership log (only effective changes, in the same
+  transaction); `tests/mail/backfill.php` the search text backfill through `search_pending`.
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),
