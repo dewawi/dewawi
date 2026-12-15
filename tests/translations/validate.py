@@ -17,6 +17,8 @@ PHP_CODE = ['library/DEEC/Translate.php', 'library/DEEC/Pdf.php', 'library/DEEC/
             'application/modules/users/controllers/UserController.php', 'application/controllers/helpers/Email.php',
             'application/modules/sales/services/DocumentPayloadService.php',
             'application/modules/sales/services/CreateDataFactory.php', 'application/modules/purchases/services/CreateDataFactory.php']
+# Files of the recorded T5 evidence that were renamed later; their successors are checked instead.
+RENAMED = {'application/modules/shops/views/helpers/Breadcrumbs.php': 'application/modules/shops/views/helpers/ShopBreadcrumbs.php'}
 PHP_CODE += ['application/layouts/scripts/site.phtml', 'application/views/scripts/partials/history.phtml', 'tests/security/shop-email-content.php']
 PHP_CODE += ['application/modules/shops/views/scripts/' + path + '.phtml' for path in ['cart/index', 'checkout/index', 'checkout/success', 'contact/success', 'inquiry/index', 'inquiry/success', 'inquiry/variants', 'inquiry/catalog', 'order/index']]
 
@@ -28,7 +30,7 @@ def main():
     args = parser.parse_args()
     baseline = json.loads(subprocess.check_output(['git', 'show', 'c6325897:tests/translations/report.json'], cwd=ROOT))
     results = []
-    cleanup_paths = {row['file'] for row in json.loads((ROOT / 'tests/translations/t5-hardcodes.json').read_text())['candidates'] if row['status'] == 'completed_t5' and Path(row['file']).suffix in ['.php', '.phtml']}
+    cleanup_paths = {RENAMED.get(row['file'], row['file']) for row in json.loads((ROOT / 'tests/translations/t5-hardcodes.json').read_text())['candidates'] if row['status'] == 'completed_t5' and Path(row['file']).suffix in ['.php', '.phtml']}
     cleanup_paths.update(['install/helper.php', 'install/index.php', 'install/database.php', 'install/filePermissions.php',
                           'application/views/helpers/Messages.php', 'application/modules/contacts/views/scripts/inquiry/detail.phtml',
                           'application/modules/contacts/views/scripts/inquiry/technical.phtml', 'application/modules/contacts/views/scripts/inquiry/technical-comparison.phtml'])
