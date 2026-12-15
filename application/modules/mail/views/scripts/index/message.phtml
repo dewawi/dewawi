@@ -27,11 +27,34 @@ $workForm = function (string $op, string $content, string $class = 'dw-mail-inli
 		. '<input type="hidden" name="id" value="' . (int)$message['id'] . '"><input type="hidden" name="op" value="' . $e($op) . '"><input type="hidden" name="revision" value="' . (int)$message['workrevision'] . '">'
 		. $context . $content . '</form>';
 };
+// Assignments: one form per change, with the version of the assignments shown here; targets are type:id keys.
+$links = $this->links;
+$target = fn(array $row) => $this->translate('MAIL_LINK_TYPE_' . strtoupper($row['type'])) . ($row['number'] !== null ? ' ' . $row['number'] : '') . ($row['type'] === 'contactperson' && $row['detail'] ? ' ' . $row['detail'] : '');
+$targetUrl = fn(array $row) => $this->url($row['link'], 'default', true);
+$targetDate = fn($value) => $value && $value !== '0000-00-00' && ($day = date_create((string)$value)) ? IntlDateFormatter::formatObject($day, [IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE], (string)Zend_Registry::get('Zend_Locale')) : '';
+$targetLine = function (array $row) use ($e, $target, $targetUrl, $targetDate): string {
+	$details = array_filter([$row['name'], $row['type'] !== 'contactperson' && $row['type'] !== 'inquiry' ? $row['detail'] : null, $row['place'], $targetDate($row['date'])],
+		fn($value) => $value !== null && trim((string)$value) !== '');
+	return '<a href="' . $e($targetUrl($row)) . '">' . $e($target($row)) . '</a>' . ($details ? ' <span class="dw-mail-muted">' . $e(implode(' · ', $details)) . '</span>' : '');
+};
+$linkForm = function (array $add, array $remove, string $label, bool $primary = false) use ($e, $message, $context, $links): string {
+	$fields = '';
+	foreach ($add as $row) $fields .= '<input type="hidden" name="add[]" value="' . $e($row['type'] . ':' . $row['id']) . '">';
+	foreach ($remove as $row) $fields .= '<input type="hidden" name="remove[]" value="' . $e($row['type'] . ':' . $row['id']) . '">';
+	return '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'link'], 'default', true)) . '">'
+		. '<input type="hidden" name="id" value="' . (int)$message['id'] . '"><input type="hidden" name="state" value="' . $e($links['state']) . '">' . $fields . $context
+		. '<button class="dw-btn' . ($primary ? ' dw-btn--primary' : '') . '" type="submit">' . $e($label) . '</button></form>';
+};
+$query = fn(array $params) => $self([]) . (str_contains($self([]), '?') ? '&' : '?') . http_build_query($params) . '#mail-link-search';
 $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] === $this->self ? $this->translate('MAIL_WORK_YOU') : ($message['workname'] ?? $this->translate('MAIL_WORK_UNKNOWN'))) : null;
 ?>
 <article class="dw-mail-detail dw-card">
 	<div class="dw-mail-header">
+		<?php if ($this->origin): ?>
+		<a href="<?php echo $e($targetUrl($this->origin)); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $target($this->origin))); ?></a>
+		<?php else: ?>
 		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '')); ?>"><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a>
+		<?php endif; ?>
 		<?php // Opening the message stores nothing; scripts submit the read form in the background, without scripts it is a button. ?>
 		<form class="dw-mail-read" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'read'], 'default', true)); ?>"<?php echo (int)$message['seen'] ? ' hidden' : ' data-mail-autoread'; ?>>
 			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><?php echo $context; ?>
@@ -45,7 +68,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 	<?php if ($message['serverremoved']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_REMOVED_NOTICE')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
-	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo $this->notice === 'conflict' ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'link_conflict', 'link_known', 'link_invalid'], true) ? 'warning' : ($this->notice === 'link_unchanged' ? 'info' : 'success'); ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 	<?php if ($message['mailboxtype'] === 'shared' && ($work !== null || $actions)): ?>
 	<section class="dw-mail-work" aria-label="<?php echo $e($this->translate('MAIL_WORK')); ?>">
 		<p class="dw-mail-work__state">
@@ -78,6 +101,129 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 		<?php if ($message['sentutc'] && $message['sentutc'] !== $message['receivedutc']): ?><dt><?php echo $e($this->translate('MAIL_SENT')); ?></dt><dd><?php echo $e($date($message['sentutc'])); ?></dd><?php endif; ?>
 		<dt><?php echo $e($this->translate('MAIL_MAILBOX')); ?></dt><dd><?php echo $e($message['mailbox']); ?><?php if ($folderLabel !== null): ?> · <?php echo $e($folderLabel); ?><?php endif; ?></dd>
 	</dl>
+	<?php if ($links === null): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_LINK_UNAVAILABLE')); ?></p><?php else: ?>
+	<section class="dw-mail-links" aria-labelledby="mail-links">
+		<h3 id="mail-links"><?php echo $e($this->translate('MAIL_LINKS')); ?></h3>
+		<?php if ($links['targets']): ?>
+		<ul class="dw-mail-links__list">
+			<?php foreach ($links['targets'] as $row): ?>
+			<li><span class="dw-mail-links__target"><?php echo $targetLine($row); ?></span>
+				<?php if ($links['canlink']): ?><span class="dw-mail-links__actions">
+					<a class="dw-btn dw-btn--ghost" href="<?php echo $e($query(['replace' => $row['type'] . ':' . $row['id'], 'kind' => $row['type']])); ?>"><?php echo $e($this->translate('MAIL_LINK_CORRECT')); ?></a>
+					<?php echo $linkForm([], [$row], $this->translate('MAIL_LINK_REMOVE')); ?>
+				</span><?php endif; ?></li>
+			<?php endforeach; ?>
+		</ul>
+		<?php else: ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_LINKS_NONE')); ?></p><?php endif; ?>
+		<?php if (!$links['canlink']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_LINK_READONLY')); ?></p><?php endif; ?>
+		<?php $suggestions = $this->suggestions; ?>
+		<?php if ($suggestions && ($suggestions['contacts'] || $suggestions['documents'] || $suggestions['conversation'])): ?>
+		<div class="dw-mail-links__suggestions">
+			<h4><?php echo $e($this->translate('MAIL_LINK_SUGGESTED')); ?></h4>
+			<ul class="dw-mail-links__list">
+				<?php foreach ($suggestions['documents'] as $row): ?>
+				<li><span class="dw-mail-links__target"><?php echo $targetLine($row); ?> <span class="dw-mail-tag"><?php echo $e($this->translate('MAIL_LINK_FROM_SUBJECT')); ?></span></span>
+					<span class="dw-mail-links__actions">
+					<?php $partner = $suggestions['partners'][$row['type'] . ':' . $row['id']] ?? null; ?>
+					<?php if ($partner): ?><?php echo $linkForm([$row, $partner], [], sprintf($this->translate('MAIL_LINK_ASSIGN_BOTH'), $target($row), $partner['type'] === 'contactperson' ? $partner['detail'] : $partner['name']), true); ?><?php endif; ?>
+					<?php echo $linkForm([$row], [], $this->translate('MAIL_LINK_ASSIGN'), !$partner && count($suggestions['documents']) === 1); ?>
+					</span></li>
+				<?php endforeach; ?>
+				<?php foreach ($suggestions['contacts'] as $candidate): ?>
+				<li class="dw-mail-links__address">
+					<span class="dw-mail-links__target"><span class="dw-mail-tag"><?php echo $e($this->translate('MAIL_LINK_ROLE_' . strtoupper($candidate['role']))); ?></span> <?php echo $e($candidate['address']); ?></span>
+					<?php if (count($candidate['targets']) === 1): ?>
+					<span class="dw-mail-links__actions"><span><?php echo $targetLine($candidate['targets'][0]); ?></span> <?php echo $linkForm($candidate['targets'], [], $this->translate('MAIL_LINK_ASSIGN'), !$suggestions['partners'] && in_array($candidate['role'], ['from', 'to'], true)); ?></span>
+					<?php elseif ($candidate['targets']): ?>
+					<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_LINK_AMBIGUOUS')); ?></p>
+					<ul class="dw-mail-links__choices">
+						<?php foreach ($candidate['targets'] as $row): ?><li><span class="dw-mail-links__target"><?php echo $targetLine($row); ?></span> <?php echo $linkForm([$row], [], $this->translate('MAIL_LINK_ASSIGN')); ?></li><?php endforeach; ?>
+					</ul>
+					<?php else: ?>
+					<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_LINK_UNKNOWN')); ?></p>
+					<details class="dw-mail-links__create">
+						<summary><?php echo $e($this->translate('MAIL_LINK_CREATE_CONTACT')); ?></summary>
+						<?php $field = 'mail-contact-' . substr(hash('sha256', $candidate['address']), 0, 8); ?>
+						<form class="dw-mail-links__form" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'contact'], 'default', true)); ?>">
+							<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="state" value="<?php echo $e($links['state']); ?>"><input type="hidden" name="address" value="<?php echo $e($candidate['address']); ?>"><?php echo $context; ?>
+							<label for="<?php echo $field; ?>-name"><?php echo $e($this->translate('MAIL_LINK_NAME')); ?></label>
+							<input class="dw-input" id="<?php echo $field; ?>-name" name="name1" maxlength="255" required value="<?php echo $e($candidate['role'] === 'from' ? (string)$message['fromname'] : ''); ?>">
+							<fieldset><legend><?php echo $e($this->translate('MAIL_LINK_ROLES')); ?></legend>
+							<?php foreach (Mail_Service_Links::ROLES as $role): ?><label><input type="checkbox" name="roles[]" value="<?php echo $e($role); ?>"<?php echo $role === 'prospect' ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_LINK_ROLE_' . strtoupper($role))); ?></label><?php endforeach; ?>
+							</fieldset>
+							<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_LINK_CREATE_SUBMIT')); ?></button>
+						</form>
+					</details>
+					<a class="dw-mail-links__person" href="<?php echo $e($query(['person' => $candidate['address'], 'kind' => 'contact'])); ?>"><?php echo $e($this->translate('MAIL_LINK_CREATE_PERSON')); ?></a>
+					<?php endif; ?>
+				</li>
+				<?php endforeach; ?>
+				<?php foreach ($suggestions['conversation'] as $row): ?>
+				<li><span class="dw-mail-links__target"><?php echo $targetLine($row); ?> <span class="dw-mail-tag"><?php echo $e($this->translate('MAIL_LINK_FROM_THREAD')); ?></span></span>
+					<span class="dw-mail-links__actions"><?php echo $linkForm([$row], [], $this->translate('MAIL_LINK_ASSIGN')); ?></span></li>
+				<?php endforeach; ?>
+			</ul>
+		</div>
+		<?php endif; ?>
+		<?php if ($links['canlink']): ?>
+		<details class="dw-mail-links__search" id="mail-link-search"<?php echo $this->find !== '' || $this->replace || $this->person ? ' open' : ''; ?>>
+			<summary><?php echo $e($this->translate($this->person ? 'MAIL_LINK_SEARCH_PERSON' : 'MAIL_LINK_SEARCH')); ?></summary>
+			<?php if ($this->replace): ?><p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_LINK_REPLACING'), $target($this->replace))); ?></p><?php endif; ?>
+			<?php if ($this->person): ?><p class="dw-mail-muted"><?php echo $e($this->person); ?></p><?php endif; ?>
+			<form class="dw-mail-links__find" method="get" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']], 'default', true)); ?>#mail-link-search">
+				<?php foreach ($this->context as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+				<?php if ($this->replace): ?><input type="hidden" name="replace" value="<?php echo $e($this->replace['type'] . ':' . $this->replace['id']); ?>"><?php endif; ?>
+				<?php if ($this->person): ?><input type="hidden" name="person" value="<?php echo $e($this->person); ?>"><input type="hidden" name="kind" value="contact"><?php else: ?>
+				<label class="dw-mail-sr" for="mail-link-kind"><?php echo $e($this->translate('MAIL_LINK_SEARCH_TYPE')); ?></label>
+				<select class="dw-select" id="mail-link-kind" name="kind">
+					<option value=""><?php echo $e($this->translate('MAIL_LINK_SEARCH_ALL')); ?></option>
+					<?php foreach ($this->types as $type): ?><option value="<?php echo $e($type); ?>"<?php echo $this->kind === $type ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_LINK_TYPE_' . strtoupper($type))); ?></option><?php endforeach; ?>
+				</select>
+				<?php endif; ?>
+				<label class="dw-mail-sr" for="mail-link-find"><?php echo $e($this->translate('MAIL_LINK_SEARCH_QUERY')); ?></label>
+				<input class="dw-input" id="mail-link-find" type="search" name="find" maxlength="100" value="<?php echo $e($this->find); ?>" placeholder="<?php echo $e($this->translate('MAIL_LINK_SEARCH_QUERY')); ?>">
+				<button class="dw-btn" type="submit"><?php echo $e($this->translate('MAIL_LINK_SEARCH_SUBMIT')); ?></button>
+			</form>
+			<?php if ($this->results !== null): ?>
+			<?php if (!$this->results): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_LINK_SEARCH_NONE')); ?></p><?php else: ?>
+			<ul class="dw-mail-links__list">
+				<?php foreach ($this->results as $row): ?>
+				<li><span class="dw-mail-links__target"><?php echo $targetLine($row); ?></span><span class="dw-mail-links__actions">
+				<?php if ($this->person): ?>
+					<?php $field = 'mail-person-' . (int)$row['id']; [$first, $last] = array_pad(explode(' ', trim((string)$message['fromname']), 2), 2, ''); if ($last === '') [$first, $last] = ['', $first]; ?>
+					<form class="dw-mail-links__form" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'contact'], 'default', true)); ?>">
+						<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="state" value="<?php echo $e($links['state']); ?>"><input type="hidden" name="address" value="<?php echo $e($this->person); ?>"><input type="hidden" name="parent" value="<?php echo (int)$row['id']; ?>"><?php echo $context; ?>
+						<label for="<?php echo $field; ?>-first"><?php echo $e($this->translate('MAIL_LINK_FIRSTNAME')); ?></label><input class="dw-input" id="<?php echo $field; ?>-first" name="firstname" maxlength="255" value="<?php echo $e($first); ?>">
+						<label for="<?php echo $field; ?>-last"><?php echo $e($this->translate('MAIL_LINK_LASTNAME')); ?></label><input class="dw-input" id="<?php echo $field; ?>-last" name="lastname" maxlength="255" required value="<?php echo $e($last); ?>">
+						<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_LINK_PERSON_SUBMIT')); ?></button>
+					</form>
+				<?php elseif ($this->replace): ?><?php echo $linkForm([$row], [$this->replace], $this->translate('MAIL_LINK_REPLACE'), true); ?>
+				<?php else: ?><?php echo $linkForm([$row], [], $this->translate('MAIL_LINK_ASSIGN')); ?><?php endif; ?>
+				</span></li>
+				<?php endforeach; ?>
+			</ul>
+			<?php endif; ?>
+			<?php endif; ?>
+		</details>
+		<?php endif; ?>
+	</section>
+	<?php endif; ?>
+	<?php if ($this->thread): ?>
+	<details class="dw-mail-thread">
+		<summary><?php echo $e(sprintf($this->translate('MAIL_THREAD'), count($this->thread))); ?></summary>
+		<ol>
+			<?php foreach ($this->thread as $row): ?>
+			<li<?php echo (int)$row['id'] === (int)$message['id'] ? ' aria-current="true"' : ''; ?>>
+				<span class="dw-mail-muted"><?php echo $e($date($row['receivedutc'])); ?></span>
+				<?php $label = ($row['fromname'] ?: $row['fromaddress'] ?: $this->translate('MAIL_UNKNOWN_SENDER')) . ' – ' . (trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?>
+				<?php if ((int)$row['id'] === (int)$message['id']): ?><strong><?php echo $e($label); ?></strong> <span class="dw-mail-muted">(<?php echo $e($this->translate('MAIL_THREAD_CURRENT')); ?>)</span>
+				<?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '')); ?>"><?php echo $e($label); ?></a><?php endif; ?>
+				<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-muted"> · <?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></span><?php endif; ?>
+			</li>
+			<?php endforeach; ?>
+		</ol>
+	</details>
+	<?php endif; ?>
 	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
 	<?php if ($message['attachments']): ?>
 	<section class="dw-mail-attachments" aria-labelledby="mail-attachments">

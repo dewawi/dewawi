@@ -66,8 +66,10 @@ class Mail_IndexController extends Zend_Controller_Action
 		$filter = Mail_Model_Inbox::filter($values);
 		$page = filter_var($values['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]) ?: null;
 		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
+		// The ERP object a message was opened from (type:id); shown as way back only when the user may see it.
+		$origin = is_string($values['origin'] ?? null) && preg_match('/^([a-z]+):[1-9][0-9]{0,9}$/D', $values['origin'], $parts) && isset(Mail_Service_Links::TYPES[$parts[1]]) ? $values['origin'] : null;
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
-			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'], 'page' => $page],
+			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'], 'page' => $page, 'origin' => $origin],
 			static fn($value) => $value !== null && $value !== '');
 	}
 
@@ -271,7 +273,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	// Without a list context (a direct link) the way back leads to the folder of the message.
 	private function home(array $message, array $context): array
 	{
-		if (isset($context['folder']) || isset($context['mailbox']) || isset($context['all'])) return $context;
+		if (isset($context['folder']) || isset($context['mailbox']) || isset($context['all']) || isset($context['origin'])) return $context;
 		return ($message['folderid'] !== null ? ['folder' => (int)$message['folderid']] : ['mailbox' => (int)$message['mailboxid']]) + $context;
 	}
 
@@ -299,9 +301,40 @@ class Mail_IndexController extends Zend_Controller_Action
 			$notice = (string)$this->_getParam('notice', '');
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
 				'context' => $context, 'editors' => $this->inbox()->editors($message),
-				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict'], true) ? $notice : null]);
+				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'contact_created', 'person_created'];
+
+	/**
+	 * Assignments of a message, the conversation and, for users who may change them, suggestions and the search (find,
+	 * kind; replace: the assignment a result replaces; person: the address a new contact person gets). A failure here
+	 * leaves the message readable.
+	 */
+	private function assignments(array $message, array $context): array
+	{
+		$query = $this->getRequest()->getQuery();
+		$text = static fn(string $name) => is_string($query[$name] ?? null) ? trim($query[$name]) : '';
+		try {
+			$links = new Mail_Service_Links();
+			$current = $links->links((int)$message['id']);
+			$thread = $this->inbox()->thread($message);
+			$kind = isset(Mail_Service_Links::TYPES[$text('kind')]) ? $text('kind') : '';
+			$replace = $person = null;
+			foreach ($current['targets'] as $target) if ($text('replace') === $target['type'] . ':' . $target['id']) $replace = $target;
+			$addresses = $current['canlink'] ? $links->addresses($message) : [];
+			if (isset($addresses[$text('person')])) [$person, $kind] = [$text('person'), 'contact'];
+			$origin = isset($context['origin']) ? $links->targets([[strstr($context['origin'], ':', true), $links->owner(strstr($context['origin'], ':', true)), (int)substr(strrchr($context['origin'], ':'), 1)]]) : [];
+			return ['links' => $current, 'thread' => $thread, 'suggestions' => $current['canlink'] ? $links->suggestions($message, $thread) : null, 'find' => $text('find'), 'kind' => $kind,
+				'results' => $current['canlink'] && $text('find') !== '' ? $links->search($kind, $text('find')) : null, 'replace' => $replace, 'person' => $person, 'origin' => reset($origin) ?: null,
+				'types' => array_values(array_filter(array_keys(Mail_Service_Links::TYPES), [$links, 'allowed']))];
+		} catch (Exception $exception) {
+			if ($exception instanceof RuntimeException && $exception->getCode() === 404) throw $exception;
+			error_log('Mail assignments failed: ' . get_class($exception));
+			return ['links' => null, 'thread' => [], 'origin' => null];
+		}
 	}
 
 	public function attachmentAction()
