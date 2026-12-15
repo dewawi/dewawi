@@ -61,7 +61,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 		<select class="dw-select" id="mail-member" name="user" data-mail-self="<?php echo (int)$this->self; ?>">
 			<?php foreach ($this->members['candidates'] as $candidate): ?><option value="<?php echo (int)$candidate['id']; ?>"><?php echo $e($candidate['name']); ?></option><?php endforeach; ?>
 		</select>
-		<label class="dw-mail-check"><input type="checkbox" name="canwork" value="1" checked> <?php echo $e($this->translate('MAIL_MEMBER_CAN_WORK')); ?></label>
+		<label class="dw-mail-check"><input type="checkbox" name="canwork" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_CAN_WORK')); ?></label>
 		<label class="dw-mail-check" data-mail-self-confirm><input type="checkbox" name="confirmself" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_SELF_CONFIRM')); ?></label>
 		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_MEMBER_ADD_BUTTON')); ?></button>
 	</form>
