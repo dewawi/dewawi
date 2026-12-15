@@ -58,6 +58,10 @@ def run(c, h):
     check('id="updates-baseline-notice"' in details and 'id="updates-baseline-notice"' not in main, 'Registered baseline notice not limited to details')
     en = get('?locale=en_US')
     check('Email inbox: IMAP retrieval and synchronization' in en and 'Email inbox: full-text search' in en and 'Unreleased (1.2.0)' in en and 'database updates pending' in en, 'English overview incomplete')
+    # Every catalog step has a translated name in both languages; the file description is only a fallback.
+    for migration, _ in shipped:
+        slug = re.sub(r'^[0-9]+-', '', migration.rsplit('/', 1)[1][:-4]).replace('-', ' ')
+        check('<strong>'+slug[0].upper()+slug[1:]+'</strong>' not in main+en, 'Migration name not translated: '+migration)
     check(sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Localized GET created update state')
     for role in ['reader', 'guest', 'inactive', 'deleted', 'mismatch']:
         status, denied, _ = request('/admin/updates/index?role='+role+'&direct=1')
