@@ -12,7 +12,7 @@ for step in [1, 2, 3]:
     forms[str(step)] = '<form id="inquiry-form" data-current-step="' + str(step) + '">' + result.stdout.split('<!--fixture-->', 1)[1] + '</form>'
 source = (root / 'js/shops.js').read_text()
 script = source[source.index('function toggleDependentFields()'):source.index('function toggleShippingFields()')]
-script += source[source.index('function submitStep('):source.index("$(document).on('submit', '#inquiry-form'")]
+script += source[source.index('const inquiryDraft = {'):source.index("$(document).on('submit', '#inquiry-form'")]
 script += source[source.index('function goBackStep('):]
 checks = r'''
 try {
