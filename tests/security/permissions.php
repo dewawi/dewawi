@@ -121,6 +121,23 @@ check($response->getHttpResponseCode() === 200 && $request->getControllerName() 
 check($response->getHttpResponseCode() === 200 && $request->getModuleName() === 'contacts', 'Contact edit permission did not allow bulk tag changes');
 $checks += 2;
 
+// The manual advertising suppression of a contact address changes the contact: contact edit permission, no admin bypass.
+$adapter->permissions[0]['contacts'] = json_encode(['contact' => ['view']]);
+foreach ([0, 1] as $admin) {
+    Zend_Registry::set('User', ['id' => 42, 'admin' => $admin, 'clientid' => 70]);
+    [$request, $response] = permissionRoute('contacts', 'email', 'suppression', 'POST', true);
+    check($response->getHttpResponseCode() === 403 && $request->getControllerName() === 'error', 'Contact view permission allowed the email suppression, admin=' . $admin);
+    $checks++;
+}
+Zend_Registry::set('User', ['id' => 42, 'admin' => 0, 'clientid' => 70]);
+$adapter->permissions[0]['contacts'] = json_encode(['contact' => ['view', 'edit']]);
+[$request, $response] = permissionRoute('contacts', 'email', 'suppression', 'POST', true);
+check($response->getHttpResponseCode() === 200 && $request->getControllerName() === 'email' && $request->getActionName() === 'suppression', 'Contact edit permission did not allow the email suppression');
+check((new DEEC_Permission(Zend_Registry::get('User')))->getPermissionForAction('suppression') === 'edit', 'Email suppression is not an edit action');
+[$request, $response] = permissionRoute('contacts', 'email', 'suppressionx', 'POST', true);
+check($response->getHttpResponseCode() === 403 && $request->getControllerName() === 'error', 'An unknown action next to the suppression was allowed');
+$checks += 3;
+
 // Denied writes must produce a forbidden response, including view-only AJAX users.
 $adapter->permissions[0]['items'] = json_encode(['item' => ['view']]);
 foreach (['edit', 'copy', 'delete', 'state', 'import'] as $action) {
