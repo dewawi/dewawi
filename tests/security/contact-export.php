@@ -331,8 +331,9 @@ $globalJs = file_get_contents($root . '/js/global.js');
 $indexView = file_get_contents($root . '/application/modules/contacts/views/scripts/contact/index.phtml');
 check(str_contains($contactsJs, "profile !== 'combined'") && str_contains($contactsJs, "profile !== 'companies'") && str_contains($contactsJs, "profile !== 'contactpersons'"), 'Contact toolbar does not offer all export profiles');
 check(str_contains($globalJs, 'submitExport: function (extraData)') && str_contains($globalJs, 'collectToolbarData()'), 'Contact export bypasses the active toolbar filters');
-check(str_contains($indexView, 'data-contact-export-profile="companies"') && str_contains($indexView, 'data-contact-export-profile="contactpersons"'), 'Contact export profile dialog is incomplete');
-check(strpos($indexView, 'data-contact-export-profile="combined"') !== false && strpos($indexView, 'data-contact-export-profile="combined"') < strpos($indexView, 'data-contact-export-profile="companies"'), 'Combined export is not the first dialog option');
+$exportProfile = static fn(string $profile): int|false => strpos($indexView, "'data-contact-export-profile' => '" . $profile . "'");
+check($exportProfile('companies') !== false && $exportProfile('contactpersons') !== false, 'Contact export profile dialog is incomplete');
+check($exportProfile('combined') !== false && $exportProfile('combined') < $exportProfile('companies'), 'Combined export is not the first dialog option');
 check(str_contains($indexView, 'CONTACTS_EXPORT_COMBINED_DESCRIPTION'), 'Combined export lacks the import limitation notice');
 check((new DEEC_Permission([]))->getPermissionForAction('export') === 'view', 'Contact export is not protected by view permission');
 
