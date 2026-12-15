@@ -266,6 +266,8 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		$select = $db->select()
 			->from($tableName, array_values(array_diff(array_keys($columns), self::SECRET_COLUMNS[$tableName] ?? [])))
 			->where('clientid = ?', $this->_user['clientid']);
+		// Messages written in the mail module are private to their author (and Bcc never leaves DEWAWI): not exported.
+		if ($tableName === 'emailmessage') $select->where("COALESCE(module, '') <> 'mail'");
 
 		if (array_key_exists('id', $columns)) {
 			$select->order('id ASC');

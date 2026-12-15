@@ -1,0 +1,48 @@
+<?php
+$e = fn($value) => $this->escape((string)$value);
+$send = $this->send;
+$state = (string)$send['state'];
+$this->headTitle($this->translate('MAIL_SEND_STATE_' . strtoupper($state)));
+$formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
+$date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : '';
+$url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'compose'] + $params, 'default', true);
+$tone = ['accepted' => 'success', 'partial' => 'warning', 'unclear' => 'warning', 'reserved' => 'info', 'handoff' => 'info'][$state] ?? 'danger';
+$editable = $send['draftstate'] === 'open';
+$error = $send['error'] !== null && preg_match('/^(MAIL|MESSAGES)_[A-Z_]+$/D', (string)$send['error']) ? $send['error'] : null;
+?>
+<div class="dw-mail-header">
+	<h2 class="dw-mail-title"><?php echo $e(trim((string)$send['subject']) !== '' ? $send['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></h2>
+	<div class="dw-mail-actions"><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></a></div>
+</div>
+<div class="dw-alert dw-alert--<?php echo $tone; ?> dw-mail-send-result" role="status">
+	<p><strong><?php echo $e($this->translate('MAIL_SEND_STATE_' . strtoupper($state))); ?></strong></p>
+	<?php if ($state !== 'accepted' && !in_array($state, Mail_Service_Send::RUNNING, true)): ?><p><?php echo $e($this->translate($state === 'blocked' && $error ? $error : 'MAIL_SEND_HELP_' . strtoupper($state))); ?></p><?php endif; ?>
+	<?php if (in_array($state, Mail_Service_Send::RUNNING, true)): ?><p><a href="<?php echo $e($url(['action' => 'view', 'id' => (int)$send['id']])); ?>"><?php echo $e($this->translate('MAIL_SEND_REFRESH')); ?></a></p><?php endif; ?>
+	<?php if ($send['rejected']): ?>
+	<p><?php echo $e($this->translate('MAIL_SEND_REJECTED')); ?></p>
+	<ul class="dw-mail-send-rejected"><?php foreach ($send['rejected'] as $address): ?><li><?php echo $e($address); ?></li><?php endforeach; ?></ul>
+	<?php endif; ?>
+	<div class="dw-mail-actions">
+		<?php if ($editable): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($url(['action' => 'edit', 'id' => (int)$send['draftid']])); ?>"><?php echo $e($this->translate('MAIL_SEND_EDIT')); ?></a><?php endif; ?>
+		<?php if (in_array($state, ['partial', 'unclear'], true)): ?>
+		<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'again'])); ?>">
+			<input type="hidden" name="id" value="<?php echo (int)$send['id']; ?>">
+			<button class="dw-btn" type="submit"><?php echo $e($this->translate($state === 'partial' ? 'MAIL_SEND_AGAIN_REJECTED' : 'MAIL_SEND_AGAIN_UNCLEAR')); ?></button>
+		</form>
+		<?php endif; ?>
+	</div>
+</div>
+<?php if (in_array($state, Mail_Service_Send::SENT, true) && $send['copystate'] !== null): ?>
+<p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_SENTCOPY_STATE_' . strtoupper((string)$send['copystate']))); ?></p>
+<?php endif; ?>
+<dl class="dw-mail-send-details">
+	<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt><dd><?php echo $e($send['sender'] . ($send['mailbox'] !== null ? ' · ' . $send['mailbox'] : '')); ?></dd>
+	<?php if ($send['recipient']): ?><dt><?php echo $e($this->translate('MAIL_TO')); ?></dt><dd><?php echo $e(implode(', ', $send['recipient'])); ?></dd><?php endif; ?>
+	<?php if ($send['cc']): ?><dt><?php echo $e($this->translate('MAIL_CC')); ?></dt><dd><?php echo $e(implode(', ', $send['cc'])); ?></dd><?php endif; ?>
+	<?php if ($send['bcc']): ?><dt><?php echo $e($this->translate('MAIL_BCC')); ?></dt><dd><?php echo $e(implode(', ', $send['bcc'])); ?></dd><?php endif; ?>
+	<dt><?php echo $e($this->translate('MAIL_DATE')); ?></dt><dd><?php echo $e($date($send['finished'] ?? $send['created'])); ?></dd>
+	<?php if ($send['sourceid'] !== null): ?><dt><?php echo $e($this->translate($send['kind'] === 'forward' ? 'MAIL_COMPOSE_FORWARD_OF' : 'MAIL_COMPOSE_REPLY_TO')); ?></dt>
+	<dd><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$send['sourceid']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_SOURCE_OPEN')); ?></a></dd><?php endif; ?>
+</dl>
+<?php // The sent content as plain text: the stored HTML is the author's own, its text alternative is what every client can show. ?>
+<div class="dw-mail-body dw-mail-body--text dw-card"><?php echo nl2br($e(Mail_Service_Send::text(DEEC_Mail_Html::sanitize((string)$send['body'])['html'])), false); ?></div>

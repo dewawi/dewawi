@@ -194,18 +194,21 @@ class DEEC_Emailsuppression
 			$reason = 'body_mismatch';
 			if ($body !== $message['body']) throw new RuntimeException('Email body does not match its stored context');
 			$reason = 'recipient_validation';
-			$expected = [];
-			$addresses = [];
-			foreach (['to' => 'recipient', 'cc' => 'cc', 'bcc' => 'bcc'] as $field => $column) {
-				$expected = array_merge($expected, array_filter(explode(',', (string)($message[$column] ?? '')), 'strlen'));
-				$addresses = array_merge($addresses, $envelope[$field] ?? []);
-			}
+			// Each address must reach the field it is stored in (To, Cc, Bcc). An address repeated in a later field is sent
+			// only once, in the first one (as PHPMailer does), so it is expected there only.
 			$normalize = [self::class, $marketing ? 'normalize' : 'transactionAddress'];
-			$expected = array_values(array_unique(array_map($normalize, $expected)));
-			$addresses = array_values(array_unique(array_map($normalize, $addresses)));
-			sort($expected); sort($addresses);
+			$fields = $seen = [];
+			foreach (['to' => 'recipient', 'cc' => 'cc', 'bcc' => 'bcc'] as $field => $column) {
+				$expected = array_values(array_diff(array_unique(array_map($normalize, array_filter(explode(',', (string)($message[$column] ?? '')), 'strlen'))), $seen));
+				$actual = array_values(array_unique(array_map($normalize, $envelope[$field] ?? [])));
+				sort($expected); sort($actual);
+				$fields[] = [$expected, $actual];
+				$seen = array_merge($seen, $expected);
+			}
+			$addresses = array_values(array_unique($seen));
+			sort($addresses);
 			$reason = 'envelope_mismatch';
-			if ($addresses !== $expected) throw new RuntimeException('Email envelope does not match its stored context');
+			foreach ($fields as [$expected, $actual]) if ($actual !== $expected) throw new RuntimeException('Email envelope does not match its stored context');
 			$reason = 'recipient_missing';
 			if (!$addresses) throw new RuntimeException('Email recipient is missing');
 			if ($marketing) {

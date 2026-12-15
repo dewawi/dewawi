@@ -11,6 +11,8 @@ Folders: every op takes an optional `folder` (default INBOX; state keys are `mai
 sets the listed folders of an account (names exactly as sent, attributes, subscription, literal transfer), `rename`,
 `delfolder` and `move` change them as another client would; the flags list_no, list_broken and list_drop disturb LIST.
 A folder item may be `hidden` (selectable but missing from LIST) or `refuse` (listed but SELECT/EXAMINE answer NO).
+APPEND stores into the named folder and answers APPENDUID; the flags append_no (refused), append_nouid (stored without
+APPENDUID) and append_drop (connection closed after the literal was stored, no answer) disturb it.
 """
 import asyncio
 import hashlib
@@ -22,8 +24,9 @@ import sys
 from pathlib import Path
 
 WRITE_COMMANDS = {'SELECT', 'STORE', 'EXPUNGE', 'CLOSE', 'COPY', 'MOVE', 'APPEND', 'CREATE', 'DELETE', 'RENAME', 'SUBSCRIBE', 'UNSUBSCRIBE'}
-# The only writes DEWAWI may send: opening a folder for writing and setting or removing \\Seen on listed UIDs.
-ALLOWED_WRITES = re.compile(r'(SELECT "(?:[^"\\]|\\.)+"( \(CONDSTORE\))?|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\Seen\))')
+# The only writes DEWAWI may send: opening a folder for writing, setting or removing \\Seen on listed UIDs and storing
+# one sent message as read in a folder other than the INBOX (copy in Sent, one literal).
+ALLOWED_WRITES = re.compile(r'(SELECT "(?:[^"\\]|\\.)+"( \(CONDSTORE\))?|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\Seen\)|APPEND "(?!INBOX")(?:[^"\\]|\\.)+" \(\\Seen\) \x00[0-9]+\x00)')
 
 
 def key(name, folder='INBOX'):
@@ -472,11 +475,19 @@ class Session:
         await self.send(f'{tag} OK CLOSE completed')
 
     async def cmd_append(self, tag, args, literals):
-        box = self.server.mailbox(key(self.user['mailbox'], self.selected))
-        box['messages'].append({'uid': box['uidnext'], 'flags': set(), 'date': '01-Dec-2026 12:00:00 +0000', 'data': literals[-1] if literals else b''})
+        match = re.match(r'"((?:[^"\\]|\\.)*)"', args)
+        folder = re.sub(r'\\(.)', r'\1', match.group(1)) if match else args.split(' ', 1)[0]
+        if self.flags.get('append_no') or not literals:
+            return await self.send(f'{tag} NO [TRYCREATE] cannot append')
+        box = self.server.mailbox(key(self.user['mailbox'], folder))
+        uid = box['uidnext']
+        flags = {'\\Seen'} if '(\\Seen)' in args else set()
+        box['messages'].append({'uid': uid, 'flags': flags, 'date': '01-Dec-2026 12:00:00 +0000', 'data': literals[-1]})
         box['uidnext'] += 1
-        await self.send(f'{tag} OK APPEND completed')
-
+        box['modseq'] += 1
+        if self.flags.get('append_drop'):
+            return 'close'
+        await self.send(f'{tag} OK APPEND completed' if self.flags.get('append_nouid') else f"{tag} OK [APPENDUID {box['uidvalidity']} {uid}] APPEND completed")
 
 async def main(config_path):
     config = json.loads(Path(config_path).read_text())

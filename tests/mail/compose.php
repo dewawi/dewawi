@@ -1,0 +1,427 @@
+<?php
+
+// Writing, answering and forwarding (E3) on the service level with the real permission model, the synthetic SMTP server
+// (tests/mail/smtp_server.py, nothing relayed) and the synthetic IMAP server: senders and rights (E3-01 to E3-04), the
+// content of the received bytes (E3-05), recipients and the suppression list (E3-06), drafts and revisions (E3-07),
+// parallel answers (E3-08), outcomes of a send (E3-09), the copy in Sent (E3-10, E3-11) and the history (E3-12).
+// Tenant 5 is the mail tenant, 6 its child, 7 a foreign one. Synthetic data only.
+require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/imap_helpers.php';
+
+// Worker process of the concurrency checks: one send of the same draft revision at a common start time.
+if (($argv[1] ?? '') === 'race') {
+	mailActor((int)$argv[3], 5);
+	@time_sleep_until((float)$argv[2]);
+	try { echo (new Mail_Service_Send(new Mail_Service_Compose()))->send((int)$argv[4], (int)$argv[5])['id']; }
+	catch (Throwable $exception) { echo get_class($exception) . ':' . $exception->getMessage(); }
+	exit;
+}
+
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e->getMessage() . ($e instanceof DomainException ? '' : '/' . $e->getCode()); } }
+$smtpFixture = json_decode(file_get_contents($work . '/smtp-fixture.json'), true);
+function smtpControl(array $request): array {
+	global $smtpFixture;
+	$socket = stream_socket_client('tcp://127.0.0.1:' . $smtpFixture['control'], $errno, $error, 5);
+	fwrite($socket, json_encode($request) . "\n");
+	$response = json_decode(fgets($socket), true);
+	fclose($socket);
+	return $response;
+}
+$db = Mail_Model_Database::adapter();
+$now = gmdate('Y-m-d H:i:s');
+$secrets = array_merge(array_column($smtpFixture['accounts'], 'password'), array_column($fixture['accounts'], 'password'));
+$row = static function (string $table, array $values) use ($db): int {
+	foreach ($db->fetchAll("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'", [$table]) as $column) {
+		$values += [$column['COLUMN_NAME'] => match (true) { str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) => 0,
+			in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) => '2026-01-01 00:00:00', default => '' }];
+	}
+	$db->insert($table, $values);
+	return (int)$db->lastInsertId();
+};
+foreach ([5 => 0, 6 => 5, 7 => 0] as $client => $parent) $db->query('INSERT IGNORE INTO client (id, parentid, company, activated) VALUES (?, ?, ?, 1)', [$client, $parent, 'Compose ' . $client]);
+$db->query('INSERT IGNORE INTO email_suppression_state (id, version) VALUES (1, 1)');
+// 501 administrates tenant 5 without membership; 502 sends personally; 503 and 507 send as "Team" and work on it; 504
+// only reads "Team"; 505 has no rights; 506's profile uses the address of "Team"; 601 sends in the child tenant 6.
+$send = ['contacts' => ['contact' => ['view', 'add', 'edit']]];
+$users = [501 => [5, 1, $send], 502 => [5, 0, $send], 503 => [5, 0, $send], 504 => [5, 0, ['contacts' => ['contact' => ['view']]]], 505 => [5, 0, []], 506 => [5, 0, $send], 507 => [5, 0, $send],
+	601 => [6, 0, $send], 701 => [7, 0, $send]];
+foreach ($users as $id => [$client, $admin, $rights]) {
+	$row('user', ['id' => $id, 'name' => 'Compose ' . $id, 'email' => "user$id@firma.test", 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+	if ($rights) $row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
+}
+// Personal accounts: the fixed port 465 of personal sending is not served here, so a send fails safely before any data.
+foreach ([502 => 'anna@firma.test', 506 => 'team@mail.test', 601 => 'kind@firma.test', 701 => 'fremd@firma.test'] as $id => $address) {
+	$db->update('user', ['smtphost' => 'mail.test', 'smtpuser' => $address, 'emailsender' => 'Compose ' . $id, 'emailsignature' => '<p>Gruß <b>' . $id . '</b><img src="http://127.0.0.1:9/track.gif"></p>'], ['id = ?' => $id]);
+	$user = $db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]);
+	$db->update('user', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'user', $user, 'personal-' . $id)], ['id = ?' => $id]);
+}
+// The tenant account (config) on the synthetic server.
+$config = $row('config', ['clientid' => 5, 'smtphost' => 'mail.test', 'smtpport' => $smtpFixture['port'], 'smtpauth' => 1, 'smtpsecure' => 'ssl', 'smtpuser' => $smtpFixture['accounts']['tenant']['user']]);
+$db->update('config', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'client', $db->fetchRow('SELECT * FROM config WHERE id = ?', [$config]), $smtpFixture['accounts']['tenant']['password'])], ['id = ?' => $config]);
+foreach ([[9001, 'Kunde Nord GmbH', 'nord@kunde.test'], [9002, 'Kunde Süd AG', 'sued@kunde.test'], [9003, 'Gesperrt KG', 'gesperrt@kunde.test']] as [$id, $name, $address]) {
+	$row('contact', ['id' => $id, 'contactid' => $id, 'catid' => 0, 'name1' => $name, 'name2' => '', 'clientid' => 5, 'deleted' => 0]);
+	$row('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => $id, 'email' => $address, 'password' => 'fixture', 'clientid' => 5, 'deleted' => 0]);
+}
+$row('contact', ['id' => 9701, 'contactid' => 9701, 'catid' => 0, 'name1' => 'Fremdkunde Nord', 'name2' => '', 'clientid' => 7, 'deleted' => 0]);
+$row('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => 9701, 'email' => 'nord@fremd.test', 'password' => 'fixture', 'clientid' => 7, 'deleted' => 0]);
+// "Team" (shared, IMAP account compose with a Sent folder, own SMTP account) and "Info" (shared, tenant account).
+imapControl(['op' => 'folders', 'mailbox' => 'compose', 'folders' => [['name' => 'INBOX'], ['name' => 'Sent', 'attributes' => ['\\Sent']], ['name' => 'Archiv']]]);
+$db->insert('mailbox', ['clientid' => 5, 'name' => 'Team', 'address' => 'team@mail.test', 'created' => $now, 'type' => 'shared', 'imaphost' => 'mail.test', 'imapport' => $fixture['ports']['main'], 'imapsecurity' => 'tls',
+	'imapuser' => $fixture['accounts']['compose']['user'], 'credentialsource' => 'imap', 'syncenabled' => 1]);
+$team = (int)$db->lastInsertId();
+$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 5, $team, $fixture['accounts']['compose']['password']), ['id = ?' => $team]);
+$teamRow = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$team]);
+$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($teamRow, 'imap', Mail_Service_Account::own($teamRow))], ['id = ?' => $team]);
+$db->insert('mailbox', ['clientid' => 5, 'name' => 'Info', 'address' => 'info@firma.test', 'created' => $now, 'type' => 'shared']);
+$info = (int)$db->lastInsertId();
+$db->insert('mailbox', ['clientid' => 6, 'name' => 'Kind', 'address' => 'info@kind.test', 'created' => $now, 'type' => 'shared']);
+$childBox = (int)$db->lastInsertId();
+$admin = static function (): Mail_Service_Mailbox { mailActor(501, 5, 1); return new Mail_Service_Mailbox(); };
+$compose = static function (int $user, int $client = 5): Mail_Service_Compose { mailActor($user, $client, $user === 501 ? 1 : 0); return new Mail_Service_Compose(); };
+$sender = static fn(int $user, int $client = 5) => new Mail_Service_Send($compose($user, $client));
+$log = static fn(int $box, int $user) => $db->fetchCol('SELECT action FROM mailboxlog WHERE mailboxid = ? AND userid = ? ORDER BY id', [$box, $user]);
+$right = static fn(int $box, int $user) => $db->fetchRow('SELECT canwork, cansend FROM mailboxuser WHERE mailboxid = ? AND userid = ?', [$box, $user]) ?: null;
+$received = static function (): array { return array_map(static fn(array $message) => ['raw' => base64_decode($message['data'])] + $message, smtpControl(['op' => 'state'])['messages']); };
+$problems = static fn(array $identities) => array_column($identities, 'problem', 'key');
+
+// --- E3-03: members, the separate send permission and its log ---
+$admin()->member($team, 503, true, false, true, true);
+$admin()->member($team, 504, true, false);
+$admin()->member($team, 507, true, false, true);
+check($right($team, 503) == ['canwork' => 1, 'cansend' => 1] && $log($team, 503) === ['member_added', 'member_work_granted', 'member_send_granted'], 'Explicit send permission on addition, logged');
+check($right($team, 504)['cansend'] == 0 && $right($team, 507)['cansend'] == 0, 'New members never send by default (old forms without the field)');
+$admin()->member($team, 504, true, false, true, true);
+$admin()->permission($team, 504, true);
+$admin()->permission($team, 504, false);
+check($right($team, 504)['cansend'] == 0 && !in_array('member_send_granted', $log($team, 504), true), 'Repeated addition and edit permission changes never grant sending');
+$admin()->sending($team, 507, true, false);
+$admin()->sending($team, 507, true, false);
+check($right($team, 507)['cansend'] == 1 && array_count_values($log($team, 507))['member_send_granted'] === 1, 'Granted once, repeated grants not logged');
+$admin()->sending($team, 507, false, false);
+check($right($team, 507)['cansend'] == 0 && in_array('member_send_revoked', $log($team, 507), true) && $right($team, 507)['canwork'] == 1, 'Revoked independently of working together');
+$admin()->sending($team, 507, true, false);
+check(fails(fn() => $admin()->sending($team, 505, true, false)) === 'MAIL_MEMBER_INVALID', 'Non-members get no send permission');
+check(fails(fn() => $admin()->sending($team, 701, true, false)) === 'MAIL_MEMBER_INVALID', 'Foreign users get no send permission');
+$admin()->member($team, 501, true, true);
+check(fails(fn() => $admin()->sending($team, 501, true, false)) === 'MAIL_MEMBER_SEND_SELF_CONFIRM' && $right($team, 501)['cansend'] == 0, 'Self grant needs the confirmation');
+$admin()->sending($team, 501, true, true);
+check($log($team, 501) === ['member_self_added', 'member_send_self'], 'Self grant logged as such: ' . json_encode($log($team, 501)));
+$admin()->member($team, 501, false, false);
+$admin()->member($team, 501, true, true);
+check($right($team, 501)['cansend'] == 0, 'Removal ends the send permission; a new membership starts without it');
+$admin()->member($info, 503, true, false, false, true);
+check(fails(fn() => (function () use ($team) { mailActor(503, 5); (new Mail_Service_Mailbox())->sending($team, 503, true, true); })()) !== 'none', 'Members cannot grant themselves');
+
+// --- E3-04: the sender of a shared mailbox, tested before it is stored, bound to its endpoint ---
+$teamSender = ['sendmode' => 'own', 'sendaddress' => 'team@mail.test', 'sendername' => 'Team Firma', 'sendsignature' => '<p>Ihr Team</p><script>x()</script>', 'smtphost' => 'mail.test', 'smtpport' => $smtpFixture['port'],
+	'smtpsecure' => 'ssl', 'smtpuser' => $smtpFixture['accounts']['team']['user']];
+smtpControl(['op' => 'reset']);
+check(fails(fn() => $admin()->saveSender($team, $teamSender + ['smtppass' => 'wrong'], '127.0.0.1')) === 'MAIL_SENDER_TEST_FAILED' && $db->fetchOne('SELECT sendmode FROM mailbox WHERE id = ?', [$team]) === null, 'Failed login stores nothing');
+$admin()->saveSender($team, $teamSender + ['smtppass' => $smtpFixture['accounts']['team']['password']], '127.0.0.1');
+$state = smtpControl(['op' => 'state']);
+check($state['logins'] === 1 && !$state['messages'] && !preg_grep('/^(MAIL|RCPT|DATA)/', $state['log']), 'Connection test logs in without sending: ' . json_encode($state['log']));
+$stored = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$team]);
+check(str_starts_with((string)$stored['smtpcredential'], 'v2:') && !str_contains(json_encode($stored), $smtpFixture['accounts']['team']['password']) && $stored['sendsignature'] === '<p>Ihr Team</p>', 'Password only encrypted, signature sanitized');
+check(!array_intersect_key($admin()->find($team), ['smtpcredential' => 1, 'sendbinding' => 1, 'credential' => 1]), 'Mailbox views never carry secrets');
+check(fails(fn() => $admin()->saveSender($info, ['sendmode' => 'own', 'sendaddress' => 'team@mail.test'] + $teamSender, '127.0.0.1')) === 'MAIL_SENDER_ADDRESS_FOREIGN', 'Address of another mailbox refused');
+$admin()->saveSender($info, ['sendmode' => 'client', 'sendaddress' => 'info@firma.test', 'sendername' => 'Info'], '127.0.0.1');
+check($db->fetchOne('SELECT sendbinding FROM mailbox WHERE id = ?', [$info]) !== null && in_array('sender_client', $db->fetchCol('SELECT action FROM mailboxlog WHERE mailboxid = ?', [$info]), true), 'Tenant account approved and logged');
+check(fails(fn() => (function () use ($team) { mailActor(503, 5); (new Mail_Service_Mailbox())->saveSender($team, ['sendmode' => ''], '127.0.0.1'); })()) !== 'none', 'Only administrators configure senders');
+
+// --- E3-01 and E3-02: who may write with which sender ---
+check($problems($compose(502)->identities()) === ['user' => null] && $compose(502)->available() && (mailActor(502, 5) || true) && DEEC_Mail_Access::visible(new DEEC_Permission(Zend_Registry::get('User'))), 'Personal sender without IMAP, with navigation');
+check($problems($compose(505)->identities()) === ['user' => 'permission'] && !$compose(505)->available() && (mailActor(505, 5) || true) && !DEEC_Mail_Access::visible(new DEEC_Permission(Zend_Registry::get('User'))), 'SMTP alone without the send permission gives no access');
+check(fails(fn() => $compose(505)->prefill('new', null)) === 'MAIL_COMPOSE_DENIED/403', 'No editor without a usable sender');
+check($problems($compose(503)->identities()) === ['user' => 'missing', 'mailbox:' . $info => null, 'mailbox:' . $team => null], 'Member sends as Info and Team: ' . json_encode($problems($compose(503)->identities())));
+check($problems($compose(504)->identities()) === ['user' => 'permission'], 'Read-only member writes nothing');
+check($problems($compose(506)->identities())['user'] === 'conflict', 'Shared address in a profile is a conflict, not a way around the send permission');
+check($compose(506)->personal()['conflict'] === 'Team' && in_array('Compose 506', $admin()->sender($team)['conflicts'], true), 'Conflict shown to user and administrator');
+check(fails(fn() => new Mail_Service_Compose()) === 'none' && fails(fn() => (function () { mailActor(503, 6); return new Mail_Service_Compose(); })()) === 'MAIL_DENIED/403', 'No E3 rights in another tenant');
+$teamIdentity = array_values(array_filter($compose(503)->identities(), fn($identity) => $identity['key'] === 'mailbox:' . $team))[0];
+check($teamIdentity['address'] === 'team@mail.test' && $teamIdentity['name'] === 'Team Firma', 'Sender of Team as configured');
+
+// Contacts suggestions: only visible contacts, only with the contacts permission, never another tenant.
+check(array_column($compose(503)->contacts('nord'), 'address') === ['nord@kunde.test'] && $compose(505)->contacts('nord') === [] && $compose(503)->contacts('n') === [], 'Recipient search in visible contacts only');
+
+// --- Messages of Team for answers ---
+$n = 0;
+$message = static function (int $mailbox, array $values) use ($db, $now, &$n): int {
+	$n++;
+	$db->insert('mailmessage', $values + ['clientid' => 5, 'mailboxid' => $mailbox, 'sourcekey' => hash('sha256', 'compose' . $n), 'source' => 'import', 'folder' => 'INBOX', 'subject' => 'Nachricht ' . $n,
+		'fromname' => '', 'fromaddress' => 'nord@kunde.test', 'recipients' => json_encode([['name' => '', 'address' => 'team@mail.test']]), 'cc' => null, 'replyto' => null, 'bodytext' => 'Text ' . $n, 'searchtext' => 'Text ' . $n,
+		'receivedutc' => gmdate('Y-m-d H:i:s', strtotime('2026-12-10 10:00:00 UTC') + $n * 60), 'parsestatus' => 'complete', 'rawpath' => 'files/mail/compose/' . $n, 'rawsize' => 1, 'rawsha256' => str_repeat('e', 64), 'created' => $now]);
+	return (int)$db->lastInsertId();
+};
+$addr = static fn(string ...$list) => json_encode(array_map(fn($address) => ['name' => '', 'address' => $address], $list));
+$question = $message($team, ['subject' => 'AW: Re:  Anfrage Kühlung', 'fromname' => 'Nord', 'fromaddress' => 'nord@kunde.test', 'replyto' => $addr('einkauf@kunde.test'), 'cc' => $addr('sued@kunde.test', 'team@mail.test', 'user503@firma.test'),
+	'recipients' => $addr('team@mail.test', 'info@firma.test'), 'messageid' => 'q1@kunde.test', 'inreplyto' => 'q0@kunde.test', 'threadreferences' => 'q0@kunde.test', 'bodytext' => "Bitte {name} ersetzen?\n<script>x</script>",
+	'bodyhtml' => '<p>Bitte {name} ersetzen?</p><img src="http://127.0.0.1:9/track.gif"><script>fetch("/xss")</script>']);
+$ownSent = $message($team, ['subject' => 'Angebot', 'fromaddress' => 'team@mail.test', 'folder' => null, 'recipients' => $addr('sued@kunde.test'), 'messageid' => 'own1@mail.test']);
+$pdf = "%PDF-1.4\n% forwarded\n%%EOF\n";
+$withFile = (int)(new Mail_Service_Import($db, 0))->import(5, $team, "From: Nord <nord@kunde.test>\r\nTo: team@mail.test\r\nSubject: Unterlagen\r\nMessage-ID: <file1@kunde.test>\r\nDate: Tue, 01 Dec 2026 10:00:00 +0000\r\n"
+	. "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nAnbei.\r\n--b1\r\nContent-Type: application/pdf; name=\"Unterlagen.pdf\"\r\n"
+	. "Content-Disposition: attachment; filename=\"Unterlagen.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($pdf)) . "--b1\r\nContent-Type: text/html\r\nContent-Disposition: attachment; filename=\"roh.html\"\r\n\r\n<b>x</b>\r\n--b1--\r\n")['id'];
+
+// --- E3-05: prefill of answers and forwards ---
+$reply = $compose(503)->prefill('reply', $question);
+check($reply['recipients'] === 'einkauf@kunde.test' && $reply['cc'] === '' && $reply['identity'] === 'mailbox:' . $team, 'Reply-To before From, sender of the message mailbox');
+check(substr_count($reply['subject'], ':') === 1 && str_starts_with($reply['subject'], 'Re: Anfrage Kühlung'), 'Exactly one prefix: ' . $reply['subject']);
+check(substr_count($reply['body'], 'dw-signature') === 1 && str_contains($reply['body'], 'Ihr Team') && str_contains($reply['body'], 'Bitte {name} ersetzen?') && !preg_match('/track\.gif|<script|fetch/', $reply['body']), 'Signature once, quote sanitized and untouched');
+$all = $compose(503)->prefill('replyall', $question);
+check($all['recipients'] === 'einkauf@kunde.test' && $all['cc'] === 'sued@kunde.test', 'Reply all without own addresses, aliases (Info, Team, the user\'s address) and duplicates: ' . $all['cc']);
+$other = $compose(507)->prefill('replyall', $question);
+check($other['cc'] === 'info@firma.test, sued@kunde.test, user503@firma.test', 'Addresses the user cannot send as stay recipients: ' . json_encode([$other['recipients'], $other['cc']]));
+check($compose(503)->prefill('reply', $ownSent)['recipients'] === 'sued@kunde.test', 'Own sent message answered to the partner');
+$forward = $compose(503)->prefill('forward', $withFile);
+check($forward['recipients'] === '' && $forward['cc'] === '' && str_starts_with($forward['subject'], 'Fwd: Unterlagen') && count($compose(503)->forwardable($compose(503)->source($withFile))) === 1, 'Forward with empty recipients and verified parts');
+check(fails(fn() => $compose(504)->prefill('reply', $question)) === 'MAIL_COMPOSE_DENIED/403' && fails(fn() => $compose(502)->prefill('reply', $question)) !== 'none', 'Readers and non-members cannot answer');
+[$inReplyTo, $references] = Mail_Service_Send::references($compose(503)->source($question));
+check($inReplyTo === 'q1@kunde.test' && $references === ['q0@kunde.test', 'q1@kunde.test'], 'Conversation headers from stored IDs');
+$long = ['messageid' => 'last@x.test', 'threadreferences' => implode(' ', array_map(fn($i) => str_repeat('r', 60) . $i . '@x.test', range(1, 40))), 'inreplyto' => null];
+[, $chain] = Mail_Service_Send::references($long);
+check(strlen('<' . implode('> <', $chain) . '>') <= Mail_Service_Compose::MAX_REFERENCES && $chain[0] === str_repeat('r', 60) . '1@x.test' && end($chain) === 'last@x.test', 'Long chain bounded, first and newest kept');
+check(Mail_Service_Send::references(['messageid' => "bad\r\nBcc: x@y.test", 'threadreferences' => '', 'inreplyto' => null]) === [null, []], 'Injected IDs are never used');
+check(Mail_Service_Compose::addresses("Nord <nord@kunde.test>; x@BÜCHER.test\nnot an address, y@kunde.test\r\nBcc: z@z.test")[1] === ['not an address', 'Bcc: z@z.test'], 'Invalid addresses reported, not dropped');
+
+// A reply sent as Team over the synthetic server: the received bytes.
+smtpControl(['op' => 'reset']);
+$c = $compose(503);
+$draft = $c->save(0, 0, ['kind' => 'reply', 'sourceid' => $question, 'identity' => 'mailbox:' . $team, 'targets' => ['contact:9001']] + $reply);
+$draft = $c->save($draft['id'], $draft['revision'], ['bcc' => 'geheim@kunde.test, EINKAUF@kunde.test', 'cc' => 'sued@kunde.test', 'targets' => ['contact:9001']] + $reply);
+$result = $sender(503)->send($draft['id'], $draft['revision']);
+$messages = $received();
+check($result['state'] === 'accepted' && count($messages) === 1, 'Accepted once: ' . json_encode([$result['state'], $result['error']]));
+$raw = $messages[0]['raw'];
+check(str_contains($raw, "Message-ID: <" . $result['messageid'] . ">") && str_contains($raw, 'In-Reply-To: <q1@kunde.test>') && str_contains($raw, 'References: <q0@kunde.test> <q1@kunde.test>'), 'Own Message-ID and conversation headers');
+check(!preg_match('/^(Bcc|X-DEWAWI|X-Mailer):/mi', $raw) && !str_contains($raw, 'geheim@kunde.test') && preg_match('/^From: Team Firma <team@mail.test>/m', $raw), 'No Bcc, internal ID or mailer header in the message');
+check($messages[0]['to'] === ['einkauf@kunde.test', 'sued@kunde.test', 'geheim@kunde.test'] && $messages[0]['from'] === 'team@mail.test', 'Envelope: every address once, the Bcc only there: ' . json_encode($messages[0]['to']));
+check(str_contains($raw, 'multipart/alternative') && str_contains($raw, 'text/plain'), 'Text alternative');
+$stored = Mail_Model_Database::read($db->fetchOne('SELECT rawpath FROM mailsend WHERE id = ?', [$result['id']]), (int)$db->fetchOne('SELECT rawsize FROM mailsend WHERE id = ?', [$result['id']]), $db->fetchOne('SELECT rawsha256 FROM mailsend WHERE id = ?', [$result['id']]));
+check($stored === $raw && hash('sha256', $stored) === $messages[0]['sha256'], 'Stored message is byte for byte the transmitted one');
+$email = $db->fetchRow('SELECT * FROM emailmessage WHERE id = ?', [$result['emailmessageid']]);
+check($email['module'] === 'mail' && $email['purpose'] === 'marketing' && $email['response'] === 'sent' && (int)$email['senderclientid'] === 5 && $email['bcc'] === 'geheim@kunde.test', 'Message stored with E3 context: ' . json_encode(array_intersect_key($email, ['module' => 1, 'purpose' => 1, 'response' => 1, 'bcc' => 1])));
+check($c->draft($draft['id'])['state'] === 'sent' && fails(fn() => $c->save($draft['id'], $draft['revision'], $reply)) === 'MAIL_DRAFT_CLOSED/410', 'Sent draft closed for good');
+check(Mail_Service_Send::replies($db, 5, $question)[0]['state'] === 'accepted', 'Reply fact for all readers');
+check(fails(fn() => $sender(504)->status($result['id'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $sender(507)->status($result['id'])) === 'MAIL_NOT_FOUND/404', 'Only the author sees the attempt');
+
+// --- E3-09: the same revision again, parallel requests ---
+check($sender(503)->send($draft['id'], $draft['revision'])['id'] === $result['id'] && count($received()) === 1, 'Repeated request returns the known attempt, nothing sent again');
+smtpControl(['op' => 'reset']);
+$c = $compose(503);
+$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => 'Parallel', 'body' => '<p>Einmal</p>']);
+$start = microtime(true) + 1.5;
+$processes = [];
+for ($i = 0; $i < 5; $i++) $processes[] = proc_open([PHP_BINARY, __FILE__, 'race', (string)$start, '503', (string)$draft['id'], (string)$draft['revision']], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
+$outputs = [];
+foreach ($processes as $i => $process) { $outputs[] = trim(stream_get_contents($pipes[$i][1]) . stream_get_contents($pipes[$i][2])); proc_close($process); }
+check(count(array_unique($outputs)) === 1 && ctype_digit($outputs[0]) && count($received()) === 1 && (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE draftid = ?', [$draft['id']]) === 1, 'Five parallel requests, one handoff: ' . json_encode($outputs));
+
+// Outcomes: rejected, partial, connection lost after the content, not reachable, stale attempts.
+$attempt = static function (string $recipients, array $behaviour, string $subject) use ($compose, $sender, $team): array {
+	smtpControl(['op' => 'configure', 'behaviour' => $behaviour]);
+	$c = $compose(503);
+	$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => $recipients, 'subject' => $subject, 'body' => '<p>' . $subject . '</p>']);
+	$result = $sender(503)->send($draft['id'], $draft['revision']);
+	smtpControl(['op' => 'configure', 'behaviour' => []]);
+	return [$result, $c->draft($draft['id'])];
+};
+smtpControl(['op' => 'reset']);
+[$result, $after] = $attempt('weg@kunde.test', ['reject' => ['weg@kunde.test']], 'Abgelehnt');
+check($result['state'] === 'rejected' && $result['rejected'] === ['weg@kunde.test'] && $after['state'] === 'open' && (int)$after['revision'] === 2 && !$received(), 'All recipients refused: nothing sent, draft editable again');
+[$result, $after] = $attempt('nord@kunde.test, weg@kunde.test', ['reject' => ['weg@kunde.test']], 'Teilweise');
+check($result['state'] === 'partial' && $result['rejected'] === ['weg@kunde.test'] && $after['state'] === 'sent' && count($received()) === 1, 'Partial acceptance with the refused address');
+$again = $sender(503)->again($result['id']);
+check($compose(503)->draft($again)['recipients'] === 'weg@kunde.test' && $compose(503)->draft($again)['state'] === 'open', 'Deliberate retry only for the refused address');
+// With an uploaded attachment: the retry carries it, the accepted part is not sent again.
+$c = $compose(503);
+$withPdf = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test, weg@kunde.test', 'subject' => 'Teilweise mit Anlage', 'body' => '<p>Anlage</p>']);
+$tmp = tempnam(sys_get_temp_dir(), 'e3');
+file_put_contents($tmp, "%PDF-1.4\n% partial\n%%EOF\n");
+$withPdf = $c->upload($withPdf['id'], $withPdf['revision'], 'Anlage.pdf', $tmp);
+smtpControl(['op' => 'configure', 'behaviour' => ['reject' => ['weg@kunde.test']]]);
+$partial = $sender(503)->send($withPdf['id'], $withPdf['revision']);
+smtpControl(['op' => 'configure', 'behaviour' => []]);
+$retry = $compose(503)->draft($sender(503)->again($partial['id']));
+check($partial['state'] === 'partial' && $retry['recipients'] === 'weg@kunde.test' && array_column($retry['files'], 'filename') === ['Anlage.pdf'], 'Retry for the refused address keeps the uploaded attachment');
+smtpControl(['op' => 'reset']);
+[$result, $after] = $attempt('nord@kunde.test', ['data' => 'reject'], 'Inhalt abgelehnt');
+check($result['state'] === 'rejected' && $after['state'] === 'open' && !$received(), 'Content refused: safe failure');
+[$result, $after] = $attempt('nord@kunde.test', ['data' => 'drop'], 'Abbruch');
+check($result['state'] === 'unclear' && $result['error'] === 'MAIL_SEND_UNCLEAR' && $after['state'] === 'sending' && count($received()) === 1, 'Lost after the content: unclear, draft locked');
+check(fails(fn() => $sender(503)->send($after['id'], (int)$after['revision'] + 1)) === 'MAIL_DRAFT_CLOSED/410' && $sender(503)->send($after['id'], (int)$after['revision'])['state'] === 'unclear', 'No normal resend of an unclear attempt');
+$retry = $sender(503)->again($result['id']);
+check($compose(503)->draft($retry)['recipients'] === 'nord@kunde.test' && count($received()) === 1, 'A checked retry is a new draft, nothing sent automatically');
+[$result, $after] = $attempt('nord@kunde.test', ['data' => 'before'], 'Vor Daten');
+check($result['state'] === 'failed' && $after['state'] === 'open' && count($received()) === 1, 'Lost before the content: safe failure');
+smtpControl(['op' => 'configure', 'behaviour' => ['auth' => 'fail']]);
+$c = $compose(503);
+$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => 'Login', 'body' => '<p>x</p>']);
+$result = $sender(503)->send($draft['id'], $draft['revision']);
+smtpControl(['op' => 'configure', 'behaviour' => []]);
+check($result['state'] === 'failed' && $c->draft($draft['id'])['state'] === 'open' && !str_contains(json_encode($result), 'Authentication'), 'Refused login: safe failure without server text');
+// Personal sending of 502: port 465 is not served, so nothing reaches any server.
+$c = $compose(502);
+$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'user', 'recipients' => 'nord@kunde.test', 'subject' => 'Persönlich', 'body' => '<p>x</p>']);
+$result = $sender(502)->send($draft['id'], $draft['revision']);
+check($result['state'] === 'failed' && $result['sender'] === 'anna@firma.test' && $c->draft($draft['id'])['state'] === 'open', 'Personal sender used; unreachable server is a safe failure');
+// An attempt left behind by an aborted request settles.
+$db->insert('mailsend', ['clientid' => 5, 'userid' => 503, 'draftid' => $retry, 'revision' => 1, 'fingerprint' => str_repeat('a', 64), 'mailboxid' => $team, 'kind' => 'new', 'emailmessageid' => $result['emailmessageid'], 'state' => 'handoff',
+	'messageid' => 'stale@mail.test', 'created' => gmdate('Y-m-d H:i:s', time() - Mail_Service_Send::STALE - 5)]);
+$stale = (int)$db->lastInsertId();
+$db->update('maildraft', ['state' => 'sending'], ['id = ?' => $retry]);
+check($sender(503)->status($stale)['state'] === 'unclear' && $compose(503)->draft($retry)['state'] === 'sending', 'Interrupted handoff settles as unclear, the draft stays locked');
+
+// --- E3-04: changed endpoints, withdrawn approval, missing password ---
+$db->update('config', ['smtpport' => 1], ['id = ?' => $config]);
+check($problems($compose(503)->identities())['mailbox:' . $info] === 'sender_reapprove', 'Changed tenant endpoint needs a new approval');
+$db->update('config', ['smtpport' => $smtpFixture['port']], ['id = ?' => $config]);
+$db->update('mailbox', ['smtpuser' => 'other@mail.test'], ['id = ?' => $team]);
+check($problems($compose(503)->identities())['mailbox:' . $team] === 'sender_password', 'Changed own account needs its password again');
+$db->update('mailbox', ['smtpuser' => $smtpFixture['accounts']['team']['user']], ['id = ?' => $team]);
+check($problems($compose(503)->identities())['mailbox:' . $team] === null, 'Restored endpoint works again');
+$db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 507]);
+$c = $compose(507);
+check(fails(fn() => $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'x@kunde.test'])) === 'MAIL_COMPOSE_DENIED/403', 'Withdrawn permission: no draft with that sender');
+$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 507]);
+$draft = $compose(507)->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'x@kunde.test', 'subject' => 'Entzug', 'body' => '<p>x</p>']);
+$db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 507]);
+smtpControl(['op' => 'reset']);
+$denied = fails(fn() => $sender(507)->send($draft["id"], $draft["revision"]));
+check($denied === "MAIL_SENDER_SEND_DENIED" && !$received(), $denied . ": " . 'Permission checked again right before sending, never another sender');
+$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 507]);
+
+// --- E3-06: suppression list in every field, child tenant ---
+(new DEEC_Emailsuppression($db))->suppress(5, 'gesperrt@kunde.test', 'manual');
+foreach (['recipients', 'cc', 'bcc'] as $field) {
+	$c = $compose(503);
+	$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => 'Sperre ' . $field, 'body' => '<p>x</p>', $field => ($field === 'recipients' ? 'nord@kunde.test, ' : '') . 'Gesperrt@Kunde.test']);
+	$result = $sender(503)->send($draft['id'], $draft['revision']);
+	check($result['state'] === 'blocked' && $result['error'] === 'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' && !$received() && $c->draft($draft['id'])['state'] === 'open', 'One suppressed address in ' . $field . ' blocks the whole message');
+}
+$db->insert('mailboxuser', ['clientid' => 6, 'mailboxid' => $childBox, 'userid' => 601, 'cansend' => 1, 'created' => $now]);
+$c = $compose(601, 6);
+$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'user', 'recipients' => 'nord@kunde.test', 'subject' => 'Kind', 'body' => '<p>x</p>']);
+$result = $sender(601, 6)->send($draft['id'], $draft['revision']);
+check($result['state'] === 'blocked' && $result['error'] === 'MESSAGES_EMAIL_BLOCKED_SHARED', 'Child tenant blocked by the marketing scope (service replies too)');
+
+// --- E3-07: drafts, revisions and files ---
+$c = $compose(503);
+$first = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'subject' => 'Entwurf', 'body' => '<p>eins</p>']);
+$second = $c->save($first['id'], 1, ['subject' => 'Entwurf', 'body' => '<p>zwei</p>', 'identity' => 'mailbox:' . $team]);
+check(fails(fn() => $c->save($first['id'], 1, ['subject' => 'Spät', 'body' => '<p>alt</p>', 'identity' => 'mailbox:' . $team])) === 'MAIL_DRAFT_CONFLICT/409' && $c->draft($first['id'])['body'] === '<p>zwei</p>', 'Late response or second window never overwrites');
+check($c->current($first['id'], 2, ['subject' => 'Entwurf', 'body' => '<p>zwei</p>', 'identity' => 'mailbox:' . $team]) === 2 && $c->current($first['id'], 2, ['subject' => 'Entwurf', 'body' => '<p>drei</p>', 'identity' => 'mailbox:' . $team]) === 3, 'The shown state becomes the sent revision');
+check(Mail_Service_Compose::blank(['body' => $reply['body'] === '' ? '' : Mail_Service_Compose::signature('<p>Sig</p>')]) && !Mail_Service_Compose::blank(['subject' => 'x']), 'An untouched new message is not stored');
+check(fails(fn() => $compose(507)->draft($first['id'])) === 'MAIL_NOT_FOUND/404' && !in_array($first['id'], array_column($compose(507)->drafts(), 'id')), 'Drafts are private');
+$tmp = tempnam(sys_get_temp_dir(), 'dw');
+file_put_contents($tmp, "%PDF-1.4\n% upload\n%%EOF\n");
+$c->upload($first['id'], 3, 'Angebot.pdf', $tmp);
+$file = $c->draft($first['id'])['files'][0];
+check(str_contains($file['path'], '/draft/' . $first['id'] . '/') && is_file($work . '/' . $file['path']), 'Private file below the draft');
+file_put_contents($tmp, '<?php echo 1;');
+check(fails(fn() => $c->upload($first['id'], 4, 'x.php', $tmp)) === 'MAIL_COMPOSE_UPLOAD_INVALID', 'Unsafe uploads refused');
+$other = $compose(507)->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'subject' => 'Fremd', 'body' => '<p>x</p>']);
+check(fails(fn() => $compose(507)->removeFile($other['id'], 1, (int)$file['id'])) === 'MAIL_NOT_FOUND/404' && is_file($work . '/' . $file['path']), 'Files of other drafts cannot be removed');
+$c->discard($first['id'], 4);
+check(!is_file($work . '/' . $file['path']) && fails(fn() => $c->save($first['id'], 5, ['subject' => 'wieder'])) === 'MAIL_DRAFT_CLOSED/410' && $c->draft($first['id'])['state'] === 'discarded', 'Discarded for good, own files removed');
+// A forward carries the verified original part; a changed original stops the send.
+$c = $compose(503);
+$fwd = $c->save(0, 0, ['kind' => 'forward', 'sourceid' => $withFile, 'identity' => 'mailbox:' . $team, 'recipients' => 'sued@kunde.test'] + array_diff_key($forward, ['kind' => 1, 'sourceid' => 1, 'identity' => 1, 'recipients' => 1]));
+check(count($c->draft($fwd['id'])['files']) === 1 && $c->draft($fwd['id'])['files'][0]['path'] === null, 'Forwarded part referenced, not copied');
+$db->update('mailattachment', ['sha256' => str_repeat('0', 64)], ['mailmessageid = ?' => $withFile]);
+smtpControl(['op' => 'reset']);
+check(fails(fn() => $sender(503)->send($fwd['id'], 1)) === 'MAIL_COMPOSE_ATTACHMENT_CHANGED' && !$received(), 'Changed original attachment stops the forward');
+$db->update('mailattachment', ['sha256' => hash('sha256', $pdf)], ['mailmessageid = ?' => $withFile]);
+$result = $sender(503)->send($fwd['id'], 1);
+$raw = $received()[0]['raw'];
+check($result['state'] === 'accepted' && str_contains($raw, 'Unterlagen.pdf') && str_contains($raw, chunk_split(base64_encode($pdf), 76, "\r\n")) && !str_contains($raw, 'In-Reply-To'), 'Forward with the original bytes, no reply headers');
+
+// --- E3-08: parallel answers ---
+$late = $message($team, ['subject' => 'Zweite Frage', 'messageid' => 'q2@kunde.test']);
+$a = $compose(503)->save(0, 0, ['kind' => 'reply', 'sourceid' => $late, 'identity' => 'mailbox:' . $team] + $compose(503)->prefill('reply', $late));
+$b = $compose(507)->save(0, 0, ['kind' => 'reply', 'sourceid' => $late, 'identity' => 'mailbox:' . $team] + $compose(507)->prefill('reply', $late));
+check($sender(503)->send($a['id'], 1)['state'] === 'accepted', 'First answer sent');
+check(fails(fn() => $sender(507)->send($b['id'], 1)) === 'MAIL_REPLY_EXISTS/409' && $compose(507)->draft($b['id'])['state'] === 'open', 'Second answer stopped, its text kept');
+check($sender(507)->send($b['id'], 1, true)['state'] === 'accepted', 'Deliberate follow-up possible');
+$third = $message($team, ['subject' => 'Dritte Frage', 'messageid' => 'q3@kunde.test', 'workstate' => 'progress', 'workuserid' => 507, 'workby' => 507, 'workchanged' => $now]);
+$d = $compose(503)->save(0, 0, ['kind' => 'reply', 'sourceid' => $third, 'identity' => 'mailbox:' . $team] + $compose(503)->prefill('reply', $third));
+check(fails(fn() => $sender(503)->send($d['id'], 1)) === 'MAIL_REPLY_RESPONSIBLE/409', 'Request of an active colleague: no answer without taking it over');
+$db->insert('mailsend', ['clientid' => 5, 'userid' => 507, 'draftid' => $b['id'], 'revision' => 99, 'fingerprint' => str_repeat('b', 64), 'mailboxid' => $team, 'kind' => 'reply', 'sourceid' => $late, 'emailmessageid' => 1, 'state' => 'reserved',
+	'messageid' => 'running@mail.test', 'created' => $now]);
+$e = $compose(503)->save(0, 0, ['kind' => 'reply', 'sourceid' => $late, 'identity' => 'mailbox:' . $team] + $compose(503)->prefill('reply', $late));
+check(fails(fn() => $sender(503)->send($e['id'], 1, true)) === 'MAIL_REPLY_RUNNING/409', 'No answer while another one is being sent');
+$db->delete('mailsend', ['messageid = ?' => 'running@mail.test']);
+
+// --- E3-10 and E3-11: the copy in Sent ---
+$sync = static function () use ($db, $team): array { imapControl(['op' => 'reset']); return (new Mail_Service_Sync($db))->run(5, $team, microtime(true) + 60); };
+$sync();
+$sentFolder = $db->fetchRow("SELECT * FROM mailfolder WHERE mailboxid = ? AND name = 'Sent'", [$team]);
+check($sentFolder['role'] === 'sent' && (int)$sentFolder['specialuse'] === 1, 'Sent folder known from the server');
+check(fails(fn() => $admin()->sentCopy($team, true, (int)$db->fetchOne("SELECT id FROM mailfolder WHERE mailboxid = ? AND name = 'INBOX'", [$team]))) === 'MAIL_NOT_FOUND/404', 'The INBOX is never a copy target');
+$admin()->sentCopy($team, true, null);
+$admin()->folder($team, (int)$sentFolder['id'], true);
+$copy = static function (string $subject, array $targets = []) use ($compose, $sender, $team): array {
+	$c = $compose(503);
+	$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => $subject, 'body' => '<p>' . $subject . '</p>', 'targets' => $targets]);
+	return $sender(503)->send($draft['id'], $draft['revision']);
+};
+$sentUids = static fn() => imapControl(['op' => 'state'])['uids']['compose:Sent'] ?? [];
+$result = $copy('Mit Kopie', ['contact:9001']);
+check($result['copystate'] === 'pending' && $result['copyfolder'] === 'Sent', 'Copy due after acceptance');
+$sync();
+$send = $db->fetchRow('SELECT * FROM mailsend WHERE id = ?', [$result['id']]);
+$state = imapControl(['op' => 'state']);
+check($send['copystate'] === 'done' && count($sentUids()) === 1 && (int)$send['copyuid'] === $sentUids()[0] && !$state['violations'], 'One APPEND, location from APPENDUID: ' . json_encode($state['violations']));
+check(preg_grep('/^APPEND "Sent" \(\\\\Seen\) \[literal\]$/', array_column($state['log'], 'command')) && !preg_grep('/^APPEND "INBOX"/', array_column($state['log'], 'command')), 'Only APPEND to Sent, marked read');
+$sync();
+$copied = $db->fetchRow("SELECT * FROM mailmessage WHERE mailboxid = ? AND folder = 'Sent' AND uid = ?", [$team, $send['copyuid']]);
+check(count($sentUids()) === 1 && $copied && (int)$db->fetchOne('SELECT mailmessageid FROM mailsend WHERE id = ?', [$result['id']]) === (int)$copied['id'] && $copied['rawsha256'] === $send['rawsha256'], 'Imported copy matched once, same bytes');
+check(!str_contains((string)$copied['bodytext'] . $copied['subject'], 'X-DEWAWI') && $db->fetchOne('SELECT 1 FROM mailmessagelink WHERE mailmessageid = ? AND targettype = ? AND targetid = 9001', [$copied['id'], 'contact']), 'Copy carries the chosen assignment');
+check(fails(fn() => (function () use ($copied) { mailActor(504, 5); return (new Mail_Model_Inbox())->message((int)$copied['id']); })()) === 'none', 'Members see the copy through the released Sent folder');
+$admin()->folder($team, (int)$sentFolder['id'], false);
+check(fails(fn() => (function () use ($copied) { mailActor(504, 5); return (new Mail_Model_Inbox())->message((int)$copied['id']); })()) === 'MAIL_NOT_FOUND/404', 'Withdrawn release hides the copy again');
+$admin()->folder($team, (int)$sentFolder['id'], true);
+// Refused, stored without location, connection lost after the content, UIDVALIDITY changed.
+$configure = static fn(array $flags) => imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => $flags]);
+$configure(['append_no' => true]);
+$refused = $copy('Kopie abgelehnt');
+for ($i = 0; $i < 3; $i++) { $db->update('mailbox', ['nextattempt' => null], ['id = ?' => $team]); $sync(); }
+check($db->fetchOne('SELECT copystate FROM mailsend WHERE id = ?', [$refused['id']]) === 'failed' && count($sentUids()) === 1, 'Refused three times: failed, nothing stored, message itself sent');
+$configure(['append_nouid' => true]);
+$nouid = $copy('Kopie ohne UID');
+$sync();
+$row = $db->fetchRow('SELECT copystate, copyuid FROM mailsend WHERE id = ?', [$nouid['id']]);
+check($row['copystate'] === 'done' && (int)$row['copyuid'] === max($sentUids()) && count($sentUids()) === 2, 'Location found by content without APPENDUID');
+$configure(['append_drop' => true]);
+$dropped = $copy('Kopie Abbruch');
+fails(fn() => $sync());
+check($db->fetchOne('SELECT copystate FROM mailsend WHERE id = ?', [$dropped['id']]) === 'append' && count($sentUids()) === 3, 'Lost answer: reconciled later, not appended again');
+$configure([]);
+$sync();
+check($db->fetchOne('SELECT copystate FROM mailsend WHERE id = ?', [$dropped['id']]) === 'done' && count($sentUids()) === 3, 'Reconciled by content, no second copy');
+$configure(['append_drop' => true]);
+$changed = $copy('Kopie UIDVALIDITY');
+fails(fn() => $sync());
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'compose', 'folder' => 'Sent', 'value' => 777]);
+$configure([]);
+$sync();
+check($db->fetchOne('SELECT copystate FROM mailsend WHERE id = ?', [$changed['id']]) === 'unclear', 'Changed UIDVALIDITY: unclear, never matched by Message-ID');
+$admin()->sentCopy($team, false, null);
+$off = $copy('Ohne Kopie');
+check($off['copystate'] === null, 'Copy off: nothing is stored on the server');
+
+// --- E3-12: history of the ERP object ---
+mailActor(503, 5);
+$links = new Mail_Service_Links();
+$history = static fn(int $user) => (function () use ($user) { mailActor($user, 5); $s = (new Mail_Service_Links())->sends(['type' => 'contact', 'id' => 9001], '', null, null, new DateTimeZone('UTC')); return $s ? array_map('intval', Mail_Model_Database::adapter()->fetchCol($s->reset(Zend_Db_Select::COLUMNS)->columns('s.id'))) : []; })();
+$withoutCopy = $copy('Verlauf ohne Kopie', ['contact:9001']);
+check(in_array((int)$withoutCopy['id'], $history(503), true) && !in_array((int)$result['id'], $history(503), true), 'Author sees the send in the history; one with a visible copy appears as that copy only: ' . json_encode([$withoutCopy['id'], $result['id'], $history(503)]));
+check($history(507) === [] && $history(504) === [], 'Other users never see the author\'s send');
+check(!$db->fetchOne("SELECT COUNT(*) FROM emailmessage WHERE module = 'mail' AND documentid > 0"), 'No document is touched');
+
+// Nothing of a password, ciphertext or private content reached a log or output of these checks.
+$server = smtpControl(['op' => 'state']);
+foreach ($secrets as $secret) check(!str_contains(json_encode($server['log']), $secret), 'SMTP log without secrets');
+printf("Compose checks passed: %d\n", $checks);

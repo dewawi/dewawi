@@ -241,6 +241,62 @@ class Mail_Service_Links
 		return $select;
 	}
 
+	/**
+	 * The author's own messages sent from DEWAWI (Mail_Service_Send) assigned to a history object, for the merged history:
+	 * only for their author, only with the current right on the object, and only while no imported copy of the same
+	 * message is visible to the author (that copy is listed instead). Columns source, id (mailsend) and sortkey.
+	 */
+	public function sends(array $object, string $keyword, ?string $from, ?string $to, DateTimeZone $zone): ?Zend_Db_Select
+	{
+		$conditions = $this->objectLinks($object);
+		if (!$conditions) return null;
+		$db = Mail_Model_Database::adapter();
+		$time = 'COALESCE(s.finished, s.created)';
+		$select = $db->select()->from(['s' => 'mailsend'], ['source' => new Zend_Db_Expr("'compose'"), 'id' => 's.id', 'sortkey' => new Zend_Db_Expr(self::localTime($time, $zone))])
+			->join(['e' => 'emailmessage'], 'e.clientid = s.clientid AND e.id = s.emailmessageid', [])
+			->where('s.clientid = ?', $this->clientId)->where('s.userid = ?', $this->userId)->where('s.state IN (?)', ['accepted', 'partial', 'unclear'])
+			->where('s.mailboxid IS NULL OR EXISTS (SELECT 1 FROM mailboxuser su WHERE su.clientid = s.clientid AND su.mailboxid = s.mailboxid AND su.userid = s.userid)')
+			->where('s.id IN (SELECT l.mailsendid FROM mailsendlink l WHERE ' . $db->quoteInto('l.clientid = ?', $this->clientId) . ' AND (' . implode(' OR ', $conditions) . '))')
+			->where('NOT EXISTS (SELECT 1 FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid AND b.deleted = 0 JOIN mailboxuser mu ON mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid'
+				. ' WHERE m.clientid = s.clientid AND m.id = s.mailmessageid AND mu.userid = s.userid AND m.serverremoved IS NULL AND ' . self::visible() . ')');
+		$utc = static fn(string $day, int $days = 0) => (new DateTimeImmutable($day . ' 00:00:00', $zone))->modify('+' . $days . ' day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+		if ($from !== null) $select->where($time . ' >= ?', $utc($from));
+		if ($to !== null) $select->where($time . ' < ?', $utc($to, 1));
+		if ($keyword !== '') {
+			$like = '%' . addcslashes($keyword, '%_\\') . '%';
+			$select->where('e.subject LIKE ? OR e.recipient LIKE ? OR e.cc LIKE ?', $like);
+		}
+		return $select;
+	}
+
+	/** Details of the author's sent messages of a history page (sends()), keyed by attempt ID, with the objects in between. */
+	public function sent(array $ids, ?array $object): array
+	{
+		if (!$ids) return [];
+		$db = Mail_Model_Database::adapter();
+		$rows = $db->fetchAll($db->select()->from(['s' => 'mailsend'], ['id', 'mailboxid', 'state', 'receivedutc' => new Zend_Db_Expr('COALESCE(s.finished, s.created)')])
+			->join(['e' => 'emailmessage'], 'e.clientid = s.clientid AND e.id = s.emailmessageid', ['subject', 'recipient', 'cc', 'sender'])
+			->joinLeft(['b' => 'mailbox'], 'b.clientid = s.clientid AND b.id = s.mailboxid', ['mailbox' => 'name'])
+			->where('s.clientid = ?', $this->clientId)->where('s.userid = ?', $this->userId)->where('s.id IN (?)', array_map('intval', $ids)));
+		$links = [];
+		foreach ($db->fetchAll('SELECT mailsendid, targettype, targetclientid, targetid FROM mailsendlink WHERE clientid = ? AND mailsendid IN (' . implode(',', array_map('intval', $ids)) . ') ORDER BY id', [$this->clientId]) as $link)
+			$links[(int)$link['mailsendid']][] = $link;
+		$keys = [];
+		foreach ($links as $list) foreach ($list as $row) $keys[] = [$row['targettype'], (int)$row['targetclientid'], (int)$row['targetid']];
+		$targets = $this->targets($keys);
+		$result = [];
+		foreach ($rows as $row) {
+			$row['recipients'] = array_map(fn($address) => ['address' => $address], array_values(array_filter(explode(',', $row['recipient'] . ',' . $row['cc']))));
+			$row += ['direction' => 'out', 'attachmentcount' => 0, 'mailbox' => $row['mailbox'] ?? $row['sender'], 'via' => []];
+			foreach ($links[(int)$row['id']] ?? [] as $link) {
+				$key = $link['targettype'] . ':' . $link['targetid'];
+				if (isset($targets[$key]) && !($object && $object['type'] === $link['targettype'] && (int)$object['id'] === (int)$link['targetid'])) $row['via'][] = $targets[$key];
+			}
+			$result[(int)$row['id']] = $row;
+		}
+		return $result;
+	}
+
 	// Link conditions (on l) of a history object; targets of types without view permission are left out.
 	private function objectLinks(array $object): array
 	{

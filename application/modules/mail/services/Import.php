@@ -112,44 +112,5 @@ class Mail_Service_Import
 	}
 
 	// Returns true only when this call created the file.
-	private function store(string $relative, string $raw, string $sha256): bool
-	{
-		$target = realpath(BASE_PATH) . '/' . $relative;
-		DEEC_Emailattachment::checkPath($target);
-		if (file_exists($target)) {
-			if (is_link($target) || !is_file($target) || !hash_equals($sha256, (string)hash_file('sha256', $target))) throw new RuntimeException('MAIL_STORAGE_CONFLICT');
-			return false;
-		}
-		$this->directory(dirname($target));
-		$temporary = $target . '.' . bin2hex(random_bytes(8)) . '.tmp';
-		$handle = @fopen($temporary, 'xb');
-		if (!$handle) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
-		try {
-			if (fwrite($handle, $raw) !== strlen($raw) || !fflush($handle) || (function_exists('fsync') && !fsync($handle))) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
-		} catch (Throwable $exception) { fclose($handle); @unlink($temporary); throw $exception; }
-		fclose($handle);
-		chmod($temporary, 0640);
-		if (!hash_equals($sha256, (string)hash_file('sha256', $temporary))) { @unlink($temporary); throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE'); }
-		// link() never replaces a file that a parallel import completed in the meantime.
-		if (!@link($temporary, $target)) {
-			@unlink($temporary);
-			if (is_file($target) && !is_link($target) && hash_equals($sha256, (string)hash_file('sha256', $target))) return false;
-			throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
-		}
-		@unlink($temporary);
-		return true;
-	}
-
-	private function directory(string $directory): void
-	{
-		$base = realpath(BASE_PATH);
-		if (!$base || !str_starts_with($directory, $base . '/')) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
-		$current = $base;
-		foreach (explode('/', substr($directory, strlen($base) + 1)) as $part) {
-			$current .= '/' . $part;
-			if (is_link($current)) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
-			if (is_dir($current)) continue;
-			if (!@mkdir($current, 0770) && !is_dir($current)) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
-		}
-	}
+	private function store(string $relative, string $raw, string $sha256): bool { return Mail_Model_Database::store($relative, $raw, $sha256); }
 }

@@ -53,6 +53,7 @@
 	'CONTACTS_HISTORY_ATTACHMENTS' => 'Anhänge: %d',
 	'CONTACTS_HISTORY_INCOMING' => 'Eingegangen',
 	'CONTACTS_HISTORY_MAILBOX_SENT' => 'Aus dem Postfach gesendet',
+	'CONTACTS_HISTORY_COMPOSE_UNCLEAR' => 'Aus DEWAWI gesendet – Versand unklar',
 	'CONTACTS_HISTORY_PAGES' => 'Seiten',
 	'CONTACTS_HISTORY_PREVIOUS' => 'Zurück',
 	'CONTACTS_HISTORY_NEXT' => 'Weiter',

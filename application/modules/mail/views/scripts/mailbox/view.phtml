@@ -24,7 +24,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_MAILBOXES')); ?></a>
 	</div>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['password', 'confirm', 'member', 'self'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['password', 'confirm', 'member', 'self', 'sender_failed'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php if ($this->notice === 'sender_failed' && $this->reason): ?> <?php echo $e($this->translate($this->reason)); ?><?php endif; ?></p><?php endif; ?>
 <?php if ($imap) echo $this->partial('mailbox/_worker.phtml', ['worker' => $this->worker]); ?>
 
 <section class="dw-mail-section">
@@ -47,9 +47,19 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 	<ul class="dw-mail-members">
 		<?php foreach ($this->members['members'] as $member): ?>
 		<li><span><?php echo $e($member['name']); ?><?php if ((int)$member['id'] === $this->self): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MEMBER_YOU')); ?></span><?php endif; ?>
-			<span class="dw-mail-muted dw-mail-member-right"><?php echo $e($this->translate((int)$member['canwork'] ? 'MAIL_MEMBER_RIGHT_WORK' : 'MAIL_MEMBER_RIGHT_READ')); ?></span></span>
+			<span class="dw-mail-muted dw-mail-member-right"><?php echo $e($this->translate((int)$member['canwork'] ? 'MAIL_MEMBER_RIGHT_WORK' : 'MAIL_MEMBER_RIGHT_READ')); ?><?php if ((int)$member['cansend']): ?> · <?php echo $e($this->translate('MAIL_MEMBER_RIGHT_SEND')); ?><?php endif; ?></span></span>
 			<span class="dw-mail-member-actions">
 				<?php echo $post('member', (int)$member['canwork'] ? 'MAIL_MEMBER_READ_ONLY' : 'MAIL_MEMBER_ALLOW_WORK', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => (int)$member['canwork'] ? 'read' : 'work', 'user' => (int)$member['id']]); ?>
+				<?php if ((int)$member['cansend']): ?>
+				<?php echo $post('member', 'MAIL_MEMBER_DENY_SEND', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'nosend', 'user' => (int)$member['id']]); ?>
+				<?php elseif ((int)$member['id'] === $this->self): ?>
+				<?php // Sending as the team mailbox oneself needs the same explicit confirmation as joining it. ?>
+				<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'member', 'id' => (int)$box['id']])); ?>"><input type="hidden" name="op" value="send"><input type="hidden" name="user" value="<?php echo (int)$member['id']; ?>">
+					<label class="dw-mail-check"><input type="checkbox" name="confirmself" value="1" required> <?php echo $e($this->translate('MAIL_MEMBER_SEND_SELF_CONFIRM')); ?></label>
+					<button type="submit" class="dw-btn dw-btn--sm dw-btn--ghost"><?php echo $e($this->translate('MAIL_MEMBER_ALLOW_SEND')); ?></button></form>
+				<?php else: ?>
+				<?php echo $post('member', 'MAIL_MEMBER_ALLOW_SEND', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'send', 'user' => (int)$member['id']]); ?>
+				<?php endif; ?>
 				<?php echo $post('member', 'MAIL_MEMBER_REMOVE', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'remove', 'user' => (int)$member['id']]); ?>
 			</span></li>
 		<?php endforeach; ?>
@@ -62,6 +72,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 			<?php foreach ($this->members['candidates'] as $candidate): ?><option value="<?php echo (int)$candidate['id']; ?>"><?php echo $e($candidate['name']); ?></option><?php endforeach; ?>
 		</select>
 		<label class="dw-mail-check"><input type="checkbox" name="canwork" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_CAN_WORK')); ?></label>
+		<label class="dw-mail-check"><input type="checkbox" name="cansend" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_CAN_SEND')); ?></label>
 		<label class="dw-mail-check" data-mail-self-confirm><input type="checkbox" name="confirmself" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_SELF_CONFIRM')); ?></label>
 		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_MEMBER_ADD_BUTTON')); ?></button>
 	</form>
@@ -69,7 +80,70 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 </section>
 <?php endif; ?>
 
+<?php if ($this->sender !== null): ?>
+<?php
+// Sender of the shared mailbox: the From address members with the send permission use, and the account that sends it.
+$sender = $this->sender;
+$open = in_array($this->notice, ['sender', 'sender_failed'], true) || $sender['problem'] !== null && $sender['mode'] !== null;
+?>
+<details class="dw-mail-details" id="mail-sender"<?php echo $open ? ' open' : ''; ?>>
+	<summary><?php echo $e($this->translate('MAIL_SENDER')); ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($sender['mode'] === null ? $this->translate('MAIL_SENDER_NONE') : ($sender['problem'] === null ? sprintf($this->translate('MAIL_SENDER_READY'), $sender['address']) : $this->translate(Mail_Service_Compose::problemKey($sender['problem'])))); ?></span></summary>
+	<?php if ($sender['conflicts']): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e(sprintf($this->translate('MAIL_SENDER_CONFLICT_USERS'), implode(', ', $sender['conflicts']))); ?></p><?php endif; ?>
+	<p class="dw-field__description"><?php echo $e($this->translate('MAIL_SENDER_HELP')); ?></p>
+	<form class="dw-mail-form" method="post" action="<?php echo $e($url(['action' => 'sender', 'id' => (int)$box['id']])); ?>" autocomplete="off">
+		<fieldset class="dw-mail-choice">
+			<legend class="dw-label"><?php echo $e($this->translate('MAIL_SENDER_ACCOUNT')); ?></legend>
+			<label class="dw-mail-check"><input type="radio" name="sendmode" value=""<?php echo $sender['mode'] === null ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_SENDER_MODE_NONE')); ?></label>
+			<label class="dw-mail-check"><input type="radio" name="sendmode" value="client"<?php echo $sender['mode'] === 'client' ? ' checked' : ''; ?><?php echo $sender['client'] ? '' : ' disabled'; ?>> <?php echo $e($sender['client'] ? sprintf($this->translate('MAIL_SENDER_MODE_CLIENT'), $sender['client']['user'], $sender['client']['host']) : $this->translate('MAIL_SENDER_MODE_CLIENT_NONE')); ?></label>
+			<label class="dw-mail-check"><input type="radio" name="sendmode" value="own"<?php echo $sender['mode'] === 'own' ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_SENDER_MODE_OWN')); ?></label>
+		</fieldset>
+		<div class="dw-mail-grid">
+			<label class="dw-label" for="mail-sendaddress"><?php echo $e($this->translate('MAIL_SENDER_ADDRESS')); ?></label>
+			<input class="dw-input" id="mail-sendaddress" name="sendaddress" type="email" maxlength="254" value="<?php echo $e($sender['address']); ?>">
+			<label class="dw-label" for="mail-sendername"><?php echo $e($this->translate('MAIL_SENDER_NAME')); ?></label>
+			<input class="dw-input" id="mail-sendername" name="sendername" maxlength="255" value="<?php echo $e($sender['name']); ?>" placeholder="<?php echo $e($box['name']); ?>">
+			<label class="dw-label" for="mail-sendsignature"><?php echo $e($this->translate('MAIL_SENDER_SIGNATURE')); ?></label>
+			<textarea class="dw-input" id="mail-sendsignature" name="sendsignature" rows="3"><?php echo $e($sender['signature']); ?></textarea>
+		</div>
+		<fieldset class="dw-mail-grid" data-mail-sender-own>
+			<legend class="dw-label"><?php echo $e($this->translate('MAIL_SENDER_MODE_OWN')); ?></legend>
+			<label class="dw-label" for="mail-smtphost"><?php echo $e($this->translate('MAIL_SENDER_SERVER')); ?></label>
+			<input class="dw-input" id="mail-smtphost" name="smtphost" maxlength="255" value="<?php echo $e($sender['smtphost']); ?>">
+			<label class="dw-label" for="mail-smtpport"><?php echo $e($this->translate('MAIL_SENDER_PORT')); ?></label>
+			<input class="dw-input" id="mail-smtpport" name="smtpport" type="number" min="1" max="65535" value="<?php echo (int)$sender['smtpport']; ?>">
+			<label class="dw-label" for="mail-smtpsecure"><?php echo $e($this->translate('MAIL_SENDER_SECURITY')); ?></label>
+			<select class="dw-select" id="mail-smtpsecure" name="smtpsecure"><option value="ssl"<?php echo $sender['smtpsecure'] === 'ssl' ? ' selected' : ''; ?>>SSL/TLS</option><option value="tls"<?php echo $sender['smtpsecure'] === 'tls' ? ' selected' : ''; ?>>STARTTLS</option></select>
+			<label class="dw-label" for="mail-smtpuser"><?php echo $e($this->translate('MAIL_USERNAME')); ?></label>
+			<input class="dw-input" id="mail-smtpuser" name="smtpuser" maxlength="255" value="<?php echo $e($sender['smtpuser']); ?>">
+			<label class="dw-label" for="mail-smtppass"><?php echo $e($this->translate('MAIL_PASSWORD')); ?></label>
+			<input class="dw-input" id="mail-smtppass" name="smtppass" type="password" autocomplete="new-password" placeholder="<?php echo $e($sender['password'] === 'ready' ? $this->translate('MAIL_SENDER_PASSWORD_KEEP') : ''); ?>">
+		</fieldset>
+		<p class="dw-field__description"><?php echo $e($this->translate('MAIL_SENDER_TEST_HELP')); ?></p>
+		<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($this->translate('MAIL_SENDER_SAVE')); ?></button>
+	</form>
+</details>
+<?php endif; ?>
+
 <?php if ($this->folders): ?>
+<?php
+// Copy of sent messages on the mail server (default off): an explicitly chosen folder or the one marked as Sent.
+$candidates = array_values(array_filter($this->folders, static fn(array $folder) => (int)$folder['selectable'] && $folder['serverremoved'] === null && $folder['name'] !== Mail_Service_Folders::INBOX));
+$marked = array_values(array_filter($candidates, static fn(array $folder) => $folder['role'] === 'sent' && (int)$folder['specialuse']));
+?>
+<details class="dw-mail-details" id="mail-sentcopy"<?php echo in_array($this->notice, ['sentcopy_on', 'sentcopy_off'], true) ? ' open' : ''; ?>>
+	<summary><?php echo $e($this->translate('MAIL_SENTCOPY')); ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate((int)$box['sentcopy'] ? 'MAIL_SENTCOPY_ON' : 'MAIL_SENTCOPY_OFF')); ?></span></summary>
+	<p class="dw-field__description"><?php echo $e($this->translate('MAIL_SENTCOPY_HELP')); ?></p>
+	<form class="dw-mail-form" method="post" action="<?php echo $e($url(['action' => 'sentcopy', 'id' => (int)$box['id']])); ?>">
+		<label class="dw-mail-check"><input type="checkbox" name="sentcopy" value="1"<?php echo (int)$box['sentcopy'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_SENTCOPY_ENABLE')); ?></label>
+		<label class="dw-label" for="mail-sentfolder"><?php echo $e($this->translate('MAIL_SENTCOPY_FOLDER')); ?></label>
+		<select class="dw-select" id="mail-sentfolder" name="folder">
+			<option value=""><?php echo $e($marked ? sprintf($this->translate('MAIL_SENTCOPY_FOLDER_MARKED'), Mail_Service_Folders::label($marked[0], fn(string $key) => $this->translate($key))) : $this->translate('MAIL_SENTCOPY_FOLDER_NONE')); ?></option>
+			<?php foreach ($candidates as $folder): ?><option value="<?php echo (int)$folder['id']; ?>"<?php echo (int)$folder['id'] === (int)$box['sentfolderid'] ? ' selected' : ''; ?>><?php echo $e(Mail_Service_Folders::path($folder)); ?></option><?php endforeach; ?>
+		</select>
+		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_SENTCOPY_SAVE')); ?></button>
+	</form>
+</details>
+
 <?php
 // Folder choice: the owner of a personal mailbox decides what is retrieved, administrators release folders of a shared one.
 $personal = $box['type'] === 'personal';

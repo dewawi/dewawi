@@ -19,16 +19,20 @@ final class DEEC_Mail_Imap
 
 	// Longest folder name used: the stored server name (mailfolder.name).
 	public const MAX_FOLDER = 255;
+	// Continuations (literals) written so far; tells whether a message of append() left this side.
+	private int $continued = 0;
 
-	// Reading commands, FETCH only of metadata and BODY.PEEK sections; the only change is \Seen on listed UIDs. Folders are
-	// listed with fixed arguments and opened by a quoted name of printable ASCII (IMAP modified UTF-7), never by a literal.
+	// Reading commands, FETCH only of metadata and BODY.PEEK sections; the only changes are \Seen on listed UIDs and
+	// APPEND of one message (a sent message to a Sent folder, see append()). Folders are listed with fixed arguments and
+	// opened by a quoted name of printable ASCII (IMAP modified UTF-7), never by a literal.
 	public static function allowed(string $command): bool
 	{
 		$item = '(?:UID|FLAGS|RFC822\.SIZE|INTERNALDATE|BODY\.PEEK\[\])';
 		$uids = '[0-9]+(?:,[0-9]+)*';
 		$folder = '"(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\\\[\\\\"]){1,' . self::MAX_FOLDER . '}"';
 		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|(?:LIST|LSUB) "" "\*"|(?:EXAMINE|SELECT) ' . $folder . '(?: \(CONDSTORE\))?'
-			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\))$/D', $command);
+			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\)'
+			. '|APPEND ' . $folder . ' \(\\\\Seen\) \{[1-9][0-9]{0,8}\})$/D', $command);
 	}
 
 	/** @param array{deadline?: float, cafile?: ?string, connect?: int} $options */
@@ -257,6 +261,26 @@ final class DEEC_Mail_Imap
 		return $body;
 	}
 
+	// Largest message stored with append(): the largest message the sending code prepares (DEEC_Mail_Compose::MAX_MIME).
+	public const MAX_APPEND = 26214400;
+
+	/**
+	 * Stores one message, marked as read, in a folder (never the INBOX). Returns [uidvalidity, uid] when the server
+	 * reports them (APPENDUID, RFC 4315), [] when it stored the message without reporting where, null when it refused.
+	 * @throws DEEC_Mail_ImapException; its category is 'unclear' when the connection ended after the message was sent,
+	 * so the server may or may not have stored it.
+	 */
+	public function append(string $folder, string $message): ?array
+	{
+		if (strcasecmp($folder, 'INBOX') === 0 || !self::folderName($folder)) throw new LogicException('IMAP append folder not allowed');
+		if ($message === '' || strlen($message) > self::MAX_APPEND) throw new DEEC_Mail_ImapException('too_large');
+		$sent = $this->continued;
+		try { $status = $this->command('APPEND "' . addcslashes($folder, '"\\') . '" (\\Seen) {' . strlen($message) . '}', [$message], null, true); }
+		catch (DEEC_Mail_ImapException $exception) { throw $this->continued > $sent ? new DEEC_Mail_ImapException('unclear') : $exception; }
+		if ($status === null) return null;
+		return preg_match('/^\[APPENDUID ([1-9][0-9]{0,9}) ([1-9][0-9]{0,9})\]/i', $status, $match) && (int)$match[1] <= 4294967295 && (int)$match[2] <= 4294967295 ? [(int)$match[1], (int)$match[2]] : [];
+	}
+
 	public function logout(): void
 	{
 		try { if ($this->socket) $this->command('LOGOUT'); } catch (DEEC_Mail_ImapException $exception) {}
@@ -303,6 +327,7 @@ final class DEEC_Mail_Imap
 			if (str_starts_with($line, '+')) {
 				if (!$continuations) throw new DEEC_Mail_ImapException('protocol');
 				$this->write(array_shift($continuations) . "\r\n");
+				$this->continued++;
 				continue;
 			}
 			if (str_starts_with($line, $tag . ' ')) {

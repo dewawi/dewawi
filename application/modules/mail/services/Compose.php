@@ -1,0 +1,444 @@
+<?php
+
+/**
+ * Writing email in the selected (home) tenant: who may send as whom, the private drafts of each author and their
+ * attachments. A draft belongs to its author only; it is never an IMAP draft and never visible to colleagues.
+ *
+ * Senders (identities): "user" is the author's own SMTP account of the profile (free send permission of contacts,
+ * contacts/email/send); a shared mailbox can be used by members with the send permission (mailboxuser.cansend) once an
+ * administrator configured its sender (Mail_Service_Mailbox::sender()). Replies and forwards of a message use the
+ * sender of the message's mailbox: the owner's profile account for a personal mailbox, the shared mailbox otherwise.
+ * Every check is repeated when sending (Mail_Service_Send).
+ */
+class Mail_Service_Compose
+{
+	public const KINDS = ['new', 'reply', 'replyall', 'forward'];
+	public const MAX_RECIPIENTS = 100;
+	public const MAX_SUBJECT = 900;
+	public const MAX_BODY = 2097152;
+	public const MAX_FILES = 20;
+	public const MAX_ATTACHMENTS = 15728640;
+	// Largest prepared message (MIME, base64 attachments included) the sending code hands over or stores.
+	public const MAX_MIME = DEEC_Mail_Imap::MAX_APPEND;
+	// Longest References header kept unencoded on one line (RFC 5322 2.1.1, 3.6.4).
+	public const MAX_REFERENCES = 900;
+	private const PREFIXES = '(?:re|aw|antw|sv|vs|wg|fw|fwd|tr)(?:\[[0-9]+\])?\s*:\s*';
+
+	private Zend_Db_Adapter_Abstract $db;
+	private int $clientId;
+	private int $userId;
+	private DEEC_Permission $permission;
+
+	public function __construct(?Zend_Db_Adapter_Abstract $db = null)
+	{
+		$context = DEEC_Mail_Access::context();
+		// Only in the account's own tenant: switched, parent or child tenants never lend their senders or drafts.
+		if (!$context || !DEEC_Mail_Access::home()) throw new RuntimeException('MAIL_DENIED', 403);
+		[$this->clientId, $this->userId] = $context;
+		$this->permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		$this->db = $db ?? Mail_Model_Database::adapter();
+	}
+
+	public function userId(): int { return $this->userId; }
+	public function clientId(): int { return $this->clientId; }
+	public function db(): Zend_Db_Adapter_Abstract { return $this->db; }
+
+	/**
+	 * The author's personal sender: address and name of the profile's SMTP account, with a problem code when it cannot
+	 * be used: permission, missing, reauthorize, unavailable or conflict (the address is the one of a shared mailbox of
+	 * the tenant: sending as that mailbox needs its send permission, never the profile).
+	 */
+	public function personal(): array
+	{
+		$user = $this->db->fetchRow('SELECT id, clientid, name, smtphost, smtpauth, smtpsecure, smtpuser, smtppass, smtpcredential, emailsender, emailsignature FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0',
+			[$this->userId, $this->clientId]) ?: [];
+		$address = strtolower((string)DEEC_Filter::email((string)($user['smtpuser'] ?? '')));
+		$identity = ['key' => 'user', 'mailboxid' => null, 'address' => $address, 'name' => trim((string)($user['emailsender'] ?? '')) ?: (string)($user['name'] ?? ''),
+			'signature' => (string)($user['emailsignature'] ?? ''), 'problem' => null, 'conflict' => null];
+		if (!$this->permission->hasActionPermission('contacts', 'contact', 'send')) return ['problem' => 'permission'] + $identity;
+		if (!$user || trim((string)$user['smtphost']) === '' || !DEEC_Filter::isValidEmail($address)) return ['problem' => 'missing'] + $identity;
+		$conflict = $this->db->fetchOne("SELECT name FROM mailbox WHERE clientid = ? AND deleted = 0 AND type = 'shared' AND (LOWER(address) = ? OR LOWER(sendaddress) = ?) ORDER BY id LIMIT 1",
+			[$this->clientId, $address, $address]);
+		if ($conflict !== false) return ['problem' => 'conflict', 'conflict' => $conflict] + $identity;
+		$state = DEEC_Mail_Smtp::state('user', $user);
+		return ['problem' => $state === 'ready' ? null : ($state === 'none' ? 'missing' : $state)] + $identity;
+	}
+
+	/** Sender of a shared mailbox for this member, or null when the user is no member. Problem codes: send_denied, sender_missing, sender_reapprove, sender_password. */
+	public function shared(int $mailboxId): ?array
+	{
+		$row = $this->db->fetchRow("SELECT b.*, mu.cansend FROM mailbox b JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id AND mu.userid = ?"
+			. " JOIN user u ON u.id = mu.userid AND u.clientid = mu.clientid AND u.activated = 1 AND u.deleted = 0 WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0 AND b.type = 'shared'",
+			[$this->userId, $this->clientId, $mailboxId]);
+		if (!$row) return null;
+		$identity = ['key' => 'mailbox:' . (int)$row['id'], 'mailboxid' => (int)$row['id'], 'address' => strtolower((string)($row['sendaddress'] ?: $row['address'])),
+			'name' => (string)($row['sendername'] ?: $row['name']), 'mailbox' => (string)$row['name'], 'signature' => (string)$row['sendsignature'], 'problem' => null, 'conflict' => null];
+		if (!(int)$row['cansend']) return ['problem' => 'send_denied'] + $identity;
+		try { self::senderSmtp($this->db, $row); }
+		catch (DomainException $exception) { return ['problem' => $exception->getMessage()] + $identity; }
+		return $identity;
+	}
+
+	/**
+	 * SMTP settings of a shared mailbox's sender (for DEEC_Email::sendMessage()). The tenant account counts only for the
+	 * endpoint an administrator approved; the mailbox's own account only with a password bound to its endpoint.
+	 * @throws DomainException sender_missing, sender_reapprove, sender_password; RuntimeException when the key is unusable
+	 */
+	public static function senderSmtp(Zend_Db_Adapter_Abstract $db, array $mailbox): array
+	{
+		if ($mailbox['sendmode'] === 'client') {
+			$config = $db->fetchRow('SELECT id, clientid, smtphost, smtpport, smtpauth, smtpsecure, smtpuser, smtppass, smtpcredential FROM config WHERE clientid = ? ORDER BY id LIMIT 1', [(int)$mailbox['clientid']]);
+			if (!$config || DEEC_Mail_Smtp::endpoint('client', $config) === null) throw new DomainException('sender_missing');
+			if (empty($mailbox['sendbinding']) || !hash_equals((string)$mailbox['sendbinding'], self::binding(DEEC_Mail_Smtp::endpoint('client', $config)))) throw new DomainException('sender_reapprove');
+			$source = 'client';
+		} elseif ($mailbox['sendmode'] === 'own') {
+			$config = $mailbox;
+			$source = 'mailbox';
+		} else throw new DomainException('sender_missing');
+		if (!DEEC_Filter::isValidEmail((string)($mailbox['sendaddress'] ?: $mailbox['address']))) throw new DomainException('sender_missing');
+		try { $smtp = DEEC_Mail_Smtp::config($source, $config); }
+		catch (DomainException | InvalidArgumentException $exception) { throw new DomainException('sender_password'); }
+		if (!$smtp || !$smtp['auth']) throw new DomainException('sender_password');
+		return $smtp;
+	}
+
+	/** Approval binding of the tenant account: server, port, transport and account name (never the password). */
+	public static function binding(?array $endpoint): string
+	{
+		if (!$endpoint) return '';
+		return hash('sha256', json_encode([DEEC_Mail_NetworkPolicy::host($endpoint['host']) ?? strtolower($endpoint['host']), (int)$endpoint['port'], $endpoint['secure'], $endpoint['user']], JSON_THROW_ON_ERROR));
+	}
+
+	/** Every sender this user may write new messages with (usable ones and those with a problem to fix). */
+	public function identities(): array
+	{
+		$list = [$this->personal()];
+		foreach ($this->db->fetchCol("SELECT b.id FROM mailbox b JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id WHERE b.clientid = ? AND mu.userid = ? AND mu.cansend = 1 AND b.deleted = 0 AND b.type = 'shared' ORDER BY b.name, b.id",
+			[$this->clientId, $this->userId]) as $id) if ($identity = $this->shared((int)$id)) $list[] = $identity;
+		return $list;
+	}
+
+	/** Message key of a sender problem (personal() and shared() codes). */
+	public static function problemKey(string $problem): string { return 'MAIL_SENDER_' . strtoupper((string)preg_replace('/^sender_/', '', $problem)); }
+
+	/** Whether the user can write at all (navigation and the compose pages). */
+	public function available(): bool
+	{
+		foreach ($this->identities() as $identity) if ($identity['problem'] === null) return true;
+		return false;
+	}
+
+	/**
+	 * Senders allowed for a draft: any usable one for a new message; for a reply or forward only the sender of the
+	 * source message's mailbox, and only for a reader who may send as it.
+	 * @return array list of identities (with problems); empty when the source does not allow writing from it
+	 */
+	public function allowed(string $kind, ?array $source): array
+	{
+		if ($kind === 'new') return $this->identities();
+		if (!$source) return [];
+		if ($source['mailboxtype'] === 'personal') return (int)$source['owneruserid'] === $this->userId ? [$this->personal()] : [];
+		$identity = $this->shared((int)$source['mailboxid']);
+		return $identity ? [$identity] : [];
+	}
+
+	/** A message the user may read (Mail_Model_Inbox rules) with its mailbox owner, for replies and forwards. */
+	public function source(int $id): array
+	{
+		$message = (new Mail_Model_Inbox($this->db))->message($id);
+		$message['owneruserid'] = (int)$this->db->fetchOne('SELECT owneruserid FROM mailbox WHERE clientid = ? AND id = ?', [$this->clientId, (int)$message['mailboxid']]);
+		return $message;
+	}
+
+	/** Own addresses that never get a reply: every sender address of the user and the addresses of the mailbox. */
+	private function own(?array $source): array
+	{
+		$own = [];
+		foreach ($this->identities() as $identity) $own[] = $identity['address'];
+		$own[] = strtolower((string)$this->db->fetchOne('SELECT email FROM user WHERE id = ? AND clientid = ?', [$this->userId, $this->clientId]));
+		if ($source) foreach ($this->db->fetchRow('SELECT address, sendaddress FROM mailbox WHERE clientid = ? AND id = ?', [$this->clientId, (int)$source['mailboxid']]) ?: [] as $value) $own[] = strtolower((string)$value);
+		return array_values(array_filter(array_unique($own)));
+	}
+
+	/**
+	 * Initial content of a new draft (not stored until the author changes something): recipients from the source's
+	 * headers only (Reply-To before From; for an own sent message its recipients), the subject with exactly one prefix,
+	 * the sender's signature once and the quoted original. Nothing is guessed.
+	 */
+	public function prefill(string $kind, ?int $sourceId, ?string $identityKey = null): array
+	{
+		if (!in_array($kind, self::KINDS, true) || ($kind === 'new') !== ($sourceId === null)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$source = $sourceId ? $this->source($sourceId) : null;
+		$identities = array_values(array_filter($this->allowed($kind, $source), fn(array $identity) => $identity['problem'] === null));
+		if (!$identities) throw new RuntimeException('MAIL_COMPOSE_DENIED', 403);
+		$identity = $identities[0];
+		foreach ($identities as $candidate) if ($candidate['key'] === $identityKey) $identity = $candidate;
+		$values = ['kind' => $kind, 'sourceid' => $sourceId, 'identity' => $identity['key'], 'recipients' => '', 'cc' => '', 'bcc' => '', 'subject' => '', 'body' => self::signature($identity['signature'])];
+		if (!$source) return $values;
+		$own = $this->own($source);
+		$addresses = fn(array $list) => array_values(array_filter(array_map(fn(array $item) => strtolower((string)$item['address']), $list), fn(string $address) => DEEC_Filter::isValidEmail($address)));
+		$subject = (string)preg_replace('/^\s*(?:' . self::PREFIXES . ')+/iu', '', (string)$source['subject']);
+		$translate = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+		$prefix = fn(string $key, string $fallback) => $translate ? $translate->t($key) : $fallback;
+		if ($kind === 'forward') {
+			$values['subject'] = $prefix('MAIL_COMPOSE_PREFIX_FORWARD', 'Fwd:') . ' ' . $subject;
+		} else {
+			$values['subject'] = $prefix('MAIL_COMPOSE_PREFIX_REPLY', 'Re:') . ' ' . $subject;
+			$sender = strtolower((string)$source['fromaddress']);
+			// An own sent message is answered to its recipients (the partner), never to oneself.
+			$to = in_array($sender, $own, true) ? $addresses($source['recipients']) : ($addresses($source['replyto']) ?: (DEEC_Filter::isValidEmail($sender) ? [$sender] : []));
+			$cc = $kind === 'replyall' ? array_merge($addresses($source['recipients']), $addresses($source['cc'])) : [];
+			$to = array_values(array_unique(array_diff($to, $own)));
+			$values['recipients'] = implode(', ', $to);
+			$values['cc'] = implode(', ', array_values(array_unique(array_diff($cc, $own, $to))));
+		}
+		$values['body'] .= self::quote($source, $kind, $translate);
+		return $values;
+	}
+
+	// The signature once, marked so that a change of the sender replaces it instead of adding a second one.
+	public static function signature(string $signature): string
+	{
+		$html = trim(DEEC_Mail_Html::sanitize($signature)['html']);
+		return '<p></p><div class="dw-signature">' . ($html !== '' ? '<p>-- </p>' . $html : '') . '</div>';
+	}
+
+	/** The original as quoted, sanitized content: never scripts, forms or external images; its text is never evaluated. */
+	public static function quote(array $source, string $kind, $translate = null): string
+	{
+		$t = fn(string $key) => $translate ? $translate->t($key) : $key;
+		$e = fn($value) => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+		$html = $source['bodyhtml'] !== null ? trim(DEEC_Mail_Html::sanitize((string)$source['bodyhtml'])['html']) : '';
+		$content = $html !== '' ? $html : nl2br($e(trim((string)$source['bodytext'])), false);
+		$from = trim((string)$source['fromname']) !== '' ? $source['fromname'] . ' <' . $source['fromaddress'] . '>' : (string)$source['fromaddress'];
+		$utc = $source['sentutc'] ?? $source['receivedutc'];
+		// In the author's language and time zone, as the message list shows it.
+		$date = $utc ? (string)(new IntlDateFormatter($translate ? $translate->getLocale() : 'en_US', IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, date_default_timezone_get()))
+			->format(new DateTimeImmutable($utc, new DateTimeZone('UTC'))) : '';
+		if ($kind === 'forward') {
+			$list = fn(array $items) => implode(', ', array_map(fn(array $item) => $item['address'], $items));
+			$header = '<p>-------- ' . $e($t('MAIL_COMPOSE_FORWARDED')) . ' --------<br>' . $e($t('MAIL_FROM')) . ': ' . $e($from) . '<br>' . $e($t('MAIL_DATE')) . ': ' . $e($date)
+				. '<br>' . $e($t('MAIL_SUBJECT')) . ': ' . $e($source['subject']) . '<br>' . $e($t('MAIL_TO')) . ': ' . $e($list($source['recipients']))
+				. ($source['cc'] ? '<br>' . $e($t('MAIL_CC')) . ': ' . $e($list($source['cc'])) : '') . '</p>';
+			return $header . '<div class="dw-quote">' . $content . '</div>';
+		}
+		return '<p>' . $e(sprintf($t('MAIL_COMPOSE_WROTE'), $date, $from)) . '</p><blockquote class="dw-quote">' . $content . '</blockquote>';
+	}
+
+	/**
+	 * Addresses from a recipient field: separated by comma, semicolon or line breaks, optionally as "Name <address>".
+	 * International domains are converted to their ASCII form. @return array{0: list<string>, 1: list<string>} valid, invalid
+	 */
+	public static function addresses(string $value): array
+	{
+		$valid = $invalid = [];
+		foreach (preg_split('/[,;\r\n]+/', $value) as $part) {
+			$part = trim($part);
+			if ($part === '') continue;
+			$address = preg_match('/<([^<>]*)>\s*$/', $part, $match) ? trim($match[1]) : $part;
+			$address = (string)DEEC_Filter::email($address);
+			$at = strrpos($address, '@');
+			if ($at !== false && preg_match('/[^\x00-\x7f]/', substr($address, $at + 1)) && function_exists('idn_to_ascii')) {
+				$domain = idn_to_ascii(substr($address, $at + 1), IDNA_DEFAULT | IDNA_USE_STD3_RULES | IDNA_CHECK_BIDI | IDNA_CHECK_CONTEXTJ | IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
+				$address = $domain !== false ? substr($address, 0, $at + 1) . $domain : $address;
+			}
+			if (strlen($address) <= 254 && filter_var($address, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n<>",;]/', $address)) $valid[strtolower($address)] = strtolower($address);
+			else $invalid[] = $part;
+		}
+		return [array_values($valid), $invalid];
+	}
+
+	/** Own drafts in a state (open: still editable). */
+	public function drafts(string $state = 'open'): array
+	{
+		return $this->db->fetchAll('SELECT d.id, d.kind, d.subject, d.recipients, d.modified, d.state, d.mailboxid, b.name AS mailbox FROM maildraft d LEFT JOIN mailbox b ON b.clientid = d.clientid AND b.id = d.mailboxid'
+			. ' WHERE d.clientid = ? AND d.userid = ? AND d.state = ? ORDER BY d.modified DESC, d.id DESC LIMIT 100', [$this->clientId, $this->userId, $state]);
+	}
+
+	/** One own draft with its attachments; drafts of other authors do not exist for this user (404). */
+	public function draft(int $id, bool $lock = false): array
+	{
+		$draft = $this->db->fetchRow('SELECT * FROM maildraft WHERE clientid = ? AND id = ? AND userid = ?' . ($lock ? ' FOR UPDATE' : ''), [$this->clientId, $id, $this->userId]);
+		if (!$draft) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$draft['files'] = $this->db->fetchAll('SELECT id, mailattachmentid, filename, contenttype, size, sha256, path FROM maildraftfile WHERE clientid = ? AND draftid = ? ORDER BY id', [$this->clientId, $id]);
+		return $draft;
+	}
+
+	/** The identity of a draft (key) as stored. */
+	public static function identityKey(array $draft): string { return $draft['mailboxid'] !== null ? 'mailbox:' . (int)$draft['mailboxid'] : 'user'; }
+
+	/**
+	 * Stores the author's input as the next revision of a draft; a new draft is created with its first change. Only the
+	 * revision the author's page knows can be replaced: a late response or a second window never overwrites a newer
+	 * state (409). Sent and discarded drafts are never changed again (410).
+	 * @return array{id: int, revision: int}
+	 */
+	public function save(int $id, int $revision, array $input): array
+	{
+		$values = $this->values($input);
+		$now = gmdate('Y-m-d H:i:s');
+		if ($id === 0) {
+			$kind = (string)($input['kind'] ?? '');
+			$sourceId = isset($input['sourceid']) && (int)$input['sourceid'] > 0 ? (int)$input['sourceid'] : null;
+			if (!in_array($kind, self::KINDS, true) || ($kind === 'new') !== ($sourceId === null)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$source = $sourceId ? $this->source($sourceId) : null;
+			$identity = $this->identity($kind, $source, (string)($input['identity'] ?? ''));
+			$latest = $sourceId ? (int)$this->db->fetchOne('SELECT COALESCE(MAX(id), 0) FROM mailsend WHERE clientid = ? AND sourceid = ?', [$this->clientId, $sourceId]) : 0;
+			$this->db->beginTransaction();
+			try {
+				$this->db->insert('maildraft', ['clientid' => $this->clientId, 'userid' => $this->userId, 'mailboxid' => $identity['mailboxid'], 'kind' => $kind, 'sourceid' => $sourceId, 'sourceseen' => $latest,
+					'state' => 'open', 'revision' => 1, 'created' => $now, 'modified' => $now] + $values);
+				$id = (int)$this->db->lastInsertId();
+				// A forward carries the original's attachments whose bytes can be proven identical; the author may remove them.
+				if ($kind === 'forward') foreach ($this->forwardable($source) as $part) $this->db->insert('maildraftfile', ['clientid' => $this->clientId, 'draftid' => $id, 'mailattachmentid' => (int)$part['id'],
+					'filename' => $part['filename'], 'contenttype' => $part['contenttype'], 'size' => (int)$part['size'], 'sha256' => $part['sha256'], 'created' => $now]);
+				$this->db->commit();
+			} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+			return ['id' => $id, 'revision' => 1];
+		}
+		$draft = $this->draft($id);
+		$identity = $this->identity((string)$draft['kind'], $draft['sourceid'] !== null ? $this->source((int)$draft['sourceid']) : null, (string)($input['identity'] ?? self::identityKey($draft)));
+		$this->revise($id, $revision, ['mailboxid' => $identity['mailboxid']] + $values);
+		return ['id' => $id, 'revision' => $revision + 1];
+	}
+
+	/**
+	 * The revision that holds exactly the given input: $revision when nothing differs, otherwise the stored next one. Sending
+	 * a form without scripts this way sends what the author sees, never an older or newer state.
+	 */
+	public function current(int $id, int $revision, array $input): int
+	{
+		$draft = $this->draft($id);
+		if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
+		if ((int)$draft['revision'] !== $revision) throw new RuntimeException('MAIL_DRAFT_CONFLICT', 409);
+		$same = (string)($input['identity'] ?? self::identityKey($draft)) === self::identityKey($draft);
+		foreach ($this->values($input) as $column => $value) $same = $same && (string)$draft[$column] === (string)$value;
+		return $same ? $revision : $this->save($id, $revision, $input)['revision'];
+	}
+
+	/** Whether input for a new message holds nothing of the author's own (only the sender's signature): it is not stored. */
+	public static function blank(array $input): bool
+	{
+		foreach (['recipients', 'cc', 'bcc', 'subject'] as $name) if (trim(is_string($input[$name] ?? null) ? $input[$name] : '') !== '') return false;
+		$body = (string)preg_replace('~<div class="dw-signature">.*</div>~is', '', is_string($input['body'] ?? null) ? $input['body'] : '');
+		return trim(html_entity_decode(strip_tags($body), ENT_QUOTES | ENT_HTML5, 'UTF-8'), " \t\n\r\0\x0B\u{a0}") === '' && empty($input['targets']);
+	}
+
+	// The next revision of an open draft, only from the revision the author saw. @throws 410 (sent or discarded), 409 (changed)
+	private function revise(int $id, int $revision, array $values): void
+	{
+		$changed = $this->db->query('UPDATE maildraft SET ' . implode(', ', array_map(fn(string $column) => $column . ' = ?', array_keys($values))) . ($values ? ', ' : '')
+			. 'revision = revision + 1, modified = ? WHERE clientid = ? AND id = ? AND userid = ? AND state = \'open\' AND revision = ?',
+			[...array_values($values), gmdate('Y-m-d H:i:s'), $this->clientId, $id, $this->userId, $revision])->rowCount();
+		if ($changed === 1) return;
+		$state = $this->draft($id)['state'];
+		throw $state === 'open' ? new RuntimeException('MAIL_DRAFT_CONFLICT', 409) : new RuntimeException('MAIL_DRAFT_CLOSED', 410);
+	}
+
+	// The sender of a draft: one of the allowed and usable ones (repeated with every change). @throws 403
+	private function identity(string $kind, ?array $source, string $key): array
+	{
+		foreach ($this->allowed($kind, $source) as $identity) if ($identity['key'] === $key && $identity['problem'] === null) return $identity;
+		throw new RuntimeException('MAIL_COMPOSE_DENIED', 403);
+	}
+
+	// Stored fields of a draft from the input; recipient fields keep the text as typed (checked when sending).
+	private function values(array $input): array
+	{
+		$text = fn(string $name, int $limit) => mb_substr(str_replace("\0", '', is_string($input[$name] ?? null) ? $input[$name] : ''), 0, $limit, 'UTF-8');
+		$body = is_string($input['body'] ?? null) ? $input['body'] : '';
+		if (strlen($body) > self::MAX_BODY) throw new DomainException('MAIL_COMPOSE_BODY_TOO_LONG');
+		if (!preg_match('//u', $body)) throw new DomainException('MAIL_COMPOSE_INVALID');
+		$targets = array_slice(Mail_Service_Links::keys((array)($input['targets'] ?? [])), 0, 20);
+		return ['recipients' => $text('recipients', 30000), 'cc' => $text('cc', 30000), 'bcc' => $text('bcc', 30000), 'subject' => $text('subject', self::MAX_SUBJECT + 100),
+			'body' => $body, 'targets' => $targets ? implode(',', array_map(fn(array $key) => $key[0] . ':' . $key[1], $targets)) : null];
+	}
+
+	/** Attachments of a source message that can be forwarded: only parts whose original bytes are verified. */
+	public function forwardable(?array $source): array
+	{
+		if (!$source || !$source['attachments']) return [];
+		$unverified = (new Mail_Model_Inbox($this->db))->unverifiedAttachments($source);
+		$parts = [];
+		foreach ($this->db->fetchAll('SELECT id, ordering, filename, contenttype, size, sha256 FROM mailattachment WHERE clientid = ? AND mailmessageid = ? ORDER BY ordering', [$this->clientId, (int)$source['id']]) as $part) {
+			if (!in_array((int)$part['ordering'], $unverified, true) && DEEC_Emailattachment::validFilename((string)$part['filename'])) $parts[] = $part;
+		}
+		return $parts;
+	}
+
+	/** Adds an uploaded file (DEEC_Emailattachment::validUpload()) to the draft as its next revision. */
+	public function upload(int $id, int $revision, string $filename, string $temporary): array
+	{
+		$draft = $this->draft($id);
+		if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
+		if (!is_uploaded_file($temporary) && PHP_SAPI !== 'cli') throw new DomainException('MAIL_COMPOSE_UPLOAD_INVALID');
+		if (!DEEC_Emailattachment::validUpload($filename, $temporary)) throw new DomainException('MAIL_COMPOSE_UPLOAD_INVALID');
+		if (count($draft['files']) >= self::MAX_FILES || array_sum(array_column($draft['files'], 'size')) + filesize($temporary) > self::MAX_ATTACHMENTS) throw new DomainException('MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE');
+		$content = (string)file_get_contents($temporary);
+		$sha256 = hash('sha256', $content);
+		$path = Mail_Model_Database::draftPath($this->clientId, $id, $sha256);
+		Mail_Model_Database::store($path, $content, $sha256);
+		$this->db->beginTransaction();
+		try {
+			$this->revise($id, $revision, []);
+			$this->db->insert('maildraftfile', ['clientid' => $this->clientId, 'draftid' => $id, 'filename' => $filename, 'contenttype' => (new finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: 'application/octet-stream',
+				'size' => strlen($content), 'sha256' => $sha256, 'path' => $path, 'created' => gmdate('Y-m-d H:i:s')]);
+			$this->db->commit();
+		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+		return ['id' => $id, 'revision' => $revision + 1];
+	}
+
+	/** Removes an attachment from the draft as its next revision; an uploaded file is deleted once no other entry needs it. */
+	public function removeFile(int $id, int $revision, int $fileId): array
+	{
+		$file = $this->db->fetchRow('SELECT f.id, f.path FROM maildraftfile f JOIN maildraft d ON d.clientid = f.clientid AND d.id = f.draftid WHERE f.clientid = ? AND f.draftid = ? AND f.id = ? AND d.userid = ?',
+			[$this->clientId, $id, $fileId, $this->userId]);
+		if (!$file) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$this->db->beginTransaction();
+		try {
+			$this->revise($id, $revision, []);
+			$this->db->delete('maildraftfile', ['clientid = ?' => $this->clientId, 'id = ?' => $fileId]);
+			$this->db->commit();
+		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+		$this->cleanup($id, $file['path'] !== null ? [$file['path']] : []);
+		return ['id' => $id, 'revision' => $revision + 1];
+	}
+
+	/** Discards an open draft of the author; it never comes back. */
+	public function discard(int $id, int $revision): void
+	{
+		$this->db->beginTransaction();
+		try {
+			$this->revise($id, $revision, ['state' => 'discarded']);
+			$paths = $this->db->fetchCol('SELECT path FROM maildraftfile WHERE clientid = ? AND draftid = ? AND path IS NOT NULL', [$this->clientId, $id]);
+			$this->db->delete('maildraftfile', ['clientid = ?' => $this->clientId, 'draftid = ?' => $id]);
+			$this->db->commit();
+		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+		$this->cleanup($id, $paths);
+	}
+
+	// Deletes uploaded files of a draft that no attachment entry of it references any more (only own draft files).
+	public function cleanup(int $id, array $paths): void
+	{
+		foreach (array_unique($paths) as $path) {
+			if ($this->db->fetchOne('SELECT 1 FROM maildraftfile WHERE clientid = ? AND draftid = ? AND path = ? LIMIT 1', [$this->clientId, $id, $path])) continue;
+			try { Mail_Model_Database::remove((string)$path); }
+			catch (Throwable $exception) { error_log('Mail draft file cleanup failed: ' . get_class($exception)); }
+		}
+	}
+
+	/**
+	 * Recipient suggestions from contacts the user may see (the contacts module's view permission and tenant sharing):
+	 * at most 10, by name, number or address. Nothing is suggested without the permission.
+	 */
+	public function contacts(string $query): array
+	{
+		$query = mb_substr(trim($query), 0, 100, 'UTF-8');
+		if (mb_strlen($query, 'UTF-8') < 2 || !$this->permission->hasPermission('contacts', 'contact', 'view')) return [];
+		$owner = (new Mail_Service_Links($this->db))->owner('contact');
+		$like = '%' . addcslashes($query, '%_\\') . '%';
+		return $this->db->fetchAll("SELECT e.email AS address, c.name1 AS name, c.contactid AS number FROM email e JOIN contact c ON c.id = e.parentid AND c.clientid = e.clientid AND c.deleted = 0"
+			. " WHERE e.clientid = ? AND e.module = 'contacts' AND e.controller = 'contact' AND e.deleted = 0 AND e.email <> '' AND (e.email LIKE ? OR c.name1 LIKE ? OR c.name2 LIKE ? OR c.contactid LIKE ?)"
+			. ' ORDER BY c.name1, e.ordering, e.id LIMIT 10', [$owner, $like, $like, $like, $like]);
+	}
+}

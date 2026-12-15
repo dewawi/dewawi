@@ -1,0 +1,58 @@
+<?php
+$e = fn($value) => $this->escape((string)$value);
+$this->headTitle($this->translate('MAIL_DRAFTS'));
+$formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
+$date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : '';
+$url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'compose'] + $params, 'default', true);
+$usable = (bool)array_filter($this->identities, static fn(array $identity) => $identity['problem'] === null);
+$subject = fn($value) => trim((string)$value) !== '' ? $value : $this->translate('MAIL_NO_SUBJECT');
+?>
+<div class="dw-mail-header">
+	<h2 class="dw-mail-title"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></h2>
+	<div class="dw-mail-actions">
+		<?php if ($usable): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($url(['action' => 'edit'])); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_NEW')); ?></a><?php endif; ?>
+		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_INBOX')); ?></a>
+	</div>
+</div>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo $this->notice === 'closed' ? 'info' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if (!$usable): ?>
+<div class="dw-alert dw-alert--info" role="status">
+	<?php foreach ($this->identities as $identity): ?><p><?php echo $e(($identity['mailboxid'] !== null ? $identity['mailbox'] . ': ' : '') . $this->translate(Mail_Service_Compose::problemKey($identity['problem']))); ?></p><?php endforeach; ?>
+</div>
+<?php endif; ?>
+<section class="dw-mail-compose-list" aria-labelledby="mail-drafts-title">
+	<h3 id="mail-drafts-title"><?php echo $e($this->translate('MAIL_DRAFTS_OPEN')); ?></h3>
+	<?php if (!$this->drafts): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_DRAFTS_NONE')); ?></p><?php else: ?>
+	<div class="dw-table-wrap"><table class="dw-table dw-mail-list">
+		<thead><tr><th scope="col"><?php echo $e($this->translate('MAIL_SUBJECT')); ?></th><th scope="col"><?php echo $e($this->translate('MAIL_TO')); ?></th><th scope="col"><?php echo $e($this->translate('MAIL_COMPOSE_CHANGED')); ?></th></tr></thead>
+		<tbody>
+		<?php foreach ($this->drafts as $draft): ?>
+			<tr>
+				<td data-label="<?php echo $e($this->translate('MAIL_SUBJECT')); ?>"><a href="<?php echo $e($url(['action' => 'edit', 'id' => (int)$draft['id']])); ?>"><?php echo $e($subject($draft['subject'])); ?></a>
+					<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_COMPOSE_KIND_' . strtoupper($draft['kind'])) . ($draft['mailbox'] !== null ? ' · ' . $draft['mailbox'] : '')); ?></span></td>
+				<td data-label="<?php echo $e($this->translate('MAIL_TO')); ?>"><?php echo $e(mb_strimwidth((string)$draft['recipients'], 0, 80, '…', 'UTF-8')); ?></td>
+				<td data-label="<?php echo $e($this->translate('MAIL_COMPOSE_CHANGED')); ?>"><?php echo $e($date($draft['modified'])); ?></td>
+			</tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+	<?php endif; ?>
+</section>
+<?php if ($this->sends): ?>
+<section class="dw-mail-compose-list" aria-labelledby="mail-sends-title">
+	<h3 id="mail-sends-title"><?php echo $e($this->translate('MAIL_SENDS_RECENT')); ?></h3>
+	<div class="dw-table-wrap"><table class="dw-table dw-mail-list">
+		<thead><tr><th scope="col"><?php echo $e($this->translate('MAIL_SUBJECT')); ?></th><th scope="col"><?php echo $e($this->translate('MAIL_TO')); ?></th><th scope="col"><?php echo $e($this->translate('MAIL_STATUS')); ?></th></tr></thead>
+		<tbody>
+		<?php foreach ($this->sends as $send): ?>
+			<tr>
+				<td data-label="<?php echo $e($this->translate('MAIL_SUBJECT')); ?>"><a href="<?php echo $e($url(['action' => 'view', 'id' => (int)$send['id']])); ?>"><?php echo $e($subject($send['subject'])); ?></a></td>
+				<td data-label="<?php echo $e($this->translate('MAIL_TO')); ?>"><?php echo $e(mb_strimwidth(str_replace(',', ', ', (string)$send['recipient']), 0, 80, '…', 'UTF-8')); ?></td>
+				<td data-label="<?php echo $e($this->translate('MAIL_STATUS')); ?>"><span class="dw-mail-send dw-mail-send--<?php echo $e($send['state']); ?>"><?php echo $e($this->translate('MAIL_SEND_STATE_' . strtoupper($send['state']))); ?></span>
+					<span class="dw-mail-muted"><?php echo $e($date($send['created'])); ?></span></td>
+			</tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+</section>
+<?php endif; ?>

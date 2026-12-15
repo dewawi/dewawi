@@ -67,6 +67,17 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 			<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MARK_UNREAD')); ?></button>
 		</form>
 	</div>
+	<?php if ($this->answer || $this->replies): ?>
+	<div class="dw-mail-answer">
+		<?php foreach ($this->answer as $index => $kind): ?>
+		<a class="dw-btn<?php echo $index === 0 ? ' dw-btn--primary' : ''; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true) . '?' . http_build_query(['kind' => $kind, 'source' => (int)$message['id']])); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_' . strtoupper($kind))); ?></a>
+		<?php endforeach; ?>
+		<?php foreach ($this->replies as $reply): ?>
+		<span class="dw-mail-reply-state dw-mail-muted" role="status"><?php echo $e(sprintf($this->translate((in_array($reply['state'], Mail_Service_Send::RUNNING, true) ? 'MAIL_REPLY_STATE_RUNNING' : ($reply['state'] === 'unclear' ? 'MAIL_REPLY_STATE_UNCLEAR' : 'MAIL_REPLY_STATE_SENT')) . ((int)$reply['userid'] === (int)$this->self ? '_SELF' : '')),
+			(int)$reply['userid'] === $this->self ? $this->translate('MAIL_WORK_YOU') : ($reply['name'] ?? $this->translate('MAIL_WORK_UNKNOWN')), $date($reply['date']))); ?></span>
+		<?php endforeach; ?>
+	</div>
+	<?php endif; ?>
 	<?php if ($message['serverremoved']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_REMOVED_NOTICE')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>

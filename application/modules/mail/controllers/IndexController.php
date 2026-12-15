@@ -39,7 +39,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone(), $folder);
 			$folders = $this->inbox()->folders($mailboxes);
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'zone' => $this->zone(),
-				'notice' => $this->notice()] + $this->status($mailboxes));
+				'notice' => $this->notice(), 'write' => $this->writer()] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -271,6 +271,30 @@ class Mail_IndexController extends Zend_Controller_Action
 			->setBody(json_encode(['ok' => false, 'message' => $this->view->translate($code === 403 ? 'MAIL_LINK_DENIED' : 'MAIL_LINK_FAILED')]));
 	}
 
+	// Writing for this user: whether a sender is usable and the number of own open drafts; null when writing is not possible.
+	private function writer(): ?array
+	{
+		try {
+			$compose = new Mail_Service_Compose();
+			$drafts = count($compose->drafts());
+			return $compose->available() || $drafts ? ['available' => $compose->available(), 'drafts' => $drafts] : null;
+		} catch (RuntimeException $exception) { return null; }
+	}
+
+	/**
+	 * Answering a message: the kinds this reader may write from it (only with the send permission of its mailbox's sender)
+	 * and who answered it already, which every reader sees (without content or recipients).
+	 */
+	private function answers(array $message): array
+	{
+		$replies = Mail_Service_Send::replies(Mail_Model_Database::adapter(), (int)$message['clientid'], (int)$message['id']);
+		try {
+			$compose = new Mail_Service_Compose();
+			$usable = array_filter($compose->allowed('reply', $compose->source((int)$message['id'])), static fn(array $identity) => $identity['problem'] === null);
+		} catch (RuntimeException $exception) { $usable = []; }
+		return ['answer' => $usable ? ['reply', 'replyall', 'forward'] : [], 'replies' => $replies];
+	}
+
 	private function mailboxes(): ?Mail_Service_Mailbox
 	{
 		try { return new Mail_Service_Mailbox(); } catch (RuntimeException $exception) { return null; }
@@ -307,7 +331,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$notice = (string)$this->_getParam('notice', '');
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
 				'context' => $context, 'editors' => $this->inbox()->editors($message),
-				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context));
+				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}

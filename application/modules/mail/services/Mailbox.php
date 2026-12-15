@@ -67,7 +67,7 @@ class Mail_Service_Mailbox
 	private function safe(array $row): array
 	{
 		$row['credentialstored'] = (string)($row['credential'] ?? '') !== '';
-		unset($row['credential'], $row['credentialkey'], $row['authfingerprint']);
+		unset($row['credential'], $row['credentialkey'], $row['authfingerprint'], $row['smtpcredential'], $row['sendbinding']);
 		return $row;
 	}
 
@@ -447,7 +447,7 @@ class Mail_Service_Mailbox
 	{
 		$row = $this->sharedAdmin($id);
 		return [
-			'members' => $this->db->fetchAll('SELECT u.id, u.name, u.email, mu.canwork FROM mailboxuser mu JOIN user u ON u.id = mu.userid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name, u.id', [$this->clientId, (int)$row['id']]),
+			'members' => $this->db->fetchAll('SELECT u.id, u.name, u.email, mu.canwork, mu.cansend FROM mailboxuser mu JOIN user u ON u.id = mu.userid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name, u.id', [$this->clientId, (int)$row['id']]),
 			'candidates' => $this->db->fetchAll('SELECT u.id, u.name FROM user u WHERE u.clientid = ? AND u.activated = 1 AND u.deleted = 0 AND NOT EXISTS (SELECT 1 FROM mailboxuser mu WHERE mu.clientid = ? AND mu.mailboxid = ? AND mu.userid = u.id) ORDER BY u.name, u.id',
 				[$this->clientId, $this->clientId, (int)$row['id']]),
 		];
@@ -465,7 +465,7 @@ class Mail_Service_Mailbox
 	 * also get the permission to work on requests together ($canWork); an existing membership stays as it is. Only an
 	 * effective change is logged, in the same transaction: repeated, parallel and void requests leave no entry.
 	 */
-	public function member(int $id, int $userId, bool $add, bool $confirmSelf, bool $canWork = false): void
+	public function member(int $id, int $userId, bool $add, bool $confirmSelf, bool $canWork = false, bool $canSend = false): void
 	{
 		$this->sharedAdmin($id);
 		if ($add) {
@@ -473,16 +473,18 @@ class Mail_Service_Mailbox
 			if (!$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
 			if ($userId === $this->userId && !$confirmSelf) throw new DomainException('MAIL_MEMBER_SELF_CONFIRM');
 		}
-		$this->logged(function () use ($id, $userId, $add, $canWork): void {
+		$this->logged(function () use ($id, $userId, $add, $canWork, $canSend): void {
 			if (!$add) {
 				if ($this->db->delete('mailboxuser', ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId])) $this->log($id, 'member_removed', $userId);
 				return;
 			}
-			$added = $this->db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, canwork, created, createdby) VALUES (?, ?, ?, ?, ?, ?)',
-				[$this->clientId, $id, $userId, $canWork ? 1 : 0, date('Y-m-d H:i:s'), $this->userId])->rowCount();
+			// The send permission comes only with an explicit choice; an existing membership keeps its permissions.
+			$added = $this->db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, canwork, cansend, created, createdby) VALUES (?, ?, ?, ?, ?, ?, ?)',
+				[$this->clientId, $id, $userId, $canWork ? 1 : 0, $canSend ? 1 : 0, date('Y-m-d H:i:s'), $this->userId])->rowCount();
 			if (!$added) return;
 			$this->log($id, $userId === $this->userId ? 'member_self_added' : 'member_added', $userId);
 			if ($canWork) $this->log($id, 'member_work_granted', $userId);
+			if ($canSend) $this->log($id, 'member_send_granted', $userId);
 		});
 	}
 
@@ -499,6 +501,134 @@ class Mail_Service_Mailbox
 		$this->logged(function () use ($id, $userId, $canWork): void {
 			if ($this->db->update('mailboxuser', ['canwork' => $canWork ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'canwork <> ?' => $canWork ? 1 : 0]))
 				$this->log($id, $canWork ? 'member_work_granted' : 'member_work_revoked', $userId);
+		});
+	}
+
+	/**
+	 * Permission of a member to send as the shared mailbox (new messages, replies, forwards). Separate from reading and
+	 * working together; giving it to oneself needs an explicit confirmation. Only an effective change is logged.
+	 */
+	public function sending(int $id, int $userId, bool $canSend, bool $confirmSelf): void
+	{
+		$this->sharedAdmin($id);
+		if ($canSend && !$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
+		if ($this->db->fetchOne('SELECT 1 FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ?', [$this->clientId, $id, $userId]) === false) throw new DomainException('MAIL_MEMBER_INVALID');
+		if ($canSend && $userId === $this->userId && !$confirmSelf) throw new DomainException('MAIL_MEMBER_SEND_SELF_CONFIRM');
+		$this->logged(function () use ($id, $userId, $canSend): void {
+			if ($this->db->update('mailboxuser', ['cansend' => $canSend ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'cansend <> ?' => $canSend ? 1 : 0]))
+				$this->log($id, $canSend ? ($userId === $this->userId ? 'member_send_self' : 'member_send_granted') : 'member_send_revoked', $userId);
+		});
+	}
+
+	/**
+	 * Sender of a shared mailbox for its administrators: mode, address, name, signature, the account (never its
+	 * password), whether it can be used now, and users whose personal sending account uses this address (they cannot send
+	 * personally with it until it is changed in their profile).
+	 */
+	public function sender(int $id): array
+	{
+		$row = $this->db->fetchRow('SELECT * FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0', [$this->clientId, $this->sharedAdmin($id)['id']]);
+		try { Mail_Service_Compose::senderSmtp($this->db, $row); $problem = null; }
+		catch (DomainException $exception) { $problem = $exception->getMessage(); }
+		catch (RuntimeException $exception) { $problem = 'sender_password'; }
+		$config = $this->db->fetchRow('SELECT id, clientid, smtphost, smtpport, smtpauth, smtpsecure, smtpuser, smtppass, smtpcredential FROM config WHERE clientid = ? ORDER BY id LIMIT 1', [$this->clientId]) ?: null;
+		$address = strtolower((string)($row['sendaddress'] ?: $row['address']));
+		return ['mode' => $row['sendmode'], 'address' => $address, 'name' => (string)$row['sendername'], 'signature' => (string)$row['sendsignature'], 'smtphost' => (string)$row['smtphost'],
+			'smtpport' => $row['smtpport'] !== null ? (int)$row['smtpport'] : 465, 'smtpsecure' => (string)($row['smtpsecure'] ?: 'ssl'), 'smtpuser' => (string)$row['smtpuser'],
+			'password' => $row['sendmode'] === 'own' ? DEEC_Mail_Smtp::state('mailbox', $row) : 'none', 'problem' => $problem, 'authorized' => $row['sendauthorized'],
+			'client' => $config && ($endpoint = DEEC_Mail_Smtp::endpoint('client', $config)) ? ['host' => $endpoint['host'], 'user' => $endpoint['user'], 'state' => DEEC_Mail_Smtp::state('client', $config)] : null,
+			'sentcopy' => (int)$row['sentcopy'], 'sentfolderid' => $row['sentfolderid'] !== null ? (int)$row['sentfolderid'] : null,
+			'conflicts' => $this->db->fetchCol('SELECT name FROM user WHERE clientid = ? AND deleted = 0 AND LOWER(TRIM(smtpuser)) = ? ORDER BY name', [$this->clientId, $address])];
+	}
+
+	/**
+	 * Configures the sender of a shared mailbox (administrators): mode '' (none), 'client' (the tenant account, approved
+	 * for its current endpoint) or 'own' (an account for this mailbox; its password is stored only encrypted and bound to
+	 * the endpoint). A connection test (login without sending) runs before an account is stored or approved.
+	 * @throws DomainException with a translation key for the form
+	 */
+	public function saveSender(int $id, array $input, string $remoteAddress): void
+	{
+		$row = $this->db->fetchRow('SELECT * FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0', [$this->clientId, $this->sharedAdmin($id)['id']]);
+		$mode = (string)($input['sendmode'] ?? '');
+		if (!in_array($mode, ['', 'client', 'own'], true)) throw new DomainException('MAIL_SENDER_INVALID');
+		$none = ['sendmode' => null, 'sendaddress' => null, 'sendername' => null, 'sendsignature' => null, 'smtphost' => null, 'smtpport' => null, 'smtpsecure' => null, 'smtpuser' => null,
+			'smtpcredential' => null, 'sendbinding' => null, 'sendauthorized' => null, 'sendauthorizedby' => null];
+		if ($mode === '') {
+			$this->logged(function () use ($id, $none, $row): void {
+				$this->db->update('mailbox', $none, ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				if ($row['sendmode'] !== null) $this->log($id, 'sender_removed');
+			});
+			return;
+		}
+		$address = strtolower(trim((string)($input['sendaddress'] ?? ''))) ?: strtolower((string)$row['address']);
+		$name = trim((string)($input['sendername'] ?? ''));
+		$signature = trim(DEEC_Mail_Html::sanitize((string)($input['sendsignature'] ?? ''))['html']);
+		if (!DEEC_Filter::isValidEmail($address) || strlen($address) > 254 || !filter_var($address, FILTER_VALIDATE_EMAIL)) throw new DomainException('MAIL_SETUP_ADDRESS_INVALID');
+		if (mb_strlen($name) > 255 || preg_match('/[\x00-\x1f\x7f]/', $name)) throw new DomainException('MAIL_SETUP_NAME_INVALID');
+		if (strlen($signature) > 20000) throw new DomainException('MAIL_SENDER_SIGNATURE_TOO_LONG');
+		// The address of another mailbox is never borrowed: it belongs to its owner or its own members.
+		if ($this->db->fetchOne('SELECT 1 FROM mailbox WHERE clientid = ? AND id <> ? AND deleted = 0 AND (LOWER(address) = ? OR LOWER(sendaddress) = ?) LIMIT 1', [$this->clientId, $id, $address, $address]))
+			throw new DomainException('MAIL_SENDER_ADDRESS_FOREIGN');
+		$values = ['sendmode' => $mode, 'sendaddress' => $address, 'sendername' => $name !== '' ? $name : null, 'sendsignature' => $signature !== '' ? $signature : null];
+		$now = gmdate('Y-m-d H:i:s');
+		if ($mode === 'client') {
+			$config = $this->db->fetchRow('SELECT id, clientid, smtphost, smtpport, smtpauth, smtpsecure, smtpuser, smtppass, smtpcredential FROM config WHERE clientid = ? ORDER BY id LIMIT 1', [$this->clientId]);
+			try { $smtp = $config ? DEEC_Mail_Smtp::config('client', $config) : null; }
+			catch (DomainException | InvalidArgumentException $exception) { throw new DomainException('MAIL_SENDER_CLIENT_MISSING'); }
+			catch (RuntimeException $exception) { throw new DomainException('MAIL_SETUP_KEY_MISSING'); }
+			if (!$smtp || !$smtp['auth']) throw new DomainException('MAIL_SENDER_CLIENT_MISSING');
+			$values += ['sendbinding' => Mail_Service_Compose::binding(DEEC_Mail_Smtp::endpoint('client', $config)), 'smtphost' => null, 'smtpport' => null, 'smtpsecure' => null, 'smtpuser' => null, 'smtpcredential' => null];
+			$test = $row['sendmode'] !== 'client' || !hash_equals((string)$row['sendbinding'], $values['sendbinding']) || !empty($input['test']);
+		} else {
+			$own = ['smtphost' => DEEC_Mail_NetworkPolicy::host((string)($input['smtphost'] ?? '')), 'smtpport' => filter_var($input['smtpport'] ?? 465, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]),
+				'smtpauth' => 1, 'smtpsecure' => in_array($input['smtpsecure'] ?? 'ssl', ['ssl', 'tls'], true) ? (string)($input['smtpsecure'] ?? 'ssl') : null, 'smtpuser' => trim((string)($input['smtpuser'] ?? ''))];
+			if (!$own['smtphost'] || !$own['smtpport'] || !$own['smtpsecure'] || $own['smtpuser'] === '' || strlen($own['smtpuser']) > 255 || preg_match('/[\x00-\x1f\x7f]/', $own['smtpuser'])) throw new DomainException('MAIL_SENDER_SERVER_INVALID');
+			$draft = array_merge($row, $own, ['sendmode' => 'own']);
+			$password = (string)($input['smtppass'] ?? '');
+			if ($password === '') {
+				// The stored password only for the endpoint it was entered for.
+				try { $password = DEEC_Mail_Smtp::password('mailbox', $draft); }
+				catch (DomainException $exception) { throw new DomainException('MAIL_SENDER_PASSWORD_REQUIRED'); }
+				catch (RuntimeException $exception) { throw new DomainException('MAIL_SETUP_KEY_MISSING'); }
+				$sealed = null;
+			} else {
+				if (strlen($password) > DEEC_Mail_Credentials::MAX_PASSWORD) throw new DomainException('MAIL_SETUP_PASSWORD_TOO_LONG');
+				if (!DEEC_Mail_Credentials::ready($this->db)) throw new DomainException('MAIL_SETUP_KEY_MISSING');
+				$sealed = DEEC_Mail_Smtp::seal($this->db, 'mailbox', $draft, $password);
+			}
+			$smtp = ['host' => $own['smtphost'], 'port' => (int)$own['smtpport'], 'secure' => $own['smtpsecure'], 'username' => $own['smtpuser'], 'password' => $password, 'auth' => true];
+			unset($password);
+			$values += $own + ['sendbinding' => null] + ($sealed !== null ? ['smtpcredential' => $sealed] : []);
+			$test = $sealed !== null || $row['sendmode'] !== 'own' || array_intersect_key($row, $own) != $own || !empty($input['test']);
+		}
+		if ($test) {
+			$limit = (new DEEC_Site_SubmissionLimiter())->consume($this->clientId, $this->userId, 'mail-connection-test', $remoteAddress, self::TEST_LIMIT, self::TEST_WINDOW);
+			if (!$limit['allowed']) throw new DomainException('MAIL_SETUP_RATE_LIMITED');
+			$failure = DEEC_Email::testConnection($smtp);
+			unset($smtp);
+			if ($failure !== null) throw new DomainException($failure);
+		}
+		$this->logged(function () use ($id, $values, $now, $test, $mode): void {
+			$this->db->update('mailbox', $values + ($test ? ['sendauthorized' => $now, 'sendauthorizedby' => $this->userId] : []) + ['modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->log($id, $test ? 'sender_' . $mode : 'sender_updated');
+		});
+	}
+
+	/**
+	 * Copy of sent messages in the Sent folder on the mail server (default off): the owner decides for a personal, an
+	 * administrator for a shared mailbox. $folderId names a folder chosen explicitly (never the INBOX); without it the
+	 * folder the server marks as Sent is used.
+	 */
+	public function sentCopy(int $id, bool $enable, ?int $folderId): void
+	{
+		$row = $this->row($id);
+		if (!($row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId && $this->home : $this->admin) || empty($row['imaphost'])) throw new RuntimeException('MAIL_DENIED', 403);
+		if ($folderId !== null && !$this->db->fetchOne('SELECT 1 FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND id = ? AND selectable = 1 AND serverremoved IS NULL AND name <> ?',
+			[$this->clientId, $id, $folderId, Mail_Service_Folders::INBOX])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$this->logged(function () use ($id, $enable, $folderId): void {
+			if ($this->db->update('mailbox', ['sentcopy' => $enable ? 1 : 0, 'sentfolderid' => $enable ? $folderId : null], ['clientid = ?' => $this->clientId, 'id = ?' => $id]))
+				$this->log($id, $enable ? 'sentcopy_on' : 'sentcopy_off');
 		});
 	}
 

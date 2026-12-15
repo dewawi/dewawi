@@ -206,3 +206,37 @@
 	.dw-mail-links__actions { margin-top: var(--dw-space-1); }
 	.dw-mail-links__form { max-width: none; }
 }
+
+/* Compose: editor, sender, suggestions and the outcome of a send. */
+.dw-mail-answer { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .75rem 0; }
+.dw-mail-compose { display: grid; gap: .75rem; max-width: 60rem; }
+.dw-field.dw-mail-compose__row { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: .5rem; align-items: center; margin: 0; }
+.dw-mail-compose__from { margin: 0; overflow-wrap: anywhere; }
+.dw-mail-compose__copies > summary { cursor: pointer; color: var(--dw-link, #1d4ed8); }
+.dw-mail-compose__copies[open] > summary { margin-bottom: .5rem; }
+.dw-mail-compose__files, .dw-mail-compose__targets { border: 1px solid var(--dw-border, #d7dde4); border-radius: 6px; padding: .5rem .75rem; margin: 0; min-width: 0; }
+.dw-mail-compose__filelist { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.dw-mail-compose__filelist li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .25rem 0; overflow-wrap: anywhere; }
+.dw-mail-compose__upload { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.dw-mail-compose__upload input[type=file] { max-width: 100%; }
+.dw-mail-compose__actions { position: sticky; bottom: 0; background: var(--dw-surface, #fff); padding: .5rem 0; }
+[data-mail-conflict][hidden] { display: none; }
+.dw-mail-compose-source { margin: .25rem 0 .75rem; overflow-wrap: anywhere; }
+.dw-mail-save-state { min-width: 8rem; text-align: right; }
+.dw-mail-suggest { list-style: none; margin: -.25rem 0 0; padding: 0; border: 1px solid var(--dw-border, #d7dde4); border-radius: 6px; max-width: 40rem; }
+.dw-mail-suggest__item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .4rem .6rem; cursor: pointer; overflow-wrap: anywhere; }
+.dw-mail-suggest__item:hover, .dw-mail-suggest__item:focus { background: var(--dw-hover, #eef2f7); }
+.dw-mail-send-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: 1rem 0; }
+.dw-mail-send-details dt { font-weight: 600; }
+.dw-mail-send-details dd { margin: 0; overflow-wrap: anywhere; }
+.dw-mail-send-rejected { margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
+.dw-mail-send { font-weight: 600; }
+.dw-mail-send--accepted { color: #15803d; }
+.dw-mail-send--partial, .dw-mail-send--unclear { color: #b45309; }
+.dw-mail-send--rejected, .dw-mail-send--failed, .dw-mail-send--blocked { color: #b91c1c; }
+.dw-mail-body--text { white-space: normal; padding: 1rem; overflow-wrap: anywhere; }
+.dw-mail-compose-list { margin-top: 1.25rem; }
+@media (max-width: 767px) {
+	.dw-field.dw-mail-compose__row { grid-template-columns: minmax(0, 1fr); gap: .25rem; align-items: stretch; }
+	.dw-mail-save-state { text-align: left; min-width: 0; }
+}

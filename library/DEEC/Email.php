@@ -122,6 +122,14 @@ class DEEC_Email {
 		return true;
 	}
 
+	/**
+	 * Sends one stored message (emailmessage) through DEEC_Emailsuppression::dispatch(). Optional context for callers that
+	 * need evidence of the handoff (mail module): 'evidence' => true records the server's reply codes
+	 * (DEEC_Mail_SmtpEvidence) and returns them as 'transport' (state, rejected addresses) without the internal message
+	 * header; 'prepared' receives the exact MIME message and its Message-ID before any connection, 'handoff' is called
+	 * right before the connection. An exception of either stops the send before SMTP. Message 'messageId' sets the
+	 * Message-ID header.
+	 */
 	public static function sendMessage(array $smtp, array $message, array $context = []): array
 	{
 		require_once(BASE_PATH.'/library/PHPMailer/Exception.php');
@@ -152,6 +160,12 @@ class DEEC_Email {
 		if($replyTo !== '') $mail->addReplyTo($replyTo);
 
 		foreach((array)($message['attachments'] ?? []) as $attachment) {
+			// Bytes already read and verified by the caller (a forwarded original part).
+			if(is_array($attachment) && array_key_exists('content', $attachment)) {
+				if(!DEEC_Emailattachment::validFilename((string)($attachment['name'] ?? ''))) throw new RuntimeException('Selected email attachment filename is invalid');
+				$mail->addStringAttachment((string)$attachment['content'], (string)$attachment['name']);
+				continue;
+			}
 			$path = is_array($attachment) ? (string)($attachment['path'] ?? '') : (string)$attachment;
 			$name = is_array($attachment) ? (string)($attachment['name'] ?? '') : '';
 			if($path === '' || !is_file($path) || !is_readable($path) || is_link($path)) throw new RuntimeException('Selected email attachment is unavailable');
@@ -164,7 +178,10 @@ class DEEC_Email {
 		}
 
 		$emailmessageId = (int)($message['emailmessageId'] ?? 0);
-		if($emailmessageId > 0) $mail->addCustomHeader('X-DEWAWI-Emailmessage-ID', (string)$emailmessageId);
+		$evidence = !empty($context['evidence']);
+		if($emailmessageId > 0 && !$evidence) $mail->addCustomHeader('X-DEWAWI-Emailmessage-ID', (string)$emailmessageId);
+		if(isset($message['messageId'])) $mail->MessageID = (string)$message['messageId'];
+		if($evidence) $mail->setSMTPInstance(new DEEC_Mail_SmtpEvidence());
 
 		foreach((array)($message['headers'] ?? []) as $name => $value) {
 			if($name !== '' && $value !== '') $mail->addCustomHeader($name, $value);
@@ -187,20 +204,49 @@ class DEEC_Email {
 
 		try {
 			if (!$mail->preSend()) return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_RECIPIENT'];
+			if (isset($context['prepared'])) ($context['prepared'])($mail->getSentMIMEMessage(), $mail->getLastMessageID());
 			$protection = new DEEC_Emailsuppression($context['connection'] ?? null);
 			$envelope = [];
 			foreach (['to' => 'getToAddresses', 'cc' => 'getCcAddresses', 'bcc' => 'getBccAddresses'] as $field => $getter) {
 				$envelope[$field] = array_column($mail->$getter(), 0);
 			}
-			return $protection->dispatch((int)($context['clientid'] ?? 0), $emailmessageId, $envelope, $mail->Subject, $mail->Body, static function () use ($mail, $smtp): array {
-				if ($mail->SMTPAuth && !self::secureLogin($mail)) return ['sent' => false, 'error' => 'MESSAGES_SMTP_SERVER_NOT_ALLOWED'];
-				try { return $mail->postSend() ? ['sent' => true, 'error' => ''] : ['sent' => false, 'error' => self::normalizeDiagnostic($mail->ErrorInfo, $smtp)]; }
-				catch (Throwable $exception) { return ['sent' => false, 'error' => 'Email transport acceptance was not confirmed: '.self::normalizeDiagnostic($exception->getMessage(), $smtp)]; }
+			$handoff = $context['handoff'] ?? null;
+			return $protection->dispatch((int)($context['clientid'] ?? 0), $emailmessageId, $envelope, $mail->Subject, $mail->Body, static function () use ($mail, $smtp, $handoff, $evidence): array {
+				if ($mail->SMTPAuth && !self::secureLogin($mail)) return ['sent' => false, 'error' => 'MESSAGES_SMTP_SERVER_NOT_ALLOWED'] + ($evidence ? ['transport' => ['state' => 'failed', 'rejected' => []]] : []);
+				if ($handoff) $handoff();
+				try { $result = $mail->postSend() ? ['sent' => true, 'error' => ''] : ['sent' => false, 'error' => self::normalizeDiagnostic($mail->ErrorInfo, $smtp)]; }
+				catch (Throwable $exception) { $result = ['sent' => false, 'error' => 'Email transport acceptance was not confirmed: '.self::normalizeDiagnostic($exception->getMessage(), $smtp)]; }
+				return $evidence ? $result + ['transport' => $mail->getSMTPInstance()->outcome()] : $result;
 			});
 		} catch (Throwable $exception) {
 			error_log('Email protection blocked message '.(int)$emailmessageId.': transport_preparation ('.get_class($exception).')');
 			return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_CONTEXT'];
 		}
+	}
+
+	/**
+	 * Connection test of an SMTP account: connect, TLS, EHLO and login, then QUIT; no MAIL FROM, so nothing is sent.
+	 * Same network and TLS rules as sendMessage(). Returns null on success, otherwise a message key.
+	 */
+	public static function testConnection(array $smtp): ?string
+	{
+		require_once(BASE_PATH.'/library/PHPMailer/Exception.php');
+		require_once(BASE_PATH.'/library/PHPMailer/PHPMailer.php');
+		require_once(BASE_PATH.'/library/PHPMailer/SMTP.php');
+		$mail = new PHPMailer\PHPMailer\PHPMailer();
+		$mail->isSMTP();
+		$mail->Host = (string)($smtp['host'] ?? '');
+		$mail->SMTPAuth = true;
+		$mail->Username = (string)($smtp['username'] ?? '');
+		$mail->Password = (string)($smtp['password'] ?? '');
+		$mail->SMTPSecure = (string)($smtp['secure'] ?? '');
+		$mail->Port = (int)($smtp['port'] ?? 465);
+		$mail->Timeout = 15;
+		if (!self::secureLogin($mail)) return 'MESSAGES_SMTP_SERVER_NOT_ALLOWED';
+		try { $connected = $mail->smtpConnect($mail->SMTPOptions); }
+		catch (Throwable $exception) { $connected = false; }
+		$mail->smtpClose();
+		return $connected ? null : 'MAIL_SENDER_TEST_FAILED';
 	}
 
 	private static function normalizeDiagnostic(string $diagnostic, array $smtp): string

@@ -73,8 +73,12 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 		<h2 class="dw-mail-title"><?php echo $e($title); ?></h2>
 		<?php if ($current && $multiple): ?><span class="dw-mail-muted"><?php echo $e($current['name']); ?></span><?php endif; ?>
 	</div>
-	<?php if ($this->manage): ?>
-	<div class="dw-mail-actions"><a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'index'], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_MANAGE')); ?></a></div>
+	<?php if ($this->manage || $this->write): ?>
+	<div class="dw-mail-actions">
+		<?php if ($this->write && $this->write['available']): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_NEW')); ?></a><?php endif; ?>
+		<?php if ($this->write): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'index'], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_DRAFTS')) . ($this->write['drafts'] ? ' <span class="dw-mail-count">' . (int)$this->write['drafts'] . '</span>' : ''); ?></a><?php endif; ?>
+		<?php if ($this->manage): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'index'], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_MANAGE')); ?></a><?php endif; ?>
+	</div>
 	<?php endif; ?>
 </div>
 <?php if ($this->notice): ?><p class="dw-alert dw-alert--success" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>

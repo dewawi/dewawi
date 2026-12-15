@@ -115,21 +115,24 @@ class Contacts_Model_Get
 		$parts = [$sent->assemble()];
 		$mail = $this->mailSelect($params, $keyword, $from, $to, $zone);
 		if ($mail) $parts[] = $mail->assemble();
+		$compose = $this->mailSelect($params, $keyword, $from, $to, $zone, true);
+		if ($compose) $parts[] = $compose->assemble();
 		$db = $mail ? $mail->getAdapter() : $sent->getAdapter();
 		$union = '(' . implode(') UNION ALL (', $parts) . ')';
 		$total = (int)$db->fetchOne('SELECT COUNT(*) FROM (' . $union . ') h');
 		$pages = max(1, (int)ceil($total / self::HISTORY_PAGE_SIZE));
 		$page = min(max(1, (int)filter_var($params['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'default' => 1]])), $pages);
 		$keys = $db->fetchAll('SELECT source, id FROM (' . $union . ') h ORDER BY sortkey IS NULL DESC, sortkey DESC, source, id DESC LIMIT ' . self::HISTORY_PAGE_SIZE . ' OFFSET ' . (($page - 1) * self::HISTORY_PAGE_SIZE));
-		$ids = ['sent' => [], 'mail' => []];
+		$ids = ['sent' => [], 'mail' => [], 'compose' => []];
 		foreach ($keys as $key) $ids[$key['source']][] = (int)$key['id'];
-		$details = ['sent' => [], 'mail' => []];
+		$details = ['sent' => [], 'mail' => [], 'compose' => []];
 		if ($ids['sent']) {
 			$select = $this->emailSelect($params);
 			$select->joinLeft(['t' => 'emailtracking'], 'm.id = t.emailmessageid', ['accesstime' => new Zend_Db_Expr('GROUP_CONCAT(DISTINCT t.accesstime)')])->where('m.id IN (?)', $ids['sent'])->group('m.id');
 			foreach ($select->getAdapter()->fetchAll($select) as $row) $details['sent'][(int)$row['id']] = ['source' => 'sent'] + $row;
 		}
 		if ($ids['mail']) foreach ((new Mail_Service_Links())->messages($ids['mail'], $this->linkTargets($params)) as $row) $details['mail'][(int)$row['id']] = ['source' => 'mail'] + $row;
+		if ($ids['compose']) foreach ((new Mail_Service_Links())->sent($ids['compose'], $this->linkTargets($params)) as $row) $details['compose'][(int)$row['id']] = ['source' => 'compose'] + $row;
 		$rows = [];
 		foreach ($keys as $key) if (isset($details[$key['source']][(int)$key['id']])) $rows[] = $details[$key['source']][(int)$key['id']];
 		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
@@ -142,13 +145,15 @@ class Contacts_Model_Get
 		return $object ? $object['type'] . ':' . $object['id'] : null;
 	}
 
-	// Mailbox messages assigned to the object of the history, or null when there is none or no mailbox access.
-	private function mailSelect(array $params, string $keyword, ?string $from, ?string $to, DateTimeZone $zone): ?Zend_Db_Select
+	// Mailbox messages (or with $sent the user's own messages sent from the mail module) assigned to the object of the
+	// history, or null when there is none or no mail access.
+	private function mailSelect(array $params, string $keyword, ?string $from, ?string $to, DateTimeZone $zone, bool $sent = false): ?Zend_Db_Select
 	{
 		if (!DEEC_Mail_Access::context()) return null;
 		$targets = $this->linkTargets($params);
 		if (!$targets) return null;
-		return (new Mail_Service_Links())->history($targets, $keyword, $from, $to, $zone);
+		$links = new Mail_Service_Links();
+		return $sent ? $links->sends($targets, $keyword, $from, $to, $zone) : $links->history($targets, $keyword, $from, $to, $zone);
 	}
 
 	/**

@@ -20,12 +20,22 @@ final class DEEC_Mail_Access
 		return $context && $db && (int)$db->fetchOne('SELECT clientid FROM user WHERE id = ? AND activated = 1 AND deleted = 0', [$context[1]]) === $context[0];
 	}
 
-	// Members read; users with the setup permission and tenant administrators of their own tenant set up mailboxes.
+	// Members read; users with the setup permission and tenant administrators of their own tenant set up mailboxes;
+	// users with the send permission and an SMTP account in their profile write (Mail_Service_Compose).
 	public static function visible(DEEC_Permission $permission): bool
 	{
 		if (self::hasMailbox()) return true;
 		$user = Zend_Registry::get('User');
-		return (!empty($user['admin']) || $permission->hasPermission('mail', 'mailbox', 'add')) && self::home();
+		return (!empty($user['admin']) || $permission->hasPermission('mail', 'mailbox', 'add') || self::writer($permission)) && self::home();
+	}
+
+	// The cheap navigation check of the personal sender; the compose pages check the account completely.
+	private static function writer(DEEC_Permission $permission): bool
+	{
+		$context = self::context();
+		$db = Zend_Db_Table::getDefaultAdapter();
+		return $context && $db && $permission->hasActionPermission('contacts', 'contact', 'send')
+			&& (bool)$db->fetchOne("SELECT 1 FROM user WHERE id = ? AND clientid = ? AND TRIM(COALESCE(smtphost, '')) <> '' AND TRIM(COALESCE(smtpuser, '')) <> ''", [$context[1], $context[0]]);
 	}
 
 	public static function hasMailbox(): bool

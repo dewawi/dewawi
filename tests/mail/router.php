@@ -4,7 +4,7 @@ require __DIR__ . '/bootstrap.php';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 // Any request for these paths proves that untrusted content reached the network or executed.
 if (preg_match('#^/(track|xss|remote)#', $path)) { file_put_contents($work . '/leaks.log', $path . "\n", FILE_APPEND); http_response_code(204); exit; }
-if (preg_match('#^/(?:css|js|library/jQuery|images)/#', $path)) {
+if (preg_match('#^/(?:css|js|library/jQuery|library/TinyMCE|images)/#', $path)) {
 	$file = realpath($root . $path);
 	if (!$file || !str_starts_with($file, $root . '/') || !preg_match('/\.(css|js|png|gif)$/', $file, $ext)) { http_response_code(404); exit; }
 	header('Content-Type: ' . (['css' => 'text/css', 'js' => 'application/javascript', 'png' => 'image/png', 'gif' => 'image/gif'][$ext[1]]));
@@ -63,7 +63,7 @@ if ($request->getModuleName() !== $module) { http_response_code($response->getHt
 // The real CSRF plugin: read-only GET routes only, POST with the session token.
 $csrf = (new Application_Plugin_Csrf())->setRequest($request)->setResponse($response);
 $csrf->preDispatch($request);
-if ($request->getModuleName() !== $module) { http_response_code($response->getHttpResponseCode()); echo 'CSRF rejected'; exit; }
+if ($request->getModuleName() !== $module) { $response->sendHeaders(); http_response_code($response->getHttpResponseCode()); echo 'CSRF rejected'; exit; }
 // The history runs through the real dispatcher, view renderer and contacts helpers.
 if ($module === 'contacts') {
 	Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
@@ -86,7 +86,7 @@ $renderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')
 $renderer->setView($view);
 Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
 try {
-	if (!in_array($controller, ['index', 'mailbox'], true)) throw new RuntimeException('Unknown fixture controller');
+	if (!in_array($controller, ['index', 'mailbox', 'compose'], true)) throw new RuntimeException('Unknown fixture controller');
 	$class = 'Mail_' . ucfirst($controller) . 'Controller';
 	$instance = new $class($request, $response);
 	$instance->{$action . 'Action'}();

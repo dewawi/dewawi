@@ -1,0 +1,307 @@
+<?php
+
+/**
+ * Writing, answering and forwarding email (Mail_Service_Compose, Mail_Service_Send): the author's private drafts, the
+ * editor and the attempts. Every change is a POST with the session CSRF token (Application_Plugin_Csrf); the pages
+ * (index, edit, view) change nothing.
+ */
+class Mail_ComposeController extends Zend_Controller_Action
+{
+	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again'];
+	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts'];
+
+	private ?Mail_Service_Compose $compose = null;
+
+	public function init()
+	{
+		$this->view->assign(['module' => 'mail', 'controller' => 'compose', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_COMPOSE')]);
+		$this->view->headLink()->appendStylesheet($this->view->baseUrl('/css/mail.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/mail.css'), 0, 12));
+		$this->view->headScript()->appendFile($this->view->baseUrl('/js/mail.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/mail.js'), 0, 12));
+		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+		try { $this->compose = new Mail_Service_Compose(); } catch (RuntimeException $exception) { $this->compose = null; }
+	}
+
+	private function compose(): Mail_Service_Compose
+	{
+		if (!$this->compose) throw new RuntimeException('MAIL_DENIED', 403);
+		return $this->compose;
+	}
+
+	private function post(): void
+	{
+		if (!$this->getRequest()->isPost()) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+	}
+
+	private function id(string $name, bool $optional = false, int $min = 1): ?int
+	{
+		$value = $this->_getParam($name);
+		if ($optional && ($value === null || $value === '')) return null;
+		$id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => 2147483647]]);
+		if ($id === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return $id;
+	}
+
+	/** Own open drafts and the latest attempts. */
+	public function indexAction()
+	{
+		try {
+			$compose = $this->compose();
+			$notice = (string)$this->_getParam('notice', '');
+			$this->view->assign(['drafts' => $compose->drafts(), 'sends' => (new Mail_Service_Send($compose))->recent(), 'identities' => $compose->identities(), 'zone' => $this->zone(),
+				'notice' => in_array($notice, self::NOTICES, true) ? $notice : null]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	/**
+	 * The editor: an own draft (id), or a new message (kind new, reply, replyall or forward of source). A new one is
+	 * stored with the author's first change only; until then nothing exists.
+	 */
+	public function editAction()
+	{
+		try {
+			$compose = $this->compose();
+			$id = $this->id('id', true);
+			if ($id !== null) {
+				$draft = $compose->draft($id);
+				if ($draft['state'] === 'sending' || $draft['state'] === 'sent') {
+					$send = $compose->db()->fetchOne('SELECT id FROM mailsend WHERE clientid = ? AND draftid = ? AND userid = ? ORDER BY id DESC LIMIT 1', [$compose->clientId(), $id, $compose->userId()]);
+					if ($send !== false) return $this->go('view', ['id' => (int)$send]);
+				}
+				if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_NOT_FOUND', 404);
+				$draft['identity'] = Mail_Service_Compose::identityKey($draft);
+			} else {
+				$kind = (string)$this->_getParam('kind', 'new');
+				$draft = ['id' => 0, 'revision' => 0, 'files' => [], 'state' => 'open', 'targets' => null] + $compose->prefill($kind, $this->id('source', $kind === 'new'), is_string($this->_getParam('identity')) ? $this->_getParam('identity') : null);
+			}
+			$source = $draft['sourceid'] !== null ? $compose->source((int)$draft['sourceid']) : null;
+			$this->view->assign(['draft' => $draft, 'source' => $source, 'identities' => $compose->allowed((string)$draft['kind'], $source), 'targets' => $this->targets($draft, $source),
+				'forwardable' => $id === null && $draft['kind'] === 'forward' ? $compose->forwardable($source) : [], 'replies' => $source ? Mail_Service_Send::replies($compose->db(), $compose->clientId(), (int)$source['id']) : [],
+				'notice' => $this->notice(), 'error' => $this->error(), 'self' => $compose->userId()]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	/**
+	 * Assignments the author can choose for the sent message: those already chosen, the source message's assignments
+	 * (chosen in advance for an answer in the same conversation, not for a forward) and the ERP object the editor was
+	 * opened from. Only objects the user may see.
+	 */
+	private function targets(array $draft, ?array $source): array
+	{
+		$links = new Mail_Service_Links($this->compose()->db());
+		$chosen = Mail_Service_Links::keys(array_filter(explode(',', (string)$draft['targets'])));
+		$offered = $chosen;
+		if ($source) foreach ($links->links((int)$source['id'])['targets'] as $target) {
+			$offered[] = [$target['type'], (int)$target['id']];
+			if ((int)$draft['id'] === 0 && $draft['kind'] !== 'forward') $chosen[] = [$target['type'], (int)$target['id']];
+		}
+		$origin = $this->_getParam('origin');
+		if ((int)$draft['id'] === 0 && is_string($origin) && ($key = Mail_Service_Links::keys([$origin]))) [$offered[], $chosen[]] = [$key[0], $key[0]];
+		$visible = $links->targets(array_map(fn(array $key) => [$key[0], $links->owner($key[0]), $key[1]], $offered));
+		$chosen = array_map(fn(array $key) => $key[0] . ':' . $key[1], $chosen);
+		return array_map(fn(array $target) => $target + ['key' => $target['type'] . ':' . $target['id'], 'chosen' => in_array($target['type'] . ':' . $target['id'], $chosen, true)], array_values($visible));
+	}
+
+	// Input of the editor form (the same fields for saving and sending).
+	private function input(): array
+	{
+		$post = $this->getRequest()->getPost();
+		$input = array_intersect_key($post, array_flip(['kind', 'sourceid', 'identity', 'recipients', 'cc', 'bcc', 'subject', 'body']));
+		$input['targets'] = is_array($post['targets'] ?? null) ? array_values(array_filter($post['targets'], 'is_string')) : [];
+		return $input;
+	}
+
+	/**
+	 * Saves the editor (autosave and the save button). Scripts receive the new id and revision; a stale revision (other
+	 * window, late response) is answered with 409 and never overwrites the newer state.
+	 */
+	public function saveAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id('id', false, 0);
+			$input = $this->input();
+			$result = $id === 0 && Mail_Service_Compose::blank($input) ? ['id' => 0, 'revision' => 0] : $this->compose()->save($id, (int)$this->id('revision', false, 0), $input);
+		} catch (Exception $exception) { return $this->draftFailure($exception); }
+		if ($this->getRequest()->isXmlHttpRequest()) return $this->json(['ok' => true, 'saved' => gmdate('c')] + $result);
+		$this->go('edit', ($result['id'] ? ['id' => $result['id']] : ['kind' => 'new']) + ['notice' => 'saved']);
+	}
+
+	/**
+	 * Stores the posted editor state before another step (attachment, removal, sending) and returns the draft and the
+	 * revision holding it; a new message is created here. @return array{0: int, 1: int}
+	 */
+	private function stored(): array
+	{
+		$id = (int)$this->id('id', false, 0);
+		if ($id === 0) return array_values($this->compose()->save(0, 0, $this->input()));
+		return [$id, $this->compose()->current($id, (int)$this->id('revision', false, 0), $this->input())];
+	}
+
+	// The file selected in the editor, or null when none was chosen.
+	private function file(): ?array
+	{
+		$file = $_FILES['file'] ?? null;
+		if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) return null;
+		if (!is_string($file['name'] ?? null) || !is_string($file['tmp_name'] ?? null) || $file['error'] !== UPLOAD_ERR_OK) throw new DomainException('MAIL_COMPOSE_UPLOAD_INVALID');
+		return $file;
+	}
+
+	public function uploadAction()
+	{
+		try {
+			$this->post();
+			$file = $this->file();
+			if (!$file) throw new DomainException('MAIL_COMPOSE_UPLOAD_INVALID');
+			[$id, $revision] = $this->stored();
+			$this->compose()->upload($id, $revision, basename(str_replace('\\', '/', $file['name'])), $file['tmp_name']);
+		} catch (Exception $exception) { return $this->draftFailure($exception, $id ?? null); }
+		$this->go('edit', ['id' => $id, 'notice' => 'uploaded']);
+	}
+
+	public function unfileAction()
+	{
+		try {
+			$this->post();
+			$remove = (int)$this->id('remove');
+			[$id, $revision] = $this->stored();
+			$this->compose()->removeFile($id, $revision, $remove);
+		} catch (Exception $exception) { return $this->draftFailure($exception, $id ?? null); }
+		$this->go('edit', ['id' => $id, 'notice' => 'unfiled']);
+	}
+
+	public function discardAction()
+	{
+		try {
+			$this->post();
+			$this->compose()->discard($this->id('id'), (int)$this->id('revision'));
+		} catch (Exception $exception) { return $this->draftFailure($exception); }
+		if ($this->getRequest()->isXmlHttpRequest()) return $this->json(['ok' => true]);
+		$this->go('index', ['notice' => 'discarded']);
+	}
+
+	/**
+	 * Sends exactly the posted editor state: stored first as the next revision when it differs from the saved one, then
+	 * that revision is sent once. A repeated request returns the known attempt.
+	 */
+	public function sendAction()
+	{
+		try {
+			$this->post();
+			$compose = $this->compose();
+			$id = (int)$this->id('id', false, 0);
+			$revision = (int)$this->id('revision', false, 0);
+			$known = $id ? $compose->db()->fetchOne('SELECT id FROM mailsend WHERE clientid = ? AND draftid = ? AND revision = ? AND userid = ?', [$compose->clientId(), $id, $revision, $compose->userId()]) : false;
+			if ($known === false) {
+				[$id, $revision] = $this->stored();
+				// A selected file that was not attached yet is not part of the shown message: nothing is sent.
+				if ($this->file()) throw new DomainException('MAIL_COMPOSE_UPLOAD_PENDING');
+			}
+			$send = (new Mail_Service_Send($compose))->send($id, $revision, $this->getRequest()->getPost('followup') === '1');
+		} catch (Exception $exception) { return $this->draftFailure($exception, $id ?? null); }
+		$this->go('view', ['id' => (int)$send['id']]);
+	}
+
+	/** The outcome of an attempt for its author. */
+	public function viewAction()
+	{
+		try {
+			$send = (new Mail_Service_Send($this->compose()))->status($this->id('id'));
+			$this->view->assign(['send' => $send, 'notice' => $this->notice(), 'zone' => $this->zone()]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	/** A new draft from a partial or unclear attempt, by the author's explicit choice. */
+	public function againAction()
+	{
+		try {
+			$this->post();
+			$id = (new Mail_Service_Send($this->compose()))->again($this->id('id'));
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->go('edit', ['id' => $id, 'notice' => 'again']);
+	}
+
+	/** Recipient suggestions from visible contacts; the search text comes only with the POST body. */
+	public function contactsAction()
+	{
+		// The search action name counts as a read action for the CSRF plugin, so the method is checked here.
+		if (!$this->getRequest()->isPost()) return $this->jsonFailure(new RuntimeException('MAIL_NOT_FOUND', 405));
+		try {
+			$query = $this->getRequest()->getPost('q');
+			$rows = $this->compose()->contacts(is_string($query) ? $query : '');
+		} catch (Exception $exception) { $rows = []; }
+		$this->json(['ok' => true, 'contacts' => array_map(fn(array $row) => ['address' => (string)$row['address'], 'name' => (string)$row['name'], 'number' => (string)$row['number']], $rows)]);
+	}
+
+	private function json(array $data): void
+	{
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		$this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode($data));
+	}
+
+	/**
+	 * Failures of a change to a draft: an outdated or closed draft and invalid input are shown in the editor (scripts get
+	 * the key and its text); rights and missing objects as for every page.
+	 */
+	private function draftFailure(Exception $exception, ?int $id = null)
+	{
+		$id ??= $this->id('id', true, 0) ?: null;
+		$code = $exception instanceof DomainException ? 422 : ($exception instanceof RuntimeException ? (int)$exception->getCode() : 500);
+		$key = in_array($code, [409, 410, 422], true) ? $exception->getMessage() : null;
+		if ($key === null || !preg_match('/^(MAIL|MESSAGES)_[A-Z_]+$/D', $key)) return $this->getRequest()->isXmlHttpRequest() ? $this->jsonFailure($exception) : $this->failure($exception);
+		if ($this->getRequest()->isXmlHttpRequest()) {
+			$this->getResponse()->setHttpResponseCode($code);
+			return $this->json(['ok' => false, 'error' => $key, 'message' => $this->view->translate($key)]);
+		}
+		// Sent or discarded meanwhile: the draft's latest attempt or the list.
+		if ($code === 410) return $id ? $this->go('edit', ['id' => $id]) : $this->go('index', ['notice' => 'closed']);
+		if ($id === null) return $this->failure(new RuntimeException('MAIL_NOT_FOUND', 404));
+		$this->go('edit', ['id' => $id, 'error' => $key]);
+	}
+
+	private function jsonFailure(Exception $exception): void
+	{
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		if ($code === 500) error_log('Mail compose failed: ' . get_class($exception));
+		$this->getResponse()->setHttpResponseCode($code);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', 'POST', true);
+		$this->json(['ok' => false, 'message' => $this->view->translate($code === 403 ? 'MAIL_DENIED' : ($code === 500 ? 'MAIL_FAILED' : 'MAIL_NOT_FOUND'))]);
+	}
+
+	private function go(string $action, array $query = []): void
+	{
+		$id = $query['id'] ?? null;
+		unset($query['id']);
+		$url = $this->view->url(['module' => 'mail', 'controller' => 'compose', 'action' => $action] + ($id ? ['id' => $id] : []), 'default', true);
+		$this->_helper->redirector->gotoUrl($url . ($query ? '?' . http_build_query($query) : ''), ['prependBase' => false]);
+	}
+
+	private function notice(): ?string
+	{
+		$notice = (string)$this->_getParam('notice', '');
+		return in_array($notice, self::NOTICES, true) ? $notice : null;
+	}
+
+	// A message key of a refused change, shown in the editor; only known keys of this module.
+	private function error(): ?string
+	{
+		$error = (string)$this->_getParam('error', '');
+		return preg_match('/^(MAIL_(COMPOSE|SENDER|DRAFT|REPLY|SEND)_[A-Z_]+|MESSAGES_[A-Z_]+)$/D', $error) ? $error : null;
+	}
+
+	private function zone(): DateTimeZone
+	{
+		$config = Zend_Registry::isRegistered('Config') ? Zend_Registry::get('Config') : [];
+		try { return new DateTimeZone((string)($config['timezone'] ?? 'UTC')); } catch (Exception $exception) { return new DateTimeZone('UTC'); }
+	}
+
+	private function failure(Exception $exception): void
+	{
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		if ($code === 500) error_log('Mail compose failed: ' . get_class($exception));
+		$this->getResponse()->setHttpResponseCode($code);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), self::POSTS, true) ? 'POST' : 'GET, HEAD', true);
+		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
+		$this->_helper->viewRenderer->setRender('error');
+	}
+}

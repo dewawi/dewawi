@@ -74,7 +74,7 @@ class Mail_Service_Sync
 	public function run(int $clientId, int $mailboxId, float $deadline): array
 	{
 		$result = ['mailbox' => $mailboxId, 'client' => $clientId, 'status' => 'busy', 'imported' => 0, 'linked' => 0, 'skipped' => 0, 'removed' => 0, 'ambiguous' => 0, 'pending' => 0,
-			'written' => 0, 'refused' => 0, 'cancelled' => 0, 'adopted' => 0, 'folders' => 0, 'failed' => 0];
+			'written' => 0, 'refused' => 0, 'cancelled' => 0, 'adopted' => 0, 'folders' => 0, 'failed' => 0, 'copied' => 0, 'copyfailed' => 0];
 		$lock = self::lock($clientId, $mailboxId);
 		if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) return $result;
 		try {
@@ -93,10 +93,14 @@ class Mail_Service_Sync
 					$requested = $mailbox['syncrequested'] !== null;
 					if ($requested || $mailbox['foldersync'] === null || strtotime($mailbox['foldersync'] . ' UTC') < time() - self::FOLDER_LIST) $this->discover($imap, $mailbox, $deadline);
 					$folders = $this->folders($mailbox);
+					// Copies of sent messages first (one APPEND each, Mail_Service_SentCopy), so this run can already import them.
+					$copies = new Mail_Service_SentCopy($this->db);
+					$result = $this->add($result, $copies->run($imap, $mailbox, $deadline));
 					$changes = $mailbox['type'] === 'personal' ? $this->changes($mailbox, $folders) : [];
 					// The INBOX first and in every run; a requested retrieval (also after account changes) compares it completely.
 					$result = $this->process($imap, $mailbox, $folders[self::FOLDER], $changes[self::FOLDER] ?? [], $deadline, $requested, $attempt) + $result;
 					$result = $this->add($result, $this->further($imap, $mailbox, $folders, $changes, $deadline, $attempt));
+					$copies->match($clientId, $mailboxId);
 					$imap->logout();
 				} finally { unset($imap); }
 				$status = $result['pending'] > 0 ? 'importing' : 'ok';

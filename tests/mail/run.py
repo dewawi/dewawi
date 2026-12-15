@@ -1,4 +1,4 @@
-"""Run inbox and IMAP checks with a disposable MariaDB, a synthetic loopback IMAP server, a loopback PHP fixture and headless Chromium only.
+"""Run inbox, IMAP and compose checks with a disposable MariaDB, synthetic loopback IMAP and SMTP servers (nothing is relayed), a loopback PHP fixture and headless Chromium only.
 
 With --performance, only the synthetic worker measurement (tests/mail/performance.php) runs on the same fixture."""
 from pathlib import Path
@@ -20,7 +20,7 @@ from imap_server import make_pki  # noqa: E402
 root = Path(__file__).resolve().parents[2]
 performance = '--performance' in sys.argv[1:]
 work = Path(tempfile.mkdtemp(prefix='dewawi-mail-'))
-server = web = imap = None
+server = web = imap = smtp = None
 try:
     # The CLI runs from a mirror so its private storage is created below the disposable directory.
     for name in ['library', 'languages']:
@@ -62,7 +62,7 @@ try:
     make_pki(work/'pki')
     listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
     ports = {name: free_port() for name in [*listeners, 'closed']}
-    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
+    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
     # The longest storable mailbox password (DEEC_Mail_Credentials::MAX_PASSWORD bytes), multibyte.
     pad = 725 - len(accounts['reconcile']['password'].encode())
     accounts['reconcile']['password'] += 'ü' * (pad // 2) + 'x' * (pad % 2)
@@ -75,7 +75,13 @@ try:
     (work/'imap-fixture.json').write_text(json.dumps({'ports': ports, 'control': control, 'accounts': accounts, 'marker': marker}))
     (work/'configs/database.ini').write_text(f'[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.unix_socket = "{work}/mysql.sock"\n'
         'resources.db.params.username = root\nresources.db.params.password = ""\nresources.db.params.dbname = mail_test\nresources.db.params.charset = utf8\n')
-    (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'ports[] = {p}\n' for p in ports.values())
+    # Synthetic SMTP submission (implicit TLS) for the compose checks: accounts of a shared mailbox and of the tenant.
+    smtp_port = free_port()
+    smtp_accounts = {name: {'user': f'{name}@mail.test', 'password': 'Sm tp"' + secrets.token_hex(8) + ' 🔑'} for name in ['team', 'tenant', 'second']}
+    (work/'smtp.json').write_text(json.dumps({'control': free_port(), 'port': smtp_port, 'pki': str(work/'pki'), 'ready': str(work/'smtp.ready'),
+        'accounts': {a['user']: sha(a['password']) for a in smtp_accounts.values()}}))
+    (work/'smtp-fixture.json').write_text(json.dumps({'port': smtp_port, 'control': json.loads((work/'smtp.json').read_text())['control'], 'accounts': smtp_accounts}))
+    (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'ports[] = {p}\n' for p in ports.values()) + f'smtpports[] = {smtp_port}\n'
         + f'[tls]\ncafile = {work}/pki/ca.pem\n[trust]\nmap[] = "smtp.provider.test = imap.provider.test:{ports["main"]}:tls"\n')
     imap = subprocess.Popen([sys.executable, '-I', str(root/'tests/mail/imap_server.py'), str(work/'imap.json')])
     for _ in range(100):
@@ -84,6 +90,13 @@ try:
         time.sleep(.05)
     if not (work/'imap.ready').exists():
         raise RuntimeError('Synthetic IMAP server did not start')
+    smtp = subprocess.Popen([sys.executable, '-I', str(root/'tests/mail/smtp_server.py'), str(work/'smtp.json')])
+    for _ in range(100):
+        if (work/'smtp.ready').exists() or smtp.poll() is not None:
+            break
+        time.sleep(.05)
+    if not (work/'smtp.ready').exists():
+        raise RuntimeError('Synthetic SMTP server did not start')
     address = f'http://127.0.0.1:{port}'
     env = dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address)
     if performance:
@@ -100,6 +113,7 @@ try:
     subprocess.run(['php', str(root/'tests/mail/members.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/backfill.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/links.php')], check=True, env=env)
+    subprocess.run(['php', str(root/'tests/mail/compose.php')], check=True, env=env)
     with (work/'http.log').open('w') as log:
         web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
         time.sleep(.4)
@@ -116,6 +130,8 @@ try:
             result = subprocess.run(['python3', str(root/'tests/mail/context_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', str(root/'tests/mail/links_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', str(root/'tests/mail/compose_flow.py'), str(work), address])
         if result.returncode:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)
@@ -124,7 +140,7 @@ try:
     subprocess.run(['python3', '-B', str(root/'tests/mail/erp_app_http.py')], check=True)
     subprocess.run(['python3', '-B', str(root/'tests/mail/links_restore.py')], check=True)
 finally:
-    for service in [web, imap, server]:
+    for service in [web, smtp, imap, server]:
         if service:
             service.terminate()
             service.wait(timeout=20)

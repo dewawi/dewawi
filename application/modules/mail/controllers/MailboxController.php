@@ -54,8 +54,11 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$service = $this->service();
 			$id = $this->id();
 			$mailbox = $service->find($id);
-			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $mailbox['type'] === 'shared' && $service->admin() ? $service->members($id) : null, 'folders' => $service->folders($id),
-				'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone()]);
+			$admin = $mailbox['type'] === 'shared' && $service->admin();
+			$reason = (string)$this->_getParam('reason', '');
+			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $admin ? $service->members($id) : null, 'folders' => $service->folders($id),
+				'sender' => $admin ? $service->sender($id) : null, 'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone(),
+				'reason' => in_array($reason, self::SENDER_ERRORS, true) ? $reason : null]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -177,13 +180,50 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$this->post();
 			$id = $this->id();
 			// New members read only; the edit permission needs the explicit choice canwork=1. Unknown operations change nothing.
+			// The send permission likewise needs canSend=1 or the separate operations send/nosend.
 			$op = $this->getRequest()->getPost('op', 'add');
-			if (!in_array($op, ['add', 'remove', 'work', 'read'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$confirm = $this->getRequest()->getPost('confirmself') === '1';
+			if (!in_array($op, ['add', 'remove', 'work', 'read', 'send', 'nosend'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			if (in_array($op, ['work', 'read'], true)) $this->service()->permission($id, $this->id('user'), $op === 'work');
-			else $this->service()->member($id, $this->id('user'), $op !== 'remove', $this->getRequest()->getPost('confirmself') === '1', $this->getRequest()->getPost('canwork') === '1');
+			elseif (in_array($op, ['send', 'nosend'], true)) $this->service()->sending($id, $this->id('user'), $op === 'send', $confirm);
+			else $this->service()->member($id, $this->id('user'), $op !== 'remove', $confirm, $this->getRequest()->getPost('canwork') === '1', $this->getRequest()->getPost('cansend') === '1');
 			$this->back($id, 'members');
-		} catch (DomainException $exception) { $this->back($id, $exception->getMessage() === 'MAIL_MEMBER_SELF_CONFIRM' ? 'self' : 'member'); }
+		} catch (DomainException $exception) { $this->back($id, in_array($exception->getMessage(), ['MAIL_MEMBER_SELF_CONFIRM', 'MAIL_MEMBER_SEND_SELF_CONFIRM'], true) ? 'self' : 'member'); }
 		catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// Failures of the sender form that are shown on the mailbox page (no server text, no secrets).
+	private const SENDER_ERRORS = ['MAIL_SENDER_INVALID', 'MAIL_SETUP_ADDRESS_INVALID', 'MAIL_SETUP_NAME_INVALID', 'MAIL_SENDER_SIGNATURE_TOO_LONG', 'MAIL_SENDER_ADDRESS_FOREIGN', 'MAIL_SENDER_CLIENT_MISSING',
+		'MAIL_SETUP_KEY_MISSING', 'MAIL_SENDER_SERVER_INVALID', 'MAIL_SENDER_PASSWORD_REQUIRED', 'MAIL_SETUP_PASSWORD_TOO_LONG', 'MAIL_SETUP_RATE_LIMITED', 'MESSAGES_SMTP_SERVER_NOT_ALLOWED', 'MAIL_SENDER_TEST_FAILED'];
+
+	// Sender of a shared mailbox (administrators): account and From address; tested before it is stored.
+	public function senderAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id();
+			try { $this->service()->saveSender($id, $this->getRequest()->getPost(), (string)$this->getRequest()->getServer('REMOTE_ADDR', '')); }
+			catch (DomainException $exception) {
+				$reason = in_array($exception->getMessage(), self::SENDER_ERRORS, true) ? $exception->getMessage() : 'MAIL_SENDER_INVALID';
+				$this->_helper->redirector->gotoUrl($this->view->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'view', 'id' => $id, 'notice' => 'sender_failed', 'reason' => $reason], 'default', true) . '#mail-sender',
+					['prependBase' => false]);
+				return;
+			}
+			$this->back($id, 'sender');
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// Copy of sent messages in the Sent folder on the mail server.
+	public function sentcopyAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id();
+			$enable = $this->getRequest()->getPost('sentcopy') === '1';
+			$folder = (string)$this->getRequest()->getPost('folder', '');
+			$this->service()->sentCopy($id, $enable, $enable && $folder !== '' ? $this->id('folder') : null);
+			$this->back($id, $enable ? 'sentcopy_on' : 'sentcopy_off');
+		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
 	private function worker(): array
@@ -194,7 +234,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['connected', 'saved', 'requested', 'paused', 'resumed', 'confirmed', 'password', 'removed', 'confirm', 'members', 'member', 'self', 'folder_on', 'folder_off'], true) ? $notice : null;
+		return in_array($notice, ['connected', 'saved', 'requested', 'paused', 'resumed', 'confirmed', 'password', 'removed', 'confirm', 'members', 'member', 'self', 'folder_on', 'folder_off', 'sender', 'sender_failed', 'sentcopy_on', 'sentcopy_off'], true) ? $notice : null;
 	}
 
 	private function zone(): DateTimeZone

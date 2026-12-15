@@ -51,6 +51,7 @@
 	'CONTACTS_HISTORY_ATTACHMENTS' => 'Attachments: %d',
 	'CONTACTS_HISTORY_INCOMING' => 'Received',
 	'CONTACTS_HISTORY_MAILBOX_SENT' => 'Sent from the mailbox',
+	'CONTACTS_HISTORY_COMPOSE_UNCLEAR' => 'Sent from DEWAWI – delivery unclear',
 	'CONTACTS_HISTORY_PAGES' => 'Pages',
 	'CONTACTS_HISTORY_PREVIOUS' => 'Previous',
 	'CONTACTS_HISTORY_NEXT' => 'Next',

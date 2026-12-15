@@ -232,6 +232,47 @@ if (class_exists('Mail_Service_Links')) {
 	$results['links_20000']['message_view_conversation_300'] = $timed(static fn() => $view()) + ['shown' => count((new Mail_Model_Inbox($db))->thread((new Mail_Model_Inbox($db))->message($message)))];
 }
 
+// Writing (E3) on the same data: member 95 sends as the shared mailbox with 20,000 messages (an own account; nothing is
+// sent here). 2,000 earlier replies by 95 are assigned to contact 9001 (7,000 entries in its history with the messages
+// above), 200 of them answer the same message, and 95 keeps 1,000 open drafts. Measured: the editor data of a reply
+// (senders, prefill with quote, reply state, assignments offered), the reply state on the message page, the contact
+// history with the sent messages (first and last page), the drafts list and the latest attempts; EXPLAIN of the sends.
+if (class_exists('Mail_Service_Compose') && class_exists('Mail_Service_Links')) {
+	$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $large, 'userid = ?' => 95]);
+	$box = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$large]);
+	$sender = ['sendmode' => 'own', 'sendaddress' => strtolower((string)$box['address']), 'sendername' => 'Perf', 'smtphost' => 'mail.test', 'smtpport' => 465, 'smtpauth' => 1, 'smtpsecure' => 'ssl', 'smtpuser' => 'perf-sender@mail.test'];
+	$db->update('mailbox', $sender + ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'mailbox', array_merge($box, $sender), 'perf-password')], ['id = ?' => $large]);
+	$answered = $ids[19998];
+	$db->query("INSERT INTO maildraft (clientid, userid, mailboxid, kind, sourceid, recipients, subject, body, state, revision, created, modified)
+		SELECT 1, 95, ?, IF(seq <= 2000, 'reply', 'new'), IF(seq <= 2000, ?, NULL), 'perf-kunde@perf.test', CONCAT('Perf draft ', seq), '<p>Text</p>', IF(seq <= 2000, 'sent', 'open'), 1,
+		UTC_TIMESTAMP() - INTERVAL seq MINUTE, UTC_TIMESTAMP() - INTERVAL seq MINUTE FROM seq_1_to_3000", [$large, $answered]);
+	$first = (int)$db->fetchOne("SELECT MIN(id) FROM maildraft WHERE clientid = 1 AND userid = 95 AND subject = 'Perf draft 1'");
+	$db->query("INSERT INTO emailmessage (contactid, documentid, purpose, senderclientid, module, controller, sender, recipient, subject, body, clientid, messagesent, messagesentby, response, deleted)
+		SELECT 90001, 0, 'marketing', 1, 'mail', 'compose', ?, 'perf-kunde@perf.test', CONCAT('Perf reply ', seq), '<p>Text</p>', 1, UTC_TIMESTAMP() - INTERVAL seq MINUTE, 95, 'sent', 0 FROM seq_1_to_2000", [$sender['sendaddress']]);
+	$email = (int)$db->fetchOne("SELECT MIN(id) FROM emailmessage WHERE clientid = 1 AND subject = 'Perf reply 1'");
+	$db->query("INSERT INTO mailsend (clientid, userid, draftid, revision, fingerprint, mailboxid, kind, sourceid, emailmessageid, state, messageid, created, handoff, finished)
+		SELECT 1, 95, ? + seq - 1, 1, REPEAT('a', 64), ?, 'reply', IF(seq <= 200, ?, ?), ? + seq - 1, 'accepted', CONCAT('perf-', seq, '@perf.test'), UTC_TIMESTAMP() - INTERVAL seq MINUTE,
+		UTC_TIMESTAMP() - INTERVAL seq MINUTE, UTC_TIMESTAMP() - INTERVAL seq MINUTE FROM seq_1_to_2000", [$first, $large, $answered, $ids[0], $email]);
+	$db->query("INSERT INTO mailsendlink (clientid, mailsendid, targettype, targetclientid, targetid, created, createdby) SELECT 1, id, 'contact', 1, 9001, created, 95 FROM mailsend WHERE clientid = 1 AND userid = 95");
+	mailActor(95, 1);
+	$results['compose_20000']['editor_reply'] = $timed(static function () use ($db, $answered): void {
+		$compose = new Mail_Service_Compose($db);
+		$draft = $compose->prefill('reply', $answered);
+		$source = $compose->source($answered);
+		$compose->allowed('reply', $source);
+		Mail_Service_Send::replies($db, 1, $answered);
+		(new Mail_Service_Links())->links($answered);
+	});
+	$results['compose_20000']['message_reply_state'] = $timed(static fn() => Mail_Service_Send::replies($db, 1, $answered));
+	$results['compose_20000']['history_contact'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001]));
+	$results['compose_20000']['history_contact_last_page'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001, 'page' => (int)ceil(7000 / Contacts_Model_Get::HISTORY_PAGE_SIZE)]));
+	$results['compose_20000']['drafts'] = $timed(static fn() => (new Mail_Service_Compose($db))->drafts());
+	$results['compose_20000']['recent'] = $timed(static fn() => (new Mail_Service_Send(new Mail_Service_Compose($db)))->recent());
+	$results['compose_20000']['totals'] = ['history' => (new Contacts_Model_Get())->communication(['contactid' => 9001])['total'], 'drafts' => count((new Mail_Service_Compose($db))->drafts()),
+		'sends' => (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE clientid = 1 AND userid = 95')];
+	$results['compose_20000']['explain_sends_contact'] = $explain($db, (new Mail_Service_Links())->sends(['type' => 'contact', 'id' => 9001], '', null, null, new DateTimeZone('Europe/Berlin'))->assemble());
+}
+
 // The same 20,000 messages as a personal mailbox: regular starts compare the read state with the server. Without the read
 // state synchronization (earlier versions) the section measures the same starts for comparison.
 $flagSync = class_exists('Mail_Service_Sync') && defined('Mail_Service_Sync::FLAG_LIMIT');

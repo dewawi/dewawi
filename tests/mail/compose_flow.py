@@ -1,0 +1,345 @@
+"""Writing and answering email over loopback HTTP with the real ACL and CSRF plugins (E3): the sender of a shared mailbox
+set up by an administrator (connection test without sending), the explicit send permission, the reply editor with
+autosave and revisions, attachments, sending exactly once into the synthetic SMTP server (nothing relayed), the outcome
+page, the reply state at the message and the contact's history, rejected requests (E3-13: no login, wrong token, GET on
+changes, foreign drafts and tenants), and headless Chromium in German and English at 1280 and 390 pixels with screenshots."""
+from pathlib import Path
+import base64
+import email
+import email.policy
+import html
+import http.cookiejar
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+work = Path(sys.argv[1]).resolve()
+address = sys.argv[2]
+if not re.fullmatch(r'/tmp/dewawi-mail-[a-zA-Z0-9_]+', str(work)) or not re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', address):
+    raise RuntimeError('Only the disposable local mail fixture is accepted')
+root = Path(__file__).resolve().parents[2]
+smtp = json.loads((work/'smtp-fixture.json').read_text())
+checks = 0
+
+
+def check(ok, message):
+    global checks
+    checks += 1
+    if not ok:
+        raise AssertionError(message)
+
+
+def php(code):
+    result = subprocess.run(['php'], input='<?php require ' + json.dumps(str(root/'tests/mail/bootstrap.php')) + '; $db = Mail_Model_Database::adapter(); ' + code,
+                            capture_output=True, text=True, env=dict(os.environ, DEWAWI_MAIL_TEST=str(work)), timeout=60)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return json.loads(result.stdout or 'null')
+
+
+def control(request):
+    with socket.create_connection(('127.0.0.1', smtp['control']), timeout=10) as connection:
+        connection.sendall((json.dumps(request) + '\n').encode())
+        return json.loads(connection.makefile().readline())
+
+
+def received():
+    return [dict(message, raw=base64.b64decode(message['data'])) for message in control({'op': 'state'})['messages']]
+
+
+# 2701 sends as "Vertrieb Flow" (granted over HTTP below); 2702 reads it only; 2703 has no rights; actor 4 administrates
+# tenant 1 without membership. Contact 2751 (number 27051) wrote a request that is assigned to it.
+seed = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+foreach ([1 => 0, 3 => 0] as $client => $parent) $db->query('INSERT IGNORE INTO client (id, parentid, company, activated) VALUES (?, ?, ?, 1)', [$client, $parent, 'Tenant ' . $client]);
+$db->query('INSERT IGNORE INTO email_suppression_state (id, version) VALUES (1, 1)');
+$row = static function (string $table, array $values) use ($db): int {
+	foreach ($db->fetchAll("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'", [$table]) as $column) {
+		$values += [$column['COLUMN_NAME'] => match (true) { str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) => 0,
+			in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) => '2026-01-01 00:00:00', default => '' }];
+	}
+	$db->insert($table, $values);
+	return (int)$db->lastInsertId();
+};
+$edit = ['contacts' => ['contact' => ['view', 'add', 'edit']]];
+// Only 2701 may also send with a personal account (contacts send permission); the shared mailbox needs only its own send permission.
+foreach ([2701 => [1, ['contacts' => ['contact' => ['view', 'add', 'edit', 'send']]]], 2702 => [1, ['contacts' => ['contact' => ['view']]]], 2703 => [1, []], 2704 => [3, $edit]] as $id => [$client, $rights]) {
+	$row('user', ['id' => $id, 'name' => 'Schreiber ' . $id, 'email' => "user$id@firma.test", 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+	if ($rights) $row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
+}
+// The tenant administrator of the fixture (actor 4), unless an earlier flow created it.
+if (!$db->fetchOne('SELECT 1 FROM user WHERE id = 4')) $row('user', ['id' => 4, 'name' => 'Admin 4', 'password' => 'fixture', 'clientid' => 1, 'admin' => 1, 'activated' => 1, 'deleted' => 0]);
+// 2701 also has a personal account in the profile (port 465 is not served here; only the editor uses it).
+$db->update('user', ['smtphost' => 'mail.test', 'smtpuser' => 'schreiber@firma.test', 'emailsender' => 'Schreiber 2701', 'emailsignature' => '<p>Persönlich 2701</p>'], ['id = ?' => 2701]);
+$db->update('user', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'user', $db->fetchRow('SELECT * FROM user WHERE id = 2701'), 'personal-2701')], ['id = ?' => 2701]);
+$row('contact', ['id' => 2751, 'contactid' => 27051, 'catid' => 0, 'name1' => 'Flow Kälte GmbH', 'clientid' => 1, 'deleted' => 0]);
+$row('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => 2751, 'email' => 'einkauf@flow-kaelte.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'Vertrieb Flow', 'address' => 'vertrieb-flow@firma.test', 'type' => 'shared', 'created' => $now]);
+$box = (int)$db->lastInsertId();
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => 2702, 'canwork' => 0, 'created' => $now]);
+$n = 0;
+$add = static function (string $subject) use ($db, $now, $box, &$n): int {
+	$n++;
+	$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $box, 'sourcekey' => hash('sha256', 'composeflow' . $n), 'source' => 'import', 'folder' => 'INBOX', 'subject' => $subject, 'fromname' => 'Eva Einkauf',
+		'fromaddress' => 'einkauf@flow-kaelte.test', 'recipients' => json_encode([['name' => '', 'address' => 'vertrieb-flow@firma.test']]), 'messageid' => 'anfrage' . $n . '@flow-kaelte.test',
+		'bodytext' => "Guten Tag,\nbitte ein Angebot für {name}.", 'searchtext' => $subject, 'receivedutc' => gmdate('Y-m-d H:i:s', strtotime('2026-12-14 09:00:00 UTC') + $n * 60), 'seenatimport' => 0,
+		'parsestatus' => 'complete', 'rawpath' => 'files/mail/composeflow/' . $n, 'rawsize' => 1, 'rawsha256' => str_repeat('c', 64), 'created' => $now]);
+	$id = (int)$db->lastInsertId();
+	$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $id, 'targettype' => 'contact', 'targetclientid' => 1, 'targetid' => 2751, 'created' => $now, 'createdby' => 2702]);
+	return $id;
+};
+$request = $add('Anfrage Kälteanlage');
+$browser = [];
+foreach (['de_DE', 'en_US'] as $locale) foreach ([1280, 390] as $width) $browser[$locale . $width] = $add('Anfrage Kühlzelle (' . $locale . ' ' . $width . ')');
+echo json_encode(compact('box', 'request', 'browser'));
+''')
+BOX, REQUEST = seed['box'], seed['request']
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Session:
+    def __init__(self, actor, tenant=1, locale='de_DE'):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
+        self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
+
+    def open(self, path, data=None, headers=None):
+        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        try:
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            response = error
+        return response.status, response.read().decode(), response.headers
+
+    def get(self, path):
+        return self.open(path)
+
+    def post(self, path, fields, token=True, headers=None):
+        fields = list(fields.items()) if isinstance(fields, dict) else list(fields)
+        return self.open(path, urllib.parse.urlencode(fields + ([('_csrf', self.token)] if token else [])).encode(), dict({'Content-Type': 'application/x-www-form-urlencoded'}, **(headers or {})))
+
+    def upload(self, path, fields, name, content):
+        boundary = uuid.uuid4().hex
+        body = b''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode() for key, value in list(fields) + [('_csrf', self.token)])
+        body += f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + content + f'\r\n--{boundary}--\r\n'.encode()
+        return self.open(path, body, {'Content-Type': 'multipart/form-data; boundary=' + boundary})
+
+
+def editor(body):
+    """The editor form's fields as the browser would post them (hidden fields, inputs, the body, checked targets)."""
+    form = re.search(r'<form class="dw-mail-compose"(.*?)</form>', body, re.S).group(1)
+    fields = [(n, html.unescape(v)) for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form)]
+    fields += [(n, html.unescape(v)) for n, v in re.findall(r'<input class="dw-input" id="[^"]+" name="([^"]+)"[^>]*? value="([^"]*)"', form)]
+    fields += [('body', html.unescape(re.search(r'<textarea class="editor" id="mail-body" name="body"[^>]*>(.*?)</textarea>', form, re.S).group(1)))]
+    fields += [('targets[]', html.unescape(v)) for v in re.findall(r'<input type="checkbox" name="targets\[\]" value="([^"]+)" checked>', form)]
+    return fields
+
+
+def replace(fields, **values):
+    return [(n, values.pop(n) if n in values else v) for n, v in fields] + list(values.items())
+
+
+def drafts():
+    return php("echo json_encode($db->fetchAll('SELECT id, userid, revision, state, subject FROM maildraft WHERE clientid = 1 ORDER BY id'));")
+
+
+xhr = {'X-Requested-With': 'XMLHttpRequest'}
+admin, writer, reader, nobody = Session(4), Session(2701), Session(2702), Session(2703)
+control({'op': 'reset'})
+
+# E3-03 over the real route: an added member works without sending; only the explicit operation grants it.
+right = lambda user: php(f"echo json_encode($db->fetchRow('SELECT canwork, cansend FROM mailboxuser WHERE mailboxid = {BOX} AND userid = {user}') ?: null);")
+check(admin.get(f'/mail/mailbox/member/id/{BOX}')[0] == 405 and admin.post(f'/mail/mailbox/member/id/{BOX}', {'user': '2701', 'op': 'add', 'canwork': '1'}, token=False)[0] == 403 and right(2701) is None,
+      'Member changes only by POST with the token')
+status, _, headers = admin.post(f'/mail/mailbox/member/id/{BOX}', {'user': '2701', 'op': 'add', 'canwork': '1'})
+check(status == 302 and right(2701) == {'canwork': '1', 'cansend': '0'}, 'Added without the send permission (form without the field): ' + str((status, headers.get('Location'), right(2701))))
+admin.post(f'/mail/mailbox/member/id/{BOX}', {'user': '2701', 'op': 'send'})
+check(right(2701) == {'canwork': '1', 'cansend': '1'} and right(2702) == {'canwork': '0', 'cansend': '0'}, 'Explicit send permission for one member')
+check(writer.post(f'/mail/mailbox/member/id/{BOX}', {'user': '2702', 'op': 'send'})[0] in (403, 404) and right(2702)['cansend'] == '0', 'Members cannot grant the permission')
+
+# E3-04 over the real route: the shared sender with its own account, tested by login only, the password never shown.
+account = smtp['accounts']['second']
+sender = {'sendmode': 'own', 'sendaddress': 'vertrieb-flow@firma.test', 'sendername': 'Vertrieb Flow GmbH', 'sendsignature': '<p>Ihr Vertrieb</p>', 'smtphost': 'mail.test', 'smtpport': str(smtp['port']),
+          'smtpsecure': 'ssl', 'smtpuser': account['user']}
+check(admin.get(f'/mail/mailbox/sender/id/{BOX}')[0] == 405 and writer.post(f'/mail/mailbox/sender/id/{BOX}', sender | {'smtppass': account['password']})[0] in (403, 404), 'Only administrators set a sender, by POST')
+status, _, headers = admin.post(f'/mail/mailbox/sender/id/{BOX}', sender | {'smtppass': 'wrong-password'})
+check(status == 302 and 'sender_failed' in headers['Location'] and php(f"echo json_encode($db->fetchOne('SELECT sendmode FROM mailbox WHERE id = {BOX}'));") is None, 'Refused login: nothing stored')
+status, _, headers = admin.post(f'/mail/mailbox/sender/id/{BOX}', sender | {'smtppass': account['password']})
+state = control({'op': 'state'})
+check(status == 302 and 'sender_failed' not in headers['Location'] and not state['messages'] and not [line for line in state['log'] if re.match(r'(MAIL|RCPT|DATA)', line)], 'Tested by login, nothing sent')
+status, page, _ = admin.get(f'/mail/mailbox/view/id/{BOX}')
+check(status == 200 and 'vertrieb-flow@firma.test' in page and account['password'] not in page and 'v2:' not in page, 'Sender shown without its password')
+
+# E3-13: no login, wrong token, GET on changes, rights.
+reply = f'/mail/compose/edit?kind=reply&source={REQUEST}'
+check(Session(2701).get(reply + '&guest=1')[0] == 302, 'No login: to the sign-in page')
+for action in ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts']:
+    status, _, headers = writer.get(f'/mail/compose/{action}')
+    check(status == 405 and headers.get('Allow') == 'POST', 'GET refused: ' + action + ' ' + str((status, headers.get('Allow'))))
+check(writer.post('/mail/compose/save', {'id': '0', 'revision': '0', 'subject': 'x'}, token=False)[0] == 403 and writer.post('/mail/compose/save', {'id': '0', 'subject': 'x', '_csrf': 'wrong'}, token=False)[0] == 403 and not drafts(),
+      'Wrong or missing token: nothing stored')
+check(nobody.get('/mail/compose/edit')[0] == 403 and reader.get(reply)[0] == 403 and reader.post('/mail/compose/save', {'id': '0', 'revision': '0', 'kind': 'new', 'subject': 'x'}, headers=xhr)[0] == 403,
+      'No sender, no editor; readers cannot answer')
+
+# The reply editor: prefilled from the message, the sender shown, the assignment chosen, nothing stored yet.
+status, page, _ = writer.get(reply)
+fields = editor(page)
+check(status == 200 and ('recipients', 'einkauf@flow-kaelte.test') in fields and ('subject', 'AW: Anfrage Kälteanlage') in fields and ('targets[]', 'contact:2751') in fields and ('identity', f'mailbox:{BOX}') in fields
+      and 'Vertrieb Flow GmbH &lt;vertrieb-flow@firma.test&gt;' in page and 'Ihr Vertrieb' in page and not drafts(), 'Reply prefilled: ' + str(fields))
+check('{name}' in page and 'vertrieb-flow@firma.test' not in dict(fields)['recipients'], 'Quote untouched, placeholders not replaced, own address never a recipient')
+# Autosave: nothing for an untouched new message, then the first change creates the draft; a stale revision is refused.
+status, page, _ = writer.get('/mail/compose/edit')
+status, body, _ = writer.post('/mail/compose/save', editor(page), headers=xhr)
+check(status == 200 and json.loads(body)['id'] == 0 and not drafts(), 'A new message with only its signature is never stored')
+status, body, _ = writer.post('/mail/compose/save', replace(fields, subject='AW: Anfrage Kälteanlage – Angebot'), headers=xhr)
+saved = json.loads(body)
+check(status == 200 and saved['ok'] and saved['revision'] == 1 and drafts()[0]['userid'] == '2701', 'First change stores the draft')
+DRAFT = saved['id']
+fields = replace(fields, id=str(DRAFT), revision='1', subject='AW: Anfrage Kälteanlage – Angebot')
+status, body, _ = writer.post('/mail/compose/save', replace(fields, cc='technik@flow-kaelte.test'), headers=xhr)
+check(json.loads(body)['revision'] == 2, 'Next revision')
+status, body, _ = writer.post('/mail/compose/save', replace(fields, subject='Später Stand'), headers=xhr)
+check(status == 409 and json.loads(body)['error'] == 'MAIL_DRAFT_CONFLICT' and drafts()[0]['subject'] == 'AW: Anfrage Kälteanlage – Angebot', 'A late or second window never overwrites the newer state')
+# Foreign drafts and tenants: indistinguishable from missing ones.
+check(reader.get(f'/mail/compose/edit/id/{DRAFT}')[0] in (403, 404) and admin.get(f'/mail/compose/edit/id/{DRAFT}')[0] in (403, 404) and Session(2704, 3).get(f'/mail/compose/edit/id/{DRAFT}')[0] in (403, 404)
+      and Session(2701, 3).get(f'/mail/compose/edit/id/{DRAFT}')[0] == 403, 'Foreign users and tenants never open the draft: ' + str([reader.get(f'/mail/compose/edit/id/{DRAFT}')[0], admin.get(f'/mail/compose/edit/id/{DRAFT}')[0],
+      Session(2704, 3).get(f'/mail/compose/edit/id/{DRAFT}')[0], Session(2701, 3).get(f'/mail/compose/edit/id/{DRAFT}')[0]]))
+check(Session(2704, 3).post('/mail/compose/discard', {'id': str(DRAFT), 'revision': '2'})[0] in (403, 404) and drafts()[0]['state'] == 'open', 'Nor discard it')
+# Resumed after a new sign-in: the stored state with its revision.
+status, page, _ = Session(2701).get(f'/mail/compose/edit/id/{DRAFT}')
+fields = editor(page)
+check(('revision', '2') in fields and ('cc', 'technik@flow-kaelte.test') in fields and 'Entwurf gespeichert' in page, 'Resumed with the saved state')
+
+# Attachments: a selected file is stored with the shown state; removing it deletes only the draft's own file.
+pdf = b'%PDF-1.4\n% compose flow\n%%EOF\n'
+status, _, headers = writer.upload('/mail/compose/upload', replace(fields, subject='Mit Anlage'), 'Angebot 27051.pdf', pdf)
+check(status == 302 and headers['Location'] == f'/mail/compose/edit/id/{DRAFT}?notice=uploaded', 'Uploaded: ' + headers.get('Location', ''))
+status, page, _ = writer.get(f'/mail/compose/edit/id/{DRAFT}?notice=uploaded')
+fields = editor(page)
+check('Angebot 27051.pdf' in page and ('subject', 'Mit Anlage') in fields and ('revision', '4') in fields, 'Input kept, file listed: ' + str(dict(fields)['revision']))
+status, _, headers = writer.upload('/mail/compose/upload', fields, 'programm.exe', b'MZ\x90\x00')
+check('error=MAIL_COMPOSE_' in headers.get('Location', '') and 'programm.exe' not in writer.get(f'/mail/compose/edit/id/{DRAFT}')[1], 'Unsupported file refused')
+status, page, _ = writer.get(f'/mail/compose/edit/id/{DRAFT}')
+fields = editor(page)
+file_id = re.search(r'name="remove" value="([0-9]+)"', page).group(1)
+writer.upload('/mail/compose/upload', fields, 'Zweite Anlage.pdf', pdf + b'% 2\n')
+status, page, _ = writer.get(f'/mail/compose/edit/id/{DRAFT}')
+fields = editor(page)
+second = [v for v in re.findall(r'name="remove" value="([0-9]+)"', page) if v != file_id][0]
+paths = php(f"echo json_encode($db->fetchCol('SELECT path FROM maildraftfile WHERE draftid = {DRAFT} ORDER BY id'));")
+status, _, headers = writer.post('/mail/compose/unfile', fields + [('remove', second)])
+check(status == 302 and 'notice=unfiled' in headers['Location'] and not (work/paths[1]).exists() and (work/paths[0]).exists(), 'Removed file deleted, the other kept')
+check(not str(paths[0]).startswith(('public', 'files/public')) and writer.get('/' + paths[0])[0] == 404, 'Private files never served directly')
+
+# Sending: exactly the shown state, once; a repeated request answers with the known attempt.
+status, page, _ = writer.get(f'/mail/compose/edit/id/{DRAFT}')
+fields = replace(editor(page), bcc='Chef@Flow-Kaelte.test, einkauf@flow-kaelte.test', subject='AW: Anfrage Kälteanlage – Ihr Angebot')
+status, _, headers = writer.post('/mail/compose/send', fields)
+location = headers.get('Location', '')
+check(status == 302 and re.fullmatch(r'/mail/compose/view/id/[0-9]+', location), 'Sent, to the outcome: ' + location)
+# The repeated form names the revision before sending; the draft is closed meanwhile and leads to its attempt.
+again = writer.post('/mail/compose/send', fields)[2].get('Location', '')
+check(again == f'/mail/compose/edit/id/{DRAFT}' and writer.get(again)[2].get('Location') == location and len(received()) == 1, 'Double submit: one message, the same outcome: ' + again)
+SEND = int(location.rsplit('/', 1)[1])
+message = received()[0]
+raw = message['raw'].decode().replace('\r\n', '\n')
+check(message['to'] == ['einkauf@flow-kaelte.test', 'technik@flow-kaelte.test', 'chef@flow-kaelte.test'] and message['from'] == 'vertrieb-flow@firma.test', 'Envelope: ' + str(message['to']))
+check(re.search(r'^From: Vertrieb Flow GmbH <vertrieb-flow@firma.test>$', raw, re.M) and 'Subject: =?utf-8?' in raw.replace('UTF-8', 'utf-8') and 'In-Reply-To: <anfrage1@flow-kaelte.test>' in raw
+      and not re.search(r'^(Bcc|X-DEWAWI)', raw, re.M | re.I) and 'chef@' not in raw.lower() and 'Angebot 27051.pdf' in raw and base64.b64encode(pdf).decode() in raw.replace('\n', ''), 'Received bytes')
+status, page, _ = writer.get(location)
+check(status == 200 and 'Vom Mailserver angenommen' in page and 'Chef@Flow-Kaelte.test'.lower() in page.lower(), 'Outcome with the accepted state, Bcc shown to the author')
+check(reader.get(location)[0] == 404 and admin.get(location)[0] in (403, 404) and Session(2704, 3).get(location)[0] in (403, 404), 'Only the author sees the attempt')
+check(writer.get(f'/mail/compose/edit/id/{DRAFT}')[2].get('Location') == location and writer.post('/mail/compose/save', replace(fields, subject='Nachher'), headers=xhr)[0] == 410, 'Sent draft closed, no revival')
+# The reply is shown at the message for every reader; the author's history of the contact lists the send, others' do not.
+status, page, _ = reader.get(f'/mail/index/message/id/{REQUEST}')
+check('Beantwortet von Schreiber 2701' in page and 'kind=reply' not in page, 'Reply state for readers, no answer links without the send permission')
+check('kind=reply' in writer.get(f'/mail/index/message/id/{REQUEST}')[1], 'Answer links for the sender')
+# The contact page names the contact by its record ID (js/global.js).
+history = lambda session: session.post('/contacts/email/index/contactid/2751', {}, headers=xhr)[1]
+check(f'/mail/compose/view/id/{SEND}' in history(writer) and f'/mail/compose/view/id/{SEND}' not in history(reader), 'History: the author sees the sent message, a colleague does not')
+check(not [line for line in (work/'http.log').read_text().splitlines() if re.search(r'flow-kaelte|%40|@', line.split(': ', 1)[-1]) and ('GET' in line or 'POST' in line)], 'No address in any request line')
+
+# Headless Chromium: answer from the message, autosave, reload, send by double click, outcome.
+script = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),20000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,500)};action()});
+ const wait=async(test,name)=>{step=name;for(let i=0;i<150;i++){if(test())return;await new Promise(r=>setTimeout(r,100))}throw new Error('Timeout at '+name+': '+doc().body.textContent.replace(/\s+/g,' ').slice(0,300))};
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;
+ try {
+  await load(()=>frame.src='/mail/index/message/id/MESSAGE?actor=2701&tenant=1&locale=LOCALE','message');
+  const answer=[...doc().querySelectorAll('.dw-mail-answer a')].find(a=>a.textContent.trim()===T.reply);
+  check(answer&&!overflow(),'Reply offered at the message');
+  await load(()=>answer.click(),'editor');
+  await wait(()=>frame.contentWindow.tinymce&&frame.contentWindow.tinymce.get('mail-body'),'editor ready');
+  const d=doc();check(d.querySelector('#mail-to').value==='einkauf@flow-kaelte.test'&&d.querySelector('#mail-identity').textContent.includes('vertrieb-flow@firma.test')&&!overflow(),'Prefilled with the sender shown');
+  check(d.querySelector('input[name=id]').value==='0','Nothing stored before a change');
+  const subject=d.querySelector('#mail-subject');subject.value=subject.value+' LABEL';subject.dispatchEvent(new Event('input',{bubbles:true}));
+  check(d.querySelector('[data-mail-save-state]').textContent!==T.saved,'Unsaved state shown');
+  await wait(()=>d.querySelector('[data-mail-save-state]').textContent===T.saved&&d.querySelector('input[name=id]').value!=='0','autosave');
+  const id=d.querySelector('input[name=id]').value;
+  check(frame.contentWindow.location.pathname==='/mail/compose/edit/id/'+id,'Address of the stored draft');
+  await load(()=>frame.contentWindow.location.reload(),'reload');
+  await wait(()=>frame.contentWindow.tinymce&&frame.contentWindow.tinymce.get('mail-body'),'editor again');
+  check(doc().querySelector('#mail-subject').value.endsWith('LABEL')&&doc().querySelector('input[name=id]').value===id,'Resumed after reload');
+  const ed=frame.contentWindow.tinymce.get('mail-body');ed.setContent('<p>Danke für Ihre Anfrage (LABEL).</p>'+ed.getContent());ed.fire('input');
+  const send=doc().querySelector('[data-mail-send]');send.focus();check(doc().activeElement===send,'Send reachable by keyboard');
+  await load(()=>{send.click();send.click();},'send');
+  await wait(()=>doc().body.textContent.includes(T.accepted),'outcome');
+  check(/^\/mail\/compose\/view\/id\/[0-9]+$/.test(frame.contentWindow.location.pathname)&&!overflow(),'Outcome page without overflow');
+  await load(()=>frame.src='/mail/compose/edit?actor=2701&tenant=1&locale=LOCALE','new message');
+  await wait(()=>frame.contentWindow.tinymce&&frame.contentWindow.tinymce.get('mail-body'),'new editor');
+  const select=doc().querySelector('[data-mail-identity]'),editor=frame.contentWindow.tinymce.get('mail-body');
+  check(select&&select.options.length===2&&editor.getBody().textContent.includes('Persönlich 2701'),'Both senders offered, the personal one first');
+  select.value=select.options[1].value;select.dispatchEvent(new Event('change',{bubbles:true}));
+  const content=editor.getContent(),text=editor.getBody().textContent;
+  check((content.match(/dw-signature/g)||[]).length===1&&text.includes('Ihr Vertrieb')&&!text.includes('Persönlich 2701'),'Signature replaced once: '+content);
+  await new Promise(r=>setTimeout(r,2600));
+  check(doc().querySelector('input[name=id]').value==='0','A new message with only a signature is not stored');
+  result.textContent='PASS: answered from the message, saved automatically, resumed after reload, sent once by double click, signature replaced on a change of sender';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+'''
+texts = {'de_DE': {'reply': 'Antworten', 'saved': 'Entwurf gespeichert', 'accepted': 'Vom Mailserver angenommen'}, 'en_US': {'reply': 'Reply', 'saved': 'Draft saved', 'accepted': 'Accepted by the mail server'}}
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
+for locale, text in texts.items():
+    for width in [1280, 390]:
+        message = seed['browser'][locale + str(width)]
+        label = f'{locale} {width}'
+        before = len(received())
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:1100px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, script.replace('LOCALE', locale).replace('MESSAGE', str(message)).replace('LABEL', label).replace('TEXT', json.dumps(text))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=120000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-compose-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=240)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        sent = received()[before:]
+        parsed = email.message_from_bytes(sent[0]['raw'], policy=email.policy.default) if len(sent) == 1 else None
+        check(parsed and parsed['subject'].endswith(label) and 'Danke für Ihre Anfrage (' + label + ')' in parsed.get_body(('plain',)).get_content(), f'Browser {label}: exactly one message with the shown content')
+        print(f'{locale} {width}px: {match.group(1)}')
+        query = f'actor=2701&tenant=1&locale={locale}'
+        for name, path in [('compose-reply', f'/mail/compose/edit?kind=reply&source={REQUEST}&{query}'), ('compose-new', f'/mail/compose/edit?{query}'), ('compose-outcome', f'/mail/compose/view/id/{SEND}?{query}'),
+                           ('compose-drafts', f'/mail/compose/index?{query}'), ('compose-message', f'/mail/index/message/id/{message}?{query}'), ('compose-sender', f'/mail/mailbox/view/id/{BOX}?actor=4&tenant=1&locale={locale}'),
+                           ('compose-history', f'/host/contacts/contact/2751?{query}')]:
+            target = shots/f'{name}-{locale[:2]}-{width}.png'
+            subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=10000', f'--window-size={width},{1100 if width > 500 else 2000}', '--screenshot='+str(target),
+                                       '--user-data-dir='+str(work/f'chromium-compose-shot-{width}'), address+path], capture_output=True, timeout=90)
+            check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+check(int(urllib.request.urlopen(address + '/leak-count', timeout=10).read()) == 0, 'No external image or script of a quoted message was loaded')
+export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')
+if export:
+    shutil.copytree(shots, export, dirs_exist_ok=True)
+print(f'PASS: {checks} compose HTTP, CSRF, rights, autosave, sending and browser checks')

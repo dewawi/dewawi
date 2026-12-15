@@ -1,6 +1,6 @@
 <?php
 
-// Stored SMTP passwords of users (personal), tenants (config) and shops. They are stored only encrypted
+// Stored SMTP passwords of users (personal), tenants (config), shops and shared mailboxes with their own sending account. They are stored only encrypted
 // (DEEC_Mail_Credentials, purpose 'smtp') and bound to tenant, owner and the endpoint the sending code really uses:
 // server, port, transport and account. A password therefore works only for the endpoint it was entered or approved
 // for; after a change of any of these it must be entered again instead of following the new settings.
@@ -11,6 +11,7 @@ final class DEEC_Mail_Smtp
 		'user' => ['user', 'clientid', 'id', [465, 'ssl']],
 		'client' => ['config', 'clientid', 'id', null],
 		'shop' => ['shop', 'clientid', 'id', [465, 'ssl']],
+		'mailbox' => ['mailbox', 'clientid', 'id', null],
 	];
 	public const MISSING = 'MESSAGES_SMTP_PASSWORD_MISSING';
 	public const REAUTHORIZE = 'MESSAGES_SMTP_PASSWORD_REAUTHORIZE';
