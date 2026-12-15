@@ -36,8 +36,12 @@ or failed history remains blocked without retry or repair.
 The frozen 1.1.8 reference remains immutable. `verifyBaseline()` accepts only these
 additional known compatible definitions: `internet.contactid(parentid)`,
 `phone.contactid(parentid)` and `warehouse.active(activated)` when every index
-attribute equals the missing canonical index, and LONGTEXT for exactly
-`user.emailsignature` when every other column attribute matches. Incorrect
+attribute equals the missing canonical index, LONGTEXT for exactly
+`user.emailsignature` when every other column attribute matches, and for the texts of
+sent messages exactly the definitions of `1.1.9-1.2.0/015-email-message-text.sql`
+(`emailmessage.sender`, `replyto` VARCHAR(255), `recipient`, `cc`, `bcc`, `subject` TEXT,
+`body` LONGTEXT, each in utf8mb4 with every other attribute as frozen), so installations
+and release snapshots that contain 015 still verify. Incorrect
 canonical indexes and any other mismatch remain errors. No schema or data is
 rewritten, and approved plan fingerprints still bind the actual definitions.
 

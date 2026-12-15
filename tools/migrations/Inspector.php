@@ -10,6 +10,8 @@ class DewawiMigrationInspector
     const HISTORY = 'dewawi_schema_migration';
     const BASELINE = 'baseline/1.1.8';
     const SNAPSHOT_PREFIX = 'snapshot/';
+    // Columns of sent messages widened by 1.1.9-1.2.0/015 and their new types (narrow baseline compatibility).
+    const EMAILMESSAGE_TEXT = ['sender' => 'varchar(255)', 'recipient' => 'text', 'cc' => 'text', 'bcc' => 'text', 'replyto' => 'varchar(255)', 'subject' => 'text', 'body' => 'longtext'];
     protected $db;
     protected $reference;
     // Directory of the installation SQL sources (structure.sql, data.sql).
@@ -317,6 +319,13 @@ class DewawiMigrationInspector
                         $wider = $value;
                         $wider[0] = 'longtext';
                         if (($actual[$table]['columns'][$name] ?? null) === $wider) continue;
+                    }
+                    // Stored texts of sent messages as widened by 1.1.9-1.2.0/015: exactly that type in utf8mb4, every other attribute as frozen.
+                    if ($table === 'emailmessage' && $property === 'columns' && isset(self::EMAILMESSAGE_TEXT[$name]) && isset($actual[$table][$property][$name])) {
+                        $column = $actual[$table][$property][$name];
+                        $wider = $value;
+                        [$wider[0], $wider[4], $wider[5]] = [self::EMAILMESSAGE_TEXT[$name], 'utf8mb4', $column[5]];
+                        if ($column === $wider && str_starts_with((string)$column[5], 'utf8mb4_')) continue;
                     }
                     $errors[] = $table . '.' . $property . '.' . $name;
                 }

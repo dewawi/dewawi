@@ -148,6 +148,20 @@ INSERT INTO user (id,clientid,password,emailsignature) VALUES
         sql(restore, name)
     check(schema() == compatible, 'Every negative fixture restored exactly')
 
+    # 1.1.9-1.2.0/015 widens the stored texts of sent messages: exactly that definition is accepted, nothing else.
+    texts = [('sender', 'varchar(255)', 'varchar(255)'), ('recipient', 'text', 'varchar(255)'), ('cc', 'text', 'varchar(255)'), ('bcc', 'text', 'varchar(255)'), ('replyto', 'varchar(255)', 'varchar(255)'),
+             ('subject', 'text', 'varchar(255)'), ('body', 'longtext', 'longtext')]
+    widened = 'ALTER TABLE emailmessage ' + ', '.join(f'MODIFY COLUMN `{column}` {wide} CHARACTER SET utf8mb4 DEFAULT NULL' for column, wide, _ in texts)
+    sql(widened, name)
+    check(json.loads(cli(name, 'plan').stdout)['baseline'] == 'verified_not_registered' and c['no_history'](name), 'Exact 015 definition of the sent message texts accepted')
+    for change, issue in [('MODIFY COLUMN subject mediumtext CHARACTER SET utf8mb4 DEFAULT NULL', 'emailmessage.columns.subject'), ('MODIFY COLUMN cc text CHARACTER SET utf8mb4 NOT NULL', 'emailmessage.columns.cc'),
+                          ('MODIFY COLUMN recipient text CHARACTER SET utf8 DEFAULT NULL', 'emailmessage.columns.recipient'), ('MODIFY COLUMN attachment longtext DEFAULT NULL', 'emailmessage.columns.attachment')]:
+        sql('ALTER TABLE emailmessage ' + change, name)
+        check(issue in cli(name, 'plan', success=False).stderr and c['no_history'](name), 'Other variation of the sent message texts remains blocked: ' + change)
+        sql(widened + ', MODIFY COLUMN attachment text DEFAULT NULL', name)
+    sql('ALTER TABLE emailmessage ' + ', '.join(f'MODIFY COLUMN `{column}` {frozen} CHARACTER SET utf8 COLLATE utf8_general_ci DEFAULT NULL' for column, _, frozen in texts), name)
+    check(schema() == compatible, 'Sent message texts restored exactly')
+
     # The approval hashes actual definitions, including aliases and wider storage, not a normalized fiction.
     php = '''set_include_path($argv[1]."/library".PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace("_","/",$c).".php"))require_once $p;});require $argv[1]."/tools/migrations/Migrator.php";$cfg=(new Zend_Config_Ini($argv[2],"test"))->resources->db->toArray();$db=Zend_Db::factory($cfg["adapter"],$cfg["params"]);$m=new DewawiSqlMigrator($db,$argv[1]."/install/config/migrations");echo json_encode($m->locked(fn()=>$m->baselinePlan(str_repeat("a",32))));'''
     approved = json.loads(subprocess.check_output(['php','-r',php,str(c['mirror']),str(work/(name+'.ini'))], text=True))
