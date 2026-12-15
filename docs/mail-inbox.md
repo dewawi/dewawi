@@ -900,9 +900,12 @@ read states and server queues stay untouched.
 **Changes.** Each change runs in one transaction that locks the message row, compares the
 version of the assignments the user saw (`state`), validates every target and writes link and
 log together. Repeating the same click changes nothing (*Keine Änderung*); a change on an
-outdated page is refused (*Die Zuordnung wurde inzwischen geändert …*). *Korrigieren* replaces
-one target in one step (`corrected` + `linked`), *Entfernen* removes one; the others stay. At
-most ten targets per request.
+outdated page is refused (*Die Zuordnung wurde inzwischen geändert …*). A right withdrawn
+since the page was shown (membership, work right, record permission) refuses the change and
+returns to the message with *Sie dürfen die Zuordnung dieser Nachricht nicht ändern.*; the
+message stays readable as far as the user still may. *Korrigieren* replaces one target in one
+step (`corrected` + `linked`), *Entfernen* removes one; the others stay. At most ten targets
+per request.
 
 **Suggestions** (never stored) on the message page for users who may change assignments:
 
@@ -939,7 +942,8 @@ accepted; an address that meanwhile belongs to a contact is refused
 requests create one contact.
 
 **History.** The messages tab of a contact and of every supported record (also in the read
-view, for tasks, processes and shop inquiries without a customer) shows one merged list,
+view, for tasks, processes and shop inquiries without a customer; a task shows it below its
+form, which has no tabs) shows one merged list,
 newest first: messages sent from DEWAWI (`emailmessage`, with their real sending status and
 resend) and assigned mailbox messages the user may read now. A contact also shows messages
 assigned to its contact persons and to its records, naming the object in between (*über
@@ -952,7 +956,11 @@ range. Without mailbox access only the sent messages appear. On a shop inquiry t
 lists the assigned mailbox messages; the inquiry's own notifications to the customer stay in
 its existing notification list and are not repeated there. *Nachricht aus dem Postfach
 zuordnen* searches the user's changeable messages and assigns them to this record through the
-same write path. The general list *Kontakte → Nachrichten* is unchanged. A copy of a sent
+same write path; searching and assigning there never marks the record as changed. One
+click on the tab loads the history once; a response that arrives after a newer page, search or
+tab is dropped, and a history that cannot be loaded says so in the tab. Documents in draft
+(editable quotes and other documents before they are issued) have no messages tab; it appears
+with the issued document's read view. The general list *Kontakte → Nachrichten* is unchanged. A copy of a sent
 message in an IMAP Sent folder is listed as a mailbox message of its own: DEWAWI stores no
 reliable identity linking it to the sending record, so it is not merged.
 
@@ -1173,6 +1181,22 @@ tenant); the old messages stay in the existing mailbox.
   *Alle Posteingänge* to the quote and back, the history of a quote, a contact and a task, and
   Chromium checks of the one-click assignment, the history search, pages and assignment from
   the quote and the way back (DE/EN, 1280/390 px).
+  `tests/mail/erp_app_http.py` runs the same story through the regular application (Apache,
+  `index.php`, Bootstrap, ACL and CSRF plugins) on the real mail, quote, contact, task,
+  process and shop inquiry pages with their tabs, in Chromium (DE/EN, 1280/390 px): page 2 of
+  *Alle Posteingänge* with search, one-click assignment, the quote and contact tabs (the
+  Apache access log shows one history request per click), assigning from the quote, the way
+  back, removal and correction, a late response after a newer search, a failed history load,
+  reader, user without mailbox access and the foreign tenant, task, process and shop inquiry
+  without a customer, ambiguous and unknown addresses, a right withdrawn before saving; records,
+  sending data and documents stay unchanged and no other write request is sent.
+  `tests/mail/links_restore.py` upgrades a filled release 1.1.9 installation through the M1
+  runner up to `1.2.0/013` (old messages, sending history and memberships unchanged, read-only
+  status, no assignments), stores shared and personal assignments with a correction, backs the
+  database up with the documented `mariadb-dump` call and restores it into a second server:
+  messages, assignments, their log, sending and migration history, the rights of owner, reader,
+  user without mailbox, administrator and foreign tenant and the schema (also against a fresh
+  installation) match. Both run as part of `tests/mail/run.py`.
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),
@@ -1352,20 +1376,27 @@ On the shared mailbox with 20,000 messages and 20,000 quotes of the tenant, 2,00
 one contact: 1,000 messages assigned to one quote, 2,000 to the contact's contact person and
 2,000 to other quotes of the contact (5,000 in the contact's history). Requests of a member:
 
-| Request | Statements | Time |
-| --- | --- | --- |
-| Message page data (assignments, suggestions with a subject hint, conversation) | 14 | 9 ms |
-| Quote history, first page / page 40 (1,001 entries) | 21 | 87 / 59 ms |
-| Contact history, first page (5,000 entries through the contact person and 2,000 quotes) | 19 | 68 ms |
-| Contact history with search | 19 | 137 ms |
-| *Nachricht aus dem Postfach zuordnen* search from the quote | 5 | 61 ms |
+| Request | Statements | Time | Rows read |
+| --- | --- | --- | --- |
+| Message page data (assignments, suggestions with a subject hint, conversation) | 14 | 8 ms | 20,103 |
+| Quote history, first page / last page (1,001 entries) | 21 | 73 / 62 ms | 82,826 / 83,801 |
+| Contact history, first page / last page (5,000 entries through the contact person and 2,000 quotes) | 19 | 69 / 67 ms | 98,840 / 103,743 |
+| Contact history with search | 19 | 138 ms | 138,954 |
+| *Nachricht aus dem Postfach zuordnen* search from the quote | 5 | 52 ms | 20,310 |
+| Message page of a conversation of 300 messages (50 shown) | 15 | 3 ms | 495 |
+
+Rows read are the server's handler read counters during the request, minus the cost of an empty
+request; they include the subject hint, the ERP table reads below and the count of the history.
+A late page costs the same as the first page: the database pages the merged keys, so the offset
+adds about 1,000 to 5,000 index reads, not a second pass. A conversation is limited to 50
+messages in five rounds of reference lookups, whatever its length.
 
 The history counts and pages the merged set in the database (one count, one page of keys,
 then the details of the 25 rows), never all entries in PHP. EXPLAIN of the mailbox part
 starts from the user's memberships (`client_user`), reads the messages of these mailboxes
 through `mailbox_received` and checks each against the link through the unique key
-`message_target` (semi-join, `FirstMatch`); folder release, personal mailbox and the target's
-documents are primary-key or unique lookups. The ERP document tables have no index on their
+`message_target` (semi-join, `FirstMatch`; for a quote an `eq_ref` on the same key); folder
+release, personal mailbox and the target's documents are primary-key or unique lookups. The ERP document tables have no index on their
 number or contact columns: a subject hint (`quoteid IN (…)`) and the records of a contact
 read the table (EXPLAIN `ALL`, 20,046 rows), which costs a few milliseconds at this size and
 is part of the times above. No ERP index was added; tenants with several hundred thousand

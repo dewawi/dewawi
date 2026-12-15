@@ -132,17 +132,24 @@ if ($processing) {
 	$db->query("UPDATE mailmessage SET workstate = 'progress', workuserid = 95 WHERE mailboxid = ? AND workstate IS NULL ORDER BY id DESC LIMIT 200", [$large]);
 }
 mailActor(95, 1);
-$timed = static function (callable $call) use ($questions): array {
+// Rows the server read (handler read counters of all sessions), less what the counting queries read themselves.
+$reads = static fn() => (int)$db->fetchOne("SELECT SUM(VARIABLE_VALUE) FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME LIKE 'HANDLER\\_READ\\_%'");
+$readOverhead = 0;
+$timed = static function (callable $call) use ($questions, $reads, &$readOverhead): array {
 	$runs = [];
 	for ($i = 0; $i < 3; $i++) {
+		$read = $reads();
 		$before = $questions();
 		$begin = microtime(true);
 		$call($i);
-		$runs[] = ['seconds' => round(microtime(true) - $begin, 3), 'db_queries' => $questions() - $before - 1];
+		$seconds = microtime(true) - $begin;
+		$queries = $questions() - $before - 1;
+		$runs[] = ['seconds' => round($seconds, 3), 'db_queries' => $queries, 'rows_read' => max(0, $reads() - $read - $readOverhead)];
 	}
 	sort($runs);
 	return $runs[1];
 };
+$readOverhead = $timed(static fn() => null)['rows_read'];
 $results['shared_work_20000']['counters'] = $timed(static function () use ($db) { $inbox = new Mail_Model_Inbox($db); $inbox->folders($inbox->mailboxes()); });
 $results['shared_work_20000']['list_all'] = $timed(static fn() => (new Mail_Model_Inbox($db))->messages($large, 1, Mail_Model_Inbox::filter([])));
 if ($processing) {
@@ -188,7 +195,7 @@ if (class_exists('Mail_Service_Links')) {
 	$message = $ids[19999];
 	$db->update('mailmessage', ['subject' => 'Rückfrage zu Angebot 10', 'fromaddress' => 'perf-kunde@perf.test'], ['id = ?' => $message]);
 	mailActor(95, 1);
-	$view = static function () use ($db, $message): void {
+	$view = static function () use ($db, &$message): void {
 		$inbox = new Mail_Model_Inbox($db);
 		$row = $inbox->message($message);
 		$links = new Mail_Service_Links();
@@ -199,13 +206,24 @@ if (class_exists('Mail_Service_Links')) {
 	$results['links_20000']['history_quote'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['documentid' => 700010, 'module' => 'sales', 'controller' => 'quote']));
 	$results['links_20000']['history_quote_last_page'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['documentid' => 700010, 'module' => 'sales', 'controller' => 'quote', 'page' => 40]));
 	$results['links_20000']['history_contact'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001]));
+	$results['links_20000']['history_contact_last_page'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001, 'page' => (int)ceil(5000 / Contacts_Model_Get::HISTORY_PAGE_SIZE)]));
 	$results['links_20000']['history_contact_search'] = $timed(static fn() => (new Contacts_Model_Get())->communication(['contactid' => 9001, 'keyword' => 'Large']));
 	$results['links_20000']['assign_search'] = $timed(static fn() => (new Mail_Service_Links())->candidates(['type' => 'quote', 'id' => 700010], 'Large'));
 	$results['links_20000']['totals'] = ['quote' => (new Contacts_Model_Get())->communication(['documentid' => 700010, 'module' => 'sales', 'controller' => 'quote'])['total'],
 		'contact' => (new Contacts_Model_Get())->communication(['contactid' => 9001])['total']];
 	$explain = static fn(Zend_Db_Adapter_Abstract $adapter, string $sql) => array_map(static fn($row) => [$row['table'], $row['type'], $row['key'], (int)$row['rows'], $row['Extra']], $adapter->fetchAll('EXPLAIN ' . $sql));
 	$results['links_20000']['explain_history_contact'] = $explain($db, (new Mail_Service_Links())->history(['type' => 'contact', 'id' => 9001], '', null, null, new DateTimeZone('Europe/Berlin'))->assemble());
+	$results['links_20000']['explain_history_quote'] = $explain($db, (new Mail_Service_Links())->history(['type' => 'quote', 'id' => 700010], '', null, null, new DateTimeZone('Europe/Berlin'))->assemble());
 	$results['links_20000']['explain_subject_hint'] = $explain($erp, 'SELECT id FROM quote t WHERE t.clientid = 1 AND t.deleted = 0 AND t.quoteid IN (10)');
+	// A long conversation: 300 replies, each naming its predecessor and up to 20 earlier messages (References), the last
+	// one assigned like the others; the message view stops at the conversation limit.
+	$chain = array_slice($ids, 5000, 300);
+	foreach ($chain as $n => $id) {
+		$earlier = array_map(fn($k) => "<conv-$k@perf.test>", range(max(0, $n - 20), $n - 1));
+		$db->update('mailmessage', ['messageid' => "<conv-$n@perf.test>", 'inreplyto' => $n ? "<conv-" . ($n - 1) . "@perf.test>" : null, 'threadreferences' => $n ? implode(' ', $earlier) : null], ['id = ?' => $id]);
+	}
+	$message = end($chain);
+	$results['links_20000']['message_view_conversation_300'] = $timed(static fn() => $view()) + ['shown' => count((new Mail_Model_Inbox($db))->thread((new Mail_Model_Inbox($db))->message($message)))];
 }
 
 // The same 20,000 messages as a personal mailbox: regular starts compare the read state with the server. Without the read
