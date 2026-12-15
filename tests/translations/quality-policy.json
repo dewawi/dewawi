@@ -173,14 +173,6 @@
       "occurrences": 1
     },
     {
-      "file": "application/views/helpers/MultiForm.php",
-      "kind": "html_attribute",
-      "text": "E-Mail",
-      "classification": "dynamic_or_translated",
-      "reason": "E-Mail accessible link label already understandable in DE/EN; optional English house-style Email is editorial.",
-      "occurrences": 1
-    },
-    {
       "file": "application/views/scripts/error/error.phtml",
       "kind": "html_text",
       "text": "Exception information:",
