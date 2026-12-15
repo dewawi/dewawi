@@ -89,7 +89,9 @@ foreach (json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR)
         if ($stored['response'] !== $result['error'] || $stored['deliverystatus'] !== 'failed') throw new RuntimeException('Stored diagnostic or status changed');
         json_encode($stored, JSON_THROW_ON_ERROR);
         $view = new MailTransportHistoryView(['scriptPath' => $root.'/application/modules/contacts/views/scripts']);
-        $view->emailmessages = [array_replace($stored, ['contactid' => 1, 'attachment' => '', 'body' => 'Fixture'])];
+        $view->addHelperPath($root.'/application/views/helpers', 'Zend_View_Helper');
+        // Rows of the contact history carry the joined tracking times (Contacts_Model_Get).
+        $view->emailmessages = [array_replace($stored, ['contactid' => 1, 'attachment' => '', 'body' => 'Fixture', 'accesstime' => null])];
         $view->users = []; $view->module = 'contacts'; $view->controller = 'email';
         $html = $view->render('email/index.phtml');
         if (!str_contains($html, 'MESSAGES_EMAIL_SENT_ERROR') || str_contains($html, 'diagnostic-private') || str_contains($html, 'fixture-secret') || str_contains($html, 'MESSAGES_EMAIL_SENT_SUCCESS')) throw new RuntimeException('History UI leaked diagnostics or displayed a false success');
