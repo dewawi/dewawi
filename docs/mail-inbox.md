@@ -784,13 +784,15 @@ change („Diese Anfrage wurde inzwischen geändert …“). The list shows chan
 next refresh.
 
 **Rights.** Membership (`mailboxuser`) means reading. Working on requests needs the edit
-permission per member (`mailboxuser.canwork`), granted or withdrawn by tenant administrators
-on the mailbox page (*Bearbeiten erlauben* / *Nur lesen*, logged as `member_work_granted` /
-`member_work_revoked`); when adding a member the checkbox *Darf Anfragen gemeinsam bearbeiten*
-is preselected. Existing members keep reading only after the upgrade. Administrators without
-membership still read nothing; tenant switching and parent/child tenant sharing give no mail
-rights. Every action checks all of this on the server (`Mail_Model_Inbox::work()`), via the
-existing ACL and CSRF protection, POST only; readers see state and employee without actions.
+permission per member (`mailboxuser.canwork`), granted or withdrawn by tenant administrators on
+the mailbox page (*Bearbeiten erlauben* / *Nur lesen*, logged as `member_work_granted` /
+`member_work_revoked`). New members read only: the checkbox *Darf Anfragen gemeinsam
+bearbeiten* is unchecked when adding and grants the permission only when ticked (exactly
+`canwork=1`); adding an existing member again changes no permission. Existing members keep
+reading only after the upgrade. Administrators without membership still read nothing; tenant
+switching and parent/child tenant sharing give no mail rights. Every action checks all of this
+on the server (`Mail_Model_Inbox::work()`), via the existing ACL and CSRF protection, POST
+only; readers see state and employee without actions.
 
 **New requests.** Only messages that arrive in the INBOX of a shared mailbox *after* a complete
 retrieval of it become open. Per folder `mailfolder.arrivaluid`/`arrivalsince` hold the
@@ -820,18 +822,26 @@ filters *Offen* and *Meine Bearbeitung* and in their counters, so they can still
 Requests in a folder whose release is withdrawn are hidden with the folder.
 
 **List.** Shared mailboxes (and *Alle Posteingänge* when one of them is shared) show the quick
-filters *Alle*, *Offen*, *Meine Bearbeitung* and *Erledigt*, a column *Bearbeitung* (state and
-employee) and mark open and own requests; the folder navigation shows the open requests
-before the unread count. Search, unread filter, date filters, folders and „Alle als gelesen
-markieren“ work together with the quick filters. Counters come from one grouped query per
-page (index `mailbox_work`); lists add two joins for the employee's name and availability.
+filters *Alle*, *Offen*, *Meine Bearbeitung*, *Erledigt* and *Ohne Bearbeitungsstatus*, a
+column *Bearbeitung* (state and employee) and mark open and own requests. *Ohne
+Bearbeitungsstatus* lists messages of shared mailboxes without a state (never personal ones),
+without a counter and sorted by storage in DEWAWI, latest retrieved first („zuletzt abgerufene
+zuerst“), so a message retrieved late with an old server arrival time is on the first page; the
+received date shown and the date filters keep the server arrival time. Readers may use it,
+taking over needs the edit permission; the folder navigation shows the open requests before the
+unread count. Search, unread filter, date filters, folders and „Alle als gelesen markieren“
+work together with the quick filters and act on the same subset; an invalid quick filter in
+„als gelesen markieren“ is refused instead of widening it to the whole list. Counters come from
+one grouped query per page (index `mailbox_work`); lists add two joins for the employee's name
+and availability.
 
 **Limits.** No comments, deadlines, priorities, notifications, teams or departments; no reply
 functions. New requests come only from the INBOX. A message the server records with an arrival
 time more than one hour before the last retrieval (for example a delayed delivery or a server
-with a wrong clock) is not opened automatically; it can be taken over manually. A message
-moved back into the INBOX after it had been linked elsewhere appears as a new message without
-state (as in E1C.2), the earlier one keeps its state.
+with a wrong clock) is not opened automatically; it is found under *Ohne Bearbeitungsstatus*
+and can be taken over manually. A message moved back into the INBOX after it had been linked
+elsewhere appears as a new message without state (as in E1C.2), the earlier one keeps its
+state.
 
 ### Read state, search and filters
 
@@ -1000,9 +1010,15 @@ tenant); the old messages stay in the existing mailbox.
   tenants and tenant switching, deactivated, revoked and removed employees, filters, counters,
   search and „mark all“ with quick filters, removed requests, proven and unclear moves,
   withdrawn releases, the permission administration and the arrival boundary of the migration,
-  without any IMAP write; `tests/mail/work_flow.py` adds the HTTP, CSRF, method, IDOR and
-  manipulated-value checks, the conflict page, the member permissions and Chromium checks of
-  the quick filters, takeover and finishing (DE/EN, 1280/390 px).
+  a message retrieved late after a complete initial import of 450 messages (first under
+  *Ohne Bearbeitungsstatus*, last in the usual list, taken over manually) with mixed personal
+  and shared mailboxes, readers, missing membership, other tenants, withdrawn folders and
+  „als gelesen markieren“ of only the own read states, without any IMAP write;
+  `tests/mail/work_flow.py` adds the HTTP, CSRF, method, IDOR and manipulated-value checks,
+  the conflict page, the member permissions (reading only by default, explicit grant, invalid
+  values, adding again, self-add) and Chromium checks of the quick filters, takeover and
+  finishing, the selection *Ohne Bearbeitungsstatus* with return from a message and adding
+  members (DE/EN, 1280/390 px).
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),
@@ -1165,7 +1181,10 @@ Web requests of a member of the shared mailbox with 20,000 messages, 1,000 open 
 
 The list of open requests reads only these rows through the index `mailbox_work` (EXPLAIN:
 `ref`, 1,000 rows of 20,000); counters come from one grouped query, the employee's name and
-availability from two joins of the page, never from one query per row.
+availability from two joins of the page, never from one query per row. The list *Ohne
+Bearbeitungsstatus* (`tests/mail/search.php`, 20,000 messages, 10,560 without a state) takes
+two statements per page (count and page) and reads the messages through `mailbox_work`
+(EXPLAIN: `ref` on `workstate IS NULL`): 35 ms for the first page and for page 100.
 
 ## Architecture decisions (E1B.4)
 
