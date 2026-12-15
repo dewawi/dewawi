@@ -163,6 +163,7 @@ $fields = [
 ];
 // These document fixtures have no revision relationships.
 $adapter->rows['documentrevision'] = [];
+$adapter->rows['shopinquirydata'] = $adapter->rows['itemoptset'] = $adapter->rows['itemopt'] = []; // no inquiry equipment or item options here
 $adapter->rows['increment'] = [['id' => 1, 'clientid' => 7]];
 $adapter->rows['filename'] = [['id' => 1, 'clientid' => 7, 'language' => 'de_DE']];
 $adapter->rows['contact'] = [
@@ -314,11 +315,11 @@ $adapter->rows['item'] = [
     ['id' => 34, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => '0.0000', 'specialprice' => '90.0000'],
 ];
 $adapter->rows['itemopt'] = [
-    ['id' => 1, 'parentid' => 31, 'clientid' => 7, 'deleted' => 0, 'sku' => 'OPT-1', 'price' => '-1.0000'],
-    ['id' => 2, 'parentid' => 31, 'clientid' => 7, 'deleted' => 0, 'sku' => 'OPT-2', 'price' => '0.0000'],
-    ['id' => 3, 'parentid' => 31, 'clientid' => 8, 'deleted' => 0, 'sku' => 'OPT-3', 'price' => '-1.0000'],
+    ['id' => 1, 'parentid' => 31, 'itemid' => 31, 'clientid' => 7, 'deleted' => 0, 'sku' => 'OPT-1', 'price' => '-1.0000'],
+    ['id' => 2, 'parentid' => 31, 'itemid' => 31, 'clientid' => 7, 'deleted' => 0, 'sku' => 'OPT-2', 'price' => '0.0000'],
+    ['id' => 3, 'parentid' => 31, 'itemid' => 31, 'clientid' => 8, 'deleted' => 0, 'sku' => 'OPT-3', 'price' => '-1.0000'],
 ];
-$adapter->rows['shopinquirydata'] = [['id' => 5, 'clientid' => 8, 'quoteid' => 1, 'deleted' => 0]];
+$adapter->rows['shopinquirydata'] = [['id' => 5, 'clientid' => 8, 'quoteid' => 1, 'deleted' => 0, 'data' => '{}']];
 $quoteDraft = array_replace($draft, ['quoteid' => null]);
 $priceIssues = static function (array $validation): array {
     $issues = [];
@@ -335,16 +336,24 @@ $adapter->rows['quotepos'] = [
     lifecyclePosition('quote', 1, ['id' => 7, 'itemid' => 31, 'masterid' => 1, 'sku' => 'OPT-2', 'price' => 0]),
     lifecyclePosition('quote', 1, ['id' => 8, 'itemid' => 31, 'masterid' => 1, 'sku' => 'OPT-3', 'price' => 0]),
 ];
+$configurationIssues = static fn(array $validation): array => array_map(static fn(array $issue): string => $issue['args'][0], array_values(array_filter($validation['errors'], static fn(array $issue): bool => $issue['message'] === 'DOCUMENT_VALIDATION_POSITION_CONFIGURATION')));
+$optionPositions = array_splice($adapter->rows['quotepos'], 5);
 $validation = $validator->validate($quoteDraft, 'sales', 'quote');
 check($validation['canFinalize'], 'Regular quote with an unpriced item was blocked');
-check($priceIssues($validation) === ['warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:1', 'warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:4', 'warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:6', 'warnings:DOCUMENT_VALIDATION_ZERO_PRICE:'], 'Missing item price was not distinguished from deliberate free positions');
-$adapter->rows['shopinquirydata'][] = ['id' => 6, 'clientid' => 7, 'quoteid' => 1, 'deleted' => 0];
+check($priceIssues($validation) === ['warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:1', 'warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:4', 'warnings:DOCUMENT_VALIDATION_ZERO_PRICE:'], 'Missing item price was not distinguished from deliberate free positions');
+// A chosen option without a sales price (OPT-1 on request) blocks every quote; a code of another client is no option of
+// this item and, without a price, stays to be clarified instead of looking free.
+$adapter->rows['quotepos'] = array_merge($adapter->rows['quotepos'], $optionPositions);
+$validation = $validator->validate($quoteDraft, 'sales', 'quote');
+check(!$validation['canFinalize'] && $priceIssues($validation) === ['errors:DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED:6', 'warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:1', 'warnings:DOCUMENT_VALIDATION_POSITION_PRICE_MISSING:4', 'warnings:DOCUMENT_VALIDATION_ZERO_PRICE:'] && $configurationIssues($validation) === ['8'], 'Open option price or unknown option code of a regular quote: ' . json_encode([$priceIssues($validation), $configurationIssues($validation)]));
+$adapter->rows['shopinquirydata'][] = ['id' => 6, 'clientid' => 7, 'quoteid' => 1, 'deleted' => 0, 'data' => '{}'];
 $validation = $validator->validate($quoteDraft, 'sales', 'quote');
 check(!$validation['canFinalize'] && $priceIssues($validation) === ['errors:DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED:1', 'errors:DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED:4', 'errors:DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED:6', 'warnings:DOCUMENT_VALIDATION_ZERO_PRICE:'], 'Sizing quote offered an unpriced item for free');
 $adapter->rows['quotepos'][0]['price'] = '1500.0000';
 $adapter->rows['quotepos'][3]['price'] = '900.0000';
 check(!$validator->validate($quoteDraft, 'sales', 'quote')['canFinalize'], 'On-request option was finalized without a price');
 $adapter->rows['quotepos'][5]['price'] = '150.0000';
+$adapter->rows['quotepos'][7]['price'] = '80.0000';
 check($validator->validate($quoteDraft, 'sales', 'quote')['canFinalize'], 'Priced sizing quote stayed blocked');
 $adapter->rows['shopinquirydata'][1]['deleted'] = 1;
 $adapter->rows['purchaseorderpos'] = [lifecyclePosition('purchaseorder', 1, ['itemid' => 31, 'price' => 0])];

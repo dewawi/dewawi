@@ -220,14 +220,14 @@ return (function() use ($db,$adminSite,$newForm,$unboundForm,$loadForm,$mapping,
 	$text = shell_exec('pdftotext '.escapeshellarg($pdf['path']).' - 2>/dev/null') ?: '';
 	$check(str_contains($text,'Schallhaube') && str_contains($text,'10.860,50') && substr_count($text,'Pumpe P1') === 1 && substr_count($text,'Super-Silent') === 1,'Quote PDF sums or option lists: '.substr(preg_replace('/\s+/',' ',$text),0,600));
 
-	// Later changes: a changed option price is noted and the documented price kept; an unavailable option is not taken over;
-	// an option with an empty price stays open at 0 and blocks finalization.
+	// Later changes: a changed option price is noted and the documented price kept; an unavailable option stays as an open
+	// position without price (the customer wish is not lost); an option with an empty price stays open at 0; both block finalization.
 	$x = $candidates()['ZZZ-SELECTION-00'];
 	$later = $submit($x['choice'],$equipment($value($offer($x),['SH','P1','TE'])));
 	technicalContext(50,500);
 	$db->update('itemopt',['price' => '430.0000'],['parentid = ?' => $machine,'sku = ?' => 'SH','clientid = ?' => 500]); $db->update('itemopt',['price' => '-2.0000'],['parentid = ?' => $machine,'sku = ?' => 'P1','clientid = ?' => 500]);
 	$changed = $draft($later['id']);
-	$check(array_keys($changed['positions']) === ['ZZZ-SELECTION-00','SH','TE'] && (float)$changed['positions']['SH']['price'] === 420.5 && (float)$changed['positions']['TE']['price'] === 0.0 && !array_diff(['price_changed','equipment_unavailable','equipment_review'],$changed['warnings']),'Changed or unavailable equipment applied silently: '.json_encode([array_keys($changed['positions']),$changed['warnings'] ?? null]));
+	$check(array_keys($changed['positions']) === ['ZZZ-SELECTION-00','SH','P1','TE'] && (float)$changed['positions']['SH']['price'] === 420.5 && (float)$changed['positions']['P1']['price'] === 0.0 && str_contains($changed['positions']['P1']['description'],'nicht mehr verfügbar') && (float)$changed['positions']['TE']['price'] === 0.0 && !array_diff(['price_changed','equipment_unavailable','equipment_review'],$changed['warnings']),'Changed or unavailable equipment applied silently: '.json_encode([array_keys($changed['positions']),$changed['warnings'] ?? null]));
 	$check(str_contains((string)$changed['quote']['notes'],'Angefragt: 420,50 EUR, aktuell: 430,00 EUR') && str_contains((string)$changed['quote']['notes'],'Pumpe P1 ist nicht mehr verfügbar') && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$errors($changed['id']),true),'Equipment change notes or missing price finalization check');
 	$db->update('itemopt',['price' => '420.5000'],['parentid = ?' => $machine,'sku = ?' => 'SH','clientid = ?' => 500]); $db->update('itemopt',['price' => '310.0000'],['parentid = ?' => $machine,'sku = ?' => 'P1','clientid = ?' => 500]);
 	$check(array_slice($db->fetchAll('SELECT * FROM quotepos ORDER BY id'),0,count($historical)) === $historical,'Existing quote positions changed');

@@ -120,6 +120,7 @@
 	'ITEMS_IMPORT_REASON_option_code_missing' => 'The rule names an option code that this item does not have in the imported option list. Correct the code or add the option.',
 	'ITEMS_IMPORT_REASON_option_code_ambiguous' => 'The option code occurs more than once for this item (in different groups). Rules need unique codes; use different codes.',
 	'ITEMS_IMPORT_REASON_option_package_nested' => 'A package cannot contain other packages. List only single options in includes.',
+	'ITEMS_IMPORT_REASON_option_package_unavailable' => 'The package includes an option that is not available (price -2). Remove it from includes or mark the package as not available as well.',
 	'ITEMS_IMPORT_REASON_option_rule_conflict' => 'The rules contradict each other: this option would force options (included or required) that exclude each other or belong to the same alternatives group, or none of the required alternatives would remain choosable.',
 	'ITEMS_IMPORT_CONTEXT_code' => 'Code',
 	'ITEMS_IMPORT_REASON_formcalc' => 'FORM_CALC requires value and description columns, a finite numeric value and a reference description where applicable.',

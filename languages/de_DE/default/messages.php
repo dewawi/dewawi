@@ -278,7 +278,7 @@
 	'INQUIRY_SUMMARY_NOTE_EQUIPMENT' => 'Die gewünschte Ausstattung, ihre Kombination und Positionen auf Anfrage werden technisch und kaufmännisch geprüft und im Angebot bestätigt.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_ON_REQUEST' => 'Ausstattung auf Anfrage: %s. Bitte Preis vor dem Abschluss eintragen.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PRICE_CHANGED' => 'Preis der Ausstattung %1$s hat sich seit der Anfrage geändert. Angefragt: %2$s, aktuell: %3$s. Bitte Preis prüfen.',
-	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE' => 'Ausstattung %s ist nicht mehr verfügbar und wurde nicht übernommen. Bitte mit dem Kunden klären.',
+	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE' => 'Ausstattung %s ist nicht mehr verfügbar und bleibt als offene Position ohne Preis im Entwurf. Bitte mit dem Kunden klären und die Position ersetzen oder entfernen.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_SUPPLIER' => 'Ausstattung durch uns festzulegen: %s.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CONTENTS' => 'Enthält: %s',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES' => 'Ersetzt die Standardausstattung: %s',
@@ -299,4 +299,5 @@
 	'MESSAGES_INQUIRY_QUOTE_PRICE_REVIEW' => 'Für den übernommenen Artikel ist kein Preis gepflegt. Bitte den Preis vor dem Versand ergänzen.',
 	'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED_REVIEW' => 'Der öffentliche Preis hat sich seit der Anfrage geändert. Bitte den Preis im Angebot prüfen.',
 	'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW' => 'Der ausgewählte Artikel ist nicht mehr unverändert verfügbar. Bitte die Position manuell ergänzen.',
+	'MESSAGES_POSITION_CONFLICT' => 'Die Änderung wurde nicht gespeichert, weil sie der Ausstattung widerspricht.',
 );

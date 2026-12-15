@@ -271,6 +271,18 @@ $parentLocked = (bool)$this->parentReadonly;
 							</div>
 						<?php endif; ?>
 
+						<?php $notes = $this->configuration[$positionId] ?? []; ?>
+						<?php if ($notes) : ?>
+							<div class="dw-alert dw-alert--warning dw-position-configuration" role="status" data-configuration-notes="<?php echo $positionId; ?>">
+								<strong><?php echo $this->translate('POSITIONS_CONFIGURATION_TITLE'); ?></strong>
+								<ul>
+									<?php foreach ($notes as $note) : ?>
+										<li><?php echo $this->escape($note); ?></li>
+									<?php endforeach; ?>
+								</ul>
+							</div>
+						<?php endif; ?>
+
 						<?php if (count($options)) : ?>
 							<div class="dw-position-options">
 								<h4><?php echo $this->translate('POSITIONS_OPTIONS'); ?></h4>

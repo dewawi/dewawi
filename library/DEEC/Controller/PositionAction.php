@@ -168,6 +168,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			'options' => $options,
 			'pricerules' => $context['priceRules'] ?? [],
 			'calculations' => $context['calculations'] ?? [],
+			'configuration' => $context['configuration'] ?? [],
 			'toolbar' =>
 				$this->getPositionToolbar(),
 			'toolbarPositions' =>
@@ -279,14 +280,16 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			'on_request' => 'POSITIONS_OPTION_ON_REQUEST',
 			'unavailable' => 'POSITIONS_OPTION_UNAVAILABLE',
 			'added' => 'POSITIONS_OPTION_ADDED',
+			'missing' => 'POSITIONS_OPTION_PRICE_MISSING',
 		];
 		$options = [];
 		foreach ($optionsDb->getPositions((int)$position->itemid) as $row) {
 			$option = (object)$row->toArray();
+			// A missing price is open, not included equipment (only an explicit 0 is).
 			$option->state = isset($addedSkus[(string)$option->sku]) && (string)$option->sku !== ''
 				? 'added'
-				: Items_Model_DbTable_Itemopt::priceState($option->price);
-			$option->canAdd = in_array($option->state, ['priced', 'on_request'], true);
+				: (Items_Service_OptionRules::priceStatus($option->price) === 'missing' ? 'missing' : Items_Model_DbTable_Itemopt::priceState($option->price));
+			$option->canAdd = in_array($option->state, ['priced', 'on_request', 'missing'], true);
 			if ($option->state === 'priced' && $currency) {
 				// A copy keeps the shared currency format of the position list unchanged.
 				$format = clone $currency;
@@ -780,11 +783,16 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		try {
 			$parent = $this->lockPositionParent($params);
 			$this->validatePositionAssignment($params);
+			$before = $this->getPositionSnapshot($params);
 			$data = $this->getNewPositionData($params, $parent);
 			$id = $this->getPositionDb()->addPosition($data);
+			$this->validatePositionChange($params, $before);
 			$this->afterPositionAdd($id, $data, $params, $parent);
 			$this->calculateAndReloadPositions($params);
 			$adapter->commit();
+		} catch (DEEC_Position_ConflictException $exception) {
+			$adapter->rollBack();
+			return $this->sendPositionConflict($exception);
 		} catch (Throwable $exception) {
 			$adapter->rollBack();
 			return $this->sendPositionError('save_failed');
@@ -964,10 +972,15 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		try {
 			$this->lockPositionParent($params);
 			$this->lockPositionRow($params);
+			$before = $this->getPositionSnapshot($params);
 			$positionDb->updatePosition($params['id'], $values);
+			$this->validatePositionChange($params, $before);
 			$calculations = $this->calculatePositionsParent($params);
 			$this->setSaveCalculation($calculations['locale']);
 			$adapter->commit();
+		} catch (DEEC_Position_ConflictException $exception) {
+			$adapter->rollBack();
+			return $this->_helper->json(['ok' => false, 'errors' => array_fill_keys(array_keys($values), [$exception->getMessage()])]);
 		} catch (Throwable $exception) {
 			$adapter->rollBack();
 			return $this->sendPositionError('save_failed');
@@ -1124,9 +1137,11 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		try {
 			$this->lockPositionParent($params);
 			$this->lockPositionRow($params);
+			$before = $this->getPositionSnapshot($params);
 			$newId = $positionDb->copyPosition(
 				$params['id'], false
 			);
+			$this->validatePositionChange($params, $before);
 
 			$this->afterPositionCopy(
 				$params['id'],
@@ -1135,6 +1150,9 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			);
 			$this->calculateAndReloadPositions($params);
 			$adapter->commit();
+		} catch (DEEC_Position_ConflictException $exception) {
+			$adapter->rollBack();
+			return $this->sendPositionConflict($exception);
 		} catch (Throwable $exception) {
 			$adapter->rollBack();
 			return $this->sendPositionError(
@@ -1315,6 +1333,22 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		}
 
 		return $this->sendSaveResponse();
+	}
+
+	// Positions of the locked parent before a change, for validatePositionChange(); null when no rules apply.
+	protected function getPositionSnapshot(array $params): ?array
+	{
+		return null;
+	}
+
+	// Rejects a change that adds a hard conflict (DEEC_Position_ConflictException) inside the transaction.
+	protected function validatePositionChange(array $params, ?array $before): void
+	{
+	}
+
+	protected function sendPositionConflict(DEEC_Position_ConflictException $exception)
+	{
+		return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_POSITION_CONFLICT', 'detail' => $exception->getMessage()]);
 	}
 
 	protected function sendPositionError(

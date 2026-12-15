@@ -287,12 +287,13 @@ $adapter->rows['quoteposset'] = [];
 $adapter->rows['pricerulepos'] = [];
 $option = ['clientid' => 7, 'parentid' => 31, 'itemid' => 31, 'deleted' => 0, 'optsetid' => 1, 'masterid' => null, 'title' => 'Option', 'description' => '', 'uom' => 'Piece'];
 $adapter->rows['itemopt'] = [
-    $option + ['id' => 1, 'ordering' => 1, 'sku' => 'OPT-INCLUDED', 'price' => null],
+    $option + ['id' => 1, 'ordering' => 1, 'sku' => 'OPT-INCLUDED', 'price' => '0.0000'],
     $option + ['id' => 2, 'ordering' => 2, 'sku' => 'OPT-PRICED', 'price' => '25.5000'],
     $option + ['id' => 3, 'ordering' => 3, 'sku' => 'OPT-REQUEST', 'price' => '-1.0000'],
     $option + ['id' => 4, 'ordering' => 4, 'sku' => 'OPT-UNAVAILABLE', 'price' => '-2.0000'],
     $option + ['id' => 5, 'ordering' => 5, 'sku' => 'OPT-ADDED', 'price' => '40.0000'],
     array_replace($option, ['clientid' => 8]) + ['id' => 6, 'ordering' => 6, 'sku' => 'OPT-FOREIGN', 'price' => '1.0000'],
+    $option + ['id' => 7, 'ordering' => 7, 'sku' => 'OPT-MISSING', 'price' => null],
 ];
 $request = new Zend_Controller_Request_Http();
 $request->setModuleName('sales')->setControllerName('position')->setActionName('index')->setParams(['parent' => 'quote', 'parentid' => 1, 'type' => 'pos']);
@@ -306,11 +307,12 @@ check($shown === [
     'OPT-REQUEST' => ['on_request', 'POSITIONS_OPTION_ON_REQUEST', true],
     'OPT-UNAVAILABLE' => ['unavailable', 'POSITIONS_OPTION_UNAVAILABLE', false],
     'OPT-ADDED' => ['added', 'POSITIONS_OPTION_ADDED', false],
+    'OPT-MISSING' => ['missing', 'POSITIONS_OPTION_PRICE_MISSING', true],
 ], "Option offer states were not shown correctly: " . json_encode($shown, JSON_UNESCAPED_UNICODE));
 check(!isset($controller->view->options[11]), 'Options were listed below an option position');
 $params = ['parentid' => 1, 'type' => 'pos', 'setid' => 0, 'masterid' => 10];
 $quote = $adapter->rows['quote'][0];
-foreach ([2 => 25.5, 3 => 0, 1 => 0] as $optionId => $price) {
+foreach ([2 => 25.5, 3 => 0, 1 => 0, 7 => 0] as $optionId => $price) {
     $request->setParam('optionid', $optionId);
     $data = $controller->newPositionData($params, $quote);
     check($data['sku'] === $adapter->rows['itemopt'][$optionId - 1]['sku'] && (float)$data['price'] === (float)$price, 'Option state became a position price: ' . $optionId);

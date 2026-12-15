@@ -199,6 +199,7 @@
 	'DOCUMENT_VALIDATION_POSITION_QUANTITY_INVALID' => 'Position %s: The quantity is invalid.',
 	'DOCUMENT_VALIDATION_POSITION_PRICE_MISSING' => 'Position %s: No price is maintained for this item or option. Please check whether the position should really be offered free of charge.',
 	'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED' => 'Position %s: No price is maintained for the sized item or option. Please enter a price.',
+	'DOCUMENT_VALIDATION_POSITION_CONFIGURATION' => 'Position %1$s: %2$s',
 	'DOCUMENT_VALIDATION_ZERO_QUANTITY' => 'At least one position has a quantity of 0.',
 	'DOCUMENT_VALIDATION_ZERO_PRICE' => 'At least one position has a unit price of 0.',
 	'DOCUMENT_VALIDATION_DELIVERY_DATE_MISSING' => 'No delivery date has been entered yet.',

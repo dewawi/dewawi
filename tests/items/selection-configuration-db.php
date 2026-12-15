@@ -1,0 +1,170 @@
+<?php
+
+// Option rules in sales quotes (included by selection-equipment-rules-db.php with its synthetic machine and import): the
+// shared rule evaluation, direct position requests through the real position controller (add, edit, copy, delete) in both
+// orders, a second identical machine, a foreign tenant's item, an existing faulty draft, incomplete packages, and the
+// finalization check for conflicts, requirements, open prices, lost wishes and inquiry choices left to the supplier.
+if(PHP_SAPI !== 'cli' || !isset($db, $machine, $import, $header, $mag, $check, $scope, $adminSite)) { http_response_code(404); exit; }
+
+$root = dirname(__DIR__, 2);
+$previousTranslator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+$translator = new DEEC_Translate('de_DE'); $translator->loadModule('sales'); Zend_Registry::set('DEEC_Translate', $translator);
+$configurationRows = [
+	['ZZZ-SELECTION-03','Hydraulik','P5','Pumpe P5','2100','factory','Pumpenausführung','','hydraulic_pump','','',''],
+	['ZZZ-SELECTION-03','Regelung','FEC','EC-Verflüssigerlüfter','5210','factory','','','','','FRS',''],
+	['ZZZ-SELECTION-03','Pakete','PREM','Premium-Paket','-1','factory','','','','P3; AF1P; KFA; KCF','',''],
+	['ZZZ-SELECTION-03','Zubehör','RP','Externe Bedientafel','310','accessory','','','','','',''],
+	['ZZZ-SELECTION-03','Zubehör','EHE','Elektroheizung','500','accessory','','','','','','P2 | P3 | P5'],
+	['ZZZ-SELECTION-03','Zubehör','KX','Nicht lieferbar','-2','accessory','','','','','',''],
+];
+$import(array_merge([$header], $mag, $configurationRows));
+technicalContext(50, 500);
+$optionRows = array_map(fn($row) => $row->toArray(), iterator_to_array((new Items_Model_DbTable_Itemopt())->setClientId(500)->getPositions($machine)));
+$optionIds = array_column($optionRows, 'id', 'sku');
+
+// Shared rule evaluation: alternatives, exclusions, packages with their contents, requirements, unavailable options.
+$conflictsOf = fn(array $offered) => array_values(array_map(fn($c) => $c['reason'].':'.$c['code'], Items_Service_OptionRules::configuration($optionRows, $offered)['conflicts']));
+foreach([[['P2','P3'], ['alternative:P3']], [['P3','P2'], ['alternative:P2']], [['FRS','FEC'], ['excluded:FEC']], [['FEC','FRS'], ['excluded:FRS']],
+	[['MAG','P5'], ['alternative:P5']], [['P5','MAG'], ['alternative:MAG']], [['MAG','P3'], ['contained:P3']], [['P3','MAG'], ['contained:MAG']],
+	[['MAG','PREM'], ['contained:PREM']], [['MAG','FEC'], ['excluded:FEC']], [['P2','P2'], ['duplicate:P2']], [['PS','PS'], []], [['KX'], ['unavailable:KX']],
+	[['MAG','PS','RP'], []], [['P2','KFB','PS','RP'], []]] as [$offered, $expected]) $check($conflictsOf($offered) === $expected, 'Option rule evaluation '.implode('+', $offered).': '.json_encode($conflictsOf($offered)));
+$missingOf = fn(array $offered) => array_map(fn($m) => $m['code'].':'.implode('|', $m['requires']), Items_Service_OptionRules::configuration($optionRows, $offered)['missing']);
+$check($missingOf(['EHE']) === ['EHE:P2|P3|P5'] && $missingOf(['EHE','P5']) === [] && $missingOf(['MAG','EHE']) === [] && $missingOf(['RP']) === [], 'Requirement met by a chosen option or package content only');
+$check(Items_Service_OptionRules::configuration($optionRows, ['MAG'])['contents'] === array_fill_keys(['P3','AF1P','FRS','KFA','KCF'], 'MAG'), 'Package contents');
+$check(Items_Service_OptionRules::priceStatus(null) === 'missing' && Items_Service_OptionRules::priceStatus('') === 'missing' && Items_Service_OptionRules::priceStatus('0') === 'included'
+	&& Items_Service_OptionRules::priceStatus('-1') === 'on_request' && Items_Service_OptionRules::priceStatus('-2') === 'unavailable' && Items_Service_OptionRules::priceStatus('-5') === 'invalid', 'Price states');
+
+// A package with an unavailable content is rejected at import with its line; maintained data that became incomplete
+// blocks only the package in the public offer.
+try { $import(array_merge([$header], $mag, $configurationRows, [['ZZZ-SELECTION-03','Pakete','BAD','Unvollständiges Paket','900','factory','','','','PS; KX','','']])); $check(false, 'Package with unavailable content imported'); }
+catch(Items_Service_ImportValidation $e) { $finalErrors = $e->report()['errors']; $check(count($finalErrors) === 1 && $finalErrors[0]['reason'] === 'option_package_unavailable' && $finalErrors[0]['context']['code'] === 'KX' && $finalErrors[0]['record'] > 1, 'Unavailable package content not named with its line: '.json_encode($finalErrors)); }
+$check(Items_Service_OptionRules::blockedPackages($optionRows) === [], 'Valid packages blocked');
+$db->update('itemopt', ['price' => '-2.0000'], ['id = ?' => $optionIds['KCF']]);
+$check(array_keys(Items_Service_OptionRules::blockedPackages((new Items_Model_DbTable_Itemopt())->setClientId(500)->getPositions($machine)->toArray())) === ['MAG','PREM'], 'Package with unavailable content not blocked');
+$scope(500, $adminSite);
+$publicItem = (new Shops_Model_DbTable_Item())->getItemBySku('ZZZ-SELECTION-03');
+$blockedOffer = (new Shops_Service_SelectionEquipment())->offer($publicItem, Shops_Service_SelectionEquipment::base(['base_price' => '9540.0000','offer_price' => null,'currency' => 'EUR']), true, ['field' => 'equipment', 'hints' => [], 'rules' => []], [], [], '');
+$offered = array_merge(...array_map(fn($group) => array_column($group['options'], 'code'), $blockedOffer['groups']));
+$check(!in_array('MAG', $offered, true) && !in_array('PREM', $offered, true) && in_array('P3', $offered, true) && in_array('equipment_package_incomplete', $blockedOffer['reasons'], true), 'Incomplete package offered or other options lost: '.implode(',', $offered));
+$db->update('itemopt', ['price' => '120.0000'], ['id = ?' => $optionIds['KCF']]);
+
+// Real position controller with the CSRF-independent controller logic, parent lock, rights and transactions (the shop
+// scope above may have registered another translator).
+technicalContext(50, 500); Zend_Registry::set('DEEC_Translate', $translator);
+$salesRights = $db->fetchOne('SELECT sales FROM permission WHERE userid = 50 AND clientid = 500');
+$db->update('permission', ['sales' => json_encode(['quote' => ['view', 'edit', 'add', 'delete']])], ['userid = ?' => 50, 'clientid = ?' => 500]);
+Zend_Controller_Front::getInstance()->setControllerDirectory(['default' => $root.'/application/controllers', 'sales' => $root.'/application/modules/sales/controllers']);
+Zend_Controller_Action_HelperBroker::getStaticHelper('json')->suppressExit = true;
+if(!Zend_Layout::getMvcInstance()) Zend_Layout::startMvc();
+require_once $root.'/application/modules/sales/controllers/PositionController.php';
+if(!class_exists('ConfigurationSalesPositionController', false)) eval('class ConfigurationSalesPositionController extends Sales_PositionController { public function init() { $this->_user = Zend_Registry::get("User"); $this->_date = date("Y-m-d H:i:s"); $this->_flashMessenger = $this->_helper->FlashMessenger; $this->view = new Zend_View(); $this->view->addHelperPath("'.$root.'/application/views/helpers", "Zend_View_Helper"); } }');
+$call = function(string $action, int $quote, array $params = [], array $post = []) {
+	$_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = $post;
+	$request = new Zend_Controller_Request_Http(); $request->setModuleName('sales')->setControllerName('position')->setActionName($action)->setParams($params + ['parent' => 'quote', 'parentid' => $quote, 'type' => 'pos'])->setPost($post);
+	$response = new Zend_Controller_Response_Http(); $response->headersSentThrowsException = false; Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+	(new ConfigurationSalesPositionController($request, $response))->{$action.'Action'}();
+	return json_decode($response->getBody(), true) ?? ['body' => $response->getBody()];
+};
+$configTaxrate = (int)$db->fetchOne('SELECT COUNT(*) FROM taxrate WHERE clientid = 500 AND deleted = 0') ? 0 : (int)$db->insert('taxrate', ['clientid' => 500, 'name' => 'Synthetic VAT', 'rate' => 19]);
+if($configTaxrate) $configTaxrate = (int)$db->lastInsertId();
+$db->insert('contact', ['contactid' => 9731, 'catid' => 0, 'clientid' => 500, 'name1' => 'Synthetic configuration customer']); $configContact = (int)$db->lastInsertId();
+$quoteDb = (new Sales_Model_DbTable_Quote())->setClientId(500);
+$newQuote = fn() => (int)$quoteDb->create(array_replace((new Sales_Service_CreateDataFactory())->build('quote', $configContact), ['subtotal' => 0, 'taxes' => 0, 'total' => 0]));
+$quotePositions = (new Sales_Model_DbTable_Quotepos())->setClientId(500);
+$addMaster = fn(int $quote, int $itemId = 0) => (int)$quotePositions->addPosition(['parentid' => $quote, 'itemid' => $itemId ?: $machine, 'possetid' => 0, 'sku' => 'ZZZ-SELECTION-03', 'title' => 'Synthetic rules machine', 'description' => '', 'price' => 10350, 'taxrate' => 19, 'quantity' => 1, 'total' => 10350, 'currency' => 'EUR', 'uom' => 'Stk.']);
+$addOption = fn(int $quote, int $master, string $code) => $call('add', $quote, ['setid' => 0, 'masterid' => $master, 'optionid' => $optionIds[$code]]);
+$children = fn(int $master) => array_column($db->fetchAll('SELECT sku FROM quotepos WHERE masterid = ? AND deleted = 0 ORDER BY ordering, id', [$master]), 'sku');
+$quote = $newQuote(); $firstMaster = $addMaster($quote); $secondMaster = $addMaster($quote);
+
+// Two pumps, fan control with EC fans and a package with an alternative of its content fail in both orders; a second
+// identical machine may have another pump.
+$check(($result = $addOption($quote, $firstMaster, 'P2'))['ok'] === true && $children($firstMaster) === ['P2'], 'Option not added: '.json_encode($result));
+$result = $addOption($quote, $firstMaster, 'P3');
+$check($result['ok'] === false && $result['message'] === 'MESSAGES_POSITION_CONFLICT' && str_contains($result['detail'], 'Pumpe P3 (P3) und Pumpe P2 (P2) sind Alternativen') && $children($firstMaster) === ['P2'], 'Second pump added: '.json_encode($result, JSON_UNESCAPED_UNICODE));
+$check($addOption($quote, $secondMaster, 'P3')['ok'] === true && $addOption($quote, $secondMaster, 'P2')['ok'] === false && $children($secondMaster) === ['P3'], 'Second identical machine blocked or second pump accepted');
+$check($addOption($quote, $firstMaster, 'FRS')['ok'] === true && str_contains(($result = $addOption($quote, $firstMaster, 'FEC'))['detail'] ?? '', 'nicht mit Lüfterregelung FRS (FRS) kombinierbar') && $children($firstMaster) === ['P2','FRS'], 'EC fans with fan control: '.json_encode($result, JSON_UNESCAPED_UNICODE));
+$thirdMaster = $addMaster($quote);
+$check($addOption($quote, $thirdMaster, 'FEC')['ok'] === true && $addOption($quote, $thirdMaster, 'FRS')['ok'] === false, 'Fan control after EC fans accepted');
+$packageMaster = $addMaster($quote);
+$check($addOption($quote, $packageMaster, 'MAG')['ok'] === true && str_contains(($result = $addOption($quote, $packageMaster, 'P5'))['detail'] ?? '', 'ersetzt Pumpe P3 (P3) aus dem Paket Standard-Komplettpaket MAG (MAG)')
+	&& str_contains($addOption($quote, $packageMaster, 'P3')['detail'] ?? '', 'bereits im Paket Standard-Komplettpaket MAG (MAG) enthalten') && $addOption($quote, $packageMaster, 'FEC')['ok'] === false && $addOption($quote, $packageMaster, 'PREM')['ok'] === false
+	&& $addOption($quote, $packageMaster, 'RP')['ok'] === true && $addOption($quote, $packageMaster, 'PS')['ok'] === true && $children($packageMaster) === ['MAG','RP','PS'], 'Package with individual alternative: '.json_encode($result, JSON_UNESCAPED_UNICODE));
+$check($addOption($quote, $thirdMaster, 'MAG')['ok'] === false && str_contains($addOption($quote, $secondMaster, 'MAG')['detail'] ?? '', 'Das Paket Standard-Komplettpaket MAG (MAG) enthält Pumpe P3 (P3), das bereits einzeln gewählt ist'), 'Package after an individual alternative or content accepted');
+
+// Copy, edit and delete: a copied option is a duplicate, a copied main position keeps its configuration, a code change
+// cannot create a conflict, deleting stays possible.
+$p2 = (int)$db->fetchOne('SELECT id FROM quotepos WHERE masterid = ? AND sku = ? AND deleted = 0', [$firstMaster, 'P2']);
+$check(str_contains($call('copy', $quote, ['id' => $p2])['detail'] ?? '', 'Pumpe P2 (P2) ist bereits gewählt') && $children($firstMaster) === ['P2','FRS'], 'Copied pump accepted');
+$copied = $call('copy', $quote, ['id' => $packageMaster]);
+$check($copied['ok'] === true && $children((int)$copied['id']) === ['MAG','RP','PS'], 'Copy of a configured main position rejected: '.json_encode($copied));
+$rp = (int)$db->fetchOne('SELECT id FROM quotepos WHERE masterid = ? AND sku = ? AND deleted = 0', [$packageMaster, 'RP']);
+$edited = $call('edit', $quote, ['id' => $rp], ['sku' => 'P5']);
+$check($edited['ok'] === false && str_contains($edited['errors']['sku'][0] ?? '', 'aus dem Paket') && $db->fetchOne('SELECT sku FROM quotepos WHERE id = ?', [$rp]) === 'RP', 'Code change created a conflict: '.json_encode($edited, JSON_UNESCAPED_UNICODE));
+$check($call('edit', $quote, ['id' => $rp], ['title' => 'Bedientafel extern'])['ok'] === true, 'Unrelated edit rejected');
+
+// An existing faulty draft stays correctable step by step: unrelated changes pass, the conflict is shown and blocks finalization.
+$faulty = $addMaster($quote);
+foreach(['P2' => 1200, 'P3' => 1800] as $code => $price) $quotePositions->addPosition(['parentid' => $quote, 'masterid' => $faulty, 'itemid' => $machine, 'possetid' => 0, 'sku' => $code, 'title' => 'Pumpe '.$code, 'description' => '', 'price' => $price, 'taxrate' => 19, 'quantity' => 1, 'total' => $price, 'currency' => 'EUR', 'uom' => 'Stk.']);
+$faultyP3 = (int)$db->fetchOne('SELECT id FROM quotepos WHERE masterid = ? AND sku = ? AND deleted = 0', [$faulty, 'P3']);
+$check($call('edit', $quote, ['id' => $faultyP3], ['price' => '1750,00'])['ok'] === true && $addOption($quote, $faulty, 'RP')['ok'] === true, 'Faulty draft not correctable');
+$validateQuote = fn(int $quoteId) => (new DEEC_Document_FinalizeValidator())->validate($db->fetchRow('SELECT * FROM quote WHERE id = ?', [$quoteId]), 'sales', 'quote');
+$issueTexts = function(int $quoteId, string $kind = 'errors') use ($validateQuote) { $t = Zend_Registry::get('DEEC_Translate'); return array_map(fn($issue) => $t->t($issue['message'], $issue['args']), $validateQuote($quoteId)[$kind]); };
+$hasText = fn(array $issueTexts, string $needle) => (bool)array_filter($issueTexts, fn($text) => str_contains($text, $needle));
+$check($hasText($issueTexts($quote), 'Pumpe P3 (P3) und Pumpe P2 (P2) sind Alternativen'), 'Faulty configuration did not block finalization: '.json_encode($issueTexts($quote), JSON_UNESCAPED_UNICODE));
+$check($call('delete', $quote, [], ['delete' => 'Yes', 'id' => [$faultyP3]])['ok'] === true && !$hasText($issueTexts($quote), 'sind Alternativen'), 'Conflict not resolvable by deleting');
+
+// Foreign tenant: an item of another client with the same code is never evaluated; unchosen options never block.
+$db->insert('item', ['catid' => 0, 'shopid' => 0, 'clientid' => 200, 'sku' => 'ZZZ-SELECTION-03', 'title' => 'Foreign machine', 'price' => '1.0000']); $foreignItem = (int)$db->lastInsertId();
+$db->insert('itemoptset', ['parentid' => $foreignItem, 'title' => 'Hydraulik', 'ordering' => 1, 'clientid' => 200]); $foreignSet = (int)$db->lastInsertId();
+foreach(['P2','P3'] as $code) $db->insert('itemopt', ['parentid' => $foreignItem, 'itemid' => $foreignItem, 'optsetid' => $foreignSet, 'sku' => $code, 'title' => 'Foreign '.$code, 'price' => '-1.0000', 'configgroup' => 'Pumpe', 'clientid' => 200, 'ordering' => 1]);
+$foreignMaster = $addMaster($quote, $foreignItem);
+foreach(['P2','P3'] as $code) $quotePositions->addPosition(['parentid' => $quote, 'masterid' => $foreignMaster, 'itemid' => $foreignItem, 'possetid' => 0, 'sku' => $code, 'title' => $code, 'description' => '', 'price' => 0, 'taxrate' => 19, 'quantity' => 1, 'total' => 0, 'currency' => 'EUR', 'uom' => '']);
+$states = Sales_Service_PositionConfiguration::forCurrentClient()->evaluate($quotePositions->getPositions($quote));
+$check(!isset($states[$foreignMaster]) && !isset($states[$thirdMaster]['missing'][0]) && $states[$packageMaster]['conflicts'] === [] && $states[$packageMaster]['open'] === [], 'Foreign item evaluated or unchosen options counted: '.json_encode(array_keys($states)));
+
+// Finalization: an open package price, an unmet requirement and a lost customer wish block it until resolved.
+$manualQuote = $newQuote(); $machinePosition = $addMaster($manualQuote);
+$check($addOption($manualQuote, $machinePosition, 'PREM')['ok'] === true && $addOption($manualQuote, $machinePosition, 'EHE')['ok'] === true, 'Package on request or heater not added');
+$prem = (int)$db->fetchOne('SELECT id FROM quotepos WHERE masterid = ? AND sku = ? AND deleted = 0', [$machinePosition, 'PREM']);
+$check((float)$db->fetchOne('SELECT price FROM quotepos WHERE id = ?', [$prem]) === 0.0 && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', array_column($validateQuote($manualQuote)['errors'], 'message'), true), 'Open package price did not block a manual quote');
+$check(!$hasText($issueTexts($manualQuote), 'Elektroheizung (EHE) erfordert'), 'Requirement met by package content reported as missing');
+$call('delete', $manualQuote, [], ['delete' => 'Yes', 'id' => [$prem]]);
+$check($hasText($issueTexts($manualQuote), 'Elektroheizung (EHE) erfordert Pumpe P2 (P2) oder Pumpe P3 (P3) oder Pumpe P5 (P5)'), 'Unmet requirement did not block finalization: '.json_encode($issueTexts($manualQuote), JSON_UNESCAPED_UNICODE));
+$check($addOption($manualQuote, $machinePosition, 'PREM')['ok'] === true, 'Package not added again');
+$prem = (int)$db->fetchOne('SELECT id FROM quotepos WHERE masterid = ? AND sku = ? AND deleted = 0', [$machinePosition, 'PREM']);
+$check($call('edit', $manualQuote, ['id' => $prem], ['price' => '6630,00'])['ok'] === true, 'Price decision not saved');
+$finalErrors = array_column($validateQuote($manualQuote)['errors'], 'message');
+$check(!in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', $finalErrors, true) && !in_array('DOCUMENT_VALIDATION_POSITION_CONFIGURATION', $finalErrors, true) && (float)$db->fetchOne('SELECT price FROM quotepos WHERE id = ?', [$prem]) === 6630.0, 'Clarified quote still blocked: '.json_encode($issueTexts($manualQuote), JSON_UNESCAPED_UNICODE));
+$quotePositions->addPosition(['parentid' => $manualQuote, 'masterid' => $machinePosition, 'itemid' => $machine, 'possetid' => 0, 'sku' => 'GONE', 'title' => 'Entfallene Option', 'description' => '', 'price' => 0, 'taxrate' => 19, 'quantity' => 1, 'total' => 0, 'currency' => 'EUR', 'uom' => '']);
+$check($hasText($issueTexts($manualQuote), 'GONE ist keine verfügbare Option dieses Artikels mehr'), 'Lost customer wish did not block finalization');
+$db->update('quotepos', ['deleted' => 1], ['parentid = ?' => $manualQuote, 'sku = ?' => 'GONE']);
+
+// The draft shows the open points of each main position and does not offer package contents again.
+$check($addOption($quote, $thirdMaster, 'PREM')['ok'] === true, 'Package next to EC fans rejected');
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$request = new Zend_Controller_Request_Http(); $request->setModuleName('sales')->setControllerName('position')->setActionName('index')->setParams(['parent' => 'quote', 'parentid' => $quote, 'type' => 'pos']);
+$response = new Zend_Controller_Response_Http(); Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
+$controller = new ConfigurationSalesPositionController($request, $response);
+(new ReflectionMethod($controller, 'buildIndexView'))->invoke($controller);
+$draftNotes = $controller->view->configuration; $listedOptions = $controller->view->options[$packageMaster] ?? [];
+$containedCodes = array_column(array_filter($listedOptions, fn($o) => $o->state === 'contained'), 'sku'); sort($containedCodes);
+$check(($draftNotes[$thirdMaster] ?? []) === ['Preis für Premium-Paket (PREM) noch offen. Tragen Sie den Verkaufspreis ein.'] && !isset($draftNotes[$foreignMaster]) && !isset($draftNotes[$packageMaster]) && $containedCodes === ['AF1P','FRS','KCF','KFA','P3']
+	&& !array_filter($listedOptions, fn($o) => $o->state === 'contained' && $o->canAdd), 'Draft notes or package contents in the option list: '.json_encode($draftNotes, JSON_UNESCAPED_UNICODE).' '.json_encode(array_map(fn($o) => [$o->sku, $o->state], $listedOptions)));
+
+// A quote from an inquiry keeps a required choice left to the supplier open until an option of the group is chosen.
+$inquiryQuote = $newQuote(); $inquiryMachine = $addMaster($inquiryQuote);
+$inquiryEvidence = ['bergcold_public' => ['equipment' => ['machine' => ['itemid' => $machine, 'sku' => 'ZZZ-SELECTION-03'], 'selected' => [], 'supplier' => [['group' => 'Hydraulik'], ['group' => 'Zubehör']],
+	'requirements' => [['type' => 'answer', 'label' => 'Pumpe gewünscht', 'value' => 'Ja', 'groups' => ['Hydraulik'], 'status' => 'supplier']]]]];
+$db->insert('shopinquirydata', ['formid' => 0, 'shopid' => 0, 'token' => bin2hex(random_bytes(16)), 'data' => json_encode(['_selection' => $inquiryEvidence]), 'quoteid' => $inquiryQuote, 'clientid' => 500]); $inquiryRow = (int)$db->lastInsertId();
+$check($hasText($issueTexts($inquiryQuote), 'Auswahl in Hydraulik') && $hasText($issueTexts($inquiryQuote, 'warnings'), 'Auswahl in Zubehör hat der Kunde dem Anbieter überlassen'), 'Supplier choice of a required group did not block finalization');
+$check($addOption($inquiryQuote, $inquiryMachine, 'P5')['ok'] === true && !$hasText($issueTexts($inquiryQuote), 'Auswahl in Hydraulik'), 'Chosen pump did not resolve the open choice');
+$check(Sales_Service_PositionConfiguration::openInquiryChoices(null, $inquiryEvidence['bergcold_public']['equipment']) === ['required' => [['Hydraulik']], 'supplier' => ['Hydraulik','Zubehör']], 'Open inquiry choices');
+
+$db->delete('shopinquirydata', ['id = ?' => $inquiryRow]);
+foreach([$quote, $manualQuote, $inquiryQuote] as $quoteId) { $db->delete('quotepos', ['parentid = ?' => $quoteId]); $db->delete('quote', ['id = ?' => $quoteId]); }
+$db->delete('itemopt', ['parentid = ?' => $foreignItem]); $db->delete('itemoptset', ['id = ?' => $foreignSet]); $db->delete('item', ['id = ?' => $foreignItem]); $db->delete('contact', ['id = ?' => $configContact]);
+$db->update('permission', ['sales' => $salesRights], ['userid = ?' => 50, 'clientid = ?' => 500]);
+if($configTaxrate) $db->delete('taxrate', ['id = ?' => $configTaxrate]);
+$import(array_merge([$header], $mag));
+if($previousTranslator !== null) Zend_Registry::set('DEEC_Translate', $previousTranslator);
+echo "PASS: configuration rules per main position (alternatives, exclusions, packages, contents, requirements, open prices) on real position add/copy/edit/delete in both orders, second machine, faulty drafts, foreign tenant, finalization with price decision, incomplete packages at import and in the public offer, inquiry choices\n";

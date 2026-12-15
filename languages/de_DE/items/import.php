@@ -121,6 +121,7 @@
 	'ITEMS_IMPORT_REASON_option_code_missing' => 'Die Regel nennt einen Optionscode, den dieser Artikel in der importierten Optionsliste nicht hat. Korrigieren Sie den Code oder ergänzen Sie die Option.',
 	'ITEMS_IMPORT_REASON_option_code_ambiguous' => 'Der Optionscode kommt bei diesem Artikel mehrfach vor (in verschiedenen Gruppen). Regeln brauchen eindeutige Codes; vergeben Sie unterschiedliche Codes.',
 	'ITEMS_IMPORT_REASON_option_package_nested' => 'Ein Paket kann keine anderen Pakete enthalten. Nennen Sie in includes nur Einzeloptionen.',
+	'ITEMS_IMPORT_REASON_option_package_unavailable' => 'Das Paket enthält eine Option, die nicht verfügbar ist (Preis -2). Entfernen Sie sie aus includes oder kennzeichnen Sie auch das Paket als nicht verfügbar.',
 	'ITEMS_IMPORT_REASON_option_rule_conflict' => 'Die Regeln widersprechen sich: Diese Option würde Optionen erzwingen (enthält oder erfordert sie), die einander ausschließen oder zur selben Alternativgruppe gehören, oder keine der geforderten Alternativen bliebe wählbar.',
 	'ITEMS_IMPORT_CONTEXT_code' => 'Code',
 	'ITEMS_IMPORT_REASON_formcalc' => 'FORM_CALC benötigt die Spalten value und description, einen endlichen Zahlenwert und gegebenenfalls eine Referenzbeschreibung.',

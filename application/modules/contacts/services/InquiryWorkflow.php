@@ -255,7 +255,12 @@ class Contacts_Service_InquiryWorkflow
 			if ($entry['status'] === 'package') continue;
 			$option = $current[$entry['key']] ?? null;
 			if (!$option || Items_Model_DbTable_Itemopt::priceState($option->price) === 'unavailable') {
+				// The customer's wish stays an open sub-position without price; the configuration check blocks finalization
+				// until it is replaced or removed.
 				$notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE', [$entry['title']]); $warnings[] = 'equipment_unavailable';
+				$positionDb->addPosition(['parentid' => $quoteId, 'masterid' => $masterId, 'possetid' => 0, 'itemid' => $option ? ((int)$option->itemid ?: $itemId) : $itemId,
+					'sku' => (string)$entry['code'], 'title' => (string)$entry['title'], 'description' => $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE', [$entry['title']]),
+					'price' => 0, 'taxrate' => $taxrate, 'quantity' => 1, 'total' => 0, 'currency' => $currency, 'uom' => $option ? (string)$option->uom : (string)($entry['uom'] ?? '')]);
 				continue;
 			}
 			$maintained = is_numeric($option->price) && (float)$option->price > 0 ? (float)$option->price : null;

@@ -81,6 +81,8 @@ class Items_Service_OptionRules
 			$both = array_intersect(array_merge([], ...$lists[$index]['includes']), array_merge([], ...$lists[$index]['excludes']));
 			if($both) { $errors[$index] = ['excludes', 'option_rule', reset($both)]; continue; }
 			foreach($lists[$index]['includes'] as [$code]) if(trim((string)($options[$codes[$code][0]]['includes'] ?? '')) !== '') { $errors[$index] = ['includes', 'option_package_nested', $code]; continue 2; }
+			// A package that can be chosen cannot contain an option that is not available.
+			if(self::priceStatus($option['price'] ?? null) !== 'unavailable') foreach($lists[$index]['includes'] as [$code]) if(self::priceStatus($options[$codes[$code][0]]['price'] ?? null) === 'unavailable') { $errors[$index] = ['includes', 'option_package_unavailable', $code]; continue 2; }
 		}
 		$at = static fn(string $code): int => $codes[$code][0];
 		$group = static fn(int $index): string => trim((string)($options[$index]['configgroup'] ?? ''));
@@ -114,5 +116,83 @@ class Items_Service_OptionRules
 		}
 		ksort($errors);
 		return $errors;
+	}
+
+	// Price status of an option in a configuration. Only an explicit 0 is included (standard) equipment; -1 is on request,
+	// -2 not available; an empty, missing or otherwise invalid price is open, never free.
+	public static function priceStatus($price): string
+	{
+		if($price === null || $price === '' || !is_numeric($price)) return 'missing';
+		$value = (float)$price;
+		return match(true) { $value == 0.0 => 'included', $value == -1.0 => 'on_request', $value == -2.0 => 'unavailable', $value < 0 => 'invalid', default => 'priced' };
+	}
+
+	// Packages that cannot be chosen, [code => content code]: a content that is missing, ambiguous or not available
+	// (standard equipment is a valid content; a content on request does not block a priced package).
+	public static function blockedPackages(array $options): array
+	{
+		$codes = $blocked = [];
+		foreach($options as $option) if(($code = trim((string)($option['sku'] ?? ''))) !== '') $codes[$code][] = $option;
+		foreach($codes as $code => $rows) {
+			if(count($rows) !== 1) continue;
+			try { $contents = self::codes($rows[0]['includes'] ?? ''); }
+			catch(InvalidArgumentException $e) { $blocked[$code] = ''; continue; }
+			foreach($contents as [$content]) if(count($codes[$content] ?? []) !== 1 || self::priceStatus($codes[$content][0]['price'] ?? null) === 'unavailable') { $blocked[$code] = $content; break; }
+		}
+		return $blocked;
+	}
+
+	// Configuration of the options chosen for one main position ($chosen: [key => option code], one entry per sub-position,
+	// in their order). Codes that do not name exactly one option of the item are not part of it. Returns
+	// - conflicts: [key => ['reason' => ..., 'code' => ..., 'other' => chosen code or null, 'via' => conflicting code]] for
+	//   the later of two entries: alternatives (same alternatives group), exclusions, contents chosen again, duplicates of
+	//   rule-bound options, unavailable options and blocked packages; packages count with their contents;
+	// - missing: [['key' => ..., 'code' => ..., 'requires' => [alternatives]]] requirements of chosen options and package
+	//   contents that neither a chosen option, a package content nor standard equipment meets;
+	// - contents: [content code => package code] and options: [code => option] of the resolved entries.
+	public static function configuration(array $options, array $chosen): array
+	{
+		$byCode = $rules = [];
+		foreach($options as $option) if(($code = trim((string)($option['sku'] ?? ''))) !== '') $byCode[$code][] = $option;
+		$byCode = array_map(static fn(array $rows): array => $rows[0], array_filter($byCode, static fn(array $rows): bool => count($rows) === 1));
+		foreach($byCode as $code => $option) {
+			try { $rules[$code] = ['includes' => array_merge([], ...self::codes($option['includes'] ?? '')), 'excludes' => array_merge([], ...self::codes($option['excludes'] ?? '')), 'requires' => self::codes($option['requires'] ?? '', true)]; }
+			catch(InvalidArgumentException $e) { $rules[$code] = ['includes' => [], 'excludes' => [], 'requires' => []]; }
+			$rules[$code]['includes'] = array_values(array_filter($rules[$code]['includes'], static fn(string $content): bool => isset($byCode[$content])));
+		}
+		$excluded = static fn(string $a, string $b): bool => in_array($b, $rules[$a]['excludes'] ?? [], true) || in_array($a, $rules[$b]['excludes'] ?? [], true);
+		$group = static fn(string $code): string => trim((string)($byCode[$code]['configgroup'] ?? ''));
+		$blocked = self::blockedPackages($options);
+		$entries = array_filter(array_map(static fn($code): string => trim((string)$code), $chosen), static fn(string $code): bool => isset($byCode[$code]));
+		$conflicts = $missing = $contents = $seen = [];
+		foreach($entries as $key => $code) {
+			$members = array_merge([$code], $rules[$code]['includes']);
+			$conflict = null;
+			if(self::priceStatus($byCode[$code]['price'] ?? null) === 'unavailable') $conflict = ['reason' => 'unavailable', 'other' => null, 'via' => $code];
+			elseif(isset($blocked[$code])) $conflict = ['reason' => 'package_incomplete', 'other' => null, 'via' => $blocked[$code]];
+			else foreach($seen as $other => $otherMembers) {
+				if($other === $code) {
+					if($group($code) !== '' || $rules[$code]['includes'] || isset($contents[$code])) { $conflict = ['reason' => 'duplicate', 'other' => $other, 'via' => $code]; break; }
+					continue;
+				}
+				if(array_intersect($members, $otherMembers)) { $conflict = ['reason' => 'contained', 'other' => $other, 'via' => array_values(array_intersect($members, $otherMembers))[0]]; break; }
+				foreach($members as $a) foreach($otherMembers as $b) {
+					if($excluded($a, $b)) { $conflict = ['reason' => 'excluded', 'other' => $other, 'via' => $a, 'with' => $b]; break 3; }
+					if($group($a) !== '' && $group($a) === $group($b)) { $conflict = ['reason' => 'alternative', 'other' => $other, 'via' => $a, 'with' => $b, 'group' => $group($a)]; break 3; }
+				}
+			}
+			if($conflict) { $conflicts[$key] = ['code' => $code] + $conflict; continue; }
+			$seen[$code] = $members;
+			foreach($rules[$code]['includes'] as $content) $contents[$content] = $code;
+		}
+		$present = array_fill_keys(array_merge(array_keys($seen), array_keys($contents)), true);
+		foreach($byCode as $code => $option) if(self::priceStatus($option['price'] ?? null) === 'included') $present[$code] = true;
+		foreach($entries as $key => $code) {
+			if(isset($conflicts[$key])) continue;
+			foreach(array_merge([$code], $rules[$code]['includes']) as $member) foreach($rules[$member]['requires'] ?? [] as $alternatives) {
+				if(!array_filter($alternatives, static fn(string $required): bool => isset($present[$required]))) $missing[] = ['key' => $key, 'code' => $member, 'requires' => $alternatives];
+			}
+		}
+		return ['conflicts' => $conflicts, 'missing' => $missing, 'contents' => $contents, 'options' => $byCode];
 	}
 }

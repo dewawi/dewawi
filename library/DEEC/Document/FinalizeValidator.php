@@ -9,6 +9,8 @@ class DEEC_Document_FinalizeValidator
 
 	protected const DELIVERY_DATE_DOCUMENTS = ['quote', 'salesorder', 'deliveryorder', 'quoterequest', 'purchaseorder'];
 
+	protected array $document = [];
+
 	public function validate(array $document, string $module, string $controller): array
 	{
 		if (!in_array($controller, self::DOCUMENTS[$module] ?? [], true)) return $this->result([], []);
@@ -122,6 +124,8 @@ class DEEC_Document_FinalizeValidator
 		$relevant = 0;
 		$hasZeroPrice = false;
 		$hasZeroQuantity = false;
+		$this->document = $document;
+		$configured = $this->configurationIssues($positions, $module, $controller);
 		$formClass = ucfirst($module) . '_Form_' . ucfirst($controller) . 'pos';
 		$form = class_exists($formClass) ? new $formClass() : null;
 		foreach ($positions as $position) {
@@ -131,6 +135,8 @@ class DEEC_Document_FinalizeValidator
 			$relevant++;
 			if ($this->isTextOnlyPosition($row)) continue;
 			$positionId = (int)($row['id'] ?? 0);
+			foreach ($configured['errors'][$positionId] ?? [] as [$message, $args]) $errors[] = $this->positionIssue($message, $number, $positionId, 'sku', $args);
+			foreach ($configured['warnings'][$positionId] ?? [] as [$message, $args]) $warnings[] = $this->positionIssue($message, $number, $positionId, 'sku', $args);
 			$requiredErrors = [];
 			if ($form) {
 				$form->isValid($row);
@@ -140,8 +146,11 @@ class DEEC_Document_FinalizeValidator
 			if (!empty($requiredErrors['price']) || !isset($row['price']) || !is_numeric($row['price'])) {
 				$errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_INVALID', $number, $positionId, 'price');
 			} elseif ((float)$row['price'] == 0.0) {
-				// An item or option without a maintained price is reported per position instead of passing as a free position.
-				if ($module === 'sales' && (int)($row['itemid'] ?? 0) > 0 && $this->isUnpricedItem((int)$row['itemid'], (string)($row['sku'] ?? ''))) {
+				// An item or option without a maintained price is reported per position instead of passing as a free position;
+				// a chosen option of a configured main position needs its selling price in every quote.
+				if (isset($configured['open'][$positionId])) {
+					$errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', $number, $positionId, 'price');
+				} elseif ($module === 'sales' && (int)($row['itemid'] ?? 0) > 0 && $this->isUnpricedItem((int)$row['itemid'], (string)($row['sku'] ?? ''))) {
 					$sizedQuote ??= $controller === 'quote' && $this->isInquiryQuote((int)$document['id']);
 					if ($sizedQuote) $errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', $number, $positionId, 'price');
 					else $warnings[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_MISSING', $number, $positionId, 'price');
@@ -163,6 +172,55 @@ class DEEC_Document_FinalizeValidator
 		if ($hasZeroQuantity) $warnings[] = $this->issue('DOCUMENT_VALIDATION_ZERO_QUANTITY', 'positions');
 		if ($hasZeroPrice) $warnings[] = $this->issue('DOCUMENT_VALIDATION_ZERO_PRICE', 'positions');
 		return $this->positionResult($errors, $warnings);
+	}
+
+	// Option rules of configured main positions (Sales_Service_PositionConfiguration): unresolved conflicts, unmet requirements
+	// and options that are no longer available block the finalization at the affected sub-position; open option prices are
+	// returned to be reported with the price check.
+	protected function configurationIssues($positions, string $module, string $controller): array
+	{
+		$result = ['errors' => [], 'warnings' => [], 'open' => []];
+		if ($module !== 'sales' || !in_array($controller, Sales_Service_PositionConfiguration::DOCUMENTS, true)) return $result;
+		$translate = static fn(string $key, array $args = []): string => Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->t($key, $args) : $key;
+		$configuration = new Sales_Service_PositionConfiguration($this->moduleClientId('items'));
+		$states = $configuration->evaluate($positions);
+		foreach ($states as $masterId => $state) {
+			$name = static fn(string $code): string => trim((string)($state['options'][$code]['title'] ?? '')) !== '' ? trim((string)$state['options'][$code]['title']).' ('.$code.')' : $code;
+			foreach ($state['conflicts'] as $positionId => $conflict) $result['errors'][$positionId][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [Sales_Service_PositionConfiguration::describe($conflict + ['state' => $state], $translate)]];
+			foreach ($state['missing'] as $missing) $result['errors'][$missing['key']][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_REQUIRES', [$name($missing['code']), implode($translate('POSITIONS_CONFIGURATION_OR'), array_map($name, $missing['requires']))])]];
+			foreach ($state['unknown'] as $positionId => $code) $result['errors'][$positionId][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_UNKNOWN', [$code])]];
+			$result['open'] += $state['open'];
+		}
+		// A quote prepared from an inquiry also keeps its required equipment choices open until the machine's main position
+		// has a chosen option in the named groups (looked up only when the quote has an item main position).
+		$mains = [];
+		foreach ($positions as $position) {
+			$row = method_exists($position, 'toArray') ? $position->toArray() : (array)$position;
+			if (empty($row['masterid']) && (int)($row['itemid'] ?? 0) > 0) $mains[] = $row;
+		}
+		$equipment = $controller === 'quote' && $mains ? $this->inquiryEquipment((int)($this->document['id'] ?? 0)) : null;
+		if ($equipment !== null) {
+			foreach ($mains as $row) {
+				if ((int)$row['itemid'] !== (int)($equipment['machine']['itemid'] ?? 0)) continue;
+				$open = Sales_Service_PositionConfiguration::openInquiryChoices($states[(int)$row['id']] ?? null, $equipment);
+				foreach ($open['required'] as $groups) $result['errors'][(int)$row['id']][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_CHOICE_REQUIRED', [implode(', ', $groups)])]];
+				foreach ($open['supplier'] as $group) $result['warnings'][(int)$row['id']][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_CHOICE_SUPPLIER', [$group])]];
+				break;
+			}
+		}
+		return $result;
+	}
+
+	// Documented equipment choice of the inquiry a quote was prepared from, or null.
+	public function inquiryEquipment(int $quoteId): ?array
+	{
+		$clientId = $this->moduleClientId('shops');
+		if ($clientId <= 0 || $quoteId <= 0) return null;
+		$inquiries = new Zend_Db_Table('shopinquirydata');
+		$row = $inquiries->fetchRow($inquiries->select()->where('quoteid = ?', $quoteId)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
+		$data = $row ? json_decode((string)$row['data'], true) : null;
+		$record = is_array($data) ? ($data['_selection']['bergcold'] ?? $data['_selection']['bergcold_public'] ?? null) : null;
+		return is_array($record['equipment'] ?? null) && is_array($record['equipment']['machine'] ?? null) ? $record['equipment'] : null;
 	}
 
 	protected function isRelevantPosition(array $position): bool
@@ -200,9 +258,9 @@ class DEEC_Document_FinalizeValidator
 		];
 	}
 
-	protected function positionIssue(string $message, int $number, int $positionId, string $field): array
+	protected function positionIssue(string $message, int $number, int $positionId, string $field, array $args = []): array
 	{
-		$issue = $this->issue($message, 'positions', $field, [$number]);
+		$issue = $this->issue($message, 'positions', $field, array_merge([$number], $args));
 		$issue['positionId'] = $positionId;
 		return $issue;
 	}

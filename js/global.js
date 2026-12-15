@@ -1550,6 +1550,8 @@ function showDeleteResult(response, ids, deletedIds) {
 }
 
 function showActionRequestError(response, failureKey) {
+	// A rejected change explains itself (e.g. a conflict with the equipment rules of the main position).
+	if (response && response.ok === false && typeof response.detail === 'string' && response.detail) return pushMessages(response.detail, 'danger', '#messages');
 	pushMessages(Dewawi.message(response && response.ok === false ? failureKey : 'MESSAGES_ACTION_STATUS_UNKNOWN'), 'danger', '#messages');
 }
 

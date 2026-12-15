@@ -241,6 +241,7 @@
 	$check(array_slice($db->fetchAll('SELECT * FROM quotepos ORDER BY id'),0,count($historical)) === $historical,'Existing quote positions changed');
 	$db->delete('quotepos',['parentid = ?' => $quoteId]); $db->delete('quote',['id = ?' => $quoteId]); $db->delete('contact',['id = ?' => $contact]);
 	if($previousTranslate !== null) Zend_Registry::set('DEEC_Translate',$previousTranslate);
+	require __DIR__.'/selection-configuration-db.php';
 
 	// Excel example template: several machines, rules maintained once per series on a separate sheet, the prepared MAG package.
 	$template = dirname(__DIR__,2).'/docs/option-rules-template.xlsx';

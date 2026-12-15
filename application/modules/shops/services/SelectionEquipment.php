@@ -98,6 +98,9 @@ class Shops_Service_SelectionEquipment
 		}
 		$currency = $base['currency'] ?? (string)$item['currency'];
 		$all = $rules = [];
+		// Checked on the complete option list before unavailable options are left out: a package whose content is missing,
+		// ambiguous or not available is not offered; its other options and the inquiry stay usable.
+		$blocked = Items_Service_OptionRules::blockedPackages(array_map(static fn($option): array => (array)$option, $options));
 		foreach($options as $option) {
 			$group = $titles[(int)$option['optsetid']] ?? null;
 			$title = trim((string)$option['title']); $code = trim((string)$option['sku']);
@@ -106,6 +109,7 @@ class Shops_Service_SelectionEquipment
 			if(isset($all[$key])) { $offer['reasons'][] = 'equipment_duplicate_identity'; error_log('Selection equipment skipped a duplicate option identity of item '.(int)$item['id']); continue; }
 			$state = $this->state($option, $currency);
 			if($state['status'] === 'unavailable') continue;
+			if($code !== '' && isset($blocked[$code])) { $offer['reasons'][] = 'equipment_package_incomplete'; error_log('Selection equipment blocked package '.$code.' of item '.(int)$item['id'].': content '.($blocked[$code] !== '' ? $blocked[$code] : 'invalid')); continue; }
 			$text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$option['description']), ENT_QUOTES, 'UTF-8')));
 			$short = mb_strlen($text) > 160 ? rtrim(mb_substr($text, 0, mb_strrpos(mb_substr($text, 0, 160), ' ') ?: 160)).' …' : $text;
 			try { $technical = Items_Service_OptionRules::reference($option['technicalref'] ?? null); }

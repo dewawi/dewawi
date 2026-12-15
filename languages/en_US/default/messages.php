@@ -278,7 +278,7 @@
 	'INQUIRY_SUMMARY_NOTE_EQUIPMENT' => 'The requested equipment, its combination and items on request are checked technically and commercially and confirmed in the quotation.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_ON_REQUEST' => 'Equipment on request: %s. Please enter a price before finalizing.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PRICE_CHANGED' => 'The price of equipment %1$s has changed since the inquiry. Requested: %2$s, current: %3$s. Please check the price.',
-	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE' => 'Equipment %s is no longer available and was not taken over. Please clarify with the customer.',
+	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE' => 'Equipment %s is no longer available and stays in the draft as an open position without price. Please clarify with the customer and replace or remove the position.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_SUPPLIER' => 'Equipment to be chosen by us: %s.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CONTENTS' => 'Includes: %s',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES' => 'Replaces the standard equipment: %s',
@@ -299,4 +299,5 @@
 	'MESSAGES_INQUIRY_QUOTE_PRICE_REVIEW' => 'No price is maintained for the added item. Please add the price before sending.',
 	'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED_REVIEW' => 'The public price has changed since the inquiry. Please check the price in the quote.',
 	'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW' => 'The selected item is no longer available unchanged. Please add the position manually.',
+	'MESSAGES_POSITION_CONFLICT' => 'The change was not saved because it conflicts with the equipment.',
 );
