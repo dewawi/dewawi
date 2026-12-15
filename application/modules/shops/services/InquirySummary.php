@@ -126,6 +126,8 @@ class Shops_Service_InquirySummary
 			if($variant !== null && isset($pumps[$variant])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_PUMP_DESIGN', [$this->number($pumps[$variant], 1)]), ' ·');
 			if(isset($entry['delivery'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_DELIVERY_'.strtoupper($entry['delivery'])), ' ·');
 			if(!empty($entry['replaces'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REPLACES', [implode(', ', $entry['replaces'])]), ' ·');
+			// A medium delivery that does not match the design medium is a separate wish, never the circuit filling.
+			if(isset($entry['fluid']) && !$entry['fluid']['match']) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_FLUID_DEVIATES', [$this->medium($entry['fluid']['variant']), $this->medium($entry['fluid']['design'])]), ' ·');
 			$rows[] = ['label' => $entry['group'], 'value' => $name.($state !== '' ? ' – '.$state : '')];
 		}
 		foreach($equipment['supplier'] as $group) $rows[] = ['label' => $group['group'], 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_SUPPLIER')];
@@ -142,6 +144,11 @@ class Shops_Service_InquirySummary
 		if(is_array($equipment['totals'])) $rows[] = ['key' => 'total', 'label' => $this->t($equipment['totals']['complete'] ? 'INQUIRY_SUMMARY_EQUIPMENT_TOTAL' : 'INQUIRY_SUMMARY_EQUIPMENT_SUBTOTAL'),
 			'value' => $equipment['totals']['known'] === null ? $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $money($equipment['totals']['known'], $equipment['totals']['currency'])];
 		return $rows;
+	}
+
+	public function medium(string $medium): string
+	{
+		return in_array($medium, array_merge(['water'], Items_Service_FluidCorrection::MIXTURES), true) ? $this->t('INQUIRY_SUMMARY_MEDIUM_'.strtoupper($medium)) : $medium;
 	}
 
 	private function machineRows(array $machine): array

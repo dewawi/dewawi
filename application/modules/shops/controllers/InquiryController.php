@@ -588,7 +588,8 @@ class Shops_InquiryController extends Shops_Controller_Action
 	protected function equipmentOffer(array $values, ?array $selected = null): array
 	{
 		$selection = $this->inquirySettings()['selection'];
-		$equipment = Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($this->formConfig), $selection)['equipment'];
+		$mapping = Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($this->formConfig), $selection);
+		$equipment = $mapping['equipment'];
 		$selected ??= $this->evaluateSelection($values)['selected'] ?? null;
 		$item = $selected === null ? null : (new Shops_Model_DbTable_Item())->getItemBySku((string)$selected['machine']['sku']);
 		if($item === null) return ['available' => false, 'machine' => null, 'field' => $equipment['field'], 'value' => '', 'valid' => true];
@@ -596,7 +597,10 @@ class Shops_InquiryController extends Shops_Controller_Action
 		foreach(Shops_Model_FormConfig::normalize($this->formConfig) as $fields) foreach($fields as $field) $definitions[$field['name']] = $field;
 		$summary = new Shops_Service_InquirySummary(DEEC_Translate::normalizeLocale((string)($this->_site['language'] ?? '')), [$this->view, 'translate']);
 		$labels = (array)($this->formDataSession->equipmentLabels ?? []);
-		$offer = (new Shops_Service_SelectionEquipment())->offer($item, Shops_Service_SelectionEquipment::base($selected), array_key_exists('base_price', $selected), $equipment, $definitions, $values, $values[$equipment['field']] ?? '', $labels, [$summary, 'answer']);
+		// The design medium from the validated operating conditions (water or its water-glycol mixture); unknown without them.
+		$inputs = Shops_Service_InquirySelection::coolingInputs($definitions, $mapping, $values);
+		$medium = $inputs === null ? null : (string)($inputs['fluid_mixture'] ?? 'water');
+		$offer = (new Shops_Service_SelectionEquipment())->offer($item, Shops_Service_SelectionEquipment::base($selected), array_key_exists('base_price', $selected), $equipment, $definitions, $values, $values[$equipment['field']] ?? '', $labels, [$summary, 'answer'], $medium);
 		// Names of shown options, so a later machine or data change can tell which choice is no longer offered.
 		foreach($offer['groups'] as $group) foreach($group['options'] as $option) $labels['o:'.$option['key']] = $option['title'];
 		$this->formDataSession->equipmentLabels = array_slice($labels, -400, null, true);

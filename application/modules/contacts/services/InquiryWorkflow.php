@@ -269,11 +269,14 @@ class Contacts_Service_InquiryWorkflow
 			$price = $documented ?? $maintained ?? 0.0;
 			if ($documented !== null && $documented !== $maintained) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PRICE_CHANGED', [$entry['title'], $money($documented), $money($maintained)]); $warnings[] = 'price_changed'; }
 			if ($entry['status'] === 'on_request' || $price <= 0) $open[] = $entry['title'];
+			// A medium delivery that does not match the design medium stays a separate wish to clarify.
+			$fluid = isset($entry['fluid']) && !$entry['fluid']['match'] ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_FLUID_DEVIATES', [$entry['title'], $formatter->medium($entry['fluid']['variant']), $formatter->medium($entry['fluid']['design'])]) : '';
+			if ($fluid !== '') { $notes[] = $fluid; $warnings[] = 'equipment_review'; }
 			$quantity = (float)$entry['quantity'] > 0 ? (float)$entry['quantity'] : 1.0;
 			$replaces = array_values(array_unique(array_merge($entry['replaces'] ?? [], $replaced[$entry['key']] ?? [])));
 			$description = implode("\n", array_filter([trim((string)$option->description),
 				empty($contents[$entry['key']]) ? '' : $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CONTENTS', [implode(', ', $contents[$entry['key']])]),
-				$replaces ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES', [implode(', ', $replaces)]) : ''], 'strlen'));
+				$replaces ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES', [implode(', ', $replaces)]) : '', $fluid], 'strlen'));
 			$positionDb->addPosition([
 				'parentid' => $quoteId,
 				'masterid' => $masterId,

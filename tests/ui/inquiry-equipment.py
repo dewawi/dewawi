@@ -577,6 +577,23 @@ with (work / 'equipment-http.log').open('w') as log:
             sql("DELETE FROM itemopt WHERE clientid = 500 AND sku = 'PRM' AND parentid = " + machine)
             sql("UPDATE itemopt SET configgroup = NULL, excludes = NULL, requires = NULL, recommended = NULL, deliverymode = NULL, includes = NULL WHERE clientid = 500 AND parentid = " + machine)
             sql("UPDATE shopinquiryform SET fields = JSON_REMOVE(fields, '$._settings.selection.equipment.hints[0].require') WHERE id = " + str(int(fixture['formid'])))
+        # Medium deliveries: under a water design a glycol fill is marked as a deliberate deviating wish, which is stored,
+        # mailed and summarized as such.
+        try:
+            sql("INSERT INTO itemopt (parentid, itemid, optsetid, sku, title, price, clientid, ordering, technicalref) SELECT parentid, itemid, optsetid, 'FE', 'Füllung Ethylenglykol', '90.0000', clientid, ordering + 3, 'fluid_supply:ethylene_glycol_water' FROM itemopt WHERE clientid = 500 AND sku = 'WP' AND parentid = " + machine)
+            tokens, page = start()
+            check('Füllung Ethylenglykol' in Page(page).labels and page.count('inquiry-equipment-fluid is-deviating') == 1 and 'Enthält Wasser-Ethylenglykol und weicht von Ihrem Auslegungsmedium (Wasser) ab.' in page and 'Passend zu Ihrem Auslegungsmedium' not in page, 'Medium markers missing')
+            post(dict(tokens, step='ausstattung', ausstattung=value(page, ['Füllung Ethylenglykol']), hinweis=''))
+            reset_rate()
+            saved = post(dict(tokens, step='contact', email='public-http-equipment-medium@example.test', privacy='1'))
+            check('gespeichert' in saved['formHtml'], 'Inquiry with a deviating fill not stored')
+            entry = [e for e in state()['inquiries'][-1]['_selection']['bergcold_public']['equipment']['selected'] if e['code'] == 'FE'][0]
+            check(entry['fluid'] == {'variant': 'ethylene_glycol_water', 'design': 'water', 'match': False}, 'Stored fill: ' + json.dumps(entry))
+            mail = json.loads((work / 'inquiry-notifications.jsonl').read_text().splitlines()[-1])
+            check('enthält Wasser-Ethylenglykol, abweichend vom Auslegungsmedium Wasser (gesonderter Wunsch)' in mail['html'], 'Notification misses the deviating fill')
+            print('PASS: glycol fill under a water design marked, stored and mailed as a separate wish')
+        finally:
+            sql("DELETE FROM itemopt WHERE clientid = 500 AND sku = 'FE' AND parentid = " + machine)
         check(state()['hashes']['quote'] == before['hashes']['quote'] and state()['hashes']['quotepos'] == before['hashes']['quotepos'] and state()['hashes']['technicaldataset'] == before['hashes']['technicaldataset'], 'Public equipment flow changed quotes or technical data')
         log.flush()
         check('PHP Warning' not in (work / 'equipment-http.log').read_text() and 'PHP Fatal' not in (work / 'equipment-http.log').read_text(), 'PHP errors in public equipment path')

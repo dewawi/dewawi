@@ -9,7 +9,9 @@ class Items_Service_OptionRules
 	public const FIELDS = ['deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'];
 	public const DELIVERY = ['factory', 'accessory', 'service'];
 	// Registered technical references (kind[:variant]); the variant defaults to the option code.
-	public const REFERENCES = ['hydraulic_pump'];
+	// fluid_supply:<mixture> names the medium a delivery contains (Items_Service_FluidCorrection::MIXTURES); it is compared
+	// with the design medium and never used as a pump.
+	public const REFERENCES = ['hydraulic_pump', 'fluid_supply'];
 	public const RULES = ['includes', 'excludes', 'requires'];
 	private const MAX_CODES = 50;
 
@@ -36,6 +38,7 @@ class Items_Service_OptionRules
 		$value = trim((string)$value);
 		if($value === '') return null;
 		if(!preg_match('/^([a-z_]+)(?::([A-Za-z0-9][A-Za-z0-9._\/-]{0,63}))?$/D', $value, $match) || !in_array($match[1], self::REFERENCES, true)) throw new InvalidArgumentException('Unknown technical reference');
+		if($match[1] === 'fluid_supply' && !in_array($match[2] ?? '', Items_Service_FluidCorrection::MIXTURES, true)) throw new InvalidArgumentException('Unknown fluid supply medium');
 		return ['kind' => $match[1], 'variant' => ($match[2] ?? '') !== '' ? $match[2] : null];
 	}
 

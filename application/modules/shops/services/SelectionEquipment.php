@@ -78,7 +78,8 @@ class Shops_Service_SelectionEquipment
 	// Current offer for one public article and the visitor's choice. $base is the public price shown with the model (E2A) or
 	// null (on request); with $pricesShown false no option price or total is part of the result. $describe formats a hint
 	// answer of an earlier field; $labels names earlier shown options so removed choices can be named.
-	public function offer(array $item, ?array $base, bool $pricesShown, array $equipment, array $definitions, array $values, $value, array $labels = [], ?callable $describe = null): array
+	// $medium: the design medium of the selection ('water' or a mixture of Items_Service_FluidCorrection::MIXTURES), or null.
+	public function offer(array $item, ?array $base, bool $pricesShown, array $equipment, array $definitions, array $values, $value, array $labels = [], ?callable $describe = null, ?string $medium = null): array
 	{
 		$offer = ['machine' => ['itemid' => (int)$item['id'], 'sku' => (string)$item['sku'], 'title' => trim((string)($item['shoptitle'] ?? '')) ?: (string)$item['title']],
 			'prices_shown' => $pricesShown, 'base' => $pricesShown ? $base : null, 'currency' => $pricesShown ? ($base['currency'] ?? null) : null, 'field' => $equipment['field'],
@@ -202,13 +203,19 @@ class Shops_Service_SelectionEquipment
 		// Factory packages are offered first: recommended ones before the others, otherwise in their maintained order.
 		$offer['packages'] = $fixed;
 		usort($offer['packages'], static fn(string $a, string $b): int => (int)$all[$b]['recommended'] <=> (int)$all[$a]['recommended']);
-		// Option data is part of the digest only where maintained, so offers without it keep their digest.
+		// Medium deliveries are compared with the design medium: a matching one fills the circuit, a deviating one stays a
+		// deliberate wish that is documented separately; nothing is derived from codes or titles.
+		$supplies = array_keys(array_filter($all, static fn(array $option): bool => ($option['technical']['kind'] ?? null) === 'fluid_supply'));
+		foreach($medium === null ? [] : $supplies as $key) $all[$key]['fluid'] = ['variant' => $all[$key]['technical']['variant'], 'design' => $medium, 'match' => $all[$key]['technical']['variant'] === $medium];
+		// Option data is part of the digest only where maintained, so offers without it keep their digest; a medium delivery
+		// binds the choice to the design medium it was checked against.
 		$digest = Items_Service_BergcoldSelection::digest(['policy' => self::POLICY, 'machine' => $offer['machine']['sku'], 'prices_shown' => $pricesShown, 'base' => $offer['base'], 'sets' => $sets,
 			'options' => array_values(array_map(static function(array $option): array {
 				$entry = [$option['key'], $option['group'], $option['code'], $option['title'], $option['status'], $option['price'], $option['includes']];
-				$data = array_filter(['delivery' => $option['delivery'], 'component' => $option['component'], 'recommended' => $option['recommended'], 'excludes' => $option['excludes'], 'requires' => array_column($option['requires'], 'tokens')]);
+				$data = array_filter(['delivery' => $option['delivery'], 'component' => $option['component'], 'recommended' => $option['recommended'], 'excludes' => $option['excludes'], 'requires' => array_column($option['requires'], 'tokens'),
+					'fluid' => ($option['technical']['kind'] ?? null) === 'fluid_supply' ? $option['technical']['variant'] : null]);
 				return $data ? array_merge($entry, [$data]) : $entry;
-			}, $all))]);
+			}, $all))] + ($supplies ? ['medium' => $medium] : []));
 		// The visitor's choice: unknown, unselectable or superseded entries are dropped and named, never replaced by others.
 		$parsed = self::parse($value);
 		$supplier = [];
@@ -244,7 +251,7 @@ class Shops_Service_SelectionEquipment
 		};
 		foreach($all as $key => $option) {
 			$all[$key]['blocked'] = !isset($present[$key]) && (bool)array_intersect($option['excludes'], array_keys($present));
-			$all[$key]['recommended'] = $option['recommended'] && $selectable($key) && !$all[$key]['blocked'];
+			$all[$key]['recommended'] = $option['recommended'] && $selectable($key) && !$all[$key]['blocked'] && ($all[$key]['fluid']['match'] ?? true);
 			$by = array_values(array_filter($option['replaced_by'], static fn($choice): bool => isset($present[$choice])));
 			if($by) { $all[$key]['replaced'] = true; $all[$by[0]]['replaces'][] = $option['title']; }
 			if(isset($present[$key])) foreach($option['requires'] as $requirement) if(($status = $state($requirement['tokens'])) !== 'met') $offer['requirements'][] = ['type' => 'option', 'group' => $option['group'], 'option' => $option['title'], 'requires' => $requirement['names'], 'status' => $status];
@@ -321,7 +328,7 @@ class Shops_Service_SelectionEquipment
 				$status = $option['package'] !== null ? 'package' : $option['status'];
 				$selected[] = $entry + ['status' => $status, 'quantity' => '1.0000', 'uom' => $option['uom'], 'price' => $offer['prices_shown'] && $status === 'priced' ? self::amount($option['price']) : null,
 					'currency' => $offer['prices_shown'] && $status === 'priced' ? $offer['currency'] : null] + ($status === 'package' ? ['package' => $option['package']] : []) + ($option['review'] ? ['review' => $option['review']] : [])
-					+ array_filter(['delivery' => $option['delivery'] ?? null, 'recommended' => !empty($option['recommended']) ?: null, 'replaces' => $option['replaces'] ?? [], 'technical' => $option['technical'] ?? null]);
+					+ array_filter(['delivery' => $option['delivery'] ?? null, 'recommended' => !empty($option['recommended']) ?: null, 'replaces' => $option['replaces'] ?? [], 'technical' => $option['technical'] ?? null, 'fluid' => $option['fluid'] ?? null]);
 				if($status === 'on_request') $reviews['equipment_price_on_request'] = true;
 			}
 		}

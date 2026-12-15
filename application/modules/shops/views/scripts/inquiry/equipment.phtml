@@ -18,6 +18,7 @@ $packages = array_values(array_filter(array_map(static fn($key) => $byKey[$key] 
 $chosenPackage = array_values(array_filter($packages, static fn($option): bool => $option['selected']))[0] ?? null;
 $state = fn(array $option): string => $option['status'] === 'on_request' ? $label('ON_REQUEST') : ($shown ? '+ '.$money($option['price']) : $label('OPTIONAL'));
 $or = ' '.$this->translate('SHOPS_EQUIPMENT_OR').' ';
+$mediumName = fn(string $medium): string => $this->translate(['water' => 'SHOPS_BERGCOLD_FLUID_WATER', 'ethylene_glycol_water' => 'SHOPS_BERGCOLD_FLUID_ETHYLENE', 'propylene_glycol_water' => 'SHOPS_BERGCOLD_FLUID_PROPYLENE'][$medium] ?? $medium);
 $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_starts_with($locale, 'de') ? number_format($value, $digits, ',', '.') : number_format($value, $digits, '.', ','), '0'), ',.');
 ?>
 <section class="inquiry-equipment" data-equipment-field="<?= $this->escape($offer['field']); ?>" data-equipment-value="<?= $this->escape($offer['value']); ?>" data-equipment-digest="<?= $this->escape($offer['digest'] ?? ''); ?>"
@@ -137,6 +138,10 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 				$excludes = array_filter($option['excludes'] ?? [], static fn($key): bool => empty($byKey[$key]['fixed']));
 				if($excludes): ?><p class="inquiry-equipment-rule"><?= $label('EXCLUDES', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $excludes))]); ?></p><?php endif; ?>
 				<?php if(!empty($option['requires'])): ?><p class="inquiry-equipment-rule inquiry-equipment-requires" data-equipment-requires-note><?= $label('REQUIRES', [implode('; ', array_map(static fn(array $requirement): string => implode($or, $requirement['names']), $option['requires']))]); ?></p><?php endif; ?>
+				<?php // A medium delivery is compared with the design medium; a deviating one is a deliberate separate wish.
+				if(isset($option['fluid'])): ?>
+				<p class="inquiry-equipment-fluid<?= $option['fluid']['match'] ? '' : ' is-deviating'; ?>"><?= $option['fluid']['match'] ? $label('FLUID_MATCH', [$mediumName($option['fluid']['design'])]) : $label('FLUID_DEVIATES', [$mediumName($option['fluid']['variant']), $mediumName($option['fluid']['design'])]); ?></p>
+				<?php endif; ?>
 				<?php // Design target of a pump option (no pump curve); a stated external pressure is compared, nothing is selected.
 				if(isset($option['pump'])): $pump = $option['pump']; $required = $hydraulics['pumps']['required_external_bar']; ?>
 				<p class="inquiry-equipment-pump"><?= $label('PUMP_TARGET', [$decimal($pump['available_pressure_bar'], 1), $number($hydraulics['machine']['volume_flow_m3_h'])]); ?>

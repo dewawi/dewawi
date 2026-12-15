@@ -545,6 +545,8 @@
 	'SHOPS_EQUIPMENT_SWITCH_KEEPS' => 'Bleibt gewählt: %s.',
 	'SHOPS_EQUIPMENT_SWITCH_REMOVED' => 'Entfernt: %s.',
 	'SHOPS_EQUIPMENT_SWITCH_KEPT' => 'Weiterhin gewählt: %s.',
+	'SHOPS_EQUIPMENT_FLUID_MATCH' => 'Passend zu Ihrem Auslegungsmedium (%s).',
+	'SHOPS_EQUIPMENT_FLUID_DEVIATES' => 'Enthält %1$s und weicht von Ihrem Auslegungsmedium (%2$s) ab. Wählen Sie diese Lieferung nur als bewusst abweichenden Wunsch.',
 	'SHOPS_EQUIPMENT_SWITCHED' => 'Paket %1$s gewählt. %2$s',
 	'SHOPS_EQUIPMENT_SWITCHED_INDIVIDUAL' => 'Individuelle Ausstattung gewählt. %s',
 	'SHOPS_EQUIPMENT_WITH' => '%1$s (%2$s) mit %3$s',

@@ -1524,6 +1524,16 @@ form .hidden {
   font-size: .875rem;
 }
 
+.inquiry-equipment-fluid {
+  margin: .125rem 0 0 1.3rem;
+  color: #1e7b34;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-fluid.is-deviating {
+  color: #9a5b00;
+}
+
 .inquiry-equipment-switched {
   margin: 0 0 .5rem;
   color: #0a58ca;

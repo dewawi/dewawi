@@ -164,7 +164,7 @@ $check(Sales_Service_PositionConfiguration::openInquiryChoices(null, $inquiryEvi
 // competing single option (the combination is refused in both orders), compatible additions stay, contents meet
 // requirements and are not charged again; packages are offered recommended first, otherwise in their maintained order.
 $scope(500, $adminSite);
-$shopOffer = fn(string $value = '') => (new Shops_Service_SelectionEquipment())->offer($publicItem, Shops_Service_SelectionEquipment::base(['base_price' => '12600.0000', 'offer_price' => null, 'currency' => 'EUR']), true, ['field' => 'equipment', 'hints' => [], 'rules' => []], [], [], $value);
+$shopOffer = fn(string $value = '', ?string $medium = null) => (new Shops_Service_SelectionEquipment())->offer($publicItem, Shops_Service_SelectionEquipment::base(['base_price' => '12600.0000', 'offer_price' => null, 'currency' => 'EUR']), true, ['field' => 'equipment', 'hints' => [], 'rules' => []], [], [], $value, [], null, $medium);
 $plainShop = $shopOffer(); $shopOptions = array_column(array_merge(...array_column($plainShop['groups'], 'options')), null, 'code');
 $shopValue = fn(array $codes) => $plainShop['digest'].':'.implode(',', array_map(fn($code) => 'o:'.$shopOptions[$code]['key'], $codes));
 $codesOf = fn(array $keys) => array_map(fn($key) => array_values(array_filter($shopOptions, fn($option) => $option['key'] === $key))[0]['code'], $keys);
@@ -184,6 +184,49 @@ $check($switched['valid'] && $switchedOptions['RP']['selected'] && !array_filter
 $db->update('itemopt', ['recommended' => 1], ['id = ?' => $optionIds['PREM']]);
 $check($codesOf($shopOffer()['packages']) === ['PREM','MAG'], 'Recommended package not offered first');
 $db->update('itemopt', ['recommended' => null], ['id = ?' => $optionIds['PREM']]);
+
+// Medium deliveries (synthetic): a registered fluid_supply reference names the contained mixture; it is compared with the
+// design medium, never derived from codes or titles; a deviating delivery stays a separate wish and the choice is bound to
+// the design medium it was checked against.
+$check(Items_Service_OptionRules::reference('fluid_supply:propylene_glycol_water') === ['kind' => 'fluid_supply', 'variant' => 'propylene_glycol_water'], 'Fluid supply reference');
+foreach(['fluid_supply', 'fluid_supply:water', 'fluid_supply:brine', 'fluid_supply:EG20'] as $invalid) {
+	try { Items_Service_OptionRules::reference($invalid); $check(false, 'Invalid fluid supply accepted: '.$invalid); } catch(InvalidArgumentException $e) {}
+}
+try { $import(array_merge([$header], $mag, $configurationRows, [['ZZZ-SELECTION-03','Medium','EGX','Glykol unbekannt','300','accessory','','','fluid_supply:brine','','','']])); $check(false, 'Unknown fluid supply imported'); }
+catch(Items_Service_ImportValidation $e) { $fluidErrors = $e->report()['errors']; $check(count($fluidErrors) === 1 && $fluidErrors[0]['reason'] === 'option_reference' && $fluidErrors[0]['record'] > 1, 'Unknown fluid supply not named with its line: '.json_encode($fluidErrors)); }
+$scope(500, $adminSite);
+$check($shopOffer('', 'water')['digest'] === $shopOffer('', 'ethylene_glycol_water')['digest'] && $shopOffer('', 'water')['digest'] === $plainShop['digest'], 'Digest changed without medium deliveries');
+$fluidRows = [['ZZZ-SELECTION-03','Medium','EG20','Ethylenglykol 20 l','180','accessory','','1','fluid_supply:ethylene_glycol_water','','',''],
+	['ZZZ-SELECTION-03','Medium','PG20','Propylenglykol 20 l','210','accessory','','1','fluid_supply:propylene_glycol_water','','',''],
+	['ZZZ-SELECTION-03','Medium','GL20','Glykol 20 l','150','accessory','','','','','','']];
+$import(array_merge([$header], $mag, $configurationRows, $fluidRows)); $scope(500, $adminSite);
+$fluidOffer = fn(?string $medium, array $codes = []) => (function() use ($shopOffer, $medium, $codes) {
+	$plain = $shopOffer('', $medium); $byCode = array_column(array_merge(...array_column($plain['groups'], 'options')), null, 'code');
+	$offer = $codes ? $shopOffer($plain['digest'].':'.implode(',', array_map(fn($code) => 'o:'.$byCode[$code]['key'], $codes)), $medium) : $plain;
+	return [$offer, array_column(array_merge(...array_column($offer['groups'], 'options')), null, 'code')];
+})();
+[$ethylene, $ethyleneOptions] = $fluidOffer('ethylene_glycol_water');
+$check($ethyleneOptions['EG20']['fluid'] === ['variant' => 'ethylene_glycol_water', 'design' => 'ethylene_glycol_water', 'match' => true] && $ethyleneOptions['EG20']['recommended']
+	&& $ethyleneOptions['PG20']['fluid']['match'] === false && !$ethyleneOptions['PG20']['recommended'] && !isset($ethyleneOptions['GL20']['fluid']) && $ethyleneOptions['EG20']['technical']['kind'] === 'fluid_supply' && !isset($ethyleneOptions['EG20']['pump']), 'Ethylene glycol design: matching, deviating and unmapped deliveries');
+[, $propyleneOptions] = $fluidOffer('propylene_glycol_water'); [, $waterOptions] = $fluidOffer('water'); [, $unknownOptions] = $fluidOffer(null);
+$check($propyleneOptions['PG20']['fluid']['match'] && !$propyleneOptions['EG20']['fluid']['match'] && !$waterOptions['EG20']['fluid']['match'] && !$waterOptions['PG20']['fluid']['match'] && !isset($unknownOptions['EG20']['fluid']), 'Propylene glycol, water or unknown design medium');
+$check($shopOffer('', 'ethylene_glycol_water')['digest'] !== $shopOffer('', 'propylene_glycol_water')['digest'], 'Choice with a medium delivery not bound to the design medium');
+// A choice checked for ethylene glycol is stale after the medium changed: it is shown again for review, never kept silently.
+[$chosen] = $fluidOffer('ethylene_glycol_water', ['EG20']);
+$check($chosen['valid'] && !$shopOffer($chosen['value'], 'propylene_glycol_water')['valid'], 'Stale medium delivery kept after a medium change');
+[$deviating, $deviatingOptions] = $fluidOffer('ethylene_glycol_water', ['PG20']);
+$fluidEvidence = Shops_Service_SelectionEquipment::evidence($deviating);
+$deviatingEntry = array_values(array_filter($fluidEvidence['selected'], fn($entry) => $entry['code'] === 'PG20'))[0];
+$check($deviating['valid'] && $deviatingEntry['fluid'] === ['variant' => 'propylene_glycol_water', 'design' => 'ethylene_glycol_water', 'match' => false], 'Deviating delivery not documented as a separate wish');
+$summaryText = implode("\n", array_map(fn($row) => $row['label'].': '.$row['value'], (new ReflectionMethod(Shops_Service_InquirySummary::class, 'equipmentRows'))->invoke(new Shops_Service_InquirySummary('de_DE'), $fluidEvidence, false)));
+$check(str_contains($summaryText, 'Propylenglykol 20 l (PG20) – + 210,00 EUR · Zubehör, lose geliefert · enthält Wasser-Propylenglykol, abweichend vom Auslegungsmedium Wasser-Ethylenglykol (gesonderter Wunsch)'), 'Summary of a deviating delivery: '.$summaryText);
+$fluidQuote = $newQuote(); $fluidMaster = $addMaster($fluidQuote); $fluidNotes = $fluidWarnings = [];
+(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $fluidQuote, $fluidMaster, $machine, $fluidEvidence, 19.0, 'EUR', &$fluidNotes, &$fluidWarnings]);
+$fluidPosition = $db->fetchRow('SELECT * FROM quotepos WHERE parentid = ? AND masterid = ? AND sku = ?', [$fluidQuote, $fluidMaster, 'PG20']);
+$check($fluidPosition && (float)$fluidPosition['price'] === 210.0 && str_contains($fluidPosition['description'], 'weicht vom Auslegungsmedium Wasser-Ethylenglykol ab') && in_array('equipment_review', $fluidWarnings, true) && str_contains(implode(' ', $fluidNotes), 'Gesonderter Kundenwunsch'), 'Deviating delivery taken over as a matching fill: '.json_encode([$fluidPosition['description'] ?? null, $fluidNotes], JSON_UNESCAPED_UNICODE));
+$db->delete('quotepos', ['parentid = ?' => $fluidQuote]); $db->delete('quote', ['id = ?' => $fluidQuote]);
+$db->delete('itemopt', ['parentid = ?' => $machine, 'clientid = ?' => 500, 'sku IN (?)' => ['EG20', 'PG20', 'GL20']]); $db->delete('itemoptset', ['parentid = ?' => $machine, 'clientid = ?' => 500, 'title = ?' => 'Medium']);
+echo "PASS: medium deliveries: registered fluid_supply references, import rejection with line, matching, deviating and unmapped deliveries for water, ethylene and propylene glycol, unchanged digests without them, stale choice after a medium change, documented separate wish in summary and quote draft\n";
 echo "PASS: factory packages in the shop offer: exactly one, not dissolved by competing options in either order, compatible additions, requirements met by contents, deliberate switch without former contents, recommended first\n";
 
 $db->delete('shopinquirydata', ['id = ?' => $inquiryRow]);
