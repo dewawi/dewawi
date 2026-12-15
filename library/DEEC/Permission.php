@@ -63,6 +63,7 @@ class DEEC_Permission
 			'assigncontactperson',
 			'assigncontact',
 			'createquote',
+			'suppression',
 		],
 		'view' => [
 			'technical',
