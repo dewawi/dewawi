@@ -305,6 +305,7 @@
 	'CONTACT_BERGCOLD_DISCOVERY_LIMIT' => 'More than 100 active items are marked for internal BERGCOLD sizing. Review the Auslegungsverfahren = bergcold attributes in the Maschinenaufbau group. No calculation was performed.',
 	'CONTACT_BERGCOLD_FLUID_REVIEW' => 'The fluid is not water (e.g. water-glycol or unknown). No verified fluid and unit correction data is available for it, so water capacities are neither shown as a selection nor saved. Please size the unit manually using the manufacturer documentation; customer assignment and the quote draft remain available.',
 	'CONTACT_INQUIRIES_MAIL' => 'Email delivery',
+	'CONTACT_INQUIRIES_LINKED_MAIL' => 'Assigned emails',
 	'CONTACT_INQUIRIES_MAIL_NONE' => 'No emails are linked to this inquiry. Notifications of older inquiries are not assigned.',
 	'CONTACT_INQUIRIES_MAIL_RECIPIENT' => 'Recipient',
 	'CONTACT_INQUIRIES_MAIL_CUSTOMER' => 'Customer confirmation',

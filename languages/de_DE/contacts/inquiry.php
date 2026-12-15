@@ -305,6 +305,7 @@
 	'CONTACT_BERGCOLD_DISCOVERY_LIMIT' => 'Mehr als 100 aktive Artikel sind für die interne BERGCOLD-Auslegung markiert. Bitte die Attribute Auslegungsverfahren = bergcold in der Gruppe Maschinenaufbau prüfen. Es wurde keine Berechnung ausgeführt.',
 	'CONTACT_BERGCOLD_FLUID_REVIEW' => 'Das Medium ist nicht Wasser (z. B. Wasser-Glykol oder unbekannt). Für dieses Medium liegen keine geprüften Stoff- und Gerätekorrekturdaten vor; deshalb werden keine Wasserleistungen als Auswahl angezeigt oder gespeichert. Bitte das Gerät anhand der Herstellerunterlagen manuell auslegen; Kundenzuordnung und Angebotsentwurf bleiben möglich.',
 	'CONTACT_INQUIRIES_MAIL' => 'E-Mail-Versand',
+	'CONTACT_INQUIRIES_LINKED_MAIL' => 'Zugeordnete E-Mails',
 	'CONTACT_INQUIRIES_MAIL_NONE' => 'Keine E-Mails mit dieser Anfrage verknüpft. Benachrichtigungen älterer Anfragen sind nicht zugeordnet.',
 	'CONTACT_INQUIRIES_MAIL_RECIPIENT' => 'Empfänger',
 	'CONTACT_INQUIRIES_MAIL_CUSTOMER' => 'Bestätigung an den Kunden',

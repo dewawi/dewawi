@@ -88,3 +88,10 @@ $created = $createdTimestamp ? date('d.m.Y H:i', $createdTimestamp) : (string)$t
 		<?php endif; ?>
 	</div>
 </div>
+<?php // Mailbox messages assigned to this inquiry, also before a contact exists; loaded by global.js. ?>
+<div class="row" data-inquiry-linked-mail>
+	<div class="col-sm-12">
+		<h3><?php echo $this->escape($this->translate('CONTACT_INQUIRIES_LINKED_MAIL')); ?></h3>
+		<div id="emailmessages" class="dw-email-history" data-history-autoload></div>
+	</div>
+</div>

@@ -21,30 +21,41 @@ class Contacts_Model_Get
 
 	public function emailmessages($params, $options)
 	{
-		if(!Zend_Registry::isRegistered('User') || !Zend_Registry::isRegistered('Client')) return [];
+		$select = $this->emailSelect($params);
+		if (!$select) return [];
+		$emailmessagesDb = new Contacts_Model_DbTable_Emailmessage();
+		$select->joinLeft(['t' => 'emailtracking'], 'm.id = t.emailmessageid', ['accesstime' => new Zend_Db_Expr('GROUP_CONCAT(DISTINCT t.accesstime)')])
+			->group('m.id')->order('m.id DESC')->limit($params['limit']);
+		return $emailmessagesDb->fetchAll($select)->toArray();
+	}
+
+	// Sent messages of a contact, a document or (without both) of the tenant the user may see; null for invalid input.
+	private function emailSelect(array $params): ?Zend_Db_Table_Select
+	{
+		if(!Zend_Registry::isRegistered('User') || !Zend_Registry::isRegistered('Client')) return null;
 		$user = Zend_Registry::get('User');
 		$client = Zend_Registry::get('Client');
-		if(empty($user['id']) || empty($user['clientid'])) return [];
+		if(empty($user['id']) || empty($user['clientid'])) return null;
 
 		$permission = new DEEC_Permission($user);
-		if(!$permission->hasActionPermission('contacts', 'contact', 'view')) return [];
+		if(!$permission->hasActionPermission('contacts', 'contact', 'view')) return null;
 
 		$documentId = filter_var($params['documentid'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
 		$contactId = filter_var($params['contactid'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
 		$module = $params['module'] ?? '';
 		$controller = $params['controller'] ?? '';
-		if($documentId === false || $contactId === false || !is_string($module) || !is_string($controller)) return [];
-		if(($module === '') !== ($controller === '') || ($documentId > 0 && $module === '')) return [];
-		if($module !== '' && (!preg_match('/^[a-z][a-z0-9-]*$/D', $module) || !preg_match('/^[a-z][a-z0-9-]*$/D', $controller))) return [];
+		if($documentId === false || $contactId === false || !is_string($module) || !is_string($controller)) return null;
+		if(($module === '') !== ($controller === '') || ($documentId > 0 && $module === '')) return null;
+		if($module !== '' && (!preg_match('/^[a-z][a-z0-9-]*$/D', $module) || !preg_match('/^[a-z][a-z0-9-]*$/D', $controller))) return null;
 
 		$contactClientId = !empty($client['parentid']) ? (int)($client['modules']['contacts'] ?? 0) : (int)$user['clientid'];
-		if($contactClientId <= 0) return [];
+		if($contactClientId <= 0) return null;
 
 		// Contact pages use internal contact IDs; document pages pass contact numbers.
 		if($documentId === 0 && $contactId > 0) {
 			$contactDb = new Contacts_Model_DbTable_Contact();
 			$contactDb->setClientId($contactClientId);
-			if(!$contactDb->getById($contactId)) return [];
+			if(!$contactDb->getById($contactId)) return null;
 		}
 
 		$emailmessagesDb = new Contacts_Model_DbTable_Emailmessage();
@@ -52,25 +63,117 @@ class Contacts_Model_Get
 		$select = $emailmessagesDb->select()
 			->setIntegrityCheck(false)
 			->from(['m' => 'emailmessage'])
-			->joinLeft(['t' => 'emailtracking'], 'm.id = t.emailmessageid', ['accesstime' => new Zend_Db_Expr('GROUP_CONCAT(DISTINCT t.accesstime)')])
 			->where('m.clientid = ?', $contactClientId)
 			->where('m.deleted = ?', 0)
-			->where($this->getEmailHistoryAccess($db, $permission, (int)$user['clientid']))
-			->group('m.id')
-			->order('m.id DESC')
-			->limit($params['limit']);
+			->where($this->getEmailHistoryAccess($db, $permission, (int)$user['clientid']));
 
 		if($documentId > 0) $select->where('m.documentid = ?', $documentId);
 		elseif($contactId > 0) $select->where('m.contactid = ?', $contactId);
 		if($module !== '') $select->where('m.module = ?', $module)->where('m.controller = ?', $controller);
 		if(!empty($params['keyword'])) {
-			if(!is_string($params['keyword'])) return [];
+			if(!is_string($params['keyword'])) return null;
 			$queryHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('Query');
 			$query = $queryHelper->getQueryKeyword('', $params['keyword'], ['m.subject', 'm.body']);
 			if($query !== '') $select->where($query);
 		}
 
-		return $emailmessagesDb->fetchAll($select)->toArray();
+		return $select;
+	}
+
+	public const HISTORY_PAGE_SIZE = 25;
+
+	private array $linkTargets = [];
+
+	/**
+	 * Communication history of a contact or an ERP object, newest first: messages sent from DEWAWI (emailmessage, with
+	 * their real sending status) together with stored mailbox messages assigned to the object, for a contact also those
+	 * assigned to its contact persons and documents (with the object in between). Mailbox messages need the object's view
+	 * permission and current access to the message (Mail_Service_Links); search, date range and paging apply to the
+	 * merged permitted set. Without a contact or object only sent messages are listed, as before.
+	 * @return array{rows: array, total: int, page: int, pages: int}
+	 */
+	public function communication(array $params): array
+	{
+		$empty = ['rows' => [], 'total' => 0, 'page' => 1, 'pages' => 1];
+		$keyword = $params['keyword'] ?? '';
+		if (!is_string($keyword)) return $empty;
+		$keyword = mb_substr(trim(preg_replace('/\s+/u', ' ', $keyword) ?? ''), 0, 200, 'UTF-8');
+		$sent = $this->emailSelect(['keyword' => $keyword] + $params);
+		if (!$sent) return $empty;
+		$zone = new DateTimeZone(date_default_timezone_get());
+		$day = static function ($value): ?string {
+			$date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
+			return $date && $date->format('Y-m-d') === $value ? $value : null;
+		};
+		[$from, $to] = [$day($params['from'] ?? null), $day($params['to'] ?? null)];
+		// Sent messages store local times; the day range is local as well. Failed or blocked attempts have no sending time:
+		// they come first, newest first, as in the former list, and fall outside any date range.
+		$time = 'm.messagesent';
+		if ($from !== null) $sent->where($time . ' >= ?', $from . ' 00:00:00');
+		if ($to !== null) $sent->where($time . ' < ?', (new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d 00:00:00'));
+		$sent->reset(Zend_Db_Select::COLUMNS)->columns(['source' => new Zend_Db_Expr("'sent'"), 'id' => 'm.id', 'sortkey' => new Zend_Db_Expr($time)]);
+		$parts = [$sent->assemble()];
+		$mail = $this->mailSelect($params, $keyword, $from, $to, $zone);
+		if ($mail) $parts[] = $mail->assemble();
+		$db = $mail ? $mail->getAdapter() : $sent->getAdapter();
+		$union = '(' . implode(') UNION ALL (', $parts) . ')';
+		$total = (int)$db->fetchOne('SELECT COUNT(*) FROM (' . $union . ') h');
+		$pages = max(1, (int)ceil($total / self::HISTORY_PAGE_SIZE));
+		$page = min(max(1, (int)filter_var($params['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'default' => 1]])), $pages);
+		$keys = $db->fetchAll('SELECT source, id FROM (' . $union . ') h ORDER BY sortkey IS NULL DESC, sortkey DESC, source, id DESC LIMIT ' . self::HISTORY_PAGE_SIZE . ' OFFSET ' . (($page - 1) * self::HISTORY_PAGE_SIZE));
+		$ids = ['sent' => [], 'mail' => []];
+		foreach ($keys as $key) $ids[$key['source']][] = (int)$key['id'];
+		$details = ['sent' => [], 'mail' => []];
+		if ($ids['sent']) {
+			$select = $this->emailSelect($params);
+			$select->joinLeft(['t' => 'emailtracking'], 'm.id = t.emailmessageid', ['accesstime' => new Zend_Db_Expr('GROUP_CONCAT(DISTINCT t.accesstime)')])->where('m.id IN (?)', $ids['sent'])->group('m.id');
+			foreach ($select->getAdapter()->fetchAll($select) as $row) $details['sent'][(int)$row['id']] = ['source' => 'sent'] + $row;
+		}
+		if ($ids['mail']) foreach ((new Mail_Service_Links())->messages($ids['mail'], $this->linkTargets($params)) as $row) $details['mail'][(int)$row['id']] = ['source' => 'mail'] + $row;
+		$rows = [];
+		foreach ($keys as $key) if (isset($details[$key['source']][(int)$key['id']])) $rows[] = $details[$key['source']][(int)$key['id']];
+		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
+	}
+
+	/** The history object as "type:id" for the way back from an opened mailbox message; null without one. */
+	public function historyOrigin(array $params): ?string
+	{
+		$object = DEEC_Mail_Access::context() ? $this->linkTargets($params) : null;
+		return $object ? $object['type'] . ':' . $object['id'] : null;
+	}
+
+	// Mailbox messages assigned to the object of the history, or null when there is none or no mailbox access.
+	private function mailSelect(array $params, string $keyword, ?string $from, ?string $to, DateTimeZone $zone): ?Zend_Db_Select
+	{
+		if (!DEEC_Mail_Access::context()) return null;
+		$targets = $this->linkTargets($params);
+		if (!$targets) return null;
+		return (new Mail_Service_Links())->history($targets, $keyword, $from, $to, $zone);
+	}
+
+	/**
+	 * Link targets of the history object: the document itself (with its view permission and tenant checked as on its own
+	 * page), or for a contact the contact, its contact persons and the documents of this contact; null without an object.
+	 * @return ?array{type: string, id: int, contact: ?array}
+	 */
+	private function linkTargets(array $params): ?array
+	{
+		$documentId = filter_var($params['documentid'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		$contactId = filter_var($params['contactid'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		$module = is_string($params['module'] ?? null) ? $params['module'] : '';
+		$controller = is_string($params['controller'] ?? null) ? $params['controller'] : '';
+		$key = serialize([$documentId, $contactId, $module, $controller]);
+		$cache = &$this->linkTargets;
+		if (array_key_exists($key, $cache)) return $cache[$key];
+		$type = null;
+		foreach (Mail_Service_Links::TYPES as $name => $definition) if ($documentId && $definition[0] === $module && $definition[1] === $controller && $name !== 'contact') $type = $name;
+		if ($documentId && $type) {
+			$user = Zend_Registry::get('User');
+			$context = $type === 'inquiry' ? (new Mail_Service_Links())->targets([['inquiry', (new Mail_Service_Links())->owner('inquiry'), $documentId]]) : (new DEEC_Permission($user))->getObjectContext($documentId, $module, $controller, 'view');
+			return $cache[$key] = $context ? ['type' => $type, 'id' => $documentId] : null;
+		}
+		if (!$documentId && $contactId && ($module === '' || ($module === 'contacts' && $controller === 'contact'))) return $cache[$key] = ['type' => 'contact', 'id' => $contactId];
+		return $cache[$key] = null;
 	}
 
 	private function getEmailHistoryAccess($db, DEEC_Permission $permission, int $clientId): string

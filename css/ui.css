@@ -2382,6 +2382,84 @@ select[aria-busy="true"] {
   margin-top: var(--dw-space-4);
 }
 
+/* Merged history: search and date range, assigned mailbox messages, pages. */
+.dw-history-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--dw-space-2);
+  margin-bottom: var(--dw-space-3);
+}
+
+.dw-history-filter__field {
+  display: grid;
+  gap: var(--dw-space-1);
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.dw-history-assign {
+  margin-bottom: var(--dw-space-3);
+}
+
+.dw-history-assign summary {
+  cursor: pointer;
+  min-height: 32px;
+}
+
+.dw-history-candidates {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dw-history-candidates li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dw-space-2);
+  padding: var(--dw-space-2) 0;
+  border-top: 1px solid var(--dw-color-border);
+  overflow-wrap: anywhere;
+}
+
+.dw-history-direction,
+.dw-history-source,
+.dw-history-via,
+.dw-history-empty {
+  color: var(--dw-color-text-muted);
+}
+
+.dw-history-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dw-space-2);
+}
+
+/* Column widths of the history: the message carries subject, mailbox and assigned objects; the action column is empty. */
+.dw-email-history .dw-table .dw-col-check { width: 40px; }
+.dw-email-history .dw-table .dw-col-recipient { width: 17%; }
+.dw-email-history .dw-table .dw-col-body { width: 30%; }
+.dw-email-history .dw-table :is(.dw-col-attachments, .dw-col-sent-by, .dw-col-access-time) { width: 8%; }
+.dw-email-history .dw-table .dw-col-sent { width: 11%; }
+.dw-email-history .dw-table .dw-col-status { width: 15%; }
+.dw-email-history .dw-table .dw-col-actions { width: 3%; }
+
+/* On narrow screens each history entry becomes a card with labelled values instead of squeezed columns. */
+@media (max-width: 767px) {
+  .dw-email-history .dw-table thead { display: none; }
+  .dw-email-history .dw-table,
+  .dw-email-history .dw-table tbody,
+  .dw-email-history .dw-table tr,
+  .dw-email-history .dw-table td { display: block; width: auto; }
+  .dw-email-history .dw-table tr { padding: var(--dw-space-2) var(--dw-space-3); border-top: 1px solid var(--dw-color-border); }
+  .dw-email-history .dw-table td { padding: var(--dw-space-1) 0; border: 0; }
+  .dw-email-history .dw-table td:empty { display: none; }
+  .dw-email-history .dw-table td[data-label]::before { content: attr(data-label); display: block; color: var(--dw-color-text-muted); font-size: var(--dw-font-size-xs); }
+}
+
 /* Editable */
 
 .editable {

@@ -17,35 +17,66 @@ $tenant = (int)($_GET['tenant'] ?? $_COOKIE['tenant'] ?? 1);
 mailActor($actor, $tenant, $actor === 4 ? 1 : 0);
 foreach (['actor', 'tenant', 'locale'] as $name) if (isset($_GET[$name])) setcookie($name, (string)$_GET[$name], 0, '/');
 if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
-if (!preg_match('#^/mail(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
-$controller = ($parts[1] ?? '') ?: 'index';
-$action = ($parts[2] ?? '') ?: 'index';
-$params = ['module' => 'mail', 'controller' => $controller, 'action' => $action];
-preg_match_all('#/([a-z]+)/([^/]+)#', $parts[3] ?? '', $pairs, PREG_SET_ORDER);
+// A host page in the real layout with the history container of an ERP object page (contact, document, task ...), as the
+// object's message tab provides it; the history itself comes from the real contacts/email/index route below.
+if (preg_match('#^/host/([a-z]+)/([a-z]+)/([0-9]+)(?:/contact/([0-9]+))?$#D', $path, $host)) $path = '/mail/host';
+// Mail routes and the communication history of contacts and ERP objects (contacts/email/index).
+if (!preg_match('#^/(mail|contacts)(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
+$module = $parts[1];
+$controller = ($parts[2] ?? '') ?: 'index';
+$action = ($parts[3] ?? '') ?: 'index';
+if ($module === 'contacts' && "$controller/$action" !== 'email/index') { http_response_code(404); exit; }
+$params = ['module' => $module, 'controller' => $controller, 'action' => $action];
+preg_match_all('#/([a-z]+)/([^/]+)#', $parts[4] ?? '', $pairs, PREG_SET_ORDER);
 foreach ($pairs as $pair) $params[$pair[1]] = rawurldecode($pair[2]);
 $request = new Zend_Controller_Request_Http();
-$request->setModuleName('mail')->setControllerName($controller)->setActionName($action)->setParams($params);
+$request->setModuleName($module)->setControllerName($controller)->setActionName($action)->setParams($params);
 $response = new Zend_Controller_Response_Http();
 $front = Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
-$front->setControllerDirectory(['default' => $root . '/application/controllers', 'mail' => $root . '/application/modules/mail/controllers']);
+$front->setControllerDirectory(['default' => $root . '/application/controllers', 'mail' => $root . '/application/modules/mail/controllers', 'contacts' => $root . '/application/modules/contacts/controllers'])->setParam('noErrorHandler', true);
 $front->getRouter()->addDefaultRoutes();
 Zend_Controller_Action_HelperBroker::getStaticHelper('redirector')->setExit(false);
 $locale = $_GET['locale'] ?? $_COOKIE['locale'] ?? 'de_DE';
 if (!in_array($locale, ['de_DE', 'en_US'], true)) $locale = 'de_DE';
 $tr = new DEEC_Translate($locale);
-$tr->loadModule('mail');
+$tr->loadModule($module);
 Zend_Registry::set('DEEC_Translate', $tr);
 Zend_Registry::set('Zend_Locale', new Zend_Locale($locale));
 // The real ACL plugin decides before the controller runs.
 $acl = new Application_Plugin_Acl();
 $acl->setRequest($request)->setResponse($response);
 if (!Zend_Auth::getInstance()->hasIdentity()) { http_response_code(302); header('Location: /users/user/login'); exit; }
+if (!empty($host)) {
+	$view = new Zend_View(['scriptPath' => $root . '/application/layouts/scripts']);
+	$view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+	[$view->module, $view->controller, $view->id, $view->language, $view->user] = [$host[1], $host[2], (int)$host[3], $locale, Zend_Registry::get('User')];
+	// The session token the CSRF plugin hands every page of a signed-in user.
+	Zend_Registry::set('RequestCsrfToken', DEEC_Session::csrfToken());
+	$layout = Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
+	$layout->content = '<input type="hidden" name="contactid" value="' . (int)($host[4] ?? 0) . '"><div id="output" style="display:none"></div><div id="emailmessages" class="dw-email-history" data-history-autoload></div>';
+	header('Content-Type: text/html; charset=utf-8');
+	echo $view->render('layout.phtml');
+	exit;
+}
 $acl->routeShutdown($request);
-if ($request->getModuleName() !== 'mail') { http_response_code($response->getHttpResponseCode()); echo 'ACL denied'; exit; }
+if ($request->getModuleName() !== $module) { http_response_code($response->getHttpResponseCode()); echo 'ACL denied'; exit; }
 // The real CSRF plugin: read-only GET routes only, POST with the session token.
 $csrf = (new Application_Plugin_Csrf())->setRequest($request)->setResponse($response);
 $csrf->preDispatch($request);
-if ($request->getModuleName() !== 'mail') { http_response_code($response->getHttpResponseCode()); echo 'CSRF rejected'; exit; }
+if ($request->getModuleName() !== $module) { http_response_code($response->getHttpResponseCode()); echo 'CSRF rejected'; exit; }
+// The history runs through the real dispatcher, view renderer and contacts helpers.
+if ($module === 'contacts') {
+	Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
+	$view = new Zend_View(['scriptPath' => $root . '/application/views/scripts']);
+	$view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+	Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')->setView($view);
+	try { $front->getDispatcher()->dispatch($request, $response); }
+	catch (Throwable $e) { error_log((string)$e); $response->setHttpResponseCode(500)->setBody('Fixture request failed'); }
+	$csrf->dispatchLoopShutdown();
+	(new Application_Plugin_SecurityHeaders())->setRequest($request)->setResponse($response)->dispatchLoopShutdown();
+	$response->sendResponse();
+	exit;
+}
 $view = new Zend_View(['scriptPath' => $root . '/application/views/scripts']);
 $view->addScriptPath($root . '/application/modules/mail/views/scripts');
 $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');

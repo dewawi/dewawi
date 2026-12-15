@@ -77,6 +77,7 @@ function historyMatches(string $sql, array $row, array $tables): bool
         return $operator === ' OR ' ? in_array(true, $matches, true) : !in_array(false, $matches, true);
     }
     if ($sql[0] === '(' && substr($sql, -1) === ')') return historyMatches(substr($sql, 1, -1), $row, $tables);
+    if (preg_match('/^(\S+) IN \((.*)\)$/', $sql, $match)) return in_array((string)historyValue($match[1], $row), array_map(static fn($value) => (string)historyValue($value, $row), explode(', ', $match[2])), true);
     if (preg_match('/^EXISTS \(SELECT .*? FROM (\w+) AS history_document WHERE (.*)\)$/', $sql, $match)) {
         foreach ($tables[$match[1]] ?? [] as $document) {
             $context = $row;
@@ -114,6 +115,7 @@ class EmailHistoryTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
     }
     public function query($sql, $bind = [])
     {
+        if (is_string($sql) && !$bind) return $this->history($sql);
         if (!$sql instanceof Zend_Db_Table_Select || $bind) throw new RuntimeException('Unexpected database access');
         $this->queries[] = $sql->assemble();
         $from = $sql->getPart(Zend_Db_Select::FROM);
@@ -133,6 +135,27 @@ class EmailHistoryTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
         return new class($rows) {
             public function __construct(private array $rows) {}
             public function fetchAll($mode) { return $this->rows; }
+        };
+    }
+    // The merged history counts and pages the sent part (the only part without a mailbox context) as one derived table.
+    private function history(string $sql)
+    {
+        $sql = trim(preg_replace('/\s+/', ' ', str_replace('`', '', $sql)));
+        if (!preg_match('/^SELECT (COUNT\(\*\)|source, id) FROM \(\(SELECT \'sent\' AS source, m\.id, m\.messagesent AS sortkey FROM emailmessage AS m WHERE (.*)\)\) h( ORDER BY sortkey IS NULL DESC, sortkey DESC, source, id DESC LIMIT (\d+) OFFSET (\d+))?$/', $sql, $match)) {
+            throw new RuntimeException('Unexpected database access');
+        }
+        $this->queries[] = $sql;
+        $rows = array_values(array_filter($this->rows['emailmessage'] ?? [], function ($row) use ($match): bool {
+            $context = $row;
+            foreach ($row as $field => $value) $context['m.' . $field] = $value;
+            return historyMatches($match[2], $context, $this->rows);
+        }));
+        usort($rows, static fn($a, $b) => [isset($a['messagesent']), $b['messagesent'] ?? '', $b['id']] <=> [isset($b['messagesent']), $a['messagesent'] ?? '', $a['id']]);
+        $rows = $match[1] === 'COUNT(*)' ? [[count($rows)]] : array_map(static fn($row) => ['source' => 'sent', 'id' => $row['id']], array_slice($rows, (int)$match[5], (int)$match[4]));
+        return new class($rows) {
+            public function __construct(private array $rows) {}
+            public function fetchAll($mode) { return $this->rows; }
+            public function fetchColumn($column = 0) { return $this->rows[0][$column] ?? false; }
         };
     }
     public function insert($table, array $bind) { throw new RuntimeException('History must not write'); }

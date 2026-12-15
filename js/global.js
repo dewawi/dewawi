@@ -2058,10 +2058,12 @@ function deletePriceRule(parent, type, priceRuleId, button) {
 }
 
 //Get Email Messages
-function getEmailmessages(scrollTo, reportError) {
+// History of the current contact or object: sent messages and assigned mailbox messages, with the filter and page given.
+// Objects without a contact (tasks, processes, shop inquiries) have their own history; an unsaved object has none.
+function getEmailmessages(scrollTo, reportError, filter) {
 	var contactid = 0;
 
-	if (module === 'contacts') {
+	if (module === 'contacts' && controller === 'contact') {
 		contactid = Number(id) || 0;
 	} else {
 		contactid = Number(
@@ -2069,17 +2071,19 @@ function getEmailmessages(scrollTo, reportError) {
 		) || 0;
 	}
 
-	if (contactid <= 0) {
-		$('#emailmessages').html('');
-		return;
-	}
-
-	var data = {};
+	var data = $.extend({}, filter || {});
 
 	if (controller !== 'contact') {
+		if (!(Number(id) > 0)) {
+			$('#emailmessages').html('');
+			return;
+		}
 		data.documentid = id;
 		data.module = module;
 		data.controller = controller;
+	} else if (contactid <= 0) {
+		$('#emailmessages').html('');
+		return;
 	}
 
 	scrollTo = scrollTo || null;
@@ -2115,6 +2119,48 @@ function getEmailmessages(scrollTo, reportError) {
 		}
 	});
 }
+
+$(function () {
+	if ($('#emailmessages[data-history-autoload]').length) getEmailmessages();
+});
+
+// Current search, date range and assignment search of the history, plus changes such as another page.
+function emailHistoryFilter(extra) {
+	var data = {};
+	$('#emailmessages').find('[data-history-filter], [data-history-assign]').each(function () {
+		$.each($(this).serializeArray(), function (_, field) { data[field.name] = field.value; });
+	});
+	return $.extend(data, extra || {});
+}
+
+$(document).on('submit', '#emailmessages [data-history-filter], #emailmessages [data-history-assign]', function (event) {
+	event.preventDefault();
+	getEmailmessages(null, true, emailHistoryFilter());
+});
+
+$(document).on('click', '#emailmessages [data-history-page]', function () {
+	getEmailmessages(null, true, emailHistoryFilter({page: $(this).attr('data-history-page')}));
+});
+
+// Assigns a mailbox message to this object through the mailbox's own write path (rights and version checked there).
+$(document).on('click', '#emailmessages [data-history-link]', function () {
+	var $button = $(this).prop('disabled', true);
+	$.ajax({
+		type: 'POST',
+		url: baseUrl + '/mail/index/link',
+		data: {id: $button.attr('data-history-link'), state: $button.attr('data-history-state'), 'add[]': $button.attr('data-history-target')},
+		dataType: 'json',
+		cache: false,
+		success: function (response) {
+			pushMessages(response && response.message ? [response.message] : [], response && response.ok ? 'success' : 'warning', '#output');
+			getEmailmessages(null, true, emailHistoryFilter());
+		},
+		error: function (xhr) {
+			$button.prop('disabled', false);
+			pushMessages(xhr.responseJSON && xhr.responseJSON.message ? [xhr.responseJSON.message] : Dewawi.message('MESSAGES_REQUEST_FAILED'), 'warning', '#output');
+		}
+	});
+});
 
 $(document).on('change', '[data-correction-select]', function() {
 	var $form = $(this).closest('form'), $option = $(this).find('option:selected');

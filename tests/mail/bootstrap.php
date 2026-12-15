@@ -13,7 +13,7 @@ set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 spl_autoload_register(static function ($class) use ($root) {
 	$path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php');
 	if (!$path && preg_match('/^Application_(Model|Form|Plugin|Controller)_(.+)$/', $class, $parts)) $path = $root . '/application/' . strtolower($parts[1]) . 's/' . str_replace('_', '/', $parts[2]) . '.php';
-	if (!$path && preg_match('/^(Mail|Contacts|Users)_(Model|Service)_(.+)$/', $class, $parts)) $path = $root . '/application/modules/' . strtolower($parts[1]) . '/' . strtolower($parts[2]) . 's/' . str_replace('_', '/', $parts[3]) . '.php';
+	if (!$path && preg_match('/^(Mail|Contacts|Users|Sales|Purchases|Processes|Tasks|Campaigns)_(Model|Service|Form)_(.+)$/', $class, $parts)) $path = $root . '/application/modules/' . strtolower($parts[1]) . '/' . strtolower($parts[2]) . 's/' . str_replace('_', '/', $parts[3]) . '.php';
 	if (!$path && preg_match('/^Mail_(Index|Mailbox)Controller$/D', $class, $parts)) $path = $root . '/application/modules/mail/controllers/' . $parts[1] . 'Controller.php';
 	if ($path && is_file($path)) require_once $path;
 });

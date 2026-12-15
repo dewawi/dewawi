@@ -217,12 +217,24 @@ class Contacts_EmailController
 
 		$get = new Contacts_Model_Get();
 
-		$emailMessages = $get->emailmessages(
-			$params,
-			$options
-		);
+		// The history of a contact or object merges sent and assigned mailbox messages, with search, date range and pages.
+		if ((int)$params['documentid'] > 0 || (int)$params['contactid'] > 0) {
+			$query = static fn(string $name) => is_string($request->getParam($name)) ? $request->getParam($name) : null;
+			$this->view->history = $get->communication(['page' => $query('page'), 'from' => $query('from'), 'to' => $query('to'), 'keyword' => $query('historyq') ?? ''] + $params);
+			$this->view->historyFilter = ['historyq' => (string)$query('historyq'), 'from' => (string)$query('from'), 'to' => (string)$query('to')];
+			$this->view->historyOrigin = $get->historyOrigin($params);
+			// Messages of the user's mailboxes that can be assigned to this object from here (POST /mail/index/link).
+			$this->view->assignQuery = (string)$query('assignq');
+			$this->view->candidates = $this->view->historyOrigin && $this->view->assignQuery !== '' ? (new Mail_Service_Links())->candidates(
+				['type' => strstr($this->view->historyOrigin, ':', true), 'id' => (int)substr(strrchr($this->view->historyOrigin, ':'), 1)], $this->view->assignQuery) : null;
+			$this->view->zone = new DateTimeZone(date_default_timezone_get());
+			$emailMessages = $this->view->history['rows'];
+		} else {
+			$emailMessages = $get->emailmessages($params, $options);
+		}
 
 		foreach ($emailMessages as $id => $emailMessage) {
+			if (($emailMessage['source'] ?? 'sent') !== 'sent') continue;
 			if (!empty($emailMessage['documentid'])) {
 				$emailMessages[$id]['url']
 					= $this->_helper->Directory->getUrl(

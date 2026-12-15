@@ -5,6 +5,39 @@ $this->headTitle($this->title);
 echo $this->Messages();
 ?>
 
+<?php $history = $this->history; ?>
+<?php if ($history !== null) : ?>
+	<?php // History of a contact or object: search and date range apply to sent and assigned mailbox messages together. ?>
+	<form class="dw-history-filter" data-history-filter>
+		<label class="dw-history-filter__field"><span><?php echo $this->translate('CONTACTS_HISTORY_SEARCH'); ?></span>
+			<input class="dw-input" type="search" name="historyq" maxlength="200" value="<?php echo $this->escape($this->historyFilter['historyq']); ?>"></label>
+		<label class="dw-history-filter__field"><span><?php echo $this->translate('CONTACTS_HISTORY_FROM'); ?></span>
+			<input class="dw-input" type="date" name="from" value="<?php echo $this->escape($this->historyFilter['from']); ?>"></label>
+		<label class="dw-history-filter__field"><span><?php echo $this->translate('CONTACTS_HISTORY_TO'); ?></span>
+			<input class="dw-input" type="date" name="to" value="<?php echo $this->escape($this->historyFilter['to']); ?>"></label>
+		<button class="dw-btn" type="submit"><?php echo $this->translate('CONTACTS_HISTORY_FILTER'); ?></button>
+	</form>
+	<?php if ($this->historyOrigin) : ?>
+	<details class="dw-history-assign"<?php echo $this->candidates !== null ? ' open' : ''; ?>>
+		<summary><?php echo $this->translate('CONTACTS_HISTORY_ASSIGN'); ?></summary>
+		<form class="dw-history-filter" data-history-assign>
+			<label class="dw-history-filter__field"><span><?php echo $this->translate('CONTACTS_HISTORY_ASSIGN_SEARCH'); ?></span>
+				<input class="dw-input" type="search" name="assignq" maxlength="200" value="<?php echo $this->escape($this->assignQuery); ?>"></label>
+			<button class="dw-btn" type="submit"><?php echo $this->translate('CONTACTS_HISTORY_FILTER'); ?></button>
+		</form>
+		<?php if ($this->candidates !== null && !$this->candidates) : ?><p class="dw-history-empty"><?php echo $this->translate('CONTACTS_HISTORY_ASSIGN_NONE'); ?></p><?php endif; ?>
+		<?php if ($this->candidates) : ?>
+		<ul class="dw-history-candidates">
+			<?php foreach ($this->candidates as $candidate) : ?>
+			<li><span><?php echo $this->escape((new DateTimeImmutable($candidate['receivedutc'], new DateTimeZone('UTC')))->setTimezone($this->zone)->format('Y-m-d H:i')); ?> · <?php echo $this->escape($candidate['fromname'] ?: $candidate['fromaddress']); ?> · <?php echo $this->escape(trim((string)$candidate['subject']) !== '' ? $candidate['subject'] : $this->translate('CONTACTS_HISTORY_NO_SUBJECT')); ?> <span class="dw-history-source"><?php echo $this->escape($candidate['mailbox']); ?></span></span>
+				<button class="dw-btn" type="button" data-history-link="<?php echo (int)$candidate['id']; ?>" data-history-state="<?php echo $this->escape($candidate['state']); ?>" data-history-target="<?php echo $this->escape($this->historyOrigin); ?>"><?php echo $this->translate('CONTACTS_HISTORY_ASSIGN_BUTTON'); ?></button></li>
+			<?php endforeach; ?>
+		</ul>
+		<?php endif; ?>
+	</details>
+	<?php endif; ?>
+	<?php if (!count($this->emailmessages)) : ?><p class="dw-history-empty"><?php echo $this->translate(array_filter($this->historyFilter) ? 'CONTACTS_HISTORY_NONE_FOUND' : 'CONTACTS_HISTORY_NONE'); ?></p><?php endif; ?>
+<?php endif; ?>
 <?php if (count($this->emailmessages)) : ?>
 	<div class="dw-list-page">
 		<div class="dw-table-wrap">
@@ -26,6 +59,34 @@ echo $this->Messages();
 				</thead>
 				<tbody>
 					<?php foreach ($this->emailmessages as $emailmessage) : ?>
+						<?php if (($emailmessage['source'] ?? 'sent') === 'mail') : ?>
+						<?php // A stored mailbox message assigned to this object; opened in the mailbox, with the way back here. ?>
+						<?php $received = (new DateTimeImmutable($emailmessage['receivedutc'], new DateTimeZone('UTC')))->setTimezone($this->zone); ?>
+						<?php $counterparts = $emailmessage['direction'] === 'in' ? [$emailmessage['fromname'] ? $emailmessage['fromname'] . ' <' . $emailmessage['fromaddress'] . '>' : (string)$emailmessage['fromaddress']] : array_map(fn($item) => (string)($item['address'] ?? ''), $emailmessage['recipients']); ?>
+						<tr class="dw-row dw-row--mailbox">
+							<td class="dw-col-check"></td>
+							<td class="dw-col-recipient">
+								<div class="dw-history-direction"><?php echo $this->translate($emailmessage['direction'] === 'in' ? 'CONTACTS_HISTORY_FROM_LABEL' : 'CONTACTS_HISTORY_TO_LABEL'); ?></div>
+								<?php foreach (array_slice($counterparts, 0, 5) as $counterpart) : ?><div><?php echo $this->escape($counterpart); ?></div><?php endforeach; ?>
+							</td>
+							<td class="dw-col-body" data-label="<?php echo $this->translate('CONTACTS_EMAIL_BODY'); ?>">
+								<div class="dw-email-subject">
+									<span class="dw-email-subject__label"><?php echo $this->translate('CONTACTS_EMAIL_SUBJECT'); ?>:</span>
+									<a class="dw-email-subject__value" href="<?php echo $this->escape($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$emailmessage['id']], 'default', true) . ($this->historyOrigin ? '?' . http_build_query(['origin' => $this->historyOrigin]) : '')); ?>"><?php echo $this->escape(trim((string)$emailmessage['subject']) !== '' ? $emailmessage['subject'] : $this->translate('CONTACTS_HISTORY_NO_SUBJECT')); ?></a>
+								</div>
+								<div class="dw-history-source"><?php echo $this->escape(sprintf($this->translate($emailmessage['direction'] === 'in' ? 'CONTACTS_HISTORY_RECEIVED_IN' : 'CONTACTS_HISTORY_SENT_FROM'), $emailmessage['mailbox'])); ?></div>
+								<?php foreach ($emailmessage['via'] as $via) : ?>
+								<div class="dw-history-via"><?php echo $this->translate('CONTACTS_HISTORY_VIA'); ?> <a href="<?php echo $this->escape($this->url($via['link'], 'default', true)); ?>"><?php echo $this->escape($this->translate('CONTACTS_HISTORY_TYPE_' . strtoupper($via['type'])) . ($via['number'] !== null ? ' ' . $via['number'] : '') . ($via['type'] === 'contactperson' && $via['detail'] ? ' ' . $via['detail'] : '')); ?></a></div>
+								<?php endforeach; ?>
+							</td>
+							<td class="dw-col-attachments"><?php if ((int)$emailmessage['attachmentcount'] > 0) : ?><?php echo $this->escape(sprintf($this->translate('CONTACTS_HISTORY_ATTACHMENTS'), (int)$emailmessage['attachmentcount'])); ?><?php endif; ?></td>
+							<td class="dw-col-sent" data-label="<?php echo $this->translate('CONTACTS_EMAIL_SENT'); ?>"><?php echo $this->escape($received->format('Y-m-d H:i:s')); ?></td>
+							<td class="dw-col-sent-by"></td>
+							<td class="dw-col-access-time"></td>
+							<td class="dw-col-status" data-label="Status"><div class="dw-status-message"><?php echo $this->translate($emailmessage['direction'] === 'in' ? 'CONTACTS_HISTORY_INCOMING' : 'CONTACTS_HISTORY_MAILBOX_SENT'); ?></div></td>
+							<td class="dw-col-actions"></td>
+						</tr>
+						<?php continue; endif; ?>
 						<tr class="dw-row">
 							<td class="dw-col-check">
 								<input class="check-id" type="checkbox" value="<?php echo (int)$emailmessage['id']; ?>" name="id" />
@@ -143,8 +204,15 @@ echo $this->Messages();
 				<?php // echo $this->ToolbarBottom(); ?>
 			</div>
 			<div class="dw-list-footer__total">
-				<?php echo count($this->emailmessages); ?>
+				<?php echo $history !== null ? (int)$history['total'] : count($this->emailmessages); ?>
 			</div>
+			<?php if ($history !== null && $history['pages'] > 1) : ?>
+			<nav class="dw-history-pages" aria-label="<?php echo $this->translate('CONTACTS_HISTORY_PAGES'); ?>">
+				<?php if ($history['page'] > 1) : ?><button class="dw-btn" type="button" data-history-page="<?php echo (int)$history['page'] - 1; ?>"><?php echo $this->translate('CONTACTS_HISTORY_PREVIOUS'); ?></button><?php endif; ?>
+				<span><?php echo $this->escape(sprintf($this->translate('CONTACTS_HISTORY_PAGE'), (int)$history['page'], (int)$history['pages'])); ?></span>
+				<?php if ($history['page'] < $history['pages']) : ?><button class="dw-btn" type="button" data-history-page="<?php echo (int)$history['page'] + 1; ?>"><?php echo $this->translate('CONTACTS_HISTORY_NEXT'); ?></button><?php endif; ?>
+			</nav>
+			<?php endif; ?>
 		</div>
 	</div>
 <?php endif; ?>

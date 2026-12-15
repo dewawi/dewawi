@@ -1,0 +1,337 @@
+<?php
+
+// Assignments of stored messages to contacts and ERP objects (E2), on the service level with the real permission model:
+// contact suggestions and ambiguity (A04), address roles (A05), contact capture (A06), every target type (A07), numbers
+// and tenants (A08), read and change rights per role (A09), withdrawn rights and outdated views (A10), the merged history
+// (A12), conversations (A13) and identity across server moves (A14). Synthetic data in the disposable mail database.
+require __DIR__ . '/bootstrap.php';
+
+// Worker process of the concurrency checks: one change at a common start time.
+if (($argv[1] ?? '') === 'race') {
+	[$user, $op, $id, $state] = [(int)$argv[3], $argv[4], (int)$argv[5], $argv[6]];
+	mailActor($user, 1);
+	@time_sleep_until((float)$argv[2]);
+	try {
+		$links = new Mail_Service_Links();
+		echo match ($op) {
+			'link' => $links->change($id, $state, Mail_Service_Links::keys([$argv[7]]), []) ? 'changed' : 'same',
+			'create' => json_encode($links->create($id, $state, $argv[7], ['name1' => 'Parallel GmbH', 'firstname' => '', 'lastname' => '', 'parent' => 0, 'roles' => ['customer']])),
+		};
+	} catch (Throwable $exception) { echo $exception->getMessage() . '/' . $exception->getCode(); }
+	exit;
+}
+
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e->getMessage() . '/' . $e->getCode(); } }
+$db = Zend_Db_Table::getDefaultAdapter();
+$mail = Mail_Model_Database::adapter();
+$now = gmdate('Y-m-d H:i:s');
+$work = dirname(__DIR__, 2);
+
+// Columns without default get a neutral value of their type, so the fixtures name only what the checks rely on.
+$row = static function (string $table, array $values) use ($db): void {
+	foreach ($db->fetchAll("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'", [$table]) as $column) {
+		$values += [$column['COLUMN_NAME'] => match (true) { str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) => 0,
+			in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) => '2026-01-01 00:00:00', default => '' }];
+	}
+	$db->insert($table, $values);
+};
+// Tenants: 1 owns contacts and is the mail tenant, 2 is its child (shared contacts, own sales), 3 is foreign.
+foreach ([1 => 0, 2 => 1, 3 => 0] as $client => $parent) $db->query('INSERT IGNORE INTO client (id, parentid, company, activated) VALUES (?, ?, ?, 1)', [$client, $parent, 'Tenant ' . $client]);
+$db->query('INSERT IGNORE INTO increment (clientid, contactid, creditnoteid, deliveryorderid, invoiceid, purchaseorderid, quoteid, quoterequestid, reminderid, salesorderid) VALUES (1, 48000, 0, 0, 0, 0, 0, 0, 0, 0)');
+$db->query('INSERT IGNORE INTO email_suppression_state (id, version) VALUES (1, 1)');
+$full = ['contacts' => ['contact' => ['view', 'add', 'edit'], 'inquiry' => ['view']], 'sales' => ['quote' => ['view', 'edit'], 'salesorder' => ['view'], 'invoice' => ['view']],
+	'purchases' => ['quoterequest' => ['view'], 'purchaseorder' => ['view']], 'processes' => ['process' => ['view']]];
+// 1101 handles requests in "Info" and "Einkauf" and owns a personal mailbox; 1102 is a colleague in "Info"; 1103 only
+// reads "Info"; 1104 administrates tenant 1 without membership; 1105 handles "Info" but may not see sales documents;
+// 1106 sees quotes without any mailbox; 1201 works in the child tenant 2; 1301 in the foreign tenant 3.
+$users = [1101 => [1, 0, $full], 1102 => [1, 0, $full], 1103 => [1, 0, ['contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]]], 1104 => [1, 1, $full],
+	1105 => [1, 0, ['contacts' => ['contact' => ['view']]]], 1106 => [1, 0, ['contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]]], 1201 => [2, 0, $full], 1301 => [3, 0, $full]];
+foreach ($users as $id => [$client, $admin, $rights]) {
+	$row('user', ['id' => $id, 'name' => 'Links ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
+}
+// Contacts of tenant 1 (contact numbers 47001 to 47005), a deleted one and one of tenant 3 with a known address.
+foreach ([[5001, 47001, 'Muster GmbH', 1, 0], [5002, 47002, 'Beispiel AG', 1, 0], [5003, 47003, 'Zweitfirma KG', 1, 0], [5004, 47004, 'Gelöscht GmbH', 1, 1], [5005, 47005, 'Lieferant GmbH', 1, 0],
+	[5006, 5001, 'Nummer wie ID', 1, 0], [5901, 47001, 'Fremd GmbH', 3, 0]] as [$id, $number, $name, $client, $deleted]) {
+	$row('contact', ['id' => $id, 'contactid' => $number, 'catid' => 0, 'name1' => $name, 'name2' => '', 'clientid' => $client, 'deleted' => $deleted]);
+}
+$row('contactrole', ['parentid' => 5005, 'role' => 'supplier', 'clientid' => 1, 'deleted' => 0]);
+$row('contactrole', ['parentid' => 5001, 'role' => 'customer', 'clientid' => 1, 'deleted' => 0]);
+$row('contactrole', ['parentid' => 5001, 'role' => 'supplier', 'clientid' => 1, 'deleted' => 0]);
+$row('address', ['parentid' => 5001, 'module' => 'contacts', 'controller' => 'contact', 'type' => 'billing', 'street' => 'Hauptstraße 1', 'postcode' => '12345', 'city' => 'Musterstadt', 'clientid' => 1, 'deleted' => 0]);
+$row('address', ['parentid' => 5003, 'module' => 'contacts', 'controller' => 'contact', 'type' => 'billing', 'street' => 'Nebenweg 2', 'postcode' => '54321', 'city' => 'Zweitort', 'clientid' => 1, 'deleted' => 0]);
+foreach ([[5101, 5001, 'Max', 'Muster'], [5102, 5002, 'Erika', 'Beispiel'], [5103, 5004, 'Alt', 'Gelöscht']] as [$id, $parent, $first, $last]) {
+	$row('contactperson', ['id' => $id, 'parentid' => $parent, 'module' => 'contacts', 'controller' => 'contact', 'firstname' => $first, 'lastname' => $last, 'clientid' => 1, 'deleted' => 0]);
+}
+foreach ([['contact', 5001, 'info@muster.test', 0], ['contactperson', 5101, 'max@muster.test', 0], ['contact', 5002, 'shared@zwei.test', 0], ['contact', 5003, 'shared@zwei.test', 0], ['contactperson', 5103, 'alt@geloescht.test', 0],
+	['contact', 5001, 'gone@muster.test', 1], ['contact', 5005, 'vertrieb@lieferant.test', 0], ['contact', 5901, 'max@muster.test', 0]] as [$controller, $parent, $address, $deleted]) {
+	$row('email', ['module' => 'contacts', 'controller' => $controller, 'parentid' => $parent, 'email' => $address, 'password' => 'fixture', 'clientid' => $controller === 'contact' && $parent === 5901 ? 3 : 1, 'deleted' => $deleted]);
+}
+// Documents: one quote number in two document types and three tenants, drafts, a deleted quote, objects without contact.
+$doc = static function (string $table, array $values) use ($row): void { $row($table, $values + ['clientid' => 1, 'deleted' => 0, 'state' => 105]); };
+$doc('quote', ['id' => 6001, 'quoteid' => 47123, 'contactid' => 47001, 'title' => 'Kälteanlage Nord', 'billingname1' => 'Muster GmbH', 'quotedate' => '2026-12-01']);
+$doc('quote', ['id' => 6002, 'quoteid' => 47124, 'contactid' => 47002, 'title' => 'Wartung', 'billingname1' => 'Beispiel AG', 'quotedate' => '2026-12-02']);
+$doc('quote', ['id' => 6003, 'quoteid' => 47125, 'contactid' => 47001, 'title' => 'Alt', 'billingname1' => 'Muster GmbH', 'quotedate' => '2026-11-01', 'deleted' => 1]);
+$doc('quote', ['id' => 6004, 'quoteid' => 47123, 'contactid' => 47001, 'title' => 'Fremd', 'billingname1' => 'Fremd GmbH', 'quotedate' => '2026-12-01', 'clientid' => 3]);
+$doc('quote', ['id' => 6005, 'quoteid' => 47123, 'contactid' => 47001, 'title' => 'Kind', 'billingname1' => 'Muster GmbH', 'quotedate' => '2026-12-03', 'clientid' => 2]);
+$doc('quote', ['id' => 6006, 'quoteid' => 0, 'contactid' => 47001, 'title' => 'Entwurf', 'billingname1' => 'Muster GmbH', 'quotedate' => null, 'state' => 100]);
+$doc('salesorder', ['id' => 6101, 'salesorderid' => 47123, 'contactid' => 47001, 'title' => 'Auftrag Nord', 'billingname1' => 'Muster GmbH', 'salesorderdate' => '2026-12-05']);
+$doc('invoice', ['id' => 6201, 'invoiceid' => 900, 'contactid' => 47002, 'title' => 'Rechnung', 'billingname1' => 'Beispiel AG', 'invoicedate' => '2026-12-06']);
+$doc('purchaseorder', ['id' => 6301, 'purchaseorderid' => 3301, 'contactid' => 47005, 'title' => 'Verdichter', 'billingname1' => 'Lieferant GmbH', 'purchaseorderdate' => '2026-12-07']);
+$doc('quoterequest', ['id' => 6401, 'quoterequestid' => 2201, 'contactid' => 47005, 'title' => 'Preisanfrage Verdichter', 'billingname1' => 'Lieferant GmbH', 'quoterequestdate' => '2026-12-04']);
+$doc('process', ['id' => 6501, 'contactid' => 47001, 'title' => 'Projekt Nord', 'billingname1' => 'Muster GmbH', 'processdate' => '2026-12-01']);
+$doc('task', ['id' => 6601, 'contactid' => 0, 'title' => 'Rückruf Kältetechnik', 'taskdate' => '2026-12-08']);
+$row('shopinquirydata', ['id' => 6701, 'formid' => 1, 'shopid' => 1, 'token' => 'links-fixture', 'data' => '{}', 'status' => 'new', 'contactid' => 0, 'quoteid' => 0, 'clientid' => 1, 'created' => '2026-12-09 10:00:00', 'deleted' => 0]);
+// Sent history of the quote (emailmessage, local times) with a failed and a blocked attempt.
+foreach ([[8001, '2026-12-01 09:00:00', 'sent', 'accepted'], [8002, null, 'Connection refused', 'failed'], [8003, null, 'blocked', 'blocked']] as [$id, $sent, $response, $status]) {
+	$row('emailmessage', ['id' => $id, 'contactid' => 47001, 'documentid' => 6001, 'module' => 'sales', 'controller' => 'quote', 'sender' => 'info@firma.test', 'recipient' => 'max@muster.test', 'subject' => 'Angebot 47123',
+		'body' => 'Anbei das Angebot', 'clientid' => 1, 'messagesent' => $sent, 'messagesentby' => 1101, 'response' => $response, 'deliverystatus' => $status, 'deleted' => 0]);
+}
+
+// Mailboxes of tenant 1: "Info" and "Einkauf" (shared) and Anna's personal one; one of tenant 3.
+$box = static function (array $values) use ($mail, $now): int { $mail->insert('mailbox', $values + ['clientid' => 1, 'created' => $now, 'type' => 'shared']); return (int)$mail->lastInsertId(); };
+$info = $box(['name' => 'Info', 'address' => 'info@firma.test']);
+$buy = $box(['name' => 'Einkauf', 'address' => 'einkauf@firma.test']);
+$own = $box(['name' => 'Anna privat', 'address' => 'anna@firma.test', 'type' => 'personal', 'owneruserid' => 1101]);
+$foreign = $box(['name' => 'Fremd', 'address' => 'info@fremd.test', 'clientid' => 3]);
+$child = $box(['name' => 'Kind', 'address' => 'info@kind.test', 'clientid' => 2]);
+foreach ([[$info, 1101, 1], [$buy, 1101, 1], [$own, 1101, 0], [$info, 1102, 1], [$info, 1103, 0], [$info, 1105, 1]] as [$mailbox, $user, $canWork]) $mail->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+$mail->insert('mailboxuser', ['clientid' => 3, 'mailboxid' => $foreign, 'userid' => 1301, 'canwork' => 1, 'created' => $now]);
+$mail->insert('mailboxuser', ['clientid' => 2, 'mailboxid' => $child, 'userid' => 1201, 'canwork' => 1, 'created' => $now]);
+$mail->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $info, 'name' => 'Intern', 'syncenabled' => 0, 'created' => $now]);
+$n = 0;
+$message = static function (int $mailbox, array $values, int $client = 1) use ($mail, $now, &$n): int {
+	$n++;
+	$mail->insert('mailmessage', $values + ['clientid' => $client, 'mailboxid' => $mailbox, 'sourcekey' => hash('sha256', 'links' . $n), 'source' => 'import', 'folder' => 'INBOX', 'subject' => 'Nachricht ' . $n,
+		'fromname' => '', 'fromaddress' => 'someone@extern.test', 'recipients' => json_encode([['name' => '', 'address' => 'info@firma.test']]), 'cc' => null, 'replyto' => null, 'bodytext' => 'Text ' . $n, 'searchtext' => 'Text ' . $n,
+		'receivedutc' => gmdate('Y-m-d H:i:s', strtotime('2026-12-10 10:00:00 UTC') + $n * 60), 'parsestatus' => 'complete', 'rawpath' => 'files/mail/links/' . $n, 'rawsize' => 1, 'rawsha256' => str_repeat('e', 64), 'created' => $now]);
+	return (int)$mail->lastInsertId();
+};
+$addr = static fn(string ...$list) => json_encode(array_map(fn($address) => ['name' => '', 'address' => $address], $list));
+$request = $message($info, ['subject' => 'Rückfrage zu Angebot 47123', 'fromname' => 'Max Muster', 'fromaddress' => 'max@muster.test', 'messageid' => 'a@links.test', 'cc' => $addr('erika@beispiel.test', 'info@firma.test'),
+	'replyto' => $addr('shared@zwei.test'), 'searchtext' => 'Rückfrage zu Angebot 47123 Kältetechnik']);
+$unknown = $message($info, ['subject' => 'Anfrage Kühlung', 'fromname' => 'Neue Kundin', 'fromaddress' => 'Neu.Kundin+shop@neu.test']);
+$ambiguous = $message($info, ['subject' => 'Invoice No. 900 – question', 'fromname' => 'Info Muster GmbH', 'fromaddress' => 'shared@zwei.test']);
+$supplier = $message($buy, ['subject' => 'AW: Bestellung 3301', 'fromname' => 'Vertrieb', 'fromaddress' => 'vertrieb@lieferant.test', 'messageid' => 'd@links.test']);
+$sent = $message($own, ['subject' => 'Re: Rückfrage zu Angebot 47123', 'fromaddress' => 'anna@firma.test', 'folder' => 'Sent', 'recipients' => $addr('max@muster.test', 'anna@firma.test', 'info@muster.test'),
+	'messageid' => 'e@links.test', 'inreplyto' => 'a@links.test', 'threadreferences' => 'a@links.test']);
+$reply = $message($info, ['subject' => 'Re: Re: Rückfrage zu Angebot 47123', 'fromname' => 'Max Muster', 'fromaddress' => 'max@muster.test', 'messageid' => 'f@links.test', 'inreplyto' => 'e@links.test', 'threadreferences' => 'a@links.test e@links.test']);
+$hidden = $message($info, ['subject' => 'Intern: Angebot 47123', 'folder' => 'Intern', 'fromaddress' => 'max@muster.test']);
+$deleted = $message($info, ['subject' => 'Frage', 'fromaddress' => 'alt@geloescht.test']);
+$tricky = $message($info, ['subject' => 'Kundennummer 5001 und Angebot Nr. 47124', 'fromname' => 'Muster GmbH <info@muster.test>', 'fromaddress' => 'fake@phish.test']);
+$task = $message($info, ['subject' => 'Rückruf erbeten', 'fromaddress' => 'someone@extern.test']);
+$cycleA = $message($info, ['subject' => 'Kreis A', 'messageid' => 'x@links.test', 'inreplyto' => 'y@links.test', 'threadreferences' => 'y@links.test x@links.test']);
+$cycleB = $message($info, ['subject' => 'Kreis B', 'messageid' => 'y@links.test', 'inreplyto' => 'x@links.test', 'threadreferences' => 'x@links.test y@links.test x@links.test']);
+$foreignMessage = $message($foreign, ['subject' => 'Angebot 47123', 'fromaddress' => 'max@muster.test'], 3);
+$childMessage = $message($child, ['subject' => 'Angebot 47123', 'fromaddress' => 'max@muster.test'], 2);
+
+$as = static function (int $user, int $client = 1, int $admin = 0): Mail_Service_Links { mailActor($user, $client, $admin); return new Mail_Service_Links(); };
+$inbox = static function (int $user, int $client = 1): Mail_Model_Inbox { mailActor($user, $client); return new Mail_Model_Inbox(); };
+$ids = static fn(array $rows) => array_map('intval', array_column($rows, 'id'));
+$keys = static fn(array $rows) => array_map(fn(array $row) => $row['type'] . ':' . $row['id'], $rows);
+$state = static fn(int $user, int $id) => $as($user)->links($id)['state'];
+$rows = static fn(string $table, int $id) => $db->fetchAll("SELECT * FROM $table WHERE mailmessageid = ? ORDER BY id", [$id]);
+$protected = static fn() => [$mail->fetchAll('SELECT id, workstate, workuserid, workrevision, seenatimport, folder, uid FROM mailmessage ORDER BY id'), $mail->fetchAll('SELECT * FROM mailmessageuser ORDER BY clientid, mailmessageid, userid'),
+	$db->fetchAll('SELECT * FROM quote ORDER BY id'), $db->fetchAll('SELECT * FROM salesorder ORDER BY id')];
+$before = $protected();
+
+// A04/A05: suggestions from the actual sender; CC and Reply-To only as labelled hints; own addresses never.
+$message1 = $inbox(1101)->message($request);
+$suggest = $as(1101)->suggestions($message1);
+$byAddress = array_column($suggest['contacts'], null, 'address');
+check(array_keys($byAddress) === ['max@muster.test', 'shared@zwei.test'] && $byAddress['max@muster.test']['role'] === 'from' && $byAddress['shared@zwei.test']['role'] === 'replyto', 'Sender suggested, reply-to only as hint, own address and unknown copy left out: ' . json_encode(array_keys($byAddress)));
+check($keys($byAddress['max@muster.test']['targets']) === ['contactperson:5101'] && $byAddress['max@muster.test']['targets'][0]['name'] === 'Muster GmbH' && $byAddress['max@muster.test']['targets'][0]['detail'] === 'Max Muster', 'Unique contact person with company; foreign tenant address ignored');
+check($keys($byAddress['shared@zwei.test']['targets']) === ['contact:5002', 'contact:5003'], 'Same address at two companies stays ambiguous');
+check($keys($suggest['documents']) === ['quote:6001'] && $suggest['documents'][0]['number'] === '47123', 'Subject names the own quote only (not the child, foreign, deleted or other document type)');
+check(isset($suggest['partners']['quote:6001']) && $suggest['partners']['quote:6001']['type'] === 'contactperson' && $suggest['partners']['quote:6001']['id'] === 5101, 'Quote and its customer offered together through the matching sender');
+$plain = $as(1101)->suggestions($inbox(1101)->message($unknown));
+check(count($plain['contacts']) === 1 && $plain['contacts'][0]['address'] === 'neu.kundin+shop@neu.test' && !$plain['contacts'][0]['known'] && !$plain['contacts'][0]['targets'] && !$plain['documents'], 'Unknown sender offered for creation, no plus-address merging');
+$phish = $as(1101)->suggestions($inbox(1101)->message($tricky));
+check($phish['contacts'][0]['address'] === 'fake@phish.test' && !$phish['contacts'][0]['targets'], 'A display name with a known address grants nothing');
+check($keys($phish['documents']) === ['quote:6002', 'contact:5006'] && $phish['partners']['quote:6002']['id'] === 5002 && !isset($phish['partners']['contact:5006']), 'Contact number 5001 is the contact with that number, not the internal ID 5001: ' . json_encode([$keys($phish['documents']), $phish['partners']]));
+$sentSuggest = $as(1101)->suggestions($inbox(1101)->message($sent));
+check(array_column($sentSuggest['contacts'], 'address') === ['max@muster.test', 'info@muster.test'] && array_column($sentSuggest['contacts'], 'role') === ['to', 'to'], 'Sent mail suggests the external recipients, never the own address');
+$deletedSuggest = $as(1101)->suggestions($inbox(1101)->message($deleted));
+check($deletedSuggest['contacts'][0]['targets'] === [] && !$deletedSuggest['contacts'][0]['known'], 'Contact person of a deleted contact is not suggested');
+check(Mail_Service_Links::hints('Quote #47123, invoice no. 900, PO 3301, RFQ: 2201, Aufgabe 6601 and Projekt 6501') === ['quoterequest' => [2201], 'quote' => [47123], 'purchaseorder' => [3301], 'salesorder' => [3301], 'invoice' => [900], 'process' => [6501], 'task' => [6601]], 'English and German subject hints: ' . json_encode(Mail_Service_Links::hints('Quote #47123, invoice no. 900, PO 3301, RFQ: 2201, Aufgabe 6601 and Projekt 6501')));
+check(Mail_Service_Links::hints('Telefon 0711 47123 und Angebotsnummer') === [], 'Bare numbers are no hints');
+$amb = $as(1101)->suggestions($inbox(1101)->message($ambiguous));
+check($keys($amb['documents']) === ['invoice:6201'] && $amb['partners']['invoice:6201']['id'] === 5002, 'Ambiguous sender: the invoice offers its own customer, never another one');
+$overlap = $as(1101)->search('', '47123');
+check($keys($overlap) === ['quote:6001', 'salesorder:6101'], 'A number shared by two document types shows both with their type: ' . json_encode($keys($overlap)));
+check($keys($as(1105)->search('', '47123')) === [] && $keys($as(1105)->suggestions($inbox(1105)->message($request))['documents']) === [], 'No sales documents for a user without sales permission');
+check($keys($as(1101)->search('contact', 'Zweitort')) === ['contact:5003'] && $keys($as(1101)->search('contact', '47002')) === ['contact:5002'], 'Contacts found by place and contact number');
+check($keys($as(1101)->search('process', 'Nord')) === ['process:6501'] && $keys($as(1101)->search('task', 'Rückruf')) === ['task:6601'] && $keys($as(1101)->search('inquiry', '6701')) === ['inquiry:6701'], 'Process by its project title, task and shop inquiry without a contact');
+check($keys($as(1101)->search('', 'Nord')) === ['quote:6001', 'salesorder:6101', 'process:6501'] && $keys($as(1101)->search('', 'Verdichter')) === ['quoterequest:6401', 'purchaseorder:6301'], 'Text search over every permitted type: ' . json_encode($keys($as(1101)->search('', 'Nord'))));
+check($keys($as(1101)->search('quote', 'Entwurf')) === ['quote:6006'] && $as(1101)->search('quote', 'Entwurf')[0]['number'] === null, 'A draft is found by title and shows no number');
+
+// A09: who may read and who may change.
+check(!$as(1103)->links($request)['canlink'] && $as(1101)->links($request)['canlink'], 'A reader may not change, an editor may');
+check(fails(fn() => $as(1104, 1, 1)->links($request)) === 'MAIL_NOT_FOUND/404', 'An administrator without membership has no access');
+check(fails(fn() => $as(1102)->links($sent)) === 'MAIL_NOT_FOUND/404' && $as(1101)->links($sent)['canlink'], 'A personal message is its owner\'s only');
+check(fails(fn() => $as(1101)->links($hidden)) === 'MAIL_NOT_FOUND/404', 'Messages of unreleased folders stay hidden');
+check(fails(fn() => $as(1301, 3)->links($request)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $as(1101)->links($foreignMessage)) === 'MAIL_NOT_FOUND/404', 'No access across tenants');
+mailActor(1101, 1);
+Zend_Registry::set('Client', ['id' => 2, 'parentid' => 1, 'modules' => ['contacts' => 1, 'items' => 1, 'sales' => 2]]);
+check(fails(fn() => new Mail_Service_Links()) === 'MAIL_DENIED/403', 'A switched tenant grants no mailbox access');
+check(fails(fn() => $as(1103)->change($request, $state(1103, $request), [['quote', 6001]], [])) === 'MAIL_DENIED/403', 'A reader cannot link');
+
+// A07: link quote and customer together, every other target type, each on the version the user saw.
+$s = $state(1101, $request);
+check($as(1101)->change($request, $s, [['quote', 6001], ['contactperson', 5101]], []), 'Quote and contact person linked together');
+check(!$as(1101)->change($request, $s, [['quote', 6001], ['contactperson', 5101]], []), 'A repeated click changes nothing');
+check(fails(fn() => $as(1102)->change($request, $s, [['invoice', 6201]], [])) === 'MAIL_LINK_CONFLICT/409', 'A change on an outdated view is rejected');
+$links = $as(1102)->links($request);
+check($keys($links['targets']) === ['quote:6001', 'contactperson:5101'] && $links['canlink'], 'A colleague sees the same assignment');
+check($keys($as(1103)->links($request)['targets']) === ['quote:6001', 'contactperson:5101'] && !$as(1103)->links($request)['canlink'], 'A reader sees the assignment without changing it');
+check($keys($as(1105)->links($request)['targets']) === ['contactperson:5101'] && $as(1105)->links($request)['hidden'] === 1, 'Sales documents hidden and counted without sales permission');
+check(fails(fn() => $as(1105)->change($request, $as(1105)->links($request)['state'], [['salesorder', 6101]], [])) === 'MAIL_NOT_FOUND/404', 'A target without permission cannot be linked');
+check(fails(fn() => $as(1105)->change($request, $as(1105)->links($request)['state'], [], [['quote', 6001]])) === 'MAIL_NOT_FOUND/404', 'A hidden assignment cannot be removed');
+foreach ([[$supplier, [['purchaseorder', 6301], ['quoterequest', 6401], ['contact', 5005]]], [$task, [['task', 6601]]], [$unknown, [['inquiry', 6701], ['process', 6501]]], [$ambiguous, [['invoice', 6201], ['contact', 5002], ['salesorder', 6101]]]] as [$id, $targets]) {
+	check($as(1101)->change($id, $state(1101, $id), $targets, []), 'Linked ' . json_encode($targets));
+}
+check(fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6003]], [])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6004]], [])) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $as(1101)->change($task, $state(1101, $task), [['quote', 6005]], [])) === 'MAIL_NOT_FOUND/404', 'Deleted, foreign and child-tenant documents cannot be linked from tenant 1');
+check(fails(fn() => Mail_Service_Links::keys(['quote:1 OR 1=1'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => Mail_Service_Links::keys(['User:1'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => Mail_Service_Links::keys(array_map(fn($i) => 'quote:' . $i, range(1, 11)))) === 'MAIL_NOT_FOUND/404', 'Only fixed target types, valid IDs and a bounded number');
+// Correction: one link replaced by another in one step; single links removed; others stay.
+check($as(1101)->change($ambiguous, $state(1101, $ambiguous), [['contact', 5003]], [['contact', 5002]]), 'Wrong contact corrected');
+check($as(1101)->change($ambiguous, $state(1101, $ambiguous), [], [['salesorder', 6101]]), 'Single link removed');
+check($keys($as(1101)->links($ambiguous)['targets']) === ['invoice:6201', 'contact:5003'], 'Other links stay intact: ' . json_encode($keys($as(1101)->links($ambiguous)['targets'])));
+check($as(1101)->suggestions($inbox(1101)->message($ambiguous))['contacts'] === [], 'A removed suggestion does not come back by itself, the linked one is not offered again');
+$log = $db->fetchAll('SELECT action, targettype, targetclientid, targetid, actor FROM mailmessagelinklog WHERE mailmessageid = ? ORDER BY id', [$ambiguous]);
+check(array_column($log, 'action') === ['linked', 'linked', 'linked', 'corrected', 'linked', 'unlinked'] && array_keys($log[0]) === ['action', 'targettype', 'targetclientid', 'targetid', 'actor'], 'Log of link, correction and removal without texts');
+check(!array_filter($db->fetchAll('SHOW COLUMNS FROM mailmessagelinklog'), fn(array $column) => preg_match('/text|blob|char\(2|varchar\((?:[2-9][0-9]|1[0-9]{2,})/', $column['Type'])), 'The log has no text or address columns');
+
+// Responsibility: while a colleague handles the request, only that colleague changes its assignments.
+$inbox(1102)->work($task, 'take', (int)$mail->fetchOne('SELECT workrevision FROM mailmessage WHERE id = ?', [$task]));
+check(!$as(1101)->links($task)['canlink'] && $as(1102)->links($task)['canlink'] && fails(fn() => $as(1101)->change($task, $state(1101, $task), [], [['task', 6601]])) === 'MAIL_DENIED/403', 'Another responsible colleague blocks changes');
+$mail->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $info, 'userid = ?' => 1102]);
+check($as(1101)->links($task)['canlink'], 'A colleague who may no longer work on it does not block');
+$mail->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $info, 'userid = ?' => 1102]);
+
+// A10: withdrawn membership, folder release and target permission between display and save.
+$s = $state(1102, $reply);
+$mail->delete('mailboxuser', ['mailboxid = ?' => $info, 'userid = ?' => 1102]);
+check(fails(fn() => $as(1102)->change($reply, $s, [['quote', 6001]], [])) === 'MAIL_NOT_FOUND/404', 'Withdrawn membership: no change');
+$mail->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $info, 'userid' => 1102, 'canwork' => 1, 'created' => $now]);
+$db->update('permission', ['sales' => json_encode(['quote' => ['view']])], ['userid = ?' => 1102]);
+$db->update('quote', ['deleted' => 1], ['id = ?' => 6002]);
+check(fails(fn() => $as(1102)->change($reply, $s, [['quote', 6002]], [])) === 'MAIL_NOT_FOUND/404', 'Deleted target between display and save');
+check(fails(fn() => $as(1102)->change($reply, $s, [['salesorder', 6101]], [])) === 'MAIL_NOT_FOUND/404', 'Withdrawn target permission');
+$db->update('permission', ['sales' => json_encode($full['sales'])], ['userid = ?' => 1102]);
+$db->update('quote', ['deleted' => 0], ['id = ?' => 6002]);
+// A deleted ERP object is not blocked by its links; the link is hidden, kept and shown again after restoring.
+$db->update('task', ['deleted' => 1], ['id = ?' => 6601]);
+check($keys($as(1102)->links($task)['targets']) === [] && count($rows('mailmessagelink', $task)) === 1, 'Deleted target hidden, link kept');
+$db->update('task', ['deleted' => 0], ['id = ?' => 6601]);
+
+// Parallel identical changes: one change, one log entry; the other request sees it done.
+$start = microtime(true) + 1.5;
+$s = $state(1101, $reply);
+$processes = [];
+foreach (range(1, 5) as $i) $processes[] = proc_open(['php', __FILE__, 'race', (string)$start, '1101', 'link', (string)$reply, $s, 'quote:6001'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
+$results = [];
+foreach ($processes as $i => $process) { $results[] = stream_get_contents($pipes[$i + 1][1]) . stream_get_contents($pipes[$i + 1][2]); proc_close($process); }
+sort($results);
+check($results === ['changed', 'same', 'same', 'same', 'same'] && count($rows('mailmessagelink', $reply)) === 1 && count($rows('mailmessagelinklog', $reply)) === 1, 'Parallel clicks link once: ' . json_encode($results));
+
+// A06: create a contact or contact person from a message, in the transaction of the link.
+$s = $state(1101, $unknown);
+$contacts = (int)$db->fetchOne('SELECT COUNT(*) FROM contact');
+$db->query("CREATE TRIGGER links_fixture_failure BEFORE INSERT ON mailmessagelink FOR EACH ROW BEGIN IF NEW.targettype = 'contact' AND NEW.mailmessageid = $unknown THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture'; END IF; END");
+check(str_contains(fails(fn() => $as(1101)->create($unknown, $s, 'neu.kundin+shop@neu.test', ['name1' => 'Neue Kundin', 'firstname' => '', 'lastname' => '', 'parent' => 0, 'roles' => ['customer']])), 'fixture')
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM contact') === $contacts && !$db->fetchOne("SELECT id FROM email WHERE email = 'neu.kundin+shop@neu.test'") && (int)$db->fetchOne('SELECT contactid FROM increment WHERE clientid = 1') === 48000, 'A failure after creation leaves no contact, address or number behind');
+$db->query('DROP TRIGGER links_fixture_failure');
+check(fails(fn() => $as(1101)->create($unknown, $s, 'someone@else.test', ['name1' => 'X', 'firstname' => '', 'lastname' => '', 'parent' => 0, 'roles' => ['customer']])) === 'MAIL_NOT_FOUND/404', 'Only an address of the message can be created');
+check(fails(fn() => $as(1103)->create($unknown, $state(1103, $unknown), 'neu.kundin+shop@neu.test', ['name1' => 'X', 'firstname' => '', 'lastname' => '', 'parent' => 0, 'roles' => ['customer']])) === 'MAIL_DENIED/403', 'No creation without contact edit permission');
+// The address is suppressed for advertising before the contact exists; the new entry keeps the suppression.
+(new DEEC_Emailsuppression($db))->suppress(1, 'neu.kundin+shop@neu.test', 'unsubscribe', 1101);
+$created = $as(1101)->create($unknown, $s, 'neu.kundin+shop@neu.test', ['name1' => 'Neue Kundin', 'firstname' => '', 'lastname' => '', 'parent' => 0, 'roles' => ['customer', 'prospect']]);
+$contact = $db->fetchRow('SELECT * FROM contact WHERE id = ?', [$created[1]]);
+check($created[0] === 'contact' && (int)$contact['contactid'] === 48000 && $contact['name1'] === 'Neue Kundin' && (int)$db->fetchOne('SELECT contactid FROM increment WHERE clientid = 1') === 48001, 'Contact created with the next number: ' . json_encode([$created, $contact['contactid'] ?? null]));
+check($db->fetchCol('SELECT role FROM contactrole WHERE parentid = ? AND deleted = 0 ORDER BY role', [$created[1]]) === ['customer', 'prospect'], 'Chosen roles stored');
+check((int)$db->fetchOne("SELECT suppressed FROM email WHERE parentid = ? AND controller = 'contact' AND email = 'neu.kundin+shop@neu.test'", [$created[1]]) === 1, 'Advertising suppression stays effective');
+check(in_array('contact:' . $created[1], $keys($as(1101)->links($unknown)['targets']), true), 'Created contact linked');
+check(fails(fn() => $as(1101)->create($unknown, $as(1101)->links($unknown)['state'], 'neu.kundin+shop@neu.test', ['name1' => 'Doppelt', 'firstname' => '', 'lastname' => '', 'parent' => 0, 'roles' => ['customer']])) === 'MAIL_LINK_KNOWN/409', 'The same address is not created twice');
+// Parallel creation for one unknown address in two messages: exactly one contact.
+$first = $message($info, ['subject' => 'Erste', 'fromaddress' => 'parallel@neu.test']);
+$second = $message($info, ['subject' => 'Zweite', 'fromaddress' => 'parallel@neu.test']);
+$start = microtime(true) + 1.5;
+$processes = [];
+foreach ([$first, $second, $first] as $i => $id) $processes[] = proc_open(['php', __FILE__, 'race', (string)$start, '1101', 'create', (string)$id, $state(1101, $id), 'parallel@neu.test'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
+$results = [];
+foreach ($processes as $i => $process) { $results[] = stream_get_contents($pipes[$i][1]) . stream_get_contents($pipes[$i][2]); proc_close($process); }
+check((int)$db->fetchOne("SELECT COUNT(*) FROM email WHERE email = 'parallel@neu.test' AND deleted = 0") === 1 && count(array_filter($results, fn($result) => str_starts_with($result, '["contact"'))) === 1, 'Parallel creation creates one contact: ' . json_encode($results));
+// A contact person for an existing contact; existing addresses stay as they are.
+$person = $message($info, ['subject' => 'Neu im Team', 'fromname' => 'Lena Muster', 'fromaddress' => 'lena@muster.test']);
+$addresses = $db->fetchAll("SELECT * FROM email WHERE parentid IN (5001, 5101) ORDER BY id");
+$created = $as(1101)->create($person, $state(1101, $person), 'lena@muster.test', ['name1' => '', 'firstname' => 'Lena', 'lastname' => 'Muster', 'parent' => 5001, 'roles' => []]);
+check($created[0] === 'contactperson' && $db->fetchRow('SELECT parentid, firstname, lastname FROM contactperson WHERE id = ?', [$created[1]]) === ['parentid' => '5001', 'firstname' => 'Lena', 'lastname' => 'Muster']
+	&& $db->fetchAll("SELECT * FROM email WHERE parentid IN (5001, 5101) ORDER BY id") === $addresses, 'Contact person added without touching existing addresses');
+$stranger = $message($info, ['subject' => 'Hallo', 'fromaddress' => 'tom@muster.test']);
+check(fails(fn() => $as(1101)->create($stranger, $state(1101, $stranger), 'tom@muster.test', ['name1' => '', 'firstname' => 'X', 'lastname' => 'Y', 'parent' => 5901, 'roles' => []])) === 'MAIL_NOT_FOUND/404', 'No contact person at a foreign contact');
+
+// A13: conversation of visible messages only, bounded, with cycles.
+$thread = $ids($inbox(1101)->thread($inbox(1101)->message($reply)));
+check($thread === [$request, $sent, $reply], 'Owner sees the whole conversation: ' . json_encode($thread));
+$thread = $ids($inbox(1102)->thread($inbox(1102)->message($reply)));
+check($thread === [$request, $reply], 'A colleague does not see the personal reply in between: ' . json_encode($thread));
+check($ids($inbox(1101)->thread($inbox(1101)->message($cycleA))) === [$cycleA, $cycleB], 'Cyclic references end');
+check($inbox(1101)->thread($inbox(1101)->message($task)) === [], 'A single message has no conversation');
+$conversation = $as(1102)->suggestions($inbox(1102)->message($reply), $inbox(1102)->thread($inbox(1102)->message($reply)));
+check($keys($conversation['conversation']) === ['contactperson:5101'], 'Earlier assignments of the conversation offered: ' . json_encode($keys($conversation['conversation'])));
+
+// A12: merged history of the quote and the contact; permission on the object and the message, stable paging.
+mailActor(1101, 1);
+$get = new Contacts_Model_Get();
+$history = $get->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote', 'contactid' => 47001]);
+check(array_map(fn($row) => $row['source'] . ':' . $row['id'], $history['rows']) === ['sent:8003', 'sent:8002', 'mail:' . $reply, 'mail:' . $request, 'sent:8001'] && $history['total'] === 5, 'Quote history merges linked mail and sending history, attempts without sending time first: ' . json_encode(array_map(fn($row) => $row['source'] . ':' . $row['id'], $history['rows'])));
+check(array_column(array_filter($history['rows'], fn($row) => $row['source'] === 'sent'), 'deliverystatus') === ['blocked', 'failed', 'accepted'], 'Real sending status kept');
+$contactHistory = $get->communication(['contactid' => 5001]);
+$via = [];
+foreach ($contactHistory['rows'] as $row) if ($row['source'] === 'mail') $via[$row['id']] = $keys($row['via']);
+check(isset($via[$request]) && $via[$request] === ['quote:6001', 'contactperson:5101'] && isset($via[$unknown]) && in_array('process:6501', $via[$unknown], true), 'Contact aggregates direct and indirect links with the object in between: ' . json_encode($via));
+check(count(array_filter($contactHistory['rows'], fn($row) => $row['source'] === 'mail' && (int)$row['id'] === $request)) === 1, 'A message linked twice appears once');
+mailActor(1106, 1);
+check(array_column((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows'], 'source') === ['sent', 'sent', 'sent'], 'Without mailbox access only the sending history');
+mailActor(1104, 1, 1);
+check(!in_array('mail', array_column((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows'], 'source'), true), 'An administrator without membership sees no mailbox message');
+$as(1101)->change($sent, $state(1101, $sent), [['quote', 6001]], []);
+mailActor(1102, 1);
+check(!in_array($sent, $ids((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows']), true), 'A personal message stays its owner\'s, also at the quote');
+mailActor(1101, 1);
+check(in_array($sent, $ids((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows']), true), 'The owner sees it at the quote');
+$pageTwo = (new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote', 'page' => 2]);
+check($pageTwo['page'] === 1 && $pageTwo['pages'] === 1, 'Pages are clamped to existing ones');
+$search = (new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote', 'keyword' => 'Kältetechnik']);
+check(array_map(fn($row) => $row['source'] . ':' . $row['id'], $search['rows']) === ['mail:' . $request] && $search['total'] === 1, 'Search over the merged set');
+$range = (new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote', 'from' => '2026-12-01', 'to' => '2026-12-01']);
+check(array_column($range['rows'], 'id') === ['8001'], 'Date range in local days; attempts without sending time fall outside');
+check((new Contacts_Model_Get())->communication(['documentid' => 6601, 'module' => 'tasks', 'controller' => 'task'])['total'] === 1 && (new Contacts_Model_Get())->communication(['documentid' => 6701, 'module' => 'contacts', 'controller' => 'inquiry'])['total'] === 1,
+	'Task and shop inquiry without a contact have their history');
+check((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'invoice'])['total'] === 0, 'A mismatching object type shows nothing');
+mailActor(1201, 2);
+check(array_column((new Contacts_Model_Get())->communication(['documentid' => 6005, 'module' => 'sales', 'controller' => 'quote'])['rows'], 'source') === [], 'The child tenant sees no messages of the parent mail tenant');
+mailActor(1101, 1);
+// Same receipt time: the order is stable by source and ID.
+$mail->update('mailmessage', ['receivedutc' => '2026-12-01 08:00:00'], ['id IN (?)' => [$request, $reply]]);
+$same = array_column((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows'], 'id');
+check($same === array_column((new Contacts_Model_Get())->communication(['documentid' => 6001, 'module' => 'sales', 'controller' => 'quote'])['rows'], 'id') && array_search((string)$reply, $same, true) < array_search((string)$request, $same, true), 'Stable order at equal times');
+check(Mail_Service_Links::localTime('t', new DateTimeZone('UTC')) === '(t + INTERVAL 0 SECOND)' && $mail->fetchOne('SELECT ' . Mail_Service_Links::localTime("CAST('2026-07-01 10:00:00' AS DATETIME)", new DateTimeZone('Europe/Berlin'))) === '2026-07-01 12:00:00'
+	&& $mail->fetchOne('SELECT ' . Mail_Service_Links::localTime("CAST('2026-12-01 10:00:00' AS DATETIME)", new DateTimeZone('Europe/Berlin'))) === '2026-12-01 11:00:00', 'Local time across daylight saving');
+
+// A14: the link belongs to the stored message: a proven move keeps it, a new import of a similar message has none.
+$mail->update('mailmessage', ['folder' => 'Archiv', 'uidvalidity' => 7, 'uid' => 99], ['id = ?' => $supplier]);
+check(count($rows('mailmessagelink', $supplier)) === 3, 'A moved message keeps its links');
+$copy = $message($buy, ['subject' => 'AW: Bestellung 3301', 'fromaddress' => 'vertrieb@lieferant.test', 'messageid' => 'd@links.test']);
+check($rows('mailmessagelink', $copy) === [], 'A similar copy gets no link');
+
+// Nothing else changed: processing state, read states, documents.
+$after = $protected();
+$after[0] = array_filter($after[0], fn($row) => !in_array((int)$row['id'], [$task, $supplier, $first, $second, $person, $stranger, $copy], true));
+$expected = array_filter($before[0], fn($row) => !in_array((int)$row['id'], [$task, $supplier], true));
+check(array_values($after[0]) === array_values($expected) && $after[1] === $before[1] && $after[2] === $before[2] && $after[3] === $before[3], 'Work state, read states and documents unchanged');
+echo "PASS: $checks assignment, suggestion, capture, rights, history and conversation checks\n";
