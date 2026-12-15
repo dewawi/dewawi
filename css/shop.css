@@ -1487,6 +1487,49 @@ form .hidden {
   margin: .125rem 0 0 1.3rem;
 }
 
+/* Factory packages are chosen as a whole before the single options; the chosen one is emphasized. */
+.inquiry-equipment-packages {
+  margin: 0 0 .75rem;
+  padding: 0;
+  border: 0;
+}
+
+.inquiry-equipment-packages-title {
+  margin-bottom: .375rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.inquiry-equipment-package {
+  margin-bottom: .5rem;
+  padding: .625rem 1rem;
+  border: 1px solid #e3edf5;
+  border-radius: 8px;
+}
+
+.inquiry-equipment-package.is-chosen {
+  border-color: #0d6efd;
+  background: #f7fbff;
+}
+
+.inquiry-equipment-package:focus-within {
+  outline: 2px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+.inquiry-equipment-switch-note,
+.inquiry-equipment-held-note {
+  margin: .125rem 0 0 1.3rem;
+  color: #9a5b00;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-switched {
+  margin: 0 0 .5rem;
+  color: #0a58ca;
+  font-size: .9375rem;
+}
+
 /* A recommendation is a marking only; options blocked by a chosen option stay visible with their reason. */
 .inquiry-equipment-recommended {
   flex: 0 0 auto;

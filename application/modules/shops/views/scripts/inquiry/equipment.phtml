@@ -11,14 +11,21 @@ $base = $shown && isset($offer['base']['price']) ? $units($offer['base']['price'
 // Pump options carry their design target (Shops_Service_SelectionEquipment::technical): pressure class, available pressure, fit.
 $hydraulics = $offer['hydraulics'] ?? null;
 // Option names by key for package contents, exclusions and requirements.
-$names = [];
-foreach($offer['groups'] ?? [] as $group) foreach($group['options'] as $option) $names[$option['key']] = $option['title'];
+$names = $byKey = [];
+foreach($offer['groups'] ?? [] as $group) foreach($group['options'] as $option) { $names[$option['key']] = $option['title']; $byKey[$option['key']] = $option; }
+// Fixed factory packages are chosen as a whole above the groups; the alternative is the individual configuration.
+$packages = array_values(array_filter(array_map(static fn($key) => $byKey[$key] ?? null, $offer['packages'] ?? [])));
+$chosenPackage = array_values(array_filter($packages, static fn($option): bool => $option['selected']))[0] ?? null;
+$state = fn(array $option): string => $option['status'] === 'on_request' ? $label('ON_REQUEST') : ($shown ? '+ '.$money($option['price']) : $label('OPTIONAL'));
 $or = ' '.$this->translate('SHOPS_EQUIPMENT_OR').' ';
 $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_starts_with($locale, 'de') ? number_format($value, $digits, ',', '.') : number_format($value, $digits, '.', ','), '0'), ',.');
 ?>
 <section class="inquiry-equipment" data-equipment-field="<?= $this->escape($offer['field']); ?>" data-equipment-value="<?= $this->escape($offer['value']); ?>" data-equipment-digest="<?= $this->escape($offer['digest'] ?? ''); ?>"
 	data-equipment-locale="<?= $this->escape(str_replace('_', '-', $locale)); ?>" data-equipment-currency="<?= $this->escape((string)($offer['currency'] ?? '')); ?>" data-equipment-base="<?= $base === null ? '' : $base; ?>"
-	data-label-total="<?= $label('TOTAL'); ?>" data-label-subtotal="<?= $label('SUBTOTAL'); ?>" data-label-selected="<?= $label('GROUP_SELECTED'); ?>">
+	data-label-total="<?= $label('TOTAL'); ?>" data-label-subtotal="<?= $label('SUBTOTAL'); ?>" data-label-selected="<?= $label('GROUP_SELECTED'); ?>"
+	data-label-chosen-open="<?= $label('CHOSEN_OPEN'); ?>" data-label-open-items="<?= $label('OPEN_ITEMS'); ?>" data-label-held="<?= $label('HELD'); ?>" data-label-held-excluded="<?= $label('HELD_EXCLUDED'); ?>"
+	data-label-switch-drops="<?= $label('SWITCH_DROPS'); ?>" data-label-switch-replaces="<?= $label('SWITCH_REPLACES'); ?>" data-label-switch-keeps="<?= $label('SWITCH_KEEPS'); ?>" data-label-switch-removed="<?= $label('SWITCH_REMOVED'); ?>" data-label-switch-kept="<?= $label('SWITCH_KEPT'); ?>"
+	data-label-switched="<?= $label('SWITCHED'); ?>" data-label-switched-individual="<?= $label('SWITCHED_INDIVIDUAL'); ?>" data-label-with="<?= $label('WITH'); ?>">
 	<?php if(empty($offer['machine'])): ?>
 	<h3 class="h5"><?= $label('TITLE'); ?></h3>
 	<p><?= $label('NO_MODEL'); ?></p>
@@ -36,7 +43,51 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 	foreach($offer['required'] ?? [] as $required): ?>
 	<p class="inquiry-equipment-required alert alert-warning" role="status" data-equipment-required="<?= $this->escape(implode('|', $required['tokens'])); ?>"<?= $required['met'] || !empty($required['supplier']) ? ' hidden' : ''; ?>><?= $label('REQUIRED', [$required['label'], $required['value'], implode(', ', $required['groups'])]); ?></p>
 	<?php endforeach; ?>
+	<?php if($packages): ?>
+	<fieldset class="inquiry-equipment-packages" role="radiogroup" aria-labelledby="equipment-packages-title">
+		<legend id="equipment-packages-title" class="inquiry-equipment-packages-title"><?= $label('PACKAGES_TITLE'); ?></legend>
+		<?php foreach($packages as $option): $id = 'equipment-'.$option['key'];
+			// Exclusions and compatible additions are details; the contents and the price state are the decision.
+			$compatible = array_values(array_filter($byKey, static fn($other): bool => !$other['fixed'] && in_array($other['status'], ['priced', 'on_request'], true) && !in_array($other['key'], $option['includes'], true) && !in_array($other['key'], $option['excludes'], true)));
+			$excluded = array_values(array_filter($option['excludes'], static fn($key): bool => isset($byKey[$key]) && !$byKey[$key]['fixed'])); ?>
+		<div class="inquiry-equipment-package<?= $option['selected'] ? ' is-chosen' : ''; ?>">
+			<div class="inquiry-equipment-line">
+				<input type="radio" class="inquiry-equipment-check" id="<?= $id; ?>" data-equipment-option="<?= $option['key']; ?>" data-equipment-fixed data-equipment-title="<?= $this->escape($option['title']); ?>" data-equipment-status="<?= $option['status']; ?>"
+					data-equipment-state="<?= $state($option); ?>" data-equipment-price="<?= $shown && $option['price'] !== null ? (int)$option['price'] : ''; ?>" data-equipment-sets="" data-equipment-includes="<?= implode(' ', $option['includes']); ?>"
+					data-equipment-excludes="<?= implode(' ', $option['excludes']); ?>" data-equipment-requires="<?= $this->escape(implode(' ', array_map(static fn(array $requirement): string => implode('|', $requirement['tokens']), $option['requires'] ?? []))); ?>"
+					<?= $option['selected'] ? 'checked' : ''; ?> aria-describedby="<?= $id; ?>-state <?= $id; ?>-switch">
+				<label for="<?= $id; ?>" class="inquiry-equipment-name"><?= $this->escape($option['title']); ?></label>
+				<?php if(!empty($option['recommended'])): ?><span class="inquiry-equipment-recommended"><?= $label('RECOMMENDED'); ?></span><?php endif; ?>
+				<span class="inquiry-equipment-state" id="<?= $id; ?>-state"><?= $state($option); ?></span>
+			</div>
+			<?php if($option['summary'] !== ''): ?><p class="inquiry-equipment-summary"><?= $this->escape($option['summary']); ?></p><?php endif; ?>
+			<p class="inquiry-equipment-rule"><?= $label('PACKAGE_CONTENTS', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['includes']))]); ?></p>
+			<p class="inquiry-equipment-switch-note" id="<?= $id; ?>-switch" data-equipment-switch-note hidden></p>
+			<?php if($excluded || $compatible || $option['description'] !== '' || $option['code'] !== ''): ?>
+			<details class="inquiry-equipment-more"><summary><?= $label('MORE'); ?></summary>
+				<?php if($option['description'] !== ''): ?><p><?= $this->escape($option['description']); ?></p><?php endif; ?>
+				<?php if($compatible): ?><p class="inquiry-equipment-rule"><?= $label('COMBINABLE', [implode(', ', array_column($compatible, 'title'))]); ?></p><?php endif; ?>
+				<?php if($excluded): ?><p class="inquiry-equipment-rule"><?= $label('EXCLUDES', [implode(', ', array_map(static fn($key) => $names[$key], $excluded))]); ?></p><?php endif; ?>
+				<?php if($option['code'] !== '' && $option['code'] !== $option['title']): ?><p class="inquiry-equipment-code"><?= $label('CODE', [$option['code']]); ?></p><?php endif; ?>
+			</details>
+			<?php endif; ?>
+		</div>
+		<?php endforeach; ?>
+		<div class="inquiry-equipment-package<?= $chosenPackage === null ? ' is-chosen' : ''; ?>">
+			<div class="inquiry-equipment-line">
+				<input type="radio" class="inquiry-equipment-check" id="equipment-individual" data-equipment-individual<?= $chosenPackage === null ? ' checked' : ''; ?> aria-describedby="equipment-individual-switch">
+				<label for="equipment-individual" class="inquiry-equipment-name"><?= $label('INDIVIDUAL'); ?></label>
+			</div>
+			<p class="inquiry-equipment-summary"><?= $label('INDIVIDUAL_NOTE'); ?></p>
+			<p class="inquiry-equipment-switch-note" id="equipment-individual-switch" data-equipment-switch-note hidden></p>
+		</div>
+		<p class="inquiry-equipment-switched" role="status" data-equipment-switched hidden></p>
+	</fieldset>
+	<?php endif; ?>
 	<?php foreach($offer['groups'] as $group):
+		// Factory packages are offered above; a group holding nothing else is not shown again.
+		$group['options'] = array_values(array_filter($group['options'], static fn($option): bool => empty($option['fixed'])));
+		if(!$group['options']) continue;
 		$selectable = array_filter($group['options'], static fn($option): bool => in_array($option['status'], ['priced', 'on_request'], true));
 		$included = count($group['options']) - count($selectable);
 		$chosen = count(array_filter($group['options'], static fn($option): bool => $option['selected']));
@@ -60,7 +111,7 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 			<li class="inquiry-equipment-option is-<?= $this->escape($option['status']); ?><?= $option['package'] !== null ? ' is-package' : ''; ?><?= !empty($option['blocked']) ? ' is-excluded' : ''; ?>">
 				<div class="inquiry-equipment-line">
 					<?php if($choose): ?>
-					<input type="checkbox" class="inquiry-equipment-check" id="<?= $id; ?>" data-equipment-option="<?= $option['key']; ?>" data-equipment-status="<?= $option['status']; ?>"
+					<input type="checkbox" class="inquiry-equipment-check" id="<?= $id; ?>" data-equipment-option="<?= $option['key']; ?>" data-equipment-title="<?= $this->escape($option['title']); ?>" data-equipment-status="<?= $option['status']; ?>"
 						data-equipment-price="<?= $shown && $option['price'] !== null ? (int)$option['price'] : ''; ?>" data-equipment-sets="<?= implode(' ', $option['one_of']); ?>" data-equipment-includes="<?= implode(' ', $option['includes']); ?>"
 						data-equipment-excludes="<?= implode(' ', $option['excludes'] ?? []); ?>" data-equipment-requires="<?= $this->escape(implode(' ', $requires)); ?>"
 						<?= $option['selected'] ? 'checked' : ''; ?><?= $option['package'] !== null || !empty($option['blocked']) ? ' disabled' : ''; ?> aria-describedby="<?= $id; ?>-state">
@@ -77,11 +128,14 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 					</span>
 				</div>
 				<p class="inquiry-equipment-package-note" data-equipment-package-note<?= $option['package'] === null ? ' hidden' : ''; ?>><?= $label('IN_PACKAGE'); ?></p>
+				<?php if($choose && $packages): ?><p class="inquiry-equipment-held-note" data-equipment-held-note hidden></p><?php endif; ?>
 				<?php if(!empty($option['replaced_by'])): ?><p class="inquiry-equipment-replaced-note" data-equipment-replaced-by="<?= implode(' ', $option['replaced_by']); ?>"<?= empty($option['replaced']) ? ' hidden' : ''; ?>><?= $label('REPLACED'); ?></p><?php endif; ?>
 				<?php $meta = array_filter([$option['code'] !== '' && $option['code'] !== $option['title'] ? $label('CODE', [$option['code']]) : '', !empty($option['delivery']) ? $label('DELIVERY_'.strtoupper($option['delivery'])) : '']);
 				if($meta): ?><p class="inquiry-equipment-code"><?= implode(' · ', $meta); ?></p><?php endif; ?>
 				<?php if($option['includes']): ?><p class="inquiry-equipment-rule"><?= $label('PACKAGE_CONTENTS', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['includes']))]); ?></p><?php endif; ?>
-				<?php if(!empty($option['excludes'])): ?><p class="inquiry-equipment-rule"><?= $label('EXCLUDES', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['excludes']))]); ?></p><?php endif; ?>
+				<?php // Factory packages name their exclusions themselves; the held note explains a blocked option.
+				$excludes = array_filter($option['excludes'] ?? [], static fn($key): bool => empty($byKey[$key]['fixed']));
+				if($excludes): ?><p class="inquiry-equipment-rule"><?= $label('EXCLUDES', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $excludes))]); ?></p><?php endif; ?>
 				<?php if(!empty($option['requires'])): ?><p class="inquiry-equipment-rule inquiry-equipment-requires" data-equipment-requires-note><?= $label('REQUIRES', [implode('; ', array_map(static fn(array $requirement): string => implode($or, $requirement['names']), $option['requires']))]); ?></p><?php endif; ?>
 				<?php // Design target of a pump option (no pump curve); a stated external pressure is compared, nothing is selected.
 				if(isset($option['pump'])): $pump = $option['pump']; $required = $hydraulics['pumps']['required_external_bar']; ?>
@@ -112,10 +166,15 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 		<?php if($shown): ?>
 		<dl>
 			<dt><?= $label('BASE'); ?></dt><dd><?= $base === null ? $label('ON_REQUEST') : $money($base); ?></dd>
-			<dt><?= $label('CHOSEN'); ?></dt><dd data-equipment-sum><?= $money((int)array_sum(array_map(static fn($group): int => (int)array_sum(array_map(static fn($option): int => $option['selected'] && $option['status'] === 'priced' ? (int)$option['price'] : 0, $group['options'])), $offer['groups']))); ?></dd>
+			<?php // Chosen equipment: the known sum; only open prices are named as on request instead of a sum of 0.
+			$chosenOptions = array_values(array_filter($byKey, static fn($option): bool => $option['selected']));
+			$openOptions = array_values(array_filter($chosenOptions, static fn($option): bool => $option['status'] !== 'priced' || $option['price'] === null));
+			$openNames = array_merge(array_column($openOptions, 'title'), array_column(array_filter($offer['groups'], static fn($group): bool => !empty($group['supplier'])), 'title')); ?>
+			<dt><?= $label('CHOSEN'); ?></dt><dd data-equipment-sum><?= $chosenOptions && count($openOptions) === count($chosenOptions) ? $label('CHOSEN_OPEN') : $money((int)array_sum(array_map(static fn($option): int => $option['status'] === 'priced' ? (int)$option['price'] : 0, $chosenOptions))); ?></dd>
 			<dt class="inquiry-equipment-total-label" data-equipment-total-label><?= $offer['totals']['complete'] ? $label('TOTAL') : $label('SUBTOTAL'); ?></dt><dd class="inquiry-equipment-total-amount" data-equipment-total><?= $offer['totals']['known'] === null ? $label('ON_REQUEST') : $money($units($offer['totals']['known'])); ?></dd>
 		</dl>
 		<p class="inquiry-equipment-open" data-equipment-open<?= $offer['totals']['complete'] ? ' hidden' : ''; ?>><?= $label('OPEN'); ?></p>
+		<p class="inquiry-equipment-open" data-equipment-open-items<?= $openNames ? '' : ' hidden'; ?>><?= $openNames ? $label('OPEN_ITEMS', [implode(', ', $openNames)]) : ''; ?></p>
 		<p class="inquiry-equipment-open" data-equipment-requirements-open<?= !array_filter($offer['requirements'] ?? [], static fn($open): bool => ($open['status'] ?? 'open') === 'open') ? ' hidden' : ''; ?>><?= $label('REQUIREMENTS_OPEN'); ?></p>
 		<p class="inquiry-equipment-note"><?= $label('NOTE'); ?></p>
 		<?php else: ?>

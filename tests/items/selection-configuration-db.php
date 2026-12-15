@@ -160,6 +160,32 @@ $check($hasText($issueTexts($inquiryQuote), 'Auswahl in Hydraulik') && $hasText(
 $check($addOption($inquiryQuote, $inquiryMachine, 'P5')['ok'] === true && !$hasText($issueTexts($inquiryQuote), 'Auswahl in Hydraulik'), 'Chosen pump did not resolve the open choice');
 $check(Sales_Service_PositionConfiguration::openInquiryChoices(null, $inquiryEvidence['bergcold_public']['equipment']) === ['required' => [['Hydraulik']], 'supplier' => ['Hydraulik','Zubehör']], 'Open inquiry choices');
 
+// Shop offer of fixed factory packages (synthetic test table): exactly one package, a package is never dissolved by a
+// competing single option (the combination is refused in both orders), compatible additions stay, contents meet
+// requirements and are not charged again; packages are offered recommended first, otherwise in their maintained order.
+$scope(500, $adminSite);
+$shopOffer = fn(string $value = '') => (new Shops_Service_SelectionEquipment())->offer($publicItem, Shops_Service_SelectionEquipment::base(['base_price' => '12600.0000', 'offer_price' => null, 'currency' => 'EUR']), true, ['field' => 'equipment', 'hints' => [], 'rules' => []], [], [], $value);
+$plainShop = $shopOffer(); $shopOptions = array_column(array_merge(...array_column($plainShop['groups'], 'options')), null, 'code');
+$shopValue = fn(array $codes) => $plainShop['digest'].':'.implode(',', array_map(fn($code) => 'o:'.$shopOptions[$code]['key'], $codes));
+$codesOf = fn(array $keys) => array_map(fn($key) => array_values(array_filter($shopOptions, fn($option) => $option['key'] === $key))[0]['code'], $keys);
+$check($codesOf($plainShop['packages']) === ['MAG','PREM'] && $shopOptions['MAG']['fixed'] && $shopOptions['PREM']['fixed'] && !$shopOptions['RP']['fixed'] && !array_filter($shopOptions, fn($option) => $option['selected']), 'Factory packages, order or a preselection: '.json_encode($codesOf($plainShop['packages'])));
+foreach([['MAG'], ['PREM'], ['PREM','RP'], ['MAG','RP'], ['MAG','EHE'], ['P5','RP'], ['P5','FEC'], ['P2','EHE']] as $codes) $check($shopOffer($shopValue($codes))['valid'], 'Compatible choice refused: '.implode('+', $codes));
+foreach([['MAG','PREM'], ['PREM','MAG'], ['PREM','P5'], ['P5','PREM'], ['MAG','P3'], ['MAG','P2'], ['MAG','FEC'], ['FEC','MAG'], ['MAG','KFB'], ['P2','P5']] as $codes) {
+	$result = $shopOffer($shopValue($codes));
+	$check(!$result['valid'] && count(array_filter(array_merge(...array_column($result['groups'], 'options')), fn($option) => $option['selected'])) === 1, 'Package combined with a competing option or both kept: '.implode('+', $codes));
+}
+$premium = $shopOffer($shopValue(['PREM','RP'])); $premiumOptions = array_column(array_merge(...array_column($premium['groups'], 'options')), null, 'code');
+$check($premium['totals'] === ['known' => '12910.0000', 'complete' => false, 'currency' => 'EUR'] && $premiumOptions['P3']['package'] === $premiumOptions['PREM']['key'] && $premiumOptions['P5']['blocked'] && $premiumOptions['P2']['blocked'] && !$premiumOptions['RP']['blocked'] && !$premiumOptions['MAG']['blocked'],
+	'Package with a compatible addition: '.json_encode($premium['totals']));
+$check($shopOffer($shopValue(['MAG','EHE']))['requirements'] === [] && $shopOffer($shopValue(['EHE']))['requirements'][0]['requires'] === ['Pumpe P2','Pumpe P3','Pumpe P5'], 'Requirement not met by package contents or not named');
+// After a deliberate switch the compatible addition stays and no former content is chosen as a paid single option.
+$switched = $shopOffer($shopValue(['RP'])); $switchedOptions = array_column(array_merge(...array_column($switched['groups'], 'options')), null, 'code');
+$check($switched['valid'] && $switchedOptions['RP']['selected'] && !array_filter(['P3','AF1P','KFA','KCF'], fn($code) => $switchedOptions[$code]['selected'] || $switchedOptions[$code]['package'] !== null), 'Switch to an individual configuration');
+$db->update('itemopt', ['recommended' => 1], ['id = ?' => $optionIds['PREM']]);
+$check($codesOf($shopOffer()['packages']) === ['PREM','MAG'], 'Recommended package not offered first');
+$db->update('itemopt', ['recommended' => null], ['id = ?' => $optionIds['PREM']]);
+echo "PASS: factory packages in the shop offer: exactly one, not dissolved by competing options in either order, compatible additions, requirements met by contents, deliberate switch without former contents, recommended first\n";
+
 $db->delete('shopinquirydata', ['id = ?' => $inquiryRow]);
 foreach([$quote, $manualQuote, $inquiryQuote] as $quoteId) { $db->delete('quotepos', ['parentid = ?' => $quoteId]); $db->delete('quote', ['id = ?' => $quoteId]); }
 $db->delete('itemopt', ['parentid = ?' => $foreignItem]); $db->delete('itemoptset', ['id = ?' => $foreignSet]); $db->delete('item', ['id = ?' => $foreignItem]); $db->delete('contact', ['id = ?' => $configContact]);

@@ -204,7 +204,11 @@
 	$scope(500,$adminSite);
 	$m = $offer(); $mo = $options($m);
 	$shared = fn(string $a, string $b) => (bool)array_intersect($mo[$a]['one_of'],$mo[$b]['one_of']);
-	$check(count($mo['MAG']['one_of']) === 2 && $shared('MAG','P2') && $shared('MAG','KFB') && !$shared('MAG','P3') && !$shared('MAG','KFA') && !$shared('MAG','PS') && $shared('P2','P3') && $shared('KFA','KFB') && $mo['DR']['replaced_by'] === [$mo['FRS']['key']],'Package sets across alternatives groups: '.json_encode(array_map(fn($x) => $x['one_of'],$mo)));
+	// A fixed factory package is not an alternative that a single option replaces: the alternatives of its contents are
+	// not combinable with it (a deliberate switch); the alternatives groups of the single options stay.
+	$excluded = fn(string $a, string $b) => in_array($mo[$b]['key'],$mo[$a]['excludes'],true) && in_array($mo[$a]['key'],$mo[$b]['excludes'],true);
+	$check($mo['MAG']['fixed'] && $mo['MAG']['one_of'] === [] && $m['packages'] === [$mo['MAG']['key']] && $excluded('MAG','P2') && $excluded('MAG','KFB') && !$excluded('MAG','P3') && !$excluded('MAG','KFA') && !$excluded('MAG','PS')
+		&& $shared('P2','P3') && $shared('KFA','KFB') && $mo['DR']['replaced_by'] === [$mo['FRS']['key']],'Factory package across alternatives groups: '.json_encode(array_map(fn($x) => [$x['one_of'],$x['excludes']],$mo)));
 	$single = $offer($value($m,['P2','KFB','PS']),'ja');
 	$check($single['valid'] && $single['totals'] === ['known' => '14300.0000','complete' => true,'currency' => 'EUR'] && $single['requirements'] === [],'Single configuration: '.json_encode($single['totals']));
 	$pack = $offer($value($m,['MAG','PS']),'ja'); $po = $options($pack);

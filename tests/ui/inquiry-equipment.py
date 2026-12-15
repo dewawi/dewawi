@@ -5,6 +5,7 @@ Run by tests/items/technical-data.py after tests/items/selection-equipment-db.ph
 from pathlib import Path
 from html.parser import HTMLParser
 import html
+import importlib.util
 import http.cookiejar
 import json
 import os
@@ -426,6 +427,154 @@ with (work / 'equipment-http.log').open('w') as log:
                     (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:2560px;border:0}pre{white-space:pre-wrap;margin:0;height:40px;overflow:hidden}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + shot.replace('TARGET', json.dumps('/?ip=' + ip + '&lang=de')).replace('SHOT', 'true') + '</script>')
                     subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-equipment-' + ip)), '--window-size=' + str(width) + ',2600', '--virtual-time-budget=40000', '--hide-scrollbars', '--force-device-scale-factor=1', '--screenshot=' + str(shots / ('equipment-package-' + str(width) + '.png')), address + '/browser'], capture_output=True, text=True, timeout=120)
         finally:
+            sql("UPDATE itemopt SET configgroup = NULL, excludes = NULL, requires = NULL, recommended = NULL, deliverymode = NULL, includes = NULL WHERE clientid = 500 AND parentid = " + machine)
+            sql("UPDATE shopinquiryform SET fields = JSON_REMOVE(fields, '$._settings.selection.equipment.hints[0].require') WHERE id = " + str(int(fixture['formid'])))
+        # Fixed factory packages (deliverymode factory with contents): chosen as a whole above the groups, recommended first,
+        # without preselection; a competing single option does not dissolve the package and names the reason; a deliberate
+        # switch shows beforehand what is removed, replaced and kept, keeps compatible options, never turns former contents
+        # into chosen single options and reopens the pump question; open prices are named; expiry and back navigation restore.
+        sql("UPDATE shopinquiryform SET fields = JSON_SET(fields, '$._settings.selection.equipment.hints[0].require', true) WHERE id = " + str(int(fixture['formid'])))
+        sql("UPDATE itemopt SET configgroup = 'Gehäuse' WHERE clientid = 500 AND sku IN ('SG', 'SH', 'SS') AND parentid = " + machine)
+        sql("UPDATE itemopt SET configgroup = 'Pumpe' WHERE clientid = 500 AND sku IN ('P1', 'P2') AND parentid = " + machine)
+        sql("UPDATE itemopt SET includes = 'VH; P2; SH', deliverymode = 'factory' WHERE clientid = 500 AND sku = 'WP' AND parentid = " + machine)
+        sql("INSERT INTO itemopt (parentid, itemid, optsetid, sku, title, price, clientid, ordering, deliverymode, includes, recommended) SELECT parentid, itemid, optsetid, 'PRM', 'Premiumpaket', '-1.0000', clientid, ordering + 1, 'factory', 'P2; SS', 1 FROM itemopt WHERE clientid = 500 AND sku = 'WP' AND parentid = " + machine)
+        try:
+            factory = r"""
+            (async function() {
+              const frame = document.getElementById('workflow'), result = document.getElementById('result');
+              function check(ok, message) { if(!ok) throw Error(message); }
+              let phase = 'load';
+              function wait(test) { return new Promise((resolve, reject) => {
+                let n = 0; const timer = setInterval(() => { let ok = false; try { ok = test(); } catch(e) {} if(ok) { clearInterval(timer); resolve(); } else if(++n > 300) { clearInterval(timer); reject(Error('Timeout at ' + phase)); } }, 50);
+              }); }
+              const d = () => frame.contentDocument;
+              const form = () => d().querySelector('#inquiry-form');
+              const step = name => form() && form().getAttribute('data-current-step') === name;
+              const option = title => [...d().querySelectorAll('.inquiry-equipment-option')].find(li => li.querySelector('.inquiry-equipment-name').textContent.trim() === title);
+              const box = title => option(title).querySelector('input');
+              const pkg = title => [...d().querySelectorAll('.inquiry-equipment-package')].find(el => el.querySelector('.inquiry-equipment-name').textContent.trim() === title);
+              const radio = title => pkg(title).querySelector('input');
+              const note = title => pkg(title).querySelector('[data-equipment-switch-note]');
+              const held = title => option(title).querySelector('[data-equipment-held-note]');
+              const shown = el => !!el && !el.hidden;
+              const text = el => el.textContent.replace(/\s+/g, ' ').trim();
+              const notice = () => d().querySelector('[data-equipment-required]');
+              const switched = () => d().querySelector('[data-equipment-switched]');
+              const openItems = () => d().querySelector('[data-equipment-open-items]');
+              const sum = () => text(d().querySelector('[data-equipment-sum]'));
+              const label = () => text(d().querySelector('[data-equipment-total-label]'));
+              const total = () => text(d().querySelector('[data-equipment-total]'));
+              const money = n => new Intl.NumberFormat(LOCALE, {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(n) + ' EUR';
+              const hidden = () => d().querySelector('[name=ausstattung]').value;
+              try {
+                await new Promise(resolve => { frame.onload = resolve; frame.src = TARGET; });
+                await wait(() => frame.contentWindow.jQuery && step('requirements'));
+                ['water', 'ambient', 'load'].forEach((name, i) => d().querySelector('[name=' + name + ']').value = ['7', '35', '100'][i]);
+                d().querySelector('[name=pumpe]').value = 'ja';
+                phase = 'requirements'; form().requestSubmit();
+                await wait(() => step('modell'));
+                d().querySelector('.select-catalog-suggestion[data-sku="ZZZ-SELECTION-00"]').click();
+                phase = 'model'; form().requestSubmit();
+                await wait(() => step('ausstattung'));
+                d().querySelectorAll('.inquiry-equipment-group').forEach(group => { group.open = true; });
+                const names = [...d().querySelectorAll('.inquiry-equipment-package .inquiry-equipment-name')].map(text).join('|');
+                check(names === 'Premiumpaket|Winterpaket|' + TEXT.individual && !option('Winterpaket') && !option('Premiumpaket'), 'Package order or packages repeated in the groups: ' + names);
+                check(radio(TEXT.individual).checked && !radio('Premiumpaket').checked && !radio('Winterpaket').checked && text(pkg('Premiumpaket')).includes(TEXT.recommended) && !text(pkg('Winterpaket')).includes(TEXT.recommended)
+                  && text(pkg('Winterpaket')).includes('+ ' + money(600)) && text(pkg('Premiumpaket')).includes(TEXT.request) && text(pkg('Winterpaket')).includes(TEXT.contains + 'Verdampferheizung, Pumpe P2, Schallhaube')
+                  && shown(notice()) && !shown(note('Winterpaket')) && !shown(switched()), 'Initial package choice');
+                box('Pumpe P1').click(); box('Fernüberwachung').click();
+                check(text(note('Winterpaket')) === TEXT.replaces + ' ' + TEXT.keeps && !shown(note(TEXT.individual)), 'Switch preview: ' + text(note('Winterpaket')));
+                radio('Winterpaket').click();
+                check(radio('Winterpaket').checked && !radio(TEXT.individual).checked && !box('Pumpe P1').checked && box('Pumpe P1').disabled && box('Fernüberwachung').checked
+                  && ['Pumpe P2', 'Schallhaube', 'Verdampferheizung'].every(t => box(t).disabled && !box(t).checked) && !shown(notice()), 'Package not chosen as a whole');
+                check(text(switched()) === TEXT.chosen + ' ' + TEXT.removed('Pumpe P1') + ' ' + TEXT.kept && text(held('Pumpe P1')).startsWith(TEXT.held + 'Pumpe P2') && text(held('Super-Silent')).startsWith(TEXT.held + 'Schallhaube'), 'Switch status or reasons: ' + text(switched()));
+                box('Pumpe P1').click(); box('Super-Silent').click();
+                check(radio('Winterpaket').checked && !box('Pumpe P1').checked && !box('Super-Silent').checked, 'A competing option dissolved the package');
+                check(total() === money(10140) && label().startsWith(TEXT.subtotal) && text(openItems()) === TEXT.open('Fernüberwachung'), 'Known subtotal or named open items: ' + total() + ' ' + text(openItems()));
+                check(text(note('Premiumpaket')) === TEXT.drops('Winterpaket (+ ' + money(600) + ')', 'Verdampferheizung, Pumpe P2, Schallhaube') + ' ' + TEXT.keeps, 'Package switch preview: ' + text(note('Premiumpaket')));
+                radio('Premiumpaket').click();
+                check(radio('Premiumpaket').checked && !radio('Winterpaket').checked && box('Fernüberwachung').checked && !box('Verdampferheizung').checked && !box('Verdampferheizung').disabled && !box('Schallhaube').checked && box('Schallhaube').disabled
+                  && sum() === TEXT.equipmentOpen && total() === money(9540) && text(openItems()) === TEXT.open('Premiumpaket, Fernüberwachung'), 'Second package: former contents chosen or equipment priced at 0: ' + sum());
+                check(text(note(TEXT.individual)) === TEXT.drops('Premiumpaket (' + TEXT.request + ')', 'Pumpe P2, Super-Silent') + ' ' + TEXT.keeps, 'Individual switch preview: ' + text(note(TEXT.individual)));
+                radio(TEXT.individual).click();
+                check(!radio('Premiumpaket').checked && !box('Pumpe P2').checked && !box('Pumpe P2').disabled && !box('Super-Silent').checked && box('Fernüberwachung').checked && shown(notice()) && text(switched()) === TEXT.individualChosen + ' ' + TEXT.removed('Premiumpaket (' + TEXT.request + ') ' + TEXT.with + ' Pumpe P2, Super-Silent') + ' ' + TEXT.kept,
+                  'Switch to the individual configuration: ' + JSON.stringify([radio('Premiumpaket').checked, box('Pumpe P2').checked, box('Pumpe P2').disabled, box('Super-Silent').checked, box('Fernüberwachung').checked, shown(notice()), text(switched())]));
+                box('Pumpe P1').click();
+                check(text(note('Premiumpaket')) === TEXT.replaces + ' ' + TEXT.keeps && !shown(notice()), 'Switching back does not show the replacement');
+                radio('Premiumpaket').click();
+                const choice = hidden();
+                check(/^[a-f0-9]{64}:o:[a-f0-9]{16},o:[a-f0-9]{16}$/.test(choice) && !box('Pumpe P1').checked, 'Package choice value: ' + choice);
+                check(d().documentElement.scrollWidth <= frame.contentWindow.innerWidth, 'Horizontal overflow');
+                if(SHOT) { result.textContent = 'PASS: shot'; return; }
+                await new Promise(resolve => setTimeout(resolve, 400));
+                await fetch('/test/expire', {credentials: 'same-origin'});
+                phase = 'expired'; form().requestSubmit();
+                await wait(() => step('contact') || (step('ausstattung') && d().querySelector('[data-inquiry-notice]')));
+                if(step('ausstattung')) { check(hidden() === choice, 'Package choice not restored after expiry'); form().requestSubmit(); await wait(() => step('contact')); }
+                phase = 'back'; d().querySelector('[data-inquiry-back]').click();
+                await wait(() => step('ausstattung'));
+                check(radio('Premiumpaket').checked && !radio(TEXT.individual).checked && box('Fernüberwachung').checked && box('Pumpe P1').disabled && hidden() === choice, 'Package choice not restored on back navigation');
+                result.textContent = 'PASS: factory packages first without preselection, kept against competing options with reasons, switch preview and confirmation, open prices named, restoration';
+              } catch(e) { result.textContent = 'FAIL: ' + e.message; }
+            })();
+            """
+            words = {'de': {'individual': 'Individuell konfigurieren', 'recommended': 'Empfohlen', 'request': 'Auf Anfrage', 'contains': 'Enthält: ', 'replaces': 'Ersetzt Ihre Auswahl: Pumpe P1.', 'keeps': 'Bleibt gewählt: Fernüberwachung.',
+                         'chosen': 'Paket Winterpaket gewählt.', 'held': 'Das Paket Winterpaket enthält bereits ', 'subtotal': 'Zwischensumme', 'equipmentOpen': 'Ausstattung auf Anfrage', 'individualChosen': 'Individuelle Ausstattung gewählt.', 'kept': 'Weiterhin gewählt: Fernüberwachung.', 'with': 'mit',
+                         'removed': 'Entfernt: %s.', 'open': 'Nicht im Betrag enthalten: %s.', 'drops': 'Beim Wechsel entfällt: %s mit %s.'},
+                     'en': {'individual': 'Configure individually', 'recommended': 'Recommended', 'request': 'On request', 'contains': 'Includes: ', 'replaces': 'Replaces your choice: Pumpe P1.', 'keeps': 'Stays chosen: Fernüberwachung.',
+                         'chosen': 'Package Winterpaket chosen.', 'held': 'The package Winterpaket already includes ', 'subtotal': 'Subtotal', 'equipmentOpen': 'Equipment on request', 'individualChosen': 'Individual configuration chosen.', 'kept': 'Still chosen: Fernüberwachung.', 'with': 'with',
+                         'removed': 'Removed: %s.', 'open': 'Not included in the amount: %s.', 'drops': 'Switching removes: %s with %s.'}}
+            for width, ip, lang in [(390, 'factory-mobile', 'de'), (1280, 'factory-desktop', 'de'), (1280, 'factory-desktop-en', 'en')]:
+                w = words[lang]
+                texts = 'Object.assign(' + json.dumps({k: v for k, v in w.items() if k not in ['open', 'drops', 'removed']}) + ', {open: s => ' + json.dumps(w['open']) + '.replace("%s", s), removed: s => ' + json.dumps(w['removed']) + '.replace("%s", s), drops: (a, b) => ' + json.dumps(w['drops']) + '.replace("%s", a).replace("%s", b)})'
+                for shot in ([False, True] if shots and lang == 'de' else [False]):
+                    reset_rate()
+                    body = factory.replace('TARGET', json.dumps('/?ip=' + ip + str(shot) + '&lang=' + lang)).replace('LOCALE', json.dumps('de-DE' if lang == 'de' else 'en-US')).replace('TEXT', texts).replace('SHOT', json.dumps(shot))
+                    height = 2600 if shot else 900
+                    (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:' + str(height - 40) + 'px;border:0}pre{white-space:pre-wrap;margin:0;height:40px;overflow:hidden}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + body + '</script>')
+                    args = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-equipment-' + ip + str(shot))), '--window-size=' + str(width) + ',' + str(height), '--virtual-time-budget=40000']
+                    if shot:
+                        subprocess.run(args + ['--hide-scrollbars', '--force-device-scale-factor=1', '--screenshot=' + str(shots / ('equipment-factory-' + str(width) + '.png')), address + '/browser'], capture_output=True, text=True, timeout=120)
+                        continue
+                    result = subprocess.run(args + ['--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=120)
+                    marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
+                    print(str(width) + 'px factory ' + lang + ': ' + marker)
+                    check(result.returncode == 0 and marker.startswith('PASS:'), 'Factory package browser workflow failed')
+            # Keyboard: the package choice is reached with Tab and chosen with Space (trusted key events through chromedriver).
+            spec = importlib.util.spec_from_file_location('equipment_webdriver', root / 'tests/site/accessibility-http.py')
+            webdriver = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(webdriver)
+            reset_rate()
+            browser = webdriver.WebDriver()
+            try:
+                browser.navigate(address + '/?ip=factory-keyboard&lang=de')
+                browser.wait("return !!window.jQuery && document.querySelector('#inquiry-form').getAttribute('data-current-step') === 'requirements'", 10)
+                browser.execute("['water','ambient','load'].forEach((n,i) => document.querySelector('[name=' + n + ']').value = ['7','35','100'][i]); document.querySelector('[name=pumpe]').value = 'ja'; document.querySelector('#inquiry-form').requestSubmit();")
+                browser.wait("return document.querySelector('#inquiry-form').getAttribute('data-current-step') === 'modell'", 20)
+                browser.execute("document.querySelector('.select-catalog-suggestion[data-sku=\"ZZZ-SELECTION-00\"]').click(); document.querySelector('#inquiry-form').requestSubmit();")
+                browser.wait("return document.querySelector('#inquiry-form').getAttribute('data-current-step') === 'ausstattung'", 20)
+                browser.execute("document.querySelector('.inquiry-equipment-packages-title').scrollIntoView(); document.querySelector('[data-equipment-fixed]').focus();")
+                focused = lambda: browser.execute("const a = document.activeElement; return a && a.type === 'radio' ? a.closest('.inquiry-equipment-package').querySelector('.inquiry-equipment-name').textContent.trim() : ''")
+                for _ in range(4):
+                    if focused() == 'Winterpaket':
+                        break
+                    browser.keys('tab')
+                check(focused() == 'Winterpaket', 'Tab did not reach the second package')
+                browser.keys('space')
+                browser.wait("return document.activeElement.checked && !document.querySelector('#equipment-individual').checked && document.querySelector('#equipment-individual').closest('.inquiry-equipment-package').querySelector('[data-equipment-switch-note]').textContent.includes('Winterpaket')", 5)
+                for _ in range(4):
+                    if focused() == 'Individuell konfigurieren':
+                        break
+                    browser.keys('tab')
+                browser.keys('space')
+                browser.wait("return document.querySelector('#equipment-individual').checked && !document.querySelector('[data-equipment-fixed]:checked')", 5)
+                browser.shift_tab()
+                check(browser.execute("return document.activeElement !== document.body"), 'Shift+Tab lost the focus')
+                print('PASS: factory package keyboard choice with Tab, Shift+Tab and Space')
+            finally:
+                browser.close()
+        finally:
+            sql("DELETE FROM itemopt WHERE clientid = 500 AND sku = 'PRM' AND parentid = " + machine)
             sql("UPDATE itemopt SET configgroup = NULL, excludes = NULL, requires = NULL, recommended = NULL, deliverymode = NULL, includes = NULL WHERE clientid = 500 AND parentid = " + machine)
             sql("UPDATE shopinquiryform SET fields = JSON_REMOVE(fields, '$._settings.selection.equipment.hints[0].require') WHERE id = " + str(int(fixture['formid'])))
         check(state()['hashes']['quote'] == before['hashes']['quote'] and state()['hashes']['quotepos'] == before['hashes']['quotepos'] and state()['hashes']['technicaldataset'] == before['hashes']['technicaldataset'], 'Public equipment flow changed quotes or technical data')

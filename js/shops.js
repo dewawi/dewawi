@@ -517,6 +517,12 @@ function inquiryEquipmentList(element, name) {
 	return String($(element).attr(name) || '').split(' ').filter(Boolean);
 }
 
+// Fills a translated label of the equipment section (%s, %1$s …) with the given texts.
+function inquiryEquipmentText($section, name, args) {
+	let next = 0;
+	return String($section.attr('data-label-' + name) || '').replace(/%(?:(\d+)\$)?s/g, function (match, position) { return String(args[position ? Number(position) - 1 : next++] || ''); }).trim();
+}
+
 function updateInquiryEquipment(section, digest) {
 	const $section = $(section);
 	const $options = $section.find('[data-equipment-option]');
@@ -536,12 +542,47 @@ function updateInquiryEquipment(section, digest) {
 	$options.each(function () {
 		const key = $(this).attr('data-equipment-option');
 		const inPackage = !!packaged[key];
-		const excluded = !inPackage && !this.checked && !!blocked[key];
+		// A factory package stays selectable: choosing it is a deliberate switch that replaces what it does not allow.
+		const excluded = !inPackage && !this.checked && !!blocked[key] && !this.hasAttribute('data-equipment-fixed');
 		if (inPackage) this.checked = false;
 		this.disabled = inPackage || excluded;
 		if (this.checked || inPackage) present[key] = true;
 		$(this).closest('.inquiry-equipment-option').toggleClass('is-package', inPackage).toggleClass('is-excluded', excluded).find('[data-equipment-package-note]').prop('hidden', !inPackage);
 		$(this).closest('.inquiry-equipment-option').find('[data-equipment-recommended]').prop('hidden', this.disabled);
+	});
+	// A chosen factory package keeps its contents: competing options say why they are not selectable and how to switch.
+	const title = function (element) { return element ? $(element).attr('data-equipment-title') : ''; };
+	const chosenPackage = $options.filter('[data-equipment-fixed]:checked')[0];
+	$section.find('[data-equipment-individual]').prop('checked', !chosenPackage);
+	$options.not('[data-equipment-fixed]').each(function () {
+		const key = $(this).attr('data-equipment-option');
+		let text = '';
+		if (chosenPackage && !packaged[key] && inquiryEquipmentList(chosenPackage, 'data-equipment-excludes').includes(key)) {
+			const sets = inquiryEquipmentList(this, 'data-equipment-sets');
+			const content = inquiryEquipmentList(chosenPackage, 'data-equipment-includes').find(function (other) { return byKey[other] && inquiryEquipmentList(byKey[other], 'data-equipment-sets').some(function (set) { return sets.includes(set); }); });
+			text = content ? inquiryEquipmentText($section, 'held', [title(chosenPackage), title(byKey[content])]) : inquiryEquipmentText($section, 'held-excluded', [title(chosenPackage)]);
+		}
+		$(this).closest('.inquiry-equipment-option').find('[data-equipment-held-note]').text(text).prop('hidden', !text);
+	});
+	// Before a switch: what the other choices would remove, replace and keep.
+	const singles = $options.not('[data-equipment-fixed]').filter(':checked').get();
+	const titles = function (elements) { return elements.map(title).join(', '); };
+	$section.find('[data-equipment-fixed], [data-equipment-individual]').each(function () {
+		const $choice = $(this).closest('.inquiry-equipment-package').toggleClass('is-chosen', this.checked);
+		const parts = [], done = [];
+		if (!this.checked) {
+			const dropped = chosenPackage ? inquiryEquipmentText($section, 'with', [title(chosenPackage), $(chosenPackage).attr('data-equipment-state'), titles(inquiryEquipmentList(chosenPackage, 'data-equipment-includes').map(function (key) { return byKey[key]; }).filter(Boolean))]) : '';
+			const out = this.hasAttribute('data-equipment-fixed') ? inquiryEquipmentList(this, 'data-equipment-includes').concat(inquiryEquipmentList(this, 'data-equipment-excludes')) : [];
+			const replaced = singles.filter(function (element) { return out.includes($(element).attr('data-equipment-option')); });
+			const kept = singles.filter(function (element) { return !replaced.includes(element); });
+			if (dropped) parts.push(inquiryEquipmentText($section, 'switch-drops', [dropped]));
+			if (replaced.length) parts.push(inquiryEquipmentText($section, 'switch-replaces', [titles(replaced)]));
+			if (parts.length && kept.length) parts.push(inquiryEquipmentText($section, 'switch-keeps', [titles(kept)]));
+			// The same effect, told after the switch.
+			if (dropped || replaced.length) done.push(inquiryEquipmentText($section, 'switch-removed', [[dropped].concat(replaced.length ? [titles(replaced)] : []).filter(Boolean).join('; ')]));
+			if (done.length && kept.length) done.push(inquiryEquipmentText($section, 'switch-kept', [titles(kept)]));
+		}
+		$choice.find('[data-equipment-switch-note]').text(parts.join(' ')).attr('data-equipment-switch-done', done.join(' ')).prop('hidden', !parts.length);
 	});
 	// Requirements: met by a chosen (or packaged) alternative or by a supplier choice of its group; open ones keep the total open.
 	const supplier = {};
@@ -580,11 +621,16 @@ function updateInquiryEquipment(section, digest) {
 	const base = $section.attr('data-equipment-base');
 	let sum = 0;
 	let open = base === '' || unmet || $section.find('[data-equipment-group]:checked').length > 0;
+	// Open prices are named instead of being counted as 0; equipment chosen only on request has no sum.
+	const unpriced = [];
 	$options.filter(':checked').each(function () {
 		const price = $(this).attr('data-equipment-price');
-		if ($(this).attr('data-equipment-status') === 'priced' && price !== '') sum += Number(price); else open = true;
+		if ($(this).attr('data-equipment-status') === 'priced' && price !== '') sum += Number(price); else { open = true; unpriced.push(title(this)); }
 	});
-	$section.find('[data-equipment-sum]').text(format(sum));
+	const chosen = $options.filter(':checked').length;
+	$section.find('[data-equipment-sum]').text(chosen && unpriced.length === chosen ? $section.attr('data-label-chosen-open') : format(sum));
+	const named = unpriced.concat($section.find('[data-equipment-group]:checked').map(function () { return $(this).closest('.inquiry-equipment-group').find('.inquiry-equipment-group-title').text().trim(); }).get());
+	$section.find('[data-equipment-open-items]').text(named.length ? inquiryEquipmentText($section, 'open-items', [named.join(', ')]) : '').prop('hidden', !named.length);
 	if (base !== '') $total.text(format(Number(base) + sum));
 	$section.find('[data-equipment-total-label]').text($section.attr(open ? 'data-label-subtotal' : 'data-label-total'));
 	$section.find('[data-equipment-open]').prop('hidden', !open);
@@ -1021,8 +1067,25 @@ $(document).on('click', '#inquiry-form .clear-catalog-suggestion', function () {
 	selectInquiryCatalogItem(this);
 });
 
+// Deliberate switch between factory packages and the individual configuration: the previous package with its contents
+// is removed (its contents never become chosen single options), options the new package does not allow are replaced,
+// compatible options stay; the effect shown before the switch is confirmed in the live status.
+function switchInquiryEquipment($section, choice) {
+	const previous = $section.find('[data-equipment-fixed]:checked').not(choice)[0];
+	const effect = String($(choice).closest('.inquiry-equipment-package').find('[data-equipment-switch-note]').attr('data-equipment-switch-done') || '');
+	$section.find('[data-equipment-fixed], [data-equipment-individual]').not(choice).prop('checked', false);
+	if (choice.hasAttribute('data-equipment-fixed')) {
+		const out = inquiryEquipmentList(choice, 'data-equipment-includes').concat(inquiryEquipmentList(choice, 'data-equipment-excludes'));
+		$section.find('[data-equipment-option]').not('[data-equipment-fixed]').each(function () { if (out.includes($(this).attr('data-equipment-option'))) this.checked = false; });
+	}
+	updateInquiryEquipment($section);
+	const text = choice.hasAttribute('data-equipment-fixed') ? inquiryEquipmentText($section, 'switched', [$(choice).attr('data-equipment-title'), effect]) : inquiryEquipmentText($section, 'switched-individual', [effect]);
+	$section.find('[data-equipment-switched]').text(previous || effect ? text : '').prop('hidden', !(previous || effect));
+}
+
 $(document).on('change', '#inquiry-form .inquiry-equipment-check', function () {
 	const $section = $(this).closest('.inquiry-equipment');
+	if (this.type === 'radio') { if (this.checked) switchInquiryEquipment($section, this); return; }
 	// Explicitly configured alternatives: choosing one deselects the others of the same set.
 	const sets = String($(this).attr('data-equipment-sets') || '').split(' ').filter(Boolean);
 	if (this.checked && sets.length) {

@@ -82,7 +82,7 @@ class Shops_Service_SelectionEquipment
 	{
 		$offer = ['machine' => ['itemid' => (int)$item['id'], 'sku' => (string)$item['sku'], 'title' => trim((string)($item['shoptitle'] ?? '')) ?: (string)$item['title']],
 			'prices_shown' => $pricesShown, 'base' => $pricesShown ? $base : null, 'currency' => $pricesShown ? ($base['currency'] ?? null) : null, 'field' => $equipment['field'],
-			'groups' => [], 'reasons' => [], 'removed' => [], 'conflict' => false, 'available' => true, 'required' => [], 'requirements' => []];
+			'groups' => [], 'packages' => [], 'reasons' => [], 'removed' => [], 'conflict' => false, 'available' => true, 'required' => [], 'requirements' => []];
 		$groups = (new Shops_Model_DbTable_Itemoptset())->getInquiryGroups((int)$item['id']);
 		$options = (new Shops_Model_DbTable_Itemopt())->getInquiryOptions((int)$item['id']);
 		if(count($groups) > Shops_Model_DbTable_Itemoptset::INQUIRY_GROUP_LIMIT || count($options) > Shops_Model_DbTable_Itemopt::INQUIRY_OPTION_LIMIT) {
@@ -118,7 +118,7 @@ class Shops_Service_SelectionEquipment
 				'summary' => $short, 'description' => $short !== $text ? $text : '', 'status' => $state['status'], 'price' => $pricesShown && $state['status'] === 'priced' ? $state['units'] : null,
 				'review' => $state['review'], 'uom' => trim((string)$option['uom']), 'selected' => false, 'package' => null, 'includes' => [], 'one_of' => [],
 				'delivery' => in_array($option['deliverymode'] ?? null, Items_Service_OptionRules::DELIVERY, true) ? $option['deliverymode'] : null, 'component' => trim((string)($option['configgroup'] ?? '')),
-				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false];
+				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false, 'fixed' => false];
 			$rules[$key] = $option;
 			$byTitle[$group]['options'][] = $key;
 		}
@@ -185,13 +185,23 @@ class Shops_Service_SelectionEquipment
 		}
 		// A package is an alternative to the other options of each set that holds one of its contents (also across several
 		// alternatives groups): choosing it replaces them and choosing one of them replaces the package; other options stay.
-		foreach($all as $key => $option) if($option['includes'] && $selectable($key)) foreach(array_slice($sets, 0) as $keys) {
-			if(!array_intersect($keys, $option['includes'])) continue;
-			$set = array_values(array_unique(array_merge(array_diff($keys, $option['includes']), [$key])));
+		// A fixed factory package (delivered as a whole) is never dissolved by a single option: its competitors are not
+		// combinable with it until the visitor deliberately switches; the factory packages are alternatives of each other.
+		$fixed = array_keys(array_filter($all, static fn(array $option, string $key): bool => $option['includes'] && $option['delivery'] === 'factory' && $selectable($key), ARRAY_FILTER_USE_BOTH));
+		foreach($fixed as $key) $all[$key]['fixed'] = true;
+		foreach(array_merge(array_diff(array_keys($all), $fixed), $fixed) as $key) if($all[$key]['includes'] && $selectable($key)) foreach(array_slice($sets, 0) as $keys) {
+			if(!array_intersect($keys, $all[$key]['includes'])) continue;
+			$set = array_values(array_unique(array_merge(array_diff($keys, $all[$key]['includes']), [$key])));
 			if(count($set) < 2 || in_array($set, $sets, true)) continue;
+			if(in_array($key, $fixed, true)) { foreach(array_diff($set, [$key]) as $other) { $all[$key]['excludes'][] = $other; $all[$other]['excludes'][] = $key; } continue; }
 			$sets[] = $set;
 			foreach($set as $member) $all[$member]['one_of'][] = count($sets) - 1;
 		}
+		foreach($all as $key => $option) $all[$key]['excludes'] = array_values(array_unique($option['excludes']));
+		if(count($fixed) > 1) { $sets[] = $fixed; foreach($fixed as $key) $all[$key]['one_of'][] = count($sets) - 1; }
+		// Factory packages are offered first: recommended ones before the others, otherwise in their maintained order.
+		$offer['packages'] = $fixed;
+		usort($offer['packages'], static fn(string $a, string $b): int => (int)$all[$b]['recommended'] <=> (int)$all[$a]['recommended']);
 		// Option data is part of the digest only where maintained, so offers without it keep their digest.
 		$digest = Items_Service_BergcoldSelection::digest(['policy' => self::POLICY, 'machine' => $offer['machine']['sku'], 'prices_shown' => $pricesShown, 'base' => $offer['base'], 'sets' => $sets,
 			'options' => array_values(array_map(static function(array $option): array {
