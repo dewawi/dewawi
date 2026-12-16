@@ -20,6 +20,8 @@ final class DEEC_Mail_SmtpConversion
 	private const SESSION_SECRET = '/s:(\d+):"(smtppass|smtpcredential|smtpbinding)";s:(\d+):"/';
 	// Readiness states that block releasing normal operation, and those that need an explicit acceptance.
 	public const BLOCKING = ['conversion', 'unavailable'];
+	// Blocking keys of check() that the release resolves itself (secure() and DEEC_Ebay_Credentials::secure()).
+	public const AUTOMATIC = ['conversion', 'sessions', 'ebay_conversion'];
 	public const ATTENTION = ['approval', 'reauthorize', 'missing', 'incomplete', 'policy', 'inconsistent'];
 	// States whose settings the operator may remove on the update page; ready, relay and plaintext accounts never.
 	public const REMOVABLE = ['approval', 'reauthorize', 'missing', 'incomplete', 'policy', 'unused'];
@@ -225,12 +227,26 @@ final class DEEC_Mail_SmtpConversion
 		}
 	}
 
-	/** Readiness for the update pages and release; null before migration 004. A failed check counts as blocking. */
+	/**
+	 * Readiness for the update pages and release; null before migration 004. It includes the eBay credentials
+	 * (DEEC_Ebay_Credentials::readiness, from migration 008): the update secures both, so neither may stay unconverted
+	 * unnoticed. A failed check counts as blocking.
+	 */
 	public static function check(Zend_Db_Adapter_Abstract $db): ?array
 	{
 		try {
 			$conversion = new self($db);
-			return $conversion->ready() ? $conversion->readiness() : null;
+			if (!$conversion->ready()) return null;
+			$readiness = $conversion->readiness();
+			if ($ebay = (new DEEC_Ebay_Credentials($db))->readiness()) {
+				$readiness['blocking'] = array_merge($readiness['blocking'], $ebay['blocking']);
+				$readiness['attention'] = array_merge($readiness['attention'], $ebay['attention']);
+				sort($readiness['attention']);
+				$readiness['status'] = $readiness['blocking'] ? 'blocked' : ($readiness['attention'] ? 'attention' : 'ready');
+				$readiness['digest'] = hash('sha256', json_encode([$readiness['blocking'], $readiness['attention']], JSON_THROW_ON_ERROR));
+				$readiness['ebay'] = $ebay['counts'];
+			}
+			return $readiness;
 		} catch (Throwable $exception) {
 			return ['status' => 'blocked', 'blocking' => ['verification'], 'attention' => [], 'digest' => '', 'counts' => [], 'sessions' => ['secrets' => 0, 'unreadable' => 0], 'unused_plaintext' => 0, 'accounts' => []];
 		}

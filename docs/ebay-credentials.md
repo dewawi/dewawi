@@ -89,7 +89,12 @@ uploads and key retrieval report that the installation is incomplete.
 Values stored in plaintext before 1.2.0 are converted
 
 - automatically inside the update maintenance after the database update (both database
-  and shared update mode), or
+  and shared update mode). Maintenance ends only after every plaintext value awaiting
+  conversion is converted: if the conversion cannot run (key missing or unusable, a
+  parallel conversion, failed verification), the update page and the terminal report
+  it and maintenance stays active until the cause is fixed and the release is repeated.
+  Values the conversion keeps by design (`owner`, `inconsistent_kept`, `too_long`) are
+  shown as open items that the release accepts explicitly; or
 - by the operator:
 
 ```

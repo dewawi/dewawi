@@ -12,7 +12,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             require_once dirname(APPLICATION_PATH) . '/library/DEEC/UpdateDatabase.php';
             if ((new DEEC_UpdateDatabase(Zend_Db_Table::getDefaultAdapter()))->exists()) throw new Zend_Controller_Action_Exception('Conflicting update storage', 409);
         }
-        $actions = $mode === 'database' ? ['index', 'check', 'prepare', 'run', 'cancel', 'smtp'] : ($mode === 'shared' ? ['index', 'initialize', 'approve', 'maintenance', 'prepare', 'execute', 'finish'] : ['index', 'approve']);
+        $actions = $mode === 'database' ? ['index', 'check', 'prepare', 'run', 'cancel', 'smtp'] : ($mode === 'shared' ? ['index', 'initialize', 'approve', 'maintenance', 'prepare', 'execute', 'finish', 'smtp'] : ['index', 'approve']);
         if (!in_array($action, $actions, true)) throw new Zend_Controller_Action_Exception('Not found', 404);
         $methods = $action !== 'index' ? ['POST'] : ['GET', 'HEAD'];
         if (!in_array($this->getRequest()->getMethod(), $methods, true)) {
@@ -83,7 +83,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
                 $service = $this->database();
                 $this->view->databaseState = $state = $service->status();
                 $this->assignSmtp($state['smtp'], $state['maintenance_id']);
-                // Approval and removal of stored SMTP settings while no update request is unsettled.
+                // Approval (and in maintenance removal) of stored SMTP settings while no update request is unsettled.
                 $this->view->smtpActions = empty($state['blocked']) && empty($state['remainder']);
                 $session = DewawiDatabaseUpdates::session();
                 $this->view->smtpResult = $session->smtpResult; $session->smtpResult = null;
@@ -123,6 +123,9 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
                     if ((!$selection['record'] || $selection['ready']) && is_file($selection['path'] . '/control.json')) {
                         $hostingState = $this->hosting()->status(); $hostingSetup['status'] = 'initialized';
                         $this->assignSmtp($hostingState['smtp'], $hostingState['maintenance']['id'] ?? null);
+                        $this->view->smtpActions = true;
+                        $session = DewawiHostingUpdates::session();
+                        $this->view->smtpResult = $session->smtpResult; $session->smtpResult = null;
                     }
                 }
             }
@@ -144,8 +147,11 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
     }
 
     // SMTP readiness for updates/smtp.phtml with the operator command base for the conversion inside maintenance $id.
+    // The update page is no permanent account administration: outside maintenance it shows only follow-ups of the update,
+    // a blocking step (credentials still to convert) or passwords the conversion left awaiting approval.
     private function assignSmtp(?array $readiness, ?string $id): void
     {
+        if ($readiness && $id === null && !$readiness['blocking'] && empty($readiness['counts']['approval'])) $readiness = null;
         $php = $this->options()['phpCliPath'] ?? 'php';
         $environment = Zend_Controller_Front::getInstance()->getParam('bootstrap')->getEnvironment();
         $this->view->assign(['smtpReadiness' => $readiness, 'smtpMaintenance' => $id,
@@ -230,7 +236,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
     public function checkAction() { return $this->databaseAction('check'); }
     public function runAction() { return $this->databaseAction('run'); }
     public function cancelAction() { return $this->databaseAction('cancel'); }
-    public function smtpAction() { return $this->databaseAction('smtp'); }
+    public function smtpAction() { return DEEC_UpdateMaintenance::mode($this->options()) === 'database' ? $this->databaseAction('smtp') : $this->hostingAction('smtp'); }
 
     private function databaseAction(string $action)
     {
@@ -276,7 +282,11 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             if (!$h) throw new RuntimeException('configuration');
             $post = (array)$this->getRequest()->getPost();
             $keys = ['csrf'];
-            if (in_array($action, ['initialize', 'maintenance', 'approve', 'execute', 'finish'], true)) $keys[] = 'password';
+            if (in_array($action, ['initialize', 'maintenance', 'approve', 'execute', 'finish', 'smtp'], true)) $keys[] = 'password';
+            if ($action === 'smtp') {
+                $keys = array_merge($keys, ['operation', 'select', 'confirm']);
+                $post += ['select' => []];
+            }
             if ($action === 'approve') $keys = array_merge($keys, ['nonce', 'plan', 'confirm']);
             if ($action === 'initialize') $keys[] = 'confirm';
             if ($action === 'execute') $keys[] = 'request';
@@ -291,6 +301,11 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             elseif ($action === 'approve') $h->approve($post);
             elseif ($action === 'execute') $h->execute(is_string($post['request']) ? $post['request'] : '');
             elseif ($action === 'finish') $h->finish(is_string($post['smtp_accept'] ?? null) ? $post['smtp_accept'] : null);
+            elseif ($action === 'smtp') {
+                if (!in_array($post['operation'], ['approve', 'remove'], true) || $post['confirm'] !== '1') throw new RuntimeException('confirmation');
+                if (!is_array($post['select'])) throw new RuntimeException('selection_invalid');
+                DewawiHostingUpdates::session()->smtpResult = ['operation' => $post['operation']] + $h->smtpAccounts($post['operation'], array_values($post['select']));
+            }
             return $this->_helper->redirector->gotoSimple('index', 'updates', 'admin');
         } catch (Throwable $error) {
             $code = in_array($error->getMessage(), DewawiHostingUpdates::CODES, true) ? $error->getMessage() : 'verification';

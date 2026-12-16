@@ -1,13 +1,17 @@
 <?php
 // SMTP accounts grouped by state and complete endpoint (DEEC_Mail_SmtpConversion::groups), below the release actions.
 // Large stocks stay compact: groups with counts, members only on demand and capped. With $this->smtpActions the
-// operator approves owner-only passwords or removes settings that are not needed; each selection binds its members.
+// operator approves owner-only passwords or, in maintenance, removes settings that are not needed; each selection binds
+// its members. Outside maintenance only the follow-ups of the update are listed (approval and blocking accounts).
+// The shared update mode asks for the password like its other state changes.
 $r = $this->smtpReadiness;
 if (!$r) return;
 $label = function(string $key, array $args = []): string { return $this->escape($this->translate($key, $args)); };
 $groups = DEEC_Mail_SmtpConversion::groups($r['accounts']);
 $in = static fn(array $states) => array_values(array_filter($groups, static fn(array $g): bool => in_array($g['state'], $states, true)));
 $actions = !empty($this->smtpActions);
+$maintenance = $this->smtpMaintenance !== null;
+$hosting = !empty($this->hostingMode);
 $limit = 50;
 $endpoint = function(array $g) use ($label): string {
     return $label('UPDATES_SMTP_SOURCE_' . strtoupper($g['source'])) . ': ' . ($g['host'] !== '' ? $this->escape($g['host'] . ($g['port'] ? ':' . $g['port'] : '') . ($g['user'] !== '' ? ' · ' . $g['user'] : '')) : '—');
@@ -41,20 +45,21 @@ $table = function(array $list, bool $select, string $name) use ($label, $endpoin
     </table>
     <?php if (count($list) > $limit) : ?><p><?php echo $label('UPDATES_SMTP_MORE_GROUPS', [count($list) - $limit]); ?></p><?php endif; ?>
 <?php };
-$form = function(string $operation, array $list, string $confirm, string $button) use ($label, $table): void { ?>
+$form = function(string $operation, array $list, string $confirm, string $button) use ($label, $table, $hosting): void { ?>
     <form method="post" action="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'updates', 'action' => 'smtp'], null, true)); ?>" data-autosave="false">
-        <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
+        <input type="hidden" name="csrf" value="<?php echo $this->escape($hosting ? $this->hostingCsrf : $this->databaseCsrf); ?>">
         <input type="hidden" name="operation" value="<?php echo $operation; ?>">
         <?php $table($list, true, 'select'); ?>
         <p><label><input type="checkbox" name="confirm" value="1" required> <?php echo $label($confirm); ?></label></p>
+        <?php if ($hosting) : ?><p><label><?php echo $label('UPDATES_HOST_PASSWORD'); ?> <input type="password" name="password" autocomplete="current-password" required></label></p><?php endif; ?>
         <button type="submit" class="dw-btn<?php if ($operation === 'approve') : ?> dw-btn--primary<?php endif; ?>"><?php echo $label($button); ?></button>
     </form>
 <?php };
 $approval = $in(['approval']);
-$fix = $in(['reauthorize', 'missing', 'incomplete', 'policy', 'inconsistent', 'conversion', 'unavailable']);
-$removable = $in(DEEC_Mail_SmtpConversion::REMOVABLE);
-$ready = $in(['ready', 'relay']);
-$unused = $in(['unused']);
+$fix = $in($maintenance ? ['reauthorize', 'missing', 'incomplete', 'policy', 'inconsistent', 'conversion', 'unavailable'] : DEEC_Mail_SmtpConversion::BLOCKING);
+$removable = $maintenance ? $in(DEEC_Mail_SmtpConversion::REMOVABLE) : [];
+$ready = $maintenance ? $in(['ready', 'relay']) : [];
+$unused = $maintenance ? $in(['unused']) : [];
 $id = $this->smtpMaintenance; $base = $this->smtpCommand;
 $this->headScript()->appendFile($this->baseUrl() . '/js/admin-updates.js');
 ?>

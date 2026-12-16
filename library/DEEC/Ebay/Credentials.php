@@ -131,6 +131,41 @@ final class DEEC_Ebay_Credentials
 	}
 
 	/**
+	 * Readiness for the update release (DEEC_Mail_SmtpConversion::check); null before migration 008. Blocking:
+	 * ebay_conversion (plaintext the automatic step converts or removes) and ebay_unavailable (the key cannot be used).
+	 * Attention, keyed 'ebay:<fingerprint>:<state>': plaintext the conversion keeps for a decision, owner (no valid tenant
+	 * or account), inconsistent (beside a different ciphertext) and too_long. Never returns a secret.
+	 */
+	public function readiness(): ?array
+	{
+		if (!$this->ready()) return null;
+		$key = DEEC_Mail_Credentials::ready($this->db);
+		$blocking = $attention = $states = [];
+		foreach ($this->rows() as $row) foreach (self::TYPES as $type => [$plain, $column, $max]) {
+			$value = (string)($row[$plain] ?? '');
+			$sealed = (string)($row[$column] ?? '');
+			if ($value === '') {
+				if ($sealed !== '' && self::state($type, $row) === 'unavailable') $states[] = 'unavailable';
+				continue;
+			}
+			if ((int)$row['clientid'] < 1) $state = 'owner';
+			elseif ($sealed !== '') {
+				$state = self::state($type, $row);
+				// The conversion only drops a plaintext that the ciphertext holds as well.
+				$state = $state === 'unavailable' ? $state : ($state === 'ready' && hash_equals(self::secret($type, $row), $value) ? 'conversion' : 'inconsistent');
+			}
+			else $state = strlen($value) > $max ? 'too_long' : ($key ? 'conversion' : 'unavailable');
+			$states[] = $state;
+			if (in_array($state, ['owner', 'inconsistent', 'too_long'], true)) $attention[] = 'ebay:' . self::fingerprint($type, $row) . ':' . $state;
+		}
+		foreach (['conversion', 'unavailable'] as $state) if (in_array($state, $states, true)) $blocking[] = 'ebay_' . $state;
+		sort($attention);
+		$counts = array_count_values($states);
+		ksort($counts);
+		return ['blocking' => $blocking, 'attention' => $attention, 'counts' => $counts];
+	}
+
+	/**
 	 * Step of an update maintenance without an operator decision: converts the current inventory. A plaintext is bound to
 	 * the settings it is stored with; no upload uses it before an administrator confirmed that server (DEEC_Ebay_Sftp).
 	 */

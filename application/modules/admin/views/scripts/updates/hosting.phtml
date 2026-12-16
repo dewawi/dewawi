@@ -33,6 +33,8 @@ $csrf = $this->escape($this->hostingCsrf ?? '');
                 <p><label><?php echo $label('UPDATES_HOST_PASSWORD'); ?> <input type="password" name="password" autocomplete="current-password" required></label></p>
                 <button type="submit" class="dw-btn"><?php echo $label('UPDATES_HOST_BEGIN'); ?></button>
             </form>
+            <?php // Follow-ups of an update only (see UpdatesController::assignSmtp); the release form belongs to maintenance.
+            echo $this->render('updates/smtp.phtml'); echo $this->render('updates/smtp-accounts.phtml'); ?>
         <?php else : ?>
             <form method="post" action="<?php echo $url('prepare'); ?>" data-autosave="false">
                 <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
@@ -67,7 +69,7 @@ $csrf = $this->escape($this->hostingCsrf ?? '');
                 </form>
             <?php endif; ?>
             <?php echo $this->render('updates/smtp.phtml'); $smtp = $this->smtpReadiness; ?>
-            <?php if (!array_diff($smtp['blocking'] ?? [], ['conversion', 'sessions'])) : // the release runs these steps itself ?>
+            <?php if (!array_diff($smtp['blocking'] ?? [], DEEC_Mail_SmtpConversion::AUTOMATIC)) : // the release runs these steps itself ?>
             <form method="post" action="<?php echo $url('finish'); ?>" data-autosave="false">
                 <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
                 <?php if (!empty($smtp['open'])) : ?><p><label><input type="checkbox" name="smtp_accept" value="<?php echo $this->escape($smtp['digest']); ?>" required> <?php echo $this->escape($this->translate('UPDATES_SMTP_ACCEPT')); ?></label></p><?php endif; ?>

@@ -146,7 +146,7 @@ $checkForm = function() use ($url, $label) { ?>
         <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label('UPDATES_SMTP_PREPARE'); ?></button>
     </form>
 <?php endif; ?>
-<?php if ($s && !empty($s['maintenance']) && empty($s['blocked']) && empty($s['remainder']) && !array_diff($smtp['blocking'] ?? [], ['conversion', 'sessions'])) : // the release runs these steps itself ?>
+<?php if ($s && !empty($s['maintenance']) && empty($s['blocked']) && empty($s['remainder']) && !array_diff($smtp['blocking'] ?? [], DEEC_Mail_SmtpConversion::AUTOMATIC)) : // the release runs these steps itself ?>
     <form method="post" action="<?php echo $url('cancel'); ?>" data-autosave="false">
         <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
         <?php if (!empty($smtp['open'])) : ?><p><label><input type="checkbox" name="smtp_accept" value="<?php echo $this->escape($smtp['digest']); ?>" required> <?php echo $label('UPDATES_SMTP_ACCEPT'); ?></label></p><?php endif; ?>

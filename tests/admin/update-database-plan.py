@@ -33,6 +33,18 @@ def run(c, h):
         check((result.returncode==0)==success,'Plan CLI outcome: '+result.stderr)
         return result
 
+    def layout(name, secrets=()):
+        # Rendered page in Chromium, de/en at desktop and phone width: no overflow, no untranslated key, no secret.
+        chrome=shutil.which('chromium') or shutil.which('google-chrome'); check(bool(chrome),'Chromium missing')
+        for locale in ['de_DE','en_US']:
+            for width,height in [(1280,900),(390,844)]:
+                script="""const f=document.querySelector('iframe');f.onload=()=>setTimeout(()=>{const d=f.contentDocument,w=f.contentWindow,e=[];try{if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow');if(d.body.textContent.includes('UPDATES_'))e.push('translation');const s=d.querySelector('.dw-system-updates__smtp');if(s)s.scrollIntoView();else e.push('section')}catch(x){e.push(String(x))}document.querySelector('#metrics').textContent=JSON.stringify(e)},400)"""
+                (work/'browser.html').write_text('<body style="margin:0"><iframe style="width:'+str(width)+'px;height:'+str(height)+'px;border:0" src="/admin/updates/index?locale='+locale+'"></iframe><pre id="metrics"></pre><script>'+script+'</script></body>')
+                with tempfile.TemporaryDirectory(prefix='dewawi-u21-chrome-') as profile:
+                    result=subprocess.run([chrome,'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+profile,'--virtual-time-budget=6000','--window-size='+str(width)+','+str(height+200),'--screenshot=/tmp/dewawi-updates-u21-'+name+'-'+locale+'-'+str(width)+'.png','--dump-dom',c['origin']+'/browser.html'],capture_output=True,text=True,timeout=30)
+                metrics=re.findall(r'<pre id="metrics">(.*?)</pre>',result.stdout,re.S)
+                check(result.returncode==0 and metrics and json.loads(html.unescape(metrics[-1]))==[] and not any(s in result.stdout for s in secrets),'Layout '+name+' '+locale+' '+str(width)+': '+str(metrics))
+
     def job_states():
         probe = r'''set_include_path($argv[1].'/library'.PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace('_','/',$c).'.php'))require_once $p;});require $argv[1].'/tools/updates/Database.php';$c=(new Zend_Config_Ini($argv[1].'/configs/database.ini','production'))->toArray();$db=Zend_Db::factory('Pdo_Mysql',$c['resources']['db']['params']);$updates=new DewawiDatabaseUpdates($db,$argv[1]);$method=new ReflectionMethod($updates,'jobState');$states=[];foreach((new DEEC_UpdateDatabase($db))->jobs() as $job)$states[$job['id']]=$method->invoke($updates,$job);echo json_encode($states,JSON_THROW_ON_ERROR);'''
         return json.loads(subprocess.check_output(['php','-r',probe,str(source)],text=True))
@@ -95,6 +107,9 @@ def run(c, h):
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'smtp-release:%'",c['database']).strip()=='1','Release not recorded')
     body=get()
     check('data-smtp-readiness="accepted"' in body,'Accepted limitation shown as ready or open')
+    # Normal operation shows only the follow-up of the update (the approval), no permanent account administration.
+    check('value="approve"' in body and 'value="remove"' not in body and body.count('dw-system-updates__smtp-groups')==1,'Update page offers permanent SMTP administration in normal operation')
+    layout('followup',[marker,ebay])
 
     # Targeted approval in normal operation: only the exact selection shown, confirmed, for authorized operators.
     def opened():
@@ -112,6 +127,7 @@ def run(c, h):
     smtp('approve',[],409)
     smtp('approve',['0'*32],409)
     smtp('delete',[group],403)
+    smtp('remove',[group],409)
     for role in ['reader','guest','inactive','deleted','mismatch']: smtp('approve',[group],403,csrf='f'*64,query='?role='+role+'&direct=1')
     check(sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])==stored,'Refused approval changed the stored password')
     # A save between showing and approving (the server changed) refuses the old selection.
@@ -121,17 +137,35 @@ def run(c, h):
     check(sql(f'SELECT smtpcredential FROM user WHERE id={uid}',c['database'])==stored,'Approval used a changed endpoint')
     smtp('approve',[group])
     body=get()
-    check(opened()==hashlib.sha256(marker.encode()).hexdigest() and 'data-smtp-readiness="ready"' in body and 'data-smtp-count="approval"' not in body,'Approval without re-entry failed: '+opened())
+    check(opened()==hashlib.sha256(marker.encode()).hexdigest() and 'data-smtp-readiness' not in body and 'data-smtp-group' not in body,'Approval without re-entry failed or the settled accounts stayed on the update page: '+opened())
     check(c['request']('/ordinary-write')[0]==200 and marker not in body,'Approval paused the application or showed the password')
     smtp('approve',[group],409)
     # Plaintext restored later (older backup): maintenance can be activated although no migration is pending; the
     # release itself encrypts it again (the approval stays to be given, its acceptance still applies).
     sql(f"UPDATE user SET smtppass='{marker}', smtpcredential=NULL WHERE id={uid}",c['database'])
-    check('data-smtp-readiness="blocked"' in get(),'Restored plaintext not reported')
+    sql(f"UPDATE ebayaccount SET ftptoken='{ebay}', ftpcredential=NULL WHERE userid='update-seller'",c['database'])
+    body=get()
+    check('data-smtp-readiness="blocked"' in body and 'data-smtp-ebay="conversion"' in body and ebay not in body,'Restored plaintext not reported')
     post('prepare')
     check(c['request']('/ordinary-write')[0]==503 and len(records())==len(shipped)+1,'Maintenance for the conversion not activated')
+    # A parallel eBay conversion holds its lock: the release must not report the incomplete conversion as done.
+    holder=subprocess.Popen(['mariadb','--no-defaults','--socket='+str(work/'mysql.sock'),'-uroot',c['database']],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,text=True)
+    holder.stdin.write("SELECT GET_LOCK('dewawi-ebay-credentials',0); SELECT SLEEP(60);\n"); holder.stdin.flush()
+    for _ in range(100):
+        if sql("SELECT IS_USED_LOCK('dewawi-ebay-credentials') IS NOT NULL",c['database']).strip()=='1': break
+        time.sleep(.05)
+    try:
+        status,refused=c['request']('/admin/updates/cancel',list(fields('cancel').items()))[:2]
+        check(status==409 and 'eBay' in refused and ebay not in refused and c['request']('/ordinary-write')[0]==503,'Failed eBay conversion released maintenance: '+str(status))
+        check(sql("SELECT COALESCE(ftptoken,'') FROM ebayaccount WHERE userid='update-seller'",c['database']).strip()==ebay and 'data-smtp-ebay="conversion"' in get(),'Failed eBay conversion not kept or not shown')
+        layout('ebay-blocked',[marker,ebay])
+    finally: holder.kill(); holder.wait()
+    for _ in range(100):
+        if sql("SELECT IS_USED_LOCK('dewawi-ebay-credentials') IS NULL",c['database']).strip()=='1': break
+        time.sleep(.05)
     post('cancel',fields('cancel'))
     check(c['request']('/ordinary-write')[0]==200 and sql(f"SELECT COALESCE(smtppass,'') FROM user WHERE id={uid}",c['database']).strip()=='','Release did not encrypt the restored plaintext')
+    check(sql("SELECT CONCAT(COALESCE(ftptoken,''),'|',LEFT(ftpcredential,3)) FROM ebayaccount WHERE userid='update-seller'",c['database']).strip()=='|v2:','Release did not encrypt the restored eBay password')
     for path in sessions.glob('sess_*'): path.unlink()
 
     # A pre-batch CLI must reject a new batch instead of silently executing only 001.

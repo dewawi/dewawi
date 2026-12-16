@@ -12,6 +12,7 @@ import runpy
 import socket
 import shutil
 import subprocess
+import tempfile
 import time
 import urllib.parse
 
@@ -195,6 +196,46 @@ def run(c, storage_only=False):
         result=subprocess.run(['php',str(source/'application/cli'/entry),'--help'],capture_output=True,text=True)
         check(result.returncode==0 and not result.stderr,'CLI bootstrap/help broken outside maintenance: '+result.stderr)
     check(sql('SELECT SUM(balance) FROM tenant_fixture WHERE id IN (7,8)',c['database']) == '300', 'Tenant balances changed')
+
+    # SMTP follow-up of an update in the shared mode: an owner-only password (encrypted by the update, awaiting
+    # approval) is approved in normal operation with the update password; removal belongs to the update maintenance.
+    # The encrypted columns are added directly, outside the test catalog, so the inspector reports nothing pending for them.
+    fresh()
+    sql('CREATE TABLE config LIKE template.config; CREATE TABLE shop LIKE template.shop; CREATE TABLE client LIKE template.client; CREATE TABLE portal LIKE template.portal; '
+        'CREATE TABLE mailbox (id int PRIMARY KEY, credential varchar(1024) DEFAULT NULL); '
+        + ' '.join(f"ALTER TABLE `{t}` ADD COLUMN smtpbinding char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL, ADD COLUMN smtpcredential varchar(1024) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL;" for t in ['user','config','shop']), c['database'])
+    secret = 'HOST-SECRET-'+hashlib.sha256(os.urandom(8)).hexdigest()[:12]
+    sql("UPDATE user SET smtphost='mail.test', smtpsecure='tls', smtpauth='1', smtpuser='seller@mail.test' WHERE id=42", c['database'])
+    seal = r'''define('BASE_PATH',$argv[1]);set_include_path($argv[1].'/library'.PATH_SEPARATOR.get_include_path());spl_autoload_register(function($c){if($p=stream_resolve_include_path(str_replace('_','/',$c).'.php'))require_once $p;});$c=(new Zend_Config_Ini($argv[1].'/configs/database.ini','production'))->toArray();$db=Zend_Db::factory('Pdo_Mysql',$c['resources']['db']['params']);$row=$db->fetchRow('SELECT * FROM user WHERE id=42');
+if($argv[2]==='seal')$db->update('user',['smtpcredential'=>DEEC_Mail_Smtp::seal($db,'user',$row,$argv[3],false)],['id = ?'=>42]);else echo DEEC_Mail_Smtp::state('user',$row);'''
+    def smtp_state(): return subprocess.check_output(['php','-r',seal,str(source),'state'],text=True)
+    subprocess.run(['php','-r',seal,str(source),'seal',secret],check=True)
+    check(smtp_state()=='reauthorize','Owner-only password used before approval: '+smtp_state())
+    body = get(); forms = Forms(body).forms
+    check(request('/ordinary-write')[0]==200 and 'smtp' in forms and 'password' in forms['smtp'] and 'select[]' in forms['smtp'] and secret not in body,'Shared mode does not offer the SMTP approval with its password in normal operation: '+body[-2500:])
+    check('value="remove"' not in body and body.count('dw-system-updates__smtp-groups')==1,'Shared mode offers permanent SMTP administration in normal operation')
+    chrome = shutil.which('chromium') or shutil.which('google-chrome'); check(bool(chrome), 'Chromium missing')
+    for locale in ['de_DE', 'en_US']:
+        for width, height in [(1280, 900), (390, 844)]:
+            script = """const f=document.querySelector('iframe');f.onload=()=>setTimeout(()=>{const d=f.contentDocument,w=f.contentWindow,e=[];try{if(d.documentElement.scrollWidth>w.innerWidth)e.push('overflow');if(d.body.textContent.includes('UPDATES_'))e.push('translation');const s=d.querySelector('.dw-system-updates__smtp');if(s){s.scrollIntoView();if(s.getBoundingClientRect().top>w.innerHeight||!s.closest('details').open)e.push('hidden')}if(!d.querySelector('form[action$="/smtp"] input[type=password]'))e.push('form')}catch(x){e.push(String(x))}document.querySelector('#metrics').textContent=JSON.stringify(e)},400)"""
+            (work/'browser.html').write_text('<body style="margin:0"><iframe style="width:'+str(width)+'px;height:'+str(height)+'px;border:0" src="/admin/updates/index?locale='+locale+'"></iframe><pre id="metrics"></pre><script>'+script+'</script></body>')
+            with tempfile.TemporaryDirectory(prefix='dewawi-u21-chrome-') as profile:
+                result = subprocess.run([chrome, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--user-data-dir='+profile, '--virtual-time-budget=6000', '--window-size='+str(width)+','+str(height+200), '--screenshot=/tmp/dewawi-updates-u21-hosting-'+locale+'-'+str(width)+'.png', '--dump-dom', c['origin']+'/browser.html'], capture_output=True, text=True, timeout=30)
+            metrics = re.findall(r'<pre id="metrics">(.*?)</pre>', result.stdout, re.S)
+            check(result.returncode == 0 and metrics and json.loads(html.unescape(metrics[-1])) == [] and secret not in result.stdout, 'Shared SMTP layout '+locale+' '+str(width)+': '+str(metrics))
+    stored = sql('SELECT smtpcredential FROM user WHERE id=42', c['database'])
+    data = dict(forms['smtp'], confirm='1')
+    for change, expected in [({'password':'wrong'},403), ({'csrf':'f'*64},403), ({'confirm':'0'},403), ({'operation':'remove'},409), ({'select[]':'0'*32},409)]:
+        d = dict(data, password=password); d.update(change)
+        status, body, _ = request('/admin/updates/smtp', d)
+        check(status==expected and secret not in body,'Refused shared SMTP approval '+str(change)+' returned '+str(status))
+    if (source/'cache/login-rate/state.json').exists(): (source/'cache/login-rate/state.json').unlink()
+    check(sql('SELECT smtpcredential FROM user WHERE id=42', c['database'])==stored,'Refused shared SMTP action changed the stored password')
+    post('smtp')
+    body = get()
+    check(smtp_state()=='ready' and 'data-smtp-readiness' not in body and 'data-smtp-group' not in body and secret not in body,'Shared SMTP approval failed or the settled account stayed on the update page: '+smtp_state())
+    check(request('/ordinary-write')[0]==200 and not (state_dir/'maintenance.json').exists(),'Shared SMTP approval started maintenance')
+    (source/'configs/mail-credentials.key').unlink()
 
     fresh()
     registry=json.loads(c['registry'].read_text()); registry['transitions'][0]['migrations'].append({'file':'002-next.sql','depends':[]})

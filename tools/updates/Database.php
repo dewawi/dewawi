@@ -146,28 +146,31 @@ class DewawiDatabaseUpdates
 
     /**
      * Approves ($action 'approve') or removes ('remove') stored SMTP settings selected on the update page; see
-     * DEEC_Mail_SmtpConversion. Possible in normal operation and in maintenance, but only under the M1 lock (no migration
-     * runs meanwhile) and while the migration history and every update request are settled. Returns the counts.
+     * DEEC_Mail_SmtpConversion. The approval of passwords the update encrypted for their owner is a follow-up of the
+     * update, also in normal operation; the removal of settings only belongs to the update maintenance. Both only under
+     * the M1 lock (no migration runs meanwhile) and while the migration history and every update request are settled.
      */
     public function smtpAccounts(string $action, array $keys): array
     {
         $this->legacy();
         return $this->planned(function(DewawiMigrationInspector $m) use ($action, $keys): array {
             if ($this->store->exists()) { $this->control(); $this->settled(); }
+            if ($action === 'remove' && !($this->store->exists() && $this->store->active())) throw new RuntimeException('maintenance_required');
             if (array_intersect($m->inspect()['issues'], ['unresolved', 'invalid_history', 'checksum'])) throw new RuntimeException('manual_review');
             $conversion = new DEEC_Mail_SmtpConversion($this->db);
             return $action === 'remove' ? $conversion->remove($keys) : $conversion->approve($keys);
         });
     }
 
-    // Steps without an operator decision (conversion, old sessions) inside maintenance; a failure keeps the readiness blocking.
-    // The eBay credentials are converted independently; a failure leaves them unused until the operator converts them.
-    private function secureSmtp(): void
+    // Steps without an operator decision inside maintenance: SMTP and eBay conversion, old sessions. Each runs even when
+    // another failed; a failed step is never reported as done because the readiness checked afterwards (smtp()) still
+    // blocks with it, which keeps maintenance active and refuses the release.
+    private function secureCredentials(): void
     {
         try { (new DEEC_Mail_SmtpConversion($this->db))->secure(); }
-        catch (Throwable $e) { /* The readiness still names the open step; nothing is reported as done. */ }
+        catch (Throwable $e) { /* The readiness still names the open SMTP step. */ }
         try { (new DEEC_Ebay_Credentials($this->db))->secure(); }
-        catch (Throwable $e) { /* The inventory of application/cli/ebay-credentials.php still names them. */ }
+        catch (Throwable $e) { /* The readiness still names ebay_conversion or ebay_unavailable. */ }
     }
 
     // Records an explicit release of the current SMTP readiness (or refuses it) before maintenance ends.
@@ -530,12 +533,12 @@ class DewawiDatabaseUpdates
         }
     }
 
-    // After an own execution the SMTP steps without an operator decision run; normal operation is only released
+    // After an own execution the credential steps without an operator decision run; normal operation is only released
     // automatically when nothing blocks or awaits acceptance, otherwise maintenance stays for the explicit release (finish).
     private function released(bool $own): bool
     {
         if (!$own) return false;
-        $this->secureSmtp();
+        $this->secureCredentials();
         $smtp = $this->smtp();
         if ($smtp && ($smtp['blocking'] || $smtp['open'])) return false;
         $this->store->finish();
@@ -694,7 +697,7 @@ class DewawiDatabaseUpdates
             $this->control(); $this->settled();
             $report = (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
             if (array_diff($report['issues'], ['history_missing', 'baseline_missing'])) throw new RuntimeException('manual_review');
-            $this->secureSmtp();
+            $this->secureCredentials();
             $this->releaseSmtp($accept, self::context()[0]);
             $cancel();
             $this->store->finish();

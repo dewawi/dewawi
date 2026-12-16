@@ -153,10 +153,12 @@ Entwicklungsstand.
   tausenden gleichen Einträgen kompakt. Konten, deren Passwort nur für den Eigentümer
   verschlüsselt ist, gibt der Betreiber dort gezielt frei (Eigentümer, Mandant, Server und
   Benutzername sichtbar, ohne erneute Passworteingabe, auch nachträglich im Normalbetrieb
-  und nach einer akzeptierten Einschränkung). Nicht benötigte SMTP-Einstellungen (z. B.
-  tausendfach übernommene alte Standardkonten) lassen sich ebenso gezielt entfernen;
-  Benutzer, Mandanten, Shops, Nachrichten und Postfächer bleiben erhalten, bereite Konten
-  werden nie angeboten. Eine zwischenzeitlich geänderte Auswahl wird vollständig
+  und nach einer akzeptierten Einschränkung, im gemeinsamen Update-Modus mit dem
+  Update-Passwort). Nicht benötigte SMTP-Einstellungen (z. B. tausendfach übernommene alte
+  Standardkonten) lassen sich in der Update-Wartung ebenso gezielt entfernen; Benutzer,
+  Mandanten, Shops, Nachrichten und Postfächer bleiben erhalten, bereite Konten werden nie
+  angeboten. Im Normalbetrieb zeigt die Update-Seite nur noch offene Folgearbeiten eines
+  Updates (Freigaben, blockierende Zustände), keine dauerhafte Kontenverwaltung. Eine zwischenzeitlich geänderte Auswahl wird vollständig
   abgelehnt. Die Terminalbefehle sind nur noch lesende, direkt ausführbare Prüfbefehle.
   „Für betreuten technischen Lauf bestätigen“ heißt jetzt „Update für Terminal
   freigeben“.
@@ -401,6 +403,17 @@ Entwicklungsstand.
   unnötig vor dem Verlassen der Seite; zudem wurde jedes geänderte Feld einzeln im
   Hintergrund an eine nicht vorgesehene Adresse gesendet. Das Formular wird jetzt nur über
   die Schaltfläche gespeichert; ungespeicherte Eingaben bleiben beim Verlassen geschützt.
+- Update: Konnte die automatische Umstellung der eBay-Zugangsdaten in der Wartung nicht
+  laufen (Schlüssel fehlt oder ist unbrauchbar, parallele Umstellung, Prüfung
+  fehlgeschlagen), endete die Wartung trotzdem und die Werte blieben unbemerkt im
+  Klartext. Die Umstellung ist jetzt Teil der Prüfung vor der Freigabe des Normalbetriebs
+  (Datenbank- und gemeinsamer Update-Modus): Die Wartung bleibt aktiv, Update-Seite und
+  Terminal nennen die Ursache; bewusst behaltene Werte (Konto ohne Mandant, abweichender
+  oder zu langer Wert) erscheinen als offene Punkte, die die Freigabe ausdrücklich akzeptiert.
+- SMTP-Passwort vor Migration 004: Speichern im Profil, in den Mandanteneinstellungen oder im
+  Shop endete mit einer allgemeinen Fehlermeldung. Jetzt erklärt ein Hinweis, dass das
+  Passwort erst nach dem ausstehenden Datenbank-Update gespeichert werden kann; das Feld zum
+  Entfernen des Passworts erscheint dort nicht mehr.
 - Kampagnenversand über das SMTP-Konto des Mandanten brach mit neuem Code auf dem Schema
   vor Migration 004 mit einem SQL-Fehler ab; das Konto gilt dort jetzt als „nicht
   verfügbar“, ohne das Klartext-Passwort zu verwenden.
@@ -585,7 +598,8 @@ Entwicklungsstand.
 - eBay-Upload: Vorhandene eBay-Zugangsdaten stellt das Update in der Wartung automatisch
   auf die verschlüsselte Form um; sonst `php application/cli/ebay-credentials.php
   --mode=inventory` und `--mode=convert --execute=<inventory_sha256>` ausführen. Danach den
-  Schlüssel `configs/mail-credentials.key` sichern. Vor dem nächsten Upload bestätigt ein
+  Schlüssel `configs/mail-credentials.key` sichern. Kann die Umstellung nicht laufen, bleibt
+  die Wartung aktiv, bis die Ursache behoben ist. Vor dem nächsten Upload bestätigt ein
   Administrator je Konto den Serverschlüssel. phpseclib liegt in `vendor/` des
   Installationspakets; ein Paket des Betriebssystems, Composer oder SSH-Zugang sind nicht
   nötig. Das Paket vollständig hochladen, sonst meldet der Upload eine unvollständige

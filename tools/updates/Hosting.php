@@ -13,7 +13,7 @@ class DewawiHostingUpdates
     private string $path;
     private ?array $selection;
     public const CODES = ['configuration', 'busy', 'maintenance', 'evidence', 'rights', 'authentication', 'confirmation', 'plan_changed', 'expired', 'manual_review', 'alternative', 'verification', 'state_io', 'storage_unavailable', 'storage_conflict', 'storage_incomplete',
-        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch'];
+        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch', 'selection_changed', 'selection_invalid', 'key_unavailable', 'schema_missing'];
 
     public function __construct(string $path, Zend_Db_Adapter_Abstract $db, string $catalog, bool $initializing = false, ?array $selection = null)
     {
@@ -193,12 +193,34 @@ class DewawiHostingUpdates
             $this->settled();
             $report = (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
             if (array_intersect($report['issues'], ['unresolved', 'invalid_history', 'checksum'])) throw new RuntimeException('manual_review');
-            // Steps without an operator decision (conversion, old sessions); a failure keeps the readiness blocking.
+            // Steps without an operator decision (SMTP and eBay conversion, old sessions). A failed step is never reported as
+            // done: the readiness checked by the release still blocks with it, so maintenance stays active.
             if ($this->files->maintenance()) try { (new DEEC_Mail_SmtpConversion($this->db))->secure(); } catch (Throwable $e) {}
             if ($this->files->maintenance()) try { (new DEEC_Ebay_Credentials($this->db))->secure(); } catch (Throwable $e) {}
             $release = DEEC_Mail_SmtpConversion::release(DEEC_Mail_SmtpConversion::check($this->db), $this->accepted(), $accept);
             if ($release) $this->files->write('smtp-release.json', $release + ['operator' => self::context()[0], 'maintenance' => $this->files->maintenance()['id'] ?? null]);
             $this->files->end();
+        });
+    }
+
+    /**
+     * Approves ($action 'approve') or removes ('remove') stored SMTP settings selected on the update page, as in the
+     * database mode: the approval is a follow-up of the update, also in normal operation; the removal only belongs to the
+     * update maintenance. Under the gate and the M1 lock while every update request is settled. Returns the counts.
+     */
+    public function smtpAccounts(string $action, array $keys): array
+    {
+        return $this->files->exclusive(function() use ($action, $keys): array {
+            $this->settled();
+            if ($action === 'remove' && !$this->files->maintenance()) throw new RuntimeException('maintenance_required');
+            $inspector = new DewawiMigrationInspector($this->db, $this->catalog);
+            $lock = $inspector->lockName();
+            if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) throw new RuntimeException('busy');
+            try {
+                if (array_intersect($inspector->inspect()['issues'], ['unresolved', 'invalid_history', 'checksum'])) throw new RuntimeException('manual_review');
+                $conversion = new DEEC_Mail_SmtpConversion($this->db);
+                return $action === 'remove' ? $conversion->remove($keys) : $conversion->approve($keys);
+            } finally { $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]); }
         });
     }
 

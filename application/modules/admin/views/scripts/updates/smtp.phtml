@@ -7,10 +7,12 @@ $label = function(string $key, array $args = []): string { return $this->escape(
 $categories = ['READY' => ['ready', 'relay'], 'APPROVAL' => ['approval'], 'FIX' => ['reauthorize', 'missing', 'incomplete', 'policy', 'inconsistent'], 'UNUSED' => ['unused'], 'BLOCKING' => DEEC_Mail_SmtpConversion::BLOCKING];
 $state = $r['blocking'] ? 'blocked' : ($r['open'] ? 'attention' : ($r['attention'] ? 'accepted' : 'ready'));
 $tone = ['blocked' => 'danger', 'attention' => 'warning', 'accepted' => 'info', 'ready' => 'success'][$state];
-$automatic = $r['blocking'] && !array_diff($r['blocking'], ['conversion', 'sessions']);
+$automatic = $r['blocking'] && !array_diff($r['blocking'], DEEC_Mail_SmtpConversion::AUTOMATIC);
+// eBay credentials the conversion keeps in plaintext for a decision (DEEC_Ebay_Credentials::readiness).
+$ebay = array_values(array_filter($r['attention'], static fn(string $key): bool => str_starts_with($key, 'ebay:')));
 ?>
 <section class="dw-system-updates__smtp" aria-labelledby="updates-smtp">
-    <h4 id="updates-smtp"><?php echo $label('UPDATES_SMTP_TITLE'); ?></h4>
+    <h4 id="updates-smtp"><?php echo $label(empty($r['ebay']) ? 'UPDATES_SMTP_TITLE' : 'UPDATES_SMTP_TITLE_EBAY'); ?></h4>
     <?php if ($this->smtpResult) : $result = $this->smtpResult; ?>
         <p class="dw-alert dw-alert--success" role="status"><?php echo $label('UPDATES_SMTP_RESULT_' . strtoupper($result['operation']), [(int)($result['approved'] ?? $result['removed'] ?? 0)]); ?><?php if (!empty($result['conflict'])) : ?> <?php echo $label('UPDATES_SMTP_RESULT_CONFLICT', [(int)$result['conflict']]); ?><?php endif; ?></p>
     <?php endif; ?>
@@ -20,11 +22,13 @@ $automatic = $r['blocking'] && !array_diff($r['blocking'], ['conversion', 'sessi
             <li data-smtp-count="<?php echo strtolower($name); ?>"><?php echo $label('UPDATES_SMTP_GROUP_' . $name); ?>: <strong><?php echo (int)$count; ?></strong></li>
         <?php endforeach; ?>
     </ul>
-    <?php $blocking = array_diff($r['blocking'], ['conversion', 'unavailable']); if ($blocking) : ?>
+    <?php $blocking = array_diff($r['blocking'], ['conversion', 'unavailable', 'ebay_conversion']); if ($blocking) : ?>
         <ul><?php foreach ($blocking as $issue) : ?><li><?php echo $label('UPDATES_SMTP_BLOCK_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul>
     <?php endif; ?>
     <?php if (in_array('unavailable', $r['blocking'], true)) : ?><p><?php echo $label('UPDATES_SMTP_BLOCK_UNAVAILABLE'); ?></p><?php endif; ?>
     <?php if ($automatic) : ?><p><?php echo $label('UPDATES_SMTP_AUTOMATIC'); ?></p><?php endif; ?>
+    <?php if (in_array('ebay_conversion', $r['blocking'], true)) : ?><p data-smtp-ebay="conversion"><?php echo $label('UPDATES_SMTP_EBAY_CONVERSION', [(int)($r['ebay']['conversion'] ?? 0)]); ?></p><?php endif; ?>
+    <?php if ($ebay) : ?><p data-smtp-ebay="attention"><?php echo $label('UPDATES_SMTP_EBAY_KEPT', [count($ebay)]); ?><?php if (!array_intersect($ebay, $r['open'])) : ?> · <?php echo $label('UPDATES_SMTP_ACCEPTED'); ?><?php endif; ?></p><?php endif; ?>
     <?php foreach ($r['attention'] as $key) : [$kind, $value] = explode(':', $key, 2); if (!in_array($kind, ['sessions', 'portal'], true)) continue; ?>
         <p><?php echo $label('UPDATES_SMTP_' . strtoupper($kind), [$kind === 'portal' ? (int)$value : (int)$r['sessions']['unreadable']]); ?><?php if (!in_array($key, $r['open'], true)) : ?> · <?php echo $label('UPDATES_SMTP_ACCEPTED'); ?><?php endif; ?></p>
     <?php endforeach; ?>

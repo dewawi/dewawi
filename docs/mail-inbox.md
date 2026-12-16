@@ -406,10 +406,11 @@ cannot be cleaned) always refuse the release (`smtp_blocked`), also *Ohne
 Ausführung beenden*. In the shared update mode *Wartung beenden* applies the same
 rules (recorded in `smtp-release.json` of the private update storage). If plaintext
 appears again outside an update (an older backup restored), the update page offers
-*Wartung für die SMTP-Umstellung aktivieren*. A shown state is a check of the
+*Wartung für die Umstellung der Zugangsdaten aktivieren* (also for eBay credentials, see
+[eBay credentials](ebay-credentials.md#converting-values-of-earlier-versions)). A shown state is a check of the
 stored settings, never proof that sending works.
 
-**Approval and cleanup on the update page (database update mode).** Below the
+**Approval and cleanup on the update page.** Below the
 release the accounts follow, grouped by state, source and complete endpoint
 (server, port, transport and account, never by server alone), largest group first;
 large stocks show at most 50 groups and 50 owners per group, owners on demand.
@@ -421,15 +422,20 @@ without being entered again. *Nicht benötigte Einstellungen entfernen* (collaps
 removes server, account and password of selected accounts that are not ready
 (approval, re-entry, missing, incomplete, policy, unused); users, tenants, shops,
 messages and mailboxes stay, ready accounts and plaintext awaiting conversion are
-never offered. Both work in normal operation and during maintenance, for
-installation operators only (CSRF-protected), under the M1 lock while no migration
+never offered. Approval works during maintenance and later in normal operation;
+removal only during update maintenance. Outside maintenance the page lists only the
+follow-ups of an update (owner-only passwords awaiting approval, blocking states),
+not ready or unused accounts: the update page is no permanent SMTP administration.
+Both are for installation operators only (CSRF-protected; in the shared update mode
+with the update password), under the M1 lock while no migration
 or update request is unsettled, and under the credential lock. A selection binds
 the exact accounts shown (owner, tenant, endpoint and state): if any of them
 changed since the page was shown, the whole selection is refused
 (`selection_changed`) and nothing is changed; a row changed during the step is
 left alone (`conflict`). An accepted limitation does not prevent a later approval.
-The shared and worker update modes show the same overview read-only; there the
-operator approves with `convert --approve-file` inside maintenance.
+The worker update mode shows the same overview read-only; there the operator
+approves with `convert --approve-file` inside maintenance, or users enter their
+password again.
 
 #### Sessions, logs and the `portal` table
 

@@ -286,6 +286,33 @@ check(fails(fn() => $updates->finish()) === 'smtp_acceptance' && $row('user', 32
 $updates->finish($updates->status()['smtp']['digest']);
 check($store->read('maintenance') === null, 'Accepted approval item ends maintenance');
 
+// --- eBay credentials (migration 008) are secured by the same release; a failure is never reported as done ---
+$store->write('maintenance', ['id' => $maintenance, 'since' => time()]);
+$ebayPlain = 'EBAY-' . bin2hex(random_bytes(4));
+$db->insert('ebayaccount', ['id' => 70, 'clientid' => 3, 'userid' => 'seller', 'ftphost' => 'sftp.test', 'ftpport' => '22', 'ftpusername' => 'seller', 'ftptoken' => $ebayPlain]);
+$checked = DEEC_Mail_SmtpConversion::check($db);
+check(in_array('ebay_conversion', $checked['blocking'], true) && $checked['ebay'] === ['conversion' => 1] && $checked['status'] === 'blocked', 'Unconverted eBay credentials block the release');
+$other->fetchOne('SELECT GET_LOCK(?, 0)', [DEEC_Ebay_Credentials::LOCK]);
+$refused = fails(fn() => $updates->finish());
+check($refused === 'smtp_blocked' && $db->fetchOne('SELECT ftptoken FROM ebayaccount WHERE id = 70') === $ebayPlain && $store->read('maintenance') !== null
+	&& in_array('ebay_conversion', $updates->status()['smtp']['blocking'], true), 'A failed eBay conversion keeps maintenance and the readiness blocking');
+$other->fetchOne('SELECT RELEASE_LOCK(?)', [DEEC_Ebay_Credentials::LOCK]);
+rename($keyFile, $keyFile . '.moved');
+check(in_array('ebay_unavailable', DEEC_Mail_SmtpConversion::check($db)['blocking'], true) && fails(fn() => $updates->finish()) === 'smtp_blocked'
+	&& $db->fetchOne('SELECT ftptoken FROM ebayaccount WHERE id = 70') === $ebayPlain && $store->read('maintenance') !== null, 'Without the key eBay plaintext stays and blocks the release');
+rename($keyFile . '.moved', $keyFile);
+// A plaintext without a valid tenant is never converted: it stays for a decision and needs the explicit acceptance.
+$db->insert('ebayaccount', ['id' => 71, 'clientid' => 0, 'userid' => 'orphan', 'token' => 'ORPHAN-' . bin2hex(random_bytes(4))]);
+check(fails(fn() => $updates->finish()) === 'smtp_acceptance' && $db->fetchOne('SELECT ftptoken FROM ebayaccount WHERE id = 70') === null
+	&& str_starts_with((string)$db->fetchOne('SELECT ftpcredential FROM ebayaccount WHERE id = 70'), 'v2:') && $store->read('maintenance') !== null, 'The release converts the eBay password and still needs the acceptance');
+$smtp = $updates->status()['smtp'];
+$kept = array_values(array_filter($smtp['open'], static fn(string $key): bool => str_starts_with($key, 'ebay:')));
+check(!$smtp['blocking'] && count($kept) === 1 && str_ends_with($kept[0], ':owner') && !str_contains(json_encode($smtp), 'ORPHAN-') && !str_contains(json_encode($smtp), $ebayPlain), 'Kept eBay plaintext is named without its value');
+$updates->finish($smtp['digest']);
+check($store->read('maintenance') === null && DEEC_Ebay_Credentials::secret('sftp', $db->fetchRow('SELECT * FROM ebayaccount WHERE id = 70')) === $ebayPlain, 'Accepted eBay item ends maintenance; the converted password opens');
+$db->delete('ebayaccount', 'id IN (70, 71)');
+check(fails(fn() => $updates->smtpAccounts('remove', [str_repeat('0', 32)])) === 'maintenance_required', 'Removing SMTP settings belongs to the update maintenance');
+
 // --- Targeted approval in normal operation, without the password ---
 $account = static function (string $source, int $id) use ($db): ?array {
 	foreach ((new DEEC_Mail_SmtpConversion($db))->readiness()['accounts'] as $a) if ($a['source'] === $source && $a['id'] === $id) return $a;

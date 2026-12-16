@@ -165,10 +165,10 @@ access outside the application (web server) for the code update.
    request still creates no executable request and does not activate maintenance.
    Browser-eligible plans start with the approval (“Approve and execute the whole
    request”); terminal plans show the complete command right after approval.
-   The only exception: stored SMTP passwords that still need conversion (for
-   example after an older backup was restored) let preparation activate
-   maintenance without a plan, offered as “Activate maintenance for the SMTP
-   conversion”.
+   The only exception: stored SMTP passwords or eBay credentials that still need
+   conversion (for example after an older backup was restored) let preparation
+   activate maintenance without a plan, offered as “Activate maintenance for the
+   credential conversion”.
 6. **SMTP passwords (from migration 004).** Before maintenance ends (after an own
    verified execution, and in “Complete the check and release normal operation”)
    the steps that need no operator decision run inside it: plaintext passwords are
@@ -176,12 +176,14 @@ access outside the application (web server) for the code update.
    bindings of migration 003 stay usable) and sessions of earlier versions lose
    their SMTP secrets. The same step converts stored eBay credentials of earlier
    versions (`DEEC_Ebay_Credentials::secure()`, see
-   [eBay credentials](../../docs/ebay-credentials.md#converting-values-of-earlier-versions));
-   it is not part of the SMTP readiness and the release: if it cannot run, the values
-   stay unused until `ebay-credentials.php --mode=inventory|convert` converts them.
-   An SMTP step that cannot run (key, lock, verification) is never
+   [eBay credentials](../../docs/ebay-credentials.md#converting-values-of-earlier-versions)).
+   The readiness checked afterwards (`DEEC_Mail_SmtpConversion::check()`) includes
+   the eBay credentials: plaintext still awaiting conversion blocks (`ebay_conversion`,
+   or `ebay_unavailable` without a usable key), values that the conversion keeps by
+   design (`owner`: account without tenant, `inconsistent`, `too_long`) are attention
+   items. A credential step that cannot run (key, lock, verification) is never
    reported as done: the readiness keeps blocking. A completed plan then ends
-   maintenance only if the SMTP readiness (`readiness()`) has no blocking and no
+   maintenance only if the readiness has no blocking and no
    open attention items; otherwise maintenance stays active and the terminal
    reports “Maintenance stays active”. The page shows the summary first, then the
    release, then the accounts grouped by state and complete endpoint; the
@@ -192,10 +194,14 @@ access outside the application (web server) for the code update.
    anything else blocks (`smtp_blocked`) and requires the explicit acceptance of
    exactly the shown open items (`smtp_acceptance`, digest-bound). Owner-only
    passwords are approved on the page (`/admin/updates/smtp`, operation
-   `approve`; removal of unneeded settings with `remove`), in maintenance or later
-   in normal operation, by installation operators with CSRF token and
-   confirmation, under the M1 lock while history and requests are settled; a
-   selection binds the exact accounts shown (`selection_changed` otherwise). Each release is retained as
+   `approve`), in maintenance or later in normal operation; removal of unneeded
+   settings (`remove`) only during update maintenance (`maintenance_required`
+   otherwise). Both need an installation operator with CSRF token and confirmation
+   (in the shared mode also the update password) and run under the M1 lock while
+   history and requests are settled; a selection binds the exact accounts shown
+   (`selection_changed` otherwise). Outside maintenance the page lists only follow-ups
+   of an update (blocking states and owner-only passwords awaiting approval); it is
+   no permanent administration of SMTP or eBay accounts. Each release is retained as
    `smtp-release:<random>` (operator, time, digest, accepted items); accepted items
    need no new acceptance later. Schema state (M1 history) and data-conversion
    state (readiness) are shown and checked separately; neither implies the other.
@@ -372,7 +378,7 @@ Browser refusals and `tools/update-hosting.php` use the same stable categories
 `Database update stopped [<category>]: <explanation>`, and keeps exit code 1 for
 every refusal and 0 only for verified success (“Database update completed and
 verified against the migration history; maintenance ended.”, or “… Maintenance
-stays active: …” while the SMTP conversion or an explicit release is still
+stays active: …” while the credential conversion or an explicit release is still
 required). Categories raised
 before durable acceptance add “This run executed no migration.”
 
@@ -389,9 +395,9 @@ before durable acceptance add “This run executed no migration.”
 | `integrity` | Catalog, checksums or history fail validation. | Inspect the unchanged original files and history. |
 | `manual_review` | Failed, interrupted or unverifiable execution. Maintenance stays active. | Do not rerun; inspect schema, history and request records. |
 | `verification` | Any other failure. Success is never assumed. | Technical inspection. |
-| `smtp_blocked` | The automatic conversion or session cleanup could not run (key missing or unusable, a session file locked or unwritable, a parallel conversion). Maintenance stays active. | Fix the named cause (restore the key from the backup, check the session file), then release again. |
+| `smtp_blocked` | The automatic conversion of SMTP passwords or eBay credentials, or the session cleanup, could not run (key missing or unusable, a session file locked or unwritable, a parallel conversion). Maintenance stays active. | Fix the named cause (restore the key from the backup, check the session file), then release again. |
 | `smtp_acceptance` | Open SMTP attention items were not accepted, or changed since the page was loaded. | Reload, review and accept explicitly. |
-| `maintenance_required`, `maintenance_mismatch` | A data step (SMTP conversion) was started without the active maintenance of this installation. | Use the commands shown on the update page. |
+| `maintenance_required`, `maintenance_mismatch` | A data step (SMTP conversion, removal of SMTP settings) was started without the active maintenance of this installation. | Use the commands shown on the update page. |
 | `selection_changed`, `selection_invalid` | The SMTP accounts selected for approval or removal changed since the page was shown, or nothing was selected. Nothing changed. | Reload and select again. |
 | `key_unavailable`, `schema_missing` | SMTP approval without the key file, or before migration 004. Nothing changed. | Restore the key from the backup, or run the pending update first. |
 
