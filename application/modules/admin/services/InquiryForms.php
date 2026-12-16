@@ -39,7 +39,8 @@ class Admin_Service_InquiryForms
 		$errors = [];
 		try { $this->check($row['fields'], null); } catch(Admin_Service_InquiryFormsException $e) { $errors = $e->errors; }
 		try { $combinable = (bool)self::combineProposal($row['fields']); } catch(Admin_Service_InquiryFormsException $e) { $combinable = false; }
-		return $c + ['form' => $row, 'fields' => self::editorText($row['fields']), 'state' => self::state($row), 'errors' => $errors, 'url' => $this->publicUrl($c, $formId), 'combinable' => $combinable];
+		$template = $combinable && (json_decode($row['fields'])->_settings->selection->fluid ?? null) instanceof stdClass;
+		return $c + ['form' => $row, 'fields' => self::editorText($row['fields']), 'state' => self::state($row), 'errors' => $errors, 'url' => $this->publicUrl($c, $formId), 'combinable' => $combinable, 'template' => $template];
 	}
 
 	// Stores title, introduction and (when changed) fields if the form still has the loaded state. Returns the stored row.
@@ -130,10 +131,87 @@ class Admin_Service_InquiryForms
 			foreach($names as $index => $key) if($renamed[$index] !== $key) $changes[] = ['PROPOSAL_RENAMED', $key, $renamed[$index]];
 			$config = $result;
 		}
+		if(($settings->fluid ?? null) instanceof stdClass) $changes = array_merge($changes, self::template($config, $to));
 		$others = [];
 		foreach($config->$to as $field) if(is_string($field->name ?? null) && !in_array($field->name, [$item, $equipment], true) && ($field->type ?? null) !== 'hidden') $others[] = $field->name;
 		if($others) $changes[] = ['PROPOSAL_OTHERS', $to, implode(', ', $others)];
 		return ['fields' => json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'changes' => $changes];
+	}
+
+	// Template for cooling forms with a heat transfer medium, derived only from the field roles under _settings.selection:
+	// the operating data lead with the medium (its glycol details below it), then the three design inputs; preliminary
+	// questions of the model step that only feed equipment hints go together with exactly these hints, because model and
+	// equipment are now answered in the same step; a single free text moves to the last step before its consent checkboxes.
+	// Fields that cannot be assigned unambiguously stay where they are and are listed for a decision.
+	private static function template(stdClass $config, string $model): array
+	{
+		$settings = $config->_settings->selection; $fluid = $settings->fluid; $changes = [];
+		$name = static fn($field): ?string => is_string($field->name ?? null) ? $field->name : null;
+		$inputs = array_values(array_filter([$settings->capacity_field ?? null, $settings->water_field ?? null, $settings->ambient_field ?? null], 'is_string'));
+		$medium = is_string($fluid->medium_field ?? null) ? $fluid->medium_field : null;
+		$details = array_values(array_filter([$fluid->type_field ?? null, $fluid->concentration_field ?? null], 'is_string'));
+		$roles = array_merge($inputs, [$medium], $details, array_filter([$fluid->basis_field ?? null, $settings->item_field ?? null, $settings->equipment->field ?? null], 'is_string'), array_values(array_filter((array)($settings->hydraulics ?? []), 'is_string')));
+		$steps = array_values(array_diff(array_map('strval', array_keys((array)$config)), ['_settings']));
+		$parents = [];
+		$walk = function(array $fields) use (&$walk, &$parents) { foreach($fields as $field) { if(is_string($field->depends_on ?? null)) $parents[$field->depends_on] = true; foreach((array)($field->depends ?? []) as $children) if(is_array($children)) $walk($children); } };
+		foreach($steps as $step) if(is_array($config->$step)) $walk($config->$step);
+
+		// Operating data: only when medium and design inputs are top-level fields of the same step.
+		foreach($steps as $step) {
+			$fields = is_array($config->$step) ? $config->$step : [];
+			$names = array_map($name, $fields);
+			if($medium === null || count($inputs) !== 3 || !in_array($medium, $names, true) || array_diff($inputs, $names)) continue;
+			$first = min(array_map(static fn($role) => array_search($role, $names, true), array_merge($inputs, [$medium])));
+			$dependents = array_filter($fields, static fn($field): bool => ($field->depends_on ?? null) === $medium);
+			$lead = array_slice($fields, 0, $first);
+			$ordered = array_merge($lead, [$fields[array_search($medium, $names, true)]], array_values($dependents), array_map(static fn($role) => $fields[array_search($role, $names, true)], array_filter($names, static fn($n) => in_array($n, $inputs, true))));
+			$ordered = array_merge($ordered, array_values(array_filter($fields, static fn($field): bool => !in_array($field, $ordered, true))));
+			if($ordered !== $fields) { $config->$step = $ordered; $changes[] = ['PROPOSAL_ORDER', $step, implode(', ', array_map($name, $ordered))]; }
+			// Columns: the medium beside a single leading question, glycol type and share side by side, three inputs in one row.
+			$columns = [];
+			$visibleLead = array_values(array_filter($lead, static fn($field): bool => ($field->type ?? null) !== 'hidden'));
+			$mediumField = $fields[array_search($medium, $names, true)];
+			if(count($visibleLead) === 1) array_push($columns, [$visibleLead[0], 6], [$mediumField, 6]);
+			$found = [];
+			$collect = function(array $list) use (&$collect, &$found, $details) { foreach($list as $field) { if(in_array($field->name ?? null, $details, true)) $found[$field->name] = $field; foreach((array)($field->depends ?? []) as $children) if(is_array($children)) $collect($children); } };
+			$collect([$mediumField]); $collect(array_values($dependents));
+			if(count($found) === 2) foreach($details as $detail) $columns[] = [$found[$detail], 6];
+			foreach($ordered as $field) if(in_array($field->name ?? null, $inputs, true)) $columns[] = [$field, 4];
+			$set = [];
+			foreach($columns as [$field, $col]) if((string)($field->col ?? '') !== (string)$col) { $field->col = $col; $set[] = $field->name.' '.$col; }
+			if($set) $changes[] = ['PROPOSAL_COLUMNS', $step, implode(', ', $set)];
+			break;
+		}
+
+		// Preliminary questions of the model step that only feed equipment hints, together with exactly their hints.
+		$hints = is_array($settings->equipment->hints ?? null) ? $settings->equipment->hints : [];
+		$hinted = array_unique(array_filter(array_map(static fn($hint) => $hint->field ?? null, $hints), 'is_string'));
+		$removed = [];
+		foreach($config->$model as $field) {
+			$fieldName = $name($field);
+			if($fieldName !== null && in_array($fieldName, $hinted, true) && !in_array($fieldName, $roles, true) && !isset($field->depends) && !isset($field->depends_on) && !isset($parents[$fieldName])) $removed[] = $fieldName;
+		}
+		if($removed) {
+			foreach($config->$model as $field) if(in_array($name($field), $removed, true)) $changes[] = [!empty($field->required) ? 'PROPOSAL_QUESTION_REQUIRED' : 'PROPOSAL_QUESTION', $field->name, (string)($field->label ?? $field->name), $model];
+			foreach($hints as $hint) if(in_array($hint->field ?? null, $removed, true)) $changes[] = [!empty($hint->require) ? 'PROPOSAL_HINT_REQUIRED' : 'PROPOSAL_HINT_REMOVED', $hint->field, implode(', ', array_merge((array)($hint->groups ?? []), (array)($hint->components ?? [])))];
+			$config->$model = array_values(array_filter($config->$model, static fn($field): bool => !in_array($field->name ?? null, $removed, true)));
+			$settings->equipment->hints = array_values(array_filter($hints, static fn($hint): bool => !in_array($hint->field ?? null, $removed, true)));
+		}
+
+		// A single free text of the model step moves to the last step, before its trailing consent checkboxes.
+		$steps = array_values(array_diff(array_map('strval', array_keys((array)$config)), ['_settings']));
+		$last = end($steps);
+		$texts = array_values(array_filter($config->$model, static fn($field): bool => ($field->type ?? null) === 'textarea' && !in_array($field->name ?? null, $roles, true) && !isset($field->depends) && !isset($field->depends_on) && !isset($parents[$field->name ?? ''])));
+		if(count($texts) === 1 && $last !== $model && is_array($config->$last)) {
+			$target = $config->$last; $at = count($target);
+			while($at > 0 && ($target[$at - 1]->type ?? null) === 'checkbox') $at--;
+			$before = $target[$at] ?? null;
+			array_splice($target, $at, 0, $texts);
+			$config->$last = $target;
+			$config->$model = array_values(array_filter($config->$model, static fn($field): bool => $field !== $texts[0]));
+			$changes[] = [$before === null ? 'PROPOSAL_TEXT_END' : 'PROPOSAL_TEXT', $texts[0]->name, (string)($texts[0]->label ?? $texts[0]->name), $model, $last, $before === null ? '' : (string)($before->name ?? '')];
+		}
+		return $changes;
 	}
 
 	public static function state(array $row): string
@@ -149,9 +227,11 @@ class Admin_Service_InquiryForms
 		return json_encode($object, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: $fields;
 	}
 
+	// Browsers submit textarea line breaks as CRLF: an unchanged (also broken) definition keeps its stored bytes.
 	private function changed(string $stored, string $text): bool
 	{
-		if($text === $stored || $text === self::editorText($stored)) return false;
+		$lines = static fn(string $value): string => str_replace(["\r\n", "\r"], "\n", $value);
+		if(in_array($lines($text), [$lines($stored), $lines(self::editorText($stored))], true)) return false;
 		$old = json_decode($stored, true, 64); $new = json_decode($text, true, 64);
 		return json_last_error() !== JSON_ERROR_NONE || $old === null || $old !== $new;
 	}

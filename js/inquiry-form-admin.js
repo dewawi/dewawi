@@ -1,4 +1,4 @@
-// Inquiry form administration: checks the field JSON before the one checked save and marks unsaved changes.
+// Inquiry form administration: checks changed field JSON before the one checked save and marks unsaved changes.
 (function() {
 	'use strict';
 
@@ -50,19 +50,24 @@
 		var json = form.querySelector('[data-inquiry-form-json]');
 		var error = form.querySelector('[data-inquiry-form-json-error]');
 		var unsaved = form.querySelector('[data-inquiry-form-unsaved]');
-		var initial = {};
+		var initial = {}, pending = unsaved && !unsaved.hidden;
+		var lines = function(text) { return text.replace(/\r\n?/g, '\n'); };
+		// The stored definition as shown; a proposal or a rejected draft is not stored and is always checked.
+		var stored = form.hasAttribute('data-inquiry-form-draft') ? null : lines(json.value);
 		Array.prototype.forEach.call(form.querySelectorAll('input[name], textarea[name]'), function(field) { initial[field.name] = field.value; });
 		form.addEventListener('input', function() {
 			var changed = Object.keys(initial).some(function(name) { return form.elements[name].value !== initial[name]; });
-			if(unsaved) unsaved.hidden = !changed && !form.hasAttribute('data-inquiry-form-proposal');
+			if(unsaved) unsaved.hidden = !changed && !pending;
 			if(!error.hidden) error.hidden = true;
 		});
 		form.addEventListener('submit', function(event) {
+			// An unchanged stored definition, even a broken one, is kept by the server: title and introduction stay editable.
+			if(stored !== null && lines(json.value) === stored) return;
 			try { JSON.parse(json.value); return; } catch(exception) { event.preventDefault(); }
 			var offset = Math.max(0, errorOffset(json.value));
-			var lines = json.value.slice(0, offset).split('\n');
+			var before = json.value.slice(0, offset).split('\n');
 			json.closest('details').open = true;
-			error.textContent = form.getAttribute('data-json-error') + ' ' + form.getAttribute('data-json-position').replace('%1$s', lines.length).replace('%2$s', lines[lines.length - 1].length + 1);
+			error.textContent = form.getAttribute('data-json-error') + ' ' + form.getAttribute('data-json-position').replace('%1$s', before.length).replace('%2$s', before[before.length - 1].length + 1);
 			error.hidden = false;
 			json.focus();
 			json.setSelectionRange(offset, offset);

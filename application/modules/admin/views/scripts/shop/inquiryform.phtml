@@ -22,8 +22,11 @@ $this->headScript()->appendFile($this->baseUrl().'/js/inquiry-form-admin.js?v='.
 		<?php endforeach; ?></tbody>
 	</table>
 	<?php $listHtml = ob_get_clean(); if(!$editor) { echo $listHtml."</section>"; return; } ?>
-	<?php $form = $editor['form']; $values = $input ?? ['title' => $form['title'], 'description' => $form['description'], 'fields' => $editor['fields'], 'state' => $editor['state']]; ?>
-	<form method="post" class="dw-card inquiry-form-admin__editor" data-autosave="false" data-inquiry-form-editor<?= $this->proposal ? ' data-inquiry-form-proposal' : ''; ?> data-json-error="<?= $t('ERROR_JSON_BROWSER'); ?>" data-json-position="<?= $t('ERROR_JSON_POSITION'); ?>">
+	<?php $form = $editor['form']; $values = $input ?? ['title' => $form['title'], 'description' => $form['description'], 'fields' => $editor['fields'], 'state' => $editor['state']];
+	// A proposal or a rejected draft in the editor is not the stored definition (the browser check must not skip it).
+	$lines = fn(string $text): string => str_replace(["\r\n", "\r"], "\n", $text);
+	$draft = $input && $lines($input['fields']) !== $lines($editor['fields']); ?>
+	<form method="post" class="dw-card inquiry-form-admin__editor" data-autosave="false" data-inquiry-form-editor<?= $this->proposal ? ' data-inquiry-form-proposal' : ''; ?><?= $draft ? ' data-inquiry-form-draft' : ''; ?> data-json-error="<?= $t('ERROR_JSON_BROWSER'); ?>" data-json-position="<?= $t('ERROR_JSON_POSITION'); ?>">
 		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>">
 		<input type="hidden" name="formid" value="<?= (int)$form['id']; ?>">
 		<input type="hidden" name="state" value="<?= $this->escape($values['state']); ?>">
@@ -35,7 +38,7 @@ $this->headScript()->appendFile($this->baseUrl().'/js/inquiry-form-admin.js?v='.
 		<p><label for="inquiry-form-description"><?= $t('FIELD_DESCRIPTION'); ?></label>
 			<textarea class="dw-input" id="inquiry-form-description" name="description" rows="4" maxlength="5000"><?= $this->escape($values['description']); ?></textarea>
 			<small><?= $t('FIELD_DESCRIPTION_HELP'); ?></small></p>
-		<details class="inquiry-form-admin__json"<?= $this->errors || ($input && $input['fields'] !== $editor['fields']) ? ' open' : ''; ?>>
+		<details class="inquiry-form-admin__json"<?= $this->errors || $draft ? ' open' : ''; ?>>
 			<summary><?= $t('FIELDS'); ?></summary>
 			<p><?= $t('FIELDS_HELP'); ?></p>
 			<textarea class="dw-input inquiry-form-admin__code" id="inquiry-form-fields" name="fields" aria-label="<?= $t('FIELDS'); ?>" rows="24" spellcheck="false" autocomplete="off" data-inquiry-form-json><?= $this->escape($values['fields']); ?></textarea>
@@ -44,11 +47,11 @@ $this->headScript()->appendFile($this->baseUrl().'/js/inquiry-form-admin.js?v='.
 		<p class="inquiry-form-admin__actions">
 			<button class="dw-btn dw-btn--primary" type="submit"><?= $t('SAVE'); ?></button>
 			<?php if($editor['url']): ?><a class="dw-btn" href="<?= $this->escape($editor['url']); ?>" target="_blank" rel="noopener" data-inquiry-form-public><?= $t('OPEN_SAVED'); ?></a>
-			<small data-inquiry-form-unsaved<?= $this->proposal ? '' : ' hidden'; ?>><?= $t('UNSAVED'); ?></small><?php endif; ?>
+			<small data-inquiry-form-unsaved<?= $input ? '' : ' hidden'; ?>><?= $t('UNSAVED'); ?></small><?php endif; ?>
 		</p>
 		<p><small><?= $t('PROTECTED'); ?></small></p>
-		<?php if($editor['combinable'] && !$this->proposal): ?><p class="inquiry-form-admin__proposal"><?= $t('PROPOSAL_HINT'); ?><br>
-			<button class="dw-btn" type="submit" name="propose" value="combine" data-inquiry-form-propose><?= $t('PROPOSAL_COMBINE'); ?></button></p><?php endif; ?>
+		<?php if($editor['combinable'] && !$this->proposal): ?><p class="inquiry-form-admin__proposal"><?= $t($editor['template'] ? 'PROPOSAL_TEMPLATE_HINT' : 'PROPOSAL_HINT'); ?><br>
+			<button class="dw-btn" type="submit" name="propose" value="combine" data-inquiry-form-propose><?= $t($editor['template'] ? 'PROPOSAL_TEMPLATE' : 'PROPOSAL_COMBINE'); ?></button></p><?php endif; ?>
 	</form>
 	<details class="inquiry-form-admin__others"><summary><?= $this->escape(sprintf($this->translate('INQUIRY_FORM_OTHERS'), count($list['forms']))); ?></summary><?= $listHtml; ?></details>
 </section>

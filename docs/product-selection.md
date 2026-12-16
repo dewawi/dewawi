@@ -243,6 +243,34 @@ Columns (`col`, 1–12) lay out fields side by side in the shop; narrow screens 
 "Check and save" validates the result like any other change and keeps the product selection
 binding, rules and `automatic_quote`.
 
+For a cooling form with a heat transfer medium (`_settings.selection.fluid`) the button reads
+"Proposal: three steps with model and equipment" and the proposal also lays out the steps as
+operating data with medium, model with equipment, contact and inquiry. All roles come from the
+stored settings (`fluid`, the calculation input fields, `item_field`, `equipment`), never from
+field names, labels or positions:
+
+- Operating data: the medium (with its dependent fields) moves before the calculation inputs; the
+  other fields keep their order. With one visible field before them it pairs with the medium in
+  half columns (`col` 6), glycol type and share follow in half columns, the three inputs in thirds
+  (`col` 4).
+- Model step: a preliminary question referenced only by equipment `hints` (no dependency of its
+  own, no trigger of other fields) is removed together with exactly its hints; a removed required
+  question and a hint that required a choice are named as such. Hints of other fields stay.
+- A single free text of the model step moves into the contact step before its closing checkboxes
+  (privacy); the contact fields keep their order and columns.
+- Unknown fields, questions with dependencies, several free texts and hint fields outside the
+  model step stay where they are and are listed for a decision. Keys, value types, option keys,
+  label-keyed dependencies and named steps are kept; an already converted form gets no proposal.
+
+The verified path: open the form, press the proposal button, check the listed changes in the
+opened field JSON (nothing is stored yet), adjust title and introduction if needed and press
+"Check and save". A change saved elsewhere in between is reported as a conflict instead of being
+overwritten. Title and introduction stay editable even if the stored field JSON is invalid: an
+unchanged definition (also with other line breaks) keeps its stored bytes and the page shows a
+warning; a changed invalid definition is refused and nothing is saved. Tests:
+`tests/items/inquiry-conversion-db.php` and `tests/ui/inquiry-conversion.py` (administration,
+shop with water, ethylene and propylene glycol, notification, internal view and quote draft).
+
 #### Option data and rules
 
 The option import (CSV or the options sheet of the Excel import, one row per article and option,

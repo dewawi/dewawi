@@ -116,6 +116,7 @@ return (function() use ($db,$adminSite,$adminItems,$selectionFixture,$unboundFor
 	require __DIR__.'/selection-hydraulics-db.php';
 	require __DIR__.'/selection-legacy-db.php';
 	require __DIR__.'/inquiry-form-admin-db.php';
+	require __DIR__.'/inquiry-conversion-db.php';
 	putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR='.$directories[0]); putenv('DEWAWI_BERGCOLD_CATALOG_DIR='.$directories[1]);
 	$db->update('item',['deleted' => 1],['id IN (?)' => $ids]);
 	echo "PASS: database 45-item publication, environment independence, exact numerical parity, atomic rollback, stale inputs, invalid references, independent forms, activation cycles and historical replay\n";
