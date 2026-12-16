@@ -35,10 +35,12 @@ $pager = function (string $name, array $pages, string $label) use ($e, $url): st
 		<thead><tr><th scope="col"><?php echo $e($this->translate('MAIL_SUBJECT')); ?></th><th scope="col"><?php echo $e($this->translate('MAIL_TO')); ?></th><th scope="col"><?php echo $e($this->translate('MAIL_COMPOSE_CHANGED')); ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($this->drafts as $draft): ?>
+			<?php // An original no longer readable: neither its subject nor its addresses are shown (Mail_Service_Compose::readable()). ?>
+			<?php $readable = (bool)(int)$draft['readable']; ?>
 			<tr>
-				<td data-label="<?php echo $e($this->translate('MAIL_SUBJECT')); ?>"><a href="<?php echo $e($url(['action' => 'edit', 'id' => (int)$draft['id']])); ?>"><?php echo $e($subject($draft['subject'])); ?></a>
+				<td data-label="<?php echo $e($this->translate('MAIL_SUBJECT')); ?>"><a href="<?php echo $e($url(['action' => 'edit', 'id' => (int)$draft['id']])); ?>"><?php echo $e($readable ? $subject($draft['subject']) : $this->translate('MAIL_COMPOSE_ORPHAN_SUBJECT')); ?></a>
 					<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_COMPOSE_KIND_' . strtoupper($draft['kind'])) . ($draft['mailbox'] !== null ? ' · ' . $draft['mailbox'] : '')); ?></span></td>
-				<td data-label="<?php echo $e($this->translate('MAIL_TO')); ?>"><?php echo $e(mb_strimwidth((string)$draft['recipients'], 0, 80, '…', 'UTF-8')); ?></td>
+				<td data-label="<?php echo $e($this->translate('MAIL_TO')); ?>"><?php echo $e($readable ? mb_strimwidth((string)$draft['recipients'], 0, 80, '…', 'UTF-8') : ''); ?></td>
 				<td data-label="<?php echo $e($this->translate('MAIL_COMPOSE_CHANGED')); ?>"><?php echo $e($date($draft['modified'])); ?></td>
 			</tr>
 		<?php endforeach; ?>

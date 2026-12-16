@@ -104,6 +104,8 @@ foreach (['de_DE', 'en_US'] as $locale) foreach ([1280, 390] as $width) $browser
 echo json_encode(compact('box', 'request', 'browser'));
 ''')
 BOX, REQUEST = seed['box'], seed['request']
+# The browser checks of lost connections (compose_offline.py) continue on this fixture.
+(work/'compose-flow.json').write_text(json.dumps({'box': BOX, 'request': REQUEST}))
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -188,7 +190,7 @@ check(status == 200 and 'vertrieb-flow@firma.test' in page and account['password
 # E3-13: no login, wrong token, GET on changes, rights.
 reply = f'/mail/compose/edit?kind=reply&source={REQUEST}'
 check(Session(2701).get(reply + '&guest=1')[0] == 302, 'No login: to the sign-in page')
-for action in ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'copy', 'contacts', 'hints']:
+for action in ['save', 'upload', 'unfile', 'discard', 'adopt', 'send', 'again', 'copy', 'contacts', 'hints']:
     status, _, headers = writer.get(f'/mail/compose/{action}')
     check(status == 405 and headers.get('Allow') == 'POST', 'GET refused: ' + action + ' ' + str((status, headers.get('Allow'))))
 check(writer.post('/mail/compose/save', {'id': '0', 'revision': '0', 'subject': 'x'}, token=False)[0] == 403 and writer.post('/mail/compose/save', {'id': '0', 'subject': 'x', '_csrf': 'wrong'}, token=False)[0] == 403 and not drafts(),

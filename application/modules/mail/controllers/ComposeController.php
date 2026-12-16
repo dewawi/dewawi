@@ -7,8 +7,8 @@
  */
 class Mail_ComposeController extends Zend_Controller_Action
 {
-	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again', 'resend', 'copied'];
-	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'copy', 'contacts', 'hints'];
+	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again', 'resend', 'copied', 'adopted'];
+	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'adopt', 'send', 'again', 'copy', 'contacts', 'hints'];
 
 	private ?Mail_Service_Compose $compose = null;
 
@@ -81,6 +81,12 @@ class Mail_ComposeController extends Zend_Controller_Action
 				}
 				if ($draft['state'] === 'discarded') return $this->go('index', ['notice' => 'closed']);
 				if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_NOT_FOUND', 404);
+				// The original is no longer readable (membership or folder withdrawn): only the author's own text and files are shown.
+				if ($draft['sourceid'] !== null && !$compose->readable($id)) {
+					$this->view->assign(['draft' => $draft, 'own' => Mail_Service_Compose::ownText((string)$draft['body']), 'files' => array_values(array_filter($draft['files'], fn(array $file) => $file['path'] !== null)),
+						'error' => $this->error()]);
+					return $this->_helper->viewRenderer->setScriptAction('orphan');
+				}
 				$draft['identity'] = Mail_Service_Compose::identityKey($draft);
 			} else {
 				$kind = (string)$this->_getParam('kind', 'new');
@@ -161,7 +167,8 @@ class Mail_ComposeController extends Zend_Controller_Action
 		if ($id !== 0) return [$id, $this->compose()->current($id, (int)$this->id('revision', false, 0), $this->input()), null];
 		$token = $this->getRequest()->getPost('token');
 		if (!is_string($token) || !preg_match(Mail_Service_Compose::TOKEN, $token)) return [...array_values($this->compose()->save(0, 0, $this->input())), 'resend'];
-		$draft = $this->compose()->claim($token, $this->input());
+		// A save of the editor's script never stores a copy of a closed message (a late autosave does not bring it back).
+		$draft = $this->compose()->claim($token, $this->input(), !$this->getRequest()->isXmlHttpRequest());
 		return [$draft['id'], $draft['revision'], ['copy' => 'copied', 'closed' => 'closed'][$draft['state']] ?? null];
 	}
 
@@ -183,7 +190,20 @@ class Mail_ComposeController extends Zend_Controller_Action
 			[$id, $revision] = $this->stored();
 			$this->compose()->upload($id, $revision, basename(str_replace('\\', '/', $file['name'])), $file['tmp_name']);
 		} catch (Exception $exception) { return $this->draftFailure($exception, $id ?? null); }
+		// The editor's script uploads in the background and opens the editor with the file once it is attached.
+		if ($this->getRequest()->isXmlHttpRequest()) return $this->json(['ok' => true, 'id' => $id]);
 		$this->go('edit', ['id' => $id, 'notice' => 'uploaded']);
+	}
+
+	/** Continues a draft whose original may no longer be read as a new message with the author's own text (Mail_Service_Compose::adopt()). */
+	public function adoptAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id('id');
+			$this->compose()->adopt($id, (int)$this->id('revision'));
+		} catch (Exception $exception) { return $this->draftFailure($exception, $id ?? null); }
+		$this->go('edit', ['id' => $id, 'notice' => 'adopted']);
 	}
 
 	public function unfileAction()

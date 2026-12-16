@@ -116,7 +116,13 @@ Entwicklungsstand.
   Empfänger allein gelten nicht als Nachweis. Eine vom Mailserver abgelehnte Kopie lässt sich in
   der Versandansicht erneut ablegen, ohne die Nachricht erneut zu senden. *Meine Entwürfe* zeigt
   alle eigenen Entwürfe und Versendungen seitenweise; die Versandansicht bietet die tatsächlich
-  gesendeten Anlagen aus der geschützten Versandkopie zum Herunterladen an. Siehe
+  gesendeten Anlagen aus der geschützten Versandkopie zum Herunterladen an. Bei Verbindungsabbruch
+  bleibt der Text im offenen Editor, der Speicherstatus nennt den Abbruch, gespeichert wird nach
+  Rückkehr der Verbindung automatisch; ohne gespeicherten Stand wird nichts gesendet, eine
+  verlorene Antwort führt weder zu einem zweiten Entwurf noch zu einer doppelten Anlage, und eine
+  verspätete Speicherung belebt einen gesendeten oder verworfenen Entwurf nicht wieder. Ist das
+  Original eines Entwurfs nicht mehr zugänglich, zeigen Liste und Entwurf nur noch den eigenen Text;
+  er lässt sich als neue Nachricht übernehmen. Siehe
   [E-Mails schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3), Messungen:
   [Schreiben](docs/mail-inbox.md#writing-measurements-e3).
 

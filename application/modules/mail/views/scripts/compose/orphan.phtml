@@ -1,0 +1,35 @@
+<?php
+// A draft whose original the author may no longer read: only the author's own text and uploaded files (Mail_Service_Compose::ownText()).
+$e = fn($value) => $this->escape((string)$value);
+$draft = $this->draft;
+$url = fn(string $action) => $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => $action], 'default', true);
+$title = $this->translate('MAIL_COMPOSE_ORPHAN_TITLE');
+$this->headTitle($title);
+$text = trim(Mail_Service_Send::text(DEEC_Mail_Html::sanitize((string)$this->own)['html']));
+?>
+<div class="dw-mail-header">
+	<h2 class="dw-mail-title"><?php echo $e($title); ?></h2>
+	<div class="dw-mail-actions">
+		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url('index')); ?>"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></a>
+	</div>
+</div>
+<?php if ($this->error): ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
+<p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_ORPHAN')); ?></p>
+<?php if ($text !== ''): ?><div class="dw-mail-body dw-mail-body--text dw-card"><?php echo nl2br($e($text), false); ?></div>
+<?php else: ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_COMPOSE_ORPHAN_EMPTY')); ?></p><?php endif; ?>
+<?php if ($this->files): ?>
+<section class="dw-mail-attachments" aria-labelledby="mail-orphan-files">
+	<h3 id="mail-orphan-files"><?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></h3>
+	<ul>
+	<?php foreach ($this->files as $file): ?>
+		<li><?php echo $e($file['filename']); ?> <span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$file['size'], 1)); ?></span></li>
+	<?php endforeach; ?>
+	</ul>
+</section>
+<?php endif; ?>
+<form class="dw-mail-actions dw-mail-compose__actions" method="post" action="<?php echo $e($url('adopt')); ?>" data-mail-orphan data-confirm-discard="<?php echo $e($this->translate('MAIL_COMPOSE_DISCARD_CONFIRM')); ?>">
+	<input type="hidden" name="id" value="<?php echo (int)$draft['id']; ?>">
+	<input type="hidden" name="revision" value="<?php echo (int)$draft['revision']; ?>">
+	<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_COMPOSE_ADOPT')); ?></button>
+	<button class="dw-btn dw-btn--ghost" type="submit" formaction="<?php echo $e($url('discard')); ?>" data-mail-discard><?php echo $e($this->translate('MAIL_COMPOSE_DISCARD')); ?></button>
+</form>

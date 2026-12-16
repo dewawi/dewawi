@@ -223,6 +223,7 @@
 [data-mail-conflict][hidden] { display: none; }
 .dw-mail-compose-source { margin: .25rem 0 .75rem; overflow-wrap: anywhere; }
 .dw-mail-save-state { min-width: 8rem; text-align: right; }
+.dw-mail-save-state.is-problem { color: var(--dw-color-warning-text, var(--dw-color-text)); font-weight: 600; }
 .dw-mail-suggest { list-style: none; margin: -.25rem 0 0; padding: 0; border: 1px solid var(--dw-border, #d7dde4); border-radius: 6px; max-width: 40rem; }
 .dw-mail-suggest__item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .4rem .6rem; cursor: pointer; overflow-wrap: anywhere; }
 .dw-mail-suggest__item:hover, .dw-mail-suggest__item:focus { background: var(--dw-hover, #eef2f7); }

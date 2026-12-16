@@ -79,42 +79,111 @@ $(function () {
 	var $compose = $('form[data-mail-compose]');
 	if ($compose.length) {
 		var form = $compose[0], $state = $('[data-mail-save-state]'), timer = null, saving = null, dirty = false, stopped = false, sent = false;
+		// lost: a save whose answer never came (it may be stored or not); failed: the last save did not succeed; waiting: a chosen
+		// file is attached once the connection is back.
+		var lost = null, failed = false, busy = false, uploading = false, waiting = false, retry = null;
 		var editor = function () { return window.tinymce ? tinymce.get('mail-body') : null; };
 		var field = function (name) { return $compose.find('[name="' + name + '"]'); };
-		var show = function (key) { $state.text($compose.data('state-' + key) || ''); };
+		// Without a connection or after a failure the state is emphasized: the author has to know nothing was stored or sent.
+		var show = function (key) { $state.text($compose.data('state-' + key) || '').toggleClass('is-problem', /offline/.test(key)); };
 		var data = function () {
 			var ed = editor();
 			if (ed && ed._dewawiEdited) form.elements.body.value = ed.getContent();
 			return $compose.find(':input').not('[type=file],[type=submit],button').serialize();
 		};
+		// Another window changed the draft, or the message was sent or discarded meanwhile: this page stores nothing more.
+		var stop = function (result) {
+			stopped = true;
+			var $conflict = $('[data-mail-conflict]').prop('hidden', false);
+			if (result.message) $conflict.find('[data-mail-conflict-text]').text(result.message);
+			$state.text('').removeClass('is-problem');
+		};
+		// Without a connection the page keeps everything and tries again on its own; nothing is lost or stored twice.
+		var resume = function () {
+			clearTimeout(retry);
+			if (sent || stopped) return;
+			if (waiting) { waiting = false; upload(); } else if (failed || lost !== null) save();
+		};
+		var later = function () { clearTimeout(retry); retry = setTimeout(resume, 10000); };
+		window.addEventListener('online', resume);
 		var save = function () {
 			clearTimeout(timer);
-			if (!dirty || stopped) return saving || $.Deferred().resolve().promise();
+			if (stopped) return $.Deferred().resolve().promise();
 			if (saving) return saving.then(save);
-			dirty = false;
+			if (!dirty && lost === null) return $.Deferred().resolve().promise();
+			// A save whose answer was lost goes again first, unchanged: the server answers with the revision holding it, so
+			// neither a second draft nor a false conflict arises; the current state follows.
+			var replay = lost !== null, payload = replay ? lost : data();
+			if (!replay) dirty = false;
 			show('saving');
-			saving = $.ajax({ url: $compose.data('save'), type: 'POST', dataType: 'json', data: data(), dewawiBackground: true }).then(function (result) {
+			saving = $.ajax({ url: $compose.data('save'), type: 'POST', dataType: 'json', data: payload, timeout: 30000, dewawiBackground: true }).then(function (result) {
 				saving = null;
+				if (sent) return;
+				failed = false;
+				if (replay) lost = null;
 				if (!result.id) { show('unsaved'); return; }
 				var created = field('id').val() === '0';
 				field('id').val(result.id);
 				field('revision').val(result.revision);
 				if (created && window.history.replaceState) window.history.replaceState(null, '', String($compose.data('edit')).replace('__ID__', result.id));
+				if (dirty && replay) return save();
 				var ed = editor();
 				if (ed && !dirty) DewawiEditor.acknowledge(form.elements.body, ed.getContent());
 				if (!dirty && window.Dewawi) Dewawi.setDirty(false);
 				show(dirty ? 'unsaved' : 'saved');
 			}, function (xhr) {
 				saving = null;
+				if (sent) return;
 				dirty = true;
+				failed = true;
 				var result = xhr.responseJSON || {};
-				if (xhr.status === 409 || xhr.status === 410) { stopped = true; $('[data-mail-conflict]').prop('hidden', false); $state.text(''); return; }
-				$state.text(result.message || $compose.data('state-failed'));
+				if (!xhr.status) {
+					if (!replay) lost = payload;
+					show('offline');
+					later();
+					return;
+				}
+				// The server answered: the request is settled (nothing was stored), only the current state remains to be saved.
+				lost = null;
+				if (xhr.status === 409 || xhr.status === 410) { stop(result); return; }
+				$state.text(result.message || $compose.data('state-failed')).addClass('is-problem');
 			});
 			return saving;
 		};
+		// The shown state is on the server (after a running and a lost save): true when the next step may be submitted.
+		var stored = function () {
+			if (navigator.onLine === false) return $.Deferred().resolve(false).promise();
+			return save().then(function () { return !failed && !stopped; });
+		};
+		var pending = function () { var input = $compose.find('[data-mail-file]')[0]; return !!(input && input.files && input.files.length); };
+		// A chosen file is sent in the background with the shown state; the editor stays open until the server holds it.
+		var upload = function () {
+			if (uploading || sent || stopped) return;
+			uploading = true;
+			stored().then(function (ok) {
+				if (stopped) { uploading = false; return; }
+				if (!ok) { uploading = false; waiting = true; show('upload-offline'); later(); return; }
+				show('uploading');
+				var ed = editor();
+				if (ed && ed._dewawiEdited) form.elements.body.value = ed.getContent();
+				return $.ajax({ url: $compose.data('upload'), type: 'POST', dataType: 'json', data: new FormData(form), processData: false, contentType: false, timeout: 120000, dewawiBackground: true })
+					.then(function (result) {
+						sent = true;
+						if (window.Dewawi) Dewawi.setDirty(false);
+						window.location.assign(String($compose.data('edit')).replace('__ID__', result.id) + '?notice=uploaded');
+					}, function (xhr) {
+						uploading = false;
+						var result = xhr.responseJSON || {};
+						if (xhr.status === 409 || xhr.status === 410) { stop(result); return; }
+						// A repeated upload after a lost answer attaches the file once (Mail_Service_Compose::upload()).
+						if (!xhr.status) { waiting = true; show('upload-offline'); later(); return; }
+						$state.text(result.message || $compose.data('state-failed')).addClass('is-problem');
+					});
+			});
+		};
 		var change = function () {
 			if (stopped || sent) return;
+			if (failed && !navigator.onLine) { dirty = true; if (window.Dewawi) Dewawi.setDirty(true); return; }
 			dirty = true;
 			if (window.Dewawi) Dewawi.setDirty(true);
 			show('unsaved');
@@ -193,24 +262,43 @@ $(function () {
 			}, 400);
 		});
 		// A chosen file is attached right away.
-		$compose.on('change', '[data-mail-file]', function () { if (this.files && this.files.length) $compose.find('[data-mail-upload]').trigger('click'); });
-		// Every button submits the shown state after the running save; sending is submitted once.
+		$compose.on('change', '[data-mail-file]', function () { if (this.files && this.files.length) upload(); });
+		// Every other button submits the shown state once the server holds it; without a connection nothing is submitted and
+		// the editor stays as it is. Sending is submitted once.
 		$compose.on('click', 'button[type=submit]', function (event) {
 			var button = this;
-			if ($(button).is('[data-mail-discard]') && !window.confirm($compose.data('confirm-discard'))) { event.preventDefault(); return; }
 			if (button.dataset.mailReady === '1') { delete button.dataset.mailReady; return; }
+			if ($(button).is('[data-mail-discard]') && !window.confirm($compose.data('confirm-discard'))) { event.preventDefault(); return; }
 			event.preventDefault();
-			if (sent) return;
+			if (sent || busy) return;
+			if ($(button).is('[data-mail-upload]')) { upload(); return; }
+			// A chosen file not attached yet is attached first; nothing is sent without it.
+			if ($(button).is('[data-mail-send]') && pending()) { upload(); return; }
 			clearTimeout(timer);
 			var ed = editor();
 			if (ed && ed._dewawiEdited) form.elements.body.value = ed.getContent();
-			$.when(saving).always(function () {
+			busy = true;
+			stored().then(function (ok) {
+				busy = false;
+				if (stopped) return;
+				if (!ok) { show('step-offline'); later(); return; }
 				sent = true;
 				if (window.Dewawi) { Dewawi.setDirty(false); Dewawi.nativeSubmission = true; }
-				$compose.find('button[type=submit]').not(button).prop('disabled', true);
+				$compose.find('button[type=submit]').not(button).not(':disabled').prop('disabled', true).attr('data-mail-held', '');
 				button.dataset.mailReady = '1';
 				button.click();
 			});
 		});
+		// Back to this page from the browser's history (e.g. after a request that failed): the editor works again; a repeated
+		// request finds the known draft and attempt.
+		window.addEventListener('pageshow', function (event) {
+			if (!event.persisted) return;
+			sent = busy = uploading = false;
+			$compose.find('[data-mail-held]').prop('disabled', false).removeAttr('data-mail-held');
+		});
 	}
+	// A draft whose original is no longer readable: discarding it is confirmed as in the editor.
+	$('form[data-mail-orphan]').on('click', '[data-mail-discard]', function (event) {
+		if (!window.confirm($(this.form).data('confirm-discard'))) event.preventDefault();
+	});
 });

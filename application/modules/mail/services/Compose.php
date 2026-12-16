@@ -327,7 +327,8 @@ class Mail_Service_Compose
 	/** Own drafts in a state (open: still editable), newest first, one page of DRAFTS_PAGE. */
 	public function drafts(string $state = 'open', int $page = 1): array
 	{
-		return $this->db->fetchAll('SELECT d.id, d.kind, d.subject, d.recipients, d.modified, d.state, d.mailboxid, b.name AS mailbox FROM maildraft d LEFT JOIN mailbox b ON b.clientid = d.clientid AND b.id = d.mailboxid'
+		return $this->db->fetchAll('SELECT d.id, d.kind, d.subject, d.recipients, d.modified, d.state, d.mailboxid, b.name AS mailbox, ' . self::readableSql() . ' AS readable'
+			. ' FROM maildraft d LEFT JOIN mailbox b ON b.clientid = d.clientid AND b.id = d.mailboxid'
 			. ' WHERE d.clientid = ? AND d.userid = ? AND d.state = ? ORDER BY d.modified DESC, d.id DESC LIMIT ' . self::DRAFTS_PAGE . ' OFFSET ' . (max(1, $page) - 1) * self::DRAFTS_PAGE,
 			[$this->clientId, $this->userId, $state]);
 	}
@@ -335,6 +336,62 @@ class Mail_Service_Compose
 	public function draftCount(string $state = 'open'): int
 	{
 		return (int)$this->db->fetchOne('SELECT COUNT(*) FROM maildraft WHERE clientid = ? AND userid = ? AND state = ?', [$this->clientId, $this->userId, $state]);
+	}
+
+	// Whether the author may still read the source message of a draft (none: a new message), as the inbox shows it.
+	private static function readableSql(): string
+	{
+		return '(d.sourceid IS NULL OR EXISTS (SELECT 1 FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid AND b.deleted = 0'
+			. ' JOIN mailboxuser mu ON mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid AND mu.userid = d.userid WHERE m.clientid = d.clientid AND m.id = d.sourceid AND '
+			. Mail_Service_Links::visible() . '))';
+	}
+
+	/** Whether the source message of an own draft is still readable for its author (a new message has none). */
+	public function readable(int $id): bool
+	{
+		return (bool)(int)$this->db->fetchOne('SELECT ' . self::readableSql() . ' FROM maildraft d WHERE d.clientid = ? AND d.id = ? AND d.userid = ?', [$this->clientId, $id, $this->userId]);
+	}
+
+	/**
+	 * The author's own text of a draft whose original may no longer be read: what precedes the signature (kept), or without
+	 * a signature what precedes the quoted original and the line introducing it. The quote, its header and everything after
+	 * them are left out, also text written into or below the quote.
+	 */
+	public static function ownText(string $body): string
+	{
+		$document = new DOMDocument();
+		$document->loadHTML('<?xml encoding="UTF-8"><body>' . $body . '</body>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+		$xpath = new DOMXPath($document);
+		$has = fn(DOMNode $node, string $class) => $node instanceof DOMElement && $xpath->query('descendant-or-self::*[contains(concat(" ", normalize-space(@class), " "), " ' . $class . ' ")]', $node)->length > 0;
+		$kept = [];
+		foreach (iterator_to_array($document->getElementsByTagName('body')->item(0)->childNodes) as $node) {
+			if ($has($node, 'dw-quote')) {
+				// The line introducing the quote (date and sender of the original) is part of it.
+				while ($kept && !end($kept) instanceof DOMElement) array_pop($kept);
+				if ($kept && end($kept)->nodeName === 'p') array_pop($kept);
+				break;
+			}
+			$kept[] = $node;
+			if ($has($node, 'dw-signature')) break;
+		}
+		return implode('', array_map(fn(DOMNode $node) => $document->saveHTML($node), $kept));
+	}
+
+	/**
+	 * Continues a draft whose original the author may no longer read as a new message: only the author's own text (ownText())
+	 * and own uploaded files remain; recipients, subject, quote and the original's files are removed.
+	 */
+	public function adopt(int $id, int $revision): array
+	{
+		$draft = $this->draft($id);
+		if ($draft['sourceid'] === null || $this->readable($id)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$this->db->beginTransaction();
+		try {
+			$this->revise($id, $revision, ['kind' => 'new', 'sourceid' => null, 'sourceseen' => 0, 'recipients' => '', 'cc' => '', 'bcc' => '', 'subject' => '', 'body' => self::ownText((string)$draft['body'])]);
+			$this->db->delete('maildraftfile', ['clientid = ?' => $this->clientId, 'draftid = ?' => $id, 'mailattachmentid IS NOT NULL']);
+			$this->db->commit();
+		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+		return ['id' => $id, 'revision' => $revision + 1];
 	}
 
 	/** One own draft with its attachments; drafts of other authors do not exist for this user (404). */
@@ -357,10 +414,12 @@ class Mail_Service_Compose
 	 * first request creates it (unique per tenant, author and token: parallel requests find the one created), later ones
 	 * continue it with their state (the latest input counts, as for the id). When that draft is closed (sent or
 	 * discarded) the same state is answered with it ('closed': its known attempt); a different state, or input of
-	 * another message, is stored as a new draft without the token ('copy'), never sent under the earlier release.
+	 * another message, is stored as a new draft without the token ('copy'), never sent under the earlier release. A save
+	 * of the editor's script ($copy false) stores no copy: an autosave arriving after the message was sent or discarded
+	 * never brings it back (410).
 	 * @return array{id: int, revision: int, state: ?string} state null, 'closed' or 'copy'
 	 */
-	public function claim(string $token, array $input): array
+	public function claim(string $token, array $input, bool $copy = true): array
 	{
 		if (!preg_match(self::TOKEN, $token)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$find = fn() => $this->db->fetchRow('SELECT id FROM maildraft WHERE clientid = ? AND userid = ? AND token = ?', [$this->clientId, $this->userId, $token]);
@@ -376,15 +435,24 @@ class Mail_Service_Compose
 		$draft = $this->draft((int)$found['id']);
 		$sourceId = isset($input['sourceid']) && (int)$input['sourceid'] > 0 ? (int)$input['sourceid'] : null;
 		$same = ($input['kind'] ?? null) === $draft['kind'] && $sourceId === ($draft['sourceid'] !== null ? (int)$draft['sourceid'] : null);
-		if ($same && $draft['state'] === 'open') return ['id' => (int)$draft['id'], 'revision' => $this->current((int)$draft['id'], (int)$draft['revision'], $input), 'state' => null];
+		if ($same && $draft['state'] === 'open') {
+			try { return ['id' => (int)$draft['id'], 'revision' => $this->current((int)$draft['id'], (int)$draft['revision'], $input), 'state' => null]; }
+			catch (RuntimeException $exception) {
+				// Sent or discarded by a parallel request since it was read: answered as the closed draft it is now.
+				if ($exception->getCode() !== 410) throw $exception;
+				$draft = $this->draft((int)$draft['id']);
+			}
+		}
 		if ($same && $this->unchanged($draft, $input)) return ['id' => (int)$draft['id'], 'revision' => (int)$draft['revision'], 'state' => 'closed'];
+		if (!$copy) throw $draft['state'] === 'open' ? new RuntimeException('MAIL_DRAFT_CONFLICT', 409) : new RuntimeException('MAIL_DRAFT_CLOSED', 410);
 		return $this->save(0, 0, $input) + ['state' => 'copy'];
 	}
 
 	/**
 	 * Stores the author's input as the next revision of a draft; a new draft is created with its first change. Only the
 	 * revision the author's page knows can be replaced: a late response or a second window never overwrites a newer
-	 * state (409). Sent and discarded drafts are never changed again (410).
+	 * state (409). The state stored already is not written again: a request repeated after a lost answer, or a window
+	 * showing that state, learns the revision holding it. Sent and discarded drafts are never changed again (410).
 	 * @return array{id: int, revision: int}
 	 */
 	public function save(int $id, int $revision, array $input, ?string $token = null): array
@@ -413,21 +481,21 @@ class Mail_Service_Compose
 			return ['id' => $id, 'revision' => 1];
 		}
 		$draft = $this->draft($id);
+		if ($draft['state'] === 'open' && $this->unchanged($draft, $input)) return ['id' => $id, 'revision' => (int)$draft['revision']];
 		$identity = $this->identity((string)$draft['kind'], $draft['sourceid'] !== null ? $this->source((int)$draft['sourceid']) : null, (string)($input['identity'] ?? self::identityKey($draft)));
 		$this->revise($id, $revision, ['mailboxid' => $identity['mailboxid']] + $values);
 		return ['id' => $id, 'revision' => $revision + 1];
 	}
 
 	/**
-	 * The revision that holds exactly the given input: $revision when nothing differs, otherwise the stored next one. Sending
-	 * a form without scripts this way sends what the author sees, never an older or newer state.
+	 * The revision that holds exactly the given input: the stored one when nothing differs (also after a lost answer),
+	 * otherwise the next one stored on top of $revision. Sending a form without scripts this way sends what the author
+	 * sees, never an older or newer state.
 	 */
 	public function current(int $id, int $revision, array $input): int
 	{
-		$draft = $this->draft($id);
-		if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
-		if ((int)$draft['revision'] !== $revision) throw new RuntimeException('MAIL_DRAFT_CONFLICT', 409);
-		return $this->unchanged($draft, $input) ? $revision : $this->save($id, $revision, $input)['revision'];
+		if ($this->draft($id)['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
+		return $this->save($id, $revision, $input)['revision'];
 	}
 
 	// Whether the input holds exactly the stored state of the draft (sender, recipients, subject, text, assignments).
@@ -490,16 +558,20 @@ class Mail_Service_Compose
 		return $parts;
 	}
 
-	/** Adds an uploaded file (DEEC_Emailattachment::validUpload()) to the draft as its next revision. */
+	/**
+	 * Adds an uploaded file (DEEC_Emailattachment::validUpload()) to the draft as its next revision. The same file under the
+	 * same name again (a request repeated after a lost answer) is attached once.
+	 */
 	public function upload(int $id, int $revision, string $filename, string $temporary): array
 	{
 		$draft = $this->draft($id);
 		if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
 		if (!is_uploaded_file($temporary) && PHP_SAPI !== 'cli') throw new DomainException('MAIL_COMPOSE_UPLOAD_INVALID');
 		if (!DEEC_Emailattachment::validUpload($filename, $temporary)) throw new DomainException('MAIL_COMPOSE_UPLOAD_INVALID');
-		if (count($draft['files']) >= self::MAX_FILES || array_sum(array_column($draft['files'], 'size')) + filesize($temporary) > self::MAX_ATTACHMENTS) throw new DomainException('MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE');
 		$content = (string)file_get_contents($temporary);
 		$sha256 = hash('sha256', $content);
+		foreach ($draft['files'] as $file) if ($file['path'] !== null && $file['filename'] === $filename && hash_equals((string)$file['sha256'], $sha256)) return ['id' => $id, 'revision' => (int)$draft['revision']];
+		if (count($draft['files']) >= self::MAX_FILES || array_sum(array_column($draft['files'], 'size')) + strlen($content) > self::MAX_ATTACHMENTS) throw new DomainException('MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE');
 		$path = Mail_Model_Database::draftPath($this->clientId, $id, $sha256);
 		Mail_Model_Database::store($path, $content, $sha256);
 		$this->db->beginTransaction();

@@ -1087,7 +1087,32 @@ the first change, then two seconds after each change (*Entwurf gespeichert*; *Ni
 while typing); untouched messages and messages with only the signature are never stored.
 Leaving with unsaved input warns. Each save names the revision it replaces: a late response or
 a second window gets *Dieser Entwurf wurde in einem anderen Fenster geändert* and never
-overwrites the newer state. A sent or discarded draft never comes back. Files are checked like
+overwrites the newer state. A sent or discarded draft never comes back: a save of the editor's
+script arriving late (also one naming only the editor's token) is refused with 410 and stores no
+copy; only the form itself, sent without scripts, keeps a different state as a new draft.
+
+*Connection loss.* Without a connection the editor keeps everything on the page and says so
+(*Keine Verbindung – Änderungen noch nicht gespeichert …*, emphasized); it saves on its own once
+the browser is online again or after ten seconds. A save whose answer was lost may be stored or
+not: it is sent again unchanged before anything newer, and the server answers a state it holds
+already with the revision holding it without writing again (`Mail_Service_Compose::save()`),
+so neither a second draft nor a conflict with itself arises. *Senden*, *Speichern*, removing a
+file and *Verwerfen* are submitted only once the shown state is stored; offline or after a failed
+save nothing is submitted (*Keine Verbindung – nichts gesendet oder geändert …*) and the editor
+stays as it is. A chosen file is uploaded in the background with the shown state; the editor stays
+open until the server holds it, an interrupted upload is repeated once the connection is back, and
+the same file under the same name is attached once even when its answer was lost. *Senden* with a
+chosen file that is not attached yet attaches it first and sends nothing. No offline database is
+kept: closing the page while offline loses what was not saved (the browser warns).
+
+*Withdrawn original.* When the author may no longer read the original of a reply or forward
+(membership ended, folder no longer shared), *Meine Entwürfe* lists the draft as *Original nicht
+mehr zugänglich* without its subject and recipients, and opening it shows only the author's own
+text – what precedes the signature, or without one what precedes the quote and its header line –
+and own uploaded files (`compose/orphan`), never recipients, subject, quote, the original's files
+or a link to it. *Als neue Nachricht übernehmen* turns it into a new message with exactly that text
+and those files (`compose/adopt`, POST with the shown revision); *Entwurf verwerfen* discards it.
+Once the original is readable again, the draft is complete again. Files are checked like
 other email attachments (`DEEC_Emailattachment::validUpload`: PDF, images, CSV, ZIP; 10 MB
 each, 15 MB and 20 files per message) and attached right after choosing them; a reply carries
 no attachments of the original, a forward only its verified parts (byte-exact base64 parts).
@@ -1482,7 +1507,12 @@ tenant); the old messages stay in the existing mailbox.
   alternative, the stored message byte for byte the transmitted one); duplicates, suppression in
   To, Cc and Bcc, the child tenant; drafts, revisions, uploads and discards; parallel replies;
   five parallel sends of one revision, an autosave between two parallel first sends (40 rounds, no
-  deadlock), refusal, partial acceptance (retry with the attachment),
+  deadlock), parallel first sends of which one finds the draft sent meanwhile (30 rounds, always led to
+  the one attempt, never 410), repeated saves and uploads after a lost answer (nothing written twice, a different
+  state still a conflict), a late scripted save after sending (410, no copy), the own text of
+  replies and forwards with and without signature, withdrawn originals in the list and for the
+  draft, and taking the own text over (only the author, only a withdrawn original, only the shown
+  revision; the original's files removed, own files kept), refusal, partial acceptance (retry with the attachment),
   abort after DATA and interrupted attempts; the copy in Sent and its reconciliation; the history;
   assignments (5.2): only senders whose copy may carry them, a send-only member refused before any
   connection and sending without, a foreign target, object right and edit permission withdrawn
@@ -1522,7 +1552,15 @@ tenant); the old messages stay in the existing mailbox.
   and history; further personal senders over the real routes (setup form, token, refused login,
   status, the profile preselected, the required choice in the browser, sending with the chosen
   sender), and a refused copy in Sent stored again by its author only (button, token, no new SMTP
-  attempt). Both run as part of `tests/mail/run.py`. `tests/mail/port465.py` proves personal
+  attempt). `tests/mail/compose_offline.py` continues on that fixture in headless Chromium over
+  the DevTools protocol (network emulation and paused requests): offline before the first save and
+  sending refused until the connection is back, the answer of a stored save lost for a new and an
+  existing draft (also while writing on), sending right after a failed save and while a save is
+  running, an upload interrupted before and after the server attached the file, a second window,
+  late saves after sending and discarding, the sender switch locking assignments (5.2), and drafts
+  whose original was withdrawn by folder share and membership (list, direct call, taking over,
+  discarding), with screenshots of the offline state and the withdrawn draft (DE/EN, 1280/390 px).
+  All run as part of `tests/mail/run.py`. `tests/mail/port465.py` proves personal
   sending over port 465 with implicit TLS: it runs in a user and network namespace of its own
   (`unshare`, without privileges; nothing of the host's network or services is touched), where
   the synthetic server serves 465 with the valid certificate of the test CA (the profile's account,

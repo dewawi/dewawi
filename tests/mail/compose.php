@@ -281,6 +281,19 @@ for ($round = 0; $round < 40; $round++) {
 	if (count($rows) !== 1 || (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE draftid = ?', [$rows[0]['id']]) > 1) $unexpected[] = 'round ' . $round . ': ' . json_encode($rows);
 }
 check($unexpected === [], 'Autosave between two first sends, 40 rounds: one draft, at most one attempt, no other failure: ' . json_encode(array_slice(array_unique($unexpected), 0, 3)));
+// A first send that finds the draft open while a parallel one sends it is led to that attempt as well, never closed (410).
+$unexpected = [];
+for ($round = 0; $round < 30; $round++) {
+	smtpControl(['op' => 'reset']);
+	$token = Mail_Service_Compose::token();
+	$start = microtime(true) + 0.5;
+	$processes = $pipes = $outputs = [];
+	for ($i = 0; $i < 4; $i++) $processes[] = proc_open([PHP_BINARY, __FILE__, 'claim', (string)$start, '503', $token, json_encode(['subject' => "Parallel $round"] + $form)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
+	foreach ($processes as $i => $process) { $outputs[] = trim(stream_get_contents($pipes[$i][1]) . stream_get_contents($pipes[$i][2])); proc_close($process); }
+	$rows = $drafts($token);
+	if (count(array_unique($outputs)) !== 1 || !ctype_digit($outputs[0]) || count($rows) !== 1 || count($received()) !== 1) $unexpected[] = json_encode($outputs);
+}
+check($unexpected === [], 'Parallel first sends, 30 rounds: always the one attempt: ' . json_encode(array_slice(array_unique($unexpected), 0, 3)));
 // Continuing before the id is known: the latest state counts (sender, recipients, text); another message's input never
 // lands in it; another author's token is a different message.
 $token = Mail_Service_Compose::token();
@@ -820,6 +833,61 @@ $boxes(508)->remove($a);
 check(!isset($problems($compose(508)->identities())['mailbox:' . $a]) && fails(fn() => $sender(508)->send($draftA['id'], $draftA['revision'])) === 'MAIL_SENDER_SEND_DENIED', 'A removed sender is gone, its draft is not sent by another one');
 check(smtpControl(['op' => 'state'])['logins'] === 0 && $compose(508)->draft($draftA['id'])['mailboxid'] == $a && $compose(508)->draft($draftB['id'])['state'] === 'open', 'Nothing reached the server; drafts keep their sender and stay open');
 check(Mail_Service_Compose::identityKey(['mailboxid' => null]) === 'user' && Mail_Service_Compose::identityKey(['mailboxid' => (string)$team]) === 'mailbox:' . $team, 'Stored drafts keep their meaning');
+
+// --- 5.1: a request repeated after a lost answer stores nothing twice; a late save never brings a closed message back;
+// a draft whose original was withdrawn keeps only the author's own text and files ---
+$offC = $compose(503);
+$offDraft = $offC->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'subject' => 'Verbindung', 'body' => '<p>eins</p>']);
+$offInput = ['subject' => 'Verbindung', 'body' => '<p>zwei</p>', 'identity' => 'mailbox:' . $team];
+$offStored = $offC->save($offDraft['id'], 1, $offInput);
+check($offC->save($offDraft['id'], 1, $offInput) === $offStored && $offC->save($offDraft['id'], 2, $offInput) === $offStored && (int)$offC->draft($offDraft['id'])['revision'] === 2
+	&& $offC->current($offDraft['id'], 1, $offInput) === 2 && fails(fn() => $offC->save($offDraft['id'], 1, ['body' => '<p>drei</p>'] + $offInput)) === 'MAIL_DRAFT_CONFLICT/409',
+	'A repeated save learns the revision holding its state and writes nothing; a different state of an older revision still conflicts');
+$offTmp = tempnam(sys_get_temp_dir(), 'dw');
+file_put_contents($offTmp, "%PDF-1.4\n% repeated\n%%EOF\n");
+$offFile = $offC->upload($offDraft['id'], 2, 'Wiederholt.pdf', $offTmp);
+check($offC->upload($offDraft['id'], 2, 'Wiederholt.pdf', $offTmp) === $offFile && count($offC->draft($offDraft['id'])['files']) === 1
+	&& $offC->upload($offDraft['id'], 3, 'Andere.pdf', $offTmp)['revision'] === 4 && count($offC->draft($offDraft['id'])['files']) === 2, 'The same file repeated after a lost answer is attached once; another name is another file');
+$offToken = Mail_Service_Compose::token();
+$offForm = ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => 'Spät', 'body' => '<p>gesendet</p>'];
+$offSent = $offC->claim($offToken, $offForm);
+smtpControl(['op' => 'reset']);
+$sender(503)->send($offSent['id'], $offSent['revision']);
+$offCount = static fn() => (int)$db->fetchOne('SELECT COUNT(*) FROM maildraft WHERE clientid = 5 AND userid = 503');
+$offBefore = $offCount();
+check(count($received()) === 1 && fails(fn() => $offC->claim($offToken, ['body' => '<p>später</p>'] + $offForm, false)) === 'MAIL_DRAFT_CLOSED/410' && $offCount() === $offBefore
+	&& $offC->claim($offToken, ['body' => '<p>später</p>'] + $offForm)['state'] === 'copy' && $offCount() === $offBefore + 1, 'A late save of the script after sending brings nothing back; only the form itself keeps a different state as a new draft');
+// Own text: what precedes the signature, without one what precedes the quote and its header; never the quote.
+$offSignature = Mail_Service_Compose::signature('<p>Team Grüße</p>');
+$offOwn = Mail_Service_Compose::ownText('<p>Eigene Antwort äöü</p>' . $offSignature . '<p>Am 1.12. schrieb Nord &lt;nord@kunde.test&gt;:</p><blockquote class="dw-quote"><p>Geheimer Originaltext</p></blockquote><p>Unten</p>');
+check(str_contains($offOwn, 'Eigene Antwort äöü') && str_contains($offOwn, 'dw-signature') && str_contains($offOwn, 'Team Grüße') && !str_contains($offOwn, 'nord@kunde.test') && !str_contains($offOwn, 'Geheim'), 'Own text up to the signature: ' . $offOwn);
+check(Mail_Service_Compose::ownText('<p>Ohne Signatur</p><p>Am 1.12. schrieb Nord:</p><blockquote class="dw-quote"><p>Geheim</p></blockquote>') === '<p>Ohne Signatur</p>'
+	&& Mail_Service_Compose::ownText('<p>a</p><p>Am 1.12. schrieb Nord:</p><div><blockquote class="x dw-quote"><p>Geheim</p></blockquote></div>') === '<p>a</p>' && Mail_Service_Compose::ownText('<p>Nur eigen</p>') === '<p>Nur eigen</p>'
+	&& Mail_Service_Compose::ownText('<p>Eigen</p><p>-------- Weitergeleitete Nachricht --------<br>Von: nord@kunde.test</p><div class="dw-quote"><p>Geheim</p></div>') === '<p>Eigen</p>', 'Without a signature the quote and its header are left out');
+// A reply with an own file and a forward with the original's part; then the membership of Team ends.
+$offSource = $message($team, ['subject' => 'Vertraulich', 'fromaddress' => 'nord@kunde.test', 'messageid' => 'offline1@kunde.test', 'bodyhtml' => '<p>Geheimer Originaltext</p>']);
+$offReply = $offC->save(0, 0, ['kind' => 'reply', 'sourceid' => $offSource, 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => 'AW: Vertraulich',
+	'body' => '<p>Eigene Antwort</p>' . $offSignature . Mail_Service_Compose::quote($offC->source($offSource), 'reply')]);
+$offReply = $offC->upload($offReply['id'], 1, 'Eigene Notiz.pdf', $offTmp);
+$offForward = $offC->save(0, 0, ['kind' => 'forward', 'sourceid' => $withFile, 'identity' => 'mailbox:' . $team, 'recipients' => 'sued@kunde.test', 'subject' => 'WG: Unterlagen',
+	'body' => '<p>Eigene Weiterleitung</p>' . Mail_Service_Compose::quote($offC->source($withFile), 'forward')]);
+check(count($offC->draft($offForward['id'])['files']) === 1 && $offC->readable($offReply['id']) && $offC->readable($offDraft['id']), 'Both originals readable, the forward carries the original part');
+$offMember = $db->fetchRow('SELECT * FROM mailboxuser WHERE clientid = 5 AND mailboxid = ? AND userid = 503', [$team]);
+$db->delete('mailboxuser', ['clientid = 5', 'mailboxid = ?' => $team, 'userid = 503']);
+$offList = array_column($compose(503)->drafts(), 'readable', 'id');
+check(!$offC->readable($offReply['id']) && !$offC->readable($offForward['id']) && $offC->readable($offDraft['id']) && (int)$offList[$offReply['id']] === 0 && (int)$offList[$offForward['id']] === 0 && (int)$offList[$offDraft['id']] === 1,
+	'Without the membership both originals are withdrawn in the list and for the draft; a new message is not affected');
+check(fails(fn() => $compose(507)->adopt($offReply['id'], 2)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $offC->adopt($offDraft['id'], 4)) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $offC->adopt($offReply['id'], 1)) === 'MAIL_DRAFT_CONFLICT/409', 'Only the author, only a withdrawn original, only the shown revision');
+$offC->adopt($offReply['id'], 2);
+$offC->adopt($offForward['id'], 1);
+$offAdopted = $offC->draft($offReply['id']);
+$offForwarded = $offC->draft($offForward['id']);
+check($offAdopted['kind'] === 'new' && $offAdopted['sourceid'] === null && $offAdopted['subject'] === '' && $offAdopted['recipients'] === '' && (int)$offAdopted['revision'] === 3
+	&& str_contains($offAdopted['body'], 'Eigene Antwort') && !str_contains($offAdopted['body'], 'Geheim') && !str_contains($offAdopted['body'], 'nord@kunde.test') && array_column($offAdopted['files'], 'filename') === ['Eigene Notiz.pdf']
+	&& $offForwarded['files'] === [] && str_contains($offForwarded['body'], 'Eigene Weiterleitung') && !str_contains($offForwarded['body'], 'Unterlagen') && $offForwarded['kind'] === 'new',
+	'Taken over as new messages: own text and own files only, nothing of the originals');
+$db->insert('mailboxuser', $offMember);
 
 // --- 5.4: the local lists page beyond 100 drafts and 20 sends; the files as sent come from the stored message only ---
 $before = $compose(502)->draftCount();

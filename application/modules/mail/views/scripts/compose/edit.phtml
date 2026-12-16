@@ -35,7 +35,7 @@ $hints = function (string $field) use ($e) {
 </div>
 <?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['resend', 'copied'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php if ($this->error): ?><p class="dw-alert dw-alert--<?php echo str_starts_with($this->error, 'MAIL_REPLY_') ? 'warning' : 'danger'; ?>" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
-<p class="dw-alert dw-alert--warning" role="alert" data-mail-conflict hidden><?php echo $e($this->translate('MAIL_DRAFT_CONFLICT')); ?> <a href="<?php echo $e($saved ? $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$draft['id']], 'default', true) : $url('index')); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_RELOAD')); ?></a></p>
+<p class="dw-alert dw-alert--warning" role="alert" data-mail-conflict hidden><span data-mail-conflict-text><?php echo $e($this->translate('MAIL_DRAFT_CONFLICT')); ?></span> <a href="<?php echo $e($saved ? $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$draft['id']], 'default', true) : $url('index')); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_RELOAD')); ?></a></p>
 <?php if ($source): ?>
 <p class="dw-mail-compose-source"><?php echo $e($this->translate($kind === 'forward' ? 'MAIL_COMPOSE_FORWARD_OF' : 'MAIL_COMPOSE_REPLY_TO')); ?>
 	<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$source['id']], 'default', true)); ?>"><?php echo $e(trim((string)$source['subject']) !== '' ? $source['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></a>
@@ -54,9 +54,11 @@ $hints = function (string $field) use ($e) {
 <?php endif; ?>
 <?php // One form for every step: scripts save it in the background; without scripts each button stores the shown state first. ?>
 <form class="dw-mail-compose" method="post" action="<?php echo $e($url('send')); ?>" enctype="multipart/form-data" data-autosave="false" data-mail-compose
-	data-save="<?php echo $e($url('save')); ?>" data-hints="<?php echo $e($url('hints')); ?>" data-contacts="<?php echo $e($url('contacts')); ?>" data-edit="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => '__ID__'], 'default', true)); ?>"
+	data-save="<?php echo $e($url('save')); ?>" data-upload="<?php echo $e($url('upload')); ?>" data-hints="<?php echo $e($url('hints')); ?>" data-contacts="<?php echo $e($url('contacts')); ?>" data-edit="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => '__ID__'], 'default', true)); ?>"
 	data-state-unsaved="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_UNSAVED')); ?>" data-state-saving="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_SAVING')); ?>"
 	data-state-saved="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_SAVED')); ?>" data-state-failed="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_FAILED')); ?>"
+	data-state-offline="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_OFFLINE')); ?>" data-state-step-offline="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_STEP_OFFLINE')); ?>"
+	data-state-uploading="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_UPLOADING')); ?>" data-state-upload-offline="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_UPLOAD_OFFLINE')); ?>"
 	data-confirm-discard="<?php echo $e($this->translate('MAIL_COMPOSE_DISCARD_CONFIRM')); ?>">
 	<input type="hidden" name="id" value="<?php echo (int)$draft['id']; ?>">
 	<input type="hidden" name="revision" value="<?php echo (int)$draft['revision']; ?>">
