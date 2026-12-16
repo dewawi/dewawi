@@ -138,6 +138,25 @@ $check(!in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', $finalErrors, tr
 $quotePositions->addPosition(['parentid' => $manualQuote, 'masterid' => $machinePosition, 'itemid' => $machine, 'possetid' => 0, 'sku' => 'GONE', 'title' => 'Entfallene Option', 'description' => '', 'price' => 0, 'taxrate' => 19, 'quantity' => 1, 'total' => 0, 'currency' => 'EUR', 'uom' => '']);
 $check($hasText($issueTexts($manualQuote), 'GONE ist keine verfügbare Option dieses Artikels mehr'), 'Lost customer wish did not block finalization');
 $db->update('quotepos', ['deleted' => 1], ['parentid = ?' => $manualQuote, 'sku = ?' => 'GONE']);
+// A code naming several options of the item is no free position either; with a decided price it stays a regular position.
+$zubehoer = (int)$db->fetchOne('SELECT optsetid FROM itemopt WHERE id = ?', [$optionIds['RP']]);
+$hydraulik = (int)$db->fetchOne('SELECT optsetid FROM itemopt WHERE id = ?', [$optionIds['P5']]);
+$db->insert('itemopt', ['parentid' => $machine, 'itemid' => $machine, 'optsetid' => $hydraulik, 'sku' => 'RP', 'title' => 'Bedientafel (doppelt)', 'price' => '320.0000', 'clientid' => 500, 'ordering' => 99]); $twice = (int)$db->lastInsertId();
+$wish = (int)$quotePositions->addPosition(['parentid' => $manualQuote, 'masterid' => $machinePosition, 'itemid' => $machine, 'possetid' => 0, 'sku' => 'RP', 'title' => 'Externe Bedientafel', 'description' => '', 'price' => 0, 'taxrate' => 19, 'quantity' => 1, 'total' => 0, 'currency' => 'EUR', 'uom' => '']);
+$check($hasText($issueTexts($manualQuote), 'RP benennt mehrere Optionen dieses Artikels') && $zubehoer !== $hydraulik, 'Ambiguous customer wish did not block finalization: '.json_encode($issueTexts($manualQuote), JSON_UNESCAPED_UNICODE));
+$db->update('quotepos', ['price' => '310.0000'], ['id = ?' => $wish]);
+$check(!$hasText($issueTexts($manualQuote), 'benennt mehrere Optionen'), 'Priced position with an ambiguous code blocked');
+$db->update('quotepos', ['deleted' => 1], ['id = ?' => $wish]); $db->delete('itemopt', ['id = ?' => $twice]);
+// An own item without any options keeps an unpriced wish open; the item itself, other items and free texts stay free.
+$db->insert('item', ['catid' => 0, 'shopid' => 0, 'clientid' => 500, 'sku' => 'ZZZ-SELECTION-04', 'title' => 'Machine without options', 'price' => '9000.0000']); $bare = (int)$db->lastInsertId();
+$bareQuote = $newQuote(); $bareMaster = $addMaster($bareQuote, $bare); $db->update('quotepos', ['sku' => 'ZZZ-SELECTION-04'], ['id = ?' => $bareMaster]);
+foreach([[$bare, 'OLD', 'Entfallene Option'], [$bare, 'ZZZ-SELECTION-04', 'Zweitgerät kostenlos'], [$machine, 'ZZZ-SELECTION-03', 'Leihgerät'], [0, '', 'Hinweis']] as [$itemId, $code, $title])
+	$quotePositions->addPosition(['parentid' => $bareQuote, 'masterid' => $bareMaster, 'itemid' => $itemId, 'possetid' => 0, 'sku' => $code, 'title' => $title, 'description' => '', 'price' => 0, 'taxrate' => 19, 'quantity' => 1, 'total' => 0, 'currency' => 'EUR', 'uom' => '']);
+$bareTexts = array_values(array_filter($issueTexts($bareQuote), fn($text) => str_contains($text, 'Option')));
+$check(count($bareTexts) === 1 && str_contains($bareTexts[0], 'OLD ist keine verfügbare Option dieses Artikels mehr'), 'Wish of an item without options: '.json_encode($issueTexts($bareQuote), JSON_UNESCAPED_UNICODE));
+$db->update('quotepos', ['deleted' => 1], ['parentid = ?' => $bareQuote, 'sku = ?' => 'OLD']);
+$check(!array_filter($issueTexts($bareQuote), fn($text) => str_contains($text, 'Option')), 'Clarified item without options still blocked');
+$db->delete('quotepos', ['parentid = ?' => $bareQuote]); $db->delete('quote', ['id = ?' => $bareQuote]); $db->delete('item', ['id = ?' => $bare]);
 
 // The draft shows the open points of each main position and does not offer package contents again.
 $check($addOption($quote, $thirdMaster, 'PREM')['ok'] === true, 'Package next to EC fans rejected');
@@ -220,8 +239,9 @@ $deviatingEntry = array_values(array_filter($fluidEvidence['selected'], fn($entr
 $check($deviating['valid'] && $deviatingEntry['fluid'] === ['variant' => 'propylene_glycol_water', 'design' => 'ethylene_glycol_water', 'match' => false], 'Deviating delivery not documented as a separate wish');
 $summaryText = implode("\n", array_map(fn($row) => $row['label'].': '.$row['value'], (new ReflectionMethod(Shops_Service_InquirySummary::class, 'equipmentRows'))->invoke(new Shops_Service_InquirySummary('de_DE'), $fluidEvidence, false)));
 $check(str_contains($summaryText, 'Propylenglykol 20 l (PG20) – + 210,00 EUR · Zubehör, lose geliefert · enthält Wasser-Propylenglykol, abweichend vom Auslegungsmedium Wasser-Ethylenglykol (gesonderter Wunsch)'), 'Summary of a deviating delivery: '.$summaryText);
+$machineRow = fn() => (new Items_Model_DbTable_Item())->setClientId(500)->getById($machine); $noRules = ['field' => '', 'hints' => [], 'rules' => []];
 $fluidQuote = $newQuote(); $fluidMaster = $addMaster($fluidQuote); $fluidNotes = $fluidWarnings = [];
-(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $fluidQuote, $fluidMaster, $machine, $fluidEvidence, 19.0, 'EUR', &$fluidNotes, &$fluidWarnings]);
+(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $fluidQuote, $fluidMaster, $machineRow(), $fluidEvidence, $noRules, 19.0, 'EUR', &$fluidNotes, &$fluidWarnings]);
 $fluidPosition = $db->fetchRow('SELECT * FROM quotepos WHERE parentid = ? AND masterid = ? AND sku = ?', [$fluidQuote, $fluidMaster, 'PG20']);
 $check($fluidPosition && (float)$fluidPosition['price'] === 210.0 && str_contains($fluidPosition['description'], 'weicht vom Auslegungsmedium Wasser-Ethylenglykol ab') && in_array('equipment_review', $fluidWarnings, true) && str_contains(implode(' ', $fluidNotes), 'Gesonderter Kundenwunsch'), 'Deviating delivery taken over as a matching fill: '.json_encode([$fluidPosition['description'] ?? null, $fluidNotes], JSON_UNESCAPED_UNICODE));
 $db->delete('quotepos', ['parentid = ?' => $fluidQuote]); $db->delete('quote', ['id = ?' => $fluidQuote]);
@@ -245,7 +265,7 @@ $caseSummary = implode("\n", array_map(fn($row) => $row['label'].': '.$row['valu
 $check(substr_count($caseSummary, 'Premium-Paket (PREM) – Preis auf Anfrage · werkseitig montiert · enthält Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF') === 1 && !str_contains($caseSummary, 'Pumpe P3 (P3)'), 'Package contents not summarized once under the package: '.$caseSummary);
 $caseQuote = $newQuote(); $caseMaster = $addMaster($caseQuote); $db->update('quotepos', ['price' => 12600, 'total' => 12600], ['id = ?' => $caseMaster]);
 $caseNotes = $caseWarnings = [];
-(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $caseQuote, $caseMaster, $machine, $caseEvidence, 19.0, 'EUR', &$caseNotes, &$caseWarnings]);
+(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $caseQuote, $caseMaster, $machineRow(), $caseEvidence, $noRules, 19.0, 'EUR', &$caseNotes, &$caseWarnings]);
 Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($caseQuote, 'sales', 'quote');
 $casePositions = $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? AND deleted = 0 ORDER BY id', [$caseQuote]); $caseSubs = array_column(array_filter($casePositions, fn($p) => (int)$p['masterid'] === $caseMaster), null, 'sku');
 $caseCodes = array_keys($caseSubs); sort($caseCodes);

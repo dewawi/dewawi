@@ -14,42 +14,62 @@
 	// Own shop category, so category selections of the publication tests keep their 45 machines.
 	$db->insert('category',['clientid' => 500,'shopid' => $adminSite,'type' => 'shop','activated' => 1,'title' => 'Synthetic media machines']); $category = (int)$db->lastInsertId();
 
-	// Three synthetic machines (1, 2 and 4 compressors of the synthetic reference model) with own SKUs, so no profile of other tests applies.
-	// Titles without the refrigerant, so the administration search for it also keeps those 45 machines.
-	$machines = ['ZZZ-MEDIA-2100' => ['Synthetic chiller 2100',1,'12600.0000',null],'ZZZ-MEDIA-2200' => ['Synthetic chiller 2200',2,'8540.0000','7686.0000'],'ZZZ-MEDIA-2400' => ['Synthetic chiller 2400',4,'31500.0000',null]];
-	$compressor = $db->fetchOne("SELECT a.description FROM itematr a JOIN item i ON i.id = a.parentid WHERE i.sku = 'ZZZ-SELECTION-03' AND i.clientid = 500 AND a.title = 'Verdichtermodell' AND a.deleted = 0");
+	// Two synthetic compressor curves of the 20 kW class with their own active revisions (kW over Te/Tc in °C, documented below).
+	require_once __DIR__.'/fixtures/bergcold.php';
+	$curves = [];
+	foreach(['ZZZ-MEDIA-COMP' => ['fixture:media:compressor','21.5'],'ZZZ-MEDIA-COMP-S' => ['fixture:media:compressor-small','19.9']] as $sku => [$key,$c0]) {
+		$db->insert('item',['clientid' => 500,'catid' => 0,'sku' => $sku,'manufacturersku' => $sku.'-OEM','title' => 'Synthetic compressor '.$sku]);
+		$record = bergcoldPolynomial($key,$c0,'5'); $record->data->model = $sku.'-OEM'; $record->data->refrigerant = 'R454B';
+		bergcoldAttributeArchive((int)$db->lastInsertId(),$record); $curves[$sku] = $record->data->quantities->cooling_capacity->coefficients_C0_to_C9;
+	}
+	// Four synthetic machines with own SKUs, so no profile of other tests applies: 1, 2 and 4 compressors of the curve above and a
+	// smaller one that covers 20 kW with water only. Titles without the refrigerant, so the administration search for it also keeps
+	// those 45 machines. The 2050 has a special price without a fixed percentage of its list price.
+	$machines = ['ZZZ-MEDIA-2050' => ['Synthetic chiller 2050',1,'11950.0000','10987.0000','ZZZ-MEDIA-COMP-S'],'ZZZ-MEDIA-2100' => ['Synthetic chiller 2100',1,'12600.0000',null,'ZZZ-MEDIA-COMP'],
+		'ZZZ-MEDIA-2200' => ['Synthetic chiller 2200',2,'8540.0000','7686.0000','ZZZ-MEDIA-COMP'],'ZZZ-MEDIA-2400' => ['Synthetic chiller 2400',4,'31500.0000',null,'ZZZ-MEDIA-COMP']];
 	$ids = [];
 	foreach($machines as $sku => [$title,$count,$price,$special]) {
 		$db->insert('item',['clientid' => 500,'catid' => 0,'sku' => $sku,'manufacturersku' => $sku,'title' => $title,'shopid' => $adminSite,'shopcatid' => $category,'shopenabled' => 1,'price' => $price,'specialprice' => $special,'currency' => 'EUR']);
 		$ids[$sku] = (int)$db->lastInsertId();
 	}
-	bergcoldImportAttributes(array_map(fn($m) => [$compressor,(string)$m[1],'1','R454B'],$machines));
+	bergcoldImportAttributes(array_map(fn($m) => [$m[4],(string)$m[1],'1','R454B'],$machines));
 	$skus = array_keys($machines);
 
-	// Maintained option data of the 2100 machine at the reference prices (-1 = on request); packages, exclusions and requirements.
+	// Maintained option lists of the 2100 machine (-1 = on request), anonymous and reproducible after the lists 05 and 09: in 09 the
+	// pumps and the glycol filling change their display group, P3 costs 1,790 instead of 1,800, the premium package keeps its code
+	// but contains IP3 instead of P3 plus LTA and ETV at 15,270 instead of on request, the unchanged MAG package changes its group
+	// title and the maintenance contract gets a price. An unpublished twin machine and a foreign tenant carry the same codes.
 	$header = ['parentsku','set','sku','title','price','deliverymode','configgroup','recommended','technicalref','includes','excludes','requires'];
 	$hydraulic = 'Hydraulik – Pumpen und Pakete';
-	$options = [
-		['ZZZ-MEDIA-2100',$hydraulic,'P2','Pumpe P2','1200','factory','Pumpenausführung','','hydraulic_pump','','',''],
-		['ZZZ-MEDIA-2100',$hydraulic,'P3','Pumpe P3','1800','factory','Pumpenausführung','','hydraulic_pump','','',''],
-		['ZZZ-MEDIA-2100',$hydraulic,'P5','Pumpe P5','2100','factory','Pumpenausführung','','hydraulic_pump','','',''],
-		['ZZZ-MEDIA-2100',$hydraulic,'AF1P','Schmutzfänger AF1P','250','accessory','','','','','',''],
-		['ZZZ-MEDIA-2100',$hydraulic,'KFA','Füllarmatur KFA','300','accessory','Füllarmatur','','','','',''],
-		['ZZZ-MEDIA-2100',$hydraulic,'KFB','Füllarmatur KFB','350','accessory','Füllarmatur','','','','',''],
-		['ZZZ-MEDIA-2100',$hydraulic,'KCF','Kappenventil KCF','120','accessory','','','','','',''],
-		['ZZZ-MEDIA-2100','Regelung','DR','Druckregelung','0','','Lüfterregelung','','','','',''],
-		['ZZZ-MEDIA-2100','Regelung','FRS','Lüfterregelung FRS','1420','factory','Lüfterregelung','','','','',''],
-		['ZZZ-MEDIA-2100','Regelung','FEC','EC-Verflüssigerlüfter','5210','factory','','','','','FRS',''],
-		['ZZZ-MEDIA-2100','Pakete','MAG','Standard-Komplettpaket MAG','6630','factory','','','','P3; AF1P; FRS; KFA; KCF','',''],
-		['ZZZ-MEDIA-2100','Pakete','PREM','Premium-Paket','-1','factory','','','','P3; AF1P; KFA; KCF','',''],
-		['ZZZ-MEDIA-2100','Zubehör','RP','Externe Bedientafel','310','accessory','','','','','',''],
-		['ZZZ-MEDIA-2100','Zubehör','WVT','Wartungsvertrag','-1','service','','','','','',''],
-		['ZZZ-MEDIA-2100','Zubehör','PIPE','Hydraulische Verrohrung','-1','accessory','','','','','',''],
-		['ZZZ-MEDIA-2100','Zubehör','EHE','Elektroheizung','500','accessory','','','','','','P2 | P3 | P5'],
-	];
-	$stream = fopen('php://temp','w+'); foreach(array_merge([$header],$options) as $row) fputcsv($stream,$row,';','"',''); rewind($stream);
-	try { $imported = (new Items_Model_DbTable_Itemopt(['db' => $db]))->setClientId(500)->importCsv($stream,';'); } finally { fclose($stream); }
-	$check($imported['created'] === count($options),'Reference option data not imported: '.json_encode($imported));
+	$list = function(string $version, string $machine) use ($hydraulic): array {
+		$new = $version === '09'; $pumps = $new ? 'Pumpen' : $hydraulic; $packages = $new ? 'Pakete und Sets' : 'Pakete';
+		$pump = fn(string $code, string $price) => [$machine,$pumps,$code,'Pumpe '.$code,$price,'factory','Pumpenausführung','','hydraulic_pump','','',''];
+		$part = fn(string $code, string $title, string $price, string $group = '') => [$machine,$hydraulic,$code,$title,$price,'accessory',$group,'','','','',''];
+		return array_merge([$pump('P2','1200'),$pump('P3',$new ? '1790' : '1800'),$pump('P5','2100')],$new ? [$pump('IP3','2350')] : [],
+			[$part('AF1P','Schmutzfänger AF1P','250'),$part('KFA','Füllarmatur KFA','300','Füllarmatur'),$part('KFB','Füllarmatur KFB','350','Füllarmatur'),$part('KCF','Kappenventil KCF','120')],
+			$new ? [$part('LTA','Leitungsanschluss LTA','160'),$part('ETV','Entlüftungsventil ETV','90')] : [], [
+			[$machine,'Regelung','DR','Druckregelung','0','','Lüfterregelung','','','','',''],
+			[$machine,'Regelung','FRS','Lüfterregelung FRS','1420','factory','Lüfterregelung','','','','',''],
+			[$machine,'Regelung','FEC','EC-Verflüssigerlüfter','5210','factory','','','','','FRS',''],
+			[$machine,$packages,'MAG','Standard-Komplettpaket MAG','6630','factory','','','','P3; AF1P; FRS; KFA; KCF','',''],
+			[$machine,$packages,'PREM','Premium-Paket',$new ? '15270' : '-1','factory','','','',$new ? 'IP3; AF1P; LTA; KFA; KCF; ETV' : 'P3; AF1P; KFA; KCF','',''],
+			[$machine,'Zubehör','RP','Externe Bedientafel','310','accessory','','','','','',''],
+			[$machine,'Zubehör','WVT','Wartungsvertrag',$new ? '6390' : '-1','service','','','','','',''],
+			[$machine,'Zubehör','PIPE','Hydraulische Verrohrung','-1','accessory','','','','','',''],
+			[$machine,'Zubehör','EHE','Elektroheizung','500','accessory','','','','','','P2 | P3 | P5'],
+			[$machine,$new ? 'Hydraulik – Wärmeträger' : 'Wärmeträger','PG30','Füllung Propylenglykol 30 %','420','accessory','','','fluid_supply:propylene_glycol_water','','','']]);
+	};
+	// The regular option import (as Items_OptionController::importAction), per tenant.
+	$importList = function(array $rows, int $client = 500) use ($db,$header): array {
+		$stream = fopen('php://temp','w+'); foreach(array_merge([$header],$rows) as $row) fputcsv($stream,$row,';','"',''); rewind($stream);
+		try { return (new Items_Model_DbTable_Itemopt(['db' => $db]))->setClientId($client)->importCsv($stream,';'); } finally { fclose($stream); }
+	};
+	$db->insert('item',['clientid' => 500,'catid' => 0,'sku' => 'ZZZ-MEDIA-2100-TWIN','manufacturersku' => 'ZZZ-MEDIA-2100','title' => 'Synthetic chiller 2100 (unpublished twin)','price' => '12600.0000','currency' => 'EUR']);
+	$db->insert('client',['id' => 520,'company' => 'Synthetic foreign option owner']);
+	$db->insert('item',['clientid' => 520,'catid' => 0,'sku' => 'ZZZ-MEDIA-2100','manufacturersku' => 'ZZZ-MEDIA-2100','title' => 'Foreign synthetic chiller 2100','price' => '12600.0000','currency' => 'EUR']);
+	$list05 = array_merge($list('05','ZZZ-MEDIA-2100'),$list('05','ZZZ-MEDIA-2100-TWIN')); $list09 = array_merge($list('09','ZZZ-MEDIA-2100'),$list('09','ZZZ-MEDIA-2100-TWIN'));
+	$imported = $importList($list05); $foreign = $importList($list('05','ZZZ-MEDIA-2100'),520);
+	$check($imported['created'] === count($list05) && $foreign['created'] === count($list05) / 2,'Option list 05 not imported: '.json_encode([$imported,$foreign]));
 
 	// Unique profiles for exactly these machines: ethylene and propylene glycol (planning), design targets with pump classes;
 	// the central fluid properties are those of selection-hydraulics-db.php.
@@ -122,16 +142,24 @@
 	$point = ['water_outlet_degC' => '10','ambient_degC' => '35','required_cooling_kW' => '20'];
 	$medium = fn(?string $mixture) => $mixture === null ? $point : $point + ['fluid_mixture' => $mixture,'fluid_concentration_basis' => 'mass_fraction','fluid_concentration_percent' => '30'];
 	$ip = 0; $public = function(array $input) use ($scope,$adminSite,$adapter,$bound,&$ip) { $scope(500,$adminSite); $_SERVER['REMOTE_ADDR'] = '203.0.113.'.(++$ip % 200 + 20); array_map('unlink',glob(BASE_PATH.'/cache/submission-rate/*.json') ?: []); return $adapter->compare($bound,$input); };
-	$water = $public($medium(null)); $reference = [];
-	foreach($water['candidates'] as $candidate) $reference[$candidate['machine']['sku']] = $candidate['cooling_capacity_kW'];
-	$check(array_keys($reference) === $skus && abs($reference['ZZZ-MEDIA-2200'] - 2 * $reference['ZZZ-MEDIA-2100']) < 1e-6,'Water recommendations of the synthetic machines: '.json_encode($reference));
+	// Water reference from the documented coefficients alone: the fixed approaches give Te = 10 - 5 = 5 °C and Tc = 35 + 15 = 50 °C;
+	// the machine capacity is the number of compressors times the cubic Te/Tc polynomial C0..C9 (22.0 kW and 20.4 kW per compressor).
+	$polynomial = fn(array $c, float $te, float $tc) => array_sum(array_map(fn($coefficient, $term) => (float)$coefficient * $term,$c,[1,$te,$tc,$te ** 2,$te * $tc,$tc ** 2,$te ** 3,$te ** 2 * $tc,$te * $tc ** 2,$tc ** 3]));
+	$reference = array_map(fn($m) => $m[1] * $polynomial($curves[$m[4]],10 - 5,35 + 15),$machines);
+	$check(abs($reference['ZZZ-MEDIA-2100'] - 22.0) < 1e-12 && abs($reference['ZZZ-MEDIA-2050'] - 20.4) < 1e-12,'Independent water reference of the synthetic curves: '.json_encode($reference));
+	$water = $public($medium(null));
+	$check(array_column(array_column($water['candidates'],'machine'),'sku') === ['ZZZ-MEDIA-2050','ZZZ-MEDIA-2100','ZZZ-MEDIA-2200'],'Water recommendations (adequate top three): '.json_encode(array_column(array_column($water['candidates'],'machine'),'sku')));
+	foreach($water['candidates'] as $candidate) $check(abs($candidate['cooling_capacity_kW'] - $reference[$candidate['machine']['sku']]) < 1e-9,'Water capacity of '.$candidate['machine']['sku'].' differs from the independent value: '.$candidate['cooling_capacity_kW']);
 	$expected = [];
 	foreach(['water' => null,'ethylene_glycol_water' => 'ethylene_glycol_water','propylene_glycol_water' => 'propylene_glycol_water'] as $case => $mixture) {
 		$result = $public($medium($mixture));
-		$first = $result['candidates'][0];
+		$bySku = array_column(array_map(fn($c) => [$c['machine']['sku'],$c],$result['candidates']),1,0);
+		$first = $bySku['ZZZ-MEDIA-2100'];
 		$capacity = $reference['ZZZ-MEDIA-2100'] * ($factors[$mixture] ?? 1.0);
-		$check(count($result['candidates']) === 3 && $first['machine']['sku'] === 'ZZZ-MEDIA-2100' && abs($first['cooling_capacity_kW'] - $capacity) < 1e-9 && abs($first['deviation_kW'] - ($capacity - 20)) < 1e-9,'Corrected capacity or reserve for '.$case.': '.json_encode($first));
-		$check($mixture === null ? !isset($first['fluid']) : ($first['fluid']['mixture'] === $mixture && (float)$first['fluid']['concentration_percent'] === 30.0 && $first['fluid']['reference_cooling_capacity_kW'] === $reference['ZZZ-MEDIA-2100']),'Medium of '.$case.' not applied (or fallback to water): '.json_encode($first['fluid'] ?? null));
+		// With glycol the 2050 falls below the demand (20.4 kW x 0.97 or 0.96) and is no longer recommended; water values never stand in.
+		$check(array_keys($bySku) === ($mixture === null ? ['ZZZ-MEDIA-2050','ZZZ-MEDIA-2100','ZZZ-MEDIA-2200'] : ['ZZZ-MEDIA-2100','ZZZ-MEDIA-2200','ZZZ-MEDIA-2400']) && ($mixture === null || $reference['ZZZ-MEDIA-2050'] * $factors[$mixture] < 20),'Recommendations for '.$case.': '.json_encode(array_keys($bySku)));
+		$check(abs($first['cooling_capacity_kW'] - $capacity) < 1e-9 && abs($first['deviation_kW'] - ($capacity - 20)) < 1e-9,'Corrected capacity or reserve for '.$case.': '.json_encode($first));
+		$check($mixture === null ? !isset($first['fluid']) : ($first['fluid']['mixture'] === $mixture && (float)$first['fluid']['concentration_percent'] === 30.0 && abs($first['fluid']['reference_cooling_capacity_kW'] - $reference['ZZZ-MEDIA-2100']) < 1e-9),'Medium of '.$case.' not applied (or fallback to water): '.json_encode($first['fluid'] ?? null));
 		$h = $first['hydraulics'];
 		$check($h['status'] === 'calculated' && $h['temperature_spread_K']['value'] === 5.0 && abs($h['required']['volume_flow_m3_h'] - $flow($mixture ?? 'water',20)) < 1e-6 && abs($h['machine']['volume_flow_m3_h'] - $flow($mixture ?? 'water',$capacity)) < 1e-6,'Flows at demand and at machine capacity for '.$case.': '.json_encode($h));
 		$expected[$case] = ['capacity' => $capacity,'reserve' => $capacity - 20,'required_flow' => $flow($mixture ?? 'water',20),'machine_flow' => $flow($mixture ?? 'water',$capacity),'factor' => $factors[$mixture] ?? null];
@@ -145,6 +173,202 @@
 	$check($pumps['suggested_class'] === 'P3' && $pumps['required_external_bar'] === 2.0,'Pump design for propylene glycol: '.json_encode($pumps));
 	$check($loadForm($form)['fields'] === $stored,'Selection checks changed the source form');
 	technicalContext(50,500);
+
+	// Older inquiries after a catalogue change. Inquiries chosen with list 05 keep their stored choice and integrity proof when list
+	// 09 is imported; the open form returns to review; the quote takeover continues an unchanged option after a pure group change,
+	// shows a changed package, unit or technical meaning as the documented wish next to today's version (open until decided),
+	// never maps to another machine, tenant or an ambiguous code and keeps a wish whose options were all removed.
+	Zend_Controller_Action_HelperBroker::addPath(dirname(__DIR__,2).'/application/controllers/helpers','Application_Controller_Action_Helper');
+	Zend_Registry::set('Zend_Locale',new Zend_Locale('de_DE')); Zend_Registry::set('Zend_Currency',new Zend_Currency('EUR','de_DE'));
+	$translator = new DEEC_Translate('de_DE'); foreach(['contacts','sales'] as $module) $translator->loadModule($module); Zend_Registry::set('DEEC_Translate',$translator);
+	$db->insert('contact',['contactid' => 9730,'catid' => 0,'clientid' => 500,'name1' => 'Synthetic catalogue change customer']); $customer = (int)$db->lastInsertId();
+	$mixtures = ['water' => null,'eg' => 'ethylene_glycol_water','pg' => 'propylene_glycol_water'];
+	$answers = ['water' => ['medium' => '0'],'eg' => ['medium' => '1','glykol_typ' => 'eg','glykol_anteil' => '30'],'pg' => ['medium' => '1','glykol_typ' => 'pg','glykol_anteil' => '30']];
+	$equipmentSettings = fn() => Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize(json_decode($loadForm($form)['fields'],true)),$mapping($form))['equipment'];
+	$offerOf = function(array $candidate, string $kind, string $value = '') use ($scope,$adminSite,$equipmentSettings,$mixtures) {
+		$scope(500,$adminSite); $item = (new Shops_Model_DbTable_Item())->getItemBySku($candidate['machine']['sku']);
+		return (new Shops_Service_SelectionEquipment())->offer($item,Shops_Service_SelectionEquipment::base($candidate),array_key_exists('base_price',$candidate),$equipmentSettings(),[],[],$value,[],null,$mixtures[$kind] ?? 'water');
+	};
+	$sent = 0;
+	// Sends one inquiry like the shop: the visitor's choice from the offer shown, verified again when stored ($between runs in between).
+	$send = function(string $kind, string $sku, array $codes, ?callable $between = null) use ($db,$scope,$adminSite,$adapter,$loadForm,$form,$public,$medium,$mixtures,$answers,$offerOf,$customer,&$sent): int {
+		$candidate = array_column(array_map(fn($c) => [$c['machine']['sku'],$c],$public($medium($mixtures[$kind]))['candidates']),1,0)[$sku];
+		$offer = $offerOf($candidate,$kind); $byCode = array_merge(...array_map(fn($g) => array_column($g['options'],null,'code'),$offer['groups'] ?: [['options' => []]]));
+		$value = $offer['digest'].':'.implode(',',array_map(fn($code) => 'o:'.$byCode[$code]['key'],$codes));
+		if($between) $between();
+		$posted = ['einsatzbereich' => '0','kuehlleistung' => '20','vorlauf_temp' => '10','umgebung_temp_max' => '35','pumpe' => '0','geraeuschreduktion' => '0','bergcold_choice' => $candidate['choice'],'ausstattung' => $value,
+			'firma' => 'Synthetic Cooling GmbH','ansprechpartner' => 'Synthetic Person','email' => 'catalogue-change-'.(++$sent).'@example.test','plz' => '12345','stadt' => 'Teststadt','privacy' => '1'] + $answers[$kind];
+		$verify = function(array $selected) use ($offerOf,$kind,$value) {
+			$current = $offerOf($selected,$kind,$value);
+			if(!$current['valid']) throw new DomainException('Selection equipment changed',Shops_Service_SelectionEquipment::CHANGED);
+			return Shops_Service_SelectionEquipment::evidence($current);
+		};
+		$scope(500,$adminSite); $_SERVER['REMOTE_ADDR'] = '198.51.100.'.($sent % 200 + 20); array_map('unlink',glob(BASE_PATH.'/cache/submission-rate/*.json') ?: []);
+		$saved = $adapter->submit($loadForm($form),$posted,$posted,bin2hex(random_bytes(16)),$verify);
+		technicalContext(50,500); $db->update('shopinquirydata',['contactid' => $customer],['id = ?' => $saved['id']]);
+		return (int)$saved['id'];
+	};
+	$take = function(int $id) use ($db): array {
+		technicalContext(50,500); $created = (new Contacts_Service_InquiryWorkflow())->createQuoteDraft($id);
+		$rows = $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? AND deleted = 0 ORDER BY id',[$created['id']]);
+		return $created + ['quote' => $db->fetchRow('SELECT * FROM quote WHERE id = ?',[$created['id']]),'rows' => $rows,'positions' => array_column($rows,null,'sku')];
+	};
+	$prices = fn(array $draft) => array_map(fn($row) => [$row['sku'],(float)$row['price'],(int)!empty($row['masterid'])],$draft['rows']);
+	$issues = function(int $quoteId) use ($db,$translator): array {
+		technicalContext(50,500); Zend_Registry::set('DEEC_Translate',$translator);
+		return array_map(fn($e) => $e['message'].(count($e['args']) > 1 ? ': '.$translator->t((string)$e['args'][1]) : ''),(new DEEC_Document_FinalizeValidator())->validate($db->fetchRow('SELECT * FROM quote WHERE id = ?',[$quoteId]),'sales','quote')['errors']);
+	};
+	$recalculate = fn(int $quoteId) => Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId,'sales','quote');
+	$option = fn(string $code, int $client = 500, string $machine = 'ZZZ-MEDIA-2100') => $db->fetchRow('SELECT o.* FROM itemopt o JOIN item i ON i.id = o.parentid WHERE i.sku = ? AND i.clientid = ? AND o.clientid = ? AND o.sku = ? AND o.deleted = 0',[$machine,$client,$client,$code]);
+
+	// List 05: P3 with propylene glycol, the premium package with accessories and open prices (ethylene glycol), MAG and RP with
+	// water, the glycol filling, P3 again for the ambiguity, other machine and tenant cases.
+	$old = ['pg' => $send('pg','ZZZ-MEDIA-2100',['P3']),'eg' => $send('eg','ZZZ-MEDIA-2100',['PREM','RP','WVT','PIPE']),'water' => $send('water','ZZZ-MEDIA-2100',['MAG','RP']),
+		'fill' => $send('pg','ZZZ-MEDIA-2100',['PG30']),'ambiguous' => $send('pg','ZZZ-MEDIA-2100',['P3']),'removed' => $send('pg','ZZZ-MEDIA-2100',['P3'])];
+	$inquiryData = $db->fetchPairs('SELECT id, data FROM shopinquirydata WHERE id IN ('.implode(',',$old).')');
+	$record = fn(int $id) => json_decode($inquiryData[$id],true)['_selection']['bergcold_public']['equipment'];
+	$check($record($old['eg'])['totals'] === ['known' => '12910.0000','complete' => false,'currency' => 'EUR'] && array_column($record($old['eg'])['selected'],'code') === ['P3','AF1P','KFA','KCF','PREM','RP','WVT','PIPE'] && $record($old['pg'])['totals']['known'] === '14400.0000','List 05 inquiries not documented as shown: '.json_encode($record($old['eg'])['selected']));
+	$quoted = $db->fetchAll('SELECT * FROM quotepos ORDER BY id');
+
+	// The open form chose with list 05; list 09 is imported before sending: the inquiry returns to review and nothing is stored.
+	$count = (int)$db->fetchOne('SELECT COUNT(*) FROM shopinquirydata');
+	try { $send('pg','ZZZ-MEDIA-2100',['P3'],function() use ($importList,$list09,&$imported) { $imported = $importList($list09); }); $check(false,'Changed offer stored from an open form'); }
+	catch(DomainException $e) { $check($e->getCode() === Shops_Service_SelectionEquipment::CHANGED && (int)$db->fetchOne('SELECT COUNT(*) FROM shopinquirydata') === $count,'Open form with a changed offer not sent back to review: '.$e->getMessage()); }
+	$check($imported['created'] === 6 && $imported['removed'] === 0,'List 09 import: '.json_encode($imported));
+	$p3 = $option('P3'); $again = $importList($list09);
+	$stable = fn(array $row) => array_diff_key($row,['modified' => 0,'modifiedby' => 0]);
+	$check($again['created'] === 0 && $again['removed'] === 0 && $stable($option('P3')) === $stable($p3),'Identical repeat import changed options: '.json_encode($again));
+	foreach($old as $id) {
+		$row = $db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?',[$id]);
+		$check($row['data'] === $inquiryData[$id] && Shops_Service_InquirySummary::evidence(json_decode($row['data'],true),$row)['sha256'] !== '','Older inquiry changed or lost its integrity proof: '.$id);
+	}
+
+	// P3 only changed its group: continued at the documented 1,800 with today's 1,790 named; nothing open.
+	$pg = $take($old['pg']);
+	$check($prices($pg) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',1800.0,1]] && (float)$pg['quote']['subtotal'] === 14400.0 && !$issues($pg['id']) && (int)$pg['positions']['P3']['itemid'] === $ids['ZZZ-MEDIA-2100'],'P3 after a pure group change: '.json_encode([$prices($pg),$issues($pg['id']),$pg['quote']['notes']],JSON_UNESCAPED_UNICODE));
+	$check(str_contains($pg['quote']['notes'],'Angefragt: 1.800,00 EUR, aktuell: 1.790,00 EUR') && !str_contains($pg['quote']['notes'],'nicht mehr verfügbar'),'P3 price change not named: '.$pg['quote']['notes']);
+	// The glycol filling changed its group as well and keeps its matching medium.
+	$fill = $take($old['fill']);
+	$check($prices($fill) === [['ZZZ-MEDIA-2100',12600.0,0],['PG30',420.0,1]] && !$issues($fill['id']),'Glycol filling after a group change: '.json_encode([$prices($fill),$issues($fill['id'])]));
+	// PREM kept its code but not its content: documented wish and today's version side by side, open until decided; WVT was on
+	// request and shows today's 6,390 only as a proposal; the known subtotal stays 12,910 with three open prices.
+	$eg = $take($old['eg']); $prem = $eg['positions']['PREM']['description'];
+	$check($prices($eg) === [['ZZZ-MEDIA-2100',12600.0,0],['PREM',0.0,1],['RP',310.0,1],['WVT',0.0,1],['PIPE',0.0,1]] && (float)$eg['quote']['subtotal'] === 12910.0,'Older premium inquiry after list 09: '.json_encode($prices($eg)));
+	foreach(['Angefragt: Premium-Paket (PREM) – Preis auf Anfrage','Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF','Heute: Premium-Paket (PREM) – 15.270,00 EUR','Enthält: Pumpe IP3, Schmutzfänger AF1P, Leitungsanschluss LTA, Füllarmatur KFA, Kappenventil KCF, Entlüftungsventil ETV','Inhalt geändert'] as $part)
+		$check(str_contains($prem,$part),'Premium package does not separate documented and current version ('.$part.'): '.$prem);
+	$check(substr_count($prem,'Pumpe P3') === 1 && substr_count($prem,'Enthält:') === 2,'Premium package mixes old and new contents: '.$prem);
+	$check(str_contains($eg['quote']['notes'],'Wartungsvertrag') && str_contains($eg['quote']['notes'],'6.390,00 EUR') && str_contains($eg['quote']['notes'],'Premium-Paket'),'Proposal or deviation not noted: '.$eg['quote']['notes']);
+	$check(count(array_filter($issues($eg['id']),fn($issue) => str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED'))) === 3,'Open premium package or prices finalizable: '.json_encode($issues($eg['id'])));
+	// The unchanged MAG package only changed its group title.
+	$water = $take($old['water']);
+	$check($prices($water) === [['ZZZ-MEDIA-2100',12600.0,0],['MAG',6630.0,1],['RP',310.0,1]] && (float)$water['quote']['subtotal'] === 19540.0 && !$issues($water['id']) && str_contains($water['positions']['MAG']['description'],'Enthält: Pumpe P3'),'Unchanged package after a group title change: '.json_encode([$prices($water),$issues($water['id'])]));
+	// Staff decisions stay: today's premium version taken over at its price and the open prices entered; a repeated takeover and
+	// a reload change nothing.
+	foreach(['PREM' => '15270.0000','WVT' => '6390.0000','PIPE' => '900.0000'] as $code => $price) $db->update('quotepos',['price' => $price],['id = ?' => $eg['positions'][$code]['id']]);
+	$recalculate($eg['id']); $decided = $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? ORDER BY id',[$eg['id']]);
+	$check(!$issues($eg['id']) && (float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?',[$eg['id']]) === 35470.0,'Decided premium quote still blocked or wrong: '.json_encode($issues($eg['id'])));
+	$check((new Contacts_Service_InquiryWorkflow())->createQuoteDraft($old['eg']) === ['id' => $eg['id'],'created' => false] && $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? ORDER BY id',[$eg['id']]) === $decided,'Repeated takeover changed the decided quote');
+
+	// An ambiguous code (P3 maintained twice), another machine or tenant with P3 while it is gone here: no foreign mapping.
+	$set = (int)$db->fetchOne("SELECT s.id FROM itemoptset s JOIN item i ON i.id = s.parentid WHERE i.sku = 'ZZZ-MEDIA-2100' AND i.clientid = 500 AND s.clientid = 500 AND s.title = 'Zubehör' AND s.deleted = 0");
+	$db->insert('itemopt',['clientid' => 500,'parentid' => $ids['ZZZ-MEDIA-2100'],'itemid' => $ids['ZZZ-MEDIA-2100'],'optsetid' => $set,'sku' => 'P3','title' => 'Pumpe P3 (Ersatzteil)','price' => '640.0000','ordering' => 99]); $duplicate = (int)$db->lastInsertId();
+	$ambiguous = $take($old['ambiguous']);
+	$check($prices($ambiguous) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($ambiguous['positions']['P3']['description'],'nicht eindeutig') && in_array('DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_AMBIGUOUS',['P3']),$issues($ambiguous['id']),true),'Ambiguous code mapped: '.json_encode([$prices($ambiguous),$issues($ambiguous['id'])]));
+	$db->delete('itemopt',['id = ?' => $duplicate]);
+	$db->update('itemopt',['deleted' => 1],['id = ?' => $option('P3')['id']]);
+	$removed = $take($old['removed']);
+	$check($option('P3',500,'ZZZ-MEDIA-2100-TWIN') && $option('P3',520) && $prices($removed) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && (int)$removed['positions']['P3']['itemid'] === $ids['ZZZ-MEDIA-2100'] && str_contains($removed['positions']['P3']['description'],'nicht mehr verfügbar')
+		&& in_array('DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_UNKNOWN',['P3']),$issues($removed['id']),true),'Removed option mapped to the twin or a foreign tenant: '.json_encode([$prices($removed),$issues($removed['id'])]));
+	$db->update('itemopt',['deleted' => 0],['id = ?' => $p3['id']]);
+	technicalContext(50,520); $reject(fn() => (new Contacts_Service_InquiryWorkflow())->createQuoteDraft($old['water']),'Foreign tenant took over an inquiry'); technicalContext(50,500);
+
+	// List 09 inquiries: P3 with propylene glycol 14,390; the premium package with ethylene glycol 27,870 (IP3, AF1P, LTA, KFA, KCF
+	// and ETV each once); premium, RP, WVT and PIPE 34,570 known with only PIPE open; the special prices taken over exactly.
+	$new = ['pg' => $send('pg','ZZZ-MEDIA-2100',['P3']),'eg' => $send('eg','ZZZ-MEDIA-2100',['PREM']),'all' => $send('eg','ZZZ-MEDIA-2100',['PREM','RP','WVT','PIPE']),
+		'unit' => $send('pg','ZZZ-MEDIA-2100',['P3']),'technical' => $send('pg','ZZZ-MEDIA-2100',['P3']),'unavailable' => $send('water','ZZZ-MEDIA-2100',['RP']),'dropped' => $send('water','ZZZ-MEDIA-2100',['RP','WVT']),
+		'special' => $send('water','ZZZ-MEDIA-2200',[]),'other' => $send('water','ZZZ-MEDIA-2050',[])];
+	$draft = $take($new['pg']);
+	$check($prices($draft) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',1790.0,1]] && (float)$draft['quote']['subtotal'] === 14390.0 && !$issues($draft['id']),'List 09 propylene glycol with P3: '.json_encode($prices($draft)));
+	$draft = $take($new['eg']); $contents = $draft['positions']['PREM']['description'];
+	$check($prices($draft) === [['ZZZ-MEDIA-2100',12600.0,0],['PREM',15270.0,1]] && (float)$draft['quote']['subtotal'] === 27870.0 && !$issues($draft['id']) && !str_contains($contents,'Angefragt'),'List 09 ethylene glycol with the premium package: '.json_encode($prices($draft)));
+	foreach(['Pumpe IP3','Schmutzfänger AF1P','Leitungsanschluss LTA','Füllarmatur KFA','Kappenventil KCF','Entlüftungsventil ETV'] as $part) $check(substr_count($contents,$part) === 1,'Premium content not named exactly once: '.$part.' / '.$contents);
+	$all = $take($new['all']);
+	$check($prices($all) === [['ZZZ-MEDIA-2100',12600.0,0],['PREM',15270.0,1],['RP',310.0,1],['WVT',6390.0,1],['PIPE',0.0,1]] && (float)$all['quote']['subtotal'] === 34570.0 && $issues($all['id']) === ['DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED'],'List 09 premium with accessories: '.json_encode([$prices($all),$issues($all['id'])]));
+	$special = $take($new['special']); $other = $take($new['other']);
+	$check($prices($special) === [['ZZZ-MEDIA-2200',7686.0,0]] && $prices($other) === [['ZZZ-MEDIA-2050',10987.0,0]],'Special prices not taken over exactly: '.json_encode([$prices($special),$prices($other)]));
+	// Same code with another unit or technical meaning, or no longer available: never taken over silently.
+	$db->update('itemopt',['uom' => 'Satz'],['id = ?' => $p3['id']]); $unit = $take($new['unit']); $db->update('itemopt',['uom' => $p3['uom']],['id = ?' => $p3['id']]);
+	$check($prices($unit) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($unit['positions']['P3']['description'],'Einheit geändert') && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$issues($unit['id']),true),'Changed unit taken over: '.json_encode($prices($unit)));
+	$db->update('itemopt',['technicalref' => 'hydraulic_pump:P5'],['id = ?' => $p3['id']]); $technical = $take($new['technical']); $db->update('itemopt',['technicalref' => $p3['technicalref']],['id = ?' => $p3['id']]);
+	$check($prices($technical) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($technical['positions']['P3']['description'],'technische Zuordnung geändert') && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$issues($technical['id']),true),'Same code with another technical meaning taken over: '.json_encode($prices($technical)));
+	$rp = $option('RP'); $db->update('itemopt',['price' => '-2.0000'],['id = ?' => $rp['id']]); $unavailable = $take($new['unavailable']); $db->update('itemopt',['price' => $rp['price']],['id = ?' => $rp['id']]);
+	$check($prices($unavailable) === [['ZZZ-MEDIA-2100',12600.0,0],['RP',0.0,1]] && str_contains($unavailable['positions']['RP']['description'],'nicht mehr verfügbar') && $issues($unavailable['id']),'Unavailable option taken over: '.json_encode($prices($unavailable)));
+	// All options of the article removed: the stored wishes stay open; a free text and a free article position do not block; after
+	// the clarification (today's price entered or the wish removed) the quote can be finalized.
+	$db->update('itemopt',['deleted' => 1],['parentid = ?' => $ids['ZZZ-MEDIA-2100'],'clientid = ?' => 500]);
+	$dropped = $take($new['dropped']); $master = (int)$dropped['positions']['ZZZ-MEDIA-2100']['id'];
+	$positionDb = (new Sales_Model_DbTable_Quotepos())->setClientId(500);
+	$positionDb->addPosition(['parentid' => $dropped['id'],'masterid' => $master,'possetid' => 0,'itemid' => 0,'sku' => '','title' => 'Hinweis','description' => 'Freitext zur Lieferung','price' => '','taxrate' => '','quantity' => '','currency' => 'EUR']);
+	$positionDb->addPosition(['parentid' => $dropped['id'],'masterid' => $master,'possetid' => 0,'itemid' => $ids['ZZZ-MEDIA-2200'],'sku' => 'ZZZ-MEDIA-2200','title' => 'Leihgerät','description' => '','price' => 0,'taxrate' => (float)$dropped['positions']['ZZZ-MEDIA-2100']['taxrate'],'quantity' => 1,'total' => 0,'currency' => 'EUR']);
+	$lost = array_values(array_filter($issues($dropped['id']),fn($issue) => str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_CONFIGURATION')));
+	$check($prices($dropped) === [['ZZZ-MEDIA-2100',12600.0,0],['RP',0.0,1],['WVT',0.0,1]] && str_contains($dropped['positions']['RP']['description'],'Angefragt: Externe Bedientafel (RP) – 310,00 EUR') && $lost === ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_UNKNOWN',['RP']),'DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_UNKNOWN',['WVT'])],'Wishes of an article without options lost at finalization: '.json_encode([$prices($dropped),$issues($dropped['id'])]));
+	$db->update('quotepos',['price' => '310.0000'],['id = ?' => $dropped['positions']['RP']['id']]); $db->update('quotepos',['deleted' => 1],['id = ?' => $dropped['positions']['WVT']['id']]); $recalculate($dropped['id']);
+	$check(!array_filter($issues($dropped['id']),fn($issue) => str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_CONFIGURATION') || str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_PRICE')) && (float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?',[$dropped['id']]) === 12910.0,'Clarified quote still blocked: '.json_encode($issues($dropped['id'])));
+	$db->update('itemopt',['deleted' => 0],['parentid = ?' => $ids['ZZZ-MEDIA-2100'],'clientid = ?' => 500]);
+	// Existing quote positions are never rewritten by imports or takeovers.
+	$check(array_slice($db->fetchAll('SELECT * FROM quotepos ORDER BY id'),0,count($quoted)) === $quoted,'Existing quote positions changed');
+	// The actual change of the option lists 05 -> 09 of the reference machine, modeled with synthetic data: P3 keeps 1,790 and
+	// only changes its display group; MAG keeps 6,630, its group and contents with a new title and description; PREM stays in
+	// its group, gets IP3 instead of P3 plus ETV (LTA was already included) and 15,270 instead of on request; WVT gets 6,390.
+	$realHeader = array_merge($header,['description']);
+	$real = function(string $version) use ($hydraulic): array {
+		$new = $version === '09'; $m = 'ZZZ-MEDIA-2100'; $pumps = $new ? 'Hydraulik – Kreislaufpumpen' : $hydraulic; $parts = 'Hydraulik – Zubehör';
+		$pump = fn(string $code, string $price) => [$m,$pumps,$code,'Pumpe '.$code,$price,'factory','Kreislaufpumpe','','hydraulic_pump','','','',''];
+		$part = fn(string $code, string $title, string $price) => [$m,$parts,$code,$title,$price,'accessory','','','','','','',''];
+		return array_merge([$pump('P2','1200'),$pump('P3','1790')],$new ? [$pump('IP3','2350')] : [],
+			[$part('AF1P','Schmutzfänger AF1P','250'),$part('KFA','Füllarmatur KFA','300'),$part('KCF','Kappenventil KCF','120'),$part('LTA','Leitungsanschluss LTA','160'),$part('ETV','Entlüftungsventil ETV','90')],[
+			[$m,'Regelung','FRS','Lüfterregelung FRS','1420','factory','','','','','','',''],
+			[$m,$hydraulic,'MAG',$new ? 'Komplettpaket MAG (Standard)' : 'Standard-Komplettpaket MAG','6630','factory','','','','P3; AF1P; FRS; KFA; KCF','','',$new ? 'Pumpe, Filter, Füll- und Regelarmaturen werkseitig montiert' : 'Standardpaket'],
+			[$m,$hydraulic,'PREM','Premium-Paket',$new ? '15270' : '-1','factory','','','',$new ? 'IP3; AF1P; LTA; KFA; KCF; ETV' : 'P3; AF1P; LTA; KFA; KCF','','',''],
+			[$m,'Zubehör','RP','Externe Bedientafel','310','accessory','','','','','','',''],
+			[$m,'Zubehör','WVT','Wartungsvertrag',$new ? '6390' : '-1','service','','','','','','',''],
+			[$m,'Zubehör','PIPE','Hydraulische Verrohrung','-1','accessory','','','','','','','']]);
+	};
+	$importReal = function(string $version) use ($db,$realHeader,$real): array {
+		$stream = fopen('php://temp','w+'); foreach(array_merge([$realHeader],$real($version)) as $row) fputcsv($stream,$row,';','"',''); rewind($stream);
+		try { return (new Items_Model_DbTable_Itemopt(['db' => $db]))->setClientId(500)->importCsv($stream,';'); } finally { fclose($stream); }
+	};
+	$importReal('05');
+	$history = ['pg' => $send('pg','ZZZ-MEDIA-2100',['P3']),'water' => $send('water','ZZZ-MEDIA-2100',['MAG','RP']),'eg' => $send('eg','ZZZ-MEDIA-2100',['PREM','RP','WVT','PIPE'])];
+	$historyData = $db->fetchPairs('SELECT id, data FROM shopinquirydata WHERE id IN ('.implode(',',$history).')');
+	$realRecord = fn(int $id) => json_decode($historyData[$id],true)['_selection']['bergcold_public']['equipment'];
+	$check($realRecord($history['pg'])['totals']['known'] === '14390.0000' && $realRecord($history['water'])['totals']['known'] === '19540.0000' && $realRecord($history['eg'])['totals'] === ['known' => '12910.0000','complete' => false,'currency' => 'EUR']
+		&& array_column($realRecord($history['eg'])['selected'],'code') === ['P3','PREM','AF1P','KFA','KCF','LTA','RP','WVT','PIPE'],'Actual list 05 inquiries: '.json_encode(array_column($realRecord($history['eg'])['selected'],'code')));
+	$realImport = $importReal('09');
+	$check($realImport['created'] === 1 && $realImport['removed'] === 0 && $option('P3')['price'] === '1790.0000' && $option('MAG')['title'] === 'Komplettpaket MAG (Standard)','Actual list 09 import: '.json_encode($realImport));
+	foreach($history as $id) $check($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$id]) === $historyData[$id],'Historical inquiry changed by the list 09 import');
+	// P3: continued at the unchanged 1,790 after its display group change, no price note, nothing open.
+	$realPg = $take($history['pg']);
+	$check($prices($realPg) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',1790.0,1]] && (float)$realPg['quote']['subtotal'] === 14390.0 && !$issues($realPg['id']) && !str_contains($realPg['quote']['notes'],'Angefragt:'),'Actual P3 after the group change: '.json_encode([$prices($realPg),$issues($realPg['id'])]));
+	// MAG: continued at 6,630 with today's title and description; the title the customer chose stays visible.
+	$realWater = $take($history['water']); $mag = $realWater['positions']['MAG'];
+	$check($prices($realWater) === [['ZZZ-MEDIA-2100',12600.0,0],['MAG',6630.0,1],['RP',310.0,1]] && (float)$realWater['quote']['subtotal'] === 19540.0 && !$issues($realWater['id'])
+		&& $mag['title'] === 'Komplettpaket MAG (Standard)' && str_contains($mag['description'],'werkseitig montiert') && str_contains($mag['description'],'Angefragt: Standard-Komplettpaket MAG (MAG) – 6.630,00 EUR')
+		&& str_contains($mag['description'],'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF, Lüfterregelung FRS'),'Actual MAG after the title change: '.json_encode([$prices($realWater),$issues($realWater['id']),$mag['description']],JSON_UNESCAPED_UNICODE));
+	// PREM: the requested version (P3 with LTA, on request) and today's (IP3 and ETV, 15,270) side by side and open; WVT stays
+	// open at 0 with today's 6,390 as a proposal; the known subtotal stays 12,910 with three open price decisions.
+	$realEg = $take($history['eg']); $realPrem = $realEg['positions']['PREM']['description'];
+	$check($prices($realEg) === [['ZZZ-MEDIA-2100',12600.0,0],['PREM',0.0,1],['RP',310.0,1],['WVT',0.0,1],['PIPE',0.0,1]] && (float)$realEg['quote']['subtotal'] === 12910.0
+		&& count(array_filter($issues($realEg['id']),fn($issue) => str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED'))) === 3,'Actual premium inquiry after list 09: '.json_encode([$prices($realEg),$issues($realEg['id'])]));
+	foreach(['Angefragt: Premium-Paket (PREM) – Preis auf Anfrage','Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF, Leitungsanschluss LTA','Heute: Premium-Paket (PREM) – 15.270,00 EUR','Enthält: Pumpe IP3, Schmutzfänger AF1P, Leitungsanschluss LTA, Füllarmatur KFA, Kappenventil KCF, Entlüftungsventil ETV','Inhalt geändert'] as $part)
+		$check(str_contains($realPrem,$part),'Actual premium package ('.$part.'): '.$realPrem);
+	$check(substr_count($realPrem,'Leitungsanschluss LTA') === 2 && substr_count($realPrem,'Pumpe P3') === 1 && str_contains($realEg['quote']['notes'],'Wartungsvertrag war bei der Anfrage auf Anfrage. Heute gepflegt: 6.390,00 EUR'),'Actual premium or maintenance proposal: '.$realPrem.' / '.$realEg['quote']['notes']);
+	// Back to list 05 for the browser checks (the shop, the takeover and the import of list 09 in tests/ui/inquiry-conversion.py).
+	$restored = $importList($list05);
+	$check($option('P3')['price'] === '1800.0000' && $option('PREM')['price'] === '-1.0000','List 05 not restored: '.json_encode($restored));
+	foreach(['05' => $list05,'09' => $list09] as $version => $rows) {
+		$stream = fopen($work.'/options-'.$version.'.csv','w'); foreach(array_merge([$header],$rows) as $row) fputcsv($stream,$row,';','"',''); fclose($stream);
+	}
 
 	// The proposal from the stored editor text: exactly the documented three steps, named changes, nothing stored.
 	$text = Admin_Service_InquiryForms::editorText($stored);
@@ -201,5 +425,5 @@
 
 	// Real administration, shop and quote checks (tests/ui/inquiry-conversion.py) on exactly this stored four-step form.
 	file_put_contents($work.'/selection-media-public.json',json_encode(['siteA' => $adminSite,'siteB' => $adminSite,'formid' => $form,'formB' => $form,'machines' => $ids,'expected' => $expected,'converted' => $proposal['fields'],'protected' => $protected($stored),'source' => $stored],JSON_UNESCAPED_UNICODE));
-	echo "PASS: four-step cooling form with heat transfer medium bound to synthetic machines with unique glycol and hydraulic profiles; water, ethylene and propylene glycol at 20 kW / 10 °C / 35 °C / 5 K against independent values; three-step template proposal with named changes, unclear cases kept, nothing stored\n";
+	echo "PASS: four-step cooling form with heat transfer medium bound to synthetic machines with unique glycol and hydraulic profiles; water, ethylene and propylene glycol at 20 kW / 10 °C / 35 °C / 5 K against independent values; older inquiries after the option list 09 import (stored choice and proof unchanged, open form back to review, P3 continued after a pure group change, PREM documented and today's version side by side, ambiguous, removed, unit, technical and unavailable cases open, no twin or foreign mapping, wishes kept without options, staff decisions kept), the actual 05 -> 09 change (P3 at 1,790 after its group change, renamed MAG at 6,630 with the requested title, PREM with P3 and LTA open next to today's IP3, ETV and 15,270, WVT only proposed at 6,390) and list 09 quotes 14,390 / 27,870 / 34,570; three-step template proposal with named changes, unclear cases kept, nothing stored\n";
 })();

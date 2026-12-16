@@ -320,6 +320,20 @@ sub-position are not listed again as optional equipment, and standard equipment 
 group with a chosen option or package content is not listed as included. Existing documents keep
 their positions and values.
 
+Older inquiries after a catalogue change: the stored choice and its integrity proof stay unchanged
+when a new option list is imported; an open form whose offer changed returns to review. The quote
+takeover compares each documented choice with today's offer of the article (maintained options of
+the item client and the current form rules): the same identity, or after a pure group change the
+only option of the article with that code not bound to another article, continues at the
+documented price when unit, technical reference, package contents and availability are unchanged
+(a choice documented on request stays at 0, today's price is only noted as a proposal; a renamed
+option also names the requested title). Otherwise
+the wish stays an open sub-position without price whose description names the requested version
+and today's version with their contents and the reason; the finalization check (also for an
+article without any options left, and for a code naming several options) blocks it until it is
+deliberately priced, replaced or removed. Tests: `tests/items/inquiry-conversion-db.php` (lists 05
+and 09, twin article, foreign tenant, repeat import) and `tests/ui/inquiry-conversion.py`.
+
 Public states follow the option price: an explicit `0` is included standard equipment, a positive
 price is a paid option, `-1` is "on request" and selectable, `-2` is hidden. Empty, invalid or other
 negative prices, a foreign currency or an option price rule are shown as "on request" (never as

@@ -189,6 +189,7 @@ class DEEC_Document_FinalizeValidator
 			foreach ($state['conflicts'] as $positionId => $conflict) $result['errors'][$positionId][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [Sales_Service_PositionConfiguration::describe($conflict + ['state' => $state], $translate)]];
 			foreach ($state['missing'] as $missing) $result['errors'][$missing['key']][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_REQUIRES', [$name($missing['code']), implode($translate('POSITIONS_CONFIGURATION_OR'), array_map($name, $missing['requires']))])]];
 			foreach ($state['unknown'] as $positionId => $code) $result['errors'][$positionId][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_UNKNOWN', [$code])]];
+			foreach ($state['ambiguous'] as $positionId => $code) $result['errors'][$positionId][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_AMBIGUOUS', [$code])]];
 			$result['open'] += $state['open'];
 		}
 		// A quote prepared from an inquiry also keeps its required equipment choices open until the machine's main position

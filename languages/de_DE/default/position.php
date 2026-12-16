@@ -53,6 +53,7 @@
 	'POSITIONS_CONFIGURATION_REQUIRES' => '%1$s erfordert %2$s. Ergänzen Sie die Ausstattung oder entfernen Sie %1$s.',
 	'POSITIONS_CONFIGURATION_PRICE_OPEN' => 'Preis für %s noch offen. Tragen Sie den Verkaufspreis ein.',
 	'POSITIONS_CONFIGURATION_UNKNOWN' => '%s ist keine verfügbare Option dieses Artikels mehr. Ersetzen oder entfernen Sie die Position.',
+	'POSITIONS_CONFIGURATION_AMBIGUOUS' => '%s benennt mehrere Optionen dieses Artikels. Ordnen Sie die Position eindeutig zu oder entfernen Sie sie.',
 	'POSITIONS_CONFIGURATION_OR' => ' oder ',
 	'POSITIONS_CONFIGURATION_CHOICE_REQUIRED' => 'Die Anfrage verlangt eine Auswahl in %s, die noch fehlt (ggf. dem Anbieter überlassen). Ergänzen Sie die passende Ausstattung als Unterposition.',
 	'POSITIONS_CONFIGURATION_CHOICE_SUPPLIER' => 'Die Auswahl in %s hat der Kunde dem Anbieter überlassen. Prüfen Sie, ob eine Ausstattung ergänzt werden soll.',

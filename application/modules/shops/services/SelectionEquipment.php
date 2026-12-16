@@ -79,13 +79,14 @@ class Shops_Service_SelectionEquipment
 	// null (on request); with $pricesShown false no option price or total is part of the result. $describe formats a hint
 	// answer of an earlier field; $labels names earlier shown options so removed choices can be named.
 	// $medium: the design medium of the selection ('water' or a mixture of Items_Service_FluidCorrection::MIXTURES), or null.
-	public function offer(array $item, ?array $base, bool $pricesShown, array $equipment, array $definitions, array $values, $value, array $labels = [], ?callable $describe = null, ?string $medium = null): array
+	// $rows: ['groups' => …, 'options' => …] maintained for the article when not read from the public site (quote takeover).
+	public function offer(array $item, ?array $base, bool $pricesShown, array $equipment, array $definitions, array $values, $value, array $labels = [], ?callable $describe = null, ?string $medium = null, ?array $rows = null): array
 	{
 		$offer = ['machine' => ['itemid' => (int)$item['id'], 'sku' => (string)$item['sku'], 'title' => trim((string)($item['shoptitle'] ?? '')) ?: (string)$item['title']],
 			'prices_shown' => $pricesShown, 'base' => $pricesShown ? $base : null, 'currency' => $pricesShown ? ($base['currency'] ?? null) : null, 'field' => $equipment['field'],
 			'groups' => [], 'packages' => [], 'reasons' => [], 'removed' => [], 'conflict' => false, 'available' => true, 'required' => [], 'requirements' => []];
-		$groups = (new Shops_Model_DbTable_Itemoptset())->getInquiryGroups((int)$item['id']);
-		$options = (new Shops_Model_DbTable_Itemopt())->getInquiryOptions((int)$item['id']);
+		$groups = $rows['groups'] ?? (new Shops_Model_DbTable_Itemoptset())->getInquiryGroups((int)$item['id']);
+		$options = $rows['options'] ?? (new Shops_Model_DbTable_Itemopt())->getInquiryOptions((int)$item['id']);
 		if(count($groups) > Shops_Model_DbTable_Itemoptset::INQUIRY_GROUP_LIMIT || count($options) > Shops_Model_DbTable_Itemopt::INQUIRY_OPTION_LIMIT) {
 			$offer['available'] = false; $offer['reasons'][] = 'equipment_scan_limit'; $groups = $options = [];
 		}

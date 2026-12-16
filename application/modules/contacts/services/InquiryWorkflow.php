@@ -217,7 +217,7 @@ class Contacts_Service_InquiryWorkflow
 					'currency' => $currency,
 					'uom' => $uom,
 				]);
-				if (is_array($machine['equipment'] ?? null)) $this->addEquipment($positionDb, $quoteId, $machinePosition, (int)$item['id'], $machine['equipment'], $taxrate, $currency, $notes, $warnings);
+				if (is_array($machine['equipment'] ?? null)) $this->addEquipment($positionDb, $quoteId, $machinePosition, $item, $machine['equipment'], $this->equipmentSettings($inquiry), $taxrate, $currency, $notes, $warnings);
 				Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId, 'sales', 'quote');
 			}
 
@@ -231,66 +231,105 @@ class Contacts_Service_InquiryWorkflow
 		}
 	}
 
-	// Chosen equipment of a public selection as sub-positions of the machine, like the regular option takeover: paid options at
-	// the documented price, options on request at 0 (finalization then requires a price). Standard equipment and package
-	// components are not charged again; changed, missing and unavailable options are noted for review, never applied silently.
-	private function addEquipment(Sales_Model_DbTable_Quotepos $positionDb, int $quoteId, int $masterId, int $itemId, array $equipment, float $taxrate, string $currency, array &$notes, array &$warnings): void
+	// Chosen equipment of a public selection as sub-positions of the machine, like the regular option takeover. Each documented
+	// choice is compared with today's offer of the article (maintained options of the item client and the current form rules):
+	// an unchanged option, also after a pure change of its group, is taken over at the documented price (on request at 0, a price
+	// maintained today only as a proposal). A changed package content, unit or technical assignment, an ambiguous or no longer
+	// available option stays an open position without price that names the documented wish and today's version separately until
+	// it is deliberately decided. Standard equipment and package components are not charged again.
+	private function addEquipment(Sales_Model_DbTable_Quotepos $positionDb, int $quoteId, int $masterId, array $item, array $equipment, array $settings, float $taxrate, string $currency, array &$notes, array &$warnings): void
 	{
-		$sets = $current = [];
-		foreach ((new Items_Model_DbTable_Itemoptset())->setClientId($this->itemClientId)->getPositionSets($itemId) as $set) $sets[(int)$set->id] = trim((string)$set->title);
-		foreach ((new Items_Model_DbTable_Itemopt())->setClientId($this->itemClientId)->getPositions($itemId) as $option) {
-			if (!isset($sets[(int)$option->optsetid])) continue;
-			$code = trim((string)$option->sku);
-			$current[Shops_Service_SelectionEquipment::key($sets[(int)$option->optsetid], $code !== '' ? 'code:'.$code : 'title:'.trim((string)$option->title))] = $option;
-		}
+		$itemId = (int)$item['id'];
+		$groups = (new Items_Model_DbTable_Itemoptset())->setClientId($this->itemClientId)->getPositionSets($itemId)->toArray();
+		$rows = (new Items_Model_DbTable_Itemopt())->setClientId($this->itemClientId)->getPositions($itemId)->toArray();
+		$offer = (new Shops_Service_SelectionEquipment())->offer($item, null, true, $settings, [], [], '', rows: ['groups' => $groups, 'options' => $rows]);
+		$current = $titles = $codes = [];
+		foreach ($offer['groups'] as $group) foreach ($group['options'] as $option) $current[$option['key']] = $option;
+		foreach ($groups as $group) $titles[(int)$group['id']] = trim((string)$group['title']);
+		foreach ($rows as $row) if (isset($titles[(int)$row['optsetid']]) && ($code = trim((string)$row['sku'])) !== '') $codes[$code][] = $row;
+		$rows = array_column($rows, null, 'id');
+		// Today's option for a documented choice: the same identity, or after a pure group change the only option of the article
+		// with this code that is not bound to another article. Titles and row IDs never identify an option.
+		$resolve = static function(array $entry) use ($current, $titles, $codes, $itemId): array {
+			if (isset($current[$entry['key']])) return ['option' => $current[$entry['key']]];
+			$same = $codes[trim((string)$entry['code'])] ?? [];
+			if (count($same) > 1 || ($same && !in_array((int)$same[0]['itemid'], [0, $itemId], true))) return ['reason' => 'ambiguous'];
+			$key = $same ? Shops_Service_SelectionEquipment::key($titles[(int)$same[0]['optsetid']], 'code:'.trim((string)$same[0]['sku'])) : null;
+			return isset($current[$key]) ? ['option' => $current[$key]] : ['reason' => 'unavailable'];
+		};
+		$identity = static fn(array $option): string => trim((string)$option['code']) !== '' ? 'code:'.trim((string)$option['code']) : 'title:'.trim((string)$option['title']);
+		$name = static fn(array $option): string => trim((string)$option['code']) === '' || $option['code'] === $option['title'] ? (string)$option['title'] : $option['title'].' ('.$option['code'].')';
 		$formatter = new Shops_Service_InquirySummary($this->locale());
 		$money = fn(?float $amount): string => $amount === null ? $this->translate('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $formatter->price(['price' => $amount, 'currency' => $currency]);
+		$state = fn(array $option): string => $option['status'] === 'included' ? $this->translate('INQUIRY_SUMMARY_EQUIPMENT_STANDARD') : $money($option['status'] === 'priced' ? $option['price'] / 10000 : null);
+		$list = fn(array $titles): string => $titles ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CONTENTS', [implode(', ', $titles)]) : '';
 		$open = $contents = $replaced = [];
 		// Package contents are not positions of their own; the package position names them and what they replace.
 		foreach ($equipment['selected'] as $entry) if ($entry['status'] === 'package') {
-			$contents[$entry['package']][] = $entry['title'];
+			$contents[$entry['package']][] = $entry;
 			$replaced[$entry['package']] = array_merge($replaced[$entry['package']] ?? [], $entry['replaces'] ?? []);
 		}
 		foreach ($equipment['selected'] as $entry) {
 			if ($entry['status'] === 'package') continue;
-			$option = $current[$entry['key']] ?? null;
-			if (!$option || Items_Model_DbTable_Itemopt::priceState($option->price) === 'unavailable') {
-				// The customer's wish stays an open sub-position without price; the configuration check blocks finalization
-				// until it is replaced or removed.
-				$notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE', [$entry['title']]); $warnings[] = 'equipment_unavailable';
-				$positionDb->addPosition(['parentid' => $quoteId, 'masterid' => $masterId, 'possetid' => 0, 'itemid' => $option ? ((int)$option->itemid ?: $itemId) : $itemId,
-					'sku' => (string)$entry['code'], 'title' => (string)$entry['title'], 'description' => $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE', [$entry['title']]),
-					'price' => 0, 'taxrate' => $taxrate, 'quantity' => 1, 'total' => 0, 'currency' => $currency, 'uom' => $option ? (string)$option->uom : (string)($entry['uom'] ?? '')]);
-				continue;
-			}
-			$maintained = is_numeric($option->price) && (float)$option->price > 0 ? (float)$option->price : null;
+			$found = $resolve($entry);
+			$option = $found['option'] ?? null;
 			$documented = $entry['status'] === 'priced' && $entry['price'] !== null ? (float)$entry['price'] : null;
-			// Without a shown price (or on request) the maintained price is the start, as in the regular option takeover.
-			$price = $documented ?? $maintained ?? 0.0;
-			if ($documented !== null && $documented !== $maintained) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PRICE_CHANGED', [$entry['title'], $money($documented), $money($maintained)]); $warnings[] = 'price_changed'; }
-			if ($entry['status'] === 'on_request' || $price <= 0) $open[] = $entry['title'];
+			$today = $option ? array_map(static fn(string $key): array => $current[$key], $option['includes']) : [];
+			$reasons = [];
+			if ($option) {
+				if (trim((string)$option['uom']) !== trim((string)($entry['uom'] ?? ''))) $reasons[] = 'UNIT';
+				if (($option['technical'] ?? null) !== ($entry['technical'] ?? null)) $reasons[] = 'TECHNICAL';
+				$before = array_map($identity, $contents[$entry['key']] ?? []); $after = array_map($identity, $today);
+				sort($before); sort($after);
+				if ($before !== $after) $reasons[] = 'CONTENTS';
+			}
 			// A medium delivery that does not match the design medium stays a separate wish to clarify.
 			$fluid = isset($entry['fluid']) && !$entry['fluid']['match'] ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_FLUID_DEVIATES', [$entry['title'], $formatter->medium($entry['fluid']['variant']), $formatter->medium($entry['fluid']['design'])]) : '';
 			if ($fluid !== '') { $notes[] = $fluid; $warnings[] = 'equipment_review'; }
-			$quantity = (float)$entry['quantity'] > 0 ? (float)$entry['quantity'] : 1.0;
 			$replaces = array_values(array_unique(array_merge($entry['replaces'] ?? [], $replaced[$entry['key']] ?? [])));
-			$description = implode("\n", array_filter([trim((string)$option->description),
-				empty($contents[$entry['key']]) ? '' : $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CONTENTS', [implode(', ', $contents[$entry['key']])]),
-				$replaces ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES', [implode(', ', $replaces)]) : '', $fluid], 'strlen'));
+			$documentedContents = $list(array_column($contents[$entry['key']] ?? [], 'title'));
+			$extra = [$replaces ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES', [implode(', ', $replaces)]) : '', $fluid];
+			$requested = $documented !== null || $entry['status'] === 'on_request' ? $money($documented) : $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_NO_PRICE');
+			if (!$option || $reasons || $option['status'] === 'included') {
+				// The documented wish and today's deviation side by side; without price it blocks finalization until decided.
+				if (!$option) {
+					$notes[] = $this->translate($found['reason'] === 'unavailable' ? 'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE' : 'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATES', [$entry['title']]);
+					$warnings[] = $found['reason'] === 'unavailable' ? 'equipment_unavailable' : 'equipment_review';
+				} else { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATES', [$entry['title']]); $warnings[] = 'equipment_review'; }
+				$description = array_merge([$this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REQUESTED', [$name($entry), $requested]), $documentedContents,
+					$option ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_TODAY', [$name($option), $state($option)]) : $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_TODAY_'.strtoupper($found['reason'])),
+					$list(array_column($today, 'title')),
+					$reasons ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATION', [implode(', ', array_map(fn(string $reason): string => $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CHANGED_'.$reason), $reasons))]) : ''], $extra);
+				$positionDb->addPosition(['parentid' => $quoteId, 'masterid' => $masterId, 'possetid' => 0, 'itemid' => $itemId, 'sku' => (string)$entry['code'], 'title' => (string)$entry['title'],
+					'description' => implode("\n", array_filter($description, 'strlen')), 'price' => 0, 'taxrate' => $taxrate, 'quantity' => 1, 'total' => 0, 'currency' => $currency, 'uom' => (string)($entry['uom'] ?? '')]);
+				continue;
+			}
+			$row = $rows[$option['itemoptid']];
+			$maintained = $option['status'] === 'priced' ? $option['price'] / 10000 : null;
+			// The documented customer amount is the start (without shown prices the maintained one, as in the regular option
+			// takeover); a wish documented on request stays open and a price maintained today is only a proposal.
+			$price = $entry['status'] === 'on_request' ? 0.0 : ($documented ?? $maintained ?? 0.0);
+			if ($documented !== null && $documented !== (float)$maintained) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PRICE_CHANGED', [$entry['title'], $money($documented), $money($maintained)]); $warnings[] = 'price_changed'; }
+			if ($entry['status'] === 'on_request' && $maintained !== null) $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PROPOSAL', [$entry['title'], $money($maintained)]);
+			if ($price <= 0) $open[] = $entry['title'];
+			$quantity = (float)$entry['quantity'] > 0 ? (float)$entry['quantity'] : 1.0;
+			// A renamed option names the title the customer chose.
+			$renamed = trim((string)$row['title']) !== trim((string)$entry['title']) ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REQUESTED', [$name($entry), $requested]) : '';
+			$description = implode("\n", array_filter(array_merge([trim((string)$row['description']), $renamed, $documentedContents], $extra), 'strlen'));
 			$positionDb->addPosition([
 				'parentid' => $quoteId,
 				'masterid' => $masterId,
 				'possetid' => 0,
-				'itemid' => (int)$option->itemid ?: $itemId,
-				'sku' => (string)$option->sku,
-				'title' => (string)$option->title,
+				'itemid' => (int)$row['itemid'] ?: $itemId,
+				'sku' => (string)$row['sku'],
+				'title' => (string)$row['title'],
 				'description' => $description,
 				'price' => $price,
 				'taxrate' => $taxrate,
 				'quantity' => $quantity,
 				'total' => $price * $quantity,
 				'currency' => $currency,
-				'uom' => (string)$option->uom,
+				'uom' => (string)$row['uom'],
 			]);
 		}
 		if ($open) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_ON_REQUEST', [implode(', ', $open)]); $warnings[] = 'equipment_review'; }
@@ -325,9 +364,25 @@ class Contacts_Service_InquiryWorkflow
 	{
 		$data = $this->data($inquiry);
 		if (!is_array($data['_selection'] ?? null)) return null;
-		$fields = $inquiry['form_fields'] ?? (new Contacts_Model_DbTable_Inquiry())->getDetail((int)$inquiry['id'])['form_fields'] ?? '';
-		$config = json_decode((string)$fields, true);
+		$config = json_decode($this->formFields($inquiry), true);
 		return (new Shops_Service_InquirySummary($this->locale()))->build(is_array($config) ? $config : [], $data, $inquiry, true);
+	}
+
+	private function formFields(array $inquiry): string
+	{
+		return (string)($inquiry['form_fields'] ?? (new Contacts_Model_DbTable_Inquiry())->getDetail((int)$inquiry['id'])['form_fields'] ?? '');
+	}
+
+	// Current equipment rules of the inquiry form (packages and alternatives defined there); none when the form has no valid ones.
+	private function equipmentSettings(array $inquiry): array
+	{
+		try {
+			$config = Shops_Model_FormConfig::decode($this->formFields($inquiry));
+			$equipment = Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($config), (array)($config['_settings']['selection'] ?? []))['equipment'] ?? null;
+		} catch (InvalidArgumentException $e) {
+			$equipment = null;
+		}
+		return $equipment ?? ['field' => '', 'hints' => [], 'rules' => []];
 	}
 
 	private function technicalDescription(array $summary, array $machine): string

@@ -53,6 +53,7 @@
 	'POSITIONS_CONFIGURATION_REQUIRES' => '%1$s requires %2$s. Add the equipment or remove %1$s.',
 	'POSITIONS_CONFIGURATION_PRICE_OPEN' => 'Price for %s still open. Enter the selling price.',
 	'POSITIONS_CONFIGURATION_UNKNOWN' => '%s is no longer an available option of this item. Replace or remove the position.',
+	'POSITIONS_CONFIGURATION_AMBIGUOUS' => '%s names several options of this item. Assign the position unambiguously or remove it.',
 	'POSITIONS_CONFIGURATION_OR' => ' or ',
 	'POSITIONS_CONFIGURATION_CHOICE_REQUIRED' => 'The inquiry requires a choice in %s that is still missing (possibly left to the supplier). Add the matching equipment as sub-position.',
 	'POSITIONS_CONFIGURATION_CHOICE_SUPPLIER' => 'The customer left the choice in %s to the supplier. Check whether equipment should be added.',

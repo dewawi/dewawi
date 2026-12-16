@@ -104,6 +104,7 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 			foreach ($state['conflicts'] as $conflict) $notes[$masterId][] = Sales_Service_PositionConfiguration::describe($conflict + ['state' => $state], $translate);
 			foreach ($state['missing'] as $missing) $notes[$masterId][] = $translate('POSITIONS_CONFIGURATION_REQUIRES', [$name($missing['code']), implode($translate('POSITIONS_CONFIGURATION_OR'), array_map($name, $missing['requires']))]);
 			foreach ($state['unknown'] as $code) $notes[$masterId][] = $translate('POSITIONS_CONFIGURATION_UNKNOWN', [$code]);
+			foreach ($state['ambiguous'] as $code) $notes[$masterId][] = $translate('POSITIONS_CONFIGURATION_AMBIGUOUS', [$code]);
 			foreach ($state['open'] as $code) $notes[$masterId][] = $translate('POSITIONS_CONFIGURATION_PRICE_OPEN', [$name($code)]);
 		}
 		// Equipment choices of the inquiry a quote was prepared from that are still open.

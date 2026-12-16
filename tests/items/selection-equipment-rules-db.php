@@ -227,7 +227,7 @@
 	$quoteId = (int)(new Sales_Model_DbTable_Quote())->setClientId(500)->create(array_replace((new Sales_Service_CreateDataFactory())->build('quote',$contact),['subtotal' => 0,'taxes' => 0,'total' => 0]));
 	$positionDb = (new Sales_Model_DbTable_Quotepos())->setClientId(500);
 	$master = (int)$positionDb->addPosition(['parentid' => $quoteId,'itemid' => $machine,'possetid' => 0,'sku' => 'ZZZ-SELECTION-03','title' => 'Synthetic rules machine','description' => '','price' => 10350,'taxrate' => 19,'quantity' => 1,'total' => 10350,'currency' => 'EUR','uom' => 'Stk.']);
-	$notes = $warnings = []; $arguments = [$positionDb,$quoteId,$master,$machine,Shops_Service_SelectionEquipment::evidence($pack),19.0,'EUR',&$notes,&$warnings];
+	$notes = $warnings = []; $arguments = [$positionDb,$quoteId,$master,(new Items_Model_DbTable_Item())->setClientId(500)->getById($machine),Shops_Service_SelectionEquipment::evidence($pack),$settings,19.0,'EUR',&$notes,&$warnings];
 	(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class,'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(),$arguments);
 	Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId,'sales','quote');
 	$positions = array_column($db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? AND deleted = 0 ORDER BY id',[$quoteId]),null,'sku');

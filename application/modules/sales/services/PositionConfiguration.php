@@ -19,9 +19,10 @@ class Sales_Service_PositionConfiguration
 	}
 
 	// [master id => ['master' => row, 'positions' => [id => row], 'conflicts' => …, 'missing' => …, 'open' => [id => code],
-	// 'unknown' => [id => code]] for main positions with item options. `open` are chosen options without a decided price (0 or
-	// empty while the option is not standard equipment); `unknown` unpriced sub-positions of the item that name no option of
-	// it any more (a customer wish kept in a draft).
+	// 'unknown' => [id => code], 'ambiguous' => [id => code]] for main positions with item options or kept wishes. `open` are
+	// chosen options without a decided price (0 or empty while the option is not standard equipment); `unknown` unpriced
+	// sub-positions of the item that name no option of it any more (a customer wish kept in a draft, also when the item has no
+	// options left); `ambiguous` unpriced sub-positions of the item whose code names several of its options.
 	public function evaluate(iterable $positions): array
 	{
 		$masters = $children = $result = [];
@@ -32,9 +33,10 @@ class Sales_Service_PositionConfiguration
 		foreach($masters as $id => $master) {
 			// Only main positions with item sub-positions can hold a configuration; others need no option lookup.
 			if(!array_filter($children[$id] ?? [], static fn(array $child): bool => trim((string)($child['sku'] ?? '')) !== '' && (int)($child['itemid'] ?? 0) > 0)) continue;
+			// Items of other clients are never evaluated; an own item without options keeps its wishes open.
 			$options = $this->options((int)($master['itemid'] ?? 0));
-			if(!$options) continue;
-			$chosen = $unknown = [];
+			if($options === null) continue;
+			$chosen = $unknown = $ambiguous = [];
 			$byCode = [];
 			foreach($options as $option) $byCode[trim((string)$option['sku'])][] = $option;
 			foreach($children[$id] ?? [] as $childId => $child) {
@@ -43,10 +45,13 @@ class Sales_Service_PositionConfiguration
 				$itemId = (int)($child['itemid'] ?? 0);
 				if($code === '' || $itemId < 1) continue;
 				if(count($matches) === 1 && in_array($itemId, [(int)$matches[0]['itemid'], (int)$master['itemid']], true)) $chosen[$childId] = $code;
-				// Without a price it is a kept wish for an option that no longer exists, never a free position.
-				elseif(!$matches && $itemId === (int)$master['itemid'] && (!is_numeric($child['price'] ?? null) || (float)$child['price'] == 0.0)) $unknown[$childId] = $code;
+				// Without a price it is a kept wish for an option that no longer exists or is no longer unique, never a free
+				// position; the item itself as a sub-position is not an option.
+				elseif($itemId === (int)$master['itemid'] && $code !== trim((string)($master['sku'] ?? '')) && (!is_numeric($child['price'] ?? null) || (float)$child['price'] == 0.0)) {
+					if($matches) $ambiguous[$childId] = $code; else $unknown[$childId] = $code;
+				}
 			}
-			if(!$chosen && !$unknown) continue;
+			if(!$chosen && !$unknown && !$ambiguous) continue;
 			$configuration = Items_Service_OptionRules::configuration($options, $chosen);
 			$open = [];
 			foreach($chosen as $childId => $code) {
@@ -55,7 +60,7 @@ class Sales_Service_PositionConfiguration
 				if(!isset($configuration['conflicts'][$childId]) && $status !== 'included' && (!is_numeric($price) || (float)$price == 0.0)) $open[$childId] = $code;
 			}
 			$result[$id] = ['master' => $master, 'positions' => $children[$id] ?? [], 'chosen' => $chosen, 'conflicts' => $configuration['conflicts'], 'missing' => $configuration['missing'],
-				'open' => $open, 'unknown' => $unknown, 'options' => $configuration['options'], 'contents' => $configuration['contents']];
+				'open' => $open, 'unknown' => $unknown, 'ambiguous' => $ambiguous, 'options' => $configuration['options'], 'contents' => $configuration['contents']];
 		}
 		return $result;
 	}
@@ -115,16 +120,17 @@ class Sales_Service_PositionConfiguration
 		return $open;
 	}
 
-	private function options(int $itemId): array
+	// Options of an item of the item client; null for other or deleted items.
+	private function options(int $itemId): ?array
 	{
-		if($itemId < 1 || $this->itemClientId < 1) return [];
+		if($itemId < 1 || $this->itemClientId < 1) return null;
 		if(!array_key_exists($itemId, $this->options)) {
 			$items = new Zend_Db_Table('item');
 			$item = $items->fetchRow($items->select()->where('id = ?', $itemId)->where('clientid = ?', $this->itemClientId)->where('deleted = ?', 0));
 			$sets = [];
 			if($item) foreach((new Items_Model_DbTable_Itemoptset())->setClientId($this->itemClientId)->getPositionSets($itemId) as $set) $sets[(int)$set->id] = trim((string)$set->title);
 			$this->options[$itemId] = $item ? array_map(static fn($row): array => ($row = $row->toArray()) + ['set_title' => $sets[(int)($row['optsetid'] ?? 0)] ?? ''],
-				iterator_to_array((new Items_Model_DbTable_Itemopt())->setClientId($this->itemClientId)->getPositions($itemId))) : [];
+				iterator_to_array((new Items_Model_DbTable_Itemopt())->setClientId($this->itemClientId)->getPositions($itemId))) : null;
 		}
 		return $this->options[$itemId];
 	}
