@@ -23,11 +23,12 @@ $this->headScript()->appendFile($this->baseUrl().'/js/inquiry-form-admin.js?v='.
 	</table>
 	<?php $listHtml = ob_get_clean(); if(!$editor) { echo $listHtml."</section>"; return; } ?>
 	<?php $form = $editor['form']; $values = $input ?? ['title' => $form['title'], 'description' => $form['description'], 'fields' => $editor['fields'], 'state' => $editor['state']]; ?>
-	<form method="post" class="dw-card inquiry-form-admin__editor" data-autosave="false" data-inquiry-form-editor data-json-error="<?= $t('ERROR_JSON_BROWSER'); ?>" data-json-position="<?= $t('ERROR_JSON_POSITION'); ?>">
+	<form method="post" class="dw-card inquiry-form-admin__editor" data-autosave="false" data-inquiry-form-editor<?= $this->proposal ? ' data-inquiry-form-proposal' : ''; ?> data-json-error="<?= $t('ERROR_JSON_BROWSER'); ?>" data-json-position="<?= $t('ERROR_JSON_POSITION'); ?>">
 		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>">
 		<input type="hidden" name="formid" value="<?= (int)$form['id']; ?>">
 		<input type="hidden" name="state" value="<?= $this->escape($values['state']); ?>">
 		<h2><?= $this->escape($form['title']); ?></h2>
+		<?php if($this->proposal): ?><div class="dw-alert dw-alert--info" role="status" data-inquiry-form-proposal-changes><p><?= $t('PROPOSAL_READY'); ?></p><ul><?php foreach($this->proposal as $change): ?><li><?= $this->escape(vsprintf($this->translate('INQUIRY_FORM_'.array_shift($change)), array_map('strval', $change))); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 		<?php if($editor['errors'] && !$this->errors): ?><div class="dw-alert dw-alert--warning" role="status"><p><?= $t('STORED_INVALID'); ?></p><ul><?php foreach($editor['errors'] as $error): ?><li><?= $this->escape(vsprintf($this->translate('INQUIRY_FORM_'.array_shift($error)), array_map('strval', $error))); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 		<p><label for="inquiry-form-title"><?= $t('FIELD_TITLE'); ?></label>
 			<input class="dw-input" id="inquiry-form-title" type="text" name="title" maxlength="255" required value="<?= $this->escape($values['title']); ?>"></p>
@@ -43,9 +44,11 @@ $this->headScript()->appendFile($this->baseUrl().'/js/inquiry-form-admin.js?v='.
 		<p class="inquiry-form-admin__actions">
 			<button class="dw-btn dw-btn--primary" type="submit"><?= $t('SAVE'); ?></button>
 			<?php if($editor['url']): ?><a class="dw-btn" href="<?= $this->escape($editor['url']); ?>" target="_blank" rel="noopener" data-inquiry-form-public><?= $t('OPEN_SAVED'); ?></a>
-			<small data-inquiry-form-unsaved hidden><?= $t('UNSAVED'); ?></small><?php endif; ?>
+			<small data-inquiry-form-unsaved<?= $this->proposal ? '' : ' hidden'; ?>><?= $t('UNSAVED'); ?></small><?php endif; ?>
 		</p>
 		<p><small><?= $t('PROTECTED'); ?></small></p>
+		<?php if($editor['combinable'] && !$this->proposal): ?><p class="inquiry-form-admin__proposal"><?= $t('PROPOSAL_HINT'); ?><br>
+			<button class="dw-btn" type="submit" name="propose" value="combine" data-inquiry-form-propose><?= $t('PROPOSAL_COMBINE'); ?></button></p><?php endif; ?>
 	</form>
 	<details class="inquiry-form-admin__others"><summary><?= $this->escape(sprintf($this->translate('INQUIRY_FORM_OTHERS'), count($list['forms']))); ?></summary><?= $listHtml; ?></details>
 </section>

@@ -38,7 +38,8 @@ class Admin_Service_InquiryForms
 		$row = $this->row($c, $formId);
 		$errors = [];
 		try { $this->check($row['fields'], null); } catch(Admin_Service_InquiryFormsException $e) { $errors = $e->errors; }
-		return $c + ['form' => $row, 'fields' => self::editorText($row['fields']), 'state' => self::state($row), 'errors' => $errors, 'url' => $this->publicUrl($c, $formId)];
+		try { $combinable = (bool)self::combineProposal($row['fields']); } catch(Admin_Service_InquiryFormsException $e) { $combinable = false; }
+		return $c + ['form' => $row, 'fields' => self::editorText($row['fields']), 'state' => self::state($row), 'errors' => $errors, 'url' => $this->publicUrl($c, $formId), 'combinable' => $combinable];
 	}
 
 	// Stores title, introduction and (when changed) fields if the form still has the loaded state. Returns the stored row.
@@ -90,6 +91,49 @@ class Admin_Service_InquiryForms
 		}
 		if($errors) throw new Admin_Service_InquiryFormsException($errors);
 		return $compact;
+	}
+
+	// Editable proposal that shows model and equipment in one step: the equipment field moves behind the model field, an
+	// equipment step left empty is dropped (numbered steps behind it close the gap) and equipment.step names the model step.
+	// Nothing else changes. Other fields shown with the models are listed for a decision; nothing is stored here.
+	public static function combineProposal(string $text): array
+	{
+		$config = json_decode($text, false, 64);
+		$settings = $config instanceof stdClass ? ($config->_settings->selection ?? null) : null;
+		$item = $settings->item_field ?? null; $equipment = $settings->equipment->field ?? null; $from = (string)($settings->equipment->step ?? '');
+		if(!is_string($item) || !is_string($equipment) || empty($settings->publication_key) || !Items_Service_SelectionMethods::cooling((string)($settings->method ?? ''))) throw new Admin_Service_InquiryFormsException([['PROPOSAL_NONE']]);
+		$order = array_values(array_diff(array_map('strval', array_keys((array)$config)), ['_settings']));
+		$to = null;
+		foreach($order as $step) foreach(is_array($config->$step) ? $config->$step : [] as $field) if(($field->name ?? null) === $item) $to = $step;
+		$at = array_search($from, $order, true);
+		if($to === null || $at === false || $at <= array_search($to, $order, true) || !is_array($config->$from)) throw new Admin_Service_InquiryFormsException([['PROPOSAL_NONE']]);
+		$moved = array_values(array_filter($config->$from, static fn($field): bool => ($field->name ?? null) === $equipment));
+		if(count($moved) !== 1) throw new Admin_Service_InquiryFormsException([['PROPOSAL_NONE']]);
+		$changes = [['PROPOSAL_MOVED', $equipment, $from, $to, $item], ['PROPOSAL_SETTING', $from, $to]];
+		$config->$from = array_values(array_filter($config->$from, static fn($field): bool => ($field->name ?? null) !== $equipment));
+		$fields = [];
+		foreach($config->$to as $field) { $fields[] = $field; if(($field->name ?? null) === $item) $fields[] = $moved[0]; }
+		$config->$to = $fields;
+		$settings->equipment->step = is_int($settings->equipment->step) ? (int)$to : $to;
+		if(!$config->$from) {
+			// Numbered steps keep counting without a gap; named steps keep their names.
+			$names = array_values(array_diff($order, [$from]));
+			$renamed = $order === array_map('strval', range(1, count($order))) ? array_map('strval', range(1, count($names))) : $names;
+			$result = new stdClass();
+			foreach(array_keys((array)$config) as $key) {
+				$key = (string)$key;
+				if($key === $from) continue;
+				$name = $key === '_settings' ? $key : $renamed[array_search($key, $names, true)];
+				$result->$name = $config->$key;
+			}
+			$changes[] = ['PROPOSAL_REMOVED', $from];
+			foreach($names as $index => $key) if($renamed[$index] !== $key) $changes[] = ['PROPOSAL_RENAMED', $key, $renamed[$index]];
+			$config = $result;
+		}
+		$others = [];
+		foreach($config->$to as $field) if(is_string($field->name ?? null) && !in_array($field->name, [$item, $equipment], true) && ($field->type ?? null) !== 'hidden') $others[] = $field->name;
+		if($others) $changes[] = ['PROPOSAL_OTHERS', $to, implode(', ', $others)];
+		return ['fields' => json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'changes' => $changes];
 	}
 
 	public static function state(array $row): string

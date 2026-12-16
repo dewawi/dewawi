@@ -2,7 +2,7 @@
 
 // Inquiry form administration: plain text and checked field changes of the bound 45-machine form, broken and foreign forms,
 // protected bindings, precise errors, rights, tenant and concurrency, public link and label snapshots of old inquiries.
-(function() use ($db,$adminSite,$formId,$browserForm,$equipmentFixture,$check,$service) {
+(function() use ($db,$adminSite,$formId,$browserForm,$equipmentFixture,$check,$service,$work) {
 	technicalContext(50,500);
 	$forms = new Admin_Service_InquiryForms();
 	$row = fn(int $id) => $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ?',[$id]);
@@ -104,6 +104,65 @@
 	$html = $form->render();
 	$check(str_contains($html,'Ich habe die <a href="/datenschutz" target="_blank" rel="noopener">Datenschutz &amp; AGB</a> gelesen.') && str_contains($html,'Mit &lt;b&gt;fett&lt;/b&gt; und &lt;a href=&quot;javascript:x&quot;&gt;Link&lt;/a&gt;') && !str_contains($html,'javascript:x"'),'Checkbox label link not rebuilt safely: '.$html);
 	$db->update('shopinquiryform',['fields' => json_encode($eqConfig)],['id = ?' => $eq]);
+
+	// Conversion of an anonymous copy shaped like the earlier four-step cooling form: operating data, model with preliminary
+	// questions, equipment alone, contact. The editable proposal only moves the equipment into the model step, drops the then
+	// empty step, closes the numbering gap and sets equipment.step; it names the other fields of the model step for a decision.
+	$eqRow = $row($eq); $require = $eqConfig['requirements']; $pump = array_values(array_filter($require,fn($field) => $field['name'] === 'pumpe'))[0];
+	$fourSteps = ['1' => array_merge([['name' => 'einsatzbereich','type' => 'select','label' => 'Einsatzbereich','required' => true,'options' => ['' => 'Bitte wählen','0' => 'Prozesskühlung','1' => 'Klimakälte']],
+			['name' => 'medium','type' => 'select','label' => 'Medium','required' => true,'options' => ['0' => 'Wasser','1' => 'Wasser/Glykol'],'depends' => ['1' => [['name' => 'glykol_typ','type' => 'select','label' => 'Glykolart','options' => ['0' => 'Ethylenglykol','1' => 'Propylenglykol']],['name' => 'glykol_anteil','type' => 'number','label' => 'Glykolanteil','unit' => '%','attribs' => ['min' => 0,'max' => 60,'step' => 'any']]]]]],
+			array_values(array_filter($require,fn($field) => $field['name'] !== 'pumpe'))),
+		'2' => array_merge($eqConfig['modell'],[$pump,['name' => 'geraeuschreduktion','type' => 'select','label' => 'Geräuschreduktion','options' => ['0' => 'Nein','1' => 'Ja'],'default' => '0'],['name' => 'freitext_optionen','type' => 'textarea','label' => 'Besondere Hinweise']]),
+		'3' => [$eqConfig['ausstattung'][0]],
+		'4' => [['name' => 'firma','type' => 'text','label' => 'Firma','required' => true],$eqConfig['contact'][0],['name' => 'projektname','type' => 'text','label' => 'Projekt'],$eqConfig['contact'][1]],
+		'_settings' => $eqConfig['_settings']];
+	$fourSteps['_settings']['selection']['step'] = '1'; $fourSteps['_settings']['selection']['equipment']['step'] = '3';
+	$fourSteps['_settings']['selection']['equipment']['hints'][] = ['field' => 'geraeuschreduktion','values' => ['1'],'groups' => ['Schallschutz']];
+	// Stored like an existing form (its numbered calculation step is protected in the editor), after the same checks.
+	try { $db->update('shopinquiryform',['fields' => $forms->check(json_encode($fourSteps,JSON_UNESCAPED_UNICODE),json_encode($fourSteps))],['id = ?' => $eq]); }
+	catch(Admin_Service_InquiryFormsException $e) { throw new RuntimeException('Four-step copy not valid: '.json_encode($e->errors)); }
+	$beforeStored = $row($eq)['fields'];
+	$opened = $forms->load($adminSite,$eq);
+	$check($opened['combinable'] && !$forms->load($adminSite,$formId)['combinable'] && !$forms->load($adminSite,$broken)['combinable'],'Combination proposal offered for the wrong forms');
+	$proposal = Admin_Service_InquiryForms::combineProposal($opened['fields']);
+	$expected = $fourSteps; $expected['2'] = array_merge([$fourSteps['2'][0],$fourSteps['3'][0]],array_slice($fourSteps['2'],1)); $expected['3'] = $fourSteps['4']; unset($expected['4']);
+	$expected['_settings']['selection']['equipment']['step'] = '2';
+	$check(json_decode($proposal['fields'],true) === json_decode(json_encode($expected),true) && str_contains($proposal['fields'],'"default": "0"'),'Proposal changed more than the equipment step: '.$proposal['fields']);
+	$check($proposal['changes'] === [['PROPOSAL_MOVED','ausstattung','3','2','bergcold_choice'],['PROPOSAL_SETTING','3','2'],['PROPOSAL_REMOVED','3'],['PROPOSAL_RENAMED','4','3'],['PROPOSAL_OTHERS','2','sku, pumpe, geraeuschreduktion, freitext_optionen']],'Proposal changes not named: '.json_encode($proposal['changes']));
+	$check($row($eq)['fields'] === $beforeStored,'Proposal stored something');
+	foreach([$proposal['fields'],$row($formId)['fields'],'{"1": [','[]'] as $text) {
+		try { Admin_Service_InquiryForms::combineProposal($text); $check(false,'Proposal offered twice or for a form without equipment'); } catch(Admin_Service_InquiryFormsException $e) { $check($e->errors === [['PROPOSAL_NONE']],'Unclear proposal refusal'); }
+	}
+	// Unknown further fields of the equipment step stay there; named steps keep their names.
+	$extra = $fourSteps; $extra['3'][] = ['name' => 'aufstellort','type' => 'text','label' => 'Aufstellort'];
+	$kept = json_decode(Admin_Service_InquiryForms::combineProposal(json_encode($extra))['fields'],true);
+	$check(array_keys($kept) === [1,2,3,4,'_settings'] && $kept[3] === [$extra['3'][1]] && $kept['_settings']['selection']['equipment']['step'] === '2','Further field of the equipment step lost or moved');
+	$named = Admin_Service_InquiryForms::combineProposal(json_encode($eqConfig));
+	$check(array_keys(json_decode($named['fields'],true)) === ['requirements','modell','ausstattung','contact','_settings'] && array_column($named['changes'],0) === ['PROPOSAL_MOVED','PROPOSAL_SETTING','PROPOSAL_OTHERS'],'Named steps renamed or emptied: '.json_encode($named['changes']));
+	// The documented decisions in the editor: remove the preliminary questions with their hints, move the special notes behind
+	// the project name, set the columns. Title and introduction change in the same save; bindings and rules stay.
+	$after = json_decode($proposal['fields'],true);
+	$after['2'] = array_values(array_filter($after['2'],fn($field) => !in_array($field['name'],['pumpe','geraeuschreduktion','freitext_optionen'],true)));
+	$after['_settings']['selection']['equipment']['hints'] = array_values(array_filter($after['_settings']['selection']['equipment']['hints'],fn($hint) => !in_array($hint['field'],['pumpe','geraeuschreduktion'],true)));
+	array_splice($after['3'],3,0,[$expected['2'][5]]);
+	$columns = ['einsatzbereich' => 6,'medium' => 6] + array_fill_keys(array_map(fn($key) => $after['_settings']['selection'][$key],['water_field','ambient_field','capacity_field']),4);
+	foreach($after['1'] as &$field) {
+		if(isset($columns[$field['name']])) $field['col'] = $columns[$field['name']];
+		if($field['name'] === 'medium') foreach($field['depends']['1'] as &$glycol) $glycol['col'] = 6;
+		unset($glycol);
+	}
+	unset($field);
+	try { $stored = $save($eq,['title' => 'Kaltwassersatz auslegen und anfragen','description' => 'Geben Sie Kühlbedarf, Vorlauftemperatur und die höchste Temperatur am Aufstellort an. Anschließend wählen Sie ein Modell und die passende Ausstattung.','fields' => json_encode($after,JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)]); }
+	catch(Admin_Service_InquiryFormsException $e) { throw new RuntimeException('Converted form not saved: '.json_encode($e->errors)); }
+	$converted = json_decode($stored['fields'],true);
+	$check(array_keys($converted) === [1,2,3,'_settings'] && array_column($converted[2],'name') === ['bergcold_choice','ausstattung','sku'] && array_column($converted[3],'name') === ['firma','email','projektname','freitext_optionen','privacy']
+		&& !str_contains($stored['fields'],'pumpe') && !str_contains($stored['fields'],'geraeuschreduktion'),'Converted structure not stored');
+	$settingsBefore = $fourSteps['_settings']; $settingsAfter = $converted['_settings'];
+	unset($settingsBefore['selection']['equipment']['step'],$settingsBefore['selection']['equipment']['hints'],$settingsAfter['selection']['equipment']['step'],$settingsAfter['selection']['equipment']['hints']);
+	$check($settingsAfter === $settingsBefore && $converted['_settings']['selection']['equipment']['step'] === '2' && $converted['_settings']['selection']['equipment']['hints'] === [] && empty($converted['_settings']['selection']['automatic_quote']),'Conversion changed bindings, rules or the automatic quote');
+	$check(Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($converted),$converted['_settings']['selection'])['equipment']['step'] === '2' && !$forms->load($adminSite,$eq)['combinable'],'Converted form not accepted by the selection contract');
+	file_put_contents($work.'/inquiry-form-conversion.json',json_encode(['formid' => $eq,'before' => $beforeStored,'after' => $stored['fields'],'title' => $stored['title'],'description' => $stored['description']],JSON_UNESCAPED_UNICODE));
+	$db->update('shopinquiryform',['fields' => json_encode($eqConfig),'title' => $eqRow['title'],'description' => $eqRow['description']],['id = ?' => $eq]);
 
 	// Concurrency: any change after loading (also of the bound fields by a selection save) is a conflict without partial writes.
 	$loaded = $state($formId); $db->update('shopinquiryform',['title' => 'Parallel geändert'],['id = ?' => $formId]); $snapshot = $row($formId);

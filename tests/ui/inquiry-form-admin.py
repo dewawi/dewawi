@@ -120,6 +120,56 @@ with (work / 'inquiry-form-admin-http.log').open('w') as log:
             check(browser.returncode == 0 and marker.startswith('PASS:'), 'Inquiry form administration browser check failed')
             if shots:
                 subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--user-data-dir=' + str(work / ('chrome-form-shot-' + str(width))), '--window-size=' + str(width) + ',1400', '--force-device-scale-factor=1', '--screenshot=' + str(Path(shots) / ('admin-' + str(width) + '.png')), address + editor], capture_output=True, timeout=90)
+        # Model and equipment in one step: an editable proposal for the form with separate steps, never stored by itself.
+        equipment_form = str(json.loads((work / 'selection-equipment-public.json').read_text())['formid'])
+        equipment_editor = listing + '/formid/' + equipment_form
+        equipment_state = lambda: json.loads(request('/inquiry-form-state?formid=' + equipment_form)[1])
+        separate = equipment_state()
+        status, page = request(equipment_editor)
+        check(status == 200 and 'Vorschlag: Modell und Ausstattung in einem Schritt' in page and page.index('dw-btn--primary') < page.index('name="propose"'), 'Combination proposal not offered after the save button')
+        check('name="propose"' not in request(editor)[1], 'Combination proposal offered for a form without equipment')
+        values = dict(editor_values(page), formid=equipment_form)
+        status, page = request(equipment_editor, dict(values, propose='combine'))
+        proposed = json.loads(editor_values(page)['fields'])
+        check(status == 200 and 'noch nicht gespeichert' in page and '„ausstattung“ von Schritt „ausstattung“ nach Schritt „modell“' in page and 'Bitte entscheiden' in page and 'data-inquiry-form-proposal' in page
+              and '<details class="inquiry-form-admin__json" open>' in page and proposed['_settings']['selection']['equipment']['step'] == 'modell' and [f['name'] for f in proposed['modell']][:2] == ['bergcold_choice', 'ausstattung']
+              and 'name="propose"' not in page and equipment_state() == separate, 'Proposal not shown in the editor or stored')
+        check(request(equipment_editor, dict(values, propose='other'))[0] == 409 and request(equipment_editor, dict(values, propose='combine', csrf='bad'))[0] == 403 and request(equipment_editor, dict(values, propose='combine', language='en'))[0] == 409, 'Unchecked proposal request accepted')
+        status, page = request(equipment_editor, dict(values, propose='combine', fields=editor_values(page)['fields']))
+        check(status == 422 and 'Kein Vorschlag möglich' in page and 'bereits in einem Schritt' in page and equipment_state() == separate, 'Repeated proposal not refused')
+        for width in [390, 1280]:
+            script = r'''
+            (async function() {
+              const frame=document.getElementById('workflow'), result=document.getElementById('result');
+              const check=(ok,message)=>{if(!ok)throw Error(message)};
+              const nav=action=>new Promise(resolve=>{frame.onload=resolve;action()});
+              const d=()=>frame.contentDocument;
+              try {
+                await nav(()=>frame.src=TARGET);
+                const form=()=>d().querySelector('[data-inquiry-form-editor]');
+                check(form().querySelector('button[type=submit]').classList.contains('dw-btn--primary'),'Enter in the title would not save');
+                await nav(()=>form().querySelector('[name=propose]').click());
+                const changes=d().querySelector('[data-inquiry-form-proposal-changes]'), unsaved=d().querySelector('[data-inquiry-form-unsaved]');
+                check(changes && changes.querySelectorAll('li').length===3 && form().querySelector('details').open && (!unsaved || !unsaved.hidden),'Proposal not shown as unsaved: '+(changes?changes.textContent:''));
+                form().querySelector('[name=title]').dispatchEvent(new Event('input',{bubbles:true}));
+                check(!unsaved || !unsaved.hidden,'Unsaved proposal marked as saved');
+                check(d().documentElement.scrollWidth<=frame.contentWindow.innerWidth,'Proposal overflows horizontally');
+                check(!form().querySelector('[data-inquiry-form-json-error]').getClientRects().length && changes.querySelector('ul').getBoundingClientRect().top>=changes.querySelector('p').getBoundingClientRect().bottom,'Empty JSON error shown or changes beside their heading');
+                changes.scrollIntoView();
+                result.textContent='PASS: proposal inserted, listed, open and unsaved';
+              } catch(e) { result.textContent='FAIL: '+e.message+' / '+d().body.textContent.slice(0,700); }
+            })();
+            '''.replace('TARGET', json.dumps(equipment_editor))
+            (work / 'admin-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:1360px;border:0}pre{white-space:pre-wrap;margin:0;height:40px;overflow:hidden}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + script + '</script>')
+            args = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--window-size=' + str(width) + ',1400', '--virtual-time-budget=30000']
+            browser = subprocess.run(args + ['--user-data-dir=' + str(work / ('chrome-form-proposal-' + str(width))), '--dump-dom', address + '/browser'], capture_output=True, text=True, timeout=90)
+            marker = html.unescape(browser.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
+            print(str(width) + 'px: ' + marker)
+            check(browser.returncode == 0 and marker.startswith('PASS:'), 'Combination proposal browser check failed')
+            if shots:
+                subprocess.run(args + ['--hide-scrollbars', '--force-device-scale-factor=1', '--user-data-dir=' + str(work / ('chrome-form-proposal-shot-' + str(width))), '--screenshot=' + str(Path(shots) / ('admin-proposal-' + str(width) + '.png')), address + '/browser'], capture_output=True, timeout=90)
+        check(equipment_state() == separate, 'Proposal browser check stored the form')
+        print('PASS: combination proposal for model and equipment (offered only with separate steps, inserted unsaved with named changes, refused when combined, checked request)')
         values = editor_values(request(editor)[1])
         check(request(editor, dict(values, title=original['title'], description=original['description'] or ''))[0] == 200 and stored()['fields'] == original['fields'], 'Original form text not restored')
         print('PASS: inquiry form administration over HTTP (list, rights, CSRF, text-only save, escaping, conflict draft, precise errors, browser JSON position)')

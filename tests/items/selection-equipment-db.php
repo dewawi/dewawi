@@ -102,6 +102,11 @@ return (function() use ($db,$adminSite,$newForm,$unboundForm,$loadForm,$mapping,
 	// Hidden prices: no amounts in the offer, states only.
 	$hidden = $offer($x,$value($plain,['SH']),[],false); $encoded = json_encode($hidden);
 	$check($hidden['totals'] === null && $hidden['base'] === null && !str_contains($encoded,'4205000') && !str_contains($encoded,'9540') && $options($hidden)['SH']['price'] === null && $hidden['digest'] !== $plain['digest'],'Hidden prices exposed in the equipment offer');
+	// The equipment of the combined step and the review on the contact page show amounts only with released prices.
+	$view = new Zend_View(); $view->setScriptPath(dirname(__DIR__,2).'/application/modules/shops/views/scripts');
+	$pages = fn(array $shownOffer) => $view->partial('inquiry/equipment.phtml',['selection' => $shownOffer,'combined' => true]).$view->partial('inquiry/review.phtml',['selection' => $shownOffer]);
+	$check(substr_count($pages($chosen),'9.540,00 EUR') >= 2 && str_contains($pages($chosen),'inquiry-review'),'Released prices missing in the equipment or review');
+	$check(!preg_match('/EUR|\d,\d\d|data-equipment-total|data-equipment-price="[^"]/',$pages($hidden)) && str_contains($pages($hidden),'Schallhaube'),'Hidden prices shown in the equipment or review: '.$pages($hidden));
 
 	// Identical re-import (new row IDs) keeps identities and offer; a changed price or removed option requires a new review.
 	$chosenValue = $value($plain,['SH','P1']);

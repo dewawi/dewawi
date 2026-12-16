@@ -54,7 +54,7 @@
 		Array.prototype.forEach.call(form.querySelectorAll('input[name], textarea[name]'), function(field) { initial[field.name] = field.value; });
 		form.addEventListener('input', function() {
 			var changed = Object.keys(initial).some(function(name) { return form.elements[name].value !== initial[name]; });
-			if(unsaved) unsaved.hidden = !changed;
+			if(unsaved) unsaved.hidden = !changed && !form.hasAttribute('data-inquiry-form-proposal');
 			if(!error.hidden) error.hidden = true;
 		});
 		form.addEventListener('submit', function(event) {

@@ -213,7 +213,7 @@ the hidden field, hints from earlier answers and, for older forms, explicit rule
 
 | Key | Meaning |
 | --- | --- |
-| `step` | A step after the model step: a dedicated step or the contact step. Steps after it no longer show the model results. |
+| `step` | The model step itself (model and equipment in one step, see below), a dedicated later step or the contact step. Steps after it no longer show the model results. |
 | `field` | A hidden, optional field of that step without default value. It carries the page's choice (`<offer digest>:<o:key>,<g:key>,…`) and is not stored as inquiry data. |
 | `hints` | Highlights (and opens) groups when an earlier answer has one of the values: `groups` names visible option groups, `components` alternatives groups of the options (at least one of both). With `"require": true` the answer is an equipment requirement: until an option of these groups is chosen (or included as standard, part of a chosen package or left to the supplier) the page shows a notice, the amount stays a subtotal and the inquiry documents the open requirement. Hints never select anything. At most 50. |
 | `rules` | Older form rules, still applied: `one_of`: listed options or all options of a group are alternatives. `includes`: a package option contains other options, which are then not charged again. Options are referenced by group and code (or title). At most 100. New rules belong to the option data. |
@@ -221,6 +221,27 @@ the hidden field, hints from earlier answers and, for older forms, explicit rule
 Without rules all options are combinable and every combination is marked for technical review
 (`equipment_compatibility_unverified`); nothing is preselected. Pump, tank or head sizing is not
 derived. Per group the customer can leave the choice to the supplier.
+
+#### Model and equipment in one step
+
+When `equipment.step` names the step that holds `item_field`, choosing a model loads its equipment
+below the chosen model in the same step (a bounded `refresh=equipment` request that checks the
+choice against the stored operating data and stores nothing). Packages are listed first, nothing
+paid is preselected and the single options stay collapsed behind "Configure individually". The
+following step (normally the contact details) starts with a short review of model, equipment and
+amount with "Change model or equipment"; the inquiry is sent only there. Older forms with a
+separate equipment step keep working unchanged.
+
+A stored form changes only when it is saved again. In *Administration → Shops → edit shop → Inquiry
+forms → (form)* the button "Proposal: model and equipment in one step" (shown only for forms with
+separate steps) puts an editable proposal into the field JSON without saving it: the equipment
+field moves directly behind the model field, an equipment step left empty is removed (numbered
+steps behind it close the gap), and `equipment.step` names the model step. Nothing else changes.
+Other fields of the model step are listed for a decision; preliminary questions that are no longer
+needed are removed together with their `hints`, other fields can be moved to the contact step.
+Columns (`col`, 1–12) lay out fields side by side in the shop; narrow screens use one column.
+"Check and save" validates the result like any other change and keeps the product selection
+binding, rules and `automatic_quote`.
 
 #### Option data and rules
 

@@ -3489,3 +3489,8 @@ cursor: default;
 .inquiry-form-admin__code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; line-height: 1.4; min-height: 24rem; white-space: pre; overflow: auto; tab-size: 2; }
 .inquiry-form-admin__json summary { cursor: pointer; font-weight: 600; margin: var(--dw-space-2, .5rem) 0; }
 .inquiry-form-admin__actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-2, .5rem); align-items: center; }
+.inquiry-form-admin [hidden] { display: none; }
+.inquiry-form-admin .dw-alert { flex-direction: column; }
+.inquiry-form-admin .dw-alert > p, .inquiry-form-admin .dw-alert > ul { margin: 0; }
+.inquiry-form-admin__proposal { border-top: 1px solid var(--dw-border, #dee2e6); padding-top: var(--dw-space-2, .5rem); }
+.inquiry-form-admin__proposal .dw-btn { margin-top: var(--dw-space-1, .25rem); }

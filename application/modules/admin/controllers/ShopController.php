@@ -119,7 +119,7 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 	{
 		$session = new Zend_Session_Namespace('AdminInquiryForm');
 		if(empty($session->csrf)) $session->csrf = bin2hex(random_bytes(32));
-		$this->view->csrf = $session->csrf; $this->view->error = null; $this->view->notice = null; $this->view->errors = []; $this->view->input = null; $this->view->editor = null; $this->view->list = null;
+		$this->view->csrf = $session->csrf; $this->view->error = null; $this->view->notice = null; $this->view->errors = []; $this->view->input = null; $this->view->editor = null; $this->view->list = null; $this->view->proposal = [];
 		$id = (int)$this->_getParam('id'); $request = $this->getRequest(); $service = new Admin_Service_InquiryForms();
 		$this->view->selectionUrl = $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'selection', 'id' => $id], null, true);
 		try {
@@ -132,10 +132,18 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 				$post = $request->getPost(); unset($post['csrf'], $post['formid']);
 				$this->view->input = array_map(static fn($value) => is_string($value) ? $value : '', array_intersect_key($post, array_flip(['title', 'description', 'fields', 'state'])));
 				try {
-					$service->save($id, (int)$formId, $post);
-					$this->view->notice = 'INQUIRY_FORM_SAVED'; $this->view->input = null;
+					if(array_key_exists('propose', $post)) {
+						// An editable proposal replaces the field text in the editor; it is stored only by a later checked save.
+						if($post['propose'] !== 'combine' || array_diff(array_keys($post), ['title', 'description', 'fields', 'state', 'propose']) || count(array_filter($this->view->input, 'is_string')) !== 4) throw new InvalidArgumentException('INQUIRY_FORM_INPUT');
+						$service->load($id, (int)$formId);
+						$proposal = Admin_Service_InquiryForms::combineProposal($post['fields']);
+						$this->view->input['fields'] = $proposal['fields']; $this->view->proposal = $proposal['changes'];
+					} else {
+						$service->save($id, (int)$formId, $post);
+						$this->view->notice = 'INQUIRY_FORM_SAVED'; $this->view->input = null;
+					}
 				} catch(Admin_Service_InquiryFormsException $e) {
-					$this->getResponse()->setHttpResponseCode(422); $this->view->error = 'INQUIRY_FORM_INVALID'; $this->view->errors = $e->errors;
+					$this->getResponse()->setHttpResponseCode(422); $this->view->error = array_key_exists('propose', $post) ? 'INQUIRY_FORM_PROPOSAL_FAILED' : 'INQUIRY_FORM_INVALID'; $this->view->errors = $e->errors;
 				} catch(DomainException $e) {
 					if($e->getMessage() !== 'INQUIRY_FORM_STALE') throw $e;
 					$this->getResponse()->setHttpResponseCode(409); $this->view->error = 'INQUIRY_FORM_STALE';
