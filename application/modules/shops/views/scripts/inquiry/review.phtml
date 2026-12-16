@@ -1,0 +1,36 @@
+<?php
+// Short review of the model and equipment chosen in the combined step, shown with the contact details; the server checks it again on submission.
+$offer = $this->selection;
+$label = fn(string $key, array $args = []): string => $this->escape($this->translate($key, $args));
+$locale = Zend_Registry::isRegistered('Zend_Locale') ? (string)Zend_Registry::get('Zend_Locale') : 'de_DE';
+$money = fn(?int $units): string => $units === null ? '' : $this->escape((str_starts_with($locale, 'de') ? number_format($units / 10000, 2, ',', '.') : number_format($units / 10000, 2, '.', ',')).' '.$offer['currency']);
+$shown = !empty($offer['prices_shown']);
+$chosen = $supplier = [];
+foreach($offer['groups'] ?? [] as $group) {
+	foreach($group['options'] as $option) if($option['selected']) $chosen[] = $option;
+	if(!empty($group['supplier'])) $supplier[] = $group['title'];
+}
+// Packages first, then single options.
+usort($chosen, static fn($a, $b): int => (int)!empty($b['fixed']) <=> (int)!empty($a['fixed']));
+$open = array_merge(array_column(array_filter($chosen, static fn($option): bool => $option['status'] !== 'priced' || $option['price'] === null), 'title'), $supplier);
+?>
+<section class="inquiry-review" aria-labelledby="inquiry-review-title">
+	<h3 class="h6" id="inquiry-review-title"><?= $label('SHOPS_INQUIRY_REVIEW_TITLE'); ?></h3>
+	<?php if(empty($offer['machine'])): ?>
+	<p><?= $label('SHOPS_EQUIPMENT_NO_MODEL'); ?></p>
+	<?php else: ?>
+	<dl class="inquiry-review-list">
+		<dt><?= $label('SHOPS_INQUIRY_REVIEW_MODEL'); ?></dt>
+		<dd><?= $this->escape($offer['machine']['title']); ?><?php if($shown): ?> · <?= isset($offer['base']['price']) ? $money(Shops_Service_SelectionEquipment::units($offer['base']['price'])) : $label('SHOPS_EQUIPMENT_ON_REQUEST'); ?><?php endif; ?></dd>
+		<dt><?= $label('SHOPS_EQUIPMENT_TITLE'); ?></dt>
+		<dd><?= $chosen ? $this->escape(implode(', ', array_column($chosen, 'title'))) : $label('SHOPS_EQUIPMENT_BASE_ONLY'); ?>
+			<?php if($supplier): ?><br><?= $label('SHOPS_INQUIRY_REVIEW_SUPPLIER', [implode(', ', $supplier)]); ?><?php endif; ?></dd>
+		<?php if($shown && !empty($offer['totals'])): ?>
+		<dt><?= $label($offer['totals']['complete'] ? 'SHOPS_EQUIPMENT_TOTAL' : 'SHOPS_EQUIPMENT_SUBTOTAL'); ?></dt>
+		<dd><strong><?= $offer['totals']['known'] === null ? $label('SHOPS_EQUIPMENT_ON_REQUEST') : $money(Shops_Service_SelectionEquipment::units($offer['totals']['known'])); ?></strong>
+			<?php if($open): ?><br><?= $label('SHOPS_EQUIPMENT_OPEN_ITEMS', [implode(', ', $open)]); ?><?php endif; ?></dd>
+		<?php endif; ?>
+	</dl>
+	<?php endif; ?>
+	<button type="button" class="btn btn-link p-0" data-inquiry-back="1"><?= $label('SHOPS_INQUIRY_REVIEW_CHANGE'); ?></button>
+</section>

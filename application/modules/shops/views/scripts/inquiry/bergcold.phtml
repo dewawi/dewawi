@@ -39,7 +39,15 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 		<button type="button" class="btn btn-link p-0" data-inquiry-back="1"><?= $label('CHANGE'); ?></button>
 	</div>
 	<?php endif; ?>
-	<h3 class="h5"><?= $label('RESULTS'); ?></h3>
+	<?php // Combined step: the chosen model stays visible in short form above its equipment; the results open again on demand.
+	if(!empty($this->combined)): ?>
+	<div class="inquiry-bergcold-chosen" data-inquiry-chosen hidden>
+		<p class="mb-1"><span class="inquiry-bergcold-chosen-label"><?= $label('CHOSEN'); ?></span> <strong data-inquiry-chosen-title></strong> <span class="inquiry-bergcold-chosen-price" data-inquiry-chosen-price></span></p>
+		<button type="button" class="btn btn-link p-0" data-inquiry-change-model><?= $label('CHANGE_MODEL'); ?></button>
+	</div>
+	<?php endif; ?>
+	<div class="inquiry-bergcold-models" data-inquiry-models>
+	<h3 class="h5" tabindex="-1" data-inquiry-models-title><?= $label('RESULTS'); ?></h3>
 	<?php if(!$selection['candidates']): ?><p role="status"><?= $label($empty); ?></p><?php else: ?><p><?= $label('PRELIMINARY_SHORT'); ?></p><?php endif; ?>
 	<?php foreach($notices as $notice): ?><p class="inquiry-bergcold-notice" role="status"><?= $label('HYDRAULIC_'.strtoupper($notice)); ?></p><?php endforeach; ?>
 	<div class="inquiry-catalog-items">
@@ -107,7 +115,7 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 			if($warnings): ?>
 			<ul class="inquiry-bergcold-warnings"><?php foreach($warnings as $warning): ?><li><?= $warning; ?></li><?php endforeach; ?></ul>
 			<?php endif; ?>
-			<button type="button" class="btn btn-outline-primary select-catalog-suggestion" aria-pressed="false" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="<?= $this->escape($candidate['choice']); ?>" data-sku="<?= $this->escape($candidate['machine']['sku']); ?>" data-title="<?= $this->escape($title); ?>" data-summary="<?= $this->escape($number($candidate['cooling_capacity_kW']).' kW · '.$this->translate('SHOPS_BERGCOLD_DEVIATION').' '.($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1).' %'); ?>" aria-label="<?= $this->escape($this->translate('SHOPS_BERGCOLD_SELECT').': '.$title); ?>"><?= $label('SELECT'); ?></button>
+			<button type="button" class="btn btn-outline-primary select-catalog-suggestion" aria-pressed="false" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="<?= $this->escape($candidate['choice']); ?>" data-sku="<?= $this->escape($candidate['machine']['sku']); ?>" data-title="<?= $this->escape($title); ?>"<?php if(array_key_exists('base_price', $candidate)): ?> data-price="<?= $candidate['base_price'] === null ? $label('PRICE_ON_REQUEST') : $money($candidate['offer_price'] ?? $candidate['base_price'], $candidate['currency']).' '.$label('NET'); ?>"<?php endif; ?> data-summary="<?= $this->escape($number($candidate['cooling_capacity_kW']).' kW · '.$this->translate('SHOPS_BERGCOLD_DEVIATION').' '.($candidate['deviation_kW'] >= 0 ? '+' : '').$number($candidate['deviation_percent'], 1).' %'); ?>" aria-label="<?= $this->escape($this->translate('SHOPS_BERGCOLD_SELECT').': '.$title); ?>"><?= $label('SELECT'); ?></button>
 		</article>
 	<?php endforeach; ?>
 	</div>
@@ -120,4 +128,5 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 	<?php endif; ?>
 	<p class="inquiry-catalog-choice" aria-live="polite"></p>
 	<button type="button" class="btn btn-outline-secondary clear-catalog-suggestion" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="" data-sku="" data-title=""><?= $label('MANUAL'); ?></button>
+	</div>
 </section>

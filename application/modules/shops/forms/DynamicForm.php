@@ -2,9 +2,12 @@
 
 class Shops_Form_DynamicForm extends DEEC_Form
 {
+	protected array $stepOrder = [];
+
 	public function __construct(array $config, $step = null, string $csrfToken = '', string $inquiryToken = '')
 	{
 		$config = Shops_Model_FormConfig::normalize($config);
+		$this->stepOrder = array_map('strval', array_keys($config));
 		$this->setMethod('post');
  	 	$this->currentStep = $step;
 
@@ -43,6 +46,34 @@ class Shops_Form_DynamicForm extends DEEC_Form
 			'label' => (string)array_key_last($config) === (string)$step ? 'SHOPS_SEND_INQUIRY' : 'SHOPS_FORM_NEXT',
 			'attribs' => ['class' => 'btn btn-primary'],
 		]);
+	}
+
+	public function getStepOrder(): array
+	{
+		return $this->stepOrder;
+	}
+
+	// A checkbox label may name one link, e.g. "Ich habe die <a href="/datenschutz">Datenschutzerklärung</a> gelesen.":
+	// returns its text before, link text, address (site path or https) and text after; null for any other markup.
+	public static function labelLink(string $label): ?array
+	{
+		if(!preg_match('~^([^<>]*)<a\s+href=(["\'])([^"\'<>\s]+)\2(?:\s+(?:target|rel|title)=(["\'])[^"\'<>]*\4)*\s*>([^<>]+)</a>([^<>]*)$~iD', $label, $match)) return null;
+		$url = html_entity_decode($match[3], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		if(!preg_match('~^/(?!/)[^\s\\\\]*$~D', $url) && !(str_starts_with(strtolower($url), 'https://') && filter_var($url, FILTER_VALIDATE_URL))) return null;
+		$text = static fn(string $value): string => html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		return ['before' => $text($match[1]), 'text' => $text($match[5]), 'url' => $url, 'after' => $text($match[6])];
+	}
+
+	// The link of a checkbox label is rebuilt from escaped parts; every other label stays escaped text.
+	protected function renderElementHtml(array $el)
+	{
+		$html = parent::renderElementHtml($el);
+		$label = is_string($el['label'] ?? null) ? $this->translate($el['label']) : '';
+		if(($el['type'] ?? '') !== 'checkbox' || !($link = self::labelLink($label))) return $html;
+		$unit = !empty($el['unit']) ? ' ('.$el['unit'].')' : '';
+		$escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+		$linked = $escape($link['before']).'<a href="'.$escape($link['url']).'" target="_blank" rel="noopener">'.$escape($link['text']).'</a>'.$escape($link['after'].$unit);
+		return str_replace('<span class="dw-checkbox__label">'.htmlspecialchars($label.$unit).'</span>', '<span class="dw-checkbox__label">'.$linked.'</span>', $html);
 	}
 
 	public function isValid(array $data)

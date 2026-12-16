@@ -137,6 +137,8 @@ class Shops_InquiryController extends Shops_Controller_Action
 				return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_STEP_ORDER_INVALID')]);
 			}
 
+			if ($request->getPost('refresh') !== null) return $this->refreshEquipment($step, $post);
+
 			if ($request->getPost('back')) {
 				$currentIndex = array_search($step, $stepOrder);
 				$form->isValid($post);
@@ -198,6 +200,8 @@ class Shops_InquiryController extends Shops_Controller_Action
 			// Save valid data to session under structured key
 			$formValues = $form->getFilteredValues();
 			unset($formValues['csrf_token'], $formValues['inquiry_token'], $formValues['next'], $formValues['back']);
+			// Model and equipment in one step: equipment belongs to a chosen model only.
+			if ($step === $this->combinedStep() && (string)($formValues[$selectionSettings['item_field']] ?? '') === '') $formValues[$selectionSettings['equipment']['field']] = '';
 			$currentIndex = array_search($step, $stepOrder, true);
 			if($formValues !== ($this->formDataSession->formData[$step] ?? null)) $this->discardFollowingSteps($stepOrder, (int)$currentIndex);
 			$this->formDataSession->formData[$step] = $formValues;
@@ -218,6 +222,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				}
 			}
 
+			if ($step === $this->combinedStep() && $this->evaluateSelection(array_merge([], ...array_values((array)$this->formDataSession->formData)))['invalid']) return $this->bergcoldSelectionChanged();
 			$equipmentStep = $selectionSettings['equipment']['step'] ?? null;
 			if (Items_Service_SelectionMethods::cooling($selectionSettings['method'] ?? '') && $equipmentStep !== null && $step === (string)$equipmentStep
 				&& !$this->equipmentOffer(array_merge([], ...array_values((array)$this->formDataSession->formData)))['valid']) return $this->equipmentChanged();
@@ -503,6 +508,12 @@ class Shops_InquiryController extends Shops_Controller_Action
 			$this->csrfToken,
 			$this->inquiryToken
 		);
+		// Cooling forms name where the next step leads: the model results, or the contact details behind the equipment.
+		if(Items_Service_SelectionMethods::cooling($selection['method'] ?? '') && isset($selection['publication_key'])) {
+			$order = $this->getStepOrder(); $next = $order[array_search($step, $order, true) + 1] ?? null;
+			if($step === (string)$selection['step']) $form->setElementData('next', ['label' => 'SHOPS_BERGCOLD_SHOW_MODELS']);
+			elseif(isset($selection['equipment']) && $step === (string)$selection['equipment']['step'] && $next === end($order)) $form->setElementData('next', ['label' => 'SHOPS_FORM_NEXT_CONTACT']);
+		}
 		$countries = null;
 		foreach($form->getElements() as $name => $element) {
 			if($element['source'] !== 'country') continue;
@@ -540,20 +551,23 @@ class Shops_InquiryController extends Shops_Controller_Action
 		return $this->evaluateSelection(array_merge(...array_values((array)$this->formDataSession->formData)));
 	}
 
-	protected function bergcoldSelectionForStep(string $step): array
+	protected function bergcoldSelectionForStep(string $step, array $current = []): array
 	{
 		$selection = $this->inquirySettings()['selection'] ?? [];
 		if(!Items_Service_SelectionMethods::cooling($selection['method'] ?? '') || !isset($selection['publication_key'])) return [];
 		$order = $this->getStepOrder();
 		if(array_search($step, $order, true) <= array_search($selection['step'], $order, true)) return [];
-		$values = array_merge([], ...array_values((array)($this->formDataSession->formData ?? [])));
+		$values = array_replace(array_merge([], ...array_values((array)($this->formDataSession->formData ?? []))), $current);
+		$combined = $this->combinedStep();
 		if(isset($selection['equipment'])) {
 			$equipmentAt = array_search((string)$selection['equipment']['step'], $order, true);
-			if($step === (string)$selection['equipment']['step']) return ['equipment' => $this->equipmentOffer($values)];
-			// The model can no longer be changed behind the equipment step.
-			if(array_search($step, $order, true) > $equipmentAt) return [];
+			if($step === (string)$selection['equipment']['step'] && $combined === null) return ['equipment' => $this->equipmentOffer($values)];
+			// The model can no longer be changed behind the equipment step; behind a combined step its choice is reviewed once.
+			if(array_search($step, $order, true) > $equipmentAt) return $combined !== null && array_search($step, $order, true) === $equipmentAt + 1 ? ['review' => $this->equipmentOffer($values)] : [];
 		}
 		$result = $this->evaluateSelection($values);
+		// Combined step: the equipment of the chosen model is shown below the models (see refreshEquipment()).
+		if($step === $combined) $result['equipment'] = $result['selected'] === null ? null : $this->equipmentOffer($values, $result['selected']);
 		// Display data only: article page, image and the customer's requirements; the choice stays bound to the calculation.
 		$summary = (new Shops_Service_InquirySummary(DEEC_Translate::normalizeLocale((string)($this->_site['language'] ?? '')), [$this->view, 'translate']))->build($this->formConfig + ['_settings' => $this->inquirySettings()], $values);
 		$result['requirements'] = array_values(array_filter($summary['sections'], static fn($section) => $section['key'] === 'requirements'))[0]['rows'] ?? [];
@@ -567,6 +581,56 @@ class Shops_InquiryController extends Shops_Controller_Action
 		}
 		unset($candidate);
 		return $result;
+	}
+
+	// Step holding both the model choice and its equipment, or null for separate steps (or other methods).
+	protected function combinedStep(): ?string
+	{
+		$selection = $this->inquirySettings()['selection'] ?? [];
+		if(!Items_Service_SelectionMethods::cooling($selection['method'] ?? '') || !isset($selection['publication_key'], $selection['equipment']['step'])) return null;
+		$step = (string)$selection['equipment']['step'];
+		foreach($this->formConfig[$step] ?? [] as $field) if($field['name'] === ($selection['item_field'] ?? null)) return $step;
+		return null;
+	}
+
+	// Equipment of a model chosen in the combined step, loaded below the models: the posted choice is checked against the
+	// session's operating data like a step. Nothing is stored, completed, created or sent.
+	protected function refreshEquipment(string $step, array $post)
+	{
+		$selection = $this->inquirySettings()['selection'] ?? [];
+		if($this->getRequest()->getPost('refresh') !== 'equipment' || $step !== $this->combinedStep() || $this->getRequest()->getPost('back') || $this->getRequest()->getPost('next') !== null) {
+			$this->getResponse()->setHttpResponseCode(400);
+			return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_STEP_ORDER_INVALID')]);
+		}
+		try {
+			$rate = $this->consumeSubmissionLimit('inquiry_equipment', 120, 600);
+		} catch (Throwable $e) {
+			error_log('Shop inquiry rate limiter unavailable: ' . $e->getMessage());
+			$this->getResponse()->setHttpResponseCode(503);
+			return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_SUBMISSION_UNAVAILABLE')]);
+		}
+		if (!$rate['allowed']) {
+			$this->setRateLimitResponse((int)$rate['retryAfter']);
+			return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_RATE_LIMIT')]);
+		}
+		$form = $this->createStepForm($step);
+		$form->isValid($post);
+		$current = array_intersect_key($form->getFilteredValues(), array_flip([$selection['item_field'], $selection['equipment']['field']]));
+		$order = $this->getStepOrder(); $values = [];
+		foreach(array_slice($order, 0, (int)array_search($step, $order, true)) as $prior) $values = array_merge($values, (array)$this->formDataSession->formData[$prior]);
+		$values = array_merge($values, $current);
+		if((string)($values[$selection['item_field']] ?? '') === '') return $this->_helper->json(['status' => 'ok', 'equipmentHtml' => '']);
+		$result = $this->evaluateSelection($values);
+		if($result['invalid'] || $result['selected'] === null) {
+			// The current results without the stale choice; the session keeps the visitor's last accepted state.
+			$values = array_replace((array)($this->formDataSession->formData[$step] ?? []), [$selection['item_field'] => '']);
+			$form = $this->createStepForm($step); $form->setValues($values);
+			$formHtml = $this->view->partial('inquiry/index.phtml', ['form' => $form, 'bergcoldSelection' => $this->bergcoldSelectionForStep($step, $values), 'step' => $step, 'ajax' => true, 'notice' => 'SHOPS_BERGCOLD_SELECTION_INVALID', 'formRow' => $this->formRow]);
+			$this->getResponse()->setHttpResponseCode(409);
+			return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_BERGCOLD_SELECTION_INVALID'), 'formHtml' => $formHtml]);
+		}
+		$offer = $this->equipmentOffer($values, $result['selected']);
+		return $this->_helper->json(['status' => 'ok', 'equipmentHtml' => $this->view->partial('inquiry/equipment.phtml', ['selection' => $offer, 'combined' => true])]);
 	}
 
 	// A changed recommendation never selects another machine: only the stale choice is cleared and the current results are shown

@@ -85,6 +85,24 @@
 	$check(($found = $errors($eq,['fields' => json_encode($rules)]))[0][0] === 'ERROR_LOCKED' && str_starts_with($found[0][1],'selection.equipment.rules.0'),'Equipment rules changed through the text editor: '.json_encode($found));
 	$save($eq,['fields' => json_encode($clean,JSON_UNESCAPED_UNICODE)]);
 	$check(!isset(array_column(json_decode($row($eq)['fields'],true)['requirements'],null,'name')['pumpe']) && json_decode($row($eq)['fields'],true)['_settings']['selection']['equipment']['hints'] === [],'Field with its hint not removable together');
+	// Model and equipment in one step: only the equipment step moves to the model step; bindings, rules and the model field stay.
+	$combined = $eqConfig; $combined['modell'][] = $combined['ausstattung'][0]; $combined['contact'] = array_merge([$combined['ausstattung'][1]],$combined['contact']); unset($combined['ausstattung']);
+	$combined['_settings']['selection']['equipment']['step'] = 'modell';
+	$save($eq,['fields' => json_encode($combined,JSON_UNESCAPED_UNICODE)]);
+	$stored = json_decode($row($eq)['fields'],true);
+	$check(array_keys($stored) === ['requirements','modell','contact','_settings'] && $stored['_settings']['selection']['equipment']['step'] === 'modell' && array_diff_key($stored['_settings'],['selection' => 1]) === array_diff_key($eqConfig['_settings'],['selection' => 1])
+		&& array_diff_key($stored['_settings']['selection'],['equipment' => 1]) === array_diff_key($eqConfig['_settings']['selection'],['equipment' => 1]),'Combined model and equipment step not saved as the only change');
+	$check(Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($stored),$stored['_settings']['selection'])['equipment']['step'] === 'modell','Combined step not accepted by the selection contract');
+	$requirementsStep = $combined; $requirementsStep['_settings']['selection']['equipment']['step'] = 'requirements';
+	$check($errors($eq,['fields' => json_encode($requirementsStep)])[0][0] === 'ERROR_EQUIPMENT_STEP','Equipment before the model accepted');
+	// A checkbox label may name one link (privacy policy); other markup and unsafe addresses stay refused.
+	$privacy = fn(string $label) => $case(fn(&$c) => $c[array_key_last(array_diff_key($c,['_settings' => 1]))][] = ['name' => 'consent','type' => 'checkbox','label' => $label]);
+	$save($formId,['fields' => $privacy('Ich habe die <a href="/datenschutz" target="_blank">Datenschutzerklärung</a> gelesen.')]);
+	foreach(['Ich habe die <a href="javascript:alert(1)">Datenschutzerklärung</a> gelesen.','<a href="//fremd.example">x</a>','<a href="/x" onclick="y">x</a>','<a href="/a">a</a> <a href="/b">b</a>','<b>fett</b>'] as $label) $check(($errors($formId,['fields' => $privacy($label)])[0][0] ?? '') === 'ERROR_FIELD_TEXT','Unsafe checkbox label accepted: '.$label);
+	$save($formId,['fields' => json_encode($bound,JSON_UNESCAPED_UNICODE)]);
+	$form = new Shops_Form_DynamicForm(['k' => [['name' => 'privacy','type' => 'checkbox','required' => true,'label' => 'Ich habe die <a href="/datenschutz" target="_blank">Datenschutz &amp; AGB</a> gelesen.'],['name' => 'other','type' => 'checkbox','label' => 'Mit <b>fett</b> und <a href="javascript:x">Link</a>']]],'k');
+	$html = $form->render();
+	$check(str_contains($html,'Ich habe die <a href="/datenschutz" target="_blank" rel="noopener">Datenschutz &amp; AGB</a> gelesen.') && str_contains($html,'Mit &lt;b&gt;fett&lt;/b&gt; und &lt;a href=&quot;javascript:x&quot;&gt;Link&lt;/a&gt;') && !str_contains($html,'javascript:x"'),'Checkbox label link not rebuilt safely: '.$html);
 	$db->update('shopinquiryform',['fields' => json_encode($eqConfig)],['id = ?' => $eq]);
 
 	// Concurrency: any change after loading (also of the bound fields by a selection save) is a conflict without partial writes.

@@ -32,6 +32,8 @@ $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 foreach(['/jquery.js' => '/library/jQuery/jquery-4.1.0.min.js', '/shops.js' => '/js/shops.js', '/ui.css' => '/css/ui.css', '/shop.css' => '/css/shop.css'] as $route => $file) if($path === $route) { header('Content-Type: '.(str_ends_with($route, '.css') ? 'text/css' : 'text/javascript')); readfile($root.$file); return; }
 // Published synthetic product images (read-only, restricted to the disposable media directory).
 if(preg_match('#^/media/images/([A-Za-z0-9._-]+\.png)$#D', $path, $media) && is_file($image = BASE_PATH.'/media/1/0/100/images/'.$media[1])) { header('Content-Type: image/png'); readfile($image); return; }
+// Shop styles only (as in the public site layout): an optional local Bootstrap copy for screenshots, never part of the repository.
+if($path === '/bootstrap.css') { $bootstrap = (string)getenv('DEWAWI_TEST_BOOTSTRAP_CSS'); header('Content-Type: text/css'); if($bootstrap !== '' && is_file($bootstrap)) readfile($bootstrap); return; }
 if($path === '/browser') { header('Content-Type: text/html; charset=utf-8'); readfile(dirname($socket).'/public-browser.html'); return; }
 // These host and address switches exist only in this disposable router.
 $siteId = ($_GET['site'] ?? '') === 'b' ? $fixture['siteB'] : $fixture['siteA'];
@@ -100,4 +102,4 @@ if(!$response->getBody() && !$response->isRedirect()) $response->setBody($view->
 if(!$request->isPost() && !$request->isXmlHttpRequest() && !$response->isRedirect()) $response->setBody('<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'.$response->getBody());
 $response->sendResponse();
 
-if(!$request->isPost() && !$request->isXmlHttpRequest() && !$response->isRedirect()) echo '<link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/shop.css"><script src="/jquery.js"></script><script src="/shops.js"></script>';
+if(!$request->isPost() && !$request->isXmlHttpRequest() && !$response->isRedirect()) echo (($_GET['styles'] ?? '') === 'shop' ? '<link rel="stylesheet" href="/bootstrap.css">' : '<link rel="stylesheet" href="/ui.css">').'<link rel="stylesheet" href="/shop.css"><script src="/jquery.js"></script><script src="/shops.js"></script>';

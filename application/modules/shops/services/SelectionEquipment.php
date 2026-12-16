@@ -14,14 +14,14 @@ class Shops_Service_SelectionEquipment
 	private const MAX_INCLUDED = 60;
 	private const MAX_REQUIREMENTS = 20;
 
-	// Validates `_settings.selection.equipment`; the hidden field carries the visitor's choice behind the model choice step.
+	// Validates `_settings.selection.equipment`; the hidden field carries the visitor's choice in or behind the model choice step.
 	public static function settings(array $steps, array $equipment, string $itemField): array
 	{
 		if(array_diff(array_keys($equipment), ['step', 'field', 'hints', 'rules'])) throw new InvalidArgumentException('Unknown equipment setting');
 		$order = array_map('strval', array_keys($steps)); $fields = $positions = [];
 		foreach($steps as $id => $definitions) foreach($definitions as $field) { $fields[$field['name']] = $field; $positions[$field['name']] = array_search((string)$id, $order, true); }
 		$step = $equipment['step'] ?? null; $name = $equipment['field'] ?? null;
-		if((!is_string($step) && !is_int($step)) || !in_array((string)$step, $order, true) || !isset($positions[$itemField]) || array_search((string)$step, $order, true) <= $positions[$itemField]) throw new InvalidArgumentException('Invalid equipment step');
+		if((!is_string($step) && !is_int($step)) || !in_array((string)$step, $order, true) || !isset($positions[$itemField]) || array_search((string)$step, $order, true) < $positions[$itemField]) throw new InvalidArgumentException('Invalid equipment step');
 		$index = array_search((string)$step, $order, true);
 		if(!is_string($name) || !isset($fields[$name]) || $positions[$name] !== $index || $fields[$name]['type'] !== 'hidden' || !empty($fields[$name]['required']) || isset($fields[$name]['depends_on']) || !empty($fields[$name]['default']) || !empty($fields[$name]['value'])) throw new InvalidArgumentException('Invalid equipment field');
 		$text = static fn($value): bool => is_string($value) && trim($value) !== '' && mb_strlen($value) <= 255;

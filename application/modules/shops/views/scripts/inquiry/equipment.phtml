@@ -20,18 +20,29 @@ $state = fn(array $option): string => $option['status'] === 'on_request' ? $labe
 $or = ' '.$this->translate('SHOPS_EQUIPMENT_OR').' ';
 $mediumName = fn(string $medium): string => $this->translate(['water' => 'SHOPS_BERGCOLD_FLUID_WATER', 'ethylene_glycol_water' => 'SHOPS_BERGCOLD_FLUID_ETHYLENE', 'propylene_glycol_water' => 'SHOPS_BERGCOLD_FLUID_PROPYLENE'][$medium] ?? $medium);
 $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_starts_with($locale, 'de') ? number_format($value, $digits, ',', '.') : number_format($value, $digits, '.', ','), '0'), ',.');
+// Key difference of a package: what it adds to the largest other package it fully contains.
+$adds = static function(array $option) use ($packages): ?array {
+	$smaller = array_filter($packages, static fn($other): bool => $other['key'] !== $option['key'] && $other['includes'] && !array_diff($other['includes'], $option['includes']) && array_diff($option['includes'], $other['includes']));
+	usort($smaller, static fn($a, $b): int => count($b['includes']) <=> count($a['includes']));
+	return $smaller ? [$smaller[0], array_values(array_diff($option['includes'], $smaller[0]['includes']))] : null;
+};
+// The itemized choice starts collapsed behind the packages unless it holds a choice, a supplier choice or an open topic.
+$singles = array_filter($byKey, static fn($option): bool => empty($option['fixed']) && $option['selected']);
+$itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['groups'] ?? [], static fn($group): bool => $group['supplier'] || $group['hints'])
+	|| array_filter($offer['required'] ?? [], static fn($required): bool => !$required['met'] && empty($required['supplier']));
 ?>
 <section class="inquiry-equipment" data-equipment-field="<?= $this->escape($offer['field']); ?>" data-equipment-value="<?= $this->escape($offer['value']); ?>" data-equipment-digest="<?= $this->escape($offer['digest'] ?? ''); ?>"
 	data-equipment-locale="<?= $this->escape(str_replace('_', '-', $locale)); ?>" data-equipment-currency="<?= $this->escape((string)($offer['currency'] ?? '')); ?>" data-equipment-base="<?= $base === null ? '' : $base; ?>"
 	data-label-total="<?= $label('TOTAL'); ?>" data-label-subtotal="<?= $label('SUBTOTAL'); ?>" data-label-selected="<?= $label('GROUP_SELECTED'); ?>"
 	data-label-chosen-open="<?= $label('CHOSEN_OPEN'); ?>" data-label-open-items="<?= $label('OPEN_ITEMS'); ?>" data-label-held="<?= $label('HELD'); ?>" data-label-held-excluded="<?= $label('HELD_EXCLUDED'); ?>"
 	data-label-switch-drops="<?= $label('SWITCH_DROPS'); ?>" data-label-switch-replaces="<?= $label('SWITCH_REPLACES'); ?>" data-label-switch-keeps="<?= $label('SWITCH_KEEPS'); ?>" data-label-switch-removed="<?= $label('SWITCH_REMOVED'); ?>" data-label-switch-kept="<?= $label('SWITCH_KEPT'); ?>"
-	data-label-switched="<?= $label('SWITCHED'); ?>" data-label-switched-individual="<?= $label('SWITCHED_INDIVIDUAL'); ?>" data-label-with="<?= $label('WITH'); ?>">
+	data-label-switched="<?= $label('SWITCHED'); ?>" data-label-switched-individual="<?= $label('SWITCHED_INDIVIDUAL'); ?>" data-label-with="<?= $label('WITH'); ?>"
+	data-label-individual="<?= $label('INDIVIDUAL'); ?>" data-label-add="<?= $label('ADD'); ?>">
 	<?php if(empty($offer['machine'])): ?>
 	<h3 class="h5"><?= $label('TITLE'); ?></h3>
 	<p><?= $label('NO_MODEL'); ?></p>
 	<?php else: ?>
-	<h3 class="h5"><?= $label('TITLE_MODEL', [$offer['machine']['title']]); ?></h3>
+	<h3 class="h5" tabindex="-1" data-equipment-heading><?= $label('TITLE_MODEL', [$offer['machine']['title']]); ?></h3>
 	<p class="inquiry-equipment-intro"><?= $label('INTRO'); ?></p>
 	<?php if($offer['removed']): $named = array_filter($offer['removed'], 'strlen'); ?>
 	<div class="alert alert-info" role="status"><?= $named ? $label('REMOVED', [implode(', ', array_unique($named))]) : $label('REMOVED_UNNAMED'); ?></div>
@@ -63,6 +74,7 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 			</div>
 			<?php if($option['summary'] !== ''): ?><p class="inquiry-equipment-summary"><?= $this->escape($option['summary']); ?></p><?php endif; ?>
 			<p class="inquiry-equipment-rule"><?= $label('PACKAGE_CONTENTS', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['includes']))]); ?></p>
+			<?php if($difference = $adds($option)): ?><p class="inquiry-equipment-rule inquiry-equipment-adds"><?= $label('PACKAGE_ADDS', [$difference[0]['title'], implode(', ', array_map(static fn($key) => $names[$key] ?? '', $difference[1]))]); ?></p><?php endif; ?>
 			<p class="inquiry-equipment-switch-note" id="<?= $id; ?>-switch" data-equipment-switch-note hidden></p>
 			<?php if($excluded || $compatible || $option['description'] !== '' || $option['code'] !== ''): ?>
 			<details class="inquiry-equipment-more"><summary><?= $label('MORE'); ?></summary>
@@ -74,16 +86,17 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 			<?php endif; ?>
 		</div>
 		<?php endforeach; ?>
-		<div class="inquiry-equipment-package<?= $chosenPackage === null ? ' is-chosen' : ''; ?>">
-			<div class="inquiry-equipment-line">
-				<input type="radio" class="inquiry-equipment-check" id="equipment-individual" data-equipment-individual<?= $chosenPackage === null ? ' checked' : ''; ?> aria-describedby="equipment-individual-switch">
-				<label for="equipment-individual" class="inquiry-equipment-name"><?= $label('INDIVIDUAL'); ?></label>
-			</div>
-			<p class="inquiry-equipment-summary"><?= $label('INDIVIDUAL_NOTE'); ?></p>
+		<?php // Nothing paid is preselected; a chosen package can be deselected again (base unit or single options only). ?>
+		<div class="inquiry-equipment-package inquiry-equipment-unselect"<?= $chosenPackage === null ? ' hidden' : ''; ?>>
+			<button type="button" class="btn btn-link p-0" id="equipment-individual" data-equipment-individual aria-describedby="equipment-individual-switch"><?= $label('UNSELECT'); ?></button>
 			<p class="inquiry-equipment-switch-note" id="equipment-individual-switch" data-equipment-switch-note hidden></p>
 		</div>
-		<p class="inquiry-equipment-switched" role="status" data-equipment-switched hidden></p>
+		<p class="inquiry-equipment-switched" role="status" tabindex="-1" data-equipment-switched hidden></p>
 	</fieldset>
+	<?php endif; ?>
+	<?php if($offer['groups']): ?>
+	<details class="inquiry-equipment-itemized" data-equipment-itemized<?= $itemized ? ' open' : ''; ?>>
+		<summary class="inquiry-equipment-itemized-title" data-equipment-itemized-title><?= $chosenPackage === null ? $label('INDIVIDUAL') : $label('ADD'); ?></summary>
 	<?php endif; ?>
 	<?php foreach($offer['groups'] as $group):
 		// Factory packages are offered above; a group holding nothing else is not shown again.
@@ -167,6 +180,7 @@ $decimal = static fn(float $value, int $digits): string => rtrim(rtrim(str_start
 	</details>
 	<?php endforeach; ?>
 	<?php if($offer['groups']): ?>
+	</details>
 	<div class="inquiry-equipment-total" aria-live="polite">
 		<?php if($shown): ?>
 		<dl>

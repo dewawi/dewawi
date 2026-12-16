@@ -167,7 +167,9 @@ class Admin_Service_InquiryForms
 			$names[$name] ??= $step; $local[$name] = $field;
 			if(!in_array($field['type'] ?? null, self::TYPES, true)) $errors[] = ['ERROR_FIELD_TYPE', $step, $name, is_scalar($field['type'] ?? null) ? (string)$field['type'] : ''];
 			foreach(array_diff(array_keys($field), self::FIELD_KEYS) as $key) $errors[] = ['ERROR_FIELD_KEY', $step, $name, (string)$key];
-			foreach(self::TEXT_KEYS as $key) if(isset($field[$key]) && (!is_string($field[$key]) || mb_strlen($field[$key]) > 1000 || self::html($field[$key]))) $errors[] = ['ERROR_FIELD_TEXT', $step, $name, $key];
+			// Only a checkbox label may hold one checked link (see Shops_Form_DynamicForm::labelLink()), e.g. to the privacy policy.
+			foreach(self::TEXT_KEYS as $key) if(isset($field[$key]) && (!is_string($field[$key]) || mb_strlen($field[$key]) > 1000
+				|| (self::html($field[$key]) && !($key === 'label' && ($field['type'] ?? null) === 'checkbox' && Shops_Form_DynamicForm::labelLink($field[$key]) !== null)))) $errors[] = ['ERROR_FIELD_TEXT', $step, $name, $key];
 			if(isset($field['col']) && ((!is_int($field['col']) && !(is_string($field['col']) && ctype_digit($field['col']))) || (int)$field['col'] < 1 || (int)$field['col'] > 12)) $errors[] = ['ERROR_FIELD_COL', $step, $name];
 			if(isset($field['required']) && !in_array($field['required'], [true, false, 0, 1, '0', '1'], true)) $errors[] = ['ERROR_FIELD_FLAG', $step, $name, 'required'];
 			if(isset($field['attribs'])) {

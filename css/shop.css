@@ -1169,6 +1169,89 @@ form .hidden {
   margin-top: 1.5rem;
 }
 
+/* Fields share a 12-column row by their configured width (`col`); one column on narrow screens. */
+#inquiry-form .dw-form-row:not(.inquiry-actions) {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+#inquiry-form .dw-checkbox {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: .5rem;
+}
+
+#inquiry-form .dw-checkbox input {
+  margin-top: .3rem;
+}
+
+#inquiry-form .dw-form-row:not(.inquiry-actions) > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+#inquiry-form .dw-form-row > .dw-field--col-1 { grid-column: span 1; }
+#inquiry-form .dw-form-row > .dw-field--col-2 { grid-column: span 2; }
+#inquiry-form .dw-form-row > .dw-field--col-3 { grid-column: span 3; }
+#inquiry-form .dw-form-row > .dw-field--col-4 { grid-column: span 4; }
+#inquiry-form .dw-form-row > .dw-field--col-5 { grid-column: span 5; }
+#inquiry-form .dw-form-row > .dw-field--col-6 { grid-column: span 6; }
+#inquiry-form .dw-form-row > .dw-field--col-7 { grid-column: span 7; }
+#inquiry-form .dw-form-row > .dw-field--col-8 { grid-column: span 8; }
+#inquiry-form .dw-form-row > .dw-field--col-9 { grid-column: span 9; }
+#inquiry-form .dw-form-row > .dw-field--col-10 { grid-column: span 10; }
+#inquiry-form .dw-form-row > .dw-field--col-11 { grid-column: span 11; }
+
+@media (max-width: 767px) {
+  #inquiry-form .dw-form-row:not(.inquiry-actions) > [class*="dw-field--col-"] {
+    grid-column: 1 / -1;
+  }
+}
+
+#inquiry-form .inquiry-step-indicator {
+  margin-bottom: .5rem;
+  color: #5b6770;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+/* Short review of model and equipment with the contact details. */
+.inquiry-review {
+  margin-bottom: 1.5rem;
+  padding: .75rem 1rem;
+  background-color: #f7fbff;
+  border: 1px solid #e3edf5;
+  border-radius: 8px;
+}
+
+.inquiry-review-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .25rem 1rem;
+  margin-bottom: .5rem;
+}
+
+.inquiry-review-list dt {
+  font-weight: 600;
+}
+
+.inquiry-review-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 575px) {
+  .inquiry-review-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inquiry-review-list dd {
+    margin-bottom: .375rem;
+  }
+}
+
 .inquiry-catalog-items {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
@@ -1359,6 +1442,49 @@ form .hidden {
 .inquiry-bergcold .inquiry-catalog-choice {
   margin: 1rem 0;
   font-weight: 600;
+}
+
+/* Combined model and equipment step: the chosen model in short form above its equipment. */
+.inquiry-bergcold-chosen {
+  margin-bottom: 1rem;
+  padding: .75rem 1rem;
+  background-color: #f7fbff;
+  border: 1px solid #0d6efd;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.inquiry-bergcold-chosen-label {
+  color: #3c4650;
+}
+
+.inquiry-equipment-slot {
+  margin-top: 1.5rem;
+}
+
+.inquiry-equipment-loading {
+  color: #5b6770;
+}
+
+.inquiry-equipment-itemized {
+  margin: .75rem 0;
+}
+
+.inquiry-equipment-itemized > summary {
+  padding: .5rem 0;
+  color: #0a58ca;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inquiry-equipment-itemized > summary:focus-visible {
+  outline: 2px solid #0d6efd;
+  outline-offset: 2px;
+}
+
+.inquiry-equipment-package.inquiry-equipment-unselect {
+  padding: 0 0 .25rem;
+  border: 0;
 }
 
 .inquiry-equipment {
@@ -1658,6 +1784,10 @@ form .hidden {
 #inquiry-form button[type="submit"],
 #inquiry-form .btn {
   min-width: 160px;
+}
+
+#inquiry-form .btn.btn-link {
+  min-width: 0;
 }
 
 .dw-site-block--cta {

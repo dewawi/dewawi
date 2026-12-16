@@ -479,8 +479,101 @@ function selectInquiryCatalogItem(button, notify = true) {
 	if ($button.hasClass('select-catalog-suggestion')) $button.attr('aria-pressed', 'true').closest('.inquiry-catalog-item').addClass('is-selected');
 	const summary = $button.attr('data-summary') ? ' (' + $button.attr('data-summary') + ')' : '';
 	$form.find('.inquiry-catalog-choice').text($button.attr('data-itemid') ? $form.attr('data-inquiry-selected') + ' ' + $button.attr('data-sku') + ' – ' + $button.attr('data-title') + summary : $form.attr('data-inquiry-unselected'));
+	// Combined model and equipment step: the chosen model is shown in short form, the results stay available behind "change".
+	const $chosen = $form.find('[data-inquiry-chosen]');
+	if ($chosen.length) {
+		const chosen = !!$button.attr('data-itemid');
+		$chosen.find('[data-inquiry-chosen-title]').text(chosen ? $button.attr('data-title') : '');
+		$chosen.find('[data-inquiry-chosen-price]').text(chosen && $button.attr('data-price') ? '· ' + $button.attr('data-price') : '');
+		$chosen.prop('hidden', !chosen);
+		$form.find('[data-inquiry-models]').prop('hidden', chosen);
+	}
 	if (notify) $input.trigger('change');
 	return true;
+}
+
+// A model chosen (or cleared) by the visitor; in the combined step its equipment follows below.
+function chooseInquiryItem(button) {
+	const $form = $(button).closest('form');
+	const $slot = $form.find('[data-inquiry-equipment-slot]');
+	// Choosing the shown model again keeps its loaded equipment.
+	const same = $slot.length && inquiryNamedInput($form, $(button).attr('data-item-field')).val() === $(button).attr('data-itemid') && $slot.find('.inquiry-equipment').length > 0 && !$form.data('equipment-loading');
+	if (!selectInquiryCatalogItem(button) || !$slot.length) return;
+	if (same) $slot.find('[data-equipment-heading]').trigger('focus');
+	else loadInquiryEquipment($form[0]);
+}
+
+function inquiryNamedInput($form, name) {
+	return $form.find(':input').filter(function () { return this.name === name; });
+}
+
+// Loads the equipment of the model chosen in the combined step below the models. The step is neither completed nor stored;
+// only the latest request counts, and "next" waits for it. The previous equipment choice is posted along so that options
+// offered for the new model stay chosen and dropped ones are named. Resolves when the equipment (or no model) is shown.
+let inquiryEquipmentRequest = 0;
+function loadInquiryEquipment(form, carry) {
+	const $form = $(form);
+	const $slot = $form.find('[data-inquiry-equipment-slot]');
+	const deferred = $.Deferred();
+	if (!$slot.length) return deferred.resolve().promise();
+	const $equipment = inquiryNamedInput($form, $slot.attr('data-equipment-field'));
+	if (carry !== undefined) $slot.data('carry', carry);
+	else if ($equipment.val()) $slot.data('carry', String($equipment.val()));
+	const request = ++inquiryEquipmentRequest;
+	const step = String($form.attr('data-current-step') || '');
+	const $next = $form.find('[name="next"]');
+	$equipment.val('');
+	if (!inquiryNamedInput($form, $slot.attr('data-item-field')).val()) {
+		$slot.removeData('carry').empty();
+		$form.removeData('equipment-loading');
+		$next.prop('disabled', false);
+		return deferred.resolve().promise();
+	}
+	$form.data('equipment-loading', true);
+	$next.prop('disabled', true);
+	$slot.empty().append($('<p class="inquiry-equipment-loading" role="status">').text($slot.attr('data-label-loading')));
+	$equipment.val($slot.data('carry') || '');
+	const data = $form.serialize() + '&step=' + encodeURIComponent(step) + '&refresh=equipment' + inquiryResumeParam();
+	$equipment.val('');
+	function current() { return request === inquiryEquipmentRequest && $.contains(document, $slot[0]); }
+	$.ajax({ url: window.location.href, method: 'POST', data: data, dataType: 'json', timeout: 30000 }).done(function (response) {
+		if (!current()) return deferred.reject();
+		if (!response || response.status !== 'ok' || typeof response.equipmentHtml !== 'string') {
+			if (!replaceInquiryForm(response)) failed();
+			return deferred.reject();
+		}
+		$form.removeData('equipment-loading');
+		$slot.html(response.equipmentHtml);
+		const $section = $slot.find('.inquiry-equipment');
+		$section.each(function () {
+			inquiryEquipmentInput($(this)).val($(this).attr('data-equipment-value'));
+			if ($(this).attr('data-equipment-digest')) updateInquiryEquipment(this);
+		});
+		$slot.data('carry', String($equipment.val() || ''));
+		$next.prop('disabled', false);
+		const heading = $section.find('[data-equipment-heading]')[0] || $section[0];
+		if (heading) {
+			heading.focus({ preventScroll: true });
+			heading.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+		}
+		saveInquiryDraft();
+		deferred.resolve();
+	}).fail(function (xhr) {
+		if (!current()) return deferred.reject();
+		const response = (xhr && xhr.responseJSON) || {};
+		$form.removeData('equipment-loading');
+		if (!handleInquiryState(response, step, false) && !replaceInquiryForm(response)) failed(response.message);
+		deferred.reject();
+	});
+	// The choice stays open: "next" waits for a retry or another model.
+	function failed(message) {
+		$form.removeData('equipment-loading');
+		const $alert = $('<div class="alert alert-warning" role="alert" data-equipment-error>').append($('<p class="mb-2">').text(message || $slot.attr('data-label-failed')));
+		$alert.append($('<button type="button" class="btn btn-outline-primary" data-equipment-retry>').text($slot.attr('data-label-retry')));
+		$slot.empty().append($alert);
+		$alert.attr('tabindex', '-1').trigger('focus');
+	}
+	return deferred.promise();
 }
 
 function invalidateInquiryVariant(form) {
@@ -553,7 +646,8 @@ function updateInquiryEquipment(section, digest) {
 	// A chosen factory package keeps its contents: competing options say why they are not selectable and how to switch.
 	const title = function (element) { return element ? $(element).attr('data-equipment-title') : ''; };
 	const chosenPackage = $options.filter('[data-equipment-fixed]:checked')[0];
-	$section.find('[data-equipment-individual]').prop('checked', !chosenPackage);
+	$section.find('[data-equipment-individual]').closest('.inquiry-equipment-package').prop('hidden', !chosenPackage);
+	$section.find('[data-equipment-itemized-title]').text($section.attr(chosenPackage ? 'data-label-add' : 'data-label-individual'));
 	$options.not('[data-equipment-fixed]').each(function () {
 		const key = $(this).attr('data-equipment-option');
 		let text = '';
@@ -568,9 +662,10 @@ function updateInquiryEquipment(section, digest) {
 	const singles = $options.not('[data-equipment-fixed]').filter(':checked').get();
 	const titles = function (elements) { return elements.map(title).join(', '); };
 	$section.find('[data-equipment-fixed], [data-equipment-individual]').each(function () {
-		const $choice = $(this).closest('.inquiry-equipment-package').toggleClass('is-chosen', this.checked);
+		const checked = this.hasAttribute('data-equipment-fixed') ? this.checked : !chosenPackage;
+		const $choice = $(this).closest('.inquiry-equipment-package').toggleClass('is-chosen', checked && this.hasAttribute('data-equipment-fixed'));
 		const parts = [], done = [];
-		if (!this.checked) {
+		if (!checked) {
 			const dropped = chosenPackage ? inquiryEquipmentText($section, 'with', [title(chosenPackage), $(chosenPackage).attr('data-equipment-state'), titles(inquiryEquipmentList(chosenPackage, 'data-equipment-includes').map(function (key) { return byKey[key]; }).filter(Boolean))]) : '';
 			const out = this.hasAttribute('data-equipment-fixed') ? inquiryEquipmentList(this, 'data-equipment-includes').concat(inquiryEquipmentList(this, 'data-equipment-excludes')) : [];
 			const replaced = singles.filter(function (element) { return out.includes($(element).attr('data-equipment-option')); });
@@ -823,7 +918,7 @@ function inquiryFieldLabel(input) {
 }
 
 function captureInquiryStep(form) {
-	const step = { values: {}, checks: {}, choices: {} };
+	const step = { values: {}, checks: {}, choices: {}, fields: inquiryStepFields(form) };
 	const choiceFields = $(form).find('[data-item-field], [data-variant-field], [data-equipment-field]').map(function () { return $(this).attr('data-item-field') || $(this).attr('data-variant-field') || $(this).attr('data-equipment-field'); }).get();
 	$(form).find(':input[name]').each(function () {
 		const type = String(this.type || '').toLowerCase();
@@ -837,9 +932,26 @@ function captureInquiryStep(form) {
 	return step;
 }
 
-// Returns false when an earlier model choice is no longer offered; it is then left for the visitor to choose again.
+// Names of a step's fields, which identify the step of a draft (see resumeInquiry()).
+function inquiryStepFields(form) {
+	return $(form).find(':input[name]').map(function () { return ['csrf_token', 'inquiry_token', 'next', 'back'].includes(this.name) ? null : this.name; }).get()
+		.filter(function (name, index, all) { return all.indexOf(name) === index; }).sort();
+}
+
+// Entries of all draft steps by field name, for a step whose fields changed since the draft was saved.
+function inquiryDraftEntries(draft) {
+	const merged = { values: {}, checks: {}, choices: {} };
+	draft.order.concat(Object.keys(draft.steps)).forEach(function (key) {
+		const step = draft.steps[key];
+		if (!step) return;
+		['values', 'checks', 'choices'].forEach(function (part) { Object.keys(step[part] || {}).forEach(function (name) { if (!(name in merged[part])) merged[part][name] = step[part][name]; }); });
+	});
+	return merged;
+}
+
+// Resolves with false when an earlier model or equipment choice is no longer offered; it is then left for the visitor to choose again.
 function fillInquiryStep(form, step) {
-	if (!step) return true;
+	if (!step) return $.when(true);
 	const $form = $(form);
 	const choices = $form.find('.select-catalog-suggestion').length > 0;
 	$form.find(':input[name]').each(function () {
@@ -854,8 +966,25 @@ function fillInquiryStep(form, step) {
 	});
 	toggleDependentFields();
 	let kept = true;
+	// Combined step: the model first, then its equipment is loaded and the earlier options are chosen again.
+	const $slot = $form.find('[data-inquiry-equipment-slot]');
+	const itemField = $slot.attr('data-item-field'), equipmentField = $slot.attr('data-equipment-field');
+	let loaded = $.when();
+	if ($slot.length && step.choices[itemField]) {
+		const $item = $form.find('.select-catalog-suggestion').filter(function () { return $(this).attr('data-item-field') === itemField && $(this).attr('data-itemid') === step.choices[itemField]; });
+		const value = step.choices[equipmentField] || '';
+		if (!$item.length) kept = false;
+		else {
+			selectInquiryCatalogItem($item[0], false);
+			loaded = loadInquiryEquipment(form, value).then(function () {
+				const $equipment = $slot.find('.inquiry-equipment[data-equipment-digest]');
+				if (value && !($equipment.length && restoreInquiryEquipment($equipment, value))) kept = false;
+			}, function () { kept = false; return $.when(); });
+		}
+	}
 	// Product and variant choices are only kept while the current server answer still offers them.
 	Object.keys(step.choices).forEach(function (name) {
+		if ($slot.length && (name === itemField || name === equipmentField)) return;
 		const $item = $form.find('.select-catalog-suggestion').filter(function () { return $(this).attr('data-item-field') === name && $(this).attr('data-itemid') === step.choices[name]; });
 		const $variant = $form.find('.inquiry-variants .select-inquiry-variant:not(:disabled)').filter(function () { return $(this).closest('.inquiry-variants').attr('data-variant-field') === name && $(this).attr('data-variantid') === step.choices[name]; });
 		const $equipment = $form.find('.inquiry-equipment').filter(function () { return $(this).attr('data-equipment-field') === name && $(this).attr('data-equipment-digest'); });
@@ -864,7 +993,7 @@ function fillInquiryStep(form, step) {
 		else if ($variant.length) selectInquiryVariant($variant[0]);
 		else kept = false;
 	});
-	return kept;
+	return loaded.then(function () { return kept; });
 }
 
 function saveInquiryDraft() {
@@ -951,24 +1080,29 @@ function resumeInquiry(target, proceed, notice, reload) {
 		const form = $('#inquiry-form')[0];
 		if (!form) return stop('');
 		const step = String($(form).attr('data-current-step') || '');
-		const kept = fillInquiryStep(form, draft.steps[step]);
-		if (step === target || draft.order.indexOf(step) < 0 || --remaining < 0) {
-			inquiryResuming = false;
-			saveInquiryDraft();
-			if (!kept) return showInquiryNotice($(form).attr('data-inquiry-choice-changed'));
-			if (proceed && step === target && form.checkValidity()) return submitStep(form, step);
-			return showInquiryNotice(notice);
-		}
-		if (!form.checkValidity()) {
-			stop(notice);
-			return form.reportValidity();
-		}
-		const data = $(form).serialize() + '&step=' + encodeURIComponent(step) + inquiryResumeParam();
-		$.post(window.location.href, data, null, 'json').done(function (response) {
-			if (!replaceInquiryForm(response) || response.status !== 'ok') return stop(notice);
-			recordInquiryStep(step);
-			next();
-		}).fail(failed);
+		// A step is replayed only while the draft step held all of its fields (fields shown for a choice may still be missing);
+		// a step with other fields, e.g. after the form was rearranged, is filled by field name and left for the visitor.
+		const saved = draft.steps[step];
+		const same = !!saved && Array.isArray(saved.fields) && inquiryStepFields(form).every(function (name) { return saved.fields.includes(name); });
+		fillInquiryStep(form, same ? saved : inquiryDraftEntries(draft)).then(function (kept) {
+			if (!same || step === target || draft.order.indexOf(step) < 0 || --remaining < 0) {
+				inquiryResuming = false;
+				saveInquiryDraft();
+				if (!kept) return showInquiryNotice($(form).attr('data-inquiry-choice-changed'));
+				if (same && proceed && step === target && form.checkValidity()) return submitStep(form, step);
+				return showInquiryNotice(notice);
+			}
+			if (!form.checkValidity()) {
+				stop(notice);
+				return form.reportValidity();
+			}
+			const data = $(form).serialize() + '&step=' + encodeURIComponent(step) + inquiryResumeParam();
+			$.post(window.location.href, data, null, 'json').done(function (response) {
+				if (!replaceInquiryForm(response) || response.status !== 'ok') return stop(notice);
+				recordInquiryStep(step);
+				next();
+			}).fail(failed);
+		});
 	}
 	if (!reload) return next();
 	$.get(window.location.href).done(function (html) {
@@ -990,7 +1124,7 @@ function submitStep(formElement, currentStep, preview = false) {
 	}
 
 	const $form = $(formElement);
-	if ($form.data('submitting')) return false;
+	if ($form.data('submitting') || $form.data('equipment-loading') || $form.find('[data-equipment-error]').length) return false;
 	$form.data('submitting', true);
 	saveInquiryDraft();
 	const $buttons = $form.find('button, input[type="submit"]');
@@ -1060,11 +1194,28 @@ $(document).on('click', '#inquiry-form [data-inquiry-back]', function () {
 });
 
 $(document).on('click', '#inquiry-form .select-catalog-suggestion', function () {
-	selectInquiryCatalogItem(this);
+	chooseInquiryItem(this);
 });
 
 $(document).on('click', '#inquiry-form .clear-catalog-suggestion', function () {
-	selectInquiryCatalogItem(this);
+	chooseInquiryItem(this);
+});
+
+$(document).on('click', '#inquiry-form [data-inquiry-change-model]', function () {
+	const $form = $(this).closest('form');
+	$form.find('[data-inquiry-chosen]').prop('hidden', true);
+	$form.find('[data-inquiry-models]').prop('hidden', false);
+	$form.find('[data-inquiry-models-title]').trigger('focus');
+});
+
+$(document).on('click', '#inquiry-form [data-equipment-retry]', function () {
+	loadInquiryEquipment($(this).closest('form')[0]);
+});
+
+$(document).on('click', '#inquiry-form [data-equipment-individual]', function () {
+	const $section = $(this).closest('.inquiry-equipment');
+	switchInquiryEquipment($section, this);
+	$section.find('[data-equipment-switched]').trigger('focus');
 });
 
 // Deliberate switch between factory packages and the individual configuration: the previous package with its contents
@@ -1073,7 +1224,7 @@ $(document).on('click', '#inquiry-form .clear-catalog-suggestion', function () {
 function switchInquiryEquipment($section, choice) {
 	const previous = $section.find('[data-equipment-fixed]:checked').not(choice)[0];
 	const effect = String($(choice).closest('.inquiry-equipment-package').find('[data-equipment-switch-note]').attr('data-equipment-switch-done') || '');
-	$section.find('[data-equipment-fixed], [data-equipment-individual]').not(choice).prop('checked', false);
+	$section.find('[data-equipment-fixed]').not(choice).prop('checked', false);
 	if (choice.hasAttribute('data-equipment-fixed')) {
 		const out = inquiryEquipmentList(choice, 'data-equipment-includes').concat(inquiryEquipmentList(choice, 'data-equipment-excludes'));
 		$section.find('[data-equipment-option]').not('[data-equipment-fixed]').each(function () { if (out.includes($(this).attr('data-equipment-option'))) this.checked = false; });
@@ -1153,6 +1304,9 @@ function goBackStep(currentStep) {
 	var $buttons = $form.find('button, input[type="submit"]');
 	$buttons.prop('disabled', true);
 	var url = $form.attr('action') || window.location.href;
+	// Equipment still loading: the previous choice is kept with the step instead of an empty one.
+	const $slot = $form.find('[data-inquiry-equipment-slot]');
+	if ($form.data('equipment-loading')) { inquiryEquipmentRequest++; inquiryNamedInput($form, $slot.attr('data-equipment-field')).val($slot.data('carry') || ''); }
 
 	// include existing form fields + back flag + current step
 	var formData = $form.serialize() +
