@@ -53,5 +53,19 @@ $error = $send['error'] !== null && preg_match('/^(MAIL|MESSAGES)_[A-Z_]+$/D', (
 	<?php if ($send['sourceid'] !== null): ?><dt><?php echo $e($this->translate($send['kind'] === 'forward' ? 'MAIL_COMPOSE_FORWARD_OF' : 'MAIL_COMPOSE_REPLY_TO')); ?></dt>
 	<dd><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$send['sourceid']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_SOURCE_OPEN')); ?></a></dd><?php endif; ?>
 </dl>
+<?php // The files as handed over, from the protected stored message; bytes that cannot be proven identical are named only. ?>
+<?php if ($this->files === null): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_SEND_FILES_UNAVAILABLE')); ?></p>
+<?php elseif ($this->files): ?>
+<section class="dw-mail-attachments" aria-labelledby="mail-send-files">
+	<h3 id="mail-send-files"><?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></h3>
+	<ul>
+	<?php foreach ($this->files as $file): ?>
+		<li><?php if (!$file['exact']): ?><?php echo $e($file['filename']); ?><?php else: ?><a href="<?php echo $e($url(['action' => 'file', 'id' => (int)$send['id'], 'part' => (int)$file['ordering']])); ?>" download><?php echo $e($file['filename']); ?></a><?php endif; ?>
+			<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$file['size'], 1)); ?></span>
+			<?php if (!$file['exact']): ?><br><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_UNVERIFIED')); ?></span><?php endif; ?></li>
+	<?php endforeach; ?>
+	</ul>
+</section>
+<?php endif; ?>
 <?php // The sent content as plain text: the stored HTML is the author's own, its text alternative is what every client can show. ?>
 <div class="dw-mail-body dw-mail-body--text dw-card"><?php echo nl2br($e(Mail_Service_Send::text(DEEC_Mail_Html::sanitize((string)$send['body'])['html'])), false); ?></div>

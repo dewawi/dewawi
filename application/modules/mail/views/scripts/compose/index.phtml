@@ -6,6 +6,14 @@ $date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, 
 $url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'compose'] + $params, 'default', true);
 $usable = (bool)array_filter($this->identities, static fn(array $identity) => $identity['problem'] === null);
 $subject = fn($value) => trim((string)$value) !== '' ? $value : $this->translate('MAIL_NO_SUBJECT');
+// Page navigation of one list; its links keep the other list's page.
+$pager = function (string $name, array $pages, string $label) use ($e, $url): string {
+	if ($pages['pages'] < 2) return '';
+	$keep = ['page' => $this->draftpages['page'] > 1 ? $this->draftpages['page'] : null, 'sent' => $this->sendpages['page'] > 1 ? $this->sendpages['page'] : null];
+	$link = fn(int $page, string $key) => '<a class="dw-btn" href="' . $e($url(['action' => 'index'] + array_replace($keep, [$name => $page > 1 ? $page : null]))) . '">' . $e($this->translate($key)) . '</a>';
+	return '<nav class="dw-mail-pages" aria-label="' . $e($label) . '">' . ($pages['page'] > 1 ? $link($pages['page'] - 1, 'MAIL_PREVIOUS') : '')
+		. '<span>' . $e(sprintf($this->translate('MAIL_PAGE_OF'), $pages['page'], $pages['pages'])) . '</span>' . ($pages['page'] < $pages['pages'] ? $link($pages['page'] + 1, 'MAIL_NEXT') : '') . '</nav>';
+};
 ?>
 <div class="dw-mail-header">
 	<h2 class="dw-mail-title"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></h2>
@@ -36,6 +44,7 @@ $subject = fn($value) => trim((string)$value) !== '' ? $value : $this->translate
 		<?php endforeach; ?>
 		</tbody>
 	</table></div>
+	<?php echo $pager('page', $this->draftpages, $this->translate('MAIL_DRAFTS_OPEN')); ?>
 	<?php endif; ?>
 </section>
 <?php if ($this->sends): ?>
@@ -54,5 +63,6 @@ $subject = fn($value) => trim((string)$value) !== '' ? $value : $this->translate
 		<?php endforeach; ?>
 		</tbody>
 	</table></div>
+	<?php echo $pager('sent', $this->sendpages, $this->translate('MAIL_SENDS_RECENT')); ?>
 </section>
 <?php endif; ?>

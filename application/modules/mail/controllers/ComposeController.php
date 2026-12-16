@@ -47,9 +47,21 @@ class Mail_ComposeController extends Zend_Controller_Action
 		try {
 			$compose = $this->compose();
 			$notice = (string)$this->_getParam('notice', '');
-			$this->view->assign(['drafts' => $compose->drafts(), 'sends' => (new Mail_Service_Send($compose))->recent(), 'identities' => $compose->identities(), 'zone' => $this->zone(),
-				'notice' => in_array($notice, self::NOTICES, true) ? $notice : null]);
+			$send = new Mail_Service_Send($compose);
+			// Both lists page independently; each link keeps the other list's page.
+			$drafts = $this->pages('page', $compose->draftCount(), Mail_Service_Compose::DRAFTS_PAGE);
+			$sends = $this->pages('sent', $send->sentCount(), Mail_Service_Send::RECENT_PAGE);
+			$this->view->assign(['drafts' => $compose->drafts('open', $drafts['page']), 'sends' => $send->recent($sends['page']), 'draftpages' => $drafts, 'sendpages' => $sends,
+				'identities' => $compose->identities(), 'zone' => $this->zone(), 'notice' => in_array($notice, self::NOTICES, true) ? $notice : null]);
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// Page of a list from its parameter, within the existing pages; total and number of pages for the navigation.
+	private function pages(string $name, int $total, int $size): array
+	{
+		$pages = max(1, (int)ceil($total / $size));
+		$page = filter_var($this->_getParam($name, 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+		return ['page' => min($page, $pages), 'pages' => $pages, 'total' => $total];
 	}
 
 	/**
@@ -231,9 +243,25 @@ class Mail_ComposeController extends Zend_Controller_Action
 	public function viewAction()
 	{
 		try {
-			$send = (new Mail_Service_Send($this->compose()))->status($this->id('id'));
-			$this->view->assign(['send' => $send, 'notice' => $this->notice(), 'zone' => $this->zone()]);
+			$sender = new Mail_Service_Send($this->compose());
+			$send = $sender->status($this->id('id'));
+			// The files as handed over, once the message may have reached a recipient (before that the draft holds them).
+			try { $files = in_array($send['state'], [...Mail_Service_Send::SENT, 'unclear'], true) ? $sender->files((int)$send['id']) : []; }
+			catch (RuntimeException $exception) { $files = null; }
+			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone()]);
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	/** A file of an own sent message, from its stored copy (Mail_Service_Send::file()); only by GET or HEAD. */
+	public function fileAction()
+	{
+		try {
+			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+			$file = (new Mail_Service_Send($this->compose()))->file($this->id('id'), $this->id('part'));
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		Mail_Model_Database::download($this->getResponse(), $file['filename'], $file['content'], $this->getRequest()->getMethod() === 'HEAD');
 	}
 
 	/** A new draft from a partial or unclear attempt, by the author's explicit choice. */
@@ -351,11 +379,12 @@ class Mail_ComposeController extends Zend_Controller_Action
 
 	private function failure(Exception $exception): void
 	{
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500;
 		if ($code === 500) error_log('Mail compose failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
 		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), self::POSTS, true) ? 'POST' : 'GET, HEAD', true);
-		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
+		// A conflict names its reason (e.g. MAIL_ATTACHMENT_UNVERIFIED); nothing else of an exception is shown.
+		$this->view->mailError = $this->view->translate($code === 409 && preg_match('/^MAIL_[A-Z_]+$/D', $exception->getMessage()) ? $exception->getMessage() : ([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND'));
 		$this->_helper->viewRenderer->setRender('error');
 	}
 }

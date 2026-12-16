@@ -688,13 +688,13 @@ $admin()->sentCopy($team, false, null);
 // An answer a colleague sent after the editor was opened, before its first save, is recognized when sending; nothing is taken over or finished.
 $open = $message($team, ['subject' => 'Gleichzeitig beantwortet', 'messageid' => 'parallel@kunde.test']);
 $state = static fn() => $db->fetchRow('SELECT workstate, workuserid FROM mailmessage WHERE id = ?', [$open]);
-$work = $state();
+$workBefore = $state();
 $seen = $compose(503)->latest($open);
 $other = $compose(507)->save(0, 0, ['kind' => 'reply', 'sourceid' => $open, 'identity' => 'mailbox:' . $team] + $compose(507)->prefill('reply', $open));
 check($sender(507)->send($other['id'], 1)['state'] === 'accepted', 'A colleague answers after the editor was opened');
 $mine = $compose(503)->save(0, 0, ['kind' => 'reply', 'sourceid' => $open, 'identity' => 'mailbox:' . $team, 'seen' => (string)$seen] + $compose(503)->prefill('reply', $open));
-check(fails(fn() => $sender(503)->send($mine['id'], 1)) === 'MAIL_REPLY_EXISTS/409' && $compose(503)->draft($mine['id'])['state'] === 'open' && $state() == $work, 'Recognized when sending, the text kept, nothing taken over');
-check($sender(503)->send($mine['id'], 1, true)['state'] === 'accepted' && $state() == $work, 'Sent after the deliberate follow-up; the request is neither taken over nor finished');
+check(fails(fn() => $sender(503)->send($mine['id'], 1)) === 'MAIL_REPLY_EXISTS/409' && $compose(503)->draft($mine['id'])['state'] === 'open' && $state() == $workBefore, 'Recognized when sending, the text kept, nothing taken over');
+check($sender(503)->send($mine['id'], 1, true)['state'] === 'accepted' && $state() == $workBefore, 'Sent after the deliberate follow-up; the request is neither taken over nor finished');
 $raised = $compose(503)->save(0, 0, ['kind' => 'reply', 'sourceid' => $open, 'identity' => 'mailbox:' . $team, 'seen' => '999999999'] + $compose(503)->prefill('reply', $open));
 check((int)$compose(503)->draft($raised['id'])['sourceseen'] === $compose(503)->latest($open), 'A raised value never hides answers sent later');
 // The edit permission without the send permission: assignments, but no answer; another colleague's active request stays protected.
@@ -795,6 +795,59 @@ $boxes(508)->remove($a);
 check(!isset($problems($compose(508)->identities())['mailbox:' . $a]) && fails(fn() => $sender(508)->send($draftA['id'], $draftA['revision'])) === 'MAIL_SENDER_SEND_DENIED', 'A removed sender is gone, its draft is not sent by another one');
 check(smtpControl(['op' => 'state'])['logins'] === 0 && $compose(508)->draft($draftA['id'])['mailboxid'] == $a && $compose(508)->draft($draftB['id'])['state'] === 'open', 'Nothing reached the server; drafts keep their sender and stay open');
 check(Mail_Service_Compose::identityKey(['mailboxid' => null]) === 'user' && Mail_Service_Compose::identityKey(['mailboxid' => (string)$team]) === 'mailbox:' . $team, 'Stored drafts keep their meaning');
+
+// --- 5.4: the local lists page beyond 100 drafts and 20 sends; the files as sent come from the stored message only ---
+$before = $compose(502)->draftCount();
+$made = [];
+for ($i = 1; $i <= 101; $i++) $made[] = $compose(502)->save(0, 0, ['kind' => 'new', 'identity' => 'user', 'recipients' => 'nord@kunde.test', 'subject' => 'Entwurf ' . $i, 'body' => '<p>' . $i . '</p>'])['id'];
+$total = $before + 101;
+$listed = array_merge(...array_map(fn(int $page) => array_column($compose(502)->drafts('open', $page), 'id'), range(1, (int)ceil($total / Mail_Service_Compose::DRAFTS_PAGE))));
+check($compose(502)->draftCount() === $total && count($compose(502)->drafts()) === 100 && count($listed) === $total && count(array_unique($listed)) === $total && !array_diff($made, $listed)
+	&& $compose(502)->drafts('open', 99) === [] && !array_intersect($made, array_column($compose(507)->drafts(), 'id')), 'All drafts reachable over the pages, each once, only the author\'s: ' . $total);
+$sends = (new Mail_Service_Send($compose(503)))->sentCount();
+$seeded = [];
+$template = $db->fetchRow('SELECT e.* FROM emailmessage e JOIN mailsend s ON s.emailmessageid = e.id WHERE s.userid = 503 ORDER BY s.id LIMIT 1');
+unset($template['id']);
+for ($i = 1; $i <= 21; $i++) {
+	$db->insert('emailmessage', array_replace($template, ['subject' => 'Versand ' . $i]));
+	$db->insert('mailsend', ['clientid' => 5, 'userid' => 503, 'draftid' => $made[0], 'revision' => $i, 'fingerprint' => str_repeat('f', 64), 'mailboxid' => $team, 'kind' => 'new', 'emailmessageid' => (int)$db->lastInsertId(),
+		'state' => 'accepted', 'messageid' => 'liste' . $i . '@mail.test', 'created' => $now]);
+	$seeded[] = (int)$db->lastInsertId();
+}
+$s = new Mail_Service_Send($compose(503));
+$pages = (int)ceil(($sends + 21) / Mail_Service_Send::RECENT_PAGE);
+$listed = array_merge(...array_map(fn(int $page) => array_map('intval', array_column($s->recent($page), 'id')), range(1, $pages)));
+check($s->sentCount() === $sends + 21 && count($s->recent()) === 20 && count(array_unique($listed)) === $sends + 21 && !array_diff($seeded, $listed) && (new Mail_Service_Send($compose(507)))->recent() !== $s->recent(),
+	'All sends reachable over the pages, each once');
+$admin()->member($team, 503, false, false);
+check(!array_intersect($seeded, array_map('intval', array_column((new Mail_Service_Send($compose(503)))->recent(), 'id'))), 'Sends of a shared sender leave the list with the membership');
+$admin()->member($team, 503, true, false, true, true);
+foreach ($seeded as $id) $db->delete('mailsend', ['id = ?' => $id]);
+foreach ($made as $id) $db->delete('maildraft', ['id = ?' => $id]);
+// The files as handed over, read from the stored message: only the author, byte for byte, never a second copy.
+$c = $compose(503);
+$withFile = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => 'Mit Datei', 'body' => '<p>Datei</p>']);
+$pdf = "%PDF-1.4\n% gesendet " . bin2hex(random_bytes(8)) . "\n%%EOF\n";
+file_put_contents($tmp, $pdf);
+$withFile = $c->upload($withFile['id'], $withFile['revision'], 'Angebot gesendet.pdf', $tmp);
+$sentFile = $sender(503)->send($withFile['id'], $withFile['revision']);
+$storage = static fn() => iterator_count(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($work . '/files', FilesystemIterator::SKIP_DOTS)));
+$filesBefore = $storage();
+$files = $sender(503)->files((int)$sentFile['id']);
+check($sentFile['state'] === 'accepted' && count($files) === 1 && $files[0]['filename'] === 'Angebot gesendet.pdf' && $files[0]['exact'] && $sender(503)->file((int)$sentFile['id'], 1)['content'] === $pdf,
+	'The sent file from the stored message, byte for byte');
+check(fails(fn() => $sender(507)->file((int)$sentFile['id'], 1)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $sender(504)->files((int)$sentFile['id'])) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $sender(701, 7)->file((int)$sentFile['id'], 1)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $sender(503)->file((int)$sentFile['id'], 2)) === 'MAIL_NOT_FOUND/404', 'Colleagues, readers, other tenants and other positions: not found');
+$admin()->member($team, 503, false, false);
+check(fails(fn() => $sender(503)->file((int)$sentFile['id'], 1)) === 'MAIL_NOT_FOUND/404', 'No longer after the membership ended');
+$admin()->member($team, 503, true, false, true, true);
+$raw = $db->fetchRow('SELECT rawpath FROM mailsend WHERE id = ?', [$sentFile['id']]);
+$path = $work . '/' . $raw['rawpath'];
+$original = file_get_contents($path);
+file_put_contents($path, str_replace('Datei', 'Dat3i', $original));
+check(fails(fn() => $sender(503)->file((int)$sentFile['id'], 1)) === 'MAIL_ORIGINAL_UNAVAILABLE/404', 'A changed stored message delivers nothing');
+file_put_contents($path, $original);
+check($storage() === $filesBefore, 'Read from the one stored message, no second file storage');
 
 // Nothing of a password, ciphertext or private content reached a log or output of these checks.
 $server = smtpControl(['op' => 'state']);

@@ -481,6 +481,55 @@ status, page, _ = reader.get(headers['Location'])
 check(status == 200 and 'Nur gesendet' in page and 'dürfen Sie nichts im Verlauf zuordnen' in page, 'The text kept, the reason and the way out named')
 php(f"$db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => {BOX}, 'userid = ?' => 2702]);")
 
+# 5.4: the files as sent come from the stored message, for the author only; both lists page beyond 100 drafts and 20
+# sends, also after a new sign-in.
+file_url = f'/mail/compose/file/id/{SEND}/part/1'
+status, page, _ = writer.get(location)
+check(status == 200 and f'href="{file_url}"' in page and 'Angebot 27051.pdf' in page, 'Sent file listed on the outcome page')
+status, body, headers = writer.get(file_url)
+check(status == 200 and body.encode() == pdf and headers['Content-Type'] == 'application/octet-stream' and headers['Content-Disposition'].startswith('attachment;') and 'no-store' in headers['Cache-Control'],
+      'Sent file downloaded byte for byte: ' + str((status, headers.get('Content-Type'))))
+check(reader.get(file_url)[0] == 404 and admin.get(file_url)[0] in (403, 404) and Session(2704, 3).get(file_url)[0] in (403, 404) and writer.get(f'/mail/compose/file/id/{SEND}/part/2')[0] == 404
+      and writer.post(file_url, {})[0] == 405, 'Only the author, only existing files, only by GET')
+seeded = php(r"""
+$drafts = $sends = [];
+for ($i = 1; $i <= 101; $i++) {
+	$db->insert('maildraft', ['clientid' => 1, 'userid' => 2701, 'kind' => 'new', 'subject' => 'Seite Entwurf ' . $i, 'recipients' => 'seite@flow-kaelte.test', 'cc' => '', 'bcc' => '', 'body' => '<p>x</p>', 'state' => 'open', 'revision' => 1,
+		'created' => gmdate('Y-m-d H:i:s', strtotime('2026-01-01 UTC') + $i * 60), 'modified' => gmdate('Y-m-d H:i:s', strtotime('2026-01-01 UTC') + $i * 60)]);
+	$drafts[] = (int)$db->lastInsertId();
+}
+$template = $db->fetchRow('SELECT e.* FROM emailmessage e JOIN mailsend s ON s.emailmessageid = e.id WHERE s.id = SEND');
+unset($template['id']);
+for ($i = 1; $i <= 21; $i++) {
+	$db->insert('emailmessage', array_replace($template, ['subject' => 'Seite Versand ' . $i]));
+	$db->insert('mailsend', ['clientid' => 1, 'userid' => 2701, 'draftid' => $drafts[0], 'revision' => $i, 'fingerprint' => str_repeat('f', 64), 'mailboxid' => BOX, 'kind' => 'new', 'emailmessageid' => (int)$db->lastInsertId(),
+		'state' => 'accepted', 'messageid' => 'seite' . $i . '@flow-kaelte.test', 'created' => gmdate('Y-m-d H:i:s')]);
+	$sends[] = (int)$db->lastInsertId();
+}
+echo json_encode(compact('drafts', 'sends'));
+""".replace('SEND', str(SEND)).replace('BOX', str(BOX)))
+fresh = Session(2701)
+status, page, _ = fresh.get('/mail/compose/index')
+check(status == 200 and 'Seite 1 von 2' in page and 'href="/mail/compose/index/page/2"' in page and 'href="/mail/compose/index/sent/2"' in page and '>Seite Entwurf 1</a>' not in page
+      and '>Seite Entwurf 101</a>' in page and '>Seite Versand 21</a>' in page and '>Seite Versand 1</a>' not in page, 'First pages with their navigation after a new sign-in')
+status, page, _ = fresh.get('/mail/compose/index/page/2')
+check(status == 200 and '>Seite Entwurf 1</a>' in page and f'/mail/compose/edit/id/{seeded["drafts"][0]}' in page and 'href="/mail/compose/index/page/2/sent/2"' in page and 'href="/mail/compose"' in page,
+      'The 101st draft on page 2; the other list keeps its page: ' + str(re.findall(r'href="(/mail/compose/index[^"]*)"', page)))
+status, page, _ = fresh.get('/mail/compose/index/page/2/sent/2')
+check(status == 200 and '>Seite Entwurf 1</a>' in page and '>Seite Versand 1</a>' in page and fresh.get(f'/mail/compose/edit/id/{seeded["drafts"][0]}')[0] == 200, 'The 21st send on page 2 of its list, the draft opens')
+check(fresh.get('/mail/compose/index/page/99')[0] == 200 and '>Seite Entwurf 1</a>' in fresh.get('/mail/compose/index/page/99')[1] and '>Seite Entwurf' not in reader.get('/mail/compose/index/page/2')[1],
+      'A page beyond the end shows the last one; others never see these drafts')
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        target = shots/f'compose-pages-{locale[:2]}-{width}.png'
+        subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=10000', f'--window-size={width},{1100 if width > 500 else 2000}', '--screenshot='+str(target),
+                                   '--user-data-dir='+str(work/f'chromium-compose-shot-{width}'), address+f'/mail/compose/index/page/2?actor=2701&tenant=1&locale={locale}'], capture_output=True, timeout=90)
+        check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+php(f"$db->delete('mailsend', ['id IN (?)' => {seeded['sends']}]); $db->delete('maildraft', ['id IN (?)' => {seeded['drafts']}]);")
+
 # Headless Chromium: answer from the message, autosave, reload, send by double click, outcome.
 script = r'''
 (async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
@@ -545,9 +594,6 @@ script = r'''
 '''
 texts = {'de_DE': {'reply': 'Antworten', 'saved': 'Entwurf gespeichert', 'accepted': 'Vom Mailserver angenommen', 'marketing': 'Für diese Adresse ist Werbung gesperrt.'},
          'en_US': {'reply': 'Reply', 'saved': 'Draft saved', 'accepted': 'Accepted by the mail server', 'marketing': 'Marketing is blocked for this address.'}}
-shots = work/'screenshots'
-shots.mkdir(exist_ok=True)
-chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
 for locale, text in texts.items():
     for width in [1280, 390]:
         message = seed['browser'][locale + str(width)]

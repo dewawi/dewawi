@@ -26,6 +26,7 @@ class Mail_Service_Compose
 	public const MAX_REFERENCES = 900;
 	// The key of one message being written (editor field `token`), see claim().
 	public const TOKEN = '/^[0-9a-f]{32}$/D';
+	public const DRAFTS_PAGE = 100;
 	private const PREFIXES = '(?:re|aw|antw|sv|vs|wg|fw|fwd|tr)(?:\[[0-9]+\])?\s*:\s*';
 
 	private Zend_Db_Adapter_Abstract $db;
@@ -323,11 +324,17 @@ class Mail_Service_Compose
 		return $notices;
 	}
 
-	/** Own drafts in a state (open: still editable). */
-	public function drafts(string $state = 'open'): array
+	/** Own drafts in a state (open: still editable), newest first, one page of DRAFTS_PAGE. */
+	public function drafts(string $state = 'open', int $page = 1): array
 	{
 		return $this->db->fetchAll('SELECT d.id, d.kind, d.subject, d.recipients, d.modified, d.state, d.mailboxid, b.name AS mailbox FROM maildraft d LEFT JOIN mailbox b ON b.clientid = d.clientid AND b.id = d.mailboxid'
-			. ' WHERE d.clientid = ? AND d.userid = ? AND d.state = ? ORDER BY d.modified DESC, d.id DESC LIMIT 100', [$this->clientId, $this->userId, $state]);
+			. ' WHERE d.clientid = ? AND d.userid = ? AND d.state = ? ORDER BY d.modified DESC, d.id DESC LIMIT ' . self::DRAFTS_PAGE . ' OFFSET ' . (max(1, $page) - 1) * self::DRAFTS_PAGE,
+			[$this->clientId, $this->userId, $state]);
+	}
+
+	public function draftCount(string $state = 'open'): int
+	{
+		return (int)$this->db->fetchOne('SELECT COUNT(*) FROM maildraft WHERE clientid = ? AND userid = ? AND state = ?', [$this->clientId, $this->userId, $state]);
 	}
 
 	/** One own draft with its attachments; drafts of other authors do not exist for this user (404). */

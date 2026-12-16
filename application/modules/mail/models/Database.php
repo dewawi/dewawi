@@ -58,6 +58,18 @@ class Mail_Model_Database
 		return true;
 	}
 
+	/** Delivers a file of a message as a download, never rendered inline: the declared type of an attachment is not used. */
+	public static function download(Zend_Controller_Response_Abstract $response, string $filename, string $content, bool $head): void
+	{
+		$fallback = preg_replace('/[^A-Za-z0-9._-]+/', '_', $filename);
+		$response->setHeader('Content-Type', 'application/octet-stream', true)
+			->setHeader('Content-Disposition', 'attachment; filename="' . $fallback . '"; filename*=UTF-8\'\'' . rawurlencode($filename), true)
+			->setHeader('Content-Length', (string)strlen($content), true)
+			->setHeader('X-Content-Type-Options', 'nosniff', true)
+			->setHeader('Cache-Control', 'private, no-store', true)
+			->setBody($head ? '' : $content);
+	}
+
 	/** Content of a private file written by store(), only when size and SHA-256 still match. @throws RuntimeException MAIL_ORIGINAL_UNAVAILABLE */
 	public static function read(string $relative, int $size, string $sha256): string
 	{

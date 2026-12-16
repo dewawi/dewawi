@@ -114,7 +114,9 @@ Entwicklungsstand.
   Senderecht erneut und sucht die Nachricht im Ordner: Eine nachweislich vorhandene Kopie – auch
   die des Anbieters – wird übernommen statt ein zweites Mal abgelegt; Message-ID, Betreff oder
   Empfänger allein gelten nicht als Nachweis. Eine vom Mailserver abgelehnte Kopie lässt sich in
-  der Versandansicht erneut ablegen, ohne die Nachricht erneut zu senden. Siehe
+  der Versandansicht erneut ablegen, ohne die Nachricht erneut zu senden. *Meine Entwürfe* zeigt
+  alle eigenen Entwürfe und Versendungen seitenweise; die Versandansicht bietet die tatsächlich
+  gesendeten Anlagen aus der geschützten Versandkopie zum Herunterladen an. Siehe
   [E-Mails schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3), Messungen:
   [Schreiben](docs/mail-inbox.md#writing-measurements-e3).
 

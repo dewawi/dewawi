@@ -276,7 +276,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	{
 		try {
 			$compose = new Mail_Service_Compose();
-			$drafts = count($compose->drafts());
+			$drafts = $compose->draftCount();
 			return $compose->available() || $drafts ? ['available' => $compose->available(), 'drafts' => $drafts] : null;
 		} catch (RuntimeException $exception) { return null; }
 	}
@@ -380,15 +380,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->_helper->viewRenderer->setNoRender(true);
 		$this->_helper->layout->disableLayout();
-		$fallback = preg_replace('/[^A-Za-z0-9._-]+/', '_', $file['filename']);
-		// Never rendered inline: the declared type of an untrusted attachment is not used.
-		$this->getResponse()
-			->setHeader('Content-Type', 'application/octet-stream', true)
-			->setHeader('Content-Disposition', 'attachment; filename="' . $fallback . '"; filename*=UTF-8\'\'' . rawurlencode($file['filename']), true)
-			->setHeader('Content-Length', (string)strlen($file['content']), true)
-			->setHeader('X-Content-Type-Options', 'nosniff', true)
-			->setHeader('Cache-Control', 'private, no-store', true)
-			->setBody($this->getRequest()->getMethod() === 'HEAD' ? '' : $file['content']);
+		Mail_Model_Database::download($this->getResponse(), $file['filename'], $file['content'], $this->getRequest()->getMethod() === 'HEAD');
 	}
 
 	private function zone(): DateTimeZone

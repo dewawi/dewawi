@@ -362,6 +362,7 @@ return [
 	'MAIL_DRAFTS_OPEN' => 'Entwürfe',
 	'MAIL_DRAFTS_NONE' => 'Keine offenen Entwürfe.',
 	'MAIL_SENDS_RECENT' => 'Zuletzt gesendet',
+	'MAIL_SEND_FILES_UNAVAILABLE' => 'Die gesendeten Anhänge sind nicht mehr lesbar; die Nachricht selbst wurde gesendet.',
 	'MAIL_COMPOSE_CHANGED' => 'Geändert',
 	'MAIL_BCC' => 'Blindkopie (BCC)',
 	'MAIL_DATE' => 'Datum',

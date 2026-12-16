@@ -16,6 +16,7 @@ class Mail_Service_Send
 {
 	public const SENT = ['accepted', 'partial'];
 	public const RUNNING = ['reserved', 'handoff'];
+	public const RECENT_PAGE = 20;
 	public const STALE = 900;
 	public const TIMEOUT = 60;
 
@@ -361,12 +362,45 @@ class Mail_Service_Send
 		$this->db->update('mailbox', ['nextattempt' => null], ['clientid = ?' => $this->clientId, 'id = ?' => (int)$send['copymailboxid'], 'syncenabled = ?' => 1]);
 	}
 
-	/** Recent attempts of the author, newest first. */
-	public function recent(int $limit = 20): array
+	// Attempts the author still sees: own ones, of a shared sender only while still a member.
+	private const OWN = 's.clientid = ? AND s.userid = ? AND (s.mailboxid IS NULL OR EXISTS (SELECT 1 FROM mailboxuser mu WHERE mu.clientid = s.clientid AND mu.mailboxid = s.mailboxid AND mu.userid = s.userid))';
+
+	/** Attempts of the author, newest first, one page of RECENT_PAGE. */
+	public function recent(int $page = 1): array
 	{
 		return $this->db->fetchAll('SELECT s.id, s.state, s.created, s.kind, e.recipient, e.subject FROM mailsend s JOIN emailmessage e ON e.clientid = s.clientid AND e.id = s.emailmessageid'
-			. ' WHERE s.clientid = ? AND s.userid = ? AND (s.mailboxid IS NULL OR EXISTS (SELECT 1 FROM mailboxuser mu WHERE mu.clientid = s.clientid AND mu.mailboxid = s.mailboxid AND mu.userid = s.userid))'
-			. ' ORDER BY s.id DESC LIMIT ' . max(1, min(100, $limit)), [$this->clientId, $this->userId]);
+			. ' WHERE ' . self::OWN . ' ORDER BY s.id DESC LIMIT ' . self::RECENT_PAGE . ' OFFSET ' . (max(1, $page) - 1) * self::RECENT_PAGE, [$this->clientId, $this->userId]);
+	}
+
+	public function sentCount(): int
+	{
+		return (int)$this->db->fetchOne('SELECT COUNT(*) FROM mailsend s WHERE ' . self::OWN, [$this->clientId, $this->userId]);
+	}
+
+	/**
+	 * Files of a message as it was handed over, read from its protected stored copy (no second file storage); for the
+	 * author only, as status(). With $content the bytes too.
+	 */
+	public function files(int $id, bool $content = false): array
+	{
+		$send = $this->find($id);
+		if ($send['rawpath'] === null) return [];
+		if (!hash_equals(Mail_Model_Database::sendPath($this->clientId, (string)$send['rawsha256']), (string)$send['rawpath'])) throw new RuntimeException('MAIL_ORIGINAL_UNAVAILABLE', 404);
+		return DEEC_Mail_Parser::parse(Mail_Model_Database::read((string)$send['rawpath'], (int)$send['rawsize'], (string)$send['rawsha256']), $content)['attachments'];
+	}
+
+	/**
+	 * One file of a sent message by its position; only bytes proven identical to the transmitted ones are delivered.
+	 * @throws RuntimeException 404, 409 MAIL_ATTACHMENT_UNVERIFIED
+	 */
+	public function file(int $id, int $ordering): array
+	{
+		foreach ($this->files($id, true) as $part) {
+			if ($part['ordering'] !== $ordering) continue;
+			if (!$part['exact']) throw new RuntimeException('MAIL_ATTACHMENT_UNVERIFIED', 409);
+			return ['filename' => $part['filename'], 'content' => $part['content']];
+		}
+		throw new RuntimeException('MAIL_NOT_FOUND', 404);
 	}
 
 	/**

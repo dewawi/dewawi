@@ -1206,7 +1206,12 @@ document lists the author's own sent messages (marked *Aus dem Postfach gesendet
 mailbox) and, once imported, the visible copy instead when it carries the assignment to this object – never both;
 a copy without it (taken over without the right, see above) leaves the sent message listed. Messages of the mail module
 are excluded from *Kontakte → Nachrichten*, resend and the admin export; the sending record
-stores no attachment files.
+stores no attachment files. *Meine Entwürfe* lists all own open drafts and all own attempts in two
+lists with their own pages (100 drafts, 20 attempts per page; each page link keeps the other
+list's page). The attempt page lists the files as they were handed over (accepted, partly accepted
+or unclear attempts): they are read from the protected stored message (`mailsend.rawpath`, checked
+by size and SHA-256), never from a second file storage, and downloaded only by the author
+(`compose/file`, GET, never inline); a part whose bytes cannot be proven identical is named only.
 
 **Setup.** 1. Run the update (migrations 014 to 017). 2. Users who send personally need
 *Send email* and an SMTP account in their profile or a further personal sender (*E-Mail →
@@ -1483,6 +1488,10 @@ tenant); the old messages stay in the existing mailbox.
   loading and no session, an answer of a colleague between opening the editor and its first save
   (recognized, no take-over or finishing; a raised `seen` never hides it), the edit permission
   without the send permission and the protected request of an active colleague.
+  The lists page beyond 101 drafts and 21 attempts, each entry once and only the author's; the
+  files of a sent message come byte for byte from the stored message, not for colleagues, readers,
+  other tenants, other positions, after the membership ended or from a changed stored message,
+  and without a new file.
   `tests/mail/sentcopy.php` checks the copy in Sent against a provider that stores its own copies
   at fixed moments (`provider` of `tests/mail/smtp_server.py`: stored before the SMTP answer or
   held until the test releases it, with Received, Return-Path, Bcc and `X-*` fields, optionally
@@ -1503,7 +1512,8 @@ tenant); the old messages stay in the existing mailbox.
   conflicts, resume after a new sign-in, upload and removal, sending with a double submit and the
   received bytes, the outcome page, the reply state and the contact history, the source's assignment
   only suggested and chosen explicitly, a send-only member with locked suggestions and a forged
-  assignment refused, and Chromium (DE/EN,
+  assignment refused, the download of a sent file (author only, GET only) and both lists on their
+  second pages after a new sign-in, and Chromium (DE/EN,
   1280/390 px) from the message through autosave, reload and a double click on *Senden* to the
   outcome, with screenshots of editor, new message, outcome, drafts, message, sender settings
   and history; further personal senders over the real routes (setup form, token, refused login,

@@ -362,6 +362,7 @@ return [
 	'MAIL_DRAFTS_OPEN' => 'Drafts',
 	'MAIL_DRAFTS_NONE' => 'No open drafts.',
 	'MAIL_SENDS_RECENT' => 'Recently sent',
+	'MAIL_SEND_FILES_UNAVAILABLE' => 'The sent attachments can no longer be read; the message itself was sent.',
 	'MAIL_COMPOSE_CHANGED' => 'Changed',
 	'MAIL_BCC' => 'Blind copy (BCC)',
 	'MAIL_DATE' => 'Date',

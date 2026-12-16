@@ -66,7 +66,7 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 		// Mailbox membership is checked for every read; the open default for unknown modules must not apply here.
 		if ($module === 'mail') {
 			$actions = ['index' => ['index', 'message', 'attachment', 'read', 'unread', 'readall', 'folder', 'work', 'link', 'contact'], 'mailbox' => ['index', 'view', 'edit', 'save', 'discover', 'sync', 'pause', 'resume', 'retry', 'confirm', 'remove', 'member', 'folder', 'sender', 'sentcopy'],
-				'compose' => ['index', 'edit', 'save', 'upload', 'unfile', 'discard', 'send', 'view', 'again', 'copy', 'contacts', 'hints']];
+				'compose' => ['index', 'edit', 'save', 'upload', 'unfile', 'discard', 'send', 'view', 'file', 'again', 'copy', 'contacts', 'hints']];
 			if (!in_array($request->getActionName(), $actions[$controller] ?? [], true)) $this->denyAccess($request);
 			return;
 		}
