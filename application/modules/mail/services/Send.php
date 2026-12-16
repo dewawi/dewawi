@@ -93,6 +93,8 @@ class Mail_Service_Send
 		if (array_sum(array_map(fn(array $file) => strlen($file['content']), $attachments)) > Mail_Service_Compose::MAX_ATTACHMENTS) throw new DomainException('MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE');
 		$targets = [];
 		if ($draft['targets'] !== null && $draft['targets'] !== '') {
+			// Only targets the author may assign now, with a sender whose copy may carry them (never by the send permission alone).
+			if (!$this->compose->linkable($identity['mailboxid'])) throw new DomainException('MAIL_COMPOSE_TARGET_DENIED');
 			$links = new Mail_Service_Links($this->db);
 			$keys = Mail_Service_Links::keys(explode(',', (string)$draft['targets']));
 			$visible = $links->targets(array_map(fn(array $key) => [$key[0], $links->owner($key[0]), $key[1]], $keys));

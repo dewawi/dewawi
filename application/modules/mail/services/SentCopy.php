@@ -223,18 +223,28 @@ class Mail_Service_SentCopy
 
 	/**
 	 * Links stored copies (imported from the Sent folder) to their attempts by mailbox, folder, UIDVALIDITY and UID, and
-	 * gives the copy the ERP assignments of the sent message, so it appears once in the history.
+	 * gives the copy those ERP assignments of the sent message its author may make now (Mail_Service_Links rules, checked
+	 * with the author's access): the edit right on the copy (membership, edit permission, no other responsible colleague)
+	 * and each target's view permission and tenant. The send permission alone never creates an assignment the colleagues
+	 * share; assignments left out stay with the author's own sent message.
 	 */
 	public function match(int $clientId, int $mailboxId): int
 	{
 		$rows = $this->db->fetchAll("SELECT s.id, m.id AS messageid, s.userid FROM mailsend s JOIN mailmessage m ON m.clientid = s.clientid AND m.mailboxid = s.copymailboxid AND m.folder = s.copyfolder"
 			. " AND m.uidvalidity = s.copyuidvalidity AND m.uid = s.copyuid WHERE s.clientid = ? AND s.copymailboxid = ? AND s.copystate = 'done' AND s.mailmessageid IS NULL LIMIT 200", [$clientId, $mailboxId]);
 		foreach ($rows as $row) {
+			$stored = $this->db->fetchAll('SELECT targettype, targetclientid, targetid FROM mailsendlink WHERE clientid = ? AND mailsendid = ?', [$clientId, (int)$row['id']]);
+			$allowed = $stored ? DEEC_Mail_Access::actAs($clientId, (int)$row['userid'], function () use ($row, $stored): array {
+				$links = new Mail_Service_Links($this->db);
+				try { if (!$links->access((int)$row['messageid'])['canlink']) return []; } catch (RuntimeException $exception) { return []; }
+				return $links->targets(array_map(fn(array $link) => [$link['targettype'], (int)$link['targetclientid'], (int)$link['targetid']], $stored));
+			}) ?? [] : [];
 			$this->db->beginTransaction();
 			try {
 				$now = gmdate('Y-m-d H:i:s');
 				$this->db->update('mailsend', ['mailmessageid' => (int)$row['messageid']], ['clientid = ?' => $clientId, 'id = ?' => (int)$row['id'], 'mailmessageid IS NULL']);
-				foreach ($this->db->fetchAll('SELECT targettype, targetclientid, targetid FROM mailsendlink WHERE clientid = ? AND mailsendid = ?', [$clientId, (int)$row['id']]) as $link) {
+				foreach ($stored as $link) {
+					if (!isset($allowed[$link['targettype'] . ':' . (int)$link['targetid']])) continue;
 					$values = ['clientid' => $clientId, 'mailmessageid' => (int)$row['messageid']] + $link;
 					if (!$this->db->query('INSERT IGNORE INTO mailmessagelink (clientid, mailmessageid, targettype, targetclientid, targetid, created, createdby) VALUES (?, ?, ?, ?, ?, ?, ?)',
 						[...array_values($values), $now, (int)$row['userid']])->rowCount()) continue;

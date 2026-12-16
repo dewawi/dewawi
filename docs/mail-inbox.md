@@ -1030,7 +1030,7 @@ suppression list; the inbox only supplies the source messages.
 | Send permission | `mailboxuser.cansend` (separate from reading and `canwork`); personally the permission *Send email* (`contacts/email/send`, granted with *add*) | administrators, logged in `mailboxlog` |
 | Draft | `maildraft` (author, revision, editor token, state `open`/`sending`/`sent`/`discarded`), `maildraftfile` (uploaded files under `files/mail/<tenant>/draft/<id>/`, forwarded parts by reference) | the author only |
 | Send attempt | `mailsend` (one per draft revision, unique; state, refused addresses, Message-ID, the prepared message under `files/mail/<tenant>/send/`), `emailmessage` (the existing sending record, purpose `correspondence`, module `mail`) | the author only; the reply fact (who, when) for all readers of the source |
-| Assignments of a sent message | `mailsendlink` (chosen in the editor; offered from the source and the page the editor was opened from) | the author in the history of the object |
+| Assignments of a sent message | `mailsendlink` (chosen in the editor: the source's assignments are suggestions only, the page the editor was opened from is chosen in advance) | the author in the history of the object |
 | Copy in Sent | `mailbox.sentcopy`/`sentfolderid`, `mailsend.copy*` (job and location by UIDVALIDITY and UID), then the imported `mailmessage` of the Sent folder | as every message of that folder |
 
 **Senders and rights.** SMTP account, sender identity and IMAP mailbox are separate: a profile
@@ -1140,8 +1140,26 @@ never in a URL. Child tenants still cannot send (marketing scope of the suppress
 **Replies of a team.** The message page shows who answered and when (*Von Ihnen beantwortet* /
 *Beantwortet von … am …*, also while a reply is being sent). A second reply is refused while
 another one is being sent, and needs an explicit *Trotzdem als weitere Antwort senden* when a reply was
-sent after the draft was started; a request a colleague is responsible for (E1C.3) is answered by
+sent after the editor was opened – also when it was sent before the draft's first save (the editor
+carries the newest answer it knew, `seen`; a higher value never counts) – nothing is taken over or
+finished automatically; a request a colleague is responsible for (E1C.3) is answered by
 that colleague or taken over first, which a send-only member cannot do.
+
+**Assignments of a sent message.** The editor offers the assignments of the source message as
+suggestions and stores only what the author selects (*Zugeordnet wird nur, was Sie auswählen*); an
+answer belongs to its conversation without any assignment. The object the editor was opened from
+is chosen in advance. Every target is checked again when sending (view permission, current tenant;
+otherwise *Nicht gesendet: Eine gewählte Zuordnung ist nicht mehr verfügbar*). Assignments need a
+sender whose copy may carry them (`Mail_Service_Compose::linkable()`): the profile and own personal
+mailboxes, a shared mailbox only for an active member with the edit permission. With the send
+permission alone the choices are locked with *Mit diesem Absender wird nichts zugeordnet* and a
+forged one is refused before any connection (*Nicht gesendet: Mit diesem Absender dürfen Sie
+nichts im Verlauf zuordnen*); the text stays a draft and can be sent without the assignment.
+When the copy is imported, the worker gives it only the assignments its author may make at that
+moment, checked with the author's access like a change in the message view (E2: membership, edit
+permission, no other active responsible colleague, the target's view permission and tenant;
+`DEEC_Mail_Access::actAs()`). Rights withdrawn between sending and import leave the copy without
+them; the accepted send stays unchanged and keeps them for the author's own history.
 
 **Copy in Sent.** Per mailbox, off by default (*Kopie in Gesendet*, mailbox details; owner for
 a personal, administrators for a shared mailbox); only needed when the provider does not store
@@ -1185,7 +1203,8 @@ refused addresses); a shared sender's attempts only while the author is still a 
 see the copy in a released Sent folder like any message there, and only as long as the folder
 stays released. `X-DEWAWI-*` headers are never part of a message. The history of a contact or
 document lists the author's own sent messages (marked *Aus dem Postfach gesendet*, with the
-mailbox) and, once imported, the visible copy instead – never both. Messages of the mail module
+mailbox) and, once imported, the visible copy instead when it carries the assignment to this object – never both;
+a copy without it (taken over without the right, see above) leaves the sent message listed. Messages of the mail module
 are excluded from *Kontakte → Nachrichten*, resend and the admin export; the sending record
 stores no attachment files.
 
@@ -1456,7 +1475,14 @@ tenant); the old messages stay in the existing mailbox.
   alternative, the stored message byte for byte the transmitted one); duplicates, suppression in
   To, Cc and Bcc, the child tenant; drafts, revisions, uploads and discards; parallel replies;
   five parallel sends of one revision, refusal, partial acceptance (retry with the attachment),
-  abort after DATA and interrupted attempts; the copy in Sent and its reconciliation; the history.
+  abort after DATA and interrupted attempts; the copy in Sent and its reconciliation; the history;
+  assignments (5.2): only senders whose copy may carry them, a send-only member refused before any
+  connection and sending without, a foreign target, object right and edit permission withdrawn
+  between editor and send, and between send and import (no assignment on the copy, the accepted
+  send kept in the author's history), the take-over in a process with only the worker's class
+  loading and no session, an answer of a colleague between opening the editor and its first save
+  (recognized, no take-over or finishing; a raised `seen` never hides it), the edit permission
+  without the send permission and the protected request of an active colleague.
   `tests/mail/sentcopy.php` checks the copy in Sent against a provider that stores its own copies
   at fixed moments (`provider` of `tests/mail/smtp_server.py`: stored before the SMTP answer or
   held until the test releases it, with Received, Return-Path, Bcc and `X-*` fields, optionally
@@ -1475,7 +1501,9 @@ tenant); the old messages stay in the existing mailbox.
   administrator's member and sender forms with a real connection test, missing login, wrong or
   missing token, GET on every change, readers, foreign drafts and tenants), autosave and
   conflicts, resume after a new sign-in, upload and removal, sending with a double submit and the
-  received bytes, the outcome page, the reply state and the contact history, and Chromium (DE/EN,
+  received bytes, the outcome page, the reply state and the contact history, the source's assignment
+  only suggested and chosen explicitly, a send-only member with locked suggestions and a forged
+  assignment refused, and Chromium (DE/EN,
   1280/390 px) from the message through autosave, reload and a double click on *Senden* to the
   outcome, with screenshots of editor, new message, outcome, drafts, message, sender settings
   and history; further personal senders over the real routes (setup form, token, refused login,

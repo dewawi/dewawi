@@ -16,6 +16,8 @@ $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), In
 $date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : '';
 $copies = (string)$draft['cc'] !== '' || (string)$draft['bcc'] !== '';
 $saved = (int)$draft['id'] > 0;
+// With the send permission alone the message gets no assignment its colleagues share (Mail_Service_Compose::linkable()).
+$locked = $current && !in_array($current['key'], $this->linkable, true);
 // Suppression hints below each address field (Mail_Service_Compose::notices()); scripts replace them after changes.
 $hints = function (string $field) use ($e) {
 	$items = array_filter($this->hints, static fn(array $hint) => $hint['field'] === $field);
@@ -61,13 +63,14 @@ $hints = function (string $field) use ($e) {
 	<?php if (!$saved): ?><input type="hidden" name="token" value="<?php echo $e($draft['token']); ?>"><?php endif; ?>
 	<input type="hidden" name="kind" value="<?php echo $e($kind); ?>">
 	<?php if ($draft['sourceid'] !== null): ?><input type="hidden" name="sourceid" value="<?php echo (int)$draft['sourceid']; ?>"><?php endif; ?>
+	<?php if (!$saved && isset($draft['seen'])): ?><input type="hidden" name="seen" value="<?php echo (int)$draft['seen']; ?>"><?php endif; ?>
 	<div class="dw-field dw-mail-compose__row">
 		<label class="dw-label" for="mail-identity"><?php echo $e($this->translate('MAIL_FROM')); ?></label>
 		<?php if (count($usable) > 1 || ($usable && !$current)): ?>
 		<select class="dw-select" id="mail-identity" name="identity" data-mail-identity required>
 			<?php if (!$current): ?><option value="" selected><?php echo $e($this->translate('MAIL_COMPOSE_SENDER_PLACEHOLDER')); ?></option><?php endif; ?>
 			<?php foreach ($usable as $identity): ?>
-			<option value="<?php echo $e($identity['key']); ?>" data-signature="<?php echo $e(Mail_Service_Compose::signature($identity['signature'])); ?>"<?php echo $current && $identity['key'] === $current['key'] ? ' selected' : ''; ?>><?php echo $e($sender($identity)); ?></option>
+			<option value="<?php echo $e($identity['key']); ?>" data-signature="<?php echo $e(Mail_Service_Compose::signature($identity['signature'])); ?>" data-mail-link="<?php echo in_array($identity['key'], $this->linkable, true) ? 1 : 0; ?>"<?php echo $current && $identity['key'] === $current['key'] ? ' selected' : ''; ?>><?php echo $e($sender($identity)); ?></option>
 			<?php endforeach; ?>
 		</select>
 		<?php elseif ($current): ?>
@@ -127,10 +130,11 @@ $hints = function (string $field) use ($e) {
 	<fieldset class="dw-mail-compose__targets">
 		<legend><?php echo $e($this->translate('MAIL_COMPOSE_TARGETS')); ?></legend>
 		<?php foreach ($this->targets as $target): ?>
-		<label class="dw-mail-check"><input type="checkbox" name="targets[]" value="<?php echo $e($target['key']); ?>"<?php echo $target['chosen'] ? ' checked' : ''; ?>>
+		<label class="dw-mail-check"><input type="checkbox" name="targets[]" value="<?php echo $e($target['key']); ?>"<?php echo ($target['chosen'] ? ' checked' : '') . ($locked ? ' disabled' : ''); ?>>
 			<?php echo $e($this->translate('MAIL_LINK_TYPE_' . strtoupper($target['type'])) . ($target['number'] !== null ? ' ' . $target['number'] : '') . ($target['name'] ? ' · ' . $target['name'] : '')); ?></label>
 		<?php endforeach; ?>
 		<p class="dw-field__description"><?php echo $e($this->translate('MAIL_COMPOSE_TARGETS_HELP')); ?></p>
+		<p class="dw-field__description" data-mail-targets-locked<?php echo $locked ? '' : ' hidden'; ?>><?php echo $e($this->translate('MAIL_COMPOSE_TARGETS_LOCKED')); ?></p>
 	</fieldset>
 	<?php endif; ?>
 	<?php if (in_array($this->error, ['MAIL_REPLY_EXISTS'], true)): ?>

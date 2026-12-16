@@ -104,7 +104,11 @@ Entwicklungsstand.
   Verbindungstest ohne Versand); Senden als gemeinsames Postfach erlaubt die Administration je
   Mitglied ausdrücklich. Antworten aus einem Postfach nutzen dessen Absender; ohne eindeutige
   Zuordnung wählt der Verfasser bewusst, ein gemeinsamer Absender wird nie wegen seiner
-  Position in der Liste vorgewählt. Wahlweise legt DEWAWI eine Kopie im Ordner
+  Position in der Liste vorgewählt. Zuordnungen der beantworteten Nachricht werden nur
+  vorgeschlagen; zugeordnet wird, was der Verfasser auswählt und zu diesem Zeitpunkt zuordnen
+  darf – mit dem reinen Senderecht eines gemeinsamen Postfachs nichts, auch nicht beim späteren
+  Import der Kopie. Eine Antwort, die ein Kollege nach dem Öffnen des Editors gesendet hat, wird
+  beim Senden gemeldet, auch vor dem ersten Speichern. Wahlweise legt DEWAWI eine Kopie im Ordner
   *Gesendet* des Postfachs ab (Standard aus; nur nötig, wenn der Anbieter gesendete Nachrichten
   nicht selbst dort speichert). Vor dem Schreiben prüft DEWAWI Einstellung, Konto, Ordner und
   Senderecht erneut und sucht die Nachricht im Ordner: Eine nachweislich vorhandene Kopie – auch

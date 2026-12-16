@@ -196,10 +196,12 @@ check(writer.post('/mail/compose/save', {'id': '0', 'revision': '0', 'subject': 
 check(nobody.get('/mail/compose/edit')[0] == 403 and reader.get(reply)[0] == 403 and reader.post('/mail/compose/save', {'id': '0', 'revision': '0', 'kind': 'new', 'subject': 'x'}, headers=xhr)[0] == 403,
       'No sender, no editor; readers cannot answer')
 
-# The reply editor: prefilled from the message, the sender shown, the assignment chosen, nothing stored yet.
+# The reply editor: prefilled from the message, the sender shown, the message's assignment suggested but not chosen
+# (5.2), the answers sent so far remembered, nothing stored yet.
 status, page, _ = writer.get(reply)
 fields = editor(page)
-check(status == 200 and ('recipients', 'einkauf@flow-kaelte.test') in fields and ('subject', 'AW: Anfrage Kälteanlage') in fields and ('targets[]', 'contact:2751') in fields and ('identity', f'mailbox:{BOX}') in fields
+check(status == 200 and ('recipients', 'einkauf@flow-kaelte.test') in fields and ('subject', 'AW: Anfrage Kälteanlage') in fields and ('targets[]', 'contact:2751') not in fields
+      and 'name="targets[]" value="contact:2751">' in page and ('seen', '0') in fields and ('identity', f'mailbox:{BOX}') in fields
       and 'Vertrieb Flow GmbH &lt;vertrieb-flow@firma.test&gt;' in page and 'Ihr Vertrieb' in page and not drafts(), 'Reply prefilled: ' + str(fields))
 check('{name}' in page and 'vertrieb-flow@firma.test' not in dict(fields)['recipients'], 'Quote untouched, placeholders not replaced, own address never a recipient')
 # E3-06 hints in the editor: a pure marketing suppression is named next to the address (prefilled or typed), a bounce as
@@ -269,7 +271,8 @@ check(not str(paths[0]).startswith(('public', 'files/public')) and writer.get('/
 
 # Sending: exactly the shown state, once; a repeated request answers with the known attempt.
 status, page, _ = writer.get(f'/mail/compose/edit/id/{DRAFT}')
-fields = replace(editor(page), bcc='Chef@Flow-Kaelte.test, einkauf@flow-kaelte.test', subject='AW: Anfrage Kälteanlage – Ihr Angebot')
+# The suggested assignment chosen explicitly by the author.
+fields = replace(editor(page), bcc='Chef@Flow-Kaelte.test, einkauf@flow-kaelte.test', subject='AW: Anfrage Kälteanlage – Ihr Angebot') + [('targets[]', 'contact:2751')]
 status, _, headers = writer.post('/mail/compose/send', fields)
 location = headers.get('Location', '')
 check(status == 302 and re.fullmatch(r'/mail/compose/view/id/[0-9]+', location), 'Sent, to the outcome: ' + location)
@@ -465,6 +468,18 @@ status, _, headers = writer.post('/mail/compose/copy', {'id': str(SEND)})
 check(status == 302 and headers.get('Location') == location and copy() == {'state': 'accepted', 'copystate': 'pending', 'copyattempts': '0'} and len(received()) == before, 'Stored again with the next retrieval, the send state kept, no new SMTP attempt')
 check(writer.post('/mail/compose/copy', {'id': str(SEND)})[0] == 404 and 'Kopie erneut ablegen' not in writer.get(location)[1], 'Only a refused copy, only once')
 php(f"$db->update('mailsend', ['copystate' => 'failed'], ['id = ?' => {SEND}]);")
+
+# 5.2: with the send permission alone (no edit permission) the suggestions are locked with their reason; a forged
+# assignment is refused before any SMTP attempt and the text stays as a draft.
+php(f"$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => {BOX}, 'userid = ?' => 2702]);")
+status, page, _ = reader.get(reply)
+check(status == 200 and 'name="targets[]" value="contact:2751" disabled>' in page and 'data-mail-targets-locked>' in page and 'nur zum Senden nutzen' in page, 'Pure sender: suggestions locked, the reason shown')
+before = len(received())
+status, _, headers = reader.post('/mail/compose/send', replace(editor(page), body='<p>Nur gesendet</p>') + [('targets[]', 'contact:2751')])
+check(status == 302 and 'error=MAIL_COMPOSE_TARGET_DENIED' in headers.get('Location', '') and len(received()) == before, 'Forged assignment of a pure sender: not sent: ' + str((status, headers.get('Location'))))
+status, page, _ = reader.get(headers['Location'])
+check(status == 200 and 'Nur gesendet' in page and 'dürfen Sie nichts im Verlauf zuordnen' in page, 'The text kept, the reason and the way out named')
+php(f"$db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => {BOX}, 'userid = ?' => 2702]);")
 
 # Headless Chromium: answer from the message, autosave, reload, send by double click, outcome.
 script = r'''

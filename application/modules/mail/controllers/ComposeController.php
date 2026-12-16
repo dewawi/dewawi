@@ -74,9 +74,13 @@ class Mail_ComposeController extends Zend_Controller_Action
 				$kind = (string)$this->_getParam('kind', 'new');
 				// The editor's key for this message (Mail_Service_Compose::claim()): every request before the id is known names it.
 				$draft = ['id' => 0, 'revision' => 0, 'token' => Mail_Service_Compose::token(), 'files' => [], 'state' => 'open', 'targets' => null] + $compose->prefill($kind, $this->id('source', $kind === 'new'), is_string($this->_getParam('identity')) ? $this->_getParam('identity') : null);
+				// Answers already sent when the editor opens; one sent later (also before the first save) needs the author's follow-up.
+				if ($draft['sourceid'] !== null) $draft['seen'] = $compose->latest((int)$draft['sourceid']);
 			}
 			$source = $draft['sourceid'] !== null ? $compose->source((int)$draft['sourceid']) : null;
-			$this->view->assign(['draft' => $draft, 'source' => $source, 'identities' => $compose->allowed((string)$draft['kind'], $source), 'targets' => $this->targets($draft, $source),
+			$identities = $compose->allowed((string)$draft['kind'], $source);
+			$linkable = array_values(array_filter(array_map(fn(array $identity) => $compose->linkable($identity['mailboxid']) ? $identity['key'] : null, $identities)));
+			$this->view->assign(['draft' => $draft, 'source' => $source, 'identities' => $identities, 'linkable' => $linkable, 'targets' => $this->targets($draft, $source),
 				'forwardable' => $id === null && $draft['kind'] === 'forward' ? $compose->forwardable($source) : [], 'replies' => $source ? Mail_Service_Send::replies($compose->db(), $compose->clientId(), (int)$source['id']) : [],
 				'notice' => $this->notice(), 'error' => $this->error(), 'self' => $compose->userId(), 'hints' => $this->hints($compose->notices($draft))]);
 		} catch (Exception $exception) { $this->failure($exception); }
@@ -84,18 +88,15 @@ class Mail_ComposeController extends Zend_Controller_Action
 
 	/**
 	 * Assignments the author can choose for the sent message: those already chosen, the source message's assignments
-	 * (chosen in advance for an answer in the same conversation, not for a forward) and the ERP object the editor was
-	 * opened from. Only objects the user may see.
+	 * as suggestions (never chosen in advance: an answer belongs to its conversation without them) and the ERP object
+	 * the editor was opened from, chosen in advance. Only objects the user may see.
 	 */
 	private function targets(array $draft, ?array $source): array
 	{
 		$links = new Mail_Service_Links($this->compose()->db());
 		$chosen = Mail_Service_Links::keys(array_filter(explode(',', (string)$draft['targets'])));
 		$offered = $chosen;
-		if ($source) foreach ($links->links((int)$source['id'])['targets'] as $target) {
-			$offered[] = [$target['type'], (int)$target['id']];
-			if ((int)$draft['id'] === 0 && $draft['kind'] !== 'forward') $chosen[] = [$target['type'], (int)$target['id']];
-		}
+		if ($source) foreach ($links->links((int)$source['id'])['targets'] as $target) $offered[] = [$target['type'], (int)$target['id']];
 		$origin = $this->_getParam('origin');
 		if ((int)$draft['id'] === 0 && is_string($origin) && ($key = Mail_Service_Links::keys([$origin]))) [$offered[], $chosen[]] = [$key[0], $key[0]];
 		$visible = $links->targets(array_map(fn(array $key) => [$key[0], $links->owner($key[0]), $key[1]], $offered));
@@ -107,7 +108,7 @@ class Mail_ComposeController extends Zend_Controller_Action
 	private function input(): array
 	{
 		$post = $this->getRequest()->getPost();
-		$input = array_intersect_key($post, array_flip(['kind', 'sourceid', 'identity', 'recipients', 'cc', 'bcc', 'subject', 'body']));
+		$input = array_intersect_key($post, array_flip(['kind', 'sourceid', 'seen', 'identity', 'recipients', 'cc', 'bcc', 'subject', 'body']));
 		$input['targets'] = is_array($post['targets'] ?? null) ? array_values(array_filter($post['targets'], 'is_string')) : [];
 		return $input;
 	}

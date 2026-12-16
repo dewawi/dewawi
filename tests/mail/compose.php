@@ -624,6 +624,86 @@ $export = (new ReflectionClass('Admin_ExportController'))->newInstanceWithoutCon
 $exported = (new ReflectionMethod($export, 'fetchDataFromTable'))->invoke($export, 'emailmessage');
 check($exported && !in_array('mail', array_column($exported, 'module'), true) && in_array('export@kunde.test', array_column($exported, 'recipient'), true), 'Export without the mail module\'s messages (and their Bcc)');
 
+// --- 5.2: assignments only by a deliberate choice with the current right; the send permission alone shares none ---
+$admin()->member($team, 502, true, false, false, true);
+$draftFor = static fn(int $user, array $input) => $compose($user)->save(0, 0, $input + ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'body' => '<p>' . ($input['subject'] ?? 'Text') . '</p>']);
+$revise = static fn(int $user, array $draft, array $input) => $compose($user)->save($draft['id'], $draft['revision'], $input + ['recipients' => 'nord@kunde.test', 'body' => '<p>' . $input['subject'] . '</p>']);
+check(!$compose(502)->linkable($team) && $compose(503)->linkable($team) && $compose(502)->linkable(null) && !$compose(504)->linkable($team), 'Assignments with Team only for members with the edit permission; the profile always');
+$before = count($received());
+$pure = $draftFor(502, ['subject' => 'Nur Senderecht', 'targets' => ['contact:9001']]);
+check(fails(fn() => $sender(502)->send($pure['id'], $pure['revision'])) === 'MAIL_COMPOSE_TARGET_DENIED' && count($received()) === $before && $compose(502)->draft($pure['id'])['state'] === 'open',
+	'Send permission alone with an assignment: not sent, the draft kept');
+$pure = $revise(502, $pure, ['subject' => 'Nur Senderecht', 'targets' => []]);
+check($sender(502)->send($pure['id'], $pure['revision'])['state'] === 'accepted' && !$db->fetchOne('SELECT 1 FROM mailsendlink l JOIN mailsend s ON s.id = l.mailsendid WHERE s.draftid = ?', [$pure['id']]),
+	'Without the assignment it is sent');
+$forged = $draftFor(503, ['subject' => 'Fremdes Ziel', 'targets' => ['contact:9701']]);
+check(fails(fn() => $sender(503)->send($forged['id'], $forged['revision'])) === 'MAIL_COMPOSE_TARGET_INVALID', 'A foreign or invented target: not sent');
+$stale = $draftFor(503, ['subject' => 'Rechte entzogen', 'targets' => ['contact:9001']]);
+$db->update('permission', ['contacts' => json_encode(['contact' => []])], ['userid = ?' => 503]);
+check(fails(fn() => $sender(503)->send($stale['id'], $stale['revision'])) === 'MAIL_COMPOSE_TARGET_INVALID', 'Object right withdrawn after the editor: not sent');
+$db->update('permission', ['contacts' => json_encode(['contact' => ['view', 'add', 'edit']])], ['userid = ?' => 503]);
+$admin()->permission($team, 503, false);
+check(fails(fn() => $sender(503)->send($stale['id'], $stale['revision'])) === 'MAIL_COMPOSE_TARGET_DENIED', 'Edit permission withdrawn after the editor: not sent');
+$stale = $revise(503, $stale, ['subject' => 'Rechte entzogen', 'targets' => []]);
+check($sender(503)->send($stale['id'], $stale['revision'])['state'] === 'accepted', 'Without the assignment it is still sent');
+$admin()->permission($team, 503, true);
+// Rights withdrawn between the accepted send and the import of its copy: the copy gets no assignment, the send stays.
+$resync = static function () use ($db, $team, $sync): void { $db->update('mailbox', ['nextattempt' => null], ['id = ?' => $team]); $db->update('mailfolder', ['nextattempt' => null], ['mailboxid = ?' => $team]); $sync(); };
+$admin()->sentCopy($team, true, null);
+$imported = static function (array $sent) use ($db, $resync): ?array { $resync(); $resync(); return $db->fetchRow('SELECT state, copystate, mailmessageid FROM mailsend WHERE id = ?', [$sent['id']]) ?: null; };
+$assigned = static fn(?array $copied) => $copied && $copied['mailmessageid'] !== null && (bool)$db->fetchOne('SELECT 1 FROM mailmessagelink WHERE mailmessageid = ?', [$copied['mailmessageid']]);
+$late = $copy('Entzug vor Import', ['contact:9001']);
+$admin()->permission($team, 503, false);
+$after = $imported($late);
+check($after['state'] === 'accepted' && $after['copystate'] === 'done' && $after['mailmessageid'] !== null && !$assigned($after) && !$db->fetchOne('SELECT 1 FROM mailmessagelinklog WHERE mailmessageid = ?', [$after['mailmessageid']]),
+	'Edit permission withdrawn before the import: the copy gets no assignment, the accepted send stays: ' . json_encode($after));
+$admin()->permission($team, 503, true);
+check(in_array((int)$late['id'], $history(503), true), 'The author keeps the sent message in the history while the copy carries no assignment');
+$late = $copy('Objektrecht vor Import', ['contact:9001']);
+$db->update('permission', ['contacts' => json_encode(['contact' => []])], ['userid = ?' => 503]);
+$after = $imported($late);
+$db->update('permission', ['contacts' => json_encode(['contact' => ['view', 'add', 'edit']])], ['userid = ?' => 503]);
+check($after['mailmessageid'] !== null && !$assigned($after), 'Object right withdrawn before the import: no assignment on the copy');
+$late = $copy('Mit Rechten', ['contact:9001']);
+$after = $imported($late);
+check($assigned($after) && !in_array((int)$late['id'], $history(503), true), 'With the rights unchanged the copy carries it and replaces the sent message in the history');
+// The same take-over in a process with only the worker's class loading and error handling and without a session
+// (application/cli/mail-sync.php; its own server connection cannot reach the synthetic host names).
+$db->delete('mailmessagelinklog', ['mailmessageid = ?' => $after['mailmessageid']]);
+$db->delete('mailmessagelink', ['mailmessageid = ?' => $after['mailmessageid']]);
+$db->update('mailsend', ['mailmessageid' => null], ['id = ?' => $late['id']]);
+$cli = file_get_contents(dirname(__DIR__, 2) . '/application/cli/mail-sync.php');
+check(preg_match('/\tspl_autoload_register\(.*?\n\t\}\);\n/s', $cli, $loader) === 1 && str_contains($cli, 'Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());'), 'Worker class loading found');
+file_put_contents($work . '/worker-match.php', '<?php $root = ' . var_export(dirname(__DIR__, 2), true) . '; error_reporting(E_ALL & ~E_DEPRECATED);'
+	. ' set_error_handler(static function (int $severity, string $message): bool { throw new RuntimeException($message); });'
+	. ' define("BASE_PATH", $root); define("APPLICATION_PATH", $root . "/application"); set_include_path($root . "/library" . PATH_SEPARATOR . get_include_path());' . "\n" . $loader[0]
+	. ' $db = Zend_Db::factory("Pdo_Mysql", ["host" => "localhost", "unix_socket" => ' . var_export($work . '/mysql.sock', true) . ', "username" => "root", "password" => "", "dbname" => "mail_test", "charset" => "utf8mb4"]);'
+	. ' Zend_Db_Table::setDefaultAdapter($db); Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());'
+	. ' echo (new Mail_Service_SentCopy($db))->match(5, ' . $team . ');');
+$process = proc_open(['php', $work . '/worker-match.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $work, ['PATH' => getenv('PATH')]);
+$output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+check(proc_close($process) === 0 && $output === '1' && $assigned($db->fetchRow('SELECT mailmessageid FROM mailsend WHERE id = ?', [$late['id']]))
+	&& $db->fetchOne('SELECT action FROM mailmessagelinklog WHERE mailmessageid = ?', [$after['mailmessageid']]) === 'sent', 'Taken over in the worker process with the author\'s access: ' . substr($output, 0, 300));
+$admin()->sentCopy($team, false, null);
+// An answer a colleague sent after the editor was opened, before its first save, is recognized when sending; nothing is taken over or finished.
+$open = $message($team, ['subject' => 'Gleichzeitig beantwortet', 'messageid' => 'parallel@kunde.test']);
+$state = static fn() => $db->fetchRow('SELECT workstate, workuserid FROM mailmessage WHERE id = ?', [$open]);
+$work = $state();
+$seen = $compose(503)->latest($open);
+$other = $compose(507)->save(0, 0, ['kind' => 'reply', 'sourceid' => $open, 'identity' => 'mailbox:' . $team] + $compose(507)->prefill('reply', $open));
+check($sender(507)->send($other['id'], 1)['state'] === 'accepted', 'A colleague answers after the editor was opened');
+$mine = $compose(503)->save(0, 0, ['kind' => 'reply', 'sourceid' => $open, 'identity' => 'mailbox:' . $team, 'seen' => (string)$seen] + $compose(503)->prefill('reply', $open));
+check(fails(fn() => $sender(503)->send($mine['id'], 1)) === 'MAIL_REPLY_EXISTS/409' && $compose(503)->draft($mine['id'])['state'] === 'open' && $state() == $work, 'Recognized when sending, the text kept, nothing taken over');
+check($sender(503)->send($mine['id'], 1, true)['state'] === 'accepted' && $state() == $work, 'Sent after the deliberate follow-up; the request is neither taken over nor finished');
+$raised = $compose(503)->save(0, 0, ['kind' => 'reply', 'sourceid' => $open, 'identity' => 'mailbox:' . $team, 'seen' => '999999999'] + $compose(503)->prefill('reply', $open));
+check((int)$compose(503)->draft($raised['id'])['sourceseen'] === $compose(503)->latest($open), 'A raised value never hides answers sent later');
+// The edit permission without the send permission: assignments, but no answer; another colleague's active request stays protected.
+$admin()->sending($team, 507, false, false);
+check(fails(fn() => $compose(507)->prefill('reply', $open)) === 'MAIL_COMPOSE_DENIED/403' && $compose(507)->linkable($team), 'Edit permission without the send permission: no answer');
+$admin()->sending($team, 507, true, false);
+mailActor(503, 5);
+check((new Mail_Service_Links())->access($third)['canlink'] === false, 'A request an active colleague is responsible for: no assignment by others');
+
 // --- E3 senders: further personal senders of one user (A without IMAP, B and D with IMAP), the profile as default, Info ---
 $boxes = static function (int $user): Mail_Service_Mailbox { mailActor($user, 5); return new Mail_Service_Mailbox(); };
 $account = static fn(string $name) => ['smtphost' => 'mail.test', 'smtpport' => $smtpFixture['port'], 'smtpsecure' => 'ssl', 'smtpuser' => $smtpFixture['accounts'][$name]['user'], 'smtppass' => $smtpFixture['accounts'][$name]['password']];

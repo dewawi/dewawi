@@ -115,18 +115,7 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 		if($auth->hasIdentity()) {
 
 			$clientDb = new Application_Model_DbTable_Client();
-			$client = $clientDb->getClient();
-			if($client['parentid']) {
-				$client['modules'] = array(
-						'contacts' => $client['parentid'],
-						'items' => $client['parentid'],
-						'sales' => $client['id'],
-						'purchases' => $client['id'],
-						'processes' => $client['id'],
-						'statistics' => $client['id']
-						);
-			}
-			Zend_Registry::set('Client', $client);
+			Zend_Registry::set('Client', Application_Model_DbTable_Client::modules($clientDb->getClient()));
 		}
 	}
 

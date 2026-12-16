@@ -244,7 +244,8 @@ class Mail_Service_Links
 	/**
 	 * The author's own messages sent from DEWAWI (Mail_Service_Send) assigned to a history object, for the merged history:
 	 * only for their author, only with the current right on the object, and only while no imported copy of the same
-	 * message is visible to the author (that copy is listed instead). Columns source, id (mailsend) and sortkey.
+	 * message assigned to this object is visible to the author (that copy is listed instead; a copy without this
+	 * assignment, e.g. sent with the send permission alone, leaves the sent message listed). Columns source, id (mailsend) and sortkey.
 	 */
 	public function sends(array $object, string $keyword, ?string $from, ?string $to, DateTimeZone $zone): ?Zend_Db_Select
 	{
@@ -258,7 +259,8 @@ class Mail_Service_Links
 			->where('s.mailboxid IS NULL OR EXISTS (SELECT 1 FROM mailboxuser su WHERE su.clientid = s.clientid AND su.mailboxid = s.mailboxid AND su.userid = s.userid)')
 			->where('s.id IN (SELECT l.mailsendid FROM mailsendlink l WHERE ' . $db->quoteInto('l.clientid = ?', $this->clientId) . ' AND (' . implode(' OR ', $conditions) . '))')
 			->where('NOT EXISTS (SELECT 1 FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid AND b.deleted = 0 JOIN mailboxuser mu ON mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid'
-				. ' WHERE m.clientid = s.clientid AND m.id = s.mailmessageid AND mu.userid = s.userid AND m.serverremoved IS NULL AND ' . self::visible() . ')');
+				. ' WHERE m.clientid = s.clientid AND m.id = s.mailmessageid AND mu.userid = s.userid AND m.serverremoved IS NULL AND ' . self::visible()
+				. ' AND EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id AND (' . implode(' OR ', $conditions) . ')))');
 		$utc = static fn(string $day, int $days = 0) => (new DateTimeImmutable($day . ' 00:00:00', $zone))->modify('+' . $days . ' day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 		if ($from !== null) $select->where($time . ' >= ?', $utc($from));
 		if ($to !== null) $select->where($time . ' < ?', $utc($to, 1));

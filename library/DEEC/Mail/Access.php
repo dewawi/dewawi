@@ -12,6 +12,37 @@ final class DEEC_Mail_Access
 		return [(int)$user['clientid'], (int)$user['id']];
 	}
 
+	/**
+	 * Runs $run with the access a user has in a request for tenant $clientId (identity, User and Client as Bootstrap sets
+	 * them), for the worker, which has no session; the previous state is restored afterwards. Null when the account is
+	 * inactive or may no longer select that tenant.
+	 */
+	public static function actAs(int $clientId, int $userId, callable $run)
+	{
+		$registry = Zend_Registry::getInstance();
+		$saved = [];
+		foreach (['User', 'Client'] as $key) $saved[$key] = $registry->offsetExists($key) ? $registry->offsetGet($key) : null;
+		$auth = Zend_Auth::getInstance();
+		$storage = $auth->getStorage();
+		try {
+			$account = (new Users_Model_DbTable_User())->getActiveUserById($userId);
+			if (!$account) return null;
+			Zend_Registry::set('User', ['clientid' => $clientId] + array_intersect_key($account, array_flip(['id', 'username', 'name', 'email', 'admin', 'activated', 'deleted'])));
+			$clients = new Application_Model_DbTable_Client();
+			if (!array_key_exists($clientId, $clients->getSwitchableClients())) return null;
+			Zend_Registry::set('Client', Application_Model_DbTable_Client::modules($clients->getClient()));
+			$auth->setStorage(new Zend_Auth_Storage_NonPersistent());
+			$auth->getStorage()->write((object)['id' => $userId, 'clientid' => $clientId]);
+			return $run();
+		} finally {
+			$auth->setStorage($storage);
+			foreach ($saved as $key => $value) {
+				if ($value !== null) Zend_Registry::set($key, $value);
+				elseif ($registry->offsetExists($key)) $registry->offsetUnset($key);
+			}
+		}
+	}
+
 	// The selected tenant is the account's own tenant (not one reached through tenant switching).
 	public static function home(): bool
 	{

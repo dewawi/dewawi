@@ -140,6 +140,12 @@ $(function () {
 			}
 			change();
 		});
+		// Assignments only with a sender whose copy may carry them (not with the send permission alone); the hint says why.
+		$compose.on('change', '[data-mail-identity]', function () {
+			var locked = $(this).find(':selected').data('mail-link') === 0;
+			$compose.find('[name="targets[]"]').prop('disabled', locked);
+			$compose.find('[data-mail-targets-locked]').prop('hidden', !locked);
+		});
 		// Recipient suggestions from visible contacts for the address being typed (after the last separator).
 		var $suggest = $('[data-mail-suggest]'), lookup = null, target = null;
 		$compose.on('input', '[data-mail-recipients]', function () {

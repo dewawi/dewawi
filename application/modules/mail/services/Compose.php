@@ -146,6 +146,26 @@ class Mail_Service_Compose
 		return $list;
 	}
 
+	/**
+	 * Whether a message sent with this sender may carry assignments to the history (Mail_Service_Links rules for its copy):
+	 * the profile and own personal mailboxes always; a shared mailbox only for an active member with the edit permission,
+	 * since the send permission alone never creates an assignment the colleagues share.
+	 */
+	public function linkable(?int $mailboxId): bool
+	{
+		if ($mailboxId === null) return true;
+		return (bool)$this->db->fetchOne("SELECT 1 FROM mailbox b LEFT JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id AND mu.userid = ? AND mu.canwork = 1"
+			. " JOIN user u ON u.id = ? AND u.clientid = b.clientid AND u.activated = 1 AND u.deleted = 0"
+			. " WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0 AND ((b.type = 'personal' AND b.owneruserid = u.id) OR (b.type = 'shared' AND mu.userid IS NOT NULL))",
+			[$this->userId, $this->userId, $this->clientId, $mailboxId]);
+	}
+
+	/** The newest send of any author answering or forwarding a message: what an editor opened now has seen. */
+	public function latest(int $sourceId): int
+	{
+		return (int)$this->db->fetchOne('SELECT COALESCE(MAX(id), 0) FROM mailsend WHERE clientid = ? AND sourceid = ?', [$this->clientId, $sourceId]);
+	}
+
 	/** Message key of a sender problem (personal() and shared() codes). */
 	public static function problemKey(string $problem): string { return 'MAIL_SENDER_' . strtoupper((string)preg_replace('/^sender_/', '', $problem)); }
 
@@ -370,7 +390,9 @@ class Mail_Service_Compose
 			if (!in_array($kind, self::KINDS, true) || ($kind === 'new') !== ($sourceId === null)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$source = $sourceId ? $this->source($sourceId) : null;
 			$identity = $this->identity($kind, $source, (string)($input['identity'] ?? ''));
-			$latest = $sourceId ? (int)$this->db->fetchOne('SELECT COALESCE(MAX(id), 0) FROM mailsend WHERE clientid = ? AND sourceid = ?', [$this->clientId, $sourceId]) : 0;
+			// What the editor had seen when it opened (never more than exists now), so an answer sent before this first save counts as new.
+			$latest = $sourceId ? $this->latest($sourceId) : 0;
+			if ($sourceId && isset($input['seen']) && is_scalar($input['seen']) && preg_match('/^\d{1,19}$/D', (string)$input['seen'])) $latest = min($latest, (int)$input['seen']);
 			$this->db->beginTransaction();
 			try {
 				$this->db->insert('maildraft', ['clientid' => $this->clientId, 'userid' => $this->userId, 'mailboxid' => $identity['mailboxid'], 'kind' => $kind, 'sourceid' => $sourceId, 'sourceseen' => $latest, 'token' => $token,

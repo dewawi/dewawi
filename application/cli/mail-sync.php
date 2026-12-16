@@ -34,6 +34,8 @@ try {
 	spl_autoload_register(static function (string $class) use ($root): void {
 		$path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php');
 		if (!$path && preg_match('/^Mail_(Model|Service)_(\w+)$/D', $class, $parts)) $path = $root . '/application/modules/mail/' . strtolower($parts[1]) . 's/' . $parts[2] . '.php';
+		// Accounts, tenants and permissions, for the author's access when a copy in Sent takes over assignments.
+		if (!$path && preg_match('/^(Application|Users)_Model_(\w+)$/D', $class, $parts)) $path = $root . '/application/' . ($parts[1] === 'Users' ? 'modules/users/' : '') . 'models/' . str_replace('_', '/', $parts[2]) . '.php';
 		if ($path && is_file($path)) require_once $path;
 	});
 	$environment = getenv('APPLICATION_ENV') ?: 'production';
@@ -42,6 +44,8 @@ try {
 	$params = array_intersect_key($config->resources->db->params->toArray(), array_flip(['host', 'port', 'unix_socket', 'username', 'password', 'dbname']));
 	$db = Zend_Db::factory('Pdo_Mysql', $params + ['charset' => 'utf8mb4']);
 	Zend_Db_Table::setDefaultAdapter($db);
+	// No session: an author's access is set for single checks only (DEEC_Mail_Access::actAs()).
+	Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
 
 	$worker = new Mail_Model_Worker($db);
 	if ($mode === 'status') {
