@@ -300,6 +300,36 @@ history = lambda session: session.post('/contacts/email/index/contactid/2751', {
 check(f'/mail/compose/view/id/{SEND}' in history(writer) and f'/mail/compose/view/id/{SEND}' not in history(reader), 'History: the author sees the sent message, a colleague does not')
 check(not [line for line in (work/'http.log').read_text().splitlines() if re.search(r'flow-kaelte|%40|@', line.split(': ', 1)[-1]) and ('GET' in line or 'POST' in line)], 'No address in any request line')
 
+# The message as sent cannot be stored (the send folder below files/mail replaced by a link): nothing is handed over, the
+# outcome names the cause and offers the draft (DE/EN, 1280/390 px); after the correction it is sent again, accepted once.
+folder = work/php("echo json_encode('files/mail/' . (new DEEC_Directory())->getShortUrl(1) . '/send');")
+folder.rename(folder.with_name('send.kept'))
+(work/'elsewhere-flow').mkdir()
+folder.symlink_to(work/'elsewhere-flow', target_is_directory=True)
+before = len(received())
+status, page, _ = writer.get(f'/mail/compose/edit?identity=mailbox:{BOX}')
+status, _, headers = writer.post('/mail/compose/send', replace(editor(page), identity=f'mailbox:{BOX}', recipients='einkauf@flow-kaelte.test', subject='Ohne Ablage', body='<p>Ablage fehlt</p>'))
+stopped = headers.get('Location', '')
+status, page, _ = writer.get(stopped)
+reopen = re.search(r'href="(/mail/compose/edit/id/[0-9]+)"', page)
+alert = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', (re.search(r'dw-mail-send-result.*?</div>', page, re.S) or re.search('', '')).group(0)))
+check(status == 200 and 'Nicht gesendet' in alert and 'Die Nachricht konnte vor dem Versand nicht gespeichert werden' in alert and 'Versandkontext' not in alert and 'Entwurf bearbeiten' in alert and reopen
+      and len(received()) == before and not list((work/'elsewhere-flow').iterdir()), 'Storage unavailable: nothing handed over, the cause named, the draft offered: ' + str([stopped, status, len(received()) - before, alert[:300]]))
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        target = work/'screenshots'/f'compose-storage-{locale[:2]}-{width}.png'
+        target.parent.mkdir(exist_ok=True)
+        subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=10000',
+                        f'--window-size={width},{900 if width > 500 else 1400}', '--screenshot='+str(target), '--user-data-dir='+str(work/f'chromium-compose-storage-{width}'),
+                        address+f'{stopped}?actor=2701&tenant=1&locale={locale}'], capture_output=True, timeout=90)
+        check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+check('could not be stored before sending' in Session(2701, 1, 'en_US').get(stopped)[1], 'The same in English')
+folder.unlink()
+folder.with_name('send.kept').rename(folder)
+status, page, _ = writer.get(reopen.group(1))
+status, _, headers = writer.post('/mail/compose/send', editor(page))
+check(status == 302 and 'Vom Mailserver angenommen' in writer.get(headers.get('Location', ''))[1] and len(received()) == before + 1, 'After the correction the draft is sent again, accepted once')
+
 # E3-09: a new message sent at once, before any save. The editor names it with its token: a repeated request, a lost
 # answer and parallel requests (a second PHP server with several worker processes, two sessions of the same user) give
 # one draft, one attempt and one handoff; a form without the token or a changed state under a sent release is stored as

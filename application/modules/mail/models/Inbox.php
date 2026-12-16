@@ -290,8 +290,24 @@ class Mail_Model_Inbox
 		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$row['canwork'] = $row['mailboxtype'] === 'shared' && (int)$row['canwork'];
 		foreach (['replyto', 'recipients', 'cc'] as $field) $row[$field] = $row[$field] !== null ? (array)json_decode($row[$field], true) : [];
-		$row['attachments'] = $this->db->fetchAll('SELECT id, ordering, filename, contenttype, disposition, size FROM mailattachment WHERE clientid = ? AND mailmessageid = ? ORDER BY ordering', [$this->clientId, $id]);
-		return $row;
+		$row['attachments'] = $this->db->fetchAll('SELECT id, ordering, filename, contenttype, disposition, size, sha256 FROM mailattachment WHERE clientid = ? AND mailmessageid = ? ORDER BY ordering', [$this->clientId, $id]);
+		return $this->readable($row);
+	}
+
+	/**
+	 * Text and HTML as shown, quoted and forwarded. Before the parser read the main type of a part apart from its "type"
+	 * parameter, a multipart/related part (HTML with embedded images) was stored whole as HTML: boundaries, part headers
+	 * and encoded content. Such a message is read again from its verified original, without changing what is stored;
+	 * when that is unavailable, its text alternative is shown.
+	 */
+	private function readable(array $row): array
+	{
+		if ($row['bodyhtml'] === null || !preg_match('/^--[^\s]{1,200}\R(?:[^\r\n]{1,998}\R){0,30}?content-type:[ \t]*[a-z]+\//mi', $row['bodyhtml'])) return $row;
+		try {
+			$parsed = DEEC_Mail_Parser::parse($this->original($row));
+			if ($parsed['html'] === $row['bodyhtml']) return $row;
+			return ['bodytext' => $parsed['text'], 'bodyhtml' => $parsed['html']] + $row;
+		} catch (RuntimeException | InvalidArgumentException $exception) { return ['bodyhtml' => null] + $row; }
 	}
 
 	/**
@@ -378,15 +394,11 @@ class Mail_Model_Inbox
 		$attachment = $this->db->fetchRow('SELECT mailmessageid, ordering, filename, size, sha256 FROM mailattachment WHERE id = ? AND clientid = ?', [$id, $this->clientId]);
 		if (!$attachment) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$message = $this->message((int)$attachment['mailmessageid']);
-		$raw = $this->original($message);
-		foreach (DEEC_Mail_Parser::parse($raw, true)['attachments'] as $part) {
-			if ($part['ordering'] !== (int)$attachment['ordering']) continue;
-			if ($part['size'] !== (int)$attachment['size'] || !hash_equals((string)$attachment['sha256'], $part['sha256'])) break;
-			// Bytes that cannot be proven identical to the sent file are never delivered.
-			if (!$part['exact']) throw new RuntimeException('MAIL_ATTACHMENT_UNVERIFIED', 409);
-			return ['filename' => $attachment['filename'], 'content' => $part['content']];
-		}
-		throw new RuntimeException('MAIL_ORIGINAL_UNAVAILABLE', 404);
+		$part = self::part(DEEC_Mail_Parser::parse($this->original($message), true)['attachments'], $attachment);
+		if (!$part) throw new RuntimeException('MAIL_ORIGINAL_UNAVAILABLE', 404);
+		// Bytes that cannot be proven identical to the sent file are never delivered.
+		if (!$part['exact']) throw new RuntimeException('MAIL_ATTACHMENT_UNVERIFIED', 409);
+		return ['filename' => $attachment['filename'], 'content' => $part['content']];
 	}
 
 	/** Orderings of attachments whose original bytes cannot be verified; parses only flagged messages. */
@@ -395,7 +407,22 @@ class Mail_Model_Inbox
 		if (!$message['attachments'] || !in_array('attachment_unverified', explode(',', (string)$message['parseissues']), true)) return [];
 		try { $parts = DEEC_Mail_Parser::parse($this->original($message))['attachments']; }
 		catch (Exception $exception) { return array_map('intval', array_column($message['attachments'], 'ordering')); }
-		return array_column(array_filter($parts, fn(array $part) => !$part['exact']), 'ordering');
+		return array_values(array_map(fn(array $stored) => (int)$stored['ordering'], array_filter($message['attachments'], fn(array $stored) => !(self::part($parts, $stored)['exact'] ?? false))));
+	}
+
+	/**
+	 * The parsed part of the original with the stored bytes (size and SHA-256), at its stored position or, for a message
+	 * imported by an earlier parser that counted its parts differently, at another one.
+	 */
+	private static function part(array $parts, array $stored): ?array
+	{
+		$found = null;
+		foreach ($parts as $part) {
+			if ($part['size'] !== (int)$stored['size'] || !hash_equals((string)$stored['sha256'], $part['sha256'])) continue;
+			if ($part['ordering'] === (int)$stored['ordering']) return $part;
+			$found ??= $part;
+		}
+		return $found;
 	}
 
 	private function original(array $message): string

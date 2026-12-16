@@ -459,6 +459,7 @@ return [
 	'MAIL_SEND_HELP_REJECTED' => 'Der Mailserver hat die Nachricht nicht angenommen. Bitte Empfänger prüfen; der Entwurf ist wieder bearbeitbar.',
 	'MAIL_SEND_HELP_FAILED' => 'Der Mailserver war nicht erreichbar oder hat die Anmeldung abgelehnt. Es wurde nichts gesendet; der Entwurf ist wieder bearbeitbar.',
 	'MAIL_SEND_HELP_BLOCKED' => 'Die Nachricht wurde vor dem Versand angehalten; der Entwurf ist wieder bearbeitbar.',
+	'MAIL_SEND_STORAGE' => 'Die Nachricht konnte vor dem Versand nicht gespeichert werden. Der Entwurf bleibt erhalten; bitte informieren Sie Ihren Administrator.',
 	'MAIL_SEND_HELP_UNCLEAR' => 'Die Nachricht kann angekommen sein. Bitte zuerst im Gesendet-Ordner oder beim Empfänger prüfen. Erneutes Senden ist nur über einen neuen Entwurf möglich.',
 	'MAIL_SEND_REFRESH' => 'Status aktualisieren',
 	'MAIL_SEND_EDIT' => 'Entwurf bearbeiten',

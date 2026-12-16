@@ -209,6 +209,41 @@ check(strlen('<' . implode('> <', $chain) . '>') <= Mail_Service_Compose::MAX_RE
 check(Mail_Service_Send::references(['messageid' => "bad\r\nBcc: x@y.test", 'threadreferences' => '', 'inreplyto' => null]) === [null, []], 'Injected IDs are never used');
 check(Mail_Service_Compose::addresses("Nord <nord@kunde.test>; x@BÜCHER.test\nnot an address, y@kunde.test\r\nBcc: z@z.test")[1] === ['not an address', 'Bcc: z@z.test'], 'Invalid addresses reported, not dropped');
 
+// A message imported before the parser read multipart/related; type="text/html" correctly: its HTML was stored as the
+// whole related part (boundaries, part headers, encoded content) and its regular attachment at the first position. It is
+// shown, quoted and forwarded from its verified original, its stored values stay as they are; without the original the
+// text alternative is quoted.
+$png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgZGQEAAAKAARnd4kv\r\nAAAAAElFTkSuQmCC";
+$legacyRaw = "From: Nord <nord@kunde.test>\r\nTo: team@mail.test\r\nSubject: Mit Logo\r\nMessage-ID: <logo1@kunde.test>\r\nDate: Tue, 01 Dec 2026 11:00:00 +0000\r\nMIME-Version: 1.0\r\n"
+	. "Content-Type: multipart/mixed; boundary=\"m1\"\r\n\r\n--m1\r\nContent-Type: multipart/alternative; boundary=\"b1=_demo\"\r\n\r\n--b1=_demo\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nTextalternative\r\n"
+	. "--b1=_demo\r\nContent-Type: multipart/related;\r\n boundary=\"b2=_demo\";\r\n type=\"text/html\"\r\n\r\n--b2=_demo\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+	. base64_encode('<p>Testantwort</p><img src="cid:test-logo" alt="Logo">') . "\r\n--b2=_demo\r\nContent-Type: image/png; name=\"logo.png\"\r\nContent-ID: <test-logo>\r\nContent-Disposition: inline; filename=\"logo.png\"\r\n"
+	. "Content-Transfer-Encoding: base64\r\n\r\n$png\r\n--b2=_demo--\r\n--b1=_demo--\r\n--m1\r\nContent-Type: application/pdf; name=\"Plan.pdf\"\r\nContent-Disposition: attachment; filename=\"Plan.pdf\"\r\n"
+	. "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($pdf)) . "--m1--\r\n";
+$legacy = (int)(new Mail_Service_Import($db, 0))->import(5, $team, $legacyRaw)['id'];
+Zend_Mime_Decode::splitMessage($legacyRaw, $legacyHeaders, $legacyBody);
+$brokenHtml = Zend_Mime_Decode::splitMessageStruct(Zend_Mime_Decode::splitMessageStruct($legacyBody, 'm1')[0]['body'], 'b1=_demo')[1]['body'];
+$db->update('mailmessage', ['bodyhtml' => $brokenHtml, 'attachmentcount' => 1, 'parseissues' => null], ['id = ?' => $legacy]);
+$db->delete('mailattachment', ['mailmessageid = ?' => $legacy]);
+$db->insert('mailattachment', ['clientid' => 5, 'mailmessageid' => $legacy, 'ordering' => 1, 'filename' => 'Plan.pdf', 'contenttype' => 'application/pdf', 'disposition' => 'attachment', 'size' => strlen($pdf), 'sha256' => hash('sha256', $pdf)]);
+$legacyFile = (int)$db->lastInsertId();
+$stored = $db->fetchRow('SELECT * FROM mailmessage WHERE id = ?', [$legacy]);
+$mime = static fn(string $text) => (bool)preg_match('/b2=_demo|Content-(Type|Transfer-Encoding|ID):|iVBORw0KGgo|PHA\+VGVzdGFudHdvcnQ/i', $text);
+check(str_contains($brokenHtml, 'Content-Type: image/png') && $compose(503)->source($legacy)['bodyhtml'] === '<p>Testantwort</p><img src="cid:test-logo" alt="Logo">', 'Stored broken HTML read again from the verified original');
+$legacyReply = $compose(503)->prefill('replyall', $legacy);
+$legacyForward = $compose(503)->prefill('forward', $legacy);
+check(str_contains($legacyReply['body'], 'Testantwort') && !$mime($legacyReply['body']) && str_contains($legacyForward['body'], 'Testantwort') && !$mime($legacyForward['body']), 'Reply all and forward quote the HTML, never MIME');
+mailActor(503, 5);
+check((new Mail_Model_Inbox($db))->attachment($legacyFile)['content'] === $pdf && array_column($compose(503)->forwardable($compose(503)->source($legacy)), 'filename') === ['Plan.pdf']
+	&& (new Mail_Model_Inbox($db))->unverifiedAttachments((new Mail_Model_Inbox($db))->message($legacy)) === [], 'Its attachment, stored at another position, is still delivered and forwarded with verified bytes');
+$db->update('mailmessage', ['rawsha256' => str_repeat('f', 64)], ['id = ?' => $legacy]);
+$withoutOriginal = $compose(503)->prefill('reply', $legacy);
+check($compose(503)->source($legacy)['bodyhtml'] === null && str_contains($withoutOriginal['body'], 'Textalternative') && !$mime($withoutOriginal['body']), 'Without a readable original the text alternative is quoted');
+$db->update('mailmessage', ['rawsha256' => $stored['rawsha256']], ['id = ?' => $legacy]);
+check($db->fetchRow('SELECT * FROM mailmessage WHERE id = ?', [$legacy]) == $stored && (int)$db->fetchOne('SELECT COUNT(*) FROM mailattachment WHERE mailmessageid = ?', [$legacy]) === 1, 'Stored values unchanged');
+$db->delete('mailattachment', ['mailmessageid = ?' => $legacy]);
+$db->delete('mailmessage', ['id = ?' => $legacy]);
+
 // A reply sent as Team over the synthetic server: the received bytes.
 smtpControl(['op' => 'reset']);
 $c = $compose(503);

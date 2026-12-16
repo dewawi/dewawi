@@ -114,7 +114,20 @@ Concurrent imports of one source yield one row (unique key + reuse of the winner
 - Originals are stored as `files/mail/<shard>/<mailbox>/<xx>/<sha256>.eml`
   (0640, directories 0770, symlinks rejected, atomic link). `.htaccess` denies
   `files/mail`, and the generic stored-file route refuses it.
-  Other web servers must deny `files/mail` equivalently.
+  Other web servers must deny `files/mail` equivalently. `files/mail` and everything
+  below it must be real directories (a link anywhere below the installation is refused)
+  that the web server and the worker may both write (same user or a common group):
+  the web server writes draft files and every message as sent there before the transport.
+- The main value of `Content-Type` and `Content-Disposition` is read before the first
+  semicolon, apart from the parameters: `multipart/related; type="text/html"` (HTML with
+  embedded images, as PHPMailer and many clients send it) stays a multipart part. A message
+  imported before this correction stored such a part whole as HTML (boundaries, part headers,
+  encoded content) and did not list its embedded images. It is shown, quoted and forwarded
+  from its verified original (`Mail_Model_Inbox::readable()`), without changing what is
+  stored; without a readable original the text alternative is shown. Its attachments are found
+  in the original by size and SHA-256, so a regular attachment stored at another position is
+  still delivered and forwarded with verified bytes. Its search text and attachment list keep
+  the old values; nothing is imported again.
 - Limits: 20 MiB source, 256 KiB header, 250 parts, depth 12, 100 attachments,
   100 addresses (at most 64 KiB as stored JSON) per header, 4 MiB per text/HTML body. Larger sources are rejected;
   truncated multipart, invalid dates/charsets and limit hits are stored as
@@ -1257,7 +1270,12 @@ tenant account changed or whose own account is incomplete is shown with that pro
 administrator saves the sender again. A copy in state *failed* (refused by the server) can be
 stored again with *Kopie erneut ablegen*; *unclear*, *skipped* and *missing* copies are never
 written automatically – check the Sent folder with another mail program if needed. The message
-itself was sent in every case.
+itself was sent in every case. *Nicht gesendet – Die Nachricht konnte vor dem Versand nicht
+gespeichert werden* (`MAIL_SEND_STORAGE`): the message as sent could not be written below
+`files/mail` (rights, a link, no space); nothing was handed over and the draft stays editable.
+The PHP error log names it as `Mail send <attempt> stopped before transport: storage (<class>)`
+next to `Email protection blocked message <id>: transport_preparation (<class>)`. After the
+storage is corrected, the author sends the draft again; nothing is resent automatically.
 
 ### Read state, search and filters
 
@@ -1579,7 +1597,11 @@ tenant); the old messages stay in the existing mailbox.
   sending over port 465 with implicit TLS: it runs in a user and network namespace of its own
   (`unshare`, without privileges; nothing of the host's network or services is touched), where
   the synthetic server serves 465 with the valid certificate of the test CA (the profile's account,
-  a further sender and a user with only a further sender are accepted), then with a certificate
+  a further sender and a user with only a further sender are accepted; the profile's account to its
+  own address with the signature and as an answer to another address quoting HTML with an embedded
+  logo, each accepted once without MIME text in quote, draft or sent text; with the send folder
+  below `files/mail` replaced by a link nothing is handed over, the draft stays editable with its
+  own message, and after the correction a new send is accepted once), then with a certificate
   for another name and an expired one (refused before any login; drafts stay editable; senders
   are not stored or changed). Without such a namespace it reports the proof as open.
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
@@ -1796,7 +1818,8 @@ as a separate migration.
 ### Writing measurements (E3)
 
 `tests/mail/run.py --performance` with migrations `014` and `015`, same fixture and conditions as
-above (one run). The worker sends the same IMAP commands as before and two more statements per
+above (one run); the final run with `014` to `017` gave the same statement, command and row counts (times within
+a few milliseconds) except the editor of a reply (20 statements, 72 rows). The worker sends the same IMAP commands as before and two more statements per
 mailbox: the due copies in *Gesendet* (key `copy_due`) and the matching of copies already stored
 (22 instead of 20 statements and 6 IMAP commands for one mailbox without new messages, 708 and
 300 for 50 mailboxes, 27 and 7 for the personal mailbox with 20,000 messages, 96 and 29 when all

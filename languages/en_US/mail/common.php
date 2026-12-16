@@ -459,6 +459,7 @@ return [
 	'MAIL_SEND_HELP_REJECTED' => 'The mail server did not accept the message. Please check the recipients; the draft can be edited again.',
 	'MAIL_SEND_HELP_FAILED' => 'The mail server could not be reached or refused the login. Nothing was sent; the draft can be edited again.',
 	'MAIL_SEND_HELP_BLOCKED' => 'The message was stopped before sending; the draft can be edited again.',
+	'MAIL_SEND_STORAGE' => 'The message could not be stored before sending. The draft is kept; please inform your administrator.',
 	'MAIL_SEND_HELP_UNCLEAR' => 'The message may have arrived. Please check the Sent folder or with the recipient first. Sending again is only possible through a new draft.',
 	'MAIL_SEND_REFRESH' => 'Refresh status',
 	'MAIL_SEND_EDIT' => 'Edit draft',

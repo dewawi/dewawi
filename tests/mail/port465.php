@@ -61,6 +61,58 @@ if ($cert === 'valid') {
 	check($from === [$accounts['profile']['user'], 'vertrieb465@firma.test', 'nur465@firma.test'] && array_column($state['messages'], 'from') === $from && $state['logins'] === 3, 'Each with its own account and From: ' . json_encode($from));
 	check(!str_contains(json_encode($state['log']), $accounts['profile']['password']) && !str_contains(json_encode([$profile, $further, $only]), $accounts['senderd']['password']), 'No password in logs or results');
 	check($compose(521)->prefill('new', null)['identity'] === 'mailbox:' . $c, 'Only further sender preselected when the profile has none');
+
+	// The profile's account to its own address with the signature, and an answer from the user's personal mailbox to
+	// another address quoting an HTML message with an embedded logo (multipart/related; type="text/html").
+	$own = $accounts['profile']['user'];
+	$db->update('user', ['emailsignature' => '<p>Viele Grüße<br>Profil 520</p>'], ['id = ?' => 520]);
+	$now = date('Y-m-d H:i:s');
+	$db->insert('mailbox', ['clientid' => 5, 'name' => 'Profil 520', 'address' => $own, 'created' => $now, 'type' => 'personal', 'owneruserid' => 520, 'syncenabled' => 0]);
+	$box = (int)$db->lastInsertId();
+	$db->insert('mailboxuser', ['clientid' => 5, 'mailboxid' => $box, 'userid' => 520, 'created' => $now]);
+	$logo = "From: Kunde <kunde465@kunde.test>\r\nTo: $own\r\nSubject: Testanfrage\r\nMessage-ID: <logo465@kunde.test>\r\nDate: Wed, 16 Dec 2026 10:00:00 +0100\r\nMIME-Version: 1.0\r\n"
+		. "Content-Type: multipart/alternative; boundary=\"b1=_demo\"\r\n\r\n--b1=_demo\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nTextalternative\r\n--b1=_demo\r\n"
+		. "Content-Type: multipart/related;\r\n boundary=\"b2=_demo\";\r\n type=\"text/html\"\r\n\r\n--b2=_demo\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+		. base64_encode('<p>Testantwort</p><img src="cid:test-logo" alt="Logo">') . "\r\n--b2=_demo\r\nContent-Type: image/png; name=\"logo.png\"\r\nContent-ID: <test-logo>\r\n"
+		. "Content-Disposition: inline; filename=\"logo.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgZGQEAAAKAARnd4kv\r\nAAAAAElFTkSuQmCC\r\n--b2=_demo--\r\n--b1=_demo--\r\n";
+	$question = (new Mail_Service_Import($db, 0))->import(5, $box, $logo)['id'];
+	$smtp(['op' => 'reset']);
+	$c = $compose(520);
+	$fresh = $c->prefill('new', null);
+	$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'user', 'recipients' => $own, 'subject' => 'An mich selbst', 'body' => '<p>Notiz</p>' . $fresh['body']]);
+	$self = (new Mail_Service_Send($c))->send($draft['id'], $draft['revision']);
+	$answer = $c->prefill('reply', $question, 'user');
+	$draft = $c->save(0, 0, ['kind' => 'reply', 'sourceid' => $question, 'identity' => 'user', 'recipients' => 'andere465@kunde.test'] + array_intersect_key($answer, ['subject' => 1, 'body' => 1]));
+	$reopened = $c->draft($draft['id'])['body'];
+	$reply = (new Mail_Service_Send($c))->send($draft['id'], $draft['revision']);
+	$state = $smtp(['op' => 'state']);
+	$sent = array_map(static fn(array $message) => DEEC_Mail_Parser::parse(base64_decode($message['data'])), $state['messages']);
+	$raw = static fn(string $text) => (bool)preg_match('/b2=_demo|Content-(Type|Transfer-Encoding|ID):|iVBORw0KGgo|PHA\+VGVzdGFudHdvcnQ/i', $text);
+	check($self['state'] === 'accepted' && $reply['state'] === 'accepted' && count($state['messages']) === 2 && array_column($state['messages'], 'to') === [[$own], ['andere465@kunde.test']]
+		&& $db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE id IN (?, ?) AND handoff IS NOT NULL', [$self['id'], $reply['id']]) == 2, 'Profile to itself with signature and an answer to another address, each accepted once: ' . json_encode([$self['state'], $self['error'], $reply['state'], $reply['error']]));
+	check(str_contains((string)$sent[0]['html'], 'Viele Grüße') && str_contains((string)$sent[0]['html'], 'Notiz'), 'Signature in the message to the own address');
+	check(str_contains($answer['body'], 'Testantwort') && str_contains($reopened, 'Testantwort') && str_contains((string)$sent[1]['html'], 'Testantwort') && str_contains((string)$sent[1]['text'], 'Testantwort')
+		&& !$raw($answer['body']) && !$raw($reopened) && !$raw((string)$sent[1]['html']) && !$raw((string)$sent[1]['text']), 'Quote of the HTML part, never MIME boundaries, part headers or encoded content');
+
+	// The message as sent cannot be stored (the send folder below files/mail is a link): nothing is handed over, the
+	// draft stays editable and says why; after the correction a deliberate new send is accepted exactly once.
+	$folder = $work . '/files/mail/' . (new DEEC_Directory())->getShortUrl(5) . '/send';
+	rename($folder, $folder . '.kept');
+	mkdir($work . '/elsewhere');
+	symlink($work . '/elsewhere', $folder);
+	$smtp(['op' => 'reset']);
+	$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'user', 'recipients' => $own, 'subject' => 'Ohne Ablage', 'body' => '<p>Ablage fehlt</p>' . $fresh['body']]);
+	$stopped = (new Mail_Service_Send($c))->send($draft['id'], $draft['revision']);
+	$state = $smtp(['op' => 'state']);
+	$reopenedDraft = $c->draft($draft['id']);
+	check($stopped['state'] === 'blocked' && $stopped['error'] === 'MAIL_SEND_STORAGE' && !$state['messages'] && !preg_grep('/^(MAIL|RCPT|DATA)/', $state['log'])
+		&& $db->fetchOne('SELECT handoff FROM mailsend WHERE id = ?', [$stopped['id']]) === null && $reopenedDraft['state'] === 'open' && (int)$reopenedDraft['revision'] === $draft['revision'] + 1
+		&& !glob($work . '/elsewhere/*'), 'Storage unavailable: stopped before the transport with its own message, draft editable: ' . json_encode([$stopped['state'], $stopped['error'], $state['log']]));
+	unlink($folder);
+	rename($folder . '.kept', $folder);
+	$again = (new Mail_Service_Send($c))->send($draft['id'], $draft['revision'] + 1);
+	$state = $smtp(['op' => 'state']);
+	check($again['state'] === 'accepted' && count($state['messages']) === 1 && $again['id'] !== $stopped['id'], 'After the correction the new send is accepted once: ' . json_encode([$again['state'], count($state['messages'])]));
 	echo "port 465 valid: $checks checks\n";
 	exit;
 }

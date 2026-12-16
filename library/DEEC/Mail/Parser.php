@@ -179,8 +179,10 @@ final class DEEC_Mail_Parser
 		$header = self::header($headers, 'content-type');
 		if ($header !== '') {
 			try {
+				// The main value is read on its own: Zend_Mime_Decode keeps it under the key "type", which a parameter of the
+				// same name (multipart/related; type="text/html") overwrites in the array of all parts.
+				$type = self::value($header);
 				$params = array_change_key_case((array)Zend_Mime_Decode::splitContentType($header), CASE_LOWER);
-				$type = strtolower(trim((string)($params['type'] ?? '')));
 			} catch (Zend_Exception $exception) { $this->issues[] = 'content_type'; }
 			if (!preg_match('~^[a-z0-9!#$&^_.+-]{1,64}/[a-z0-9!#$&^_.+-]{1,64}$~D', $type)) { $type = 'application/octet-stream'; $this->issues[] = 'content_type'; }
 		}
@@ -200,6 +202,12 @@ final class DEEC_Mail_Parser
 			return;
 		}
 		$this->leaf($headers, $body, $type, $params);
+	}
+
+	// The main value of a structured header (its parameters follow after the first semicolon).
+	private static function value(string $header): string
+	{
+		return strtolower(trim(explode(';', $header, 2)[0], " \t\r\n\""));
 	}
 
 	private static function header(array $headers, string $name): string
@@ -226,7 +234,7 @@ final class DEEC_Mail_Parser
 		$disposition = [];
 		$dispositionHeader = self::header($headers, 'content-disposition');
 		if ($dispositionHeader !== '') {
-			try { $disposition = array_change_key_case((array)Zend_Mime_Decode::splitHeaderField($dispositionHeader, null, 'disposition'), CASE_LOWER); }
+			try { $disposition = ['disposition' => self::value($dispositionHeader)] + array_change_key_case((array)Zend_Mime_Decode::splitHeaderField($dispositionHeader, null, 'disposition'), CASE_LOWER); }
 			catch (Zend_Exception $exception) { $this->issues[] = 'disposition'; }
 		}
 		$filename = self::parameter($disposition, 'filename') ?? self::parameter($params, 'name');

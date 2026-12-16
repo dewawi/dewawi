@@ -244,11 +244,13 @@ class Mail_Service_Send
 	private function deliver(array $send, array $message): array
 	{
 		$id = $send['id'];
-		$prepared = function (string $mime, string $messageId) use ($id, $message): void {
+		$storage = null;
+		$prepared = function (string $mime, string $messageId) use ($id, $message, &$storage): void {
 			if ($messageId !== '<' . $message['messageid'] . '>' || strlen($mime) > Mail_Service_Compose::MAX_MIME) throw new DomainException('MAIL_COMPOSE_TOO_LARGE');
 			$sha256 = hash('sha256', $mime);
 			$path = Mail_Model_Database::sendPath($this->clientId, $sha256);
-			Mail_Model_Database::store($path, $mime, $sha256);
+			try { Mail_Model_Database::store($path, $mime, $sha256); }
+			catch (Throwable $exception) { $storage = $exception; throw $exception; }
 			$this->db->update('mailsend', ['rawpath' => $path, 'rawsize' => strlen($mime), 'rawsha256' => $sha256], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 		};
 		$handoff = function () use ($id): void {
@@ -265,7 +267,9 @@ class Mail_Service_Send
 			$result = ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_CONTEXT'];
 		}
 		$state = $result['transport']['state'] ?? (!empty($result['blocked']) ? 'blocked' : 'failed');
-		$error = $state === 'accepted' ? null : (!empty($result['blocked']) ? DEEC_Emailsuppression::blockedMessageKey((string)$result['error']) : 'MAIL_SEND_' . strtoupper($state));
+		// The message as sent could not be stored (files/mail): nothing was handed over, and the author is told so.
+		if ($storage) error_log('Mail send ' . $id . ' stopped before transport: storage (' . get_class($storage) . ')');
+		$error = $state === 'accepted' ? null : ($storage ? 'MAIL_SEND_STORAGE' : (!empty($result['blocked']) ? DEEC_Emailsuppression::blockedMessageKey((string)$result['error']) : 'MAIL_SEND_' . strtoupper($state)));
 		$this->finish($id, (int)$send['draftid'], $state, $error, $result['transport']['rejected'] ?? []);
 		return $this->status($id);
 	}

@@ -439,6 +439,19 @@ Entwicklungsstand.
 
 - E-Mail: Posteingang, Postfächer und E-Mail schreiben zeigten in der Anwendung weder Hauptmenü
   noch Benutzerleiste; sie erscheinen jetzt wie auf allen anderen Seiten.
+- E-Mail: Eine HTML-Nachricht mit eingebettetem Bild (`multipart/related; type="text/html"`, wie
+  sie PHPMailer und viele Programme senden) wurde als MIME-Rohtext mit Grenzen, Kopfzeilen und
+  Base64 angezeigt und zitiert, das Bild fehlte in der Anhangliste. Der Haupttyp wird jetzt
+  getrennt von den Parametern gelesen. Bereits importierte Nachrichten dieser Art werden aus dem
+  geprüften Original angezeigt, beantwortet und weitergeleitet, ohne gespeicherte Werte zu
+  ändern; ohne lesbares Original erscheint die Textalternative. Ihre Anhänge werden über Größe
+  und Prüfsumme im Original gefunden und bleiben herunterlad- und weiterleitbar.
+- E-Mail schreiben: Konnte die Nachricht vor dem Versand nicht unter `files/mail` gespeichert
+  werden (Rechte, Verknüpfung, Speicherplatz), hieß es irreführend „Versandkontext nicht
+  prüfbar“. Jetzt erscheint „Die Nachricht konnte vor dem Versand nicht gespeichert werden“;
+  wie bisher wird nichts übergeben und der Entwurf bleibt bearbeitbar. Die Ergebnisanzeige ordnet
+  Status, Hinweis und „Entwurf bearbeiten“ untereinander an; auf schmalen Bildschirmen brachen
+  sie zuvor zeichenweise um.
 - Posteingang: Nach „Speichern und verbinden“ in der Postfacheinrichtung warnte der Browser
   unnötig vor dem Verlassen der Seite; zudem wurde jedes geänderte Feld einzeln im
   Hintergrund an eine nicht vorgesehene Adresse gesendet. Das Formular wird jetzt nur über
@@ -564,6 +577,9 @@ Entwicklungsstand.
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
+- `files/mail/` und alle Unterordner müssen echte Verzeichnisse (keine Verknüpfungen) sein, in
+  die Webserver und Abruf-Worker schreiben dürfen (gleicher Benutzer oder gemeinsame Gruppe);
+  sonst wird jeder Versand aus „E-Mail schreiben“ vor der Übergabe angehalten.
 - Den Abruf genau einmal je Installation jede Minute einplanen:
   `* * * * * php /pfad/zu/dewawi/application/cli/mail-sync.php --mode=run`. Ein
   vorhandener Fünf-Minuten-Eintrag (`*/5 * * * *`) funktioniert weiter, ruft dann aber nur

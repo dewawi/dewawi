@@ -233,6 +233,9 @@
 .dw-mail-send-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: 1rem 0; }
 .dw-mail-send-details dt { font-weight: 600; }
 .dw-mail-send-details dd { margin: 0; overflow-wrap: anywhere; }
+.dw-mail-send-result { flex-direction: column; gap: .25rem; }
+.dw-mail-send-result > p { margin: 0; }
+.dw-mail-send-result > .dw-mail-actions { margin-top: .25rem; }
 .dw-mail-send-rejected { margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
 .dw-mail-send { font-weight: 600; }
 .dw-mail-send--accepted { color: #15803d; }

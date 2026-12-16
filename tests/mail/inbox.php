@@ -45,6 +45,25 @@ check($noid['messageid'] === null && $noid['date'] === null && in_array('date', 
 check($noid['text'] === "Preis: 100 € – äöü\n", 'Windows-1252 body');
 $truncated = DEEC_Mail_Parser::parse($messages['truncated']);
 check($truncated['status'] === 'partial' && in_array('truncated', $truncated['issues'], true) && $truncated['text'] === "Visible part\n", 'Missing closing boundary keeps complete parts');
+// HTML with an embedded logo as PHPMailer and many clients build it: the "type" parameter of multipart/related never
+// replaces the main type, whatever its order, case or folding; without it, and with a regular attachment, the same.
+$png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgZGQEAAAKAARnd4kv\r\nAAAAAElFTkSuQmCC";
+$related = fn(string $type) => "Content-Type: $type\r\n\r\n--b2=_demo\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+	. base64_encode('<p>Testantwort</p><img src="cid:test-logo" alt="Logo">') . "\r\n--b2=_demo\r\nContent-Type: image/png; name=\"logo.png\"\r\nContent-ID: <test-logo>\r\n"
+	. "Content-Disposition: inline; filename=\"logo.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\n$png\r\n--b2=_demo--\r\n";
+$alternative = fn(string $type) => "From: Test <kunde@example.invalid>\r\nTo: team@example.invalid\r\nSubject: Testanfrage\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"b1=_demo\"\r\n\r\n"
+	. "--b1=_demo\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nTextalternative\r\n--b1=_demo\r\n" . $related($type) . "--b1=_demo--\r\n";
+foreach (['multipart/related;\r\n boundary="b2=_demo";\r\n type="text/html"', 'multipart/related; type="text/html"; boundary="b2=_demo"', 'Multipart/Related; TYPE="Text/HTML"; BOUNDARY="b2=_demo"',
+	'multipart/related; boundary="b2=_demo"'] as $type) {
+	$parsed = DEEC_Mail_Parser::parse($alternative($type), true);
+	check($parsed['text'] === "Textalternative\n" && $parsed['html'] === '<p>Testantwort</p><img src="cid:test-logo" alt="Logo">' && count($parsed['attachments']) === 1
+		&& $parsed['attachments'][0]['contentid'] === 'test-logo' && $parsed['attachments'][0]['disposition'] === 'inline' && str_starts_with($parsed['attachments'][0]['content'], "\x89PNG") && !$parsed['issues'],
+		'multipart/related read as such, HTML and logo apart: ' . json_encode([$type, $parsed['html'], $parsed['issues']]));
+}
+$mixed = DEEC_Mail_Parser::parse("From: a@example.invalid\r\nSubject: Mit Anhang\r\nContent-Type: multipart/mixed; boundary=\"m1\"\r\n\r\n--m1\r\n" . $related('multipart/related; boundary="b2=_demo"; type="text/html"')
+	. "--m1\r\nContent-Type: application/pdf; name=\"a.pdf\"\r\nContent-Disposition: ATTACHMENT; filename=\"a.pdf\"; disposition=inline\r\nContent-Transfer-Encoding: base64\r\n\r\n" . base64_encode("%PDF-1.4\n%%EOF\n") . "\r\n--m1--\r\n", true);
+check(str_starts_with((string)$mixed['html'], '<p>Testantwort</p>') && array_column($mixed['attachments'], 'contenttype') === ['image/png', 'application/pdf'] && $mixed['attachments'][1]['disposition'] === 'attachment'
+	&& $mixed['attachments'][1]['filename'] === 'a.pdf', 'Embedded logo and a regular attachment; a "disposition" parameter never replaces the disposition: ' . json_encode(array_column($mixed['attachments'], 'disposition')));
 rejects(fn() => DEEC_Mail_Parser::parse(''), 'MAIL_EMPTY', 'Empty source');
 rejects(fn() => DEEC_Mail_Parser::parse("just some text\nwithout headers\n"), 'MAIL_INVALID', 'Non-message source');
 rejects(fn() => DEEC_Mail_Parser::parse("X-Only: header\r\n\r\nbody"), 'MAIL_INVALID', 'No message header');
