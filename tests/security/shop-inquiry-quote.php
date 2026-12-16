@@ -215,7 +215,9 @@ Zend_Registry::set('Zend_Currency', new Zend_Currency('EUR', 'de_DE'));
 Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Calculate());
 Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_Currency());
 Zend_Controller_Action_HelperBroker::addHelper(new Application_Controller_Action_Helper_PriceRule());
-Zend_Controller_Action_HelperBroker::getStaticHelper('ViewRenderer')->view = new Zend_View();
+// Like resources.view.helperPath in configs/application.ini: the application's translate helper (DEEC_Translate) must win
+// over Zend's helper of the same class name, which would otherwise be loaded by the first translate() of a controller.
+Zend_Controller_Action_HelperBroker::getStaticHelper('ViewRenderer')->view = (new Zend_View())->addHelperPath($root.'/application/views/helpers', 'Zend_View_Helper');
 Zend_Controller_Front::getInstance()->setControllerDirectory(['shops' => $root . '/application/modules/shops/controllers']);
 
 $request = new Zend_Controller_Request_Simple('index', 'inquiry', 'shops');
@@ -604,8 +606,7 @@ checkInquiryQuote($controller->createQuote($foreignDelivery, $foreignDeliveryId)
 
 // The Python runner continues with actual HTTP requests against this isolated database.
 require __DIR__.'/fixtures/inquiry-pilot-config.php';
-$pilotPath = '/tmp/dewawi-inquiry-pilot-865-2026-11-13/form-865.pilot.fields.json';
-$pilotConfig = is_file($pilotPath) ? Shops_Model_FormConfig::decode(file_get_contents($pilotPath)) : inquiryPilotConfig();
+$pilotConfig = inquiryPilotConfig();
 $adapter->insert('shopinquiryform', ['id' => 865, 'shopid' => 120, 'clientid' => 100, 'title' => 'Synthetic pilot inquiry', 'fields' => json_encode($pilotConfig), 'language' => 'de_DE', 'quotetemplateid' => 100]);
 $adapter->insert('shopinquiryform', ['id' => 866, 'shopid' => 121, 'clientid' => 100, 'title' => 'Other shop', 'fields' => json_encode(inquiryPilotConfig()), 'quotetemplateid' => 100]);
 $adapter->insert('shopinquiryform', ['id' => 867, 'shopid' => 120, 'clientid' => 200, 'title' => 'Other tenant', 'fields' => json_encode(inquiryPilotConfig()), 'quotetemplateid' => 100]);
