@@ -304,6 +304,45 @@ $partial = $sender(503)->send($withPdf['id'], $withPdf['revision']);
 smtpControl(['op' => 'configure', 'behaviour' => []]);
 $retry = $compose(503)->draft($sender(503)->again($partial['id']));
 check($partial['state'] === 'partial' && $retry['recipients'] === 'weg@kunde.test' && array_column($retry['files'], 'filename') === ['Anlage.pdf'], 'Retry for the refused address keeps the uploaded attachment');
+// E3-08: refused Cc and Bcc addresses go back into their own field; a Bcc address is never shown to anybody else, a
+// retry to Bcc only works, accepted recipients get nothing again; an address of unclear field goes back as Bcc.
+$quick = static function (array $values) use ($compose, $sender, $team): array {
+	$draft = $compose(503)->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'body' => '<p>Bcc bleibt privat</p>'] + $values);
+	return $sender(503)->send($draft['id'], $draft['revision']);
+};
+smtpControl(['op' => 'reset']);
+smtpControl(['op' => 'configure', 'behaviour' => ['reject' => ['weg-an@kunde.test', 'weg-cc@kunde.test', 'weg-bcc@kunde.test']]]);
+$mixed = $quick(['recipients' => 'nord@kunde.test, Weg-An@kunde.test', 'cc' => 'sued@kunde.test, weg-cc@kunde.test', 'bcc' => 'chef@kunde.test, weg-bcc@kunde.test', 'subject' => 'Gemischt abgelehnt']);
+smtpControl(['op' => 'configure', 'behaviour' => []]);
+$retry = $compose(503)->draft($sender(503)->again($mixed['id']));
+check($mixed['state'] === 'partial' && $mixed['rejected'] === ['weg-an@kunde.test', 'weg-cc@kunde.test', 'weg-bcc@kunde.test'] && count($received()) === 1
+	&& [$retry['recipients'], $retry['cc'], $retry['bcc']] === ['weg-an@kunde.test', 'weg-cc@kunde.test', 'weg-bcc@kunde.test'], 'Retry draft keeps each refused address in its field: ' . json_encode([$retry['recipients'], $retry['cc'], $retry['bcc']]));
+smtpControl(['op' => 'reset']);
+$second = $sender(503)->send($retry['id'], (int)$retry['revision']);
+$messages = $received();
+$raw = $messages[0]['raw'] ?? '';
+check($second['state'] === 'accepted' && count($messages) === 1 && $messages[0]['to'] === ['weg-an@kunde.test', 'weg-cc@kunde.test', 'weg-bcc@kunde.test']
+	&& preg_match('/^To: weg-an@kunde.test\r?$/m', $raw) && preg_match('/^Cc: weg-cc@kunde.test\r?$/m', $raw) && !str_contains($raw, 'weg-bcc') && !preg_match('/^Bcc:/mi', $raw)
+	&& !preg_match('/nord@|sued@|chef@/', implode(',', $messages[0]['to'])), 'Second handoff only to the refused addresses, the Bcc only in the envelope: ' . json_encode($messages[0]['to'] ?? null));
+$stored = Mail_Model_Database::read($db->fetchOne('SELECT rawpath FROM mailsend WHERE id = ?', [$second['id']]), (int)$db->fetchOne('SELECT rawsize FROM mailsend WHERE id = ?', [$second['id']]), $db->fetchOne('SELECT rawsha256 FROM mailsend WHERE id = ?', [$second['id']]));
+check(!str_contains($stored, 'weg-bcc') && fails(fn() => $sender(507)->status($second['id'])) === 'MAIL_NOT_FOUND/404', 'The copy for Sent and every team view of the retry carry no Bcc');
+// Only Bcc refused: a retry to Bcc alone, without a To address.
+smtpControl(['op' => 'configure', 'behaviour' => ['reject' => ['nur-bcc@kunde.test']]]);
+$onlyBcc = $quick(['recipients' => 'nord@kunde.test', 'bcc' => 'nur-bcc@kunde.test', 'subject' => 'Nur Bcc abgelehnt']);
+smtpControl(['op' => 'configure', 'behaviour' => []]);
+smtpControl(['op' => 'reset']);
+$retry = $compose(503)->draft($sender(503)->again($onlyBcc['id']));
+$second = $sender(503)->send($retry['id'], (int)$retry['revision']);
+$messages = $received();
+check($onlyBcc['state'] === 'partial' && [$retry['recipients'], $retry['cc'], $retry['bcc']] === ['', '', 'nur-bcc@kunde.test'] && $second['state'] === 'accepted' && count($messages) === 1
+	&& $messages[0]['to'] === ['nur-bcc@kunde.test'] && !str_contains($messages[0]['raw'], 'nur-bcc'), 'A retry to Bcc only works and shows the address nowhere');
+// The field of a refused address cannot be told (not in the sent message): it goes back as Bcc, never visible.
+smtpControl(['op' => 'configure', 'behaviour' => ['reject' => ['unklar-feld@kunde.test']]]);
+$unclear = $quick(['recipients' => 'nord@kunde.test, unklar-feld@kunde.test', 'subject' => 'Feld unklar']);
+smtpControl(['op' => 'configure', 'behaviour' => []]);
+$db->update('emailmessage', ['recipient' => 'nord@kunde.test'], ['id = ?' => $unclear['emailmessageid']]);
+$retry = $compose(503)->draft($sender(503)->again($unclear['id']));
+check([$retry['recipients'], $retry['cc'], $retry['bcc']] === ['', '', 'unklar-feld@kunde.test'], 'An address of unclear field goes back as Bcc');
 smtpControl(['op' => 'reset']);
 [$result, $after] = $attempt('nord@kunde.test', ['data' => 'reject'], 'Inhalt abgelehnt');
 check($result['state'] === 'rejected' && $after['state'] === 'open' && !$received(), 'Content refused: safe failure');

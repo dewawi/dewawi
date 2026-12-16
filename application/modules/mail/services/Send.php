@@ -358,8 +358,16 @@ class Mail_Service_Send
 		$send = $this->status($id);
 		if (!in_array($send['state'], ['partial', 'unclear'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$draft = $this->compose->draft((int)$send['draftid']);
-		$recipients = $send['state'] === 'partial' ? ['recipients' => implode(', ', $send['rejected']), 'cc' => '', 'bcc' => '']
-			: ['recipients' => (string)$draft['recipients'], 'cc' => (string)$draft['cc'], 'bcc' => (string)$draft['bcc']];
+		$recipients = ['recipients' => (string)$draft['recipients'], 'cc' => (string)$draft['cc'], 'bcc' => (string)$draft['bcc']];
+		if ($send['state'] === 'partial') {
+			// Each refused address goes back into the field it was sent in (the sent message's normalized To, Cc and Bcc);
+			// one whose field cannot be told for sure is never made visible and goes back as Bcc.
+			$sent = $this->db->fetchRow('SELECT recipient, cc, bcc FROM emailmessage WHERE clientid = ? AND id = ?', [$this->clientId, (int)$send['emailmessageid']]) ?: [];
+			$where = $fields = [];
+			foreach (['recipient' => 'recipients', 'cc' => 'cc', 'bcc' => 'bcc'] as $column => $field) foreach (explode(',', (string)($sent[$column] ?? '')) as $address) if (trim($address) !== '') $where[strtolower(trim($address))][$field] = $field;
+			foreach ($send['rejected'] as $address) $fields[count($where[strtolower($address)] ?? []) === 1 ? reset($where[strtolower($address)]) : 'bcc'][] = $address;
+			$recipients = ['recipients' => implode(', ', $fields['recipients'] ?? []), 'cc' => implode(', ', $fields['cc'] ?? []), 'bcc' => implode(', ', $fields['bcc'] ?? [])];
+		}
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
 		try {

@@ -1094,7 +1094,7 @@ before any connection. Outcomes:
 | failed | server not reachable, login or TLS refused, connection lost before the content | editable again as a new revision |
 | rejected | the server refused the sender, the content or every recipient | editable again as a new revision |
 | accepted | *Vom Mailserver angenommen* | closed |
-| partial | some recipients refused; only the author sees which; *Neuer Entwurf an die abgelehnten Adressen* opens a new draft for those addresses with the same content and attachments | closed |
+| partial | some recipients refused; only the author sees which; *Neuer Entwurf an die abgelehnten Adressen* opens a new draft for those addresses with the same content and attachments, each address again in its field (To, Cc or Bcc, as in the sent message; an address whose field cannot be told goes back as Bcc, never visible) | closed |
 | unclear | the connection ended after the content or the request was interrupted (an attempt older than 15 minutes in `reserved`/`handoff` settles as unclear): *Versand unklar – vor erneutem Senden prüfen*; after checking, *Geprüft: als neuen Entwurf übernehmen* is a deliberate new draft | locked |
 
 Partial results come from the SMTP replies recorded by DEWAWI's own code

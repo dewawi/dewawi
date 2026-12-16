@@ -395,7 +395,8 @@ Entwicklungsstand.
   nennt ihren Schreibvorgang mit einer Kennung je Editor (an Mandant und Verfasser gebunden):
   Wiederholte, parallele oder nach verlorener Antwort erneute Anfragen ergeben einen Entwurf und
   höchstens eine Übergabe; ohne Kennung oder mit abweichendem Inhalt nach dem Versand wird nur
-  gespeichert, nicht gesendet. Einzelkorrespondenz (Zweck `correspondence`, nur mit dem
+  gespeichert, nicht gesendet. Nach einer Teilannahme steht jede abgelehnte Adresse im neuen
+  Entwurf wieder in ihrem Feld (An, CC, BCC); eine BCC-Adresse wird nie sichtbar. Einzelkorrespondenz (Zweck `correspondence`, nur mit dem
   reservierten Versuch des eigenen Entwurfs) geht an Adressen mit reiner Werbesperre (manuell,
   Abmeldung) mit dem Hinweis „Für diese Adresse ist Werbung gesperrt.“ im Editor; Kampagnen
   bleiben gesperrt. Zustellfehler, Beschwerden, unklare Gründe und Prüffehler verhindern die
