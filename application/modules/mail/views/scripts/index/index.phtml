@@ -6,7 +6,8 @@ $base = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'in
 $filter = $this->filter;
 // List state lives in the URL: mailbox, search, filters and page.
 $state = array_filter(['q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null, 'attachments' => $filter['attachments'] ? '1' : null,
-	'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null, 'work' => $filter['work']], static fn($value) => $value !== null && $value !== '');
+	'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null, 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null,
+	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory']], static fn($value) => $value !== null && $value !== '');
 $url = fn(array $params) => $base . (($query = http_build_query(array_filter($params, static fn($value) => $value !== null))) !== '' ? '?' . $query : '');
 $folder = $this->folder;
 // The place of the list: one folder, otherwise the INBOX of one or all mailboxes.
@@ -14,7 +15,15 @@ $placeParam = $folder ? ['folder' => (int)$folder['folderid']] : ($this->mailbox
 $list = $this->list;
 $multiple = count($this->mailboxes) > 1;
 $filtered = $state !== [];
-$advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null;
+$advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['aicategory'] !== '';
+// AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply, nothing else.
+$hint = function (array $row) use ($e): string {
+	$hint = $this->hints[(int)$row['id']] ?? null;
+	if (!$hint) return '';
+	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $hint['priority'] === 'dringend' ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
+		$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]);
+	return '<span class="dw-mail-ai-tag' . ($hint['priority'] === 'dringend' ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>';
+};
 $translate = fn(string $key) => $this->translate($key);
 $count = fn(int $value) => $value > 0 ? ' <span class="dw-mail-count" aria-label="' . $e(sprintf($this->translate('MAIL_UNREAD_COUNT'), $value)) . '">' . $value . '</span>' : '';
 $mailboxView = fn(array $mailbox) => $this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'view', 'id' => (int)$mailbox['id']], 'default', true);
@@ -140,6 +149,10 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 		<label class="dw-mail-sr" for="mail-search"><?php echo $e($this->translate('MAIL_SEARCH')); ?></label>
 		<input class="dw-input" id="mail-search" name="q" type="search" maxlength="<?php echo Mail_Model_Inbox::QUERY_LENGTH; ?>" value="<?php echo $e($filter['q']); ?>" placeholder="<?php echo $e($this->translate('MAIL_SEARCH_PLACEHOLDER')); ?>">
 		<label class="dw-mail-check"><input type="checkbox" name="unread" value="1"<?php echo $filter['unread'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_UNREAD')); ?></label>
+		<?php if ($this->ai || $filter['aiurgent'] || $filter['aireply']): ?>
+		<label class="dw-mail-check"><input type="checkbox" name="aiurgent" value="1"<?php echo $filter['aiurgent'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_AI_FILTER_URGENT')); ?></label>
+		<label class="dw-mail-check"><input type="checkbox" name="aireply" value="1"<?php echo $filter['aireply'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_AI_FILTER_REPLY')); ?></label>
+		<?php endif; ?>
 		<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_SEARCH')); ?></button>
 		<?php if ($filtered): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url($placeParam)); ?>"><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?>
 	</div>
@@ -150,6 +163,12 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_FROM')); ?></span> <input class="dw-input" type="date" name="from" value="<?php echo $e($filter['from']); ?>"></label>
 			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_TO')); ?></span> <input class="dw-input" type="date" name="to" value="<?php echo $e($filter['to']); ?>"></label>
 			<label class="dw-mail-check"><input type="checkbox" name="removed" value="1"<?php echo $filter['removed'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_REMOVED')); ?></label>
+			<?php if ($this->ai || $filter['aicategory'] !== ''): ?>
+			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_AI_FILTER_CATEGORY')); ?></span> <select class="dw-select" name="aicategory">
+				<option value=""><?php echo $e($this->translate('MAIL_AI_FILTER_CATEGORY_ALL')); ?></option>
+				<?php foreach (Mail_Service_Ai::CATEGORIES as $category): ?><option value="<?php echo $e($category); ?>"<?php echo $filter['aicategory'] === $category ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_AI_CATEGORY_' . strtoupper($category))); ?></option><?php endforeach; ?>
+			</select></label>
+			<?php endif; ?>
 		</div>
 	</details>
 </form>
@@ -200,6 +219,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 						<a href="<?php echo $e($view); ?>"><?php echo $e(trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></a>
 						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
 						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php endif; ?>
+						<?php echo $hint($row); ?>
 						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted"><?php echo $e($row['mailbox']); ?></span><?php endif; ?>
 					</td>
 					<?php if ($shared): ?><td class="dw-mail-list__work" data-label="<?php echo $e($this->translate('MAIL_WORK')); ?>"><?php echo $work($row); ?></td><?php endif; ?>

@@ -33,6 +33,7 @@ try:
     (work/'application/cli').mkdir()
     shutil.copy(root/'application/cli/mail-sync.php', work/'application/cli/mail-sync.php')
     shutil.copy(root/'application/cli/smtp-credentials.php', work/'application/cli/smtp-credentials.php')
+    shutil.copy(root/'application/cli/mail-ai.php', work/'application/cli/mail-ai.php')
     (work/'files').mkdir()
     (work/'configs').mkdir()
     (work/'tools').mkdir()
@@ -62,7 +63,7 @@ try:
     make_pki(work/'pki')
     listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
     ports = {name: free_port() for name in [*listeners, 'closed']}
-    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy', 'composeother'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
+    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy', 'composeother', 'ai', 'aiother'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
     # The longest storable mailbox password (DEEC_Mail_Credentials::MAX_PASSWORD bytes), multibyte.
     pad = 725 - len(accounts['reconcile']['password'].encode())
     accounts['reconcile']['password'] += 'ü' * (pad // 2) + 'x' * (pad % 2)
@@ -84,7 +85,9 @@ try:
         'accounts': {a['user']: sha(a['password']) for a in smtp_accounts.values()}}))
     (work/'smtp-fixture.json').write_text(json.dumps({'port': smtp_port, 'listeners': smtp_listeners, 'control': json.loads((work/'smtp.json').read_text())['control'], 'accounts': smtp_accounts}))
     (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'ports[] = {p}\n' for p in ports.values()) + ''.join(f'smtpports[] = {p}\n' for p in [smtp_port, *smtp_listeners.values()])
-        + f'[tls]\ncafile = {work}/pki/ca.pem\n[trust]\nmap[] = "smtp.provider.test = imap.provider.test:{ports["main"]}:tls"\n')
+        + f'[tls]\ncafile = {work}/pki/ca.pem\n[trust]\nmap[] = "smtp.provider.test = imap.provider.test:{ports["main"]}:tls"\n'
+        # AI hints enabled for tenant 1 only; every mailbox stays off unless a check turns it on. No key exists here.
+        + '[ai]\nenabled = 1\nclients[] = 1\n')
     imap = subprocess.Popen([sys.executable, '-I', str(root/'tests/mail/imap_server.py'), str(work/'imap.json')])
     for _ in range(100):
         if (work/'imap.ready').exists() or imap.poll() is not None:
@@ -118,6 +121,10 @@ try:
     subprocess.run(['php', str(root/'tests/mail/compose.php')], check=True, env=env)
     # The copy in Sent against a provider that stores its own copies, counted over a second reading connection.
     subprocess.run(['php', str(root/'tests/mail/sentcopy.php')], check=True, env=env)
+    # AI hints with an in-process stand-in for the model, then the real transport and CLI against a local stub of the API
+    # in a network namespace of its own (no route to any other host).
+    subprocess.run(['php', str(root/'tests/mail/ai.php')], check=True, env=env)
+    subprocess.run([sys.executable, '-B', str(root/'tests/mail/ai_api.py'), str(work)], check=True, env=env)
     # Personal sending over port 465 (implicit TLS, certificate checked) in a network namespace of its own.
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/port465.py'), str(work)], check=True, env=env)
     with (work/'http.log').open('w') as log:
@@ -140,6 +147,8 @@ try:
             result = subprocess.run(['python3', str(root/'tests/mail/compose_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/compose_offline.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_flow.py'), str(work), address])
         if result.returncode:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)

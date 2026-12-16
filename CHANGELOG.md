@@ -127,6 +127,21 @@ Entwicklungsstand.
   denselben Reiter mit Suche, Zeitraum und Seite. Siehe
   [E-Mails schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3), Messungen:
   [Schreiben](docs/mail-inbox.md#writing-measurements-e3).
+- KI-Hinweise im gemeinsamen Posteingang (E4.1): Für Nachrichten gemeinsamer Postfächer schlägt
+  die Claude API (Anthropic) Kategorie, Dringlichkeit, Rückmeldebedarf, eine kurze
+  Zusammenfassung, einen nächsten Schritt und eine wörtlich genannte Frist vor. Die Liste zeigt
+  daneben einen dezenten Hinweis (z. B. „KI · Service · Dringend · Rückmeldung nötig“), die
+  Nachricht den Bereich „KI-Hinweis“ mit „Bitte am Original prüfen“; Filter „KI · Dringend“,
+  „KI · Rückmeldung nötig“ und „KI-Kategorie“ lassen sich mit allen anderen Filtern kombinieren.
+  Im Auslieferungszustand aus: Der Betreiber gibt Dienst und Mandanten in `configs/mail.ini`
+  frei und richtet Schlüsseldatei und Cron-Eintrag ein; die Administration wählt je gemeinsamem
+  Postfach „Aus“, „Nur auf Anfrage“ oder „Neue Nachrichten automatisch prüfen“ (mit Hinweis zur
+  Übermittlung, protokolliert). Mitglieder mit Bearbeitungsrecht lösen einzelne Prüfungen mit
+  „Mit KI prüfen“ aus. Die KI antwortet nicht und ändert nichts an Nachrichten, Lesestatus,
+  Bearbeitung, Zuordnungen oder dem Mailserver. Übermittelt werden nur Betreff und gekürzter
+  eigener Text ohne Adressen, Anhänge, Zitate, Weiterleitungen und Signatur; Grenzen je Lauf und
+  Tag, getrennte Fehlerarten, Status ohne Netzwerk. Siehe
+  [KI-Hinweise](docs/mail-inbox.md#ai-hints-e41).
 
 ### Verbesserungen
 
@@ -406,6 +421,16 @@ Entwicklungsstand.
   Administratoren und nur schreibend zugänglich; der Upload-Link der Übersicht verlangt
   POST mit CSRF-Token und erscheint erst, wenn der Server bereit ist. Siehe
   [eBay-Zugangsdaten](docs/ebay-credentials.md).
+- KI-Hinweise (E4.1): Der API-Schlüssel wird nur aus einer geschützten Datei außerhalb der
+  Installation gelesen, die `DEWAWI_MAIL_AI_KEY_FILE` im Cron-Eintrag nennt (keine anderen
+  Variablen, keine Speicherung in Datenbank, Konfiguration, Ausgaben oder Protokollen); Anfragen
+  nur durch den Worker, nie aus Webanfragen, nur an `api.anthropic.com` mit geprüftem Zertifikat,
+  ohne Proxy und Weiterleitungen. Nachrichtentext gilt als nicht vertrauenswürdig; Antworten
+  werden nur in der festen Form übernommen. Nachrichten mit erkennbaren Zugangsdaten werden nicht
+  übermittelt. Ergebnisse sehen nur aktuelle Mitglieder; Prüfungen nur per POST mit CSRF-Token
+  durch Mitglieder mit Bearbeitungsrecht. Modus, Mitgliedschaft, Ordner, Nachrichtenstand und
+  Mandantenfreigabe werden vor dem Senden und vor dem Übernehmen eines Ergebnisses erneut
+  geprüft; ein Kontowechsel schaltet die KI-Hinweise des Postfachs aus.
 - E-Mails schreiben (E3): Senderecht für gemeinsame Postfächer getrennt vom Lese- und
   Bearbeitungsrecht, standardmäßig aus, nur ausdrücklich und protokolliert (Selbstfreigabe
   eines Administrators mit Bestätigung); persönliches Senden nur mit dem Recht „E-Mails
@@ -573,6 +598,9 @@ Entwicklungsstand.
   `mailsend.copybinding`, das beim Versand geplante Konto einer Kopie in *Gesendet*; ältere
   Aufträge werden nie in ein geändertes Konto geschrieben. Vorhandene Versuche behalten NULL und
   werden nicht mehr abgelegt; keine Datenänderung.
+- Migration `1.1.9-1.2.0/018-mail-ai-hints.sql` (hängt von 017 ab): `mailbox.aimode` (für alle
+  Postfächer `off`), `mailai` (Auftrag und Ergebnis je Nachricht, mit ihr gelöscht) und
+  `mailaiusage` (Aufrufe, Fehler und Token je Mandant und Tag). Keine Datenänderung, keine Aufträge.
 
 ### Upgrade-Hinweise
 
@@ -679,6 +707,11 @@ Entwicklungsstand.
   erlaubt einzelnen Mitgliedern das Senden; die Kopie in *Gesendet* ist optional. Sicherungen
   enthalten die neuen Tabellen und die privaten Dateien unter `files/mail/` (Entwurfsanhänge,
   gesendete Nachrichten); beides mit `configs/mail-credentials.key` zusammen sichern.
+- KI-Hinweise (Migration 018): Nach dem Update sind alle Postfächer auf „Aus“; ohne Freigabe in
+  `configs/mail.ini`, Schlüsseldatei und Cron-Eintrag wird nichts gesendet. Einrichtung,
+  Schlüsselwechsel, Abschalten und das Vorgehen nach einer Wiederherstellung:
+  [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints). Rechtsgrundlage,
+  Auftragsverarbeitung, Drittlandübermittlung und Aufbewahrung prüft der Betreiber.
 
 ### Bekannte Einschränkungen
 
@@ -751,7 +784,11 @@ Entwicklungsstand.
   Kopien derselben Nachricht oder ein Server ohne Suche nach der Message-ID lassen die Kopie
   *unklar*; sie wird dann weder abgelegt noch zugeordnet. Die Liste
   der Entwürfe zeigt die 100 zuletzt geänderten. Keine Vorlagen, Serienbriefe, zeitversetzter
-  Versand oder KI-Vorschläge.
+  Versand oder KI-Antwortvorschläge.
+- KI-Hinweise: nur gemeinsame Postfächer und deren Posteingang, keine Anhänge, Zusammenfassungen
+  nur auf Deutsch. Die Qualität der Vorschläge und die tatsächlichen Kosten sind nur im Betrieb
+  messbar; die Tests verwenden einen simulierten Dienst. Bereits übermittelte Inhalte lassen sich
+  durch Abschalten nicht zurückholen.
 
 ## 1.1.9 – 12.12.2026
 

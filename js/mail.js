@@ -74,6 +74,18 @@ $(function () {
 			$('form[data-mail-unread]').prop('hidden', false);
 		});
 	}
+	// While an AI check waits or runs, its section is read again a limited number of times; reading changes nothing.
+	var refreshAi = function (rounds) {
+		var $ai = $('[data-mail-ai]');
+		if (!$ai.length || rounds <= 0) return;
+		setTimeout(function () {
+			$.ajax({ url: $ai.attr('data-mail-ai'), type: 'GET', dataType: 'html', cache: false, dewawiBackground: true }).done(function (html) {
+				$ai.replaceWith($($.parseHTML(html.trim())));
+				refreshAi(rounds - 1);
+			});
+		}, 5000);
+	};
+	refreshAi(24);
 	// Compose: the draft is saved a moment after the author's last change (never before one), each save names the revision
 	// it replaces; a newer state elsewhere (second window) stops saving instead of overwriting it.
 	var $compose = $('form[data-mail-compose]');

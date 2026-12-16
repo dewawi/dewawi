@@ -24,7 +24,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_MAILBOXES')); ?></a>
 	</div>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['password', 'confirm', 'member', 'self', 'sender_failed'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php if ($this->notice === 'sender_failed' && $this->reason): ?> <?php echo $e($this->translate($this->reason)); ?><?php endif; ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['password', 'confirm', 'member', 'self', 'sender_failed', 'ai_confirm'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php if ($this->notice === 'sender_failed' && $this->reason): ?> <?php echo $e($this->translate($this->reason)); ?><?php endif; ?></p><?php endif; ?>
 <?php if ($imap) echo $this->partial('mailbox/_worker.phtml', ['worker' => $this->worker]); ?>
 
 <section class="dw-mail-section">
@@ -91,6 +91,28 @@ $open = in_array($this->notice, ['sender', 'sender_failed'], true) || $sender['p
 	<?php if ($sender['conflicts']): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e(sprintf($this->translate('MAIL_SENDER_CONFLICT_USERS'), implode(', ', $sender['conflicts']))); ?></p><?php endif; ?>
 	<p class="dw-field__description"><?php echo $e($this->translate($sender['shared'] ? 'MAIL_SENDER_HELP' : 'MAIL_SENDER_HELP_PERSONAL')); ?></p>
 	<?php echo $this->partial('mailbox/_sender.phtml', ['sender' => $sender, 'action' => $url(['action' => 'sender', 'id' => (int)$box['id']]), 'id' => (int)$box['id'], 'placeholder' => $box['name']]); ?>
+</details>
+<?php endif; ?>
+
+<?php if ($this->ai): ?>
+<?php // AI hints of a shared mailbox (administrators, once the operator enabled the tenant): off, on request or for new requests. ?>
+<details class="dw-mail-details" id="mail-ai"<?php echo str_starts_with((string)$this->notice, 'ai_') ? ' open' : ''; ?>>
+	<summary><?php echo $e($this->translate('MAIL_AI_SETTING')); ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_AI_MODE_' . strtoupper($box['aimode']))); ?></span></summary>
+	<p class="dw-field__description"><?php echo $e($this->translate('MAIL_AI_SETTING_HELP')); ?></p>
+	<form class="dw-mail-form" method="post" action="<?php echo $e($url(['action' => 'ai', 'id' => (int)$box['id']])); ?>">
+		<fieldset class="dw-mail-ai-modes">
+			<legend class="dw-mail-sr"><?php echo $e($this->translate('MAIL_AI_SETTING')); ?></legend>
+			<?php foreach (Mail_Service_Ai::MODES as $mode): ?>
+			<label class="dw-mail-check"><input type="radio" name="aimode" value="<?php echo $e($mode); ?>"<?php echo $box['aimode'] === $mode ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_AI_MODE_' . strtoupper($mode))); ?>
+				<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_MODE_' . strtoupper($mode) . '_HELP')); ?></span></label>
+			<?php endforeach; ?>
+		</fieldset>
+		<?php if ($box['aimode'] === 'off'): ?>
+		<p class="dw-alert dw-alert--info"><?php echo $e($this->translate('MAIL_AI_TRANSFER')); ?></p>
+		<label class="dw-mail-check"><input type="checkbox" name="confirm" value="1"> <?php echo $e($this->translate('MAIL_AI_CONFIRM')); ?></label>
+		<?php endif; ?>
+		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_AI_SAVE')); ?></button>
+	</form>
 </details>
 <?php endif; ?>
 

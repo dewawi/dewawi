@@ -53,7 +53,7 @@ class Mail_Service_Import
 		$parsed = DEEC_Mail_Parser::parse($raw);
 		$sha256 = hash('sha256', $raw);
 		$key = self::sourceKey($sha256, $source);
-		$mailbox = $this->db->fetchRow('SELECT id, address FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0', [$clientId, $mailboxId]);
+		$mailbox = $this->db->fetchRow('SELECT id, clientid, address, type, aimode FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0', [$clientId, $mailboxId]);
 		if (!$mailbox) throw new RuntimeException('MAIL_MAILBOX_UNAVAILABLE');
 		$existing = $this->existing($clientId, $mailboxId, $key);
 		if ($existing) return $existing;
@@ -64,6 +64,8 @@ class Mail_Service_Import
 		$json = static fn(array $list) => $list ? json_encode($list, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) : null;
 		$received = ($source['internaldate'] ?? null) instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($source['internaldate'])->setTimezone(new DateTimeZone('UTC'))
 			: ($parsed['received'] ?? $parsed['date'] ?? new DateTimeImmutable('now', new DateTimeZone('UTC')));
+		// A new request: a real new arrival of a shared INBOX (Mail_Service_Sync), not sent from the mailbox's own address.
+		$open = !empty($source['open']) && strcasecmp($from['address'], (string)$mailbox['address']) !== 0;
 		$this->db->beginTransaction();
 		try {
 			$this->db->insert('mailmessage', [
@@ -78,10 +80,12 @@ class Mail_Service_Import
 				'parseissues' => $parsed['issues'] ? substr(implode(',', $parsed['issues']), 0, 255) : null,
 				'rawpath' => $relative, 'rawsize' => strlen($raw), 'rawsha256' => $sha256,
 				'seenatimport' => empty($source['seen']) ? 0 : 1,
-				'workstate' => !empty($source['open']) && strcasecmp($from['address'], (string)$mailbox['address']) !== 0 ? 'open' : null, 'searchtext' => self::searchText($parsed['text'], $parsed['html'], $json($parsed['to']), $json($parsed['cc'])),
+				'workstate' => $open ? 'open' : null, 'searchtext' => self::searchText($parsed['text'], $parsed['html'], $json($parsed['to']), $json($parsed['cc'])),
 				'created' => date('Y-m-d H:i:s'), 'createdby' => $this->actor,
 			]);
 			$id = (int)$this->db->lastInsertId();
+			// The work item for AI hints is created with the message, so it proves its cause: this new request.
+			if ($open) Mail_Service_Ai::arrived($this->db, $mailbox, $id, $sha256);
 			if (($source['type'] ?? 'import') === 'imap') $this->db->insert('mailmessagesource', ['clientid' => $clientId, 'mailboxid' => $mailboxId, 'sourcekey' => $key, 'mailmessageid' => $id, 'created' => gmdate('Y-m-d H:i:s')]);
 			foreach ($parsed['attachments'] as $attachment) {
 				$this->db->insert('mailattachment', ['clientid' => $clientId, 'mailmessageid' => $id] + array_intersect_key($attachment, array_flip(['ordering', 'filename', 'contenttype', 'disposition', 'contentid', 'size', 'sha256'])));

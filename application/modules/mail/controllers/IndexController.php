@@ -40,7 +40,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone(), $folder);
 			$folders = $this->inbox()->folders($mailboxes);
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'zone' => $this->zone(),
-				'notice' => $this->notice(), 'write' => $this->writer()] + $this->status($mailboxes));
+				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($list['rows']), 'ai' => $this->inbox()->aiShown($mailboxes)] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -70,7 +70,8 @@ class Mail_IndexController extends Zend_Controller_Action
 		// The ERP object a message was opened from, shown as way back only when the user may see it, and its history page.
 		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
-			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'], 'page' => $page, 'origin' => $origin, 'back' => $back],
+			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'],
+			'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'page' => $page, 'origin' => $origin, 'back' => $back],
 			static fn($value) => $value !== null && $value !== '');
 	}
 
@@ -134,7 +135,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			[$mailboxId, $folder] = $this->place($this->getRequest()->getPost());
 			// An invalid request filter would widen the action to every message of the list; refused instead of ignored.
 			$work = $this->getRequest()->getPost('work', '');
-			if ($work !== '' && !in_array($work, Mail_Model_Inbox::WORK_FILTERS, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if ($work !== '' && !in_array($work, Mail_Model_Inbox::WORK_FILTERS, true) || Mail_Model_Inbox::invalidAiFilter($this->getRequest()->getPost())) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$filter = Mail_Model_Inbox::filter($this->getRequest()->getPost());
 			$this->inbox()->markAll($mailboxId, $filter, $this->zone(), $folder);
 			$context = $this->context($this->getRequest()->getPost());
@@ -167,6 +168,36 @@ class Mail_IndexController extends Zend_Controller_Action
 			if ($notice === 'work_done') $context = $this->home($this->inbox()->message($id), $context);
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(($notice === 'work_done' ? ['action' => 'index'] : ['action' => 'message', 'id' => $id]) + $context + ['notice' => $notice]);
+	}
+
+	/**
+	 * Mit KI prüfen / Erneut versuchen: requests the AI hint of a message (editors, shared INBOX with hints shown). A
+	 * repeated click changes nothing; a failed check is repeated only with retry=1. Back to the message, which shows the state.
+	 */
+	public function analyseAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id('id');
+			$this->inbox()->analyse($id, $this->getRequest()->getPost('retry') === '1');
+			$context = $this->context($this->getRequest()->getPost());
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'message', 'id' => $id] + $context);
+	}
+
+	// Current AI hint section of a message for the bounded refresh while a check waits or runs; reads nothing else and marks nothing as read.
+	public function hintAction()
+	{
+		try {
+			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+			$message = $this->inbox()->message($this->id('id'));
+			$hint = $this->inbox()->hint($message);
+			if ($hint === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$this->view->assign(['message' => $message, 'ai' => $hint, 'zone' => $this->zone(), 'context' => $this->home($message, $this->context($this->getRequest()->getQuery()))]);
+			$this->_helper->viewRenderer->setNoRender(true);
+			$this->_helper->layout->disableLayout();
+			$this->getResponse()->setHeader('Cache-Control', 'no-store', true)->setBody($this->view->render('index/ai.phtml'));
+		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
 	// The owner of a personal mailbox retrieves a folder that is not retrieved automatically; back to that folder.
@@ -329,7 +360,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$context = $this->home($message, $this->context($this->getRequest()->getQuery()));
 			$notice = (string)$this->_getParam('notice', '');
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
-				'context' => $context, 'editors' => $this->inbox()->editors($message),
+				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message),
 				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
@@ -394,7 +425,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

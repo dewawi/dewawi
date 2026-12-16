@@ -110,7 +110,7 @@ class Mail_Model_Inbox
 		$counts = array_map(static fn(array $folders) => $folders[Mail_Service_Folders::INBOX] ?? 0, $this->unread());
 		$refused = $this->db->fetchPairs('SELECT m.mailboxid, COUNT(*) FROM mailmessageuser r JOIN mailmessage m ON m.clientid = r.clientid AND m.id = r.mailmessageid'
 			. ' WHERE r.clientid = ? AND r.serverstate = \'rejected\' AND r.userid = ? GROUP BY m.mailboxid', [$this->clientId, $this->userId]);
-		$rows = $this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.owneruserid', 'b.imaphost', 'b.syncenabled', 'b.syncblocked', 'b.syncstatus', 'b.failures', 'b.lastsuccess', 'canwork' => 'mu.canwork'])
+		$rows = $this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.owneruserid', 'b.imaphost', 'b.syncenabled', 'b.syncblocked', 'b.syncstatus', 'b.failures', 'b.lastsuccess', 'b.aimode', 'canwork' => 'mu.canwork'])
 			->joinLeft(['f' => 'mailfolder'], $this->db->quoteInto('f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?', Mail_Service_Sync::FOLDER), ['servercount', 'pendingcount'])
 			// A further personal sender without IMAP connection (Mail_Service_Mailbox::createSender()) has no messages to read.
 			->where("NOT (b.type = 'personal' AND b.imaphost IS NULL AND b.sendmode IS NOT NULL)")
@@ -166,7 +166,8 @@ class Mail_Model_Inbox
 	/**
 	 * Normalized list filter from request values; invalid values are ignored. work: messages of shared mailboxes that are
 	 * open, in progress by this user (mine), done or without a processing state (none); empty for all messages.
-	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string}
+	 * aiurgent, aireply, aicategory: messages with an AI hint that is urgent, needs a reply or has this category.
+	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string, aiurgent: bool, aireply: bool, aicategory: string}
 	 */
 	public static function filter(array $input): array
 	{
@@ -177,7 +178,16 @@ class Mail_Model_Inbox
 		$query = is_string($input['q'] ?? null) ? trim(preg_replace('/\s+/u', ' ', $input['q']) ?? '') : '';
 		return ['q' => mb_substr($query, 0, self::QUERY_LENGTH, 'UTF-8'), 'unread' => ($input['unread'] ?? '') === '1', 'attachments' => ($input['attachments'] ?? '') === '1',
 			'removed' => ($input['removed'] ?? '') === '1', 'from' => $date($input['from'] ?? null), 'to' => $date($input['to'] ?? null),
-			'work' => in_array($input['work'] ?? '', self::WORK_FILTERS, true) ? $input['work'] : ''];
+			'work' => in_array($input['work'] ?? '', self::WORK_FILTERS, true) ? $input['work'] : '', 'aiurgent' => ($input['aiurgent'] ?? '') === '1', 'aireply' => ($input['aireply'] ?? '') === '1',
+			'aicategory' => in_array($input['aicategory'] ?? '', Mail_Service_Ai::CATEGORIES, true) ? $input['aicategory'] : ''];
+	}
+
+	/** Whether request values name an AI filter that filter() would ignore; such a list must not be marked as read whole. */
+	public static function invalidAiFilter(array $input): bool
+	{
+		$filter = self::filter($input);
+		foreach (['aiurgent', 'aireply', 'aicategory'] as $name) if (($input[$name] ?? '') !== '' && in_array($filter[$name], [false, ''], true)) return true;
+		return false;
 	}
 
 	// Messages of one folder (from folder()), otherwise of the INBOX of the member mailboxes or of one mailbox, narrowed by the
@@ -210,6 +220,15 @@ class Mail_Model_Inbox
 		if ($filter['from'] !== null) $select->where('m.receivedutc >= ?', $utc($filter['from']));
 		if ($filter['to'] !== null) $select->where('m.receivedutc < ?', $utc($filter['to'], 1));
 		if ($filter['q'] !== '') $this->search($select, $filter['q']);
+		// AI filters only narrow: results of shared mailboxes whose hints are shown; none when the tenant is not enabled.
+		if ($filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '') {
+			if (!Mail_Service_Ai::enabled($this->clientId)) $select->where('0 = 1');
+			$select->join(['ai' => 'mailai'], "ai.clientid = m.clientid AND ai.mailboxid = m.mailboxid AND ai.mailmessageid = m.id AND ai.state = 'done'", [])
+				->where("b.type = 'shared'")->where("b.aimode <> 'off'");
+			if ($filter['aiurgent']) $select->where("ai.priority = 'dringend'");
+			if ($filter['aireply']) $select->where("ai.reply = 'ja'");
+			if ($filter['aicategory'] !== '') $select->where('ai.category = ?', $filter['aicategory']);
+		}
 		return $select;
 	}
 
@@ -240,7 +259,7 @@ class Mail_Model_Inbox
 		$pages = max(1, (int)ceil($total / self::PAGE_SIZE));
 		$page = min(max(1, $page), $pages);
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus',
-			'm.serverremoved', 'm.workstate', 'm.workuserid', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
+			'm.serverremoved', 'm.workstate', 'm.workuserid', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'aimode' => 'b.aimode', 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
 			->order(($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC'])->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
 		foreach ($rows as &$row) $row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
@@ -281,7 +300,7 @@ class Mail_Model_Inbox
 	public function message(int $id): array
 	{
 		$row = $this->db->fetchRow($this->worker($this->db->select()->from(['m' => 'mailmessage'])
-			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address', 'mailboxtype' => 'type'])
+			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name', 'mailboxaddress' => 'address', 'mailboxtype' => 'type', 'aimode'])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', ['canwork'])
 			->joinLeft(['wb' => 'user'], 'wb.id = m.workby AND wb.clientid = m.clientid', ['workbyname' => 'name']))
 			->joinLeft(['f' => 'mailfolder'], 'f.clientid = m.clientid AND f.mailboxid = m.mailboxid AND f.name = m.folder', ['folderid' => 'id', 'folderrole' => 'role', 'folderspecialuse' => 'specialuse', 'folderdelimiter' => 'pathdelimiter'])
@@ -300,11 +319,11 @@ class Mail_Model_Inbox
 	 * and encoded content. Such a message is read again from its verified original, without changing what is stored;
 	 * when that is unavailable, its text alternative is shown.
 	 */
-	private function readable(array $row): array
+	public static function readable(array $row): array
 	{
 		if ($row['bodyhtml'] === null || !preg_match('/^--[^\s]{1,200}\R(?:[^\r\n]{1,998}\R){0,30}?content-type:[ \t]*[a-z]+\//mi', $row['bodyhtml'])) return $row;
 		try {
-			$parsed = DEEC_Mail_Parser::parse($this->original($row));
+			$parsed = DEEC_Mail_Parser::parse(self::original($row));
 			if ($parsed['html'] === $row['bodyhtml']) return $row;
 			return ['bodytext' => $parsed['text'], 'bodyhtml' => $parsed['html']] + $row;
 		} catch (RuntimeException | InvalidArgumentException $exception) { return ['bodyhtml' => null] + $row; }
@@ -388,6 +407,59 @@ class Mail_Model_Inbox
 			. ' WHERE e.clientid = ? AND e.mailboxid = ? AND e.canwork = 1 ORDER BY u.name, u.id', [$this->clientId, (int)$message['mailboxid']]);
 	}
 
+	/** Whether a member mailbox shows AI hints, so the list offers their filters. */
+	public function aiShown(array $mailboxes): bool
+	{
+		foreach ($mailboxes as $mailbox) if (Mail_Service_Ai::mode($this->clientId, $mailbox) !== 'off') return true;
+		return false;
+	}
+
+	/** AI hints of listed messages by id: results of shared mailboxes whose hints are shown. */
+	public function hints(array $rows): array
+	{
+		$ids = array_map('intval', array_column(array_filter($rows, fn(array $row) => Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype'], 'aimode' => $row['aimode']]) !== 'off'), 'id'));
+		if (!$ids) return [];
+		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ") AND state = 'done'", [$this->clientId]);
+	}
+
+	/**
+	 * AI hint of a message for this user, null when hints are not shown for it: the work item with its result, whether this
+	 * user may request a check (editors, messages of the INBOX) and why waiting work is delayed (paused, limit).
+	 * @return array{job: ?array, canrequest: bool, delay: ?string}|null
+	 */
+	public function hint(array $message): ?array
+	{
+		if (Mail_Service_Ai::mode($this->clientId, ['type' => $message['mailboxtype'], 'aimode' => $message['aimode']]) === 'off') return null;
+		$job = $this->db->fetchRow('SELECT state, error, category, priority, reply, summary, nextstep, deadline, truncated, requested, finished FROM mailai WHERE clientid = ? AND mailmessageid = ?',
+			[$this->clientId, (int)$message['id']]) ?: null;
+		$inbox = $message['folder'] === null || $message['folder'] === Mail_Service_Folders::INBOX;
+		if (!$job && !$inbox) return null;
+		return ['job' => $job, 'canrequest' => $inbox && $message['canwork'], 'delay' => ($job['state'] ?? null) === 'waiting' ? Mail_Service_AiWorker::delay($this->db, $this->clientId) : null];
+	}
+
+	/**
+	 * Requests the AI hint of a message of the INBOX (editors of a shared mailbox whose hints are shown). A waiting, running
+	 * or finished check stays as it is, so a repeated request costs nothing; a failed one is repeated only with $retry.
+	 * @return string requested, pending (already waiting or running), done (result or manual check) or failed (repeat with $retry)
+	 * @throws RuntimeException 404 (not visible, hints not shown, other folder), 403 (no edit permission)
+	 */
+	public function analyse(int $id, bool $retry): string
+	{
+		$message = $this->message($id);
+		$hint = $this->hint($message);
+		if (!$hint || ($message['folder'] !== null && $message['folder'] !== Mail_Service_Folders::INBOX)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (!$hint['canrequest']) throw new RuntimeException('MAIL_DENIED', 403);
+		$now = gmdate('Y-m-d H:i:s');
+		if ($this->db->query("INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) VALUES (?, ?, ?, ?, 'manual', ?, 'waiting', ?, ?)",
+			[$this->clientId, (int)$message['mailboxid'], $id, $message['rawsha256'], $this->userId, $now, $now])->rowCount()) return 'requested';
+		// A new generation: a late result of an earlier attempt is never taken over.
+		if ($this->db->query("UPDATE mailai SET state = 'waiting', origin = 'manual', requestedby = ?, rawsha256 = ?, generation = generation + 1, attempts = 0, nextattempt = NULL, error = NULL,"
+			. ' requested = ?, started = NULL, finished = NULL WHERE clientid = ? AND mailmessageid = ? AND ' . $this->db->quoteInto('state IN (?)', $retry ? ['failed', 'discarded'] : ['discarded']),
+			[$this->userId, $message['rawsha256'], $now, $this->clientId, $id])->rowCount()) return 'requested';
+		return match ($this->db->fetchOne('SELECT state FROM mailai WHERE clientid = ? AND mailmessageid = ?', [$this->clientId, $id])) {
+			'failed' => 'failed', 'done', 'manual' => 'done', default => 'pending' };
+	}
+
 	/** @return array{filename: string, content: string} */
 	public function attachment(int $id): array
 	{
@@ -425,7 +497,7 @@ class Mail_Model_Inbox
 		return $found;
 	}
 
-	private function original(array $message): string
+	public static function original(array $message): string
 	{
 		$expected = Mail_Model_Database::rawPath((int)$message['clientid'], (int)$message['mailboxid'], (string)$message['rawsha256']);
 		if (!hash_equals($expected, (string)$message['rawpath'])) throw new RuntimeException('MAIL_ORIGINAL_UNAVAILABLE', 404);

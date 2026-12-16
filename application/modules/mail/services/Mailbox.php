@@ -10,7 +10,7 @@ class Mail_Service_Mailbox
 	public const TEST_LIMIT = 5;
 	public const TEST_WINDOW = 600;
 	private const COLUMNS = ['id', 'clientid', 'name', 'address', 'type', 'owneruserid', 'imaphost', 'imapport', 'imapsecurity', 'imapuser', 'credentialsource', 'credential', 'credentialkey',
-		'authfingerprint', 'authorizedby', 'authorized', 'verified', 'syncenabled', 'syncrequested', 'syncblocked', 'syncstatus', 'lastattempt', 'lastsuccess', 'nextattempt', 'failures', 'deleted'];
+		'authfingerprint', 'authorizedby', 'authorized', 'verified', 'syncenabled', 'syncrequested', 'syncblocked', 'syncstatus', 'lastattempt', 'lastsuccess', 'nextattempt', 'failures', 'deleted', 'aimode'];
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -316,6 +316,12 @@ class Mail_Service_Mailbox
 				$this->log($id, (int)$existing['deleted'] === 1 ? 'restored' : 'updated');
 			}
 			$draft['id'] = $id;
+			// Another mail account is another source: its enablement for AI hints ends, waiting checks are dropped.
+			if ($existing && $existing['aimode'] !== 'off' && ((string)$existing['imaphost'] !== (string)$values['imaphost'] || (string)$existing['imapuser'] !== (string)$values['imapuser'])) {
+				$this->db->update('mailbox', ['aimode' => 'off'], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				$this->discardAi((int)$id, 'off');
+				$this->log((int)$id, 'ai_account');
+			}
 			if ($credentialChanged) {
 				$credential = $source === 'imap' ? DEEC_Mail_Credentials::encrypt($this->db, $this->clientId, $id, $secret) : ['credential' => null, 'credentialkey' => null];
 				$fingerprint = Mail_Service_Account::fingerprint($draft, $source, $source === 'imap' ? Mail_Service_Account::own($draft) : $smtp);
@@ -689,6 +695,39 @@ class Mail_Service_Mailbox
 			if ($this->db->update('mailbox', ['sentcopy' => $enable ? 1 : 0, 'sentfolderid' => $enable ? $folderId : null], ['clientid = ?' => $this->clientId, 'id = ?' => $id]))
 				$this->log($id, $enable ? 'sentcopy_on' : 'sentcopy_off');
 		});
+	}
+
+	/** Whether this user may set the AI hint mode of the mailbox: administrators, shared mailbox, tenant enabled by the operator. */
+	public function aiAvailable(array $mailbox): bool
+	{
+		return $this->admin && $mailbox['type'] === 'shared' && Mail_Service_Ai::enabled($this->clientId);
+	}
+
+	/**
+	 * AI hints of a shared mailbox: off, manual (on request of an editor) or auto (new requests are checked as they arrive).
+	 * Turning them on needs the confirmation that subject and shortened text of messages are sent to Anthropic. A mode
+	 * that no longer covers waiting or running checks drops them, so nothing old is sent later; results stay stored and
+	 * are not shown while off. Each effective change is logged with the administrator and the time.
+	 */
+	public function ai(int $id, string $mode, bool $confirm): void
+	{
+		$row = $this->sharedAdmin($id);
+		if (!in_array($mode, Mail_Service_Ai::MODES, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (!$this->aiAvailable($row)) throw new RuntimeException('MAIL_DENIED', 403);
+		if ($mode !== 'off' && $row['aimode'] === 'off' && !$confirm) throw new DomainException('MAIL_AI_CONFIRM');
+		$this->logged(function () use ($id, $mode): void {
+			if (!$this->db->update('mailbox', ['aimode' => $mode, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id, 'aimode <> ?' => $mode])) return;
+			$this->discardAi($id, $mode);
+			$this->log($id, 'ai_' . $mode);
+		});
+	}
+
+	// Drops the checks of a mailbox that its new mode no longer covers: all when off, the automatic ones when on request.
+	private function discardAi(int $id, string $mode): void
+	{
+		if ($mode === 'auto') return;
+		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid = ? AND state IN ('waiting', 'running')" . ($mode === 'manual' ? " AND origin = 'auto'" : ''),
+			[gmdate('Y-m-d H:i:s'), $this->clientId, $id]);
 	}
 
 	// A membership change and its log entries are stored together or not at all.
