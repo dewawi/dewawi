@@ -33,6 +33,7 @@ REPORT = os.environ.get('DEWAWI_AUTH_REPORT') == '1'
 # Optional directory for screenshots of the browser checks.
 SHOTS = os.environ.get('DEWAWI_AUTH_SHOTS')
 browser_status = 'NOT checked (chromedriver unavailable)'
+user_browser_status = 'NOT checked (chromedriver unavailable)'
 TEXTS = {
     'failed': ('Benutzername oder Passwort ungültig.', 'Invalid username or password.'),
     'expired': ('Die Anmeldeseite war zu lange geöffnet.', 'The login page was open for too long.'),
@@ -538,6 +539,222 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check('$2y$' not in json.dumps(result), 'The saved password hash was sent back to the page')
         login('auth-clerk', new)
 
+    def client_options(page):
+        found = re.search(r'<select[^>]*name="clientid"[^>]*>(.*?)</select>', page, re.S)
+        return found and [(value, label, bool(selected)) for value, selected, label in re.findall(r'<option value="([^"]*)"( selected="selected"| selected)?[^>]*>([^<]*)</option>', found.group(1))]
+
+    def user_form(page):
+        # The fields the user form posts on a full save, as the page renders them (the checkbox sends its hidden 0 and, if ticked, 1).
+        form = re.search(r'<form id="user-overview-form".*?</form>', page, re.S).group(0)
+        fields = {}
+        for tag in re.findall(r'<input\b[^>]*>', form):
+            name, value = re.search(r'name="([^"]+)"', tag), re.search(r'value="([^"]*)"', tag)
+            if name and ('type="checkbox"' not in tag or ' checked' in tag):
+                fields.setdefault(name.group(1), []).append(html.unescape(value.group(1)) if value else '')
+        fields['clientid'] = [value for value, _, selected in client_options(page) if selected]
+        return fields
+
+    def section_user_admin():
+        # Full and partial saves of accounts, the home tenant and its change, the header language and the edit lock.
+        sql("INSERT IGNORE INTO client (id, company, country) VALUES (2, 'Zweites Unternehmen', 'DE'), (3, 'Geschlossenes Unternehmen', 'DE');"
+            " UPDATE client SET deleted = 1 WHERE id = 3;"
+            " INSERT IGNORE INTO language (id, code, name, ordering, clientid) VALUES (2, 'en_US', 'English', 2, 1)")
+        home = sql('SELECT company FROM client WHERE id = 1')
+        admin = login('auth-admin')
+
+        def row(uid=2):
+            return sql(f"SELECT CONCAT_WS('|', clientid, name, IFNULL(phone, ''), activated, locked, IFNULL(lockedtime, '-')) FROM user WHERE id = {uid}")
+
+        def ajax(fields, uid=2, browser=None):
+            status, _, page, _ = (browser or admin).request('POST', f'/admin/user/edit/id/{uid}', fields, ajax=True)
+            check(status == 200, f'Partial save of {fields} answered HTTP {status}')
+            return json.loads(page)
+
+        def full(changes, uid=2):
+            status, _, page, _ = admin.request('GET', f'/admin/user/edit/id/{uid}')
+            check(status == 200, f'User page {uid} unavailable: {status}')
+            fields = user_form(page)
+            fields.update({name: value if isinstance(value, list) else [value] for name, value in changes.items()})
+            return admin.request('POST', f'/admin/user/edit/id/{uid}', fields)
+
+        def flash(path):
+            status, _, page, _ = admin.request('GET', path)
+            alerts = ' '.join(re.findall(r'<div class="dw-alert dw-alert--\w+".*?</ul>', page, re.S))
+            return status, re.sub(r'\s+', ' ', html.unescape(' '.join(re.findall(r'<li>(.*?)</li>', alerts, re.S)))), page
+
+        # The form offers the home tenant with the tenants this administrator may use, and no language field without storage.
+        status, _, page, _ = admin.request('GET', '/admin/user/edit/id/2')
+        check(status == 200 and 'name="language"' not in page.split('id="user-overview-form"', 1)[1].split('</form>', 1)[0], 'The user form still offers a language without storage')
+        check(client_options(page) == [('1', home, True), ('2', 'Zweites Unternehmen', False)], f'Home tenant choices wrong: {client_options(page)}')
+        check('Heimatmandant' in page and 'Aktiv' in page, 'Home tenant or activation field without a label')
+        check(re.search(r'<select[^>]*name="clientid"[^>]*id="clientid"|<select[^>]*id="clientid"[^>]*name="clientid"', page.split('id="user-overview-form"', 1)[1]) is None,
+              'The home tenant field takes the id of the client switcher in the header')
+
+        # Full save of an existing account; an empty password keeps the stored one.
+        original = stored(2)
+        status, location, _, _ = full({'name': 'Vollständig Gespeichert', 'phone': '+49 30 1', 'password': ''})
+        check(status == 302 and location.endswith('/admin/user/edit/id/2'), f'Full save did not return to the account: {status} {location}')
+        check(row().startswith('1|Vollständig Gespeichert|+49 30 1|1|') and stored(2) == original, f'Full save stored wrong values: {row()}')
+        status, message, _ = flash('/admin/user/edit/id/2')
+        check(status == 200 and 'Änderungen gespeichert' in message, f'Full save without its message: {message}')
+        new = 'Vollständig gesetztes Passwort 1'
+        secrets.add(new)
+        status, location, _, _ = full({'password': new})
+        check(status == 302 and verifies(new, stored(2)) and row().startswith('1|Vollständig Gespeichert|'), 'Full save did not set the password')
+        # An administrator who sets their own password by a full save stays logged in.
+        own = 'Eigenes Passwort vollständig 1'
+        secrets.add(own)
+        status, location, _, _ = full({'password': own}, uid=1)
+        check(status == 302 and verifies(own, stored(1)) and authenticated(admin), 'Full save of the own password ended the administrator\'s session')
+        sql(f"UPDATE user SET password = '{hashed(PASSWORD)}' WHERE id = 1")
+        admin = login('auth-admin')
+
+        # Partial saves change exactly the posted field.
+        result = ajax({'phone': '+49 30 2'})
+        check(result.get('ok') is True and result.get('values') == {'phone': '+49 30 2'} and row().startswith('1|Vollständig Gespeichert|+49 30 2|1|'), f'Partial save wrong: {result}')
+        result = ajax({'password': ''})
+        check(result.get('ok') is True and verifies(new, stored(2)), f'An empty password field changed the password: {result}')
+        for value, active in [('0', '0'), ('1', '1')]:
+            result = ajax({'activated': value})
+            check(result.get('ok') is True and row().split('|')[3] == active, f'Activation {value} not saved: {result}')
+            check(authenticated(login('auth-clerk', new)) if active == '1' else attempt('auth-clerk', new)[1] != 302, f'Login after activation {value} wrong')
+
+        # A new account, then edited and activated with a password.
+        status, location, _, _ = admin.request('POST', '/admin/user/add', {})
+        created = int(re.search(r'/admin/user/edit/id/(\d+)$', location).group(1))
+        check(status == 302 and sql(f'SELECT CONCAT(clientid, activated) FROM user WHERE id = {created}') == '10', f'New account not created inactive in this tenant: {location}')
+        result = ajax({'username': 'auth-new', 'email': 'new@example.invalid'}, uid=created)
+        check(result.get('ok') is True, f'New account could not be edited: {result}')
+        status, location, _, _ = full({'name': 'Neues Konto', 'password': 'Neues Konto Passwort 1', 'activated': ['0', '1']}, uid=created)
+        secrets.add('Neues Konto Passwort 1')
+        check(status == 302 and authenticated(login('auth-new', 'Neues Konto Passwort 1')), 'New account not usable after its full save')
+
+        # The home tenant kept: a normal save that answers for the account as before.
+        result = ajax({'clientid': '1'})
+        check(result.get('ok') is True and result.get('values') == {'clientid': '1'} and 'redirect' not in result and row().startswith('1|'), f'Unchanged home tenant answered wrongly: {result}')
+        status, location, _, _ = full({'clientid': '1'})
+        check(status == 302 and location.endswith('/admin/user/edit/id/2') and row().startswith('1|'), f'Full save with the same home tenant wrong: {status} {location}')
+
+        # Invalid and not permitted tenants are refused with a message; nothing changes.
+        before = row()
+        result = ajax({'clientid': 'zwei'})
+        check(result.get('ok') is False and 'clientid' in (result.get('errors') or {}), f'Invalid tenant value not refused: {result}')
+        for value in ['3', '999', '0', '-1']:
+            result = ajax({'clientid': value})
+            check(result == {'ok': False, 'message': 'MESSAGES_USER_CLIENT_INVALID'}, f'Tenant {value} not refused: {result}')
+        status, _, page, _ = full({'clientid': '3'})
+        check(status == 200 and 'nicht zugeordnet werden' in html.unescape(page), f'Full save with a closed tenant not refused on the page: {status}')
+        check(row() == before, f'A refused tenant changed the account: {row()}')
+        clerk = login('auth-clerk', new)
+        status, location, _, _ = clerk.request('POST', '/admin/user/edit/id/2', {'clientid': '2'}, ajax=True)
+        check(status in (302, 403) and row() == before, f'A non-administrator could change a home tenant: {status} {location}')
+
+        # The move by a partial save: stored, the lock released, the permissions along, mailbox memberships kept, and back to the list.
+        sql("DELETE FROM mailboxuser; DELETE FROM mailbox; INSERT INTO mailbox (id, clientid, name, address, type, created) VALUES (1, 1, 'Team', 'team@example.invalid', 'shared', UTC_TIMESTAMP());"
+            " INSERT INTO mailboxuser (clientid, mailboxid, userid, canwork, created) VALUES (1, 1, 2, 1, NOW())")
+        admin.request('POST', '/admin/user/lock/id/2', {}, ajax=True)
+        check(row().split('|')[4] == '1', 'The administrator holds no edit lock before the move')
+        result = ajax({'clientid': '2'})
+        check(result.get('ok') is True and result.get('redirect') == '/admin/user/index', f'The move did not answer with the list: {result}')
+        check(row().startswith('2|') and row().endswith('|0|-'), f'The move was not stored or left its lock: {row()}')
+        check(sql('SELECT GROUP_CONCAT(clientid) FROM permission WHERE userid = 2') == '2' and sql('SELECT CONCAT(clientid, canwork) FROM mailboxuser WHERE userid = 2') == '11',
+              'The move did not take the permissions along or moved mailbox memberships')
+        status, message, page = flash('/admin/user/index')
+        check(status == 200 and 'Zweites Unternehmen' in message and 'auth-clerk' not in page, f'List after the move wrong: {message}')
+        check(re.search(r'<option value="1"[^>]*selected', page.split('id="clientid"', 1)[1].split('</select>', 1)[0]) is not None, 'The move changed the administrator\'s tenant')
+        # In this tenant the account is gone: no edit, save, lock or deletion of it.
+        status, location, _, _ = admin.request('GET', '/admin/user/edit/id/2')
+        check(status == 302 and re.search(r'/admin/user(/index)?$', location), f'The moved account could still be opened: {status} {location}')
+        check(ajax({'name': 'Fremd'}) == {'ok': False, 'message': 'not_found'} and row().startswith('2|Vollständig Gespeichert|'), 'The moved account could still be saved here')
+        admin.request('POST', '/admin/user/unlock/id/2', {}, ajax=True)
+        admin.request('POST', '/admin/user/lock/id/2', {}, ajax=True)
+        status, _, page, _ = admin.request('POST', '/admin/user/delete', {'ids[]': '2'}, ajax=True)
+        check(row().endswith('|0|-') and sql('SELECT deleted FROM user WHERE id = 2') == '0', 'The moved account could be locked or deleted here')
+        # The account itself now works in its new home tenant only.
+        clerk = login('auth-clerk', new)
+        status, location, _, _ = clerk.request('GET', '/contacts/contact/edit/id/1')
+        check(status == 302 and authenticated(clerk), f'The moved account still reaches the old tenant\'s contact: {status} {location}')
+
+        # The move by a full save leads to the list with the same message.
+        sql("UPDATE user SET clientid = 1 WHERE id = 2; UPDATE permission SET clientid = 1 WHERE userid = 2")
+        status, location, _, _ = full({'clientid': '2'})
+        check(status == 302 and re.search(r'/admin/user(/index)?$', location) and row().startswith('2|') and row().endswith('|0|-'), f'Full save of the move wrong: {status} {location} {row()}')
+        status, message, _ = flash('/admin/user/index')
+        check('Zweites Unternehmen' in message and 'Änderungen gespeichert' not in message, f'Message after the full move wrong: {message}')
+        sql("UPDATE user SET clientid = 1 WHERE id = 2; UPDATE permission SET clientid = 1 WHERE userid = 2")
+
+        # The language of the header changes the page language, also of this form.
+        check(admin.request('POST', '/users/user/language', {'language': 'en_US'}, ajax=True)[0] == 200, 'Language switch refused')
+        status, _, page, _ = admin.request('GET', '/admin/user/edit/id/2')
+        check(status == 200 and 'Home client' in page and 'Heimatmandant' not in page and 'lang="en-US"' in page, 'Header language switch did not change the page language')
+        result = ajax({'clientid': '9'})
+        check(result == {'ok': False, 'message': 'MESSAGES_USER_CLIENT_INVALID'}, f'English refusal differs: {result}')
+        admin.request('POST', '/users/user/language', {'language': 'de_DE'}, ajax=True)
+        check('Heimatmandant' in admin.request('GET', '/admin/user/edit/id/2')[2], 'Switching back to German failed')
+        sql(f"DELETE FROM user WHERE id = {created}; DELETE FROM permission WHERE userid = {created}; DELETE FROM mailboxuser; DELETE FROM mailbox;"
+            " UPDATE user SET name = 'Auth Clerk', phone = NULL WHERE id = 2")
+
+    def section_user_browser():
+        # The user form in Chromium, in German and English at desktop and phone width: labels and choices, a normal
+        # auto-save, and the move to another home tenant with its return to the list.
+        global user_browser_status
+        if not shutil.which('chromedriver'):
+            return
+        spec = importlib.util.spec_from_file_location('auth_browser', root / 'tests/site/accessibility-http.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        driver = module.WebDriver()
+        base = f'http://localhost:{port}'
+        sql("INSERT IGNORE INTO client (id, company, country) VALUES (2, 'Zweites Unternehmen', 'DE'); INSERT IGNORE INTO language (id, code, name, ordering, clientid) VALUES (2, 'en_US', 'English', 2, 1)")
+        form = "document.getElementById('user-overview-form')"
+        try:
+            driver.navigate(base + '/users/user/login')
+            driver.execute("document.querySelector('[name=username]').value = 'auth-admin'; document.querySelector('[name=password]').value = arguments[0]; window.dwSubmitted = true;", [PASSWORD])
+            driver.click('#user button[type=submit]')
+            driver.wait("return !window.dwSubmitted && document.readyState === 'complete'", 10)
+            for language, label, moved in [('de_DE', 'Heimatmandant', 'gehört jetzt zum Mandanten „Zweites Unternehmen“'), ('en_US', 'Home client', 'now belongs to the client "Zweites Unternehmen"')]:
+                driver.navigate(base + '/admin/user/index')
+                driver.execute("window.dwReloaded = true; $('.dw-userbar__switchers #language').val(arguments[0]).trigger('change');", [language])
+                driver.wait("return !window.dwReloaded && document.readyState === 'complete'", 10)
+                for width in [1280, 390]:
+                    driver.emulate_viewport(width)
+                    driver.navigate(base + '/admin/user/edit/id/2')
+                    state = driver.execute(f"var f = {form}, s = f.querySelector('[name=clientid]'), field = s.closest('.dw-field'); return {{"
+                                           "label: field.querySelector('label').innerText, help: field.querySelector('.dw-field__description').innerText, value: s.value, "
+                                           "options: [...s.options].map(o => o.text), visible: s.offsetWidth > 0, language: !!f.querySelector('[name=language]'), "
+                                           "active: f.querySelector('[name=activated][type=checkbox]').closest('label').innerText.trim(), "
+                                           "header: document.querySelectorAll('#clientid').length, fits: document.documentElement.scrollWidth <= innerWidth}")
+                    check(state['label'] == label and state['help'] and state['value'] == '1' and state['options'] == ['Unternehmen', 'Zweites Unternehmen'] and state['visible']
+                          and not state['language'] and state['active'] in ('Aktiv', 'Activated') and state['header'] == 0 and state['fits'], f'User form wrong in {language} at {width} px: {state}')
+                    shot = os.environ.get('DEWAWI_AUTH_SHOTS')
+                    if shot:
+                        driver.execute(f"{form}.querySelector('[name=clientid]').scrollIntoView({{block: 'center'}})")
+                        Path(shot, f'user-form-{language}-{width}.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+                    # A normal change saves by itself and stays on the account.
+                    driver.execute(f"var p = {form}.querySelector('[name=phone]'); p.value = arguments[0]; $(p).trigger('change');", [f'+49 {width}'])
+                    check(sql('SELECT phone FROM user WHERE id = 2') == f'+49 {width}' and driver.execute("return location.pathname") == '/admin/user/edit/id/2'
+                          and not driver.execute("return document.querySelector('.dw-field__error') !== null"), f'Auto-save of a field failed in {language} at {width} px')
+                    if (language, width) not in [('de_DE', 390), ('en_US', 1280)]:
+                        continue
+                    # The move: saved without a confirmation, back to the list of this tenant with the new home tenant named.
+                    driver.execute(f"window.dwMoved = true; var s = {form}.querySelector('[name=clientid]'); s.value = '2'; $(s).trigger('change');")
+                    driver.wait("return !window.dwMoved && document.readyState === 'complete'", 10)
+                    alert = driver.execute("var a = document.querySelector('#messages .dw-alert--success'); return a ? a.innerText : ''")
+                    check(driver.execute("return location.pathname") in ('/admin/user', '/admin/user/index') and moved in alert
+                          and driver.execute("return document.getElementById('clientid').value") == '1' and 'auth-clerk' not in driver.execute('return document.body.innerText')
+                          and sql('SELECT CONCAT(clientid, locked) FROM user WHERE id = 2') == '20' and driver.execute('return document.documentElement.scrollWidth <= innerWidth'),
+                          f'Move in {language} at {width} px did not return to the list with its message: {alert}')
+                    if shot:
+                        Path(shot, f'user-moved-{language}-{width}.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+                    sql('UPDATE user SET clientid = 1 WHERE id = 2; UPDATE permission SET clientid = 1 WHERE userid = 2')
+            driver.navigate(base + '/admin/user/index')
+            driver.execute("window.dwReloaded = true; $('.dw-userbar__switchers #language').val('de_DE').trigger('change');")
+            driver.wait("return !window.dwReloaded && document.readyState === 'complete'", 10)
+            user_browser_status = 'checked in Chromium'
+        finally:
+            driver.close()
+            sql("UPDATE user SET clientid = 1, phone = NULL WHERE id = 2; UPDATE permission SET clientid = 1 WHERE userid = 2")
+
     def section_mail_checks():
         # Checks of existing messages (E4.1b) of an account end when the administration deactivates or deletes it or moves it
         # to another home tenant, in that save's transaction (partial and full saves); other changes and other accounts' checks stay.
@@ -577,16 +794,20 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         reset_users()
         check(states() == ended, f'Activating the account again revived checks: {states()}')
 
-        # Moved to another home tenant: stored and committed with its end of the checks. The partial save's answer then
-        # fails because the moved account is no longer visible in this tenant; that existing fault is tolerated here only.
-        seed()
-        try:
-            save({'clientid': '2'})
-        except AssertionError as error:
-            check('Application error for POST /admin/user/edit/id/2' in str(error), f'Unexpected failure of the move: {error}')
-        check(sql('SELECT clientid FROM user WHERE id = 2') == '2' and states() == ended, f'The move to another home tenant did not end exactly the account\'s checks: {states()}')
-        sql('UPDATE user SET clientid = 1 WHERE id = 2')
-        check(states() == ended, f'Moving the account back revived checks: {states()}')
+        # Moved to another home tenant by a partial or a full save: stored and committed with its end of the checks, and
+        # the page returns to the list of this tenant.
+        for full in [False, True]:
+            seed()
+            if full:
+                _, _, page, _ = admin.request('GET', '/admin/user/edit/id/2')
+                status, location, _, _ = admin.request('POST', '/admin/user/edit/id/2', {**user_form(page), 'clientid': ['2']})
+                check(status == 302 and re.search(r'/admin/user(/index)?$', location), f'The full save of the move did not return to the list: {status} {location}')
+            else:
+                status, _, page, _ = admin.request('POST', '/admin/user/edit/id/2', {'clientid': '2'}, ajax=True)
+                check(status == 200 and json.loads(page) == {'ok': True, 'id': 2, 'redirect': '/admin/user/index'}, f'The move did not answer with the list: {page[:300]}')
+            check(sql('SELECT clientid FROM user WHERE id = 2') == '2' and states() == ended, f'The move to another home tenant did not end exactly the account\'s checks: {states()}')
+            sql('UPDATE user SET clientid = 1 WHERE id = 2; UPDATE permission SET clientid = 1 WHERE userid = 2')
+            check(states() == ended, f'Moving the account back revived checks: {states()}')
         seed()
         status, _, page, _ = admin.request('POST', '/admin/user/delete', {'ids[]': '2'}, ajax=True)
         check(status == 200 and json.loads(page).get('deletedIds') == [2] and states() == ended, f'Deleting the account did not end its checks: {page[:200]} {states()}')
@@ -926,7 +1147,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
 
     failures = []
     for section in [section_login_csrf, section_uniform_failures, section_login_targets, section_hashes, section_throttle,
-                    section_password_change, section_admin_password, section_mail_checks, section_default_password, section_sessions, section_browser, section_logs]:
+                    section_password_change, section_admin_password, section_user_admin, section_user_browser, section_mail_checks, section_default_password, section_sessions, section_browser, section_logs]:
         reset_throttle()
         reset_users()
         try:
@@ -941,8 +1162,9 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
     print(f'PASS: {checks} Apache login checks: login CSRF, uniform failures and timing, safe login targets, legacy and outdated hashes with '
           f'conditional rehash, attempt limits per account and address including parallel and distributed attempts, password changes, '
           f'required replacement of default passwords, session fixation, logout, server-side session limits, remember-me, ended sessions after '
-          f'password changes, deactivation and revoked permissions, checks of existing messages ended by deactivation, deletion or another home tenant, '
-          f'and logs; browser flows {browser_status}')
+          f'password changes, deactivation and revoked permissions, full and partial saves of accounts, home tenant choices and moves with return to the list, released locks and tenant isolation, '
+          f'checks of existing messages ended by deactivation, deletion or another home tenant, '
+          f'and logs; browser flows {browser_status}, user administration {user_browser_status}')
 finally:
     if server is not None:
         os.killpg(server.pid, 15)

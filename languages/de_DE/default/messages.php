@@ -121,6 +121,8 @@
 	'MESSAGES_CATEGORY_CANNOT_BE_DELETED_HAS_CHILDS' => 'Ausgewählte Kategorie hat Unterkategorien und kann nicht gelöscht werden!',
 	'MESSAGES_OWN_CLINET_CAN_NOT_BE_DELETED' => 'Eigene Mandantenkonto kann nicht gelöscht werden!',
 	'MESSAGES_OWN_USER_CAN_NOT_BE_DELETED' => 'Eigene Benutzerkonto kann nicht gelöscht werden!',
+	'MESSAGES_USER_MOVED_%s' => 'Gespeichert: Der Benutzer gehört jetzt zum Mandanten „%s“ und wird dort verwaltet.',
+	'MESSAGES_USER_CLIENT_INVALID' => 'Dieser Mandant kann dem Benutzer nicht zugeordnet werden. Es wurde nichts geändert.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPDATED' => 'Datensätze wurden erfolgreich aktualisiert.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPLOADED' => 'Datensätze wurden erfolgreich hochgeladen.',
 	'MESSAGES_EMAIL_SENT_ERROR' => 'E-Mail konnte nicht gesendet werden.',

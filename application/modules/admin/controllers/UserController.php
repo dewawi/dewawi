@@ -18,6 +18,14 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 		return $row;
 	}
 
+	protected function getEditForm(): array
+	{
+		$form = parent::getEditForm();
+		// The home tenants an administrator may assign are those Admin_Model_DbTable_User accepts.
+		$form['form']->addOptions('clientid', (new Application_Model_DbTable_Client())->getSwitchableClients(), 'replace');
+		return $form;
+	}
+
 	protected function buildEditViewModel(int $id, array $row): array
 	{
 		$permissionDb = new Admin_Model_DbTable_Permission();
@@ -40,7 +48,6 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 				PASSWORD_DEFAULT
 			),
 			'email' => '',
-			//'language' => (string)($this->_user['language'] ?? 'de'),
 			'activated' => 0,
 		];
 	}
@@ -81,23 +88,47 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 		return $values;
 	}
 
-	// An account deactivated or moved to another home tenant ends its checks of existing messages there, in this transaction.
+	/**
+	 * An account deactivated or moved to another home tenant ends its checks of existing messages there, in this
+	 * transaction. A moved account takes its permissions along, so that its new tenant manages them; its mailbox
+	 * memberships belong to the mailboxes of the previous tenant and stay there.
+	 */
 	protected function afterEditSave(int $id, array $values, array $oldRow): void
 	{
 		$deactivated = array_key_exists('activated', $values) && !(int)$values['activated'] && (int)$oldRow['activated'];
-		$moved = array_key_exists('clientid', $values) && (int)$values['clientid'] !== (int)$oldRow['clientid'];
+		$moved = $this->moved($values, $oldRow);
 		if ($deactivated || $moved) Mail_Service_Ai::revoke($this->getDb()->getAdapter(), (int)$oldRow['clientid'], $id, null, (int)$this->_user['id']);
+		if ($moved) $this->getDb()->getAdapter()->update('permission', ['clientid' => (int)$values['clientid']], ['userid = ?' => $id, 'clientid = ?' => (int)$oldRow['clientid']]);
+	}
+
+	// After the commit, an administrator who set their own password stays logged in; the account's other sessions end.
+	protected function afterEditCommit(int $id, array $values): void
+	{
+		if (isset($values['password']) && $id === (int)$this->_user['id']) DEEC_Session::passwordChanged($values['password']);
+	}
+
+	// A moved account is no longer listed here: back to the list, which names its new home tenant.
+	protected function sendUnavailableAfterSave(int $id, array $values, array $row)
+	{
+		if (!$this->moved($values, $row)) return parent::sendUnavailableAfterSave($id, $values, $row);
+		$clients = (new Application_Model_DbTable_Client())->getSwitchableClients();
+		$this->_flashMessenger->addMessage(['type' => 'success', 'message' => sprintf($this->view->translate('MESSAGES_USER_MOVED_%s'), $clients[(int)$values['clientid']] ?? '')]);
+		if (!$this->getRequest()->isXmlHttpRequest()) return $this->_helper->redirector->gotoSimple('index', 'user');
+		return $this->_helper->json(['ok' => true, 'id' => $id, 'redirect' => $this->_helper->url->simple('index', 'user')]);
+	}
+
+	private function moved(array $values, array $row): bool
+	{
+		return isset($values['clientid']) && (int)$values['clientid'] !== (int)$row['clientid'];
 	}
 
 	protected function isPublicUrlError(string $message): bool
 	{
-		return str_starts_with($message, 'MESSAGES_PASSWORD_') || parent::isPublicUrlError($message);
+		return str_starts_with($message, 'MESSAGES_PASSWORD_') || $message === 'MESSAGES_USER_CLIENT_INVALID' || parent::isPublicUrlError($message);
 	}
 
 	protected function sendSaveResponse(?int $id = null, array $values = [], array $display = [])
 	{
-		// After the commit, an administrator who set their own password stays logged in; the account's other sessions end.
-		if (isset($values['password']) && $id === (int)$this->_user['id']) DEEC_Session::passwordChanged($values['password']);
 		// The stored hash never goes back to the page.
 		return parent::sendSaveResponse($id, array_diff_key($values, ['password' => true]), array_diff_key($display, ['password' => true]));
 	}

@@ -121,6 +121,8 @@
 	'MESSAGES_CATEGORY_CANNOT_BE_DELETED_HAS_CHILDS' => 'The category has child categories and can not be deleted!',
 	'MESSAGES_OWN_CLINET_CAN_NOT_BE_DELETED' => 'Own client account can not be deleted!',
 	'MESSAGES_OWN_USER_CAN_NOT_BE_DELETED' => 'Own user account can not be deleted!',
+	'MESSAGES_USER_MOVED_%s' => 'Saved: the user now belongs to the client "%s" and is managed there.',
+	'MESSAGES_USER_CLIENT_INVALID' => 'This client cannot be assigned to the user. Nothing was changed.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPDATED' => 'Records successfully updated.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPLOADED' => 'Records successfully uploaded.',
 	'MESSAGES_ACCESS_DENIED_%s' => 'Access denied! The entry is being edited by <b>%s</b>.',

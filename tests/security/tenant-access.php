@@ -232,18 +232,22 @@ check($adapter->rows['user'][0]['locked'] === 42 && $adapter->rows['user'][1]['l
 (new Users_Model_DbTable_User())->unlock(99);
 check($adapter->rows['user'][0]['locked'] === 0 && $adapter->rows['user'][1]['locked'] === 0, 'Profile unlock modified another user');
 foreach ([9, [9], '9 OR 1=1'] as $clientId) {
-    try { (new Admin_Model_DbTable_User())->updateById(42, ['clientid' => $clientId]); $denied = false; } catch (InvalidArgumentException $exception) { $denied = true; }
+    try { (new Admin_Model_DbTable_User())->updateById(42, ['clientid' => $clientId]); $denied = false; } catch (DomainException $exception) { $denied = $exception->getMessage() === 'MESSAGES_USER_CLIENT_INVALID'; }
     check($denied && $adapter->rows['user'][0]['clientid'] === 7, 'Non-admin assigned a user to another client');
 }
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7, 'admin' => 1]);
 $adapter->rows['user'][0]['admin'] = 1;
 $adapter->rows['client'] = [['id' => 7, 'company' => 'Home', 'deleted' => 0], ['id' => 8, 'company' => 'Allowed', 'deleted' => 0], ['id' => 9, 'company' => 'Deleted', 'deleted' => 1]];
 foreach ([9, [8], '8 OR 1=1'] as $clientId) {
-    try { (new Admin_Model_DbTable_User())->updateById(42, ['clientid' => $clientId]); $denied = false; } catch (InvalidArgumentException $exception) { $denied = true; }
+    try { (new Admin_Model_DbTable_User())->updateById(42, ['clientid' => $clientId]); $denied = false; } catch (DomainException $exception) { $denied = $exception->getMessage() === 'MESSAGES_USER_CLIENT_INVALID'; }
     check($denied, 'Admin assignment accepted malformed/deleted target');
 }
+$adapter->rows['user'][0]['locked'] = 42;
+(new Admin_Model_DbTable_User())->updateById(42, ['clientid' => 7]);
+check($adapter->rows['user'][0]['clientid'] === 7 && $adapter->rows['user'][0]['locked'] === 42, 'Keeping the home client changed the account or its lock');
 (new Admin_Model_DbTable_User())->updateById(42, ['clientid' => 8]);
 check($adapter->rows['user'][0]['clientid'] === 8, 'Authorized admin client assignment was lost');
+check($adapter->rows['user'][0]['locked'] === 0 && $adapter->rows['user'][0]['lockedtime'] === null, 'A moved account kept the edit lock of its previous client');
 
 foreach (['Ebay' => ['Account', 'Listing', 'Order'], 'Shops' => ['Account', 'Order']] as $module => $models) {
     foreach ($models as $name) {

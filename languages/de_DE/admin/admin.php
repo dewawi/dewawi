@@ -287,6 +287,8 @@
 	'ADMIN_ID' => 'ID',
 	'ADMIN_NAME' => 'Name',
 	'ADMIN_USER_NAME' => 'Benutzername',
+	'ADMIN_USER_CLIENT' => 'Heimatmandant',
+	'ADMIN_USER_CLIENT_HELP' => 'Das Konto gehört zu diesem Mandanten und wird dort verwaltet. Nach einem Wechsel erscheint es nur noch in dessen Benutzerverwaltung.',
 	'ADMIN_CLIENT_ID' => 'Mandantennr.',
 	'ADMIN_PARENT_ID' => 'Stammmandant',
 	'ADMIN_SHOP_ID' => 'Shop-ID',

@@ -1332,6 +1332,8 @@ function edit(data, params, button, fields) {
 				else if (!$fields.length) pushMessages(Dewawi.message(response && (response.ok === false || response.saved === false) ? 'MESSAGES_SAVE_FAILED' : 'MESSAGES_CHANGE_STATUS_UNKNOWN'), 'danger', '#messages');
 				return;
 			}
+			var redirect = getDocumentUrl(response.redirect);
+			if (redirect) return setLocation(redirect);
 			if (explicit) pushMessages(Dewawi.message('MESSAGES_SAVED'), 'success');
 			applySaveResponse(response, controller, 'pos', window.pageYOffset);
 		},

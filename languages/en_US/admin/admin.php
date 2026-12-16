@@ -193,6 +193,8 @@
 	'ADMIN_DEFAULT' => 'Default',
 	'MESSAGES_UOM_CANNOT_BE_DELETED' => 'The default unit of measure cannot be deleted. Please set another unit of measure as the default first.',
 	'ADMIN_USER_NAME' => 'User name',
+	'ADMIN_USER_CLIENT' => 'Home client',
+	'ADMIN_USER_CLIENT_HELP' => 'The account belongs to this client and is managed there. After a change it only appears in that client\'s user management.',
 	'ADMIN_CLIENT_ID' => 'Client ID.',
 	'ADMIN_PARENT_ID' => 'Parent ID.',
 	'ADMIN_COMPANY' => 'Company',

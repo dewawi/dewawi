@@ -63,24 +63,20 @@ class Admin_Form_User extends DEEC_Form
 			'format' => ['type' => 'string'],
 		]);
 
-		$this->addElement([
-			'name' => 'language',
-			'type' => 'select',
-			'options' => [],
-			'col' => 6,
-		]);
-
+		// The tenants come from Admin_UserController::getEditForm(); a change moves the account (Admin_Model_DbTable_User).
 		$this->addElement([
 			'name' => 'clientid',
 			'type' => 'select',
-			'options' => [],
-			'default' => 0,
+			'label' => 'ADMIN_USER_CLIENT',
+			'description' => 'ADMIN_USER_CLIENT_HELP',
+			'format' => ['type' => 'int'],
 			'col' => 6,
 		]);
 
 		$this->addElement([
 			'name' => 'activated',
 			'type' => 'checkbox',
+			'label' => 'ADMIN_ACTIVATED',
 			'format' => ['type' => 'int'],
 			'col' => 12,
 		]);

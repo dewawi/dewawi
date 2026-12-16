@@ -512,6 +512,18 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Benutzerverwaltung: Das vollständige Speichern eines Benutzers schlug fehl, weil das Formular ein
+  Feld „Sprache“ ohne gespeicherten Wert enthielt. Das Feld entfällt; die Sprache wählt wie bisher
+  jeder in der Kopfzeile für seine Sitzung. Das Feld „Heimatmandant“ war leer und unbeschriftet.
+  Es bietet jetzt die Mandanten an, die der Administrator verwenden darf, mit dem aktuellen
+  vorausgewählt; ungültige oder nicht erlaubte Mandanten werden mit einer Meldung abgelehnt, ohne
+  etwas zu ändern. Ein Wechsel wurde zwar gespeichert, die Seite meldete danach aber einen Fehler.
+  Jetzt führt er ohne Rückfrage zur Benutzerliste des bisherigen Mandanten zurück, die den neuen
+  Mandanten nennt. Der angemeldete Mandant bleibt, und die Bearbeitungssperre wird aufgehoben. Die
+  Benutzerrechte gehen mit, damit der neue Mandant sie verwaltet; Postfachmitgliedschaften bleiben
+  beim bisherigen Mandanten. Die Bearbeitungsseite zeigt Meldungen wie „Änderungen gespeichert“
+  jetzt an. Ein Administrator bleibt angemeldet, wenn er sein eigenes Passwort beim vollständigen
+  Speichern ändert.
 - E-Mail: Posteingang, Postfächer und E-Mail schreiben zeigten in der Anwendung weder Hauptmenü
   noch Benutzerleiste; sie erscheinen jetzt wie auf allen anderen Seiten.
 - E-Mail: Eine HTML-Nachricht mit eingebettetem Bild (`multipart/related; type="text/html"`, wie

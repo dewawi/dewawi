@@ -228,6 +228,8 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 				}
 
 				if (!$saveFailed) {
+					$this->afterEditCommit($id, $values);
+					if (!$db->getById($id)) return $this->sendUnavailableAfterSave($id, $values, $row);
 					$this->_flashMessenger->addMessage('MESSAGES_SAVED');
 
 					return $this->_helper->redirector->gotoSimple(
@@ -347,6 +349,22 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 	{
 	}
 
+	// After the commit of a full or partial save.
+	protected function afterEditCommit(int $id, array $values): void
+	{
+	}
+
+	/**
+	 * Answer to a committed save after which the record is no longer available in this tenant: by default as not found
+	 * (deleted meanwhile); a controller whose save can move a record to another tenant answers for that.
+	 */
+	protected function sendUnavailableAfterSave(int $id, array $values, array $row)
+	{
+		if ($this->getRequest()->isXmlHttpRequest()) return $this->_helper->json(['ok' => false, 'message' => 'not_found']);
+		$this->_flashMessenger->addMessage($this->getNotFoundMessage());
+		return $this->_helper->redirector->gotoSimple('index', $this->getRequest()->getControllerName());
+	}
+
 	protected function setSaveCalculation(array $calculation): void
 	{
 		$this->_saveCalculation = $calculation;
@@ -421,7 +439,9 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			]);
 		}
 
+		$this->afterEditCommit($id, $values);
 		$newRow = $db->getById($id);
+		if (!$newRow) return $this->sendUnavailableAfterSave($id, $values, $row);
 		$changedFields = array_keys($values);
 
 		return $this->sendSaveResponse(
