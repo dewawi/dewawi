@@ -278,6 +278,7 @@ try:
     ini.write_text(original)
     code, status = cli('status')
     check(status['tenants']['2']['access'] == 'own' and status['tenants']['2']['key'] == 'stored' and status['tenants']['1']['access'] == 'own'
+          and all(tenant['bulk_per_day'] == 4 * tenant['calls_per_day'] // 5 for tenant in status['tenants'].values())
           and all(value not in json.dumps(status) for value in [key, *own.values()]), f'status: {status["tenants"]}')
 
     # Nowhere a key: outputs, database, files of the installation.

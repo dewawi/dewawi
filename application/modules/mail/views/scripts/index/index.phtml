@@ -90,7 +90,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</div>
 	<?php endif; ?>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_none' => 'info'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php if ($this->worker) echo $this->partial('mailbox/_worker.phtml', ['worker' => $this->worker]); ?>
 <?php foreach ($this->problems as $mailbox): ?>
 <div class="dw-alert dw-alert--danger" role="status"><div class="dw-mail-alert">
@@ -189,7 +189,8 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 </div>
 <?php
 // Check of existing messages of one shared INBOX: progress for members, the start with its scope, today's room and the
-// note on costs and transfer for editors (opened on request), a stop of the remaining check for editors.
+// note on costs and transfer for editors (opened on request; a note instead when the daily limit leaves no share), a stop
+// of the remaining check for editors.
 $bulk = $this->bulk;
 $progress = $bulk['progress'] ?? null;
 if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
@@ -212,7 +213,10 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 		<?php endif; ?>
 	</div>
 	<?php endif; ?>
-	<?php if ($bulk['canwork'] && $bulk['count'] > 0): ?>
+	<?php if ($bulk['canwork'] && $bulk['count'] > 0 && $bulk['share'] === 0): ?>
+	<?php // A paused check already says why; the note is not repeated. ?>
+	<?php if (($progress['delay'] ?? null) !== 'none'): ?><p class="dw-mail-muted" data-mail-bulk-none><?php echo $e($this->translate('MAIL_AI_BULK_NO_SHARE')); ?></p><?php endif; ?>
+	<?php elseif ($bulk['canwork'] && $bulk['count'] > 0): ?>
 	<details class="dw-mail-bulk__start"<?php echo $this->notice === 'ai_bulk_changed' ? ' open' : ''; ?>>
 		<summary><?php echo $e($this->translate('MAIL_AI_BULK_OFFER')); ?> <span class="dw-mail-open-count"><?php echo (int)$bulk['count']; ?></span></summary>
 		<div class="dw-mail-bulk__body">

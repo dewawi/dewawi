@@ -1352,7 +1352,8 @@ Waiting checks show whether they wait for the daily limit or a pause.
 (`operator` for `enabled = 0`, `config` for an unreadable `configs/mail.ini`, otherwise `null`),
 model and calls per run, the number of checks per state and error, and per tenant (`tenants`) the
 access (`own` or `none`), whether it is active, the key (`stored` or `removed`, never the key), the
-daily limit, today's calls, failures and tokens and an active pause. It never reads or decrypts a
+daily limit (`calls_per_day`) and the share of it for checks of existing messages (`bulk_per_day`), today's
+calls, failures and tokens and an active pause. It never reads or decrypts a
 key, never connects anywhere and shows no message content; it therefore proves no external
 connection. `--mode=run` prints the counters of the run (`calls`, `done`, `failed`, `manual`,
 `discarded`, `waiting`, `queued`, `limited`), `stopped` (only for an installation stop) and
@@ -1434,15 +1435,23 @@ folders or in personal mailboxes; members who only read see the progress only.
   list, saving settings, the update and switching on the automatic mode never start it.
 - **Processing.** The web request only queues (`mailai.state = 'queued'`, `origin = 'bulk'`, one
   `mailaibulk` row per start); only the worker sends. New arrivals and individually requested
-  checks go first; queued messages (newest first) use at most four fifths of the company's daily
-  limit (e.g. 40 of 50), so new arrivals keep room later in the day; the rest continues on the next
+  checks go first. The check of existing messages uses at most four fifths of the company's daily
+  limit, rounded down, counted against the same UTC day as all other calls (failures included):
+  0 of 1, 1 of 2, 3 of 4, 4 of 6, 8 of 10, 40 of 50. With 3 calls already used of 50 it may make 37
+  more, and new arrivals and single checks the remaining 10. Automatic retries of its messages
+  (waiting after a temporary error) stay within this share; due retries go before queued messages
+  (newest first). With a daily limit of 1 no check of existing messages is possible: no start is
+  offered and a start is refused; a check already running after the limit was lowered shows as
+  paused, can be stopped and continues once the limit is raised. The rest continues on the next
   UTC days. Queued messages do not expire while they wait; the 24-hour expiry applies from the
   moment one is sent. Tenants still take turns. Before sending and before taking over a result the
   worker checks again: the access, the mailbox mode, the folder (inbox), the message on the server,
   the starting editor's membership and edit permission and that the check was not stopped.
-  *Jetzt prüfen* on a queued message checks it next, as a requested check.
+  *Jetzt prüfen* on a queued message or one waiting for a retry checks it next, as a requested
+  check outside the share.
 - **Progress and stop.** The list shows *geprüft*, *ausstehend*, *übersprungen* (moved, removed or
-  stopped) and *fehlgeschlagen*, and why it waits (today's share used, pause). *Restliche Prüfung
+  stopped) and *fehlgeschlagen*, and why it waits (today's share used, pause, no share with this
+  daily limit). *Restliche Prüfung
   beenden* drops the remaining queue of the mailbox; results, new arrivals, requested checks and a
   call already under way stay. Switching the mailbox to *Aus*, switching the company's access off,
   a new key, removing the key and the first setup of the company's access end the check as well;
@@ -1967,7 +1976,12 @@ tenant); the old messages stay in the existing mailbox.
   reactivation), no start for deleted or moved accounts and a start waiting for a deactivation at
   the same time in a separate process, switching off, a new key during a call and switching the own access off; and over 20,000
   messages the count with its query plan, the start of the newest 5,000 with as many queries as
-  for 26, and a worker run with 5,000 queued. `tests/mail/ai_flow.py` checks over HTTP that a page
+  for 26, and a worker run with 5,000 queued. The daily share is checked for the limits 1, 2, 4,
+  6, 10 and 50 (offer, start, status), 50 with 3 calls used (37 for the check, 47 in all), a due
+  retry at the boundary of the share and *Jetzt prüfen* on it, a limit lowered to 1 (paused,
+  stoppable, no loop) and raised again, and the UTC day change; `tests/mail/ai_flow.py` checks the
+  paused check and the refused start for a limit of 1 over HTTP and in Chromium (German and
+  English, 1280/390 px), and `tests/mail/ai_api.py` the share in the status. `tests/mail/ai_flow.py` checks over HTTP that a page
   view creates nothing, the offer and the filter over two pages, refusals (GET, token, readers,
   other company, administrator, company switch, all inboxes, invalid filters and digests), a
   changed and a swapped selection of the same size (refused, the current one shown opened),

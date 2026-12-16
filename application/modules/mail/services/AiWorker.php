@@ -7,9 +7,9 @@
  * the running one of the same generation and the access, the mailbox mode, the message and, for a requested check, the
  * requesting editor still allow it; otherwise the result is dropped. Calls are limited per run and per tenant and UTC
  * day; failed calls count. Tenants take turns: the one with the fewest calls in this run and today goes first. Within
- * a tenant new arrivals and requested checks go first; queued messages of a check of existing messages (E4.1b, origin
- * 'bulk') follow only while the tenant has room below its share of the daily limit for them (Mail_Service_Ai::bulkDaily())
- * and are reserved straight from the queue, so they never expire while they wait for room. Errors
+ * a tenant new arrivals and requested checks go first; messages of a check of existing messages (E4.1b, origin 'bulk',
+ * queued or waiting for a retry) follow only while the tenant has room below its share of the daily limit for them
+ * (Mail_Service_Ai::bulkDaily()); queued ones are reserved straight from the queue, so they never expire while they wait. Errors
  * that affect every call of an access pause that tenant only; other tenants go on. An answer that may have been processed (unclear) is never repeated automatically.
  */
 final class Mail_Service_AiWorker
@@ -90,13 +90,14 @@ final class Mail_Service_AiWorker
 			if (!in_array($status, self::MESSAGE_ERRORS, true)) $result['blocked'][$client] = $status;
 		}
 		$today = gmdate('Y-m-d');
-		foreach ($this->db->fetchAll("SELECT a.clientid, SUM(a.state = 'waiting') AS waiting, SUM(a.state = 'queued') AS queued, COALESCE(MAX(u.calls), 0) AS calls FROM mailai a"
-			. " LEFT JOIN mailaiusage u ON u.clientid = a.clientid AND u.day = ? WHERE a.state IN ('waiting', 'queued') GROUP BY a.clientid", [$today]) as $row) {
+		foreach ($this->db->fetchAll("SELECT a.clientid, SUM(a.state = 'waiting') AS waiting, SUM(a.state = 'queued') AS queued, SUM(a.origin = 'bulk') AS bulk, COALESCE(MAX(u.calls), 0) AS calls"
+			. " FROM mailai a LEFT JOIN mailaiusage u ON u.clientid = a.clientid AND u.day = ? WHERE a.state IN ('waiting', 'queued') GROUP BY a.clientid", [$today]) as $row) {
 			$result['waiting'] += (int)$row['waiting'];
 			$result['queued'] += (int)$row['queued'];
 			$daily = Mail_Service_Ai::access($this->db, (int)$row['clientid'])['daily'];
-			if ((int)$row['calls'] >= $daily) $result['limited'] += (int)$row['waiting'];
-			if ((int)$row['calls'] >= Mail_Service_Ai::bulkDaily($daily)) $result['limited'] += (int)$row['queued'];
+			// Messages of checks of existing messages wait while their share is used; the others while the daily limit is.
+			if ((int)$row['calls'] >= $daily) $result['limited'] += (int)$row['waiting'] + (int)$row['queued'] - (int)$row['bulk'];
+			if ((int)$row['calls'] >= Mail_Service_Ai::bulkDaily($daily)) $result['limited'] += (int)$row['bulk'];
 		}
 		return $result;
 	}
@@ -129,13 +130,14 @@ final class Mail_Service_AiWorker
 	/**
 	 * The next item of the tenant with an active, unpaused and not blocked access and the fewest calls in this run, then
 	 * due waiting work first, then the fewest calls today, below its daily limit; with that access, read now. Within the
-	 * tenant the oldest due waiting item comes first; queued messages of a check of existing messages (newest first) only
-	 * while the tenant has room for them ($bulk: tenants without). @return array{0: array, 1: array}|null
+	 * tenant the oldest due waiting item comes first; messages of a check of existing messages only while the tenant has
+	 * room for them ($bulk: tenants without): due retries first, then queued ones, newest first. @return array{0: array, 1: array}|null
 	 */
 	private function next(array $calls, array $full, array $bulk, array &$blocked): ?array
 	{
 		$now = gmdate('Y-m-d H:i:s');
-		$rows = $this->db->fetchAll("SELECT a.clientid, MIN(IF(a.state = 'waiting', a.requested, NULL)) AS oldest, SUM(a.state = 'waiting') AS waiting, COALESCE(MAX(u.calls), 0) AS today FROM mailai a"
+		$first = "a.state = 'waiting' AND a.origin <> 'bulk'";
+		$rows = $this->db->fetchAll("SELECT a.clientid, MIN(IF($first, a.requested, NULL)) AS oldest, SUM($first) AS waiting, SUM(a.origin = 'bulk') AS bulk, COALESCE(MAX(u.calls), 0) AS today FROM mailai a"
 			. " LEFT JOIN mailaiusage u ON u.clientid = a.clientid AND u.day = ? WHERE (a.state = 'waiting' AND (a.nextattempt IS NULL OR a.nextattempt <= ?)) OR a.state = 'queued' GROUP BY a.clientid",
 			[gmdate('Y-m-d'), $now]);
 		$pauses = self::pauses($this->db);
@@ -144,7 +146,7 @@ final class Mail_Service_AiWorker
 			$client = (int)$row['clientid'];
 			if (in_array($client, $full, true)) continue;
 			$access = Mail_Service_Ai::access($this->db, $client);
-			$queued = !in_array($client, $bulk, true) && (int)$row['today'] < Mail_Service_Ai::bulkDaily($access['daily']);
+			$queued = (int)$row['bulk'] && !in_array($client, $bulk, true) && (int)$row['today'] < Mail_Service_Ai::bulkDaily($access['daily']);
 			if (!$access['active'] || isset($blocked[$client]) || (int)$row['today'] >= $access['daily'] || !(int)$row['waiting'] && !$queued) continue;
 			if (isset($pauses[$client])) { $blocked[$client] = 'paused'; continue; }
 			$candidates[] = $row + ['access' => $access, 'queued' => $queued];
@@ -153,8 +155,10 @@ final class Mail_Service_AiWorker
 		$key = static fn(array $row) => [$calls[(int)$row['clientid']] ?? 0, (int)$row['waiting'] > 0 ? 0 : 1, (int)$row['today'], $row['oldest'] ?? '9999', (int)$row['clientid']];
 		usort($candidates, static fn(array $a, array $b) => $key($a) <=> $key($b));
 		[$client, $columns] = [(int)$candidates[0]['clientid'], 'id, clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, generation, attempts'];
-		$job = $this->db->fetchRow("SELECT $columns FROM mailai WHERE clientid = ? AND state = 'waiting' AND (nextattempt IS NULL OR nextattempt <= ?) ORDER BY requested, id LIMIT 1", [$client, $now])
-			?: ($candidates[0]['queued'] ? $this->db->fetchRow("SELECT $columns FROM mailai WHERE clientid = ? AND state = 'queued' ORDER BY mailmessageid DESC LIMIT 1", [$client]) : false);
+		$due = "clientid = ? AND state = 'waiting' AND (nextattempt IS NULL OR nextattempt <= ?)";
+		$job = $this->db->fetchRow("SELECT $columns FROM mailai WHERE $due AND origin <> 'bulk' ORDER BY requested, id LIMIT 1", [$client, $now])
+			?: ($candidates[0]['queued'] ? ($this->db->fetchRow("SELECT $columns FROM mailai WHERE $due AND origin = 'bulk' ORDER BY requested, id LIMIT 1", [$client, $now])
+				?: $this->db->fetchRow("SELECT $columns FROM mailai WHERE clientid = ? AND state = 'queued' ORDER BY mailmessageid DESC LIMIT 1", [$client])) : false);
 		return $job ? [$job, $candidates[0]['access']] : null;
 	}
 
@@ -183,8 +187,8 @@ final class Mail_Service_AiWorker
 	 * Reserves the item and one call of the daily limit, while the access it will be sent with is still the tenant's,
 	 * switched on and with the same key (the row is read with a shared lock, so a change by an administrator waits or
 	 * comes first).
-	 * A queued message of a check of existing messages is reserved only below the tenant's share for such checks; its
-	 * request time becomes the time it was scheduled, from which a later retry may expire.
+	 * A message of a check of existing messages, queued or waiting for a retry, is reserved only below the tenant's share
+	 * for such checks; a queued one's request time becomes the time it was scheduled, from which a later retry may expire.
 	 * @return string ok, limit (daily limit of the tenant reached), bulk (no room for queued messages today), changed (the access changed) or gone (no longer waiting in this generation)
 	 */
 	private function reserve(array $job, string $day, array $access): string
@@ -201,7 +205,7 @@ final class Mail_Service_AiWorker
 			$used = (int)$this->db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = ? AND day = ? FOR UPDATE', [$client, $day]);
 			// The daily limit in effect now, also when it was just lowered.
 			$daily = (int)$row['dailylimit'];
-			if ($used >= $daily || $job['state'] === 'queued' && $used >= Mail_Service_Ai::bulkDaily($daily)) {
+			if ($used >= $daily || $job['origin'] === 'bulk' && $used >= Mail_Service_Ai::bulkDaily($daily)) {
 				$this->db->rollBack();
 				return $used >= $daily ? 'limit' : 'bulk';
 			}
@@ -253,12 +257,14 @@ final class Mail_Service_AiWorker
 	}
 
 	/**
-	 * Why waiting work of a tenant ($bulk: queued messages of a check of existing messages) is not processed now: paused,
-	 * limit (daily limit, or the share for such checks, reached until the next UTC day) or null.
+	 * Why waiting work of a tenant ($bulk: messages of a check of existing messages) is not processed now: none (the daily
+	 * limit leaves no share for such checks), paused, limit (daily limit, or the share for such checks, reached until the
+	 * next UTC day) or null.
 	 */
 	public static function delay(Zend_Db_Adapter_Abstract $db, int $clientId, bool $bulk = false): ?string
 	{
 		$access = Mail_Service_Ai::access($db, $clientId);
+		if ($bulk && Mail_Service_Ai::bulkDaily($access['daily']) === 0) return 'none';
 		if (isset(self::pauses($db)[$clientId])) return 'paused';
 		$calls = (int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = ? AND day = ?', [$clientId, gmdate('Y-m-d')]);
 		return $calls >= ($bulk ? Mail_Service_Ai::bulkDaily($access['daily']) : $access['daily']) ? 'limit' : null;
@@ -267,7 +273,7 @@ final class Mail_Service_AiWorker
 	/**
 	 * State without any network access and without opening a key: the operator's stop, work items, errors, and per tenant
 	 * with an access, open work or usage today whether it has an access, whether it is active, whether a key is stored,
-	 * the daily limit, today's usage and a pause.
+	 * the daily limit and the share of it for checks of existing messages, today's usage and a pause.
 	 */
 	public function status(): array
 	{
@@ -278,14 +284,14 @@ final class Mail_Service_AiWorker
 			$usage[(int)$row['clientid']] = array_map('intval', array_diff_key($row, ['clientid' => 0]));
 		}
 		$ids = array_unique(array_merge(array_map('intval', $this->db->fetchCol('SELECT clientid FROM mailaiaccess')),
-			array_map('intval', $this->db->fetchCol("SELECT DISTINCT clientid FROM mailai WHERE state IN ('waiting', 'running')")), array_keys($usage)));
+			array_map('intval', $this->db->fetchCol("SELECT DISTINCT clientid FROM mailai WHERE state IN ('waiting', 'queued', 'running')")), array_keys($usage)));
 		sort($ids);
 		$tenants = [];
 		foreach ($ids as $id) {
 			$access = Mail_Service_Ai::access($this->db, $id);
 			$pause = $pauses[$id] ?? null;
 			$tenants[(string)$id] = ['access' => $access['source'] ?? 'none', 'active' => $access['active'], 'key' => $access['source'] === 'own' ? ($access['stored'] ? 'stored' : 'removed') : null,
-				'calls_per_day' => $access['daily'], 'today' => $usage[$id] ?? ['calls' => 0, 'failures' => 0, 'inputtokens' => 0, 'outputtokens' => 0],
+				'calls_per_day' => $access['daily'], 'bulk_per_day' => Mail_Service_Ai::bulkDaily($access['daily']), 'today' => $usage[$id] ?? ['calls' => 0, 'failures' => 0, 'inputtokens' => 0, 'outputtokens' => 0],
 				'paused' => $pause ? ['reason' => $pause['reason'], 'until' => gmdate('Y-m-d\TH:i:s\Z', $pause['until'])] : null];
 		}
 		return ['stopped' => $settings['stop'], 'model' => Mail_Service_Ai::MODEL, 'calls_per_run' => $settings['run'],

@@ -66,10 +66,10 @@ final class Mail_Service_Ai
 	}
 
 	/**
-	 * Calls of a day that queued messages of a check of existing messages may use: four fifths of the daily limit (at
-	 * least one), so new arrivals and requested checks keep room later in the day.
+	 * Calls of a day that checks of existing messages (origin 'bulk', queued or waiting for a retry) may use: four fifths
+	 * of the daily limit, rounded down, so new arrivals and requested checks always keep room (none with a limit of 1).
 	 */
-	public static function bulkDaily(int $daily): int { return max(1, $daily - intdiv($daily, 5)); }
+	public static function bulkDaily(int $daily): int { return intdiv(4 * $daily, 5); }
 
 	/**
 	 * Ends the checks of existing messages a user started once the user may no longer edit them: removed from the mailbox

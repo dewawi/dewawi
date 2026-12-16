@@ -165,7 +165,9 @@ Entwicklungsstand.
   ausstehend“ und „KI · Prüfung fehlgeschlagen“; der Fortschritt (geprüft, ausstehend,
   übersprungen, fehlgeschlagen) nennt den Grund einer Wartezeit; „Restliche Prüfung beenden“
   verwirft nur den Rest. Neue Nachrichten und einzeln angeforderte Prüfungen haben Vorrang; die
-  Bestandsprüfung nutzt höchstens vier Fünftel des Tageslimits und setzt an den folgenden Tagen
+  Bestandsprüfung nutzt höchstens vier Fünftel des Tageslimits (abgerundet: bei 50 also 40, bei 1
+  keine; automatische Wiederholungen zählen dazu und warten hinter neuen Nachrichten und
+  Einzelprüfungen) und setzt an den folgenden Tagen
   fort. Siehe [vorhandene Nachrichten](docs/mail-inbox.md#check-of-existing-messages-e41b).
 
 ### Verbesserungen
@@ -866,7 +868,9 @@ Entwicklungsstand.
   Kostenanzeige in Euro (Abrechnung im Anthropic-Konto); das Tageslimit begrenzt die Zahl der
   Anfragen, nicht die Kosten. Auf schmalen Bildschirmen zeigt die Nutzungstabelle keine Token.
 - Bestandsprüfung: höchstens 5.000 Nachrichten je Start (die neuesten; der Rest lässt sich danach
-  erneut starten); der Anteil am Tageslimit (vier Fünftel) ist fest; Fortschritt nur in der Liste
+  erneut starten); der Anteil am Tageslimit (vier Fünftel, abgerundet) ist fest, bei einem
+  Tageslimit von 1 ist keine Bestandsprüfung möglich (eine laufende ruht als pausiert und lässt sich
+  beenden); `--mode=status` nennt ihn je Unternehmen als `bulk_per_day`; Fortschritt nur in der Liste
   des Posteingangs, ohne Benachrichtigung bei Abschluss.
 
 ## 1.1.9 – 12.12.2026

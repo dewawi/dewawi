@@ -384,9 +384,58 @@ for locale, text in bulk_texts.items():
         subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=20000', f'--window-size={width},1500', '--screenshot='+str(target), '--user-data-dir='+str(work/f'chromium-ai-bulk-shot-{locale}-{width}'),
                         address+'/browser.html#shot'], capture_output=True, timeout=120)
         check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+# Daily limit 1 leaves no share for checks of existing messages: the running check shows as paused and stays stoppable,
+# no start is offered and a start sent anyway is refused.
+limit = lambda value: php(f'$db->update("mailaiaccess", ["dailylimit" => {value}], ["clientid = ?" => 1]); echo "null";')
+shown = offered(editor.get(f'/mail/index?mailbox={SBOX}')[1])
+limit(1)
+status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}')
+check(status == 200 and shown and not offered(body) and 'data-mail-bulk-none' not in body and 'dw-mail-bulk__start' not in body
+      and 'Pausiert: Das Tageslimit des Unternehmens lässt keine Prüfung vorhandener Nachrichten zu.' in body and 'Restliche Prüfung beenden' in body, 'Daily limit 1: paused, stoppable, no start, said once')
+status, _, headers = editor.post('/mail/index/bulk', {'mailbox': SBOX, 'upto': shown[0], 'digest': shown[1]})
+check(status == 302 and 'notice=ai_bulk_share' in headers['Location'] and totals()[2] == 54 and 'Es wurde nichts gestartet.' in editor.get(headers['Location'])[1], 'Daily limit 1: a start is refused')
+english_list = Session(1701, locale='en_US').get(f'/mail/index?mailbox={SBOX}')[1]
+check('Paused: the company' in english_list and 'data-mail-bulk-none' not in english_list, 'English paused state')
+paused_script = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ try {
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('load')),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};frame.src='/mail/index?mailbox=SBOX&actor=1701&tenant=1&locale=LOCALE'});
+  const doc=frame.contentDocument;const small=frame.clientWidth<768;
+  const progress=doc.querySelector('[data-mail-bulk-progress=active]');
+  check(progress&&progress.textContent.includes(T.paused),'Paused progress');
+  const stop=[...doc.querySelectorAll('.dw-mail-bulk button')].find(b=>b.textContent===T.stop);
+  check(stop&&stop.getBoundingClientRect().right<=frame.clientWidth&&stop.getBoundingClientRect().height>=(small?36:24),'Stop button');
+  check(!doc.querySelector('[data-mail-bulk-none]')&&!doc.querySelector('.dw-mail-bulk__start'),'No start and the reason said once');
+  check(doc.documentElement.scrollWidth<=frame.clientWidth+1,'No overflow');
+  if(location.hash==='#shot')result.style.display='none';
+  result.textContent='PASS: paused progress with stop, no start';
+ } catch (error) { result.textContent='FAIL: '+error.message; }
+})();
+'''
+paused_texts = {'de_DE': {'paused': 'Pausiert: Das Tageslimit', 'stop': 'Restliche Prüfung beenden'}, 'en_US': {'paused': 'Paused: the company', 'stop': 'Stop the remaining check'}}
+for locale, text in paused_texts.items():
+    for width in [1280, 390]:
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:1500px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, paused_script.replace('LOCALE', locale).replace('SBOX', str(SBOX)).replace('TEXT', json.dumps(text))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=20000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-ai-paused-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+        match = re.search(r'<pre id="result"[^>]*>(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Paused browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+        target = shots/f'ai-bulk-paused-{locale[:2]}-{width}.png'
+        subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=20000', f'--window-size={width},1500', '--screenshot='+str(target), '--user-data-dir='+str(work/f'chromium-ai-paused-shot-{locale}-{width}'),
+                        address+'/browser.html#shot'], capture_output=True, timeout=120)
+        check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+limit(50)
 check(totals()[2] == 54, 'The browser checks queued nothing more')
 editor.post('/mail/index/bulkstop', {'mailbox': SBOX})
 check(totals()[2] == 0, 'Stopped again before the setup checks')
+# Without a running check, daily limit 1 shows the reason in place of the start.
+limit(1)
+for session, text in [(editor, 'Mit dem Tageslimit von 1 Prüfung ist keine Prüfung vorhandener Nachrichten möglich'), (Session(1701, locale='en_US'), 'With a daily limit of 1 check, existing messages cannot be checked')]:
+    body = session.get(f'/mail/index?mailbox={SBOX}')[1]
+    check('data-mail-bulk-none' in body and text in body and not offered(body), 'Daily limit 1 without a running check: the reason instead of the start')
+limit(50)
 # Headless Chromium: setup page in German and English at 1280/390 px; labelled controls in keyboard order, no overflow. The
 # states: first setup (key field, switched on by default, the affected mailbox named), a stored key (activation and limit
 # first, the key field folded under "replace key") and a removed key.

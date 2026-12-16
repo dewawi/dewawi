@@ -43,7 +43,7 @@ return [
 	'ADMIN_AI_ENABLE_HELP' => 'Es werden erst E-Mails geprüft, wenn zusätzlich ein gemeinsames Postfach freigegeben ist. Ausschalten verwirft wartende Prüfungen; die Postfacheinstellungen bleiben erhalten.',
 	'ADMIN_AI_AUTO_WARNING' => 'Nach dem Einschalten prüfen diese Postfächer neue Nachrichten wieder automatisch: %s',
 	'ADMIN_AI_LIMIT' => 'Tageslimit (Prüfungen je UTC-Tag)',
-	'ADMIN_AI_LIMIT_HELP' => 'Zwischen 1 und 5000. Begrenzt die Anzahl der Anfragen, nicht die Kosten; Fehlversuche zählen mit.',
+	'ADMIN_AI_LIMIT_HELP' => 'Zwischen 1 und 5000. Begrenzt die Anzahl der Anfragen, nicht die Kosten; Fehlversuche zählen mit. Prüfungen vorhandener Nachrichten nutzen höchstens vier Fünftel (abgerundet, bei 1 keine).',
 	'ADMIN_AI_SAVE' => 'Speichern',
 	'ADMIN_AI_TEST_RUN' => 'Verbindung testen',
 	'ADMIN_AI_TEST_HELP' => 'Fragt nur die Modellinformationen ab. Es wird keine E-Mail gesendet und kein Tageskontingent verbraucht.',

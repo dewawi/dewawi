@@ -163,7 +163,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			try {
 				$this->inbox()->bulkStart($mailboxId, $folder, Mail_Model_Inbox::filter($post), $this->zone(), $upto, $digest);
 				$notice = 'ai_bulk';
-			} catch (DomainException $exception) { $notice = $exception->getMessage() === 'MAIL_AI_BULK_NONE' ? 'ai_bulk_none' : 'ai_bulk_changed'; }
+			} catch (DomainException $exception) { $notice = ['MAIL_AI_BULK_NONE' => 'ai_bulk_none', 'MAIL_AI_BULK_SHARE' => 'ai_bulk_share'][$exception->getMessage()] ?? 'ai_bulk_changed'; }
 		} catch (Exception $exception) { return $this->failure($exception); }
 		unset($context['page']);
 		$this->back(['action' => 'index'] + $context + ['notice' => $notice]);
@@ -387,7 +387,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_stopped'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped'], true) ? $notice : null;
 	}
 
 	public function messageAction()

@@ -456,19 +456,19 @@ class Mail_Model_Inbox
 	public function hint(array $message): ?array
 	{
 		if (Mail_Service_Ai::mode($this->clientId, ['type' => $message['mailboxtype'], 'aimode' => $message['aimode']]) === 'off') return null;
-		$job = $this->db->fetchRow('SELECT state, error, category, priority, reply, summary, nextstep, deadline, truncated, requested, finished FROM mailai WHERE clientid = ? AND mailmessageid = ?',
+		$job = $this->db->fetchRow('SELECT state, origin, error, category, priority, reply, summary, nextstep, deadline, truncated, requested, finished FROM mailai WHERE clientid = ? AND mailmessageid = ?',
 			[$this->clientId, (int)$message['id']]) ?: null;
 		$inbox = $message['folder'] === null || $message['folder'] === Mail_Service_Folders::INBOX;
 		if (!$job && !$inbox) return null;
 		$state = $job['state'] ?? null;
 		return ['job' => $job, 'canrequest' => $inbox && $message['canwork'],
-			'delay' => in_array($state, ['waiting', 'queued'], true) ? Mail_Service_AiWorker::delay($this->db, $this->clientId, $state === 'queued') : null];
+			'delay' => in_array($state, ['waiting', 'queued'], true) ? Mail_Service_AiWorker::delay($this->db, $this->clientId, $job['origin'] === 'bulk') : null];
 	}
 
 	/**
 	 * Requests the AI hint of a message of the INBOX (editors of a shared mailbox whose hints are shown). A waiting, running
 	 * or finished check stays as it is, so a repeated request costs nothing; a failed one is repeated only with $retry. A
-	 * message queued by a check of existing messages is checked next, as a requested check.
+	 * message of a check of existing messages (queued or waiting for a retry) is checked next, as a requested check.
 	 * @return string requested, pending (already waiting or running), done (result or manual check) or failed (repeat with $retry)
 	 * @throws RuntimeException 404 (not visible, hints not shown, other folder), 403 (no edit permission)
 	 */
@@ -483,7 +483,8 @@ class Mail_Model_Inbox
 			[$this->clientId, (int)$message['mailboxid'], $id, $message['rawsha256'], $this->userId, $now, $now])->rowCount()) return 'requested';
 		// A new generation: a late result of an earlier attempt is never taken over.
 		if ($this->db->query("UPDATE mailai SET state = 'waiting', origin = 'manual', requestedby = ?, rawsha256 = ?, generation = generation + 1, attempts = 0, nextattempt = NULL, error = NULL,"
-			. ' requested = ?, started = NULL, finished = NULL WHERE clientid = ? AND mailmessageid = ? AND ' . $this->db->quoteInto('state IN (?)', $retry ? ['failed', 'discarded', 'queued'] : ['discarded', 'queued']),
+			. ' requested = ?, started = NULL, finished = NULL WHERE clientid = ? AND mailmessageid = ? AND (' . $this->db->quoteInto('state IN (?)', $retry ? ['failed', 'discarded', 'queued'] : ['discarded', 'queued'])
+			. " OR state = 'waiting' AND origin = 'bulk')",
 			[$this->userId, $message['rawsha256'], $now, $this->clientId, $id])->rowCount()) return 'requested';
 		return match ($this->db->fetchOne('SELECT state FROM mailai WHERE clientid = ? AND mailmessageid = ?', [$this->clientId, $id])) {
 			'failed' => 'failed', 'done', 'manual' => 'done', default => 'pending' };
@@ -535,7 +536,8 @@ class Mail_Model_Inbox
 	/**
 	 * Check of existing messages (E4.1b) of the list, for its members: for editors the messages it would cover over all
 	 * pages (count, the newest BULK_MAX it takes and the digest of this selection a start must match) and the room left
-	 * today for such checks; the progress of the mailbox's checks. null where no such check is offered.
+	 * today for such checks (share: none with a daily limit of 1); the progress of the mailbox's checks. null where no such
+	 * check is offered.
 	 * @return array{mailbox: int, canwork: bool, count: int, upto: int, take: int, digest: ?string, room: int, share: int, progress: ?array}|null
 	 */
 	public function bulkOffer(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): ?array
@@ -558,7 +560,8 @@ class Mail_Model_Inbox
 	 * mailbox whose hints are shown; starts of one mailbox wait for each other, so a double click or two editors never
 	 * queue more than was shown. Nothing is sent here: the worker sends them when the daily limit leaves room.
 	 * @return int queued messages
-	 * @throws DomainException MAIL_AI_BULK_NONE when nothing is left to check, MAIL_AI_BULK_CHANGED when the selection differs from the one shown
+	 * @throws DomainException MAIL_AI_BULK_NONE when nothing is left to check, MAIL_AI_BULK_CHANGED when the selection differs from the one shown,
+	 * MAIL_AI_BULK_SHARE when the daily limit leaves no share for such checks
 	 * @throws RuntimeException 404 (no member, no such check here), 403 (no edit permission)
 	 */
 	public function bulkStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $upto, string $digest): int
@@ -574,6 +577,7 @@ class Mail_Model_Inbox
 			// As the worker requires: an active account of this home tenant (a deactivation at the same time came first or waits).
 			if (!(int)$mailbox['canwork'] || !$this->db->fetchOne('SELECT 1 FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$this->userId, $this->clientId]))
 				throw new RuntimeException('MAIL_DENIED', 403);
+			if (Mail_Service_Ai::bulkDaily(Mail_Service_Ai::access($this->db, $this->clientId)['daily']) === 0) throw new DomainException('MAIL_AI_BULK_SHARE');
 			$selection = $this->bulkSelection($id, $select, $filter, $zone, $upto);
 			if (!$selection['ids']) throw new DomainException('MAIL_AI_BULK_NONE');
 			if (!hash_equals($selection['digest'], $digest)) throw new DomainException('MAIL_AI_BULK_CHANGED');
@@ -628,7 +632,8 @@ class Mail_Model_Inbox
 	/**
 	 * Progress of the active checks of existing messages of the mailbox, otherwise of the last ones ended within seven days:
 	 * processed (result or manual check), remaining (queued, waiting, running), skipped (dropped, also by a stop) and
-	 * failed, and why the remaining ones wait (limit: the share of today's limit is used, paused).
+	 * failed, and why the remaining ones wait (none: no share with this daily limit, limit: the share of today's limit is
+	 * used, paused).
 	 * @return array{state: string, total: int, processed: int, remaining: int, skipped: int, failed: int, finished: ?string, delay: ?string}|null
 	 */
 	private function bulkProgress(int $mailboxId): ?array

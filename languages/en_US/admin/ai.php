@@ -43,7 +43,7 @@ return [
 	'ADMIN_AI_ENABLE_HELP' => 'Emails are only checked once a shared mailbox is released as well. Switching off drops waiting checks; mailbox settings are kept.',
 	'ADMIN_AI_AUTO_WARNING' => 'After switching on, these mailboxes check new messages automatically again: %s',
 	'ADMIN_AI_LIMIT' => 'Daily limit (checks per UTC day)',
-	'ADMIN_AI_LIMIT_HELP' => 'Between 1 and 5000. Limits the number of requests, not the costs; failed attempts count.',
+	'ADMIN_AI_LIMIT_HELP' => 'Between 1 and 5000. Limits the number of requests, not the costs; failed attempts count. Checks of existing messages use at most four fifths (rounded down, none with 1).',
 	'ADMIN_AI_SAVE' => 'Save',
 	'ADMIN_AI_TEST_RUN' => 'Test connection',
 	'ADMIN_AI_TEST_HELP' => 'Only requests the model information. No email is sent and no daily quota is used.',

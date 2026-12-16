@@ -947,6 +947,89 @@ $db->update('user', ['activated' => 1], ['id = ?' => 1551]);
 check($waiting === 1 && $answers === ['MAIL_DENIED/403'] && $bulks("mailboxid = $race") === 0 && $jobs("mailboxid = $race") === 0, 'A start during a deactivation waits and is refused: ' . json_encode($answers));
 $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $race]);
 
+// --- Daily share of checks of existing messages: four fifths of the daily limit, rounded down; retries stay within it ---
+check(array_map([Mail_Service_Ai::class, 'bulkDaily'], [1, 2, 4, 6, 10, 50]) === [0, 1, 3, 4, 8, 40], 'Share of the daily limits 1, 2, 4, 6, 10 and 50: 0, 1, 3, 4, 8 and 40');
+$reset();
+$shareBox = $box(1, 'Bestand Anteil', [1551 => 1, 1552 => 1], 'shared', 'manual');
+$db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, parsestatus, rawpath, rawsize, rawsha256, created)"
+	. " SELECT 1, ?, SHA2(CONCAT('share', seq), 256), 'import', 'INBOX', 'Kunde', 'anteil@example.test', CONCAT('Anteil ', seq), UTC_TIMESTAMP(), 'Text', 'ok',"
+	. " CONCAT('files/mail/share/', seq), 10, SHA2(CONCAT('share raw', seq), 256), UTC_TIMESTAMP() FROM seq_1_to_60", [$shareBox]);
+$today = gmdate('Y-m-d');
+foreach ([1 => 0, 2 => 1, 4 => 3, 6 => 4, 10 => 8, 50 => 40] as $daily => $expected) {
+	$release(5, $daily);
+	$offer = $inbox(1551)->bulkOffer($shareBox, null, [], $utc);
+	check($offer['share'] === $expected && $offer['room'] === $expected && $worker()->status()['tenants']['1']['bulk_per_day'] === $expected, "Daily limit $daily: share $expected in the offer and the status");
+}
+$release(5, 1);
+$offer = $inbox(1551)->bulkOffer($shareBox, null, [], $utc);
+check(fails(fn() => $inbox(1551)->bulkStart($shareBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_SHARE' && $bulks("mailboxid = $shareBox") === 0 && $jobs("mailboxid = $shareBox") === 0,
+	'Daily limit 1: no check of existing messages starts');
+$release(5, 2);
+$offer = $inbox(1551)->bulkOffer($shareBox, null, [], $utc);
+check($inbox(1551)->bulkStart($shareBox, null, [], $utc, $offer['upto'], $offer['digest']) === 60 && $worker()->run(fn() => new FakeProvider())['calls'] === 1
+	&& $worker()->run(fn() => new FakeProvider())['calls'] === 0 && $jobs("mailboxid = $shareBox AND state = 'queued'") === 59, 'Daily limit 2: one call of the check, the other kept free');
+// Daily limit 50 with 3 calls used: at most 37 more for the check, 47 in all; deliberate single checks use the rest.
+$db->query('DELETE FROM mailaiusage');
+$db->insert('mailaiusage', ['clientid' => 1, 'day' => $today, 'calls' => 3]);
+$release(50, 50);
+check($inbox(1551)->bulkOffer($shareBox, null, [], $utc)['room'] === 37, 'Daily limit 50 with 3 used: room for 37');
+$result = $worker()->run(fn() => new FakeProvider());
+$state = $inbox(1551)->bulkOffer($shareBox, null, [], $utc)['progress'];
+check($result['calls'] === 37 && $result['limited'] === 22 && $state['remaining'] === 22 && $state['delay'] === 'limit' && $worker()->run(fn() => new FakeProvider())['calls'] === 0,
+	'37 calls of the check, then it waits: ' . json_encode([$result, $state]));
+foreach (array_slice(array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE mailboxid = $shareBox AND state = 'queued' ORDER BY mailmessageid")), 0, 12) as $id) $inbox(1552)->analyse($id, false);
+$result = $worker()->run(fn() => new FakeProvider());
+check($result['calls'] === 10 && (int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = 1 AND day = ?', [$today]) === 50 && $jobs("mailboxid = $shareBox AND state = 'waiting' AND origin = 'manual'") === 2
+	&& $jobs("mailboxid = $shareBox AND state = 'queued'") === 10, 'Single checks use the remaining 10 calls: 47 in all, 37 of them for the check');
+// A retry of the check waits at the boundary of its share, also when due; a requested check goes first. "Jetzt prüfen"
+// makes it a deliberate single check.
+$db->query('DELETE FROM mailaiusage');
+$db->query("UPDATE mailai SET state = 'discarded' WHERE mailboxid = $shareBox AND state = 'waiting'");
+$db->insert('mailaiusage', ['clientid' => 1, 'day' => $today, 'calls' => 8]);
+$release(5, 10);
+[$retry, $single] = array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE mailboxid = $shareBox AND state = 'queued' ORDER BY mailmessageid DESC LIMIT 2"));
+$db->update('mailai', ['state' => 'waiting', 'error' => 'server', 'attempts' => 1, 'nextattempt' => null, 'requested' => gmdate('Y-m-d H:i:s')], ['mailmessageid = ?' => $retry]);
+$inbox(1552)->analyse($single, false);
+$result = $worker()->run(fn() => new FakeProvider());
+$hint = $inbox(1552)->hint($inbox(1552)->message($retry));
+check($result['calls'] === 1 && $job($single)['state'] === 'done' && $job($retry)['state'] === 'waiting' && $result['limited'] === 9 && $hint['delay'] === 'limit' && $hint['canrequest'],
+	'At the share: the requested check is sent, the due retry of the check waits: ' . json_encode($result));
+check($inbox(1552)->analyse($retry, false) === 'requested' && $job($retry)['origin'] === 'manual' && $worker()->run(fn() => new FakeProvider())['calls'] === 1 && $job($retry)['state'] === 'done',
+	'Check now: the retry becomes a single check and is sent');
+$db->query('DELETE FROM mailaiusage');
+$db->insert('mailaiusage', ['clientid' => 1, 'day' => $today, 'calls' => 7]);
+[$retry] = array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE mailboxid = $shareBox AND state = 'queued' ORDER BY mailmessageid LIMIT 1"));
+$db->update('mailai', ['state' => 'waiting', 'error' => 'server', 'attempts' => 1, 'nextattempt' => null, 'requested' => gmdate('Y-m-d H:i:s')], ['mailmessageid = ?' => $retry]);
+$sent = new FakeProvider();
+$result = $worker()->run(fn() => $sent);
+check($result['calls'] === 1 && $job($retry)['state'] === 'done' && $job($retry)['origin'] === 'bulk' && $jobs("mailboxid = $shareBox AND state = 'queued'") === 7, 'Below the share the due retry goes before the queue');
+// The daily limit lowered to 1: the check rests as paused and stays stoppable, single checks go on; raised, it continues.
+$db->query('DELETE FROM mailaiusage');
+$release(5, 1);
+[$single] = array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE mailboxid = $shareBox AND state = 'queued' ORDER BY mailmessageid LIMIT 1"));
+$inbox(1552)->analyse($single, false);
+$result = $worker()->run(fn() => new FakeProvider());
+$state = $inbox(1551)->bulkOffer($shareBox, null, [], $utc);
+check($result['calls'] === 1 && $job($single)['state'] === 'done' && $result['limited'] === 6 && $state['share'] === 0 && $state['progress']['state'] === 'active' && $state['progress']['delay'] === 'none'
+	&& $inbox(1552)->hint($inbox(1552)->message((int)$db->fetchOne("SELECT mailmessageid FROM mailai WHERE mailboxid = $shareBox AND state = 'queued' LIMIT 1")))['delay'] === 'none', 'Daily limit 1: the check rests, a single check is sent');
+$db->query('DELETE FROM mailaiusage');
+check($worker()->run(fn() => new FakeProvider())['calls'] === 0 && $jobs("mailboxid = $shareBox AND state = 'queued'") === 6, 'Daily limit 1 without use: still nothing of the check, no loop');
+$release(5, 10);
+check($worker()->run(fn() => new FakeProvider())['calls'] === 5 && $jobs("mailboxid = $shareBox AND state = 'queued'") === 1, 'Raised again: the check continues');
+$release(5, 1);
+check($inbox(1552)->bulkStop($shareBox) === 1 && $bulks("mailboxid = $shareBox AND state = 'active'") === 0, 'Paused by the limit: the check can be stopped');
+// The share counts per UTC day: yesterday's calls leave today's room.
+$db->query('DELETE FROM mailaiusage');
+$db->insert('mailaiusage', ['clientid' => 1, 'day' => gmdate('Y-m-d', time() - 86400), 'calls' => 50]);
+$release(5, 50);
+check($inbox(1551)->bulkOffer($shareBox, null, [], $utc)['room'] === 40, 'A new UTC day: the full share again');
+$db->query('DELETE FROM mailaiusage');
+$db->delete('mailai', ['mailboxid = ?' => $shareBox]);
+$db->delete('mailaibulk', ['mailboxid = ?' => $shareBox]);
+$db->delete('mailmessage', ['mailboxid = ?' => $shareBox]);
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $shareBox]);
+$release();
+
 // --- 20,000 messages: list, hints and AI filters stay fast ---
 $perf = $box(1, 'Perf', [1551 => 1]);
 $db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $perf]);
