@@ -465,9 +465,12 @@ Entwicklungsstand.
   Übernehmen erneut. `enabled = 0` und eine unlesbare `configs/mail.ini` halten alle Übertragungen an.
 - Bestandsprüfung (E4.1b): Start und Abbruch nur per POST mit CSRF-Token durch Mitglieder mit
   Bearbeitungsrecht, nur im einzelnen gemeinsamen Posteingang (keine Unterordner, nicht unter „Alle
-  Posteingänge“, keine persönlichen Postfächer). Die angezeigte Anzahl legt die Auswahl fest; eine
-  gewachsene Auswahl oder ein ungültiger Filter werden abgelehnt, Doppelklicks und gleichzeitige
-  Starts reihen jede Nachricht einmal ein. Der Webaufruf sendet nichts; der Worker prüft Zugang,
+  Posteingänge“, keine persönlichen Postfächer). Der Start ist an die angezeigte Auswahl gebunden
+  (Prüfsumme über Mandant, Benutzer, Postfach, Filter, Anzahl und die geordneten übernommenen
+  Nachrichten); der Server prüft Rechte und Auswahl beim Start erneut und reiht genau diese
+  Nachrichten ein. Jede Abweichung, auch eine gleich große andere Auswahl, startet nichts und zeigt
+  die aktuelle Auswahl; ein ungültiger Filter wird abgelehnt. Doppelklicks, ein zweiter Bearbeiter
+  und gleichzeitige Starts reihen nie mehr als angezeigt und jede Nachricht einmal ein. Der Webaufruf sendet nichts; der Worker prüft Zugang,
   Modus, Ordner, Serverstand, Recht des Startenden und den Abbruch vor dem Senden und vor dem
   Übernehmen erneut. Abschalten, Schlüsselwechsel und Rechteentzug beenden den Rest endgültig.
 - E-Mails schreiben (E3): Senderecht für gemeinsame Postfächer getrennt vom Lese- und

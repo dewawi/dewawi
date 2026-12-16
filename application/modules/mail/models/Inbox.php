@@ -515,10 +515,28 @@ class Mail_Model_Inbox
 	}
 
 	/**
+	 * Selection of a check of existing messages up to the newest id $upto (null: the newest now): the number of messages,
+	 * the newest BULK_MAX of them it takes, newest first, and a digest binding tenant, user, mailbox, filter, $upto, the
+	 * number and the ordered ids taken, so a start queues exactly the selection shown.
+	 * @return array{count: int, upto: int, ids: int[], digest: string}
+	 */
+	private function bulkSelection(int $mailboxId, Zend_Db_Select $select, array $filter, DateTimeZone $zone, ?int $upto): array
+	{
+		$upto ??= (int)$this->db->fetchOne((clone $select)->columns(['upto' => new Zend_Db_Expr('MAX(m.id)')]));
+		$select->where('m.id <= ?', $upto);
+		$count = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
+		$ids = $count ? array_map('intval', $this->db->fetchCol($select->columns(['m.id'])->order('m.id DESC')->limit(Mail_Service_Ai::BULK_MAX))) : [];
+		$filter += self::filter([]);
+		ksort($filter);
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $mailboxId, $filter, $zone->getName(), $upto, $count, $ids], JSON_THROW_ON_ERROR));
+		return ['count' => $count, 'upto' => $upto, 'ids' => $ids, 'digest' => $digest];
+	}
+
+	/**
 	 * Check of existing messages (E4.1b) of the list, for its members: for editors the messages it would cover over all
-	 * pages (count, and the newest id, which fixes the selection when it starts) and the room left today for such checks;
-	 * the progress of the mailbox's checks. null where no such check is offered.
-	 * @return array{mailbox: int, canwork: bool, count: int, upto: int, take: int, room: int, share: int, progress: ?array}|null
+	 * pages (count, the newest BULK_MAX it takes and the digest of this selection a start must match) and the room left
+	 * today for such checks; the progress of the mailbox's checks. null where no such check is offered.
+	 * @return array{mailbox: int, canwork: bool, count: int, upto: int, take: int, digest: ?string, room: int, share: int, progress: ?array}|null
 	 */
 	public function bulkOffer(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): ?array
 	{
@@ -526,23 +544,24 @@ class Mail_Model_Inbox
 		if (!$mailbox) return null;
 		$canwork = (bool)(int)$mailbox['canwork'];
 		$select = $canwork ? $this->bulkScope((int)$mailbox['id'], $filter, $zone) : null;
-		$row = $select ? $this->db->fetchRow($select->columns(['total' => new Zend_Db_Expr('COUNT(*)'), 'upto' => new Zend_Db_Expr('MAX(m.id)')])) : ['total' => 0, 'upto' => 0];
+		$selection = $select ? $this->bulkSelection((int)$mailbox['id'], $select, $filter, $zone, null) : ['count' => 0, 'upto' => 0, 'ids' => [], 'digest' => null];
 		$share = Mail_Service_Ai::bulkDaily(Mail_Service_Ai::access($this->db, $this->clientId)['daily']);
 		$calls = (int)$this->db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = ? AND day = ?', [$this->clientId, gmdate('Y-m-d')]);
-		return ['mailbox' => (int)$mailbox['id'], 'canwork' => $canwork, 'count' => (int)$row['total'], 'upto' => (int)$row['upto'], 'take' => min((int)$row['total'], Mail_Service_Ai::BULK_MAX),
-			'room' => max(0, $share - $calls), 'share' => $share, 'progress' => $this->bulkProgress((int)$mailbox['id'])];
+		return ['mailbox' => (int)$mailbox['id'], 'canwork' => $canwork, 'count' => $selection['count'], 'upto' => $selection['upto'], 'take' => count($selection['ids']),
+			'digest' => $selection['digest'], 'room' => max(0, $share - $calls), 'share' => $share, 'progress' => $this->bulkProgress((int)$mailbox['id'])];
 	}
 
 	/**
-	 * Starts a check of existing messages of the list as it was shown: its messages up to the newest id shown ($upto), at
-	 * most BULK_MAX, newest first, become queued work items of a new check of the mailbox. Only for editors of a mailbox
-	 * whose hints are shown; starts of one mailbox wait for each other, so a double click or two editors queue every
-	 * message once. Nothing is sent here: the worker sends them when the daily limit leaves room.
+	 * Starts a check of existing messages of the list exactly as it was shown: under the lock of the mailbox the rights and
+	 * the selection up to the newest id shown ($upto) are checked again; only when its digest still matches the one shown
+	 * are these messages, at most BULK_MAX, queued as work items of a new check of the mailbox. Only for editors of a
+	 * mailbox whose hints are shown; starts of one mailbox wait for each other, so a double click or two editors never
+	 * queue more than was shown. Nothing is sent here: the worker sends them when the daily limit leaves room.
 	 * @return int queued messages
-	 * @throws DomainException MAIL_AI_BULK_NONE when nothing is left to check, MAIL_AI_BULK_CHANGED when the selection grew since it was shown
+	 * @throws DomainException MAIL_AI_BULK_NONE when nothing is left to check, MAIL_AI_BULK_CHANGED when the selection differs from the one shown
 	 * @throws RuntimeException 404 (no member, no such check here), 403 (no edit permission)
 	 */
-	public function bulkStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $upto, int $shown): int
+	public function bulkStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $upto, string $digest): int
 	{
 		$id = $folder !== null ? (int)$folder['id'] : $mailboxId;
 		if ($id === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
@@ -553,11 +572,10 @@ class Mail_Model_Inbox
 			$select = $mailbox ? $this->bulkScope($id, $filter, $zone) : null;
 			if (!$select) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			if (!(int)$mailbox['canwork']) throw new RuntimeException('MAIL_DENIED', 403);
-			$select->where('m.id <= ?', $upto);
-			$count = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
-			if ($count === 0) throw new DomainException('MAIL_AI_BULK_NONE');
-			if ($count > $shown) throw new DomainException('MAIL_AI_BULK_CHANGED');
-			$ids = implode(',', array_map('intval', $this->db->fetchCol($select->columns(['m.id'])->order('m.id DESC')->limit(Mail_Service_Ai::BULK_MAX))));
+			$selection = $this->bulkSelection($id, $select, $filter, $zone, $upto);
+			if (!$selection['ids']) throw new DomainException('MAIL_AI_BULK_NONE');
+			if (!hash_equals($selection['digest'], $digest)) throw new DomainException('MAIL_AI_BULK_CHANGED');
+			$ids = implode(',', $selection['ids']);
 			$now = gmdate('Y-m-d H:i:s');
 			$this->db->insert('mailaibulk', ['clientid' => $this->clientId, 'mailboxid' => $id, 'requestedby' => $this->userId, 'state' => 'active', 'created' => $now]);
 			$bulk = (int)$this->db->lastInsertId();

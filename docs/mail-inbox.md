@@ -1423,11 +1423,15 @@ folders or in personal mailboxes; members who only read see the progress only.
   Messages no longer on the server are left out; at most 5,000 messages (the newest) per start.
 - **Start.** *Ungeprüfte Nachrichten mit KI prüfen* opens the count, the scope, the checks still
   possible today and the note on transfer and costs; *Prüfung starten (n)* queues them (POST with
-  the CSRF token). The count shown fixes the selection: messages arriving later follow the normal
-  rules only; a selection that grew or a filter that would be ignored is refused and the list shows
-  the current count. A double click, a second editor or a simultaneous start queue every message
-  once. Opening or refreshing the list, saving settings, the update and switching on the automatic
-  mode never start it.
+  the CSRF token). The selection shown is bound to the start: the list carries the newest message
+  shown and a digest of tenant, user, mailbox, filter, the count and the ordered messages taken
+  (at most 5,000). The start checks rights and selection again while it holds the mailbox and
+  queues exactly these messages; messages arriving later follow the normal rules only. Any
+  difference (another count, other messages of the same count, another filter or user) starts
+  nothing and the list shows the current selection, opened; a filter that would be ignored or an
+  invalid digest is refused. A double click, a second editor or a simultaneous start on another
+  connection never queue more than was shown, and every message once. Opening or refreshing the
+  list, saving settings, the update and switching on the automatic mode never start it.
 - **Processing.** The web request only queues (`mailai.state = 'queued'`, `origin = 'bulk'`, one
   `mailaibulk` row per start); only the worker sends. New arrivals and individually requested
   checks go first; queued messages (newest first) use at most four fifths of the company's daily
@@ -1939,7 +1943,10 @@ tenant); the old messages stay in the existing mailbox.
 - Check of existing messages (E4.1b), in the same files: `tests/mail/ai.php` covers an inbox of 28
   messages with 2 results (exactly 26 queued), read messages without processing state, customer
   subfolders, other and personal mailboxes, all inboxes, other companies, administrators without
-  membership, readers, empty and invalid selections, a grown selection, double starts, the single
+  membership, readers, empty and invalid selections, a digest of another editor, filter or newest
+  message, a swapped selection of the same size, double starts, 5,001 and 7,000 hits started at
+  once by a double click and a second editor in separate processes on their own connections (at
+  most 5,000 queued in total), the single
   check of a queued message, the order (requested checks and new arrivals first, newest first),
   the share of a small daily limit, the next UTC day and more than 24 hours, the other company's
   turn, the stop (also during a call), moved and removed messages, revoked rights (also during a
@@ -1947,8 +1954,9 @@ tenant); the old messages stay in the existing mailbox.
   messages the count with its query plan, the start of the newest 5,000 with as many queries as
   for 26, and a worker run with 5,000 queued. `tests/mail/ai_flow.py` checks over HTTP that a page
   view creates nothing, the offer and the filter over two pages, refusals (GET, token, readers,
-  other company, administrator, company switch, all inboxes, invalid filters), a grown selection,
-  repeated and simultaneous starts, progress, the queued message with *Jetzt prüfen*, the stop and
+  other company, administrator, company switch, all inboxes, invalid filters and digests), a
+  changed and a swapped selection of the same size (refused, the current one shown opened),
+  repeated starts and simultaneous starts of two editors, progress, the queued message with *Jetzt prüfen*, the stop and
   English, then Chromium in German and English at 1280/390 px with screenshots.
 - `python3 tests/mail/run.py --performance` – synthetic worker measurement on the
   same disposable fixture (see [measurements](#retrieval-measurements-e1b4) and

@@ -213,14 +213,14 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 	</div>
 	<?php endif; ?>
 	<?php if ($bulk['canwork'] && $bulk['count'] > 0): ?>
-	<details class="dw-mail-bulk__start">
+	<details class="dw-mail-bulk__start"<?php echo $this->notice === 'ai_bulk_changed' ? ' open' : ''; ?>>
 		<summary><?php echo $e($this->translate('MAIL_AI_BULK_OFFER')); ?> <span class="dw-mail-open-count"><?php echo (int)$bulk['count']; ?></span></summary>
 		<div class="dw-mail-bulk__body">
 			<p><?php echo $e(sprintf($this->translate($filteredScope ? 'MAIL_AI_BULK_SCOPE_FILTER' : 'MAIL_AI_BULK_SCOPE_ALL'), $current['name'] ?? '')); ?></p>
 			<?php if ($bulk['take'] < $bulk['count']): ?><p><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_MAX'), $bulk['take'])); ?></p><?php endif; ?>
 			<p><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_ROOM'), $bulk['room'], $bulk['share'])); ?></p>
 			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_COST')); ?></p>
-			<?php echo $bulkForm('bulk'); ?><input type="hidden" name="upto" value="<?php echo (int)$bulk['upto']; ?>"><input type="hidden" name="count" value="<?php echo (int)$bulk['count']; ?>">
+			<?php echo $bulkForm('bulk'); ?><input type="hidden" name="upto" value="<?php echo (int)$bulk['upto']; ?>"><input type="hidden" name="digest" value="<?php echo $e($bulk['digest']); ?>">
 				<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_START'), $bulk['take'])); ?></button></form>
 		</div>
 	</details>

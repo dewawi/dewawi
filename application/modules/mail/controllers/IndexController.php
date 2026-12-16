@@ -146,9 +146,9 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Check of existing messages of the list (one shared INBOX, its filter over all pages) as it was shown: the count and
-	 * the newest message shown fix the selection. A filter that would be ignored is refused; a grown selection is not
-	 * started and the list shows the current count. Nothing is sent here.
+	 * Check of existing messages of the list (one shared INBOX, its filter over all pages) as it was shown: the newest
+	 * message shown and the digest of the selection fix it. A filter that would be ignored is refused; a changed selection
+	 * is not started and the list shows the current one. Nothing is sent here.
 	 */
 	public function bulkAction()
 	{
@@ -157,11 +157,11 @@ class Mail_IndexController extends Zend_Controller_Action
 			$post = $this->getRequest()->getPost();
 			[$mailboxId, $folder] = $this->place($post);
 			$number = static fn($value) => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
-			[$upto, $shown] = [$number($post['upto'] ?? null), $number($post['count'] ?? null)];
-			if ($upto === false || $shown === false || Mail_Model_Inbox::invalidFilter($post)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			[$upto, $digest] = [$number($post['upto'] ?? null), $post['digest'] ?? null];
+			if ($upto === false || !is_string($digest) || !preg_match('/^[a-f0-9]{64}$/D', $digest) || Mail_Model_Inbox::invalidFilter($post)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$context = $this->context($post);
 			try {
-				$this->inbox()->bulkStart($mailboxId, $folder, Mail_Model_Inbox::filter($post), $this->zone(), $upto, $shown);
+				$this->inbox()->bulkStart($mailboxId, $folder, Mail_Model_Inbox::filter($post), $this->zone(), $upto, $digest);
 				$notice = 'ai_bulk';
 			} catch (DomainException $exception) { $notice = $exception->getMessage() === 'MAIL_AI_BULK_NONE' ? 'ai_bulk_none' : 'ai_bulk_changed'; }
 		} catch (Exception $exception) { return $this->failure($exception); }
