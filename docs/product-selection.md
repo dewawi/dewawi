@@ -377,7 +377,11 @@ An option's identity is its group title and code (title without code), the same 
 option import uses, so an identical re-import with new row IDs keeps the choice. Each offer has a
 digest over machine, prices and rules. A changed price, a removed option, a conflicting or forged
 value returns the equipment step with the current offer for review (HTTP 409); after a model change
-still offered choices stay selected and removed ones are named. The choice is checked again inside
+still offered choices stay selected and removed ones are named. Two options that cannot be combined
+(an alternatives group, an exclusion or a package with one of its contents) are named with the
+correction, e.g. "Choose either Pump P2 or Pump P3; both together are not possible. Pump P3 has been
+deselected", and the other choices stay. The option data keeps such pairs apart also after display
+groups were renamed; an older form's own valid rule is still applied and never rewritten. The choice is checked again inside
 the publication lock when the inquiry is stored and documented in
 `_selection.bergcold_public.equipment` (machine, chosen options with group, code, title, status,
 quantity, unit and shown price, and where maintained delivery mode, recommendation, replaced
@@ -385,6 +389,11 @@ standard equipment and technical reference; supplier groups, standard equipment,
 requirements, known total and open reviews including `equipment_requirement_open`; no
 descriptions or unselected options). Draft recovery keeps the earlier digest, so a changed offer
 is shown again instead of being sent silently.
+
+The success page states the storage once: with a verified model "Your inquiry for … has been saved
+under inquiry number …" with the total, otherwise with the number only, followed by the next step.
+A failed notification and a repeated submission keep their own wording; inquiries without a number
+keep the previous texts.
 
 The inquiry summary (confirmation, notification, internal inquiry view and quote notes) shows the
 documented equipment in its own section: standard equipment, chosen options with their shown price

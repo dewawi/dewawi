@@ -365,6 +365,14 @@ with (work / 'equipment-http.log').open('w') as log:
                 marker = html.unescape(result.stdout.split('<pre id="result">', 1)[-1].split('</pre>', 1)[0])
                 print(str(width) + 'px rules: ' + marker)
                 check(result.returncode == 0 and marker.startswith('PASS:'), 'Option data rules browser workflow failed')
+            # Two alternatives sent together (no browser script): the step returns with one named correction, the other choice stays.
+            tokens, page = start()
+            count = len(state()['inquiries'])
+            conflict = post(dict(tokens, step='ausstattung', ausstattung=value(page, ['Schallhaube', 'Super-Silent', 'Pumpe P1']), hinweis=''), 409)['formHtml']
+            named = html.unescape(conflict)
+            check(named.count('Wählen Sie entweder Schallhaube oder Super-Silent; beides zusammen ist nicht möglich. Super-Silent wurde abgewählt') == 1
+                  and 'Einige gewählte Optionen sind nicht miteinander kombinierbar' in named and 'haben sich geändert' not in named
+                  and Page(conflict).section['data-equipment-value'].count(',') == 1 and len(state()['inquiries']) == count, 'Conflicting alternatives not named with their correction: ' + named[:600])
             # Required pump answer ("integrierte Pumpe erforderlich"): open notice and subtotal until a pump is chosen; a supplier
             # choice lets the inquiry be sent without meeting it; the choice survives an expired session and back navigation.
             # A package across two alternatives groups replaces their alternatives (and vice versa), compatible options stay chosen.

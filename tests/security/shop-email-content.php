@@ -55,13 +55,13 @@ class ShopEmailContentTestView
     public string $title = '';
     public string $locale = 'de_DE';
 
-    public function translate(string $message): string {
+    public function translate(string $message, array $values = []): string {
         static $translators = [];
         if (!isset($translators[$this->locale])) {
             $translators[$this->locale] = new DEEC_Translate($this->locale);
             $translators[$this->locale]->loadModule('shops');
         }
-        return $translators[$this->locale]->t($message);
+        return vsprintf($translators[$this->locale]->t($message), $values);
     }
     public function headTitle(string $title): void {}
     public function Messages(): string { return ''; }
@@ -118,6 +118,21 @@ checkNoTechnicalStatus($inquirySuccess, 'Inquiry success');
 $inquiryFailure = renderSuccess('inquiry', false);
 check(substr_count($inquiryFailure, $inquiryFailureText) === 1, 'Inquiry failure message is missing or duplicated');
 checkNoTechnicalStatus($inquiryFailure, 'Inquiry failure');
+
+// A numbered inquiry without verified model states its storage once, with number and next step.
+$numbered = ['confirmation' => ['number' => '4711', 'model' => null, 'total' => null, 'open' => [], 'complete' => false], 'offerStatus' => 'manual_review'];
+$text = fn(string $html): string => trim(preg_replace('/\s+/', ' ', strip_tags($html)));
+$plain = $text(renderSuccess('inquiry', true, $numbered));
+check(substr_count($plain, 'gespeichert') === 1 && str_contains($plain, 'Ihre Anfrage ist unter der Anfragenummer 4711 gespeichert.') && str_contains($plain, 'Wir prüfen Ihre Angaben und senden Ihnen danach ein passendes Angebot.'), 'Numbered inquiry without model repeats its storage or misses number or next step: ' . $plain);
+check(!str_contains($plain, 'nicht erneut') && !str_contains($plain, 'E-Mail-Bestätigung') && !str_contains($plain, 'muss noch geprüft'), 'Numbered inquiry without model shows a failure, duplicate or second review text');
+$failed = $text(renderSuccess('inquiry', false, $numbered));
+$repeated = $text(renderSuccess('inquiry', null, $numbered + ['duplicate' => true]));
+check(substr_count($failed, 'gespeichert') === 1 && str_contains($failed, 'Leider konnten wir derzeit keine E-Mail-Bestätigung versenden. Bitte senden Sie Ihre Anfrage nicht erneut.') && !str_contains($failed, 'bereits gesendet'), 'Failed notification not stated once beside the number: ' . $failed);
+check(substr_count($repeated, 'gespeichert') === 1 && str_contains($repeated, 'Sie hatten diese Anfrage bereits gesendet; sie wurde nicht erneut angelegt.') && !str_contains($repeated, 'E-Mail-Bestätigung'), 'Repeated inquiry not distinguishable from a failed notification: ' . $repeated);
+$english = $text(renderSuccess('inquiry', null, $numbered + ['duplicate' => true, 'locale' => 'en_US']));
+check(str_contains($english, '4711') && !str_contains($english, 'SHOPS_') && !str_contains($english, 'gespeichert'), 'English numbered inquiry text missing: ' . $english);
+// Without a number the previous wording stays.
+check(str_contains($text(renderSuccess('inquiry', true, ['offerStatus' => 'manual_review'])), 'Die technische oder kaufmännische Konfiguration muss noch geprüft werden.'), 'Inquiry without number lost its review text');
 
 $checkoutSuccess = renderSuccess('checkout', true);
 check(str_contains($checkoutSuccess, 'Vielen Dank für Ihre Bestellung!'), 'Checkout success heading changed');

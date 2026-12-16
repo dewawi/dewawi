@@ -489,7 +489,9 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
             tokens, result, equipment, choice = case('pg', pair)
             forged = post(dict(tokens, step='2', bergcold_choice=choice, sku='', ausstattung=choice_value(equipment, pair)), 409)
             back = Page(forged['formHtml'])
-            check('geändert' in forged['message'] and forged['formHtml'].count('<section class="inquiry-equipment"') == 1 and not set(pair) <= set(back.checked) and 'Schritt 2 von 3' in forged['formHtml'], 'Forged combination accepted: ' + ' + '.join(pair))
+            # Named with its correction (first choice kept), never as a changed price.
+            check('nicht miteinander kombinierbar' in forged['message'] and 'geändert' not in forged['message'] and forged['formHtml'].count('<section class="inquiry-equipment"') == 1 and not set(pair) <= set(back.checked) and 'Schritt 2 von 3' in forged['formHtml']
+                  and html.unescape(forged['formHtml']).count('Wählen Sie entweder ' + pair[0] + ' oder ' + pair[1] + '; beides zusammen ist nicht möglich.') == 1, 'Forged combination accepted or not named: ' + ' + '.join(pair) + ' ' + forged['message'])
         check(len(state()['inquiries']) == count, 'Forged combination stored')
         # Propylene glycol with a stated external pressure: pump classes from the hydraulic profile with the PG flow, P3 suggested.
         tokens, result, equipment, choice = case('pg', [], dict(erweitert='1', spreizung='', differenzdruck='2'))

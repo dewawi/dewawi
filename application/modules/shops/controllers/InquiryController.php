@@ -683,9 +683,13 @@ class Shops_InquiryController extends Shops_Controller_Action
 	{
 		$step = (string)$this->inquirySettings()['selection']['equipment']['step'];
 		$form = $this->createStepForm($step); $form->setValues((array)($this->formDataSession->formData[$step] ?? []));
-		$formHtml = $this->view->partial('inquiry/index.phtml', ['form' => $form, 'bergcoldSelection' => $this->bergcoldSelectionForStep($step), 'step' => $step, 'ajax' => true, 'notice' => 'SHOPS_EQUIPMENT_CHANGED', 'formRow' => $this->formRow]);
+		$selection = $this->bergcoldSelectionForStep($step);
+		// Options that are not combinable are named in the equipment; unchanged prices and availability are not claimed as changed.
+		$offer = $selection['equipment'] ?? $this->equipmentOffer(array_merge([], ...array_values((array)$this->formDataSession->formData)));
+		$notice = !empty($offer['conflicts']) && empty($offer['removed']) ? 'SHOPS_EQUIPMENT_CONFLICT_CHECK' : 'SHOPS_EQUIPMENT_CHANGED';
+		$formHtml = $this->view->partial('inquiry/index.phtml', ['form' => $form, 'bergcoldSelection' => $selection, 'step' => $step, 'ajax' => true, 'notice' => $notice, 'formRow' => $this->formRow]);
 		$this->getResponse()->setHttpResponseCode(409);
-		return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate('SHOPS_EQUIPMENT_CHANGED'), 'formHtml' => $formHtml]);
+		return $this->_helper->json(['status' => 'error', 'message' => $this->view->translate($notice), 'formHtml' => $formHtml]);
 	}
 
 	protected function discardFollowingSteps(array $stepOrder, int $currentIndex): void

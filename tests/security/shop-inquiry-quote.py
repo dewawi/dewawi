@@ -8,6 +8,7 @@ import socket as socket_module
 import subprocess
 import tempfile
 import time
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -104,7 +105,7 @@ def check_http(work, socket):
             check(status == 200 and json.loads(body)['status'] == 'error', 'HTTP accepted incomplete delivery address')
             status, body = post(contact)
             confirmation = json.loads(body)['formHtml']
-            check(status == 200 and 'gespeichert' in confirmation and 'geprüft' in confirmation and 'Ihr Angebot ist fertig' not in confirmation, 'Manual confirmation failed: ' + body)
+            check(status == 200 and confirmation.count('gespeichert') == 1 and re.search(r'Anfragenummer \d+ gespeichert', confirmation) and 'Wir prüfen Ihre Angaben' in confirmation and 'Ihr Angebot ist fertig' not in confirmation, 'Manual confirmation failed: ' + body)
             after = state()
             check(after['quotes'] == before['quotes'] and len(after['inquiries']) == 1, 'Manual HTTP request created a quote or duplicate')
             check(after['scopes'] == [{'clientid': 100, 'shopid': 120}], 'Forged HTTP tenant or shop scope accepted')

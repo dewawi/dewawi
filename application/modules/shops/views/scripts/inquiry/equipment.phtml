@@ -47,6 +47,9 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 	<?php if($offer['removed']): $named = array_filter($offer['removed'], 'strlen'); ?>
 	<div class="alert alert-info" role="status"><?= $named ? $label('REMOVED', [implode(', ', array_unique($named))]) : $label('REMOVED_UNNAMED'); ?></div>
 	<?php endif; ?>
+	<?php foreach($offer['conflicts'] ?? [] as [$kept, $dropped]): ?>
+	<div class="alert alert-warning" role="status" data-equipment-conflict><?= $label('CONFLICT', [$kept, $dropped]); ?></div>
+	<?php endforeach; ?>
 	<?php if(!$offer['groups']): ?>
 	<p><?= $label(empty($offer['available']) ? 'UNAVAILABLE' : 'NONE'); ?></p>
 	<?php endif; ?>

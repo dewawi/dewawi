@@ -245,6 +245,44 @@
 	$check(array_slice($db->fetchAll('SELECT * FROM quotepos ORDER BY id'),0,count($historical)) === $historical,'Existing quote positions changed');
 	$db->delete('quotepos',['parentid = ?' => $quoteId]); $db->delete('quote',['id = ?' => $quoteId]); $db->delete('contact',['id = ?' => $contact]);
 	if($previousTranslate !== null) Zend_Registry::set('DEEC_Translate',$previousTranslate);
+
+	// Alternatives groups of the option data keep P2/P3, FRS/FEC and MAG/PREM apart with and without the old group rule of a form
+	// (one_of on the group that now holds only MAG and PREM), also after the display groups are renamed; the own valid rule of an
+	// unchanged older form is still respected, nothing rewrites it. A conflict names the kept and the dropped visible option.
+	$pumpRule = ['type' => 'one_of','group' => 'Hydraulik – Pumpen und Pakete'];
+	foreach([['Hydraulik – Kreislaufpumpen','Hydraulik – Pumpen und Pakete','Regelung'],['Pumpen','Pakete','Lüfter und Regelung']] as [$pumps,$packages,$control]) {
+		$import(array_merge([$header],[
+			['ZZZ-SELECTION-03',$pumps,'P2','Pumpe P2','1200','factory','Kreislaufpumpe','','hydraulic_pump','','',''],
+			['ZZZ-SELECTION-03',$pumps,'P3','Pumpe P3','1790','factory','Kreislaufpumpe','','hydraulic_pump','','',''],
+			['ZZZ-SELECTION-03',$control,'FRS','Lüfterregelung FRS','1420','factory','','','','','',''],
+			['ZZZ-SELECTION-03',$control,'FEC','EC-Verflüssigerlüfter','5210','factory','','','','','FRS',''],
+			['ZZZ-SELECTION-03','Zubehör','AF1P','Schmutzfänger AF1P','250','accessory','','','','','',''],
+			['ZZZ-SELECTION-03','Zubehör','PS','Pufferspeicher','2400','accessory','','','','','',''],
+			['ZZZ-SELECTION-03',$packages,'MAG','Komplettpaket MAG','6630','factory','','','','P3; FRS','',''],
+			['ZZZ-SELECTION-03',$packages,'PREM','Premium-Paket','15270','factory','','','','P3; AF1P','',''],
+		]));
+		$scope(500,$adminSite);
+		$row = (new Shops_Model_DbTable_Item())->getItemBySku('ZZZ-SELECTION-03');
+		foreach(['without rule' => [],'old group rule' => [$pumpRule],'own accessory rule' => [$pumpRule,['type' => 'one_of','group' => 'Zubehör']]] as $case => $rules) {
+			$ruled = fn($value = '') => (new Shops_Service_SelectionEquipment())->offer($row,$base,true,['rules' => $rules] + $settings,[],['pumpe' => 'nein'],$value);
+			$r = $ruled();
+			foreach([['P2','P3',['Pumpe P2','Pumpe P3']],['FEC','FRS',['Lüfterregelung FRS','EC-Verflüssigerlüfter']],['MAG','PREM',['Komplettpaket MAG','Premium-Paket']]] as [$a,$b,$named]) {
+				$both = $ruled($value($r,[$a,$b]));
+				$check(!$both['valid'] && $both['conflicts'] === [$named],'Not kept apart ('.$pumps.', '.$case.'): '.$a.'/'.$b.' '.json_encode($both['conflicts'],JSON_UNESCAPED_UNICODE));
+			}
+			$compatible = $ruled($value($r,['P2','FEC','AF1P','PS']));
+			$check($compatible['valid'] === ($case !== 'own accessory rule') && ($case !== 'own accessory rule' || $compatible['conflicts'] === [['Schmutzfänger AF1P','Pufferspeicher']]),'Compatible equipment or own rule of the older form ('.$pumps.', '.$case.'): '.json_encode($compatible['conflicts'],JSON_UNESCAPED_UNICODE));
+		}
+	}
+	// The equipment step names the conflict and the correction; the visitor's other choices stay.
+	$view = new Zend_View(); $view->addScriptPath(dirname(__DIR__,2).'/application/modules/shops/views/scripts'); $view->addHelperPath(dirname(__DIR__,2).'/application/views/helpers','Zend_View_Helper');
+	Zend_Registry::set('DEEC_Translate',$german); Zend_Registry::set('Zend_Translate',new Zend_Translate('array',array_merge(require $languages.'/default/messages.php',require $languages.'/shops/shops.php'),'de'));
+	$ruled = fn($value = '') => (new Shops_Service_SelectionEquipment())->offer($row,$base,true,$settings,[],['pumpe' => 'nein'],$value);
+	$conflicting = $ruled($value($ruled(),['P2','P3','PS']));
+	$html = html_entity_decode($view->partial('inquiry/equipment.phtml',['selection' => $conflicting]),ENT_QUOTES,'UTF-8');
+	foreach($previous as $key => $entry) if($entry !== null) Zend_Registry::set($key,$entry);
+	$check(substr_count($html,'Wählen Sie entweder Pumpe P2 oder Pumpe P3; beides zusammen ist nicht möglich. Pumpe P3 wurde abgewählt') === 1 && $options($conflicting)['P2']['selected'] && !$options($conflicting)['P3']['selected'] && $options($conflicting)['PS']['selected'],'Conflict not named in the equipment step or other choices lost: '.substr($html,0,600));
+	$import(array_merge([$header],$mag));
 	require __DIR__.'/selection-configuration-db.php';
 
 	// Excel example template: several machines, rules maintained once per series on a separate sheet, the prepared MAG package.

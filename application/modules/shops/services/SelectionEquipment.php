@@ -84,7 +84,7 @@ class Shops_Service_SelectionEquipment
 	{
 		$offer = ['machine' => ['itemid' => (int)$item['id'], 'sku' => (string)$item['sku'], 'title' => trim((string)($item['shoptitle'] ?? '')) ?: (string)$item['title']],
 			'prices_shown' => $pricesShown, 'base' => $pricesShown ? $base : null, 'currency' => $pricesShown ? ($base['currency'] ?? null) : null, 'field' => $equipment['field'],
-			'groups' => [], 'packages' => [], 'reasons' => [], 'removed' => [], 'conflict' => false, 'available' => true, 'required' => [], 'requirements' => []];
+			'groups' => [], 'packages' => [], 'reasons' => [], 'removed' => [], 'conflict' => false, 'conflicts' => [], 'available' => true, 'required' => [], 'requirements' => []];
 		$groups = $rows['groups'] ?? (new Shops_Model_DbTable_Itemoptset())->getInquiryGroups((int)$item['id']);
 		$options = $rows['options'] ?? (new Shops_Model_DbTable_Itemopt())->getInquiryOptions((int)$item['id']);
 		if(count($groups) > Shops_Model_DbTable_Itemoptset::INQUIRY_GROUP_LIMIT || count($options) > Shops_Model_DbTable_Itemopt::INQUIRY_OPTION_LIMIT) {
@@ -227,17 +227,23 @@ class Shops_Service_SelectionEquipment
 			elseif($group !== null && array_filter($group['options'], $selectable)) $supplier[$group['key']] = true;
 			else $offer['removed'][] = $labels[$token] ?? '';
 		}
+		// A conflict names the kept and the dropped option, both offered to the visitor, so the correction can be stated.
+		$conflict = static function(string $kept, string $dropped) use (&$all, &$offer): void {
+			$all[$dropped]['selected'] = false; $offer['conflict'] = true;
+			$pair = [$all[$kept]['title'], $all[$dropped]['title']];
+			if(!in_array($pair, $offer['conflicts'], true)) $offer['conflicts'][] = $pair;
+		};
 		foreach($sets as $keys) {
 			$chosen = array_values(array_filter($keys, static fn($key): bool => $all[$key]['selected']));
-			foreach(array_slice($chosen, 1) as $key) { $all[$key]['selected'] = false; $offer['conflict'] = true; }
+			foreach(array_slice($chosen, 1) as $key) $conflict($chosen[0], $key);
 		}
 		// Not combinable options: the first chosen (with its package contents) stays, a later one is a conflict.
 		$present = $blocked = [];
 		foreach($all as $key => $option) {
 			if(!$option['selected'] || isset($present[$key])) continue;
 			$adds = array_merge([$key], $option['includes']);
-			if(array_intersect($adds, array_keys($blocked))) { $all[$key]['selected'] = false; $offer['conflict'] = true; continue; }
-			foreach($adds as $added) { $present[$added] = true; foreach($all[$added]['excludes'] as $other) $blocked[$other] = true; }
+			if($by = array_values(array_intersect_key($blocked, array_flip($adds)))) { $conflict($by[0], $key); continue; }
+			foreach($adds as $added) { $present[$added] = true; foreach($all[$added]['excludes'] as $other) $blocked[$other] ??= $key; }
 		}
 		foreach($all as $key => $option) if($option['selected']) foreach($option['includes'] as $component) {
 			$all[$component]['selected'] = false; $all[$component]['package'] = $key;
