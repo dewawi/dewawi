@@ -40,9 +40,10 @@ class Mail_Service_Send
 	 */
 	public function send(int $draftId, int $revision, bool $followup = false): array
 	{
+		// The draft first: a parallel request that reserved this revision meanwhile closed it and its attempt is already visible.
+		$draft = $this->compose->draft($draftId);
 		$known = $this->db->fetchOne('SELECT id FROM mailsend WHERE clientid = ? AND draftid = ? AND revision = ? AND userid = ?', [$this->clientId, $draftId, $revision, $this->userId]);
 		if ($known !== false) return $this->status((int)$known);
-		$draft = $this->compose->draft($draftId);
 		if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
 		if ((int)$draft['revision'] !== $revision) throw new RuntimeException('MAIL_DRAFT_CONFLICT', 409);
 		$message = $this->prepare($draft);
