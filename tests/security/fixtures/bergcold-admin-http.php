@@ -44,6 +44,43 @@ if($path === '/public') {
  header('Content-Type: application/json'); echo json_encode(['available' => !empty($result['candidates']), 'manual' => empty($result['candidates']) && empty($result['invalid']), 'eligible' => $result['eligible']]); return;
 }
 if($path === '/inquiry-form-state') { header('Content-Type: application/json'); echo json_encode($db->fetchRow('SELECT title, description, fields, modifiedby FROM shopinquiryform WHERE id = ? AND clientid = 500', [(int)($_GET['formid'] ?? 0)])); return; }
+// Internal inquiry view data (as Contacts_InquiryController builds it) with the internal summary, and the stored quote draft.
+if($path === '/inquiry-view' || $path === '/quote-state') {
+ $translator = new DEEC_Translate('de_DE'); foreach(['default', 'contacts', 'sales', 'shops'] as $module) $translator->loadModule($module); Zend_Registry::set('DEEC_Translate', $translator);
+ header('Content-Type: application/json');
+ if($path === '/quote-state') {
+  $quote = $db->fetchRow('SELECT * FROM quote WHERE id = ? AND clientid = 500', [(int)($_GET['id'] ?? 0)]);
+  $validation = $quote ? (new DEEC_Document_FinalizeValidator())->validate($quote, 'sales', 'quote') : null;
+  echo json_encode(['quote' => $quote, 'positions' => $db->fetchAll('SELECT id, masterid, itemid, sku, title, description, price, quantity, total, currency FROM quotepos WHERE parentid = ? AND clientid = 500 AND deleted = 0 ORDER BY id', [(int)($_GET['id'] ?? 0)]),
+   'errors' => array_map(fn($issue) => $translator->t($issue['message'], $issue['args']), $validation['errors'] ?? []), 'quotes' => (int)$db->fetchOne('SELECT COUNT(*) FROM quote WHERE clientid = 500 AND deleted = 0')]);
+  return;
+ }
+ $inquiries = new Contacts_Model_DbTable_Inquiry(); $detail = $inquiries->getDetail((int)($_GET['id'] ?? 0));
+ if(!$detail) { http_response_code(404); echo '{}'; return; }
+ $view = (new Contacts_Service_InquiryView())->build($detail + ['notifications' => $inquiries->getNotifications($detail)]);
+ $row = $db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?', [(int)$detail['id']]); $form = $db->fetchRow('SELECT fields FROM shopinquiryform WHERE id = ?', [(int)$row['formid']]);
+ $summary = (new Shops_Service_InquirySummary('de_DE', fn($key, $args = []) => $translator->t($key, $args)))->build(json_decode($form['fields'], true), json_decode($row['data'], true), $row, true);
+ echo json_encode(['view' => $view, 'summary' => $summary, 'contactid' => (int)$row['contactid'], 'quoteid' => (int)$row['quoteid']], JSON_UNESCAPED_UNICODE); return;
+}
+// Customer assignment as in the inquiry workflow (a synthetic contact), then the regular quote takeover through the controller.
+if($path === '/inquiry-assign' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+ $id = (int)($_GET['id'] ?? 0); $db->insert('contact', ['contactid' => 9800 + $id % 100, 'catid' => 0, 'clientid' => 500, 'name1' => 'Synthetic quote customer '.$id]);
+ (new Contacts_Service_InquiryWorkflow())->assignContact($id, (int)$db->lastInsertId()); header('Content-Type: application/json'); echo '{"assigned":true}'; return;
+}
+if(preg_match('#^/contacts/inquiry/createquote/id/([0-9]+)$#D', $path, $quoteRoute)) {
+ require_once $root.'/application/modules/contacts/controllers/InquiryController.php';
+ class InquiryQuoteHttpController extends Contacts_InquiryController { public function init() { $this->view = new Zend_View(); $this->_user = Zend_Registry::get('User'); $this->_flashMessenger = $this->_helper->getHelper('FlashMessenger'); } }
+ $translator = new DEEC_Translate('de_DE'); foreach(['default', 'contacts', 'sales'] as $module) $translator->loadModule($module); Zend_Registry::set('DEEC_Translate', $translator);
+ Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE')); Zend_Registry::set('Zend_Currency', new Zend_Currency('EUR', 'de_DE'));
+ $request = new Zend_Controller_Request_Http(); $request->setModuleName('contacts')->setControllerName('inquiry')->setActionName('createquote')->setParam('id', (int)$quoteRoute[1]);
+ $response = new Zend_Controller_Response_Http(); Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response)->getRouter()->addDefaultRoutes();
+ $csrf = new Application_Plugin_Csrf(); $csrf->setRequest($request)->setResponse($response); $csrf->preDispatch($request);
+ Zend_Controller_Action_HelperBroker::addPath($root.'/application/controllers/helpers', 'Application_Controller_Action_Helper'); Zend_Controller_Action_HelperBroker::getStaticHelper('redirector')->setExit(false);
+ if($request->getActionName() === 'createquote') {
+  try { (new InquiryQuoteHttpController($request, $response))->createquoteAction(); } catch(Zend_Controller_Action_Exception $e) { if(!$e->getCode()) throw $e; $response->setHttpResponseCode($e->getCode()); }
+ }
+ $response->sendResponse(); return;
+}
 if(!preg_match('#^/admin/shop/(bergcold|selection|inquiryform)/id/([0-9]+)(?:/formid/([0-9]+))?$#D',$path,$m) || (!empty($m[3]) && $m[1] !== 'inquiryform')) { http_response_code(404); return; }
 $m = [$m[0], $m[2], $m[1], $m[3] ?? ''];
 if($_SERVER['REQUEST_METHOD'] === 'POST') file_put_contents($work.'/configuration-request.json', json_encode(array_intersect_key($_POST, array_flip(['operation','formid','items','categories','parameters','output_fields'])) + ['method' => 'POST']));

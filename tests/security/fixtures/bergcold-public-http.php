@@ -3,7 +3,7 @@
 // Isolated test router; never boot the application or read its database configuration.
 $socket = getenv('DEWAWI_TECHNICAL_TEST_SOCKET');
 $fixtureName = getenv('DEWAWI_BERGCOLD_PUBLIC_TEST_FIXTURE') ?: 'bergcold-public.json';
-if(!in_array($fixtureName, ['bergcold-public.json', 'bergcold-attribute-public.json', 'bergcold-envelope-public.json', 'selection-equipment-public.json', 'selection-fluid-public.json', 'selection-hydraulics-public.json'], true) || !in_array(PHP_SAPI, ['cli', 'cli-server'], true) || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || !is_file(dirname($socket).'/'.$fixtureName)) { http_response_code(404); exit; }
+if(!in_array($fixtureName, ['bergcold-public.json', 'bergcold-attribute-public.json', 'bergcold-envelope-public.json', 'selection-equipment-public.json', 'selection-fluid-public.json', 'selection-hydraulics-public.json', 'selection-media-public.json'], true) || !in_array(PHP_SAPI, ['cli', 'cli-server'], true) || !is_string($socket) || !preg_match('#^/tmp/dewawi-technical-test-[^/]+/mysql\.sock$#D', $socket) || !is_file(dirname($socket).'/'.$fixtureName)) { http_response_code(404); exit; }
 $fixture = json_decode(file_get_contents(dirname($socket).'/'.$fixtureName), true);
 error_reporting(E_ALL & ~E_DEPRECATED);
 ini_set('display_errors', '0');
@@ -41,7 +41,10 @@ $_SERVER['REMOTE_ADDR'] = '192.0.2.'.(int)(($_GET['ip'] ?? '') === 'desktop' ? 3
 Zend_Session::setOptions(['save_path' => dirname($socket), 'use_cookies' => true]);
 // Simulated session expiry without waiting (whole session only).
 if($path === '/test/expire') { Zend_Session::start(); foreach(array_keys($_SESSION) as $key) unset($_SESSION[$key]); Zend_Session::writeClose(); header('Content-Type: application/json'); echo '{"expired":true}'; return; }
-Zend_Registry::set('SiteContext', new DEEC_Site_Context($adapter->fetchRow('SELECT * FROM shop WHERE id = ?', [$siteId]), [], ['inquiry', 'catalog']));
+// The language switch acts as the site language (texts and formats) and stays for the redirect to the confirmation page.
+if(isset($_GET['lang'])) setcookie('dewawi_test_lang', $_GET['lang'] === 'en' ? 'en' : 'de');
+$locale = ($_GET['lang'] ?? $_COOKIE['dewawi_test_lang'] ?? '') === 'en' ? 'en_US' : 'de_DE';
+Zend_Registry::set('SiteContext', new DEEC_Site_Context(['language' => substr($locale, 0, 2)] + $adapter->fetchRow('SELECT * FROM shop WHERE id = ?', [$siteId]), [], ['inquiry', 'catalog']));
 Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
 Zend_Controller_Action_HelperBroker::addPath($root.'/library/Zend/Layout/Controller/Action/Helper', 'Zend_Layout_Controller_Action_Helper');
 Zend_Layout::startMvc();
@@ -53,7 +56,6 @@ if(preg_match('#^/items/item/technical/id/([0-9]+)$#D', $path, $route)) {
     $controller = new PublicTechnicalHttpController($request, $response); $controller->technicalAction(); $response->sendResponse(); return;
 }
 if(!in_array($path, ['/', '/success'], true)) { http_response_code(404); return; }
-$locale = ($_GET['lang'] ?? '') === 'en' ? 'en_US' : 'de_DE';
 Zend_Registry::set('Zend_Locale', new Zend_Locale($locale));
 Zend_Registry::set('Zend_Currency', new Zend_Currency('EUR', $locale));
 $translator = new DEEC_Translate($locale);

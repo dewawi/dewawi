@@ -1136,6 +1136,7 @@ form .hidden {
 #inquiry-form input[type="date"],
 #inquiry-form select,
 #inquiry-form textarea {
+  box-sizing: border-box;
   width: 100%;
   max-width: 100%;
   line-height: 1.3;
