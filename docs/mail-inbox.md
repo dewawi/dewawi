@@ -1023,7 +1023,8 @@ suppression list; the inbox only supplies the source messages.
 
 | What | Where | Who sees it |
 | --- | --- | --- |
-| Personal sender | `user.smtphost`, `smtpuser`, `emailsender`, `emailsignature`, encrypted `smtpcredential` (profile, fixed port 465 with SSL) | the user |
+| Personal sender | `user.smtphost`, `smtpuser`, `emailsender`, `emailsignature`, encrypted `smtpcredential` (profile, fixed port 465 with SSL; the default sender) | the user |
+| Further personal senders | own personal `mailbox` rows with `sendmode = own` (with an IMAP connection, or without one: `imaphost` empty, status *Nur Versand*), same columns as a shared sender | the owner configures and uses them |
 | Shared sender | `mailbox.sendmode` (`client`: the tenant account approved for its endpoint in `sendbinding`; `own`: an own account with the encrypted, endpoint-bound `smtpcredential`), `sendaddress`, `sendername`, `sendsignature` | administrators configure, members see the address |
 | Send permission | `mailboxuser.cansend` (separate from reading and `canwork`); personally the permission *Send email* (`contacts/email/send`, granted with *add*) | administrators, logged in `mailboxlog` |
 | Draft | `maildraft` (author, revision, editor token, state `open`/`sending`/`sent`/`discarded`), `maildraftfile` (uploaded files under `files/mail/<tenant>/draft/<id>/`, forwarded parts by reference) | the author only |
@@ -1044,7 +1045,25 @@ mailbox is refused. Sending as a shared mailbox is granted per member with *Send
 administrator granting it to themself confirms it; every grant and withdrawal is logged).
 Readers write nothing; an administrator without membership only manages. A shared address
 used as `smtpuser` in a profile is shown to the user and the administrator as a conflict and
-blocks that personal sender. Nothing is inherited by switched, parent or child tenants. Rights,
+blocks that personal sender.
+
+**Several personal senders.** The profile's account stays the default sender. A user with the
+mailbox setup permission adds further personal senders under *E-Mail → Postfächer → Weiteren
+Absender einrichten* (address, name, signature and an own SMTP account; also without any IMAP
+mailbox) or gives an own personal IMAP mailbox its own sender in its details (*Absender*; the
+tenant account is never offered for personal senders). Each is tested by login before it is
+stored, its password is sealed for this mailbox and endpoint, and an address of another mailbox
+(Info, Team, another user's mailbox) is refused; a personal sender that still shares an address
+with a shared mailbox is blocked (*shared_conflict*). Identities stay distinguishable in drafts
+and attempts: `user` (profile, `mailboxid` empty, also for every older draft), `mailbox:<id>` of a
+personal sender, `mailbox:<id>` of a shared mailbox. Answers from a personal mailbox use its own
+sender, else the profile when the mailbox has the profile's address, else the author chooses
+among the personal senders (the editor shows *Absender wählen …*, required; nothing is stored or
+sent without a choice); a shared mailbox answers only as itself. A new message preselects the
+profile, otherwise the only usable sender, never a shared sender because of its position in the
+list. A problem of the chosen sender (password, rights, removal, conflict) stops the send; another
+sender is never used in its place. Sending personally still needs *Send email*
+(`contacts/contact/send`). Nothing is inherited by switched, parent or child tenants. Rights,
 the sender's endpoint and the suppression list are checked again directly before the message
 is handed to the SMTP server; an IMAP problem never blocks sending.
 
@@ -1144,7 +1163,8 @@ are excluded from *Kontakte → Nachrichten*, resend and the admin export; the s
 stores no attachment files.
 
 **Setup.** 1. Run the update (migrations 014 to 016). 2. Users who send personally need
-*Send email* and an SMTP account in their profile. 3. For a shared mailbox open *E-Mail →
+*Send email* and an SMTP account in their profile or a further personal sender (*E-Mail →
+Postfächer → Weiteren Absender einrichten*, needs the mailbox setup permission). 3. For a shared mailbox open *E-Mail →
 Postfächer → <mailbox> → Absender*, choose the tenant account or enter an own account and save
 (the test logs in without sending). 4. Allow sending for the members who answer for this
 mailbox. 5. Optionally switch on *Kopie in Gesendet* after the Sent folder was retrieved once.
@@ -1397,7 +1417,11 @@ tenant); the old messages stay in the existing mailbox.
   server (bounded `APPEND`, refused, without `APPENDUID`, answer lost, UIDVALIDITY changed):
   member addition, re-addition, edit, self-grant and removal with the log; senders with SMTP and
   without IMAP, with and without the permission, two shared mailboxes, an address of a mailbox in
-  a profile, other tenants; server, login and account changes, withdrawn approval and permission
+  a profile, other tenants; further personal senders of one user (A without IMAP, B and D with
+  IMAP, the profile and Info; a user with only a further sender): setup with refused addresses,
+  passwords and certificates (other name, expired), replies from B, D and Info, the deliberate
+  choice, sending with each, and no other sender after a changed account, a conflict with Info,
+  withdrawn rights or a removed sender; server, login and account changes, withdrawn approval and permission
   right before sending; the received bytes of replies, replies to all, forwards, own sent
   messages and Reply-To (Message-ID, In-Reply-To/References, no Bcc or internal header, text
   alternative, the stored message byte for byte the transmitted one); duplicates, suppression in
@@ -1411,7 +1435,15 @@ tenant); the old messages stay in the existing mailbox.
   received bytes, the outcome page, the reply state and the contact history, and Chromium (DE/EN,
   1280/390 px) from the message through autosave, reload and a double click on *Senden* to the
   outcome, with screenshots of editor, new message, outcome, drafts, message, sender settings
-  and history. Both run as part of `tests/mail/run.py`.
+  and history; further personal senders over the real routes (setup form, token, refused login,
+  status, the profile preselected, the required choice in the browser, sending with the chosen
+  sender). Both run as part of `tests/mail/run.py`. `tests/mail/port465.py` proves personal
+  sending over port 465 with implicit TLS: it runs in a user and network namespace of its own
+  (`unshare`, without privileges; nothing of the host's network or services is touched), where
+  the synthetic server serves 465 with the valid certificate of the test CA (the profile's account,
+  a further sender and a user with only a further sender are accepted), then with a certificate
+  for another name and an expired one (refused before any login; drafts stay editable; senders
+  are not stored or changed). Without such a namespace it reports the proof as open.
   `tests/mail/smtp.php` covers SMTP encryption, bindings, conversion, approval,
   conflicts, the operator tool inside and outside update maintenance (blocked
   requests and worker, foreign maintenance id, waiting for running requests),

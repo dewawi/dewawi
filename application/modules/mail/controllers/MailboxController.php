@@ -57,7 +57,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$admin = $mailbox['type'] === 'shared' && $service->admin();
 			$reason = (string)$this->_getParam('reason', '');
 			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $admin ? $service->members($id) : null, 'folders' => $service->folders($id),
-				'sender' => $admin ? $service->sender($id) : null, 'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone(),
+				'sender' => $admin || ($mailbox['type'] === 'personal' && $mailbox['manage']) ? $service->sender($id) : null, 'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone(),
 				'reason' => in_array($reason, self::SENDER_ERRORS, true) ? $reason : null]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -67,6 +67,8 @@ class Mail_MailboxController extends Zend_Controller_Action
 		try {
 			$service = $this->service();
 			$id = $this->_getParam('id') !== null ? $this->id() : null;
+			// A further personal sender without IMAP mailbox: only its sending account.
+			if (!$id && $this->_getParam('type') === 'sender') return $this->newSender([], null);
 			if ($id) {
 				$mailbox = $service->find($id);
 				if (!in_array($mailbox['role'], ['owner', 'admin'], true) || ($mailbox['type'] === 'personal' && $mailbox['role'] !== 'owner')) throw new RuntimeException('MAIL_DENIED', 403);
@@ -196,13 +198,24 @@ class Mail_MailboxController extends Zend_Controller_Action
 	private const SENDER_ERRORS = ['MAIL_SENDER_INVALID', 'MAIL_SETUP_ADDRESS_INVALID', 'MAIL_SETUP_NAME_INVALID', 'MAIL_SENDER_SIGNATURE_TOO_LONG', 'MAIL_SENDER_ADDRESS_FOREIGN', 'MAIL_SENDER_CLIENT_MISSING',
 		'MAIL_SETUP_KEY_MISSING', 'MAIL_SENDER_SERVER_INVALID', 'MAIL_SENDER_PASSWORD_REQUIRED', 'MAIL_SETUP_PASSWORD_TOO_LONG', 'MAIL_SETUP_RATE_LIMITED', 'MESSAGES_SMTP_SERVER_NOT_ALLOWED', 'MAIL_SENDER_TEST_FAILED'];
 
-	// Sender of a shared mailbox (administrators): account and From address; tested before it is stored.
+	// Sender of a mailbox (administrators of a shared, owners of a personal one) or, without id, a new personal sender
+	// without IMAP mailbox: account and From address; tested before it is stored.
 	public function senderAction()
 	{
 		try {
 			$this->post();
+			$input = $this->getRequest()->getPost();
+			$remote = (string)$this->getRequest()->getServer('REMOTE_ADDR', '');
+			if ($this->_getParam('id') === null) {
+				try { $id = $this->service()->createSender($input, $remote); }
+				catch (DomainException $exception) {
+					$this->getResponse()->setHttpResponseCode(422);
+					return $this->newSender($input, in_array($exception->getMessage(), self::SENDER_ERRORS, true) ? $exception->getMessage() : 'MAIL_SENDER_INVALID');
+				}
+				return $this->back($id, 'sender');
+			}
 			$id = $this->id();
-			try { $this->service()->saveSender($id, $this->getRequest()->getPost(), (string)$this->getRequest()->getServer('REMOTE_ADDR', '')); }
+			try { $this->service()->saveSender($id, $input, $remote); }
 			catch (DomainException $exception) {
 				$reason = in_array($exception->getMessage(), self::SENDER_ERRORS, true) ? $exception->getMessage() : 'MAIL_SENDER_INVALID';
 				$this->_helper->redirector->gotoUrl($this->view->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'view', 'id' => $id, 'notice' => 'sender_failed', 'reason' => $reason], 'default', true) . '#mail-sender',
@@ -211,6 +224,17 @@ class Mail_MailboxController extends Zend_Controller_Action
 			}
 			$this->back($id, 'sender');
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// Form of a new personal sender; after a refusal with the inputs, never with the password.
+	private function newSender(array $input, ?string $error): void
+	{
+		if (!$this->service()->canCreatePersonal()) throw new RuntimeException('MAIL_DENIED', 403);
+		$text = fn(string $name, string $default = '') => is_string($input[$name] ?? null) ? $input[$name] : $default;
+		$this->view->assign(['sender' => ['mode' => 'own', 'address' => $text('sendaddress'), 'name' => $text('sendername'), 'signature' => $text('sendsignature'), 'smtphost' => $text('smtphost'),
+			'smtpport' => (int)$text('smtpport', '465') ?: 465, 'smtpsecure' => $text('smtpsecure', 'ssl'), 'smtpuser' => $text('smtpuser'), 'password' => 'none', 'problem' => null, 'shared' => false,
+			'client' => null, 'conflicts' => []], 'error' => $error]);
+		$this->_helper->viewRenderer->setRender('sender');
 	}
 
 	// Copy of sent messages in the Sent folder on the mail server.

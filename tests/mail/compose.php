@@ -57,14 +57,16 @@ $db->query('INSERT IGNORE INTO email_suppression_state (id, version) VALUES (1, 
 // 501 administrates tenant 5 without membership; 502 sends personally; 503 and 507 send as "Team" and work on it; 504
 // only reads "Team"; 505 has no rights; 506's profile uses the address of "Team"; 601 sends in the child tenant 6.
 $send = ['contacts' => ['contact' => ['view', 'add', 'edit']]];
-$users = [501 => [5, 1, $send], 502 => [5, 0, $send], 503 => [5, 0, $send], 504 => [5, 0, ['contacts' => ['contact' => ['view']]]], 505 => [5, 0, []], 506 => [5, 0, $send], 507 => [5, 0, $send],
+// 508 has the profile's account, further personal senders and Info; 509 only a further personal sender.
+$sendSetup = $send + ['mail' => ['mailbox' => ['view', 'add', 'edit']]];
+$users = [501 => [5, 1, $send], 502 => [5, 0, $send], 503 => [5, 0, $send], 504 => [5, 0, ['contacts' => ['contact' => ['view']]]], 505 => [5, 0, []], 506 => [5, 0, $send], 507 => [5, 0, $send], 508 => [5, 0, $sendSetup], 509 => [5, 0, $sendSetup],
 	601 => [6, 0, $send], 701 => [7, 0, $send]];
 foreach ($users as $id => [$client, $admin, $rights]) {
 	$row('user', ['id' => $id, 'name' => 'Compose ' . $id, 'email' => "user$id@firma.test", 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
 	if ($rights) $row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
 }
 // Personal accounts: the fixed port 465 of personal sending is not served here, so a send fails safely before any data.
-foreach ([502 => 'anna@firma.test', 506 => 'team@mail.test', 601 => 'kind@firma.test', 701 => 'fremd@firma.test'] as $id => $address) {
+foreach ([502 => 'anna@firma.test', 506 => 'team@mail.test', 508 => 'lena@firma.test', 601 => 'kind@firma.test', 701 => 'fremd@firma.test'] as $id => $address) {
 	$db->update('user', ['smtphost' => 'mail.test', 'smtpuser' => $address, 'emailsender' => 'Compose ' . $id, 'emailsignature' => '<p>Gruß <b>' . $id . '</b><img src="http://127.0.0.1:9/track.gif"></p>'], ['id = ?' => $id]);
 	$user = $db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]);
 	$db->update('user', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'user', $user, 'personal-' . $id)], ['id = ?' => $id]);
@@ -621,6 +623,98 @@ $export = (new ReflectionClass('Admin_ExportController'))->newInstanceWithoutCon
 (new ReflectionProperty($export, '_user'))->setValue($export, ['id' => 503, 'clientid' => 5]);
 $exported = (new ReflectionMethod($export, 'fetchDataFromTable'))->invoke($export, 'emailmessage');
 check($exported && !in_array('mail', array_column($exported, 'module'), true) && in_array('export@kunde.test', array_column($exported, 'recipient'), true), 'Export without the mail module\'s messages (and their Bcc)');
+
+// --- E3 senders: further personal senders of one user (A without IMAP, B and D with IMAP), the profile as default, Info ---
+$boxes = static function (int $user): Mail_Service_Mailbox { mailActor($user, 5); return new Mail_Service_Mailbox(); };
+$account = static fn(string $name) => ['smtphost' => 'mail.test', 'smtpport' => $smtpFixture['port'], 'smtpsecure' => 'ssl', 'smtpuser' => $smtpFixture['accounts'][$name]['user'], 'smtppass' => $smtpFixture['accounts'][$name]['password']];
+$admin()->member($info, 508, true, false, false, true);
+smtpControl(['op' => 'reset']);
+check(fails(fn() => $boxes(503)->createSender(['sendaddress' => 'x@firma.test'] + $account('sendera'), '127.0.0.1')) === 'MAIL_DENIED/403', 'Further senders need the mailbox setup permission');
+check(fails(fn() => $boxes(508)->createSender(['sendaddress' => 'INFO@firma.test'] + $account('sendera'), '127.0.0.1')) === 'MAIL_SENDER_ADDRESS_FOREIGN'
+	&& fails(fn() => $boxes(508)->createSender(['sendaddress' => 'team@mail.test'] + $account('sendera'), '127.0.0.1')) === 'MAIL_SENDER_ADDRESS_FOREIGN', 'Addresses of Info and Team are never a personal sender');
+check(fails(fn() => $boxes(508)->createSender(['sendaddress' => 'vertrieb@firma.test', 'smtppass' => ''] + $account('sendera'), '127.0.0.1')) === 'MAIL_SENDER_PASSWORD_REQUIRED', 'A new sender needs its password');
+check(fails(fn() => $boxes(508)->createSender(['sendaddress' => 'vertrieb@firma.test', 'smtppass' => 'falsch'] + $account('sendera'), '127.0.0.1')) === 'MAIL_SENDER_TEST_FAILED'
+	&& !$db->fetchOne("SELECT 1 FROM mailbox WHERE address = 'vertrieb@firma.test'"), 'Failed login stores no sender');
+foreach ($smtpFixture['listeners'] as $certificate => $port) check(fails(fn() => $boxes(508)->createSender(['sendaddress' => 'vertrieb@firma.test', 'smtpport' => $port] + $account('sendera'), '127.0.0.4')) === 'MAIL_SENDER_TEST_FAILED', 'Certificate ' . $certificate . ' refused');
+check(smtpControl(['op' => 'state'])['logins'] === 0, 'Refused addresses, certificates and a missing password never reach a login');
+$a = $boxes(508)->createSender(['sendaddress' => 'Vertrieb@Firma.test', 'sendername' => 'Lena Vertrieb', 'sendsignature' => '<p>Vertrieb</p><script>x()</script>'] + $account('sendera'), '127.0.0.1');
+$rowA = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$a]);
+check($rowA['type'] === 'personal' && (int)$rowA['owneruserid'] === 508 && $rowA['imaphost'] === null && $rowA['sendmode'] === 'own' && $rowA['address'] === 'vertrieb@firma.test' && $rowA['sendsignature'] === '<p>Vertrieb</p>'
+	&& str_starts_with((string)$rowA['smtpcredential'], 'v2:') && !str_contains(json_encode($rowA), $smtpFixture['accounts']['sendera']['password']) && $right($a, 508) !== null, 'Sender A without IMAP: own personal mailbox, password only encrypted');
+check($db->fetchCol('SELECT action FROM mailboxlog WHERE mailboxid = ? ORDER BY id', [$a]) === ['created', 'sender_own'] && smtpControl(['op' => 'state'])['messages'] === [], 'Created and logged after a login without sending');
+check(array_column(array_filter($boxes(508)->overview(), fn($box) => (int)$box['id'] === $a), 'status') === ['sendonly'] && !array_filter($boxes(503)->overview(), fn($box) => (int)$box['id'] === $a), 'Listed as sending only, for its owner only');
+check(fails(fn() => $boxes(508)->createSender(['sendaddress' => 'vertrieb@firma.test'] + $account('sendera'), '127.0.0.1')) === 'MAIL_SENDER_ADDRESS_FOREIGN', 'One sender per address');
+// B and D: personal IMAP mailboxes of 508 (B gets its own sender, D none); E has the profile's address.
+$personalBox = static function (string $name, string $address) use ($db, $now, $fixture): int {
+	$db->insert('mailbox', ['clientid' => 5, 'name' => $name, 'address' => $address, 'created' => $now, 'type' => 'personal', 'owneruserid' => 508, 'imaphost' => 'mail.test', 'imapport' => $fixture['ports']['main'],
+		'imapsecurity' => 'tls', 'imapuser' => $address, 'credentialsource' => 'imap', 'syncenabled' => 0]);
+	$id = (int)$db->lastInsertId();
+	$db->insert('mailboxuser', ['clientid' => 5, 'mailboxid' => $id, 'userid' => 508, 'created' => $now]);
+	return $id;
+};
+[$b, $d, $e] = [$personalBox('Lena B', 'lena.b@firma.test'), $personalBox('Lena D', 'lena.d@firma.test'), $personalBox('Lena', 'lena@firma.test')];
+check(fails(fn() => $boxes(508)->saveSender($b, ['sendmode' => 'client'], '127.0.0.1')) === 'MAIL_SENDER_INVALID', 'Personal senders never use the tenant account');
+check(fails(fn() => $boxes(503)->saveSender($b, ['sendmode' => 'own'] + $account('senderb'), '127.0.0.1')) === 'MAIL_NOT_FOUND/404' && fails(fn() => $admin()->saveSender($b, ['sendmode' => 'own'] + $account('senderb'), '127.0.0.1')) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $admin()->sender($b)) === 'MAIL_NOT_FOUND/404', 'Only the owner configures a personal sender, administrators neither');
+$boxes(508)->saveSender($b, ['sendmode' => 'own', 'sendername' => 'Lena B'] + $account('senderb'), '127.0.0.1');
+$view = $boxes(508)->sender($b);
+check($view['address'] === 'lena.b@firma.test' && $view['problem'] === null && !$view['shared'] && $view['client'] === null && $view['conflicts'] === [] && !isset($view['smtpcredential']), 'Sender B as configured, without secrets');
+check($problems($compose(508)->identities()) === ['user' => null, 'mailbox:' . $b => null, 'mailbox:' . $a => null, 'mailbox:' . $info => null], 'Profile, personal senders by name, then shared: ' . json_encode($problems($compose(508)->identities())));
+check($compose(508)->prefill('new', null)['identity'] === 'user' && $compose(508)->prefill('new', null, 'mailbox:' . $a)['identity'] === 'mailbox:' . $a && str_contains($compose(508)->prefill('new', null, 'mailbox:' . $a)['body'], 'Vertrieb'), 'The profile stays the default; another sender only when chosen');
+check($compose(503)->prefill('new', null)['identity'] === '' && $compose(503)->prefill('new', null, 'mailbox:' . $team)['identity'] === 'mailbox:' . $team, 'Without a usable profile account no shared sender is chosen because of its position');
+$to = static fn(string $address) => ['recipients' => json_encode([['name' => '', 'address' => $address]])];
+[$fromB, $fromD, $fromE, $fromInfo] = [$message($b, $to('lena.b@firma.test') + ['subject' => 'Frage an B', 'messageid' => 'b1@kunde.test']), $message($d, $to('lena.d@firma.test') + ['subject' => 'Frage an D']),
+	$message($e, $to('lena@firma.test') + ['subject' => 'Frage an Lena']), $message($info, $to('info@firma.test') + ['subject' => 'Frage an Info'])];
+$keys = static fn(int $source) => (fn(Mail_Service_Compose $c) => array_column($c->allowed('reply', $c->source($source)), 'key'))($compose(508));
+check($keys($fromB) === ['mailbox:' . $b] && $compose(508)->prefill('reply', $fromB)['identity'] === 'mailbox:' . $b, 'Mailbox B answers as B only');
+check($keys($fromE) === ['user'] && $compose(508)->prefill('reply', $fromE)['identity'] === 'user', 'A mailbox with the profile\'s address answers with the profile');
+check($keys($fromD) === ['user', 'mailbox:' . $b, 'mailbox:' . $a] && $compose(508)->prefill('reply', $fromD)['identity'] === '', 'Without an assignment the author chooses among the personal senders');
+check($keys($fromInfo) === ['mailbox:' . $info], 'Info answers as Info only');
+$replyD = $compose(508)->prefill('reply', $fromD);
+check(fails(fn() => $compose(508)->save(0, 0, ['kind' => 'reply', 'sourceid' => $fromD] + $replyD)) === 'MAIL_COMPOSE_SENDER_CHOOSE', 'No draft without a chosen sender');
+check(fails(fn() => $compose(508)->save(0, 0, ['kind' => 'reply', 'sourceid' => $fromD, 'identity' => 'mailbox:' . $info] + $replyD)) === 'MAIL_COMPOSE_DENIED/403'
+	&& fails(fn() => $compose(508)->save(0, 0, ['kind' => 'reply', 'sourceid' => $fromB, 'identity' => 'mailbox:' . $a] + $replyD)) === 'MAIL_COMPOSE_DENIED/403'
+	&& fails(fn() => $compose(508)->save(0, 0, ['kind' => 'reply', 'sourceid' => $fromB, 'identity' => 'user'] + $replyD)) === 'MAIL_COMPOSE_DENIED/403', 'Neither Info nor another personal sender answers for B, Info never for D');
+check(fails(fn() => $compose(503)->prefill('reply', $fromB)) === 'MAIL_NOT_FOUND/404', 'Other users never answer from a personal mailbox');
+// Sending with A (no IMAP), B and, chosen for D, A; 509 only through a further personal sender C.
+smtpControl(['op' => 'reset']);
+$write = static function (int $user, array $input) use ($compose, $sender): array {
+	$c = $compose($user);
+	$draft = $c->save(0, 0, $input + ['recipients' => 'kunde@kunde.test', 'body' => '<p>Text</p>']);
+	return $sender($user)->send($draft['id'], $draft['revision']);
+};
+$sentA = $write(508, ['kind' => 'new', 'identity' => 'mailbox:' . $a, 'subject' => 'Von A']);
+$sentB = $write(508, ['kind' => 'reply', 'sourceid' => $fromB, 'identity' => 'mailbox:' . $b, 'subject' => 'Re: Frage an B']);
+$sentD = $write(508, ['kind' => 'reply', 'sourceid' => $fromD, 'identity' => 'mailbox:' . $a, 'subject' => 'Re: Frage an D']);
+$c = $boxes(509)->createSender(['sendaddress' => 'otto@firma.test'] + $account('senderc'), '127.0.0.1');
+check($problems($compose(509)->identities()) === ['user' => 'missing', 'mailbox:' . $c => null] && $compose(509)->prefill('new', null)['identity'] === 'mailbox:' . $c
+	&& (mailActor(509, 5) || true) && DEEC_Mail_Access::visible(new DEEC_Permission(Zend_Registry::get('User'))), 'Access with a further personal sender only, with navigation');
+$sentC = $write(509, ['kind' => 'new', 'identity' => 'mailbox:' . $c, 'subject' => 'Von C']);
+$messages = $received();
+$from = array_map(static fn(array $message) => preg_match('/^From: .*<([^>]+)>/m', $message['raw'], $match) ? $match[1] : null, $messages);
+check(array_column([$sentA, $sentB, $sentD, $sentC], 'state') === ['accepted', 'accepted', 'accepted', 'accepted'] && $from === ['vertrieb@firma.test', 'lena.b@firma.test', 'vertrieb@firma.test', 'otto@firma.test']
+	&& array_column($messages, 'from') === $from, 'Each sent with its sender: ' . json_encode($from));
+check(str_contains($messages[1]['raw'], 'In-Reply-To: <b1@kunde.test>') && array_map('intval', array_column([$sentA, $sentB, $sentD, $sentC], 'mailboxid')) === [$a, $b, $a, $c], 'Answer of B in its conversation; the sender is stored');
+check($sentA['copystate'] === null && fails(fn() => $sender(503)->status((int)$sentA['id'])) === 'MAIL_NOT_FOUND/404' && $sender(508)->status((int)$sentA['id'])['id'] === $sentA['id'], 'No copy without IMAP; only the author sees the send');
+// A problem of B never sends through A, the profile or Info; neither do withdrawn rights or a removed sender.
+smtpControl(['op' => 'reset']);
+$draftB = $compose(508)->save(0, 0, ['kind' => 'reply', 'sourceid' => $fromB, 'identity' => 'mailbox:' . $b, 'recipients' => 'nord@kunde.test', 'subject' => 'Re: Frage an B', 'body' => '<p>Zweite</p>']);
+$db->update('mailbox', ['smtpuser' => $smtpFixture['accounts']['sendera']['user']], ['id = ?' => $b]);
+check($problems($compose(508)->identities())['mailbox:' . $b] === 'sender_password' && fails(fn() => $sender(508)->send($draftB['id'], $draftB['revision'])) === 'MAIL_SENDER_PASSWORD'
+	&& fails(fn() => $compose(508)->prefill('reply', $fromB)) === 'MAIL_COMPOSE_DENIED/403', 'Changed account of B: its password no longer counts, no other sender is used');
+$db->update('mailbox', ['smtpuser' => $smtpFixture['accounts']['senderb']['user']], ['id = ?' => $b]);
+$db->update('mailbox', ['sendaddress' => 'info@firma.test'], ['id = ?' => $b]);
+check($problems($compose(508)->identities())['mailbox:' . $b] === 'shared_conflict' && fails(fn() => $sender(508)->send($draftB['id'], $draftB['revision'])) === 'MAIL_SENDER_SHARED_CONFLICT', 'A personal sender with Info\'s address never sends');
+$db->update('mailbox', ['sendaddress' => 'lena.b@firma.test'], ['id = ?' => $b]);
+$draftA = $compose(508)->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $a, 'recipients' => 'nord@kunde.test', 'subject' => 'Rechte', 'body' => '<p>Rechte</p>']);
+$db->update('permission', ['contacts' => json_encode(['contact' => ['view']])], ['userid = ?' => 508]);
+check($problems($compose(508)->identities()) === ['user' => 'permission', 'mailbox:' . $b => 'permission', 'mailbox:' . $a => 'permission', 'mailbox:' . $info => null]
+	&& fails(fn() => $sender(508)->send($draftA['id'], $draftA['revision'])) === 'MAIL_SENDER_PERMISSION' && fails(fn() => $sender(508)->send($draftB['id'], $draftB['revision'])) === 'MAIL_SENDER_PERMISSION', 'Without the send permission no personal sender sends');
+$db->update('permission', ['contacts' => json_encode($sendSetup['contacts'])], ['userid = ?' => 508]);
+$boxes(508)->remove($a);
+check(!isset($problems($compose(508)->identities())['mailbox:' . $a]) && fails(fn() => $sender(508)->send($draftA['id'], $draftA['revision'])) === 'MAIL_SENDER_SEND_DENIED', 'A removed sender is gone, its draft is not sent by another one');
+check(smtpControl(['op' => 'state'])['logins'] === 0 && $compose(508)->draft($draftA['id'])['mailboxid'] == $a && $compose(508)->draft($draftB['id'])['state'] === 'open', 'Nothing reached the server; drafts keep their sender and stay open');
+check(Mail_Service_Compose::identityKey(['mailboxid' => null]) === 'user' && Mail_Service_Compose::identityKey(['mailboxid' => (string)$team]) === 'mailbox:' . $team, 'Stored drafts keep their meaning');
 
 // Nothing of a password, ciphertext or private content reached a log or output of these checks.
 $server = smtpControl(['op' => 'state']);

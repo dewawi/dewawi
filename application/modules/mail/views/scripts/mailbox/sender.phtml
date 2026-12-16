@@ -1,0 +1,16 @@
+<?php
+// A further personal sender without IMAP mailbox (Mail_Service_Mailbox::createSender()).
+$e = fn($value) => $this->escape((string)$value);
+$title = $this->translate('MAIL_SETUP_SENDER');
+$this->headTitle($title);
+$url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'mailbox'] + $params, 'default', true);
+?>
+<div class="dw-mail-header">
+	<h2 class="dw-mail-title"><?php echo $e($title); ?></h2>
+	<div class="dw-mail-actions"><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_MAILBOXES')); ?></a></div>
+</div>
+<?php if ($this->error): ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
+<section class="dw-mail-section">
+	<p class="dw-field__description"><?php echo $e($this->translate('MAIL_SENDER_HELP_NEW')); ?></p>
+	<?php echo $this->partial('mailbox/_sender.phtml', ['sender' => $this->sender, 'action' => $url(['action' => 'sender']), 'id' => null, 'placeholder' => $this->sender['address']]); ?>
+</section>

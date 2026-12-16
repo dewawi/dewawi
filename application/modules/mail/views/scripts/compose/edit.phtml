@@ -7,8 +7,9 @@ $this->headTitle($title);
 echo $this->TinyMCE();
 $url = fn(string $action) => $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => $action], 'default', true);
 $usable = array_values(array_filter($this->identities, static fn(array $identity) => $identity['problem'] === null));
-$current = $usable[0] ?? null;
-foreach ($usable as $identity) if ($identity['key'] === $draft['identity']) $current = $identity;
+// The draft's sender; without one (not yet chosen, or no longer usable) the author chooses, nothing is preselected.
+$current = $stored = null;
+foreach ($this->identities as $identity) if ($identity['key'] === $draft['identity']) [$stored, $current] = [$identity, $identity['problem'] === null ? $identity : null];
 $sender = fn(array $identity) => ($identity['name'] !== '' ? $identity['name'] . ' <' . $identity['address'] . '>' : $identity['address']) . ($identity['mailboxid'] !== null ? ' · ' . $identity['mailbox'] : '');
 $source = $this->source;
 $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT);
@@ -42,7 +43,8 @@ $hints = function (string $field) use ($e) {
 	$reply['name'] ?? $this->translate('MAIL_WORK_UNKNOWN'), $date($reply['date']))); ?></p>
 <?php endforeach; ?>
 <?php endif; ?>
-<?php if (!$current): ?>
+<?php if ($usable && $stored && !$current): ?><p class="dw-alert dw-alert--warning" role="alert"><?php echo $e($sender($stored) . ': ' . $this->translate(Mail_Service_Compose::problemKey($stored['problem']))); ?></p><?php endif; ?>
+<?php if (!$usable): ?>
 <div class="dw-alert dw-alert--danger" role="alert">
 	<?php foreach ($this->identities as $identity): ?><p><?php echo $e($this->translate(Mail_Service_Compose::problemKey($identity['problem']))); ?></p><?php endforeach; ?>
 	<?php if (!$this->identities): ?><p><?php echo $e($this->translate('MAIL_COMPOSE_DENIED')); ?></p><?php endif; ?>
@@ -61,8 +63,9 @@ $hints = function (string $field) use ($e) {
 	<?php if ($draft['sourceid'] !== null): ?><input type="hidden" name="sourceid" value="<?php echo (int)$draft['sourceid']; ?>"><?php endif; ?>
 	<div class="dw-field dw-mail-compose__row">
 		<label class="dw-label" for="mail-identity"><?php echo $e($this->translate('MAIL_FROM')); ?></label>
-		<?php if (count($usable) > 1): ?>
-		<select class="dw-select" id="mail-identity" name="identity" data-mail-identity>
+		<?php if (count($usable) > 1 || ($usable && !$current)): ?>
+		<select class="dw-select" id="mail-identity" name="identity" data-mail-identity required>
+			<?php if (!$current): ?><option value="" selected><?php echo $e($this->translate('MAIL_COMPOSE_SENDER_PLACEHOLDER')); ?></option><?php endif; ?>
 			<?php foreach ($usable as $identity): ?>
 			<option value="<?php echo $e($identity['key']); ?>" data-signature="<?php echo $e(Mail_Service_Compose::signature($identity['signature'])); ?>"<?php echo $current && $identity['key'] === $current['key'] ? ' selected' : ''; ?>><?php echo $e($sender($identity)); ?></option>
 			<?php endforeach; ?>
@@ -134,9 +137,9 @@ $hints = function (string $field) use ($e) {
 	<label class="dw-mail-check"><input type="checkbox" name="followup" value="1"> <?php echo $e($this->translate('MAIL_REPLY_FOLLOWUP')); ?></label>
 	<?php endif; ?>
 	<div class="dw-mail-actions dw-mail-compose__actions">
-		<button class="dw-btn dw-btn--primary" type="submit" data-mail-send<?php echo $current ? '' : ' disabled'; ?>><?php echo $e($this->translate('MAIL_COMPOSE_SEND')); ?></button>
-		<button class="dw-btn" type="submit" formaction="<?php echo $e($url('save')); ?>" data-mail-step<?php echo $current ? '' : ' disabled'; ?>><?php echo $e($this->translate('MAIL_COMPOSE_SAVE')); ?></button>
-		<?php if ($saved): ?><button class="dw-btn dw-btn--ghost" type="submit" formaction="<?php echo $e($url('discard')); ?>" data-mail-step data-mail-discard><?php echo $e($this->translate('MAIL_COMPOSE_DISCARD')); ?></button>
+		<button class="dw-btn dw-btn--primary" type="submit" data-mail-send<?php echo $usable ? '' : ' disabled'; ?>><?php echo $e($this->translate('MAIL_COMPOSE_SEND')); ?></button>
+		<button class="dw-btn" type="submit" formaction="<?php echo $e($url('save')); ?>" data-mail-step<?php echo $usable ? '' : ' disabled'; ?>><?php echo $e($this->translate('MAIL_COMPOSE_SAVE')); ?></button>
+		<?php if ($saved): ?><button class="dw-btn dw-btn--ghost" type="submit" formaction="<?php echo $e($url('discard')); ?>" formnovalidate data-mail-step data-mail-discard><?php echo $e($this->translate('MAIL_COMPOSE_DISCARD')); ?></button>
 		<?php else: ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($source ? $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$source['id']], 'default', true) : $url('index')); ?>"><?php echo $e($this->translate('MAIL_CANCEL')); ?></a><?php endif; ?>
 	</div>
 </form>

@@ -2,7 +2,7 @@
 // One status line: state, last successful retrieval and progress of the initial import.
 $box = $this->box;
 $state = $box['status'];
-$tone = in_array($state, ['ok', 'local'], true) ? 'success' : (in_array($state, ['importing', 'waiting', 'paused'], true) ? 'info' : (in_array($state, ['retrying'], true) ? 'warning' : 'danger'));
+$tone = in_array($state, ['ok', 'local', 'sendonly'], true) ? 'success' : (in_array($state, ['importing', 'waiting', 'paused'], true) ? 'info' : (in_array($state, ['retrying'], true) ? 'warning' : 'danger'));
 $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
 $time = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : null;
 $message = $state === 'retrying' ? sprintf($this->translate('MAIL_STATUS_RETRYING'), $this->translate('MAIL_STATUS_' . strtoupper((string)$box['syncstatus']))) : $this->translate('MAIL_STATUS_' . strtoupper($state));

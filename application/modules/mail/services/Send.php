@@ -117,9 +117,11 @@ class Mail_Service_Send
 		return $smtp;
 	}
 
+	// The mailbox of a sender: a shared one, or an own personal one (further personal sender).
 	private function mailbox(int $id): array
 	{
-		return $this->db->fetchRow("SELECT * FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0 AND type = 'shared'", [$this->clientId, $id]) ?: throw new RuntimeException('MAIL_COMPOSE_DENIED', 403);
+		return $this->db->fetchRow("SELECT * FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0 AND (type = 'shared' OR (type = 'personal' AND owneruserid = ?))", [$this->clientId, $id, $this->userId])
+			?: throw new RuntimeException('MAIL_COMPOSE_DENIED', 403);
 	}
 
 	/**
@@ -214,8 +216,8 @@ class Mail_Service_Send
 	}
 
 	/**
-	 * Where a copy goes on the mail server, decided when sending: the shared mailbox, or for the personal sender the
-	 * author's personal mailbox with the same address, when its owner or administrator switched the copy on; the folder
+	 * Where a copy goes on the mail server, decided when sending: the sender's mailbox (shared or a further personal
+	 * sender with IMAP connection), or for the profile's account the author's personal mailbox with the same address, when its owner or administrator switched the copy on; the folder
 	 * chosen explicitly or the one the server marks as Sent (special use), never the INBOX.
 	 */
 	private function copyTarget(array $identity): ?array

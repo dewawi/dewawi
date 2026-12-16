@@ -75,13 +75,15 @@ try:
     (work/'imap-fixture.json').write_text(json.dumps({'ports': ports, 'control': control, 'accounts': accounts, 'marker': marker}))
     (work/'configs/database.ini').write_text(f'[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.unix_socket = "{work}/mysql.sock"\n'
         'resources.db.params.username = root\nresources.db.params.password = ""\nresources.db.params.dbname = mail_test\nresources.db.params.charset = utf8\n')
-    # Synthetic SMTP submission (implicit TLS) for the compose checks: accounts of a shared mailbox and of the tenant.
+    # Synthetic SMTP submission (implicit TLS) for the compose checks: accounts of a shared mailbox, of the tenant and of
+    # further personal senders; two more ports present a certificate for another name and an expired one.
     smtp_port = free_port()
-    smtp_accounts = {name: {'user': f'{name}@mail.test', 'password': 'Sm tp"' + secrets.token_hex(8) + ' 🔑'} for name in ['team', 'tenant', 'second']}
-    (work/'smtp.json').write_text(json.dumps({'control': free_port(), 'port': smtp_port, 'pki': str(work/'pki'), 'ready': str(work/'smtp.ready'),
+    smtp_listeners = {'wrongname': free_port(), 'expired': free_port()}
+    smtp_accounts = {name: {'user': f'{name}@mail.test', 'password': 'Sm tp"' + secrets.token_hex(8) + ' 🔑'} for name in ['team', 'tenant', 'second', 'sendera', 'senderb', 'senderc', 'senderd', 'profile']}
+    (work/'smtp.json').write_text(json.dumps({'control': free_port(), 'port': smtp_port, 'listeners': smtp_listeners, 'pki': str(work/'pki'), 'ready': str(work/'smtp.ready'),
         'accounts': {a['user']: sha(a['password']) for a in smtp_accounts.values()}}))
-    (work/'smtp-fixture.json').write_text(json.dumps({'port': smtp_port, 'control': json.loads((work/'smtp.json').read_text())['control'], 'accounts': smtp_accounts}))
-    (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'ports[] = {p}\n' for p in ports.values()) + f'smtpports[] = {smtp_port}\n'
+    (work/'smtp-fixture.json').write_text(json.dumps({'port': smtp_port, 'listeners': smtp_listeners, 'control': json.loads((work/'smtp.json').read_text())['control'], 'accounts': smtp_accounts}))
+    (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'ports[] = {p}\n' for p in ports.values()) + ''.join(f'smtpports[] = {p}\n' for p in [smtp_port, *smtp_listeners.values()])
         + f'[tls]\ncafile = {work}/pki/ca.pem\n[trust]\nmap[] = "smtp.provider.test = imap.provider.test:{ports["main"]}:tls"\n')
     imap = subprocess.Popen([sys.executable, '-I', str(root/'tests/mail/imap_server.py'), str(work/'imap.json')])
     for _ in range(100):
@@ -114,6 +116,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/backfill.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/links.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/compose.php')], check=True, env=env)
+    # Personal sending over port 465 (implicit TLS, certificate checked) in a network namespace of its own.
+    subprocess.run([sys.executable, '-B', str(root/'tests/mail/port465.py'), str(work)], check=True, env=env)
     with (work/'http.log').open('w') as log:
         web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=env, stdout=log, stderr=log)
         time.sleep(.4)

@@ -404,6 +404,55 @@ finally:
     parallel.wait(timeout=10)
 print(f'First send before any save: {len(received())} handoffs in total, parallel server with 5 workers')
 
+# Further personal senders over the real routes: 2706 has the profile's account and the setup permission; its personal
+# IMAP mailbox "Lena Flow D" has no sender of its own, so an answer from it needs a deliberate choice.
+lena = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+$db->insert('user', ['id' => 2706, 'name' => 'Lena Flow', 'email' => 'user2706@firma.test', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0, 'created' => $now]);
+$db->insert('permission', ['userid' => 2706, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view', 'add', 'edit', 'send']]), 'mail' => json_encode(['mailbox' => ['view', 'add', 'edit']])]);
+$db->update('user', ['smtphost' => 'mail.test', 'smtpuser' => 'lena-flow@firma.test', 'emailsender' => 'Lena Flow', 'emailsignature' => '<p>Lena persönlich</p>'], ['id = ?' => 2706]);
+$db->update('user', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'user', $db->fetchRow('SELECT * FROM user WHERE id = 2706'), 'personal-2706')], ['id = ?' => 2706]);
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'Lena Flow D', 'address' => 'lena-d@firma.test', 'type' => 'personal', 'owneruserid' => 2706, 'imaphost' => 'mail.test', 'imapport' => 993, 'imapsecurity' => 'tls',
+	'imapuser' => 'lena-d@firma.test', 'syncenabled' => 0, 'created' => $now]);
+$box = (int)$db->lastInsertId();
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => 2706, 'created' => $now]);
+$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $box, 'sourcekey' => hash('sha256', 'composeflow-lena'), 'source' => 'import', 'folder' => 'INBOX', 'subject' => 'Frage an Lena D', 'fromname' => 'Eva Einkauf',
+	'fromaddress' => 'einkauf@flow-kaelte.test', 'recipients' => json_encode([['name' => '', 'address' => 'lena-d@firma.test']]), 'messageid' => 'lena-d@flow-kaelte.test', 'bodytext' => 'Frage', 'searchtext' => 'Frage',
+	'receivedutc' => $now, 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/composeflow/lena', 'rawsize' => 1, 'rawsha256' => str_repeat('d', 64), 'created' => $now]);
+echo json_encode(['box' => $box, 'message' => (int)$db->lastInsertId()]);
+''')
+LENA = Session(2706)
+status, page, _ = LENA.get('/mail/mailbox/index')
+check(status == 200 and '/mail/mailbox/edit/type/sender' in page and '/mail/mailbox/edit/type/sender' not in reader.get('/mail/mailbox/index')[1], 'Further sender offered to users with the setup permission only')
+status, page, _ = LENA.get('/mail/mailbox/edit/type/sender')
+check(status == 200 and 'action="/mail/mailbox/sender"' in page and 'name="sendmode" value="own"' in page and 'value="client"' not in page and 'required' in page, 'Form of a further sender: own account only')
+account = smtp['accounts']['sendera']
+further = {'sendaddress': 'lena-vertrieb@firma.test', 'sendername': 'Lena Vertrieb', 'smtphost': 'mail.test', 'smtpport': str(smtp['port']), 'smtpsecure': 'ssl', 'smtpuser': account['user']}
+created = lambda: php("echo json_encode($db->fetchOne(\"SELECT id FROM mailbox WHERE address = 'lena-vertrieb@firma.test'\") ?: null);")
+check(LENA.get('/mail/mailbox/sender')[0] == 405 and LENA.post('/mail/mailbox/sender', further | {'smtppass': account['password']}, token=False)[0] == 403
+      and writer.post('/mail/mailbox/sender', further | {'smtppass': account['password']})[0] == 403 and created() is None, 'Only by POST with the token and the setup permission')
+status, page, _ = LENA.post('/mail/mailbox/sender', further | {'smtppass': 'falsch-' + account['password'][:4]})
+check(status == 422 and 'lena-vertrieb@firma.test' in page and account['password'][:4] not in page and created() is None, 'Refused login: the form again with its inputs, without the password, nothing stored')
+status, _, headers = LENA.post('/mail/mailbox/sender', further | {'smtppass': account['password']})
+FURTHER = created()
+check(status == 302 and headers['Location'].startswith(f'/mail/mailbox/view/id/{FURTHER}'), 'Further sender created after its connection test: ' + str((status, headers.get('Location'))))
+status, page, _ = LENA.get(f'/mail/mailbox/view/id/{FURTHER}')
+check(status == 200 and 'Nur Versand' in page and 'id="mail-sender"' in page and 'value="client"' not in page and account['password'] not in page and 'v2:' not in page, 'Shown as sending only, with its sender form, without secrets')
+status, page, _ = LENA.get('/mail/compose/edit')
+options = re.findall(r'<option value="([^"]*)"[^>]*?( selected)?>', re.search(r'<select[^>]*id="mail-identity".*?</select>', page, re.S).group(0))
+check(options == [('user', ' selected'), (f'mailbox:{FURTHER}', '')], 'New message: the profile preselected, the further sender offered: ' + str(options))
+status, page, _ = LENA.get(f'/mail/compose/edit?kind=reply&source={lena["message"]}')
+select = re.search(r'<select[^>]*id="mail-identity"[^>]*>.*?</select>', page, re.S).group(0)
+check('required' in select and re.findall(r'<option value="([^"]*)"[^>]*?( selected)?>', select) == [('', ' selected'), ('user', ''), (f'mailbox:{FURTHER}', '')], 'Answer from an unassigned mailbox: nothing preselected, a choice required')
+fields = editor(page)
+status, body, _ = LENA.post('/mail/compose/save', replace(fields, identity='', subject='Re: Frage an Lena D'), headers=xhr)
+check(status == 422 and json.loads(body)['error'] == 'MAIL_COMPOSE_SENDER_CHOOSE' and 'Absender' in json.loads(body)['message'], 'Saving without a sender asks for one')
+before = len(received())
+status, _, headers = LENA.post('/mail/compose/send', replace(fields, identity=f'mailbox:{FURTHER}', body='<p>Antwort mit gewähltem Absender</p>'))
+sent = received()[before:]
+check(status == 302 and len(sent) == 1 and sent[0]['from'] == 'lena-vertrieb@firma.test' and b'In-Reply-To: <lena-d@flow-kaelte.test>' in sent[0]['raw'], 'Sent once with the chosen sender: ' + str((status, headers.get('Location'))))
+CHOOSE = lena['message']
+
 # Headless Chromium: answer from the message, autosave, reload, send by double click, outcome.
 script = r'''
 (async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
@@ -453,7 +502,16 @@ script = r'''
   type('bounce@flow-kaelte.test');await new Promise(r=>setTimeout(r,450));type('einkauf@flow-kaelte.test');
   await new Promise(r=>setTimeout(r,2600));jq.ajax=ajax;
   check(list.hidden&&list.textContent==='','No hint after the address changed: '+list.textContent);
-  result.textContent='PASS: answered from the message, saved automatically, resumed after reload, sent once by double click, signature replaced on a change of sender, hint shown and replaced';
+  // An answer from a personal mailbox without its own sender: nothing is sent before the author chose one.
+  await load(()=>frame.src='/mail/compose/edit?kind=reply&source=CHOOSE&actor=2706&tenant=1&locale=LOCALE','choose');
+  await wait(()=>frame.contentWindow.tinymce&&frame.contentWindow.tinymce.get('mail-body'),'choose editor');
+  const choose=doc().querySelector('[data-mail-identity]'),path=frame.contentWindow.location.pathname+frame.contentWindow.location.search;
+  check(choose.required&&choose.value===''&&!choose.checkValidity()&&!overflow(),'A sender must be chosen');
+  doc().querySelector('[data-mail-send]').click();await new Promise(r=>setTimeout(r,800));
+  check(frame.contentWindow.location.pathname+frame.contentWindow.location.search===path&&doc().querySelector('input[name=id]').value==='0','Not sent and not stored without a sender');
+  choose.value='user';choose.dispatchEvent(new Event('change',{bubbles:true}));
+  check(choose.checkValidity()&&frame.contentWindow.tinymce.get('mail-body').getBody().textContent.includes('Lena persönlich'),'Chosen: its signature inserted');
+  result.textContent='PASS: answered from the message, saved automatically, resumed after reload, sent once by double click, signature replaced on a change of sender, hint shown and replaced, sender chosen deliberately';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
@@ -468,7 +526,7 @@ for locale, text in texts.items():
         label = f'{locale} {width}'
         before = len(received())
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:1100px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
-                                         % (width, script.replace('LOCALE', locale).replace('MESSAGE', str(message)).replace('LABEL', label).replace('TEXT', json.dumps(text))))
+                                         % (width, script.replace('LOCALE', locale).replace('MESSAGE', str(message)).replace('LABEL', label).replace('TEXT', json.dumps(text)).replace('CHOOSE', str(CHOOSE))))
         browser = subprocess.run(chromium + ['--virtual-time-budget=120000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-compose-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=240)
         match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
         check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
@@ -479,7 +537,9 @@ for locale, text in texts.items():
         query = f'actor=2701&tenant=1&locale={locale}'
         for name, path in [('compose-reply', f'/mail/compose/edit?kind=reply&source={REQUEST}&{query}'), ('compose-hint', f'/mail/compose/edit?kind=reply&source={marketing}&{query}'), ('compose-new', f'/mail/compose/edit?{query}'), ('compose-outcome', f'/mail/compose/view/id/{SEND}?{query}'),
                            ('compose-drafts', f'/mail/compose/index?{query}'), ('compose-message', f'/mail/index/message/id/{message}?{query}'), ('compose-sender', f'/mail/mailbox/view/id/{BOX}?actor=4&tenant=1&locale={locale}'),
-                           ('compose-history', f'/host/contacts/contact/2751?{query}')]:
+                           ('compose-history', f'/host/contacts/contact/2751?{query}'), ('compose-choose', f'/mail/compose/edit?kind=reply&source={CHOOSE}&actor=2706&tenant=1&locale={locale}'),
+                           ('mailbox-sender-new', f'/mail/mailbox/edit/type/sender?actor=2706&tenant=1&locale={locale}'), ('mailbox-sender-personal', f'/mail/mailbox/view/id/{FURTHER}?actor=2706&tenant=1&locale={locale}'),
+                           ('mail-inbox-senders', f'/mail/index?actor=2706&tenant=1&locale={locale}'), ('mailbox-list-senders', f'/mail/mailbox/index?actor=2706&tenant=1&locale={locale}')]:
             target = shots/f'{name}-{locale[:2]}-{width}.png'
             subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=10000', f'--window-size={width},{1100 if width > 500 else 2000}', '--screenshot='+str(target),
                                        '--user-data-dir='+str(work/f'chromium-compose-shot-{width}'), address+path], capture_output=True, timeout=90)

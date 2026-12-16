@@ -97,10 +97,14 @@ Entwicklungsstand.
   angenommen“, „Teilweise angenommen“ (abgelehnte Adressen nur für den Verfasser), „Nicht
   gesendet“ (Entwurf bleibt bearbeitbar) oder „Versand unklar – vor erneutem Senden prüfen“.
   Die Nachricht zeigt, wer sie bereits beantwortet hat; parallele Antworten werden verhindert.
-  Absender: das persönliche SMTP-Konto des Profils oder ein von der Administration
-  eingerichteter Absender eines gemeinsamen Postfachs (Mandantenkonto oder eigenes Konto,
-  mit Verbindungstest ohne Versand); Senden als gemeinsames Postfach erlaubt die
-  Administration je Mitglied ausdrücklich. Wahlweise legt DEWAWI eine Kopie im Ordner
+  Absender: das persönliche SMTP-Konto des Profils (Standard), weitere persönliche Absender mit
+  eigenem SMTP-Konto – auch ohne IMAP-Postfach (*Weiteren Absender einrichten*) oder als
+  Absender eines eigenen IMAP-Postfachs – oder ein von der Administration eingerichteter
+  Absender eines gemeinsamen Postfachs (Mandantenkonto oder eigenes Konto, jeweils mit
+  Verbindungstest ohne Versand); Senden als gemeinsames Postfach erlaubt die Administration je
+  Mitglied ausdrücklich. Antworten aus einem Postfach nutzen dessen Absender; ohne eindeutige
+  Zuordnung wählt der Verfasser bewusst, ein gemeinsamer Absender wird nie wegen seiner
+  Position in der Liste vorgewählt. Wahlweise legt DEWAWI eine Kopie im Ordner
   *Gesendet* des Postfachs ab (Standard aus). Siehe
   [E-Mails schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3), Messungen:
   [Schreiben](docs/mail-inbox.md#writing-measurements-e3).
@@ -396,7 +400,12 @@ Entwicklungsstand.
   Wiederholte, parallele oder nach verlorener Antwort erneute Anfragen ergeben einen Entwurf und
   höchstens eine Übergabe; ohne Kennung oder mit abweichendem Inhalt nach dem Versand wird nur
   gespeichert, nicht gesendet. Nach einer Teilannahme steht jede abgelehnte Adresse im neuen
-  Entwurf wieder in ihrem Feld (An, CC, BCC); eine BCC-Adresse wird nie sichtbar. Einzelkorrespondenz (Zweck `correspondence`, nur mit dem
+  Entwurf wieder in ihrem Feld (An, CC, BCC); eine BCC-Adresse wird nie sichtbar. Weitere
+  persönliche Absender richtet nur ihr Inhaber ein (Recht zur Postfacheinrichtung), nie mit dem
+  Mandantenkonto und nie mit der Adresse eines anderen Postfachs; ihr Passwort ist an Postfach
+  und Endpunkt gebunden. Ein Fehler des gewählten Absenders (Passwort, Rechte, Entfernung,
+  Adresskonflikt mit einem gemeinsamen Postfach) stoppt den Versand; nie wird ein anderer
+  Absender verwendet. Einzelkorrespondenz (Zweck `correspondence`, nur mit dem
   reservierten Versuch des eigenen Entwurfs) geht an Adressen mit reiner Werbesperre (manuell,
   Abmeldung) mit dem Hinweis „Für diese Adresse ist Werbung gesperrt.“ im Editor; Kampagnen
   bleiben gesperrt. Zustellfehler, Beschwerden, unklare Gründe und Prüffehler verhindern die
@@ -623,7 +632,8 @@ Entwicklungsstand.
   `mailmessagelinklog`.
 - E-Mails schreiben (Migrationen 014–016): Nach dem Update darf niemand als gemeinsames
   Postfach senden und kein Postfach hat einen Absender. Persönlich schreibt, wer das Recht
-  „E-Mails senden“ und ein SMTP-Konto im Profil hat. Für gemeinsame Postfächer richtet die
+  „E-Mails senden“ und ein SMTP-Konto im Profil oder einen weiteren persönlichen Absender hat.
+  Für gemeinsame Postfächer richtet die
   Administration in den Postfachdetails den Absender ein (Verbindungstest ohne Versand) und
   erlaubt einzelnen Mitgliedern das Senden; die Kopie in *Gesendet* ist optional. Sicherungen
   enthalten die neuen Tabellen und die privaten Dateien unter `files/mail/` (Entwurfsanhänge,
@@ -690,8 +700,9 @@ Entwicklungsstand.
   gespeichert ist. Fehlgeschlagene Versandversuche ohne Versandzeit stehen im Verlauf vorn und
   fallen aus einem Zeitraumfilter heraus.
 - E-Mails schreiben: Jede Nachricht aus einem untergeordneten Mandanten wird blockiert
-  (Reichweite der Sperrliste, Rückmeldung an den Verfasser). Persönliches Senden nutzt
-  fest Port 465 mit SSL. Die Kopie in *Gesendet* wird nur nach der Annahme durch den
+  (Reichweite der Sperrliste, Rückmeldung an den Verfasser). Das Profilkonto sendet fest über
+  Port 465 mit SSL/TLS (Zertifikat geprüft); weitere persönliche Absender nutzen ihren
+  eingetragenen Port. Die Kopie in *Gesendet* wird nur nach der Annahme durch den
   Mailserver mit dem nächsten Abruf angelegt; ein Postfach ohne IMAP erhält keine. Die Liste
   der Entwürfe zeigt die 100 zuletzt geänderten. Keine Vorlagen, Serienbriefe, zeitversetzter
   Versand oder KI-Vorschläge.

@@ -112,6 +112,8 @@ class Mail_Model_Inbox
 			. ' WHERE r.clientid = ? AND r.serverstate = \'rejected\' AND r.userid = ? GROUP BY m.mailboxid', [$this->clientId, $this->userId]);
 		$rows = $this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.owneruserid', 'b.imaphost', 'b.syncenabled', 'b.syncblocked', 'b.syncstatus', 'b.failures', 'b.lastsuccess', 'canwork' => 'mu.canwork'])
 			->joinLeft(['f' => 'mailfolder'], $this->db->quoteInto('f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?', Mail_Service_Sync::FOLDER), ['servercount', 'pendingcount'])
+			// A further personal sender without IMAP connection (Mail_Service_Mailbox::createSender()) has no messages to read.
+			->where("NOT (b.type = 'personal' AND b.imaphost IS NULL AND b.sendmode IS NOT NULL)")
 			->order(['b.name', 'b.id']));
 		foreach ($rows as &$row) $row += ['unread' => (int)($counts[$row['id']] ?? 0), 'refused' => (int)($refused[$row['id']] ?? 0)];
 		return $rows;

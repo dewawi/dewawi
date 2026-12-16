@@ -2,6 +2,8 @@
 
 Nothing is relayed: accepted messages stay in memory and are reported over a JSON-line control port. Logins are only
 compared with SHA-256 values of the configured passwords; the log never contains credentials or message content.
+Configuration: `port` (implicit TLS with `cert`, default the valid certificate of the test CA) and optional `listeners`
+(certificate name => port) for handshakes that must be refused.
 Control ops: `configure` sets the behaviour (reject: addresses answered 550 at RCPT TO; data: accept, reject (554 after
 the content), drop (connection closed after the content, no answer) or before (closed before DATA); auth: ok or fail),
 `state` reports logins, the command log and the received messages (envelope, size, SHA-256, base64 content), `reset`.
@@ -140,11 +142,17 @@ class Session:
 async def main(config_path):
     config = json.loads(Path(config_path).read_text())
     server = Server(config)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     pki = Path(config['pki'])
-    context.load_cert_chain(pki/'valid.pem', pki/'valid.key')
-    servers = [await asyncio.start_server(server.control, '127.0.0.1', config['control']),
-               await asyncio.start_server(server.session, '127.0.0.1', config['port'], ssl=context, limit=64 * 1024 * 1024)]
+
+    def context(cert):
+        result = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        result.load_cert_chain(pki/f'{cert}.pem', pki/f'{cert}.key')
+        return result
+    # The main port presents `cert` (default: the valid certificate); `listeners` adds ports with other certificates
+    # of the test CA (wrongname, expired) for the refused handshakes.
+    ports = {config['port']: config.get('cert', 'valid')} | {port: cert for cert, port in config.get('listeners', {}).items()}
+    servers = [await asyncio.start_server(server.control, '127.0.0.1', config['control'])]
+    servers += [await asyncio.start_server(server.session, '127.0.0.1', port, ssl=context(cert), limit=64 * 1024 * 1024) for port, cert in ports.items()]
     Path(config['ready']).write_text('ready')
     await asyncio.gather(*(s.serve_forever() for s in servers))
 

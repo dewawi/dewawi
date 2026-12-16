@@ -7,6 +7,7 @@ $imap = (bool)array_filter($this->rows, static fn($row) => !empty($row['imaphost
 <div class="dw-mail-header">
 	<div class="dw-mail-actions">
 		<?php if ($this->createPersonal): ?><a class="dw-btn dw-btn--primary" href="<?php echo $e($url(['action' => 'edit', 'type' => 'personal'])); ?>"><?php echo $e($this->translate('MAIL_SETUP_PERSONAL')); ?></a><?php endif; ?>
+		<?php if ($this->createPersonal): ?><a class="dw-btn" href="<?php echo $e($url(['action' => 'edit', 'type' => 'sender'])); ?>"><?php echo $e($this->translate('MAIL_SETUP_SENDER')); ?></a><?php endif; ?>
 		<?php if ($this->admin): ?><a class="dw-btn" href="<?php echo $e($url(['action' => 'edit', 'type' => 'shared'])); ?>"><?php echo $e($this->translate('MAIL_SETUP_SHARED')); ?></a><?php endif; ?>
 		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_INBOX')); ?></a>
 	</div>

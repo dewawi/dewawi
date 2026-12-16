@@ -4,11 +4,13 @@
  * Writing email in the selected (home) tenant: who may send as whom, the private drafts of each author and their
  * attachments. A draft belongs to its author only; it is never an IMAP draft and never visible to colleagues.
  *
- * Senders (identities): "user" is the author's own SMTP account of the profile (free send permission of contacts,
- * contacts/email/send); a shared mailbox can be used by members with the send permission (mailboxuser.cansend) once an
- * administrator configured its sender (Mail_Service_Mailbox::sender()). Replies and forwards of a message use the
- * sender of the message's mailbox: the owner's profile account for a personal mailbox, the shared mailbox otherwise.
- * Every check is repeated when sending (Mail_Service_Send).
+ * Senders (identities): "user" is the author's own SMTP account of the profile, the default (free send permission of
+ * contacts, contacts/email/send); further personal senders are own personal mailboxes with their own sending account,
+ * with or without IMAP connection ("mailbox:N", same permission); a shared mailbox can be used by members with the send
+ * permission (mailboxuser.cansend) once an administrator configured its sender (Mail_Service_Mailbox::sender()).
+ * Replies and forwards of a message use the sender of the message's mailbox: the shared mailbox; for a personal mailbox
+ * its own sender, the profile account when the addresses match, otherwise one the owner chooses deliberately. A sender
+ * is never replaced by another one. Every check is repeated when sending (Mail_Service_Send).
  */
 class Mail_Service_Compose
 {
@@ -73,11 +75,35 @@ class Mail_Service_Compose
 			. " JOIN user u ON u.id = mu.userid AND u.clientid = mu.clientid AND u.activated = 1 AND u.deleted = 0 WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0 AND b.type = 'shared'",
 			[$this->userId, $this->clientId, $mailboxId]);
 		if (!$row) return null;
+		return (int)$row['cansend'] ? $this->mailboxSender($row) : ['problem' => 'send_denied'] + $this->mailboxSender($row);
+	}
+
+	/**
+	 * Further personal senders of the user: own personal mailboxes with their own sending account, by name. Problem codes
+	 * as for the profile (permission, shared_conflict: the address belongs to a shared mailbox) and shared().
+	 */
+	public function senders(): array
+	{
+		$list = [];
+		foreach ($this->db->fetchAll("SELECT b.* FROM mailbox b JOIN user u ON u.id = b.owneruserid AND u.clientid = b.clientid AND u.activated = 1 AND u.deleted = 0"
+			. " WHERE b.clientid = ? AND b.owneruserid = ? AND b.type = 'personal' AND b.deleted = 0 AND b.sendmode = 'own' ORDER BY b.name, b.id", [$this->clientId, $this->userId]) as $row) {
+			$identity = $this->mailboxSender($row);
+			if (!$this->permission->hasActionPermission('contacts', 'contact', 'send')) $identity['problem'] = 'permission';
+			elseif ($this->db->fetchOne("SELECT 1 FROM mailbox WHERE clientid = ? AND deleted = 0 AND type = 'shared' AND (LOWER(address) = ? OR LOWER(sendaddress) = ?) LIMIT 1", [$this->clientId, $identity['address'], $identity['address']]))
+				$identity['problem'] = 'shared_conflict';
+			$list[] = $identity;
+		}
+		return $list;
+	}
+
+	// The sender of a mailbox row (shared or personal) with the problem of its sending account.
+	private function mailboxSender(array $row): array
+	{
 		$identity = ['key' => 'mailbox:' . (int)$row['id'], 'mailboxid' => (int)$row['id'], 'address' => strtolower((string)($row['sendaddress'] ?: $row['address'])),
 			'name' => (string)($row['sendername'] ?: $row['name']), 'mailbox' => (string)$row['name'], 'signature' => (string)$row['sendsignature'], 'problem' => null, 'conflict' => null];
-		if (!(int)$row['cansend']) return ['problem' => 'send_denied'] + $identity;
 		try { self::senderSmtp($this->db, $row); }
-		catch (DomainException $exception) { return ['problem' => $exception->getMessage()] + $identity; }
+		catch (DomainException $exception) { $identity['problem'] = $exception->getMessage(); }
+		catch (RuntimeException $exception) { $identity['problem'] = 'sender_password'; }
 		return $identity;
 	}
 
@@ -111,10 +137,10 @@ class Mail_Service_Compose
 		return hash('sha256', json_encode([DEEC_Mail_NetworkPolicy::host($endpoint['host']) ?? strtolower($endpoint['host']), (int)$endpoint['port'], $endpoint['secure'], $endpoint['user']], JSON_THROW_ON_ERROR));
 	}
 
-	/** Every sender this user may write new messages with (usable ones and those with a problem to fix). */
+	/** Every sender this user may write new messages with (usable ones and those with a problem to fix): the profile, further personal senders, shared mailboxes. */
 	public function identities(): array
 	{
-		$list = [$this->personal()];
+		$list = [$this->personal(), ...$this->senders()];
 		foreach ($this->db->fetchCol("SELECT b.id FROM mailbox b JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id WHERE b.clientid = ? AND mu.userid = ? AND mu.cansend = 1 AND b.deleted = 0 AND b.type = 'shared' ORDER BY b.name, b.id",
 			[$this->clientId, $this->userId]) as $id) if ($identity = $this->shared((int)$id)) $list[] = $identity;
 		return $list;
@@ -131,15 +157,22 @@ class Mail_Service_Compose
 	}
 
 	/**
-	 * Senders allowed for a draft: any usable one for a new message; for a reply or forward only the sender of the
-	 * source message's mailbox, and only for a reader who may send as it.
+	 * Senders allowed for a draft: any one for a new message; for a reply or forward only senders of the source message's
+	 * mailbox, and only for a reader who may send as it: the shared mailbox; for an own personal mailbox its own sender,
+	 * else the profile account with the mailbox's address, else every personal sender (the author chooses one).
 	 * @return array list of identities (with problems); empty when the source does not allow writing from it
 	 */
 	public function allowed(string $kind, ?array $source): array
 	{
 		if ($kind === 'new') return $this->identities();
 		if (!$source) return [];
-		if ($source['mailboxtype'] === 'personal') return (int)$source['owneruserid'] === $this->userId ? [$this->personal()] : [];
+		if ($source['mailboxtype'] === 'personal') {
+			if ((int)$source['owneruserid'] !== $this->userId) return [];
+			$personal = [$this->personal(), ...$this->senders()];
+			foreach ($personal as $identity) if ($identity['mailboxid'] === (int)$source['mailboxid']) return [$identity];
+			$address = strtolower((string)$this->db->fetchOne('SELECT address FROM mailbox WHERE clientid = ? AND id = ?', [$this->clientId, (int)$source['mailboxid']]));
+			return $personal[0]['address'] === $address ? [$personal[0]] : $personal;
+		}
 		$identity = $this->shared((int)$source['mailboxid']);
 		return $identity ? [$identity] : [];
 	}
@@ -173,9 +206,11 @@ class Mail_Service_Compose
 		$source = $sourceId ? $this->source($sourceId) : null;
 		$identities = array_values(array_filter($this->allowed($kind, $source), fn(array $identity) => $identity['problem'] === null));
 		if (!$identities) throw new RuntimeException('MAIL_COMPOSE_DENIED', 403);
-		$identity = $identities[0];
-		foreach ($identities as $candidate) if ($candidate['key'] === $identityKey) $identity = $candidate;
-		$values = ['kind' => $kind, 'sourceid' => $sourceId, 'identity' => $identity['key'], 'recipients' => '', 'cc' => '', 'bcc' => '', 'subject' => '', 'body' => self::signature($identity['signature'])];
+		// The sender asked for, the only usable one, or for a new message the profile account; otherwise the author
+		// chooses (never a shared sender because of its position in the list).
+		$identity = count($identities) === 1 ? $identities[0] : null;
+		foreach ($identities as $candidate) if ($candidate['key'] === $identityKey || (!$identity && $kind === 'new' && $candidate['key'] === 'user')) $identity = $candidate;
+		$values = ['kind' => $kind, 'sourceid' => $sourceId, 'identity' => $identity['key'] ?? '', 'recipients' => '', 'cc' => '', 'bcc' => '', 'subject' => '', 'body' => self::signature($identity['signature'] ?? '')];
 		if (!$source) return $values;
 		$own = $this->own($source);
 		$addresses = fn(array $list) => array_values(array_filter(array_map(fn(array $item) => strtolower((string)$item['address']), $list), fn(string $address) => DEEC_Filter::isValidEmail($address)));
@@ -393,10 +428,12 @@ class Mail_Service_Compose
 		throw $state === 'open' ? new RuntimeException('MAIL_DRAFT_CONFLICT', 409) : new RuntimeException('MAIL_DRAFT_CLOSED', 410);
 	}
 
-	// The sender of a draft: one of the allowed and usable ones (repeated with every change). @throws 403
+	// The sender of a draft: one of the allowed and usable ones (repeated with every change). @throws 422 none chosen, 403
 	private function identity(string $kind, ?array $source, string $key): array
 	{
-		foreach ($this->allowed($kind, $source) as $identity) if ($identity['key'] === $key && $identity['problem'] === null) return $identity;
+		$allowed = $this->allowed($kind, $source);
+		foreach ($allowed as $identity) if ($identity['key'] === $key && $identity['problem'] === null) return $identity;
+		if ($key === '' && array_filter($allowed, fn(array $identity) => $identity['problem'] === null)) throw new DomainException('MAIL_COMPOSE_SENDER_CHOOSE');
 		throw new RuntimeException('MAIL_COMPOSE_DENIED', 403);
 	}
 

@@ -1,0 +1,44 @@
+<?php
+// Sender form of a mailbox (view.phtml) and of a new personal sender without IMAP mailbox (sender.phtml): the tenant
+// account only for shared mailboxes; a new sender always has its own account.
+$e = fn($value) => $this->escape((string)$value);
+$sender = $this->sender;
+$created = empty($this->id);
+?>
+<form class="dw-mail-form" method="post" action="<?php echo $e($this->action); ?>" autocomplete="off">
+	<?php if ($created): ?>
+	<input type="hidden" name="sendmode" value="own">
+	<?php else: ?>
+	<fieldset class="dw-mail-choice">
+		<legend class="dw-label"><?php echo $e($this->translate('MAIL_SENDER_ACCOUNT')); ?></legend>
+		<label class="dw-mail-check"><input type="radio" name="sendmode" value=""<?php echo $sender['mode'] === null ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_SENDER_MODE_NONE')); ?></label>
+		<?php if ($sender['shared']): ?>
+		<label class="dw-mail-check"><input type="radio" name="sendmode" value="client"<?php echo $sender['mode'] === 'client' ? ' checked' : ''; ?><?php echo $sender['client'] ? '' : ' disabled'; ?>> <?php echo $e($sender['client'] ? sprintf($this->translate('MAIL_SENDER_MODE_CLIENT'), $sender['client']['user'], $sender['client']['host']) : $this->translate('MAIL_SENDER_MODE_CLIENT_NONE')); ?></label>
+		<?php endif; ?>
+		<label class="dw-mail-check"><input type="radio" name="sendmode" value="own"<?php echo $sender['mode'] === 'own' ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_SENDER_MODE_OWN')); ?></label>
+	</fieldset>
+	<?php endif; ?>
+	<div class="dw-mail-grid">
+		<label class="dw-label" for="mail-sendaddress"><?php echo $e($this->translate('MAIL_SENDER_ADDRESS')); ?></label>
+		<input class="dw-input" id="mail-sendaddress" name="sendaddress" type="email" maxlength="254" value="<?php echo $e($sender['address']); ?>"<?php echo $created ? ' required' : ''; ?>>
+		<label class="dw-label" for="mail-sendername"><?php echo $e($this->translate('MAIL_SENDER_NAME')); ?></label>
+		<input class="dw-input" id="mail-sendername" name="sendername" maxlength="255" value="<?php echo $e($sender['name']); ?>" placeholder="<?php echo $e($this->placeholder); ?>">
+		<label class="dw-label" for="mail-sendsignature"><?php echo $e($this->translate('MAIL_SENDER_SIGNATURE')); ?></label>
+		<textarea class="dw-input" id="mail-sendsignature" name="sendsignature" rows="3"><?php echo $e($sender['signature']); ?></textarea>
+	</div>
+	<fieldset class="dw-mail-grid" data-mail-sender-own>
+		<legend class="dw-label"><?php echo $e($this->translate($created ? 'MAIL_SENDER_ACCOUNT' : 'MAIL_SENDER_MODE_OWN')); ?></legend>
+		<label class="dw-label" for="mail-smtphost"><?php echo $e($this->translate('MAIL_SENDER_SERVER')); ?></label>
+		<input class="dw-input" id="mail-smtphost" name="smtphost" maxlength="255" value="<?php echo $e($sender['smtphost']); ?>"<?php echo $created ? ' required' : ''; ?>>
+		<label class="dw-label" for="mail-smtpport"><?php echo $e($this->translate('MAIL_SENDER_PORT')); ?></label>
+		<input class="dw-input" id="mail-smtpport" name="smtpport" type="number" min="1" max="65535" value="<?php echo (int)$sender['smtpport']; ?>">
+		<label class="dw-label" for="mail-smtpsecure"><?php echo $e($this->translate('MAIL_SENDER_SECURITY')); ?></label>
+		<select class="dw-select" id="mail-smtpsecure" name="smtpsecure"><option value="ssl"<?php echo $sender['smtpsecure'] === 'ssl' ? ' selected' : ''; ?>>SSL/TLS</option><option value="tls"<?php echo $sender['smtpsecure'] === 'tls' ? ' selected' : ''; ?>>STARTTLS</option></select>
+		<label class="dw-label" for="mail-smtpuser"><?php echo $e($this->translate('MAIL_USERNAME')); ?></label>
+		<input class="dw-input" id="mail-smtpuser" name="smtpuser" maxlength="255" value="<?php echo $e($sender['smtpuser']); ?>"<?php echo $created ? ' required' : ''; ?>>
+		<label class="dw-label" for="mail-smtppass"><?php echo $e($this->translate('MAIL_PASSWORD')); ?></label>
+		<input class="dw-input" id="mail-smtppass" name="smtppass" type="password" autocomplete="new-password" placeholder="<?php echo $e($sender['password'] === 'ready' ? $this->translate('MAIL_SENDER_PASSWORD_KEEP') : ''); ?>"<?php echo $created ? ' required' : ''; ?>>
+	</fieldset>
+	<p class="dw-field__description"><?php echo $e($this->translate('MAIL_SENDER_TEST_HELP')); ?></p>
+	<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($this->translate($created ? 'MAIL_SENDER_CREATE' : 'MAIL_SENDER_SAVE')); ?></button>
+</form>
