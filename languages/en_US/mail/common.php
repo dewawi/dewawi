@@ -412,6 +412,8 @@ return [
 	'MAIL_COMPOSE_NOTICE_CONFLICT' => 'The draft was changed meanwhile.',
 	'MAIL_COMPOSE_NOTICE_CLOSED' => 'The draft was already sent or discarded.',
 	'MAIL_COMPOSE_NOTICE_AGAIN' => 'New draft created. Please check it, then send.',
+	'MAIL_COMPOSE_NOTICE_RESEND' => 'Draft saved but not sent: please check it and send again.',
+	'MAIL_COMPOSE_NOTICE_COPIED' => 'This message was already sent or discarded. Your different input is kept in this new draft; none of it was sent.',
 	'MAIL_DRAFT_CONFLICT' => 'This draft was changed in another window. Your input here is not saved.',
 	'MAIL_DRAFT_CLOSED' => 'The draft was already sent or discarded.',
 	'MAIL_REPLY_EXISTS' => 'This message was answered meanwhile. Please check whether your reply is still needed.',

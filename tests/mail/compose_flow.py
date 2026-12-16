@@ -16,6 +16,8 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -110,13 +112,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Session:
-    def __init__(self, actor, tenant=1, locale='de_DE'):
+    def __init__(self, actor, tenant=1, locale='de_DE', base=None):
+        self.base = base or address
         self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
         self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
 
     def open(self, path, data=None, headers=None):
-        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        request = urllib.request.Request(self.base + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
         try:
             response = self.opener.open(request, timeout=60)
         except urllib.error.HTTPError as error:
@@ -291,6 +294,115 @@ check('kind=reply' in writer.get(f'/mail/index/message/id/{REQUEST}')[1], 'Answe
 history = lambda session: session.post('/contacts/email/index/contactid/2751', {}, headers=xhr)[1]
 check(f'/mail/compose/view/id/{SEND}' in history(writer) and f'/mail/compose/view/id/{SEND}' not in history(reader), 'History: the author sees the sent message, a colleague does not')
 check(not [line for line in (work/'http.log').read_text().splitlines() if re.search(r'flow-kaelte|%40|@', line.split(': ', 1)[-1]) and ('GET' in line or 'POST' in line)], 'No address in any request line')
+
+# E3-09: a new message sent at once, before any save. The editor names it with its token: a repeated request, a lost
+# answer and parallel requests (a second PHP server with several worker processes, two sessions of the same user) give
+# one draft, one attempt and one handoff; a form without the token or a changed state under a sent release is stored as
+# a draft and never sent; two messages begun separately with the same content are sent twice.
+def first_send(subject):
+    status, page, _ = writer.get(f'/mail/compose/edit?identity=mailbox:{BOX}')
+    fields = replace(editor(page), identity=f'mailbox:{BOX}', recipients='einkauf@flow-kaelte.test', subject=subject, body='<p>Sofort gesendet</p>')
+    return fields, dict(fields)['token']
+
+
+def by_token(token):
+    return php(f"echo json_encode($db->fetchAll('SELECT d.id, d.state, d.revision, (SELECT COUNT(*) FROM mailsend s WHERE s.draftid = d.id) AS sends FROM maildraft d WHERE d.token = ?', ['{token}']));")
+
+
+def follow(session, location):
+    seen = [location]
+    while location and not re.fullmatch(r'/mail/compose/view/id/[0-9]+', location.split('?')[0]) and len(seen) < 5:
+        location = session.get(location)[2].get('Location', '')
+        seen.append(location)
+    return seen[-1]
+
+
+control({'op': 'reset'})
+fields, token = first_send('Sofort nacheinander')
+check(re.fullmatch(r'[0-9a-f]{32}', token) and dict(fields)['id'] == '0' and not by_token(token), 'A new editor carries its token and stores nothing')
+first = writer.post('/mail/compose/send', fields)[2].get('Location', '')
+second = writer.post('/mail/compose/send', fields)[2].get('Location', '')
+rows = by_token(token)
+check(re.fullmatch(r'/mail/compose/view/id/[0-9]+', first) and follow(writer, second) == first and len(rows) == 1 and rows[0]['state'] == 'sent' and rows[0]['sends'] == '1' and len(received()) == 1,
+      'The same unsaved form twice: one draft, one attempt, one handoff: ' + str((first, second, rows)))
+status, _, headers = writer.post('/mail/compose/send', replace(fields, subject='Sofort nacheinander – geändert'))
+copy = re.fullmatch(r'/mail/compose/edit/id/([0-9]+)\?notice=copied', headers.get('Location', ''))
+check(copy and int(copy.group(1)) != int(rows[0]['id']) and 'gesendet wurde nichts davon' in writer.get(headers['Location'])[1] and len(received()) == 1, 'A changed state under the sent release is kept as a new draft, not sent')
+status, _, headers = writer.post('/mail/compose/send', [(n, v) for n, v in first_send('Ohne Kennung')[0] if n != 'token'])
+check(re.fullmatch(r'/mail/compose/edit/id/[0-9]+\?notice=resend', headers.get('Location', '')) and len(received()) == 1, 'Without the token: stored, shown, not sent: ' + headers.get('Location', ''))
+# The answer is lost: the connection closes before the response; the repeated request finds the known attempt.
+fields, token = first_send('Antwort verloren')
+body = urllib.parse.urlencode(fields + [('_csrf', writer.token)]).encode()
+jar = next(h.cookiejar for h in writer.opener.handlers if isinstance(h, urllib.request.HTTPCookieProcessor))
+with socket.create_connection(('127.0.0.1', int(address.rsplit(':', 1)[1])), timeout=10) as raw:
+    raw.sendall(b'POST /mail/compose/send HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ' + str(len(body)).encode()
+                + b'\r\nCookie: ' + '; '.join(f'{c.name}={c.value}' for c in jar).encode() + b'\r\nConnection: close\r\n\r\n' + body)
+for _ in range(100):
+    if by_token(token) and by_token(token)[0]['state'] == 'sent':
+        break
+    time.sleep(.1)
+again = follow(writer, writer.post('/mail/compose/send', fields)[2].get('Location', ''))
+rows = by_token(token)
+check(len(rows) == 1 and rows[0]['sends'] == '1' and re.fullmatch(r'/mail/compose/view/id/[0-9]+', again) and len(received()) == 2, 'Lost answer, request repeated: the known attempt, no second handoff: ' + str((again, rows)))
+# Real parallelism: the same fixture in a PHP server with five worker processes.
+with socket.socket() as probe:
+    probe.bind(('127.0.0.1', 0))
+    parallel_port = probe.getsockname()[1]
+parallel = subprocess.Popen(['php', '-S', f'127.0.0.1:{parallel_port}', str(root/'tests/mail/router.php')], env=dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address, PHP_CLI_SERVER_WORKERS='5'),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    for _ in range(100):
+        try:
+            socket.create_connection(('127.0.0.1', parallel_port), timeout=.2).close()
+            break
+        except OSError:
+            time.sleep(.05)
+    base = f'http://127.0.0.1:{parallel_port}'
+    sessions = [Session(2701, base=base), Session(2701, base=base)]
+    check(sessions[0].token != sessions[1].token, 'Two independent sessions of the same user')
+
+    def burst(count, subject, autosave=False):
+        status, page, _ = sessions[0].get(f'/mail/compose/edit?identity=mailbox:{BOX}')
+        fields = replace(editor(page), identity=f'mailbox:{BOX}', recipients='einkauf@flow-kaelte.test', subject=subject, body='<p>Parallel</p>')
+        results, spans, gate = [None] * count, [None] * count, threading.Barrier(count)
+
+        def run(index):
+            session = sessions[index % 2]
+            gate.wait()
+            started = time.monotonic()
+            if autosave and index == 0:
+                results[index] = session.post('/mail/compose/save', replace(fields, body='<p>Parallel (Autosave)</p>'), headers=xhr)[0]
+            else:
+                results[index] = session.post('/mail/compose/send', fields)[2].get('Location', '')
+            spans[index] = (started, time.monotonic())
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(count)]
+        [thread.start() for thread in threads]
+        [thread.join() for thread in threads]
+        overlap = max(start for start, _ in spans) < min(end for _, end in spans)
+        return dict(fields)['token'], results, overlap
+
+    for count in [2, 5]:
+        before = len(received())
+        token, results, overlap = burst(count, f'Parallel {count}')
+        rows = by_token(token)
+        views = {follow(sessions[i % 2], location) for i, location in enumerate(results)}
+        check(overlap and len(rows) == 1 and rows[0]['state'] == 'sent' and rows[0]['sends'] == '1' and len(views) == 1 and len(received()) - before == 1,
+              f'{count} parallel first sends in two sessions: one draft, one attempt, one handoff: ' + str((overlap, rows, results)))
+    before = len(received())
+    token, results, overlap = burst(3, 'Parallel mit Autosave', autosave=True)
+    rows = by_token(token)
+    sent = received()[before:]
+    check(overlap and len(rows) == 1 and rows[0]['sends'] == '1' and len(sent) == 1 and results[0] in (200, 409, 410), 'Autosave overlapping two sends: one draft, one handoff: ' + str((rows, results)))
+    # Two messages begun separately with the same content: two handoffs.
+    before = len(received())
+    for _ in range(2):
+        status, page, _ = sessions[0].get(f'/mail/compose/edit?identity=mailbox:{BOX}')
+        sessions[0].post('/mail/compose/send', replace(editor(page), identity=f'mailbox:{BOX}', recipients='einkauf@flow-kaelte.test', subject='Zweimal gleich', body='<p>Gleich</p>'))
+    check(len(received()) - before == 2, 'Two separately begun identical messages: two handoffs')
+finally:
+    parallel.terminate()
+    parallel.wait(timeout=10)
+print(f'First send before any save: {len(received())} handoffs in total, parallel server with 5 workers')
 
 # Headless Chromium: answer from the message, autosave, reload, send by double click, outcome.
 script = r'''

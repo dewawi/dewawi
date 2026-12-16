@@ -30,7 +30,7 @@ $hints = function (string $field) use ($e) {
 		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url('index')); ?>"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></a>
 	</div>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--success" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['resend', 'copied'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php if ($this->error): ?><p class="dw-alert dw-alert--<?php echo str_starts_with($this->error, 'MAIL_REPLY_') ? 'warning' : 'danger'; ?>" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
 <p class="dw-alert dw-alert--warning" role="alert" data-mail-conflict hidden><?php echo $e($this->translate('MAIL_DRAFT_CONFLICT')); ?> <a href="<?php echo $e($saved ? $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$draft['id']], 'default', true) : $url('index')); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_RELOAD')); ?></a></p>
 <?php if ($source): ?>
@@ -56,6 +56,7 @@ $hints = function (string $field) use ($e) {
 	data-confirm-discard="<?php echo $e($this->translate('MAIL_COMPOSE_DISCARD_CONFIRM')); ?>">
 	<input type="hidden" name="id" value="<?php echo (int)$draft['id']; ?>">
 	<input type="hidden" name="revision" value="<?php echo (int)$draft['revision']; ?>">
+	<?php if (!$saved): ?><input type="hidden" name="token" value="<?php echo $e($draft['token']); ?>"><?php endif; ?>
 	<input type="hidden" name="kind" value="<?php echo $e($kind); ?>">
 	<?php if ($draft['sourceid'] !== null): ?><input type="hidden" name="sourceid" value="<?php echo (int)$draft['sourceid']; ?>"><?php endif; ?>
 	<div class="dw-field dw-mail-compose__row">

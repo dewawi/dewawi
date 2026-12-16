@@ -16,6 +16,17 @@ if (($argv[1] ?? '') === 'race') {
 	catch (Throwable $exception) { echo get_class($exception) . ':' . $exception->getMessage(); }
 	exit;
 }
+// The same, for a form that does not know its draft yet: the editor's token names it (Mail_Service_Compose::claim()).
+if (($argv[1] ?? '') === 'claim') {
+	mailActor((int)$argv[3], 5);
+	@time_sleep_until((float)$argv[2]);
+	try {
+		$compose = new Mail_Service_Compose();
+		$draft = $compose->claim($argv[4], json_decode($argv[5], true));
+		echo $draft['state'] ?? (new Mail_Service_Send($compose))->send($draft['id'], $draft['revision'])['id'];
+	} catch (Throwable $exception) { echo get_class($exception) . ':' . $exception->getMessage(); }
+	exit;
+}
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
 $checks = 0;
@@ -218,6 +229,53 @@ for ($i = 0; $i < 5; $i++) $processes[] = proc_open([PHP_BINARY, __FILE__, 'race
 $outputs = [];
 foreach ($processes as $i => $process) { $outputs[] = trim(stream_get_contents($pipes[$i][1]) . stream_get_contents($pipes[$i][2])); proc_close($process); }
 check(count(array_unique($outputs)) === 1 && ctype_digit($outputs[0]) && count($received()) === 1 && (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE draftid = ?', [$draft['id']]) === 1, 'Five parallel requests, one handoff: ' . json_encode($outputs));
+
+// --- E3-09: the first send before any save, named by the editor's token: one draft and at most one handoff per release ---
+$form = ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => 'Sofort', 'body' => '<p>Sofort gesendet</p>'];
+$drafts = static fn(string $token) => $db->fetchAll('SELECT id, revision, state, subject FROM maildraft WHERE clientid = 5 AND token = ?', [$token]);
+$claim = static function (int $user, string $token, array $input, int $count) use ($compose): array {
+	$start = microtime(true) + 1.5;
+	$processes = $pipes = $outputs = [];
+	for ($i = 0; $i < $count; $i++) $processes[] = proc_open([PHP_BINARY, __FILE__, 'claim', (string)$start, (string)$user, $token, json_encode($input)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
+	foreach ($processes as $i => $process) { $outputs[] = trim(stream_get_contents($pipes[$i][1]) . stream_get_contents($pipes[$i][2])); proc_close($process); }
+	return $outputs;
+};
+check(fails(fn() => $compose(503)->claim('nicht-hex', $form)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $compose(503)->claim(str_repeat('A', 32), $form)) === 'MAIL_NOT_FOUND/404', 'Only a well-formed token names a message');
+foreach ([2, 5] as $count) {
+	smtpControl(['op' => 'reset']);
+	$token = Mail_Service_Compose::token();
+	$outputs = $claim(503, $token, ['subject' => "Sofort $count"] + $form, $count);
+	$rows = $drafts($token);
+	check(count(array_unique($outputs)) === 1 && ctype_digit($outputs[0]) && count($rows) === 1 && $rows[0]['state'] === 'sent' && count($received()) === 1
+		&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE draftid = ?', [$rows[0]['id']]) === 1, "$count parallel first sends: one draft, one attempt, one handoff: " . json_encode($outputs));
+	$repeat = $compose(503)->claim($token, ['subject' => "Sofort $count"] + $form);
+	$changed = $compose(503)->claim($token, ['subject' => "Sofort $count geändert"] + $form);
+	check($repeat === ['id' => (int)$rows[0]['id'], 'revision' => 1, 'state' => 'closed'] && $changed['state'] === 'copy' && $changed['id'] !== (int)$rows[0]['id']
+		&& $c->draft($changed['id'])['token'] === null && $c->draft($changed['id'])['subject'] === "Sofort $count geändert" && $c->draft($changed['id'])['state'] === 'open' && count($received()) === 1,
+		'The same release again leads to the known attempt; a different state under it becomes a new, unsent draft: ' . json_encode([$repeat, $changed, $rows]));
+}
+// Continuing before the id is known: the latest state counts (sender, recipients, text); another message's input never
+// lands in it; another author's token is a different message.
+$token = Mail_Service_Compose::token();
+$first = $compose(503)->claim($token, $form);
+$next = $compose(503)->claim($token, ['recipients' => 'sued@kunde.test', 'identity' => 'mailbox:' . $info, 'body' => '<p>Neu</p>'] + $form);
+$stored = $c->draft($first['id']);
+check($first['state'] === null && $next === ['id' => $first['id'], 'revision' => 2, 'state' => null] && $stored['recipients'] === 'sued@kunde.test' && (int)$stored['mailboxid'] === $info && $stored['body'] === '<p>Neu</p>', 'The latest state of the editor counts');
+$other = $compose(503)->claim($token, ['kind' => 'reply', 'sourceid' => $question] + $form);
+$foreign = $compose(507)->claim($token, $form);
+check($other['state'] === 'copy' && $other['id'] !== $first['id'] && $foreign['state'] === null && $foreign['id'] !== $first['id'] && (int)$db->fetchOne('SELECT userid FROM maildraft WHERE id = ?', [$foreign['id']]) === 507
+	&& $c->draft($first['id'])['body'] === '<p>Neu</p>', 'Input of another message or author never changes the draft');
+// Two messages begun separately with the same content are two messages: two handoffs.
+smtpControl(['op' => 'reset']);
+$outputs = [$claim(503, Mail_Service_Compose::token(), ['subject' => 'Zweimal'] + $form, 1)[0], $claim(503, Mail_Service_Compose::token(), ['subject' => 'Zweimal'] + $form, 1)[0]];
+check(ctype_digit($outputs[0]) && ctype_digit($outputs[1]) && $outputs[0] !== $outputs[1] && count($received()) === 2, 'Two separately begun identical messages: two handoffs');
+// An autosave of the same editor overlapping with the send: the later state is sent, an older one never.
+smtpControl(['op' => 'reset']);
+$token = Mail_Service_Compose::token();
+$draft = $compose(503)->claim($token, ['subject' => 'Autosave'] + $form);
+$late = $compose(503)->claim($token, ['subject' => 'Autosave', 'body' => '<p>Älterer Stand</p>'] + $form);
+$result = $sender(503)->send($late['id'], $late['revision']);
+check($late === ['id' => $draft['id'], 'revision' => 2, 'state' => null] && $result['state'] === 'accepted' && str_contains((string)$db->fetchOne('SELECT body FROM emailmessage WHERE id = ?', [$result['emailmessageid']]), 'Älterer Stand') && count($received()) === 1, 'The revision holding the sent state is the one sent');
 
 // Outcomes: rejected, partial, connection lost after the content, not reachable, stale attempts.
 $attempt = static function (string $recipients, array $behaviour, string $subject) use ($compose, $sender, $team): array {

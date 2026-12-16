@@ -4047,6 +4047,7 @@ CREATE TABLE `maildraft` (
   `kind` varchar(8) CHARACTER SET ascii NOT NULL,
   `sourceid` int(11) DEFAULT NULL,
   `sourceseen` int(11) NOT NULL DEFAULT 0,
+  `token` char(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `recipients` text DEFAULT NULL,
   `cc` text DEFAULT NULL,
   `bcc` text DEFAULT NULL,
@@ -4059,6 +4060,7 @@ CREATE TABLE `maildraft` (
   `modified` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
+  UNIQUE KEY `user_token` (`clientid`, `userid`, `token`),
   KEY `user_state` (`clientid`, `userid`, `state`, `modified`),
   CONSTRAINT `maildraft_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

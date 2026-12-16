@@ -22,6 +22,8 @@ class Mail_Service_Compose
 	public const MAX_MIME = DEEC_Mail_Imap::MAX_APPEND;
 	// Longest References header kept unencoded on one line (RFC 5322 2.1.1, 3.6.4).
 	public const MAX_REFERENCES = 900;
+	// The key of one message being written (editor field `token`), see claim().
+	public const TOKEN = '/^[0-9a-f]{32}$/D';
 	private const PREFIXES = '(?:re|aw|antw|sv|vs|wg|fw|fwd|tr)(?:\[[0-9]+\])?\s*:\s*';
 
 	private Zend_Db_Adapter_Abstract $db;
@@ -285,13 +287,45 @@ class Mail_Service_Compose
 	/** The identity of a draft (key) as stored. */
 	public static function identityKey(array $draft): string { return $draft['mailboxid'] !== null ? 'mailbox:' . (int)$draft['mailboxid'] : 'user'; }
 
+	/** A new key for one message begun in the editor (the form's hidden field `token`). */
+	public static function token(): string { return bin2hex(random_bytes(16)); }
+
+	/**
+	 * The draft of a message begun in one editor (its token) for a request that does not know the draft's id yet: the
+	 * first request creates it (unique per tenant, author and token: parallel requests find the one created), later ones
+	 * continue it with their state (the latest input counts, as for the id). When that draft is closed (sent or
+	 * discarded) the same state is answered with it ('closed': its known attempt); a different state, or input of
+	 * another message, is stored as a new draft without the token ('copy'), never sent under the earlier release.
+	 * @return array{id: int, revision: int, state: ?string} state null, 'closed' or 'copy'
+	 */
+	public function claim(string $token, array $input): array
+	{
+		if (!preg_match(self::TOKEN, $token)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$find = fn() => $this->db->fetchRow('SELECT id FROM maildraft WHERE clientid = ? AND userid = ? AND token = ?', [$this->clientId, $this->userId, $token]);
+		$found = $find();
+		if (!$found) {
+			try { return $this->save(0, 0, $input, $token) + ['state' => null]; }
+			catch (Zend_Db_Statement_Exception $exception) {
+				// A parallel request of the same editor created it first (it is committed when the unique key reports it).
+				$previous = $exception->getPrevious();
+				if (!$previous instanceof PDOException || (int)($previous->errorInfo[1] ?? 0) !== 1062 || !($found = $find())) throw $exception;
+			}
+		}
+		$draft = $this->draft((int)$found['id']);
+		$sourceId = isset($input['sourceid']) && (int)$input['sourceid'] > 0 ? (int)$input['sourceid'] : null;
+		$same = ($input['kind'] ?? null) === $draft['kind'] && $sourceId === ($draft['sourceid'] !== null ? (int)$draft['sourceid'] : null);
+		if ($same && $draft['state'] === 'open') return ['id' => (int)$draft['id'], 'revision' => $this->current((int)$draft['id'], (int)$draft['revision'], $input), 'state' => null];
+		if ($same && $this->unchanged($draft, $input)) return ['id' => (int)$draft['id'], 'revision' => (int)$draft['revision'], 'state' => 'closed'];
+		return $this->save(0, 0, $input) + ['state' => 'copy'];
+	}
+
 	/**
 	 * Stores the author's input as the next revision of a draft; a new draft is created with its first change. Only the
 	 * revision the author's page knows can be replaced: a late response or a second window never overwrites a newer
 	 * state (409). Sent and discarded drafts are never changed again (410).
 	 * @return array{id: int, revision: int}
 	 */
-	public function save(int $id, int $revision, array $input): array
+	public function save(int $id, int $revision, array $input, ?string $token = null): array
 	{
 		$values = $this->values($input);
 		$now = gmdate('Y-m-d H:i:s');
@@ -304,7 +338,7 @@ class Mail_Service_Compose
 			$latest = $sourceId ? (int)$this->db->fetchOne('SELECT COALESCE(MAX(id), 0) FROM mailsend WHERE clientid = ? AND sourceid = ?', [$this->clientId, $sourceId]) : 0;
 			$this->db->beginTransaction();
 			try {
-				$this->db->insert('maildraft', ['clientid' => $this->clientId, 'userid' => $this->userId, 'mailboxid' => $identity['mailboxid'], 'kind' => $kind, 'sourceid' => $sourceId, 'sourceseen' => $latest,
+				$this->db->insert('maildraft', ['clientid' => $this->clientId, 'userid' => $this->userId, 'mailboxid' => $identity['mailboxid'], 'kind' => $kind, 'sourceid' => $sourceId, 'sourceseen' => $latest, 'token' => $token,
 					'state' => 'open', 'revision' => 1, 'created' => $now, 'modified' => $now] + $values);
 				$id = (int)$this->db->lastInsertId();
 				// A forward carries the original's attachments whose bytes can be proven identical; the author may remove them.
@@ -329,9 +363,15 @@ class Mail_Service_Compose
 		$draft = $this->draft($id);
 		if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
 		if ((int)$draft['revision'] !== $revision) throw new RuntimeException('MAIL_DRAFT_CONFLICT', 409);
+		return $this->unchanged($draft, $input) ? $revision : $this->save($id, $revision, $input)['revision'];
+	}
+
+	// Whether the input holds exactly the stored state of the draft (sender, recipients, subject, text, assignments).
+	private function unchanged(array $draft, array $input): bool
+	{
 		$same = (string)($input['identity'] ?? self::identityKey($draft)) === self::identityKey($draft);
 		foreach ($this->values($input) as $column => $value) $same = $same && (string)$draft[$column] === (string)$value;
-		return $same ? $revision : $this->save($id, $revision, $input)['revision'];
+		return $same;
 	}
 
 	/** Whether input for a new message holds nothing of the author's own (only the sender's signature): it is not stored. */

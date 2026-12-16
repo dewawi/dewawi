@@ -7,7 +7,7 @@
  */
 class Mail_ComposeController extends Zend_Controller_Action
 {
-	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again'];
+	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again', 'resend', 'copied'];
 	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts', 'hints'];
 
 	private ?Mail_Service_Compose $compose = null;
@@ -67,11 +67,13 @@ class Mail_ComposeController extends Zend_Controller_Action
 					$send = $compose->db()->fetchOne('SELECT id FROM mailsend WHERE clientid = ? AND draftid = ? AND userid = ? ORDER BY id DESC LIMIT 1', [$compose->clientId(), $id, $compose->userId()]);
 					if ($send !== false) return $this->go('view', ['id' => (int)$send]);
 				}
+				if ($draft['state'] === 'discarded') return $this->go('index', ['notice' => 'closed']);
 				if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_NOT_FOUND', 404);
 				$draft['identity'] = Mail_Service_Compose::identityKey($draft);
 			} else {
 				$kind = (string)$this->_getParam('kind', 'new');
-				$draft = ['id' => 0, 'revision' => 0, 'files' => [], 'state' => 'open', 'targets' => null] + $compose->prefill($kind, $this->id('source', $kind === 'new'), is_string($this->_getParam('identity')) ? $this->_getParam('identity') : null);
+				// The editor's key for this message (Mail_Service_Compose::claim()): every request before the id is known names it.
+				$draft = ['id' => 0, 'revision' => 0, 'token' => Mail_Service_Compose::token(), 'files' => [], 'state' => 'open', 'targets' => null] + $compose->prefill($kind, $this->id('source', $kind === 'new'), is_string($this->_getParam('identity')) ? $this->_getParam('identity') : null);
 			}
 			$source = $draft['sourceid'] !== null ? $compose->source((int)$draft['sourceid']) : null;
 			$this->view->assign(['draft' => $draft, 'source' => $source, 'identities' => $compose->allowed((string)$draft['kind'], $source), 'targets' => $this->targets($draft, $source),
@@ -120,21 +122,34 @@ class Mail_ComposeController extends Zend_Controller_Action
 			$this->post();
 			$id = $this->id('id', false, 0);
 			$input = $this->input();
-			$result = $id === 0 && Mail_Service_Compose::blank($input) ? ['id' => 0, 'revision' => 0] : $this->compose()->save($id, (int)$this->id('revision', false, 0), $input);
+			$stored = null;
+			if ($id === 0 && Mail_Service_Compose::blank($input)) $result = ['id' => 0, 'revision' => 0];
+			elseif ($id === 0) { [$created, $revision, $stored] = $this->stored(); $result = ['id' => $created, 'revision' => $revision]; }
+			else $result = $this->compose()->save($id, (int)$this->id('revision', false, 0), $input);
 		} catch (Exception $exception) { return $this->draftFailure($exception); }
+		// The editor's message was sent or discarded meanwhile: scripts stop (a different state is kept as a new draft).
+		if ($stored === 'closed' || $stored === 'copied') {
+			if ($this->getRequest()->isXmlHttpRequest()) return $this->draftFailure(new RuntimeException($stored === 'closed' ? 'MAIL_DRAFT_CLOSED' : 'MAIL_DRAFT_CONFLICT', $stored === 'closed' ? 410 : 409));
+			return $this->go('edit', ['id' => $result['id']] + ($stored === 'copied' ? ['notice' => 'copied'] : []));
+		}
 		if ($this->getRequest()->isXmlHttpRequest()) return $this->json(['ok' => true, 'saved' => gmdate('c')] + $result);
 		$this->go('edit', ($result['id'] ? ['id' => $result['id']] : ['kind' => 'new']) + ['notice' => 'saved']);
 	}
 
 	/**
-	 * Stores the posted editor state before another step (attachment, removal, sending) and returns the draft and the
-	 * revision holding it; a new message is created here. @return array{0: int, 1: int}
+	 * Stores the posted editor state before another step (attachment, removal, sending) and returns the draft, the
+	 * revision holding it and how a new message was stored (Mail_Service_Compose::claim()): by its editor's token (null),
+	 * already closed with the same state ('closed'), as a new draft because its message was closed meanwhile ('copied')
+	 * or without a valid token ('resend': a form from before the token, or a changed one). @return array{0: int, 1: int, 2: ?string}
 	 */
 	private function stored(): array
 	{
 		$id = (int)$this->id('id', false, 0);
-		if ($id === 0) return array_values($this->compose()->save(0, 0, $this->input()));
-		return [$id, $this->compose()->current($id, (int)$this->id('revision', false, 0), $this->input())];
+		if ($id !== 0) return [$id, $this->compose()->current($id, (int)$this->id('revision', false, 0), $this->input()), null];
+		$token = $this->getRequest()->getPost('token');
+		if (!is_string($token) || !preg_match(Mail_Service_Compose::TOKEN, $token)) return [...array_values($this->compose()->save(0, 0, $this->input())), 'resend'];
+		$draft = $this->compose()->claim($token, $this->input());
+		return [$draft['id'], $draft['revision'], ['copy' => 'copied', 'closed' => 'closed'][$draft['state']] ?? null];
 	}
 
 	// The file selected in the editor, or null when none was chosen.
@@ -191,12 +206,22 @@ class Mail_ComposeController extends Zend_Controller_Action
 			$id = (int)$this->id('id', false, 0);
 			$revision = (int)$this->id('revision', false, 0);
 			$known = $id ? $compose->db()->fetchOne('SELECT id FROM mailsend WHERE clientid = ? AND draftid = ? AND revision = ? AND userid = ?', [$compose->clientId(), $id, $revision, $compose->userId()]) : false;
-			if ($known === false) {
-				[$id, $revision] = $this->stored();
+			if ($known !== false) $send = (new Mail_Service_Send($compose))->send($id, $revision);
+			// A form that does not know its draft yet names it by the editor's token; an earlier save of the same editor that
+			// overlaps (a late autosave) changes the revision meanwhile, and this request, the author's last state, is
+			// stored again on top of it, at most three times.
+			for ($try = 0, $retry = $known === false && $id === 0; $known === false; $try++) {
+				[$id, $revision, $stored] = $this->stored();
+				// The same release again: its known attempt or running state (the editor of a closed draft leads there).
+				if ($stored === 'closed') return $this->go('edit', ['id' => $id]);
+				// Without the editor's token a repeated request could not be told from a second message, and the state of a
+				// message sent meanwhile is a new draft: both are stored and shown, never sent with this request.
+				if ($stored !== null) return $this->go('edit', ['id' => $id, 'notice' => $stored]);
 				// A selected file that was not attached yet is not part of the shown message: nothing is sent.
 				if ($this->file()) throw new DomainException('MAIL_COMPOSE_UPLOAD_PENDING');
+				try { $send = (new Mail_Service_Send($compose))->send($id, $revision, $this->getRequest()->getPost('followup') === '1'); break; }
+				catch (RuntimeException $exception) { if (!$retry || $try === 2 || $exception->getMessage() !== 'MAIL_DRAFT_CONFLICT') throw $exception; }
 			}
-			$send = (new Mail_Service_Send($compose))->send($id, $revision, $this->getRequest()->getPost('followup') === '1');
 		} catch (Exception $exception) { return $this->draftFailure($exception, $id ?? null); }
 		$this->go('view', ['id' => (int)$send['id']]);
 	}

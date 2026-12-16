@@ -391,7 +391,11 @@ Entwicklungsstand.
   Mailserver erneut geprüft; Änderungen nur per POST mit CSRF-Token. SMTP-Passwörter eigener
   Postfachkonten nur verschlüsselt und an Server, Port, Transport und Konto gebunden; eine
   Änderung des Mandantenkontos verlangt eine neue Freigabe. Sperrliste in An, CC und BCC
-  unmittelbar vor der Übergabe: Einzelkorrespondenz (Zweck `correspondence`, nur mit dem
+  unmittelbar vor der Übergabe. Eine neue Nachricht, die vor dem ersten Speichern gesendet wird,
+  nennt ihren Schreibvorgang mit einer Kennung je Editor (an Mandant und Verfasser gebunden):
+  Wiederholte, parallele oder nach verlorener Antwort erneute Anfragen ergeben einen Entwurf und
+  höchstens eine Übergabe; ohne Kennung oder mit abweichendem Inhalt nach dem Versand wird nur
+  gespeichert, nicht gesendet. Einzelkorrespondenz (Zweck `correspondence`, nur mit dem
   reservierten Versuch des eigenen Entwurfs) geht an Adressen mit reiner Werbesperre (manuell,
   Abmeldung) mit dem Hinweis „Für diese Adresse ist Werbung gesperrt.“ im Editor; Kampagnen
   bleiben gesperrt. Zustellfehler, Beschwerden, unklare Gründe und Prüffehler verhindern die
@@ -518,6 +522,9 @@ Entwicklungsstand.
   Tabelle wird einmal neu aufgebaut (200.000 Nachrichten mit je 2,3 KB Text: 11 s im Test); während dessen
   warten Schreibzugriffe auf gesendete Nachrichten. Die Baseline-Prüfung 1.1.8 akzeptiert genau
   diese Definition (enge Kompatibilitätsregel, siehe `tools/migrations/README.md`).
+- Migration `1.1.9-1.2.0/016-mail-draft-token.sql` (hängt von 015 ab): `maildraft.token` mit
+  eindeutigem Schlüssel `user_token` (Mandant, Verfasser, Kennung) für den einmaligen Versand neuer
+  Nachrichten vor dem ersten Speichern. Vorhandene Entwürfe behalten NULL; keine Datenänderung.
 
 ### Upgrade-Hinweise
 
@@ -613,7 +620,7 @@ Entwicklungsstand.
   oder Beleg zugeordnet; zuordnen darf, wer die Nachricht bearbeiten darf. Keine weiteren
   Schritte; Sicherungen enthalten die neuen Tabellen `mailmessagelink` und
   `mailmessagelinklog`.
-- E-Mails schreiben (Migrationen 014, 015): Nach dem Update darf niemand als gemeinsames
+- E-Mails schreiben (Migrationen 014–016): Nach dem Update darf niemand als gemeinsames
   Postfach senden und kein Postfach hat einen Absender. Persönlich schreibt, wer das Recht
   „E-Mails senden“ und ein SMTP-Konto im Profil hat. Für gemeinsame Postfächer richtet die
   Administration in den Postfachdetails den Absender ein (Verbindungstest ohne Versand) und

@@ -412,6 +412,8 @@ return [
 	'MAIL_COMPOSE_NOTICE_CONFLICT' => 'Der Entwurf wurde inzwischen geändert.',
 	'MAIL_COMPOSE_NOTICE_CLOSED' => 'Der Entwurf wurde bereits gesendet oder verworfen.',
 	'MAIL_COMPOSE_NOTICE_AGAIN' => 'Neuer Entwurf angelegt. Bitte prüfen und dann senden.',
+	'MAIL_COMPOSE_NOTICE_RESEND' => 'Entwurf gespeichert, aber nicht gesendet: Bitte prüfen und erneut senden.',
+	'MAIL_COMPOSE_NOTICE_COPIED' => 'Diese Nachricht wurde bereits gesendet oder verworfen. Ihre abweichenden Eingaben stehen in diesem neuen Entwurf; gesendet wurde nichts davon.',
 	'MAIL_DRAFT_CONFLICT' => 'Dieser Entwurf wurde in einem anderen Fenster geändert. Ihre Eingaben hier werden nicht gespeichert.',
 	'MAIL_DRAFT_CLOSED' => 'Der Entwurf wurde bereits gesendet oder verworfen.',
 	'MAIL_REPLY_EXISTS' => 'Diese Nachricht wurde inzwischen beantwortet. Bitte prüfen, ob Ihre Antwort noch nötig ist.',

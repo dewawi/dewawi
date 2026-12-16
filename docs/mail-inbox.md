@@ -1026,7 +1026,7 @@ suppression list; the inbox only supplies the source messages.
 | Personal sender | `user.smtphost`, `smtpuser`, `emailsender`, `emailsignature`, encrypted `smtpcredential` (profile, fixed port 465 with SSL) | the user |
 | Shared sender | `mailbox.sendmode` (`client`: the tenant account approved for its endpoint in `sendbinding`; `own`: an own account with the encrypted, endpoint-bound `smtpcredential`), `sendaddress`, `sendername`, `sendsignature` | administrators configure, members see the address |
 | Send permission | `mailboxuser.cansend` (separate from reading and `canwork`); personally the permission *Send email* (`contacts/email/send`, granted with *add*) | administrators, logged in `mailboxlog` |
-| Draft | `maildraft` (author, revision, state `open`/`sending`/`sent`/`discarded`), `maildraftfile` (uploaded files under `files/mail/<tenant>/draft/<id>/`, forwarded parts by reference) | the author only |
+| Draft | `maildraft` (author, revision, editor token, state `open`/`sending`/`sent`/`discarded`), `maildraftfile` (uploaded files under `files/mail/<tenant>/draft/<id>/`, forwarded parts by reference) | the author only |
 | Send attempt | `mailsend` (one per draft revision, unique; state, refused addresses, Message-ID, the prepared message under `files/mail/<tenant>/send/`), `emailmessage` (the existing sending record, purpose `correspondence`, module `mail`) | the author only; the reply fact (who, when) for all readers of the source |
 | Assignments of a sent message | `mailsendlink` (chosen in the editor; offered from the source and the page the editor was opened from) | the author in the history of the object |
 | Copy in Sent | `mailbox.sentcopy`/`sentfolderid`, `mailsend.copy*` (job and location by UIDVALIDITY and UID), then the imported `mailmessage` of the Sent folder | as every message of that folder |
@@ -1076,7 +1076,14 @@ Removing or discarding deletes only the draft's own files.
 **Sending.** *Senden* stores the visible state as the next revision when it differs from the
 saved one and sends exactly that revision, at most once: the attempt is reserved atomically
 (unique per draft revision), repeated or parallel requests and double clicks return the known
-attempt. Reservation and recording are short transactions; no transaction is open during SMTP or
+attempt. A new message sent before it was ever saved is named by its editor: each editor page carries
+a random token (`maildraft.token`, unique per tenant and author), so the same form sent twice, in
+parallel, or again after a lost answer finds the one draft created and its attempt; a later autosave of
+the same editor continues that draft and the send stores its own, latest state on top of it. A form
+without a valid token (from before the update, or changed) is stored and shown with *Entwurf
+gespeichert, aber nicht gesendet*, never sent; a different state under an already sent token becomes
+a new, unsent draft. Two messages begun in separate editors with the same content are two messages.
+Reservation and recording are short transactions; no transaction is open during SMTP or
 IMAP. Each address of To, Cc and Bcc is checked against the suppression list right before the
 handoff (see *Suppression list* below); a blocking entry in any field blocks the whole message
 before any connection. Outcomes:
@@ -1136,7 +1143,7 @@ mailbox) and, once imported, the visible copy instead – never both. Messages o
 are excluded from *Kontakte → Nachrichten*, resend and the admin export; the sending record
 stores no attachment files.
 
-**Setup.** 1. Run the update (migrations 014 and 015). 2. Users who send personally need
+**Setup.** 1. Run the update (migrations 014 to 016). 2. Users who send personally need
 *Send email* and an SMTP account in their profile. 3. For a shared mailbox open *E-Mail →
 Postfächer → <mailbox> → Absender*, choose the tenant account or enter an own account and save
 (the test logs in without sending). 4. Allow sending for the members who answer for this
