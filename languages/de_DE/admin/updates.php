@@ -24,6 +24,7 @@
     'UPDATES_MIGRATION_EMAIL_MESSAGE_TEXT' => 'E-Mail-Versand: vollständige Adressen und Betreff gesendeter Nachrichten',
     'UPDATES_MIGRATION_MAIL_DRAFT_TOKEN' => 'E-Mail: einmaliger Versand neuer Nachrichten vor dem ersten Speichern',
     'UPDATES_MIGRATION_MAIL_SENT_COPY_BINDING' => 'E-Mail: Kopie in „Gesendet“ nur in das beim Versand geplante Konto',
+    'UPDATES_MIGRATION_MAIL_AI_HINTS' => 'E-Mail: KI-Hinweise im gemeinsamen Posteingang (standardmäßig aus)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

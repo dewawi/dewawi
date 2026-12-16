@@ -24,6 +24,7 @@
     'UPDATES_MIGRATION_EMAIL_MESSAGE_TEXT' => 'Email sending: complete addresses and subject of sent messages',
     'UPDATES_MIGRATION_MAIL_DRAFT_TOKEN' => 'Email: new messages sent only once before their first save',
     'UPDATES_MIGRATION_MAIL_SENT_COPY_BINDING' => 'Email: copy in “Sent” only into the account planned when sending',
+    'UPDATES_MIGRATION_MAIL_AI_HINTS' => 'Email: AI hints in the shared inbox (off by default)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

@@ -84,7 +84,10 @@ that checksum stops with a changed checksum and is a separate reconciliation cas
 or parallel first requests of one editor create one draft and send it at most once; existing drafts
 keep NULL and no data changes. 017 adds `mailsend.copybinding`: the account of the mailbox a copy
 in Sent was planned for when sending, so the mail worker never writes an older copy into a changed
-account; existing attempts keep NULL, are not written anymore and no data changes. The 1.1.8
+account; existing attempts keep NULL, are not written anymore and no data changes. 018 adds the
+AI hints of shared mailboxes: `mailbox.aimode` (`off` for every mailbox), `mailai` (one job and
+result per message, removed with it) and `mailaiusage` (calls, failures and tokens per tenant and
+day); it creates no jobs and sends nothing. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through
