@@ -293,6 +293,7 @@
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REVIEW' => 'Die gewünschte Ausstattung wurde als Unterpositionen übernommen. Bitte Kombinationen, Positionen auf Anfrage und offene Auswahl prüfen.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATES' => 'Ausstattung %s weicht vom heutigen Stand ab und bleibt als offene Position ohne Preis im Entwurf. Bitte mit dem Kunden klären und bewusst übernehmen, ersetzen oder entfernen.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PROPOSAL' => 'Ausstattung %1$s war bei der Anfrage auf Anfrage. Heute gepflegt: %2$s (nur Vorschlag, bitte Preis bewusst eintragen).',
+	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_RENAMED' => 'Ausstattung %1$s hieß bei der Anfrage %2$s (%3$s).',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REQUESTED' => 'Angefragt: %1$s – %2$s',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_NO_PRICE' => 'ohne Preisangabe',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_TODAY' => 'Heute: %1$s – %2$s',

@@ -327,9 +327,12 @@ the item client and the current form rules): the same identity, or after a pure 
 only option of the article with that code not bound to another article, continues at the
 documented price when unit, technical reference, package contents and availability are unchanged
 (a choice documented on request stays at 0, today's price is only noted as a proposal; a renamed
-option also names the requested title). Otherwise
-the wish stays an open sub-position without price whose description names the requested version
-and today's version with their contents and the reason; the finalization check (also for an
+option shows today's title and text, the requested title is noted). Otherwise the wish stays an
+open sub-position without price whose description names only the requested contents; the internal
+notes name the requested version and today's version with their contents and the reason. Requested
+titles, documented and current prices and deviations are internal sales information: they are
+never written into a position text, which is printed also without prices (`pdfshowprices = 0`).
+The finalization check (also for an
 article without any options left, and for a code naming several options) blocks it until it is
 deliberately priced, replaced or removed. Tests: `tests/items/inquiry-conversion-db.php` (lists 05
 and 09, twin article, foreign tenant, repeat import) and `tests/ui/inquiry-conversion.py`.

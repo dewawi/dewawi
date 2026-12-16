@@ -776,10 +776,11 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
         subs = [(p['sku'], p['price']) for p in eg['positions'] if p['masterid']]
         check(len(main) == 1 and (main[0]['sku'], main[0]['price']) == ('ZZZ-MEDIA-2100', '12600.0000') and subs == [('PREM', '0.0000'), ('RP', '310.0000'), ('WVT', '0.0000'), ('PIPE', '0.0000')]
               and all(p['masterid'] == main[0]['id'] for p in eg['positions'][1:]) and eg['quote']['subtotal'] == '12910.0000' and eg['quote']['contactid'] != '0', 'EG quote draft: ' + json.dumps(eg['positions']))
-        # The list 05 inquiry does not look like a list 09 one: the premium package names the documented and today's version.
+        # The list 05 inquiry does not look like a list 09 one: the internal notes name the documented and today's version of the
+        # premium package; its position text (printed, also without prices) names only the requested contents.
         premium = [p['description'] for p in eg['positions'] if p['sku'] == 'PREM'][0]
-        check(all(part in premium for part in ['Angefragt: Premium-Paket (PREM) – Preis auf Anfrage', 'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF', 'Heute: Premium-Paket (PREM) – 15.270,00 EUR', 'Pumpe IP3', 'Entlüftungsventil ETV', 'Inhalt geändert'])
-              and premium.count('Pumpe P3') == 1, 'Premium package after list 09: ' + premium)
+        check(all(part in eg['quote']['notes'] for part in ['Angefragt: Premium-Paket (PREM) – Preis auf Anfrage', 'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF', 'Heute: Premium-Paket (PREM) – 15.270,00 EUR', 'Pumpe IP3', 'Entlüftungsventil ETV', 'Inhalt geändert'])
+              and premium == 'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF', 'Premium package after list 09: ' + premium + ' / ' + eg['quote']['notes'])
         check(len(eg['errors']) == 3 and all('kein Preis' in error for error in eg['errors']) and 'Ausstattung auf Anfrage: Wartungsvertrag, Hydraulische Verrohrung.' in eg['quote']['notes'] and '6.390,00 EUR' in eg['quote']['notes'], 'Open prices do not block finalizing: ' + json.dumps(eg['errors'], ensure_ascii=False) + eg['quote']['notes'])
         water = quote(drafts['water'])
         check([(p['sku'], p['price']) for p in water['positions']] == [('ZZZ-MEDIA-2100', '12600.0000'), ('MAG', '6630.0000'), ('RP', '310.0000')] and water['quote']['subtotal'] == '19540.0000' and not water['errors'], 'Water quote draft: ' + json.dumps(water['positions']) + json.dumps(water['errors'], ensure_ascii=False))

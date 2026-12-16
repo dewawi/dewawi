@@ -235,8 +235,8 @@ class Contacts_Service_InquiryWorkflow
 	// choice is compared with today's offer of the article (maintained options of the item client and the current form rules):
 	// an unchanged option, also after a pure change of its group, is taken over at the documented price (on request at 0, a price
 	// maintained today only as a proposal). A changed package content, unit or technical assignment, an ambiguous or no longer
-	// available option stays an open position without price that names the documented wish and today's version separately until
-	// it is deliberately decided. Standard equipment and package components are not charged again.
+	// available option stays an open position without price until it is deliberately decided; the internal notes name the
+	// documented wish and today's version separately. Standard equipment and package components are not charged again.
 	private function addEquipment(Sales_Model_DbTable_Quotepos $positionDb, int $quoteId, int $masterId, array $item, array $equipment, array $settings, float $taxrate, string $currency, array &$notes, array &$warnings): void
 	{
 		$itemId = (int)$item['id'];
@@ -296,12 +296,14 @@ class Contacts_Service_InquiryWorkflow
 					$notes[] = $this->translate($found['reason'] === 'unavailable' ? 'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_UNAVAILABLE' : 'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATES', [$entry['title']]);
 					$warnings[] = $found['reason'] === 'unavailable' ? 'equipment_unavailable' : 'equipment_review';
 				} else { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATES', [$entry['title']]); $warnings[] = 'equipment_review'; }
-				$description = array_merge([$this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REQUESTED', [$name($entry), $requested]), $documentedContents,
+				// Requested title and price, today's version and the deviation are internal sales information: they go to the
+				// internal notes, the position text (printed, also without prices) keeps only the wish's contents.
+				array_push($notes, ...array_filter([$this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REQUESTED', [$name($entry), $requested]), $documentedContents,
 					$option ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_TODAY', [$name($option), $state($option)]) : $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_TODAY_'.strtoupper($found['reason'])),
 					$list(array_column($today, 'title')),
-					$reasons ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATION', [implode(', ', array_map(fn(string $reason): string => $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CHANGED_'.$reason), $reasons))]) : ''], $extra);
+					$reasons ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATION', [implode(', ', array_map(fn(string $reason): string => $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CHANGED_'.$reason), $reasons))]) : ''], 'strlen'));
 				$positionDb->addPosition(['parentid' => $quoteId, 'masterid' => $masterId, 'possetid' => 0, 'itemid' => $itemId, 'sku' => (string)$entry['code'], 'title' => (string)$entry['title'],
-					'description' => implode("\n", array_filter($description, 'strlen')), 'price' => 0, 'taxrate' => $taxrate, 'quantity' => 1, 'total' => 0, 'currency' => $currency, 'uom' => (string)($entry['uom'] ?? '')]);
+					'description' => implode("\n", array_filter(array_merge([$documentedContents], $extra), 'strlen')), 'price' => 0, 'taxrate' => $taxrate, 'quantity' => 1, 'total' => 0, 'currency' => $currency, 'uom' => (string)($entry['uom'] ?? '')]);
 				continue;
 			}
 			$row = $rows[$option['itemoptid']];
@@ -313,9 +315,9 @@ class Contacts_Service_InquiryWorkflow
 			if ($entry['status'] === 'on_request' && $maintained !== null) $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PROPOSAL', [$entry['title'], $money($maintained)]);
 			if ($price <= 0) $open[] = $entry['title'];
 			$quantity = (float)$entry['quantity'] > 0 ? (float)$entry['quantity'] : 1.0;
-			// A renamed option names the title the customer chose.
-			$renamed = trim((string)$row['title']) !== trim((string)$entry['title']) ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REQUESTED', [$name($entry), $requested]) : '';
-			$description = implode("\n", array_filter(array_merge([trim((string)$row['description']), $renamed, $documentedContents], $extra), 'strlen'));
+			// A renamed option: the title the customer chose is noted internally; the position shows today's title and text.
+			if (trim((string)$row['title']) !== trim((string)$entry['title'])) $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_RENAMED', [$row['title'], $name($entry), $requested]);
+			$description = implode("\n", array_filter(array_merge([trim((string)$row['description']), $documentedContents], $extra), 'strlen'));
 			$positionDb->addPosition([
 				'parentid' => $quoteId,
 				'masterid' => $masterId,

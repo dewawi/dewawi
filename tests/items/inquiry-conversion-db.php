@@ -214,6 +214,8 @@
 		return $created + ['quote' => $db->fetchRow('SELECT * FROM quote WHERE id = ?',[$created['id']]),'rows' => $rows,'positions' => array_column($rows,null,'sku')];
 	};
 	$prices = fn(array $draft) => array_map(fn($row) => [$row['sku'],(float)$row['price'],(int)!empty($row['masterid'])],$draft['rows']);
+	// Requested titles and prices, today's version and deviations are internal: never in a position text (printed, also without prices).
+	$internal = fn(array $draft): bool => !preg_match('/Angefragt|Heute:|Abweichung|geändert|hieß bei der Anfrage|nicht mehr verfügbar|nicht eindeutig|\d,\d\d EUR/u',implode("\n",array_column($draft['rows'],'description')));
 	$issues = function(int $quoteId) use ($db,$translator): array {
 		technicalContext(50,500); Zend_Registry::set('DEEC_Translate',$translator);
 		return array_map(fn($e) => $e['message'].(count($e['args']) > 1 ? ': '.$translator->t((string)$e['args'][1]) : ''),(new DEEC_Document_FinalizeValidator())->validate($db->fetchRow('SELECT * FROM quote WHERE id = ?',[$quoteId]),'sales','quote')['errors']);
@@ -250,13 +252,14 @@
 	// The glycol filling changed its group as well and keeps its matching medium.
 	$fill = $take($old['fill']);
 	$check($prices($fill) === [['ZZZ-MEDIA-2100',12600.0,0],['PG30',420.0,1]] && !$issues($fill['id']),'Glycol filling after a group change: '.json_encode([$prices($fill),$issues($fill['id'])]));
-	// PREM kept its code but not its content: documented wish and today's version side by side, open until decided; WVT was on
-	// request and shows today's 6,390 only as a proposal; the known subtotal stays 12,910 with three open prices.
-	$eg = $take($old['eg']); $prem = $eg['positions']['PREM']['description'];
+	// PREM kept its code but not its content: documented wish and today's version side by side in the internal notes, open until
+	// decided, the position text names only the requested contents; WVT was on request and shows today's 6,390 only as a proposal;
+	// the known subtotal stays 12,910 with three open prices.
+	$eg = $take($old['eg']); $prem = $eg['quote']['notes'];
 	$check($prices($eg) === [['ZZZ-MEDIA-2100',12600.0,0],['PREM',0.0,1],['RP',310.0,1],['WVT',0.0,1],['PIPE',0.0,1]] && (float)$eg['quote']['subtotal'] === 12910.0,'Older premium inquiry after list 09: '.json_encode($prices($eg)));
 	foreach(['Angefragt: Premium-Paket (PREM) – Preis auf Anfrage','Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF','Heute: Premium-Paket (PREM) – 15.270,00 EUR','Enthält: Pumpe IP3, Schmutzfänger AF1P, Leitungsanschluss LTA, Füllarmatur KFA, Kappenventil KCF, Entlüftungsventil ETV','Inhalt geändert'] as $part)
 		$check(str_contains($prem,$part),'Premium package does not separate documented and current version ('.$part.'): '.$prem);
-	$check(substr_count($prem,'Pumpe P3') === 1 && substr_count($prem,'Enthält:') === 2,'Premium package mixes old and new contents: '.$prem);
+	$check($eg['positions']['PREM']['description'] === 'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF' && $internal($eg),'Premium position text names more than the requested contents: '.$eg['positions']['PREM']['description']);
 	$check(str_contains($eg['quote']['notes'],'Wartungsvertrag') && str_contains($eg['quote']['notes'],'6.390,00 EUR') && str_contains($eg['quote']['notes'],'Premium-Paket'),'Proposal or deviation not noted: '.$eg['quote']['notes']);
 	$check(count(array_filter($issues($eg['id']),fn($issue) => str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED'))) === 3,'Open premium package or prices finalizable: '.json_encode($issues($eg['id'])));
 	// The unchanged MAG package only changed its group title.
@@ -273,11 +276,11 @@
 	$set = (int)$db->fetchOne("SELECT s.id FROM itemoptset s JOIN item i ON i.id = s.parentid WHERE i.sku = 'ZZZ-MEDIA-2100' AND i.clientid = 500 AND s.clientid = 500 AND s.title = 'Zubehör' AND s.deleted = 0");
 	$db->insert('itemopt',['clientid' => 500,'parentid' => $ids['ZZZ-MEDIA-2100'],'itemid' => $ids['ZZZ-MEDIA-2100'],'optsetid' => $set,'sku' => 'P3','title' => 'Pumpe P3 (Ersatzteil)','price' => '640.0000','ordering' => 99]); $duplicate = (int)$db->lastInsertId();
 	$ambiguous = $take($old['ambiguous']);
-	$check($prices($ambiguous) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($ambiguous['positions']['P3']['description'],'nicht eindeutig') && in_array('DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_AMBIGUOUS',['P3']),$issues($ambiguous['id']),true),'Ambiguous code mapped: '.json_encode([$prices($ambiguous),$issues($ambiguous['id'])]));
+	$check($prices($ambiguous) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($ambiguous['quote']['notes'],'Heute: nicht eindeutig zuzuordnen') && $internal($ambiguous) && in_array('DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_AMBIGUOUS',['P3']),$issues($ambiguous['id']),true),'Ambiguous code mapped: '.json_encode([$prices($ambiguous),$issues($ambiguous['id'])]));
 	$db->delete('itemopt',['id = ?' => $duplicate]);
 	$db->update('itemopt',['deleted' => 1],['id = ?' => $option('P3')['id']]);
 	$removed = $take($old['removed']);
-	$check($option('P3',500,'ZZZ-MEDIA-2100-TWIN') && $option('P3',520) && $prices($removed) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && (int)$removed['positions']['P3']['itemid'] === $ids['ZZZ-MEDIA-2100'] && str_contains($removed['positions']['P3']['description'],'nicht mehr verfügbar')
+	$check($option('P3',500,'ZZZ-MEDIA-2100-TWIN') && $option('P3',520) && $prices($removed) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && (int)$removed['positions']['P3']['itemid'] === $ids['ZZZ-MEDIA-2100'] && str_contains($removed['quote']['notes'],'Heute: nicht mehr verfügbar') && $internal($removed)
 		&& in_array('DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_UNKNOWN',['P3']),$issues($removed['id']),true),'Removed option mapped to the twin or a foreign tenant: '.json_encode([$prices($removed),$issues($removed['id'])]));
 	$db->update('itemopt',['deleted' => 0],['id = ?' => $p3['id']]);
 	technicalContext(50,520); $reject(fn() => (new Contacts_Service_InquiryWorkflow())->createQuoteDraft($old['water']),'Foreign tenant took over an inquiry'); technicalContext(50,500);
@@ -298,11 +301,11 @@
 	$check($prices($special) === [['ZZZ-MEDIA-2200',7686.0,0]] && $prices($other) === [['ZZZ-MEDIA-2050',10987.0,0]],'Special prices not taken over exactly: '.json_encode([$prices($special),$prices($other)]));
 	// Same code with another unit or technical meaning, or no longer available: never taken over silently.
 	$db->update('itemopt',['uom' => 'Satz'],['id = ?' => $p3['id']]); $unit = $take($new['unit']); $db->update('itemopt',['uom' => $p3['uom']],['id = ?' => $p3['id']]);
-	$check($prices($unit) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($unit['positions']['P3']['description'],'Einheit geändert') && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$issues($unit['id']),true),'Changed unit taken over: '.json_encode($prices($unit)));
+	$check($prices($unit) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($unit['quote']['notes'],'Abweichung: Einheit geändert') && $internal($unit) && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$issues($unit['id']),true),'Changed unit taken over: '.json_encode($prices($unit)));
 	$db->update('itemopt',['technicalref' => 'hydraulic_pump:P5'],['id = ?' => $p3['id']]); $technical = $take($new['technical']); $db->update('itemopt',['technicalref' => $p3['technicalref']],['id = ?' => $p3['id']]);
-	$check($prices($technical) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($technical['positions']['P3']['description'],'technische Zuordnung geändert') && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$issues($technical['id']),true),'Same code with another technical meaning taken over: '.json_encode($prices($technical)));
+	$check($prices($technical) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',0.0,1]] && str_contains($technical['quote']['notes'],'Abweichung: technische Zuordnung geändert') && $internal($technical) && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$issues($technical['id']),true),'Same code with another technical meaning taken over: '.json_encode($prices($technical)));
 	$rp = $option('RP'); $db->update('itemopt',['price' => '-2.0000'],['id = ?' => $rp['id']]); $unavailable = $take($new['unavailable']); $db->update('itemopt',['price' => $rp['price']],['id = ?' => $rp['id']]);
-	$check($prices($unavailable) === [['ZZZ-MEDIA-2100',12600.0,0],['RP',0.0,1]] && str_contains($unavailable['positions']['RP']['description'],'nicht mehr verfügbar') && $issues($unavailable['id']),'Unavailable option taken over: '.json_encode($prices($unavailable)));
+	$check($prices($unavailable) === [['ZZZ-MEDIA-2100',12600.0,0],['RP',0.0,1]] && str_contains($unavailable['quote']['notes'],'Angefragt: Externe Bedientafel (RP) – 310,00 EUR') && str_contains($unavailable['quote']['notes'],'Heute: nicht mehr verfügbar') && $internal($unavailable) && $issues($unavailable['id']),'Unavailable option taken over: '.json_encode($prices($unavailable)));
 	// All options of the article removed: the stored wishes stay open; a free text and a free article position do not block; after
 	// the clarification (today's price entered or the wish removed) the quote can be finalized.
 	$db->update('itemopt',['deleted' => 1],['parentid = ?' => $ids['ZZZ-MEDIA-2100'],'clientid = ?' => 500]);
@@ -311,7 +314,7 @@
 	$positionDb->addPosition(['parentid' => $dropped['id'],'masterid' => $master,'possetid' => 0,'itemid' => 0,'sku' => '','title' => 'Hinweis','description' => 'Freitext zur Lieferung','price' => '','taxrate' => '','quantity' => '','currency' => 'EUR']);
 	$positionDb->addPosition(['parentid' => $dropped['id'],'masterid' => $master,'possetid' => 0,'itemid' => $ids['ZZZ-MEDIA-2200'],'sku' => 'ZZZ-MEDIA-2200','title' => 'Leihgerät','description' => '','price' => 0,'taxrate' => (float)$dropped['positions']['ZZZ-MEDIA-2100']['taxrate'],'quantity' => 1,'total' => 0,'currency' => 'EUR']);
 	$lost = array_values(array_filter($issues($dropped['id']),fn($issue) => str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_CONFIGURATION')));
-	$check($prices($dropped) === [['ZZZ-MEDIA-2100',12600.0,0],['RP',0.0,1],['WVT',0.0,1]] && str_contains($dropped['positions']['RP']['description'],'Angefragt: Externe Bedientafel (RP) – 310,00 EUR') && $lost === ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_UNKNOWN',['RP']),'DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_UNKNOWN',['WVT'])],'Wishes of an article without options lost at finalization: '.json_encode([$prices($dropped),$issues($dropped['id'])]));
+	$check($prices($dropped) === [['ZZZ-MEDIA-2100',12600.0,0],['RP',0.0,1],['WVT',0.0,1]] && str_contains($dropped['quote']['notes'],'Angefragt: Externe Bedientafel (RP) – 310,00 EUR') && $internal($dropped) && $lost === ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_UNKNOWN',['RP']),'DOCUMENT_VALIDATION_POSITION_CONFIGURATION: '.$translator->t('POSITIONS_CONFIGURATION_UNKNOWN',['WVT'])],'Wishes of an article without options lost at finalization: '.json_encode([$prices($dropped),$issues($dropped['id'])]));
 	$db->update('quotepos',['price' => '310.0000'],['id = ?' => $dropped['positions']['RP']['id']]); $db->update('quotepos',['deleted' => 1],['id = ?' => $dropped['positions']['WVT']['id']]); $recalculate($dropped['id']);
 	$check(!array_filter($issues($dropped['id']),fn($issue) => str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_CONFIGURATION') || str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_PRICE')) && (float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?',[$dropped['id']]) === 12910.0,'Clarified quote still blocked: '.json_encode($issues($dropped['id'])));
 	$db->update('itemopt',['deleted' => 0],['parentid = ?' => $ids['ZZZ-MEDIA-2100'],'clientid = ?' => 500]);
@@ -350,19 +353,35 @@
 	// P3: continued at the unchanged 1,790 after its display group change, no price note, nothing open.
 	$realPg = $take($history['pg']);
 	$check($prices($realPg) === [['ZZZ-MEDIA-2100',12600.0,0],['P3',1790.0,1]] && (float)$realPg['quote']['subtotal'] === 14390.0 && !$issues($realPg['id']) && !str_contains($realPg['quote']['notes'],'Angefragt:'),'Actual P3 after the group change: '.json_encode([$prices($realPg),$issues($realPg['id'])]));
-	// MAG: continued at 6,630 with today's title and description; the title the customer chose stays visible.
+	// MAG: continued at 6,630 with today's title and description; the title the customer chose is noted internally.
 	$realWater = $take($history['water']); $mag = $realWater['positions']['MAG'];
 	$check($prices($realWater) === [['ZZZ-MEDIA-2100',12600.0,0],['MAG',6630.0,1],['RP',310.0,1]] && (float)$realWater['quote']['subtotal'] === 19540.0 && !$issues($realWater['id'])
-		&& $mag['title'] === 'Komplettpaket MAG (Standard)' && str_contains($mag['description'],'werkseitig montiert') && str_contains($mag['description'],'Angefragt: Standard-Komplettpaket MAG (MAG) – 6.630,00 EUR')
+		&& $mag['title'] === 'Komplettpaket MAG (Standard)' && str_contains($mag['description'],'werkseitig montiert') && $internal($realWater) && !str_contains($mag['description'],'Standard-Komplettpaket')
+		&& str_contains($realWater['quote']['notes'],'Ausstattung Komplettpaket MAG (Standard) hieß bei der Anfrage Standard-Komplettpaket MAG (MAG) (6.630,00 EUR).')
 		&& str_contains($mag['description'],'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF, Lüfterregelung FRS'),'Actual MAG after the title change: '.json_encode([$prices($realWater),$issues($realWater['id']),$mag['description']],JSON_UNESCAPED_UNICODE));
-	// PREM: the requested version (P3 with LTA, on request) and today's (IP3 and ETV, 15,270) side by side and open; WVT stays
+	// PREM: the requested version (P3 with LTA, on request) and today's (IP3 and ETV, 15,270) side by side in the internal notes
+	// and open, the position text names the requested contents only; WVT stays
 	// open at 0 with today's 6,390 as a proposal; the known subtotal stays 12,910 with three open price decisions.
-	$realEg = $take($history['eg']); $realPrem = $realEg['positions']['PREM']['description'];
+	$realEg = $take($history['eg']); $realPrem = $realEg['quote']['notes'];
 	$check($prices($realEg) === [['ZZZ-MEDIA-2100',12600.0,0],['PREM',0.0,1],['RP',310.0,1],['WVT',0.0,1],['PIPE',0.0,1]] && (float)$realEg['quote']['subtotal'] === 12910.0
 		&& count(array_filter($issues($realEg['id']),fn($issue) => str_starts_with($issue,'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED'))) === 3,'Actual premium inquiry after list 09: '.json_encode([$prices($realEg),$issues($realEg['id'])]));
 	foreach(['Angefragt: Premium-Paket (PREM) – Preis auf Anfrage','Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF, Leitungsanschluss LTA','Heute: Premium-Paket (PREM) – 15.270,00 EUR','Enthält: Pumpe IP3, Schmutzfänger AF1P, Leitungsanschluss LTA, Füllarmatur KFA, Kappenventil KCF, Entlüftungsventil ETV','Inhalt geändert'] as $part)
 		$check(str_contains($realPrem,$part),'Actual premium package ('.$part.'): '.$realPrem);
-	$check(substr_count($realPrem,'Leitungsanschluss LTA') === 2 && substr_count($realPrem,'Pumpe P3') === 1 && str_contains($realEg['quote']['notes'],'Wartungsvertrag war bei der Anfrage auf Anfrage. Heute gepflegt: 6.390,00 EUR'),'Actual premium or maintenance proposal: '.$realPrem.' / '.$realEg['quote']['notes']);
+	$check($realEg['positions']['PREM']['description'] === 'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF, Leitungsanschluss LTA' && $internal($realEg) && str_contains($realEg['quote']['notes'],'Wartungsvertrag war bei der Anfrage auf Anfrage. Heute gepflegt: 6.390,00 EUR'),'Actual premium or maintenance proposal: '.$realPrem.' / '.$realEg['quote']['notes']);
+	// The printed quote without prices names today's MAG and the requested premium contents, but no requested title, no requested
+	// or current price and no deviation; the internal notes are not printed. The optional option list of the article (today's
+	// catalogue, pdfshowoptions) adds no inquiry detail either.
+	Zend_Controller_Action_HelperBroker::getStaticHelper('ViewRenderer')->view = new Zend_View();
+	require_once dirname(__DIR__,2).'/application/modules/sales/controllers/helpers/Positions.php';
+	$internalText = 'Angefragt|Heute:|Abweichung|Inhalt geändert|hieß bei der Anfrage|Standard-Komplettpaket|Wartungsvertrag war';
+	foreach([[$realWater,0],[$realEg,0],[$realWater,1],[$realEg,1]] as [$printed,$list]) {
+		$db->update('quote',['pdfshowprices' => 0,'pdfshowoptions' => $list],['id = ?' => $printed['id']]);
+		$pdf = (new DEEC_Pdf())->generate(['module' => 'sales','controller' => 'quote','documentId' => $printed['id'],'output' => 'file']);
+		$text = preg_replace('/\s+/u',' ',shell_exec('pdftotext '.escapeshellarg($pdf['path']).' - 2>/dev/null') ?: '');
+		$shown = $printed === $realWater ? ['Komplettpaket MAG (Standard)','werkseitig montiert'] : ['Premium-Paket','Enthält: Pumpe P3, Schmutzfänger AF1P'];
+		preg_match_all('/.{0,80}(?:'.$internalText.($list ? '' : '|Pumpe IP3|6\.630|15\.270|6\.390|12\.600|EUR|€').').{0,40}/u',$text,$leaks);
+		$check($text !== '' && !array_filter($shown,fn($part) => !str_contains($text,$part)) && !$leaks[0],'Quote PDF without prices shows internal inquiry details or misses the positions (option list '.$list.'): '.json_encode($leaks[0],JSON_UNESCAPED_UNICODE).' '.substr($text,-600));
+	}
 	// Back to list 05 for the browser checks (the shop, the takeover and the import of list 09 in tests/ui/inquiry-conversion.py).
 	$restored = $importList($list05);
 	$check($option('P3')['price'] === '1800.0000' && $option('PREM')['price'] === '-1.0000','List 05 not restored: '.json_encode($restored));

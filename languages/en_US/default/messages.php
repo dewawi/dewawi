@@ -293,6 +293,7 @@
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REVIEW' => 'The requested equipment was taken over as sub-positions. Please check combinations, items on request and open choices.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATES' => 'Equipment %s differs from today\'s version and stays in the draft as an open position without price. Please clarify with the customer and deliberately adopt, replace or remove it.',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PROPOSAL' => 'Equipment %1$s was on request at the time of the inquiry. Maintained today: %2$s (proposal only, please enter the price deliberately).',
+	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_RENAMED' => 'Equipment %1$s was named %2$s at the time of the inquiry (%3$s).',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REQUESTED' => 'Requested: %1$s – %2$s',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_NO_PRICE' => 'no price shown',
 	'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_TODAY' => 'Today: %1$s – %2$s',
