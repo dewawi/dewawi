@@ -67,6 +67,12 @@ if($path === '/inquiry-assign' && $_SERVER['REQUEST_METHOD'] === 'POST') {
  $id = (int)($_GET['id'] ?? 0); $db->insert('contact', ['contactid' => 9800 + $id % 100, 'catid' => 0, 'clientid' => 500, 'name1' => 'Synthetic quote customer '.$id]);
  (new Contacts_Service_InquiryWorkflow())->assignContact($id, (int)$db->lastInsertId()); header('Content-Type: application/json'); echo '{"assigned":true}'; return;
 }
+// Synthetic option list (05 or 09) through the import of the option administration (Items_OptionController::importAction).
+if($path === '/import-options' && $_SERVER['REQUEST_METHOD'] === 'POST' && preg_match('/^(05|09)$/D', (string)($_GET['list'] ?? ''), $list)) {
+ $stream = fopen($work.'/options-'.$list[1].'.csv', 'r');
+ try { $result = (new Items_Model_DbTable_Itemopt())->setClientId(500)->importCsv($stream, ';'); } finally { fclose($stream); }
+ header('Content-Type: application/json'); echo json_encode(['created' => $result['created'], 'removed' => $result['removed']]); return;
+}
 if(preg_match('#^/contacts/inquiry/createquote/id/([0-9]+)$#D', $path, $quoteRoute)) {
  require_once $root.'/application/modules/contacts/controllers/InquiryController.php';
  class InquiryQuoteHttpController extends Contacts_InquiryController { public function init() { $this->view = new Zend_View(); $this->_user = Zend_Registry::get('User'); $this->_flashMessenger = $this->_helper->getHelper('FlashMessenger'); } }

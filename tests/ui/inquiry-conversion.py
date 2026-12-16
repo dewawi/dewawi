@@ -450,7 +450,9 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
             if medium != 'pg':
                 check('Schritt 1 von 3' in post(dict(tokens, step='2', bergcold_choice='', sku='', ausstattung='', back='1'))['formHtml'], 'Back to the operating data')
             result = models(tokens, medium)
-            check('Schritt 2 von 3' in result and list(Page(result).choices) == ['ZZZ-MEDIA-2100', 'ZZZ-MEDIA-2200', 'ZZZ-MEDIA-2400'], medium + ': models ' + json.dumps(list(Page(result).choices)))
+            # With glycol the 2050 falls below the demand and the 2400 follows; water shows the 2050 first.
+            listed = ['ZZZ-MEDIA-2050', 'ZZZ-MEDIA-2100', 'ZZZ-MEDIA-2200'] if medium == 'water' else ['ZZZ-MEDIA-2100', 'ZZZ-MEDIA-2200', 'ZZZ-MEDIA-2400']
+            check('Schritt 2 von 3' in result and list(Page(result).choices) == listed, medium + ': models ' + json.dumps(list(Page(result).choices)))
             expected_models(result, medium)
             chosen[medium] = Page(result).choices['ZZZ-MEDIA-2100']
             loaded = post(dict(tokens, step='2', refresh='equipment', bergcold_choice=chosen[medium], sku='', ausstattung=''))
@@ -655,12 +657,12 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
             // A slow answer for an earlier click never replaces the equipment of the model chosen last.
             phase = 'delayed answer';
             plans.push({delay: 1500});
-            model('ZZZ-MEDIA-2400').click();
+            model('ZZZ-MEDIA-2200').click();
             await new Promise(resolve => setTimeout(resolve, 100));
             model('ZZZ-MEDIA-2100').click();
             await wait(() => section() && !loading() && option('Premium-Paket'));
             await new Promise(resolve => setTimeout(resolve, 1800));
-            check(option('Premium-Paket') && section().getAttribute('data-equipment-machine') !== 'ZZZ-MEDIA-2400' && text(section()).includes('Synthetic chiller 2100'), 'Delayed answer replaced the chosen equipment');
+            check(option('Premium-Paket') && section().getAttribute('data-equipment-machine') !== 'ZZZ-MEDIA-2200' && text(section()).includes('Synthetic chiller 2100'), 'Delayed answer replaced the chosen equipment');
             phase = 'equipment';
             if(PACKAGE) option(PACKAGE).click();
             const itemized = d().querySelector('[data-equipment-itemized]'); if(itemized) itemized.open = true;
@@ -755,23 +757,39 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
                                                     'internal': ['Wasser', de(values['water']['machine_flow']) + ' m³/h (5 K)']})
         follow(sent['pg'][0], sent['pg'][1], {'mail': ['Propylenglykol', de(values['propylene_glycol_water']['capacity']) + ' kW', 'Pumpe P3', '14.400,00 EUR'], 'internal': ['× 0.96 · fixture:media:pg', 'fluid_propylene_glycol_water', '2 bar']})
         check('Glykolkorrektur' not in json.dumps(admin_json('/inquiry-view?id=' + str(sent['water'][0]))['summary'], ensure_ascii=False), 'Water inquiry with a glycol correction')
-        # The browser-sent reference inquiries through the regular takeover: maintained amounts unchanged, open prices block finalizing.
+        # List 09 is imported between sending and taking over (the import of the option administration): P3 only changed its
+        # group, PREM got another content (IP3, LTA and ETV instead of P3) and a price, the MAG package only a new group title.
+        imported = admin_json('/import-options?list=09', {})
+        check(imported == {'created': 6, 'removed': 0}, 'List 09 import: ' + json.dumps(imported))
+        # The browser-sent reference inquiries, each followed by its ID through the regular takeover: one draft per inquiry, the
+        # documented amounts kept, today's deviations shown separately and open prices blocking finalization.
         quotes = int(sql('SELECT COUNT(*) FROM quote', True)[0][0])
         drafts = {}
-        for key in ['eg', 'water']:
+        for key in ['eg', 'water', 'pg']:
             drafts[key] = take_over(sent[key][0], csrf)
             again = fetch(admin_client, admin_address + '/contacts/inquiry/createquote/id/' + str(sent[key][0]), {'_csrf': csrf})
             check(again[0] == 302 and again[2]['Location'].endswith('/id/' + str(drafts[key])), 'Repeated takeover created another quote')
-        check(int(sql('SELECT COUNT(*) FROM quote', True)[0][0]) == quotes + 2, 'Takeover created more than one quote per inquiry')
+            check(admin_json('/inquiry-view?id=' + str(sent[key][0]))['quoteid'] == drafts[key], key + ': inquiry not linked to its draft')
+        check(int(sql('SELECT COUNT(*) FROM quote', True)[0][0]) == quotes + 3, 'Takeover created more than one quote per inquiry')
         eg = quote(drafts['eg'])
         main = [p for p in eg['positions'] if not p['masterid']]
         subs = [(p['sku'], p['price']) for p in eg['positions'] if p['masterid']]
         check(len(main) == 1 and (main[0]['sku'], main[0]['price']) == ('ZZZ-MEDIA-2100', '12600.0000') and subs == [('PREM', '0.0000'), ('RP', '310.0000'), ('WVT', '0.0000'), ('PIPE', '0.0000')]
               and all(p['masterid'] == main[0]['id'] for p in eg['positions'][1:]) and eg['quote']['subtotal'] == '12910.0000' and eg['quote']['contactid'] != '0', 'EG quote draft: ' + json.dumps(eg['positions']))
-        check(len(eg['errors']) == 3 and all('kein Preis' in error for error in eg['errors']) and 'Premium-Paket, Wartungsvertrag, Hydraulische Verrohrung' in eg['quote']['notes'], 'Open prices do not block finalizing: ' + json.dumps(eg['errors'], ensure_ascii=False))
+        # The list 05 inquiry does not look like a list 09 one: the premium package names the documented and today's version.
+        premium = [p['description'] for p in eg['positions'] if p['sku'] == 'PREM'][0]
+        check(all(part in premium for part in ['Angefragt: Premium-Paket (PREM) – Preis auf Anfrage', 'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF', 'Heute: Premium-Paket (PREM) – 15.270,00 EUR', 'Pumpe IP3', 'Entlüftungsventil ETV', 'Inhalt geändert'])
+              and premium.count('Pumpe P3') == 1, 'Premium package after list 09: ' + premium)
+        check(len(eg['errors']) == 3 and all('kein Preis' in error for error in eg['errors']) and 'Ausstattung auf Anfrage: Wartungsvertrag, Hydraulische Verrohrung.' in eg['quote']['notes'] and '6.390,00 EUR' in eg['quote']['notes'], 'Open prices do not block finalizing: ' + json.dumps(eg['errors'], ensure_ascii=False) + eg['quote']['notes'])
         water = quote(drafts['water'])
-        check([(p['sku'], p['price']) for p in water['positions']] == [('ZZZ-MEDIA-2100', '12600.0000'), ('MAG', '6630.0000'), ('RP', '310.0000')] and water['quote']['subtotal'] == '19540.0000' and not [error for error in water['errors'] if 'kein Preis' in error], 'Water quote draft: ' + json.dumps(water['positions']) + json.dumps(water['errors'], ensure_ascii=False))
-        print('PASS: browser-sent water, ethylene and propylene glycol inquiries followed by ID (confirmation, notification, internal view) and taken over: water 19,540; EG 12,910 with 1 main + 4 sub positions and 3 open prices blocking finalization; no duplicates')
+        check([(p['sku'], p['price']) for p in water['positions']] == [('ZZZ-MEDIA-2100', '12600.0000'), ('MAG', '6630.0000'), ('RP', '310.0000')] and water['quote']['subtotal'] == '19540.0000' and not water['errors'], 'Water quote draft: ' + json.dumps(water['positions']) + json.dumps(water['errors'], ensure_ascii=False))
+        # Propylene glycol: medium, P3 after its pure group change at the documented 1,800 (today 1,790 named), quantity and amount.
+        pg = quote(drafts['pg'])
+        positions = [(p['sku'], p['price'], p['quantity']) for p in pg['positions']]
+        check(positions == [('ZZZ-MEDIA-2100', '12600.0000', '1.0000'), ('P3', '1800.0000', '1.0000')] and pg['quote']['subtotal'] == '14400.0000' and not pg['errors'] and 'Propylenglykol' in pg['positions'][0]['description']
+              and 'Angefragt: 1.800,00 EUR, aktuell: 1.790,00 EUR' in pg['quote']['notes'] and pg['positions'][1]['masterid'] == pg['positions'][0]['id'], 'PG quote draft: ' + json.dumps(pg['positions'], ensure_ascii=False) + json.dumps(pg['errors'], ensure_ascii=False))
+        check(admin_json('/import-options?list=05', {})['removed'] == 6, 'List 05 not restored')
+        print('PASS: browser-sent water, ethylene and propylene glycol inquiries followed by ID (confirmation, notification, internal view, customer, link) and taken over after the list 09 import: water 19,540; PG 14,400 with P3 continued after its group change; EG 12,910 with 1 main + 4 sub positions, the premium package as documented and today\'s version and 3 open prices blocking finalization; one draft per inquiry')
     finally:
         if permission:
             sql("UPDATE permission SET sales = " + ("UNHEX('" + permission[1] + "')" if permission[1] else 'NULL') + " WHERE id = " + permission[0])

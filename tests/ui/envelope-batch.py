@@ -80,7 +80,7 @@ with (work / 'envelope-http.log').open('w') as log:
                 d().querySelector('[data-technical-open]').click();
                 await wait(() => d().querySelector('[data-envelope-batch]') && ready());
                 form('preview').requestSubmit();
-                await wait(() => d().querySelectorAll('[data-envelope-batch] tbody tr').length===26 && ready());
+                await wait(() => [...d().querySelectorAll('[data-envelope-batch] tbody tr')].filter(row => row.cells[0] && row.cells[0].textContent.startsWith('ENV-')).length===26 && ready());
                 check(d().body.textContent.includes('Polynome, Einheiten') && d().body.textContent.includes('AB470335763668en-000202.pdf') && d().body.textContent.includes('AB288965961751en-001701.pdf'),'Source/unchanged evidence absent');
                 check(!form('create').checkValidity(),'Creation confirmation not required');
                 form('create').querySelector('[name=confirmed]').checked=true; form('create').requestSubmit();
