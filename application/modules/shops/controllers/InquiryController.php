@@ -344,6 +344,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				'origin' => 'technical_inquiry',
 				'source_path' => $this->getSourcePath(),
 				'_selection' => ['method' => $selection['method'], 'eligible' => $selection['eligible'], 'reasons' => $selection['reasons']],
+				'_fields' => Shops_Service_InquirySummary::definitions($this->formConfig, $allFormValues),
 			]);
 			if($selection['method'] === 'catalog') {
 				$review = array_intersect_key($selection, array_flip(['selected', 'technical', 'commercial', 'summary', 'has_more']));

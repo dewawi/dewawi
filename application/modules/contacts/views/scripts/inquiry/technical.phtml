@@ -35,7 +35,7 @@ $hidden = function(array $values) use($e): void { foreach($values as $name => $v
 	<dl class="view">
 	<?php foreach($v['requirements'] as $field): ?>
 		<dt><?php echo $t($field['label']); ?><?php if(!empty($field['unit'])) echo ' ('.$e($field['unit']).')'; ?></dt>
-		<dd><?php echo $field['value'] === '' ? $t('CONTACT_TECH_MISSING') : nl2br($field['translate_value'] ? $t($field['value'], $field['value_args'] ?? []) : $e($field['value'])); ?></dd>
+		<dd><?php echo $field['value'] === '' ? $t('CONTACT_TECH_MISSING') : nl2br($field['translate_value'] ? $t($field['value'], $field['value_args'] ?? []) : $e($field['value'])); ?><?php if(!empty($field['removed'])): ?> <small>(<?php echo $t('CONTACT_INQUIRIES_FIELD_REMOVED'); ?>)</small><?php endif; ?></dd>
 	<?php endforeach; ?>
 	</dl>
 </details>

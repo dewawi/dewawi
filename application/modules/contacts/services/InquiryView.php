@@ -29,13 +29,14 @@ class Contacts_Service_InquiryView
 		$fields = [];
 
 		foreach ($data as $name => $value) {
-			if (in_array($name, ['origin', 'source_path', '_source', '_quote', '_shipping', '_order', '_positions'], true) || $name === $selectionField) continue;
+			if (in_array($name, ['origin', 'source_path', '_source', '_quote', '_shipping', '_order', '_positions', '_fields'], true) || $name === $selectionField) continue;
 
 			if($name === '_selection') {
 				$fields[] = ['name' => 'selection_review', 'label' => 'CONTACT_SELECTION_REVIEW', 'value' => !empty($value['eligible']) ? 'CONTACT_SELECTION_ALLOWED' : 'CONTACT_SELECTION_MANUAL', 'value_args' => [implode(', ', (array)($value['reasons'] ?? []))], 'translate_value' => true];
 				continue;
 			}
-			$definition = $definitions[$name] ?? [];
+			// The definition stored with the answer takes precedence; an answer to a field that no longer exists keeps its raw value, marked.
+			$definition = is_array($data['_fields'][$name] ?? null) ? $data['_fields'][$name] : ($definitions[$name] ?? []);
 			$formatted = $this->formatValue($value, $definition);
 			$fields[] = [
 				'name' => (string)$name,
@@ -43,6 +44,7 @@ class Contacts_Service_InquiryView
 				'value' => $formatted['value'],
 				'unit' => (string)($definition['unit'] ?? ''),
 				'translate_value' => $formatted['translate'],
+				'removed' => !$definition && $definitions && !isset(self::LABELS[$name]) && !in_array($name, ['sku', 'titel'], true),
 			];
 		}
 

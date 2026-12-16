@@ -14,6 +14,7 @@
 	'CONTACT_INQUIRIES_SUBJECT' => 'Subject',
 	'CONTACT_INQUIRIES_MESSAGE' => 'Message',
 	'CONTACT_INQUIRIES_PRIVACY' => 'Privacy consent confirmed',
+	'CONTACT_INQUIRIES_FIELD_REMOVED' => 'earlier answer; field no longer in the form, meaning not stored',
 	'CONTACT_INQUIRIES_ORIGIN' => 'Origin',
 	'CONTACT_INQUIRIES_STATUS' => 'Processing status',
 	'CONTACT_INQUIRIES_STATUS_NEW' => 'New',

@@ -11,7 +11,7 @@
 	<?php endif; ?>
 	<?php if($options['legacy']): ?><p role="alert"><?= $t('LEGACY_IMPORT_REQUIRED'); ?></p><?php endif; ?>
 	<?php if($options['legacy_expiry']): ?><p><?= $t('LEGACY_EXPIRY'); ?> <?= $this->escape($options['legacy_expiry']); ?></p><?php endif; ?>
-	<form method="get" data-autosave="false"><label><?= $t('FORM_LABEL'); ?> <select name="formid"><?php foreach($options['forms'] as $form): ?><option value="<?= (int)$form['id']; ?>" <?= (int)$values['formid'] === (int)$form['id'] ? 'selected' : ''; ?>><?= $this->escape($form['title']); ?></option><?php endforeach; ?></select></label> <button type="submit"><?= $t('LOAD'); ?></button></form>
+	<form method="get" data-autosave="false"><label><?= $t('FORM_LABEL'); ?> <select name="formid"><?php foreach($options['forms'] as $form): ?><option value="<?= (int)$form['id']; ?>" <?= (int)$values['formid'] === (int)$form['id'] ? 'selected' : ''; ?>><?= $this->escape($form['title']); ?></option><?php endforeach; ?></select></label> <button type="submit"><?= $t('LOAD'); ?></button> <a href="<?= $this->escape($this->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'inquiryform', 'id' => (int)$options['site']['id'], 'formid' => (int)$values['formid']], null, true)); ?>" data-inquiry-form-link><?= $this->escape($this->translate('INQUIRY_FORM_EDIT')); ?></a></form>
 	<?php if(!$options['load_error'] || $this->input): ?>
 	<form method="post" data-autosave="false" data-publication-settings>
 		<fieldset <?= $options['legacy'] ? 'disabled' : ''; ?> style="border:0;padding:0;min-width:0">

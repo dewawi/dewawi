@@ -1,0 +1,251 @@
+<?php
+
+// Text and field maintenance of a shop's inquiry forms. Saves are checked as a whole: title and introduction are plain text,
+// the field JSON must keep its structure, the method contracts and the protected selection bindings. A text-only change
+// keeps the stored field bytes, so old or broken definitions and their publication stay untouched.
+class Admin_Service_InquiryForms
+{
+	public const MAX_BYTES = 65535;
+	public const MAX_INPUT = 262144;
+	private const FIELD_KEYS = ['name', 'type', 'label', 'description', 'info', 'unit', 'default', 'value', 'required', 'options', 'attribs', 'depends', 'depends_on', 'depends_value', 'format', 'col', 'tab', 'section', 'order', 'source'];
+	private const TEXT_KEYS = ['label', 'description', 'info', 'unit', 'section', 'tab'];
+	private const ATTRIBS = ['id', 'class', 'placeholder', 'readonly', 'disabled', 'min', 'max', 'step', 'pattern', 'minlength', 'maxlength', 'autocomplete', 'autofocus', 'multiple', 'size', 'rows', 'cols', 'accept', 'inputmode', 'spellcheck', 'title', 'checked', 'tabindex'];
+	private const TYPES = ['text', 'number', 'email', 'textarea', 'select', 'radio', 'checkbox', 'hidden', 'tel', 'url', 'date', 'search'];
+	private const RESERVED = ['csrf_token', 'inquiry_token', 'step', 'back', 'next', '_settings', '_selection', '_quote', '_fields'];
+	// Contract messages of Shops_Model_FormConfig and Shops_Service_SelectionEquipment with a readable explanation.
+	private const CONTRACTS = [
+		'Invalid equipment step' => 'EQUIPMENT_STEP', 'Invalid equipment field' => 'EQUIPMENT_FIELD', 'Invalid equipment rule' => 'EQUIPMENT_RULE',
+		'Invalid BERGCOLD identity field' => 'ITEM_FIELD', 'Invalid BERGCOLD input field' => 'INPUT_FIELD', 'Invalid BERGCOLD selection step' => 'SELECTION_STEP',
+		'Invalid fluid field' => 'FLUID', 'Invalid fluid values' => 'FLUID', 'Ambiguous fluid values' => 'FLUID', 'Invalid fluid settings' => 'FLUID', 'Invalid fluid concentration field' => 'FLUID',
+		'Invalid hydraulic field' => 'HYDRAULICS', 'Invalid hydraulic settings' => 'HYDRAULICS', 'Invalid or cyclic field dependency' => 'DEPENDENCY', 'Unknown or ambiguous dependency value' => 'DEPENDENCY',
+		'Invalid catalog item field' => 'ITEM_FIELD', 'Catalog selection needs a following form step' => 'SELECTION_STEP', 'Invalid variant selection steps' => 'SELECTION_STEP',
+	];
+
+	private Admin_Service_SelectionConfiguration $selection;
+
+	public function __construct() { $this->selection = new Admin_Service_SelectionConfiguration(); }
+
+	public function forms(int $siteId): array
+	{
+		$c = $this->selection->context($siteId);
+		$forms = Zend_Db_Table::getDefaultAdapter()->fetchAll('SELECT id, title, language FROM shopinquiryform WHERE shopid = ? AND clientid = ? AND deleted = 0 ORDER BY id', [$siteId, $c['owner']]);
+		return $c + ['forms' => $forms];
+	}
+
+	public function load(int $siteId, int $formId): array
+	{
+		$c = $this->selection->context($siteId);
+		$row = $this->row($c, $formId);
+		$errors = [];
+		try { $this->check($row['fields'], null); } catch(Admin_Service_InquiryFormsException $e) { $errors = $e->errors; }
+		return $c + ['form' => $row, 'fields' => self::editorText($row['fields']), 'state' => self::state($row), 'errors' => $errors, 'url' => $this->publicUrl($c, $formId)];
+	}
+
+	// Stores title, introduction and (when changed) fields if the form still has the loaded state. Returns the stored row.
+	public function save(int $siteId, int $formId, array $input): array
+	{
+		if(array_diff(array_keys($input), ['title', 'description', 'fields', 'state']) || array_filter($input, static fn($value): bool => !is_string($value)) || count($input) !== 4) throw new InvalidArgumentException('INQUIRY_FORM_INPUT');
+		$c = $this->selection->context($siteId);
+		$errors = [];
+		$title = trim(str_replace(["\r\n", "\r"], "\n", $input['title']));
+		$description = trim(str_replace(["\r\n", "\r"], "\n", $input['description']));
+		if($title === '' || !mb_check_encoding($title, 'UTF-8') || mb_strlen($title) > 255 || preg_match('/[\x00-\x1F\x7F]/u', $title)) $errors[] = ['ERROR_TITLE'];
+		if(!mb_check_encoding($description, 'UTF-8') || mb_strlen($description) > 5000 || preg_match('/[\x00-\x09\x0B-\x1F\x7F]/u', $description)) $errors[] = ['ERROR_DESCRIPTION'];
+		if(preg_match('/[\x{10000}-\x{10FFFF}]/u', $title.$description)) $errors[] = ['ERROR_CHARACTERS'];
+		if(strlen($input['fields']) > self::MAX_INPUT) $errors[] = ['ERROR_SIZE', number_format(strlen($input['fields']), 0, ',', '.')];
+		if($errors) throw new Admin_Service_InquiryFormsException($errors);
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$db->beginTransaction();
+		try {
+			$row = $this->row($c, $formId, true);
+			if(!hash_equals(self::state($row), $input['state'])) throw new DomainException('INQUIRY_FORM_STALE', 409);
+			$fields = $this->changed($row['fields'], $input['fields']) ? $this->check($input['fields'], $row['fields']) : $row['fields'];
+			if($title !== $row['title'] || $description !== (string)$row['description'] || $fields !== $row['fields']) {
+				$db->update('shopinquiryform', ['title' => $title, 'description' => $description, 'fields' => $fields, 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $c['actor']], ['id = ?' => $formId, 'shopid = ?' => $siteId, 'clientid = ?' => $c['owner'], 'deleted = ?' => 0]);
+			}
+			$db->commit();
+		} catch(Throwable $e) { $db->rollBack(); throw $e; }
+		return $this->row($c, $formId);
+	}
+
+	// Validates a changed field definition against the stored one; returns the compact JSON to store.
+	public function check(string $text, ?string $stored): string
+	{
+		if(!mb_check_encoding($text, 'UTF-8')) throw new Admin_Service_InquiryFormsException([['ERROR_ENCODING']]);
+		$object = json_decode($text, false, 64);
+		if(json_last_error() !== JSON_ERROR_NONE) throw new Admin_Service_InquiryFormsException([['ERROR_JSON', json_last_error_msg()]]);
+		if(!$object instanceof stdClass) throw new Admin_Service_InquiryFormsException([['ERROR_ROOT']]);
+		$compact = json_encode($object, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+		if($compact === false) throw new Admin_Service_InquiryFormsException([['ERROR_JSON', json_last_error_msg()]]);
+		if(preg_match('/[\x{10000}-\x{10FFFF}]/u', $compact)) throw new Admin_Service_InquiryFormsException([['ERROR_CHARACTERS']]);
+		if(strlen($compact) > self::MAX_BYTES) throw new Admin_Service_InquiryFormsException([['ERROR_SIZE', number_format(strlen($compact), 0, ',', '.')]]);
+		$config = json_decode($compact, true);
+		$errors = $this->structure($config);
+		if(!$errors && $stored !== null) $errors = $this->protectedSettings($config, $stored);
+		if(!$errors) {
+			try { Shops_Model_FormConfig::normalize($config); }
+			catch(InvalidArgumentException|DomainException $e) {
+				$errors[] = isset(self::CONTRACTS[$e->getMessage()]) ? ['ERROR_'.self::CONTRACTS[$e->getMessage()], $this->contractField($config, self::CONTRACTS[$e->getMessage()])] : ['ERROR_CONTRACT', $e->getMessage()];
+			}
+		}
+		if($errors) throw new Admin_Service_InquiryFormsException($errors);
+		return $compact;
+	}
+
+	public static function state(array $row): string
+	{
+		return hash('sha256', implode("\0", array_map(static fn($value): string => strlen((string)$value).':'.$value, [$row['title'], $row['description'], $row['fields']])));
+	}
+
+	// Readable editor text; a broken definition is shown exactly as stored.
+	public static function editorText(string $fields): string
+	{
+		$object = json_decode($fields, false, 64);
+		if(json_last_error() !== JSON_ERROR_NONE || !$object instanceof stdClass) return $fields;
+		return json_encode($object, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: $fields;
+	}
+
+	private function changed(string $stored, string $text): bool
+	{
+		if($text === $stored || $text === self::editorText($stored)) return false;
+		$old = json_decode($stored, true, 64); $new = json_decode($text, true, 64);
+		return json_last_error() !== JSON_ERROR_NONE || $old === null || $old !== $new;
+	}
+
+	private function row(array $c, int $formId, bool $lock = false): array
+	{
+		$row = Zend_Db_Table::getDefaultAdapter()->fetchRow('SELECT id, shopid, clientid, title, description, language, fields, modified, modifiedby FROM shopinquiryform WHERE id = ? AND shopid = ? AND clientid = ? AND deleted = 0'.($lock ? ' FOR UPDATE' : ''), [$formId, $c['site']['id'], $c['owner']]);
+		if(!$row) throw new DomainException('INQUIRY_FORM_NOT_FOUND', 404);
+		$row['title'] = (string)$row['title']; $row['description'] = (string)$row['description']; $row['fields'] = (string)$row['fields'];
+		return $row;
+	}
+
+	// The public address of the stored form when the site publishes it under exactly one inquiry slug.
+	private function publicUrl(array $c, int $formId): string
+	{
+		$site = $c['site'];
+		$url = trim((string)($site['url'] ?? ''));
+		if($url !== '' && !preg_match('~^https?://~i', $url)) $url = 'https://'.ltrim($url, '/');
+		if(empty($site['activated']) || empty($site['inquiryenabled']) || !filter_var($url, FILTER_VALIDATE_URL)) return '';
+		$slugs = (int)Zend_Db_Table::getDefaultAdapter()->fetchOne("SELECT COUNT(*) FROM slug WHERE module = 'shops' AND controller = 'inquiry' AND entityid = ? AND shopid = ? AND clientid = ? AND deleted = 0", [$formId, $site['id'], $c['owner']]);
+		$path = $slugs === 1 ? (new Admin_Model_DbTable_Slug())->getPath('shops', 'inquiry', (int)$site['id'], $formId) : null;
+		return $path === null ? '' : rtrim($url, '/').'/'.ltrim($path, '/');
+	}
+
+	// Structural checks with step and field names, including fields hidden behind dependencies.
+	private function structure($config): array
+	{
+		$errors = []; $names = []; $steps = 0;
+		foreach($config as $step => $fields) {
+			$step = (string)$step;
+			if($step === '_settings') { if(!is_array($fields) || ($fields && array_is_list($fields))) $errors[] = ['ERROR_SETTINGS']; continue; }
+			$steps++;
+			if(!is_array($fields) || !$fields || !array_is_list($fields)) { $errors[] = ['ERROR_STEP', $step]; continue; }
+			$this->fields($fields, $step, $names, $errors, []);
+		}
+		if(!$steps) $errors[] = ['ERROR_NO_STEPS'];
+		$equipment = $config['_settings']['selection']['equipment'] ?? null;
+		if(!$errors && is_array($equipment)) {
+			$order = array_values(array_diff(array_map('strval', array_keys($config)), ['_settings']));
+			$position = array_search((string)($equipment['step'] ?? ''), $order, true);
+			foreach(is_array($equipment['hints'] ?? null) ? $equipment['hints'] : [] as $index => $hint) {
+				$field = is_array($hint) && is_string($hint['field'] ?? null) ? $hint['field'] : '';
+				if(!isset($names[$field]) || ($position !== false && array_search($names[$field], $order, true) > $position)) $errors[] = ['ERROR_HINT', (int)$index + 1, $field];
+			}
+		}
+		return array_slice($errors, 0, 30);
+	}
+
+	private function fields(array $fields, string $step, array &$names, array &$errors, array $parents): void
+	{
+		$local = [];
+		foreach($fields as $index => $field) {
+			if(!is_array($field) || !is_string($field['name'] ?? null) || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $field['name']) || strlen($field['name']) > 64) { $errors[] = ['ERROR_FIELD_NAME', $step, $index + 1]; continue; }
+			$name = $field['name'];
+			if(in_array($name, self::RESERVED, true)) { $errors[] = ['ERROR_FIELD_RESERVED', $step, $name]; continue; }
+			if(isset($names[$name])) $errors[] = ['ERROR_FIELD_DUPLICATE', $name, $names[$name], $step];
+			$names[$name] ??= $step; $local[$name] = $field;
+			if(!in_array($field['type'] ?? null, self::TYPES, true)) $errors[] = ['ERROR_FIELD_TYPE', $step, $name, is_scalar($field['type'] ?? null) ? (string)$field['type'] : ''];
+			foreach(array_diff(array_keys($field), self::FIELD_KEYS) as $key) $errors[] = ['ERROR_FIELD_KEY', $step, $name, (string)$key];
+			foreach(self::TEXT_KEYS as $key) if(isset($field[$key]) && (!is_string($field[$key]) || mb_strlen($field[$key]) > 1000 || self::html($field[$key]))) $errors[] = ['ERROR_FIELD_TEXT', $step, $name, $key];
+			if(isset($field['col']) && ((!is_int($field['col']) && !(is_string($field['col']) && ctype_digit($field['col']))) || (int)$field['col'] < 1 || (int)$field['col'] > 12)) $errors[] = ['ERROR_FIELD_COL', $step, $name];
+			if(isset($field['required']) && !in_array($field['required'], [true, false, 0, 1, '0', '1'], true)) $errors[] = ['ERROR_FIELD_FLAG', $step, $name, 'required'];
+			if(isset($field['attribs'])) {
+				if(!is_array($field['attribs']) || ($field['attribs'] && array_is_list($field['attribs']))) $errors[] = ['ERROR_FIELD_ATTRIB', $step, $name, 'attribs'];
+				else foreach($field['attribs'] as $key => $value) {
+					$key = (string)$key;
+					if((!in_array($key, self::ATTRIBS, true) && !preg_match('/^(data|aria)-[a-z0-9-]+$/D', $key)) || (!is_scalar($value) && $value !== null) || self::html((string)$value) || stripos((string)$value, 'javascript:') !== false) $errors[] = ['ERROR_FIELD_ATTRIB', $step, $name, $key];
+				}
+			}
+			if(in_array($field['type'] ?? null, ['select', 'radio'], true) && (!is_array($field['options'] ?? null) || !$field['options'] || array_filter($field['options'], static fn($label): bool => (!is_string($label) && !is_int($label) && !is_float($label)) || self::html((string)$label)))) $errors[] = ['ERROR_FIELD_OPTIONS', $step, $name];
+			if(isset($field['depends'])) {
+				if(!is_array($field['depends'])) { $errors[] = ['ERROR_FIELD_DEPENDS', $step, $name, '']; continue; }
+				foreach($field['depends'] as $trigger => $children) {
+					try { $valid = is_array($children) && $children && array_is_list($children) && Shops_Model_FormConfig::dependencyValue($field, $trigger) !== null; }
+					catch(InvalidArgumentException $e) { $valid = false; }
+					if(!$valid) { $errors[] = ['ERROR_FIELD_DEPENDS', $step, $name, (string)$trigger]; continue; }
+					$this->fields($children, $step, $names, $errors, array_merge($parents, [$name]));
+				}
+			}
+		}
+		foreach($local as $name => $field) if(isset($field['depends_on']) && (!is_string($field['depends_on']) || ($names[$field['depends_on']] ?? null) !== $step)) $errors[] = ['ERROR_FIELD_PARENT', $step, $name, is_string($field['depends_on']) ? $field['depends_on'] : ''];
+	}
+
+	// System bindings and rules under _settings stay as stored; presentation (explanations), the equipment step and its hints may change.
+	private function protectedSettings(array $config, string $stored): array
+	{
+		$old = json_decode($stored, true, 64);
+		$new = is_array($config['_settings'] ?? null) ? $config['_settings'] : [];
+		if(!is_array($old)) {
+			// Without a readable stored definition no binding can be proven: only unbound mappings may be repaired here.
+			$bound = array_intersect_key(is_array($new['selection'] ?? null) ? $new['selection'] : [], array_flip(['storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key']));
+			return $bound ? [['ERROR_LOCKED', 'selection.'.array_key_first($bound)]] : [];
+		}
+		$path = self::difference(self::editable(is_array($old['_settings'] ?? null) ? $old['_settings'] : []), self::editable($new), '');
+		return $path === null ? [] : [['ERROR_LOCKED', $path]];
+	}
+
+	private static function editable(array $settings): array
+	{
+		if(is_array($settings['selection'] ?? null)) {
+			unset($settings['selection']['explanations']);
+			if(is_array($settings['selection']['equipment'] ?? null)) unset($settings['selection']['equipment']['step'], $settings['selection']['equipment']['hints']);
+		}
+		return $settings;
+	}
+
+	private static function difference($old, $new, string $path): ?string
+	{
+		if(!is_array($old) || !is_array($new)) return $old === $new ? null : ($path ?: '_settings');
+		foreach(array_unique(array_merge(array_keys($old), array_keys($new))) as $key) {
+			if(!array_key_exists($key, $old) || !array_key_exists($key, $new)) return ltrim($path.'.'.$key, '.');
+			if(($found = self::difference($old[$key], $new[$key], ltrim($path.'.'.$key, '.'))) !== null) return $found;
+		}
+		return array_keys($old) === array_keys($new) ? null : ($path ?: '_settings');
+	}
+
+	private function contractField(array $config, string $contract): string
+	{
+		$selection = $config['_settings']['selection'] ?? [];
+		return (string)match($contract) {
+			'EQUIPMENT_STEP', 'EQUIPMENT_RULE' => $selection['equipment']['step'] ?? '',
+			'EQUIPMENT_FIELD' => $selection['equipment']['field'] ?? '',
+			'ITEM_FIELD' => $selection['item_field'] ?? '',
+			'SELECTION_STEP' => $selection['step'] ?? '',
+			default => '',
+		};
+	}
+
+	private static function html(string $text): bool { return (bool)preg_match('/<\s*[a-zA-Z\/!?]/', $text); }
+}
+
+class Admin_Service_InquiryFormsException extends InvalidArgumentException
+{
+	public array $errors;
+
+	public function __construct(array $errors)
+	{
+		parent::__construct('INQUIRY_FORM_INVALID');
+		$this->errors = $errors;
+	}
+}

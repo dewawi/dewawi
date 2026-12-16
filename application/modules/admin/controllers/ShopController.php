@@ -63,6 +63,8 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 
 		return $viewModel + [
 			'selectionUrl' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'selection', 'id' => $id], null, true),
+			'inquiryFormsUrl' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'inquiryform', 'id' => $id], null, true),
+			'inquiryForms' => Zend_Db_Table::getDefaultAdapter()->fetchAll('SELECT id, title, language FROM shopinquiryform WHERE shopid = ? AND clientid = ? AND deleted = 0 ORDER BY id', [$id, (int)$row['clientid']]),
 			'shopReadiness' => (new Admin_Service_ShopReadiness())->inspect($id),
 			'legacyRedirects' => $redirectDb->getManagementRows($id),
 			'legacyRedirectTargets' => $redirectDb->getTargetsByShop($id),
@@ -109,6 +111,42 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 			error_log('Product selection administration: '.$e->getMessage());
 			$this->getResponse()->setHttpResponseCode(in_array($e->getCode(), [403,404,405], true) ? $e->getCode() : 409);
 			$this->view->error = str_starts_with($e->getMessage(), 'SELECTION_') ? $e->getMessage() : 'SELECTION_UNAVAILABLE';
+		}
+	}
+
+	// Plain text and field maintenance of the shop's inquiry forms (list, editor, one checked save).
+	public function inquiryformAction()
+	{
+		$session = new Zend_Session_Namespace('AdminInquiryForm');
+		if(empty($session->csrf)) $session->csrf = bin2hex(random_bytes(32));
+		$this->view->csrf = $session->csrf; $this->view->error = null; $this->view->notice = null; $this->view->errors = []; $this->view->input = null; $this->view->editor = null; $this->view->list = null;
+		$id = (int)$this->_getParam('id'); $request = $this->getRequest(); $service = new Admin_Service_InquiryForms();
+		$this->view->selectionUrl = $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'selection', 'id' => $id], null, true);
+		try {
+			if(!in_array($request->getMethod(), ['GET', 'POST'], true)) throw new DomainException('Forbidden', 405);
+			if($request->isPost() && (!is_string($request->getPost('csrf')) || !hash_equals($session->csrf, $request->getPost('csrf')))) throw new DomainException('Forbidden', 403);
+			$formId = $request->isPost() ? $request->getPost('formid') : $this->_getParam('formid');
+			if($formId !== null && (!is_string($formId) || !ctype_digit($formId))) throw new DomainException('INQUIRY_FORM_NOT_FOUND', 404);
+			$this->view->list = $service->forms($id);
+			if($request->isPost()) {
+				$post = $request->getPost(); unset($post['csrf'], $post['formid']);
+				$this->view->input = array_map(static fn($value) => is_string($value) ? $value : '', array_intersect_key($post, array_flip(['title', 'description', 'fields', 'state'])));
+				try {
+					$service->save($id, (int)$formId, $post);
+					$this->view->notice = 'INQUIRY_FORM_SAVED'; $this->view->input = null;
+				} catch(Admin_Service_InquiryFormsException $e) {
+					$this->getResponse()->setHttpResponseCode(422); $this->view->error = 'INQUIRY_FORM_INVALID'; $this->view->errors = $e->errors;
+				} catch(DomainException $e) {
+					if($e->getMessage() !== 'INQUIRY_FORM_STALE') throw $e;
+					$this->getResponse()->setHttpResponseCode(409); $this->view->error = 'INQUIRY_FORM_STALE';
+				}
+			}
+			if($formId) $this->view->editor = $service->load($id, (int)$formId);
+		} catch(DomainException|InvalidArgumentException|RuntimeException|Zend_Db_Exception $e) {
+			error_log('Inquiry form administration: '.$e->getMessage());
+			$this->getResponse()->setHttpResponseCode(in_array($e->getCode(), [403, 404, 405], true) ? $e->getCode() : 409);
+			$this->view->error = [403 => 'INQUIRY_FORM_FORBIDDEN', 404 => 'INQUIRY_FORM_NOT_FOUND'][$e->getCode()] ?? (str_starts_with($e->getMessage(), 'INQUIRY_FORM_') ? $e->getMessage() : 'INQUIRY_FORM_UNAVAILABLE');
+			$this->view->editor = null; $this->view->input = null;
 		}
 	}
 

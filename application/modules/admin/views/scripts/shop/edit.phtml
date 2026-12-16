@@ -15,6 +15,7 @@ echo $this->form->renderForm([
 	'tabs' => [
 		'overview' => ['title' => 'TABS_OVERVIEW'],
 		'selection' => ['title' => $this->translate('SELECTION_TITLE'), 'html' => '<p><a class="dw-btn" href="'.$this->escape($this->selectionUrl).'">'.$this->escape($this->translate('SELECTION_MANAGE')).'</a></p>'],
+		'inquiryforms' => ['title' => $this->translate('INQUIRY_FORM_TITLE'), 'html' => $this->partial('shop/_inquiryforms.phtml', ['forms' => $this->inquiryForms, 'url' => $this->inquiryFormsUrl])],
 		'golive' => [
 			'title' => 'ADMIN_GOLIVE',
 			'html' => $this->partial('shop/_readiness.phtml', ['report' => $this->shopReadiness]),

@@ -35,7 +35,7 @@ $created = $createdTimestamp ? date('d.m.Y H:i', $createdTimestamp) : (string)$t
 		<dl class="view">
 			<?php foreach ($this->inquiry['fields'] as $field) : ?>
 				<dt><?php echo $this->escape($this->translate($field['label'])); ?><?php if(!empty($field['unit'])) echo ' ('.$this->escape($field['unit']).')'; ?></dt>
-				<dd><?php echo nl2br($this->escape($field['translate_value'] ? $this->translate($field['value'], $field['value_args'] ?? []) : $field['value'])); ?></dd>
+				<dd><?php echo nl2br($this->escape($field['translate_value'] ? $this->translate($field['value'], $field['value_args'] ?? []) : $field['value'])); ?><?php if(!empty($field['removed'])): ?> <small>(<?php echo $this->escape($this->translate('CONTACT_INQUIRIES_FIELD_REMOVED')); ?>)</small><?php endif; ?></dd>
 			<?php endforeach; ?>
 		</dl>
 	</div>

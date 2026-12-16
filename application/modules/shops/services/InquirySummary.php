@@ -20,7 +20,7 @@ class Shops_Service_InquirySummary
 	public function build(array $config, array $data, ?array $row = null, bool $internal = false): array
 	{
 		$definitions = [];
-		foreach($config as $step => $fields) if($step !== '_settings' && is_array($fields)) $this->collect($fields, $definitions);
+		foreach($config as $step => $fields) if($step !== '_settings' && is_array($fields)) self::collect($fields, $definitions);
 		$settings = is_array($config['_settings']['selection'] ?? null) ? $config['_settings']['selection'] : [];
 		$selection = is_array($data['_selection'] ?? null) ? $data['_selection'] : [];
 		$cooling = Items_Service_SelectionMethods::cooling($selection['method'] ?? $settings['method'] ?? '');
@@ -28,7 +28,7 @@ class Shops_Service_InquirySummary
 		$requirements = $contact = [];
 		foreach($data as $name => $value) {
 			$name = (string)$name;
-			$definition = $definitions[$name] ?? [];
+			$definition = is_array($data['_fields'][$name] ?? null) ? $data['_fields'][$name] : ($definitions[$name] ?? []);
 			if($name === '' || $name[0] === '_' || in_array($name, self::HIDDEN_FIELDS, true) || ($definition['type'] ?? '') === 'hidden' || $name === ($settings['item_field'] ?? null)) continue;
 			if($machine !== null && in_array($name, self::MACHINE_FIELDS, true)) continue;
 			$text = $this->value($value, $definition);
@@ -314,13 +314,29 @@ class Shops_Service_InquirySummary
 		return '';
 	}
 
-	private function collect(array $fields, array &$definitions): void
+	private static function collect(array $fields, array &$definitions): void
 	{
 		foreach($fields as $field) {
 			if(!is_array($field) || !is_string($field['name'] ?? null)) continue;
 			$definitions[$field['name']] = $field;
-			foreach((array)($field['depends'] ?? []) as $children) if(is_array($children)) $this->collect($children, $definitions);
+			foreach((array)($field['depends'] ?? []) as $children) if(is_array($children)) self::collect($children, $definitions);
 		}
+	}
+
+	// Label, type, unit and chosen option of each answered visible field, stored with the inquiry (`_fields`), so a later
+	// change or removal of a form field neither reinterprets nor hides the meaning of an earlier answer.
+	public static function definitions(array $config, array $values): array
+	{
+		$definitions = $out = [];
+		foreach($config as $step => $fields) if($step !== '_settings' && is_array($fields)) self::collect($fields, $definitions);
+		foreach($values as $name => $value) {
+			$definition = $definitions[$name] ?? null;
+			if(!$definition || ($definition['type'] ?? '') === 'hidden' || $value === null || $value === '' || $value === [] || !is_scalar($value)) continue;
+			$entry = array_filter(['label' => $definition['label'] ?? null, 'type' => $definition['type'], 'unit' => $definition['unit'] ?? null], static fn($value): bool => $value !== null && $value !== '');
+			if(is_array($definition['options'] ?? null) && array_key_exists((string)$value, $definition['options'])) $entry['options'] = [(string)$value => $definition['options'][(string)$value]];
+			$out[$name] = $entry;
+		}
+		return $out;
 	}
 
 	// Rows are rendered as an escaped HTML table for notifications.

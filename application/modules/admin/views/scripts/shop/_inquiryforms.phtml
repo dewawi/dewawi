@@ -1,0 +1,6 @@
+<?php if(!$this->forms): ?><p><?= $this->escape($this->translate('INQUIRY_FORM_NONE')); ?></p><?php return; endif; ?>
+<ul class="inquiry-form-admin__tab">
+<?php foreach($this->forms as $form): ?>
+	<li><a href="<?= $this->escape(rtrim($this->url, '/').'/formid/'.(int)$form['id']); ?>"><?= $this->escape(trim((string)$form['title']) !== '' ? $form['title'] : $this->translate('INQUIRY_FORM_UNTITLED')); ?></a><?= trim((string)$form['language']) !== '' ? ' · '.$this->escape(strtoupper((string)$form['language'])) : ''; ?></li>
+<?php endforeach; ?>
+</ul>

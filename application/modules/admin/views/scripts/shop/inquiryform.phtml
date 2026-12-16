@@ -1,0 +1,51 @@
+<?php
+$t = fn(string $key) => $this->escape($this->translate('INQUIRY_FORM_'.$key));
+$list = $this->list; $editor = $this->editor; $input = $this->input;
+$this->headScript()->appendFile($this->baseUrl().'/js/inquiry-form-admin.js?v='.substr(hash_file('sha256', dirname(__DIR__, 6).'/js/inquiry-form-admin.js'), 0, 12));
+?>
+<section class="inquiry-form-admin" data-inquiry-form-admin>
+	<h1><?= $t('TITLE'); ?><?= $list ? ' · '.$this->escape($list['site']['title']) : ''; ?></h1>
+	<?php if($list): ?><p class="inquiry-form-admin__links"><a href="<?= $this->escape($this->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'edit', 'id' => (int)$list['site']['id']], null, true)); ?>"><?= $t('BACK'); ?></a> · <a href="<?= $this->escape($this->selectionUrl); ?>"><?= $this->escape($this->translate('SELECTION_TITLE')); ?></a></p><?php endif; ?>
+	<?php if($this->error): ?><div class="dw-alert dw-alert--danger" role="alert"><p><?= $this->escape($this->translate($this->error)); ?></p>
+		<?php if($this->errors): ?><ul data-inquiry-form-errors><?php foreach($this->errors as $error): ?><li><?= $this->escape(vsprintf($this->translate('INQUIRY_FORM_'.array_shift($error)), array_map('strval', $error))); ?></li><?php endforeach; ?></ul><?php endif; ?>
+	</div><?php endif; ?>
+	<?php if($this->notice): ?><p class="dw-alert dw-alert--success" role="status"><?= $t('SAVED'); ?></p><?php endif; ?>
+	<?php if(!$list) return; ?>
+	<?php if(!$list['forms']): ?><p><?= $t('NONE'); ?></p><?php return; endif; ?>
+<?php ob_start(); ?>
+	<table class="dw-table inquiry-form-admin__list">
+		<?php $languages = (bool)array_filter(array_column($list['forms'], 'language'), fn($language) => trim((string)$language) !== ''); ?>
+		<thead><tr><th scope="col"><?= $t('FORM'); ?></th><?php if($languages): ?><th scope="col"><?= $t('LANGUAGE'); ?></th><?php endif; ?></tr></thead>
+		<tbody><?php foreach($list['forms'] as $form): $current = $editor && (int)$editor['form']['id'] === (int)$form['id']; ?>
+			<tr><td><a href="<?= $this->escape($this->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'inquiryform', 'id' => (int)$list['site']['id'], 'formid' => (int)$form['id']], null, true)); ?>"<?= $current ? ' aria-current="page"' : ''; ?>><?= $this->escape(trim((string)$form['title']) !== '' ? $form['title'] : $this->translate('INQUIRY_FORM_UNTITLED')); ?></a></td>
+			<?php if($languages): ?><td><?= $this->escape(strtoupper((string)$form['language'])); ?></td><?php endif; ?></tr>
+		<?php endforeach; ?></tbody>
+	</table>
+	<?php $listHtml = ob_get_clean(); if(!$editor) { echo $listHtml."</section>"; return; } ?>
+	<?php $form = $editor['form']; $values = $input ?? ['title' => $form['title'], 'description' => $form['description'], 'fields' => $editor['fields'], 'state' => $editor['state']]; ?>
+	<form method="post" class="dw-card inquiry-form-admin__editor" data-autosave="false" data-inquiry-form-editor data-json-error="<?= $t('ERROR_JSON_BROWSER'); ?>" data-json-position="<?= $t('ERROR_JSON_POSITION'); ?>">
+		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>">
+		<input type="hidden" name="formid" value="<?= (int)$form['id']; ?>">
+		<input type="hidden" name="state" value="<?= $this->escape($values['state']); ?>">
+		<h2><?= $this->escape($form['title']); ?></h2>
+		<?php if($editor['errors'] && !$this->errors): ?><div class="dw-alert dw-alert--warning" role="status"><p><?= $t('STORED_INVALID'); ?></p><ul><?php foreach($editor['errors'] as $error): ?><li><?= $this->escape(vsprintf($this->translate('INQUIRY_FORM_'.array_shift($error)), array_map('strval', $error))); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
+		<p><label for="inquiry-form-title"><?= $t('FIELD_TITLE'); ?></label>
+			<input class="dw-input" id="inquiry-form-title" type="text" name="title" maxlength="255" required value="<?= $this->escape($values['title']); ?>"></p>
+		<p><label for="inquiry-form-description"><?= $t('FIELD_DESCRIPTION'); ?></label>
+			<textarea class="dw-input" id="inquiry-form-description" name="description" rows="4" maxlength="5000"><?= $this->escape($values['description']); ?></textarea>
+			<small><?= $t('FIELD_DESCRIPTION_HELP'); ?></small></p>
+		<details class="inquiry-form-admin__json"<?= $this->errors || ($input && $input['fields'] !== $editor['fields']) ? ' open' : ''; ?>>
+			<summary><?= $t('FIELDS'); ?></summary>
+			<p><?= $t('FIELDS_HELP'); ?></p>
+			<textarea class="dw-input inquiry-form-admin__code" id="inquiry-form-fields" name="fields" aria-label="<?= $t('FIELDS'); ?>" rows="24" spellcheck="false" autocomplete="off" data-inquiry-form-json><?= $this->escape($values['fields']); ?></textarea>
+			<p class="dw-alert dw-alert--danger" role="alert" data-inquiry-form-json-error hidden></p>
+		</details>
+		<p class="inquiry-form-admin__actions">
+			<button class="dw-btn dw-btn--primary" type="submit"><?= $t('SAVE'); ?></button>
+			<?php if($editor['url']): ?><a class="dw-btn" href="<?= $this->escape($editor['url']); ?>" target="_blank" rel="noopener" data-inquiry-form-public><?= $t('OPEN_SAVED'); ?></a>
+			<small data-inquiry-form-unsaved hidden><?= $t('UNSAVED'); ?></small><?php endif; ?>
+		</p>
+		<p><small><?= $t('PROTECTED'); ?></small></p>
+	</form>
+	<details class="inquiry-form-admin__others"><summary><?= $this->escape(sprintf($this->translate('INQUIRY_FORM_OTHERS'), count($list['forms']))); ?></summary><?= $listHtml; ?></details>
+</section>

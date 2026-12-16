@@ -14,6 +14,7 @@
 	'CONTACT_INQUIRIES_SUBJECT' => 'Betreff',
 	'CONTACT_INQUIRIES_MESSAGE' => 'Nachricht',
 	'CONTACT_INQUIRIES_PRIVACY' => 'Datenschutz bestätigt',
+	'CONTACT_INQUIRIES_FIELD_REMOVED' => 'frühere Angabe; Feld nicht mehr im Formular, Bedeutung nicht gespeichert',
 	'CONTACT_INQUIRIES_ORIGIN' => 'Herkunft',
 	'CONTACT_INQUIRIES_STATUS' => 'Bearbeitungsstatus',
 	'CONTACT_INQUIRIES_STATUS_NEW' => 'Neu',

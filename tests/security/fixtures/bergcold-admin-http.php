@@ -43,7 +43,9 @@ if($path === '/public') {
  $result = (new Shops_Service_InquirySelection())->evaluate(Shops_Model_FormConfig::normalize($config), $config['_settings'], [$mapping['water_field'] => '10', $mapping['ambient_field'] => '25', $mapping['capacity_field'] => '0.1'], []);
  header('Content-Type: application/json'); echo json_encode(['available' => !empty($result['candidates']), 'manual' => empty($result['candidates']) && empty($result['invalid']), 'eligible' => $result['eligible']]); return;
 }
-if(!preg_match('#^/admin/shop/(?:bergcold|selection)/id/([0-9]+)$#D',$path,$m)) { http_response_code(404); return; }
+if($path === '/inquiry-form-state') { header('Content-Type: application/json'); echo json_encode($db->fetchRow('SELECT title, description, fields, modifiedby FROM shopinquiryform WHERE id = ? AND clientid = 500', [(int)($_GET['formid'] ?? 0)])); return; }
+if(!preg_match('#^/admin/shop/(bergcold|selection|inquiryform)/id/([0-9]+)(?:/formid/([0-9]+))?$#D',$path,$m) || (!empty($m[3]) && $m[1] !== 'inquiryform')) { http_response_code(404); return; }
+$m = [$m[0], $m[2], $m[1], $m[3] ?? ''];
 if($_SERVER['REQUEST_METHOD'] === 'POST') file_put_contents($work.'/configuration-request.json', json_encode(array_intersect_key($_POST, array_flip(['operation','formid','items','categories','parameters','output_fields'])) + ['method' => 'POST']));
 $corrupted = null;
 if(($_GET['database'] ?? '') === 'write-failure' && $_SERVER['REQUEST_METHOD'] === 'POST') $db->query("CREATE TRIGGER browser_selection_failure BEFORE UPDATE ON shopinquiryform FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'synthetic browser database failure'");
@@ -60,21 +62,22 @@ class BergcoldAdminHttpController extends Admin_ShopController {
   $this->view->doctype('HTML5'); $this->view->language = 'de_DE'; $this->view->module = 'admin'; $this->view->controller = 'shop'; $this->view->action = 'bergcold'; $this->view->id = (int)$this->_getParam('id'); $this->view->user = Zend_Registry::get('User');
  }
 }
-$action = str_contains($path,'/selection/') ? 'selection' : 'bergcold';
+$action = $m[2];
 $request = new Zend_Controller_Request_Http(); $request->setModuleName('admin')->setControllerName('shop')->setActionName($action)->setParam('id',(int)$m[1]);
+if($m[3] !== '') $request->setParam('formid',$m[3]);
 Zend_Controller_Front::getInstance()->setRequest($request)->getRouter()->addDefaultRoutes(); $response = new Zend_Controller_Response_Http();
 $csrf = new Application_Plugin_Csrf(); $csrf->setRequest($request)->setResponse($response); $csrf->preDispatch($request);
-if(!in_array($request->getActionName(),['selection','bergcold'],true)) { $response->sendResponse(); return; }
+if(!in_array($request->getActionName(),['selection','bergcold','inquiryform'],true)) { $response->sendResponse(); return; }
 $controller = new BergcoldAdminHttpController($request,$response); $controller->view->addScriptPath($root.'/application/modules/admin/views/scripts');
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 $translator = new DEEC_Translate('de_DE'); $translator->loadDir('default', $root.'/languages/de_DE/default'); $translator->loadDir('admin', $root.'/languages/de_DE/admin'); Zend_Registry::set('DEEC_Translate', $translator);
-$controller->selectionAction();
+if($action === 'inquiryform') $controller->inquiryformAction(); else $controller->selectionAction();
 $db->query('DROP TRIGGER IF EXISTS browser_selection_failure');
 if($corrupted) $db->update('selectionrevision',['payload_sha256' => $corrupted['payload_sha256']],['id = ?' => $corrupted['id']]);
 if($request->isPost()) {
  $submitted = json_decode(file_get_contents($work.'/configuration-request.json'), true); $submitted['status'] = $response->getHttpResponseCode(); file_put_contents($work.'/configuration-request.json', json_encode($submitted));
 }
-Zend_Layout::getMvcInstance()->content = $controller->view->render('shop/bergcold.phtml');
+Zend_Layout::getMvcInstance()->content = $controller->view->render($action === 'inquiryform' ? 'shop/inquiryform.phtml' : 'shop/bergcold.phtml');
 $controller->view->addScriptPath($root.'/application/layouts/scripts');
 $html = $controller->view->render('layout.phtml');
 $response->setBody(str_replace('<head>', '<head><script>window.fixtureErrors=[];window.addEventListener("error",function(event){if(event.message)window.fixtureErrors.push(event.message);});</script>', $html));

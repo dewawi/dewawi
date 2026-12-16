@@ -3480,3 +3480,12 @@ cursor: default;
 
 /* eBay upload server: server key fingerprints wrap on small screens. */
 .dw-ebay-server code { overflow-wrap: anywhere; }
+
+/* Inquiry form administration */
+.inquiry-form-admin { max-width: 70rem; margin: auto; padding: var(--dw-space-3, 1rem); overflow-wrap: anywhere; }
+.inquiry-form-admin__list { margin-bottom: var(--dw-space-3, 1rem); }
+.inquiry-form-admin__list a[aria-current] { font-weight: 600; }
+.inquiry-form-admin__editor label { display: block; font-weight: 600; }
+.inquiry-form-admin__code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; line-height: 1.4; min-height: 24rem; white-space: pre; overflow: auto; tab-size: 2; }
+.inquiry-form-admin__json summary { cursor: pointer; font-weight: 600; margin: var(--dw-space-2, .5rem) 0; }
+.inquiry-form-admin__actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-2, .5rem); align-items: center; }

@@ -38,6 +38,7 @@ try:
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-bergcold-public.py'), str(work), socket, 'envelopes'], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/envelope-batch.py'), str(work), socket], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-admin.py'), str(work), socket], cwd=root, check=True)
+        subprocess.run(['python3', str(root / 'tests/ui/inquiry-form-admin.py'), str(work), socket], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-equipment.py'), str(work), socket], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/item-options.py'), str(work), socket], cwd=root, check=True)
         sys.exit(0)
@@ -68,6 +69,7 @@ try:
         subprocess.run(['python3', str(root / 'tests/ui/envelope-batch.py'), str(work), socket], cwd=root, check=True)
     if (work / 'bergcold-admin.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/bergcold-admin.py'), str(work), socket], cwd=root, check=True)
+        subprocess.run(['python3', str(root / 'tests/ui/inquiry-form-admin.py'), str(work), socket], cwd=root, check=True)
     if (work / 'selection-equipment-public.json').exists():
         subprocess.run(['python3', str(root / 'tests/ui/inquiry-equipment.py'), str(work), socket], cwd=root, check=True)
         subprocess.run(['python3', str(root / 'tests/ui/item-options.py'), str(work), socket], cwd=root, check=True)
