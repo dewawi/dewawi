@@ -271,6 +271,34 @@ warning; a changed invalid definition is refused and nothing is saved. Tests:
 `tests/items/inquiry-conversion-db.php` and `tests/ui/inquiry-conversion.py` (administration,
 shop with water, ethylene and propylene glycol, notification, internal view and quote draft).
 
+The same proposal also completes a cooling form whose steps are already separate (then the button
+reads "Proposal: complete fields"); a correct form gets none, and after saving the proposal none
+is offered again. Every change is listed and stays editable before saving:
+
+- Decimal input: the inputs for capacity, medium and maximum ambient temperature and the glycol
+  share get `attribs.step` `any` when they have no step (20,5 kW, 7,5 °C; comma and point are
+  accepted, the limits stay). An explicit step is kept.
+- Glycol choice: the glycol type starts with a neutral entry ("Please choose") and loses a default,
+  so no glycol is assumed without a chosen type and share; the keys `eg`, `pg`, `other` stay.
+  "Other" or an unknown share leads to the manual inquiry, choosing water drops the glycol values.
+- Contact columns: company/contact person, first/last name and e-mail/phone become half columns,
+  postcode/city 4/8, only when each role is one adjacent, independent full-width field. Otherwise
+  the current columns stay and are listed ("kept").
+- Extended operating conditions: missing fields for spread, return temperature, known flow and
+  external differential pressure are added with unit, limits and a short help text and mapped in
+  `_settings.selection.hydraulics`. Next to existing mapped fields they inherit their visibility,
+  otherwise they appear behind a new checkbox "Extended operating conditions". Mapped fields
+  inside a group are kept and listed.
+
+The hydraulics mapping is the only selection setting besides explanations, equipment step and
+hints that the editor may change for a cooling method, and only to fields that pass the checks
+above (numeric, optional, no format, right unit, not otherwise used). Catalog forms, the
+calculation binding and `automatic_quote` stay locked; changing labels or help texts leaves the
+binding unchanged. Data example and expected results: `tests/items/inquiry-conversion-db.php`
+(four-step source with full-width contacts, three-step form, 20,5 kW at 7,5 °C, 10 °C with
+5 K → 15 °C return, 3–8 K range, contradiction, 2 bar → P3 at about 2.5 bar, 3 bar → no P3
+recommendation).
+
 #### Option data and rules
 
 The option import (CSV or the options sheet of the Excel import, one row per article and option,

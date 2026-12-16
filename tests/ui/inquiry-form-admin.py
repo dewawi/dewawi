@@ -102,8 +102,12 @@ with (work / 'inquiry-form-admin-http.log').open('w') as log:
                 const form=d().querySelector('[data-inquiry-form-editor]'), json=form.querySelector('[name=fields]');
                 check(!frame.contentWindow.fixtureErrors.length,'Administration JavaScript failed: '+frame.contentWindow.fixtureErrors.join('; '));
                 check(!form.querySelector('details').open && form.querySelector('[name=title]').value.length>0,'Editor not collapsed or title missing');
+                // The change state is shown also without a public address of the form.
+                const unsaved=form.querySelector('[data-inquiry-form-unsaved]');
+                check(unsaved && unsaved.hidden && !form.querySelector('[data-inquiry-form-public]'),'Unsaved marker missing, shown before a change, or form published');
                 json.value=json.value.replace('{','{\n  "1": [,');
                 form.querySelector('[name=title]').dispatchEvent(new Event('input',{bubbles:true}));
+                check(!unsaved.hidden && unsaved.getClientRects().length && /Nicht gespeicherte Änderungen/.test(unsaved.textContent),'Change not marked unsaved without a public address');
                 form.querySelector('button[type=submit]').click();
                 await new Promise(resolve=>setTimeout(resolve,300));
                 const error=form.querySelector('[data-inquiry-form-json-error]');
@@ -150,9 +154,9 @@ with (work / 'inquiry-form-admin-http.log').open('w') as log:
                 check(form().querySelector('button[type=submit]').classList.contains('dw-btn--primary'),'Enter in the title would not save');
                 await nav(()=>form().querySelector('[name=propose]').click());
                 const changes=d().querySelector('[data-inquiry-form-proposal-changes]'), unsaved=d().querySelector('[data-inquiry-form-unsaved]');
-                check(changes && changes.querySelectorAll('li').length===3 && form().querySelector('details').open && (!unsaved || !unsaved.hidden),'Proposal not shown as unsaved: '+(changes?changes.textContent:''));
+                check(changes && changes.querySelectorAll('li').length===3 && form().querySelector('details').open && unsaved && !unsaved.hidden,'Proposal not shown as unsaved: '+(changes?changes.textContent:''));
                 form().querySelector('[name=title]').dispatchEvent(new Event('input',{bubbles:true}));
-                check(!unsaved || !unsaved.hidden,'Unsaved proposal marked as saved');
+                check(!unsaved.hidden,'Unsaved proposal marked as saved');
                 check(d().documentElement.scrollWidth<=frame.contentWindow.innerWidth,'Proposal overflows horizontally');
                 check(!form().querySelector('[data-inquiry-form-json-error]').getClientRects().length && changes.querySelector('ul').getBoundingClientRect().top>=changes.querySelector('p').getBoundingClientRect().bottom,'Empty JSON error shown or changes beside their heading');
                 changes.scrollIntoView();

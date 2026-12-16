@@ -133,6 +133,8 @@ Vorschlag für Formular 865 (Produktivformular, in diesem Auftrag nicht geänder
 "hydraulics": {"spread_field": "spreizung", "return_field": "ruecklauf", "flow_field": "volumenstrom", "pressure_field": "differenzdruck"}
 ```
 
+Im Formulareditor ergänzt der Vorschlag fehlende Felder genau in dieser Form, ordnet sie zu und listet die Änderung; bestehende zugeordnete Felder bleiben, die Zuordnung ist nur auf geprüfte Felder änderbar (siehe `docs/product-selection.md`).
+
 Ein leeres Feld behält die Standardauslegung. Ist „Erweiterte Betriebsbedingungen“ nicht angehakt, werden die abhängigen Felder serverseitig verworfen (`Shops_Form_DynamicForm::getActiveValues`). Die interne „Neue Auslegung“ hat dieselben vier Angaben unter „Erweiterte Betriebsbedingungen“.
 
 ## Darstellung und Nachweis

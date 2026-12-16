@@ -329,7 +329,8 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
             'Vorfrage „geraeuschreduktion“ (Geräuschreduktion) aus Schritt „2“ entfernt. Die Ausstattung wird jetzt im selben Schritt gewählt.',
             'Ausstattungshinweis zu „pumpe“ entfällt; er hat bisher eine Auswahl verlangt (Hydraulik – Pumpen und Pakete, Pumpenausführung).',
             'Ausstattungshinweis zu „geraeuschreduktion“ entfällt (Zubehör).',
-            'Freitext „freitext_optionen“ (Besondere Hinweise) von Schritt „2“ nach Schritt „3“ vor „privacy“ verschoben.']
+            'Freitext „freitext_optionen“ (Besondere Hinweise) von Schritt „2“ nach Schritt „3“ vor „privacy“ verschoben.',
+            'Schritt „1“: optionale erweiterte Betriebsbedingungen ruecklauf, volumenstrom ergänzt, sichtbar nach Auswahl von „erweitert“, und in _settings.selection.hydraulics zugeordnet.']
         check(status == 200 and changes == expected_changes, 'Proposal changes: ' + json.dumps(changes, ensure_ascii=False))
         check(proposal['fields'] == fixture['converted'] and proposal['title'] == source['title'] and 'data-inquiry-form-draft' in page and 'noch nicht gespeichert' in page and 'name="propose"' not in page, 'Proposal not the documented definition or not marked unsaved')
         check(stored() == source, 'Proposal stored something')
@@ -345,10 +346,10 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
             check(text(button) === 'Vorschlag: drei Schritte mit Modell und Ausstattung' && !form().querySelector('details').open, 'Template button or open editor');
             await nav(() => button.click());
             const changes = d().querySelector('[data-inquiry-form-proposal-changes]'), unsaved = d().querySelector('[data-inquiry-form-unsaved]');
-            check(changes && changes.querySelectorAll('li').length === 11 && form().querySelector('details').open && (!unsaved || !unsaved.hidden) && form().hasAttribute('data-inquiry-form-draft') && fits(), 'Proposal not shown as unsaved draft: ' + text(changes));
+            check(changes && changes.querySelectorAll('li').length === 12 && form().querySelector('details').open && (!unsaved || !unsaved.hidden) && form().hasAttribute('data-inquiry-form-draft') && fits(), 'Proposal not shown as unsaved draft: ' + text(changes));
             check(JSON.parse(form().querySelector('[name=fields]').value)._settings.selection.equipment.step === '2' && text(form().querySelector('[name=title]').closest('p')).length > 0, 'Proposal not in the editor');
             changes.scrollIntoView();
-            result.textContent = 'PASS: template proposal inserted with 11 named changes, open, unsaved';
+            result.textContent = 'PASS: template proposal inserted with 12 named changes, open, unsaved';
         '''
         for width in [390, 1280]:
             admin_browser('proposal-' + str(width), width, admin_script(editor, width, proposal_view))
@@ -365,7 +366,7 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
         pairs = lambda value: json.loads(value, object_pairs_hook=lambda items: items)
         check(pairs(saved['fields']) == pairs(fixture['converted']), 'Stored definition differs from the proposal (order or types)')
         settings = dict(json.loads(saved['fields'])['_settings'])
-        settings['selection'] = {k: v for k, v in settings['selection'].items()}
+        settings['selection'] = {k: v for k, v in settings['selection'].items() if k != 'hydraulics'}
         settings['selection']['equipment'] = {k: v for k, v in settings['selection']['equipment'].items() if k not in ['step', 'hints']}
         check(pairs(json.dumps(settings, ensure_ascii=False)) == pairs(fixture['protected']), 'Protected settings changed (values, types or order)')
         check(json.loads(saved['fields'])['_settings']['selection']['automatic_quote'] is False, 'Automatic quote switched on')
@@ -618,10 +619,18 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
           async function operating(medium) {
             set('einsatzbereich', '0');
             set('medium', medium === 'water' ? '0' : '1');
-            if(medium !== 'water') { await wait(() => shown(named('glykol_typ'))); set('glykol_typ', medium); set('glykol_anteil', '30'); }
+            if(medium !== 'water') { await wait(() => shown(named('glykol_typ'))); check(named('glykol_typ').options[0].value === '', 'Glycol type without a neutral first choice'); set('glykol_typ', medium); set('glykol_anteil', '30'); }
             else check(!shown(named('glykol_typ')) && !shown(named('glykol_anteil')), 'Glycol fields shown for water');
+            // Decimal values are accepted as entered (no step mismatch), then the reference point is used.
+            set('kuehlleistung', '20.5'); set('vorlauf_temp', '7.5');
+            check(named('kuehlleistung').validity.valid && named('vorlauf_temp').validity.valid && named('kuehlleistung').value === '20.5', 'Decimal input refused');
             set('kuehlleistung', '20'); set('vorlauf_temp', '10'); set('umgebung_temp_max', '35');
-            if(PRESSURE) { set('erweitert', true); await wait(() => shown(named('differenzdruck'))); set('differenzdruck', '2'); }
+            check(!shown(named('ruecklauf')) && !shown(named('volumenstrom')), 'Advanced operating conditions shown without being asked for');
+            if(PRESSURE) {
+              set('erweitert', true); await wait(() => shown(named('differenzdruck')));
+              check(['spreizung', 'ruecklauf', 'volumenstrom', 'differenzdruck'].every(name => shown(named(name))) && text(named('ruecklauf').closest('.dw-field')).includes('°C') && text(named('volumenstrom').closest('.dw-field')).includes('m³/h') && d().querySelectorAll('.dw-field__description').length >= 2 && fits(), 'Advanced operating conditions incomplete');
+              set('differenzdruck', '2');
+            }
           }
           async function models(medium) {
             phase = 'models ' + medium;

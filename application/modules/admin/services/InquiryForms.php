@@ -38,9 +38,10 @@ class Admin_Service_InquiryForms
 		$row = $this->row($c, $formId);
 		$errors = [];
 		try { $this->check($row['fields'], null); } catch(Admin_Service_InquiryFormsException $e) { $errors = $e->errors; }
-		try { $combinable = (bool)self::combineProposal($row['fields']); } catch(Admin_Service_InquiryFormsException $e) { $combinable = false; }
+		try { $combinable = (bool)self::combineProposal($row['fields'], (string)$row['language']); } catch(Admin_Service_InquiryFormsException $e) { $combinable = false; }
 		$template = $combinable && (json_decode($row['fields'])->_settings->selection->fluid ?? null) instanceof stdClass;
-		return $c + ['form' => $row, 'fields' => self::editorText($row['fields']), 'state' => self::state($row), 'errors' => $errors, 'url' => $this->publicUrl($c, $formId), 'combinable' => $combinable, 'template' => $template];
+		try { $adjustable = !$combinable && self::proposal($row['fields'], (string)$row['language']); } catch(Admin_Service_InquiryFormsException $e) { $adjustable = false; }
+		return $c + ['form' => $row, 'fields' => self::editorText($row['fields']), 'state' => self::state($row), 'errors' => $errors, 'url' => $this->publicUrl($c, $formId), 'combinable' => $combinable, 'template' => $template, 'adjustable' => $adjustable];
 	}
 
 	// Stores title, introduction and (when changed) fields if the form still has the loaded state. Returns the stored row.
@@ -94,10 +95,24 @@ class Admin_Service_InquiryForms
 		return $compact;
 	}
 
+	// Editable proposal of the editor text: model and equipment in one step where they are separate (combineProposal), otherwise
+	// only the missing field settings of a cooling form with a heat transfer medium (adjust). Nothing is stored here.
+	public static function proposal(string $text, string $language = ''): array
+	{
+		try { return self::combineProposal($text, $language); }
+		catch(Admin_Service_InquiryFormsException $e) { if($e->errors !== [['PROPOSAL_NONE']]) throw $e; }
+		$config = json_decode($text, false, 64);
+		$settings = $config instanceof stdClass ? ($config->_settings->selection ?? null) : null;
+		if(!$settings instanceof stdClass || !($settings->fluid ?? null) instanceof stdClass || !Items_Service_SelectionMethods::cooling((string)($settings->method ?? ''))) throw new Admin_Service_InquiryFormsException([['PROPOSAL_NONE']]);
+		$changes = self::adjust($config, $language);
+		if(!array_filter($changes, static fn(array $change): bool => $change[0] !== 'PROPOSAL_COLUMNS_KEPT')) throw new Admin_Service_InquiryFormsException([['PROPOSAL_NONE']]);
+		return ['fields' => json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'changes' => $changes];
+	}
+
 	// Editable proposal that shows model and equipment in one step: the equipment field moves behind the model field, an
 	// equipment step left empty is dropped (numbered steps behind it close the gap) and equipment.step names the model step.
 	// Nothing else changes. Other fields shown with the models are listed for a decision; nothing is stored here.
-	public static function combineProposal(string $text): array
+	public static function combineProposal(string $text, string $language = ''): array
 	{
 		$config = json_decode($text, false, 64);
 		$settings = $config instanceof stdClass ? ($config->_settings->selection ?? null) : null;
@@ -131,7 +146,7 @@ class Admin_Service_InquiryForms
 			foreach($names as $index => $key) if($renamed[$index] !== $key) $changes[] = ['PROPOSAL_RENAMED', $key, $renamed[$index]];
 			$config = $result;
 		}
-		if(($settings->fluid ?? null) instanceof stdClass) $changes = array_merge($changes, self::template($config, $to));
+		if(($settings->fluid ?? null) instanceof stdClass) $changes = array_merge($changes, self::template($config, $to), self::adjust($config, $language));
 		$others = [];
 		foreach($config->$to as $field) if(is_string($field->name ?? null) && !in_array($field->name, [$item, $equipment], true) && ($field->type ?? null) !== 'hidden') $others[] = $field->name;
 		if($others) $changes[] = ['PROPOSAL_OTHERS', $to, implode(', ', $others)];
@@ -210,6 +225,101 @@ class Admin_Service_InquiryForms
 			$config->$last = $target;
 			$config->$model = array_values(array_filter($config->$model, static fn($field): bool => $field !== $texts[0]));
 			$changes[] = [$before === null ? 'PROPOSAL_TEXT_END' : 'PROPOSAL_TEXT', $texts[0]->name, (string)($texts[0]->label ?? $texts[0]->name), $model, $last, $before === null ? '' : (string)($before->name ?? '')];
+		}
+		return $changes;
+	}
+
+	// Missing field settings of a cooling form with a heat transfer medium, derived from the field roles: decimal input of the
+	// design values and the glycol share, a neutral first glycol type, paired contact fields side by side and the optional
+	// hydraulic details behind one checkbox (_settings.selection.hydraulics). Set values, own labels and unclear cases stay.
+	private static function adjust(stdClass $config, string $language): array
+	{
+		$settings = $config->_settings->selection; $fluid = $settings->fluid; $changes = [];
+		$translator = new DEEC_Translate($language); $translator->loadModule('admin');
+		$t = static fn(string $key): string => $translator->t('INQUIRY_FORM_PROPOSAL_'.$key);
+		$name = static fn($field): ?string => is_string($field->name ?? null) ? $field->name : null;
+		$steps = array_values(array_diff(array_map('strval', array_keys((array)$config)), ['_settings']));
+		$all = [];
+		$walk = function(array $fields) use (&$walk, &$all, $name) { foreach($fields as $field) { if($field instanceof stdClass && $name($field) !== null) $all[$field->name] = $field; foreach((array)($field->depends ?? []) as $children) if(is_array($children)) $walk($children); } };
+		foreach($steps as $step) if(is_array($config->$step)) $walk($config->$step);
+
+		// Decimal input (e.g. 20.5 kW or 7.5 °C) where no step is set; limits and other attributes stay.
+		$decimal = [];
+		foreach([$settings->capacity_field ?? null, $settings->water_field ?? null, $settings->ambient_field ?? null, $fluid->concentration_field ?? null] as $role) {
+			$field = is_string($role) ? ($all[$role] ?? null) : null;
+			if(!$field || ($field->type ?? null) !== 'number' || isset($field->attribs->step)) continue;
+			if(isset($field->attribs) && !$field->attribs instanceof stdClass && $field->attribs !== []) continue;
+			if(!isset($field->attribs) || $field->attribs === []) $field->attribs = new stdClass();
+			$field->attribs->step = 'any'; $decimal[] = $role;
+		}
+		if($decimal) $changes[] = ['PROPOSAL_DECIMAL', implode(', ', $decimal)];
+
+		// A neutral first glycol type: without a chosen type no glycol is assumed (an existing empty choice moves first).
+		$type = is_string($fluid->type_field ?? null) ? ($all[$fluid->type_field] ?? null) : null;
+		if($type && ($type->type ?? null) === 'select' && (is_array($type->options ?? null) || ($type->options ?? null) instanceof stdClass)) {
+			$options = (array)$type->options;
+			if((string)array_key_first($options) !== '' || (string)($type->default ?? '') !== '') {
+				$neutral = (string)($options[''] ?? $t('CHOOSE')); unset($options['']);
+				$type->options = (object)(['' => $neutral] + $options);
+				$default = (string)($type->default ?? ''); unset($type->default);
+				$changes[] = [$default === '' ? 'PROPOSAL_CHOICE' : 'PROPOSAL_CHOICE_DEFAULT', $type->name, $neutral, $default];
+			}
+		}
+
+		// Contact pairs of the last step side by side (postcode and city 4 + 8), only when each role is one short field and
+		// both follow each other at full width; otherwise the widths stay and are named.
+		$last = end($steps);
+		if(is_array($config->$last)) {
+			$fields = $config->$last; $names = array_map(static fn($field): string => strtolower((string)($field->name ?? '')), $fields);
+			$width = static fn($field): int => isset($field->col) ? (int)$field->col : 12;
+			$set = $kept = [];
+			foreach([['company', 'person', 6, 6], ['firstname', 'lastname', 6, 6], ['email', 'phone', 6, 6], ['postcode', 'city', 4, 8]] as [$left, $right, $a, $b]) {
+				$at = array_keys(array_intersect($names, Contacts_Service_InquiryWorkflow::CONTACT_FIELDS[$left]));
+				$bt = array_keys(array_intersect($names, Contacts_Service_InquiryWorkflow::CONTACT_FIELDS[$right]));
+				if(!$at || !$bt) continue;
+				$pair = count($at) === 1 && count($bt) === 1 && $bt[0] === $at[0] + 1 ? [$fields[$at[0]], $fields[$bt[0]]] : [];
+				$plain = static fn($field): bool => in_array($field->type ?? null, ['text', 'email', 'tel', 'number'], true) && !isset($field->depends) && !isset($field->depends_on);
+				if($pair && $plain($pair[0]) && $plain($pair[1]) && $width($pair[0]) === 12 && $width($pair[1]) === 12) {
+					$pair[0]->col = $a; $pair[1]->col = $b; array_push($set, $pair[0]->name.' '.$a, $pair[1]->name.' '.$b);
+				} elseif(!$pair || $width($pair[0]) === 12 || $width($pair[1]) === 12) {
+					foreach(array_merge($at, $bt) as $index) if($name($fields[$index]) !== null) $kept[] = $fields[$index]->name.' '.(isset($fields[$index]->col) ? $fields[$index]->col : '12');
+				}
+			}
+			if($set) $changes[] = ['PROPOSAL_COLUMNS', $last, implode(', ', $set)];
+			if($kept) $changes[] = ['PROPOSAL_COLUMNS_KEPT', $last, implode(', ', array_unique($kept))];
+		}
+
+		// Optional hydraulic details at the end of the operating data: missing ones behind the checkbox of the existing ones,
+		// otherwise behind a new checkbox. Mapped fields elsewhere (e.g. inside a dependency) stay for a decision.
+		$roles = ['spread_field' => ['spreizung', 'SPREAD', 'K', ['min' => '1', 'max' => '20']], 'return_field' => ['ruecklauf', 'RETURN', '°C', []],
+			'flow_field' => ['volumenstrom', 'FLOW', 'm³/h', ['min' => '0']], 'pressure_field' => ['differenzdruck', 'PRESSURE', 'bar', ['min' => '0']]];
+		$step = (string)($settings->step ?? ''); $mapping = $settings->hydraulics ?? null;
+		$mapped = $mapping instanceof stdClass ? array_filter((array)$mapping, 'is_string') : [];
+		if(($mapping === null || $mapping instanceof stdClass) && ($missing = array_diff_key($roles, $mapped)) && is_array($config->$step ?? null)) {
+			$top = $config->$step; $topNames = array_map($name, $top);
+			$found = array_filter(array_map(static fn(string $field) => array_search($field, $topNames, true), $mapped), static fn($index): bool => $index !== false);
+			if(count($found) !== count($mapped)) $changes[] = ['PROPOSAL_HYDRAULICS_KEPT', $step];
+			else {
+				$unique = function(string $base) use (&$all): string { $candidate = $base; for($n = 2; isset($all[$candidate]); $n++) $candidate = $base.'_'.$n; $all[$candidate] = true; return $candidate; };
+				if($found) {
+					$first = $top[min($found)]; $at = max($found) + 1;
+					$parent = isset($first->depends_on) ? ['depends_on' => $first->depends_on, 'depends_value' => $first->depends_value ?? '1'] : [];
+					$col = isset($first->col) ? ['col' => $first->col] : [];
+				} else {
+					$checkbox = $unique('erweitert'); $at = count($top) + 1;
+					$top[] = (object)['name' => $checkbox, 'type' => 'checkbox', 'label' => $t('FIELD_ADVANCED')];
+					$parent = ['depends_on' => $checkbox, 'depends_value' => '1']; $col = ['col' => 6];
+				}
+				$added = $new = [];
+				foreach($missing as $key => [$base, $label, $unit, $limits]) {
+					$field = $unique($base); $added[] = $field; $mapped[$key] = $field;
+					$new[] = (object)(['name' => $field, 'type' => 'number', 'label' => $t('FIELD_'.$label), 'description' => $t('FIELD_'.$label.'_HELP'), 'unit' => $unit] + $parent + $col + ['attribs' => (object)(['step' => 'any'] + $limits)]);
+				}
+				array_splice($top, $at, 0, $new);
+				$config->$step = $top;
+				$settings->hydraulics = (object)$mapped;
+				$changes[] = $parent ? ['PROPOSAL_HYDRAULICS', $step, implode(', ', $added), $parent['depends_on']] : ['PROPOSAL_HYDRAULICS_VISIBLE', $step, implode(', ', $added)];
+			}
 		}
 		return $changes;
 	}
@@ -317,7 +427,8 @@ class Admin_Service_InquiryForms
 		foreach($local as $name => $field) if(isset($field['depends_on']) && (!is_string($field['depends_on']) || ($names[$field['depends_on']] ?? null) !== $step)) $errors[] = ['ERROR_FIELD_PARENT', $step, $name, is_string($field['depends_on']) ? $field['depends_on'] : ''];
 	}
 
-	// System bindings and rules under _settings stay as stored; presentation (explanations), the equipment step and its hints may change.
+	// System bindings and rules under _settings stay as stored; presentation (explanations), the equipment step, its hints and the
+	// hydraulic field mapping (checked by Shops_Model_FormConfig::bergcoldSettings) may change.
 	private function protectedSettings(array $config, string $stored): array
 	{
 		$old = json_decode($stored, true, 64);
@@ -331,10 +442,12 @@ class Admin_Service_InquiryForms
 		return $path === null ? [] : [['ERROR_LOCKED', $path]];
 	}
 
+	// Presentation and the checked mapping of the optional hydraulic fields of a cooling selection may change.
 	private static function editable(array $settings): array
 	{
 		if(is_array($settings['selection'] ?? null)) {
 			unset($settings['selection']['explanations']);
+			if(Items_Service_SelectionMethods::cooling((string)($settings['selection']['method'] ?? ''))) unset($settings['selection']['hydraulics']);
 			if(is_array($settings['selection']['equipment'] ?? null)) unset($settings['selection']['equipment']['step'], $settings['selection']['equipment']['hints']);
 		}
 		return $settings;

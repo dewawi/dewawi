@@ -46,12 +46,12 @@ $this->headScript()->appendFile($this->baseUrl().'/js/inquiry-form-admin.js?v='.
 		</details>
 		<p class="inquiry-form-admin__actions">
 			<button class="dw-btn dw-btn--primary" type="submit"><?= $t('SAVE'); ?></button>
-			<?php if($editor['url']): ?><a class="dw-btn" href="<?= $this->escape($editor['url']); ?>" target="_blank" rel="noopener" data-inquiry-form-public><?= $t('OPEN_SAVED'); ?></a>
-			<small data-inquiry-form-unsaved<?= $input ? '' : ' hidden'; ?>><?= $t('UNSAVED'); ?></small><?php endif; ?>
+			<?php if($editor['url']): ?><a class="dw-btn" href="<?= $this->escape($editor['url']); ?>" target="_blank" rel="noopener" data-inquiry-form-public><?= $t('OPEN_SAVED'); ?></a><?php endif; ?>
+			<small data-inquiry-form-unsaved<?= $input ? '' : ' hidden'; ?>><?= $t($editor['url'] ? 'UNSAVED' : 'UNSAVED_PLAIN'); ?></small>
 		</p>
 		<p><small><?= $t('PROTECTED'); ?></small></p>
-		<?php if($editor['combinable'] && !$this->proposal): ?><p class="inquiry-form-admin__proposal"><?= $t($editor['template'] ? 'PROPOSAL_TEMPLATE_HINT' : 'PROPOSAL_HINT'); ?><br>
-			<button class="dw-btn" type="submit" name="propose" value="combine" data-inquiry-form-propose><?= $t($editor['template'] ? 'PROPOSAL_TEMPLATE' : 'PROPOSAL_COMBINE'); ?></button></p><?php endif; ?>
+		<?php if(($editor['combinable'] || $editor['adjustable']) && !$this->proposal): $kind = $editor['template'] ? 'TEMPLATE' : ($editor['combinable'] ? 'COMBINE' : 'FIELDS'); ?><p class="inquiry-form-admin__proposal"><?= $t($kind === 'COMBINE' ? 'PROPOSAL_HINT' : 'PROPOSAL_'.$kind.'_HINT'); ?><br>
+			<button class="dw-btn" type="submit" name="propose" value="combine" data-inquiry-form-propose><?= $t('PROPOSAL_'.$kind); ?></button></p><?php endif; ?>
 	</form>
 	<details class="inquiry-form-admin__others"><summary><?= $this->escape(sprintf($this->translate('INQUIRY_FORM_OTHERS'), count($list['forms']))); ?></summary><?= $listHtml; ?></details>
 </section>

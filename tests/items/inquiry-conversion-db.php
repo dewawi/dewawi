@@ -396,25 +396,29 @@
 	$medium1 = $f($s['1'],'medium'); $medium1['col'] = 6; foreach($medium1['depends']['Wasser/Glykol'] as &$detail) $detail['col'] = 6; unset($detail);
 	$lead = $f($s['1'],'einsatzbereich'); $lead['col'] = 6;
 	$inputs = array_map(fn($name) => $f($s['1'],$name) + ['col' => 4],['kuehlleistung','vorlauf_temp','umgebung_temp_max']);
-	$converted = ['1' => array_merge([$lead,$medium1],$inputs,[$f($s['1'],'erweitert'),$f($s['1'],'spreizung'),$f($s['1'],'differenzdruck')]),
+	// The missing hydraulic details behind the existing checkbox, with compact help and decimal input (see adjust()).
+	$added = fn(string $name, string $label, string $help, string $unit, array $limits) => ['name' => $name,'type' => 'number','label' => $label,'description' => $help,'unit' => $unit,'depends_on' => 'erweitert','depends_value' => '1','attribs' => ['step' => 'any'] + $limits];
+	$converted = ['1' => array_merge([$lead,$medium1],$inputs,[$f($s['1'],'erweitert'),$f($s['1'],'spreizung'),$f($s['1'],'differenzdruck'),
+		$added('ruecklauf','Rücklauftemperatur','Optional, alternativ zur Spreizung.','°C',[]),$added('volumenstrom','Bekannter Volumenstrom','Nur angeben, wenn der Volumenstrom Ihrer Anlage feststeht.','m³/h',['min' => '0'])]),
 		'2' => [$f($s['2'],'bergcold_choice'),$s['3'][0]],
 		'3' => array_merge(array_slice($s['4'],0,7),[$f($s['2'],'freitext_optionen')],[$s['4'][7]]),
 		'_settings' => json_decode($stored,true)['_settings']];
 	$converted['_settings']['selection']['equipment']['step'] = '2';
 	$converted['_settings']['selection']['equipment']['hints'] = [$source['_settings']['selection']['equipment']['hints'][0]];
+	$converted['_settings']['selection']['hydraulics'] += ['return_field' => 'ruecklauf','flow_field' => 'volumenstrom'];
 	$check(json_decode($proposal['fields'],true) === json_decode(json_encode($converted,JSON_UNESCAPED_UNICODE),true),'Template proposal differs from the documented three steps: '.$proposal['fields']);
 	$check($proposal['changes'] === [['PROPOSAL_MOVED','ausstattung','3','2','bergcold_choice'],['PROPOSAL_SETTING','3','2'],['PROPOSAL_REMOVED','3'],['PROPOSAL_RENAMED','4','3'],
 		['PROPOSAL_ORDER','1','einsatzbereich, medium, kuehlleistung, vorlauf_temp, umgebung_temp_max, erweitert, spreizung, differenzdruck'],
 		['PROPOSAL_COLUMNS','1','einsatzbereich 6, medium 6, glykol_typ 6, glykol_anteil 6, kuehlleistung 4, vorlauf_temp 4, umgebung_temp_max 4'],
 		['PROPOSAL_QUESTION_REQUIRED','pumpe','Pumpe gewünscht','2'],['PROPOSAL_QUESTION','geraeuschreduktion','Geräuschreduktion','2'],
 		['PROPOSAL_HINT_REQUIRED','pumpe',$hydraulic.', Pumpenausführung'],['PROPOSAL_HINT_REMOVED','geraeuschreduktion','Zubehör'],
-		['PROPOSAL_TEXT','freitext_optionen','Besondere Hinweise','2','3','privacy']],'Template changes not named: '.json_encode($proposal['changes'],JSON_UNESCAPED_UNICODE));
+		['PROPOSAL_TEXT','freitext_optionen','Besondere Hinweise','2','3','privacy'],['PROPOSAL_HYDRAULICS','1','ruecklauf, volumenstrom','erweitert']],'Template changes not named: '.json_encode($proposal['changes'],JSON_UNESCAPED_UNICODE));
 	// Key order, value types, "0" keys and the label-keyed dependency stay as written; only the documented values change.
 	$check(str_contains($proposal['fields'],'"default": "0"') && str_contains($proposal['fields'],'"Wasser/Glykol": [') && str_contains($proposal['fields'],'"min": -10,') && str_contains($proposal['fields'],'"automatic_quote": false'),'Proposal changed types, keys or the automatic quote');
 	// Option objects with the keys "0" and "1" stay objects (the stored source above was written by the selection binding).
 	$objects = Admin_Service_InquiryForms::combineProposal(json_encode($source,JSON_UNESCAPED_UNICODE))['fields'];
 	$check(str_contains($objects,'"0": "Wasser",') && str_contains($objects,'"0": "Nein",') === false && str_contains($objects,'"1": "Wasser/Glykol"'),'Option keys "0"/"1" not kept as object');
-	$protected = function(string $json): string { $c = json_decode($json,true); unset($c['_settings']['selection']['equipment']['step'],$c['_settings']['selection']['equipment']['hints']); return json_encode($c['_settings']); };
+	$protected = function(string $json): string { $c = json_decode($json,true); unset($c['_settings']['selection']['equipment']['step'],$c['_settings']['selection']['equipment']['hints'],$c['_settings']['selection']['hydraulics']); return json_encode($c['_settings']); };
 	$check($protected($proposal['fields']) === $protected($stored),'Protected settings changed by the proposal (types or order)');
 	$forms = new Admin_Service_InquiryForms();
 	try { $forms->check($proposal['fields'],$stored); } catch(Admin_Service_InquiryFormsException $e) { $check(false,'Template proposal not saveable: '.json_encode($e->errors)); }
@@ -428,7 +432,7 @@
 	// outside the model step are not removed or moved; named steps keep their names; another four-step form is not affected.
 	$variant = function(callable $change) use ($source) { $c = $source; $change($c); $p = Admin_Service_InquiryForms::combineProposal(json_encode($c,JSON_UNESCAPED_UNICODE)); return [json_decode($p['fields'],true),$p['changes']]; };
 	[$c,$changes] = $variant(function(&$c) { array_splice($c['1'],2,0,[['name' => 'aufstellort','type' => 'text','label' => 'Aufstellort']]); $c['2'][] = ['name' => 'anlage_alt','type' => 'text','label' => 'Bestehende Anlage']; });
-	$check(array_column($c['1'],'name') === ['einsatzbereich','medium','kuehlleistung','vorlauf_temp','umgebung_temp_max','aufstellort','erweitert','spreizung','differenzdruck'] && in_array('anlage_alt',array_column($c['2'],'name'),true) && end($changes) === ['PROPOSAL_OTHERS','2','anlage_alt'],'Unknown fields lost or not offered for a decision: '.json_encode($changes,JSON_UNESCAPED_UNICODE));
+	$check(array_column($c['1'],'name') === ['einsatzbereich','medium','kuehlleistung','vorlauf_temp','umgebung_temp_max','aufstellort','erweitert','spreizung','differenzdruck','ruecklauf','volumenstrom'] && in_array('anlage_alt',array_column($c['2'],'name'),true) && end($changes) === ['PROPOSAL_OTHERS','2','anlage_alt'],'Unknown fields lost or not offered for a decision: '.json_encode($changes,JSON_UNESCAPED_UNICODE));
 	[$c,$changes] = $variant(function(&$c) { $c['2'][0]['depends'] = ['Ja' => [['name' => 'pumpe_typ','type' => 'text','label' => 'Pumpentyp']]]; });
 	$check(array_column($c['2'],'name') === ['pumpe','bergcold_choice','ausstattung'] && count($c['_settings']['selection']['equipment']['hints']) === 2 && !in_array('PROPOSAL_QUESTION_REQUIRED',array_column($changes,0),true) && end($changes) === ['PROPOSAL_OTHERS','2','pumpe'],'Question with dependent fields removed: '.json_encode($changes,JSON_UNESCAPED_UNICODE));
 	[$c,$changes] = $variant(function(&$c) { array_splice($c['2'],3,0,[['name' => 'anmerkung','type' => 'textarea','label' => 'Anmerkung']]); });
@@ -442,7 +446,92 @@
 	// Forms without a medium keep the simple proposal (see inquiry-form-admin-db.php); an already converted text has no proposal.
 	try { Admin_Service_InquiryForms::combineProposal($proposal['fields']); $check(false,'Proposal offered for the converted form'); } catch(Admin_Service_InquiryFormsException $e) { $check($e->errors === [['PROPOSAL_NONE']],'Unclear refusal'); }
 
+	// Missing field settings: the documented three steps need no further proposal. A four-step source with contact fields at full
+	// width, no decimal steps, a preset glycol type and no hydraulic fields gets them together with the combination; an already
+	// three-step form only the missing ones, never combined again; unclear contact pairs keep and name their widths.
+	$none = function(string $text, string $message) use ($check) { try { Admin_Service_InquiryForms::proposal($text); $check(false,$message); } catch(Admin_Service_InquiryFormsException $e) { $check($e->errors === [['PROPOSAL_NONE']],'Unclear refusal: '.$message); } };
+	$none($proposal['fields'],'Field proposal offered for the complete three-step form');
+	$strip = function(array $c, string $contact = '') {
+		$decimal = function(array &$field) { if(in_array($field['name'],['kuehlleistung','vorlauf_temp','umgebung_temp_max','glykol_anteil'],true)) unset($field['attribs']['step']); };
+		foreach($c['1'] as &$field) {
+			$decimal($field);
+			if($field['name'] === 'medium') foreach($field['depends']['Wasser/Glykol'] as &$detail) { $decimal($detail); if($detail['name'] === 'glykol_typ') { unset($detail['options']['']); $detail['default'] = 'eg'; } }
+			unset($detail);
+		}
+		unset($field);
+		$c['1'] = array_values(array_filter($c['1'],fn($x) => !in_array($x['name'],['erweitert','spreizung','differenzdruck','ruecklauf','volumenstrom'],true)));
+		unset($c['_settings']['selection']['hydraulics']);
+		if($contact !== '') foreach($c[$contact] as &$field) unset($field['col']);
+		return $c;
+	};
+	$added = ['PROPOSAL_HYDRAULICS','1','spreizung, ruecklauf, volumenstrom, differenzdruck','erweitert'];
+	$wide = Admin_Service_InquiryForms::proposal(json_encode($strip($source,'4'),JSON_UNESCAPED_UNICODE));
+	$check(array_slice($wide['changes'],-4) === [['PROPOSAL_DECIMAL','kuehlleistung, vorlauf_temp, umgebung_temp_max, glykol_anteil'],['PROPOSAL_CHOICE_DEFAULT','glykol_typ','Bitte wählen','eg'],
+		['PROPOSAL_COLUMNS','3','firma 6, ansprechpartner 6, email 6, telefon 6, plz 4, stadt 8'],$added] && $wide['changes'][0][0] === 'PROPOSAL_MOVED','Four-step full-width proposal: '.json_encode($wide['changes'],JSON_UNESCAPED_UNICODE));
+	$w = json_decode($wide['fields'],true); $byName = fn(array $fields) => array_column($fields,null,'name');
+	$check(array_keys($w) === [1,2,3,'_settings'] && array_column($byName($w['3']),'col','name') === ['firma' => 6,'ansprechpartner' => 6,'email' => 6,'telefon' => 6,'plz' => 4,'stadt' => 8]
+		&& array_slice(array_column($w['1'],'name'),-5) === ['erweitert','spreizung','ruecklauf','volumenstrom','differenzdruck'] && $byName($w['1'])['spreizung']['col'] === 6 && $byName($w['1'])['erweitert']['type'] === 'checkbox'
+		&& $w['_settings']['selection']['hydraulics'] === ['spread_field' => 'spreizung','return_field' => 'ruecklauf','flow_field' => 'volumenstrom','pressure_field' => 'differenzdruck'],'Four-step full-width result: '.$wide['fields']);
+	try { $forms->check($wide['fields'],$stored); } catch(Admin_Service_InquiryFormsException $e) { $check(false,'Full-width proposal not saveable: '.json_encode($e->errors)); }
+	$none($wide['fields'],'Proposal offered again after the full-width conversion');
+	// Unclear pairs: two e-mail fields, postcode and city apart; company and person stay a clear pair.
+	$unclear = $strip($source,'4'); array_splice($unclear['4'],3,0,[['name' => 'mail','type' => 'email','label' => 'Zweite E-Mail']]); array_splice($unclear['4'],6,0,[['name' => 'strasse','type' => 'text','label' => 'Straße']]);
+	$u = Admin_Service_InquiryForms::proposal(json_encode($unclear,JSON_UNESCAPED_UNICODE)); $cols = array_column($byName(json_decode($u['fields'],true)['3']),'col','name');
+	$check($cols === ['firma' => 6,'ansprechpartner' => 6] && in_array(['PROPOSAL_COLUMNS_KEPT','3','email 12, mail 12, telefon 12, plz 12, stadt 12'],$u['changes'],true),'Unclear contact pairs changed or not named: '.json_encode($u['changes'],JSON_UNESCAPED_UNICODE));
+	// The three-step form: only the missing settings, steps, contact columns and bindings stay; English labels for an English form.
+	$three = $strip(json_decode($proposal['fields'],true));
+	$t = Admin_Service_InquiryForms::proposal(json_encode($three,JSON_UNESCAPED_UNICODE)); $adjusted = json_decode($t['fields'],true);
+	$check($t['changes'] === [['PROPOSAL_DECIMAL','kuehlleistung, vorlauf_temp, umgebung_temp_max, glykol_anteil'],['PROPOSAL_CHOICE_DEFAULT','glykol_typ','Bitte wählen','eg'],$added]
+		&& array_keys($adjusted) === [1,2,3,'_settings'] && $adjusted['2'] === $three['2'] && $adjusted['3'] === $three['3'] && $adjusted['_settings']['selection']['equipment'] === $three['_settings']['selection']['equipment'],'Three-step field proposal: '.json_encode($t['changes'],JSON_UNESCAPED_UNICODE));
+	$type = $byName($byName($adjusted['1'])['medium']['depends']['Wasser/Glykol'])['glykol_typ'];
+	$check(array_keys($type['options']) === ['','eg','pg'] && !isset($type['default']) && $byName($adjusted['1'])['kuehlleistung']['attribs'] === ['min' => 1,'max' => 1000,'step' => 'any'],'Neutral glycol choice or decimal step: '.json_encode($type,JSON_UNESCAPED_UNICODE));
+	try { $forms->check($t['fields'],$stored); } catch(Admin_Service_InquiryFormsException $e) { $check(false,'Three-step field proposal not saveable: '.json_encode($e->errors)); }
+	$none($t['fields'],'Proposal offered again after the field adjustments');
+	$english = json_decode(Admin_Service_InquiryForms::proposal(json_encode($three,JSON_UNESCAPED_UNICODE),'en')['fields'],true);
+	$check($byName($english['1'])['spreizung']['label'] === 'Temperature difference' && $byName($byName($english['1'])['medium']['depends']['Wasser/Glykol'])['glykol_typ']['options'][''] === 'Please choose','English proposal labels');
+
+	// The adjusted form in use: decimal comma and point (20.5 kW, 7.5 °C) without rounded substitutes; no glycol without a known
+	// type or share (the manual inquiry stays possible), water drops the glycol answers; the hydraulic details reach the design.
+	$definitions = []; foreach(Shops_Model_FormConfig::normalize($adjusted) as $fields) foreach($fields as $field) $definitions[$field['name']] = $field;
+	$settingsOf = Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize($adjusted),$adjusted['_settings']['selection']);
+	$operating = function(array $post) use ($adjusted,$definitions,$settingsOf) {
+		$form = new Shops_Form_DynamicForm($adjusted,'1');
+		if(!$form->isValid($post + ['einsatzbereich' => '0','umgebung_temp_max' => '35'])) return ['errors' => array_keys($form->getErrors())];
+		$values = $form->getFilteredValues();
+		return ['values' => $values,'inputs' => Shops_Service_InquirySelection::coolingInputs($definitions,$settingsOf,$values)];
+	};
+	foreach([['20,5','7,5'],['20.5','7.5']] as [$kw,$supply]) {
+		$used = $operating(['kuehlleistung' => $kw,'vorlauf_temp' => $supply,'medium' => '0']);
+		$normalized = Items_Service_BergcoldSelection::inputs($used['inputs'] ?? [],true);
+		$check($used['inputs']['required_cooling_kW'] === '20.5' && $used['inputs']['water_outlet_degC'] === '7.5' && (float)$normalized['required_cooling_kW'] === 20.5 && (float)$normalized['water_outlet_degC'] === 7.5,'Decimal input '.$kw.' / '.$supply.': '.json_encode([$used,$normalized]));
+	}
+	$decimal = $public(['water_outlet_degC' => '7.5','ambient_degC' => '35','required_cooling_kW' => '20.5']);
+	$check($decimal['candidates'] && abs($decimal['candidates'][0]['cooling_capacity_kW'] - $decimal['candidates'][0]['deviation_kW'] - 20.5) < 1e-9 && $decimal['candidates'][0]['hydraulics']['supply_degC'] === 7.5,'Decimal operating point not used as stated');
+	$check($operating(['kuehlleistung' => '20','vorlauf_temp' => '10','medium' => '1','glykol_typ' => '','glykol_anteil' => '30'])['errors'] === ['glykol_typ'],'Glycol type without choice accepted');
+	$definitions['glykol_typ']['options']['other'] = 'Andere'; $other = $settingsOf; $values = ['kuehlleistung' => '20','vorlauf_temp' => '10','umgebung_temp_max' => '35','medium' => '1','glykol_typ' => 'other','glykol_anteil' => '30'];
+	$check(Shops_Service_InquirySelection::coolingInputs($definitions,$other,$values) === null && Shops_Service_InquirySelection::coolingInputs($definitions,$other,['glykol_typ' => 'eg','glykol_anteil' => ''] + $values) === null,'Glycol without a known type or share assumed');
+	$water = $operating(['kuehlleistung' => '20','vorlauf_temp' => '10','medium' => '0','glykol_typ' => 'eg','glykol_anteil' => '30','erweitert' => '','differenzdruck' => '2']);
+	$check(!isset($water['values']['glykol_typ']) && !isset($water['values']['glykol_anteil']) && !isset($water['values']['differenzdruck']) && $water['inputs'] === ['water_outlet_degC' => '10','ambient_degC' => '35','required_cooling_kW' => '20'],'Hidden glycol or hydraulic answers used: '.json_encode($water));
+	$advanced = $operating(['kuehlleistung' => '20','vorlauf_temp' => '10','medium' => '0','erweitert' => '1','spreizung' => '','ruecklauf' => '','volumenstrom' => '','differenzdruck' => '2,0']);
+	$check(($advanced['inputs']['external_pressure_bar'] ?? null) === '2.0' && !isset($advanced['inputs']['temperature_spread_K']),'Advanced hydraulic details not passed on: '.json_encode($advanced));
+	// Profile values of the reference profile (5 K, range 3 to 8 K) for water at 10 °C and 20 kW: return 15 °C; limits; contradictions;
+	// demand and machine flow apart; an elevated flow keeps the existing hint; 2 bar suggests P3 (about 2.5 bar), above that no P3.
+	$h = fn(array $extra) => $public($point + $extra)['candidates'][1]['hydraulics'];
+	$standard = $h([]);
+	$check((float)$standard['return_degC'] === 15.0 && $standard['temperature_spread_K'] == ['value' => 5,'source' => 'profile_default','min' => 3,'max' => 8] && $standard['required']['volume_flow_m3_h'] !== $standard['machine']['volume_flow_m3_h'],'Reference profile default: '.json_encode($standard));
+	foreach(['3' => false,'8' => false,'2.9' => true,'8.5' => true] as $spread => $outside) $check(in_array('temperature_spread_outside_design_range',$h(['temperature_spread_K' => (string)$spread])['hints'],true) === $outside,'Spread limit '.$spread);
+	$check($h(['temperature_spread_K' => '5','return_degC' => '17']) === ['status' => 'unavailable','notice' => 'contradictory'] && $h(['temperature_spread_K' => '5','return_degC' => '15'])['status'] === 'calculated','Contradictory details not marked');
+	$high = $h(['volume_flow_m3_h' => '12']);
+	$check($high['required']['known'] && $high['flow_status'] === 'above' && in_array('hydraulic_adjustment_required',$high['hints'],true) && $high['machine']['volume_flow_m3_h'] < 12,'Elevated flow without the existing hint: '.json_encode($high));
+	$candidate = $public($point + ['external_pressure_bar' => '2'])['candidates'][1]; $pumps = $candidate['hydraulics']['pumps'];
+	$classes = array_column($pumps['classes'],'available_pressure_bar','pressure_class');
+	$check($pumps['suggested_class'] === 'P3' && abs($classes['P3'] - 2.5) < 1e-9,'2 bar does not suggest P3 with about 2.5 bar: '.json_encode($pumps));
+	$fit = function(array $candidate) use ($offerOf) { $offer = Shops_Service_SelectionEquipment::technical($offerOf($candidate,'water'),$candidate['hydraulics']); return array_merge(...array_map(fn($g) => array_column($g['options'],null,'code'),$offer['groups']))['P3']; };
+	$check($fit($candidate)['pump']['fit'] === 'suggested','P3 not suggested at 2 bar');
+	$above = $public($point + ['external_pressure_bar' => '3'])['candidates'][1];
+	$check($above['hydraulics']['pumps']['suggested_class'] === 'P5' && $fit($above)['pump']['fit'] === 'low' && !$fit($above)['recommended'],'P3 recommended above its target: '.json_encode($above['hydraulics']['pumps']['suggested_class']));
+
 	// Real administration, shop and quote checks (tests/ui/inquiry-conversion.py) on exactly this stored four-step form.
 	file_put_contents($work.'/selection-media-public.json',json_encode(['siteA' => $adminSite,'siteB' => $adminSite,'formid' => $form,'formB' => $form,'machines' => $ids,'expected' => $expected,'converted' => $proposal['fields'],'protected' => $protected($stored),'source' => $stored],JSON_UNESCAPED_UNICODE));
-	echo "PASS: four-step cooling form with heat transfer medium bound to synthetic machines with unique glycol and hydraulic profiles; water, ethylene and propylene glycol at 20 kW / 10 °C / 35 °C / 5 K against independent values; older inquiries after the option list 09 import (stored choice and proof unchanged, open form back to review, P3 continued after a pure group change, PREM documented and today's version side by side, ambiguous, removed, unit, technical and unavailable cases open, no twin or foreign mapping, wishes kept without options, staff decisions kept), the actual 05 -> 09 change (P3 at 1,790 after its group change, renamed MAG at 6,630 with the requested title, PREM with P3 and LTA open next to today's IP3, ETV and 15,270, WVT only proposed at 6,390) and list 09 quotes 14,390 / 27,870 / 34,570; three-step template proposal with named changes, unclear cases kept, nothing stored\n";
+	echo "PASS: four-step cooling form with heat transfer medium bound to synthetic machines with unique glycol and hydraulic profiles; water, ethylene and propylene glycol at 20 kW / 10 °C / 35 °C / 5 K against independent values; older inquiries after the option list 09 import (stored choice and proof unchanged, open form back to review, P3 continued after a pure group change, PREM documented and today's version side by side, ambiguous, removed, unit, technical and unavailable cases open, no twin or foreign mapping, wishes kept without options, staff decisions kept), the actual 05 -> 09 change (P3 at 1,790 after its group change, renamed MAG at 6,630 with the requested title, PREM with P3 and LTA open next to today's IP3, ETV and 15,270, WVT only proposed at 6,390) and list 09 quotes 14,390 / 27,870 / 34,570; three-step template proposal with named changes, unclear cases kept, nothing stored; missing field settings proposed for a full-width four-step and a three-step form (decimal input, neutral glycol choice, contact pairs, hydraulic details) without a further proposal; decimal comma and point, no assumed glycol, profile spread 5 K with limits 3 and 8 K, contradictions, elevated flow, P3 at 2 bar and none above\n";
 })();

@@ -1,7 +1,8 @@
 <?php
 
 // Inquiry form administration: plain text and checked field changes of the bound 45-machine form, broken and foreign forms,
-// protected bindings, precise errors, rights, tenant and concurrency, public link and label snapshots of old inquiries.
+// protected bindings, the maintained hydraulic field mapping, precise errors, rights, tenant and concurrency, public link and
+// label snapshots of old inquiries.
 (function() use ($db,$adminSite,$formId,$browserForm,$equipmentFixture,$check,$service) {
 	technicalContext(50,500);
 	$forms = new Admin_Service_InquiryForms();
@@ -69,6 +70,27 @@
 	$check($changed[$first][0]['label'] === 'Austrittstemperatur Wasser' && $changed[$first][0]['col'] === 4 && $changed['_settings'] === $config['_settings'] && !str_contains($row($formId)['fields'],"\n"),'Valid field change not stored compactly with its bindings');
 	$after = $service->options($adminSite,$formId);
 	$check(!$after['load_error'] && $after['status'] === $before['status'] && count($after['selected']) === 45 && $after['etag'] === $before['etag'] && $revisions() === $count,'Field change touched the product selection');
+
+	// The optional hydraulic fields of a cooling form are maintained here together with their mapping, checked by the selection
+	// contract; the publication stays. Another selection method keeps such a setting locked.
+	$beforeHydraulic = $row($formId)['fields']; $hydraulic = json_decode($beforeHydraulic,true); $calculation = (string)$hydraulic['_settings']['selection']['step'];
+	$check(!isset($hydraulic['_settings']['selection']['hydraulics']),'Bound form already maps hydraulic fields');
+	array_push($hydraulic[$calculation],['name' => 'erweitert_test','type' => 'checkbox','label' => 'Erweiterte Betriebsbedingungen'],
+		['name' => 'druck_test','type' => 'number','label' => 'Externer Differenzdruck','unit' => 'bar','depends_on' => 'erweitert_test','depends_value' => '1','attribs' => ['step' => 'any','min' => 0]]);
+	$hydraulic['_settings']['selection']['hydraulics'] = ['pressure_field' => 'druck_test'];
+	$wrongUnit = $hydraulic; $wrongUnit[$calculation][count($wrongUnit[$calculation]) - 1]['unit'] = 'K';
+	$check($errors($formId,['fields' => json_encode($wrongUnit,JSON_UNESCAPED_UNICODE)])[0][0] === 'ERROR_HYDRAULICS','Hydraulic field with a wrong unit accepted');
+	$save($formId,['fields' => json_encode($hydraulic,JSON_UNESCAPED_UNICODE)]);
+	$after = $service->options($adminSite,$formId);
+	$check(json_decode($row($formId)['fields'],true)['_settings']['selection']['hydraulics'] === ['pressure_field' => 'druck_test'] && !$after['load_error'] && $after['etag'] === $before['etag'] && $revisions() === $count,'Hydraulic mapping not saved or publication touched');
+	$save($formId,['fields' => Admin_Service_InquiryForms::editorText($beforeHydraulic)]);
+	$check($row($formId)['fields'] === $beforeHydraulic,'Hydraulic mapping not removable');
+	$catalogForm = ['1' => [['name' => 'suche','type' => 'text','label' => 'Suche']],'2' => [['name' => 'itemid','type' => 'hidden'],['name' => 'email','type' => 'email','label' => 'E-Mail']],'_settings' => ['selection' => ['method' => 'catalog','categories' => [1]]]];
+	$db->insert('shopinquiryform',['clientid' => 500,'shopid' => $adminSite,'title' => 'Katalog','language' => 'de','fields' => json_encode($catalogForm)]); $catalog = (int)$db->lastInsertId();
+	$catalogForm['1'][] = ['name' => 'druck_test','type' => 'number','label' => 'Druck','unit' => 'bar']; $catalogForm['_settings']['selection']['hydraulics'] = ['pressure_field' => 'druck_test'];
+	$check($errors($catalog,['fields' => json_encode($catalogForm)])[0] === ['ERROR_LOCKED','selection.hydraulics'],'Hydraulic mapping accepted for another selection method');
+	$check(!$forms->load($adminSite,$catalog)['adjustable'] && !$forms->load($adminSite,$formId)['adjustable'] && !$forms->load($adminSite,$equipmentFixture['formid'])['adjustable'],'Field proposal offered for a form without heat transfer medium');
+	$db->delete('shopinquiryform',['id = ?' => $catalog]);
 
 	// Precise errors, nothing stored: JSON, structure, hidden dependent fields, contracts, bindings, size and markup.
 	$bound = json_decode($row($formId)['fields'],true);

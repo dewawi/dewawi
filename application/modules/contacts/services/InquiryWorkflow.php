@@ -2,6 +2,10 @@
 
 class Contacts_Service_InquiryWorkflow
 {
+	// Field names of the contact details in inquiry forms, by role (first filled one wins).
+	public const CONTACT_FIELDS = ['company' => ['firma', 'company', 'name1'], 'firstname' => ['firstname', 'vorname'], 'lastname' => ['lastname', 'nachname'], 'person' => ['ansprechpartner', 'contactperson', 'name'],
+		'email' => ['email', 'e-mail', 'mail'], 'phone' => ['phone', 'telefon', 'telephone'], 'street' => ['street', 'strasse', 'straße', 'adresse', 'address'], 'postcode' => ['postcode', 'plz', 'zip'], 'city' => ['city', 'stadt'], 'country' => ['country', 'land']];
+
 	private int $contactClientId;
 	private int $salesClientId;
 	private int $itemClientId;
@@ -37,10 +41,11 @@ class Contacts_Service_InquiryWorkflow
 	public function getContactDefaults(array $inquiry): array
 	{
 		$data = $this->data($inquiry);
-		$company = $this->first($data, ['firma', 'company', 'name1']);
-		$firstname = $this->first($data, ['firstname', 'vorname']);
-		$lastname = $this->first($data, ['lastname', 'nachname']);
-		$person = $this->first($data, ['ansprechpartner', 'contactperson', 'name']);
+		$role = fn(string $role): string => $this->first($data, self::CONTACT_FIELDS[$role]);
+		$company = $role('company');
+		$firstname = $role('firstname');
+		$lastname = $role('lastname');
+		$person = $role('person');
 
 		if ($person !== '' && $firstname === '' && $lastname === '') {
 			$parts = preg_split('/\s+/', $person, 2);
@@ -49,7 +54,7 @@ class Contacts_Service_InquiryWorkflow
 		}
 
 		$name1 = $company ?: trim($firstname.' '.$lastname);
-		$email = $this->first($data, ['email', 'e-mail', 'mail']);
+		$email = $role('email');
 		if ($name1 === '') $name1 = $email;
 
 		return [
@@ -57,11 +62,11 @@ class Contacts_Service_InquiryWorkflow
 			'name2' => $company !== '' ? trim($firstname.' '.$lastname) : '',
 			'firstname' => $firstname,
 			'lastname' => $lastname,
-			'street' => $this->first($data, ['street', 'strasse', 'straße', 'adresse', 'address']),
-			'postcode' => $this->first($data, ['postcode', 'plz', 'zip']),
-			'city' => $this->first($data, ['city', 'stadt']),
-			'country' => $this->first($data, ['country', 'land']) ?: 'DE',
-			'phone' => $this->first($data, ['phone', 'telefon', 'telephone']),
+			'street' => $role('street'),
+			'postcode' => $role('postcode'),
+			'city' => $role('city'),
+			'country' => $role('country') ?: 'DE',
+			'phone' => $role('phone'),
 			'email' => $email,
 			'confirm_duplicate' => 0,
 		];

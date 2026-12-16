@@ -135,8 +135,7 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 					if(array_key_exists('propose', $post)) {
 						// An editable proposal replaces the field text in the editor; it is stored only by a later checked save.
 						if($post['propose'] !== 'combine' || array_diff(array_keys($post), ['title', 'description', 'fields', 'state', 'propose']) || count(array_filter($this->view->input, 'is_string')) !== 4) throw new InvalidArgumentException('INQUIRY_FORM_INPUT');
-						$service->load($id, (int)$formId);
-						$proposal = Admin_Service_InquiryForms::combineProposal($post['fields']);
+						$proposal = Admin_Service_InquiryForms::proposal($post['fields'], (string)$service->load($id, (int)$formId)['form']['language']);
 						$this->view->input['fields'] = $proposal['fields']; $this->view->proposal = $proposal['changes'];
 					} else {
 						$service->save($id, (int)$formId, $post);
