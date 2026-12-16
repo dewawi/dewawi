@@ -581,7 +581,7 @@ return [
 	'MAIL_AI_FAILED' => 'Die Prüfung mit KI ist fehlgeschlagen.',
 	'MAIL_AI_ERROR_EXPIRED' => 'Sie wurde nicht innerhalb von 24 Stunden ausgeführt.',
 	'MAIL_AI_ERROR_UNCLEAR' => 'Die Antwort blieb aus; ob die Anfrage verarbeitet wurde, ist unklar.',
-	'MAIL_AI_ERROR_AUTH' => 'Der Zugang zum KI-Dienst wurde abgelehnt. Bitte den Betreiber informieren.',
+	'MAIL_AI_ERROR_AUTH' => 'Der Zugang zum KI-Dienst wurde abgelehnt. Bitte die Administration informieren.',
 	'MAIL_AI_ERROR_RATELIMIT' => 'Der KI-Dienst war ausgelastet.',
 	'MAIL_AI_ERROR_SERVER' => 'Der KI-Dienst hatte eine Störung.',
 	'MAIL_AI_ERROR_NETWORK' => 'Der KI-Dienst war nicht erreichbar.',

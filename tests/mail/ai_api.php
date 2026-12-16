@@ -34,9 +34,9 @@ switch ($argv[1] ?? '') {
 		echo json_encode(['id' => $id, 'from' => "kundin-$subject@example.test", 'request' => $refusal(fn() => (new Mail_Model_Inbox())->analyse($id, false))]);
 		break;
 	case 'own':
-		// argv: own <limit> <client> [switch]; the key on standard input; enabled.
+		// argv: own <limit> <client>; the key on standard input (empty keeps the stored one); enabled.
 		$key = trim((string)stream_get_contents(STDIN));
-		echo json_encode(['result' => $refusal(fn() => $ai()->save($revision(), $key, true, $argv[2], ($argv[4] ?? '') === 'switch') ?? 'saved')]);
+		echo json_encode(['result' => $refusal(fn() => $ai()->save($revision(), $key, true, $argv[2]) ?? 'saved')]);
 		break;
 	case 'remove':
 		echo json_encode(['result' => $refusal(fn() => $ai()->remove($revision(), true) ?? 'removed')]);
@@ -50,12 +50,24 @@ switch ($argv[1] ?? '') {
 		// What the setup page shows (Admin_Service_Ai::state()).
 		echo json_encode($ai()->state());
 		break;
+	case 'earlier':
+		// Fixture only: a new message with a waiting check from an earlier version, without an own access.
+		$id = (new Mail_Service_Import($db))->import($client, $box, "From: Kundin <kundin@example.test>\r\nTo: API <api@ai.test>\r\nSubject: Früher {$argv[2]}\r\nMessage-ID: <" . bin2hex(random_bytes(8)) . "@example.test>\r\n"
+			. "Content-Type: text/plain; charset=utf-8\r\n\r\nBitte um Rückruf.\r\n", ['folder' => 'INBOX'])['id'];
+		$db->insert('mailai', ['clientid' => $client, 'mailboxid' => $box, 'mailmessageid' => $id, 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$id]), 'origin' => 'manual',
+			'requestedby' => $editor, 'state' => 'waiting', 'created' => $now, 'requested' => $now]);
+		echo json_encode(['id' => $id]);
+		break;
+	case 'foreign':
+		// Fixture only: the ciphertext of tenant 2 copied into the entry of this tenant; it opens for tenant 2 only.
+		$db->query('UPDATE mailaiaccess a JOIN mailaiaccess b ON b.clientid = 2 SET a.credential = b.credential WHERE a.clientid = ?', [$client]);
+		break;
 	case 'manual':
-		// Fixture only: the administrator turns the mailbox on again after the switch (mail/mailbox, tested in ai.php).
+		// Fixture only: the administrator releases the mailbox again after the first own entry (mail/mailbox, tested in ai.php).
 		$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $box]);
 		break;
 	case 'forget':
-		// Fixture only: the tenant without own entry again, as before E4.1a.
+		// Fixture only: the tenant without own entry again.
 		$db->delete('mailaiaccesslog', ['clientid = ?' => $client]);
 		$db->delete('mailaiaccess', ['clientid = ?' => $client]);
 		$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $box]);

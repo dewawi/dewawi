@@ -581,7 +581,7 @@ return [
 	'MAIL_AI_FAILED' => 'The AI check failed.',
 	'MAIL_AI_ERROR_EXPIRED' => 'It was not carried out within 24 hours.',
 	'MAIL_AI_ERROR_UNCLEAR' => 'No answer arrived; whether the request was processed is unclear.',
-	'MAIL_AI_ERROR_AUTH' => 'The AI service refused the access. Please inform the operator.',
+	'MAIL_AI_ERROR_AUTH' => 'The AI service refused the access. Please inform your administrator.',
 	'MAIL_AI_ERROR_RATELIMIT' => 'The AI service was busy.',
 	'MAIL_AI_ERROR_SERVER' => 'The AI service had a disruption.',
 	'MAIL_AI_ERROR_NETWORK' => 'The AI service could not be reached.',

@@ -1298,7 +1298,6 @@ server; summaries stay German in both languages, a language switch requests noth
 | Step | Who | Where |
 | --- | --- | --- |
 | Own access of a company (E4.1a) | administrators of that company | *Einstellungen → Unternehmen und Benutzer → Künstliche Intelligenz*: own Anthropic key (stored encrypted), *KI-Hinweise für dieses Unternehmen einschalten*, daily limit; see [own access](#own-access-per-company-e41a) |
-| Earlier release by the operator | operator | `configs/mail.ini`, section `[ai]` (`enabled = 1`, one `clients[] = <tenant id>` per tenant) with the key file and `DEWAWI_MAIL_AI_KEY_FILE`; only for companies without own access |
 | Schedule and installation stop | operator | one cron entry for `application/cli/mail-ai.php`; `enabled = 0` in `[ai]` stops every transfer of the installation |
 | Mode of a shared mailbox | mailbox administrators | *E-Mail → Postfächer → (mailbox) → KI-Hinweise*: *Aus* (default), *Nur auf Anfrage*, *Neue Nachrichten automatisch prüfen*; switching on needs the confirmation of the transfer note; every change is logged with actor and time |
 | Check of one message | members with *Bearbeiten erlauben* (`canwork`) | *Mit KI prüfen* / *Erneut versuchen* on the message (POST with the CSRF token; a second click creates nothing) |
@@ -1329,20 +1328,19 @@ next step ≤ 160, deadline ≤ 160 characters); anything else counts as an unus
 model, the token counts and an error code; never the request, the answer or the key. `mailaiusage`
 counts calls, failures and tokens per tenant and UTC day. Results are removed with their message
 (foreign key `ON DELETE CASCADE`), are not part of the data export and are hidden as long as the
-mailbox is *Aus*, the tenant is not enabled or the member lost access. Switching to *Aus* discards
+mailbox is *Aus*, the company's access is off or the member lost access. Switching to *Aus* discards
 waiting work; switching on again sends nothing again; stored hints reappear unchanged. A new IMAP
 server or account on the mailbox switches its AI hints off (logged); the previous approval does not
 cover the new source.
 
 **Processing.** `mail-ai.php --mode=run` (cron, every 5 minutes) takes at most `calls_per_run`
-messages (default 5) and stops a tenant at `calls_per_day` calls per UTC day (default 50; failed
-calls count; with own access the company's daily limit); tenants take turns. Every check is reserved atomically with its generation, holds no
+messages (default 5) and stops a company at its daily limit per UTC day (set on the setup page,
+default 50; failed calls count); tenants take turns. Every check is reserved atomically with its generation, holds no
 database lock during the HTTP call and is checked again before sending and before its result is
 stored: mode, membership and edit permission of the requester (manual checks), processing state
-and server removal (automatic checks), folder (inbox), message version and tenant approval. Work
+and server removal (automatic checks), folder (inbox), message version and the company's access. Work
 that waits longer than 24 hours expires (shown as failed with the reason). Errors are kept apart:
-access refused (401/403) and TLS problems pause the checks of that access (one company with own
-access, or all companies of the earlier release) for 15 minutes, server errors, network
+access refused (401/403) and TLS problems pause the checks of that company for 15 minutes, server errors, network
 problems and timeouts for 5 minutes, overload (429) until its `retry-after`; such a check is tried
 again after 2 and 10 minutes, at most 3 times. An unusable, refused or invalid answer fails only
 that message. When the connection breaks after the
@@ -1351,17 +1349,17 @@ request left, nobody knows whether it was processed and billed: the check is mar
 Waiting checks show whether they wait for the daily limit or a pause.
 
 **Status without network.** `php application/cli/mail-ai.php --mode=status` prints JSON: `stopped`
-(`operator` for `enabled = 0`, `config` for an unreadable `configs/mail.ini`, otherwise `null`), the
-earlier release (`legacy`: enabled, tenants, daily limit), model and calls per run, the number of
-checks per state and error, and per tenant (`tenants`) the access (`own`, `legacy` or `none`),
-whether it is active, the own key (`stored` or `removed`, never the key), the daily limit, today's
-calls, failures and tokens and an active pause; `legacy_key` says whether
-`DEWAWI_MAIL_AI_KEY_FILE` is set. It never reads or decrypts a key, never connects anywhere and
-shows no message content; it therefore proves no external connection. `--mode=run` prints the
-counters of the run (`calls`, `done`, `failed`, `manual`, `discarded`, `waiting`, `queued`, `limited`),
-`stopped` (only for an installation stop), `blocked` (access groups left out in this run with the
-reason, e.g. `{"legacy": "key"}` or `{"12": "auth"}`) and `legacy_key` (`unused`, `ok`, `missing`,
-`invalid`); a second run during a running one ends with `busy`.
+(`operator` for `enabled = 0`, `config` for an unreadable `configs/mail.ini`, otherwise `null`),
+model and calls per run, the number of checks per state and error, and per tenant (`tenants`) the
+access (`own` or `none`), whether it is active, the key (`stored` or `removed`, never the key), the
+daily limit, today's calls, failures and tokens and an active pause. It never reads or decrypts a
+key, never connects anywhere and shows no message content; it therefore proves no external
+connection. `--mode=run` prints the counters of the run (`calls`, `done`, `failed`, `manual`,
+`discarded`, `waiting`, `queued`, `limited`), `stopped` (only for an installation stop) and
+`blocked` (companies left out in this run with the reason, e.g. `{"12": "auth"}`); a second run
+during a running one ends with `busy`. Development versions before the removal of the operator
+access also printed `legacy` and `legacy_key`; both are gone, and `DEWAWI_MAIL_AI_KEY_FILE` as well
+as `[ai]` `clients[]` and `calls_per_day` are ignored.
 
 #### Own access per company (E4.1a)
 
@@ -1369,18 +1367,21 @@ An administrator of a company stores the company's own Anthropic key under *Eins
 Unternehmen und Benutzer → Künstliche Intelligenz*; the costs are billed to that Anthropic account.
 The page is offered only to active administrators in their own company (not after switching to
 another company); rights are checked in the database on every request. It shows the state with the
-one next step, the key state (*Gespeichert (verschlüsselt)*, never the key), the last connection
-test, the released shared mailboxes, the calls of today and of the current month (UTC) with the
-calls left today, and a change log without values.
+one next step first, then the key state (*Gespeichert (verschlüsselt)*, never the key), the last
+connection test, the released shared mailboxes, activation and daily limit, the calls of today and
+of the current month (UTC) with the calls left today, and a change log without values. The key field
+is shown only while no key is stored; afterwards it is folded under *Schlüssel ersetzen*.
 
 - **Key.** Entered in a password field that is never filled again, sent only by POST with the CSRF
   token. It is stored encrypted with the installation key of `DEEC_Mail_Credentials` (purpose
   `anthropic`, bound to the company and the service) in `mailaiaccess.credential`; it never
   appears in the page, logs, exports, the status output or arguments. Without a usable
   installation key (`configs/mail-credentials.key`) nothing is stored. A new key replaces the old one;
-  an empty field keeps it.
-- **Switching on and daily limit.** *KI-Hinweise für dieses Unternehmen einschalten* and the daily
-  limit (1–5000 checks per UTC day, default 50; failed calls count). Mailbox administrators then
+  an empty field keeps it. There is no other source of a key: no file, server variable or
+  configuration entry is read.
+- **Switching on and daily limit.** *KI-Hinweise für dieses Unternehmen einschalten* (preselected for
+  the first setup, so key and activation take one save) and the daily limit (1–5000 checks per UTC
+  day, default 50; failed calls count). Mailbox administrators then
   release shared mailboxes as before (*E-Mail → Postfächer → (mailbox) → KI-Hinweise*); a mailbox
   page without a usable access points administrators to the setup page.
 - **Connection test.** *Verbindung testen* sends one GET request for the model's metadata
@@ -1392,17 +1393,17 @@ calls left today, and a change log without values.
   refused. Switching off, removing or replacing the key discards waiting and running checks of the
   company (results that arrive late are dropped; consumption stays counted); changing only the
   daily limit keeps them. *Schlüssel entfernen* needs a confirmation and switches off.
-- **Own access or earlier release.** A company with an entry on this page uses only its own access,
-  also after the key was removed – it never falls back to the operator's key file. A company that
-  was released earlier through `[ai]` `clients[]` keeps working unchanged until an administrator
-  switches: the page asks for the confirmation *Auf den eigenen Zugang umstellen*, which sets all
-  shared mailboxes of the company to *Aus* (logged) and discards waiting checks, so nothing old is
-  sent with the new key. `enabled = 0` in `[ai]` (also an unreadable `configs/mail.ini`) stops all
-  companies, own access included.
-- **Worker.** One run serves all companies; each check is sent with the key of its company. A
-  missing operator key file only holds back companies of the earlier release. Pauses after errors
-  (key refused, rate limit, server) apply per company (earlier release: together); a new key ends
-  the pause of its company. Before sending and before taking over a result the worker checks again
+- **First setup.** A company without an entry has no access. The first save takes over nothing
+  from before: in the same transaction all shared mailboxes of the company are set to *Aus*
+  (logged) and open checks, also of a check of existing messages, are discarded – also while the
+  operator stops the installation; results that arrive late are dropped. The page names the
+  affected mailboxes and the number of open checks above *Speichern*; no further confirmation is
+  needed. Afterwards each mailbox is released again. Switching off, a new limit or any other change
+  of an existing entry keeps the mailbox modes. `enabled = 0` in `[ai]` (also an unreadable
+  `configs/mail.ini`) stops all companies.
+- **Worker.** One run serves all companies; each check is sent with the key of its company. Pauses
+  after errors (key refused, rate limit, server) apply per company; a new key ends the pause of its
+  company. Before sending and before taking over a result the worker checks again
   that the access is active and still uses the same key.
 
 #### Check of existing messages (E4.1b)
@@ -1440,7 +1441,7 @@ folders or in personal mailboxes; members who only read see the progress only.
   stopped) and *fehlgeschlagen*, and why it waits (today's share used, pause). *Restliche Prüfung
   beenden* drops the remaining queue of the mailbox; results, new arrivals, requested checks and a
   call already under way stay. Switching the mailbox to *Aus*, switching the company's access off,
-  a new key, removing the key, the switch from the earlier release and revoking the starting
+  a new key, removing the key, the first setup of the company's access and revoking the starting
   editor's edit permission end the check as well; nothing of it is sent later, also after switching
   on again. Dropped messages count as unchecked and can be started again. After the end, the list
   shows the final state of the checks ended last (all starts ended by one stop together) for seven
@@ -1452,8 +1453,8 @@ folders or in personal mailboxes; members who only read see the progress only.
    (`1.1.9-1.2.0/018-mail-ai-hints` adds `mailbox.aimode`, `mailai` and `mailaiusage`,
    `019-mail-ai-access` adds the empty tables `mailaiaccess` and `mailaiaccesslog`,
    `020-mail-ai-bulk` the empty table `mailaibulk` and `mailai.bulkid`; back up and
-   check the state before). After the update every mailbox is *Aus* and nothing is sent: without
-   an own access or a release in `[ai]`, and without the cron entry, no request is ever made. The
+   check the state before). After a first update every mailbox is *Aus* and nothing is sent:
+   without an own access of a company and without the cron entry, no request is ever made. The
    update and the web interface never call the API for mail content (only the explicit connection
    test of the setup page queries the model's metadata).
 2. **Schedule, once per installation.** One cron entry as the user that runs the mail retrieval
@@ -1463,8 +1464,7 @@ folders or in personal mailboxes; members who only read see the progress only.
    */5 * * * * APPLICATION_ENV=production /usr/bin/php8.2 /path/to/dewawi/application/cli/mail-ai.php --mode=run
    ```
 
-   Add `DEWAWI_MAIL_AI_KEY_FILE=/etc/dewawi/mail-ai.key` in front of `/usr/bin/php8.2` only while
-   companies use the earlier release (step 3). Never add a second AI entry: a run that starts while
+   The entry needs no key and no variable for it. Never add a second AI entry: a run that starts while
    another one runs ends with `busy` (database lock), so overlapping starts send nothing twice.
    Check it with `--mode=status` (no network) after the first runs.
 3. **Own access of a company (recommended).** An administrator of the company opens *Einstellungen
@@ -1476,35 +1476,20 @@ folders or in personal mailboxes; members who only read see the progress only.
    **Loss or leak:** delete the key in the console immediately and *Schlüssel entfernen* on the
    page; store a new one when available. **Switching off:** clear *KI-Hinweise für dieses
    Unternehmen einschalten* and save – waiting checks are discarded, results stay.
-4. **Key of the earlier release (only without own access).** In the Claude Console of the organization *Intercom Deec GmbH* create, in the
-   workspace `DEWAWI`, a key limited to that workspace (suggested name `dewawi-mail-production`).
-   Store it as the only content of a file outside the installation and the web root, for example
-   `/etc/dewawi/mail-ai.key`, owned by the user that runs the cron (e.g. the web server user),
-   mode `0600` (`0640` with a dedicated group; never readable by others; no symbolic link) –
-   paste it with an editor, not with `echo` or a command line argument. The worker reads the key
-   only from the file named by `DEWAWI_MAIL_AI_KEY_FILE`; no other variable (also no
-   `ANTHROPIC_API_KEY`), no developer login and nothing in the database or `configs/` is used.
-   Add the variable to the cron entry of step 2:
-   `*/5 * * * * APPLICATION_ENV=production DEWAWI_MAIL_AI_KEY_FILE=/etc/dewawi/mail-ai.key /usr/bin/php8.2 /path/to/dewawi/application/cli/mail-ai.php --mode=run`.
-   **Rotation:** create the new key in the console, replace the file content, delete the old key
-   in the console; nothing else changes. **Loss or leak:** delete the key in the console
-   immediately (checks then fail with *access refused* and pause), store a new one as above. Back up
-   the key separately from the installation backup, or not at all (it can be recreated).
-5. **Scope.** Decide which tenant and which shared mailbox may use the service before the first
-   call. A company with own access needs no entry here; `enabled = 1` is optional for it, an
-   explicit `enabled = 0` stops every company. Companies of the earlier release are enabled in
-   `configs/mail.ini` (sample in `configs/mail.sample.ini`):
+4. **Scope.** Each company decides with its own access and the mailbox modes which shared
+   mailbox may use the service; `configs/mail.ini` needs no entry. Only the installation stop and
+   the calls per run are set there (sample in `configs/mail.sample.ini`):
 
    ```ini
    [ai]
-   enabled = 1
-   clients[] = 1
+   ;enabled = 0
    ;calls_per_run = 5
-   ;calls_per_day = 50
    ```
 
-   Recipient of the data is Anthropic (Claude API) under the operator's agreement; what is sent,
-   left out, stored and removed is described above. For the affected data the operator checks the
+   Recipient of the data is Anthropic (Claude API) under the agreement of the account whose key a
+   company stores; what is sent, left out, stored and removed is described above. For the affected
+   data the company, together with the operator where it processes the data on the company's
+   behalf, checks the
    legal basis, the data processing agreement, a possible transfer to third countries and
    retention (see [data processing
    addendum](https://privacy.claude.com/en/articles/7996862-how-do-i-view-and-sign-your-data-processing-addendum-dpa),
@@ -1512,7 +1497,7 @@ folders or in personal mailboxes; members who only read see the progress only.
    [retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data),
    [EDPB on international transfers](https://www.edpb.europa.eu/sme/be-compliant/international-data-transfers_de)).
    DEWAWI records no such confirmation.
-6. **Start with real mail.** On the mailbox page (*E-Mail → Postfächer → Info → KI-Hinweise*) an
+5. **Start with real mail.** On the mailbox page (*E-Mail → Postfächer → Info → KI-Hinweise*) an
    administrator selects *Neue Nachrichten automatisch prüfen*, confirms the transfer note and
    saves. From then on new arrivals in the inbox are checked within about 5 minutes. To see a
    result at once, a member with *Bearbeiten erlauben* opens an existing message of the inbox and
@@ -1521,12 +1506,12 @@ folders or in personal mailboxes; members who only read see the progress only.
    messages of the inbox are checked only when a member starts it in the list (*Ungeprüfte
    Nachrichten mit KI prüfen*, [existing messages](#check-of-existing-messages-e41b)); first try a
    filtered selection of a few messages and check the results before starting the whole inbox.
-7. **Check the first result.** The member sees the hint on the message (the area refreshes itself
+6. **Check the first result.** The member sees the hint on the message (the area refreshes itself
    for about two minutes while the check waits) and compares it with the original. The operator
    follows time and consumption with `--mode=status` (calls, failures and tokens of today, states
    and error codes) without seeing content. A waiting, failed or finished check is named on the
    message.
-8. **Switch off and restart.** *Aus* on the mailbox page stops new transfers for the mailbox at
+7. **Switch off and restart.** *Aus* on the mailbox page stops new transfers for the mailbox at
    once and discards its waiting and queued checks; stored hints are hidden and remain in the database
    (they are removed with their messages). Content already sent cannot be recalled. To stop the
    whole installation, remove the cron entry or set `enabled = 0`; mail retrieval, sending and all
@@ -1537,6 +1522,35 @@ folders or in personal mailboxes; members who only read see the progress only.
    messages. Also open the setup page of each company with own access: the restored state and key
    may be older than the last decision (switch off or store the current key). Then enable the cron
    again. Checks waiting longer than 24 hours expire in any case.
+
+#### Switching from the operator access of earlier development versions
+
+Development versions before 1.2.0 also accepted a release by the operator: `[ai]` `enabled = 1` with
+`clients[]` and `calls_per_day` in `configs/mail.ini` and a key file named by
+`DEWAWI_MAIL_AI_KEY_FILE` in the cron entry. The current version ignores all of it; a company
+without its own access sends nothing. Installations that use that release switch in this order:
+
+1. **Before taking over this version**, while the previous version still shows the operator access:
+   find every installation, company and schedule that depends on it; check the server state, a
+   current backup and that it can be restored, and that `019-mail-ai-access` and
+   `020-mail-ai-bulk` are complete in the migration history (both keep the mailbox modes; they are
+   not executable over HTTP: plan and approve them on the update page and run the terminal command
+   shown there, then verify completion). Stop if anything is unclear.
+2. **Per company**, still with the previous version and the unchanged AI cron entry (including the
+   key file variable): an administrator stores a fresh key of the company's own Anthropic account
+   over HTTPS on the setup page and confirms the switch there (open checks are discarded, the
+   shared mailboxes go to *Aus*). During an installation stop (`enabled = 0`) postpone the switch
+   rather than lifting the stop for it.
+3. **Check.** *Verbindung testen* (model metadata only), set one mailbox to *Nur auf Anfrage*, check
+   one suitable message with *Mit KI prüfen*, compare result and usage, then release the wanted
+   mode deliberately. Do not start a check of existing messages as part of the switch.
+4. **After every company is proven:** remove only `DEWAWI_MAIL_AI_KEY_FILE=…` from the existing AI
+   cron entry (no second entry) and only the outdated AI lines (`clients[]`, `calls_per_day`) from
+   `configs/mail.ini`; then take over this version. Deactivate the old operator key in the Claude
+   Console and verify a successful run without the file. Delete the old key in the console and the
+   key file (e.g. `/etc/dewawi/mail-ai.key`) only after a separate decision. Keep and back up
+   `configs/mail-credentials.key` and `configs/mail.ini`: the own keys of the companies can only be
+   read with the installation key. Neither the application nor a migration deletes key files.
 
 ### Read state, search and filters
 
@@ -1589,12 +1603,11 @@ mailbox details name the read state rule and the open changes.
   section 5.20). A database restored without its matching key behaves like a lost
   key (see [Passwords](#passwords)). Keep the mail worker disabled in isolated
   restore tests, so a restored copy never contacts real mail servers.
-- The AI key file of the earlier release is not part of the installation backup. The own keys of
-  companies (E4.1a) are part of the database, encrypted with `configs/mail-credentials.key`: restored
+- The keys of companies (E4.1a) are part of the database, encrypted with `configs/mail-credentials.key`: restored
   without that key they cannot be read (the setup page says so, nothing is sent; store the key
   again), and a new installation key is never created while such ciphertexts exist. Checks queued in a
   restored database (also by a check of existing messages) are sent again only if the AI cron runs;
-  see step 8 of the
+  see step 7 of the
   [AI hints operation](#operation-of-the-ai-hints).
 - Read state changes still pending at backup time are part of the database: after
   restoring an older backup into operation, the worker writes them at its next run
@@ -1899,8 +1912,9 @@ tenant); the old messages stay in the existing mailbox.
   synthetic TLS server (`tests/mail/anthropic_stub.py`) with a test CA: request headers and body,
   401/403, 429 with `retry-after`, 5xx, a wrong certificate name, a redirect, an oversized answer,
   a refusal, a cut and an invalid answer, a broken connection after sending, the daily limit, a
-  concurrent run, every key file case and ignored `ANTHROPIC_*` variables; the key appears in no
-  output, database row or file. `tests/mail/ai_flow.py` covers the HTTP routes with the real ACL
+  concurrent run, and that no key is taken from the server (`DEWAWI_MAIL_AI_KEY_FILE`, `ANTHROPIC_*`
+  variables, an earlier operator release in `configs/mail.ini`); the key appears in no output,
+  database row or file. `tests/mail/ai_flow.py` covers the HTTP routes with the real ACL
   and CSRF plugins (tags, filters, the hint area, requests only by POST with token and only by
   editors, readers, other tenants and administrators without membership, the bounded refresh
   without read state changes, the mailbox setting with confirmation and log, English) and
@@ -1908,15 +1922,19 @@ tenant); the old messages stay in the existing mailbox.
 - Own access per company (E4.1a), in the same files: `tests/mail/ai.php` covers the rights of the
   setup page (home administrator only; members, a company switch, revoked or deactivated
   administrators and a different identity refused), refused inputs, encryption bound to company and
-  purpose, stale forms, the switch from the earlier release, two companies with their own keys and
-  pauses, key replacement, limit changes, changes during a running call, removal without fallback,
-  the mixed operation with a missing key file, every stop variant, the test limits and the change
-  log without values. `tests/mail/ai_api.py` adds own keys of two tenants in one CLI run (each
-  request with the key of its tenant), the daily limit per company, removal, mixed operation and the
-  connection test (one GET of the model metadata; every answer category, a wrong certificate, the
+  purpose, stale forms, the first setup (also during an installation stop: mailboxes off, open
+  checks and a check of existing messages dropped, named beforehand), two companies with their own
+  keys and separate pauses (401, 429), key replacement, pauses and limit changes that keep the
+  mailbox modes, changes during a running call, removal, no access without an own entry (also with
+  an earlier operator release and its key file variable), every stop variant, the test limits and
+  the change log without values. `tests/mail/ai_api.py` adds own keys of two tenants in one CLI run
+  (each request with the key of its tenant), the daily limit per company, a foreign ciphertext that
+  does not open, removal without fallback and the connection test (one GET of the model metadata; every answer category, a wrong certificate, the
   waiting time, the stop); `tests/mail/ai_flow.py` the setup page over HTTP (rights, CSRF, POST only,
-  refusals, foreign ids, the empty key field, no key or ciphertext in the HTML, the mailbox pointer,
-  the navigation) and in Chromium (German and English, 1280/390 px, keyboard, screenshots); the
+  refusals, foreign ids, the empty key field, the first setup without confirmation, no key or
+  ciphertext in the HTML, the mailbox pointer, the navigation) and in Chromium for the first setup,
+  a stored key (folded under *Schlüssel ersetzen*) and a removed key (German and English,
+  1280/390 px, keyboard, screenshots); the
   connection test is posted there only where it is refused before any request.
 - Check of existing messages (E4.1b), in the same files: `tests/mail/ai.php` covers an inbox of 28
   messages with 2 results (exactly 26 queued), read messages without processing state, customer

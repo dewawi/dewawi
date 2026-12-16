@@ -1,6 +1,7 @@
 <?php
-// Own AI access of the tenant: state and next step first, then key, activation and daily limit, test, usage and the
-// rarely needed removal and change log. Forms post explicitly (no auto-save); the key field is always empty.
+// Own AI access of the tenant: state and next step first, then activation and daily limit (the key field only while
+// none is stored, otherwise folded as "replace key"), test, usage and the rarely needed removal and change log. Forms
+// post explicitly (no auto-save); the key field is always empty.
 $this->title = $this->translate('ADMIN_AI');
 $this->headTitle($this->title);
 echo $this->Messages();
@@ -9,7 +10,6 @@ $t = fn(string $key) => (string)$this->translate($key);
 $s = $this->state;
 $access = $s['access'];
 $own = $access['source'] === 'own';
-$legacy = $access['source'] === 'legacy';
 $stored = $own && $access['stored'];
 $revision = (int)($access['revision'] ?? 0);
 $url = fn(string $action) => $this->url(['module' => 'admin', 'controller' => 'ai', 'action' => $action], null, true);
@@ -17,7 +17,6 @@ $number = fn(int $value) => number_format($value, 0, ',', $t('ADMIN_AI_THOUSANDS
 $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' UTC')) . ' UTC' : '';
 // State and the one next step for the current situation.
 if ($s['stop']) [$state, $tone, $next] = ['ADMIN_AI_STATE_STOPPED', 'warning', $s['stop'] === 'config' ? 'ADMIN_AI_NEXT_CONFIG' : 'ADMIN_AI_NEXT_STOPPED'];
-elseif ($legacy) [$state, $tone, $next] = ['ADMIN_AI_STATE_LEGACY', 'info', 'ADMIN_AI_NEXT_LEGACY'];
 elseif ($stored && !$s['readable']) [$state, $tone, $next] = [$access['enabled'] ? 'ADMIN_AI_STATE_ON' : 'ADMIN_AI_STATE_OFF', 'danger', 'ADMIN_AI_NEXT_UNREADABLE'];
 elseif (!$stored) [$state, $tone, $next] = ['ADMIN_AI_STATE_OFF', 'info', 'ADMIN_AI_NEXT_KEY'];
 elseif (!$access['enabled']) [$state, $tone, $next] = ['ADMIN_AI_STATE_OFF', 'info', 'ADMIN_AI_NEXT_ENABLE'];
@@ -34,30 +33,30 @@ $test = $s['test']['testresult'] ?? null;
 	<div class="dw-alert dw-alert--<?php echo $tone; ?>" role="status" data-ai-next="<?php echo $e(strtolower(substr($next, 14))); ?>">
 		<p><?php echo $e($t($next)); ?></p>
 		<?php if ($next === 'ADMIN_AI_NEXT_MAILBOX'): ?><p><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'mailbox', 'action' => 'index'], null, true)); ?>"><?php echo $e($t('ADMIN_AI_MAILBOXES_LINK')); ?></a></p><?php endif; ?>
-		<?php if ($s['waiting'] && !$s['stop']): ?><p><?php echo $e(sprintf($t('ADMIN_AI_WAITING'), $s['waiting'])); ?></p><?php endif; ?>
+		<?php if ($own && $s['waiting'] && !$s['stop']): ?><p><?php echo $e(sprintf($t('ADMIN_AI_WAITING'), $s['waiting'])); ?></p><?php endif; ?>
 	</div>
 
 	<section aria-labelledby="dw-ai-access-title">
 		<h3 id="dw-ai-access-title"><?php echo $e($t('ADMIN_AI_ACCESS')); ?></h3>
 		<dl class="dw-ai-access__facts">
 			<dt><?php echo $e($t('ADMIN_AI_PROVIDER')); ?></dt><dd><?php echo $e($t('ADMIN_AI_PROVIDER_VALUE')); ?></dd>
-			<dt><?php echo $e($t('ADMIN_AI_KEY')); ?></dt><dd data-ai-key><?php echo $e($t($legacy ? 'ADMIN_AI_KEY_LEGACY' : ($stored ? ($s['readable'] ? 'ADMIN_AI_KEY_STORED' : 'ADMIN_AI_KEY_UNREADABLE') : 'ADMIN_AI_KEY_MISSING'))); ?></dd>
+			<dt><?php echo $e($t('ADMIN_AI_KEY')); ?></dt><dd data-ai-key><?php echo $e($t($stored ? ($s['readable'] ? 'ADMIN_AI_KEY_STORED' : 'ADMIN_AI_KEY_UNREADABLE') : 'ADMIN_AI_KEY_MISSING')); ?></dd>
 			<?php if ($stored): ?><dt><?php echo $e($t('ADMIN_AI_TEST')); ?></dt><dd data-ai-test><?php echo $e($test ? $t('ADMIN_AI_RESULT_' . strtoupper($test)) . ' · ' . $time($s['test']['tested']) : $t('ADMIN_AI_TEST_NONE')); ?></dd><?php endif; ?>
 			<dt><?php echo $e($t('ADMIN_AI_MAILBOXES')); ?></dt><dd><?php echo $s['released'] ? $e(implode(', ', array_map(fn(array $box) => $box['name'] . ' (' . $t('MAIL_AI_MODE_' . strtoupper($box['aimode'])) . ')', $s['released']))) : $e($t($s['mailboxes'] ? 'ADMIN_AI_MAILBOXES_NONE' : 'ADMIN_AI_MAILBOXES_EMPTY')); ?></dd>
 		</dl>
 
 		<form class="dw-ai-access__form" method="post" action="<?php echo $e($url('save')); ?>" data-autosave="false" autocomplete="off">
 			<input type="hidden" name="revision" value="<?php echo $revision; ?>">
-			<?php if ($legacy): ?>
-			<div class="dw-alert dw-alert--warning"><p><?php echo $e($t('ADMIN_AI_SWITCH_NOTICE')); ?></p>
-				<label class="dw-ai-access__check"><input type="checkbox" name="switch" value="1"> <?php echo $e($t('ADMIN_AI_SWITCH')); ?></label></div>
-			<?php endif; ?>
+			<?php $keyField = function () use ($e, $t, $stored): void { ?>
 			<div class="dw-field">
 				<label class="dw-label" for="dw-ai-key"><?php echo $e($t($stored ? 'ADMIN_AI_KEY_NEW' : 'ADMIN_AI_KEY_INPUT')); ?></label>
 				<input class="dw-input" type="password" id="dw-ai-key" name="key" value="" maxlength="400" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="dw-ai-key-help">
 				<p class="dw-field__description" id="dw-ai-key-help"><?php echo $e($t($stored ? 'ADMIN_AI_KEY_KEEP' : 'ADMIN_AI_KEY_HELP')); ?></p>
 			</div>
-			<label class="dw-ai-access__check"><input type="checkbox" name="enabled" value="1"<?php echo $own && $access['enabled'] ? ' checked' : ''; ?> aria-describedby="dw-ai-enabled-help"> <?php echo $e($t('ADMIN_AI_ENABLE')); ?></label>
+			<?php }; ?>
+			<?php if (!$stored) $keyField(); ?>
+			<?php // Without an entry the access is set up and switched on in one step. ?>
+			<label class="dw-ai-access__check"><input type="checkbox" name="enabled" value="1"<?php echo !$own || $access['enabled'] ? ' checked' : ''; ?> aria-describedby="dw-ai-enabled-help"> <?php echo $e($t('ADMIN_AI_ENABLE')); ?></label>
 			<p class="dw-field__description" id="dw-ai-enabled-help"><?php echo $e($t('ADMIN_AI_ENABLE_HELP')); ?></p>
 			<?php if ($own && !$access['enabled'] && $s['auto']): ?>
 			<p class="dw-alert dw-alert--warning"><?php echo $e(sprintf($t('ADMIN_AI_AUTO_WARNING'), implode(', ', array_column($s['auto'], 'name')))); ?></p>
@@ -67,6 +66,18 @@ $test = $s['test']['testresult'] ?? null;
 				<input class="dw-input" type="number" id="dw-ai-limit" name="dailylimit" value="<?php echo (int)$access['daily']; ?>" min="<?php echo Mail_Service_Ai::DAILY[1]; ?>" max="<?php echo Mail_Service_Ai::DAILY[2]; ?>" step="1" required aria-describedby="dw-ai-limit-help">
 				<p class="dw-field__description" id="dw-ai-limit-help"><?php echo $e($t('ADMIN_AI_LIMIT_HELP')); ?></p>
 			</div>
+			<?php if ($stored): ?>
+			<details class="dw-ai-access__more" data-ai-replace<?php echo $s['readable'] ? '' : ' open'; ?>>
+				<summary><?php echo $e($t('ADMIN_AI_KEY_REPLACE')); ?></summary>
+				<?php $keyField(); ?>
+			</details>
+			<?php endif; ?>
+			<?php if (!$own && ($s['released'] || $s['waiting'])): ?>
+			<div class="dw-alert dw-alert--warning" data-ai-first>
+				<?php if ($s['released']): ?><p><?php echo $e(sprintf($t('ADMIN_AI_FIRST_MAILBOXES'), implode(', ', array_column($s['released'], 'name')))); ?></p><?php endif; ?>
+				<?php if ($s['waiting']): ?><p><?php echo $e(sprintf($t('ADMIN_AI_FIRST_OPEN'), $s['waiting'])); ?></p><?php endif; ?>
+			</div>
+			<?php endif; ?>
 			<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($t('ADMIN_AI_SAVE')); ?></button>
 		</form>
 

@@ -2,12 +2,11 @@
 
 /**
  * AI hints for the INBOX of shared mailboxes: access per tenant, the content that may be sent, the fixed instruction,
- * the result contract and its validation. A tenant uses exactly one access (access()): its own Anthropic key, which its
- * administrator stores encrypted and enables (mailaiaccess, Admin > Künstliche Intelligenz), or, while it has no own
- * entry, an earlier release by the operator in the private file configs/mail.ini ([ai] clients[], key file of the
- * worker). `[ai] enabled = 0` stops every analysis of the installation. An administrator of the tenant still sets a mode
- * per shared mailbox (mailbox.aimode). The web process never reads the operator's key file; only the analysis worker
- * (application/cli/mail-ai.php) opens a key, and only for the tenant of the work item.
+ * the result contract and its validation. A tenant has exactly one access (access()): its own Anthropic key, which its
+ * administrator stores encrypted and enables (mailaiaccess, Admin > Künstliche Intelligenz); without such an entry it
+ * has none. `[ai] enabled = 0` in the private file configs/mail.ini stops every analysis of the installation. An
+ * administrator of the tenant still sets a mode per shared mailbox (mailbox.aimode). Only the analysis worker
+ * (application/cli/mail-ai.php) and the connection test of the setup page open a key, and only for its own tenant.
  */
 final class Mail_Service_Ai
 {
@@ -22,22 +21,21 @@ final class Mail_Service_Ai
 	public const SUBJECT = 250;
 	public const TEXT = 6000;
 	public const MAX_TOKENS = 2048;
-	public const KEY_ENV = 'DEWAWI_MAIL_AI_KEY_FILE';
 	// Credential purpose of the own key (DEEC_Mail_Credentials::PURPOSES).
 	public const PURPOSE = 'anthropic';
 	public const DAILY = [50, 1, 5000];
 	// A check of existing messages (Mail_Model_Inbox::bulkStart()) takes at most this many messages per start.
 	public const BULK_MAX = 5000;
-	private const LIMITS = ['calls_per_run' => [5, 1, 50], 'calls_per_day' => self::DAILY];
+	private const RUN = [5, 1, 50];
 	private const STOP = ['0', 'off', 'false', 'no'];
 	private static ?array $settings = null;
 	private static array $access = [];
 
 	/**
 	 * Operator settings of configs/mail.ini [ai]: stop ('operator' for an explicit `enabled = 0`, 'config' when the file
-	 * exists but cannot be read; a missing section is no stop), the earlier release of tenants for the operator's key
-	 * (enabled, clients, daily) and the calls per run of the installation.
-	 * @return array{stop: ?string, enabled: bool, clients: list<int>, run: int, daily: int}
+	 * exists but cannot be read; a missing section is no stop) and the calls per run of the installation. Other entries of
+	 * earlier versions (clients[], calls_per_day) have no effect.
+	 * @return array{stop: ?string, run: int}
 	 */
 	public static function settings(): array
 	{
@@ -45,30 +43,26 @@ final class Mail_Service_Ai
 		$path = BASE_PATH . DEEC_Mail_NetworkPolicy::FILE;
 		$ini = file_exists($path) || is_link($path) ? (is_file($path) && !is_link($path) ? @parse_ini_file($path, true, INI_SCANNER_RAW) : false) : [];
 		$ai = is_array($ini) && is_array($ini['ai'] ?? null) ? $ini['ai'] : [];
-		$limit = static fn(string $name) => filter_var($ai[$name] ?? self::LIMITS[$name][0], FILTER_VALIDATE_INT, ['options' => ['min_range' => self::LIMITS[$name][1], 'max_range' => self::LIMITS[$name][2]]]) ?: self::LIMITS[$name][0];
-		$clients = array_values(array_unique(array_map('intval', array_filter((array)($ai['clients'] ?? []), static fn($id) => ctype_digit((string)$id) && (int)$id > 0))));
 		$stop = $ini === false ? 'config' : (is_string($ai['enabled'] ?? null) && in_array(strtolower(trim($ai['enabled'])), self::STOP, true) ? 'operator' : null);
-		return self::$settings = ['stop' => $stop, 'enabled' => $stop === null && ($ai['enabled'] ?? '') === '1' && $clients !== [], 'clients' => $clients, 'run' => $limit('calls_per_run'), 'daily' => $limit('calls_per_day')];
+		$run = filter_var($ai['calls_per_run'] ?? self::RUN[0], FILTER_VALIDATE_INT, ['options' => ['min_range' => self::RUN[1], 'max_range' => self::RUN[2]]]) ?: self::RUN[0];
+		return self::$settings = ['stop' => $stop, 'run' => $run];
 	}
 
 	public static function reset(): void { self::$settings = null; self::$access = []; }
 
 	/**
-	 * The access of a tenant, read now: source 'own' (a row exists, also after its key was removed; then only it
-	 * applies), 'legacy' (released by the operator in mail.ini, without own row) or null; active when it may send now.
-	 * revision counts every change of an own access (stale forms); keyid identifies its stored key (a checksum of the
+	 * The access of a tenant, read now: source 'own' when it has an entry (also after its key was removed) or null; active
+	 * when it may send now. revision counts every change (stale forms); keyid identifies the stored key (a checksum of the
 	 * ciphertext, which changes with every newly stored key). Never contains a key or ciphertext.
 	 * @return array{source: ?string, enabled: bool, stored: bool, daily: int, revision: ?int, keyid: ?string, changed: ?string, active: bool}
 	 */
 	public static function access(Zend_Db_Adapter_Abstract $db, int $clientId): array
 	{
-		$settings = self::settings();
 		$row = $db->fetchRow('SELECT enabled, dailylimit, revision, SHA2(credential, 256) AS keyid, modified FROM mailaiaccess WHERE clientid = ?', [$clientId]);
-		if ($row) $access = ['source' => 'own', 'enabled' => (bool)$row['enabled'], 'stored' => $row['keyid'] !== null, 'daily' => (int)$row['dailylimit'], 'revision' => (int)$row['revision'],
-			'keyid' => $row['keyid'], 'changed' => $row['modified']];
-		elseif ($settings['enabled'] && in_array($clientId, $settings['clients'], true)) $access = ['source' => 'legacy', 'enabled' => true, 'stored' => true, 'daily' => $settings['daily'], 'revision' => null, 'keyid' => null, 'changed' => null];
-		else $access = ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => self::DAILY[0], 'revision' => null, 'keyid' => null, 'changed' => null];
-		return $access + ['active' => $settings['stop'] === null && $access['enabled'] && $access['stored']];
+		$access = $row ? ['source' => 'own', 'enabled' => (bool)$row['enabled'], 'stored' => $row['keyid'] !== null, 'daily' => (int)$row['dailylimit'], 'revision' => (int)$row['revision'],
+			'keyid' => $row['keyid'], 'changed' => $row['modified']]
+			: ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => self::DAILY[0], 'revision' => null, 'keyid' => null, 'changed' => null];
+		return $access + ['active' => self::settings()['stop'] === null && $access['enabled'] && $access['stored']];
 	}
 
 	/**

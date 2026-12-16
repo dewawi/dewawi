@@ -8,10 +8,11 @@
  * never widen it. Every change is a deliberate POST with the revision the form was built from: a stale form changes
  * nothing. The key is never returned, logged or shown; changes are logged without values.
  *
- * Once a tenant has an own entry, only it applies (Mail_Service_Ai::access()). Switching from the operator's earlier
- * release needs an explicit confirmation and sets the tenant's shared mailboxes to off, so each needs a new release.
- * Switching off, removing or replacing the key drops waiting and running checks; a result that arrives later is not
- * taken over, and the calls stay counted. A pause keeps the mailbox modes.
+ * The first own entry of a tenant takes over nothing from before: in the same transaction its shared mailboxes are set
+ * to off, so each needs a new release, and open checks are dropped, also while the operator stops the service (the page
+ * names both beforehand). Switching off, removing or replacing the key drops waiting and running checks; a result that
+ * arrives later is not taken over, and the calls stay counted. A pause, a new limit or another change of an existing
+ * entry keeps the mailbox modes.
  */
 final class Admin_Service_Ai
 {
@@ -49,7 +50,7 @@ final class Admin_Service_Ai
 			. ' COALESCE(SUM(outputtokens), 0) AS outputtokens FROM mailaiusage WHERE clientid = ? AND day BETWEEN ? AND ?', [$this->clientId, gmdate('Y-m-01'), $today]) ?: null);
 		$mailboxes = $this->db->fetchAll("SELECT id, name, aimode FROM mailbox WHERE clientid = ? AND type = 'shared' AND deleted = 0 ORDER BY name, id", [$this->clientId]);
 		$items = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('queued', 'waiting', 'running', 'done') GROUP BY state", [$this->clientId]));
-		$pause = Mail_Service_AiWorker::pauses($this->db)[Mail_Service_AiWorker::group($this->clientId, $access)] ?? null;
+		$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
 		return ['client' => (string)$this->db->fetchOne('SELECT company FROM client WHERE id = ?', [$this->clientId]), 'stop' => $settings['stop'], 'access' => $access,
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],
 			// Whether the stored key opens with the installation key; it is decrypted for this only and not kept.
@@ -62,37 +63,35 @@ final class Admin_Service_Ai
 	}
 
 	/**
-	 * Stores the form: optionally a new key (empty keeps the stored one), activation and daily limit. Without an own entry
-	 * a tenant of the operator's earlier release has to confirm the switch. @throws DomainException with a message key
+	 * Stores the form: optionally a new key (empty keeps the stored one), activation and daily limit.
+	 * @throws DomainException with a message key
 	 */
-	public function save(int $revision, #[\SensitiveParameter] string $key, bool $enabled, string $limit, bool $switch): void
+	public function save(int $revision, #[\SensitiveParameter] string $key, bool $enabled, string $limit): void
 	{
 		$daily = filter_var(trim($limit), FILTER_VALIDATE_INT, ['options' => ['min_range' => Mail_Service_Ai::DAILY[1], 'max_range' => Mail_Service_Ai::DAILY[2]]]);
 		if ($daily === false) throw new DomainException('ADMIN_AI_LIMIT_INVALID');
 		$key = trim($key);
 		if ($key !== '' && !DEEC_Ai_Anthropic::valid($key)) throw new DomainException('ADMIN_AI_KEY_INVALID');
 		if ($key !== '' && !DEEC_Mail_Credentials::ready($this->db)) throw new DomainException('ADMIN_AI_KEY_UNAVAILABLE');
-		$this->change($revision, function (?array $row) use ($key, $enabled, $daily, $switch): array {
-			$legacy = !$row && Mail_Service_Ai::access($this->db, $this->clientId)['source'] === 'legacy';
-			if ($legacy && !$switch) throw new DomainException('ADMIN_AI_SWITCH_CONFIRM');
+		$this->change($revision, function (?array $row) use ($key, $enabled, $daily): array {
 			if ($enabled && $key === '' && ($row['credential'] ?? null) === null) throw new DomainException('ADMIN_AI_KEY_REQUIRED');
 			$values = ['enabled' => $enabled ? 1 : 0, 'dailylimit' => $daily];
 			$actions = [];
-			if (!$row) $actions[] = $legacy ? 'switched' : 'created';
+			if (!$row) $actions[] = 'created';
 			if ($key !== '') {
 				$values += ['credential' => DEEC_Mail_Credentials::seal($this->db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context($this->clientId), $key), 'testresult' => null, 'tested' => null];
 				$actions[] = ($row['credential'] ?? null) === null ? 'key_stored' : 'key_replaced';
 			}
 			if ((bool)($row['enabled'] ?? false) !== $enabled) $actions[] = $enabled ? 'enabled' : 'disabled';
 			if ($row && (int)$row['dailylimit'] !== $daily) $actions[] = 'limit';
-			if ($legacy) $this->switchOff();
-			// A new key or switching off: nothing still waiting or running is sent or taken over with the earlier state.
-			if ($legacy || $key !== '' || !$enabled) $this->discard();
+			if (!$row) $this->switchOff();
+			// The first entry, a new key or switching off: nothing still waiting or running is sent or taken over with the earlier state.
+			if (!$row || $key !== '' || !$enabled) $this->discard();
 			return [$values, $actions];
 		});
 	}
 
-	/** Removes the own key and switches the access off; the tenant keeps its own entry, so no other access applies. */
+	/** Removes the own key and switches the access off; the entry with its limit, usage and log stays. */
 	public function remove(int $revision, bool $confirm): void
 	{
 		if (!$confirm) throw new DomainException('ADMIN_AI_REMOVE_CONFIRM');
@@ -155,7 +154,7 @@ final class Admin_Service_Ai
 		}
 	}
 
-	// Shared mailboxes of the tenant need a new release with the own access; logged per mailbox like a manual change.
+	// Shared mailboxes of the tenant need a new release with the first own entry; logged per mailbox like a manual change.
 	private function switchOff(): void
 	{
 		$now = gmdate('Y-m-d H:i:s');

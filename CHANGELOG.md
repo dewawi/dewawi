@@ -133,8 +133,8 @@ Entwicklungsstand.
   daneben einen dezenten Hinweis (z. B. „KI · Service · Dringend · Rückmeldung nötig“), die
   Nachricht den Bereich „KI-Hinweis“ mit „Bitte am Original prüfen“; Filter „KI · Dringend“,
   „KI · Rückmeldung nötig“ und „KI-Kategorie“ lassen sich mit allen anderen Filtern kombinieren.
-  Im Auslieferungszustand aus: Der Betreiber gibt Dienst und Mandanten in `configs/mail.ini`
-  frei und richtet Schlüsseldatei und Cron-Eintrag ein; die Administration wählt je gemeinsamem
+  Im Auslieferungszustand aus: Jedes Unternehmen richtet seinen eigenen Zugang ein (E4.1a), der
+  Betreiber nur den Cron-Eintrag; die Administration wählt je gemeinsamem
   Postfach „Aus“, „Nur auf Anfrage“ oder „Neue Nachrichten automatisch prüfen“ (mit Hinweis zur
   Übermittlung, protokolliert). Mitglieder mit Bearbeitungsrecht lösen einzelne Prüfungen mit
   „Mit KI prüfen“ aus. Die KI antwortet nicht und ändert nichts an Nachrichten, Lesestatus,
@@ -148,11 +148,15 @@ Entwicklungsstand.
   schaltet die KI-Hinweise ein und legt ein Tageslimit fest (1–5000 Prüfungen, Standard 50).
   Die Seite zeigt Zustand und nächsten Schritt, freigegebene Postfächer, Nutzung heute und im
   Monat (UTC), die verbleibenden Prüfungen und ein Änderungsprotokoll ohne Werte; „Verbindung
-  testen“ fragt nur die Modellangaben ab (kein Mailinhalt, keine Kosten für Auswertungen). Ein
-  Unternehmen mit eigenem Zugang nutzt ausschließlich diesen, auch nach dem Entfernen des
-  Schlüssels; bisher vom Betreiber freigegebene Unternehmen arbeiten unverändert weiter, bis sie
-  mit Bestätigung umstellen. Die Postfachseite verweist Administratoren ohne nutzbaren Zugang auf
-  die Einrichtung. Siehe [eigener Zugang](docs/mail-inbox.md#own-access-per-company-e41a).
+  testen“ fragt nur die Modellangaben ab (kein Mailinhalt, keine Kosten für Auswertungen). Der
+  eigene Zugang ist der einzige: Der Zugang des Betreibers über `configs/mail.ini` und eine
+  Schlüsseldatei aus früheren Entwicklungsständen ist entfernt. Beim ersten Speichern stellt die
+  Seite ohne weitere Bestätigung die vorher genannten gemeinsamen Postfächer auf „Aus“ und
+  verwirft offene Prüfungen aus der Zeit davor; Abschalten, Limit- und Schlüsseländerungen lassen
+  die Postfachmodi unverändert. Zuerst stehen Zustand, Einschalten und Tageslimit; der Schlüssel
+  wird nur beim Einrichten eingegeben, danach unter „Schlüssel ersetzen“. Die Postfachseite
+  verweist Administratoren ohne nutzbaren Zugang auf die Einrichtung. Siehe
+  [eigener Zugang](docs/mail-inbox.md#own-access-per-company-e41a).
 - Vorhandene Nachrichten im gemeinsamen Posteingang mit KI prüfen (E4.1b): In der Liste eines
   gemeinsamen Posteingangs startet ein Mitglied mit Bearbeitungsrecht „Ungeprüfte Nachrichten mit
   KI prüfen“ – ohne Filter für alle ungeprüften Nachrichten des Posteingangs, mit Filtern für die
@@ -442,15 +446,15 @@ Entwicklungsstand.
   Administratoren und nur schreibend zugänglich; der Upload-Link der Übersicht verlangt
   POST mit CSRF-Token und erscheint erst, wenn der Server bereit ist. Siehe
   [eBay-Zugangsdaten](docs/ebay-credentials.md).
-- KI-Hinweise (E4.1): Der API-Schlüssel wird nur aus einer geschützten Datei außerhalb der
-  Installation gelesen, die `DEWAWI_MAIL_AI_KEY_FILE` im Cron-Eintrag nennt (keine anderen
-  Variablen, keine Speicherung in Datenbank, Konfiguration, Ausgaben oder Protokollen); Anfragen
+- KI-Hinweise (E4.1): Gesendet wird nur mit dem verschlüsselt gespeicherten eigenen Schlüssel des
+  Unternehmens (E4.1a); der Worker liest keinen Schlüssel aus Dateien, Variablen
+  (`DEWAWI_MAIL_AI_KEY_FILE`, `ANTHROPIC_*`) oder `configs/mail.ini`; Anfragen
   nur durch den Worker, nie aus Webanfragen, nur an `api.anthropic.com` mit geprüftem Zertifikat,
   ohne Proxy und Weiterleitungen. Nachrichtentext gilt als nicht vertrauenswürdig; Antworten
   werden nur in der festen Form übernommen. Nachrichten mit erkennbaren Zugangsdaten werden nicht
   übermittelt. Ergebnisse sehen nur aktuelle Mitglieder; Prüfungen nur per POST mit CSRF-Token
   durch Mitglieder mit Bearbeitungsrecht. Modus, Mitgliedschaft, Ordner, Nachrichtenstand und
-  Mandantenfreigabe werden vor dem Senden und vor dem Übernehmen eines Ergebnisses erneut
+  Zugang des Unternehmens werden vor dem Senden und vor dem Übernehmen eines Ergebnisses erneut
   geprüft; ein Kontowechsel schaltet die KI-Hinweise des Postfachs aus.
 - Eigener KI-Zugang (E4.1a): Der Schlüssel eines Unternehmens wird mit dem Installationsschlüssel
   verschlüsselt, an Unternehmen und Zweck gebunden und erscheint weder in Seiten, Ausgaben,
@@ -750,16 +754,24 @@ Entwicklungsstand.
   erlaubt einzelnen Mitgliedern das Senden; die Kopie in *Gesendet* ist optional. Sicherungen
   enthalten die neuen Tabellen und die privaten Dateien unter `files/mail/` (Entwurfsanhänge,
   gesendete Nachrichten); beides mit `configs/mail-credentials.key` zusammen sichern.
-- KI-Hinweise (Migration 018): Nach dem Update sind alle Postfächer auf „Aus“; ohne Freigabe in
-  `configs/mail.ini`, Schlüsseldatei und Cron-Eintrag wird nichts gesendet. Einrichtung,
+- KI-Hinweise (Migration 018): Nach dem Update sind alle Postfächer auf „Aus“; ohne eigenen Zugang
+  eines Unternehmens und ohne Cron-Eintrag wird nichts gesendet. Einrichtung,
   Schlüsselwechsel, Abschalten und das Vorgehen nach einer Wiederherstellung:
   [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints). Rechtsgrundlage,
   Auftragsverarbeitung, Drittlandübermittlung und Aufbewahrung prüft der Betreiber.
-- Eigener KI-Zugang (Migration 019): Nach dem Update ändert sich nichts; die bisherige Freigabe gilt
-  weiter. Für den eigenen Zugang genügt ein Cron-Eintrag für `application/cli/mail-ai.php` (ohne
-  Schlüsseldatei) und die Einrichtung auf der neuen Seite; Reihenfolge, Umstellung und das Vorgehen
-  nach einer Wiederherstellung: [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
-  Der Schlüssel ist nur mit `configs/mail-credentials.key` lesbar; beides zusammen sichern.
+- Eigener KI-Zugang (Migration 019): Die Migration ändert keine Postfachmodi. Es genügt ein
+  Cron-Eintrag für `application/cli/mail-ai.php` (ohne Schlüssel oder Variable dafür) und die
+  Einrichtung auf der neuen Seite; das Vorgehen nach einer Wiederherstellung:
+  [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints). Der Schlüssel ist nur
+  mit `configs/mail-credentials.key` lesbar; beides zusammen sichern.
+- Betreiberzugang der KI-Hinweise entfernt: `DEWAWI_MAIL_AI_KEY_FILE`, `[ai]` `clients[]` und
+  `calls_per_day` werden ignoriert; `--mode=status` und `--mode=run` geben `legacy` und
+  `legacy_key` nicht mehr aus, `blocked` nennt nur noch Unternehmen. Installationen mit einem
+  früheren Entwicklungsstand und diesem Zugang stellen vor dem Einspielen jedes Unternehmen mit
+  dem bisherigen Stand auf den eigenen Zugang um, prüfen es und entfernen erst danach die Variable
+  aus dem bestehenden Cron-Eintrag; Schlüsseldateien löscht weder die Anwendung noch eine
+  Migration. Reihenfolge:
+  [Umstellung vom Betreiberzugang](docs/mail-inbox.md#switching-from-the-operator-access-of-earlier-development-versions).
 - Bestandsprüfung (Migration 020): Nach dem Update wird nichts geprüft. Erst mit „Nur auf Anfrage“
   und wenigen gefilterten Nachrichten beginnen, Ergebnisse prüfen, dann den Posteingang starten;
   Verbrauch mit `--mode=status` verfolgen. Nach einer Wiederherstellung wie bisher die Modi der

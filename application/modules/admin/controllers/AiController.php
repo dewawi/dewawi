@@ -38,7 +38,7 @@ class Admin_AiController extends DEEC_Controller_AdminAction
 	{
 		$post = $this->getRequest();
 		$this->apply(fn() => $this->ai->save($this->revision(), is_string($post->getPost('key')) ? $post->getPost('key') : '', $post->getPost('enabled') === '1',
-			is_string($post->getPost('dailylimit')) ? $post->getPost('dailylimit') : '', $post->getPost('switch') === '1'), 'ADMIN_AI_SAVED');
+			is_string($post->getPost('dailylimit')) ? $post->getPost('dailylimit') : ''), 'ADMIN_AI_SAVED');
 	}
 
 	public function removeAction()

@@ -1,11 +1,13 @@
 """AI hints over the real transport and the real CLI (application/cli/mail-ai.php) against a local API stub, started by run.py:
-the operator's key file, own keys of two tenants (E4.1a) and the connection test of the setup page.
+the own keys of two tenants (E4.1a), no key from the server (variables, files, an earlier operator release) and the
+connection test of the setup page.
 
 The check runs again in user, network and mount namespaces of its own (`unshare --user --map-root-user --net --mount`):
 only a loopback interface exists there, so no request can leave the machine, whatever variables are set. Inside, the
 name api.anthropic.com resolves to 127.0.0.1 (a private /etc/hosts) and the system CA bundle is replaced, for these
 processes only, by a disposable test CA; the stub (anthropic_stub.py) serves port 443 with its certificate. The code
-under test is unchanged: fixed endpoint, verified certificate and host name. A fake key exists only in a temporary file.
+under test is unchanged: fixed endpoint, verified certificate and host name. Fake keys exist only here and, sealed, in
+the disposable database; one also in a temporary file, which the worker must ignore.
 Without such namespaces the proof is reported as not verified (open); nothing falls back to another endpoint.
 """
 import json
@@ -61,7 +63,7 @@ for name, san in [('api', 'DNS:api.anthropic.com'), ('wrongname', 'DNS:other.tes
 subprocess.run(['mount', '--bind', str(private/'hosts'), '/etc/hosts'], check=True)
 subprocess.run(['mount', '--bind', str(pki/'ca.pem'), '/etc/ssl/certs/ca-certificates.crt'], check=True)
 
-# A fake key, outside the installation, readable by its owner only; real variables of the caller are never passed on.
+# A fake key, also in a file of the kind earlier versions read; real variables of the caller are never passed on.
 key = 'fake-dewawi-test-' + os.urandom(16).hex()
 keyfile = private/'mail-ai.key'
 keyfile.write_text(key + '\n')
@@ -79,10 +81,8 @@ def php(*args, stdin=None):
     return result.stdout
 
 
-def cli(mode='run', keyfile_value=None, extra=None):
+def cli(mode='run', extra=None):
     env = dict(base, **(extra or {}))
-    if keyfile_value is not None:
-        env['DEWAWI_MAIL_AI_KEY_FILE'] = keyfile_value
     result = subprocess.run(['php', str(work/'application/cli/mail-ai.php'), f'--mode={mode}'], capture_output=True, text=True, env=env, timeout=120)
     outputs.append(result.stdout + result.stderr)
     return result.returncode, (json.loads(result.stdout) if result.returncode == 0 else None)
@@ -115,7 +115,7 @@ def scenario(name, answers, runs=1):
     created = json.loads(php('job', name))
     (stub_dir/'queue.json').write_text(json.dumps(answers))
     before = len(requests())
-    results = [cli(keyfile_value=str(keyfile))[1] for _ in range(runs)]
+    results = [cli()[1] for _ in range(runs)]
     return created, json.loads(php('state', str(created['id']))), results, requests()[before:]
 
 
@@ -124,11 +124,15 @@ try:
     start('api')
     ini = work/'configs/mail.ini'
     original = ini.read_text()
+    # Tenant 1 stores the fake key as its own on the setup page; the first save turns its released mailbox off, so the
+    # administrator releases it again.
+    check(json.loads(php('own', '50', '1', stdin=key))['result'] == 'saved' and json.loads(php('job', 'first', '1'))['request'] == 'MAIL_NOT_FOUND', 'own key stored, mailbox off')
+    php('manual', 'x', '1')
 
     # A valid answer: stored; exactly one request with the fixed endpoint, version, model, output format and fake key.
     created, state, results, sent = scenario('ok', [{'kind': 'ok'}])
     check(state['state'] == 'done' and state['category'] == 'Angebotsanfrage' and state['model'] == 'claude-haiku-5-5' and int(state['inputtokens']) == 812, f'valid answer stored: {state}')
-    check(len(sent) == 1 and results[0]['calls'] == 1 and results[0]['done'] == 1 and results[0]['legacy_key'] == 'ok' and results[0]['blocked'] == [], f'one call: {results}')
+    check(len(sent) == 1 and results[0]['calls'] == 1 and results[0]['done'] == 1 and 'legacy_key' not in results[0] and results[0]['blocked'] == [], f'one call: {results}')
     request = sent[0]
     headers, body = request['headers'], request['body']
     check(request['method'] == 'POST' and request['path'] == '/v1/messages' and headers['x-api-key'] == key and headers['anthropic-version'] == '2026-10-21' and 'authorization' not in headers
@@ -153,7 +157,7 @@ try:
         created, state, results, sent = scenario(name, answers, runs=2)
         check((state['state'], state['error']) == expected and len(sent) == 1 and state['summary'] is None, f'{name}: {state} after {len(sent)} requests, {results}')
         if expected[1] in ('auth', 'ratelimit', 'server', 'unclear'):
-            check(results[0]['blocked'] == {'legacy': expected[1]} and results[1]['calls'] == 0, f'{name}: access left out, no further call: {results}')
+            check(results[0]['blocked'] == {'1': expected[1]} and results[1]['calls'] == 0, f'{name}: access left out, no further call: {results}')
         if name == 'limit429':
             check(json.loads(php('state', str(created['id'])))['nextattempt'] is not None, 'Retry-After kept')
         if name == 'redirect':
@@ -162,62 +166,54 @@ try:
     # Certificate for another name: no request reaches the handler.
     start('wrongname')
     created, state, results, sent = scenario('tls', [{'kind': 'ok'}])
-    check((state['state'], state['error']) == ('waiting', 'tls') and sent == [] and results[0]['blocked'] == {'legacy': 'tls'}, f'tls: {state}')
+    check((state['state'], state['error']) == ('waiting', 'tls') and sent == [] and results[0]['blocked'] == {'1': 'tls'}, f'tls: {state}')
     start('api')
 
     # Daily limit and concurrent runs.
-    ini.write_text(original + 'calls_per_day = 1\n')
+    check(json.loads(php('own', '1', '1'))['result'] == 'saved', 'daily limit 1')
     php('clear')
     first, second = json.loads(php('job', 'limit-a')), json.loads(php('job', 'limit-b'))
-    code, result = cli(keyfile_value=str(keyfile))
+    code, result = cli()
     check(result['calls'] == 1 and result['waiting'] == 1 and result['limited'] == 1, f'daily limit reported: {result}')
-    ini.write_text(original)
+    check(json.loads(php('own', '50', '1'))['result'] == 'saved', 'daily limit 50')
     php('clear')
     json.loads(php('job', 'parallel'))
     (stub_dir/'queue.json').write_text(json.dumps([{'kind': 'slow', 'seconds': 2}]))
-    env = dict(base, DEWAWI_MAIL_AI_KEY_FILE=str(keyfile))
-    slow = subprocess.Popen(['php', str(work/'application/cli/mail-ai.php'), '--mode=run'], stdout=subprocess.PIPE, text=True, env=env)
+    slow = subprocess.Popen(['php', str(work/'application/cli/mail-ai.php'), '--mode=run'], stdout=subprocess.PIPE, text=True, env=base)
     time.sleep(.8)
-    code, busy = cli(keyfile_value=str(keyfile))
+    code, busy = cli()
     out = slow.communicate(timeout=60)[0]
     outputs.append(out)
     check(busy == {'mode': 'run', 'status': 'busy'} and json.loads(out)['calls'] == 1, f'one run at a time: {busy}')
 
-    # The key: only from the named file; never from other variables; refused when the file is not protected.
+    # No key from the server: without an own entry tenant 1 sends nothing, whatever variables, files or the earlier operator
+    # release in mail.ini (written by run.py) name; its waiting work from before is dropped.
+    php('forget', 'x', '1')
     php('clear')
-    created = json.loads(php('job', 'keys'))
-    before = len(requests())
+    earlier = json.loads(php('earlier', 'keys', '1'))
     inside = work/'mail-ai.key'
     inside.write_text(key)
     inside.chmod(0o600)
-    open_file = private/'open.key'
-    open_file.write_text(key)
-    open_file.chmod(0o644)
-    link = private/'link.key'
-    link.symlink_to(keyfile)
-    short = private/'short.key'
-    short.write_text('abc')
-    short.chmod(0o600)
-    for value, expected in [(None, 'missing'), ('', 'missing'), ('mail-ai.key', 'invalid'), (str(inside), 'invalid'), (str(open_file), 'invalid'), (str(link), 'invalid'),
-                            (str(short), 'invalid'), (str(private/'none.key'), 'invalid')]:
-        code, result = cli(keyfile_value=value, extra={'ANTHROPIC_API_KEY': key, 'ANTHROPIC_AUTH_TOKEN': key})
-        check(code == 0 and result['legacy_key'] == expected and result['blocked'] == {'legacy': 'key'} and result['calls'] == 0, f'key file {value!r}: {result}')
+    before = len(requests())
+    for value in [str(keyfile), str(inside), 'mail-ai.key']:
+        code, result = cli(extra={'DEWAWI_MAIL_AI_KEY_FILE': value, 'ANTHROPIC_API_KEY': key, 'ANTHROPIC_AUTH_TOKEN': key})
+        check(code == 0 and result['calls'] == 0 and result['blocked'] == [] and 'legacy_key' not in result, f'no key from {value!r}: {result}')
     inside.unlink()
-    check(len(requests()) == before and json.loads(php('state', str(created['id'])))['state'] == 'waiting', 'no request without an acceptable key file')
+    check(len(requests()) == before and json.loads(php('state', str(earlier['id'])))['state'] == 'discarded', 'no request without an own access, earlier work dropped')
 
     # Status: no network, no content, no key.
-    code, status = cli('status', keyfile_value=str(keyfile))
-    check(code == 0 and status['mode'] == 'status' and status['legacy_key'] == 'set' and status['items'].get('waiting') == 1 and len(requests()) == before
-          and set(status) >= {'stopped', 'legacy', 'model', 'calls_per_run', 'items', 'errors', 'tenants'} and status['tenants']['1']['access'] == 'legacy', f'status: {status}')
+    code, status = cli('status', extra={'DEWAWI_MAIL_AI_KEY_FILE': str(keyfile)})
+    check(code == 0 and set(status) == {'mode', 'stopped', 'model', 'calls_per_run', 'items', 'errors', 'tenants'} and status['items'].get('discarded') == 1 and len(requests()) == before
+          and '1' not in (status['tenants'] or {}), f'status: {status}')
 
-    # E4.1a: own keys of two tenants in one run, without the operator's key file. Tenant 1 switches from the earlier
-    # release; its key is rejected and only it pauses, tenant 2 goes on with its own key.
+    # E4.1a: own keys of two tenants in one run. Tenant 1 sets up its access again; its key is rejected and only it pauses,
+    # tenant 2 goes on with its own key.
     php('clear')
     own = {name: f'fake-own-{name}-' + os.urandom(16).hex() for name in ('a', 'b', 'c')}
-    check(json.loads(php('own', '50', '1', stdin=own['a']))['result'] == 'ADMIN_AI_SWITCH_CONFIRM', 'switch needs the confirmation')
-    check(json.loads(php('own', '50', '1', 'switch', stdin=own['a']))['result'] == 'saved' and json.loads(php('own', '5', '2', stdin=own['b']))['result'] == 'saved', 'own keys stored')
-    check(json.loads(php('job', 'switched1', '1'))['request'] == 'MAIL_NOT_FOUND', 'the switch turned the shared mailbox of tenant 1 off')
+    check(json.loads(php('own', '50', '1', stdin=own['a']))['result'] == 'saved' and json.loads(php('own', '5', '2', stdin=own['b']))['result'] == 'saved', 'own keys stored')
+    check(json.loads(php('job', 'first1', '1'))['request'] == 'MAIL_NOT_FOUND' and json.loads(php('job', 'first2', '2'))['request'] == 'MAIL_NOT_FOUND', 'the first own entry turned the shared mailboxes off')
     php('manual', 'x', '1')
+    php('manual', 'x', '2')
     jobs = [json.loads(php('job', 'own1', '1')), json.loads(php('job', 'own2a', '2')), json.loads(php('job', 'own2b', '2'))]
     check(all(job['request'] == 'requested' for job in jobs), f'requested with own access: {jobs}')
     (stub_dir/'queue.json').write_text(json.dumps([{'kind': 'status', 'status': 401}]))
@@ -225,7 +221,7 @@ try:
     code, result = cli()
     sent = requests()[before:]
     states = [json.loads(php('state', str(job['id']))) for job in jobs]
-    check(code == 0 and result['legacy_key'] == 'unused' and result['blocked'] == {'1': 'auth'} and result['done'] == 2 and [r['headers']['x-api-key'] for r in sent] == [own['a'], own['b'], own['b']]
+    check(code == 0 and result['blocked'] == {'1': 'auth'} and result['done'] == 2 and [r['headers']['x-api-key'] for r in sent] == [own['a'], own['b'], own['b']]
           and [s['state'] for s in states] == ['waiting', 'done', 'done'], f'two tenants, two keys: {result} {[r["headers"]["x-api-key"][:12] for r in sent]}')
     # A new key ends the pause of tenant 1; tenant 2 reaches its daily limit while tenant 1 goes on.
     check(json.loads(php('own', '50', '1', stdin=own['c']))['result'] == 'saved' and json.loads(php('own', '2', '2'))['result'] == 'saved', 'key replaced, limit lowered')
@@ -234,29 +230,22 @@ try:
     code, result = cli()
     sent = requests()[before:]
     check(result['calls'] == 1 and result['limited'] == 1 and [r['headers']['x-api-key'] for r in sent] == [own['c']] and json.loads(php('state', str(jobs[0]['id'])))['state'] == 'waiting', f'limit of tenant 2 only: {result}')
-    # Removal: no fallback to the operator's release, even with the key file and the tenant listed in mail.ini.
-    ini.write_text(original.replace('clients[] = 1\n', 'clients[] = 1\nclients[] = 2\n'))
+    # A foreign ciphertext in the entry of tenant 1 does not open: no request with the key of tenant 2.
+    php('foreign', 'x', '1')
+    job = json.loads(php('job', 'foreign1', '1'))
+    before = len(requests())
+    code, result = cli()
+    check(result['blocked'] == {'1': 'key'} and result['calls'] == 0 and len(requests()) == before and json.loads(php('state', str(job['id'])))['state'] == 'waiting', f'foreign key not opened: {result}')
+    check(json.loads(php('own', '50', '1', stdin=own['c']))['result'] == 'saved', 'own key stored again')
+    # Removal: no fallback, even with the key file and the tenant listed in mail.ini.
+    ini.write_text(original.replace('clients[] = 1\n', 'clients[] = 1\nclients[] = 2\ncalls_per_day = 50\n'))
     check(json.loads(php('remove', 'x', '2'))['result'] == 'removed' and json.loads(php('state', str(jobs[0]['id'])))['state'] == 'discarded', 'removed, waiting work dropped')
     job = json.loads(php('job', 'removed2', '2'))
     before = len(requests())
-    code, result = cli(keyfile_value=str(keyfile))
+    code, result = cli(extra={'DEWAWI_MAIL_AI_KEY_FILE': str(keyfile)})
     check(job['request'] != 'requested' and len(requests()) == before and result['calls'] == 0, f'no call after the removal: {job} {result}')
-    # Mixed: tenant 1 back on the operator's release (fixture), tenant 2 with an own key again; each request with its key.
-    php('forget', 'x', '1')
-    php('clear')
-    check(json.loads(php('own', '5', '2', stdin=own['b']))['result'] == 'saved', 'stored again')
-    jobs = [json.loads(php('job', 'mixed1', '1')), json.loads(php('job', 'mixed2', '2'))]
-    before = len(requests())
-    code, result = cli(keyfile_value=str(keyfile))
-    sent = requests()[before:]
-    check(result['done'] == 2 and result['legacy_key'] == 'ok' and sorted(r['headers']['x-api-key'] for r in sent) == sorted([key, own['b']]), f'mixed accesses: {result}')
-    # Only the operator's file missing: tenant 1 waits, tenant 2 goes on.
-    jobs = [json.loads(php('job', 'nofile1', '1')), json.loads(php('job', 'nofile2', '2'))]
-    before = len(requests())
-    code, result = cli(keyfile_value=str(private/'none.key'))
-    sent = requests()[before:]
-    check(result['blocked'] == {'legacy': 'key'} and result['done'] == 1 and [r['headers']['x-api-key'] for r in sent] == [own['b']], f'missing key file blocks only its tenants: {result}')
     ini.write_text(original)
+    check(json.loads(php('own', '5', '2', stdin=own['b']))['result'] == 'saved', 'stored again')
 
     # Connection test of the setup page: GET of the model metadata with the own key, no content, no analysis, no quota.
     php('clear')
@@ -288,8 +277,8 @@ try:
     check(json.loads(php('test', 'x', '2'))['result'] == 'ADMIN_AI_STOPPED' and result['stopped'] == 'disabled' and result['calls'] == 0 and len(requests()) == before, 'installation stop: no test, no analysis')
     ini.write_text(original)
     code, status = cli('status')
-    check(status['legacy_key'] == 'missing' and status['tenants']['2']['access'] == 'own' and status['tenants']['2']['key'] == 'stored' and status['tenants']['1']['access'] == 'legacy'
-          and all(value not in json.dumps(status) for value in own.values()), f'status without key file: {status["tenants"]}')
+    check(status['tenants']['2']['access'] == 'own' and status['tenants']['2']['key'] == 'stored' and status['tenants']['1']['access'] == 'own'
+          and all(value not in json.dumps(status) for value in [key, *own.values()]), f'status: {status["tenants"]}')
 
     # Nowhere a key: outputs, database, files of the installation.
     stored = php('dump')
@@ -299,6 +288,7 @@ try:
         leaked = subprocess.run(['grep', '-rl', '--', value, str(work)], capture_output=True, text=True).stdout.strip()
         check(leaked == '', f'key found in files: {leaked}')
     # Later suites of the same fixture start without an own access, as before.
+    php('forget', 'x', '1')
     php('forget', 'x', '2')
     php('clear')
     check(json.loads(php('dump'))[4:] == [[], []], 'own accesses removed for the following checks')

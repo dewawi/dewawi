@@ -86,7 +86,8 @@ try:
     (work/'smtp-fixture.json').write_text(json.dumps({'port': smtp_port, 'listeners': smtp_listeners, 'control': json.loads((work/'smtp.json').read_text())['control'], 'accounts': smtp_accounts}))
     (work/'configs/mail.ini').write_text('[network]\nallow[] = 127.0.0.0/8\n' + ''.join(f'ports[] = {p}\n' for p in ports.values()) + ''.join(f'smtpports[] = {p}\n' for p in [smtp_port, *smtp_listeners.values()])
         + f'[tls]\ncafile = {work}/pki/ca.pem\n[trust]\nmap[] = "smtp.provider.test = imap.provider.test:{ports["main"]}:tls"\n'
-        # AI hints enabled for tenant 1 only; every mailbox stays off unless a check turns it on. No key exists here.
+        # The operator release of AI hints of earlier versions: without effect, a tenant needs its own access (set up by the
+        # checks that need one). Every mailbox stays off unless a check turns it on.
         + '[ai]\nenabled = 1\nclients[] = 1\n')
     imap = subprocess.Popen([sys.executable, '-I', str(root/'tests/mail/imap_server.py'), str(work/'imap.json')])
     for _ in range(100):
