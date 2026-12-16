@@ -33,7 +33,16 @@ $error = $send['error'] !== null && preg_match('/^(MAIL|MESSAGES)_[A-Z_]+$/D', (
 	</div>
 </div>
 <?php if (in_array($state, Mail_Service_Send::SENT, true) && $send['copystate'] !== null): ?>
-<p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_SENTCOPY_STATE_' . strtoupper((string)$send['copystate']))); ?></p>
+<div class="dw-mail-sentcopy-state" role="status">
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SENTCOPY_STATE_' . strtoupper((string)$send['copystate']))); ?></p>
+	<?php // Only a copy the mail server refused may be written again; the message itself is never sent again. ?>
+	<?php if ($send['copystate'] === 'failed'): ?>
+	<form class="dw-mail-inline" method="post" action="<?php echo $e($url(['action' => 'copy'])); ?>">
+		<input type="hidden" name="id" value="<?php echo (int)$send['id']; ?>">
+		<button class="dw-btn" type="submit"><?php echo $e($this->translate('MAIL_SENTCOPY_AGAIN')); ?></button>
+	</form>
+	<?php endif; ?>
+</div>
 <?php endif; ?>
 <dl class="dw-mail-send-details">
 	<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt><dd><?php echo $e($send['sender'] . ($send['mailbox'] !== null ? ' · ' . $send['mailbox'] : '')); ?></dd>

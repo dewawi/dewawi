@@ -1009,8 +1009,9 @@ hiding the rest; missing, duplicate and cyclic headers end the search, which is 
 rounds and 50 messages.
 
 **Limits.** No automatic assignment and no assignment of old messages during the update; no
-merging of IMAP Sent copies with sending records; subject hints need a type word before the
-number. Suggestions and searches look up document numbers and a contact's records without
+merging of IMAP Sent copies with sending records, except the copy of a message written in DEWAWI
+proven by its content ([copy in Sent](#writing-replying-and-forwarding-e3)); subject hints need
+a type word before the number. Suggestions and searches look up document numbers and a contact's records without
 dedicated indexes on the ERP tables (see [measurements](#assignment-measurements-e2)).
 
 ### Writing, replying and forwarding (E3)
@@ -1143,15 +1144,41 @@ sent after the draft was started; a request a colleague is responsible for (E1C.
 that colleague or taken over first, which a send-only member cannot do.
 
 **Copy in Sent.** Per mailbox, off by default (*Kopie in Gesendet*, mailbox details; owner for
-a personal, administrators for a shared mailbox). Only after acceptance, only the prepared
-message (same bytes and Message-ID), only to the folder the server marks as `\Sent` or one
-chosen explicitly, never the INBOX. The worker writes it with its next run: one `APPEND`
-(`\Seen`, at most 25 MB) per message, 20 per run, the only new IMAP write. The location comes
-from `APPENDUID` or, when the answer is missing, from comparing the complete content of the
-messages that arrived since; a changed UIDVALIDITY before the copy was found marks it
-*unclear*; the Message-ID alone never identifies it. Refused three times: *failed*. The imported
-copy is matched to the attempt once and carries its assignments; providers that store sent
-messages themselves need the option off.
+a personal, administrators for a shared mailbox); only needed when the provider does not store
+sent messages in the Sent folder itself. Only after acceptance, only the prepared message (same
+bytes and Message-ID), only to the one folder the server marks as `\Sent` or one chosen
+explicitly, never the INBOX; with several marked folders none is chosen (*missing*, the
+mailbox details ask for a choice). When sending, the attempt records the target folder and the
+account it is planned for (`mailsend.copybinding`: tenant, mailbox, type, owner, address, IMAP
+server, port, security and user). The worker writes it with its next run, 20 per run, and first
+checks the basis again: the option still on, the same account, the same target folder, the
+author active and still allowed to send from the shared mailbox (or the owner of the personal
+one). A changed basis ends the copy as *skipped*: an older job never writes into a changed
+account or folder; the message stays sent and recorded in DEWAWI.
+
+Before its own `APPEND` the worker searches the folder for the message (`UID SEARCH HEADER
+Message-ID`, at most 10 candidates, messages already stored in DEWAWI compared locally, others
+read with `BODY.PEEK`). A candidate is the copy only by its content: the same bytes, or every
+header field of the sent message unchanged with the same body and only transport fields added
+(Received, Return-Path, Bcc, DKIM/ARC, Authentication-Results, `X-*` and fields of local mail
+stores). The Message-ID, subject, recipients or time alone never identify a copy. One proven
+copy – for example the provider's own – is taken (*done*) and no `APPEND` follows; several
+copies, messages with this Message-ID and other content, more than 10 candidates or a refused
+search leave the copy *unclear*: nothing is written or assigned. Without any candidate the
+worker writes one `APPEND` (`\Seen`, at most 25 MB), recording UIDVALIDITY and UIDNEXT before.
+The location comes from `APPENDUID` with the folder's UIDVALIDITY; without it, or after a lost
+answer (*append*), the same complete search decides before anything else, so a copy found
+anywhere in the folder is never written twice. When the time budget ends during the search the
+state stays and the next run continues. A changed UIDVALIDITY, or a changed basis after an
+`APPEND` began, is *unclear*. Refused three times: *failed*; the author may then choose *Kopie
+erneut ablegen* on the attempt page, which allows only the copy again (same basis, checked by the
+worker) and never sends the message again. The imported copy is matched to the attempt once and
+carries its assignments, so it appears once in the history. A provider that stores its copy only
+after DEWAWI's confirmed `APPEND` leaves two physical copies in the folder; they are not merged
+and the provider's copy gets no assignment. With the option off nothing is written; the
+provider's copy is retrieved like any message of the folder and the history lists the send.
+A provider copy with its own Bcc field or transport fields keeps them only in the protected
+original: Bcc is never parsed, shown, searched, quoted, forwarded or listed for other members.
 
 **Visibility.** A sent message and its attempt are visible only to the author (with Bcc and
 refused addresses); a shared sender's attempts only while the author is still a member. Others
@@ -1162,7 +1189,7 @@ mailbox) and, once imported, the visible copy instead – never both. Messages o
 are excluded from *Kontakte → Nachrichten*, resend and the admin export; the sending record
 stores no attachment files.
 
-**Setup.** 1. Run the update (migrations 014 to 016). 2. Users who send personally need
+**Setup.** 1. Run the update (migrations 014 to 017). 2. Users who send personally need
 *Send email* and an SMTP account in their profile or a further personal sender (*E-Mail →
 Postfächer → Weiteren Absender einrichten*, needs the mailbox setup permission). 3. For a shared mailbox open *E-Mail →
 Postfächer → <mailbox> → Absender*, choose the tenant account or enter an own account and save
@@ -1172,8 +1199,10 @@ mailbox. 5. Optionally switch on *Kopie in Gesendet* after the Sent folder was r
 **Recovery.** An *unclear* attempt: check the recipient's mailbox or the provider's sent items,
 then either leave it or take it over as a new draft from the attempt page. A sender whose
 tenant account changed or whose own account is incomplete is shown with that problem; the
-administrator saves the sender again. A copy in state *failed* or *unclear* is not retried automatically; the message itself was
-sent.
+administrator saves the sender again. A copy in state *failed* (refused by the server) can be
+stored again with *Kopie erneut ablegen*; *unclear*, *skipped* and *missing* copies are never
+written automatically – check the Sent folder with another mail program if needed. The message
+itself was sent in every case.
 
 ### Read state, search and filters
 
@@ -1428,6 +1457,20 @@ tenant); the old messages stay in the existing mailbox.
   To, Cc and Bcc, the child tenant; drafts, revisions, uploads and discards; parallel replies;
   five parallel sends of one revision, refusal, partial acceptance (retry with the attachment),
   abort after DATA and interrupted attempts; the copy in Sent and its reconciliation; the history.
+  `tests/mail/sentcopy.php` checks the copy in Sent against a provider that stores its own copies
+  at fixed moments (`provider` of `tests/mail/smtp_server.py`: stored before the SMTP answer or
+  held until the test releases it, with Received, Return-Path, Bcc and `X-*` fields, optionally
+  with a changed body) and counts the server copies over a second, independent reading connection
+  (`tests/mail/imap_reader.py`, Python's `imaplib`, `EXAMINE` and `BODY.PEEK` only) besides the
+  worker's `APPEND` log: provider copy with the option off; proven provider copy before the worker
+  (also compared locally); no provider copy with the option on and off; lost `APPEND` answer behind
+  250 newer messages; the time budget ending during the search; a refused search; a provider
+  copy after the confirmed `APPEND`; changed content; two candidates; a moved copy; a new
+  UIDVALIDITY; a renamed folder; option off, send right withdrawn, account or server changed and
+  a second Sent folder while a copy waits; a refused copy stored again by its author only; the
+  content proof; the Bcc field of a provider copy in view, search, reply, reply to all, forward
+  and the history of another member. It records per case the SMTP messages, `APPEND`s, server
+  copies and history entries (`sentcopy-report.json`). No Thunderbird is involved.
   `tests/mail/compose_flow.py` adds the HTTP checks through the real ACL and CSRF plugins (the
   administrator's member and sender forms with a real connection test, missing login, wrong or
   missing token, GET on every change, readers, foreign drafts and tenants), autosave and
@@ -1437,7 +1480,8 @@ tenant); the old messages stay in the existing mailbox.
   outcome, with screenshots of editor, new message, outcome, drafts, message, sender settings
   and history; further personal senders over the real routes (setup form, token, refused login,
   status, the profile preselected, the required choice in the browser, sending with the chosen
-  sender). Both run as part of `tests/mail/run.py`. `tests/mail/port465.py` proves personal
+  sender), and a refused copy in Sent stored again by its author only (button, token, no new SMTP
+  attempt). Both run as part of `tests/mail/run.py`. `tests/mail/port465.py` proves personal
   sending over port 465 with implicit TLS: it runs in a user and network namespace of its own
   (`unshare`, without privileges; nothing of the host's network or services is touched), where
   the synthetic server serves 465 with the valid certificate of the test CA (the profile's account,

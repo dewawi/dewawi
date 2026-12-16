@@ -7,6 +7,10 @@ Configuration: `port` (implicit TLS with `cert`, default the valid certificate o
 Control ops: `configure` sets the behaviour (reject: addresses answered 550 at RCPT TO; data: accept, reject (554 after
 the content), drop (connection closed after the content, no answer) or before (closed before DATA); auth: ok or fail),
 `state` reports logins, the command log and the received messages (envelope, size, SHA-256, base64 content), `reset`.
+A provider that stores its own copy of every accepted message in a folder of the synthetic IMAP server: behaviour
+`provider` names its control port, account mailbox and folder, `headers` added in front (such as Received or Bcc),
+optionally `alter` (text appended to the body) and `when`: accept (stored before the 250 answer) or hold (kept until the
+control op `release`, so a test decides exactly when it appears).
 """
 import asyncio
 import base64
@@ -25,7 +29,22 @@ class Server:
 
     def reset(self):
         self.behaviour = {'reject': [], 'data': 'accept', 'auth': 'ok'}
-        self.log, self.messages, self.logins, self.failures = [], [], 0, 0
+        self.log, self.messages, self.logins, self.failures, self.held = [], [], 0, 0, []
+
+    async def provide(self, copies):
+        """Stores the provider's copies over the IMAP server's control port, in order."""
+        provider = self.behaviour['provider']
+        reader, writer = await asyncio.open_connection('127.0.0.1', provider['control'])
+        for copy in copies:
+            writer.write((json.dumps({'op': 'add', 'mailbox': provider['mailbox'], 'folder': provider.get('folder', 'Sent'), 'data64': base64.b64encode(copy).decode(), 'flags': ['\\Seen']}) + '\n').encode())
+            await writer.drain()
+            await reader.readline()
+        writer.close()
+
+    def copy(self, content):
+        provider = self.behaviour['provider']
+        copy = provider.get('headers', '').encode() + content
+        return copy + provider['alter'].encode() if provider.get('alter') else copy
 
     async def control(self, reader, writer):
         while line := await reader.readline():
@@ -33,7 +52,11 @@ class Server:
             if request['op'] == 'configure':
                 self.behaviour = {'reject': [], 'data': 'accept', 'auth': 'ok', **(request.get('behaviour') or {})}
             elif request['op'] == 'state':
-                result.update(log=self.log, logins=self.logins, failures=self.failures, messages=self.messages)
+                result.update(log=self.log, logins=self.logins, failures=self.failures, messages=self.messages, held=len(self.held))
+            elif request['op'] == 'release':
+                held, self.held = self.held, []
+                await self.provide(held)
+                result['released'] = len(held)
             elif request['op'] == 'reset':
                 self.reset()
             writer.write((json.dumps(result) + '\n').encode())
@@ -126,6 +149,11 @@ class Session:
                 if mode in ('accept', 'drop'):
                     self.server.messages.append({'from': self.sender, 'to': self.recipients, 'size': len(content), 'sha256': hashlib.sha256(content).hexdigest(),
                                                  'data': base64.b64encode(content).decode()})
+                    provider = self.server.behaviour.get('provider')
+                    if provider and provider.get('when', 'accept') == 'hold':
+                        self.server.held.append(self.server.copy(content))
+                    elif provider:
+                        await self.server.provide([self.server.copy(content)])
                 if mode == 'drop':
                     return
                 await self.send('554 Message rejected' if mode == 'reject' else '250 Queued locally, never relayed')

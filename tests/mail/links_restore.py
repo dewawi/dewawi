@@ -2,7 +2,7 @@
 """Message assignments with filled data across upgrade, backup and restore (A16); disposable MariaDB servers only.
 
 A release 1.1.9 installation (its structure, data and registered snapshot) gets old sending history, mailboxes,
-memberships and messages, then the M1 runner applies the pending migrations up to 1.2.0/016. Status checks stay
+memberships and messages, then the M1 runner applies the pending migrations up to 1.2.0/017. Status checks stay
 read-only and nothing is assigned automatically. Confirmed shared and personal assignments and a logged correction
 follow through the regular services. The database is backed up with the documented mariadb-dump call
 (TECHNICAL_MODERNIZATION.md, tests/install/backup-restore.py) and restored into a second, separate server, where
@@ -147,7 +147,7 @@ try:
 
     registry = json.loads((ROOT/'install/config/migrations/registry.json').read_text())
     expected = ['1.1.9-1.2.0/' + entry['file'] for entry in registry['transitions'][1]['migrations']]
-    check(expected[-1] == '1.1.9-1.2.0/016-mail-draft-token.sql' and len(expected) == 16, 'Catalog does not end with 1.2.0/016')
+    check(expected[-1] == '1.1.9-1.2.0/017-mail-sent-copy-binding.sql' and len(expected) == 17, 'Catalog does not end with 1.2.0/017')
     status = migrate('status')
     check([item['id'] if isinstance(item, dict) else item for item in status['pending']] == expected, 'Pending migrations of the release installation: ' + json.dumps(status)[:800])
     applied = migrate('apply')
@@ -217,7 +217,7 @@ try:
     # 8. The copy is separate: a change there leaves the source untouched.
     restored.sql(f"DELETE FROM mailmessagelink WHERE mailmessageid = {ids['personal']}")
     check(complete(restored) != state and complete(source) == state, 'The comparison misses a change, or a change in the restored copy reached the source')
-    print(f"PASS: {checks} checks: release 1.1.9 with data upgraded to 1.2.0/016 without assignments or send rights, {len(links)} confirmed assignments and {len(log)} log entries "
+    print(f"PASS: {checks} checks: release 1.1.9 with data upgraded to 1.2.0/017 without assignments or send rights, {len(links)} confirmed assignments and {len(log)} log entries "
           'backed up and restored separately with the same messages, sending and migration history, rights and schema')
 finally:
     for server in [restored, source]:

@@ -188,7 +188,7 @@ check(status == 200 and 'vertrieb-flow@firma.test' in page and account['password
 # E3-13: no login, wrong token, GET on changes, rights.
 reply = f'/mail/compose/edit?kind=reply&source={REQUEST}'
 check(Session(2701).get(reply + '&guest=1')[0] == 302, 'No login: to the sign-in page')
-for action in ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts', 'hints']:
+for action in ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'copy', 'contacts', 'hints']:
     status, _, headers = writer.get(f'/mail/compose/{action}')
     check(status == 405 and headers.get('Allow') == 'POST', 'GET refused: ' + action + ' ' + str((status, headers.get('Allow'))))
 check(writer.post('/mail/compose/save', {'id': '0', 'revision': '0', 'subject': 'x'}, token=False)[0] == 403 and writer.post('/mail/compose/save', {'id': '0', 'subject': 'x', '_csrf': 'wrong'}, token=False)[0] == 403 and not drafts(),
@@ -452,6 +452,19 @@ status, _, headers = LENA.post('/mail/compose/send', replace(fields, identity=f'
 sent = received()[before:]
 check(status == 302 and len(sent) == 1 and sent[0]['from'] == 'lena-vertrieb@firma.test' and b'In-Reply-To: <lena-d@flow-kaelte.test>' in sent[0]['raw'], 'Sent once with the chosen sender: ' + str((status, headers.get('Location'))))
 CHOOSE = lena['message']
+
+# Section 4: a copy in Sent the mail server refused may be stored again by its author only; the message is never sent again.
+copy = lambda: php(f"echo json_encode($db->fetchRow('SELECT state, copystate, copyattempts FROM mailsend WHERE id = {SEND}'));")
+php(f"$db->update('mailsend', ['copystate' => 'failed', 'copyattempts' => 3, 'copymailboxid' => {BOX}, 'copyfolder' => 'Sent'], ['id = ?' => {SEND}]);")
+status, page, _ = writer.get(location)
+check(status == 200 and 'Kopie in „Gesendet“ konnte nicht abgelegt werden' in page and 'action="/mail/compose/copy"' in page and 'Kopie erneut ablegen' in page, 'Refused copy: the author may store it again')
+check('Kopie erneut ablegen' not in reader.get(location)[1] and reader.post('/mail/compose/copy', {'id': str(SEND)})[0] == 404 and writer.post('/mail/compose/copy', {'id': str(SEND)}, token=False)[0] == 403
+      and copy()['copystate'] == 'failed', 'Only the author, only with the token')
+before = len(received())
+status, _, headers = writer.post('/mail/compose/copy', {'id': str(SEND)})
+check(status == 302 and headers.get('Location') == location and copy() == {'state': 'accepted', 'copystate': 'pending', 'copyattempts': '0'} and len(received()) == before, 'Stored again with the next retrieval, the send state kept, no new SMTP attempt')
+check(writer.post('/mail/compose/copy', {'id': str(SEND)})[0] == 404 and 'Kopie erneut ablegen' not in writer.get(location)[1], 'Only a refused copy, only once')
+php(f"$db->update('mailsend', ['copystate' => 'failed'], ['id = ?' => {SEND}]);")
 
 # Headless Chromium: answer from the message, autosave, reload, send by double click, outcome.
 script = r'''

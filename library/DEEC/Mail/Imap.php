@@ -31,7 +31,7 @@ final class DEEC_Mail_Imap
 		$uids = '[0-9]+(?:,[0-9]+)*';
 		$folder = '"(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\\\[\\\\"]){1,' . self::MAX_FOLDER . '}"';
 		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|(?:LIST|LSUB) "" "\*"|(?:EXAMINE|SELECT) ' . $folder . '(?: \(CONDSTORE\))?'
-			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\)'
+			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID SEARCH HEADER Message-ID "' . self::MESSAGE_ID . '"|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\)'
 			. '|APPEND ' . $folder . ' \(\\\\Seen\) \{[1-9][0-9]{0,8}\})$/D', $command);
 	}
 
@@ -190,10 +190,24 @@ final class DEEC_Mail_Imap
 	/** @return list<int> UIDs of all messages without \Seen, ascending */
 	public function unseen(): array { return $this->searchCommand('UID SEARCH UNSEEN'); }
 
-	private function searchCommand(string $command): array
+	// A Message-ID searched for (without angle brackets): printable ASCII without quotes, backslashes and spaces.
+	public const MESSAGE_ID = '[\x21\x23-\x5b\x5d-\x7e]{1,500}';
+
+	/**
+	 * UIDs of the messages in the opened folder whose Message-ID field contains $id (RFC 9051 6.4.4, a substring
+	 * search), ascending; null when the server refused the search. Only candidates: the content decides.
+	 * @return ?list<int>
+	 */
+	public function messageId(string $id): ?array
+	{
+		if (!preg_match('/^' . self::MESSAGE_ID . '$/D', $id)) throw new LogicException('IMAP Message-ID not searchable');
+		return $this->searchCommand('UID SEARCH HEADER Message-ID "' . $id . '"', true);
+	}
+
+	private function searchCommand(string $command, bool $refusable = false): ?array
 	{
 		$uids = null;
-		$this->command($command, [], static function (string $line) use (&$uids): void {
+		$status = $this->command($command, [], static function (string $line) use (&$uids): void {
 			if (!preg_match('/^\* SEARCH(?: |$)/iD', $line)) return;
 			// Split without a repeated pattern: a large mailbox answers with one line of tens of thousands of UIDs.
 			$uids ??= [];
@@ -202,7 +216,8 @@ final class DEEC_Mail_Imap
 				if (!ctype_digit($uid)) throw new DEEC_Mail_ImapException('protocol');
 				$uids[] = (int)$uid;
 			}
-		});
+		}, $refusable);
+		if ($status === null) return null;
 		// No result line is no proof of an empty folder.
 		if ($uids === null) throw new DEEC_Mail_ImapException('protocol');
 		$uids = array_values(array_unique(array_filter($uids, static fn($uid) => $uid >= 1 && $uid <= 4294967295)));

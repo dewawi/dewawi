@@ -180,7 +180,8 @@ class Mail_Service_Send
 			$emailId = (int)$this->db->lastInsertId();
 			$this->db->insert('mailsend', ['clientid' => $this->clientId, 'userid' => $this->userId, 'draftid' => (int)$draft['id'], 'revision' => (int)$draft['revision'], 'fingerprint' => $fingerprint,
 				'mailboxid' => $message['identity']['mailboxid'], 'kind' => $draft['kind'], 'sourceid' => $draft['sourceid'], 'emailmessageid' => $emailId, 'state' => 'reserved', 'messageid' => $message['messageid'],
-				'copystate' => $copy ? 'wait' : null, 'copymailboxid' => $copy['mailboxid'] ?? null, 'copyfolder' => $copy['folder'] ?? null, 'created' => $now]);
+				'copystate' => $copy ? 'wait' : null, 'copymailboxid' => $copy['mailboxid'] ?? null, 'copyfolder' => $copy['folder'] ?? null, 'copybinding' => $copy['binding'] ?? null,
+				'created' => $now]);
 			$sendId = (int)$this->db->lastInsertId();
 			foreach ($message['targets'] as [$type, $owner, $target]) $this->db->insert('mailsendlink', ['clientid' => $this->clientId, 'mailsendid' => $sendId, 'targettype' => $type, 'targetclientid' => $owner,
 				'targetid' => $target, 'created' => $now, 'createdby' => $this->userId]);
@@ -219,16 +220,18 @@ class Mail_Service_Send
 	/**
 	 * Where a copy goes on the mail server, decided when sending: the sender's mailbox (shared or a further personal
 	 * sender with IMAP connection), or for the profile's account the author's personal mailbox with the same address, when its owner or administrator switched the copy on; the folder
-	 * chosen explicitly or the one the server marks as Sent (special use), never the INBOX.
+	 * chosen explicitly or the one the server marks as Sent (special use), never the INBOX; with the account it was
+	 * planned for (Mail_Service_SentCopy::binding()), which the worker checks again before writing.
 	 */
 	private function copyTarget(array $identity): ?array
 	{
 		$mailbox = $identity['mailboxid'] !== null
-			? $this->db->fetchRow('SELECT id, sentfolderid FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0 AND sentcopy = 1 AND imaphost IS NOT NULL', [$this->clientId, (int)$identity['mailboxid']])
-			: $this->db->fetchRow("SELECT id, sentfolderid FROM mailbox WHERE clientid = ? AND type = 'personal' AND owneruserid = ? AND deleted = 0 AND sentcopy = 1 AND imaphost IS NOT NULL AND LOWER(address) = ? ORDER BY id LIMIT 1",
+			? $this->db->fetchRow('SELECT * FROM mailbox WHERE clientid = ? AND id = ? AND deleted = 0 AND sentcopy = 1 AND imaphost IS NOT NULL', [$this->clientId, (int)$identity['mailboxid']])
+			: $this->db->fetchRow("SELECT * FROM mailbox WHERE clientid = ? AND type = 'personal' AND owneruserid = ? AND deleted = 0 AND sentcopy = 1 AND imaphost IS NOT NULL AND LOWER(address) = ? ORDER BY id LIMIT 1",
 				[$this->clientId, $this->userId, $identity['address']]);
 		if (!$mailbox) return null;
-		return ['mailboxid' => (int)$mailbox['id'], 'folder' => Mail_Service_SentCopy::folder($this->db, $this->clientId, (int)$mailbox['id'], $mailbox['sentfolderid'] !== null ? (int)$mailbox['sentfolderid'] : null)];
+		return ['mailboxid' => (int)$mailbox['id'], 'folder' => Mail_Service_SentCopy::folder($this->db, $this->clientId, (int)$mailbox['id'], $mailbox['sentfolderid'] !== null ? (int)$mailbox['sentfolderid'] : null),
+			'binding' => Mail_Service_SentCopy::binding($mailbox)];
 	}
 
 	// Hands the reserved message over and records the outcome; the draft is reopened (as a new revision) only when
@@ -341,6 +344,19 @@ class Mail_Service_Send
 			[$this->clientId, $id, $this->userId]);
 		if (!$send) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		return $send;
+	}
+
+	/**
+	 * Allows a copy in Sent the mail server refused again, by the author's explicit choice: only the copy is written
+	 * again with the next retrieval, on the same basis (checked by the worker); the message is never sent again.
+	 * @throws RuntimeException 404 when the copy was not refused
+	 */
+	public function copyAgain(int $id): void
+	{
+		$send = $this->status($id);
+		if (!in_array($send['state'], self::SENT, true) || $send['copystate'] !== 'failed') throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$this->db->update('mailsend', ['copystate' => 'pending', 'copyattempts' => 0, 'copychanged' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id = ?' => $id, 'copystate = ?' => 'failed']);
+		$this->db->update('mailbox', ['nextattempt' => null], ['clientid = ?' => $this->clientId, 'id = ?' => (int)$send['copymailboxid'], 'syncenabled = ?' => 1]);
 	}
 
 	/** Recent attempts of the author, newest first. */

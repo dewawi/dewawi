@@ -12,9 +12,11 @@ sets the listed folders of an account (names exactly as sent, attributes, subscr
 `delfolder` and `move` change them as another client would; the flags list_no, list_broken and list_drop disturb LIST.
 A folder item may be `hidden` (selectable but missing from LIST) or `refuse` (listed but SELECT/EXAMINE answer NO).
 APPEND stores into the named folder and answers APPENDUID; the flags append_no (refused), append_nouid (stored without
-APPENDUID) and append_drop (connection closed after the literal was stored, no answer) disturb it.
+APPENDUID) and append_drop (connection closed after the literal was stored, no answer) disturb it. UID SEARCH HEADER
+searches one header field (no_header_search refuses it); `add` takes the message as `data`, `data64` (exact bytes) or `path`.
 """
 import asyncio
+import base64
 import hashlib
 import json
 import re
@@ -76,7 +78,7 @@ class Server:
             op, result = request['op'], {'ok': True}
             if op == 'add':
                 box = self.mailbox(key(request['mailbox'], request.get('folder', 'INBOX')))
-                data = Path(request['path']).read_bytes() if 'path' in request else request['data'].encode()
+                data = Path(request['path']).read_bytes() if 'path' in request else base64.b64decode(request['data64']) if 'data64' in request else request['data'].encode()
                 message = {'uid': box['uidnext'], 'flags': set(request.get('flags', [])), 'date': request.get('internaldate', '01-Dec-2026 10:00:00 +0000'), 'data': data}
                 box['uidnext'] += 1
                 box['modseq'] += 1
@@ -393,6 +395,13 @@ class Session:
             uids = [m['uid'] for m in self.box['messages']]
         elif args.upper() == 'UNSEEN':
             uids = [m['uid'] for m in self.box['messages'] if '\\Seen' not in m['flags']]
+        elif (header := re.match(r'HEADER (\S+) "((?:[^"\\]|\\.)*)"$', args, re.I)):
+            # Substring search in one header field (RFC 9051 6.4.4), case-insensitive, over the unfolded fields.
+            if self.flags.get('no_header_search'):
+                return await self.send(f'{tag} NO search not possible')
+            name, needle = header.group(1).lower().encode(), re.sub(r'\\(.)', r'\1', header.group(2)).lower().encode()
+            uids = [m['uid'] for m in self.box['messages'] if any(field.split(b':', 1)[0].strip().lower() == name and needle in field.split(b':', 1)[1].lower()
+                                                                   for field in re.split(rb'\r\n(?![ \t])', m['data'].split(b'\r\n\r\n', 1)[0]) if b':' in field)]
         else:
             return await self.send(f'{tag} BAD unsupported search')
         if self.flags.get('bad_search'):

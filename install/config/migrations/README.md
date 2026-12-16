@@ -77,7 +77,10 @@ values stay unchanged, the table is rebuilt once (about 11 s for 200,000 message
 in the test) and writes to it wait meanwhile. 016 adds `maildraft.token` with the unique key
 `user_token` (tenant, author, token): the key of a message begun in the mail editor, so repeated
 or parallel first requests of one editor create one draft and send it at most once; existing drafts
-keep NULL and no data changes. The 1.1.8 baseline verification accepts exactly these definitions (see
+keep NULL and no data changes. 017 adds `mailsend.copybinding`: the account of the mailbox a copy
+in Sent was planned for when sending, so the mail worker never writes an older copy into a changed
+account; existing attempts keep NULL, are not written anymore and no data changes. The 1.1.8
+baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through
 the verified snapshot reference (`tools/migrations/snapshots/`); see

@@ -105,7 +105,12 @@ Entwicklungsstand.
   Mitglied ausdrücklich. Antworten aus einem Postfach nutzen dessen Absender; ohne eindeutige
   Zuordnung wählt der Verfasser bewusst, ein gemeinsamer Absender wird nie wegen seiner
   Position in der Liste vorgewählt. Wahlweise legt DEWAWI eine Kopie im Ordner
-  *Gesendet* des Postfachs ab (Standard aus). Siehe
+  *Gesendet* des Postfachs ab (Standard aus; nur nötig, wenn der Anbieter gesendete Nachrichten
+  nicht selbst dort speichert). Vor dem Schreiben prüft DEWAWI Einstellung, Konto, Ordner und
+  Senderecht erneut und sucht die Nachricht im Ordner: Eine nachweislich vorhandene Kopie – auch
+  die des Anbieters – wird übernommen statt ein zweites Mal abgelegt; Message-ID, Betreff oder
+  Empfänger allein gelten nicht als Nachweis. Eine vom Mailserver abgelehnte Kopie lässt sich in
+  der Versandansicht erneut ablegen, ohne die Nachricht erneut zu senden. Siehe
   [E-Mails schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3), Messungen:
   [Schreiben](docs/mail-inbox.md#writing-measurements-e3).
 
@@ -535,6 +540,10 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/016-mail-draft-token.sql` (hängt von 015 ab): `maildraft.token` mit
   eindeutigem Schlüssel `user_token` (Mandant, Verfasser, Kennung) für den einmaligen Versand neuer
   Nachrichten vor dem ersten Speichern. Vorhandene Entwürfe behalten NULL; keine Datenänderung.
+- Migration `1.1.9-1.2.0/017-mail-sent-copy-binding.sql` (hängt von 016 ab):
+  `mailsend.copybinding`, das beim Versand geplante Konto einer Kopie in *Gesendet*; ältere
+  Aufträge werden nie in ein geändertes Konto geschrieben. Vorhandene Versuche behalten NULL und
+  werden nicht mehr abgelegt; keine Datenänderung.
 
 ### Upgrade-Hinweise
 
@@ -630,7 +639,7 @@ Entwicklungsstand.
   oder Beleg zugeordnet; zuordnen darf, wer die Nachricht bearbeiten darf. Keine weiteren
   Schritte; Sicherungen enthalten die neuen Tabellen `mailmessagelink` und
   `mailmessagelinklog`.
-- E-Mails schreiben (Migrationen 014–016): Nach dem Update darf niemand als gemeinsames
+- E-Mails schreiben (Migrationen 014–017): Nach dem Update darf niemand als gemeinsames
   Postfach senden und kein Postfach hat einen Absender. Persönlich schreibt, wer das Recht
   „E-Mails senden“ und ein SMTP-Konto im Profil oder einen weiteren persönlichen Absender hat.
   Für gemeinsame Postfächer richtet die
@@ -697,13 +706,18 @@ Entwicklungsstand.
 - Zuordnungen: keine automatische Zuordnung; Betreffhinweise brauchen ein Typwort vor der Nummer
   („Angebot 47123“). Eine Kopie im IMAP-Ordner *Gesendet* erscheint im Verlauf als eigene
   Postfachnachricht neben dem Versandeintrag, weil keine verlässliche gemeinsame Kennung
-  gespeichert ist. Fehlgeschlagene Versandversuche ohne Versandzeit stehen im Verlauf vorn und
+  gespeichert ist; ausgenommen ist die durch ihren Inhalt nachgewiesene Kopie einer in DEWAWI
+  geschriebenen E-Mail. Fehlgeschlagene Versandversuche ohne Versandzeit stehen im Verlauf vorn und
   fallen aus einem Zeitraumfilter heraus.
 - E-Mails schreiben: Jede Nachricht aus einem untergeordneten Mandanten wird blockiert
   (Reichweite der Sperrliste, Rückmeldung an den Verfasser). Das Profilkonto sendet fest über
   Port 465 mit SSL/TLS (Zertifikat geprüft); weitere persönliche Absender nutzen ihren
   eingetragenen Port. Die Kopie in *Gesendet* wird nur nach der Annahme durch den
-  Mailserver mit dem nächsten Abruf angelegt; ein Postfach ohne IMAP erhält keine. Die Liste
+  Mailserver mit dem nächsten Abruf angelegt; ein Postfach ohne IMAP erhält keine. Speichert der
+  Anbieter seine eigene Kopie erst nach einer bestätigten Ablage durch DEWAWI, liegen zwei Kopien
+  im Ordner; DEWAWI führt sie nicht zusammen. Eine Anbieterkopie mit verändertem Inhalt, mehrere
+  Kopien derselben Nachricht oder ein Server ohne Suche nach der Message-ID lassen die Kopie
+  *unklar*; sie wird dann weder abgelegt noch zugeordnet. Die Liste
   der Entwürfe zeigt die 100 zuletzt geänderten. Keine Vorlagen, Serienbriefe, zeitversetzter
   Versand oder KI-Vorschläge.
 

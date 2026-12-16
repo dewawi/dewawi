@@ -4102,6 +4102,7 @@ CREATE TABLE `mailsend` (
   `copystate` varchar(8) CHARACTER SET ascii DEFAULT NULL,
   `copymailboxid` int(11) DEFAULT NULL,
   `copyfolder` varchar(255) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `copybinding` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `copyuidvalidity` int(10) unsigned DEFAULT NULL,
   `copyuidnext` int(10) unsigned DEFAULT NULL,
   `copyuid` int(10) unsigned DEFAULT NULL,

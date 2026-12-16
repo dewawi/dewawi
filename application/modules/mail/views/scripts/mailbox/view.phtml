@@ -107,7 +107,8 @@ $marked = array_values(array_filter($candidates, static fn(array $folder) => $fo
 		<label class="dw-mail-check"><input type="checkbox" name="sentcopy" value="1"<?php echo (int)$box['sentcopy'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_SENTCOPY_ENABLE')); ?></label>
 		<label class="dw-label" for="mail-sentfolder"><?php echo $e($this->translate('MAIL_SENTCOPY_FOLDER')); ?></label>
 		<select class="dw-select" id="mail-sentfolder" name="folder">
-			<option value=""><?php echo $e($marked ? sprintf($this->translate('MAIL_SENTCOPY_FOLDER_MARKED'), Mail_Service_Folders::label($marked[0], fn(string $key) => $this->translate($key))) : $this->translate('MAIL_SENTCOPY_FOLDER_NONE')); ?></option>
+			<option value=""><?php echo $e(count($marked) === 1 ? sprintf($this->translate('MAIL_SENTCOPY_FOLDER_MARKED'), Mail_Service_Folders::label($marked[0], fn(string $key) => $this->translate($key)))
+				: $this->translate($marked ? 'MAIL_SENTCOPY_FOLDER_AMBIGUOUS' : 'MAIL_SENTCOPY_FOLDER_NONE')); ?></option>
 			<?php foreach ($candidates as $folder): ?><option value="<?php echo (int)$folder['id']; ?>"<?php echo (int)$folder['id'] === (int)$box['sentfolderid'] ? ' selected' : ''; ?>><?php echo $e(Mail_Service_Folders::path($folder)); ?></option><?php endforeach; ?>
 		</select>
 		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_SENTCOPY_SAVE')); ?></button>

@@ -8,7 +8,7 @@
 class Mail_ComposeController extends Zend_Controller_Action
 {
 	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again', 'resend', 'copied'];
-	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts', 'hints'];
+	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'copy', 'contacts', 'hints'];
 
 	private ?Mail_Service_Compose $compose = null;
 
@@ -243,6 +243,17 @@ class Mail_ComposeController extends Zend_Controller_Action
 			$id = (new Mail_Service_Send($this->compose()))->again($this->id('id'));
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->go('edit', ['id' => $id, 'notice' => 'again']);
+	}
+
+	/** The refused copy in Sent written again, by the author's explicit choice; the message itself is not sent again. */
+	public function copyAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id('id');
+			(new Mail_Service_Send($this->compose()))->copyAgain($id);
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->go('view', ['id' => $id]);
 	}
 
 	/** Recipient suggestions from visible contacts; the search text comes only with the POST body. */
