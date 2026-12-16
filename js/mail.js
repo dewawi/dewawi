@@ -166,6 +166,26 @@ $(function () {
 			$suggest.prop('hidden', true).empty();
 			$(target).trigger('change').focus();
 		});
+		// Suppression hints for the shown addresses, asked a moment after a change; only the answer to the latest question
+		// is shown, so a slower earlier answer never replaces a newer one.
+		var hintTimer = null, hintSequence = 0;
+		$compose.on('input change', '[data-mail-recipients]', function () {
+			clearTimeout(hintTimer);
+			var sequence = ++hintSequence;
+			hintTimer = setTimeout(function () {
+				$.ajax({ url: $compose.data('hints'), type: 'POST', dataType: 'json', dewawiBackground: true,
+					data: { recipients: field('recipients').val(), cc: field('cc').val(), bcc: field('bcc').val() } }).done(function (result) {
+					if (sequence !== hintSequence) return;
+					$compose.find('[data-mail-hints]').each(function () {
+						var $list = $(this).empty(), name = $list.data('mail-hints');
+						$.each(result.hints || [], function (index, hint) {
+							if (hint.field === name) $('<li>').addClass('dw-mail-hint dw-mail-hint--' + hint.state).text(hint.address + ': ' + hint.text).appendTo($list);
+						});
+						$list.prop('hidden', !$list.children().length);
+					});
+				});
+			}, 400);
+		});
 		// A chosen file is attached right away.
 		$compose.on('change', '[data-mail-file]', function () { if (this.files && this.files.length) $compose.find('[data-mail-upload]').trigger('click'); });
 		// Every button submits the shown state after the running save; sending is submitted once.

@@ -173,6 +173,7 @@
 	'CONTACTS_EMAIL_RELEASE_REASON' => 'Begründung für die ausdrückliche Aufhebung der Werbesperre:',
 	'CONTACTS_EMAIL_SUPPRESS_CONFIRM' => 'Werbesperre für diese Adresse dauerhaft setzen?',
 	'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' => 'Nicht versendet: Mindestens eine Empfängeradresse ist für Werbung gesperrt.',
+	'MESSAGES_EMAIL_BLOCKED_DELIVERY' => 'Nicht versendet: Mindestens eine Empfängeradresse ist wegen eines Zustellfehlers, einer Beschwerde oder eines ungeklärten Sperrgrunds gesperrt.',
 	'MESSAGES_EMAIL_BLOCKED_CONTEXT' => 'Nicht versendet: Der Versandkontext der Nachricht kann derzeit nicht sicher geprüft werden.',
 	'MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE' => 'Nicht versendet: Der Werbesperrstatus kann derzeit technisch nicht sicher geprüft werden.',
 	'MESSAGES_EMAIL_BLOCKED_RECIPIENT' => 'Nicht versendet: Empfänger oder Nachricht konnte nicht sicher vorbereitet werden.',

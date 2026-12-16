@@ -202,7 +202,7 @@ check(str_contains($raw, 'multipart/alternative') && str_contains($raw, 'text/pl
 $stored = Mail_Model_Database::read($db->fetchOne('SELECT rawpath FROM mailsend WHERE id = ?', [$result['id']]), (int)$db->fetchOne('SELECT rawsize FROM mailsend WHERE id = ?', [$result['id']]), $db->fetchOne('SELECT rawsha256 FROM mailsend WHERE id = ?', [$result['id']]));
 check($stored === $raw && hash('sha256', $stored) === $messages[0]['sha256'], 'Stored message is byte for byte the transmitted one');
 $email = $db->fetchRow('SELECT * FROM emailmessage WHERE id = ?', [$result['emailmessageid']]);
-check($email['module'] === 'mail' && $email['purpose'] === 'marketing' && $email['response'] === 'sent' && (int)$email['senderclientid'] === 5 && $email['bcc'] === 'geheim@kunde.test', 'Message stored with E3 context: ' . json_encode(array_intersect_key($email, ['module' => 1, 'purpose' => 1, 'response' => 1, 'bcc' => 1])));
+check($email['module'] === 'mail' && $email['purpose'] === 'correspondence' && $email['response'] === 'sent' && (int)$email['senderclientid'] === 5 && $email['bcc'] === 'geheim@kunde.test', 'Message stored with E3 context: ' . json_encode(array_intersect_key($email, ['module' => 1, 'purpose' => 1, 'response' => 1, 'bcc' => 1])));
 check($c->draft($draft['id'])['state'] === 'sent' && fails(fn() => $c->save($draft['id'], $draft['revision'], $reply)) === 'MAIL_DRAFT_CLOSED/410', 'Sent draft closed for good');
 check(Mail_Service_Send::replies($db, 5, $question)[0]['state'] === 'accepted', 'Reply fact for all readers');
 check(fails(fn() => $sender(504)->status($result['id'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $sender(507)->status($result['id'])) === 'MAIL_NOT_FOUND/404', 'Only the author sees the attempt');
@@ -293,14 +293,111 @@ $denied = fails(fn() => $sender(507)->send($draft["id"], $draft["revision"]));
 check($denied === "MAIL_SENDER_SEND_DENIED" && !$received(), $denied . ": " . 'Permission checked again right before sending, never another sender');
 $db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 507]);
 
-// --- E3-06: suppression list in every field, child tenant ---
-(new DEEC_Emailsuppression($db))->suppress(5, 'gesperrt@kunde.test', 'manual');
-foreach (['recipients', 'cc', 'bcc'] as $field) {
+// --- E3-06: suppression list. Correspondence written here passes a pure marketing suppression (manual, unsubscribe)
+// in every field; campaigns stay blocked; bounces, complaints and unclear states block correspondence too ---
+$protection = new DEEC_Emailsuppression($db);
+$teamSmtp = Mail_Service_Compose::senderSmtp($db, $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$team]));
+// A campaign message to the address (the campaigns module's context), sent through the same protection.
+$campaign = static function (string $address) use ($db, $teamSmtp): array {
+	$db->insert('emailmessage', DEEC_Email::prepareMessageData(['purpose' => 'marketing', 'senderclientid' => 5, 'campaignid' => 77, 'module' => 'campaigns', 'controller' => 'campaign', 'sender' => 'team@mail.test',
+		'recipient' => $address, 'subject' => 'Kampagne', 'body' => '<p>Angebot</p>']) + ['clientid' => 5, 'messagesentby' => 503, 'deleted' => 0]);
+	return DEEC_Email::sendMessage($teamSmtp, ['fromEmail' => 'team@mail.test', 'to' => [$address], 'subject' => 'Kampagne', 'body' => '<p>Angebot</p>', 'emailmessageId' => (int)$db->lastInsertId()], ['clientid' => 5, 'connection' => $db]);
+};
+$suppression = static fn(string $address) => [$db->fetchRow('SELECT active, reason, suppressedat, releasedat FROM email_suppression WHERE clientid = 5 AND email = ?', [$address]),
+	$db->fetchAll('SELECT action, reason, created FROM email_suppression_event WHERE clientid = 5 AND email = ? ORDER BY id', [$address])];
+$write = static function (int $box, array $values, string $kind = 'new', ?int $source = null) use ($compose, $sender): array {
 	$c = $compose(503);
-	$draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'nord@kunde.test', 'subject' => 'Sperre ' . $field, 'body' => '<p>x</p>', $field => ($field === 'recipients' ? 'nord@kunde.test, ' : '') . 'Gesperrt@Kunde.test']);
-	$result = $sender(503)->send($draft['id'], $draft['revision']);
-	check($result['state'] === 'blocked' && $result['error'] === 'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' && !$received() && $c->draft($draft['id'])['state'] === 'open', 'One suppressed address in ' . $field . ' blocks the whole message');
+	$prefill = $source ? $c->prefill($kind, $source) : [];
+	$draft = $c->save(0, 0, array_merge($prefill, ['kind' => $kind, 'sourceid' => $source, 'identity' => 'mailbox:' . $box, 'body' => '<p>Ihr Liefertermin</p>'], $values));
+	return $sender(503)->send($draft['id'], $draft['revision']);
+};
+$sentTo = static fn(array $messages) => array_merge(...array_map(fn(array $message) => $message['to'], $messages ?: [['to' => []]]));
+foreach (['manual', 'unsubscribe'] as $reason) {
+	$address = "werbung-$reason@kunde.test";
+	$protection->suppress(5, $address, $reason);
+	$before = $suppression($address);
+	smtpControl(['op' => 'reset']);
+	$blocked = $campaign($address);
+	check(!empty($blocked['blocked']) && $blocked['error'] === 'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' && !$received(), "$reason: the campaign is blocked before SMTP");
+	$question = $message($info, ['subject' => 'Liefertermin ' . $reason, 'fromaddress' => $address, 'recipients' => $addr('info@firma.test'), 'messageid' => "liefer-$reason@kunde.test"]);
+	$reply = $write($info, [], 'reply', $question);
+	$single = $write($team, ['recipients' => $address, 'subject' => 'Ihr Auftrag']);
+	$colleague = $message($info, ['subject' => 'Rückfrage ' . $reason, 'fromaddress' => 'nord@kunde.test', 'recipients' => $addr('info@firma.test'), 'cc' => $addr($address), 'messageid' => "rueck-$reason@kunde.test"]);
+	$all = $write($info, [], 'replyall', $colleague);
+	$forward = $write($info, ['recipients' => 'nord@kunde.test', 'bcc' => $address], 'forward', $question);
+	$messages = $received();
+	check(array_column([$reply, $single, $all, $forward], 'state') === ['accepted', 'accepted', 'accepted', 'accepted'] && count($messages) === 4
+		&& count(array_keys($sentTo($messages), $address)) === 4, "$reason: reply from Info, a new single message, reply all (Cc) and a forward (Bcc) are sent: " . json_encode(array_column([$reply, $single, $all, $forward], 'error')));
+	check(!preg_grep('/gesperrt|suppress/i', array_column($messages, 'raw')), "$reason: the notice never reaches the message");
+	smtpControl(['op' => 'reset']);
+	$again = $campaign($address);
+	check(!empty($again['blocked']) && $again['error'] === 'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' && !$received() && $suppression($address) == $before, "$reason: the next campaign is blocked again, suppression and its log unchanged");
 }
+// Bounce and complaint are never weakened by a later unsubscribe or manual suppression; a documented release followed by a
+// pure marketing suppression is correspondence again; an active row without its events is unclear and blocks.
+$cases = [['hart-bounce@kunde.test', ['bounce', 'unsubscribe'], 'blocked'], ['hart-complaint@kunde.test', ['complaint', 'manual'], 'blocked'],
+	['frei@kunde.test', ['bounce', 'release', 'unsubscribe'], 'marketing'], ['unklar@kunde.test', [], 'blocked']];
+foreach ($cases as [$address, $steps, $expected]) {
+	foreach ($steps as $step) $step === 'release' ? $protection->release(5, $address, 'Zustellung wieder geprüft', 501) : $protection->suppress(5, $address, $step);
+	if (!$steps) $db->insert('email_suppression', ['clientid' => 5, 'email' => $address, 'active' => 1, 'reason' => 'manual', 'suppressedat' => $now, 'suppressedby' => 0]);
+	smtpControl(['op' => 'reset']);
+	$result = $write($team, ['recipients' => $address, 'subject' => 'Rückfrage']);
+	check($protection->correspondence(5, $address) === $expected && ($expected === 'blocked' ? $result['state'] === 'blocked' && $result['error'] === 'MESSAGES_EMAIL_BLOCKED_DELIVERY' && !$received()
+		: $result['state'] === 'accepted' && count($received()) === 1), 'Correspondence after ' . (implode(', ', $steps) ?: 'an active row without events') . ': ' . $expected . ' (' . $result['state'] . ')');
+}
+// Mixed fields: a pure marketing suppression in To does not hide a bounce in Cc or Bcc; the whole message is blocked.
+foreach (['cc', 'bcc'] as $field) {
+	smtpControl(['op' => 'reset']);
+	$result = $write($team, ['recipients' => 'werbung-manual@kunde.test', $field => 'Hart-Bounce@Kunde.test', 'subject' => 'Gemischt ' . $field]);
+	check($result['state'] === 'blocked' && $result['error'] === 'MESSAGES_EMAIL_BLOCKED_DELIVERY' && !$received(), 'A bounce in ' . $field . ' blocks the whole message');
+}
+// The suppression changes while the editor is open: checked again right before SMTP, no question for a pure marketing one.
+$c = $compose(503);
+$open = [$c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'spaeter-werbung@kunde.test', 'subject' => 'Offen 1', 'body' => '<p>x</p>']),
+	$c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'spaeter-bounce@kunde.test', 'subject' => 'Offen 2', 'body' => '<p>x</p>'])];
+$protection->suppress(5, 'spaeter-werbung@kunde.test', 'unsubscribe');
+$protection->suppress(5, 'spaeter-bounce@kunde.test', 'bounce');
+smtpControl(['op' => 'reset']);
+$late = [$sender(503)->send($open[0]['id'], $open[0]['revision']), $sender(503)->send($open[1]['id'], $open[1]['revision'])];
+check($late[0]['state'] === 'accepted' && $late[1]['state'] === 'blocked' && count($received()) === 1 && $c->draft($open[1]['id'])['state'] === 'open', 'Suppression set while writing: checked at sending time');
+// A suppression set in parallel: the send waits for the lock of the address and then sees the bounce.
+$parallel = $c->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $team, 'recipients' => 'parallel@kunde.test', 'subject' => 'Parallel gesperrt', 'body' => '<p>x</p>']);
+$other = Zend_Db::factory('Pdo_Mysql', $db->getConfig());
+$lock = hash('sha256', $db->fetchOne('SELECT DATABASE()') . '|email|5|parallel@kunde.test');
+$other->fetchOne('SELECT GET_LOCK(?, 5)', [$lock]);
+smtpControl(['op' => 'reset']);
+$process = proc_open([PHP_BINARY, __FILE__, 'race', (string)microtime(true), '503', (string)$parallel['id'], (string)$parallel['revision']], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+usleep(800000);
+(new DEEC_Emailsuppression($other))->suppress(5, 'parallel@kunde.test', 'bounce');
+$other->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]);
+$output = trim(stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]));
+proc_close($process);
+check(ctype_digit($output) && $db->fetchOne('SELECT state FROM mailsend WHERE id = ?', [(int)$output]) === 'blocked' && !$received(), 'A bounce set in parallel is seen by the waiting send: ' . $output);
+// A retry after a partial acceptance to a marketing-suppressed address is correspondence as well.
+smtpControl(['op' => 'configure', 'behaviour' => ['reject' => ['werbung-manual@kunde.test']]]);
+$first = $write($team, ['recipients' => 'nord@kunde.test, werbung-manual@kunde.test', 'subject' => 'Teil mit Sperre']);
+smtpControl(['op' => 'configure', 'behaviour' => []]);
+smtpControl(['op' => 'reset']);
+$retry = $c->draft($sender(503)->again($first['id']));
+$second = $sender(503)->send($retry['id'], (int)$retry['revision']);
+check($first['state'] === 'partial' && $second['state'] === 'accepted' && $sentTo($received()) === ['werbung-manual@kunde.test'], 'Retry after partial acceptance to a marketing-suppressed address is sent once');
+// The purpose is proven by the reserved attempt of the author's own draft: forged or contradicting contexts are blocked.
+$forged = static function (array $values) use ($db, $teamSmtp): array {
+	$db->insert('emailmessage', DEEC_Email::prepareMessageData($values + ['purpose' => 'correspondence', 'senderclientid' => 5, 'module' => 'mail', 'controller' => 'compose', 'sender' => 'team@mail.test',
+		'recipient' => 'werbung-manual@kunde.test', 'subject' => 'Gefälscht', 'body' => '<p>x</p>']) + ['clientid' => 5, 'messagesentby' => 503, 'deleted' => 0]);
+	return DEEC_Email::sendMessage($teamSmtp, ['fromEmail' => 'team@mail.test', 'to' => ['werbung-manual@kunde.test'], 'subject' => 'Gefälscht', 'body' => '<p>x</p>', 'emailmessageId' => (int)$db->lastInsertId()], ['clientid' => 5, 'connection' => $db]);
+};
+smtpControl(['op' => 'reset']);
+$contexts = [$forged([]), $forged(['module' => 'contacts', 'controller' => 'contact']), $forged(['campaignid' => 77]), $forged(['module' => 'campaigns', 'controller' => 'campaign'])];
+check(array_column($contexts, 'error') === array_fill(0, 4, 'MESSAGES_EMAIL_BLOCKED_CONTEXT') && !$received(), 'Correspondence without its attempt, outside the mail module or with a campaign is blocked');
+// The editor's hints: one per address in its first field, the same decision as at sending time; an unreadable state is
+// 'unknown'; no hint for unsuppressed or invalid addresses.
+$db->insert('email_suppression', ['clientid' => 5, 'email' => 'kaputt@kunde.test', 'active' => 0, 'reason' => 'manual', 'suppressedat' => $now, 'suppressedby' => 0]);
+$hints = $compose(503)->notices(['recipients' => 'Werbung-Manual@Kunde.test, nord@kunde.test, kein-adresse', 'cc' => 'werbung-manual@kunde.test, hart-bounce@kunde.test', 'bcc' => 'werbung-unsubscribe@kunde.test; kaputt@kunde.test; frei@kunde.test']);
+check($hints === [['field' => 'recipients', 'address' => 'werbung-manual@kunde.test', 'state' => 'marketing'], ['field' => 'cc', 'address' => 'hart-bounce@kunde.test', 'state' => 'blocked'],
+	['field' => 'bcc', 'address' => 'werbung-unsubscribe@kunde.test', 'state' => 'marketing'], ['field' => 'bcc', 'address' => 'kaputt@kunde.test', 'state' => 'unknown'], ['field' => 'bcc', 'address' => 'frei@kunde.test', 'state' => 'marketing']]
+	&& $compose(503)->notices([]) === [] && $compose(503)->notices(['recipients' => ['x']]) === [], 'Editor hints by field: marketing, blocked and unknown, nothing for unsuppressed addresses: ' . json_encode($hints));
+$db->delete('email_suppression', ['clientid = 5', "email = 'kaputt@kunde.test'"]);
 $db->insert('mailboxuser', ['clientid' => 6, 'mailboxid' => $childBox, 'userid' => 601, 'cansend' => 1, 'created' => $now]);
 $c = $compose(601, 6);
 $draft = $c->save(0, 0, ['kind' => 'new', 'identity' => 'user', 'recipients' => 'nord@kunde.test', 'subject' => 'Kind', 'body' => '<p>x</p>']);

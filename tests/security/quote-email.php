@@ -204,7 +204,7 @@ function setupQuoteEmail(bool $shared = false): void
             array_replace($email, ['id' => 311, 'parentid' => 204, 'controller' => 'contactperson', 'email' => 'john@example.invalid']),
             array_replace($email, ['id' => 312, 'parentid' => 204, 'controller' => 'contactperson', 'email' => 'john.alt@example.invalid']),
         ],
-        'emailmessage' => [$message, array_replace($message, ['id' => 401, 'documentid' => 11]), array_replace($message, ['id' => 402, 'recipient' => 'unrelated@example.invalid']), array_replace($message, ['id' => 403, 'deleted' => 1]), array_replace($message, ['id' => 404, 'clientid' => 8]), array_replace($message, ['id' => 405, 'documentid' => 12]), array_replace($message, ['id' => 406, 'recipient' => 'person@example.invalid'])],
+        'emailmessage' => [$message, array_replace($message, ['id' => 401, 'documentid' => 11]), array_replace($message, ['id' => 402, 'recipient' => 'unrelated@example.invalid']), array_replace($message, ['id' => 403, 'deleted' => 1]), array_replace($message, ['id' => 404, 'clientid' => 8]), array_replace($message, ['id' => 405, 'documentid' => 12]), array_replace($message, ['id' => 406, 'recipient' => 'person@example.invalid']), array_replace($message, ['id' => 407, 'module' => 'mail', 'controller' => 'compose', 'bcc' => 'hidden@example.invalid'])],
     ];
 }
 
@@ -266,6 +266,8 @@ foreach ([false, true] as $shared) {
         check(count(DEEC_Email::$sent) === 1 && DEEC_Feedback::$requests[0][2] === 10, 'Resend used posted source instead of stored source');
     }
     foreach ([401, 402, 403, 404, 405, 999] as $messageId) deniedQuoteEmail([], ['messageid' => $messageId]);
+    // A message written in the mail module (with its private Bcc) is resent only there, by its author (Mail_Service_Send::again()).
+    deniedQuoteEmail(['module' => 'contacts', 'controller' => 'contact'], ['messageid' => 407]);
 
     foreach ([null, '', '{invalid', '{}', '{"quote":["view"]}', '{"quote":["add"]}', '{"invoice":["view","add"]}'] as $permissions) {
         $adapter->rows['permission'][0]['sales'] = $permissions;

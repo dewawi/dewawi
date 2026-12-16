@@ -8,7 +8,7 @@
 class Mail_ComposeController extends Zend_Controller_Action
 {
 	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again'];
-	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts'];
+	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts', 'hints'];
 
 	private ?Mail_Service_Compose $compose = null;
 
@@ -76,7 +76,7 @@ class Mail_ComposeController extends Zend_Controller_Action
 			$source = $draft['sourceid'] !== null ? $compose->source((int)$draft['sourceid']) : null;
 			$this->view->assign(['draft' => $draft, 'source' => $source, 'identities' => $compose->allowed((string)$draft['kind'], $source), 'targets' => $this->targets($draft, $source),
 				'forwardable' => $id === null && $draft['kind'] === 'forward' ? $compose->forwardable($source) : [], 'replies' => $source ? Mail_Service_Send::replies($compose->db(), $compose->clientId(), (int)$source['id']) : [],
-				'notice' => $this->notice(), 'error' => $this->error(), 'self' => $compose->userId()]);
+				'notice' => $this->notice(), 'error' => $this->error(), 'self' => $compose->userId(), 'hints' => $this->hints($compose->notices($draft))]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -230,6 +230,23 @@ class Mail_ComposeController extends Zend_Controller_Action
 			$rows = $this->compose()->contacts(is_string($query) ? $query : '');
 		} catch (Exception $exception) { $rows = []; }
 		$this->json(['ok' => true, 'contacts' => array_map(fn(array $row) => ['address' => (string)$row['address'], 'name' => (string)$row['name'], 'number' => (string)$row['number']], $rows)]);
+	}
+
+	/** Suppression hints for the shown addresses (Mail_Service_Compose::notices()); the editor asks after each change. */
+	public function hintsAction()
+	{
+		try {
+			$this->post();
+			$compose = $this->compose();
+			if (!$compose->available()) throw new RuntimeException('MAIL_DENIED', 403);
+			$request = $this->getRequest();
+			$this->json(['ok' => true, 'hints' => $this->hints($compose->notices(['recipients' => $request->getPost('recipients'), 'cc' => $request->getPost('cc'), 'bcc' => $request->getPost('bcc')]))]);
+		} catch (Exception $exception) { $this->jsonFailure($exception); }
+	}
+
+	private function hints(array $notices): array
+	{
+		return array_map(fn(array $notice) => $notice + ['text' => $this->view->translate('MAIL_COMPOSE_HINT_' . strtoupper($notice['state']))], $notices);
 	}
 
 	private function json(array $data): void

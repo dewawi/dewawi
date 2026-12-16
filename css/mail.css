@@ -226,6 +226,9 @@
 .dw-mail-suggest { list-style: none; margin: -.25rem 0 0; padding: 0; border: 1px solid var(--dw-border, #d7dde4); border-radius: 6px; max-width: 40rem; }
 .dw-mail-suggest__item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .4rem .6rem; cursor: pointer; overflow-wrap: anywhere; }
 .dw-mail-suggest__item:hover, .dw-mail-suggest__item:focus { background: var(--dw-hover, #eef2f7); }
+.dw-mail-hints { grid-column: -2; list-style: none; margin: 0; padding: 0; font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
+.dw-mail-hint { color: var(--dw-color-text-muted); }
+.dw-mail-hint--blocked, .dw-mail-hint--unknown { color: var(--dw-color-danger-text); }
 .dw-mail-send-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: 1rem 0; }
 .dw-mail-send-details dt { font-weight: 600; }
 .dw-mail-send-details dd { margin: 0; overflow-wrap: anywhere; }

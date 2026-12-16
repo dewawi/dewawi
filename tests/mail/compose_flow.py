@@ -185,7 +185,7 @@ check(status == 200 and 'vertrieb-flow@firma.test' in page and account['password
 # E3-13: no login, wrong token, GET on changes, rights.
 reply = f'/mail/compose/edit?kind=reply&source={REQUEST}'
 check(Session(2701).get(reply + '&guest=1')[0] == 302, 'No login: to the sign-in page')
-for action in ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts']:
+for action in ['save', 'upload', 'unfile', 'discard', 'send', 'again', 'contacts', 'hints']:
     status, _, headers = writer.get(f'/mail/compose/{action}')
     check(status == 405 and headers.get('Allow') == 'POST', 'GET refused: ' + action + ' ' + str((status, headers.get('Allow'))))
 check(writer.post('/mail/compose/save', {'id': '0', 'revision': '0', 'subject': 'x'}, token=False)[0] == 403 and writer.post('/mail/compose/save', {'id': '0', 'subject': 'x', '_csrf': 'wrong'}, token=False)[0] == 403 and not drafts(),
@@ -199,6 +199,27 @@ fields = editor(page)
 check(status == 200 and ('recipients', 'einkauf@flow-kaelte.test') in fields and ('subject', 'AW: Anfrage Kälteanlage') in fields and ('targets[]', 'contact:2751') in fields and ('identity', f'mailbox:{BOX}') in fields
       and 'Vertrieb Flow GmbH &lt;vertrieb-flow@firma.test&gt;' in page and 'Ihr Vertrieb' in page and not drafts(), 'Reply prefilled: ' + str(fields))
 check('{name}' in page and 'vertrieb-flow@firma.test' not in dict(fields)['recipients'], 'Quote untouched, placeholders not replaced, own address never a recipient')
+# E3-06 hints in the editor: a pure marketing suppression is named next to the address (prefilled or typed), a bounce as
+# blocked; the request carries the addresses in its body only and needs the token and a usable sender.
+marketing = php(f'''
+$protection = new DEEC_Emailsuppression($db);
+$protection->suppress(1, 'werbung@flow-kaelte.test', 'unsubscribe');
+$protection->suppress(1, 'bounce@flow-kaelte.test', 'bounce');
+$row = $db->fetchRow('SELECT * FROM mailmessage WHERE id = {REQUEST}');
+unset($row['id']);
+$db->insert('mailmessage', array_replace($row, ['sourcekey' => hash('sha256', 'composeflow-werbung'), 'fromaddress' => 'werbung@flow-kaelte.test', 'messageid' => 'werbung@flow-kaelte.test', 'subject' => 'Frage zur Lieferung']));
+echo json_encode((int)$db->lastInsertId());
+''')
+status, page, _ = writer.get(f'/mail/compose/edit?kind=reply&source={marketing}')
+check(status == 200 and re.search(r'data-mail-hints="recipients"[^>]*>\s*<li class="dw-mail-hint dw-mail-hint--marketing">werbung@flow-kaelte.test: Für diese Adresse ist Werbung gesperrt.</li>', page)
+      and 'data-mail-hints="cc"' in page and not drafts(), 'Prefilled reply shows the marketing hint next to the address')
+status, body, _ = writer.post('/mail/compose/hints', {'recipients': 'Werbung@Flow-Kaelte.test, einkauf@flow-kaelte.test', 'cc': '', 'bcc': 'bounce@flow-kaelte.test'}, headers=xhr)
+hints = json.loads(body)['hints'] if status == 200 else body
+check(hints == [{'field': 'recipients', 'address': 'werbung@flow-kaelte.test', 'state': 'marketing', 'text': 'Für diese Adresse ist Werbung gesperrt.'},
+                {'field': 'bcc', 'address': 'bounce@flow-kaelte.test', 'state': 'blocked', 'text': 'Gesperrt wegen eines Zustellfehlers, einer Beschwerde oder eines ungeklärten Grunds – an diese Adresse wird nicht versendet.'}], 'Hints by field: ' + str(hints))
+check(writer.post('/mail/compose/hints', {'recipients': 'werbung@flow-kaelte.test'}, token=False)[0] == 403 and reader.post('/mail/compose/hints', {'recipients': 'werbung@flow-kaelte.test'}, headers=xhr)[0] == 403
+      and nobody.post('/mail/compose/hints', {'recipients': 'werbung@flow-kaelte.test'}, headers=xhr)[0] == 403 and Session(2704, 3).post('/mail/compose/hints', {'recipients': 'werbung@flow-kaelte.test'}, headers=xhr)[0] == 403,
+      'Hints only with the token and a usable sender of the own tenant')
 # Autosave: nothing for an untouched new message, then the first change creates the draft; a stale revision is refused.
 status, page, _ = writer.get('/mail/compose/edit')
 status, body, _ = writer.post('/mail/compose/save', editor(page), headers=xhr)
@@ -308,11 +329,24 @@ script = r'''
   check((content.match(/dw-signature/g)||[]).length===1&&text.includes('Ihr Vertrieb')&&!text.includes('Persönlich 2701'),'Signature replaced once: '+content);
   await new Promise(r=>setTimeout(r,2600));
   check(doc().querySelector('input[name=id]').value==='0','A new message with only a signature is not stored');
-  result.textContent='PASS: answered from the message, saved automatically, resumed after reload, sent once by double click, signature replaced on a change of sender';
+  const to=doc().querySelector('#mail-to'),list=doc().querySelector('[data-mail-hints=recipients]'),type=value=>{to.value=value;to.dispatchEvent(new Event('input',{bubbles:true}))};
+  type('werbung@flow-kaelte.test');
+  await wait(()=>!list.hidden&&list.textContent==='werbung@flow-kaelte.test: '+T.marketing,'typed marketing hint');
+  check(!overflow(),'Hint without overflow');
+  // An earlier question still running when the address changes again: its answer never replaces the newer one.
+  // The answer for the earlier address is held back until after the newer one has arrived.
+  const jq=frame.contentWindow.jQuery,ajax=jq.ajax;
+  jq.ajax=function(options){const request=ajax.apply(this,arguments);if(!String(options.url).includes('hints')||!String((options.data||{}).recipients).includes('bounce'))return request;
+   const late=jq.Deferred();request.done(function(){const args=arguments;setTimeout(()=>late.resolve.apply(late,args),1500)});return late.promise();};
+  type('bounce@flow-kaelte.test');await new Promise(r=>setTimeout(r,450));type('einkauf@flow-kaelte.test');
+  await new Promise(r=>setTimeout(r,2600));jq.ajax=ajax;
+  check(list.hidden&&list.textContent==='','No hint after the address changed: '+list.textContent);
+  result.textContent='PASS: answered from the message, saved automatically, resumed after reload, sent once by double click, signature replaced on a change of sender, hint shown and replaced';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
-texts = {'de_DE': {'reply': 'Antworten', 'saved': 'Entwurf gespeichert', 'accepted': 'Vom Mailserver angenommen'}, 'en_US': {'reply': 'Reply', 'saved': 'Draft saved', 'accepted': 'Accepted by the mail server'}}
+texts = {'de_DE': {'reply': 'Antworten', 'saved': 'Entwurf gespeichert', 'accepted': 'Vom Mailserver angenommen', 'marketing': 'Für diese Adresse ist Werbung gesperrt.'},
+         'en_US': {'reply': 'Reply', 'saved': 'Draft saved', 'accepted': 'Accepted by the mail server', 'marketing': 'Marketing is blocked for this address.'}}
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
@@ -331,7 +365,7 @@ for locale, text in texts.items():
         check(parsed and parsed['subject'].endswith(label) and 'Danke für Ihre Anfrage (' + label + ')' in parsed.get_body(('plain',)).get_content(), f'Browser {label}: exactly one message with the shown content')
         print(f'{locale} {width}px: {match.group(1)}')
         query = f'actor=2701&tenant=1&locale={locale}'
-        for name, path in [('compose-reply', f'/mail/compose/edit?kind=reply&source={REQUEST}&{query}'), ('compose-new', f'/mail/compose/edit?{query}'), ('compose-outcome', f'/mail/compose/view/id/{SEND}?{query}'),
+        for name, path in [('compose-reply', f'/mail/compose/edit?kind=reply&source={REQUEST}&{query}'), ('compose-hint', f'/mail/compose/edit?kind=reply&source={marketing}&{query}'), ('compose-new', f'/mail/compose/edit?{query}'), ('compose-outcome', f'/mail/compose/view/id/{SEND}?{query}'),
                            ('compose-drafts', f'/mail/compose/index?{query}'), ('compose-message', f'/mail/index/message/id/{message}?{query}'), ('compose-sender', f'/mail/mailbox/view/id/{BOX}?actor=4&tenant=1&locale={locale}'),
                            ('compose-history', f'/host/contacts/contact/2751?{query}')]:
             target = shots/f'{name}-{locale[:2]}-{width}.png'

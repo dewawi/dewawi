@@ -73,7 +73,8 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 
 				if($messageid) {
 					$emailmessage = $emailmessageDb->getById((int)$messageid);
-					if(!$emailmessage) throw new RuntimeException('Email message is not available');
+					// Messages written in the mail module keep their private copies (Bcc) there: only their author resends them (Mail_Service_Send::again()).
+					if(!$emailmessage || ($emailmessage['module'] ?? '') === 'mail') throw new RuntimeException('Email message is not available');
 					if (($emailmessage['module'] ?? '') === 'calendar') throw new RuntimeException('Calendar invitations must use the calendar send action');
 					$contactid = (int)($emailmessage['contactid'] ?? 0);
 					$documentid = (int)($emailmessage['documentid'] ?? 0);

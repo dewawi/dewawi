@@ -248,6 +248,24 @@ class Mail_Service_Compose
 		return [array_values($valid), $invalid];
 	}
 
+	/**
+	 * Suppression hints for the addresses in the editor, by field (first field wins): 'marketing' (only marketing refused,
+	 * the message is sent), 'blocked' (bounce, complaint or unclear reason: sending is refused) or 'unknown' (not
+	 * checkable). Only for the author's screen: never stored and never sent; the binding check runs before the handoff.
+	 */
+	public function notices(array $input): array
+	{
+		$fields = [];
+		foreach (['recipients', 'cc', 'bcc'] as $field) foreach (self::addresses(is_string($input[$field] ?? null) ? $input[$field] : '')[0] as $address) $fields[$address] ??= $field;
+		$protection = new DEEC_Emailsuppression($this->db);
+		$notices = [];
+		foreach (array_slice($fields, 0, self::MAX_RECIPIENTS, true) as $address => $field) {
+			try { $state = $protection->correspondence($this->clientId, (string)$address); } catch (Throwable $exception) { $state = 'unknown'; }
+			if ($state !== null) $notices[] = ['field' => $field, 'address' => (string)$address, 'state' => $state];
+		}
+		return $notices;
+	}
+
 	/** Own drafts in a state (open: still editable). */
 	public function drafts(string $state = 'open'): array
 	{

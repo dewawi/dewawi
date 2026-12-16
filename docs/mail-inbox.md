@@ -1027,7 +1027,7 @@ suppression list; the inbox only supplies the source messages.
 | Shared sender | `mailbox.sendmode` (`client`: the tenant account approved for its endpoint in `sendbinding`; `own`: an own account with the encrypted, endpoint-bound `smtpcredential`), `sendaddress`, `sendername`, `sendsignature` | administrators configure, members see the address |
 | Send permission | `mailboxuser.cansend` (separate from reading and `canwork`); personally the permission *Send email* (`contacts/email/send`, granted with *add*) | administrators, logged in `mailboxlog` |
 | Draft | `maildraft` (author, revision, state `open`/`sending`/`sent`/`discarded`), `maildraftfile` (uploaded files under `files/mail/<tenant>/draft/<id>/`, forwarded parts by reference) | the author only |
-| Send attempt | `mailsend` (one per draft revision, unique; state, refused addresses, Message-ID, the prepared message under `files/mail/<tenant>/send/`), `emailmessage` (the existing sending record, purpose `marketing`, module `mail`) | the author only; the reply fact (who, when) for all readers of the source |
+| Send attempt | `mailsend` (one per draft revision, unique; state, refused addresses, Message-ID, the prepared message under `files/mail/<tenant>/send/`), `emailmessage` (the existing sending record, purpose `correspondence`, module `mail`) | the author only; the reply fact (who, when) for all readers of the source |
 | Assignments of a sent message | `mailsendlink` (chosen in the editor; offered from the source and the page the editor was opened from) | the author in the history of the object |
 | Copy in Sent | `mailbox.sentcopy`/`sentfolderid`, `mailsend.copy*` (job and location by UIDVALIDITY and UID), then the imported `mailmessage` of the Sent folder | as every message of that folder |
 
@@ -1077,8 +1077,9 @@ Removing or discarding deletes only the draft's own files.
 saved one and sends exactly that revision, at most once: the attempt is reserved atomically
 (unique per draft revision), repeated or parallel requests and double clicks return the known
 attempt. Reservation and recording are short transactions; no transaction is open during SMTP or
-IMAP. Each address of To, Cc and Bcc is checked; a suppressed address in any field blocks the
-whole message before any connection (purpose `marketing`, see limits). Outcomes:
+IMAP. Each address of To, Cc and Bcc is checked against the suppression list right before the
+handoff (see *Suppression list* below); a blocking entry in any field blocks the whole message
+before any connection. Outcomes:
 
 | State | Meaning | Draft |
 | --- | --- | --- |
@@ -1093,6 +1094,21 @@ Partial results come from the SMTP replies recorded by DEWAWI's own code
 (`DEEC_Mail_SmtpEvidence`), never from translated error texts. When the server accepted the
 message but a follow-up step failed (sending record, copy job, file cleanup), the attempt stays
 accepted and only the missing step runs again with the next status view.
+
+**Suppression list.** A message written here is individual correspondence (purpose
+`correspondence`), never advertising. A pure marketing suppression of an address (*manuell
+gesperrt* or *abgemeldet*, the objection to advertising under Art. 21 (2) and (3) GDPR and § 7 UWG)
+therefore does not stop a reply, a reply to all, a forward or a new single message to it: the
+editor shows *Für diese Adresse ist Werbung gesperrt.* next to the address (prefilled or typed,
+updated after each change), without a question or a checkbox, and the suppression stays
+unchanged. Campaigns and every other sending path stay blocked for that address. A suppression
+after a bounce or a complaint, an unclear reason or a state that cannot be checked blocks
+correspondence too (*Nicht versendet: Mindestens eine Empfängeradresse ist … gesperrt*); a later
+unsubscribe or manual suppression never weakens a bounce or complaint, only a documented release
+does. The purpose is not taken from the form: it requires the reserved attempt of the author's own
+draft in the mail module; a campaign context or any contradiction blocks. The hint is shown only in
+the editor and never becomes part of the message or its headers; addresses travel in the POST body,
+never in a URL. Child tenants still cannot send (marketing scope of the suppression list).
 
 **Replies of a team.** The message page shows who answered and when (*Von Ihnen beantwortet* /
 *Beantwortet von … am …*, also while a reply is being sent). A second reply is refused while

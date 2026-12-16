@@ -173,6 +173,7 @@
 	'CONTACTS_EMAIL_RELEASE_REASON' => 'Reason for explicitly releasing the advertising suppression:',
 	'CONTACTS_EMAIL_SUPPRESS_CONFIRM' => 'Permanently suppress advertising for this address?',
 	'MESSAGES_EMAIL_BLOCKED_SUPPRESSED' => 'Not sent: At least one recipient address is suppressed for advertising.',
+	'MESSAGES_EMAIL_BLOCKED_DELIVERY' => 'Not sent: At least one recipient address is blocked because of a delivery failure, a complaint or an unclear reason.',
 	'MESSAGES_EMAIL_BLOCKED_CONTEXT' => 'Not sent: The message sending context cannot currently be verified safely.',
 	'MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE' => 'Not sent: Advertising suppression cannot currently be verified due to a technical error.',
 	'MESSAGES_EMAIL_BLOCKED_RECIPIENT' => 'Not sent: Recipients or message could not be prepared safely.',

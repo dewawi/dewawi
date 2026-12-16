@@ -168,7 +168,8 @@ class Mail_Service_Send
 			if ($known !== false) { $this->db->commit(); return ['known' => (int)$known]; }
 			if (!$locked || $locked['state'] !== 'open' || (int)$locked['revision'] !== (int)$draft['revision']) throw new RuntimeException($locked && $locked['state'] === 'open' ? 'MAIL_DRAFT_CONFLICT' : 'MAIL_DRAFT_CLOSED', $locked && $locked['state'] === 'open' ? 409 : 410);
 			if ($source && $draft['kind'] !== 'forward') $this->coordinate($source, (int)$locked['sourceseen'], $followup);
-			$email = DEEC_Email::prepareMessageData(['purpose' => 'marketing', 'senderclientid' => $this->clientId, 'module' => 'mail', 'controller' => 'compose', 'sender' => $message['identity']['address'],
+			// Correspondence the author writes (DEEC_Emailsuppression::correspondence()): proven by this attempt, never chosen in the form.
+			$email = DEEC_Email::prepareMessageData(['purpose' => 'correspondence', 'senderclientid' => $this->clientId, 'module' => 'mail', 'controller' => 'compose', 'sender' => $message['identity']['address'],
 				'recipient' => '', 'cc' => $message['cc'], 'bcc' => $message['bcc'], 'subject' => $message['subject'], 'body' => $message['html']]);
 			// A message to Cc or Bcc only has no To address.
 			$email['recipient'] = implode(',', $message['to']);

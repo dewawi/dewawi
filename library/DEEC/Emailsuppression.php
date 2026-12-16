@@ -33,7 +33,7 @@ class DEEC_Emailsuppression
 
 	public static function blockedMessageKey(string $reason): string
 	{
-		return in_array($reason, ['MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT', 'MESSAGES_EMAIL_BLOCKED_SHARED'], true) ? $reason : 'MESSAGES_EMAIL_BLOCKED';
+		return in_array($reason, ['MESSAGES_EMAIL_BLOCKED_SUPPRESSED', 'MESSAGES_EMAIL_BLOCKED_DELIVERY', 'MESSAGES_EMAIL_BLOCKED_CONTEXT', 'MESSAGES_EMAIL_BLOCKED_SUPPRESSION_UNAVAILABLE', 'MESSAGES_EMAIL_BLOCKED_RECIPIENT', 'MESSAGES_EMAIL_BLOCKED_SHARED'], true) ? $reason : 'MESSAGES_EMAIL_BLOCKED';
 	}
 
 	public static function compatibilityData($adapter, int $clientId, array $data): array
@@ -109,6 +109,23 @@ class DEEC_Emailsuppression
 		return $row;
 	}
 
+	/**
+	 * How an active suppression applies to correspondence a user writes in the mail module (purpose 'correspondence'):
+	 * null without an active suppression; 'marketing' when only marketing was refused (manual or unsubscribe) since the
+	 * last documented release, so the message may be sent; 'blocked' for bounces, complaints, unknown reasons or a state
+	 * without its audit events. A later unsubscribe never weakens an earlier bounce or complaint: the events since the
+	 * last release count, not only the reason stored last.
+	 */
+	public function correspondence(int $clientId, string $email): ?string
+	{
+		$row = $this->status($clientId, $email);
+		if (empty($row['active'])) return null;
+		$released = (int)($this->query('SELECT MAX(id) AS id FROM email_suppression_event WHERE clientid = ? AND email = ? AND action = \'release\'', [$clientId, $row['email']])[0]['id'] ?? 0);
+		$reasons = array_column($this->query('SELECT reason FROM email_suppression_event WHERE clientid = ? AND email = ? AND action = \'suppress\' AND id > ?', [$clientId, $row['email'], $released]), 'reason');
+		$marketing = ['manual', 'unsubscribe'];
+		return $reasons && in_array($row['reason'], $marketing, true) && !array_diff($reasons, $marketing) ? 'marketing' : 'blocked';
+	}
+
 	public function assertMarketingScope(int $senderId, int $storageId): void
 	{
 		$client = $this->query('SELECT id, parentid FROM client WHERE id = ? AND deleted = 0', [$senderId])[0] ?? null;
@@ -177,6 +194,13 @@ class DEEC_Emailsuppression
 		}
 	}
 
+	// The reserved attempt of the author's draft that is being sent with this message (mail module, Mail_Service_Send).
+	private function composed(int $clientId, int $messageId, int $author): bool
+	{
+		return $author > 0 && (bool)$this->query("SELECT s.id FROM mailsend s JOIN maildraft d ON d.clientid = s.clientid AND d.id = s.draftid AND d.userid = s.userid AND d.state = 'sending'"
+			. " WHERE s.clientid = ? AND s.emailmessageid = ? AND s.userid = ? AND s.state = 'reserved' LIMIT 1", [$clientId, $messageId, $author]);
+	}
+
 	public function dispatch(int $clientId, int $messageId, array $envelope, string $subject, string $body, callable $send): array
 	{
 		$reason = 'message_lookup';
@@ -187,8 +211,15 @@ class DEEC_Emailsuppression
 			$reason = 'sender_context';
 			if (empty($message['senderclientid'])) throw new RuntimeException('Email sender tenant is missing');
 			$reason = 'message_purpose';
-			$marketing = !empty($message['campaignid']) || $message['module'] === 'campaigns' || ($message['purpose'] ?? null) !== 'transaction';
-			if (!in_array($message['purpose'] ?? null, [null, 'marketing', 'transaction'], true) || ($marketing && ($message['purpose'] ?? null) === 'transaction')) throw new RuntimeException('Conflicting email purpose');
+			$purpose = $message['purpose'] ?? null;
+			$campaign = !empty($message['campaignid']) || $message['module'] === 'campaigns';
+			// Correspondence: one message a user wrote in the mail module, proven by its reserved attempt of the author's own
+			// draft (Mail_Service_Send). A campaign context always wins; any contradiction blocks.
+			$correspondence = $purpose === 'correspondence';
+			if ($correspondence && ($campaign || $message['module'] !== 'mail' || $message['controller'] !== 'compose' || !$this->composed($clientId, $messageId, (int)$message['messagesentby'])))
+				throw new RuntimeException('Conflicting email purpose');
+			$marketing = $campaign || ($purpose !== 'transaction' && !$correspondence);
+			if (!in_array($purpose, [null, 'marketing', 'transaction', 'correspondence'], true) || ($marketing && $purpose === 'transaction')) throw new RuntimeException('Conflicting email purpose');
 			$reason = 'subject_mismatch';
 			if ($subject !== $message['subject']) throw new RuntimeException('Email subject does not match its stored context');
 			$reason = 'body_mismatch';
@@ -196,7 +227,7 @@ class DEEC_Emailsuppression
 			$reason = 'recipient_validation';
 			// Each address must reach the field it is stored in (To, Cc, Bcc). An address repeated in a later field is sent
 			// only once, in the first one (as PHPMailer does), so it is expected there only.
-			$normalize = [self::class, $marketing ? 'normalize' : 'transactionAddress'];
+			$normalize = [self::class, $marketing || $correspondence ? 'normalize' : 'transactionAddress'];
 			$fields = $seen = [];
 			foreach (['to' => 'recipient', 'cc' => 'cc', 'bcc' => 'bcc'] as $field => $column) {
 				$expected = array_values(array_diff(array_unique(array_map($normalize, array_filter(explode(',', (string)($message[$column] ?? '')), 'strlen'))), $seen));
@@ -211,7 +242,7 @@ class DEEC_Emailsuppression
 			foreach ($fields as [$expected, $actual]) if ($actual !== $expected) throw new RuntimeException('Email envelope does not match its stored context');
 			$reason = 'recipient_missing';
 			if (!$addresses) throw new RuntimeException('Email recipient is missing');
-			if ($marketing) {
+			if ($marketing || $correspondence) {
 				$reason = 'suppression_snapshot';
 				$state = $this->query('SELECT @@autocommit AS auto')[0];
 				if (!$this->db instanceof PDO || !$state['auto'] || $this->db->inTransaction()) throw new RuntimeException('Marketing handoff requires a current committed suppression state');
@@ -224,7 +255,9 @@ class DEEC_Emailsuppression
 				$this->ready();
 				$reason = 'suppression_status';
 				foreach ($addresses as $email) {
-					if (!empty($this->status($clientId, $email)['active'])) return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_SUPPRESSED'];
+					if ($marketing && !empty($this->status($clientId, $email)['active'])) return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_SUPPRESSED'];
+					// Correspondence passes a pure marketing suppression; bounces, complaints and unclear states still block.
+					if ($correspondence && $this->correspondence($clientId, $email) === 'blocked') return ['sent' => false, 'blocked' => true, 'error' => 'MESSAGES_EMAIL_BLOCKED_DELIVERY'];
 				}
 			}
 			$reason = 'transport_handoff';

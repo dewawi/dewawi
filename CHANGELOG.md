@@ -390,8 +390,13 @@ Entwicklungsstand.
   Konflikt, kein Weg am Senderecht vorbei. Rechte werden unmittelbar vor der Übergabe an den
   Mailserver erneut geprüft; Änderungen nur per POST mit CSRF-Token. SMTP-Passwörter eigener
   Postfachkonten nur verschlüsselt und an Server, Port, Transport und Konto gebunden; eine
-  Änderung des Mandantenkontos verlangt eine neue Freigabe. Werbesperre in An, CC und BCC
-  unmittelbar vor der Übergabe; eine gesperrte Adresse verhindert die ganze Nachricht.
+  Änderung des Mandantenkontos verlangt eine neue Freigabe. Sperrliste in An, CC und BCC
+  unmittelbar vor der Übergabe: Einzelkorrespondenz (Zweck `correspondence`, nur mit dem
+  reservierten Versuch des eigenen Entwurfs) geht an Adressen mit reiner Werbesperre (manuell,
+  Abmeldung) mit dem Hinweis „Für diese Adresse ist Werbung gesperrt.“ im Editor; Kampagnen
+  bleiben gesperrt. Zustellfehler, Beschwerden, unklare Gründe und Prüffehler verhindern die
+  ganze Nachricht; eine spätere Abmeldung schwächt sie nicht ab. Nachrichten aus dem Mailmodul
+  lassen sich nicht über *Kontakte → Nachrichten* erneut senden.
   Keine Kopfzeilen-Injektion, In-Reply-To/References nur aus geprüften Kennungen, BCC und die
   interne Nachrichtenkennung nie in der Nachricht. Entwürfe, Anhänge und gesendete Kopien
   liegen privat unter `files/mail/` und sind nur für den Verfasser abrufbar; Export und
@@ -676,9 +681,8 @@ Entwicklungsstand.
   Postfachnachricht neben dem Versandeintrag, weil keine verlässliche gemeinsame Kennung
   gespeichert ist. Fehlgeschlagene Versandversuche ohne Versandzeit stehen im Verlauf vorn und
   fallen aus einem Zeitraumfilter heraus.
-- E-Mails schreiben: Der Versandzweck ist immer „Werbung“ im Sinne der Werbesperre; auch eine
-  Serviceantwort an eine gesperrte Adresse und jede Nachricht aus einem untergeordneten
-  Mandanten wird deshalb blockiert (Rückmeldung an den Verfasser). Persönliches Senden nutzt
+- E-Mails schreiben: Jede Nachricht aus einem untergeordneten Mandanten wird blockiert
+  (Reichweite der Sperrliste, Rückmeldung an den Verfasser). Persönliches Senden nutzt
   fest Port 465 mit SSL. Die Kopie in *Gesendet* wird nur nach der Annahme durch den
   Mailserver mit dem nächsten Abruf angelegt; ein Postfach ohne IMAP erhält keine. Die Liste
   der Entwürfe zeigt die 100 zuletzt geänderten. Keine Vorlagen, Serienbriefe, zeitversetzter

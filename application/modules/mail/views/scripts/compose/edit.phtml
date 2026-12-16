@@ -15,6 +15,13 @@ $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), In
 $date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : '';
 $copies = (string)$draft['cc'] !== '' || (string)$draft['bcc'] !== '';
 $saved = (int)$draft['id'] > 0;
+// Suppression hints below each address field (Mail_Service_Compose::notices()); scripts replace them after changes.
+$hints = function (string $field) use ($e) {
+	$items = array_filter($this->hints, static fn(array $hint) => $hint['field'] === $field);
+	$html = '<ul class="dw-mail-hints" data-mail-hints="' . $field . '" aria-live="polite"' . ($items ? '' : ' hidden') . '>';
+	foreach ($items as $hint) $html .= '<li class="dw-mail-hint dw-mail-hint--' . $e($hint['state']) . '">' . $e($hint['address']) . ': ' . $e($hint['text']) . '</li>';
+	return $html . '</ul>';
+};
 ?>
 <div class="dw-mail-header">
 	<h2 class="dw-mail-title"><?php echo $e($title); ?></h2>
@@ -43,7 +50,7 @@ $saved = (int)$draft['id'] > 0;
 <?php endif; ?>
 <?php // One form for every step: scripts save it in the background; without scripts each button stores the shown state first. ?>
 <form class="dw-mail-compose" method="post" action="<?php echo $e($url('send')); ?>" enctype="multipart/form-data" data-autosave="false" data-mail-compose
-	data-save="<?php echo $e($url('save')); ?>" data-contacts="<?php echo $e($url('contacts')); ?>" data-edit="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => '__ID__'], 'default', true)); ?>"
+	data-save="<?php echo $e($url('save')); ?>" data-hints="<?php echo $e($url('hints')); ?>" data-contacts="<?php echo $e($url('contacts')); ?>" data-edit="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => '__ID__'], 'default', true)); ?>"
 	data-state-unsaved="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_UNSAVED')); ?>" data-state-saving="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_SAVING')); ?>"
 	data-state-saved="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_SAVED')); ?>" data-state-failed="<?php echo $e($this->translate('MAIL_COMPOSE_STATE_FAILED')); ?>"
 	data-confirm-discard="<?php echo $e($this->translate('MAIL_COMPOSE_DISCARD_CONFIRM')); ?>">
@@ -67,16 +74,19 @@ $saved = (int)$draft['id'] > 0;
 	<div class="dw-field dw-mail-compose__row">
 		<label class="dw-label" for="mail-to"><?php echo $e($this->translate('MAIL_TO')); ?></label>
 		<input class="dw-input" id="mail-to" name="recipients" autocomplete="off" spellcheck="false" maxlength="30000" value="<?php echo $e($draft['recipients']); ?>" data-mail-recipients aria-describedby="mail-recipients-help">
+		<?php echo $hints('recipients'); ?>
 	</div>
 	<details class="dw-mail-compose__copies"<?php echo $copies ? ' open' : ''; ?>>
 		<summary><?php echo $e($this->translate('MAIL_COMPOSE_COPIES')); ?></summary>
 		<div class="dw-field dw-mail-compose__row">
 			<label class="dw-label" for="mail-cc"><?php echo $e($this->translate('MAIL_CC')); ?></label>
 			<input class="dw-input" id="mail-cc" name="cc" autocomplete="off" spellcheck="false" maxlength="30000" value="<?php echo $e($draft['cc']); ?>" data-mail-recipients>
+			<?php echo $hints('cc'); ?>
 		</div>
 		<div class="dw-field dw-mail-compose__row">
 			<label class="dw-label" for="mail-bcc"><?php echo $e($this->translate('MAIL_BCC')); ?></label>
 			<input class="dw-input" id="mail-bcc" name="bcc" autocomplete="off" spellcheck="false" maxlength="30000" value="<?php echo $e($draft['bcc']); ?>" data-mail-recipients>
+			<?php echo $hints('bcc'); ?>
 		</div>
 	</details>
 	<p class="dw-field__description" id="mail-recipients-help"><?php echo $e($this->translate('MAIL_COMPOSE_RECIPIENTS_HELP')); ?></p>
