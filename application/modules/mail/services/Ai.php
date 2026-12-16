@@ -1,10 +1,13 @@
 <?php
 
 /**
- * AI hints for the INBOX of shared mailboxes: operator settings, the content that may be sent, the fixed instruction,
- * the result contract and its validation. Off unless the operator enables the service and the tenant in the private
- * file configs/mail.ini ([ai]) and an administrator of the tenant sets a mode for the shared mailbox (mailbox.aimode).
- * The web process never needs the key; only the analysis worker (application/cli/mail-ai.php) reads it.
+ * AI hints for the INBOX of shared mailboxes: access per tenant, the content that may be sent, the fixed instruction,
+ * the result contract and its validation. A tenant uses exactly one access (access()): its own Anthropic key, which its
+ * administrator stores encrypted and enables (mailaiaccess, Admin > Künstliche Intelligenz), or, while it has no own
+ * entry, an earlier release by the operator in the private file configs/mail.ini ([ai] clients[], key file of the
+ * worker). `[ai] enabled = 0` stops every analysis of the installation. An administrator of the tenant still sets a mode
+ * per shared mailbox (mailbox.aimode). The web process never reads the operator's key file; only the analysis worker
+ * (application/cli/mail-ai.php) opens a key, and only for the tenant of the work item.
  */
 final class Mail_Service_Ai
 {
@@ -20,31 +23,71 @@ final class Mail_Service_Ai
 	public const TEXT = 6000;
 	public const MAX_TOKENS = 2048;
 	public const KEY_ENV = 'DEWAWI_MAIL_AI_KEY_FILE';
-	private const LIMITS = ['calls_per_run' => [5, 1, 50], 'calls_per_day' => [50, 1, 5000]];
+	// Credential purpose of the own key (DEEC_Mail_Credentials::PURPOSES).
+	public const PURPOSE = 'anthropic';
+	public const DAILY = [50, 1, 5000];
+	private const LIMITS = ['calls_per_run' => [5, 1, 50], 'calls_per_day' => self::DAILY];
+	private const STOP = ['0', 'off', 'false', 'no'];
 	private static ?array $settings = null;
+	private static array $access = [];
 
-	/** @return array{enabled: bool, clients: list<int>, run: int, daily: int} */
+	/**
+	 * Operator settings of configs/mail.ini [ai]: stop ('operator' for an explicit `enabled = 0`, 'config' when the file
+	 * exists but cannot be read; a missing section is no stop), the earlier release of tenants for the operator's key
+	 * (enabled, clients, daily) and the calls per run of the installation.
+	 * @return array{stop: ?string, enabled: bool, clients: list<int>, run: int, daily: int}
+	 */
 	public static function settings(): array
 	{
 		if (self::$settings !== null) return self::$settings;
 		$path = BASE_PATH . DEEC_Mail_NetworkPolicy::FILE;
-		$ini = is_file($path) && !is_link($path) ? @parse_ini_file($path, true, INI_SCANNER_RAW) : [];
+		$ini = file_exists($path) || is_link($path) ? (is_file($path) && !is_link($path) ? @parse_ini_file($path, true, INI_SCANNER_RAW) : false) : [];
 		$ai = is_array($ini) && is_array($ini['ai'] ?? null) ? $ini['ai'] : [];
 		$limit = static fn(string $name) => filter_var($ai[$name] ?? self::LIMITS[$name][0], FILTER_VALIDATE_INT, ['options' => ['min_range' => self::LIMITS[$name][1], 'max_range' => self::LIMITS[$name][2]]]) ?: self::LIMITS[$name][0];
 		$clients = array_values(array_unique(array_map('intval', array_filter((array)($ai['clients'] ?? []), static fn($id) => ctype_digit((string)$id) && (int)$id > 0))));
-		return self::$settings = ['enabled' => ($ai['enabled'] ?? '') === '1' && $clients !== [], 'clients' => $clients, 'run' => $limit('calls_per_run'), 'daily' => $limit('calls_per_day')];
+		$stop = $ini === false ? 'config' : (is_string($ai['enabled'] ?? null) && in_array(strtolower(trim($ai['enabled'])), self::STOP, true) ? 'operator' : null);
+		return self::$settings = ['stop' => $stop, 'enabled' => $stop === null && ($ai['enabled'] ?? '') === '1' && $clients !== [], 'clients' => $clients, 'run' => $limit('calls_per_run'), 'daily' => $limit('calls_per_day')];
 	}
 
-	public static function reset(): void { self::$settings = null; }
+	public static function reset(): void { self::$settings = null; self::$access = []; }
 
-	/** Whether the operator enabled the service for this tenant. */
-	public static function enabled(int $clientId): bool
+	/**
+	 * The access of a tenant, read now: source 'own' (a row exists, also after its key was removed; then only it
+	 * applies), 'legacy' (released by the operator in mail.ini, without own row) or null; active when it may send now.
+	 * revision counts every change of an own access (stale forms); keyid identifies its stored key (a checksum of the
+	 * ciphertext, which changes with every newly stored key). Never contains a key or ciphertext.
+	 * @return array{source: ?string, enabled: bool, stored: bool, daily: int, revision: ?int, keyid: ?string, changed: ?string, active: bool}
+	 */
+	public static function access(Zend_Db_Adapter_Abstract $db, int $clientId): array
 	{
 		$settings = self::settings();
-		return $settings['enabled'] && in_array($clientId, $settings['clients'], true);
+		$row = $db->fetchRow('SELECT enabled, dailylimit, revision, SHA2(credential, 256) AS keyid, modified FROM mailaiaccess WHERE clientid = ?', [$clientId]);
+		if ($row) $access = ['source' => 'own', 'enabled' => (bool)$row['enabled'], 'stored' => $row['keyid'] !== null, 'daily' => (int)$row['dailylimit'], 'revision' => (int)$row['revision'],
+			'keyid' => $row['keyid'], 'changed' => $row['modified']];
+		elseif ($settings['enabled'] && in_array($clientId, $settings['clients'], true)) $access = ['source' => 'legacy', 'enabled' => true, 'stored' => true, 'daily' => $settings['daily'], 'revision' => null, 'keyid' => null, 'changed' => null];
+		else $access = ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => self::DAILY[0], 'revision' => null, 'keyid' => null, 'changed' => null];
+		return $access + ['active' => $settings['stop'] === null && $access['enabled'] && $access['stored']];
 	}
 
-	/** Mode in effect for a mailbox row (type, aimode): personal mailboxes and tenants not enabled are always off. */
+	/** Whether the tenant may use AI hints now (access(), read once per request or run). */
+	public static function enabled(int $clientId): bool
+	{
+		return (self::$access[$clientId] ??= self::access(Zend_Db_Table::getDefaultAdapter(), $clientId))['active'];
+	}
+
+	/** Context the own key is bound to: tenant and service. */
+	public static function context(int $clientId): array { return ['client' => $clientId, 'service' => self::PURPOSE]; }
+
+	/** Provider for the stored own key $keyid (access()); null when it is missing, replaced or cannot be opened (wrong or missing installation key). */
+	public static function provider(Zend_Db_Adapter_Abstract $db, int $clientId, string $keyid): ?DEEC_Ai_Provider
+	{
+		$sealed = $db->fetchOne('SELECT credential FROM mailaiaccess WHERE clientid = ? AND SHA2(credential, 256) = ?', [$clientId, $keyid]);
+		if (!is_string($sealed) || $sealed === '') return null;
+		try { return new DEEC_Ai_Anthropic(DEEC_Mail_Credentials::open(self::PURPOSE, self::context($clientId), $sealed), self::MODEL); }
+		catch (Throwable $exception) { return null; }
+	}
+
+	/** Mode in effect for a mailbox row (type, aimode): personal mailboxes and tenants without an active access are always off. */
 	public static function mode(int $clientId, array $mailbox): string
 	{
 		return self::enabled($clientId) && ($mailbox['type'] ?? '') === 'shared' && in_array($mailbox['aimode'] ?? 'off', self::MODES, true) ? (string)$mailbox['aimode'] : 'off';

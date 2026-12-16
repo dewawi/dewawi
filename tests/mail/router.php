@@ -20,12 +20,12 @@ if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
 // A host page in the real layout with the history container of an ERP object page (contact, document, task ...), as the
 // object's message tab provides it; the history itself comes from the real contacts/email/index route below.
 if (preg_match('#^/host/([a-z]+)/([a-z]+)/([0-9]+)(?:/contact/([0-9]+))?$#D', $path, $host)) $path = '/mail/host';
-// Mail routes and the communication history of contacts and ERP objects (contacts/email/index).
-if (!preg_match('#^/(mail|contacts)(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
+// Mail routes, the communication history of contacts and ERP objects (contacts/email/index) and the AI setup (admin/ai).
+if (!preg_match('#^/(mail|contacts|admin)(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
 $module = $parts[1];
 $controller = ($parts[2] ?? '') ?: 'index';
 $action = ($parts[3] ?? '') ?: 'index';
-if ($module === 'contacts' && "$controller/$action" !== 'email/index') { http_response_code(404); exit; }
+if ($module === 'contacts' && "$controller/$action" !== 'email/index' || $module === 'admin' && $controller !== 'ai') { http_response_code(404); exit; }
 $params = ['module' => $module, 'controller' => $controller, 'action' => $action];
 preg_match_all('#/([a-z]+)/([^/]+)#', $parts[4] ?? '', $pairs, PREG_SET_ORDER);
 foreach ($pairs as $pair) $params[$pair[1]] = rawurldecode($pair[2]);
@@ -33,7 +33,8 @@ $request = new Zend_Controller_Request_Http();
 $request->setModuleName($module)->setControllerName($controller)->setActionName($action)->setParams($params);
 $response = new Zend_Controller_Response_Http();
 $front = Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
-$front->setControllerDirectory(['default' => $root . '/application/controllers', 'mail' => $root . '/application/modules/mail/controllers', 'contacts' => $root . '/application/modules/contacts/controllers'])->setParam('noErrorHandler', true);
+$front->setControllerDirectory(['default' => $root . '/application/controllers', 'mail' => $root . '/application/modules/mail/controllers', 'contacts' => $root . '/application/modules/contacts/controllers',
+	'admin' => $root . '/application/modules/admin/controllers'])->setParam('noErrorHandler', true);
 $front->getRouter()->addDefaultRoutes();
 Zend_Controller_Action_HelperBroker::getStaticHelper('redirector')->setExit(false);
 $locale = $_GET['locale'] ?? $_COOKIE['locale'] ?? 'de_DE';
@@ -78,16 +79,18 @@ if ($module === 'contacts') {
 	exit;
 }
 $view = new Zend_View(['scriptPath' => $root . '/application/views/scripts']);
-$view->addScriptPath($root . '/application/modules/mail/views/scripts');
+$view->addScriptPath($root . '/application/modules/' . $module . '/views/scripts');
 $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+if ($module === 'admin') $view->addHelperPath($root . '/application/modules/admin/views/helpers', 'Zend_View_Helper');
 $view->language = $locale;
 $view->user = Zend_Registry::get('User');
 $renderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer');
 $renderer->setView($view);
 Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
 try {
-	if (!in_array($controller, ['index', 'mailbox', 'compose'], true)) throw new RuntimeException('Unknown fixture controller');
-	$class = 'Mail_' . ucfirst($controller) . 'Controller';
+	if ($module === 'mail' && !in_array($controller, ['index', 'mailbox', 'compose'], true)) throw new RuntimeException('Unknown fixture controller');
+	if ($module === 'admin') require_once $root . '/application/modules/admin/controllers/AiController.php';
+	$class = ucfirst($module) . '_' . ucfirst($controller) . 'Controller';
 	$instance = new $class($request, $response);
 	$instance->{$action . 'Action'}();
 	if (!$renderer->getNoRender() && !$response->isRedirect()) {
@@ -97,6 +100,11 @@ try {
 		$view->addScriptPath($root . '/application/layouts/scripts');
 		$response->setBody($view->render('layout.phtml'));
 	}
+} catch (Zend_Controller_Action_Exception $e) {
+	// The admin page refuses like the error controller does: status only, no details.
+	$refused = $module === 'admin' && in_array($e->getCode(), [403, 404, 405], true);
+	if (!$refused) error_log((string)$e);
+	$response->setHttpResponseCode($refused ? $e->getCode() : 500)->setBody($module === 'admin' ? 'Request refused' : 'Fixture request failed');
 } catch (Throwable $e) { error_log((string)$e); $response->setHttpResponseCode(500)->setBody('Fixture request failed'); }
 $csrf->dispatchLoopShutdown();
 (new Application_Plugin_SecurityHeaders())->setRequest($request)->setResponse($response)->dispatchLoopShutdown();

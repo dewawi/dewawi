@@ -114,6 +114,9 @@ $open = in_array($this->notice, ['sender', 'sender_failed'], true) || $sender['p
 		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_AI_SAVE')); ?></button>
 	</form>
 </details>
+<?php elseif ($this->aiSetup): ?>
+<p class="dw-field__description" id="mail-ai-setup"><?php echo $e($this->translate('MAIL_AI_SETUP')); ?>
+	<a href="<?php echo $e($this->url(['module' => 'admin', 'controller' => 'ai', 'action' => 'index'], null, true)); ?>"><?php echo $e($this->translate('MAIL_AI_SETUP_LINK')); ?></a></p>
 <?php endif; ?>
 
 <?php if ($this->folders): ?>

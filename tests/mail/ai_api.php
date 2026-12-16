@@ -1,26 +1,64 @@
 <?php
 
-// Fixture helper of tests/mail/ai_api.py: synthetic shared mailbox and messages, work items and their stored state.
+// Fixture helper of tests/mail/ai_api.py: synthetic shared mailboxes and messages of tenants 1 and 2, work items and
+// their stored state, and the own AI access of a tenant through the administrator service (Admin_Service_Ai). A key is
+// read from standard input, never from an argument.
 require __DIR__ . '/bootstrap.php';
 
 $db = Mail_Model_Database::adapter();
 $now = gmdate('Y-m-d H:i:s');
-$box = (int)$db->fetchOne("SELECT id FROM mailbox WHERE clientid = 1 AND name = 'API'");
+$client = (int)($argv[3] ?? 1);
+// 1601/1602 edit the mailbox "API" of tenant 1/2, 1603/1604 administrate tenant 1/2.
+$editor = $client === 2 ? 1602 : 1601;
+$box = (int)$db->fetchOne("SELECT id FROM mailbox WHERE clientid = ? AND name = 'API'", [$client]);
+$ai = static function () use ($client): Admin_Service_Ai { mailActor($client === 2 ? 1604 : 1603, $client, 1); return Admin_Service_Ai::current(); };
+$revision = static fn() => (int)$db->fetchOne('SELECT revision FROM mailaiaccess WHERE clientid = ?', [$client]);
+$refusal = static function (callable $run): string { try { return (string)$run(); } catch (DomainException|RuntimeException $exception) { return $exception->getMessage(); } };
 switch ($argv[1] ?? '') {
 	case 'setup':
-		$db->insert('user', ['id' => 1601, 'name' => 'API user', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
-		$db->insert('mailbox', ['clientid' => 1, 'name' => 'API', 'address' => 'api@ai.test', 'type' => 'shared', 'aimode' => 'manual', 'created' => $now]);
-		$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => (int)$db->lastInsertId(), 'userid' => 1601, 'canwork' => 1, 'created' => $now]);
+		foreach ([1601 => [1, 0], 1602 => [2, 0], 1603 => [1, 1], 1604 => [2, 1]] as $id => [$tenant, $admin]) {
+			$db->insert('user', ['id' => $id, 'name' => 'API user ' . $id, 'password' => 'fixture', 'clientid' => $tenant, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+		}
+		foreach ([1 => 1601, 2 => 1602] as $tenant => $user) {
+			$db->insert('mailbox', ['clientid' => $tenant, 'name' => 'API', 'address' => "api$tenant@ai.test", 'type' => 'shared', 'aimode' => 'manual', 'created' => $now]);
+			$db->insert('mailboxuser', ['clientid' => $tenant, 'mailboxid' => (int)$db->lastInsertId(), 'userid' => $user, 'canwork' => 1, 'created' => $now]);
+		}
 		break;
 	case 'job':
 		// One new message of a customer and its requested check.
 		$subject = $argv[2];
 		$raw = "From: Kundin <kundin-$subject@example.test>\r\nTo: API <api@ai.test>, Kollege <kollege@example.test>\r\nSubject: Anfrage $subject\r\nMessage-ID: <" . bin2hex(random_bytes(8)) . "@example.test>\r\n"
 			. "Content-Type: text/plain; charset=utf-8\r\n\r\nBitte senden Sie Preis und Lieferzeit für 2 Pumpen bis Freitag.\r\nTel. 030 1234567\r\n";
-		$id = (new Mail_Service_Import($db))->import(1, $box, $raw, ['folder' => 'INBOX'])['id'];
-		mailActor(1601, 1);
-		(new Mail_Model_Inbox())->analyse($id, false);
-		echo json_encode(['id' => $id, 'from' => "kundin-$subject@example.test"]);
+		$id = (new Mail_Service_Import($db))->import($client, $box, $raw, ['folder' => 'INBOX'])['id'];
+		mailActor($editor, $client);
+		echo json_encode(['id' => $id, 'from' => "kundin-$subject@example.test", 'request' => $refusal(fn() => (new Mail_Model_Inbox())->analyse($id, false))]);
+		break;
+	case 'own':
+		// argv: own <limit> <client> [switch]; the key on standard input; enabled.
+		$key = trim((string)stream_get_contents(STDIN));
+		echo json_encode(['result' => $refusal(fn() => $ai()->save($revision(), $key, true, $argv[2], ($argv[4] ?? '') === 'switch') ?? 'saved')]);
+		break;
+	case 'remove':
+		echo json_encode(['result' => $refusal(fn() => $ai()->remove($revision(), true) ?? 'removed')]);
+		break;
+	case 'test':
+		// The connection test of the administrator; $argv[2] 'again' keeps the time of the previous test.
+		if (($argv[2] ?? '') !== 'again') $db->update('mailaiaccess', ['tested' => null], ['clientid = ?' => $client]);
+		echo json_encode(['result' => $refusal(fn() => $ai()->test($revision()))]);
+		break;
+	case 'page':
+		// What the setup page shows (Admin_Service_Ai::state()).
+		echo json_encode($ai()->state());
+		break;
+	case 'manual':
+		// Fixture only: the administrator turns the mailbox on again after the switch (mail/mailbox, tested in ai.php).
+		$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $box]);
+		break;
+	case 'forget':
+		// Fixture only: the tenant without own entry again, as before E4.1a.
+		$db->delete('mailaiaccesslog', ['clientid = ?' => $client]);
+		$db->delete('mailaiaccess', ['clientid = ?' => $client]);
+		$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $box]);
 		break;
 	case 'state':
 		echo json_encode($db->fetchRow('SELECT state, error, attempts, generation, nextattempt, category, summary, model, inputtokens FROM mailai WHERE mailmessageid = ?', [(int)$argv[2]]));
@@ -31,7 +69,8 @@ switch ($argv[1] ?? '') {
 		break;
 	case 'dump':
 		// Everything stored for AI hints and the mailbox log, to prove that no key and no request was kept.
-		echo json_encode([$db->fetchAll('SELECT * FROM mailai'), $db->fetchAll('SELECT * FROM mailaiusage'), $db->fetchAll('SELECT * FROM mailboxlog'), $db->fetchAll('SELECT * FROM mailbox')]);
+		echo json_encode([$db->fetchAll('SELECT * FROM mailai'), $db->fetchAll('SELECT * FROM mailaiusage'), $db->fetchAll('SELECT * FROM mailboxlog'), $db->fetchAll('SELECT * FROM mailbox'),
+			$db->fetchAll('SELECT * FROM mailaiaccess'), $db->fetchAll('SELECT * FROM mailaiaccesslog')]);
 		break;
 	default:
 		exit(2);

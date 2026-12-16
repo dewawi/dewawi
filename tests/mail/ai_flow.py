@@ -1,8 +1,9 @@
 """AI hints over loopback HTTP with the real ACL and CSRF plugins: list tags and filters, the hint area of a message, checks
 requested only by POST with the CSRF token and only by editors, no content for readers of other tenants or administrators
 without membership, the bounded refresh without read-state changes, marking read with AI filters, the mailbox setting with
-its confirmation and log; then headless Chromium in German and English at 1280/390 px and screenshots. No model is called:
-results are synthetic rows."""
+its confirmation and log; then headless Chromium in German and English at 1280/390 px and screenshots. Afterwards the
+setup page of the own AI access (admin/ai, E4.1a) over HTTP and in Chromium. No model is called: results are synthetic
+rows, and the connection test is only posted where it is refused before any request."""
 from pathlib import Path
 import http.cookiejar
 import json
@@ -239,6 +240,125 @@ $db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => ''' + str(box) + r''
             subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{(1000 if width > 500 else 1600) * (2 if name == "ai-setting" else 1)}', '--screenshot='+str(target),
                                        '--user-data-dir='+str(work/f'chromium-ai-shot-{width}'), address+path], capture_output=True, timeout=60)
             check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+# Setup page (admin/ai): only active administrators of their home tenant; explicit POST with the token and the revision of
+# the form; the key field stays empty and neither key nor ciphertext reaches the HTML. The connection test is only sent
+# where it is refused before any request (no key, too early, stopped): this check runs outside the network namespace.
+setup = Session(4)
+access = lambda: php('echo json_encode($db->fetchRow("SELECT enabled, dailylimit, revision, credential IS NOT NULL AS stored, testresult FROM mailaiaccess WHERE clientid = 1") ?: null);')
+ciphertext = lambda: php('echo json_encode((string)$db->fetchOne("SELECT credential FROM mailaiaccess WHERE clientid = 1"));')
+revision = lambda body: re.search(r'name="revision" value="(\d+)"', body).group(1)
+flash = lambda: setup.get('/admin/ai/index')[1]
+status, page, headers = setup.get('/admin/ai/index')
+check(status == 200 and 'no-store' in headers.get('Cache-Control', '') and 'data-ai-state="legacy"' in page and 'data-ai-next="legacy"' in page and 'name="switch"' in page
+      and re.search(r'<input class="dw-input" type="password" id="dw-ai-key" name="key" value=""', page) and 'data-autosave="false"' in page and revision(page) == '0'
+      and 'Zugang des Betreibers' in page and 'Info (Nur auf Anfrage)' in page and access() is None, f'Setup page of the released tenant: {status} {page[:3000]}')
+for name, session, path in [('member', editor, '/admin/ai/index'), ('reader', reader, '/admin/ai/index'), ('other tenant', foreign, '/admin/ai/index'), ('tenant switch', Session(4, tenant=2), '/admin/ai/index')]:
+    status, body, _ = session.get(path)
+    check(status == 403 and 'dw-ai-key' not in body, f'Setup page refused: {name} ({status})')
+statuses = [setup.get(path)[0] for path in ['/admin/ai/save', '/admin/ai/test', '/admin/ai/remove', '/admin/ai/nothing']]
+check(statuses == [405, 405, 405, 405] and setup.post('/admin/ai/nothing', {})[0] == 404 and setup.post('/admin/ai/index', {})[0] == 405, f'Changes by POST only; unknown actions refused: {statuses}')
+key = 'fake-flow-' + os.urandom(16).hex()
+check(setup.post('/admin/ai/save', {'revision': 0, 'key': key, 'enabled': '1', 'dailylimit': '20', 'switch': '1'}, token=False)[0] == 403 and access() is None, 'No token, no change')
+check(editor.post('/admin/ai/save', {'revision': 0, 'key': key, 'enabled': '1', 'dailylimit': '20', 'switch': '1'})[0] == 403 and access() is None, 'Members cannot save')
+php('$db->update("user", ["admin" => 0], ["id = ?" => 4]); echo "null";')
+check(setup.get('/admin/ai/index')[0] == 403 and setup.post('/admin/ai/save', {'revision': 0, 'key': key, 'enabled': '1', 'dailylimit': '20', 'switch': '1'})[0] == 403 and access() is None,
+      'Administrator rights revoked in the database: refused despite the session')
+php('$db->update("user", ["admin" => 1], ["id = ?" => 4]); echo "null";')
+status, _, headers = setup.post('/admin/ai/save', {'revision': 0, 'key': key, 'enabled': '1', 'dailylimit': '20'})
+page = flash()
+check(status == 302 and re.search(r'/admin/ai(/index)?$', headers['Location']) and access() is None and 'Bitte die Umstellung auf den eigenen Zugang bestätigen.' in page,
+      f'The switch needs the confirmation: {status} {headers.get("Location")} {access()} {page[:2500]}')
+check(setup.post('/admin/ai/save', {'revision': 0, 'key': 'kurz', 'enabled': '1', 'dailylimit': '20', 'switch': '1'})[0] == 302 and access() is None and 'kein gültiger API-Schlüssel' in flash(), 'Invalid key refused')
+check(setup.post('/admin/ai/save', {'revision': 0, 'key': key, 'enabled': '1', 'dailylimit': '9999', 'switch': '1'})[0] == 302 and access() is None, 'Limit outside 1-5000 refused')
+waiting = php("echo json_encode((int)$db->fetchOne(\"SELECT COUNT(*) FROM mailai WHERE clientid = 1 AND state IN ('waiting', 'running')\"));")
+check(waiting > 0, 'Waiting checks before the switch')
+check(setup.post('/admin/ai/save', {'revision': 0, 'key': key, 'enabled': '1', 'dailylimit': '20', 'switch': '1', 'clientid': '2'})[0] == 302
+      and access() == {'enabled': '1', 'dailylimit': '20', 'revision': '1', 'stored': '1', 'testresult': None} and mode() == 'off'
+      and php("echo json_encode((int)$db->fetchOne(\"SELECT COUNT(*) FROM mailai WHERE clientid = 1 AND state IN ('waiting', 'running')\"));") == 0
+      and php('echo json_encode($db->fetchOne("SELECT COUNT(*) FROM mailaiaccess WHERE clientid = 2"));') == '0', 'Switched: own key, mailboxes off, waiting work dropped, foreign ids ignored')
+cipher = ciphertext()
+page = flash()
+check('Gespeichert.' in page and 'data-ai-next="mailbox"' in page and 'Gespeichert (verschlüsselt)' in page and 'name="switch"' not in page and revision(page) == '1'
+      and re.search(r'name="key" value=""', page) and key not in page and cipher not in page and cipher[:24] not in page and 'Vom Zugang des Betreibers auf den eigenen Zugang umgestellt' in page, 'Stored: state, next step, log')
+check(setup.post('/admin/ai/save', {'revision': 0, 'key': '', 'enabled': '0', 'dailylimit': '20'})[0] == 302 and access()['enabled'] == '1' and 'inzwischen geändert' in flash(), 'Stale form refused')
+ini = work/'configs/mail.ini'
+original = ini.read_text()
+
+
+def refused_test(revision_value, expected):
+    # Guard: a test is posted only where the service refuses it before any request (no key, too early or stopped).
+    row = php('echo json_encode($db->fetchRow("SELECT credential IS NULL AS none, tested > UTC_TIMESTAMP() - INTERVAL 20 SECOND AS recent FROM mailaiaccess WHERE clientid = 1"));')
+    if not (row['none'] == '1' or row['recent'] == '1' or '[ai]\nenabled = 0\n' in ini.read_text()):
+        raise RuntimeError('A connection test would leave the machine; refused by the test itself')
+    status, _, headers = setup.post('/admin/ai/test', {'revision': revision_value})
+    check(status == 302 and re.search(r'/admin/ai(/index)?$', headers['Location']) and expected in flash(), f'Test refused: {expected}')
+
+
+php('$db->update("mailaiaccess", ["tested" => gmdate("Y-m-d H:i:s"), "testresult" => "ok"], ["clientid = ?" => 1]); echo "null";')
+refused_test(1, 'Bitte einen Moment warten')
+check(access()['testresult'] == 'ok', 'An early repeat keeps the last result')
+page = setup.get('/admin/ai/index')[1]
+check(re.search(r'data-ai-test>Modell erreichbar · \d{4}-\d\d-\d\d \d\d:\d\d UTC<', page), 'Last test result shown')
+# Own access on: the mailbox page shows its own setting, no pointer.
+body = setup.get(f'/mail/mailbox/view/id/{box}')[1]
+check('id="mail-ai-setup"' not in body and 'Nur auf Anfrage' in body, 'Own access on: the mailbox offers its own setting')
+# Stop by the operator: the page tells it, the test is refused.
+ini.write_text(original.replace('[ai]\nenabled = 1\n', '[ai]\nenabled = 0\n'))
+page = setup.get('/admin/ai/index')[1]
+check('data-ai-state="stopped"' in page and 'Vom Betreiber angehalten' in page and re.search(r'<button type="submit" class="dw-btn" disabled', page), 'Stopped: shown, test button off')
+php('$db->update("mailaiaccess", ["tested" => null], ["clientid = ?" => 1]); echo "null";')
+refused_test(1, 'ein Test ist nicht möglich')
+ini.write_text(original)
+# Off, then removed: no fallback to the operator's release; the mailbox points administrators to the setup page.
+check(setup.post('/admin/ai/save', {'revision': 1, 'key': '', 'dailylimit': '20'})[0] == 302 and access()['enabled'] == '0' and access()['stored'] == '1', 'Switched off, key kept')
+check(setup.post('/admin/ai/remove', {'revision': 2})[0] == 302 and access()['stored'] == '1' and 'Bitte das Entfernen bestätigen' in flash(), 'Removal needs the confirmation')
+check(setup.post('/admin/ai/remove', {'revision': 2, 'confirm': '1'})[0] == 302 and access()['stored'] == '0' and 'Der Schlüssel wurde entfernt' in flash(), 'Removed')
+page = setup.get('/admin/ai/index')[1]
+check('data-ai-next="key"' in page and 'name="switch"' not in page and 'data-ai-test' not in page and 'Schlüssel entfernt' in page and cipher not in page, 'Removed: own access without key, no operator fallback')
+refused_test(3, 'Es ist kein eigener Schlüssel gespeichert')
+body = setup.get(f'/mail/mailbox/view/id/{box}')[1]
+check('id="mail-ai-setup"' in body and re.search(r'href="[^"]*/admin/ai(/index)?"', body) and 'KI einrichten' in body, 'Mailbox points to the setup page')
+check('id="mail-ai-setup"' not in editor.get(f'/mail/mailbox/view/id/{box}')[1], 'No pointer for members')
+check(key not in php('echo json_encode([$db->fetchAll("SELECT * FROM mailaiaccess"), $db->fetchAll("SELECT * FROM mailaiaccesslog")]);').__repr__(), 'Key not in the database')
+
+nav = php('''$ids = function (int $user, int $client, int $admin): array { mailActor($user, $client, $admin);
+	return array_merge(...array_map(fn(array $group) => array_column($group['items'], 'id'), (new Admin_Service_Navigation())->groups())); };
+echo json_encode([in_array('ai', $ids(4, 1, 1), true), in_array('ai', $ids(4, 2, 1), true), in_array('ai', $ids(1701, 1, 0), true)]);''')
+check(nav == [True, False, False], f'Navigation: setup page for administrators of their home tenant only: {nav}')
+
+# Headless Chromium: setup page in German and English at 1280/390 px; labelled controls in keyboard order, no overflow.
+setup_script = r"""
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ try {
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('load')),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};frame.src='/admin/ai/index?actor=4&tenant=1&locale=LOCALE'});
+  const doc=frame.contentDocument;
+  check(doc.documentElement.scrollWidth<=frame.clientWidth+1,'No horizontal overflow');
+  check(doc.querySelector('h1,h2')&&doc.body.textContent.includes(T.title),'Title');
+  const key=doc.getElementById('dw-ai-key');
+  check(key&&key.type==='password'&&key.value===''&&doc.querySelector('label[for=dw-ai-key]')&&key.getBoundingClientRect().width>=Math.min(280,frame.clientWidth-40),'Key field empty and labelled');
+  const controls=[...doc.querySelectorAll('.dw-ai-access input:not([type=hidden]),.dw-ai-access button,.dw-ai-access summary')];
+  check(controls.length>=4&&controls.every(c=>c.tabIndex>=0&&!c.disabled&&(c.labels&&c.labels.length||c.tagName!=='INPUT')),'Controls reachable by keyboard and labelled');
+  key.focus();check(doc.activeElement===key,'Key field focusable');
+  check(doc.querySelector('[data-ai-next]').textContent.includes(T.next),'Next step');
+  const table=doc.querySelector('.dw-ai-access__usage');check(table&&table.closest('.dw-table-wrap').getBoundingClientRect().right<=frame.clientWidth+1,'Usage table inside the frame');
+  result.textContent='PASS';
+ } catch (error) { result.textContent='FAIL: '+error.message; }
+})();
+"""
+setup_texts = {'de_DE': {'title': 'Künstliche Intelligenz', 'next': 'API-Schlüssel'}, 'en_US': {'title': 'Artificial intelligence', 'next': 'API key'}}
+for locale, text in setup_texts.items():
+    for width in [1280, 390]:
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:1400px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, setup_script.replace('LOCALE', locale).replace('TEXT', json.dumps(text))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=20000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-ai-setup-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1) == 'PASS', f'Setup page {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        target = shots/f'ai-setup-{locale[:2]}-{width}.png'
+        subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1300 if width > 500 else 2200}', '--screenshot='+str(target),
+                                   '--user-data-dir='+str(work/f'chromium-ai-shot-{width}'), address+f'/admin/ai/index?actor=4&tenant=1&locale={locale}'], capture_output=True, timeout=60)
+        check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+        print(f'{locale} {width}px: setup page PASS')
 export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')
 if export:
     shutil.copytree(shots, export, dirs_exist_ok=True)

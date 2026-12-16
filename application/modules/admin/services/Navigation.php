@@ -3,7 +3,8 @@
 /**
  * Single definition of the administration functions for the admin dashboard and the admin sidebar.
  * Visibility mirrors the existing server-side gates (Acl: admin module only for administrators,
- * updates only for the system operator, internal tags only for their owning client); it never replaces them.
+ * updates only for the system operator, internal tags only for their owning client, the own AI access only in the home
+ * tenant of an administrator); it never replaces them.
  */
 class Admin_Service_Navigation
 {
@@ -28,6 +29,8 @@ class Admin_Service_Navigation
 		'client' => ['group' => 'company', 'label' => 'ADMIN_CLIENTS', 'controller' => 'client'],
 		// Permissions have no own list; they are edited with each user.
 		'user' => ['group' => 'company', 'label' => 'ADMIN_USERS', 'controller' => 'user', 'description' => 'ADMIN_USERS_NAV_DESCRIPTION'],
+		// Own AI access of the tenant; only in the home tenant of the administrator's account.
+		'ai' => ['group' => 'company', 'label' => 'ADMIN_AI', 'controller' => 'ai', 'description' => 'ADMIN_AI_NAV_DESCRIPTION', 'requires' => 'homeAdmin'],
 		'item-category' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_CATEGORIES', 'controller' => 'category', 'params' => ['type' => 'item']],
 		'item-tag' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_TAGS', 'controller' => 'internaltag', 'params' => ['catalog' => 'items'], 'requires' => 'tags:items'],
 		'contact-category' => ['group' => 'masterdata', 'label' => 'ADMIN_CONTACT_CATEGORIES', 'controller' => 'category', 'params' => ['type' => 'contact']],
@@ -89,6 +92,7 @@ class Admin_Service_Navigation
 		$user = Zend_Registry::isRegistered('User') ? (array)Zend_Registry::get('User') : [];
 		if (empty($user['admin'])) return false;
 		if ($requirement === 'systemOperator') return DEEC_SystemOperator::allowed();
+		if ($requirement === 'homeAdmin') return Admin_Service_Ai::current() !== null;
 		if ($requirement !== null && str_starts_with($requirement, 'tags:')) return Application_Model_DbTable_Tag::canManage(substr($requirement, 5));
 		return $requirement === null;
 	}

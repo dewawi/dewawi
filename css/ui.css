@@ -3390,6 +3390,38 @@ cursor: default;
   .dw-system-updates dd { margin-bottom: 8px; }
 }
 
+/* Own AI access of the tenant (Admin > Künstliche Intelligenz). */
+.dw-ai-access { max-width: 52rem; min-width: 0; overflow-wrap: anywhere; }
+.dw-ai-access section { margin-block: 24px; }
+.dw-ai-access .dw-alert { flex-direction: column; align-items: stretch; }
+.dw-ai-access .dw-alert > p { margin: 0; }
+.dw-ai-access .dw-alert > p + p { margin-top: 6px; }
+.dw-ai-access__tenant .dw-badge { margin-inline-start: 8px; }
+.dw-ai-access__facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 16px; }
+.dw-ai-access__facts dt { font-weight: 600; }
+.dw-ai-access__facts dd { min-width: 0; margin: 0; }
+.dw-ai-access__form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-block: 16px; }
+.dw-ai-access__form .dw-field { width: 100%; max-width: 28rem; }
+.dw-ai-access__form .dw-field__description { margin: 0; }
+.dw-ai-access__limit .dw-input { max-width: 10rem; }
+.dw-ai-access__check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.dw-ai-access__check input { width: 17px; height: 17px; margin: 0; }
+.dw-ai-access__usage { table-layout: auto; }
+.dw-ai-access__usage :is(th, td) { overflow-wrap: normal; word-break: normal; }
+.dw-ai-access__usage :is(thead th:not(:first-child), td) { text-align: right; font-variant-numeric: tabular-nums; }
+.dw-ai-access__usage tbody th { padding: 10px 12px; border-bottom: 1px solid #eef2f7; text-align: start; }
+.dw-ai-access__more { margin-block: 16px; }
+.dw-ai-access__more summary { cursor: pointer; font-weight: 600; min-height: 36px; }
+.dw-ai-access__log { list-style: none; padding: 0; }
+.dw-ai-access__log li { padding-block: 6px; border-top: 1px solid var(--dw-color-border); }
+.dw-ai-access :focus-visible { outline: 2px solid var(--dw-color-primary); outline-offset: 3px; }
+@media (max-width: 600px) {
+  .dw-ai-access__facts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .dw-ai-access__facts dd { margin-bottom: 8px; }
+  .dw-ai-access__usage :is(th, td):nth-child(n+4) { display: none; }
+  .dw-ai-access__usage :is(thead th, tbody th, td) { padding-inline: 8px; }
+}
+
 /* Article technical source preview and revision controls. */
 .dw-item-technical form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin-block: 1rem; }
 .dw-item-technical label { display: flex; flex-direction: column; min-width: 0; max-width: 100%; }

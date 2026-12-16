@@ -142,6 +142,17 @@ Entwicklungsstand.
   eigener Text ohne Adressen, Anhänge, Zitate, Weiterleitungen und Signatur; Grenzen je Lauf und
   Tag, getrennte Fehlerarten, Status ohne Netzwerk. Siehe
   [KI-Hinweise](docs/mail-inbox.md#ai-hints-e41).
+- KI für das eigene Unternehmen einrichten (E4.1a): Unter *Einstellungen → Unternehmen und
+  Benutzer → Künstliche Intelligenz* hinterlegt die Administration eines Unternehmens den
+  API-Schlüssel des eigenen Anthropic-Kontos (verschlüsselt gespeichert, nie wieder angezeigt),
+  schaltet die KI-Hinweise ein und legt ein Tageslimit fest (1–5000 Prüfungen, Standard 50).
+  Die Seite zeigt Zustand und nächsten Schritt, freigegebene Postfächer, Nutzung heute und im
+  Monat (UTC), die verbleibenden Prüfungen und ein Änderungsprotokoll ohne Werte; „Verbindung
+  testen“ fragt nur die Modellangaben ab (kein Mailinhalt, keine Kosten für Auswertungen). Ein
+  Unternehmen mit eigenem Zugang nutzt ausschließlich diesen, auch nach dem Entfernen des
+  Schlüssels; bisher vom Betreiber freigegebene Unternehmen arbeiten unverändert weiter, bis sie
+  mit Bestätigung umstellen. Die Postfachseite verweist Administratoren ohne nutzbaren Zugang auf
+  die Einrichtung. Siehe [eigener Zugang](docs/mail-inbox.md#own-access-per-company-e41a).
 
 ### Verbesserungen
 
@@ -431,6 +442,13 @@ Entwicklungsstand.
   durch Mitglieder mit Bearbeitungsrecht. Modus, Mitgliedschaft, Ordner, Nachrichtenstand und
   Mandantenfreigabe werden vor dem Senden und vor dem Übernehmen eines Ergebnisses erneut
   geprüft; ein Kontowechsel schaltet die KI-Hinweise des Postfachs aus.
+- Eigener KI-Zugang (E4.1a): Der Schlüssel eines Unternehmens wird mit dem Installationsschlüssel
+  verschlüsselt, an Unternehmen und Zweck gebunden und erscheint weder in Seiten, Ausgaben,
+  Protokollen noch Exporten. Einrichtung nur durch aktive Administratoren im eigenen Unternehmen
+  (Prüfung in der Datenbank, nicht nach einem Mandantenwechsel), nur per POST mit CSRF-Token und
+  Revisionsprüfung gegen veraltete Formulare. Abschalten, Entfernen und Schlüsselwechsel verwerfen
+  wartende und laufende Prüfungen; der Worker prüft Zugang und Schlüssel vor dem Senden und vor dem
+  Übernehmen erneut. `enabled = 0` und eine unlesbare `configs/mail.ini` halten alle Übertragungen an.
 - E-Mails schreiben (E3): Senderecht für gemeinsame Postfächer getrennt vom Lese- und
   Bearbeitungsrecht, standardmäßig aus, nur ausdrücklich und protokolliert (Selbstfreigabe
   eines Administrators mit Bestätigung); persönliches Senden nur mit dem Recht „E-Mails
@@ -601,6 +619,10 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/018-mail-ai-hints.sql` (hängt von 017 ab): `mailbox.aimode` (für alle
   Postfächer `off`), `mailai` (Auftrag und Ergebnis je Nachricht, mit ihr gelöscht) und
   `mailaiusage` (Aufrufe, Fehler und Token je Mandant und Tag). Keine Datenänderung, keine Aufträge.
+- Migration `1.1.9-1.2.0/019-mail-ai-access.sql` (hängt von 018 ab): `mailaiaccess` (eigener
+  KI-Zugang je Unternehmen: eingeschaltet, Tageslimit, verschlüsselter Schlüssel, Revision,
+  letzter Verbindungstest) und `mailaiaccesslog` (Änderungen ohne Werte). Beide leer; keine
+  Datenänderung, bestehende Freigaben bleiben unverändert.
 
 ### Upgrade-Hinweise
 
@@ -712,6 +734,11 @@ Entwicklungsstand.
   Schlüsselwechsel, Abschalten und das Vorgehen nach einer Wiederherstellung:
   [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints). Rechtsgrundlage,
   Auftragsverarbeitung, Drittlandübermittlung und Aufbewahrung prüft der Betreiber.
+- Eigener KI-Zugang (Migration 019): Nach dem Update ändert sich nichts; die bisherige Freigabe gilt
+  weiter. Für den eigenen Zugang genügt ein Cron-Eintrag für `application/cli/mail-ai.php` (ohne
+  Schlüsseldatei) und die Einrichtung auf der neuen Seite; Reihenfolge, Umstellung und das Vorgehen
+  nach einer Wiederherstellung: [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
+  Der Schlüssel ist nur mit `configs/mail-credentials.key` lesbar; beides zusammen sichern.
 
 ### Bekannte Einschränkungen
 
@@ -789,6 +816,9 @@ Entwicklungsstand.
   nur auf Deutsch. Die Qualität der Vorschläge und die tatsächlichen Kosten sind nur im Betrieb
   messbar; die Tests verwenden einen simulierten Dienst. Bereits übermittelte Inhalte lassen sich
   durch Abschalten nicht zurückholen.
+- Eigener KI-Zugang: nur Anthropic mit Claude Haiku 5.5, kein Schlüssel je Postfach, keine
+  Kostenanzeige in Euro (Abrechnung im Anthropic-Konto); das Tageslimit begrenzt die Zahl der
+  Anfragen, nicht die Kosten. Auf schmalen Bildschirmen zeigt die Nutzungstabelle keine Token.
 
 ## 1.1.9 – 12.12.2026
 

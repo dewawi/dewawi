@@ -47,7 +47,7 @@ $schema = static function (string $name, array $without = [], bool $before = fal
 	$pdo->exec('CREATE DATABASE ' . $name . ' CHARACTER SET utf8mb4');
 	$pdo->exec('USE ' . $name);
 	$pdo->exec('SET foreign_key_checks = 0');
-	foreach (array_diff(['ebayaccount', 'mailbox', 'user', 'config', 'shop'], $without) as $table) {
+	foreach (array_diff(['ebayaccount', 'mailbox', 'user', 'config', 'shop', 'mailaiaccess'], $without) as $table) {
 		check(preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\n\) ENGINE=[^;]+;/s', $structure, $match) === 1, 'Schema missing: ' . $table);
 		$pdo->exec($match[0]);
 	}
@@ -92,7 +92,7 @@ $context = ['ebayaccount', 7, 1, 'sftp', ['upload.example.test', 22, 'seller-7']
 check(DEEC_Mail_Credentials::open('ebay', $context, $sealed) === $secret && fails(fn() => DEEC_Mail_Credentials::open('smtp', $context, $sealed)) === 'MAIL_CREDENTIAL_INVALID', 'eBay ciphertext readable for SMTP');
 check(DEEC_Ebay_Credentials::state('sftp', ['ftpcredential' => DEEC_Mail_Credentials::seal($db, 'smtp', $context, $secret)] + $base) === 'reauthorize', 'SMTP ciphertext accepted as eBay credential');
 check(DEEC_Ebay_Credentials::state('sftp', ['ftpcredential' => DEEC_Mail_Credentials::encrypt($db, 7, 1, $secret)['credential']] + $base) === 'reauthorize', 'IMAP ciphertext accepted as eBay credential');
-check(DEEC_Mail_Credentials::PURPOSES === ['smtp' => 1, 'ebay' => 2] && DEEC_Mail_Credentials_Previous::PURPOSES === ['smtp' => 1], 'Key derivation ids changed or reused');
+check(DEEC_Mail_Credentials::PURPOSES === ['smtp' => 1, 'ebay' => 2, 'anthropic' => 3] && DEEC_Mail_Credentials_Previous::PURPOSES === ['smtp' => 1], 'Key derivation ids changed or reused');
 // Changed ciphertexts never fall back to a plaintext beside them.
 $raw = base64_decode(substr($sealed, 3));
 foreach (['flipped' => 'v2:' . base64_encode(substr($raw, 0, -1) . chr(ord($raw[-1]) ^ 1)), 'truncated' => substr($sealed, 0, -8), 'nonce' => 'v2:' . base64_encode(str_repeat("\0", 24) . substr($raw, 24)),
@@ -152,8 +152,31 @@ unlink($keyFile);
 rename($keyFile . '.moved', $keyFile);
 check(file_get_contents($keyFile) === $keyBytes && DEEC_Ebay_Credentials::secret('sftp', $row($id)) === $secret, 'Restored key does not open the credential');
 $db->delete('ebayaccount');
-// Before migration 008 (no eBay columns) the check works; without a mail table it fails instead of reading "nothing stored".
-$old = $schema('ebay_before', [], true);
+
+// --- Own AI keys (purpose anthropic, E4.1a): counted alone, bound to tenant and service, never opened with another key ---
+$db->query('SET foreign_key_checks = 0');
+$aiKey = 'fake-ai-' . bin2hex(random_bytes(16));
+$aiContext = ['client' => 7, 'service' => 'anthropic'];
+$aiSealed = DEEC_Mail_Credentials::seal($db, 'anthropic', $aiContext, $aiKey);
+check(str_starts_with($aiSealed, 'v2:') && !str_contains($aiSealed, $aiKey) && DEEC_Mail_Credentials::open('anthropic', $aiContext, $aiSealed) === $aiKey, 'AI key not sealed or not readable');
+check(fails(fn() => DEEC_Mail_Credentials::open('anthropic', ['client' => 9, 'service' => 'anthropic'], $aiSealed)) === 'MAIL_CREDENTIAL_INVALID'
+	&& fails(fn() => DEEC_Mail_Credentials::open('smtp', $aiContext, $aiSealed)) === 'MAIL_CREDENTIAL_INVALID' && fails(fn() => DEEC_Mail_Credentials::open('ebay', $aiContext, $aiSealed)) === 'MAIL_CREDENTIAL_INVALID'
+	&& fails(fn() => DEEC_Mail_Credentials::open('anthropic', $aiContext, DEEC_Mail_Credentials::seal($db, 'smtp', $aiContext, $aiKey))) === 'MAIL_CREDENTIAL_INVALID', 'AI key followed another tenant or purpose');
+check(fails(fn() => DEEC_Mail_Credentials_Previous::open('anthropic', $aiContext, $aiSealed)) === 'Invalid credential purpose', 'Previous version reads AI keys');
+$db->insert('mailaiaccess', ['clientid' => 7, 'enabled' => 1, 'dailylimit' => 50, 'credential' => $aiSealed, 'revision' => 1, 'created' => gmdate('Y-m-d H:i:s'), 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => 1]);
+check(DEEC_Mail_Credentials::stored($db), 'AI ciphertext alone not counted');
+rename($keyFile, $keyFile . '.moved');
+check(!DEEC_Mail_Credentials::ready($db) && fails(fn() => DEEC_Mail_Credentials::seal($db, 'anthropic', $aiContext, 'new-key-value-123456789')) === 'MAIL_KEY_MISSING'
+	&& fails(fn() => DEEC_Mail_Credentials::open('anthropic', $aiContext, $aiSealed)) !== null && !file_exists($keyFile), 'A missing key was replaced while only AI ciphertexts exist');
+file_put_contents($keyFile, 'DEWAWI-MAIL-KEY-1 ' . base64_encode(random_bytes(32)) . "\n");
+check(fails(fn() => DEEC_Mail_Credentials::open('anthropic', $aiContext, $aiSealed)) === 'MAIL_CREDENTIAL_INVALID', 'Another key opened a stored AI key');
+unlink($keyFile);
+rename($keyFile . '.moved', $keyFile);
+check(file_get_contents($keyFile) === $keyBytes && DEEC_Mail_Credentials::open('anthropic', $aiContext, $aiSealed) === $aiKey, 'Restored key does not open the AI key');
+$db->delete('mailaiaccess');
+$db->query('SET foreign_key_checks = 1');
+// Before migration 008 (no eBay columns) and 019 (no mailaiaccess) the check works; without a mail table it fails instead of reading "nothing stored".
+$old = $schema('ebay_before', ['mailaiaccess'], true);
 $oldId = $insert(['clientid' => 7, 'ftphost' => 'upload.example.test', 'ftpusername' => 'u', 'ftptoken' => 'legacy-plain'], $old);
 $legacy = new DEEC_Ebay_Credentials($old);
 check(!DEEC_Mail_Credentials::stored($old) && !$legacy->ready() && $legacy->secure() === null && fails(fn() => $legacy->convert(str_repeat('0', 64))) === 'schema_missing', 'Schema before migration 008 not handled');

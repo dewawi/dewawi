@@ -72,7 +72,7 @@ $targets = [];
 foreach ($items as $id => $item) {
 	check(preg_match('/^[a-z]+(-[a-z]+)?$/D', $id) === 1 && isset($groups[$item['group']]), 'Invalid function id or group: ' . $id);
 	check(array_diff(array_keys($item), ['group', 'label', 'controller', 'params', 'requires', 'description']) === [], 'Unknown function attribute: ' . $id);
-	check(!isset($item['requires']) || in_array($item['requires'], ['systemOperator', 'tags:items', 'tags:contacts'], true), 'Unknown requirement: ' . $id);
+	check(!isset($item['requires']) || in_array($item['requires'], ['systemOperator', 'tags:items', 'tags:contacts', 'homeAdmin'], true), 'Unknown requirement: ' . $id);
 	$targets[] = $item['controller'] . json_encode($item['params'] ?? []);
 }
 check(count(array_unique($targets)) === count($items), 'Two functions share one target');
@@ -80,7 +80,8 @@ check(array_keys($groups) === array_values(array_unique(array_column($items, 'gr
 foreach ($groups as $id => $group) check(in_array('dw-icon-' . $group['icon'], $symbols, true), 'Group symbol missing from catalog: ' . $id);
 check(array_keys(array_filter($groups, static fn(array $group): bool => isset($group['scope']))) === ['system'], 'Only the system group is installation-wide');
 check(array_keys(array_filter($items, static fn(array $item): bool => $item['group'] === 'system')) === ['updates', 'info', 'module'], 'Installation-wide functions changed');
-check(($items['updates']['requires'] ?? null) === 'systemOperator' && ($items['item-tag']['requires'] ?? null) === 'tags:items' && ($items['contact-tag']['requires'] ?? null) === 'tags:contacts', 'Server gates not mirrored');
+check(($items['updates']['requires'] ?? null) === 'systemOperator' && ($items['item-tag']['requires'] ?? null) === 'tags:items' && ($items['contact-tag']['requires'] ?? null) === 'tags:contacts'
+	&& ($items['ai']['requires'] ?? null) === 'homeAdmin' && $items['ai']['group'] === 'company', 'Server gates not mirrored');
 
 // Translations: every label and note exists in both locales, is not the key and is unique where it names a function.
 foreach (['de_DE', 'en_US'] as $locale) {
@@ -110,7 +111,9 @@ $visible = static function (?array $user, array $client = ['id' => 7, 'parentid'
 	return $result;
 };
 $admin = ['id' => 5, 'clientid' => 7, 'admin' => 1, 'activated' => 1, 'deleted' => 0];
-$all = array_keys($items);
+// The own AI access needs the home tenant of the account, read from the database; without one it stays hidden
+// (visible case and its server gate: tests/mail/ai_flow.py).
+$all = array_values(array_diff(array_keys($items), ['ai']));
 check($visible(null) === [], 'Navigation without user');
 check($visible(['admin' => 0] + $admin, ['id' => 7], 5) === [], 'Navigation for non-administrator');
 check($visible(['admin' => '0'] + $admin) === [], 'Navigation for string non-administrator');

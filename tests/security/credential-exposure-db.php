@@ -83,7 +83,7 @@ foreach (Admin_ExportController::SECRET_COLUMNS as $table => $columns) {
 	check(in_array($table, Admin_ExportController::TABLES, true) && !array_diff(array_intersect($columns, $schema[$table]['columns']), $columns), "Secret column list names an unknown table: $table");
 }
 // Tables holding passwords, SMTP or mailbox credentials and their bindings are not exported at all.
-foreach (['user', 'config', 'mailbox', 'ebayaccount', 'portal', 'client', 'magentouser'] as $table) check(!in_array($table, Admin_ExportController::TABLES, true), "Table with credentials is exported: $table");
+foreach (['user', 'config', 'mailbox', 'ebayaccount', 'portal', 'client', 'magentouser', 'mailaiaccess', 'mailaiaccesslog'] as $table) check(!in_array($table, Admin_ExportController::TABLES, true), "Table with credentials is exported: $table");
 
 // CSV and SQL exports contain the own data without any access secret and nothing of the foreign tenant.
 final class CredentialExportController extends Admin_ExportController

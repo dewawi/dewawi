@@ -613,4 +613,6 @@ return [
 	'MAIL_LOG_AI_MANUAL' => 'AI hints on request only',
 	'MAIL_LOG_AI_AUTO' => 'AI hints for new messages switched on',
 	'MAIL_LOG_AI_ACCOUNT' => 'AI hints switched off after an account change',
+	'MAIL_AI_SETUP' => 'AI hints are not switched on for this company.',
+	'MAIL_AI_SETUP_LINK' => 'Set up AI',
 ];

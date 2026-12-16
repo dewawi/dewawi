@@ -613,4 +613,6 @@ return [
 	'MAIL_LOG_AI_MANUAL' => 'KI-Hinweise nur auf Anfrage',
 	'MAIL_LOG_AI_AUTO' => 'KI-Hinweise für neue Nachrichten eingeschaltet',
 	'MAIL_LOG_AI_ACCOUNT' => 'KI-Hinweise wegen Kontowechsel ausgeschaltet',
+	'MAIL_AI_SETUP' => 'KI-Hinweise sind für dieses Unternehmen nicht eingeschaltet.',
+	'MAIL_AI_SETUP_LINK' => 'KI einrichten',
 ];
