@@ -378,15 +378,17 @@ try {
 	// A new password or its removal only writes the credential column: the old schema refuses the save as a whole.
 	$shop = ['id' => 60, 'clientid' => 3, 'smtphost' => 'mail.test', 'smtpuser' => 's60@mail.test', 'smtppass' => ''];
 	$stored = $row('shop', 60);
-	foreach ([['smtppass' => 'new-plain'], ['smtppassremove' => '1']] as $posted) {
-		$values = DEEC_Mail_Smtp::values($db, 'shop', $shop, $posted);
-		check(array_key_exists('smtppass', $values) && $values['smtppass'] === null && fails(fn() => $db->update('shop', $values, 'id = 60')) !== 'none' && $row('shop', 60) == $stored, 'No password is stored before the update');
-	}
+	// The settings models name the pending update as the state of the password field (formState()).
+	$model = ['smtpstate' => DEEC_Mail_Smtp::formState('shop', $shop)] + $shop;
+	check($model['smtpstate'] === 'update' && DEEC_Mail_Smtp::formState('user', $row('user', 20)) === DEEC_Mail_Smtp::state('user', $row('user', 20)), 'Form state names the pending update');
+	foreach ([['smtppass' => 'new-plain'], ['smtppassremove' => '1']] as $posted) foreach ([$shop, $model] as $current)
+		check(fails(fn() => DEEC_Mail_Smtp::values($db, 'shop', $current, $posted)) === 'MESSAGES_SMTP_UPDATE_PENDING' && $row('shop', 60) == $stored, 'No password is stored before the update, with a clear message');
 	check(DEEC_Mail_Smtp::values($db, 'shop', $shop, ['smtphost' => 'mail.test', 'smtppass' => '']) === ['smtphost' => 'mail.test'], 'Other settings still save before the update');
 	check(DEEC_Mail_SmtpConversion::check($db) === null && fails(fn() => (new DEEC_Mail_SmtpConversion($db))->approve(['x'])) === 'schema_missing', 'Approval waits for the update');
 } finally {
 	$db->query('ALTER TABLE shop RENAME COLUMN smtpcredential_pending TO smtpcredential');
 }
+check(str_starts_with((string)DEEC_Mail_Smtp::values($db, 'shop', ['smtpstate' => 'none'] + $shop, ['smtppass' => 'after-update'])['smtpcredential'], 'v2:'), 'A settings model row stores passwords once the update ran');
 $db->query('DROP TABLE ' . DEEC_UpdateDatabase::TABLE);
 array_map('unlink', glob($sessions . '/sess_*'));
 

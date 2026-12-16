@@ -15,6 +15,7 @@
 	'USERS_SMTP_PASSWORD_READY' => 'Ein Passwort ist verschlüsselt gespeichert. Leer lassen, um es beizubehalten.',
 	'USERS_SMTP_PASSWORD_REAUTHORIZE' => 'Bitte Passwort erneut eingeben: Das gespeicherte Passwort gilt nicht für die aktuellen Servereinstellungen.',
 	'USERS_SMTP_PASSWORD_UNAVAILABLE' => 'Das gespeicherte Passwort kann derzeit nicht gelesen werden. Bitte den Betreiber der Installation informieren.',
+	'USERS_SMTP_PASSWORD_UPDATE' => 'Ein Passwort kann erst nach dem ausstehenden Datenbank-Update gespeichert werden.',
 	'USERS_SMTP_PASSWORD_REMOVE' => 'Gespeichertes Passwort entfernen',
 	'USERS_TITLE' => 'Benutzer',
 	'USERS_ACCOUNT' => 'Benutzerkonto',

@@ -70,6 +70,15 @@ final class DEEC_Mail_Smtp
 		return DEEC_Mail_Credentials::open('smtp', self::context($source, $row, null), (string)($row['smtpcredential'] ?? ''));
 	}
 
+	/**
+	 * State for the settings forms: as state(), or 'update' for a row read before migration 1.1.9-1.2.0/004 (no credential
+	 * column yet): no password can be stored until the database update ran.
+	 */
+	public static function formState(string $source, array $row): string
+	{
+		return array_key_exists('smtpcredential', $row) ? self::state($source, $row) : 'update';
+	}
+
 	/** none, ready, reauthorize or unavailable (key missing or unusable); never returns the password. */
 	public static function state(string $source, array $row): string
 	{
@@ -104,7 +113,7 @@ final class DEEC_Mail_Smtp
 		$form->setValue('smtppass', '');
 		$form->setValue('smtppassremove', 0);
 		$form->setElementData('smtppass', ['description' => $prefix . 'SMTP_PASSWORD_' . strtoupper($state)]);
-		if ($state === 'none') $form->setElementData('smtppassremove', ['type' => 'hidden']);
+		if (in_array($state, ['none', 'update'], true)) $form->setElementData('smtppassremove', ['type' => 'hidden']);
 	}
 
 	/**
@@ -118,13 +127,17 @@ final class DEEC_Mail_Smtp
 
 	/**
 	 * Turns posted password fields into stored values: a new password is encrypted for the endpoint of the saved
-	 * settings, 'smtppassremove' removes the stored one, an empty field keeps it. Plaintext is never stored.
+	 * settings, 'smtppassremove' removes the stored one, an empty field keeps it. Plaintext is never stored. $row is the
+	 * stored row, or the row of a settings model without secrets but with its formState() as 'smtpstate'; before
+	 * migration 004 a new password or its removal is refused with MESSAGES_SMTP_UPDATE_PENDING, other settings still save.
 	 */
 	public static function values(Zend_Db_Adapter_Abstract $db, string $source, array $row, array $values): array
 	{
 		$password = $values['smtppass'] ?? null;
 		$remove = !empty($values['smtppassremove']);
 		unset($values['smtppass'], $values['smtppassremove']);
+		if (($remove || (is_string($password) && $password !== '')) && !array_key_exists('smtpcredential', $row) && ($row['smtpstate'] ?? 'update') === 'update')
+			throw new DomainException('MESSAGES_SMTP_UPDATE_PENDING');
 		// Shops never had the unencrypted binding of migration 003.
 		$clear = ['smtppass' => null] + ($source === 'shop' ? [] : ['smtpbinding' => null]);
 		if ($remove) return $values + ['smtpcredential' => null] + $clear;

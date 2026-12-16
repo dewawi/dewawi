@@ -14,6 +14,7 @@
 	'USERS_SMTP_PASSWORD_READY' => 'A password is stored encrypted. Leave blank to keep it.',
 	'USERS_SMTP_PASSWORD_REAUTHORIZE' => 'Please enter the password again: the stored password does not apply to the current server settings.',
 	'USERS_SMTP_PASSWORD_UNAVAILABLE' => 'The stored password cannot be read at the moment. Please inform the operator of this installation.',
+	'USERS_SMTP_PASSWORD_UPDATE' => 'A password can only be stored after the pending database update.',
 	'USERS_SMTP_PASSWORD_REMOVE' => 'Remove stored password',
 	'USERS_TITLE' => 'Users',
 	'USERS_ACCOUNT' => 'User account',

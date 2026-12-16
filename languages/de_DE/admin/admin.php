@@ -158,6 +158,7 @@
 	'ADMIN_SMTP_PASSWORD_READY' => 'Ein Passwort ist verschlüsselt gespeichert. Leer lassen, um es beizubehalten.',
 	'ADMIN_SMTP_PASSWORD_REAUTHORIZE' => 'Bitte Passwort erneut eingeben: Das gespeicherte Passwort gilt nicht für die aktuellen Servereinstellungen.',
 	'ADMIN_SMTP_PASSWORD_UNAVAILABLE' => 'Das gespeicherte Passwort kann derzeit nicht gelesen werden. Bitte den Betreiber der Installation informieren.',
+	'ADMIN_SMTP_PASSWORD_UPDATE' => 'Ein Passwort kann erst nach dem ausstehenden Datenbank-Update gespeichert werden.',
 	'ADMIN_SMTP_PASSWORD_REMOVE' => 'Gespeichertes Passwort entfernen',
 	'ADMIN_SMTP_FIXED_CONNECTION' => 'Benachrichtigungen des Shops werden mit Anmeldung über Port 465 (SSL/TLS) versendet.',
 	'ADMIN_SMTP_SSL' => 'SSL/TLS',

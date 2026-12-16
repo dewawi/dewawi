@@ -158,6 +158,7 @@
 	'MESSAGES_SMTP_PASSWORD_REAUTHORIZE' => 'Please enter the SMTP password again in the email settings: it does not apply to the current server settings or has not been confirmed yet.',
 	'MESSAGES_SMTP_PASSWORD_TOO_LONG' => 'The SMTP password is too long: at most 725 bytes. Accented and special characters count several times.',
 	'MESSAGES_SMTP_PASSWORD_UNAVAILABLE' => 'The SMTP password cannot be stored or read securely at the moment. Please inform the operator of this installation.',
+	'MESSAGES_SMTP_UPDATE_PENDING' => 'The SMTP password can only be stored after the pending database update. Enter it again afterwards or inform the operator of this installation.',
 	'MESSAGES_SMTP_ACCOUNT_INCOMPLETE' => 'Please save the SMTP server and username first (in the tenant settings also port and authentication), then enter the password.',
 	'MESSAGES_SMTP_SERVER_NOT_ALLOWED' => 'The SMTP server is not allowed for password login or cannot be reached securely.',
 	'MESSAGES_PASSWORD_TOO_SHORT' => 'The password must be at least 15 characters long, for example a sentence of several words.',

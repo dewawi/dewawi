@@ -158,6 +158,7 @@
 	'MESSAGES_SMTP_PASSWORD_REAUTHORIZE' => 'Bitte das SMTP-Passwort in den E-Mail-Einstellungen erneut eingeben: Es gilt nicht für die aktuellen Servereinstellungen oder wurde noch nicht bestätigt.',
 	'MESSAGES_SMTP_PASSWORD_TOO_LONG' => 'Das SMTP-Passwort ist zu lang: höchstens 725 Byte. Umlaute und Sonderzeichen zählen mehrfach.',
 	'MESSAGES_SMTP_PASSWORD_UNAVAILABLE' => 'Das SMTP-Passwort kann derzeit nicht sicher gespeichert oder gelesen werden. Bitte den Betreiber der Installation informieren.',
+	'MESSAGES_SMTP_UPDATE_PENDING' => 'Das SMTP-Passwort kann erst nach dem ausstehenden Datenbank-Update gespeichert werden. Bitte danach erneut eingeben oder den Betreiber der Installation informieren.',
 	'MESSAGES_SMTP_ACCOUNT_INCOMPLETE' => 'Bitte zuerst SMTP-Server und Benutzernamen (in den Mandanteneinstellungen auch Port und Authentifizierung) speichern und danach das Passwort eingeben.',
 	'MESSAGES_SMTP_SERVER_NOT_ALLOWED' => 'Der SMTP-Server ist für die Anmeldung mit Passwort nicht zugelassen oder nicht sicher erreichbar.',
 	'MESSAGES_PASSWORD_TOO_SHORT' => 'Das Passwort muss mindestens 15 Zeichen lang sein, zum Beispiel ein Satz aus mehreren Wörtern.',
