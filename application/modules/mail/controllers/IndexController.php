@@ -40,7 +40,8 @@ class Mail_IndexController extends Zend_Controller_Action
 			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone(), $folder);
 			$folders = $this->inbox()->folders($mailboxes);
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'zone' => $this->zone(),
-				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($list['rows']), 'ai' => $this->inbox()->aiShown($mailboxes)] + $this->status($mailboxes));
+				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($list['rows']), 'ai' => $this->inbox()->aiShown($mailboxes),
+				'bulk' => $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone())] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -71,7 +72,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'],
-			'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'page' => $page, 'origin' => $origin, 'back' => $back],
+			'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'page' => $page, 'origin' => $origin, 'back' => $back],
 			static fn($value) => $value !== null && $value !== '');
 	}
 
@@ -142,6 +143,45 @@ class Mail_IndexController extends Zend_Controller_Action
 		} catch (Exception $exception) { return $this->failure($exception); }
 		unset($context['page']);
 		$this->back(['action' => 'index'] + $context + ['notice' => 'readall']);
+	}
+
+	/**
+	 * Check of existing messages of the list (one shared INBOX, its filter over all pages) as it was shown: the count and
+	 * the newest message shown fix the selection. A filter that would be ignored is refused; a grown selection is not
+	 * started and the list shows the current count. Nothing is sent here.
+	 */
+	public function bulkAction()
+	{
+		try {
+			$this->post();
+			$post = $this->getRequest()->getPost();
+			[$mailboxId, $folder] = $this->place($post);
+			$number = static fn($value) => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+			[$upto, $shown] = [$number($post['upto'] ?? null), $number($post['count'] ?? null)];
+			if ($upto === false || $shown === false || Mail_Model_Inbox::invalidFilter($post)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$context = $this->context($post);
+			try {
+				$this->inbox()->bulkStart($mailboxId, $folder, Mail_Model_Inbox::filter($post), $this->zone(), $upto, $shown);
+				$notice = 'ai_bulk';
+			} catch (DomainException $exception) { $notice = $exception->getMessage() === 'MAIL_AI_BULK_NONE' ? 'ai_bulk_none' : 'ai_bulk_changed'; }
+		} catch (Exception $exception) { return $this->failure($exception); }
+		unset($context['page']);
+		$this->back(['action' => 'index'] + $context + ['notice' => $notice]);
+	}
+
+	// Stops the check of existing messages of the list's mailbox; back to the list.
+	public function bulkstopAction()
+	{
+		try {
+			$this->post();
+			$post = $this->getRequest()->getPost();
+			[$mailboxId, $folder] = $this->place($post);
+			$id = $folder ? (int)$folder['id'] : $mailboxId;
+			if ($id === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$this->inbox()->bulkStop($id);
+			$context = $this->context($post);
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'index'] + $context + ['notice' => 'ai_bulk_stopped']);
 	}
 
 	/**
@@ -347,7 +387,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_stopped'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -425,7 +465,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

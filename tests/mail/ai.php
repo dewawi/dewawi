@@ -1,6 +1,6 @@
 <?php
 
-// AI hints (E4.1, own access per tenant E4.1a): what may be sent and what is accepted back, the modes and the operator switch, work items only for
+// AI hints (E4.1, own access per tenant E4.1a, check of existing messages E4.1b): what may be sent and what is accepted back, the modes and the operator switch, work items only for
 // real new arrivals, rights of members, editors and administrators, list filters that never widen an action, the worker
 // with limits, fair turns, errors, pauses and re-checks before transfer and takeover, no side effects on messages and a
 // list of 20,000 messages. The model is an in-process stand-in here; tests/mail/ai_api.py checks the real transport
@@ -560,6 +560,183 @@ $db->query('DELETE FROM mailaiaccess');
 $reset();
 $settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 5\ncalls_per_day = 50\n");
 
+// --- E4.1b: check of existing messages of one shared INBOX, started deliberately by an editor ---
+$reset();
+$settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 50\ncalls_per_day = 10\n");
+$modes = $db->fetchPairs("SELECT id, aimode FROM mailbox WHERE id IN ($info, $child)");
+$utc = new DateTimeZone('UTC');
+$stockBox = $box(1, 'Bestand', [1551 => 1, 1552 => 1, 1554 => 0], 'shared', 'manual');
+$existing = [];
+for ($i = 1; $i <= 28; $i++) $existing[] = $import($stockBox, "Bestand $i", "Bitte um Rückruf zu Auftrag $i.", false);
+// Read messages without a work state count as well: no restriction to unread or open ones.
+foreach (array_slice($existing, 0, 10) as $id) $inbox(1551)->mark($id, true);
+$sha = static fn(int $id) => (string)$db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$id]);
+foreach (array_slice($existing, 0, 2) as $id) $db->insert('mailai', ['clientid' => 1, 'mailboxid' => $stockBox, 'mailmessageid' => $id, 'rawsha256' => $sha($id), 'origin' => 'manual', 'requestedby' => 1551,
+	'state' => 'done', 'category' => 'Service', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Bereits geprüft', 'created' => $now, 'requested' => $now, 'finished' => $now]);
+$subfolder = $import($stockBox, 'Im Kundenordner', 'x', false);
+$db->update('mailmessage', ['folder' => 'INBOX/Kunden'], ['id = ?' => $subfolder]);
+$offServer = $import($stockBox, 'Nicht mehr auf dem Server', 'x', false);
+$db->update('mailmessage', ['serverremoved' => $now], ['id = ?' => $offServer]);
+$otherBox = $import($info, 'Anderer Posteingang', 'x', false);
+$bulks = static fn(string $where = '1 = 1') => (int)$db->fetchOne("SELECT COUNT(*) FROM mailaibulk WHERE $where");
+$progress = static fn() => $inbox(1551)->bulkOffer($stockBox, null, [], $utc)['progress'];
+
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+check($offer['count'] === 26 && $offer['take'] === 26 && $offer['canwork'] && $offer['upto'] === max($existing) && $offer['room'] === 8 && $offer['share'] === 8 && $offer['progress'] === null,
+	'28 messages, 2 checked: 26 offered with today\'s room: ' . json_encode($offer));
+check($inbox(1551)->messages($stockBox, 1, Mail_Model_Inbox::filter(['aistate' => 'unchecked']), $utc)['total'] === 26 && $jobs() === 2 && $bulks() === 0,
+	'The filter shows the same 26; showing the offer creates nothing');
+// Only the single shared INBOX of a mailbox with hints, for its members; editors start, others see no start.
+check($inbox(1551)->bulkOffer(null, null, [], $utc) === null && $inbox(1551)->bulkOffer(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc) === null
+	&& $inbox(1557)->bulkOffer($personal, null, [], $utc) === null && $inbox(1551)->bulkOffer($sales, null, [], $utc) === null, 'No offer for all inboxes, a subfolder, a personal mailbox or hints off');
+check(fails(fn() => $inbox(1556, 2)->bulkOffer($stockBox, null, [], $utc)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1556, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], 26)) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(1555)->bulkStart($stockBox, null, [], $utc, $offer['upto'], 26)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1551, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], 26)) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(1551)->bulkStart(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc, $offer['upto'], 26)) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(1551)->bulkStart($sales, null, [], $utc, $offer['upto'], 26)) === 'MAIL_NOT_FOUND/404', 'Foreign tenant, administrator without membership, tenant switch, subfolder and hints off cannot start');
+$reader = $inbox(1554)->bulkOffer($stockBox, null, [], $utc);
+check($reader['canwork'] === false && $reader['count'] === 0 && fails(fn() => $inbox(1554)->bulkStart($stockBox, null, [], $utc, $offer['upto'], 26)) === 'MAIL_DENIED/403'
+	&& fails(fn() => $inbox(1554)->bulkStop($stockBox)) === 'MAIL_DENIED/403' && $jobs() === 2 && $bulks() === 0, 'Members who only read see no start and cannot start or stop');
+check($inbox(1551)->bulkOffer($stockBox, null, ['aistate' => 'failed'], $utc)['count'] === 0 && $inbox(1551)->bulkOffer($stockBox, null, ['aiurgent' => true], $utc)['count'] === 0
+	&& $inbox(1551)->bulkOffer($stockBox, null, ['q' => 'Nichtvorhanden'], $utc)['count'] === 0, 'Empty selections offer no start');
+check(Mail_Model_Inbox::invalidFilter(['aistate' => 'all']) && Mail_Model_Inbox::invalidFilter(['unread' => 'yes']) && Mail_Model_Inbox::invalidFilter(['from' => '2026-13-01']) && Mail_Model_Inbox::invalidFilter(['q' => ['x']])
+	&& Mail_Model_Inbox::invalidFilter(['q' => str_repeat('a', 201)]) && !Mail_Model_Inbox::invalidFilter(['aistate' => 'unchecked', 'unread' => '1', 'q' => 'Bestand', 'work' => 'none']), 'Filters that would be ignored are recognized');
+check(fails(fn() => $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], 25)) === 'MAIL_AI_BULK_CHANGED' && $jobs() === 2 && $bulks() === 0, 'A selection larger than shown is not started');
+// The selection is fixed by what was shown: a later arrival follows the existing rules only.
+$later = $import($stockBox, 'Nach der Anzeige', 'x', false);
+$model = $inbox(1551);
+$profiler = $db->getProfiler();
+$profiler->setEnabled(true);
+$profiler->clear();
+$taken = $model->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['count']);
+$smallQueries = $profiler->getTotalNumQueries();
+$profiler->setEnabled(false);
+check($taken === 26 && $jobs("mailboxid = $stockBox AND state = 'queued' AND origin = 'bulk' AND requestedby = 1551 AND bulkid IS NOT NULL") === 26 && $job($later) === null && $job($subfolder) === null
+	&& $job($offServer) === null && $job($otherBox) === null && $jobs("state = 'done'") === 2 && $bulks("state = 'active' AND total = 26 AND requestedby = 1551") === 1, 'Exactly the 26 queued, nothing else');
+check($db->fetchRow("SELECT workstate, workuserid, folder FROM mailmessage WHERE id = ?", [$existing[5]]) == ['workstate' => null, 'workuserid' => null, 'folder' => 'INBOX']
+	&& (int)$db->fetchOne('SELECT seen FROM mailmessageuser WHERE mailmessageid = ? AND userid = 1551', [$existing[5]]) === 1, 'Queuing changes no message, work state or read state');
+check(fails(fn() => $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], 26)) === 'MAIL_AI_BULK_NONE' && fails(fn() => $inbox(1552)->bulkStart($stockBox, null, [], $utc, $offer['upto'], 26)) === 'MAIL_AI_BULK_NONE'
+	&& $jobs("state = 'queued'") === 26 && $bulks() === 1, 'A double click or a second editor queues nothing twice');
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+check($offer['count'] === 1 && $offer['progress'] === ['state' => 'active', 'total' => 26, 'processed' => 0, 'remaining' => 26, 'skipped' => 0, 'failed' => 0, 'finished' => null, 'delay' => null]
+	&& $inbox(1551)->messages($stockBox, 1, Mail_Model_Inbox::filter(['aistate' => 'pending']), $utc)['total'] === 26, 'Progress, the pending filter and the later arrival as the only unchecked one');
+check($inbox(1554)->bulkOffer($stockBox, null, [], $utc)['progress']['remaining'] === 26, 'Readers see the progress');
+$hint = $inbox(1552)->hint($inbox(1552)->message($existing[20]));
+check($hint['job']['state'] === 'queued' && $hint['canrequest'] && $hint['delay'] === null, 'The message shows its queued check');
+
+// Scheduling: requested checks and new arrivals first, queued messages newest first within 8 of 10 calls a day.
+check($inbox(1552)->analyse($existing[5], false) === 'requested' && $job($existing[5])['state'] === 'waiting' && $job($existing[5])['origin'] === 'manual', 'A queued message requested individually is checked next');
+$db->update('mailbox', ['aimode' => 'auto'], ['id = ?' => $info]);
+$arrival = $import($info, 'Neue Anfrage während der Prüfung vorhandener Nachrichten');
+$fake = new FakeProvider();
+$order = [];
+$fake->during = function () use (&$order, $db): void { $order[] = (int)$db->fetchOne("SELECT mailmessageid FROM mailai WHERE state = 'running'"); };
+$result = $worker()->run(fn() => $fake);
+$newest = array_values(array_diff(array_reverse(array_slice($existing, 2)), [$existing[5]]));
+check($result['calls'] === 8 && $order === array_merge([$existing[5], $arrival], array_slice($newest, 0, 6)) && $result['queued'] === 19 && $result['limited'] === 19 && $jobs("state = 'queued'") === 19,
+	'Requested check and new arrival first, then 6 queued, newest first, up to 8 calls: ' . json_encode($result));
+$second = $import($info, 'Zweite neue Anfrage am selben Tag');
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 1 && $job($second)['state'] === 'done' && $jobs("state = 'queued'") === 19, 'New arrivals keep the last two calls of the day');
+$state = $progress();
+check($state['processed'] === 7 && $state['remaining'] === 19 && $state['delay'] === 'limit' && $inbox(1552)->hint($inbox(1552)->message($newest[10]))['delay'] === 'limit', 'Progress explains the wait for the next day: ' . json_encode($state));
+check($inbox(1551)->bulkOffer($stockBox, null, [], $utc)['room'] === 0, 'No room left today');
+// Next UTC day and beyond 24 hours: the queue continues, ordinary waiting work still expires; tenants keep their turns.
+$db->update('mailaiusage', ['day' => gmdate('Y-m-d', time() - 86400)], ['clientid = ?' => 1]);
+$db->query("UPDATE mailai SET created = ?, requested = ? WHERE state = 'queued'", [gmdate('Y-m-d H:i:s', time() - 3 * 86400), gmdate('Y-m-d H:i:s', time() - 3 * 86400)]);
+$stale = $import($info, 'Automatische Prüfung älter als 24 Stunden');
+$db->update('mailai', ['requested' => gmdate('Y-m-d H:i:s', time() - 90000)], ['mailmessageid = ?' => $stale]);
+$db->update('mailbox', ['aimode' => 'auto'], ['id = ?' => $child]);
+$foreign = $import($child, 'Anfrage im anderen Mandanten', 'Bitte um Rückruf.', true, 2);
+$settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 1\ncalls_per_day = 10\n");
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 1 && $job($foreign)['state'] === 'done' && $job($stale)['error'] === 'expired' && $jobs("state = 'queued'") === 19, 'The other tenant\'s new arrival takes its turn first; ordinary waiting work expires');
+$settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 50\ncalls_per_day = 10\n");
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 8 && $jobs("state = 'queued'") === 11 && $jobs("origin = 'bulk' AND state = 'failed'") === 0 && $progress()['processed'] === 15, 'After the day change the queue continues, also after more than 24 hours');
+
+// Stop: the remaining queue is dropped; new arrivals, requested checks and results stay.
+$db->query('DELETE FROM mailaiusage');
+$keep = $import($info, 'Neue Anfrage vor dem Stopp');
+$requested = (int)$db->fetchOne("SELECT mailmessageid FROM mailai WHERE state = 'queued' ORDER BY mailmessageid LIMIT 1");
+$inbox(1552)->analyse($requested, false);
+$results = $jobs("state = 'done'");
+check(fails(fn() => $inbox(1554)->bulkStop($stockBox)) === 'MAIL_DENIED/403' && fails(fn() => $inbox(1556, 2)->bulkStop($stockBox)) === 'MAIL_NOT_FOUND/404' && $jobs("state = 'queued'") === 10, 'Only editors stop');
+check($inbox(1552)->bulkStop($stockBox) === 10 && $jobs("state = 'queued'") === 0 && $job($keep)['state'] === 'waiting' && $job($requested)['state'] === 'waiting' && $jobs("state = 'done'") === $results
+	&& $bulks("state = 'stopped' AND finishedby = 1552") === 1, 'The stop drops the 10 remaining and keeps the rest');
+$state = $progress();
+check($state['state'] === 'stopped' && $state['finished'] !== null && $state['skipped'] === 10 && $state['remaining'] === 1, 'Progress of the stopped check: ' . json_encode($state));
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 2 && $job($keep)['state'] === 'done' && $job($requested)['state'] === 'done' && $jobs("state = 'discarded' AND origin = 'bulk'") === 10, 'After the stop only the new arrival and the requested check are sent');
+// The dropped ones are unchecked again and may be started anew, in a new generation.
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+check($offer['count'] === 11 && $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], 11) === 11 && $jobs("state = 'queued' AND generation = 2") === 10 && $bulks("state = 'active'") === 1, 'Dropped messages start anew');
+// A stop during a call keeps its result (the call is made); moved and removed messages are skipped without a call.
+$db->query('DELETE FROM mailaiusage');
+$settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 1\ncalls_per_day = 10\n");
+$fake->during = function () use ($inbox, $stockBox): void { $inbox(1552)->bulkStop($stockBox); };
+$first = (int)$db->fetchOne("SELECT mailmessageid FROM mailai WHERE state = 'queued' ORDER BY mailmessageid DESC LIMIT 1");
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 1 && $job($first)['state'] === 'done' && $jobs("state = 'queued'") === 0, 'A stop during a call keeps its result and drops the rest');
+$fake->during = null;
+$settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 2\ncalls_per_day = 10\n");
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+$inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['count']);
+[$moved, $gone] = array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE state = 'queued' ORDER BY mailmessageid DESC LIMIT 2"));
+$db->update('mailmessage', ['folder' => 'Archiv'], ['id = ?' => $moved]);
+$db->update('mailmessage', ['serverremoved' => $now], ['id = ?' => $gone]);
+$sent = count($fake->sent);
+$result = $worker()->run(fn() => $fake);
+check($job($moved)['state'] === 'discarded' && $job($gone)['state'] === 'discarded' && $result['calls'] === 2 && count($fake->sent) === $sent + 2 && $result['discarded'] === 2, 'Moved and removed messages are skipped without a call');
+$db->update('mailmessage', ['folder' => 'INBOX', 'serverremoved' => null], ['id IN (?)' => [$moved, $gone]]);
+// Rights revoked: the check of that editor stops before the next transfer; a result of a call under way is dropped.
+$settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 50\ncalls_per_day = 10\n");
+$db->query('DELETE FROM mailaiusage');
+$db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $stockBox, 'userid = ?' => 1551]);
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 0 && $jobs("state = 'queued'") === 0 && $bulks("state = 'active'") === 0, 'Rights of the starting editor revoked: stopped before any transfer');
+$db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $stockBox, 'userid = ?' => 1551]);
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+$inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['count']);
+$fake->during = function () use ($db, $stockBox): void { $db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $stockBox, 'userid = ?' => 1551]); };
+$first = (int)$db->fetchOne("SELECT mailmessageid FROM mailai WHERE state = 'queued' ORDER BY mailmessageid DESC LIMIT 1");
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 1 && $job($first)['state'] === 'discarded' && $job($first)['summary'] === null && $jobs("state = 'queued'") === 0, 'Rights revoked during the call: its result is not taken over, nothing else is sent');
+$fake->during = null;
+$db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $stockBox, 'userid = ?' => 1551]);
+// Switching the mailbox off stops the check at once; switching on again revives nothing.
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+$inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['count']);
+$admin()->ai($stockBox, 'off', true);
+check($jobs("state = 'queued'") === 0 && $bulks("state = 'active'") === 0 && $inbox(1551)->bulkOffer($stockBox, null, [], $utc) === null, 'Mailbox switched off: check stopped, no offer');
+$admin()->ai($stockBox, 'manual', true);
+check($worker()->run(fn() => $fake)['calls'] === 0 && $jobs("state = 'queued'") === 0, 'Switched on again: nothing revived');
+// Own access: a new key or switching it off drops the queue; a result of a call under way with the old key is dropped.
+$db->query('DELETE FROM mailaiusage');
+$setup()->save(0, $keyA, true, '10', true);
+$admin()->ai($stockBox, 'manual', true);
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+check($offer['count'] > 0 && $offer['share'] === 8, 'Own access: offer with its daily limit');
+$inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['count']);
+$setup()->save($revision(1), $keyB, true, '10', false);
+check($jobs("state = 'queued'") === 0 && $bulks("state = 'active'") === 0 && $worker()->run(fn() => $fake)['calls'] === 0, 'Key changed: queue dropped, nothing sent');
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+$inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['count']);
+$first = (int)$db->fetchOne("SELECT mailmessageid FROM mailai WHERE state = 'queued' ORDER BY mailmessageid DESC LIMIT 1");
+$fake->during = function () use ($setup, $revision, $keyC): void { $setup()->save($revision(1), $keyC, true, '10', false); };
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 1 && $job($first)['state'] === 'discarded' && $job($first)['summary'] === null && $jobs("state = 'queued'") === 0, 'Key changed during the call: the late result is dropped');
+$fake->during = null;
+$offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
+$inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['count']);
+$setup()->save($revision(1), '', false, '10', false);
+check($jobs("state = 'queued'") === 0 && $bulks("state = 'active'") === 0 && $inbox(1551)->bulkOffer($stockBox, null, [], $utc) === null, 'Own access switched off: check stopped, no offer');
+$db->query('DELETE FROM mailaiaccesslog');
+$db->query('DELETE FROM mailaiaccess');
+$reset();
+$db->query('DELETE FROM mailaibulk');
+foreach ($modes as $id => $mode) $db->update('mailbox', ['aimode' => $mode], ['id = ?' => (int)$id]);
+$settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 5\ncalls_per_day = 50\n");
+
 // --- 20,000 messages: list, hints and AI filters stay fast ---
 $perf = $box(1, 'Perf', [1551 => 1]);
 $db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $perf]);
@@ -569,6 +746,12 @@ $db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, fol
 $db->query("INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, state, category, priority, reply, summary, created, requested, finished)"
 	. " SELECT 1, mailboxid, id, rawsha256, 'auto', IF(id % 7 = 0, 'failed', 'done'), ELT(1 + id % 9, 'Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Werbung', 'Sonstiges', 'Unklar'),"
 	. " IF(id % 5 = 0, 'dringend', 'normal'), IF(id % 2 = 0, 'ja', 'nein'), 'Zusammenfassung', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP() FROM mailmessage WHERE mailboxid = ? AND id % 4 <> 0", [$perf]);
+// A small checked mailbox in the same table shows the plan of an ordinary INBOX.
+$small = $box(1, 'Klein', [1551 => 1]);
+$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $small]);
+$db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, parsestatus, rawpath, rawsize, rawsha256, created)"
+	. " SELECT 1, ?, SHA2(CONCAT('small', seq), 256), 'import', 'INBOX', 'Kunde', 'klein@example.test', CONCAT('Klein ', seq), UTC_TIMESTAMP(), 'Text', 'ok',"
+	. " CONCAT('files/mail/small/', seq), 10, SHA2(CONCAT('small raw', seq), 256), UTC_TIMESTAMP() FROM seq_1_to_20", [$small]);
 $db->query('ANALYZE TABLE mailmessage, mailai');
 $timings = [];
 foreach (['list' => [], 'urgent' => ['aiurgent' => '1'], 'reply open' => ['aireply' => '1', 'work' => 'open'], 'category' => ['aicategory' => 'Service'], 'search' => ['aiurgent' => '1', 'q' => 'Anfrage']] as $case => $filter) {
@@ -583,6 +766,49 @@ check(max($timings) < 2.0, '20,000 messages: list and AI filters within 2 s: ' .
 $start = microtime(true);
 $runResult = $worker()->run(fn() => new FakeProvider());
 check(microtime(true) - $start < 2.0 && $runResult['calls'] === 0, 'Worker housekeeping with 20,000 stored results stays short');
+// Check of existing messages of a large INBOX: one count and one start with a fixed number of queries, on indexes.
+$db->query("UPDATE mailai SET state = 'discarded' WHERE mailboxid = ? AND mailmessageid % 10 = 1", [$perf]);
+$uncheckedSql = "FROM mailmessage m LEFT JOIN mailai a ON a.clientid = m.clientid AND a.mailmessageid = m.id WHERE m.mailboxid = ? AND (a.id IS NULL OR a.state = 'discarded')";
+$unchecked = (int)$db->fetchOne("SELECT COUNT(*) $uncheckedSql", [$perf]);
+$model = $inbox(1551);
+Mail_Service_Ai::reset();
+$profiler->setEnabled(true);
+$profiler->clear();
+$start = microtime(true);
+$offer = $model->bulkOffer($perf, null, [], $utc);
+$timings['bulk offer'] = round(microtime(true) - $start, 3);
+$count = null;
+foreach ($profiler->getQueryProfiles() ?: [] as $profile) if (str_contains($profile->getQuery(), 'MAX(m.id)')) $count = $profile;
+$profiler->setEnabled(false);
+check($offer['count'] === $unchecked && $unchecked > Mail_Service_Ai::BULK_MAX && $offer['take'] === Mail_Service_Ai::BULK_MAX, "20,000 messages: $unchecked unchecked offered, at most " . Mail_Service_Ai::BULK_MAX . ' per start');
+// The checks are always read by index. The optimizer may scan the messages in one pass when the mailbox holds a large part
+// of the table; the same count for a small mailbox in the same table reads its messages by index.
+$explain = static fn(int $mailbox) => array_map(static fn(array $step) => [$step['table'], $step['type'], $step['key']], $db->fetchAll('EXPLAIN ' . str_replace("(m.mailboxid = $perf)", "(m.mailboxid = $mailbox)", $count->getQuery()), $count->getQueryParams()));
+$plan = $explain($perf);
+$smallPlan = $explain($small);
+$indexed = static fn(array $plan, string $table) => (bool)array_filter($plan, static fn(array $step) => $step[0] === $table && $step[1] !== 'ALL' && $step[2] !== null);
+$share = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$perf]) / (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage');
+check($indexed($plan, 'ais') && $indexed($smallPlan, 'm') && $indexed($smallPlan, 'ais') && substr_count($count->getQuery(), "(m.mailboxid = $perf)") === 1,
+	'The count reads checks by index and the messages of a small mailbox by index: ' . json_encode(['large' => $plan, 'share' => round($share, 3), 'small' => $smallPlan]));
+Mail_Service_Ai::reset();
+$profiler->setEnabled(true);
+$profiler->clear();
+$start = microtime(true);
+$taken = $model->bulkStart($perf, null, [], $utc, $offer['upto'], $offer['count']);
+$timings['bulk start'] = round(microtime(true) - $start, 3);
+$largeQueries = $profiler->getTotalNumQueries();
+$profiler->setEnabled(false);
+check($taken === Mail_Service_Ai::BULK_MAX && $jobs("mailboxid = $perf AND state = 'queued'") === Mail_Service_Ai::BULK_MAX && $largeQueries === $smallQueries
+	&& (int)$db->fetchOne("SELECT MIN(mailmessageid) FROM mailai WHERE mailboxid = ? AND state = 'queued'", [$perf]) > (int)$db->fetchOne("SELECT MAX(m.id) $uncheckedSql", [$perf]),
+	"Start of the newest 5,000 with as many queries as for 26 ($largeQueries/$smallQueries)");
+check($timings['bulk offer'] < 2.0 && $timings['bulk start'] < 5.0, 'Offer within 2 s, start within 5 s: ' . json_encode($timings));
+$start = microtime(true);
+$runResult = $worker()->run(fn() => new FakeProvider());
+$timings['worker 5000 queued'] = round(microtime(true) - $start, 3);
+check($timings['worker 5000 queued'] < 2.0 && $runResult['calls'] === 5 && $runResult['queued'] === Mail_Service_Ai::BULK_MAX - 5, 'Worker run with 5,000 queued messages stays short: ' . json_encode($runResult));
+// Later suites of the same fixture start without a check of existing messages.
+check($model->bulkStop($perf) === Mail_Service_Ai::BULK_MAX - 5 && $jobs("mailboxid = $perf AND state = 'queued'") === 0, 'The large check is stopped');
+$db->query('DELETE FROM mailaibulk');
 
 file_put_contents($ini, $original);
 Mail_Service_Ai::reset();

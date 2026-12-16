@@ -2,7 +2,8 @@
 requested only by POST with the CSRF token and only by editors, no content for readers of other tenants or administrators
 without membership, the bounded refresh without read-state changes, marking read with AI filters, the mailbox setting with
 its confirmation and log; then headless Chromium in German and English at 1280/390 px and screenshots. Afterwards the
-setup page of the own AI access (admin/ai, E4.1a) over HTTP and in Chromium. No model is called: results are synthetic
+setup page of the own AI access (admin/ai, E4.1a) over HTTP and in Chromium. In between the check of existing messages
+(E4.1b): offer, start, double and simultaneous starts, progress, stop, filters and rights over HTTP, then in Chromium. No model is called: results are synthetic
 rows, and the connection test is only posted where it is refused before any request."""
 from pathlib import Path
 import http.cookiejar
@@ -12,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -240,6 +242,130 @@ $db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => ''' + str(box) + r''
             subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{(1000 if width > 500 else 1600) * (2 if name == "ai-setting" else 1)}', '--screenshot='+str(target),
                                        '--user-data-dir='+str(work/f'chromium-ai-shot-{width}'), address+path], capture_output=True, timeout=60)
             check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+# Check of existing messages (E4.1b): offered in one shared INBOX with scope, today's room and the cost note; started by
+# POST with the token by editors only; the shown count fixes the selection; double clicks queue once; progress and stop
+# for editors. A page view creates nothing and no model is called (no worker runs here).
+stock = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'Bestand', 'address' => 'bestand-ai@mail.test', 'type' => 'shared', 'aimode' => 'manual', 'created' => $now]);
+$box = (int)$db->lastInsertId();
+foreach ([1701 => 1, 1702 => 0] as $user => $canWork) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+$message = static function (string $subject, string $folder, int $i, int $seen) use ($db, $box, $now): int {
+	$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $box, 'sourcekey' => hash('sha256', 'aibulk' . $subject), 'source' => 'import', 'folder' => $folder, 'subject' => $subject, 'fromname' => 'Kunde ' . $i,
+		'fromaddress' => 'bestand' . $i . '@kunde.test', 'bodytext' => 'Bitte um Rückmeldung ' . $i, 'receivedutc' => gmdate('Y-m-d H:i:s', time() - 86400 * 30 - 60 * $i), 'seenatimport' => $seen,
+		'parsestatus' => 'complete', 'rawpath' => 'files/mail/aibulk/' . $i, 'rawsize' => 1, 'rawsha256' => hash('sha256', 'aibulk' . $subject), 'created' => $now]);
+	return (int)$db->lastInsertId();
+};
+$ids = [];
+for ($i = 1; $i <= 60; $i++) $ids[] = $message('Bestandsanfrage ' . $i, 'INBOX', $i, $i <= 5 ? 1 : 0);
+echo json_encode(['box' => $box, 'ids' => $ids, 'sub' => $message('Im Kundenordner', 'INBOX/Kunden', 99, 0)]);
+''')
+SBOX, SIDS = stock['box'], stock['ids']
+totals = lambda: php(f'echo json_encode([(int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid = {SBOX}"), (int)$db->fetchOne("SELECT COUNT(*) FROM mailaibulk WHERE mailboxid = {SBOX}"),'
+                     f' (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid = {SBOX} AND state = \'queued\'")]);')
+offered = lambda body: (lambda m: (m.group(1), int(m.group(2))) if m else None)(re.search(r'name="upto" value="(\d+)"><input type="hidden" name="count" value="(\d+)">', body))
+before = totals()
+status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}')
+check(status == 200 and offered(body) and offered(body)[1] == 60 and 'Ungeprüfte Nachrichten mit KI prüfen' in body and 'Umfang: alle ungeprüften Nachrichten im Posteingang „Bestand“, über alle Seiten.' in body
+      and re.search(r'Heute sind noch \d+ Prüfungen vorhandener Nachrichten möglich \(höchstens \d+ pro Tag\)', body) and 'jede Prüfung verursacht API-Kosten' in body and '<details class="dw-mail-bulk__start">' in body
+      and 'Prüfung starten (60)' in body, 'Offer of the whole inbox: 60 over two pages, scope, room and costs, closed until opened')
+check(totals() == before == [0, 0, 0], 'A page view creates no work and no check: ' + json.dumps(totals()))
+status, body, _ = reader.get(f'/mail/index?mailbox={SBOX}')
+check(status == 200 and not offered(body) and 'dw-mail-bulk' not in body, 'Readers get no start')
+check('dw-mail-bulk' not in editor.get('/mail/index')[1] and 'dw-mail-bulk' not in editor.get(f'/mail/index?mailbox={box}&aistate=failed')[1], 'Not in all inboxes or for a selection without unchecked messages')
+status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}&unread=1&page=2')
+check(status == 200 and offered(body)[1] == 55 and 'Seite 2 von 2' in body and 'Treffer: 55' in body and 'die ungeprüften Nachrichten der aktuellen Treffer im Posteingang „Bestand“' in body
+      and 'name="unread" value="1"><input type="hidden" name="upto"' in body, 'Filter over two pages: the start covers all 55 hits, not the page')
+upto, count = offered(body)
+fields = {'mailbox': SBOX, 'unread': '1', 'upto': upto, 'count': count}
+check(editor.get('/mail/index/bulk')[0] == 405 and editor.post('/mail/index/bulk', fields, token=False)[0] == 403 and reader.post('/mail/index/bulk', fields)[0] == 403
+      and foreign.post('/mail/index/bulk', fields)[0] == 404 and admin.post('/mail/index/bulk', fields)[0] == 404 and Session(1701, tenant=2).post('/mail/index/bulk', fields)[0] in (403, 404)
+      and editor.post('/mail/index/bulk', dict(fields, mailbox=''))[0] == 404 and editor.post('/mail/index/bulk', dict(fields, aistate='alle'))[0] == 404
+      and editor.post('/mail/index/bulk', dict(fields, unread='ja'))[0] == 404 and editor.post('/mail/index/bulk', dict(fields, upto='x'))[0] == 404 and totals() == before,
+      'Refused: GET, no token, readers, other tenant, administrator without membership, tenant switch, all inboxes, invalid filters')
+status, _, headers = editor.post('/mail/index/bulk', dict(fields, count=str(count - 1)))
+page = editor.get(headers['Location'])[1]
+check(status == 302 and 'notice=ai_bulk_changed' in headers['Location'] and totals() == before and 'Die Auswahl hat sich geändert.' in page and offered(page)[1] == 55, 'A larger selection than shown is not started; the list shows the current count')
+status, _, headers = editor.post('/mail/index/bulk', fields)
+check(status == 302 and 'notice=ai_bulk' in headers['Location'] and 'unread=1' in headers['Location'] and f'mailbox={SBOX}' in headers['Location'] and totals() == [55, 1, 55], 'Started: 55 queued, the filter kept')
+status, _, headers = editor.post('/mail/index/bulk', fields)
+check(status == 302 and 'notice=ai_bulk_none' in headers['Location'] and totals() == [55, 1, 55] and 'Keine Nachricht dieser Auswahl ist mehr ungeprüft.' in editor.get(headers['Location'])[1], 'Repeated start: nothing twice')
+# Two starts of the rest at the same time: one queues, the other finds nothing left.
+upto, count = offered(editor.get(f'/mail/index?mailbox={SBOX}')[1])
+answers = []
+threads = [threading.Thread(target=lambda session: answers.append(session.post('/mail/index/bulk', {'mailbox': SBOX, 'upto': upto, 'count': count})[2]['Location']), args=(session,)) for session in [editor, Session(1701)]]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+check(count == 5 and sorted(re.search(r'notice=(\w+)', location).group(1) for location in answers) == ['ai_bulk', 'ai_bulk_none'] and totals() == [60, 2, 60], 'Simultaneous starts: once: ' + json.dumps(answers))
+status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}')
+check(not offered(body) and '0 von 60 geprüft · 60 ausstehend · 0 übersprungen · 0 fehlgeschlagen' in body and 'Restliche Prüfung beenden' in body, 'Progress and stop for editors, no start without unchecked messages')
+status, body, _ = reader.get(f'/mail/index?mailbox={SBOX}')
+check('0 von 60 geprüft' in body and 'Restliche Prüfung beenden' not in body, 'Readers see the progress only')
+check('Treffer: 60' in editor.get(f'/mail/index?mailbox={SBOX}&aistate=pending')[1] and 'Treffer: 0' in editor.get(f'/mail/index?mailbox={SBOX}&aistate=unchecked')[1], 'Pending filter counts the queued messages')
+body = editor.get(f'/mail/index/message/id/{SIDS[10]}?mailbox={SBOX}&aistate=pending')[1]
+check('Für die Prüfung vorhandener Nachrichten vorgemerkt.' in area(body) and 'Jetzt prüfen' in area(body) and 'data-mail-ai=' not in area(body) and 'aistate=pending' in body,
+      'Queued message: state, check now, no refresh, the way back keeps the filter')
+check('Jetzt prüfen' not in area(reader.get(f'/mail/index/message/id/{SIDS[10]}')[1]) and 'vorgemerkt' in area(reader.get(f'/mail/index/message/id/{SIDS[10]}')[1]), 'Readers see the state only')
+check(editor.post('/mail/index/analyse', {'id': SIDS[10]})[0] == 302 and job(SIDS[10])['state'] == 'waiting' and job(SIDS[10])['origin'] == 'manual', 'Check now takes the message out of the queue')
+check(editor.get('/mail/index/bulkstop')[0] == 405 and reader.post('/mail/index/bulkstop', {'mailbox': SBOX})[0] == 403 and foreign.post('/mail/index/bulkstop', {'mailbox': SBOX})[0] == 404
+      and editor.post('/mail/index/bulkstop', {'mailbox': SBOX}, token=False)[0] == 403 and totals()[2] == 59, 'Stop refused: GET, readers, other tenant, no token')
+check(editor.post('/mail/index/readall', {'mailbox': SBOX, 'aistate': 'alle'})[0] == 404, 'Marking read refuses an invalid AI state filter')
+english_list = Session(1701, locale='en_US').get(f'/mail/index?mailbox={SBOX}')[1]
+check('Check unchecked messages with AI' not in english_list and 'AI check of existing messages' in english_list and '0 of 60 checked · 60 pending' in english_list, 'English progress')
+status, _, headers = editor.post('/mail/index/bulkstop', {'mailbox': SBOX, 'unread': '1'})
+body = editor.get(headers['Location'])[1]
+check(status == 302 and 'notice=ai_bulk_stopped' in headers['Location'] and 'unread=1' in headers['Location'] and totals()[2] == 0 and job(SIDS[10])['state'] == 'waiting'
+      and 'Die restliche Prüfung vorhandener Nachrichten ist beendet.' in body and 'Beendet am' in body and '59 übersprungen' in body, 'Stopped: queue dropped, the requested check stays')
+status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}&aistate=unchecked')
+check('Treffer: 59' in body and 'aistate=unchecked' in re.search(r'href="([^"]*/mail/index/message/id/\d+[^"]*)"', body).group(1) and 'Seite 1 von 2' in body and offered(body)[1] == 59, 'Dropped messages are unchecked again; links keep the filter')
+# Browser: the start opened from the list with scope, room and cost note; progress and stop beside it.
+editor.post('/mail/index/bulk', {'mailbox': SBOX, 'unread': '1', **dict(zip(['upto', 'count'], offered(editor.get(f'/mail/index?mailbox={SBOX}&unread=1')[1])))})
+bulk_script = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
+ try {
+  await load(()=>frame.src='/mail/index?mailbox=SBOX&actor=1701&tenant=1&locale=LOCALE','list');
+  const progress=doc().querySelector('[data-mail-bulk-progress=active]');
+  check(progress&&progress.textContent.includes(T.progress)&&!overflow(),'Progress');
+  const stop=[...doc().querySelectorAll('.dw-mail-bulk button')].find(b=>b.textContent===T.stop);
+  check(stop&&stop.getBoundingClientRect().right<=frame.clientWidth&&stop.getBoundingClientRect().height>=(small?36:24),'Stop button');
+  const details=doc().querySelector('.dw-mail-bulk__start');const summary=details&&details.querySelector('summary');
+  check(details&&!details.open&&summary.textContent.includes(T.offer),'Start closed until opened');
+  summary.focus();check(doc().activeElement===summary,'Reachable by keyboard');
+  summary.click();
+  const start=[...details.querySelectorAll('button')].find(b=>b.textContent===T.start);
+  check(details.open&&start&&start.getBoundingClientRect().height>=(small?36:24)&&start.getBoundingClientRect().right<=frame.clientWidth&&details.textContent.includes(T.scope)&&details.textContent.includes(T.cost)&&!overflow(),'Opened: scope, room, cost note and start');
+  const select=doc().querySelector('select[name=aistate]');
+  check(select&&[...select.options].map(o=>o.textContent).join('|')===T.states,'AI state filter');
+  if(location.hash==='#shot')result.style.display='none';
+  result.textContent='PASS: progress with stop, start opened with scope, room and cost note, AI state filter';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+'''
+bulk_texts = {'de_DE': {'progress': '0 von 54 geprüft · 54 ausstehend', 'stop': 'Restliche Prüfung beenden', 'offer': 'Ungeprüfte Nachrichten mit KI prüfen', 'start': 'Prüfung starten (5)',
+                        'scope': 'Umfang: alle ungeprüften Nachrichten im Posteingang „Bestand“', 'cost': 'API-Kosten',
+                        'states': 'Alle|KI · Noch nicht geprüft|KI · Prüfung ausstehend|KI · Prüfung fehlgeschlagen'},
+              'en_US': {'progress': '0 of 54 checked · 54 pending', 'stop': 'Stop the remaining check', 'offer': 'Check unchecked messages with AI', 'start': 'Start check (5)',
+                        'scope': 'Scope: all unchecked messages in the inbox “Bestand”', 'cost': 'API costs', 'states': 'All|AI · Not yet checked|AI · Check pending|AI · Check failed'}}
+for locale, text in bulk_texts.items():
+    for width in [1280, 390]:
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:1500px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, bulk_script.replace('LOCALE', locale).replace('SBOX', str(SBOX)).replace('TEXT', json.dumps(text))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=20000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-ai-bulk-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+        match = re.search(r'<pre id="result"[^>]*>(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Bulk browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+        target = shots/f'ai-bulk-{locale[:2]}-{width}.png'
+        subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=20000', f'--window-size={width},1500', '--screenshot='+str(target), '--user-data-dir='+str(work/f'chromium-ai-bulk-shot-{locale}-{width}'),
+                        address+'/browser.html#shot'], capture_output=True, timeout=120)
+        check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+check(totals()[2] == 54, 'The browser checks queued nothing more')
+editor.post('/mail/index/bulkstop', {'mailbox': SBOX})
+check(totals()[2] == 0, 'Stopped again before the setup checks')
 # Setup page (admin/ai): only active administrators of their home tenant; explicit POST with the token and the revision of
 # the form; the key field stays empty and neither key nor ciphertext reaches the HTML. The connection test is only sent
 # where it is refused before any request (no key, too early, stopped): this check runs outside the network namespace.

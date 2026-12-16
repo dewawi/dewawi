@@ -722,12 +722,15 @@ class Mail_Service_Mailbox
 		});
 	}
 
-	// Drops the checks of a mailbox that its new mode no longer covers: all when off, the automatic ones when on request.
+	// Drops the checks of a mailbox that its new mode no longer covers: all when off (also stopping its checks of existing
+	// messages), the automatic ones when on request.
 	private function discardAi(int $id, string $mode): void
 	{
 		if ($mode === 'auto') return;
-		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid = ? AND state IN ('waiting', 'running')" . ($mode === 'manual' ? " AND origin = 'auto'" : ''),
-			[gmdate('Y-m-d H:i:s'), $this->clientId, $id]);
+		$now = gmdate('Y-m-d H:i:s');
+		if ($mode === 'off') $this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid = ? AND state = 'active'", [$now, $this->userId, $this->clientId, $id]);
+		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid = ? AND state IN ('queued', 'waiting', 'running')" . ($mode === 'manual' ? " AND origin = 'auto'" : ''),
+			[$now, $this->clientId, $id]);
 	}
 
 	// A membership change and its log entries are stored together or not at all.

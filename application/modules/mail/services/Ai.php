@@ -26,6 +26,8 @@ final class Mail_Service_Ai
 	// Credential purpose of the own key (DEEC_Mail_Credentials::PURPOSES).
 	public const PURPOSE = 'anthropic';
 	public const DAILY = [50, 1, 5000];
+	// A check of existing messages (Mail_Model_Inbox::bulkStart()) takes at most this many messages per start.
+	public const BULK_MAX = 5000;
 	private const LIMITS = ['calls_per_run' => [5, 1, 50], 'calls_per_day' => self::DAILY];
 	private const STOP = ['0', 'off', 'false', 'no'];
 	private static ?array $settings = null;
@@ -68,6 +70,12 @@ final class Mail_Service_Ai
 		else $access = ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => self::DAILY[0], 'revision' => null, 'keyid' => null, 'changed' => null];
 		return $access + ['active' => $settings['stop'] === null && $access['enabled'] && $access['stored']];
 	}
+
+	/**
+	 * Calls of a day that queued messages of a check of existing messages may use: four fifths of the daily limit (at
+	 * least one), so new arrivals and requested checks keep room later in the day.
+	 */
+	public static function bulkDaily(int $daily): int { return max(1, $daily - intdiv($daily, 5)); }
 
 	/** Whether the tenant may use AI hints now (access(), read once per request or run). */
 	public static function enabled(int $clientId): bool

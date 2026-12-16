@@ -153,6 +153,16 @@ Entwicklungsstand.
   Schlüssels; bisher vom Betreiber freigegebene Unternehmen arbeiten unverändert weiter, bis sie
   mit Bestätigung umstellen. Die Postfachseite verweist Administratoren ohne nutzbaren Zugang auf
   die Einrichtung. Siehe [eigener Zugang](docs/mail-inbox.md#own-access-per-company-e41a).
+- Vorhandene Nachrichten im gemeinsamen Posteingang mit KI prüfen (E4.1b): In der Liste eines
+  gemeinsamen Posteingangs startet ein Mitglied mit Bearbeitungsrecht „Ungeprüfte Nachrichten mit
+  KI prüfen“ – ohne Filter für alle ungeprüften Nachrichten des Posteingangs, mit Filtern für die
+  Treffer über alle Seiten. Vor dem Start stehen Anzahl, Umfang, die heute noch möglichen Prüfungen
+  und der Hinweis auf Übermittlung und Kosten. Neue Filter „KI · Noch nicht geprüft“, „KI · Prüfung
+  ausstehend“ und „KI · Prüfung fehlgeschlagen“; der Fortschritt (geprüft, ausstehend,
+  übersprungen, fehlgeschlagen) nennt den Grund einer Wartezeit; „Restliche Prüfung beenden“
+  verwirft nur den Rest. Neue Nachrichten und einzeln angeforderte Prüfungen haben Vorrang; die
+  Bestandsprüfung nutzt höchstens vier Fünftel des Tageslimits und setzt an den folgenden Tagen
+  fort. Siehe [vorhandene Nachrichten](docs/mail-inbox.md#check-of-existing-messages-e41b).
 
 ### Verbesserungen
 
@@ -449,6 +459,13 @@ Entwicklungsstand.
   Revisionsprüfung gegen veraltete Formulare. Abschalten, Entfernen und Schlüsselwechsel verwerfen
   wartende und laufende Prüfungen; der Worker prüft Zugang und Schlüssel vor dem Senden und vor dem
   Übernehmen erneut. `enabled = 0` und eine unlesbare `configs/mail.ini` halten alle Übertragungen an.
+- Bestandsprüfung (E4.1b): Start und Abbruch nur per POST mit CSRF-Token durch Mitglieder mit
+  Bearbeitungsrecht, nur im einzelnen gemeinsamen Posteingang (keine Unterordner, nicht unter „Alle
+  Posteingänge“, keine persönlichen Postfächer). Die angezeigte Anzahl legt die Auswahl fest; eine
+  gewachsene Auswahl oder ein ungültiger Filter werden abgelehnt, Doppelklicks und gleichzeitige
+  Starts reihen jede Nachricht einmal ein. Der Webaufruf sendet nichts; der Worker prüft Zugang,
+  Modus, Ordner, Serverstand, Recht des Startenden und den Abbruch vor dem Senden und vor dem
+  Übernehmen erneut. Abschalten, Schlüsselwechsel und Rechteentzug beenden den Rest endgültig.
 - E-Mails schreiben (E3): Senderecht für gemeinsame Postfächer getrennt vom Lese- und
   Bearbeitungsrecht, standardmäßig aus, nur ausdrücklich und protokolliert (Selbstfreigabe
   eines Administrators mit Bestätigung); persönliches Senden nur mit dem Recht „E-Mails
@@ -623,6 +640,10 @@ Entwicklungsstand.
   KI-Zugang je Unternehmen: eingeschaltet, Tageslimit, verschlüsselter Schlüssel, Revision,
   letzter Verbindungstest) und `mailaiaccesslog` (Änderungen ohne Werte). Beide leer; keine
   Datenänderung, bestehende Freigaben bleiben unverändert.
+- Migration `1.1.9-1.2.0/020-mail-ai-bulk.sql` (hängt von 019 ab): `mailaibulk` (gestartete
+  Prüfungen vorhandener Nachrichten je Postfach: wer, wie viele, aktiv, beendet oder abgeschlossen)
+  und `mailai.bulkid` mit Index und Fremdschlüssel. Leer; keine Datenänderung, nichts wird geprüft,
+  bevor ein Mitglied startet.
 
 ### Upgrade-Hinweise
 
@@ -739,6 +760,10 @@ Entwicklungsstand.
   Schlüsseldatei) und die Einrichtung auf der neuen Seite; Reihenfolge, Umstellung und das Vorgehen
   nach einer Wiederherstellung: [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
   Der Schlüssel ist nur mit `configs/mail-credentials.key` lesbar; beides zusammen sichern.
+- Bestandsprüfung (Migration 020): Nach dem Update wird nichts geprüft. Erst mit „Nur auf Anfrage“
+  und wenigen gefilterten Nachrichten beginnen, Ergebnisse prüfen, dann den Posteingang starten;
+  Verbrauch mit `--mode=status` verfolgen. Nach einer Wiederherstellung wie bisher die Modi der
+  Postfächer prüfen (Ausschalten verwirft auch eingereihte Bestandsprüfungen).
 
 ### Bekannte Einschränkungen
 
@@ -819,6 +844,9 @@ Entwicklungsstand.
 - Eigener KI-Zugang: nur Anthropic mit Claude Haiku 5.5, kein Schlüssel je Postfach, keine
   Kostenanzeige in Euro (Abrechnung im Anthropic-Konto); das Tageslimit begrenzt die Zahl der
   Anfragen, nicht die Kosten. Auf schmalen Bildschirmen zeigt die Nutzungstabelle keine Token.
+- Bestandsprüfung: höchstens 5.000 Nachrichten je Start (die neuesten; der Rest lässt sich danach
+  erneut starten); der Anteil am Tageslimit (vier Fünftel) ist fest; Fortschritt nur in der Liste
+  des Posteingangs, ohne Benachrichtigung bei Abschluss.
 
 ## 1.1.9 – 12.12.2026
 

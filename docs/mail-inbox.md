@@ -1,4 +1,4 @@
-# Email: inbox (E1A, E1B, E1B.4, E1C.1, E1C.2, E1C.3, E2), writing (E3), AI hints (E4.1, E4.1a) and stored SMTP passwords (E1B.2, E1B.3)
+# Email: inbox (E1A, E1B, E1B.4, E1C.1, E1C.2, E1C.3, E2), writing (E3), AI hints (E4.1, E4.1a, E4.1b) and stored SMTP passwords (E1B.2, E1B.3)
 
 E1A is the foundation of the integrated email workspace: inbound messages are
 stored per mailbox and tenant and can be read in DEWAWI (`/mail`). E1B adds
@@ -1287,7 +1287,8 @@ the sender wants. The list shows a quiet tag beside the subject (*KI · Service 
 Rückmeldung nötig*); the message shows the area *KI-Hinweis* with a summary, the need for action
 (reply and urgency), a next step, a deadline quoted literally from the message and *Bitte am
 Original prüfen*. Unclear values are marked as such. The filters *KI · Dringend*, *KI · Rückmeldung
-nötig* and *KI-Kategorie* (under *Weitere Filter*) combine with all other filters and with *Alle als
+nötig*, *KI-Kategorie* and *KI-Prüfung* (under *Weitere Filter*: *KI · Noch nicht geprüft*, *KI ·
+Prüfung ausstehend*, *KI · Prüfung fehlgeschlagen*) combine with all other filters and with *Alle als
 gelesen markieren*. The AI never answers, writes drafts, books appointments, promises anything or
 changes messages, read state, processing state, assignments, folders, attachments or the IMAP
 server; summaries stay German in both languages, a language switch requests nothing.
@@ -1301,10 +1302,12 @@ server; summaries stay German in both languages, a language switch requests noth
 | Schedule and installation stop | operator | one cron entry for `application/cli/mail-ai.php`; `enabled = 0` in `[ai]` stops every transfer of the installation |
 | Mode of a shared mailbox | mailbox administrators | *E-Mail → Postfächer → (mailbox) → KI-Hinweise*: *Aus* (default), *Nur auf Anfrage*, *Neue Nachrichten automatisch prüfen*; switching on needs the confirmation of the transfer note; every change is logged with actor and time |
 | Check of one message | members with *Bearbeiten erlauben* (`canwork`) | *Mit KI prüfen* / *Erneut versuchen* on the message (POST with the CSRF token; a second click creates nothing) |
+| Check of existing messages (E4.1b) | members with *Bearbeiten erlauben* (`canwork`) | *Ungeprüfte Nachrichten mit KI prüfen* in the list of one shared inbox (all unchecked messages, or those of the current filter over all pages); *Restliche Prüfung beenden*; see [existing messages](#check-of-existing-messages-e41b) |
 | Reading results | current members of the mailbox | list and message; administrators without membership, other tenants and personal mailboxes see nothing |
 
 Automatic mode queues only new messages that the import itself opens as requests (E1C.3: arrivals
-in the inbox, not the mailbox's own sent mail); existing messages are never read out on their own.
+in the inbox, not the mailbox's own sent mail); existing messages are never read out on their own,
+only when a member starts a check of them (E4.1b).
 Personal mailboxes have no AI hints.
 
 **What is sent, to whom.** Only the worker (`application/cli/mail-ai.php`) sends, never a web
@@ -1355,7 +1358,7 @@ whether it is active, the own key (`stored` or `removed`, never the key), the da
 calls, failures and tokens and an active pause; `legacy_key` says whether
 `DEWAWI_MAIL_AI_KEY_FILE` is set. It never reads or decrypts a key, never connects anywhere and
 shows no message content; it therefore proves no external connection. `--mode=run` prints the
-counters of the run (`calls`, `done`, `failed`, `manual`, `discarded`, `waiting`, `limited`),
+counters of the run (`calls`, `done`, `failed`, `manual`, `discarded`, `waiting`, `queued`, `limited`),
 `stopped` (only for an installation stop), `blocked` (access groups left out in this run with the
 reason, e.g. `{"legacy": "key"}` or `{"12": "auth"}`) and `legacy_key` (`unused`, `ok`, `missing`,
 `invalid`); a second run during a running one ends with `busy`.
@@ -1402,11 +1405,53 @@ calls left today, and a change log without values.
   the pause of its company. Before sending and before taking over a result the worker checks again
   that the access is active and still uses the same key.
 
+#### Check of existing messages (E4.1b)
+
+Messages that were in the inbox before the AI hints were switched on are checked only when a
+member with *Bearbeiten erlauben* starts it in the list of **one shared inbox** whose hints are on
+(*Nur auf Anfrage* or automatic; in *Nur auf Anfrage* this start is the request). It is not offered
+under *Alle Posteingänge*, in folders below the inbox (customer folders included), in other
+folders or in personal mailboxes; members who only read see the progress only.
+
+- **Scope.** Without filters: every unchecked message of the inbox, read or unread, with or
+  without processing state. With filters (search, unread, dates, processing, AI filters): exactly
+  the unchecked messages of the current hits over **all pages**, not only the visible page. The
+  label names the scope. Unchecked means: never checked, or a check that was dropped (e.g. by a
+  stop or switching off). A result, a waiting or running check, *Bitte manuell prüfen* and a failed
+  check are never queued again (a failure only through *Erneut versuchen* on the message).
+  Messages no longer on the server are left out; at most 5,000 messages (the newest) per start.
+- **Start.** *Ungeprüfte Nachrichten mit KI prüfen* opens the count, the scope, the checks still
+  possible today and the note on transfer and costs; *Prüfung starten (n)* queues them (POST with
+  the CSRF token). The count shown fixes the selection: messages arriving later follow the normal
+  rules only; a selection that grew or a filter that would be ignored is refused and the list shows
+  the current count. A double click, a second editor or a simultaneous start queue every message
+  once. Opening or refreshing the list, saving settings, the update and switching on the automatic
+  mode never start it.
+- **Processing.** The web request only queues (`mailai.state = 'queued'`, `origin = 'bulk'`, one
+  `mailaibulk` row per start); only the worker sends. New arrivals and individually requested
+  checks go first; queued messages (newest first) use at most four fifths of the company's daily
+  limit (e.g. 40 of 50), so new arrivals keep room later in the day; the rest continues on the next
+  UTC days. Queued messages do not expire while they wait; the 24-hour expiry applies from the
+  moment one is sent. Tenants still take turns. Before sending and before taking over a result the
+  worker checks again: the access, the mailbox mode, the folder (inbox), the message on the server,
+  the starting editor's membership and edit permission and that the check was not stopped.
+  *Jetzt prüfen* on a queued message checks it next, as a requested check.
+- **Progress and stop.** The list shows *geprüft*, *ausstehend*, *übersprungen* (moved, removed or
+  stopped) and *fehlgeschlagen*, and why it waits (today's share used, pause). *Restliche Prüfung
+  beenden* drops the remaining queue of the mailbox; results, new arrivals, requested checks and a
+  call already under way stay. Switching the mailbox to *Aus*, switching the company's access off,
+  a new key, removing the key, the switch from the earlier release and revoking the starting
+  editor's edit permission end the check as well; nothing of it is sent later, also after switching
+  on again. Dropped messages count as unchecked and can be started again. After the end, the list
+  shows the final state of the checks ended last (all starts ended by one stop together) for seven
+  days.
+
 #### Operation of the AI hints
 
 1. **Update.** Take over the code and run the migrations through the update page as usual
    (`1.1.9-1.2.0/018-mail-ai-hints` adds `mailbox.aimode`, `mailai` and `mailaiusage`,
-   `019-mail-ai-access` adds the empty tables `mailaiaccess` and `mailaiaccesslog`; back up and
+   `019-mail-ai-access` adds the empty tables `mailaiaccess` and `mailaiaccesslog`,
+   `020-mail-ai-bulk` the empty table `mailaibulk` and `mailai.bulkid`; back up and
    check the state before). After the update every mailbox is *Aus* and nothing is sent: without
    an own access or a release in `[ai]`, and without the cron entry, no request is ever made. The
    update and the web interface never call the API for mail content (only the explicit connection
@@ -1472,14 +1517,17 @@ calls left today, and a change log without values.
    saves. From then on new arrivals in the inbox are checked within about 5 minutes. To see a
    result at once, a member with *Bearbeiten erlauben* opens an existing message of the inbox and
    clicks *Mit KI prüfen*. *Nur auf Anfrage* checks only messages chosen this way. Start with
-   *Nur auf Anfrage* on one mailbox and a few messages before choosing the automatic mode.
+   *Nur auf Anfrage* on one mailbox and a few messages before choosing the automatic mode. Existing
+   messages of the inbox are checked only when a member starts it in the list (*Ungeprüfte
+   Nachrichten mit KI prüfen*, [existing messages](#check-of-existing-messages-e41b)); first try a
+   filtered selection of a few messages and check the results before starting the whole inbox.
 7. **Check the first result.** The member sees the hint on the message (the area refreshes itself
    for about two minutes while the check waits) and compares it with the original. The operator
    follows time and consumption with `--mode=status` (calls, failures and tokens of today, states
    and error codes) without seeing content. A waiting, failed or finished check is named on the
    message.
 8. **Switch off and restart.** *Aus* on the mailbox page stops new transfers for the mailbox at
-   once and discards its waiting checks; stored hints are hidden and remain in the database
+   once and discards its waiting and queued checks; stored hints are hidden and remain in the database
    (they are removed with their messages). Content already sent cannot be recalled. To stop the
    whole installation, remove the cron entry or set `enabled = 0`; mail retrieval, sending and all
    other mail functions are not affected. **After restoring a backup** keep the AI cron entry
@@ -1534,7 +1582,7 @@ mailbox details name the read state rule and the open changes.
 - Back up the database (all `mail*` tables, including `mailmessageuser`,
   `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
   `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`, `mailai`,
-  `mailaiusage`, `mailaiaccess`, `mailaiaccesslog`), `files/mail/`
+  `mailaiusage`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`), `files/mail/`
   (originals, draft attachments and prepared sent messages)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
@@ -1545,7 +1593,8 @@ mailbox details name the read state rule and the open changes.
   companies (E4.1a) are part of the database, encrypted with `configs/mail-credentials.key`: restored
   without that key they cannot be read (the setup page says so, nothing is sent; store the key
   again), and a new installation key is never created while such ciphertexts exist. Checks queued in a
-  restored database are sent again only if the AI cron runs; see step 8 of the
+  restored database (also by a check of existing messages) are sent again only if the AI cron runs;
+  see step 8 of the
   [AI hints operation](#operation-of-the-ai-hints).
 - Read state changes still pending at backup time are part of the database: after
   restoring an older backup into operation, the worker writes them at its next run
@@ -1869,6 +1918,20 @@ tenant); the old messages stay in the existing mailbox.
   refusals, foreign ids, the empty key field, no key or ciphertext in the HTML, the mailbox pointer,
   the navigation) and in Chromium (German and English, 1280/390 px, keyboard, screenshots); the
   connection test is posted there only where it is refused before any request.
+- Check of existing messages (E4.1b), in the same files: `tests/mail/ai.php` covers an inbox of 28
+  messages with 2 results (exactly 26 queued), read messages without processing state, customer
+  subfolders, other and personal mailboxes, all inboxes, other companies, administrators without
+  membership, readers, empty and invalid selections, a grown selection, double starts, the single
+  check of a queued message, the order (requested checks and new arrivals first, newest first),
+  the share of a small daily limit, the next UTC day and more than 24 hours, the other company's
+  turn, the stop (also during a call), moved and removed messages, revoked rights (also during a
+  call), switching off, a new key during a call and switching the own access off; and over 20,000
+  messages the count with its query plan, the start of the newest 5,000 with as many queries as
+  for 26, and a worker run with 5,000 queued. `tests/mail/ai_flow.py` checks over HTTP that a page
+  view creates nothing, the offer and the filter over two pages, refusals (GET, token, readers,
+  other company, administrator, company switch, all inboxes, invalid filters), a grown selection,
+  repeated and simultaneous starts, progress, the queued message with *Jetzt prüfen*, the stop and
+  English, then Chromium in German and English at 1280/390 px with screenshots.
 - `python3 tests/mail/run.py --performance` – synthetic worker measurement on the
   same disposable fixture (see [measurements](#retrieval-measurements-e1b4) and
   [folder measurements](#folder-measurements-e1c2), [shared processing

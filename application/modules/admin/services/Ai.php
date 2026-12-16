@@ -48,7 +48,7 @@ final class Admin_Service_Ai
 		$month = $usage($this->db->fetchRow('SELECT COALESCE(SUM(calls), 0) AS calls, COALESCE(SUM(failures), 0) AS failures, COALESCE(SUM(inputtokens), 0) AS inputtokens,'
 			. ' COALESCE(SUM(outputtokens), 0) AS outputtokens FROM mailaiusage WHERE clientid = ? AND day BETWEEN ? AND ?', [$this->clientId, gmdate('Y-m-01'), $today]) ?: null);
 		$mailboxes = $this->db->fetchAll("SELECT id, name, aimode FROM mailbox WHERE clientid = ? AND type = 'shared' AND deleted = 0 ORDER BY name, id", [$this->clientId]);
-		$items = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('waiting', 'running', 'done') GROUP BY state", [$this->clientId]));
+		$items = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('queued', 'waiting', 'running', 'done') GROUP BY state", [$this->clientId]));
 		$pause = Mail_Service_AiWorker::pauses($this->db)[Mail_Service_AiWorker::group($this->clientId, $access)] ?? null;
 		return ['client' => (string)$this->db->fetchOne('SELECT company FROM client WHERE id = ?', [$this->clientId]), 'stop' => $settings['stop'], 'access' => $access,
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],
@@ -57,7 +57,7 @@ final class Admin_Service_Ai
 			'today' => $day, 'month' => $month, 'day' => $today, 'remaining' => max(0, $access['daily'] - $day['calls']),
 			'mailboxes' => $mailboxes, 'released' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] !== 'off')),
 			'auto' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] === 'auto')),
-			'waiting' => ($items['waiting'] ?? 0) + ($items['running'] ?? 0), 'done' => $items['done'] ?? 0, 'paused' => $pause['reason'] ?? null,
+			'waiting' => ($items['queued'] ?? 0) + ($items['waiting'] ?? 0) + ($items['running'] ?? 0), 'done' => $items['done'] ?? 0, 'paused' => $pause['reason'] ?? null,
 			'log' => $this->db->fetchAll('SELECT l.action, l.created, u.name AS actorname FROM mailaiaccesslog l LEFT JOIN user u ON u.id = l.actor WHERE l.clientid = ? ORDER BY l.id DESC LIMIT 10', [$this->clientId])];
 	}
 
@@ -165,9 +165,12 @@ final class Admin_Service_Ai
 		}
 	}
 
+	// Drops waiting, queued and running work of the tenant and stops its checks of existing messages.
 	private function discard(): void
 	{
-		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND state IN ('waiting', 'running')", [gmdate('Y-m-d H:i:s'), $this->clientId]);
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND state = 'active'", [$now, $this->userId, $this->clientId]);
+		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND state IN ('queued', 'waiting', 'running')", [$now, $this->clientId]);
 	}
 
 	private function log(string $action): void

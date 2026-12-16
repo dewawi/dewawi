@@ -7,7 +7,7 @@ $filter = $this->filter;
 // List state lives in the URL: mailbox, search, filters and page.
 $state = array_filter(['q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null, 'attachments' => $filter['attachments'] ? '1' : null,
 	'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null, 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null,
-	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory']], static fn($value) => $value !== null && $value !== '');
+	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate']], static fn($value) => $value !== null && $value !== '');
 $url = fn(array $params) => $base . (($query = http_build_query(array_filter($params, static fn($value) => $value !== null))) !== '' ? '?' . $query : '');
 $folder = $this->folder;
 // The place of the list: one folder, otherwise the INBOX of one or all mailboxes.
@@ -15,7 +15,7 @@ $placeParam = $folder ? ['folder' => (int)$folder['folderid']] : ($this->mailbox
 $list = $this->list;
 $multiple = count($this->mailboxes) > 1;
 $filtered = $state !== [];
-$advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['aicategory'] !== '';
+$advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['aicategory'] !== '' || $filter['aistate'] !== '';
 // AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply, nothing else.
 $hint = function (array $row) use ($e): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
@@ -90,7 +90,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</div>
 	<?php endif; ?>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--success" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_none' => 'info'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php if ($this->worker) echo $this->partial('mailbox/_worker.phtml', ['worker' => $this->worker]); ?>
 <?php foreach ($this->problems as $mailbox): ?>
 <div class="dw-alert dw-alert--danger" role="status"><div class="dw-mail-alert">
@@ -163,6 +163,12 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_FROM')); ?></span> <input class="dw-input" type="date" name="from" value="<?php echo $e($filter['from']); ?>"></label>
 			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_TO')); ?></span> <input class="dw-input" type="date" name="to" value="<?php echo $e($filter['to']); ?>"></label>
 			<label class="dw-mail-check"><input type="checkbox" name="removed" value="1"<?php echo $filter['removed'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_REMOVED')); ?></label>
+			<?php if ($this->ai || $filter['aistate'] !== ''): ?>
+			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_AI_FILTER_STATE')); ?></span> <select class="dw-select" name="aistate">
+				<option value=""><?php echo $e($this->translate('MAIL_AI_FILTER_CATEGORY_ALL')); ?></option>
+				<?php foreach (Mail_Model_Inbox::AI_STATES as $aiState): ?><option value="<?php echo $e($aiState); ?>"<?php echo $filter['aistate'] === $aiState ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_AI_FILTER_STATE_' . strtoupper($aiState))); ?></option><?php endforeach; ?>
+			</select></label>
+			<?php endif; ?>
 			<?php if ($this->ai || $filter['aicategory'] !== ''): ?>
 			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_AI_FILTER_CATEGORY')); ?></span> <select class="dw-select" name="aicategory">
 				<option value=""><?php echo $e($this->translate('MAIL_AI_FILTER_CATEGORY_ALL')); ?></option>
@@ -181,6 +187,46 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</form>
 	<?php endif; ?>
 </div>
+<?php
+// Check of existing messages of one shared INBOX: progress for members, the start with its scope, today's room and the
+// note on costs and transfer for editors (opened on request), a stop of the remaining check for editors.
+$bulk = $this->bulk;
+$progress = $bulk['progress'] ?? null;
+if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
+	$bulkForm = function (string $action) use ($e, $placeParam, $state): string {
+		$html = '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => $action], 'default', true)) . '">';
+		foreach ($placeParam + $state as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+		return $html;
+	};
+	$filteredScope = array_diff_key($state, ['aistate' => 1]) !== [];
+?>
+<section class="dw-mail-bulk" aria-labelledby="mail-bulk-title" data-mail-bulk>
+	<h3 class="dw-mail-sr" id="mail-bulk-title"><?php echo $e($this->translate('MAIL_AI_BULK')); ?></h3>
+	<?php if ($progress): ?>
+	<div class="dw-mail-bulk__progress" role="status" data-mail-bulk-progress="<?php echo $e($progress['state']); ?>">
+		<p><strong><?php echo $e($this->translate('MAIL_AI_BULK')); ?>:</strong> <?php echo $e(sprintf($this->translate('MAIL_AI_BULK_PROGRESS'), $progress['processed'], $progress['total'], $progress['remaining'], $progress['skipped'], $progress['failed'])); ?>
+		<?php if ($progress['state'] !== 'active'): ?><span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_STATE_' . strtoupper($progress['state'])), $formatter->format(new DateTimeImmutable((string)$progress['finished'], new DateTimeZone('UTC'))))); ?></span>
+		<?php elseif ($progress['delay']): ?><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_WAIT_' . strtoupper($progress['delay']))); ?></span><?php endif; ?></p>
+		<?php if ($bulk['canwork'] && $progress['state'] === 'active' && $progress['remaining'] > 0): ?>
+		<?php echo $bulkForm('bulkstop'); ?><button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_AI_BULK_STOP')); ?></button></form>
+		<?php endif; ?>
+	</div>
+	<?php endif; ?>
+	<?php if ($bulk['canwork'] && $bulk['count'] > 0): ?>
+	<details class="dw-mail-bulk__start">
+		<summary><?php echo $e($this->translate('MAIL_AI_BULK_OFFER')); ?> <span class="dw-mail-open-count"><?php echo (int)$bulk['count']; ?></span></summary>
+		<div class="dw-mail-bulk__body">
+			<p><?php echo $e(sprintf($this->translate($filteredScope ? 'MAIL_AI_BULK_SCOPE_FILTER' : 'MAIL_AI_BULK_SCOPE_ALL'), $current['name'] ?? '')); ?></p>
+			<?php if ($bulk['take'] < $bulk['count']): ?><p><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_MAX'), $bulk['take'])); ?></p><?php endif; ?>
+			<p><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_ROOM'), $bulk['room'], $bulk['share'])); ?></p>
+			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_COST')); ?></p>
+			<?php echo $bulkForm('bulk'); ?><input type="hidden" name="upto" value="<?php echo (int)$bulk['upto']; ?>"><input type="hidden" name="count" value="<?php echo (int)$bulk['count']; ?>">
+				<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_START'), $bulk['take'])); ?></button></form>
+		</div>
+	</details>
+	<?php endif; ?>
+</section>
+<?php endif; ?>
 <?php if (!$list['rows']): ?>
 	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate($filter['work'] !== '' && array_keys($state) === ['work'] ? 'MAIL_WORK_EMPTY_' . strtoupper($filter['work'])
 		: ($filtered ? 'MAIL_NOTHING_FOUND' : ($folder && ($selected['role'] ?? null) !== 'inbox' ? 'MAIL_FOLDER_EMPTY' : 'MAIL_EMPTY')))); ?></p>
