@@ -35,7 +35,8 @@
                 {"file": "016-mail-draft-token.sql", "depends": ["1.1.9-1.2.0/015-email-message-text.sql"]},
                 {"file": "017-mail-sent-copy-binding.sql", "depends": ["1.1.9-1.2.0/016-mail-draft-token.sql"]},
                 {"file": "018-mail-ai-hints.sql", "depends": ["1.1.9-1.2.0/017-mail-sent-copy-binding.sql"]},
-                {"file": "019-mail-ai-access.sql", "depends": ["1.1.9-1.2.0/018-mail-ai-hints.sql"]}
+                {"file": "019-mail-ai-access.sql", "depends": ["1.1.9-1.2.0/018-mail-ai-hints.sql"]},
+                {"file": "020-mail-ai-bulk.sql", "depends": ["1.1.9-1.2.0/019-mail-ai-access.sql"]}
             ]
         }
     ]

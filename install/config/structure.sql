@@ -4145,6 +4145,21 @@ CREATE TABLE `mailworker` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE `mailaibulk` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `mailboxid` int(11) NOT NULL,
+  `requestedby` int(11) NOT NULL,
+  `state` varchar(8) CHARACTER SET ascii NOT NULL,
+  `total` int(10) unsigned NOT NULL DEFAULT 0,
+  `created` datetime NOT NULL,
+  `finished` datetime DEFAULT NULL,
+  `finishedby` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `mailbox_state` (`clientid`, `mailboxid`, `state`),
+  CONSTRAINT `mailaibulk_mailbox` FOREIGN KEY (`clientid`, `mailboxid`) REFERENCES `mailbox` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE `mailai` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
@@ -4153,6 +4168,7 @@ CREATE TABLE `mailai` (
   `rawsha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `origin` varchar(8) CHARACTER SET ascii NOT NULL,
   `requestedby` int(11) DEFAULT NULL,
+  `bulkid` int(11) DEFAULT NULL,
   `state` varchar(16) CHARACTER SET ascii NOT NULL,
   `generation` int(10) unsigned NOT NULL DEFAULT 1,
   `attempts` tinyint(3) unsigned NOT NULL DEFAULT 0,
@@ -4179,6 +4195,8 @@ CREATE TABLE `mailai` (
   KEY `mailbox_result` (`clientid`, `mailboxid`, `state`, `category`),
   KEY `due` (`state`, `clientid`, `nextattempt`),
   KEY `error_finished` (`error`, `finished`),
+  KEY `bulk_state` (`bulkid`, `state`),
+  CONSTRAINT `mailai_bulk` FOREIGN KEY (`bulkid`) REFERENCES `mailaibulk` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
   CONSTRAINT `mailai_message` FOREIGN KEY (`clientid`, `mailmessageid`) REFERENCES `mailmessage` (`clientid`, `id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

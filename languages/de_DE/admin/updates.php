@@ -25,6 +25,7 @@
     'UPDATES_MIGRATION_MAIL_DRAFT_TOKEN' => 'E-Mail: einmaliger Versand neuer Nachrichten vor dem ersten Speichern',
     'UPDATES_MIGRATION_MAIL_SENT_COPY_BINDING' => 'E-Mail: Kopie in „Gesendet“ nur in das beim Versand geplante Konto',
     'UPDATES_MIGRATION_MAIL_AI_HINTS' => 'E-Mail: KI-Hinweise im gemeinsamen Posteingang (standardmäßig aus)',
+    'UPDATES_MIGRATION_MAIL_AI_BULK' => 'E-Mail: vorhandene Nachrichten des gemeinsamen Posteingangs mit KI prüfen (nur auf Start)',
     'UPDATES_MIGRATION_MAIL_AI_ACCESS' => 'E-Mail: eigener KI-Zugang je Mandant (standardmäßig aus)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',

@@ -90,7 +90,9 @@ result per message, removed with it) and `mailaiusage` (calls, failures and toke
 day); it creates no jobs and sends nothing. 019 adds `mailaiaccess` (the own Anthropic access of a
 tenant: encrypted key, activation, daily limit and a revision against stale forms and outdated work)
 and `mailaiaccesslog` (who changed it and when); it creates no rows, so every tenant keeps its
-previous state. The 1.1.8
+previous state. 020 adds `mailaibulk` (a check of existing messages of a shared INBOX started by
+an editor: who, how many, active, stopped or done) and `mailai.bulkid` (its queued work items);
+it creates no rows and checks nothing until an editor starts it. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through
