@@ -74,7 +74,12 @@ creates no jobs. 015 widens `emailmessage.recipient`, `cc`, `bcc` and `subject` 
 stores the texts of sent messages (`sender`, `recipient`, `cc`, `bcc`, `replyto`, `subject`,
 `body`) in utf8mb4 with the named collation `utf8mb4_general_ci`, not the server default;
 values stay unchanged, the table is rebuilt once (about 11 s for 200,000 messages of 2.3 KB
-in the test) and writes to it wait meanwhile. 016 adds `maildraft.token` with the unique key
+in the test) and writes to it wait meanwhile. An earlier, never published draft of 015 (local commit
+`8b1cb8f1`, file SHA-256 `64a48275…9837b87`, without the named collation) differs from the
+catalog file (`31e07e87…0b7152`); no installation with it is known. A database whose history holds
+that checksum stops with a changed checksum and is a separate reconciliation case
+(`docs/sql-migration-reconciliation.md`): no history correction, repair, reinstallation or cleanup.
+016 adds `maildraft.token` with the unique key
 `user_token` (tenant, author, token): the key of a message begun in the mail editor, so repeated
 or parallel first requests of one editor create one draft and send it at most once; existing drafts
 keep NULL and no data changes. 017 adds `mailsend.copybinding`: the account of the mailbox a copy
