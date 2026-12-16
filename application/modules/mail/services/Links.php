@@ -90,6 +90,24 @@ class Mail_Service_Links
 		return !$this->permission->hasModule($module) || $this->permission->hasActionPermission($module, $area, 'edit') ? 'edit' : 'view';
 	}
 
+	/**
+	 * The way back of a message opened from the history of an ERP object (contacts/email): origin, the object (type:id),
+	 * and back, the token of that history page that restores its filter there. Only well-formed values; back only with an origin.
+	 * @return array{origin: ?string, back: ?string}
+	 */
+	public static function way(array $values): array
+	{
+		$origin = is_string($values['origin'] ?? null) && preg_match('/^([a-z]+):[1-9][0-9]{0,9}$/D', $values['origin'], $parts) && isset(self::TYPES[$parts[1]]) ? $values['origin'] : null;
+		return ['origin' => $origin, 'back' => $origin !== null && is_string($values['back'] ?? null) && preg_match('/^[a-f0-9]{16}$/D', $values['back']) ? $values['back'] : null];
+	}
+
+	/** The object of an origin (way()) as the user may open it now, or null. */
+	public function origin(string $origin): ?array
+	{
+		[$type, $id] = explode(':', $origin);
+		return $this->targets([[$type, $this->owner($type), (int)$id]])[$origin] ?? null;
+	}
+
 	/** Visible messages of the user, as SQL condition on m (mailmessage), b (mailbox) and mu (mailboxuser of this user). */
 	public static function visible(): string
 	{

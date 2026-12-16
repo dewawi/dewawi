@@ -14,7 +14,8 @@ class Mail_ComposeController extends Zend_Controller_Action
 
 	public function init()
 	{
-		$this->view->assign(['module' => 'mail', 'controller' => 'compose', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_COMPOSE')]);
+		$this->view->assign(['module' => 'mail', 'controller' => 'compose', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_COMPOSE'),
+			'user' => Zend_Registry::get('User')]);
 		$this->view->headLink()->appendStylesheet($this->view->baseUrl('/css/mail.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/mail.css'), 0, 12));
 		$this->view->headScript()->appendFile($this->view->baseUrl('/js/mail.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/mail.js'), 0, 12));
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
@@ -268,7 +269,10 @@ class Mail_ComposeController extends Zend_Controller_Action
 			// The files as handed over, once the message may have reached a recipient (before that the draft holds them).
 			try { $files = in_array($send['state'], [...Mail_Service_Send::SENT, 'unclear'], true) ? $sender->files((int)$send['id']) : []; }
 			catch (RuntimeException $exception) { $files = null; }
-			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone()]);
+			// Opened from the history of an ERP object (contacts/email): the way back there, as for a mailbox message.
+			$way = Mail_Service_Links::way($this->getRequest()->getQuery());
+			$this->view->assign(['send' => $send, 'files' => $files, 'notice' => $this->notice(), 'zone' => $this->zone(),
+				'origin' => $way['origin'] !== null ? (new Mail_Service_Links())->origin($way['origin']) : null, 'way' => array_filter($way)]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 

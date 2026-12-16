@@ -255,7 +255,7 @@ class Contacts_EmailController
 				?? ['historyq' => (string)$query('historyq'), 'from' => (string)$query('from'), 'to' => (string)$query('to'), 'page' => $query('page')];
 			$this->view->history = $get->communication(['page' => $filter['page'], 'from' => $filter['from'], 'to' => $filter['to'], 'keyword' => $filter['historyq']] + $params);
 			$this->view->historyFilter = array_intersect_key($filter, ['historyq' => 1, 'from' => 1, 'to' => 1]);
-			$this->view->historyBack = $this->view->historyOrigin && in_array('mail', array_column($this->view->history['rows'], 'source'), true)
+			$this->view->historyBack = $this->view->historyOrigin && array_intersect(['mail', 'compose'], array_column($this->view->history['rows'], 'source'))
 				? $this->rememberHistory($this->view->historyOrigin, ['page' => $this->view->history['page']] + $this->view->historyFilter) : null;
 			// Messages of the user's mailboxes that can be assigned to this object from here (POST /mail/index/link).
 			$this->view->assignQuery = (string)$query('assignq');

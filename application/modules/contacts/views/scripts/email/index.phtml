@@ -60,7 +60,7 @@ echo $this->Messages();
 				<tbody>
 					<?php foreach ($this->emailmessages as $emailmessage) : ?>
 						<?php if (in_array($emailmessage['source'] ?? 'sent', ['mail', 'compose'], true)) : ?>
-						<?php // A stored mailbox message assigned to this object (opened in the mailbox, with the way back here), or one the user sent from the mail module (its outcome page, for its author only). ?>
+						<?php // A stored mailbox message assigned to this object (opened in the mailbox), or one the user sent from the mail module (its outcome page, for its author only); both with the way back here. ?>
 						<?php $compose = $emailmessage['source'] === 'compose'; ?>
 						<?php $received = (new DateTimeImmutable($emailmessage['receivedutc'], new DateTimeZone('UTC')))->setTimezone($this->zone); ?>
 						<?php $counterparts = $emailmessage['direction'] === 'in' ? [$emailmessage['fromname'] ? $emailmessage['fromname'] . ' <' . $emailmessage['fromaddress'] . '>' : (string)$emailmessage['fromaddress']] : array_map(fn($item) => (string)($item['address'] ?? ''), $emailmessage['recipients']); ?>
@@ -73,7 +73,7 @@ echo $this->Messages();
 							<td class="dw-col-body" data-label="<?php echo $this->translate('CONTACTS_EMAIL_BODY'); ?>">
 								<div class="dw-email-subject">
 									<span class="dw-email-subject__label"><?php echo $this->translate('CONTACTS_EMAIL_SUBJECT'); ?>:</span>
-									<a class="dw-email-subject__value" href="<?php echo $this->escape($compose ? $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'view', 'id' => (int)$emailmessage['id']], 'default', true) : $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$emailmessage['id']], 'default', true) . ($this->historyOrigin ? '?' . http_build_query(array_filter(['origin' => $this->historyOrigin, 'back' => $this->historyBack])) : '')); ?>"><?php echo $this->escape(trim((string)$emailmessage['subject']) !== '' ? $emailmessage['subject'] : $this->translate('CONTACTS_HISTORY_NO_SUBJECT')); ?></a>
+									<a class="dw-email-subject__value" href="<?php echo $this->escape($this->url(['module' => 'mail', 'controller' => $compose ? 'compose' : 'index', 'action' => $compose ? 'view' : 'message', 'id' => (int)$emailmessage['id']], 'default', true) . ($this->historyOrigin ? '?' . http_build_query(array_filter(['origin' => $this->historyOrigin, 'back' => $this->historyBack])) : '')); ?>"><?php echo $this->escape(trim((string)$emailmessage['subject']) !== '' ? $emailmessage['subject'] : $this->translate('CONTACTS_HISTORY_NO_SUBJECT')); ?></a>
 								</div>
 								<div class="dw-history-source"><?php echo $this->escape(sprintf($this->translate($emailmessage['direction'] === 'in' ? 'CONTACTS_HISTORY_RECEIVED_IN' : 'CONTACTS_HISTORY_SENT_FROM'), $emailmessage['mailbox'])); ?></div>
 								<?php foreach ($emailmessage['via'] as $via) : ?>

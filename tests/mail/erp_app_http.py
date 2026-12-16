@@ -6,6 +6,7 @@ access log is the network record: one click on a messages tab must load the hist
 DEWAWI_MAIL_SCREENSHOTS=<directory>."""
 import base64
 import grp
+import hashlib
 import http.client
 import urllib.error
 import urllib.parse
@@ -15,11 +16,15 @@ import os
 from pathlib import Path
 import pwd
 import re
+import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
 
 root = Path(__file__).resolve().parents[2]
@@ -39,7 +44,7 @@ def check(condition, message):
 
 
 work = Path(tempfile.mkdtemp(prefix='dewawi-mail-erp-'))
-database = server = driver = None
+database = server = driver = smtp = None
 try:
     init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if init.returncode:
@@ -91,7 +96,9 @@ $db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Eu
 // Regular rights as the user administration grants them: no separate shop inquiry entry (contacts/contact covers it).
 $editor = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view', 'add', 'edit']], 'sales' => ['quote' => ['view', 'edit']], 'processes' => ['process' => ['view', 'edit']]];
 $viewer = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]];
-foreach ([2001 => ['anna', 1, 0, $editor], 2002 => ['lea', 1, 0, $viewer], 2003 => ['otto', 1, 0, $viewer], 2004 => ['admin', 1, 1, $editor], 2005 => ['fritz', 2, 0, $editor]] as $id => [$name, $client, $admin, $rights]) {
+// Berta (2006) and Paul (2007) join "Info" for the messages sent from the editor: Berta edits, Paul may only send.
+foreach ([2001 => ['anna', 1, 0, $editor], 2002 => ['lea', 1, 0, $viewer], 2003 => ['otto', 1, 0, $viewer], 2004 => ['admin', 1, 1, $editor], 2005 => ['fritz', 2, 0, $editor],
+	2006 => ['berta', 1, 0, $editor], 2007 => ['paul', 1, 0, $editor]] as $id => [$name, $client, $admin, $rights]) {
 	$row('user', ['id' => $id, 'username' => 'mail-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => $admin, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
 }
@@ -166,10 +173,14 @@ $unknown = $add($info, 'Anfrage Kühlraum', $at('2026-12-11 10:00:00', 0), ['fro
 $call = $add($info, 'Bitte um Rückruf', $at('2026-12-11 11:00:00', 0), ['fromname' => '', 'fromaddress' => 'anonym@extern.test']);
 $shop = $add($info, 'Frage zur Shop-Anfrage', $at('2026-12-11 12:00:00', 0), ['fromname' => '', 'fromaddress' => 'kunde@shop.test']);
 $revoked = $add($info, 'Angebot 41124 Rückfrage', $at('2026-12-11 13:00:00', 0));
+// For the replies from the editor: a shop question without any assignment, the folder Sent of "Info" (not shared yet).
+$delivery = $add($info, 'Frage zur Lieferzeit', $at('2026-12-11 14:00:00', 0), ['fromname' => '', 'fromaddress' => 'kunde@shop.test']);
+$row('mailfolder', ['clientid' => 1, 'mailboxid' => $info, 'name' => 'Sent', 'role' => 'sent', 'specialuse' => 1, 'syncenabled' => 0]);
 $db->insert('mailmessage', ['clientid' => 2, 'mailboxid' => $foreign, 'sourcekey' => hash('sha256', 'erpflow-foreign'), 'source' => 'import', 'folder' => 'INBOX', 'subject' => 'Fremde Rückfrage zu Angebot 41123',
 	'fromname' => 'Max Mustermann', 'fromaddress' => 'max@kaelte.test', 'recipients' => '[]', 'bodytext' => 'Fremd', 'searchtext' => 'Fremd', 'receivedutc' => $now, 'seenatimport' => 0,
 	'parsestatus' => 'complete', 'rawpath' => 'files/mail/erpflow/foreign', 'rawsize' => 1, 'rawsha256' => str_repeat('b', 64), 'created' => $now]);
-echo json_encode(['runs' => $runs, 'personal' => $personal, 'ambiguous' => $ambiguous, 'unknown' => $unknown, 'call' => $call, 'shop' => $shop, 'revoked' => $revoked, 'info' => $info]);
+echo json_encode(['runs' => $runs, 'personal' => $personal, 'ambiguous' => $ambiguous, 'unknown' => $unknown, 'call' => $call, 'shop' => $shop, 'revoked' => $revoked, 'info' => $info,
+	'delivery' => $delivery, 'older' => (int)$db->fetchOne("SELECT id FROM mailmessage WHERE subject = 'Frühere Abstimmung 5'")]);
 '''.replace('HASH', "'" + hashed + "'"))
 
     site = work / 'site'
@@ -183,9 +194,32 @@ echo json_encode(['runs' => $runs, 'personal' => $personal, 'ambiguous' => $ambi
     shutil.copy(root / '.htaccess', site / '.htaccess')
     (site / 'configs/database.ini').write_text('[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\n'
                                                f'resources.db.params.password = ""\nresources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n')
-    with socket.socket() as port_socket:
-        port_socket.bind(('127.0.0.1', 0))
-        port = port_socket.getsockname()[1]
+    def free_port():
+        with socket.socket() as port_socket:
+            port_socket.bind(('127.0.0.1', 0))
+            return port_socket.getsockname()[1]
+    port = free_port()
+    # Synthetic SMTP submission for the messages sent from the editor (tests/mail/smtp_server.py: loopback, implicit TLS
+    # with a certificate of the test CA, nothing relayed); the installation's mail settings allow only this port.
+    sys.path.insert(0, str(root / 'tests/mail'))
+    from imap_server import make_pki
+    make_pki(work / 'pki')
+    smtp_port, smtp_control = free_port(), free_port()
+    smtp_account = {'user': 'info-smtp@mail.test', 'password': 'Sm tp ' + secrets.token_hex(8)}
+    (work / 'smtp.json').write_text(json.dumps({'control': smtp_control, 'port': smtp_port, 'pki': str(work / 'pki'), 'ready': str(work / 'smtp.ready'),
+                                                'accounts': {smtp_account['user']: hashlib.sha256(smtp_account['password'].encode()).hexdigest()}}))
+    smtp = subprocess.Popen([sys.executable, '-I', str(root / 'tests/mail/smtp_server.py'), str(work / 'smtp.json')])
+    for _ in range(100):
+        if (work / 'smtp.ready').exists() or smtp.poll() is not None:
+            break
+        time.sleep(0.05)
+    check((work / 'smtp.ready').exists(), 'Synthetic SMTP server did not start')
+    (site / 'configs/mail.ini').write_text(f'[network]\nallow[] = 127.0.0.0/8\nsmtpports[] = {smtp_port}\n[tls]\ncafile = {work}/pki/ca.pem\n')
+
+    def smtp_state(op='state'):
+        with socket.create_connection(('127.0.0.1', smtp_control), timeout=10) as connection:
+            connection.sendall((json.dumps({'op': op}) + '\n').encode())
+            return json.loads(connection.makefile().readline())
     modules = Path('/usr/lib/apache2/modules')
     php_log = work / 'php.log'
     access_log = work / 'access.log'
@@ -245,7 +279,9 @@ foreach (['de_DE', 'en_US'] as $locale) {
 		'failed' => $t['MESSAGES_EMAIL_HISTORY_FAILED'], 'replace' => $t['MAIL_LINK_REPLACE'], 'denied' => $t['MAIL_LINK_DENIED'], 'added' => $t['MAIL_NOTICE_LINK_ADDED'],
 		'access' => $t['MESSAGES_ACCESS_DENIED'], 'quote' => $t['MAIL_LINK_TYPE_QUOTE'], 'reference' => $t['MAIL_LINK_REFERENCE'], 'page' => $t['CONTACTS_HISTORY_PAGE'], 'found' => $t['CONTACTS_HISTORY_NONE_FOUND'],
 		'person' => $t['MAIL_LINK_CREATE_PERSON'], 'personsubmit' => $t['MAIL_LINK_PERSON_SUBMIT'], 'personcreated' => $t['MAIL_NOTICE_PERSON_CREATED'], 'cancel' => $t['MAIL_CANCEL'],
-		'draftback' => sprintf($t['MAIL_BACK_ORIGIN'], $t['MAIL_LINK_TYPE_QUOTE']), 'inquiry' => $t['MAIL_LINK_TYPE_INQUIRY'] . ' 4201'];
+		'draftback' => sprintf($t['MAIL_BACK_ORIGIN'], $t['MAIL_LINK_TYPE_QUOTE']), 'inquiry' => $t['MAIL_LINK_TYPE_INQUIRY'] . ' 4201',
+		'inquiryback' => sprintf($t['MAIL_BACK_ORIGIN'], $t['MAIL_LINK_TYPE_INQUIRY'] . ' 4201'), 'contactback' => sprintf($t['MAIL_BACK_ORIGIN'], $t['MAIL_LINK_TYPE_CONTACT'] . ' 31001'),
+		'reply' => $t['MAIL_COMPOSE_REPLY'], 'accepted' => $t['MAIL_SEND_STATE_ACCEPTED'], 'drafts' => $t['MAIL_DRAFTS']];
 }
 echo json_encode($out);
 """.replace('ROOT', str(root)))
@@ -769,9 +805,241 @@ echo json_encode($out);
             check(records() == untouched, f'{label}: a record or sending data changed')
             print(f'{label}: PASS: contact read view, inquiry and draft read view with regular rights, draft history, reference search, filtered way back from quote (two tabs) and contact, new contact person without address in URLs')
 
-    # Opening edit pages locks the record for others and opening a message marks it read; every other write is an assignment.
+    # E3: messages sent from the editor in the histories of the regular pages. "Info" sends over the synthetic server; Anna
+    # answers a shop inquiry without a customer and a message of the quote (with a file) and a message of the draft quote;
+    # the local send leads from the histories of quote and contact (two tabs, filter, period, page 2) back to the same
+    # place; later its copy in Sent takes its place; then the roles are compared. Documents never change.
+    def documents():
+        return sql('SELECT id, quoteid, contactid, title, state, notes, modified FROM quote ORDER BY id; SELECT COUNT(*) FROM quotepos; SELECT id, title, contactid, modified FROM task; '
+                   'SELECT id, title, contactid, modified FROM process; SELECT id, contactid, quoteid, status FROM shopinquirydata; SELECT COUNT(*) FROM documentarchive')
+
+    def editor_ready():
+        wait("return !!window.tinymce && !!tinymce.get('mail-body') && !!tinymce.get('mail-body').initialized && jQuery.active === 0", 'Editor not ready on ' + str(url()))
+
+    # Writes in front of the quote, chooses assignments and sends; returns the attempt shown afterwards.
+    def send_from_editor(body, targets=(), upload=None):
+        editor_ready()
+        if upload:
+            driver.command('POST', f"/element/{driver.element('#mail-file')}/value", {'text': str(upload)})
+            wait("return location.search.indexOf('notice=uploaded') >= 0 && document.readyState === 'complete'", 'File not attached')
+            editor_ready()
+        js("var ed = tinymce.get('mail-body'); ed.setContent(arguments[0] + ed.getContent()); ed.fire('input');", body)
+        for key in targets:
+            check(js("var box = document.querySelector('input[name=\"targets[]\"][value=\"' + arguments[0] + '\"]'); if (!box || box.disabled) return false; if (!box.checked) box.click(); return box.checked;", key), f'Assignment {key} not offered')
+        click('[data-mail-send]')
+        found = re.search(r'^/mail/compose/view/id/([0-9]+)', url())
+        check(found, f'Not sent: {url()} ' + text('.dw-alert'))
+        return int(found.group(1))
+
+    def history_links():
+        return js("return Array.prototype.map.call(document.querySelectorAll('#emailmessages tr.dw-row--mailbox a.dw-email-subject__value'), function (a) { return a.getAttribute('href'); })")
+
+    info, label, t = seed['info'], 'E3 de_DE 1280px', labels['de_DE']
+    section = len(access())
+    unchanged = documents()
+    sql(f"UPDATE mailboxuser SET cansend = 1 WHERE mailboxid = {info} AND userid = 2001; INSERT INTO mailboxuser (clientid, mailboxid, userid, canwork, cansend, created) VALUES (1, {info}, 2006, 1, 1, NOW()), (1, {info}, 2007, 0, 1, NOW())")
+    admin = login('mail-admin')
+    status, _, page = admin.request('POST', f'/mail/mailbox/sender/id/{info}', {'sendmode': 'own', 'sendaddress': 'info@firma.test', 'sendername': 'Info Firma', 'sendsignature': '<p>Ihr Info-Team</p>',
+                                                                             'smtphost': '127.0.0.1', 'smtpport': str(smtp_port), 'smtpsecure': 'ssl', 'smtpuser': smtp_account['user'], 'smtppass': smtp_account['password'], '_csrf': admin.csrf})
+    check(status == 302 and sql(f'SELECT sendmode FROM mailbox WHERE id = {info}') == 'own', f'Sender of Info not stored: {status} ' + ' '.join(re.findall(r'class="dw-alert[^"]*"[^>]*>(.*?)</', page, re.S)))
+    smtp_state('reset')
+    login_anna = login('mail-anna')
+    today = datetime.now(ZoneInfo('Europe/Berlin')).strftime('%Y-%m-%d')
+    driver.emulate_viewport(1280)
+    sign_in('mail-anna', 'de_DE')
+    # 1. The shop inquiry without a customer: assign the question from the inquiry, open it there, answer from "Info" with
+    # the inquiry chosen (only suggested), and come back from the answer to the inquiry.
+    go('/contacts/inquiry/view/id/4201')
+    wait("var el = document.getElementById('emailmessages'); return !!el && !!el.querySelector('[data-history-assign]')", f'{label}: inquiry history not shown')
+    history_search('data-history-assign', 'Lieferzeit')
+    wait(f"return !!document.querySelector('#emailmessages [data-history-link=\"{seed['delivery']}\"]')", f'{label}: inquiry offers no matching message')
+    click(f"#emailmessages [data-history-link=\"{seed['delivery']}\"]", navigate=False)
+    wait(f"return jQuery.active === 0 && !document.querySelector('#emailmessages [data-history-link=\"{seed['delivery']}\"]') && !!document.querySelector('#emailmessages a[href*=\"/mail/index/message/id/{seed['delivery']}?\"]')",
+         f'{label}: question assigned from the inquiry not listed')
+    check(links(seed['delivery']) == {('inquiry', 4201)}, f"{label}: question not assigned to the inquiry: {links(seed['delivery'])}")
+    click(f"#emailmessages a[href*=\"/mail/index/message/id/{seed['delivery']}?\"]")
+    check('origin=inquiry%3A4201' in url(), f'{label}: question opened without its origin: {url()}')
+    click(f"a[href*=\"/mail/compose/edit?kind=reply&source={seed['delivery']}\"]")
+    editor_ready()
+    check(js("var box = document.querySelector('input[name=\"targets[]\"][value=\"inquiry:4201\"]'); return !!box && !box.checked && !box.disabled"), f'{label}: the inquiry is not offered as a choice in the answer')
+    shot('erp-compose-inquiry-editor-de-1280')
+    answer = send_from_editor('<p>Die Lieferzeit beträgt zwei Wochen.</p>', ['inquiry:4201'])
+    received = smtp_state()['messages']
+    check(t['accepted'] in text() and len(received) == 1 and received[0]['to'] == ['kunde@shop.test'] and sql(f'SELECT targettype, targetid FROM mailsendlink WHERE mailsendid = {answer}') == 'inquiry\t4201',
+          f"{label}: answer from Info not sent once to the asker with the inquiry: {[m.get('to') for m in received]}")
+    go('/contacts/inquiry/view/id/4201')
+    wait(f"return !!document.querySelector('#emailmessages a[href*=\"/mail/compose/view/id/{answer}?\"]')", f'{label}: the answer is missing in the inquiry history')
+    check('Ihre Shop-Anfrage' not in text('#emailmessages'), f'{label}: the inquiry history repeats the notification')
+    click(f"#emailmessages a[href*=\"/mail/compose/view/id/{answer}?\"]")
+    check(re.fullmatch(rf'/mail/compose/view/id/{answer}\?origin=inquiry%3A4201&back=[0-9a-f]{{16}}', url()), f'{label}: answer opened without the way back: {url()}')
+    # A history page listing only messages sent from the editor gives them the way back too.
+    page = login_anna.history({'documentid': 4201, 'module': 'contacts', 'controller': 'inquiry', 'from': today, 'to': today})[2]
+    check(re.search(rf'/mail/compose/view/id/{answer}\?origin=inquiry%3A4201&amp;back=[0-9a-f]{{16}}"', page) and '/mail/index/message/' not in page, f'{label}: a history of sent messages only offers no way back')
+    # The mail pages carry the regular header with the user and the main menu, as every other page of the application.
+    for page in [f"/mail/index/message/id/{seed['delivery']}", f'/mail/compose/view/id/{answer}', '/mail/compose', f"/mail/mailbox/view/id/{info}"]:
+        status, _, html_page = admin.request('GET', page) if 'mailbox' in page else login_anna.request('GET', page)
+        check(status == 200 and ('Admin Test' if 'mailbox' in page else 'Anna Test') in html_page and 'class="dw-nav-link' in html_page, f'{label}: {page} without the regular header: {status}')
+    shot('erp-compose-inquiry-view-de-1280')
+    click(back_link(t['inquiryback']))
+    check(re.fullmatch(r'/contacts/inquiry/edit/id/4201\?back=[0-9a-f]{16}', url()), f'{label}: way back from the answer: {url()}')
+    wait(f"return !!document.querySelector('#emailmessages a[href*=\"/mail/compose/view/id/{answer}?\"]')", f'{label}: back at the inquiry without the answer')
+    # 2. A message of the quote answered with a file and the quote chosen: first the local send (dated before all
+    # matches, so it is the last one on page 2 of the period), opened from quote and contact in two tabs.
+    attachment = work / 'Aufmass-Kuehlzelle.pdf'
+    attachment.write_bytes(b'%PDF-1.4\n% Aufmass\n%%EOF\n')
+    go(f"/mail/index/message/id/{seed['older']}")
+    click(f"a[href*=\"/mail/compose/edit?kind=reply&source={seed['older']}\"]")
+    sent = send_from_editor('<p>Termin bestätigt, Aufmaß anbei.</p>', ['quote:4001'], attachment)
+    subject = sql(f'SELECT e.subject FROM mailsend s JOIN emailmessage e ON e.id = s.emailmessageid WHERE s.id = {sent}')
+    sql(f"UPDATE mailsend SET created = '2026-11-01 07:30:00', finished = '2026-11-01 07:30:00' WHERE id = {sent}")
+    # The way in English on a narrow screen (signing in again starts a new session with its own return keys).
+    driver.emulate_viewport(390)
+    sign_in('mail-anna', 'en_US')
+    go('/sales/quote/view/id/4001')
+    messages_tab('Ihr Angebot 41123', 'E3 en_US 390px: quote history not shown')
+    history_filter('Abstimmung', '2026-11-01', '2026-11-02')
+    click('#emailmessages [data-history-page="2"]', navigate=False)
+    wait(f"return document.querySelector('#emailmessages .dw-history-pages span').textContent.trim() === {json.dumps(labels['en_US']['page'] % (2, 2))}", 'E3 en_US 390px: filtered second page not shown')
+    narrow = history_view()
+    click(f'#emailmessages a[href*="/mail/compose/view/id/{sent}?"]')
+    check(js('return document.documentElement.scrollWidth <= window.innerWidth'), 'E3 en_US 390px: the sent message is wider than the screen')
+    shot('erp-compose-view-en-390')
+    click(back_link(labels['en_US']['back']))
+    check(history_view() == narrow, f'E3 en_US 390px: came back to {history_view()} instead of {narrow}')
+    sign_in('mail-anna', 'de_DE')
+    driver.emulate_viewport(1280)
+    go('/sales/quote/view/id/4001')
+    messages_tab('Ihr Angebot 41123', f'{label}: quote history not shown')
+    history_filter('Abstimmung', '2026-11-01', '2026-11-02')
+    click('#emailmessages [data-history-page="2"]', navigate=False)
+    wait(f"return document.querySelector('#emailmessages .dw-history-pages span').textContent.trim() === {json.dumps(t['page'] % (2, 2))}", f'{label}: filtered second page not shown')
+    first = history_view()
+    check(first[1] == ['Abstimmung', '2026-11-01', '2026-11-02'] and len(first[3]) == 6 and first[3][-1] == subject and history_links()[-1].startswith(f'/mail/compose/view/id/{sent}?'),
+          f'{label}: the local send is not the last entry of page 2: {first} {history_links()[-1:]}')
+    click(f'#emailmessages a[href*="/mail/compose/view/id/{sent}?"]')
+    check(re.fullmatch(rf'/mail/compose/view/id/{sent}\?origin=quote%3A4001&back=[0-9a-f]{{16}}', url()), f'{label}: local send opened without the way back or with more: {url()}')
+    check(js("return Array.prototype.some.call(document.querySelectorAll('a[download]'), function (a) { return a.textContent.trim() === 'Aufmass-Kuehlzelle.pdf'; })"), f'{label}: the sent file is not offered')
+    tab_a = driver.command('GET', '/window')
+    tab_b = driver.command('POST', '/window/new', {'type': 'tab'})['handle']
+    driver.command('POST', '/window', {'handle': tab_b})
+    driver.emulate_viewport(1280)
+    go('/contacts/contact/edit/id/3001')
+    messages_tab('Ihr Angebot 41123', f'{label}: contact history not shown')
+    history_filter('Frühere', '2026-10-31', '2026-11-03')
+    click('#emailmessages [data-history-page="2"]', navigate=False)
+    wait(f"return document.querySelector('#emailmessages .dw-history-pages span').textContent.trim() === {json.dumps(t['page'] % (2, 2))}", f'{label}: filtered second contact page not shown')
+    contact = history_view()
+    check(contact[1] == ['Frühere', '2026-10-31', '2026-11-03'] and len(contact[3]) == 6 and contact[3][-1] == subject, f'{label}: the local send is missing in the contact history: {contact}')
+    click(f'#emailmessages a[href*="/mail/compose/view/id/{sent}?"]')
+    check(re.fullmatch(rf'/mail/compose/view/id/{sent}\?origin=contact%3A3001&back=[0-9a-f]{{16}}', url()), f'{label}: local send opened from the contact: {url()}')
+    contact_back = re.search(r'back=([0-9a-f]{16})', url()).group(1)
+    driver.command('POST', '/window', {'handle': tab_a})
+    click(back_link(t['back']))
+    check(re.fullmatch(r'/sales/quote/view/id/4001\?back=[0-9a-f]{16}', url()) and history_view() == first, f'{label}: first tab came back to {history_view()} instead of {first}')
+    shot('erp-compose-return-de-1280')
+    quote_back = url()
+    # Later the copy in Sent arrives (imported and assigned with Anna's rights as the worker does): once the folder is
+    # shared it is listed instead of the local send, on the same place of the same page, and leads back the same way.
+    copy = php(f"""echo $row('mailmessage', ['clientid' => 1, 'mailboxid' => {info}, 'sourcekey' => hash('sha256', 'erpflow-copy'), 'source' => 'import', 'folder' => 'Sent', 'subject' => {json.dumps(subject, ensure_ascii=False)},
+        'fromname' => 'Info Firma', 'fromaddress' => 'info@firma.test', 'recipients' => json_encode([['name' => '', 'address' => 'max@kaelte.test']]), 'bodytext' => 'Termin bestätigt', 'searchtext' => {json.dumps(subject, ensure_ascii=False)},
+        'receivedutc' => '2026-11-01 07:30:00', 'seenatimport' => 1, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/erpflow/copy', 'rawsize' => 1, 'rawsha256' => str_repeat('c', 64), 'created' => gmdate('Y-m-d H:i:s')]);""")
+    sql(f"INSERT INTO mailmessagelink (clientid, mailmessageid, targettype, targetclientid, targetid, created, createdby) VALUES (1, {copy}, 'quote', 1, 4001, NOW(), 2001); UPDATE mailsend SET mailmessageid = {copy} WHERE id = {sent}")
+    go(quote_back)
+    check(history_view() == first and history_links()[-1].startswith(f'/mail/compose/view/id/{sent}?'), f'{label}: an unshared copy replaced the local send: {history_links()[-1:]}')
+    sql(f"UPDATE mailfolder SET syncenabled = 1 WHERE mailboxid = {info} AND name = 'Sent'")
+    go(quote_back)
+    check(history_view() == first and history_links()[-1].startswith(f'/mail/index/message/id/{copy}?') and not [href for href in history_links() if '/mail/compose/' in href],
+          f'{label}: the shared copy is not listed once instead of the local send: {history_view()} {history_links()[-2:]}')
+    click(f'#emailmessages a[href*="/mail/index/message/id/{copy}?"]')
+    click(back_link(t['back']))
+    check(history_view() == first, f'{label}: way back from the copy: {history_view()}')
+    driver.command('POST', '/window', {'handle': tab_b})
+    click(back_link(t['contactback']))
+    check(re.fullmatch(r'/contacts/contact/edit/id/3001\?back=[0-9a-f]{16}', url()) and history_view() == contact and not [href for href in history_links() if '/mail/compose/' in href],
+          f'{label}: second tab came back to {history_view()} instead of {contact}')
+    driver.command('DELETE', '/window')
+    driver.command('POST', '/window', {'handle': tab_a})
+    # Only the token of this object's history page restores a filter; a foreign or unknown origin offers no way back.
+    go(f'/sales/quote/view/id/4001?back={contact_back}')
+    check(history_view()[1] == ['', '', ''], f'{label}: the token of the contact history filtered the quote history: {history_view()}')
+    anna = login('mail-anna')
+    for query, expected in [(f'origin=quote:4091&back={contact_back}', None), ('origin=quote:4001&back=zz', '/sales/quote/view/id/4001'), ('origin=mail:1', None),
+                            ('origin=quote:4001%22%3E%3Cscript%3E', None), (f'origin=contact:3001&back={contact_back}', f'/contacts/contact/edit/id/3001?back={contact_back}')]:
+        status, _, page = anna.request('GET', f'/mail/compose/view/id/{sent}?{query}')
+        ways = re.findall(r'<a class="dw-btn dw-btn--ghost" href="(/(?:sales|contacts|tasks|processes)/[^"]*)"', page)
+        check(status == 200 and ways == ([expected.replace('&', '&amp;')] if expected else []) and '<script>' not in page, f'{label}: way back for {query}: {status} {ways}')
+    # 3. The draft quote: an answer assigned to it is listed there; the draft gets no number, no PDF and no send form.
+    since = len(access())
+    run = seed['runs']['de_DE1280']
+    go(f"/mail/index/message/id/{run['draft']}")
+    click(f"a[href*=\"/mail/compose/edit?kind=reply&source={run['draft']}\"]")
+    drafted = send_from_editor('<p>Wir melden uns mit dem Angebot.</p>', ['quote:4003'])
+    go('/sales/quote/edit/id/4003')
+    messages_tab(sql(f'SELECT e.subject FROM mailsend s JOIN emailmessage e ON e.id = s.emailmessageid WHERE s.id = {drafted}'), f'{label}: the answer is missing at the draft')
+    check(not js("return !!document.querySelector('#emailmessage')") and documents() == unchanged
+          and not [line for line in access()[since:] if re.search(r'/sales/quote/(preview|save|pdf|generate)', line) or (line.startswith('POST /sales/quote') and not re.search(r'/(lock|unlock|keepalive)/', line))],
+          f'{label}: the draft quote got a send form, a number, a PDF or another change')
+    shot('erp-compose-draft-de-1280')
+    # 4. The roles. Paul may only send: his answer carries no assignment, even where the original suggests one.
+    sign_in('mail-paul', 'de_DE')
+    go(f"/mail/index/message/id/{run['contact']}")
+    click(f"a[href*=\"/mail/compose/edit?kind=reply&source={run['contact']}\"]")
+    editor_ready()
+    check(js("var boxes = document.querySelectorAll('input[name=\"targets[]\"]'); return boxes.length > 0 && Array.prototype.every.call(boxes, function (b) { return b.disabled && !b.checked; })"), f'{label}: assignments offered to a pure sender')
+    shot('erp-compose-sender-de-1280')
+    paul = send_from_editor('<p>Nur gesendet.</p>')
+    check(sql(f'SELECT COUNT(*) FROM mailsendlink WHERE mailsendid = {paul}') == '0', f'{label}: the pure sender assigned his answer')
+    sent_folder = sql(f"SELECT id FROM mailfolder WHERE mailboxid = {info} AND name = 'Sent'")
+    file_link = re.search(r'href="(/mail/compose/file/id/[0-9]+/part/[0-9]+)"', anna.request('GET', f'/mail/compose/view/id/{sent}')[2]).group(1)
+    # The histories as the tabs above show them: the copy (or the local send) is the last entry of page 2.
+    quote_history = {'documentid': 4001, 'module': 'sales', 'controller': 'quote', 'historyq': 'Abstimmung', 'from': '2026-11-01', 'to': '2026-11-02', 'page': '2'}
+    contact_history = {'contactid': 3001, 'historyq': 'Frühere', 'from': '2026-10-31', 'to': '2026-11-03', 'page': '2'}
+
+    def visible(session):
+        quote_page, contact_page = session.history(quote_history)[2], session.request('POST', '/contacts/email/index/contactid/3001', contact_history, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': session.csrf})[2]
+        return {'copy quote': f'/mail/index/message/id/{copy}?' in quote_page, 'copy contact': f'/mail/index/message/id/{copy}?' in contact_page,
+                'send quote': f'/mail/compose/view/id/{sent}?' in quote_page, 'send contact': f'/mail/compose/view/id/{sent}?' in contact_page,
+                'paul': f'/mail/compose/view/id/{paul}' in quote_page + contact_page,
+                'message': session.request('GET', f'/mail/index/message/id/{copy}')[0], 'view': session.request('GET', f'/mail/compose/view/id/{sent}')[0],
+                'file': session.request('GET', file_link)[0], 'own': session.request('GET', f'/mail/compose/view/id/{paul}')[0],
+                'folder': f'/mail/index/message/id/{copy}?' in session.request('GET', f'/mail?folder={sent_folder}')[2]}
+
+    sessions = {'Anna (author)': anna, 'Lea (reader)': login('mail-lea'), 'Berta (editor)': login('mail-berta'), 'Paul (sender only)': login('mail-paul'),
+                'Admin (no membership)': admin, 'Otto (no mailbox)': login('mail-otto'), 'Fritz (other tenant)': fritz}
+    member = {'copy quote': True, 'copy contact': True, 'send quote': False, 'send contact': False, 'paul': False, 'message': 200, 'view': 404, 'file': 404, 'own': 404, 'folder': True}
+    outside = {'copy quote': False, 'copy contact': False, 'send quote': False, 'send contact': False, 'paul': False, 'message': 404, 'view': 404, 'file': 404, 'own': 404, 'folder': False}
+    expected = {'Anna (author)': member | {'view': 200, 'file': 200}, 'Lea (reader)': member, 'Berta (editor)': member, 'Paul (sender only)': member | {'own': 200},
+                'Admin (no membership)': outside, 'Otto (no mailbox)': outside, 'Fritz (other tenant)': outside}
+    for name, session in sessions.items():
+        seen = visible(session)
+        # Without access the routes answer 403 or 404 (or the sign-in redirect), never the page.
+        seen = {key: (404 if isinstance(value, int) and value in (302, 403) else value) for key, value in seen.items()}
+        check(seen == expected[name], f'{label}: {name} with Sent shared: {seen}')
+    check(anna.request('GET', file_link)[2].encode() == attachment.read_bytes(), f'{label}: the downloaded file differs from the sent one')
+    # Sent no longer shared: the members lose the copy, the author sees the local send again.
+    sql(f"UPDATE mailfolder SET syncenabled = 0 WHERE mailboxid = {info} AND name = 'Sent'")
+    for name, session in sessions.items():
+        seen = {key: (404 if isinstance(value, int) and value in (302, 403) else value) for key, value in visible(session).items()}
+        hidden = expected[name] | {'copy quote': False, 'copy contact': False, 'message': 404, 'folder': False}
+        if name == 'Anna (author)':
+            hidden |= {'send quote': True, 'send contact': True}
+        check(seen == hidden, f'{label}: {name} with Sent not shared: {seen}')
+    sql(f"UPDATE mailfolder SET syncenabled = 1 WHERE mailboxid = {info} AND name = 'Sent'")
+    # Anna leaves "Info": neither the sent message, its file nor the copy remain reachable for her; back as a member, all is there again.
+    sql(f'DELETE FROM mailboxuser WHERE mailboxid = {info} AND userid = 2001')
+    seen = {key: (404 if isinstance(value, int) and value in (302, 403) else value) for key, value in visible(anna).items()}
+    check(seen == outside, f'{label}: Anna without membership: {seen}')
+    sql(f'INSERT INTO mailboxuser (clientid, mailboxid, userid, canwork, cansend, created) VALUES (1, {info}, 2001, 1, 1, NOW())')
+    check(visible(anna) == expected['Anna (author)'], f'{label}: Anna as a member again: {visible(anna)}')
+    leaked = addresses_in([line.split(' ')[1] for line in access()[section:] if '/mail/compose/' in line or '?back=' in line or 'origin=' in line])
+    check(not leaked and not [line for line in access()[section:] if re.search(r'origin=[^ ]*(Abstimmung|historyq|from=|2026-11)', line)], f'{label}: confidential values in a URL: {leaked}')
+    check(documents() == unchanged, f'{label}: a document changed')
+    print(f'{label}: PASS: shop inquiry answered from Info and back, local send from quote and contact (two tabs, filter, period, page 2) and back, the copy in its place, protected way back, draft quote unchanged, roles')
+
+    # Opening edit pages locks the record for others and opening a message marks it read; every other write is an assignment
+    # or, from the editor, a draft, its file and its sending (and the sender of "Info" set by the administrator).
     # The message page itself is posted to by its search form, which reads only.
-    unknown_posts = sorted(set(line.split(' ')[1] for line in access() if line.startswith('POST ') and not re.match(r'POST /(mail/index/(link|contact|read|message/id/[0-9]+)|contacts/email/index|users/user/(login|language)|(contacts/contact|tasks/task|processes/process|sales/quote)/(lock|unlock|keepalive)/)', line)))
+    unknown_posts = sorted(set(line.split(' ')[1] for line in access() if line.startswith('POST ') and not re.match(r'POST /(mail/index/(link|contact|read|message/id/[0-9]+)|mail/compose/(save|send|upload|hints|contacts)|mail/mailbox/sender/id/[0-9]+|contacts/email/index|users/user/(login|language)|(contacts/contact|tasks/task|processes/process|sales/quote)/(lock|unlock|keepalive)/)', line)))
     check(not unknown_posts, 'Unexpected write requests: ' + ', '.join(unknown_posts))
     if os.environ.get('DEWAWI_MAIL_SCREENSHOTS'):
         shutil.copytree(shots, os.environ['DEWAWI_MAIL_SCREENSHOTS'], dirs_exist_ok=True)
@@ -784,6 +1052,9 @@ finally:
     if server and server.poll() is None:
         os.killpg(server.pid, 15)
         server.wait(timeout=10)
+    if smtp and smtp.poll() is None:
+        smtp.terminate()
+        smtp.wait(timeout=10)
     if database and database.poll() is None:
         database.terminate()
         database.wait(timeout=30)

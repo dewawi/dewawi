@@ -1231,7 +1231,11 @@ see the copy in a released Sent folder like any message there, and only as long 
 stays released. `X-DEWAWI-*` headers are never part of a message. The history of a contact or
 document lists the author's own sent messages (marked *Aus dem Postfach gesendet*, with the
 mailbox) and, once imported, the visible copy instead when it carries the assignment to this object – never both;
-a copy without it (taken over without the right, see above) leaves the sent message listed. Messages of the mail module
+a copy without it (taken over without the right, see above) leaves the sent message listed. Opened from a history, the
+attempt page leads back like a mailbox message does (*Zurück zu Angebot 41123*, `origin` and the return key `back`
+as for messages, checked by `Mail_Service_Links::way()`; the object only as long as the user may open it), to the
+same tab, search, date range and page; when the copy has taken its place meanwhile, the page lists it at the same
+position. Messages of the mail module
 are excluded from *Kontakte → Nachrichten*, resend and the admin export; the sending record
 stores no attachment files. *Meine Entwürfe* lists all own open drafts and all own attempts in two
 lists with their own pages (100 drafts, 20 attempts per page; each page link keeps the other
@@ -1483,7 +1487,18 @@ tenant); the old messages stay in the existing mailbox.
   form, preview or save); the reference search; the way back to a filtered second history page of a
   quote (in two browser tabs at once, and after the mailbox membership was withdrawn) and of a
   contact; a new contact person for the second of two recipients without its address in any
-  URL; records, sending data and documents stay unchanged and no other write request is sent.
+  URL; messages sent from the editor over a synthetic SMTP server (loopback, implicit TLS, test
+  CA): a shop inquiry without a customer answered from *Info* after assigning the question there,
+  with the way to the answer and back; an answer with a file listed as local send in the
+  histories of quote and contact (filter, date range, page 2, two browser tabs, also in English at
+  390 px), its later copy in the released Sent folder listed in its place on the same page, way
+  back from both; a return key of another object, a foreign tenant's object and malformed origins
+  offer no way back; an answer assigned to a draft quote (no number, PDF or send form); the roles
+  compared (author, reader with and without the released Sent folder, send-only member, editor,
+  administrator without membership, user without mailbox, foreign tenant): histories of quote and
+  contact, direct links to the message, the attempt and its file, also after the author left the
+  mailbox; the regular header (user and main menu) on the mail pages, which the test router of the
+  other flows supplies itself; records, sending data and documents stay unchanged and no other write request is sent.
   `tests/mail/links_restore.py` upgrades a filled release 1.1.9 installation through the M1
   runner up to `1.2.0/015` (old messages, sending history and memberships unchanged, read-only
   status, no assignments, no send permission, sender, draft or job), stores shared and personal assignments with a correction, backs the

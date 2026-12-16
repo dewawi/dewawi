@@ -122,7 +122,9 @@ Entwicklungsstand.
   verlorene Antwort führt weder zu einem zweiten Entwurf noch zu einer doppelten Anlage, und eine
   verspätete Speicherung belebt einen gesendeten oder verworfenen Entwurf nicht wieder. Ist das
   Original eines Entwurfs nicht mehr zugänglich, zeigen Liste und Entwurf nur noch den eigenen Text;
-  er lässt sich als neue Nachricht übernehmen. Siehe
+  er lässt sich als neue Nachricht übernehmen. Aus der Nachrichtenhistorie eines Kontakts oder
+  Belegs geöffnet, führt auch die Versandansicht einer selbst gesendeten Nachricht zurück in
+  denselben Reiter mit Suche, Zeitraum und Seite. Siehe
   [E-Mails schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3), Messungen:
   [Schreiben](docs/mail-inbox.md#writing-measurements-e3).
 
@@ -435,6 +437,8 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- E-Mail: Posteingang, Postfächer und E-Mail schreiben zeigten in der Anwendung weder Hauptmenü
+  noch Benutzerleiste; sie erscheinen jetzt wie auf allen anderen Seiten.
 - Posteingang: Nach „Speichern und verbinden“ in der Postfacheinrichtung warnte der Browser
   unnötig vor dem Verlassen der Seite; zudem wurde jedes geänderte Feld einzeln im
   Hintergrund an eine nicht vorgesehene Adresse gesendet. Das Formular wird jetzt nur über

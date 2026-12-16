@@ -7,7 +7,8 @@ class Mail_MailboxController extends Zend_Controller_Action
 
 	public function init()
 	{
-		$this->view->assign(['module' => 'mail', 'controller' => 'mailbox', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_MAILBOXES')]);
+		$this->view->assign(['module' => 'mail', 'controller' => 'mailbox', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_MAILBOXES'),
+			'user' => Zend_Registry::get('User')]);
 		$this->view->headLink()->appendStylesheet($this->view->baseUrl('/css/mail.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/mail.css'), 0, 12));
 		$this->view->headScript()->appendFile($this->view->baseUrl('/js/mail.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/mail.js'), 0, 12));
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);

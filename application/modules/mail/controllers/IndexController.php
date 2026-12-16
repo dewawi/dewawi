@@ -6,7 +6,8 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	public function init()
 	{
-		$this->view->assign(['module' => 'mail', 'controller' => 'index', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_INBOX')]);
+		$this->view->assign(['module' => 'mail', 'controller' => 'index', 'action' => $this->getRequest()->getActionName(), 'title' => $this->view->translate('MAIL_INBOX'),
+			'user' => Zend_Registry::get('User')]);
 		$this->view->headLink()->appendStylesheet($this->view->baseUrl('/css/mail.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/mail.css'), 0, 12));
 		$this->view->headScript()->appendFile($this->view->baseUrl('/js/mail.js') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../js/mail.js'), 0, 12));
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
@@ -66,10 +67,8 @@ class Mail_IndexController extends Zend_Controller_Action
 		$filter = Mail_Model_Inbox::filter($values);
 		$page = filter_var($values['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]) ?: null;
 		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
-		// The ERP object a message was opened from (type:id); shown as way back only when the user may see it.
-		$origin = is_string($values['origin'] ?? null) && preg_match('/^([a-z]+):[1-9][0-9]{0,9}$/D', $values['origin'], $parts) && isset(Mail_Service_Links::TYPES[$parts[1]]) ? $values['origin'] : null;
-		// back: the token of the history page it was opened from (contacts/email), which restores that page's filter there.
-		$back = $origin !== null && is_string($values['back'] ?? null) && preg_match('/^[a-f0-9]{16}$/D', $values['back']) ? $values['back'] : null;
+		// The ERP object a message was opened from, shown as way back only when the user may see it, and its history page.
+		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'], 'page' => $page, 'origin' => $origin, 'back' => $back],
 			static fn($value) => $value !== null && $value !== '');
@@ -361,9 +360,9 @@ class Mail_IndexController extends Zend_Controller_Action
 			$addresses = $current['canlink'] ? array_keys($links->addresses($message)) : [];
 			$position = filter_var($text('person'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => count($addresses) ?: 1]]);
 			if ($position && isset($addresses[$position - 1])) [$person, $kind] = [['address' => $addresses[$position - 1], 'position' => $position], 'contact'];
-			$origin = isset($context['origin']) ? $links->targets([[strstr($context['origin'], ':', true), $links->owner(strstr($context['origin'], ':', true)), (int)substr(strrchr($context['origin'], ':'), 1)]]) : [];
+			$origin = isset($context['origin']) ? $links->origin($context['origin']) : null;
 			return ['links' => $current, 'thread' => $thread, 'suggestions' => $current['canlink'] ? $links->suggestions($message, $thread) : null, 'find' => $find, 'kind' => $kind,
-				'results' => $current['canlink'] && $find !== '' ? $links->search($kind, $find) : null, 'replace' => $replace, 'person' => $person, 'origin' => reset($origin) ?: null,
+				'results' => $current['canlink'] && $find !== '' ? $links->search($kind, $find) : null, 'replace' => $replace, 'person' => $person, 'origin' => $origin,
 				'types' => array_values(array_filter(array_keys(Mail_Service_Links::TYPES), [$links, 'allowed']))];
 		} catch (Exception $exception) {
 			if ($exception instanceof RuntimeException && $exception->getCode() === 404) throw $exception;

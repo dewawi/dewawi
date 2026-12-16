@@ -142,6 +142,9 @@ class Tab:
             # A request the page cancelled meanwhile (it navigated away) cannot be continued any more.
             if 'Invalid InterceptionId' not in str(error):
                 raise
+        except websockets.ConnectionClosed:
+            # The tab was closed while one of its requests waited.
+            pass
 
     async def decide(self, event):
         stage = 'response' if 'responseStatusCode' in event or 'responseErrorReason' in event else 'request'

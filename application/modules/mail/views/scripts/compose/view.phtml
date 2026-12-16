@@ -9,15 +9,20 @@ $url = fn(array $params) => $this->url(['module' => 'mail', 'controller' => 'com
 $tone = ['accepted' => 'success', 'partial' => 'warning', 'unclear' => 'warning', 'reserved' => 'info', 'handoff' => 'info'][$state] ?? 'danger';
 $editable = $send['draftstate'] === 'open';
 $error = $send['error'] !== null && preg_match('/^(MAIL|MESSAGES)_[A-Z_]+$/D', (string)$send['error']) ? $send['error'] : null;
+$origin = $this->origin;
+$way = $this->way ? '?' . http_build_query($this->way) : '';
 ?>
 <div class="dw-mail-header">
 	<h2 class="dw-mail-title"><?php echo $e(trim((string)$send['subject']) !== '' ? $send['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></h2>
-	<div class="dw-mail-actions"><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></a></div>
+	<div class="dw-mail-actions">
+		<?php if ($origin): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($this->url($origin['link'], 'default', true) . (isset($this->way['back']) ? '?' . http_build_query(['back' => $this->way['back']]) : '')); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $this->translate('MAIL_LINK_TYPE_' . strtoupper($origin['type'])) . ($origin['number'] !== null ? ' ' . $origin['number'] : '') . ($origin['type'] === 'contactperson' && $origin['detail'] ? ' ' . $origin['detail'] : ''))); ?></a><?php endif; ?>
+		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_DRAFTS')); ?></a>
+	</div>
 </div>
 <div class="dw-alert dw-alert--<?php echo $tone; ?> dw-mail-send-result" role="status">
 	<p><strong><?php echo $e($this->translate('MAIL_SEND_STATE_' . strtoupper($state))); ?></strong></p>
 	<?php if ($state !== 'accepted' && !in_array($state, Mail_Service_Send::RUNNING, true)): ?><p><?php echo $e($this->translate($state === 'blocked' && $error ? $error : 'MAIL_SEND_HELP_' . strtoupper($state))); ?></p><?php endif; ?>
-	<?php if (in_array($state, Mail_Service_Send::RUNNING, true)): ?><p><a href="<?php echo $e($url(['action' => 'view', 'id' => (int)$send['id']])); ?>"><?php echo $e($this->translate('MAIL_SEND_REFRESH')); ?></a></p><?php endif; ?>
+	<?php if (in_array($state, Mail_Service_Send::RUNNING, true)): ?><p><a href="<?php echo $e($url(['action' => 'view', 'id' => (int)$send['id']]) . $way); ?>"><?php echo $e($this->translate('MAIL_SEND_REFRESH')); ?></a></p><?php endif; ?>
 	<?php if ($send['rejected']): ?>
 	<p><?php echo $e($this->translate('MAIL_SEND_REJECTED')); ?></p>
 	<ul class="dw-mail-send-rejected"><?php foreach ($send['rejected'] as $address): ?><li><?php echo $e($address); ?></li><?php endforeach; ?></ul>
