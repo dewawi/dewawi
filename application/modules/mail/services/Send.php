@@ -168,7 +168,9 @@ class Mail_Service_Send
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
 		try {
-			$locked = $this->db->fetchRow('SELECT state, revision, sourceseen FROM maildraft WHERE clientid = ? AND id = ? AND userid = ? FOR UPDATE', [$this->clientId, (int)$draft['id'], $this->userId]);
+			// Locked by the tenant key as every change of a draft is (Mail_Service_Compose::revise()), then the row: with the row
+			// alone, an autosave holding the key while waiting for the row deadlocked with the key check of the attempt below.
+			$locked = $this->db->fetchRow('SELECT state, revision, sourceseen FROM maildraft FORCE INDEX (client_id) WHERE clientid = ? AND id = ? AND userid = ? FOR UPDATE', [$this->clientId, (int)$draft['id'], $this->userId]);
 			// A second request for the same revision (double click, second window) waited for the first one: its attempt is the answer.
 			$known = $this->db->fetchOne('SELECT id FROM mailsend WHERE clientid = ? AND draftid = ? AND revision = ?', [$this->clientId, (int)$draft['id'], (int)$draft['revision']]);
 			if ($known !== false) { $this->db->commit(); return ['known' => (int)$known]; }

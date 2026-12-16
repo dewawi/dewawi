@@ -23,8 +23,18 @@ if (($argv[1] ?? '') === 'claim') {
 	try {
 		$compose = new Mail_Service_Compose();
 		$draft = $compose->claim($argv[4], json_decode($argv[5], true));
-		echo $draft['state'] ?? (new Mail_Service_Send($compose))->send($draft['id'], $draft['revision'])['id'];
+		// A request that starts after another one sent this state is led to its attempt, as the controller does (edit, then view).
+		if ($draft['state'] === 'closed') echo $compose->db()->fetchOne('SELECT id FROM mailsend WHERE clientid = ? AND draftid = ? AND userid = ? ORDER BY id DESC LIMIT 1', [$compose->clientId(), $draft['id'], $compose->userId()]);
+		else echo $draft['state'] ?? (new Mail_Service_Send($compose))->send($draft['id'], $draft['revision'])['id'];
 	} catch (Throwable $exception) { echo get_class($exception) . ':' . $exception->getMessage(); }
+	exit;
+}
+// The same token saved by an autosave only (the save request of the editor).
+if (($argv[1] ?? '') === 'autosave') {
+	mailActor((int)$argv[3], 5);
+	@time_sleep_until((float)$argv[2]);
+	try { echo 'saved:' . ((new Mail_Service_Compose())->claim($argv[4], json_decode($argv[5], true))['state'] ?? 'open'); }
+	catch (Throwable $exception) { echo get_class($exception) . ':' . $exception->getMessage(); }
 	exit;
 }
 
@@ -256,6 +266,21 @@ foreach ([2, 5] as $count) {
 		&& $c->draft($changed['id'])['token'] === null && $c->draft($changed['id'])['subject'] === "Sofort $count geändert" && $c->draft($changed['id'])['state'] === 'open' && count($received()) === 1,
 		'The same release again leads to the known attempt; a different state under it becomes a new, unsent draft: ' . json_encode([$repeat, $changed, $rows]));
 }
+// An autosave of the editor between two first sends: never a deadlock (the draft is locked in the order every change takes).
+$unexpected = [];
+for ($round = 0; $round < 40; $round++) {
+	$token = Mail_Service_Compose::token();
+	$start = microtime(true) + 0.5;
+	$processes = $pipes = $outputs = [];
+	foreach (['autosave', 'claim', 'claim'] as $i => $mode) $processes[] = proc_open([PHP_BINARY, __FILE__, $mode, (string)$start, '503', $token, json_encode(['subject' => "Autosave $round", 'body' => $mode === 'autosave' ? '<p>Autosave</p>' : $form['body']] + $form)],
+		[1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$i]);
+	foreach ($processes as $i => $process) { $outputs[] = trim(stream_get_contents($pipes[$i][1]) . stream_get_contents($pipes[$i][2])); proc_close($process); }
+	// Without the controller's repetition a request may find its revision changed (409) or the message sent (410, closed).
+	foreach ($outputs as $output) if (!preg_match('/^(saved:\w+|\d+|RuntimeException:MAIL_DRAFT_(CLOSED|CONFLICT))$/D', $output)) $unexpected[] = $output;
+	$rows = $drafts($token);
+	if (count($rows) !== 1 || (int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE draftid = ?', [$rows[0]['id']]) > 1) $unexpected[] = 'round ' . $round . ': ' . json_encode($rows);
+}
+check($unexpected === [], 'Autosave between two first sends, 40 rounds: one draft, at most one attempt, no other failure: ' . json_encode(array_slice(array_unique($unexpected), 0, 3)));
 // Continuing before the id is known: the latest state counts (sender, recipients, text); another message's input never
 // lands in it; another author's token is a different message.
 $token = Mail_Service_Compose::token();

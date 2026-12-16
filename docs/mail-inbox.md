@@ -1103,6 +1103,8 @@ the same editor continues that draft and the send stores its own, latest state o
 without a valid token (from before the update, or changed) is stored and shown with *Entwurf
 gespeichert, aber nicht gesendet*, never sent; a different state under an already sent token becomes
 a new, unsent draft. Two messages begun in separate editors with the same content are two messages.
+The reservation locks the draft in the same order as every change of it (tenant key, then row), so an
+autosave arriving with a send never deadlocks either of them.
 Reservation and recording are short transactions; no transaction is open during SMTP or
 IMAP. Each address of To, Cc and Bcc is checked against the suppression list right before the
 handoff (see *Suppression list* below); a blocking entry in any field blocks the whole message
@@ -1479,7 +1481,8 @@ tenant); the old messages stay in the existing mailbox.
   messages and Reply-To (Message-ID, In-Reply-To/References, no Bcc or internal header, text
   alternative, the stored message byte for byte the transmitted one); duplicates, suppression in
   To, Cc and Bcc, the child tenant; drafts, revisions, uploads and discards; parallel replies;
-  five parallel sends of one revision, refusal, partial acceptance (retry with the attachment),
+  five parallel sends of one revision, an autosave between two parallel first sends (40 rounds, no
+  deadlock), refusal, partial acceptance (retry with the attachment),
   abort after DATA and interrupted attempts; the copy in Sent and its reconciliation; the history;
   assignments (5.2): only senders whose copy may carry them, a send-only member refused before any
   connection and sending without, a foreign target, object right and edit permission withdrawn
