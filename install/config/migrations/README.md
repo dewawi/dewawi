@@ -87,7 +87,10 @@ in Sent was planned for when sending, so the mail worker never writes an older c
 account; existing attempts keep NULL, are not written anymore and no data changes. 018 adds the
 AI hints of shared mailboxes: `mailbox.aimode` (`off` for every mailbox), `mailai` (one job and
 result per message, removed with it) and `mailaiusage` (calls, failures and tokens per tenant and
-day); it creates no jobs and sends nothing. The 1.1.8
+day); it creates no jobs and sends nothing. 019 adds `mailaiaccess` (the own Anthropic access of a
+tenant: encrypted key, activation, daily limit and a revision against stale forms and outdated work)
+and `mailaiaccesslog` (who changed it and when); it creates no rows, so every tenant keeps its
+previous state. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

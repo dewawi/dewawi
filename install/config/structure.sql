@@ -4192,3 +4192,29 @@ CREATE TABLE `mailaiusage` (
   PRIMARY KEY (`clientid`, `day`),
   CONSTRAINT `mailaiusage_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailaiaccess` (
+  `clientid` int(11) NOT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT 0,
+  `dailylimit` smallint(5) unsigned NOT NULL DEFAULT 50,
+  `credential` varchar(1024) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `revision` int(10) unsigned NOT NULL DEFAULT 1,
+  `testresult` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `tested` datetime DEFAULT NULL,
+  `created` datetime NOT NULL,
+  `modified` datetime NOT NULL,
+  `modifiedby` int(11) NOT NULL,
+  PRIMARY KEY (`clientid`),
+  CONSTRAINT `mailaiaccess_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailaiaccesslog` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `action` varchar(24) CHARACTER SET ascii NOT NULL,
+  `actor` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `client_created` (`clientid`, `created`),
+  CONSTRAINT `mailaiaccesslog_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

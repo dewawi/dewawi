@@ -2,7 +2,7 @@
 """Message assignments with filled data across upgrade, backup and restore (A16); disposable MariaDB servers only.
 
 A release 1.1.9 installation (its structure, data and registered snapshot) gets old sending history, mailboxes,
-memberships and messages, then the M1 runner applies the pending migrations up to 1.2.0/018. Status checks stay
+memberships and messages, then the M1 runner applies the pending migrations up to 1.2.0/019. Status checks stay
 read-only and nothing is assigned automatically. Confirmed shared and personal assignments and a logged correction
 follow through the regular services. The database is backed up with the documented mariadb-dump call
 (TECHNICAL_MODERNIZATION.md, tests/install/backup-restore.py) and restored into a second, separate server, where
@@ -147,7 +147,7 @@ try:
 
     registry = json.loads((ROOT/'install/config/migrations/registry.json').read_text())
     expected = ['1.1.9-1.2.0/' + entry['file'] for entry in registry['transitions'][1]['migrations']]
-    check(expected[-1] == '1.1.9-1.2.0/018-mail-ai-hints.sql' and len(expected) == 18, 'Catalog does not end with 1.2.0/018')
+    check(expected[-1] == '1.1.9-1.2.0/019-mail-ai-access.sql' and len(expected) == 19, 'Catalog does not end with 1.2.0/019')
     status = migrate('status')
     check([item['id'] if isinstance(item, dict) else item for item in status['pending']] == expected, 'Pending migrations of the release installation: ' + json.dumps(status)[:800])
     applied = migrate('apply')
@@ -166,8 +166,9 @@ try:
     # E3: no member may send, no mailbox has a sender or a copy in Sent, no draft, attempt or copy job exists.
     check(source.sql('SELECT GROUP_CONCAT(cansend) FROM mailboxuser') == '0,0,0' and source.sql('SELECT COUNT(*) FROM mailbox WHERE sendmode IS NOT NULL OR sentcopy <> 0 OR smtpcredential IS NOT NULL') == '0'
           and source.sql('SELECT (SELECT COUNT(*) FROM maildraft) + (SELECT COUNT(*) FROM maildraftfile) + (SELECT COUNT(*) FROM mailsend) + (SELECT COUNT(*) FROM mailsendlink)') == '0', 'Upgrade granted sending or created jobs')
-    # E4.1: every mailbox keeps its AI hints off; no check is queued or counted.
-    check(source.sql("SELECT COUNT(*) FROM mailbox WHERE aimode <> 'off'") == '0' and source.sql('SELECT (SELECT COUNT(*) FROM mailai) + (SELECT COUNT(*) FROM mailaiusage)') == '0', 'Upgrade switched AI hints on or queued checks')
+    # E4.1/E4.1a: every mailbox keeps its AI hints off; no check is queued or counted and no tenant gets an own AI access.
+    check(source.sql("SELECT COUNT(*) FROM mailbox WHERE aimode <> 'off'") == '0' and source.sql('SELECT (SELECT COUNT(*) FROM mailai) + (SELECT COUNT(*) FROM mailaiusage)'
+          ' + (SELECT COUNT(*) FROM mailaiaccess) + (SELECT COUNT(*) FROM mailaiaccesslog)') == '0', 'Upgrade switched AI hints on, queued checks or created an AI access')
 
     # 5. Confirmed assignments through the services, a logged correction and refusals that change nothing.
     changes = source.php('links', json.dumps(ids))
@@ -219,7 +220,7 @@ try:
     # 8. The copy is separate: a change there leaves the source untouched.
     restored.sql(f"DELETE FROM mailmessagelink WHERE mailmessageid = {ids['personal']}")
     check(complete(restored) != state and complete(source) == state, 'The comparison misses a change, or a change in the restored copy reached the source')
-    print(f"PASS: {checks} checks: release 1.1.9 with data upgraded to 1.2.0/018 without assignments, send rights or AI checks, {len(links)} confirmed assignments and {len(log)} log entries "
+    print(f"PASS: {checks} checks: release 1.1.9 with data upgraded to 1.2.0/019 without assignments, send rights, AI checks or AI access, {len(links)} confirmed assignments and {len(log)} log entries "
           'backed up and restored separately with the same messages, sending and migration history, rights and schema')
 finally:
     for server in [restored, source]:
