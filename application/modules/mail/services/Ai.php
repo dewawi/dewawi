@@ -71,6 +71,30 @@ final class Mail_Service_Ai
 	 */
 	public static function bulkDaily(int $daily): int { return max(1, $daily - intdiv($daily, 5)); }
 
+	/**
+	 * Ends the checks of existing messages a user started once the user may no longer edit them: removed from the mailbox
+	 * or its edit permission revoked ($mailboxId), deactivated, deleted or moved to another home tenant (all mailboxes of
+	 * the tenant). Runs in the caller's transaction on its adapter and locks the mailboxes first, so a start at the same
+	 * time waits and then sees the change. Their queued, waiting and running messages are dropped: a late result is never
+	 * taken over, also when the right is given back at once. Checks requested individually and other editors' checks stay.
+	 * @return int dropped messages
+	 */
+	public static function revoke(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, ?int $mailboxId, int $actor): int
+	{
+		$mailboxes = $mailboxId !== null ? [$mailboxId] : array_map('intval', $db->fetchCol('SELECT mailboxid FROM mailboxuser WHERE clientid = ? AND userid = ?'
+			. " UNION SELECT mailboxid FROM mailaibulk WHERE clientid = ? AND requestedby = ? AND state = 'active'"
+			. " UNION SELECT mailboxid FROM mailai WHERE clientid = ? AND requestedby = ? AND origin = 'bulk' AND state IN ('queued', 'waiting', 'running')",
+			[$clientId, $userId, $clientId, $userId, $clientId, $userId]));
+		if (!$mailboxes) return 0;
+		sort($mailboxes);
+		$in = implode(',', $mailboxes);
+		$db->fetchCol("SELECT id FROM mailbox WHERE clientid = ? AND id IN ($in) ORDER BY id FOR UPDATE", [$clientId]);
+		$now = gmdate('Y-m-d H:i:s');
+		$db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND state = 'active'", [$now, $actor, $clientId, $userId]);
+		return $db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND origin = 'bulk' AND state IN ('queued', 'waiting', 'running')",
+			[$now, $clientId, $userId])->rowCount();
+	}
+
 	/** Whether the tenant may use AI hints now (access(), read once per request or run). */
 	public static function enabled(int $clientId): bool
 	{

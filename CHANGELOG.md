@@ -473,6 +473,12 @@ Entwicklungsstand.
   und gleichzeitige Starts reihen nie mehr als angezeigt und jede Nachricht einmal ein. Der Webaufruf sendet nichts; der Worker prüft Zugang,
   Modus, Ordner, Serverstand, Recht des Startenden und den Abbruch vor dem Senden und vor dem
   Übernehmen erneut. Abschalten, Schlüsselwechsel und Rechteentzug beenden den Rest endgültig.
+  Entzug des Bearbeitungsrechts, Entfernen aus dem Postfach sowie Deaktivieren, Löschen oder
+  Wechsel des Heimatmandanten in der Benutzerverwaltung beenden die Bestandsprüfungen des
+  Betroffenen in derselben Transaktion (auch beim Teilspeichern); ein gleichzeitiger Start wartet
+  und wird abgelehnt. Auch eine bereits laufende Prüfung wird verworfen, sodass eine verspätete
+  Antwort selbst nach sofortiger Wiedererteilung der Rechte nicht übernommen wird; einzeln
+  angeforderte Prüfungen und Prüfungen anderer Bearbeiter bleiben.
 - E-Mails schreiben (E3): Senderecht für gemeinsame Postfächer getrennt vom Lese- und
   Bearbeitungsrecht, standardmäßig aus, nur ausdrücklich und protokolliert (Selbstfreigabe
   eines Administrators mit Bestätigung); persönliches Senden nur mit dem Recht „E-Mails

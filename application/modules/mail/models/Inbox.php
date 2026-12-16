@@ -571,7 +571,9 @@ class Mail_Model_Inbox
 			$mailbox = $this->bulkMailbox($mailboxId, $folder);
 			$select = $mailbox ? $this->bulkScope($id, $filter, $zone) : null;
 			if (!$select) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-			if (!(int)$mailbox['canwork']) throw new RuntimeException('MAIL_DENIED', 403);
+			// As the worker requires: an active account of this home tenant (a deactivation at the same time came first or waits).
+			if (!(int)$mailbox['canwork'] || !$this->db->fetchOne('SELECT 1 FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$this->userId, $this->clientId]))
+				throw new RuntimeException('MAIL_DENIED', 403);
 			$selection = $this->bulkSelection($id, $select, $filter, $zone, $upto);
 			if (!$selection['ids']) throw new DomainException('MAIL_AI_BULK_NONE');
 			if (!hash_equals($selection['digest'], $digest)) throw new DomainException('MAIL_AI_BULK_CHANGED');

@@ -469,7 +469,8 @@ class Mail_Service_Mailbox
 	/**
 	 * Membership changes; giving oneself access needs an explicit confirmation and is logged separately. A new member may
 	 * also get the permission to work on requests together ($canWork); an existing membership stays as it is. Only an
-	 * effective change is logged, in the same transaction: repeated, parallel and void requests leave no entry.
+	 * effective change is logged, in the same transaction: repeated, parallel and void requests leave no entry. A removed
+	 * member's checks of existing messages end in that transaction (Mail_Service_Ai::revoke()).
 	 */
 	public function member(int $id, int $userId, bool $add, bool $confirmSelf, bool $canWork = false, bool $canSend = false): void
 	{
@@ -481,7 +482,9 @@ class Mail_Service_Mailbox
 		}
 		$this->logged(function () use ($id, $userId, $add, $canWork, $canSend): void {
 			if (!$add) {
-				if ($this->db->delete('mailboxuser', ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId])) $this->log($id, 'member_removed', $userId);
+				if (!$this->db->delete('mailboxuser', ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId])) return;
+				$this->log($id, 'member_removed', $userId);
+				Mail_Service_Ai::revoke($this->db, $this->clientId, $userId, $id, $this->userId);
 				return;
 			}
 			// The send permission comes only with an explicit choice; an existing membership keeps its permissions.
@@ -496,7 +499,8 @@ class Mail_Service_Mailbox
 
 	/**
 	 * Permission of a member to work on requests together (take, finish, reopen, release, hand over); reading needs only
-	 * the membership. Withdrawing it keeps the requests the member is responsible for: other editors can take them over.
+	 * the membership. Withdrawing it keeps the requests the member is responsible for: other editors can take them over;
+	 * the member's checks of existing messages end (Mail_Service_Ai::revoke()).
 	 */
 	public function permission(int $id, int $userId, bool $canWork): void
 	{
@@ -505,8 +509,9 @@ class Mail_Service_Mailbox
 		if ($this->db->fetchOne('SELECT 1 FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ?', [$this->clientId, $id, $userId]) === false) throw new DomainException('MAIL_MEMBER_INVALID');
 		// The update itself decides whether the permission changes; a parallel or repeated request changes and logs nothing.
 		$this->logged(function () use ($id, $userId, $canWork): void {
-			if ($this->db->update('mailboxuser', ['canwork' => $canWork ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'canwork <> ?' => $canWork ? 1 : 0]))
-				$this->log($id, $canWork ? 'member_work_granted' : 'member_work_revoked', $userId);
+			if (!$this->db->update('mailboxuser', ['canwork' => $canWork ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'canwork <> ?' => $canWork ? 1 : 0])) return;
+			$this->log($id, $canWork ? 'member_work_granted' : 'member_work_revoked', $userId);
+			if (!$canWork) Mail_Service_Ai::revoke($this->db, $this->clientId, $userId, $id, $this->userId);
 		});
 	}
 

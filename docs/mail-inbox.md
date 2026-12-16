@@ -1445,9 +1445,18 @@ folders or in personal mailboxes; members who only read see the progress only.
   stopped) and *fehlgeschlagen*, and why it waits (today's share used, pause). *Restliche Prüfung
   beenden* drops the remaining queue of the mailbox; results, new arrivals, requested checks and a
   call already under way stay. Switching the mailbox to *Aus*, switching the company's access off,
-  a new key, removing the key, the first setup of the company's access and revoking the starting
-  editor's edit permission end the check as well; nothing of it is sent later, also after switching
-  on again. Dropped messages count as unchecked and can be started again. After the end, the list
+  a new key, removing the key and the first setup of the company's access end the check as well;
+  nothing of it is sent later, also after switching on again.
+- **Rights withdrawn.** Removing the starting editor from the mailbox or revoking their *Bearbeiten
+  erlauben* ends their checks of that mailbox; deactivating or deleting the account or moving it to
+  another home company in the user administration ends their checks in all mailboxes of the old
+  company (a mere company switch in the session changes nothing). This happens in the same
+  transaction as the change (also for partial saves of the user page), and a start at the same
+  time waits for it and is then refused. Unlike a stop, a call already under way loses its result
+  as well: queued, waiting and running messages are dropped, so a late answer is never taken over,
+  also when the right is given back at once; restored rights revive nothing. Checks requested
+  individually (also *Jetzt prüfen* on a queued message) and other editors' checks stay. The worker
+  still checks the editor's rights before sending and before taking over a result. Dropped messages count as unchecked and can be started again. After the end, the list
   shows the final state of the checks ended last (all starts ended by one stop together) for seven
   days.
 
@@ -1950,7 +1959,13 @@ tenant); the old messages stay in the existing mailbox.
   check of a queued message, the order (requested checks and new arrivals first, newest first),
   the share of a small daily limit, the next UTC day and more than 24 hours, the other company's
   turn, the stop (also during a call), moved and removed messages, revoked rights (also during a
-  call), switching off, a new key during a call and switching the own access off; and over 20,000
+  call), the administrator revoking and at once giving back the permission during a call (the late
+  result dropped, nothing revived), only that editor's check of that mailbox ending while another
+  editor's, a check taken over and other mailboxes stay, a removed and re-added member, unchanged
+  permissions, the end rolled back with its transaction, another company, the deactivation on the
+  user administration's own connection (all mailboxes, no new start, nothing revived on
+  reactivation), no start for deleted or moved accounts and a start waiting for a deactivation at
+  the same time in a separate process, switching off, a new key during a call and switching the own access off; and over 20,000
   messages the count with its query plan, the start of the newest 5,000 with as many queries as
   for 26, and a worker run with 5,000 queued. `tests/mail/ai_flow.py` checks over HTTP that a page
   view creates nothing, the offer and the filter over two pages, refusals (GET, token, readers,
@@ -1958,6 +1973,9 @@ tenant); the old messages stay in the existing mailbox.
   changed and a swapped selection of the same size (refused, the current one shown opened),
   repeated starts and simultaneous starts of two editors, progress, the queued message with *Jetzt prüfen*, the stop and
   English, then Chromium in German and English at 1280/390 px with screenshots.
+  `tests/security/auth-http.py` (Apache) checks that saves of the user page deactivating the account
+  or moving it to another home company and its deletion end exactly its checks (queued, waiting
+  and running), while other saves and other editors' checks stay and nothing is revived.
 - `python3 tests/mail/run.py --performance` – synthetic worker measurement on the
   same disposable fixture (see [measurements](#retrieval-measurements-e1b4) and
   [folder measurements](#folder-measurements-e1c2), [shared processing

@@ -780,6 +780,78 @@ $result = $worker()->run(fn() => $fake);
 check($result['calls'] === 1 && $job($first)['state'] === 'discarded' && $job($first)['summary'] === null && $jobs("state = 'queued'") === 0, 'Rights revoked during the call: its result is not taken over, nothing else is sent');
 $fake->during = null;
 $db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $stockBox, 'userid = ?' => 1551]);
+// Revoked by an administrator: the editor's checks of existing messages end in the same transaction. Queued, waiting and
+// running messages are dropped, so a late result is never taken over, also when the permission is given back at once.
+$start = static function (int $user, int $mailbox, array $filter = []) use ($inbox, $utc): int {
+	$offer = $inbox($user)->bulkOffer($mailbox, null, $filter, $utc);
+	return $inbox($user)->bulkStart($mailbox, null, $filter, $utc, $offer['upto'], $offer['digest']);
+};
+$db->query('DELETE FROM mailaiusage');
+$release(1, 10);
+$start(1551, $stockBox);
+$started = (int)$db->fetchOne('SELECT MAX(id) FROM mailaibulk');
+$first = (int)$db->fetchOne("SELECT mailmessageid FROM mailai WHERE state = 'queued' ORDER BY mailmessageid DESC LIMIT 1");
+$fake->during = function () use ($admin, $stockBox): void { $admin()->permission($stockBox, 1551, false); $admin()->permission($stockBox, 1551, true); };
+$result = $worker()->run(fn() => $fake);
+$fake->during = null;
+check($result['calls'] === 1 && $job($first)['state'] === 'discarded' && $job($first)['summary'] === null && $jobs("origin = 'bulk' AND state IN ('queued', 'waiting', 'running')") === 0
+	&& $bulks("id = $started AND state = 'stopped' AND finishedby = 1555") === 1, 'Permission revoked and given back during the call: the late result and the rest are dropped');
+check((int)$db->fetchOne('SELECT canwork FROM mailboxuser WHERE mailboxid = ? AND userid = 1551', [$stockBox]) === 1 && $worker()->run(fn() => $fake)['calls'] === 0
+	&& $db->fetchCol("SELECT action FROM mailboxlog WHERE mailboxid = ? AND userid = 1551 ORDER BY id DESC LIMIT 2", [$stockBox]) === ['member_work_granted', 'member_work_revoked'], 'Given back at once: nothing revived, both logged');
+// Only that editor's checks of that mailbox: another editor's check, a check taken over individually and other mailboxes stay.
+$release(50, 10);
+$db->query('DELETE FROM mailaiusage');
+$second = $box(1, 'Bestand B', [1551 => 1], 'shared', 'manual');
+foreach ([1, 2] as $i) $import($second, "Bestand B $i", 'x', false);
+foreach (['Ersatzteil 1', 'Ersatzteil 2', 'Ersatzteil 3', 'Wartung 1', 'Wartung 2'] as $subject) $import($stockBox, $subject, 'x', false);
+$mine = $start(1551, $stockBox, ['q' => 'Ersatzteil']);
+$theirs = $start(1552, $stockBox);
+$elsewhere = $start(1551, $second);
+[$waitingOne, $takenOver] = array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE requestedby = 1551 AND mailboxid = $stockBox AND state = 'queued' ORDER BY mailmessageid LIMIT 2"));
+$db->update('mailai', ['state' => 'waiting', 'error' => 'ratelimit', 'nextattempt' => gmdate('Y-m-d H:i:s', time() + 600)], ['mailmessageid = ?' => $waitingOne]);
+$inbox(1552)->analyse($takenOver, false);
+$admin()->permission($second, 1551, true);
+$admin()->permission($stockBox, 1554, false);
+check($bulks("state = 'active'") === 3, 'Changes that revoke nothing end nothing');
+$admin()->permission($stockBox, 1551, false);
+check($mine === 3 && $theirs >= 2 && $elsewhere === 2 && $job($waitingOne)['state'] === 'discarded' && $jobs("requestedby = 1551 AND mailboxid = $stockBox AND state IN ('queued', 'waiting', 'running')") === 0
+	&& $jobs("requestedby = 1552 AND origin = 'bulk' AND state = 'queued'") === $theirs && $job($takenOver)['state'] === 'waiting' && $job($takenOver)['origin'] === 'manual'
+	&& $jobs("mailboxid = $second AND state = 'queued'") === 2 && $bulks("mailboxid = $second AND state = 'active'") === 1 && $bulks("mailboxid = $stockBox AND state = 'active' AND requestedby = 1552") === 1,
+	'Revoked: the editor\'s check of this mailbox ends; another editor\'s check, a check taken over and other mailboxes stay: ' . json_encode([$mine, $theirs, $elsewhere, $job($waitingOne)['state'], $job($takenOver)['state'],
+	$db->fetchAll("SELECT requestedby, origin, state, COUNT(*) AS n FROM mailai WHERE mailboxid IN ($stockBox, $second) AND state <> 'done' GROUP BY requestedby, origin, state")]));
+$admin()->permission($stockBox, 1551, true);
+$admin()->member($stockBox, 1552, false, false);
+check($jobs("requestedby = 1551 AND mailboxid = $stockBox AND state IN ('queued', 'waiting', 'running')") === 0 && $jobs("requestedby = 1552 AND origin = 'bulk' AND state IN ('queued', 'waiting', 'running')") === 0
+	&& $bulks("mailboxid = $stockBox AND state = 'active'") === 0 && $bulks("mailboxid = $second AND state = 'active'") === 1, 'Given back: nothing revived; a removed member\'s check ends');
+$admin()->member($stockBox, 1552, true, false, true);
+check($jobs("mailboxid = $stockBox AND origin = 'bulk' AND state IN ('queued', 'waiting', 'running')") === 0, 'Added again: nothing revived');
+// The end belongs to the caller's transaction: rolled back, nothing ends; another tenant ends nothing of this one.
+$db->beginTransaction();
+Mail_Service_Ai::revoke($db, 1, 1551, null, 1555);
+$db->rollBack();
+check($bulks("mailboxid = $second AND state = 'active'") === 1 && $jobs("mailboxid = $second AND state = 'queued'") === 2 && Mail_Service_Ai::revoke($db, 2, 1551, null, 1555) === 0
+	&& $bulks("mailboxid = $second AND state = 'active'") === 1, 'Rolled back with its transaction, and for another tenant: nothing ends');
+// Deactivated in the user administration (on its own connection and transaction): the checks of all mailboxes of the
+// tenant end; no new start. Activated again, nothing is revived.
+$app = Zend_Db_Table::getDefaultAdapter();
+$app->beginTransaction();
+$app->update('user', ['activated' => 0], ['id = ?' => 1551]);
+$dropped = Mail_Service_Ai::revoke($app, 1, 1551, null, 1555);
+$app->commit();
+check($app !== $db && $dropped === 2 && $bulks("mailboxid = $second AND state = 'stopped' AND finishedby = 1555") === 1 && fails(fn() => $start(1551, $second)) === 'MAIL_DENIED/403' && $bulks("mailboxid = $second") === 1,
+	'Deactivated: the checks in all mailboxes of the tenant end; no new start');
+$app->update('user', ['activated' => 1], ['id = ?' => 1551]);
+check($jobs("requestedby = 1551 AND origin = 'bulk' AND state IN ('queued', 'waiting', 'running')") === 0, 'Activated again: nothing revived');
+foreach (['deleted' => 1, 'clientid' => 2] as $column => $value) {
+	$db->update('user', [$column => $value], ['id = ?' => 1551]);
+	check(fails(fn() => $start(1551, $second)) === 'MAIL_DENIED/403', "No start with $column changed");
+	$db->update('user', [$column => $column === 'deleted' ? 0 : 1], ['id = ?' => 1551]);
+}
+$db->delete('mailai', ['mailboxid = ?' => $second]);
+$db->delete('mailaibulk', ['mailboxid = ?' => $second]);
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $second]);
+$db->query("UPDATE mailai SET state = 'discarded' WHERE state IN ('queued', 'waiting')");
+$db->query("UPDATE mailaibulk SET state = 'stopped' WHERE state = 'active'");
 // Switching the mailbox off stops the check at once; switching on again revives nothing.
 $offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
 $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest']);
@@ -818,14 +890,14 @@ $release();
 // --- Large selections started at the same time on independent connections: at most BULK_MAX queued in total ---
 // Starts run as separate processes with their own connection; a held lock of the mailbox lets all of them wait and start
 // together: a double click of one editor and the start of a second editor, each with the selection shown to them.
-$parallel = static function (int $mailbox, array $starts) use ($db): array {
+$parallel = static function (callable $lock, array $starts) use ($db): array {
 	$hold = Zend_Db::factory('Pdo_Mysql', $db->getConfig());
 	$hold->beginTransaction();
-	$hold->fetchOne('SELECT id FROM mailbox WHERE id = ? FOR UPDATE', [$mailbox]);
+	$lock($hold);
 	$processes = [];
-	foreach ($starts as [$user, $offer]) {
+	foreach ($starts as [$user, $mailbox, $offer]) {
 		$code = '<?php require ' . var_export(__DIR__ . '/bootstrap.php', true) . "; mailActor($user, 1); try { echo (new Mail_Model_Inbox())->bulkStart($mailbox, null, [], new DateTimeZone('UTC'), "
-			. (int)$offer['upto'] . ', ' . var_export($offer['digest'], true) . '); } catch (DomainException $e) { echo $e->getMessage(); }';
+			. (int)$offer['upto'] . ', ' . var_export($offer['digest'], true) . '); } catch (Throwable $e) { echo $e->getMessage() . ($e instanceof DomainException ? "" : "/" . $e->getCode()); }';
 		$process = proc_open([PHP_BINARY], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 		fwrite($pipes[0], $code);
 		fclose($pipes[0]);
@@ -850,7 +922,7 @@ foreach ([5001, 7000] as $size) {
 		. " CONCAT('files/mail/large/', seq), 10, SHA2(CONCAT('large raw', ?, seq), 256), UTC_TIMESTAMP() FROM seq_1_to_$size", [$large, $size, $size]);
 	[$first, $second] = [$inbox(1551)->bulkOffer($large, null, [], $utc), $inbox(1552)->bulkOffer($large, null, [], $utc)];
 	check($first['count'] === $size && $first['take'] === Mail_Service_Ai::BULK_MAX && $second['take'] === Mail_Service_Ai::BULK_MAX, "$size hits: " . Mail_Service_Ai::BULK_MAX . ' offered');
-	[$waiting, $answers] = $parallel($large, [[1551, $first], [1551, $first], [1552, $second]]);
+	[$waiting, $answers] = $parallel(fn(Zend_Db_Adapter_Abstract $hold) => $hold->fetchOne('SELECT id FROM mailbox WHERE id = ? FOR UPDATE', [$large]), [[1551, $large, $first], [1551, $large, $first], [1552, $large, $second]]);
 	$oldest = (int)$db->fetchOne("SELECT MIN(mailmessageid) FROM mailai WHERE mailboxid = ? AND state = 'queued'", [$large]);
 	check($waiting === 3 && $answers === [(string)Mail_Service_Ai::BULK_MAX, 'MAIL_AI_BULK_CHANGED', 'MAIL_AI_BULK_CHANGED'] && $jobs("mailboxid = $large AND state = 'queued'") === Mail_Service_Ai::BULK_MAX
 		&& $bulks("mailboxid = $large") === 1 && $oldest > (int)$db->fetchOne('SELECT MAX(m.id) FROM mailmessage m LEFT JOIN mailai a ON a.mailmessageid = m.id WHERE m.mailboxid = ? AND a.id IS NULL', [$large]),
@@ -863,6 +935,17 @@ foreach ([5001, 7000] as $size) {
 	$db->delete('mailmessage', ['mailboxid = ?' => $large]);
 	$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $large]);
 }
+// A deactivation and a start at the same time: the start waits for the deactivation's transaction and is refused then.
+$race = $box(1, 'Bestand Wettlauf', [1551 => 1], 'shared', 'manual');
+foreach ([1, 2, 3] as $i) $import($race, "Wettlauf $i", 'x', false);
+$offer = $inbox(1551)->bulkOffer($race, null, [], $utc);
+[$waiting, $answers] = $parallel(static function (Zend_Db_Adapter_Abstract $hold): void {
+	$hold->update('user', ['activated' => 0], ['id = ?' => 1551]);
+	Mail_Service_Ai::revoke($hold, 1, 1551, null, 1555);
+}, [[1551, $race, $offer]]);
+$db->update('user', ['activated' => 1], ['id = ?' => 1551]);
+check($waiting === 1 && $answers === ['MAIL_DENIED/403'] && $bulks("mailboxid = $race") === 0 && $jobs("mailboxid = $race") === 0, 'A start during a deactivation waits and is refused: ' . json_encode($answers));
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $race]);
 
 // --- 20,000 messages: list, hints and AI filters stay fast ---
 $perf = $box(1, 'Perf', [1551 => 1]);

@@ -538,6 +538,61 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check('$2y$' not in json.dumps(result), 'The saved password hash was sent back to the page')
         login('auth-clerk', new)
 
+    def section_mail_checks():
+        # Checks of existing messages (E4.1b) of an account end when the administration deactivates or deletes it or moves it
+        # to another home tenant, in that save's transaction (partial and full saves); other changes and other accounts' checks stay.
+        sql("INSERT IGNORE INTO client (id, company, country) VALUES (2, 'Zweites Unternehmen', 'DE')")
+
+        def seed():
+            sql("DELETE FROM mailai; DELETE FROM mailaibulk; DELETE FROM mailmessage; DELETE FROM mailboxuser; DELETE FROM mailbox;"
+                " INSERT INTO mailbox (id, clientid, name, address, type, aimode, created) VALUES (1, 1, 'Bestand', 'bestand@example.invalid', 'shared', 'manual', UTC_TIMESTAMP());"
+                " INSERT INTO mailboxuser (clientid, mailboxid, userid, canwork, created) VALUES (1, 1, 2, 1, NOW()), (1, 1, 3, 1, NOW());"
+                " INSERT INTO mailaibulk (id, clientid, mailboxid, requestedby, state, total, created) VALUES (1, 1, 1, 2, 'active', 3, UTC_TIMESTAMP()), (2, 1, 1, 3, 'active', 1, UTC_TIMESTAMP());"
+                " INSERT INTO mailmessage (id, clientid, mailboxid, sourcekey, source, folder, subject, receivedutc, parsestatus, rawpath, rawsize, rawsha256, created)"
+                " SELECT seq, 1, 1, SHA2(CONCAT('auth', seq), 256), 'import', 'INBOX', CONCAT('Bestand ', seq), UTC_TIMESTAMP(), 'complete', CONCAT('files/mail/auth/', seq), 1,"
+                " SHA2(CONCAT('auth raw', seq), 256), UTC_TIMESTAMP() FROM seq_1_to_5;"
+                " INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, created, requested) SELECT 1, 1, m.id, m.rawsha256, j.origin, j.requestedby, j.bulkid, j.state,"
+                " UTC_TIMESTAMP(), UTC_TIMESTAMP() FROM mailmessage m JOIN (SELECT 1 AS id, 'bulk' AS origin, 2 AS requestedby, 1 AS bulkid, 'queued' AS state UNION SELECT 2, 'bulk', 2, 1, 'waiting'"
+                " UNION SELECT 3, 'bulk', 2, 1, 'running' UNION SELECT 4, 'manual', 2, NULL, 'waiting' UNION SELECT 5, 'bulk', 3, 2, 'queued') j ON j.id = m.id")
+
+        def states():
+            return sql("SELECT CONCAT((SELECT GROUP_CONCAT(CONCAT(id, ':', state, ':', IFNULL(finishedby, '-')) ORDER BY id) FROM mailaibulk), ' ',"
+                       " (SELECT GROUP_CONCAT(CONCAT(mailmessageid, ':', state) ORDER BY mailmessageid) FROM mailai))")
+
+        untouched = '1:active:-,2:active:- 1:queued,2:waiting,3:running,4:waiting,5:queued'
+        ended = '1:stopped:1,2:active:- 1:discarded,2:discarded,3:discarded,4:waiting,5:queued'
+        admin = login('auth-admin')
+
+        def save(fields):
+            status, _, page, _ = admin.request('POST', '/admin/user/edit/id/2', fields, ajax=True)
+            check(status == 200 and json.loads(page).get('ok') is not False, f'Administrator could not save {fields}: {page[:300]}')
+
+        seed()
+        for fields in [{'name': 'Auth Clerk'}, {'activated': '1'}, {'clientid': '1'}]:
+            save(fields)
+            check(states() == untouched, f'A save without deactivation or move ended checks of existing messages ({fields}): {states()}')
+        seed()
+        save({'activated': '0'})
+        check(states() == ended, f'The deactivation did not end exactly the account\'s checks of existing messages: {states()}')
+        reset_users()
+        check(states() == ended, f'Activating the account again revived checks: {states()}')
+
+        # Moved to another home tenant: stored and committed with its end of the checks. The partial save's answer then
+        # fails because the moved account is no longer visible in this tenant; that existing fault is tolerated here only.
+        seed()
+        try:
+            save({'clientid': '2'})
+        except AssertionError as error:
+            check('Application error for POST /admin/user/edit/id/2' in str(error), f'Unexpected failure of the move: {error}')
+        check(sql('SELECT clientid FROM user WHERE id = 2') == '2' and states() == ended, f'The move to another home tenant did not end exactly the account\'s checks: {states()}')
+        sql('UPDATE user SET clientid = 1 WHERE id = 2')
+        check(states() == ended, f'Moving the account back revived checks: {states()}')
+        seed()
+        status, _, page, _ = admin.request('POST', '/admin/user/delete', {'ids[]': '2'}, ajax=True)
+        check(status == 200 and json.loads(page).get('deletedIds') == [2] and states() == ended, f'Deleting the account did not end its checks: {page[:200]} {states()}')
+        # The deletion also removed the account's permissions; later sections use the account again.
+        sql('DELETE FROM mailai; DELETE FROM mailaibulk; DELETE FROM mailmessage; DELETE FROM mailboxuser; DELETE FROM mailbox; UPDATE permission SET deleted = 0 WHERE userid = 2')
+
     def operator_code(page):
         found = re.search(r'id="operator-code">([A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4})<', page)
         check(found and 'configs/password-change.txt' in page, 'Password page does not show the operator confirmation')
@@ -871,7 +926,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
 
     failures = []
     for section in [section_login_csrf, section_uniform_failures, section_login_targets, section_hashes, section_throttle,
-                    section_password_change, section_admin_password, section_default_password, section_sessions, section_browser, section_logs]:
+                    section_password_change, section_admin_password, section_mail_checks, section_default_password, section_sessions, section_browser, section_logs]:
         reset_throttle()
         reset_users()
         try:
@@ -886,7 +941,8 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
     print(f'PASS: {checks} Apache login checks: login CSRF, uniform failures and timing, safe login targets, legacy and outdated hashes with '
           f'conditional rehash, attempt limits per account and address including parallel and distributed attempts, password changes, '
           f'required replacement of default passwords, session fixation, logout, server-side session limits, remember-me, ended sessions after '
-          f'password changes, deactivation and revoked permissions, and logs; browser flows {browser_status}')
+          f'password changes, deactivation and revoked permissions, checks of existing messages ended by deactivation, deletion or another home tenant, '
+          f'and logs; browser flows {browser_status}')
 finally:
     if server is not None:
         os.killpg(server.pid, 15)

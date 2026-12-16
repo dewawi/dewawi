@@ -81,6 +81,14 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 		return $values;
 	}
 
+	// An account deactivated or moved to another home tenant ends its checks of existing messages there, in this transaction.
+	protected function afterEditSave(int $id, array $values, array $oldRow): void
+	{
+		$deactivated = array_key_exists('activated', $values) && !(int)$values['activated'] && (int)$oldRow['activated'];
+		$moved = array_key_exists('clientid', $values) && (int)$values['clientid'] !== (int)$oldRow['clientid'];
+		if ($deactivated || $moved) Mail_Service_Ai::revoke($this->getDb()->getAdapter(), (int)$oldRow['clientid'], $id, null, (int)$this->_user['id']);
+	}
+
 	protected function isPublicUrlError(string $message): bool
 	{
 		return str_starts_with($message, 'MESSAGES_PASSWORD_') || parent::isPublicUrlError($message);
@@ -127,6 +135,8 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 
 	protected function afterDelete(int $id, array $row): void
 	{
+		// A deleted account ends its checks of existing messages, in the deletion's transaction.
+		Mail_Service_Ai::revoke($this->getDb()->getAdapter(), (int)$row['clientid'], $id, null, (int)$this->_user['id']);
 		$permissionDb = new Admin_Model_DbTable_Permission();
 		$permission = $permissionDb->getByUserId($id);
 
