@@ -627,6 +627,8 @@ return [
 	'MAIL_AI_CHECKED_SKIPPED' => '%d not requested (result newer meanwhile, to be checked by a person or not allowed)',
 	'MAIL_AI_CHECKED_NOTE' => 'The check runs in the background; the hints then appear in the list.',
 	'MAIL_NOTICE_AI_SELECT_SHARE' => 'With the company\'s daily limit several messages cannot be checked together; please check one message on its own.',
+	'MAIL_NOTICE_AI_SELECT_NONE' => 'None of the ticked messages can be checked with AI now; no check was started. The view shows the current state.',
+	'MAIL_NOTICE_AI_SELECT_ALL' => '“All pages” applies only to moving. Please tick the messages to check on this page; no check was started.',
 	'MAIL_AI_BULK' => 'AI check of existing messages',
 	'MAIL_AI_BULK_OFFER' => 'Check unchecked messages with AI',
 	'MAIL_AI_BULK_SCOPE_ALL' => 'Scope: all unchecked messages in the inbox “%s”, across all pages.',

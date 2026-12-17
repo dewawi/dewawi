@@ -46,7 +46,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				'tidy' => $filter['view'] === 'tidy' && $filter['group'] === '' ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone()) : null,
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($list['rows']),
-				'asof' => gmdate('Y-m-d H:i:s'), 'checked' => $this->checked()] + $this->status($mailboxes));
+				'checked' => $this->checked()] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -252,26 +252,27 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Mit KI prüfen / Erneut versuchen / Erneut mit KI prüfen: requests the AI hint of a message of an INBOX whose hints are
-	 * shown (editors of a shared, the owner of a personal mailbox). A repeated click changes nothing; a failed check is
-	 * repeated only with retry=1, a result only when it is not newer than the page shown (asof). Back to the message, which
-	 * shows the state.
+	 * Mit KI prüfen / Erneut versuchen / Erneut mit KI prüfen / Jetzt prüfen: requests the AI hint of a message of an INBOX
+	 * whose hints are shown (editors of a shared, the owner of a personal mailbox), only from the state the page showed
+	 * (seen): a repeated click or an old form changes nothing. Back to the message, which shows the state.
 	 */
 	public function analyseAction()
 	{
 		try {
 			$this->post();
 			$id = $this->id('id');
-			$this->inbox()->analyse($id, $this->getRequest()->getPost('retry') === '1', self::asof($this->getRequest()->getPost()));
+			$this->inbox()->analyse($id, false, self::seen($this->getRequest()->getPost('seen')) ?? '');
 			$context = $this->context($this->getRequest()->getPost());
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'message', 'id' => $id] + $context);
 	}
 
 	/**
-	 * Mit KI prüfen for the messages ticked in the list (Mail_Model_Inbox::check()): new ones, failed ones again and
-	 * results not newer than the list shown (asof, UTC) again; several within the share of the daily limit. Independent of
-	 * the move permission. Read state and folders stay; back to the list at the same place, filter and page with the counts.
+	 * Mit KI prüfen for the messages ticked in the list (Mail_Model_Inbox::check()): only ticked rows the list offered to
+	 * check (with the state it showed for each, seen[id]), never rows ticked for moving only and never "all pages", which
+	 * is for moving only; new ones, failed ones and results again as shown, several within the share of the daily limit.
+	 * Independent of the move permission. Read state and folders stay; back to the list at the same place, filter and page
+	 * with the counts.
 	 */
 	public function checkAction()
 	{
@@ -279,23 +280,25 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->post();
 			$post = $this->getRequest()->getPost();
 			$picked = self::picks($post['pick'] ?? null);
-			$asof = self::asof($post);
-			if (!$picked || count($picked) > Mail_Model_Inbox::PAGE_SIZE || $asof === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if (!$picked || count($picked) > Mail_Model_Inbox::PAGE_SIZE || !is_array($post['seen'] ?? [])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$context = $this->context($post);
+			$seen = [];
+			foreach ($picked as $id) if (($shown = self::seen($post['seen'][$id] ?? null)) !== null) $seen[$id] = $shown;
 			try {
-				$outcome = ['checked' => implode('-', $this->inbox()->check($picked, $asof))];
+				if (($post['everything'] ?? '') === '1') throw new DomainException('MAIL_AI_SELECT_ALL');
+				$outcome = ['checked' => implode('-', $this->inbox()->check($seen))];
 			} catch (DomainException $exception) {
-				if ($exception->getMessage() !== 'MAIL_AI_SELECT_SHARE') throw $exception;
-				$outcome = ['notice' => 'ai_select_share'];
+				if (!in_array($exception->getMessage(), ['MAIL_AI_SELECT_SHARE', 'MAIL_AI_SELECT_NONE', 'MAIL_AI_SELECT_ALL'], true)) throw $exception;
+				$outcome = ['notice' => strtolower(substr($exception->getMessage(), 5))];
 			}
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'index'] + $context + $outcome);
 	}
 
-	// UTC time of the page a repeated check was requested from (Mail_Model_Inbox::analyse()), null when none or invalid.
-	private static function asof(array $post): ?string
+	// State of an AI check a page showed (Mail_Model_Inbox::seen()), null when missing or invalid.
+	private static function seen($value): ?string
 	{
-		return is_string($post['asof'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $post['asof']) ? $post['asof'] : null;
+		return is_string($value) && preg_match('/^(?:0|[1-9][0-9]{0,9}-[a-z]{4,9})$/D', $value) ? $value : null;
 	}
 
 	// Distinct message ids of ticked rows, null when the value is no list.
@@ -532,7 +535,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'ai_select_share'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
 	}
 
 	public function messageAction()

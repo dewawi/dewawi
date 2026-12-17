@@ -218,7 +218,9 @@ $db->query("UPDATE mailaibulk SET state = 'stopped' WHERE state = 'active'");
 $db->query('DELETE FROM mailaiusage');
 $settings("[ai]\ncalls_per_run = 50\n");
 $grant(500);
-$asof = static fn(int $ago = 0) => gmdate('Y-m-d H:i:s', time() - $ago);
+// The state a page shows for each message (Mail_Model_Inbox::seen()), as a list or message page loaded now shows it.
+$view = static fn(array $ids) => array_combine($ids, array_map(fn(int $id) => Mail_Model_Inbox::seen($job($id)), $ids));
+$fresh = static fn(int $id) => Mail_Model_Inbox::seen($job($id));
 $answer = static fn(string $summary) => ['status' => 'ok', 'data' => ['summary' => $summary] + VALID, 'usage' => ['input' => 300, 'output' => 40]];
 $picks = [];
 for ($i = 1; $i <= 6; $i++) $picks[$i] = $import($team, "Auswahl $i", 'Thu, 17 Dec 2026 0' . $i . ':00:00 +0000');
@@ -230,10 +232,11 @@ $snapshot = static fn() => json_encode([$db->fetchAll("SELECT mailmessageid, use
 $before = $snapshot();
 // Hints and ticks as the list computes them for its rows.
 $listed = static fn(int $user, array $filter = []) => $inbox($user)->messages($team, 1, Mail_Model_Inbox::filter($filter))['rows'];
-$kinds = static fn(int $user) => $inbox($user)->checkable($listed($user));
+$kinds = static fn(int $user) => array_map(fn(array $check) => $check['kind'], $inbox($user)->checkable($listed($user)));
 $taken = [$picks[1], $picks[2], $picks[3]];
 // 2601 edits "Vertrieb" without the move permission: three ticked, exactly these three, within the share.
-$outcome = $inbox(2601)->check($taken, $asof());
+$page = $view($taken);
+$outcome = $inbox(2601)->check($page);
 $rows = $db->fetchAll('SELECT mailmessageid, origin, state, requestedby FROM mailai WHERE mailboxid = ? ORDER BY mailmessageid', [$team]);
 check($outcome === ['new' => 3, 'repeat' => 0, 'pending' => 0, 'skipped' => 0] && array_map('intval', array_column(array_filter($rows, fn(array $row) => $row['state'] === 'queued'), 'mailmessageid')) === $taken
 	&& !array_filter($rows, fn(array $row) => in_array((int)$row['mailmessageid'], $others, true)) && array_unique(array_column(array_filter($rows, fn(array $row) => $row['state'] === 'queued'), 'origin')) === ['select'],
@@ -241,19 +244,20 @@ check($outcome === ['new' => 3, 'repeat' => 0, 'pending' => 0, 'skipped' => 0] &
 check($snapshot() === $before, 'Read state, folder and processing stay');
 // A double click, a reload of the request and a second editor add nothing.
 $generations = $db->fetchPairs('SELECT mailmessageid, generation FROM mailai WHERE mailmessageid IN (' . implode(',', $taken) . ')');
-check($inbox(2601)->check($taken, $asof()) === ['new' => 0, 'repeat' => 0, 'pending' => 3, 'skipped' => 0] && $inbox(2602)->check($taken, $asof()) === ['new' => 0, 'repeat' => 0, 'pending' => 3, 'skipped' => 0]
+check($inbox(2601)->check($page) === ['new' => 0, 'repeat' => 0, 'pending' => 3, 'skipped' => 0] && $inbox(2602)->check($page) === ['new' => 0, 'repeat' => 0, 'pending' => 3, 'skipped' => 0]
+	&& $inbox(2602)->check($view($taken)) === ['new' => 0, 'repeat' => 0, 'pending' => 3, 'skipped' => 0]
 	&& $db->fetchPairs('SELECT mailmessageid, generation FROM mailai WHERE mailmessageid IN (' . implode(',', $taken) . ')') === $generations
 	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailmessageid IN (' . implode(',', $taken) . ')') === 3,
 	'Repeated and parallel requests: one work item per message');
 check($kinds(2601)[$picks[1]] === 'pending' && $kinds(2603) === [] && $kinds(2602)[$picks[4]] === 'new', 'Ticks for checks: editors with or without the move permission, not readers');
 // Rights: a reader, another tenant, the personal mailbox of another user; one allowed among denied ones goes on.
 $private = $import($own, 'Privat Auswahl');
-check(fails(fn() => $inbox(2603)->check([$picks[4], $picks[5]], $asof())) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2604, 2)->check([$picks[4], $picks[5]], $asof())) === 'MAIL_NOT_FOUND/404'
-	&& fails(fn() => $inbox(2602)->check([$private], $asof())) === 'MAIL_NOT_FOUND/404' && !$job($picks[4]) && !$job($private), 'Reader, other tenant, other user\'s personal mailbox: nothing requested');
-check($inbox(2601)->check([$private], $asof()) === ['new' => 1, 'repeat' => 0, 'pending' => 0, 'skipped' => 0] && $job($private)['origin'] === 'manual' && $job($private)['state'] === 'waiting',
+check(fails(fn() => $inbox(2603)->check($view([$picks[4], $picks[5]]))) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2604, 2)->check($view([$picks[4], $picks[5]]))) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2602)->check($view([$private]))) === 'MAIL_NOT_FOUND/404' && !$job($picks[4]) && !$job($private), 'Reader, other tenant, other user\'s personal mailbox: nothing requested');
+check($inbox(2601)->check($view([$private])) === ['new' => 1, 'repeat' => 0, 'pending' => 0, 'skipped' => 0] && $job($private)['origin'] === 'manual' && $job($private)['state'] === 'waiting',
 	'The owner\'s released personal mailbox; one ticked message is requested as on its page');
 $foreignMessage = $import($foreign, 'Fremde Auswahl', 'Tue, 15 Dec 2026 09:00:00 +0000', 2);
-check($inbox(2602)->check([$picks[4], $foreignMessage, 2147483647], $asof()) === ['new' => 1, 'repeat' => 0, 'pending' => 0, 'skipped' => 2] && !$job($foreignMessage), 'Denied ones among the ticked are skipped');
+check($inbox(2602)->check($view([$picks[4], $foreignMessage, 2147483647])) === ['new' => 1, 'repeat' => 0, 'pending' => 0, 'skipped' => 2] && !$job($foreignMessage), 'Denied ones among the ticked are skipped');
 // The share: with a daily limit of 5 (share 4) the selection waits behind a single request and a new arrival keeps room.
 $grant(5);
 $single = $import($team, 'Einzeln angefordert');
@@ -263,29 +267,31 @@ $result = $worker()->run(fn() => $fake);
 $order = $sent();
 check($result['calls'] === 4 && $order === ['Privat Auswahl', 'Einzeln angefordert', 'Auswahl 4', 'Auswahl 3'] && $result['limited'] === 2
 	&& (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE origin = 'select' AND state = 'queued'") === 2, 'Single requests first, the selection within the share of the daily limit: ' . json_encode([$order, $result]));
-check(fails(fn() => $inbox(2602)->check([$picks[5], $picks[6]], $asof())) === 'none', 'Several queued beyond today\'s share wait');
+check(fails(fn() => $inbox(2602)->check($view([$picks[5], $picks[6]]))) === 'none', 'Several queued beyond today\'s share wait');
 $grant(1);
-check(fails(fn() => $inbox(2602)->check([$others[0], $others[1]], $asof())) === 'MAIL_AI_SELECT_SHARE' && !$job($others[0]) && $inbox(2602)->check([$others[0]], $asof())['new'] === 1,
+check(fails(fn() => $inbox(2602)->check($view([$others[0], $others[1]]))) === 'MAIL_AI_SELECT_SHARE' && !$job($others[0]) && $inbox(2602)->check($view([$others[0]]))['new'] === 1
+	&& fails(fn() => $inbox(2602)->check([])) === 'MAIL_AI_SELECT_NONE',
 	'Daily limit 1: several are refused, one is requested');
 $grant(500);
 $db->query('DELETE FROM mailaiusage');
 $worker()->run(fn() => $fake);
 $sent();
 check((int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid = ? AND state IN ('queued', 'waiting')", [$team]) === 0, 'All done');
-// Checking a result again: only explicitly and only for a result not newer than the page; the result stays until the new one.
+// Checking a result again: only explicitly and only from the state shown; the result stays until the new one.
 $target = $picks[1];
 $first = $job($target);
 $db->update('mailai', ['checked' => gmdate('Y-m-d H:i:s', time() - 120)], ['mailmessageid = ?' => $target]);
-check($inbox(2601)->analyse($target, true) === 'done' && $inbox(2601)->check([$target, $picks[2]], $asof(600)) === ['new' => 0, 'repeat' => 0, 'pending' => 0, 'skipped' => 2] && $job($target)['state'] === 'done',
-	'A result is not checked again without asking, nor from a page older than it');
+check($inbox(2601)->analyse($target, true) === 'done' && $inbox(2601)->check($page) === ['new' => 0, 'repeat' => 0, 'pending' => 0, 'skipped' => 3] && $job($target)['state'] === 'done'
+	&& (int)$job($target)['generation'] === (int)$first['generation'], 'A result is not checked again without asking, nor from a page that showed an earlier state');
 check($kinds(2601)[$target] === 'repeat' && $kinds(2601)[$others[1]] === 'new', 'Offered as a repeat');
 $stamp = $job($target)['checked'];
-$outcome = $inbox(2601)->check([$target, $others[1], $picks[2]], $asof());
+$again = $view([$target, $others[1], $picks[2]]);
+$outcome = $inbox(2601)->check($again);
 $repeat = $job($target);
 check($outcome === ['new' => 1, 'repeat' => 2, 'pending' => 0, 'skipped' => 0], 'Mixed: new and again counted apart: ' . json_encode($outcome));
 check($repeat['state'] === 'queued' && $repeat['origin'] === 'select' && $repeat['summary'] === $first['summary'] && $repeat['checked'] === $stamp
 	&& (int)$repeat['generation'] === (int)$first['generation'] + 1 && isset($inbox(2601)->hints($listed(2601))[$target]), 'During the repeat the result stays shown');
-check($inbox(2601)->check([$target, $picks[2]], $asof()) === ['new' => 0, 'repeat' => 0, 'pending' => 2, 'skipped' => 0], 'A reload repeats nothing');
+check($inbox(2601)->check($again) === ['new' => 0, 'repeat' => 0, 'pending' => 3, 'skipped' => 0] && $inbox(2601)->check($view([$target, $picks[2]])) === ['new' => 0, 'repeat' => 0, 'pending' => 2, 'skipped' => 0], 'A reload repeats nothing');
 check(!in_array($target, array_map('intval', array_column($listed(2601, ['aistate' => 'unchecked']), 'id')), true) && in_array($target, array_map('intval', array_column($listed(2601, ['aicategory' => 'Angebotsanfrage']), 'id')), true),
 	'A result checked again is no unchecked message and stays in the AI filters');
 // The repeat fails: the result and its time stay, the failure is shown with it.
@@ -296,10 +302,10 @@ $failed = $job($target);
 check($failed['state'] === 'failed' && $failed['detail'] === 'max_tokens' && $failed['summary'] === $first['summary'] && $failed['checked'] === $repeat['checked'] && $failed['category'] === $first['category'], 'A failed repeat keeps the result');
 check(!in_array($target, array_map('intval', array_column($listed(2601, ['aistate' => 'unchecked']), 'id')), true), 'Still no unchecked message');
 // Again from the message page; a late result of an older attempt never replaces a newer check.
-check($inbox(2601)->analyse($target, false, $asof()) === 'repeated' && $job($target)['origin'] === 'manual' && $job($target)['state'] === 'waiting', 'Again from the message page');
-$fake->answers = [function () use ($db, $inbox, $target, $answer, $asof) {
+check($inbox(2601)->analyse($target, false, $fresh($target)) === 'repeated' && $job($target)['origin'] === 'manual' && $job($target)['state'] === 'waiting', 'Again from the message page');
+$fake->answers = [function () use ($db, $inbox, $target, $answer, $fresh) {
 	$db->update('mailai', ['state' => 'discarded'], ['mailmessageid = ?' => $target]);
-	check($inbox(2602)->analyse($target, false, $asof()) === 'repeated', 'Requested again by a second editor during the call');
+	check($inbox(2602)->analyse($target, false, $fresh($target)) === 'repeated', 'Requested again by a second editor during the call');
 	return $answer('Späte Antwort');
 }, $answer('Neue Zusammenfassung')];
 $worker()->run(fn() => $fake);
@@ -310,18 +316,17 @@ $sent();
 $new = $job($target);
 check($new['state'] === 'done' && $new['summary'] === 'Neue Zusammenfassung' && $new['checked'] > $repeat['checked'], 'The newer check replaces the result: ' . json_encode([$new['summary'], $new['checked']]));
 // A right revoked between ticking and sending: the queued messages of that user are dropped, the result stays.
-$asked = $asof();
-check($inbox(2601)->check([$picks[3], $picks[6]], $asked)['repeat'] === 2, 'Queued again');
+check($inbox(2601)->check($view([$picks[3], $picks[6]]))['repeat'] === 2, 'Queued again');
 $db->beginTransaction();
 $db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 2601]);
 Mail_Service_Ai::revoke($db, 1, 2601, $team, 2605);
 $db->commit();
 check($job($picks[3])['state'] === 'discarded' && $job($picks[3])['summary'] !== null && $job($picks[6])['state'] === 'discarded' && $worker()->run(fn() => $fake)['calls'] === 0
-	&& fails(fn() => $inbox(2601)->check([$picks[3]], $asof())) === 'MAIL_DENIED/403', 'Revoked: dropped, nothing sent, the results stay, no new request');
+	&& fails(fn() => $inbox(2601)->check($view([$picks[3]]))) === 'MAIL_DENIED/403', 'Revoked: dropped, nothing sent, the results stay, no new request');
 check($kinds(2602)[$picks[3]] === 'repeat', 'A dropped repeat still has its result');
 $db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 2601]);
 // Revoked without the administration (a change on another connection): the worker drops it before sending.
-check($inbox(2601)->check([$picks[3], $picks[6]], $asof())['repeat'] === 2, 'Queued again');
+check($inbox(2601)->check($view([$picks[3], $picks[6]]))['repeat'] === 2, 'Queued again');
 $db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 2601]);
 $result = $worker()->run(fn() => $fake);
 check($result['calls'] === 0 && $job($picks[3])['state'] === 'discarded' && $job($picks[3])['summary'] !== null, 'The worker checks the right before sending: ' . json_encode($result));
@@ -330,11 +335,99 @@ $state = (function () use ($db) { mailActor(2605, 1, 1); return Admin_Service_Ai
 check($state['done'] === (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE clientid = 1 AND checked IS NOT NULL') && $state['done'] > (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE clientid = 1 AND state = 'done'"),
 	'The setup page counts results also while their repeat was dropped');
 
+// --- Bound to the state shown (follow-up of 17.12.2026) ----------------------------------------------------------------
+// Every request of a page carries the state it showed for the message: a double click, a second editor, an old form
+// after a result, a failure or a stop request nothing and send nothing; from a refreshed page exactly one new check.
+$calls = static fn() => [(int)$db->fetchOne('SELECT COALESCE(SUM(calls), 0) FROM mailaiusage WHERE clientid = 1'), count($fake->sent)];
+$generation = static fn(int $id) => (int)($job($id)['generation'] ?? 0);
+$run = static function () use ($worker, $fake, $calls): array { $before = $calls(); $worker()->run(fn() => $fake); $after = $calls(); return [$after[0] - $before[0], $after[1] - $before[1]]; };
+$fake->sent = [];
+$fake->answers = [];
+$run();
+$base = $calls();
+$bound = [];
+foreach (['Doppelt', 'Erfolg', 'Fehler neu', 'Fehler erneut', 'Zwischenergebnis', 'Auswahl'] as $subject) $bound[$subject] = $import($team, "Gebunden $subject");
+// Two editors who saw the same new message and a double click: one work item, one generation, one call.
+$id = $bound['Doppelt'];
+$shown = $fresh($id);
+check($shown === '0' && $inbox(2601)->analyse($id, false, $shown) === 'requested' && $inbox(2601)->analyse($id, false, $shown) === 'pending' && $inbox(2602)->analyse($id, false, $shown) === 'pending'
+	&& $inbox(2602)->check([$id => $shown]) === ['new' => 0, 'repeat' => 0, 'pending' => 1, 'skipped' => 0] && $generation($id) === 1, 'Double click and a second editor with the same page: one request');
+check($run() === [1, 1] && $job($id)['state'] === 'done' && $inbox(2602)->analyse($id, false, $shown) === 'stale' && $run() === [0, 0] && $generation($id) === 1, 'One call; the old form afterwards requests nothing');
+// Two editors on their own connections at the same moment, both with the page showing no check: both wait for the
+// lock of the message, one requests, the other finds it planned.
+$id = $import($team, 'Gebunden Verbindungen');
+$db->beginTransaction();
+$db->fetchOne('SELECT id FROM mailmessage WHERE id = ? FOR UPDATE', [$id]);
+$children = $pipes = [];
+foreach ([2601, 2602] as $user) $children[$user] = proc_open(['php', '-r', 'require ' . var_export(__DIR__ . '/bootstrap.php', true) . "; mailActor($user, 1); echo (new Mail_Model_Inbox())->analyse($id, false, '0');"],
+	[1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$user]);
+$blocked = 0;
+for ($i = 0; $i < 200 && ($blocked = (int)$db->fetchOne("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND INFO LIKE 'SELECT id FROM mailmessage WHERE clientid = % FOR UPDATE'")) < 2; $i++) usleep(50000);
+$db->commit();
+$outcomes = [];
+foreach ($children as $user => $child) { $outcomes[] = stream_get_contents($pipes[$user][1]) . stream_get_contents($pipes[$user][2]); proc_close($child); }
+sort($outcomes);
+check($blocked === 2 && $outcomes === ['pending', 'requested'] && $generation($id) === 1 && (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailmessageid = ?', [$id]) === 1 && $run() === [1, 1],
+	'Two connections at once: one request, one call: ' . json_encode([$blocked, $outcomes]));
+// An old form after a result in the same second (the time of the result equals the time of the page).
+$id = $bound['Erfolg'];
+$list = $fresh($id);
+check($inbox(2601)->analyse($id, false, $list) === 'requested', 'Requested');
+$waiting = $fresh($id);
+check($run() === [1, 1], 'One call');
+$db->update('mailai', ['checked' => gmdate('Y-m-d H:i:s'), 'requested' => gmdate('Y-m-d H:i:s')], ['mailmessageid = ?' => $id]);
+$result = $fresh($id);
+check($waiting === '1-waiting' && $result === '1-done' && $inbox(2601)->analyse($id, false, $list) === 'stale' && $inbox(2601)->analyse($id, false, $waiting) === 'stale'
+	&& $inbox(2602)->check([$id => $list]) === ['new' => 0, 'repeat' => 0, 'pending' => 0, 'skipped' => 1] && $run() === [0, 0] && $generation($id) === 1, 'Old forms after a result of the same second: nothing');
+check($inbox(2601)->analyse($id, false, $result) === 'repeated' && $inbox(2601)->analyse($id, false, $result) === 'pending' && $inbox(2602)->analyse($id, false, $result) === 'pending' && $generation($id) === 2
+	&& $run() === [1, 1] && $generation($id) === 2, 'Again from the refreshed page: exactly one new generation and one call');
+// An old form after a failure, without a result before: the failure is shown, only the page showing it tries again.
+$id = $bound['Fehler neu'];
+$list = $fresh($id);
+check($inbox(2601)->analyse($id, false, $list) === 'requested', 'Requested');
+$fake->answers = [['status' => 'invalid', 'reason' => 'max_tokens', 'usage' => ['input' => 300, 'output' => 2048]]];
+check($run() === [1, 1] && $job($id)['state'] === 'failed' && $job($id)['checked'] === null, 'Failed');
+check($inbox(2601)->analyse($id, false, $list) === 'stale' && $inbox(2601)->check([$id => $list, $bound['Doppelt'] => '1-waiting']) === ['new' => 0, 'repeat' => 0, 'pending' => 0, 'skipped' => 2] && $run() === [0, 0]
+	&& $generation($id) === 1 && $kinds(2601)[$id] === 'new', 'Old forms after the failure: nothing; the list offers it again');
+check($inbox(2601)->analyse($id, false, $fresh($id)) === 'requested' && $generation($id) === 2 && $inbox(2601)->analyse($id, false, '1-failed') === 'pending' && $run() === [1, 1] && $job($id)['state'] === 'done', 'From the page showing the failure: one new attempt');
+// An old form after a failed repeat: the result, its date and its filters stay; only the page showing the failure repeats.
+$id = $bound['Fehler erneut'];
+check($inbox(2601)->analyse($id, false, '0') === 'requested' && $run() === [1, 1], 'A result');
+$first = $job($id);
+$done = $fresh($id);
+check($inbox(2601)->analyse($id, false, $done) === 'repeated', 'Again');
+$fake->answers = [['status' => 'invalid', 'reason' => 'max_tokens', 'usage' => ['input' => 300, 'output' => 2048]]];
+check($run() === [1, 1] && $job($id)['state'] === 'failed', 'The repeat failed');
+$failed = $fresh($id);
+check($inbox(2601)->analyse($id, false, $done) === 'stale' && $inbox(2601)->analyse($id, false, '0') === 'stale' && $inbox(2602)->check([$id => $done]) === ['new' => 0, 'repeat' => 0, 'pending' => 0, 'skipped' => 1]
+	&& $run() === [0, 0] && $generation($id) === 2 && $job($id)['summary'] === $first['summary'] && $job($id)['checked'] === $first['checked']
+	&& in_array($id, array_map('intval', array_column($listed(2601, ['aicategory' => 'Angebotsanfrage']), 'id')), true) && !in_array($id, array_map('intval', array_column($listed(2601, ['aistate' => 'unchecked']), 'id')), true)
+	&& $kinds(2601)[$id] === 'repeat', 'Old forms after a failed repeat: nothing; the result, its date and its filters stay');
+check($inbox(2601)->check([$id => $failed]) === ['new' => 0, 'repeat' => 1, 'pending' => 0, 'skipped' => 0] && $generation($id) === 3 && $inbox(2601)->check([$id => $failed])['pending'] === 1 && $run() === [1, 1]
+	&& $job($id)['state'] === 'done', 'From the list showing the failure: one repeat');
+// A result arrived meanwhile: the page that showed the check as planned or waiting requests nothing more.
+$id = $bound['Zwischenergebnis'];
+check($inbox(2601)->check([$id => '0', $bound['Auswahl'] => '0']) === ['new' => 2, 'repeat' => 0, 'pending' => 0, 'skipped' => 0] && $job($id)['origin'] === 'select', 'Queued with another');
+$queued = $fresh($id);
+check($run() === [2, 2] && $inbox(2601)->analyse($id, false, $queued) === 'stale' && $inbox(2601)->analyse($bound['Auswahl'], false, '1-queued') === 'stale' && $run() === [0, 0] && $generation($id) === 1,
+	'The message page that offered to check it now: nothing after the result');
+// A stop: the page that showed the check of existing messages planned requests nothing; the refreshed page may.
+$stopped = $box('Gestoppt', 'shared', null, [2602 => [1, 1]]);
+$halt = [$import($stopped, 'Gestoppt 1'), $import($stopped, 'Gestoppt 2')];
+$offer = $inbox(2602)->bulkOffer($stopped, null, [], $utc);
+check($inbox(2602)->bulkStart($stopped, null, [], $utc, $offer['upto'], $offer['digest']) === 2, 'Check of existing messages');
+$planned = $fresh($halt[0]);
+check($inbox(2602)->bulkStop($stopped) === 2 && $inbox(2602)->analyse($halt[0], false, $planned) === 'stale' && $run() === [0, 0] && $job($halt[0])['state'] === 'discarded', 'Old form after a stop: nothing');
+check($inbox(2602)->analyse($halt[0], false, $fresh($halt[0])) === 'requested' && $generation($halt[0]) === 2 && $run() === [1, 1] && $job($halt[1])['state'] === 'discarded', 'From the refreshed page: this one only');
+// Invalid states shown are no request either.
+check($inbox(2601)->analyse($bound['Auswahl'], false, '') === 'stale' && $inbox(2601)->analyse($bound['Auswahl'], false, '9-done') === 'stale' && $run() === [0, 0], 'A missing or invented state requests nothing');
+check($calls()[0] - $base[0] === $calls()[1] - $base[1] && $calls()[1] - $base[1] === 12, 'Each call counted once in the daily usage, twelve in all: ' . json_encode([$base, $calls()]));
+
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaifailure', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");
 foreach ($access as $row) $db->insert('mailaiaccess', $row);
-$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team, $foreign, $stock, $earlier, $large]]);
+$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team, $foreign, $stock, $earlier, $large, $stopped]]);
 file_put_contents($ini, $original);
 Mail_Service_Ai::reset();
 echo json_encode($measure, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";

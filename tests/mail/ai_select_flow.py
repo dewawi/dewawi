@@ -15,6 +15,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import threading
 
 work = Path(sys.argv[1]).resolve()
 address = sys.argv[2]
@@ -125,7 +126,13 @@ def form(body):
         return None
     return {'fields': {name: value for name, value in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', bar.group(0)) if name != '_csrf'},
             'targets': re.findall(r'name="target" value="([a-z]+)"', bar.group(0)), 'check': 'data-mail-ai-check' in bar.group(0),
-            'picks': {int(v): kind for v, kind in re.findall(r'form="mail-pick" name="pick\[\]" value="(\d+)"(?: data-mail-move)?(?: data-mail-ai-kind="([a-z]+)")?', body)}}
+            'picks': {int(v): kind for v, kind in re.findall(r'form="mail-pick" name="pick\[\]" value="(\d+)"(?: data-mail-move)?(?: data-mail-ai-kind="([a-z]+)")?', body)},
+            'seen': {int(v): token for v, token in re.findall(r'<input type="hidden" form="mail-pick" name="seen\[(\d+)\]" value="([^"]+)">', body)}}
+
+
+def submit(bar, picks, **extra):
+    """What the browser sends for the bar: its fields, the state shown of every row it offers to check, the ticked rows."""
+    return list(dict(bar['fields'], **extra).items()) + [(f'seen[{i}]', token) for i, token in bar['seen'].items()] + [('pick[]', i) for i in picks]
 
 
 editor, second, reader, foreign = Session(2801), Session(2802), Session(2803), Session(2804, tenant=2)
@@ -138,8 +145,8 @@ status, body, _ = editor.get(listing)
 bar = form(body)
 check(status == 200 and bar and bar['targets'] == [] and bar['check'] and len(bar['picks']) == 9 and ids[52] not in bar['picks']
       and bar['picks'][ids[50]] == 'repeat' and bar['picks'][ids[51]] == 'repeat' and bar['picks'][ids[53]] == 'new', f'Editor without the move permission: ticks for checks only, the running one left out: {bar and bar["picks"]}')
-check(bar['fields'].get('page') == '2' and bar['fields'].get('unread') == '1' and bar['fields'].get('mailbox') == str(team) and re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', bar['fields'].get('asof', '')),
-      f'The bar carries place, filter, page and the time of the page: {bar["fields"]}')
+check(bar['fields'].get('page') == '2' and bar['fields'].get('unread') == '1' and bar['fields'].get('mailbox') == str(team) and 'asof' not in bar['fields']
+      and set(bar['seen']) == set(bar['picks']) and bar['seen'][ids[53]] == '0' and bar['seen'][ids[50]] == '1-done', f'The bar carries place, filter and page, each row the state shown: {bar["fields"]} {bar["seen"]}')
 check('>Mit KI prüfen (<span data-mail-ai-count>0</span>)<' in body and 'Erneute Prüfungen sind weitere kostenpflichtige Aufrufe' in body and 'name="everything"' not in body,
       'Button with its count, the note on repeats, no "all hits"')
 check(form(reader.get(listing)[1]) is None and 'name="pick[]"' not in reader.get(listing)[1], 'Reader: no ticks')
@@ -147,60 +154,90 @@ check('data-mail-ai-check' in editor.get(f'/mail/index?mailbox={own}')[1], 'Owne
 
 # --- Refused requests -----------------------------------------------------------------------------------------------------
 fields = dict(bar['fields'])
-pick = [('pick[]', ids[53]), ('pick[]', ids[54])]
+pick = [('pick[]', ids[53]), ('pick[]', ids[54]), (f'seen[{ids[53]}]', '0'), (f'seen[{ids[54]}]', '0')]
 status, _, headers = editor.get(f'/mail/index/check?mailbox={team}&pick[]={ids[53]}')
 refusals = {'GET': (status, headers.get('Allow')), 'no token': editor.post('/mail/index/check', list(fields.items()) + pick, token=False)[0],
             'reader': reader.post('/mail/index/check', list(fields.items()) + pick)[0], 'other tenant': foreign.post('/mail/index/check', list(fields.items()) + pick)[0],
             'nothing ticked': editor.post('/mail/index/check', fields)[0], 'invalid pick': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', 'x')])[0],
-            'no page time': editor.post('/mail/index/check', list(dict(fields, asof='gestern').items()) + pick)[0],
-            'too many': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in ids[:51]])[0]}
-check(refusals == {'GET': (405, 'POST'), 'no token': 403, 'reader': 403, 'other tenant': 404, 'nothing ticked': 404, 'invalid pick': 404, 'no page time': 404, 'too many': 404}
+            'no state list': editor.post('/mail/index/check', list(fields.items()) + pick[:2] + [('seen', '0')])[0],
+            'too many': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in ids[:51]] + [(f'seen[{i}]', '0') for i in ids[:51]])[0]}
+check(refusals == {'GET': (405, 'POST'), 'no token': 403, 'reader': 403, 'other tenant': 404, 'nothing ticked': 404, 'invalid pick': 404, 'no state list': 404, 'too many': 404}
       and len(jobs()) == 3, f'Refused without a work item: {refusals}')
 
 # --- Three ticked: exactly these, filter and page kept, nothing else changed ------------------------------------------------
 taken = [ids[53], ids[55], ids[57]]
-answer = editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in taken])
+answer = editor.post('/mail/index/check', submit(bar, taken))
 target = query(location(answer))
 check(answer[0] == 302 and target.get('checked') == ['3-0-0-0'] and target.get('page') == ['2'] and target.get('unread') == ['1'] and target.get('mailbox') == [str(team)], f'Back to the same list and page: {location(answer)}')
 queued = [row for row in jobs() if row['origin'] == 'select']
 check([row['mailmessageid'] for row in queued] == taken and {row['state'] for row in queued} == {'queued'} and untouched() == before, 'Exactly the three ticked, queued; read state and folder unchanged')
 page = editor.get(location(answer).replace(address, ''))[1]
 check('data-mail-ai-checked' in page and 'Prüfung mit KI angefordert: <span data-mail-ai-checked-new>3 neu</span>' in page and 'Die Prüfung läuft im Hintergrund' in page, 'Outcome shown')
-check(editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in taken])[2].get('Location', '').endswith('checked=0-0-3-0')
-      and second.post('/mail/index/check', list(form(second.get(listing)[1])['fields'].items()) + [('pick[]', i) for i in taken])[0] == 302 and len(jobs()) == 6, 'A reload and a second editor add nothing')
+check(editor.post('/mail/index/check', submit(bar, taken))[2].get('Location', '').endswith('checked=0-0-3-0')
+      and second.post('/mail/index/check', submit(form(second.get(listing)[1]), taken))[0] == 302 and len(jobs()) == 6
+      and [r['generation'] for r in jobs() if r['mailmessageid'] in taken] == [1, 1, 1], 'A reload and a second editor add nothing')
 
 # --- Again: new and repeated apart; the result stays; a newer result is not repeated ----------------------------------------
-answer = editor.post('/mail/index/check', list(fields.items()) + [('pick[]', ids[50]), ('pick[]', ids[54])])
+answer = editor.post('/mail/index/check', submit(bar, [ids[50], ids[54]]))
 check(query(location(answer)).get('checked') == ['1-1-0-0'], f'One new, one again: {location(answer)}')
 message = editor.get(f'/mail/index/message/id/{ids[50]}?mailbox={team}')[1]
 check('Kühlanlage ausgefallen, Rückruf erbeten.' in message and 'Mit weiteren ausgewählten Nachrichten zur Prüfung vorgemerkt.' in message and '>Jetzt prüfen<' in message, 'During the repeat the result stays shown')
-old = dict(fields, asof='2000-01-01 00:00:00')
-check(query(location(editor.post('/mail/index/check', list(old.items()) + [('pick[]', ids[51])]))).get('checked') == ['0-0-0-1'], 'A result newer than the page shown is not repeated')
+check(query(location(editor.post('/mail/index/check', list(fields.items()) + [('pick[]', ids[51]), (f'seen[{ids[51]}]', '0')]))).get('checked') == ['0-0-0-1'], 'A result newer than the page shown is not repeated')
 message = editor.get(f'/mail/index/message/id/{ids[51]}?mailbox={team}')[1]
 check('>Erneut mit KI prüfen<' in message and 'Eine erneute Prüfung ist ein weiterer kostenpflichtiger Aufruf' in message and 'Anfrage nach Preis und Lieferzeit.' in message, 'Message page: check again')
-asof = re.search(r'name="asof" value="([^"]+)"', message).group(1)
-answer = editor.post('/mail/index/analyse', {'id': ids[51], 'asof': asof, 'mailbox': team})
+seen = re.search(r'name="seen" value="([^"]+)"', message).group(1)
+answer = editor.post('/mail/index/analyse', {'id': ids[51], 'seen': seen, 'mailbox': team})
 message = editor.get(location(answer).replace(address, ''))[1]
 check(answer[0] == 302 and 'Erneute Prüfung vorgemerkt; bis dahin gilt das bisherige Ergebnis.' in message and 'Anfrage nach Preis und Lieferzeit.' in message and 'data-mail-ai="' in message, 'Requested again from the message page; refreshed while it waits')
-check(editor.post('/mail/index/analyse', {'id': ids[51], 'asof': asof, 'mailbox': team})[0] == 302 and [r['generation'] for r in jobs() if r['mailmessageid'] == ids[51]] == [2], 'A double click adds nothing')
+check(seen == '1-done' and editor.post('/mail/index/analyse', {'id': ids[51], 'seen': seen, 'mailbox': team})[0] == 302 and [r['generation'] for r in jobs() if r['mailmessageid'] == ids[51]] == [2], 'A double click adds nothing')
+# The repeat fails: the refreshed part shows the failure with the result and carries that state; the old form adds nothing.
+php(f'$db->update("mailai", ["state" => "failed", "error" => "unclear"], ["mailmessageid = ?" => {ids[51]}]); echo "null";')
+refresh = editor.get(f'/mail/index/hint/id/{ids[51]}?mailbox={team}')[1]
+check('name="seen" value="2-failed"' in refresh and 'Anfrage nach Preis und Lieferzeit.' in refresh, 'The refreshed part carries the state it shows')
+check(editor.post('/mail/index/analyse', {'id': ids[51], 'seen': seen, 'mailbox': team})[0] == 302 and [(r['state'], r['generation']) for r in jobs() if r['mailmessageid'] == ids[51]] == [('failed', 2)], 'The old form after the failure adds nothing')
+check(editor.post('/mail/index/analyse', {'id': ids[51], 'seen': '2-failed', 'mailbox': team})[0] == 302 and [(r['state'], r['generation']) for r in jobs() if r['mailmessageid'] == ids[51]] == [('waiting', 3)], 'From the refreshed part: one new check')
 
 # --- Personal mailbox, the share, a revoked permission ------------------------------------------------------------------------
 ownbar = form(editor.get(f'/mail/index?mailbox={own}')[1])
-check(query(location(editor.post('/mail/index/check', list(ownbar['fields'].items()) + [('pick[]', ownids[0])]))).get('checked') == ['1-0-0-0']
+check(query(location(editor.post('/mail/index/check', submit(ownbar, [ownids[0]])))).get('checked') == ['1-0-0-0']
       and [r['origin'] for r in jobs() if r['mailmessageid'] == ownids[0]] == ['manual'], 'Personal mailbox: one ticked message, requested as on its page')
 php('$db->update("mailaiaccess", ["dailylimit" => 1], ["clientid = ?" => 1]); echo "null";')
-answer = editor.post('/mail/index/check', list(fields.items()) + [('pick[]', ids[58]), ('pick[]', ids[59])])
+answer = editor.post('/mail/index/check', submit(bar, [ids[58], ids[59]]))
 check(query(location(answer)).get('notice') == ['ai_select_share'] and 'Mehrere Nachrichten lassen sich beim Tageslimit des Unternehmens nicht gemeinsam prüfen' in editor.get(location(answer).replace(address, ''))[1]
       and not [r for r in jobs() if r['mailmessageid'] in (ids[58], ids[59])], 'Daily limit 1: several are refused with a notice')
 php('$db->update("mailaiaccess", ["dailylimit" => 50], ["clientid = ?" => 1]); echo "null";')
 stale = form(editor.get(listing)[1])
 php(f'$db->update("mailboxuser", ["canwork" => 0], ["mailboxid = ?" => {team}, "userid = ?" => 2801]); echo "null";')
-check(editor.post('/mail/index/check', list(stale['fields'].items()) + [('pick[]', ids[58])])[0] == 403 and not [r for r in jobs() if r['mailmessageid'] == ids[58]], 'Permission revoked after the page was shown: refused')
+check(editor.post('/mail/index/check', submit(stale, [ids[58]]))[0] == 403 and not [r for r in jobs() if r['mailmessageid'] == ids[58]], 'Permission revoked after the page was shown: refused')
 php(f'$db->update("mailboxuser", ["canwork" => 1], ["mailboxid = ?" => {team}, "userid = ?" => 2801]); echo "null";')
-check(query(location(editor.post('/mail/index/check', list(fields.items()) + [('pick[]', ids[58]), ('pick[]', 2147483647)]))).get('checked') == ['1-0-0-1'], 'A message not visible among the ticked is skipped')
+check(query(location(editor.post('/mail/index/check', submit(bar, [ids[58], 2147483647]) + [('seen[2147483647]', '0')]))).get('checked') == ['1-0-0-1'], 'A message not visible among the ticked is skipped')
 
 english = Session(2801, locale='en_US').get(listing)[1]
 check('>Check with AI (<span data-mail-ai-count>0</span>)<' in english and 'Checking again means further charged requests' in english, 'English')
+
+# --- One selection on the server, also without JavaScript ------------------------------------------------------------------
+# Rows ticked only for moving or already waiting carry no state shown: they neither enlarge the selection nor turn one
+# message into several; "all pages" is for moving only.
+bar = form(editor.get(listing)[1])
+check(ids[52] not in bar['seen'] and query(location(editor.post('/mail/index/check', submit(bar, [ids[52], ids[56]])))).get('checked') == ['1-0-0-0']
+      and [(r['origin'], r['state'], r['generation']) for r in jobs() if r['mailmessageid'] in (ids[52], ids[56])] == [('manual', 'running', 1), ('manual', 'waiting', 1)], 'A waiting row among the ticked: one message, checked on its own')
+answer = editor.post('/mail/index/check', submit(bar, [ids[59]], everything='1'))
+check(query(location(answer)).get('notice') == ['ai_select_all'] and '„Alle Seiten“ gilt nur für das Verschieben' in editor.get(location(answer).replace(address, ''))[1]
+      and not [r for r in jobs() if r['mailmessageid'] == ids[59]], '"All pages" checks nothing')
+answer = editor.post('/mail/index/check', submit(bar, [ids[52]]))
+check(query(location(answer)).get('notice') == ['ai_select_none'] and 'Keine der markierten Nachrichten lässt sich jetzt mit KI prüfen' in editor.get(location(answer).replace(address, ''))[1], 'Only a waiting row ticked: a notice, nothing requested')
+# Two editors on two connections and double clicks at the same moment: one work item, one generation.
+pages = [form(session.get(listing)[1]) for session in (editor, second)]
+gate = threading.Barrier(4)
+outcomes = []
+def click(session, page):
+    gate.wait()
+    outcomes.append(session.post('/mail/index/check', submit(page, [ids[59]]))[0])
+threads = [threading.Thread(target=click, args=(session, page)) for session, page in [(editor, pages[0]), (editor, pages[0]), (second, pages[1]), (second, pages[1])]]
+for thread in threads: thread.start()
+for thread in threads: thread.join()
+check(outcomes == [302] * 4 and [(r['origin'], r['state'], r['generation']) for r in jobs() if r['mailmessageid'] == ids[59]] == [('manual', 'waiting', 1)], f'Simultaneous clicks of two editors: one request: {outcomes}')
+
 
 # --- Headless Chromium -----------------------------------------------------------------------------------------------------
 script = r'''

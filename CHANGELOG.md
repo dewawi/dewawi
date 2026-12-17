@@ -678,6 +678,15 @@ Entwicklungsstand.
 - Nachrichtenverlauf: Aufgaben, Vorgänge und andere Belege ohne Kunde zeigten keinen Verlauf;
   ein noch nicht gespeicherter Beleg zeigte dagegen Nachrichten anderer Belege desselben Kunden.
   Der Verlauf wird jetzt für jedes gespeicherte Objekt geladen und nie ohne Objektbezug.
+- KI-Prüfung: Ein altes Formular konnte nach einem Fehlschlag oder einem Ergebnis derselben
+  Sekunde eine weitere kostenpflichtige Prüfung auslösen, weil nur der Zeitpunkt des Ergebnisses
+  verglichen wurde. Jede Anforderung (Liste, Nachricht und deren aktualisierter Teil) ist jetzt an
+  den angezeigten Stand der Nachricht gebunden (Generation und Verarbeitungsstand) und wird unter
+  einer Sperre der Nachricht entschieden: Doppelklick, zweiter Bearbeiter, zweite Verbindung und
+  alte Formulare nach Ergebnis, Fehlschlag, Stopp oder inzwischen eingetroffenem Ergebnis lösen
+  nichts aus; eine aktualisierte Ansicht kann genau eine neue Prüfung anfordern. Nur zum
+  Verschieben oder bereits wartend angehakte Zeilen vergrößern die KI-Auswahl nicht und machen
+  aus einer Einzelprüfung keine Sammelprüfung; „Alle Seiten“ gilt nur für das Verschieben.
 
 ### SQL/Schema
 

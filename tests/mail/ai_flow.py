@@ -130,26 +130,28 @@ hint = area(body)
 check(status == 200 and 'KI-Hinweis' in hint and 'Die Kühlanlage im Lager ist ausgefallen' in hint and 'Bitte am Original prüfen.' in hint and '„heute bis 14 Uhr“' in hint
       and 'Techniker informieren' in hint and 'Rückmeldung nötig' in hint and 'Dringend' in hint and 'claude' not in hint and '900' not in hint, 'Result shown with the check notice')
 hint = area(editor.get(f'/mail/index/message/id/{FAILED}')[1])
-check('fehlgeschlagen' in hint and 'Erneut versuchen' in hint and 'zusätzliche Kosten' in hint and 'name="retry" value="1"' in hint, 'Unclear failure: retry with the cost note')
+check('fehlgeschlagen' in hint and 'Erneut versuchen' in hint and 'zusätzliche Kosten' in hint and 'name="seen" value="1-failed"' in hint, 'Unclear failure: retry with the cost note, bound to the state shown')
 hint = area(editor.get(f'/mail/index/message/id/{MANUAL}')[1])
 check('Bitte manuell prüfen.' in hint and 'Zugangsdaten' in hint and '<button' not in hint, 'Manual check without transfer')
 hint = area(editor.get(f'/mail/index/message/id/{NONE}?aiurgent=1')[1])
-check('Mit KI prüfen' in hint and 'an Anthropic übermittelt' in hint and 'name="aiurgent" value="1"' in hint, 'Request offered with the list context')
+check('Mit KI prüfen' in hint and 'an Anthropic übermittelt' in hint and 'name="aiurgent" value="1"' in hint and 'name="seen" value="0"' in hint, 'Request offered with the list context and the state shown')
 check(area(reader.get(f'/mail/index/message/id/{NONE}')[1]) == '' and '<button' not in area(reader.get(f'/mail/index/message/id/{FAILED}')[1])
       and 'Die Kühlanlage' in area(reader.get(f'/mail/index/message/id/{URGENT}')[1]), 'Readers: results without actions')
 
 # Requests: POST with token, editors only; a repeated click costs nothing.
 check(editor.get(f'/mail/index/analyse?id={NONE}')[0] == 405 and job(NONE) is None, 'GET refused')
-check(editor.post('/mail/index/analyse', {'id': NONE}, token=False)[0] == 403 and job(NONE) is None, 'No token, no request')
-check(reader.post('/mail/index/analyse', {'id': NONE})[0] == 403 and foreign.post('/mail/index/analyse', {'id': NONE})[0] == 404 and admin.post('/mail/index/analyse', {'id': NONE})[0] == 404
+check(editor.post('/mail/index/analyse', {'id': NONE, 'seen': '0'}, token=False)[0] == 403 and job(NONE) is None, 'No token, no request')
+check(editor.post('/mail/index/analyse', {'id': NONE})[0] == 302 and editor.post('/mail/index/analyse', {'id': NONE, 'seen': '1-x'})[0] == 302 and job(NONE) is None, 'No or an invalid state shown: no request')
+check(reader.post('/mail/index/analyse', {'id': NONE, 'seen': '0'})[0] == 403 and foreign.post('/mail/index/analyse', {'id': NONE, 'seen': '0'})[0] == 404 and admin.post('/mail/index/analyse', {'id': NONE, 'seen': '0'})[0] == 404
       and job(NONE) is None, 'Readers, other tenants and administrators without membership cannot request')
 check(editor.post('/mail/index/analyse', {'id': 'x'})[0] == 404, 'Manipulated id refused')
 before = reads()
-status, _, headers = editor.post('/mail/index/analyse', {'id': NONE, 'aiurgent': '1'})
+status, _, headers = editor.post('/mail/index/analyse', {'id': NONE, 'aiurgent': '1', 'seen': '0'})
 check(status == 302 and f'/message/id/{NONE}' in headers['Location'] and 'aiurgent=1' in headers['Location'] and job(NONE)['state'] == 'waiting' and job(NONE)['requestedby'] == '1701', 'Requested, back to the message')
-check(editor.post('/mail/index/analyse', {'id': NONE})[0] == 302 and job(NONE)['generation'] == '1', 'Second click: nothing new')
-check(editor.post('/mail/index/analyse', {'id': FAILED})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT state FROM mailai WHERE mailmessageid = {FAILED}"));') == 'failed', 'A failed check needs the retry button')
-check(editor.post('/mail/index/analyse', {'id': FAILED, 'retry': '1'})[0] == 302 and job(FAILED)['state'] == 'waiting' and job(FAILED)['generation'] == '2', 'Retried as a new generation')
+check(editor.post('/mail/index/analyse', {'id': NONE, 'seen': '0'})[0] == 302 and job(NONE)['generation'] == '1', 'Second click: nothing new')
+check(editor.post('/mail/index/analyse', {'id': FAILED, 'seen': '0'})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT state FROM mailai WHERE mailmessageid = {FAILED}"));') == 'failed', 'A failed check is tried again only from the page showing it')
+check(editor.post('/mail/index/analyse', {'id': FAILED, 'seen': '1-failed'})[0] == 302 and job(FAILED)['state'] == 'waiting' and job(FAILED)['generation'] == '2', 'Retried as a new generation')
+check(editor.post('/mail/index/analyse', {'id': FAILED, 'seen': '1-failed'})[0] == 302 and job(FAILED)['generation'] == '2', 'Second click on retry: nothing new')
 # Refresh: the hint area only, no layout, no read state; members only.
 status, body, headers = editor.get(f'/mail/index/hint/id/{NONE}?aiurgent=1')
 check(status == 200 and body.strip().startswith('<section') and 'data-mail-ai=' in body and 'vorgemerkt' in body and '<html' not in body and 'no-store' in headers.get('Cache-Control', ''), 'Refresh returns the area only')
@@ -329,7 +331,8 @@ body = editor.get(f'/mail/index/message/id/{SIDS[10]}?mailbox={SBOX}&aistate=pen
 check('Für die Prüfung vorhandener Nachrichten vorgemerkt.' in area(body) and 'Jetzt prüfen' in area(body) and 'data-mail-ai=' not in area(body) and 'aistate=pending' in body,
       'Queued message: state, check now, no refresh, the way back keeps the filter')
 check('Jetzt prüfen' not in area(reader.get(f'/mail/index/message/id/{SIDS[10]}')[1]) and 'vorgemerkt' in area(reader.get(f'/mail/index/message/id/{SIDS[10]}')[1]), 'Readers see the state only')
-check(editor.post('/mail/index/analyse', {'id': SIDS[10]})[0] == 302 and job(SIDS[10])['state'] == 'waiting' and job(SIDS[10])['origin'] == 'manual', 'Check now takes the message out of the queue')
+seen = re.search(r'name="seen" value="([^"]+)"', area(body)).group(1)
+check(re.fullmatch(r'1-queued', seen) and editor.post('/mail/index/analyse', {'id': SIDS[10], 'seen': seen})[0] == 302 and job(SIDS[10])['state'] == 'waiting' and job(SIDS[10])['origin'] == 'manual', 'Check now takes the message out of the queue')
 check(editor.get('/mail/index/bulkstop')[0] == 405 and reader.post('/mail/index/bulkstop', {'mailbox': SBOX})[0] == 403 and foreign.post('/mail/index/bulkstop', {'mailbox': SBOX})[0] == 404
       and editor.post('/mail/index/bulkstop', {'mailbox': SBOX}, token=False)[0] == 403 and totals()[2] == 59, 'Stop refused: GET, readers, other tenant, no token')
 check(editor.post('/mail/index/readall', {'mailbox': SBOX, 'aistate': 'alle'})[0] == 404, 'Marking read refuses an invalid AI state filter')

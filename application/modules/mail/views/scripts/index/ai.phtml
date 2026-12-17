@@ -4,8 +4,8 @@
 // mailbox; members without the edit permission learn why they cannot check a message where a check is offered. Nothing
 // here changes the message. A message of a check of existing or of several ticked messages (queued or waiting for a
 // retry) may wait for days, so it is not refreshed; editors may check it now. A result stays shown while a repeated
-// check of it is open or after it failed; editors may check it again (asof: the time of this page, so a reload or a
-// second editor does not repeat a newer result).
+// check of it is open or after it failed; editors may check it again. Every request carries the state shown (seen), so a
+// double click, an old page or a second editor who saw the same state request nothing more.
 $e = fn($value) => $this->escape((string)$value);
 $ai = $this->ai;
 $message = $this->message;
@@ -17,9 +17,9 @@ $date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, 
 $query = $this->context ? '?' . http_build_query($this->context) : '';
 $hidden = '';
 foreach ($this->context as $name => $value) $hidden .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
-$form = fn(string $label, bool $retry, bool $primary, bool $repeat = false) => '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'analyse'], 'default', true)) . '">'
-	. '<input type="hidden" name="id" value="' . (int)$message['id'] . '">' . ($retry ? '<input type="hidden" name="retry" value="1">' : '') . ($repeat ? '<input type="hidden" name="asof" value="' . $e(gmdate('Y-m-d H:i:s')) . '">' : '') . $hidden
-	. '<button class="dw-btn' . ($primary ? ' dw-btn--primary' : '') . '" type="submit">' . $e($this->translate($label)) . '</button></form>';
+$form = fn(string $label) => '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'analyse'], 'default', true)) . '">'
+	. '<input type="hidden" name="id" value="' . (int)$message['id'] . '"><input type="hidden" name="seen" value="' . $e(Mail_Model_Inbox::seen($ai['job'])) . '">' . $hidden
+	. '<button class="dw-btn" type="submit">' . $e($this->translate($label)) . '</button></form>';
 $unclear = fn(string $value) => $value === 'unklar' || $value === 'Unklar';
 $value = fn(string $key, string $code) => '<span' . ($unclear($code) ? ' class="dw-mail-ai__unclear"' : '') . '>' . $e($this->translate($key . strtoupper($code))) . '</span>';
 $queued = $state === 'queued' || $state === 'waiting' && in_array($job['origin'], Mail_Service_Ai::SHARED, true);
@@ -44,28 +44,28 @@ $queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] =
 	<p role="status" data-mail-ai-repeat="<?php echo $e($state); ?>"><?php echo $e($this->translate($state === 'running' ? 'MAIL_AI_REPEAT_RUNNING' : 'MAIL_AI_REPEAT_WAITING')); ?><?php if ($ai['delay']): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_DELAY_' . strtoupper($ai['delay']))); ?></span><?php endif; ?></p>
 	<?php elseif ($queued): ?>
 	<?php echo $queuedNote(); ?>
-	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW', false, false); ?>
+	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW'); ?>
 	<?php else: ?>
 	<?php if ($state === 'failed' || $state === 'manual'): ?><p role="status" data-mail-ai-repeat="<?php echo $e($state); ?>"><?php echo $e($this->translate('MAIL_AI_REPEAT_' . strtoupper($state))); ?> <span class="dw-mail-muted"><?php echo $e($this->translate(($state === 'failed' ? 'MAIL_AI_ERROR_' : 'MAIL_AI_MANUAL_') . strtoupper((string)$job['error']))); ?></span></p><?php endif; ?>
-	<?php if ($ai['canrequest']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_REPEAT_COST')); ?></p><?php echo $form('MAIL_AI_REPEAT', false, false, true); ?><?php endif; ?>
+	<?php if ($ai['canrequest']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_REPEAT_COST')); ?></p><?php echo $form('MAIL_AI_REPEAT'); ?><?php endif; ?>
 	<?php endif; ?>
 	<?php elseif ($waiting): ?>
 	<p role="status"><?php echo $e($this->translate($state === 'running' ? 'MAIL_AI_RUNNING' : 'MAIL_AI_WAITING')); ?><?php if ($ai['delay']): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_DELAY_' . strtoupper($ai['delay']))); ?></span><?php endif; ?></p>
 	<?php elseif ($queued): ?>
 	<?php echo $queuedNote(); ?>
-	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW', false, false); elseif ($ai['reader']) echo '<p class="dw-mail-muted">' . $e($this->translate('MAIL_AI_READER')) . '</p>'; ?>
+	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW'); elseif ($ai['reader']) echo '<p class="dw-mail-muted">' . $e($this->translate('MAIL_AI_READER')) . '</p>'; ?>
 	<?php elseif ($state === 'manual'): ?>
 	<p><?php echo $e($this->translate('MAIL_AI_MANUAL')); ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_MANUAL_' . strtoupper((string)$job['error']))); ?></span></p>
 	<?php elseif ($state === 'failed'): ?>
 	<p role="status"><?php echo $e($this->translate('MAIL_AI_FAILED')); ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_ERROR_' . strtoupper((string)$job['error']))); ?></span></p>
 	<?php if ($ai['canrequest']): ?>
 	<?php if ($job['error'] === 'unclear'): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_RETRY_COST')); ?></p><?php endif; ?>
-	<?php echo $form('MAIL_AI_RETRY', true, false); ?>
+	<?php echo $form('MAIL_AI_RETRY'); ?>
 	<?php elseif ($ai['reader']): ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_READER')); ?></p>
 	<?php endif; ?>
 	<?php else: ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_REQUEST_NOTE')); ?></p>
-	<?php echo $form('MAIL_AI_REQUEST', false, false); ?>
+	<?php echo $form('MAIL_AI_REQUEST'); ?>
 	<?php endif; ?>
 </section>

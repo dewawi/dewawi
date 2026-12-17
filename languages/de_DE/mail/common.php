@@ -627,6 +627,8 @@ return [
 	'MAIL_AI_CHECKED_SKIPPED' => '%d nicht angefordert (Ergebnis inzwischen neuer, manuell zu prüfen oder nicht erlaubt)',
 	'MAIL_AI_CHECKED_NOTE' => 'Die Prüfung läuft im Hintergrund; die Hinweise erscheinen danach in der Liste.',
 	'MAIL_NOTICE_AI_SELECT_SHARE' => 'Mehrere Nachrichten lassen sich beim Tageslimit des Unternehmens nicht gemeinsam prüfen; bitte eine Nachricht einzeln prüfen.',
+	'MAIL_NOTICE_AI_SELECT_NONE' => 'Keine der markierten Nachrichten lässt sich jetzt mit KI prüfen; es wurde keine Prüfung gestartet. Die Ansicht zeigt den aktuellen Stand.',
+	'MAIL_NOTICE_AI_SELECT_ALL' => '„Alle Seiten“ gilt nur für das Verschieben. Bitte die zu prüfenden Nachrichten einzeln auf dieser Seite markieren; es wurde keine Prüfung gestartet.',
 	'MAIL_AI_BULK' => 'KI-Prüfung vorhandener Nachrichten',
 	'MAIL_AI_BULK_OFFER' => 'Ungeprüfte Nachrichten mit KI prüfen',
 	'MAIL_AI_BULK_SCOPE_ALL' => 'Umfang: alle ungeprüften Nachrichten im Posteingang „%s“, über alle Seiten.',

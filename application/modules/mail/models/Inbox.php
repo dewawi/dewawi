@@ -572,7 +572,7 @@ class Mail_Model_Inbox
 	public function hint(array $message): ?array
 	{
 		if (Mail_Service_Ai::mode($this->clientId, ['type' => $message['mailboxtype']] + $message) === 'off') return null;
-		$job = $this->db->fetchRow('SELECT state, origin, error, category, priority, reply, summary, nextstep, deadline, truncated, requested, finished, checked FROM mailai WHERE clientid = ? AND mailmessageid = ?',
+		$job = $this->db->fetchRow('SELECT state, origin, generation, error, category, priority, reply, summary, nextstep, deadline, truncated, requested, finished, checked FROM mailai WHERE clientid = ? AND mailmessageid = ?',
 			[$this->clientId, (int)$message['id']]) ?: null;
 		$inbox = $message['folder'] === Mail_Service_Folders::INBOX || $message['folder'] === null && $message['mailboxtype'] === 'shared';
 		if (!$job && !$inbox) return null;
@@ -583,20 +583,29 @@ class Mail_Model_Inbox
 	}
 
 	/**
+	 * State of the AI check of a message as a page shows it (generation and state of its work item, 0 without one): a
+	 * request made from that page is bound to it (analyse()).
+	 */
+	public static function seen(?array $job): string { return $job ? (int)$job['generation'] . '-' . $job['state'] : '0'; }
+
+	/**
 	 * Requests the AI hint of a message of the INBOX (editors of a shared, the owner of a personal mailbox whose hints are
-	 * shown). A waiting, running or finished check stays as it is, so a repeated request costs nothing; a failed one is
-	 * repeated only with $retry. A message queued (a check of existing or of several ticked messages) or waiting for a
-	 * retry within their share is checked next, as a requested check. With $asof (UTC time of the page shown) a result not
-	 * newer than that page is checked again: it stays shown until the new one replaces it, and a reload or a second editor
-	 * who saw the same result does not repeat it again. $select queues the request within the share of the daily limit
+	 * shown). A waiting or running check stays as it is, so a repeated request costs nothing. A message queued (a check of
+	 * existing or of several ticked messages) or waiting for a retry within their share is checked next, as a requested
+	 * check. A request from a page ($seen: the state it showed, seen()) is taken only while the check is still in exactly
+	 * that state: a double click, an old form after a result, a failure or a stop, and a second editor who saw the same
+	 * state request nothing more. From the state shown, a failed check is tried again and a result is checked again: it
+	 * stays shown until the new one replaces it. Without $seen (calls of the application itself) a failed check is
+	 * repeated only with $retry and a result never. $select queues the request within the share of the daily limit
 	 * (Mail_Service_Ai::SHARED, one of several ticked messages) instead of before it; a check already planned stays as it is.
-	 * Decided under a shared lock of the mailbox, so a change of its mode or release at the same time either comes first and
-	 * is seen, or waits and then drops this request (an old page never revives a revoked release).
+	 * Decided under a shared lock of the mailbox and a lock of the message, so a change of its mode or release at the same
+	 * time either comes first and is seen, or waits and then drops this request (an old page never revives a revoked release).
 	 * @return string requested, repeated (a result checked again), pending (already planned, waiting or running), done
-	 *         (result newer than $asof or manual check) or failed (repeat with $retry)
+	 *         (a result, or to be checked by a person), failed (without $seen: repeat with $retry) or stale (the page showed
+	 *         another state)
 	 * @throws RuntimeException 404 (not visible, hints not shown, other folder), 403 (no edit permission)
 	 */
-	public function analyse(int $id, bool $retry, ?string $asof = null, bool $select = false): string
+	public function analyse(int $id, bool $retry, ?string $seen = null, bool $select = false): string
 	{
 		$mailboxId = (int)$this->message($id)['mailboxid'];
 		$this->db->beginTransaction();
@@ -606,25 +615,30 @@ class Mail_Model_Inbox
 			$hint = $this->hint($message);
 			if (!$hint || (int)$message['mailboxid'] !== $mailboxId) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			if (!$hint['canrequest']) throw new RuntimeException($hint['reader'] ? 'MAIL_DENIED' : 'MAIL_NOT_FOUND', $hint['reader'] ? 403 : 404);
-			$now = gmdate('Y-m-d H:i:s');
-			[$origin, $queue] = $select ? ['select', 'queued'] : ['manual', 'waiting'];
-			$before = $this->db->fetchRow('SELECT state, checked FROM mailai WHERE clientid = ? AND mailmessageid = ? FOR UPDATE', [$this->clientId, $id]) ?: null;
-			// Without a result: a dropped (or with $retry a failed) check; a single request also takes a planned one forward.
-			$open = [$this->db->quoteInto('checked IS NULL AND state IN (?)', $retry ? ['failed', 'discarded'] : ['discarded'])];
-			if (!$select) $open[] = "state = 'queued' OR state = 'waiting' AND origin IN ('bulk', 'select')";
-			if ($asof !== null) $open[] = $this->db->quoteInto("checked <= ? AND state IN ('done', 'failed', 'manual', 'discarded')", $asof);
-			$state = 'requested';
-			// A new generation: a late result of an earlier attempt is never taken over. A repeat leaves the result and its check of existing messages.
-			if (!$this->db->query("INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-					[$this->clientId, $mailboxId, $id, $message['rawsha256'], $origin, $this->userId, $queue, $now, $now])->rowCount()
-				&& !$this->db->query('UPDATE mailai SET state = ?, origin = ?, requestedby = ?, rawsha256 = ?, bulkid = IF(checked IS NULL, bulkid, NULL), generation = generation + 1, attempts = 0,'
-					. ' nextattempt = NULL, error = NULL, detail = NULL, requested = ?, started = NULL, finished = NULL WHERE clientid = ? AND mailmessageid = ? AND ((' . implode(') OR (', $open) . '))',
-					[$queue, $origin, $this->userId, $message['rawsha256'], $now, $this->clientId, $id])->rowCount())
-				$state = match ($this->db->fetchOne('SELECT state FROM mailai WHERE clientid = ? AND mailmessageid = ?', [$this->clientId, $id])) {
-					'failed' => 'failed', 'done', 'manual' => 'done', default => 'pending' };
-			elseif (($before['checked'] ?? null) !== null && !in_array($before['state'], ['queued', 'waiting'], true)) $state = 'repeated';
+			// The message row serializes requests for it, also while it has no work item yet.
+			$this->db->fetchOne('SELECT id FROM mailmessage WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $id]);
+			$job = $this->db->fetchRow('SELECT id, state, origin, generation, checked FROM mailai WHERE clientid = ? AND mailmessageid = ? FOR UPDATE', [$this->clientId, $id]) ?: null;
+			$state = $job['state'] ?? null;
+			$planned = $state === 'queued' || $state === 'waiting' && in_array($job['origin'], Mail_Service_Ai::SHARED, true);
+			$outcome = match (true) {
+				$seen !== null && $seen !== self::seen($job) => in_array($state, ['queued', 'waiting', 'running'], true) ? 'pending' : 'stale',
+				in_array($state, ['queued', 'waiting', 'running'], true) && ($select || !$planned) => 'pending',
+				$job === null, $planned, $state === 'discarded' && $job['checked'] === null => 'requested',
+				$state === 'failed' && $job['checked'] === null => $retry || $seen !== null ? 'requested' : 'failed',
+				$state === 'manual' && $job['checked'] === null, $seen === null => 'done',
+				default => 'repeated' };
+			if (in_array($outcome, ['requested', 'repeated'], true)) {
+				[$origin, $queue] = $select ? ['select', 'queued'] : ['manual', 'waiting'];
+				$now = gmdate('Y-m-d H:i:s');
+				// A new generation: a late result of an earlier attempt is never taken over. A repeat leaves the result and its check of existing messages.
+				if ($job === null) $this->db->query('INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+					[$this->clientId, $mailboxId, $id, $message['rawsha256'], $origin, $this->userId, $queue, $now, $now]);
+				else $this->db->query('UPDATE mailai SET state = ?, origin = ?, requestedby = ?, rawsha256 = ?, bulkid = IF(checked IS NULL, bulkid, NULL), generation = generation + 1, attempts = 0,'
+					. ' nextattempt = NULL, error = NULL, detail = NULL, requested = ?, started = NULL, finished = NULL WHERE id = ? AND state = ? AND generation = ?',
+					[$queue, $origin, $this->userId, $message['rawsha256'], $now, (int)$job['id'], $state, (int)$job['generation']]);
+			}
 			$this->db->commit();
-			return $state;
+			return $outcome;
 		} catch (Throwable $exception) {
 			$this->db->rollBack();
 			throw $exception;
@@ -632,23 +646,26 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Mit KI prüfen for messages ticked in the list ($ids, at most PAGE_SIZE): each as analyse() decides for this user, a
-	 * failed check again, a result not newer than the list shown ($asof, UTC) again. Several messages are queued within
-	 * the share of the daily limit, so a selection never takes the room of new arrivals; one message is requested as on its
-	 * page. Read state, folder and processing stay as they are.
-	 * @return array{new: int, repeat: int, pending: int, skipped: int} skipped: current, manual or no longer allowed
-	 * @throws DomainException MAIL_AI_SELECT_SHARE when the daily limit leaves no share for several messages
+	 * Mit KI prüfen for messages ticked in the list that it offered to check, with the state it showed for each ($seen:
+	 * message id => seen(), at most PAGE_SIZE): each as analyse() decides for this user from that state, so a failed check
+	 * is tried again and a result checked again only as shown. Several messages are queued within the share of the daily
+	 * limit, so a selection never takes the room of new arrivals; one message is requested as on its page. Read state,
+	 * folder and processing stay as they are.
+	 * @return array{new: int, repeat: int, pending: int, skipped: int} skipped: changed since shown, manual or no longer allowed
+	 * @throws DomainException MAIL_AI_SELECT_NONE when none is ticked, MAIL_AI_SELECT_SHARE when the daily limit leaves no
+	 *         share for several messages
 	 * @throws RuntimeException 404 or 403 when this user may check none of them
 	 */
-	public function check(array $ids, string $asof): array
+	public function check(array $seen): array
 	{
-		$select = count($ids) > 1;
+		if (!$seen) throw new DomainException('MAIL_AI_SELECT_NONE');
+		$select = count($seen) > 1;
 		if ($select && Mail_Service_Ai::bulkDaily(Mail_Service_Ai::access($this->db, $this->clientId)['daily']) === 0) throw new DomainException('MAIL_AI_SELECT_SHARE');
 		$counts = ['new' => 0, 'repeat' => 0, 'pending' => 0, 'skipped' => 0];
 		$denied = [];
-		foreach ($ids as $id) {
+		foreach ($seen as $id => $shown) {
 			try {
-				$state = $this->analyse((int)$id, true, $asof, $select);
+				$state = $this->analyse((int)$id, true, (string)$shown, $select);
 			} catch (RuntimeException $exception) {
 				if (!in_array($exception->getCode(), [403, 404], true)) throw $exception;
 				$denied[] = $exception;
@@ -656,7 +673,7 @@ class Mail_Model_Inbox
 			}
 			$counts[['requested' => 'new', 'repeated' => 'repeat', 'pending' => 'pending'][$state] ?? 'skipped']++;
 		}
-		if (count($denied) === count($ids)) {
+		if (count($denied) === count($seen)) {
 			foreach ($denied as $exception) if ($exception->getCode() === 403) throw $exception;
 			throw $denied[0];
 		}
@@ -666,23 +683,24 @@ class Mail_Model_Inbox
 	/**
 	 * What Mit KI prüfen would do for each listed message this user may check (editors of a shared, the owner of a personal
 	 * mailbox whose hints are shown, messages of the INBOX): new (no result yet, also after a failure), repeat (a result
-	 * that would be checked again), pending (planned, waiting or running) or none (to be checked by a person).
-	 * @return array<int, string> message id => kind
+	 * that would be checked again), pending (planned, waiting or running) or none (to be checked by a person), with the
+	 * state shown (seen()) a request is bound to.
+	 * @return array<int, array{kind: string, seen: string}> message id => kind and state
 	 */
 	public function checkable(array $rows): array
 	{
 		$rows = array_filter($rows, fn(array $row) => ($row['folder'] === Mail_Service_Folders::INBOX || $row['folder'] === null && $row['mailboxtype'] === 'shared')
 			&& ($row['mailboxtype'] === 'personal' ? (int)$row['owneruserid'] === $this->userId : (int)$row['canwork']) && Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype']] + $row) !== 'off');
 		if (!$rows) return [];
-		$jobs = $this->db->fetchAssoc('SELECT mailmessageid, state, checked FROM mailai WHERE clientid = ? AND mailmessageid IN (' . implode(',', array_map('intval', array_column($rows, 'id'))) . ')', [$this->clientId]);
+		$jobs = $this->db->fetchAssoc('SELECT mailmessageid, state, generation, checked FROM mailai WHERE clientid = ? AND mailmessageid IN (' . implode(',', array_map('intval', array_column($rows, 'id'))) . ')', [$this->clientId]);
 		$kinds = [];
 		foreach ($rows as $row) {
 			$job = $jobs[(int)$row['id']] ?? null;
-			$kinds[(int)$row['id']] = match (true) {
+			$kinds[(int)$row['id']] = ['kind' => match (true) {
 				$job !== null && in_array($job['state'], ['queued', 'waiting', 'running'], true) => 'pending',
 				$job !== null && $job['checked'] !== null => 'repeat',
 				$job !== null && $job['state'] === 'manual' => 'none',
-				default => 'new' };
+				default => 'new' }, 'seen' => self::seen($job)];
 		}
 		return $kinds;
 	}

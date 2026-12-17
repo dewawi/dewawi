@@ -1563,11 +1563,23 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
   already requested and those not requested); read state, processing state, folder and the IMAP
   server stay unchanged. Ticked rows that may only be checked are left out of a move (without
   JavaScript, the move is refused as a changed list).
-- **Once per message.** Every message has one row with a generation: a double click, a reload of
-  the request or a second editor at the same time never create a second check (*bereits
-  vorgemerkt*). The page carries the time it was shown (`asof`, UTC): a result is checked again only
-  when it is not newer than the page, so a result that arrived meanwhile, also one requested by
-  someone else, is not repeated (*nicht angefordert*).
+- **Once per message, bound to the state shown.** Every message has one row with a generation.
+  Every form that requests a check (the ticks of the list, *Mit KI prüfen*, *Erneut versuchen*,
+  *Erneut mit KI prüfen* and *Jetzt prüfen* on the message, also in its refreshed part) carries
+  the state it showed for each message (`seen`: generation and processing state of the row, `0`
+  without one). The request is taken only while the row is still in exactly that state; it is
+  decided under a lock of the message (also while it has no row yet), so two editors on two
+  connections, a double click, a reload of the request, an old form after a result (also of the
+  same second), after a failure, after a stop or after a result that arrived meanwhile never create
+  a further check or call (*bereits vorgemerkt* or *nicht angefordert*). A form without a valid
+  state requests nothing. A refreshed page shows the new state and may request exactly one new
+  check, also after a failure; until a valid result replaces it, the previous result, its date and
+  its AI filters stay. The limited automatic retries of a running check are unaffected.
+- **Only the ticks offered for the AI.** Only rows the list offers to check carry their state;
+  rows ticked for moving only or whose check already waits are no part of the AI selection, so they
+  neither enlarge it nor turn one ticked message into several (one stays a single check). *Alle
+  Seiten* applies to moving only: a request for checks with it is refused with a notice, as is one
+  in which no ticked row can be checked; nothing is requested then.
 - **Daily limit.** One ticked message is a single check like on the message page (first, outside
   the share). Several are checked together within the share for existing messages (four fifths of
   the daily limit, `origin = 'select'` together with `bulk`), before the queue of a check of

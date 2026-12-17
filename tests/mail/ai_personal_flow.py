@@ -137,9 +137,9 @@ before = reads()
 status, body, _ = owner.get(f'/mail/index/message/id/{REQUEST}')
 check(status == 200 and 'Mit KI prüfen' in area(body) and jobs() == 0, 'Owner: "Mit KI prüfen", nothing requested by showing it')
 check(admin.get(f'/mail/index/message/id/{REQUEST}')[0] == 404 and other.get(f'/mail/index/message/id/{REQUEST}')[0] == 404 and admin.get(f'/mail/index/hint/id/{REQUEST}')[0] == 404, 'No message or hint for others')
-check(owner.post('/mail/index/analyse', {'id': REQUEST}, token=False)[0] == 403 and admin.post('/mail/index/analyse', {'id': REQUEST})[0] in (403, 404)
-      and other.post('/mail/index/analyse', {'id': REQUEST})[0] in (403, 404) and switched.post('/mail/index/analyse', {'id': REQUEST})[0] in (403, 404) and jobs() == 0, 'No request without the token or by others')
-check(owner.post('/mail/index/analyse', {'id': REQUEST})[0] == 302 and job(REQUEST) == {'state': 'waiting', 'generation': '1', 'origin': 'manual', 'requestedby': '1901'}, 'Requested by the owner')
+check(owner.post('/mail/index/analyse', {'id': REQUEST, 'seen': '0'}, token=False)[0] == 403 and admin.post('/mail/index/analyse', {'id': REQUEST, 'seen': '0'})[0] in (403, 404)
+      and other.post('/mail/index/analyse', {'id': REQUEST, 'seen': '0'})[0] in (403, 404) and switched.post('/mail/index/analyse', {'id': REQUEST, 'seen': '0'})[0] in (403, 404) and jobs() == 0, 'No request without the token or by others')
+check('name="seen" value="0"' in area(body) and owner.post('/mail/index/analyse', {'id': REQUEST, 'seen': '0'})[0] == 302 and job(REQUEST) == {'state': 'waiting', 'generation': '1', 'origin': 'manual', 'requestedby': '1901'}, 'Requested by the owner')
 check('vorgemerkt' in area(owner.get(f'/mail/index/message/id/{REQUEST}')[1]) and owner.get(f'/mail/index/hint/id/{REQUEST}')[0] == 200, 'Waiting, refreshable by the owner')
 php(f"""$now = gmdate('Y-m-d H:i:s');
 $db->insert('mailai', ['clientid' => 1, 'mailboxid' => {own}, 'mailmessageid' => {RESULT}, 'rawsha256' => hash('sha256', 'aipersonalflowAusfall Kühlanlage'), 'origin' => 'manual', 'requestedby' => 1901, 'state' => 'done',
@@ -150,7 +150,7 @@ $db->insert('mailai', ['clientid' => 1, 'mailboxid' => {own}, 'mailmessageid' =>
 body = owner.get(f'/mail/index?mailbox={own}')[1]
 check('KI · Service · Dringend · Rückmeldung nötig' in body and 'name="aiurgent"' in body, 'Result tag and AI filters for the owner')
 check('Die Kühlanlage ist ausgefallen' in area(owner.get(f'/mail/index/message/id/{RESULT}')[1]) and 'Erneut versuchen' in area(owner.get(f'/mail/index/message/id/{FAILED}')[1]), 'Result and "Erneut versuchen"')
-check(owner.post('/mail/index/analyse', {'id': FAILED, 'retry': '1'})[0] == 302 and job(FAILED)['state'] == 'waiting' and job(FAILED)['generation'] == '2', 'Retried as a new generation')
+check(owner.post('/mail/index/analyse', {'id': FAILED, 'seen': '1-failed'})[0] == 302 and job(FAILED)['state'] == 'waiting' and job(FAILED)['generation'] == '2', 'Retried as a new generation')
 check(reads() == before and php(f'echo json_encode($db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = {own} AND workstate IS NOT NULL"));') == '0', 'No read state or work state changed')
 
 # --- Check of existing messages: offered, started and stopped by the owner only ---
