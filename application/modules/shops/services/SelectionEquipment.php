@@ -97,9 +97,9 @@ class Shops_Service_SelectionEquipment
 	// Current offer for one public article and the visitor's choice. $base is the public price shown with the model (E2A) or
 	// null (on request); with $pricesShown false no option price or total is part of the result. $describe formats a hint
 	// answer of an earlier field; $labels names earlier shown options so removed choices can be named.
-	// $medium: the design medium of the selection ('water' or a mixture of Items_Service_FluidCorrection::MIXTURES), or null.
+	// $medium: the design medium of the selection (see medium()), or null when unknown.
 	// $rows: ['groups' => …, 'options' => …] maintained for the article when not read from the public site (quote takeover).
-	public function offer(array $item, ?array $base, bool $pricesShown, array $equipment, array $definitions, array $values, $value, array $labels = [], ?callable $describe = null, ?string $medium = null, ?array $rows = null): array
+	public function offer(array $item, ?array $base, bool $pricesShown, array $equipment, array $definitions, array $values, $value, array $labels = [], ?callable $describe = null, ?array $medium = null, ?array $rows = null): array
 	{
 		$offer = ['machine' => ['itemid' => (int)$item['id'], 'sku' => (string)$item['sku'], 'title' => trim((string)($item['shoptitle'] ?? '')) ?: (string)$item['title']],
 			'prices_shown' => $pricesShown, 'base' => $pricesShown ? $base : null, 'currency' => $pricesShown ? ($base['currency'] ?? null) : null, 'field' => $equipment['field'],
@@ -133,13 +133,13 @@ class Shops_Service_SelectionEquipment
 			if($code !== '' && isset($blocked[$code])) { $offer['reasons'][] = 'equipment_package_incomplete'; error_log('Selection equipment blocked package '.$code.' of item '.(int)$item['id'].': content '.($blocked[$code] !== '' ? $blocked[$code] : 'invalid')); continue; }
 			$text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$option['description']), ENT_QUOTES, 'UTF-8')));
 			$short = mb_strlen($text) > 160 ? rtrim(mb_substr($text, 0, mb_strrpos(mb_substr($text, 0, 160), ' ') ?: 160)).' …' : $text;
-			try { $technical = Items_Service_OptionRules::reference($option['technicalref'] ?? null); $features = Items_Service_OptionRules::features($option['technicalref'] ?? null); }
-			catch(InvalidArgumentException $e) { $technical = null; $features = []; $offer['reasons'][] = 'equipment_rule_invalid'; }
+			try { $technical = Items_Service_OptionRules::reference($option['technicalref'] ?? null); $features = Items_Service_OptionRules::features($option['technicalref'] ?? null); $supply = Items_Service_OptionRules::supply($option['technicalref'] ?? null); }
+			catch(InvalidArgumentException $e) { $technical = $supply = null; $features = []; $offer['reasons'][] = 'equipment_rule_invalid'; }
 			$all[$key] = ['key' => $key, 'itemoptid' => (int)$option['id'], 'group' => $group, 'group_key' => $byTitle[$group]['key'], 'code' => $code, 'title' => $title !== '' ? $title : $code,
 				'summary' => $short, 'description' => $short !== $text ? $text : '', 'status' => $state['status'], 'price' => $pricesShown && $state['status'] === 'priced' ? $state['units'] : null,
 				'review' => $state['review'], 'uom' => trim((string)$option['uom']), 'selected' => false, 'package' => null, 'includes' => [], 'one_of' => [],
 				'delivery' => in_array($option['deliverymode'] ?? null, Items_Service_OptionRules::DELIVERY, true) ? $option['deliverymode'] : null, 'component' => trim((string)($option['configgroup'] ?? '')),
-				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'features' => $features, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false, 'fixed' => false];
+				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'features' => $features, 'supply' => $supply, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false, 'fixed' => false];
 			$rules[$key] = $option;
 			$byTitle[$group]['options'][] = $key;
 		}
@@ -223,19 +223,20 @@ class Shops_Service_SelectionEquipment
 		// Factory packages are offered first: recommended ones before the others, otherwise in their maintained order.
 		$offer['packages'] = $fixed;
 		usort($offer['packages'], static fn(string $a, string $b): int => (int)$all[$b]['recommended'] <=> (int)$all[$a]['recommended']);
-		// Medium deliveries are compared with the design medium: a matching one fills the circuit, a deviating one stays a
-		// deliberate wish that is documented separately; nothing is derived from codes or titles.
+		// Medium deliveries are compared with the design medium (see fluid()); a deviating one stays a deliberate wish that is
+		// documented separately; nothing is derived from codes or titles.
 		$supplies = array_keys(array_filter($all, static fn(array $option): bool => ($option['technical']['kind'] ?? null) === 'fluid_supply'));
-		foreach($medium === null ? [] : $supplies as $key) $all[$key]['fluid'] = ['variant' => $all[$key]['technical']['variant'], 'design' => $medium, 'match' => $all[$key]['technical']['variant'] === $medium];
+		foreach($medium === null ? [] : $supplies as $key) $all[$key]['fluid'] = self::fluid($all[$key]['technical']['variant'], $all[$key]['supply'], $medium);
 		// Option data is part of the digest only where maintained, so offers without it keep their digest; a medium delivery
-		// binds the choice to the design medium it was checked against.
+		// binds the choice to the design medium it was checked against, with supply data also to its concentration.
+		$supplied = array_filter($supplies, static fn(string $key): bool => $all[$key]['supply'] !== null);
 		$digest = Items_Service_BergcoldSelection::digest(['policy' => self::POLICY, 'machine' => $offer['machine']['sku'], 'prices_shown' => $pricesShown, 'base' => $offer['base'], 'sets' => $sets,
 			'options' => array_values(array_map(static function(array $option): array {
 				$entry = [$option['key'], $option['group'], $option['code'], $option['title'], $option['status'], $option['price'], $option['includes']];
 				$data = array_filter(['delivery' => $option['delivery'], 'component' => $option['component'], 'recommended' => $option['recommended'], 'excludes' => $option['excludes'], 'requires' => array_column($option['requires'], 'tokens'),
-					'fluid' => ($option['technical']['kind'] ?? null) === 'fluid_supply' ? $option['technical']['variant'] : null, 'features' => $option['features']]);
+					'fluid' => ($option['technical']['kind'] ?? null) === 'fluid_supply' ? $option['technical']['variant'] : null, 'features' => $option['features'], 'supply' => $option['supply']]);
 				return $data ? array_merge($entry, [$data]) : $entry;
-			}, $all))] + ($supplies ? ['medium' => $medium] : []));
+			}, $all))] + ($supplies ? ['medium' => $medium['mixture'] ?? null] : []) + ($supplied ? ['design' => $medium] : []));
 		// The visitor's choice: unknown, unselectable or superseded entries are dropped and named, never replaced by others.
 		$parsed = self::parse($value);
 		$supplier = [];
@@ -277,7 +278,7 @@ class Shops_Service_SelectionEquipment
 		};
 		foreach($all as $key => $option) {
 			$all[$key]['blocked'] = !isset($present[$key]) && (bool)array_intersect($option['excludes'], array_keys($present));
-			$all[$key]['recommended'] = $option['recommended'] && $selectable($key) && !$all[$key]['blocked'] && ($all[$key]['fluid']['match'] ?? true);
+			$all[$key]['recommended'] = $option['recommended'] && $selectable($key) && !$all[$key]['blocked'] && (!isset($all[$key]['fluid']) || ($all[$key]['fluid']['concentration'] ?? null) === 'confirmed');
 			$by = array_values(array_filter($option['replaced_by'], static fn($choice): bool => isset($present[$choice])));
 			if($by) { $all[$key]['replaced'] = true; $all[$by[0]]['replaces'][] = $option['title']; }
 			if(isset($present[$key])) foreach($option['requires'] as $requirement) if(($status = $state($requirement['tokens'])) !== 'met') $offer['requirements'][] = ['type' => 'option', 'group' => $option['group'], 'option' => $option['title'], 'requires' => $requirement['names'], 'status' => $status];
@@ -319,6 +320,34 @@ class Shops_Service_SelectionEquipment
 		$offer['valid'] = $parsed !== null && ($value === '' || $value === null || ($parsed['digest'] === $digest && !$offer['removed'] && !$offer['conflict'] && !array_diff($parsed['tokens'], $tokens)));
 		$offer['totals'] = $pricesShown ? ['known' => $known === null ? null : self::amount($known), 'complete' => !$open, 'currency' => $offer['currency']] : null;
 		return $offer;
+	}
+
+	// Design medium of the validated operating conditions (Shops_Service_InquirySelection::coolingInputs): ['mixture' => 'water'
+	// or a mixture of Items_Service_FluidCorrection::MIXTURES, 'basis' => concentration basis, 'percent' => concentration];
+	// null without them.
+	public static function medium(?array $inputs): ?array
+	{
+		return $inputs === null ? null : ['mixture' => (string)($inputs['fluid_mixture'] ?? 'water'), 'basis' => $inputs['fluid_concentration_basis'] ?? null, 'percent' => $inputs['fluid_concentration_percent'] ?? null];
+	}
+
+	// A medium delivery against the design medium: glycol type, concentration and its basis are compared separately. The
+	// concentration of a delivery of the right type is `confirmed` only for a ready mixture documented with the same basis and
+	// value, `deviating` for another value on that basis, `concentrate` (to be mixed) or `unverified` (no or another basis, no
+	// form maintained); nothing is converted and no fill volume or frost protection is derived.
+	public static function fluid(string $variant, ?array $supply, array $medium): array
+	{
+		$fluid = ['variant' => $variant, 'design' => $medium['mixture'], 'match' => $variant === $medium['mixture']];
+		if(!$fluid['match']) return $fluid;
+		$hundredths = static fn($value): ?int => is_numeric($value) ? (int)round((float)$value * 100) : null;
+		$ready = ($supply['form'] ?? null) === 'ready';
+		$concentration = match(true) {
+			($supply['form'] ?? null) === 'concentrate' => 'concentrate',
+			$ready && $supply['basis'] !== null && $supply['basis'] === ($medium['basis'] ?? null) && $hundredths($medium['percent'] ?? null) !== null
+				=> $hundredths($supply['percent']) === $hundredths($medium['percent']) ? 'confirmed' : 'deviating',
+			default => 'unverified',
+		};
+		return $fluid + ['concentration' => $concentration] + ($ready ? ['percent' => $supply['percent'], 'basis' => $supply['basis']] : [])
+			+ ($hundredths($medium['percent'] ?? null) !== null ? ['design_percent' => rtrim(rtrim(number_format((float)$medium['percent'], 2, '.', ''), '0'), '.'), 'design_basis' => $medium['basis'] ?? null] : []);
 	}
 
 	// Display only: the pump variant of an option in the model's calculated hydraulic design (by its technical reference, or by
@@ -396,8 +425,10 @@ class Shops_Service_SelectionEquipment
 				$status = $option['package'] !== null ? 'package' : $option['status'];
 				$selected[] = $entry + ['status' => $status, 'quantity' => '1.0000', 'uom' => $option['uom'], 'price' => $offer['prices_shown'] && $status === 'priced' ? self::amount($option['price']) : null,
 					'currency' => $offer['prices_shown'] && $status === 'priced' ? $offer['currency'] : null] + ($status === 'package' ? ['package' => $option['package']] : []) + ($option['review'] ? ['review' => $option['review']] : [])
-					+ array_filter(['delivery' => $option['delivery'] ?? null, 'recommended' => !empty($option['recommended']) ?: null, 'replaces' => $option['replaces'] ?? [], 'technical' => $option['technical'] ?? null, 'fluid' => $option['fluid'] ?? null, 'features' => $option['features'] ?? []]);
+					+ array_filter(['delivery' => $option['delivery'] ?? null, 'recommended' => !empty($option['recommended']) ?: null, 'replaces' => $option['replaces'] ?? [], 'technical' => $option['technical'] ?? null, 'fluid' => $option['fluid'] ?? null, 'features' => $option['features'] ?? [], 'supply' => $option['supply'] ?? null]);
 				if($status === 'on_request') $reviews['equipment_price_on_request'] = true;
+				// A delivery of the right glycol type whose concentration is not confirmed is checked by sales.
+				if(($option['fluid']['concentration'] ?? 'confirmed') !== 'confirmed') $reviews['equipment_fluid_review'] = true;
 			}
 		}
 		if(array_filter($selected, static fn($entry): bool => $entry['status'] !== 'package')) $reviews['equipment_compatibility_unverified'] = true;

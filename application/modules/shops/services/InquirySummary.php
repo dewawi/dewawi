@@ -140,8 +140,11 @@ class Shops_Service_InquirySummary
 			if(!empty($contents[$entry['key']])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_CONTAINS', [implode(', ', $contents[$entry['key']])]), ' ·');
 			$replaces = array_values(array_unique(array_merge($entry['replaces'] ?? [], $replaced[$entry['key']] ?? [])));
 			if($replaces) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REPLACES', [implode(', ', $replaces)]), ' ·');
-			// A medium delivery that does not match the design medium is a separate wish, never the circuit filling.
+			// Supply data of a delivery; a medium delivery that does not match the design medium is a separate wish, never the
+			// circuit filling, one of the right type names the state of its concentration.
+			if(isset($entry['supply'])) $state = trim($state.' · '.$this->supply($entry['supply']), ' ·');
 			if(isset($entry['fluid']) && !$entry['fluid']['match']) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_FLUID_DEVIATES', [$this->medium($entry['fluid']['variant']), $this->medium($entry['fluid']['design'])]), ' ·');
+			elseif(isset($entry['fluid']['concentration'])) $state = trim($state.' · '.$this->fluid($entry['fluid']), ' ·');
 			$rows[] = ['label' => $entry['group'], 'value' => $name.($state !== '' ? ' – '.$state : '')];
 		}
 		foreach($equipment['supplier'] as $group) $rows[] = ['label' => $group['group'], 'value' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_SUPPLIER')];
@@ -216,6 +219,34 @@ class Shops_Service_InquirySummary
 		// A machine price on request is named as open as well, never as zero.
 		if($result['total'] === null && (is_array($totals) || (is_array($commercial) && array_key_exists('public_price', $commercial)))) array_unshift($result['open'], $result['model']);
 		return $result;
+	}
+
+	// "30 Massen-%", "30 Vol.-%" or "30 %" with an open basis.
+	public function concentration($percent, ?string $basis): string
+	{
+		return $this->t('INQUIRY_SUMMARY_CONCENTRATION_'.strtoupper($basis ?? 'unknown'), [$this->number($percent)]);
+	}
+
+	// Maintained supply data of a delivery: mixture form with its documented concentration and the content of one container.
+	public function supply(array $supply): string
+	{
+		return implode(' · ', array_filter([
+			match($supply['form'] ?? null) { 'ready' => $this->t('INQUIRY_SUMMARY_SUPPLY_READY', [$this->concentration($supply['percent'], $supply['basis'])]), 'concentrate' => $this->t('INQUIRY_SUMMARY_SUPPLY_CONCENTRATE'), default => '' },
+			isset($supply['pack']) ? $this->t('INQUIRY_SUMMARY_SUPPLY_PACK', [$this->amount($supply['pack'])]) : '']));
+	}
+
+	// "20 l", "12,5 kg": the content of one container.
+	public function amount(array $pack): string
+	{
+		return $this->number($pack['amount']).' '.$pack['unit'];
+	}
+
+	// State of a delivery of the design's glycol type (see Shops_Service_SelectionEquipment::fluid()).
+	public function fluid(array $fluid): string
+	{
+		return $this->t('INQUIRY_SUMMARY_FLUID_'.strtoupper($fluid['concentration']), [
+			isset($fluid['percent']) ? $this->concentration($fluid['percent'], $fluid['basis']) : '',
+			isset($fluid['design_percent']) ? $this->concentration($fluid['design_percent'], $fluid['design_basis']) : '']);
 	}
 
 	public function medium(string $medium): string

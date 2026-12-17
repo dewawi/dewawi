@@ -20,7 +20,14 @@ class Items_Service_OptionRules
 	public const FEATURES = ['winter', 'piping', 'service', 'refrigerant', 'water_cooled', 'remote_condenser'];
 	// Features that request another version than the calculated base unit; `refrigerant` needs its refrigerant as variant.
 	public const VERSIONS = ['refrigerant', 'water_cooled', 'remote_condenser'];
+	// Supply data of a delivery: a ready mixture with its documented concentration (fluid_ready:<percent>[/mass|/volume];
+	// without basis the concentration stays unconfirmed) or a concentrate (fluid_concentrate), both beside fluid_supply; the
+	// content of one container (pack:<amount>l|kg), to which the option price applies; and whether several identical containers
+	// may be requested (quantity, only with pack, never for packages or pumps).
+	public const SUPPLY = ['fluid_ready', 'fluid_concentrate', 'pack', 'quantity'];
+	public const BASES = ['mass' => 'mass_fraction', 'volume' => 'volume_fraction'];
 	private const MAX_REFERENCES = 8;
+	private const MAX_LENGTH = 255;
 	public const RULES = ['includes', 'excludes', 'requires'];
 	private const MAX_CODES = 50;
 
@@ -63,14 +70,39 @@ class Items_Service_OptionRules
 		$entries = [];
 		foreach(preg_split('/\s*[;\r\n]+\s*/u', $value) as $entry) {
 			if($entry === '') continue;
-			if(!preg_match('/^([a-z_]+)(?::([A-Za-z0-9][A-Za-z0-9._\/-]{0,63}))?$/D', $entry, $match) || !in_array($match[1], array_merge(self::REFERENCES, self::FEATURES), true) || isset($entries[$match[1]])) throw new InvalidArgumentException('Unknown technical reference');
+			if(!preg_match('/^([a-z_]+)(?::([A-Za-z0-9][A-Za-z0-9._\/-]{0,63}))?$/D', $entry, $match) || !in_array($match[1], array_merge(self::REFERENCES, self::FEATURES, self::SUPPLY), true) || isset($entries[$match[1]])) throw new InvalidArgumentException('Unknown technical reference');
 			$variant = ($match[2] ?? '') !== '' ? $match[2] : null;
 			if($match[1] === 'fluid_supply' && !in_array($variant ?? '', Items_Service_FluidCorrection::MIXTURES, true)) throw new InvalidArgumentException('Unknown fluid supply medium');
 			if(in_array($match[1], self::FEATURES, true) && ($match[1] === 'refrigerant' ? !preg_match('/^R-?[0-9]{2,4}[A-Za-z]{0,2}$/D', $variant ?? '') : $variant !== null)) throw new InvalidArgumentException('Invalid feature variant');
+			$valid = match($match[1]) {
+				'fluid_ready' => (bool)preg_match('/^(?:100|[1-9][0-9]?(?:\.[0-9]{1,2})?|0\.[0-9]{1,2})(?:\/(?:mass|volume))?$/D', $variant ?? '') && (float)$variant > 0,
+				'pack' => (bool)preg_match('/^[0-9]{1,5}(?:\.[0-9]{1,3})?(?:l|kg)$/D', $variant ?? '') && (float)$variant > 0,
+				'fluid_concentrate', 'quantity' => $variant === null,
+				default => true,
+			};
+			if(!$valid) throw new InvalidArgumentException('Invalid supply data');
 			$entries[$match[1]] = ['kind' => $match[1], 'variant' => $variant];
 		}
 		if(count($entries) > self::MAX_REFERENCES || count(array_intersect(array_keys($entries), self::REFERENCES)) > 1) throw new InvalidArgumentException('Unknown technical reference');
+		// A mixture form needs the delivered medium and is either ready or a concentrate; a quantity needs the container content
+		// and is no pump.
+		if((isset($entries['fluid_ready']) || isset($entries['fluid_concentrate'])) && (!isset($entries['fluid_supply']) || isset($entries['fluid_ready'], $entries['fluid_concentrate']))
+			|| isset($entries['quantity']) && (!isset($entries['pack']) || isset($entries['hydraulic_pump']))) throw new InvalidArgumentException('Contradictory supply data');
 		return array_values($entries);
+	}
+
+	// Supply data of a technical reference list (see SUPPLY), null without any; throws on an invalid list.
+	// ['form' => 'ready'|'concentrate'|null, 'percent' => '30'|null, 'basis' => 'mass_fraction'|'volume_fraction'|null,
+	//  'pack' => ['amount' => '20', 'unit' => 'l']|null, 'quantity' => bool]
+	public static function supply($value): ?array
+	{
+		$entries = array_column(self::references($value), 'variant', 'kind');
+		if(!array_intersect_key($entries, array_flip(self::SUPPLY))) return null;
+		[$percent, $basis] = array_pad(explode('/', (string)($entries['fluid_ready'] ?? '')), 2, null);
+		preg_match('/^([0-9.]+)(l|kg)$/D', (string)($entries['pack'] ?? ''), $pack);
+		return ['form' => array_key_exists('fluid_ready', $entries) ? 'ready' : (array_key_exists('fluid_concentrate', $entries) ? 'concentrate' : null),
+			'percent' => $percent !== '' && $percent !== null ? $percent : null, 'basis' => self::BASES[$basis] ?? null,
+			'pack' => $pack ? ['amount' => $pack[1], 'unit' => $pack[2]] : null, 'quantity' => array_key_exists('quantity', $entries)];
 	}
 
 	// Normalized option data of one import row (only the fields present); an invalid value names its field.
@@ -86,6 +118,8 @@ class Items_Service_OptionRules
 		if(array_key_exists('technicalref', $data)) {
 			try { $data['technicalref'] = implode('; ', array_map(static fn(array $entry): string => $entry['kind'].($entry['variant'] !== null ? ':'.$entry['variant'] : ''), self::references($data['technicalref']))) ?: null; }
 			catch(InvalidArgumentException $e) { $fail('technicalref', 'option_reference'); }
+			// Stored whole or not at all (the column holds 255 characters).
+			if(mb_strlen((string)$data['technicalref']) > self::MAX_LENGTH) $fail('technicalref', 'option_reference');
 		}
 		foreach(self::RULES as $field) if(array_key_exists($field, $data)) {
 			try { $codes = self::codes($data[$field], $field === 'requires'); }
@@ -109,6 +143,9 @@ class Items_Service_OptionRules
 			// An invalid list is already reported by normalize().
 			try { foreach(self::RULES as $field) $lists[$index][$field] = self::codes($option[$field] ?? '', $field === 'requires'); }
 			catch(InvalidArgumentException $e) { unset($lists[$index]); continue; }
+			// Several containers are requested of a single delivery, never of a package (an invalid reference is reported already).
+			try { $quantity = self::supply($option['technicalref'] ?? null)['quantity'] ?? false; } catch(InvalidArgumentException $e) { $quantity = false; }
+			if($quantity && $lists[$index]['includes']) { $errors[$index] = ['technicalref', 'option_reference', trim((string)($option['sku'] ?? ''))]; continue; }
 			foreach(self::RULES as $field) foreach(array_merge([], ...$lists[$index][$field]) as $code) {
 				if(count($codes[$code] ?? []) !== 1) { $errors[$index] = [$field, isset($codes[$code]) ? 'option_code_ambiguous' : 'option_code_missing', $code]; continue 3; }
 			}

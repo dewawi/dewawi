@@ -285,6 +285,8 @@ class Contacts_Service_InquiryWorkflow
 			if ($option) {
 				if (trim((string)$option['uom']) !== trim((string)($entry['uom'] ?? ''))) $reasons[] = 'UNIT';
 				if (($option['technical'] ?? null) !== ($entry['technical'] ?? null)) $reasons[] = 'TECHNICAL';
+				// Documented supply data (mixture, container content, quantity choice) changed since the inquiry.
+				if (array_key_exists('supply', $entry) && ($option['supply'] ?? null) !== $entry['supply']) $reasons[] = 'SUPPLY';
 				$before = array_map($identity, $contents[$entry['key']] ?? []); $after = array_map($identity, $today);
 				sort($before); sort($after);
 				if ($before !== $after) $reasons[] = 'CONTENTS';

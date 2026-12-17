@@ -152,16 +152,18 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 				<p class="inquiry-equipment-package-note" data-equipment-package-note<?= $option['package'] === null ? ' hidden' : ''; ?>><?= $label('IN_PACKAGE'); ?></p>
 				<?php if($choose && $packages): ?><p class="inquiry-equipment-held-note" data-equipment-held-note hidden></p><?php endif; ?>
 				<?php if(!empty($option['replaced_by'])): ?><p class="inquiry-equipment-replaced-note" data-equipment-replaced-by="<?= implode(' ', $option['replaced_by']); ?>"<?= empty($option['replaced']) ? ' hidden' : ''; ?>><?= $label('REPLACED'); ?></p><?php endif; ?>
-				<?php $meta = array_filter([$option['code'] !== '' && $option['code'] !== $option['title'] ? $label('CODE', [$option['code']]) : '', !empty($option['delivery']) ? $label('DELIVERY_'.strtoupper($option['delivery'])) : '']);
+				<?php $meta = array_filter([$option['code'] !== '' && $option['code'] !== $option['title'] ? $label('CODE', [$option['code']]) : '', !empty($option['delivery']) ? $label('DELIVERY_'.strtoupper($option['delivery'])) : '',
+					isset($option['supply']) ? $this->escape($summary->supply($option['supply'])) : '']);
 				if($meta): ?><p class="inquiry-equipment-code"><?= implode(' · ', $meta); ?></p><?php endif; ?>
 				<?php if($option['includes']): ?><p class="inquiry-equipment-rule"><?= $label('PACKAGE_CONTENTS', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['includes']))]); ?></p><?php endif; ?>
 				<?php // Factory packages name their exclusions themselves; the held note explains a blocked option.
 				$excludes = array_filter($option['excludes'] ?? [], static fn($key): bool => empty($byKey[$key]['fixed']));
 				if($excludes): ?><p class="inquiry-equipment-rule"><?= $label('EXCLUDES', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $excludes))]); ?></p><?php endif; ?>
 				<?php if(!empty($option['requires'])): ?><p class="inquiry-equipment-rule inquiry-equipment-requires" data-equipment-requires-note><?= $label('REQUIRES', [implode('; ', array_map(static fn(array $requirement): string => implode($or, $requirement['names']), $option['requires']))]); ?></p><?php endif; ?>
-				<?php // A medium delivery is compared with the design medium; a deviating one is a deliberate separate wish.
+				<?php // A medium delivery is compared with the design medium: a deviating one is a deliberate separate wish, one of the
+				// right type names the state of its concentration (a match only with complete data).
 				if(isset($option['fluid'])): ?>
-				<p class="inquiry-equipment-fluid<?= $option['fluid']['match'] ? '' : ' is-deviating'; ?>"><?= $option['fluid']['match'] ? $label('FLUID_MATCH', [$mediumName($option['fluid']['design'])]) : $label('FLUID_DEVIATES', [$mediumName($option['fluid']['variant']), $mediumName($option['fluid']['design'])]); ?></p>
+				<p class="inquiry-equipment-fluid<?= !$option['fluid']['match'] || $option['fluid']['concentration'] === 'deviating' ? ' is-deviating' : ''; ?>"><?= $option['fluid']['match'] ? $this->escape($summary->fluid($option['fluid'])) : $label('FLUID_DEVIATES', [$mediumName($option['fluid']['variant']), $mediumName($option['fluid']['design'])]); ?></p>
 				<?php endif; ?>
 				<?php foreach($versions([$option]) as $note): ?><p class="inquiry-equipment-version"><?= $this->escape($note); ?></p><?php endforeach; ?>
 				<?php // Design target of a pump option (no pump curve); a stated external pressure is compared, nothing is selected.

@@ -287,6 +287,50 @@ rejects the import with row and field (`option_reference`). The option import st
 complete option list of each article it contains, so a mapping file must contain all options of
 those articles.
 
+#### Glycol deliveries and containers
+
+An option that delivers a heat transfer fluid carries `fluid_supply:<mixture>` (the mixture keys of
+the cooling form, for example `ethylene_glycol_water`). Optional supply entries describe what is
+delivered; they never change capacity, medium, hydraulics, price or availability and nothing is
+derived from codes, titles, groups or suppliers:
+
+| Entry | Meaning |
+| --- | --- |
+| `fluid_ready:<percent>[/mass\|/volume]` | Ready mix with the documented glycol share (0–100, up to two decimals) and its basis: `mass` (mass fraction) or `volume` (volume fraction). Without a basis the share is shown as "basis not stated". |
+| `fluid_concentrate` | Concentrate that is mixed with water before filling. Excludes `fluid_ready`. |
+| `pack:<amount>l\|kg` | Content per container with unit (for example `pack:20l`, `pack:25kg`). |
+| `quantity` | Marks the option as orderable in a number of containers. Needs `pack`; not allowed for pumps or packages. |
+
+`fluid_ready` and `fluid_concentrate` need `fluid_supply`; the normalized list is at most 255
+characters. The price per container is the option price. Contradictions (both forms, a share
+outside 0–100, an unknown basis or unit, `quantity` without `pack`) reject the import or the
+editor with row and field (`option_reference`). Options with only `fluid_supply` (legacy data)
+stay usable unchanged.
+
+The delivery is compared with the design medium of the operating data (type, share and basis
+separately, no mass/volume conversion):
+
+| Case | Shown and documented |
+| --- | --- |
+| Same type, documented ready mix with the same share and basis | Type and concentration match; the fill quantity is clarified by sales. |
+| Same type, share without basis or a basis other than the design | "The glycol type matches. We check the concentration." |
+| Same type, other share | Deviation with both shares; operating data unchanged. |
+| Concentrate | Mixing with water before filling; concentration is checked. |
+| Other type or water design | Deviation; the delivery can still be requested. |
+
+Only a confirmed match can be marked recommended. Every unconfirmed case adds the review point
+`equipment_fluid_review`. Supply data, design share and price are part of the offer digest, so a
+change between preview and sending returns to review. The quote takeover keeps the documented
+container data and price; when they changed in the catalog it creates an open position
+("Abweichung: Liefer- oder Gebindedaten geändert", reason `SUPPLY`) without price.
+
+Anonymized sample rows for the Excel options sheet (column `technicalref`):
+
+```
+DEMO-100;Glykol;EG20;Ethylenglykol-Fertigmischung 30 %, 20 l;135.80;"fluid_supply:ethylene_glycol_water; fluid_ready:30/mass; pack:20l; quantity"
+DEMO-100;Glykol;EGK;Ethylenglykol-Konzentrat, 20 l;-1;"fluid_supply:ethylene_glycol_water; fluid_concentrate; pack:20l; quantity"
+```
+
 #### Model and equipment in one step
 
 When `equipment.step` names the step that holds `item_field`, choosing a model loads its equipment

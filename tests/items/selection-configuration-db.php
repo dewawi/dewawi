@@ -183,7 +183,7 @@ $check(Sales_Service_PositionConfiguration::openInquiryChoices(null, $inquiryEvi
 // competing single option (the combination is refused in both orders), compatible additions stay, contents meet
 // requirements and are not charged again; packages are offered recommended first, otherwise in their maintained order.
 $scope(500, $adminSite);
-$shopOffer = fn(string $value = '', ?string $medium = null) => (new Shops_Service_SelectionEquipment())->offer($publicItem, Shops_Service_SelectionEquipment::base(['base_price' => '12600.0000', 'offer_price' => null, 'currency' => 'EUR']), true, ['field' => 'equipment', 'hints' => [], 'rules' => []], [], [], $value, [], null, $medium);
+$shopOffer = fn(string $value = '', ?string $medium = null) => (new Shops_Service_SelectionEquipment())->offer($publicItem, Shops_Service_SelectionEquipment::base(['base_price' => '12600.0000', 'offer_price' => null, 'currency' => 'EUR']), true, ['field' => 'equipment', 'hints' => [], 'rules' => []], [], [], $value, [], null, $medium === null ? null : ['mixture' => $medium]);
 $plainShop = $shopOffer(); $shopOptions = array_column(array_merge(...array_column($plainShop['groups'], 'options')), null, 'code');
 $shopValue = fn(array $codes) => $plainShop['digest'].':'.implode(',', array_map(fn($code) => 'o:'.$shopOptions[$code]['key'], $codes));
 $codesOf = fn(array $keys) => array_map(fn($key) => array_values(array_filter($shopOptions, fn($option) => $option['key'] === $key))[0]['code'], $keys);
@@ -225,7 +225,9 @@ $fluidOffer = fn(?string $medium, array $codes = []) => (function() use ($shopOf
 	return [$offer, array_column(array_merge(...array_column($offer['groups'], 'options')), null, 'code')];
 })();
 [$ethylene, $ethyleneOptions] = $fluidOffer('ethylene_glycol_water');
-$check($ethyleneOptions['EG20']['fluid'] === ['variant' => 'ethylene_glycol_water', 'design' => 'ethylene_glycol_water', 'match' => true] && $ethyleneOptions['EG20']['recommended']
+// Without maintained supply data the glycol type matches but the concentration stays to be checked: no confirmed match and
+// no recommendation (also when maintained as recommended).
+$check($ethyleneOptions['EG20']['fluid'] === ['variant' => 'ethylene_glycol_water', 'design' => 'ethylene_glycol_water', 'match' => true, 'concentration' => 'unverified'] && !$ethyleneOptions['EG20']['recommended']
 	&& $ethyleneOptions['PG20']['fluid']['match'] === false && !$ethyleneOptions['PG20']['recommended'] && !isset($ethyleneOptions['GL20']['fluid']) && $ethyleneOptions['EG20']['technical']['kind'] === 'fluid_supply' && !isset($ethyleneOptions['EG20']['pump']), 'Ethylene glycol design: matching, deviating and unmapped deliveries');
 [, $propyleneOptions] = $fluidOffer('propylene_glycol_water'); [, $waterOptions] = $fluidOffer('water'); [, $unknownOptions] = $fluidOffer(null);
 $check($propyleneOptions['PG20']['fluid']['match'] && !$propyleneOptions['EG20']['fluid']['match'] && !$waterOptions['EG20']['fluid']['match'] && !$waterOptions['PG20']['fluid']['match'] && !isset($unknownOptions['EG20']['fluid']), 'Propylene glycol, water or unknown design medium');

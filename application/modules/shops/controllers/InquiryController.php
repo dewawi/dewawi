@@ -679,7 +679,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 		$labels = (array)($this->formDataSession->equipmentLabels ?? []);
 		// The design medium from the validated operating conditions (water or its water-glycol mixture); unknown without them.
 		$inputs = Shops_Service_InquirySelection::coolingInputs($definitions, $mapping, $values);
-		$medium = $inputs === null ? null : (string)($inputs['fluid_mixture'] ?? 'water');
+		$medium = Shops_Service_SelectionEquipment::medium($inputs);
 		$offer = (new Shops_Service_SelectionEquipment())->offer($item, Shops_Service_SelectionEquipment::base($selected), array_key_exists('base_price', $selected), $equipment, $definitions, $values, $values[$equipment['field']] ?? '', $labels, [$summary, 'answer'], $medium);
 		// Names of shown options, so a later machine or data change can tell which choice is no longer offered.
 		foreach($offer['groups'] as $group) foreach($group['options'] as $option) $labels['o:'.$option['key']] = $option['title'];

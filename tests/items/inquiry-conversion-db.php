@@ -185,9 +185,9 @@
 	$mixtures = ['water' => null,'eg' => 'ethylene_glycol_water','pg' => 'propylene_glycol_water'];
 	$answers = ['water' => ['medium' => '0'],'eg' => ['medium' => '1','glykol_typ' => 'eg','glykol_anteil' => '30'],'pg' => ['medium' => '1','glykol_typ' => 'pg','glykol_anteil' => '30']];
 	$equipmentSettings = fn() => Shops_Model_FormConfig::bergcoldSettings(Shops_Model_FormConfig::normalize(json_decode($loadForm($form)['fields'],true)),$mapping($form))['equipment'];
-	$offerOf = function(array $candidate, string $kind, string $value = '') use ($scope,$adminSite,$equipmentSettings,$mixtures) {
+	$offerOf = function(array $candidate, string $kind, string $value = '') use ($scope,$adminSite,$equipmentSettings,$mixtures,$medium) {
 		$scope(500,$adminSite); $item = (new Shops_Model_DbTable_Item())->getItemBySku($candidate['machine']['sku']);
-		return (new Shops_Service_SelectionEquipment())->offer($item,Shops_Service_SelectionEquipment::base($candidate),array_key_exists('base_price',$candidate),$equipmentSettings(),[],[],$value,[],null,$mixtures[$kind] ?? 'water');
+		return (new Shops_Service_SelectionEquipment())->offer($item,Shops_Service_SelectionEquipment::base($candidate),array_key_exists('base_price',$candidate),$equipmentSettings(),[],[],$value,[],null,Shops_Service_SelectionEquipment::medium($medium($mixtures[$kind])));
 	};
 	$sent = 0;
 	// Sends one inquiry like the shop: the visitor's choice from the offer shown, verified again when stored ($between runs in between).
@@ -384,6 +384,8 @@
 	}
 	// Follow-up questions of the chosen equipment on the same machine and form (restores both).
 	require __DIR__.'/selection-questions-db.php';
+	// Glycol deliveries with supply data and container quantities on the same machine and form (restores list 09).
+	require __DIR__.'/selection-supply-db.php';
 	// Back to list 05 for the browser checks (the shop, the takeover and the import of list 09 in tests/ui/inquiry-conversion.py).
 	$restored = $importList($list05);
 	$check($option('P3')['price'] === '1800.0000' && $option('PREM')['price'] === '-1.0000','List 05 not restored: '.json_encode($restored));
