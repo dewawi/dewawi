@@ -73,11 +73,12 @@ switch ($argv[1] ?? '') {
 		$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $box]);
 		break;
 	case 'state':
-		echo json_encode($db->fetchRow('SELECT state, error, attempts, generation, nextattempt, category, summary, model, inputtokens FROM mailai WHERE mailmessageid = ?', [(int)$argv[2]]));
+		echo json_encode($db->fetchRow('SELECT state, error, detail, attempts, generation, nextattempt, category, summary, model, inputtokens FROM mailai WHERE mailmessageid = ?', [(int)$argv[2]]));
 		break;
 	case 'clear':
 		$db->query('DELETE FROM mailai');
 		$db->query('DELETE FROM mailaiusage');
+		$db->query('DELETE FROM mailaifailure');
 		break;
 	case 'dump':
 		// Everything stored for AI hints and the mailbox log, to prove that no key and no request was kept.

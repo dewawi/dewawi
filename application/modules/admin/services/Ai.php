@@ -48,6 +48,9 @@ final class Admin_Service_Ai
 		$day = $usage($this->db->fetchRow('SELECT calls, failures, inputtokens, outputtokens FROM mailaiusage WHERE clientid = ? AND day = ?', [$this->clientId, $today]) ?: null);
 		$month = $usage($this->db->fetchRow('SELECT COALESCE(SUM(calls), 0) AS calls, COALESCE(SUM(failures), 0) AS failures, COALESCE(SUM(inputtokens), 0) AS inputtokens,'
 			. ' COALESCE(SUM(outputtokens), 0) AS outputtokens FROM mailaiusage WHERE clientid = ? AND day BETWEEN ? AND ?', [$this->clientId, gmdate('Y-m-01'), $today]) ?: null);
+		// Failed calls by error and reason (fixed codes, no content), most frequent first.
+		$reasons = fn(string $from) => array_map('intval', $this->db->fetchPairs("SELECT IF(detail = '', error, CONCAT(error, '.', detail)) AS reason, SUM(count) AS total FROM mailaifailure"
+			. ' WHERE clientid = ? AND day BETWEEN ? AND ? GROUP BY error, detail ORDER BY total DESC, reason', [$this->clientId, $from, $today]));
 		$mailboxes = $this->db->fetchAll("SELECT id, name, aimode FROM mailbox WHERE clientid = ? AND type = 'shared' AND deleted = 0 ORDER BY name, id", [$this->clientId]);
 		$items = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('queued', 'waiting', 'running', 'done') GROUP BY state", [$this->clientId]));
 		$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
@@ -55,7 +58,7 @@ final class Admin_Service_Ai
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],
 			// Whether the stored key opens with the installation key; it is decrypted for this only and not kept.
 			'readable' => $access['source'] === 'own' && $access['stored'] && Mail_Service_Ai::provider($this->db, $this->clientId, (string)$access['keyid']) !== null,
-			'today' => $day, 'month' => $month, 'day' => $today, 'remaining' => max(0, $access['daily'] - $day['calls']),
+			'today' => $day, 'month' => $month, 'day' => $today, 'reasons' => ['today' => $reasons($today), 'month' => $reasons(gmdate('Y-m-01'))], 'remaining' => max(0, $access['daily'] - $day['calls']),
 			'mailboxes' => $mailboxes, 'released' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] !== 'off')),
 			'auto' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] === 'auto')),
 			// Personal mailboxes only as a number: their owners decide, administrators see no names or contents.

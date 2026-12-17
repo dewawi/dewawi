@@ -35,33 +35,40 @@ final class DEEC_Ai_Anthropic implements DEEC_Ai_Provider
 		$body = json_encode(['model' => $this->model, 'max_tokens' => $maxTokens, 'system' => $instruction, 'messages' => [['role' => 'user', 'content' => $content]],
 			'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 		[$status, $response, $retry] = $this->request(self::URL, $body, self::MAX_RESPONSE, $this->timeout);
-		if (is_string($status)) return ['status' => $status];
+		// A transport failure, or an answer beyond the size limit (invalid).
+		if (is_string($status)) return $status === 'invalid' ? ['status' => 'invalid', 'reason' => 'size'] : ['status' => $status];
 		if (in_array($status, [401, 403], true)) return ['status' => 'auth'];
 		if ($status === 429) return ['status' => 'ratelimit', 'retry' => $retry];
 		if ($status >= 500 && $status <= 599) return ['status' => 'server'];
 		if ($status >= 400 && $status <= 499) return ['status' => 'request'];
-		if ($status !== 200) return ['status' => 'invalid'];
+		if ($status !== 200) return ['status' => 'invalid', 'reason' => 'status'];
 		return self::read($response, $this->model);
 	}
 
-	/** Checks a response body of status 200: the requested model, a complete turn and exactly one JSON text block. */
+	/**
+	 * Checks a response body of status 200: the requested model, a complete turn and exactly one JSON text block. An unusable
+	 * one is 'invalid' with a fixed reason that holds no content: body (no JSON), shape (no message), model (another model),
+	 * max_tokens (cut off at the token limit), stop (ended otherwise), block (another kind of content), blocks (not exactly
+	 * one text), json (text without JSON) or object (JSON without an object).
+	 */
 	public static function read(string $response, string $model): array
 	{
-		try { $message = json_decode($response, true, 32, JSON_THROW_ON_ERROR); } catch (JsonException $exception) { return ['status' => 'invalid']; }
-		if (!is_array($message) || ($message['type'] ?? null) !== 'message' || ($message['model'] ?? null) !== $model || !is_array($message['content'] ?? null)) return ['status' => 'invalid'];
+		try { $message = json_decode($response, true, 32, JSON_THROW_ON_ERROR); } catch (JsonException $exception) { return ['status' => 'invalid', 'reason' => 'body']; }
+		if (!is_array($message) || ($message['type'] ?? null) !== 'message' || !is_array($message['content'] ?? null)) return ['status' => 'invalid', 'reason' => 'shape'];
+		if (($message['model'] ?? null) !== $model) return ['status' => 'invalid', 'reason' => 'model'];
 		$usage = is_int($message['usage']['input_tokens'] ?? null) && is_int($message['usage']['output_tokens'] ?? null)
 			? ['input' => $message['usage']['input_tokens'], 'output' => $message['usage']['output_tokens']] : null;
 		if (($message['stop_reason'] ?? null) === 'refusal') return ['status' => 'refused', 'usage' => $usage];
-		if (($message['stop_reason'] ?? null) !== 'end_turn') return ['status' => 'invalid', 'usage' => $usage];
+		if (($message['stop_reason'] ?? null) !== 'end_turn') return ['status' => 'invalid', 'reason' => ($message['stop_reason'] ?? null) === 'max_tokens' ? 'max_tokens' : 'stop', 'usage' => $usage];
 		$texts = [];
 		foreach ($message['content'] as $block) {
 			$type = is_array($block) ? ($block['type'] ?? null) : null;
 			if ($type === 'text' && is_string($block['text'] ?? null)) $texts[] = $block['text'];
-			elseif (!in_array($type, ['thinking', 'redacted_thinking'], true)) return ['status' => 'invalid', 'usage' => $usage];
+			elseif (!in_array($type, ['thinking', 'redacted_thinking'], true)) return ['status' => 'invalid', 'reason' => 'block', 'usage' => $usage];
 		}
-		if (count($texts) !== 1) return ['status' => 'invalid', 'usage' => $usage];
-		try { $data = json_decode($texts[0], true, 4, JSON_THROW_ON_ERROR); } catch (JsonException $exception) { return ['status' => 'invalid', 'usage' => $usage]; }
-		return is_array($data) && !array_is_list($data) ? ['status' => 'ok', 'data' => $data, 'usage' => $usage] : ['status' => 'invalid', 'usage' => $usage];
+		if (count($texts) !== 1) return ['status' => 'invalid', 'reason' => 'blocks', 'usage' => $usage];
+		try { $data = json_decode($texts[0], true, 4, JSON_THROW_ON_ERROR); } catch (JsonException $exception) { return ['status' => 'invalid', 'reason' => 'json', 'usage' => $usage]; }
+		return is_array($data) && !array_is_list($data) ? ['status' => 'ok', 'data' => $data, 'usage' => $usage] : ['status' => 'invalid', 'reason' => 'object', 'usage' => $usage];
 	}
 
 	/**

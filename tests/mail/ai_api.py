@@ -144,18 +144,19 @@ try:
     for needle in [created['from'], 'kollege@example.test', 'api@ai.test', '1234567', str(created['id']), 'Message-ID']:
         check(needle not in content and needle not in body['system'], f'not sent: {needle}')
 
-    # Error categories over HTTP: retried later, final or unclear; nothing is followed or read beyond the limit.
+    # Error categories over HTTP: retried later, final or unclear; nothing is followed or read beyond the limit. An unusable
+    # answer keeps its fixed reason (detail); nothing of the answer is stored.
     for name, answers, expected in [
-            ('auth401', [{'kind': 'status', 'status': 401}], ('waiting', 'auth')), ('auth403', [{'kind': 'status', 'status': 403}], ('waiting', 'auth')),
-            ('limit429', [{'kind': 'status', 'status': 429, 'headers': {'retry-after': '120'}}], ('waiting', 'ratelimit')),
-            ('server500', [{'kind': 'status', 'status': 500}], ('waiting', 'server')), ('overloaded529', [{'kind': 'status', 'status': 529}], ('waiting', 'server')),
-            ('bad400', [{'kind': 'status', 'status': 400}], ('failed', 'request')), ('redirect', [{'kind': 'redirect'}], ('failed', 'invalid')),
-            ('oversize', [{'kind': 'oversize'}], ('failed', 'invalid')), ('refusal', [{'kind': 'refusal'}], ('failed', 'refused')),
-            ('cut', [{'kind': 'max_tokens'}], ('failed', 'invalid')), ('badjson', [{'kind': 'badjson'}], ('failed', 'invalid')),
-            ('wrongmodel', [{'kind': 'wrongmodel'}], ('failed', 'invalid')), ('tool', [{'kind': 'tool'}], ('failed', 'invalid')),
-            ('close', [{'kind': 'close'}], ('failed', 'unclear'))]:
+            ('auth401', [{'kind': 'status', 'status': 401}], ('waiting', 'auth', None)), ('auth403', [{'kind': 'status', 'status': 403}], ('waiting', 'auth', None)),
+            ('limit429', [{'kind': 'status', 'status': 429, 'headers': {'retry-after': '120'}}], ('waiting', 'ratelimit', None)),
+            ('server500', [{'kind': 'status', 'status': 500}], ('waiting', 'server', None)), ('overloaded529', [{'kind': 'status', 'status': 529}], ('waiting', 'server', None)),
+            ('bad400', [{'kind': 'status', 'status': 400}], ('failed', 'request', None)), ('redirect', [{'kind': 'redirect'}], ('failed', 'invalid', 'status')),
+            ('oversize', [{'kind': 'oversize'}], ('failed', 'invalid', 'size')), ('refusal', [{'kind': 'refusal'}], ('failed', 'refused', None)),
+            ('cut', [{'kind': 'max_tokens'}], ('failed', 'invalid', 'max_tokens')), ('badjson', [{'kind': 'badjson'}], ('failed', 'invalid', 'json')),
+            ('wrongmodel', [{'kind': 'wrongmodel'}], ('failed', 'invalid', 'model')), ('tool', [{'kind': 'tool'}], ('failed', 'invalid', 'block')),
+            ('close', [{'kind': 'close'}], ('failed', 'unclear', None))]:
         created, state, results, sent = scenario(name, answers, runs=2)
-        check((state['state'], state['error']) == expected and len(sent) == 1 and state['summary'] is None, f'{name}: {state} after {len(sent)} requests, {results}')
+        check((state['state'], state['error'], state['detail']) == expected and len(sent) == 1 and state['summary'] is None, f'{name}: {state} after {len(sent)} requests, {results}')
         if expected[1] in ('auth', 'ratelimit', 'server', 'unclear'):
             check(results[0]['blocked'] == {'1': expected[1]} and results[1]['calls'] == 0, f'{name}: access left out, no further call: {results}')
         if name == 'limit429':
@@ -203,7 +204,7 @@ try:
 
     # Status: no network, no content, no key.
     code, status = cli('status', extra={'DEWAWI_MAIL_AI_KEY_FILE': str(keyfile)})
-    check(code == 0 and set(status) == {'mode', 'stopped', 'model', 'calls_per_run', 'items', 'errors', 'tenants'} and status['items'].get('discarded') == 1 and len(requests()) == before
+    check(code == 0 and set(status) == {'mode', 'stopped', 'model', 'calls_per_run', 'items', 'errors', 'reasons', 'tenants'} and status['items'].get('discarded') == 1 and len(requests()) == before
           and '1' not in (status['tenants'] or {}), f'status: {status}')
 
     # E4.1a: own keys of two tenants in one run. Tenant 1 sets up its access again; its key is rejected and only it pauses,

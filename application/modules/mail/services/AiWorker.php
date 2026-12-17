@@ -68,11 +68,16 @@ final class Mail_Service_AiWorker
 			$result['calls']++;
 			$calls[$client] = ($calls[$client] ?? 0) + 1;
 			$response = $provider->structured(Mail_Service_Ai::instruction(), $input['content'], Mail_Service_Ai::schema(), Mail_Service_Ai::MAX_TOKENS);
-			$hint = $response['status'] === 'ok' ? Mail_Service_Ai::validate($response['data'], $input['text']) : null;
+			$violation = null;
+			$hint = $response['status'] === 'ok' ? Mail_Service_Ai::validate($response['data'], $input['text'], $violation) : null;
 			$status = $response['status'] === 'ok' && $hint === null ? 'invalid' : $response['status'];
+			// Why an answer was unusable, as a fixed code: never content, sender, model output or key.
+			$detail = $status === 'invalid' ? ($violation ?? $response['reason'] ?? null) : null;
 			$usage = $response['usage'] ?? null;
 			$this->db->query('UPDATE mailaiusage SET failures = failures + ?, inputtokens = inputtokens + ?, outputtokens = outputtokens + ? WHERE clientid = ? AND day = ?',
 				[$status === 'ok' ? 0 : 1, (int)($usage['input'] ?? 0), (int)($usage['output'] ?? 0), $client, $day]);
+			if ($status !== 'ok') $this->db->query('INSERT INTO mailaifailure (clientid, day, error, detail, count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE count = count + 1',
+				[$client, $day, $status, (string)$detail]);
 			$job['attempts'] = (int)$job['attempts'] + 1;
 			if ($status === 'ok') {
 				$kept = $this->allowed($job, 'running', $access) && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'category' => $hint['category'], 'priority' => $hint['priority'],
@@ -86,7 +91,7 @@ final class Mail_Service_AiWorker
 			if (in_array($status, DEEC_Ai_Provider::RETRYABLE, true) && $job['attempts'] < self::ATTEMPTS) {
 				$next = max(time() + self::BACKOFF[$job['attempts'] - 1], $status === 'ratelimit' ? (int)($response['retry'] ?? 0) : 0);
 				$this->finish($job, 'running', ['state' => 'waiting', 'error' => $status, 'nextattempt' => gmdate('Y-m-d H:i:s', $next)]);
-			} else $result['failed'] += $this->finish($job, 'running', ['state' => 'failed', 'error' => $status]);
+			} else $result['failed'] += $this->finish($job, 'running', ['state' => 'failed', 'error' => $status, 'detail' => $detail]);
 			if (!in_array($status, self::MESSAGE_ERRORS, true)) $result['blocked'][$client] = $status;
 		}
 		$today = gmdate('Y-m-d');
@@ -114,8 +119,8 @@ final class Mail_Service_AiWorker
 	private function clean(): int
 	{
 		$now = gmdate('Y-m-d H:i:s');
-		$this->db->query("UPDATE mailai SET state = 'failed', error = 'expired', finished = ? WHERE state = 'waiting' AND requested < ?", [$now, gmdate('Y-m-d H:i:s', time() - self::EXPIRE)]);
-		$this->db->query("UPDATE mailai SET state = 'failed', error = 'unclear', finished = ? WHERE state = 'running' AND started < ?", [$now, gmdate('Y-m-d H:i:s', time() - self::STALE)]);
+		$this->db->query("UPDATE mailai SET state = 'failed', error = 'expired', detail = NULL, finished = ? WHERE state = 'waiting' AND requested < ?", [$now, gmdate('Y-m-d H:i:s', time() - self::EXPIRE)]);
+		$this->db->query("UPDATE mailai SET state = 'failed', error = 'unclear', detail = NULL, finished = ? WHERE state = 'running' AND started < ?", [$now, gmdate('Y-m-d H:i:s', time() - self::STALE)]);
 		$inactive = array_values(array_filter(array_map('intval', $this->db->fetchCol("SELECT clientid FROM mailai WHERE state IN ('waiting', 'queued') UNION SELECT clientid FROM mailaibulk WHERE state = 'active'")),
 			fn(int $client) => !Mail_Service_Ai::access($this->db, $client)['active']));
 		$tenant = static fn(string $alias) => $inactive ? "$alias.clientid IN (" . implode(',', $inactive) . ')' : '0 = 1';
@@ -238,7 +243,7 @@ final class Mail_Service_AiWorker
 	// Ends or returns the item only while it is still in this state and generation. @return int 1 when changed
 	private function finish(array $job, string $state, array $values): int
 	{
-		$values += ['finished' => gmdate('Y-m-d H:i:s')];
+		$values += ['finished' => gmdate('Y-m-d H:i:s'), 'detail' => null];
 		return $this->db->update('mailai', $values, ['id = ' . (int)$job['id'], $this->db->quoteInto('state = ?', $state), 'generation = ' . (int)$job['generation']]);
 	}
 
@@ -280,9 +285,10 @@ final class Mail_Service_AiWorker
 	}
 
 	/**
-	 * State without any network access and without opening a key: the operator's stop, work items, errors, and per tenant
-	 * with an access, open work or usage today whether it has an access, whether it is active, whether a key is stored,
-	 * the daily limit and the share of it for checks of existing messages, today's usage and a pause.
+	 * State without any network access and without opening a key: the operator's stop, work items, errors (failed items
+	 * also by the reason of an unusable answer), and per tenant with an access, open work or usage today whether it has an
+	 * access, whether it is active, whether a key is stored, the daily limit and the share of it for checks of existing
+	 * messages, today's usage, today's failed calls by error and reason, and a pause.
 	 */
 	public function status(): array
 	{
@@ -291,6 +297,10 @@ final class Mail_Service_AiWorker
 		$usage = [];
 		foreach ($this->db->fetchAll('SELECT clientid, calls, failures, inputtokens, outputtokens FROM mailaiusage WHERE day = ? ORDER BY clientid', [gmdate('Y-m-d')]) as $row) {
 			$usage[(int)$row['clientid']] = array_map('intval', array_diff_key($row, ['clientid' => 0]));
+		}
+		$failures = [];
+		foreach ($this->db->fetchAll('SELECT clientid, error, detail, count FROM mailaifailure WHERE day = ? ORDER BY clientid, error, detail', [gmdate('Y-m-d')]) as $row) {
+			$failures[(int)$row['clientid']][self::reason($row['error'], $row['detail'])] = (int)$row['count'];
 		}
 		$ids = array_unique(array_merge(array_map('intval', $this->db->fetchCol('SELECT clientid FROM mailaiaccess')),
 			array_map('intval', $this->db->fetchCol("SELECT DISTINCT clientid FROM mailai WHERE state IN ('waiting', 'queued', 'running')")), array_keys($usage)));
@@ -301,11 +311,16 @@ final class Mail_Service_AiWorker
 			$pause = $pauses[$id] ?? null;
 			$tenants[(string)$id] = ['access' => $access['source'] ?? 'none', 'active' => $access['active'], 'key' => $access['source'] === 'own' ? ($access['stored'] ? 'stored' : 'removed') : null,
 				'calls_per_day' => $access['daily'], 'bulk_per_day' => Mail_Service_Ai::bulkDaily($access['daily']), 'today' => $usage[$id] ?? ['calls' => 0, 'failures' => 0, 'inputtokens' => 0, 'outputtokens' => 0],
+				'failures_today' => $failures[$id] ?? [],
 				'paused' => $pause ? ['reason' => $pause['reason'], 'until' => gmdate('Y-m-d\TH:i:s\Z', $pause['until'])] : null];
 		}
 		return ['stopped' => $settings['stop'], 'model' => Mail_Service_Ai::MODEL, 'calls_per_run' => $settings['run'],
 			'items' => array_map('intval', $this->db->fetchPairs('SELECT state, COUNT(*) FROM mailai GROUP BY state ORDER BY state')),
 			'errors' => array_map('intval', $this->db->fetchPairs("SELECT error, COUNT(*) FROM mailai WHERE state IN ('failed', 'manual', 'waiting') AND error IS NOT NULL GROUP BY error ORDER BY error")),
+			'reasons' => array_map('intval', $this->db->fetchPairs("SELECT CONCAT(error, '.', detail), COUNT(*) FROM mailai WHERE state = 'failed' AND detail IS NOT NULL GROUP BY error, detail ORDER BY error, detail")),
 			'tenants' => $tenants];
 	}
+
+	/** Key of a counted failure: the error, and for an unusable answer its reason (invalid.max_tokens). */
+	public static function reason(string $error, ?string $detail): string { return $detail !== null && $detail !== '' ? $error . '.' . $detail : $error; }
 }

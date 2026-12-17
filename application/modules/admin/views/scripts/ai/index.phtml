@@ -107,6 +107,23 @@ $test = $s['test']['testresult'] ?? null;
 		</div>
 		<p data-ai-remaining><?php echo $e(sprintf($t('ADMIN_AI_REMAINING'), $number($s['remaining']), $number($access['daily']))); ?></p>
 		<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_USAGE_HELP')); ?></p>
+		<?php if ($s['reasons']['month']): ?>
+		<details class="dw-ai-access__more" data-ai-reasons>
+			<summary><?php echo $e($t('ADMIN_AI_REASONS')); ?></summary>
+			<div class="dw-table-wrap">
+				<table class="dw-table dw-ai-access__usage">
+					<thead><tr><th scope="col"><?php echo $e($t('ADMIN_AI_REASON')); ?></th><th scope="col"><?php echo $e(sprintf($t('ADMIN_AI_TODAY'), $s['day'])); ?></th>
+						<th scope="col"><?php echo $e(sprintf($t('ADMIN_AI_MONTH'), substr($s['day'], 0, 7))); ?></th></tr></thead>
+					<tbody>
+						<?php foreach ($s['reasons']['month'] as $reason => $count): $key = 'ADMIN_AI_REASON_' . strtoupper(str_replace('.', '_', $reason)); $label = $t($key); ?>
+						<tr data-ai-reason="<?php echo $e($reason); ?>"><th scope="row"><?php echo $e($label === $key ? $reason : $label); ?></th><td><?php echo $number($s['reasons']['today'][$reason] ?? 0); ?></td><td><?php echo $number($count); ?></td></tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
+			<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_REASONS_HELP')); ?></p>
+		</details>
+		<?php endif; ?>
 	</section>
 
 	<?php if ($stored): ?>

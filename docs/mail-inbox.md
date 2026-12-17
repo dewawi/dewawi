@@ -1369,8 +1369,9 @@ accepted only in the fixed form (category, priority and reply from fixed lists, 
 next step ≤ 160, deadline ≤ 160 characters); anything else counts as an unusable answer.
 
 **What is stored.** `mailai` holds one row per message: state, the result fields, the
-model, the token counts and an error code; never the request, the answer or the key. `mailaiusage`
-counts calls, failures and tokens per tenant and UTC day. Results are removed with their message
+model, the token counts, an error code and for an unusable answer its reason (`detail`); never the
+request, the answer or the key. `mailaiusage` counts calls, failures and tokens per tenant and UTC
+day, `mailaifailure` the failed calls of a day by error and reason. Results are removed with their message
 (foreign key `ON DELETE CASCADE`), are not part of the data export and are hidden as long as the
 mailbox is *Aus*, the company's access is off or the member lost access. Switching to *Aus* discards
 waiting work; switching on again sends nothing again; stored hints reappear unchanged. A new IMAP
@@ -1388,7 +1389,7 @@ that waits longer than 24 hours expires (shown as failed with the reason). Error
 access refused (401/403) and TLS problems pause the checks of that company for 15 minutes, server errors, network
 problems and timeouts for 5 minutes, overload (429) until its `retry-after`; such a check is tried
 again after 2 and 10 minutes, at most 3 times. An unusable, refused or invalid answer fails only
-that message. When the connection breaks after the
+that message (see [failure reasons](#failure-reasons)). When the connection breaks after the
 request left, nobody knows whether it was processed and billed: the check is marked as failed
 (*unclear*) and is never repeated automatically; *Erneut versuchen* names the possible extra cost.
 Waiting checks show whether they wait for the daily limit or a pause.
@@ -1406,6 +1407,26 @@ connection. `--mode=run` prints the counters of the run (`calls`, `done`, `faile
 during a running one ends with `busy`. Development versions before the removal of the operator
 access also printed `legacy` and `legacy_key`; both are gone, and `DEWAWI_MAIL_AI_KEY_FILE` as well
 as `[ai]` `clients[]` and `calls_per_day` are ignored.
+
+#### Failure reasons
+
+Every failed call is counted per tenant, UTC day, error and reason (`mailaifailure`); a failed message
+keeps the reason of its last answer (`mailai.detail`). Only fixed codes are stored, never message
+text, sender, model output or key. An answer the transport cannot use (`invalid`) has one of these
+reasons: `status` (unexpected HTTP status), `size` (larger than the response limit), `body` (no JSON), `shape` (not a message, for example an
+error object), `model` (another model answered), `max_tokens` (cut off at the token limit, also by
+thinking), `stop` (ended otherwise before the end of the turn), `block` (another kind of content
+than text and thinking), `blocks` (not exactly one text), `json` (text without JSON), `object` (JSON
+that is no object). A readable result that breaks the contract is `invalid` with `fields` (missing or
+extra), `type` (no string or not valid text), `value` (category, urgency or reply outside their
+values) or `length` (summary empty, a text too long). Other errors (`timeout`, `network`, `tls`,
+`auth`, `ratelimit`, `server`, `request`, `refused`, `unclear`) are counted without a reason.
+`--mode=status` adds `reasons` (failed messages by `error.reason`) and per tenant `failures_today`
+(today's failed calls by error and reason, for example `{"invalid.max_tokens": 6, "timeout": 1}`);
+the setup page *Künstliche Intelligenz* shows today's and this month's failed checks by reason,
+folded below the usage. The validation is unchanged and the token limit stays at 2,048 tokens
+(`Mail_Service_Ai::MAX_TOKENS`, thinking included): frequent `invalid.max_tokens` are the evidence
+for raising it, other reasons point elsewhere. Counts before migration 023 have no reasons.
 
 #### Own access per company (E4.1a)
 
@@ -1800,7 +1821,7 @@ mailbox details name the read state rule and the open changes.
 - Back up the database (all `mail*` tables, including `mailmessageuser`,
   `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
   `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`, `mailai`,
-  `mailaiusage`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`), `files/mail/`
+  `mailaiusage`, `mailaifailure`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`), `files/mail/`
   (originals, draft attachments and prepared sent messages)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
@@ -1971,6 +1992,9 @@ tenant); the old messages stay in the existing mailbox.
   meanwhile. `tests/mail/move_flow.py` adds HTTP, CSRF and method checks, readers and other tenants,
   and Chromium in German and English at 1280/390 px (count, all pages and unticked rows, archive with
   outcome and undo, one message to the trash and back) with screenshots.
+  `tests/mail/ai_select.php` covers the practical test of 17.12.2026 on the model: the reason of
+  every kind of unusable answer and broken result, kept per message and counted per tenant and day,
+  shown on the setup page only to the tenant's administrator, and that no content is stored with it.
   `tests/mail/links.php` covers assignments on the service level: suggestions (unique and
   ambiguous addresses, contact persons, the same address at two companies, deleted contacts,
   sent mail with several recipients, Reply-To and CC, own addresses, misleading display names,

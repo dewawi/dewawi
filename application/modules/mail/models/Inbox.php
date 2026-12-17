@@ -602,7 +602,7 @@ class Mail_Model_Inbox
 			// A new generation: a late result of an earlier attempt is never taken over.
 			if (!$this->db->query("INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) VALUES (?, ?, ?, ?, 'manual', ?, 'waiting', ?, ?)",
 					[$this->clientId, $mailboxId, $id, $message['rawsha256'], $this->userId, $now, $now])->rowCount()
-				&& !$this->db->query("UPDATE mailai SET state = 'waiting', origin = 'manual', requestedby = ?, rawsha256 = ?, generation = generation + 1, attempts = 0, nextattempt = NULL, error = NULL,"
+				&& !$this->db->query("UPDATE mailai SET state = 'waiting', origin = 'manual', requestedby = ?, rawsha256 = ?, generation = generation + 1, attempts = 0, nextattempt = NULL, error = NULL, detail = NULL,"
 					. ' requested = ?, started = NULL, finished = NULL WHERE clientid = ? AND mailmessageid = ? AND (' . $this->db->quoteInto('state IN (?)', $retry ? ['failed', 'discarded', 'queued'] : ['discarded', 'queued'])
 					. " OR state = 'waiting' AND origin = 'bulk')", [$this->userId, $message['rawsha256'], $now, $this->clientId, $id])->rowCount())
 				$state = match ($this->db->fetchOne('SELECT state FROM mailai WHERE clientid = ? AND mailmessageid = ?', [$this->clientId, $id])) {
@@ -716,7 +716,7 @@ class Mail_Model_Inbox
 			$bulk = (int)$this->db->lastInsertId();
 			// A dropped check starts anew in a new generation, so a late result of an earlier attempt is never taken over.
 			$taken = $this->db->query("UPDATE mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid SET a.state = 'queued', a.origin = 'bulk', a.requestedby = ?,"
-				. ' a.bulkid = ?, a.rawsha256 = m.rawsha256, a.generation = a.generation + 1, a.attempts = 0, a.nextattempt = NULL, a.error = NULL, a.requested = ?, a.started = NULL, a.finished = NULL'
+				. ' a.bulkid = ?, a.rawsha256 = m.rawsha256, a.generation = a.generation + 1, a.attempts = 0, a.nextattempt = NULL, a.error = NULL, a.detail = NULL, a.requested = ?, a.started = NULL, a.finished = NULL'
 				. " WHERE a.clientid = ? AND a.mailmessageid IN ($ids) AND a.state = 'discarded'", [$this->userId, $bulk, $now, $this->clientId])->rowCount();
 			$taken += $this->db->query('INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, created, requested)'
 				. " SELECT m.clientid, m.mailboxid, m.id, m.rawsha256, 'bulk', ?, ?, 'queued', ?, ? FROM mailmessage m WHERE m.clientid = ? AND m.id IN ($ids)",

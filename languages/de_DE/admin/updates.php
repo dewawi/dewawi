@@ -29,6 +29,7 @@
     'UPDATES_MIGRATION_MAIL_AI_ACCESS' => 'E-Mail: eigener KI-Zugang je Mandant (standardmäßig aus)',
     'UPDATES_MIGRATION_MAIL_TRIAGE' => 'E-Mail: Was ist offen? und Aufräumen im Posteingang',
     'UPDATES_MIGRATION_MAIL_MOVE' => 'E-Mail: Archivieren, Spam und Papierkorb auf dem Mailserver (Recht in gemeinsamen Postfächern standardmäßig aus)',
+    'UPDATES_MIGRATION_MAIL_AI_FAILURES' => 'E-Mail: Gründe fehlgeschlagener KI-Prüfungen (ohne Inhalte)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

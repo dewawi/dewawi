@@ -29,6 +29,7 @@
     'UPDATES_MIGRATION_MAIL_AI_ACCESS' => 'Email: own AI access per tenant (off by default)',
     'UPDATES_MIGRATION_MAIL_TRIAGE' => 'Email: what is open? and tidying up in the inbox',
     'UPDATES_MIGRATION_MAIL_MOVE' => 'Email: archive, spam and trash on the mail server (permission in shared mailboxes off by default)',
+    'UPDATES_MIGRATION_MAIL_AI_FAILURES' => 'Email: reasons of failed AI checks (without contents)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

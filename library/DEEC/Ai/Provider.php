@@ -5,8 +5,8 @@
  * returned data themselves; only implementations know endpoints, headers, model names and response formats.
  * Result: ['status' => 'ok', 'data' => array, 'usage' => ?array{input: int, output: int}] or a failure status:
  * timeout (nothing was sent), network, tls, auth, ratelimit (with 'retry' as a Unix time when given), server, request
- * (refused as invalid), refused (declined by the model), invalid (unusable or unexpected response) or unclear (the
- * request may have been processed; never repeated automatically).
+ * (refused as invalid), refused (declined by the model), invalid (unusable or unexpected response, with a fixed 'reason'
+ * that holds no content) or unclear (the request may have been processed; never repeated automatically).
  */
 interface DEEC_Ai_Provider
 {

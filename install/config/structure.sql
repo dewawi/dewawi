@@ -4181,6 +4181,7 @@ CREATE TABLE `mailai` (
   `attempts` tinyint(3) unsigned NOT NULL DEFAULT 0,
   `nextattempt` datetime DEFAULT NULL,
   `error` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `detail` varchar(16) CHARACTER SET ascii DEFAULT NULL,
   `category` varchar(16) CHARACTER SET ascii DEFAULT NULL,
   `priority` varchar(8) CHARACTER SET ascii DEFAULT NULL,
   `reply` varchar(8) CHARACTER SET ascii DEFAULT NULL,
@@ -4216,6 +4217,16 @@ CREATE TABLE `mailaiusage` (
   `outputtokens` int(10) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY (`clientid`, `day`),
   CONSTRAINT `mailaiusage_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailaifailure` (
+  `clientid` int(11) NOT NULL,
+  `day` date NOT NULL,
+  `error` varchar(16) CHARACTER SET ascii NOT NULL,
+  `detail` varchar(16) CHARACTER SET ascii NOT NULL DEFAULT '',
+  `count` int(10) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`clientid`, `day`, `error`, `detail`),
+  CONSTRAINT `mailaifailure_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `mailaiaccess` (

@@ -201,6 +201,12 @@ Entwicklungsstand.
   Bearbeitung und KI-Ergebnis und werden weder neu importiert noch neu geprüft. In gemeinsamen
   Postfächern nur mit dem neuen Mitgliedsrecht *Verschieben erlauben*. Siehe
   [Archivieren, Spam und Papierkorb](docs/mail-inbox.md#archivieren-spam-und-papierkorb-e43).
+- KI-Hinweise: Fehlgeschlagene Prüfungen nennen ihren technischen Grund. Statt pauschal
+  „nicht verwendbar“ unterscheidet DEWAWI z. B. abgeschnittene Antworten (Tokenlimit), ein anderes
+  Modell, ein unerwartetes Format und Verstöße gegen die Ergebnisfelder; jeder fehlgeschlagene Aufruf
+  wird je Tag und Grund gezählt. `mail-ai.php --mode=status` zeigt die Gründe, die Seite *Künstliche
+  Intelligenz* eingeklappt die Fehlgründe von heute und diesem Monat. Gespeichert werden nur feste
+  Codes, keine Inhalte. Siehe [Fehlgründe](docs/mail-inbox.md#failure-reasons).
 
 ### Verbesserungen
 
@@ -744,6 +750,9 @@ Entwicklungsstand.
   Verschieben in gemeinsamen Postfächern, für alle bestehenden Mitglieder 0), `mailmove`
   (Verschiebeaufträge) und `mailmoveitem` (ihre Nachrichten mit Ausgangsort und Ergebnis). Leer;
   keine Datenänderung.
+- Migration `1.1.9-1.2.0/023-mail-ai-failures.sql` (hängt von 022 ab): `mailai.detail` (Grund einer
+  unverwendbaren Antwort) und `mailaifailure` (fehlgeschlagene Aufrufe je Mandant, Tag, Fehler und
+  Grund). Leer; keine Datenänderung, keine Inhalte.
 
 ### Upgrade-Hinweise
 
