@@ -83,6 +83,18 @@ class Sales_Service_PositionConfiguration
 	// $code would conflict with, [position id => code] (empty when it fits as an addition), or null when the option cannot be
 	// chosen even without them (unavailable, an incomplete package, chosen or contained already). Entries of an existing
 	// faulty draft are never part of it, and nothing else of the draft (free texts, other articles, prices) is touched.
+	// The main position the equipment choices of an inquiry belong to: the first created main position of the inquired
+	// machine, so that a copy or a changed order of identical machines never takes them over.
+	public static function inquiryMaster(iterable $positions, array $equipment): ?int
+	{
+		$master = null;
+		foreach($positions as $position) {
+			$row = method_exists($position, 'toArray') ? $position->toArray() : (array)$position;
+			if(empty($row['masterid']) && (int)($row['itemid'] ?? 0) > 0 && (int)$row['itemid'] === (int)($equipment['machine']['itemid'] ?? 0)) $master = min($master ?? (int)$row['id'], (int)$row['id']);
+		}
+		return $master;
+	}
+
 	public static function replacement(array $state, string $code): ?array
 	{
 		$options = array_values($state['options']);

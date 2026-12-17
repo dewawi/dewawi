@@ -295,6 +295,7 @@ $db->delete('itemopt', ['parentid = ?' => $machine, 'clientid = ?' => 500, 'sku 
 echo "PASS: reference case: 12,910 net known with exactly three open prices, confirmation, package contents once, draft with one main and four direct positions, finalization blocked until clarified, identical reprint after master data changes, package counter-check\n";
 
 require __DIR__.'/selection-equipment-editor-db.php';
+require __DIR__.'/selection-equipment-finalize-db.php';
 $db->delete('shopinquirydata', ['id = ?' => $inquiryRow]);
 foreach([$quote, $manualQuote, $inquiryQuote] as $quoteId) { $db->delete('quotepos', ['parentid = ?' => $quoteId]); $db->delete('quote', ['id = ?' => $quoteId]); }
 $db->delete('itemopt', ['parentid = ?' => $foreignItem]); $db->delete('itemoptset', ['id = ?' => $foreignSet]); $db->delete('item', ['id = ?' => $foreignItem]); $db->delete('contact', ['id = ?' => $configContact]);

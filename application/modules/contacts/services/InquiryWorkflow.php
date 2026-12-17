@@ -215,7 +215,7 @@ class Contacts_Service_InquiryWorkflow
 					'possetid' => 0,
 					'sku' => (string)$item['sku'],
 					'title' => (string)$item['title'],
-					'description' => (string)($item['description'] ?? '').($machine ? $this->technicalDescription($summary, $machine) : ''),
+					'description' => implode("\n\n", array_filter([trim((string)($item['description'] ?? '')), $machine ? $this->technicalDescription($summary, $machine) : ''], 'strlen')),
 					'price' => $price,
 					'taxrate' => $taxrate,
 					'quantity' => $quantity,
@@ -403,9 +403,10 @@ class Contacts_Service_InquiryWorkflow
 		// printed machine text; review points stay in the internal notes.
 		foreach ($summary['sections'] as $section) {
 			if (!in_array($section['key'], ['requirements', 'selected', 'checks'], true)) continue;
-			foreach ($section['rows'] as $row) if (($row['key'] ?? '') !== 'price' && ($section['key'] !== 'checks' || in_array($row['key'] ?? '', ['version', 'answer'], true)) && !in_array($row['value'], [$machine['sku'], $machine['title']], true)) $lines[] = htmlspecialchars($row['label'].': '.$row['value'], ENT_QUOTES, 'UTF-8');
+			foreach ($section['rows'] as $row) if (($row['key'] ?? '') !== 'price' && ($section['key'] !== 'checks' || in_array($row['key'] ?? '', ['version', 'answer'], true)) && !in_array($row['value'], [$machine['sku'], $machine['title']], true)) $lines[] = $row['label'].': '.$row['value'];
 		}
-		return '<p><strong>'.htmlspecialchars($this->translate('MESSAGES_INQUIRY_QUOTE_TECHNICAL'), ENT_QUOTES, 'UTF-8').'</strong><br>'.implode('<br>', $lines).'</p>';
+		// Plain text like every position text: printed and edited as it is, one value per line.
+		return implode("\n", array_merge([$this->translate('MESSAGES_INQUIRY_QUOTE_TECHNICAL')], $lines));
 	}
 
 	private function locale(): string

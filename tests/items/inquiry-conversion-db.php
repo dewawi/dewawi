@@ -371,7 +371,7 @@
 	$check($realEg['positions']['PREM']['description'] === 'Enthält: Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF, Leitungsanschluss LTA' && $internal($realEg) && str_contains($realEg['quote']['notes'],'Wartungsvertrag war bei der Anfrage auf Anfrage. Heute gepflegt: 6.390,00 EUR'),'Actual premium or maintenance proposal: '.$realPrem.' / '.$realEg['quote']['notes']);
 	// The printed quote without prices names today's MAG and the requested premium contents, but no requested title, no requested
 	// or current price and no deviation; the internal notes are not printed. The optional option list of the article (today's
-	// catalogue, pdfshowoptions) adds no inquiry detail either.
+	// catalogue, pdfshowoptions) adds no inquiry detail and, without prices, no amount or price state either.
 	Zend_Controller_Action_HelperBroker::getStaticHelper('ViewRenderer')->view = new Zend_View();
 	require_once dirname(__DIR__,2).'/application/modules/sales/controllers/helpers/Positions.php';
 	$internalText = 'Angefragt|Heute:|Abweichung|Inhalt geändert|hieß bei der Anfrage|Standard-Komplettpaket|Wartungsvertrag war';
@@ -380,13 +380,15 @@
 		$pdf = (new DEEC_Pdf())->generate(['module' => 'sales','controller' => 'quote','documentId' => $printed['id'],'output' => 'file']);
 		$text = preg_replace('/\s+/u',' ',shell_exec('pdftotext '.escapeshellarg($pdf['path']).' - 2>/dev/null') ?: '');
 		$shown = $printed === $realWater ? ['Komplettpaket MAG (Standard)','werkseitig montiert'] : ['Premium-Paket','Enthält: Pumpe P3, Schmutzfänger AF1P'];
-		preg_match_all('/.{0,80}(?:'.$internalText.($list ? '' : '|Pumpe IP3|6\.630|15\.270|6\.390|12\.600|EUR|€').').{0,40}/u',$text,$leaks);
+		preg_match_all('/.{0,80}(?:'.$internalText.($list ? '' : '|Pumpe IP3').'|6\.630|15\.270|6\.390|12\.600|EUR|€|auf Anfrage).{0,40}/u',$text,$leaks);
 		$check($text !== '' && !array_filter($shown,fn($part) => !str_contains($text,$part)) && !$leaks[0],'Quote PDF without prices shows internal inquiry details or misses the positions (option list '.$list.'): '.json_encode($leaks[0],JSON_UNESCAPED_UNICODE).' '.substr($text,-600));
 	}
 	// Follow-up questions of the chosen equipment on the same machine and form (restores both).
 	require __DIR__.'/selection-questions-db.php';
 	// Glycol deliveries with supply data and container quantities on the same machine and form (restores list 09).
 	require __DIR__.'/selection-supply-db.php';
+	// The printed quote of a premium inquiry with containers in all price and option list combinations, finalization and reprint.
+	require __DIR__.'/selection-quote-print-db.php';
 	// Back to list 05 for the browser checks (the shop, the takeover and the import of list 09 in tests/ui/inquiry-conversion.py).
 	$restored = $importList($list05);
 	$check($option('P3')['price'] === '1800.0000' && $option('PREM')['price'] === '-1.0000','List 05 not restored: '.json_encode($restored));

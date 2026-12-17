@@ -470,6 +470,32 @@ sub-position are not listed again as optional equipment, and standard equipment 
 group with a chosen option or package content is not listed as included. Existing documents keep
 their positions and values.
 
+Quote editor: each configured main position shows its equipment at a glance (chosen package with
+contents or individual configuration, accessories supplied loose, services, quantities such as
+"3 × …") with the open points below; the options follow grouped by option set, packages first,
+groups without a choice collapsed. Contained options show their package, a conflicting option its
+reason. A conflicting option that is choosable without the conflicting choices offers "Ersetzen":
+the confirmation names exactly the dropped positions (a package with its contents) and the net
+price change, the server repeats the check under the document lock and changes nothing if the
+draft changed meanwhile or the user may not delete positions. "Auf Einzelkonfiguration wechseln"
+removes only the package position after naming it with its contents and price; other options,
+manual prices and free texts stay and no content is added as a single option. An option can only be
+added to the main position of its own article. Both entry paths (quote draft from an inquiry or
+the internal sizing, and a manual quote) use the same option data and rules. With several
+identical machines each main position is evaluated on its own; the equipment choices of the
+inquiry belong to the machine created for it (its first main position), also after copying and
+reordering, and pass to a remaining copy only when that machine is deleted. Tests:
+`tests/items/selection-equipment-editor-db.php`, `tests/items/selection-equipment-finalize-db.php`
+and `tests/ui/sales-equipment.py`.
+
+Quote print: the design data of a sized machine is plain text with one value per line (older
+texts with simple markup are printed as text). A chosen option whose price is still open prints
+"auf Anfrage" instead of an amount in a draft; finalization stays blocked until it is priced.
+Without `pdfshowprices` no amount and no price state is printed, also not in the optional
+equipment list (`pdfshowoptions`); only an unavailable option keeps its state. A finalized quote is
+reprinted from its stored original, unchanged by later option, group or price changes. Test:
+`tests/items/selection-quote-print-db.php`.
+
 Older inquiries after a catalogue change: the stored choice and its integrity proof stay unchanged
 when a new option list is imported; an open form whose offer changed returns to review. The quote
 takeover compares each documented choice with today's offer of the article (maintained options of

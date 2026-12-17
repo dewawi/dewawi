@@ -192,22 +192,19 @@ class DEEC_Document_FinalizeValidator
 			foreach ($state['ambiguous'] as $positionId => $code) $result['errors'][$positionId][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_AMBIGUOUS', [$code])]];
 			$result['open'] += $state['open'];
 		}
-		// A quote prepared from an inquiry also keeps its required equipment choices open until the machine's main position
-		// has a chosen option in the named groups (looked up only when the quote has an item main position).
-		$mains = [];
+		// A quote prepared from an inquiry also keeps its required equipment choices open until the main position of the
+		// inquired machine has a chosen option in the named groups; identical copies do not answer or inherit them.
+		$hasMain = false;
 		foreach ($positions as $position) {
 			$row = method_exists($position, 'toArray') ? $position->toArray() : (array)$position;
-			if (empty($row['masterid']) && (int)($row['itemid'] ?? 0) > 0) $mains[] = $row;
+			$hasMain = $hasMain || (empty($row['masterid']) && (int)($row['itemid'] ?? 0) > 0);
 		}
-		$equipment = $controller === 'quote' && $mains ? $this->inquiryEquipment((int)($this->document['id'] ?? 0)) : null;
-		if ($equipment !== null) {
-			foreach ($mains as $row) {
-				if ((int)$row['itemid'] !== (int)($equipment['machine']['itemid'] ?? 0)) continue;
-				$open = Sales_Service_PositionConfiguration::openInquiryChoices($states[(int)$row['id']] ?? null, $equipment);
-				foreach ($open['required'] as $groups) $result['errors'][(int)$row['id']][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_CHOICE_REQUIRED', [implode(', ', $groups)])]];
-				foreach ($open['supplier'] as $group) $result['warnings'][(int)$row['id']][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_CHOICE_SUPPLIER', [$group])]];
-				break;
-			}
+		$equipment = $controller === 'quote' && $hasMain ? $this->inquiryEquipment((int)($this->document['id'] ?? 0)) : null;
+		$master = $equipment !== null ? Sales_Service_PositionConfiguration::inquiryMaster($positions, $equipment) : null;
+		if ($master !== null) {
+			$open = Sales_Service_PositionConfiguration::openInquiryChoices($states[$master] ?? null, $equipment);
+			foreach ($open['required'] as $groups) $result['errors'][$master][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_CHOICE_REQUIRED', [implode(', ', $groups)])]];
+			foreach ($open['supplier'] as $group) $result['warnings'][$master][] = ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION', [$translate('POSITIONS_CONFIGURATION_CHOICE_SUPPLIER', [$group])]];
 		}
 		return $result;
 	}

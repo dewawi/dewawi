@@ -110,14 +110,13 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 			foreach ($state['ambiguous'] as $code) $notes[$masterId][] = $translate('POSITIONS_CONFIGURATION_AMBIGUOUS', [$code]);
 			foreach ($state['open'] as $code) $notes[$masterId][] = $translate('POSITIONS_CONFIGURATION_PRICE_OPEN', [$name($code)]);
 		}
-		// Equipment choices of the inquiry a quote was prepared from that are still open.
+		// Equipment choices of the inquiry a quote was prepared from that are still open, at the machine of the inquiry.
 		$equipment = $params['parent'] === 'quote' ? (new DEEC_Document_FinalizeValidator())->inquiryEquipment((int)$params['parentid']) : null;
-		foreach ($equipment !== null ? $positions : [] as $position) {
-			if ($position->masterid || (int)$position->itemid !== (int)($equipment['machine']['itemid'] ?? 0)) continue;
-			$open = Sales_Service_PositionConfiguration::openInquiryChoices($this->configurationState[(int)$position->id] ?? null, $equipment);
-			foreach ($open['required'] as $groups) $notes[(int)$position->id][] = $translate('POSITIONS_CONFIGURATION_CHOICE_REQUIRED', [implode(', ', $groups)]);
-			foreach ($open['supplier'] as $group) $notes[(int)$position->id][] = $translate('POSITIONS_CONFIGURATION_CHOICE_SUPPLIER', [$group]);
-			break;
+		$master = $equipment !== null ? Sales_Service_PositionConfiguration::inquiryMaster($positions, $equipment) : null;
+		if ($master !== null) {
+			$open = Sales_Service_PositionConfiguration::openInquiryChoices($this->configurationState[$master] ?? null, $equipment);
+			foreach ($open['required'] as $groups) $notes[$master][] = $translate('POSITIONS_CONFIGURATION_CHOICE_REQUIRED', [implode(', ', $groups)]);
+			foreach ($open['supplier'] as $group) $notes[$master][] = $translate('POSITIONS_CONFIGURATION_CHOICE_SUPPLIER', [$group]);
 		}
 		return $notes;
 	}
@@ -250,7 +249,7 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 	// Option rules of the main positions protect configured documents also against direct requests.
 	private function isConfigured(array $params): bool
 	{
-		return $params['type'] === 'pos' && in_array($params['parent'], Sales_Service_PositionConfiguration::DOCUMENTS, true);
+		return ($params['type'] ?? '') === 'pos' && in_array($params['parent'] ?? '', Sales_Service_PositionConfiguration::DOCUMENTS, true);
 	}
 
 	protected function getPositionSnapshot(array $params): ?array

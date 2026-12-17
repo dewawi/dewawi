@@ -73,7 +73,18 @@ class Sales_Service_DocumentPayloadService
 			'positionSets' => empty($options['historical_snapshot']) ? $positionSets : [],
 			'footers' => $footers,
 			'settings' => $this->buildPdfSettings($document, $controller),
+			'openPrices' => empty($options['historical_snapshot']) ? $this->openPrices($document, $controller) : [],
 		];
+	}
+
+	// Chosen options of configured main positions whose selling price is still open: printed on request, never as free.
+	protected function openPrices(array $document, string $controller): array
+	{
+		if (!in_array($controller, Sales_Service_PositionConfiguration::DOCUMENTS, true)) return [];
+		$class = 'Sales_Model_DbTable_' . ucfirst($controller) . 'pos';
+		$open = [];
+		foreach (Sales_Service_PositionConfiguration::forCurrentClient()->evaluate((new $class())->getPositions((int)$document['id'])) as $state) $open += $state['open'];
+		return array_fill_keys(array_keys($open), true);
 	}
 
 	// Read-only export preflight; normal PDF generation never invokes these checks.

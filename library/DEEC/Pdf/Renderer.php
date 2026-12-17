@@ -349,13 +349,14 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		$imageX = $x;
 		if ($image) { $x += 28; $width -= 28; }
 		$lines = [];
-		foreach ([[$position->sku,''],[$position->title,'B'],[$position->description,'']] as $field => [$text,$style]) {
+		foreach ([[$position->sku,''],[$position->title,'B'],[$this->plain($position->description),'']] as $field => [$text,$style]) {
 			if (!$prices && $field === 0) continue;
 			foreach ($this->layout(trim((string)$text),$width,$size,$style) as $i => $line) $lines[] = [$line,$style,$i === 0 ? 2 : 0];
 		}
 		$pitch = $size * 1.25 * 25.4 / 72;
 		$fixed = [[15,10,$number,'C'],[145,25,(string)$position->quantity,'C'],[170,25,(string)$position->uom,'C']];
-		if ($prices) $fixed = [[15,10,$number,'C'],[123,10,(string)$position->quantity,'C'],[133,12,(string)$position->uom,'C'],[145,25,(string)$position->price,'C'],[170,25,(string)$position->total,'C']];
+		$open = isset($this->payload['openPrices'][(int)$position->id]) ? $this->label('DOCUMENTS_OPTION_ON_REQUEST') : null;
+		if ($prices) $fixed = [[15,10,$number,'C'],[123,10,(string)$position->quantity,'C'],[133,12,(string)$position->uom,'C'],[145,25,$open ?? (string)$position->price,'C'],[170,25,$open ?? (string)$position->total,'C']];
 		else $fixed[] = [25+$indent,25-$indent,(string)$position->sku,'C'];
 		$fixedHeight = 0;
 		foreach ($fixed as [$cx,$cw,$text,$align]) $fixedHeight = max($fixedHeight,count($this->layout($text,$cw,$size))*$pitch);
@@ -521,6 +522,15 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		}
 	}
 
+	// Position and option texts are printed as plain text; the simple markup of older or imported texts becomes line breaks.
+	private function plain(?string $text): string
+	{
+		$text = (string)$text;
+		if (!preg_match('~</?(?:p|br|div|strong|b|em|i|u|span|ul|ol|li)\b[^>]*>~i', $text)) return $text;
+		$text = preg_replace(['~<li\b[^>]*>~i', '~<(?:br\s*/?|/p|/div|/li)>~i'], ['– ', "\n"], $text);
+		return trim(preg_replace("~\n{3,}~", "\n\n", html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+	}
+
 	private function included($option): bool
 	{
 		$price = $option->price ?? null;
@@ -538,7 +548,7 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		$this->flow($this->label('DOCUMENTS_OPTION_INCLUDED').':',$x,$width,9,'B');
 		foreach ($lines as $option) {
 			$this->flow('– '.trim(($option->sku ?? '').' '.($option->title ?? '')),$x,$width);
-			if (!empty($option->description)) $this->flow($option->description,$x+5,$width-5,8);
+			if (!empty($option->description)) $this->flow($this->plain($option->description),$x+5,$width-5,8);
 		}
 	}
 
@@ -584,7 +594,8 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 			}
 			foreach ($options as $option) {
 				$price = $option->price ?? null;
-				$value = $included ? $this->label('DOCUMENTS_OPTION_INCLUDED') : ((is_numeric($price) && (float)$price === -1.0) ? $this->label('DOCUMENTS_OPTION_ON_REQUEST') : ((is_numeric($price) && (float)$price === -2.0) ? $this->label('DOCUMENTS_OPTION_UNAVAILABLE') : (string)$price));
+				// Without prices the option list names no amount and no price state, only an unavailable option.
+				$value = $included ? $this->label('DOCUMENTS_OPTION_INCLUDED') : ((is_numeric($price) && (float)$price === -2.0) ? $this->label('DOCUMENTS_OPTION_UNAVAILABLE') : (empty($this->payload['settings']['showPrices']) ? '' : ((is_numeric($price) && (float)$price === -1.0) ? $this->label('DOCUMENTS_OPTION_ON_REQUEST') : (string)$price)));
 				$skuLines = $this->layout((string)($option->sku ?? ''),15);
 				$titleLines = $this->layout((string)($option->title ?? ''),130,9,$included ? 'B' : '');
 				$height = max(count($skuLines),count($titleLines),count($this->layout($value,30)))*4;
@@ -592,7 +603,7 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 				$this->text((string)($option->sku ?? ''),15,$this->y,15);
 				$this->text((string)($option->title ?? ''),30,$this->y,130,9,$included ? 'B' : '');
 				$this->text($value,160,$this->y,30,9,'','R'); $this->y += $height;
-				if (!empty($option->description)) $this->flow($option->description,30,120);
+				if (!empty($option->description)) $this->flow($this->plain($option->description),30,120);
 			}
 			$this->line(15,$this->y+1,195,$this->y+1); $this->y += 4;
 		}
