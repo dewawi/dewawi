@@ -1,4 +1,4 @@
-/* Mail module: server discovery for mailbox setup, folder navigation, automatic read marking and the compose editor. Uses the global AJAX CSRF header. */
+/* Mail module: server discovery for mailbox setup, folder navigation, moving messages, automatic read marking and the compose editor. Uses the global AJAX CSRF header. */
 $(function () {
 	var $setup = $('form[data-mail-setup]');
 	if ($setup.length) {
@@ -44,6 +44,29 @@ $(function () {
 		var $select = $(this), $confirm = $select.closest('form').find('[data-mail-self-confirm]');
 		var update = function () { $confirm.prop('hidden', $select.val() !== String($select.data('mail-self'))); };
 		$select.on('change', update);
+		update();
+	});
+
+	// Moving messages of the list: the number selected, "all" over all pages ticks the rows shown and unticking one leaves
+	// it out; the target buttons wait for a selection, and a request is sent once (the server also ignores a repetition).
+	$('form[data-mail-move]').each(function () {
+		var $form = $(this), total = parseInt($form.data('mail-move-total'), 10) || 0, busy = false;
+		var $all = $form.find('[data-mail-move-all]'), $count = $form.find('[data-mail-move-count]'), $buttons = $form.find('button[name=target]');
+		var $rows = $('input[name="pick[]"]').filter(function () { return this.getAttribute('form') === $form.attr('id'); });
+		var update = function () {
+			var ticked = $rows.filter(':checked').length;
+			var selected = $all.prop('checked') ? total - ($rows.length - ticked) : ticked;
+			$count.text(selected);
+			$buttons.prop('disabled', selected < 1);
+		};
+		$all.on('change', function () { $rows.prop('checked', $all.prop('checked')); update(); });
+		$rows.on('change', update);
+		$form.on('submit', function () {
+			if (busy) return false;
+			busy = true;
+			setTimeout(function () { $buttons.prop('disabled', true); }, 0);
+		});
+		$form.find('[data-mail-move-count-wrap]').prop('hidden', false);
 		update();
 	});
 

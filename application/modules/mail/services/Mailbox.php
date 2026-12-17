@@ -465,7 +465,7 @@ class Mail_Service_Mailbox
 		return [
 			// Deactivated, deleted and moved accounts stay listed, without access (DEEC_Mail_Access::context()), until removed.
 			// Profile data only of accounts of this tenant: one moved to another tenant shows none from there (name null).
-			'members' => $this->db->fetchAll('SELECT mu.userid AS id, u.name, u.email, mu.canwork, mu.cansend, (u.id IS NOT NULL AND u.activated = 1 AND u.deleted = 0) AS active'
+			'members' => $this->db->fetchAll('SELECT mu.userid AS id, u.name, u.email, mu.canwork, mu.cansend, mu.canmove, (u.id IS NOT NULL AND u.activated = 1 AND u.deleted = 0) AS active'
 				. ' FROM mailboxuser mu LEFT JOIN user u ON u.id = mu.userid AND u.clientid = mu.clientid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name IS NULL, u.name, mu.userid',
 				[$this->clientId, (int)$row['id']]),
 			'candidates' => $this->db->fetchAll('SELECT u.id, u.name FROM user u WHERE u.clientid = ? AND u.activated = 1 AND u.deleted = 0 AND NOT EXISTS (SELECT 1 FROM mailboxuser mu WHERE mu.clientid = ? AND mu.mailboxid = ? AND mu.userid = u.id) ORDER BY u.name, u.id',
@@ -482,11 +482,12 @@ class Mail_Service_Mailbox
 
 	/**
 	 * Membership changes; giving oneself access needs an explicit confirmation and is logged separately. A new member may
-	 * also get the permission to work on requests together ($canWork); an existing membership stays as it is. Only an
+	 * also get the permissions to work on requests together ($canWork), to send ($canSend) and to move messages on the server
+	 * ($canMove); an existing membership stays as it is. Only an
 	 * effective change is logged, in the same transaction: repeated, parallel and void requests leave no entry. A removed
 	 * member's checks of existing messages end in that transaction (Mail_Service_Ai::revoke()).
 	 */
-	public function member(int $id, int $userId, bool $add, bool $confirmSelf, bool $canWork = false, bool $canSend = false): void
+	public function member(int $id, int $userId, bool $add, bool $confirmSelf, bool $canWork = false, bool $canSend = false, bool $canMove = false): void
 	{
 		$this->sharedAdmin($id);
 		if ($add) {
@@ -494,20 +495,21 @@ class Mail_Service_Mailbox
 			if (!$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
 			if ($userId === $this->userId && !$confirmSelf) throw new DomainException('MAIL_MEMBER_SELF_CONFIRM');
 		}
-		$this->logged(function () use ($id, $userId, $add, $canWork, $canSend): void {
+		$this->logged(function () use ($id, $userId, $add, $canWork, $canSend, $canMove): void {
 			if (!$add) {
 				if (!$this->db->delete('mailboxuser', ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId])) return;
 				$this->log($id, 'member_removed', $userId);
 				Mail_Service_Ai::revoke($this->db, $this->clientId, $userId, $id, $this->userId);
 				return;
 			}
-			// The send permission comes only with an explicit choice; an existing membership keeps its permissions.
-			$added = $this->db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, canwork, cansend, created, createdby) VALUES (?, ?, ?, ?, ?, ?, ?)',
-				[$this->clientId, $id, $userId, $canWork ? 1 : 0, $canSend ? 1 : 0, date('Y-m-d H:i:s'), $this->userId])->rowCount();
+			// The send and move permissions come only with an explicit choice; an existing membership keeps its permissions.
+			$added = $this->db->query('INSERT IGNORE INTO mailboxuser (clientid, mailboxid, userid, canwork, cansend, canmove, created, createdby) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+				[$this->clientId, $id, $userId, $canWork ? 1 : 0, $canSend ? 1 : 0, $canMove ? 1 : 0, date('Y-m-d H:i:s'), $this->userId])->rowCount();
 			if (!$added) return;
 			$this->log($id, $userId === $this->userId ? 'member_self_added' : 'member_added', $userId);
 			if ($canWork) $this->log($id, 'member_work_granted', $userId);
 			if ($canSend) $this->log($id, 'member_send_granted', $userId);
+			if ($canMove) $this->log($id, 'member_move_granted', $userId);
 		});
 	}
 
@@ -542,6 +544,22 @@ class Mail_Service_Mailbox
 		$this->logged(function () use ($id, $userId, $canSend): void {
 			if ($this->db->update('mailboxuser', ['cansend' => $canSend ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'cansend <> ?' => $canSend ? 1 : 0]))
 				$this->log($id, $canSend ? ($userId === $this->userId ? 'member_send_self' : 'member_send_granted') : 'member_send_revoked', $userId);
+		});
+	}
+
+	/**
+	 * Permission of a member to move messages of the shared mailbox on the mail server (archive, junk, trash, back to the
+	 * INBOX; Mail_Service_Move), which changes the mailbox for every member. Separate from reading, working together,
+	 * sending and AI hints; a move already requested is checked again when it is executed. Only an effective change is logged.
+	 */
+	public function moving(int $id, int $userId, bool $canMove): void
+	{
+		$this->sharedAdmin($id);
+		if ($canMove && !$this->db->fetchOne('SELECT id FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$userId, $this->clientId])) throw new DomainException('MAIL_MEMBER_INVALID');
+		if ($this->db->fetchOne('SELECT 1 FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ?', [$this->clientId, $id, $userId]) === false) throw new DomainException('MAIL_MEMBER_INVALID');
+		$this->logged(function () use ($id, $userId, $canMove): void {
+			if ($this->db->update('mailboxuser', ['canmove' => $canMove ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'canmove <> ?' => $canMove ? 1 : 0]))
+				$this->log($id, $canMove ? 'member_move_granted' : 'member_move_revoked', $userId);
 		});
 	}
 

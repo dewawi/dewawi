@@ -96,7 +96,12 @@ it creates no rows and checks nothing until an editor starts it. 021 adds the in
 `mailmessage.bulkkind` and `bulkkey` (header features of mass mail and the List-Id of a mailing;
 NULL until the mail worker has read the stored original of an existing message), `mark`, `markby`
 and `marked` (a member's correction: important, or done in a personal mailbox) and `mailreview`
-(the end of a user's last review per mailbox); it creates no rows and changes no data. The 1.1.8
+(the end of a user's last review per mailbox); it creates no rows and changes no data. 022 adds
+moving messages on the mail server: `mailboxuser.canmove` (the explicit move permission of a member
+of a shared mailbox, withdrawn for every existing member), `mailmove` (a user's request: mailbox,
+source and target folder, state, the request a move back reverses) and `mailmoveitem` (its fixed
+messages with the server location they had, outcome, reason and new location); it creates no rows
+and changes no data. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

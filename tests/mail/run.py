@@ -63,7 +63,7 @@ try:
     make_pki(work/'pki')
     listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
     ports = {name: free_port() for name in [*listeners, 'closed']}
-    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy', 'composeother', 'ai', 'aiother', 'aipersonal', 'aipersonalother'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
+    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy', 'composeother', 'ai', 'aiother', 'aipersonal', 'aipersonalother', 'move', 'moveshared', 'moveother', 'moveflow', 'moveflowshared'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
     # The longest storable mailbox password (DEEC_Mail_Credentials::MAX_PASSWORD bytes), multibyte.
     pad = 725 - len(accounts['reconcile']['password'].encode())
     accounts['reconcile']['password'] += 'ü' * (pad // 2) + 'x' * (pad % 2)
@@ -128,6 +128,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/ai_personal.php')], check=True, env=env)
     # Inbox triage: what is open, tidy-up groups, reviews and marks (E4.2).
     subprocess.run(['php', str(root/'tests/mail/triage.php')], check=True, env=env)
+    # Moving messages on the mail server: rights, lists, server effect, move back and failures (E4.3).
+    subprocess.run(['php', str(root/'tests/mail/move.php')], check=True, env=env)
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/ai_api.py'), str(work)], check=True, env=env)
     # Personal sending over port 465 (implicit TLS, certificate checked) in a network namespace of its own.
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/port465.py'), str(work)], check=True, env=env)
@@ -157,6 +159,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_personal_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/triage_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/move_flow.py'), str(work), address])
         if result.returncode:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)

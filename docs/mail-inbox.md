@@ -1706,6 +1706,56 @@ filtering and paging request no AI check and change nothing on the mail server.
   per start from the head of the stored original (index `bulk_pending`); until then they are no
   candidates for tidying up. An original that cannot be read records none.
 
+### Archivieren, Spam und Papierkorb (E4.3)
+
+Messages of one mailbox can be moved on its mail server into the archive, the junk folder or the
+trash, and back into the INBOX, only when a user asks for it. Nothing is moved, deleted or emptied
+automatically; there are no rules and no permanent deletion, and the trash is never emptied.
+
+- **Where.** The list of one mailbox (a folder, *Posteingang* of one mailbox, a view or a tidy-up
+  group) shows a bar *Verschieben im Postfach „Name“* with the number selected and the targets the
+  account has (*Archivieren*, *In Spam verschieben*, *In den Papierkorb*; *In den Posteingang* in
+  other folders): one existing folder per role as the folder discovery recognised it (special-use
+  flag or name); a role with two folders offers none, and no folder is ever created. The rows get a tick box; *Alle n Nachrichten dieser Liste auswählen (alle Seiten)*
+  covers every message of the list over all pages, and rows unticked on the page shown stay out. The
+  list of all inboxes together and lists with removed messages offer no move. A message page offers
+  the same targets. No confirmation per message: the bar names the mailbox and the number, a shared
+  mailbox adds *Das Verschieben gilt auf dem Mailserver für alle Mitglieder*.
+- **Exactly what was shown.** A request covers the ticked rows, or the list as shown up to its newest
+  message (`upto`) with a digest of that set. Messages that arrive while the user selects are never
+  included; when a listed message left the list or one joined below `upto`, nothing is moved and the
+  list says it changed. A request is a job (`mailmove`) with its fixed messages and the server
+  location each had (`mailmoveitem`); a repeated click with the same request token returns the same
+  job. At most 5,000 messages per request.
+- **Outcome.** The list shows *Nach „Archiv“ verschoben: n*, messages that wait for the next
+  retrieval, messages not moved with the reason (permission withdrawn, request older than an hour,
+  no MOVE on the server, target or source folder missing, folder read-only, message changed since:
+  another location, a renumbered folder or marked important, refused by the server) and unclear
+  messages separately, and *Rückgängig machen* while moved messages are still where the move put
+  them. The undo moves them back to the folder they came from.
+- **Rights.** Owners of personal mailboxes move their messages. In shared mailboxes only members with
+  *Verschieben erlauben* (`mailboxuser.canmove`, granted by an administrator per member and logged)
+  may move; reading, *Bearbeiten erlauben*, the send permission, AI hints and administration never
+  imply it, and migration `022` grants it to nobody. Tenant, membership and the permission are
+  checked when a request is made and again when it is executed: a permission withdrawn meanwhile
+  moves nothing.
+- **On the server.** One `UID MOVE` (RFC 6851) of listed UIDs of the opened folder per 200 messages
+  into a folder of the same account; never a copy followed by a deletion, never `EXPUNGE`, never a
+  folder created. Without the MOVE capability nothing is moved and the reason says so. The request
+  runs at once when no retrieval holds the mailbox, otherwise with the next retrieval, under the same
+  lock (`Mail_Service_Sync::lock()`), before the folders are read. A message counts as moved only
+  when the server reported its new location (COPYUID) or it is found in the target afterwards with
+  the same Message-ID and content; a message left in the source is not moved, one found neither
+  there nor in the target is unclear (a second client moved or deleted it) and is followed by the
+  next retrieval. When the connection ends during the command, the messages are compared with source
+  and target first and the command is never sent blindly again.
+- **Identity.** A moved message keeps its record, attachments, ERP assignments, processing state,
+  AI result and sending history; only its server location changes. Retrieval finds it known at the
+  new location: neither the move nor the move back is a new arrival, imports anything or causes an
+  AI check. Read state changes still waiting for the old location are dropped, as for a move found by
+  the retrieval. In shared mailboxes only the INBOX and released folders are listed, so a message
+  moved elsewhere leaves the list for every member.
+
 ### Read state, search and filters
 
 - Read state is per user (`mailmessageuser`), falling back to the flag at import.
@@ -1750,7 +1800,7 @@ mailbox details name the read state rule and the open changes.
 - Back up the database (all `mail*` tables, including `mailmessageuser`,
   `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
   `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`, `mailai`,
-  `mailaiusage`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`), `files/mail/`
+  `mailaiusage`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`), `files/mail/`
   (originals, draft attachments and prepared sent messages)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
@@ -1910,6 +1960,17 @@ tenant); the old messages stay in the existing mailbox.
   the check, 150 in all) and 50 (40 and 50), and 20,000 further messages. `tests/mail/triage_flow.py`
   adds HTTP, CSRF and method checks and Chromium in German and English at 1280/390 px (tabs, ranked
   view, message and back, *Erledigt*, groups, *Doch wichtig*, review) with screenshots.
+  `tests/mail/move.php` covers moving on the synthetic IMAP server: rights (owner, non-member,
+  reader, editor, members with the move permission, administrator, other tenant, tenant switch,
+  permission withdrawn between request and execution, invalid ids, targets and tokens), one message
+  with attachment, ERP assignment and pending read state, 447 messages over nine pages without
+  unticked rows and late arrivals, double clicks, changed lists, two members at once, the move back,
+  no new arrival or AI check after either (a real arrival as positive control), and the failures:
+  no MOVE, a target removed on the server, a changed UIDVALIDITY, a second client, a partial move, a
+  connection lost during and before the command, no COPYUID, expiry and a message marked important
+  meanwhile. `tests/mail/move_flow.py` adds HTTP, CSRF and method checks, readers and other tenants,
+  and Chromium in German and English at 1280/390 px (count, all pages and unticked rows, archive with
+  outcome and undo, one message to the trash and back) with screenshots.
   `tests/mail/links.php` covers assignments on the service level: suggestions (unique and
   ambiguous addresses, contact persons, the same address at two companies, deleted contacts,
   sent mail with several recipients, Reply-To and CC, own addresses, misleading display names,
@@ -2382,6 +2443,16 @@ each message of the place once, so their cost grows with the size of the INBOX: 
 suite (about 64,000 messages in the database, more than the 32 MB buffer pool holds) the same open
 view took 5.3 s, the overview 3.7 s and the tidy groups 2.4 s. Mailboxes of that size need a buffer
 pool that holds the message table.
+
+### Move measurements (E4.3)
+
+`tests/mail/move.php`, isolated MariaDB 10.11 and the synthetic IMAP server: one message takes 6
+IMAP commands in the web request (greeting check, login, SELECT, `UID MOVE`, LOGOUT and the
+capability check); 447 messages over nine pages took 8 commands, 3 of them `UID MOVE` (200, 200,
+47), and 1.5 s including the local update of every message. The location reported by the server is
+taken over without searching; only messages without one are compared (EXAMINE, FETCH, a SEARCH by
+Message-ID and the content of at most ten candidates). No message has to be opened to move it, and
+moving, the move back and the following retrievals caused no AI call and no work item.
 
 ## Architecture decisions (E1B.4)
 

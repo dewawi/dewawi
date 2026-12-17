@@ -4,7 +4,8 @@
 // are retrieved (Mail_Service_Folders::enabled()) on their own schedule, all over one connection. Messages are only read;
 // in personal mailboxes the read state is also kept in step with the server (read state changes of the owner are written
 // as \Seen to the folder they were made in, changes made elsewhere are adopted). Shared mailboxes keep an individual read
-// state per member and never change the server.
+// state per member. The only other change is a move a user requested (Mail_Service_Move), executed here under the same
+// lock when the request could not run at once.
 // Identity: tenant + mailbox + server location (folder, UIDVALIDITY, UID). Each server copy maps to at most one
 // local message and vice versa; content checksums alone never merge two messages that are both on the server.
 // New arrivals: a message that arrives in the INBOX after a complete retrieval of it is a new arrival: in a shared mailbox
@@ -75,7 +76,7 @@ class Mail_Service_Sync
 	public function run(int $clientId, int $mailboxId, float $deadline): array
 	{
 		$result = ['mailbox' => $mailboxId, 'client' => $clientId, 'status' => 'busy', 'imported' => 0, 'linked' => 0, 'skipped' => 0, 'removed' => 0, 'ambiguous' => 0, 'pending' => 0,
-			'written' => 0, 'refused' => 0, 'cancelled' => 0, 'adopted' => 0, 'folders' => 0, 'failed' => 0, 'copied' => 0, 'copyfailed' => 0];
+			'written' => 0, 'refused' => 0, 'cancelled' => 0, 'adopted' => 0, 'folders' => 0, 'failed' => 0, 'copied' => 0, 'copyfailed' => 0, 'moved' => 0, 'remaining' => 0, 'unclear' => 0];
 		$lock = self::lock($clientId, $mailboxId);
 		if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) return $result;
 		try {
@@ -97,6 +98,8 @@ class Mail_Service_Sync
 					// Copies of sent messages first (one APPEND each, Mail_Service_SentCopy), so this run can already import them.
 					$copies = new Mail_Service_SentCopy($this->db);
 					$result = $this->add($result, $copies->run($imap, $mailbox, $deadline));
+					// Requested moves next: compared and executed before the folders are read, so this run finds the messages at their new location.
+					$result = $this->add($result, (new Mail_Service_Move($this->db))->run($imap, $mailbox, $deadline));
 					$changes = $mailbox['type'] === 'personal' ? $this->changes($mailbox, $folders) : [];
 					// The INBOX first and in every run; a requested retrieval (also after account changes) compares it completely.
 					$result = $this->process($imap, $mailbox, $folders[self::FOLDER], $changes[self::FOLDER] ?? [], $deadline, $requested, $attempt) + $result;

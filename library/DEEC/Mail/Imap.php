@@ -1,8 +1,9 @@
 <?php
 
 // Minimal IMAP4rev1 client. Every command passes allowed(): the client lists the folders, examines or selects one folder,
-// fetches with BODY.PEEK and can only set or remove \Seen on explicitly listed UIDs; it never changes other flags, deletes,
-// moves or copies messages or creates, renames, deletes or subscribes folders. TLS is mandatory and always verified; the socket connects to the address
+// fetches with BODY.PEEK, can only set or remove \Seen on explicitly listed UIDs and move explicitly listed UIDs into
+// another folder of the account with UID MOVE (move()); it never changes other flags, deletes, expunges or copies
+// messages or creates, renames, deletes or subscribes folders. TLS is mandatory and always verified; the socket connects to the address
 // checked by the network policy.
 final class DEEC_Mail_Imap
 {
@@ -22,8 +23,8 @@ final class DEEC_Mail_Imap
 	// Continuations (literals) written so far; tells whether a message of append() left this side.
 	private int $continued = 0;
 
-	// Reading commands, FETCH only of metadata and BODY.PEEK sections; the only changes are \Seen on listed UIDs and
-	// APPEND of one message (a sent message to a Sent folder, see append()). Folders are listed with fixed arguments and
+	// Reading commands, FETCH only of metadata and BODY.PEEK sections; the only changes are \Seen on listed UIDs, UID MOVE
+	// of listed UIDs into a named folder (see move()) and APPEND of one message (a sent message to a Sent folder, see append()). Folders are listed with fixed arguments and
 	// opened by a quoted name of printable ASCII (IMAP modified UTF-7), never by a literal.
 	public static function allowed(string $command): bool
 	{
@@ -31,7 +32,7 @@ final class DEEC_Mail_Imap
 		$uids = '[0-9]+(?:,[0-9]+)*';
 		$folder = '"(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\\\[\\\\"]){1,' . self::MAX_FOLDER . '}"';
 		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|(?:LIST|LSUB) "" "\*"|(?:EXAMINE|SELECT) ' . $folder . '(?: \(CONDSTORE\))?'
-			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID SEARCH HEADER Message-ID "' . self::MESSAGE_ID . '"|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\)'
+			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID SEARCH HEADER Message-ID "' . self::MESSAGE_ID . '"|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\)|UID MOVE ' . $uids . ' ' . $folder
 			. '|APPEND ' . $folder . ' \(\\\\Seen\) \{[1-9][0-9]{0,8}\})$/D', $command);
 	}
 
@@ -294,6 +295,56 @@ final class DEEC_Mail_Imap
 		catch (DEEC_Mail_ImapException $exception) { throw $this->continued > $sent ? new DEEC_Mail_ImapException('unclear') : $exception; }
 		if ($status === null) return null;
 		return preg_match('/^\[APPENDUID ([1-9][0-9]{0,9}) ([1-9][0-9]{0,9})\]/i', $status, $match) && (int)$match[1] <= 4294967295 && (int)$match[2] <= 4294967295 ? [(int)$match[1], (int)$match[2]] : [];
+	}
+
+	/** Whether the server can move messages (MOVE, RFC 6851); without it nothing is moved, never by copying and deleting. */
+	public function canMove(): bool { return in_array('MOVE', $this->capabilities, true); }
+
+	// UIDs moved per command at most.
+	public const MAX_MOVE = 1000;
+
+	/**
+	 * Moves the listed UIDs of the folder opened with select() into $folder of the same account (UID MOVE, RFC 6851). The
+	 * server moves each message or leaves it, also when it refuses part of the set. Returns null when it refused (NO or
+	 * BAD), otherwise the new locations it reported with COPYUID (RFC 4315): uidvalidity of the target and target UID per
+	 * source UID; uidvalidity null and no UIDs when it reported none. UIDs no longer in the folder are skipped by the
+	 * server. Only the reported locations are certain: everything else is compared with the folders afterwards.
+	 * @param list<int> $uids @return ?array{uidvalidity: ?int, uids: array<int, int>}
+	 * @throws DEEC_Mail_ImapException unclear when the connection failed once the command was on its way
+	 */
+	public function move(array $uids, string $folder): ?array
+	{
+		$uids = array_values(array_unique(array_map('intval', $uids)));
+		if (!$uids || count($uids) > self::MAX_MOVE || min($uids) < 1 || max($uids) > 4294967295 || !self::folderName($folder) || !$this->canMove()) throw new LogicException('IMAP move not allowed');
+		$reported = [];
+		try {
+			$status = $this->command('UID MOVE ' . implode(',', $uids) . ' "' . addcslashes($folder, '"\\') . '"', [], static function (string $line) use (&$reported): void {
+				if (preg_match('/^\* OK \[COPYUID /i', $line)) $reported[] = substr($line, 5);
+			}, true);
+		} catch (DEEC_Mail_ImapException $exception) { throw new DEEC_Mail_ImapException('unclear'); }
+		if ($status === null) return null;
+		$reported[] = $status;
+		foreach ($reported as $text) {
+			if (!preg_match('/^\[COPYUID ([1-9][0-9]{0,9}) ([0-9:,]+) ([0-9:,]+)\]/i', $text, $match) || (int)$match[1] > 4294967295) continue;
+			$from = self::uidSet($match[2], count($uids));
+			$to = self::uidSet($match[3], count($uids));
+			if ($from === null || $to === null || count($from) !== count($to) || array_diff($from, $uids)) continue;
+			return ['uidvalidity' => (int)$match[1], 'uids' => array_combine($from, $to)];
+		}
+		return ['uidvalidity' => null, 'uids' => []];
+	}
+
+	// The UIDs of a uid-set (RFC 9051 9: numbers and ranges, in the order given), null when it is invalid or holds more than $max.
+	private static function uidSet(string $set, int $max): ?array
+	{
+		$uids = [];
+		foreach (explode(',', $set) as $part) {
+			if (!preg_match('/^([1-9][0-9]{0,9})(?::([1-9][0-9]{0,9}))?$/D', $part, $match)) return null;
+			[$low, $high] = [(int)$match[1], (int)($match[2] ?? $match[1])];
+			if (max($low, $high) > 4294967295 || abs($high - $low) + 1 > $max - count($uids)) return null;
+			$uids = array_merge($uids, $low <= $high ? range($low, $high) : range($low, $high, -1));
+		}
+		return $uids;
 	}
 
 	public function logout(): void

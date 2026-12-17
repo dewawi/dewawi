@@ -394,7 +394,7 @@ class Mail_Model_Inbox
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank()), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected())]);
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus',
-			'm.serverremoved', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
+			'm.serverremoved', 'm.folder', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
 			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
 			->order($open ? ['openrank', 'm.receivedutc DESC', 'm.id DESC'] : (($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC']))->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
@@ -907,5 +907,229 @@ class Mail_Model_Inbox
 		$raw = is_file($path) && !is_link($path) ? file_get_contents($path) : false;
 		if (!is_string($raw) || strlen($raw) !== (int)$message['rawsize'] || !hash_equals((string)$message['rawsha256'], hash('sha256', $raw))) throw new RuntimeException('MAIL_ORIGINAL_UNAVAILABLE', 404);
 		return $raw;
+	}
+
+
+	/**
+	 * Moving messages of the list on the mail server (E4.3), offered for a list of one mailbox the user may move in
+	 * (Mail_Service_Move::allowed()): the mailbox, whether it is shared (a move changes it for every member), the folder
+	 * the listed messages are in, the target roles, the number of messages over all pages up to the newest one now ($upto)
+	 * and a digest of exactly this set, which a move of all must match. null where no move is offered.
+	 * @return array{mailbox: int, name: string, shared: bool, source: string, targets: list<string>, count: int, upto: int, digest: string, token: string}|null
+	 */
+	public function moveOffer(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): ?array
+	{
+		$place = $this->movePlace($mailboxId, $folder, $filter);
+		if (!$place) return null;
+		$selection = $this->moveSelection($place, $filter, $zone, null);
+		return ['mailbox' => $place['id'], 'name' => $place['name'], 'shared' => $place['type'] === 'shared', 'source' => $place['source'], 'targets' => array_keys($place['targets']),
+			'count' => $selection['count'], 'upto' => $selection['upto'], 'digest' => $selection['digest'], 'token' => bin2hex(random_bytes(16))];
+	}
+
+	// The mailbox of a list for moving (a folder, one mailbox or one tidy group) when this user may move there; the folder
+	// its messages are in and the targets other than that folder. Lists with messages no longer on the server have none.
+	private function movePlace(?int $mailboxId, ?array $folder, array $filter): ?array
+	{
+		$filter += self::filter([]);
+		if ($filter['removed']) return null;
+		$id = $folder !== null ? (int)$folder['id'] : ($mailboxId ?? ($filter['group'] !== '' ? (int)strtok($filter['group'], '.') : null));
+		if (!$id) return null;
+		$mailbox = $this->db->fetchRow($this->mailboxSelect()->columns(['type'])->where('b.id = ?', $id));
+		if (!$mailbox || !Mail_Service_Move::allowed($this->db, $this->clientId, $id, $this->userId)) return null;
+		$source = $folder !== null ? (string)$folder['folder'] : Mail_Service_Folders::INBOX;
+		$targets = array_filter(Mail_Service_Move::targets($this->db, $this->clientId, $id), static fn(array $target) => $target['name'] !== $source);
+		return $targets ? ['id' => $id, 'name' => $mailbox['name'], 'type' => $mailbox['type'], 'source' => $source, 'targets' => $targets, 'folder' => $folder] : null;
+	}
+
+	/**
+	 * Messages of the list a move covers: at the location shown (the folder of the place, still on the server), up to the
+	 * newest id $upto (null: now). The digest binds tenant, user, mailbox, folder, filter, $upto and the set (number, sum
+	 * and checksum of the ids), so a message that left the list or joined it below $upto makes it differ.
+	 * @return array{count: int, upto: int, digest: string, select: Zend_Db_Select}
+	 */
+	private function moveSelection(array $place, array $filter, DateTimeZone $zone, ?int $upto): array
+	{
+		$select = $this->scoped($place['folder'] === null ? $place['id'] : null, $place['folder'], $filter, $zone)
+			->where('m.mailboxid = ?', $place['id'])->where('m.folder = ?', $place['source'])->where('m.serverremoved IS NULL')->where('m.uid IS NOT NULL AND m.uidvalidity IS NOT NULL');
+		if ($upto !== null) $select->where('m.id <= ?', $upto);
+		$row = $this->db->fetchRow((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)'), 'upto' => new Zend_Db_Expr('COALESCE(MAX(m.id), 0)'),
+			'sum' => new Zend_Db_Expr('COALESCE(SUM(m.id), 0)'), 'checksum' => new Zend_Db_Expr('COALESCE(BIT_XOR(CRC32(m.id)), 0)')]));
+		$upto ??= (int)$row['upto'];
+		$filter += self::filter([]);
+		ksort($filter);
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $place['id'], $place['source'], $filter, $zone->getName(), $upto, (int)$row['total'], (string)$row['sum'], (string)$row['checksum']], JSON_THROW_ON_ERROR));
+		return ['count' => (int)$row['total'], 'upto' => $upto, 'digest' => $digest, 'select' => $select->where('m.id <= ?', $upto)];
+	}
+
+	/**
+	 * Requests a move of messages of the list as shown (Mail_Service_Move): with all, every message over all pages up to
+	 * $upto when the digest still matches, except those unticked on the page shown; otherwise the ticked messages, each
+	 * still in the list at the location shown. Rights and selection are checked under the lock of the mailbox row: a
+	 * double click (the same token) returns the job it created, and two users never request more than was shown.
+	 * @param array{target: string, token: string, all: bool, upto: int, digest: string, shown: list<int>, picked: list<int>} $request
+	 * @return array{job: int, mailbox: int}
+	 * @throws DomainException MAIL_MOVE_NONE (nothing selected), MAIL_MOVE_CHANGED (the list changed), MAIL_MOVE_MAX (too many)
+	 * @throws RuntimeException 404 (no member, no such target), 403 (no move permission)
+	 */
+	public function moveStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, array $request): array
+	{
+		$filter += self::filter([]);
+		$id = $folder !== null ? (int)$folder['id'] : ($mailboxId ?? ($filter['group'] !== '' ? (int)strtok($filter['group'], '.') : null));
+		if (!$id || !preg_match('/^[0-9a-f]{32}$/D', $request['token'])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return $this->moveLocked($id, $request['token'], function () use ($id, $mailboxId, $folder, $filter, $zone, $request): int {
+			$place = $this->movePlace($mailboxId, $folder, $filter);
+			if (!$place) throw new RuntimeException('MAIL_DENIED', 403);
+			$target = $place['targets'][$request['target']] ?? null;
+			if (!$target) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$select = $this->moveSelection($place, $filter, $zone, $request['all'] ? $request['upto'] : null);
+			if ($request['all']) {
+				if (!hash_equals($select['digest'], $request['digest'])) throw new DomainException('MAIL_MOVE_CHANGED');
+				$except = array_diff($request['shown'], $request['picked']);
+				if ($except) $select['select']->where('m.id NOT IN (?)', $except);
+			} else {
+				if (!$request['picked']) throw new DomainException('MAIL_MOVE_NONE');
+				$select['select']->where('m.id IN (?)', $request['picked']);
+			}
+			$ids = array_map('intval', $this->db->fetchCol($select['select']->columns('m.id')->limit(Mail_Service_Move::MAX + 1)));
+			if (!$request['all'] && count($ids) !== count($request['picked'])) throw new DomainException('MAIL_MOVE_CHANGED');
+			if (!$ids) throw new DomainException('MAIL_MOVE_NONE');
+			if (count($ids) > Mail_Service_Move::MAX) throw new DomainException('MAIL_MOVE_MAX');
+			return $this->moveJob($id, $place['source'], $target, $ids, $request['token'], null);
+		});
+	}
+
+	/**
+	 * Requests a move of one message the user can see, from the folder it is in on the server to the target role.
+	 * @return array{job: int, mailbox: int}
+	 * @throws DomainException MAIL_MOVE_NONE when the message is not on the server; RuntimeException 404, 403
+	 */
+	public function moveMessage(int $id, string $role, string $token): array
+	{
+		$message = $this->message($id);
+		if (!preg_match('/^[0-9a-f]{32}$/D', $token)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$mailboxId = (int)$message['mailboxid'];
+		return $this->moveLocked($mailboxId, $token, function () use ($id, $role, $token, $mailboxId): int {
+			if (!Mail_Service_Move::allowed($this->db, $this->clientId, $mailboxId, $this->userId)) throw new RuntimeException('MAIL_DENIED', 403);
+			$message = $this->db->fetchRow('SELECT folder, uid, uidvalidity, serverremoved FROM mailmessage WHERE clientid = ? AND id = ?', [$this->clientId, $id]);
+			if ($message['folder'] === null || $message['uid'] === null || $message['uidvalidity'] === null || $message['serverremoved'] !== null) throw new DomainException('MAIL_MOVE_NONE');
+			$target = Mail_Service_Move::targets($this->db, $this->clientId, $mailboxId)[$role] ?? null;
+			if (!$target || $target['name'] === $message['folder']) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			return $this->moveJob($mailboxId, (string)$message['folder'], $target, [$id], $token, null);
+		});
+	}
+
+	/**
+	 * Moves the messages of an executed move of this user back to the folder they came from, where they still are at the
+	 * location the move gave them. A move back is never moved back again from here.
+	 * @return array{job: int, mailbox: int}
+	 * @throws DomainException MAIL_MOVE_NONE when none is left at that location; RuntimeException 404, 403
+	 */
+	public function moveBack(int $jobId, string $token): array
+	{
+		$job = $this->db->fetchRow('SELECT * FROM mailmove WHERE id = ? AND clientid = ? AND userid = ? AND restoreof IS NULL', [$jobId, $this->clientId, $this->userId]);
+		if (!$job || !$this->member((int)$job['mailboxid']) || !preg_match('/^[0-9a-f]{32}$/D', $token)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$mailboxId = (int)$job['mailboxid'];
+		return $this->moveLocked($mailboxId, $token, function () use ($job, $token, $mailboxId): int {
+			if (!Mail_Service_Move::allowed($this->db, $this->clientId, $mailboxId, $this->userId)) throw new RuntimeException('MAIL_DENIED', 403);
+			$folder = $this->db->fetchRow('SELECT name, role FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ? AND selectable = 1 AND serverremoved IS NULL', [$this->clientId, $mailboxId, $job['folder']]);
+			if (!$folder) throw new DomainException('MAIL_MOVE_NONE');
+			$ids = array_map('intval', $this->db->fetchCol($this->moveLeftSelect(), [(int)$job['id'], $job['target']]));
+			if (!$ids) throw new DomainException('MAIL_MOVE_NONE');
+			$role = $folder['name'] === Mail_Service_Folders::INBOX ? 'inbox' : (string)($folder['role'] ?? 'folder');
+			return $this->moveJob($mailboxId, (string)$job['target'], ['name' => $folder['name'], 'role' => $role], $ids, $token, (int)$job['id']);
+		});
+	}
+
+	// Messages of an executed move still at the location the move gave them, which a move back covers.
+	private function moveLeftSelect(): string
+	{
+		return "SELECT i.mailmessageid FROM mailmoveitem i JOIN mailmessage m ON m.clientid = i.clientid AND m.id = i.mailmessageid WHERE i.moveid = ? AND i.state = 'moved'"
+			. ' AND m.folder = ? AND m.uidvalidity = i.targetvalidity AND m.uid = i.targetuid AND m.serverremoved IS NULL';
+	}
+
+	private function moveLeft(array $job): bool
+	{
+		return (bool)$this->db->fetchOne($this->moveLeftSelect() . ' LIMIT 1', [(int)$job['id'], $job['target']]);
+	}
+
+	// Runs a move request under the lock of the mailbox row; a request with a token already used returns its job.
+	private function moveLocked(int $mailboxId, string $token, callable $create): array
+	{
+		$this->db->beginTransaction();
+		try {
+			$this->db->fetchOne('SELECT id FROM mailbox WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $mailboxId]);
+			$job = $this->db->fetchRow('SELECT id, mailboxid FROM mailmove WHERE clientid = ? AND userid = ? AND token = ?', [$this->clientId, $this->userId, $token]);
+			if ($job && (int)$job['mailboxid'] !== $mailboxId) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if (!$job && !$this->member($mailboxId)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$id = $job ? (int)$job['id'] : $create();
+			$this->db->commit();
+			return ['job' => $id, 'mailbox' => $mailboxId];
+		} catch (Throwable $exception) {
+			$this->db->rollBack();
+			throw $exception;
+		}
+	}
+
+	// A job with the messages at their current server location in the source folder.
+	private function moveJob(int $mailboxId, string $source, array $target, array $ids, string $token, ?int $restore): int
+	{
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->insert('mailmove', ['clientid' => $this->clientId, 'mailboxid' => $mailboxId, 'userid' => $this->userId, 'token' => $token, 'folder' => $source, 'target' => $target['name'],
+			'targetrole' => $target['role'], 'restoreof' => $restore, 'state' => 'queued', 'created' => $now]);
+		$job = (int)$this->db->lastInsertId();
+		$total = 0;
+		foreach (array_chunk($ids, 1000) as $batch) {
+			$total += $this->db->query("INSERT INTO mailmoveitem (moveid, clientid, mailmessageid, uidvalidity, uid, state) SELECT ?, clientid, id, uidvalidity, uid, 'pending' FROM mailmessage"
+				. ' WHERE clientid = ? AND mailboxid = ? AND folder = ? AND serverremoved IS NULL AND uid IS NOT NULL AND uidvalidity IS NOT NULL AND id IN (' . implode(',', array_map('intval', $batch)) . ')',
+				[$job, $this->clientId, $mailboxId, $source])->rowCount();
+		}
+		if (!$total) throw new DomainException('MAIL_MOVE_NONE');
+		$this->db->update('mailmove', ['total' => $total], ['id = ?' => $job]);
+		return $job;
+	}
+
+	/** Executes the waiting moves of a mailbox now when no retrieval holds it (Mail_Service_Move::now()). */
+	public function moveNow(int $mailboxId): bool
+	{
+		return Mail_Service_Move::now($this->db, $this->clientId, $mailboxId);
+	}
+
+	/**
+	 * Outcome of a move of this user: target folder, moved, left (with the reasons), unclear and whether it still waits
+	 * (for a retrieval holding the mailbox, or for the comparison of messages whose command got no answer); whether it can
+	 * be moved back (an executed move, not a move back, while the user may still move there). null for other moves.
+	 * @return array{id: int, mailbox: string, target: array, restore: bool, state: string, total: int, moved: int, remaining: array<string, int>, unclear: int, waiting: int, back: bool}|null
+	 */
+	public function moveResult(int $jobId): ?array
+	{
+		$job = $this->db->fetchRow('SELECT j.*, b.name AS mailbox FROM mailmove j JOIN mailbox b ON b.clientid = j.clientid AND b.id = j.mailboxid WHERE j.id = ? AND j.clientid = ? AND j.userid = ?',
+			[$jobId, $this->clientId, $this->userId]);
+		if (!$job) return null;
+		Mail_Service_Move::expire($this->db, $this->clientId, (int)$job['mailboxid']);
+		$items = $this->db->fetchAll('SELECT state, reason, COUNT(*) AS total FROM mailmoveitem WHERE moveid = ? GROUP BY state, reason', [$jobId]);
+		$count = static fn(array $states) => array_sum(array_map(static fn($row) => in_array($row['state'], $states, true) ? (int)$row['total'] : 0, $items));
+		$remaining = [];
+		foreach ($items as $row) if ($row['state'] === 'remaining') $remaining[(string)$row['reason']] = (int)$row['total'];
+		$folder = $this->db->fetchRow('SELECT name, role, specialuse, pathdelimiter FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ?', [$this->clientId, (int)$job['mailboxid'], $job['target']])
+			?: ['name' => $job['target'], 'role' => null, 'specialuse' => 0, 'pathdelimiter' => null];
+		$moved = $count(['moved']);
+		$state = $this->db->fetchOne('SELECT state FROM mailmove WHERE id = ?', [$jobId]);
+		return ['id' => (int)$job['id'], 'mailbox' => $job['mailbox'], 'target' => $folder, 'restore' => $job['restoreof'] !== null, 'state' => $state, 'total' => (int)$job['total'], 'moved' => $moved,
+			'remaining' => $remaining, 'unclear' => $count(['unclear']), 'waiting' => $count(['pending', 'sent']),
+			'back' => $moved > 0 && $job['restoreof'] === null && $state === 'done' && $this->moveLeft($job) && Mail_Service_Move::allowed($this->db, $this->clientId, (int)$job['mailboxid'], $this->userId),
+			'token' => bin2hex(random_bytes(16))];
+	}
+
+	/**
+	 * Target roles for moving one message this user can see: none without the move permission or when the message is not
+	 * on the mail server; with a token for the request.
+	 * @return array{targets: list<string>, token: string}
+	 */
+	public function moveTargets(array $message): array
+	{
+		$mailboxId = (int)$message['mailboxid'];
+		$movable = $message['folder'] !== null && $message['uid'] !== null && $message['serverremoved'] === null && Mail_Service_Move::allowed($this->db, $this->clientId, $mailboxId, $this->userId);
+		$targets = $movable ? array_keys(array_filter(Mail_Service_Move::targets($this->db, $this->clientId, $mailboxId), static fn(array $target) => $target['name'] !== $message['folder'])) : [];
+		return ['targets' => $targets, 'token' => bin2hex(random_bytes(16))];
 	}
 }

@@ -232,7 +232,7 @@ script = r'''
   check(toggle.getAttribute('aria-expanded')==='true'&&!doc().getElementById(toggle.getAttribute('aria-controls')).hidden,'Subfolders expand');
   const sent=[...doc().querySelectorAll('a.dw-mail-tree__link')].find(a=>a.textContent.startsWith('Gesendet'));
   await load(()=>sent.click(),'sent');
-  check(doc().querySelector('th').textContent==='An'&&doc().querySelector('a.is-active[aria-current=page]').textContent.startsWith('Gesendet')&&!overflow(),'Sent folder');
+  check(doc().querySelector('th:not(.dw-mail-list__pick)').textContent==='An'&&doc().querySelector('a.is-active[aria-current=page]').textContent.startsWith('Gesendet')&&!overflow(),'Sent folder');
   check(nav.ownerDocument!==doc()&&doc().querySelector('details[data-mail-nav]').open===!small,'Panel state after navigation');
   doc().querySelector('#mail-search').value='Pumpe';
   await load(()=>doc().querySelector('form.dw-mail-filter').submit(),'search');

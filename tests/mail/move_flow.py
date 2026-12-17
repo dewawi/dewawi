@@ -1,0 +1,271 @@
+"""Moving messages on the mail server (E4.3) over loopback HTTP with the real ACL and CSRF plugins and the synthetic IMAP
+server, then headless Chromium in German and English at 1280/390 px with screenshots: the move bar of a list of one
+mailbox (named, with the number selected, all messages over all pages without the unticked rows), archive, spam and
+trash, the outcome with undo, one message from its page, a shared mailbox (applies to all members; readers see no
+move), and refused requests (GET, no token, reader, other tenant, invalid target, id or selection, a changed list).
+No model is called."""
+from pathlib import Path
+import http.cookiejar
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+work = Path(sys.argv[1]).resolve()
+address = sys.argv[2]
+if not re.fullmatch(r'/tmp/dewawi-mail-[a-zA-Z0-9_]+', str(work)) or not re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', address):
+    raise RuntimeError('Only the disposable local mail fixture is accepted')
+root = Path(__file__).resolve().parents[2]
+checks = 0
+
+
+def check(ok, message):
+    global checks
+    checks += 1
+    if not ok:
+        raise AssertionError(message)
+
+
+def php(code):
+    result = subprocess.run(['php'], input='<?php require ' + json.dumps(str(root/'tests/mail/bootstrap.php')) + '; require ' + json.dumps(str(root/'tests/mail/imap_helpers.php'))
+                            + '; $db = Mail_Model_Database::adapter(); ' + code, capture_output=True, text=True, env=dict(os.environ, DEWAWI_MAIL_TEST=str(work)), timeout=120)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return json.loads(result.stdout or 'null')
+
+
+# 2401 owns the personal mailbox "Unterwegs" (60 messages, two pages); in the shared "Lager" 2402 may move and 2403 reads;
+# 2404 belongs to tenant 2. Both mailboxes are retrieved from the synthetic server, which offers MOVE.
+seed = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => ['move' => true]]);
+foreach ([2401 => 1, 2402 => 1, 2403 => 1, 2404 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Person ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$mailbox = static function (string $account, string $name, string $type, ?int $owner, array $members) use ($db, $now, $fixture): int {
+	$db->insert('mailbox', ['clientid' => 1, 'name' => $name, 'address' => $account . '@mail.test', 'type' => $type, 'owneruserid' => $owner, 'created' => $now, 'imaphost' => 'mail.test',
+		'imapport' => $fixture['ports']['main'], 'imapsecurity' => 'tls', 'imapuser' => $fixture['accounts'][$account]['user'], 'credentialsource' => 'imap', 'syncenabled' => 1]);
+	$box = (int)$db->lastInsertId();
+	$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 1, $box, $fixture['accounts'][$account]['password']), ['id = ?' => $box]);
+	$row = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$box]);
+	$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row, 'imap', Mail_Service_Account::own($row))], ['id = ?' => $box]);
+	foreach ($members as $user => [$canWork, $canMove]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => $user, 'canwork' => $canWork, 'canmove' => $canMove, 'created' => $now]);
+	imapControl(['op' => 'folders', 'mailbox' => $account, 'folders' => [['name' => 'INBOX'], ['name' => 'Sent', 'attributes' => ['\\Sent']], ['name' => 'Archive', 'attributes' => ['\\Archive']],
+		['name' => 'Junk', 'attributes' => ['\\Junk']], ['name' => 'Trash', 'attributes' => ['\\Trash']]]]);
+	for ($run = 0; $run < 10; $run++) {
+		$db->update('mailbox', ['syncrequested' => gmdate('Y-m-d H:i:s'), 'nextattempt' => null], ['id = ?' => $box]);
+		if ((new Mail_Service_Sync($db))->run(1, $box, microtime(true) + 60)['status'] === 'ok') break;
+	}
+	return $box;
+};
+imapControl(['op' => 'generate', 'mailbox' => 'moveflow', 'prefix' => 'Unterwegs', 'count' => 60]);
+imapControl(['op' => 'generate', 'mailbox' => 'moveflowshared', 'prefix' => 'Lager', 'count' => 4]);
+$own = $mailbox('moveflow', 'Unterwegs', 'personal', 2401, [2401 => [0, 0]]);
+$team = $mailbox('moveflowshared', 'Lager', 'shared', null, [2402 => [1, 1], 2403 => [0, 0]]);
+echo json_encode(['own' => $own, 'team' => $team, 'ids' => array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$own])),
+	'teamids' => array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$team]))]);
+''')
+own, team, ids, teamids = seed['own'], seed['team'], seed['ids'], seed['teamids']
+check(len(ids) == 60 and len(teamids) == 4, 'Retrieved from the synthetic server')
+server = lambda folder='INBOX', account='moveflow': php(f"echo json_encode(imapControl(['op' => 'state'])['uids'][{json.dumps(account if folder == 'INBOX' else account + ':' + folder)}] ?? []);")
+located = lambda: php(f"echo json_encode(array_map('intval', $db->fetchPairs('SELECT folder, COUNT(*) FROM mailmessage WHERE mailboxid = {own} AND serverremoved IS NULL GROUP BY folder ORDER BY folder')));")
+# Requests of this flow only: tests/mail/move.php runs before it on the same fixture.
+jobs = lambda: php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailmove WHERE mailboxid IN ({own}, {team})'));")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Session:
+    def __init__(self, actor, tenant=1, locale='de_DE'):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
+        self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
+
+    def open(self, path, data=None, headers=None):
+        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        try:
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            response = error
+        return response.status, response.read().decode(), response.headers
+
+    def get(self, path):
+        return self.open(path)
+
+    def post(self, path, fields, token=True):
+        if token:
+            fields = list(fields.items()) if isinstance(fields, dict) else list(fields)
+            fields.append(('_csrf', self.token))
+        return self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
+
+
+def form(body):
+    """Hidden fields of the move bar, its target buttons and the rows that can be ticked."""
+    bar = re.search(r'<form class="dw-mail-move" id="mail-move".*?</form>', body, re.S)
+    if not bar:
+        return None
+    fields = {name: value for name, value in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', bar.group(0)) if name != '_csrf'}
+    return {'fields': fields, 'targets': re.findall(r'name="target" value="([a-z]+)"', bar.group(0)), 'picks': [int(v) for v in re.findall(r'form="mail-move" name="pick\[\]" value="(\d+)"', body)]}
+
+
+owner, member, reader, foreign = Session(2401), Session(2402), Session(2403), Session(2404, tenant=2)
+location = lambda answer: answer[2].get('Location') or ''
+query = lambda url: urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+
+# --- The bar: one named mailbox, its targets and rows -------------------------------------------------------------------
+status, body, _ = owner.get(f'/mail/index?mailbox={own}')
+bar = form(body)
+check(status == 200 and bar and bar['targets'] == ['archive', 'junk', 'trash'] and len(bar['picks']) == 50 and 'Verschieben im Postfach „Unterwegs“' in body
+      and 'Alle 60 Nachrichten dieser Liste auswählen (alle Seiten)' in body and 'Gilt für alle Mitglieder' not in body, 'Owner: the bar names the mailbox, 50 rows to tick, three targets')
+check(form(owner.get('/mail/index')[1]) is None and 'name="pick[]"' not in owner.get('/mail/index')[1], 'All inboxes together: no move')
+page2 = form(owner.get(f'/mail/index?mailbox={own}&page=2')[1])
+check(page2 and len(page2['picks']) == 10 and page2['fields']['digest'] == bar['fields']['digest'] and page2['fields']['upto'] == bar['fields']['upto'] and page2['fields']['token'] != bar['fields']['token'],
+      'Page 2: the same list, its own rows and request token')
+teambody = member.get(f'/mail/index?mailbox={team}')[1]
+check(form(teambody) and 'Gemeinsames Postfach: Das Verschieben gilt auf dem Mailserver für alle Mitglieder.' in teambody, 'Member with the move permission: shared note')
+check(form(reader.get(f'/mail/index?mailbox={team}')[1]) is None and 'name="pick[]"' not in reader.get(f'/mail/index?mailbox={team}')[1], 'Reader: no move')
+message = owner.get(f'/mail/index/message/id/{ids[0]}?mailbox={own}')[1]
+check('class="dw-mail-move-one"' in message and '>Archivieren<' in message and '>In den Papierkorb<' in message, 'Message page: single move')
+check('class="dw-mail-move-one"' not in reader.get(f'/mail/index/message/id/{teamids[0]}?mailbox={team}')[1], 'Reader message page: no move')
+
+# --- Refused requests ---------------------------------------------------------------------------------------------------
+base = dict(bar['fields'], target='archive')
+pick = [('pick[]', ids[0]), ('pick[]', ids[1])]
+refusals = {
+    'GET': owner.get(f'/mail/index/move?mailbox={own}&target=archive&pick[]={ids[0]}')[0], 'GET back': owner.get('/mail/index/moveback?move=1')[0],
+    'no token': owner.post('/mail/index/move', list(base.items()) + pick, token=False)[0], 'reader': reader.post('/mail/index/move', {'id': teamids[0], 'target': 'trash', 'token': 'a' * 32})[0],
+    'reader list': reader.post('/mail/index/move', {'mailbox': team, 'target': 'trash', 'token': 'a' * 32, 'pick[]': teamids[0]})[0],
+    'other tenant': foreign.post('/mail/index/move', list(base.items()) + pick)[0], 'invalid target': owner.post('/mail/index/move', list(dict(base, target='delete').items()) + pick)[0],
+    'invalid id': owner.post('/mail/index/move', {'id': 'x', 'target': 'archive', 'token': 'a' * 32})[0], 'invalid token': owner.post('/mail/index/move', {'id': ids[0], 'target': 'archive', 'token': 'x'})[0],
+    'invalid pick': query(location(owner.post('/mail/index/move', list(base.items()) + [('pick[]', 'x')]))).get('notice'), 'invalid move back': owner.post('/mail/index/moveback', {'move': 'x', 'token': 'a' * 32})[0]}
+check(refusals == {'GET': 405, 'GET back': 405, 'no token': 403, 'reader': 403, 'reader list': 403, 'other tenant': 404, 'invalid target': 404, 'invalid id': 404, 'invalid token': 404, 'invalid pick': ['move_none'],
+                   'invalid move back': 404} and jobs() == 0 and server('Archive') == [], f'Refused without a request or a change on the server; invalid rows are no selection: {refusals}')
+answer = owner.post('/mail/index/move', list(base.items()))
+check(answer[0] == 302 and query(location(answer)).get('notice') == ['move_none'] and 'Keine Nachricht zum Verschieben ausgewählt.' in owner.get(location(answer).replace(address, ''))[1], 'Nothing ticked: a notice')
+answer = owner.post('/mail/index/move', list(dict(base, everything='1', digest='0' * 64).items()))
+check(answer[0] == 302 and query(location(answer)).get('notice') == ['move_changed'] and jobs() == 0, 'A changed list: nothing moved, a notice')
+
+# --- Ticked rows: archived, outcome, undo --------------------------------------------------------------------------------
+answer = owner.post('/mail/index/move', list(base.items()) + pick)
+target = query(location(answer))
+check(answer[0] == 302 and target.get('mailbox') == [str(own)] and 'moved' in target and len(server('Archive')) == 2 and located() == {'Archive': 2, 'INBOX': 58}, 'Two ticked rows archived on the server')
+page = owner.get(location(answer).replace(address, ''))[1]
+check('Nach „Archiv“ verschoben: 2.' in page and '>Rückgängig machen<' in page and 'dw-alert--success dw-mail-moved' in page, 'Outcome with undo')
+moved = target['moved'][0]
+undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" value="([0-9a-f]{32})"', page)
+check(undo and undo.group(1) == moved and member.post('/mail/index/moveback', {'move': moved, 'token': 'b' * 32})[0] == 404, 'Undo only for the requesting user')
+answer = owner.post('/mail/index/moveback', {'move': moved, 'token': undo.group(2), 'mailbox': own})
+check(answer[0] == 302 and 'Zurück nach „Posteingang“ verschoben: 2.' in owner.get(location(answer).replace(address, ''))[1] and server('Archive') == [] and located() == {'INBOX': 60}, 'Moved back')
+again = owner.post('/mail/index/moveback', {'move': moved, 'token': undo.group(2), 'mailbox': own})
+check(again[0] == 302 and query(location(again)).get('moved') == query(location(answer)).get('moved'), 'Undo twice: the same request')
+
+# --- All over all pages without an unticked row ----------------------------------------------------------------------------
+bar = form(owner.get(f'/mail/index?mailbox={own}')[1])
+shown = [int(v) for v in bar['fields']['shown'].split(',')]
+answer = owner.post('/mail/index/move', list(dict(bar['fields'], target='trash', everything='1').items()) + [('pick[]', v) for v in shown[1:]])
+page = owner.get(location(answer).replace(address, ''))[1]
+check(answer[0] == 302 and 'Nach „Papierkorb“ verschoben: 59.' in page and len(server('Trash')) == 59 and located() == {'INBOX': 1, 'Trash': 59}, 'All 60 without the unticked one: 59 in the trash')
+check('Nachrichten: 1' in page and form(page) and len(form(page)['picks']) == 1, 'The list shows what is left')
+undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" value="([0-9a-f]{32})"', page)
+owner.post('/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'mailbox': own})
+check(located() == {'INBOX': 60} and server('Trash') == [], 'All moved back')
+
+# --- One message from its page; shared mailbox -----------------------------------------------------------------------------
+message = owner.get(f'/mail/index/message/id/{ids[5]}?mailbox={own}')[1]
+token = re.search(r'class="dw-mail-move-one".*?name="token" value="([0-9a-f]{32})"', message, re.S).group(1)
+answer = owner.post('/mail/index/move', {'id': ids[5], 'target': 'junk', 'token': token, 'mailbox': own})
+check(answer[0] == 302 and 'Nach „Spam“ verschoben: 1.' in owner.get(location(answer).replace(address, ''))[1] and len(server('Junk')) == 1, 'One message to spam from its page, back to its list')
+check(owner.post('/mail/index/move', {'id': ids[5], 'target': 'junk', 'token': token, 'mailbox': own})[2].get('Location') == location(answer) and len(server('Junk')) == 1, 'Double click: the same request')
+undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" value="([0-9a-f]{32})"', owner.get(location(answer).replace(address, ''))[1])
+owner.post('/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'mailbox': own})
+teambar = form(member.get(f'/mail/index?mailbox={team}')[1])
+answer = member.post('/mail/index/move', list(dict(teambar['fields'], target='archive').items()) + [('pick[]', teamids[0])])
+check(answer[0] == 302 and 'Nach „Archiv“ verschoben: 1.' in member.get(location(answer).replace(address, ''))[1], 'Shared: archived by the member with the permission')
+check(len(server('Archive', 'moveflowshared')) == 1 and len(server('INBOX', 'moveflowshared')) == 3 and reader.get(f'/mail/index?mailbox={team}')[1].count('dw-mail-list__subject') == 3, 'The reader no longer sees it in the INBOX')
+undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" value="([0-9a-f]{32})"', member.get(location(answer).replace(address, ''))[1])
+member.post('/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'mailbox': team})
+check(len(server('INBOX', 'moveflowshared')) == 4 and php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailboxid IN ({own}, {team})'));") == 0, 'Moved back; no AI work item')
+
+english = Session(2401, locale='en_US').get(f'/mail/index?mailbox={own}')[1]
+check('Move in mailbox “Unterwegs”' in english and 'Select all 60 messages of this list (all pages)' in english and '>Move to trash<' in english, 'English')
+
+# --- Headless Chromium -------------------------------------------------------------------------------------------------------
+script = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
+ const tall=(el)=>el&&el.getBoundingClientRect().height>=(small?44:30);
+ const bar=()=>doc().querySelector('form[data-mail-move]');const buttons=()=>[...bar().querySelectorAll('button[name=target]')];
+ const count=()=>doc().querySelector('[data-mail-move-count]').textContent;const picks=()=>[...doc().querySelectorAll('input[name="pick[]"]')];
+ try {
+  await load(()=>frame.src='/mail/index?mailbox=OWN&actor=2401&tenant=1&locale=LOCALE','list');
+  check(bar()&&!doc().querySelector('[data-mail-move-count-wrap]').hidden&&count()==='0'&&buttons().every(b=>b.disabled)&&!overflow(),'Bar without a selection: targets wait');
+  check(buttons().every(tall)&&picks().length===50&&picks()[0].getAttribute('aria-label').startsWith(T.pick),'Targets and labelled rows');
+  picks()[0].click();picks()[1].click();
+  check(count()==='2'&&buttons().every(b=>!b.disabled),'Two ticked');
+  const all=bar().querySelector('[data-mail-move-all]');all.click();
+  check(count()==='60'&&picks().every(p=>p.checked),'All over all pages');
+  picks()[3].click();
+  check(count()==='59','One unticked');
+  all.click();
+  check(count()==='0'&&picks().every(p=>!p.checked),'All off again');
+  picks()[0].click();picks()[1].click();
+  const archive=buttons().find(b=>b.textContent===T.archive);
+  await load(()=>archive.click(),'archive');
+  const outcome=doc().querySelector('.dw-mail-moved');
+  check(outcome&&outcome.textContent.includes(T.moved)&&!overflow(),'Outcome shown');
+  const undo=[...outcome.querySelectorAll('button')].find(b=>b.textContent===T.undo);
+  check(undo&&tall(undo),'Undo button');
+  await load(()=>undo.click(),'undo');
+  check(doc().querySelector('.dw-mail-moved').textContent.includes(T.back)&&doc().querySelector('[data-mail-move-count]').textContent==='0','Moved back, nothing ticked');
+  const link=doc().querySelector('.dw-mail-list__subject a');
+  await load(()=>link.click(),'message');
+  const one=[...doc().querySelectorAll('.dw-mail-move-one button')];
+  check(one.length===3&&one.every(tall)&&!overflow(),'Message page: three targets');
+  await load(()=>one.find(b=>b.textContent===T.trash).click(),'trash');
+  check(doc().querySelector('.dw-mail-moved').textContent.includes(T.trashed)&&!overflow(),'Back in the list with the outcome');
+  await load(()=>[...doc().querySelectorAll('.dw-mail-moved button')].find(b=>b.textContent===T.undo).click(),'undo one');
+  result.textContent='PASS: bar with count, all over all pages and unticked rows, archived with outcome, undo, one message to the trash and back';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+'''
+texts = {'de_DE': {'pick': 'Auswählen:', 'archive': 'Archivieren', 'trash': 'In den Papierkorb', 'moved': 'Nach „Archiv“ verschoben: 2.', 'undo': 'Rückgängig machen', 'back': 'Zurück nach „Posteingang“ verschoben: 2.',
+                     'trashed': 'Nach „Papierkorb“ verschoben: 1.'},
+         'en_US': {'pick': 'Select:', 'archive': 'Archive', 'trash': 'Move to trash', 'moved': 'Moved to “Archive”: 2.', 'undo': 'Undo', 'back': 'Moved back to “Inbox”: 2.', 'trashed': 'Moved to “Trash”: 1.'}}
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
+
+
+def shoot(name, path, width, height=None):
+    target = shots/f'{name}-{width}.png'
+    subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{height or (1300 if width > 500 else 2600)}', '--screenshot='+str(target),
+                               '--user-data-dir='+str(work/f'chromium-move-shot-{width}'), address+path], capture_output=True, timeout=60)
+    check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+
+
+for locale, text in texts.items():
+    for width in [1280, 390]:
+        lang = locale[:2]
+        q = f'actor=2401&tenant=1&locale={locale}'
+        shoot(f'move-list-{lang}', f'/mail/index?mailbox={own}&{q}', width)
+        shoot(f'move-message-{lang}', f'/mail/index/message/id/{ids[0]}?mailbox={own}&{q}', width, 900 if width > 500 else 1800)
+        shoot(f'move-shared-{lang}', f'/mail/index?mailbox={team}&actor=2402&tenant=1&locale={locale}', width, 900 if width > 500 else 1800)
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, script.replace('LOCALE', locale).replace('OWN', str(own)).replace('TEXT', json.dumps(text, ensure_ascii=False))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-move-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+        check(located() == {'INBOX': 60}, 'Everything moved back after the browser run')
+        last = php("echo json_encode((int)$db->fetchOne('SELECT MAX(id) FROM mailmove WHERE restoreof IS NULL AND userid = 2401'));")
+        shoot(f'move-outcome-{lang}', f'/mail/index?mailbox={own}&moved={last}&{q}', width, 900 if width > 500 else 1800)
+check(php("echo json_encode((int)$db->fetchOne(\"SELECT COUNT(*) FROM mailmove WHERE state = 'queued'\"));") == 0 and php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailboxid IN ({own}, {team})'));") == 0, 'Nothing waiting, no AI work item')
+php("imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => []]); echo 'null';")
+print(f'PASS: {checks} move HTTP, CSRF, rights and browser checks; screenshots in {shots}')

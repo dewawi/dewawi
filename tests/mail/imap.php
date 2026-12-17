@@ -35,6 +35,10 @@ foreach (['LIST "" "%"', 'LIST "INBOX" "*"', 'LIST (SUBSCRIBED) "" "*"', 'LIST "
 	check(!DEEC_Mail_Imap::allowed($command), 'Unsafe folder command allowed: ' . $command);
 foreach (['SELECT INBOX', 'UID STORE 1 +FLAGS (\\Seen)', 'STORE 1 +FLAGS (\\Seen)', 'EXPUNGE', 'UID EXPUNGE 1', 'CLOSE', 'COPY 1 Trash', 'UID MOVE 1 Trash', 'APPEND INBOX {3}', 'CREATE x', 'DELETE x', 'RENAME a b', 'SUBSCRIBE x',
 	'UID FETCH 1 (BODY[])', 'UID FETCH 1 (RFC822)', 'UID FETCH 1 (RFC822.TEXT)', 'FETCH 1 (BODY.PEEK[])', 'UID FETCH 1:* (FLAGS)', 'UID FETCH 1 (BODY.PEEK[]) EXPUNGE', 'LOGIN user pass', "NOOP\r\nEXPUNGE", 'UID FETCH 1 (BODY[TEXT])', 'ENABLE QRESYNC', 'UID SEARCH UID *:1', 'UID SEARCH UID 1:* DELETED', "UID SEARCH UID 1:*\r\nEXPUNGE", 'SEARCH UID 1:*'] as $command) check(!DEEC_Mail_Imap::allowed($command), 'Write or unsafe command allowed: ' . $command);
+// Moving (E4.3): UID MOVE of listed UIDs into one quoted folder; never a range, a copy, a plain MOVE or a second command.
+foreach (['UID MOVE 1,2 "Archive"', 'UID MOVE 7 "INBOX"', 'UID MOVE 3 "Gel&APY-scht"'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Move command rejected: ' . $command);
+foreach (['UID MOVE 1:* "x"', 'UID MOVE * "x"', 'UID MOVE 1:3 "x"', 'MOVE 1 "x"', "UID MOVE 1 \"x\"\r\nEXPUNGE", 'UID COPY 1 "x"', 'UID MOVE 1 x', 'UID MOVE 1 {1}', 'UID MOVE 1 ""', 'UID MOVE 1 "a" "b"'] as $command)
+	check(!DEEC_Mail_Imap::allowed($command), 'Unsafe move allowed: ' . $command);
 
 // --- Network policy ---
 foreach (['Mail.Test.' => 'mail.test', ' imap.example.com ' => 'imap.example.com', 'bücher.example' => 'xn--bcher-kva.example', '127.0.0.1' => '127.0.0.1', '::1' => '::1'] as $input => $expected) check(DEEC_Mail_NetworkPolicy::host($input) === $expected, 'Host normalization: ' . $input);

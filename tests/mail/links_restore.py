@@ -163,6 +163,9 @@ try:
     check(contents(source) == before, 'Upgrade changed old messages, sending history, memberships or records')
     check(source.sql('SELECT COUNT(*) FROM mailmessagelink') == '0' and source.sql('SELECT COUNT(*) FROM mailmessagelinklog') == '0', 'Upgrade created assignments')
     check(source.sql('SELECT GROUP_CONCAT(canwork) FROM mailboxuser') == '0,0,0', 'Upgrade granted the work right to existing members')
+    # E4.3: nobody may move messages on the server, no move is requested.
+    check(source.sql('SELECT GROUP_CONCAT(canmove) FROM mailboxuser') == '0,0,0' and source.sql('SELECT (SELECT COUNT(*) FROM mailmove) + (SELECT COUNT(*) FROM mailmoveitem)') == '0',
+          'Upgrade granted the move permission or requested moves')
     # E3: no member may send, no mailbox has a sender or a copy in Sent, no draft, attempt or copy job exists.
     check(source.sql('SELECT GROUP_CONCAT(cansend) FROM mailboxuser') == '0,0,0' and source.sql('SELECT COUNT(*) FROM mailbox WHERE sendmode IS NOT NULL OR sentcopy <> 0 OR smtpcredential IS NOT NULL') == '0'
           and source.sql('SELECT (SELECT COUNT(*) FROM maildraft) + (SELECT COUNT(*) FROM maildraftfile) + (SELECT COUNT(*) FROM mailsend) + (SELECT COUNT(*) FROM mailsendlink)') == '0', 'Upgrade granted sending or created jobs')

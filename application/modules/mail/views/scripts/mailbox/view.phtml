@@ -47,7 +47,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 	<ul class="dw-mail-members">
 		<?php foreach ($this->members['members'] as $member): ?>
 		<li><span><?php echo $e($member['name'] ?? $this->translate('MAIL_MEMBER_ELSEWHERE')); ?><?php if ((int)$member['id'] === $this->self): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MEMBER_YOU')); ?></span><?php endif; ?>
-			<span class="dw-mail-muted dw-mail-member-right"><?php if (!(int)$member['active']): ?><?php echo $e($this->translate('MAIL_MEMBER_INACTIVE')); ?><?php else: ?><?php echo $e($this->translate((int)$member['canwork'] ? 'MAIL_MEMBER_RIGHT_WORK' : 'MAIL_MEMBER_RIGHT_READ')); ?><?php if ((int)$member['cansend']): ?> · <?php echo $e($this->translate('MAIL_MEMBER_RIGHT_SEND')); ?><?php endif; ?><?php endif; ?></span></span>
+			<span class="dw-mail-muted dw-mail-member-right"><?php if (!(int)$member['active']): ?><?php echo $e($this->translate('MAIL_MEMBER_INACTIVE')); ?><?php else: ?><?php echo $e($this->translate((int)$member['canwork'] ? 'MAIL_MEMBER_RIGHT_WORK' : 'MAIL_MEMBER_RIGHT_READ')); ?><?php if ((int)$member['cansend']): ?> · <?php echo $e($this->translate('MAIL_MEMBER_RIGHT_SEND')); ?><?php endif; ?><?php if ((int)$member['canmove']): ?> · <?php echo $e($this->translate('MAIL_MEMBER_RIGHT_MOVE')); ?><?php endif; ?><?php endif; ?></span></span>
 			<span class="dw-mail-member-actions">
 				<?php // Without access only removal is left: permissions are granted to active accounts of this tenant only. ?>
 				<?php if ((int)$member['active']): ?>
@@ -62,6 +62,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 				<?php else: ?>
 				<?php echo $post('member', 'MAIL_MEMBER_ALLOW_SEND', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'send', 'user' => (int)$member['id']]); ?>
 				<?php endif; ?>
+				<?php echo $post('member', (int)$member['canmove'] ? 'MAIL_MEMBER_DENY_MOVE' : 'MAIL_MEMBER_ALLOW_MOVE', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => (int)$member['canmove'] ? 'nomove' : 'move', 'user' => (int)$member['id']]); ?>
 				<?php endif; ?>
 				<?php echo $post('member', 'MAIL_MEMBER_REMOVE', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'remove', 'user' => (int)$member['id']]); ?>
 			</span></li>
@@ -76,6 +77,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 		</select>
 		<label class="dw-mail-check"><input type="checkbox" name="canwork" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_CAN_WORK')); ?></label>
 		<label class="dw-mail-check"><input type="checkbox" name="cansend" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_CAN_SEND')); ?></label>
+		<label class="dw-mail-check"><input type="checkbox" name="canmove" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_CAN_MOVE')); ?></label>
 		<label class="dw-mail-check" data-mail-self-confirm><input type="checkbox" name="confirmself" value="1"> <?php echo $e($this->translate('MAIL_MEMBER_SELF_CONFIRM')); ?></label>
 		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_MEMBER_ADD_BUTTON')); ?></button>
 	</form>

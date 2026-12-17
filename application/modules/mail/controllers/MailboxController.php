@@ -183,13 +183,15 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$this->post();
 			$id = $this->id();
 			// New members read only; the edit permission needs the explicit choice canwork=1. Unknown operations change nothing.
-			// The send permission likewise needs canSend=1 or the separate operations send/nosend.
+			// The send permission likewise needs canSend=1 or the separate operations send/nosend, the move permission canmove=1 or move/nomove.
 			$op = $this->getRequest()->getPost('op', 'add');
 			$confirm = $this->getRequest()->getPost('confirmself') === '1';
-			if (!in_array($op, ['add', 'remove', 'work', 'read', 'send', 'nosend'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if (!in_array($op, ['add', 'remove', 'work', 'read', 'send', 'nosend', 'move', 'nomove'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			if (in_array($op, ['work', 'read'], true)) $this->service()->permission($id, $this->id('user'), $op === 'work');
 			elseif (in_array($op, ['send', 'nosend'], true)) $this->service()->sending($id, $this->id('user'), $op === 'send', $confirm);
-			else $this->service()->member($id, $this->id('user'), $op !== 'remove', $confirm, $this->getRequest()->getPost('canwork') === '1', $this->getRequest()->getPost('cansend') === '1');
+			elseif (in_array($op, ['move', 'nomove'], true)) $this->service()->moving($id, $this->id('user'), $op === 'move');
+			else $this->service()->member($id, $this->id('user'), $op !== 'remove', $confirm, $this->getRequest()->getPost('canwork') === '1', $this->getRequest()->getPost('cansend') === '1',
+				$this->getRequest()->getPost('canmove') === '1');
 			$this->back($id, 'members');
 		} catch (DomainException $exception) { $this->back($id, in_array($exception->getMessage(), ['MAIL_MEMBER_SELF_CONFIRM', 'MAIL_MEMBER_SEND_SELF_CONFIRM'], true) ? 'self' : 'member'); }
 		catch (Exception $exception) { $this->failure($exception); }

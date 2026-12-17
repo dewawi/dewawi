@@ -66,6 +66,14 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><?php echo $context; ?>
 			<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MARK_UNREAD')); ?></button>
 		</form>
+		<?php // Moving on the mail server: for the owner of a personal mailbox and members of a shared one with the move permission. ?>
+		<?php if ($this->moves['targets']): ?>
+		<form class="dw-mail-move-one" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'move'], 'default', true)); ?>" data-autosave="false">
+			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="token" value="<?php echo $e($this->moves['token']); ?>"><?php echo $context; ?>
+			<?php foreach ($this->moves['targets'] as $role): ?><button class="dw-btn dw-btn--ghost" type="submit" name="target" value="<?php echo $e($role); ?>"><?php echo $e($this->translate('MAIL_MOVE_' . strtoupper($role))); ?></button><?php endforeach; ?>
+			<?php if ($message['mailboxtype'] === 'shared'): ?><span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MOVE_SHARED_SHORT')); ?></span><?php endif; ?>
+		</form>
+		<?php endif; ?>
 	</div>
 	<?php if ($this->answer || $this->replies): ?>
 	<div class="dw-mail-answer">

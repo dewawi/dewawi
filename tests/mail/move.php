@@ -1,0 +1,355 @@
+<?php
+
+// Moving messages on the mail server (E4.3): archive, junk, trash and back, only on a user's request, with UID MOVE on
+// the synthetic IMAP server. Rights (owner, other user, reader, editor, member with the move permission, administrator,
+// other tenant, tenant switch, revocation between request and execution), one message and lists over several pages
+// (all without the unticked rows, ticked rows, double click, new arrivals and changed lists while selecting, two members
+// at once), the real effect on the server and the move back, kept identity (attachments, ERP link, work state, AI result,
+// read state), no new arrival and no AI check after a move or a move back, and the failures: no MOVE, a missing target,
+// a changed UIDVALIDITY, a second client, partial moves, a connection lost before and during the command, a missing
+// answer, expiry. Results: JSON on stdout (commands per move, messages to open, AI calls), then PASS. Nothing reaches a network.
+require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/imap_helpers.php';
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e->getMessage() . '/' . $e->getCode(); } }
+
+$db = Mail_Model_Database::adapter();
+$ports = $fixture['ports'];
+$accounts = $fixture['accounts'];
+$now = gmdate('Y-m-d H:i:s');
+$utc = new DateTimeZone('UTC');
+// 2301 owns the personal mailbox "Move"; in the shared "Moveshared" 2302 and 2308 may move, 2303 edits, 2304 reads; 2305
+// belongs to tenant 2, 2306 administrates tenant 1 without membership, 2307 is a user of tenant 1 without membership.
+foreach ([2301 => [1, 0], 2302 => [1, 0], 2303 => [1, 0], 2304 => [1, 0], 2305 => [2, 0], 2306 => [1, 1], 2307 => [1, 0], 2308 => [1, 0]] as $id => [$client, $admin]) {
+	$db->insert('user', ['id' => $id, 'name' => 'Move user ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+}
+$mailbox = static function (string $account, string $type, ?int $owner, array $members) use ($db, $now, $ports, $accounts): int {
+	$db->insert('mailbox', ['clientid' => 1, 'name' => ucfirst($account), 'address' => $account . '@mail.test', 'created' => $now, 'type' => $type, 'owneruserid' => $owner, 'imaphost' => 'mail.test',
+		'imapport' => $ports['main'], 'imapsecurity' => 'tls', 'imapuser' => $accounts[$account]['user'], 'credentialsource' => 'imap', 'syncenabled' => 1]);
+	$id = (int)$db->lastInsertId();
+	$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 1, $id, $accounts[$account]['password']), ['id = ?' => $id]);
+	$row = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$id]);
+	$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row, 'imap', Mail_Service_Account::own($row))], ['id = ?' => $id]);
+	foreach ($members as $user => [$canWork, $canMove]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $id, 'userid' => $user, 'canwork' => $canWork, 'canmove' => $canMove, 'created' => $now]);
+	return $id;
+};
+$standard = [['name' => 'INBOX'], ['name' => 'Sent', 'attributes' => ['\\Sent']], ['name' => 'Archive', 'attributes' => ['\\Archive']], ['name' => 'Junk', 'attributes' => ['\\Junk']], ['name' => 'Trash', 'attributes' => ['\\Trash']]];
+foreach (['move' => $standard, 'moveshared' => [['name' => 'INBOX'], ['name' => 'Archiv'], ['name' => 'Papierkorb', 'attributes' => ['\\Trash']]], 'moveother' => $standard] as $account => $folders)
+	imapControl(['op' => 'folders', 'mailbox' => $account, 'folders' => $folders]);
+$configure = static fn(array $flags = []) => imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => $flags]);
+$configure(['move' => true]);
+$own = $mailbox('move', 'personal', 2301, [2301 => [0, 0]]);
+$team = $mailbox('moveshared', 'shared', null, [2302 => [1, 1], 2303 => [1, 0], 2304 => [0, 0], 2308 => [0, 1]]);
+$other = $mailbox('moveother', 'personal', 2301, [2301 => [0, 0]]);
+check($db->fetchPairs('SELECT userid, canmove FROM mailboxuser WHERE mailboxid = ? ORDER BY userid', [$team]) === ['2302' => '1', '2303' => '0', '2304' => '0', '2308' => '1']
+	&& (int)$db->fetchOne("SELECT COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mailboxuser' AND COLUMN_NAME = 'canmove'") === 0, 'Move permission explicit, default withdrawn');
+
+// The tenant checks new arrivals of the shared mailbox automatically: a positive control shows that a real arrival is
+// checked, while moved and moved-back messages are not.
+$ini = BASE_PATH . '/configs/mail.ini';
+$original = file_get_contents($ini);
+file_put_contents($ini, preg_replace('/^\[ai\].*\z/ms', '', $original) . "[ai]\ncalls_per_run = 50\n");
+Mail_Service_Ai::reset();
+$access = $db->fetchAll('SELECT * FROM mailaiaccess');
+$sealed = DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'test-move-' . bin2hex(random_bytes(12)));
+$db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 500, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 0)'
+	. ' ON DUPLICATE KEY UPDATE enabled = 1, dailylimit = 500, credential = COALESCE(credential, VALUES(credential))', [$sealed]);
+Mail_Service_Ai::reset();
+$aiRows = static fn() => (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailboxid IN (?, ?, ?)', [$own, $team, $other]);
+$usage = static fn() => (int)$db->fetchOne('SELECT COALESCE(SUM(calls), 0) FROM mailaiusage WHERE clientid = 1');
+$usageBefore = $usage();
+
+$attachment = "From: Lieferant <lieferant@mail.test>\r\nTo: move@mail.test\r\nSubject: Rechnung mit Anhang\r\nMessage-ID: <rechnung-anhang@mail.test>\r\nDate: Tue, 01 Dec 2026 10:00:00 +0000\r\n"
+	. "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nAnbei die Rechnung.\r\n--b1\r\n"
+	. "Content-Type: application/pdf; name=\"rechnung.pdf\"\r\nContent-Disposition: attachment; filename=\"rechnung.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" . base64_encode('%PDF-1.4 synthetic') . "\r\n--b1--\r\n";
+imapControl(['op' => 'add', 'mailbox' => 'move', 'data' => $attachment]);
+imapControl(['op' => 'generate', 'mailbox' => 'move', 'prefix' => 'Move', 'count' => 449]);
+imapControl(['op' => 'generate', 'mailbox' => 'moveshared', 'prefix' => 'Team', 'count' => 12]);
+imapControl(['op' => 'generate', 'mailbox' => 'moveother', 'prefix' => 'Other', 'count' => 8]);
+// A requested retrieval, repeated while the import of a large list continues; counters of all runs.
+$sync = static function (int $box) use ($db): array {
+	$total = [];
+	for ($run = 0; $run < 20; $run++) {
+		$db->update('mailbox', ['syncrequested' => gmdate('Y-m-d H:i:s'), 'nextattempt' => null], ['id = ?' => $box]);
+		$result = (new Mail_Service_Sync($db))->run(1, $box, microtime(true) + 60);
+		foreach ($result as $key => $value) $total[$key] = is_int($value) && $key !== 'mailbox' && $key !== 'client' ? ($total[$key] ?? 0) + $value : $value;
+		if ($result['status'] !== 'importing') return $total;
+	}
+	return $total;
+};
+foreach ([$own, $team, $other] as $box) check(($status = $sync($box)['status']) === 'ok', 'Initial retrieval: ' . $status);
+$db->update('mailbox', ['aimode' => 'auto'], ['id = ?' => $team]);
+$inbox = static function (int $user, int $client = 1): Mail_Model_Inbox { mailActor($user, $client, $user === 2306 ? 1 : 0); return new Mail_Model_Inbox(); };
+$state = static fn() => imapControl(['op' => 'state']);
+$uids = static fn(string $account, string $folder = 'INBOX') => $state()['uids'][$account === '' ? $folder : ($folder === 'INBOX' ? $account : "$account:$folder")] ?? [];
+$commands = static fn() => array_values(array_map(static fn($entry) => $entry['command'], array_filter($state()['log'], static fn($entry) => $entry['listener'] === 'main')));
+$moves = static fn() => preg_grep('/^UID MOVE /', $commands());
+$unsafe = static fn() => preg_grep('/^(UID )?(COPY|EXPUNGE|STORE .*Deleted|CREATE|DELETE|CLOSE|APPEND)|^MOVE /', $commands());
+$message = static fn(int $id) => $db->fetchRow('SELECT id, folder, uidvalidity, uid, serverremoved, rawpath, rawsha256, attachmentcount, workstate, workuserid FROM mailmessage WHERE id = ?', [$id]);
+$bySubject = static fn(int $box, string $subject) => (int)$db->fetchOne('SELECT id FROM mailmessage WHERE mailboxid = ? AND subject = ?', [$box, $subject]);
+$count = static fn(int $box) => (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ?', [$box]);
+$token = static fn() => bin2hex(random_bytes(16));
+$items = static fn(int $job) => $db->fetchPairs('SELECT mailmessageid, CONCAT(state, IFNULL(CONCAT(\'/\', reason), \'\')) FROM mailmoveitem WHERE moveid = ? ORDER BY mailmessageid', [$job]);
+$result = static fn(int $user, int $job) => $inbox($user)->moveResult($job);
+$offer = static fn(int $user, ?int $box, array $filter = [], ?array $folder = null) => $inbox($user)->moveOffer($box, $folder, $filter, $utc);
+$start = static fn(int $user, int $box, array $request, array $filter = []) => $inbox($user)->moveStart($box, null, $filter, $utc, $request + ['token' => bin2hex(random_bytes(16)), 'all' => false, 'upto' => 0, 'digest' => '', 'shown' => [], 'picked' => []]);
+check($count($own) === 450 && $count($team) === 12 && $aiRows() === 0, 'Retrieved without AI checks of the first import');
+$measure = [];
+
+// --- Rights --------------------------------------------------------------------------------------------------------
+$allowed = static fn(int $box, int $user) => Mail_Service_Move::allowed($db, 1, $box, $user);
+check($allowed($own, 2301) && !$allowed($own, 2307) && !$allowed($own, 2306) && $allowed($team, 2302) && $allowed($team, 2308) && !$allowed($team, 2303) && !$allowed($team, 2304)
+	&& !$allowed($team, 2306) && !Mail_Service_Move::allowed($db, 2, $team, 2305), 'Owner and members with the move permission only; reading, editing and administrating never imply it');
+check(array_keys(Mail_Service_Move::targets($db, 1, $own)) === ['inbox', 'archive', 'junk', 'trash'] && array_keys(Mail_Service_Move::targets($db, 1, $team)) === ['inbox', 'archive', 'trash'],
+	'Targets: the standard folders the account has, declared or recognized by name; no junk folder, no junk target: ' . json_encode(Mail_Service_Move::targets($db, 1, $team)));
+$offerOwn = $offer(2301, $own);
+check($offerOwn !== null && $offerOwn['count'] === 450 && $offerOwn['source'] === 'INBOX' && $offerOwn['targets'] === ['archive', 'junk', 'trash'] && !$offerOwn['shared'] && $offerOwn['name'] === 'Move',
+	'Owner: move offered for the whole list of the named mailbox: ' . json_encode($offerOwn));
+check($offer(2301, null) === null && $offer(2303, $team) === null && $offer(2304, $team) === null && $offer(2306, $own) === null, 'No offer for all inboxes together, readers, editors or administrators');
+check($offer(2307, $own) === null && $offer(2302, $own) === null, 'Non-members get no offer');
+$teamOffer = $offer(2302, $team);
+check($teamOffer['shared'] && $teamOffer['count'] === 12 && $teamOffer['targets'] === ['archive', 'trash'], 'Member with the permission: shared mailbox named, its move applies for everybody');
+$teamIds = array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$team]));
+foreach ([2303 => 'MAIL_DENIED/403', 2304 => 'MAIL_DENIED/403', 2307 => 'MAIL_NOT_FOUND/404', 2306 => 'MAIL_NOT_FOUND/404'] as $user => $expected)
+	check(fails(fn() => $start($user, $team, ['target' => 'trash', 'picked' => [$teamIds[0]]])) === $expected, "Refused request of $user");
+check(fails(fn() => $inbox(2303)->moveMessage($teamIds[0], 'trash', $token())) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2304)->moveMessage($teamIds[0], 'trash', $token())) === 'MAIL_DENIED/403'
+	&& fails(fn() => $inbox(2307)->moveMessage($teamIds[0], 'trash', $token())) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2305, 2)->moveMessage($teamIds[0], 'trash', $token())) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2301, 2)) === 'MAIL_DENIED/403', 'One message: editor and reader refused, foreign and other-tenant users see nothing, a switched tenant has no access');
+$ownIds = array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id", [$own]));
+check(fails(fn() => $inbox(2301)->moveMessage(999999999, 'archive', $token())) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2301)->moveMessage($ownIds[1], 'nowhere', $token())) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2301)->moveMessage($ownIds[1], 'inbox', $token())) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2301)->moveMessage($ownIds[1], 'archive', 'x')) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2301)->moveBack(999999999, $token())) === 'MAIL_NOT_FOUND/404', 'Invalid ids, targets and tokens refused');
+check($inbox(2303)->moveTargets($inbox(2303)->message($teamIds[0]))['targets'] === [] && $inbox(2304)->moveTargets($inbox(2304)->message($teamIds[0]))['targets'] === []
+	&& $inbox(2302)->moveTargets($inbox(2302)->message($teamIds[0]))['targets'] === ['archive', 'trash'] && $inbox(2301)->moveTargets($inbox(2301)->message($ownIds[1]))['targets'] === ['archive', 'junk', 'trash'],
+	'Targets of one message by right');
+check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmove') === 0 && $moves() === [], 'Refusals left no request and sent nothing');
+
+// --- One message: archived, kept identity, no arrival, moved back ----------------------------------------------------
+$invoice = $bySubject($own, 'Rechnung mit Anhang');
+$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $invoice, 'targettype' => 'contact', 'targetclientid' => 1, 'targetid' => 1, 'created' => $now, 'createdby' => 2301]);
+$db->insert('mailmessageuser', ['clientid' => 1, 'mailmessageid' => $invoice, 'userid' => 2301, 'seen' => 1, 'modified' => $now, 'serverstate' => 'pending', 'serverrevision' => 1]);
+$before = $message($invoice);
+$attachments = $db->fetchAll('SELECT id, filename, sha256 FROM mailattachment WHERE mailmessageid = ? ORDER BY id', [$invoice]);
+check((int)$before['attachmentcount'] === 1 && count($attachments) === 1, 'Fixture with attachment');
+imapControl(['op' => 'reset']);
+$tokenOne = $token();
+$job = $inbox(2301)->moveMessage($invoice, 'archive', $tokenOne);
+check($job['mailbox'] === $own && $inbox(2301)->moveMessage($invoice, 'archive', $tokenOne) === $job && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove') === 1, 'Double click: the same request');
+check($inbox(2301)->moveNow($own), 'Executed at once');
+$after = $message($invoice);
+$archived = $uids('move', 'Archive');
+check($after['folder'] === 'Archive' && in_array((int)$after['uid'], $archived, true) && !in_array((int)$before['uid'], $uids('move'), true) && $after['serverremoved'] === null
+	&& array_diff_key($after, ['folder' => 1, 'uid' => 1, 'uidvalidity' => 1]) === array_diff_key($before, ['folder' => 1, 'uid' => 1, 'uidvalidity' => 1]), 'Moved on the server; the local message only took the new location');
+check(array_values($moves()) === ['UID MOVE ' . $before['uid'] . ' "Archive"'] && !$unsafe() && !preg_grep('/^(EXAMINE|UID SEARCH|UID FETCH)/', $commands()),
+	'One UID MOVE of the listed UID, its reported location taken over without searching; nothing copied, expunged or created: ' . json_encode($commands()));
+$measure['one_message_commands'] = count($commands());
+check($db->fetchAll('SELECT id, filename, sha256 FROM mailattachment WHERE mailmessageid = ? ORDER BY id', [$invoice]) === $attachments
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessagelink WHERE mailmessageid = ?', [$invoice]) === 1
+	&& $db->fetchRow('SELECT seen, serverstate FROM mailmessageuser WHERE mailmessageid = ? AND userid = 2301', [$invoice]) === ['seen' => '1', 'serverstate' => null], 'Attachment, ERP link and read state kept; the change waiting for the old location dropped');
+$res = $result(2301, $job['job']);
+check($res['moved'] === 1 && $res['remaining'] === [] && $res['unclear'] === 0 && $res['waiting'] === 0 && $res['back'] && $res['target']['name'] === 'Archive' && $res['state'] === 'done', 'Outcome: moved, can be moved back');
+check($result(2302, $job['job']) === null && $result(2307, $job['job']) === null, 'Outcome only for the requesting user');
+$sync($own);
+check($count($own) === 450 && $message($invoice)['folder'] === 'Archive' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND messageid = ?', [$own, 'rechnung-anhang@mail.test']) <= 1, 'Retrieval afterwards: known in the archive, no new message');
+check(fails(fn() => $inbox(2307)->moveBack($job['job'], $token())) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2302)->moveBack($job['job'], $token())) === 'MAIL_NOT_FOUND/404', 'Only the requesting user moves back');
+imapControl(['op' => 'reset']);
+$backToken = $token();
+$back = $inbox(2301)->moveBack($job['job'], $backToken);
+check($inbox(2301)->moveBack($job['job'], $backToken) === $back, 'Double click on undo: the same request');
+$inbox(2301)->moveNow($own);
+$restored = $message($invoice);
+check($restored['folder'] === 'INBOX' && in_array((int)$restored['uid'], $uids('move'), true) && !in_array((int)$after['uid'], $uids('move', 'Archive'), true) && (int)$restored['id'] === $invoice
+	&& array_values($moves()) === ['UID MOVE ' . $after['uid'] . ' "INBOX"'], 'Moved back: same message, new UID in the INBOX');
+$resBack = $result(2301, $back['job']);
+check($resBack['restore'] && $resBack['moved'] === 1 && !$resBack['back'] && fails(fn() => $inbox(2301)->moveBack($back['job'], $token())) === 'MAIL_NOT_FOUND/404', 'A move back is not moved back again');
+check(fails(fn() => $inbox(2301)->moveBack($job['job'], $token())) === 'MAIL_MOVE_NONE/0' && !$result(2301, $job['job'])['back'], 'Undo twice: nothing left at the archived location, no undo offered');
+$sync($own);
+check($count($own) === 450 && $message($invoice)['folder'] === 'INBOX' && $message($invoice)['serverremoved'] === null, 'Retrieval after the move back: no new arrival');
+
+// --- Lists over several pages: all without the unticked rows -----------------------------------------------------------
+$page1 = $inbox(2301)->messages($own, 1, [], $utc);
+$page2 = $inbox(2301)->messages($own, 2, [], $utc);
+$offer1 = $offer(2301, $own);
+$offer2 = $offer(2301, $own);
+check($page1['pages'] === 9 && $offer1['digest'] === $offer2['digest'] && $offer1['upto'] === $offer2['upto'] && $offer1['token'] !== $offer2['token'] && $offer1['count'] === 450, 'The same scope on every page; a new token per page');
+$shown = array_map(static fn($row) => (int)$row['id'], $page2['rows']);
+$keep = array_slice($shown, 0, 3);
+// New arrivals while the user selects: listed later, never part of this request.
+imapControl(['op' => 'generate', 'mailbox' => 'move', 'prefix' => 'Late', 'count' => 3]);
+$sync($own);
+$late = array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND subject LIKE 'Late %'", [$own]));
+check(count($late) === 3 && min($late) > $offer1['upto'], 'Late arrivals have higher ids');
+imapControl(['op' => 'reset']);
+$bulkToken = $token();
+$bulkRequest = ['target' => 'trash', 'token' => $bulkToken, 'all' => true, 'upto' => $offer1['upto'], 'digest' => $offer1['digest'], 'shown' => $shown, 'picked' => array_slice($shown, 3)];
+$bulk = $start(2301, $own, $bulkRequest);
+check($start(2301, $own, $bulkRequest) === $bulk && (int)$db->fetchOne('SELECT total FROM mailmove WHERE id = ?', [$bulk['job']]) === 447
+	&& !array_intersect(array_keys($items($bulk['job'])), array_merge($keep, $late)), 'All over all pages, without the 3 unticked rows and the 3 late arrivals; a repetition adds nothing');
+$begin = microtime(true);
+$inbox(2301)->moveNow($own);
+$measure['bulk_447'] = ['ms' => round((microtime(true) - $begin) * 1000), 'commands' => count($commands()), 'uid_move' => count($moves())];
+$resBulk = $result(2301, $bulk['job']);
+check($resBulk['moved'] === 447 && count($uids('move', 'Trash')) === 447 && count($uids('move')) === 6 && count($moves()) === 3 && !$unsafe() && !preg_grep('/^(EXAMINE|UID SEARCH|UID FETCH)/', $commands()),
+	'447 messages in 3 commands of at most 200 UIDs, 3 kept and 3 late ones stay: ' . json_encode([$resBulk, count($uids('move'))]));
+check(!array_diff($keep, array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX'", [$own])))
+	&& !array_diff($late, array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX'", [$own]))), 'Unticked and late messages untouched');
+$sync($own);
+check($count($own) === 453, 'No duplicates after retrieving');
+// Undo of the whole list.
+imapControl(['op' => 'reset']);
+$undo = $inbox(2301)->moveBack($bulk['job'], $token());
+$inbox(2301)->moveNow($own);
+check($result(2301, $undo['job'])['moved'] === 447 && count($uids('move')) === 453 && $uids('move', 'Trash') === [] && count($moves()) === 3, 'Whole list moved back');
+$sync($own);
+check($count($own) === 453 && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX' AND serverremoved IS NULL", [$own]) === 453, 'Restored without new arrivals');
+
+// --- Changed lists, ticked rows, limits ----------------------------------------------------------------------------------
+$offer3 = $offer(2301, $own);
+$gone = $ownIds[5];
+imapControl(['op' => 'expunge', 'mailbox' => 'move', 'uid' => (int)$message($gone)['uid']]);
+$sync($own);
+check($message($gone)['serverremoved'] !== null, 'Another client removed a listed message');
+check(fails(fn() => $start(2301, $own, ['target' => 'archive', 'all' => true, 'upto' => $offer3['upto'], 'digest' => $offer3['digest']])) === 'MAIL_MOVE_CHANGED/0'
+	&& fails(fn() => $start(2301, $own, ['target' => 'archive', 'all' => true, 'upto' => $offer3['upto'], 'digest' => str_repeat('0', 64)])) === 'MAIL_MOVE_CHANGED/0', 'All: a changed list moves nothing');
+check(fails(fn() => $start(2301, $own, ['target' => 'archive', 'all' => true, 'upto' => $offer3['upto'] + 10, 'digest' => $offer3['digest']])) === 'MAIL_MOVE_CHANGED/0', 'All: another bound is another list');
+check(fails(fn() => $start(2301, $own, ['target' => 'archive', 'picked' => [$ownIds[6], $gone]])) === 'MAIL_MOVE_CHANGED/0' && fails(fn() => $start(2301, $own, ['target' => 'archive', 'picked' => [$ownIds[6], $teamIds[0]]])) === 'MAIL_MOVE_CHANGED/0'
+	&& fails(fn() => $start(2301, $own, ['target' => 'archive', 'picked' => []])) === 'MAIL_MOVE_NONE/0' && fails(fn() => $start(2301, $own, ['target' => 'inbox', 'picked' => [$ownIds[6]]])) === 'MAIL_NOT_FOUND/404',
+	'Ticked rows: one no longer listed, one of another mailbox, none, or the folder itself refused');
+check(fails(fn() => $start(2301, $own, ['target' => 'archive', 'all' => true, 'upto' => $offer3['upto'], 'digest' => $offer3['digest']], ['removed' => '1'])) === 'MAIL_DENIED/403', 'Lists with removed messages offer no move');
+check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmove WHERE mailboxid = ?', [$own]) === 4, 'Refused requests leave no job');
+// A filtered list: only the search results.
+$filtered = $offer(2301, $own, Mail_Model_Inbox::filter(['q' => 'Late']));
+$jobLate = $start(2301, $own, ['target' => 'junk', 'all' => true, 'upto' => $filtered['upto'], 'digest' => $filtered['digest']], Mail_Model_Inbox::filter(['q' => 'Late']));
+check($filtered['count'] === 3 && (int)$db->fetchOne('SELECT total FROM mailmove WHERE id = ?', [$jobLate['job']]) === 3, 'A filtered list moves its results only');
+$inbox(2301)->moveNow($own);
+check(count($uids('move', 'Junk')) === 3 && $result(2301, $jobLate['job'])['moved'] === 3, 'Moved to spam');
+
+// --- Shared mailbox: two members at once, revocation, no AI check ---------------------------------------------------------
+$db->insert('mailai', ['clientid' => 1, 'mailboxid' => $team, 'mailmessageid' => $teamIds[0], 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$teamIds[0]]), 'origin' => 'manual',
+	'requestedby' => 2302, 'state' => 'done', 'category' => 'Sonstiges', 'priority' => 'normal', 'reply' => 'nein', 'summary' => 'Test', 'created' => $now, 'requested' => $now, 'finished' => $now]);
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2302], ['id = ?' => $teamIds[0]]);
+$aiBefore = $db->fetchRow('SELECT * FROM mailai WHERE mailmessageid = ?', [$teamIds[0]]);
+// A retrieval holds the mailbox: requests wait for the worker.
+$holder = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => $work . '/mysql.sock', 'username' => 'root', 'password' => '', 'dbname' => 'mail_test', 'charset' => 'utf8']);
+$holder->fetchOne('SELECT GET_LOCK(?, 0)', [Mail_Service_Sync::lock(1, $team)]);
+imapControl(['op' => 'reset']);
+$first = $inbox(2302)->moveMessage($teamIds[0], 'trash', $token());
+$second = $start(2308, $team, ['target' => 'trash', 'picked' => [$teamIds[0], $teamIds[1]]]);
+check(!$inbox(2302)->moveNow($team) && !$inbox(2308)->moveNow($team) && $moves() === [] && $result(2302, $first['job'])['waiting'] === 1, 'Busy mailbox: requests wait, nothing sent');
+$revoked = $inbox(2302)->moveMessage($teamIds[2], 'trash', $token());
+mailActor(2306, 1, 1);
+(new Mail_Service_Mailbox())->moving($team, 2302, false);
+(new Mail_Service_Mailbox())->moving($team, 2302, false);
+$holder->fetchOne('SELECT RELEASE_LOCK(?)', [Mail_Service_Sync::lock(1, $team)]);
+check($db->fetchOne("SELECT COUNT(*) FROM mailboxlog WHERE mailboxid = ? AND action = 'member_move_revoked'", [$team]) === '1', 'Revocation logged once');
+$run = $sync($team);
+check($run['status'] === 'ok' && $run['moved'] === 2 && $run['remaining'] === 2, 'The worker executes waiting requests in order: ' . json_encode($run));
+check($items($first['job']) == [$teamIds[0] => 'remaining/denied'], 'The first member lost the permission before execution: nothing moved for that request');
+check($items($second['job']) == [$teamIds[0] => 'moved', $teamIds[1] => 'moved'] && $items($revoked['job']) == [$teamIds[2] => 'remaining/denied'], 'The second member\'s request moved both: ' . json_encode([$items($first['job']), $items($second['job'])]));
+check(count($moves()) === 1 && count($uids('moveshared', 'Papierkorb')) === 2 && !$unsafe(), 'One command for the executed request');
+check($db->fetchRow('SELECT * FROM mailai WHERE mailmessageid = ?', [$teamIds[0]]) == $aiBefore && $message($teamIds[0])['workstate'] === 'progress' && (int)$message($teamIds[0])['workuserid'] === 2302, 'AI result and work state kept');
+$res2 = $result(2302, $first['job']);
+check($res2['remaining'] === ['denied' => 1] && !$res2['back'], 'Outcome names the reason');
+// A move back by the member who still may: no new arrival, no AI check; a real arrival is checked.
+$aiCount = $aiRows();
+$teamBack = $inbox(2308)->moveBack($second['job'], $token());
+$inbox(2308)->moveNow($team);
+$sync($team);
+check($result(2308, $teamBack['job'])['moved'] === 2 && $aiRows() === $aiCount && $count($team) === 12, 'Moved back into the INBOX: no new message, no AI check');
+imapControl(['op' => 'generate', 'mailbox' => 'moveshared', 'prefix' => 'Neu', 'count' => 1, 'internaldate' => gmdate('d-M-Y H:i:s') . ' +0000']);
+$sync($team);
+check($aiRows() === $aiCount + 1 && $count($team) === 13, 'Positive control: a real arrival is checked');
+$teamUsage = $usage();
+
+// --- Failures: no MOVE, missing target, UIDVALIDITY, second client, partial, lost connections, no answer, expiry ---------
+$otherIds = array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$other]));
+$runOther = static function (array $flags) use ($configure, $inbox, $other): bool { $configure($flags); $ok = $inbox(2301)->moveNow($other); $configure(['move' => true]); return $ok; };
+imapControl(['op' => 'reset']);
+$noMove = $inbox(2301)->moveMessage($otherIds[0], 'archive', $token());
+$runOther([]);
+check($items($noMove['job']) == [$otherIds[0] => 'remaining/unsupported'] && $moves() === [] && !$unsafe() && $message($otherIds[0])['folder'] === 'INBOX', 'Without MOVE nothing is moved, copied or deleted; the reason is shown');
+// The target folder was removed on the server after the folder list was read: refused with TRYCREATE, nothing created.
+imapControl(['op' => 'folders', 'mailbox' => 'moveother', 'folders' => array_values(array_filter($standard, static fn($f) => $f['name'] !== 'Junk'))]);
+imapControl(['op' => 'reset']);
+$noTarget = $inbox(2301)->moveMessage($otherIds[0], 'junk', $token());
+$inbox(2301)->moveNow($other);
+check($items($noTarget['job']) == [$otherIds[0] => 'remaining/refused'] && count($moves()) === 1 && in_array((int)$message($otherIds[0])['uid'], $uids('moveother'), true), 'Missing target on the server: refused, the message stays');
+$sync($other);
+check(!isset(Mail_Service_Move::targets($db, 1, $other)['junk']) && fails(fn() => $inbox(2301)->moveMessage($otherIds[0], 'junk', $token())) === 'MAIL_NOT_FOUND/404'
+	&& !in_array('junk', $offer(2301, $other)['targets'], true), 'Once the folder list is read again, the target is no longer offered');
+// UIDVALIDITY of the source changed between request and execution: nothing sent.
+$validity = $inbox(2301)->moveMessage($otherIds[1], 'archive', $token());
+$uidsBefore = $uids('moveother');
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'moveother', 'value' => 77]);
+imapControl(['op' => 'reset']);
+$inbox(2301)->moveNow($other);
+check($items($validity['job']) == [$otherIds[1] => 'remaining/changed'] && $moves() === [] && count($uids('moveother')) === count($uidsBefore), 'Changed UIDVALIDITY: nothing moved');
+imapControl(['op' => 'uidvalidity', 'mailbox' => 'moveother', 'value' => 1]);
+$sync($other);
+// A second client moved the message first: to the same target (found there by its content) or elsewhere (unclear).
+$msgA = $message($otherIds[2]);
+$msgB = $message($otherIds[3]);
+$same = $inbox(2301)->moveMessage($otherIds[2], 'archive', $token());
+$elsewhere = $inbox(2301)->moveMessage($otherIds[3], 'archive', $token());
+$movedA = imapControl(['op' => 'move', 'mailbox' => 'moveother', 'from' => 'INBOX', 'to' => 'Archive', 'uid' => (int)$msgA['uid']])['uid'];
+imapControl(['op' => 'move', 'mailbox' => 'moveother', 'from' => 'INBOX', 'to' => 'Trash', 'uid' => (int)$msgB['uid']]);
+imapControl(['op' => 'reset']);
+$inbox(2301)->moveNow($other);
+check($items($same['job']) == [$otherIds[2] => 'moved'] && (int)$message($otherIds[2])['uid'] === $movedA && $message($otherIds[2])['folder'] === 'Archive', 'Moved by a second client into the target: found by content, taken over');
+check($items($elsewhere['job']) == [$otherIds[3] => 'unclear/gone'] && $result(2301, $elsewhere['job'])['unclear'] === 1 && $message($otherIds[3])['folder'] === 'INBOX', 'Moved elsewhere by a second client: unclear, never reported as moved');
+$sync($other);
+check($message($otherIds[3])['serverremoved'] !== null || $message($otherIds[3])['folder'] !== 'INBOX', 'The retrieval follows the unclear message');
+// Partial move: the server moved one of three and refused the rest.
+imapControl(['op' => 'reset']);
+$partial = $start(2301, $other, ['target' => 'archive', 'picked' => [$otherIds[4], $otherIds[5], $otherIds[6]]]);
+$runOther(['move' => true, 'move_partial' => true]);
+$partialItems = $items($partial['job']);
+$refused = array_keys($partialItems, 'remaining/refused');
+check(count($refused) === 2 && count(array_keys($partialItems, 'moved')) === 1 && count($moves()) === 1, 'Partial: moved, remaining and no blind retry: ' . json_encode([$partialItems, $moves()]));
+$resPartial = $result(2301, $partial['job']);
+check($resPartial['moved'] === 1 && $resPartial['remaining'] === ['refused' => 2] && $resPartial['back'], 'Outcome separated: moved, remaining');
+// The connection ends after the server moved the messages, before any answer: compared on the next run, never sent again.
+imapControl(['op' => 'reset']);
+$dropped = $start(2301, $other, ['target' => 'archive', 'picked' => $refused]);
+check(!$runOther(['move' => true, 'move_drop' => true]) && $result(2301, $dropped['job'])['waiting'] === 2 && $items($dropped['job']) == array_fill_keys($refused, 'sent'), 'Lost connection during the command: unclear, waiting for comparison');
+$sync($other);
+check($items($dropped['job']) == array_fill_keys($refused, 'moved') && count($moves()) === 1 && $message($refused[0])['folder'] === 'Archive', 'Compared with source and target: moved; one command only');
+// The connection ends before the command reached the server: compared, still in the source, not sent again.
+imapControl(['op' => 'reset']);
+$before7 = $message($otherIds[7]);
+$early = $inbox(2301)->moveMessage($otherIds[7], 'archive', $token());
+check(!$runOther(['move' => true, 'move_drop_before' => true]), 'Lost connection before the answer');
+$sync($other);
+check($items($early['job']) == [$otherIds[7] => 'remaining/refused'] && count($moves()) === 1 && $message($otherIds[7]) == $before7, 'Still in the source: not moved, no blind retry');
+// No COPYUID in the answer: the target is searched.
+imapControl(['op' => 'reset']);
+$noUid = $inbox(2301)->moveMessage($otherIds[7], 'archive', $token());
+$runOther(['move' => true, 'move_nouid' => true]);
+check($items($noUid['job']) == [$otherIds[7] => 'moved'] && $message($otherIds[7])['folder'] === 'Archive' && in_array((int)$message($otherIds[7])['uid'], $uids('moveother', 'Archive'), true), 'Without COPYUID: found in the target');
+// A request that waited too long ends without moving; a message marked important since the request stays.
+$expired = $inbox(2301)->moveMessage($ownIds[10], 'archive', $token());
+$important = $inbox(2301)->moveMessage($ownIds[11], 'archive', $token());
+$db->update('mailmove', ['created' => gmdate('Y-m-d H:i:s', time() - Mail_Service_Move::EXPIRY - 60)], ['id = ?' => $expired['job']]);
+$db->update('mailmessage', ['mark' => 'important', 'markby' => 2301, 'marked' => gmdate('Y-m-d H:i:s', time() + 1)], ['id = ?' => $ownIds[11]]);
+imapControl(['op' => 'reset']);
+$inbox(2301)->moveNow($own);
+check($items($expired['job']) == [$ownIds[10] => 'remaining/expired'] && $items($important['job']) == [$ownIds[11] => 'remaining/changed'] && $moves() === [], 'Expired and since marked important: nothing moved');
+$db->update('mailmessage', ['mark' => null, 'markby' => null, 'marked' => null], ['id = ?' => $ownIds[11]]);
+check((int)$db->fetchOne("SELECT COUNT(*) FROM mailmove WHERE state = 'queued'") === 0, 'No request left waiting');
+
+// --- Cost: no AI call, no message opened -------------------------------------------------------------------------------------
+check($usage() === $usageBefore && $teamUsage === $usageBefore, 'No AI call for any move');
+$measure['messages_to_open'] = 0;
+$measure['ai_calls'] = $usage() - $usageBefore;
+$measure['commands_per_list'] = 'login, SELECT of the source folder, one UID MOVE per 200 messages; comparison (EXAMINE, FETCH, SEARCH) only for messages without a reported location';
+
+foreach (['mailai', 'mailaiusage', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");
+foreach ($access as $row) $db->insert('mailaiaccess', $row);
+$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team, $other]]);
+file_put_contents($ini, $original);
+Mail_Service_Ai::reset();
+$configure();
+echo json_encode($measure, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";
+echo "PASS: $checks move checks\n";

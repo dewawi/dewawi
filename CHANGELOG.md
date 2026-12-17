@@ -190,6 +190,17 @@ Entwicklungsstand.
   mit Anhang, Zuordnung, Bearbeitung oder geschäftlichem Inhalt); „Doch wichtig“ nimmt eine
   Nachricht heraus. Ansichten lösen keine KI-Prüfung aus und verschieben nichts. Siehe
   [Was ist offen? und Aufräumen](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42).
+- Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
+  verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
+  *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten
+  (ohne abgewählte Zeilen und ohne inzwischen eingegangene Nachrichten) mit `UID MOVE` auf dem
+  Mailserver. Die Leiste nennt Postfach, Ziel und Anzahl, bei gemeinsamen Postfächern den Hinweis,
+  dass es für alle gilt; das Ergebnis nennt verschobene, noch wartende, nicht verschobene (mit
+  Grund) und ungeklärte Nachrichten getrennt und bietet *Rückgängig machen*. Nichts wird automatisch
+  verschoben oder gelöscht, der Papierkorb nie geleert; Nachrichten behalten Anhänge, Zuordnungen,
+  Bearbeitung und KI-Ergebnis und werden weder neu importiert noch neu geprüft. In gemeinsamen
+  Postfächern nur mit dem neuen Mitgliedsrecht *Verschieben erlauben*. Siehe
+  [Archivieren, Spam und Papierkorb](docs/mail-inbox.md#archivieren-spam-und-papierkorb-e43).
 
 ### Verbesserungen
 
@@ -729,6 +740,10 @@ Entwicklungsstand.
   (Markierung „wichtig“ oder „erledigt“) und `mailreview` (letzte abgeschlossene Durchsicht je
   Benutzer und Postfach). Keine Datenänderung; vorhandene Nachrichten ergänzt der Minuten-Worker
   schrittweise (höchstens 500 je Start).
+- Migration `1.1.9-1.2.0/022-mail-move.sql` (hängt von 021 ab): `mailboxuser.canmove` (Recht zum
+  Verschieben in gemeinsamen Postfächern, für alle bestehenden Mitglieder 0), `mailmove`
+  (Verschiebeaufträge) und `mailmoveitem` (ihre Nachrichten mit Ausgangsort und Ergebnis). Leer;
+  keine Datenänderung.
 
 ### Upgrade-Hinweise
 
@@ -857,6 +872,11 @@ Entwicklungsstand.
   und wenigen gefilterten Nachrichten beginnen, Ergebnisse prüfen, dann den Posteingang starten;
   Verbrauch mit `--mode=status` verfolgen. Nach einer Wiederherstellung wie bisher die Modi der
   Postfächer prüfen (Ausschalten verwirft auch eingereihte Bestandsprüfungen).
+- Verschieben (Migration 022): Nach dem Update darf in gemeinsamen Postfächern niemand
+  verschieben, auch nicht Mitglieder mit *Bearbeiten erlauben* oder Administratoren. In den
+  Postfachdetails den Mitgliedern, die aufräumen sollen, *Verschieben erlauben* geben. Persönliche
+  Postfächer verschieben ihre Inhaber ohne weitere Einstellung. Der Mailserver muss MOVE (RFC 6851)
+  unterstützen; sonst nennt das Ergebnis den Grund und es wird nichts verschoben.
 
 ### Bekannte Einschränkungen
 
@@ -949,6 +969,12 @@ Entwicklungsstand.
   vor der Migration gespeicherte Nachrichten erscheinen dort erst nach ihrer Ergänzung durch den
   Worker. Beide Ansichten lesen jede Nachricht des Posteingangs einmal; ihre Dauer wächst mit der
   Postfachgröße (bei mehr Nachrichten, als der Datenbank-Puffer hält, mehrere Sekunden).
+- Verschieben: keine Regeln und kein automatisches Verschieben; Zielordner werden nicht angelegt
+  (nur vorhandene Archiv-, Spam- und Papierkorbordner des Kontos, erkannt an ihrer Kennzeichnung oder
+  ihrem Namen); ohne MOVE-Unterstützung des Servers kein Verschieben. Höchstens 5.000 Nachrichten je
+  Auftrag; ein Auftrag, der nicht innerhalb einer Stunde ausgeführt werden konnte, verfällt (die
+  Nachrichten bleiben, wo sie sind). Nicht aus der Liste aller Posteingänge zusammen. In gemeinsamen
+  Postfächern sind verschobene Nachrichten nur sichtbar, wenn ihr Zielordner freigegeben ist.
 
 ## 1.1.9 – 12.12.2026
 

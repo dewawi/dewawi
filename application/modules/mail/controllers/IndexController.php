@@ -44,7 +44,8 @@ class Mail_IndexController extends Zend_Controller_Action
 				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($list['rows']), 'ai' => $this->inbox()->aiShown($mailboxes),
 				'triage' => $filter['view'] === 'open' ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
 				'tidy' => $filter['view'] === 'tidy' && $filter['group'] === '' ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone()) : null,
-				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null] + $this->status($mailboxes));
+				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
+				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved()] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -280,6 +281,66 @@ class Mail_IndexController extends Zend_Controller_Action
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
+	/**
+	 * Moves messages on the mail server (Mail_Service_Move): one message (id, from its page) or messages of the list (all
+	 * over all pages with upto and digest, or the ticked ones) into the target role. The move runs at once when no
+	 * retrieval holds the mailbox, otherwise with the next one; the list shows its outcome.
+	 */
+	public function moveAction()
+	{
+		try {
+			$this->post();
+			$post = $this->getRequest()->getPost();
+			$text = static fn(string $name) => is_string($post[$name] ?? null) ? $post[$name] : '';
+			$ids = static fn($values) => is_array($values) ? array_values(array_unique(array_filter(array_map(static fn($value) => is_string($value) ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) : false, $values)))) : null;
+			if (!in_array($text('target'), Mail_Service_Move::TARGETS, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$context = $this->context($post);
+			try {
+				if (($post['id'] ?? '') !== '') {
+					$message = $this->inbox()->message($this->id('id'));
+					$context = $this->home($message, $context);
+					$job = $this->inbox()->moveMessage((int)$message['id'], $text('target'), $text('token'));
+				} else {
+					[$mailboxId, $folder] = $this->place($post);
+					$shown = $ids(explode(',', $text('shown')));
+					$picked = $ids($post['pick'] ?? []);
+					if ($picked === null || count($picked) > Mail_Service_Move::MAX) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+					$job = $this->inbox()->moveStart($mailboxId, $folder, Mail_Model_Inbox::filter($post), $this->zone(), ['target' => $text('target'), 'token' => $text('token'),
+						'all' => $text('everything') === '1', 'upto' => (int)filter_var($text('upto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647, 'default' => 0]]),
+						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked]);
+				}
+			} catch (DomainException $exception) {
+				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_MOVE_CHANGED', 'MAIL_MOVE_MAX'], true)) throw $exception;
+				return $this->back(['action' => 'index'] + $context + ['notice' => strtolower(substr($exception->getMessage(), 5))]);
+			}
+			$this->inbox()->moveNow($job['mailbox']);
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1]) + ['moved' => $job['job']]);
+	}
+
+	// Moves the messages of an executed move back to the folder they came from; back to the list with its outcome.
+	public function movebackAction()
+	{
+		try {
+			$this->post();
+			$token = $this->getRequest()->getPost('token');
+			$job = $this->inbox()->moveBack($this->id('move'), is_string($token) ? $token : '');
+			$context = $this->context($this->getRequest()->getPost());
+			$this->inbox()->moveNow($job['mailbox']);
+		} catch (DomainException $exception) {
+			if ($exception->getMessage() !== 'MAIL_MOVE_NONE') return $this->failure($exception);
+			return $this->back(['action' => 'index'] + $this->context($this->getRequest()->getPost()) + ['notice' => 'move_gone']);
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1]) + ['moved' => $job['job']]);
+	}
+
+	// Outcome of a move of this user named in the list address (moved=id); other moves show nothing.
+	private function moved(): ?array
+	{
+		$id = filter_var($this->_getParam('moved'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+		return $id ? $this->inbox()->moveResult($id) : null;
+	}
+
 	// The owner of a personal mailbox retrieves a folder that is not retrieved automatically; back to that folder.
 	public function folderAction()
 	{
@@ -427,7 +488,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -440,7 +501,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$context = $this->home($message, $this->context($this->getRequest()->getQuery()));
 			$notice = (string)$this->_getParam('notice', '');
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
-				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message),
+				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message),
 				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
@@ -505,7 +566,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

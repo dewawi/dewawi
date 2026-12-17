@@ -14,6 +14,10 @@ A folder item may be `hidden` (selectable but missing from LIST) or `refuse` (li
 APPEND stores into the named folder and answers APPENDUID; the flags append_no (refused), append_nouid (stored without
 APPENDUID) and append_drop (connection closed after the literal was stored, no answer) disturb it. UID SEARCH HEADER
 searches one header field (no_header_search refuses it); `add` takes the message as `data`, `data64` (exact bytes) or `path`.
+UID MOVE (announced with the flag `move`) moves listed UIDs into another folder with new UIDs and answers COPYUID; the flags
+move_no (refused, nothing moved), move_partial (only the first UID moved, then NO), move_nouid (moved without COPYUID),
+move_drop (moved, then the connection closes without an answer) and move_drop_before (closed before anything moved)
+disturb it. A target that is not listed answers NO [TRYCREATE]. Moves are recorded in `moves`.
 """
 import asyncio
 import base64
@@ -26,9 +30,10 @@ import sys
 from pathlib import Path
 
 WRITE_COMMANDS = {'SELECT', 'STORE', 'EXPUNGE', 'CLOSE', 'COPY', 'MOVE', 'APPEND', 'CREATE', 'DELETE', 'RENAME', 'SUBSCRIBE', 'UNSUBSCRIBE'}
-# The only writes DEWAWI may send: opening a folder for writing, setting or removing \\Seen on listed UIDs and storing
-# one sent message as read in a folder other than the INBOX (copy in Sent, one literal).
-ALLOWED_WRITES = re.compile(r'(SELECT "(?:[^"\\]|\\.)+"( \(CONDSTORE\))?|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\Seen\)|APPEND "(?!INBOX")(?:[^"\\]|\\.)+" \(\\Seen\) \x00[0-9]+\x00)')
+# The only writes DEWAWI may send: opening a folder for writing, setting or removing \\Seen on listed UIDs, moving listed
+# UIDs into a named folder of the account and storing one sent message as read in a folder other than the INBOX (copy in
+# Sent, one literal).
+ALLOWED_WRITES = re.compile(r'(SELECT "(?:[^"\\]|\\.)+"( \(CONDSTORE\))?|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\Seen\)|UID MOVE [0-9]+(,[0-9]+)* "(?:[^"\\]|\\.)+"|APPEND "(?!INBOX")(?:[^"\\]|\\.)+" \(\\Seen\) \x00[0-9]+\x00)')
 
 
 def key(name, folder='INBOX'):
@@ -54,7 +59,7 @@ def make_pki(directory):
 class Server:
     def __init__(self, config):
         self.config = config
-        self.log, self.violations, self.stores = [], [], []
+        self.log, self.violations, self.stores, self.moves = [], [], [], []
         self.bytes = {'sent': 0, 'received': 0}
         self.marker = {name: 0 for name in config['listeners']}
         self.logins = {name: 0 for name in config['listeners']}
@@ -145,13 +150,13 @@ class Server:
             elif op == 'configure':
                 self.flags[request['listener']] = dict(request.get('flags', {}))
             elif op == 'state':
-                result.update(log=self.log, violations=self.violations, stores=self.stores, marker=self.marker, logins=self.logins, bytes=self.bytes,
+                result.update(log=self.log, violations=self.violations, stores=self.stores, moves=self.moves, marker=self.marker, logins=self.logins, bytes=self.bytes,
                               modseq={name: box['modseq'] for name, box in self.mailboxes.items()})
                 if not request.get('brief'):
                     result.update(flags={name: {str(m['uid']): sorted(m['flags']) for m in box['messages']} for name, box in self.mailboxes.items()},
                                   uids={name: [m['uid'] for m in box['messages']] for name, box in self.mailboxes.items()})
             elif op == 'reset':
-                self.log, self.violations, self.stores = [], [], []
+                self.log, self.violations, self.stores, self.moves = [], [], [], []
                 self.bytes = {'sent': 0, 'received': 0}
                 self.marker = {name: 0 for name in self.config['listeners']}
                 self.logins = {name: 0 for name in self.config['listeners']}
@@ -214,7 +219,7 @@ class Session:
     def capabilities(self):
         if 'capabilities' in self.flags:
             return self.flags['capabilities']
-        caps = ['IMAP4rev1', 'AUTH=PLAIN', 'SASL-IR', 'UIDPLUS'] + (['CONDSTORE'] if self.flags.get('condstore') else [])
+        caps = ['IMAP4rev1', 'AUTH=PLAIN', 'SASL-IR', 'UIDPLUS'] + (['CONDSTORE'] if self.flags.get('condstore') else []) + (['MOVE'] if self.flags.get('move') else [])
         if self.listener['mode'] == 'starttls' and not self.tls:
             caps = ['IMAP4rev1', 'STARTTLS', 'LOGINDISABLED']
         return caps
@@ -473,6 +478,44 @@ class Session:
 
     async def cmd_store(self, tag, args, literals):
         await self.cmd_uid_store(tag, args, literals)
+
+    async def cmd_uid_move(self, tag, args, literals):
+        spec, _, rest = args.partition(' ')
+        if 'MOVE' not in self.capabilities():
+            return await self.send(f'{tag} BAD unknown command')
+        if not self.box or self.readonly:
+            return await self.send(f'{tag} NO [CANNOT] no folder selected for writing')
+        target = self.folder(rest)
+        if target is None:
+            return await self.send(f'{tag} NO [TRYCREATE] no such folder')
+        if self.flags.get('move_no'):
+            return await self.send(f'{tag} NO [CANNOT] messages cannot be moved')
+        if self.flags.get('move_drop_before'):
+            return 'close'
+        destination = self.server.mailbox(key(self.user['mailbox'], target))
+        moving = [m for _, m in self.matching(spec)]
+        if self.flags.get('move_partial'):
+            moving = moving[:1]
+        pairs = []
+        for message in moving:
+            number = self.box['messages'].index(message) + 1
+            self.box['messages'].remove(message)
+            destination['messages'].append({**message, 'uid': destination['uidnext'], 'flags': set(message['flags'])})
+            pairs.append((message['uid'], destination['uidnext'], number))
+            destination['uidnext'] += 1
+        if pairs:
+            self.box['modseq'] += 1
+            destination['modseq'] += 1
+        self.server.moves.append({'listener': self.name, 'mailbox': self.user['mailbox'], 'from': self.selected, 'to': target, 'uids': [p[0] for p in pairs], 'new': [p[1] for p in pairs]})
+        if self.flags.get('move_drop'):
+            return 'close'
+        if pairs and not self.flags.get('move_nouid'):
+            await self.send(f"* OK [COPYUID {destination['uidvalidity']} {','.join(str(p[0]) for p in pairs)} {','.join(str(p[1]) for p in pairs)}] moved")
+        for _, _, number in sorted(pairs, key=lambda p: -p[2]):
+            await self.send(f'* {number} EXPUNGE')
+        if self.flags.get('move_partial') and self.matching(spec):
+            return await self.send(f'{tag} NO [CANNOT] some messages could not be moved')
+        await self.send(f'{tag} OK MOVE completed')
 
     async def cmd_expunge(self, tag, args, literals):
         self.box['messages'] = [m for m in self.box['messages'] if '\\Deleted' not in m['flags']]
