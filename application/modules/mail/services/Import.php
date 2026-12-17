@@ -84,6 +84,7 @@ class Mail_Service_Import
 				'rawpath' => $relative, 'rawsize' => strlen($raw), 'rawsha256' => $sha256,
 				'seenatimport' => empty($source['seen']) ? 0 : 1,
 				'workstate' => $open ? 'open' : null, 'searchtext' => self::searchText($parsed['text'], $parsed['html'], $json($parsed['to']), $json($parsed['cc'])),
+				'bulkkind' => $parsed['bulk']['kind'], 'bulkkey' => $parsed['bulk']['key'],
 				'created' => date('Y-m-d H:i:s'), 'createdby' => $this->actor,
 			]);
 			$id = (int)$this->db->lastInsertId();

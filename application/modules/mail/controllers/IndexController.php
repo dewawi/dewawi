@@ -39,9 +39,12 @@ class Mail_IndexController extends Zend_Controller_Action
 			$mailboxes = $this->inbox()->mailboxes();
 			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone(), $folder);
 			$folders = $this->inbox()->folders($mailboxes);
+			// The open view counts its ranks; the tidy view lists groups until one is opened. Neither requests an AI check.
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'zone' => $this->zone(),
 				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($list['rows']), 'ai' => $this->inbox()->aiShown($mailboxes),
-				'bulk' => $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone())] + $this->status($mailboxes));
+				'triage' => $filter['view'] === 'open' ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
+				'tidy' => $filter['view'] === 'tidy' && $filter['group'] === '' ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone()) : null,
+				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -72,7 +75,8 @@ class Mail_IndexController extends Zend_Controller_Action
 		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'],
-			'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'page' => $page, 'origin' => $origin, 'back' => $back],
+			'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'view' => $filter['view'],
+			'since' => $filter['since'] ? '1' : null, 'group' => $filter['group'], 'page' => $page, 'origin' => $origin, 'back' => $back],
 			static fn($value) => $value !== null && $value !== '');
 	}
 
@@ -167,6 +171,41 @@ class Mail_IndexController extends Zend_Controller_Action
 		} catch (Exception $exception) { return $this->failure($exception); }
 		unset($context['page']);
 		$this->back(['action' => 'index'] + $context + ['notice' => $notice]);
+	}
+
+	/**
+	 * Durchsicht abschließen: messages of the list's place up to the newest one shown (upto) count as reviewed by this user;
+	 * later arrivals stay new. Back to the list with its view and filter.
+	 */
+	public function reviewAction()
+	{
+		try {
+			$this->post();
+			$post = $this->getRequest()->getPost();
+			[$mailboxId, $folder] = $this->place($post);
+			$upto = filter_var($post['upto'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+			if ($upto === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$this->inbox()->review($mailboxId, $folder, $upto);
+			$context = $this->context($post);
+		} catch (Exception $exception) { return $this->failure($exception); }
+		unset($context['page']);
+		$this->back(['action' => 'index'] + $context + ['notice' => 'reviewed']);
+	}
+
+	/**
+	 * Marks a message as important (also „Doch wichtig“ in the tidy view), as done (personal mailbox) or removes the mark;
+	 * one click, back to the list at the same place, view, filter and page.
+	 */
+	public function markAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id('id');
+			$mark = (string)$this->getRequest()->getPost('mark', '');
+			$this->inbox()->flag($id, $mark);
+			$context = $this->home($this->inbox()->message($id), $this->context($this->getRequest()->getPost()));
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'index'] + $context + ['notice' => 'mark_' . $mark]);
 	}
 
 	// Stops the check of existing messages of the list's mailbox; back to the list.
@@ -388,7 +427,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -466,7 +505,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

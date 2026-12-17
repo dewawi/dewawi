@@ -1653,6 +1653,59 @@ without its own access sends nothing. Installations that use that release switch
    `configs/mail-credentials.key` and `configs/mail.ini`: the own keys of the companies can only be
    read with the installation key. Neither the application nor a migration deletes key files.
 
+### Was ist offen? und Aufräumen (E4.2)
+
+After an absence with hundreds of arrivals the INBOX list offers two further views beside *Alle*,
+for one mailbox or *Alle Posteingänge* (each row then names its mailbox). They only read: showing,
+filtering and paging request no AI check and change nothing on the mail server.
+
+- **Was ist offen?** ranks the messages that need work, newest first within a rank:
+  1. *Dringend* – an AI hint with urgent priority.
+  2. *Frist genannt* – the AI hint names a deadline. It is shown in the words of the message with
+     the date of that message (*Frist: „morgen“ (Mail vom 14.12.2026)*) and never converted into a
+     date: "morgen" in an old message is not tomorrow. A deadline calendar is not part of E4.2.
+  3. *Antwort oder Bearbeitung nötig* – a reply asked for (AI), a request category (Angebotsanfrage,
+     Bestellung, Service, Reklamation), an open or taken request of a shared mailbox, or a message
+     marked important. Read messages stay here: reading is not finishing. A requested reply shows
+     *Antwort gesendet am …* when an answer is known (sent through DEWAWI, or a message of the
+     mailbox from its own address that refers to it); otherwise *keine gesendete Antwort bekannt
+     (vielleicht anders beantwortet)* – an answer from another program or address stays unknown.
+  4. *Zu prüfen* – a failed check, one that needs a person (attachment only, unreadable), an unclear
+     AI result, and unread messages without a result. Mass mail declared by its headers is not
+     listed here only because a check is missing; with attachments it is.
+  Done requests (shared: the processing state; personal: *Erledigt*) leave the view. Each row shows
+  the reason, the AI hint, the next step and in shared mailboxes who works on it. Personal mailboxes
+  have no team states; their owner marks a message *Erledigt* (and *Wieder öffnen*); editors of a
+  shared mailbox finish requests with their processing state as before. The overview counts the ranks
+  and names per mailbox the unread messages not yet checked, with a link to the existing check of
+  existing messages of that INBOX (its scope, daily room and cost note are shown there; nothing starts
+  from this view).
+- **Seit meiner letzten Durchsicht** narrows the view to messages that arrived after the user's
+  last finished review (per user and mailbox, `mailreview`). Only *Durchsicht abschließen* moves it,
+  up to the newest message the page showed: opening, reading, retrieving, colleagues' work and their
+  own reviews do not, and messages that arrive meanwhile stay new. Older open matters stay counted
+  (*Ältere offene Vorgänge ausgeblendet: n*) and one click away.
+- **Aufräumen** suggests groups of at least two messages of the INBOX, largest first (at most 50):
+  *Newsletter und Werbung* (a mailing list by `List-Id` or `Precedence: bulk/list/junk`, or the AI
+  category Werbung), *Automatische Benachrichtigung* (`Auto-Submitted`, auto-reply headers) and
+  *Spam-Verdacht* (the receiving server's `X-Spam-Flag`/`X-Spam-Status`). A mailing list forms one
+  group; otherwise the sender keys the group, but never alone: a declared feature or the stored AI
+  result is required, so an unsubscribe link alone is not enough. Never suggested: messages with
+  attachments or ERP assignments, marked important, taken or reopened by a person, and messages
+  whose AI result names business (Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung,
+  Buchhaltung), urgency, a reply, a deadline or an unclear case. Each group shows its kind, sender,
+  mailbox, number, unread ones, period and three subjects; *Alle n anzeigen* lists all of them.
+  *Doch wichtig* takes a misplaced message out and lists it among the open matters. Nothing is moved
+  or deleted automatically.
+- **Rights.** Members see the views of their mailboxes as they see the list. *Erledigt* in a
+  personal mailbox and its marks belong to its owner; *Doch wichtig* in a shared mailbox needs
+  *Bearbeiten erlauben*, checked again on every request. Marks change nothing on the server and
+  grant nothing.
+- **Existing messages.** Header features are recorded at import (`mailmessage.bulkkind`,
+  `bulkkey`). Messages stored before migration `021` get them from the minute worker, at most 500
+  per start from the head of the stored original (index `bulk_pending`); until then they are no
+  candidates for tidying up. An original that cannot be read records none.
+
 ### Read state, search and filters
 
 - Read state is per user (`mailmessageuser`), falling back to the flag at import.
@@ -1697,7 +1750,7 @@ mailbox details name the read state rule and the open changes.
 - Back up the database (all `mail*` tables, including `mailmessageuser`,
   `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
   `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`, `mailai`,
-  `mailaiusage`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`), `files/mail/`
+  `mailaiusage`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`), `files/mail/`
   (originals, draft attachments and prepared sent messages)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
@@ -1847,6 +1900,16 @@ tenant); the old messages stay in the existing mailbox.
   and page across opening, text view, read state, processing and conflicts;
   `tests/mail/members.php` the membership log (only effective changes, in the same
   transaction); `tests/mail/backfill.php` the search text backfill through `search_pending`.
+  `tests/mail/triage.php` covers *Was ist offen?* and *Aufräumen* on the model: header features of
+  mass mail and their backfill, the example of the order after a trip (22 newsletters and a changed
+  delivery confirmation of one supplier, a request read before the trip, an urgent fault, an unclear
+  message with an attachment), ranks, reasons, known and unknown answers, reviews (unmoved by
+  opening, reading, retrieval, colleagues and new arrivals; never backwards), marks and rights
+  (owner, editor, reader, non-member, administrator, other tenant, tenant switch, revoked edit
+  permission, invalid values), no AI call by any view, the daily limits 500 (350 used: 50 calls of
+  the check, 150 in all) and 50 (40 and 50), and 20,000 further messages. `tests/mail/triage_flow.py`
+  adds HTTP, CSRF and method checks and Chromium in German and English at 1280/390 px (tabs, ranked
+  view, message and back, *Erledigt*, groups, *Doch wichtig*, review) with screenshots.
   `tests/mail/links.php` covers assignments on the service level: suggestions (unique and
   ambiguous addresses, contact persons, the same address at two companies, deleted contacts,
   sent mail with several recipients, Reply-To and CC, own addresses, misleading display names,
@@ -2296,6 +2359,29 @@ author's membership through `client_user`. For a contact with few of many sent m
 index `target_send` (`targetclientid`, `targettype`, `targetid`) starts from the links instead.
 Migration `015` (widening the stored texts of `emailmessage`) took 11.2 s for 200,000 rows
 with about 2.3 KB of body each, values unchanged.
+
+### Triage measurements (E4.2)
+
+`tests/mail/triage.php`, isolated MariaDB 10.11 (32 MB buffer pool), one user with a personal and a
+shared mailbox after a trip: 368 messages in the INBOXes (8 pages of 50).
+
+| What the user looks for | *Alle* (by date) | *Was ist offen?* |
+|---|---|---|
+| urgent fault report | row 266 | row 1 |
+| changed delivery confirmation | row 271 | row 2 |
+| request read before the trip | row 363 | row 8 |
+| unclear message with attachment | row 194 | row 16 |
+
+*Was ist offen?* lists 16 messages on one page instead of 368 on eight; none of the four is missed.
+*Aufräumen* offers 12 groups with 316 messages (the supplier's 22 newsletters as one group, without
+its delivery confirmation). No view, filter, page, opening or mark caused an AI call or a work item.
+With 20,000 further read messages in the same INBOX: open view 0.2–0.7 s, overview 0.2–0.3 s, tidy
+groups 0.25 s, one group 0.05–0.13 s, since the last review 0.1 s when the suite runs alone; the open
+view is unchanged and the tidy list stays at 50 groups (2 further named as a number). The views read
+each message of the place once, so their cost grows with the size of the INBOX: in the complete mail
+suite (about 64,000 messages in the database, more than the 32 MB buffer pool holds) the same open
+view took 5.3 s, the overview 3.7 s and the tidy groups 2.4 s. Mailboxes of that size need a buffer
+pool that holds the message table.
 
 ## Architecture decisions (E1B.4)
 

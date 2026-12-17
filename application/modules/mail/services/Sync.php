@@ -614,6 +614,9 @@ class Mail_Service_Sync
 	// costs one index lookup per start, not a scan of the message table. No order is needed, every message is reached.
 	public const BACKFILL = 'SELECT id, clientid, bodytext, bodyhtml, recipients, cc FROM mailmessage WHERE searchtext IS NULL';
 
+	// Messages without recorded mass mail features (NULL), found through the index bulk_pending (migration 021).
+	public const BULK_BACKFILL = 'SELECT id, clientid, mailboxid, rawpath, rawsha256 FROM mailmessage WHERE bulkkind IS NULL';
+
 	/** Fills the search text of messages stored before it existed, at most $limit per worker start. */
 	public function backfill(int $limit = 500): int
 	{
@@ -624,5 +627,37 @@ class Mail_Service_Sync
 			$this->db->update('mailmessage', ['searchtext' => $text ?? ''], ['clientid = ?' => (int)$row['clientid'], 'id = ?' => (int)$row['id']]);
 		}
 		return count($rows);
+	}
+
+	/**
+	 * Records the mass mail features of messages stored before they existed, at most $limit per worker start, from the
+	 * head of the stored original. Without a readable original the empty marker records none.
+	 */
+	public function bulkBackfill(int $limit = 500): int
+	{
+		$rows = $this->db->fetchAll(self::BULK_BACKFILL . ' LIMIT ' . max(1, $limit));
+		foreach ($rows as $row) {
+			$found = DEEC_Mail_Parser::bulk(self::head($row));
+			$this->db->update('mailmessage', ['bulkkind' => $found['kind'], 'bulkkey' => $found['key']], ['clientid = ?' => (int)$row['clientid'], 'id = ?' => (int)$row['id']]);
+		}
+		return count($rows);
+	}
+
+	// The header part of a stored original at its expected private path, '' if it cannot be read.
+	private static function head(array $message): string
+	{
+		try {
+			$expected = Mail_Model_Database::rawPath((int)$message['clientid'], (int)$message['mailboxid'], (string)$message['rawsha256']);
+			if (!hash_equals($expected, (string)$message['rawpath'])) return '';
+			$path = realpath(BASE_PATH) . '/' . $expected;
+			DEEC_Emailattachment::checkPath($path);
+		} catch (InvalidArgumentException $exception) {
+			return '';
+		}
+		$handle = is_file($path) && !is_link($path) ? @fopen($path, 'rb') : false;
+		if (!$handle) return '';
+		$head = (string)fread($handle, DEEC_Mail_Parser::MAX_HEADER_SIZE);
+		fclose($handle);
+		return $head;
 	}
 }

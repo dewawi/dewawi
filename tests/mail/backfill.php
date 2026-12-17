@@ -14,10 +14,11 @@ foreach ([1 => 0, 2 => 1, 3 => 0] as $client => $parent) $db->query('INSERT IGNO
 $db->insert('mailbox', ['clientid' => 1, 'name' => 'Backfill', 'address' => 'backfill@mail.test', 'created' => $now, 'type' => 'shared']);
 $box = (int)$db->lastInsertId();
 $total = 20000;
-// Stored messages of one mailbox, created in one statement; searchtext as the current import writes it.
-$db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, subject, fromaddress, recipients, bodytext, searchtext, receivedutc, parsestatus, rawpath, rawsize, rawsha256, created)"
+// Stored messages of one mailbox, created in one statement; searchtext and the mass mail features as the current import
+// writes them (their own backfill is checked in triage.php).
+$db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, subject, fromaddress, recipients, bodytext, searchtext, bulkkind, receivedutc, parsestatus, rawpath, rawsize, rawsha256, created)"
 	. " SELECT 1, ?, SHA2(CONCAT('backfill', seq), 256), 'import', CONCAT('Backfill ', seq), CONCAT('kunde', seq, '@kunde.test'), '[{\"name\":\"Team\",\"address\":\"team@mail.test\"}]',"
-	. " CONCAT('Inhalt ', seq), CONCAT('Inhalt ', seq, ' Team team@mail.test'), ? - INTERVAL seq MINUTE, 'complete', CONCAT('files/mail/backfill/', seq), 1, REPEAT('e', 64), ? FROM seq_1_to_" . $total,
+	. " CONCAT('Inhalt ', seq), CONCAT('Inhalt ', seq, ' Team team@mail.test'), '', ? - INTERVAL seq MINUTE, 'complete', CONCAT('files/mail/backfill/', seq), 1, REPEAT('e', 64), ? FROM seq_1_to_" . $total,
 	[$box, $now, $now]);
 $ids = $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$box]);
 $sync = new Mail_Service_Sync($db);

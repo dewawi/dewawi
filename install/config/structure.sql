@@ -3893,6 +3893,11 @@ CREATE TABLE `mailmessage` (
   `workchanged` datetime DEFAULT NULL,
   `workrevision` int(10) unsigned NOT NULL DEFAULT 0,
   `searchtext` mediumtext DEFAULT NULL,
+  `bulkkind` varchar(8) CHARACTER SET ascii DEFAULT NULL,
+  `bulkkey` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `mark` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `markby` int(11) DEFAULT NULL,
+  `marked` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
   UNIQUE KEY `mailbox_source` (`clientid`, `mailboxid`, `sourcekey`),
@@ -3903,6 +3908,7 @@ CREATE TABLE `mailmessage` (
   KEY `mailbox_work` (`clientid`, `mailboxid`, `workstate`, `workuserid`),
   KEY `search_pending` (`searchtext`(1)),
   KEY `mailbox_inreplyto` (`clientid`, `mailboxid`, `inreplyto`),
+  KEY `bulk_pending` (`bulkkind`),
   FULLTEXT KEY `message_search` (`subject`, `fromname`, `fromaddress`, `searchtext`),
   CONSTRAINT `mailmessage_mailbox` FOREIGN KEY (`clientid`, `mailboxid`) REFERENCES `mailbox` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -4235,4 +4241,14 @@ CREATE TABLE `mailaiaccesslog` (
   PRIMARY KEY (`id`),
   KEY `client_created` (`clientid`, `created`),
   CONSTRAINT `mailaiaccesslog_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailreview` (
+  `clientid` int(11) NOT NULL,
+  `userid` int(11) NOT NULL,
+  `mailboxid` int(11) NOT NULL,
+  `lastid` int(11) NOT NULL,
+  `reviewed` datetime NOT NULL,
+  PRIMARY KEY (`clientid`, `userid`, `mailboxid`),
+  CONSTRAINT `mailreview_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

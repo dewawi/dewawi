@@ -92,7 +92,11 @@ tenant: encrypted key, activation, daily limit and a revision against stale form
 and `mailaiaccesslog` (who changed it and when); it creates no rows, so every tenant keeps its
 previous state. 020 adds `mailaibulk` (a check of existing messages of a shared INBOX started by
 an editor: who, how many, active, stopped or done) and `mailai.bulkid` (its queued work items);
-it creates no rows and checks nothing until an editor starts it. The 1.1.8
+it creates no rows and checks nothing until an editor starts it. 021 adds the inbox triage:
+`mailmessage.bulkkind` and `bulkkey` (header features of mass mail and the List-Id of a mailing;
+NULL until the mail worker has read the stored original of an existing message), `mark`, `markby`
+and `marked` (a member's correction: important, or done in a personal mailbox) and `mailreview`
+(the end of a user's last review per mailbox); it creates no rows and changes no data. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

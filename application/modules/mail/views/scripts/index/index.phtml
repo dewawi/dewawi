@@ -7,14 +7,20 @@ $filter = $this->filter;
 // List state lives in the URL: mailbox, search, filters and page.
 $state = array_filter(['q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null, 'attachments' => $filter['attachments'] ? '1' : null,
 	'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null, 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null,
-	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate']], static fn($value) => $value !== null && $value !== '');
+	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'view' => $filter['view'], 'since' => $filter['since'] ? '1' : null,
+	'group' => $filter['group']], static fn($value) => $value !== null && $value !== '');
 $url = fn(array $params) => $base . (($query = http_build_query(array_filter($params, static fn($value) => $value !== null))) !== '' ? '?' . $query : '');
 $folder = $this->folder;
 // The place of the list: one folder, otherwise the INBOX of one or all mailboxes.
 $placeParam = $folder ? ['folder' => (int)$folder['folderid']] : ($this->mailboxId !== null ? ['mailbox' => $this->mailboxId] : []);
 $list = $this->list;
 $multiple = count($this->mailboxes) > 1;
-$filtered = $state !== [];
+// The view (all, open, tidy) and its group are no filter: switching them keeps the place, resetting filters keeps them.
+$views = array_intersect_key($state, ['view' => 1, 'group' => 1]);
+$filtered = array_diff_key($state, $views) !== [];
+$triage = $this->triage;
+$tidy = $this->tidy;
+$overview = $filter['view'] === 'tidy' && $filter['group'] === '';
 $advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['aicategory'] !== '' || $filter['aistate'] !== '';
 // AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply, nothing else.
 $hint = function (array $row) use ($e): string {
@@ -23,6 +29,45 @@ $hint = function (array $row) use ($e): string {
 	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $hint['priority'] === 'dringend' ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
 		$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]);
 	return '<span class="dw-mail-ai-tag' . ($hint['priority'] === 'dringend' ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>';
+};
+// Why a message is open and what to do next (open view): urgency, the deadline in its own words with the date of the
+// message (never converted to a date: "tomorrow" means the day after that message), a requested reply and whether an
+// answer is known, the team's state, a mark, or why it is to be checked.
+$reason = function (array $row) use ($e, $formatter): string {
+	$hint = $this->hints[(int)$row['id']] ?? null;
+	$parts = [];
+	if ($hint && $hint['deadline'] !== null && $hint['deadline'] !== '') $parts[] = '<span class="dw-mail-reason__deadline">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE'), $hint['deadline'],
+		(new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName()))->format(new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC'))))) . '</span>';
+	if ($hint && $hint['reply'] === 'ja') $parts[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
+		: $this->translate('MAIL_OPEN_REPLY_UNKNOWN'));
+	if ($row['mark'] === 'important') $parts[] = $e($this->translate('MAIL_OPEN_IMPORTANT'));
+	if ((int)$row['openrank'] === 4) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_' . strtoupper(match (true) {
+		in_array($row['aistate'], ['failed', 'manual'], true) => $row['aistate'],
+		$hint !== null => 'unclear',
+		(bool)(int)$row['aiexpected'] => 'unchecked',
+		default => 'unread' })));
+	if ($hint && $hint['nextstep'] !== null && $hint['nextstep'] !== '') $parts[] = $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $hint['nextstep']));
+	return $parts ? '<span class="dw-mail-reason">' . implode(' · ', $parts) . '</span>' : '';
+};
+// One-click forms of a row: done (owner of a personal mailbox; editors of a shared one through its processing state),
+// important ("Doch wichtig" in the tidy view) and removing a mark. They return to this list.
+$rowForm = function (string $action, array $fields, string $label) use ($e, $placeParam, $state, $list): string {
+	$html = '<form class="dw-mail-inline dw-mail-row-action" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => $action], 'default', true)) . '">';
+	// The combined list keeps its place (all=1), so the way back does not end in the folder of the message.
+	foreach ($fields + ($placeParam ?: ['all' => '1']) + $state + ($list['page'] > 1 ? ['page' => $list['page']] : []) as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+	return $html . '<button class="dw-btn dw-btn--ghost" type="submit">' . $e($this->translate($label)) . '</button></form>';
+};
+$actions = function (array $row) use ($rowForm, $filter): string {
+	$owner = $row['mailboxtype'] === 'personal' && (int)$row['owneruserid'] === (int)$this->self;
+	$editor = $row['mailboxtype'] === 'shared' && (int)$row['canwork'];
+	if (!$owner && !$editor) return '';
+	$html = '';
+	if ($filter['view'] === 'open' && $owner) $html .= $rowForm('mark', ['id' => (int)$row['id'], 'mark' => 'done'], 'MAIL_MARK_DONE');
+	if ($filter['view'] === 'open' && $editor && in_array($row['workstate'], ['open', 'progress'], true) && ($row['workstate'] === 'open' || (int)$row['workuserid'] === (int)$this->self))
+		$html .= $rowForm('work', ['id' => (int)$row['id'], 'op' => 'done', 'revision' => (int)$row['workrevision']], 'MAIL_MARK_DONE');
+	if ($filter['view'] === 'tidy' && $row['mark'] !== 'important') $html .= $rowForm('mark', ['id' => (int)$row['id'], 'mark' => 'important'], 'MAIL_MARK_IMPORTANT');
+	if ($row['mark'] !== null) $html .= $rowForm('mark', ['id' => (int)$row['id'], 'mark' => 'clear'], $row['mark'] === 'done' ? 'MAIL_MARK_REOPEN' : 'MAIL_MARK_CLEAR');
+	return $html;
 };
 $translate = fn(string $key) => $this->translate($key);
 $count = fn(int $value) => $value > 0 ? ' <span class="dw-mail-count" aria-label="' . $e(sprintf($this->translate('MAIL_UNREAD_COUNT'), $value)) . '">' . $value . '</span>' : '';
@@ -136,7 +181,14 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	<?php endif; ?>
 </div>
 <?php endif; ?>
-<?php if ($shared): ?>
+<?php if (!$folder || $folder['folder'] === Mail_Service_Folders::INBOX): ?>
+<nav class="dw-mail-views" aria-label="<?php echo $e($this->translate('MAIL_VIEWS')); ?>">
+	<?php foreach (['' => 'MAIL_VIEW_ALL', 'open' => 'MAIL_VIEW_OPEN', 'tidy' => 'MAIL_VIEW_TIDY'] as $value => $key): $active = $filter['view'] === $value; ?>
+	<a class="dw-mail-views__item<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo $e($url($placeParam + ['view' => $value !== '' ? $value : null, 'q' => $filter['q'] !== '' ? $filter['q'] : null, 'since' => $value !== '' && $filter['since'] ? '1' : null])); ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate($key)); ?><?php echo $value === 'open' && $triage ? $open(array_sum($triage['ranks']), 'MAIL_OPEN_COUNT') : ''; ?></a>
+	<?php endforeach; ?>
+</nav>
+<?php endif; ?>
+<?php if ($shared && $filter['view'] === ''): ?>
 <nav class="dw-mail-work-filter" aria-label="<?php echo $e($this->translate('MAIL_WORK_FILTER')); ?>">
 	<?php foreach (['' => 'MAIL_WORK_ALL', 'open' => 'MAIL_WORK_OPEN', 'mine' => 'MAIL_WORK_MINE', 'done' => 'MAIL_WORK_DONE', 'none' => 'MAIL_WORK_NONE'] as $value => $key): $active = $filter['work'] === $value; ?>
 	<a class="dw-mail-work-filter__item<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo $e($url($placeParam + ['work' => $value !== '' ? $value : null] + $state)); ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate($key)); ?><?php echo $value === 'open' ? $open($requests['open']) : ($value === 'mine' ? $open($requests['mine'], 'MAIL_WORK_MINE_COUNT') : ''); ?></a>
@@ -144,7 +196,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 </nav>
 <?php endif; ?>
 <form class="dw-mail-filter" method="get" action="<?php echo $e($base); ?>" role="search">
-	<?php foreach ($placeParam + ($filter['work'] !== '' ? ['work' => $filter['work']] : []) as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+	<?php foreach ($placeParam + ($filter['work'] !== '' ? ['work' => $filter['work']] : []) + array_intersect_key($state, ['view' => 1, 'group' => 1, 'since' => 1]) as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
 	<div class="dw-mail-filter__main">
 		<label class="dw-mail-sr" for="mail-search"><?php echo $e($this->translate('MAIL_SEARCH')); ?></label>
 		<input class="dw-input" id="mail-search" name="q" type="search" maxlength="<?php echo Mail_Model_Inbox::QUERY_LENGTH; ?>" value="<?php echo $e($filter['q']); ?>" placeholder="<?php echo $e($this->translate('MAIL_SEARCH_PLACEHOLDER')); ?>">
@@ -154,7 +206,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 		<label class="dw-mail-check"><input type="checkbox" name="aireply" value="1"<?php echo $filter['aireply'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_AI_FILTER_REPLY')); ?></label>
 		<?php endif; ?>
 		<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_SEARCH')); ?></button>
-		<?php if ($filtered): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url($placeParam)); ?>"><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?>
+		<?php if ($filtered): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url($placeParam + $views)); ?>"><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?>
 	</div>
 	<details class="dw-mail-filter__more"<?php echo $advanced ? ' open' : ''; ?>>
 		<summary><?php echo $e($this->translate('MAIL_FILTER_MORE')); ?></summary>
@@ -178,6 +230,64 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 		</div>
 	</details>
 </form>
+<?php if ($triage):
+	$reviewForm = function () use ($e, $placeParam, $state, $triage): string {
+		$html = '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'review'], 'default', true)) . '">';
+		foreach ($placeParam + $state + ['upto' => $triage['upto']] as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+		return $html . '<button class="dw-btn dw-btn--ghost" type="submit">' . $e($this->translate('MAIL_REVIEW_FINISH')) . '</button></form>';
+	};
+?>
+<section class="dw-mail-triage" aria-labelledby="mail-triage-title" data-mail-triage>
+	<h3 class="dw-mail-sr" id="mail-triage-title"><?php echo $e($this->translate('MAIL_VIEW_OPEN')); ?></h3>
+	<p class="dw-mail-triage__ranks"><?php foreach (Mail_Model_Inbox::OPEN_RANKS as $rank => $name): ?><span class="dw-mail-triage__rank dw-mail-triage__rank--<?php echo $e($name); ?>"><?php echo $e($this->translate('MAIL_OPEN_RANK_' . strtoupper($name))); ?> <strong><?php echo (int)($triage['ranks'][$rank] ?? 0); ?></strong></span><?php endforeach; ?></p>
+	<div class="dw-mail-triage__review">
+		<a class="dw-mail-work-filter__item<?php echo $filter['since'] ? ' is-active' : ''; ?>" href="<?php echo $e($url($placeParam + ['since' => $filter['since'] ? null : '1'] + array_diff_key($state, ['since' => 1]))); ?>"<?php echo $filter['since'] ? ' aria-current="true"' : ''; ?>><?php echo $e($this->translate('MAIL_REVIEW_SINCE')); ?></a>
+		<span class="dw-mail-muted"><?php echo $e($triage['reviewed'] ? sprintf($this->translate('MAIL_REVIEW_LAST'), $formatter->format(new DateTimeImmutable($triage['reviewed'], new DateTimeZone('UTC')))) : $this->translate('MAIL_REVIEW_NONE')); ?></span>
+		<?php if ($triage['upto'] > 0) echo $reviewForm(); ?>
+	</div>
+	<?php if ($triage['older'] > 0): ?><p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_REVIEW_OLDER'), $triage['older'])); ?> <a href="<?php echo $e($url($placeParam + array_diff_key($state, ['since' => 1]))); ?>"><?php echo $e($this->translate('MAIL_REVIEW_OLDER_SHOW')); ?></a></p><?php endif; ?>
+	<?php foreach ($triage['unchecked'] as $uncheckedBox => $uncheckedCount): $box = $byId[$uncheckedBox] ?? null; if (!$box) continue; ?>
+	<p class="dw-mail-muted" data-mail-unchecked="<?php echo (int)$uncheckedBox; ?>"><?php echo $e(sprintf($this->translate('MAIL_OPEN_UNCHECKED'), $uncheckedCount, $box['name'])); ?>
+		<?php if ($box['type'] === 'personal' || (int)$box['canwork']): ?><a href="<?php echo $e($url(['mailbox' => (int)$uncheckedBox, 'aistate' => 'unchecked'])); ?>"><?php echo $e($this->translate('MAIL_OPEN_UNCHECKED_LINK')); ?></a><?php endif; ?></p>
+	<?php endforeach; ?>
+</section>
+<?php endif; ?>
+<?php if ($overview): ?>
+<section class="dw-mail-tidy" aria-labelledby="mail-tidy-title" data-mail-tidy>
+	<h3 class="dw-mail-tidy__title" id="mail-tidy-title"><?php echo $e($this->translate('MAIL_TIDY_TITLE')); ?></h3>
+	<p class="dw-mail-muted"><?php echo $e($tidy['count'] ? sprintf($this->translate('MAIL_TIDY_SUMMARY'), $tidy['count'], $tidy['total']) : $this->translate('MAIL_TIDY_NONE')); ?></p>
+	<?php if ($tidy['groups']): ?>
+	<div class="dw-table-wrap">
+		<table class="dw-table dw-mail-list dw-mail-tidy__groups">
+			<thead><tr>
+				<th scope="col"><?php echo $e($this->translate('MAIL_TIDY_SENDER')); ?></th>
+				<th scope="col"><?php echo $e($this->translate('MAIL_TIDY_EXAMPLES')); ?></th>
+				<th scope="col" class="dw-mail-list__date"><?php echo $e($this->translate('MAIL_TIDY_PERIOD')); ?></th>
+			</tr></thead>
+			<tbody>
+			<?php foreach ($tidy['groups'] as $group): $latest = $group['examples'][0] ?? []; $days = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName()); ?>
+				<tr data-mail-group="<?php echo $e($group['id']); ?>">
+					<td data-label="<?php echo $e($this->translate('MAIL_TIDY_SENDER')); ?>"><span class="dw-mail-state dw-mail-tidy__kind--<?php echo $e($group['kind']); ?>"><?php echo $e($this->translate('MAIL_TIDY_KIND_' . strtoupper($group['kind']))); ?></span>
+						<?php echo $e($group['kind'] === 'spam' ? '' : (($latest['fromname'] ?? '') !== '' ? $latest['fromname'] : ($latest['fromaddress'] ?? ''))); ?>
+						<?php if ($group['kind'] !== 'spam' && ($latest['fromname'] ?? '') !== '' && ($latest['fromaddress'] ?? '') !== ''): ?><span class="dw-mail-muted"><?php echo $e($latest['fromaddress']); ?></span><?php endif; ?>
+						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted"><?php echo $e($group['mailbox']); ?></span><?php endif; ?></td>
+					<td data-label="<?php echo $e($this->translate('MAIL_TIDY_EXAMPLES')); ?>"><ul class="dw-mail-tidy__examples"><?php foreach ($group['examples'] as $example): ?><li><?php echo $e(trim((string)$example['subject']) !== '' ? $example['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></li><?php endforeach; ?></ul>
+						<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url($placeParam + $state + ['group' => $group['id']])); ?>"><?php echo $e(sprintf($this->translate('MAIL_TIDY_SHOW'), (int)$group['total'])); ?></a></td>
+					<td class="dw-mail-list__date" data-label="<?php echo $e($this->translate('MAIL_TIDY_PERIOD')); ?>"><strong><?php echo $e(sprintf($this->translate('MAIL_TIDY_COUNT'), (int)$group['total'])); ?></strong><?php if ((int)$group['unread']): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e(sprintf($this->translate('MAIL_TIDY_UNREAD'), (int)$group['unread'])); ?></span><?php endif; ?>
+						<span class="dw-mail-muted"><?php echo $e($days->format(new DateTimeImmutable($group['first'], new DateTimeZone('UTC'))) . ' – ' . $days->format(new DateTimeImmutable($group['last'], new DateTimeZone('UTC')))); ?></span></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+	</div>
+	<?php if ($tidy['more']): ?><p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_TIDY_MORE'), $tidy['more'])); ?></p><?php endif; ?>
+	<?php endif; ?>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_TIDY_NOTE')); ?></p>
+</section>
+<?php else: ?>
+<?php if ($filter['group'] !== ''): ?>
+<p class="dw-mail-tidy__back"><a href="<?php echo $e($url($placeParam + array_diff_key($state, ['group' => 1]))); ?>"><?php echo $e($this->translate('MAIL_TIDY_BACK')); ?></a> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_TIDY_GROUP_NOTE')); ?></span></p>
+<?php endif; ?>
 <div class="dw-mail-summary">
 	<span><?php echo $e(sprintf($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL'), $list['total'])); ?><?php if ($filter['work'] === 'none' && $list['total'] > 0): ?> <span class="dw-mail-muted dw-mail-inline-text dw-mail-summary__order">· <?php echo $e($this->translate('MAIL_WORK_NONE_ORDER')); ?></span><?php endif; ?></span>
 	<?php if ($unread > 0 && $list['total'] > 0): ?>
@@ -232,8 +342,8 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 </section>
 <?php endif; ?>
 <?php if (!$list['rows']): ?>
-	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate($filter['work'] !== '' && array_keys($state) === ['work'] ? 'MAIL_WORK_EMPTY_' . strtoupper($filter['work'])
-		: ($filtered ? 'MAIL_NOTHING_FOUND' : ($folder && ($selected['role'] ?? null) !== 'inbox' ? 'MAIL_FOLDER_EMPTY' : 'MAIL_EMPTY')))); ?></p>
+	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate($filter['view'] === 'open' && array_diff_key($state, $views + ['since' => 1]) === [] ? ($filter['since'] ? 'MAIL_OPEN_EMPTY_SINCE' : 'MAIL_OPEN_EMPTY') : ($filter['work'] !== '' && array_keys($state) === ['work'] ? 'MAIL_WORK_EMPTY_' . strtoupper($filter['work'])
+		: ($filtered ? 'MAIL_NOTHING_FOUND' : ($folder && ($selected['role'] ?? null) !== 'inbox' ? 'MAIL_FOLDER_EMPTY' : 'MAIL_EMPTY'))))); ?></p>
 <?php else: ?>
 	<div class="dw-table-wrap">
 		<table class="dw-table dw-mail-list">
@@ -246,7 +356,7 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 				</tr>
 			</thead>
 			<tbody>
-			<?php foreach ($list['rows'] as $row):
+			<?php $section = null; foreach ($list['rows'] as $row):
 				// The combined list of all inboxes is marked, so the way back does not end in the folder of the message.
 				$view = $url(['page' => $list['page'] > 1 ? $list['page'] : null] + ($placeParam ?: ['all' => '1']) + $state);
 				$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . substr($view, strlen($base));
@@ -254,7 +364,11 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 				$received = new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC'));
 				$isUnread = !(int)$row['seen'];
 				$request = $row['mailboxtype'] === 'shared' && $row['workstate'] === 'open' ? ' is-open' : ($row['mailboxtype'] === 'shared' && $row['workstate'] === 'progress' && (int)$row['workuserid'] === $this->self ? ' is-mine' : '');
+				$rank = isset($row['openrank']) ? (int)$row['openrank'] : null;
 			?>
+				<?php if ($rank !== null && $rank !== $section): $section = $rank; ?>
+				<tr class="dw-mail-list__section dw-mail-list__section--<?php echo $e(Mail_Model_Inbox::OPEN_RANKS[$rank]); ?>"><th scope="colgroup" colspan="<?php echo $shared ? 4 : 3; ?>"><?php echo $e($this->translate('MAIL_OPEN_RANK_' . strtoupper(Mail_Model_Inbox::OPEN_RANKS[$rank]))); ?></th></tr>
+				<?php endif; ?>
 				<tr class="<?php echo $isUnread ? 'is-unread' : ''; ?><?php echo $row['serverremoved'] ? ' is-removed' : ''; ?><?php echo $request; ?>">
 					<?php if ($outgoing): ?>
 					<td class="dw-mail-list__from" data-label="<?php echo $e($this->translate('MAIL_TO')); ?>"><?php echo $e($first ? (($first['name'] ?? '') !== '' ? $first['name'] : ($first['address'] ?? '')) : $this->translate('MAIL_NO_RECIPIENT')); ?>
@@ -271,6 +385,8 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php endif; ?>
 						<?php echo $hint($row); ?>
 						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted"><?php echo $e($row['mailbox']); ?></span><?php endif; ?>
+						<?php if ($rank !== null) echo $reason($row); ?>
+						<?php if ($filter['view'] !== '' || $row['mark'] !== null) echo $actions($row); ?>
 					</td>
 					<?php if ($shared): ?><td class="dw-mail-list__work" data-label="<?php echo $e($this->translate('MAIL_WORK')); ?>"><?php echo $work($row); ?></td><?php endif; ?>
 					<td class="dw-mail-list__date" data-label="<?php echo $e($this->translate('MAIL_RECEIVED')); ?>"><time datetime="<?php echo $e($received->format(DATE_ATOM)); ?>"><?php echo $e($formatter->format($received)); ?></time></td>
@@ -286,6 +402,7 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 		<?php if ($list['page'] < $list['pages']): ?><a class="dw-btn" href="<?php echo $e($url($placeParam + $state + ['page' => $list['page'] + 1])); ?>"><?php echo $e($this->translate('MAIL_NEXT')); ?></a><?php endif; ?>
 	</nav>
 	<?php endif; ?>
+<?php endif; ?>
 <?php endif; ?>
 </div>
 </div>

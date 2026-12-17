@@ -68,6 +68,7 @@ try {
 		if (in_array($result['status'], ['busy', 'inactive'], true)) $skip[] = $mailbox['id'];
 	}
 	$sync->backfill();
+	$sync->bulkBackfill();
 	$worker->beat(true);
 	echo json_encode(['mode' => 'run', 'status' => 'ok', 'mailboxes' => $results], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
 } catch (Throwable $error) {

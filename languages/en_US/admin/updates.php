@@ -27,6 +27,7 @@
     'UPDATES_MIGRATION_MAIL_AI_HINTS' => 'Email: AI hints in the shared inbox (off by default)',
     'UPDATES_MIGRATION_MAIL_AI_BULK' => 'Email: check existing messages of a shared inbox with AI (only when started)',
     'UPDATES_MIGRATION_MAIL_AI_ACCESS' => 'Email: own AI access per tenant (off by default)',
+    'UPDATES_MIGRATION_MAIL_TRIAGE' => 'Email: what is open? and tidying up in the inbox',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

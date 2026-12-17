@@ -180,6 +180,16 @@ Entwicklungsstand.
   Postfächer nutzen den Zugang und das Tageslimit des Unternehmens gemeinsam; die Seite
   *Künstliche Intelligenz* nennt nur die Zahl der freigegebenen persönlichen Postfächer. Siehe
   [persönliche Postfächer](docs/mail-inbox.md#personal-mailboxes).
+- Posteingang nach Abwesenheit: Neben *Alle* zeigt der Posteingang (einzeln oder alle) „Was ist
+  offen?“ – Dringendes, genannte Fristen (im Wortlaut mit dem Datum der Mail, ohne Umrechnung),
+  erbetene Antworten und Bearbeitung, Zu-prüfen-Fälle – mit Grund, nächstem Schritt, Postfach und
+  Teamstand; eine bekannte gesendete Antwort wird genannt, sonst bleibt sie ausdrücklich offen.
+  „Seit meiner letzten Durchsicht“ bewegt sich nur mit „Durchsicht abschließen“. „Aufräumen“ schlägt
+  Gruppen von Newslettern und Werbung, automatischen Benachrichtigungen und Spam-Verdacht nach
+  Kennzeichen der Nachrichten und gespeicherten KI-Ergebnissen vor (nie allein nach Absender, nie
+  mit Anhang, Zuordnung, Bearbeitung oder geschäftlichem Inhalt); „Doch wichtig“ nimmt eine
+  Nachricht heraus. Ansichten lösen keine KI-Prüfung aus und verschieben nichts. Siehe
+  [Was ist offen? und Aufräumen](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42).
 
 ### Verbesserungen
 
@@ -714,6 +724,11 @@ Entwicklungsstand.
   Prüfungen vorhandener Nachrichten je Postfach: wer, wie viele, aktiv, beendet oder abgeschlossen)
   und `mailai.bulkid` mit Index und Fremdschlüssel. Leer; keine Datenänderung, nichts wird geprüft,
   bevor ein Mitglied startet.
+- Migration `1.1.9-1.2.0/021-mail-triage.sql` (hängt von 020 ab): `mailmessage.bulkkind`,
+  `bulkkey` (Kennzeichen von Massenmails, Index `bulk_pending`), `mark`, `markby`, `marked`
+  (Markierung „wichtig“ oder „erledigt“) und `mailreview` (letzte abgeschlossene Durchsicht je
+  Benutzer und Postfach). Keine Datenänderung; vorhandene Nachrichten ergänzt der Minuten-Worker
+  schrittweise (höchstens 500 je Start).
 
 ### Upgrade-Hinweise
 
@@ -928,6 +943,12 @@ Entwicklungsstand.
   Tageslimit von 1 ist keine Bestandsprüfung möglich (eine laufende ruht als pausiert und lässt sich
   beenden); `--mode=status` nennt ihn je Unternehmen als `bulk_per_day`; Fortschritt nur in der Liste
   des Posteingangs, ohne Benachrichtigung bei Abschluss.
+- „Was ist offen?“: eine Antwort aus einem anderen Programm oder von einer anderen Adresse ist nicht
+  bekannt und wird als ungewiss angezeigt; Fristen werden nicht in Daten umgerechnet (kein
+  Fristenkalender). „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
+  vor der Migration gespeicherte Nachrichten erscheinen dort erst nach ihrer Ergänzung durch den
+  Worker. Beide Ansichten lesen jede Nachricht des Posteingangs einmal; ihre Dauer wächst mit der
+  Postfachgröße (bei mehr Nachrichten, als der Datenbank-Puffer hält, mehrere Sekunden).
 
 ## 1.1.9 – 12.12.2026
 

@@ -129,10 +129,12 @@ try:
     catalog = mirror/'install/config/migrations'
     registry = json.loads((ROOT/'install/config/migrations/registry.json').read_text())
     entries = registry['transitions'][1]['migrations']
-    later = ['019-mail-ai-access.sql', '020-mail-ai-bulk.sql']
-    check([entry['file'] for entry in entries[-2:]] == later and entries[-3]['file'] == '018-mail-ai-hints.sql', 'Catalog does not end with 1.2.0/018, 019 and 020')
+    # Everything after 018 is pending for such an installation: 019, 020 and any later migration.
+    at = [entry['file'] for entry in entries].index('018-mail-ai-hints.sql')
+    later = [entry['file'] for entry in entries[at + 1:]]
+    check(later[:2] == ['019-mail-ai-access.sql', '020-mail-ai-bulk.sql'], 'Catalog does not continue 1.2.0/018 with 019 and 020')
     truncated = json.loads(json.dumps(registry))
-    truncated['transitions'][1]['migrations'] = entries[:-2]
+    truncated['transitions'][1]['migrations'] = entries[:at + 1]
     (catalog/'registry.json').write_text(json.dumps(truncated, indent=2))
     for name in later:
         (catalog/'1.1.9-1.2.0'/name).unlink()
@@ -152,7 +154,7 @@ try:
     ids = source.php('old')
     before = {name: source.sql(query) for name, query in OLD.items()}
 
-    # 4. The published catalog: the plan of the consolidated update names 019 and 020 only and reads only.
+    # 4. The current catalog: the plan of the consolidated update names 019, 020 and the later migrations only and reads only.
     shutil.copy(ROOT/'install/config/migrations/registry.json', catalog/'registry.json')
     for name in later:
         shutil.copy(ROOT/'install/config/migrations/1.1.9-1.2.0'/name, catalog/'1.1.9-1.2.0'/name)

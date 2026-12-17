@@ -126,6 +126,8 @@ try:
     # in a network namespace of its own (no route to any other host).
     subprocess.run(['php', str(root/'tests/mail/ai.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/ai_personal.php')], check=True, env=env)
+    # Inbox triage: what is open, tidy-up groups, reviews and marks (E4.2).
+    subprocess.run(['php', str(root/'tests/mail/triage.php')], check=True, env=env)
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/ai_api.py'), str(work)], check=True, env=env)
     # Personal sending over port 465 (implicit TLS, certificate checked) in a network namespace of its own.
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/port465.py'), str(work)], check=True, env=env)
@@ -153,6 +155,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_personal_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/triage_flow.py'), str(work), address])
         if result.returncode:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)

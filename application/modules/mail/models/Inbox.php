@@ -16,6 +16,17 @@ class Mail_Model_Inbox
 	public const WORK_ACTIONS = ['take', 'done', 'reopen', 'release', 'assign'];
 	// State of the AI check of a message: never checked (or its check was dropped), queued, waiting or running, failed.
 	public const AI_STATES = ['unchecked', 'pending', 'failed'];
+	// Views of an INBOX list (E4.2): what is open, ranked (urgent, a deadline named, a reply or other work needed, to check),
+	// and groups of mass mail to tidy up (newsletters and advertising, automatic notifications, suspected spam).
+	public const VIEWS = ['open', 'tidy'];
+	public const OPEN_RANKS = [1 => 'urgent', 2 => 'deadline', 3 => 'action', 4 => 'check'];
+	public const TIDY_KINDS = ['news', 'auto', 'spam'];
+	public const TIDY_GROUPS = 50;
+	// Marks of a message: important (never suggested for tidying, listed as open) and done (personal mailboxes; shared ones use their processing state).
+	public const MARKS = ['important', 'done', 'clear'];
+	// AI categories that ask for work, and those that keep a message out of the tidy-up suggestions.
+	private const ACTION_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation'];
+	private const KEEP_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Unklar'];
 	private const WORDS = 8;
 	public const THREAD_LIMIT = 50;
 	private const THREAD_ROUNDS = 5;
@@ -176,7 +187,9 @@ class Mail_Model_Inbox
 	 * open, in progress by this user (mine), done or without a processing state (none); empty for all messages.
 	 * aiurgent, aireply, aicategory: messages with an AI hint that is urgent, needs a reply or has this category.
 	 * aistate: messages of shared mailboxes with hints shown whose check is in this state (AI_STATES).
-	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string, aiurgent: bool, aireply: bool, aicategory: string, aistate: string}
+	 * view: open or tidy (VIEWS, INBOX lists only); since: messages that arrived after this user's last review; group: one
+	 * tidy group (mailbox.kind.key, as tidy() names it) of the tidy view.
+	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string, aiurgent: bool, aireply: bool, aicategory: string, aistate: string, view: string, since: bool, group: string}
 	 */
 	public static function filter(array $input): array
 	{
@@ -189,7 +202,9 @@ class Mail_Model_Inbox
 			'removed' => ($input['removed'] ?? '') === '1', 'from' => $date($input['from'] ?? null), 'to' => $date($input['to'] ?? null),
 			'work' => in_array($input['work'] ?? '', self::WORK_FILTERS, true) ? $input['work'] : '', 'aiurgent' => ($input['aiurgent'] ?? '') === '1', 'aireply' => ($input['aireply'] ?? '') === '1',
 			'aicategory' => in_array($input['aicategory'] ?? '', Mail_Service_Ai::CATEGORIES, true) ? $input['aicategory'] : '',
-			'aistate' => in_array($input['aistate'] ?? '', self::AI_STATES, true) ? $input['aistate'] : ''];
+			'aistate' => in_array($input['aistate'] ?? '', self::AI_STATES, true) ? $input['aistate'] : '', 'view' => $view = in_array($input['view'] ?? '', self::VIEWS, true) ? $input['view'] : '',
+			'since' => ($input['since'] ?? '') === '1',
+			'group' => $view === 'tidy' && is_string($input['group'] ?? null) && preg_match('/^[1-9]\d{0,9}\.(?:news|auto|spam)\.[0-9a-f]{64}$/D', $input['group']) ? $input['group'] : ''];
 	}
 
 	/** Whether request values name an AI filter that filter() would ignore; such a list must not be marked as read whole. */
@@ -209,8 +224,8 @@ class Mail_Model_Inbox
 		$filter = self::filter($input);
 		$query = $input['q'] ?? '';
 		if (!is_string($query) || mb_strlen(trim(preg_replace('/\s+/u', ' ', $query) ?? ''), 'UTF-8') > self::QUERY_LENGTH) return true;
-		foreach (['unread', 'attachments', 'removed', 'aiurgent', 'aireply'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
-		foreach (['from', 'to', 'work', 'aicategory', 'aistate'] as $name) if (($input[$name] ?? '') !== '' && $filter[$name] !== $input[$name]) return true;
+		foreach (['unread', 'attachments', 'removed', 'aiurgent', 'aireply', 'since'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
+		foreach (['from', 'to', 'work', 'aicategory', 'aistate', 'view', 'group'] as $name) if (($input[$name] ?? '') !== '' && $filter[$name] !== $input[$name]) return true;
 		return false;
 	}
 
@@ -261,7 +276,92 @@ class Mail_Model_Inbox
 			if ($filter['aistate'] === 'unchecked') $select->joinLeft(['ais' => 'mailai'], $join, [])->where("ais.id IS NULL OR ais.state = 'discarded'");
 			else $select->join(['ais' => 'mailai'], $join, [])->where('ais.state IN (?)', $filter['aistate'] === 'pending' ? ['queued', 'waiting', 'running'] : ['failed']);
 		}
+		// Since the last review this user finished: opening, retrieving and colleagues' work do not move it.
+		if ($filter['since']) $select->joinLeft(['rv' => 'mailreview'], $this->db->quoteInto('rv.clientid = m.clientid AND rv.mailboxid = m.mailboxid AND rv.userid = ?', $this->userId), [])
+			->where('m.id > COALESCE(rv.lastid, 0)');
+		if ($filter['view'] !== '') {
+			// The views belong to the INBOX; own messages (copies sent from the mailbox's address) are neither open nor mass mail.
+			if ($name !== Mail_Service_Folders::INBOX) $select->where('0 = 1');
+			$select->joinLeft(['ait' => 'mailai'], 'ait.clientid = m.clientid AND ait.mailmessageid = m.id', [])->where('NOT (m.fromaddress <=> b.address)');
+			if ($filter['view'] === 'open') $select->where($this->rank() . ' > 0');
+			else $select->where($this->tidyKind() . ' IS NOT NULL');
+			if ($filter['group'] !== '') {
+				[$group, $kind, $key] = explode('.', $filter['group']);
+				$select->where('m.mailboxid = ?', (int)$group)->where($this->tidyKind() . ' = ?', $kind)->where($this->tidyKey() . ' = ?', $key);
+			}
+		}
 		return $select;
+	}
+
+	// The stored AI result of message m (alias ait) is shown to this user: tenant enabled, hints of the mailbox shown and released.
+	private function aiResult(): string
+	{
+		if (!Mail_Service_Ai::enabled($this->clientId)) return '0';
+		return "(ait.state <=> 'done' AND b.aimode <> 'off' AND " . $this->aiReleased() . ')';
+	}
+
+	// Hints are shown for the mailbox of m, so a missing or failed check is something to do.
+	private function aiExpected(): string
+	{
+		if (!Mail_Service_Ai::enabled($this->clientId)) return '0';
+		return "(b.aimode <> 'off' AND " . $this->aiReleased() . ')';
+	}
+
+	// A sent answer to m: one sent through DEWAWI, or a message of the mailbox from its own address that refers to m (sent
+	// with another mail program and retrieved). Its time, NULL when none is known; an answer elsewhere stays unknown.
+	private function replied(): string
+	{
+		return "GREATEST(COALESCE((SELECT MAX(s.finished) FROM mailsend s WHERE s.clientid = m.clientid AND s.sourceid = m.id AND s.kind IN ('reply', 'replyall') AND s.state IN ('accepted', 'partial')), ''),"
+			. ' COALESCE((SELECT MAX(o.receivedutc) FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.inreplyto = m.messageid AND o.fromaddress = b.address), \'\'))';
+	}
+
+	/**
+	 * Open rank of message m (OPEN_RANKS), 0 when nothing is open: done ones (the shared processing state, the owner's mark
+	 * in a personal mailbox) never are. 1 urgent, 2 a deadline named, 3 a reply asked for and not known to be sent, work by
+	 * the AI category, a request of a shared mailbox open or in progress, or marked as important, 4 to check: a check that
+	 * failed or needs a person (attachment only, unreadable), an unclear result, an unread message without a result (not
+	 * declared mass mail, unless it has attachments). Mass mail is never ranked lower only because no check exists.
+	 */
+	private function rank(): string
+	{
+		$ai = $this->aiResult();
+		$action = $this->db->quoteInto('ait.category IN (?)', self::ACTION_CATEGORIES);
+		$unread = 'COALESCE(r.seen, m.seenatimport) = 0';
+		$declared = "(COALESCE(m.bulkkind, '') IN ('list', 'auto', 'spam') AND m.attachmentcount = 0)";
+		// Mass mail is no request of a shared mailbox merely because it arrived there (open without anybody's action).
+		$mass = "($declared OR $ai AND ait.category = 'Werbung' AND ait.priority = 'normal' AND ait.reply = 'nein')";
+		return "(CASE WHEN m.workstate = 'done' AND b.type = 'shared' OR m.mark = 'done' AND b.type = 'personal' THEN 0"
+			. " WHEN $ai AND ait.priority = 'dringend' THEN 1"
+			. " WHEN $ai AND ait.deadline <> '' THEN 2"
+			. " WHEN $ai AND (ait.reply = 'ja' AND " . $this->replied() . " = '' OR $action) OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL)"
+			. " OR m.mark = 'important' THEN 3"
+			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') THEN 4"
+			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 4"
+			. " WHEN $unread AND NOT $ai AND NOT $declared THEN 4 ELSE 0 END)";
+	}
+
+	/**
+	 * Tidy-up kind of message m, NULL when it is no candidate. Only declared features of the message and its stored AI result
+	 * count, never the sender alone: suspected spam (the receiving server's spam flag), automatic notifications
+	 * (Auto-Submitted), newsletters (a mailing list) and advertising (AI category). Never: messages marked important,
+	 * requests in progress or reopened by a person, messages with attachments or ERP assignments, and those whose AI result
+	 * names business, urgency, a reply, a deadline or an unclear case.
+	 */
+	private function tidyKind(): string
+	{
+		$ai = $this->aiResult();
+		return "(CASE WHEN m.mark <=> 'important' OR m.attachmentcount > 0 OR b.type = 'shared' AND (m.workstate = 'progress' OR m.workstate = 'open' AND m.workby IS NOT NULL)"
+			. ' OR EXISTS (SELECT 1 FROM mailmessagelink tl WHERE tl.clientid = m.clientid AND tl.mailmessageid = m.id)'
+			. " OR $ai AND (" . $this->db->quoteInto('ait.category IN (?)', self::KEEP_CATEGORIES) . " OR ait.priority <> 'normal' OR ait.reply <> 'nein' OR ait.deadline <> '') THEN NULL"
+			. " WHEN m.bulkkind = 'spam' THEN 'spam' WHEN m.bulkkind = 'auto' THEN 'auto'"
+			. " WHEN m.bulkkind = 'list' OR $ai AND ait.category = 'Werbung' THEN 'news' END)";
+	}
+
+	// Key of a tidy group within its mailbox and kind: the mailing list when declared, otherwise the sender; spam is one group.
+	private function tidyKey(): string
+	{
+		return "(CASE WHEN m.bulkkind = 'spam' THEN SHA2('spam', 256) WHEN m.bulkkind = 'list' AND m.bulkkey IS NOT NULL THEN CONVERT(m.bulkkey USING utf8mb4)"
+			. " ELSE SHA2(CONCAT('from:', LOWER(COALESCE(m.fromaddress, ''))), 256) END)";
 	}
 
 	/**
@@ -290,10 +390,14 @@ class Mail_Model_Inbox
 		$total = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		$pages = max(1, (int)ceil($total / self::PAGE_SIZE));
 		$page = min(max(1, $page), $pages);
+		$open = ($filter['view'] ?? '') === 'open';
+		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank()), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
+			'aiexpected' => new Zend_Db_Expr($this->aiExpected())]);
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus',
-			'm.serverremoved', 'm.workstate', 'm.workuserid', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'aimode' => 'b.aimode', 'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
+			'm.serverremoved', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
+			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
-			->order(($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC'])->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
+			->order($open ? ['openrank', 'm.receivedutc DESC', 'm.id DESC'] : (($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC']))->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
 		foreach ($rows as &$row) $row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
 		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
 	}
@@ -451,7 +555,7 @@ class Mail_Model_Inbox
 	{
 		$ids = array_map('intval', array_column(array_filter($rows, fn(array $row) => Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype']] + $row) !== 'off'), 'id'));
 		if (!$ids) return [];
-		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ") AND state = 'done'", [$this->clientId]);
+		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, nextstep, deadline FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ") AND state = 'done'", [$this->clientId]);
 	}
 
 	/**
@@ -679,6 +783,83 @@ class Mail_Model_Inbox
 			'delay' => $active && $remaining ? Mail_Service_AiWorker::delay($this->db, $this->clientId, true) : null];
 	}
 
+
+	/**
+	 * Overview of the open view of the list (place and filter over all pages): messages per rank, the newest message id
+	 * (the review mark a finished review stores), the open ones that arrived before this user's last review when only newer
+	 * ones are listed, the time of that review, and per mailbox the unread messages still without AI result whose check can
+	 * be started there (with the existing check of existing messages; nothing is requested here).
+	 * @return array{ranks: array<int, int>, upto: int, older: int, reviewed: ?string, unchecked: array<int, int>}
+	 */
+	public function triage(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
+	{
+		$filter = ['view' => 'open', 'group' => ''] + $filter + self::filter([]);
+		$select = $this->scoped($mailboxId, $folder, $filter, $zone);
+		$ranks = array_map('intval', $this->db->fetchPairs((clone $select)->columns(['openrank' => new Zend_Db_Expr($this->rank()), 'total' => new Zend_Db_Expr('COUNT(*)')])->group('openrank')));
+		ksort($ranks);
+		$boxes = $folder !== null || $mailboxId !== null ? [$folder !== null ? (int)$folder['id'] : $mailboxId] : array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')));
+		$reviewed = $boxes ? $this->db->fetchOne('SELECT MAX(reviewed) FROM mailreview WHERE clientid = ? AND userid = ? AND mailboxid IN (' . implode(',', $boxes) . ')', [$this->clientId, $this->userId]) : null;
+		$older = $filter['since'] ? (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['since' => false] + $filter, $zone)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) - array_sum($ranks) : 0;
+		$unchecked = Mail_Service_Ai::enabled($this->clientId) ? array_map('intval', $this->db->fetchPairs((clone $select)->columns(['m.mailboxid', 'total' => new Zend_Db_Expr('COUNT(*)')])
+			->where($this->aiExpected())->where("ait.id IS NULL OR ait.state = 'discarded'")->where('m.serverremoved IS NULL')->group('m.mailboxid'))) : [];
+		$upto = (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['view' => '', 'since' => false] + $filter, $zone)->columns(['upto' => new Zend_Db_Expr('COALESCE(MAX(m.id), 0)')]));
+		return ['ranks' => $ranks, 'upto' => $upto, 'older' => $older, 'reviewed' => $reviewed ?: null, 'unchecked' => $unchecked];
+	}
+
+	/**
+	 * Tidy-up groups of the list (place and filter over all pages), largest first, at most TIDY_GROUPS: mailbox, kind, key,
+	 * number of messages, unread ones, the period, the latest sender and the subjects of the three latest messages. A group
+	 * needs at least two messages; a single one stays in the list.
+	 * @return array{groups: list<array>, count: int, total: int, more: int}
+	 */
+	public function tidy(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
+	{
+		$select = $this->scoped($mailboxId, $folder, ['view' => 'tidy', 'group' => ''] + $filter + self::filter([]), $zone);
+		$grouped = (clone $select)->columns(['m.mailboxid', 'kind' => new Zend_Db_Expr($this->tidyKind()), 'gkey' => new Zend_Db_Expr($this->tidyKey()), 'total' => new Zend_Db_Expr('COUNT(*)'),
+				'unread' => new Zend_Db_Expr('SUM(COALESCE(r.seen, m.seenatimport) = 0)'), 'first' => new Zend_Db_Expr('MIN(m.receivedutc)'), 'last' => new Zend_Db_Expr('MAX(m.receivedutc)'),
+				'latest' => new Zend_Db_Expr('MAX(m.id)'), 'mailbox' => new Zend_Db_Expr('MIN(b.name)')])
+			->group(['m.mailboxid', 'kind', 'gkey'])->having('COUNT(*) >= 2');
+		[$count, $sum] = array_map('intval', array_values($this->db->fetchRow('SELECT COUNT(*), COALESCE(SUM(total), 0) FROM (' . $grouped->assemble() . ') g', [], Zend_Db::FETCH_NUM)));
+		$groups = $this->db->fetchAll($grouped->order(['total DESC', 'latest DESC'])->limit(self::TIDY_GROUPS));
+		foreach ($groups as &$group) {
+			$group['id'] = $group['mailboxid'] . '.' . $group['kind'] . '.' . $group['gkey'];
+			$group['examples'] = $this->db->fetchAll($this->scoped((int)$group['mailboxid'], null, ['view' => 'tidy', 'group' => $group['id']] + $filter + self::filter([]), $zone)
+				->columns(['m.subject', 'm.fromname', 'm.fromaddress', 'm.receivedutc'])->order(['m.receivedutc DESC', 'm.id DESC'])->limit(3));
+		}
+		return ['groups' => $groups, 'count' => $count, 'total' => $sum, 'more' => max(0, $count - count($groups))];
+	}
+
+	/**
+	 * Finishes this user's review of the list's place (one INBOX or all): per mailbox, messages up to $upto (the newest id
+	 * the list showed) count as seen in a review; later arrivals stay new. A review never goes back. Opening, retrieving and
+	 * colleagues' work do not change it. @return int mailboxes whose review moved on
+	 */
+	public function review(?int $mailboxId, ?array $folder, int $upto): int
+	{
+		$select = $this->scoped($mailboxId, $folder, [], new DateTimeZone('UTC'))->where('m.id <= ?', $upto)->group('m.mailboxid')
+			->columns(['m.clientid', 'userid' => new Zend_Db_Expr((string)$this->userId), 'm.mailboxid', 'lastid' => new Zend_Db_Expr('MAX(m.id)'), 'reviewed' => new Zend_Db_Expr($this->db->quote(gmdate('Y-m-d H:i:s')))]);
+		return $this->db->query('INSERT INTO mailreview (clientid, userid, mailboxid, lastid, reviewed) ' . $select->assemble()
+			. ' ON DUPLICATE KEY UPDATE reviewed = IF(VALUES(lastid) > mailreview.lastid, VALUES(reviewed), mailreview.reviewed), lastid = GREATEST(mailreview.lastid, VALUES(lastid))')->rowCount();
+	}
+
+	/**
+	 * Marks a message (MARKS): important keeps it out of the tidy-up suggestions and lists it as open, done ends it in the
+	 * open view of a personal mailbox, clear removes the mark. Personal mailboxes: their owner; shared ones: active members
+	 * with the edit permission, and only important or clear (their requests are done through the processing state). The
+	 * mark changes nothing on the mail server.
+	 * @throws RuntimeException 404 (not visible, invalid mark), 403 (no permission)
+	 */
+	public function flag(int $id, string $mark): void
+	{
+		if (!in_array($mark, self::MARKS, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$message = $this->message($id);
+		$personal = $message['mailboxtype'] === 'personal';
+		if ($personal ? !$this->db->fetchOne("SELECT 1 FROM mailbox WHERE clientid = ? AND id = ? AND owneruserid = ? AND type = 'personal'", [$this->clientId, (int)$message['mailboxid'], $this->userId])
+			: !$this->db->fetchOne('SELECT 1 FROM mailmessage m WHERE m.clientid = ? AND m.id = ? AND ' . $this->editor((string)$this->userId), [$this->clientId, $id])) throw new RuntimeException('MAIL_DENIED', 403);
+		if ($mark === 'done' && !$personal) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$this->db->update('mailmessage', $mark === 'clear' ? ['mark' => null, 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')]
+			: ['mark' => $mark, 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+	}
 
 	/** @return array{filename: string, content: string} */
 	public function attachment(int $id): array

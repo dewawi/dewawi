@@ -57,7 +57,33 @@ final class DEEC_Mail_Parser
 			'text' => $parser->text,
 			'html' => $parser->html,
 			'attachments' => $parser->attachments,
+			'bulk' => self::bulkKind($headers),
 		];
+	}
+
+	/**
+	 * Header features of mass mail in the head of a stored original (the part before the first empty line, read up to
+	 * MAX_HEADER_SIZE), for messages stored before they were recorded. @return array{kind: string, key: ?string}
+	 */
+	public static function bulk(string $head): array
+	{
+		if (preg_match('/\r?\n\r?\n/', $head, $match, PREG_OFFSET_CAPTURE)) $head = substr($head, 0, $match[0][1]);
+		return self::bulkKind(self::rawHeaders(substr($head, 0, self::MAX_HEADER_SIZE)));
+	}
+
+	// Mass mail as its headers declare it: spam (X-Spam-Flag or X-Spam-Status yes), a mailing list (List-Id, keyed by it;
+	// Precedence bulk, list or junk), an automatic message (Auto-Submitted other than no, auto-reply headers) or only an
+	// unsubscribe link; '' for none. Any sender can set these headers: they group messages, they never prove importance.
+	private static function bulkKind(array $headers): array
+	{
+		$value = static fn(string $name): string => strtolower(trim($headers[$name][0] ?? ''));
+		if ($value('x-spam-flag') === 'yes' || preg_match('/^yes\b/', $value('x-spam-status'))) return ['kind' => 'spam', 'key' => null];
+		$list = $value('list-id');
+		if (preg_match('/<([^<>]+)>/', $list, $match)) $list = trim($match[1]);
+		if ($list !== '') return ['kind' => 'list', 'key' => hash('sha256', 'list:' . substr($list, 0, 255))];
+		if (!in_array($value('auto-submitted'), ['', 'no'], true) || isset($headers['x-autoreply']) || isset($headers['x-autorespond'])) return ['kind' => 'auto', 'key' => null];
+		if (in_array($value('precedence'), ['bulk', 'list', 'junk'], true)) return ['kind' => 'list', 'key' => null];
+		return ['kind' => isset($headers['list-unsubscribe']) ? 'unsub' : '', 'key' => null];
 	}
 
 	public static function safeFilename(string $name, int $ordering, string $type = ''): string

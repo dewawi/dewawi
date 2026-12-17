@@ -1,0 +1,276 @@
+"""Inbox triage (E4.2) over loopback HTTP with the real ACL and CSRF plugins, then headless Chromium in German and English
+at 1280/390 px with screenshots: the views "Was ist offen?" and "Aufräumen" of the combined inbox and of one mailbox,
+"Seit meiner letzten Durchsicht", finishing a review, "Doch wichtig", done marks, the way into a message and back to the
+same view, and refused requests (no token, GET, readers, other tenants, invalid values). The example of the order: the
+same supplier sends 22 newsletters and a changed delivery confirmation; only the newsletters are suggested together.
+No model is called and nothing is requested by showing a page: results are synthetic rows."""
+from pathlib import Path
+import http.cookiejar
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+work = Path(sys.argv[1]).resolve()
+address = sys.argv[2]
+if not re.fullmatch(r'/tmp/dewawi-mail-[a-zA-Z0-9_]+', str(work)) or not re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', address):
+    raise RuntimeError('Only the disposable local mail fixture is accepted')
+root = Path(__file__).resolve().parents[2]
+checks = 0
+
+
+def check(ok, message):
+    global checks
+    checks += 1
+    if not ok:
+        raise AssertionError(message)
+
+
+def php(code):
+    result = subprocess.run(['php'], input='<?php require ' + json.dumps(str(root/'tests/mail/bootstrap.php')) + '; $db = Mail_Model_Database::adapter(); ' + code,
+                            capture_output=True, text=True, env=dict(os.environ, DEWAWI_MAIL_TEST=str(work)), timeout=60)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return json.loads(result.stdout or 'null')
+
+
+# 2201 owns the personal mailbox "Unterwegs" (AI hints released) and edits the shared "Kundendienst", where 2202 edits
+# and 2203 reads; 2204 belongs to tenant 2. Tenant 1 has its own AI access (a sealed synthetic key that is never sent).
+seed = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+$db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 50, ?, ?, ?, 4)'
+	. ' ON DUPLICATE KEY UPDATE enabled = 1, dailylimit = 50, credential = COALESCE(credential, VALUES(credential)), modified = VALUES(modified)',
+	[DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'fake-triage-flow-' . bin2hex(random_bytes(12))), $now, $now]);
+foreach ([2201 => 1, 2202 => 1, 2203 => 1, 2204 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Person ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$mailbox = static function (string $name, string $address, string $type, ?int $owner, array $members) use ($db, $now): int {
+	$db->insert('mailbox', ['clientid' => 1, 'name' => $name, 'address' => $address, 'type' => $type, 'owneruserid' => $owner, 'aimode' => 'manual', 'created' => $now, 'imaphost' => 'mail.test', 'imapport' => 993,
+		'imapsecurity' => 'tls', 'imapuser' => $address, 'credentialsource' => 'imap', 'syncenabled' => 1, 'syncstatus' => 'ok', 'lastsuccess' => $now, 'foldersync' => $now]);
+	$box = (int)$db->lastInsertId();
+	foreach ($members as $user => $canWork) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+	$db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $box, 'name' => 'INBOX', 'role' => 'inbox', 'pathdelimiter' => '/', 'uidvalidity' => 7, 'uidnext' => 900, 'servercount' => 80, 'pendingcount' => 0,
+		'lastsync' => $now, 'fullsync' => $now, 'syncstatus' => 'ok', 'created' => $now]);
+	if ($owner) $db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $box, 'action' => 'ai_manual', 'actor' => $owner, 'created' => $now]);
+	return $box;
+};
+$own = $mailbox('Unterwegs', 'unterwegs@mail.test', 'personal', 2201, [2201 => 0]);
+$team = $mailbox('Kundendienst', 'kundendienst@mail.test', 'shared', null, [2201 => 1, 2202 => 1, 2203 => 0]);
+$ids = [];
+$uid = 0;
+$add = static function (int $box, string $subject, string $from, int $hours, array $values = []) use ($db, $now, &$ids, &$uid): int {
+	$uid++;
+	[$name, $address] = explode('|', $from);
+	$db->insert('mailmessage', $values + ['clientid' => 1, 'mailboxid' => $box, 'sourcekey' => hash('sha256', 'triageflow' . $uid), 'source' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 7, 'uid' => $uid,
+		'messageid' => "triageflow-$uid@mail.test", 'subject' => $subject, 'fromname' => $name, 'fromaddress' => $address, 'bodytext' => 'Text zu ' . $subject, 'receivedutc' => gmdate('Y-m-d H:i:s', time() - $hours * 3600),
+		'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/triageflow/' . $uid, 'rawsize' => 1, 'rawsha256' => hash('sha256', 'triageflow raw' . $uid), 'bulkkind' => '', 'created' => $now]);
+	return $ids[$subject] = (int)$db->lastInsertId();
+};
+$ai = static function (int $message, string $category, string $priority = 'normal', string $reply = 'nein', string $deadline = '', ?string $next = null, string $state = 'done') use ($db, $now): void {
+	$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = ?', [$message]);
+	$db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'], 'mailmessageid' => $message, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 2201, 'state' => $state,
+		'category' => $category, 'priority' => $priority, 'reply' => $reply, 'summary' => 'Zusammenfassung', 'nextstep' => $next, 'deadline' => $deadline, 'created' => $now, 'requested' => $now, 'finished' => $now]);
+};
+$list = hash('sha256', 'list:news.lieferant.test');
+// Before the trip: a request, read, and the review before leaving.
+$ai($add($own, 'Anfrage Kühlzelle 3 x 4 m', 'Kunde Nord|einkauf@kunde-nord.test', 300, ['seenatimport' => 1]), 'Angebotsanfrage', 'normal', 'ja', '', 'Angebot erstellen');
+$db->insert('mailreview', ['clientid' => 1, 'userid' => 2201, 'mailboxid' => $own, 'lastid' => $ids['Anfrage Kühlzelle 3 x 4 m'], 'reviewed' => gmdate('Y-m-d H:i:s', time() - 290 * 3600)]);
+// During the trip.
+for ($i = 1; $i <= 22; $i++) $add($own, "Kälte-News KW $i", 'Lieferant Kälte GmbH|news@lieferant.test', 160 - $i * 6, ['bulkkind' => 'list', 'bulkkey' => $list]);
+$ai($add($own, 'Geänderte Lieferbestätigung Auftrag 4711', 'Lieferant Kälte GmbH|news@lieferant.test', 70, ['bulkkind' => 'unsub']), 'Lieferung', 'normal', 'nein', 'morgen', 'Liefertermin bestätigen');
+$ai($add($own, 'Störung Kühlraum – Temperatur steigt', 'Markt Süd|technik@markt-sued.test', 20), 'Service', 'dringend', 'ja', '', 'Techniker schicken');
+$ai($add($own, 'Scan', 'Unbekannt|scan@firma.test', 40, ['attachmentcount' => 1]), 'Unklar', 'unklar', 'unklar');
+$add($own, 'Rückfrage Wartungsvertrag', 'Kunde West|info@kunde-west.test', 30);
+for ($i = 1; $i <= 12; $i++) $add($own, "Backup erfolgreich $i", 'Backup|backup@system.test', 150 - $i * 10, ['bulkkind' => 'auto']);
+for ($i = 1; $i <= 4; $i++) $add($own, "Gewinnspiel $i", 'Gewinner|win@spam.test', 100 - $i, ['bulkkind' => 'spam']);
+$ai($add($team, 'Reklamation Verdampfer', 'Kunde Süd|qs@kunde-sued.test', 50, ['workstate' => 'open']), 'Reklamation', 'normal', 'ja');
+for ($i = 1; $i <= 6; $i++) $add($team, "Verbandsnews $i", 'Fachverband|news@fachverband.test', 120 - $i, ['bulkkind' => 'list', 'bulkkey' => hash('sha256', 'list:news.fachverband.test'), 'workstate' => 'open']);
+echo json_encode(['own' => $own, 'team' => $team, 'ids' => $ids, 'list' => $list]);
+''')
+own, team, ids = seed['own'], seed['team'], seed['ids']
+GROUP = f"{own}.news.{seed['list']}"
+FAULT, DELIVERY, REQUEST, UNCLEAR, PLAIN, COMPLAINT = (ids[name] for name in ['Störung Kühlraum – Temperatur steigt', 'Geänderte Lieferbestätigung Auftrag 4711', 'Anfrage Kühlzelle 3 x 4 m', 'Scan', 'Rückfrage Wartungsvertrag', 'Reklamation Verdampfer'])
+NEWS = [ids[f'Kälte-News KW {i}'] for i in range(1, 23)]
+fingerprint = lambda: php("echo json_encode($db->fetchOne(\"SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT_WS('|', id, state, generation, origin))), 0)) FROM mailai\") . '/' . $db->fetchOne('SELECT COUNT(*) FROM mailaiusage'));")
+marks = lambda: php(f"echo json_encode($db->fetchPairs('SELECT id, mark FROM mailmessage WHERE mark IS NOT NULL AND mailboxid IN ({own}, {team}) ORDER BY id'));")
+review = lambda: php(f"echo json_encode((int)$db->fetchOne('SELECT lastid FROM mailreview WHERE userid = 2201 AND mailboxid = {own}'));")
+reset = f"""$db->query('UPDATE mailmessage SET mark = NULL, markby = NULL, marked = NULL WHERE mailboxid IN ({own}, {team})');
+$db->query('DELETE FROM mailreview WHERE userid = 2201'); $db->insert('mailreview', ['clientid' => 1, 'userid' => 2201, 'mailboxid' => {own}, 'lastid' => {REQUEST}, 'reviewed' => gmdate('Y-m-d H:i:s', time() - 290 * 3600)]);
+$db->query("UPDATE mailmessage SET workstate = 'open', workuserid = NULL, workby = NULL WHERE id = {COMPLAINT}"); echo 'null';"""
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Session:
+    def __init__(self, actor, tenant=1, locale='de_DE'):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
+        self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
+
+    def open(self, path, data=None, headers=None):
+        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        try:
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            response = error
+        return response.status, response.read().decode(), response.headers
+
+    def get(self, path):
+        return self.open(path)
+
+    def post(self, path, fields, token=True):
+        if token:
+            fields = dict(fields, _csrf=self.token)
+        return self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
+
+
+owner, editor, reader, foreign, switched = Session(2201), Session(2202), Session(2203), Session(2204, tenant=2), Session(2201, tenant=2)
+location = lambda answer: answer[2].get('Location') or ''
+query = lambda url: urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+before = fingerprint()
+
+# --- Was ist offen? -------------------------------------------------------------------------------------------------
+status, body, _ = owner.get('/mail/index?view=open')
+order = [body.find(name) for name in ['Störung Kühlraum', 'Geänderte Lieferbestätigung', 'Reklamation Verdampfer', 'Anfrage Kühlzelle', 'Rückfrage Wartungsvertrag', 'Scan</a>']]
+check(status == 200 and -1 not in order and order == sorted(order), f'Open view ranked: urgent, deadline, reply/work, to check, newest first within a rank ({order})')
+check('Frist: „morgen“ (Mail vom' in body and 'Antwort erbeten – keine gesendete Antwort bekannt' in body and 'Nächster Schritt: Techniker schicken' in body and 'KI-Ergebnis unklar' in body
+      and 'Noch nicht mit KI geprüft' in body, 'Reasons: deadline in its own words with the date of its message, uncertain reply, next step, to check')
+check('Kälte-News' not in body and 'Backup erfolgreich' not in body and 'Gewinnspiel' not in body and 'Verbandsnews' not in body, 'Mass mail is not open')
+check(body.count('<tr class="dw-mail-list__section ') == 4 and 'Dringend <strong>1</strong>' in body and 'Zu prüfen <strong>2</strong>' in body and 'aria-current="page">Was ist offen?' in body,
+      'Sections, counts per rank, the active tab')
+check('>Kundendienst<' in body and '>Unterwegs<' in body and 'Seit meiner letzten Durchsicht' in body and 'Durchsicht abschließen' in body, 'Combined view names the mailbox of each row; review controls')
+check('Ungelesen und noch nicht mit KI geprüft in Unterwegs: 1' in body and f'mailbox={own}&amp;aistate=unchecked' in body, 'Unchecked messages point to the existing check')
+since = owner.get('/mail/index?view=open&since=1')[1]
+check('Anfrage Kühlzelle' not in since and 'Ältere offene Vorgänge ausgeblendet: 1.' in since and 'Störung Kühlraum' in since, 'Since the last review: the request read before is counted apart')
+one = owner.get(f'/mail/index?mailbox={own}&view=open')[1]
+check('Reklamation Verdampfer' not in one and 'Störung Kühlraum' in one and 'Nachrichten: 5' in one, 'One mailbox only')
+check(reader.get('/mail/index?view=open')[0] == 200 and 'Reklamation Verdampfer' in reader.get('/mail/index?view=open')[1] and 'Störung Kühlraum' not in reader.get('/mail/index?view=open')[1]
+      and 'name="mark"' not in reader.get('/mail/index?view=open')[1], 'A reader sees the shared open requests without actions')
+check('Störung' not in foreign.get('/mail/index?view=open')[1] and switched.get('/mail/index?view=open')[0] == 403, 'Other tenant and tenant switch see nothing')
+check(owner.get('/mail/index?view=open&since=2')[0] == 200 and owner.get(f'/mail/index?folder=999999&view=open')[0] == 404, 'Invalid values are ignored or not found')
+
+# Into a message and back to the same view and page.
+link = re.search(r'href="(/mail/index/message/id/%d\?[^"]+)"' % FAULT, body).group(1).replace('&amp;', '&')
+message = owner.get(link)[1]
+back = re.search(r'href="([^"]*\?[^"]*)">Zurück zur Liste', message).group(1).replace('&amp;', '&')
+check('view=open' in link and query(back).get('view') == ['open'] and query(back).get('all') == ['1'], 'The message keeps the view for the way back')
+
+# --- Aufräumen ------------------------------------------------------------------------------------------------------
+status, tidy, _ = owner.get('/mail/index?view=tidy')
+check(status == 200 and f'data-mail-group="{GROUP}"' in tidy and 'Alle 22 anzeigen' in tidy and tidy.count('data-mail-group=') == 4 and 'Geänderte Lieferbestätigung' not in tidy
+      and 'Newsletter und Werbung' in tidy and 'Automatische Benachrichtigung' in tidy and 'Spam-Verdacht' in tidy and '4 Gruppen mit zusammen 44 Nachrichten' in tidy, 'Tidy: four groups, the 22 newsletters together')
+group = owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1]
+check(group.count('value="important"') == 22 and 'Zurück zu allen Vorschlägen' in group and 'Geänderte Lieferbestätigung' not in group and 'Nachrichten: 22' in group, 'Group: 22 rows with "Doch wichtig"')
+check(owner.get('/mail/index?view=tidy&group=1.news.' + 'a' * 64)[0] == 200 and 'Zurück zu allen Vorschlägen' not in owner.get('/mail/index?view=tidy&group=x')[1]
+      and 'Kälte-News' not in reader.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1], 'A foreign group shows nothing, an invalid one the overview')
+
+# --- Marks: POST with the token, rights at execution, back to the same list -------------------------------------------
+fields = {'id': NEWS[3], 'mark': 'important', 'view': 'tidy', 'group': GROUP}
+refusals = {
+    'GET': owner.get(f'/mail/index/mark?id={NEWS[3]}&mark=important')[0], 'no token': owner.post('/mail/index/mark', fields, token=False)[0],
+    'reader': reader.post('/mail/index/mark', {'id': COMPLAINT, 'mark': 'important'})[0], 'other tenant': foreign.post('/mail/index/mark', fields)[0],
+    'non-member': editor.post('/mail/index/mark', fields)[0], 'invalid id': owner.post('/mail/index/mark', {'id': 'x', 'mark': 'important'})[0],
+    'invalid mark': owner.post('/mail/index/mark', {'id': NEWS[3], 'mark': 'later'})[0], 'done shared': editor.post('/mail/index/mark', {'id': COMPLAINT, 'mark': 'done'})[0]}
+check(refusals == {'GET': 405, 'no token': 403, 'reader': 403, 'other tenant': 404, 'non-member': 404, 'invalid id': 404, 'invalid mark': 404, 'done shared': 404}
+      and marks() == [], f'Refused: GET, no token, reader, other tenant, non-member, invalid id or mark, done in a shared mailbox {refusals} {marks()}')
+answer = owner.post('/mail/index/mark', fields)
+target = query(location(answer))
+check(answer[0] == 302 and target.get('view') == ['tidy'] and target.get('group') == [GROUP] and target.get('notice') == ['mark_important'] and marks() == {str(NEWS[3]): 'important'}, 'Doch wichtig: back to the group')
+check(owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1].count('value="important"') == 21 and 'Kälte-News KW 4' in owner.get('/mail/index?view=open')[1], 'Out of the group, open now')
+answer = owner.post('/mail/index/mark', {'id': PLAIN, 'mark': 'done', 'view': 'open', 'all': '1'})
+check(answer[0] == 302 and query(location(answer)).get('view') == ['open'] and query(location(answer)).get('all') == ['1'] and 'folder' not in query(location(answer)) and 'Rückfrage Wartungsvertrag' not in owner.get('/mail/index?view=open')[1], 'Done: gone from the open view')
+answer = editor.post('/mail/index/work', {'id': COMPLAINT, 'op': 'done', 'revision': php(f"echo json_encode((int)$db->fetchOne('SELECT workrevision FROM mailmessage WHERE id = {COMPLAINT}'));"), 'view': 'open'})
+check(answer[0] == 302 and query(location(answer)).get('view') == ['open'] and 'Reklamation Verdampfer' not in owner.get('/mail/index?view=open')[1], 'A shared request done by the team leaves everybody\'s open view')
+
+# --- Finishing a review --------------------------------------------------------------------------------------------
+upto = re.search(r'name="upto" value="(\d+)"', owner.get('/mail/index?view=open&since=1')[1]).group(1)
+check(owner.get('/mail/index/review')[0] == 405 and owner.post('/mail/index/review', {'upto': upto}, token=False)[0] == 403 and owner.post('/mail/index/review', {'upto': 'x'})[0] == 404
+      and review() == REQUEST, 'Review refused: GET, no token, invalid mark')
+answer = owner.post('/mail/index/review', {'upto': upto, 'view': 'open', 'since': '1'})
+check(answer[0] == 302 and query(location(answer)).get('since') == ['1'] and query(location(answer)).get('notice') == ['reviewed'] and review() == php(f"echo json_encode((int)$db->fetchOne('SELECT MAX(id) FROM mailmessage WHERE mailboxid = {own}'));"), 'Review finished, back to the same view')
+check('Seit Ihrer letzten Durchsicht ist nichts Offenes eingegangen.' in owner.get('/mail/index?view=open&since=1')[1], 'Nothing new since the review')
+check(fingerprint() == before, 'No AI work item or usage changed by any page, filter, mark or review')
+
+english = Session(2201, locale='en_US').get('/mail/index?view=open')[1]
+check('What is open?' in english and 'Tidy up' in english and 'Since my last review' in english and 'Finish review' in english, 'English')
+
+# --- Headless Chromium -----------------------------------------------------------------------------------------------
+script = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
+ const tall=(el)=>el&&el.getBoundingClientRect().height>=(small?44:30);
+ try {
+  await load(()=>frame.src='/mail/index?actor=2201&tenant=1&locale=LOCALE','list');
+  const tab=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent.startsWith(T.open));
+  check(tab&&tall(tab)&&!overflow(),'Tabs');
+  await load(()=>tab.click(),'open view');
+  const rows=[...doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)')];
+  check(rows.length===6&&rows[0].textContent.includes('Störung')&&doc().querySelector('.dw-mail-list__section th').textContent===T.urgent&&!overflow(),'Ranked rows');
+  check(doc().body.textContent.includes(T.deadline),'Deadline in its own words');
+  const link=rows[0].querySelector('a');
+  await load(()=>link.click(),'message');
+  const back=[...doc().querySelectorAll('a')].find(a=>a.textContent===T.back);
+  await load(()=>back.click(),'back');
+  check(doc().querySelector('.dw-mail-views__item.is-active').textContent.startsWith(T.open),'Back in the open view');
+  const done=[...doc().querySelectorAll('.dw-mail-row-action button')].find(b=>b.textContent===T.done);
+  check(done&&tall(done),'Done button');
+  await load(()=>done.click(),'done');
+  check(doc().querySelector('.dw-alert--success')&&doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)').length===5,'Done, one fewer, still the combined list');
+  const tidy=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent===T.tidy);
+  await load(()=>tidy.click(),'tidy');
+  check(doc().querySelectorAll('[data-mail-group]').length===4&&!overflow(),'Tidy groups');
+  const show=doc().querySelector('[data-mail-group="GROUP"] a.dw-btn');
+  await load(()=>show.click(),'group');
+  const important=[...doc().querySelectorAll('.dw-mail-row-action button')].filter(b=>b.textContent===T.important);
+  check(important.length===22&&tall(important[0])&&!overflow(),'Group rows with Doch wichtig');
+  await load(()=>important[0].click(),'important');
+  check(doc().querySelector('.dw-alert--success')&&[...doc().querySelectorAll('.dw-mail-row-action button')].filter(b=>b.textContent===T.important).length===21,'One taken out, still in the group');
+  await load(()=>frame.src='/mail/index?view=open&since=1&actor=2201&tenant=1&locale=LOCALE','since');
+  const finish=[...doc().querySelectorAll('button')].find(b=>b.textContent===T.finish);
+  await load(()=>finish.click(),'review');
+  check(doc().querySelector('.dw-alert--success')&&doc().querySelector('.dw-mail-views__item.is-active')&&!overflow(),'Review finished');
+  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy groups, Doch wichtig, review';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+'''
+texts = {'de_DE': {'open': 'Was ist offen?', 'tidy': 'Aufräumen', 'urgent': 'Dringend', 'deadline': 'Frist: „morgen“', 'back': 'Zurück zur Liste', 'done': 'Erledigt', 'important': 'Doch wichtig', 'finish': 'Durchsicht abschließen'},
+         'en_US': {'open': 'What is open?', 'tidy': 'Tidy up', 'urgent': 'Urgent', 'deadline': 'Deadline: “morgen”', 'back': 'Back to the list', 'done': 'Done', 'important': 'Important after all', 'finish': 'Finish review'}}
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
+
+
+def shoot(name, path, width, height=None):
+    target = shots/f'{name}-{width}.png'
+    subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{height or (1300 if width > 500 else 2600)}', '--screenshot='+str(target),
+                               '--user-data-dir='+str(work/f'chromium-triage-shot-{width}'), address+path], capture_output=True, timeout=60)
+    check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+
+
+for locale, text in texts.items():
+    for width in [1280, 390]:
+        php(reset)
+        lang = locale[:2]
+        q = f'actor=2201&tenant=1&locale={locale}'
+        shoot(f'triage-open-{lang}', f'/mail/index?view=open&{q}', width)
+        shoot(f'triage-tidy-{lang}', f'/mail/index?view=tidy&{q}', width)
+        shoot(f'triage-group-{lang}', f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}&{q}', width)
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, script.replace('LOCALE', locale).replace('GROUP', GROUP).replace('TEXT', json.dumps(text, ensure_ascii=False))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-triage-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+        shoot(f'triage-since-{lang}', f'/mail/index?view=open&since=1&notice=reviewed&{q}', width)
+        shoot(f'triage-reader-{lang}', f'/mail/index?view=open&actor=2203&tenant=1&locale={locale}', width)
+        shoot(f'triage-refused-{lang}', f'/mail/index?folder=999999&view=open&{q}', width, 700 if width > 500 else 1200)
+check(fingerprint() == before, 'Still no AI work item or usage changed')
+php(reset + "$db->query('DELETE FROM mailaiaccess WHERE clientid = 1');")
+print(f'PASS: {checks} inbox triage flow checks; screenshots in {shots}')

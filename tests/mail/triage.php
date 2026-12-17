@@ -1,0 +1,375 @@
+<?php
+
+// Inbox triage (E4.2): "Was ist offen?" ranks what needs work (urgent, a deadline named, a reply or work needed, to
+// check), "Aufräumen" groups mass mail by declared features and stored AI results, "Seit meiner letzten Durchsicht" moves
+// only when a user finishes a review, and marks correct both. The example of the order after a trip: the same supplier
+// sends 22 newsletters and a changed delivery confirmation; only the newsletters are suggested together, while a request
+// read before the trip, an urgent fault report and an unclear message with an attachment stay findable. Rights (owner,
+// editor, reader, other tenant, administrator, tenant switch, revocation), the backfill of existing messages, no AI call
+// from opening or filtering, the daily limits 50 and 500, and the cost of the queries on a larger stock. Results: JSON
+// on stdout (how many messages a user has to look at in each view), then PASS. Nothing reaches a network.
+require __DIR__ . '/bootstrap.php';
+
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e->getMessage() . '/' . $e->getCode(); } }
+
+final class CountingProvider implements DEEC_Ai_Provider
+{
+	public static int $calls = 0;
+	public function structured(string $instruction, string $content, array $schema, int $maxTokens): array
+	{
+		self::$calls++;
+		return ['status' => 'ok', 'data' => ['category' => 'Sonstiges', 'priority' => 'normal', 'reply' => 'nein', 'summary' => 'Test', 'next_step' => '', 'deadline' => ''], 'usage' => ['input' => 10, 'output' => 5]];
+	}
+	public function model(): string { return Mail_Service_Ai::MODEL; }
+}
+
+$db = Mail_Model_Database::adapter();
+$now = gmdate('Y-m-d H:i:s');
+$utc = new DateTimeZone('UTC');
+$ini = BASE_PATH . '/configs/mail.ini';
+$original = file_get_contents($ini);
+$settings = static function (string $ai) use ($ini, $original): void { file_put_contents($ini, preg_replace('/^\[ai\].*\z/ms', '', $original) . $ai); Mail_Service_Ai::reset(); };
+$access = $db->fetchAll('SELECT * FROM mailaiaccess');
+$grant = static function (int $daily) use ($db): void {
+	$sealed = DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'test-triage-' . bin2hex(random_bytes(12)));
+	$db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 0)'
+		. ' ON DUPLICATE KEY UPDATE enabled = 1, dailylimit = VALUES(dailylimit), credential = COALESCE(credential, VALUES(credential))', [$daily, $sealed]);
+	Mail_Service_Ai::reset();
+};
+foreach (['mailai', 'mailaibulk', 'mailaiusage'] as $table) $db->query("DELETE FROM $table");
+$settings("[ai]\ncalls_per_run = 50\n");
+$grant(500);
+
+// --- Header features of mass mail -----------------------------------------------------------------------------------
+$head = static fn(string $headers) => "From: a@b.test\r\nSubject: x\r\n" . $headers . "\r\nbody\r\nList-Id: <not.a.header>\r\n";
+$list = hash('sha256', 'list:news.lieferant.test');
+foreach ([
+	["List-Id: Kälte News <News.Lieferant.Test>\r\nList-Unsubscribe: <mailto:u@l.test>\r\n", 'list', $list],
+	["List-Id: news.lieferant.test\r\n", 'list', $list],
+	["Precedence: bulk\r\n", 'list', null], ["Precedence: Junk\r\n", 'list', null], ["Precedence: first-class\r\n", '', null],
+	["Auto-Submitted: auto-generated\r\nList-Id: <x.test>\r\n", 'list', hash('sha256', 'list:x.test')], ["Auto-Submitted: auto-replied\r\n", 'auto', null], ["Auto-Submitted: no\r\n", '', null],
+	["X-Autoreply: yes\r\n", 'auto', null], ["X-Spam-Flag: YES\r\nList-Id: <x.test>\r\n", 'spam', null], ["X-Spam-Status: Yes, score=9.1\r\n", 'spam', null],
+	["X-Spam-Status: No, score=0.1\r\n", '', null], ["List-Unsubscribe: <https://l.test/u>\r\n", 'unsub', null], ['', '', null],
+] as [$headers, $kind, $key]) {
+	$found = DEEC_Mail_Parser::bulk($head($headers));
+	check($found === ['kind' => $kind, 'key' => $key] && DEEC_Mail_Parser::parse($head($headers))['bulk'] === $found, 'Mass mail features: ' . json_encode([$headers, $found]));
+}
+check(DEEC_Mail_Parser::bulk("From: a@b.test\r\n" . str_repeat("X-Pad: " . str_repeat('a', 900) . "\r\n", 400) . "List-Id: <late.test>\r\n\r\n")['kind'] === '', 'A head beyond the header limit is not read further');
+
+// --- Accounts, mailboxes, messages ----------------------------------------------------------------------------------
+// 2101 owns the personal mailbox "Reise" and edits the shared "Service"; 2102 edits and 2103 reads "Service"; 2104 belongs
+// to tenant 2; 2105 administrates tenant 1 without membership; 2106 owns another personal mailbox.
+foreach ([2101 => [1, 0], 2102 => [1, 0], 2103 => [1, 0], 2104 => [2, 0], 2105 => [1, 1], 2106 => [1, 0]] as $id => [$client, $admin]) {
+	$db->insert('user', ['id' => $id, 'name' => 'Triage ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+}
+$box = static function (string $name, string $type, ?int $owner, array $members) use ($db, $now): int {
+	$db->insert('mailbox', ['clientid' => 1, 'name' => $name, 'address' => strtolower($name) . '@triage.test', 'type' => $type, 'owneruserid' => $owner, 'aimode' => 'manual', 'imaphost' => $type === 'personal' ? 'mail.test' : null,
+		'imapport' => $type === 'personal' ? 993 : null, 'imapsecurity' => $type === 'personal' ? 'tls' : null, 'imapuser' => $type === 'personal' ? 'x' : null, 'created' => $now]);
+	$id = (int)$db->lastInsertId();
+	foreach ($members as $user => $canWork) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $id, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+	// The owner's own release of AI hints (Mail_Service_Ai::released()).
+	if ($owner) $db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $id, 'action' => 'ai_manual', 'actor' => $owner, 'created' => $now]);
+	return $id;
+};
+$trip = $box('Reise', 'personal', 2101, [2101 => 0]);
+$team = $box('Service', 'shared', null, [2101 => 1, 2102 => 1, 2103 => 0]);
+$other = $box('Andere', 'personal', 2106, [2106 => 0]);
+$counter = 0;
+$raw = static function (string $from, string $subject, string $date, array $headers = [], string $body = 'Text', bool $attachment = false) use (&$counter): string {
+	$counter++;
+	$head = "From: $from\r\nTo: <reise@triage.test>\r\nSubject: $subject\r\nMessage-ID: <triage-$counter@example.test>\r\nDate: $date\r\n" . implode('', array_map(fn($h) => "$h\r\n", $headers));
+	if (!$attachment) return $head . "Content-Type: text/plain; charset=utf-8\r\n\r\n$body\r\n";
+	return $head . "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b$counter\"\r\n\r\n--b$counter\r\nContent-Type: application/pdf; name=\"scan.pdf\"\r\nContent-Disposition: attachment; filename=\"scan.pdf\"\r\n"
+		. "Content-Transfer-Encoding: base64\r\n\r\n" . base64_encode('%PDF-1.4 scan ' . $counter) . "\r\n--b$counter--\r\n";
+};
+$import = static function (int $mailbox, string $raw, bool $seen = false, string $folder = 'INBOX') use ($db): int {
+	return (new Mail_Service_Import($db))->import(1, $mailbox, $raw, ['type' => 'imap', 'folder' => $folder, 'uidvalidity' => 1, 'uid' => crc32($raw), 'arrival' => $folder === 'INBOX', 'seen' => $seen])['id'];
+};
+$result = static function (int $message, string $category, string $priority = 'normal', string $reply = 'nein', string $deadline = '', string $next = '', string $state = 'done') use ($db): void {
+	$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = ?', [$message]);
+	$db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'], 'mailmessageid' => $message, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 2101, 'state' => $state,
+		'category' => $state === 'done' ? $category : null, 'priority' => $state === 'done' ? $priority : null, 'reply' => $state === 'done' ? $reply : null, 'summary' => $state === 'done' ? 'Zusammenfassung' : null,
+		'nextstep' => $next !== '' ? $next : null, 'deadline' => $state === 'done' ? $deadline : null, 'error' => $state === 'manual' ? 'attachment' : null, 'created' => gmdate('Y-m-d H:i:s'),
+		'requested' => gmdate('Y-m-d H:i:s'), 'finished' => gmdate('Y-m-d H:i:s')]);
+};
+$date = static fn(int $hoursAgo) => gmdate('D, d M Y H:i:s +0000', time() - $hoursAgo * 3600);
+$inbox = static function (int $user, int $client = 1): Mail_Model_Inbox { mailActor($user, $client); return new Mail_Model_Inbox(); };
+
+// Before the trip (12 days ago): a customer request, read; five read routine messages. Then the review before leaving.
+$request = $import($trip, $raw('Kunde Nord <einkauf@kunde-nord.test>', 'Anfrage Kühlzelle 3 x 4 m', $date(290)), true);
+$result($request, 'Angebotsanfrage', 'normal', 'ja', '', 'Angebot erstellen');
+for ($i = 1; $i <= 5; $i++) $result($import($trip, $raw('Kollege <kollege@triage.test>', "Info $i", $date(300 - $i)), true), 'Sonstiges');
+check($inbox(2101)->review(null, null, PHP_INT_MAX >> 32) === 1, 'Review before the trip: the personal mailbox (the shared one has no message yet)');
+$reviewedBefore = (int)$db->fetchOne('SELECT lastid FROM mailreview WHERE userid = 2101 AND mailboxid = ?', [$trip]);
+
+// During the trip (the last seven days), unread, in a fixed shuffled order of arrival.
+mt_srand(42);
+$plan = [];
+for ($i = 1; $i <= 22; $i++) $plan[] = ['news', "Kälte-News KW $i"];
+$plan[] = ['delivery', 'Geänderte Lieferbestätigung Auftrag 4711'];
+$plan[] = ['fault', 'Störung Kühlraum – Temperatur steigt'];
+$plan[] = ['unclear', 'Scan'];
+$plan[] = ['listscan', 'Ihr Dokument'];
+$plan[] = ['order', 'Bestellung 100 Filter'];
+$plan[] = ['order', 'Bestellung Ersatzteile'];
+foreach (['monitor', 'shop', 'backup'] as $system) for ($i = 1; $i <= 40; $i++) $plan[] = ['auto', "$system $i"];
+for ($l = 1; $l <= 6; $l++) for ($i = 1; $i <= 25; $i++) $plan[] = ['list' . $l, "Liste $l Ausgabe $i"];
+for ($i = 1; $i <= 15; $i++) $plan[] = ['spam', "Gewinn $i"];
+for ($i = 1; $i <= 30; $i++) $plan[] = ['routine', "Rundschreiben $i"];
+for ($i = 1; $i <= 5; $i++) $plan[] = ['plain', "Rückfrage $i"];
+shuffle($plan);
+$ids = ['news' => []];
+$supplier = 'Lieferant Kälte GmbH <news@lieferant.test>';
+foreach ($plan as $index => [$kind, $subject]) {
+	$when = $date(168 - intdiv($index * 168, count($plan)));
+	$id = match (true) {
+		$kind === 'news' => $import($trip, $raw($supplier, $subject, $when, ['List-Id: Kälte News <news.lieferant.test>', 'List-Unsubscribe: <https://lieferant.test/u>'])),
+		// The same supplier, with an unsubscribe link of its mail system, but no mailing list.
+		$kind === 'delivery' => $import($trip, $raw($supplier, $subject, $when, ['List-Unsubscribe: <https://lieferant.test/u>'], 'Liefertermin verschoben, bitte bis morgen bestätigen.')),
+		$kind === 'fault' => $import($trip, $raw('Markt Süd <technik@markt-sued.test>', $subject, $when)),
+		$kind === 'unclear' => $import($trip, $raw('Unbekannt <scan@firma.test>', $subject, $when, [], '', true)),
+		// An attachment from a mailing system, not checked yet: never suggested for tidying, still to check.
+		$kind === 'listscan' => $import($trip, $raw($supplier, $subject, $when, ['List-Id: Kälte News <news.lieferant.test>'], '', true)),
+		$kind === 'order' => $import($trip, $raw('Kunde Ost <einkauf@kunde-ost.test>', $subject, $when)),
+		$kind === 'auto' => $import($trip, $raw(ucfirst(strtok($subject, ' ')) . ' <' . strtok($subject, ' ') . '@system.test>', $subject, $when, ['Auto-Submitted: auto-generated'])),
+		str_starts_with($kind, 'list') => $import($trip, $raw('Verlag ' . substr($kind, 4) . " <info@verlag{$kind}.test>", $subject, $when, ["List-Id: <$kind.verlag.test>"])),
+		$kind === 'spam' => $import($trip, $raw('Gewinner <win@spam.test>', $subject, $when, ['X-Spam-Flag: YES'])),
+		$kind === 'routine' => $import($trip, $raw('Verband <info@verband.test>', $subject, $when)),
+		default => $import($trip, $raw('Kunde West <info@kunde-west.test>', $subject, $when)),
+	};
+	$ids[$kind][] = $id;
+}
+[$delivery, $fault, $unclear, $listscan] = [$ids['delivery'][0], $ids['fault'][0], $ids['unclear'][0], $ids['listscan'][0]];
+foreach (array_slice($ids['news'], 0, 10) as $id) $result($id, 'Werbung');
+$result($delivery, 'Lieferung', 'normal', 'nein', 'morgen', 'Liefertermin bestätigen');
+$result($fault, 'Service', 'dringend', 'ja', '', 'Techniker schicken');
+$result($unclear, 'Unklar', 'unklar', 'unklar');
+foreach ($ids['order'] as $id) $result($id, 'Bestellung', 'normal', 'ja', '', 'Auftrag anlegen');
+foreach ($ids['routine'] as $id) $result($id, 'Sonstiges');
+// One order was answered with another mail program: its copy in the sent folder refers to it.
+$answered = $ids['order'][0];
+$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $trip, 'sourcekey' => hash('sha256', 'triage-answer'), 'source' => 'imap', 'folder' => 'Sent', 'fromaddress' => 'reise@triage.test', 'subject' => 'AW: Bestellung',
+	'inreplyto' => $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$answered]), 'receivedutc' => gmdate('Y-m-d H:i:s', time() - 3600), 'parsestatus' => 'complete', 'rawpath' => 'files/mail/x',
+	'rawsize' => 1, 'rawsha256' => str_repeat('a', 64), 'bulkkind' => '', 'created' => $now]);
+
+// The shared mailbox: requests open by arrival, ten newsletters of one list (open by arrival too), one of them reopened by a person.
+$complaint = $import($team, $raw('Kunde Süd <qs@kunde-sued.test>', 'Reklamation Verdampfer', $date(50)));
+$result($complaint, 'Reklamation', 'normal', 'ja');
+$taken = $import($team, $raw('Kunde Süd <qs@kunde-sued.test>', 'Rückruf erbeten', $date(40)));
+$finished = $import($team, $raw('Kunde Süd <qs@kunde-sued.test>', 'Danke', $date(30)));
+$teamNews = [];
+for ($i = 1; $i <= 10; $i++) $teamNews[] = $import($team, $raw('Fachverband <news@fachverband.test>', "Verbandsnews $i", $date(100 - $i), ['List-Id: <news.fachverband.test>']));
+$rev = static fn(int $id) => (int)$db->fetchOne('SELECT workrevision FROM mailmessage WHERE id = ?', [$id]);
+$inbox(2102)->work($taken, 'take', $rev($taken));
+$inbox(2102)->work($finished, 'done', $rev($finished));
+$inbox(2102)->work($teamNews[0], 'done', $rev($teamNews[0]));
+$inbox(2102)->work($teamNews[0], 'reopen', $rev($teamNews[0]));
+// A message of another user's personal mailbox never appears.
+$foreign = $import($other, $raw('Kunde <x@y.test>', 'Fremd dringend', $date(5)));
+$result($foreign, 'Service', 'dringend', 'ja');
+
+$fingerprint = static fn() => $db->fetchOne("SELECT CONCAT(COUNT(*), ':', COALESCE(SUM(CRC32(CONCAT_WS('|', id, state, generation, attempts, origin, requested))), 0)) FROM mailai") . '/' . $db->fetchOne('SELECT COUNT(*) FROM mailaiusage');
+$before = $fingerprint();
+
+// --- Was ist offen? -------------------------------------------------------------------------------------------------
+$open = static fn(int $user, array $filter = [], ?int $mailbox = null, int $page = 1) => $inbox($user)->messages($mailbox, $page, ['view' => 'open'] + $filter, $utc);
+$listed = $open(2101);
+$rows = array_column($listed['rows'], null, 'id');
+$ranks = array_map('intval', array_column($listed['rows'], 'openrank', 'id'));
+$expected = [$fault => 1, $delivery => 2, $request => 3, $ids['order'][0] => 3, $ids['order'][1] => 3, $complaint => 3, $taken => 3, $teamNews[0] => 3, $unclear => 4, $listscan => 4]
+	+ array_fill_keys($ids['plain'], 4);
+ksort($expected);
+ksort($ranks);
+check($ranks === $expected && $listed['total'] === 15, 'Open: urgent, deadline, reply and work, to check, nothing else: ' . json_encode($ranks));
+$sorted = array_map('intval', array_column($listed['rows'], 'openrank'));
+$ascending = $sorted;
+sort($ascending);
+check($sorted === $ascending && (int)$listed['rows'][0]['id'] === $fault && (int)$listed['rows'][1]['id'] === $delivery, 'Ranked: the urgent fault first, then the deadline; ranks never go back down the list');
+check(!isset($rows[$finished]) && !isset($rows[$foreign]) && !array_intersect(array_keys($rows), array_merge($ids['news'], $ids['auto'], $ids['spam'], $ids['routine'], array_slice($teamNews, 1))),
+	'Not open: done requests, another user\'s mailbox, newsletters, notifications, spam, routine messages');
+$hints = $inbox(2101)->hints($listed['rows']);
+check($hints[$delivery]['deadline'] === 'morgen' && $rows[$delivery]['receivedutc'] !== null && (int)$rows[$request]['seen'] === 1 && $rows[$taken]['workstate'] === 'progress' && (int)$rows[$taken]['workuserid'] === 2102,
+	'The deadline keeps its own words ("morgen", shown with the date of its message); the request read before the trip is open; the team sees who works on a request');
+check($rows[$answered]['replied'] !== '' && $rows[$ids['order'][1]]['replied'] === '' && $rows[$unclear]['aistate'] === 'done' && (int)$rows[$listscan]['aiexpected'] === 1 && $rows[$listscan]['aistate'] === null,
+	'A known answer is shown, a missing one stays uncertain; to check: unclear result, not checked yet');
+check($inbox(2101)->messages($trip, 1, ['view' => 'open'], $utc)['total'] === 12 && $inbox(2101)->messages($team, 1, ['view' => 'open'], $utc)['total'] === 3, 'One mailbox at a time: 12 personal, 3 shared');
+$triage = $inbox(2101)->triage(null, null, [], $utc);
+check($triage['ranks'] === [1 => 1, 2 => 1, 3 => 6, 4 => 7] && $triage['older'] === 0 && $triage['unchecked'] == [$trip => 6, $team => 2] && $triage['upto'] === end($teamNews),
+	'Overview: counts per rank, unchecked messages per mailbox, newest message: ' . json_encode($triage));
+
+// Since the last review: the request read before the trip is older, but still counted and listed without the selection.
+$since = $open(2101, ['since' => true]);
+$triageSince = $inbox(2101)->triage(null, null, ['since' => true], $utc);
+check($since['total'] === 14 && !in_array($request, array_column($since['rows'], 'id')) && $triageSince['older'] === 1 && $triageSince['reviewed'] !== null, 'Since the review: 14 new, the older request counted apart');
+// Opening, reading, a new retrieval and colleagues' work move nothing; a newer arrival appears.
+$inbox(2101)->mark($fault, true);
+$inbox(2101)->message($delivery);
+$inbox(2102)->work($complaint, 'take', $rev($complaint));
+$inbox(2102)->review(null, null, $triage['upto']);
+$late = $import($trip, $raw('Kunde Nord <einkauf@kunde-nord.test>', 'Nachtrag zur Anfrage', $date(0)));
+check((int)$db->fetchOne('SELECT lastid FROM mailreview WHERE userid = 2101 AND mailboxid = ?', [$trip]) === $reviewedBefore && $open(2101, ['since' => true])['total'] === 15,
+	'Opening, reading, a colleague\'s work and review and a new arrival do not move this user\'s review');
+// Finishing the review with the list shown before the late arrival: the late one stays new.
+$inbox(2101)->review(null, null, $triage['upto']);
+$after = $open(2101, ['since' => true]);
+check($after['total'] === 1 && (int)$after['rows'][0]['id'] === $late && $inbox(2101)->triage(null, null, ['since' => true], $utc)['older'] === 15, 'After the review only the late arrival is new; older open ones stay findable');
+$inbox(2101)->review(null, null, 1);
+check($open(2101, ['since' => true])['total'] === 1, 'A review never goes back');
+
+// --- Aufräumen ------------------------------------------------------------------------------------------------------
+$tidy = $inbox(2101)->tidy(null, null, [], $utc);
+$groups = array_column($tidy['groups'], null, 'id');
+$newsGroup = $trip . '.news.' . $list;
+check(count($tidy['groups']) === 12 && $tidy['count'] === 12 && $tidy['more'] === 0 && isset($groups[$newsGroup]) && (int)$groups[$newsGroup]['total'] === 22 && (int)$groups[$newsGroup]['unread'] === 22,
+	'Tidy: 12 groups, the supplier\'s 22 newsletters as one: ' . json_encode(array_map(fn($g) => [$g['kind'], (int)$g['total']], $tidy['groups'])));
+$members = static fn(string $group, int $user = 2101) => array_map('intval', array_column($inbox($user)->messages(null, 1, ['view' => 'tidy', 'group' => $group], $utc)['rows'], 'id'));
+$news = $members($newsGroup);
+sort($news);
+check($news === $ids['news'], 'Exactly the 22 newsletters, not the delivery confirmation of the same sender or its attachment');
+$all = [];
+foreach ($tidy['groups'] as $group) $all = array_merge($all, $members($group['id']));
+check(!array_intersect($all, [$delivery, $fault, $unclear, $listscan, $request, $teamNews[0], $answered, ...$ids['order'], ...$ids['plain'], ...$ids['routine']]) && count($all) === $tidy['total']
+	&& $tidy['total'] === 22 + 150 + 120 + 15 + 9, 'No business message, attachment, reopened request or routine message in any group');
+$kinds = array_count_values(array_column($tidy['groups'], 'kind'));
+check($kinds == ['news' => 8, 'auto' => 3, 'spam' => 1] && (int)$groups[$team . '.news.' . hash('sha256', 'list:news.fachverband.test')]['total'] === 9
+	&& count($groups[$newsGroup]['examples']) === 3 && $groups[$newsGroup]['first'] < $groups[$newsGroup]['last'], 'Kinds, the shared newsletters without the reopened one, examples and period');
+// "Doch wichtig" takes one out of its group and lists it as open; removing the mark puts it back.
+$inbox(2101)->flag($ids['news'][3], 'important');
+check(count($members($newsGroup)) === 21 && (int)array_column($open(2101)['rows'], 'openrank', 'id')[$ids['news'][3]] === 3, 'Important after all: out of the group, open');
+$inbox(2101)->flag($ids['news'][3], 'clear');
+check(count($members($newsGroup)) === 22, 'Mark removed: back in its group');
+// No downgrade because a check is missing: the 12 unchecked newsletters are in the group by their list, unchecked plain
+// messages and the attachment are not.
+check(count(array_intersect($news, array_slice($ids['news'], 10))) === 12 && !array_intersect($all, $ids['plain']), 'Grouped by declared features, unchecked plain messages stay open');
+
+// --- Marks and rights -----------------------------------------------------------------------------------------------
+check(fails(fn() => $inbox(2103)->flag($complaint, 'important')) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2102)->flag($complaint, 'done')) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2102)->flag($request, 'important')) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2105)->flag($request, 'done')) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2106)->flag($request, 'done')) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2104, 2)->flag($request, 'done')) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2101, 2)) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2101)->flag($request, 'later')) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2101)->flag(2147483647, 'done')) === 'MAIL_NOT_FOUND/404', 'Reader, done in a shared mailbox, non-members, administrator, other owner, other tenant, tenant switch, invalid mark and id refused');
+check($db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mark IS NOT NULL') == 0, 'Refused marks change nothing');
+$inbox(2102)->flag($complaint, 'important');
+$inbox(2101)->flag($request, 'done');
+check(!in_array($request, array_column($open(2101)['rows'], 'id')) && $db->fetchRow('SELECT mark, markby FROM mailmessage WHERE id = ?', [$complaint]) == ['mark' => 'important', 'markby' => 2102],
+	'The owner finishes a personal request; an editor marks a shared one');
+// The edit permission revoked between showing and marking: refused at execution.
+$db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 2102]);
+check(fails(fn() => $inbox(2102)->flag($complaint, 'clear')) === 'MAIL_DENIED/403', 'Revoked edit permission: refused');
+$db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 2102]);
+$inbox(2101)->flag($request, 'clear');
+check(in_array($request, array_column($open(2101)['rows'], 'id')), 'Reopened by removing the mark');
+// Other users see only their mailboxes; the reader sees the shared open requests but cannot mark them.
+check($open(2103)['total'] === 3 && $open(2106)['total'] === 1 && $inbox(2104, 2)->messages(null, 1, ['view' => 'open'], $utc)['total'] === 0 && fails(fn() => $open(2105)) === 'none' && $open(2105)['total'] === 0, 'Each user sees the open matters of the own mailboxes only');
+check($inbox(2103)->tidy(null, null, [], $utc)['count'] === 1 && $inbox(2106)->tidy(null, null, [], $utc)['count'] === 0, 'Tidy groups of the own mailboxes only');
+check(fails(fn() => $inbox(2103)->messages($trip, 1, ['view' => 'open'], $utc)) === 'MAIL_NOT_FOUND/404' && $members($newsGroup, 2103) === [], 'A foreign mailbox or group stays closed');
+
+// --- Filters --------------------------------------------------------------------------------------------------------
+check(Mail_Model_Inbox::filter(['view' => 'tidy', 'group' => $newsGroup, 'since' => '1'])['group'] === $newsGroup && Mail_Model_Inbox::filter(['view' => 'open', 'group' => $newsGroup])['group'] === ''
+	&& Mail_Model_Inbox::filter(['view' => 'x'])['view'] === '' && Mail_Model_Inbox::filter(['view' => 'tidy', 'group' => '0.news.' . $list])['group'] === '', 'View, selection and group are normalized');
+check(Mail_Model_Inbox::invalidFilter(['view' => 'x']) && Mail_Model_Inbox::invalidFilter(['since' => '2']) && Mail_Model_Inbox::invalidFilter(['view' => 'tidy', 'group' => 'x'])
+	&& !Mail_Model_Inbox::invalidFilter(['view' => 'tidy', 'group' => $newsGroup, 'since' => '1']), 'Invalid view, selection or group refused for list actions');
+check($inbox(2101)->messages($trip, 1, ['view' => 'open'], $utc, ['id' => $trip, 'folder' => 'Sent', 'serverremoved' => null])['total'] === 0, 'The views belong to the INBOX');
+
+// --- Opening, listing, filtering and paging request no AI check ------------------------------------------------------
+foreach ([[], ['since' => true], ['q' => 'Bestellung'], ['unread' => true]] as $filter) { $open(2101, $filter); $inbox(2101)->triage(null, null, $filter, $utc); $inbox(2101)->tidy(null, null, $filter, $utc); }
+foreach ($tidy['groups'] as $group) $members($group['id']);
+$inbox(2101)->message($unclear);
+$inbox(2101)->hint($inbox(2101)->message($unclear));
+check($fingerprint() === $before && CountingProvider::$calls === 0, 'No work item, retry or usage changed by any view, filter, page or opening');
+
+// --- Backfill of existing messages -----------------------------------------------------------------------------------
+// Messages of other tests' fixtures count as classified already (the worker does the same with any stock).
+$db->query('UPDATE mailmessage SET bulkkind = \'\' WHERE bulkkind IS NULL AND mailboxid NOT IN (?, ?, ?)', [$trip, $team, $other]);
+$sample = array_merge(array_slice($ids['news'], 0, 3), array_slice($ids['spam'], 0, 2), array_slice($ids['auto'], 0, 2), [$delivery, $fault]);
+$stored = $db->fetchPairs('SELECT id, CONCAT(bulkkind, "|", COALESCE(bulkkey, "")) FROM mailmessage WHERE id IN (' . implode(',', $sample) . ')');
+$db->query('UPDATE mailmessage SET bulkkind = NULL, bulkkey = NULL WHERE id IN (' . implode(',', $sample) . ')');
+$db->query("UPDATE mailmessage SET bulkkind = NULL WHERE id = ?", [$ids['spam'][5]]);
+$path = $db->fetchOne('SELECT rawpath FROM mailmessage WHERE id = ?', [$ids['spam'][6]]);
+$db->query("UPDATE mailmessage SET bulkkind = NULL, rawpath = 'files/mail/elsewhere.eml' WHERE id = ?", [$ids['spam'][6]]);
+$pending = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE bulkkind IS NULL');
+$sync = new Mail_Service_Sync($db);
+check($sync->bulkBackfill() === $pending && $sync->bulkBackfill() === 0 && $db->fetchPairs('SELECT id, CONCAT(bulkkind, "|", COALESCE(bulkkey, "")) FROM mailmessage WHERE id IN (' . implode(',', $sample) . ')') == $stored
+	&& $db->fetchOne('SELECT bulkkind FROM mailmessage WHERE id = ?', [$ids['spam'][5]]) === 'spam' && $db->fetchOne('SELECT bulkkind FROM mailmessage WHERE id = ?', [$ids['spam'][6]]) === '',
+	'Backfill: features read again from the stored originals, a path that is not the expected one gives none, nothing selected twice');
+$db->query("UPDATE mailmessage SET rawpath = ?, bulkkind = 'spam' WHERE id = ?", [$path, $ids['spam'][6]]);
+
+// --- What a user has to look at: all messages by date against the open view -------------------------------------------
+$important = ['urgent fault' => $fault, 'changed delivery confirmation' => $delivery, 'request read before the trip' => $request, 'unclear message with attachment' => $unclear];
+$position = static function (array $views) use ($important): array {
+	$found = [];
+	foreach ($important as $name => $id) $found[$name] = ($index = array_search($id, $views, true)) === false ? null : $index + 1;
+	return $found;
+};
+$everything = [];
+for ($page = 1, $pages = 1; $page <= $pages; $page++) { $chunk = $inbox(2101)->messages(null, $page, [], $utc); $pages = $chunk['pages']; $everything = array_merge($everything, array_map('intval', array_column($chunk['rows'], 'id'))); }
+$openIds = array_map('intval', array_column($open(2101)['rows'], 'id'));
+$measure = ['inbox' => count($everything), 'all_view' => $position($everything), 'all_pages' => (int)ceil(count($everything) / Mail_Model_Inbox::PAGE_SIZE), 'open_view' => $position($openIds),
+	'open_rows' => count($openIds), 'tidy_groups' => $tidy['count'], 'tidy_messages' => $tidy['total'], 'ai_calls_by_views' => CountingProvider::$calls];
+check(max($measure['open_view']) <= 16 && $measure['open_view']['urgent fault'] === 1 && !in_array(null, $measure['open_view'], true) && max($measure['all_view']) > 300, 'The open view finds all four on its first page: ' . json_encode($measure));
+
+// --- Daily limits 500 and 50: four fifths for checks of existing messages, the rest for single checks ------------------
+$stock = $box('Bestand', 'shared', null, [2102 => 1]);
+$stockIds = [];
+for ($i = 1; $i <= 220; $i++) $stockIds[] = $import($stock, $raw('Kunde <k@stock.test>', "Bestand $i", $date(500 + $i)));
+$today = gmdate('Y-m-d');
+$db->query('DELETE FROM mailaiusage');
+$db->insert('mailaiusage', ['clientid' => 1, 'day' => $today, 'calls' => 350]);
+$offer = $inbox(2102)->bulkOffer($stock, null, [], $utc);
+check($offer['share'] === 400 && $offer['room'] === 50 && $offer['count'] === 220, 'Limit 500 with 350 used: room for 50 in checks of existing messages');
+check($inbox(2102)->bulkStart($stock, null, [], $utc, $offer['upto'], $offer['digest']) === 220, 'The check of 220 is queued, nothing sent');
+$worker = new Mail_Service_AiWorker($db);
+$provider = static fn() => new CountingProvider();
+$sentBulk = 0;
+do { $run = $worker->run($provider); $sentBulk += $run['calls']; } while ($run['calls'] > 0);
+check($sentBulk === 50 && (int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = 1 AND day = ?', [$today]) === 400, 'At most 50 calls of the check: ' . $sentBulk);
+foreach (array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE mailboxid = ? AND state = 'queued' ORDER BY mailmessageid LIMIT 120", [$stock])) as $id) $inbox(2102)->analyse($id, false);
+$sentSingle = 0;
+do { $run = $worker->run($provider); $sentSingle += $run['calls']; } while ($run['calls'] > 0);
+check($sentSingle === 100 && $sentBulk + $sentSingle === 150 && (int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = 1 AND day = ?', [$today]) === 500 && CountingProvider::$calls === 150,
+	'Single checks use the remaining 100: 150 calls in all, then the limit holds');
+// Limit 50 on a new day: the rest dropped and offered again, 40 calls of the check, then 10 single checks.
+$db->query('DELETE FROM mailaiusage');
+$db->query("UPDATE mailai SET state = 'discarded' WHERE mailboxid = ? AND state IN ('queued', 'waiting')", [$stock]);
+$grant(50);
+$offer = $inbox(2102)->bulkOffer($stock, null, [], $utc);
+check($offer['share'] === 40 && $offer['room'] === 40 && $offer['count'] === 70 && $inbox(2102)->bulkStart($stock, null, [], $utc, $offer['upto'], $offer['digest']) === 70, 'Limit 50: 70 left, room for 40');
+$calls = CountingProvider::$calls;
+do { $run = $worker->run($provider); } while ($run['calls'] > 0);
+$bulk50 = CountingProvider::$calls - $calls;
+foreach (array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE mailboxid = ? AND state = 'queued' ORDER BY mailmessageid LIMIT 15", [$stock])) as $id) $inbox(2102)->analyse($id, false);
+do { $run = $worker->run($provider); } while ($run['calls'] > 0);
+check($bulk50 === 40 && CountingProvider::$calls - $calls === 50, 'Limit 50: 40 calls of the check, 50 in all');
+$measure['limits'] = ['500_with_350_used' => ['bulk' => $sentBulk, 'all' => $sentBulk + $sentSingle], '50' => ['bulk' => $bulk50, 'all' => CountingProvider::$calls - $calls]];
+
+// --- A larger stock: 20,000 older read messages in the personal mailbox ----------------------------------------------
+$db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, searchtext, parsestatus, rawpath, rawsize, rawsha256, seenatimport, bulkkind, bulkkey, created)"
+	. " SELECT 1, ?, SHA2(CONCAT('triage-stock', seq), 256), 'imap', 'INBOX', 'Archiv', CONCAT('archiv', seq MOD 400, '@stock.test'), CONCAT('Archiv ', seq), UTC_TIMESTAMP() - INTERVAL (400 + seq) HOUR,"
+	. " 'Text', 'Text', 'complete', CONCAT('files/mail/stock/', seq), 1, REPEAT('b', 64), 1, IF(seq MOD 3 = 0, 'list', ''), IF(seq MOD 3 = 0, SHA2(CONCAT('list:stock', seq MOD 40), 256), NULL), UTC_TIMESTAMP() FROM seq_1_to_20000", [$trip]);
+$timing = [];
+foreach (['open' => fn() => $open(2101), 'triage' => fn() => $inbox(2101)->triage(null, null, [], $utc), 'tidy' => fn() => $inbox(2101)->tidy(null, null, [], $utc),
+	'group' => fn() => $members($newsGroup), 'since' => fn() => $open(2101, ['since' => true])] as $name => $run) {
+	$begin = microtime(true);
+	$value = $run();
+	$timing[$name] = round((microtime(true) - $begin) * 1000);
+}
+$bigTidy = $inbox(2101)->tidy(null, null, [], $utc);
+// The views read every message of the place once (linear in the mailbox size, no AI call); the bound only catches a broken
+// plan. In the complete suite the isolated server holds about 64,000 messages in a 32 MB buffer pool, which costs several seconds.
+check($open(2101)['total'] === 16 && $bigTidy['count'] === 52 && count($bigTidy['groups']) === Mail_Model_Inbox::TIDY_GROUPS && $bigTidy['more'] === 2 && max($timing) < 20000,
+	'20,000 older messages: the open view is unchanged, tidy groups are bounded: ' . json_encode([$timing, $bigTidy['count']]));
+$measure['timing_ms_with_20000_more'] = $timing;
+$db->query("DELETE FROM mailmessage WHERE mailboxid = ? AND rawsha256 = REPEAT('b', 64)", [$trip]);
+
+// Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
+// hints off, so later checks of the tenant's setup see no released mailbox.
+foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");
+foreach ($access as $row) $db->insert('mailaiaccess', $row);
+$db->update('mailbox', ['aimode' => 'off'], ['clientid = 1 AND id IN (?)' => [$trip, $team, $other]]);
+file_put_contents($ini, $original);
+Mail_Service_Ai::reset();
+echo json_encode($measure, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";
+echo "PASS: $checks inbox triage checks\n";
