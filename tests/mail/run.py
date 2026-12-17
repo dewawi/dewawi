@@ -157,9 +157,10 @@ try:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)
     # Checks with their own disposable servers: the real application pages (Apache, Chromium) and the upgrade, backup and
-    # restore of a filled installation.
+    # restore of a filled installation, and the AI hints across the update 018 -> 019/020, backup and restore.
     subprocess.run(['python3', '-B', str(root/'tests/mail/erp_app_http.py')], check=True)
     subprocess.run(['python3', '-B', str(root/'tests/mail/links_restore.py')], check=True)
+    subprocess.run(['python3', '-B', str(root/'tests/mail/ai_migration.py')], check=True)
 finally:
     for service in [web, smtp, imap, server]:
         if service:
