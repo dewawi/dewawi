@@ -665,8 +665,10 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         status, location, _, _ = full({'clientid': '1'})
         check(status == 302 and location.endswith('/admin/user/edit/id/2') and row().startswith('1|'), f'Full save with the same home tenant wrong: {status} {location}')
 
-        # Invalid and not permitted tenants are refused with a message; nothing changes.
-        before = row()
+        # Invalid and not permitted tenants are refused with a message; nothing changes (opening the page renews only
+        # its edit lock time, which is left out).
+        account = lambda: row().rsplit('|', 1)[0]
+        before = account()
         result = ajax({'clientid': 'zwei'})
         check(result.get('ok') is False and 'clientid' in (result.get('errors') or {}), f'Invalid tenant value not refused: {result}')
         for value in ['3', '999', '0', '-1']:
@@ -674,10 +676,10 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
             check(result == {'ok': False, 'message': 'MESSAGES_USER_CLIENT_INVALID'}, f'Tenant {value} not refused: {result}')
         status, _, page, _ = full({'clientid': '3'})
         check(status == 200 and 'nicht zugeordnet werden' in html.unescape(page), f'Full save with a closed tenant not refused on the page: {status}')
-        check(row() == before, f'A refused tenant changed the account: {row()}')
+        check(account() == before, f'A refused tenant changed the account: {row()}')
         clerk = login('auth-clerk', new)
         status, location, _, _ = clerk.request('POST', '/admin/user/edit/id/2', {'clientid': '2'}, ajax=True)
-        check(status in (302, 403) and row() == before, f'A non-administrator could change a home tenant: {status} {location}')
+        check(status in (302, 403) and account() == before, f'A non-administrator could change a home tenant: {status} {location}')
 
         # The move by a partial save: stored, the lock released, the permissions along, mailbox memberships kept, and back to the list.
         sql("DELETE FROM mailboxuser; DELETE FROM mailbox; INSERT INTO mailbox (id, clientid, name, address, type, created) VALUES (1, 1, 'Team', 'team@example.invalid', 'shared', UTC_TIMESTAMP());"
