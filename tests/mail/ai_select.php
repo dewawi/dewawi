@@ -204,12 +204,17 @@ $left = $db->fetchCol('SELECT m.subject FROM mailmessage m LEFT JOIN mailai a ON
 check($offer['count'] === Mail_Service_Ai::BULK_MAX + 3 && $offer['take'] === Mail_Service_Ai::BULK_MAX && $queued === Mail_Service_Ai::BULK_MAX
 	&& $left === ['Gross ' . (Mail_Service_Ai::BULK_MAX + 1), 'Gross ' . (Mail_Service_Ai::BULK_MAX + 2), 'Gross ' . (Mail_Service_Ai::BULK_MAX + 3)], '5,003 hits: the 5,000 newest by date taken, the three oldest left: ' . json_encode($left));
 $start = microtime(true);
+$db->getProfiler()->setEnabled(true);
 $worker()->run(fn() => $fake);
 $measure['worker with 5,000 queued'] = round(microtime(true) - $start, 3);
+// The query the worker actually ran to pick a queued message: ticked before existing ones, the newest by date first.
+$picks = array_values(array_filter($db->getProfiler()->getQueryProfiles() ?: [], static fn($profile) => str_contains($profile->getQuery(), "ORDER BY a.origin = 'bulk', m.receivedutc DESC, m.id DESC")));
+$db->getProfiler()->setEnabled(false);
 check($sent() === ['Gross 1', 'Gross 2'], 'With 5,000 queued the newest first');
 check($measure['offer 5,003'] < 2.0 && $measure['start 5,000'] < 5.0 && $measure['worker with 5,000 queued'] < 2.0, 'Offer, start and worker stay short: ' . json_encode($measure));
-$plan = json_encode($db->fetchAll("EXPLAIN SELECT a.id FROM mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid WHERE a.clientid = 1 AND a.state = 'queued' ORDER BY m.receivedutc DESC, m.id DESC LIMIT 1"));
-check(!str_contains($plan, '"type":"ALL"'), 'The worker finds queued items on an index: ' . $plan);
+$db->query('ANALYZE TABLE mailai');
+$plan = $picks ? $db->fetchAll('EXPLAIN ' . $picks[0]->getQuery(), array_values($picks[0]->getQueryParams())) : [];
+check($picks && ($plan[0]['table'] ?? '') === 'a' && $plan[0]['type'] !== 'ALL' && $plan[0]['key'] !== null, 'The worker finds queued items on an index: ' . json_encode($plan));
 
 // --- Mit KI prüfen for ticked messages, and checking a result again ---------------------------------------------------
 // Earlier checks of this file end here, so the worker sees only what follows.
