@@ -25,6 +25,9 @@ $value = fn(string $key, string $code) => '<span' . ($unclear($code) ? ' class="
 $queued = $state === 'queued' || $state === 'waiting' && in_array($job['origin'], Mail_Service_Ai::SHARED, true);
 $waiting = in_array($state, ['waiting', 'running'], true) && !$queued;
 $result = $job !== null && $job['checked'] !== null;
+// Where the user reads what the AI could not: the attachments or the text of the message on the same page.
+$goto = fn(string $anchor, string $label) => ' <a href="#' . $anchor . '">' . $e($this->translate($label)) . '</a>';
+$manualAction = fn() => (string)$job['error'] === 'attachment' && !empty($message['attachments']) ? $goto('mail-attachments', 'MAIL_AI_GOTO_ATTACHMENTS') : $goto('mail-content', 'MAIL_AI_GOTO_CONTENT');
 $queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] === 'select' ? 'MAIL_AI_QUEUED_SELECT' : 'MAIL_AI_QUEUED')) . ($ai['delay'] ? ' <span class="dw-mail-muted">'
 	. $e($this->translate(($job['origin'] === 'select' ? 'MAIL_AI_SELECT_WAIT_' : 'MAIL_AI_BULK_WAIT_') . strtoupper($ai['delay']))) . '</span>' : '') . '</p>';
 ?>
@@ -38,6 +41,7 @@ $queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] =
 		<?php if ((string)$job['nextstep'] !== ''): ?><dt><?php echo $e($this->translate('MAIL_AI_NEXT')); ?></dt><dd><?php echo $e($job['nextstep']); ?></dd><?php endif; ?>
 		<?php if ($job['deadline'] !== null): ?><dt><?php echo $e($this->translate('MAIL_AI_DEADLINE')); ?></dt><dd>„<?php echo $e($job['deadline']); ?>“</dd><?php endif; ?>
 	</dl>
+	<?php if ((string)$job['omitted'] !== ''): ?><p class="dw-mail-ai__unclear" data-mail-ai-omitted="<?php echo $e($job['omitted']); ?>"><?php echo $e(sprintf($this->translate('MAIL_AI_OMITTED'), implode(', ', array_map(fn(string $part) => $this->translate('MAIL_AI_OMITTED_' . strtoupper($part)), explode(',', (string)$job['omitted']))))); ?><?php echo $goto('mail-content', 'MAIL_AI_GOTO_CONTENT'); ?></p><?php endif; ?>
 	<p class="dw-mail-ai__check"><strong><?php echo $e($this->translate('MAIL_AI_CHECK')); ?></strong>
 		<span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_AI_CREATED'), $date($job['checked']))); ?><?php if ((int)$job['truncated']): ?> <?php echo $e($this->translate('MAIL_AI_TRUNCATED')); ?><?php endif; ?></span></p>
 	<?php if ($waiting): ?>
@@ -55,7 +59,7 @@ $queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] =
 	<?php echo $queuedNote(); ?>
 	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW'); elseif ($ai['reader']) echo '<p class="dw-mail-muted">' . $e($this->translate('MAIL_AI_READER')) . '</p>'; ?>
 	<?php elseif ($state === 'manual'): ?>
-	<p><?php echo $e($this->translate('MAIL_AI_MANUAL')); ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_MANUAL_' . strtoupper((string)$job['error']))); ?></span></p>
+	<p><?php echo $e($this->translate('MAIL_AI_MANUAL')); ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_MANUAL_' . strtoupper((string)$job['error']))); ?></span><?php echo $manualAction(); ?></p>
 	<?php elseif ($state === 'failed'): ?>
 	<p role="status"><?php echo $e($this->translate('MAIL_AI_FAILED')); ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_ERROR_' . strtoupper((string)$job['error']))); ?></span></p>
 	<?php if ($ai['canrequest']): ?>

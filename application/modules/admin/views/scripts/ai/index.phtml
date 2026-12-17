@@ -105,6 +105,8 @@ $test = $s['test']['testresult'] ?? null;
 				</tbody>
 			</table>
 		</div>
+		<?php $messages = array_filter(['ADMIN_AI_MESSAGES_DONE' => $s['done'], 'ADMIN_AI_MESSAGES_WAITING' => $s['waiting'], 'ADMIN_AI_MESSAGES_FAILED' => $s['failed'], 'ADMIN_AI_MESSAGES_MANUAL' => $s['manual']]); ?>
+		<?php if ($messages): ?><p data-ai-messages><strong><?php echo $e($t('ADMIN_AI_MESSAGES')); ?></strong> <?php echo implode(' · ', array_map(fn(string $key, int $count) => $e(sprintf($t($key), $number($count))), array_keys($messages), $messages)); ?></p><?php endif; ?>
 		<p data-ai-remaining><?php echo $e(sprintf($t('ADMIN_AI_REMAINING'), $number($s['remaining']), $number($access['daily']))); ?></p>
 		<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_USAGE_HELP')); ?></p>
 		<?php if ($s['reasons']['month']): ?>

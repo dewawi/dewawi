@@ -14,7 +14,7 @@ final class Mail_Service_Ai
 {
 	public const MODEL = 'claude-haiku-5-5';
 	// Version of instruction, schema and content preparation stored with each result; a change never reprocesses old results.
-	public const VERSION = 2;
+	public const VERSION = 3;
 	public const MODES = ['off', 'manual', 'auto'];
 	public const CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Werbung', 'Sonstiges', 'Unklar'];
 	public const PRIORITIES = ['normal', 'dringend', 'unklar'];
@@ -188,9 +188,11 @@ Felder:
 - category: Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung, Buchhaltung, Werbung, Sonstiges oder Unklar.
 - priority: dringend nur bei erkennbarem Handlungsgrund wie Ausfall, Stillstand oder ausdrücklicher Eile; sonst normal; bei fehlenden Angaben unklar.
 - reply: ja, wenn der Absender eine Antwort, einen Rückruf oder eine Handlung erbittet; nein, wenn erkennbar keine Rückmeldung nötig ist; bei Unsicherheit unklar, nie eine ungesicherte Verneinung.
-- summary: kurze sachliche Zusammenfassung auf Deutsch, höchstens 300 Zeichen, ohne Kontaktdaten.
-- next_step: ein interner nächster Schritt auf Deutsch, höchstens 160 Zeichen, oder leer. Keine Zusagen, Termine, Preise oder Antworttexte erfinden.
-- deadline: eine ausdrücklich genannte Frist als kurzes wörtliches Fragment aus der E-Mail (z. B. "heute bis 14 Uhr"), sonst leer. Relative Angaben nicht in Kalenderdaten umrechnen.
+- summary: sachliche Zusammenfassung auf Deutsch in ein bis zwei Sätzen, nie leer, ohne Kontaktdaten. Ziel höchstens 200 Zeichen; mehr als 300 Zeichen machen das Ergebnis unbrauchbar.
+- next_step: ein interner nächster Schritt auf Deutsch, Ziel höchstens 100 Zeichen (nie mehr als 160), oder leer. Keine Zusagen, Termine, Preise oder Antworttexte erfinden.
+- deadline: eine ausdrücklich genannte Frist als kurzes wörtliches Fragment aus der E-Mail (z. B. "heute bis 14 Uhr"), höchstens 60 Zeichen, sonst leer. Relative Angaben nicht in Kalenderdaten umrechnen.
+
+Kürze durch Weglassen von Nebensächlichem, nie durch Abschneiden: Zahlen, Beträge, Einheiten, Verneinungen, Fristen und sicherheitsrelevante Aussagen unverändert übernehmen oder ganz weglassen.
 
 Leitlinien: Eine Anfrage nach Preis und Lieferzeit ist eine Angebotsanfrage. Ein maschineller Versandhinweis ohne Bitte erfordert gewöhnlich keine Rückmeldung. Eine Mahnung mit konkreter Frist kann wichtig sein, auch wenn keine Antwort verlangt wird. Werbung und Newsletter sind Werbung; daraus folgt keine Änderung an Werbesperren oder Abmeldungen. Fehlen Angaben, wähle unklar. Ein gekürzter Text ist mit text_truncated markiert.
 TEXT;
@@ -201,7 +203,8 @@ TEXT;
 		$text = static fn(string $description) => ['type' => 'string', 'description' => $description];
 		return ['type' => 'object', 'additionalProperties' => false, 'required' => ['category', 'priority', 'reply', 'summary', 'next_step', 'deadline'], 'properties' => [
 			'category' => ['type' => 'string', 'enum' => self::CATEGORIES], 'priority' => ['type' => 'string', 'enum' => self::PRIORITIES], 'reply' => ['type' => 'string', 'enum' => self::REPLIES],
-			'summary' => $text('Höchstens 300 Zeichen'), 'next_step' => $text('Höchstens 160 Zeichen oder leer'), 'deadline' => $text('Wörtliches Fristfragment aus der E-Mail oder leer')]];
+			'summary' => $text('Ein bis zwei Sätze, Ziel höchstens 200 Zeichen, nie mehr als 300, nie leer'), 'next_step' => $text('Ziel höchstens 100 Zeichen, nie mehr als 160, oder leer'),
+			'deadline' => $text('Wörtliches Fristfragment aus der E-Mail, höchstens 60 Zeichen, oder leer')]];
 	}
 
 	/**
@@ -281,11 +284,13 @@ TEXT;
 	}
 
 	/**
-	 * Checks a model result against the contract; null when anything is missing, extra, of another type or value, too long
-	 * or not valid text, with $reason fields (missing or extra), type (no string or not valid text), value (category,
-	 * priority or reply outside their values) or length (summary empty or a text too long). A deadline that does not occur
-	 * literally in the sent text is dropped.
-	 * @return array{category: string, priority: string, reply: string, summary: string, nextstep: string, deadline: string}|null
+	 * Checks a model result against the contract; null when anything is missing, extra, of another type or value or not
+	 * valid text, or the summary is empty or too long, with $reason fields (missing or extra), type (no string or not valid
+	 * text), value (category, priority or reply outside their values), summary_empty or summary_long. Results stored before
+	 * carry the former reason length. An optional part that cannot be taken over safely is left out, never shortened, and
+	 * named in omitted, so the hint asks for a look at the original: a next step longer than 160 characters (nextstep), a
+	 * deadline longer than 160 characters or not found literally in the sent text (deadline).
+	 * @return array{category: string, priority: string, reply: string, summary: string, nextstep: string, deadline: string, omitted: list<string>}|null
 	 */
 	public static function validate(array $data, string $source, ?string &$reason = null): ?array
 	{
@@ -295,9 +300,15 @@ TEXT;
 		foreach ($fields as $field) if (!is_string($data[$field]) || !mb_check_encoding($data[$field], 'UTF-8') || preg_match('/[\p{Cc}\p{Cf}]/u', $data[$field])) { $reason = 'type'; return null; }
 		$value = array_map(static fn(string $text) => trim(preg_replace('/\s+/u', ' ', $text) ?? ''), $data);
 		if (!in_array($value['category'], self::CATEGORIES, true) || !in_array($value['priority'], self::PRIORITIES, true) || !in_array($value['reply'], self::REPLIES, true)) { $reason = 'value'; return null; }
-		if ($value['summary'] === '' || mb_strlen($value['summary'], 'UTF-8') > 300 || mb_strlen($value['next_step'], 'UTF-8') > 160 || mb_strlen($value['deadline'], 'UTF-8') > 160) { $reason = 'length'; return null; }
+		if ($value['summary'] === '') { $reason = 'summary_empty'; return null; }
+		if (mb_strlen($value['summary'], 'UTF-8') > 300) { $reason = 'summary_long'; return null; }
 		$normal = static fn(string $text) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', $text) ?? ''), 'UTF-8');
-		$deadline = $value['deadline'] !== '' && str_contains($normal($source), $normal($value['deadline'])) ? $value['deadline'] : '';
-		return ['category' => $value['category'], 'priority' => $value['priority'], 'reply' => $value['reply'], 'summary' => $value['summary'], 'nextstep' => $value['next_step'], 'deadline' => $deadline];
+		$omitted = [];
+		$nextstep = $value['next_step'];
+		if (mb_strlen($nextstep, 'UTF-8') > 160) [$nextstep, $omitted[]] = ['', 'nextstep'];
+		$deadline = $value['deadline'];
+		if ($deadline !== '' && (mb_strlen($deadline, 'UTF-8') > 160 || !str_contains($normal($source), $normal($deadline)))) [$deadline, $omitted[]] = ['', 'deadline'];
+		return ['category' => $value['category'], 'priority' => $value['priority'], 'reply' => $value['reply'], 'summary' => $value['summary'], 'nextstep' => $nextstep, 'deadline' => $deadline,
+			'omitted' => $omitted];
 	}
 }

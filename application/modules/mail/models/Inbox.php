@@ -574,7 +574,7 @@ class Mail_Model_Inbox
 	public function hint(array $message): ?array
 	{
 		if (Mail_Service_Ai::mode($this->clientId, ['type' => $message['mailboxtype']] + $message) === 'off') return null;
-		$job = $this->db->fetchRow('SELECT state, origin, generation, error, category, priority, reply, summary, nextstep, deadline, truncated, requested, finished, checked FROM mailai WHERE clientid = ? AND mailmessageid = ?',
+		$job = $this->db->fetchRow('SELECT state, origin, generation, error, category, priority, reply, summary, nextstep, deadline, omitted, truncated, requested, finished, checked FROM mailai WHERE clientid = ? AND mailmessageid = ?',
 			[$this->clientId, (int)$message['id']]) ?: null;
 		$inbox = $message['folder'] === Mail_Service_Folders::INBOX || $message['folder'] === null && $message['mailboxtype'] === 'shared';
 		if (!$job && !$inbox) return null;

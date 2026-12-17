@@ -93,7 +93,7 @@ foreach (['body' => '<html>proxy</html>', 'shape' => json_encode(['type' => 'err
 }
 check(DEEC_Ai_Anthropic::read($response([$text(json_encode(VALID))]), Mail_Service_Ai::MODEL) === ['status' => 'ok', 'data' => VALID, 'usage' => ['input' => 5, 'output' => 7]]
 	&& DEEC_Ai_Anthropic::read($response([], 'refusal'), Mail_Service_Ai::MODEL)['status'] === 'refused', 'A usable answer and a refusal carry no reason');
-foreach (['fields' => VALID + ['score' => '1'], 'type' => ['reply' => true] + VALID, 'value' => ['category' => 'Spam'] + VALID, 'length' => ['summary' => ' '] + VALID] as $reason => $data) {
+foreach (['fields' => VALID + ['score' => '1'], 'type' => ['reply' => true] + VALID, 'value' => ['category' => 'Spam'] + VALID, 'summary_empty' => ['summary' => ' '] + VALID, 'summary_long' => ['summary' => str_repeat('ö', 301)] + VALID] as $reason => $data) {
 	$found = 'none';
 	check(Mail_Service_Ai::validate($data, 'x', $found) === null && $found === $reason, "Result against the contract: $reason");
 }
@@ -131,13 +131,15 @@ check($status['reasons'] === ['invalid.max_tokens' => 1, 'invalid.model' => 1, '
 // Nothing of the message, the sender or the answer is stored or shown with a reason.
 $stored = json_encode([$db->fetchAll('SELECT * FROM mailaifailure'), $db->fetchAll("SELECT error, detail FROM mailai WHERE state = 'failed'"), $status]);
 foreach (['Vertraulich', 'kunde', 'Preis', 'Spam', 'claude-other', 'Lieferzeit'] as $needle) check(!str_contains($stored, $needle), "No content with the reasons: $needle");
-check(!$db->fetchOne("SELECT 1 FROM mailai WHERE detail IS NOT NULL AND detail NOT IN ('status', 'size', 'body', 'shape', 'model', 'max_tokens', 'stop', 'block', 'blocks', 'json', 'object', 'fields', 'type', 'value', 'length')")
+check(!$db->fetchOne("SELECT 1 FROM mailai WHERE detail IS NOT NULL AND detail NOT IN ('status', 'size', 'body', 'shape', 'model', 'max_tokens', 'stop', 'block', 'blocks', 'json', 'object', 'fields', 'type', 'value', 'length', 'summary_empty', 'summary_long')")
 	&& !$db->fetchOne("SELECT 1 FROM mailaifailure WHERE detail <> '' AND error <> 'invalid'"), 'Only fixed reasons, only for unusable answers');
 // The administrator of the tenant sees the reasons on the setup page, the other tenant none.
 mailActor(2605, 1, 1);
 $state = Admin_Service_Ai::current()->state();
 check($state['reasons']['today'] === ['invalid.max_tokens' => 2, 'invalid.model' => 1, 'invalid.value' => 1, 'refused' => 1, 'timeout' => 1] && $state['reasons']['month'] === $state['reasons']['today'],
 	'Setup page: today and this month by reason, most frequent first: ' . json_encode($state['reasons']));
+check($state['failed'] === (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE clientid = 1 AND state = 'failed' AND checked IS NULL") && $state['failed'] >= 3
+	&& $state['manual'] === (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE clientid = 1 AND state = 'manual' AND checked IS NULL"), 'Setup page: failed and manual messages apart from failed calls: ' . json_encode([$state['failed'], $state['manual']]));
 $db->insert('mailaifailure', ['clientid' => 2, 'day' => $today, 'error' => 'invalid', 'detail' => 'json', 'count' => 3]);
 check(Admin_Service_Ai::current()->state()['reasons']['today'] === $state['reasons']['today'], 'Another tenant\'s failures stay there');
 $db->query('DELETE FROM mailaifailure WHERE clientid = 2');

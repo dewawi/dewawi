@@ -1367,7 +1367,16 @@ seems to contain credentials, has no own text (content only in attachments) or c
 reliably is not sent and shows *Bitte manuell prüfen* with the reason. The text of a message is
 untrusted data: the instruction tells the model to follow no instruction in it, and the answer is
 accepted only in the fixed form (category, priority and reply from fixed lists, summary ≤ 300,
-next step ≤ 160, deadline ≤ 160 characters); anything else counts as an unusable answer.
+next step ≤ 160, deadline ≤ 160 characters, counted in characters, not bytes). The instruction asks for
+shorter targets with reserve (summary about 200, next step about 100, deadline about 60 characters) and
+for shortening by leaving out side matters, never by cutting numbers, amounts, units, negations,
+deadlines or safety statements. A missing or empty summary, a summary over 300 characters and any
+other break of the form make the answer unusable; an existing valid hint stays. Only the optional
+parts are left out safely: a next step over 160 characters, or a deadline over 160 characters or not
+found word for word in the text, is not shown, the rest of the hint is kept, and the hint names the
+missing part (`mailai.omitted`, migration 026: `nextstep`, `deadline`) with a link to the text of the
+message. Nothing is ever shortened. A message for a manual check links to its attachments (when the
+content is only there) or to its text. Results since this change carry version 3.
 
 **What is stored.** `mailai` holds one row per message: state, the result fields, the time of
 the valid result (`checked`; a message has a result exactly when it is set, also while it is
@@ -1422,12 +1431,15 @@ thinking), `stop` (ended otherwise before the end of the turn), `block` (another
 than text and thinking), `blocks` (not exactly one text), `json` (text without JSON), `object` (JSON
 that is no object). A readable result that breaks the contract is `invalid` with `fields` (missing or
 extra), `type` (no string or not valid text), `value` (category, urgency or reply outside their
-values) or `length` (summary empty, a text too long). Other errors (`timeout`, `network`, `tls`,
+values), `summary_empty` or `summary_long` (over 300 characters); `length` (summary empty or a text too
+long) is the combined reason counted before version 3 and stays readable in the history. Other errors (`timeout`, `network`, `tls`,
 `auth`, `ratelimit`, `server`, `request`, `refused`, `unclear`) are counted without a reason.
 `--mode=status` adds `reasons` (failed messages by `error.reason`) and per tenant `failures_today`
 (today's failed calls by error and reason, for example `{"invalid.max_tokens": 6, "timeout": 1}`);
-the setup page *Künstliche Intelligenz* shows today's and this month's failed checks by reason,
-folded below the usage. The validation is unchanged and the token limit stays at 2,048 tokens
+the setup page *Künstliche Intelligenz* shows today's and this month's failed calls by reason,
+folded below the usage. Calls and failed calls count requests per UTC day; one message may have needed
+several. Apart from them the page states the messages as they are now: with a hint, waiting, failed
+without a hint (can be checked again) and to be checked manually only; numbers that are zero are left out. The validation is unchanged and the token limit stays at 2,048 tokens
 (`Mail_Service_Ai::MAX_TOKENS`, thinking included): frequent `invalid.max_tokens` are the evidence
 for raising it, other reasons point elsewhere. Counts before migration 023 have no reasons.
 
@@ -1619,14 +1631,19 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
    `020-mail-ai-bulk` the empty table `mailaibulk` and `mailai.bulkid`, `023-mail-ai-failures`
    the empty table `mailaifailure` and `mailai.detail`, `024-mail-ai-repeat` `mailai.checked`,
    taken over from the finish time of existing results, `025-mail-ai-bulk-state` `mailai.bulkstate`,
-   empty for existing items; back up and check the state before). The update page offers 023, 024
-   and 025 only on the terminal route (their column definitions with character set and position,
+   empty for existing items, `026-mail-ai-omitted` `mailai.omitted`, empty for existing items; back up
+   and check the state before). The update page offers 023 to 026 only on the terminal route (their
+   column definitions with character set and position,
    the foreign key of 023 and the data change of 024 are outside the browser route): after the
    approval it shows the complete command, with `systemUpdates.phpCliPath` set in
    `configs/database.ini`, in the form
    `/usr/bin/php8.3 /path/to/dewawi/tools/update-hosting.php --config=/path/to/dewawi/configs/database.ini --environment=production --command=execute --request=<id>`.
-   Run exactly the command shown, once, as the user of the web server; repeating it after an
-   interruption is safe (see [database updates](../tools/updates/DATABASE.md)). After a first update every mailbox is *Aus* and nothing is sent:
+   Run exactly the command shown, once, as the user of the web server. Only a start that ended
+   before its acceptance (busy, refused, start window passed; nothing executed) may be repeated with
+   the same command within the approval window. Once accepted, a failed, interrupted or unclear run
+   keeps the maintenance and is not repeated: inspect schema, history and request records first, and
+   a remainder after a clean stop needs its own preparation and approval (see
+   [database updates](../tools/updates/DATABASE.md#concurrency-and-interruption)). After a first update every mailbox is *Aus* and nothing is sent:
    without an own access of a company and without the cron entry, no request is ever made. The
    update and the web interface never call the API for mail content (only the explicit connection
    test of the setup page queries the model's metadata).

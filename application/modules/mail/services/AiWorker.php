@@ -86,6 +86,7 @@ final class Mail_Service_AiWorker
 				$kept = $this->allowed($job, 'running', $access) && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'checked' => gmdate('Y-m-d H:i:s'),
 					'category' => $hint['category'], 'priority' => $hint['priority'],
 					'reply' => $hint['reply'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
+					'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
 					'truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION,
 					'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null]);
 				if ($kept) $result['done']++;

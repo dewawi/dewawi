@@ -55,6 +55,8 @@ final class Admin_Service_Ai
 		// Results also while a repeated check of them is open or failed.
 		$items = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('queued', 'waiting', 'running') GROUP BY state", [$this->clientId]))
 			+ ['done' => (int)$this->db->fetchOne('SELECT COUNT(*) FROM mailai WHERE clientid = ? AND checked IS NOT NULL', [$this->clientId])];
+		// Messages without a result by their current state, apart from the calls per day: one message may have had several attempts.
+		$open = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('failed', 'manual') AND checked IS NULL GROUP BY state", [$this->clientId]));
 		$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
 		return ['client' => (string)$this->db->fetchOne('SELECT company FROM client WHERE id = ?', [$this->clientId]), 'stop' => $settings['stop'], 'access' => $access,
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],
@@ -65,7 +67,7 @@ final class Admin_Service_Ai
 			'auto' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] === 'auto')),
 			// Personal mailboxes only as a number: their owners decide, administrators see no names or contents.
 			'personal' => (int)$this->db->fetchOne("SELECT COUNT(*) FROM mailbox b WHERE b.clientid = ? AND b.type = 'personal' AND b.deleted = 0 AND b.aimode <> 'off' AND " . Mail_Service_Ai::released('b'), [$this->clientId]),
-			'waiting' => ($items['queued'] ?? 0) + ($items['waiting'] ?? 0) + ($items['running'] ?? 0), 'done' => $items['done'] ?? 0, 'paused' => $pause['reason'] ?? null,
+			'waiting' => ($items['queued'] ?? 0) + ($items['waiting'] ?? 0) + ($items['running'] ?? 0), 'done' => $items['done'] ?? 0, 'failed' => $open['failed'] ?? 0, 'manual' => $open['manual'] ?? 0, 'paused' => $pause['reason'] ?? null,
 			// Names only of accounts of this tenant: an account moved to another tenant shows no profile data from there.
 			'log' => $this->db->fetchAll('SELECT l.action, l.created, u.name AS actorname FROM mailaiaccesslog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC LIMIT 10',
 				[$this->clientId])];

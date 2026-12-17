@@ -109,11 +109,39 @@ $schema = Mail_Service_Ai::schema();
 check($schema['additionalProperties'] === false && $schema['required'] === ['category', 'priority', 'reply', 'summary', 'next_step', 'deadline'] && !str_contains(json_encode($schema), 'Length'), 'Schema without length keywords, closed');
 // What comes back
 $valid = Mail_Service_Ai::validate(RESULT, "Ausfall\nBitte heute bis 14 Uhr zurückrufen");
-check($valid === ['category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'summary' => RESULT['summary'], 'nextstep' => 'Rückruf beim Kunden', 'deadline' => 'heute bis 14 Uhr'], 'Valid result accepted');
-check(Mail_Service_Ai::validate(RESULT, 'Kein Termin genannt')['deadline'] === '', 'A deadline not in the text is dropped');
+check($valid === ['category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'summary' => RESULT['summary'], 'nextstep' => 'Rückruf beim Kunden', 'deadline' => 'heute bis 14 Uhr', 'omitted' => []], 'Valid result accepted');
+$dropped = Mail_Service_Ai::validate(RESULT, 'Kein Termin genannt');
+check($dropped['deadline'] === '' && $dropped['omitted'] === ['deadline'] && $dropped['summary'] === RESULT['summary'], 'A deadline not in the text is dropped and named');
+// Limits counted in characters, multibyte as one: the summary is mandatory, an unsafe optional part is left out and named.
+$source = "Ausfall\nBitte heute bis 14 Uhr zurückrufen";
+foreach ([299 => true, 300 => true, 301 => false] as $length => $kept) {
+	foreach (['x', 'ü', '€'] as $char) {
+		$found = 'none';
+		$result = Mail_Service_Ai::validate(['summary' => str_repeat($char, $length)] + RESULT, $source, $found);
+		check(($result !== null) === $kept && $found === ($kept ? null : 'summary_long'), "Summary of $length × $char");
+	}
+}
+foreach ([159 => [], 160 => [], 161 => ['nextstep']] as $length => $omitted) {
+	$result = Mail_Service_Ai::validate(['next_step' => str_repeat('ß', $length)] + RESULT, $source, $found);
+	check($result !== null && $found === null && $result['omitted'] === $omitted && $result['nextstep'] === ($omitted ? '' : str_repeat('ß', $length))
+		&& $result['summary'] === RESULT['summary'] && $result['deadline'] === 'heute bis 14 Uhr', "Next step of $length characters keeps the rest");
+}
+foreach ([159, 160, 161] as $length) {
+	$deadline = 'bis ' . str_repeat('ä', $length - 4);
+	$kept = Mail_Service_Ai::validate(['deadline' => $deadline] + RESULT, "Bitte $deadline", $found);
+	check($kept['deadline'] === ($length <= 160 ? $deadline : '') && $kept['omitted'] === ($length <= 160 ? [] : ['deadline']), "Deadline of $length characters from the text");
+}
+$both = Mail_Service_Ai::validate(['next_step' => str_repeat('y', 161), 'deadline' => 'morgen'] + RESULT, 'Kein Termin', $found);
+check($both['omitted'] === ['nextstep', 'deadline'] && $both['nextstep'] === '' && $both['deadline'] === '' && $both['category'] === 'Service', 'Both optional parts left out, the rest kept');
+$found = 'none';
+check(Mail_Service_Ai::validate(['summary' => '   '] + RESULT, 'x', $found) === null && $found === 'summary_empty', 'An empty summary has its own reason');
+// Nothing is cut: a value is taken over whole or left out.
+$numbers = 'Lieferung von 12,5 kg nicht vor dem 3. März; Preis 1.240,00 EUR netto';
+$price = Mail_Service_Ai::validate(['summary' => $numbers, 'next_step' => str_repeat('Prüfen ', 30)] + RESULT, 'x', $found);
+check($price['summary'] === $numbers && $price['nextstep'] === '', 'Numbers, units and negations stay whole; a long next step is not shortened');
 foreach (['extra field' => RESULT + ['score' => '90%'], 'missing' => array_diff_key(RESULT, ['reply' => 1]), 'enum' => ['category' => 'Spam'] + RESULT, 'priority' => ['priority' => 'hoch'] + RESULT,
 	'long' => ['summary' => str_repeat('x', 301)] + RESULT, 'empty summary' => ['summary' => ' '] + RESULT, 'type' => ['reply' => true] + RESULT, 'control' => ['summary' => "a\x07b"] + RESULT,
-	'next' => ['next_step' => str_repeat('y', 161)] + RESULT, 'bidi' => ['summary' => "a\u{202E}b"] + RESULT] as $case => $data) check(Mail_Service_Ai::validate($data, 'x') === null, "Rejected result: $case");
+	'bidi' => ['summary' => "a\u{202E}b"] + RESULT] as $case => $data) check(Mail_Service_Ai::validate($data, 'x') === null, "Rejected result: $case");
 // Response reading of the transport
 $response = static fn(array $content, string $stop = 'end_turn', string $model = Mail_Service_Ai::MODEL) => json_encode(['type' => 'message', 'model' => $model, 'content' => $content, 'stop_reason' => $stop, 'usage' => ['input_tokens' => 5, 'output_tokens' => 7]]);
 $text = static fn(string $value) => ['type' => 'text', 'text' => $value];

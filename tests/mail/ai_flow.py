@@ -67,7 +67,7 @@ $job = static function (int $id, array $values) use ($db, $box, $now): void {
 };
 $job($ids['Ausfall Kühlanlage'], ['state' => 'done', 'category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'summary' => 'Die Kühlanlage im Lager ist ausgefallen; der Kunde bittet um einen schnellen Rückruf.',
 	'nextstep' => 'Techniker informieren und zurückrufen', 'deadline' => 'heute bis 14 Uhr', 'model' => 'claude-haiku-5-5', 'version' => 1, 'inputtokens' => 900, 'outputtokens' => 80, 'finished' => $now]);
-$job($ids['Newsletter Dezember'], ['state' => 'done', 'category' => 'Werbung', 'priority' => 'normal', 'reply' => 'nein', 'summary' => 'Monatlicher Newsletter mit Angeboten.', 'nextstep' => '', 'finished' => $now]);
+$job($ids['Newsletter Dezember'], ['state' => 'done', 'category' => 'Werbung', 'priority' => 'normal', 'reply' => 'nein', 'summary' => 'Monatlicher Newsletter mit Angeboten.', 'nextstep' => '', 'omitted' => 'nextstep,deadline', 'finished' => $now]);
 $job($ids['Rückfrage Lieferung'], ['state' => 'failed', 'error' => 'unclear', 'finished' => $now]);
 $job($ids['Zugang Portal'], ['state' => 'manual', 'error' => 'credentials', 'finished' => $now]);
 echo json_encode(['box' => $box, 'ids' => $ids]);
@@ -132,7 +132,12 @@ check(status == 200 and 'KI-Hinweis' in hint and 'Die Kühlanlage im Lager ist a
 hint = area(editor.get(f'/mail/index/message/id/{FAILED}')[1])
 check('fehlgeschlagen' in hint and 'Erneut versuchen' in hint and 'zusätzliche Kosten' in hint and 'name="seen" value="1-failed"' in hint, 'Unclear failure: retry with the cost note, bound to the state shown')
 hint = area(editor.get(f'/mail/index/message/id/{MANUAL}')[1])
-check('Bitte manuell prüfen.' in hint and 'Zugangsdaten' in hint and '<button' not in hint, 'Manual check without transfer')
+check('Bitte manuell prüfen.' in hint and 'Zugangsdaten' in hint and '<button' not in hint and 'href="#mail-content"' in hint, 'Manual check without transfer, with the way to the text')
+body = editor.get(f'/mail/index/message/id/{NEWS}')[1]
+hint = area(body)
+check('data-mail-ai-omitted="nextstep,deadline"' in hint and 'Nicht sicher übernommen: nächster Schritt, genannte Frist. Bitte am Original prüfen.' in hint and 'href="#mail-content"' in hint
+      and 'id="mail-content"' in body and 'Monatlicher Newsletter' in hint, 'Parts left out are named with the way to the original')
+check('data-mail-ai-omitted' not in area(editor.get(f'/mail/index/message/id/{URGENT}')[1]), 'Nothing named when nothing was left out')
 hint = area(editor.get(f'/mail/index/message/id/{NONE}?aiurgent=1')[1])
 check('Mit KI prüfen' in hint and 'an Anthropic übermittelt' in hint and 'name="aiurgent" value="1"' in hint and 'name="seen" value="0"' in hint, 'Request offered with the list context and the state shown')
 check(area(reader.get(f'/mail/index/message/id/{NONE}')[1]) == '' and '<button' not in area(reader.get(f'/mail/index/message/id/{FAILED}')[1])

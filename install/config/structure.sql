@@ -4189,6 +4189,7 @@ CREATE TABLE `mailai` (
   `summary` varchar(300) DEFAULT NULL,
   `nextstep` varchar(160) DEFAULT NULL,
   `deadline` varchar(160) DEFAULT NULL,
+  `omitted` varchar(32) CHARACTER SET ascii DEFAULT NULL,
   `truncated` tinyint(1) NOT NULL DEFAULT 0,
   `model` varchar(64) CHARACTER SET ascii DEFAULT NULL,
   `version` smallint(5) unsigned DEFAULT NULL,

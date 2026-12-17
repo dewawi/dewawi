@@ -261,7 +261,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 		<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_NOTICE')); ?></p>
 	</section>
 	<?php endif; ?>
-	<section class="dw-mail-body" aria-label="<?php echo $e($this->translate('MAIL_CONTENT')); ?>">
+	<section class="dw-mail-body" id="mail-content" aria-label="<?php echo $e($this->translate('MAIL_CONTENT')); ?>">
 		<?php if ($this->html !== null && $message['bodytext'] !== null && trim((string)$message['bodytext']) !== ''): ?>
 		<p class="dw-mail-format">
 			<?php if ($this->format === 'html'): ?><strong><?php echo $e($this->translate('MAIL_FORMAT_HTML')); ?></strong> · <a href="<?php echo $e($self(['format' => 'text'])); ?>"><?php echo $e($this->translate('MAIL_FORMAT_TEXT')); ?></a>

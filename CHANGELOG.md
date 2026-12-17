@@ -298,6 +298,14 @@ Entwicklungsstand.
   sofort den Status, z. B. „Bitte Passwort erneut eingeben“ nach einem Serverwechsel.
   Fehler erscheinen am Feld: zu lang (725 Byte), Konto unvollständig, Schlüssel nicht
   verfügbar.
+- KI-Hinweise: Ein zu langer nächster Schritt oder eine nicht wörtlich im Text stehende bzw. zu
+  lange Frist verwirft nicht mehr den ganzen Hinweis; der gültige Rest bleibt, der Hinweis nennt den
+  ausgelassenen Teil und führt zum Nachrichtentext. Nichts wird gekürzt. Leere und zu lange
+  Zusammenfassungen werden getrennt gezählt (`summary_empty`, `summary_long`; ältere Zählungen
+  `length` bleiben lesbar). Das Modell erhält kürzere Zielwerte mit Reserve; `max_tokens`, Modell,
+  Wiederholungen und Limits sind unverändert. Nachrichten zur manuellen Prüfung führen zu den
+  Anhängen bzw. zum Text. Die Einrichtungsseite trennt Aufrufe und Fehlversuche je UTC-Tag vom
+  aktuellen Stand der Nachrichten (mit Hinweis, wartend, fehlgeschlagen, nur manuell prüfbar).
 - Posteingang: Der Rückweg führt aus einer Nachricht zur selben Liste zurück, auch bei *Alle
   Posteingänge* und nach Lesestatus, Bearbeitung, Zuordnung oder einem Konflikt – mit Suche,
   Filtern und Seite; ohne Listenkontext zum Ordner der Nachricht.
@@ -816,13 +824,18 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/025-mail-ai-bulk-state.sql` (hängt von 024 ab): `mailai.bulkstate` (Stand
   einer Nachricht in ihrer Bestandsprüfung, als eine spätere Anforderung sie übernahm). Bestehende
   Einträge bleiben leer; keine Datenänderung.
+- Migration `1.1.9-1.2.0/026-mail-ai-omitted.sql` (hängt von 025 ab): `mailai.omitted` (Teile eines
+  KI-Hinweises, die nicht sicher übernommen wurden: `nextstep`, `deadline`). Bestehende Einträge
+  bleiben leer; keine Datenänderung.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Die Migrationen `1.1.9-1.2.0/023` bis `025` (KI-Hinweise) bietet die Updateseite nur über den
+- Die Migrationen `1.1.9-1.2.0/023` bis `026` (KI-Hinweise) bietet die Updateseite nur über den
   Terminalweg an: den nach der Freigabe angezeigten Befehl (`tools/update-hosting.php …
-  --command=execute --request=<id>`) einmal als Benutzer des Webservers ausführen; siehe
+  --command=execute --request=<id>`) einmal als Benutzer des Webservers ausführen. Wiederholen
+  nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein angenommener, aber
+  fehlgeschlagener oder unterbrochener Lauf bleibt in Wartung und wird erst geprüft; siehe
   [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
 - `files/mail/` und alle Unterordner müssen echte Verzeichnisse (keine Verknüpfungen) sein, in
   die Webserver und Abruf-Worker schreiben dürfen (gleicher Benutzer oder gemeinsame Gruppe);
