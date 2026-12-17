@@ -127,6 +127,52 @@ $preview = $import->process($empty, $map);
 $import->process($empty, $map, $preview['fingerprint']);
 checkImport(count($optionDb->getPositions($id)) === 2 && count($attributeDb->getPositions($id)) === 1, 'Empty worksheets unexpectedly cleared lists');
 
+// Complete follow-up workbooks with technical features: removed options leave the active list, renamed ones keep their ID and
+// features, a missing column keeps them, an empty cell clears them, and invalid lists are rejected per sheet, row and field.
+$features = static fn(array $references, array $titles = []): callable => static function($book) use ($references, $titles) {
+	$sheet = $book->getSheet(2)->setCellValue('G1', 'technicalref');
+	foreach(array_values($references) as $offset => $reference) {
+		$sheet->setCellValueExplicit('G'.($offset + 2), $reference, 's');
+		if(isset($titles[$offset])) $sheet->setCellValue('C'.($offset + 2), $titles[$offset]);
+	}
+};
+$technical = static fn(): array => $adapter->fetchPairs('SELECT sku, technicalref FROM itemopt WHERE parentid = ? AND clientid = 7 AND deleted = 0 ORDER BY ordering', [$id]);
+[$book, $map] = workbookFixture($features(['hydraulic_pump:P3 ;winter', 'service', 'refrigerant:R513A']), 3);
+$preview = $import->process($book, $map);
+$import->process($book, $map, $preview['fingerprint']);
+checkImport($technical() === ['OPT1' => 'hydraulic_pump:P3; winter', 'OPT2' => 'service', 'OPT3' => 'refrigerant:R513A'], 'Workbook features not normalized: '.json_encode($technical()));
+$ids = array_column($optionDb->getPositions($id)->toArray(), 'id', 'sku');
+$csv = $parser->rows($book, $map);
+$text = workbookCsv($csv['option']);
+checkImport(str_contains($text, ';"hydraulic_pump:P3 ;winter"'), 'Several technical references not quoted in CSV: '.$text);
+productCsv($optionDb, $text);
+checkImport($technical() === ['OPT1' => 'hydraulic_pump:P3; winter', 'OPT2' => 'service', 'OPT3' => 'refrigerant:R513A'], 'Equivalent CSV changed features');
+[$book, $map] = workbookFixture($features(['hydraulic_pump:P3; winter', 'service'], [1 => 'Wartungsvertrag neu']), 2);
+$preview = $import->process($book, $map);
+checkImport($preview['summary']['removedOptions'] === 1, 'Removed option not previewed: '.json_encode($preview['summary']));
+$import->process($book, $map, $preview['fingerprint']);
+$current = array_column($optionDb->getPositions($id)->toArray(), null, 'sku');
+checkImport($technical() === ['OPT1' => 'hydraulic_pump:P3; winter', 'OPT2' => 'service'] && $current['OPT2']['title'] === 'Wartungsvertrag neu' && (int)$current['OPT2']['id'] === (int)$ids['OPT2']
+	&& (int)$adapter->fetchOne('SELECT deleted FROM itemopt WHERE id = ?', [$ids['OPT3']]) === 1, 'Complete follow-up workbook: '.json_encode([$technical(), $current['OPT2']['title'] ?? null]));
+[$book, $map] = workbookFixture(static function($book) { $book->getSheet(2)->setCellValue('C3', 'Wartungsvertrag'); });
+$preview = $import->process($book, $map);
+$import->process($book, $map, $preview['fingerprint']);
+checkImport($technical() === ['OPT1' => 'hydraulic_pump:P3; winter', 'OPT2' => 'service'], 'Workbook without the technical reference column dropped features');
+[$book, $map] = workbookFixture($features(['hydraulic_pump:P3', 'winter, piping']), 2);
+$before = productSnapshot(); $writes = $adapter->writes;
+try { $import->process($book, $map); throw new RuntimeException('Accepted an invalid technical reference'); }
+catch(Items_Service_ImportValidation $e) {
+	$errors = $e->report()['errors'];
+	checkImport(productSnapshot() === $before && $adapter->writes === $writes && count($errors) === 1 && $errors[0]['sheet'] === 'Optionen' && $errors[0]['field'] === 'technicalref' && $errors[0]['reason'] === 'option_reference' && $errors[0]['record'] === 3 && $errors[0]['identifier'] === 'OPT2', 'Invalid workbook feature: '.json_encode($errors));
+}
+[$book, $map] = workbookFixture($features(['', '']), 2);
+$preview = $import->process($book, $map);
+$import->process($book, $map, $preview['fingerprint']);
+checkImport($technical() === ['OPT1' => null, 'OPT2' => null], 'Empty technical reference cells did not clear features');
+[$book, $map] = workbookFixture();
+$preview = $import->process($book, $map);
+$import->process($book, $map, $preview['fingerprint']);
+
 // Case-insensitive SKU resolution across sheets follows the live database collation.
 [$book, $mapping] = workbookFixture(static function($book) {
 	$book->getSheet(0)->setCellValue('A4', 'New-Case');

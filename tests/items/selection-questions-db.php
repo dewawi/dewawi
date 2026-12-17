@@ -13,7 +13,7 @@
 	};
 	// List 09 with maintained features: winter on LTA (renamed, also part of PREM), piping on PIPE, service on WVT and on IBN
 	// (part of MAG), a refrigerant and a water-cooled version. Only the technical reference carries the effect.
-	$features = ['LTA' => 'winter','PIPE' => 'piping','WVT' => 'service','IBN' => 'service','R513' => 'refrigerant:R513A','WCC' => 'water_cooled'];
+	$features = ['PREM' => 'hydraulic_pump:IP3','LTA' => 'winter','PIPE' => 'piping','WVT' => 'service','IBN' => 'service','R513' => 'refrigerant:R513A','WCC' => 'water_cooled'];
 	$list = function(array $features) use ($real,$m): array {
 		$rows = array_merge($real('09'),[[$m,'Zubehör','IBN','Inbetriebnahme vor Ort','-1','service','','','','','','',''],
 			[$m,'Ausführung','R513','Kältemittel R513A','-1','factory','Kältemittel','','','','','',''],[$m,'Ausführung','WCC','Wassergekühlter Verflüssiger','-1','factory','','','','','','','']]);
@@ -91,9 +91,15 @@
 	$value = fn(array $codes) => $plain['digest'].':'.implode(',',array_map(fn($code) => 'o:'.$byCode[$code]['key'],$codes));
 	$checksOf = fn(array $codes) => Shops_Service_SelectionEquipment::checks($offerOf($candidate,'water',$value($codes)));
 	$kinds = fn(array $checks) => array_column($checks,'feature');
-	$check($byCode['LTA']['features'] === [['kind' => 'winter','variant' => null]] && $byCode['P3']['features'] === [] && $byCode['P3']['technical'] === ['kind' => 'hydraulic_pump','variant' => null],'Offer features: '.json_encode($byCode['LTA']['features']));
+	$check($byCode['LTA']['features'] === [['kind' => 'winter','variant' => null]] && $byCode['P3']['features'] === [] && $byCode['P3']['technical'] === ['kind' => 'hydraulic_pump','variant' => null] && $byCode['PREM']['technical'] === ['kind' => 'hydraulic_pump','variant' => 'IP3'] && $byCode['PREM']['features'] === [],'Offer features: '.json_encode($byCode['LTA']['features']));
 	$prem = $checksOf(['PREM']); $single = $checksOf(['P3','AF1P']); $lta = $checksOf(['P3','LTA']); $mag = $checksOf(['MAG']);
 	$check($kinds($prem) === ['winter'] && $prem[0]['options'] === ['Winterregelung LTA'] && $kinds($single) === [] && $kinds($lta) === ['winter'] && $kinds($mag) === ['service'],'Winter checks along PREM, individual, LTA, MAG: '.json_encode([$prem,$single,$lta,$mag]));
+	// The same with another code and title: winter on the cap valve, which PREM and MAG both contain.
+	$db->update('itemopt',['technicalref' => null],['id = ?' => $option('LTA')['id']]); $db->update('itemopt',['technicalref' => 'winter'],['id = ?' => $option('KCF')['id']]);
+	$moved = $offerOf($candidate,'water'); $movedCode = array_merge(...array_map(fn($g) => array_column($g['options'],null,'code'),$moved['groups']));
+	$movedChecks = fn(array $codes) => $kinds(Shops_Service_SelectionEquipment::checks($offerOf($candidate,'water',$moved['digest'].':'.implode(',',array_map(fn($code) => 'o:'.$movedCode[$code]['key'],$codes)))));
+	$check($movedChecks(['PREM']) === ['winter'] && $movedChecks(['P3','AF1P']) === [] && $movedChecks(['MAG']) === ['winter','service'],'Winter on another code and title: '.json_encode([$movedChecks(['PREM']),$movedChecks(['MAG'])]));
+	$db->update('itemopt',['technicalref' => null],['id = ?' => $option('KCF')['id']]); $db->update('itemopt',['technicalref' => 'winter'],['id = ?' => $option('LTA')['id']]);
 	$service = $checksOf(['MAG','WVT']);
 	$check($kinds($service) === ['service'] && count($service[0]['options']) === 2 && !array_diff(['Inbetriebnahme vor Ort','Wartungsvertrag'],$service[0]['options']),'Service element in the package and a chosen service not one check: '.json_encode($service));
 	$many = $checksOf(['PREM','WVT','PIPE','R513','WCC']);
