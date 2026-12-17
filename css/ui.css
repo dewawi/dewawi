@@ -1790,6 +1790,87 @@ select[aria-busy="true"] {
 	justify-content: flex-end;
 }
 
+/* Equipment of a configured main position */
+
+.dw-position-equipment {
+	margin-top: var(--dw-space-4);
+	padding-top: var(--dw-space-4);
+	border-top: 1px solid var(--dw-color-border);
+}
+
+.dw-position-equipment h4 {
+	margin: 0 0 var(--dw-space-3);
+}
+
+.dw-equipment-summary {
+	display: grid;
+	grid-template-columns: minmax(120px, 220px) minmax(0, 1fr);
+	gap: var(--dw-space-2) var(--dw-space-4);
+	margin: 0 0 var(--dw-space-3);
+}
+
+.dw-equipment-summary dt {
+	color: var(--dw-color-text-muted);
+	font-size: 13px;
+}
+
+.dw-equipment-summary dd {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.dw-equipment-summary__package {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dw-space-2) var(--dw-space-3);
+}
+
+.dw-equipment-summary__contents {
+	margin-top: 4px;
+	color: var(--dw-color-text-muted);
+	font-size: 13px;
+}
+
+.dw-option-group + .dw-option-group {
+	margin-top: var(--dw-space-3);
+}
+
+.dw-option-group > summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--dw-space-2);
+	margin-bottom: var(--dw-space-2);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.dw-option-group__count {
+	color: var(--dw-color-text-muted);
+	font-size: 13px;
+	font-weight: 400;
+}
+
+/* Grouped options of a configured main position: prices and price states such as "contained in package …" end at one
+   edge before an action column wide enough for a replacement. */
+.dw-option-group .dw-option-row {
+	grid-template-columns: minmax(0, 1fr) fit-content(18rem) 6rem;
+}
+
+.dw-option-group .dw-option-row__price {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.dw-option-row__reason {
+	grid-column: 2;
+	color: var(--dw-color-warning-text);
+	font-size: 13px;
+	line-height: 1.45;
+}
+
 @media (max-width: 1350px) {
 	.dw-position-grid {
 		grid-template-columns: minmax(0, 1fr) minmax(190px, 230px);
@@ -1875,8 +1956,22 @@ select[aria-busy="true"] {
 }
 
 @media (max-width: 767px) {
-	.dw-option-row {
+	.dw-option-row,
+	.dw-option-group .dw-option-row {
 		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.dw-equipment-summary {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
+	}
+
+	.dw-equipment-summary dd + dt {
+		margin-top: var(--dw-space-2);
+	}
+
+	.dw-option-row__reason {
+		grid-column: 1 / -1;
 	}
 
 	.dw-option-row__main {

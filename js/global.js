@@ -1978,6 +1978,25 @@ function addOption(parent, type, optionid, setid, masterid, button) {
 	return requestPositionAction('position-option', parent, type, [{key: [setid, masterid, optionid].join('/'), url: baseUrl+'/'+module+'/position/add/setid/'+setid+'/parent/'+parent+'/type/'+type+'/parentid/'+id+'/optionid/'+optionid+'/masterid/'+masterid}], button, 'MESSAGES_POSITION_ADD_FAILED');
 }
 
+// A deliberate replacement or package switch shows the positions that are dropped and the price change before anything changes;
+// the server repeats the check under the lock of the document and changes nothing when the draft changed meanwhile.
+$(document).on('click', '[data-option-replace], [data-equipment-switch]', function () {
+	var $button = $(this), $area = $button.closest('.dw-position-set');
+	var parent = String($area.data('parent') || controller), type = String($area.data('type') || 'pos');
+	var setid = Number($button.data('setid') || 0), masterid = Number($button.data('masterid') || 0);
+	if (!confirm(String($button.attr('data-confirm') || ''))) return;
+	if ($button.is('[data-option-replace]')) {
+		var optionid = Number($button.data('option-replace'));
+		var replace = String($button.attr('data-replace') || '').split(',').filter(Boolean);
+		requestPositionAction('position-option', parent, type, [{key: [setid, masterid, optionid].join('/'), url: baseUrl+'/'+module+'/position/add/setid/'+setid+'/parent/'+parent+'/type/'+type+'/parentid/'+id+'/optionid/'+optionid+'/masterid/'+masterid,
+			data: {replace: replace}}], $button, 'MESSAGES_POSITION_ADD_FAILED');
+		return;
+	}
+	var positionId = Number($button.data('equipment-switch'));
+	requestPositionAction('position-switch', parent, type, [{key: positionId, url: baseUrl+'/'+module+'/position/delete/parent/'+parent+'/type/'+type+'/parentid/'+id+'/setid/'+setid+'/masterid/'+masterid,
+		data: {id: [positionId], parentid: id, delete: 'Yes'}}], $button, 'MESSAGES_POSITION_DELETE_FAILED');
+});
+
 function addSet(parent, type, button) {
 	return requestPositionAction('positionset-add', parent, type, [{key: 'new', url: baseUrl+'/'+module+'/positionset/add/parent/'+parent+'/type/'+type+'/parentid/'+id}], button, 'MESSAGES_POSITION_SET_FAILED', $(document).height());
 }

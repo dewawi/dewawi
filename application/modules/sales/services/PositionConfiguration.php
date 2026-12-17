@@ -79,6 +79,23 @@ class Sales_Service_PositionConfiguration
 		return null;
 	}
 
+	// Deliberate replacement: the chosen sub-positions of a main position ($state from evaluate()) that adding the option
+	// $code would conflict with, [position id => code] (empty when it fits as an addition), or null when the option cannot be
+	// chosen even without them (unavailable, an incomplete package, chosen or contained already). Entries of an existing
+	// faulty draft are never part of it, and nothing else of the draft (free texts, other articles, prices) is touched.
+	public static function replacement(array $state, string $code): ?array
+	{
+		$options = array_values($state['options']);
+		$chosen = array_diff_key($state['chosen'], $state['conflicts']);
+		if(!isset($state['options'][$code]) || in_array($code, $chosen, true) || isset($state['contents'][$code])) return null;
+		// The new option first: every entry that conflicts with it is reported, never the option itself.
+		$first = Items_Service_OptionRules::configuration($options, ['new' => $code] + $chosen);
+		if(isset($first['conflicts']['new'])) return null;
+		$drop = array_intersect_key($chosen, $first['conflicts']);
+		$after = Items_Service_OptionRules::configuration($options, array_diff_key($chosen, $drop) + ['new' => $code]);
+		return isset($after['conflicts']['new']) ? null : $drop;
+	}
+
 	private function knownElsewhere(array $known, string $signature, int $masterId, iterable $before): bool
 	{
 		foreach($before as $position) if((int)(is_array($position) ? $position['id'] : $position->id) === $masterId) return false;

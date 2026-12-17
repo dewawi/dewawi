@@ -784,6 +784,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			$parent = $this->lockPositionParent($params);
 			$this->validatePositionAssignment($params);
 			$before = $this->getPositionSnapshot($params);
+			$this->preparePositionAdd($params, $before);
 			$data = $this->getNewPositionData($params, $parent);
 			$id = $this->getPositionDb()->addPosition($data);
 			$this->validatePositionChange($params, $before);
@@ -1339,6 +1340,11 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 	protected function getPositionSnapshot(array $params): ?array
 	{
 		return null;
+	}
+
+	// Runs inside the add transaction after the parent lock, before the new position is created (e.g. a confirmed replacement).
+	protected function preparePositionAdd(array $params, ?array $before): void
+	{
 	}
 
 	// Rejects a change that adds a hard conflict (DEEC_Position_ConflictException) inside the transaction.

@@ -90,6 +90,7 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 	}
 
 	private array $configurationState = [];
+	private array $configurationCurrency = [];
 
 	// Open points of each configured main position in an editable document: conflicts, unmet requirements, open prices and
 	// options that are no longer available, each with the next step. Contents of chosen packages are not offered again.
@@ -99,7 +100,9 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 		$this->configurationState = Sales_Service_PositionConfiguration::forCurrentClient()->evaluate($positions);
 		$translate = $this->configurationTranslator();
 		$notes = [];
+		$this->view->equipment = [];
 		foreach ($this->configurationState as $masterId => $state) {
+			$this->view->equipment[$masterId] = $this->getEquipmentOverview($state);
 			$name = static fn(string $code): string => trim((string)($state['options'][$code]['title'] ?? '')) !== '' ? trim((string)$state['options'][$code]['title']).' ('.$code.')' : $code;
 			foreach ($state['conflicts'] as $conflict) $notes[$masterId][] = Sales_Service_PositionConfiguration::describe($conflict + ['state' => $state], $translate);
 			foreach ($state['missing'] as $missing) $notes[$masterId][] = $translate('POSITIONS_CONFIGURATION_REQUIRES', [$name($missing['code']), implode($translate('POSITIONS_CONFIGURATION_OR'), array_map($name, $missing['requires']))]);
@@ -119,16 +122,129 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 		return $notes;
 	}
 
+	// Equipment of a configured main position at a glance: the chosen package with its contents (or an individual
+	// configuration), the other chosen options by delivery (factory, accessory delivered separately, service) with their
+	// quantities, and for a package the confirmation of a deliberate switch to an individual configuration.
+	private function getEquipmentOverview(array $state): array
+	{
+		$translate = $this->configurationTranslator();
+		$title = static fn(string $code): string => trim((string)($state['options'][$code]['title'] ?? '')) !== '' ? trim((string)$state['options'][$code]['title']) : $code;
+		$name = static fn(string $code): string => $title($code) !== $code ? $title($code).' ('.$code.')' : $code;
+		$overview = ['packages' => [], 'groups' => []];
+		foreach ($state['chosen'] as $positionId => $code) {
+			$row = $state['positions'][$positionId];
+			$contents = array_keys($state['contents'], $code, true);
+			if ($contents && !isset($state['conflicts'][$positionId])) {
+				$dropped = $name($code).': '.implode(', ', array_map($title, $contents));
+				$overview['packages'][] = ['id' => (int)$positionId, 'name' => $name($code), 'contents' => array_map($title, $contents),
+					'confirm' => $translate('POSITIONS_EQUIPMENT_SWITCH_CONFIRM', [$name($code), $dropped, $this->formatChange(-$this->rowAmount($row), (string)$row['currency'], [])])];
+				continue;
+			}
+			$quantity = (float)$row['quantity'];
+			$label = $quantity != 1.0 ? $translate('POSITIONS_EQUIPMENT_QUANTITY', [Zend_Locale_Format::toNumber($quantity, ['locale' => Zend_Registry::get('Zend_Locale')]), $name($code)]) : $name($code);
+			$delivery = (string)($state['options'][$code]['deliverymode'] ?? '');
+			$overview['groups'][in_array($delivery, Items_Service_OptionRules::DELIVERY, true) ? $delivery : 'other'][] = $label;
+		}
+		$overview['mode'] = $overview['packages'] ? 'package' : ($overview['groups'] ? 'individual' : 'base');
+		return $overview;
+	}
+
+	private function rowAmount(array $row): float
+	{
+		return is_numeric($row['price'] ?? null) && is_numeric($row['quantity'] ?? null) ? (float)$row['price'] * (float)$row['quantity'] : 0.0;
+	}
+
+	private function money(float $amount, string $currency): string
+	{
+		// An own instance: the shared registry currency is reformatted by other price displays of the same request.
+		$format = $this->configurationCurrency[$currency] ??= $this->_helper->Currency->getCurrency($currency !== '' ? $currency : null, 'USE_SYMBOL', Zend_Registry::get('Zend_Currency')->getLocale());
+		return $format->toCurrency($amount);
+	}
+
+	// Net change of the known prices, with the options whose price is still open named.
+	private function formatChange(float $amount, string $currency, array $open): string
+	{
+		$text = ($amount > 0 ? '+' : ($amount < 0 ? '−' : '±')).' '.$this->money(abs($amount), $currency);
+		return $open ? ($this->configurationTranslator())('POSITIONS_OPTION_PRICE_PENDING', [$text, implode(', ', $open)]) : $text;
+	}
+
+	// Options of a configured main position with the reason why one cannot be added as it is: already contained in a chosen
+	// package, or in conflict with chosen options; a conflicting option can deliberately replace exactly the named positions.
 	protected function getPositionOptions($position, array $addedSkus = [], $currency = null)
 	{
 		$options = parent::getPositionOptions($position, $addedSkus, $currency);
-		$contents = $this->configurationState[(int)$position->id]['contents'] ?? [];
-		foreach ($options ?? [] as $option) if ($option->state !== 'added' && isset($contents[trim((string)$option->sku)])) {
-			$option->state = 'contained';
+		if ($options === null) return null;
+		$sets = [];
+		foreach ((new Items_Model_DbTable_Itemoptset())->getPositionSets((int)$position->itemid) as $set) $sets[(int)$set->id] = trim((string)$set->title);
+		$state = $this->configurationState[(int)$position->id] ?? null;
+		$translate = $this->configurationTranslator();
+		$name = static fn(string $code): string => trim((string)($state['options'][$code]['title'] ?? '')) !== '' ? trim((string)$state['options'][$code]['title']).' ('.$code.')' : $code;
+		foreach ($options as $option) {
+			$code = trim((string)$option->sku);
+			$option->group = $sets[(int)$option->optsetid] ?? '';
+			$option->package = trim((string)($option->includes ?? '')) !== '';
+			if ($state === null || $option->state === 'added') continue;
+			if (isset($state['contents'][$code])) {
+				$option->state = 'contained';
+				$option->canAdd = false;
+				$option->priceLabel = $translate('POSITIONS_OPTION_CONTAINED', [$name($state['contents'][$code])]);
+				continue;
+			}
+			if (!$option->canAdd || !isset($state['options'][$code])) continue;
+			$drop = Sales_Service_PositionConfiguration::replacement($state, $code);
+			if ($drop === []) continue;
+			$chosen = array_diff_key($state['chosen'], $state['conflicts']);
+			$conflict = Items_Service_OptionRules::configuration(array_values($state['options']), $chosen + ['new' => $code])['conflicts']['new'] ?? null;
+			$option->reason = $conflict ? Sales_Service_PositionConfiguration::describe($conflict + ['state' => $state], $translate) : '';
+			$option->state = 'conflict';
 			$option->canAdd = false;
-			$option->priceLabel = ($this->configurationTranslator())('POSITIONS_OPTION_CONTAINED', [$contents[trim((string)$option->sku)]]);
+			if ($drop === null) continue;
+			$dropped = $open = [];
+			$amount = 0.0;
+			foreach ($drop as $positionId => $dropCode) {
+				$row = $state['positions'][$positionId];
+				$contents = array_map(static fn(string $content): string => trim((string)($state['options'][$content]['title'] ?? $content)), array_keys($state['contents'], $dropCode, true));
+				$label = $contents ? $translate('POSITIONS_EQUIPMENT_WITH', [$name($dropCode), implode(', ', $contents)]) : $name($dropCode);
+				$dropped[] = $this->rowAmount($row) > 0 ? $label.' – '.$this->money($this->rowAmount($row), (string)$row['currency']) : $label;
+				$amount -= $this->rowAmount($row);
+			}
+			if (Items_Service_OptionRules::priceStatus($state['options'][$code]['price'] ?? null) === 'priced') $amount += (float)$state['options'][$code]['price'];
+			else $open[] = $name($code);
+			$option->replace = array_keys($drop);
+			$option->replaceConfirm = $translate('POSITIONS_OPTION_REPLACE_CONFIRM', [$name($code), implode('; ', $dropped), $this->formatChange($amount, (string)$position->currency, $open)]);
 		}
 		return $options;
+	}
+
+	// A confirmed replacement removes exactly the chosen options that were shown before the new option is added, all in the
+	// transaction of the add with the parent locked; when the draft changed meanwhile nothing is changed.
+	protected function preparePositionAdd(array $params, ?array $before): void
+	{
+		$replace = $this->_getParam('replace', null);
+		if ($replace === null || $before === null) return;
+		$replace = array_map('intval', (array)$replace);
+		$optionId = (int)$this->_getParam('optionid', 0);
+		$option = $optionId > 0 ? (new Items_Model_DbTable_Itemopt())->getPosition($optionId) : null;
+		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		if (!$option || $params['masterid'] === null || !$permission->hasPermission($this->getPositionModule(), $params['parent'], 'delete')) throw new RuntimeException('Replacement not allowed');
+		$state = Sales_Service_PositionConfiguration::forCurrentClient()->evaluate($before)[$params['masterid']] ?? null;
+		$drop = $state ? Sales_Service_PositionConfiguration::replacement($state, trim((string)$option['sku'])) : null;
+		$expected = array_keys($drop ?? []);
+		sort($expected); sort($replace);
+		if ($drop === null || $expected !== $replace) throw new DEEC_Position_ConflictException(($this->configurationTranslator())('POSITIONS_CONFIGURATION_CHANGED'));
+		$this->getPositionDb()->deletePositions($expected, false);
+	}
+
+	// An option of a configured document belongs to the article of the main position it is added to.
+	protected function getNewPositionData(array $params, array $parent): array
+	{
+		$optionId = (int)$this->_getParam('optionid', 0);
+		if ($optionId > 0 && $this->isConfigured($params) && (int)$this->_getParam('itemid', 0) < 1) {
+			$option = (new Items_Model_DbTable_Itemopt())->getPosition($optionId);
+			$master = $params['masterid'] !== null ? $this->getPositionDb()->getById($params['masterid']) : null;
+			if (!$option || !$master || (int)$master['itemid'] < 1 || (int)$option['parentid'] !== (int)$master['itemid']) throw new InvalidArgumentException('Option does not belong to the main position');
+		}
+		return parent::getNewPositionData($params, $parent);
 	}
 
 	// Option rules of the main positions protect configured documents also against direct requests.

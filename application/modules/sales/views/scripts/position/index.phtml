@@ -271,54 +271,115 @@ $parentLocked = (bool)$this->parentReadonly;
 							</div>
 						<?php endif; ?>
 
-						<?php $notes = $this->configuration[$positionId] ?? []; ?>
-						<?php if ($notes) : ?>
-							<div class="dw-alert dw-alert--warning dw-position-configuration" role="status" data-configuration-notes="<?php echo $positionId; ?>">
-								<strong><?php echo $this->translate('POSITIONS_CONFIGURATION_TITLE'); ?></strong>
-								<ul>
-									<?php foreach ($notes as $note) : ?>
-										<li><?php echo $this->escape($note); ?></li>
-									<?php endforeach; ?>
-								</ul>
-							</div>
+						<?php
+						$notes = $this->configuration[$positionId] ?? [];
+						$equipment = $this->equipment[$positionId] ?? null;
+						?>
+						<?php if ($equipment || $notes) : ?>
+							<section class="dw-position-equipment" data-equipment="<?php echo $positionId; ?>" aria-labelledby="equipment-<?php echo $positionId; ?>">
+								<h4 id="equipment-<?php echo $positionId; ?>"><?php echo $this->translate('POSITIONS_EQUIPMENT_TITLE'); ?></h4>
+								<?php if ($equipment) : ?>
+									<dl class="dw-equipment-summary">
+										<?php if (!$equipment['packages']) : ?>
+											<dt><?php echo $this->translate('POSITIONS_EQUIPMENT_CONFIGURATION'); ?></dt>
+											<dd><?php echo $this->translate($equipment['mode'] === 'individual' ? 'POSITIONS_EQUIPMENT_INDIVIDUAL' : 'POSITIONS_EQUIPMENT_BASE'); ?></dd>
+										<?php endif; ?>
+										<?php foreach ($equipment['packages'] as $package) : ?>
+											<dt><?php echo $this->translate('POSITIONS_EQUIPMENT_PACKAGE'); ?></dt>
+											<dd>
+												<div class="dw-equipment-summary__package">
+													<strong><?php echo $this->escape($package['name']); ?></strong>
+													<?php if (!$parentLocked) : ?>
+														<button type="button" class="dw-btn" data-equipment-switch="<?php echo (int)$package['id']; ?>" data-masterid="<?php echo $positionId; ?>" data-setid="<?php echo (int)$setid; ?>" data-confirm="<?php echo $this->escape($package['confirm']); ?>"><?php echo $this->translate('POSITIONS_EQUIPMENT_SWITCH'); ?></button>
+													<?php endif; ?>
+												</div>
+												<div class="dw-equipment-summary__contents"><?php echo $this->escape($this->translate('POSITIONS_EQUIPMENT_CONTENTS') . ': ' . implode(', ', $package['contents'])); ?></div>
+											</dd>
+										<?php endforeach; ?>
+										<?php foreach (['factory', 'accessory', 'service', 'other'] as $delivery) : ?>
+											<?php if (!empty($equipment['groups'][$delivery])) : ?>
+												<dt><?php echo $this->translate('POSITIONS_EQUIPMENT_' . strtoupper($delivery)); ?></dt>
+												<dd><?php echo $this->escape(implode(', ', $equipment['groups'][$delivery])); ?></dd>
+											<?php endif; ?>
+										<?php endforeach; ?>
+									</dl>
+								<?php endif; ?>
+								<?php if ($notes) : ?>
+									<div class="dw-alert dw-alert--warning dw-position-configuration" role="status" data-configuration-notes="<?php echo $positionId; ?>">
+										<strong><?php echo $this->translate('POSITIONS_CONFIGURATION_TITLE'); ?></strong>
+										<ul>
+											<?php foreach ($notes as $note) : ?>
+												<li><?php echo $this->escape($note); ?></li>
+											<?php endforeach; ?>
+										</ul>
+									</div>
+								<?php endif; ?>
+							</section>
 						<?php endif; ?>
 
 						<?php if (count($options)) : ?>
+							<?php
+							// Packages first, then the option groups of the article; a group holding a chosen option or a conflict opens.
+							$optionGroups = [];
+							foreach ($options as $option) $optionGroups[!empty($option->package) ? "\0" : (string)($option->group ?? '')][] = $option;
+							uksort($optionGroups, static fn($a, $b): int => ($a !== "\0") <=> ($b !== "\0"));
+							?>
 							<div class="dw-position-options">
 								<h4><?php echo $this->translate('POSITIONS_OPTIONS'); ?></h4>
 
-								<div class="dw-option-list">
-									<?php foreach ($options as $option) : ?>
-										<div class="dw-option-row">
-											<div class="dw-option-row__main">
-												<div class="dw-option-row__sku"><?php echo $this->escape($option->sku); ?></div>
-												<div class="dw-option-row__title"><?php echo $this->escape($option->title); ?></div>
-												<div class="dw-option-row__description"><?php echo $this->escape($option->description); ?></div>
-											</div>
-
-											<div class="dw-option-row__price" data-option-state="<?php echo $this->escape($option->state); ?>">
-												<?php echo $this->escape($option->priceLabel); ?>
-											</div>
-
-											<?php if (!$parentLocked && $option->canAdd) : ?>
-												<div class="dw-option-row__action">
-													<?php
-													echo $this->toolbarPositions->renderElementWithAttribs(
-														'add-option',
-														[
-															'data-parent' => $parentType,
-															'data-type' => 'pos',
-															'data-option-id' => (int)$option->id,
-															'data-setid' => (int)$setid,
-															'data-masterid' => $positionId,
-														]
-													);
-													?>
-												</div>
+								<?php foreach ($optionGroups as $groupTitle => $groupOptions) : ?>
+									<?php
+									$chosenCount = count(array_filter($groupOptions, static fn($option): bool => in_array($option->state, ['added', 'contained'], true)));
+									$isPackages = $groupTitle === "\0";
+									?>
+									<details class="dw-option-group"<?php echo $isPackages || $chosenCount || count($optionGroups) === 1 ? ' open' : ''; ?>>
+										<summary>
+											<span><?php echo $this->escape($isPackages ? $this->translate('POSITIONS_OPTION_PACKAGES') : ($groupTitle !== '' ? $groupTitle : $this->translate('POSITIONS_OPTION_OTHER'))); ?></span>
+											<?php if ($chosenCount) : ?>
+												<span class="dw-option-group__count"><?php echo $this->escape(sprintf($this->translate('POSITIONS_OPTION_CHOSEN_COUNT'), $chosenCount)); ?></span>
 											<?php endif; ?>
+										</summary>
+										<div class="dw-option-list">
+											<?php foreach ($groupOptions as $option) : ?>
+												<div class="dw-option-row" data-option-code="<?php echo $this->escape($option->sku); ?>">
+													<div class="dw-option-row__main">
+														<div class="dw-option-row__sku"><?php echo $this->escape($option->sku); ?></div>
+														<div class="dw-option-row__title"><?php echo $this->escape($option->title); ?></div>
+														<div class="dw-option-row__description"><?php echo $this->escape($option->description); ?></div>
+														<?php if (!empty($option->reason)) : ?>
+															<div class="dw-option-row__reason"><?php echo $this->escape($option->reason); ?></div>
+														<?php endif; ?>
+													</div>
+
+													<div class="dw-option-row__price" data-option-state="<?php echo $this->escape($option->state); ?>">
+														<?php echo $this->escape($option->priceLabel); ?>
+													</div>
+
+													<?php if (!$parentLocked && $option->canAdd) : ?>
+														<div class="dw-option-row__action">
+															<?php
+															echo $this->toolbarPositions->renderElementWithAttribs(
+																'add-option',
+																[
+																	'data-parent' => $parentType,
+																	'data-type' => 'pos',
+																	'data-option-id' => (int)$option->id,
+																	'data-setid' => (int)$setid,
+																	'data-masterid' => $positionId,
+																]
+															);
+															?>
+														</div>
+													<?php elseif (!$parentLocked && !empty($option->replace)) : ?>
+														<div class="dw-option-row__action">
+															<button type="button" class="dw-btn" data-option-replace="<?php echo (int)$option->id; ?>" data-replace="<?php echo $this->escape(implode(',', $option->replace)); ?>" data-masterid="<?php echo $positionId; ?>" data-setid="<?php echo (int)$setid; ?>" data-confirm="<?php echo $this->escape($option->replaceConfirm); ?>"><?php echo $this->translate('POSITIONS_OPTION_REPLACE'); ?></button>
+														</div>
+													<?php endif; ?>
+												</div>
+											<?php endforeach; ?>
 										</div>
-									<?php endforeach; ?>
-								</div>
+									</details>
+								<?php endforeach; ?>
 							</div>
 						<?php endif; ?>
 					</article>
