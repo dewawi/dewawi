@@ -226,8 +226,21 @@ rejects(fn() => $inbox->messages($child, 1), '404', 'Member lists child tenant m
 check($inbox->messages(null, 1)['total'] === 9, 'All-mailboxes view limited to memberships');
 $scenarios = [
 	'non-member in same tenant' => [2, 1, 0], 'tenant administrator without membership' => [4, 1, 1],
-	'child tenant member' => [3, 2, 0], 'member after switching to child tenant' => [1, 2, 0], 'other tenant member' => [5, 3, 0],
+	'child tenant member' => [3, 2, 0], 'other tenant member' => [5, 3, 0],
 ];
+// Mail is used in the account's own tenant only: a member switched to the child tenant reads nothing there, and an
+// account moved to another home tenant keeps memberships of its former tenant without access when it switches back.
+mailActor(1, 2);
+rejects(fn() => new Mail_Model_Inbox(), '403', 'Member after switching to child tenant');
+check(!DEEC_Mail_Access::hasMailbox(), 'No mail menu after switching to the child tenant');
+$db->update('user', ['clientid' => 2], ['id = ?' => 1]);
+mailActor(1, 1);
+rejects(fn() => new Mail_Model_Inbox(), '403', 'Account moved to another tenant reads its former tenant\'s mailboxes');
+rejects(fn() => new Mail_Service_Links(), '403', 'Account moved to another tenant links messages of its former tenant');
+check(!DEEC_Mail_Access::hasMailbox() && $db->fetchOne('SELECT COUNT(*) FROM mailboxuser WHERE userid = 1 AND clientid = 1') > 0, 'Kept memberships of a moved account give no mail menu');
+$db->update('user', ['clientid' => 1], ['id = ?' => 1]);
+mailActor(1, 1);
+check((new Mail_Model_Inbox())->message($ids['plain.eml'])['mailboxid'] == $sales, 'Back in its home tenant, the member reads again');
 foreach ($scenarios as $label => [$user, $client, $admin]) {
 	mailActor($user, $client, $admin);
 	$reader = new Mail_Model_Inbox();
@@ -251,6 +264,8 @@ $db->query('UPDATE mailbox SET deleted = 1 WHERE id = ?', [$support]);
 check(array_column((new Mail_Model_Inbox())->mailboxes(), 'id') === [(string)$sales], 'Deleted mailbox hidden');
 $db->query('UPDATE mailbox SET deleted = 0 WHERE id = ?', [$support]);
 $db->query('CREATE DATABASE mail_missing');
+// An installation before migration 007: its accounts, without the mail tables.
+$db->query('CREATE TABLE mail_missing.user AS SELECT * FROM mail_test.user WHERE id = 1');
 Zend_Db_Table::setDefaultAdapter(Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => $work . '/mysql.sock', 'username' => 'root', 'password' => '', 'dbname' => 'mail_missing', 'charset' => 'utf8']));
 check(!DEEC_Mail_Access::hasMailbox(), 'Menu stays hidden before migration 007');
 Zend_Db_Table::setDefaultAdapter($db);

@@ -31,7 +31,7 @@ final class Admin_Service_Ai
 	public static function current(): ?self
 	{
 		$context = DEEC_Mail_Access::context();
-		if (!$context || !DEEC_SystemOperator::allowed() || !DEEC_Mail_Access::home()) return null;
+		if (!$context || !DEEC_SystemOperator::allowed()) return null;
 		[$clientId, $userId] = $context;
 		$admin = Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT 1 FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0 AND admin = 1', [$userId, $clientId]);
 		return $admin ? new self($clientId, $userId) : null;

@@ -16,7 +16,6 @@ class Mail_Service_Mailbox
 	private int $clientId;
 	private int $userId;
 	private bool $admin;
-	private bool $home;
 	private DEEC_Permission $permission;
 
 	public function __construct(?Zend_Db_Adapter_Abstract $db = null)
@@ -25,17 +24,16 @@ class Mail_Service_Mailbox
 		if (!$context) throw new RuntimeException('MAIL_DENIED', 403);
 		[$this->clientId, $this->userId] = $context;
 		$user = (array)Zend_Registry::get('User');
-		// Administration and setup only in the account's own tenant, never through tenant switching.
-		$this->home = DEEC_Mail_Access::home();
-		$this->admin = !empty($user['admin']) && $this->home;
+		// Administration and setup only in the account's own tenant, never through tenant switching (context()).
+		$this->admin = !empty($user['admin']);
 		$this->permission = new DEEC_Permission($user);
 		$this->db = $db ?? Mail_Model_Database::adapter();
 	}
 
 	public function admin(): bool { return $this->admin; }
 	public function userId(): int { return $this->userId; }
-	public function canCreatePersonal(): bool { return $this->home && $this->permission->hasPermission('mail', 'mailbox', 'add'); }
-	private function canEditPersonal(): bool { return $this->home && $this->permission->hasPermission('mail', 'mailbox', 'edit'); }
+	public function canCreatePersonal(): bool { return $this->permission->hasPermission('mail', 'mailbox', 'add'); }
+	private function canEditPersonal(): bool { return $this->permission->hasPermission('mail', 'mailbox', 'edit'); }
 
 	/** Whether the management page is available at all: setup permission, administration or a membership. */
 	public function available(): bool
@@ -429,7 +427,7 @@ class Mail_Service_Mailbox
 	{
 		$row = $this->row($id);
 		// The owner decides about the folders of a personal mailbox (like requesting a retrieval, no setup permission needed).
-		if (!($row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId && $this->home : $this->admin) || empty($row['imaphost'])) throw new RuntimeException('MAIL_DENIED', 403);
+		if (!($row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId : $this->admin) || empty($row['imaphost'])) throw new RuntimeException('MAIL_DENIED', 403);
 		$folder = $this->db->fetchRow('SELECT id, name, selectable FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND id = ? AND serverremoved IS NULL', [$this->clientId, $id, $folderId]);
 		if (!$folder || $folder['name'] === Mail_Service_Folders::INBOX || !(int)$folder['selectable']) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$now = gmdate('Y-m-d H:i:s');
@@ -693,7 +691,7 @@ class Mail_Service_Mailbox
 	public function sentCopy(int $id, bool $enable, ?int $folderId): void
 	{
 		$row = $this->row($id);
-		if (!($row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId && $this->home : $this->admin) || empty($row['imaphost'])) throw new RuntimeException('MAIL_DENIED', 403);
+		if (!($row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId : $this->admin) || empty($row['imaphost'])) throw new RuntimeException('MAIL_DENIED', 403);
 		if ($folderId !== null && !$this->db->fetchOne('SELECT 1 FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND id = ? AND selectable = 1 AND serverremoved IS NULL AND name <> ?',
 			[$this->clientId, $id, $folderId, Mail_Service_Folders::INBOX])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$this->logged(function () use ($id, $enable, $folderId): void {

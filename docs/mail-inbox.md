@@ -171,7 +171,9 @@ web upload. Use only synthetic or explicitly authorized messages.
   separately; this is recorded as `member_self_added`.
 - Administrators see name, address, owner and status of every mailbox of their
   tenant and may pause personal mailboxes, but administrator status never grants
-  reading messages. Tenant switching grants no setup or administration.
+  reading messages. Mail is used only in the account's own (home) tenant: tenant
+  switching grants no reading, setup or administration, and memberships an account
+  keeps after a move to another home tenant give no access there.
 - Removing a mailbox hides it and stops retrieval; stored messages are kept.
   Setting it up again with the same address restores it. An inactive owner stops
   retrieval of a personal mailbox (`owner_inactive`).

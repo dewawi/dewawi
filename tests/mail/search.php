@@ -82,7 +82,8 @@ check((new Mail_Model_Inbox())->markAll($a, Mail_Model_Inbox::filter([]), $zone)
 check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessageuser WHERE mailmessageid IN (?, ?)', [$removed, $foreign]) === 0 && !$db->fetchOne('SELECT 1 FROM mailmessageuser WHERE userid <> 31 AND mailmessageid IN (?, ?, ?)', [$offer, $greeting, $second]), 'Mark all touches neither hidden, foreign nor other users\' state');
 foreach ([[33, 1, 0], [4, 1, 1], [34, 2, 0], [31, 2, 0]] as [$user, $client, $admin]) {
 	mailActor($user, $client, $admin);
-	check(fails(fn() => (new Mail_Model_Inbox())->mark($offer, true)) === 'MAIL_NOT_FOUND/404', 'Non-members, administrators and other tenants cannot mark: ' . $user . '/' . $client);
+	// A member switched to another tenant has no mail access there at all.
+	check(fails(fn() => (new Mail_Model_Inbox())->mark($offer, true)) === ($user === 31 ? 'MAIL_DENIED/403' : 'MAIL_NOT_FOUND/404'), 'Non-members, administrators and other tenants cannot mark: ' . $user . '/' . $client);
 }
 mailActor(33, 1);
 check((new Mail_Model_Inbox())->markAll(null, [], $zone) === 0, 'Mark all without membership changes nothing');

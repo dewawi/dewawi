@@ -38,7 +38,7 @@ class Mail_Service_Compose
 	{
 		$context = DEEC_Mail_Access::context();
 		// Only in the account's own tenant: switched, parent or child tenants never lend their senders or drafts.
-		if (!$context || !DEEC_Mail_Access::home()) throw new RuntimeException('MAIL_DENIED', 403);
+		if (!$context) throw new RuntimeException('MAIL_DENIED', 403);
 		[$this->clientId, $this->userId] = $context;
 		$this->permission = new DEEC_Permission((array)Zend_Registry::get('User'));
 		$this->db = $db ?? Mail_Model_Database::adapter();

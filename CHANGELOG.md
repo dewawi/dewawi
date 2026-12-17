@@ -247,6 +247,11 @@ Entwicklungsstand.
 
 ### Sicherheit
 
+- E-Mail: Postfächer werden nur noch im eigenen Heimatmandanten des Kontos gelesen, eingerichtet
+  und beschrieben. Ein Benutzer, der in einen anderen Heimatmandanten verschoben wurde, konnte
+  nach einem Mandantenwechsel zurück in den bisherigen Mandanten dessen Postfächer über die dort
+  verbliebenen Mitgliedschaften weiter lesen und KI-Prüfungen anfordern; das ist nicht mehr
+  möglich.
 - Nur TLS/STARTTLS mit Zertifikatsprüfung, Netzwerkrichtlinie gegen interne Ziele,
   IMAP-Befehls-Allowlist ohne schreibende Befehle. IMAP-Passwörter werden mit dem
   Installationsschlüssel `configs/mail-credentials.key` verschlüsselt; gespeicherte
@@ -521,7 +526,7 @@ Entwicklungsstand.
   Jetzt führt er ohne Rückfrage zur Benutzerliste des bisherigen Mandanten zurück, die den neuen
   Mandanten nennt. Der angemeldete Mandant bleibt, und die Bearbeitungssperre wird aufgehoben. Die
   Benutzerrechte gehen mit, damit der neue Mandant sie verwaltet; Postfachmitgliedschaften bleiben
-  beim bisherigen Mandanten. Die Bearbeitungsseite zeigt Meldungen wie „Änderungen gespeichert“
+  beim bisherigen Mandanten, geben dort aber keinen Zugriff. Die Bearbeitungsseite zeigt Meldungen wie „Änderungen gespeichert“
   jetzt an. Ein Administrator bleibt angemeldet, wenn er sein eigenes Passwort beim vollständigen
   Speichern ändert.
 - E-Mail: Posteingang, Postfächer und E-Mail schreiben zeigten in der Anwendung weder Hauptmenü

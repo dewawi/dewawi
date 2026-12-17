@@ -72,10 +72,13 @@ if ($step === 'links') {
 	$as(2001)->change($personal, $state(2001, $personal), Mail_Service_Links::keys(['quote:4001']), []);
 	// The correction: the extra message belongs to the quote only.
 	$as(2001)->change($ids['extra'], $state(2001, $ids['extra']), [], Mail_Service_Links::keys(['contact:3001']));
-	// Refusals change nothing: the reader may not assign, the foreign tenant reaches neither message nor quote.
+	// Refusals change nothing: the reader may not assign, the foreign tenant reaches neither message nor quote (also
+	// as an editor of its own mailbox, for this check only).
+	$mail->update('mailboxuser', ['canwork' => 1], ['clientid = ?' => 3, 'userid = ?' => 3001]);
 	$refused = ['reader' => $fails(fn() => $as(2002)->change($ids['request'], $state(2002, $ids['request']), [], Mail_Service_Links::keys(['quote:4001']))),
-		'foreign_message' => $fails(fn() => $as(3001, 3)->links($ids['request'])), 'foreign_target' => $fails(fn() => $as(3001, 3)->change($ids['foreign'], $state(3001, $ids['foreign']), Mail_Service_Links::keys(['quote:4001']), [])),
+		'foreign_message' => $fails(fn() => $as(3001, 3)->links($ids['request'])), 'foreign_target' => $fails(fn() => $as(3001, 3)->change($ids['foreign'], $as(3001, 3)->links($ids['foreign'])['state'], Mail_Service_Links::keys(['quote:4001']), [])),
 		'other_tenant_message' => $fails(fn() => $as(2001)->links($ids['foreign']))];
+	$mail->update('mailboxuser', ['canwork' => 0], ['clientid = ?' => 3, 'userid = ?' => 3001]);
 	echo json_encode(['personal' => $personal, 'refused' => $refused]), "\n";
 	exit;
 }

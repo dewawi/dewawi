@@ -33,11 +33,9 @@ check(fails(fn() => $member->defaults('personal')) === 'MAIL_DENIED/403' && fail
 check(!array_filter($member->overview(), static fn($row) => $row['role'] !== 'member') && !array_filter($member->overview(), static fn($row) => array_key_exists('credential', $row) || array_key_exists('authfingerprint', $row)), 'Members see their mailboxes without secrets');
 $outsider = $service(8);
 check(!$outsider->available(), 'No mailbox, no permission: page unavailable');
-$switched = $service(4, 2);
-check(!$switched->available() && !$switched->admin() && fails(fn() => $switched->defaults('shared')) === 'MAIL_DENIED/403', 'Administrator switched into another tenant administers nothing there');
+check(fails(fn() => $service(4, 2)) === 'MAIL_DENIED/403', 'Administrator switched into another tenant administers nothing there');
 $db->insert('permission', ['userid' => 1, 'clientid' => 1, 'mail' => json_encode(['mailbox' => ['add', 'edit']])]);
-$switched = $service(1, 2);
-check(!$switched->canCreatePersonal() && fails(fn() => $switched->defaults('personal')) === 'MAIL_DENIED/403', 'Setup permission applies only in the own tenant');
+check(fails(fn() => $service(1, 2)) === 'MAIL_DENIED/403' && $service(1)->canCreatePersonal(), 'Setup permission applies only in the own tenant');
 $db->delete('permission', ['userid = ?' => 1]);
 
 // --- Prefill and discovery without credentials ---

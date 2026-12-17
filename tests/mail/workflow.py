@@ -97,12 +97,13 @@ check(status == 200 and data == b'' and headers['Content-Length'] == '35', 'HEAD
 check(request(f"/mail/index/attachment/id/{fixture['pdf']}?actor=1&tenant=1", method='POST', data=b'x=1')[0] == 403, 'POST download rejected')
 
 # Unauthorized users, foreign tenants and generic routes.
-for actor, tenant, label in [(2, 1, 'non-member'), (4, 1, 'tenant administrator'), (3, 2, 'child tenant member'), (1, 2, 'member in child tenant context'), (5, 3, 'other tenant')]:
+# Outside its own tenant an account has no mail access at all (403); elsewhere foreign messages do not exist (404).
+for actor, tenant, label, expected in [(2, 1, 'non-member', 404), (4, 1, 'tenant administrator', 404), (3, 2, 'child tenant member', 404), (1, 2, 'member in child tenant context', 403), (5, 3, 'other tenant', 404)]:
     for message_id in [ids['plain.eml'], ids['attachments.eml']]:
         status, body, _ = as_user(view(message_id), actor, tenant)
-        check(status == 404 and 'Plain inquiry' not in body and 'Invoice' not in body, f'{label} reads message')
+        check(status == expected and 'Plain inquiry' not in body and 'Invoice' not in body, f'{label} reads message: ' + str(status))
     status, data, _ = request(f"/mail/index/attachment/id/{fixture['pdf']}?actor={actor}&tenant={tenant}")
-    check(status == 404 and b'%PDF' not in data, f'{label} downloads attachment: ' + str(status))
+    check(status == expected and b'%PDF' not in data, f'{label} downloads attachment: ' + str(status))
 status, body, _ = as_user('/mail/index', 2)
 check(status == 200 and 'Ihnen ist noch kein Postfach zugeordnet' in body and not re.search(r'class="dw-nav-link[^"]*" href="[^"]*/mail', body), 'Non-member empty state without navigation entry')
 status, body, _ = as_user('/mail/index', 3, 2)

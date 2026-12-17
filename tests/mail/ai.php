@@ -652,7 +652,7 @@ check($inbox(1551)->messages($stockBox, 1, Mail_Model_Inbox::filter(['aistate' =
 check($inbox(1551)->bulkOffer(null, null, [], $utc) === null && $inbox(1551)->bulkOffer(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc) === null
 	&& $inbox(1557)->bulkOffer($personal, null, [], $utc) === null && $inbox(1551)->bulkOffer($sales, null, [], $utc) === null, 'No offer for all inboxes, a subfolder, a personal mailbox or hints off');
 check(fails(fn() => $inbox(1556, 2)->bulkOffer($stockBox, null, [], $utc)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1556, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404'
-	&& fails(fn() => $inbox(1555)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1551, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(1555)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1551, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_DENIED/403'
 	&& fails(fn() => $inbox(1551)->bulkStart(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $inbox(1551)->bulkStart($sales, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404', 'Foreign tenant, administrator without membership, tenant switch, subfolder and hints off cannot start');
 $reader = $inbox(1554)->bulkOffer($stockBox, null, [], $utc);
