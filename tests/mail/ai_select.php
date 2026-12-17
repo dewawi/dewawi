@@ -141,11 +141,80 @@ $db->insert('mailaifailure', ['clientid' => 2, 'day' => $today, 'error' => 'inva
 check(Admin_Service_Ai::current()->state()['reasons']['today'] === $state['reasons']['today'], 'Another tenant\'s failures stay there');
 $db->query('DELETE FROM mailaifailure WHERE clientid = 2');
 
+// --- Check of existing messages by date of receipt ----------------------------------------------------------------------
+// An initial import may store old mail after recent mail: the order of the list (date of receipt, newest first, ties:
+// the latest stored) decides what a check takes and what the worker sends first, not the order of storing.
+$utc = new DateTimeZone('UTC');
+$sent = static function () use ($fake): array {
+	$subjects = array_map(fn(string $content) => json_decode(substr($content, strpos($content, "\n") + 1), true)['subject'], $fake->sent);
+	$fake->sent = [];
+	return $subjects;
+};
+$settings("[ai]\ncalls_per_run = 2\n");
+$stock = $box('Bestand', 'shared', null, [2602 => [1, 1]]);
+$order = [];
+foreach (['Neu Mittag' => 'Wed, 16 Dec 2026 12:00:00 +0000', 'Neu Morgen' => 'Wed, 16 Dec 2026 08:00:00 +0000', 'Alt 2019' => 'Mon, 04 Mar 2019 10:00:00 +0000',
+	'Alt 2024 A' => 'Fri, 05 Jul 2024 10:00:00 +0000', 'Alt 2024 B' => 'Fri, 05 Jul 2024 10:00:00 +0000', 'Alt 2021' => 'Tue, 09 Nov 2021 10:00:00 +0000'] as $subject => $date) {
+	$order[$subject] = $import($stock, $subject, $date);
+}
+$sent();
+$offer = $inbox(2602)->bulkOffer($stock, null, [], $utc);
+check($offer['count'] === 6 && $offer['take'] === 6 && $inbox(2602)->bulkStart($stock, null, [], $utc, $offer['upto'], $offer['digest']) === 6, 'Check of existing messages started');
+$worker()->run(fn() => $fake);
+check($sent() === ['Neu Mittag', 'Neu Morgen'], 'The newest by date of receipt first, though stored before the old ones');
+// A request during the check keeps its priority; the check goes on by date (ties: the latest stored first).
+$asked = $import($stock, 'Rückfrage', 'Thu, 17 Dec 2026 07:00:00 +0000');
+check($inbox(2602)->analyse($asked, false) === 'requested', 'Requested during the check');
+$worker()->run(fn() => $fake);
+check($sent() === ['Rückfrage', 'Alt 2024 B'], 'A requested check comes first, then the check of existing messages goes on by date');
+$worker()->run(fn() => $fake);
+$worker()->run(fn() => $fake);
+check($sent() === ['Alt 2024 A', 'Alt 2021', 'Alt 2019'] && (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid = ? AND state = 'done'", [$stock]) === 7, 'All taken, the oldest last');
+// A check queued before this order (its items stored by descending id, as earlier versions took them) keeps its messages
+// and results and is now sent by date as well.
+$earlier = $box('Altbestand', 'shared', null, [2602 => [1, 1]]);
+$kept = [];
+foreach (['Früh Neu' => 'Tue, 15 Dec 2026 10:00:00 +0000', 'Früh Alt' => 'Wed, 01 Feb 2023 10:00:00 +0000', 'Früh Mitte' => 'Fri, 01 Mar 2024 10:00:00 +0000'] as $subject => $date) $kept[$subject] = $import($earlier, $subject, $date);
+$db->insert('mailaibulk', ['clientid' => 1, 'mailboxid' => $earlier, 'requestedby' => 2602, 'state' => 'active', 'total' => 3, 'created' => $now]);
+$running = (int)$db->lastInsertId();
+foreach (array_reverse($kept) as $message) {
+	$db->query("INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, created, requested) SELECT clientid, mailboxid, id, rawsha256, 'bulk', 2602, ?, 'queued', ?, ? FROM mailmessage WHERE id = ?",
+		[$running, $now, $now, $message]);
+}
+$sent();
+$worker()->run(fn() => $fake);
+$worker()->run(fn() => $fake);
+$order = $sent();
+check($order === ['Früh Neu', 'Früh Mitte', 'Früh Alt'] && $db->fetchCol('SELECT state FROM mailai WHERE bulkid = ? ORDER BY id', [$running]) === ['done', 'done', 'done'], 'A check already running continues by date: ' . json_encode($order));
+
+// At most BULK_MAX: the newest by date of receipt, here those stored first.
+$large = $box('Gross', 'shared', null, [2602 => [1, 1]]);
+$db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, parsestatus, rawpath, rawsize, rawsha256, created)"
+	. " SELECT 1, ?, SHA2(CONCAT('select large', seq), 256), 'import', 'INBOX', 'Kunde', 'gross@example.test', CONCAT('Gross ', seq), DATE_SUB(UTC_TIMESTAMP(), INTERVAL seq MINUTE), 'Text', 'ok',"
+	. " CONCAT('files/mail/select/', seq), 10, SHA2(CONCAT('select large raw', seq), 256), UTC_TIMESTAMP() FROM seq_1_to_" . (Mail_Service_Ai::BULK_MAX + 3), [$large]);
+$db->query('ANALYZE TABLE mailmessage, mailai');
+$start = microtime(true);
+$offer = $inbox(2602)->bulkOffer($large, null, [], $utc);
+$measure['offer 5,003'] = round(microtime(true) - $start, 3);
+$start = microtime(true);
+$queued = $inbox(2602)->bulkStart($large, null, [], $utc, $offer['upto'], $offer['digest']);
+$measure['start 5,000'] = round(microtime(true) - $start, 3);
+$left = $db->fetchCol('SELECT m.subject FROM mailmessage m LEFT JOIN mailai a ON a.mailmessageid = m.id WHERE m.mailboxid = ? AND a.id IS NULL ORDER BY m.id', [$large]);
+check($offer['count'] === Mail_Service_Ai::BULK_MAX + 3 && $offer['take'] === Mail_Service_Ai::BULK_MAX && $queued === Mail_Service_Ai::BULK_MAX
+	&& $left === ['Gross ' . (Mail_Service_Ai::BULK_MAX + 1), 'Gross ' . (Mail_Service_Ai::BULK_MAX + 2), 'Gross ' . (Mail_Service_Ai::BULK_MAX + 3)], '5,003 hits: the 5,000 newest by date taken, the three oldest left: ' . json_encode($left));
+$start = microtime(true);
+$worker()->run(fn() => $fake);
+$measure['worker with 5,000 queued'] = round(microtime(true) - $start, 3);
+check($sent() === ['Gross 1', 'Gross 2'], 'With 5,000 queued the newest first');
+check($measure['offer 5,003'] < 2.0 && $measure['start 5,000'] < 5.0 && $measure['worker with 5,000 queued'] < 2.0, 'Offer, start and worker stay short: ' . json_encode($measure));
+$plan = json_encode($db->fetchAll("EXPLAIN SELECT a.id FROM mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid WHERE a.clientid = 1 AND a.state = 'queued' ORDER BY m.receivedutc DESC, m.id DESC LIMIT 1"));
+check(!str_contains($plan, '"type":"ALL"'), 'The worker finds queued items on an index: ' . $plan);
+
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaifailure', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");
 foreach ($access as $row) $db->insert('mailaiaccess', $row);
-$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team, $foreign]]);
+$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team, $foreign, $stock, $earlier, $large]]);
 file_put_contents($ini, $original);
 Mail_Service_Ai::reset();
 echo json_encode($measure, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";

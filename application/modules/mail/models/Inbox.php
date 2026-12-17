@@ -645,9 +645,10 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Selection of a check of existing messages up to the newest id $upto (null: the newest now): the number of messages,
-	 * the newest BULK_MAX of them it takes, newest first, and a digest binding tenant, user, mailbox, filter, $upto, the
-	 * number and the ordered ids taken, so a start queues exactly the selection shown.
+	 * Selection of a check of existing messages up to the newest id $upto (null: the newest now; later arrivals are never
+	 * part of it): the number of messages, the BULK_MAX newest of them by date of receipt as the list shows them (ties: the
+	 * latest stored), and a digest binding tenant, user, mailbox, filter, $upto, the number and the ordered ids taken, so a
+	 * start queues exactly the selection shown.
 	 * @return array{count: int, upto: int, ids: int[], digest: string}
 	 */
 	private function bulkSelection(int $mailboxId, Zend_Db_Select $select, array $filter, DateTimeZone $zone, ?int $upto): array
@@ -655,7 +656,7 @@ class Mail_Model_Inbox
 		$upto ??= (int)$this->db->fetchOne((clone $select)->columns(['upto' => new Zend_Db_Expr('MAX(m.id)')]));
 		$select->where('m.id <= ?', $upto);
 		$count = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
-		$ids = $count ? array_map('intval', $this->db->fetchCol($select->columns(['m.id'])->order('m.id DESC')->limit(Mail_Service_Ai::BULK_MAX))) : [];
+		$ids = $count ? array_map('intval', $this->db->fetchCol($select->columns(['m.id'])->order(['m.receivedutc DESC', 'm.id DESC'])->limit(Mail_Service_Ai::BULK_MAX))) : [];
 		$filter += self::filter([]);
 		ksort($filter);
 		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $mailboxId, $filter, $zone->getName(), $upto, $count, $ids], JSON_THROW_ON_ERROR));

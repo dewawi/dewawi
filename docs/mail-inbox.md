@@ -1490,7 +1490,9 @@ members who only read see the progress only.
   label names the scope. Unchecked means: never checked, or a check that was dropped (e.g. by a
   stop or switching off). A result, a waiting or running check, *Bitte manuell prüfen* and a failed
   check are never queued again (a failure only through *Erneut versuchen* on the message).
-  Messages no longer on the server are left out; at most 5,000 messages (the newest) per start.
+  Messages no longer on the server are left out; at most 5,000 messages per start: the newest by
+  date of receipt, as the list shows them (ties: the latest stored), so an initial import that
+  stores old mail after recent mail does not push the recent mail out.
 - **Start.** *Ungeprüfte Nachrichten mit KI prüfen* opens the count, the scope, the checks still
   possible today and the note on transfer and costs; *Prüfung starten (n)* queues them (POST with
   the CSRF token). The selection shown is bound to the start: the list carries the newest message
@@ -1508,8 +1510,9 @@ members who only read see the progress only.
   limit, rounded down, counted against the same UTC day as all other calls (failures included):
   0 of 1, 1 of 2, 3 of 4, 4 of 6, 8 of 10, 40 of 50. With 3 calls already used of 50 it may make 37
   more, and new arrivals and single checks the remaining 10. Automatic retries of its messages
-  (waiting after a temporary error) stay within this share; due retries go before queued messages
-  (newest first). With a daily limit of 1 no check of existing messages is possible: no start is
+  (waiting after a temporary error) stay within this share; due retries go before queued messages,
+  which are sent by date of receipt, newest first (ties: the latest stored), also for checks
+  started before this order: their messages and results stay as they are. With a daily limit of 1 no check of existing messages is possible: no start is
   offered and a start is refused; a check already running after the limit was lowered shows as
   paused, can be stopped and continues once the limit is raised. The rest continues on the next
   UTC days. Queued messages do not expire while they wait; the 24-hour expiry applies from the
@@ -1994,7 +1997,11 @@ tenant); the old messages stay in the existing mailbox.
   outcome and undo, one message to the trash and back) with screenshots.
   `tests/mail/ai_select.php` covers the practical test of 17.12.2026 on the model: the reason of
   every kind of unusable answer and broken result, kept per message and counted per tenant and day,
-  shown on the setup page only to the tenant's administrator, and that no content is stored with it.
+  shown on the setup page only to the tenant's administrator, and that no content is stored with it;
+  the check of existing messages by date of receipt: recent messages stored before old ones (low and
+  high ids) and a tie are sent newest first, a request during the check first, a check queued in
+  the earlier order by date as well, and 5,003 hits take the 5,000 newest by date (offer, start and
+  a worker run with 5,000 queued measured, the queue found on an index).
   `tests/mail/links.php` covers assignments on the service level: suggestions (unique and
   ambiguous addresses, contact persons, the same address at two companies, deleted contacts,
   sent mail with several recipients, Reply-To and CC, own addresses, misleading display names,
@@ -2202,8 +2209,8 @@ tenant); the old messages stay in the existing mailbox.
   user administration's own connection (all mailboxes, no new start, nothing revived on
   reactivation), no start for deleted or moved accounts and a start waiting for a deactivation at
   the same time in a separate process, switching off, a new key during a call and switching the own access off; and over 20,000
-  messages the count with its query plan, the start of the newest 5,000 with as many queries as
-  for 26, and a worker run with 5,000 queued. The daily share is checked for the limits 1, 2, 4,
+  messages the count with its query plan, the start of the newest 5,000 (by date of receipt) with
+  as many queries as for 26, and a worker run with 5,000 queued. The daily share is checked for the limits 1, 2, 4,
   6, 10 and 50 (offer, start, status), 50 with 3 calls used (37 for the check, 47 in all), a due
   retry at the boundary of the share and *Jetzt prüfen* on it, a limit lowered to 1 (paused,
   stoppable, no loop) and raised again, and the UTC day change; `tests/mail/ai_flow.py` checks the

@@ -144,7 +144,8 @@ final class Mail_Service_AiWorker
 	 * The next item of the tenant with an active, unpaused and not blocked access and the fewest calls in this run, then
 	 * due waiting work first, then the fewest calls today, below its daily limit; with that access, read now. Within the
 	 * tenant the oldest due waiting item comes first; messages of a check of existing messages only while the tenant has
-	 * room for them ($bulk: tenants without): due retries first, then queued ones, newest first. @return array{0: array, 1: array}|null
+	 * room for them ($bulk: tenants without): due retries first, then queued ones, the newest by date of receipt first (ties:
+	 * the latest stored). @return array{0: array, 1: array}|null
 	 */
 	private function next(array $calls, array $full, array $bulk, array &$blocked): ?array
 	{
@@ -169,9 +170,12 @@ final class Mail_Service_AiWorker
 		usort($candidates, static fn(array $a, array $b) => $key($a) <=> $key($b));
 		[$client, $columns] = [(int)$candidates[0]['clientid'], 'id, clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, generation, attempts'];
 		$due = "clientid = ? AND state = 'waiting' AND (nextattempt IS NULL OR nextattempt <= ?)";
+		// Queued messages by the date of receipt shown in the list, newest first (an initial import may store old mail last).
+		$queued = 'SELECT a.' . str_replace(', ', ', a.', $columns) . " FROM mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid"
+			. " WHERE a.clientid = ? AND a.state = 'queued' ORDER BY m.receivedutc DESC, m.id DESC LIMIT 1";
 		$job = $this->db->fetchRow("SELECT $columns FROM mailai WHERE $due AND origin <> 'bulk' ORDER BY requested, id LIMIT 1", [$client, $now])
 			?: ($candidates[0]['queued'] ? ($this->db->fetchRow("SELECT $columns FROM mailai WHERE $due AND origin = 'bulk' ORDER BY requested, id LIMIT 1", [$client, $now])
-				?: $this->db->fetchRow("SELECT $columns FROM mailai WHERE clientid = ? AND state = 'queued' ORDER BY mailmessageid DESC LIMIT 1", [$client])) : false);
+				?: $this->db->fetchRow($queued, [$client])) : false);
 		return $job ? [$job, $candidates[0]['access']] : null;
 	}
 

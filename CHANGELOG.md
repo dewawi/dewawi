@@ -207,6 +207,12 @@ Entwicklungsstand.
   wird je Tag und Grund gezählt. `mail-ai.php --mode=status` zeigt die Gründe, die Seite *Künstliche
   Intelligenz* eingeklappt die Fehlgründe von heute und diesem Monat. Gespeichert werden nur feste
   Codes, keine Inhalte. Siehe [Fehlgründe](docs/mail-inbox.md#failure-reasons).
+- Bestandsprüfung nach Eingangsdatum: Übernommen und gesendet werden die neuesten Nachrichten nach
+  dem Eingangsdatum der Liste (bei gleichem Datum die zuletzt gespeicherte), nicht mehr nach der
+  internen Nummer. Ein Erstimport, der alte Post nach neuer speichert, drängt bei mehr als 5.000
+  Treffern nicht mehr die neue Post hinaus. Bereits laufende Bestandsprüfungen behalten ihre
+  Nachrichten und Ergebnisse und werden ab jetzt ebenfalls nach Datum abgearbeitet; angeforderte
+  Prüfungen und Neueingänge bleiben vorn.
 
 ### Verbesserungen
 
@@ -967,8 +973,8 @@ Entwicklungsstand.
 - Eigener KI-Zugang: nur Anthropic mit Claude Haiku 5.5, kein Schlüssel je Postfach, keine
   Kostenanzeige in Euro (Abrechnung im Anthropic-Konto); das Tageslimit begrenzt die Zahl der
   Anfragen, nicht die Kosten. Auf schmalen Bildschirmen zeigt die Nutzungstabelle keine Token.
-- Bestandsprüfung: höchstens 5.000 Nachrichten je Start (die neuesten; der Rest lässt sich danach
-  erneut starten); der Anteil am Tageslimit (vier Fünftel, abgerundet) ist fest, bei einem
+- Bestandsprüfung: höchstens 5.000 Nachrichten je Start (die neuesten nach Eingangsdatum; der Rest
+  lässt sich danach erneut starten); der Anteil am Tageslimit (vier Fünftel, abgerundet) ist fest, bei einem
   Tageslimit von 1 ist keine Bestandsprüfung möglich (eine laufende ruht als pausiert und lässt sich
   beenden); `--mode=status` nennt ihn je Unternehmen als `bulk_per_day`; Fortschritt nur in der Liste
   des Posteingangs, ohne Benachrichtigung bei Abschluss.

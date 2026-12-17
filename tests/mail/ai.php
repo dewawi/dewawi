@@ -1094,8 +1094,8 @@ $timings['bulk start'] = round(microtime(true) - $start, 3);
 $largeQueries = $profiler->getTotalNumQueries();
 $profiler->setEnabled(false);
 check($taken === Mail_Service_Ai::BULK_MAX && $jobs("mailboxid = $perf AND state = 'queued'") === Mail_Service_Ai::BULK_MAX && $largeQueries === $smallQueries
-	&& (int)$db->fetchOne("SELECT MIN(mailmessageid) FROM mailai WHERE mailboxid = ? AND state = 'queued'", [$perf]) > (int)$db->fetchOne("SELECT MAX(m.id) $uncheckedSql", [$perf]),
-	"Start of the newest 5,000 with as many queries as for 26 ($largeQueries/$smallQueries)");
+	&& $db->fetchOne("SELECT MIN(m.receivedutc) FROM mailai a JOIN mailmessage m ON m.id = a.mailmessageid WHERE a.mailboxid = ? AND a.state = 'queued'", [$perf]) > $db->fetchOne("SELECT MAX(m.receivedutc) $uncheckedSql", [$perf]),
+	"Start of the newest 5,000 by date of receipt with as many queries as for 26 ($largeQueries/$smallQueries)");
 check($timings['bulk offer'] < 2.0 && $timings['bulk start'] < 5.0, 'Offer within 2 s, start within 5 s: ' . json_encode($timings));
 $start = microtime(true);
 $runResult = $worker()->run(fn() => new FakeProvider());
