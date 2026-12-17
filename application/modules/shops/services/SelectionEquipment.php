@@ -13,11 +13,15 @@ class Shops_Service_SelectionEquipment
 	private const MAX_TOKENS = 60;
 	private const MAX_INCLUDED = 60;
 	private const MAX_REQUIREMENTS = 20;
+	private const MAX_CHECKS = 12;
+	private const MAX_QUESTION_FIELDS = 10;
+	// Field types a follow-up question may use (always optional).
+	private const QUESTION_TYPES = ['text', 'number', 'textarea', 'select', 'radio', 'checkbox', 'date'];
 
 	// Validates `_settings.selection.equipment`; the hidden field carries the visitor's choice in or behind the model choice step.
 	public static function settings(array $steps, array $equipment, string $itemField): array
 	{
-		if(array_diff(array_keys($equipment), ['step', 'field', 'hints', 'rules'])) throw new InvalidArgumentException('Unknown equipment setting');
+		if(array_diff(array_keys($equipment), ['step', 'field', 'hints', 'rules', 'questions'])) throw new InvalidArgumentException('Unknown equipment setting');
 		$order = array_map('strval', array_keys($steps)); $fields = $positions = [];
 		foreach($steps as $id => $definitions) foreach($definitions as $field) { $fields[$field['name']] = $field; $positions[$field['name']] = array_search((string)$id, $order, true); }
 		$step = $equipment['step'] ?? null; $name = $equipment['field'] ?? null;
@@ -48,7 +52,22 @@ class Shops_Service_SelectionEquipment
 			};
 			if(!$valid) throw new InvalidArgumentException('Invalid equipment rule');
 		}
-		return ['step' => (string)$step, 'field' => $name, 'hints' => $hints, 'rules' => $rules];
+		// Follow-up questions: optional fields of a later step that are asked only while a chosen option or package content brings
+		// the named feature (Items_Service_OptionRules::FEATURES). A field may serve several features and is asked once.
+		$questions = $equipment['questions'] ?? [];
+		if(!is_array($questions) || !array_is_list($questions) || count($questions) > count(Items_Service_OptionRules::FEATURES)) throw new InvalidArgumentException('Invalid equipment question');
+		$features = [];
+		foreach($questions as $question) {
+			if(!is_array($question) || array_diff(array_keys($question), ['feature', 'fields']) || !in_array($question['feature'] ?? null, Items_Service_OptionRules::FEATURES, true) || isset($features[$question['feature']])
+				|| !$list($question['fields'] ?? null, self::MAX_QUESTION_FIELDS) || count(array_unique($question['fields'], SORT_REGULAR)) !== count($question['fields'])) throw new InvalidArgumentException('Invalid equipment question');
+			$features[$question['feature']] = true;
+			foreach($question['fields'] as $field) if(!is_string($field) || !isset($positions[$field]) || $positions[$field] <= $index || in_array($field, [$itemField, $name], true) || !in_array($fields[$field]['type'], self::QUESTION_TYPES, true)
+				|| !empty($fields[$field]['required']) || isset($fields[$field]['depends_on'])) throw new InvalidArgumentException('Invalid equipment question');
+		}
+		// A question field is left out with its feature, so no other field may depend on it.
+		$asked = array_merge([], ...array_column($questions, 'fields'));
+		foreach($fields as $field) if(in_array($field['depends_on'] ?? null, $asked, true)) throw new InvalidArgumentException('Invalid equipment question');
+		return ['step' => (string)$step, 'field' => $name, 'hints' => $hints, 'rules' => $rules] + ($questions ? ['questions' => $questions] : []);
 	}
 
 	// Stable identity of a group or option across identical re-imports: group title plus option code (or title without code),
@@ -114,13 +133,13 @@ class Shops_Service_SelectionEquipment
 			if($code !== '' && isset($blocked[$code])) { $offer['reasons'][] = 'equipment_package_incomplete'; error_log('Selection equipment blocked package '.$code.' of item '.(int)$item['id'].': content '.($blocked[$code] !== '' ? $blocked[$code] : 'invalid')); continue; }
 			$text = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string)$option['description']), ENT_QUOTES, 'UTF-8')));
 			$short = mb_strlen($text) > 160 ? rtrim(mb_substr($text, 0, mb_strrpos(mb_substr($text, 0, 160), ' ') ?: 160)).' …' : $text;
-			try { $technical = Items_Service_OptionRules::reference($option['technicalref'] ?? null); }
-			catch(InvalidArgumentException $e) { $technical = null; $offer['reasons'][] = 'equipment_rule_invalid'; }
+			try { $technical = Items_Service_OptionRules::reference($option['technicalref'] ?? null); $features = Items_Service_OptionRules::features($option['technicalref'] ?? null); }
+			catch(InvalidArgumentException $e) { $technical = null; $features = []; $offer['reasons'][] = 'equipment_rule_invalid'; }
 			$all[$key] = ['key' => $key, 'itemoptid' => (int)$option['id'], 'group' => $group, 'group_key' => $byTitle[$group]['key'], 'code' => $code, 'title' => $title !== '' ? $title : $code,
 				'summary' => $short, 'description' => $short !== $text ? $text : '', 'status' => $state['status'], 'price' => $pricesShown && $state['status'] === 'priced' ? $state['units'] : null,
 				'review' => $state['review'], 'uom' => trim((string)$option['uom']), 'selected' => false, 'package' => null, 'includes' => [], 'one_of' => [],
 				'delivery' => in_array($option['deliverymode'] ?? null, Items_Service_OptionRules::DELIVERY, true) ? $option['deliverymode'] : null, 'component' => trim((string)($option['configgroup'] ?? '')),
-				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false, 'fixed' => false];
+				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'features' => $features, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false, 'fixed' => false];
 			$rules[$key] = $option;
 			$byTitle[$group]['options'][] = $key;
 		}
@@ -214,7 +233,7 @@ class Shops_Service_SelectionEquipment
 			'options' => array_values(array_map(static function(array $option): array {
 				$entry = [$option['key'], $option['group'], $option['code'], $option['title'], $option['status'], $option['price'], $option['includes']];
 				$data = array_filter(['delivery' => $option['delivery'], 'component' => $option['component'], 'recommended' => $option['recommended'], 'excludes' => $option['excludes'], 'requires' => array_column($option['requires'], 'tokens'),
-					'fluid' => ($option['technical']['kind'] ?? null) === 'fluid_supply' ? $option['technical']['variant'] : null]);
+					'fluid' => ($option['technical']['kind'] ?? null) === 'fluid_supply' ? $option['technical']['variant'] : null, 'features' => $option['features']]);
 				return $data ? array_merge($entry, [$data]) : $entry;
 			}, $all))] + ($supplies ? ['medium' => $medium] : []));
 		// The visitor's choice: unknown, unselectable or superseded entries are dropped and named, never replaced by others.
@@ -320,8 +339,50 @@ class Shops_Service_SelectionEquipment
 		return $offer;
 	}
 
+	// Review points of the verified choice: one per feature (a version feature per requested variant) that a chosen option or
+	// a content of a chosen package brings, with the titles of these options. Without maintained features there are none.
+	public static function checks(array $offer): array
+	{
+		$checks = [];
+		foreach($offer['groups'] ?? [] as $group) foreach($group['options'] as $option) {
+			if(empty($option['selected']) && ($option['package'] ?? null) === null) continue;
+			foreach($option['features'] ?? [] as $feature) {
+				$id = $feature['kind'].':'.($feature['variant'] ?? '');
+				$checks[$id] ??= ['feature' => $feature['kind']] + ($feature['variant'] !== null ? ['variant' => $feature['variant']] : []) + ['options' => []];
+				if(!in_array($option['title'], $checks[$id]['options'], true) && count($checks[$id]['options']) < self::MAX_QUESTION_FIELDS) $checks[$id]['options'][] = $option['title'];
+			}
+		}
+		return array_slice(array_values($checks), 0, self::MAX_CHECKS);
+	}
+
+	// Fields of the configured follow-up questions: [field => asked] for every question field, asked while one of its features
+	// is part of the checks.
+	public static function questionFields(array $equipment, array $checks): array
+	{
+		$active = array_column($checks, 'feature', 'feature'); $fields = [];
+		foreach($equipment['questions'] ?? [] as $question) foreach($question['fields'] as $field) $fields[$field] = ($fields[$field] ?? false) || isset($active[$question['feature']]);
+		return $fields;
+	}
+
+	// Checks with the answers given to their questions (field names) and the questions left open (labels as configured).
+	public static function answered(array $checks, array $equipment, array $definitions, array $values): array
+	{
+		$fields = [];
+		foreach($equipment['questions'] ?? [] as $question) $fields[$question['feature']] = $question['fields'];
+		foreach($checks as &$check) {
+			$check['answered'] = $check['open'] = [];
+			foreach($fields[$check['feature']] ?? [] as $field) {
+				$value = $values[$field] ?? null;
+				if(is_scalar($value) && trim((string)$value) !== '' && !(($definitions[$field]['type'] ?? '') === 'checkbox' && (string)$value === '0')) $check['answered'][] = $field;
+				else $check['open'][] = mb_substr((string)($definitions[$field]['label'] ?? $field), 0, 255);
+			}
+		}
+		return $checks;
+	}
+
 	// Documented choice for the inquiry evidence: what the visitor saw and chose, without descriptions or other options.
-	public static function evidence(array $offer): array
+	// $checks (see answered()) are documented when features apply: a requested version and unanswered questions need review.
+	public static function evidence(array $offer, array $checks = []): array
 	{
 		$selected = $included = $supplier = []; $reviews = []; $standard = 0;
 		foreach($offer['groups'] as $group) {
@@ -335,7 +396,7 @@ class Shops_Service_SelectionEquipment
 				$status = $option['package'] !== null ? 'package' : $option['status'];
 				$selected[] = $entry + ['status' => $status, 'quantity' => '1.0000', 'uom' => $option['uom'], 'price' => $offer['prices_shown'] && $status === 'priced' ? self::amount($option['price']) : null,
 					'currency' => $offer['prices_shown'] && $status === 'priced' ? $offer['currency'] : null] + ($status === 'package' ? ['package' => $option['package']] : []) + ($option['review'] ? ['review' => $option['review']] : [])
-					+ array_filter(['delivery' => $option['delivery'] ?? null, 'recommended' => !empty($option['recommended']) ?: null, 'replaces' => $option['replaces'] ?? [], 'technical' => $option['technical'] ?? null, 'fluid' => $option['fluid'] ?? null]);
+					+ array_filter(['delivery' => $option['delivery'] ?? null, 'recommended' => !empty($option['recommended']) ?: null, 'replaces' => $option['replaces'] ?? [], 'technical' => $option['technical'] ?? null, 'fluid' => $option['fluid'] ?? null, 'features' => $option['features'] ?? []]);
 				if($status === 'on_request') $reviews['equipment_price_on_request'] = true;
 			}
 		}
@@ -343,9 +404,11 @@ class Shops_Service_SelectionEquipment
 		if($supplier) $reviews['equipment_supplier_choice'] = true;
 		$requirements = array_slice($offer['requirements'] ?? [], 0, self::MAX_REQUIREMENTS);
 		if($requirements) $reviews['equipment_requirement_open'] = true;
+		if(array_intersect(array_column($checks, 'feature'), Items_Service_OptionRules::VERSIONS)) $reviews['equipment_version_review'] = true;
+		if(array_filter($checks, static fn(array $check): bool => !empty($check['open']))) $reviews['equipment_details_open'] = true;
 		return ['version' => 1, 'policy' => self::POLICY, 'offer_sha256' => $offer['digest'], 'machine' => $offer['machine'], 'prices_shown' => $offer['prices_shown'],
 			'base' => $offer['base'], 'selected' => $selected, 'supplier' => $supplier, 'included' => $included, 'included_complete' => $standard <= self::MAX_INCLUDED,
-			'totals' => $offer['totals'], 'reviews' => array_keys($reviews)] + ($requirements ? ['requirements' => $requirements] : []);
+			'totals' => $offer['totals'], 'reviews' => array_keys($reviews)] + ($requirements ? ['requirements' => $requirements] : []) + ($checks ? ['checks' => array_slice($checks, 0, self::MAX_CHECKS)] : []);
 	}
 
 	// Public state of an option. Only an explicit 0 is included equipment; empty, invalid, other negative values, foreign

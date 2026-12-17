@@ -802,6 +802,66 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
               and 'Angefragt: 1.800,00 EUR, aktuell: 1.790,00 EUR' in pg['quote']['notes'] and pg['positions'][1]['masterid'] == pg['positions'][0]['id'], 'PG quote draft: ' + json.dumps(pg['positions'], ensure_ascii=False) + json.dumps(pg['errors'], ensure_ascii=False))
         check(admin_json('/import-options?list=05', {})['removed'] == 6, 'List 05 not restored')
         print('PASS: browser-sent water, ethylene and propylene glycol inquiries followed by ID (confirmation, notification, internal view, customer, link) and taken over after the list 09 import: water 19,540; PG 14,400 with P3 continued after its group change; EG 12,910 with 1 main + 4 sub positions, the premium package as documented and today\'s version and 3 open prices blocking finalization; one draft per inquiry')
+        # Follow-up questions of the chosen equipment (synthetic features: winter on KCF, part of PREM and MAG; piping on PIPE;
+        # service on WVT): asked in the contact step only for features of the verified choice, dropped with them, ignored when
+        # posted for an inactive feature, documented once and shown in the notification and the internal view.
+        config = json.loads(stored()['fields'])
+        questions = [dict(name='winter_temp', type='number', label='Tiefste Außentemperatur im Winter', unit='°C', attribs={'step': 'any'}),
+                     dict(name='leitung', type='text', label='Leitungslänge und Anschlusspunkte'),
+                     dict(name='einsatzort', type='textarea', label='Einsatzort (Adresse der Anlage)')]
+        notes = [field['name'] for field in config['3']].index('freitext_optionen')
+        config['3'] = config['3'][:notes] + questions + config['3'][notes:]
+        config['_settings']['selection']['equipment']['questions'] = [{'feature': 'winter', 'fields': ['winter_temp']}, {'feature': 'piping', 'fields': ['leitung']}, {'feature': 'service', 'fields': ['einsatzort']}]
+        original_fields = stored()['fields']
+        sql("UPDATE shopinquiryform SET fields = UNHEX('" + json.dumps(config, ensure_ascii=False).encode().hex() + "') WHERE id = " + str(formid))
+        sql("UPDATE itemopt o JOIN item i ON i.id = o.parentid SET o.technicalref = CASE o.sku WHEN 'KCF' THEN 'winter' WHEN 'PIPE' THEN 'piping' WHEN 'WVT' THEN 'service' END WHERE i.sku = 'ZZZ-MEDIA-2100' AND i.clientid = 500 AND o.clientid = 500 AND o.sku IN ('KCF', 'PIPE', 'WVT') AND o.deleted = 0")
+        try:
+            def contact_step(lang, titles):
+                page, tokens = start(lang)
+                result = models(tokens, 'water')
+                choice = Page(result).choices['ZZZ-MEDIA-2100']
+                equipment = post(dict(tokens, step='2', refresh='equipment', bergcold_choice=choice, sku='', ausstattung=''))['equipmentHtml']
+                return tokens, choice, equipment, post(dict(tokens, step='2', bergcold_choice=choice, sku='', ausstattung=choice_value(equipment, titles)))['formHtml']
+            tokens, choice, equipment, contact = contact_step('', ['Premium-Paket'])
+            check('name="winter_temp"' in contact and 'name="leitung"' not in contact and 'name="einsatzort"' not in contact and 'Zu Winterbetrieb fragen wir unten kurz nach' in text(contact)
+                  and contact.index('name="winter_temp"') < contact.index('name="freitext_optionen"'), 'PREM: winter question not asked once before the notes: ' + json.dumps(re.findall(r'name="([a-z_]+)"', contact)) + ' ' + text(contact)[:900])
+            # Back with an answer, other equipment (individual without the winter content), back again and PREM: the answer is gone.
+            post(dict(tokens, step='3', **CONTACT, winter_temp='-12', email='', privacy='', back='1'))
+            other = post(dict(tokens, step='2', bergcold_choice=choice, sku='', ausstattung=choice_value(equipment, ['Pumpe P3', 'Hydraulische Verrohrung'])))['formHtml']
+            check('name="winter_temp"' not in other and 'name="leitung"' in other and 'Verrohrung und Montage' in text(other), 'Individual choice without the winter content still asks about winter')
+            post(dict(tokens, step='3', **CONTACT, email='', privacy='', back='1'))
+            again = post(dict(tokens, step='2', bergcold_choice=choice, sku='', ausstattung=choice_value(equipment, ['Premium-Paket'])))['formHtml']
+            check('name="winter_temp"' in again and 'value="-12"' not in again, 'Dropped winter answer restored')
+            # MAG with the maintenance contract: winter through the package content and one service question; then sent with
+            # a direct answer to the inactive piping question.
+            other = post(dict(tokens, step='3', **CONTACT, email='', privacy='', back='1'))
+            both = post(dict(tokens, step='2', bergcold_choice=choice, sku='', ausstattung=choice_value(equipment, ['Standard-Komplettpaket MAG', 'Wartungsvertrag'])))['formHtml']
+            check(both.count('name="einsatzort"') == 1 and 'name="winter_temp"' in both and 'name="leitung"' not in both, 'MAG with maintenance: questions not asked once each')
+            reset_rate()
+            email = 'public-http-media-questions-' + run + '@example.test'
+            confirmation = post(dict(tokens, step='3', **CONTACT, winter_temp='-15', einsatzort='Werk 2, Halle 4', leitung='40 m', email=email, privacy='1'))['formHtml']
+            number = inquiry_id(confirmation)
+            data = inquiry_by(email)
+            checks = data['_selection']['bergcold_public']['equipment']['checks']
+            check('leitung' not in data and str(data.get('winter_temp')) in ['-15', '-15.0'] and [c['feature'] for c in checks] == ['winter', 'service'] and checks[1]['options'] == ['Wartungsvertrag'] and checks[0]['answered'] == ['winter_temp'],
+                  'Stored questions: ' + json.dumps([checks, {k: data.get(k) for k in ['leitung', 'winter_temp', 'einsatzort']}], ensure_ascii=False))
+            view = follow(number, email, {'mail': ['Angaben zur gewählten Ausstattung', 'Tiefste Außentemperatur im Winter', '-15 °C', 'Werk 2, Halle 4', 'Kappenventil KCF'],
+                                          'internal': ['Winterbetrieb gemeinsam prüfen', 'Einsatzort und gewünschten Termin']})
+            mail = [m for m in mails() if m and m['id'] == number][0]['html']
+            check('40 m' not in mail and 'Winterbetrieb gemeinsam prüfen' not in mail, 'Notification shows an inactive answer or an internal review point')
+            # Contact step with its questions on a phone, a tablet and a desktop, German and English (outside the repository).
+            if shots:
+                for lang in ['', 'en']:
+                    _, _, _, contact = contact_step(lang, ['Premium-Paket', 'Wartungsvertrag'])
+                    page = request('/?styles=shop' + ('&lang=en' if lang else ''))[1]
+                    (work / 'public-browser.html').write_text(page[:page.index('<div id="form-container">')] + contact[contact.index('<div id="form-container">'):] + page[page.rindex('<link rel="stylesheet" href="/bootstrap.css">'):])
+                    for width in [390, 768, 1280]:
+                        subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--no-first-run', '--hide-scrollbars', '--force-device-scale-factor=1', '--window-size=' + str(width) + ',1800',
+                                        '--user-data-dir=' + str(work / ('chrome-questions-' + run)), '--screenshot=' + str(shots / ('questions-' + (lang or 'de') + '-' + str(width) + '.png')), public_address + '/browser'], capture_output=True, timeout=120)
+            print('PASS: follow-up questions asked only for chosen features (also through packages), once per feature, dropped with their option, inactive answers ignored, documented and shown')
+        finally:
+            sql("UPDATE shopinquiryform SET fields = UNHEX('" + original_fields.encode().hex() + "') WHERE id = " + str(formid))
+            sql("UPDATE itemopt SET technicalref = NULL WHERE sku IN ('KCF', 'PIPE', 'WVT') AND clientid = 500 AND technicalref IN ('winter', 'piping', 'service')")
     finally:
         if permission:
             sql("UPDATE permission SET sales = " + ("UNHEX('" + permission[1] + "')" if permission[1] else 'NULL') + " WHERE id = " + permission[0])

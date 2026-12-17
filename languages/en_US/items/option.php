@@ -23,5 +23,5 @@
 	'ITEMS_OPTION_INCLUDES_PLACEHOLDER' => 'Codes, e.g. P3; FRS',
 	'ITEMS_OPTION_EXCLUDES_PLACEHOLDER' => 'Codes, e.g. FEC',
 	'ITEMS_OPTION_REQUIRES_PLACEHOLDER' => 'Codes, alternatives with |, e.g. P2|P3',
-	'ITEMS_OPTION_TECHNICALREF_PLACEHOLDER' => 'e.g. hydraulic_pump:P3'
+	'ITEMS_OPTION_TECHNICALREF_PLACEHOLDER' => 'e.g. hydraulic_pump:P3; winter'
 );

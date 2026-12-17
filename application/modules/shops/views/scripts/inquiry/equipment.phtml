@@ -26,6 +26,10 @@ $adds = static function(array $option) use ($packages): ?array {
 	usort($smaller, static fn($a, $b): int => count($b['includes']) <=> count($a['includes']));
 	return $smaller ? [$smaller[0], array_values(array_diff($option['includes'], $smaller[0]['includes']))] : null;
 };
+// Another version than the calculated base unit (maintained option feature): the values shown apply to the base unit.
+$summary = new Shops_Service_InquirySummary($locale, fn(string $key, array $args = []): string => $this->translate($key, $args));
+$versions = fn(array $options): array => array_values(array_unique(array_map(fn(array $feature): string => $summary->version(['feature' => $feature['kind'], 'variant' => $feature['variant']], $offer['base_unit']['cooling_capacity_kW'] ?? null, $offer['base_unit']['refrigerant'] ?? null),
+	array_filter(array_merge([], ...array_map(static fn(array $option): array => $option['features'] ?? [], $options)), static fn(array $feature): bool => in_array($feature['kind'], Items_Service_OptionRules::VERSIONS, true)))));
 // The itemized choice starts collapsed behind the packages unless it holds a choice, a supplier choice or an open topic.
 $singles = array_filter($byKey, static fn($option): bool => empty($option['fixed']) && $option['selected']);
 $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['groups'] ?? [], static fn($group): bool => $group['supplier'] || $group['hints'])
@@ -77,6 +81,7 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 			</div>
 			<?php if($option['summary'] !== ''): ?><p class="inquiry-equipment-summary"><?= $this->escape($option['summary']); ?></p><?php endif; ?>
 			<p class="inquiry-equipment-rule"><?= $label('PACKAGE_CONTENTS', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['includes']))]); ?></p>
+			<?php foreach($versions(array_merge([$option], array_values(array_intersect_key($byKey, array_flip($option['includes']))))) as $note): ?><p class="inquiry-equipment-version"><?= $this->escape($note); ?></p><?php endforeach; ?>
 			<?php if($difference = $adds($option)): ?><p class="inquiry-equipment-rule inquiry-equipment-adds"><?= $label('PACKAGE_ADDS', [$difference[0]['title'], implode(', ', array_map(static fn($key) => $names[$key] ?? '', $difference[1]))]); ?></p><?php endif; ?>
 			<p class="inquiry-equipment-switch-note" id="<?= $id; ?>-switch" data-equipment-switch-note hidden></p>
 			<?php if($excluded || $compatible || $option['description'] !== '' || $option['code'] !== ''): ?>
@@ -158,6 +163,7 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 				if(isset($option['fluid'])): ?>
 				<p class="inquiry-equipment-fluid<?= $option['fluid']['match'] ? '' : ' is-deviating'; ?>"><?= $option['fluid']['match'] ? $label('FLUID_MATCH', [$mediumName($option['fluid']['design'])]) : $label('FLUID_DEVIATES', [$mediumName($option['fluid']['variant']), $mediumName($option['fluid']['design'])]); ?></p>
 				<?php endif; ?>
+				<?php foreach($versions([$option]) as $note): ?><p class="inquiry-equipment-version"><?= $this->escape($note); ?></p><?php endforeach; ?>
 				<?php // Design target of a pump option (no pump curve); a stated external pressure is compared, nothing is selected.
 				if(isset($option['pump'])): $pump = $option['pump']; $required = $hydraulics['pumps']['required_external_bar']; ?>
 				<p class="inquiry-equipment-pump"><?= $label('PUMP_TARGET', [$decimal($pump['available_pressure_bar'], 1), $number($hydraulics['machine']['volume_flow_m3_h'])]); ?>

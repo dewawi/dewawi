@@ -217,10 +217,75 @@ the hidden field, hints from earlier answers and, for older forms, explicit rule
 | `field` | A hidden, optional field of that step without default value. It carries the page's choice (`<offer digest>:<o:key>,<g:key>,…`) and is not stored as inquiry data. |
 | `hints` | Highlights (and opens) groups when an earlier answer has one of the values: `groups` names visible option groups, `components` alternatives groups of the options (at least one of both). With `"require": true` the answer is an equipment requirement: until an option of these groups is chosen (or included as standard, part of a chosen package or left to the supplier) the page shows a notice, the amount stays a subtotal and the inquiry documents the open requirement. Hints never select anything. At most 50. |
 | `rules` | Older form rules, still applied: `one_of`: listed options or all options of a group are alternatives. `includes`: a package option contains other options, which are then not charged again. Options are referenced by group and code (or title). At most 100. New rules belong to the option data. |
+| `questions` | Optional follow-up questions per option feature (see [features](#option-features-and-follow-up-questions)): `[{"feature": "winter", "fields": ["winter_temp", "frostschutz"]}, …]`. Each registered feature at most once, 1–10 fields each. The fields are ordinary optional form fields (text, number, textarea, select, radio, checkbox or date) of a step after the equipment step; no other field may depend on them. Wording, order and section stay in the form fields and their translations. Place them before the general notes; a `section` heading groups fields in the order of its first field, so questions with a section appear behind all fields without one. |
 
 Without rules all options are combinable and every combination is marked for technical review
 (`equipment_compatibility_unverified`); nothing is preselected. Pump, tank or head sizing is not
 derived. Per group the customer can leave the choice to the supplier.
+
+#### Option features and follow-up questions
+
+The `technicalref` of an option may list registered features beside its calculation reference,
+separated by `;` (`hydraulic_pump:P3; winter`). Each kind may occur once; at most one calculation
+reference (`hydraulic_pump`, `fluid_supply`) and eight entries. Features never change a calculation,
+price, availability or permissibility; codes, titles and group names are never evaluated.
+
+| Feature | Meaning | Review point for sales |
+| --- | --- | --- |
+| `winter` | Winter operation (low ambient control, heating) | One common winter check: lowest outdoor temperature, frost protection at standstill. The maximum design ambient stays unchanged. |
+| `piping` | Piping, installation or insulation | Length, connection points and scope; open planning points stay visible. |
+| `service` | Commissioning, maintenance or other on-site service | Site and requested date or scope. The billing address is never taken as the site without asking; no project address is derived. |
+| `refrigerant:<R…>` | Version with another refrigerant (for example `refrigerant:R513A`) | Performance and limits of the version. |
+| `water_cooled` | Water-cooled condenser | Condenser side: medium, inlet, outlet and flow of the second circuit. |
+| `remote_condenser` | External condenser or separate components | Distance, height difference and connection situation. |
+
+`refrigerant`, `water_cooled` and `remote_condenser` request another version than the calculated
+base unit. The option and the summary state that the shown values apply to the base unit, for
+example "The 25.15 kW and the capacity reserve apply to the base unit with R454B. We check the
+performance of the requested version with R513A for your operating point." (values present in the
+result only; the refrigerant comes from the calculated compressors). Nothing switches the article
+and no value of the base unit is adopted for the version; the inquiry is marked
+`equipment_version_review`.
+
+A feature counts when a chosen option or a content of a chosen package carries it; it is one check
+however many options bring it (for example LTA alone, in PREM, or a service in a package plus a
+chosen maintenance contract). Only the questions configured for features of the verified choice are
+part of the following form step: other fields are not shown, not validated and not stored, also
+when posted directly. Answers already given stay while their feature stays chosen; answers of a
+feature that is no longer chosen (option removed, other package or model, back navigation) are
+dropped when the equipment is saved again and never reach the inquiry, mail or quote. The combined
+step's review names the features asked about below; answers stay optional.
+
+The inquiry documents `checks` with the equipment: per feature its options, the fields answered and
+the labels of the questions left open (`equipment_details_open`). The summary (confirmation,
+notification, internal view) shows them in "Details for the chosen equipment" with the answers and
+the version hint; the internal view and the quote notes also show the review point of each
+feature. The quote takeover prints the version hint and the answers in the machine text; review
+points and open questions stay in the internal notes, and a version option stays its own position
+under its title. A changed feature mapping changes the offer digest, so an open form returns to
+review. Options without features, older evidence and forms without `questions` are unchanged.
+
+Anonymized sample mapping (option import columns `parentsku;set;sku;title;price;technicalref`,
+other columns as usual):
+
+```
+DEMO-100;Zubehör;LTA;Winterregelung;160;winter
+DEMO-100;Pakete;PREM;Premium-Paket;-1;
+DEMO-100;Zubehör;PIPE;Hydraulische Verrohrung;-1;piping
+DEMO-100;Zubehör;WVT;Wartungsvertrag;-1;service
+DEMO-100;Ausführung;R513;Kältemittel R513A;-1;refrigerant:R513A
+DEMO-100;Pumpen;P3;Pumpe P3;1790;"hydraulic_pump; winter"
+```
+
+(`PREM` includes `LTA` through its `includes` column, so it brings the winter check without its
+own entry.) The operator maintains the features per option in the import, in the Excel options
+sheet or inline in the article ("Lieferart und Regeln bearbeiten", field technical reference), and
+the questions with their fields in the form administration. The Excel import previews the result
+(including removed options) before anything is stored. A file without the `technicalref` column
+keeps the stored features; an empty cell clears them; an unknown, repeated or contradictory entry
+rejects the import with row and field (`option_reference`). The option import still replaces the
+complete option list of each article it contains, so a mapping file must contain all options of
+those articles.
 
 #### Model and equipment in one step
 
@@ -311,7 +376,7 @@ and its offer digest stays the same. Nothing is derived from titles or codes.
 | `deliverymode` | `factory` (factory-fitted), `accessory` (supplied loose) or `service`. Shown with the option, in the documented choice and in the summary. |
 | `configgroup` | Technical alternatives group, independent of the visible group (for example `Pumpenausführung`, `Lüfterausführung`). Options of one alternatives group exclude each other; a standard option (price `0`) there is replaced by a chosen alternative and is then no longer listed as standard equipment. |
 | `recommended` | `1` marks the option or package as preferred standard. It is only a marking: never preselected, never added to the price, and not shown while the option is blocked by the current choice or, for a pump, its pressure class is below the stated pressure. |
-| `technicalref` | Registered technical reference: `hydraulic_pump` (variant = option code) or `hydraulic_pump:P3`. It links the option to the pump variant of the hydraulic design profile, so pressure values stay only in that profile. Options without reference keep the earlier match by code. |
+| `technicalref` | Registered technical reference: `hydraulic_pump` (variant = option code) or `hydraulic_pump:P3`. It links the option to the pump variant of the hydraulic design profile, so pressure values stay only in that profile. Options without reference keep the earlier match by code. Registered features may follow, separated by `;` (see [features](#option-features-and-follow-up-questions)). |
 | `includes` | Package contents: codes of options of the same article separated by `;`. Contents are not charged again and cannot be chosen separately; the package takes over what its contents exclude. A package is an alternative to the other options of each alternatives group (or configured `one_of` set) that holds one of its contents, also across several groups: choosing it deselects them, choosing one of them deselects the package; other chosen options stay. |
 | `excludes` | Codes of options that cannot be combined with this option (in both directions). A blocked option stays visible, disabled, with the reason. |
 | `requires` | Codes this option needs; `P2\|P3; PS` means P2 or P3, and PS. A requirement is met by a chosen or packaged option or standard equipment; otherwise it is named, the amount is a subtotal and the inquiry documents it. A supplier choice in the group lets the inquiry be sent without a warning, but the requirement stays documented with status `supplier` ("choice left to the supplier"), unlike `open`. Nothing is added automatically. |

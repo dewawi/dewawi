@@ -628,6 +628,7 @@
 	'INQUIRY_FORM_ERROR_EQUIPMENT_STEP' => 'Der Ausstattungsschritt „%s“ fehlt oder liegt vor dem Schritt mit der Modellauswahl.',
 	'INQUIRY_FORM_ERROR_EQUIPMENT_FIELD' => 'Das Ausstattungsfeld „%s“ muss ein optionales, leeres Hidden-Feld ohne Abhängigkeit im Ausstattungsschritt sein.',
 	'INQUIRY_FORM_ERROR_EQUIPMENT_RULE' => 'Eine Ausstattungsregel ist ungültig.',
+	'INQUIRY_FORM_ERROR_EQUIPMENT_QUESTION' => 'Die Rückfragen zur Ausstattung sind ungültig: Jedes Merkmal (winter, piping, service, refrigerant, water_cooled, remote_condenser) darf einmal vorkommen und nur optionale Felder eines Schritts nach dem Ausstattungsschritt „%s“ nennen, von denen kein anderes Feld abhängt.',
 	'INQUIRY_FORM_ERROR_ITEM_FIELD' => 'Das Modellfeld „%s“ muss ein optionales, leeres Hidden-Feld ohne Abhängigkeit nach dem Berechnungsschritt sein.',
 	'INQUIRY_FORM_ERROR_INPUT_FIELD' => 'Ein Eingabefeld der Auslegung (Kühlleistung in kW, Vorlauf- und Umgebungstemperatur in °C) fehlt, ist kein Pflichtfeld, hat eine andere Einheit oder steht nach dem Berechnungsschritt.',
 	'INQUIRY_FORM_ERROR_SELECTION_STEP' => 'Der Berechnungsschritt „%s“ fehlt oder ist der letzte Schritt.',

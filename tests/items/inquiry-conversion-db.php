@@ -382,6 +382,8 @@
 		preg_match_all('/.{0,80}(?:'.$internalText.($list ? '' : '|Pumpe IP3|6\.630|15\.270|6\.390|12\.600|EUR|€').').{0,40}/u',$text,$leaks);
 		$check($text !== '' && !array_filter($shown,fn($part) => !str_contains($text,$part)) && !$leaks[0],'Quote PDF without prices shows internal inquiry details or misses the positions (option list '.$list.'): '.json_encode($leaks[0],JSON_UNESCAPED_UNICODE).' '.substr($text,-600));
 	}
+	// Follow-up questions of the chosen equipment on the same machine and form (restores both).
+	require __DIR__.'/selection-questions-db.php';
 	// Back to list 05 for the browser checks (the shop, the takeover and the import of list 09 in tests/ui/inquiry-conversion.py).
 	$restored = $importList($list05);
 	$check($option('P3')['price'] === '1800.0000' && $option('PREM')['price'] === '-1.0000','List 05 not restored: '.json_encode($restored));

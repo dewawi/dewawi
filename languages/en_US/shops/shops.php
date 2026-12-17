@@ -577,4 +577,6 @@ return array(
 	'SHOPS_INQUIRY_REVIEW_MODEL' => 'Model',
 	'SHOPS_INQUIRY_REVIEW_SUPPLIER' => 'Chosen by us: %s',
 	'SHOPS_INQUIRY_REVIEW_CHANGE' => 'Change model or equipment',
+	'SHOPS_INQUIRY_REVIEW_QUESTIONS' => 'Follow-up questions',
+	'SHOPS_INQUIRY_REVIEW_QUESTIONS_TEXT' => 'Below we briefly ask about %s. The details are optional; anything left open we clarify with you.',
 );

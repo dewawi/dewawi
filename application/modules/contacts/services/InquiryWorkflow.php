@@ -171,7 +171,8 @@ class Contacts_Service_InquiryWorkflow
 			$quoteData['total'] = 0;
 			// Internal notes keep the inquiry and the revision-bound sizing basis next to the draft.
 			$notes = [$this->translate('MESSAGES_INQUIRY_QUOTE_SOURCE', [(int)$inquiry['id']])];
-			foreach ($summary['sections'] ?? [] as $section) if (in_array($section['key'], ['equipment', 'technical'], true)) foreach ($section['rows'] as $row) $notes[] = $row['label'].': '.$row['value'];
+			// Follow-up points of the chosen equipment (what sales checks, open questions, answers) are part of them.
+			foreach ($summary['sections'] ?? [] as $section) if (in_array($section['key'], ['equipment', 'checks', 'technical'], true)) foreach ($section['rows'] as $row) $notes[] = $row['label'].': '.$row['value'];
 			if ($machine && !$item) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_ITEM_CHANGED', [$machine['sku']]); $warnings[] = 'item_unavailable'; }
 
 			$quoteDb = (new Sales_Model_DbTable_Quote())->setClientId($this->salesClientId);
@@ -395,9 +396,11 @@ class Contacts_Service_InquiryWorkflow
 	private function technicalDescription(array $summary, array $machine): string
 	{
 		$lines = [];
+		// The customer's answers to equipment questions and the version hint (values apply to the base unit) belong to the
+		// printed machine text; review points stay in the internal notes.
 		foreach ($summary['sections'] as $section) {
-			if (!in_array($section['key'], ['requirements', 'selected'], true)) continue;
-			foreach ($section['rows'] as $row) if (($row['key'] ?? '') !== 'price' && !in_array($row['value'], [$machine['sku'], $machine['title']], true)) $lines[] = htmlspecialchars($row['label'].': '.$row['value'], ENT_QUOTES, 'UTF-8');
+			if (!in_array($section['key'], ['requirements', 'selected', 'checks'], true)) continue;
+			foreach ($section['rows'] as $row) if (($row['key'] ?? '') !== 'price' && ($section['key'] !== 'checks' || in_array($row['key'] ?? '', ['version', 'answer'], true)) && !in_array($row['value'], [$machine['sku'], $machine['title']], true)) $lines[] = htmlspecialchars($row['label'].': '.$row['value'], ENT_QUOTES, 'UTF-8');
 		}
 		return '<p><strong>'.htmlspecialchars($this->translate('MESSAGES_INQUIRY_QUOTE_TECHNICAL'), ENT_QUOTES, 'UTF-8').'</strong><br>'.implode('<br>', $lines).'</p>';
 	}

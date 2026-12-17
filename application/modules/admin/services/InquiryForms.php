@@ -14,7 +14,7 @@ class Admin_Service_InquiryForms
 	private const RESERVED = ['csrf_token', 'inquiry_token', 'step', 'back', 'next', '_settings', '_selection', '_quote', '_fields'];
 	// Contract messages of Shops_Model_FormConfig and Shops_Service_SelectionEquipment with a readable explanation.
 	private const CONTRACTS = [
-		'Invalid equipment step' => 'EQUIPMENT_STEP', 'Invalid equipment field' => 'EQUIPMENT_FIELD', 'Invalid equipment rule' => 'EQUIPMENT_RULE',
+		'Invalid equipment step' => 'EQUIPMENT_STEP', 'Invalid equipment field' => 'EQUIPMENT_FIELD', 'Invalid equipment rule' => 'EQUIPMENT_RULE', 'Invalid equipment question' => 'EQUIPMENT_QUESTION',
 		'Invalid BERGCOLD identity field' => 'ITEM_FIELD', 'Invalid BERGCOLD input field' => 'INPUT_FIELD', 'Invalid BERGCOLD selection step' => 'SELECTION_STEP',
 		'Invalid fluid field' => 'FLUID', 'Invalid fluid values' => 'FLUID', 'Ambiguous fluid values' => 'FLUID', 'Invalid fluid settings' => 'FLUID', 'Invalid fluid concentration field' => 'FLUID',
 		'Invalid hydraulic field' => 'HYDRAULICS', 'Invalid hydraulic settings' => 'HYDRAULICS', 'Invalid or cyclic field dependency' => 'DEPENDENCY', 'Unknown or ambiguous dependency value' => 'DEPENDENCY',
@@ -427,8 +427,8 @@ class Admin_Service_InquiryForms
 		foreach($local as $name => $field) if(isset($field['depends_on']) && (!is_string($field['depends_on']) || ($names[$field['depends_on']] ?? null) !== $step)) $errors[] = ['ERROR_FIELD_PARENT', $step, $name, is_string($field['depends_on']) ? $field['depends_on'] : ''];
 	}
 
-	// System bindings and rules under _settings stay as stored; presentation (explanations), the equipment step, its hints and the
-	// hydraulic field mapping (checked by Shops_Model_FormConfig::bergcoldSettings) may change.
+	// System bindings and rules under _settings stay as stored; presentation (explanations), the equipment step, its hints and
+	// follow-up questions and the hydraulic field mapping (checked by Shops_Model_FormConfig::bergcoldSettings) may change.
 	private function protectedSettings(array $config, string $stored): array
 	{
 		$old = json_decode($stored, true, 64);
@@ -448,7 +448,7 @@ class Admin_Service_InquiryForms
 		if(is_array($settings['selection'] ?? null)) {
 			unset($settings['selection']['explanations']);
 			if(Items_Service_SelectionMethods::cooling((string)($settings['selection']['method'] ?? ''))) unset($settings['selection']['hydraulics']);
-			if(is_array($settings['selection']['equipment'] ?? null)) unset($settings['selection']['equipment']['step'], $settings['selection']['equipment']['hints']);
+			if(is_array($settings['selection']['equipment'] ?? null)) unset($settings['selection']['equipment']['step'], $settings['selection']['equipment']['hints'], $settings['selection']['equipment']['questions']);
 		}
 		return $settings;
 	}
@@ -467,7 +467,7 @@ class Admin_Service_InquiryForms
 	{
 		$selection = $config['_settings']['selection'] ?? [];
 		return (string)match($contract) {
-			'EQUIPMENT_STEP', 'EQUIPMENT_RULE' => $selection['equipment']['step'] ?? '',
+			'EQUIPMENT_STEP', 'EQUIPMENT_RULE', 'EQUIPMENT_QUESTION' => $selection['equipment']['step'] ?? '',
 			'EQUIPMENT_FIELD' => $selection['equipment']['field'] ?? '',
 			'ITEM_FIELD' => $selection['item_field'] ?? '',
 			'SELECTION_STEP' => $selection['step'] ?? '',

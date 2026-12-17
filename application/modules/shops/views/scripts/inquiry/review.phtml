@@ -12,6 +12,10 @@ foreach($offer['groups'] ?? [] as $group) {
 }
 // Packages first, then single options.
 usort($chosen, static fn($a, $b): int => (int)!empty($b['fixed']) <=> (int)!empty($a['fixed']));
+// Follow-up points of the choice: the version hint and the features asked about below (optional answers).
+$summary = new Shops_Service_InquirySummary($locale, fn(string $key, array $args = []): string => $this->translate($key, $args));
+$checks = $offer['checks'] ?? [];
+$asked = array_values(array_filter($checks, static fn(array $check): bool => !empty($check['answered']) || !empty($check['open'])));
 $open = array_merge(array_column(array_filter($chosen, static fn($option): bool => $option['status'] !== 'priced' || $option['price'] === null), 'title'), $supplier);
 ?>
 <section class="inquiry-review" aria-labelledby="inquiry-review-title">
@@ -25,6 +29,14 @@ $open = array_merge(array_column(array_filter($chosen, static fn($option): bool 
 		<dt><?= $label('SHOPS_EQUIPMENT_TITLE'); ?></dt>
 		<dd><?= $chosen ? $this->escape(implode(', ', array_column($chosen, 'title'))) : $label('SHOPS_EQUIPMENT_BASE_ONLY'); ?>
 			<?php if($supplier): ?><br><?= $label('SHOPS_INQUIRY_REVIEW_SUPPLIER', [implode(', ', $supplier)]); ?><?php endif; ?></dd>
+		<?php foreach($checks as $check) if(in_array($check['feature'], Items_Service_OptionRules::VERSIONS, true)): ?>
+		<dt><?= $label('INQUIRY_SUMMARY_VERSION'); ?></dt>
+		<dd class="inquiry-review-version"><?= $this->escape($summary->version($check, $offer['base_unit']['cooling_capacity_kW'] ?? null, $offer['base_unit']['refrigerant'] ?? null)); ?></dd>
+		<?php endif; ?>
+		<?php if($asked): ?>
+		<dt><?= $label('SHOPS_INQUIRY_REVIEW_QUESTIONS'); ?></dt>
+		<dd><?= $label('SHOPS_INQUIRY_REVIEW_QUESTIONS_TEXT', [implode(', ', array_unique(array_map([$summary, 'feature'], $asked)))]); ?></dd>
+		<?php endif; ?>
 		<?php if($shown && !empty($offer['totals'])): ?>
 		<dt><?= $label($offer['totals']['complete'] ? 'SHOPS_EQUIPMENT_TOTAL' : 'SHOPS_EQUIPMENT_SUBTOTAL'); ?></dt>
 		<dd><strong><?= $offer['totals']['known'] === null ? $label('SHOPS_EQUIPMENT_ON_REQUEST') : $money(Shops_Service_SelectionEquipment::units($offer['totals']['known'])); ?></strong>

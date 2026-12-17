@@ -576,4 +576,6 @@
 	'SHOPS_INQUIRY_REVIEW_MODEL' => 'Modell',
 	'SHOPS_INQUIRY_REVIEW_SUPPLIER' => 'Auswahl durch uns: %s',
 	'SHOPS_INQUIRY_REVIEW_CHANGE' => 'Modell oder Ausstattung ändern',
+	'SHOPS_INQUIRY_REVIEW_QUESTIONS' => 'Rückfragen',
+	'SHOPS_INQUIRY_REVIEW_QUESTIONS_TEXT' => 'Zu %s fragen wir unten kurz nach. Die Angaben sind freiwillig; was offen bleibt, klären wir mit Ihnen.',
 );

@@ -8,10 +8,19 @@ class Items_Service_OptionRules
 {
 	public const FIELDS = ['deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'];
 	public const DELIVERY = ['factory', 'accessory', 'service'];
-	// Registered technical references (kind[:variant]); the variant defaults to the option code.
+	// Registered technical references (kind[:variant]); the variant defaults to the option code. An option carries at most one
+	// of these calculation references.
 	// fluid_supply:<mixture> names the medium a delivery contains (Items_Service_FluidCorrection::MIXTURES); it is compared
 	// with the design medium and never used as a pump.
 	public const REFERENCES = ['hydraulic_pump', 'fluid_supply'];
+	// Registered technical features beside it (several per option, each kind once, e.g. "hydraulic_pump:P3; winter"):
+	// winter operation, piping/installation, on-site service, and versions that differ from the calculated base unit
+	// (refrigerant:<name>, water-cooled condenser, remote condenser). Product selections derive follow-up questions and review
+	// points from them; nothing here changes a calculation, price or permissibility.
+	public const FEATURES = ['winter', 'piping', 'service', 'refrigerant', 'water_cooled', 'remote_condenser'];
+	// Features that request another version than the calculated base unit; `refrigerant` needs its refrigerant as variant.
+	public const VERSIONS = ['refrigerant', 'water_cooled', 'remote_condenser'];
+	private const MAX_REFERENCES = 8;
 	public const RULES = ['includes', 'excludes', 'requires'];
 	private const MAX_CODES = 50;
 
@@ -32,14 +41,36 @@ class Items_Service_OptionRules
 		return array_values($result);
 	}
 
-	// ['kind' => ..., 'variant' => ...|null] of a registered reference, null for an empty value; throws on anything else.
+	// ['kind' => ..., 'variant' => ...|null] of the calculation reference of a technical reference list, null without one;
+	// throws on an invalid list.
 	public static function reference($value): ?array
 	{
+		return array_values(array_filter(self::references($value), static fn(array $entry): bool => in_array($entry['kind'], self::REFERENCES, true)))[0] ?? null;
+	}
+
+	// Registered features of a technical reference list, in their maintained order; throws on an invalid list.
+	public static function features($value): array
+	{
+		return array_values(array_filter(self::references($value), static fn(array $entry): bool => in_array($entry['kind'], self::FEATURES, true)));
+	}
+
+	// All entries of a technical reference list ("kind[:variant]" separated by ";" or line breaks): registered kinds only,
+	// each kind once, at most one calculation reference; throws on anything else.
+	public static function references($value): array
+	{
 		$value = trim((string)$value);
-		if($value === '') return null;
-		if(!preg_match('/^([a-z_]+)(?::([A-Za-z0-9][A-Za-z0-9._\/-]{0,63}))?$/D', $value, $match) || !in_array($match[1], self::REFERENCES, true)) throw new InvalidArgumentException('Unknown technical reference');
-		if($match[1] === 'fluid_supply' && !in_array($match[2] ?? '', Items_Service_FluidCorrection::MIXTURES, true)) throw new InvalidArgumentException('Unknown fluid supply medium');
-		return ['kind' => $match[1], 'variant' => ($match[2] ?? '') !== '' ? $match[2] : null];
+		if($value === '') return [];
+		$entries = [];
+		foreach(preg_split('/\s*[;\r\n]+\s*/u', $value) as $entry) {
+			if($entry === '') continue;
+			if(!preg_match('/^([a-z_]+)(?::([A-Za-z0-9][A-Za-z0-9._\/-]{0,63}))?$/D', $entry, $match) || !in_array($match[1], array_merge(self::REFERENCES, self::FEATURES), true) || isset($entries[$match[1]])) throw new InvalidArgumentException('Unknown technical reference');
+			$variant = ($match[2] ?? '') !== '' ? $match[2] : null;
+			if($match[1] === 'fluid_supply' && !in_array($variant ?? '', Items_Service_FluidCorrection::MIXTURES, true)) throw new InvalidArgumentException('Unknown fluid supply medium');
+			if(in_array($match[1], self::FEATURES, true) && ($match[1] === 'refrigerant' ? !preg_match('/^R-?[0-9]{2,4}[A-Za-z]{0,2}$/D', $variant ?? '') : $variant !== null)) throw new InvalidArgumentException('Invalid feature variant');
+			$entries[$match[1]] = ['kind' => $match[1], 'variant' => $variant];
+		}
+		if(count($entries) > self::MAX_REFERENCES || count(array_intersect(array_keys($entries), self::REFERENCES)) > 1) throw new InvalidArgumentException('Unknown technical reference');
+		return array_values($entries);
 	}
 
 	// Normalized option data of one import row (only the fields present); an invalid value names its field.
@@ -53,7 +84,7 @@ class Items_Service_OptionRules
 		}
 		if(array_key_exists('configgroup', $data)) $data['configgroup'] = trim((string)$data['configgroup']) !== '' ? trim((string)$data['configgroup']) : null;
 		if(array_key_exists('technicalref', $data)) {
-			try { $data['technicalref'] = self::reference($data['technicalref']) === null ? null : trim((string)$data['technicalref']); }
+			try { $data['technicalref'] = implode('; ', array_map(static fn(array $entry): string => $entry['kind'].($entry['variant'] !== null ? ':'.$entry['variant'] : ''), self::references($data['technicalref']))) ?: null; }
 			catch(InvalidArgumentException $e) { $fail('technicalref', 'option_reference'); }
 		}
 		foreach(self::RULES as $field) if(array_key_exists($field, $data)) {

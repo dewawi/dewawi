@@ -34,6 +34,8 @@ class Shops_Service_Bergcold
 					if(strlen($core::encode($proof)) > $core::MAX_EVIDENCE_BYTES) throw new RuntimeException('BERGCOLD evidence exceeds limit');
 					$candidate = array_intersect_key($proof, array_flip(['stage_key', 'cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count']));
 					$candidate['machine'] = ['sku' => (string)$item['sku'], 'title' => trim((string)$item['shoptitle']) ?: (string)$item['title']];
+					// Refrigerant of the calculated base unit: its values apply to it, a requested other version is reviewed.
+					if(($refrigerant = Shops_Service_InquirySummary::refrigerant($proof)) !== null) $candidate['refrigerant'] = $refrigerant;
 					// Water-glycol: the corrected estimate with its medium and water reference; factors and sources stay internal.
 					if(isset($proof['fluid_correction'])) $candidate['fluid'] = $proof['fluid_correction']['medium'] + ['reference_cooling_capacity_kW' => $proof['fluid_correction']['reference']['cooling_capacity_kW'], 'level' => $proof['fluid_correction']['level']];
 					$candidate['hydraulics'] = self::hydraulics($proof['hydraulics']);

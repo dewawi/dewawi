@@ -627,6 +627,7 @@
 	'INQUIRY_FORM_ERROR_EQUIPMENT_STEP' => 'The equipment step "%s" is missing or comes before the step with the model choice.',
 	'INQUIRY_FORM_ERROR_EQUIPMENT_FIELD' => 'The equipment field "%s" must be an optional, empty hidden field without dependency in the equipment step.',
 	'INQUIRY_FORM_ERROR_EQUIPMENT_RULE' => 'An equipment rule is invalid.',
+	'INQUIRY_FORM_ERROR_EQUIPMENT_QUESTION' => 'The equipment follow-up questions are invalid: each feature (winter, piping, service, refrigerant, water_cooled, remote_condenser) may occur once and may only name optional fields of a step after the equipment step “%s” that no other field depends on.',
 	'INQUIRY_FORM_ERROR_ITEM_FIELD' => 'The model field "%s" must be an optional, empty hidden field without dependency after the calculation step.',
 	'INQUIRY_FORM_ERROR_INPUT_FIELD' => 'An input field of the sizing (cooling capacity in kW, supply and ambient temperature in °C) is missing, not required, has another unit or comes after the calculation step.',
 	'INQUIRY_FORM_ERROR_SELECTION_STEP' => 'The calculation step "%s" is missing or is the last step.',

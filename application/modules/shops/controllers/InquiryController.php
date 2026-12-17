@@ -14,6 +14,8 @@ class Shops_InquiryController extends Shops_Controller_Action
 	protected string $csrfToken = '';
 	// Form bounds only; each calculation and submission verifies its inputs against the locked publication again.
 	protected ?array $bergcoldRanges = null;
+	// Follow-up question fields per evaluated value set (see questionFields()).
+	protected array $questionCache = [];
 
 	public function init()
 	{
@@ -224,8 +226,12 @@ class Shops_InquiryController extends Shops_Controller_Action
 
 			if ($step === $this->combinedStep() && $this->evaluateSelection(array_merge([], ...array_values((array)$this->formDataSession->formData)))['invalid']) return $this->bergcoldSelectionChanged();
 			$equipmentStep = $selectionSettings['equipment']['step'] ?? null;
-			if (Items_Service_SelectionMethods::cooling($selectionSettings['method'] ?? '') && $equipmentStep !== null && $step === (string)$equipmentStep
-				&& !$this->equipmentOffer(array_merge([], ...array_values((array)$this->formDataSession->formData)))['valid']) return $this->equipmentChanged();
+			if (Items_Service_SelectionMethods::cooling($selectionSettings['method'] ?? '') && $equipmentStep !== null && $step === (string)$equipmentStep) {
+				$offer = $this->equipmentOffer(array_merge([], ...array_values((array)$this->formDataSession->formData)));
+				if (!$offer['valid']) return $this->equipmentChanged();
+				// Answers to follow-up questions the changed equipment no longer brings are dropped; other answers stay.
+				foreach ($offer['questions'] as $field => $asked) if (!$asked) foreach (array_keys((array)$this->formDataSession->formData) as $id) unset($this->formDataSession->formData[$id][$field]);
+			}
 
 			if (($this->inquirySettings()['selection']['method'] ?? 'form_calc') === 'form_calc' && $this->hasCalculation($this->formConfig[$step])) {
 				$suggestions = $this->calculateSuggestions($this->formConfig[$step], $formValues);
@@ -366,7 +372,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 					$equipment = $equipmentField === null ? null : function(array $selected) use ($allFormValues, $equipmentField, $equipmentValue): ?array {
 						$offer = $this->equipmentOffer([$equipmentField => $equipmentValue] + $allFormValues, $selected);
 						if(!$offer['valid']) throw new DomainException('Selection equipment changed', Shops_Service_SelectionEquipment::CHANGED);
-						return $offer['machine'] === null ? null : Shops_Service_SelectionEquipment::evidence($offer);
+						return $offer['machine'] === null ? null : Shops_Service_SelectionEquipment::evidence($offer, $offer['checks']);
 					};
 					try { $stored = (new Shops_Service_Bergcold())->submit($this->formRow, $allFormValues, $storedData, $submittedToken, $equipment); }
 					catch(DomainException|InvalidArgumentException $e) {
@@ -501,6 +507,13 @@ class Shops_InquiryController extends Shops_Controller_Action
 		if(($selection['method'] ?? '') === 'variant_config') {
 			$values = array_merge([], ...array_values((array)($this->formDataSession->formData ?? [])));
 			$config = (new Shops_Service_InquirySelection())->variantFormConfig($config, $selection, $values);
+		}
+		// Follow-up questions are part of the form only while the verified equipment brings their feature, so other answers
+		// are neither shown, validated nor stored.
+		$questions = array_merge([], ...array_column((array)($selection['equipment']['questions'] ?? []), 'fields'));
+		if($questions && isset($config[$step]) && array_intersect($questions, array_column($config[$step], 'name'))) {
+			$asked = $this->questionFields();
+			$config[$step] = array_values(array_filter($config[$step], static fn($field): bool => !is_array($field) || ($asked[$field['name'] ?? ''] ?? true)));
 		}
 		$form = new Shops_Form_DynamicForm(
 			$config,
@@ -659,7 +672,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 		$equipment = $mapping['equipment'];
 		$selected ??= $this->evaluateSelection($values)['selected'] ?? null;
 		$item = $selected === null ? null : (new Shops_Model_DbTable_Item())->getItemBySku((string)$selected['machine']['sku']);
-		if($item === null) return ['available' => false, 'machine' => null, 'field' => $equipment['field'], 'value' => '', 'valid' => true];
+		if($item === null) return ['available' => false, 'machine' => null, 'field' => $equipment['field'], 'value' => '', 'valid' => true, 'checks' => [], 'questions' => Shops_Service_SelectionEquipment::questionFields($equipment, [])];
 		$definitions = [];
 		foreach(Shops_Model_FormConfig::normalize($this->formConfig) as $fields) foreach($fields as $field) $definitions[$field['name']] = $field;
 		$summary = new Shops_Service_InquirySummary(DEEC_Translate::normalizeLocale((string)($this->_site['language'] ?? '')), [$this->view, 'translate']);
@@ -675,7 +688,19 @@ class Shops_InquiryController extends Shops_Controller_Action
 		$offer['hydraulics'] = ($selected['hydraulics']['status'] ?? null) === 'calculated' ? $selected['hydraulics'] : null;
 		$offer = Shops_Service_SelectionEquipment::technical($offer, $offer['hydraulics']);
 		$offer['explanations'] = (new Items_Service_SelectionMethods())->explanations($selection);
+		// Follow-up points of the verified choice with the answers given so far; the values shown apply to the base unit.
+		$offer['checks'] = Shops_Service_SelectionEquipment::answered(Shops_Service_SelectionEquipment::checks($offer), $equipment, $definitions, $values);
+		$offer['questions'] = Shops_Service_SelectionEquipment::questionFields($equipment, $offer['checks']);
+		$offer['base_unit'] = ['cooling_capacity_kW' => $selected['cooling_capacity_kW'] ?? null, 'refrigerant' => $selected['refrigerant'] ?? null];
 		return $offer;
+	}
+
+	// [field => asked] of the configured follow-up questions for the visitor's current verified equipment (no model: none asked).
+	protected function questionFields(): array
+	{
+		$values = array_merge([], ...array_values((array)($this->formDataSession->formData ?? [])));
+		$key = hash('sha256', serialize($values));
+		return $this->questionCache[$key] ??= $this->equipmentOffer($values)['questions'] ?? [];
 	}
 
 	// Changed equipment, prices or availability are shown for review in the equipment step; nothing is submitted silently.

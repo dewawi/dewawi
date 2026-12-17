@@ -25,7 +25,9 @@ class Shops_Service_InquirySummary
 		$selection = is_array($data['_selection'] ?? null) ? $data['_selection'] : [];
 		$cooling = Items_Service_SelectionMethods::cooling($selection['method'] ?? $settings['method'] ?? '');
 		$machine = $cooling ? $this->machine($data, $row) : null;
-		$requirements = $contact = [];
+		$requirements = $contact = $answers = [];
+		// Answers to follow-up questions of the chosen equipment are shown with it (fields documented with the evidence).
+		$asked = array_flip(array_merge([], ...array_column((array)($machine['equipment']['checks'] ?? []), 'answered')));
 		foreach($data as $name => $value) {
 			$name = (string)$name;
 			$definition = is_array($data['_fields'][$name] ?? null) ? $data['_fields'][$name] : ($definitions[$name] ?? []);
@@ -34,7 +36,8 @@ class Shops_Service_InquirySummary
 			$text = $this->value($value, $definition);
 			if($text === '') continue;
 			$entry = ['label' => $this->t((string)($definition['label'] ?? '') ?: ucfirst(str_replace(['_', '-'], ' ', $name))), 'value' => $text];
-			if(in_array(strtolower($name), self::CONTACT_FIELDS, true) || in_array($definition['type'] ?? '', ['email', 'tel'], true)) $contact[] = $entry;
+			if(isset($asked[$name])) $answers[] = $entry + ['key' => 'answer'];
+			elseif(in_array(strtolower($name), self::CONTACT_FIELDS, true) || in_array($definition['type'] ?? '', ['email', 'tel'], true)) $contact[] = $entry;
 			else $requirements[] = $entry;
 		}
 		$message = trim((string)($data['message'] ?? $data['nachricht'] ?? ''));
@@ -54,6 +57,7 @@ class Shops_Service_InquirySummary
 			$sections[] = ['key' => 'selected', 'title' => $this->t('INQUIRY_SUMMARY_SELECTED'), 'rows' => $this->machineRows($machine)];
 			if(is_array($machine['equipment'])) {
 				$sections[] = ['key' => 'equipment', 'title' => $this->t('INQUIRY_SUMMARY_EQUIPMENT'), 'rows' => $this->equipmentRows($machine['equipment'], $internal, $machine['evidence']['hydraulics'] ?? null)];
+				if(!empty($machine['equipment']['checks'])) $sections[] = ['key' => 'checks', 'title' => $this->t('INQUIRY_SUMMARY_CHECKS'), 'rows' => array_merge($this->checkRows($machine['equipment']['checks'], $machine['evidence'], $internal), $answers)];
 				if($machine['equipment']['reviews']) $notes[] = $this->t('INQUIRY_SUMMARY_NOTE_EQUIPMENT');
 			}
 			if($internal) $sections[] = ['key' => 'technical', 'title' => $this->t('INQUIRY_SUMMARY_TECHNICAL'), 'rows' => $this->technicalRows($machine)];
@@ -154,6 +158,42 @@ class Shops_Service_InquirySummary
 		if(is_array($equipment['totals'])) $rows[] = ['key' => 'total', 'label' => $this->t($equipment['totals']['complete'] ? 'INQUIRY_SUMMARY_EQUIPMENT_TOTAL' : 'INQUIRY_SUMMARY_EQUIPMENT_SUBTOTAL'),
 			'value' => $equipment['totals']['known'] === null ? $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST') : $money($equipment['totals']['known'], $equipment['totals']['currency'])];
 		return $rows;
+	}
+
+	// Follow-up points of the chosen equipment: the version hint (performance applies to the calculated base unit), each feature
+	// with the options that bring it and its questions left open; internally also what sales checks.
+	private function checkRows(array $checks, array $evidence, bool $internal): array
+	{
+		$rows = [];
+		foreach($checks as $check) if(in_array($check['feature'], Items_Service_OptionRules::VERSIONS, true)) $rows[] = ['key' => 'version', 'label' => $this->t('INQUIRY_SUMMARY_VERSION'), 'value' => $this->version($check, $evidence['cooling_capacity_kW'] ?? null, self::refrigerant($evidence))];
+		foreach($checks as $check) {
+			$value = implode(', ', $check['options']);
+			if(!empty($check['open'])) $value .= ' · '.$this->t('INQUIRY_SUMMARY_CHECK_OPEN', [implode(', ', array_map(fn(string $label): string => $this->t($label), $check['open']))]);
+			if($internal) $value .= ' · '.$this->t('INQUIRY_SUMMARY_CHECK_'.strtoupper($check['feature']));
+			$rows[] = ['key' => 'check', 'label' => $this->feature($check), 'value' => $value];
+		}
+		return $rows;
+	}
+
+	public function feature(array $check): string
+	{
+		return $this->t('INQUIRY_SUMMARY_FEATURE_'.strtoupper($check['feature']), [(string)($check['variant'] ?? '')]);
+	}
+
+	// "The 25.15 kW and the reserve apply to the base unit with R454B. We check the requested version with R513A for your
+	// operating point." Missing values are left out; nothing is claimed for the version.
+	public function version(array $check, $capacity, ?string $refrigerant): string
+	{
+		$capacity = is_numeric($capacity) ? $this->number($capacity, 2) : null;
+		$base = $this->t('INQUIRY_SUMMARY_VERSION_BASE'.($capacity !== null ? '_CAPACITY' : '').($refrigerant !== null ? '_REFRIGERANT' : ''), array_values(array_filter([$capacity, $refrigerant], static fn($value): bool => $value !== null)));
+		return $base.' '.$this->t('INQUIRY_SUMMARY_VERSION_'.strtoupper($check['feature']), [(string)($check['variant'] ?? '')]);
+	}
+
+	// Refrigerant of the calculated base unit when all its compressors share one.
+	public static function refrigerant(array $evidence): ?string
+	{
+		$refrigerants = array_values(array_unique(array_map(static fn($compressor): string => is_array($compressor) ? (string)($compressor['curve']['refrigerant'] ?? '') : '', (array)($evidence['compressors'] ?? []))));
+		return count($refrigerants) === 1 && $refrigerants[0] !== '' ? $refrigerants[0] : null;
 	}
 
 	// Public confirmation of a stored inquiry, taken field by field from its build() result: number, model, the known net sum
