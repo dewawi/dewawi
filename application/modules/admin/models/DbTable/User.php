@@ -18,6 +18,25 @@ class Admin_Model_DbTable_User extends DEEC_Model_DbTable_Entity
 		return $data;
 	}
 
+	/**
+	 * A copy takes over the profile and, through the controller, the permissions, and is completed like a new account:
+	 * deactivated, with an unknown password and without the source's address and stored SMTP password, so nobody can log
+	 * in with the source's password or send with its account. Its user name is one no account has yet.
+	 */
+	protected function prepareCopyData(array $data): array
+	{
+		$username = (string)$data['username'];
+		$data = parent::prepareCopyData($data);
+		for ($number = 2; $this->getAdapter()->fetchOne('SELECT 1 FROM user WHERE username = ?', [$username . $number]); $number++);
+		$data['username'] = $username . $number;
+		$data['password'] = DEEC_Password::hash(bin2hex(random_bytes(16)));
+		$data['email'] = '';
+		$data['activated'] = 0;
+		$data['logintime'] = null;
+		foreach (DEEC_Mail_Smtp::SECRETS as $field) $data[$field] = null;
+		return $data;
+	}
+
 	public function getUser($id)
 	{
 		$id = (int)$id;

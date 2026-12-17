@@ -683,6 +683,28 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check('Zweites Unternehmen' in message and 'Änderungen gespeichert' not in message, f'Message after the full move wrong: {message}')
         sql("UPDATE user SET clientid = 1 WHERE id = 2; UPDATE permission SET clientid = 1 WHERE userid = 2")
 
+        # A copy is a new, deactivated account with the permissions of its source: its own unknown password, no address and
+        # no stored SMTP password of the source, and a user name no account has (copied twice: two names).
+        sql("UPDATE user SET smtphost = 'smtp.example.invalid', smtpuser = 'clerk', smtppass = 'legacy-secret', smtpbinding = REPEAT('a', 64), smtpcredential = 'sealed' WHERE id = 2")
+        copies = []
+        for _ in range(2):
+            status, _, page, _ = admin.request('POST', '/admin/user/copy/id/2', {}, ajax=True)
+            result = json.loads(page) if status == 200 else {}
+            check(result.get('ok') is True, f'Copy of the account refused: {status} {page[:200]}')
+            copies.append(int(result['id']))
+        values = [sql(f"SELECT CONCAT_WS('|', username, email, activated, clientid, admin, IFNULL(smtppass, '-'), IFNULL(smtpbinding, '-'), IFNULL(smtpcredential, '-'), smtpuser) FROM user WHERE id = {uid}")
+                  for uid in copies]
+        check(values == ['auth-clerk2||0|1|0|-|-|-|clerk', 'auth-clerk3||0|1|0|-|-|-|clerk'], f'Copied accounts wrong: {values}')
+        check(len({stored(2), *map(stored, copies)}) == 3, 'A copy took over the password of its source')
+        permissions = {sql(f"SELECT CONCAT_WS('|', clientid, `default`, contacts) FROM permission WHERE userid = {uid}") for uid in [2, *copies]}
+        check(len(permissions) == 1, f'The copy did not take the permissions along: {permissions}')
+        # Neither deactivated nor after an activation does the source's password open a copy.
+        failed('auth-clerk2', new, note='(copy, deactivated)')
+        sql(f'UPDATE user SET activated = 1 WHERE id = {copies[0]}')
+        failed('auth-clerk2', new, note='(copy, activated)')
+        sql(f"DELETE FROM user WHERE id IN ({copies[0]}, {copies[1]}); DELETE FROM permission WHERE userid IN ({copies[0]}, {copies[1]});"
+            " UPDATE user SET smtphost = NULL, smtpuser = NULL, smtppass = NULL, smtpbinding = NULL, smtpcredential = NULL WHERE id = 2")
+
         # The language of the header changes the page language, also of this form.
         check(admin.request('POST', '/users/user/language', {'language': 'en_US'}, ajax=True)[0] == 200, 'Language switch refused')
         status, _, page, _ = admin.request('GET', '/admin/user/edit/id/2')

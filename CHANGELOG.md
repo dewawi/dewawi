@@ -252,6 +252,11 @@ Entwicklungsstand.
   nach einem Mandantenwechsel zurück in den bisherigen Mandanten dessen Postfächer über die dort
   verbliebenen Mitgliedschaften weiter lesen und KI-Prüfungen anfordern; das ist nicht mehr
   möglich.
+- Benutzerverwaltung: „Kopieren“ legte ein aktives Konto mit dem Passwort, der E-Mail-Adresse
+  und dem gespeicherten SMTP-Passwort des Originals an; mit dem Passwort des Originals ließ sich
+  die Kopie anmelden. Eine Kopie übernimmt jetzt Profil und Rechte, ist aber wie ein neuer
+  Benutzer deaktiviert, hat ein unbekanntes Passwort, keine E-Mail-Adresse und kein SMTP-Passwort
+  und erhält einen noch freien Benutzernamen.
 - Nur TLS/STARTTLS mit Zertifikatsprüfung, Netzwerkrichtlinie gegen interne Ziele,
   IMAP-Befehls-Allowlist ohne schreibende Befehle. IMAP-Passwörter werden mit dem
   Installationsschlüssel `configs/mail-credentials.key` verschlüsselt; gespeicherte
