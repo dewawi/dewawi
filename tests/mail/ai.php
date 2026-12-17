@@ -696,7 +696,7 @@ check($db->fetchRow("SELECT workstate, workuserid, folder FROM mailmessage WHERE
 check(fails(fn() => $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_NONE' && fails(fn() => $inbox(1552)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_NONE'
 	&& $jobs("state = 'queued'") === 26 && $bulks() === 1, 'A double click or a second editor queues nothing twice');
 $offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
-check($offer['count'] === 1 && $offer['progress'] === ['state' => 'active', 'total' => 26, 'processed' => 0, 'remaining' => 26, 'skipped' => 0, 'failed' => 0, 'finished' => null, 'delay' => null]
+check($offer['count'] === 1 && $offer['progress'] === ['state' => 'active', 'total' => 26, 'processed' => 0, 'remaining' => 26, 'skipped' => 0, 'failed' => 0, 'unknown' => 0, 'finished' => null, 'delay' => null]
 	&& $inbox(1551)->messages($stockBox, 1, Mail_Model_Inbox::filter(['aistate' => 'pending']), $utc)['total'] === 26, 'Progress, the pending filter and the later arrival as the only unchecked one');
 check($inbox(1554)->bulkOffer($stockBox, null, [], $utc)['progress']['remaining'] === 26, 'Readers see the progress');
 $hint = $inbox(1552)->hint($inbox(1552)->message($existing[20]));

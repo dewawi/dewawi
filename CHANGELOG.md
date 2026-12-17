@@ -693,6 +693,15 @@ Entwicklungsstand.
   Rückgabe des Rechts doch gesendet werden. Sie enden jetzt mit den übrigen Prüfungen dieses
   Benutzers in derselben Transaktion; ein spätes Ergebnis wird verworfen, der Aufruf bleibt
   gezählt. Prüfungen anderer Bearbeiter und automatische Prüfungen von Neueingängen bleiben.
+- KI-Bestandsprüfung: Eine später einzeln wiederholte Nachricht fiel aus dem Fortschritt heraus
+  (aus „2 von 2 geprüft“ wurde „1 von 2“). Der Fortschritt behält jetzt das Ergebnis, das die
+  Bestandsprüfung für sie hatte; die Einzelprüfung wird von deren Stopp nicht beendet und belebt
+  sie nicht wieder. Früher abgelöste Nachrichten erscheinen als „nicht mehr zuzuordnen“.
+- „Was ist offen?“ zählte Nachrichten mit gültigem Ergebnis, deren erneute Prüfung verworfen wurde,
+  als ungeprüft; die Zahl entspricht jetzt dem Filter „Ungeprüft“.
+- Posteingang: Die gemeinsame Leiste zählte nur zur KI-Prüfung angehakte Zeilen als zu verschieben.
+  Sie zeigt die zu verschiebende Anzahl jetzt getrennt vom KI-Zähler; ohne JavaScript wird ein
+  Verschieben mit einer nicht verschiebbaren Zeile mit verständlichem Hinweis abgelehnt.
 
 ### SQL/Schema
 
@@ -791,10 +800,17 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/024-mail-ai-repeat.sql` (hängt von 023 ab): `mailai.checked` (Zeitpunkt
   des gültigen KI-Ergebnisses, bleibt bei erneuter Prüfung bis zu deren Erfolg erhalten). Bestehende
   Ergebnisse (`state = 'done'`) übernehmen ihren Abschlusszeitpunkt; sonst keine Datenänderung.
+- Migration `1.1.9-1.2.0/025-mail-ai-bulk-state.sql` (hängt von 024 ab): `mailai.bulkstate` (Stand
+  einer Nachricht in ihrer Bestandsprüfung, als eine spätere Anforderung sie übernahm). Bestehende
+  Einträge bleiben leer; keine Datenänderung.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
+- Die Migrationen `1.1.9-1.2.0/023` bis `025` (KI-Hinweise) bietet die Updateseite nur über den
+  Terminalweg an: den nach der Freigabe angezeigten Befehl (`tools/update-hosting.php …
+  --command=execute --request=<id>`) einmal als Benutzer des Webservers ausführen; siehe
+  [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
 - `files/mail/` und alle Unterordner müssen echte Verzeichnisse (keine Verknüpfungen) sein, in
   die Webserver und Abruf-Worker schreiben dürfen (gleicher Benutzer oder gemeinsame Gruppe);
   sonst wird jeder Versand aus „E-Mail schreiben“ vor der Übergabe angehalten.

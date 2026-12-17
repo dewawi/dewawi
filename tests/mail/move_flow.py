@@ -134,17 +134,21 @@ check('class="dw-mail-move-one"' in message and '>Archivieren<' in message and '
 check('class="dw-mail-move-one"' not in reader.get(f'/mail/index/message/id/{teamids[0]}?mailbox={team}')[1], 'Reader message page: no move')
 
 # --- Refused requests ---------------------------------------------------------------------------------------------------
-base = dict(bar['fields'], target='archive')
+# The rows ticked are those of the page that shows them; the other page did not offer them for moving.
+holder, other = (bar, page2) if str(ids[0]) in bar['fields']['shown'].split(',') else (page2, bar)
+base = dict(holder['fields'], target='archive')
 pick = [('pick[]', ids[0]), ('pick[]', ids[1])]
+check(str(ids[1]) in holder['fields']['shown'].split(',') and str(ids[0]) not in other['fields']['shown'].split(','), 'Both ticked rows on one page')
 refusals = {
     'GET': owner.get(f'/mail/index/move?mailbox={own}&target=archive&pick[]={ids[0]}')[0], 'GET back': owner.get('/mail/index/moveback?move=1')[0],
     'no token': owner.post('/mail/index/move', list(base.items()) + pick, token=False)[0], 'reader': reader.post('/mail/index/move', {'id': teamids[0], 'target': 'trash', 'token': 'a' * 32})[0],
     'reader list': reader.post('/mail/index/move', {'mailbox': team, 'target': 'trash', 'token': 'a' * 32, 'pick[]': teamids[0]})[0],
     'other tenant': foreign.post('/mail/index/move', list(base.items()) + pick)[0], 'invalid target': owner.post('/mail/index/move', list(dict(base, target='delete').items()) + pick)[0],
     'invalid id': owner.post('/mail/index/move', {'id': 'x', 'target': 'archive', 'token': 'a' * 32})[0], 'invalid token': owner.post('/mail/index/move', {'id': ids[0], 'target': 'archive', 'token': 'x'})[0],
-    'invalid pick': query(location(owner.post('/mail/index/move', list(base.items()) + [('pick[]', 'x')]))).get('notice'), 'invalid move back': owner.post('/mail/index/moveback', {'move': 'x', 'token': 'a' * 32})[0]}
+    'invalid pick': query(location(owner.post('/mail/index/move', list(base.items()) + [('pick[]', 'x')]))).get('notice'),
+    'not offered': query(location(owner.post('/mail/index/move', list(dict(other['fields'], target='archive').items()) + pick))).get('notice'), 'invalid move back': owner.post('/mail/index/moveback', {'move': 'x', 'token': 'a' * 32})[0]}
 check(refusals == {'GET': 405, 'GET back': 405, 'no token': 403, 'reader': 403, 'reader list': 403, 'other tenant': 404, 'invalid target': 404, 'invalid id': 404, 'invalid token': 404, 'invalid pick': ['move_none'],
-                   'invalid move back': 404} and jobs() == 0 and server('Archive') == [], f'Refused without a request or a change on the server; invalid rows are no selection: {refusals}')
+                   'not offered': ['move_mixed'], 'invalid move back': 404} and jobs() == 0 and server('Archive') == [], f'Refused without a request or a change on the server; invalid rows are no selection: {refusals}')
 answer = owner.post('/mail/index/move', list(base.items()))
 check(answer[0] == 302 and query(location(answer)).get('notice') == ['move_none'] and 'Keine Nachricht zum Verschieben ausgewählt.' in owner.get(location(answer).replace(address, ''))[1], 'Nothing ticked: a notice')
 answer = owner.post('/mail/index/move', list(dict(base, everything='1', digest='0' * 64).items()))
@@ -267,5 +271,86 @@ for locale, text in texts.items():
         last = php("echo json_encode((int)$db->fetchOne('SELECT MAX(id) FROM mailmove WHERE restoreof IS NULL AND userid = 2401'));")
         shoot(f'move-outcome-{lang}', f'/mail/index?mailbox={own}&moved={last}&{q}', width, 900 if width > 500 else 1800)
 check(php("echo json_encode((int)$db->fetchOne(\"SELECT COUNT(*) FROM mailmove WHERE state = 'queued'\"));") == 0 and php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailboxid IN ({own}, {team})'));") == 0, 'Nothing waiting, no AI work item')
+
+# --- One bar for moving and the AI check: each counts its own rows (follow-up of 17.12.2026) ------------------------------
+# In "Lager" 2402 may move and check: an imported message without a server location may only be checked, a message whose
+# check already waits may only be moved, the others both. Without scripts a move with a row it did not offer is refused
+# with a notice and a check takes only the rows it offered; with scripts the bar counts both apart and a move leaves the
+# rows for the check out.
+mixed = php(f"""$now = gmdate('Y-m-d H:i:s');
+$access = $db->fetchAll('SELECT * FROM mailaiaccess WHERE clientid = 1');
+$db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 50, ?, ?, ?, 0) ON DUPLICATE KEY UPDATE enabled = 1, dailylimit = 50, credential = COALESCE(credential, VALUES(credential))',
+	[DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'fake-move-flow-' . bin2hex(random_bytes(12))), $now, $now]);
+$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => {team}]);
+$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => {team}, 'sourcekey' => hash('sha256', 'moveflow imported'), 'source' => 'import', 'subject' => 'Lager importiert', 'fromname' => 'Kunde',
+	'fromaddress' => 'kunde@kunde.test', 'bodytext' => 'Importiert', 'receivedutc' => $now, 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/moveflow/imported', 'rawsize' => 1,
+	'rawsha256' => hash('sha256', 'moveflow imported raw'), 'created' => $now]);
+echo json_encode(['access' => $access, 'imported' => (int)$db->lastInsertId()]);""")
+imported = mixed['imported']
+reset_ai = lambda: php(f"""$db->query('DELETE FROM mailai WHERE mailboxid = {team}');
+$db->query("INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) SELECT clientid, mailboxid, id, rawsha256, 'manual', 2402, 'waiting', UTC_TIMESTAMP(), UTC_TIMESTAMP() FROM mailmessage WHERE id = {teamids[1]}"); echo 'null';""")
+reset_ai()
+ai_jobs = lambda: php(f"echo json_encode($db->fetchPairs('SELECT mailmessageid, CONCAT(origin, \\' \\', state) FROM mailai WHERE mailboxid = {team} ORDER BY mailmessageid'));")
+listing = f'/mail/index?mailbox={team}'
+body = member.get(listing)[1]
+rows = {int(v): (bool(move), kind) for v, move, kind in re.findall(r'form="mail-pick" name="pick\[\]" value="(\d+)"( data-mail-move)?(?: data-mail-ai-kind="([a-z]+)")?', body)}
+seen = dict(re.findall(r'<input type="hidden" form="mail-pick" name="(seen\[\d+\])" value="([^"]+)">', body))
+check(rows == {imported: (False, 'new'), teamids[0]: (True, 'new'), teamids[1]: (True, ''), teamids[2]: (True, 'new'), teamids[3]: (True, 'new')} and 'data-mail-ai-check' in body and 'name="target"' in body,
+      f'Mixed bar: rows to check only, to move only and to do both: {rows}')
+teambar = form(body)
+# Without scripts: the check takes only the rows offered for it; one stays a single check.
+answer = member.post('/mail/index/check', list(teambar['fields'].items()) + list(seen.items()) + [('pick[]', imported), ('pick[]', teamids[1]), ('pick[]', teamids[0])])
+check(query(location(answer)).get('checked') == ['2-0-0-0'] and ai_jobs() == {str(imported): 'select queued', str(teamids[0]): 'select queued', str(teamids[1]): 'manual waiting'}, f'Check without scripts: the two offered for it: {ai_jobs()}')
+reset_ai()
+answer = member.post('/mail/index/check', list(teambar['fields'].items()) + list(seen.items()) + [('pick[]', teamids[1]), ('pick[]', teamids[0])])
+check(query(location(answer)).get('checked') == ['1-0-0-0'] and ai_jobs() == {str(teamids[0]): 'manual waiting', str(teamids[1]): 'manual waiting'}, f'A waiting row ticked too: one single check: {ai_jobs()}')
+reset_ai()
+# Without scripts: a move with a row offered for the check only is refused with a notice; the rows offered for moving move.
+answer = member.post('/mail/index/move', list(dict(teambar['fields'], target='archive').items()) + [('pick[]', imported), ('pick[]', teamids[2])])
+page = member.get(location(answer).replace(address, ''))[1]
+check(query(location(answer)).get('notice') == ['move_mixed'] and 'Es wurde nichts verschoben' in page and server('Archive', 'moveflowshared') == [], 'Mixed move without scripts: refused with a notice, nothing moved')
+answer = member.post('/mail/index/move', list(dict(teambar['fields'], target='archive').items()) + [('pick[]', teamids[1]), ('pick[]', teamids[2])])
+check('Nach „Archiv“ verschoben: 2.' in member.get(location(answer).replace(address, ''))[1] and len(server('Archive', 'moveflowshared')) == 2, 'The rows offered for moving: moved')
+undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" value="([0-9a-f]{32})"', member.get(location(answer).replace(address, ''))[1])
+member.post('/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'mailbox': team})
+check(len(server('INBOX', 'moveflowshared')) == 4 and server('Archive', 'moveflowshared') == [], 'Moved back')
+# With scripts: both numbers apart; a move leaves the row for the check out, a check the row for moving.
+mixedscript = r"""
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const visible=(el)=>el&&el.getClientRects().length>0;
+ const row=(id)=>doc().querySelector('input[name="pick[]"][value="'+id+'"]');const moves=()=>doc().querySelector('[data-mail-move-count]').textContent;const checks=()=>doc().querySelector('[data-mail-ai-count]').textContent;
+ const archive=()=>doc().querySelector('button[name=target][value=archive]');const ai=()=>doc().querySelector('[data-mail-ai-check]');
+ try {
+  await load(()=>frame.src='/mail/index?mailbox=TEAM&actor=2402&tenant=1&locale=LOCALE','list');
+  check(visible(doc().querySelector('[data-mail-move-count-wrap]'))&&moves()==='0'&&checks()==='0'&&archive().disabled&&ai().disabled&&!overflow(),'Nothing ticked');
+  row(IMPORTED).click();
+  check(moves()==='0'&&checks()==='1'&&archive().disabled&&!ai().disabled,'Ticked for the check only: nothing to move');
+  row(WAITING).click();row(BOTH).click();
+  check(moves()==='2'&&checks()==='2'&&!archive().disabled&&!ai().disabled&&!overflow(),'Mixed: two to move, two to check');
+  await load(()=>archive().click(),'move');
+  check(doc().querySelector('.dw-mail-moved')&&doc().querySelector('.dw-mail-moved').textContent.includes('2')&&!overflow(),'Two moved');
+  await load(()=>[...doc().querySelectorAll('.dw-mail-moved button')].find(b=>b.closest('form').action.includes('moveback')).click(),'undo');
+  row(IMPORTED).click();row(WAITING).click();row(BOTH).click();
+  await load(()=>ai().click(),'check');
+  check(doc().querySelector('[data-mail-ai-checked]')&&!overflow(),'Checked');
+  result.textContent='PASS: moving and checking counted apart; a move leaves the row for the check out, a check the row for moving';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+"""
+for locale, width in [('de_DE', 1280), ('en_US', 390)]:
+    reset_ai()
+    (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                     % (width, mixedscript.replace('LOCALE', locale).replace('TEAM', str(team)).replace('IMPORTED', str(imported)).replace('WAITING', str(teamids[1])).replace('BOTH', str(teamids[2]))))
+    browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-move-mixed-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
+    match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+    check(match and match.group(1).startswith('PASS:'), f'Mixed browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+    print(f'{locale} {width}px: {match.group(1)}')
+    check(ai_jobs() == {str(imported): 'select queued', str(teamids[1]): 'manual waiting', str(teamids[2]): 'select queued'} and len(server('INBOX', 'moveflowshared')) == 4 and server('Archive', 'moveflowshared') == [],
+          f'Browser {locale}: the two rows moved and back, the two rows for the check requested: {ai_jobs()}')
+    shoot(f'move-mixed-{locale[:2]}', f'{listing}&actor=2402&tenant=1&locale={locale}', width, 900 if width > 500 else 1800)
+php(f"""$db->query('DELETE FROM mailai WHERE mailboxid = {team}'); $db->delete('mailmessage', ['id = ?' => {imported}]); $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => {team}]);
+$db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); foreach (json_decode({json.dumps(json.dumps(mixed['access']))}, true) as $row) $db->insert('mailaiaccess', $row); $db->query('DELETE FROM mailaiusage WHERE clientid = 1'); echo 'null';""")
 php("imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => []]); echo 'null';")
 print(f'PASS: {checks} move HTTP, CSRF, rights and browser checks; screenshots in {shots}')

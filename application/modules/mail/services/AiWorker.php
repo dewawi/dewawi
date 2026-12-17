@@ -140,7 +140,7 @@ final class Mail_Service_AiWorker
 			$keys = implode(' OR ', array_map(static fn(array $item) => '(id = ' . (int)$item['id'] . ' AND generation = ' . (int)$item['generation'] . ' AND state = \'' . ($item['state'] === 'queued' ? 'queued' : 'waiting') . '\')', $chunk));
 			$discarded += $this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE $keys", [$now])->rowCount();
 		}
-		$this->db->query("UPDATE mailaibulk k SET k.state = 'done', k.finished = ? WHERE k.state = 'active' AND NOT EXISTS (SELECT 1 FROM mailai a WHERE a.bulkid = k.id AND a.state IN ('queued', 'waiting', 'running'))", [$now]);
+		$this->db->query("UPDATE mailaibulk k SET k.state = 'done', k.finished = ? WHERE k.state = 'active' AND NOT EXISTS (SELECT 1 FROM mailai a WHERE a.bulkid = k.id AND a.bulkstate IS NULL AND a.state IN ('queued', 'waiting', 'running'))", [$now]);
 		return $discarded;
 	}
 

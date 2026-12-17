@@ -350,7 +350,7 @@ class Mail_IndexController extends Zend_Controller_Action
 						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked]);
 				}
 			} catch (DomainException $exception) {
-				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_MOVE_CHANGED', 'MAIL_MOVE_MAX'], true)) throw $exception;
+				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_MOVE_CHANGED', 'MAIL_MOVE_MAX', 'MAIL_MOVE_MIXED'], true)) throw $exception;
 				return $this->back(['action' => 'index'] + $context + ['notice' => strtolower(substr($exception->getMessage(), 5))]);
 			}
 			$this->inbox()->moveNow($job['mailbox']);
@@ -535,7 +535,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
 	}
 
 	public function messageAction()

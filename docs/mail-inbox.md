@@ -1542,7 +1542,12 @@ members who only read see the progress only.
   also when the right is given back at once; restored rights revive nothing. The same ends the
   editor's own checks of single messages (ticked alone, from the message page, also *Jetzt prüfen*
   on a queued message). Other editors' checks and automatic checks of arrivals stay. The worker
-  still checks the editor's rights before sending and before taking over a result. Dropped messages count as unchecked and can be started again. After the end, the list
+  still checks the editor's rights before sending and before taking over a result. Dropped messages count as unchecked and can be started again. A message the check
+  finished (result, failure, manual check, skipped) and that is later checked again on its own keeps
+  that outcome in the progress (`mailai.bulkstate`): a finished check with two results stays *2 von
+  2 geprüft*; such a check is neither ended by a stop nor revives the check. Messages no longer
+  linked to the check (deleted, or detached by an earlier development version when checked again)
+  are shown as *nicht mehr zuzuordnen*; nothing is derived for them. After the end, the list
   shows the final state of the checks ended last (all starts ended by one stop together) for seven
   days.
 
@@ -1562,8 +1567,10 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
   check again is a further charged call; there is no further confirmation. The list comes back with
   its page and filter and the outcome (*Prüfung mit KI angefordert: 2 neu · 1 erneut*, plus those
   already requested and those not requested); read state, processing state, folder and the IMAP
-  server stay unchanged. Ticked rows that may only be checked are left out of a move (without
-  JavaScript, the move is refused as a changed list).
+  server stay unchanged. The bar counts the rows to move (*Ausgewählt: n*, only where the list can
+  be moved) apart from the rows to check (*Mit KI prüfen (n)*); ticked rows that may only be checked
+  are left out of a move. Without JavaScript a move with such a row is refused with a notice (*Es
+  wurde nichts verschoben*), as nothing can be assigned safely.
 - **Once per message, bound to the state shown.** Every message has one row with a generation.
   Every form that requests a check (the ticks of the list, *Mit KI prüfen*, *Erneut versuchen*,
   *Erneut mit KI prüfen* and *Jetzt prüfen* on the message, also in its refreshed part) carries
@@ -1611,8 +1618,15 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
    `019-mail-ai-access` adds the empty tables `mailaiaccess` and `mailaiaccesslog`,
    `020-mail-ai-bulk` the empty table `mailaibulk` and `mailai.bulkid`, `023-mail-ai-failures`
    the empty table `mailaifailure` and `mailai.detail`, `024-mail-ai-repeat` `mailai.checked`,
-   taken over from the finish time of existing results; back up and
-   check the state before). After a first update every mailbox is *Aus* and nothing is sent:
+   taken over from the finish time of existing results, `025-mail-ai-bulk-state` `mailai.bulkstate`,
+   empty for existing items; back up and check the state before). The update page offers 023, 024
+   and 025 only on the terminal route (their column definitions with character set and position,
+   the foreign key of 023 and the data change of 024 are outside the browser route): after the
+   approval it shows the complete command, with `systemUpdates.phpCliPath` set in
+   `configs/database.ini`, in the form
+   `/usr/bin/php8.3 /path/to/dewawi/tools/update-hosting.php --config=/path/to/dewawi/configs/database.ini --environment=production --command=execute --request=<id>`.
+   Run exactly the command shown, once, as the user of the web server; repeating it after an
+   interruption is safe (see [database updates](../tools/updates/DATABASE.md)). After a first update every mailbox is *Aus* and nothing is sent:
    without an own access of a company and without the cron entry, no request is ever made. The
    update and the web interface never call the API for mail content (only the explicit connection
    test of the setup page queries the model's metadata).
@@ -1766,8 +1780,9 @@ filtering and paging request no AI check and change nothing on the mail server.
   the reason, the AI hint, the next step and in shared mailboxes who works on it. Personal mailboxes
   have no team states; their owner marks a message *Erledigt* (and *Wieder öffnen*); editors of a
   shared mailbox finish requests with their processing state as before. The overview counts the ranks
-  and names per mailbox the unread messages not yet checked, with a link to the existing check of
-  existing messages of that INBOX (its scope, daily room and cost note are shown there; nothing starts
+  and names per mailbox the unread messages not yet checked (the same messages as the filter
+  *Ungeprüft* of that view: a message whose repeated check was dropped keeps its result and is not
+  counted), with a link to the existing check of existing messages of that INBOX (its scope, daily room and cost note are shown there; nothing starts
   from this view).
 - **Seit meiner letzten Durchsicht** narrows the view to messages that arrived after the user's
   last finished review (per user and mailbox, `mailreview`). Only *Durchsicht abschließen* moves it,

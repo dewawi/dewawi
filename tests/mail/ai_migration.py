@@ -183,7 +183,7 @@ try:
 
     # 6. The update keeps modes, log, checks and usage; it creates no access, no check of existing messages.
     check({name: source.sql(query) for name, query in OLD.items()} == before, 'The update changed modes, log, checks, usage or messages')
-    check(source.sql('SELECT (SELECT COUNT(*) FROM mailaiaccess) + (SELECT COUNT(*) FROM mailaiaccesslog) + (SELECT COUNT(*) FROM mailaibulk) + (SELECT COUNT(*) FROM mailai WHERE bulkid IS NOT NULL)') == '0',
+    check(source.sql('SELECT (SELECT COUNT(*) FROM mailaiaccess) + (SELECT COUNT(*) FROM mailaiaccesslog) + (SELECT COUNT(*) FROM mailaibulk) + (SELECT COUNT(*) FROM mailai WHERE bulkid IS NOT NULL OR bulkstate IS NOT NULL)') == '0',
           'The update created an access, a check of existing messages or linked a check')
     upgraded = source.php('upgraded', json.dumps(ids))
     check(upgraded['modes'] == {'1': 'manual', '2': 'auto', '3': 'auto'} and upgraded['effective'] == {'shared': 'off', 'personal': 'off', 'setting': {'mode': 'off', 'personal': True, 'available': False, 'reason': 'missing', 'setup': False}},

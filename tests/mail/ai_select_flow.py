@@ -256,7 +256,7 @@ script = r'''
   check(!button().disabled&&button().textContent===T.button+' (2)'&&!visible(counts()),'Two new: no note');
   row(REPEAT).click();
   check(button().textContent===T.button+' (3)'&&visible(counts())&&counts().textContent.startsWith(T.counts)&&counts().textContent.includes(T.cost)&&!overflow(),'One again: counted apart with the note on cost');
-  check(doc().querySelector('[data-mail-move-count]').textContent==='3','Selected: 3');
+  check(!visible(doc().querySelector('[data-mail-move-count-wrap]')),'No number to move without the move permission');
   await load(()=>button().click(),'check');
   const outcome=doc().querySelector('[data-mail-ai-checked]');
   check(outcome&&outcome.children.length===1&&outcome.textContent.includes(T.done)&&frame.contentWindow.location.search.includes('page=2')&&frame.contentWindow.location.search.includes('unread=1')&&!overflow(),'Outcome on the same page and filter');

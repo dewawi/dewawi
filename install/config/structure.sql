@@ -4176,6 +4176,7 @@ CREATE TABLE `mailai` (
   `origin` varchar(8) CHARACTER SET ascii NOT NULL,
   `requestedby` int(11) DEFAULT NULL,
   `bulkid` int(11) DEFAULT NULL,
+  `bulkstate` varchar(16) CHARACTER SET ascii DEFAULT NULL,
   `state` varchar(16) CHARACTER SET ascii NOT NULL,
   `generation` int(10) unsigned NOT NULL DEFAULT 1,
   `attempts` tinyint(3) unsigned NOT NULL DEFAULT 0,

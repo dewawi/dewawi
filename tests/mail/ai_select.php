@@ -481,11 +481,64 @@ foreach (['removed' => fn() => $admin()->member($team, 2601, false, false), 'dea
 	check($run() === [1, 1] && array_slice($states(), 0, 4) === array_slice($ended, 0, 4), "Account $case and back: only the colleague's check sent, nothing revived");
 }
 
+// --- Progress of a check of existing messages and "Was ist offen?" (follow-up of 17.12.2026) ------------------------
+// A message the check had finished keeps that outcome in its progress when it is checked again on its own; the later
+// check is neither ended by the stop nor revives the check. Unchecked counts exclude dropped repeats that keep a result.
+$progressBox = $box('Fortschritt', 'shared', null, [2602 => [1, 1]]);
+$step = [];
+foreach (['A', 'B'] as $name) $step[$name] = $import($progressBox, "Fortschritt $name");
+$progress = static fn() => array_intersect_key($inbox(2602)->bulkOffer($progressBox, null, [], $utc)['progress'] ?? [], array_flip(['state', 'total', 'processed', 'remaining', 'skipped', 'failed', 'unknown']));
+$offer = $inbox(2602)->bulkOffer($progressBox, null, [], $utc);
+// The worker marks a check done at its next run.
+check($inbox(2602)->bulkStart($progressBox, null, [], $utc, $offer['upto'], $offer['digest']) === 2 && $run() === [2, 2] && $run() === [0, 0], 'Two checked');
+$twoOfTwo = ['state' => 'done', 'total' => 2, 'processed' => 2, 'remaining' => 0, 'skipped' => 0, 'failed' => 0, 'unknown' => 0];
+check($progress() === $twoOfTwo, 'Finished: 2 of 2: ' . json_encode($progress()));
+check($inbox(2602)->analyse($step['A'], false, $fresh($step['A'])) === 'repeated' && $progress() === $twoOfTwo && $job($step['A'])['bulkstate'] === 'done', 'Checked again on its own: still 2 of 2: ' . json_encode($progress()));
+$fake->answers = [['status' => 'invalid', 'reason' => 'max_tokens', 'usage' => ['input' => 300, 'output' => 2048]]];
+check($run() === [1, 1] && $job($step['A'])['state'] === 'failed' && $progress() === $twoOfTwo && $inbox(2602)->analyse($step['A'], false, $fresh($step['A'])) === 'repeated' && $run() === [1, 1] && $progress() === $twoOfTwo,
+	'A failed and a successful repeat on its own: still 2 of 2');
+// A check with a result, a failure and a planned message; checked again on their own, then stopped.
+$db->query("UPDATE mailaibulk SET finished = DATE_SUB(finished, INTERVAL 1 HOUR) WHERE mailboxid = ? AND state = 'done'", [$progressBox]);
+foreach (['C', 'D', 'E'] as $name) $step[$name] = $import($progressBox, "Fortschritt $name");
+$offer = $inbox(2602)->bulkOffer($progressBox, null, [], $utc);
+check($inbox(2602)->bulkStart($progressBox, null, [], $utc, $offer['upto'], $offer['digest']) === 3, 'Three queued');
+$settings("[ai]\ncalls_per_run = 2\n");
+$fake->answers = [$answer('C'), ['status' => 'invalid', 'reason' => 'max_tokens', 'usage' => ['input' => 300, 'output' => 2048]]];
+$order = $run();
+$settings("[ai]\ncalls_per_run = 50\n");
+[$doneOne, $failedOne, $plannedOne] = array_map(fn(string $summary) => (int)$db->fetchOne('SELECT mailmessageid FROM mailai WHERE mailboxid = ? AND bulkid IS NOT NULL AND ' . $summary . ' ORDER BY id DESC LIMIT 1', [$progressBox]),
+	["state = 'done' AND summary = 'C'", "state = 'failed'", "state = 'queued'"]);
+$running = ['state' => 'active', 'total' => 3, 'processed' => 1, 'remaining' => 1, 'skipped' => 0, 'failed' => 1, 'unknown' => 0];
+check($order === [2, 2] && $progress() === $running, 'Running: 1 of 3, 1 failed, 1 pending: ' . json_encode($progress()));
+check($inbox(2602)->analyse($failedOne, false, $fresh($failedOne)) === 'requested' && $inbox(2602)->analyse($doneOne, false, $fresh($doneOne)) === 'repeated' && $progress() === $running
+	&& $job($failedOne)['bulkstate'] === 'failed' && $job($doneOne)['bulkstate'] === 'done', 'Checked again on their own during the check: its progress stays: ' . json_encode($progress()));
+$afterStop = ['state' => 'stopped', 'total' => 3, 'processed' => 1, 'remaining' => 0, 'skipped' => 1, 'failed' => 1, 'unknown' => 0];
+check($inbox(2602)->bulkStop($progressBox) === 1 && $progress() === $afterStop && $job($failedOne)['state'] === 'waiting' && $job($doneOne)['state'] === 'waiting' && $job($plannedOne)['state'] === 'discarded',
+	'Stopped: the planned message skipped, the checks on their own go on: ' . json_encode($progress()));
+check($run() === [2, 2] && $job($failedOne)['state'] === 'done' && $progress() === $afterStop && $inbox(2602)->analyse($plannedOne, false, $fresh($plannedOne)) === 'requested' && $progress() === $afterStop
+	&& $run() === [1, 1] && $progress() === $afterStop && $db->fetchOne('SELECT state FROM mailaibulk WHERE mailboxid = ? ORDER BY id DESC LIMIT 1', [$progressBox]) === 'stopped', 'A new check on its own revives nothing; the progress stays');
+// Earlier versions detached a message checked again: shown as no longer traceable, nothing invented.
+$db->update('mailai', ['bulkid' => null, 'bulkstate' => null], ['mailmessageid = ?' => $doneOne]);
+check($progress() === array_replace($afterStop, ['processed' => 0, 'unknown' => 1]), 'A detached message counts as no longer traceable: ' . json_encode($progress()));
+// "Was ist offen?": a dropped repeat keeps its result and is no unchecked message; the same scope as the filter "Ungeprüft".
+$step['F'] = $import($progressBox, 'Fortschritt F');
+$step['G'] = $import($progressBox, 'Fortschritt G');
+$db->query("INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) SELECT clientid, mailboxid, id, rawsha256, 'manual', 2602, 'discarded', ?, ? FROM mailmessage WHERE id = ?", [$now, $now, $step['G']]);
+check($inbox(2602)->analyse($step['B'], false, $fresh($step['B'])) === 'repeated', 'Repeat');
+$db->update('mailai', ['state' => 'discarded'], ['mailmessageid = ?' => $step['B']]);
+$unchecked = static fn(array $filter) => array_map('intval', array_column($inbox(2602)->messages($progressBox, 1, Mail_Model_Inbox::filter(['view' => 'open', 'aistate' => 'unchecked'] + $filter), $utc)['rows'], 'id'));
+foreach ([[], ['unread' => '1'], ['q' => 'Fortschritt']] as $filter) {
+	$open = $inbox(2602)->triage($progressBox, null, Mail_Model_Inbox::filter($filter), $utc)['unchecked'][$progressBox] ?? 0;
+	$listedUnchecked = $unchecked($filter);
+	sort($listedUnchecked);
+	check($open === count($listedUnchecked) && $listedUnchecked === [$step['F'], $step['G']] && $job($step['B'])['checked'] !== null, '"Was ist offen?" counts as the filter "Ungeprüft": ' . json_encode([$filter, $open, $listedUnchecked]));
+}
+
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaifailure', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");
 foreach ($access as $row) $db->insert('mailaiaccess', $row);
-$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team, $foreign, $stock, $earlier, $large, $stopped]]);
+$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team, $foreign, $stock, $earlier, $large, $stopped, $progressBox]]);
 file_put_contents($ini, $original);
 Mail_Service_Ai::reset();
 echo json_encode($measure, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";

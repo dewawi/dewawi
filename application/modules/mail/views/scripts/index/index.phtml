@@ -135,7 +135,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</div>
 	<?php endif; ?>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_gone' => 'info', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_gone' => 'info', 'move_mixed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php
 // Outcome of the user's Mit KI prüfen: requested new and again, already queued, not requested.
 $checked = $this->checked;
@@ -378,7 +378,7 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 	<h3 class="dw-mail-sr" id="mail-bulk-title"><?php echo $e($this->translate('MAIL_AI_BULK')); ?></h3>
 	<?php if ($progress): ?>
 	<div class="dw-mail-bulk__progress" role="status" data-mail-bulk-progress="<?php echo $e($progress['state']); ?>">
-		<p><strong><?php echo $e($this->translate('MAIL_AI_BULK')); ?>:</strong> <?php echo $e(sprintf($this->translate('MAIL_AI_BULK_PROGRESS'), $progress['processed'], $progress['total'], $progress['remaining'], $progress['skipped'], $progress['failed'])); ?>
+		<p><strong><?php echo $e($this->translate('MAIL_AI_BULK')); ?>:</strong> <?php echo $e(sprintf($this->translate('MAIL_AI_BULK_PROGRESS'), $progress['processed'], $progress['total'], $progress['remaining'], $progress['skipped'], $progress['failed'])); ?><?php if ($progress['unknown']): ?> · <?php echo $e(sprintf($this->translate('MAIL_AI_BULK_UNKNOWN'), $progress['unknown'])); ?><?php endif; ?>
 		<?php if ($progress['state'] !== 'active'): ?><span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_STATE_' . strtoupper($progress['state'])), $formatter->format(new DateTimeImmutable((string)$progress['finished'], new DateTimeZone('UTC'))))); ?></span>
 		<?php elseif ($progress['delay']): ?><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_WAIT_' . strtoupper($progress['delay']))); ?></span><?php endif; ?></p>
 		<?php if ($bulk['canwork'] && $progress['state'] === 'active' && $progress['remaining'] > 0): ?>

@@ -630,10 +630,12 @@ class Mail_Model_Inbox
 			if (in_array($outcome, ['requested', 'repeated'], true)) {
 				[$origin, $queue] = $select ? ['select', 'queued'] : ['manual', 'waiting'];
 				$now = gmdate('Y-m-d H:i:s');
-				// A new generation: a late result of an earlier attempt is never taken over. A repeat leaves the result and its check of existing messages.
+				// A new generation: a late result of an earlier attempt is never taken over. A repeat leaves the result; a message
+				// its check of existing messages had finished keeps that outcome for the progress (bulkstate, set before state).
 				if ($job === null) $this->db->query('INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 					[$this->clientId, $mailboxId, $id, $message['rawsha256'], $origin, $this->userId, $queue, $now, $now]);
-				else $this->db->query('UPDATE mailai SET state = ?, origin = ?, requestedby = ?, rawsha256 = ?, bulkid = IF(checked IS NULL, bulkid, NULL), generation = generation + 1, attempts = 0,'
+				else $this->db->query("UPDATE mailai SET bulkstate = IF(bulkid IS NOT NULL AND bulkstate IS NULL AND state IN ('done', 'failed', 'manual', 'discarded'), state, bulkstate),"
+					. ' state = ?, origin = ?, requestedby = ?, rawsha256 = ?, generation = generation + 1, attempts = 0,'
 					. ' nextattempt = NULL, error = NULL, detail = NULL, requested = ?, started = NULL, finished = NULL WHERE id = ? AND state = ? AND generation = ?',
 					[$queue, $origin, $this->userId, $message['rawsha256'], $now, (int)$job['id'], $state, (int)$job['generation']]);
 			}
@@ -807,7 +809,7 @@ class Mail_Model_Inbox
 			$bulk = (int)$this->db->lastInsertId();
 			// A dropped check starts anew in a new generation, so a late result of an earlier attempt is never taken over.
 			$taken = $this->db->query("UPDATE mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid SET a.state = 'queued', a.origin = 'bulk', a.requestedby = ?,"
-				. ' a.bulkid = ?, a.rawsha256 = m.rawsha256, a.generation = a.generation + 1, a.attempts = 0, a.nextattempt = NULL, a.error = NULL, a.detail = NULL, a.requested = ?, a.started = NULL, a.finished = NULL'
+				. ' a.bulkid = ?, a.bulkstate = NULL, a.rawsha256 = m.rawsha256, a.generation = a.generation + 1, a.attempts = 0, a.nextattempt = NULL, a.error = NULL, a.detail = NULL, a.requested = ?, a.started = NULL, a.finished = NULL'
 				. " WHERE a.clientid = ? AND a.mailmessageid IN ($ids) AND a.state = 'discarded'", [$this->userId, $bulk, $now, $this->clientId])->rowCount();
 			$taken += $this->db->query('INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, created, requested)'
 				. " SELECT m.clientid, m.mailboxid, m.id, m.rawsha256, 'bulk', ?, ?, 'queued', ?, ? FROM mailmessage m WHERE m.clientid = ? AND m.id IN ($ids)",
@@ -866,11 +868,14 @@ class Mail_Model_Inbox
 		// One stop ends all active checks at once: they are shown together.
 		$last = max(array_column($bulks, 'finished'));
 		$bulks = $active ?: array_values(array_filter($bulks, static fn(array $bulk) => $bulk['finished'] === $last));
-		$counts = array_map('intval', $this->db->fetchPairs('SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND bulkid IN (' . implode(',', array_map('intval', array_column($bulks, 'id'))) . ') GROUP BY state',
-			[$this->clientId]));
+		// A message checked again on its own later counts with the outcome the check had for it (bulkstate).
+		$counts = array_map('intval', $this->db->fetchPairs('SELECT COALESCE(bulkstate, state) AS outcome, COUNT(*) FROM mailai WHERE clientid = ? AND bulkid IN (' . implode(',', array_map('intval', array_column($bulks, 'id'))) . ')'
+			. ' GROUP BY outcome', [$this->clientId]));
 		$remaining = ($counts['queued'] ?? 0) + ($counts['waiting'] ?? 0) + ($counts['running'] ?? 0);
-		return ['state' => $active ? 'active' : (in_array('stopped', array_column($bulks, 'state'), true) ? 'stopped' : 'done'), 'total' => array_sum(array_map('intval', array_column($bulks, 'total'))), 'processed' => ($counts['done'] ?? 0) + ($counts['manual'] ?? 0),
-			'remaining' => $remaining, 'skipped' => $counts['discarded'] ?? 0, 'failed' => $counts['failed'] ?? 0, 'finished' => $active ? null : $bulks[0]['finished'],
+		$total = array_sum(array_map('intval', array_column($bulks, 'total')));
+		// Messages no longer linked to the check (deleted, or detached by an earlier version when checked again) are shown as such.
+		return ['state' => $active ? 'active' : (in_array('stopped', array_column($bulks, 'state'), true) ? 'stopped' : 'done'), 'total' => $total, 'processed' => ($counts['done'] ?? 0) + ($counts['manual'] ?? 0),
+			'remaining' => $remaining, 'skipped' => $counts['discarded'] ?? 0, 'failed' => $counts['failed'] ?? 0, 'unknown' => max(0, $total - array_sum($counts)), 'finished' => $active ? null : $bulks[0]['finished'],
 			'delay' => $active && $remaining ? Mail_Service_AiWorker::delay($this->db, $this->clientId, true) : null];
 	}
 
@@ -892,7 +897,7 @@ class Mail_Model_Inbox
 		$reviewed = $boxes ? $this->db->fetchOne('SELECT MAX(reviewed) FROM mailreview WHERE clientid = ? AND userid = ? AND mailboxid IN (' . implode(',', $boxes) . ')', [$this->clientId, $this->userId]) : null;
 		$older = $filter['since'] ? (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['since' => false] + $filter, $zone)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) - array_sum($ranks) : 0;
 		$unchecked = Mail_Service_Ai::enabled($this->clientId) ? array_map('intval', $this->db->fetchPairs((clone $select)->columns(['m.mailboxid', 'total' => new Zend_Db_Expr('COUNT(*)')])
-			->where($this->aiExpected())->where("ait.id IS NULL OR ait.state = 'discarded'")->where('m.serverremoved IS NULL')->group('m.mailboxid'))) : [];
+			->where($this->aiExpected())->where("ait.id IS NULL OR ait.state = 'discarded' AND ait.checked IS NULL")->where('m.serverremoved IS NULL')->group('m.mailboxid'))) : [];
 		$upto = (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['view' => '', 'since' => false] + $filter, $zone)->columns(['upto' => new Zend_Db_Expr('COALESCE(MAX(m.id), 0)')]));
 		return ['ranks' => $ranks, 'upto' => $upto, 'older' => $older, 'reviewed' => $reviewed ?: null, 'unchecked' => $unchecked];
 	}
@@ -1059,7 +1064,8 @@ class Mail_Model_Inbox
 	 * double click (the same token) returns the job it created, and two users never request more than was shown.
 	 * @param array{target: string, token: string, all: bool, upto: int, digest: string, shown: list<int>, picked: list<int>} $request
 	 * @return array{job: int, mailbox: int}
-	 * @throws DomainException MAIL_MOVE_NONE (nothing selected), MAIL_MOVE_CHANGED (the list changed), MAIL_MOVE_MAX (too many)
+	 * @throws DomainException MAIL_MOVE_NONE (nothing selected), MAIL_MOVE_CHANGED (the list changed), MAIL_MOVE_MAX (too many),
+	 *         MAIL_MOVE_MIXED (ticked rows the page did not offer for moving)
 	 * @throws RuntimeException 404 (no member, no such target), 403 (no move permission)
 	 */
 	public function moveStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, array $request): array
@@ -1079,6 +1085,8 @@ class Mail_Model_Inbox
 				if ($except) $select['select']->where('m.id NOT IN (?)', $except);
 			} else {
 				if (!$request['picked']) throw new DomainException('MAIL_MOVE_NONE');
+				// Rows the page did not offer for moving (ticked for the AI check only): no safe selection, nothing is moved.
+				if (array_diff($request['picked'], $request['shown'])) throw new DomainException('MAIL_MOVE_MIXED');
 				$select['select']->where('m.id IN (?)', $request['picked']);
 			}
 			$ids = array_map('intval', $this->db->fetchCol($select['select']->columns('m.id')->limit(Mail_Service_Move::MAX + 1)));

@@ -31,6 +31,7 @@
     'UPDATES_MIGRATION_MAIL_MOVE' => 'E-Mail: Archivieren, Spam und Papierkorb auf dem Mailserver (Recht in gemeinsamen Postfächern standardmäßig aus)',
     'UPDATES_MIGRATION_MAIL_AI_FAILURES' => 'E-Mail: Gründe fehlgeschlagener KI-Prüfungen (ohne Inhalte)',
     'UPDATES_MIGRATION_MAIL_AI_REPEAT' => 'E-Mail: Letztes KI-Ergebnis bleibt bei erneuter Prüfung erhalten',
+    'UPDATES_MIGRATION_MAIL_AI_BULK_STATE' => 'E-Mail: Fortschritt einer Bestandsprüfung bleibt bei erneuter Einzelprüfung erhalten',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

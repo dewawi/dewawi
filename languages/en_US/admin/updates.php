@@ -31,6 +31,7 @@
     'UPDATES_MIGRATION_MAIL_MOVE' => 'Email: archive, spam and trash on the mail server (permission in shared mailboxes off by default)',
     'UPDATES_MIGRATION_MAIL_AI_FAILURES' => 'Email: reasons of failed AI checks (without contents)',
     'UPDATES_MIGRATION_MAIL_AI_REPEAT' => 'Email: the last AI result stays while a check is repeated',
+    'UPDATES_MIGRATION_MAIL_AI_BULK_STATE' => 'Email: the progress of a check of existing messages stays when a message is checked again',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',
