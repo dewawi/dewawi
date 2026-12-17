@@ -597,6 +597,19 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check(row().startswith('1|Vollständig Gespeichert|+49 30 1|1|') and stored(2) == original, f'Full save stored wrong values: {row()}')
         status, message, _ = flash('/admin/user/edit/id/2')
         check(status == 200 and 'Änderungen gespeichert' in message, f'Full save without its message: {message}')
+
+        # The user name of another account (case ignored, as at login) is refused with a message; nothing is changed.
+        for name in ['auth-admin', 'AUTH-Admin ']:
+            check(ajax({'username': name}) == {'ok': False, 'message': 'MESSAGES_USER_USERNAME_TAKEN'} and sql('SELECT username FROM user WHERE id = 2') == 'auth-clerk',
+                  f'User name of another account accepted: {name!r}')
+        status, _, page, _ = full({'username': 'auth-legacy', 'name': 'Nicht Gespeichert'})
+        check(status == 200 and 'Dieser Benutzername ist bereits vergeben' in html.unescape(page) and sql('SELECT CONCAT(username, name) FROM user WHERE id = 2') == 'auth-clerkVollständig Gespeichert',
+              f'Full save with a taken user name: {status}')
+        check(ajax({'username': 'auth-clerk'}).get('ok') is True, 'The account\'s own user name refused')
+        # A name earlier data already has twice stays saveable unchanged.
+        sql("UPDATE user SET username = 'auth-clerk' WHERE id = 6")
+        check(ajax({'username': 'auth-clerk', 'name': 'Doppelt Gespeichert'}).get('ok') is True and row().startswith('1|Doppelt Gespeichert|'), 'An unchanged duplicate user name blocks saving')
+        sql("UPDATE user SET username = 'auth-magic' WHERE id = 6; UPDATE user SET name = 'Vollständig Gespeichert' WHERE id = 2")
         new = 'Vollständig gesetztes Passwort 1'
         secrets.add(new)
         status, location, _, _ = full({'password': new})

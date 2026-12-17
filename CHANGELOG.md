@@ -526,6 +526,10 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Benutzerverwaltung: Ein Benutzername ließ sich ein zweites Mal vergeben; die Anmeldung fand dann
+  nur eines der Konten. Ein Name, den bereits ein anderes Konto trägt (auch in anderer
+  Schreibweise), wird jetzt mit einer Meldung abgelehnt, ohne etwas zu ändern. Bereits doppelt
+  vorhandene Namen bleiben unverändert speicherbar.
 - Benutzerverwaltung: Das vollständige Speichern eines Benutzers schlug fehl, weil das Formular ein
   Feld „Sprache“ ohne gespeicherten Wert enthielt. Das Feld entfällt; die Sprache wählt wie bisher
   jeder in der Kopfzeile für seine Sitzung. Das Feld „Heimatmandant“ war leer und unbeschriftet.

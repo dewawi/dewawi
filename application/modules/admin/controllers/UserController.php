@@ -67,6 +67,12 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 	}
 
 	protected function beforeEditSave(array $values, array $row): array {
+		// The login finds an account by its user name (case ignored): a changed name no other account may have. An
+		// unchanged one stays saveable, also where earlier data has it twice.
+		$username = trim((string)($values['username'] ?? ''));
+		if ($username !== '' && $username !== trim((string)$row['username']) && $this->getDb()->getAdapter()->fetchOne('SELECT 1 FROM user WHERE username = ? AND id <> ? AND deleted = 0', [$username, (int)$row['id']]))
+			throw new DomainException('MESSAGES_USER_USERNAME_TAKEN');
+
 		if (array_key_exists('password', $values)) {
 			// Passwords are taken exactly as entered, without the trimming of text fields; an empty field keeps the current password.
 			$raw = $this->getRequest()->getPost('password');
@@ -124,7 +130,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 
 	protected function isPublicUrlError(string $message): bool
 	{
-		return str_starts_with($message, 'MESSAGES_PASSWORD_') || $message === 'MESSAGES_USER_CLIENT_INVALID' || parent::isPublicUrlError($message);
+		return str_starts_with($message, 'MESSAGES_PASSWORD_') || in_array($message, ['MESSAGES_USER_CLIENT_INVALID', 'MESSAGES_USER_USERNAME_TAKEN'], true) || parent::isPublicUrlError($message);
 	}
 
 	protected function sendSaveResponse(?int $id = null, array $values = [], array $display = [])
