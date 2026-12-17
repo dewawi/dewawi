@@ -610,6 +610,23 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         sql("UPDATE user SET username = 'auth-clerk' WHERE id = 6")
         check(ajax({'username': 'auth-clerk', 'name': 'Doppelt Gespeichert'}).get('ok') is True and row().startswith('1|Doppelt Gespeichert|'), 'An unchanged duplicate user name blocks saving')
         sql("UPDATE user SET username = 'auth-magic' WHERE id = 6; UPDATE user SET name = 'Vollständig Gespeichert' WHERE id = 2")
+        # Two accounts changed to the same new user name at once (two administrators): the second save waits for the first
+        # and is refused. The first is held open in a session of its own, so the order is certain.
+        hold = subprocess.Popen(client + ['--unbuffered', DATABASE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        hold.stdin.write("BEGIN; UPDATE user SET username = 'auth-race' WHERE id = 6; SELECT 'held';\n")
+        hold.stdin.flush()
+        check(hold.stdout.readline().strip() == 'held', 'The concurrent change could not be held open')
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(ajax, {'username': 'AUTH-race'})
+            time.sleep(1.5)
+            waited = not pending.done()
+            hold.stdin.write('COMMIT;\n')
+            hold.stdin.close()
+            hold.wait(10)
+            answer = pending.result(30)
+        check(waited and answer == {'ok': False, 'message': 'MESSAGES_USER_USERNAME_TAKEN'} and sql("SELECT GROUP_CONCAT(id) FROM user WHERE username = 'auth-race'") == '6'
+              and sql('SELECT username FROM user WHERE id = 2') == 'auth-clerk', f'Concurrent saves of the same user name: waited {waited}, {answer}')
+        sql("UPDATE user SET username = 'auth-magic' WHERE id = 6")
         new = 'Vollständig gesetztes Passwort 1'
         secrets.add(new)
         status, location, _, _ = full({'password': new})

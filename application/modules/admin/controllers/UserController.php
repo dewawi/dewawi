@@ -68,9 +68,11 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 
 	protected function beforeEditSave(array $values, array $row): array {
 		// The login finds an account by its user name (case ignored): a changed name no other account may have. An
-		// unchanged one stays saveable, also where earlier data has it twice.
+		// unchanged one stays saveable, also where earlier data has it twice. The locking read (in the transaction of the
+		// save) makes a concurrent change of another account to the same name wait and then see it.
 		$username = trim((string)($values['username'] ?? ''));
-		if ($username !== '' && $username !== trim((string)$row['username']) && $this->getDb()->getAdapter()->fetchOne('SELECT 1 FROM user WHERE username = ? AND id <> ? AND deleted = 0', [$username, (int)$row['id']]))
+		if ($username !== '' && $username !== trim((string)$row['username'])
+			&& $this->getDb()->getAdapter()->fetchOne('SELECT 1 FROM user WHERE username = ? AND id <> ? AND deleted = 0 FOR UPDATE', [$username, (int)$row['id']]))
 			throw new DomainException('MESSAGES_USER_USERNAME_TAKEN');
 
 		if (array_key_exists('password', $values)) {
