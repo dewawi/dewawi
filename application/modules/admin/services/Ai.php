@@ -52,7 +52,9 @@ final class Admin_Service_Ai
 		$reasons = fn(string $from) => array_map('intval', $this->db->fetchPairs("SELECT IF(detail = '', error, CONCAT(error, '.', detail)) AS reason, SUM(count) AS total FROM mailaifailure"
 			. ' WHERE clientid = ? AND day BETWEEN ? AND ? GROUP BY error, detail ORDER BY total DESC, reason', [$this->clientId, $from, $today]));
 		$mailboxes = $this->db->fetchAll("SELECT id, name, aimode FROM mailbox WHERE clientid = ? AND type = 'shared' AND deleted = 0 ORDER BY name, id", [$this->clientId]);
-		$items = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('queued', 'waiting', 'running', 'done') GROUP BY state", [$this->clientId]));
+		// Results also while a repeated check of them is open or failed.
+		$items = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('queued', 'waiting', 'running') GROUP BY state", [$this->clientId]))
+			+ ['done' => (int)$this->db->fetchOne('SELECT COUNT(*) FROM mailai WHERE clientid = ? AND checked IS NOT NULL', [$this->clientId])];
 		$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
 		return ['client' => (string)$this->db->fetchOne('SELECT company FROM client WHERE id = ?', [$this->clientId]), 'stop' => $settings['stop'], 'access' => $access,
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],

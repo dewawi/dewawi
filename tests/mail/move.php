@@ -228,7 +228,7 @@ check(count($uids('move', 'Junk')) === 3 && $result(2301, $jobLate['job'])['move
 
 // --- Shared mailbox: two members at once, revocation, no AI check ---------------------------------------------------------
 $db->insert('mailai', ['clientid' => 1, 'mailboxid' => $team, 'mailmessageid' => $teamIds[0], 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$teamIds[0]]), 'origin' => 'manual',
-	'requestedby' => 2302, 'state' => 'done', 'category' => 'Sonstiges', 'priority' => 'normal', 'reply' => 'nein', 'summary' => 'Test', 'created' => $now, 'requested' => $now, 'finished' => $now]);
+	'requestedby' => 2302, 'state' => 'done', 'category' => 'Sonstiges', 'priority' => 'normal', 'reply' => 'nein', 'summary' => 'Test', 'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $now]);
 $db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2302], ['id = ?' => $teamIds[0]]);
 $aiBefore = $db->fetchRow('SELECT * FROM mailai WHERE mailmessageid = ?', [$teamIds[0]]);
 // A retrieval holds the mailbox: requests wait for the worker.

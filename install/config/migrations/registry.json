@@ -39,7 +39,8 @@
                 {"file": "020-mail-ai-bulk.sql", "depends": ["1.1.9-1.2.0/019-mail-ai-access.sql"]},
                 {"file": "021-mail-triage.sql", "depends": ["1.1.9-1.2.0/020-mail-ai-bulk.sql"]},
                 {"file": "022-mail-move.sql", "depends": ["1.1.9-1.2.0/021-mail-triage.sql"]},
-                {"file": "023-mail-ai-failures.sql", "depends": ["1.1.9-1.2.0/022-mail-move.sql"]}
+                {"file": "023-mail-ai-failures.sql", "depends": ["1.1.9-1.2.0/022-mail-move.sql"]},
+                {"file": "024-mail-ai-repeat.sql", "depends": ["1.1.9-1.2.0/023-mail-ai-failures.sql"]}
             ]
         }
     ]

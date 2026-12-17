@@ -306,6 +306,7 @@
 /* Moving on the mail server (E4.3): the bar of a list of one mailbox, the selection column and the outcome. */
 .dw-mail-move { display: flex; flex-direction: column; gap: var(--dw-space-2); margin-bottom: var(--dw-space-3); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
 .dw-mail-move p { margin: 0; overflow-wrap: anywhere; }
+.dw-mail-move [hidden] { display: none; }
 .dw-mail-move__targets { display: flex; flex-wrap: wrap; gap: var(--dw-space-2); }
 .dw-mail-list__pick { width: 2.5rem; text-align: center; }
 .dw-mail-list__pick input { width: 1.125rem; height: 1.125rem; margin: 0; }
@@ -314,7 +315,7 @@
 .dw-mail-moved form { margin-top: var(--dw-space-1); }
 
 @media (max-width: 767px) {
-	.dw-mail-move__targets .dw-btn, .dw-mail-move-one .dw-btn, .dw-mail-moved .dw-btn { min-height: 44px; }
+	.dw-mail-move__targets .dw-btn, .dw-mail-move-one .dw-btn, .dw-mail-moved .dw-btn, .dw-mail-ai .dw-btn { min-height: 44px; }
 	.dw-table.dw-mail-list td.dw-mail-list__pick { float: right; width: auto; padding: 0 var(--dw-space-3) 0 var(--dw-space-2); }
 	.dw-mail-list__pick input { width: 1.5rem; height: 1.5rem; }
 	.dw-mail-list th.dw-mail-list__pick { display: none; }

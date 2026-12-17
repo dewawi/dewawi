@@ -14,7 +14,7 @@ function check(bool $ok, string $message): void { global $checks; $checks++; if 
 function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e instanceof DomainException ? $e->getMessage() : $e->getMessage() . '/' . $e->getCode(); } }
 
 const VALID = ['category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Anfrage nach Preis und Lieferzeit.', 'next_step' => 'Angebot prüfen', 'deadline' => ''];
-// Stand-in for the model: scripted answers (then a valid one), the contents it received.
+// Stand-in for the model: scripted answers (then a valid one; a closure runs during the call and gives the answer), the contents it received.
 final class ScriptedProvider implements DEEC_Ai_Provider
 {
 	public array $answers = [];
@@ -22,7 +22,8 @@ final class ScriptedProvider implements DEEC_Ai_Provider
 	public function structured(string $instruction, string $content, array $schema, int $maxTokens): array
 	{
 		$this->sent[] = $content;
-		return array_shift($this->answers) ?? ['status' => 'ok', 'data' => VALID, 'usage' => ['input' => 300, 'output' => 40]];
+		$answer = array_shift($this->answers) ?? ['status' => 'ok', 'data' => VALID, 'usage' => ['input' => 300, 'output' => 40]];
+		return $answer instanceof Closure ? $answer() : $answer;
 	}
 	public function model(): string { return Mail_Service_Ai::MODEL; }
 }
@@ -209,6 +210,125 @@ check($sent() === ['Gross 1', 'Gross 2'], 'With 5,000 queued the newest first');
 check($measure['offer 5,003'] < 2.0 && $measure['start 5,000'] < 5.0 && $measure['worker with 5,000 queued'] < 2.0, 'Offer, start and worker stay short: ' . json_encode($measure));
 $plan = json_encode($db->fetchAll("EXPLAIN SELECT a.id FROM mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid WHERE a.clientid = 1 AND a.state = 'queued' ORDER BY m.receivedutc DESC, m.id DESC LIMIT 1"));
 check(!str_contains($plan, '"type":"ALL"'), 'The worker finds queued items on an index: ' . $plan);
+
+// --- Mit KI prüfen for ticked messages, and checking a result again ---------------------------------------------------
+// Earlier checks of this file end here, so the worker sees only what follows.
+$db->query("UPDATE mailai SET state = 'discarded' WHERE state IN ('queued', 'waiting')");
+$db->query("UPDATE mailaibulk SET state = 'stopped' WHERE state = 'active'");
+$db->query('DELETE FROM mailaiusage');
+$settings("[ai]\ncalls_per_run = 50\n");
+$grant(500);
+$asof = static fn(int $ago = 0) => gmdate('Y-m-d H:i:s', time() - $ago);
+$answer = static fn(string $summary) => ['status' => 'ok', 'data' => ['summary' => $summary] + VALID, 'usage' => ['input' => 300, 'output' => 40]];
+$picks = [];
+for ($i = 1; $i <= 6; $i++) $picks[$i] = $import($team, "Auswahl $i", 'Thu, 17 Dec 2026 0' . $i . ':00:00 +0000');
+$others = array_map(fn(int $i) => $import($team, "Nicht ausgewählt $i"), [1, 2]);
+$inbox(2601)->mark($picks[2], true);
+$in = implode(',', $picks);
+$snapshot = static fn() => json_encode([$db->fetchAll("SELECT mailmessageid, userid, seen FROM mailmessageuser WHERE mailmessageid IN ($in) ORDER BY mailmessageid, userid"),
+	$db->fetchAll("SELECT id, mailboxid, folder, uidvalidity, uid, serverremoved, workstate, workrevision, mark FROM mailmessage WHERE id IN ($in) ORDER BY id")]);
+$before = $snapshot();
+// Hints and ticks as the list computes them for its rows.
+$listed = static fn(int $user, array $filter = []) => $inbox($user)->messages($team, 1, Mail_Model_Inbox::filter($filter))['rows'];
+$kinds = static fn(int $user) => $inbox($user)->checkable($listed($user));
+$taken = [$picks[1], $picks[2], $picks[3]];
+// 2601 edits "Vertrieb" without the move permission: three ticked, exactly these three, within the share.
+$outcome = $inbox(2601)->check($taken, $asof());
+$rows = $db->fetchAll('SELECT mailmessageid, origin, state, requestedby FROM mailai WHERE mailboxid = ? ORDER BY mailmessageid', [$team]);
+check($outcome === ['new' => 3, 'repeat' => 0, 'pending' => 0, 'skipped' => 0] && array_map('intval', array_column(array_filter($rows, fn(array $row) => $row['state'] === 'queued'), 'mailmessageid')) === $taken
+	&& !array_filter($rows, fn(array $row) => in_array((int)$row['mailmessageid'], $others, true)) && array_unique(array_column(array_filter($rows, fn(array $row) => $row['state'] === 'queued'), 'origin')) === ['select'],
+	'Three ticked, exactly these three queued within the share: ' . json_encode([$outcome, $rows]));
+check($snapshot() === $before, 'Read state, folder and processing stay');
+// A double click, a reload of the request and a second editor add nothing.
+$generations = $db->fetchPairs('SELECT mailmessageid, generation FROM mailai WHERE mailmessageid IN (' . implode(',', $taken) . ')');
+check($inbox(2601)->check($taken, $asof()) === ['new' => 0, 'repeat' => 0, 'pending' => 3, 'skipped' => 0] && $inbox(2602)->check($taken, $asof()) === ['new' => 0, 'repeat' => 0, 'pending' => 3, 'skipped' => 0]
+	&& $db->fetchPairs('SELECT mailmessageid, generation FROM mailai WHERE mailmessageid IN (' . implode(',', $taken) . ')') === $generations
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailmessageid IN (' . implode(',', $taken) . ')') === 3,
+	'Repeated and parallel requests: one work item per message');
+check($kinds(2601)[$picks[1]] === 'pending' && $kinds(2603) === [] && $kinds(2602)[$picks[4]] === 'new', 'Ticks for checks: editors with or without the move permission, not readers');
+// Rights: a reader, another tenant, the personal mailbox of another user; one allowed among denied ones goes on.
+$private = $import($own, 'Privat Auswahl');
+check(fails(fn() => $inbox(2603)->check([$picks[4], $picks[5]], $asof())) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2604, 2)->check([$picks[4], $picks[5]], $asof())) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2602)->check([$private], $asof())) === 'MAIL_NOT_FOUND/404' && !$job($picks[4]) && !$job($private), 'Reader, other tenant, other user\'s personal mailbox: nothing requested');
+check($inbox(2601)->check([$private], $asof()) === ['new' => 1, 'repeat' => 0, 'pending' => 0, 'skipped' => 0] && $job($private)['origin'] === 'manual' && $job($private)['state'] === 'waiting',
+	'The owner\'s released personal mailbox; one ticked message is requested as on its page');
+$foreignMessage = $import($foreign, 'Fremde Auswahl', 'Tue, 15 Dec 2026 09:00:00 +0000', 2);
+check($inbox(2602)->check([$picks[4], $foreignMessage, 2147483647], $asof()) === ['new' => 1, 'repeat' => 0, 'pending' => 0, 'skipped' => 2] && !$job($foreignMessage), 'Denied ones among the ticked are skipped');
+// The share: with a daily limit of 5 (share 4) the selection waits behind a single request and a new arrival keeps room.
+$grant(5);
+$single = $import($team, 'Einzeln angefordert');
+check($inbox(2602)->analyse($single, false) === 'requested', 'Single request');
+$fake->sent = [];
+$result = $worker()->run(fn() => $fake);
+$order = $sent();
+check($result['calls'] === 4 && $order === ['Privat Auswahl', 'Einzeln angefordert', 'Auswahl 4', 'Auswahl 3'] && $result['limited'] === 2
+	&& (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE origin = 'select' AND state = 'queued'") === 2, 'Single requests first, the selection within the share of the daily limit: ' . json_encode([$order, $result]));
+check(fails(fn() => $inbox(2602)->check([$picks[5], $picks[6]], $asof())) === 'none', 'Several queued beyond today\'s share wait');
+$grant(1);
+check(fails(fn() => $inbox(2602)->check([$others[0], $others[1]], $asof())) === 'MAIL_AI_SELECT_SHARE' && !$job($others[0]) && $inbox(2602)->check([$others[0]], $asof())['new'] === 1,
+	'Daily limit 1: several are refused, one is requested');
+$grant(500);
+$db->query('DELETE FROM mailaiusage');
+$worker()->run(fn() => $fake);
+$sent();
+check((int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid = ? AND state IN ('queued', 'waiting')", [$team]) === 0, 'All done');
+// Checking a result again: only explicitly and only for a result not newer than the page; the result stays until the new one.
+$target = $picks[1];
+$first = $job($target);
+$db->update('mailai', ['checked' => gmdate('Y-m-d H:i:s', time() - 120)], ['mailmessageid = ?' => $target]);
+check($inbox(2601)->analyse($target, true) === 'done' && $inbox(2601)->check([$target, $picks[2]], $asof(600)) === ['new' => 0, 'repeat' => 0, 'pending' => 0, 'skipped' => 2] && $job($target)['state'] === 'done',
+	'A result is not checked again without asking, nor from a page older than it');
+check($kinds(2601)[$target] === 'repeat' && $kinds(2601)[$others[1]] === 'new', 'Offered as a repeat');
+$stamp = $job($target)['checked'];
+$outcome = $inbox(2601)->check([$target, $others[1], $picks[2]], $asof());
+$repeat = $job($target);
+check($outcome === ['new' => 1, 'repeat' => 2, 'pending' => 0, 'skipped' => 0], 'Mixed: new and again counted apart: ' . json_encode($outcome));
+check($repeat['state'] === 'queued' && $repeat['origin'] === 'select' && $repeat['summary'] === $first['summary'] && $repeat['checked'] === $stamp
+	&& (int)$repeat['generation'] === (int)$first['generation'] + 1 && isset($inbox(2601)->hints($listed(2601))[$target]), 'During the repeat the result stays shown');
+check($inbox(2601)->check([$target, $picks[2]], $asof()) === ['new' => 0, 'repeat' => 0, 'pending' => 2, 'skipped' => 0], 'A reload repeats nothing');
+check(!in_array($target, array_map('intval', array_column($listed(2601, ['aistate' => 'unchecked']), 'id')), true) && in_array($target, array_map('intval', array_column($listed(2601, ['aicategory' => 'Angebotsanfrage']), 'id')), true),
+	'A result checked again is no unchecked message and stays in the AI filters');
+// The repeat fails: the result and its time stay, the failure is shown with it.
+$fake->answers = [['status' => 'invalid', 'reason' => 'max_tokens'], ['status' => 'invalid', 'reason' => 'max_tokens']];
+$worker()->run(fn() => $fake);
+$sent();
+$failed = $job($target);
+check($failed['state'] === 'failed' && $failed['detail'] === 'max_tokens' && $failed['summary'] === $first['summary'] && $failed['checked'] === $repeat['checked'] && $failed['category'] === $first['category'], 'A failed repeat keeps the result');
+check(!in_array($target, array_map('intval', array_column($listed(2601, ['aistate' => 'unchecked']), 'id')), true), 'Still no unchecked message');
+// Again from the message page; a late result of an older attempt never replaces a newer check.
+check($inbox(2601)->analyse($target, false, $asof()) === 'repeated' && $job($target)['origin'] === 'manual' && $job($target)['state'] === 'waiting', 'Again from the message page');
+$fake->answers = [function () use ($db, $inbox, $target, $answer, $asof) {
+	$db->update('mailai', ['state' => 'discarded'], ['mailmessageid = ?' => $target]);
+	check($inbox(2602)->analyse($target, false, $asof()) === 'repeated', 'Requested again by a second editor during the call');
+	return $answer('Späte Antwort');
+}, $answer('Neue Zusammenfassung')];
+$worker()->run(fn() => $fake);
+$late = $job($target);
+check($late['summary'] !== 'Späte Antwort' && in_array($late['state'], ['waiting', 'done'], true), 'The late result is dropped: ' . json_encode([$late['state'], $late['summary']]));
+$worker()->run(fn() => $fake);
+$sent();
+$new = $job($target);
+check($new['state'] === 'done' && $new['summary'] === 'Neue Zusammenfassung' && $new['checked'] > $repeat['checked'], 'The newer check replaces the result: ' . json_encode([$new['summary'], $new['checked']]));
+// A right revoked between ticking and sending: the queued messages of that user are dropped, the result stays.
+$asked = $asof();
+check($inbox(2601)->check([$picks[3], $picks[6]], $asked)['repeat'] === 2, 'Queued again');
+$db->beginTransaction();
+$db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 2601]);
+Mail_Service_Ai::revoke($db, 1, 2601, $team, 2605);
+$db->commit();
+check($job($picks[3])['state'] === 'discarded' && $job($picks[3])['summary'] !== null && $job($picks[6])['state'] === 'discarded' && $worker()->run(fn() => $fake)['calls'] === 0
+	&& fails(fn() => $inbox(2601)->check([$picks[3]], $asof())) === 'MAIL_DENIED/403', 'Revoked: dropped, nothing sent, the results stay, no new request');
+check($kinds(2602)[$picks[3]] === 'repeat', 'A dropped repeat still has its result');
+$db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 2601]);
+// Revoked without the administration (a change on another connection): the worker drops it before sending.
+check($inbox(2601)->check([$picks[3], $picks[6]], $asof())['repeat'] === 2, 'Queued again');
+$db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 2601]);
+$result = $worker()->run(fn() => $fake);
+check($result['calls'] === 0 && $job($picks[3])['state'] === 'discarded' && $job($picks[3])['summary'] !== null, 'The worker checks the right before sending: ' . json_encode($result));
+$db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 2601]);
+$state = (function () use ($db) { mailActor(2605, 1, 1); return Admin_Service_Ai::current()->state(); })();
+check($state['done'] === (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE clientid = 1 AND checked IS NOT NULL') && $state['done'] > (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE clientid = 1 AND state = 'done'"),
+	'The setup page counts results also while their repeat was dropped');
 
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.

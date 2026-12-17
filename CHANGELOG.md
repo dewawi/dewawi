@@ -213,6 +213,20 @@ Entwicklungsstand.
   Treffern nicht mehr die neue Post hinaus. Bereits laufende Bestandsprüfungen behalten ihre
   Nachrichten und Ergebnisse und werden ab jetzt ebenfalls nach Datum abgearbeitet; angeforderte
   Prüfungen und Neueingänge bleiben vorn.
+- Ausgewählte E-Mails mit KI prüfen und erneut prüfen: In der Liste eines Posteingangs prüft
+  *Mit KI prüfen (n)* genau die angehakten Nachrichten (höchstens eine Seite, nie alle Treffer);
+  Seite, Filter, Lesestatus und Ordner bleiben unverändert. Dafür genügt *Bearbeiten erlauben*
+  (bzw. Eigentümer des persönlichen Postfachs); das Verschieberecht ist weder nötig noch
+  ausreichend. Bereits geprüfte Nachrichten lassen sich in der Liste oder mit *Erneut mit KI
+  prüfen* auf der Nachricht ausdrücklich erneut prüfen; die Auswahl zählt neue und erneute
+  Prüfungen getrennt mit kurzem Kostenhinweis, ohne weitere Bestätigung. Das bisherige Ergebnis
+  bleibt in Liste, Filtern und Nachricht gültig, bis die erneute Prüfung erfolgreich ist; ein
+  Fehlschlag behält es, eine verspätete Antwort überschreibt nie eine neuere Prüfung.
+  Doppelklick, Neuladen und ein zweiter Bearbeiter erzeugen je Nachricht höchstens eine Prüfung;
+  ein inzwischen neueres Ergebnis wird nicht wiederholt. Mehrere angehakte Nachrichten nutzen den
+  Anteil der Bestandsprüfung am Tageslimit (vier Fünftel) und werden vor ihr, neueste zuerst,
+  gesendet; eine einzelne gilt wie eine Einzelprüfung. Siehe
+  [ausgewählte Nachrichten](docs/mail-inbox.md#ticked-messages-and-checking-again).
 
 ### Verbesserungen
 
@@ -759,6 +773,9 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/023-mail-ai-failures.sql` (hängt von 022 ab): `mailai.detail` (Grund einer
   unverwendbaren Antwort) und `mailaifailure` (fehlgeschlagene Aufrufe je Mandant, Tag, Fehler und
   Grund). Leer; keine Datenänderung, keine Inhalte.
+- Migration `1.1.9-1.2.0/024-mail-ai-repeat.sql` (hängt von 023 ab): `mailai.checked` (Zeitpunkt
+  des gültigen KI-Ergebnisses, bleibt bei erneuter Prüfung bis zu deren Erfolg erhalten). Bestehende
+  Ergebnisse (`state = 'done'`) übernehmen ihren Abschlusszeitpunkt; sonst keine Datenänderung.
 
 ### Upgrade-Hinweise
 
@@ -978,6 +995,9 @@ Entwicklungsstand.
   Tageslimit von 1 ist keine Bestandsprüfung möglich (eine laufende ruht als pausiert und lässt sich
   beenden); `--mode=status` nennt ihn je Unternehmen als `bulk_per_day`; Fortschritt nur in der Liste
   des Posteingangs, ohne Benachrichtigung bei Abschluss.
+- KI-Prüfung ausgewählter Nachrichten: höchstens 50 je Anfrage (eine Seite); bei einem Tageslimit
+  von 1 nur einzeln. Ein angehakter Eintrag, der nur geprüft, aber nicht verschoben werden darf,
+  wird ohne JavaScript beim Verschieben als geänderte Liste abgewiesen.
 - „Was ist offen?“: eine Antwort aus einem anderen Programm oder von einer anderen Adresse ist nicht
   bekannt und wird als ungewiss angezeigt; Fristen werden nicht in Daten umgerechnet (kein
   Fristenkalender). „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;

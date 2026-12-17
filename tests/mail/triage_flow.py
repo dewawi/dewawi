@@ -71,7 +71,7 @@ $add = static function (int $box, string $subject, string $from, int $hours, arr
 $ai = static function (int $message, string $category, string $priority = 'normal', string $reply = 'nein', string $deadline = '', ?string $next = null, string $state = 'done') use ($db, $now): void {
 	$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = ?', [$message]);
 	$db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'], 'mailmessageid' => $message, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 2201, 'state' => $state,
-		'category' => $category, 'priority' => $priority, 'reply' => $reply, 'summary' => 'Zusammenfassung', 'nextstep' => $next, 'deadline' => $deadline, 'created' => $now, 'requested' => $now, 'finished' => $now]);
+		'category' => $category, 'priority' => $priority, 'reply' => $reply, 'summary' => 'Zusammenfassung', 'nextstep' => $next, 'deadline' => $deadline, 'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $state === 'done' ? $now : null]);
 };
 $list = hash('sha256', 'list:news.lieferant.test');
 // Before the trip: a request, read, and the review before leaving.

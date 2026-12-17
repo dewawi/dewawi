@@ -144,7 +144,7 @@ check('vorgemerkt' in area(owner.get(f'/mail/index/message/id/{REQUEST}')[1]) an
 php(f"""$now = gmdate('Y-m-d H:i:s');
 $db->insert('mailai', ['clientid' => 1, 'mailboxid' => {own}, 'mailmessageid' => {RESULT}, 'rawsha256' => hash('sha256', 'aipersonalflowAusfall Kühlanlage'), 'origin' => 'manual', 'requestedby' => 1901, 'state' => 'done',
 	'category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'summary' => 'Die Kühlanlage ist ausgefallen; der Kunde bittet um Rückruf.', 'nextstep' => 'Techniker informieren', 'deadline' => 'heute',
-	'created' => $now, 'requested' => $now, 'finished' => $now]);
+	'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $now]);
 $db->insert('mailai', ['clientid' => 1, 'mailboxid' => {own}, 'mailmessageid' => {FAILED}, 'rawsha256' => hash('sha256', 'aipersonalflowRückfrage Lieferung'), 'origin' => 'manual', 'requestedby' => 1901, 'state' => 'failed',
 	'error' => 'unclear', 'created' => $now, 'requested' => $now, 'finished' => $now]); echo 'null';""")
 body = owner.get(f'/mail/index?mailbox={own}')[1]

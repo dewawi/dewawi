@@ -2,12 +2,14 @@
 // AI hint of a message (message page and its bounded refresh while a check waits or runs): a result to be checked against
 // the original, the state of a check, or the request of a check for editors of a shared and the owner of a personal
 // mailbox; members without the edit permission learn why they cannot check a message where a check is offered. Nothing
-// here changes the message. A message of a check of existing messages (queued or waiting for a retry) may wait for days,
-// so it is not refreshed; editors may check it now.
+// here changes the message. A message of a check of existing or of several ticked messages (queued or waiting for a
+// retry) may wait for days, so it is not refreshed; editors may check it now. A result stays shown while a repeated
+// check of it is open or after it failed; editors may check it again (asof: the time of this page, so a reload or a
+// second editor does not repeat a newer result).
 $e = fn($value) => $this->escape((string)$value);
 $ai = $this->ai;
 $message = $this->message;
-$job = $ai['job'] && $ai['job']['state'] !== 'discarded' ? $ai['job'] : null;
+$job = $ai['job'] && ($ai['job']['state'] !== 'discarded' || $ai['job']['checked'] !== null) ? $ai['job'] : null;
 if (!$job && !$ai['canrequest']) return;
 $state = $job['state'] ?? null;
 $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
@@ -15,17 +17,20 @@ $date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, 
 $query = $this->context ? '?' . http_build_query($this->context) : '';
 $hidden = '';
 foreach ($this->context as $name => $value) $hidden .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
-$form = fn(string $label, bool $retry, bool $primary) => '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'analyse'], 'default', true)) . '">'
-	. '<input type="hidden" name="id" value="' . (int)$message['id'] . '">' . ($retry ? '<input type="hidden" name="retry" value="1">' : '') . $hidden
+$form = fn(string $label, bool $retry, bool $primary, bool $repeat = false) => '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'analyse'], 'default', true)) . '">'
+	. '<input type="hidden" name="id" value="' . (int)$message['id'] . '">' . ($retry ? '<input type="hidden" name="retry" value="1">' : '') . ($repeat ? '<input type="hidden" name="asof" value="' . $e(gmdate('Y-m-d H:i:s')) . '">' : '') . $hidden
 	. '<button class="dw-btn' . ($primary ? ' dw-btn--primary' : '') . '" type="submit">' . $e($this->translate($label)) . '</button></form>';
 $unclear = fn(string $value) => $value === 'unklar' || $value === 'Unklar';
 $value = fn(string $key, string $code) => '<span' . ($unclear($code) ? ' class="dw-mail-ai__unclear"' : '') . '>' . $e($this->translate($key . strtoupper($code))) . '</span>';
-$queued = $state === 'queued' || $state === 'waiting' && $job['origin'] === 'bulk';
+$queued = $state === 'queued' || $state === 'waiting' && in_array($job['origin'], Mail_Service_Ai::SHARED, true);
 $waiting = in_array($state, ['waiting', 'running'], true) && !$queued;
+$result = $job !== null && $job['checked'] !== null;
+$queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] === 'select' ? 'MAIL_AI_QUEUED_SELECT' : 'MAIL_AI_QUEUED')) . ($ai['delay'] ? ' <span class="dw-mail-muted">'
+	. $e($this->translate(($job['origin'] === 'select' ? 'MAIL_AI_SELECT_WAIT_' : 'MAIL_AI_BULK_WAIT_') . strtoupper($ai['delay']))) . '</span>' : '') . '</p>';
 ?>
 <section class="dw-mail-ai dw-mail-ai--<?php echo $e($state ?? 'none'); ?>" id="mail-ai" aria-labelledby="mail-ai-title"<?php if ($waiting): ?> data-mail-ai="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'hint', 'id' => (int)$message['id']], 'default', true) . $query); ?>" aria-busy="true"<?php endif; ?>>
 	<h3 id="mail-ai-title"><?php echo $e($this->translate('MAIL_AI')); ?></h3>
-	<?php if ($state === 'done'): ?>
+	<?php if ($result): ?>
 	<p class="dw-mail-ai__summary"><?php echo $e($job['summary']); ?></p>
 	<dl class="dw-mail-ai__facts">
 		<dt><?php echo $e($this->translate('MAIL_AI_CATEGORY')); ?></dt><dd><?php echo $value('MAIL_AI_CATEGORY_', $job['category']); ?></dd>
@@ -34,11 +39,20 @@ $waiting = in_array($state, ['waiting', 'running'], true) && !$queued;
 		<?php if ($job['deadline'] !== null): ?><dt><?php echo $e($this->translate('MAIL_AI_DEADLINE')); ?></dt><dd>„<?php echo $e($job['deadline']); ?>“</dd><?php endif; ?>
 	</dl>
 	<p class="dw-mail-ai__check"><strong><?php echo $e($this->translate('MAIL_AI_CHECK')); ?></strong>
-		<span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_AI_CREATED'), $date($job['finished']))); ?><?php if ((int)$job['truncated']): ?> <?php echo $e($this->translate('MAIL_AI_TRUNCATED')); ?><?php endif; ?></span></p>
+		<span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_AI_CREATED'), $date($job['checked']))); ?><?php if ((int)$job['truncated']): ?> <?php echo $e($this->translate('MAIL_AI_TRUNCATED')); ?><?php endif; ?></span></p>
+	<?php if ($waiting): ?>
+	<p role="status" data-mail-ai-repeat="<?php echo $e($state); ?>"><?php echo $e($this->translate($state === 'running' ? 'MAIL_AI_REPEAT_RUNNING' : 'MAIL_AI_REPEAT_WAITING')); ?><?php if ($ai['delay']): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_DELAY_' . strtoupper($ai['delay']))); ?></span><?php endif; ?></p>
+	<?php elseif ($queued): ?>
+	<?php echo $queuedNote(); ?>
+	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW', false, false); ?>
+	<?php else: ?>
+	<?php if ($state === 'failed' || $state === 'manual'): ?><p role="status" data-mail-ai-repeat="<?php echo $e($state); ?>"><?php echo $e($this->translate('MAIL_AI_REPEAT_' . strtoupper($state))); ?> <span class="dw-mail-muted"><?php echo $e($this->translate(($state === 'failed' ? 'MAIL_AI_ERROR_' : 'MAIL_AI_MANUAL_') . strtoupper((string)$job['error']))); ?></span></p><?php endif; ?>
+	<?php if ($ai['canrequest']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_REPEAT_COST')); ?></p><?php echo $form('MAIL_AI_REPEAT', false, false, true); ?><?php endif; ?>
+	<?php endif; ?>
 	<?php elseif ($waiting): ?>
 	<p role="status"><?php echo $e($this->translate($state === 'running' ? 'MAIL_AI_RUNNING' : 'MAIL_AI_WAITING')); ?><?php if ($ai['delay']): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_DELAY_' . strtoupper($ai['delay']))); ?></span><?php endif; ?></p>
 	<?php elseif ($queued): ?>
-	<p role="status"><?php echo $e($this->translate('MAIL_AI_QUEUED')); ?><?php if ($ai['delay']): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_WAIT_' . strtoupper($ai['delay']))); ?></span><?php endif; ?></p>
+	<?php echo $queuedNote(); ?>
 	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW', false, false); elseif ($ai['reader']) echo '<p class="dw-mail-muted">' . $e($this->translate('MAIL_AI_READER')) . '</p>'; ?>
 	<?php elseif ($state === 'manual'): ?>
 	<p><?php echo $e($this->translate('MAIL_AI_MANUAL')); ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_MANUAL_' . strtoupper((string)$job['error']))); ?></span></p>

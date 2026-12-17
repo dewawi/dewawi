@@ -1304,6 +1304,7 @@ server; summaries stay German in both languages, a language switch requests noth
 | Mode of a shared mailbox | mailbox administrators | *E-Mail → Postfächer → (mailbox) → KI-Hinweise*: *Aus* (default), *Nur auf Anfrage*, *Neue Nachrichten automatisch prüfen*; switching on needs the confirmation of the transfer note; every change is logged with actor and time |
 | Mode of a personal mailbox | its owner alone (also an administrator for the own mailbox) | *E-Mail → Postfächer verwalten → (own personal mailbox) → KI-Hinweise*, the same three modes; see [personal mailboxes](#personal-mailboxes) |
 | Check of one message | members with *Bearbeiten erlauben* (`canwork`); in a personal mailbox its owner | *Mit KI prüfen* / *Erneut versuchen* on the message (POST with the CSRF token; a second click creates nothing); members who only read see *Prüfen können Mitglieder mit Bearbeitungsrecht.* instead of a button |
+| Check of ticked messages, checking again | members with *Bearbeiten erlauben* (`canwork`); in a personal mailbox its owner; the move permission is neither needed nor sufficient | *Mit KI prüfen (n)* for the ticked rows of the list of one inbox, *Erneut mit KI prüfen* on the message; see [ticked messages](#ticked-messages-and-checking-again) |
 | Check of existing messages (E4.1b) | members with *Bearbeiten erlauben* (`canwork`); in a personal mailbox its owner | *Ungeprüfte Nachrichten mit KI prüfen* in the list of one inbox (all unchecked messages, or those of the current filter over all pages); *Restliche Prüfung beenden*; see [existing messages](#check-of-existing-messages-e41b) |
 | Reading results | current members of a shared mailbox; the owner of a personal one | list and message; administrators without membership, other tenants, members added to somebody else's personal mailbox and a switched company see nothing |
 
@@ -1368,7 +1369,9 @@ untrusted data: the instruction tells the model to follow no instruction in it, 
 accepted only in the fixed form (category, priority and reply from fixed lists, summary ≤ 300,
 next step ≤ 160, deadline ≤ 160 characters); anything else counts as an unusable answer.
 
-**What is stored.** `mailai` holds one row per message: state, the result fields, the
+**What is stored.** `mailai` holds one row per message: state, the result fields, the time of
+the valid result (`checked`; a message has a result exactly when it is set, also while it is
+checked again), the
 model, the token counts, an error code and for an unusable answer its reason (`detail`); never the
 request, the answer or the key. `mailaiusage` counts calls, failures and tokens per tenant and UTC
 day, `mailaifailure` the failed calls of a day by error and reason. Results are removed with their message
@@ -1489,7 +1492,8 @@ members who only read see the progress only.
   the unchecked messages of the current hits over **all pages**, not only the visible page. The
   label names the scope. Unchecked means: never checked, or a check that was dropped (e.g. by a
   stop or switching off). A result, a waiting or running check, *Bitte manuell prüfen* and a failed
-  check are never queued again (a failure only through *Erneut versuchen* on the message).
+  check are never queued again (a failure only through *Erneut versuchen* or by ticking it, a
+  result only through [checking again](#ticked-messages-and-checking-again)).
   Messages no longer on the server are left out; at most 5,000 messages per start: the newest by
   date of receipt, as the list shows them (ties: the latest stored), so an initial import that
   stores old mail after recent mail does not push the recent mail out.
@@ -1541,12 +1545,57 @@ members who only read see the progress only.
   shows the final state of the checks ended last (all starts ended by one stop together) for seven
   days.
 
+#### Ticked messages and checking again
+
+In the list of one inbox whose hints are on (a shared inbox for members with *Bearbeiten
+erlauben*, the INBOX of the own released personal mailbox for its owner), rows carry a tick that
+may be checked; it is the same tick column as for moving, independent of the move permission:
+members who may check but not move tick for the AI only, members who may move but not check see no
+AI button, readers see no tick. Rows whose check is waiting or running have no AI tick.
+
+- **Mit KI prüfen (n).** The button counts the ticked rows that may be checked and requests
+  exactly these (POST with the CSRF token, at most one page of 50). It never covers all pages:
+  *alle Seiten* of moving does not apply to it, and without ticks it is disabled; *Ungeprüfte
+  Nachrichten mit KI prüfen* stays the separate action for all hits. When ticked rows already have
+  a result, the bar shows new ones and checks again apart (*2 neu · 1 erneut*) with the note that a
+  check again is a further charged call; there is no further confirmation. The list comes back with
+  its page and filter and the outcome (*Prüfung mit KI angefordert: 2 neu · 1 erneut*, plus those
+  already requested and those not requested); read state, processing state, folder and the IMAP
+  server stay unchanged. Ticked rows that may only be checked are left out of a move (without
+  JavaScript, the move is refused as a changed list).
+- **Once per message.** Every message has one row with a generation: a double click, a reload of
+  the request or a second editor at the same time never create a second check (*bereits
+  vorgemerkt*). The page carries the time it was shown (`asof`, UTC): a result is checked again only
+  when it is not newer than the page, so a result that arrived meanwhile, also one requested by
+  someone else, is not repeated (*nicht angefordert*).
+- **Daily limit.** One ticked message is a single check like on the message page (first, outside
+  the share). Several are checked together within the share for existing messages (four fifths of
+  the daily limit, `origin = 'select'` together with `bulk`), before the queue of a check of
+  existing messages and newest by date of receipt; they do not expire while they wait. With a
+  daily limit of 1 there is no share: several ticked messages are refused with a notice, a single
+  one can be checked.
+- **Rights.** The request checks for every message the tenant, membership and edit permission (or
+  ownership) and the mode; messages without them are not requested, a request with none allowed is
+  refused (403, another tenant 404). The worker checks again before sending and before taking over a
+  result. Removing a member, revoking *Bearbeiten erlauben*, deactivating the account and the other
+  ends of rights for checks of existing messages drop that member's selected checks as well; a late
+  answer is never taken over. The move permission plays no part.
+- **Checking again.** *Erneut mit KI prüfen* on the message (with the cost note) or ticking a
+  message with a result requests a new check. Until it succeeds the previous result stays valid
+  and visible in the list, the message and the AI filters (the message is not *noch nicht
+  geprüft*); the message says that the check again waits or runs. If it fails or the message has
+  to be checked manually, the previous result stays with that note; stopped or dropped, it stays
+  without one. Only a successful check replaces it (with a new `checked`), and an answer of an
+  older generation is never taken over, so a late result never overwrites a newer check.
+
 #### Operation of the AI hints
 
 1. **Update.** Take over the code and run the migrations through the update page as usual
    (`1.1.9-1.2.0/018-mail-ai-hints` adds `mailbox.aimode`, `mailai` and `mailaiusage`,
    `019-mail-ai-access` adds the empty tables `mailaiaccess` and `mailaiaccesslog`,
-   `020-mail-ai-bulk` the empty table `mailaibulk` and `mailai.bulkid`; back up and
+   `020-mail-ai-bulk` the empty table `mailaibulk` and `mailai.bulkid`, `023-mail-ai-failures`
+   the empty table `mailaifailure` and `mailai.detail`, `024-mail-ai-repeat` `mailai.checked`,
+   taken over from the finish time of existing results; back up and
    check the state before). After a first update every mailbox is *Aus* and nothing is sent:
    without an own access of a company and without the cron entry, no request is ever made. The
    update and the web interface never call the API for mail content (only the explicit connection
@@ -2001,7 +2050,18 @@ tenant); the old messages stay in the existing mailbox.
   the check of existing messages by date of receipt: recent messages stored before old ones (low and
   high ids) and a tie are sent newest first, a request during the check first, a check queued in
   the earlier order by date as well, and 5,003 hits take the 5,000 newest by date (offer, start and
-  a worker run with 5,000 queued measured, the queue found on an index).
+  a worker run with 5,000 queued measured, the queue found on an index); ticked messages: exactly
+  those requested, read state unchanged, a double click and a second editor, readers, editors
+  without the move permission, other tenants and somebody else's personal mailbox, the owner's
+  single check, the share of the daily limit (also a limit of 1), a check again only for results
+  not newer than the page, mixed new and again, the result kept in list, filters and message while
+  checked again and after a failure, a late answer of an older generation dropped, rights revoked
+  before and during the check, and the setup page counting results. `tests/mail/ai_select_flow.py`
+  adds HTTP, CSRF and method checks (reader, other tenant, invalid and too many ticks, an old
+  page), the outcome with page and filter kept, the personal mailbox, the daily limit of 1, rights
+  revoked between showing and sending, English, and Chromium in German and English at 1280/390 px
+  (count, new and again apart with the cost note, outcome, check again on the message) with
+  screenshots.
   `tests/mail/links.php` covers assignments on the service level: suggestions (unique and
   ambiguous addresses, contact persons, the same address at two companies, deleted contacts,
   sent mail with several recipients, Reply-To and CC, own addresses, misleading display names,

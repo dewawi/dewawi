@@ -47,24 +47,35 @@ $(function () {
 		update();
 	});
 
-	// Moving messages of the list: the number selected, "all" over all pages ticks the rows shown and unticking one leaves
-	// it out; the target buttons wait for a selection, and a request is sent once (the server also ignores a repetition).
-	$('form[data-mail-move]').each(function () {
-		var $form = $(this), total = parseInt($form.data('mail-move-total'), 10) || 0, busy = false;
-		var $all = $form.find('[data-mail-move-all]'), $count = $form.find('[data-mail-move-count]'), $buttons = $form.find('button[name=target]');
+	// Ticked rows of the list. Moving: the number selected, "all" over all pages ticks the rows that may be moved and
+	// unticking one leaves it out; the target buttons wait for a selection. Mit KI prüfen: only ticked rows that may be
+	// checked (never "all"), new ones and results checked again counted apart with the note on cost; ticked rows that may
+	// only be checked are no part of a move. A request is sent once (the server also ignores a repetition).
+	$('form[data-mail-pick]').each(function () {
+		var $form = $(this), total = parseInt($form.data('mail-move-total'), 10) || 0, busy = false, moving = false;
+		var $all = $form.find('[data-mail-move-all]'), $count = $form.find('[data-mail-move-count]'), $buttons = $form.find('button[name=target]'), $check = $form.find('[data-mail-ai-check]');
 		var $rows = $('input[name="pick[]"]').filter(function () { return this.getAttribute('form') === $form.attr('id'); });
+		var $movable = $rows.filter('[data-mail-move]');
 		var update = function () {
-			var ticked = $rows.filter(':checked').length;
-			var selected = $all.prop('checked') ? total - ($rows.length - ticked) : ticked;
-			$count.text(selected);
-			$buttons.prop('disabled', selected < 1);
+			var $ticked = $rows.filter(':checked'), moving = $ticked.filter('[data-mail-move]').length, all = $all.prop('checked');
+			var fresh = $ticked.filter('[data-mail-ai-kind=new]').length, again = $ticked.filter('[data-mail-ai-kind=repeat]').length;
+			$count.text(all ? total - ($movable.length - moving) : $ticked.length);
+			$buttons.prop('disabled', all ? total - ($movable.length - moving) < 1 : moving < 1);
+			$form.find('[data-mail-ai-count]').text(fresh + again);
+			$form.find('[data-mail-ai-new]').text(fresh);
+			$form.find('[data-mail-ai-again]').text(again);
+			$form.find('[data-mail-ai-counts]').prop('hidden', again < 1);
+			$check.prop('disabled', all || fresh + again < 1);
 		};
-		$all.on('change', function () { $rows.prop('checked', $all.prop('checked')); update(); });
+		$all.on('change', function () { $movable.prop('checked', $all.prop('checked')); update(); });
 		$rows.on('change', update);
+		$buttons.on('click', function () { moving = true; });
+		$check.on('click', function () { moving = false; });
 		$form.on('submit', function () {
 			if (busy) return false;
 			busy = true;
-			setTimeout(function () { $buttons.prop('disabled', true); }, 0);
+			if (moving) $rows.filter(':checked').not('[data-mail-move]').prop('disabled', true);
+			setTimeout(function () { $buttons.add($check).prop('disabled', true); }, 0);
 		});
 		$form.find('[data-mail-move-count-wrap]').prop('hidden', false);
 		update();

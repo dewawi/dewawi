@@ -103,7 +103,9 @@ source and target folder, state, the request a move back reverses) and `mailmove
 messages with the server location they had, outcome, reason and new location); it creates no rows
 and changes no data. 023 adds the reasons of failed AI checks: `mailai.detail` (the fixed reason of an
 unusable answer, such as max_tokens) and `mailaifailure` (failed calls per tenant, day, error and
-reason); neither holds content, it creates no rows and changes no data. The 1.1.8
+reason); neither holds content, it creates no rows and changes no data. 024 adds `mailai.checked`
+(the time of the AI result an item holds, kept while a repeated check runs or fails) and sets it for
+existing results to the time they were finished; no other data changes. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

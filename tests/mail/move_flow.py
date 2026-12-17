@@ -106,11 +106,11 @@ class Session:
 
 def form(body):
     """Hidden fields of the move bar, its target buttons and the rows that can be ticked."""
-    bar = re.search(r'<form class="dw-mail-move" id="mail-move".*?</form>', body, re.S)
+    bar = re.search(r'<form class="dw-mail-move" id="mail-pick".*?</form>', body, re.S)
     if not bar:
         return None
     fields = {name: value for name, value in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', bar.group(0)) if name != '_csrf'}
-    return {'fields': fields, 'targets': re.findall(r'name="target" value="([a-z]+)"', bar.group(0)), 'picks': [int(v) for v in re.findall(r'form="mail-move" name="pick\[\]" value="(\d+)"', body)]}
+    return {'fields': fields, 'targets': re.findall(r'name="target" value="([a-z]+)"', bar.group(0)), 'picks': [int(v) for v in re.findall(r'form="mail-pick" name="pick\[\]" value="(\d+)"', body)]}
 
 
 owner, member, reader, foreign = Session(2401), Session(2402), Session(2403), Session(2404, tenant=2)
@@ -201,7 +201,7 @@ script = r'''
  let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
  const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
  const tall=(el)=>el&&el.getBoundingClientRect().height>=(small?44:30);
- const bar=()=>doc().querySelector('form[data-mail-move]');const buttons=()=>[...bar().querySelectorAll('button[name=target]')];
+ const bar=()=>doc().querySelector('form[data-mail-pick]');const buttons=()=>[...bar().querySelectorAll('button[name=target]')];
  const count=()=>doc().querySelector('[data-mail-move-count]').textContent;const picks=()=>[...doc().querySelectorAll('input[name="pick[]"]')];
  try {
   await load(()=>frame.src='/mail/index?mailbox=OWN&actor=2401&tenant=1&locale=LOCALE','list');

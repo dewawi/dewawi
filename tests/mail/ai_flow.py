@@ -63,7 +63,7 @@ foreach (['Ausfall Kühlanlage', 'Newsletter Dezember', 'Anfrage Ventile', 'Rüc
 }
 $job = static function (int $id, array $values) use ($db, $box, $now): void {
 	$db->insert('mailai', $values + ['clientid' => 1, 'mailboxid' => $box, 'mailmessageid' => $id, 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$id]), 'origin' => 'manual',
-		'requestedby' => 1701, 'created' => $now, 'requested' => $now]);
+		'requestedby' => 1701, 'created' => $now, 'requested' => $now, 'checked' => $values['state'] === 'done' ? $now : null]);
 };
 $job($ids['Ausfall Kühlanlage'], ['state' => 'done', 'category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja', 'summary' => 'Die Kühlanlage im Lager ist ausgefallen; der Kunde bittet um einen schnellen Rückruf.',
 	'nextstep' => 'Techniker informieren und zurückrufen', 'deadline' => 'heute bis 14 Uhr', 'model' => 'claude-haiku-5-5', 'version' => 1, 'inputtokens' => 900, 'outputtokens' => 80, 'finished' => $now]);
@@ -155,7 +155,7 @@ status, body, headers = editor.get(f'/mail/index/hint/id/{NONE}?aiurgent=1')
 check(status == 200 and body.strip().startswith('<section') and 'data-mail-ai=' in body and 'vorgemerkt' in body and '<html' not in body and 'no-store' in headers.get('Cache-Control', ''), 'Refresh returns the area only')
 check(reader.get(f'/mail/index/hint/id/{NONE}')[0] == 200 and foreign.get(f'/mail/index/hint/id/{NONE}')[0] == 404 and admin.get(f'/mail/index/hint/id/{NONE}')[0] == 404, 'Refresh for members only')
 check(editor.post(f'/mail/index/hint/id/{NONE}', {})[0] in (403, 405) and reads() == before, 'Refresh changes no read state')
-php(f"$db->update('mailai', ['state' => 'done', 'category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Anfrage nach Preis und Lieferzeit.', 'finished' => gmdate('Y-m-d H:i:s')], ['mailmessageid = ?' => {NONE}]); echo 'null';")
+php(f"$db->update('mailai', ['state' => 'done', 'category' => 'Angebotsanfrage', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Anfrage nach Preis und Lieferzeit.', 'finished' => gmdate('Y-m-d H:i:s'), 'checked' => gmdate('Y-m-d H:i:s')], ['mailmessageid = ?' => {NONE}]); echo 'null';")
 body = editor.get(f'/mail/index/hint/id/{NONE}')[1]
 check('Anfrage nach Preis und Lieferzeit.' in body and 'data-mail-ai=' not in body, 'Finished: the refresh shows the result and stops')
 

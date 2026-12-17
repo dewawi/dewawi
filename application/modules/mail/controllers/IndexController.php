@@ -45,7 +45,8 @@ class Mail_IndexController extends Zend_Controller_Action
 				'triage' => $filter['view'] === 'open' ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
 				'tidy' => $filter['view'] === 'tidy' && $filter['group'] === '' ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone()) : null,
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
-				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved()] + $this->status($mailboxes));
+				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($list['rows']),
+				'asof' => gmdate('Y-m-d H:i:s'), 'checked' => $this->checked()] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -251,19 +252,56 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Mit KI prüfen / Erneut versuchen: requests the AI hint of a message of an INBOX whose hints are shown (editors of a
-	 * shared, the owner of a personal mailbox). A repeated click changes nothing; a failed check is repeated only with
-	 * retry=1. Back to the message, which shows the state.
+	 * Mit KI prüfen / Erneut versuchen / Erneut mit KI prüfen: requests the AI hint of a message of an INBOX whose hints are
+	 * shown (editors of a shared, the owner of a personal mailbox). A repeated click changes nothing; a failed check is
+	 * repeated only with retry=1, a result only when it is not newer than the page shown (asof). Back to the message, which
+	 * shows the state.
 	 */
 	public function analyseAction()
 	{
 		try {
 			$this->post();
 			$id = $this->id('id');
-			$this->inbox()->analyse($id, $this->getRequest()->getPost('retry') === '1');
+			$this->inbox()->analyse($id, $this->getRequest()->getPost('retry') === '1', self::asof($this->getRequest()->getPost()));
 			$context = $this->context($this->getRequest()->getPost());
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'message', 'id' => $id] + $context);
+	}
+
+	/**
+	 * Mit KI prüfen for the messages ticked in the list (Mail_Model_Inbox::check()): new ones, failed ones again and
+	 * results not newer than the list shown (asof, UTC) again; several within the share of the daily limit. Independent of
+	 * the move permission. Read state and folders stay; back to the list at the same place, filter and page with the counts.
+	 */
+	public function checkAction()
+	{
+		try {
+			$this->post();
+			$post = $this->getRequest()->getPost();
+			$picked = self::picks($post['pick'] ?? null);
+			$asof = self::asof($post);
+			if (!$picked || count($picked) > Mail_Model_Inbox::PAGE_SIZE || $asof === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$context = $this->context($post);
+			try {
+				$outcome = ['checked' => implode('-', $this->inbox()->check($picked, $asof))];
+			} catch (DomainException $exception) {
+				if ($exception->getMessage() !== 'MAIL_AI_SELECT_SHARE') throw $exception;
+				$outcome = ['notice' => 'ai_select_share'];
+			}
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'index'] + $context + $outcome);
+	}
+
+	// UTC time of the page a repeated check was requested from (Mail_Model_Inbox::analyse()), null when none or invalid.
+	private static function asof(array $post): ?string
+	{
+		return is_string($post['asof'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $post['asof']) ? $post['asof'] : null;
+	}
+
+	// Distinct message ids of ticked rows, null when the value is no list.
+	private static function picks($values): ?array
+	{
+		return is_array($values) ? array_values(array_unique(array_filter(array_map(static fn($value) => is_string($value) ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) : false, $values)))) : null;
 	}
 
 	// Current AI hint section of a message for the bounded refresh while a check waits or runs; reads nothing else and marks nothing as read.
@@ -292,7 +330,6 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->post();
 			$post = $this->getRequest()->getPost();
 			$text = static fn(string $name) => is_string($post[$name] ?? null) ? $post[$name] : '';
-			$ids = static fn($values) => is_array($values) ? array_values(array_unique(array_filter(array_map(static fn($value) => is_string($value) ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) : false, $values)))) : null;
 			if (!in_array($text('target'), Mail_Service_Move::TARGETS, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$context = $this->context($post);
 			try {
@@ -302,8 +339,8 @@ class Mail_IndexController extends Zend_Controller_Action
 					$job = $this->inbox()->moveMessage((int)$message['id'], $text('target'), $text('token'));
 				} else {
 					[$mailboxId, $folder] = $this->place($post);
-					$shown = $ids(explode(',', $text('shown')));
-					$picked = $ids($post['pick'] ?? []);
+					$shown = self::picks(explode(',', $text('shown')));
+					$picked = self::picks($post['pick'] ?? []);
 					if ($picked === null || count($picked) > Mail_Service_Move::MAX) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 					$job = $this->inbox()->moveStart($mailboxId, $folder, Mail_Model_Inbox::filter($post), $this->zone(), ['target' => $text('target'), 'token' => $text('token'),
 						'all' => $text('everything') === '1', 'upto' => (int)filter_var($text('upto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647, 'default' => 0]]),
@@ -332,6 +369,13 @@ class Mail_IndexController extends Zend_Controller_Action
 			return $this->back(['action' => 'index'] + $this->context($this->getRequest()->getPost()) + ['notice' => 'move_gone']);
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1]) + ['moved' => $job['job']]);
+	}
+
+	// Counts of the user's Mit KI prüfen named in the list address (checked=new-repeat-pending-skipped).
+	private function checked(): ?array
+	{
+		$value = $this->_getParam('checked');
+		return is_string($value) && preg_match('/^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})$/D', $value, $match) ? array_combine(['new', 'repeat', 'pending', 'skipped'], array_map('intval', array_slice($match, 1))) : null;
 	}
 
 	// Outcome of a move of this user named in the list address (moved=id); other moves show nothing.
@@ -488,7 +532,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'ai_select_share'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -566,7 +610,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

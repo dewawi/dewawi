@@ -262,18 +262,19 @@ class Mail_Model_Inbox
 		// AI filters only narrow: results of mailboxes whose hints are shown to this user; none when the tenant is not enabled.
 		if ($filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '') {
 			if (!Mail_Service_Ai::enabled($this->clientId)) $select->where('0 = 1');
-			$select->join(['ai' => 'mailai'], "ai.clientid = m.clientid AND ai.mailboxid = m.mailboxid AND ai.mailmessageid = m.id AND ai.state = 'done'", [])
+			$select->join(['ai' => 'mailai'], "ai.clientid = m.clientid AND ai.mailboxid = m.mailboxid AND ai.mailmessageid = m.id AND ai.checked IS NOT NULL", [])
 				->where($this->aiReleased())->where("b.aimode <> 'off'");
 			if ($filter['aiurgent']) $select->where("ai.priority = 'dringend'");
 			if ($filter['aireply']) $select->where("ai.reply = 'ja'");
 			if ($filter['aicategory'] !== '') $select->where('ai.category = ?', $filter['aicategory']);
 		}
-		// State of the check: never checked or dropped (no work item to show), pending (also queued) or failed.
+		// State of the check: never checked or dropped without a result (no work item to show), pending (also queued, also
+		// a repeated check of a result) or failed.
 		if ($filter['aistate'] !== '') {
 			if (!Mail_Service_Ai::enabled($this->clientId)) $select->where('0 = 1');
 			$select->where($this->aiReleased())->where("b.aimode <> 'off'");
 			$join = 'ais.clientid = m.clientid AND ais.mailmessageid = m.id';
-			if ($filter['aistate'] === 'unchecked') $select->joinLeft(['ais' => 'mailai'], $join, [])->where("ais.id IS NULL OR ais.state = 'discarded'");
+			if ($filter['aistate'] === 'unchecked') $select->joinLeft(['ais' => 'mailai'], $join, [])->where("ais.id IS NULL OR ais.state = 'discarded' AND ais.checked IS NULL");
 			else $select->join(['ais' => 'mailai'], $join, [])->where('ais.state IN (?)', $filter['aistate'] === 'pending' ? ['queued', 'waiting', 'running'] : ['failed']);
 		}
 		// Since the last review this user finished: opening, retrieving and colleagues' work do not move it.
@@ -293,11 +294,12 @@ class Mail_Model_Inbox
 		return $select;
 	}
 
-	// The stored AI result of message m (alias ait) is shown to this user: tenant enabled, hints of the mailbox shown and released.
+	// The stored AI result of message m (alias ait) is shown to this user: tenant enabled, hints of the mailbox shown and
+	// released; also while a repeated check of it waits, runs or failed.
 	private function aiResult(): string
 	{
 		if (!Mail_Service_Ai::enabled($this->clientId)) return '0';
-		return "(ait.state <=> 'done' AND b.aimode <> 'off' AND " . $this->aiReleased() . ')';
+		return "(ait.checked IS NOT NULL AND b.aimode <> 'off' AND " . $this->aiReleased() . ')';
 	}
 
 	// Hints are shown for the mailbox of m, so a missing or failed check is something to do.
@@ -319,8 +321,9 @@ class Mail_Model_Inbox
 	 * Open rank of message m (OPEN_RANKS), 0 when nothing is open: done ones (the shared processing state, the owner's mark
 	 * in a personal mailbox) never are. 1 urgent, 2 a deadline named, 3 a reply asked for and not known to be sent, work by
 	 * the AI category, a request of a shared mailbox open or in progress, or marked as important, 4 to check: a check that
-	 * failed or needs a person (attachment only, unreadable), an unclear result, an unread message without a result (not
-	 * declared mass mail, unless it has attachments). Mass mail is never ranked lower only because no check exists.
+	 * failed or needs a person (attachment only, unreadable) without an earlier result, an unclear result, an unread
+	 * message without a result (not declared mass mail, unless it has attachments). Mass mail is never ranked lower only
+	 * because no check exists.
 	 */
 	private function rank(): string
 	{
@@ -335,7 +338,7 @@ class Mail_Model_Inbox
 			. " WHEN $ai AND ait.deadline <> '' THEN 2"
 			. " WHEN $ai AND (ait.reply = 'ja' AND " . $this->replied() . " = '' OR $action) OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL)"
 			. " OR m.mark = 'important' THEN 3"
-			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') THEN 4"
+			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 4"
 			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 4"
 			. " WHEN $unread AND NOT $ai AND NOT $declared THEN 4 ELSE 0 END)";
 	}
@@ -550,44 +553,50 @@ class Mail_Model_Inbox
 		return false;
 	}
 
-	/** AI hints of listed messages by id: results of mailboxes whose hints are shown to this user. */
+	/** AI hints of listed messages by id: results of mailboxes whose hints are shown to this user (also while a repeat of one is open). */
 	public function hints(array $rows): array
 	{
 		$ids = array_map('intval', array_column(array_filter($rows, fn(array $row) => Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype']] + $row) !== 'off'), 'id'));
 		if (!$ids) return [];
-		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, nextstep, deadline FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ") AND state = 'done'", [$this->clientId]);
+		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, nextstep, deadline FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ') AND checked IS NOT NULL', [$this->clientId]);
 	}
 
 	/**
-	 * AI hint of a message for this user, null when hints are not shown for it: the work item with its result, whether this
-	 * user may request a check (editors of a shared, the owner of a personal mailbox, messages of the INBOX; in a personal
-	 * mailbox only the INBOX on the mail server), whether only the edit permission is missing for that, and why waiting work is
-	 * delayed (paused, limit). Reading it never requests a check.
+	 * AI hint of a message for this user, null when hints are not shown for it: the work item with its result (checked: its
+	 * time, null without one; kept while a repeated check is open or failed), whether this user may request a check
+	 * (editors of a shared, the owner of a personal mailbox, messages of the INBOX; in a personal mailbox only the INBOX on
+	 * the mail server), whether only the edit permission is missing for that, and why waiting work is delayed (paused,
+	 * limit). Reading it never requests a check.
 	 * @return array{job: ?array, canrequest: bool, reader: bool, delay: ?string}|null
 	 */
 	public function hint(array $message): ?array
 	{
 		if (Mail_Service_Ai::mode($this->clientId, ['type' => $message['mailboxtype']] + $message) === 'off') return null;
-		$job = $this->db->fetchRow('SELECT state, origin, error, category, priority, reply, summary, nextstep, deadline, truncated, requested, finished FROM mailai WHERE clientid = ? AND mailmessageid = ?',
+		$job = $this->db->fetchRow('SELECT state, origin, error, category, priority, reply, summary, nextstep, deadline, truncated, requested, finished, checked FROM mailai WHERE clientid = ? AND mailmessageid = ?',
 			[$this->clientId, (int)$message['id']]) ?: null;
 		$inbox = $message['folder'] === Mail_Service_Folders::INBOX || $message['folder'] === null && $message['mailboxtype'] === 'shared';
 		if (!$job && !$inbox) return null;
 		$state = $job['state'] ?? null;
 		$editor = $message['mailboxtype'] === 'personal' || $message['canwork'];
 		return ['job' => $job, 'canrequest' => $inbox && $editor, 'reader' => $inbox && !$editor,
-			'delay' => in_array($state, ['waiting', 'queued'], true) ? Mail_Service_AiWorker::delay($this->db, $this->clientId, $job['origin'] === 'bulk') : null];
+			'delay' => in_array($state, ['waiting', 'queued'], true) ? Mail_Service_AiWorker::delay($this->db, $this->clientId, in_array($job['origin'], Mail_Service_Ai::SHARED, true)) : null];
 	}
 
 	/**
 	 * Requests the AI hint of a message of the INBOX (editors of a shared, the owner of a personal mailbox whose hints are
 	 * shown). A waiting, running or finished check stays as it is, so a repeated request costs nothing; a failed one is
-	 * repeated only with $retry. A message of a check of existing messages (queued or waiting for a retry) is checked next,
-	 * as a requested check. Decided under a shared lock of the mailbox, so a change of its mode or release at the same time
-	 * either comes first and is seen, or waits and then drops this request (an old page never revives a revoked release).
-	 * @return string requested, pending (already waiting or running), done (result or manual check) or failed (repeat with $retry)
+	 * repeated only with $retry. A message queued (a check of existing or of several ticked messages) or waiting for a
+	 * retry within their share is checked next, as a requested check. With $asof (UTC time of the page shown) a result not
+	 * newer than that page is checked again: it stays shown until the new one replaces it, and a reload or a second editor
+	 * who saw the same result does not repeat it again. $select queues the request within the share of the daily limit
+	 * (Mail_Service_Ai::SHARED, one of several ticked messages) instead of before it; a check already planned stays as it is.
+	 * Decided under a shared lock of the mailbox, so a change of its mode or release at the same time either comes first and
+	 * is seen, or waits and then drops this request (an old page never revives a revoked release).
+	 * @return string requested, repeated (a result checked again), pending (already planned, waiting or running), done
+	 *         (result newer than $asof or manual check) or failed (repeat with $retry)
 	 * @throws RuntimeException 404 (not visible, hints not shown, other folder), 403 (no edit permission)
 	 */
-	public function analyse(int $id, bool $retry): string
+	public function analyse(int $id, bool $retry, ?string $asof = null, bool $select = false): string
 	{
 		$mailboxId = (int)$this->message($id)['mailboxid'];
 		$this->db->beginTransaction();
@@ -598,21 +607,84 @@ class Mail_Model_Inbox
 			if (!$hint || (int)$message['mailboxid'] !== $mailboxId) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			if (!$hint['canrequest']) throw new RuntimeException($hint['reader'] ? 'MAIL_DENIED' : 'MAIL_NOT_FOUND', $hint['reader'] ? 403 : 404);
 			$now = gmdate('Y-m-d H:i:s');
+			[$origin, $queue] = $select ? ['select', 'queued'] : ['manual', 'waiting'];
+			$before = $this->db->fetchRow('SELECT state, checked FROM mailai WHERE clientid = ? AND mailmessageid = ? FOR UPDATE', [$this->clientId, $id]) ?: null;
+			// Without a result: a dropped (or with $retry a failed) check; a single request also takes a planned one forward.
+			$open = [$this->db->quoteInto('checked IS NULL AND state IN (?)', $retry ? ['failed', 'discarded'] : ['discarded'])];
+			if (!$select) $open[] = "state = 'queued' OR state = 'waiting' AND origin IN ('bulk', 'select')";
+			if ($asof !== null) $open[] = $this->db->quoteInto("checked <= ? AND state IN ('done', 'failed', 'manual', 'discarded')", $asof);
 			$state = 'requested';
-			// A new generation: a late result of an earlier attempt is never taken over.
-			if (!$this->db->query("INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) VALUES (?, ?, ?, ?, 'manual', ?, 'waiting', ?, ?)",
-					[$this->clientId, $mailboxId, $id, $message['rawsha256'], $this->userId, $now, $now])->rowCount()
-				&& !$this->db->query("UPDATE mailai SET state = 'waiting', origin = 'manual', requestedby = ?, rawsha256 = ?, generation = generation + 1, attempts = 0, nextattempt = NULL, error = NULL, detail = NULL,"
-					. ' requested = ?, started = NULL, finished = NULL WHERE clientid = ? AND mailmessageid = ? AND (' . $this->db->quoteInto('state IN (?)', $retry ? ['failed', 'discarded', 'queued'] : ['discarded', 'queued'])
-					. " OR state = 'waiting' AND origin = 'bulk')", [$this->userId, $message['rawsha256'], $now, $this->clientId, $id])->rowCount())
+			// A new generation: a late result of an earlier attempt is never taken over. A repeat leaves the result and its check of existing messages.
+			if (!$this->db->query("INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, state, created, requested) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+					[$this->clientId, $mailboxId, $id, $message['rawsha256'], $origin, $this->userId, $queue, $now, $now])->rowCount()
+				&& !$this->db->query('UPDATE mailai SET state = ?, origin = ?, requestedby = ?, rawsha256 = ?, bulkid = IF(checked IS NULL, bulkid, NULL), generation = generation + 1, attempts = 0,'
+					. ' nextattempt = NULL, error = NULL, detail = NULL, requested = ?, started = NULL, finished = NULL WHERE clientid = ? AND mailmessageid = ? AND ((' . implode(') OR (', $open) . '))',
+					[$queue, $origin, $this->userId, $message['rawsha256'], $now, $this->clientId, $id])->rowCount())
 				$state = match ($this->db->fetchOne('SELECT state FROM mailai WHERE clientid = ? AND mailmessageid = ?', [$this->clientId, $id])) {
 					'failed' => 'failed', 'done', 'manual' => 'done', default => 'pending' };
+			elseif (($before['checked'] ?? null) !== null && !in_array($before['state'], ['queued', 'waiting'], true)) $state = 'repeated';
 			$this->db->commit();
 			return $state;
 		} catch (Throwable $exception) {
 			$this->db->rollBack();
 			throw $exception;
 		}
+	}
+
+	/**
+	 * Mit KI prüfen for messages ticked in the list ($ids, at most PAGE_SIZE): each as analyse() decides for this user, a
+	 * failed check again, a result not newer than the list shown ($asof, UTC) again. Several messages are queued within
+	 * the share of the daily limit, so a selection never takes the room of new arrivals; one message is requested as on its
+	 * page. Read state, folder and processing stay as they are.
+	 * @return array{new: int, repeat: int, pending: int, skipped: int} skipped: current, manual or no longer allowed
+	 * @throws DomainException MAIL_AI_SELECT_SHARE when the daily limit leaves no share for several messages
+	 * @throws RuntimeException 404 or 403 when this user may check none of them
+	 */
+	public function check(array $ids, string $asof): array
+	{
+		$select = count($ids) > 1;
+		if ($select && Mail_Service_Ai::bulkDaily(Mail_Service_Ai::access($this->db, $this->clientId)['daily']) === 0) throw new DomainException('MAIL_AI_SELECT_SHARE');
+		$counts = ['new' => 0, 'repeat' => 0, 'pending' => 0, 'skipped' => 0];
+		$denied = [];
+		foreach ($ids as $id) {
+			try {
+				$state = $this->analyse((int)$id, true, $asof, $select);
+			} catch (RuntimeException $exception) {
+				if (!in_array($exception->getCode(), [403, 404], true)) throw $exception;
+				$denied[] = $exception;
+				$state = 'denied';
+			}
+			$counts[['requested' => 'new', 'repeated' => 'repeat', 'pending' => 'pending'][$state] ?? 'skipped']++;
+		}
+		if (count($denied) === count($ids)) {
+			foreach ($denied as $exception) if ($exception->getCode() === 403) throw $exception;
+			throw $denied[0];
+		}
+		return $counts;
+	}
+
+	/**
+	 * What Mit KI prüfen would do for each listed message this user may check (editors of a shared, the owner of a personal
+	 * mailbox whose hints are shown, messages of the INBOX): new (no result yet, also after a failure), repeat (a result
+	 * that would be checked again), pending (planned, waiting or running) or none (to be checked by a person).
+	 * @return array<int, string> message id => kind
+	 */
+	public function checkable(array $rows): array
+	{
+		$rows = array_filter($rows, fn(array $row) => ($row['folder'] === Mail_Service_Folders::INBOX || $row['folder'] === null && $row['mailboxtype'] === 'shared')
+			&& ($row['mailboxtype'] === 'personal' ? (int)$row['owneruserid'] === $this->userId : (int)$row['canwork']) && Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype']] + $row) !== 'off');
+		if (!$rows) return [];
+		$jobs = $this->db->fetchAssoc('SELECT mailmessageid, state, checked FROM mailai WHERE clientid = ? AND mailmessageid IN (' . implode(',', array_map('intval', array_column($rows, 'id'))) . ')', [$this->clientId]);
+		$kinds = [];
+		foreach ($rows as $row) {
+			$job = $jobs[(int)$row['id']] ?? null;
+			$kinds[(int)$row['id']] = match (true) {
+				$job !== null && in_array($job['state'], ['queued', 'waiting', 'running'], true) => 'pending',
+				$job !== null && $job['checked'] !== null => 'repeat',
+				$job !== null && $job['state'] === 'manual' => 'none',
+				default => 'new' };
+		}
+		return $kinds;
 	}
 
 	/**

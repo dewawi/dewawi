@@ -4197,6 +4197,7 @@ CREATE TABLE `mailai` (
   `requested` datetime NOT NULL,
   `started` datetime DEFAULT NULL,
   `finished` datetime DEFAULT NULL,
+  `checked` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mailbox_message` (`clientid`, `mailboxid`, `mailmessageid`),
   UNIQUE KEY `client_message` (`clientid`, `mailmessageid`),

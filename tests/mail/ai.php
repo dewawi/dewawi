@@ -368,7 +368,7 @@ $normal = $import($info, 'Filter normal', 'x', false);
 $plain = $import($info, 'Filter ohne Hinweis', 'x', false);
 foreach ([$urgent => ['priority' => 'dringend', 'reply' => 'ja', 'category' => 'Service'], $normal => ['priority' => 'normal', 'reply' => 'nein', 'category' => 'Werbung']] as $m => $values) {
 	$db->insert('mailai', $values + ['clientid' => 1, 'mailboxid' => $info, 'mailmessageid' => $m, 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$m]), 'origin' => 'manual', 'state' => 'done',
-		'summary' => 'x', 'created' => $now, 'requested' => $now, 'finished' => $now]);
+		'summary' => 'x', 'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $now]);
 }
 $ids = static fn(array $filter, int $user = 1551) => array_map('intval', array_column($inbox($user)->messages($info, 1, $filter)['rows'], 'id'));
 check($ids(Mail_Model_Inbox::filter(['aiurgent' => '1'])) === [$urgent] && $ids(Mail_Model_Inbox::filter(['aireply' => '1'])) === [$urgent] && $ids(Mail_Model_Inbox::filter(['aicategory' => 'Werbung'])) === [$normal], 'AI filters');
@@ -636,7 +636,7 @@ for ($i = 1; $i <= 28; $i++) $existing[] = $import($stockBox, "Bestand $i", "Bit
 foreach (array_slice($existing, 0, 10) as $id) $inbox(1551)->mark($id, true);
 $sha = static fn(int $id) => (string)$db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$id]);
 foreach (array_slice($existing, 0, 2) as $id) $db->insert('mailai', ['clientid' => 1, 'mailboxid' => $stockBox, 'mailmessageid' => $id, 'rawsha256' => $sha($id), 'origin' => 'manual', 'requestedby' => 1551,
-	'state' => 'done', 'category' => 'Service', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Bereits geprüft', 'created' => $now, 'requested' => $now, 'finished' => $now]);
+	'state' => 'done', 'category' => 'Service', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Bereits geprüft', 'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $now]);
 $subfolder = $import($stockBox, 'Im Kundenordner', 'x', false);
 $db->update('mailmessage', ['folder' => 'INBOX/Kunden'], ['id = ?' => $subfolder]);
 $offServer = $import($stockBox, 'Nicht mehr auf dem Server', 'x', false);
@@ -673,11 +673,11 @@ check(fails(fn() => $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['u
 	&& fails(fn() => $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'] - 1, $offer['digest'])) === 'MAIL_AI_BULK_CHANGED' && $jobs() === 2 && $bulks() === 0,
 	'Another digest, the digest of another editor, another filter or another newest id start nothing');
 // Same number, other messages: a shown one is checked meanwhile, a checked one is dropped and unchecked again.
-$db->update('mailai', ['state' => 'discarded'], ['mailmessageid = ?' => $existing[0]]);
-$db->insert('mailai', ['clientid' => 1, 'mailboxid' => $stockBox, 'mailmessageid' => $existing[3], 'rawsha256' => $sha($existing[3]), 'origin' => 'manual', 'requestedby' => 1551, 'state' => 'done', 'created' => $now, 'requested' => $now, 'finished' => $now]);
+$db->update('mailai', ['state' => 'discarded', 'checked' => null], ['mailmessageid = ?' => $existing[0]]);
+$db->insert('mailai', ['clientid' => 1, 'mailboxid' => $stockBox, 'mailmessageid' => $existing[3], 'rawsha256' => $sha($existing[3]), 'origin' => 'manual', 'requestedby' => 1551, 'state' => 'done', 'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $now]);
 check($inbox(1551)->bulkOffer($stockBox, null, [], $utc)['count'] === 26 && fails(fn() => $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_CHANGED'
 	&& $jobs("state = 'queued'") === 0 && $bulks() === 0, 'A swapped selection of the same size is not started');
-$db->update('mailai', ['state' => 'done'], ['mailmessageid = ?' => $existing[0]]);
+$db->update('mailai', ['state' => 'done', 'checked' => $now], ['mailmessageid = ?' => $existing[0]]);
 $db->delete('mailai', ['mailmessageid = ?' => $existing[3]]);
 check($inbox(1551)->bulkOffer($stockBox, null, [], $utc)['digest'] === $offer['digest'] && $jobs() === 2, 'Restored: the same digest again');
 // The selection is fixed by what was shown: a later arrival follows the existing rules only.
@@ -1038,9 +1038,9 @@ $db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $perf]);
 $db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, bodytext, parsestatus, rawpath, rawsize, rawsha256, created, workstate)"
 	. " SELECT 1, ?, SHA2(CONCAT('perf', seq), 256), 'import', 'INBOX', 'Kunde', CONCAT('k', seq, '@example.test'), CONCAT('Anfrage ', seq), DATE_SUB(UTC_TIMESTAMP(), INTERVAL seq MINUTE), 'Text', 'ok',"
 	. " CONCAT('files/mail/perf/', seq), 10, SHA2(CONCAT('raw', seq), 256), UTC_TIMESTAMP(), IF(seq % 3 = 0, 'open', NULL) FROM seq_1_to_20000", [$perf]);
-$db->query("INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, state, category, priority, reply, summary, created, requested, finished)"
+$db->query("INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, state, category, priority, reply, summary, created, requested, finished, checked)"
 	. " SELECT 1, mailboxid, id, rawsha256, 'auto', IF(id % 7 = 0, 'failed', 'done'), ELT(1 + id % 9, 'Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Werbung', 'Sonstiges', 'Unklar'),"
-	. " IF(id % 5 = 0, 'dringend', 'normal'), IF(id % 2 = 0, 'ja', 'nein'), 'Zusammenfassung', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP() FROM mailmessage WHERE mailboxid = ? AND id % 4 <> 0", [$perf]);
+	. " IF(id % 5 = 0, 'dringend', 'normal'), IF(id % 2 = 0, 'ja', 'nein'), 'Zusammenfassung', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP(), IF(id % 7 = 0, NULL, UTC_TIMESTAMP()) FROM mailmessage WHERE mailboxid = ? AND id % 4 <> 0", [$perf]);
 // A small checked mailbox in the same table shows the plan of an ordinary INBOX.
 $small = $box(1, 'Klein', [1551 => 1]);
 $db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $small]);
@@ -1062,7 +1062,7 @@ $start = microtime(true);
 $runResult = $worker()->run(fn() => new FakeProvider());
 check(microtime(true) - $start < 2.0 && $runResult['calls'] === 0, 'Worker housekeeping with 20,000 stored results stays short');
 // Check of existing messages of a large INBOX: one count and one start with a fixed number of queries, on indexes.
-$db->query("UPDATE mailai SET state = 'discarded' WHERE mailboxid = ? AND mailmessageid % 10 = 1", [$perf]);
+$db->query("UPDATE mailai SET state = 'discarded', checked = NULL WHERE mailboxid = ? AND mailmessageid % 10 = 1", [$perf]);
 $uncheckedSql = "FROM mailmessage m LEFT JOIN mailai a ON a.clientid = m.clientid AND a.mailmessageid = m.id WHERE m.mailboxid = ? AND (a.id IS NULL OR a.state = 'discarded')";
 $unchecked = (int)$db->fetchOne("SELECT COUNT(*) $uncheckedSql", [$perf]);
 $model = $inbox(1551);

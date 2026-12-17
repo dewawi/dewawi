@@ -4,7 +4,8 @@
 A release 1.1.9 installation is updated with the M1 runner to 1.2.0/018 (a catalog that ends there), where a shared
 mailbox has released hints and a waiting check, a personal mailbox carries a stale mode and a foreign tenant has hints
 of its own. The update plan of the consolidated 1.2.0 update then names exactly 019 and 020 and changes nothing; the
-terminal run applies them and records both in the migration history. The modes and checks stay as they were, nothing is
+terminal run applies them and records both in the migration history; an existing result keeps its finish time as
+the time of the valid result (024). The modes and checks stay as they were, nothing is
 in effect without an own company access, and the first own access is a separate step of the administrator that starts
 the shared mailboxes from off. The owner releases her personal mailbox and requests checks; the database is backed up
 with the documented mariadb-dump call and restored, together with the installation key, into a second server, where
@@ -153,6 +154,8 @@ try:
     # 3. AI hints in use at 018.
     ids = source.php('old')
     before = {name: source.sql(query) for name, query in OLD.items()}
+    # For the update only: the foreign check has a result, which 024 keeps valid with its finish time (undone after the update).
+    source.sql(f"UPDATE mailai SET state = 'done', finished = '2026-12-01 10:00:00' WHERE mailmessageid = {int(ids['foreign'])}")
 
     # 4. The current catalog: the plan of the consolidated update names 019, 020 and the later migrations only and reads only.
     shutil.copy(ROOT/'install/config/migrations/registry.json', catalog/'registry.json')
@@ -173,6 +176,10 @@ try:
     for _ in range(2):
         unchanged = checksums(source)
         check(migrate('status')['pending'] == [] and checksums(source) == unchanged, 'Status after the update pending or not read-only')
+
+    check(source.sql('SELECT mailmessageid, state, checked FROM mailai ORDER BY mailmessageid').splitlines() == [f"{ids['shared']}\twaiting\tNULL", f"{ids['foreign']}\tdone\t2026-12-01 10:00:00"],
+          '024 takes over the time of existing results only')
+    source.sql(f"UPDATE mailai SET state = 'waiting', finished = NULL, checked = NULL WHERE mailmessageid = {int(ids['foreign'])}")
 
     # 6. The update keeps modes, log, checks and usage; it creates no access, no check of existing messages.
     check({name: source.sql(query) for name, query in OLD.items()} == before, 'The update changed modes, log, checks, usage or messages')

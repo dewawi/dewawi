@@ -93,7 +93,7 @@ $result = static function (int $message, string $category, string $priority = 'n
 	$db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'], 'mailmessageid' => $message, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 2101, 'state' => $state,
 		'category' => $state === 'done' ? $category : null, 'priority' => $state === 'done' ? $priority : null, 'reply' => $state === 'done' ? $reply : null, 'summary' => $state === 'done' ? 'Zusammenfassung' : null,
 		'nextstep' => $next !== '' ? $next : null, 'deadline' => $state === 'done' ? $deadline : null, 'error' => $state === 'manual' ? 'attachment' : null, 'created' => gmdate('Y-m-d H:i:s'),
-		'requested' => gmdate('Y-m-d H:i:s'), 'finished' => gmdate('Y-m-d H:i:s')]);
+		'requested' => gmdate('Y-m-d H:i:s'), 'finished' => gmdate('Y-m-d H:i:s'), 'checked' => $state === 'done' ? gmdate('Y-m-d H:i:s') : null]);
 };
 $date = static fn(int $hoursAgo) => gmdate('D, d M Y H:i:s +0000', time() - $hoursAgo * 3600);
 $inbox = static function (int $user, int $client = 1): Mail_Model_Inbox { mailActor($user, $client); return new Mail_Model_Inbox(); };
