@@ -67,8 +67,8 @@ if($path === '/inquiry-assign' && $_SERVER['REQUEST_METHOD'] === 'POST') {
  $id = (int)($_GET['id'] ?? 0); $db->insert('contact', ['contactid' => 9800 + $id % 100, 'catid' => 0, 'clientid' => 500, 'name1' => 'Synthetic quote customer '.$id]);
  (new Contacts_Service_InquiryWorkflow())->assignContact($id, (int)$db->lastInsertId()); header('Content-Type: application/json'); echo '{"assigned":true}'; return;
 }
-// Synthetic option list (05 or 09) through the import of the option administration (Items_OptionController::importAction).
-if($path === '/import-options' && $_SERVER['REQUEST_METHOD'] === 'POST' && preg_match('/^(05|09)$/D', (string)($_GET['list'] ?? ''), $list)) {
+// Synthetic option list (05, 09 or 09 with glycol deliveries) through the import of the option administration (Items_OptionController::importAction).
+if($path === '/import-options' && $_SERVER['REQUEST_METHOD'] === 'POST' && preg_match('/^(05|09|glycol)$/D', (string)($_GET['list'] ?? ''), $list)) {
  $stream = fopen($work.'/options-'.$list[1].'.csv', 'r');
  try { $result = (new Items_Model_DbTable_Itemopt())->setClientId(500)->importCsv($stream, ';'); } finally { fclose($stream); }
  header('Content-Type: application/json'); echo json_encode(['created' => $result['created'], 'removed' => $result['removed']]); return;

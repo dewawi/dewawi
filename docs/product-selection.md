@@ -324,6 +324,19 @@ change between preview and sending returns to review. The quote takeover keeps t
 container data and price; when they changed in the catalog it creates an open position
 ("Abweichung: Liefer- oder Gebindedaten geändert", reason `SUPPLY`) without price.
 
+A chosen option with `quantity` shows "Number of containers" (default 1, whole numbers 1–999) with
+the delivered amount and, with shown prices, the line total ("3 × 20 l = 60 l · 3 × 135.80 EUR =
+407.40 EUR"). The page writes the number into the choice (`o:<key>x<n>`, never `x1`). The server
+accepts a number only for a chosen, selectable option with `quantity` that is no package; a number
+for another option, a repeated option or a number outside 1–999 is rejected like a changed choice.
+Deselecting the option resets it to 1, back navigation keeps it, another model never takes it over.
+The amount is unit price × number; base unit and packages count once and nothing is multiplied by
+a number of machines. Evidence, summary, notification, internal view and quote position carry the
+number (`quantity`) with the unit price; older inquiries count one container. When the option was
+removed or its supply data changed before the takeover, the open position keeps the number and the
+container data without price, and the internal notes name the requested amount
+("Angefragt: … – 3 × 135,80 EUR = 407,40 EUR"). Without shown prices no amount appears publicly.
+
 Anonymized sample rows for the Excel options sheet (column `technicalref`):
 
 ```

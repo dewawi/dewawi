@@ -518,7 +518,8 @@ function loadInquiryEquipment(form, carry) {
 	if (!$slot.length) return deferred.resolve().promise();
 	const $equipment = inquiryNamedInput($form, $slot.attr('data-equipment-field'));
 	if (carry !== undefined) $slot.data('carry', carry);
-	else if ($equipment.val()) $slot.data('carry', String($equipment.val()));
+	// Another model: chosen options it also offers stay chosen, numbers of containers are not taken over.
+	else if ($equipment.val()) $slot.data('carry', String($equipment.val()).replace(/(o:[a-f0-9]{16})x\d+/g, '$1'));
 	const request = ++inquiryEquipmentRequest;
 	const step = String($form.attr('data-current-step') || '');
 	const $next = $form.find('[name="next"]');
@@ -610,6 +611,15 @@ function inquiryEquipmentList(element, name) {
 	return String($(element).attr(name) || '').split(' ').filter(Boolean);
 }
 
+// Number of containers of a chosen delivery; 1 while the input is not a whole number in range (the form validation then
+// stops the step) or the option has no number.
+function inquiryEquipmentQuantity(option) {
+	const input = $(option).closest('.inquiry-equipment-option').find('[data-equipment-quantity]')[0];
+	if (!input || input.disabled) return 1;
+	const value = Number(input.value);
+	return Number.isInteger(value) && value >= 1 && value <= Number(input.max) ? value : 1;
+}
+
 // Fills a translated label of the equipment section (%s, %1$s …) with the given texts.
 function inquiryEquipmentText($section, name, args) {
 	let next = 0;
@@ -640,6 +650,10 @@ function updateInquiryEquipment(section, digest) {
 		if (inPackage) this.checked = false;
 		this.disabled = inPackage || excluded;
 		if (this.checked || inPackage) present[key] = true;
+		// The number of containers belongs to the chosen delivery only; deselected, it starts again at 1.
+		const $quantity = $(this).closest('.inquiry-equipment-option').find('[data-equipment-quantity]');
+		if (!this.checked) $quantity.val('1');
+		$quantity.prop('disabled', !this.checked).closest('[data-equipment-quantity-row]').prop('hidden', !this.checked);
 		$(this).closest('.inquiry-equipment-option').toggleClass('is-package', inPackage).toggleClass('is-excluded', excluded).find('[data-equipment-package-note]').prop('hidden', !inPackage);
 		$(this).closest('.inquiry-equipment-option').find('[data-equipment-recommended]').prop('hidden', this.disabled);
 	});
@@ -701,18 +715,30 @@ function updateInquiryEquipment(section, digest) {
 	});
 	$section.find('[data-equipment-requirements-open]').prop('hidden', !unmet);
 	const tokens = $section.find('[data-equipment-option]:checked, [data-equipment-group]:checked').map(function () {
-		return $(this).is('[data-equipment-group]') ? 'g:' + $(this).attr('data-equipment-group') : 'o:' + $(this).attr('data-equipment-option');
+		if ($(this).is('[data-equipment-group]')) return 'g:' + $(this).attr('data-equipment-group');
+		const quantity = inquiryEquipmentQuantity(this);
+		return 'o:' + $(this).attr('data-equipment-option') + (quantity > 1 ? 'x' + quantity : '');
 	}).get();
 	inquiryEquipmentInput($section).val((digest || $section.attr('data-equipment-digest')) + ':' + tokens.join(','));
 	$section.find('.inquiry-equipment-group').each(function () {
 		const count = $(this).find('[data-equipment-option]:checked').length;
 		$(this).find('[data-equipment-count]').text(count ? ' · ' + $section.attr('data-label-selected').replace('%s', count).replace('%d', count) : '');
 	});
-	const $total = $section.find('[data-equipment-total]');
-	if (!$total.length) return;
 	const format = function (units) {
 		return new Intl.NumberFormat($section.attr('data-equipment-locale'), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(units / 10000) + ' ' + $section.attr('data-equipment-currency');
 	};
+	// Delivered amount of the chosen containers and, with shown prices, their line total.
+	$options.filter(':checked').each(function () {
+		const $input = $(this).closest('.inquiry-equipment-option').find('[data-equipment-quantity]');
+		if (!$input.length) return;
+		const quantity = inquiryEquipmentQuantity(this), pack = Number($input.attr('data-equipment-pack')), price = $(this).attr('data-equipment-price');
+		const amount = function (value) { return new Intl.NumberFormat($section.attr('data-equipment-locale'), { maximumFractionDigits: 3 }).format(value) + ' ' + $input.attr('data-equipment-pack-unit'); };
+		const parts = [inquiryEquipmentText($section, 'quantity-line', [quantity, amount(pack), amount(pack * quantity)])];
+		if ($(this).attr('data-equipment-status') === 'priced' && price !== '') parts.push(inquiryEquipmentText($section, 'quantity-line', [quantity, format(Number(price)), format(Number(price) * quantity)]));
+		$input.closest('[data-equipment-quantity-row]').find('[data-equipment-quantity-line]').text(parts.join(' · '));
+	});
+	const $total = $section.find('[data-equipment-total]');
+	if (!$total.length) return;
 	const base = $section.attr('data-equipment-base');
 	let sum = 0;
 	let open = base === '' || unmet || $section.find('[data-equipment-group]:checked').length > 0;
@@ -720,7 +746,7 @@ function updateInquiryEquipment(section, digest) {
 	const unpriced = [];
 	$options.filter(':checked').each(function () {
 		const price = $(this).attr('data-equipment-price');
-		if ($(this).attr('data-equipment-status') === 'priced' && price !== '') sum += Number(price); else { open = true; unpriced.push(title(this)); }
+		if ($(this).attr('data-equipment-status') === 'priced' && price !== '') sum += Number(price) * inquiryEquipmentQuantity(this); else { open = true; unpriced.push(title(this)); }
 	});
 	const chosen = $options.filter(':checked').length;
 	$section.find('[data-equipment-sum]').text(chosen && unpriced.length === chosen ? $section.attr('data-label-chosen-open') : format(sum));
@@ -740,10 +766,14 @@ function restoreInquiryEquipment($section, value) {
 	$section.find('[data-equipment-option], [data-equipment-group]').prop('checked', false);
 	const inputs = tokens.map(function (token) {
 		return $section.find(token.charAt(0) === 'g' ? '[data-equipment-group]' : '[data-equipment-option]').filter(function () {
-			return $(this).attr(token.charAt(0) === 'g' ? 'data-equipment-group' : 'data-equipment-option') === token.slice(2);
+			return $(this).attr(token.charAt(0) === 'g' ? 'data-equipment-group' : 'data-equipment-option') === token.slice(2, 18);
 		});
 	});
-	inputs.forEach(function ($input) { $input.prop('checked', true); });
+	inputs.forEach(function ($input, index) {
+		$input.prop('checked', true);
+		const quantity = /x(\d+)$/.exec(tokens[index]);
+		if (quantity) $input.closest('.inquiry-equipment-option').find('[data-equipment-quantity]').prop('disabled', false).val(quantity[1]);
+	});
 	// Package contents and not combinable options are deselected again; such a draft is not kept as it was.
 	updateInquiryEquipment($section, match[1]);
 	return inputs.every(function ($input) { return $input.length && $input.prop('checked'); });
@@ -1233,6 +1263,10 @@ function switchInquiryEquipment($section, choice) {
 	const text = choice.hasAttribute('data-equipment-fixed') ? inquiryEquipmentText($section, 'switched', [$(choice).attr('data-equipment-title'), effect]) : inquiryEquipmentText($section, 'switched-individual', [effect]);
 	$section.find('[data-equipment-switched]').text(previous || effect ? text : '').prop('hidden', !(previous || effect));
 }
+
+$(document).on('input change', '#inquiry-form [data-equipment-quantity]', function () {
+	updateInquiryEquipment($(this).closest('.inquiry-equipment'));
+});
 
 $(document).on('change', '#inquiry-form .inquiry-equipment-check', function () {
 	const $section = $(this).closest('.inquiry-equipment');

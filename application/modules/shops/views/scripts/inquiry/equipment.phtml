@@ -28,6 +28,10 @@ $adds = static function(array $option) use ($packages): ?array {
 };
 // Another version than the calculated base unit (maintained option feature): the values shown apply to the base unit.
 $summary = new Shops_Service_InquirySummary($locale, fn(string $key, array $args = []): string => $this->translate($key, $args));
+// Containers of a delivery orderable in a number: delivered amount and, with shown prices, the line total ("3 × 20 l = 60 l").
+$times = fn(int $quantity, string $one, string $all): string => $this->escape($this->translate('INQUIRY_SUMMARY_EQUIPMENT_LINE', [$quantity, $one, $all]));
+$line = fn(array $option): string => implode(' · ', array_filter([$times($option['quantity'], $summary->amount($option['supply']['pack']), $summary->amount($option['supply']['pack'], $option['quantity'])),
+	$shown && $option['status'] === 'priced' ? $times($option['quantity'], html_entity_decode($money($option['price'])), html_entity_decode($money($option['price'] * $option['quantity']))) : '']));
 $versions = fn(array $options): array => array_values(array_unique(array_map(fn(array $feature): string => $summary->version(['feature' => $feature['kind'], 'variant' => $feature['variant']], $offer['base_unit']['cooling_capacity_kW'] ?? null, $offer['base_unit']['refrigerant'] ?? null),
 	array_filter(array_merge([], ...array_map(static fn(array $option): array => $option['features'] ?? [], $options)), static fn(array $feature): bool => in_array($feature['kind'], Items_Service_OptionRules::VERSIONS, true)))));
 // The itemized choice starts collapsed behind the packages unless it holds a choice, a supplier choice or an open topic.
@@ -41,7 +45,7 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 	data-label-chosen-open="<?= $label('CHOSEN_OPEN'); ?>" data-label-open-items="<?= $label('OPEN_ITEMS'); ?>" data-label-held="<?= $label('HELD'); ?>" data-label-held-excluded="<?= $label('HELD_EXCLUDED'); ?>"
 	data-label-switch-drops="<?= $label('SWITCH_DROPS'); ?>" data-label-switch-replaces="<?= $label('SWITCH_REPLACES'); ?>" data-label-switch-keeps="<?= $label('SWITCH_KEEPS'); ?>" data-label-switch-removed="<?= $label('SWITCH_REMOVED'); ?>" data-label-switch-kept="<?= $label('SWITCH_KEPT'); ?>"
 	data-label-switched="<?= $label('SWITCHED'); ?>" data-label-switched-individual="<?= $label('SWITCHED_INDIVIDUAL'); ?>" data-label-with="<?= $label('WITH'); ?>"
-	data-label-individual="<?= $label('INDIVIDUAL'); ?>" data-label-add="<?= $label('ADD'); ?>">
+	data-label-individual="<?= $label('INDIVIDUAL'); ?>" data-label-add="<?= $label('ADD'); ?>" data-label-quantity-line="<?= $this->escape($this->translate('INQUIRY_SUMMARY_EQUIPMENT_LINE')); ?>">
 	<?php if(empty($offer['machine'])): ?>
 	<h3 class="h5"><?= $label('TITLE'); ?></h3>
 	<p><?= $label('NO_MODEL'); ?></p>
@@ -149,6 +153,15 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 						<?php else: ?><?= $label('OPTIONAL'); ?><?php endif; ?>
 					</span>
 				</div>
+				<?php // The number of containers counts only while the delivery is chosen; without a number it is one.
+				if($choose && Shops_Service_SelectionEquipment::countable($option)): ?>
+				<div class="inquiry-equipment-quantity" data-equipment-quantity-row<?= $option['selected'] ? '' : ' hidden'; ?>>
+					<label for="<?= $id; ?>-quantity"><?= $label('QUANTITY'); ?></label>
+					<input type="number" class="form-control form-control-sm" id="<?= $id; ?>-quantity" data-equipment-quantity="<?= $option['key']; ?>" value="<?= (int)$option['quantity']; ?>" min="1" max="<?= Shops_Service_SelectionEquipment::MAX_QUANTITY; ?>" step="1" inputmode="numeric" required
+						data-equipment-pack="<?= $this->escape((string)$option['supply']['pack']['amount']); ?>" data-equipment-pack-unit="<?= $this->escape($option['supply']['pack']['unit']); ?>" aria-describedby="<?= $id; ?>-quantity-line"<?= $option['selected'] ? '' : ' disabled'; ?>>
+					<span class="inquiry-equipment-quantity-line" id="<?= $id; ?>-quantity-line" data-equipment-quantity-line><?= $line($option); ?></span>
+				</div>
+				<?php endif; ?>
 				<p class="inquiry-equipment-package-note" data-equipment-package-note<?= $option['package'] === null ? ' hidden' : ''; ?>><?= $label('IN_PACKAGE'); ?></p>
 				<?php if($choose && $packages): ?><p class="inquiry-equipment-held-note" data-equipment-held-note hidden></p><?php endif; ?>
 				<?php if(!empty($option['replaced_by'])): ?><p class="inquiry-equipment-replaced-note" data-equipment-replaced-by="<?= implode(' ', $option['replaced_by']); ?>"<?= empty($option['replaced']) ? ' hidden' : ''; ?>><?= $label('REPLACED'); ?></p><?php endif; ?>
@@ -200,7 +213,7 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 			$chosenOptions = array_values(array_filter($byKey, static fn($option): bool => $option['selected']));
 			$openOptions = array_values(array_filter($chosenOptions, static fn($option): bool => $option['status'] !== 'priced' || $option['price'] === null));
 			$openNames = array_merge(array_column($openOptions, 'title'), array_column(array_filter($offer['groups'], static fn($group): bool => !empty($group['supplier'])), 'title')); ?>
-			<dt><?= $label('CHOSEN'); ?></dt><dd data-equipment-sum><?= $chosenOptions && count($openOptions) === count($chosenOptions) ? $label('CHOSEN_OPEN') : $money((int)array_sum(array_map(static fn($option): int => $option['status'] === 'priced' ? (int)$option['price'] : 0, $chosenOptions))); ?></dd>
+			<dt><?= $label('CHOSEN'); ?></dt><dd data-equipment-sum><?= $chosenOptions && count($openOptions) === count($chosenOptions) ? $label('CHOSEN_OPEN') : $money((int)array_sum(array_map(static fn($option): int => $option['status'] === 'priced' ? (int)$option['price'] * $option['quantity'] : 0, $chosenOptions))); ?></dd>
 			<dt class="inquiry-equipment-total-label" data-equipment-total-label><?= $offer['totals']['complete'] ? $label('TOTAL') : $label('SUBTOTAL'); ?></dt><dd class="inquiry-equipment-total-amount" data-equipment-total><?= $offer['totals']['known'] === null ? $label('ON_REQUEST') : $money($units($offer['totals']['known'])); ?></dd>
 		</dl>
 		<p class="inquiry-equipment-open" data-equipment-open<?= $offer['totals']['complete'] ? ' hidden' : ''; ?>><?= $label('OPEN'); ?></p>

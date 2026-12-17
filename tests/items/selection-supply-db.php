@@ -5,7 +5,7 @@
 // a quantity may be chosen are registered entries of the technical reference. They are imported with row and field checks,
 // compared with the design medium (type, concentration and basis separately), documented, summarized and taken over. Codes and
 // titles carry no meaning; the design medium of the machine never changes.
-(function() use ($db,$check,$public,$medium,$offerOf,$equipmentSettings,$adminSite,$scope,$send,$take,$prices,$issues,$realHeader,$real,$option) {
+(function() use ($db,$check,$public,$medium,$offerOf,$equipmentSettings,$adminSite,$scope,$send,$take,$prices,$issues,$realHeader,$real,$option,$internal,$recalculate) {
 	$m = 'ZZZ-MEDIA-2100';
 	$import = function(array $rows) use ($db,$realHeader): array {
 		technicalContext(50,500);
@@ -96,15 +96,15 @@
 		&& !isset($entry($older,'EGALT')['supply']) && $entry($older,'EGALT')['fluid']['concentration'] === 'unverified','Wished delivery under water or older delivery: '.json_encode([$entry($wish,'EG20')['fluid'],$record($wish)['evidence']['cooling_capacity_kW'] ?? null]));
 	$summary = fn(int $id, string $locale = 'de_DE', bool $internal = false): string => json_encode($formatter($locale)->build(json_decode($db->fetchOne('SELECT f.fields FROM shopinquiryform f JOIN shopinquirydata d ON d.formid = f.id WHERE d.id = ?',[$id]),true),
 		json_decode($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$id]),true),$db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?',[$id]),$internal)['sections'],JSON_UNESCAPED_UNICODE);
-	$check(str_contains($summary($matching),'Ethylenglykol 30 % 20 l (EG20) – + 135,80 EUR · Zubehör, lose geliefert · Fertigmischung 30 Massen-% · 20 l je Gebinde · Glykolart und Konzentration stimmen mit der Auslegung überein (30 Massen-%).')
-		&& str_contains($summary($mixing),'Konzentrat · 20 l je Gebinde · Konzentrat: Es wird vor dem Befüllen mit Wasser gemischt.') && str_contains($summary($wish),'enthält Wasser-Ethylenglykol, abweichend vom Auslegungsmedium Wasser (gesonderter Wunsch)')
-		&& str_contains($summary($mixing,'en_US'),'concentrate · 20 l per container · Concentrate: it is mixed with water before filling.'),'Summary of deliveries: '.$summary($matching));
+	$check(str_contains($summary($matching),'Ethylenglykol 30 % 20 l (EG20) – + 135,80 EUR · Zubehör, lose geliefert · Fertigmischung 30 Massen-% · Gebinde: 1 × 20 l = 20 l · Glykolart und Konzentration stimmen mit der Auslegung überein (30 Massen-%).')
+		&& str_contains($summary($mixing),'Konzentrat · Gebinde: 1 × 20 l = 20 l · Konzentrat: Es wird vor dem Befüllen mit Wasser gemischt.') && str_contains($summary($wish),'enthält Wasser-Ethylenglykol, abweichend vom Auslegungsmedium Wasser (gesonderter Wunsch)')
+		&& str_contains($summary($mixing,'en_US'),'concentrate · containers: 1 × 20 l = 20 l · Concentrate: it is mixed with water before filling.'),'Summary of deliveries: '.$summary($matching));
 
 	// Taken over: the matching delivery at its documented price; the concentrate and the older delivery stay to be checked by
 	// sales (internal notes, review warning); a delivery whose container data changed since the inquiry is open without price.
 	$draft = $take($matching);
 	$check($prices($draft) === [[$m,12600.0,0],['MAG',6630.0,1],['EG20',135.8,1]] && (float)$draft['positions']['EG20']['quantity'] === 1.0 && (float)$draft['quote']['subtotal'] === 19365.8 && !$issues($draft['id'])
-		&& str_contains($draft['quote']['notes'],'Fertigmischung 30 Massen-% · 20 l je Gebinde'),'Matching delivery taken over: '.json_encode([$prices($draft),$draft['quote']['notes']],JSON_UNESCAPED_UNICODE));
+		&& str_contains($draft['quote']['notes'],'Fertigmischung 30 Massen-% · Gebinde: 1 × 20 l = 20 l'),'Matching delivery taken over: '.json_encode([$prices($draft),$draft['quote']['notes']],JSON_UNESCAPED_UNICODE));
 	$concentrate = $take($mixing);
 	$check($prices($concentrate) === [[$m,12600.0,0],['EGK',160.0,1]] && in_array('equipment_review',$concentrate['warnings'] ?? [],true) && str_contains($concentrate['quote']['notes'],'Wir prüfen die Konzentration.')
 		&& !str_contains($concentrate['positions']['EGK']['description'],'prüfen'),'Concentrate taken over: '.json_encode([$prices($concentrate),$concentrate['warnings'] ?? null]));
@@ -115,7 +115,62 @@
 	$check($prices($changed) === [[$m,12600.0,0],['EG20',0.0,1]] && str_contains($changed['quote']['notes'],'Abweichung: Liefer- oder Gebindedaten geändert') && str_contains($changed['quote']['notes'],'Angefragt: Ethylenglykol 30 % 20 l (EG20) – 135,80 EUR')
 		&& in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',array_map(fn($issue) => explode(':',$issue)[0],$issues($changed['id'])),true),'Changed container data taken over: '.json_encode([$prices($changed),$changed['quote']['notes'],$issues($changed['id'])],JSON_UNESCAPED_UNICODE));
 
+	// Several containers (13B): only a chosen delivery maintained as orderable in containers takes a number (`o:<key>x<n>`, 2 to
+	// 999; without one 1); repeated, fractional, negative, oversized or foreign numbers make the choice invalid. The amount is the
+	// unit price times the number, the base and packages once; the number survives the takeover, also as an open position.
+	$db->update('itemopt',['technicalref' => $supplies['EG20'][2]],['id = ?' => $option('EG20')['id']]);
+	$db->update('itemopt',['technicalref' => $supplies['EGALT'][2]],['id = ?' => $option('EGALT')['id']]);
+	$shown = $offer($eg30); $byCode = $codes($shown); $key = fn(string $code): string => $byCode[$code]['key'];
+	$digest = $shown['digest'];
+	$check(Shops_Service_SelectionEquipment::parse($digest.':o:'.$key('EG20').'x3,o:'.$key('MAG')) === ['digest' => $digest,'tokens' => ['o:'.$key('EG20').'x3','o:'.$key('MAG')],'quantities' => [$key('EG20') => 3]]
+		&& Shops_Service_SelectionEquipment::parse($digest.':o:'.$key('EG20').'x1')['tokens'] === ['o:'.$key('EG20')] && Shops_Service_SelectionEquipment::parse($digest.':o:'.$key('EG20').'x999')['quantities'] === [$key('EG20') => 999],'Container numbers not parsed');
+	foreach(['x0','x1000','x-1','x2.5','x03','x','x3,o:'.$key('EG20'),',o:'.$key('EG20').'x2'] as $bad) $check(Shops_Service_SelectionEquipment::parse($digest.':o:'.$key('EG20').$bad) === null,'Malformed container number accepted: '.$bad);
+	$three = $offer($eg30,$digest.':o:'.$key('MAG').',o:'.$key('EG20').'x3');
+	$check($three['valid'] && $codes($three)['EG20']['quantity'] === 3 && $three['value'] === $digest.':o:'.$key('MAG').',o:'.$key('EG20').'x3' && $three['totals'] === ['known' => '19637.4000','complete' => true,'currency' => 'EUR'],'Three containers with MAG: '.json_encode([$three['value'],$three['totals']]));
+	$single = $offer($eg30,$digest.':o:'.$key('EG20').'x1');
+	$check($single['valid'] && $single['value'] === $digest.':o:'.$key('EG20') && $codes($single)['EG20']['quantity'] === 1,'One container not the plain choice');
+	foreach(['MAG' => ',o:'.$key('MAG').'x2','EG600' => ',o:'.$key('EG600').'x2','EGALT' => ',o:'.$key('EGALT').'x2','EGK' => ',o:'.$key('EGK').'x2','P3' => ',o:'.$key('P3').'x2'] as $code => $extra) {
+		$wrong = $offer($eg30,$digest.':o:'.$key('EG20').'x3'.$extra);
+		$check(!$wrong['valid'] && ($code === 'EGK' || $codes($wrong)[$code]['quantity'] === 1),'Number for '.$code.' accepted: '.json_encode([$wrong['valid'],$wrong['value']]));
+	}
+	$hidden = (new Shops_Service_SelectionEquipment())->offer((new Shops_Model_DbTable_Item())->getItemBySku($m),null,false,$equipmentSettings(),[],[],'',[],null,$eg30);
+	$hiddenThree = (new Shops_Service_SelectionEquipment())->offer((new Shops_Model_DbTable_Item())->getItemBySku($m),null,false,$equipmentSettings(),[],[],$hidden['digest'].':o:'.$key('EG20').'x3',[],null,$eg30);
+	$check($hiddenThree['valid'] && $hiddenThree['totals'] === null && $codes($hiddenThree)['EG20']['price'] === null && Shops_Service_SelectionEquipment::evidence($hiddenThree)['selected'][0]['quantity'] === '3.0000'
+		&& Shops_Service_SelectionEquipment::evidence($hiddenThree)['selected'][0]['price'] === null,'Container number without shown prices: '.json_encode(Shops_Service_SelectionEquipment::evidence($hiddenThree)['selected']));
+
+	// "SRS2100 with three EG20 at 135.80": 3 containers, 60 l, 407.40 net; with 12,600 base and 6,630 MAG 19,637.40 net.
+	$tripled = $send('eg',$m,['MAG','EG20*3']);
+	$check($entry($tripled,'EG20')['quantity'] === '3.0000' && $entry($tripled,'EG20')['price'] === '135.8000' && $entry($tripled,'MAG')['quantity'] === '1.0000' && $record($tripled)['equipment']['totals']['known'] === '19637.4000','Three containers documented: '.json_encode([$entry($tripled,'EG20'),$record($tripled)['equipment']['totals']]));
+	$check(str_contains($summary($tripled),'Ethylenglykol 30 % 20 l (EG20) – + 3 × 135,80 EUR = 407,40 EUR · Zubehör, lose geliefert · Fertigmischung 30 Massen-% · Gebinde: 3 × 20 l = 60 l · Glykolart') && str_contains($summary($tripled),'"value":"19.637,40 EUR"')
+		&& str_contains($summary($tripled,'en_US'),'+ 3 × 135.80 EUR = 407.40 EUR') && str_contains($summary($tripled,'en_US'),'containers: 3 × 20 l = 60 l'),'Summary of three containers: '.$summary($tripled));
+	$before = $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$tripled]);
+	$draft = $take($tripled);
+	$check($prices($draft) === [[$m,12600.0,0],['MAG',6630.0,1],['EG20',135.8,1]] && (float)$draft['positions']['EG20']['quantity'] === 3.0 && (float)$draft['positions']['EG20']['total'] === 407.4 && (float)$draft['quote']['subtotal'] === 19637.4 && !$issues($draft['id'])
+		&& str_contains($draft['positions']['EG20']['description'],'Gebinde: 3 × 20 l = 60 l') && $internal($draft),'Three containers taken over: '.json_encode([$prices($draft),$draft['positions']['EG20'],$draft['quote']['subtotal']],JSON_UNESCAPED_UNICODE));
+	// Calculation keeps the quantity once (not multiplied by the machine), a repeated takeover changes nothing.
+	$recalculate($draft['id']);
+	$rows = $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? ORDER BY id',[$draft['id']]);
+	$check((float)$db->fetchOne('SELECT subtotal FROM quote WHERE id = ?',[$draft['id']]) === 19637.4 && (new Contacts_Service_InquiryWorkflow())->createQuoteDraft($tripled) === ['id' => $draft['id'],'created' => false]
+		&& $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? ORDER BY id',[$draft['id']]) === $rows && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$tripled]) === $before,'Recalculated or repeated takeover of three containers changed the quote');
+	// Printed: the quantity with the container data; amounts only with prices shown, never the inquiry's internal details.
+	foreach([1,0] as $withPrices) {
+		$db->update('quote',['pdfshowprices' => $withPrices,'pdfshowoptions' => 0],['id = ?' => $draft['id']]);
+		$pdf = (new DEEC_Pdf())->generate(['module' => 'sales','controller' => 'quote','documentId' => $draft['id'],'output' => 'file']);
+		$text = preg_replace('/\s+/u',' ',shell_exec('pdftotext '.escapeshellarg($pdf['path']).' - 2>/dev/null') ?: '');
+		$amounts = ['135,80','407,40','19.637,40'];
+		$check(str_contains($text,'Gebinde: 3 × 20 l = 60 l') && preg_match('/Ethylenglykol 30 % 20 l.{0,200}\b3\b/u',$text) && ($withPrices ? !array_filter($amounts,fn($a) => !str_contains($text,$a)) : !array_filter($amounts,fn($a) => str_contains($text,$a)))
+			&& !preg_match('/Angefragt|Heute:|Abweichung|prüfen/u',$text),'Quote PDF with three containers (prices '.$withPrices.'): '.substr($text,0,1500));
+	}
+	// Removed from the catalogue before the takeover: an open position that still carries the 3 containers and their data, the
+	// requested amount only in the internal notes; no price is promised and the position blocks finalization until decided.
+	$removed = $send('eg',$m,['EG20*3']);
+	$import(array_values(array_filter($list($supplies),fn($row) => $row[2] !== 'EG20')));
+	$open = $take($removed);
+	$check($prices($open) === [[$m,12600.0,0],['EG20',0.0,1]] && (float)$open['positions']['EG20']['quantity'] === 3.0 && (float)$open['positions']['EG20']['total'] === 0.0 && str_contains($open['positions']['EG20']['description'],'Gebinde: 3 × 20 l = 60 l')
+		&& str_contains($open['quote']['notes'],'Angefragt: Ethylenglykol 30 % 20 l (EG20) – 3 × 135,80 EUR = 407,40 EUR') && $internal($open)
+		&& array_map(fn($issue) => explode(':',$issue)[0],$issues($open['id'])) === ['DOCUMENT_VALIDATION_POSITION_CONFIGURATION'],'Removed delivery with three containers: '.json_encode([$prices($open),$open['positions']['EG20'],$issues($open['id']),$open['quote']['notes']],JSON_UNESCAPED_UNICODE));
+
 	// Back to list 09 without deliveries for the following checks.
 	$import($real('09'));
-	echo "PASS: glycol deliveries with supply data (ready mixture by mass, volume or without basis, concentrate, other type, older delivery), import and editor rejection with row and field, comparison of type, concentration and basis, separate wish under water, binding to container data and price, documentation, DE/EN texts and quote takeover with open changed deliveries\n";
+	echo "PASS: glycol deliveries with supply data (ready mixture by mass, volume or without basis, concentrate, other type, older delivery), import and editor rejection with row and field, comparison of type, concentration and basis, separate wish under water, binding to container data and price, documentation, DE/EN texts and quote takeover with open changed deliveries; container numbers (parsing, foreign, package and malformed numbers rejected, totals 3 x 135.80 with MAG 19,637.40, hidden prices, documentation, DE/EN summary, takeover, calculation, repeated takeover, PDF with and without prices, removed option as open position with 3 containers)\n";
 })();

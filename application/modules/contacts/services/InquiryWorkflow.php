@@ -296,8 +296,10 @@ class Contacts_Service_InquiryWorkflow
 			if ($fluid !== '') { $notes[] = $fluid; $warnings[] = 'equipment_review'; }
 			$replaces = array_values(array_unique(array_merge($entry['replaces'] ?? [], $replaced[$entry['key']] ?? [])));
 			$documentedContents = $list(array_column($contents[$entry['key']] ?? [], 'title'));
-			$extra = [$replaces ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES', [implode(', ', $replaces)]) : '', $fluid];
-			$requested = $documented !== null || $entry['status'] === 'on_request' ? $money($documented) : $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_NO_PRICE');
+			// The documented number of containers (older inquiries: one) and their content stay with the position, also when open.
+			$quantity = (float)($entry['quantity'] ?? 1) > 0 ? (float)$entry['quantity'] : 1.0;
+			$extra = [$replaces ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REPLACES', [implode(', ', $replaces)]) : '', isset($entry['supply']) ? $formatter->supply($entry['supply'], (int)$quantity) : '', $fluid];
+			$requested = $documented !== null || $entry['status'] === 'on_request' ? $formatter->line(['price' => $documented, 'quantity' => $quantity], $money) : $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_NO_PRICE');
 			if (!$option || $reasons || $option['status'] === 'included') {
 				// The documented wish and today's deviation side by side; without price it blocks finalization until decided.
 				if (!$option) {
@@ -311,7 +313,7 @@ class Contacts_Service_InquiryWorkflow
 					$list(array_column($today, 'title')),
 					$reasons ? $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_DEVIATION', [implode(', ', array_map(fn(string $reason): string => $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_CHANGED_'.$reason), $reasons))]) : ''], 'strlen'));
 				$positionDb->addPosition(['parentid' => $quoteId, 'masterid' => $masterId, 'possetid' => 0, 'itemid' => $itemId, 'sku' => (string)$entry['code'], 'title' => (string)$entry['title'],
-					'description' => implode("\n", array_filter(array_merge([$documentedContents], $extra), 'strlen')), 'price' => 0, 'taxrate' => $taxrate, 'quantity' => 1, 'total' => 0, 'currency' => $currency, 'uom' => (string)($entry['uom'] ?? '')]);
+					'description' => implode("\n", array_filter(array_merge([$documentedContents], $extra), 'strlen')), 'price' => 0, 'taxrate' => $taxrate, 'quantity' => $quantity, 'total' => 0, 'currency' => $currency, 'uom' => (string)($entry['uom'] ?? '')]);
 				continue;
 			}
 			$row = $rows[$option['itemoptid']];
@@ -322,7 +324,6 @@ class Contacts_Service_InquiryWorkflow
 			if ($documented !== null && $documented !== (float)$maintained) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PRICE_CHANGED', [$entry['title'], $money($documented), $money($maintained)]); $warnings[] = 'price_changed'; }
 			if ($entry['status'] === 'on_request' && $maintained !== null) $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_PROPOSAL', [$entry['title'], $money($maintained)]);
 			if ($price <= 0) $open[] = $entry['title'];
-			$quantity = (float)$entry['quantity'] > 0 ? (float)$entry['quantity'] : 1.0;
 			// A renamed option: the title the customer chose is noted internally; the position shows today's title and text.
 			if (trim((string)$row['title']) !== trim((string)$entry['title'])) $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_EQUIPMENT_RENAMED', [$row['title'], $name($entry), $requested]);
 			$description = implode("\n", array_filter(array_merge([trim((string)$row['description']), $documentedContents], $extra), 'strlen'));

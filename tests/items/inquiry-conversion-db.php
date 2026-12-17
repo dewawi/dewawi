@@ -194,7 +194,8 @@
 	$send = function(string $kind, string $sku, array $codes, ?callable $between = null) use ($db,$scope,$adminSite,$adapter,$loadForm,$form,$public,$medium,$mixtures,$answers,$offerOf,$customer,&$sent): int {
 		$candidate = array_column(array_map(fn($c) => [$c['machine']['sku'],$c],$public($medium($mixtures[$kind]))['candidates']),1,0)[$sku];
 		$offer = $offerOf($candidate,$kind); $byCode = array_merge(...array_map(fn($g) => array_column($g['options'],null,'code'),$offer['groups'] ?: [['options' => []]]));
-		$value = $offer['digest'].':'.implode(',',array_map(fn($code) => 'o:'.$byCode[$code]['key'],$codes));
+		// "EG20*3": three containers of EG20.
+		$value = $offer['digest'].':'.implode(',',array_map(function($code) use ($byCode) { [$code,$count] = explode('*',$code.'*1'); return 'o:'.$byCode[$code]['key'].($count > 1 ? 'x'.$count : ''); },$codes));
 		if($between) $between();
 		$posted = ['einsatzbereich' => '0','kuehlleistung' => '20','vorlauf_temp' => '10','umgebung_temp_max' => '35','pumpe' => '0','geraeuschreduktion' => '0','bergcold_choice' => $candidate['choice'],'ausstattung' => $value,
 			'firma' => 'Synthetic Cooling GmbH','ansprechpartner' => 'Synthetic Person','email' => 'catalogue-change-'.(++$sent).'@example.test','plz' => '12345','stadt' => 'Teststadt','privacy' => '1'] + $answers[$kind];
@@ -389,7 +390,10 @@
 	// Back to list 05 for the browser checks (the shop, the takeover and the import of list 09 in tests/ui/inquiry-conversion.py).
 	$restored = $importList($list05);
 	$check($option('P3')['price'] === '1800.0000' && $option('PREM')['price'] === '-1.0000','List 05 not restored: '.json_encode($restored));
-	foreach(['05' => $list05,'09' => $list09] as $version => $rows) {
+	// List 09 with two glycol deliveries orderable in containers for the browser check of the container number.
+	$glycol = array_merge($list09,[['ZZZ-MEDIA-2100','Hydraulik – Wärmeträger','EG20','Ethylenglykol 30 % 20 l','135.80','accessory','Glykolgebinde','1','fluid_supply:ethylene_glycol_water; fluid_ready:30/mass; pack:20l; quantity','','',''],
+		['ZZZ-MEDIA-2100','Hydraulik – Wärmeträger','EGK','Ethylenglykol-Konzentrat 20 l','160','accessory','Glykolgebinde','','fluid_supply:ethylene_glycol_water; fluid_concentrate; pack:20l; quantity','','','']]);
+	foreach(['05' => $list05,'09' => $list09,'glycol' => $glycol] as $version => $rows) {
 		$stream = fopen($work.'/options-'.$version.'.csv','w'); foreach(array_merge([$header],$rows) as $row) fputcsv($stream,$row,';','"',''); fclose($stream);
 	}
 

@@ -282,6 +282,8 @@
 	'INQUIRY_SUMMARY_SUPPLY_READY' => 'Fertigmischung %s',
 	'INQUIRY_SUMMARY_SUPPLY_CONCENTRATE' => 'Konzentrat',
 	'INQUIRY_SUMMARY_SUPPLY_PACK' => '%s je Gebinde',
+	'INQUIRY_SUMMARY_SUPPLY_QUANTITY' => 'Gebinde: %1$s × %2$s = %3$s',
+	'INQUIRY_SUMMARY_EQUIPMENT_LINE' => '%1$s × %2$s = %3$s',
 	'INQUIRY_SUMMARY_FLUID_CONFIRMED' => 'Glykolart und Konzentration stimmen mit der Auslegung überein (%1$s). Die benötigte Füllmenge klären wir mit Ihnen.',
 	'INQUIRY_SUMMARY_FLUID_UNVERIFIED' => 'Die Glykolart stimmt überein. Wir prüfen die Konzentration.',
 	'INQUIRY_SUMMARY_FLUID_DEVIATING' => 'Die Glykolart stimmt überein, die Konzentration weicht ab (Lieferung %1$s, Auslegung %2$s). Die Betriebsdaten bleiben unverändert.',

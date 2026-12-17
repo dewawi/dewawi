@@ -27,7 +27,7 @@ $open = array_merge(array_column(array_filter($chosen, static fn($option): bool 
 		<dt><?= $label('SHOPS_INQUIRY_REVIEW_MODEL'); ?></dt>
 		<dd><?= $this->escape($offer['machine']['title']); ?><?php if($shown): ?> · <?= isset($offer['base']['price']) ? $money(Shops_Service_SelectionEquipment::units($offer['base']['price'])) : $label('SHOPS_EQUIPMENT_ON_REQUEST'); ?><?php endif; ?></dd>
 		<dt><?= $label('SHOPS_EQUIPMENT_TITLE'); ?></dt>
-		<dd><?= $chosen ? $this->escape(implode(', ', array_column($chosen, 'title'))) : $label('SHOPS_EQUIPMENT_BASE_ONLY'); ?>
+		<dd><?= $chosen ? $this->escape(implode(', ', array_map(static fn($option): string => ($option['quantity'] > 1 ? $option['quantity'].' × ' : '').$option['title'], $chosen))) : $label('SHOPS_EQUIPMENT_BASE_ONLY'); ?>
 			<?php if($supplier): ?><br><?= $label('SHOPS_INQUIRY_REVIEW_SUPPLIER', [implode(', ', $supplier)]); ?><?php endif; ?></dd>
 		<?php foreach($checks as $check) if(in_array($check['feature'], Items_Service_OptionRules::VERSIONS, true)): ?>
 		<dt><?= $label('INQUIRY_SUMMARY_VERSION'); ?></dt>

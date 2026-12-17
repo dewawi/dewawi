@@ -557,6 +557,7 @@ return array(
 	'SHOPS_EQUIPMENT_SWITCH_REMOVED' => 'Removed: %s.',
 	'SHOPS_EQUIPMENT_SWITCH_KEPT' => 'Still chosen: %s.',
 	'SHOPS_EQUIPMENT_FLUID_DEVIATES' => 'Contains %1$s, which differs from your design medium (%2$s). Choose this delivery only as a deliberate deviating wish.',
+	'SHOPS_EQUIPMENT_QUANTITY' => 'Number of containers',
 	'SHOPS_EQUIPMENT_SWITCHED' => 'Package %1$s chosen. %2$s',
 	'SHOPS_EQUIPMENT_SWITCHED_INDIVIDUAL' => 'Package deselected. %s',
 	'SHOPS_EQUIPMENT_WITH' => '%1$s (%2$s) with %3$s',

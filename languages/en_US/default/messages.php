@@ -282,6 +282,8 @@
 	'INQUIRY_SUMMARY_SUPPLY_READY' => 'ready mix %s',
 	'INQUIRY_SUMMARY_SUPPLY_CONCENTRATE' => 'concentrate',
 	'INQUIRY_SUMMARY_SUPPLY_PACK' => '%s per container',
+	'INQUIRY_SUMMARY_SUPPLY_QUANTITY' => 'containers: %1$s × %2$s = %3$s',
+	'INQUIRY_SUMMARY_EQUIPMENT_LINE' => '%1$s × %2$s = %3$s',
 	'INQUIRY_SUMMARY_FLUID_CONFIRMED' => 'Glycol type and concentration match the design (%1$s). We clarify the required fill quantity with you.',
 	'INQUIRY_SUMMARY_FLUID_UNVERIFIED' => 'The glycol type matches. We check the concentration.',
 	'INQUIRY_SUMMARY_FLUID_DEVIATING' => 'The glycol type matches, the concentration differs (delivery %1$s, design %2$s). The operating data stay unchanged.',

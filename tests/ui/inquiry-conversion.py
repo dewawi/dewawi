@@ -7,6 +7,8 @@ their ID through confirmation, intercepted notification and internal view to the
 """
 from pathlib import Path
 from html.parser import HTMLParser
+import asyncio
+import base64
 import html
 import http.cookiejar
 import json
@@ -270,6 +272,74 @@ def quote(number):
     result = admin_json('/quote-state?id=' + str(number))
     check(result['quote'] is not None, 'Quote draft missing')
     return result
+
+
+class Chrome:
+    """Headless Chromium over the DevTools protocol: real key presses in a page of the given width, screenshots."""
+    KEYS = {'Tab': ('Tab', 9, None), 'Space': (' ', 32, ' '), 'Enter': ('Enter', 13, '\r')}
+
+    def __init__(self, width, height=900):
+        import websockets
+        self.profile = work / ('chrome-containers-' + run + '-' + str(time.time_ns()))
+        self.process = subprocess.Popen(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--hide-scrollbars', '--remote-debugging-port=0',
+                                         '--user-data-dir=' + str(self.profile), 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port = self.profile / 'DevToolsActivePort'
+        for _ in range(400):
+            if port.exists() and '\n' in port.read_text():
+                break
+            time.sleep(.05)
+        targets = json.loads(urllib.request.urlopen('http://127.0.0.1:' + port.read_text().split('\n')[0] + '/json/list').read())
+        self.loop, self.sequence = asyncio.new_event_loop(), 0
+        asyncio.set_event_loop(self.loop)
+
+        async def connect():
+            return await websockets.connect([t for t in targets if t['type'] == 'page'][0]['webSocketDebuggerUrl'], max_size=None)
+        self.socket = self.loop.run_until_complete(connect())
+        self.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': width < 768})
+
+    def call(self, method, params=None):
+        self.sequence += 1
+        sequence = self.sequence
+
+        async def exchange():
+            await self.socket.send(json.dumps({'id': sequence, 'method': method, 'params': params or {}}))
+            while True:
+                answer = json.loads(await self.socket.recv())
+                if answer.get('id') == sequence:
+                    return answer
+        answer = self.loop.run_until_complete(asyncio.wait_for(exchange(), 90))
+        check('error' not in answer, method + ': ' + json.dumps(answer.get('error')))
+        return answer['result']
+
+    def js(self, expression):
+        result = self.call('Runtime.evaluate', {'expression': expression, 'awaitPromise': True, 'returnByValue': True})
+        check('exceptionDetails' not in result, 'Browser script: ' + json.dumps(result.get('exceptionDetails'))[:900])
+        return result['result'].get('value')
+
+    def wait(self, expression, message, seconds=30):
+        end = time.time() + seconds
+        while time.time() < end:
+            if self.js('(() => { try { return !!(' + expression + '); } catch(e) { return false; } })()'):
+                return
+            time.sleep(.1)
+        check(False, message)
+
+    def press(self, name):
+        key, code, typed = self.KEYS[name]
+        self.call('Input.dispatchKeyEvent', dict(type='keyDown' if typed else 'rawKeyDown', key=key, code=name, windowsVirtualKeyCode=code, **({'text': typed} if typed else {})))
+        self.call('Input.dispatchKeyEvent', dict(type='keyUp', key=key, code=name, windowsVirtualKeyCode=code))
+
+    def type(self, value):
+        self.call('Input.insertText', {'text': value})
+
+    def screenshot(self, path):
+        path.write_bytes(base64.b64decode(self.call('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': True})['data']))
+
+    def close(self):
+        self.loop.run_until_complete(self.socket.close())
+        self.process.terminate()
+        self.process.wait(timeout=30)
+        self.loop.close()
 
 
 with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conversion-public-http.log').open('w') as public_log:
@@ -877,6 +947,129 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
             sql("UPDATE shopinquiryform SET fields = UNHEX('" + original_fields.encode().hex() + "') WHERE id = " + str(formid))
             sql("UPDATE itemopt SET technicalref = NULL WHERE sku IN ('LTA', 'PIPE', 'WVT') AND clientid = 500 AND technicalref IN ('winter', 'piping', 'service')")
             check(admin_json('/import-options?list=05', {})['removed'] == 6, 'List 05 not restored after the questions')
+        # Several containers of a glycol delivery (list 09 with EG20, a ready mix of 30 % by mass in 20 l containers at 135.80
+        # orderable in a number, and the concentrate EGK): chosen and counted with the keyboard in a real browser (German and
+        # English, phone, tablet, desktop), corrected, kept on the way back, not carried to another model, sent, documented,
+        # mailed, shown internally and taken over with the number.
+        check(admin_json('/import-options?list=glycol', {}) == {'created': 8, 'removed': 0}, 'List 09 with glycol deliveries not imported')
+        try:
+            words = {'de': dict(quantity='Anzahl Gebinde', line='3 × 20 l = 60 l · 3 × 135,80 EUR = 407,40 EUR', one='1 × 20 l = 20 l · 1 × 135,80 EUR = 135,80 EUR', total='19.637,40 EUR', review='3 × Ethylenglykol 30 % 20 l', confirmation='19.637,40 EUR'),
+                     'en': dict(quantity='Number of containers', line='3 × 20 l = 60 l · 3 × 135.80 EUR = 407.40 EUR', one='1 × 20 l = 20 l · 1 × 135.80 EUR = 135.80 EUR', total='19,637.40 EUR', review='3 × Ethylenglykol 30 % 20 l', confirmation='19,637.40 EUR')}
+            helpers = """
+              window.t = el => (el ? el.textContent : '').replace(/\\s+/g, ' ').trim();
+              window.f = () => document.querySelector('#inquiry-form');
+              window.named = name => f().querySelector('[name="' + name + '"]:not([type=hidden])') || f().querySelector('[name="' + name + '"]');
+              window.put = (name, value) => { const el = named(name); if(el.type === 'checkbox') el.checked = !!value; else el.value = value; el.dispatchEvent(new Event('change', {bubbles: true})); };
+              window.section = () => document.querySelector('[data-inquiry-equipment-slot] .inquiry-equipment');
+              window.ready = () => section() && !jQuery(f()).data('equipment-loading');
+              window.option = title => document.querySelector('[data-inquiry-equipment-slot] [data-equipment-title="' + title + '"]');
+              window.amount = () => option('Ethylenglykol 30 % 20 l').closest('li').querySelector('[data-equipment-quantity]');
+              window.row = () => amount().closest('[data-equipment-quantity-row]');
+              window.hidden = () => named('ausstattung').value;
+              window.fits = () => document.documentElement.scrollWidth <= window.innerWidth;
+              if(!window.posted) {
+                window.posted = [];
+                const original = jQuery.ajax;
+                jQuery.ajax = function(options) { if(String(options.data || '').includes('refresh=equipment')) posted.push(decodeURIComponent(String(options.data))); return original.apply(this, arguments); };
+              }
+              true;"""
+            sent_containers = None
+            for lang, width in [('de', 390), ('en', 768), ('de', 1280), ('en', 390), ('de', 768), ('en', 1280)]:
+                w = words[lang]
+                reset_rate()
+                chrome = Chrome(width)
+                try:
+                    chrome.call('Page.navigate', {'url': public_address + '/?ip=containers-' + lang + str(width) + '&styles=shop' + ('&lang=en' if lang == 'en' else '')})
+                    chrome.wait("window.jQuery && document.querySelector('#inquiry-form[data-current-step=\"1\"]')", 'Shop form not loaded')
+                    chrome.js(helpers)
+                    check(chrome.js('window.innerWidth') == width, 'Viewport ' + str(chrome.js('window.innerWidth')))
+                    chrome.js("put('einsatzbereich', '0'); put('medium', '1'); true")
+                    chrome.wait("named('glykol_typ').offsetParent", 'Glycol fields not shown')
+                    chrome.js("put('glykol_typ', 'eg'); put('glykol_anteil', '30'); put('kuehlleistung', '20'); put('vorlauf_temp', '10'); put('umgebung_temp_max', '35'); f().requestSubmit(); true")
+                    chrome.wait("f().getAttribute('data-current-step') === '2' && document.querySelector('.select-catalog-suggestion[data-sku=\"ZZZ-MEDIA-2100\"]')", 'Models not shown')
+
+                    def choose():
+                        chrome.js("document.querySelector('.select-catalog-suggestion[data-sku=\"ZZZ-MEDIA-2100\"]').click(); true")
+                        chrome.wait('ready() && option("Ethylenglykol 30 % 20 l")', 'Equipment of 2100 not loaded')
+                        chrome.js("option('Standard-Komplettpaket MAG').click(); document.querySelectorAll('[data-inquiry-equipment-slot] details').forEach(d => d.open = true); option('Ethylenglykol 30 % 20 l').focus(); true")
+                        check(chrome.js('row().hidden && amount().disabled && !hidden().includes("x")'), 'Container number shown before the delivery is chosen')
+                        # Space chooses the delivery, Tab moves to its number (1), typing 3 replaces it.
+                        chrome.press('Space')
+                        chrome.wait('option("Ethylenglykol 30 % 20 l").checked && !row().hidden', 'Delivery not chosen with the space key')
+                        check(chrome.js('amount().value') == '1' and chrome.js('t(row().querySelector("[data-equipment-quantity-line]"))') == w['one'], 'One container line: ' + str(chrome.js('t(row())')))
+                        chrome.press('Tab')
+                        check(chrome.js('document.activeElement === amount()'), 'Tab does not reach the container number')
+                        chrome.js('amount().select(); true')
+                        chrome.type('3')
+                        chrome.wait('amount().value === "3" && hidden().endsWith("x3")', 'Container number not typed')
+                    choose()
+                    # Another model: the posted earlier choice carries no container number.
+                    chrome.js("document.querySelector('.select-catalog-suggestion[data-sku=\"ZZZ-MEDIA-2200\"]').click(); true")
+                    chrome.wait('ready() && posted.length && !option("Ethylenglykol 30 % 20 l")', 'Equipment of 2200 not loaded')
+                    check(chrome.js('posted[posted.length - 1].includes("ausstattung=") && !/x[0-9]/.test(posted[posted.length - 1].split("ausstattung=")[1].split("&")[0])'), 'Container number carried to another model')
+                    choose()
+                    check(chrome.js('t(row().querySelector("[data-equipment-quantity-line]"))') == w['line'] and chrome.js('t(document.querySelector("[data-equipment-total]"))') == w['total'] and chrome.js('t(row().querySelector("label"))') == w['quantity']
+                          and chrome.js('amount().getAttribute("aria-describedby") === row().querySelector("[data-equipment-quantity-line]").id') and chrome.js('fits()'), 'Container line or total: ' + str(chrome.js('t(row())')) + ' / ' + str(chrome.js('t(document.querySelector("[data-equipment-total]"))')))
+                    # Zero is not a number of containers: the form keeps the step and counts one.
+                    chrome.js('amount().select(); true')
+                    chrome.type('0')
+                    chrome.press('Enter')
+                    time.sleep(.5)
+                    check(chrome.js('!amount().validity.valid && f().getAttribute("data-current-step") === "2" && !hidden().includes("x")'), 'Zero containers accepted')
+                    chrome.js('amount().select(); true')
+                    chrome.type('3')
+                    chrome.wait('hidden().endsWith("x3") && amount().validity.valid', 'Corrected number not taken')
+                    if shots:
+                        chrome.js('row().scrollIntoView({block: "center"}); true')
+                        chrome.screenshot(shots / ('containers-step2-' + lang + '-' + str(width) + '.png'))
+                    # Enter in the number continues to the contact step; the review names the number and the total.
+                    chrome.press('Enter')
+                    chrome.wait("f().getAttribute('data-current-step') === '3' && document.querySelector('.inquiry-review')", 'Contact step not reached with Enter')
+                    review = chrome.js("t(document.querySelector('.inquiry-review'))")
+                    check(w['review'] in review and w['total'] in review, 'Review of the containers: ' + review)
+                    if shots:
+                        chrome.screenshot(shots / ('containers-step3-' + lang + '-' + str(width) + '.png'))
+                    # Back: the number is kept; deselected and chosen again it starts at 1.
+                    chrome.js("document.querySelector('.inquiry-review [data-inquiry-back]').click(); true")
+                    chrome.wait("f().getAttribute('data-current-step') === '2' && ready() && option('Ethylenglykol 30 % 20 l').checked", 'Back navigation lost the delivery')
+                    chrome.js(helpers)
+                    check(chrome.js('amount().value') == '3' and chrome.js('t(row().querySelector("[data-equipment-quantity-line]"))') == w['line'], 'Back navigation lost the container number')
+                    chrome.js("option('Ethylenglykol 30 % 20 l').focus(); true")
+                    chrome.press('Space')
+                    chrome.wait('row().hidden && !hidden().includes(option("Ethylenglykol 30 % 20 l").getAttribute("data-equipment-option"))', 'Deselected delivery kept its number')
+                    chrome.press('Space')
+                    chrome.wait('!row().hidden && amount().value === "1" && !hidden().includes("x")', 'Chosen again with an earlier number')
+                    chrome.press('Tab')
+                    chrome.js('amount().select(); true')
+                    chrome.type('3')
+                    chrome.wait('hidden().endsWith("x3")', 'Number not typed again')
+                    chrome.press('Enter')
+                    chrome.wait("f().getAttribute('data-current-step') === '3' && named('firma')", 'Contact step not reached again')
+                    if sent_containers is None and lang == 'de':
+                        email = 'public-http-media-containers-' + run + '@example.test'
+                        reset_rate()
+                        chrome.js("put('firma', 'Synthetic Cooling GmbH'); put('ansprechpartner', 'Synthetic Person'); put('email', " + json.dumps(email) + "); put('plz', '12345'); put('stadt', 'Teststadt'); named('privacy').checked = true; f().requestSubmit(); true")
+                        chrome.wait("!document.querySelector('#inquiry-form') && /\\d+/.test(document.body.textContent)", 'Inquiry with containers not sent')
+                        confirmation = chrome.js('t(document.body)')
+                        check(w['confirmation'] in confirmation, 'Confirmation of the containers: ' + confirmation[:600])
+                        sent_containers = (inquiry_id(confirmation), email)
+                finally:
+                    chrome.close()
+            print('PASS: glycol containers chosen and counted with the keyboard (space, tab, typing, enter; DE/EN at 390/768/1280): line 3 x 20 l = 60 l and 3 x 135.80 = 407.40, total 19,637.40, zero refused, kept on the way back, reset to 1 after deselection, not carried to another model')
+            number, email = sent_containers
+            selected = {e['code']: e for e in inquiry_by(email)['_selection']['bergcold_public']['equipment']['selected']}
+            check(selected['EG20']['quantity'] == '3.0000' and selected['EG20']['price'] == '135.8000' and inquiry_by(email)['_selection']['bergcold_public']['equipment']['totals']['known'] == '19637.4000', 'Stored containers: ' + json.dumps(selected.get('EG20')))
+            follow(number, email, {'mail': ['Ethylenglykol 30 % 20 l (EG20) – + 3 × 135,80 EUR = 407,40 EUR', 'Gebinde: 3 × 20 l = 60 l', '19.637,40 EUR'], 'internal': ['Gebinde: 3 × 20 l = 60 l', '+ 3 × 135,80 EUR = 407,40 EUR']})
+            # The text part of the notification is the HTML without tags (DEEC email helper).
+            plain = text([m for m in mails() if m and m['id'] == number][0]['html'])
+            check('+ 3 × 135,80 EUR = 407,40 EUR · Zubehör, lose geliefert · Fertigmischung 30 Massen-% · Gebinde: 3 × 20 l = 60 l' in plain and '19.637,40 EUR' in plain, 'Text of the container notification: ' + plain[:900])
+            draft = quote(take_over(number, csrf))
+            positions = {p['sku']: p for p in draft['positions']}
+            check(positions['EG20']['quantity'] == '3.0000' and positions['EG20']['price'] == '135.8000' and draft['quote']['subtotal'] == '19637.4000' and not draft['errors'] and 'Gebinde: 3 × 20 l = 60 l' in positions['EG20']['description'],
+                  'Takeover of the containers: ' + json.dumps([positions.get('EG20'), draft['quote']['subtotal'], draft['errors']], ensure_ascii=False))
+            print('PASS: three glycol containers sent from the browser, stored, notified, shown internally and taken over (3 x 135.80, 19,637.40)')
+        finally:
+            check(admin_json('/import-options?list=05', {})['removed'] == 8, 'List 05 not restored after the containers')
     finally:
         if permission:
             sql("UPDATE permission SET sales = " + ("UNHEX('" + permission[1] + "')" if permission[1] else 'NULL') + " WHERE id = " + permission[0])

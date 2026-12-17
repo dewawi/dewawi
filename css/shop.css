@@ -1661,6 +1661,34 @@ form .hidden {
   color: #9a5b00;
 }
 
+/* Number of containers of a chosen delivery: a compact input with the delivered amount and the line total. */
+.inquiry-equipment-quantity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .5rem;
+  margin: .375rem 0 .125rem 1.3rem;
+  font-size: .875rem;
+}
+
+.inquiry-equipment-quantity[hidden] {
+  display: none;
+}
+
+.inquiry-equipment-quantity label {
+  margin: 0;
+}
+
+#inquiry-form .inquiry-equipment-quantity input[type="number"] {
+  flex: 0 0 auto;
+  width: 5.5rem;
+  padding: .25rem .5rem;
+}
+
+.inquiry-equipment-quantity-line {
+  font-variant-numeric: tabular-nums;
+}
+
 .inquiry-equipment-switched {
   margin: 0 0 .5rem;
   color: #0a58ca;

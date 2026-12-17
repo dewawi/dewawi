@@ -132,7 +132,7 @@ class Shops_Service_InquirySummary
 			$state = match($entry['status']) {
 				'package' => $this->t('INQUIRY_SUMMARY_EQUIPMENT_PACKAGE', [$titles[$entry['package']] ?? '']),
 				'on_request' => $this->t('INQUIRY_SUMMARY_PRICE_ON_REQUEST'),
-				default => $entry['price'] !== null ? '+ '.$money($entry['price'], $entry['currency']) : '',
+				default => $entry['price'] !== null ? '+ '.$this->line($entry, fn($amount): string => $money($amount, $entry['currency'])) : '',
 			};
 			if($internal && isset($entry['review'])) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REVIEW_'.strtoupper($entry['review'])), ' ·');
 			if(($design = $pump($entry)) !== null) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_PUMP_DESIGN', [$this->number($design, 1)]), ' ·');
@@ -142,7 +142,7 @@ class Shops_Service_InquirySummary
 			if($replaces) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_REPLACES', [implode(', ', $replaces)]), ' ·');
 			// Supply data of a delivery; a medium delivery that does not match the design medium is a separate wish, never the
 			// circuit filling, one of the right type names the state of its concentration.
-			if(isset($entry['supply'])) $state = trim($state.' · '.$this->supply($entry['supply']), ' ·');
+			if(isset($entry['supply'])) $state = trim($state.' · '.$this->supply($entry['supply'], (int)($entry['quantity'] ?? 1)), ' ·');
 			if(isset($entry['fluid']) && !$entry['fluid']['match']) $state = trim($state.' · '.$this->t('INQUIRY_SUMMARY_EQUIPMENT_FLUID_DEVIATES', [$this->medium($entry['fluid']['variant']), $this->medium($entry['fluid']['design'])]), ' ·');
 			elseif(isset($entry['fluid']['concentration'])) $state = trim($state.' · '.$this->fluid($entry['fluid']), ' ·');
 			$rows[] = ['label' => $entry['group'], 'value' => $name.($state !== '' ? ' – '.$state : '')];
@@ -227,18 +227,28 @@ class Shops_Service_InquirySummary
 		return $this->t('INQUIRY_SUMMARY_CONCENTRATION_'.strtoupper($basis ?? 'unknown'), [$this->number($percent)]);
 	}
 
-	// Maintained supply data of a delivery: mixture form with its documented concentration and the content of one container.
-	public function supply(array $supply): string
+	// Maintained supply data of a delivery: mixture form with its documented concentration and the content of one container;
+	// with the documented number of a delivery orderable in containers the delivered amount ("Gebinde: 3 × 20 l = 60 l").
+	public function supply(array $supply, ?int $quantity = null): string
 	{
 		return implode(' · ', array_filter([
 			match($supply['form'] ?? null) { 'ready' => $this->t('INQUIRY_SUMMARY_SUPPLY_READY', [$this->concentration($supply['percent'], $supply['basis'])]), 'concentrate' => $this->t('INQUIRY_SUMMARY_SUPPLY_CONCENTRATE'), default => '' },
-			isset($supply['pack']) ? $this->t('INQUIRY_SUMMARY_SUPPLY_PACK', [$this->amount($supply['pack'])]) : '']));
+			!isset($supply['pack']) ? '' : ($quantity === null || empty($supply['quantity']) ? $this->t('INQUIRY_SUMMARY_SUPPLY_PACK', [$this->amount($supply['pack'])])
+				: $this->t('INQUIRY_SUMMARY_SUPPLY_QUANTITY', [$quantity, $this->amount($supply['pack']), $this->amount($supply['pack'], $quantity)]))]));
 	}
 
-	// "20 l", "12,5 kg": the content of one container.
-	public function amount(array $pack): string
+	// "20 l", "12,5 kg": the content of one container, or of a number of them.
+	public function amount(array $pack, int $quantity = 1): string
 	{
-		return $this->number($pack['amount']).' '.$pack['unit'];
+		return $this->number(round((float)$pack['amount'] * $quantity, 3)).' '.$pack['unit'];
+	}
+
+	// Price of a documented option: the unit price, for several containers with the line total ("3 × 135,80 EUR = 407,40 EUR").
+	public function line(array $entry, callable $money): string
+	{
+		$quantity = (int)($entry['quantity'] ?? 1);
+		if($quantity <= 1 || !is_numeric($entry['price'])) return $money($entry['price']);
+		return $this->t('INQUIRY_SUMMARY_EQUIPMENT_LINE', [$quantity, $money($entry['price']), $money(Shops_Service_SelectionEquipment::amount(Shops_Service_SelectionEquipment::units($entry['price']) * $quantity))]);
 	}
 
 	// State of a delivery of the design's glycol type (see Shops_Service_SelectionEquipment::fluid()).

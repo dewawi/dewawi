@@ -15,6 +15,8 @@ class Shops_Service_SelectionEquipment
 	private const MAX_REQUIREMENTS = 20;
 	private const MAX_CHECKS = 12;
 	private const MAX_QUESTION_FIELDS = 10;
+	// Containers of one delivery chosen in a number (`o:<key>x<n>`); without a number one.
+	public const MAX_QUANTITY = 999;
 	// Field types a follow-up question may use (always optional).
 	private const QUESTION_TYPES = ['text', 'number', 'textarea', 'select', 'radio', 'checkbox', 'date'];
 
@@ -84,14 +86,23 @@ class Shops_Service_SelectionEquipment
 		return ['list_price' => $candidate['base_price'], 'special_price' => $candidate['offer_price'] ?? null, 'price' => $candidate['offer_price'] ?? $candidate['base_price'], 'currency' => $candidate['currency'], 'discount_percent' => $candidate['discount_percent'] ?? null];
 	}
 
-	// "<offer digest>:<o:key>,<g:key>,…" as written by the page; null for a malformed value.
+	// "<offer digest>:<o:key>,<o:key>x<n>,<g:key>,…" as written by the page; null for a malformed value (also a repeated
+	// option or a number of containers that is not a whole number from 1 to MAX_QUANTITY). Tokens are returned without "x1".
 	public static function parse($value): ?array
 	{
-		if($value === null || $value === '') return ['digest' => null, 'tokens' => []];
-		if(!is_string($value) || !preg_match('/^([a-f0-9]{64}):((?:[og]:[a-f0-9]{16})(?:,[og]:[a-f0-9]{16})*)?$/D', $value, $match)) return null;
-		$tokens = ($match[2] ?? '') === '' ? [] : explode(',', $match[2]);
-		if(count($tokens) > self::MAX_TOKENS || count($tokens) !== count(array_unique($tokens))) return null;
-		return ['digest' => $match[1], 'tokens' => $tokens];
+		if($value === null || $value === '') return ['digest' => null, 'tokens' => [], 'quantities' => []];
+		$token = '(?:o:[a-f0-9]{16}(?:x[1-9][0-9]{0,2})?|g:[a-f0-9]{16})';
+		if(!is_string($value) || !preg_match('/^([a-f0-9]{64}):('.$token.'(?:,'.$token.')*)?$/D', $value, $match)) return null;
+		$tokens = $quantities = [];
+		foreach(($match[2] ?? '') === '' ? [] : explode(',', $match[2]) as $token) {
+			$quantity = strlen($token) > 18 ? (int)substr($token, 19) : 1;
+			$token = substr($token, 0, 18);
+			if(isset($tokens[$token])) return null;
+			$tokens[$token] = $quantity > 1 ? $token.'x'.$quantity : $token;
+			if($quantity > 1) $quantities[substr($token, 2)] = $quantity;
+		}
+		if(count($tokens) > self::MAX_TOKENS) return null;
+		return ['digest' => $match[1], 'tokens' => array_values($tokens), 'quantities' => $quantities];
 	}
 
 	// Current offer for one public article and the visitor's choice. $base is the public price shown with the model (E2A) or
@@ -139,7 +150,7 @@ class Shops_Service_SelectionEquipment
 				'summary' => $short, 'description' => $short !== $text ? $text : '', 'status' => $state['status'], 'price' => $pricesShown && $state['status'] === 'priced' ? $state['units'] : null,
 				'review' => $state['review'], 'uom' => trim((string)$option['uom']), 'selected' => false, 'package' => null, 'includes' => [], 'one_of' => [],
 				'delivery' => in_array($option['deliverymode'] ?? null, Items_Service_OptionRules::DELIVERY, true) ? $option['deliverymode'] : null, 'component' => trim((string)($option['configgroup'] ?? '')),
-				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'features' => $features, 'supply' => $supply, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false, 'fixed' => false];
+				'recommended' => !empty($option['recommended']), 'technical' => $technical, 'features' => $features, 'supply' => $supply, 'quantity' => 1, 'excludes' => [], 'requires' => [], 'replaced_by' => [], 'replaced' => false, 'replaces' => [], 'blocked' => false, 'fixed' => false];
 			$rules[$key] = $option;
 			$byTitle[$group]['options'][] = $key;
 		}
@@ -241,7 +252,7 @@ class Shops_Service_SelectionEquipment
 		$parsed = self::parse($value);
 		$supplier = [];
 		foreach($parsed['tokens'] ?? [] as $token) {
-			[$type, $key] = explode(':', $token);
+			[$type, $key] = explode(':', $token = substr($token, 0, 18));
 			$group = $type === 'g' ? array_values(array_filter($byTitle, static fn($group): bool => $group['key'] === $key))[0] ?? null : null;
 			if($type === 'o' && isset($all[$key]) && $selectable($key)) $all[$key]['selected'] = true;
 			elseif($group !== null && array_filter($group['options'], $selectable)) $supplier[$group['key']] = true;
@@ -268,6 +279,9 @@ class Shops_Service_SelectionEquipment
 		foreach($all as $key => $option) if($option['selected']) foreach($option['includes'] as $component) {
 			$all[$component]['selected'] = false; $all[$component]['package'] = $key;
 		}
+		// A number of containers only for a chosen delivery maintained as orderable in containers (never a package or a package
+		// content); another number is not applied, so the choice is not valid.
+		foreach($parsed['quantities'] ?? [] as $key => $quantity) if(!empty($all[$key]['selected']) && self::countable($all[$key])) $all[$key]['quantity'] = $quantity;
 		$present = [];
 		foreach($all as $key => $option) if($option['selected'] || $option['package'] !== null) $present[$key] = true;
 		// A requirement is met by a chosen or packaged option; a supplier choice in a named group lets the inquiry be sent,
@@ -310,8 +324,8 @@ class Shops_Service_SelectionEquipment
 			$byTitle[$title]['supplier'] = isset($supplier[$group['key']]);
 			if($byTitle[$title]['supplier']) { $tokens[] = 'g:'.$group['key']; $open = true; }
 			foreach($group['options'] as $key) if($all[$key]['selected']) {
-				$tokens[] = 'o:'.$key;
-				if($all[$key]['status'] === 'priced' && $known !== null) $known += $all[$key]['price']; else $open = true;
+				$tokens[] = 'o:'.$key.($all[$key]['quantity'] > 1 ? 'x'.$all[$key]['quantity'] : '');
+				if($all[$key]['status'] === 'priced' && $known !== null) $known += $all[$key]['price'] * $all[$key]['quantity']; else $open = true;
 			}
 		}
 		$offer['groups'] = array_values($byTitle);
@@ -320,6 +334,12 @@ class Shops_Service_SelectionEquipment
 		$offer['valid'] = $parsed !== null && ($value === '' || $value === null || ($parsed['digest'] === $digest && !$offer['removed'] && !$offer['conflict'] && !array_diff($parsed['tokens'], $tokens)));
 		$offer['totals'] = $pricesShown ? ['known' => $known === null ? null : self::amount($known), 'complete' => !$open, 'currency' => $offer['currency']] : null;
 		return $offer;
+	}
+
+	// Whether a number of containers can be chosen for an option: maintained as orderable in containers and not a package.
+	public static function countable(array $option): bool
+	{
+		return !empty($option['supply']['quantity']) && !$option['includes'] && in_array($option['status'], ['priced', 'on_request'], true);
 	}
 
 	// Design medium of the validated operating conditions (Shops_Service_InquirySelection::coolingInputs): ['mixture' => 'water'
@@ -423,7 +443,7 @@ class Shops_Service_SelectionEquipment
 				$entry = ['itemoptid' => $option['itemoptid'], 'key' => $option['key']] + $entry;
 				if(!$option['selected'] && $option['package'] === null) continue;
 				$status = $option['package'] !== null ? 'package' : $option['status'];
-				$selected[] = $entry + ['status' => $status, 'quantity' => '1.0000', 'uom' => $option['uom'], 'price' => $offer['prices_shown'] && $status === 'priced' ? self::amount($option['price']) : null,
+				$selected[] = $entry + ['status' => $status, 'quantity' => ($status === 'package' ? 1 : $option['quantity']).'.0000', 'uom' => $option['uom'], 'price' => $offer['prices_shown'] && $status === 'priced' ? self::amount($option['price']) : null,
 					'currency' => $offer['prices_shown'] && $status === 'priced' ? $offer['currency'] : null] + ($status === 'package' ? ['package' => $option['package']] : []) + ($option['review'] ? ['review' => $option['review']] : [])
 					+ array_filter(['delivery' => $option['delivery'] ?? null, 'recommended' => !empty($option['recommended']) ?: null, 'replaces' => $option['replaces'] ?? [], 'technical' => $option['technical'] ?? null, 'fluid' => $option['fluid'] ?? null, 'features' => $option['features'] ?? [], 'supply' => $option['supply'] ?? null]);
 				if($status === 'on_request') $reviews['equipment_price_on_request'] = true;
