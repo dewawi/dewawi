@@ -55,15 +55,15 @@ final class Mail_Service_Move
 	 */
 	public static function targets(Zend_Db_Adapter_Abstract $db, int $clientId, int $mailboxId): array
 	{
-		$targets = [];
+		$found = [];
 		foreach ($db->fetchAll("SELECT name, role, specialuse FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND role IN ('inbox', 'archive', 'junk', 'trash') AND selectable = 1 AND serverremoved IS NULL ORDER BY id",
 			[$clientId, $mailboxId]) as $folder) {
 			$role = $folder['name'] === Mail_Service_Folders::INBOX ? 'inbox' : $folder['role'];
 			if ($role === 'inbox' && $folder['name'] !== Mail_Service_Folders::INBOX) continue;
-			// Two folders of one role leave the choice to nobody.
-			$targets[$role] = isset($targets[$role]) ? null : ['name' => $folder['name'], 'role' => $role, 'specialuse' => (int)$folder['specialuse']];
+			$found[$role][] = ['name' => $folder['name'], 'role' => $role, 'specialuse' => (int)$folder['specialuse']];
 		}
-		return array_filter($targets);
+		// Two or more folders of one role leave the choice to nobody.
+		return array_map(static fn(array $folders) => $folders[0], array_filter($found, static fn(array $folders) => count($folders) === 1));
 	}
 
 	/** Ends jobs that waited longer than EXPIRY without being executed; their messages stay where they are. */
@@ -131,17 +131,36 @@ final class Mail_Service_Move
 	private function job(DEEC_Mail_Imap $imap, array $mailbox, array $job, float $deadline): void
 	{
 		$id = (int)$job['id'];
-		$clientId = (int)$mailbox['clientid'];
 		// Messages of an earlier attempt whose command got no answer: compared before anything is sent again.
 		$sent = $this->items($id, 'sent');
 		if ($sent) $this->reconcile($imap, $mailbox, $job, $sent, $deadline);
-		$pending = $this->items($id, 'pending');
-		if (!$pending) { $this->finish($id); return; }
-		$reason = $state = null;
-		if (!self::allowed($this->db, $clientId, (int)$mailbox['id'], (int)$job['userid'])) $reason = 'denied';
-		elseif (!$imap->canMove()) $reason = 'unsupported';
-		elseif (!$this->db->fetchOne('SELECT 1 FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ? AND selectable = 1 AND serverremoved IS NULL', [$clientId, (int)$mailbox['id'], $job['target']])) $reason = 'target';
-		else {
+		foreach (array_chunk(array_keys($this->items($id, 'pending')), self::CHUNK) as $ids) {
+			if (microtime(true) > $deadline - 10) break;
+			// Before every command: the right, the server's support, the target, the source opened for writing, and only
+			// messages still where the user saw them. A refusal leaves all messages of the job not moved yet.
+			$state = $this->ready($imap, $mailbox, $job);
+			if ($state === null) break;
+			$batch = $this->unchanged($job, array_intersect_key($this->items($id, 'pending'), array_flip($ids)), $state['uidvalidity']);
+			if ($batch) $this->move($imap, $mailbox, $job, $batch, $deadline);
+		}
+		$this->finish($id);
+	}
+
+	/**
+	 * Opens the source folder for writing when the job may still run: the user's right, MOVE on the server and the target
+	 * listed. Otherwise, and when the source cannot be opened for writing, the messages not sent yet stay with the reason.
+	 * @return array{uidvalidity: int, writable: bool}|null the opened source
+	 */
+	private function ready(DEEC_Mail_Imap $imap, array $mailbox, array $job): ?array
+	{
+		$clientId = (int)$mailbox['clientid'];
+		$state = null;
+		$reason = match (true) {
+			!self::allowed($this->db, $clientId, (int)$mailbox['id'], (int)$job['userid']) => 'denied',
+			!$imap->canMove() => 'unsupported',
+			!$this->db->fetchOne('SELECT 1 FROM mailfolder WHERE clientid = ? AND mailboxid = ? AND name = ? AND selectable = 1 AND serverremoved IS NULL', [$clientId, (int)$mailbox['id'], $job['target']]) => 'target',
+			default => null };
+		if ($reason === null) {
 			try {
 				$state = $imap->select((string)$job['folder']);
 				if (!$state['writable']) $reason = 'readonly';
@@ -150,23 +169,25 @@ final class Mail_Service_Move
 				$reason = 'source';
 			}
 		}
-		if ($reason !== null) {
-			$this->settle($pending, 'remaining', $reason);
-			$this->finish($id);
-			return;
-		}
-		// Only messages still at the location the user saw (same folder, UIDVALIDITY and UID, on the server) and not marked
-		// important since the request.
-		$validity = $state['uidvalidity'];
-		$current = array_flip(array_map('intval', $this->db->fetchCol('SELECT m.id FROM mailmessage m WHERE m.clientid = ? AND m.id IN (' . implode(',', array_map('intval', array_keys($pending))) . ')'
-			. " AND m.folder = ? AND m.uidvalidity = ? AND m.serverremoved IS NULL AND NOT (m.mark <=> 'important' AND m.marked >= ?)", [$clientId, $job['folder'], $validity, $job['created']])));
-		$changed = array_filter($pending, static fn($item) => !isset($current[(int)$item['mailmessageid']]) || (int)$item['uidvalidity'] !== $validity);
-		$this->settle($changed, 'remaining', 'changed');
-		foreach (array_chunk(array_diff_key($pending, $changed), self::CHUNK, true) as $batch) {
-			if (microtime(true) > $deadline - 10) break;
-			$this->move($imap, $mailbox, $job, $batch, $deadline);
-		}
-		$this->finish($id);
+		if ($reason === null) return $state;
+		$pending = $this->items((int)$job['id'], 'pending');
+		if ($pending) $this->settle($pending, 'remaining', $reason);
+		return null;
+	}
+
+	/**
+	 * Messages of the batch still at the location the user saw: the folder of the job with the UIDVALIDITY of the folder
+	 * just opened and the UID the item holds, on the server and not marked important since the request; the others stay
+	 * with the reason changed.
+	 */
+	private function unchanged(array $job, array $batch, int $validity): array
+	{
+		$current = array_flip(array_map('intval', $this->db->fetchCol('SELECT m.id FROM mailmessage m JOIN mailmoveitem i ON i.moveid = ? AND i.mailmessageid = m.id'
+			. ' WHERE m.clientid = ? AND m.id IN (' . implode(',', array_map('intval', array_keys($batch))) . ') AND m.folder = ? AND m.uidvalidity = ? AND i.uidvalidity = m.uidvalidity AND i.uid = m.uid'
+			. " AND m.serverremoved IS NULL AND NOT (m.mark <=> 'important' AND m.marked >= ?)", [(int)$job['id'], (int)$job['clientid'], $job['folder'], $validity, $job['created']])));
+		$changed = array_diff_key($batch, $current);
+		if ($changed) $this->settle($changed, 'remaining', 'changed');
+		return array_diff_key($batch, $changed);
 	}
 
 	/** Items of a job in one state, by message id. */
@@ -208,8 +229,6 @@ final class Mail_Service_Move
 			}
 		}
 		if ($open) $this->reconcile($imap, $mailbox, $job, $open, $deadline);
-		// The next batch needs the source folder opened for writing again.
-		if ($open) $imap->select((string)$job['folder']);
 	}
 
 	/**
@@ -241,11 +260,12 @@ final class Mail_Service_Move
 		$messages = array_column($this->db->fetchAll('SELECT id, messageid, rawsha256 FROM mailmessage WHERE clientid = ? AND id IN (' . implode(',', array_map('intval', array_keys($left))) . ')', [(int)$mailbox['clientid']]), null, 'id');
 		$unclear = [];
 		foreach ($left as $messageId => $item) {
-			if (microtime(true) > $deadline - 5) return;
+			// Out of time: what was found stays; messages not compared yet stay sent and are compared by the next run.
+			if (microtime(true) > $deadline - 5) break;
 			$uid = $this->find($imap, $mailbox, (string)$job['target'], $target['uidvalidity'], $messages[$messageId] ?? null);
 			if ($uid === null || !$this->relocate($mailbox, $job, $item, $target['uidvalidity'], $uid)) $unclear[$messageId] = $item;
 		}
-		$this->settle($unclear, 'unclear', 'gone');
+		if ($unclear) $this->settle($unclear, 'unclear', 'gone');
 	}
 
 	// The UID of the one message in the opened target with this Message-ID and exactly this content that no other local

@@ -1820,15 +1820,18 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   group) shows a bar *Verschieben im Postfach „Name“* with the number selected and the targets the
   account has (*Archivieren*, *In Spam verschieben*, *In den Papierkorb*; *In den Posteingang* in
   other folders): one existing folder per role as the folder discovery recognised it (special-use
-  flag or name); a role with two folders offers none, and no folder is ever created. The rows get a tick box; *Alle n Nachrichten dieser Liste auswählen (alle Seiten)*
+  flag or name); a role with two or more folders offers none, and no folder is ever created. The rows get a tick box; *Alle n Nachrichten dieser Liste auswählen (alle Seiten)*
   covers every message of the list over all pages, and rows unticked on the page shown stay out. The
   list of all inboxes together and lists with removed messages offer no move. A message page offers
   the same targets. No confirmation per message: the bar names the mailbox and the number, a shared
   mailbox adds *Das Verschieben gilt auf dem Mailserver für alle Mitglieder*.
 - **Exactly what was shown.** A request covers the ticked rows, or the list as shown up to its newest
-  message (`upto`) with a digest of that set. Messages that arrive while the user selects are never
-  included; when a listed message left the list or one joined below `upto`, nothing is moved and the
-  list says it changed. A request is a job (`mailmove`) with its fixed messages and the server
+  message (`upto`) with a digest of that set: tenant, user, mailbox, folder, filter, `upto` and the
+  ids themselves, newest first (up to 5,200, more can never be moved). Number, sums or checksums of
+  the ids alone are not enough: {12, 15, 19} and {13, 14, 19} agree in all of them. Messages that
+  arrive while the user selects are never included; when a listed message left the list, one joined
+  below `upto` or two were swapped, nothing is moved and the list says it changed. Ticked rows must
+  be rows the page offered for moving; others refuse the request. A request is a job (`mailmove`) with its fixed messages and the server
   location each had (`mailmoveitem`); a repeated click with the same request token returns the same
   job. At most 5,000 messages per request.
 - **Outcome.** The list shows *Nach „Archiv“ verschoben: n*, messages that wait for the next
@@ -1841,18 +1844,26 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   *Verschieben erlauben* (`mailboxuser.canmove`, granted by an administrator per member and logged)
   may move; reading, *Bearbeiten erlauben*, the send permission, AI hints and administration never
   imply it, and migration `022` grants it to nobody. Tenant, membership and the permission are
-  checked when a request is made and again when it is executed: a permission withdrawn meanwhile
-  moves nothing.
+  checked when a request is made and again before every command: a permission withdrawn meanwhile
+  moves nothing more.
 - **On the server.** One `UID MOVE` (RFC 6851) of listed UIDs of the opened folder per 200 messages
   into a folder of the same account; never a copy followed by a deletion, never `EXPUNGE`, never a
-  folder created. Without the MOVE capability nothing is moved and the reason says so. The request
+  folder created. Without the MOVE capability nothing is moved and the reason says so. Before every
+  command the job is checked again: the permission, MOVE on the server, the target folder still
+  listed, the source opened again for writing (read-only or missing stops the job), and per message
+  the stored location: the folder of the job, the UIDVALIDITY the server reports on this opening,
+  the UID the job holds, still on the server and not marked important since the request. A message
+  that fails stays with *changed*; when the permission, the server or a folder fails, all messages
+  not sent yet stay with that reason and nothing more is sent. The request
   runs at once when no retrieval holds the mailbox, otherwise with the next retrieval, under the same
   lock (`Mail_Service_Sync::lock()`), before the folders are read. A message counts as moved only
   when the server reported its new location (COPYUID) or it is found in the target afterwards with
   the same Message-ID and content; a message left in the source is not moved, one found neither
   there nor in the target is unclear (a second client moved or deleted it) and is followed by the
   next retrieval. When the connection ends during the command, the messages are compared with source
-  and target first and the command is never sent blindly again.
+  and target first and the command is never sent blindly again. When the time of a run ends during
+  that comparison, the messages already found moved or unclear keep that outcome; the others stay
+  sent and are compared by the next run, never sent again.
 - **Identity.** A moved message keeps its record, attachments, ERP assignments, processing state,
   AI result and sending history; only its server location changes. Retrieval finds it known at the
   new location: neither the move nor the move back is a new arrival, imports anything or causes an

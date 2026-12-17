@@ -702,6 +702,19 @@ Entwicklungsstand.
 - Posteingang: Die gemeinsame Leiste zählte nur zur KI-Prüfung angehakte Zeilen als zu verschieben.
   Sie zeigt die zu verschiebende Anzahl jetzt getrennt vom KI-Zähler; ohne JavaScript wird ein
   Verschieben mit einer nicht verschiebbaren Zeile mit verständlichem Hinweis abgelehnt.
+- Verschieben „Alle Seiten“: Die Auswahl war nur über Anzahl, größte Id, Summe und eine
+  CRC32-Prüfsumme gebunden; vertauschte Nachrichten wie {12, 15, 19} und {13, 14, 19} blieben
+  unbemerkt. Gebunden ist jetzt die vollständige, absteigend geordnete Id-Liste bis zur Grenze;
+  jeder Tausch verschiebt nichts.
+- Verschieben auf dem Mailserver: Berechtigung, MOVE-Fähigkeit, Ziel, Quelle und Schreibbarkeit
+  wurden nur vor dem ersten Befehl geprüft. Vor jedem weiteren Befehl (je 200 Nachrichten) werden
+  sie jetzt erneut geprüft, ebenso je Nachricht Ordner, UIDVALIDITY der erneuten Öffnung,
+  gespeicherte UID, Serverstatus und eine spätere Wichtig-Markierung; was nicht passt, bleibt mit
+  Grund liegen, nichts wird blind wiederholt.
+- Verschieben: Drei oder mehr Ordner derselben Rolle boten wieder ein Ziel an; jetzt bietet jede
+  Rolle mit mehr als einem Ordner keines an. Endete die Zeit während des Abgleichs, gingen bereits
+  gefundene unklare Nachrichten verloren; sie werden jetzt gespeichert und der Rest im nächsten
+  Lauf abgeglichen.
 
 ### SQL/Schema
 

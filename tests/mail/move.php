@@ -7,7 +7,10 @@
 // at once), the real effect on the server and the move back, kept identity (attachments, ERP link, work state, AI result,
 // read state), no new arrival and no AI check after a move or a move back, and the failures: no MOVE, a missing target,
 // a changed UIDVALIDITY, a second client, partial moves, a connection lost before and during the command, a missing
-// answer, expiry. Results: JSON on stdout (commands per move, messages to open, AI calls), then PASS. Nothing reaches a network.
+// answer, expiry. Every further command is checked again (a right withdrawn, a message marked important, a UID changed, a
+// new UIDVALIDITY after reopening between two commands of more than 200 messages), "all pages" is bound to the ordered ids
+// (a swap that keeps number, bound, sum and checksum moves nothing), three folders of one role offer none, and a
+// comparison that runs out of time keeps its findings. Results: JSON on stdout (commands per move, messages to open, AI calls), then PASS. Nothing reaches a network.
 require __DIR__ . '/bootstrap.php';
 require __DIR__ . '/imap_helpers.php';
 set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
@@ -94,7 +97,8 @@ $token = static fn() => bin2hex(random_bytes(16));
 $items = static fn(int $job) => $db->fetchPairs('SELECT mailmessageid, CONCAT(state, IFNULL(CONCAT(\'/\', reason), \'\')) FROM mailmoveitem WHERE moveid = ? ORDER BY mailmessageid', [$job]);
 $result = static fn(int $user, int $job) => $inbox($user)->moveResult($job);
 $offer = static fn(int $user, ?int $box, array $filter = [], ?array $folder = null) => $inbox($user)->moveOffer($box, $folder, $filter, $utc);
-$start = static fn(int $user, int $box, array $request, array $filter = []) => $inbox($user)->moveStart($box, null, $filter, $utc, $request + ['token' => bin2hex(random_bytes(16)), 'all' => false, 'upto' => 0, 'digest' => '', 'shown' => [], 'picked' => []]);
+// Ticked rows were offered for moving on the page shown unless a request names the rows shown itself.
+$start = static fn(int $user, int $box, array $request, array $filter = []) => $inbox($user)->moveStart($box, null, $filter, $utc, $request + ['token' => bin2hex(random_bytes(16)), 'all' => false, 'upto' => 0, 'digest' => '', 'shown' => $request['picked'] ?? [], 'picked' => []]);
 check($count($own) === 450 && $count($team) === 12 && $aiRows() === 0, 'Retrieved without AI checks of the first import');
 $measure = [];
 
@@ -344,6 +348,143 @@ check($usage() === $usageBefore && $teamUsage === $usageBefore, 'No AI call for 
 $measure['messages_to_open'] = 0;
 $measure['ai_calls'] = $usage() - $usageBefore;
 $measure['commands_per_list'] = 'login, SELECT of the source folder, one UID MOVE per 200 messages; comparison (EXAMINE, FETCH, SEARCH) only for messages without a reported location';
+
+// --- Each command checked again: rights, marks, UIDs, UIDVALIDITY between two commands; the bound list; roles -----------
+// A connection whose hooks change the world right before a query of the move runs, e.g. before the check of the right
+// that precedes every further command.
+final class MoveHookDb extends Zend_Db_Adapter_Pdo_Mysql
+{
+	public array $hooks = [];
+	private array $seen = [];
+	public function query($sql, $bind = [])
+	{
+		$text = (string)$sql;
+		foreach ($this->hooks as $index => [$pattern, $nth, $run]) {
+			if (!preg_match($pattern, $text)) continue;
+			$this->seen[$index] = ($this->seen[$index] ?? 0) + 1;
+			if ($this->seen[$index] === $nth) $run();
+		}
+		return parent::query($sql, $bind);
+	}
+}
+$hooked = static function (array $hooks) use ($db): MoveHookDb { $adapter = new MoveHookDb($db->getConfig()); $adapter->hooks = $hooks; return $adapter; };
+$beforeCommand = static fn(int $nth, callable $run) => ['/JOIN mailboxuser mu ON mu\.clientid = b\.clientid/', $nth, $run];
+$batches = static fn() => array_map(static fn($command) => array_map('intval', explode(',', explode(' ', $command)[2])), array_values($moves()));
+$configure(['move' => true]);
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $team]);
+
+// The ids themselves bind "all pages": {12,15,19} and {13,14,19} agree in number, largest id, sum and XOR of CRC32, so the
+// former digest could not tell them apart; a swap of this kind within a list refuses the move.
+check(count([12, 15, 19]) === count([13, 14, 19]) && max([12, 15, 19]) === max([13, 14, 19]) && array_sum([12, 15, 19]) === array_sum([13, 14, 19])
+	&& (crc32('12') ^ crc32('15') ^ crc32('19')) === (crc32('13') ^ crc32('14') ^ crc32('19')), 'The former digest collides for these sets');
+// For ids of the same length CRC32 is affine, so the XOR of two checksums depends on the XOR of the digits only: ids ending
+// in 2 and 5 and ids ending in 3 and 4 of the same decade (like 12, 15 and 13, 14) collide in every former component.
+imapControl(['op' => 'generate', 'mailbox' => 'move', 'prefix' => 'Swap', 'count' => 14]);
+$sync($own);
+$swap = array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND subject LIKE 'Swap %' ORDER BY id", [$own]));
+check(count($swap) === 14 && $swap[13] - $swap[0] === 13, 'Consecutive ids for the swap');
+$at = array_search(2, array_map(static fn($id) => $id % 10, array_slice($swap, 0, 10)), true);
+[$setA, $setB] = [[$swap[$at], $swap[$at + 3], $swap[13]], [$swap[$at + 1], $swap[$at + 2], $swap[13]]];
+$former = static fn(array $ids) => [count($ids), max($ids), array_sum($ids), array_reduce($ids, static fn($carry, $id) => $carry ^ crc32((string)$id), 0)];
+check($former($setA) === $former($setB), 'These sets collide in number, bound, sum and checksum: ' . json_encode([$setA, $setB]));
+$swapFilter = Mail_Model_Inbox::filter(['q' => 'Swap']);
+$shape = static fn(array $listed) => $db->query('UPDATE mailmessage SET serverremoved = IF(id IN (' . implode(',', $listed) . '), NULL, UTC_TIMESTAMP()) WHERE id IN (' . implode(',', $swap) . ')');
+$shape($setA);
+$offerA = $offer(2301, $own, $swapFilter);
+$shape($setB);
+$offerB = $offer(2301, $own, $swapFilter);
+check($offerA['count'] === 3 && $offerB['count'] === 3 && $offerA['upto'] === $offerB['upto'] && $offerA['digest'] !== $offerB['digest'], 'Same former components: other digest');
+imapControl(['op' => 'reset']);
+$jobsBefore = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove');
+check(fails(fn() => $start(2301, $own, ['target' => 'archive', 'all' => true, 'upto' => $offerA['upto'], 'digest' => $offerA['digest']], $swapFilter)) === 'MAIL_MOVE_CHANGED/0'
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove') === $jobsBefore && !$commands(), 'Swapped list: nothing requested, nothing sent');
+$shape($swap);
+
+// Shared mailbox, 263 messages: the right is withdrawn after the first command; the next one is never sent, undo after granting again.
+imapControl(['op' => 'generate', 'mailbox' => 'moveshared', 'prefix' => 'Big', 'count' => 250]);
+check($sync($team)['status'] === 'ok', 'Shared mailbox retrieved');
+$teamAll = $offer(2308, $team);
+$teamJob = $start(2308, $team, ['target' => 'archive', 'all' => true, 'upto' => $teamAll['upto'], 'digest' => $teamAll['digest'], 'token' => $teamToken = $token()]);
+check($teamAll['count'] === 263 && $start(2308, $team, ['target' => 'archive', 'all' => true, 'upto' => $teamAll['upto'], 'digest' => $teamAll['digest'], 'token' => $teamToken]) === $teamJob, 'Double click on all: one request for 263');
+imapControl(['op' => 'reset']);
+check(!Mail_Service_Move::now($db, 2, $team) && !$commands() && $db->fetchOne('SELECT state FROM mailmove WHERE id = ?', [$teamJob['job']]) === 'queued', 'Another tenant executes nothing of this mailbox');
+check(Mail_Service_Move::now($hooked([$beforeCommand(2, static function () use ($team) { mailActor(2306, 1, 1); (new Mail_Service_Mailbox())->moving($team, 2308, false); })]), 1, $team), 'Executed');
+$teamItems = array_count_values($items($teamJob['job']));
+check($teamItems == ['moved' => 200, 'remaining/denied' => 63] && count($moves()) === 1 && count($uids('moveshared', 'Archiv')) === 200 && !$unsafe(), 'Withdrawn between two commands: one command only, the rest stays: ' . json_encode([$teamItems, $moves()]));
+mailActor(2306, 1, 1);
+(new Mail_Service_Mailbox())->moving($team, 2308, true);
+imapControl(['op' => 'reset']);
+$teamUndo = $inbox(2308)->moveBack($teamJob['job'], $token());
+$inbox(2308)->moveNow($team);
+check($result(2308, $teamUndo['job'])['moved'] === 200 && $uids('moveshared', 'Archiv') === [] && count($uids('moveshared')) === 263 && count($moves()) === 1, 'Undo after granting again');
+check($sync($team)['status'] === 'ok' && $count($team) === 263, 'No new arrival after the undo');
+
+// Own mailbox, all of the INBOX: between the commands one message is marked important and one gets another UID locally (the
+// retrieval found it elsewhere); both and one marked before the third command stay, the rest is moved, no UID twice.
+$all = $offer(2301, $own);
+$ownJob = $start(2301, $own, ['target' => 'archive', 'all' => true, 'upto' => $all['upto'], 'digest' => $all['digest']]);
+$ownItems = array_keys($items($ownJob['job']));
+check(count($ownItems) === $all['count'] && $all['count'] > 400, 'Job over three commands: ' . $all['count']);
+[$marked, $reUid, $markedLater] = [$ownItems[250], $ownItems[260], $ownItems[410]];
+$reUidBefore = (int)$message($reUid)['uid'];
+$uidOf = array_map('intval', $db->fetchPairs('SELECT mailmessageid, uid FROM mailmoveitem WHERE moveid = ?', [$ownJob['job']]));
+$mark = static fn(int $id) => $db->update('mailmessage', ['mark' => 'important', 'markby' => 2301, 'marked' => gmdate('Y-m-d H:i:s')], ['id = ?' => $id]);
+imapControl(['op' => 'reset']);
+check(Mail_Service_Move::now($hooked([$beforeCommand(2, static function () use ($mark, $marked, $reUid, $reUidBefore, $db) { $mark($marked); $db->update('mailmessage', ['uid' => $reUidBefore + 100000], ['id = ?' => $reUid]); }),
+	$beforeCommand(3, static fn() => $mark($markedLater))]), 1, $own), 'Executed');
+$ownResult = $items($ownJob['job']);
+$sent = $batches();
+check(array_count_values($ownResult) == ['moved' => count($ownItems) - 3, 'remaining/changed' => 3] && $ownResult[$marked] === 'remaining/changed' && $ownResult[$reUid] === 'remaining/changed' && $ownResult[$markedLater] === 'remaining/changed',
+	'Marked and changed messages stay: ' . json_encode(array_count_values($ownResult)));
+check(count($sent) === 3 && max(array_map('count', $sent)) <= 200 && count(array_merge(...$sent)) === count($ownItems) - 3 && count(array_unique(array_merge(...$sent))) === count($ownItems) - 3
+	&& !array_intersect([$uidOf[$marked], $uidOf[$reUid], $uidOf[$markedLater]], array_merge(...$sent)) && !$unsafe(), 'Commands sent: the UIDs of moved messages only, each once, none deleted');
+check(in_array($reUidBefore, $uids('move'), true) && in_array($uidOf[$marked], $uids('move'), true) && count($uids('move', 'Archive')) === count($ownItems) - 3, 'Server: the three stay in the INBOX');
+$db->update('mailmessage', ['uid' => $reUidBefore], ['id = ?' => $reUid]);
+$db->update('mailmessage', ['mark' => null, 'markby' => null, 'marked' => null], ['id IN (?)' => [$marked, $markedLater]]);
+imapControl(['op' => 'reset']);
+$ownUndo = $inbox(2301)->moveBack($ownJob['job'], $token());
+$inbox(2301)->moveNow($own);
+check($result(2301, $ownUndo['job'])['moved'] === count($ownItems) - 3 && $uids('move', 'Archive') === [] && count($uids('move')) === count($ownItems) && count($moves()) === 3, 'Undo of the moved ones');
+
+// Interrupted comparison: the server gives no locations; the first message was moved elsewhere by another client (unclear),
+// two are found, then time runs out: what was found stays, the others stay sent and are compared by the next run, never sent again.
+$six = array_slice(array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX' AND serverremoved IS NULL ORDER BY id", [$own])), 0, 6);
+$slow = $start(2301, $own, ['target' => 'archive', 'picked' => $six]);
+imapControl(['op' => 'move', 'mailbox' => 'move', 'from' => 'INBOX', 'to' => 'Junk', 'uid' => (int)$message($six[0])['uid']]);
+imapControl(['op' => 'reset']);
+$configure(['move' => true, 'move_nouid' => true]);
+$deadline = microtime(true) + 11;
+$box = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$own]);
+$imap = DEEC_Mail_Imap::open((string)$box['imaphost'], (int)$box['imapport'], (string)$box['imapsecurity'], ['deadline' => $deadline]);
+$imap->login((string)$box['imapuser'], Mail_Service_Account::password($db, $box));
+(new Mail_Service_Move($hooked([['/^UPDATE `mailmoveitem` SET `state` = \?, `reason` = \?, `targetvalidity`/', 2, static function () use ($deadline) { while (microtime(true) <= $deadline - 5) usleep(100000); }]])))->run($imap, $box, $deadline);
+$imap->logout();
+unset($imap);
+$configure(['move' => true]);
+$slowItems = $items($slow['job']);
+check($slowItems == [$six[0] => 'unclear/gone', $six[1] => 'moved', $six[2] => 'moved', $six[3] => 'sent', $six[4] => 'sent', $six[5] => 'sent'] && $result(2301, $slow['job'])['waiting'] === 3,
+	'Out of time: found and unclear kept, the rest waits for comparison: ' . json_encode($slowItems));
+$inbox(2301)->moveNow($own);
+check(array_count_values($items($slow['job'])) == ['unclear/gone' => 1, 'moved' => 5] && count($moves()) === 1 && $db->fetchOne('SELECT state FROM mailmove WHERE id = ?', [$slow['job']]) === 'done', 'The next run compares the rest: one command only');
+$sync($own);
+
+// Three folders of one role: none of them is a target.
+imapControl(['op' => 'folders', 'mailbox' => 'moveother', 'folders' => [['name' => 'INBOX'], ['name' => 'Archive', 'attributes' => ['\\Archive']], ['name' => 'Archive2', 'attributes' => ['\\Archive']], ['name' => 'Old', 'attributes' => ['\\Archive']], ['name' => 'Trash', 'attributes' => ['\\Trash']]]]);
+$sync($other);
+check(array_keys(Mail_Service_Move::targets($db, 1, $other)) === ['inbox', 'trash'] && !in_array('archive', $offer(2301, $other)['targets'], true)
+	&& fails(fn() => $inbox(2301)->moveMessage($otherIds[0], 'archive', $token())) === 'MAIL_NOT_FOUND/404', 'Three archive folders: no archive target: ' . json_encode(Mail_Service_Move::targets($db, 1, $other)));
+imapControl(['op' => 'folders', 'mailbox' => 'moveother', 'folders' => array_values(array_filter($standard, static fn($f) => $f['name'] !== 'Junk'))]);
+$sync($other);
+check(isset(Mail_Service_Move::targets($db, 1, $other)['archive']), 'One archive folder again: offered');
+
+// UIDVALIDITY of the source changes after the first command (seen when it is opened again): nothing more is sent.
+$all = $offer(2301, $own);
+$validityJob = $start(2301, $own, ['target' => 'archive', 'all' => true, 'upto' => $all['upto'], 'digest' => $all['digest']]);
+imapControl(['op' => 'reset']);
+Mail_Service_Move::now($hooked([$beforeCommand(2, static fn() => imapControl(['op' => 'uidvalidity', 'mailbox' => 'move', 'value' => 99]))]), 1, $own);
+check(array_count_values($items($validityJob['job'])) == ['moved' => 200, 'remaining/changed' => $all['count'] - 200] && count($moves()) === 1 && count($uids('move', 'Archive')) >= 200
+	&& preg_grep('/^SELECT "INBOX"/', $commands()) && !$unsafe(), 'Changed UIDVALIDITY after reopening: one command only: ' . json_encode(array_count_values($items($validityJob['job']))));
+$measure['checked_commands'] = ['shared_263' => 1, 'own_all' => count($sent), 'uidvalidity' => 1];
 
 foreach (['mailai', 'mailaiusage', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");
 foreach ($access as $row) $db->insert('mailaiaccess', $row);

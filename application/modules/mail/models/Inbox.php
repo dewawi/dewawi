@@ -11,6 +11,8 @@
 class Mail_Model_Inbox
 {
 	public const PAGE_SIZE = 50;
+	// Ids a move over all pages is bound to: the largest move plus the rows a page may leave out (more never fit a move).
+	private const MOVE_IDS = Mail_Service_Move::MAX + 200;
 	public const QUERY_LENGTH = 200;
 	public const WORK_FILTERS = ['open', 'mine', 'done', 'none'];
 	public const WORK_ACTIONS = ['take', 'done', 'reopen', 'release', 'assign'];
@@ -1037,24 +1039,31 @@ class Mail_Model_Inbox
 		return $targets ? ['id' => $id, 'name' => $mailbox['name'], 'type' => $mailbox['type'], 'source' => $source, 'targets' => $targets, 'folder' => $folder] : null;
 	}
 
+	// Messages of the list at the location of the place shown, still on the server.
+	private function moveScope(array $place, array $filter, DateTimeZone $zone): Zend_Db_Select
+	{
+		return $this->scoped($place['folder'] === null ? $place['id'] : null, $place['folder'], $filter, $zone)
+			->where('m.mailboxid = ?', $place['id'])->where('m.folder = ?', $place['source'])->where('m.serverremoved IS NULL')->where('m.uid IS NOT NULL AND m.uidvalidity IS NOT NULL');
+	}
+
 	/**
 	 * Messages of the list a move covers: at the location shown (the folder of the place, still on the server), up to the
-	 * newest id $upto (null: now). The digest binds tenant, user, mailbox, folder, filter, $upto and the set (number, sum
-	 * and checksum of the ids), so a message that left the list or joined it below $upto makes it differ.
-	 * @return array{count: int, upto: int, digest: string, select: Zend_Db_Select}
+	 * newest id $upto (null: now), newest first. The digest binds tenant, user, mailbox, folder, filter, $upto and the
+	 * ordered ids themselves (up to MOVE_IDS, more can never be moved), so any message that left the list or joined it
+	 * below $upto, also a swap that keeps number and sums, makes it differ.
+	 * @return array{count: int, upto: int, digest: string, ids: list<int>}
 	 */
 	private function moveSelection(array $place, array $filter, DateTimeZone $zone, ?int $upto): array
 	{
-		$select = $this->scoped($place['folder'] === null ? $place['id'] : null, $place['folder'], $filter, $zone)
-			->where('m.mailboxid = ?', $place['id'])->where('m.folder = ?', $place['source'])->where('m.serverremoved IS NULL')->where('m.uid IS NOT NULL AND m.uidvalidity IS NOT NULL');
+		$select = $this->moveScope($place, $filter, $zone);
 		if ($upto !== null) $select->where('m.id <= ?', $upto);
-		$row = $this->db->fetchRow((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)'), 'upto' => new Zend_Db_Expr('COALESCE(MAX(m.id), 0)'),
-			'sum' => new Zend_Db_Expr('COALESCE(SUM(m.id), 0)'), 'checksum' => new Zend_Db_Expr('COALESCE(BIT_XOR(CRC32(m.id)), 0)')]));
-		$upto ??= (int)$row['upto'];
+		$ids = array_map('intval', $this->db->fetchCol((clone $select)->columns('m.id')->order('m.id DESC')->limit(self::MOVE_IDS + 1)));
+		$count = count($ids) > self::MOVE_IDS ? (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) : count($ids);
+		$upto ??= $ids[0] ?? 0;
 		$filter += self::filter([]);
 		ksort($filter);
-		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $place['id'], $place['source'], $filter, $zone->getName(), $upto, (int)$row['total'], (string)$row['sum'], (string)$row['checksum']], JSON_THROW_ON_ERROR));
-		return ['count' => (int)$row['total'], 'upto' => $upto, 'digest' => $digest, 'select' => $select->where('m.id <= ?', $upto)];
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $place['id'], $place['source'], $filter, $zone->getName(), $upto, $count, implode(',', $ids)], JSON_THROW_ON_ERROR));
+		return ['count' => $count, 'upto' => $upto, 'digest' => $digest, 'ids' => $ids];
 	}
 
 	/**
@@ -1078,19 +1087,19 @@ class Mail_Model_Inbox
 			if (!$place) throw new RuntimeException('MAIL_DENIED', 403);
 			$target = $place['targets'][$request['target']] ?? null;
 			if (!$target) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-			$select = $this->moveSelection($place, $filter, $zone, $request['all'] ? $request['upto'] : null);
 			if ($request['all']) {
-				if (!hash_equals($select['digest'], $request['digest'])) throw new DomainException('MAIL_MOVE_CHANGED');
-				$except = array_diff($request['shown'], $request['picked']);
-				if ($except) $select['select']->where('m.id NOT IN (?)', $except);
+				// Exactly the messages the list had, checked as the ordered set, without the rows unticked on the page shown.
+				$selection = $this->moveSelection($place, $filter, $zone, $request['upto']);
+				if (!hash_equals($selection['digest'], $request['digest'])) throw new DomainException('MAIL_MOVE_CHANGED');
+				$ids = array_values(array_diff($selection['ids'], array_diff($request['shown'], $request['picked'])));
+				if ($selection['count'] > self::MOVE_IDS) throw new DomainException('MAIL_MOVE_MAX');
 			} else {
 				if (!$request['picked']) throw new DomainException('MAIL_MOVE_NONE');
 				// Rows the page did not offer for moving (ticked for the AI check only): no safe selection, nothing is moved.
 				if (array_diff($request['picked'], $request['shown'])) throw new DomainException('MAIL_MOVE_MIXED');
-				$select['select']->where('m.id IN (?)', $request['picked']);
+				$ids = array_map('intval', $this->db->fetchCol($this->moveScope($place, $filter, $zone)->columns('m.id')->where('m.id IN (?)', $request['picked'])));
+				if (count($ids) !== count($request['picked'])) throw new DomainException('MAIL_MOVE_CHANGED');
 			}
-			$ids = array_map('intval', $this->db->fetchCol($select['select']->columns('m.id')->limit(Mail_Service_Move::MAX + 1)));
-			if (!$request['all'] && count($ids) !== count($request['picked'])) throw new DomainException('MAIL_MOVE_CHANGED');
 			if (!$ids) throw new DomainException('MAIL_MOVE_NONE');
 			if (count($ids) > Mail_Service_Move::MAX) throw new DomainException('MAIL_MOVE_MAX');
 			return $this->moveJob($id, $place['source'], $target, $ids, $request['token'], null);
