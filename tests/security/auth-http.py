@@ -810,8 +810,9 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
             sql("UPDATE user SET clientid = 1, phone = NULL WHERE id = 2; UPDATE permission SET clientid = 1 WHERE userid = 2")
 
     def section_mail_checks():
-        # Checks of existing messages (E4.1b) of an account end when the administration deactivates or deletes it or moves it
-        # to another home tenant, in that save's transaction (partial and full saves); other changes and other accounts' checks stay.
+        # Checks of existing messages (E4.1b) and single checks an account requested end when the administration deactivates or
+        # deletes it or moves it to another home tenant, in that save's transaction (partial and full saves); other changes and
+        # other accounts' checks stay.
         sql("INSERT IGNORE INTO client (id, company, country) VALUES (2, 'Zweites Unternehmen', 'DE')")
 
         def seed():
@@ -831,7 +832,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
                        " (SELECT GROUP_CONCAT(CONCAT(mailmessageid, ':', state) ORDER BY mailmessageid) FROM mailai))")
 
         untouched = '1:active:-,2:active:- 1:queued,2:waiting,3:running,4:waiting,5:queued'
-        ended = '1:stopped:1,2:active:- 1:discarded,2:discarded,3:discarded,4:waiting,5:queued'
+        ended = '1:stopped:1,2:active:- 1:discarded,2:discarded,3:discarded,4:discarded,5:queued'
         admin = login('auth-admin')
 
         def save(fields):
