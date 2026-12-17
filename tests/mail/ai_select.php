@@ -423,6 +423,64 @@ check($inbox(2602)->analyse($halt[0], false, $fresh($halt[0])) === 'requested' &
 check($inbox(2601)->analyse($bound['Auswahl'], false, '') === 'stale' && $inbox(2601)->analyse($bound['Auswahl'], false, '9-done') === 'stale' && $run() === [0, 0], 'A missing or invented state requests nothing');
 check($calls()[0] - $base[0] === $calls()[1] - $base[1] && $calls()[1] - $base[1] === 12, 'Each call counted once in the daily usage, twelve in all: ' . json_encode([$base, $calls()]));
 
+// --- The end of rights ends single checks as well (follow-up of 17.12.2026) ---------------------------------------------
+// A message checked on its own (ticked alone or from its page) ends with the requester's rights like a selection: in
+// the same transaction, before or during the call, also when the right is given back in the same second; another
+// editor's checks and automatic checks of arrivals stay, nothing old is revived.
+$admin = static function (): Mail_Service_Mailbox { mailActor(2605, 1, 1); return new Mail_Service_Mailbox(); };
+$single = [];
+foreach (['Liste', 'Seite', 'Mehrere 1', 'Mehrere 2', 'Kollege', 'Eingang'] as $subject) $single[$subject] = $import($team, "Entzug $subject");
+$request = static function () use ($inbox, $single, $fresh, $db, $job, $now): void {
+	foreach ($single as $id) if ($job($id)) $db->delete('mailai', ['mailmessageid = ?' => $id]);
+	check($inbox(2601)->check([$single['Liste'] => '0'])['new'] === 1 && $inbox(2601)->analyse($single['Seite'], false, '0') === 'requested'
+		&& $inbox(2601)->check([$single['Mehrere 1'] => '0', $single['Mehrere 2'] => '0'])['new'] === 2 && $inbox(2602)->analyse($single['Kollege'], false, '0') === 'requested', 'Requested');
+	$db->query("INSERT INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, state, created, requested) SELECT clientid, mailboxid, id, rawsha256, 'auto', 'waiting', ?, ? FROM mailmessage WHERE id = ?",
+		[$now, $now, $single['Eingang']]);
+};
+$states = static fn() => array_map(fn(int $id) => $job($id) ? $job($id)['origin'] . ' ' . $job($id)['state'] . ' ' . $job($id)['generation'] : 'none', $single);
+$ended = ['Liste' => 'manual discarded 1', 'Seite' => 'manual discarded 1', 'Mehrere 1' => 'select discarded 1', 'Mehrere 2' => 'select discarded 1', 'Kollege' => 'manual waiting 1', 'Eingang' => 'auto waiting 1'];
+$rights = static fn() => json_encode($db->fetchAll('SELECT mailboxid, userid, canwork, canmove FROM mailboxuser WHERE userid IN (2602, 2603) ORDER BY mailboxid, userid'));
+$others = $rights();
+// Revoked and given back in the same second, before the call: ended in the same transaction, nothing sent or revived.
+$request();
+$admin()->permission($team, 2601, false);
+$admin()->permission($team, 2601, true);
+check($states() === $ended && $rights() === $others, 'Edit permission revoked and given back: the single, page and selected checks end, the colleague\'s and the automatic stay: ' . json_encode($states()));
+$db->delete('mailai', ['mailmessageid = ?' => $single['Eingang']]);
+check($run() === [1, 1] && $job($single['Kollege'])['state'] === 'done' && array_slice($states(), 0, 4) === array_slice($ended, 0, 4), 'Only the colleague\'s check is sent; nothing revived');
+// Rolled back with the surrounding transaction: nothing ends.
+$request();
+$waiting = $states();
+$db->beginTransaction();
+$db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 2601]);
+check(Mail_Service_Ai::revoke($db, 1, 2601, $team, 2605) === 4, 'Four ended in the transaction');
+$db->rollBack();
+check($states() === $waiting && $waiting['Liste'] === 'manual waiting 1' && (int)$db->fetchOne('SELECT canwork FROM mailboxuser WHERE mailboxid = ? AND userid = 2601', [$team]) === 1, 'Rolled back: nothing ends');
+// Revoked and given back during a call under way: the late result is dropped, the call counted, the rest ended.
+$db->delete('mailai', ['mailmessageid IN (?)' => [$single['Kollege'], $single['Eingang']]]);
+$db->delete('mailai', ['mailmessageid IN (?)' => [$single['Mehrere 1'], $single['Mehrere 2']]]);
+$fake->answers = [function () use ($admin, $team, $answer) { $admin()->permission($team, 2601, false); $admin()->permission($team, 2601, true); return $answer('Zu spät'); }];
+check($run() === [1, 1] && $job($single['Liste'])['state'] === 'discarded' && $job($single['Seite'])['state'] === 'discarded' && $job($single['Liste'])['summary'] === null && $job($single['Seite'])['summary'] === null
+	&& $run() === [0, 0], 'Revoked during the call: the result dropped, the call counted once, nothing revived: ' . json_encode($states()));
+// Removed from the mailbox, deactivated, deleted, moved to another home tenant: the requester's single checks end.
+foreach (['removed' => fn() => $admin()->member($team, 2601, false, false), 'deactivated' => fn() => $db->update('user', ['activated' => 0], ['id = ?' => 2601]),
+	'deleted' => fn() => $db->update('user', ['deleted' => 1], ['id = ?' => 2601]), 'moved' => fn() => $db->update('user', ['clientid' => 2], ['id = ?' => 2601])] as $case => $change) {
+	$request();
+	// The administration changes the account and ends its checks in one transaction; a removal runs in its own.
+	if ($case === 'removed') $change();
+	else {
+		$db->beginTransaction();
+		$change();
+		Mail_Service_Ai::revoke($db, 1, 2601, null, 2605);
+		$db->commit();
+	}
+	check($states() === $ended && $rights() === $others, "Account $case: its checks end, the others stay: " . json_encode($states()));
+	if ($case === 'removed') $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $team, 'userid' => 2601, 'canwork' => 1, 'canmove' => 0, 'created' => $now]);
+	else $db->update('user', ['activated' => 1, 'deleted' => 0, 'clientid' => 1], ['id = ?' => 2601]);
+	$db->delete('mailai', ['mailmessageid = ?' => $single['Eingang']]);
+	check($run() === [1, 1] && array_slice($states(), 0, 4) === array_slice($ended, 0, 4), "Account $case and back: only the colleague's check sent, nothing revived");
+}
+
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaifailure', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");

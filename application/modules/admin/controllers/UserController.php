@@ -174,7 +174,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 
 	protected function afterDelete(int $id, array $row): void
 	{
-		// A deleted account ends its checks of existing messages, in the deletion's transaction.
+		// A deleted account ends its AI checks, in the deletion's transaction.
 		Mail_Service_Ai::revoke($this->getDb()->getAdapter(), (int)$row['clientid'], $id, null, (int)$this->_user['id']);
 		$permissionDb = new Admin_Model_DbTable_Permission();
 		$permission = $permissionDb->getByUserId($id);

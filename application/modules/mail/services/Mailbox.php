@@ -485,7 +485,7 @@ class Mail_Service_Mailbox
 	 * also get the permissions to work on requests together ($canWork), to send ($canSend) and to move messages on the server
 	 * ($canMove); an existing membership stays as it is. Only an
 	 * effective change is logged, in the same transaction: repeated, parallel and void requests leave no entry. A removed
-	 * member's checks of existing messages end in that transaction (Mail_Service_Ai::revoke()).
+	 * member's AI checks (of existing, ticked and single messages) end in that transaction (Mail_Service_Ai::revoke()).
 	 */
 	public function member(int $id, int $userId, bool $add, bool $confirmSelf, bool $canWork = false, bool $canSend = false, bool $canMove = false): void
 	{
@@ -516,7 +516,7 @@ class Mail_Service_Mailbox
 	/**
 	 * Permission of a member to work on requests together (take, finish, reopen, release, hand over); reading needs only
 	 * the membership. Withdrawing it keeps the requests the member is responsible for: other editors can take them over;
-	 * the member's checks of existing messages end (Mail_Service_Ai::revoke()).
+	 * the member's AI checks of existing, ticked and single messages end (Mail_Service_Ai::revoke()).
 	 */
 	public function permission(int $id, int $userId, bool $canWork): void
 	{

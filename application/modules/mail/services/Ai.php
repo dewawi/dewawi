@@ -78,14 +78,14 @@ final class Mail_Service_Ai
 	public static function bulkDaily(int $daily): int { return intdiv(4 * $daily, 5); }
 
 	/**
-	 * Ends the checks of existing messages and of ticked messages (SHARED) a user started once the user may no longer edit them: removed from the mailbox
+	 * Ends the checks a user requested (of existing messages, of ticked messages and of single messages) once the user may no longer edit them: removed from the mailbox
 	 * or its edit permission revoked ($mailboxId), deactivated, deleted or moved to another home tenant (all mailboxes of
 	 * the tenant). In the latter case the release of the user's personal mailboxes of the tenant ends as well: their mode
 	 * becomes off and all their checks are dropped, so only a new release by the owner turns them on again. Runs in the
 	 * caller's transaction on its adapter and locks the mailboxes first, so a start, a request or an arrival at the same
 	 * time waits and then sees the change. Their queued, waiting and running messages are dropped: a late result is never
-	 * taken over, also when the right is given back at once. Checks requested for one message (the worker drops them when
-	 * it reaches them) and other editors' checks of shared mailboxes stay.
+	 * taken over and nothing is revived when the right is given back at once (the call under way stays counted). Automatic
+	 * checks of arrivals and other editors' checks of shared mailboxes stay.
 	 * @return int dropped messages
 	 */
 	public static function revoke(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, ?int $mailboxId, int $actor): int
@@ -93,7 +93,7 @@ final class Mail_Service_Ai
 		$mailboxes = $mailboxId !== null ? [$mailboxId] : array_map('intval', $db->fetchCol('SELECT mailboxid FROM mailboxuser WHERE clientid = ? AND userid = ?'
 			. " UNION SELECT id FROM mailbox WHERE clientid = ? AND type = 'personal' AND owneruserid = ?"
 			. " UNION SELECT mailboxid FROM mailaibulk WHERE clientid = ? AND requestedby = ? AND state = 'active'"
-			. " UNION SELECT mailboxid FROM mailai WHERE clientid = ? AND requestedby = ? AND origin IN ('bulk', 'select') AND state IN ('queued', 'waiting', 'running')",
+			. " UNION SELECT mailboxid FROM mailai WHERE clientid = ? AND requestedby = ? AND origin IN ('manual', 'bulk', 'select') AND state IN ('queued', 'waiting', 'running')",
 			[$clientId, $userId, $clientId, $userId, $clientId, $userId, $clientId, $userId]));
 		if (!$mailboxes) return 0;
 		sort($mailboxes);
@@ -101,7 +101,7 @@ final class Mail_Service_Ai
 		$db->fetchCol("SELECT id FROM mailbox WHERE clientid = ? AND id IN ($in) ORDER BY id FOR UPDATE", [$clientId]);
 		$now = gmdate('Y-m-d H:i:s');
 		$db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND state = 'active'", [$now, $actor, $clientId, $userId]);
-		$dropped = $db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND origin IN ('bulk', 'select') AND state IN ('queued', 'waiting', 'running')",
+		$dropped = $db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND origin IN ('manual', 'bulk', 'select') AND state IN ('queued', 'waiting', 'running')",
 			[$now, $clientId, $userId])->rowCount();
 		if ($mailboxId !== null) return $dropped;
 		$own = array_map('intval', $db->fetchCol("SELECT id FROM mailbox WHERE clientid = ? AND id IN ($in) AND type = 'personal' AND owneruserid = ?", [$clientId, $userId]));

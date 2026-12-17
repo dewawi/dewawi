@@ -687,6 +687,12 @@ Entwicklungsstand.
   nichts aus; eine aktualisierte Ansicht kann genau eine neue Prüfung anfordern. Nur zum
   Verschieben oder bereits wartend angehakte Zeilen vergrößern die KI-Auswahl nicht und machen
   aus einer Einzelprüfung keine Sammelprüfung; „Alle Seiten“ gilt nur für das Verschieben.
+- KI-Prüfung: Einzeln angeforderte Prüfungen (eine angehakte Nachricht, Nachrichtenseite,
+  „Jetzt prüfen“) blieben nach Entfernen aus dem Postfach, Entzug von „Bearbeiten erlauben“,
+  Deaktivierung, Löschung oder Wechsel des Heimatunternehmens offen und konnten nach sofortiger
+  Rückgabe des Rechts doch gesendet werden. Sie enden jetzt mit den übrigen Prüfungen dieses
+  Benutzers in derselben Transaktion; ein spätes Ergebnis wird verworfen, der Aufruf bleibt
+  gezählt. Prüfungen anderer Bearbeiter und automatische Prüfungen von Neueingängen bleiben.
 
 ### SQL/Schema
 

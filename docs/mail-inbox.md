@@ -1539,8 +1539,9 @@ members who only read see the progress only.
   transaction as the change (also for partial saves of the user page), and a start at the same
   time waits for it and is then refused. Unlike a stop, a call already under way loses its result
   as well: queued, waiting and running messages are dropped, so a late answer is never taken over,
-  also when the right is given back at once; restored rights revive nothing. Checks requested
-  individually (also *Jetzt prüfen* on a queued message) and other editors' checks stay. The worker
+  also when the right is given back at once; restored rights revive nothing. The same ends the
+  editor's own checks of single messages (ticked alone, from the message page, also *Jetzt prüfen*
+  on a queued message). Other editors' checks and automatic checks of arrivals stay. The worker
   still checks the editor's rights before sending and before taking over a result. Dropped messages count as unchecked and can be started again. After the end, the list
   shows the final state of the checks ended last (all starts ended by one stop together) for seven
   days.
@@ -1589,9 +1590,12 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
 - **Rights.** The request checks for every message the tenant, membership and edit permission (or
   ownership) and the mode; messages without them are not requested, a request with none allowed is
   refused (403, another tenant 404). The worker checks again before sending and before taking over a
-  result. Removing a member, revoking *Bearbeiten erlauben*, deactivating the account and the other
-  ends of rights for checks of existing messages drop that member's selected checks as well; a late
-  answer is never taken over. The move permission plays no part.
+  result. Removing a member, revoking *Bearbeiten erlauben*, deactivating, deleting the account and
+  moving it to another home company drop that member's selected and single checks in the same
+  transaction (rolled back with it, nothing ends); a late answer of a call under way is never taken
+  over, the call stays counted in the daily usage, and rights given back, also in the same second,
+  revive nothing. Other members' checks and automatic checks of arrivals stay. The move permission
+  plays no part.
 - **Checking again.** *Erneut mit KI prüfen* on the message (with the cost note) or ticking a
   message with a result requests a new check. Until it succeeds the previous result stays valid
   and visible in the list, the message and the AI filters (the message is not *noch nicht
