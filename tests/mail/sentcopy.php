@@ -334,6 +334,48 @@ check($state($refused['id'])['copystate'] === 'pending' && (int)$state($refused[
 $sync();
 check($state($refused['id'])['copystate'] === 'done' && $appends() === 1 && $smtpCount() === $smtpBefore && count($reader('Sent', $refused['messageid'])['ids'][$refused['messageid']]) === 1, 'Stored once, no new SMTP attempt');
 
+// --- Personal mailbox: only its owner switches the copy on; it goes to the own Sent folder only, as a message of the owner ---
+$db->insert('mailbox', ['clientid' => 9, 'name' => 'Eigen', 'address' => 'eigen@mail.test', 'created' => $now, 'type' => 'personal', 'owneruserid' => 9611, 'imaphost' => 'mail.test', 'imapport' => $fixture['ports']['main'],
+	'imapsecurity' => 'tls', 'imapuser' => $fixture['accounts']['composeother']['user'], 'credentialsource' => 'imap', 'syncenabled' => 1]);
+$own = (int)$db->lastInsertId();
+$db->insert('mailboxuser', ['clientid' => 9, 'mailboxid' => $own, 'userid' => 9611, 'created' => $now]);
+$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 9, $own, $fixture['accounts']['composeother']['password']), ['id = ?' => $own]);
+$current = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$own]);
+$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($current, 'imap', Mail_Service_Account::own($current))], ['id = ?' => $own]);
+// Setting up the own sender needs the edit permission for mailboxes.
+$db->update('permission', ['mail' => json_encode(['mailbox' => ['view', 'add', 'edit']])], ['userid = ?' => 9611, 'clientid = ?' => 9]);
+$owner = static function (int $user = 9611): Mail_Service_Mailbox { mailActor($user, 9, $user === 9612 ? 1 : 0); return new Mail_Service_Mailbox(); };
+$owner()->saveSender($own, ['sendmode' => 'own', 'sendaddress' => 'eigen@mail.test', 'sendername' => 'Eigen', 'smtphost' => 'mail.test', 'smtpport' => $smtpFixture['port'], 'smtpsecure' => 'ssl',
+	'smtpuser' => $smtpFixture['accounts']['senderd']['user'], 'smtppass' => $smtpFixture['accounts']['senderd']['password']], '127.0.0.1');
+$ownSync = static function () use ($db, $own): array {
+	imapControl(['op' => 'reset']);
+	$db->update('mailbox', ['nextattempt' => null], ['id = ?' => $own]);
+	$db->update('mailfolder', ['nextattempt' => null], ['mailboxid = ?' => $own]);
+	return (new Mail_Service_Sync($db))->run(9, $own, microtime(true) + 60);
+};
+$db->update('mailbox', ['syncrequested' => gmdate('Y-m-d H:i:s')], ['id = ?' => $own]);
+$ownSync();
+check(fails(fn() => $owner(9612)->sentCopy($own, true, null)) === 'MAIL_DENIED/403' && fails(fn() => $owner(9613)->sentCopy($own, true, null)) === 'MAIL_DENIED/403'
+	&& $db->fetchOne('SELECT sentcopy FROM mailbox WHERE id = ?', [$own]) === '0', 'Personal: off by default; neither the administrator nor another user switches the copy on');
+$owner()->sentCopy($own, true, null);
+$provider(null);
+$writeOwn = static function (string $subject) use ($compose, $own): array {
+	$draft = $compose(9611)->save(0, 0, ['kind' => 'new', 'identity' => 'mailbox:' . $own, 'recipients' => 'west@kunde.test', 'subject' => $subject, 'body' => '<p>' . $subject . '</p>']);
+	return (new Mail_Service_Send($compose(9611)))->send($draft['id'], $draft['revision']);
+};
+$personal = $writeOwn('Persönlich mit Kopie');
+check($personal['state'] === 'accepted' && $personal['copystate'] === 'pending' && $personal['copyfolder'] === 'Sent', 'Personal: sent, copy planned for the own Sent folder: ' . json_encode($state($personal['id'])));
+$ownSync();
+$ownSync();
+$copy = $db->fetchRow("SELECT id, workstate, folder FROM mailmessage WHERE mailboxid = ? AND messageid = ?", [$own, $personal['messageid']]);
+check($state($personal['id'])['copystate'] === 'done' && count($reader('Sent', $personal['messageid'], 'composeother')['ids'][$personal['messageid']]) === 1
+	&& $reader('Sent', $personal['messageid'])['ids'][$personal['messageid']] === [] && $copy && $copy['folder'] === 'Sent' && $copy['workstate'] === null
+	&& !$db->fetchOne('SELECT 1 FROM mailai WHERE mailmessageid = ?', [$copy['id']]), 'Personal: one copy in the own Sent folder only, retrieved without work state or AI check');
+$owner()->sentCopy($own, false, null);
+$plain = $writeOwn('Persönlich ohne Kopie');
+$ownSync();
+check($plain['copystate'] === null && $reader('Sent', $plain['messageid'], 'composeother')['ids'][$plain['messageid']] === [], 'Personal, switched off: no copy');
+
 // Content proof: the same fields and body with added transport fields only.
 $message = "From: Kopie <kopie@mail.test>\r\nTo: west@kunde.test\r\nSubject: Probe\r\nMessage-ID: <p@mail.test>\r\n\r\nInhalt\r\n";
 check(Mail_Service_SentCopy::proof($message, $transport . $message) && Mail_Service_SentCopy::proof($message, str_replace("Subject: Probe", "Subject:   Probe", $message)), 'Transport fields and white space accepted');
@@ -342,4 +384,4 @@ check(!Mail_Service_SentCopy::proof($message, $message . 'x') && !Mail_Service_S
 check(Mail_Service_SentCopy::folder($db, 9, $box, null) === 'Sent', 'One Sent folder again');
 
 file_put_contents($work . '/sentcopy-report.json', json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-echo "PASS: $checks sent copy checks (6 cases with a second reading connection)\n";
+echo "PASS: $checks sent copy checks (6 cases with a second reading connection, and a personal mailbox)\n";
