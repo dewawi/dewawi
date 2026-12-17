@@ -18,7 +18,7 @@ ERP records, shows them in the communication history of the contact or record an
 conversations (see [Assignments, history and conversations](#assignments-history-and-conversations-e2)).
 E3 writes, replies and forwards with private drafts and sends exactly once through the existing
 outgoing path (see [Writing, replying and forwarding](#writing-replying-and-forwarding-e3)). E4.1
-shows AI hints for messages of shared mailboxes: category, urgency, need for a reply, a summary and a
+shows AI hints for messages of shared mailboxes and of personal mailboxes their owners released: category, urgency, need for a reply, a summary and a
 next step, produced by the Claude API, switched off by default (see [AI hints](#ai-hints-e41)). Messages, folders and all other flags on the existing IMAP
 servers stay unchanged; the only server changes are the read flag of personal mailboxes and,
 when switched on, one copy of a sent message in the Sent folder.
@@ -1284,7 +1284,7 @@ storage is corrected, the author sends the draft again; nothing is resent automa
 
 ### AI hints (E4.1)
 
-Members of a shared mailbox see at a glance which message needs a reply, what is urgent and what
+Members of a shared mailbox, and the owner of a personal mailbox who released it, see at a glance which message needs a reply, what is urgent and what
 the sender wants. The list shows a quiet tag beside the subject (*KI · Service · Dringend ·
 Rückmeldung nötig*); the message shows the area *KI-Hinweis* with a summary, the need for action
 (reply and urgency), a next step, a deadline quoted literally from the message and *Bitte am
@@ -1302,14 +1302,56 @@ server; summaries stay German in both languages, a language switch requests noth
 | Own access of a company (E4.1a) | administrators of that company | *Einstellungen → Unternehmen und Benutzer → Künstliche Intelligenz*: own Anthropic key (stored encrypted), *KI-Hinweise für dieses Unternehmen einschalten*, daily limit; see [own access](#own-access-per-company-e41a) |
 | Schedule and installation stop | operator | one cron entry for `application/cli/mail-ai.php`; `enabled = 0` in `[ai]` stops every transfer of the installation |
 | Mode of a shared mailbox | mailbox administrators | *E-Mail → Postfächer → (mailbox) → KI-Hinweise*: *Aus* (default), *Nur auf Anfrage*, *Neue Nachrichten automatisch prüfen*; switching on needs the confirmation of the transfer note; every change is logged with actor and time |
-| Check of one message | members with *Bearbeiten erlauben* (`canwork`) | *Mit KI prüfen* / *Erneut versuchen* on the message (POST with the CSRF token; a second click creates nothing) |
-| Check of existing messages (E4.1b) | members with *Bearbeiten erlauben* (`canwork`) | *Ungeprüfte Nachrichten mit KI prüfen* in the list of one shared inbox (all unchecked messages, or those of the current filter over all pages); *Restliche Prüfung beenden*; see [existing messages](#check-of-existing-messages-e41b) |
-| Reading results | current members of the mailbox | list and message; administrators without membership, other tenants and personal mailboxes see nothing |
+| Mode of a personal mailbox | its owner alone (also an administrator for the own mailbox) | *E-Mail → Postfächer verwalten → (own personal mailbox) → KI-Hinweise*, the same three modes; see [personal mailboxes](#personal-mailboxes) |
+| Check of one message | members with *Bearbeiten erlauben* (`canwork`); in a personal mailbox its owner | *Mit KI prüfen* / *Erneut versuchen* on the message (POST with the CSRF token; a second click creates nothing); members who only read see *Prüfen können Mitglieder mit Bearbeitungsrecht.* instead of a button |
+| Check of existing messages (E4.1b) | members with *Bearbeiten erlauben* (`canwork`); in a personal mailbox its owner | *Ungeprüfte Nachrichten mit KI prüfen* in the list of one inbox (all unchecked messages, or those of the current filter over all pages); *Restliche Prüfung beenden*; see [existing messages](#check-of-existing-messages-e41b) |
+| Reading results | current members of a shared mailbox; the owner of a personal one | list and message; administrators without membership, other tenants, members added to somebody else's personal mailbox and a switched company see nothing |
 
-Automatic mode queues only new messages that the import itself opens as requests (E1C.3: arrivals
-in the inbox, not the mailbox's own sent mail); existing messages are never read out on their own,
-only when a member starts a check of them (E4.1b).
-Personal mailboxes have no AI hints.
+Automatic mode queues only new messages that really arrive: in a shared mailbox those the import
+itself opens as requests (E1C.3: arrivals in the inbox, not the mailbox's own sent mail), in a
+personal mailbox the same arrivals without any processing state. Existing messages are never read
+out on their own, only when a member or the owner starts a check of them (E4.1b).
+
+#### Personal mailboxes
+
+The owner of a personal mailbox with a mail account (not a further sender without one) uses the
+same modes under *E-Mail → Postfächer verwalten → (own mailbox) → KI-Hinweise*. Each personal
+mailbox is released separately and only by its active owner: switching on from *Aus* shows the
+transfer note and needs its confirmation, which is logged as the owner's decision
+(`mailboxlog`, action `ai_manual` or `ai_auto`, actor = owner). Only that entry gives effect to the
+stored mode (`Mail_Service_Ai::released()`): a value set in the database, by an update, a copy, an
+administrator or any other way, and a mode whose latest AI entry is not the owner's own choice
+count as *Aus* – nothing is queued, shown or sent, and switching on needs the confirmation again.
+Single checks and changes between *Nur auf Anfrage* and automatic need no further confirmation; a
+release never starts a check of existing messages.
+
+- **Company access.** Personal mailboxes use the company's own access and its daily limit together
+  with the shared mailboxes; there is no key per user and no second billing. The setup page counts
+  the released personal mailboxes and shows no name, subject or result of them. Without a usable
+  access the mailbox page names the reason (*nicht eingeschaltet*, *ausgeschaltet*, installation
+  stop) and to contact the administration; a released mode is kept during a pause and can be
+  switched off, not changed.
+- **Only the owner.** Only the owner sets the mode, requests, starts and stops checks and sees
+  hints, AI filters, the transfer log and progress. Administrators (also in the mailbox list and its
+  history), other users – also when added to the mailbox as members –, other companies and a
+  company switched in the session get nothing; a direct URL or a changed id is refused (404, or 403
+  for an administrator of the company).
+- **Scope.** Only the direct INBOX on the mail server: no other folder, no imported file, never
+  *Alle Posteingänge*. Automatic mode takes only real new arrivals from someone else (complete
+  retrieval, unchanged UIDVALIDITY, arrival time, identity and duplicate checks): never the first
+  retrieval, a resynchronization after a UIDVALIDITY change, old messages moved in, ambiguous
+  copies, the own sent copies or a folder switched on later. The AI never changes read state,
+  flags, folders, processing state, assignments, attachments or links and never sends.
+- **End of a release.** *Aus*, removing the mailbox (`ai_removed`), another mail account
+  (`ai_account`), and deactivating, deleting or moving the owner to another home company
+  (`ai_ended`) end the release in the same transaction: the mode becomes *Aus* and all queued,
+  waiting and running checks are dropped; a late answer is never taken over, also after an
+  immediate new release, and nothing revives. A restored mailbox or account needs a new release.
+- **Stop is no revocation.** *Restliche Prüfung beenden* only ends the remaining check of existing
+  messages: a call already under way keeps its result while the owner's rights persist; single
+  checks and new arrivals stay. A revocation (above) drops everything, including the call under
+  way. Switching from automatic to *Nur auf Anfrage* drops only automatic checks; explicitly
+  requested ones stay.
 
 **What is sent, to whom.** Only the worker (`application/cli/mail-ai.php`) sends, never a web
 request; one HTTPS request per message to `https://api.anthropic.com/v1/messages` (model
@@ -1339,8 +1381,9 @@ cover the new source.
 messages (default 5) and stops a company at its daily limit per UTC day (set on the setup page,
 default 50; failed calls count); tenants take turns. Every check is reserved atomically with its generation, holds no
 database lock during the HTTP call and is checked again before sending and before its result is
-stored: mode, membership and edit permission of the requester (manual checks), processing state
-and server removal (automatic checks), folder (inbox), message version and the company's access. Work
+stored: mode and the owner's release (personal mailboxes), membership and edit permission of the
+requester or ownership (manual checks), processing state (shared) and server removal (automatic
+checks), folder (inbox), message version and the company's access. Work
 that waits longer than 24 hours expires (shown as failed with the reason). Errors are kept apart:
 access refused (401/403) and TLS problems pause the checks of that company for 15 minutes, server errors, network
 problems and timeouts for 5 minutes, overload (429) until its `retry-after`; such a check is tried
@@ -1371,7 +1414,8 @@ Unternehmen und Benutzer → Künstliche Intelligenz*; the costs are billed to t
 The page is offered only to active administrators in their own company (not after switching to
 another company); rights are checked in the database on every request. It shows the state with the
 one next step first, then the key state (*Gespeichert (verschlüsselt)*, never the key), the last
-connection test, the released shared mailboxes, activation and daily limit, the calls of today and
+connection test, the released shared mailboxes and the number of personal mailboxes their owners
+released, activation and daily limit (used by both together), the calls of today and
 of the current month (UTC) with the calls left today, and a change log without values. The key field
 is shown only while no key is stored; afterwards it is folded under *Schlüssel ersetzen*.
 
@@ -1404,7 +1448,8 @@ is shown only while no key is stored; afterwards it is folded under *Schlüssel 
   needed. Afterwards each mailbox is released again. Switching off, a new limit or any other change
   of an existing entry keeps the mailbox modes. `enabled = 0` in `[ai]` (also an unreadable
   `configs/mail.ini`) stops all companies.
-- **Worker.** One run serves all companies; each check is sent with the key of its company. Pauses
+- **Worker.** One run serves all companies; each check, of a shared or a personal mailbox, is sent
+  with the key of its company and counted in its daily limit. Pauses
   after errors (key refused, rate limit, server) apply per company; a new key ends the pause of its
   company. Before sending and before taking over a result the worker checks again
   that the access is active and still uses the same key.
@@ -1412,10 +1457,11 @@ is shown only while no key is stored; afterwards it is folded under *Schlüssel 
 #### Check of existing messages (E4.1b)
 
 Messages that were in the inbox before the AI hints were switched on are checked only when a
-member with *Bearbeiten erlauben* starts it in the list of **one shared inbox** whose hints are on
-(*Nur auf Anfrage* or automatic; in *Nur auf Anfrage* this start is the request). It is not offered
-under *Alle Posteingänge*, in folders below the inbox (customer folders included), in other
-folders or in personal mailboxes; members who only read see the progress only.
+member with *Bearbeiten erlauben* starts it in the list of **one shared inbox**, or the owner in
+the INBOX of the own released personal mailbox, whose hints are on (*Nur auf Anfrage* or
+automatic; in *Nur auf Anfrage* this start is the request). It is not offered under *Alle
+Posteingänge*, in folders below the inbox (customer folders included) or in other folders;
+members who only read see the progress only.
 
 - **Scope.** Without filters: every unchecked message of the inbox, read or unread, with or
   without processing state. With filters (search, unread, dates, processing, AI filters): exactly
@@ -1501,7 +1547,8 @@ folders or in personal mailboxes; members who only read see the progress only.
    page; store a new one when available. **Switching off:** clear *KI-Hinweise für dieses
    Unternehmen einschalten* and save – waiting checks are discarded, results stay.
 4. **Scope.** Each company decides with its own access and the mailbox modes which shared
-   mailbox may use the service; `configs/mail.ini` needs no entry. Only the installation stop and
+   mailbox may use the service; each owner of a personal mailbox decides for it alone (an update
+   never switches one on); `configs/mail.ini` needs no entry. Only the installation stop and
    the calls per run are set there (sample in `configs/mail.sample.ini`):
 
    ```ini
@@ -1543,9 +1590,39 @@ folders or in personal mailboxes; members who only read see the progress only.
    disabled, let the mail retrieval catch up (status *Aktuell*), check the modes on the mailbox
    pages (a restored mode may be older than the last decision) and switch each mailbox that should
    not continue to *Aus*: this discards the checks queued in the backup or by the re-imported
-   messages. Also open the setup page of each company with own access: the restored state and key
+   messages. Releases of personal mailboxes are restored with `mailbox.aimode` and `mailboxlog`;
+   only their owners can switch them off, so inform them, or keep the AI cron off until they did. Also open the setup page of each company with own access: the restored state and key
    may be older than the last decision (switch off or store the current key). Then enable the cron
    again. Checks waiting longer than 24 hours expire in any case.
+
+#### Operator checklist
+
+- **Two schedules, nothing else.** Mail retrieval every minute
+  (`* * * * * php …/application/cli/mail-sync.php --mode=run`) and one AI run every 5 minutes
+  (`*/5 * * * * php …/application/cli/mail-ai.php --mode=run`), both as the user that owns
+  `files/mail/`. Personal and shared mailboxes need no further entry, key or variable.
+- **What proves what.** A stored key on the setup page proves only that it is stored encrypted.
+  *Verbindung testen* proves that the key and the model answer (metadata only, no mail, not
+  counted). Only a processed check proves the whole path: `mail-ai.php --mode=status` shows today's
+  `calls` per tenant and `items` by state (`done`), the message shows the hint. The status itself
+  contacts nothing and never reads a key.
+- **Configuration.** `configs/mail.ini` is optional for the AI hints. A file with the entries of
+  earlier versions (`enabled = 1`, `clients[]`, `calls_per_day`), the cleaned sample and a missing
+  file have the same effect (no stop, 5 calls per run; the daily limit comes from each company);
+  `DEWAWI_MAIL_AI_KEY_FILE` is ignored. `enabled = 0` stops every transfer of the installation
+  (status `stopped: "operator"`), a file that exists but cannot be read stops as well
+  (`stopped: "config"`).
+- **Keys.** The provider key of a company (Anthropic) is stored in the database, encrypted with the
+  installation key `configs/mail-credentials.key`; the installation key is no provider key and is
+  never sent. If a company stores the same provider key that the operator used before, deleting that
+  key in the Claude Console also interrupts the company's access; give each company its own key.
+- **Backup and restore.** Back up and restore the database, `files/mail/`,
+  `configs/mail-credentials.key` and `configs/mail.ini` together and keep their owner and modes
+  (key file `0600`, created that way; originals `0640` in directories `0770`), all owned by the user
+  that runs the web server and both workers. A restore
+  brings back the modes, the releases of personal mailboxes and queued checks; follow step 7 above
+  before the AI cron runs again. Run isolated restore tests without the AI cron and without real
+  mail servers.
 
 #### Switching from the operator access of earlier development versions
 

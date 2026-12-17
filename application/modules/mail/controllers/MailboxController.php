@@ -59,9 +59,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$reason = (string)$this->_getParam('reason', '');
 			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $admin ? $service->members($id) : null, 'folders' => $service->folders($id),
 				'sender' => $admin || ($mailbox['type'] === 'personal' && $mailbox['manage']) ? $service->sender($id) : null, 'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone(),
-				'reason' => in_array($reason, self::SENDER_ERRORS, true) ? $reason : null, 'ai' => $service->aiAvailable($mailbox),
-				// Without an active AI access of the tenant, its administrator is pointed to the setup instead of the mode.
-				'aiSetup' => $admin && !$service->aiAvailable($mailbox) && Admin_Service_Ai::current() !== null]);
+				'reason' => in_array($reason, self::SENDER_ERRORS, true) ? $reason : null, 'ai' => $service->aiSetting($mailbox)]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -253,7 +251,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
-	// AI hints of a shared mailbox (administrators): mode off, manual or auto; turning them on needs confirm=1.
+	// AI hints of a shared (administrators) or own personal mailbox (its owner): mode off, manual or auto; turning them on needs confirm=1.
 	public function aiAction()
 	{
 		try {
@@ -262,7 +260,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$mode = (string)$this->getRequest()->getPost('aimode', '');
 			$this->service()->ai($id, $mode, $this->getRequest()->getPost('confirm') === '1');
 			$this->back($id, 'ai_' . $mode);
-		} catch (DomainException $exception) { $this->back($id, 'ai_confirm'); }
+		} catch (DomainException $exception) { $this->back($id, $exception->getMessage() === 'MAIL_AI_UNAVAILABLE' ? 'ai_unavailable' : 'ai_confirm'); }
 		catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -275,7 +273,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 	{
 		$notice = (string)$this->_getParam('notice', '');
 		return in_array($notice, ['connected', 'saved', 'requested', 'paused', 'resumed', 'confirmed', 'password', 'removed', 'confirm', 'members', 'member', 'self', 'folder_on', 'folder_off', 'sender', 'sender_failed', 'sentcopy_on', 'sentcopy_off',
-			'ai_off', 'ai_manual', 'ai_auto', 'ai_confirm'], true) ? $notice : null;
+			'ai_off', 'ai_manual', 'ai_auto', 'ai_confirm', 'ai_unavailable'], true) ? $notice : null;
 	}
 
 	private function zone(): DateTimeZone

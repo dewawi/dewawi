@@ -44,8 +44,10 @@ class Mail_Service_Import
 
 	/**
 	 * $source for IMAP: type, folder, uidvalidity, uid and optionally internaldate (DateTimeInterface, used as the
-	 * received time), seen (the server's \Seen flag at import, the initial read state) and open (a new request of a shared
-	 * mailbox, Mail_Service_Sync; not for messages sent from the mailbox's own address).
+	 * received time), seen (the server's \Seen flag at import, the initial read state) and arrival (a real new arrival in
+	 * the INBOX, Mail_Service_Sync). An arrival not sent from the mailbox's own address becomes an open request in a shared
+	 * mailbox (workstate) and is checked with AI where the mailbox does so automatically (Mail_Service_Ai::arrived());
+	 * messages of personal mailboxes never get a work state.
 	 * @return array{id: int, created: bool, status: string}
 	 */
 	public function import(int $clientId, int $mailboxId, string $raw, array $source = []): array
@@ -64,8 +66,9 @@ class Mail_Service_Import
 		$json = static fn(array $list) => $list ? json_encode($list, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) : null;
 		$received = ($source['internaldate'] ?? null) instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($source['internaldate'])->setTimezone(new DateTimeZone('UTC'))
 			: ($parsed['received'] ?? $parsed['date'] ?? new DateTimeImmutable('now', new DateTimeZone('UTC')));
-		// A new request: a real new arrival of a shared INBOX (Mail_Service_Sync), not sent from the mailbox's own address.
-		$open = !empty($source['open']) && strcasecmp($from['address'], (string)$mailbox['address']) !== 0;
+		// A real new arrival of the INBOX (Mail_Service_Sync), not sent from the mailbox's own address; in a shared mailbox a new request.
+		$arrival = !empty($source['arrival']) && strcasecmp($from['address'], (string)$mailbox['address']) !== 0;
+		$open = $arrival && $mailbox['type'] === 'shared';
 		$this->db->beginTransaction();
 		try {
 			$this->db->insert('mailmessage', [
@@ -84,8 +87,8 @@ class Mail_Service_Import
 				'created' => date('Y-m-d H:i:s'), 'createdby' => $this->actor,
 			]);
 			$id = (int)$this->db->lastInsertId();
-			// The work item for AI hints is created with the message, so it proves its cause: this new request.
-			if ($open) Mail_Service_Ai::arrived($this->db, $mailbox, $id, $sha256);
+			// The work item for AI hints is created with the message, so it proves its cause: this new arrival.
+			if ($arrival) Mail_Service_Ai::arrived($this->db, $mailbox, $id, $sha256);
 			if (($source['type'] ?? 'import') === 'imap') $this->db->insert('mailmessagesource', ['clientid' => $clientId, 'mailboxid' => $mailboxId, 'sourcekey' => $key, 'mailmessageid' => $id, 'created' => gmdate('Y-m-d H:i:s')]);
 			foreach ($parsed['attachments'] as $attachment) {
 				$this->db->insert('mailattachment', ['clientid' => $clientId, 'mailmessageid' => $id] + array_intersect_key($attachment, array_flip(['ordering', 'filename', 'contenttype', 'disposition', 'contentid', 'size', 'sha256'])));

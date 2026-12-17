@@ -76,12 +76,14 @@ class Mail_Service_Mailbox
 		$open = static fn(string $state) => '(SELECT COUNT(*) FROM mailmessageuser r JOIN mailmessage m ON m.clientid = r.clientid AND m.id = r.mailmessageid WHERE r.clientid = b.clientid'
 			. ' AND r.serverstate = \'' . $state . '\' AND m.mailboxid = b.id)';
 		$row = $this->db->fetchRow('SELECT b.*, u.name AS ownername, f.servercount, f.pendingcount, f.skippedcount, f.ambiguouscount, f.lastsync, (mu.userid IS NOT NULL) AS member,'
-			. ' ' . $open('pending') . ' AS readpending, ' . $open('rejected') . ' AS readrefused FROM mailbox b'
+			. ' ' . $open('pending') . ' AS readpending, ' . $open('rejected') . ' AS readrefused, ' . Mail_Service_Ai::released() . ' AS aireleased FROM mailbox b'
 			. ' LEFT JOIN user u ON u.id = b.owneruserid AND u.clientid = b.clientid LEFT JOIN mailfolder f ON f.clientid = b.clientid AND f.mailboxid = b.id AND f.name = ?'
 			. ' LEFT JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id AND mu.userid = ? WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0',
 			[Mail_Service_Sync::FOLDER, $this->userId, $this->clientId, $id]);
 		$role = $row ? $this->role($row) : null;
 		if (!$role) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		// The mode of a personal mailbox counts only with its owner's release, and only its owner sees it.
+		if ($row['type'] === 'personal' && (!(int)$row['aireleased'] || $role !== 'owner')) $row['aimode'] = 'off';
 		return ['role' => $role, 'status' => self::status($row), 'manage' => $this->manages($row), 'reuse' => $this->manages($row) && Mail_Service_Account::reusable(
 			($source = $this->reuseSource($row)) ? Mail_Service_Account::smtp($this->db, $row, $source) : null, (string)$row['imaphost'], (int)$row['imapport'], (string)$row['imapsecurity'], (string)$row['imapuser'])] + $this->safe($row);
 	}
@@ -438,12 +440,22 @@ class Mail_Service_Mailbox
 		if ($row['type'] === 'shared') $this->log($id, $enable ? 'folder_released' : 'folder_withdrawn');
 	}
 
-	/** Hides the mailbox and stops retrieval; stored messages are kept. */
+	/**
+	 * Hides the mailbox and stops retrieval; stored messages are kept. A personal mailbox also ends its owner's AI release
+	 * and drops its checks, so restoring it needs a new release.
+	 */
 	public function remove(int $id): void
 	{
-		$this->managed($id);
-		$this->db->update('mailbox', ['deleted' => 1, 'syncenabled' => 0, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
-		$this->log($id, 'removed');
+		$row = $this->managed($id);
+		$this->logged(function () use ($id, $row): void {
+			$this->db->update('mailbox', ['deleted' => 1, 'syncenabled' => 0, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->log($id, 'removed');
+			if ($row['type'] !== 'personal') return;
+			$this->discardAi($id, 'off');
+			if ($row['aimode'] === 'off') return;
+			$this->db->update('mailbox', ['aimode' => 'off'], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->log($id, 'ai_removed');
+		});
 	}
 
 	/** Members of a shared mailbox (administrators only). */
@@ -452,8 +464,10 @@ class Mail_Service_Mailbox
 		$row = $this->sharedAdmin($id);
 		return [
 			// Deactivated, deleted and moved accounts stay listed, without access (DEEC_Mail_Access::context()), until removed.
-			'members' => $this->db->fetchAll('SELECT u.id, u.name, u.email, mu.canwork, mu.cansend, (u.clientid = mu.clientid AND u.activated = 1 AND u.deleted = 0) AS active'
-				. ' FROM mailboxuser mu JOIN user u ON u.id = mu.userid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name, u.id', [$this->clientId, (int)$row['id']]),
+			// Profile data only of accounts of this tenant: one moved to another tenant shows none from there (name null).
+			'members' => $this->db->fetchAll('SELECT mu.userid AS id, u.name, u.email, mu.canwork, mu.cansend, (u.id IS NOT NULL AND u.activated = 1 AND u.deleted = 0) AS active'
+				. ' FROM mailboxuser mu LEFT JOIN user u ON u.id = mu.userid AND u.clientid = mu.clientid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name IS NULL, u.name, mu.userid',
+				[$this->clientId, (int)$row['id']]),
 			'candidates' => $this->db->fetchAll('SELECT u.id, u.name FROM user u WHERE u.clientid = ? AND u.activated = 1 AND u.deleted = 0 AND NOT EXISTS (SELECT 1 FROM mailboxuser mu WHERE mu.clientid = ? AND mu.mailboxid = ? AND mu.userid = u.id) ORDER BY u.name, u.id',
 				[$this->clientId, $this->clientId, (int)$row['id']]),
 		];
@@ -702,27 +716,55 @@ class Mail_Service_Mailbox
 		});
 	}
 
-	/** Whether this user may set the AI hint mode of the mailbox: administrators, shared mailbox, tenant enabled by the operator. */
-	public function aiAvailable(array $mailbox): bool
+	// Who decides about the AI hints of a mailbox: tenant administrators for a shared one, the owner alone for a personal
+	// mailbox with a mail account (a further sender without one has no messages).
+	private function aiOwner(array $row): bool
 	{
-		return $this->admin && $mailbox['type'] === 'shared' && Mail_Service_Ai::enabled($this->clientId);
+		return $row['type'] === 'shared' ? $this->admin : (int)$row['owneruserid'] === $this->userId && !empty($row['imaphost']);
 	}
 
 	/**
-	 * AI hints of a shared mailbox: off, manual (on request of an editor) or auto (new requests are checked as they arrive).
-	 * Turning them on needs the confirmation that subject and shortened text of messages are sent to Anthropic. A mode
-	 * that no longer covers waiting or running checks drops them, so nothing old is sent later; results stay stored and
-	 * are not shown while off. Each effective change is logged with the administrator and the time.
+	 * AI setting of a mailbox for who decides about it (aiOwner()), otherwise null: the mode in effect (find()), whether
+	 * the tenant's access can be used now and why not (missing: never set up, off: switched off or its key removed,
+	 * stopped: stopped by the operator of the installation), and whether this user can change the access.
+	 * @return array{mode: string, personal: bool, available: bool, reason: ?string, setup: bool}|null
+	 */
+	public function aiSetting(array $mailbox): ?array
+	{
+		if (!$this->aiOwner($mailbox)) return null;
+		$access = Mail_Service_Ai::access($this->db, $this->clientId);
+		$reason = $access['active'] ? null : ($access['source'] === null ? 'missing' : (Mail_Service_Ai::settings()['stop'] !== null && $access['enabled'] && $access['stored'] ? 'stopped' : 'off'));
+		return ['mode' => (string)$mailbox['aimode'], 'personal' => $mailbox['type'] === 'personal', 'available' => $reason === null, 'reason' => $reason, 'setup' => $this->admin && Admin_Service_Ai::current() !== null];
+	}
+
+	/**
+	 * AI hints of a mailbox: off, manual (on request of an editor of a shared, of the owner of a personal mailbox) or auto
+	 * (new arrivals of the INBOX are checked as they arrive). Administrators decide for a shared mailbox, only the owner
+	 * for a personal one. Turning them on needs the confirmation that subject and shortened text of messages are sent to
+	 * Anthropic, and the tenant's access in use; turning them off is always possible. The change is decided under the lock
+	 * of the mailbox against the mode in effect: one the owner of a personal mailbox did not release counts as off, so it
+	 * needs the confirmation and all its old checks are dropped. A mode that no longer covers waiting or running checks
+	 * drops them, so nothing old is sent later; results stay stored and are not shown while off. Each effective change is
+	 * logged with who made it and the time; for a personal mailbox that entry is the owner's release (Mail_Service_Ai::released()).
+	 * @throws DomainException MAIL_AI_CONFIRM without the confirmation, MAIL_AI_UNAVAILABLE without a usable access
 	 */
 	public function ai(int $id, string $mode, bool $confirm): void
 	{
-		$row = $this->sharedAdmin($id);
+		$row = $this->row($id);
+		if ($row['type'] === 'shared') $this->sharedAdmin($id);
+		// A personal mailbox: unknown (404) to whoever may not see it at all, refused to everyone but its owner.
+		elseif (!$this->aiOwner($this->find($id) + $row)) throw new RuntimeException('MAIL_DENIED', 403);
 		if (!in_array($mode, Mail_Service_Ai::MODES, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-		if (!$this->aiAvailable($row)) throw new RuntimeException('MAIL_DENIED', 403);
-		if ($mode !== 'off' && $row['aimode'] === 'off' && !$confirm) throw new DomainException('MAIL_AI_CONFIRM');
-		$this->logged(function () use ($id, $mode): void {
-			if (!$this->db->update('mailbox', ['aimode' => $mode, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id, 'aimode <> ?' => $mode])) return;
-			$this->discardAi($id, $mode);
+		$this->logged(function () use ($id, $mode, $confirm): void {
+			$this->db->fetchOne('SELECT id FROM mailbox WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $id]);
+			$row = $this->db->fetchRow('SELECT b.type, b.aimode, ' . Mail_Service_Ai::released() . ' AS aireleased FROM mailbox b WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0', [$this->clientId, $id]);
+			if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$current = (int)$row['aireleased'] ? (string)$row['aimode'] : 'off';
+			if ($mode === $current) return;
+			if ($mode !== 'off' && !Mail_Service_Ai::access($this->db, $this->clientId)['active']) throw new DomainException('MAIL_AI_UNAVAILABLE');
+			if ($mode !== 'off' && $current === 'off' && !$confirm) throw new DomainException('MAIL_AI_CONFIRM');
+			$this->db->update('mailbox', ['aimode' => $mode, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->discardAi($id, $current === 'off' ? 'off' : $mode);
 			$this->log($id, 'ai_' . $mode);
 		});
 	}
@@ -751,8 +793,11 @@ class Mail_Service_Mailbox
 	{
 		$row = $this->find($id);
 		if (!in_array($row['role'], ['owner', 'admin'], true)) return [];
-		return $this->db->fetchAll('SELECT l.action, l.created, l.userid, a.name AS actorname, m.name AS username FROM mailboxlog l LEFT JOIN user a ON a.id = l.actor LEFT JOIN user m ON m.id = l.userid'
-			. ' WHERE l.clientid = ? AND l.mailboxid = ? ORDER BY l.id DESC LIMIT 100', [$this->clientId, $id]);
+		// The AI choices of a personal mailbox belong to its owner. Names only of accounts of this tenant: an account moved
+		// to another tenant shows no profile data from there.
+		return $this->db->fetchAll('SELECT l.action, l.created, l.userid, a.name AS actorname, m.name AS username FROM mailboxlog l'
+			. ' LEFT JOIN user a ON a.id = l.actor AND a.clientid = l.clientid LEFT JOIN user m ON m.id = l.userid AND m.clientid = l.clientid'
+			. ' WHERE l.clientid = ? AND l.mailboxid = ?' . ($row['type'] === 'personal' && $row['role'] !== 'owner' ? " AND l.action NOT LIKE 'ai\\_%'" : '') . ' ORDER BY l.id DESC LIMIT 100', [$this->clientId, $id]);
 	}
 
 	private function log(int $mailboxId, string $action, ?int $userId = null): void

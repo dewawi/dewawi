@@ -70,7 +70,7 @@ $raw = static function (string $subject, string $body, string $from = 'Kunde <ku
 		. (isset($headers[0]) && str_starts_with($headers[0], 'Content-Type') ? '' : "Content-Type: text/plain; charset=utf-8\r\n") . "\r\n" . str_replace("\n", "\r\n", $body) . "\r\n";
 };
 $import = static function (int $mailbox, string $subject, string $body = 'Bitte um Rückruf.', bool $open = true, int $client = 1, string $from = 'Kunde <kunde@example.test>', array $headers = []) use ($db, $raw): int {
-	return (new Mail_Service_Import($db))->import($client, $mailbox, $raw($subject, $body, $from, $headers), ['folder' => 'INBOX', 'open' => $open])['id'];
+	return (new Mail_Service_Import($db))->import($client, $mailbox, $raw($subject, $body, $from, $headers), ['folder' => 'INBOX', 'arrival' => $open])['id'];
 };
 $job = static fn(int $message) => $db->fetchRow('SELECT * FROM mailai WHERE mailmessageid = ?', [$message]) ?: null;
 $inbox = static function (int $user, int $client = 1): Mail_Model_Inbox { mailActor($user, $client); return new Mail_Model_Inbox(); };
@@ -152,9 +152,9 @@ $off5 = $import($info, 'Nur auf Anfrage');
 $db->update('mailbox', ['aimode' => 'auto'], ['id = ?' => $personal]);
 $off6 = $import($personal, 'Persönlich', 'Text', true);
 check($jobs() === 0 && Mail_Service_Ai::mode(1, ['type' => 'personal', 'aimode' => 'auto']) === 'off' && Mail_Service_Ai::mode(3, ['type' => 'shared', 'aimode' => 'auto']) === 'off'
-	&& Mail_Service_Ai::mode(1, ['type' => 'shared', 'aimode' => 'bogus']) === 'off', 'No work item while off: service, access off, key removed, no own access, mailbox off, on request only, personal mailbox');
+	&& Mail_Service_Ai::mode(1, ['type' => 'shared', 'aimode' => 'bogus']) === 'off', 'No work item while off: service, access off, key removed, no own access, mailbox off, on request only, personal mailbox without its owner\'s release');
 $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $info]);
-check($inbox(1551)->hint($inbox(1551)->message($off4)) === null && $inbox(1557)->hint($inbox(1557)->message($off6)) === null, 'No hint area while off or in a personal mailbox');
+check($inbox(1551)->hint($inbox(1551)->message($off4)) === null && $inbox(1557)->hint($inbox(1557)->message($off6)) === null, 'No hint area while off or in a personal mailbox without its owner\'s release');
 $settings('');
 check(Mail_Service_Ai::settings() === ['stop' => null, 'run' => 5] && Mail_Service_Ai::enabled(1), 'Without [ai] nothing is stopped; default calls per run');
 $settings("[ai]\ncalls_per_run = 999\n");
@@ -165,7 +165,7 @@ $release();
 $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $info]);
 check(fails(fn() => $admin()->ai($info, 'auto', false)) === 'MAIL_AI_CONFIRM' && $db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$info]) === 'off', 'Turning on needs the confirmation of the transfer note');
 check(fails(fn() => (mailActor(1551, 1) ?: new Mail_Service_Mailbox())->ai($info, 'auto', true)) === 'MAIL_NOT_FOUND/404', 'Members without administration cannot set the mode');
-check(fails(fn() => $admin()->ai($personal, 'auto', true)) === 'MAIL_DENIED/403' || fails(fn() => $admin()->ai($personal, 'auto', true)) === 'MAIL_NOT_FOUND/404', 'Personal mailboxes have no AI mode');
+check(fails(fn() => $admin()->ai($personal, 'auto', true)) === 'MAIL_DENIED/403', 'Administrators cannot set the mode of somebody else\'s personal mailbox (tests/mail/ai_personal.php: the owner can)');
 check(fails(fn() => $admin(1558, 2)->ai($info, 'auto', true)) === 'MAIL_NOT_FOUND/404', 'Administrators of another tenant cannot see the mailbox');
 check(fails(fn() => $admin()->ai($info, 'everything', true)) === 'MAIL_NOT_FOUND/404', 'Unknown modes are refused');
 check(fails(fn() => $admin()->ai($info, 'auto', true)) === 'none' && $db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$info]) === 'auto', 'Turned on to automatic directly from off');
@@ -177,8 +177,10 @@ check(fails(fn() => $admin()->ai($info, 'manual', false)) === 'none' && (int)$db
 $log = $db->fetchAll("SELECT action, actor FROM mailboxlog WHERE mailboxid = ? AND action LIKE 'ai\\_%' ORDER BY id", [$info]);
 check($log === [['action' => 'ai_auto', 'actor' => '1555'], ['action' => 'ai_manual', 'actor' => '1555']], 'Mode changes logged with the administrator: ' . json_encode($log));
 $grant(1, 50, false);
-check(fails(fn() => $admin()->ai($info, 'auto', true)) === 'MAIL_DENIED/403', 'Access of the tenant off: the mode cannot be changed');
+check(fails(fn() => $admin()->ai($info, 'auto', true)) === 'MAIL_AI_UNAVAILABLE' && $db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$info]) === 'manual', 'Access of the tenant off: hints cannot be switched on or changed');
+check(fails(fn() => $admin()->ai($info, 'off', false)) === 'none' && $db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$info]) === 'off', 'Access of the tenant off: switching off stays possible');
 $release();
+check(fails(fn() => $admin()->ai($info, 'manual', false)) === 'MAIL_AI_CONFIRM' && fails(fn() => $admin()->ai($info, 'manual', true)) === 'none', 'Back on only with a new confirmation');
 
 // --- Requests of members: editors only, messages of the INBOX, repeated clicks free, failed checks only on retry ---
 $stock = $import($info, 'Älterer Bestand', 'Wir benötigen bis Freitag ein Angebot.', false);
@@ -650,7 +652,7 @@ check($inbox(1551)->messages($stockBox, 1, Mail_Model_Inbox::filter(['aistate' =
 	'The filter shows the same 26; showing the offer creates nothing');
 // Only the single shared INBOX of a mailbox with hints, for its members; editors start, others see no start.
 check($inbox(1551)->bulkOffer(null, null, [], $utc) === null && $inbox(1551)->bulkOffer(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc) === null
-	&& $inbox(1557)->bulkOffer($personal, null, [], $utc) === null && $inbox(1551)->bulkOffer($sales, null, [], $utc) === null, 'No offer for all inboxes, a subfolder, a personal mailbox or hints off');
+	&& $inbox(1557)->bulkOffer($personal, null, [], $utc) === null && $inbox(1551)->bulkOffer($sales, null, [], $utc) === null, 'No offer for all inboxes, a subfolder, a personal mailbox without its owner\'s release or hints off');
 check(fails(fn() => $inbox(1556, 2)->bulkOffer($stockBox, null, [], $utc)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1556, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $inbox(1555)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1551, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_DENIED/403'
 	&& fails(fn() => $inbox(1551)->bulkStart(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404'

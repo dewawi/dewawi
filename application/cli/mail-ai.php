@@ -1,6 +1,7 @@
 <?php
 
-// AI hints for shared inboxes (docs/mail-inbox.md, "KI-Hinweise"). Schedule once per installation, every 5 minutes:
+// AI hints for shared inboxes and personal inboxes their owners released (docs/mail-inbox.md, "KI-Hinweise"). Schedule
+// once per installation, every 5 minutes:
 //   */5 * * * * APPLICATION_ENV=production php /path/to/dewawi/application/cli/mail-ai.php --mode=run
 // Each item is sent with the own key its tenant's administrator stored in DEWAWI, decrypted with
 // configs/mail-credentials.key only for that tenant. No variable, other file or credential of the server is used for a key.
@@ -21,7 +22,8 @@ try {
 	$mode = 'status';
 	foreach (array_slice($argv, 1) as $argument) {
 		if ($argument === '--help') {
-			echo "AI hints for shared inboxes. Schedule once per installation every 5 minutes with --mode=run; the IMAP schedule stays separate.\n"
+			echo "AI hints for shared inboxes and personal inboxes their owners released. Schedule once per installation every 5 minutes with --mode=run;\n"
+				. "the IMAP schedule (mail-sync.php, every minute) stays separate. Both kinds of mailbox share the access and daily limit of their company.\n"
 				. "Modes: --mode=status (default; no key, no network access), --mode=run (the only mode that sends messages for analysis).\n"
 				. "Keys: only the own key a tenant's administrator stored in DEWAWI (Settings > Company and users > Artificial intelligence).\n"
 				. "Output: JSON with counters and status codes only; never message content or a key. See docs/mail-inbox.md.\n";

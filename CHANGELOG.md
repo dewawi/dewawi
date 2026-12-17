@@ -169,6 +169,17 @@ Entwicklungsstand.
   keine; automatische Wiederholungen zählen dazu und warten hinter neuen Nachrichten und
   Einzelprüfungen) und setzt an den folgenden Tagen
   fort. Siehe [vorhandene Nachrichten](docs/mail-inbox.md#check-of-existing-messages-e41b).
+- KI-Hinweise für das eigene persönliche Postfach: Unter *E-Mail → Postfächer verwalten → (eigenes
+  Postfach) → KI-Hinweise* wählt allein der Eigentümer „Aus“ (Standard), „Nur auf Anfrage“ oder
+  „Neue Nachrichten automatisch prüfen“; das Einschalten zeigt den Hinweis zur Übermittlung und
+  wird als Freigabe des Eigentümers protokolliert. Jedes persönliche Postfach wird einzeln
+  freigegeben; ohne diese Freigabe gilt ein gespeicherter Modus als „Aus“. Geprüft werden nur der
+  Posteingang auf dem Mailserver und dort nur echte Neueingänge (nicht Erstabruf, alter Bestand,
+  verschobene Nachrichten oder eigene Kopien); einzelne Nachrichten mit „Mit KI prüfen“,
+  ungeprüfte gesammelt mit „Ungeprüfte Nachrichten mit KI prüfen“. Persönliche und gemeinsame
+  Postfächer nutzen den Zugang und das Tageslimit des Unternehmens gemeinsam; die Seite
+  *Künstliche Intelligenz* nennt nur die Zahl der freigegebenen persönlichen Postfächer. Siehe
+  [persönliche Postfächer](docs/mail-inbox.md#personal-mailboxes).
 
 ### Verbesserungen
 
@@ -256,6 +267,18 @@ Entwicklungsstand.
   nach einem Mandantenwechsel zurück in den bisherigen Mandanten dessen Postfächer über die dort
   verbliebenen Mitgliedschaften weiter lesen und KI-Prüfungen anfordern; das ist nicht mehr
   möglich.
+- KI-Hinweise persönlicher Postfächer: Hinweise, Filter, Fortschritt und Protokoll der KI sieht
+  nur der Eigentümer – weder die Administration noch andere Benutzer (auch nicht als hinzugefügte
+  Mitglieder), andere Mandanten oder ein umgeschalteter Mandant. Rechte werden bei der Anfrage, vor
+  dem Senden und vor dem Übernehmen eines Ergebnisses geprüft. „Aus“, das Entfernen des Postfachs,
+  ein anderes Mailkonto sowie Deaktivieren, Löschen oder Verschieben des Eigentümers beenden die
+  Freigabe in derselben Transaktion; wartende und laufende Prüfungen verfallen, späte Antworten
+  werden verworfen, auch bei sofortiger neuer Freigabe. „Restliche Prüfung beenden“ ist dagegen
+  kein Widerruf: ein laufender Aufruf behält sein Ergebnis, Einzelprüfungen und Neueingänge bleiben.
+- E-Mail: Mitgliederliste und Verlauf eines Postfachs zeigen von einem Konto, das in einen anderen
+  Mandanten verschoben wurde, keine Profildaten aus diesem Mandanten mehr (Name, E-Mail-Adresse),
+  sondern „Konto eines anderen Mandanten“ mit „Ohne Zugriff“; es lässt sich weiterhin entfernen.
+  Ebenso nennt das Protokoll der KI-Seite keine Namen solcher Konten.
 - Benutzerverwaltung: „Kopieren“ legte ein aktives Konto mit dem Passwort, der E-Mail-Adresse
   und dem gespeicherten SMTP-Passwort des Originals an; mit dem Passwort des Originals ließ sich
   die Kopie anmelden. Eine Kopie übernimmt jetzt Profil und Rechte, ist aber wie ein neuer
@@ -480,8 +503,8 @@ Entwicklungsstand.
   wartende und laufende Prüfungen; der Worker prüft Zugang und Schlüssel vor dem Senden und vor dem
   Übernehmen erneut. `enabled = 0` und eine unlesbare `configs/mail.ini` halten alle Übertragungen an.
 - Bestandsprüfung (E4.1b): Start und Abbruch nur per POST mit CSRF-Token durch Mitglieder mit
-  Bearbeitungsrecht, nur im einzelnen gemeinsamen Posteingang (keine Unterordner, nicht unter „Alle
-  Posteingänge“, keine persönlichen Postfächer). Der Start ist an die angezeigte Auswahl gebunden
+  Bearbeitungsrecht (im persönlichen Postfach nur durch den Eigentümer), nur im einzelnen
+  Posteingang (keine Unterordner, nicht unter „Alle Posteingänge“). Der Start ist an die angezeigte Auswahl gebunden
   (Prüfsumme über Mandant, Benutzer, Postfach, Filter, Anzahl und die geordneten übernommenen
   Nachrichten); der Server prüft Rechte und Auswahl beim Start erneut und reiht genau diese
   Nachrichten ein. Jede Abweichung, auch eine gleich große andere Auswahl, startet nichts und zeigt
@@ -890,7 +913,8 @@ Entwicklungsstand.
   *unklar*; sie wird dann weder abgelegt noch zugeordnet. Die Liste
   der Entwürfe zeigt die 100 zuletzt geänderten. Keine Vorlagen, Serienbriefe, zeitversetzter
   Versand oder KI-Antwortvorschläge.
-- KI-Hinweise: nur gemeinsame Postfächer und deren Posteingang, keine Anhänge, Zusammenfassungen
+- KI-Hinweise: nur der Posteingang gemeinsamer und vom Eigentümer freigegebener persönlicher
+  Postfächer (keine anderen Ordner, keine importierten Dateien), keine Anhänge, Zusammenfassungen
   nur auf Deutsch. Die Qualität der Vorschläge und die tatsächlichen Kosten sind nur im Betrieb
   messbar; die Tests verwenden einen simulierten Dienst. Bereits übermittelte Inhalte lassen sich
   durch Abschalten nicht zurückholen.

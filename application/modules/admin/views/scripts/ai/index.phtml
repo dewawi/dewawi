@@ -20,7 +20,7 @@ if ($s['stop']) [$state, $tone, $next] = ['ADMIN_AI_STATE_STOPPED', 'warning', $
 elseif ($stored && !$s['readable']) [$state, $tone, $next] = [$access['enabled'] ? 'ADMIN_AI_STATE_ON' : 'ADMIN_AI_STATE_OFF', 'danger', 'ADMIN_AI_NEXT_UNREADABLE'];
 elseif (!$stored) [$state, $tone, $next] = ['ADMIN_AI_STATE_OFF', 'info', 'ADMIN_AI_NEXT_KEY'];
 elseif (!$access['enabled']) [$state, $tone, $next] = ['ADMIN_AI_STATE_OFF', 'info', 'ADMIN_AI_NEXT_ENABLE'];
-elseif (!$s['released']) [$state, $tone, $next] = ['ADMIN_AI_STATE_ON', 'info', 'ADMIN_AI_NEXT_MAILBOX'];
+elseif (!$s['released'] && !$s['personal']) [$state, $tone, $next] = ['ADMIN_AI_STATE_ON', 'info', 'ADMIN_AI_NEXT_MAILBOX'];
 elseif ($s['paused']) [$state, $tone, $next] = ['ADMIN_AI_STATE_ON', 'warning', 'ADMIN_AI_NEXT_PAUSED'];
 elseif ($s['remaining'] === 0) [$state, $tone, $next] = ['ADMIN_AI_STATE_ON', 'warning', 'ADMIN_AI_NEXT_LIMIT'];
 elseif (!$s['done']) [$state, $tone, $next] = ['ADMIN_AI_STATE_ON', 'info', 'ADMIN_AI_NEXT_FIRST'];
@@ -42,7 +42,8 @@ $test = $s['test']['testresult'] ?? null;
 			<dt><?php echo $e($t('ADMIN_AI_PROVIDER')); ?></dt><dd><?php echo $e($t('ADMIN_AI_PROVIDER_VALUE')); ?></dd>
 			<dt><?php echo $e($t('ADMIN_AI_KEY')); ?></dt><dd data-ai-key><?php echo $e($t($stored ? ($s['readable'] ? 'ADMIN_AI_KEY_STORED' : 'ADMIN_AI_KEY_UNREADABLE') : 'ADMIN_AI_KEY_MISSING')); ?></dd>
 			<?php if ($stored): ?><dt><?php echo $e($t('ADMIN_AI_TEST')); ?></dt><dd data-ai-test><?php echo $e($test ? $t('ADMIN_AI_RESULT_' . strtoupper($test)) . ' · ' . $time($s['test']['tested']) : $t('ADMIN_AI_TEST_NONE')); ?></dd><?php endif; ?>
-			<dt><?php echo $e($t('ADMIN_AI_MAILBOXES')); ?></dt><dd><?php echo $s['released'] ? $e(implode(', ', array_map(fn(array $box) => $box['name'] . ' (' . $t('MAIL_AI_MODE_' . strtoupper($box['aimode'])) . ')', $s['released']))) : $e($t($s['mailboxes'] ? 'ADMIN_AI_MAILBOXES_NONE' : 'ADMIN_AI_MAILBOXES_EMPTY')); ?></dd>
+			<dt><?php echo $e($t('ADMIN_AI_MAILBOXES')); ?></dt><dd><?php echo implode('<br>', array_map($e, array_filter([$s['released'] ? implode(', ', array_map(fn(array $box) => $box['name'] . ' (' . $t('MAIL_AI_MODE_' . strtoupper($box['aimode'])) . ')', $s['released'])) : null,
+				$s['personal'] ? sprintf($t('ADMIN_AI_MAILBOXES_PERSONAL'), $s['personal']) : null]) ?: [$t($s['mailboxes'] ? 'ADMIN_AI_MAILBOXES_NONE' : 'ADMIN_AI_MAILBOXES_EMPTY')])); ?></dd>
 		</dl>
 
 		<form class="dw-ai-access__form" method="post" action="<?php echo $e($url('save')); ?>" data-autosave="false" autocomplete="off">

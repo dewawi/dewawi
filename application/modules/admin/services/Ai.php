@@ -58,8 +58,12 @@ final class Admin_Service_Ai
 			'today' => $day, 'month' => $month, 'day' => $today, 'remaining' => max(0, $access['daily'] - $day['calls']),
 			'mailboxes' => $mailboxes, 'released' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] !== 'off')),
 			'auto' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] === 'auto')),
+			// Personal mailboxes only as a number: their owners decide, administrators see no names or contents.
+			'personal' => (int)$this->db->fetchOne("SELECT COUNT(*) FROM mailbox b WHERE b.clientid = ? AND b.type = 'personal' AND b.deleted = 0 AND b.aimode <> 'off' AND " . Mail_Service_Ai::released('b'), [$this->clientId]),
 			'waiting' => ($items['queued'] ?? 0) + ($items['waiting'] ?? 0) + ($items['running'] ?? 0), 'done' => $items['done'] ?? 0, 'paused' => $pause['reason'] ?? null,
-			'log' => $this->db->fetchAll('SELECT l.action, l.created, u.name AS actorname FROM mailaiaccesslog l LEFT JOIN user u ON u.id = l.actor WHERE l.clientid = ? ORDER BY l.id DESC LIMIT 10', [$this->clientId])];
+			// Names only of accounts of this tenant: an account moved to another tenant shows no profile data from there.
+			'log' => $this->db->fetchAll('SELECT l.action, l.created, u.name AS actorname FROM mailaiaccesslog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC LIMIT 10',
+				[$this->clientId])];
 	}
 
 	/**

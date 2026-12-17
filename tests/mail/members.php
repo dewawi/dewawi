@@ -105,4 +105,22 @@ $db->delete('mailboxuser', ['mailboxid = ?' => $box, 'userid = ?' => 103]);
 
 check($db->fetchAll('SELECT * FROM mailboxlog WHERE mailboxid = ? AND id <= ? ORDER BY id', [$box, (int)$history[0]['id']]) === $history, 'Older log entries unchanged');
 check(array_column($admin()->history($box), 'action') === array_reverse(array_merge(array_column($history, 'action'), $log())), 'The history view lists exactly the logged changes');
+
+// A member moved to another tenant (A to B) keeps the entry here, without access and without any profile data from B, also
+// after a change of name and address in B; back in A the account has access again; the entry can be removed safely.
+$admin()->member($box, 104, true, false, true);
+$db->update('user', ['clientid' => 2], ['id = ?' => 104]);
+$db->update('user', ['name' => 'Neuer Name in B', 'email' => 'neu@tenant-b.test'], ['id = ?' => 104]);
+$moved = array_values(array_filter($admin()->members($box)['members'], static fn(array $row) => (int)$row['id'] === 104));
+$seen = json_encode([$admin()->members($box), $admin()->history($box)]);
+check(count($moved) === 1 && $moved[0]['name'] === null && $moved[0]['email'] === null && !(int)$moved[0]['active'] && !str_contains($seen, 'Neuer Name') && !str_contains($seen, 'tenant-b')
+	&& !in_array(104, array_map('intval', array_column($admin()->members($box)['candidates'], 'id')), true), 'Moved to tenant B: listed without access and without B\'s profile data: ' . json_encode($moved));
+$db->update('user', ['clientid' => 1], ['id = ?' => 104]);
+$back = array_values(array_filter($admin()->members($box)['members'], static fn(array $row) => (int)$row['id'] === 104));
+check($back[0]['name'] === 'Neuer Name in B' && (int)$back[0]['active'] === 1 && in_array('Neuer Name in B', array_column($admin()->history($box), 'username'), true), 'Back in tenant A: access and name again');
+$db->update('user', ['clientid' => 2], ['id = ?' => 104]);
+$admin()->member($box, 104, false, false);
+check($member(104) === false && array_slice($log(104), -1) === ['member_removed'] && !str_contains(json_encode($admin()->history($box)), 'Neuer Name'), 'The moved account is removed safely, logged without its name');
+$db->update('user', ['clientid' => 1, 'name' => 'Member log 104', 'email' => null], ['id = ?' => 104]);
+
 echo "PASS: $checks membership log checks\n";

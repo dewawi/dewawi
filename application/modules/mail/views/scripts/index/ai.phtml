@@ -1,8 +1,9 @@
 <?php
 // AI hint of a message (message page and its bounded refresh while a check waits or runs): a result to be checked against
-// the original, the state of a check, or the request of a check for editors. Nothing here changes the message. A message
-// of a check of existing messages (queued or waiting for a retry) may wait for days, so it is not refreshed; editors may
-// check it now.
+// the original, the state of a check, or the request of a check for editors of a shared and the owner of a personal
+// mailbox; members without the edit permission learn why they cannot check a message where a check is offered. Nothing
+// here changes the message. A message of a check of existing messages (queued or waiting for a retry) may wait for days,
+// so it is not refreshed; editors may check it now.
 $e = fn($value) => $this->escape((string)$value);
 $ai = $this->ai;
 $message = $this->message;
@@ -38,7 +39,7 @@ $waiting = in_array($state, ['waiting', 'running'], true) && !$queued;
 	<p role="status"><?php echo $e($this->translate($state === 'running' ? 'MAIL_AI_RUNNING' : 'MAIL_AI_WAITING')); ?><?php if ($ai['delay']): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_DELAY_' . strtoupper($ai['delay']))); ?></span><?php endif; ?></p>
 	<?php elseif ($queued): ?>
 	<p role="status"><?php echo $e($this->translate('MAIL_AI_QUEUED')); ?><?php if ($ai['delay']): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_WAIT_' . strtoupper($ai['delay']))); ?></span><?php endif; ?></p>
-	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW', false, false); ?>
+	<?php if ($ai['canrequest']) echo $form('MAIL_AI_CHECK_NOW', false, false); elseif ($ai['reader']) echo '<p class="dw-mail-muted">' . $e($this->translate('MAIL_AI_READER')) . '</p>'; ?>
 	<?php elseif ($state === 'manual'): ?>
 	<p><?php echo $e($this->translate('MAIL_AI_MANUAL')); ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_MANUAL_' . strtoupper((string)$job['error']))); ?></span></p>
 	<?php elseif ($state === 'failed'): ?>
@@ -46,6 +47,8 @@ $waiting = in_array($state, ['waiting', 'running'], true) && !$queued;
 	<?php if ($ai['canrequest']): ?>
 	<?php if ($job['error'] === 'unclear'): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_RETRY_COST')); ?></p><?php endif; ?>
 	<?php echo $form('MAIL_AI_RETRY', true, false); ?>
+	<?php elseif ($ai['reader']): ?>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_READER')); ?></p>
 	<?php endif; ?>
 	<?php else: ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_REQUEST_NOTE')); ?></p>

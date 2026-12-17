@@ -4,8 +4,8 @@
  * Background processing of AI hints (application/cli/mail-ai.php), one message per call. Each item is sent with the
  * own access of its tenant (Mail_Service_Ai::access()), never another tenant's. A work item is reserved in a short transaction (state, generation, the tenant's daily count and the access
  * it is sent with), the call runs without any database lock and its result is taken over only when the item is still
- * the running one of the same generation and the access, the mailbox mode, the message and, for a requested check, the
- * requesting editor still allow it; otherwise the result is dropped. Calls are limited per run and per tenant and UTC
+ * the running one of the same generation and the access, the mailbox mode (for a personal mailbox: its owner's release),
+ * the message and, for a requested check, the requesting editor or owner still allow it; otherwise the result is dropped. Calls are limited per run and per tenant and UTC
  * day; failed calls count. Tenants take turns: the one with the fewest calls in this run and today goes first. Within
  * a tenant new arrivals and requested checks go first; messages of a check of existing messages (E4.1b, origin 'bulk',
  * queued or waiting for a retry) follow only while the tenant has room below its share of the daily limit for them
@@ -104,10 +104,12 @@ final class Mail_Service_AiWorker
 
 	/**
 	 * Expired waiting work, interrupted calls and work that is no longer allowed: of tenants without an active access
-	 * (also while the operator stops the service, so nothing old is sent when it is enabled again), of removed mailboxes
-	 * or of a mailbox whose mode no longer covers it. A check of existing messages stops for the same reasons and when the
-	 * editor who started it may no longer edit the mailbox; its remaining messages are dropped, and one without open
-	 * messages is done. Queued messages never expire: they are reserved only when there is room. @return int discarded items
+	 * (also while the operator stops the service, so nothing old is sent when it is enabled again), of removed mailboxes,
+	 * of personal mailboxes without their owner's release (Mail_Service_Ai::released()) or of a mailbox whose mode no
+	 * longer covers it. A check of existing messages stops for the same reasons and when the user who started it may no
+	 * longer edit the mailbox; its remaining messages are dropped, and one without open messages is done. Queued messages
+	 * never expire: they are reserved only when there is room. The release is read without locks and the items are then
+	 * ended by id, state and generation, so a request made meanwhile stays. @return int discarded items
 	 */
 	private function clean(): int
 	{
@@ -117,12 +119,18 @@ final class Mail_Service_AiWorker
 		$inactive = array_values(array_filter(array_map('intval', $this->db->fetchCol("SELECT clientid FROM mailai WHERE state IN ('waiting', 'queued') UNION SELECT clientid FROM mailaibulk WHERE state = 'active'")),
 			fn(int $client) => !Mail_Service_Ai::access($this->db, $client)['active']));
 		$tenant = static fn(string $alias) => $inactive ? "$alias.clientid IN (" . implode(',', $inactive) . ')' : '0 = 1';
-		$this->db->query("UPDATE mailaibulk k JOIN mailbox b ON b.clientid = k.clientid AND b.id = k.mailboxid SET k.state = 'stopped', k.finished = ? WHERE k.state = 'active' AND ({$tenant('k')}"
-			. " OR b.deleted = 1 OR b.type <> 'shared' OR b.aimode NOT IN ('manual', 'auto') OR NOT EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid"
-			. ' AND eu.activated = 1 AND eu.deleted = 0 WHERE e.clientid = k.clientid AND e.mailboxid = k.mailboxid AND e.userid = k.requestedby AND e.canwork = 1))', [$now]);
-		$discarded = $this->db->query("UPDATE mailai a JOIN mailbox b ON b.clientid = a.clientid AND b.id = a.mailboxid LEFT JOIN mailaibulk k ON k.id = a.bulkid SET a.state = 'discarded', a.finished = ?"
-			. " WHERE a.state IN ('waiting', 'queued') AND ({$tenant('a')} OR b.deleted = 1 OR b.type <> 'shared' OR b.aimode NOT IN ('manual', 'auto') OR (a.origin = 'auto' AND b.aimode <> 'auto')"
-			. " OR (a.origin = 'bulk' AND (k.id IS NULL OR k.state <> 'active')))", [$now])->rowCount();
+		$gone = "b.deleted = 1 OR b.aimode NOT IN ('manual', 'auto') OR NOT " . Mail_Service_Ai::released('b');
+		$stopped = array_map('intval', $this->db->fetchCol("SELECT k.id FROM mailaibulk k JOIN mailbox b ON b.clientid = k.clientid AND b.id = k.mailboxid WHERE k.state = 'active' AND ({$tenant('k')} OR $gone"
+			. ' OR NOT EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0'
+			. " WHERE e.clientid = k.clientid AND e.mailboxid = k.mailboxid AND e.userid = k.requestedby AND (b.type = 'shared' AND e.canwork = 1 OR b.type = 'personal' AND b.owneruserid = k.requestedby)))"));
+		if ($stopped) $this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ? WHERE state = 'active' AND id IN (" . implode(',', $stopped) . ')', [$now]);
+		$discarded = 0;
+		$items = $this->db->fetchAll("SELECT a.id, a.state, a.generation FROM mailai a JOIN mailbox b ON b.clientid = a.clientid AND b.id = a.mailboxid LEFT JOIN mailaibulk k ON k.id = a.bulkid"
+			. " WHERE a.state IN ('waiting', 'queued') AND ({$tenant('a')} OR $gone OR (a.origin = 'auto' AND b.aimode <> 'auto') OR (a.origin = 'bulk' AND (k.id IS NULL OR k.state <> 'active')))");
+		foreach (array_chunk($items, 500) as $chunk) {
+			$keys = implode(' OR ', array_map(static fn(array $item) => '(id = ' . (int)$item['id'] . ' AND generation = ' . (int)$item['generation'] . ' AND state = \'' . ($item['state'] === 'queued' ? 'queued' : 'waiting') . '\')', $chunk));
+			$discarded += $this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE $keys", [$now])->rowCount();
+		}
 		$this->db->query("UPDATE mailaibulk k SET k.state = 'done', k.finished = ? WHERE k.state = 'active' AND NOT EXISTS (SELECT 1 FROM mailai a WHERE a.bulkid = k.id AND a.state IN ('queued', 'waiting', 'running'))", [$now]);
 		return $discarded;
 	}
@@ -164,23 +172,24 @@ final class Mail_Service_AiWorker
 
 	/**
 	 * Whether the item in this state and generation may still be processed: with $access, the tenant's access still
-	 * active and unchanged (before sending, reserve() checks it); mailbox shared and in a mode that covers it, the
-	 * unchanged message in its INBOX; an automatic item only while the request is open or in progress and on the server,
-	 * a requested one only while the requesting user is an active editor of the mailbox; a message of a check of existing
-	 * messages also only while it is on the server and, before sending, while that check is active (a result of a call
-	 * already made when it was stopped is kept).
+	 * active and unchanged (before sending, reserve() checks it); mailbox shared, or personal and released by its owner
+	 * (Mail_Service_Ai::released()), in a mode that covers it, the unchanged message in its INBOX (in a personal mailbox
+	 * only the INBOX on the server); an automatic item only while it is on the server and, in a shared mailbox, while the
+	 * request is open or in progress; a requested one only while the requesting user is an active editor of the shared
+	 * mailbox or the owner of the personal one; a message of a check of existing messages also only while it is on the
+	 * server and, before sending, while that check is active (a result of a call already made when it was stopped is kept).
 	 */
 	private function allowed(array $job, string $state, ?array $access = null): bool
 	{
 		$now = $access ? Mail_Service_Ai::access($this->db, (int)$job['clientid']) : null;
 		if ($now && (!$now['active'] || $now['keyid'] !== $access['keyid'])) return false;
-		$origin = $job['origin'] === 'auto' ? "b.aimode = 'auto' AND m.workstate IN ('open', 'progress') AND m.serverremoved IS NULL"
+		$origin = $job['origin'] === 'auto' ? "b.aimode = 'auto' AND m.serverremoved IS NULL AND (b.type = 'personal' OR m.workstate IN ('open', 'progress'))"
 			: "b.aimode IN ('manual', 'auto') AND EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0"
-				. ' WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = a.requestedby AND e.canwork = 1)';
+				. " WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = a.requestedby AND (b.type = 'shared' AND e.canwork = 1 OR b.type = 'personal' AND b.owneruserid = a.requestedby))";
 		if ($job['origin'] === 'bulk') $origin .= ' AND m.serverremoved IS NULL' . ($state === 'running' ? '' : " AND EXISTS (SELECT 1 FROM mailaibulk k WHERE k.id = a.bulkid AND k.state = 'active')");
 		return (bool)$this->db->fetchOne('SELECT 1 FROM mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid AND m.mailboxid = a.mailboxid AND m.rawsha256 = a.rawsha256'
-			. " JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid WHERE a.id = ? AND a.state = ? AND a.generation = ? AND b.deleted = 0 AND b.type = 'shared'"
-			. " AND (m.folder = 'INBOX' OR m.folder IS NULL) AND $origin", [(int)$job['id'], $state, (int)$job['generation']]);
+			. ' JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid WHERE a.id = ? AND a.state = ? AND a.generation = ? AND b.deleted = 0 AND ' . Mail_Service_Ai::released('b')
+			. " AND (m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared') AND $origin", [(int)$job['id'], $state, (int)$job['generation']]);
 	}
 
 	/**

@@ -211,8 +211,9 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Mit KI prüfen / Erneut versuchen: requests the AI hint of a message (editors, shared INBOX with hints shown). A
-	 * repeated click changes nothing; a failed check is repeated only with retry=1. Back to the message, which shows the state.
+	 * Mit KI prüfen / Erneut versuchen: requests the AI hint of a message of an INBOX whose hints are shown (editors of a
+	 * shared, the owner of a personal mailbox). A repeated click changes nothing; a failed check is repeated only with
+	 * retry=1. Back to the message, which shows the state.
 	 */
 	public function analyseAction()
 	{
