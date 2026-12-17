@@ -47,8 +47,10 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 	<ul class="dw-mail-members">
 		<?php foreach ($this->members['members'] as $member): ?>
 		<li><span><?php echo $e($member['name']); ?><?php if ((int)$member['id'] === $this->self): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MEMBER_YOU')); ?></span><?php endif; ?>
-			<span class="dw-mail-muted dw-mail-member-right"><?php echo $e($this->translate((int)$member['canwork'] ? 'MAIL_MEMBER_RIGHT_WORK' : 'MAIL_MEMBER_RIGHT_READ')); ?><?php if ((int)$member['cansend']): ?> · <?php echo $e($this->translate('MAIL_MEMBER_RIGHT_SEND')); ?><?php endif; ?></span></span>
+			<span class="dw-mail-muted dw-mail-member-right"><?php if (!(int)$member['active']): ?><?php echo $e($this->translate('MAIL_MEMBER_INACTIVE')); ?><?php else: ?><?php echo $e($this->translate((int)$member['canwork'] ? 'MAIL_MEMBER_RIGHT_WORK' : 'MAIL_MEMBER_RIGHT_READ')); ?><?php if ((int)$member['cansend']): ?> · <?php echo $e($this->translate('MAIL_MEMBER_RIGHT_SEND')); ?><?php endif; ?><?php endif; ?></span></span>
 			<span class="dw-mail-member-actions">
+				<?php // Without access only removal is left: permissions are granted to active accounts of this tenant only. ?>
+				<?php if ((int)$member['active']): ?>
 				<?php echo $post('member', (int)$member['canwork'] ? 'MAIL_MEMBER_READ_ONLY' : 'MAIL_MEMBER_ALLOW_WORK', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => (int)$member['canwork'] ? 'read' : 'work', 'user' => (int)$member['id']]); ?>
 				<?php if ((int)$member['cansend']): ?>
 				<?php echo $post('member', 'MAIL_MEMBER_DENY_SEND', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'nosend', 'user' => (int)$member['id']]); ?>
@@ -59,6 +61,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 					<button type="submit" class="dw-btn dw-btn--sm dw-btn--ghost"><?php echo $e($this->translate('MAIL_MEMBER_ALLOW_SEND')); ?></button></form>
 				<?php else: ?>
 				<?php echo $post('member', 'MAIL_MEMBER_ALLOW_SEND', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'send', 'user' => (int)$member['id']]); ?>
+				<?php endif; ?>
 				<?php endif; ?>
 				<?php echo $post('member', 'MAIL_MEMBER_REMOVE', 'dw-btn dw-btn--sm dw-btn--ghost', ['op' => 'remove', 'user' => (int)$member['id']]); ?>
 			</span></li>

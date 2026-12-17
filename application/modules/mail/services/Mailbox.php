@@ -451,7 +451,9 @@ class Mail_Service_Mailbox
 	{
 		$row = $this->sharedAdmin($id);
 		return [
-			'members' => $this->db->fetchAll('SELECT u.id, u.name, u.email, mu.canwork, mu.cansend FROM mailboxuser mu JOIN user u ON u.id = mu.userid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name, u.id', [$this->clientId, (int)$row['id']]),
+			// Deactivated, deleted and moved accounts stay listed, without access (DEEC_Mail_Access::context()), until removed.
+			'members' => $this->db->fetchAll('SELECT u.id, u.name, u.email, mu.canwork, mu.cansend, (u.clientid = mu.clientid AND u.activated = 1 AND u.deleted = 0) AS active'
+				. ' FROM mailboxuser mu JOIN user u ON u.id = mu.userid WHERE mu.clientid = ? AND mu.mailboxid = ? ORDER BY u.name, u.id', [$this->clientId, (int)$row['id']]),
 			'candidates' => $this->db->fetchAll('SELECT u.id, u.name FROM user u WHERE u.clientid = ? AND u.activated = 1 AND u.deleted = 0 AND NOT EXISTS (SELECT 1 FROM mailboxuser mu WHERE mu.clientid = ? AND mu.mailboxid = ? AND mu.userid = u.id) ORDER BY u.name, u.id',
 				[$this->clientId, $this->clientId, (int)$row['id']]),
 		];

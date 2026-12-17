@@ -285,6 +285,7 @@ return [
 	'MAIL_NOTICE_WORK_ASSIGN' => 'Die Anfrage wurde übergeben.',
 	'MAIL_NOTICE_CONFLICT' => 'Diese Anfrage wurde inzwischen geändert. Angezeigt wird der aktuelle Stand; wiederholen Sie Ihre Aktion bei Bedarf.',
 	'MAIL_MEMBER_RIGHT_READ' => 'Lesen',
+	'MAIL_MEMBER_INACTIVE' => 'Ohne Zugriff: Konto deaktiviert, gelöscht oder einem anderen Mandanten zugeordnet',
 	'MAIL_MEMBER_RIGHT_WORK' => 'Lesen und gemeinsam bearbeiten',
 	'MAIL_MEMBER_ALLOW_WORK' => 'Bearbeiten erlauben',
 	'MAIL_MEMBER_READ_ONLY' => 'Nur lesen',

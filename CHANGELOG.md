@@ -172,6 +172,10 @@ Entwicklungsstand.
 
 ### Verbesserungen
 
+- E-Mail: In den Postfachdetails sind Mitglieder, deren Konto deaktiviert, gelöscht oder einem
+  anderen Mandanten zugeordnet ist, als „Ohne Zugriff“ gekennzeichnet; für sie wird nur noch
+  „Entfernen“ angeboten. Die Schaltflächen der Mitgliederliste brechen auf dem Telefon nicht mehr
+  mitten im Wort um.
 - E-Mail-Abruf jede Minute (E1B.4): Neue Nachrichten erscheinen in der Regel innerhalb
   einer Minute. Zwischen vollständigen Abgleichen fragt der Abruf nur noch neue
   Nachrichten ab (`UID SEARCH UID n:*`); bei jedem Zweifel (geänderte UIDVALIDITY,

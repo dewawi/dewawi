@@ -285,6 +285,7 @@ return [
 	'MAIL_NOTICE_WORK_ASSIGN' => 'The request has been handed over.',
 	'MAIL_NOTICE_CONFLICT' => 'This request was changed in the meantime. Its current state is shown; repeat your action if needed.',
 	'MAIL_MEMBER_RIGHT_READ' => 'Read',
+	'MAIL_MEMBER_INACTIVE' => 'No access: account deactivated, deleted or assigned to another client',
 	'MAIL_MEMBER_RIGHT_WORK' => 'Read and work on requests',
 	'MAIL_MEMBER_ALLOW_WORK' => 'Allow working on requests',
 	'MAIL_MEMBER_READ_ONLY' => 'Read only',

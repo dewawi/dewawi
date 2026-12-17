@@ -224,6 +224,12 @@ check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 93})[
 check('Übernehmen</button>' in section(reader.get(f'/mail/index/message/id/{VENTIL}')[1]), 'Granted permission shows the actions')
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'read', 'user': 93})[0] == 302 and action(reader, VENTIL, 'take', 0)[0] == 403, 'Withdrawn at once')
 check(admin.post(f'/mail/mailbox/member/id/{team}', {'op': 'work', 'user': 94})[0] == 302 and php(f'echo json_encode($db->fetchOne("SELECT COUNT(*) FROM mailboxuser WHERE mailboxid = {team} AND userid = 94"));') == '0', 'No permission for non-members')
+# A member without access (deactivated, deleted or moved to another tenant) stays listed until removed: marked, removal only.
+php("$db->update('user', ['activated' => 0], ['id = ?' => 93]); echo 'null';")
+for locale, mark, grant, remove in [('de_DE', 'Ohne Zugriff', 'Bearbeiten erlauben', 'Entfernen'), ('en_US', 'No access', 'Allow working on requests', 'Remove')]:
+    item = re.search(r'<li><span>Flow user 93.*?</li>', Session(4, locale=locale).get(f'/mail/mailbox/view/id/{team}')[1], re.S)
+    check(item is not None and mark in item.group(0) and grant not in item.group(0) and '>' + remove + '<' in item.group(0), 'Member without access not marked: ' + locale)
+php("$db->update('user', ['activated' => 1], ['id = ?' => 93]); echo 'null';")
 
 # Adding members: reading only unless the edit permission is chosen explicitly; an existing membership keeps its permission.
 member = lambda fields, session=admin, token=True: session.post(f'/mail/mailbox/member/id/{team}', fields, token)

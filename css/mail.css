@@ -161,7 +161,7 @@
 .dw-mail-work__assign { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1); }
 .dw-mail-work__assign .dw-select { width: auto; max-width: 14rem; }
 .dw-mail-member-right { display: block; }
-.dw-mail-member-actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); justify-content: flex-end; }
+.dw-mail-member-actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); justify-content: flex-end; overflow-wrap: normal; }
 
 @media (max-width: 767px) {
 	.dw-mail-list__work { width: auto; }

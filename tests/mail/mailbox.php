@@ -127,6 +127,13 @@ $admin->member($shared, 4, true, true);
 check($log($shared) === ['created', 'credential_changed', 'member_added', 'member_self_added'] && $db->fetchCol('SELECT userid FROM mailboxlog WHERE mailboxid = ? AND userid IS NOT NULL ORDER BY id', [$shared]) === ['1', '4'], 'Membership changes logged');
 $members = $admin->members($shared);
 check(array_column($members['members'], 'id') === ['1', '4'] && !in_array('3', array_column($members['candidates'], 'id'), true) && !in_array('6', array_column($members['candidates'], 'id'), true), 'Member candidates from the home tenant only');
+// Deactivated, deleted and moved accounts stay listed until removed, marked as without access.
+check(array_column($members['members'], 'active', 'id') == [1 => 1, 4 => 1], 'Active members marked as such');
+foreach ([['activated' => 0], ['deleted' => 1], ['clientid' => 2]] as $change) {
+	$db->update('user', $change, ['id = ?' => 1]);
+	check(array_column($admin->members($shared)['members'], 'active', 'id') == [1 => 0, 4 => 1], 'Member without access marked: ' . json_encode($change));
+	$db->update('user', ['activated' => 1, 'deleted' => 0, 'clientid' => 1], ['id = ?' => 1]);
+}
 $member = $service(1);
 check($member->find($shared)['role'] === 'member' && !$member->find($shared)['manage'] && $member->history($shared) === [], 'Members see status only');
 check(fails(fn() => $member->members($shared)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $member->act($shared, 'pause')) === 'MAIL_DENIED/403' && fails(fn() => $member->member($shared, 2, true, false)) === 'MAIL_NOT_FOUND/404', 'Members cannot administer');
