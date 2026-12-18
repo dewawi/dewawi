@@ -2045,6 +2045,34 @@ under way stays counted and its text is dropped.
   and `mailsuggest` (removed with its message), `029-mail-suggest-instruction.sql` the column
   `mailsuggest.instruction` (existing suggestions get none). Nothing existing is changed.
 
+### Anhänge und Firmenwissen (not released)
+
+Attachments and company documents are not processed for AI hints or reply suggestions. Only the
+own text of a mail (and, for suggestions, of the visible mails of its conversation in the same
+mailbox) is sent; a mail whose content is only in attachments is marked for a manual check and
+links to its attachments, a suggestion names what is missing as a placeholder. There is no tenant
+knowledge store, no upload, index or release for it, and nothing scans a company drive.
+
+Evaluation for a later, separately approved step (nothing of it is active):
+
+- **Readers at hand.** `Zend_Search_Lucene_Document_Docx`, `_Xlsx` and `_Pptx` (bundled in
+  `library/Zend`) read the text of Office Open XML files through `ZipArchive` and XML without
+  macros, external references or formula evaluation; PhpSpreadsheet (already a runtime library) can
+  read cell values without calculating. Both need limits of their own (packed and unpacked size,
+  number of parts, time, memory) before any use on received files.
+- **Text PDF.** No PDF text reader is part of DEWAWI (`tc-lib-pdf` writes PDFs). Options: the
+  poppler tool `pdftotext` (GPL, an external binary of the server, not packaged with DEWAWI) or a
+  PHP parser such as `smalot/pdfparser` (LGPL-3.0, PHP 7.1+, pure PHP; would be a new runtime
+  dependency in the release package). A missing reader must leave everything else working and show
+  the manual path.
+- **Still open.** The per-tenant store (upload of several files, a chosen folder, versions,
+  validity, visibility, separate releases for reading, external analysis and customer statements,
+  withdrawal), search, product/variant/language matching, conflicts between sources, re-checks of
+  access to findings, index and drafts after a withdrawal, backup and restore with rights and
+  versions, and the acceptance cases of the rest order (two variants, two versions, wrong language,
+  a blocked purchase price sheet, another tenant, a private attachment, a scan, a broken file and
+  an embedded instruction).
+
 ### Archivieren, Spam und Papierkorb (E4.3)
 
 Messages of one mailbox can be moved on its mail server into the archive, the junk folder or the
