@@ -417,6 +417,15 @@
 	$converted['_settings']['selection']['equipment']['hints'] = [$source['_settings']['selection']['equipment']['hints'][0]];
 	$converted['_settings']['selection']['hydraulics'] += ['return_field' => 'ruecklauf','flow_field' => 'volumenstrom'];
 	$check(json_decode($proposal['fields'],true) === json_decode(json_encode($converted,JSON_UNESCAPED_UNICODE),true),'Template proposal differs from the documented three steps: '.$proposal['fields']);
+	// Progress names only where their meaning is certain: operating data, model with equipment in one step, contact details;
+	// also under other step keys. Separate model and equipment steps, an unpublished selection or another order get none.
+	$names = static fn($fields): array => Shops_Model_FormConfig::stepNames(is_string($fields) ? json_decode($fields,true) : $fields);
+	$renamed = json_decode($proposal['fields'],true);
+	$renamed = ['betrieb' => $renamed['1'],'wahl' => $renamed['2'],'kontakt' => $renamed['3'],'_settings' => $renamed['_settings']];
+	$renamed['_settings']['selection']['step'] = 'betrieb'; $renamed['_settings']['selection']['equipment']['step'] = 'wahl';
+	$unpublished = $renamed; $unpublished['_settings']['selection'] = array_diff_key($unpublished['_settings']['selection'],array_flip(['storage','publication_key','catalog_key','catalog_revision','catalog_sha256','configuration_key','configuration_revision','configuration_sha256','configuration_formid']));
+	$check($names($proposal['fields']) === ['1' => 'OPERATING','2' => 'SELECTION','3' => 'CONTACT'] && $names($renamed) === ['betrieb' => 'OPERATING','wahl' => 'SELECTION','kontakt' => 'CONTACT']
+		&& $names($stored) === [] && $names($unpublished) === [],'Progress step names: '.json_encode([$names($proposal['fields']),$names($renamed),$names($stored),$names($unpublished)]));
 	$check($proposal['changes'] === [['PROPOSAL_MOVED','ausstattung','3','2','bergcold_choice'],['PROPOSAL_SETTING','3','2'],['PROPOSAL_REMOVED','3'],['PROPOSAL_RENAMED','4','3'],
 		['PROPOSAL_ORDER','1','einsatzbereich, medium, kuehlleistung, vorlauf_temp, umgebung_temp_max, erweitert, spreizung, differenzdruck'],
 		['PROPOSAL_COLUMNS','1','einsatzbereich 6, medium 6, glykol_typ 6, glykol_anteil 6, kuehlleistung 4, vorlauf_temp 4, umgebung_temp_max 4'],

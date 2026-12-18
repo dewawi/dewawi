@@ -551,6 +551,16 @@ requirements, known total and open reviews including `equipment_requirement_open
 descriptions or unselected options). Draft recovery keeps the earlier digest, so a changed offer
 is shown again instead of being sent silently.
 
+Guidance: a published three-step selection form (operating data, model and equipment, contact)
+shows named progress steps ("Operating data / Model & equipment / Contact & inquiry", narrow
+"Needs / Selection / Contact") with ticks for done steps and `aria-current="step"`; other forms keep
+the neutral "Step X of Y" and one-step forms show no bar. After a model choice the equipment area
+announces "Loading the equipment for …" directly below the chosen model (`aria-busy`, one status
+output, "Next" disabled, only the latest answer counts); a failed load keeps the model and offers
+"Try again" and "Change model". Factory packages and "Configure yourself" form one radio group: the
+own configuration releases the package and opens the single options, carries no option code and
+changes neither price nor digest; before a switch one hint names what is dropped and what stays.
+
 The success page states the storage once: with a verified model "Your inquiry for … has been saved
 under inquiry number …" with the total, otherwise with the number only, followed by the next step.
 A failed notification and a repeated submission keep their own wording; inquiries without a number

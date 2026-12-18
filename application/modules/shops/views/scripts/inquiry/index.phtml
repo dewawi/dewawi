@@ -28,8 +28,21 @@ $categories = $this->{'categories'};
 						<form method="post" id="inquiry-form" data-inquiry-selected="<?php echo $this->escape($this->translate('SHOPS_CATALOG_SELECTED')); ?>" data-inquiry-unselected="<?php echo $this->escape($this->translate('SHOPS_CATALOG_UNSELECTED')); ?>" data-inquiry-changed="<?php echo $this->escape($this->translate('SHOPS_VARIANT_CHANGED')); ?>" data-inquiry-failed="<?php echo $this->escape($this->translate('SHOPS_FORM_PROCESSING_FAILED')); ?>" data-inquiry-expired="<?php echo $this->escape($this->translate('SHOPS_FORM_SESSION_EXPIRED')); ?>" data-inquiry-choice-changed="<?php echo $this->escape($this->translate('SHOPS_FORM_CHOICE_CHANGED')); ?>" data-current-step="<?php echo $this->escape((string)$this->step); ?>">
 							<?php $steps = $this->form->getStepOrder(); $position = array_search((string)$this->step, $steps, true); $description = trim((string)($this->formRow['description'] ?? ''));
 							$bergcold = (array)($this->bergcoldSelection ?? []); ?>
-							<?php if(count($steps) > 1 && $position !== false): ?>
-								<p class="inquiry-step-indicator"><?= $this->escape($this->translate('SHOPS_FORM_STEP_OF', [$position + 1, count($steps)])); ?></p>
+							<?php // Orientation only (no navigation): finished steps ticked, the current one marked, names only where their meaning is certain.
+							if(count($steps) > 1 && $position !== false): $names = Shops_Model_FormConfig::stepNames(Shops_Model_FormConfig::decode((string)($this->formRow['fields'] ?? '{}'))); ?>
+								<ol class="inquiry-progress<?= $names ? ' has-names' : ''; ?>" aria-label="<?= $this->escape($this->translate('SHOPS_FORM_PROGRESS')); ?>">
+									<?php foreach($steps as $index => $key): $state = $index < $position ? 'done' : ($index === $position ? 'current' : 'open'); $name = $names[$key] ?? null;
+										// "Step X of Y" is read out for every step; without names it is the visible label of the current one.
+										$classes = array_filter([$state === 'current' ? 'inquiry-step-indicator' : '', $name !== null || $state !== 'current' ? 'sr-only' : '']); ?>
+									<li class="inquiry-progress-step is-<?= $state; ?>"<?= $state === 'current' ? ' aria-current="step"' : ''; ?>>
+										<span class="inquiry-progress-mark" aria-hidden="true"><?= $state === 'done' ? '✓' : $index + 1; ?></span>
+										<span class="inquiry-progress-text">
+											<span class="<?= implode(' ', $classes); ?>"><?= $this->escape($this->translate($state === 'done' ? 'SHOPS_FORM_STEP_DONE' : 'SHOPS_FORM_STEP_OF', [$index + 1, count($steps)])); ?></span><?= $name !== null ? '<span class="sr-only">: </span>' : ''; ?>
+											<?php if($name !== null): ?><span class="inquiry-progress-wide"><?= $this->escape($this->translate('SHOPS_FORM_STEP_'.$name)); ?></span><span class="inquiry-progress-narrow"><?= $this->escape($this->translate('SHOPS_FORM_STEP_'.$name.'_SHORT')); ?></span><?php endif; ?>
+										</span>
+									</li>
+									<?php endforeach; ?>
+								</ol>
 							<?php endif; ?>
 							<?php // The introduction is shown once, on the first step; the default prompt only without one. ?>
 							<?php if($position === 0 && $description !== ''): ?>
@@ -67,9 +80,12 @@ $categories = $this->{'categories'};
 								$combined = array_key_exists('equipment', $bergcold); $settings = Shops_Service_InquirySelection::settings((array)$this->formRow)['selection'];
 								echo $this->partial('inquiry/bergcold.phtml', ['selection' => $bergcold, 'combined' => $combined]);
 								// Model and equipment in one step: the chosen model's equipment is loaded here (see loadInquiryEquipment()).
+								// The loading state is announced once in its own status output, outside the busy area.
 								if($combined): ?>
+								<p class="sr-only" role="status" data-inquiry-equipment-status></p>
 								<div class="inquiry-equipment-slot" data-inquiry-equipment-slot data-item-field="<?= $this->escape($settings['item_field']); ?>" data-equipment-field="<?= $this->escape($settings['equipment']['field']); ?>"
-									data-label-loading="<?= $this->escape($this->translate('SHOPS_EQUIPMENT_LOADING')); ?>" data-label-failed="<?= $this->escape($this->translate('SHOPS_EQUIPMENT_LOAD_FAILED')); ?>" data-label-retry="<?= $this->escape($this->translate('SHOPS_EQUIPMENT_RETRY')); ?>">
+									data-label-loading="<?= $this->escape($this->translate('SHOPS_EQUIPMENT_LOADING')); ?>" data-label-failed="<?= $this->escape($this->translate('SHOPS_EQUIPMENT_LOAD_FAILED')); ?>" data-label-retry="<?= $this->escape($this->translate('SHOPS_EQUIPMENT_RETRY')); ?>"
+									data-label-change="<?= $this->escape($this->translate('SHOPS_BERGCOLD_CHANGE_MODEL')); ?>">
 									<?php if($bergcold['equipment'] !== null) echo $this->partial('inquiry/equipment.phtml', ['selection' => $bergcold['equipment'], 'combined' => true]); ?>
 								</div>
 								<?php endif;

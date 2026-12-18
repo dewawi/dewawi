@@ -41,7 +41,7 @@ $empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FL
 	<?php endif; ?>
 	<?php // Combined step: the chosen model stays visible in short form above its equipment; the results open again on demand.
 	if(!empty($this->combined)): ?>
-	<div class="inquiry-bergcold-chosen" data-inquiry-chosen hidden>
+	<div class="inquiry-bergcold-chosen" tabindex="-1" data-inquiry-chosen hidden>
 		<p class="mb-1"><span class="inquiry-bergcold-chosen-label"><?= $label('CHOSEN'); ?></span> <strong data-inquiry-chosen-title></strong> <span class="inquiry-bergcold-chosen-price" data-inquiry-chosen-price></span></p>
 		<button type="button" class="btn btn-link p-0" data-inquiry-change-model><?= $label('CHANGE_MODEL'); ?></button>
 	</div>

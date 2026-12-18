@@ -65,6 +65,18 @@ class Shops_Model_FormConfig
 		return $steps;
 	}
 
+	// Names of the progress steps where their meaning is certain: operating data, model with its equipment in one step and the
+	// contact details of a cooling selection; any other form (e.g. separate model and equipment steps) gets none.
+	public static function stepNames(array $config): array
+	{
+		$selection = $config['_settings']['selection'] ?? [];
+		$steps = self::normalize($config);
+		$order = array_map('strval', array_keys($steps));
+		if(count($order) !== 3 || !Items_Service_SelectionMethods::cooling($selection['method'] ?? '') || !isset($selection['publication_key']) || ($selection['step'] ?? null) !== $order[0]
+			|| (string)($selection['equipment']['step'] ?? '') !== $order[1] || !in_array($selection['item_field'] ?? null, array_column($steps[$order[1]], 'name'), true)) return [];
+		return array_combine($order, ['OPERATING', 'SELECTION', 'CONTACT']);
+	}
+
 	public static function bergcoldSettings(array $steps, array $selection): array
 	{
 		if(array_diff(array_keys($selection), ['method', 'automatic_quote', 'step', 'item_field', 'water_field', 'ambient_field', 'capacity_field', 'catalog_key', 'catalog_revision', 'catalog_sha256', 'publication_key', 'storage', 'configuration_key', 'configuration_revision', 'configuration_sha256', 'configuration_formid', 'explanations', 'equipment', 'fluid', 'hydraulics']) || ($selection['automatic_quote'] ?? false) !== false) throw new InvalidArgumentException('BERGCOLD selection requires manual review');

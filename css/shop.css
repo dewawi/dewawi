@@ -1211,11 +1211,95 @@ form .hidden {
   }
 }
 
-#inquiry-form .inquiry-step-indicator {
-  margin-bottom: .5rem;
+/* Progress of a multi-step inquiry: orientation only, finished steps ticked, the current one emphasized, open ones subdued. */
+#inquiry-form .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.inquiry-progress {
+  display: flex;
+  gap: .375rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.inquiry-progress-step {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  padding: .375rem 0 .5rem;
+  border-top: 4px solid #dde3e8;
   color: #5b6770;
   font-size: .875rem;
+}
+
+.inquiry-progress-step.is-done {
+  border-top-color: #1e7b34;
+  color: #3c4650;
+}
+
+.inquiry-progress-step.is-current {
+  border-top-color: #0d6efd;
+  color: #212529;
   font-weight: 600;
+}
+
+.inquiry-progress-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid #b4bec7;
+  border-radius: 50%;
+  background: #fff;
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.inquiry-progress-step.is-done .inquiry-progress-mark {
+  border-color: #1e7b34;
+  background: #1e7b34;
+  color: #fff;
+}
+
+.inquiry-progress-step.is-current .inquiry-progress-mark {
+  border-color: #0d6efd;
+  background: #0d6efd;
+  color: #fff;
+}
+
+.inquiry-progress-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+.inquiry-progress-wide {
+  display: none;
+}
+
+@media (min-width: 576px) {
+  .inquiry-progress-wide {
+    display: inline;
+  }
+
+  .inquiry-progress-narrow {
+    display: none;
+  }
 }
 
 /* Short review of model and equipment with the contact details. */
@@ -1447,6 +1531,7 @@ form .hidden {
 
 /* Combined model and equipment step: the chosen model in short form above its equipment. */
 .inquiry-bergcold-chosen {
+  scroll-margin-top: 1rem;
   margin-bottom: 1rem;
   padding: .75rem 1rem;
   background-color: #f7fbff;
@@ -1463,8 +1548,46 @@ form .hidden {
   margin-top: 1.5rem;
 }
 
+/* Loading the equipment of the chosen model: a calm note with a small activity icon, without progress figures. */
 .inquiry-equipment-loading {
-  color: #5b6770;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .75rem 1rem;
+  border: 1px solid #9ec5fe;
+  border-radius: 8px;
+  background: #f7fbff;
+  color: #212529;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.inquiry-equipment-spinner {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 3px solid #cfe2ff;
+  border-top-color: #0d6efd;
+  border-radius: 50%;
+  animation: inquiry-spin .9s linear infinite;
+}
+
+@keyframes inquiry-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inquiry-equipment-spinner {
+    animation: none;
+    border-color: #0d6efd;
+    border-right-color: #cfe2ff;
+  }
+}
+
+.inquiry-equipment-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
 }
 
 .inquiry-equipment-itemized {
@@ -1481,11 +1604,6 @@ form .hidden {
 .inquiry-equipment-itemized > summary:focus-visible {
   outline: 2px solid #0d6efd;
   outline-offset: 2px;
-}
-
-.inquiry-equipment-package.inquiry-equipment-unselect {
-  padding: 0 0 .25rem;
-  border: 0;
 }
 
 .inquiry-equipment {
@@ -1614,34 +1732,111 @@ form .hidden {
   margin: .125rem 0 0 1.3rem;
 }
 
-/* Factory packages are chosen as a whole before the single options; the chosen one is emphasized. */
+/* Factory equipment as one decision: the fixed packages and the individual configuration side by side (stacked on small
+   screens); the whole card chooses, its details open without choosing. */
 .inquiry-equipment-packages {
+  min-width: 0;
   margin: 0 0 .75rem;
   padding: 0;
   border: 0;
 }
 
 .inquiry-equipment-packages-title {
-  margin-bottom: .375rem;
+  margin-bottom: .25rem;
   font-size: 1rem;
   font-weight: 600;
 }
 
+.inquiry-equipment-packages-hint {
+  margin-bottom: .75rem;
+  color: #3c4650;
+}
+
+.inquiry-equipment-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+
+@media (min-width: 768px) {
+  .inquiry-equipment-choices {
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  }
+}
+
 .inquiry-equipment-package {
-  margin-bottom: .5rem;
-  padding: .625rem 1rem;
-  border: 1px solid #e3edf5;
+  position: relative;
+  min-width: 0;
+  padding: .75rem 1rem;
+  border: 1px solid #c9d6e2;
   border-radius: 8px;
+  background: #fff;
+}
+
+.inquiry-equipment-package:hover {
+  border-color: #6ea8fe;
 }
 
 .inquiry-equipment-package.is-chosen {
   border-color: #0d6efd;
+  box-shadow: inset 0 0 0 1px #0d6efd;
   background: #f7fbff;
 }
 
 .inquiry-equipment-package:focus-within {
-  outline: 2px solid #0d6efd;
+  outline: 3px solid #0a58ca;
   outline-offset: 2px;
+}
+
+.inquiry-equipment-package .inquiry-equipment-line {
+  flex-wrap: wrap;
+}
+
+.inquiry-equipment-package .inquiry-equipment-name {
+  flex: 1 1 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* The label covers the card; details, notes and their links stay above it. */
+.inquiry-equipment-package .inquiry-equipment-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.inquiry-equipment-package .inquiry-equipment-more {
+  position: relative;
+  z-index: 1;
+}
+
+.inquiry-equipment-package .inquiry-equipment-state {
+  flex: 1 0 100%;
+  padding-left: 1.3rem;
+  white-space: normal;
+  font-weight: 600;
+}
+
+.inquiry-equipment-picked {
+  display: none;
+  margin: .25rem 0 0 1.3rem;
+  color: #0a58ca;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.inquiry-equipment-picked::before {
+  content: "✓ ";
+}
+
+.inquiry-equipment-package.is-chosen .inquiry-equipment-picked {
+  display: block;
+}
+
+.inquiry-equipment-switch-hint {
+  margin: .75rem 0 0;
+  color: #9a5b00;
+  font-size: .9375rem;
 }
 
 .inquiry-equipment-switch-note,
@@ -1690,7 +1885,7 @@ form .hidden {
 }
 
 .inquiry-equipment-switched {
-  margin: 0 0 .5rem;
+  margin: .5rem 0;
   color: #0a58ca;
   font-size: .9375rem;
 }

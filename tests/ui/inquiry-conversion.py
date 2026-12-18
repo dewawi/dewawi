@@ -735,10 +735,19 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
             }
             await models(MEDIUM);
             check(indicator() === TEXT.step(2) && text(next()) === TEXT.contact && !section() && fits(), 'Step 2 kept an earlier model or equipment: ' + indicator());
-            // A slow answer for an earlier click never replaces the equipment of the model chosen last.
+            // The last model of the list, reached at the bottom of a long page (a footer as in the site layout): before its slow
+            // answer the loading note names it right below the chosen model, inside the viewport, announced once, "next" waits.
             phase = 'delayed answer';
+            d().body.insertAdjacentHTML('beforeend', '<footer data-test-footer style="height:1200px"></footer>');
             plans.push({delay: 1500});
-            model('ZZZ-MEDIA-2200').click();
+            const last = [...d().querySelectorAll('.select-catalog-suggestion')].pop();
+            last.scrollIntoView({block: 'end'});
+            last.click();
+            const note = d().querySelector('.inquiry-equipment-loading'), place = note ? note.getBoundingClientRect() : null, chosen = d().querySelector('[data-inquiry-chosen]').getBoundingClientRect();
+            check(note && text(note) === TEXT.loading(last.getAttribute('data-title')) && text(d().querySelector('[data-inquiry-equipment-status]')) === text(note) && place.top >= 0 && place.bottom <= w().innerHeight
+              && place.top >= chosen.bottom && place.top - chosen.bottom < 40 && next().disabled && d().querySelector('[data-inquiry-equipment-slot]').getAttribute('aria-busy') === 'true' && d().activeElement === d().querySelector('[data-inquiry-chosen]'),
+              'Loading note of the last model not visible: ' + JSON.stringify([text(note), place, chosen, w().innerHeight]));
+            // A slow answer for an earlier click never replaces the equipment of the model chosen last.
             await new Promise(resolve => setTimeout(resolve, 100));
             model('ZZZ-MEDIA-2100').click();
             await wait(() => section() && !loading() && option('Premium-Paket'));
@@ -783,8 +792,8 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
           } catch(e) { result.textContent = 'FAIL: ' + e.message; }
         })();
         """
-        words = {'de': {'showModels': 'Passende Modelle anzeigen', 'contact': 'Weiter zu den Kontaktdaten', 'send': 'Anfrage senden', 'step': 'Schritt %s von 3', 'suggested': 'Passend zu Ihrem angegebenen Differenzdruck von 2 bar.'},
-                 'en': {'showModels': 'Show matching models', 'contact': 'Continue to contact details', 'send': 'Send inquiry', 'step': 'Step %s of 3', 'suggested': 'Matches your stated differential pressure of 2 bar.'}}
+        words = {'de': {'showModels': 'Passende Modelle anzeigen', 'contact': 'Weiter zu den Kontaktdaten', 'send': 'Anfrage senden', 'step': 'Schritt %s von 3', 'suggested': 'Passend zu Ihrem angegebenen Differenzdruck von 2 bar.', 'loading': 'Ausstattung für %s wird geladen …'},
+                 'en': {'showModels': 'Show matching models', 'contact': 'Continue to contact details', 'send': 'Send inquiry', 'step': 'Step %s of 3', 'suggested': 'Matches your stated differential pressure of 2 bar.', 'loading': 'Loading the equipment for %s …'}}
 
         def money(value, lang):
             return (de(value) if lang == 'de' else '{:,.2f}'.format(value)) + ' EUR'
@@ -812,7 +821,7 @@ with (work / 'conversion-admin-http.log').open('w') as admin_log, (work / 'conve
             ip = 'media-' + key
             email = 'public-http-media-browser-' + key + '-' + run + '@example.test'
             expected = {name: {'capacity': number(fixture['expected'][CASES[name]]['capacity'], lang), 'flow': number(fixture['expected'][CASES[name]]['machine_flow'], lang) + ' m³/h'} for name in MEDIA}
-            texts = 'Object.assign(' + json.dumps({k: v for k, v in words[lang].items() if k != 'step'}) + ', {step: n => ' + json.dumps(words[lang]['step']) + '.replace("%s", n)})'
+            texts = 'Object.assign(' + json.dumps({k: v for k, v in words[lang].items() if k not in ['step', 'loading']}) + ', {' + ', '.join(k + ': n => ' + json.dumps(words[lang][k]) + '.replace("%s", n)' for k in ['step', 'loading']) + '})'
             replacements = {'TARGET': '/?ip=' + ip + ('&lang=en' if lang == 'en' else '') + '&styles=shop', 'TEXT': None, 'EXPECTED': expected, 'MEDIUM': medium, 'SWITCH': run_case['switch'], 'EXPIRE': run_case['expire'], 'PRESSURE': run_case['pressure'],
                             'PACKAGE': run_case['package'], 'OPTIONS': [[title, money(amount, lang) if amount else ''] for title, amount in run_case['options']], 'TOTAL': money(run_case['total'], lang), 'LABEL': run_case['label'],
                             'REVIEW': run_case['review'], 'BACK': run_case.get('back', False), 'CONFIRMATION': run_case['confirmation'], 'EMAIL': email, 'WIDE': run_case['width'] >= 768, 'STOP': run_case.get('stop', ''), 'INTRO': introduction.split('\n')[1], 'TITLE': 'Kaltwassersatz auslegen und anfragen', 'VIEWPORT': run_case['width']}

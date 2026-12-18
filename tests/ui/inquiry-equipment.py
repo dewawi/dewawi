@@ -138,6 +138,9 @@ with (work / 'equipment-http.log').open('w') as log:
         # Equipment step: maintained groups in their order, states instead of internal markers, hints from earlier answers.
         tokens, page = start()
         check(page.index('Schallschutz') < page.index('Hydraulik') < page.index('Regelung') and 'Leer' not in page, 'Group order or empty group')
+        # Separate model and equipment steps: a neutral progress with four numbered steps, no names, the current one labelled.
+        check(page.count('class="inquiry-progress-step') == 4 and page.count('aria-current="step"') == 1 and '<span class="inquiry-step-indicator">Schritt 3 von 4</span>' in page and 'inquiry-progress-wide' not in page
+              and page.count('Schritt 1 von 4, erledigt') == 1 and page.count('is-done') == 2, 'Neutral four-step progress')
         for text in ['Ausstattung für', 'Inklusive', 'Auf Anfrage', '+ 420,50 EUR', '9.540,00 EUR', 'Gesamtpreis netto', 'is-hinted', 'Passend zu Ihrer Angabe Pumpe gewünscht: Ja', 'Revisionsklappen', 'Bitte wählen Sie die passende Ausstattung für mich aus']:
             check(text in page, 'Equipment step misses ' + text)
         for text in ['Pufferspeicher', 'Foreign tenant option', '-1,00', '-2,00', '-3,00', 'itemoptid', 'price_rule', 'price_invalid', 'select-catalog-suggestion', '99,99']:
@@ -484,10 +487,12 @@ with (work / 'equipment-http.log').open('w') as log:
               const step = name => form() && form().getAttribute('data-current-step') === name;
               const option = title => [...d().querySelectorAll('.inquiry-equipment-option')].find(li => li.querySelector('.inquiry-equipment-name').textContent.trim() === title);
               const box = title => option(title).querySelector('input');
-              const pkg = title => title === TEXT.individual ? d().querySelector('.inquiry-equipment-unselect') : [...d().querySelectorAll('.inquiry-equipment-package:not(.inquiry-equipment-unselect)')].find(el => el.querySelector('.inquiry-equipment-name').textContent.trim() === title);
-              const radio = title => title === TEXT.individual ? pkg(title).querySelector('button') : pkg(title).querySelector('input');
-              const unselect = () => shown(pkg(TEXT.individual));
+              const pkg = title => [...d().querySelectorAll('.inquiry-equipment-package')].find(el => el.querySelector('.inquiry-equipment-name').textContent.trim() === title);
+              const radio = title => pkg(title).querySelector('input');
+              const own = () => radio(TEXT.individual).checked;
               const note = title => pkg(title).querySelector('[data-equipment-switch-note]');
+              const hint = () => d().querySelector('[data-equipment-switch-hint]');
+              const picked = title => pkg(title).classList.contains('is-chosen') && getComputedStyle(pkg(title).querySelector('.inquiry-equipment-picked')).display !== 'none';
               const held = title => option(title).querySelector('[data-equipment-held-note]');
               const shown = el => !!el && !el.hidden;
               const text = el => el.textContent.replace(/\s+/g, ' ').trim();
@@ -512,28 +517,41 @@ with (work / 'equipment-http.log').open('w') as log:
                 // The itemized choice opens by itself for the open equipment requirement from the earlier answer.
                 check(d().querySelector('[data-equipment-itemized]').open && text(d().querySelector('[data-equipment-itemized-title]')) === TEXT.itemized, 'Itemized choice closed or misnamed');
                 d().querySelectorAll('.inquiry-equipment-group').forEach(group => { group.open = true; });
+                // One decision on one level: the packages and the individual configuration, nothing chosen and nothing posted for it.
                 const names = [...d().querySelectorAll('.inquiry-equipment-package .inquiry-equipment-name')].map(text).join('|');
-                check(names === 'Premiumpaket|Winterpaket' && !option('Winterpaket') && !option('Premiumpaket'), 'Package order or packages repeated in the groups: ' + names);
-                check(!unselect() && !radio('Premiumpaket').checked && !radio('Winterpaket').checked && text(pkg('Premiumpaket')).includes(TEXT.recommended) && !text(pkg('Winterpaket')).includes(TEXT.recommended)
+                check(names === 'Premiumpaket|Winterpaket|' + TEXT.individual && !option('Winterpaket') && !option('Premiumpaket') && !radio(TEXT.individual).name && !radio(TEXT.individual).hasAttribute('data-equipment-option')
+                  && text(d().querySelector('.inquiry-equipment-packages-hint')) === TEXT.packagesHint, 'Package order, packages repeated in the groups or individual choice posted: ' + names);
+                check(!own() && !radio('Premiumpaket').checked && !radio('Winterpaket').checked && ![TEXT.individual, 'Premiumpaket', 'Winterpaket'].some(picked) && text(pkg('Premiumpaket')).includes(TEXT.recommended) && !text(pkg('Winterpaket')).includes(TEXT.recommended)
                   && text(pkg('Winterpaket')).includes('+ ' + money(600)) && text(pkg('Premiumpaket')).includes(TEXT.request) && text(pkg('Winterpaket')).includes(TEXT.contains + 'Verdampferheizung, Pumpe P2, Schallhaube')
-                  && shown(notice()) && !shown(note('Winterpaket')) && !shown(switched()), 'Initial package choice');
-                box('Pumpe P1').click(); box('Fernüberwachung').click();
-                check(text(note('Winterpaket')) === TEXT.replaces + ' ' + TEXT.keeps && !shown(note(TEXT.individual)), 'Switch preview: ' + text(note('Winterpaket')));
+                  && shown(notice()) && !shown(note('Winterpaket')) && !shown(hint()) && !shown(switched()), 'Initial package choice');
+                // Accessories alone are no individual factory configuration; a factory single option is.
+                box('Fernüberwachung').click();
+                check(!own() && !picked(TEXT.individual), 'Accessory chose the individual configuration');
+                box('Pumpe P1').click();
+                check(own() && picked(TEXT.individual) && text(note('Winterpaket')) === TEXT.replaces + ' ' + TEXT.keeps && !shown(hint()), 'Switch preview: ' + text(note('Winterpaket')));
                 radio('Winterpaket').click();
-                check(radio('Winterpaket').checked && unselect() && text(d().querySelector('[data-equipment-itemized-title]')) === TEXT.add && !box('Pumpe P1').checked && box('Pumpe P1').disabled && box('Fernüberwachung').checked
+                check(radio('Winterpaket').checked && !own() && picked('Winterpaket') && !picked(TEXT.individual) && text(d().querySelector('[data-equipment-itemized-title]')) === TEXT.add && !box('Pumpe P1').checked && box('Pumpe P1').disabled && box('Fernüberwachung').checked
                   && ['Pumpe P2', 'Schallhaube', 'Verdampferheizung'].every(t => box(t).disabled && !box(t).checked) && !shown(notice()), 'Package not chosen as a whole');
                 check(text(switched()) === TEXT.chosen + ' ' + TEXT.removed('Pumpe P1') + ' ' + TEXT.kept && text(held('Pumpe P1')).startsWith(TEXT.held + 'Pumpe P2') && text(held('Super-Silent')).startsWith(TEXT.held + 'Schallhaube'), 'Switch status or reasons: ' + text(switched()));
                 box('Pumpe P1').click(); box('Super-Silent').click();
                 check(radio('Winterpaket').checked && !box('Pumpe P1').checked && !box('Super-Silent').checked, 'A competing option dissolved the package');
                 check(total() === money(10140) && label().startsWith(TEXT.subtotal) && text(openItems()) === TEXT.open('Fernüberwachung'), 'Known subtotal or named open items: ' + total() + ' ' + text(openItems()));
-                check(text(note('Premiumpaket')) === TEXT.drops('Winterpaket (+ ' + money(600) + ')', 'Verdampferheizung, Pumpe P2, Schallhaube') + ' ' + TEXT.keeps, 'Package switch preview: ' + text(note('Premiumpaket')));
+                // Leaving the chosen package is told once for all alternatives, with what stays; the other package replaces nothing here.
+                check(text(hint()) === TEXT.drops('Winterpaket (' + money(600) + ')') + ' ' + TEXT.keeps && !shown(note('Premiumpaket')), 'Package switch preview: ' + text(hint()) + ' / ' + text(note('Premiumpaket')));
                 radio('Premiumpaket').click();
                 check(radio('Premiumpaket').checked && !radio('Winterpaket').checked && box('Fernüberwachung').checked && !box('Verdampferheizung').checked && !box('Verdampferheizung').disabled && !box('Schallhaube').checked && box('Schallhaube').disabled
                   && sum() === TEXT.equipmentOpen && total() === money(9540) && text(openItems()) === TEXT.open('Premiumpaket, Fernüberwachung'), 'Second package: former contents chosen or equipment priced at 0: ' + sum());
-                check(text(note(TEXT.individual)) === TEXT.drops('Premiumpaket (' + TEXT.request + ')', 'Pumpe P2, Super-Silent') + ' ' + TEXT.keeps, 'Individual switch preview: ' + text(note(TEXT.individual)));
+                check(text(hint()) === TEXT.drops('Premiumpaket (' + TEXT.request + ')') + ' ' + TEXT.keeps && hint().id && radio(TEXT.individual).getAttribute('aria-describedby').includes(hint().id), 'Individual switch preview: ' + text(hint()));
+                // One click: no package, no package contents as chosen single options, compatible options stay, the single options open.
+                const value = hidden();
+                d().querySelector('[data-equipment-itemized]').open = false;
                 radio(TEXT.individual).click();
-                check(!radio('Premiumpaket').checked && !unselect() && d().activeElement === switched() && !box('Pumpe P2').checked && !box('Pumpe P2').disabled && !box('Super-Silent').checked && box('Fernüberwachung').checked && shown(notice()) && text(switched()) === TEXT.individualChosen + ' ' + TEXT.removed('Premiumpaket (' + TEXT.request + ') ' + TEXT.with + ' Pumpe P2, Super-Silent') + ' ' + TEXT.kept,
-                  'Switch to the individual configuration: ' + JSON.stringify([radio('Premiumpaket').checked, box('Pumpe P2').checked, box('Pumpe P2').disabled, box('Super-Silent').checked, box('Fernüberwachung').checked, shown(notice()), text(switched())]));
+                check(!radio('Premiumpaket').checked && own() && picked(TEXT.individual) && d().querySelector('[data-equipment-itemized]').open && !box('Pumpe P2').checked && !box('Pumpe P2').disabled && !box('Super-Silent').checked && box('Fernüberwachung').checked && shown(notice()) && !shown(hint())
+                  && text(switched()) === TEXT.individualChosen + ' ' + TEXT.dropped('Premiumpaket (' + TEXT.request + ')') + ' ' + TEXT.kept && hidden() === value.slice(0, 65) + value.slice(65).split(',').filter(token => token !== 'o:' + radio('Premiumpaket').getAttribute('data-equipment-option')).join(','),
+                  'Switch to the individual configuration: ' + JSON.stringify([radio('Premiumpaket').checked, box('Pumpe P2').checked, box('Pumpe P2').disabled, box('Super-Silent').checked, box('Fernüberwachung').checked, shown(notice()), text(switched()), hidden(), own(), picked(TEXT.individual), d().querySelector('[data-equipment-itemized]').open, shown(hint())]));
+                // Choosing it again changes nothing.
+                radio(TEXT.individual).click();
+                check(own() && box('Fernüberwachung').checked && text(switched()).startsWith(TEXT.individualChosen), 'Individual configuration chosen again changed the choice');
                 box('Pumpe P1').click();
                 check(text(note('Premiumpaket')) === TEXT.replaces + ' ' + TEXT.keeps && !shown(notice()), 'Switching back does not show the replacement');
                 radio('Premiumpaket').click();
@@ -548,20 +566,22 @@ with (work / 'equipment-http.log').open('w') as log:
                 if(step('ausstattung')) { check(hidden() === choice, 'Package choice not restored after expiry'); form().requestSubmit(); await wait(() => step('contact')); }
                 phase = 'back'; d().querySelector('[data-inquiry-back]').click();
                 await wait(() => step('ausstattung'));
-                check(radio('Premiumpaket').checked && unselect() && box('Fernüberwachung').checked && box('Pumpe P1').disabled && hidden() === choice, 'Package choice not restored on back navigation');
+                check(radio('Premiumpaket').checked && !own() && box('Fernüberwachung').checked && box('Pumpe P1').disabled && hidden() === choice, 'Package choice not restored on back navigation');
                 result.textContent = 'PASS: factory packages first without preselection, kept against competing options with reasons, switch preview and confirmation, deselection, open prices named, restoration';
               } catch(e) { result.textContent = 'FAIL: ' + e.message; }
             })();
             """
-            words = {'de': {'individual': 'Paket abwählen', 'itemized': 'Individuell konfigurieren', 'add': 'Zubehör und Service ergänzen', 'recommended': 'Empfohlen', 'request': 'Auf Anfrage', 'contains': 'Enthält: ', 'replaces': 'Ersetzt Ihre Auswahl: Pumpe P1.', 'keeps': 'Bleibt gewählt: Fernüberwachung.',
-                         'chosen': 'Paket Winterpaket gewählt.', 'held': 'Das Paket Winterpaket enthält bereits ', 'subtotal': 'Zwischensumme', 'equipmentOpen': 'Ausstattung auf Anfrage', 'individualChosen': 'Paket abgewählt.', 'kept': 'Weiterhin gewählt: Fernüberwachung.', 'with': 'mit',
-                         'removed': 'Entfernt: %s.', 'open': 'Nicht im Betrag enthalten: %s.', 'drops': 'Beim Wechsel entfällt: %s mit %s.'},
-                     'en': {'individual': 'Deselect package', 'itemized': 'Configure individually', 'add': 'Add accessories and service', 'recommended': 'Recommended', 'request': 'On request', 'contains': 'Includes: ', 'replaces': 'Replaces your choice: Pumpe P1.', 'keeps': 'Stays chosen: Fernüberwachung.',
-                         'chosen': 'Package Winterpaket chosen.', 'held': 'The package Winterpaket already includes ', 'subtotal': 'Subtotal', 'equipmentOpen': 'Equipment on request', 'individualChosen': 'Package deselected.', 'kept': 'Still chosen: Fernüberwachung.', 'with': 'with',
-                         'removed': 'Removed: %s.', 'open': 'Not included in the amount: %s.', 'drops': 'Switching removes: %s with %s.'}}
+            words = {'de': {'individual': 'Selbst konfigurieren', 'itemized': 'Einzeloptionen, Zubehör und Service', 'add': 'Zubehör und Service ergänzen', 'recommended': 'Empfohlen', 'request': 'Auf Anfrage', 'contains': 'Enthält: ', 'replaces': 'Ersetzt Ihre Auswahl: Pumpe P1.', 'keeps': 'Bleibt gewählt: Fernüberwachung.',
+                         'chosen': 'Paket Winterpaket gewählt.', 'held': 'Das Paket Winterpaket enthält bereits ', 'subtotal': 'Zwischensumme', 'equipmentOpen': 'Ausstattung auf Anfrage', 'individualChosen': '„Selbst konfigurieren“ gewählt.', 'kept': 'Weiterhin gewählt: Fernüberwachung.',
+                         'packagesHint': 'Die Werksausstattung im Paket ist fest. Für eine andere Zusammenstellung wählen Sie „Selbst konfigurieren“. Passendes Zubehör und Service können Sie ergänzen.',
+                         'removed': 'Entfernt: %s.', 'open': 'Nicht im Betrag enthalten: %s.', 'drops': 'Beim Wechsel entfällt das Paket %s mit allen Bestandteilen.', 'dropped': 'Das Paket %s mit allen Bestandteilen wurde entfernt.'},
+                     'en': {'individual': 'Configure yourself', 'itemized': 'Single options, accessories and service', 'add': 'Add accessories and service', 'recommended': 'Recommended', 'request': 'On request', 'contains': 'Includes: ', 'replaces': 'Replaces your choice: Pumpe P1.', 'keeps': 'Stays chosen: Fernüberwachung.',
+                         'chosen': 'Package Winterpaket chosen.', 'held': 'The package Winterpaket already includes ', 'subtotal': 'Subtotal', 'equipmentOpen': 'Equipment on request', 'individualChosen': '“Configure yourself” chosen.', 'kept': 'Still chosen: Fernüberwachung.',
+                         'packagesHint': 'The factory equipment in a package is fixed. For a different combination, choose “Configure yourself”. You can add matching accessories and service.',
+                         'removed': 'Removed: %s.', 'open': 'Not included in the amount: %s.', 'drops': 'Switching removes the package %s with all its contents.', 'dropped': 'The package %s with all its contents was removed.'}}
             for width, ip, lang in [(390, 'factory-mobile', 'de'), (1280, 'factory-desktop', 'de'), (1280, 'factory-desktop-en', 'en')]:
                 w = words[lang]
-                texts = 'Object.assign(' + json.dumps({k: v for k, v in w.items() if k not in ['open', 'drops', 'removed']}) + ', {open: s => ' + json.dumps(w['open']) + '.replace("%s", s), removed: s => ' + json.dumps(w['removed']) + '.replace("%s", s), drops: (a, b) => ' + json.dumps(w['drops']) + '.replace("%s", a).replace("%s", b)})'
+                texts = 'Object.assign(' + json.dumps({k: v for k, v in w.items() if k not in ['open', 'drops', 'removed', 'dropped']}) + ', ' + '{' + ', '.join(k + ': s => ' + json.dumps(w[k]) + '.replace("%s", s)' for k in ['open', 'removed', 'drops', 'dropped']) + '})'
                 for shot in ([False, True] if shots and lang == 'de' else [False]):
                     reset_rate()
                     body = factory.replace('TARGET', json.dumps('/?ip=' + ip + str(shot) + '&lang=' + lang)).replace('LOCALE', json.dumps('de-DE' if lang == 'de' else 'en-US')).replace('TEXT', texts).replace('SHOT', json.dumps(shot))
@@ -596,17 +616,19 @@ with (work / 'equipment-http.log').open('w') as log:
                     browser.keys('tab')
                 check(focused() == 'Winterpaket', 'Tab did not reach the second package')
                 browser.keys('space')
-                browser.wait("return document.activeElement.checked && !document.querySelector('.inquiry-equipment-unselect').hidden && document.querySelector('.inquiry-equipment-unselect [data-equipment-switch-note]').textContent.includes('Winterpaket')", 5)
-                # "Deselect package" is the next stop after the packages and works with Space.
-                for _ in range(4):
+                browser.wait("return document.activeElement.checked && !document.querySelector('[data-equipment-switch-hint]').hidden && document.querySelector('[data-equipment-switch-hint]').textContent.includes('Winterpaket')", 5)
+                # "Configure yourself" is the next choice after the packages (its details are skipped) and works with Space.
+                for _ in range(6):
                     if browser.execute("return document.activeElement.id === 'equipment-individual'"):
                         break
                     browser.keys('tab')
+                outline = browser.execute("const card = document.activeElement.closest('.inquiry-equipment-package'); return card ? getComputedStyle(card).outlineStyle + ' ' + getComputedStyle(card).outlineWidth : ''")
+                check(outline.startswith('solid') and not outline.endswith(' 0px'), 'No visible focus on the individual choice: ' + outline)
                 browser.keys('space')
-                browser.wait("return document.querySelector('.inquiry-equipment-unselect').hidden && !document.querySelector('[data-equipment-fixed]:checked') && document.activeElement.hasAttribute('data-equipment-switched')", 5)
+                browser.wait("return !document.querySelector('[data-equipment-fixed]:checked') && document.activeElement.id === 'equipment-individual' && document.activeElement.checked && document.querySelector('[data-equipment-itemized]').open && !document.querySelector('[data-equipment-switched]').hidden", 5)
                 browser.shift_tab()
                 check(browser.execute("return document.activeElement !== document.body"), 'Shift+Tab lost the focus')
-                print('PASS: factory package keyboard choice and deselection with Tab, Shift+Tab and Space')
+                print('PASS: factory package and individual configuration chosen with Tab, Shift+Tab and Space, with visible focus')
             finally:
                 browser.close()
             # Model and equipment in one step: the same form in three steps. The equipment of a chosen model is loaded below the
@@ -692,15 +714,24 @@ with (work / 'equipment-http.log').open('w') as log:
                   const section = () => d().querySelector('[data-inquiry-equipment-slot] .inquiry-equipment');
                   const heading = () => d().querySelector('[data-equipment-heading]');
                   const indicator = () => text(d().querySelector('.inquiry-step-indicator'));
-                  const pkg = title => [...d().querySelectorAll('.inquiry-equipment-package:not(.inquiry-equipment-unselect)')].find(el => text(el.querySelector('.inquiry-equipment-name')) === title).querySelector('input');
+                  // Progress: state, visible name (wide or narrow by width) and the current marker of each step.
+                  const progress = () => [...d().querySelectorAll('.inquiry-progress-step')].map(li => [li.className.replace(/.*is-/, ''), [...li.querySelectorAll('.inquiry-progress-wide, .inquiry-progress-narrow')].filter(el => getComputedStyle(el).display !== 'none').map(text).join(''), li.getAttribute('aria-current') || ''].join(':')).join('|');
+                  const expected = current => TEXT.names.map((name, i) => [i + 1 < current ? 'done' : (i + 1 === current ? 'current' : 'open'), name, i + 1 === current ? 'step' : ''].join(':')).join('|');
+                  const pkg = title => [...d().querySelectorAll('.inquiry-equipment-package')].find(el => text(el.querySelector('.inquiry-equipment-name')) === title).querySelector('input');
+                  const own = () => d().querySelector('[data-equipment-individual]');
+                  const status = () => text(d().querySelector('[data-inquiry-equipment-status]'));
+                  const slot = () => d().querySelector('[data-inquiry-equipment-slot]');
+                  const visible = el => { const box = el.getBoundingClientRect(); return box.height > 0 && box.top >= 0 && box.bottom <= w().innerHeight; };
                   const box = title => [...d().querySelectorAll('.inquiry-equipment-option')].find(li => text(li.querySelector('.inquiry-equipment-name')) === title).querySelector('input');
                   const fits = () => d().documentElement.scrollWidth <= w().innerWidth;
                   const draftKey = () => 'dewawi-inquiry:' + w().location.pathname + w().location.search;
                   const plans = [];
+                  let requests = 0;
                   // Delayed or failing equipment answers (the request itself is the regular one).
                   function control() {
                     const $ = w().jQuery, original = $.ajax;
                     $.ajax = function(options) {
+                      if(String(options.data || '').includes('refresh=equipment')) requests++;
                       const plan = String(options.data || '').includes('refresh=equipment') ? (plans.shift() || {}) : {};
                       const deferred = $.Deferred();
                       setTimeout(() => original.call($, plan.fail ? Object.assign({}, options, {url: '/missing'}) : options).then(deferred.resolve, deferred.reject), plan.delay || 0);
@@ -721,7 +752,7 @@ with (work / 'equipment-http.log').open('w') as log:
                     await new Promise(resolve => { frame.onload = resolve; frame.src = TARGET; });
                     await wait(() => w().jQuery && step('requirements'));
                     phase = 'operating data';
-                    check(indicator() === TEXT.step(1) && text(next()) === TEXT.showModels && !d().querySelector('[data-inquiry-back]'), 'Step 1: ' + indicator() + ' / ' + text(next()));
+                    check(indicator() === TEXT.step(1) && progress() === expected(1) && text(next()) === TEXT.showModels && !d().querySelector('[data-inquiry-back]'), 'Step 1: ' + indicator() + ' / ' + progress() + ' / ' + text(next()));
                     ['water', 'ambient', 'load'].forEach((name, i) => named(name).value = ['7', '35', '100'][i]);
                     named('pumpe').value = 'nein';
                     check(fits(), 'Horizontal overflow in step 1');
@@ -734,7 +765,7 @@ with (work / 'equipment-http.log').open('w') as log:
                   try {
                     if(!await models()) { result.textContent = 'PASS: shot'; return; }
                     phase = 'models';
-                    check(indicator() === TEXT.step(2) && text(next()) === TEXT.contact && !section() && !shown(d().querySelector('[data-inquiry-chosen]')) && fits(), 'Models step: ' + indicator() + ' / ' + text(next()));
+                    check(indicator() === TEXT.step(2) && progress() === expected(2) && text(next()) === TEXT.contact && !section() && !shown(d().querySelector('[data-inquiry-chosen]')) && fits(), 'Models step: ' + indicator() + ' / ' + progress() + ' / ' + text(next()));
                     if(MODE === 'draft') {
                       // A draft of the earlier four-step form: matching fields are filled, its third page never becomes the contact page.
                       await choose('ZZZ-SELECTION-00'); await configure();
@@ -758,10 +789,16 @@ with (work / 'equipment-http.log').open('w') as log:
                       result.textContent = 'PASS: old four-step draft filled by field identity, never sent as the contact page';
                       return;
                     }
-                    // A -> B -> A with delayed answers: only the last choice counts and "next" waits for it.
+                    // A -> B -> A with delayed answers: only the last choice counts and "next" waits for it. The loading note names
+                    // the model right below its short form, is announced once and a double click sends no second request.
                     plans.push({delay: 900}, {delay: 400}, {delay: 0});
-                    model('ZZZ-SELECTION-00').click();
-                    check(next().disabled && named('ausstattung').value === '' && shown(d().querySelector('.inquiry-equipment-loading')), 'Loading state');
+                    const first = model('ZZZ-SELECTION-00');
+                    first.click(); first.click();
+                    const loading = d().querySelector('.inquiry-equipment-loading'), modelTitle = first.getAttribute('data-title');
+                    check(next().disabled && named('ausstattung').value === '' && shown(loading) && requests === 1 && text(loading) === TEXT.loading(modelTitle) && status() === TEXT.loading(modelTitle) && !loading.querySelector('[role]')
+                      && slot().getAttribute('aria-busy') === 'true' && visible(loading) && d().activeElement === d().querySelector('[data-inquiry-chosen]')
+                      && Math.abs(loading.getBoundingClientRect().top - d().querySelector('[data-inquiry-chosen]').getBoundingClientRect().bottom) < 40,
+                      'Loading state: ' + JSON.stringify([requests, text(loading), status(), slot().getAttribute('aria-busy'), loading.getBoundingClientRect().top, w().innerHeight]));
                     form().requestSubmit();
                     d().querySelector('[data-inquiry-change-model]').click(); model('ZZZ-SELECTION-01').click();
                     d().querySelector('[data-inquiry-change-model]').click(); model('ZZZ-SELECTION-00').click();
@@ -770,17 +807,17 @@ with (work / 'equipment-http.log').open('w') as log:
                     const title = model('ZZZ-SELECTION-00').getAttribute('data-title'), chosen = d().querySelector('[data-inquiry-chosen]');
                     check(step('auswahl') && text(heading()).includes(title) && !next().disabled && named('ausstattung').value.startsWith(section().getAttribute('data-equipment-digest') + ':') && named('bergcold_choice').value === model('ZZZ-SELECTION-00').getAttribute('data-itemid'),
                       'Stale answer shown or step left: ' + text(heading()));
-                    check(shown(chosen) && text(chosen).includes(title) && text(chosen).includes('EUR') && !shown(d().querySelector('[data-inquiry-models]')) && d().activeElement === heading(), 'Chosen model or focus');
+                    check(shown(chosen) && text(chosen).includes(title) && text(chosen).includes('EUR') && !shown(d().querySelector('[data-inquiry-models]')) && d().activeElement === heading() && !slot().hasAttribute('aria-busy') && status() === '', 'Chosen model or focus');
                     const top = heading().getBoundingClientRect().top;
                     check(top >= -1 && top < w().innerHeight, 'Loaded equipment not scrolled into view: ' + top);
                     // Nothing paid is preselected; the itemized choice starts collapsed and opening it changes nothing.
                     const itemized = d().querySelector('[data-equipment-itemized]'), total = () => text(d().querySelector('[data-equipment-total]'));
-                    check(![...d().querySelectorAll('[data-equipment-option], [data-equipment-group]')].some(input => input.checked) && !shown(d().querySelector('.inquiry-equipment-unselect')) && !itemized.open && text(itemized.querySelector('summary')) === TEXT.itemized, 'Preselection or open itemized choice');
+                    check(![...d().querySelectorAll('[data-equipment-option], [data-equipment-group]')].some(input => input.checked) && !own().checked && !itemized.open && text(itemized.querySelector('summary')) === TEXT.itemized, 'Preselection or open itemized choice');
                     const before = [total(), named('ausstattung').value];
                     itemized.querySelector('summary').click();
                     check(itemized.open && total() === before[0] && named('ausstattung').value === before[1], 'Opening the itemized choice changed the choice');
                     await configure();
-                    check(shown(d().querySelector('.inquiry-equipment-unselect')) && text(itemized.querySelector('summary')) === TEXT.add && box('Fernüberwachung').checked, 'Accessories not reachable with a package');
+                    check(!own().checked && shown(d().querySelector('[data-equipment-switch-hint]')) && text(itemized.querySelector('summary')) === TEXT.add && box('Fernüberwachung').checked, 'Accessories not reachable with a package');
                     // The same model again keeps the loaded equipment.
                     const kept = section(), choice = named('ausstattung').value;
                     d().querySelector('[data-inquiry-change-model]').click();
@@ -788,16 +825,21 @@ with (work / 'equipment-http.log').open('w') as log:
                     model('ZZZ-SELECTION-00').click();
                     await sleep(150);
                     check(section() === kept && named('ausstattung').value === choice, 'Same model reloaded the equipment');
-                    // A failed answer offers a retry; "next" waits.
+                    // A failed answer keeps the chosen model and offers a retry of the equipment only and a model change; "next" waits.
                     phase = 'retry';
                     plans.push({fail: true});
                     d().querySelector('[data-inquiry-change-model]').click(); model('ZZZ-SELECTION-01').click();
                     await wait(() => d().querySelector('[data-equipment-error]'));
-                    check(next().disabled && named('ausstattung').value === '' && d().activeElement === d().querySelector('[data-equipment-error]'), 'Failed loading without retry');
+                    const error = d().querySelector('[data-equipment-error]'), second = model('ZZZ-SELECTION-01').getAttribute('data-title');
+                    check(next().disabled && named('ausstattung').value === '' && d().activeElement === error.querySelector('[data-equipment-retry]') && text(error.querySelector('[data-equipment-retry]')) === TEXT.retry
+                      && error.querySelector('[data-inquiry-change-model]') && text(error).startsWith(TEXT.failed(second)) && shown(d().querySelector('[data-inquiry-chosen]')) && text(d().querySelector('[data-inquiry-chosen]')).includes(second)
+                      && named('bergcold_choice').value === model('ZZZ-SELECTION-01').getAttribute('data-itemid') && !slot().hasAttribute('aria-busy') && status() === '', 'Failed loading without retry: ' + text(error));
                     form().requestSubmit();
                     await sleep(200);
                     check(step('auswahl'), 'Step left without equipment');
+                    const sent = requests;
                     d().querySelector('[data-equipment-retry]').click();
+                    check(requests === sent + 1 && text(d().querySelector('.inquiry-equipment-loading')) === TEXT.loading(second) && d().activeElement === d().querySelector('[data-inquiry-chosen]'), 'Retry did not load the equipment again');
                     await wait(() => section() && !next().disabled);
                     check(text(section()).includes('Premiumpaket') && d().querySelector('.inquiry-equipment .alert-info[role=status]'), 'Dropped wishes not named after the machine change');
                     // Without a model: the equipment disappears; a later model starts without the earlier wishes.
@@ -813,7 +855,7 @@ with (work / 'equipment-http.log').open('w') as log:
                     form().requestSubmit();
                     await wait(() => step('contact'));
                     const review = d().querySelector('.inquiry-review');
-                    check(indicator() === TEXT.step(3) && text(review).includes('Premiumpaket') && text(review).includes('Fernüberwachung') && text(next()) === TEXT.send && !d().querySelector('.select-catalog-suggestion') && fits(), 'Contact step review: ' + text(review));
+                    check(indicator() === TEXT.step(3) && progress() === expected(3) && text(review).includes('Premiumpaket') && text(review).includes('Fernüberwachung') && text(next()) === TEXT.send && !d().querySelector('.select-catalog-suggestion') && fits(), 'Contact step review: ' + text(review));
                     named('email').value = EMAIL; named('hinweis').value = 'Dach'; privacy().checked = true;
                     if(STOP === 'step3') { result.textContent = 'PASS: shot'; return; }
                     review.querySelector('[data-inquiry-back]').click();
@@ -840,8 +882,10 @@ with (work / 'equipment-http.log').open('w') as log:
                   } catch(e) { result.textContent = 'FAIL: ' + e.message; }
                 })();
                 """
-                words = {'de': {'showModels': 'Passende Modelle anzeigen', 'contact': 'Weiter zu den Kontaktdaten', 'send': 'Anfrage senden', 'itemized': 'Individuell konfigurieren', 'add': 'Zubehör und Service ergänzen', 'step': 'Schritt %s von 3'},
-                         'en': {'showModels': 'Show matching models', 'contact': 'Continue to contact details', 'send': 'Send inquiry', 'itemized': 'Configure individually', 'add': 'Add accessories and service', 'step': 'Step %s of 3'}}
+                words = {'de': {'showModels': 'Passende Modelle anzeigen', 'contact': 'Weiter zu den Kontaktdaten', 'send': 'Anfrage senden', 'itemized': 'Einzeloptionen, Zubehör und Service', 'add': 'Zubehör und Service ergänzen', 'retry': 'Erneut versuchen',
+                                'step': 'Schritt %s von 3', 'loading': 'Ausstattung für %s wird geladen …', 'failed': 'Die Ausstattung für %s konnte nicht geladen werden.'},
+                         'en': {'showModels': 'Show matching models', 'contact': 'Continue to contact details', 'send': 'Send inquiry', 'itemized': 'Single options, accessories and service', 'add': 'Add accessories and service', 'retry': 'Try again',
+                                'step': 'Step %s of 3', 'loading': 'Loading the equipment for %s …', 'failed': 'The equipment for %s could not be loaded.'}}
                 runs = [(1280, 'de', 'resume', ''), (390, 'de', 'double', ''), (768, 'en', 'double', ''), (768, 'de', 'draft', '')]
                 if shots:
                     runs += [(width, 'de', 'shot', stop) for width in [390, 1280] for stop in ['step1', 'step2', 'step3']]
@@ -849,7 +893,8 @@ with (work / 'equipment-http.log').open('w') as log:
                     reset_rate()
                     count = len(state()['inquiries'])
                     ip = 'combined-' + mode + str(width) + lang + stop
-                    texts = 'Object.assign(' + json.dumps({k: v for k, v in words[lang].items() if k != 'step'}) + ', {step: n => ' + json.dumps(words[lang]['step']) + '.replace("%s", n)})'
+                    names = {'de': [['Betriebsdaten', 'Modell & Ausstattung', 'Kontakt & Anfrage'], ['Bedarf', 'Auswahl', 'Kontakt']], 'en': [['Operating data', 'Model & equipment', 'Contact & inquiry'], ['Needs', 'Selection', 'Contact']]}[lang][0 if width >= 576 else 1]
+                    texts = 'Object.assign(' + json.dumps(dict({k: v for k, v in words[lang].items() if k not in ['step', 'loading', 'failed']}, names=names)) + ', {' + ', '.join(k + ': n => ' + json.dumps(words[lang][k]) + '.replace("%s", n)' for k in ['step', 'loading', 'failed']) + '})'
                     body = combined.replace('TARGET', json.dumps('/?ip=' + ip + '&lang=' + lang + '&styles=shop')).replace('TEXT', texts).replace('MODE', json.dumps(mode)).replace('STOP', json.dumps(stop)).replace('EMAIL', json.dumps('public-http-combined-' + ip + '@example.test'))
                     height = 2400 if stop else 860
                     (work / 'public-browser.html').write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{width:100%;height:' + str(height - 40) + 'px;border:0}pre{white-space:pre-wrap;margin:0;height:40px;overflow:hidden}</style><pre id="result">PENDING</pre><iframe id="workflow"></iframe><script>' + body + '</script>')

@@ -496,11 +496,22 @@ function selectInquiryCatalogItem(button, notify = true) {
 function chooseInquiryItem(button) {
 	const $form = $(button).closest('form');
 	const $slot = $form.find('[data-inquiry-equipment-slot]');
-	// Choosing the shown model again keeps its loaded equipment.
-	const same = $slot.length && inquiryNamedInput($form, $(button).attr('data-item-field')).val() === $(button).attr('data-itemid') && $slot.find('.inquiry-equipment').length > 0 && !$form.data('equipment-loading');
-	if (!selectInquiryCatalogItem(button) || !$slot.length) return;
-	if (same) $slot.find('[data-equipment-heading]').trigger('focus');
-	else loadInquiryEquipment($form[0]);
+	const value = String($(button).attr('data-itemid') || '');
+	// Choosing the shown model again keeps its loaded equipment, or the open request for it (no second request on a double click).
+	const same = $slot.length && inquiryNamedInput($form, $(button).attr('data-item-field')).val() === value;
+	const loaded = same && $slot.find('.inquiry-equipment').length > 0 && !$form.data('equipment-loading');
+	const loading = same && value !== '' && $form.data('equipment-loading') && $slot.data('item') === value;
+	if (!selectInquiryCatalogItem(button, !loading) || !$slot.length) return;
+	if (loaded) { $slot.find('[data-equipment-heading]').trigger('focus'); return; }
+	// The results are hidden now: the focus moves to the chosen model with its loading equipment below.
+	const $chosen = $form.find('[data-inquiry-chosen]');
+	if ($chosen.is(':visible')) $chosen[0].focus({ preventScroll: true });
+	if (!loading) loadInquiryEquipment($form[0]);
+}
+
+// Fills "%s" of a translated label of the equipment slot.
+function inquirySlotText($slot, name, value) {
+	return String($slot.attr('data-label-' + name) || '').replace('%s', value);
 }
 
 function inquiryNamedInput($form, name) {
@@ -523,16 +534,29 @@ function loadInquiryEquipment(form, carry) {
 	const request = ++inquiryEquipmentRequest;
 	const step = String($form.attr('data-current-step') || '');
 	const $next = $form.find('[name="next"]');
+	const $status = $form.find('[data-inquiry-equipment-status]');
+	const item = String(inquiryNamedInput($form, $slot.attr('data-item-field')).val() || '');
 	$equipment.val('');
-	if (!inquiryNamedInput($form, $slot.attr('data-item-field')).val()) {
-		$slot.removeData('carry').empty();
+	if (!item) {
+		$slot.removeData('carry').removeData('item').removeAttr('aria-busy').empty();
+		$status.text('');
 		$form.removeData('equipment-loading');
 		$next.prop('disabled', false);
 		return deferred.resolve().promise();
 	}
+	// Visible right below the chosen model (the results are hidden), announced once in the separate status output.
+	const model = $form.find('[data-inquiry-chosen-title]').text();
+	const $chosen = $form.find('[data-inquiry-chosen]');
+	const $loading = $('<div class="inquiry-equipment-loading">').append('<span class="inquiry-equipment-spinner" aria-hidden="true"></span>', $('<span>').text(inquirySlotText($slot, 'loading', model)));
 	$form.data('equipment-loading', true);
 	$next.prop('disabled', true);
-	$slot.empty().append($('<p class="inquiry-equipment-loading" role="status">').text($slot.attr('data-label-loading')));
+	$slot.data('item', item).attr('aria-busy', 'true').empty().append($loading);
+	$status.text(inquirySlotText($slot, 'loading', model));
+	// The pressed model button is hidden now: the focus moves to the chosen model instead of getting lost.
+	const active = document.activeElement;
+	if ($chosen.is(':visible') && (!active || active === document.body || !$(active).is(':visible'))) $chosen[0].focus({ preventScroll: true });
+	const box = $loading[0].getBoundingClientRect();
+	if (box.top < 0 || box.bottom > window.innerHeight) ($chosen.is(':visible') ? $chosen[0] : $loading[0]).scrollIntoView({ block: 'start' });
 	$equipment.val($slot.data('carry') || '');
 	const data = $form.serialize() + '&step=' + encodeURIComponent(step) + '&refresh=equipment' + inquiryResumeParam();
 	$equipment.val('');
@@ -544,7 +568,8 @@ function loadInquiryEquipment(form, carry) {
 			return deferred.reject();
 		}
 		$form.removeData('equipment-loading');
-		$slot.html(response.equipmentHtml);
+		$slot.removeAttr('aria-busy').html(response.equipmentHtml);
+		$status.text('');
 		const $section = $slot.find('.inquiry-equipment');
 		$section.each(function () {
 			inquiryEquipmentInput($(this)).val($(this).attr('data-equipment-value'));
@@ -566,13 +591,15 @@ function loadInquiryEquipment(form, carry) {
 		if (!handleInquiryState(response, step, false) && !replaceInquiryForm(response)) failed(response.message);
 		deferred.reject();
 	});
-	// The choice stays open: "next" waits for a retry or another model.
+	// The model stays chosen and "next" waits: a retry loads only the equipment again, or another model is chosen.
 	function failed(message) {
 		$form.removeData('equipment-loading');
-		const $alert = $('<div class="alert alert-warning" role="alert" data-equipment-error>').append($('<p class="mb-2">').text(message || $slot.attr('data-label-failed')));
-		$alert.append($('<button type="button" class="btn btn-outline-primary" data-equipment-retry>').text($slot.attr('data-label-retry')));
-		$slot.empty().append($alert);
-		$alert.attr('tabindex', '-1').trigger('focus');
+		$status.text('');
+		const $alert = $('<div class="alert alert-warning inquiry-equipment-error" role="alert" data-equipment-error>').append($('<p class="mb-2">').text(message || inquirySlotText($slot, 'failed', model)));
+		const $retry = $('<button type="button" class="btn btn-primary" data-equipment-retry>').text($slot.attr('data-label-retry'));
+		$alert.append($('<div class="inquiry-equipment-error-actions">').append($retry, $('<button type="button" class="btn btn-outline-secondary" data-inquiry-change-model>').text($slot.attr('data-label-change'))));
+		$slot.removeAttr('aria-busy').empty().append($alert);
+		$retry.trigger('focus');
 	}
 	return deferred.promise();
 }
@@ -660,8 +687,12 @@ function updateInquiryEquipment(section, digest) {
 	// A chosen factory package keeps its contents: competing options say why they are not selectable and how to switch.
 	const title = function (element) { return element ? $(element).attr('data-equipment-title') : ''; };
 	const chosenPackage = $options.filter('[data-equipment-fixed]:checked')[0];
-	$section.find('[data-equipment-individual]').closest('.inquiry-equipment-package').prop('hidden', !chosenPackage);
-	$section.find('[data-equipment-itemized-title]').text($section.attr(chosenPackage ? 'data-label-add' : 'data-label-individual'));
+	// The individual configuration is a display state only (no option code, never posted or priced): chosen deliberately or by a
+	// single factory option without a package, never by accessories alone.
+	const $own = $section.find('[data-equipment-individual]');
+	const own = $own.length > 0 && !chosenPackage && ($section.data('equipment-individual') === true || $options.filter('[data-equipment-factory]:checked').length > 0);
+	$own.prop('checked', own).closest('.inquiry-equipment-package').toggleClass('is-chosen', own);
+	$section.find('[data-equipment-itemized-title]').text($section.attr(chosenPackage ? 'data-label-add' : ($own.length ? 'data-label-singles' : 'data-label-individual')));
 	$options.not('[data-equipment-fixed]').each(function () {
 		const key = $(this).attr('data-equipment-option');
 		let text = '';
@@ -672,27 +703,35 @@ function updateInquiryEquipment(section, digest) {
 		}
 		$(this).closest('.inquiry-equipment-option').find('[data-equipment-held-note]').text(text).prop('hidden', !text);
 	});
-	// Before a switch: what the other choices would remove, replace and keep.
+	// Before a switch: leaving the chosen package is told once for all alternatives; a package names the single options it
+	// replaces itself. The same effect is told after the switch.
 	const singles = $options.not('[data-equipment-fixed]').filter(':checked').get();
 	const titles = function (elements) { return elements.map(title).join(', '); };
-	$section.find('[data-equipment-fixed], [data-equipment-individual]').each(function () {
-		const checked = this.hasAttribute('data-equipment-fixed') ? this.checked : !chosenPackage;
-		const $choice = $(this).closest('.inquiry-equipment-package').toggleClass('is-chosen', checked && this.hasAttribute('data-equipment-fixed'));
-		const parts = [], done = [];
-		if (!checked) {
-			const dropped = chosenPackage ? inquiryEquipmentText($section, 'with', [title(chosenPackage), $(chosenPackage).attr('data-equipment-state'), titles(inquiryEquipmentList(chosenPackage, 'data-equipment-includes').map(function (key) { return byKey[key]; }).filter(Boolean))]) : '';
-			const out = this.hasAttribute('data-equipment-fixed') ? inquiryEquipmentList(this, 'data-equipment-includes').concat(inquiryEquipmentList(this, 'data-equipment-excludes')) : [];
-			const replaced = singles.filter(function (element) { return out.includes($(element).attr('data-equipment-option')); });
-			const kept = singles.filter(function (element) { return !replaced.includes(element); });
-			if (dropped) parts.push(inquiryEquipmentText($section, 'switch-drops', [dropped]));
-			if (replaced.length) parts.push(inquiryEquipmentText($section, 'switch-replaces', [titles(replaced)]));
-			if (parts.length && kept.length) parts.push(inquiryEquipmentText($section, 'switch-keeps', [titles(kept)]));
-			// The same effect, told after the switch.
-			if (dropped || replaced.length) done.push(inquiryEquipmentText($section, 'switch-removed', [[dropped].concat(replaced.length ? [titles(replaced)] : []).filter(Boolean).join('; ')]));
-			if (done.length && kept.length) done.push(inquiryEquipmentText($section, 'switch-kept', [titles(kept)]));
-		}
-		$choice.find('[data-equipment-switch-note]').text(parts.join(' ')).attr('data-equipment-switch-done', done.join(' ')).prop('hidden', !parts.length);
+	const priced = function (element) { const price = $(element).attr('data-equipment-price-text'); return price ? inquiryEquipmentText($section, 'priced', [title(element), price]) : title(element); };
+	const replacedBy = function (element) {
+		const out = inquiryEquipmentList(element, 'data-equipment-includes').concat(inquiryEquipmentList(element, 'data-equipment-excludes'));
+		return singles.filter(function (single) { return out.includes($(single).attr('data-equipment-option')); });
+	};
+	const dropped = chosenPackage ? inquiryEquipmentText($section, 'switch-dropped', [priced(chosenPackage)]) : '';
+	const after = function (replaced) {
+		const kept = singles.filter(function (single) { return !replaced.includes(single); });
+		const done = [dropped].concat(replaced.length ? [inquiryEquipmentText($section, 'switch-removed', [titles(replaced)])] : []).filter(Boolean);
+		return done.concat(done.length && kept.length ? [inquiryEquipmentText($section, 'switch-kept', [titles(kept)])] : []).join(' ');
+	};
+	const alternatives = $options.filter('[data-equipment-fixed]').not(':checked').get();
+	alternatives.forEach(function (element) {
+		const replaced = replacedBy(element), kept = singles.filter(function (single) { return !replaced.includes(single); });
+		const parts = replaced.length ? [inquiryEquipmentText($section, 'switch-replaces', [titles(replaced)])] : [];
+		if (parts.length && kept.length && !chosenPackage) parts.push(inquiryEquipmentText($section, 'switch-keeps', [titles(kept)]));
+		$(element).attr('data-equipment-switch-done', after(replaced));
+		$(element).closest('.inquiry-equipment-package').find('[data-equipment-switch-note]').text(parts.join(' ')).prop('hidden', !parts.length);
 	});
+	$options.filter('[data-equipment-fixed]:checked').attr('data-equipment-switch-done', '').closest('.inquiry-equipment-package').find('[data-equipment-switch-note]').text('').prop('hidden', true);
+	$options.filter('[data-equipment-fixed]').each(function () { $(this).closest('.inquiry-equipment-package').toggleClass('is-chosen', this.checked); });
+	$own.attr('data-equipment-switch-done', own ? '' : after([]));
+	const stay = singles.filter(function (single) { return !alternatives.some(function (element) { return replacedBy(element).includes(single); }); });
+	const hint = chosenPackage ? [inquiryEquipmentText($section, 'switch-drops', [priced(chosenPackage)])].concat(stay.length ? [inquiryEquipmentText($section, 'switch-keeps', [titles(stay)])] : []).join(' ') : '';
+	$section.find('[data-equipment-switch-hint]').text(hint).prop('hidden', !hint);
 	// Requirements: met by a chosen (or packaged) alternative or by a supplier choice of its group; open ones keep the total open.
 	const supplier = {};
 	$section.find('[data-equipment-group]:checked').each(function () { supplier[$(this).attr('data-equipment-group')] = true; });
@@ -1242,25 +1281,23 @@ $(document).on('click', '#inquiry-form [data-equipment-retry]', function () {
 	loadInquiryEquipment($(this).closest('form')[0]);
 });
 
-$(document).on('click', '#inquiry-form [data-equipment-individual]', function () {
-	const $section = $(this).closest('.inquiry-equipment');
-	switchInquiryEquipment($section, this);
-	$section.find('[data-equipment-switched]').trigger('focus');
-});
-
 // Deliberate switch between factory packages and the individual configuration: the previous package with its contents
 // is removed (its contents never become chosen single options), options the new package does not allow are replaced,
-// compatible options stay; the effect shown before the switch is confirmed in the live status.
+// compatible options stay; the effect shown before the switch is confirmed in the live status. The individual
+// configuration opens the single options at once; returning to a package needs a package choice.
 function switchInquiryEquipment($section, choice) {
 	const previous = $section.find('[data-equipment-fixed]:checked').not(choice)[0];
-	const effect = String($(choice).closest('.inquiry-equipment-package').find('[data-equipment-switch-note]').attr('data-equipment-switch-done') || '');
+	const effect = String($(choice).attr('data-equipment-switch-done') || '');
+	const individual = !choice.hasAttribute('data-equipment-fixed');
 	$section.find('[data-equipment-fixed]').not(choice).prop('checked', false);
-	if (choice.hasAttribute('data-equipment-fixed')) {
+	$section.data('equipment-individual', individual);
+	if (!individual) {
 		const out = inquiryEquipmentList(choice, 'data-equipment-includes').concat(inquiryEquipmentList(choice, 'data-equipment-excludes'));
 		$section.find('[data-equipment-option]').not('[data-equipment-fixed]').each(function () { if (out.includes($(this).attr('data-equipment-option'))) this.checked = false; });
 	}
 	updateInquiryEquipment($section);
-	const text = choice.hasAttribute('data-equipment-fixed') ? inquiryEquipmentText($section, 'switched', [$(choice).attr('data-equipment-title'), effect]) : inquiryEquipmentText($section, 'switched-individual', [effect]);
+	if (individual) $section.find('[data-equipment-itemized]').prop('open', true);
+	const text = individual ? inquiryEquipmentText($section, 'switched-individual', [effect]) : inquiryEquipmentText($section, 'switched', [$(choice).attr('data-equipment-title'), effect]);
 	$section.find('[data-equipment-switched]').text(previous || effect ? text : '').prop('hidden', !(previous || effect));
 }
 

@@ -36,6 +36,14 @@ $versions = fn(array $options): array => array_values(array_unique(array_map(fn(
 	array_filter(array_merge([], ...array_map(static fn(array $option): array => $option['features'] ?? [], $options)), static fn(array $feature): bool => in_array($feature['kind'], Items_Service_OptionRules::VERSIONS, true)))));
 // The itemized choice starts collapsed behind the packages unless it holds a choice, a supplier choice or an open topic.
 $singles = array_filter($byKey, static fn($option): bool => empty($option['fixed']) && $option['selected']);
+// Single options of the factory configuration (factory delivery, or contents or exclusions of a package): one of them chosen
+// without a package is the individual configuration; accessories and services alone are not.
+$factory = array_flip(array_merge([], ...array_map(static fn($option): array => array_merge($option['includes'], $option['excludes']), $packages)));
+$isFactory = static fn(array $option): bool => empty($option['fixed']) && (($option['delivery'] ?? null) === 'factory' || isset($factory[$option['key']]));
+$own = $packages && $chosenPackage === null && array_filter($singles, $isFactory);
+$itemizedTitle = $chosenPackage !== null ? 'ADD' : ($packages ? 'SINGLES' : 'INDIVIDUAL');
+// The price of a package where prices are shown or it is on request; never an amount behind hidden prices.
+$priceText = fn(array $option): string => $option['status'] === 'on_request' ? $label('ON_REQUEST') : ($shown && $option['price'] !== null ? $money($option['price']) : '');
 $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['groups'] ?? [], static fn($group): bool => $group['supplier'] || $group['hints'])
 	|| array_filter($offer['required'] ?? [], static fn($required): bool => !$required['met'] && empty($required['supplier']));
 ?>
@@ -44,8 +52,8 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 	data-label-total="<?= $label('TOTAL'); ?>" data-label-subtotal="<?= $label('SUBTOTAL'); ?>" data-label-selected="<?= $label('GROUP_SELECTED'); ?>"
 	data-label-chosen-open="<?= $label('CHOSEN_OPEN'); ?>" data-label-open-items="<?= $label('OPEN_ITEMS'); ?>" data-label-held="<?= $label('HELD'); ?>" data-label-held-excluded="<?= $label('HELD_EXCLUDED'); ?>"
 	data-label-switch-drops="<?= $label('SWITCH_DROPS'); ?>" data-label-switch-replaces="<?= $label('SWITCH_REPLACES'); ?>" data-label-switch-keeps="<?= $label('SWITCH_KEEPS'); ?>" data-label-switch-removed="<?= $label('SWITCH_REMOVED'); ?>" data-label-switch-kept="<?= $label('SWITCH_KEPT'); ?>"
-	data-label-switched="<?= $label('SWITCHED'); ?>" data-label-switched-individual="<?= $label('SWITCHED_INDIVIDUAL'); ?>" data-label-with="<?= $label('WITH'); ?>"
-	data-label-individual="<?= $label('INDIVIDUAL'); ?>" data-label-add="<?= $label('ADD'); ?>" data-label-quantity-line="<?= $this->escape($this->translate('INQUIRY_SUMMARY_EQUIPMENT_LINE')); ?>">
+	data-label-switched="<?= $label('SWITCHED'); ?>" data-label-switched-individual="<?= $label('SWITCHED_INDIVIDUAL'); ?>" data-label-priced="<?= $label('PRICED'); ?>" data-label-switch-dropped="<?= $label('SWITCH_DROPPED'); ?>"
+	data-label-individual="<?= $label('INDIVIDUAL'); ?>" data-label-singles="<?= $label('SINGLES'); ?>" data-label-add="<?= $label('ADD'); ?>" data-label-quantity-line="<?= $this->escape($this->translate('INQUIRY_SUMMARY_EQUIPMENT_LINE')); ?>">
 	<?php if(empty($offer['machine'])): ?>
 	<h3 class="h5"><?= $label('TITLE'); ?></h3>
 	<p><?= $label('NO_MODEL'); ?></p>
@@ -66,49 +74,67 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 	foreach($offer['required'] ?? [] as $required): ?>
 	<p class="inquiry-equipment-required alert alert-warning" role="status" data-equipment-required="<?= $this->escape(implode('|', $required['tokens'])); ?>"<?= $required['met'] || !empty($required['supplier']) ? ' hidden' : ''; ?>><?= $label('REQUIRED', [$required['label'], $required['value'], implode(', ', $required['groups'])]); ?></p>
 	<?php endforeach; ?>
-	<?php if($packages): ?>
-	<fieldset class="inquiry-equipment-packages" role="radiogroup" aria-labelledby="equipment-packages-title">
-		<legend id="equipment-packages-title" class="inquiry-equipment-packages-title"><?= $label('PACKAGES_TITLE'); ?></legend>
+	<?php if($packages):
+		// One decision on one level: the fixed packages and the individual configuration, a pure display state without an option
+		// code (never posted, priced or part of the digest). Many packages put the individual configuration first.
+		$ownFirst = count($packages) > 3;
+		$ownCard = function() use ($own, $label): void { ?>
+		<div class="inquiry-equipment-package inquiry-equipment-own<?= $own ? ' is-chosen' : ''; ?>">
+			<div class="inquiry-equipment-line">
+				<input type="radio" class="inquiry-equipment-check" id="equipment-individual" data-equipment-individual<?= $own ? ' checked' : ''; ?> aria-describedby="equipment-individual-state equipment-switch-hint">
+				<label for="equipment-individual" class="inquiry-equipment-name"><?= $label('OWN'); ?></label>
+				<span class="inquiry-equipment-state" id="equipment-individual-state"><?= $label('OWN_STATE'); ?></span>
+			</div>
+			<p class="inquiry-equipment-summary"><?= $label('OWN_SUMMARY'); ?></p>
+			<p class="inquiry-equipment-picked" aria-hidden="true"><?= $label('PICKED'); ?></p>
+		</div>
+		<?php }; ?>
+	<fieldset class="inquiry-equipment-packages" aria-describedby="equipment-packages-hint">
+		<legend class="inquiry-equipment-packages-title"><?= $label('PACKAGES_TITLE'); ?></legend>
+		<p class="inquiry-equipment-packages-hint" id="equipment-packages-hint"><?= $label('PACKAGES_HINT'); ?></p>
+		<div class="inquiry-equipment-choices">
+		<?php if($ownFirst) $ownCard(); ?>
 		<?php foreach($packages as $option): $id = 'equipment-'.$option['key'];
-			// Exclusions and compatible additions are details; the contents and the price state are the decision.
+			// Contents, exclusions and compatible additions are details; the title, the price state and one distinguishing feature are the decision.
 			$compatible = array_values(array_filter($byKey, static fn($other): bool => !$other['fixed'] && in_array($other['status'], ['priced', 'on_request'], true) && !in_array($other['key'], $option['includes'], true) && !in_array($other['key'], $option['excludes'], true)));
-			$excluded = array_values(array_filter($option['excludes'], static fn($key): bool => isset($byKey[$key]) && !$byKey[$key]['fixed'])); ?>
+			$excluded = array_values(array_filter($option['excludes'], static fn($key): bool => isset($byKey[$key]) && !$byKey[$key]['fixed']));
+			$contents = $label('PACKAGE_CONTENTS', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['includes']))]);
+			$difference = $adds($option);
+			$feature = $option['summary'] !== '' ? $this->escape($option['summary']) : ($difference ? $label('PACKAGE_ADDS', [$difference[0]['title'], implode(', ', array_map(static fn($key) => $names[$key] ?? '', $difference[1]))]) : $contents); ?>
 		<div class="inquiry-equipment-package<?= $option['selected'] ? ' is-chosen' : ''; ?>">
 			<div class="inquiry-equipment-line">
 				<input type="radio" class="inquiry-equipment-check" id="<?= $id; ?>" data-equipment-option="<?= $option['key']; ?>" data-equipment-fixed data-equipment-title="<?= $this->escape($option['title']); ?>" data-equipment-status="<?= $option['status']; ?>"
-					data-equipment-state="<?= $state($option); ?>" data-equipment-price="<?= $shown && $option['price'] !== null ? (int)$option['price'] : ''; ?>" data-equipment-sets="" data-equipment-includes="<?= implode(' ', $option['includes']); ?>"
+					data-equipment-state="<?= $state($option); ?>" data-equipment-price-text="<?= $priceText($option); ?>" data-equipment-price="<?= $shown && $option['price'] !== null ? (int)$option['price'] : ''; ?>" data-equipment-sets="" data-equipment-includes="<?= implode(' ', $option['includes']); ?>"
 					data-equipment-excludes="<?= implode(' ', $option['excludes']); ?>" data-equipment-requires="<?= $this->escape(implode(' ', array_map(static fn(array $requirement): string => implode('|', $requirement['tokens']), $option['requires'] ?? []))); ?>"
-					<?= $option['selected'] ? 'checked' : ''; ?> aria-describedby="<?= $id; ?>-state <?= $id; ?>-switch">
+					<?= $option['selected'] ? 'checked' : ''; ?> aria-describedby="<?= $id; ?>-state <?= $id; ?>-switch equipment-switch-hint">
 				<label for="<?= $id; ?>" class="inquiry-equipment-name"><?= $this->escape($option['title']); ?></label>
 				<?php if(!empty($option['recommended'])): ?><span class="inquiry-equipment-recommended"><?= $label('RECOMMENDED'); ?></span><?php endif; ?>
 				<span class="inquiry-equipment-state" id="<?= $id; ?>-state"><?= $state($option); ?></span>
 			</div>
-			<?php if($option['summary'] !== ''): ?><p class="inquiry-equipment-summary"><?= $this->escape($option['summary']); ?></p><?php endif; ?>
-			<p class="inquiry-equipment-rule"><?= $label('PACKAGE_CONTENTS', [implode(', ', array_map(static fn($key) => $names[$key] ?? '', $option['includes']))]); ?></p>
+			<p class="inquiry-equipment-summary"><?= $feature; ?></p>
 			<?php foreach($versions(array_merge([$option], array_values(array_intersect_key($byKey, array_flip($option['includes']))))) as $note): ?><p class="inquiry-equipment-version"><?= $this->escape($note); ?></p><?php endforeach; ?>
-			<?php if($difference = $adds($option)): ?><p class="inquiry-equipment-rule inquiry-equipment-adds"><?= $label('PACKAGE_ADDS', [$difference[0]['title'], implode(', ', array_map(static fn($key) => $names[$key] ?? '', $difference[1]))]); ?></p><?php endif; ?>
+			<p class="inquiry-equipment-picked" aria-hidden="true"><?= $label('PICKED'); ?></p>
 			<p class="inquiry-equipment-switch-note" id="<?= $id; ?>-switch" data-equipment-switch-note hidden></p>
-			<?php if($excluded || $compatible || $option['description'] !== '' || $option['code'] !== ''): ?>
 			<details class="inquiry-equipment-more"><summary><?= $label('MORE'); ?></summary>
+				<?php if($feature !== $contents): ?><p class="inquiry-equipment-rule"><?= $contents; ?></p><?php endif; ?>
+				<?php if($difference && $option['summary'] !== ''): ?><p class="inquiry-equipment-rule inquiry-equipment-adds"><?= $label('PACKAGE_ADDS', [$difference[0]['title'], implode(', ', array_map(static fn($key) => $names[$key] ?? '', $difference[1]))]); ?></p><?php endif; ?>
 				<?php if($option['description'] !== ''): ?><p><?= $this->escape($option['description']); ?></p><?php endif; ?>
 				<?php if($compatible): ?><p class="inquiry-equipment-rule"><?= $label('COMBINABLE', [implode(', ', array_column($compatible, 'title'))]); ?></p><?php endif; ?>
 				<?php if($excluded): ?><p class="inquiry-equipment-rule"><?= $label('EXCLUDES', [implode(', ', array_map(static fn($key) => $names[$key], $excluded))]); ?></p><?php endif; ?>
 				<?php if($option['code'] !== '' && $option['code'] !== $option['title']): ?><p class="inquiry-equipment-code"><?= $label('CODE', [$option['code']]); ?></p><?php endif; ?>
 			</details>
-			<?php endif; ?>
 		</div>
 		<?php endforeach; ?>
-		<?php // Nothing paid is preselected; a chosen package can be deselected again (base unit or single options only). ?>
-		<div class="inquiry-equipment-package inquiry-equipment-unselect"<?= $chosenPackage === null ? ' hidden' : ''; ?>>
-			<button type="button" class="btn btn-link p-0" id="equipment-individual" data-equipment-individual aria-describedby="equipment-individual-switch"><?= $label('UNSELECT'); ?></button>
-			<p class="inquiry-equipment-switch-note" id="equipment-individual-switch" data-equipment-switch-note hidden></p>
+		<?php if(!$ownFirst) $ownCard(); ?>
 		</div>
+		<?php // Before a switch: what leaving the chosen package removes and what stays, once for all alternatives. ?>
+		<p class="inquiry-equipment-switch-hint" id="equipment-switch-hint" data-equipment-switch-hint hidden></p>
 		<p class="inquiry-equipment-switched" role="status" tabindex="-1" data-equipment-switched hidden></p>
 	</fieldset>
 	<?php endif; ?>
 	<?php if($offer['groups']): ?>
 	<details class="inquiry-equipment-itemized" data-equipment-itemized<?= $itemized ? ' open' : ''; ?>>
-		<summary class="inquiry-equipment-itemized-title" data-equipment-itemized-title><?= $chosenPackage === null ? $label('INDIVIDUAL') : $label('ADD'); ?></summary>
+		<summary class="inquiry-equipment-itemized-title" data-equipment-itemized-title><?= $label($itemizedTitle); ?></summary>
 	<?php endif; ?>
 	<?php foreach($offer['groups'] as $group):
 		// Factory packages are offered above; a group holding nothing else is not shown again.
@@ -139,7 +165,7 @@ $itemized = !$packages || $singles || $offer['removed'] || array_filter($offer['
 					<?php if($choose): ?>
 					<input type="checkbox" class="inquiry-equipment-check" id="<?= $id; ?>" data-equipment-option="<?= $option['key']; ?>" data-equipment-title="<?= $this->escape($option['title']); ?>" data-equipment-status="<?= $option['status']; ?>"
 						data-equipment-price="<?= $shown && $option['price'] !== null ? (int)$option['price'] : ''; ?>" data-equipment-sets="<?= implode(' ', $option['one_of']); ?>" data-equipment-includes="<?= implode(' ', $option['includes']); ?>"
-						data-equipment-excludes="<?= implode(' ', $option['excludes'] ?? []); ?>" data-equipment-requires="<?= $this->escape(implode(' ', $requires)); ?>"
+						data-equipment-excludes="<?= implode(' ', $option['excludes'] ?? []); ?>" data-equipment-requires="<?= $this->escape(implode(' ', $requires)); ?>"<?= $packages && $isFactory($option) ? ' data-equipment-factory' : ''; ?>
 						<?= $option['selected'] ? 'checked' : ''; ?><?= $option['package'] !== null || !empty($option['blocked']) ? ' disabled' : ''; ?> aria-describedby="<?= $id; ?>-state">
 					<label for="<?= $id; ?>" class="inquiry-equipment-name"><?= $this->escape($option['title']); ?></label>
 					<?php else: ?>
