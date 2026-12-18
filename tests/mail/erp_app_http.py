@@ -377,12 +377,13 @@ echo json_encode($out);
     def go(path):
         driver.navigate(base + path)
 
-    # Clicks the element a script finds (or a selector) and, for navigation, waits for the next page.
+    # Clicks the element a script finds (or a selector) and, for navigation, waits for the next page. Inside the folded
+    # assignments of a message it opens them first, as the user does.
     def click(find, navigate=True):
         script = find if find.startswith('return') else f'return document.querySelector({json.dumps(find)})'
         wait('return window.jQuery ? jQuery.active === 0 : true', 'Requests still running before clicking ' + find)
         for attempt in range(3):
-            check(js(f"var el = (function () {{ {script} }})(); if (!el) return false; document.querySelectorAll('[data-erp-click]').forEach(function (e) {{ e.removeAttribute('data-erp-click'); }}); el.setAttribute('data-erp-click', '1'); el.scrollIntoView({{block: 'center'}}); window.dwOldPage = true; return true;"),
+            check(js(f"var el = (function () {{ {script} }})(); if (!el) return false; document.querySelectorAll('[data-erp-click]').forEach(function (e) {{ e.removeAttribute('data-erp-click'); }}); el.setAttribute('data-erp-click', '1'); var fold = el.closest('details.dw-mail-fold:not([open])'); if (fold && el.closest('summary') !== fold.querySelector(':scope > summary')) fold.open = true; el.scrollIntoView({{block: 'center'}}); window.dwOldPage = true; return true;"),
                   'Element not found: ' + find + ' on ' + str(js('return location.pathname + location.search')))
             try:
                 driver.click('[data-erp-click="1"]')
@@ -526,7 +527,8 @@ echo json_encode($out);
             check('/sales/quote/view/id/4001' in url(), f'{label}: way back did not lead to the quote: {url()}')
             # 5. The real contact: its messages tab shows the request through the contact person, once per click.
             go(f'/mail/index/message/id/{request}')
-            click('.dw-mail-links__list a[href*="/contacts/contact/edit/id/3001"]')
+            # One click, also while the assignments are folded: the assigned records are linked in their summary.
+            click('.dw-mail-links__quick a[href*="/contacts/contact/edit/id/3001"]')
             loads = messages_tab(subject, f'{label}: contact history without the request')
             check(loads == 1, f'{label}: one click on the contact messages tab loaded the history {loads} times')
             history = text('#emailmessages')

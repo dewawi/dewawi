@@ -259,7 +259,9 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	</details>
 	<?php endif; ?>
 	<details class="dw-mail-details dw-mail-fold" id="mail-links-fold"<?php echo $linksOpen ? ' open' : ''; ?>>
-		<summary><?php echo $e($this->translate('MAIL_LINKS')); ?> <span class="dw-mail-muted">(<?php echo $e($linksSummary); ?>)</span></summary>
+		<?php // The assigned records stay one click away while the assignments are folded. ?>
+		<summary><?php echo $e($this->translate('MAIL_LINKS')); ?> <span class="dw-mail-muted">(<?php echo $e($linksSummary); ?>)</span><?php if ($links && $links['targets']): ?>
+			<span class="dw-mail-links__quick"><?php echo implode(', ', array_map(fn(array $row) => '<a href="' . $e($targetUrl($row)) . '">' . $e($target($row)) . '</a>', array_slice($links['targets'], 0, 3))); ?></span><?php endif; ?></summary>
 	<?php if ($links === null): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_LINK_UNAVAILABLE')); ?></p><?php else: ?>
 	<section class="dw-mail-links" aria-labelledby="mail-links">
 		<h3 id="mail-links"><?php echo $e($this->translate('MAIL_LINKS')); ?></h3>

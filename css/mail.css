@@ -450,6 +450,8 @@
 .dw-mail-detail__side > .dw-mail-reply-suggest { margin: 0; }
 .dw-mail-fold { margin: 0; }
 .dw-mail-fold > summary .dw-mail-muted { display: inline; font-weight: 400; }
+.dw-mail-links__quick { margin-left: var(--dw-space-2); font-weight: 400; overflow-wrap: anywhere; }
+.dw-mail-fold[open] > summary .dw-mail-links__quick { display: none; }
 .dw-mail-fold > .dw-mail-ai > h3:first-child, .dw-mail-fold > .dw-mail-links > h3:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 1100px) {
 	.dw-mail-detail__grid--side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); grid-template-areas: "main side" "more side"; align-items: start; gap: var(--dw-space-3) var(--dw-space-4); }
