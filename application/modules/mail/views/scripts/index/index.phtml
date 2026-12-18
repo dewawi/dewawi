@@ -48,15 +48,21 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due): st
 	if ($row['duedate'] !== null) $parts[] = '<span class="dw-mail-reason__deadline">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE_DAY'), $day($row['duedate'])))
 		. ($words !== null ? ' <span class="dw-mail-muted">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE_SOURCE'), $words, $mailDay)) . '</span>' : '') . $due($row['duedate']) . '</span>';
 	elseif ($words !== null) $parts[] = '<span class="dw-mail-reason__deadline">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE'), $words, $mailDay)) . ' <span class="dw-mail-muted">' . $e($this->translate('MAIL_OPEN_DEADLINE_CONFIRM')) . '</span></span>';
-	if ($row['followup'] !== null) $parts[] = '<span class="dw-mail-reason__followup">' . $e(sprintf($this->translate($row['privatefollowup'] === $row['followup'] ? 'MAIL_OPEN_REMINDER' : 'MAIL_OPEN_FOLLOWUP'), $day($row['followup']))) . $due($row['followup']) . '</span>';
+	// The team's follow-up and this user's private reminder each with its own day, also when both fall on the same one.
+	foreach (['teamfollowup' => $row['mailboxtype'] === 'shared' ? 'MAIL_OPEN_FOLLOWUP_TEAM' : 'MAIL_OPEN_FOLLOWUP', 'privatefollowup' => 'MAIL_OPEN_REMINDER'] as $column => $label) if ($row[$column] !== null)
+		$parts[] = '<span class="dw-mail-reason__followup" data-mail-followup="' . ($column === 'teamfollowup' ? 'team' : 'private') . '">' . $e(sprintf($this->translate($label), $day($row[$column]))) . $due($row[$column]) . '</span>';
 	if ($row['need'] !== null) $parts[] = $e($this->translate('MAIL_FOLLOW_NEED_' . strtoupper($row['need'] === 'waiting' ? 'waiting_' . $row['waitingon'] : $row['need'])));
-	if ((int)$row['answered']) $parts[] = '<strong>' . $e($this->translate('MAIL_OPEN_ANSWERED')) . '</strong>';
+	// The answer that arrived while we wait, to open directly (Mail_Model_Inbox::answered()).
+	if ($row['answerid'] !== null) $parts[] = '<a class="dw-mail-reason__answer" href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['answerid']], 'default', true)) . '"><strong>'
+		. $e($this->translate('MAIL_OPEN_ANSWERED')) . '</strong></a>';
 	// What people decided replaces the reply the AI read.
 	if ($hint && $hint['reply'] === 'ja' && in_array($row['need'], [null, 'reply'], true)) $parts[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
 		: $this->translate('MAIL_OPEN_REPLY_UNKNOWN'));
 	if ($row['mark'] === 'important') $parts[] = $e($this->translate('MAIL_OPEN_IMPORTANT'));
 	if ((int)$row['openrank'] === 6) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_' . strtoupper(match (true) {
 		in_array($row['aistate'], ['failed', 'manual'], true) => $row['aistate'],
+		// A deadline without a certain day, or one left out, that nobody confirmed (Mail_Model_Inbox::unclarified()).
+		$hint !== null && !(int)$row['deadlineset'] && $hint['duedate'] === null && ((string)$hint['deadline'] !== '' || in_array('deadline', explode(',', (string)$hint['omitted']), true)) => 'deadline',
 		$hint !== null => 'unclear',
 		(bool)(int)$row['aiexpected'] => 'unchecked',
 		default => 'unread' })));
@@ -76,12 +82,13 @@ $actions = function (array $row) use ($rowForm, $filter, $e): string {
 	$editor = $row['mailboxtype'] === 'shared' && (int)$row['canwork'];
 	if (!$owner && !$editor) return '';
 	$html = '';
-	// The main action of a matter that waits for our reply, also when it is due or urgent: answering it, with the existing editor.
+	// The main action of a matter that waits for our reply, also when it is due or urgent: answering it, with the existing
+	// editor; when the other side answered while we waited, answering that current message.
 	$rank = (int)($row['openrank'] ?? 0);
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$reply = $rank === 3 || in_array($rank, [1, 2], true) && ($row['need'] === 'reply' || $row['need'] === null && $hint && $hint['reply'] === 'ja' && (string)$row['replied'] === '');
 	if ($filter['view'] === 'open' && $reply && ($this->replyable[(int)$row['mailboxid']] ?? false)) $html .= '<a class="dw-btn dw-btn--primary dw-mail-row-action" href="' . $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true)
-		. '?' . http_build_query(['kind' => 'reply', 'source' => (int)$row['id']])) . '">' . $e($this->translate('MAIL_COMPOSE_REPLY')) . '</a>';
+		. '?' . http_build_query(['kind' => 'reply', 'source' => (int)($row['answerid'] ?? $row['id'])])) . '">' . $e($this->translate('MAIL_COMPOSE_REPLY')) . '</a>';
 	if ($filter['view'] === 'open' && $owner) $html .= $rowForm('mark', ['id' => (int)$row['id'], 'mark' => 'done'], 'MAIL_MARK_DONE');
 	if ($filter['view'] === 'open' && $editor && in_array($row['workstate'], ['open', 'progress'], true) && ($row['workstate'] === 'open' || (int)$row['workuserid'] === (int)$this->self))
 		$html .= $rowForm('work', ['id' => (int)$row['id'], 'op' => 'done', 'revision' => (int)$row['workrevision']], 'MAIL_MARK_DONE');

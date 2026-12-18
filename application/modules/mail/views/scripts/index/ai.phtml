@@ -34,7 +34,7 @@ $queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] =
 <section class="dw-mail-ai dw-mail-ai--<?php echo $e($state ?? 'none'); ?>" id="mail-ai" aria-labelledby="mail-ai-title"<?php if ($waiting): ?> data-mail-ai="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'hint', 'id' => (int)$message['id']], 'default', true) . $query); ?>" aria-busy="true"<?php endif; ?>>
 	<h3 id="mail-ai-title"><?php echo $e($this->translate('MAIL_AI')); ?></h3>
 	<?php if ($result): ?>
-	<p class="dw-mail-ai__summary"><?php echo $e($job['summary']); ?></p>
+	<?php if ((string)$job['summary'] !== ''): ?><p class="dw-mail-ai__summary"><?php echo $e($job['summary']); ?></p><?php endif; ?>
 	<dl class="dw-mail-ai__facts">
 		<dt><?php echo $e($this->translate('MAIL_AI_CATEGORY')); ?></dt><dd><?php echo $value('MAIL_AI_CATEGORY_', $job['category']); ?></dd>
 		<dt><?php echo $e($this->translate('MAIL_AI_ACTION')); ?></dt><dd><?php echo $value('MAIL_AI_REPLY_', $job['reply']); ?> · <?php echo $value('MAIL_AI_PRIORITY_', $job['priority']); ?></dd>

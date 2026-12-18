@@ -197,10 +197,16 @@ Entwicklungsstand.
   dann als Tag vorgeschlagen, wenn ihr Wortlaut relativ zum Eingang der Mail genau einen Tag ergibt
   („morgen“, „Freitag“, „18.12.“), sonst bleibt der Wortlaut mit Hinweis zur Bestätigung. „Was ist
   offen?“ ordnet jetzt: überfällig oder heute fällig, dringend oder Frist, Antwort nötig, interne
-  Bearbeitung, wir warten, zu prüfen; Entscheidungen von Personen gehen dem KI-Hinweis vor und
-  werden durch eine erneute KI-Prüfung nicht geändert. Schreibt der Kunde, während wir warten, in
-  derselben Unterhaltung (Message-ID/References, nie Betreff), erscheint der Vorgang wieder als
-  Antwort nötig. Mitglieder gemeinsamer Postfächer können eine private Erinnerung „Nur für mich“
+  Bearbeitung, wir warten, zu prüfen; eine Frist ohne sicheren Tag (vage, widersprüchlich oder von
+  der KI ausgelassen) steht unter „zu prüfen“ und wird nie zum Aufräumen angeboten, bis eine Person
+  sie bestätigt oder entfernt. Entscheidungen von Personen gehen dem KI-Hinweis vor und werden durch
+  eine erneute KI-Prüfung nicht geändert. Antwortet der Kunde, während wir warten, auf die Nachricht
+  oder auf unsere Antwort darauf (vollständige Message-ID in In-Reply-To/References, nie Betreff),
+  und zwar nach der Entscheidung zu warten, erscheint der Vorgang wieder als Antwort nötig; „Neue
+  Nachricht im Verlauf“ verlinkt diese Antwort, „Antworten“ antwortet auf sie. Ältere Antworten,
+  die Abrufreihenfolge und andere Zweige der Unterhaltung zählen nicht. Team-Wiedervorlage und
+  eigene Erinnerung stehen getrennt mit ihrem Tag in der Zeile; die KI-Frist erscheint nur, solange
+  die KI-Hinweise des Postfachs freigegeben sind. Mitglieder gemeinsamer Postfächer können eine private Erinnerung „Nur für mich“
   setzen. Ein Verlauf nennt Änderungen an Vorgang und Bearbeitung mit Person und Zeit (ohne Inhalte);
   es werden keine Erinnerungsmails versendet. Antwortbedürftige Zeilen bieten „Antworten“ (Entwurf,
   nichts wird gesendet). Siehe [Vorgang und Wiedervorlage](docs/mail-inbox.md#vorgang-und-wiedervorlage).
@@ -216,7 +222,9 @@ Entwicklungsstand.
   nach den versionierten Antwortleitlinien des Unternehmens, die Administratoren unter *Künstliche
   Intelligenz* pflegen; der Vorschlag steht unter dem Nachrichtentext. Fehlende Angaben bleiben
   Platzhalter in eckigen Klammern und werden genannt; Vorschläge mit erfundenen Adressen, Links,
-  Telefon- oder Bankdaten oder Beträgen werden verworfen. Nur die anfragende Person sieht den
+  Telefon- oder Bankdaten oder Beträgen werden verworfen (Beträge nach Wert und Währung, „99 EUR“
+  ist nicht in „199 EUR“ enthalten); Beträge, die nur in der Kundenmail stehen (z. B. ein Budget),
+  zeigt der Vorschlag gesondert als kein freigegebener Preis. Nur die anfragende Person sieht den
   Vorschlag, und nur solange sie ihn anfordern dürfte (Bearbeiten- und Senderecht, Freigabe,
   aktives Konto); wird ein Recht entzogen, endet ein wartender Vorschlag sofort. *In
   Antwortentwurf übernehmen* setzt ihn über den Inhalt des gewählten offenen Antwortentwurfs oder
@@ -335,11 +343,11 @@ Entwicklungsstand.
   sofort den Status, z. B. „Bitte Passwort erneut eingeben“ nach einem Serverwechsel.
   Fehler erscheinen am Feld: zu lang (725 Byte), Konto unvollständig, Schlüssel nicht
   verfügbar.
-- KI-Hinweise: Ein zu langer nächster Schritt oder eine nicht wörtlich im Text stehende bzw. zu
-  lange Frist verwirft nicht mehr den ganzen Hinweis; der gültige Rest bleibt, der Hinweis nennt den
-  ausgelassenen Teil und führt zum Nachrichtentext. Nichts wird gekürzt. Leere und zu lange
-  Zusammenfassungen werden getrennt gezählt (`summary_empty`, `summary_long`; ältere Zählungen
-  `length` bleiben lesbar). Das Modell erhält kürzere Zielwerte mit Reserve; `max_tokens`, Modell,
+- KI-Hinweise: Eine zu lange Zusammenfassung, ein zu langer nächster Schritt oder eine nicht
+  wörtlich im Text stehende bzw. zu lange Frist verwirft nicht mehr den ganzen Hinweis; der gültige
+  Rest (Kategorie, Dringlichkeit, Antwort) bleibt, der Hinweis nennt den ausgelassenen Teil und führt
+  zum Nachrichtentext. Nichts wird gekürzt. Leere Zusammenfassungen werden als `summary_empty`
+  gezählt (ältere Zählungen `summary_long` und `length` bleiben lesbar). Das Modell erhält kürzere Zielwerte mit Reserve; `max_tokens`, Modell,
   Wiederholungen und Limits sind unverändert. Nachrichten zur manuellen Prüfung führen zu den
   Anhängen bzw. zum Text. Die Einrichtungsseite trennt Aufrufe und Fehlversuche je UTC-Tag vom
   aktuellen Stand der Nachrichten (mit Hinweis, wartend, fehlgeschlagen, nur manuell prüfbar).
@@ -869,7 +877,7 @@ Entwicklungsstand.
   einer Nachricht in ihrer Bestandsprüfung, als eine spätere Anforderung sie übernahm). Bestehende
   Einträge bleiben leer; keine Datenänderung.
 - Migration `1.1.9-1.2.0/026-mail-ai-omitted.sql` (hängt von 025 ab): `mailai.omitted` (Teile eines
-  KI-Hinweises, die nicht sicher übernommen wurden: `nextstep`, `deadline`). Bestehende Einträge
+  KI-Hinweises, die nicht sicher übernommen wurden: `summary`, `nextstep`, `deadline`). Bestehende Einträge
   bleiben leer; keine Datenänderung.
 - Migration `1.1.9-1.2.0/027-mail-follow-up.sql` (hängt von 026 ab): `mailai.duedate` (Tag einer
   eindeutigen KI-Frist) und die Tabellen `mailfollow` (Vorgang je Nachricht und private
@@ -1116,8 +1124,10 @@ Entwicklungsstand.
   werden genannt, nicht inhaltlich zusammengefasst. Antwortvorschläge erscheinen erst nach dem
   nächsten Worker-Lauf (bis zu 5 Minuten, ohne automatische Aktualisierung der Seite); die Prüfung
   auf erfundene Angaben erkennt Adressen, Links, internationale Telefonnummern, IBANs und
-  Eurobeträge, nicht jede erfundene Zusage oder jedes Datum – der Vorschlag ist vor dem Senden zu
-  prüfen. Anhänge und Firmenunterlagen fließen nicht ein. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
+  Geldbeträge mit Währungsangabe (nach Wert und Währung, gleich in welcher Schreibweise; Zahlen
+  ohne Währung nicht), nicht jede erfundene Zusage oder jedes Datum – der Vorschlag ist vor dem
+  Senden zu prüfen. Beträge aus der Kundenmail (z. B. ein Budget) werden gesondert als „Beträge
+  prüfen“ angezeigt; ob der Text sie als Preis zusagt, erkennt DEWAWI nicht. Anhänge und Firmenunterlagen fließen nicht ein. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
   vor der Migration gespeicherte Nachrichten erscheinen dort erst nach ihrer Ergänzung durch den
   Worker. Beide Ansichten lesen jede Nachricht des Posteingangs einmal; ihre Dauer wächst mit der
   Postfachgröße (bei mehr Nachrichten, als der Datenbank-Puffer hält, mehrere Sekunden).

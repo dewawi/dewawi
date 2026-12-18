@@ -145,6 +145,8 @@ foreach ($plan as $index => [$kind, $subject]) {
 [$delivery, $fault, $unclear, $listscan] = [$ids['delivery'][0], $ids['fault'][0], $ids['unclear'][0], $ids['listscan'][0]];
 foreach (array_slice($ids['news'], 0, 10) as $id) $result($id, 'Werbung');
 $result($delivery, 'Lieferung', 'normal', 'nein', 'morgen', 'Liefertermin bestätigen');
+// The worker gives "morgen" the day after the mail (by now overdue); a deadline without a certain day would be one to check.
+$db->query('UPDATE mailai a JOIN mailmessage m ON m.id = a.mailmessageid SET a.duedate = DATE(m.receivedutc + INTERVAL 1 DAY) WHERE a.mailmessageid = ?', [$delivery]);
 $result($fault, 'Service', 'dringend', 'ja', '', 'Techniker schicken');
 $result($unclear, 'Unklar', 'unklar', 'unklar');
 foreach ($ids['order'] as $id) $result($id, 'Bestellung', 'normal', 'ja', '', 'Auftrag anlegen');
@@ -180,11 +182,11 @@ $listed = $open(2101);
 $rows = array_column($listed['rows'], null, 'id');
 $ranks = array_map('intval', array_column($listed['rows'], 'openrank', 'id'));
 // The answered order still needs its order entered (internal work); a sent answer alone closes nothing.
-$expected = [$fault => 2, $delivery => 2, $request => 3, $ids['order'][0] => 4, $ids['order'][1] => 3, $complaint => 3, $taken => 4, $teamNews[0] => 4, $unclear => 6, $listscan => 6]
+$expected = [$fault => 2, $delivery => 1, $request => 3, $ids['order'][0] => 4, $ids['order'][1] => 3, $complaint => 3, $taken => 4, $teamNews[0] => 4, $unclear => 6, $listscan => 6]
 	+ array_fill_keys($ids['plain'], 6);
 ksort($expected);
 ksort($ranks);
-check($ranks === $expected && $listed['total'] === 15, 'Open: urgent or a deadline, a reply, internal work, to check, nothing else: ' . json_encode($ranks));
+check($ranks === $expected && $listed['total'] === 15, 'Open: overdue, urgent or a deadline, a reply, internal work, to check, nothing else: ' . json_encode($ranks));
 $sorted = array_map('intval', array_column($listed['rows'], 'openrank'));
 $ascending = $sorted;
 sort($ascending);
@@ -192,7 +194,7 @@ $top = [(int)$listed['rows'][0]['id'], (int)$listed['rows'][1]['id']];
 sort($top);
 $pair = [$fault, $delivery];
 sort($pair);
-check($sorted === $ascending && $top === $pair, 'Ranked: the urgent fault and the deadline first; ranks never go back down the list');
+check($sorted === $ascending && $top === $pair, 'Ranked: the overdue deadline and the urgent fault first; ranks never go back down the list');
 check(!isset($rows[$finished]) && !isset($rows[$foreign]) && !array_intersect(array_keys($rows), array_merge($ids['news'], $ids['auto'], $ids['spam'], $ids['routine'], array_slice($teamNews, 1))),
 	'Not open: done requests, another user\'s mailbox, newsletters, notifications, spam, routine messages');
 $hints = $inbox(2101)->hints($listed['rows']);
@@ -202,7 +204,7 @@ check($rows[$answered]['replied'] !== '' && $rows[$ids['order'][1]]['replied'] =
 	'A known answer is shown, a missing one stays uncertain; to check: unclear result, not checked yet');
 check($inbox(2101)->messages($trip, 1, ['view' => 'open'], $utc)['total'] === 12 && $inbox(2101)->messages($team, 1, ['view' => 'open'], $utc)['total'] === 3, 'One mailbox at a time: 12 personal, 3 shared');
 $triage = $inbox(2101)->triage(null, null, [], $utc);
-check($triage['ranks'] === [2 => 2, 3 => 3, 4 => 3, 6 => 7] && $triage['older'] === 0 && $triage['unchecked'] == [$trip => 6, $team => 2] && $triage['upto'] === end($teamNews),
+check($triage['ranks'] === [1 => 1, 2 => 1, 3 => 3, 4 => 3, 6 => 7] && $triage['older'] === 0 && $triage['unchecked'] == [$trip => 6, $team => 2] && $triage['upto'] === end($teamNews),
 	'Overview: counts per rank, unchecked messages per mailbox, newest message: ' . json_encode($triage));
 
 // Since the last review: the request read before the trip is older, but still counted and listed without the selection.
@@ -314,7 +316,7 @@ for ($page = 1, $pages = 1; $page <= $pages; $page++) { $chunk = $inbox(2101)->m
 $openIds = array_map('intval', array_column($open(2101)['rows'], 'id'));
 $measure = ['inbox' => count($everything), 'all_view' => $position($everything), 'all_pages' => (int)ceil(count($everything) / Mail_Model_Inbox::PAGE_SIZE), 'open_view' => $position($openIds),
 	'open_rows' => count($openIds), 'tidy_groups' => $tidy['count'], 'tidy_messages' => $tidy['total'], 'ai_calls_by_views' => CountingProvider::$calls];
-check(max($measure['open_view']) <= 16 && $measure['open_view']['urgent fault'] === 1 && !in_array(null, $measure['open_view'], true) && max($measure['all_view']) > 300, 'The open view finds all four on its first page: ' . json_encode($measure));
+check(max($measure['open_view']) <= 16 && $measure['open_view']['changed delivery confirmation'] === 1 && $measure['open_view']['urgent fault'] === 2 && !in_array(null, $measure['open_view'], true) && max($measure['all_view']) > 300, 'The open view finds all four on its first page: ' . json_encode($measure));
 
 // --- Daily limits 500 and 50: four fifths for checks of existing messages, the rest for single checks ------------------
 $stock = $box('Bestand', 'shared', null, [2102 => 1]);

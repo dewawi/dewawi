@@ -1370,12 +1370,14 @@ accepted only in the fixed form (category, priority and reply from fixed lists, 
 next step ≤ 160, deadline ≤ 160 characters, counted in characters, not bytes). The instruction asks for
 shorter targets with reserve (summary about 200, next step about 100, deadline about 60 characters) and
 for shortening by leaving out side matters, never by cutting numbers, amounts, units, negations,
-deadlines or safety statements. A missing or empty summary, a summary over 300 characters and any
-other break of the form make the answer unusable; an existing valid hint stays. Only the optional
-parts are left out safely: a next step over 160 characters, or a deadline over 160 characters or not
-found word for word in the text, is not shown, the rest of the hint is kept, and the hint names the
-missing part (`mailai.omitted`, migration 026: `nextstep`, `deadline`) with a link to the text of the
-message. Nothing is ever shortened. A message for a manual check links to its attachments (when the
+deadlines or safety statements. A missing or empty summary and any other break of the form make the
+answer unusable; an existing valid hint stays. Parts are left out safely: a summary over 300
+characters, a next step over 160 characters, or a deadline over 160 characters or not found word for
+word in the text, is not shown, the rest of the hint (category, urgency, reply) is kept, and the
+hint names the missing part (`mailai.omitted`, migration 026: `summary`, `nextstep`, `deadline`)
+with a link to the text of the message; the conversation overview shows the subject with *Zusammenfassung
+zu lang – bitte Original lesen*. A hint with a part left out is never suggested for tidying up, and
+one whose deadline was left out is listed *Zu prüfen* until a person confirms or removes it. Nothing is ever shortened. A message for a manual check links to its attachments (when the
 content is only there) or to its text. Results since this change carry version 3.
 
 **What is stored.** `mailai` holds one row per message: state, the result fields, the time of
@@ -1431,8 +1433,9 @@ thinking), `stop` (ended otherwise before the end of the turn), `block` (another
 than text and thinking), `blocks` (not exactly one text), `json` (text without JSON), `object` (JSON
 that is no object). A readable result that breaks the contract is `invalid` with `fields` (missing or
 extra), `type` (no string or not valid text), `value` (category, urgency or reply outside their
-values), `summary_empty` or `summary_long` (over 300 characters); `length` (summary empty or a text too
-long) is the combined reason counted before version 3 and stays readable in the history. Other errors (`timeout`, `network`, `tls`,
+values) or `summary_empty`; `summary_long` (over 300 characters, counted until a too long summary was
+left out instead) and `length` (summary empty or a text too long, before version 3) stay readable
+in the history. Other errors (`timeout`, `network`, `tls`,
 `auth`, `ratelimit`, `server`, `request`, `refused`, `unclear`) are counted without a reason.
 `--mode=status` adds `reasons` (failed messages by `error.reason`) and per tenant `failures_today`
 (today's failed calls by error and reason, for example `{"invalid.max_tokens": 6, "timeout": 1}`);
@@ -1785,14 +1788,19 @@ filtering and paging request no AI check and change nothing on the mail server.
   follow-up comes first, then the newest message:
   1. *Überfällig oder heute fällig* – a deadline or follow-up (the team's, or the user's own
      reminder) on or before today in the tenant time zone; the row says *überfällig* or *heute fällig*.
-  2. *Dringend oder Frist* – an AI hint with urgent priority, or a deadline. A deadline is shown as a
-     day only when it is certain: confirmed by a person, or named by the AI in words that give exactly
-     one day relative to the message (below); the row then shows the day with the words and the date of
-     the message (*Frist: Fr., 18.12.2026 („morgen“, Mail vom 17.12.2026)*). Otherwise the words stay
-     as they are, with *Datum unklar – bitte an der Nachricht bestätigen*: "morgen" in an old message is
-     not tomorrow, and no date is invented.
+  2. *Dringend oder Frist* – an AI hint with urgent priority, or a deadline whose day is certain:
+     confirmed by a person, or named by the AI in words that give exactly one day relative to the
+     message (below); the row then shows the day with the words and the date of the message (*Frist:
+     Fr., 18.12.2026 („morgen“, Mail vom 17.12.2026)*). A deadline without a certain day – vague
+     words, two days, an impossible date, or a deadline the AI had to leave out because it was not in
+     the text – is not guessed: the words stay as they are with *Datum unklar – bitte an der Nachricht
+     bestätigen*, and the message is listed under *Zu prüfen* (*Frist unklar – bitte am Original prüfen
+     und bestätigen*) and never suggested for tidying up until a person confirms or removes the
+     deadline. "morgen" in an old message is not tomorrow, and no date is invented.
   3. *Antwort nötig* – people decided *Wir müssen antworten*, the AI asks for a reply that is not yet
-     known as sent, or a new message arrived in the conversation of a matter we wait for (below).
+     known as sent, or the other side answered a matter we wait for (below); *Neue Nachricht im
+     Verlauf eingegangen* then links that answer, and *Antworten* answers it, the current mail of the
+     customer, not the original question.
      A requested reply shows *Antwort gesendet am …* when an answer is known (sent through DEWAWI, or a
      message of the mailbox from its own address that refers to it); otherwise *keine gesendete Antwort
      bekannt (vielleicht anders beantwortet)* – an answer from another program or address stays
@@ -1804,8 +1812,8 @@ filtering and paging request no AI check and change nothing on the mail server.
      important. Read messages stay: reading is not finishing.
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
      an answered request, or a follow-up that is not due yet.
-  6. *Zu prüfen* – a failed check, one that needs a person (attachment only, unreadable), an unclear
-     AI result, and unread messages without a result. Mass mail declared by its headers is not
+  6. *Zu prüfen* – a deadline without a certain day (rank 2), a failed check, one that needs a person
+     (attachment only, unreadable), an unclear AI result, and unread messages without a result. Mass mail declared by its headers is not
      listed here only because a check is missing; with attachments it is.
   What people decided at the message (*Vorgang*, below) wins over the AI hint: a later AI check never
   changes it, and the AI's reply note gives way to it.
@@ -1833,7 +1841,7 @@ filtering and paging request no AI check and change nothing on the mail server.
   result is required, so an unsubscribe link alone is not enough. Never suggested: messages with
   attachments or ERP assignments, marked important, taken or reopened by a person, and messages
   whose AI result names business (Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung,
-  Buchhaltung), urgency, a reply, a deadline or an unclear case, messages with a matter or a
+  Buchhaltung), urgency, a reply, a deadline or an unclear case or that left a part out, messages with a matter or a
   follow-up set by a person, and messages whose requested check has no result yet. A delivery delay
   with a deadline sent in the layout of a newsletter therefore stays among the open matters. Each group shows its kind, sender,
   mailbox, number, unread ones, period and three subjects; *Alle n anzeigen* lists all of them.
@@ -1856,9 +1864,13 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
 
 - **Was ist zu tun?** *Nach den Hinweisen* (the default: the AI hint and the processing state rank the
   message), *Wir müssen antworten*, *Interne Bearbeitung*, *Wir warten auf den Kunden / den
-  Lieferanten / eine interne Rückmeldung*. While we wait, a later message of the conversation that
-  refers to the message by `In-Reply-To` or `References` (never by subject) brings it back as
-  *Antwort nötig* with *Neue Nachricht im Verlauf eingegangen*.
+  Lieferanten / eine interne Rückmeldung*. While we wait, a message of the other side that refers to
+  the message by its full Message-ID in `In-Reply-To` or `References`, or to one of our answers to it
+  (sent through DEWAWI, or from the mailbox's own address), brings it back as *Antwort nötig* with
+  *Neue Nachricht im Verlauf eingegangen* – never by subject, and only when it came after the decision
+  to wait (stored in DEWAWI or received after it, so an answer fetched late counts): an answer that
+  was already there closes nothing, the order in which messages were retrieved does not count, and a message of another branch of the conversation (referring
+  only to its start) is no answer. The open view links that answer and offers to reply to it.
 - **Frist.** The AI deadline is shown in its words with the date of the message and, when it gives
   exactly one day, as a proposal to confirm (*Vorschlag: Fr., 18.12.2026 – bitte bestätigen*). A
   person confirms or corrects the day, removes the deadline (*Keine Frist*) or returns to the AI hint.
@@ -1870,7 +1882,12 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   day. Hints stored before migration 027 have no day until they are checked again; their words stay.
 - **Wiedervorlage.** *Morgen*, *Nächste Woche* (its Monday) or a day, in the tenant time zone; not in
   the past, at most two years ahead; *Entfernen*. A due follow-up lists the message under
-  *Überfällig oder heute fällig*.
+  *Überfällig oder heute fällig*. The open view names the team's follow-up of a shared mailbox
+  (*Wiedervorlage (Team)*) and the user's private reminder (*Meine Erinnerung*) each with its own
+  day, also when both fall on the same one.
+- **AI deadline only with shown hints.** The AI's deadline and its proposed day are shown only while
+  the mailbox's hints are shown to the user (tenant access active, hints released and not off); a
+  deadline a person confirmed stays in any case.
 - **Shared mailboxes.** Matter, deadline and follow-up belong to the team and are changed by members
   with *Bearbeiten erlauben*; the processing state shows who took the request and whether an answer
   is known, as before. Every member may also keep a reminder *Nur für mich* that nobody else sees,
@@ -1957,7 +1974,14 @@ under way stays counted and its text is dropped.
   (*[Lieferzeit]*, *[Preis]*) for every fact not in the mail or the guidelines and for a short list of
   what is missing. The answer is refused (*invalid.invented*) when it contains an email address, a
   link, an IBAN, an international phone number or an amount of money that neither the mail nor the
-  guidelines contain; an empty text or more than 3,000 characters are refused as well, a list of
+  guidelines contain. Amounts are compared by whole value and currency, whatever the notation (*500
+  €*, *500,00 €*, *€ 500*, *500 EUR*, *EUR 500,-*, with normal or no-break spaces, *1.240,00* and
+  *1,240.00*): *99 EUR* is not found in *199 EUR*, and numbers without a currency are no amounts. An
+  amount of the mail is the sender's statement (a budget, a target price, another offer), never a
+  released price: the instruction (version 2) asks to name as our price only what the guidelines
+  name, otherwise *[Preis]*, and never to name purchase prices or supplier conditions; a suggestion
+  that names an amount the guidelines do not contain shows it apart (*Beträge prüfen: 1.240,00 EUR –
+  aus der Nachricht übernommen …, kein freigegebener Preis*); an empty text or more than 3,000 characters are refused as well, a list of
   what is missing longer than 300 characters is left out. Refusals are counted by code in
   `mailaifailure` and shown on the administrator's page; no content is logged.
 - **Shown and taken over.** Only its user sees the text (escaped), what is missing, when, in which
@@ -2262,7 +2286,11 @@ tenant); the old messages stay in the existing mailbox.
   words (relative words, weekdays, dates with and without year, month names, vague words, ranges,
   several days, days before the message, the tenant time zone around midnight), the ranks with and
   without decisions, a later AI check that changes nothing people decided, an answer that arrives
-  while we wait (by `In-Reply-To`), confirming, removing and returning to the AI deadline,
+  while we wait (by `In-Reply-To`, by `References` only and imported before its question, to our
+  answer only, older than the decision to wait, another branch; the answer offered for the reply),
+  confirming, removing and returning to the AI deadline, a vague and an omitted deadline to check
+  and never tidied until clarified, hints with a part left out, the AI deadline hidden with hints off
+  while a confirmed one stays,
   follow-ups (tomorrow, next week, a day, past and invalid days), done and reopened requests, rights
   (owner, editor, reader, non-member, other tenant), the revision conflict, private reminders
   (invisible to others in list and history), the history of processing changes without content,

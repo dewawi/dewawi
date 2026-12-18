@@ -347,23 +347,41 @@ class Mail_Model_Inbox
 		return 'LEAST(COALESCE(mf.followup, mp.followup), COALESCE(mp.followup, mf.followup))';
 	}
 
-	// A message of the sender arrived in the mailbox after m and refers to m (Message-ID, In-Reply-To or References, also
-	// through an own answer): while we wait, the answer is there.
+	// While we wait: a message of the other side arrived in the mailbox that refers to m by its full Message-ID (In-Reply-To
+	// or one of its References), or to one of our answers to m (sent through DEWAWI, or from the mailbox's own address),
+	// at or after the time the matter was set to waiting, never before: an older answer does not close a newer decision,
+	// and the order of import does not count. Other branches of the conversation, which refer to neither, stay apart.
 	private function answered(): string
 	{
-		return "(m.messageid IS NOT NULL AND m.messageid <> '' AND EXISTS (SELECT 1 FROM mailmessage n WHERE n.clientid = m.clientid AND n.mailboxid = m.mailboxid AND n.id > m.id"
-			. ' AND NOT (n.fromaddress <=> b.address) AND (n.inreplyto = m.messageid OR LOCATE(m.messageid, COALESCE(n.threadreferences, \'\')) > 0)))';
+		return '(m.messageid IS NOT NULL AND m.messageid <> \'\' AND EXISTS (SELECT 1 FROM mailmessage n WHERE ' . $this->answer() . '))';
+	}
+
+	// The newest such answer (answered()), which the open view offers to reply to; NULL without one.
+	private function answer(bool $newest = false): string
+	{
+		$refers = static fn(string $id) => "(n.inreplyto = $id OR LOCATE(CONCAT(' ', $id, ' '), CONCAT(' ', COALESCE(n.threadreferences, ''), ' ')) > 0)";
+		$decision = "(SELECT MAX(l.created) FROM mailfollowlog l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id AND l.userid = 0 AND l.action = 'need' AND l.value LIKE 'waiting%')";
+		$condition = "n.clientid = m.clientid AND n.mailboxid = m.mailboxid AND n.id <> m.id AND NOT (n.fromaddress <=> b.address)"
+			// After the decision to wait: received then or later, or stored after it (an answer fetched late is new to us); without
+			// a decision after m.
+			. " AND COALESCE(n.receivedutc >= $decision OR n.created > $decision, n.receivedutc >= m.receivedutc) AND (" . $refers('m.messageid')
+			. " OR EXISTS (SELECT 1 FROM mailsend s WHERE s.clientid = m.clientid AND s.sourceid = m.id AND s.state IN ('accepted', 'partial') AND " . $refers('s.messageid') . ')'
+			. " OR EXISTS (SELECT 1 FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.fromaddress <=> b.address AND o.inreplyto = m.messageid"
+			. " AND o.messageid IS NOT NULL AND o.messageid <> '' AND " . $refers('o.messageid') . '))';
+		return $newest ? "(SELECT n.id FROM mailmessage n WHERE $condition ORDER BY n.receivedutc DESC, n.id DESC LIMIT 1)" : $condition;
 	}
 
 	/**
 	 * Open rank of message m (OPEN_RANKS), 0 when nothing is open: done ones (the shared processing state, the owner's mark
 	 * in a personal mailbox) never are. 1 due: its deadline or a follow-up is today (tenant time zone) or past. What people
 	 * decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
-	 * internal work (4). Otherwise 2 urgent or a deadline named, 3 a reply asked for and not known to be sent, 4 work by the
-	 * AI category, a request of a shared mailbox open or in progress, or marked as important, 5 waiting: answered (a sent
-	 * reply alone closes nothing) or a follow-up later, 6 to check: a check that failed or needs a person (attachment only,
-	 * unreadable) without an earlier result, an unclear result, an unread message without a result (not declared mass
-	 * mail, unless it has attachments). Mass mail is never ranked lower only because no check exists.
+	 * internal work (4). Otherwise 2 urgent or a deadline whose day is certain, 6 to check: a deadline the AI named without
+	 * a certain day (vague, two days, impossible) or had to leave out (unclarified(): until a person confirms or removes
+	 * it), 3 a reply asked for and not known to be sent, 4 work by the AI category, a request of a shared mailbox open or
+	 * in progress, or marked as important, 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, 6
+	 * to check: a check that failed or needs a person (attachment only, unreadable) without an earlier result, an unclear
+	 * result, an unread message without a result (not declared mass mail, unless it has attachments). Mass mail is never
+	 * ranked lower only because no check exists.
 	 */
 	private function rank(DateTimeZone $zone): string
 	{
@@ -378,7 +396,7 @@ class Mail_Model_Inbox
 			. ' WHEN ' . $this->deadline() . " <= $today OR " . self::followup() . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
-			. " WHEN $ai AND ait.priority = 'dringend' OR " . $this->deadline() . " IS NOT NULL OR NOT (mf.deadlineset <=> 1) AND $ai AND ait.deadline <> '' THEN 2"
+			. " WHEN $ai AND ait.priority = 'dringend' OR " . $this->deadline() . ' IS NOT NULL THEN 2 WHEN ' . $this->unclarified() . ' THEN 6'
 			. " WHEN $ai AND ait.reply = 'ja' AND " . $this->replied() . " = '' THEN 3"
 			. " WHEN $ai AND $action OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' THEN 4"
 			. " WHEN $ai AND ait.reply = 'ja' OR " . self::followup() . ' IS NOT NULL THEN 5'
@@ -387,12 +405,18 @@ class Mail_Model_Inbox
 			. " WHEN $unread AND NOT $ai AND NOT $declared THEN 6 ELSE 0 END)";
 	}
 
+	// The AI named a deadline of message m without a certain day, or left one out as unsafe, and nobody confirmed or removed it.
+	private function unclarified(): string
+	{
+		return '(NOT (mf.deadlineset <=> 1) AND ' . $this->aiResult() . " AND ait.duedate IS NULL AND (ait.deadline <> '' OR FIND_IN_SET('deadline', ait.omitted) > 0))";
+	}
+
 	/**
 	 * Tidy-up kind of message m, NULL when it is no candidate. Only declared features of the message and its stored AI result
 	 * count, never the sender alone: suspected spam (the receiving server's spam flag), automatic notifications
 	 * (Auto-Submitted), newsletters (a mailing list) and advertising (AI category). Never: messages marked important,
 	 * requests in progress or reopened by a person, messages with attachments or ERP assignments, and those whose AI result
-	 * names business, urgency, a reply, a deadline or an unclear case.
+	 * names business, urgency, a reply, a deadline or an unclear case or left a part out (an omitted deadline above all).
 	 */
 	private function tidyKind(): string
 	{
@@ -401,7 +425,7 @@ class Mail_Model_Inbox
 			. ' OR EXISTS (SELECT 1 FROM mailmessagelink tl WHERE tl.clientid = m.clientid AND tl.mailmessageid = m.id)'
 			// A matter people decided, a follow-up, and a check still on its way are never tidied before their result.
 			. ' OR mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.checked IS NULL AND ait.state IN (\'queued\', \'waiting\', \'running\')'
-			. " OR $ai AND (" . $this->db->quoteInto('ait.category IN (?)', self::KEEP_CATEGORIES) . " OR ait.priority <> 'normal' OR ait.reply <> 'nein' OR ait.deadline <> '') THEN NULL"
+			. " OR $ai AND (" . $this->db->quoteInto('ait.category IN (?)', self::KEEP_CATEGORIES) . " OR ait.priority <> 'normal' OR ait.reply <> 'nein' OR ait.deadline <> '' OR ait.omitted IS NOT NULL) THEN NULL"
 			. " WHEN m.bulkkind = 'spam' THEN 'spam' WHEN m.bulkkind = 'auto' THEN 'auto'"
 			. " WHEN m.bulkkind = 'list' OR $ai AND ait.category = 'Werbung' THEN 'news' END)";
 	}
@@ -442,8 +466,9 @@ class Mail_Model_Inbox
 		$open = ($filter['view'] ?? '') === 'open';
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
-			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'privatefollowup' => 'mp.followup',
+			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
 			'answered' => new Zend_Db_Expr("IF(mf.need = 'waiting', " . $this->answered() . ', 0)'),
+			'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)'),
 			'opendue' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . '))')]);
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus',
 			'm.serverremoved', 'm.folder', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
@@ -680,7 +705,7 @@ class Mail_Model_Inbox
 	{
 		$ids = array_map('intval', array_column(array_filter($rows, fn(array $row) => Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype']] + $row) !== 'off'), 'id'));
 		if (!$ids) return [];
-		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, nextstep, deadline FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ') AND checked IS NOT NULL', [$this->clientId]);
+		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, nextstep, deadline, duedate, omitted FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ') AND checked IS NOT NULL', [$this->clientId]);
 	}
 
 	/**

@@ -213,7 +213,7 @@ check('Meine Erinnerung' in section(page(reader)) and 'Privat: Wiedervorlage' in
 # --- The customer writes earlier ------------------------------------------------------------------------------------------
 php(f"""$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => {team}, 'sourcekey' => hash('sha256', 'followflow early'), 'source' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 7, 'uid' => 500,
   'messageid' => '<followflow-early@mail.test>', 'inreplyto' => '<followflow-1@mail.test>', 'subject' => 'AW: Kühlzelle 3 x 4 m – Lieferzeit?', 'fromname' => 'Kunde Nord', 'fromaddress' => 'einkauf@kunde-nord.test',
-  'bodytext' => 'Gibt es schon etwas Neues?', 'receivedutc' => gmdate('Y-m-d H:i:s', time() - 600), 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/followflow/early', 'rawsize' => 1,
+  'bodytext' => 'Gibt es schon etwas Neues?', 'receivedutc' => gmdate('Y-m-d H:i:s'), 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/followflow/early', 'rawsize' => 1,
   'rawsha256' => hash('sha256', 'followflow early raw'), 'bulkkind' => '', 'workstate' => 'open', 'created' => gmdate('Y-m-d H:i:s')]); echo 'null';""")
 body = owner.get('/mail/index?view=open')[1]
 check(('reply', REQUEST) in order(body) and ('waiting', REQUEST) not in order(body) and 'Neue Nachricht im Verlauf eingegangen' in body, 'The early answer brings the matter back as a reply')

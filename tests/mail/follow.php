@@ -56,12 +56,12 @@ $import = static function (int $mailbox, string $subject, array $headers = [], s
 		. implode('', array_map(fn($h) => "$h\r\n", $headers)) . "Content-Type: text/plain; charset=utf-8\r\n\r\n$body\r\n";
 	return (new Mail_Service_Import($db))->import(1, $mailbox, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 7000 + $counter, 'arrival' => true, 'seen' => false])['id'];
 };
-$result = static function (int $message, string $category, string $priority = 'normal', string $reply = 'nein', string $deadline = '', ?string $due = null, string $state = 'done') use ($db): void {
+$result = static function (int $message, string $category, string $priority = 'normal', string $reply = 'nein', string $deadline = '', ?string $due = null, string $state = 'done', ?string $omitted = null) use ($db): void {
 	$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = ?', [$message]);
 	$db->query('DELETE FROM mailai WHERE mailmessageid = ?', [$message]);
 	$db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'], 'mailmessageid' => $message, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 2901, 'state' => $state,
 		'category' => $state === 'done' ? $category : null, 'priority' => $state === 'done' ? $priority : null, 'reply' => $state === 'done' ? $reply : null, 'summary' => $state === 'done' ? 'Zusammenfassung' : null,
-		'deadline' => $state === 'done' && $deadline !== '' ? $deadline : null, 'duedate' => $due, 'created' => gmdate('Y-m-d H:i:s'), 'requested' => gmdate('Y-m-d H:i:s'),
+		'deadline' => $state === 'done' && $deadline !== '' ? $deadline : null, 'duedate' => $due, 'omitted' => $omitted, 'created' => gmdate('Y-m-d H:i:s'), 'requested' => gmdate('Y-m-d H:i:s'),
 		'finished' => $state === 'done' ? gmdate('Y-m-d H:i:s') : null, 'checked' => $state === 'done' ? gmdate('Y-m-d H:i:s') : null]);
 };
 $inbox = static function (int $user, int $client = 1): Mail_Model_Inbox { mailActor($user, $client); return new Mail_Model_Inbox(); };
@@ -106,8 +106,8 @@ $db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $own, 'sourcekey' =>
 	'inreplyto' => $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$answered]), 'messageid' => '<follow-sent@follow.test>', 'receivedutc' => gmdate('Y-m-d H:i:s', time() - 600), 'parsestatus' => 'complete',
 	'rawpath' => 'files/mail/x', 'rawsize' => 1, 'rawsha256' => str_repeat('b', 64), 'bulkkind' => '', 'created' => $now]);
 $rows = $open(2901, $own);
-check((int)$rows[$overdue]['openrank'] === 1 && (int)$rows[$dueToday]['openrank'] === 1 && (int)$rows[$vague]['openrank'] === 2 && (int)$rows[$question]['openrank'] === 3 && !isset($rows[$advert])
-	&& (int)$rows[$answered]['openrank'] === 5, 'Overdue and due today first, a vague deadline with urgent ones, a reply needed, advertising not open, answered: waiting: ' . json_encode(array_map(fn($r) => (int)$r['openrank'], $rows)));
+check((int)$rows[$overdue]['openrank'] === 1 && (int)$rows[$dueToday]['openrank'] === 1 && (int)$rows[$vague]['openrank'] === 6 && (int)$rows[$question]['openrank'] === 3 && !isset($rows[$advert])
+	&& (int)$rows[$answered]['openrank'] === 5, 'Overdue and due today first, a vague deadline to check until confirmed, a reply needed, advertising not open, answered: waiting: ' . json_encode(array_map(fn($r) => (int)$r['openrank'], $rows)));
 check(array_keys($rows)[0] === $overdue && array_keys($rows)[1] === $dueToday && $rows[$overdue]['duedate'] === $day(-1) && $rows[$vague]['duedate'] === null, 'Within a rank the earliest day first; no day for vague words');
 // Critical cases stand out among read messages as well.
 $inbox(2901)->mark($overdue, true);
@@ -124,6 +124,37 @@ $early = $import($own, 'AW: Frage zu Pumpen', ['In-Reply-To: <' . $db->fetchOne(
 $rows = $open(2901, $own);
 check((int)$rows[$question]['openrank'] === 3 && (int)$rows[$question]['answered'] === 1 && isset($rows[$early]), 'An answer before the follow-up: the matter needs a reply again, the answer is listed: '
 	. json_encode([$rows[$question]['openrank'] ?? null, $rows[$question]['answered'] ?? null, isset($rows[$early]), $db->fetchRow('SELECT messageid, inreplyto, threadreferences, fromaddress FROM mailmessage WHERE id = ?', [$early]), $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$question])]));
+check((int)$rows[$question]['answerid'] === $early, 'The open view offers that answer, the current mail of the customer');
+// Answers by full references and by time, never by the order of import; branches stay apart.
+$mid = static fn(int $id) => '<' . $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$id]) . '>';
+$waitFor = static fn(int $id) => $change(2901, $id, 'need', 'waiting', $revision($id), 'customer');
+// Imported before its question (a later sync of the INBOX), referring to it in References only: still its answer.
+$first = $import($own, 'AW: Zeichnung', [], 'Kunde <kunde@kunde.test>', 'Hier die Zeichnung.', -1);
+$drawing = $import($own, 'Zeichnung', [], 'Kunde <kunde@kunde.test>', 'Bitte um Zeichnung.', 3);
+$db->update('mailmessage', ['threadreferences' => 'root@example.test ' . trim($mid($drawing), '<>')], ['id = ?' => $first]);
+$waitFor($drawing);
+$row = $open(2901, $own)[$drawing];
+check($first < $drawing && (int)$row['answered'] === 1 && (int)$row['answerid'] === $first && (int)$row['openrank'] === 3, 'Reverse import order: the answer counts by its references and time');
+// An answer that came before we decided to wait closes nothing; one after it does.
+$price = $import($own, 'Preisfrage', [], 'Kunde <kunde@kunde.test>', 'Was kostet das?', 4);
+$old = $import($own, 'AW: Preisfrage', ['In-Reply-To: ' . $mid($price)], 'Kunde <kunde@kunde.test>', 'Ergänzung.', 2);
+$waitFor($price);
+check((int)$open(2901, $own)[$price]['openrank'] === 5 && $open(2901, $own)[$price]['answerid'] === null, 'An answer older than the decision to wait does not count');
+$newer = $import($own, 'AW: Preisfrage', ['In-Reply-To: ' . $mid($price)], 'Kunde <kunde@kunde.test>', 'Noch eine Frage.', -1);
+check((int)$open(2901, $own)[$price]['answerid'] === $newer && (int)$open(2901, $own)[$price]['openrank'] === 3, 'A newer one does, and is offered');
+// The customer answers our answer only (In-Reply-To of our copy, no References): still the answer to the question.
+$visit = $import($own, 'Besuchstermin', [], 'Kunde <kunde@kunde.test>', 'Wann kommen Sie?', 5);
+$ours = $import($own, 'AW: Besuchstermin', ['In-Reply-To: ' . $mid($visit)], 'Termine <termine@follow.test>', 'Am Montag.', 4);
+$waitFor($visit);
+$reply = $import($own, 'AW: AW: Besuchstermin', ['In-Reply-To: ' . $mid($ours)], 'Kunde <kunde@kunde.test>', 'Passt.', -1);
+check((int)$open(2901, $own)[$visit]['answerid'] === $reply, 'An answer to our answer counts');
+// Another branch of the same conversation refers to the root only: not an answer to this question.
+$root = $import($own, 'Projekt', [], 'Kunde <kunde@kunde.test>', 'Projektstart.', 6);
+$branch = $import($own, 'AW: Projekt – Termin', ['In-Reply-To: ' . $mid($root), 'References: ' . $mid($root)], 'Kunde <kunde@kunde.test>', 'Termin?', 5);
+$waitFor($branch);
+$sibling = $import($own, 'AW: Projekt – Preis', ['In-Reply-To: ' . $mid($root), 'References: ' . $mid($root)], 'Kunde <kunde@kunde.test>', 'Preis?', -1);
+check($open(2901, $own)[$branch]['answerid'] === null && (int)$open(2901, $own)[$branch]['openrank'] === 5, 'A message of another branch does not answer it');
+foreach ([$first, $drawing, $price, $old, $newer, $visit, $ours, $reply, $root, $branch, $sibling] as $id) $db->update('mailmessage', ['mark' => 'done'], ['id = ?' => $id]);
 check($change(2901, $advert, 'need', 'internal', 0) === 'follow_need' && $rank(2901, $advert) === 4, 'A person corrects advertising to internal work');
 check($change(2901, $advert, 'need', 'internal', $revision($advert)) === 'follow_unchanged' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailfollowlog WHERE mailmessageid = ?', [$advert]) === 1, 'The same choice again changes nothing');
 check($change(2901, $advert, 'need', 'auto', $revision($advert)) === 'follow_need' && $rank(2901, $advert) === 0, 'Back to the hints');
@@ -131,7 +162,7 @@ check($change(2901, $advert, 'need', 'auto', $revision($advert)) === 'follow_nee
 check($change(2901, $vague, 'deadline', $day(3), 0) === 'follow_deadline' && $open(2901, $own)[$vague]['duedate'] === $day(3) && $rank(2901, $vague) === 2, 'A confirmed day');
 check($change(2901, $vague, 'deadline', $day(-2), $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 1, 'A confirmed day in the past is overdue');
 check($change(2901, $vague, 'deadline', 'none', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 0, 'Removed: the AI words count no more');
-check($change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 2, 'Back to the AI words');
+check($change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 6, 'Back to the AI words: to check again');
 // The AI deadline only while the mailbox's hints are shown; a confirmed one stays when they are off.
 $aiDeadline = static fn() => $follow(2901)->state($inbox(2901)->message($vague))['ai'];
 $shownBefore = $aiDeadline() !== null;
@@ -198,8 +229,17 @@ $plainNews = $import($own, 'Newsletter Februar', ['List-Id: <versand.lieferant.t
 $decided = $import($own, 'Newsletter März', ['List-Id: <versand.lieferant.test>'], 'Lieferant <news@lieferant.test>');
 $change(2901, $decided, 'followup', 'tomorrow', 0);
 $listed = $tidy();
-check(in_array($plainNews, $listed, true) && !in_array($delay, $listed, true) && !in_array($pending, $listed, true) && !in_array($decided, $listed, true) && $rank(2901, $delay) === 2,
-	'A delivery delay with a deadline in newsletter layout, a message whose check is on its way and one with a follow-up are never tidied: ' . json_encode($listed));
+// Advertising whose deadline the AI had to leave out (not found in the text): to check, never tidied, until a person decides.
+$omitted = $import($own, 'Nur heute: Aktion', ['List-Id: <versand.lieferant.test>'], 'Lieferant <news@lieferant.test>');
+$result($omitted, 'Werbung', 'normal', 'nein', '', null, 'done', 'deadline');
+$longSummary = $import($own, 'Newsletter April', ['List-Id: <versand.lieferant.test>'], 'Lieferant <news@lieferant.test>');
+$result($longSummary, 'Werbung', 'normal', 'nein', '', null, 'done', 'summary');
+$listed = $tidy();
+check(in_array($plainNews, $listed, true) && !in_array($delay, $listed, true) && !in_array($pending, $listed, true) && !in_array($decided, $listed, true) && $rank(2901, $delay) === 2
+	&& !in_array($omitted, $listed, true) && !in_array($longSummary, $listed, true) && $rank(2901, $omitted) === 6,
+	'A delivery delay with a deadline in newsletter layout, a message whose check is on its way, one with a follow-up and hints with a part left out are never tidied: ' . json_encode($listed));
+$change(2901, $omitted, 'deadline', 'none', 0);
+check($rank(2901, $omitted) === 0 && in_array($omitted, $tidy(), false) === false, 'Clarified by a person (no deadline): no longer to check; a decided matter is still not tidied');
 
 // --- A review only on an unfiltered list -------------------------------------------------------------------------------
 check(!Mail_Model_Inbox::narrowed([]) && !Mail_Model_Inbox::narrowed(['view' => 'open', 'since' => true]) && Mail_Model_Inbox::narrowed(['q' => 'Pumpe']) && Mail_Model_Inbox::narrowed(['unread' => true])

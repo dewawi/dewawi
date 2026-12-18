@@ -16,8 +16,9 @@
 final class Mail_Service_Suggest
 {
 	public const TONES = ['standard', 'short', 'detailed', 'formal', 'personal'];
-	// Version of instruction, schema and validation stored with nothing but documented with each change.
-	public const VERSION = 1;
+	// Version of instruction, schema and validation stored with nothing but documented with each change (2: amounts by
+	// value and currency, amounts of the mail are no price).
+	public const VERSION = 2;
 	public const GUIDELINE = 4000;
 	public const TEXT = 3000;
 	public const MISSING = 300;
@@ -58,8 +59,9 @@ final class Mail_Service_Suggest
 	 * What the message page shows, only while the user may request a suggestion (can()), null otherwise: this user's
 	 * suggestion (never another user's; one of an earlier version of the message is not shown), its generation (the forms
 	 * name it), whether the guidelines changed since it was requested (basis: it is neither written nor taken, a new one
-	 * must be requested), the draft it was put into, and the reply drafts it may go into (targets()).
-	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[]}
+	 * must be requested), the draft it was put into, the reply drafts it may go into (targets()) and the amounts of its
+	 * text that the guidelines do not name (amounts(): taken from the mail, e.g. the sender's budget, so no released price).
+	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[], amounts: string[]}
 	 */
 	public function state(array $message): ?array
 	{
@@ -70,8 +72,10 @@ final class Mail_Service_Suggest
 		if ($row && $row['rawsha256'] !== (string)$message['rawsha256']) $row = null;
 		$guideline = $this->version();
 		$draft = $row && $row['draftid'] !== null ? ($this->db->fetchRow('SELECT id, state FROM maildraft WHERE clientid = ? AND id = ? AND userid = ?', [$this->clientId, (int)$row['draftid'], $this->userId]) ?: null) : null;
+		$amounts = $row && $row['state'] === 'done' ? array_values(array_diff_key(self::amounts((string)$row['text']),
+			self::amounts((string)$this->db->fetchOne('SELECT text FROM mailguideline WHERE clientid = ? AND version = ?', [$this->clientId, (int)$row['guideline']])))) : [];
 		return ['row' => $row, 'generation' => $generation, 'guideline' => $guideline, 'basis' => $row && $row['state'] !== 'discarded' && (int)$row['guideline'] !== $guideline,
-			'draft' => $draft && $draft['state'] !== 'discarded' ? $draft : null, 'targets' => $this->targets((int)$message['id'])];
+			'draft' => $draft && $draft['state'] !== 'discarded' ? $draft : null, 'targets' => $this->targets((int)$message['id']), 'amounts' => $amounts];
 	}
 
 	/**
@@ -236,7 +240,7 @@ Felder:
 - reply: nur der Antworttext in der Sprache der E-Mail, mit Anrede und Gruß, ohne Betreff, Signatur, Zitat oder Platzhalter für den Namen der antwortenden Person. Stil: {$style}. Ziel höchstens 1200 Zeichen; mehr als 3000 Zeichen machen den Vorschlag unbrauchbar.
 - missing: was die antwortende Person noch ergänzen oder prüfen muss, kurz auf Deutsch (höchstens 300 Zeichen), oder leer.
 
-Erfinde nichts. Preise, Beträge, Rabatte, Termine, Lieferzeiten, Mengen, Zusagen, Namen, Telefonnummern, E-Mail-Adressen, Links und Bankdaten nur übernehmen, wenn sie wörtlich in der E-Mail oder in den Leitlinien stehen. Fehlt eine solche Angabe, setze einen Platzhalter in eckigen Klammern, z. B. [Lieferzeit] oder [Preis], und nenne ihn in missing. Sage nichts zu, was das Unternehmen nicht ausdrücklich in den Leitlinien zusagt. Unkenntlich gemachte Angaben wie [E-Mail] oder [Telefon] bleiben Platzhalter.{$rules}
+Erfinde nichts. Preise, Beträge, Rabatte, Termine, Lieferzeiten, Mengen, Zusagen, Namen, Telefonnummern, E-Mail-Adressen, Links und Bankdaten nur übernehmen, wenn sie wörtlich in der E-Mail oder in den Leitlinien stehen. Fehlt eine solche Angabe, setze einen Platzhalter in eckigen Klammern, z. B. [Lieferzeit] oder [Preis], und nenne ihn in missing. Beträge aus der E-Mail sind Angaben des Absenders (z. B. sein Budget, ein Zielpreis oder ein fremdes Angebot) und nie unser Preis: nenne als unseren Preis nur, was die Leitlinien ausdrücklich als Verkaufspreis nennen, sonst [Preis]; Einkaufspreise und Konditionen von Lieferanten nennst du nie. Sage nichts zu, was das Unternehmen nicht ausdrücklich in den Leitlinien zusagt. Unkenntlich gemachte Angaben wie [E-Mail] oder [Telefon] bleiben Platzhalter.{$rules}
 TEXT;
 	}
 
@@ -265,12 +269,37 @@ TEXT;
 		$known = mb_strtolower($source . "\n" . $guideline, 'UTF-8');
 		$compact = static fn(string $value) => preg_replace('/[\s.\-\/()]/u', '', mb_strtolower($value, 'UTF-8'));
 		$patterns = ['/[^\s<>()"\'\[\]]{1,64}@[^\s<>()"\'\[\]]{1,255}\.[a-z]{2,}/iu', '#\b(?:https?://|www\.)[^\s<>"\']+#iu', '/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/u',
-			'/(?<![\w+])(?:\+|00)\d{1,3}[\d \/().-]{6,18}\d/u', '/(?:€|EUR|Euro)\s?\d[\d.,]*|\d[\d.,]*\s?(?:€|EUR|Euro)\b/u'];
+			'/(?<![\w+])(?:\+|00)\d{1,3}[\d \/().-]{6,18}\d/u'];
 		foreach ($patterns as $pattern) {
 			preg_match_all($pattern, $reply, $found);
 			foreach ($found[0] as $value) if (!str_contains($compact($known), $compact(rtrim($value, '.,;:')))) { $reason = 'invented'; return null; }
 		}
+		// Amounts by whole value and currency: 99 EUR is not found in 199 EUR, 500,00 € is the 500 EUR of the mail.
+		if (array_diff_key(self::amounts($reply), self::amounts($source), self::amounts($guideline))) { $reason = 'invented'; return null; }
 		return ['reply' => $reply, 'missing' => mb_strlen($missing, 'UTF-8') > self::MISSING ? '' : $missing];
+	}
+
+	/**
+	 * Amounts of money in a text by value in cents and currency, whatever the notation: "500 €", "500,00 €", "€ 500",
+	 * "500 EUR", "EUR 1.240,00", "1,240.00 EUR", "500,-", also with no-break spaces; numbers without a currency are none.
+	 * @return array<string, string> "EUR:50000" => the amount as written (the first one)
+	 */
+	public static function amounts(string $text): array
+	{
+		$text = preg_replace('/[\x{00A0}\x{202F}\x{2007}\x{2009}]/u', ' ', $text) ?? '';
+		$number = "\\d{1,3}(?:[.']\\d{3})+(?:,\\d{1,2}|,-{1,2})?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:[.,]\\d{1,2}|,-{1,2})?";
+		$currency = '€|EUR|Euro|CHF|USD|\$';
+		preg_match_all("/(?<![\\w.,'])(?:($currency) ?($number)|($number) ?($currency))(?![\\w])/iu", $text, $found, PREG_SET_ORDER);
+		$amounts = [];
+		foreach ($found as $match) {
+			[$unit, $value] = ($match[1] ?? '') !== '' ? [$match[1], $match[2]] : [$match[4], $match[3]];
+			$value = rtrim($value, ',-');
+			// A separator before one or two last digits is the decimal one, unless the number is grouped in thousands only.
+			[$whole, $cents] = preg_match('/^(.*)[.,](\d{1,2})$/', $value, $part) ? [$part[1], str_pad($part[2], 2, '0')] : [$value, '00'];
+			$key = (['€' => 'EUR', 'eur' => 'EUR', 'euro' => 'EUR', '$' => 'USD'][mb_strtolower($unit, 'UTF-8')] ?? strtoupper($unit)) . ':' . ((int)preg_replace('/\D/', '', $whole) * 100 + (int)$cents);
+			$amounts[$key] ??= trim($match[0]);
+		}
+		return $amounts;
 	}
 
 	/**

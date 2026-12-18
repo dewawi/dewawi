@@ -304,10 +304,11 @@ TEXT;
 	/**
 	 * Checks a model result against the contract; null when anything is missing, extra, of another type or value or not
 	 * valid text, or the summary is empty or too long, with $reason fields (missing or extra), type (no string or not valid
-	 * text), value (category, priority or reply outside their values), summary_empty or summary_long. Results stored before
-	 * carry the former reason length. An optional part that cannot be taken over safely is left out, never shortened, and
-	 * named in omitted, so the hint asks for a look at the original: a next step longer than 160 characters (nextstep), a
-	 * deadline longer than 160 characters or not found literally in the sent text (deadline).
+	 * text), value (category, priority or reply outside their values) or summary_empty. Results stored before carry the
+	 * former reasons length and summary_long. A part that cannot be taken over safely is left out, never shortened, and
+	 * named in omitted, so the hint asks for a look at the original while category, priority and reply stay usable: a
+	 * summary longer than 300 characters (summary), a next step longer than 160 characters (nextstep), a deadline longer
+	 * than 160 characters or not found literally in the sent text (deadline).
 	 * @return array{category: string, priority: string, reply: string, summary: string, nextstep: string, deadline: string, omitted: list<string>}|null
 	 */
 	public static function validate(array $data, string $source, ?string &$reason = null): ?array
@@ -319,14 +320,15 @@ TEXT;
 		$value = array_map(static fn(string $text) => trim(preg_replace('/\s+/u', ' ', $text) ?? ''), $data);
 		if (!in_array($value['category'], self::CATEGORIES, true) || !in_array($value['priority'], self::PRIORITIES, true) || !in_array($value['reply'], self::REPLIES, true)) { $reason = 'value'; return null; }
 		if ($value['summary'] === '') { $reason = 'summary_empty'; return null; }
-		if (mb_strlen($value['summary'], 'UTF-8') > 300) { $reason = 'summary_long'; return null; }
 		$normal = static fn(string $text) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', $text) ?? ''), 'UTF-8');
 		$omitted = [];
+		$summary = $value['summary'];
+		if (mb_strlen($summary, 'UTF-8') > 300) [$summary, $omitted[]] = ['', 'summary'];
 		$nextstep = $value['next_step'];
 		if (mb_strlen($nextstep, 'UTF-8') > 160) [$nextstep, $omitted[]] = ['', 'nextstep'];
 		$deadline = $value['deadline'];
 		if ($deadline !== '' && (mb_strlen($deadline, 'UTF-8') > 160 || !str_contains($normal($source), $normal($deadline)))) [$deadline, $omitted[]] = ['', 'deadline'];
-		return ['category' => $value['category'], 'priority' => $value['priority'], 'reply' => $value['reply'], 'summary' => $value['summary'], 'nextstep' => $nextstep, 'deadline' => $deadline,
+		return ['category' => $value['category'], 'priority' => $value['priority'], 'reply' => $value['reply'], 'summary' => $summary, 'nextstep' => $nextstep, 'deadline' => $deadline,
 			'omitted' => $omitted];
 	}
 }

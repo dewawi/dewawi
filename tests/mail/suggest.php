@@ -49,6 +49,18 @@ check(is_array($valid(['reply' => 'Wir schreiben an einkauf@kunde.test, rufen un
 	'Address, phone number (other notation), amount and link of the message itself are allowed');
 check(is_array($valid(['reply' => 'Unsere Bankverbindung: DE89 3704 0044 0532 0130 00, Service 0800 123456.', 'missing' => ''], 'Bank: DE89370400440532013000')),
 	'Bank data of the guidelines are allowed');
+// Amounts by whole value and currency, whatever the notation; a number inside another is none of them.
+foreach (['500 €', '500,00 €', '€ 500', '500 EUR', "500\u{00A0}€", "500\u{202F}EUR", 'EUR 500,-', '500 Euro'] as $notation) {
+	check(array_keys(Mail_Service_Suggest::amounts("Preis $notation.")) === ['EUR:50000'], "Amount read: $notation");
+	check($valid(['reply' => "Der Preis beträgt $notation.", 'missing' => '']) === 'invented', "An invented amount in any notation is refused: $notation");
+	check(is_array(Mail_Service_Suggest::validate(['reply' => "Wartungspauschale $notation.", 'missing' => ''], 'Anfrage', 'Wartungspauschale 500,00 EUR netto', $reason)), "The amount of the guidelines in another notation: $notation");
+}
+check(Mail_Service_Suggest::validate(['reply' => 'Das kostet 99 EUR.', 'missing' => ''], 'Unser Budget: 199 EUR', '', $reason) === null && $reason === 'invented'
+	&& Mail_Service_Suggest::amounts('199 EUR, 1.240,00 EUR, 1,240.00 EUR, 12,5 €') === ['EUR:19900' => '199 EUR', 'EUR:124000' => '1.240,00 EUR', 'EUR:1250' => '12,5 €'],
+	'99 EUR is not found in 199 EUR; thousands and decimals in both notations');
+check(Mail_Service_Suggest::amounts('3 Verdampfer, Baujahr 2019, Pos. 500') === [] && Mail_Service_Suggest::amounts('500 CHF und $ 20') === ['CHF:50000' => '500 CHF', 'USD:2000' => '$ 20'],
+	'Numbers without a currency are no amounts; other currencies stay apart');
+check(is_array($valid(['reply' => 'Ihr Budget von 1.240 € haben wir notiert.', 'missing' => ''])), 'The budget of the mail may be named (it is shown separately as no released price)');
 check(Mail_Service_Suggest::html("Hallo <b>Welt</b> & \"x\"\nZeile\n\nAbsatz") === '<p>Hallo &lt;b&gt;Welt&lt;/b&gt; &amp; &quot;x&quot;<br>Zeile</p><p>Absatz</p><p></p>', 'Text into the editor escaped, as paragraphs');
 $instruction = Mail_Service_Suggest::instruction('Wir duzen nie. Lieferung ab Lager in 5 Tagen.', 'short');
 check(str_contains($instruction, 'Wir duzen nie. Lieferung ab Lager in 5 Tagen.') && str_contains($instruction, 'höchstens drei Sätze') && str_contains($instruction, 'Erfinde nichts')
@@ -175,6 +187,11 @@ check(str_contains($sent['instruction'], 'Lieferzeit ab Lager: 5 Arbeitstage.') 
 	&& $sent['max'] === Mail_Service_Ai::MAX_TOKENS && $sent['schema'] === Mail_Service_Suggest::schema(), 'Sent with the guideline version in effect, the tone, the message as data and the usual token limit');
 $state = $service(3201)->state($message(3201, $ask));
 check($state['row']['text'] === REPLY && $state['targets'] === [] && $state['draft'] === null && $service(3202)->state($message(3202, $ask)) === null, 'Only its user sees the text; no draft yet');
+// An amount of the mail (the sender's budget) is shown apart as no released price.
+$db->update('mailsuggest', ['text' => "Ihr Budget von 1.240,00\u{00A0}EUR haben wir notiert."], ['mailmessageid = ?' => $ask]);
+$flagged = $service(3201)->state($message(3201, $ask))['amounts'];
+$db->update('mailsuggest', ['text' => REPLY], ['mailmessageid = ?' => $ask]);
+check($flagged === ["1.240,00 EUR"] && $service(3201)->state($message(3201, $ask))['amounts'] === [], 'Amounts not named by the guidelines shown apart');
 // Two windows of the same page: the second request names the shown suggestion and starts nothing new.
 $tabCalls = count($provider->sent);
 check($service(3201)->request($message(3201, $ask), 'standard', 0) === 'suggest_changed' && (int)$row($ask)['generation'] === 1 && $row($ask)['state'] === 'done',

@@ -93,7 +93,7 @@ foreach (['body' => '<html>proxy</html>', 'shape' => json_encode(['type' => 'err
 }
 check(DEEC_Ai_Anthropic::read($response([$text(json_encode(VALID))]), Mail_Service_Ai::MODEL) === ['status' => 'ok', 'data' => VALID, 'usage' => ['input' => 5, 'output' => 7]]
 	&& DEEC_Ai_Anthropic::read($response([], 'refusal'), Mail_Service_Ai::MODEL)['status'] === 'refused', 'A usable answer and a refusal carry no reason');
-foreach (['fields' => VALID + ['score' => '1'], 'type' => ['reply' => true] + VALID, 'value' => ['category' => 'Spam'] + VALID, 'summary_empty' => ['summary' => ' '] + VALID, 'summary_long' => ['summary' => str_repeat('ö', 301)] + VALID] as $reason => $data) {
+foreach (['fields' => VALID + ['score' => '1'], 'type' => ['reply' => true] + VALID, 'value' => ['category' => 'Spam'] + VALID, 'summary_empty' => ['summary' => ' '] + VALID] as $reason => $data) {
 	$found = 'none';
 	check(Mail_Service_Ai::validate($data, 'x', $found) === null && $found === $reason, "Result against the contract: $reason");
 }

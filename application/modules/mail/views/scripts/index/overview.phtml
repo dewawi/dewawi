@@ -18,14 +18,15 @@ $link = function (array $event, string $label) use ($e, $query): string {
 	return '<a href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$event['id']], 'default', true) . $query . '#mail-content') . '">' . $e($label) . '</a>';
 };
 $source = fn(array $event) => '<span class="dw-mail-overview__source">' . $link($event, $when($event['date']) . ' · ' . ($event['fromname'] ?: $event['fromaddress'] ?: $this->translate('MAIL_UNKNOWN_SENDER'))) . '</span>';
-// A message of the other side: its stored summary and next step, or its subject when it has no hint.
+// A message of the other side: its stored summary and next step, or its subject when it has no hint or its summary was
+// left out (too long to take over safely).
 $content = function (array $event, bool $current = false) use ($e, $when): string {
-	if ($event['summary'] !== null) {
+	if ((string)$event['summary'] !== '') {
 		$html = $e($event['summary']);
 		if ($current && (string)$event['nextstep'] !== '') $html .= '<span class="dw-mail-overview__line">' . $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $event['nextstep'])) . '</span>';
 	} else {
 		$subject = trim((string)$event['subject']) !== '' ? $event['subject'] : $this->translate('MAIL_NO_SUBJECT');
-		$html = $e($subject) . ' <span class="dw-mail-muted dw-mail-inline-text">(' . $e($this->translate($current ? 'MAIL_OVERVIEW_UNCHECKED' : 'MAIL_OVERVIEW_NOHINT')) . ')</span>';
+		$html = $e($subject) . ' <span class="dw-mail-muted dw-mail-inline-text">(' . $e($this->translate($event['summary'] !== null ? 'MAIL_OVERVIEW_OMITTED' : ($current ? 'MAIL_OVERVIEW_UNCHECKED' : 'MAIL_OVERVIEW_NOHINT'))) . ')</span>';
 	}
 	if ($event['answered'] !== null) $html .= ' <span class="dw-mail-muted dw-mail-inline-text">· ' . $e(sprintf($this->translate('MAIL_OVERVIEW_ANSWERED'), $when($event['answered']))) . '</span>';
 	return $html;

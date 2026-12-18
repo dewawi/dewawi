@@ -33,6 +33,7 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 	<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-basis><?php echo $e($this->translate('MAIL_SUGGEST_BASIS')); ?></p>
 	<?php elseif ($row && $row['state'] === 'done'): ?>
 	<div class="dw-mail-reply-suggest__text" data-mail-reply-suggest><?php echo nl2br($e($row['text']), false); ?></div>
+	<?php if ($suggest['amounts']): ?><p class="dw-alert dw-alert--warning" data-mail-reply-suggest-amounts><strong><?php echo $e($this->translate('MAIL_SUGGEST_AMOUNTS')); ?></strong> <?php echo $e(implode(', ', $suggest['amounts'])); ?> – <?php echo $e($this->translate('MAIL_SUGGEST_AMOUNTS_NOTE')); ?></p><?php endif; ?>
 	<?php if ($row['missing'] !== null): ?><p class="dw-mail-reply-suggest__missing"><strong><?php echo $e($this->translate('MAIL_SUGGEST_MISSING')); ?></strong> <?php echo $e($row['missing']); ?></p><?php endif; ?>
 	<p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_META'), $formatter->format(new DateTimeImmutable($row['finished'], new DateTimeZone('UTC'))), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])),
 		(int)$row['guideline'] ? sprintf($this->translate('MAIL_SUGGEST_GUIDELINE'), (int)$row['guideline']) : $this->translate('MAIL_SUGGEST_NO_GUIDELINE'))); ?></p>
