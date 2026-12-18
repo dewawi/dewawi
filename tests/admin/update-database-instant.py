@@ -12,7 +12,7 @@ def run(c, h):
     check, sql, request, source, work = [c[k] for k in ['check', 'sql', 'request', 'source', 'work']]
     fresh, get, post, evidence, cli_args, state, writable, paused, big_table = [h[k] for k in ['fresh', 'get', 'post', 'evidence', 'cli_args', 'assert_state', 'writable', 'paused', 'big_table']]
     terminal, browser = 'Ausführung im Terminal durch den Betreiber</strong> – ', '<strong>Ausführung im Browser</strong>'
-    reasons = {'ddl': 'Tabellenkopien, Indexaufbau', 'prerequisites': 'Erforderliche Tabellen-', 'data': 'Der Schritt übernimmt'}
+    reasons = {'ddl': 'Tabellenkopien, Indexaufbau', 'prerequisites': 'Erforderliche Tabellen-', 'data': 'Der Schritt übernimmt', 'extent': 'Der Umfang ist'}
 
     def catalog(parts):
         # Named steps of one transition; the page names the step that needs the terminal.
@@ -193,3 +193,6 @@ def run(c, h):
     post('prepare'); data = evidence(); post('run', data); state('approved')
     check(accepted() == '0' and '<span data-update-route-step>(Instant data)</span>' in get(), 'Mixed plan reached acceptance or lost its step name')
     check(subprocess.run(cli_args(data), capture_output=True, timeout=60).returncode == 0 and sql("SELECT GROUP_CONCAT(note) FROM tenant_fixture", c['database']) == 'checked,checked', 'Mixed plan terminal run failed')
+
+    # Shared with the U3B module (tests/admin/update-database-references.py).
+    return {'catalog': catalog, 'columns': columns, 'route': route, 'history': history, 'accepted': accepted, 'browser_run': browser_run, 'refused_start': refused_start, 'terminal_flow': terminal_flow}

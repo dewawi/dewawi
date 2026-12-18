@@ -363,6 +363,18 @@ Entwicklungsstand.
   Browser. Indexe, Fremdschlüssel, FULLTEXT-Tabellen und Datenübernahmen bleiben im Terminal;
   das vollständige Upgrade von 1.1.9 auf 1.2.0 ebenfalls. Geprüft mit MariaDB 10.11.14 und
   10.5.29. Siehe [M2G](tools/updates/DATABASE.md#supported-database-versions-and-browser-suitability).
+- Updateverwaltung (U3B): Datenbank-Updates, die neue, leere Tabellen mit Fremdschlüsseln
+  anlegen, laufen jetzt im Browser – mit Verweisen auf bestehende Tabellen, auf Tabellen, die
+  früher im selben Plan entstehen, und auf sich selbst, auch mit zusammengesetzten Schlüsseln
+  und `ON DELETE`/`ON UPDATE` mit `RESTRICT`, `NO ACTION`, `CASCADE` oder `SET NULL`. Vor der
+  Freigabe und erneut vor dem Start werden Constraint-Namen, Tabellenart, Spaltentypen, Indexe
+  der verwiesenen Tabelle und die Reihenfolge im Plan geprüft; die Fremdschlüsselprüfung bleibt
+  eingeschaltet. Damit laufen neun weitere Schritte des Katalogs einzeln im Browser
+  (1.1.8-1.1.9/007; 1.1.9-1.2.0/014, 018, 019, 022, 023, 027, 028, 031). Nachträgliche
+  Fremdschlüssel und Indexe auf bestehenden Tabellen, `SET DEFAULT`, unbenannte
+  Fremdschlüssel, Datenübernahmen und das vollständige Upgrade von 1.1.9 auf 1.2.0 bleiben im
+  Terminal. Geprüft mit MariaDB 10.11.14 und 10.5.29. Siehe
+  [M2G](tools/updates/DATABASE.md#supported-database-versions-and-browser-suitability).
 - E-Mail-Versand: Die Update-Seite zeigt unter „E-Mail-Versand (SMTP)“ zuerst den
   Gesamtstand („Versandbereit“, „Freigabe erforderlich“, „Einschränkung akzeptiert“ oder
   blockiert) mit Anzahlen je Kategorie, danach die Freigabe des Normalbetriebs und erst

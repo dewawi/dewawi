@@ -295,9 +295,25 @@ seconds remaining at execution. The suitability check never queries a global
 largest-table size. It examines all selected migrations and their aggregate SQL
 size/statement count:
 
-- Independent, absent `CREATE TABLE` targets with ordinary InnoDB definitions may
-  run regardless of unrelated table sizes. Dependencies, `LIKE`/`SELECT`, foreign
-  keys, partitioning and unknown options require CLI execution.
+- Absent `CREATE TABLE` targets with ordinary InnoDB definitions may run
+  regardless of unrelated table sizes. `LIKE`/`SELECT`, partitioning, `CHECK`,
+  generated columns and unknown options require CLI execution.
+- Such a new table may declare foreign keys in the form
+  `CONSTRAINT name FOREIGN KEY (columns) REFERENCES table (columns)` with optional
+  `ON DELETE`/`ON UPDATE` of `RESTRICT`, `NO ACTION`, `CASCADE` or `SET NULL`.
+  Before approval (and again under the execution locks) each key is checked: the
+  name is unused in the database and the plan; the referenced table is the new
+  table itself, a table created earlier in the plan or an existing nonpartitioned
+  InnoDB base table; corresponding columns (single or composite) are integers of
+  the same type and sign; the referenced columns lead a plain index of the
+  referenced table (no prefix or non-BTREE parts); `SET NULL` needs nullable,
+  non-primary columns. A reference to a table created later in the plan, an
+  unnamed constraint, `SET DEFAULT`, `MATCH`, other column types and every
+  `ALTER TABLE … ADD CONSTRAINT`/`FOREIGN KEY` require CLI execution. Foreign key
+  checks stay enabled; the engine verifies the definition again and refuses an
+  inconsistent one without creating the table. Since the new table is empty, no
+  rows are checked; in the measurements below the statement was neither slowed
+  by the size of the referenced table nor delayed by locks held on it.
 - `ALTER TABLE` statements that only add columns are eligible: one or several
   `ADD [COLUMN]` clauses, optionally positioned with `FIRST`/`AFTER`, with numeric,
   date/time, `char`/`varchar`/`text`/`mediumtext` types, optional
@@ -449,17 +465,27 @@ through the approved terminal command.
 
 The route is determined for the whole plan; a terminal route names its reason
 and the first step that needs it. Eligibility of the actual catalog
-(`1.1.8-1.1.9/001`–`007`, `1.1.9-1.2.0/001`–`030`), each step alone:
+(`1.1.8-1.1.9/001`–`007`, `1.1.9-1.2.0/001`–`031`), each step alone, before and
+after new tables with foreign keys became eligible:
 
 | Steps | Before | Now |
 | --- | --- | --- |
-| 1.1.8-1.1.9/002, 003 | browser | browser |
-| 1.1.9-1.2.0/003, 004, 005, 008, 010, 017, 025, 026, 029, 030 | terminal | browser |
+| 1.1.8-1.1.9/002, 003; 1.1.9-1.2.0/003, 004, 005, 008, 010, 017, 025, 026, 029, 030 | browser | browser |
+| 1.1.8-1.1.9/007; 1.1.9-1.2.0/014, 018, 019, 022, 023, 027, 028, 031 | terminal | browser |
 | 1.1.8-1.1.9/005; 1.1.9-1.2.0/007, 024 | terminal | terminal (data) |
-| all other steps | terminal | terminal (indexes, foreign keys, FULLTEXT, `MODIFY`) |
+| 1.1.8-1.1.9/004, 006; 1.1.9-1.2.0/001, 002, 006, 009, 011, 012, 013, 016, 020, 021 | terminal | terminal (indexes or foreign keys on existing tables, FULLTEXT) |
+| 1.1.8-1.1.9/001; 1.1.9-1.2.0/015 | terminal | terminal (`MODIFY`, other `ALTER` forms) |
 
 A complete 1.1.9 → 1.2.0 upgrade still uses the terminal (its first step creates
-indexes and FULLTEXT); later remainders, e.g. from step 029, run in the browser.
+indexes and FULLTEXT). Remainders from step 029, 030 or 031 run in the browser;
+remainders from 025–028 exceed the limit of ten statements, those from 022–023
+contain data changes (024) and those from 017–019 add a foreign key to an
+existing table (020). Migration `1.1.9-1.2.0/032` (mail documents, in
+preparation at the time of writing) was assessed without changes: its two new
+tables with foreign keys (one self-referencing, one referencing a table of 031)
+are eligible, but `MODIFY COLUMN`, new indexes on existing tables and an `UPDATE`
+keep the step on the terminal; remainders from 029–031 would then use the
+terminal as well.
 
 Verified with MariaDB 10.11.14 (distribution build) and the official 10.5.29
 binary build, with identical results: instant additions of several positioned
@@ -470,9 +496,23 @@ refused within about 0.02 s without a change; `add_last` refused positions and
 `never` every addition; a held metadata lock ended the statement after the
 three-second wait (error 1205). System-versioned tables also refuse the addition
 on the terminal while `system_versioning_alter_history` is `ERROR` (the default);
-that remains an operator decision. Other patch levels, 10.6, 11.4 and later are
-unverified for the browser route; from 11.5 `alter_algorithm` no longer exists,
-which is one reason those versions stay on the terminal.
+that remains an operator decision.
+
+New tables with single and composite foreign keys took 0.03–0.08 s with
+`foreign_key_checks=1` and `alter_algorithm=INSTANT`, also when referencing a
+403 MiB table and while other sessions held open read or write transactions,
+`LOCK TABLES … WRITE` or `FLUSH TABLES … WITH READ LOCK` on the referenced table.
+The engine refused, without leaving a table or file behind, different integer
+types or signs, referenced columns without a leading index, missing columns or
+tables, MyISAM and partitioned referenced tables, duplicate constraint names and
+`SET NULL` on `NOT NULL` columns. It accepted, and DEWAWI therefore keeps on the
+terminal, `SET DEFAULT` and a MyISAM table whose foreign key is silently ignored.
+Before the statement runs, DEWAWI refuses these cases itself
+(`tests/admin/update-database-references.py`).
+
+Other patch levels, 10.6, 11.4 and later are unverified for the browser route;
+from 11.5 `alter_algorithm` no longer exists, which is one reason those versions
+stay on the terminal.
 
 ## Existing M2E/M2F and worker installations
 

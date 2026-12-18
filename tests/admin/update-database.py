@@ -402,7 +402,8 @@ def run(c):
     check('Größenbegrenzung' not in get(), 'Instant addition still limited by table size')
     started=time.monotonic(); post('run', data); assert_state('completed')
     check(time.monotonic()-started < 8 and request('/ordinary-write')[0] == 200, 'Instant addition on a large table slow or kept maintenance')
-    runpy.run_path(str(c['ROOT']/'tests/admin/update-database-instant.py'))['run'](c, locals())
+    instant = runpy.run_path(str(c['ROOT']/'tests/admin/update-database-instant.py'))['run'](c, locals())
+    runpy.run_path(str(c['ROOT']/'tests/admin/update-database-references.py'))['run'](c, {**locals(), **instant})
 
     for content in ['ALTER TABLE tenant_fixture ADD KEY balance_lookup (balance);',
                     'ALTER TABLE tenant_fixture MODIFY COLUMN balance bigint;',

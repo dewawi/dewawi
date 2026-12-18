@@ -344,11 +344,11 @@ class DewawiDatabaseUpdates
     }
 
     /**
-     * Whether a plan may run in the browser: only short sequences of independent CREATE TABLE statements and ALTER TABLE
-     * statements that add columns, which InnoDB performs as a metadata change (alter_algorithm=INSTANT, enforced by the
-     * engine at execution). The whole plan is checked statement by statement with a simulated column list per table, so
-     * positions (FIRST, AFTER) and repeated names are verified before approval. A refusal names the reason and the first
-     * migration that needs the terminal ('migration').
+     * Whether a plan may run in the browser: only short sequences of CREATE TABLE statements for new, empty InnoDB tables
+     * (also with verified foreign keys) and ALTER TABLE statements that add columns, which InnoDB performs as a metadata
+     * change (alter_algorithm=INSTANT, enforced by the engine at execution). The whole plan is checked statement by statement
+     * with a simulated column list per table, so positions (FIRST, AFTER) and repeated names are verified before approval. A
+     * refusal names the reason and the first migration that needs the terminal ('migration').
      */
     public function suitability(array $plan): array
     {
@@ -361,13 +361,13 @@ class DewawiDatabaseUpdates
         $settings = $this->db->fetchRow('SELECT @@session.max_statement_time AS statement_time, @@session.lock_wait_timeout AS metadata_wait, @@session.innodb_lock_wait_timeout AS row_wait, @@session.alter_algorithm AS algorithm, @@default_storage_engine AS engine, @@wsrep_on AS cluster, @@innodb_instant_alter_column_allowed AS instant');
         if (!$settings || (int)$settings['cluster'] !== 0 || strtoupper($settings['engine']) !== 'INNODB') return $no('prerequisites');
         if (($plan['operation'] ?? '') === 'baseline') return ['http' => true, 'reason' => null];
-        $columns = []; $count = $size = 0;
+        $columns = $created = []; $count = $size = 0;
         foreach ($plan['pending'] as $id) {
             $sql = file_get_contents($this->catalog . '/' . $id);
             $size += strlen($sql);
             foreach (DewawiMigrationInspector::statements($sql) as $statement) {
                 $count++;
-                if ($reason = $this->statementRoute($statement, $columns, (string)$settings['instant'])) return $no($reason, $id);
+                if ($reason = $this->statementRoute($statement, $columns, $created, (string)$settings['instant'])) return $no($reason, $id);
             }
         }
         // Checked after the statements, so a plan that needs the terminal anyway names the actual reason.
@@ -377,19 +377,27 @@ class DewawiDatabaseUpdates
 
     /**
      * Null when one statement may run in the browser, else the reason. $columns holds the simulated column names of each
-     * table this plan touched (null: a created table that is not altered in the browser). Unknown syntax, dependencies,
-     * expressions, indexes and data movement stay on the terminal.
+     * table this plan touched (null: a created table that is not altered in the browser), $created the definitions of the
+     * tables it creates. Unknown syntax, dependencies, expressions, indexes on existing tables and data movement stay on the
+     * terminal.
      */
-    private function statementRoute(string $statement, array &$columns, string $instant): ?string
+    private function statementRoute(string $statement, array &$columns, array &$created, string $instant): ?string
     {
         $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
         if (preg_match('/^(?:INSERT|UPDATE|DELETE|REPLACE)\b/i', $plain)) return 'data';
         if (preg_match('/^CREATE\s+TABLE\s+`?(\w+)`?\s*\((.+)\)\s*(?:ENGINE\s*=\s*InnoDB\s*)?(?:DEFAULT\s+CHARSET\s*=\s*\w+\s*)?(?:COLLATE\s*=\s*\w+\s*)?$/isD', $plain, $m)) {
-            if (preg_match('/\b(?:SELECT|LIKE|REFERENCES|FOREIGN|PARTITION|CHECK|GENERATED|AS|TABLESPACE|DIRECTORY|UNION|CONNECTION|SLEEP|BENCHMARK)\b/i', $m[2])) return 'ddl';
-            if (preg_match("/\\bDEFAULT\\s+(?!(?:NULL|-?[0-9]+(?:\\.[0-9]+)?)(?=[\\s,)])|'[a-z0-9 _.-]*')/i", $m[2])) return 'ddl';
+            $definition = self::createdTable($m[2]);
+            if ($definition === null) return 'ddl';
+            // Foreign key clauses were taken apart already; anything else of this kind or with expressions stays on the terminal.
+            if (preg_match('/\b(?:SELECT|LIKE|REFERENCES|FOREIGN|PARTITION|CHECK|GENERATED|AS|TABLESPACE|DIRECTORY|UNION|CONNECTION|SLEEP|BENCHMARK)\b/i', $definition['body'])) return 'ddl';
+            if (preg_match("/\\bDEFAULT\\s+(?!(?:NULL|-?[0-9]+(?:\\.[0-9]+)?)(?=[\\s,)])|'[a-z0-9 _.-]*')/i", $definition['body'])) return 'ddl';
             $table = strtolower($m[1]);
             if (array_key_exists($table, $columns) || $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$m[1]])) return 'prerequisites';
-            $columns[$table] = self::createdColumns($m[2]);
+            foreach ($definition['references'] as $reference) {
+                if ($reason = $this->referenceRoute($table, $definition, $reference, $created)) return $reason;
+            }
+            $columns[$table] = $definition['order'];
+            $created[$table] = $definition;
             return null;
         }
         // One or more ADD COLUMN clauses with an ordinary type, optional character set and collation (text types only), a
@@ -427,17 +435,101 @@ class DewawiDatabaseUpdates
         return null;
     }
 
-    // Column names of a CREATE TABLE body, or null when a later instant ADD COLUMN could not be verified (FULLTEXT/SPATIAL).
-    private static function createdColumns(string $body): ?array
+    /**
+     * Definition of a new table from its CREATE TABLE body, or null for a foreign key that is not of the verifiable form
+     * (named, plain column lists, ON DELETE/UPDATE with RESTRICT, NO ACTION, CASCADE or SET NULL). 'body' is the body without
+     * its foreign key clauses, 'columns' the integer type, sign and nullability per column (null: another type), 'keys' the
+     * plain column lists of its indexes, 'order' the column names for later instant additions (null: not verifiable).
+     */
+    private static function createdTable(string $body): ?array
     {
-        if (preg_match('/\b(?:FULLTEXT|SPATIAL)\b/i', $body)) return null;
-        $names = [];
+        $definition = ['body' => [], 'columns' => [], 'keys' => [], 'primary' => [], 'references' => [], 'order' => []];
+        $list = static function(string $names): ?array {
+            $columns = [];
+            foreach (explode(',', $names) as $name) {
+                if (!preg_match('/^\s*`?(\w+)`?\s*$/D', $name, $n)) return null;
+                $columns[] = strtolower($n[1]);
+            }
+            return $columns;
+        };
         foreach (preg_split('/,(?![^(]*\))/', $body) as $item) {
-            if (preg_match('/^\s*(?:PRIMARY|UNIQUE|KEY|INDEX|CONSTRAINT)\b/i', $item)) continue;
-            if (!preg_match('/^\s*`?(\w+)`?\s+\w/', $item, $n)) return null;
-            $names[] = strtolower($n[1]);
+            if (preg_match('/\b(?:FOREIGN|REFERENCES)\b/i', $item)) {
+                $action = '\s+ON\s+(DELETE|UPDATE)\s+(RESTRICT|NO\s+ACTION|CASCADE|SET\s+NULL)';
+                if (!preg_match("/^\s*CONSTRAINT\s+`?(\w+)`?\s+FOREIGN\s+KEY\s*\(([^()]+)\)\s*REFERENCES\s+`?(\w+)`?\s*\(([^()]+)\)((?:$action)*)\s*$/iD", $item, $f)) return null;
+                preg_match_all("/$action/i", $f[5], $actions, PREG_SET_ORDER);
+                $rules = [];
+                foreach ($actions as $a) {
+                    if (isset($rules[strtoupper($a[1])])) return null;
+                    $rules[strtoupper($a[1])] = strtoupper(preg_replace('/\s+/', ' ', $a[2]));
+                }
+                $from = $list($f[2]); $to = $list($f[4]);
+                if (!$from || !$to || count($from) !== count($to) || count(array_unique($from)) !== count($from)) return null;
+                $definition['references'][] = ['name' => strtolower($f[1]), 'columns' => $from, 'table' => strtolower($f[3]), 'referenced' => $to, 'rules' => $rules];
+                continue;
+            }
+            $definition['body'][] = $item;
+            if (preg_match('/^\s*(PRIMARY\s+KEY|UNIQUE(?:\s+(?:KEY|INDEX))?|KEY|INDEX)\b\s*(?:`?\w+`?\s*)?\((.+)\)\s*$/isD', $item, $k)) {
+                // Prefix or descending parts make an index unusable for a foreign key here.
+                if ($key = $list($k[2])) $definition['keys'][] = $key;
+                if (stripos($k[1], 'PRIMARY') === 0 && $key) foreach ($key as $name) $definition['primary'][$name] = true;
+                continue;
+            }
+            if (preg_match('/^\s*(?:CONSTRAINT|FULLTEXT|SPATIAL)\b/i', $item) || !preg_match('/^\s*`?(\w+)`?\s+(\w+)(.*)$/s', $item, $c)) { $definition['order'] = null; continue; }
+            $name = strtolower($c[1]);
+            $integer = in_array(strtolower($c[2]), ['tinyint', 'smallint', 'mediumint', 'int', 'bigint'], true);
+            $definition['columns'][$name] = $integer ? ['type' => strtolower($c[2]), 'unsigned' => (bool)preg_match('/\bUNSIGNED\b/i', $c[3]), 'null' => !preg_match('/\bNOT\s+NULL\b|\bPRIMARY\s+KEY\b/i', $c[3])] : null;
+            if (preg_match('/\bPRIMARY\s+KEY\b|\bUNIQUE\b/i', $c[3])) $definition['keys'][] = [$name];
+            if (preg_match('/\bPRIMARY\s+KEY\b/i', $c[3])) $definition['primary'][$name] = true;
+            if ($definition['order'] !== null) $definition['order'][] = $name;
         }
-        return $names;
+        $definition['body'] = implode(',', $definition['body']);
+        return $definition;
+    }
+
+    /**
+     * Whether a foreign key of a new table can be created in the browser: the engine then only records the constraint (the
+     * new table is empty, the referenced table is neither read nor locked). The referenced table is this table, one created
+     * earlier in the plan or an existing nonpartitioned InnoDB base table; corresponding columns are integers of the same
+     * type and sign, the referenced columns lead one of its plain indexes, SET NULL needs nullable columns and the name is
+     * unused in the database and the plan. Anything else stays on the terminal (the engine would refuse it without a change).
+     */
+    private function referenceRoute(string $table, array $definition, array $reference, array $created): ?string
+    {
+        $names = array_merge(...array_values(array_map(static fn(array $d): array => array_column($d['references'], 'name'), $created + [$table => $definition])));
+        if (count(array_keys($names, $reference['name'], true)) > 1
+            || $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = ?', [$reference['name']])) return 'prerequisites';
+        $parent = $reference['table'] === $table ? $definition : ($created[$reference['table']] ?? $this->existingTable($reference['table']));
+        if (!$parent) return 'prerequisites';
+        foreach ($reference['columns'] as $i => $name) {
+            $child = $definition['columns'][$name] ?? null; $target = $parent['columns'][$reference['referenced'][$i]] ?? null;
+            if (!$child || !$target || $child['type'] !== $target['type'] || $child['unsigned'] !== $target['unsigned']) return 'prerequisites';
+            if (in_array('SET NULL', $reference['rules'], true) && (!$child['null'] || isset($definition['primary'][$name]))) return 'ddl';
+        }
+        foreach ($parent['keys'] as $key) {
+            if (array_slice($key, 0, count($reference['referenced'])) === $reference['referenced']) return null;
+        }
+        return 'prerequisites';
+    }
+
+    // Columns and plain indexes of an existing nonpartitioned InnoDB base table that a new foreign key may reference.
+    private function existingTable(string $table): ?array
+    {
+        $info = $this->db->fetchRow('SELECT ENGINE, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table]);
+        if (!$info || $info['ENGINE'] !== 'InnoDB' || $info['TABLE_TYPE'] !== 'BASE TABLE'
+            || $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.PARTITIONS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND PARTITION_NAME IS NOT NULL', [$table])) return null;
+        $definition = ['columns' => [], 'keys' => []];
+        foreach ($this->db->fetchAll('SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table]) as $c) {
+            $integer = in_array($c['DATA_TYPE'], ['tinyint', 'smallint', 'mediumint', 'int', 'bigint'], true) && !preg_match('/GENERATED/i', $c['EXTRA']);
+            $definition['columns'][strtolower($c['COLUMN_NAME'])] = $integer ? ['type' => $c['DATA_TYPE'], 'unsigned' => str_contains($c['COLUMN_TYPE'], 'unsigned'), 'null' => true] : null;
+        }
+        $keys = [];
+        foreach ($this->db->fetchAll("SELECT INDEX_NAME, COLUMN_NAME, SUB_PART, INDEX_TYPE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY INDEX_NAME, SEQ_IN_INDEX", [$table]) as $s) {
+            // Prefix and non-BTREE parts make the whole index unusable for a foreign key.
+            if (array_key_exists($s['INDEX_NAME'], $keys) && $keys[$s['INDEX_NAME']] === null) continue;
+            $keys[$s['INDEX_NAME']] = $s['SUB_PART'] === null && $s['INDEX_TYPE'] === 'BTREE' ? array_merge($keys[$s['INDEX_NAME']] ?? [], [strtolower($s['COLUMN_NAME'])]) : null;
+        }
+        $definition['keys'] = array_values(array_filter($keys));
+        return $definition;
     }
 
     // Whether a character set and collation of a new text column exist and belong together.
