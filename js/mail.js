@@ -116,7 +116,8 @@ $(function () {
 		.on('focusout', '.dw-mail-list__subject > a', hidePeek)
 		.on('keydown', function (event) { if (event.key === 'Escape' && $peek.length) hidePeek(); });
 
-	// Direct actions of a list row: moving one message (archive, spam, trash) without leaving the list. The row goes at once
+	// Direct actions of a list row or a tidy group: moving one message or the group (archive, spam, trash) without leaving
+	// the list. The row (the group with its rows on the page) goes at once
 	// and focus passes to the next one; it comes back when the server refuses (the message is elsewhere by now, the right was
 	// withdrawn). The outcome stays visible per move (done, waiting, unclear, failed) with "Rückgängig" for that very move,
 	// also when several run; the numbers come from the server. Filter, page, scroll position and other ticks stay. A row is
@@ -140,16 +141,28 @@ $(function () {
 			if (number !== null) $(this).find('.dw-mail-views__count').text(number);
 		});
 	};
-	var restore = function ($row, focus) {
-		$row.prop('hidden', false).removeData('moving');
-		if (focus) $row.find('.dw-mail-list__subject > a').trigger('focus');
+	// An item is a list row or a tidy group; a group takes its rows shown on the page along.
+	var items = 'tr[data-mail-row], [data-mail-act-item]';
+	var withRows = function ($item) {
+		var ids = ($item.attr('data-mail-act-rows') || '').split(',');
+		return $item.add($('tr[data-mail-row]').filter(function () { return ids.indexOf(this.getAttribute('data-mail-row')) >= 0; }));
 	};
-	var leave = function ($row) {
-		var $next = $row.nextAll('tr[data-mail-row]:not([hidden])').first();
-		if (!$next.length) $next = $row.prevAll('tr[data-mail-row]:not([hidden])').first();
-		$row.find('input[name="pick[]"]').prop('checked', false).trigger('change');
-		$row.prop('hidden', true);
-		if ($next.length) $next.find('.dw-mail-list__subject > a').trigger('focus');
+	var focusIn = function ($item) { $item.find('.dw-mail-list__subject > a, [data-mail-act-focus]').first().trigger('focus'); };
+	var restore = function ($item, focus) {
+		withRows($item).prop('hidden', false);
+		$item.closest('[data-mail-groups]').prop('hidden', false);
+		$item.removeData('moving');
+		if (focus) focusIn($item);
+	};
+	var leave = function ($item) {
+		var $next = $item.nextAll(items).not('[hidden]').first();
+		if (!$next.length) $next = $item.prevAll(items).not('[hidden]').first();
+		withRows($item).find('input[name="pick[]"]').prop('checked', false).trigger('change');
+		withRows($item).prop('hidden', true);
+		// A card of tidy groups without groups left goes too.
+		var $groups = $item.closest('[data-mail-groups]');
+		if ($groups.length && !$groups.find('[data-mail-act-item]').not('[hidden]').length) $groups.prop('hidden', true);
+		if ($next.length) focusIn($next);
 	};
 	// Waits for a move that waits for a retrieval (a limited number of times); reading the outcome changes nothing.
 	var follow = function (job, place, done, round) {
@@ -189,14 +202,14 @@ $(function () {
 	};
 	$(document).on('click', 'form[data-mail-act-form] button[name=target]', function () { $(this.form).data('target', this); });
 	$(document).on('submit', 'form[data-mail-act-form]', function (event) {
-		var $form = $(this), $row = $form.closest('tr'), button = $form.data('target');
+		var $form = $(this), $row = $form.closest(items), button = $form.data('target');
 		if (!$toasts.length || !button) return;
 		event.preventDefault();
 		if ($row.data('moving')) return;
 		$row.data('moving', true);
 		var $button = $(button), shared = $form.closest('[data-mail-act-shared]').length > 0;
-		var place = $form.find('input').not('[name=id],[name=at],[name=token],[name=_csrf]').serialize();
-		var job = 'row-' + $row.attr('data-mail-row');
+		var place = $form.find('input').not('[name=id],[name=at],[name=token],[name=_csrf],[name=everything],[name=upto],[name=digest],[name=listview]').serialize();
+		var job = $row.is('[data-mail-act-item]') ? 'group-' + $row.attr('data-mail-act-item') : 'row-' + $row.attr('data-mail-row');
 		toast('waiting', $toasts.data('label-pending'), job);
 		leave($row);
 		$.ajax({ url: $form.attr('action'), type: 'POST', dataType: 'json', data: $form.serialize() + '&target=' + encodeURIComponent(button.value), timeout: 30000, dewawiBackground: true })

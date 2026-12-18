@@ -414,3 +414,18 @@
 }
 .dw-mail-list tr[hidden] { display: none !important; }
 .dw-mail-peek.is-above { top: auto; bottom: 100%; }
+
+/* Tidy groups of the start view: what they are, two examples and one click for the whole group. */
+.dw-mail-groups { margin-bottom: var(--dw-space-4); }
+.dw-mail-groups__list { display: flex; flex-direction: column; gap: var(--dw-space-2); margin: 0; padding: 0; list-style: none; }
+.dw-mail-group { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2) var(--dw-space-4); padding: var(--dw-space-3) var(--dw-space-4);
+	border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-md); background: var(--dw-color-surface-hover); }
+.dw-mail-group[hidden] { display: none; }
+.dw-mail-group__text { flex: 1 1 20rem; min-width: 0; }
+.dw-mail-group__text p { margin: 0 0 2px; overflow-wrap: anywhere; }
+.dw-mail-acts--group { flex-wrap: wrap; gap: var(--dw-space-2); margin: 0; }
+.dw-mail-tidy__groups .dw-mail-acts--group { margin-top: var(--dw-space-2); }
+@media (max-width: 767px) {
+	.dw-mail-group { padding: var(--dw-space-3); }
+	.dw-mail-acts--group .dw-btn--control { --dw-btn-height: 44px; flex: 1 1 auto; }
+}

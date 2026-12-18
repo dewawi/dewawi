@@ -1,0 +1,267 @@
+"""Tidy groups with one click (Posteingang, Arbeitspaket 3) over loopback HTTP with the real ACL and CSRF plugins and the
+synthetic IMAP server, then headless Chromium in German and English at 1280/390 px with screenshots: the start view
+shows the first groups compactly (sender, number and kind, mailbox and examples, "Beide anzeigen"), the tidy view every
+group with its actions. One click moves exactly the messages of the group the page counted, in its mailbox: a request of
+the same sender, a later arrival of the group and a ticked other message stay; one click on "Rückgängig machen" brings
+them back. A changed group moves nothing, a member without the move permission sees no action, and refused requests
+(GET, no token, member without the right, other tenant) request nothing. No model is called."""
+from pathlib import Path
+import http.cookiejar
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+work = Path(sys.argv[1]).resolve()
+address = sys.argv[2]
+if not re.fullmatch(r'/tmp/dewawi-mail-[a-zA-Z0-9_]+', str(work)) or not re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', address):
+    raise RuntimeError('Only the disposable local mail fixture is accepted')
+root = Path(__file__).resolve().parents[2]
+checks = 0
+
+
+def check(ok, message):
+    global checks
+    checks += 1
+    if not ok:
+        raise AssertionError(message)
+
+
+def php(code):
+    result = subprocess.run(['php'], input='<?php require ' + json.dumps(str(root/'tests/mail/bootstrap.php')) + '; require ' + json.dumps(str(root/'tests/mail/imap_helpers.php'))
+                            + '; $db = Mail_Model_Database::adapter(); ' + code, capture_output=True, text=True, env=dict(os.environ, DEWAWI_MAIL_TEST=str(work)), timeout=120)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return json.loads(result.stdout or 'null')
+
+
+# 2501 owns "Rundbriefe" (8 messages on the synthetic server): two newsletters of "Technik aktuell", two of "Messeforum",
+# a real request of the same sender as the first group and three other messages. In the shared "Team" 2502 may work but
+# not move; 2503 belongs to tenant 2.
+seed = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+imapControl(['op' => 'configure', 'listener' => 'main', 'flags' => ['move' => true]]);
+foreach ([2501 => 1, 2502 => 1, 2503 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Person ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$mailbox = static function (string $account, string $name, string $type, ?int $owner, array $members) use ($db, $now, $fixture): int {
+	$db->insert('mailbox', ['clientid' => 1, 'name' => $name, 'address' => $account . '@mail.test', 'type' => $type, 'owneruserid' => $owner, 'created' => $now, 'imaphost' => 'mail.test',
+		'imapport' => $fixture['ports']['main'], 'imapsecurity' => 'tls', 'imapuser' => $fixture['accounts'][$account]['user'], 'credentialsource' => 'imap', 'syncenabled' => 1]);
+	$box = (int)$db->lastInsertId();
+	$db->update('mailbox', DEEC_Mail_Credentials::encrypt($db, 1, $box, $fixture['accounts'][$account]['password']), ['id = ?' => $box]);
+	$row = $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$box]);
+	$db->update('mailbox', ['authfingerprint' => Mail_Service_Account::fingerprint($row, 'imap', Mail_Service_Account::own($row))], ['id = ?' => $box]);
+	foreach ($members as $user => [$canWork, $canMove]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => $user, 'canwork' => $canWork, 'canmove' => $canMove, 'created' => $now]);
+	imapControl(['op' => 'folders', 'mailbox' => $account, 'folders' => [['name' => 'INBOX'], ['name' => 'Sent', 'attributes' => ['\\Sent']], ['name' => 'Archive', 'attributes' => ['\\Archive']],
+		['name' => 'Junk', 'attributes' => ['\\Junk']], ['name' => 'Trash', 'attributes' => ['\\Trash']]]]);
+	for ($run = 0; $run < 10; $run++) {
+		$db->update('mailbox', ['syncrequested' => gmdate('Y-m-d H:i:s'), 'nextattempt' => null], ['id = ?' => $box]);
+		if ((new Mail_Service_Sync($db))->run(1, $box, microtime(true) + 60)['status'] === 'ok') break;
+	}
+	return $box;
+};
+imapControl(['op' => 'generate', 'mailbox' => 'groupflow', 'prefix' => 'Rundbriefe', 'count' => 8]);
+imapControl(['op' => 'generate', 'mailbox' => 'groupflowshared', 'prefix' => 'Team', 'count' => 2]);
+$own = $mailbox('groupflow', 'Rundbriefe', 'personal', 2501, [2501 => [0, 0]]);
+$team = $mailbox('groupflowshared', 'Team', 'shared', null, [2502 => [1, 0]]);
+$ids = array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$own]));
+$teamids = array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$team]));
+$letter = static function (int $id, string $name, string $address, string $list, string $subject) use ($db): void {
+	$db->update('mailmessage', ['fromname' => $name, 'fromaddress' => $address, 'bulkkind' => 'list', 'bulkkey' => hash('sha256', 'list:' . $list), 'subject' => $subject, 'seenatimport' => 1], ['id = ?' => $id]);
+};
+$letter($ids[0], 'Technik aktuell', 'news@technik-aktuell.test', 'technik', 'Winterausgabe');
+$letter($ids[1], 'Technik aktuell', 'news@technik-aktuell.test', 'technik', 'Messekalender');
+$letter($ids[2], 'Messeforum', 'news@messeforum.test', 'messe', 'Neuheiten im Dezember');
+$letter($ids[3], 'Messeforum', 'news@messeforum.test', 'messe', 'Aussteller gesucht');
+$db->update('mailmessage', ['fromname' => 'Technik aktuell', 'fromaddress' => 'news@technik-aktuell.test', 'subject' => 'Anfrage Standfläche', 'bulkkind' => null], ['id = ?' => $ids[4]]);
+foreach ($teamids as $index => $id) $letter($id, 'Lieferant', 'info@lieferant.test', 'lieferant', 'Lieferant ' . $index);
+echo json_encode(['own' => $own, 'team' => $team, 'ids' => $ids, 'teamids' => $teamids]);
+''')
+own, team, ids, teamids = seed['own'], seed['team'], seed['ids'], seed['teamids']
+check(len(ids) == 8 and len(teamids) == 2, 'Retrieved from the synthetic server')
+group = lambda name: f"{own}.news.{php('echo json_encode(hash(\"sha256\", \"list:' + name + '\"));')}"
+technik, messe = group('technik'), group('messe')
+located = lambda: php(f"echo json_encode(array_map('intval', $db->fetchPairs('SELECT folder, COUNT(*) FROM mailmessage WHERE mailboxid = {own} AND serverremoved IS NULL GROUP BY folder ORDER BY folder')));")
+where = lambda *messages: php(f"echo json_encode(array_map('strval', $db->fetchCol('SELECT folder FROM mailmessage WHERE id IN ({','.join(map(str, messages))}) ORDER BY id')));")
+jobs = lambda: php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailmove WHERE mailboxid IN ({own}, {team})'));")
+server = lambda folder='INBOX', account='groupflow': php(f"echo json_encode(imapControl(['op' => 'state'])['uids'][{json.dumps(account if folder == 'INBOX' else account + ':' + folder)}] ?? []);")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Session:
+    def __init__(self, actor, tenant=1, locale='de_DE'):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
+        self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
+
+    def open(self, path, data=None, headers=None):
+        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        try:
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            response = error
+        return response.status, response.read().decode(), response.headers
+
+    def get(self, path):
+        return self.open(path)
+
+    def post(self, path, fields, token=True, xhr=False):
+        fields = list(fields.items()) if isinstance(fields, dict) else list(fields)
+        if token:
+            fields.append(('_csrf', self.token))
+        return self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded'} | ({'X-Requested-With': 'XMLHttpRequest'} if xhr else {}))
+
+    def script(self, path, fields=None, token=True):
+        status, body, headers = self.post(path, fields, token, True) if fields is not None else self.open(path, None, {'X-Requested-With': 'XMLHttpRequest'})
+        return status, json.loads(body) if 'application/json' in (headers.get('Content-Type') or '') else body
+
+
+def groups(body):
+    """Tidy groups of a page (start card or tidy view): the rows of the page they take along, the hidden fields of their
+    form (without the CSRF field), their buttons and the link to the group's list."""
+    found = {}
+    for tag, gid, rows, html in re.findall(r'<(li|tr) (?:class="dw-mail-group" )?data-mail-group="([^"]+)" data-mail-act-item="[^"]+" data-mail-act-rows="([\d,]*)">(.*?)</\1>', body, re.S):
+        own_form = re.search(r'<form class="dw-mail-acts__form".*?</form>', html, re.S)
+        found[gid] = {'card': tag == 'li', 'rows': [int(v) for v in rows.split(',') if v], 'text': re.sub(r'<[^>]+>', ' ', html),
+                      'fields': {k: v for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', own_form.group(0)) if k != '_csrf'} if own_form else None,
+                      'buttons': re.findall(r'name="target" value="([a-z]+)"[^>]*>([^<]+)</button>', html), 'show': re.findall(r'data-mail-act-focus>([^<]+)</a>', html)}
+    return found
+
+
+owner, member, foreign = Session(2501), Session(2502), Session(2503, tenant=2)
+location = lambda answer: answer[2].get('Location') or ''
+query = lambda url: urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+
+# --- The start view: the first groups, compact -----------------------------------------------------------------------
+status, start, _ = owner.get(f'/mail/index?mailbox={own}')
+cards = groups(start)
+check(status == 200 and 'Zum Aufräumen' in start and 'Alle Gruppen anzeigen' in start and set(cards) == {technik, messe} and all(card['card'] for card in cards.values()),
+      f'Start view: the two groups in a card of their own: {list(cards)}')
+card = cards[technik]
+check('Technik aktuell' in card['text'] and '2 Newsletter' in card['text'] and 'Winterausgabe' in card['text'] and 'Messekalender' in card['text'] and card['show'] == ['Beide anzeigen']
+      and card['buttons'] == [('junk', '2 in Spam'), ('trash', '2 in den Papierkorb')], f'Sender, number and kind, examples, "Beide anzeigen", two actions: {card}')
+check(sorted(card['rows']) == sorted(ids[:2]) and ids[4] not in card['rows'] and card['fields']['group'] == technik and card['fields']['view'] == 'tidy' and card['fields']['everything'] == '1'
+      and card['fields']['upto'] == str(ids[1]) and card['fields']['listview'] == 'start' and card['fields']['mailbox'] == str(own) and re.fullmatch(r'[0-9a-f]{64}', card['fields']['digest'])
+      and re.fullmatch(r'[0-9a-f]{32}', card['fields']['token']), 'The form holds the group, its newest message and the digest of exactly its messages; the request of the same sender is no part')
+check(start.index('Zum Aufräumen') < start.index('Anfrage Standfläche') and 'In den Papierkorb' not in card['text'], 'The card before the further messages')
+english = groups(Session(2501, locale='en_US').get(f'/mail/index?mailbox={own}')[1])[technik]
+check('2 newsletters' in english['text'] and english['show'] == ['Show both'] and english['buttons'] == [('junk', '2 to spam'), ('trash', '2 to the trash')], f'English: {english}')
+overview = groups(owner.get(f'/mail/index?mailbox={own}&view=tidy')[1])
+check(set(overview) == {technik, messe} and [b[0] for b in overview[technik]['buttons']] == ['archive', 'junk', 'trash'] and overview[technik]['fields']['listview'] == 'tidy' and not overview[technik]['card'],
+      'The tidy view: every group with archive, spam and trash')
+teamview = groups(member.get(f'/mail/index?mailbox={team}')[1])
+check(len(teamview) == 1 and all(g['fields'] is None and g['buttons'] == [] and g['show'] for g in teamview.values()), 'Without the move permission: the group, no action')
+
+# --- Refused requests request nothing ---------------------------------------------------------------------------------
+before = jobs()
+teamgroup = list(teamview)[0]
+forged = {'mailbox': team, 'view': 'tidy', 'group': teamgroup, 'everything': '1', 'upto': str(teamids[-1]), 'digest': '0' * 64, 'token': 'b' * 32, 'target': 'trash'}
+refused = {'GET': owner.get(f'/mail/index/move?mailbox={own}&view=tidy&group={technik}&everything=1&target=trash')[0], 'no token': owner.script('/mail/index/move', dict(card['fields'], target='trash'), token=False)[0],
+           'no right': member.script('/mail/index/move', forged)[0], 'other tenant': foreign.script('/mail/index/move', dict(card['fields'], target='trash'))[0],
+           'invalid target': owner.script('/mail/index/move', dict(card['fields'], target='delete'))[0]}
+check(refused == {'GET': 405, 'no token': 403, 'no right': 403, 'other tenant': 404, 'invalid target': 404} and jobs() == before and located() == {'INBOX': 8}, f'Refused, nothing requested: {refused}')
+
+# --- One click: exactly the two of the group, a later arrival stays; one click brings them back ------------------------
+late = php(f"""$row = $db->fetchRow('SELECT uidvalidity, MAX(uid) AS uid FROM mailmessage WHERE mailboxid = {own} GROUP BY uidvalidity');
+$now = gmdate('Y-m-d H:i:s');
+$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => {own}, 'sourcekey' => hash('sha256', 'groupflow late'), 'source' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => $row['uidvalidity'], 'uid' => (int)$row['uid'] + 100,
+	'subject' => 'Nachzügler', 'fromname' => 'Technik aktuell', 'fromaddress' => 'news@technik-aktuell.test', 'bulkkind' => 'list', 'bulkkey' => hash('sha256', 'list:technik'), 'bodytext' => 'Neu',
+	'receivedutc' => $now, 'seenatimport' => 1, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/groupflow/late', 'rawsize' => 1, 'rawsha256' => hash('sha256', 'groupflow late raw'), 'created' => $now]);
+echo json_encode((int)$db->lastInsertId());""")
+status, result = owner.script('/mail/index/move', dict(card['fields'], target='trash'))
+check(status == 200 and result['state'] == 'done' and result['moved'] == 2 and result['message'] == 'Nach „Papierkorb“ verschoben: 2.' and result['back'] and result['counts']['tidy'] == 2,
+      f'One click: the two of the group to the trash; the later arrival alone is no group any more: {result}')
+check(where(*ids[:2]) == ['Trash', 'Trash'] and where(ids[4], late) == ['INBOX', 'INBOX'] and len(server('Trash')) == 2 and located() == {'INBOX': 7, 'Trash': 2},
+      'Exactly those two moved on the server; the request of the same sender and the later arrival stay')
+check(owner.script('/mail/index/move', dict(card['fields'], target='trash'))[1]['job'] == result['job'] and len(server('Trash')) == 2, 'Double click: the same request')
+status, back = owner.script('/mail/index/moveback', dict({k: v for k, v in card['fields'].items() if k not in ('everything', 'upto', 'digest', 'token', 'listview')}, move=result['back']['move'], token=result['back']['token']))
+check(status == 200 and back['state'] == 'done' and back['moved'] == 2 and back['message'] == 'Zurück nach „Posteingang“ verschoben: 2.' and located() == {'INBOX': 9} and server('Trash') == [],
+      f'One click on undo: both back: {back}')
+php(f"$db->delete('mailmessage', ['id = ?' => {late}]); echo 'null';")
+
+# --- A changed group moves nothing; without scripts back to the view it came from ------------------------------------
+cards = groups(owner.get(f'/mail/index?mailbox={own}')[1])
+php(f"$db->update('mailmessage', ['mark' => 'important', 'markby' => 2501, 'marked' => gmdate('Y-m-d H:i:s')], ['id = ?' => {ids[3]}]); echo 'null';")
+status, changed = owner.script('/mail/index/move', dict(cards[messe]['fields'], target='junk'))
+check(status == 200 and changed['ok'] is False and changed['state'] == 'changed' and 'nichts verschoben' in changed['message'] and located() == {'INBOX': 8},
+      f'"Doch wichtig" for one of the group meanwhile: nothing moved: {changed}')
+php(f"$db->update('mailmessage', ['mark' => null], ['id = ?' => {ids[3]}]); echo 'null';")
+cards = groups(owner.get('/mail/index')[1])
+check(cards[technik]['fields'].get('all') == '1' and 'mailbox' not in cards[technik]['fields'], 'All inboxes: the group in its mailbox')
+answer = owner.post('/mail/index/move', dict(cards[technik]['fields'], target='junk'))
+target = location(answer)
+check(answer[0] == 302 and query(target).get('moved') and 'view' not in query(target) and 'group' not in query(target) and query(target).get('all') == ['1'] and where(*ids[:2]) == ['Junk', 'Junk'],
+      f'Without scripts: moved, back to the start view of all inboxes: {target}')
+outcome = owner.get(target.replace(address, ''))[1]
+check('Nach „Spam“ verschoben: 2.' in outcome and 'Rückgängig machen' in outcome, 'The outcome with undo')
+undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" value="([0-9a-f]{32})"', outcome)
+owner.post('/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'all': '1'})
+check(located() == {'INBOX': 8}, 'Moved back without scripts')
+answer = owner.post('/mail/index/move', dict(groups(owner.get(f'/mail/index?mailbox={own}&view=tidy')[1])[messe]['fields'], target='archive'))
+check('view=tidy' in location(answer) and 'group=' not in location(answer) and where(*ids[2:4]) == ['Archive', 'Archive'], 'From the tidy view back to the tidy view')
+undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" value="([0-9a-f]{32})"', owner.get(location(answer).replace(address, ''))[1])
+owner.post('/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'mailbox': own})
+check(located() == {'INBOX': 8}, 'Moved back')
+
+# --- Chromium: one click, the card and the group's rows leave, a ticked other row stays; undo brings them back ---------
+chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+script = r"""
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const wait=(test,name)=>new Promise((resolve,reject)=>{step=name;const started=performance.now();const tick=()=>{if(test())return resolve();if(performance.now()-started>15000)return reject(new Error('Timeout'));setTimeout(tick,10)};tick()});
+ const doc=()=>frame.contentDocument;const win=()=>frame.contentWindow;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
+ const row=(id)=>doc().querySelector('tr[data-mail-row="'+id+'"]');const card=(id)=>doc().querySelector('li[data-mail-group="'+id+'"]');
+ const toast=(text,state)=>[...doc().querySelectorAll('[data-mail-toasts] .dw-mail-toast')].find(t=>t.textContent.includes(text)&&(!state||t.classList.contains('dw-mail-toast--'+state)));
+ try {
+  await load(()=>frame.src='/mail/index?mailbox=OWN&actor=2501&tenant=1&locale=LOCALE','start');
+  win().kept='yes';
+  const group=card('TECHNIK'),trash=group.querySelector('[data-mail-act="trash"]');
+  check(trash&&trash.textContent===T.trash&&trash.getBoundingClientRect().height>=(small?44:36)&&!overflow(),'The card with its actions, nothing wider than the page');
+  check(row(LETTER1)&&row(LETTER2)&&row(REQUEST),'The rows of the group and the request in the list');
+  row(OTHER).querySelector('input[name="pick[]"]').click();
+  trash.click();
+  check(group.hidden&&row(LETTER1).hidden&&row(LETTER2).hidden&&!row(REQUEST).hidden&&doc().activeElement===card('MESSE').querySelector('[data-mail-act-focus]'),'The card and its two rows leave at once, focus on the next group');
+  await wait(()=>toast(T.moved,'done'),'moved');
+  check(win().kept==='yes'&&row(OTHER).querySelector('input[name="pick[]"]').checked&&!row(OTHER).hidden,'The other ticked row stays ticked');
+  [...toast(T.moved).querySelectorAll('button')].find(b=>b.textContent===T.undo).click();
+  await wait(()=>!group.hidden&&toast(T.back,'done'),'undo');
+  check(!row(LETTER1).hidden&&!row(LETTER2).hidden&&doc().activeElement===group.querySelector('[data-mail-act-focus]'),'Card and rows back with the focus');
+  card('MESSE').querySelector('[data-mail-act="junk"]').click();
+  await wait(()=>toast(T.junk,'done'),'junk');
+  [...toast(T.junk).querySelectorAll('button')].find(b=>b.textContent===T.undo).click();
+  await wait(()=>!card('MESSE').hidden&&[...doc().querySelectorAll('.dw-mail-toast--done')].filter(t=>t.textContent.includes(T.back)).length===2,'undo junk');
+  result.textContent='PASS: one click per group, its rows go along, another tick stays, undo brings card and rows back';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+"""
+texts = {'de_DE': {'trash': '2 in den Papierkorb', 'moved': 'Nach „Papierkorb“ verschoben: 2.', 'junk': 'Nach „Spam“ verschoben: 2.', 'undo': 'Rückgängig machen', 'back': 'Zurück nach „Posteingang“ verschoben: 2.'},
+         'en_US': {'trash': '2 to the trash', 'moved': 'Moved to “Trash”: 2.', 'junk': 'Moved to “Junk”: 2.', 'undo': 'Undo', 'back': 'Moved back to “Inbox”: 2.'}}
+for locale, text in texts.items():
+    for width in [1280, 390]:
+        lang = locale[:2]
+        requested = jobs()
+        for name, path in [(f'groups-start-{lang}', f'/mail/index?mailbox={own}'), (f'groups-tidy-{lang}', f'/mail/index?mailbox={own}&view=tidy')]:
+            target = shots/f'{name}-{width}.png'
+            subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{900 if width > 500 else 2000}', '--screenshot='+str(target),
+                                       '--user-data-dir='+str(work/f'chromium-groups-shot-{width}'), address + path + f'&actor=2501&tenant=1&locale={locale}'], capture_output=True, timeout=60)
+            check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+        page = script
+        for key, value in {'LOCALE': locale, 'OWN': own, 'TECHNIK': technik, 'MESSE': messe, 'LETTER1': ids[0], 'LETTER2': ids[1], 'REQUEST': ids[4], 'OTHER': ids[6], 'TEXT': json.dumps(text, ensure_ascii=False)}.items():
+            page = page.replace(key, str(value))
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>' % (width, page))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-groups-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+        check(located() == {'INBOX': 8} and jobs() - requested == 4, f'Browser {locale} {width}: two groups moved and back, nothing twice: {jobs() - requested}')
+check(php("echo json_encode((int)$db->fetchOne(\"SELECT COUNT(*) FROM mailmove WHERE state = 'queued'\"));") == 0, 'Nothing waiting')
+print(f'PASS: {checks} tidy group HTTP, CSRF, rights and browser checks; screenshots in {shots}')

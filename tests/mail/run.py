@@ -63,7 +63,7 @@ try:
     make_pki(work/'pki')
     listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
     ports = {name: free_port() for name in [*listeners, 'closed']}
-    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy', 'composeother', 'ai', 'aiother', 'aipersonal', 'aipersonalother', 'move', 'moveshared', 'moveother', 'moveflow', 'moveflowshared', 'trip'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
+    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy', 'composeother', 'ai', 'aiother', 'aipersonal', 'aipersonalother', 'move', 'moveshared', 'moveother', 'moveflow', 'moveflowshared', 'groupflow', 'groupflowshared', 'trip'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
     # The longest storable mailbox password (DEEC_Mail_Credentials::MAX_PASSWORD bytes), multibyte.
     pad = 725 - len(accounts['reconcile']['password'].encode())
     accounts['reconcile']['password'] += 'ü' * (pad // 2) + 'x' * (pad % 2)
@@ -183,6 +183,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/knowledge_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/move_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/groups_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_select_flow.py'), str(work), address])
         if not result.returncode:

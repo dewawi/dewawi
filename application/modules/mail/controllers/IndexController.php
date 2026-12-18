@@ -46,10 +46,13 @@ class Mail_IndexController extends Zend_Controller_Action
 			$start = $inbox && $filter['view'] === '' && $list['page'] === 1 && !Mail_Model_Inbox::narrowed($filter);
 			$first = $start ? $this->inbox()->first($mailboxId, $folder, $filter, $this->zone()) : [];
 			$rows = array_merge($first, $list['rows']);
+			// Tidy-up groups: the largest ones in the tidy view, the first ones in the start view, each with one click.
+			$tidy = $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS
+				: ($start ? Mail_Model_Inbox::FIRST_GROUPS : 0)) : null;
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first, 'zone' => $this->zone(),
 				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
 				'triage' => $inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
-				'tidy' => $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null,
+				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
 				'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
@@ -457,7 +460,9 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->inbox()->moveNow($job['mailbox']);
 		} catch (Exception $exception) { return $script ? $this->jsonFailure($exception) : $this->failure($exception); }
 		if ($script) return $this->moveJson($job['job'], $post);
-		// One message leaves the page it was on; moving many can empty later pages.
+		// One message leaves the page it was on; moving many can empty later pages. A tidy group moved from the start view or
+		// the tidy overview returns there, not to its own list.
+		if (!$one && in_array($text('listview'), ['start', 'tidy'], true)) $context = ['view' => $text('listview') === 'tidy' ? 'tidy' : null] + array_diff_key($context, ['view' => 1, 'group' => 1]);
 		$this->back(['action' => 'index'] + ($one ? $context : array_diff_key($context, ['page' => 1])) + ['moved' => $job['job']]);
 	}
 
@@ -501,8 +506,9 @@ class Mail_IndexController extends Zend_Controller_Action
 		$state = $result['waiting'] ? 'waiting' : ($result['unclear'] ? 'unclear' : ($result['remaining'] ? 'failed' : 'done'));
 		$target = (string)($result['target']['role'] ?? '') === '' && $result['target']['name'] === Mail_Service_Folders::INBOX ? 'inbox' : (string)($result['target']['role'] ?? '');
 		$message = match ($state) {
-			'done' => $this->view->translate($result['restore'] ? 'MAIL_ROW_MOVED_BACK' : (in_array($target, Mail_Service_Move::TARGETS, true) ? 'MAIL_ROW_MOVED_' . strtoupper($target)
-				: 'MAIL_ROW_MOVED')),
+			// Several messages (a tidy group) with their number and the folder, one message in a word.
+			'done' => $result['moved'] > 1 ? sprintf($this->view->translate($result['restore'] ? 'MAIL_MOVED_BACK' : 'MAIL_MOVED'), Mail_Service_Folders::label($result['target'], fn(string $key) => $this->view->translate($key)), $result['moved'])
+				: $this->view->translate($result['restore'] ? 'MAIL_ROW_MOVED_BACK' : (in_array($target, Mail_Service_Move::TARGETS, true) ? 'MAIL_ROW_MOVED_' . strtoupper($target) : 'MAIL_ROW_MOVED')),
 			'waiting' => $this->view->translate('MAIL_ROW_MOVE_WAITING'),
 			'unclear' => $this->view->translate('MAIL_ROW_MOVE_UNCLEAR'),
 			default => implode(' ', array_map(fn(string $reason) => $this->view->translate('MAIL_MOVE_REASON_' . strtoupper($reason)), array_keys($result['remaining']))),

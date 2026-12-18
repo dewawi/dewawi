@@ -247,13 +247,15 @@ $start = static function () use ($inbox, $berlin): void {
 	$model->previews(array_column($rows, 'id'));
 	$model->rowMoves($rows);
 	$model->triage(null, null, [], $berlin);
-	$model->tidy(null, null, [], $berlin, Mail_Model_Inbox::FIRST_GROUPS);
+	$tidy = $model->tidy(null, null, [], $berlin, Mail_Model_Inbox::FIRST_GROUPS);
+	$model->groupMoves(null, null, $tidy['groups'], [], $berlin);
 };
 $start();
 $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_view' => $profile($start), 'open_view' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin)),
+	'tidy_view' => $profile(static function () use ($inbox, $berlin): void { $model = $inbox(4401); $tidy = $model->tidy(null, null, ['view' => 'tidy'], $berlin); $model->groupMoves(null, null, $tidy['groups'], ['view' => 'tidy'], $berlin); }),
 	'page_9' => $profile(static fn() => $inbox(4401)->messages(null, 9, [], $berlin)), 'search' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['q' => 'Vorgang 12345'], $berlin))];
 // Queries do not grow with the rows shown: no query per row.
-check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 20 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
-check($measure['start_view']['ms'] < 5000, 'The start view on 20,400 mails is built in time: ' . json_encode($measure));
+check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
+check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 echo json_encode($measure) . "\n";
 echo "PASS: $checks start view checks\n";

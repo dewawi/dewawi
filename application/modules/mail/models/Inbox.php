@@ -1294,6 +1294,28 @@ class Mail_Model_Inbox
 			'count' => $selection['count'], 'upto' => $selection['upto'], 'digest' => $selection['digest'], 'token' => bin2hex(random_bytes(16))];
 	}
 
+	/**
+	 * One click for a tidy group shown (start view and overview): per group whose mailbox this user may move in, exactly
+	 * what the group's own list offers (moveOffer() with the group's filter), so a click moves only the messages of that group up
+	 * to its newest one now; later arrivals stay, and a group that changed otherwise moves nothing. A group too large for
+	 * one move is left to its list.
+	 * @return array<string, array{mailbox: int, name: string, shared: bool, source: string, targets: list<string>, token: string, count: int, upto: int, digest: string, ids: list<int>}>
+	 */
+	public function groupMoves(?int $mailboxId, ?array $folder, array $groups, array $filter, DateTimeZone $zone): array
+	{
+		$moves = $places = [];
+		foreach ($groups as $group) {
+			$groupFilter = ['view' => 'tidy', 'group' => $group['id'], 'rank' => ''] + $filter;
+			// The place of a group depends on its mailbox only: checked once per mailbox.
+			$place = $places[(int)$group['mailboxid']] ??= $this->movePlace($mailboxId, $folder, $groupFilter) ?? false;
+			if (!$place) continue;
+			$selection = $this->moveSelection($place, $groupFilter, $zone, null);
+			if ($selection['count'] > 0 && $selection['count'] <= Mail_Service_Move::MAX) $moves[$group['id']] = ['mailbox' => $place['id'], 'name' => $place['name'], 'shared' => $place['type'] === 'shared',
+				'source' => $place['source'], 'targets' => array_keys($place['targets']), 'token' => bin2hex(random_bytes(16))] + $selection;
+		}
+		return $moves;
+	}
+
 	// The mailbox of a list for moving (a folder, one mailbox or one tidy group) when this user may move there; the folder
 	// its messages are in and the targets other than that folder. Lists with messages no longer on the server have none.
 	private function movePlace(?int $mailboxId, ?array $folder, array $filter): ?array

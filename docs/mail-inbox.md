@@ -1867,6 +1867,20 @@ filtering and paging request no AI check and change nothing on the mail server.
   mailbox, number, unread ones, period and three subjects; *Alle n anzeigen* lists all of them.
   *Doch wichtig* takes a misplaced message out and lists it among the open matters. Nothing is moved
   or deleted automatically.
+- **A group with one click.** The start view shows the first two groups in a card *Zum Aufräumen*
+  (sender, number and kind, mailbox and two subjects, *Beide anzeigen*/*Alle n anzeigen*) with
+  *n in Spam* and *n in den Papierkorb*, and *Alle Gruppen anzeigen* opens the tidy view, where every
+  group offers *n archivieren*, *n in Spam* and *n in den Papierkorb*. Each button exists only where
+  the user may move in that mailbox and the target folder exists; a shared mailbox says that the
+  move applies for every member. A click is the move of the group's own list (`everything`): one
+  mailbox, the group and the filter of the page, its newest message (`upto`) and the digest of the
+  ordered ids the page counted (Mail_Model_Inbox::groupMoves(), checked again under the lock of the
+  mailbox row). A message of the group arriving later stays; a group that changed otherwise (a
+  message marked *Doch wichtig*, moved or read elsewhere out of it) moves nothing and says so. Ticked
+  rows of the list are never part of it, and a request of the same sender without a declared feature
+  is no part of the group. With scripts the card (or row of the tidy view) and the group's rows on
+  the page leave at once and come back with *Rückgängig machen*; the note names the folder and the
+  number. Without scripts the move returns to the view it came from. Nothing is deleted for good.
 - **Rights.** Members see the views of their mailboxes as they see the list. *Erledigt* in a
   personal mailbox and its marks belong to its owner; *Doch wichtig* in a shared mailbox needs
   *Bearbeiten erlauben*, checked again on every request. Marks change nothing on the server and
@@ -2499,6 +2513,11 @@ tenant); the old messages stay in the existing mailbox.
   message moved elsewhere meanwhile, without scripts back to page 2) and in Chromium (the row leaves
   at once with focus on the next one, the page, scroll position and another tick stay, undo, a double
   click requests once); `tests/mail/trip_flow.py` the reply with one click from the open view.
+  `tests/mail/groups_flow.py` covers tidy groups with one click on the synthetic IMAP server: two
+  newsletter groups of two, a request of the same sender, a later arrival, a member without the move
+  permission, refused requests (GET, CSRF, right, tenant, target), exactly two moved and back, a
+  changed group, without scripts back to the start or tidy view, and in Chromium (DE/EN, 1280/390 px)
+  the card and its rows leaving with another tick kept and coming back with undo.
   `tests/mail/start.php` covers the start view on 400 mixed new mails above 20,000 existing ones
   (order of the ranks, a later deadline apart from the due ones, an unclear date to check, the
   first matters, each number against exactly the messages of its link, findability over all

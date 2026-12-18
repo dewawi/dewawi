@@ -424,6 +424,12 @@ Entwicklungsstand.
   mit dem Recht des Postfachs; die Zeile verschwindet sofort, Seite, Filter, Scrollposition und
   übrige Auswahl bleiben, *Rückgängig machen* gilt genau für diesen Auftrag. Eine inzwischen
   anderswo liegende Nachricht wird nicht verschoben.
+- Posteingang, Aufräumen: Die Startansicht zeigt die ersten zwei Gruppen kompakt unter *Zum
+  Aufräumen* (Absender, Anzahl und Art, Beispiele, *Beide anzeigen*) mit *2 in Spam* und *2 in den
+  Papierkorb*; die Ansicht *Aufräumen* bietet je Gruppe zusätzlich *archivieren*. Ein Klick
+  verschiebt genau die gezählten Nachrichten dieser Gruppe in ihrem Postfach – später eingegangene,
+  angekreuzte andere Nachrichten und eine echte Anfrage desselben Absenders bleiben –, ein Klick auf
+  *Rückgängig machen* holt sie zurück. Ohne Verschieberecht keine Schaltfläche.
 - Gesendete Nachrichten speichern Empfänger, Kopie, Blindkopie und Betreff vollständig statt nach
   255 Zeichen abzuschneiden, und Texte mit Zeichen außerhalb der Basisebene (z. B. Emojis in
   zitierten Kundennachrichten) unverändert.
