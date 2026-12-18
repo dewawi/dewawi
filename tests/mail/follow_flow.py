@@ -146,7 +146,7 @@ before = fingerprint()
 
 # --- Was ist offen?: the delivery delay in a newsletter layout stays open, out of Aufräumen ----------------------------
 body = owner.get('/mail/index?view=open')[1]
-check(order(body) == [('urgent', DELAY), ('reply', REQUEST)], f'Open view: the deadline first, then the reply ({order(body)})')
+check(order(body) == [('reply', REQUEST), ('work', DELAY)], f'Open view: the reply, then the work with its later deadline ({order(body)})')
 day = php(f"echo json_encode(IntlDateFormatter::formatObject(new DateTimeImmutable('{seed['in2']}'), 'EEE, ' . (new IntlDateFormatter('de_DE', IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE))->getPattern(), 'de_DE'));")
 check(f'Frist: {day}' in body and '(„bis ' in body, 'The deadline as a day with its words and the date of its message')
 group = f"{own}.news.{hashlib.sha256(b'list:news.lieferant.test').hexdigest()}"
@@ -309,9 +309,9 @@ script = r'''
 })();
 '''
 texts = {'de_DE': {'none': 'Nach den Hinweisen; keine Frist und keine Wiedervorlage festgelegt', 'waiting': 'Wir warten auf den Lieferanten', 'tomorrow': 'Morgen', 'followup': 'Wiedervorlage', 'remove': 'Entfernen',
-                   'sections': 'Dringend oder Frist|Wir warten'},
+                   'sections': 'Bearbeiten|Wir warten'},
          'en_US': {'none': 'As the hints say; no deadline and no follow-up set', 'waiting': 'We are waiting for the supplier', 'tomorrow': 'Tomorrow', 'followup': 'Follow-up', 'remove': 'Remove',
-                   'sections': 'Urgent or deadline|We are waiting'}}
+                   'sections': 'To do|We are waiting'}}
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']

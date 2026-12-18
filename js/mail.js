@@ -51,7 +51,7 @@ $(function () {
 	// unticking one leaves it out; the target buttons wait for a selection. Mit KI prüfen: only ticked rows that may be
 	// checked (never "all"), new ones and results checked again counted apart with the note on cost; ticked rows that may
 	// only be checked are no part of a move and not counted for it (without scripts the server refuses such a mixed move).
-	// A request is sent once (the server also ignores a repetition).
+	// A request is sent once (the server also ignores a repetition). The bar appears once a row is ticked.
 	$('form[data-mail-pick]').each(function () {
 		var $form = $(this), total = parseInt($form.data('mail-move-total'), 10) || 0, busy = false, moving = false;
 		var $all = $form.find('[data-mail-move-all]'), $count = $form.find('[data-mail-move-count]'), $buttons = $form.find('button[name=target]'), $check = $form.find('[data-mail-ai-check]');
@@ -67,6 +67,7 @@ $(function () {
 			$form.find('[data-mail-ai-again]').text(again);
 			$form.find('[data-mail-ai-counts]').prop('hidden', again < 1);
 			$check.prop('disabled', all || fresh + again < 1);
+			$form.prop('hidden', !$ticked.length && !all);
 		};
 		$all.on('change', function () { $movable.prop('checked', $all.prop('checked')); update(); });
 		$rows.on('change', update);

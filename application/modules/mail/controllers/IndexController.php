@@ -39,14 +39,20 @@ class Mail_IndexController extends Zend_Controller_Action
 			$mailboxes = $this->inbox()->mailboxes();
 			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone(), $folder);
 			$folders = $this->inbox()->folders($mailboxes);
-			// The open view counts its ranks; the tidy view lists groups until one is opened. Neither requests an AI check.
-			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'zone' => $this->zone(),
-				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($list['rows']), 'ai' => $this->inbox()->aiShown($mailboxes),
-				'triage' => $filter['view'] === 'open' ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
-				'tidy' => $filter['view'] === 'tidy' && $filter['group'] === '' ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone()) : null,
+			// An INBOX list (one or all) counts what is open per rank and what can be tidied up, for every view; its start
+			// view (all messages, first page, no search or filter) shows the first open matters above the list. The tidy view
+			// lists groups until one is opened. None of it requests an AI check.
+			$inbox = $folder === null || $folder['folder'] === Mail_Service_Folders::INBOX;
+			$start = $inbox && $filter['view'] === '' && $list['page'] === 1 && !Mail_Model_Inbox::narrowed($filter);
+			$first = $start ? $this->inbox()->first($mailboxId, $folder, $filter, $this->zone()) : [];
+			$rows = array_merge($first, $list['rows']);
+			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first, 'zone' => $this->zone(),
+				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
+				'triage' => $inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
+				'tidy' => $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null,
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
-				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($list['rows']),
-				'checked' => $this->checked(), 'replyable' => $filter['view'] === 'open' ? $this->replyable($list['rows']) : []] + $this->status($mailboxes));
+				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
+				'checked' => $this->checked(), 'replyable' => $this->replyable($filter['view'] === 'open' ? $list['rows'] : $first)] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -55,7 +61,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function replyable(array $rows): array
 	{
 		$sources = [];
-		foreach ($rows as $row) if (in_array((int)$row['openrank'], [1, 2, 3], true)) $sources[(int)$row['mailboxid']] ??= (int)$row['id'];
+		foreach ($rows as $row) if (in_array((int)($row['openrank'] ?? 0), [1, 2, 3], true)) $sources[(int)$row['mailboxid']] ??= (int)$row['id'];
 		if (!$sources) return [];
 		try { $compose = new Mail_Service_Compose(); } catch (RuntimeException $exception) { return []; }
 		$usable = [];
@@ -94,7 +100,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'],
 			'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'view' => $filter['view'],
-			'since' => $filter['since'] ? '1' : null, 'group' => $filter['group'], 'page' => $page, 'origin' => $origin, 'back' => $back],
+			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'origin' => $origin, 'back' => $back],
 			static fn($value) => $value !== null && $value !== '');
 	}
 

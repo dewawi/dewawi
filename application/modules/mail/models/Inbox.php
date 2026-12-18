@@ -25,6 +25,9 @@ class Mail_Model_Inbox
 	public const OPEN_RANKS = [1 => 'due', 2 => 'urgent', 3 => 'reply', 4 => 'work', 5 => 'waiting', 6 => 'check'];
 	public const TIDY_KINDS = ['news', 'auto', 'spam'];
 	public const TIDY_GROUPS = 50;
+	// Start view of the list: the first open matters (ranks due, urgent, reply) and the first tidy-up groups.
+	public const FIRST = 5;
+	public const FIRST_GROUPS = 2;
 	// Marks of a message: important (never suggested for tidying, listed as open) and done (personal mailboxes; shared ones use their processing state).
 	public const MARKS = ['important', 'done', 'clear'];
 	// AI categories that ask for work, and those that keep a message out of the tidy-up suggestions.
@@ -206,7 +209,7 @@ class Mail_Model_Inbox
 			'work' => in_array($input['work'] ?? '', self::WORK_FILTERS, true) ? $input['work'] : '', 'aiurgent' => ($input['aiurgent'] ?? '') === '1', 'aireply' => ($input['aireply'] ?? '') === '1',
 			'aicategory' => in_array($input['aicategory'] ?? '', Mail_Service_Ai::CATEGORIES, true) ? $input['aicategory'] : '',
 			'aistate' => in_array($input['aistate'] ?? '', self::AI_STATES, true) ? $input['aistate'] : '', 'view' => $view = in_array($input['view'] ?? '', self::VIEWS, true) ? $input['view'] : '',
-			'since' => ($input['since'] ?? '') === '1',
+			'since' => ($input['since'] ?? '') === '1', 'rank' => $view === 'open' && in_array($input['rank'] ?? '', self::OPEN_RANKS, true) ? $input['rank'] : '',
 			'group' => $view === 'tidy' && is_string($input['group'] ?? null) && preg_match('/^[1-9]\d{0,9}\.(?:news|auto|spam)\.[0-9a-f]{64}$/D', $input['group']) ? $input['group'] : ''];
 	}
 
@@ -228,7 +231,7 @@ class Mail_Model_Inbox
 		$query = $input['q'] ?? '';
 		if (!is_string($query) || mb_strlen(trim(preg_replace('/\s+/u', ' ', $query) ?? ''), 'UTF-8') > self::QUERY_LENGTH) return true;
 		foreach (['unread', 'attachments', 'removed', 'aiurgent', 'aireply', 'since'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
-		foreach (['from', 'to', 'work', 'aicategory', 'aistate', 'view', 'group'] as $name) if (($input[$name] ?? '') !== '' && $filter[$name] !== $input[$name]) return true;
+		foreach (['from', 'to', 'work', 'aicategory', 'aistate', 'view', 'rank', 'group'] as $name) if (($input[$name] ?? '') !== '' && $filter[$name] !== $input[$name]) return true;
 		return false;
 	}
 
@@ -240,7 +243,7 @@ class Mail_Model_Inbox
 	{
 		$filter += self::filter([]);
 		return $filter['q'] !== '' || $filter['unread'] || $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['work'] !== ''
-			|| $filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '' || $filter['aistate'] !== '';
+			|| $filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '' || $filter['aistate'] !== '' || $filter['rank'] !== '';
 	}
 
 	// Messages of one folder (from folder()), otherwise of the INBOX of the member mailboxes or of one mailbox, narrowed by the
@@ -302,8 +305,15 @@ class Mail_Model_Inbox
 				->joinLeft(['mf' => 'mailfollow'], 'mf.clientid = m.clientid AND mf.mailmessageid = m.id AND mf.userid = 0', [])
 				->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), []);
 			// Done matters rank 0 (rank()); excluding them first keeps a large mailbox's done messages out of the ranking.
-			if ($filter['view'] === 'open') $select->where("(m.workstate IS NULL OR m.workstate <> 'done' OR b.type <> 'shared') AND (m.mark IS NULL OR m.mark <> 'done' OR b.type <> 'personal')")->where($this->rank($zone) . ' > 0');
-			else $select->where($this->tidyKind() . ' IS NOT NULL');
+			if ($filter['view'] === 'open') {
+				// Only a decision, a reminder, a check, an unread message, a mark or a team request can be open (rank()):
+				// read old mail of a large mailbox never reaches the costly ranking.
+				$select->where("(m.workstate IS NULL OR m.workstate <> 'done' OR b.type <> 'shared') AND (m.mark IS NULL OR m.mark <> 'done' OR b.type <> 'personal')")
+					->where("mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.id IS NOT NULL OR COALESCE(r.seen, m.seenatimport) = 0 OR m.mark = 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress')")
+					->where($this->rank($zone) . ' > 0');
+				// One rank of the overview.
+				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ?', array_search($filter['rank'], self::OPEN_RANKS, true));
+			} else $select->where($this->tidyKind() . ' IS NOT NULL');
 			if ($filter['group'] !== '') {
 				[$group, $kind, $key] = explode('.', $filter['group']);
 				$select->where('m.mailboxid = ?', (int)$group)->where($this->tidyKind() . ' = ?', $kind)->where($this->tidyKey() . ' = ?', $key);
@@ -376,10 +386,11 @@ class Mail_Model_Inbox
 	 * Open rank of message m (OPEN_RANKS), 0 when nothing is open: done ones (the shared processing state, the owner's mark
 	 * in a personal mailbox) never are. 1 due: its deadline or a follow-up is today (tenant time zone) or past. What people
 	 * decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
-	 * internal work (4). Otherwise 2 urgent or a deadline whose day is certain, 6 to check: a deadline the AI named without
-	 * a certain day (vague, two days, impossible) or had to leave out (unclarified(): until a person confirms or removes
-	 * it), 3 a reply asked for and not known to be sent, 4 work by the AI category, a request of a shared mailbox open or
-	 * in progress, or marked as important, 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, 6
+	 * internal work (4). Otherwise 2 urgent, 6 to check: a deadline the AI named without a certain day (vague, two days,
+	 * impossible) or had to leave out (unclarified(): until a person confirms or removes it), 3 a reply asked for and not
+	 * known to be sent, 4 work by the AI category, a request of a shared mailbox open or in progress, marked as important,
+	 * or a deadline whose day is certain and later (no reason to hurry before its day; the list sorts it by that day within
+	 * its rank), 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, 6
 	 * to check: a check that failed or needs a person (attachment only, unreadable) without an earlier result, an unclear
 	 * result, an unread message without a result (not declared mass mail, unless it has attachments). Mass mail is never
 	 * ranked lower only because no check exists.
@@ -397,9 +408,9 @@ class Mail_Model_Inbox
 			. ' WHEN ' . $this->deadline() . " <= $today OR " . self::followup() . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
-			. " WHEN $ai AND ait.priority = 'dringend' OR " . $this->deadline() . ' IS NOT NULL THEN 2 WHEN ' . $this->unclarified() . ' THEN 6'
+			. " WHEN $ai AND ait.priority = 'dringend' THEN 2 WHEN " . $this->unclarified() . ' THEN 6'
 			. " WHEN $ai AND ait.reply = 'ja' AND " . $this->replied() . " = '' THEN 3"
-			. " WHEN $ai AND $action OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' THEN 4"
+			. " WHEN $ai AND $action OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' OR " . $this->deadline() . ' IS NOT NULL THEN 4'
 			. " WHEN $ai AND ait.reply = 'ja' OR " . self::followup() . ' IS NOT NULL THEN 5'
 			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 6"
 			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 6"
@@ -464,7 +475,24 @@ class Mail_Model_Inbox
 		$total = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		$pages = max(1, (int)ceil($total / self::PAGE_SIZE));
 		$page = min(max(1, $page), $pages);
-		$open = ($filter['view'] ?? '') === 'open';
+		return ['rows' => $this->rows($select, ($filter['view'] ?? '') === 'open' ? $zone : null, $filter, self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE), 'total' => $total, 'page' => $page, 'pages' => $pages];
+	}
+
+	/**
+	 * The first open matters of the list's place and filter (ranks due, urgent, a reply), in the order of the open view, for
+	 * the start view of the list; at most FIRST, without counting the rest.
+	 */
+	public function first(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
+	{
+		$filter = ['view' => 'open', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
+		// The rank as computed for the row: due, urgent and a reply come first.
+		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone)->having('openrank <= 3'), $zone, $filter, self::FIRST, 0);
+	}
+
+	// Rows of a list (messages(), first()); $zone set: with the rank, reason and order of the open view.
+	private function rows(Zend_Db_Select $select, ?DateTimeZone $zone, array $filter, int $limit, int $offset): array
+	{
+		$open = $zone !== null;
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
 			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
@@ -475,9 +503,9 @@ class Mail_Model_Inbox
 			'm.serverremoved', 'm.folder', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
 			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
-			->order($open ? ['openrank', new Zend_Db_Expr('opendue IS NULL'), 'opendue', 'm.receivedutc DESC', 'm.id DESC'] : (($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC']))->limit(self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE));
+			->order($open ? ['openrank', new Zend_Db_Expr('opendue IS NULL'), 'opendue', 'm.receivedutc DESC', 'm.id DESC'] : (($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC']))->limit($limit, $offset));
 		foreach ($rows as &$row) $row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
-		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages];
+		return $rows;
 	}
 
 	/** Read state of this user for one message; only for messages the user may read. */
@@ -1075,7 +1103,7 @@ class Mail_Model_Inbox
 	 */
 	public function triage(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
 	{
-		$filter = ['view' => 'open', 'group' => ''] + $filter + self::filter([]);
+		$filter = ['view' => 'open', 'group' => '', 'rank' => ''] + $filter + self::filter([]);
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone);
 		$ranks = array_map('intval', $this->db->fetchPairs((clone $select)->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'total' => new Zend_Db_Expr('COUNT(*)')])->group('openrank')));
 		ksort($ranks);
@@ -1091,18 +1119,19 @@ class Mail_Model_Inbox
 	/**
 	 * Tidy-up groups of the list (place and filter over all pages), largest first, at most TIDY_GROUPS: mailbox, kind, key,
 	 * number of messages, unread ones, the period, the latest sender and the subjects of the three latest messages. A group
-	 * needs at least two messages; a single one stays in the list.
+	 * needs at least two messages; a single one stays in the list. The start view takes only the first $limit groups, the
+	 * overview of another page none (only the numbers).
 	 * @return array{groups: list<array>, count: int, total: int, more: int}
 	 */
-	public function tidy(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
+	public function tidy(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $limit = self::TIDY_GROUPS): array
 	{
-		$select = $this->scoped($mailboxId, $folder, ['view' => 'tidy', 'group' => ''] + $filter + self::filter([]), $zone);
+		$select = $this->scoped($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter + self::filter([]), $zone);
 		$grouped = (clone $select)->columns(['m.mailboxid', 'kind' => new Zend_Db_Expr($this->tidyKind()), 'gkey' => new Zend_Db_Expr($this->tidyKey()), 'total' => new Zend_Db_Expr('COUNT(*)'),
 				'unread' => new Zend_Db_Expr('SUM(COALESCE(r.seen, m.seenatimport) = 0)'), 'first' => new Zend_Db_Expr('MIN(m.receivedutc)'), 'last' => new Zend_Db_Expr('MAX(m.receivedutc)'),
 				'latest' => new Zend_Db_Expr('MAX(m.id)'), 'mailbox' => new Zend_Db_Expr('MIN(b.name)')])
 			->group(['m.mailboxid', 'kind', 'gkey'])->having('COUNT(*) >= 2');
 		[$count, $sum] = array_map('intval', array_values($this->db->fetchRow('SELECT COUNT(*), COALESCE(SUM(total), 0) FROM (' . $grouped->assemble() . ') g', [], Zend_Db::FETCH_NUM)));
-		$groups = $this->db->fetchAll($grouped->order(['total DESC', 'latest DESC'])->limit(self::TIDY_GROUPS));
+		$groups = $count && $limit > 0 ? $this->db->fetchAll($grouped->order(['total DESC', 'latest DESC'])->limit($limit)) : [];
 		foreach ($groups as &$group) {
 			$group['id'] = $group['mailboxid'] . '.' . $group['kind'] . '.' . $group['gkey'];
 			$group['examples'] = $this->db->fetchAll($this->scoped((int)$group['mailboxid'], null, ['view' => 'tidy', 'group' => $group['id']] + $filter + self::filter([]), $zone)

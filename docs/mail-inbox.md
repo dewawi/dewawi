@@ -1792,15 +1792,16 @@ filtering and paging request no AI check and change nothing on the mail server.
   follow-up comes first, then the newest message:
   1. *Überfällig oder heute fällig* – a deadline or follow-up (the team's, or the user's own
      reminder) on or before today in the tenant time zone; the row says *überfällig* or *heute fällig*.
-  2. *Dringend oder Frist* – an AI hint with urgent priority, or a deadline whose day is certain:
-     confirmed by a person, or named by the AI in words that give exactly one day relative to the
-     message (below); the row then shows the day with the words and the date of the message (*Frist:
-     Fr., 18.12.2026 („morgen“, Mail vom 17.12.2026)*). A deadline without a certain day – vague
-     words, two days, an impossible date, or a deadline the AI had to leave out because it was not in
-     the text – is not guessed: the words stay as they are with *Datum unklar – bitte an der Nachricht
-     bestätigen*, and the message is listed under *Zu prüfen* (*Frist unklar – bitte am Original prüfen
-     und bestätigen*) and never suggested for tidying up until a person confirms or removes the
-     deadline. "morgen" in an old message is not tomorrow, and no date is invented.
+  2. *Dringend* – an AI hint with urgent priority. A deadline alone is not urgent: a certain day
+     after today (confirmed by a person, or named by the AI in words that give exactly one day
+     relative to the message, below) is work by its day (rank 4) and becomes due on that day. The row
+     then shows the day with the words and the date of the message (*Frist: Fr., 18.12.2026 („morgen“,
+     Mail vom 17.12.2026)*). A deadline without a certain day – vague words, two days, an impossible
+     date, or a deadline the AI had to leave out because it was not in the text – is not guessed: the
+     words stay as they are with *Datum prüfen – an der Nachricht bestätigen*, and the message is listed
+     under *Zu prüfen* (*Datum prüfen – die Frist am Original prüfen und bestätigen*) and never suggested
+     for tidying up until a person confirms or removes the deadline. "morgen" in an old message is not
+     tomorrow, and no date is invented.
   3. *Antwort nötig* – people decided *Wir müssen antworten*, the AI asks for a reply that is not yet
      known as sent, or the other side answered a matter we wait for (below); *Neue Nachricht im
      Verlauf eingegangen* then links that answer, and *Antworten* answers it, the current mail of the
@@ -1811,9 +1812,9 @@ filtering and paging request no AI check and change nothing on the mail server.
      unknown. A sent answer alone never closes a matter. Where the user may answer, the row's main
      action is *Antworten* (the existing draft, nothing is sent) – also for a due or urgent matter
      (ranks 1 and 2) that waits for our reply by the hint or by people's decision.
-  4. *Interne Bearbeitung* – people decided so, a request category (Angebotsanfrage, Bestellung,
-     Service, Reklamation), an open or taken request of a shared mailbox, or a message marked
-     important. Read messages stay: reading is not finishing.
+  4. *Bearbeiten* – people decided so (*Interne Bearbeitung*), a request category (Angebotsanfrage,
+     Bestellung, Service, Reklamation), an open or taken request of a shared mailbox, a message marked
+     important, or a certain deadline after today. Read messages stay: reading is not finishing.
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
      an answered request, or a follow-up that is not due yet.
   6. *Zu prüfen* – a deadline without a certain day (rank 2), a failed check, one that needs a person
@@ -1829,6 +1830,21 @@ filtering and paging request no AI check and change nothing on the mail server.
   *Ungeprüft* of that view: a message whose repeated check was dropped keeps its result and is not
   counted), with a link to the existing check of existing messages of that INBOX (its scope, daily room and cost note are shown there; nothing starts
   from this view).
+- **Start view.** The unfiltered first page of an INBOX (one mailbox or *Alle Posteingänge*) shows
+  a row of numbers above the list: *Alle*, *Was ist offen?* and, for each rank with messages,
+  *Fällig*, *Dringend*, *Antwort nötig*, *Bearbeiten*, *Wir warten*, *Zu prüfen*, then *Aufräumen*.
+  Each number is the count of exactly the messages its link shows (`view=open&rank=…` narrows *Was
+  ist offen?* to one rank; mailbox and filters stay), and *Alle* returns. Below, *Zuerst bearbeiten*
+  lists up to five matters of ranks 1 to 3 in the order of *Was ist offen?* with a badge
+  (*Überfällig*, *Heute fällig*, *Dringend*, *Antwort nötig*), the reason and the next step, and a
+  link to the whole view; then *Weitere Nachrichten* lists the page in time order without the
+  messages already shown above. The section appears only on the first page without a search,
+  filter or other folder, so a message is never listed twice in one view. Nothing new is stored:
+  the ranks, rights and marks are those of *Was ist offen?*. The search line and the common
+  filters stay visible; the AI filters moved under *Weitere Filter*, and the bar for ticked
+  messages appears only once a row is ticked. Built from three bounded queries for the numbers and
+  one for the first matters, independent of the number of rows; no AI call and no mail file is
+  read.
 - **Seit meiner letzten Durchsicht** narrows the view to messages that arrived after the user's
   last finished review (per user and mailbox, `mailreview`). Only *Durchsicht abschließen* moves it,
   up to the newest message the page showed: opening, reading, retrieving, colleagues' work and their
@@ -2447,6 +2463,12 @@ tenant); the old messages stay in the existing mailbox.
   the check, 150 in all) and 50 (40 and 50), and 20,000 further messages. `tests/mail/triage_flow.py`
   adds HTTP, CSRF and method checks and Chromium in German and English at 1280/390 px (tabs, ranked
   view, message and back, *Erledigt*, groups, *Doch wichtig*, review) with screenshots.
+  `tests/mail/start.php` covers the start view on 400 mixed new mails above 20,000 existing ones
+  (order of the ranks, a later deadline apart from the due ones, an unclear date to check, the
+  first matters, each number against exactly the messages of its link, findability over all
+  pages, private reminders, rights of reader, colleague, other tenant and administrator, without AI
+  access, and the queries and time of the start view); `tests/mail/start_flow.py` the same over HTTP
+  and in Chromium (German and English, 1280/390 px, keyboard, the bar on ticking, back to *Alle*).
   `tests/mail/follow.php` covers the matter and follow-ups on the model: the resolution of deadline
   words (relative words, weekdays, dates with and without year, month names, vague words, ranges,
   several days, days before the message, the tenant time zone around midnight), the ranks with and

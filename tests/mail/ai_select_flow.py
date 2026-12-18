@@ -250,10 +250,10 @@ script = r'''
  const row=(id)=>doc().querySelector('input[name="pick[]"][value="'+id+'"]');
  try {
   await load(()=>frame.src='/mail/index?mailbox=TEAM&unread=1&page=2&actor=2801&tenant=1&locale=LOCALE','list');
-  check(button()&&button().disabled&&button().textContent===T.button+' (0)'&&!visible(counts())&&!overflow(),'Button waits for a tick');
-  check(tall(button())&&row(NEW1).getAttribute('aria-label').startsWith(T.pick),'Button and labelled rows');
+  check(button()&&button().disabled&&!visible(button())&&button().textContent===T.button+' (0)'&&!visible(counts())&&!overflow(),'No bar before a tick');
+  check(row(NEW1).getAttribute('aria-label').startsWith(T.pick),'Labelled rows');
   row(NEW1).click();row(NEW2).click();
-  check(!button().disabled&&button().textContent===T.button+' (2)'&&!visible(counts()),'Two new: no note');
+  check(tall(button())&&!button().disabled&&button().textContent===T.button+' (2)'&&!visible(counts()),'Two new: the bar appears, no note');
   row(REPEAT).click();
   check(button().textContent===T.button+' (3)'&&visible(counts())&&counts().textContent.startsWith(T.counts)&&counts().textContent.includes(T.cost)&&!overflow(),'One again: counted apart with the note on cost');
   check(!visible(doc().querySelector('[data-mail-move-count-wrap]')),'No number to move without the move permission');

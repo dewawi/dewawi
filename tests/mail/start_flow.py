@@ -1,0 +1,248 @@
+"""Start view of the inbox (order "Posteingang, zentrale Unterlagen und KI-Antworten") over loopback HTTP with the real ACL
+and CSRF plugins, then headless Chromium in German and English at 1280/390 px with screenshots. "Alle Posteingänge" and one
+mailbox show the numbers of what is open per rank and what can be tidied up, the first matters above the list (never a
+second time in it), and a number shows exactly its messages until "Alle" undoes it. No first matters while searching, on
+another page or in another folder; the bar for ticked rows appears only once a row is ticked. Rights: a reader, another
+tenant. No model is called and nothing is requested by showing a page: results are synthetic rows."""
+from pathlib import Path
+import base64
+import http.cookiejar
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+work = Path(sys.argv[1]).resolve()
+address = sys.argv[2]
+if not re.fullmatch(r'/tmp/dewawi-mail-[a-zA-Z0-9_]+', str(work)) or not re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', address):
+    raise RuntimeError('Only the disposable local mail fixture is accepted')
+root = Path(__file__).resolve().parents[2]
+checks = 0
+
+
+def check(ok, message):
+    global checks
+    checks += 1
+    if not ok:
+        raise AssertionError(message)
+
+
+def php(code):
+    result = subprocess.run(['php'], input='<?php require ' + json.dumps(str(root/'tests/mail/bootstrap.php')) + '; $db = Mail_Model_Database::adapter(); ' + code,
+                            capture_output=True, text=True, env=dict(os.environ, DEWAWI_MAIL_TEST=str(work)), timeout=120)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return json.loads(result.stdout or 'null')
+
+
+# 4501 owns "Vertrieb" and edits and moves in the shared "Team"; 4502 reads "Team"; 4503 belongs to tenant 2. Both
+# mailboxes have the standard folders on the (synthetic) server.
+access = php("echo json_encode($db->fetchAll('SELECT * FROM mailaiaccess WHERE clientid = 1'));")
+seed = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+$berlin = new DateTimeZone('Europe/Berlin');
+foreach ([4501 => 1, 4502 => 1, 4503 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Start ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 50, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 0) ON DUPLICATE KEY UPDATE enabled = 1, credential = COALESCE(credential, VALUES(credential))',
+	[DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'start-flow-' . bin2hex(random_bytes(12)))]);
+$box = function (string $name, string $type, ?int $owner, array $members) use ($db, $now): int {
+	$db->insert('mailbox', ['clientid' => 1, 'name' => $name, 'address' => strtolower($name) . '@startflow.test', 'type' => $type, 'owneruserid' => $owner, 'aimode' => 'manual', 'imaphost' => 'mail.test', 'imapport' => 993,
+		'imapsecurity' => 'tls', 'imapuser' => 'x', 'created' => $now]);
+	$id = (int)$db->lastInsertId();
+	foreach ($members as $user => [$work, $move]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $id, 'userid' => $user, 'canwork' => $work, 'canmove' => $move, 'created' => $now]);
+	if ($owner) $db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $id, 'action' => 'ai_manual', 'actor' => $owner, 'created' => $now]);
+	foreach (['INBOX' => 'inbox', 'Archiv' => 'archive', 'Spam' => 'junk', 'Papierkorb' => 'trash'] as $folder => $role)
+		$db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $id, 'name' => $folder, 'pathdelimiter' => '/', 'role' => $role, 'specialuse' => $role !== 'inbox' ? 1 : 0, 'syncenabled' => 1, 'uidvalidity' => 1, 'created' => $now]);
+	return $id;
+};
+$sales = $box('Vertrieb', 'personal', 4501, [4501 => [0, 0]]);
+$team = $box('Team', 'shared', null, [4501 => [1, 1], 4502 => [0, 0]]);
+$n = 0;
+$import = function (int $mailbox, string $from, string $subject, int $minutesAgo, string $body = 'Text', array $headers = [], bool $seen = false) use ($db, &$n): int {
+	$n++;
+	$raw = "From: $from\r\nTo: <x@startflow.test>\r\nSubject: $subject\r\nMessage-ID: <startflow-$n@example.test>\r\nDate: " . gmdate('D, d M Y H:i:s +0000', time() - $minutesAgo * 60) . "\r\n"
+		. implode('', array_map(fn($h) => "$h\r\n", $headers)) . "Content-Type: text/plain; charset=utf-8\r\n\r\n$body\r\n";
+	return (new Mail_Service_Import($db))->import(1, $mailbox, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 60000 + $n, 'arrival' => true, 'seen' => $seen])['id'];
+};
+$result = function (int $message, string $category, string $priority = 'normal', string $reply = 'nein', string $deadline = '', ?string $due = null) use ($db): void {
+	$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = ?', [$message]);
+	$db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'], 'mailmessageid' => $message, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 4501, 'state' => 'done',
+		'category' => $category, 'priority' => $priority, 'reply' => $reply, 'summary' => 'Zusammenfassung', 'deadline' => $deadline !== '' ? $deadline : null, 'duedate' => $due,
+		'created' => gmdate('Y-m-d H:i:s'), 'requested' => gmdate('Y-m-d H:i:s'), 'finished' => gmdate('Y-m-d H:i:s'), 'checked' => gmdate('Y-m-d H:i:s')]);
+};
+$change = function (int $id, string $op, string $value, string $waitingon = '') use ($db, $berlin) {
+	mailActor(4501, 1);
+	(new Mail_Service_Follow($berlin))->change((new Mail_Model_Inbox())->message($id), $op, $value, 0, $waitingon);
+};
+// Older read routine mail, so the list has a second page.
+for ($i = 1; $i <= 60; $i++) $result($import($sales, 'Info <info@routine.test>', "Rundschreiben $i", 3000 + $i, 'Text', [], true), 'Sonstiges');
+$ids = [];
+$ids['overdue'] = $import($sales, 'Planungsbüro Ost <lena@buero-ost.test>', 'Angebot K40 bis gestern', 600, "Guten Tag,\nbitte senden Sie das Angebot bis gestern.");
+$result($ids['overdue'], 'Angebotsanfrage', 'normal', 'ja', 'bis gestern');
+$change($ids['overdue'], 'deadline', (new DateTimeImmutable('yesterday', $berlin))->format('Y-m-d'));
+$ids['urgent'] = $import($team, 'Markt Süd <technik@markt-sued.test>', 'Störung Kühlraum', 500);
+$result($ids['urgent'], 'Service', 'dringend', 'ja');
+$ids['reply'] = $import($team, 'Technik West <info@technik-west.test>', 'Rückfrage zur Abholung', 400, 'Können wir die Geräte nächste Woche bei Ihnen abholen?');
+$result($ids['reply'], 'Sonstiges', 'normal', 'ja');
+$ids['later'] = $import($sales, 'Lieferant <verkauf@lieferant.test>', 'Liefertermin nächste Woche', 300);
+$result($ids['later'], 'Lieferung', 'normal', 'nein', 'nächsten Freitag', (new DateTimeImmutable('today', $berlin))->modify('+7 days')->format('Y-m-d'));
+$ids['waiting'] = $import($sales, 'Lieferant <verkauf@lieferant.test>', 'Preisanfrage Verdichter', 250);
+$change($ids['waiting'], 'need', 'waiting', 'supplier');
+$ids['unclear'] = $import($sales, 'Kunde Nord <einkauf@kunde-nord.test>', 'Rückmeldung Ende nächster Woche', 200);
+$result($ids['unclear'], 'Sonstiges', 'normal', 'nein', 'Ende nächster Woche');
+// Two newsletter groups of two, and a real request from the sender of one of them.
+foreach (['Technik aktuell <news@technik-aktuell.test>' => 'technik-aktuell', 'Messeforum <news@messeforum.test>' => 'messeforum'] as $from => $list)
+	foreach (['Winterausgabe', 'Messekalender'] as $index => $subject) $ids['news'][] = $import($sales, $from, "$subject $list", 150 - $index, 'Neues', ["List-Id: <$list.test>"]);
+$ids['request'] = $import($sales, 'Technik aktuell <news@technik-aktuell.test>', 'Anfrage Standfläche', 100, 'Bitte um ein Angebot für eine Standfläche.');
+$result($ids['request'], 'Angebotsanfrage', 'normal', 'ja');
+echo json_encode(['sales' => $sales, 'team' => $team, 'ids' => $ids]);
+''')
+ids, sales, team = seed['ids'], seed['sales'], seed['team']
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Session:
+    def __init__(self, actor, tenant=1, locale='de_DE'):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
+        self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
+
+    def open(self, path, data=None, headers=None):
+        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        try:
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            response = error
+        return response.status, response.read().decode(), response.headers
+
+    def get(self, path):
+        return self.open(path)
+
+    def post(self, path, fields, token=True):
+        if token:
+            fields = dict(fields, _csrf=self.token)
+        return self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
+
+
+def section(body, name):
+    match = re.search(r'<section class="dw-mail-first"[^>]*data-mail-first>(.*?)</section>', body, re.S) if name == 'first' else None
+    return match.group(1) if match else ''
+
+
+rowids = lambda html: [int(v) for v in re.findall(r'data-mail-row="(\d+)"', html)]
+CHIP = re.compile(r'<a class="dw-mail-views__item(?: dw-mail-views__item--[a-z]+)?( is-active)?"[^>]*data-mail-view="([a-z]*)">[^<]*(?:<strong class="dw-mail-views__count">(\d+)</strong>)?')
+chips = lambda body: {name: (int(count) if count else None, bool(active)) for active, name, count in CHIP.findall(body)}
+owner, reader, foreign = Session(4501), Session(4502), Session(4503, tenant=2)
+
+# --- The start view of "Alle Posteingänge" ---------------------------------------------------------------------------
+status, body, _ = owner.get('/mail/index')
+first = rowids(section(body, 'first'))
+listed = rowids(body.split('data-mail-first>', 1)[-1].split('</section>', 1)[-1])
+counts = chips(body)
+check(status == 200 and first == [ids['overdue'], ids['urgent'], ids['request'], ids['reply']] and 'Zuerst bearbeiten' in body and 'Weitere Nachrichten' in body,
+      f'The first matters on top: overdue, urgent, then the replies ({first})')
+check(not set(first) & set(listed) and len(first) + len(listed) >= 50, 'The list below does not repeat them')
+check(counts.get('') == (None, True) and counts.get('due') == (1, False) and counts.get('urgent') == (1, False) and counts.get('reply') == (2, False) and counts.get('work') == (1, False)
+      and counts.get('waiting') == (1, False) and counts.get('check') == (1, False) and counts.get('open') == (7, False) and counts.get('tidy') == (4, False), f'Numbers per rank and for tidying up: {counts}')
+check('Heute fällig' in section(body, 'first') or 'Überfällig' in section(body, 'first'), 'The first matter says why')
+check('Datum prüfen' not in section(body, 'first'), 'An unclear deadline is no first matter')
+
+# A number shows exactly its messages; "Alle" undoes it.
+link = re.search(r'href="([^"]+)"[^>]*data-mail-view="reply"', body).group(1).replace('&amp;', '&')
+status, replies, _ = owner.get(link)
+check(status == 200 and 'rank=reply' in link and sorted(rowids(replies)) == sorted([ids['reply'], ids['request']]) and chips(replies).get('reply') == (2, True) and 'data-mail-first' not in replies,
+      'The number of "Antwort nötig" lists exactly those two, marked as chosen')
+back = re.search(r'href="([^"]+)"[^>]*data-mail-view=""', replies).group(1).replace('&amp;', '&')
+check(owner.get(back)[1].count('data-mail-first') == 1 and 'view=' not in back, '"Alle" goes back to the start view')
+deadline = owner.get('/mail/index?view=open&rank=check')[1]
+check(rowids(deadline) == [ids['unclear']] and 'Datum prüfen' in deadline, 'An unclear deadline: "Datum prüfen"')
+later = owner.get('/mail/index?view=open&rank=work')[1]
+check(rowids(later) == [ids['later']] and 'Frist: ' in later and 'Überfällig' not in later, 'A later deadline is work with its day, not due')
+
+# No first matters while searching, on another page or in another folder; numbers follow the search.
+search = owner.get('/mail/index?q=Angebot')[1]
+check('data-mail-first' not in search and chips(search).get('due') == (1, False) and 'reply' in chips(search) and 'Angebot K40' in search, 'Search: numbers of the hits, no first matters')
+page = owner.get('/mail/index?page=2')[1]
+check('data-mail-first' not in page and 'dw-mail-views' in page and rowids(page), 'Page 2: the list only')
+archive = php(f"echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailfolder WHERE mailboxid = {sales} AND name = 'Archiv'\"));")
+folder = owner.get(f'/mail/index?folder={archive}')[1]
+check('data-mail-first' not in folder and 'data-mail-views' not in folder, 'Another folder: neither numbers nor first matters')
+one = owner.get(f'/mail/index?mailbox={team}')[1]
+check(rowids(section(one, 'first')) == [ids['urgent'], ids['reply']] and chips(one).get('due') is None, 'One mailbox: only its matters and numbers')
+check(owner.get('/mail/index?view=open&rank=x')[0] == 200 and chips(owner.get('/mail/index?view=open&rank=x')[1]).get('open') == (7, True), 'An unknown rank is ignored')
+
+# Rights: the reader sees the team's matters without actions; another tenant sees nothing of them.
+status, readerbody, _ = reader.get('/mail/index')
+check(status == 200 and ids['overdue'] not in rowids(readerbody) and rowids(section(readerbody, 'first')) == [ids['urgent'], ids['reply']] and 'name="mark"' not in section(readerbody, 'first')
+      and 'kind=reply' not in readerbody, 'A reader: the team\'s first matters, no actions')
+status, foreignbody, _ = foreign.get('/mail/index')
+check(status == 200 and not set(rowids(foreignbody)) & set(ids['news'] + [ids['overdue'], ids['urgent']]) and 'data-mail-first' not in foreignbody, 'Another tenant: nothing')
+
+# --- Headless Chromium ---------------------------------------------------------------------------------------------
+script = r'''
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
+ const tall=(el)=>el&&el.getBoundingClientRect().height>=(small?44:30);const visible=(el)=>el&&el.getClientRects().length>0;
+ try {
+  await load(()=>frame.src='/mail/index?mailbox=SALES&actor=4501&tenant=1&locale=LOCALE','start');
+  const chips=[...doc().querySelectorAll('.dw-mail-views__item')];
+  check(chips.length>=6&&chips.every(tall)&&!overflow(),'Numbers as buttons');
+  check(doc().querySelector('[data-mail-first] h3').textContent===T.first&&doc().querySelectorAll('[data-mail-first] [data-mail-row]').length===2,'First matters');
+  const bar=doc().querySelector('form[data-mail-pick]');
+  check(bar&&!visible(bar),'No bar before a tick');
+  const pick=doc().querySelector('[data-mail-first] input[name="pick[]"]');
+  pick.click();
+  check(visible(bar)&&doc().querySelector('[data-mail-move-count]').textContent==='1'&&[...bar.querySelectorAll('button[name=target]')].every(tall)&&!overflow(),'The bar appears with the tick');
+  pick.click();
+  check(!visible(bar),'And goes with the last one');
+  chips[0].focus();
+  check(doc().activeElement===chips[0],'Keyboard reaches the numbers');
+  const reply=chips.find(a=>a.dataset.mailView==='reply');const number=parseInt(reply.querySelector('strong').textContent,10);
+  await load(()=>reply.click(),'reply');
+  check(doc().querySelector('.dw-mail-views__item.is-active').dataset.mailView==='reply'&&doc().querySelectorAll('.dw-mail-list tbody tr[data-mail-row]').length===number&&!doc().querySelector('[data-mail-first]'),'Exactly the replies counted');
+  await load(()=>doc().querySelector('.dw-mail-views__item[data-mail-view=""]').click(),'all');
+  check(doc().querySelector('[data-mail-first]')&&!overflow(),'Back to the start view');
+  result.textContent='PASS: numbers, first matters, bar on a tick, keyboard, one number and back';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+'''
+texts = {'de_DE': {'first': 'Zuerst bearbeiten'}, 'en_US': {'first': 'Do first'}}
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
+
+
+def shoot(name, path, width, height=None):
+    target = shots/f'{name}-{width}.png'
+    subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{height or (900 if width > 500 else 2400)}', '--screenshot='+str(target),
+                               '--user-data-dir='+str(work/f'chromium-start-shot-{width}'), address+path], capture_output=True, timeout=60)
+    check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
+
+
+english = Session(4501, locale='en_US').get('/mail/index')[1]
+check('Do first' in english and 'More messages' in english and 'data-mail-view="reply">Reply needed' in english, 'English')
+for locale, text in texts.items():
+    for width in [1280, 390]:
+        lang = locale[:2]
+        q = f'actor=4501&tenant=1&locale={locale}'
+        shoot(f'start-all-{lang}', f'/mail/index?{q}', width)
+        shoot(f'start-mailbox-{lang}', f'/mail/index?mailbox={sales}&{q}', width)
+        shoot(f'start-reply-{lang}', f'/mail/index?view=open&rank=reply&{q}', width)
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, script.replace('LOCALE', locale).replace('SALES', str(sales)).replace('TEXT', json.dumps(text, ensure_ascii=False))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-start-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+php(f"$db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); foreach (json_decode(base64_decode('{base64.b64encode(json.dumps(access).encode()).decode()}'), true) as $row) $db->insert('mailaiaccess', $row);"
+    " $db->query(\"UPDATE mailbox SET aimode = 'off' WHERE address LIKE '%@startflow.test'\"); echo 'null';")
+print(f'PASS: {checks} start view flow checks; screenshots in {shots}')

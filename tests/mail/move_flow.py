@@ -209,10 +209,12 @@ script = r'''
  const count=()=>doc().querySelector('[data-mail-move-count]').textContent;const picks=()=>[...doc().querySelectorAll('input[name="pick[]"]')];
  try {
   await load(()=>frame.src='/mail/index?mailbox=OWN&actor=2401&tenant=1&locale=LOCALE','list');
-  check(bar()&&!doc().querySelector('[data-mail-move-count-wrap]').hidden&&count()==='0'&&buttons().every(b=>b.disabled)&&!overflow(),'Bar without a selection: targets wait');
-  check(buttons().every(tall)&&picks().length===50&&picks()[0].getAttribute('aria-label').startsWith(T.pick),'Targets and labelled rows');
-  picks()[0].click();picks()[1].click();
-  check(count()==='2'&&buttons().every(b=>!b.disabled),'Two ticked');
+  check(bar()&&bar().hidden&&count()==='0'&&buttons().every(b=>b.disabled)&&!overflow(),'No bar without a selection');
+  check(picks().length===50&&picks()[0].getAttribute('aria-label').startsWith(T.pick),'Labelled rows');
+  picks()[0].click();
+  check(!bar().hidden&&!doc().querySelector('[data-mail-move-count-wrap]').hidden&&count()==='1'&&buttons().every(tall),'The bar appears with the first tick');
+  picks()[1].click();
+  check(count()==='2'&&buttons().every(b=>!b.disabled)&&!overflow(),'Two ticked');
   const all=bar().querySelector('[data-mail-move-all]');all.click();
   check(count()==='60'&&picks().every(p=>p.checked),'All over all pages');
   picks()[3].click();
@@ -324,9 +326,9 @@ mixedscript = r"""
  const archive=()=>doc().querySelector('button[name=target][value=archive]');const ai=()=>doc().querySelector('[data-mail-ai-check]');
  try {
   await load(()=>frame.src='/mail/index?mailbox=TEAM&actor=2402&tenant=1&locale=LOCALE','list');
-  check(visible(doc().querySelector('[data-mail-move-count-wrap]'))&&moves()==='0'&&checks()==='0'&&archive().disabled&&ai().disabled&&!overflow(),'Nothing ticked');
+  check(!visible(doc().querySelector('form[data-mail-pick]'))&&moves()==='0'&&checks()==='0'&&archive().disabled&&ai().disabled&&!overflow(),'Nothing ticked, no bar');
   row(IMPORTED).click();
-  check(moves()==='0'&&checks()==='1'&&archive().disabled&&!ai().disabled,'Ticked for the check only: nothing to move');
+  check(visible(doc().querySelector('[data-mail-move-count-wrap]'))&&moves()==='0'&&checks()==='1'&&archive().disabled&&!ai().disabled,'Ticked for the check only: nothing to move');
   row(WAITING).click();row(BOTH).click();
   check(moves()==='2'&&checks()==='2'&&!archive().disabled&&!ai().disabled&&!overflow(),'Mixed: two to move, two to check');
   await load(()=>archive().click(),'move');

@@ -132,6 +132,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/move.php')], check=True, env=env)
     # Open matters decided by people, deadlines and follow-ups.
     subprocess.run(['php', str(root/'tests/mail/follow.php')], check=True, env=env)
+    # The start view: first matters and counts per rank for 400 new mails on 20,000 existing ones.
+    subprocess.run(['php', str(root/'tests/mail/start.php')], check=True, env=env)
     # The overview of a conversation from stored hints and answers.
     subprocess.run(['php', str(root/'tests/mail/overview.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/suggest.php')], check=True, env=env)
@@ -173,6 +175,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/triage_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/follow_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/start_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/suggest_flow.py'), str(work), address])
         if not result.returncode:

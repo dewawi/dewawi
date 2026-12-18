@@ -143,8 +143,9 @@ check(status == 200 and -1 not in order and order == sorted(order), f'Open view 
 check('(„morgen“, Mail vom' in body and 'Antwort erbeten – keine gesendete Antwort bekannt' in body and 'Nächster Schritt: Techniker schicken' in body and 'KI-Ergebnis unklar' in body
       and 'Noch nicht mit KI geprüft' in body, 'Reasons: deadline in its own words with the date of its message, uncertain reply, next step, to check')
 check('Kälte-News' not in body and 'Backup erfolgreich' not in body and 'Gewinnspiel' not in body and 'Verbandsnews' not in body, 'Mass mail is not open')
-check(body.count('<tr class="dw-mail-list__section ') == 4 and 'Überfällig oder heute fällig <strong>1</strong>' in body and 'Dringend oder Frist <strong>1</strong>' in body and 'Zu prüfen <strong>2</strong>' in body and 'aria-current="page">Was ist offen?' in body,
-      'Sections, counts per rank, the active tab')
+chip = lambda name, label, count: re.search(r'data-mail-view="%s">%s <strong class="dw-mail-views__count">%d</strong>' % (name, re.escape(label), count), body) is not None
+check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 2) and chip('tidy', 'Aufräumen', 44)
+      and 'aria-current="page" data-mail-view="open">Was ist offen?' in body, 'Sections, counts per rank and for tidying up, the active view')
 check('>Kundendienst<' in body and '>Unterwegs<' in body and 'Seit meiner letzten Durchsicht' in body and 'Durchsicht abschließen' in body, 'Combined view names the mailbox of each row; review controls')
 check('Ungelesen und noch nicht mit KI geprüft in Unterwegs: 1' in body and f'mailbox={own}&amp;aistate=unchecked' in body, 'Unchecked messages point to the existing check')
 since = owner.get('/mail/index?view=open&since=1')[1]
@@ -225,7 +226,7 @@ script = r'''
   check(done&&tall(done),'Done button');
   await load(()=>done.click(),'done');
   check(doc().querySelector('.dw-alert--success')&&doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)').length===5,'Done, one fewer, still the combined list');
-  const tidy=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent===T.tidy);
+  const tidy=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent.startsWith(T.tidy));
   await load(()=>tidy.click(),'tidy');
   check(doc().querySelectorAll('[data-mail-group]').length===4&&!overflow(),'Tidy groups');
   const show=doc().querySelector('[data-mail-group="GROUP"] a.dw-btn');

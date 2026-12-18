@@ -184,7 +184,7 @@ check($change(2901, $advert, 'need', 'internal', 0) === 'follow_need' && $rank(2
 check($change(2901, $advert, 'need', 'internal', $revision($advert)) === 'follow_unchanged' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailfollowlog WHERE mailmessageid = ?', [$advert]) === 1, 'The same choice again changes nothing');
 check($change(2901, $advert, 'need', 'auto', $revision($advert)) === 'follow_need' && $rank(2901, $advert) === 0, 'Back to the hints');
 // Deadlines: confirm, remove (the AI words no longer count), back to the AI.
-check($change(2901, $vague, 'deadline', $day(3), 0) === 'follow_deadline' && $open(2901, $own)[$vague]['duedate'] === $day(3) && $rank(2901, $vague) === 2, 'A confirmed day');
+check($change(2901, $vague, 'deadline', $day(3), 0) === 'follow_deadline' && $open(2901, $own)[$vague]['duedate'] === $day(3) && $rank(2901, $vague) === 4, 'A confirmed later day is work by its day, not urgent');
 check($change(2901, $vague, 'deadline', $day(-2), $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 1, 'A confirmed day in the past is overdue');
 check($change(2901, $vague, 'deadline', 'none', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 0, 'Removed: the AI words count no more');
 check($change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 6, 'Back to the AI words: to check again');
@@ -260,7 +260,7 @@ $result($omitted, 'Werbung', 'normal', 'nein', '', null, 'done', 'deadline');
 $longSummary = $import($own, 'Newsletter April', ['List-Id: <versand.lieferant.test>'], 'Lieferant <news@lieferant.test>');
 $result($longSummary, 'Werbung', 'normal', 'nein', '', null, 'done', 'summary');
 $listed = $tidy();
-check(in_array($plainNews, $listed, true) && !in_array($delay, $listed, true) && !in_array($pending, $listed, true) && !in_array($decided, $listed, true) && $rank(2901, $delay) === 2
+check(in_array($plainNews, $listed, true) && !in_array($delay, $listed, true) && !in_array($pending, $listed, true) && !in_array($decided, $listed, true) && $rank(2901, $delay) === 4
 	&& !in_array($omitted, $listed, true) && !in_array($longSummary, $listed, true) && $rank(2901, $omitted) === 6,
 	'A delivery delay with a deadline in newsletter layout, a message whose check is on its way, one with a follow-up and hints with a part left out are never tidied: ' . json_encode($listed));
 $change(2901, $omitted, 'deadline', 'none', 0);

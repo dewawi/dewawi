@@ -405,6 +405,17 @@ Entwicklungsstand.
   Nachrichten, davon 1.500 offen, erscheint die erste Seite in 0,14 statt 0,73 s.
 - „Was ist offen?“ bietet *Antworten* auch bei fälligen und dringenden Vorgängen an, die auf
   unsere Antwort warten, nicht nur im Abschnitt „Antwort nötig“.
+- Posteingang, Startansicht: Über der Liste stehen die Zahlen *Alle*, *Was ist offen?*, *Fällig*,
+  *Dringend*, *Antwort nötig*, *Bearbeiten*, *Wir warten*, *Zu prüfen* und *Aufräumen*; ein Klick
+  zeigt genau die gezählten Nachrichten, *Alle* führt zurück. Darunter nennt *Zuerst bearbeiten*
+  bis zu fünf fällige, dringende oder zu beantwortende Vorgänge mit Grund und nächstem Schritt,
+  gefolgt von der übrigen Liste ohne Doppelungen. Bei Suche, Filter, anderem Ordner oder weiteren
+  Seiten entfällt der Abschnitt. Die KI-Filter liegen unter *Weitere Filter*, die Leiste für
+  markierte Nachrichten erscheint erst nach dem Ankreuzen. 400 neue auf 20.000 vorhandenen
+  Nachrichten: Aufbau in etwa 0,9 s mit 15 Abfragen, unabhängig von der Zeilenzahl.
+- „Was ist offen?“: Eine bestätigte Frist an einem späteren Tag zählt nicht mehr als dringend,
+  sondern unter *Bearbeiten* und wird an ihrem Tag fällig; *Dringend* nennt nur noch dringende
+  KI-Hinweise. Unsichere Daten heißen *Datum prüfen*.
 - Gesendete Nachrichten speichern Empfänger, Kopie, Blindkopie und Betreff vollständig statt nach
   255 Zeichen abzuschneiden, und Texte mit Zeichen außerhalb der Basisebene (z. B. Emojis in
   zitierten Kundennachrichten) unverändert.
