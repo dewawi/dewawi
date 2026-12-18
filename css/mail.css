@@ -315,7 +315,7 @@
 .dw-mail-reply-suggest__request .dw-select { width: auto; }
 .dw-mail-reply-suggest__request .dw-mail-muted { flex-basis: 100%; }
 .dw-mail-reply-suggest__instruction { flex: 1 1 18rem; min-width: 0; }
-.dw-mail-reply-suggest__note { display: block; }
+.dw-mail-reply-suggest__note, .dw-mail-reply-suggest__based { display: block; }
 .dw-mail-overview__gaps { color: var(--dw-color-text-muted); }
 .dw-mail-reply-suggest a.dw-btn { text-decoration: none; }
 .dw-mail-reply-suggest__take { display: flex; flex-direction: column; align-items: flex-start; gap: var(--dw-space-2); margin: 0; }

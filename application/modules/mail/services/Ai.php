@@ -284,7 +284,7 @@ TEXT;
 	}
 
 	// Contact and payment data that is not needed for the hint: addresses, links, bank and card numbers, phone lines and numbers.
-	private static function mask(string $text): string
+	public static function mask(string $text): string
 	{
 		$text = preg_replace('/[^\s<>()"\']{1,64}@[^\s<>()"\']{1,255}\.[a-z]{2,}/iu', '[E-Mail]', $text) ?? '';
 		$text = preg_replace('#\b(?:https?://|www\.)\S+#iu', '[Link]', $text) ?? '';

@@ -116,7 +116,9 @@ members decided it, a confirmed deadline, the follow-up day and private reminder
 and changes no data. 028 adds `mailguideline` (versions of a tenant's guidelines for reply suggestions)
 and `mailsuggest` (per message and user the requested reply suggestion, its state and text); it creates
 no rows and changes no data. 029 adds `mailsuggest.instruction` (the optional note of the user for one
-suggested reply); existing suggestions get none, it changes no data. The 1.1.8
+suggested reply); existing suggestions get none, it changes no data. 030 adds `mailsuggest.basis` (the
+SHA-256 of the conversation a suggestion was written from, compared by content on display and take);
+suggestions written before it have none and count as written on a changed basis, it changes no data. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

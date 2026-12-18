@@ -202,7 +202,8 @@ Entwicklungsstand.
   sie bestätigt oder entfernt. Entscheidungen von Personen gehen dem KI-Hinweis vor und werden durch
   eine erneute KI-Prüfung nicht geändert. Antwortet der Kunde, während wir warten, auf die Nachricht
   oder auf unsere Antwort darauf (vollständige Message-ID in In-Reply-To/References, nie Betreff),
-  und zwar nach der Entscheidung zu warten, erscheint der Vorgang wieder als Antwort nötig; „Neue
+  und zwar nach der Entscheidung zu warten (in derselben Sekunde gespeichert zählt sie ebenfalls und
+  bleibt sichtbar), erscheint der Vorgang wieder als Antwort nötig; „Neue
   Nachricht im Verlauf“ verlinkt diese Antwort, „Antworten“ antwortet auf sie. Ältere Antworten,
   die Abrufreihenfolge und andere Zweige der Unterhaltung zählen nicht. Team-Wiedervorlage und
   eigene Erinnerung stehen getrennt mit ihrem Tag in der Zeile; die KI-Frist erscheint nur, solange
@@ -225,8 +226,9 @@ Entwicklungsstand.
   nach den versionierten Antwortleitlinien des Unternehmens, die Administratoren unter *Künstliche
   Intelligenz* pflegen; der Vorschlag steht unter dem Nachrichtentext. Fehlende Angaben bleiben
   Platzhalter in eckigen Klammern und werden genannt; Vorschläge mit erfundenen Adressen, Links,
-  Telefon- oder Bankdaten oder Beträgen werden verworfen (Beträge nach Wert und Währung, „99 EUR“
-  ist nicht in „199 EUR“ enthalten); Beträge, die nur in der Kundenmail stehen (z. B. ein Budget),
+  Telefon- oder Bankdaten oder Beträgen werden verworfen (Beträge ganz nach Wert und Währung, auch
+  mit Tausenderpunkten, -kommas, Apostrophen oder geschützten und schmalen Leerzeichen: „99 EUR“ ist
+  nicht in „199 EUR“ enthalten, „500 EUR“ belegt nie „1 500 EUR“ und umgekehrt); Beträge, die nur in der Kundenmail stehen (z. B. ein Budget),
   zeigt der Vorschlag gesondert als kein freigegebener Preis. Nur die anfragende Person sieht den
   Vorschlag, und nur solange sie ihn anfordern dürfte (Bearbeiten- und Senderecht, Freigabe,
   aktives Konto); wird ein Recht entzogen, endet ein wartender Vorschlag sofort. *In
@@ -237,8 +239,13 @@ Entwicklungsstand.
   Unterhaltung im selben Postfach, wie die Person ihn sieht (eigener Text ohne Zitate, Kontakt- und
   Zahlungsdaten unkenntlich, höchstens sechs Nachrichten; nie private Mails oder fremde Anfragen
   mit gleichem Betreff), und nimmt einen optionalen Hinweis für diese Antwort auf (höchstens 300
-  Zeichen, ohne Zugangsdaten). Nach geänderten Leitlinien oder einer neuen Nachricht im Verlauf
-  heißt es „Grundlage geändert – neuen Vorschlag anfordern“. Nichts geht verloren, nichts wird gesendet.
+  Zeichen, ohne Zugangsdaten; Kontakt- und Zahlungsdaten darin ebenfalls unkenntlich). Ein anderer
+  Zweig der Gegenseite (z. B. eine zweite Antwort auf eine frühere Mail mit anderen Mengen) fließt
+  nicht ein, unsere eigenen Antworten auf Nachrichten der Unterhaltung schon. Vor der Anforderung
+  steht, was an den KI-Anbieter geht (diese Mail, die Zahl weiterer Nachrichten, der Hinweis), am
+  fertigen Vorschlag seine Grundlage. Nach geänderten Leitlinien oder einer Änderung des übergebenen
+  Verlaufs – verglichen nach Inhalt, nicht nach Uhrzeit, also auch in derselben Sekunde und während
+  des Aufrufs – heißt es „Grundlage geändert – neuen Vorschlag anfordern“. Nichts geht verloren, nichts wird gesendet.
   Jeder Vorschlag ist eine Anfrage des Tageslimits und wird vom bestehenden KI-Worker geschrieben
   (ohne Kosten beim Öffnen einer Seite). Vorschläge nutzen zuerst höchstens die Hälfte der Aufrufe
   eines Laufs (aufgerundet), Unternehmen abwechselnd; neue Mails und Einzelprüfungen kommen vor der
@@ -899,11 +906,15 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/029-mail-suggest-instruction.sql` (hängt von 028 ab):
   `mailsuggest.instruction` (optionaler Hinweis der Person für einen Antwortvorschlag). Bestehende
   Vorschläge bleiben ohne Hinweis; keine Datenänderung.
+- Migration `1.1.9-1.2.0/030-mail-suggest-basis.sql` (hängt von 029 ab): `mailsuggest.basis`
+  (SHA-256 des Verlaufs, aus dem ein Vorschlag geschrieben wurde; Vergleich nach Inhalt). Vorher
+  geschriebene Vorschläge bleiben ohne Grundlage und gelten als „Grundlage geändert“ (neu anfordern);
+  keine Datenänderung.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Die Migrationen `1.1.9-1.2.0/023` bis `029` (KI-Hinweise, Wiedervorlage, Antwortvorschläge) bietet
+- Die Migrationen `1.1.9-1.2.0/023` bis `030` (KI-Hinweise, Wiedervorlage, Antwortvorschläge) bietet
   die Updateseite nur über den Terminalweg an: den nach der Freigabe angezeigten Befehl
   (`tools/update-hosting.php … --command=execute --request=<id>`) einmal als Benutzer des Webservers
   ausführen. Wiederholen nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein

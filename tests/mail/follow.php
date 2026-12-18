@@ -138,10 +138,35 @@ check($first < $drawing && (int)$row['answered'] === 1 && (int)$row['answerid'] 
 // An answer that came before we decided to wait closes nothing; one after it does.
 $price = $import($own, 'Preisfrage', [], 'Kunde <kunde@kunde.test>', 'Was kostet das?', 4);
 $old = $import($own, 'AW: Preisfrage', ['In-Reply-To: ' . $mid($price)], 'Kunde <kunde@kunde.test>', 'Ergänzung.', 2);
+// Stored a minute before the decision (the same second is unclear and counts, see below).
+$db->update('mailmessage', ['created' => gmdate('Y-m-d H:i:s', time() - 60)], ['id = ?' => $old]);
 $waitFor($price);
 check((int)$open(2901, $own)[$price]['openrank'] === 5 && $open(2901, $own)[$price]['answerid'] === null, 'An answer older than the decision to wait does not count');
 $newer = $import($own, 'AW: Preisfrage', ['In-Reply-To: ' . $mid($price)], 'Kunde <kunde@kunde.test>', 'Noch eine Frage.', -1);
 check((int)$open(2901, $own)[$price]['answerid'] === $newer && (int)$open(2901, $own)[$price]['openrank'] === 3, 'A newer one does, and is offered');
+// The same second over two connections, in both orders: an answer fetched late (sent an hour before) and the decision to
+// wait stored within one second are unclear, so the answer counts and stays visible; stored a second before the decision
+// it is older and closes nothing. The seconds are set, not waited for.
+$late = Zend_Db::factory('Pdo_Mysql', $db->getConfig());
+$fetchLate = static function (int $asked) use ($late, $mid, &$counter, $own): int {
+	$counter++;
+	$raw = "From: Kunde <kunde@kunde.test>\r\nTo: <x@follow.test>\r\nSubject: AW: Liefertermin\r\nMessage-ID: <follow-$counter@example.test>\r\nIn-Reply-To: " . $mid($asked)
+		. "\r\nDate: " . gmdate('D, d M Y H:i:s +0000', time() - 3600) . "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nJa, Freitag passt.\r\n";
+	return (new Mail_Service_Import($late))->import(1, $own, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 7000 + $counter, 'arrival' => true, 'seen' => false])['id'];
+};
+foreach (['decision first' => true, 'answer first' => false, 'answer a second before' => null] as $label => $decisionFirst) {
+	$asked = $import($own, "Liefertermin ($label)", [], 'Kunde <kunde@kunde.test>', 'Liefern Sie bis Freitag?', 3);
+	if ($decisionFirst) { $waitFor($asked); $answer = $fetchLate($asked); }
+	else { $answer = $fetchLate($asked); $waitFor($asked); }
+	$second = gmdate('Y-m-d H:i:s');
+	$late->update('mailmessage', ['created' => $decisionFirst === null ? gmdate('Y-m-d H:i:s', strtotime("$second UTC") - 1) : $second], ['id = ?' => $answer]);
+	$db->update('mailfollowlog', ['created' => $second], ['id = ?' => (int)$db->fetchOne("SELECT MAX(id) FROM mailfollowlog WHERE mailmessageid = ? AND action = 'need'", [$asked])]);
+	$row = $open(2901, $own)[$asked];
+	check($decisionFirst === null ? $row['answerid'] === null && (int)$row['openrank'] === 5 : (int)$row['answerid'] === $answer && (int)$row['openrank'] === 3,
+		"Same second, $label: " . ($decisionFirst === null ? 'an older answer closes nothing' : 'the answer counts and is offered') . ': ' . json_encode([$row['answerid'], $row['openrank']]));
+	$db->update('mailmessage', ['mark' => 'done'], ['id IN (?)' => [$asked, $answer]]);
+}
+$late->closeConnection();
 // The customer answers our answer only (In-Reply-To of our copy, no References): still the answer to the question.
 $visit = $import($own, 'Besuchstermin', [], 'Kunde <kunde@kunde.test>', 'Wann kommen Sie?', 5);
 $ours = $import($own, 'AW: Besuchstermin', ['In-Reply-To: ' . $mid($visit)], 'Termine <termine@follow.test>', 'Am Montag.', 4);

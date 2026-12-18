@@ -1637,8 +1637,10 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
    empty for existing items, `026-mail-ai-omitted` `mailai.omitted`, empty for existing items,
    `027-mail-follow-up` `mailai.duedate` and the empty tables `mailfollow` and `mailfollowlog`,
    `028-mail-reply-suggestion` the empty tables `mailguideline` and `mailsuggest`,
-   `029-mail-suggest-instruction` `mailsuggest.instruction`, empty for existing suggestions; back up
-   and check the state before). The update page offers 023 to 029 only on the terminal route (their
+   `029-mail-suggest-instruction` `mailsuggest.instruction`, empty for existing suggestions,
+   `030-mail-suggest-basis` `mailsuggest.basis`, empty for existing suggestions, which then count as
+   written on a changed basis; back up and check the state before). The update page offers 023 to 030
+   only on the terminal route (their
    column definitions with character set and position,
    the foreign key of 023 and the data change of 024 are outside the browser route): after the
    approval it shows the complete command, with `systemUpdates.phpCliPath` set in
@@ -1869,8 +1871,9 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   the message by its full Message-ID in `In-Reply-To` or `References`, or to one of our answers to it
   (sent through DEWAWI, or from the mailbox's own address), brings it back as *Antwort nötig* with
   *Neue Nachricht im Verlauf eingegangen* – never by subject, and only when it came after the decision
-  to wait (stored in DEWAWI or received after it, so an answer fetched late counts): an answer that
-  was already there closes nothing, the order in which messages were retrieved does not count, and a message of another branch of the conversation (referring
+  to wait (stored in DEWAWI or received then or after it, so an answer fetched late counts; stored in
+  the same second as the decision, in whichever order, it counts as well, so it stays visible): an
+  answer that was already there before closes nothing, the order in which messages were retrieved does not count, and a message of another branch of the conversation (referring
   only to its start) is no answer. The open view links that answer and offers to reply to it.
 - **Frist.** The AI deadline is shown in its words with the date of the message and, when it gives
   exactly one day, as a proposal to confirm (*Vorschlag: Fr., 18.12.2026 – bitte bestätigen*). A
@@ -1947,7 +1950,9 @@ On a message of the INBOX whose AI hints are shown and released, an editor of a 
 may send from it, or the owner of a personal mailbox with a usable sender, finds *Antwort
 vorschlagen* below the message text: a tone (*Sachlich*, *Kurz*, *Ausführlich*, *Förmlich*,
 *Persönlich*) and one button, with the note that it counts as one AI request of the daily limit and
-is seen only by its user. Readers, members without the send permission, other folders, mailboxes
+is seen only by its user, and a line naming exactly what goes to the provider: this mail, the number
+of further messages of its conversation a request passes along now (each up to 1,500 characters,
+without quotes) and the note, contact and payment data masked. Readers, members without the send permission, other folders, mailboxes
 with hints off and tenants without an active access see nothing of it.
 
 **One rule for every step.** Request, the worker before the call and again before it accepts the
@@ -1966,7 +1971,7 @@ under way stays counted and its text is dropped.
 - **Request.** A POST with the CSRF token stores the request (`mailsuggest`, one per message and
   user, with the tone, the version of the guidelines in effect and an optional *Hinweis für diese
   Antwort*: at most 300 characters, refused with credentials, used for this suggestion only and
-  shown with it). The form names the suggestion
+  shown with it; passed along with contact and payment data masked like the mail). The form names the suggestion
   the page showed (its `generation`): a second click while it is queued or being written, an old
   form, the back button or a second window that showed an earlier state start nothing (*Dieser
   Vorschlag wurde inzwischen erneuert oder übernommen*); only *Neuen Vorschlag schreiben* on the
@@ -1975,9 +1980,12 @@ under way stays counted and its text is dropped.
   opening or requesting.
 - **Conversation.** The worker passes the mail together with the conversation as the user sees it
   (`Mail_Service_Suggest::conversation()`, read with the user's access): the other visible messages
-  of the same mailbox linked by `Message-ID`, `In-Reply-To` and `References` (never by subject, never
-  a message of another mailbox, so no private mail goes into a team answer), the answers sent through
-  DEWAWI from that mailbox without a copy, copies once; the newest six, oldest first, each marked
+  of the same mailbox on the mail's own line of the conversation – what it refers to by `In-Reply-To`
+  and `References` (also over messages in between), what refers to it, and our own answers to those
+  messages; another branch of the other side (a second reply to an earlier mail, e.g. for another
+  site with other quantities) adds nothing (never by subject, never a message of another mailbox, so
+  no private mail goes into a team answer), the answers sent through DEWAWI from that mailbox without
+  a copy, copies once; the newest six, oldest first, each marked
   *wir* or *absender* and whether it came later than the mail, with its own text only (no quotes,
   contact and payment data masked, at most 1,500 characters; a message with credentials or without
   readable text is left out and counted). The instruction (version 3) asks to answer the mail with
@@ -2001,8 +2009,11 @@ under way stays counted and its text is dropped.
   guidelines and for a short list of what is missing. The answer is refused (*invalid.invented*) when
   it contains an email address, a link, an IBAN, an international phone number or an amount of money
   that none of them contains. Amounts are compared by whole value and currency, whatever the notation (*500
-  €*, *500,00 €*, *€ 500*, *500 EUR*, *EUR 500,-*, with normal or no-break spaces, *1.240,00* and
-  *1,240.00*): *99 EUR* is not found in *199 EUR*, and numbers without a currency are no amounts. An
+  €*, *500,00 €*, *€ 500*, *500 EUR*, *EUR 500,-*, with normal, no-break, narrow or thin spaces,
+  thousands grouped by dots, commas, apostrophes or spaces – *1.240,00*, *1,240.00*, *1'240.00*, *1 240,00*
+  – and millions): a number is read whole or not at all, so *99 EUR* is not found in *199 EUR*, *500 EUR*
+  never backs *1 500 EUR* nor the other way round, an unclear notation gives no amount, and numbers
+  without a currency are no amounts. Text, warning and take use the same reading. An
   amount of the mail is the sender's statement (a budget, a target price, another offer), never a
   released price: the instruction asks to name as our price only what the guidelines name, what we
   offered or confirmed ourselves in the conversation or what the note names, otherwise *[Preis]*, and
@@ -2012,7 +2023,8 @@ under way stays counted and its text is dropped.
   what is missing longer than 300 characters is left out. Refusals are counted by code in
   `mailaifailure` and shown on the administrator's page; no content is logged.
 - **Shown and taken over.** Only its user sees the text (escaped), what is missing, when, in which
-  tone and after which guideline version it was written. *In Antwortentwurf übernehmen* names the
+  tone and after which guideline version it was written, and what it was written from (*Grundlage:
+  diese Mail und 2 weitere Nachrichten dieser Unterhaltung*). *In Antwortentwurf übernehmen* names the
   suggestion shown and the draft it goes into: without an open reply draft a new one from the
   message's mailbox with the usual recipients, subject, signature (once) and quote; with exactly one
   open reply draft that one (its recipients are named); otherwise – a reply-to-all draft or several
@@ -2031,8 +2043,12 @@ under way stays counted and its text is dropped.
 - **Changed basis.** A suggestion requested under another guideline version than the one in
   effect (a new version, a first one or a withdrawal) is not written (the worker ends it without a
   call, also when the guidelines change during the call), not shown and not taken; the same holds
-  for a finished suggestion when a message or a sent answer of its conversation was stored after its
-  call began. The page says *Grundlage geändert – … Bitte einen neuen Vorschlag anfordern* and offers
+  for a finished suggestion whose conversation as passed along changed: the worker stores the SHA-256
+  of exactly what it passed (`mailsuggest.basis`, 1.2.0/030), reads the conversation again after the
+  call and drops the text when it differs, and the page and the take compare it with the conversation
+  now – by content, not by time, so a message stored in the very second of the call, a changed or no
+  longer visible message and a new sent answer all count. A suggestion written before the basis was
+  stored counts as changed. The page says *Grundlage geändert – … Bitte einen neuen Vorschlag anfordern* and offers
   only the request; no call is made without that click.
 - **Guidelines.** Administrators write the tenant's *Antwortleitlinien* on *Einstellungen >
   Künstliche Intelligenz* (at most 4,000 characters). Each change is a new version
@@ -2043,7 +2059,9 @@ under way stays counted and its text is dropped.
   suggestions like waiting checks. `mail-ai.php --mode=status` counts suggestions by state.
 - **Data.** Migration `1.1.9-1.2.0/028-mail-reply-suggestion.sql` adds the tables `mailguideline`
   and `mailsuggest` (removed with its message), `029-mail-suggest-instruction.sql` the column
-  `mailsuggest.instruction` (existing suggestions get none). Nothing existing is changed.
+  `mailsuggest.instruction` (existing suggestions get none), `030-mail-suggest-basis.sql` the column
+  `mailsuggest.basis` (existing suggestions get none and are asked anew on request). Nothing existing
+  is changed.
 
 ### Anhänge und Firmenwissen (not released)
 
@@ -2368,17 +2386,29 @@ tenant); the old messages stay in the existing mailbox.
   overview answered by references, a note refused with credentials or over 300 characters, the
   context actually given to a stand-in model that writes from it (the request, the change to three,
   our confirmed price, oldest first; no private mail, other inquiry, quote or address), an answer
-  with three evaporators, the confirmed price and the delivery time open, a later mail changing the
-  basis before the take, and the reply draft to the customer with nothing sent.
+  with three evaporators, the confirmed price and the delivery time open, our acknowledgement beside
+  the line kept and another branch of the customer (another site, other quantity) left out, a later
+  mail changing the basis before the take in the very second of the call, a suggestion without a
+  stored basis refused, an unchanged basis within one second taken, a mail arriving over another
+  connection during the call (text dropped, nothing called again), and the reply draft to the
+  customer with nothing sent. `tests/mail/follow.php` also stores an answer fetched late and the
+  decision to wait within one second over two connections in both orders (the answer counts) and a
+  second apart (it does not).
   `tests/mail/follow_flow.py` adds its page in German and English at 1280/390 px with screenshots of
   the opened overview. `tests/mail/queue.php` runs the worker with 5,000 queued checks of existing
-  messages, new arrivals, a single check and 15 suggestions of two tenants at once: half of a run
-  for suggestions with the tenants in turn, arrivals and the single check in the first run, all
-  suggestions by the third, existing messages stopping at four fifths of the daily limit, the last
-  fifth still serving new mail, each run within 3 s, and nothing called by viewing.
+  messages, new arrivals, a single check and 15 suggestions of two tenants at once, with 10 and with 5
+  calls per run: half of a run (rounded up) for suggestions with the tenants in turn, new arrivals
+  and the single check before any existing message (in the first run with 10, by the third with 5),
+  all suggestions by the third (10) or fifth (5) run, existing messages stopping at four fifths of the
+  daily limit (tenant 1, limit 60: 48 calls, of which 16 other calls – 3 new arrivals, 1 single check
+  and 12 suggestions – leave 32 checks of existing messages), the last
+  fifth still serving new mail, each run within 3 s, and nothing called by viewing; the calls of each
+  kind are printed per tenant.
   `tests/mail/trip_flow.py` walks a day away over HTTP with 400 new mails on the synthetic server:
   the urgent read request first in *Was ist offen?*, the conversation at a glance, a reply draft,
-  a follow-up, 250 advertising mails archived from their tidy-up group in one request and back, the
+  a follow-up, 250 advertising mails archived from their tidy-up group in one request and back, then
+  the same answer with an explicitly requested suggestion (what goes to the provider named before,
+  exactly one call, the basis named, taken above the saved draft and edited there, nothing sent), the
   move permission withdrawn between two requests, a reader without reply or move rights, a search
   without matches, the clicks counted, and screenshots in German and English at 1280/390 px.
   `tests/mail/suggest.php` covers reply suggestions with a stand-in model: the checks of an answer

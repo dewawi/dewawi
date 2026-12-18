@@ -362,9 +362,10 @@ class Mail_Model_Inbox
 		$refers = static fn(string $id) => "(n.inreplyto = $id OR LOCATE(CONCAT(' ', $id, ' '), CONCAT(' ', COALESCE(n.threadreferences, ''), ' ')) > 0)";
 		$decision = "(SELECT MAX(l.created) FROM mailfollowlog l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id AND l.userid = 0 AND l.action = 'need' AND l.value LIKE 'waiting%')";
 		$condition = "n.clientid = m.clientid AND n.mailboxid = m.mailboxid AND n.id <> m.id AND NOT (n.fromaddress <=> b.address)"
-			// After the decision to wait: received then or later, or stored after it (an answer fetched late is new to us); without
-			// a decision after m.
-			. " AND COALESCE(n.receivedutc >= $decision OR n.created > $decision, n.receivedutc >= m.receivedutc) AND (" . $refers('m.messageid')
+			// After the decision to wait: received then or later, or stored then or later (an answer fetched late is new to us;
+			// stored in the same second as the decision, whichever came first, the answer stays visible); without a decision
+			// after m.
+			. " AND COALESCE(n.receivedutc >= $decision OR n.created >= $decision, n.receivedutc >= m.receivedutc) AND (" . $refers('m.messageid')
 			. " OR EXISTS (SELECT 1 FROM mailsend s WHERE s.clientid = m.clientid AND s.sourceid = m.id AND s.state IN ('accepted', 'partial') AND " . $refers('s.messageid') . ')'
 			. " OR EXISTS (SELECT 1 FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.fromaddress <=> b.address AND o.inreplyto = m.messageid"
 			. " AND o.messageid IS NOT NULL AND o.messageid <> '' AND " . $refers('o.messageid') . '))';

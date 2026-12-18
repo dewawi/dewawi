@@ -6,6 +6,7 @@ a reply-to-all draft open the user chooses (recipients shown); changed guideline
 nothing is sent. Refused: GET, no token, readers, other tenants, unknown operations; guidelines only by administrators, a
 stale form changes nothing. No model is called and nothing reaches a network."""
 from pathlib import Path
+import html
 import http.cookiejar
 import json
 import os
@@ -156,6 +157,12 @@ check(admin.post('/admin/ai/guideline', {'version': 0, 'text': 'Veraltet'})[0] =
       'A stale form changes nothing')
 
 # --- Request, worker, take ------------------------------------------------------------------------------------------------
+# Before the request: exactly what goes to the provider (the mail alone here) and the note, in both languages.
+sends = {lang: re.search(r'data-mail-reply-suggest-sends="(\d+)">([^<]*)<', editor.get(f'/mail/index/message/id/{MESSAGE}?locale={lang}')[1]) for lang in ['de_DE', 'en_US']}
+check(sends['de_DE'] and sends['de_DE'].group(1) == '0' and html.unescape(sends['de_DE'].group(2)).startswith('An den KI-Anbieter gehen nur diese Mail (ohne Zitate) und Ihr Hinweis')
+      and sends['en_US'] and html.unescape(sends['en_US'].group(2)).startswith('Only this message (without quotes) and your note go to the AI provider'),
+      f'What goes to the provider is named before the request: {[m and m.group(2) for m in sends.values()]}')
+editor.get(f'/mail/index/message/id/{MESSAGE}?locale=de_DE')
 answer = editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'short', 'mailbox': BOX, 'generation': 0})
 check(answer[0] == 302 and 'notice=suggest_requested' in location(answer) and f'mailbox={BOX}' in location(answer) and suggestion()['state'] == 'queued' and suggestion()['guideline'] == '1',
       'Requested with the list context kept: ' + location(answer))

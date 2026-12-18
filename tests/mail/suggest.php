@@ -60,6 +60,21 @@ check(Mail_Service_Suggest::validate(['reply' => 'Das kostet 99 EUR.', 'missing'
 	'99 EUR is not found in 199 EUR; thousands and decimals in both notations');
 check(Mail_Service_Suggest::amounts('3 Verdampfer, Baujahr 2019, Pos. 500') === [] && Mail_Service_Suggest::amounts('500 CHF und $ 20') === ['CHF:50000' => '500 CHF', 'USD:2000' => '$ 20'],
 	'Numbers without a currency are no amounts; other currencies stay apart');
+// Thousands grouped by dots, commas, apostrophes or spaces (also no-break, narrow and thin ones), the currency on either
+// side, decimals and millions: read whole, never the 500 at the end of 1 500.
+foreach (['500 € netto' => 'EUR:50000', '1.500,00 EUR' => 'EUR:150000', '1 500,00 EUR' => 'EUR:150000', '1 500 €' => 'EUR:150000', 'EUR 1 500' => 'EUR:150000',
+	"1\u{00A0}500 €" => 'EUR:150000', "1\u{202F}500,00 EUR" => 'EUR:150000', "EUR\u{00A0}1\u{2009}500" => 'EUR:150000', "€ 1\u{202F}500,50" => 'EUR:150050', "1'500.00 CHF" => 'CHF:150000',
+	'2.345.678,90 €' => 'EUR:234567890', '1 250 000 EUR' => 'EUR:125000000', 'USD 1,250,000.50' => 'USD:125000050', '€ 1.500.000' => 'EUR:150000000'] as $written => $key) {
+	check(array_keys(Mail_Service_Suggest::amounts("Angebot: $written.")) === [$key], "Amount read whole: $written " . json_encode(Mail_Service_Suggest::amounts("Angebot: $written."), JSON_UNESCAPED_UNICODE));
+}
+check(Mail_Service_Suggest::amounts('Baujahr 2019 500 EUR') === [], 'An unclear notation gives no amount at all, never a part of it');
+// 500 EUR in the source never backs 1 500 EUR, nor the other way round; the customer's budget in another notation is
+// still the customer's budget.
+check(Mail_Service_Suggest::validate(['reply' => 'Der Preis beträgt 1 500 EUR.', 'missing' => ''], 'Unser Budget: 500 EUR', '', $reason) === null && $reason === 'invented'
+	&& Mail_Service_Suggest::validate(['reply' => 'Der Preis beträgt 500 EUR.', 'missing' => ''], "Unser Budget: 1\u{202F}500 EUR", '', $reason) === null && $reason === 'invented'
+	&& Mail_Service_Suggest::validate(['reply' => 'Der Preis beträgt EUR 1 500.', 'missing' => ''], 'Unser Budget: 1 €', '', $reason) === null && $reason === 'invented'
+	&& is_array(Mail_Service_Suggest::validate(['reply' => 'Ihr Budget von 1.500,00 € haben wir notiert.', 'missing' => ''], "Budget: 1\u{202F}500 EUR", '', $reason)),
+	'500 EUR never backs 1 500 EUR, nor the other way round; the same budget in another notation does');
 check(is_array($valid(['reply' => 'Ihr Budget von 1.240 € haben wir notiert.', 'missing' => ''])), 'The budget of the mail may be named (it is shown separately as no released price)');
 check(Mail_Service_Suggest::html("Hallo <b>Welt</b> & \"x\"\nZeile\n\nAbsatz") === '<p>Hallo &lt;b&gt;Welt&lt;/b&gt; &amp; &quot;x&quot;<br>Zeile</p><p>Absatz</p><p></p>', 'Text into the editor escaped, as paragraphs');
 $instruction = Mail_Service_Suggest::instruction('Wir duzen nie. Lieferung ab Lager in 5 Tagen.', 'short');
@@ -192,6 +207,11 @@ $db->update('mailsuggest', ['text' => "Ihr Budget von 1.240,00\u{00A0}EUR haben 
 $flagged = $service(3201)->state($message(3201, $ask))['amounts'];
 $db->update('mailsuggest', ['text' => REPLY], ['mailmessageid = ?' => $ask]);
 check($flagged === ["1.240,00 EUR"] && $service(3201)->state($message(3201, $ask))['amounts'] === [], 'Amounts not named by the guidelines shown apart');
+// The user's note names 240,00 EUR: 1 240,00 EUR in the text is still shown apart, never covered by its end.
+$db->update('mailsuggest', ['text' => "Für Sie 1 240,00 EUR, die Pauschale 240,00 EUR.", 'instruction' => 'Pauschale 240,00 EUR nennen'], ['mailmessageid = ?' => $ask]);
+$flagged = $service(3201)->state($message(3201, $ask))['amounts'];
+$db->update('mailsuggest', ['text' => REPLY, 'instruction' => null], ['mailmessageid = ?' => $ask]);
+check($flagged === ['1 240,00 EUR'], 'A grouped amount is warned about whole, though the note names its end: ' . json_encode($flagged, JSON_UNESCAPED_UNICODE));
 // Two windows of the same page: the second request names the shown suggestion and starts nothing new.
 $tabCalls = count($provider->sent);
 check($service(3201)->request($message(3201, $ask), 'standard', 0) === 'suggest_changed' && (int)$row($ask)['generation'] === 1 && $row($ask)['state'] === 'done',

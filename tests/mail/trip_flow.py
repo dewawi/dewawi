@@ -185,6 +185,61 @@ check(answer[0] == 403 and server('Archive') == 0 and server() == 400 and 'actio
 check(usage() == calls, 'No AI call, check or suggestion along the way')
 path = user.clicks[:12]
 print(f'Trip: {len(path)} clicks for urgent request, conversation, answer, follow-up, 250 archived and back: ' + ' → '.join(path))
+# The same answer once more with an explicitly requested AI suggestion (one call of the daily limit, only on request): the
+# page names what goes to the provider, the worker writes from the conversation, the suggestion names what it was written
+# from, goes above the saved draft and is edited there; nothing is sent. The free path above stays as it was.
+ai_start = len(user.clicks)
+day_calls = lambda: php("echo json_encode((int)$db->fetchOne('SELECT COALESCE(SUM(calls), 0) FROM mailaiusage'));")
+calls_before = day_calls()
+status, body, _ = user.click('Nachricht öffnen', f'/mail/index/message/id/{urgent}?mailbox={box}&view=open')
+sends = re.search(r'data-mail-reply-suggest-sends="(\d+)">([^<]*)<', body)
+check(sends and sends.group(1) == '2' and 'An den KI-Anbieter gehen nur diese Mail, 2 weitere Nachrichten' in html.unescape(sends.group(2)) and 'Ihr Hinweis' in html.unescape(sends.group(2)),
+      f'Before the request: the mail, the two messages of its line and the note go to the provider: {sends and sends.groups()}')
+request = re.search(r'<form class="dw-mail-reply-suggest__request".*?</form>', body, re.S).group(0)
+asked = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', request))
+status, body, _ = user.click('Antwort vorschlagen', '/mail/index/suggest', dict(asked, tone='standard', instruction='Rückruf heute zusagen, Termin für den Techniker offenlassen'))
+check(status == 200 and php(f"echo json_encode($db->fetchOne('SELECT state FROM mailsuggest WHERE mailmessageid = {urgent} AND userid = 3701'));") == 'queued' and day_calls() == calls_before, 'Requested; nothing called yet')
+written = php(r'''
+final class TripProvider implements DEEC_Ai_Provider
+{
+	public array $sent = [];
+	public function structured(string $instruction, string $content, array $schema, int $maxTokens): array
+	{
+		$this->sent[] = ['failure' => str_contains($content, 'Kühlanlage ist ausgefallen'), 'price' => str_contains($content, '480,00 EUR'), 'note' => str_contains($instruction, 'Rückruf heute zusagen'),
+			'ads' => str_contains($content, 'Angebot der Woche')];
+		return ['status' => 'ok', 'data' => ['reply' => "Guten Tag,\n\nwir rufen Sie heute zurück. Den Termin für den Techniker nennen wir Ihnen mit [Termin]; die Wartung kostet wie angeboten 480,00 EUR.\n\nMit freundlichen Grüßen",
+			'missing' => 'Termin des Technikers eintragen'], 'usage' => ['input' => 900, 'output' => 80]];
+	}
+	public function model(): string { return Mail_Service_Ai::MODEL; }
+}
+$provider = new TripProvider();
+$result = (new Mail_Service_AiWorker($db))->run(static fn(int $client, array $access): ?DEEC_Ai_Provider => $provider);
+echo json_encode(['result' => $result['suggested'], 'sent' => $provider->sent]);
+''')
+check(written['result']['calls'] == 1 and written['result']['done'] == 1 and written['sent'] == [{'failure': True, 'price': True, 'note': True, 'ads': False}],
+      f'The worker writes from the mail, our earlier price and the note; no advertising: {written}')
+status, body, _ = user.click('Aktualisieren', f'/mail/index/message/id/{urgent}?mailbox={box}&view=open#mail-reply-suggest')
+section = re.search(r'<section class="dw-mail-reply-suggest".*?</section>', body, re.S).group(0)
+check('wir rufen Sie heute zurück' in section and 'Grundlage: diese Mail und 2 weitere Nachrichten dieser Unterhaltung.' in section and 'Termin des Technikers eintragen' in section
+      and 'data-mail-reply-suggest-amounts' not in section, 'The suggestion names its basis and what is missing; our own earlier price is not flagged')
+take = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', re.search(r'<form class="dw-mail-reply-suggest__take".*?</form>', section, re.S).group(0)))
+status, page, location = user.click('In Antwortentwurf übernehmen', '/mail/index/suggest', take)
+form = re.search(r'<form class="dw-mail-compose"(.*?)</form>', page, re.S).group(1)
+fields = [(n, html.unescape(v)) for n, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form)]
+fields += [(n, html.unescape(v)) for n, v in re.findall(r'<input class="dw-input" id="[^"]+" name="([^"]+)"[^>]*? value="([^"]*)"', form)]
+body_html = html.unescape(re.search(r'<textarea class="editor" id="mail-body" name="body"[^>]*>(.*?)</textarea>', form, re.S).group(1))
+check('/mail/compose/edit' in (location or '') and body_html.index('wir rufen Sie heute zurück') < body_html.index('bis 16 Uhr') and 'service@kunde-nord.test' in dict(fields).get('recipients', ''),
+      'Into the saved draft, above its text, to the customer')
+body_html = body_html.replace('[Termin]', 'Mittwoch, 10 Uhr')
+user.clicks.append('Termin ergänzen (automatisch gespeichert)')
+status, saved, _ = user.open('/mail/compose/save', urllib.parse.urlencode([(n, v) for n, v in fields if n != 'body'] + [('body', body_html), ('_csrf', user.token)]).encode(),
+                             {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'})
+draft = php(f"echo json_encode($db->fetchRow('SELECT state, body FROM maildraft WHERE sourceid = {urgent} AND userid = 3701'));")
+check(status == 200 and draft['state'] == 'open' and 'Mittwoch, 10 Uhr' in draft['body'] and 'bis 16 Uhr' in draft['body'] and '[Termin]' not in draft['body']
+      and php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE sourceid = {urgent}'));") == 0, 'Edited and saved in the draft; nothing sent')
+check(day_calls() == calls_before + 1, 'Exactly one call of the daily limit for the suggestion')
+ai_path = user.clicks[ai_start:]
+print(f'Trip with an AI suggestion: {len(ai_path)} clicks: ' + ' → '.join(ai_path))
 # Missing rights: the reader sees the matter and its overview, keeps a private reminder, but gets no reply, move, team
 # follow-up or suggestion.
 reader = Session(3702)

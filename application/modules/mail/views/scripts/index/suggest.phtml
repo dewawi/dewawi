@@ -37,6 +37,9 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 	<?php if ($row['missing'] !== null): ?><p class="dw-mail-reply-suggest__missing"><strong><?php echo $e($this->translate('MAIL_SUGGEST_MISSING')); ?></strong> <?php echo $e($row['missing']); ?></p><?php endif; ?>
 	<p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_META'), $formatter->format(new DateTimeImmutable($row['finished'], new DateTimeZone('UTC'))), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])),
 		(int)$row['guideline'] ? sprintf($this->translate('MAIL_SUGGEST_GUIDELINE'), (int)$row['guideline']) : $this->translate('MAIL_SUGGEST_NO_GUIDELINE'))); ?>
+		<?php // Shown only on an unchanged basis, so the messages counted now are those it was written from. ?>
+		<span class="dw-mail-reply-suggest__based" data-mail-reply-suggest-based="<?php echo (int)$suggest['context']; ?>"><?php echo $e(match ((int)$suggest['context']) {
+			0 => $this->translate('MAIL_SUGGEST_BASED'), 1 => $this->translate('MAIL_SUGGEST_BASED_ONE'), default => sprintf($this->translate('MAIL_SUGGEST_BASED_MORE'), (int)$suggest['context']) }); ?></span>
 		<?php if ($row['instruction'] !== null): ?><span class="dw-mail-reply-suggest__note"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_NOTE'), $row['instruction'])); ?></span><?php endif; ?></p>
 	<?php if ($suggest['draft']): ?>
 	<p data-mail-reply-suggest-taken><?php echo $e($this->translate('MAIL_SUGGEST_TAKEN')); ?>
@@ -70,8 +73,11 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 		<select class="dw-select" id="mail-reply-suggest-tone" name="tone"><?php foreach (Mail_Service_Suggest::TONES as $tone): ?><option value="<?php echo $e($tone); ?>"<?php echo $row && $row['tone'] === $tone ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_SUGGEST_TONE_' . strtoupper($tone))); ?></option><?php endforeach; ?></select>
 		<label for="mail-reply-suggest-instruction"><?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION')); ?></label>
 		<input class="dw-input dw-mail-reply-suggest__instruction" type="text" id="mail-reply-suggest-instruction" name="instruction" maxlength="<?php echo Mail_Service_Suggest::INSTRUCTION; ?>" placeholder="<?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION_HINT')); ?>">
-		<button class="dw-btn" type="submit"><?php echo $e($this->translate($row ? 'MAIL_SUGGEST_AGAIN' : 'MAIL_SUGGEST_REQUEST')); ?></button>
+		<button class="dw-btn" type="submit" aria-describedby="mail-reply-suggest-sends"><?php echo $e($this->translate($row ? 'MAIL_SUGGEST_AGAIN' : 'MAIL_SUGGEST_REQUEST')); ?></button>
 		<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_COST')); ?></span>
+		<?php // Exactly what a request passes along now: the message, the messages of its line (Mail_Service_Suggest::conversation()) and the note. ?>
+		<span class="dw-mail-muted dw-mail-reply-suggest__sends" id="mail-reply-suggest-sends" data-mail-reply-suggest-sends="<?php echo (int)$suggest['context']; ?>"><?php echo $e(match ((int)$suggest['context']) {
+			0 => $this->translate('MAIL_SUGGEST_SENDS'), 1 => $this->translate('MAIL_SUGGEST_SENDS_ONE'), default => sprintf($this->translate('MAIL_SUGGEST_SENDS_MORE'), (int)$suggest['context']) }); ?></span>
 	</form>
 	<?php endif; ?>
 </section>

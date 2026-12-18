@@ -4326,6 +4326,7 @@ CREATE TABLE `mailsuggest` (
   `tone` varchar(16) CHARACTER SET ascii NOT NULL,
   `instruction` varchar(300) DEFAULT NULL,
   `guideline` int(10) unsigned NOT NULL DEFAULT 0,
+  `basis` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `state` varchar(16) CHARACTER SET ascii NOT NULL,
   `generation` int(10) unsigned NOT NULL DEFAULT 1,
   `error` varchar(16) CHARACTER SET ascii DEFAULT NULL,
