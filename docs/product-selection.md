@@ -448,7 +448,11 @@ packages (`option_package_nested`, so contents have no cycles) and contradiction
 (`option_rule_conflict`): options an option includes or requires without alternatives, also
 transitively, must not exclude each other or share an alternatives group, and at least one
 alternative of a requirement must stay choosable. Mutual requirements are allowed (met together).
-An identical re-import keeps option rows and their data.
+An identical re-import keeps option rows and their data. Test with a generated catalog of 45
+machines in three series (15 display groups each, 4,605 options; no workbook or factory data):
+field comparison per client, article and code after preview, confirmation and re-read, identical
+re-import, a removed option, a renamed group, a changed package and a rolled back replacement
+(`tests/items/option-catalog-db.php`, run by `tests/items/attribute-import-db.py product-excel-db.php`).
 
 The article's options tab shows the maintained data as a compact summary per option; users with
 the edit permission open "Lieferart und Regeln bearbeiten" for one option and change a field inline

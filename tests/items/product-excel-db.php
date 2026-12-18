@@ -411,6 +411,9 @@ foreach(['Xls', 'Xlsx'] as $format) {
 		printf("EXCEL IMPORT %s %s: preview + confirmation %.3fs, peak %.1f MiB, %d reads, %d writes\n", $format, $phase, microtime(true) - $start, memory_get_peak_usage(true) / 1048576, $adapter->reads - $reads, $adapter->writes - $writes);
 	}
 }
+// 15A: complete generated catalog of 45 machines, field comparison and replacements (without the load test values).
+unset($values, $previousValues, $book);
+require __DIR__.'/option-catalog-db.php';
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
 // Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).
