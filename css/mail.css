@@ -18,6 +18,14 @@
 .dw-mail-attachments ul { margin: 0; padding-left: var(--dw-space-5); }
 .dw-mail-attachments li { margin-bottom: var(--dw-space-1); overflow-wrap: anywhere; }
 .dw-mail-attachments li .dw-mail-muted { display: inline; margin-left: var(--dw-space-2); }
+.dw-mail-attachments li .dw-mail-inline { margin-left: var(--dw-space-2); }
+.dw-alert.dw-mail-attachments__next { display: block; margin-bottom: var(--dw-space-3); }
+.dw-mail-attachments__next p { margin: 0 0 var(--dw-space-2); }
+.dw-mail-attachments__text { margin: var(--dw-space-1) 0 var(--dw-space-2); }
+.dw-mail-attachments__text .dw-mail-muted { margin-left: 0; }
+.dw-mail-attachments__problem { color: var(--dw-color-warning-text, #8a5a00); }
+.dw-mail-attachments__text details { margin-top: var(--dw-space-1); }
+.dw-mail-attachments__text .dw-mail-text { max-height: 24rem; overflow: auto; }
 .dw-mail-format { margin: 0 0 var(--dw-space-2); }
 .dw-mail-frame { display: block; width: 100%; height: 65vh; min-height: 320px; border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); background: #fff; resize: vertical; }
 .dw-mail-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; border-top: 1px solid var(--dw-color-border); padding-top: var(--dw-space-3); }

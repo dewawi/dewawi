@@ -103,6 +103,13 @@ class Mail_Model_Database
 		return 'files/mail/' . (new DEEC_Directory())->getShortUrl($clientId) . '/send/' . substr($sha256, 0, 2) . '/' . $sha256 . '.eml';
 	}
 
+	// A file of the tenant's company knowledge (Mail_Service_Knowledge), content-addressed.
+	public static function knowledgePath(int $clientId, string $sha256): string
+	{
+		if (!preg_match('/^[a-f0-9]{64}$/D', $sha256)) throw new InvalidArgumentException('Invalid mail storage context');
+		return 'files/mail/' . (new DEEC_Directory())->getShortUrl($clientId) . '/knowledge/' . substr($sha256, 0, 2) . '/' . $sha256;
+	}
+
 	private static function directory(string $directory): void
 	{
 		$base = realpath(BASE_PATH);

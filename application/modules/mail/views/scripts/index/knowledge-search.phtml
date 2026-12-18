@@ -1,0 +1,28 @@
+<?php
+// Search of the tenant's company knowledge (Mail_Service_Knowledge::search()) on the message page: local and free, a GET
+// request that changes nothing; internal documents and versions answers do not use are marked.
+$e = fn($value) => $this->escape((string)$value);
+$message = $this->message;
+$knowledge = $this->knowledge;
+?>
+<form class="dw-mail-reply-suggest__search" id="mail-knowledge" method="get" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']], 'default', true)); ?>#mail-knowledge" role="search">
+	<?php foreach ($this->context as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+	<label for="mail-knowledge-search"><?php echo $e($this->translate('MAIL_KNOWLEDGE_SEARCH')); ?></label>
+	<input class="dw-input" type="search" id="mail-knowledge-search" name="knowledge" value="<?php echo $e($knowledge['query']); ?>" maxlength="100" placeholder="<?php echo $e($this->translate('MAIL_KNOWLEDGE_SEARCH_HINT')); ?>">
+	<button class="dw-btn" type="submit"><?php echo $e($this->translate('MAIL_KNOWLEDGE_SEARCH_BUTTON')); ?></button>
+</form>
+<?php if ($knowledge['hits'] !== null): ?>
+<div class="dw-mail-reply-suggest__hits" data-mail-knowledge-hits="<?php echo count($knowledge['hits']); ?>">
+	<?php if (!$knowledge['hits']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_KNOWLEDGE_NONE')); ?></p><?php else: ?>
+	<ul>
+		<?php foreach ($knowledge['hits'] as $hit): ?>
+		<li data-mail-knowledge-hit="<?php echo (int)$hit['id']; ?>"><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'knowledge', 'id' => (int)$hit['id']], 'default', true) . '?message=' . (int)$message['id']); ?>"><?php echo $e(sprintf($this->translate($hit['label'] !== '' ? 'MAIL_SUGGEST_SOURCE_DOCUMENT' : 'MAIL_SUGGEST_SOURCE_DOCUMENT_NOLABEL'), $hit['title'], $hit['label'] !== '' ? $hit['label'] : (int)$hit['page'], (int)$hit['page'])); ?></a>
+			<span class="dw-badge dw-badge--<?php echo $hit['audience'] === 'customer' ? 'completed' : 'default'; ?>"><?php echo $e($this->translate($hit['audience'] === 'customer' ? 'MAIL_KNOWLEDGE_CUSTOMER' : 'MAIL_KNOWLEDGE_INTERNAL')); ?></span>
+			<?php if (!$hit['current']): ?><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_KNOWLEDGE_NOT_CURRENT')); ?></span><?php endif; ?>
+			<br><span class="dw-mail-muted"><?php echo $e($hit['snippet']); ?></span></li>
+		<?php endforeach; ?>
+	</ul>
+	<?php endif; ?>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_KNOWLEDGE_FREE')); ?></p>
+</div>
+<?php endif; ?>

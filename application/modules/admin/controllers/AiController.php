@@ -7,7 +7,7 @@
  */
 class Admin_AiController extends DEEC_Controller_AdminAction
 {
-	private const ACTIONS = ['index' => ['GET', 'HEAD'], 'save' => ['POST'], 'remove' => ['POST'], 'test' => ['POST'], 'guideline' => ['POST']];
+	private const ACTIONS = ['index' => ['GET', 'HEAD'], 'save' => ['POST'], 'remove' => ['POST'], 'test' => ['POST'], 'guideline' => ['POST'], 'sources' => ['POST']];
 	private Admin_Service_Ai $ai;
 
 	public function init()
@@ -61,6 +61,14 @@ class Admin_AiController extends DEEC_Controller_AdminAction
 			$version = (int)filter_var($post->getPost('version'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'default' => -1]]);
 			$saved = $this->ai->saveGuideline($version, is_string($post->getPost('text')) ? $post->getPost('text') : '') === 'saved';
 			return ['type' => $saved ? 'success' : 'info', 'message' => $saved ? 'ADMIN_AI_GUIDELINE_SAVED' : 'ADMIN_AI_GUIDELINE_UNCHANGED'];
+		}, null);
+	}
+
+	public function sourcesAction()
+	{
+		$this->apply(function (): array {
+			$changed = $this->ai->saveSources($this->revision(), $this->getRequest()->getPost('attachments') === '1');
+			return ['type' => $changed ? 'success' : 'info', 'message' => $changed ? 'ADMIN_AI_SOURCES_SAVED' : 'ADMIN_AI_SOURCES_UNCHANGED'];
 		}, null);
 	}
 

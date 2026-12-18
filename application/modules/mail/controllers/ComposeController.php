@@ -101,7 +101,9 @@ class Mail_ComposeController extends Zend_Controller_Action
 			$linkable = array_values(array_filter(array_map(fn(array $identity) => $compose->linkable($identity['mailboxid']) ? $identity['key'] : null, $identities)));
 			$this->view->assign(['draft' => $draft, 'source' => $source, 'identities' => $identities, 'linkable' => $linkable, 'targets' => $this->targets($draft, $source),
 				'forwardable' => $id === null && $draft['kind'] === 'forward' ? $compose->forwardable($source) : [], 'replies' => $source ? Mail_Service_Send::replies($compose->db(), $compose->clientId(), (int)$source['id']) : [],
-				'notice' => $this->notice(), 'error' => $this->error(), 'self' => $compose->userId(), 'hints' => $this->hints($compose->notices($draft))]);
+				'notice' => $this->notice(), 'error' => $this->error(), 'self' => $compose->userId(), 'hints' => $this->hints($compose->notices($draft)),
+				// A suggestion taken into this draft whose sources were withdrawn or changed since: the text stays, a review is asked for.
+				'stale' => $id !== null && (new Mail_Service_Suggest($compose->db()))->stale($id)]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 

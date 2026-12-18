@@ -71,6 +71,10 @@ final class Admin_Service_Ai
 			// Names only of accounts of this tenant: an account moved to another tenant shows no profile data from there.
 			// Reply guidelines (Mail_Service_Suggest): the text in effect and earlier versions without their text.
 			'guideline' => Mail_Service_Suggest::guideline($this->db, $this->clientId), 'versions' => Mail_Service_Suggest::versions($this->db, $this->clientId),
+			// Further sources for suggestions: the release of checked attachment text and the company knowledge in numbers.
+			'sources' => Mail_Service_AttachmentText::released($this->db, $this->clientId),
+			'knowledge' => array_map('intval', $this->db->fetchRow("SELECT COUNT(*) AS files, COALESCE(SUM(audience = 'customer' AND withdrawn IS NULL), 0) AS customer,"
+				. ' COALESCE(SUM(audience = \'customer\' AND external = 1 AND withdrawn IS NULL), 0) AS external FROM mailknowledgefile WHERE clientid = ?', [$this->clientId])),
 			'log' => $this->db->fetchAll('SELECT l.action, l.created, u.name AS actorname FROM mailaiaccesslog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC LIMIT 10',
 				[$this->clientId])];
 	}
@@ -150,6 +154,18 @@ final class Admin_Service_Ai
 		$result = Mail_Service_Suggest::saveGuideline($this->db, $this->clientId, $this->userId, $version, $text);
 		if ($result === 'saved') $this->log('guideline');
 		return $result;
+	}
+
+	/** Releases checked attachment text for reply suggestions or ends the release (Mail_Service_AttachmentText::release()). */
+	public function saveSources(int $revision, bool $attachments): bool
+	{
+		return Mail_Service_AttachmentText::release($this->db, $this->clientId, $this->userId, $revision, $attachments);
+	}
+
+	/** The tenant's company knowledge for the page (Mail_Service_Knowledge), managed by the same administrators. */
+	public function knowledge(): Mail_Service_Knowledge
+	{
+		return new Mail_Service_Knowledge($this->db, $this->clientId, $this->userId);
 	}
 
 	/**

@@ -35,6 +35,7 @@ $hints = function (string $field) use ($e) {
 </div>
 <?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['resend', 'copied'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php if ($this->error): ?><p class="dw-alert dw-alert--<?php echo str_starts_with($this->error, 'MAIL_REPLY_') ? 'warning' : 'danger'; ?>" role="alert"><?php echo $e($this->translate($this->error)); ?></p><?php endif; ?>
+<?php if ($this->stale): ?><p class="dw-alert dw-alert--warning" role="alert" data-mail-suggest-stale><?php echo $e($this->translate('MAIL_SUGGEST_STALE')); ?></p><?php endif; ?>
 <p class="dw-alert dw-alert--warning" role="alert" data-mail-conflict hidden><span data-mail-conflict-text><?php echo $e($this->translate('MAIL_DRAFT_CONFLICT')); ?></span> <a href="<?php echo $e($saved ? $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$draft['id']], 'default', true) : $url('index')); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_RELOAD')); ?></a></p>
 <?php if ($source): ?>
 <p class="dw-mail-compose-source"><?php echo $e($this->translate($kind === 'forward' ? 'MAIL_COMPOSE_FORWARD_OF' : 'MAIL_COMPOSE_REPLY_TO')); ?>

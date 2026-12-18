@@ -1,0 +1,17 @@
+<?php
+// A passage of the tenant's company knowledge for staff (Mail_IndexController::knowledgeAction()): where a suggestion's
+// source or a search hit comes from. Read only; the release decides whether answers may use it.
+$e = fn($value) => $this->escape((string)$value);
+$passage = $this->passage;
+$this->headTitle($this->translate('MAIL_KNOWLEDGE'));
+$name = sprintf($this->translate($passage['label'] !== '' ? 'MAIL_SUGGEST_SOURCE_DOCUMENT' : 'MAIL_SUGGEST_SOURCE_DOCUMENT_NOLABEL'), $passage['title'], $passage['label'] !== '' ? $passage['label'] : (int)$passage['page'], (int)$passage['page']);
+$release = $passage['audience'] === 'customer' ? ((int)$passage['external'] ? 'MAIL_KNOWLEDGE_EXTERNAL' : 'MAIL_KNOWLEDGE_CUSTOMER') : 'MAIL_KNOWLEDGE_INTERNAL';
+?>
+<article class="dw-mail-detail dw-card" data-mail-knowledge-passage="<?php echo (int)$passage['id']; ?>">
+	<?php if ($this->back): ?><p><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$this->back], 'default', true)); ?>#mail-reply-suggest"><?php echo $e($this->translate('MAIL_KNOWLEDGE_BACK')); ?></a></p><?php endif; ?>
+	<h2><?php echo $e($name); ?></h2>
+	<p><span class="dw-badge dw-badge--<?php echo $passage['audience'] === 'customer' ? 'completed' : 'default'; ?>"><?php echo $e($this->translate($release)); ?></span>
+		<?php if (!$passage['current']): ?><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_KNOWLEDGE_NOT_CURRENT')); ?></span><?php endif; ?></p>
+	<div class="dw-mail-text"><?php echo $e($passage['text']); ?></div>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_KNOWLEDGE_FREE')); ?></p>
+</article>

@@ -252,12 +252,50 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 	<?php if ($message['attachments']): ?>
 	<section class="dw-mail-attachments" aria-labelledby="mail-attachments">
 		<h3 id="mail-attachments"><?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></h3>
+		<?php
+		// Anhang prüfen (Mail_Service_AttachmentText): local, free, nothing is sent. When the message points to its
+		// attachment or has no text of its own, the next step comes first, for the only unchecked file right away.
+		$checks = $this->checks;
+		$checkForm = fn(array $attachment, string $label, string $class = 'dw-btn') => '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachmentcheck'], 'default', true)) . '">'
+			. '<input type="hidden" name="id" value="' . (int)$attachment['id'] . '">' . $context . '<button class="' . $class . '" type="submit" data-mail-attachment-check="' . (int)$attachment['id'] . '">' . $e($label) . '</button></form>';
+		$open = array_values(array_filter($checks, fn(array $attachment) => $attachment['check'] === null));
+		?>
+		<?php if ($this->pointer && $open): ?>
+		<div class="dw-alert dw-alert--info dw-mail-attachments__next" role="status" data-mail-attachment-next>
+			<p><?php echo $e($this->translate('MAIL_ATTACHMENT_CHECK_HINT')); ?></p>
+			<?php if (count($open) === 1) echo $checkForm($open[0], sprintf($this->translate('MAIL_ATTACHMENT_CHECK_ONE'), $open[0]['filename']), 'dw-btn dw-btn--primary'); ?>
+		</div>
+		<?php endif; ?>
 		<ul>
 		<?php foreach ($message['attachments'] as $attachment): ?>
-			<?php $unverified = in_array((int)$attachment['ordering'], $this->unverified, true); ?>
-			<li><?php if ($unverified): ?><?php echo $e($attachment['filename']); ?><?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a><?php endif; ?>
+			<?php $unverified = in_array((int)$attachment['ordering'], $this->unverified, true); $checkable = $checks[(int)$attachment['id']] ?? null; $check = $checkable['check'] ?? null; ?>
+			<li id="mail-attachment-<?php echo (int)$attachment['id']; ?>"><?php if ($unverified): ?><?php echo $e($attachment['filename']); ?><?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a><?php endif; ?>
 				<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span>
-				<?php if ($unverified): ?><br><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_UNVERIFIED')); ?></span><?php endif; ?></li>
+				<?php if ($unverified): ?><br><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_UNVERIFIED')); ?></span><?php endif; ?>
+				<?php if ($checkable && !$check && !($this->pointer && count($open) === 1)): ?> <?php echo $checkForm($checkable, $this->translate('MAIL_ATTACHMENT_CHECK')); ?><?php endif; ?>
+				<?php if ($check): ?>
+				<?php
+				$pages = (int)$check['pages'];
+				$status = match ($check['status']) {
+					'ok' => sprintf($this->translate($pages === 1 ? 'MAIL_ATTACHMENT_TEXT_OK_ONE' : 'MAIL_ATTACHMENT_TEXT_OK'), $pages),
+					'partial' => sprintf($this->translate('MAIL_ATTACHMENT_TEXT_PARTIAL'), $pages, (string)$check['missing'] !== '' ? str_replace(',', ', ', $check['missing']) : '–')
+						. ((int)$check['more'] ? ' ' . sprintf($this->translate('MAIL_ATTACHMENT_TEXT_MORE'), Mail_Service_Text::PAGES) : ''),
+					default => $this->translate('MAIL_ATTACHMENT_TEXT_' . strtoupper($check['status'])),
+				};
+				?>
+				<div class="dw-mail-attachments__text" data-mail-attachment-text="<?php echo $e($check['status']); ?>">
+					<span class="<?php echo in_array($check['status'], ['ok', 'partial'], true) ? 'dw-mail-muted' : 'dw-mail-attachments__problem'; ?>"><?php echo $e($status); ?></span>
+					<?php if (in_array($check['status'], ['ok', 'partial'], true)): ?>
+					<details><summary><?php echo $e($this->translate('MAIL_ATTACHMENT_TEXT_SHOW')); ?></summary>
+						<?php foreach (explode("\f", (string)$check['text']) as $index => $page): ?>
+						<?php if ($pages > 1): ?><p class="dw-mail-muted"><strong><?php echo $e(sprintf($this->translate('MAIL_ATTACHMENT_TEXT_PAGE'), $index + 1)); ?></strong></p><?php endif; ?>
+						<div class="dw-mail-text"><?php echo $e(trim($page) !== '' ? $page : $this->translate('MAIL_ATTACHMENT_TEXT_EMPTY')); ?></div>
+						<?php endforeach; ?>
+					</details>
+					<?php endif; ?>
+					<?php if (!in_array($check['status'], ['ok'], true)) echo $checkForm($checkable, $this->translate('MAIL_ATTACHMENT_TEXT_RECHECK'), 'dw-btn dw-btn--sm'); ?>
+				</div>
+				<?php endif; ?></li>
 		<?php endforeach; ?>
 		</ul>
 		<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_NOTICE')); ?></p>
@@ -281,4 +319,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 	</section>
 	<?php // The suggested reply below the message it answers. ?>
 	<?php if ($this->suggest) echo $this->render('index/suggest.phtml'); ?>
+	<?php if (!$this->suggest && $this->knowledge): ?>
+	<section class="dw-mail-reply-suggest" data-mail-knowledge aria-label="<?php echo $e($this->translate('MAIL_KNOWLEDGE_SEARCH')); ?>"><?php echo $this->render('index/knowledge-search.phtml'); ?></section>
+	<?php endif; ?>
 </article>

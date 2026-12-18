@@ -636,10 +636,17 @@ class Mail_IndexController extends Zend_Controller_Action
 			$format = $html !== null && $this->_getParam('format') !== 'text' ? 'html' : 'text';
 			$context = $this->home($message, $this->context($this->getRequest()->getQuery()));
 			$notice = (string)$this->_getParam('notice', '');
-			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
+			$unverified = $this->inbox()->unverifiedAttachments($message);
+			// Attachments that may be checked locally, and a search of the company knowledge (GET, no AI call).
+			$checks = $message['attachments'] ? (new Mail_Service_AttachmentText())->suitable($message, $unverified) : [];
+			$knowledge = $this->knowledge();
+			$query = is_string($this->getRequest()->getQuery('knowledge')) ? trim($this->getRequest()->getQuery('knowledge')) : '';
+			$this->view->assign(['checks' => array_column($checks, null, 'id'), 'pointer' => $checks && Mail_Service_AttachmentText::pointsToAttachment($message),
+				'knowledge' => $knowledge ? ['query' => $query, 'hits' => $query !== '' ? $knowledge->search($query) : null] : null]);
+			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $unverified,
 				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message),
 				'follow' => (new Mail_Service_Follow($this->zone()))->state($message), 'suggest' => (new Mail_Service_Suggest())->state($message),
-				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
+				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', 'attachment_checked', ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -682,6 +689,47 @@ class Mail_IndexController extends Zend_Controller_Action
 		}
 	}
 
+	/**
+	 * Anhang prüfen: reads the text of an attachment the user may download, locally and without any AI call
+	 * (Mail_Service_AttachmentText), and returns to the message, which shows what could be read.
+	 */
+	public function attachmentcheckAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id('id');
+			$context = $this->context($this->getRequest()->getPost());
+			$text = new Mail_Service_AttachmentText();
+			$text->check($id);
+			$message = (int)Mail_Model_Database::adapter()->fetchOne('SELECT mailmessageid FROM mailattachment WHERE id = ?', [$id]);
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'message', 'id' => $message] + $context + ['notice' => 'attachment_checked']);
+	}
+
+	/**
+	 * A passage of the tenant's company knowledge (Mail_Service_Knowledge) for users who may read it: what a suggestion
+	 * names as its source or the search found. Read only, no AI call; withdrawn versions are not shown.
+	 */
+	public function knowledgeAction()
+	{
+		try {
+			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+			$knowledge = $this->knowledge();
+			if (!$knowledge) throw new RuntimeException('MAIL_DENIED', 403);
+			$passage = $knowledge->passage($this->id('id'));
+			if (!$passage) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$this->view->assign(['passage' => $passage, 'back' => $this->id('message', true)]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// The company knowledge for the current user, or null when the user may not read it.
+	private function knowledge(): ?Mail_Service_Knowledge
+	{
+		$context = DEEC_Mail_Access::context();
+		$db = Mail_Model_Database::adapter();
+		return $context && Mail_Service_Knowledge::reader($db, ...$context) ? new Mail_Service_Knowledge($db, ...$context) : null;
+	}
+
 	public function attachmentAction()
 	{
 		try {
@@ -705,7 +753,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'suggest'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'suggest', 'attachmentcheck'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

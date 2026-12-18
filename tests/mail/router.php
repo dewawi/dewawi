@@ -20,12 +20,13 @@ if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
 // A host page in the real layout with the history container of an ERP object page (contact, document, task ...), as the
 // object's message tab provides it; the history itself comes from the real contacts/email/index route below.
 if (preg_match('#^/host/([a-z]+)/([a-z]+)/([0-9]+)(?:/contact/([0-9]+))?$#D', $path, $host)) $path = '/mail/host';
-// Mail routes, the communication history of contacts and ERP objects (contacts/email/index) and the AI setup (admin/ai).
+// Mail routes, the communication history of contacts and ERP objects (contacts/email/index) and the AI setup (admin/ai,
+// admin/knowledge).
 if (!preg_match('#^/(mail|contacts|admin)(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
 $module = $parts[1];
 $controller = ($parts[2] ?? '') ?: 'index';
 $action = ($parts[3] ?? '') ?: 'index';
-if ($module === 'contacts' && "$controller/$action" !== 'email/index' || $module === 'admin' && $controller !== 'ai') { http_response_code(404); exit; }
+if ($module === 'contacts' && "$controller/$action" !== 'email/index' || $module === 'admin' && !in_array($controller, ['ai', 'knowledge'], true)) { http_response_code(404); exit; }
 $params = ['module' => $module, 'controller' => $controller, 'action' => $action];
 preg_match_all('#/([a-z]+)/([^/]+)#', $parts[4] ?? '', $pairs, PREG_SET_ORDER);
 foreach ($pairs as $pair) $params[$pair[1]] = rawurldecode($pair[2]);
@@ -89,7 +90,7 @@ $renderer->setView($view);
 Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
 try {
 	if ($module === 'mail' && !in_array($controller, ['index', 'mailbox', 'compose'], true)) throw new RuntimeException('Unknown fixture controller');
-	if ($module === 'admin') require_once $root . '/application/modules/admin/controllers/AiController.php';
+	if ($module === 'admin') require_once $root . '/application/modules/admin/controllers/' . ucfirst($controller) . 'Controller.php';
 	$class = ucfirst($module) . '_' . ucfirst($controller) . 'Controller';
 	$instance = new $class($request, $response);
 	$instance->{$action . 'Action'}();

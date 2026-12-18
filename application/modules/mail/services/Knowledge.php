@@ -1,0 +1,321 @@
+<?php
+
+/**
+ * The tenant's company knowledge for answers (Admin > Künstliche Intelligenz > Firmenwissen): documents the tenant's
+ * administrators upload on purpose (single files, several or a chosen folder; never a drive scan), each a version of a
+ * document (mailknowledge, mailknowledgefile) whose text is read locally (Mail_Service_Text) and kept page by page with
+ * the item numbers found (mailknowledgepassage). Three decisions are kept apart: who may read it (every user of the
+ * tenant with access to email, also for internal documents), whether it may back statements to customers (audience
+ * customer; new versions stay internal) and whether its excerpts may go to the external AI (external, only for a version
+ * released for customers). For answers only the current version of a document counts: released for customers, not
+ * withdrawn, valid today and readable; a newer version replaces an older one only once it is released and valid
+ * itself. Every change of release, permission, validity or withdrawal counts up the version's revision, so a suggestion
+ * written with it (Mail_Service_Suggest) is never continued or taken after such a change, also when it is undone at once.
+ * Only the own tenant: no parent or child tenant shares it. Files stay private (Mail_Model_Database::knowledgePath()).
+ */
+final class Mail_Service_Knowledge
+{
+	public const AUDIENCES = ['internal', 'customer'];
+	public const FILES = 10;
+	public const TITLE = 200;
+	public const LABEL = 40;
+	// Readable statuses (Mail_Service_Text::extract()).
+	public const READABLE = ['ok', 'partial'];
+	// What a passage passes along at most, and how many passages an answer uses.
+	public const EXCERPT = 1500;
+	public const SOURCES = 3;
+	public const LANGUAGES = ['de', 'en'];
+
+	public function __construct(private Zend_Db_Adapter_Abstract $db, private int $clientId, private int $userId) {}
+
+	/** Whether a user of the tenant may read its knowledge: an active administrator or a user with access to a mailbox. */
+	public static function reader(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId): bool
+	{
+		return (bool)$db->fetchOne("SELECT 1 FROM user u WHERE u.id = ? AND u.clientid = ? AND u.activated = 1 AND u.deleted = 0 AND (u.admin = 1"
+			. " OR EXISTS (SELECT 1 FROM mailboxuser mu JOIN mailbox b ON b.clientid = mu.clientid AND b.id = mu.mailboxid AND b.deleted = 0 WHERE mu.clientid = u.clientid AND mu.userid = u.id)"
+			. " OR EXISTS (SELECT 1 FROM mailbox b WHERE b.clientid = u.clientid AND b.type = 'personal' AND b.owneruserid = u.id AND b.deleted = 0))", [$userId, $clientId]);
+	}
+
+	/**
+	 * Item numbers named in a text, upper case: codes of letters and digits joined by hyphens (DEMO-40-B, A-17) as items,
+	 * short product names of capitals and digits (K40) as products.
+	 * @return array{items: string[], products: string[]}
+	 */
+	public static function terms(string $text): array
+	{
+		preg_match_all('/(?<![\p{L}\p{N}-])(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]{1,12}(?:-[A-Za-z0-9]{1,12}){1,4}(?![\p{L}\p{N}-])/u', $text, $items);
+		preg_match_all('/(?<![\p{L}\p{N}-])[A-Z]{1,4}\d{1,5}[A-Z]?(?![\p{L}\p{N}-])/u', $text, $products);
+		return ['items' => array_values(array_unique(array_map('strtoupper', $items[0]))), 'products' => array_values(array_unique($products[0]))];
+	}
+
+	/** The language of a text by its common words: de, en or null when unclear. */
+	public static function language(string $text): ?string
+	{
+		$count = static fn(string $words): int => (int)preg_match_all('/\b(?:' . $words . ')\b/iu', $text);
+		// Words of one language only: no single letters (variant "A") and nothing both share ("in").
+		$de = $count('der|die|das|den|dem|und|ist|nicht|mit|für|eine?|zu|wir|sie|bitte|gehört|im|zur|von|welche[rs]?');
+		$en = $count('the|and|is|not|with|for|to|we|you|please|belongs|of|are|this|that|which');
+		return $de >= 2 * max(1, $en) ? 'de' : ($en >= 2 * max(1, $de) ? 'en' : null);
+	}
+
+	/**
+	 * Title, version and language a file suggests: the name without its version mark, a version named in the name or on
+	 * the first page ("v2", "Version 2", "Fassung 3"), the language of its text.
+	 * @return array{title: string, label: string, language: ?string}
+	 */
+	public static function prefill(string $filename, string $text): array
+	{
+		$name = pathinfo($filename, PATHINFO_FILENAME);
+		$label = preg_match('/(?:^|[\s_.-])(?:v|version|fassung)[\s_.-]?(\d{1,3}(?:\.\d{1,3})?)$/iu', $name, $match) ? $match[1] : '';
+		$title = trim(preg_replace('/[\s_-]+/u', ' ', $label !== '' ? substr($name, 0, -strlen($match[0])) : $name) ?? '');
+		if ($label === '' && preg_match('/\b(?:version|fassung)\s+(\d{1,3}(?:\.\d{1,3})?)\b/iu', mb_substr($text, 0, 2000, 'UTF-8'), $match)) $label = $match[1];
+		return ['title' => mb_substr($title !== '' ? $title : $filename, 0, self::TITLE, 'UTF-8'), 'label' => $label, 'language' => self::language($text)];
+	}
+
+	/**
+	 * Stores uploaded files (as PHP lists them; at most FILES per upload, other formats and the rest named) as new
+	 * internal versions: of the document with the same title, otherwise of a new one. A file the tenant already has is
+	 * named, not stored twice. Every file is read locally right away.
+	 * @param array<int, array{name: string, type: string, tmp_name: string, size: int, error: int}> $files
+	 * @return array{added: array<int, array{id: int, title: string, status: string}>, duplicate: string[], unsupported: string[], skipped: string[]}
+	 */
+	public function upload(array $files): array
+	{
+		$result = ['added' => [], 'duplicate' => [], 'unsupported' => [], 'skipped' => []];
+		foreach ($files as $file) {
+			$name = mb_substr(basename(str_replace('\\', '/', (string)$file['name'])), 0, 255, 'UTF-8');
+			if ((int)$file['error'] === UPLOAD_ERR_NO_FILE || $name === '') continue;
+			if ((int)$file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name'])) { $result['skipped'][] = $name; continue; }
+			$bytes = (int)$file['size'] > Mail_Service_Text::SIZE ? false : file_get_contents((string)$file['tmp_name'], false, null, 0, Mail_Service_Text::SIZE + 1);
+			$kind = $bytes === false ? null : Mail_Service_Text::kind($name, (string)$file['type'], $bytes);
+			if ($kind === null) { $result['unsupported'][] = $name; continue; }
+			if (count($result['added']) >= self::FILES) { $result['skipped'][] = $name; continue; }
+			$added = $this->add($name, $kind === 'pdf' ? 'application/pdf' : 'text/plain', $bytes, $kind);
+			if ($added === null) $result['duplicate'][] = $name;
+			else $result['added'][] = $added;
+		}
+		return $result;
+	}
+
+	/** @return ?array{id: int, title: string, status: string} null when the tenant already has this file */
+	public function add(string $filename, string $contenttype, string $bytes, string $kind): ?array
+	{
+		$sha = hash('sha256', $bytes);
+		if ($this->db->fetchOne('SELECT 1 FROM mailknowledgefile WHERE clientid = ? AND sha256 = ?', [$this->clientId, $sha])) return null;
+		$text = Mail_Service_Text::extract($kind, $bytes);
+		$prefill = self::prefill($filename, implode("\n", $text['pages']));
+		Mail_Model_Database::store(Mail_Model_Database::knowledgePath($this->clientId, $sha), $bytes, $sha);
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->beginTransaction();
+		try {
+			$knowledge = $this->db->fetchOne('SELECT id FROM mailknowledge WHERE clientid = ? AND title = ? ORDER BY id LIMIT 1 FOR UPDATE', [$this->clientId, $prefill['title']]);
+			if (!$knowledge) {
+				$this->db->insert('mailknowledge', ['clientid' => $this->clientId, 'title' => $prefill['title'], 'created' => $now, 'createdby' => $this->userId]);
+				$knowledge = $this->db->lastInsertId();
+			}
+			$this->db->insert('mailknowledgefile', ['clientid' => $this->clientId, 'knowledgeid' => (int)$knowledge, 'label' => mb_substr($prefill['label'], 0, self::LABEL, 'UTF-8'), 'language' => $prefill['language'],
+				'filename' => $filename, 'contenttype' => $contenttype, 'size' => strlen($bytes), 'sha256' => $sha, 'status' => $text['status'], 'pages' => count($text['pages']),
+				'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'], 'audience' => 'internal', 'external' => 0,
+				'created' => $now, 'createdby' => $this->userId, 'modified' => $now, 'modifiedby' => $this->userId]);
+			$id = (int)$this->db->lastInsertId();
+			foreach ($text['pages'] as $page => $content) {
+				if (in_array($page, $text['missing'], true)) continue;
+				$terms = self::terms($content);
+				$this->db->insert('mailknowledgepassage', ['clientid' => $this->clientId, 'fileid' => $id, 'page' => $page, 'section' => mb_substr(strtok($content, "\n") ?: '', 0, 200, 'UTF-8'),
+					'text' => mb_substr($content, 0, 20000, 'UTF-8'), 'terms' => mb_substr(' ' . implode(' ', array_merge($terms['items'], $terms['products'])) . ' ', 0, 1000, 'UTF-8')]);
+			}
+			$this->log($id, 'uploaded', $now);
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
+			throw $exception;
+		}
+		return ['id' => $id, 'title' => $prefill['title'], 'status' => $text['status']];
+	}
+
+	/**
+	 * Changes a version as the form showed it ($revision): title of its document, version label, language, validity,
+	 * release for customer answers and the permission for external AI (only with that release; ends with it). Release
+	 * needs readable text. Every change of release, permission or validity counts up the revision.
+	 * @throws DomainException KNOWLEDGE_CONFLICT, KNOWLEDGE_INVALID, KNOWLEDGE_UNREADABLE, KNOWLEDGE_WITHDRAWN; RuntimeException 404
+	 */
+	public function update(int $fileId, int $revision, array $values): void
+	{
+		$title = trim(preg_replace('/\s+/u', ' ', (string)($values['title'] ?? '')) ?? '');
+		$label = trim(preg_replace('/\s+/u', ' ', (string)($values['label'] ?? '')) ?? '');
+		$language = (string)($values['language'] ?? '');
+		$audience = (string)($values['audience'] ?? 'internal');
+		$external = $audience === 'customer' && !empty($values['external']);
+		$dates = [];
+		foreach (['validfrom', 'validuntil'] as $field) {
+			$value = trim((string)($values[$field] ?? ''));
+			$date = $value === '' ? null : DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+			if ($date === false || $date && $date->format('Y-m-d') !== $value) throw new DomainException('KNOWLEDGE_INVALID');
+			$dates[$field] = $date?->format('Y-m-d');
+		}
+		if ($title === '' || mb_strlen($title, 'UTF-8') > self::TITLE || mb_strlen($label, 'UTF-8') > self::LABEL || preg_match('/\p{Cc}|\p{Cf}/u', $title . $label) || !mb_check_encoding($title . $label, 'UTF-8')
+			|| !in_array($audience, self::AUDIENCES, true) || $language !== '' && !in_array($language, self::LANGUAGES, true)
+			|| $dates['validfrom'] && $dates['validuntil'] && $dates['validuntil'] < $dates['validfrom']) throw new DomainException('KNOWLEDGE_INVALID');
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->beginTransaction();
+		try {
+			$row = $this->db->fetchRow('SELECT * FROM mailknowledgefile WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $fileId]);
+			if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if ((int)$row['revision'] !== $revision) throw new DomainException('KNOWLEDGE_CONFLICT');
+			if ($row['withdrawn'] !== null) throw new DomainException('KNOWLEDGE_WITHDRAWN');
+			if ($audience === 'customer' && !in_array($row['status'], self::READABLE, true)) throw new DomainException('KNOWLEDGE_UNREADABLE');
+			$actions = [];
+			if ($row['audience'] !== $audience) $actions[] = $audience === 'customer' ? 'released' : 'internal';
+			if ((int)$row['external'] !== (int)$external) $actions[] = $external ? 'external_on' : 'external_off';
+			if ($row['validfrom'] !== $dates['validfrom'] || $row['validuntil'] !== $dates['validuntil']) $actions[] = 'validity';
+			$details = $row['label'] !== $label || (string)$row['language'] !== $language;
+			$this->db->update('mailknowledgefile', ['label' => $label, 'language' => $language !== '' ? $language : null, 'audience' => $audience, 'external' => (int)$external, 'modified' => $now, 'modifiedby' => $this->userId]
+				+ $dates + ($actions ? ['revision' => new Zend_Db_Expr('revision + 1')] : []), ['id = ?' => $fileId]);
+			$document = $this->db->fetchRow('SELECT id, title FROM mailknowledge WHERE clientid = ? AND id = ?', [$this->clientId, (int)$row['knowledgeid']]);
+			if ($document['title'] !== $title) { $this->db->update('mailknowledge', ['title' => $title], ['id = ?' => (int)$document['id']]); $details = true; }
+			if ($details) $actions[] = 'edited';
+			foreach ($actions as $action) $this->log($fileId, $action, $now);
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
+			throw $exception;
+		}
+	}
+
+	/**
+	 * Withdraws a version for good: at once out of every search and every answer, also of suggestions waiting or written
+	 * with it (their basis changed). The file and its log stay for the record.
+	 * @throws DomainException KNOWLEDGE_CONFLICT; RuntimeException 404
+	 */
+	public function withdraw(int $fileId, int $revision): void
+	{
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->beginTransaction();
+		try {
+			$row = $this->db->fetchRow('SELECT revision, withdrawn FROM mailknowledgefile WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $fileId]);
+			if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if ((int)$row['revision'] !== $revision || $row['withdrawn'] !== null) throw new DomainException('KNOWLEDGE_CONFLICT');
+			$this->db->update('mailknowledgefile', ['withdrawn' => $now, 'external' => 0, 'revision' => new Zend_Db_Expr('revision + 1'), 'modified' => $now, 'modifiedby' => $this->userId], ['id = ?' => $fileId]);
+			$this->log($fileId, 'withdrawn', $now);
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
+			throw $exception;
+		}
+	}
+
+	/**
+	 * The documents with their versions, newest first, each with whether it is the one answers use now (current) and its
+	 * last changes.
+	 */
+	public function documents(): array
+	{
+		$current = array_flip($this->current());
+		$files = $this->db->fetchAll('SELECT f.*, k.title, u.name AS modifiedname FROM mailknowledgefile f JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
+			. ' LEFT JOIN user u ON u.id = f.modifiedby AND u.clientid = f.clientid WHERE f.clientid = ? ORDER BY k.title, k.id, f.id DESC', [$this->clientId]);
+		$logs = [];
+		foreach ($this->db->fetchAll('SELECT l.fileid, l.action, l.created, u.name FROM mailknowledgelog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC', [$this->clientId]) as $log) {
+			if (count($logs[$log['fileid']] ?? []) < 5) $logs[$log['fileid']][] = $log;
+		}
+		$documents = [];
+		foreach ($files as $file) {
+			$documents[(int)$file['knowledgeid']] ??= ['id' => (int)$file['knowledgeid'], 'title' => $file['title'], 'files' => []];
+			$documents[(int)$file['knowledgeid']]['files'][] = $file + ['current' => isset($current[(int)$file['id']]), 'log' => $logs[$file['id']] ?? []];
+		}
+		return array_values($documents);
+	}
+
+	/** Ids of the versions answers use today: per document the newest released, valid, readable one. @return int[] */
+	public function current(): array
+	{
+		$today = gmdate('Y-m-d');
+		$ids = [];
+		foreach ($this->db->fetchAll("SELECT id, knowledgeid FROM mailknowledgefile WHERE clientid = ? AND audience = 'customer' AND withdrawn IS NULL AND status IN ('ok', 'partial')"
+			. ' AND (validfrom IS NULL OR validfrom <= ?) AND (validuntil IS NULL OR validuntil >= ?) ORDER BY COALESCE(validfrom, \'1000-01-01\') DESC, id DESC', [$this->clientId, $today, $today]) as $row) {
+			$ids[(int)$row['knowledgeid']] ??= (int)$row['id'];
+		}
+		return array_values($ids);
+	}
+
+	/**
+	 * Passages of the current versions (current()) that name the item numbers, or else the product names, of $terms; in
+	 * the language of the answer where a document in it names them, at most SOURCES. Each with what the page and the
+	 * suggestion show and whether it may go to the external AI (send).
+	 * @param array{items: string[], products: string[]} $terms
+	 */
+	public function passages(array $terms, ?string $language): array
+	{
+		$current = $this->current();
+		$words = $terms['items'] ?: $terms['products'];
+		if (!$current || !$words) return [];
+		$rows = $this->db->fetchAll('SELECT p.id, p.fileid, p.page, p.section, p.text, p.terms, f.label, f.language, f.external, f.revision, f.knowledgeid, k.title FROM mailknowledgepassage p'
+			. ' JOIN mailknowledgefile f ON f.id = p.fileid AND f.clientid = p.clientid JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
+			. ' WHERE p.clientid = ? AND p.fileid IN (' . implode(',', $current) . ') AND (' . implode(' OR ', array_fill(0, count($words), 'p.terms LIKE ?')) . ') ORDER BY p.fileid, p.page',
+			array_merge([$this->clientId], array_map(static fn(string $word) => '% ' . addcslashes($word, '%_\\') . ' %', $words)));
+		// Another language only for terms no passage in the language of the answer names.
+		if ($language !== null) {
+			$covered = [];
+			foreach ($rows as $row) if ($row['language'] === $language) foreach ($words as $word) if (str_contains($row['terms'], ' ' . $word . ' ')) $covered[$word] = true;
+			$rows = array_values(array_filter($rows, static fn(array $row) => $row['language'] === $language || $row['language'] === null
+				|| array_filter($words, static fn(string $word) => !isset($covered[$word]) && str_contains($row['terms'], ' ' . $word . ' '))));
+		}
+		return array_map(static fn(array $row) => ['kind' => 'knowledge', 'id' => (int)$row['id'], 'file' => (int)$row['fileid'], 'revision' => (int)$row['revision'], 'send' => (bool)(int)$row['external'],
+			'title' => $row['title'], 'label' => $row['label'], 'language' => $row['language'], 'page' => (int)$row['page'], 'section' => $row['section'],
+			'text' => mb_substr($row['text'], 0, self::EXCERPT, 'UTF-8')], array_slice($rows, 0, self::SOURCES));
+	}
+
+	/**
+	 * Search for staff (no AI call): passages of versions not withdrawn whose item numbers or text contain the words,
+	 * current versions first, at most 20; internal ones marked.
+	 */
+	public function search(string $query): array
+	{
+		$query = trim(mb_substr(preg_replace('/\s+/u', ' ', $query) ?? '', 0, 100, 'UTF-8'));
+		$words = array_slice(array_filter(explode(' ', $query), static fn(string $word) => mb_strlen($word, 'UTF-8') >= 2), 0, 5);
+		if (!$words) return [];
+		$current = array_flip($this->current());
+		$rows = $this->db->fetchAll('SELECT p.id, p.fileid, p.page, p.section, p.text, f.label, f.audience, f.external, f.language, k.title FROM mailknowledgepassage p'
+			. ' JOIN mailknowledgefile f ON f.id = p.fileid AND f.clientid = p.clientid JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
+			. ' WHERE p.clientid = ? AND f.withdrawn IS NULL AND ' . implode(' AND ', array_fill(0, count($words), '(p.terms LIKE ? OR p.text LIKE ?)')) . ' ORDER BY f.id DESC, p.page LIMIT 50',
+			array_merge([$this->clientId], ...array_map(static fn(string $word) => ['% ' . addcslashes(mb_strtoupper($word, 'UTF-8'), '%_\\') . ' %', '%' . addcslashes($word, '%_\\') . '%'], $words)));
+		foreach ($rows as &$row) {
+			$row['current'] = isset($current[(int)$row['fileid']]);
+			$position = mb_stripos($row['text'], $words[0], 0, 'UTF-8');
+			$row['snippet'] = self::snippet($row['text'], $position === false ? 0 : $position);
+		}
+		unset($row);
+		usort($rows, static fn(array $a, array $b) => [$b['current'], $a['title'], $a['page']] <=> [$a['current'], $b['title'], $b['page']]);
+		return array_slice($rows, 0, 20);
+	}
+
+	/** A passage with its document for staff (no AI call), or null when it is not the tenant's or withdrawn. */
+	public function passage(int $id): ?array
+	{
+		$row = $this->db->fetchRow('SELECT p.id, p.fileid, p.page, p.section, p.text, f.label, f.audience, f.external, f.language, f.validfrom, f.validuntil, f.pages, f.status, k.title FROM mailknowledgepassage p'
+			. ' JOIN mailknowledgefile f ON f.id = p.fileid AND f.clientid = p.clientid JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid WHERE p.clientid = ? AND p.id = ? AND f.withdrawn IS NULL',
+			[$this->clientId, $id]);
+		return $row ? $row + ['current' => in_array((int)$row['fileid'], $this->current(), true)] : null;
+	}
+
+	/** The original file of a version for download (administrators only). @return array{filename: string, content: string} */
+	public function file(int $fileId): array
+	{
+		$row = $this->db->fetchRow('SELECT filename, size, sha256 FROM mailknowledgefile WHERE clientid = ? AND id = ?', [$this->clientId, $fileId]);
+		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return ['filename' => $row['filename'], 'content' => Mail_Model_Database::read(Mail_Model_Database::knowledgePath($this->clientId, $row['sha256']), (int)$row['size'], $row['sha256'])];
+	}
+
+	/** A short excerpt around a position, on word boundaries. */
+	public static function snippet(string $text, int $position, int $length = 220): string
+	{
+		$text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+		$start = max(0, $position - 60);
+		$snippet = mb_substr($text, $start, $length, 'UTF-8');
+		return ($start > 0 ? '…' : '') . $snippet . ($start + $length < mb_strlen($text, 'UTF-8') ? '…' : '');
+	}
+
+	private function log(int $fileId, string $action, string $now): void
+	{
+		$this->db->insert('mailknowledgelog', ['clientid' => $this->clientId, 'fileid' => $fileId, 'action' => $action, 'actor' => $this->userId, 'created' => $now]);
+	}
+}

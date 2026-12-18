@@ -199,6 +199,8 @@ def fixture_files(source):
         # Writing email (E3): a private draft attachment and the prepared copy of a sent message.
         'files/mail/0/7/draft/5/' + 'cd' * 32: b'%PDF-1.4 synthetic draft attachment',
         'files/mail/0/7/send/ef/' + 'ef' * 32 + '.eml': b'Subject: sent\r\n\r\nbody\r\n',
+        # Company knowledge for reply suggestions: a private version of a tenant document.
+        'files/mail/0/7/knowledge/12/' + '12' * 32: b'%PDF-1.4 synthetic company catalogue',
         'cache/thumbs/media/generated.jpg': b'regenerable thumbnail',
         'session/sess_test': b'regenerable session',
         'logs/application.log': b'operational log',
@@ -278,8 +280,9 @@ def test_files(work):
           'mail credential key not restored unchanged with mode 0600')
     check((restored / 'configs/mail.ini').is_file() and any(name.startswith('files/mail/') for name in names),
           'mail settings or private mail originals missing from the backup')
-    check(all((restored / name).read_bytes() == (source / name).read_bytes() for name in ('files/mail/0/7/draft/5/' + 'cd' * 32, 'files/mail/0/7/send/ef/' + 'ef' * 32 + '.eml')),
-          'draft attachments or prepared sent messages not restored unchanged')
+    check(all((restored / name).read_bytes() == (source / name).read_bytes() for name in ('files/mail/0/7/draft/5/' + 'cd' * 32, 'files/mail/0/7/send/ef/' + 'ef' * 32 + '.eml',
+                                                                              'files/mail/0/7/knowledge/12/' + '12' * 32)),
+          'draft attachments, prepared sent messages or company knowledge not restored unchanged')
     check(not any((restored / name).exists() for name in ('cache', 'session', 'logs')),
           'runtime directories were restored')
 

@@ -154,6 +154,19 @@ $test = $s['test']['testresult'] ?? null;
 		</details>
 	</section>
 
+	<?php // Further sources for reply suggestions: off by default, each a deliberate release. ?>
+	<section aria-labelledby="dw-ai-sources-title" data-ai-sources="<?php echo $s['sources']['on'] ? 'on' : 'off'; ?>">
+		<h3 id="dw-ai-sources-title"><?php echo $e($t('ADMIN_AI_SOURCES')); ?></h3>
+		<form class="dw-ai-access__form" method="post" action="<?php echo $e($url('sources')); ?>" data-autosave="false">
+			<input type="hidden" name="revision" value="<?php echo (int)$s['sources']['revision']; ?>">
+			<label class="dw-ai-access__check"><input type="checkbox" name="attachments" value="1"<?php echo $s['sources']['on'] ? ' checked' : ''; ?> aria-describedby="dw-ai-sources-help"> <?php echo $e($t('ADMIN_AI_SOURCES_ATTACHMENTS')); ?></label>
+			<p class="dw-field__description" id="dw-ai-sources-help"><?php echo $e($t('ADMIN_AI_SOURCES_ATTACHMENTS_HELP')); ?></p>
+			<button type="submit" class="dw-btn"><?php echo $e($t('ADMIN_AI_SOURCES_SAVE')); ?></button>
+		</form>
+		<p data-ai-knowledge><?php echo $e(sprintf($t('ADMIN_AI_KNOWLEDGE_COUNT'), $s['knowledge']['files'], $s['knowledge']['customer'], $s['knowledge']['external'])); ?>
+			<a href="<?php echo $e($this->url(['module' => 'admin', 'controller' => 'knowledge', 'action' => 'index'], null, true)); ?>"><?php echo $e($t('ADMIN_AI_KNOWLEDGE_LINK')); ?></a></p>
+	</section>
+
 	<?php if ($stored): ?>
 	<details class="dw-ai-access__more">
 		<summary><?php echo $e($t('ADMIN_AI_REMOVE')); ?></summary>

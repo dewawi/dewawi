@@ -3508,6 +3508,21 @@ cursor: default;
 .dw-ai-access__more { margin-block: 16px; }
 .dw-ai-access__more summary { cursor: pointer; font-weight: 600; min-height: 36px; }
 .dw-ai-access__log { list-style: none; padding: 0; }
+.dw-knowledge__document { margin-block: 20px; }
+.dw-knowledge__document h4 { margin: 0 0 8px; }
+.dw-knowledge__versions { table-layout: auto; }
+.dw-knowledge__versions :is(th, td) { vertical-align: top; overflow-wrap: normal; }
+.dw-knowledge__versions td:first-child a { overflow-wrap: anywhere; }
+/* On a phone each version is a block with its labels, the edit form below at full width. */
+@media (max-width: 600px) {
+  .dw-knowledge__versions thead { display: none; }
+  .dw-knowledge__versions :is(tr, td) { display: block; }
+  .dw-knowledge__versions td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; }
+}
+.dw-knowledge__edit > td { padding-top: 0; }
+.dw-knowledge__release { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; }
+.dw-knowledge__release legend { font-weight: 600; margin-bottom: 4px; }
+.dw-knowledge__muted { color: var(--dw-color-text-muted, #5b6472); font-size: 0.9em; }
 .dw-ai-access__log li { padding-block: 6px; border-top: 1px solid var(--dw-color-border); }
 .dw-ai-access :focus-visible { outline: 2px solid var(--dw-color-primary); outline-offset: 3px; }
 @media (max-width: 600px) {
