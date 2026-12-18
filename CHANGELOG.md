@@ -416,6 +416,14 @@ Entwicklungsstand.
 - „Was ist offen?“: Eine bestätigte Frist an einem späteren Tag zählt nicht mehr als dringend,
   sondern unter *Bearbeiten* und wird an ihrem Tag fällig; *Dringend* nennt nur noch dringende
   KI-Hinweise. Unsichere Daten heißen *Datum prüfen*.
+- Posteingang, Zeilen: Unter dem Betreff steht eine Zeile aus dem eigenen Text der Nachricht (ohne
+  Zitat, Weiterleitung, Begrüßung, Grußformel und Signatur; „Inhalt im Anhang“ bei reinen
+  Anlagen); längerer Text erscheint beim Verweilen oder mit der Tastatur, auf Touch mit *Mehr*, ohne
+  die Nachricht zu öffnen oder als gelesen zu markieren. Unter der Eingangszeit jeder Zeile – auch in *Alle
+  Posteingänge* – *Antworten*, *Archivieren*, *Spam* und *Papierkorb* mit einem Klick, jeweils nur
+  mit dem Recht des Postfachs; die Zeile verschwindet sofort, Seite, Filter, Scrollposition und
+  übrige Auswahl bleiben, *Rückgängig machen* gilt genau für diesen Auftrag. Eine inzwischen
+  anderswo liegende Nachricht wird nicht verschoben.
 - Gesendete Nachrichten speichern Empfänger, Kopie, Blindkopie und Betreff vollständig statt nach
   255 Zeichen abzuschneiden, und Texte mit Zeichen außerhalb der Basisebene (z. B. Emojis in
   zitierten Kundennachrichten) unverändert.

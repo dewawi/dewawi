@@ -250,7 +250,7 @@ TEXT;
 	}
 
 	// Visible text of an HTML part; quoted blocks and non-content elements are left out.
-	private static function visible(string $html): string
+	public static function visible(string $html): string
 	{
 		$html = preg_replace('#<(script|style|head|title|blockquote)\b[^>]*>.*?</\1\s*>#is', ' ', $html) ?? '';
 		$html = preg_replace('#<(br|/p|/div|/li|/tr|/h[1-6])\b[^>]*>#i', "\n", $html) ?? '';
@@ -259,8 +259,11 @@ TEXT;
 
 	private static function line(string $value): string { return trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $value) ?? ''); }
 
+	// A closing formula on a line of its own (the signature follows it).
+	public const CLOSING = '/^\s*(mit\s+)?(freundlichen|besten|herzlichen|lieben|viele|beste|schöne)\s+grü(ß|ss)(e|en)\b|^\s*(best|kind|warm)\s+regards\b|^\s*(regards|cheers|mfg|vg)\b/iu';
+
 	// The sender's own text: up to quoted or forwarded history and without the signature after a closing formula.
-	private static function own(string $text): string
+	public static function own(string $text): string
 	{
 		$text = class_exists('Normalizer') ? (string)Normalizer::normalize($text, Normalizer::FORM_C) : $text;
 		$lines = preg_split('/\R/u', $text) ?: [];
@@ -271,7 +274,7 @@ TEXT;
 			if (preg_match('/^-- ?$/u', $line) || preg_match('/^\s*-{2,}\s*(original message|ursprüngliche nachricht|weitergeleitete nachricht|forwarded message|original-nachricht)/iu', $line)
 				|| preg_match('/^\s*(am|on)\s.{4,200}(schrieb|wrote)\s*.{0,80}:\s*$/iu', $line) || preg_match('/^\s*(von|from)\s*:\s*\S/iu', $line) && preg_match('/^\s*(gesendet|sent|datum|date)\s*:/iu', $lines[$index + 1] ?? '')) break;
 			$kept[] = $line;
-			if (preg_match('/^\s*(mit\s+)?(freundlichen|besten|herzlichen|lieben|viele|beste|schöne)\s+grü(ß|ss)(e|en)\b|^\s*(best|kind|warm)\s+regards\b|^\s*(regards|cheers|mfg|vg)\b/iu', $line) && count($lines) - $index <= 16) break;
+			if (preg_match(self::CLOSING, $line) && count($lines) - $index <= 16) break;
 		}
 		return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $kept)) ?? '');
 	}

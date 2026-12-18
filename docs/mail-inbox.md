@@ -2207,9 +2207,36 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   other folders): one existing folder per role as the folder discovery recognised it (special-use
   flag or name); a role with two or more folders offers none, and no folder is ever created. The rows get a tick box; *Alle n Nachrichten dieser Liste auswählen (alle Seiten)*
   covers every message of the list over all pages, and rows unticked on the page shown stay out. The
-  list of all inboxes together and lists with removed messages offer no move. A message page offers
-  the same targets. No confirmation per message: the bar names the mailbox and the number, a shared
+  list of all inboxes together and lists with removed messages offer no move of many. A message page
+  offers the same targets. No confirmation per message: the bar names the mailbox and the number, a shared
   mailbox adds *Das Verschieben gilt auf dem Mailserver für alle Mitglieder*.
+- **Direct actions of a row.** Every row offers under its time of receipt, without hover, *Antworten*,
+  *Archivieren*, *Spam* and *Papierkorb* as labelled symbols (36 px, 44 px on touch screens), also in
+  *Alle Posteingänge*: each is derived from the message and its mailbox. *Antworten* opens the editor
+  for the customer's current message (after an answer while we waited, that answer; an existing draft
+  is reused) only with a usable sender; it is emphasized where a reply is the next step of an open
+  matter. A move needs the move permission of that mailbox and an existing target, the same as above;
+  in a shared mailbox the label says that it applies for every member. A row's form holds only that
+  message (never ticked neighbours, never a move across mailboxes), its own request token and the
+  location the page showed (`at`: folder, UIDVALIDITY and UID); a message moved elsewhere meanwhile
+  stays there and the row says so. With scripts the row leaves at once and focus passes to the next
+  row; filter, page, scroll position and other ticks stay. A note per move shows *Wird verschoben …*,
+  then *Archiviert.* (with *Gilt für alle Mitglieder* in a shared mailbox), *Wird verschoben, sobald
+  der laufende Abruf fertig ist* (asked again every 3 s, at most 20 times), an unclear outcome or the
+  reason it failed (the row comes back), and *Rückgängig machen* for exactly that move while it is
+  possible. The numbers per rank and of *Aufräumen* come with the answer from the server. Without
+  scripts the form returns to the same list and page with the outcome. Answers to scripts are JSON
+  (`move`, `moveback`, and `moveresult`, a read-only GET for the user's own moves only).
+- **Preview.** Under the subject a line of the sender's own words (at most 160 characters) from the
+  text stored at import: without quoted or forwarded history, a greeting on a line of its own, the
+  closing formula and the signature; an HTML-only message gives its visible text without images,
+  scripts, styles or quotes. A message with attachments and no text of its own says *Inhalt im
+  Anhang*. When there is more, up to 600 characters appear after a short rest of the pointer on the
+  subject or with the keyboard focus on it, above the list without moving it, and Escape closes them;
+  on touch screens *Mehr* opens them in the row. The text comes with the page in one query for all
+  rows: the preview never opens the message, reads no mail file, loads no remote content or
+  attachment, changes no read state, sends no IMAP command and calls no AI. AI statements stay in
+  their own marked line (*KI · …*).
 - **Exactly what was shown.** A request covers the ticked rows, or the list as shown up to its newest
   message (`upto`) with a digest of that set: tenant, user, mailbox, folder, filter, `upto` and the
   ids themselves, newest first (up to 5,200, more can never be moved). Number, sums or checksums of
@@ -2463,6 +2490,15 @@ tenant); the old messages stay in the existing mailbox.
   the check, 150 in all) and 50 (40 and 50), and 20,000 further messages. `tests/mail/triage_flow.py`
   adds HTTP, CSRF and method checks and Chromium in German and English at 1280/390 px (tabs, ranked
   view, message and back, *Erledigt*, groups, *Doch wichtig*, review) with screenshots.
+  `tests/mail/start.php` also covers the preview line (greeting, closing, signature, quotes, forwarded
+  history, HTML only, attachments only, long texts, control characters; one query, no read state,
+  other tenant) and `tests/mail/start_flow.py` the preview in the list and in Chromium (focus without
+  moving the list, Escape, *Mehr*, no navigation, no read state) and the row actions offered;
+  `tests/mail/move_flow.py` the row actions over HTTP (each row from its location, all inboxes, shared
+  label, reader, CSRF, GET, other tenant, the answer with the list's numbers, double click, undo, a
+  message moved elsewhere meanwhile, without scripts back to page 2) and in Chromium (the row leaves
+  at once with focus on the next one, the page, scroll position and another tick stay, undo, a double
+  click requests once); `tests/mail/trip_flow.py` the reply with one click from the open view.
   `tests/mail/start.php` covers the start view on 400 mixed new mails above 20,000 existing ones
   (order of the ranks, a later deadline apart from the due ones, an unclear date to check, the
   first matters, each number against exactly the messages of its link, findability over all

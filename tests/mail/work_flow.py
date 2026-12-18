@@ -125,7 +125,7 @@ status, body, _ = one.get('/mail/index')
 nav = body[body.index('class="dw-mail-work-filter"'):body.index('</nav>', body.index('class="dw-mail-work-filter"'))]
 check(status == 200 and filters(nav) == ['Alle', 'Offen', 'Meine Bearbeitung', 'Erledigt', 'Ohne Bearbeitungsstatus'] and 'aria-label="3 offene Anfragen">3<' in nav, 'Quick filters with the open count')
 check('<th scope="col" class="dw-mail-list__work">Bearbeitung</th>' in body and 'Flow user 92' in body and 'aria-label="3 offene Anfragen"' in body[:body.index('class="dw-mail-main"')], 'State column and open count in the folder navigation')
-check(re.search(r'<tr class="is-unread is-open">', body) and 'dw-mail-state--done' in body, 'Open requests marked')
+check(re.search(r'<tr class="is-unread is-open" data-mail-row="\d+">', body) and 'dw-mail-state--done' in body, 'Open requests marked')
 status, body, _ = one.get('/mail/index?work=open')
 check(status == 200 and all(subject in body for subject in ['Anfrage Pumpe', 'Anfrage Ventil', 'Anfrage entfernt']) and 'Reklamation Lager' not in body and 'Newsletter alt' not in body, 'Open filter, including requests no longer on the server')
 check('Keine offenen Anfragen.' in one.get('/mail/index?work=mine')[1] or 'Sie bearbeiten derzeit keine Anfragen.' in one.get('/mail/index?work=mine')[1], 'Empty own requests')

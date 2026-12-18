@@ -98,6 +98,15 @@ foreach (['Technik aktuell <news@technik-aktuell.test>' => 'technik-aktuell', 'M
 	foreach (['Winterausgabe', 'Messekalender'] as $index => $subject) $ids['news'][] = $import($sales, $from, "$subject $list", 150 - $index, 'Neues', ["List-Id: <$list.test>"]);
 $ids['request'] = $import($sales, 'Technik aktuell <news@technik-aktuell.test>', 'Anfrage Standfläche', 100, 'Bitte um ein Angebot für eine Standfläche.');
 $result($ids['request'], 'Angebotsanfrage', 'normal', 'ja');
+// Read and done with, for the preview: a long text with greeting, closing, signature and quote, and a scan without text.
+$ids['long'] = $import($sales, 'Kunde West <anna@kunde-west.test>', 'Ausführliche Anfrage', 2000, "Hallo zusammen,\n\n" . str_repeat('Wir benötigen für das Projekt Nord eine Übersicht der Ersatzteile. ', 20)
+	. "\n\nViele Grüße\nAnna West\n\nAm 01.12.2026 schrieb Vertrieb:\n> Zitat aus der alten Nachricht", [], true);
+$result($ids['long'], 'Sonstiges');
+$raw = "From: Scanner <scan@kunde-west.test>\r\nTo: <x@startflow.test>\r\nSubject: Scan 0815\r\nMessage-ID: <startflow-scan@example.test>\r\nDate: " . gmdate('D, d M Y H:i:s +0000', time() - 2100 * 60)
+	. "\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"scan\"\r\n\r\n--scan\r\nContent-Type: application/pdf; name=\"scan.pdf\"\r\nContent-Disposition: attachment; filename=\"scan.pdf\"\r\n"
+	. "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode("%PDF-1.4\n% scan\n")) . "--scan--\r\n";
+$ids['scan'] = (new Mail_Service_Import($db))->import(1, $sales, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 69999, 'arrival' => true, 'seen' => true])['id'];
+$result($ids['scan'], 'Sonstiges');
 echo json_encode(['sales' => $sales, 'team' => $team, 'ids' => $ids]);
 ''')
 ids, sales, team = seed['ids'], seed['sales'], seed['team']
@@ -178,10 +187,28 @@ one = owner.get(f'/mail/index?mailbox={team}')[1]
 check(rowids(section(one, 'first')) == [ids['urgent'], ids['reply']] and chips(one).get('due') is None, 'One mailbox: only its matters and numbers')
 check(owner.get('/mail/index?view=open&rank=x')[0] == 200 and chips(owner.get('/mail/index?view=open&rank=x')[1]).get('open') == (7, True), 'An unknown rank is ignored')
 
+# A preview line from the stored own text under the subject, a longer limited preview, "Inhalt im Anhang" for a scan;
+# showing the list changes no read state. Each row offers its moves, each from the location shown.
+row = lambda body, id: re.search(r'<tr class="[^"]*" data-mail-row="%d">(.*?)</tr>' % id, body, re.S).group(1)
+reads = lambda: php("echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessageuser WHERE userid = 4501'));")
+before = reads()
+status, body, _ = owner.get('/mail/index')
+check('<p class="dw-mail-preview">bitte senden Sie das Angebot bis gestern.</p>' in row(body, ids['overdue']), 'Preview line without the greeting')
+long = row(body, ids['long'])
+line = re.search(r'<p class="dw-mail-preview">(.*?) <button class="dw-mail-preview__more"', long, re.S)
+peek = re.search(r'<p class="dw-mail-peek" id="mail-peek-%d" hidden>(.*?)</p>' % ids['long'], long, re.S)
+check(line and line.group(1).startswith('Wir benötigen für das Projekt Nord') and line.group(1).endswith('…') and peek and len(peek.group(1)) <= 650 and 'Hallo' not in long and 'Grüße' not in long and 'Zitat' not in long
+      and 'aria-controls="mail-peek-%d"' % ids['long'] in long, 'A long text: a line and a limited preview, without greeting, closing and quote')
+check('Inhalt im Anhang' in row(body, ids['scan']) and '📎 1' in row(body, ids['scan']), 'A scan without text: "Inhalt im Anhang"')
+check(reads() == before, 'Showing previews changes no read state')
+acts = re.findall(r'data-mail-act="([a-z]+)"', row(body, ids['overdue']))
+at = re.search(r'name="at" value="([0-9a-f]{32})"', row(body, ids['overdue']))
+check(acts == ['archive', 'junk', 'trash'] and at and 'name="all" value="1"' in row(body, ids['overdue']), f'The row of all inboxes offers its moves from the location shown: {acts}')
+
 # Rights: the reader sees the team's matters without actions; another tenant sees nothing of them.
 status, readerbody, _ = reader.get('/mail/index')
 check(status == 200 and ids['overdue'] not in rowids(readerbody) and rowids(section(readerbody, 'first')) == [ids['urgent'], ids['reply']] and 'name="mark"' not in section(readerbody, 'first')
-      and 'kind=reply' not in readerbody, 'A reader: the team\'s first matters, no actions')
+      and 'kind=reply' not in readerbody and 'data-mail-act=' not in readerbody, 'A reader: the team\'s first matters, no actions')
 status, foreignbody, _ = foreign.get('/mail/index')
 check(status == 200 and not set(rowids(foreignbody)) & set(ids['news'] + [ids['overdue'], ids['urgent']]) and 'data-mail-first' not in foreignbody, 'Another tenant: nothing')
 
@@ -211,7 +238,22 @@ script = r'''
   check(doc().querySelector('.dw-mail-views__item.is-active').dataset.mailView==='reply'&&doc().querySelectorAll('.dw-mail-list tbody tr[data-mail-row]').length===number&&!doc().querySelector('[data-mail-first]'),'Exactly the replies counted');
   await load(()=>doc().querySelector('.dw-mail-views__item[data-mail-view=""]').click(),'all');
   check(doc().querySelector('[data-mail-first]')&&!overflow(),'Back to the start view');
-  result.textContent='PASS: numbers, first matters, bar on a tick, keyboard, one number and back';
+  // The longer preview: on focus without moving the list, Escape closes it; "Mehr" opens it in the row (touch).
+  const peek=doc().getElementById('mail-peek-LONG'),row=peek.closest('tr'),link=row.querySelector('.dw-mail-list__subject > a'),next=row.nextElementSibling;
+  const gap=()=>next.getBoundingClientRect().top-row.getBoundingClientRect().top,top=gap(),address=frame.contentWindow.location.href;
+  check(peek.hidden&&row.querySelectorAll('[data-mail-act]').length===3&&[...row.querySelectorAll('[data-mail-act]')].every(b=>visible(b)&&b.getBoundingClientRect().height>=(small?44:36)),'Preview closed, the actions visible');
+  link.focus();
+  check(!peek.hidden,'The preview on focus');
+  check(getComputedStyle(peek).position==='absolute'&&gap()===top&&!peek.textContent.includes('Zitat'),'The list stays');
+  doc().dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  check(peek.hidden&&doc().activeElement===link,'Escape closes it');
+  const more=row.querySelector('.dw-mail-preview__more');
+  check(visible(more)&&more.getAttribute('aria-expanded')==='false','"Mehr" for touch');
+  more.click();
+  check(!peek.hidden&&peek.classList.contains('is-inline')&&more.getAttribute('aria-expanded')==='true','Opened in the row');
+  more.click();
+  check(peek.hidden&&frame.contentWindow.location.href===address,'Closed again; the message was not opened');
+  result.textContent='PASS: numbers, first matters, bar on a tick, keyboard, one number and back, preview on focus and with "Mehr"';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
@@ -238,11 +280,12 @@ for locale, text in texts.items():
         shoot(f'start-mailbox-{lang}', f'/mail/index?mailbox={sales}&{q}', width)
         shoot(f'start-reply-{lang}', f'/mail/index?view=open&rank=reply&{q}', width)
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
-                                         % (width, script.replace('LOCALE', locale).replace('SALES', str(sales)).replace('TEXT', json.dumps(text, ensure_ascii=False))))
+                                         % (width, script.replace('LOCALE', locale).replace('SALES', str(sales)).replace('LONG', str(ids['long'])).replace('TEXT', json.dumps(text, ensure_ascii=False))))
         browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-start-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
         match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
         check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
         print(f'{locale} {width}px: {match.group(1)}')
+check(reads() == before, 'The browser runs changed no read state')
 php(f"$db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); foreach (json_decode(base64_decode('{base64.b64encode(json.dumps(access).encode()).decode()}'), true) as $row) $db->insert('mailaiaccess', $row);"
     " $db->query(\"UPDATE mailbox SET aimode = 'off' WHERE address LIKE '%@startflow.test'\"); echo 'null';")
 print(f'PASS: {checks} start view flow checks; screenshots in {shots}')

@@ -52,16 +52,17 @@ class Mail_IndexController extends Zend_Controller_Action
 				'tidy' => $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null,
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
-				'checked' => $this->checked(), 'replyable' => $this->replyable($filter['view'] === 'open' ? $list['rows'] : $first)] + $this->status($mailboxes));
+				'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
+				+ $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
-	// Mailboxes of listed matters that may wait for our reply (due, urgent or a reply) from which this user can answer now (a
-	// usable sender), so the open view offers "Antworten" only where the editor would accept it; one check per mailbox.
+	// Mailboxes of listed messages from which this user can answer now (a usable sender), so a row offers "Antworten" only
+	// where the editor would accept it; one check per mailbox, not per row.
 	private function replyable(array $rows): array
 	{
 		$sources = [];
-		foreach ($rows as $row) if (in_array((int)($row['openrank'] ?? 0), [1, 2, 3], true)) $sources[(int)$row['mailboxid']] ??= (int)$row['id'];
+		foreach ($rows as $row) $sources[(int)$row['mailboxid']] ??= (int)$row['id'];
 		if (!$sources) return [];
 		try { $compose = new Mail_Service_Compose(); } catch (RuntimeException $exception) { return []; }
 		$usable = [];
@@ -418,23 +419,26 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Moves messages on the mail server (Mail_Service_Move): one message (id, from its page) or messages of the list (all
-	 * over all pages with upto and digest, or the ticked ones) into the target role. The move runs at once when no
-	 * retrieval holds the mailbox, otherwise with the next one; the list shows its outcome.
+	 * Moves messages on the mail server (Mail_Service_Move): one message (id, from its page or a row of a list, only from
+	 * the location shown: at) or messages of the list (all over all pages with upto and digest, or the ticked ones) into
+	 * the target role. The move runs at once when no retrieval holds the mailbox, otherwise with the next one; the list
+	 * shows its outcome, a script of the list receives it as JSON (moveJson()).
 	 */
 	public function moveAction()
 	{
+		$script = $this->getRequest()->isXmlHttpRequest();
 		try {
 			$this->post();
 			$post = $this->getRequest()->getPost();
 			$text = static fn(string $name) => is_string($post[$name] ?? null) ? $post[$name] : '';
 			if (!in_array($text('target'), Mail_Service_Move::TARGETS, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$context = $this->context($post);
+			$one = ($post['id'] ?? '') !== '';
 			try {
-				if (($post['id'] ?? '') !== '') {
+				if ($one) {
 					$message = $this->inbox()->message($this->id('id'));
 					$context = $this->home($message, $context);
-					$job = $this->inbox()->moveMessage((int)$message['id'], $text('target'), $text('token'));
+					$job = $this->inbox()->moveMessage((int)$message['id'], $text('target'), $text('token'), $text('at') !== '' ? $text('at') : null);
 				} else {
 					[$mailboxId, $folder] = $this->place($post);
 					$shown = self::picks(explode(',', $text('shown')));
@@ -446,16 +450,21 @@ class Mail_IndexController extends Zend_Controller_Action
 				}
 			} catch (DomainException $exception) {
 				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_MOVE_CHANGED', 'MAIL_MOVE_MAX', 'MAIL_MOVE_MIXED'], true)) throw $exception;
-				return $this->back(['action' => 'index'] + $context + ['notice' => strtolower(substr($exception->getMessage(), 5))]);
+				$notice = strtolower(substr($exception->getMessage(), 5));
+				if ($script) return $this->json(['ok' => false, 'state' => 'changed', 'message' => $this->view->translate($one ? 'MAIL_ROW_MOVE_' . strtoupper(substr($notice, 5)) : 'MAIL_NOTICE_' . strtoupper($notice))]);
+				return $this->back(['action' => 'index'] + $context + ['notice' => $notice]);
 			}
 			$this->inbox()->moveNow($job['mailbox']);
-		} catch (Exception $exception) { return $this->failure($exception); }
-		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1]) + ['moved' => $job['job']]);
+		} catch (Exception $exception) { return $script ? $this->jsonFailure($exception) : $this->failure($exception); }
+		if ($script) return $this->moveJson($job['job'], $post);
+		// One message leaves the page it was on; moving many can empty later pages.
+		$this->back(['action' => 'index'] + ($one ? $context : array_diff_key($context, ['page' => 1])) + ['moved' => $job['job']]);
 	}
 
 	// Moves the messages of an executed move back to the folder they came from; back to the list with its outcome.
 	public function movebackAction()
 	{
+		$script = $this->getRequest()->isXmlHttpRequest();
 		try {
 			$this->post();
 			$token = $this->getRequest()->getPost('token');
@@ -463,10 +472,70 @@ class Mail_IndexController extends Zend_Controller_Action
 			$context = $this->context($this->getRequest()->getPost());
 			$this->inbox()->moveNow($job['mailbox']);
 		} catch (DomainException $exception) {
-			if ($exception->getMessage() !== 'MAIL_MOVE_NONE') return $this->failure($exception);
+			if ($exception->getMessage() !== 'MAIL_MOVE_NONE') return $script ? $this->jsonFailure($exception) : $this->failure($exception);
+			if ($script) return $this->json(['ok' => false, 'state' => 'changed', 'message' => $this->view->translate('MAIL_NOTICE_MOVE_GONE')]);
 			return $this->back(['action' => 'index'] + $this->context($this->getRequest()->getPost()) + ['notice' => 'move_gone']);
-		} catch (Exception $exception) { return $this->failure($exception); }
+		} catch (Exception $exception) { return $script ? $this->jsonFailure($exception) : $this->failure($exception); }
+		if ($script) return $this->moveJson($job['job'], $this->getRequest()->getPost());
 		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1]) + ['moved' => $job['job']]);
+	}
+
+	// Outcome of a move of this user for a script of the list that waits for it (GET move=id).
+	public function moveresultAction()
+	{
+		try {
+			$id = $this->id('move');
+			return $this->moveJson($id, $this->getRequest()->getQuery());
+		} catch (Exception $exception) { return $this->jsonFailure($exception); }
+	}
+
+	/**
+	 * Outcome of a move of this user as JSON for a script of the list: state done, waiting (for a retrieval or a comparison),
+	 * unclear or failed (with the reason), a short text, the move back while it is possible and, for an INBOX list (place
+	 * and filter of the request), the new numbers per rank and of the tidy-up groups. Other moves are not found.
+	 */
+	private function moveJson(int $jobId, array $values): void
+	{
+		$result = $this->inbox()->moveResult($jobId);
+		if (!$result) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$state = $result['waiting'] ? 'waiting' : ($result['unclear'] ? 'unclear' : ($result['remaining'] ? 'failed' : 'done'));
+		$target = (string)($result['target']['role'] ?? '') === '' && $result['target']['name'] === Mail_Service_Folders::INBOX ? 'inbox' : (string)($result['target']['role'] ?? '');
+		$message = match ($state) {
+			'done' => $this->view->translate($result['restore'] ? 'MAIL_ROW_MOVED_BACK' : (in_array($target, Mail_Service_Move::TARGETS, true) ? 'MAIL_ROW_MOVED_' . strtoupper($target)
+				: 'MAIL_ROW_MOVED')),
+			'waiting' => $this->view->translate('MAIL_ROW_MOVE_WAITING'),
+			'unclear' => $this->view->translate('MAIL_ROW_MOVE_UNCLEAR'),
+			default => implode(' ', array_map(fn(string $reason) => $this->view->translate('MAIL_MOVE_REASON_' . strtoupper($reason)), array_keys($result['remaining']))),
+		};
+		$counts = null;
+		try {
+			[$mailboxId, $folder] = $this->place($values);
+			if ($folder === null || $folder['folder'] === Mail_Service_Folders::INBOX) {
+				$filter = Mail_Model_Inbox::filter($values);
+				$ranks = [];
+				foreach ($this->inbox()->ranks($mailboxId, $folder, $filter, $this->zone()) as $rank => $number) if (isset(Mail_Model_Inbox::OPEN_RANKS[$rank])) $ranks[Mail_Model_Inbox::OPEN_RANKS[$rank]] = $number;
+				$counts = ['open' => array_sum($ranks), 'ranks' => (object)$ranks, 'tidy' => $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), 0)['total']];
+			}
+		} catch (RuntimeException $exception) { $counts = null; }
+		$this->json(['ok' => $state !== 'failed', 'job' => $result['id'], 'state' => $state, 'moved' => $result['moved'], 'message' => $message,
+			'back' => $result['back'] ? ['move' => $result['id'], 'token' => $result['token']] : null, 'counts' => $counts]);
+	}
+
+	private function json(array $data, int $code = 200): void
+	{
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		$this->getResponse()->setHttpResponseCode($code)->setHeader('Content-Type', 'application/json', true)->setHeader('Cache-Control', 'no-store', true)
+			->setBody(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+	}
+
+	// A failed request of a script: the code and a short text, without details.
+	private function jsonFailure(Exception $exception): void
+	{
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		if ($code === 500) error_log('Mail action failed: ' . get_class($exception));
+		if ($code === 405) $this->getResponse()->setHeader('Allow', 'POST', true);
+		$this->json(['ok' => false, 'state' => 'error', 'message' => $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_ROW_FAILED'][$code] ?? 'MAIL_NOT_FOUND')], $code);
 	}
 
 	// Counts of the user's Mit KI prüfen named in the list address (checked=new-repeat-pending-skipped).

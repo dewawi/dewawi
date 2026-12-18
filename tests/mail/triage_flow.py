@@ -146,7 +146,7 @@ check('Kälte-News' not in body and 'Backup erfolgreich' not in body and 'Gewinn
 chip = lambda name, label, count: re.search(r'data-mail-view="%s">%s <strong class="dw-mail-views__count">%d</strong>' % (name, re.escape(label), count), body) is not None
 check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 2) and chip('tidy', 'Aufräumen', 44)
       and 'aria-current="page" data-mail-view="open">Was ist offen?' in body, 'Sections, counts per rank and for tidying up, the active view')
-check('>Kundendienst<' in body and '>Unterwegs<' in body and 'Seit meiner letzten Durchsicht' in body and 'Durchsicht abschließen' in body, 'Combined view names the mailbox of each row; review controls')
+check('>· Kundendienst<' in body and '>· Unterwegs<' in body and 'Seit meiner letzten Durchsicht' in body and 'Durchsicht abschließen' in body, 'Combined view names the mailbox of each row; review controls')
 check('Ungelesen und noch nicht mit KI geprüft in Unterwegs: 1' in body and f'mailbox={own}&amp;aistate=unchecked' in body, 'Unchecked messages point to the existing check')
 since = owner.get('/mail/index?view=open&since=1')[1]
 check('Anfrage Kühlzelle' not in since and 'Ältere offene Vorgänge ausgeblendet: 1.' in since and 'Störung Kühlraum' in since, 'Since the last review: the request read before is counted apart')

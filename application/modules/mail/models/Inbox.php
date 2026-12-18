@@ -28,6 +28,9 @@ class Mail_Model_Inbox
 	// Start view of the list: the first open matters (ranks due, urgent, reply) and the first tidy-up groups.
 	public const FIRST = 5;
 	public const FIRST_GROUPS = 2;
+	// Preview of a listed message from its stored text: a line under the subject and a longer text on hover or focus.
+	public const PREVIEW_LINE = 160;
+	public const PREVIEW = 600;
 	// Marks of a message: important (never suggested for tidying, listed as open) and done (personal mailboxes; shared ones use their processing state).
 	public const MARKS = ['important', 'done', 'clear'];
 	// AI categories that ask for work, and those that keep a message out of the tidy-up suggestions.
@@ -500,7 +503,7 @@ class Mail_Model_Inbox
 			'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)'),
 			'opendue' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . '))')]);
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus',
-			'm.serverremoved', 'm.folder', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
+			'm.serverremoved', 'm.folder', 'm.uid', 'm.uidvalidity', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
 			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
 			->order($open ? ['openrank', new Zend_Db_Expr('opendue IS NULL'), 'opendue', 'm.receivedutc DESC', 'm.id DESC'] : (($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC']))->limit($limit, $offset));
@@ -1105,8 +1108,7 @@ class Mail_Model_Inbox
 	{
 		$filter = ['view' => 'open', 'group' => '', 'rank' => ''] + $filter + self::filter([]);
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone);
-		$ranks = array_map('intval', $this->db->fetchPairs((clone $select)->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'total' => new Zend_Db_Expr('COUNT(*)')])->group('openrank')));
-		ksort($ranks);
+		$ranks = $this->ranks($mailboxId, $folder, $filter, $zone);
 		$boxes = $folder !== null || $mailboxId !== null ? [$folder !== null ? (int)$folder['id'] : $mailboxId] : array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')));
 		$reviewed = $boxes ? $this->db->fetchOne('SELECT MAX(reviewed) FROM mailreview WHERE clientid = ? AND userid = ? AND mailboxid IN (' . implode(',', $boxes) . ')', [$this->clientId, $this->userId]) : null;
 		$older = $filter['since'] ? (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['since' => false] + $filter, $zone)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) - array_sum($ranks) : 0;
@@ -1114,6 +1116,53 @@ class Mail_Model_Inbox
 			->where($this->aiExpected())->where("ait.id IS NULL OR ait.state = 'discarded' AND ait.checked IS NULL")->where('m.serverremoved IS NULL')->group('m.mailboxid'))) : [];
 		$upto = (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['view' => '', 'since' => false] + $filter, $zone)->columns(['upto' => new Zend_Db_Expr('COALESCE(MAX(m.id), 0)')]));
 		return ['ranks' => $ranks, 'upto' => $upto, 'older' => $older, 'reviewed' => $reviewed ?: null, 'unchecked' => $unchecked];
+	}
+
+	/**
+	 * Open messages of the list per rank (rank => number), each exactly the messages the list narrowed to that rank shows.
+	 * @return array<int, int>
+	 */
+	public function ranks(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
+	{
+		$filter = ['view' => 'open', 'group' => '', 'rank' => ''] + $filter + self::filter([]);
+		$ranks = array_map('intval', $this->db->fetchPairs($this->scoped($mailboxId, $folder, $filter, $zone)->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'total' => new Zend_Db_Expr('COUNT(*)')])->group('openrank')));
+		ksort($ranks);
+		return $ranks;
+	}
+
+	/**
+	 * Previews of listed messages from their stored text in one query: never the mail file, the mail server or the AI, and
+	 * no change of the read state. The sender's own words without quoted history, signature and a bare greeting, as plain
+	 * text: a line of at most PREVIEW_LINE characters and, when there is more, a text of at most PREVIEW characters.
+	 * A message with attachments and no text of its own says so. Only messages of this tenant.
+	 * @param list<int> $ids messages the user may see (rows of a list)
+	 * @return array<int, array{line: string, more: string, attachment: bool}>
+	 */
+	public function previews(array $ids): array
+	{
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+		if (!$ids) return [];
+		$rows = $this->db->fetchAll("SELECT id, attachmentcount, LEFT(COALESCE(bodytext, ''), 8000) AS text, IF(COALESCE(bodytext, '') = '', LEFT(COALESCE(bodyhtml, ''), 30000), '') AS html"
+			. ' FROM mailmessage WHERE clientid = ? AND id IN (' . implode(',', $ids) . ')', [$this->clientId]);
+		$previews = [];
+		foreach ($rows as $row) $previews[(int)$row['id']] = self::preview((string)$row['text'], (string)$row['html'], (int)$row['attachmentcount']);
+		return $previews;
+	}
+
+	/** @return array{line: string, more: string, attachment: bool} */
+	public static function preview(string $text, string $html, int $attachments): array
+	{
+		$lines = preg_split('/\R/u', Mail_Service_Ai::own(trim($text) !== '' ? $text : Mail_Service_Ai::visible($html))) ?: [];
+		// The closing formula that ends the own text says nothing about the matter either.
+		if ($lines && preg_match(Mail_Service_Ai::CLOSING, (string)end($lines))) array_pop($lines);
+		$text = implode("\n", $lines);
+		// A greeting on a line of its own says nothing about the matter.
+		$text = preg_replace('/^\s*(hallo|hi|hey|moin|servus|guten\s+(tag|morgen|abend)|sehr\s+geehrte[rs]?|liebe[rs]?|dear|hello|good\s+(morning|afternoon|evening))\b[^\n]{0,60}\n/iu', '', $text, 1) ?? '';
+		$text = trim(preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', $text) ?? '');
+		if ($text === '') return ['line' => '', 'more' => '', 'attachment' => $attachments > 0];
+		$cut = static fn(int $length) => mb_strlen($text, 'UTF-8') > $length ? rtrim(mb_substr($text, 0, $length - 1, 'UTF-8')) . '…' : $text;
+		$line = $cut(self::PREVIEW_LINE);
+		return ['line' => $line, 'more' => $line !== $text ? $cut(self::PREVIEW) : '', 'attachment' => false];
 	}
 
 	/**
@@ -1327,20 +1376,46 @@ class Mail_Model_Inbox
 		});
 	}
 
+	// The location of a message on the mail server as a page showed it (folder, UIDVALIDITY, UID); a move compares it.
+	public static function at(array $message): string
+	{
+		return substr(hash('sha256', $message['folder'] . "\0" . $message['uidvalidity'] . "\0" . $message['uid']), 0, 32);
+	}
+
 	/**
-	 * Requests a move of one message the user can see, from the folder it is in on the server to the target role.
-	 * @return array{job: int, mailbox: int}
-	 * @throws DomainException MAIL_MOVE_NONE when the message is not on the server; RuntimeException 404, 403
+	 * Targets for moving single rows of a list (also of all inboxes), per mailbox of the rows in which this user may move
+	 * (Mail_Service_Move::allowed()): role => folder name, and whether the mailbox is shared. Per mailbox, not per row.
+	 * @return array<int, array{targets: array<string, string>, shared: bool}>
 	 */
-	public function moveMessage(int $id, string $role, string $token): array
+	public function rowMoves(array $rows): array
+	{
+		$moves = [];
+		foreach ($rows as $row) {
+			$id = (int)$row['mailboxid'];
+			if (array_key_exists($id, $moves)) continue;
+			$targets = Mail_Service_Move::allowed($this->db, $this->clientId, $id, $this->userId) ? Mail_Service_Move::targets($this->db, $this->clientId, $id) : [];
+			$moves[$id] = $targets ? ['targets' => array_map(static fn(array $target) => (string)$target['name'], $targets), 'shared' => $row['mailboxtype'] === 'shared'] : null;
+		}
+		return array_filter($moves);
+	}
+
+	/**
+	 * Requests a move of one message the user can see, from the folder it is in on the server to the target role. With
+	 * $at (self::at() of the page), only from the location the page showed: a message moved elsewhere meanwhile stays.
+	 * @return array{job: int, mailbox: int}
+	 * @throws DomainException MAIL_MOVE_NONE when the message is not on the server, MAIL_MOVE_CHANGED when it is no longer
+	 *         where the page showed it; RuntimeException 404, 403
+	 */
+	public function moveMessage(int $id, string $role, string $token, ?string $at = null): array
 	{
 		$message = $this->message($id);
 		if (!preg_match('/^[0-9a-f]{32}$/D', $token)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$mailboxId = (int)$message['mailboxid'];
-		return $this->moveLocked($mailboxId, $token, function () use ($id, $role, $token, $mailboxId): int {
+		return $this->moveLocked($mailboxId, $token, function () use ($id, $role, $token, $mailboxId, $at): int {
 			if (!Mail_Service_Move::allowed($this->db, $this->clientId, $mailboxId, $this->userId)) throw new RuntimeException('MAIL_DENIED', 403);
 			$message = $this->db->fetchRow('SELECT folder, uid, uidvalidity, serverremoved FROM mailmessage WHERE clientid = ? AND id = ?', [$this->clientId, $id]);
 			if ($message['folder'] === null || $message['uid'] === null || $message['uidvalidity'] === null || $message['serverremoved'] !== null) throw new DomainException('MAIL_MOVE_NONE');
+			if ($at !== null && !hash_equals(self::at($message), $at)) throw new DomainException('MAIL_MOVE_CHANGED');
 			$target = Mail_Service_Move::targets($this->db, $this->clientId, $mailboxId)[$role] ?? null;
 			if (!$target || $target['name'] === $message['folder']) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			return $this->moveJob($mailboxId, (string)$message['folder'], $target, [$id], $token, null);

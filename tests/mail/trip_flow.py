@@ -131,6 +131,7 @@ user = Session(3701)
 status, body, _ = user.click('Was ist offen?', f'/mail/index?mailbox={box}&view=open')
 rows = [int(v) for v in re.findall(r'<a href="/mail/index/message/id/(\d+)\?', body)]
 check(status == 200 and rows and rows[0] == urgent and 'Dringend' in body and 'Angebot der Woche' not in body, f'Open view: the urgent request first, no advertising: {rows[:5]}')
+check(re.search(r'href="/mail/compose/edit\?kind=reply&amp;source=%d"[^>]*data-mail-act="reply"' % urgent, body), 'The row of the open view answers with one click')
 # 2. The message: the conversation at a glance with links to its sources, the price we sent, nothing called.
 status, body, _ = user.click('Nachricht öffnen', f'/mail/index/message/id/{urgent}?mailbox={box}&view=open')
 overview = re.search(r'<details class="dw-mail-overview".*?</details>', body, re.S)

@@ -196,6 +196,36 @@ check(($plain['ranks'][1] ?? 0) === 3 && ($plain['ranks'][4] ?? 0) === 3 && ($pl
 $db->update('mailaiaccess', ['enabled' => 1], ['clientid = ?' => 1]);
 Mail_Service_Ai::reset();
 
+// --- Preview of a row (part 2): the sender's own words from the stored text, nothing else -----------------------------
+$preview = static fn(string $text, string $html = '', int $attachments = 0) => Mail_Model_Inbox::preview($text, $html, $attachments);
+$reply = $preview("Hallo Frau Berg,\n\nkönnen Sie uns bis Freitag ein Angebot für 3 Pumpen K40 schicken?\nDanke!\n\nMit freundlichen Grüßen\nMax Muster\nTel. 0123 456\n\n"
+	. "Am 12.12.2026 um 10:00 schrieb Lena Berg <lena@buero.test>:\n> Wir haben die Unterlagen.\n> Gruß Lena");
+check($reply === ['line' => 'können Sie uns bis Freitag ein Angebot für 3 Pumpen K40 schicken? Danke!', 'more' => '', 'attachment' => false], 'Preview without greeting, closing, signature and quote: ' . json_encode($reply, JSON_UNESCAPED_UNICODE));
+$forward = $preview("Bitte prüfen.\n\n-----Ursprüngliche Nachricht-----\nVon: Lieferant\nBetreff: Preise");
+check($forward['line'] === 'Bitte prüfen.', 'Preview without forwarded history');
+$html = $preview('', '<html><head><title>Newsletter</title><style>p{color:red}</style></head><body><p>Hello,</p><p>please send the <b>datasheet</b> &amp; price.</p>'
+	. '<img src="https://tracker.test/open.gif"><script>alert(1)</script><blockquote>old text</blockquote></body></html>');
+check($html['line'] === 'please send the datasheet & price.' && !preg_match('/tracker|alert|old text|Newsletter|color/', json_encode($html)), 'HTML only: visible plain text, no image, script, style or quote: ' . json_encode($html));
+check($preview('', '', 2) === ['line' => '', 'more' => '', 'attachment' => true] && $preview("> nur Zitat\n", '', 1)['attachment'] && $preview('', '', 0) === ['line' => '', 'more' => '', 'attachment' => false],
+	'Only attachments: said so; nothing at all: no preview');
+$long = $preview(str_repeat('Lieferung der Ersatzteile für die Anlage wie besprochen. ', 40));
+check(mb_strlen($long['line']) <= Mail_Model_Inbox::PREVIEW_LINE && mb_strlen($long['line']) > 140 && str_ends_with($long['line'], '…') && mb_strlen($long['more']) <= Mail_Model_Inbox::PREVIEW && mb_strlen($long['more']) > 560 && str_ends_with($long['more'], '…'),
+	'A long text: a line and a limited longer preview');
+check($preview("Text \u{202E}mit\u{0007} Steuerzeichen")['line'] === 'Text mit Steuerzeichen', 'No control or direction characters');
+// From the stored text of listed messages in one query; the mail files (missing here) are never read; only this tenant.
+$profiler = $db->getProfiler();
+$profiler->setEnabled(true);
+$profiler->clear();
+$stock = array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id LIMIT 50', [$sales]));
+$profiler->clear();
+$listed = $inbox(4401)->previews($stock);
+check($profiler->getTotalNumQueries() === 1 && count($listed) === 50 && $listed[$stock[0]]['line'] === 'Guten Tag, zu Vorgang 1 anbei die Unterlagen.', 'Previews of 50 rows: one query from the stored text');
+$profiler->setEnabled(false);
+check($inbox(4404, 2)->previews($stock) === [], 'Other tenant: no preview');
+check((int)$db->fetchOne('SELECT COUNT(*) FROM mailmessageuser WHERE mailmessageid IN (' . implode(',', $stock) . ')') === 0, 'Previews change no read state');
+// Direct actions: the targets per mailbox of the rows (not per row); without the move permission none.
+check($inbox(4401)->rowMoves([['mailboxid' => $sales, 'mailboxtype' => 'personal'], ['mailboxid' => $team, 'mailboxtype' => 'shared']]) === [], 'Without a mail server folder of the targets: no row move');
+
 // --- Cost of the start view on the large stock ------------------------------------------------------------------------
 $profile = static function (callable $run) use ($db): array {
 	$profiler = $db->getProfiler();
@@ -212,7 +242,10 @@ $start = static function () use ($inbox, $berlin): void {
 	$model = $inbox(4401);
 	$list = $model->messages(null, 1, [], $berlin);
 	$first = $model->first(null, null, [], $berlin);
-	$model->hints(array_merge($first, $list['rows']));
+	$rows = array_merge($first, $list['rows']);
+	$model->hints($rows);
+	$model->previews(array_column($rows, 'id'));
+	$model->rowMoves($rows);
 	$model->triage(null, null, [], $berlin);
 	$model->tidy(null, null, [], $berlin, Mail_Model_Inbox::FIRST_GROUPS);
 };
@@ -220,7 +253,7 @@ $start();
 $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_view' => $profile($start), 'open_view' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin)),
 	'page_9' => $profile(static fn() => $inbox(4401)->messages(null, 9, [], $berlin)), 'search' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['q' => 'Vorgang 12345'], $berlin))];
 // Queries do not grow with the rows shown: no query per row.
-check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 16 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
+check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 20 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
 check($measure['start_view']['ms'] < 5000, 'The start view on 20,400 mails is built in time: ' . json_encode($measure));
 echo json_encode($measure) . "\n";
 echo "PASS: $checks start view checks\n";

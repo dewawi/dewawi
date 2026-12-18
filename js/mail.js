@@ -83,6 +83,132 @@ $(function () {
 		update();
 	});
 
+	// Longer preview of a list row: after a short rest of the pointer on the subject or with the keyboard focus on its link,
+	// without moving the list; Escape closes it. On touch the visible "Mehr" opens it in the row. Only text that is already
+	// on the page: nothing is fetched, opened or marked read.
+	var peekTimer = null, $peek = $();
+	var hidePeek = function () { clearTimeout(peekTimer); $peek.not('.is-inline').prop('hidden', true); $peek = $(); };
+	var showPeek = function ($cell) {
+		var $next = $cell.find('.dw-mail-peek').not('.is-inline');
+		if (!$next.length || $next.is($peek)) return;
+		hidePeek();
+		$peek = $next.removeClass('is-above').prop('hidden', false);
+		var box = $peek[0].getBoundingClientRect();
+		if (box.bottom > window.innerHeight && $cell[0].getBoundingClientRect().top > box.height) $peek.addClass('is-above');
+	};
+	$('.dw-mail-preview__more').prop('hidden', false).on('click', function () {
+		var $button = $(this), open = $button.attr('aria-expanded') !== 'true';
+		hidePeek();
+		$button.attr('aria-expanded', open ? 'true' : 'false');
+		$('#' + $button.attr('aria-controls')).toggleClass('is-inline', open).removeClass('is-above').prop('hidden', !open);
+	});
+	if (window.matchMedia('(hover: hover)').matches) {
+		$(document).on('mouseenter', '.dw-mail-list__subject', function () {
+			var $cell = $(this);
+			clearTimeout(peekTimer);
+			peekTimer = setTimeout(function () { showPeek($cell); }, 500);
+		}).on('mouseleave', '.dw-mail-list__subject', function () {
+			clearTimeout(peekTimer);
+			peekTimer = setTimeout(hidePeek, 150);
+		});
+	}
+	$(document).on('focusin', '.dw-mail-list__subject > a', function () { showPeek($(this).closest('.dw-mail-list__subject')); })
+		.on('focusout', '.dw-mail-list__subject > a', hidePeek)
+		.on('keydown', function (event) { if (event.key === 'Escape' && $peek.length) hidePeek(); });
+
+	// Direct actions of a list row: moving one message (archive, spam, trash) without leaving the list. The row goes at once
+	// and focus passes to the next one; it comes back when the server refuses (the message is elsewhere by now, the right was
+	// withdrawn). The outcome stays visible per move (done, waiting, unclear, failed) with "Rückgängig" for that very move,
+	// also when several run; the numbers come from the server. Filter, page, scroll position and other ticks stay. A row is
+	// sent once; without scripts the form returns to the same list with the outcome.
+	var $toasts = $('[data-mail-toasts]');
+	var toast = function (state, text, job) {
+		var $toast = job ? $toasts.children('[data-job="' + job + '"]') : $();
+		if (!$toast.length) $toast = $('<div>').attr('data-job', job || '').appendTo($toasts);
+		clearTimeout($toast.data('timer'));
+		$toast.attr('class', 'dw-mail-toast dw-mail-toast--' + state).empty().append($('<span class="dw-mail-toast__text">').text(text));
+		$('<button type="button" class="dw-mail-toast__close">').attr('aria-label', $toasts.data('label-close')).text('×').on('click', function () { $toast.remove(); }).appendTo($toast);
+		var expire = function () { if ($toast.find(':focus').length) $toast.data('timer', setTimeout(expire, 4000)); else $toast.remove(); };
+		if (state === 'done') $toast.data('timer', setTimeout(expire, 12000));
+		return $toast;
+	};
+	var counts = function (counts) {
+		if (!counts) return;
+		$('[data-mail-view]').each(function () {
+			var name = this.getAttribute('data-mail-view');
+			var number = name === 'open' ? counts.open : (name === 'tidy' ? counts.tidy : (name !== '' ? counts.ranks[name] || 0 : null));
+			if (number !== null) $(this).find('.dw-mail-views__count').text(number);
+		});
+	};
+	var restore = function ($row, focus) {
+		$row.prop('hidden', false).removeData('moving');
+		if (focus) $row.find('.dw-mail-list__subject > a').trigger('focus');
+	};
+	var leave = function ($row) {
+		var $next = $row.nextAll('tr[data-mail-row]:not([hidden])').first();
+		if (!$next.length) $next = $row.prevAll('tr[data-mail-row]:not([hidden])').first();
+		$row.find('input[name="pick[]"]').prop('checked', false).trigger('change');
+		$row.prop('hidden', true);
+		if ($next.length) $next.find('.dw-mail-list__subject > a').trigger('focus');
+	};
+	// Waits for a move that waits for a retrieval (a limited number of times); reading the outcome changes nothing.
+	var follow = function (job, place, done, round) {
+		if (round >= 20) return;
+		setTimeout(function () {
+			$.ajax({ url: $toasts.data('result') + '?move=' + job + (place ? '&' + place : ''), type: 'GET', dataType: 'json', cache: false, dewawiBackground: true }).done(function (result) {
+				if (result.state === 'waiting') follow(job, place, done, round + 1); else done(result);
+			});
+		}, 3000);
+	};
+	var settle = function ($row, $button, result, place, shared) {
+		if (result.state === 'waiting') {
+			toast('waiting', result.message, result.job);
+			return follow(result.job, place, function (later) { settle($row, $button, later, place, shared); }, 0);
+		}
+		if (result.state !== 'done' && result.state !== 'unclear') {
+			restore($row);
+			$button.trigger('focus');
+			return toast(result.state === 'failed' ? 'failed' : 'changed', result.message, result.job);
+		}
+		var $toast = toast(result.state, result.message + (shared && result.state === 'done' ? ' ' + $toasts.data('label-shared') + '.' : ''), result.job);
+		counts(result.counts);
+		if (!result.back) return;
+		$('<button type="button">').text($toasts.data('label-back')).on('click', function () {
+			var $undo = $(this).prop('disabled', true);
+			$.ajax({ url: $toasts.data('back'), type: 'POST', dataType: 'json', data: 'move=' + result.back.move + '&token=' + result.back.token + (place ? '&' + place : ''), timeout: 30000, dewawiBackground: true })
+				.done(function (back) {
+					var shown = function (outcome) {
+						toast(outcome.state === 'done' || outcome.state === 'waiting' || outcome.state === 'unclear' ? outcome.state : 'failed', outcome.message, result.job);
+						counts(outcome.counts);
+						if (outcome.state === 'done') restore($row, true);
+					};
+					if (back.state === 'waiting') { shown(back); follow(back.job, place, shown, 0); } else shown(back);
+				})
+				.fail(function (xhr) { $undo.prop('disabled', false); toast('error', (xhr.responseJSON && xhr.responseJSON.message) || $toasts.data('label-failed'), result.job); });
+		}).insertBefore($toast.find('.dw-mail-toast__close'));
+	};
+	$(document).on('click', 'form[data-mail-act-form] button[name=target]', function () { $(this.form).data('target', this); });
+	$(document).on('submit', 'form[data-mail-act-form]', function (event) {
+		var $form = $(this), $row = $form.closest('tr'), button = $form.data('target');
+		if (!$toasts.length || !button) return;
+		event.preventDefault();
+		if ($row.data('moving')) return;
+		$row.data('moving', true);
+		var $button = $(button), shared = $form.closest('[data-mail-act-shared]').length > 0;
+		var place = $form.find('input').not('[name=id],[name=at],[name=token],[name=_csrf]').serialize();
+		var job = 'row-' + $row.attr('data-mail-row');
+		toast('waiting', $toasts.data('label-pending'), job);
+		leave($row);
+		$.ajax({ url: $form.attr('action'), type: 'POST', dataType: 'json', data: $form.serialize() + '&target=' + encodeURIComponent(button.value), timeout: 30000, dewawiBackground: true })
+			.done(function (result) { $toasts.children('[data-job="' + job + '"]').remove(); settle($row, $button, result, place, shared); })
+			.fail(function (xhr) {
+				$toasts.children('[data-job="' + job + '"]').remove();
+				restore($row);
+				$button.trigger('focus');
+				toast('error', (xhr.responseJSON && xhr.responseJSON.message) || $toasts.data('label-failed'));
+			});
+	});
+
 	// Folder tree: branches without the selected folder start collapsed; without scripts every folder stays visible.
 	$('.dw-mail-tree__toggle').each(function () {
 		var $toggle = $(this), $list = $('#' + $toggle.attr('aria-controls'));

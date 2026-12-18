@@ -149,7 +149,7 @@ check(status == 200 and 'Rechnung Pumpe' in body and 'Angebot Pumpe' not in body
 
 # Sent folder: recipients instead of senders, search limited to the folder, list context kept in message links.
 status, body, _ = owner.get(f'/mail/index?folder={SENT}')
-check(status == 200 and '<h2 class="dw-mail-title">Gesendet</h2>' in body and re.search(r'<th scope="col">An</th>', body), 'Sent folder lists recipients')
+check(status == 200 and '<h2 class="dw-mail-title">Gesendet</h2>' in body and re.search(r'<th scope="col" class="dw-mail-list__from">An</th>', body), 'Sent folder lists recipients')
 check('Kunde Eins' in body and '+1' in body and 'eins@kunde.test' in body and '(ohne Empfänger)' in body and 'Absender' not in body.split('<tbody>')[1], 'Recipients shown, also without any')
 check('Rechnung Pumpe' not in body and re.search(rf'class="dw-mail-tree__link is-active" href="[^"]*folder={SENT}"[^>]*aria-current="page"', body), 'Only the folder, highlighted in the tree')
 status, body, _ = owner.get(f'/mail/index?folder={SENT}&q=Pumpe')
@@ -210,7 +210,7 @@ check(owner.post(f'/mail/mailbox/folder/id/{own}', {'folder': ARCHIVE, 'op': 'en
 # English.
 english = Session(71, locale='en_US')
 status, body, _ = english.get(f'/mail/index?folder={SENT}')
-check('All inboxes' in body and '<h2 class="dw-mail-title">Sent</h2>' in body and '<th scope="col">To</th>' in body and 'Drafts' in body, 'English folder names and recipient column')
+check('All inboxes' in body and '<h2 class="dw-mail-title">Sent</h2>' in body and '<th scope="col" class="dw-mail-list__from">To</th>' in body and 'Drafts' in body, 'English folder names and recipient column')
 check('The folder is being retrieved: 5 of 10 messages.' in english.get(f'/mail/index?folder={F(own, "Import")}')[1], 'English folder state')
 
 # Headless Chromium: tree and mobile navigation, sent folder, search, back to the list with its context, saving the
