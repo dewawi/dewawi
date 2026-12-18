@@ -211,6 +211,16 @@ Entwicklungsstand.
   References, nie über den Betreff; nur sichtbare Nachrichten, KI-Hinweise nur, wo sie für das
   Postfach freigegeben sind. Siehe
   [Unterhaltung auf einen Blick](docs/mail-inbox.md#unterhaltung-auf-einen-blick).
+- Antwort vorschlagen: Auf einer Nachricht des Posteingangs schreibt die KI auf ausdrückliche Anfrage
+  (Ton wählbar: sachlich, kurz, ausführlich, förmlich, persönlich) einen Antwortvorschlag nach den
+  versionierten Antwortleitlinien des Unternehmens, die Administratoren unter *Künstliche
+  Intelligenz* pflegen. Fehlende Angaben bleiben Platzhalter in eckigen Klammern und werden
+  genannt; Vorschläge mit erfundenen Adressen, Links, Telefon- oder Bankdaten oder Beträgen werden
+  verworfen. Nur die anfragende Person sieht den Vorschlag; *In Antwortentwurf übernehmen* setzt
+  ihn über den Inhalt ihres offenen Antwortentwurfs oder in einen neuen und öffnet den Editor –
+  nichts geht verloren, nichts wird gesendet. Jeder Vorschlag ist eine Anfrage des Tageslimits und
+  wird vom bestehenden KI-Worker geschrieben (ohne Kosten beim Öffnen einer Seite). Siehe
+  [Antwort vorschlagen](docs/mail-inbox.md#antwort-vorschlagen).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
   *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten
@@ -855,11 +865,15 @@ Entwicklungsstand.
   eindeutigen KI-Frist) und die Tabellen `mailfollow` (Vorgang je Nachricht und private
   Erinnerungen) und `mailfollowlog` (Verlauf, nur feste Codes und Tage), beide mit ihrer Nachricht
   gelöscht. Bestehende Einträge bleiben leer; keine Datenänderung.
+- Migration `1.1.9-1.2.0/028-mail-reply-suggestion.sql` (hängt von 027 ab): Tabellen
+  `mailguideline` (Versionen der Antwortleitlinien je Unternehmen) und `mailsuggest`
+  (angefragte Antwortvorschläge je Nachricht und Person, mit ihrer Nachricht gelöscht). Keine
+  Datenänderung.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Die Migrationen `1.1.9-1.2.0/023` bis `027` (KI-Hinweise, Wiedervorlage) bietet die Updateseite
+- Die Migrationen `1.1.9-1.2.0/023` bis `028` (KI-Hinweise, Wiedervorlage, Antwortvorschläge) bietet die Updateseite
   nur über den Terminalweg an: den nach der Freigabe angezeigten Befehl (`tools/update-hosting.php …
   --command=execute --request=<id>`) einmal als Benutzer des Webservers ausführen. Wiederholen
   nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein angenommener, aber
@@ -1089,7 +1103,11 @@ Entwicklungsstand.
   nie; ein Kalender aller Fristen fehlt. Wiedervorlagen erscheinen nur in DEWAWI, ohne
   Erinnerungsmail. „Unterhaltung auf einen Blick“ fasst nur gespeicherte Hinweise
   einzelner Nachrichten zusammen (keine KI-Bewertung der ganzen Unterhaltung); eigene Antworten
-  werden genannt, nicht inhaltlich zusammengefasst. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
+  werden genannt, nicht inhaltlich zusammengefasst. Antwortvorschläge erscheinen erst nach dem
+  nächsten Worker-Lauf (bis zu 5 Minuten, ohne automatische Aktualisierung der Seite); die Prüfung
+  auf erfundene Angaben erkennt Adressen, Links, internationale Telefonnummern, IBANs und
+  Eurobeträge, nicht jede erfundene Zusage oder jedes Datum – der Vorschlag ist vor dem Senden zu
+  prüfen. Anhänge und Firmenunterlagen fließen nicht ein. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
   vor der Migration gespeicherte Nachrichten erscheinen dort erst nach ihrer Ergänzung durch den
   Worker. Beide Ansichten lesen jede Nachricht des Posteingangs einmal; ihre Dauer wächst mit der
   Postfachgröße (bei mehr Nachrichten, als der Datenbank-Puffer hält, mehrere Sekunden).

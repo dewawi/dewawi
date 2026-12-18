@@ -1,0 +1,198 @@
+"""Reply suggestions ("Antwort vorschlagen") and the tenant's reply guidelines over loopback HTTP with the real ACL and CSRF
+plugins, then headless Chromium in German and English at 1280/390 px with screenshots: request in a tone, the worker writes
+it with a stand-in model, the text is shown only to its user, escaped, and taken into a reply draft that opens in the
+editor; nothing is sent. Refused: GET, no token, readers, other tenants, unknown operations; guidelines only by
+administrators, a stale form changes nothing. No model is called and nothing reaches a network."""
+from pathlib import Path
+import http.cookiejar
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+work = Path(sys.argv[1]).resolve()
+address = sys.argv[2]
+if not re.fullmatch(r'/tmp/dewawi-mail-[a-zA-Z0-9_]+', str(work)) or not re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', address):
+    raise RuntimeError('Only the disposable local mail fixture is accepted')
+root = Path(__file__).resolve().parents[2]
+checks = 0
+
+
+def check(ok, message):
+    global checks
+    checks += 1
+    if not ok:
+        raise AssertionError(message)
+
+
+def php(code):
+    result = subprocess.run(['php'], input='<?php require ' + json.dumps(str(root/'tests/mail/bootstrap.php')) + '; $db = Mail_Model_Database::adapter(); ' + code,
+                            capture_output=True, text=True, env=dict(os.environ, DEWAWI_MAIL_TEST=str(work)), timeout=60)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return json.loads(result.stdout or 'null')
+
+
+# 3411 edits and sends from "Service", 3412 reads it, 3413 belongs to tenant 2; actor 4 administrates tenant 1. Tenant 1 has
+# its own AI access (a sealed synthetic key that is never sent).
+seed = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+$db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 50, ?, ?, ?, 4)'
+	. ' ON DUPLICATE KEY UPDATE enabled = 1, dailylimit = 50, credential = COALESCE(credential, VALUES(credential)), modified = VALUES(modified)',
+	[DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'fake-suggest-flow-' . bin2hex(random_bytes(12))), $now, $now]);
+foreach ([3411 => 1, 3412 => 1, 3413 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Person ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'Service', 'address' => 'service@suggest-flow.test', 'type' => 'shared', 'aimode' => 'manual', 'created' => $now, 'sendmode' => 'own',
+	'sendaddress' => 'service@suggest-flow.test', 'sendername' => 'Service Firma', 'sendsignature' => '<p>Ihr Service</p>', 'smtphost' => 'mail.test', 'smtpport' => 465, 'smtpsecure' => 'ssl', 'smtpauth' => 1,
+	'smtpuser' => 'service@suggest-flow.test', 'imaphost' => 'mail.test', 'imapport' => 993, 'imapsecurity' => 'tls', 'imapuser' => 'service@suggest-flow.test', 'credentialsource' => 'imap', 'syncenabled' => 1, 'syncstatus' => 'ok',
+	'lastsuccess' => $now, 'foldersync' => $now]);
+$box = (int)$db->lastInsertId();
+$db->update('mailbox', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'mailbox', $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$box]), 'synthetic-flow')], ['id = ?' => $box]);
+foreach ([3411 => [1, 1], 3412 => [0, 0]] as $user => [$canWork, $canSend]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => $user, 'canwork' => $canWork, 'cansend' => $canSend, 'created' => $now]);
+$db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $box, 'name' => 'INBOX', 'role' => 'inbox', 'pathdelimiter' => '/', 'uidvalidity' => 7, 'uidnext' => 900, 'servercount' => 1, 'pendingcount' => 0,
+	'lastsync' => $now, 'fullsync' => $now, 'syncstatus' => 'ok', 'created' => $now]);
+$raw = "From: Kunde West <einkauf@kunde-west.test>\r\nTo: <service@suggest-flow.test>\r\nSubject: Wartung Kühlzelle\r\nMessage-ID: <suggest-flow-1@kunde-west.test>\r\nDate: " . gmdate('D, d M Y H:i:s +0000', time() - 7200)
+	. "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nGuten Tag,\r\nwann können Sie die jährliche Wartung unserer Kühlzelle durchführen? Bitte nennen Sie auch die Kosten.\r\nViele Grüße\r\nKunde West\r\n";
+$message = (new Mail_Service_Import($db))->import(1, $box, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 7, 'uid' => 501, 'arrival' => true, 'seen' => false])['id'];
+echo json_encode(['box' => $box, 'message' => $message]);
+''')
+BOX, MESSAGE = seed['box'], seed['message']
+REPLY = 'Guten Tag,\n\nvielen Dank für Ihre Anfrage. Die Wartung können wir am [Datum] durchführen; die Kosten nennen wir Ihnen mit [Preis]. <b>Danke</b>\n\nMit freundlichen Grüßen'
+suggestion = lambda: php(f"echo json_encode($db->fetchRow('SELECT state, tone, guideline, text, draftid FROM mailsuggest WHERE mailmessageid = {MESSAGE} AND userid = 3411') ?: null);")
+count = lambda table: php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM {table}'));")
+# The worker with a stand-in model; everything it received is returned without the instruction's guideline text checks.
+worker = r'''
+final class FlowProvider implements DEEC_Ai_Provider
+{
+	public array $sent = [];
+	public function structured(string $instruction, string $content, array $schema, int $maxTokens): array
+	{
+		$this->sent[] = ['guideline' => str_contains($instruction, 'Wir siezen immer.'), 'short' => str_contains($instruction, 'höchstens drei Sätze'), 'mail' => str_contains($content, 'jährliche Wartung')];
+		return ['status' => 'ok', 'data' => ['reply' => REPLY_TEXT, 'missing' => 'Termin und Preis eintragen'], 'usage' => ['input' => 500, 'output' => 90]];
+	}
+	public function model(): string { return Mail_Service_Ai::MODEL; }
+}
+$provider = new FlowProvider();
+$result = (new Mail_Service_AiWorker($db))->run(static fn(int $client, array $access): ?DEEC_Ai_Provider => $client === 1 ? $provider : null);
+echo json_encode(['result' => $result['suggested'], 'sent' => $provider->sent]);
+'''.replace('REPLY_TEXT', json.dumps(REPLY, ensure_ascii=False))
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Session:
+    def __init__(self, actor, tenant=1, locale='de_DE'):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        status, body, _ = self.get(f'/mail/index?actor={actor}&tenant={tenant}&locale={locale}')
+        self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', body).group(1)
+
+    def open(self, path, data=None, headers=None):
+        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+        try:
+            response = self.opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            response = error
+        return response.status, response.read().decode(), response.headers
+
+    def get(self, path):
+        return self.open(path)
+
+    def post(self, path, fields, token=True):
+        if token:
+            fields = dict(fields, _csrf=self.token)
+        return self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
+
+
+editor, reader, foreign, admin = Session(3411), Session(3412), Session(3413, tenant=2), Session(4)
+location = lambda answer: answer[2].get('Location') or ''
+page = lambda session: session.get(f'/mail/index/message/id/{MESSAGE}')[1]
+section = lambda body: (re.search(r'<section class="dw-mail-reply-suggest".*?</section>', body, re.S) or [''])[0]
+
+# --- Refusals -------------------------------------------------------------------------------------------------------------
+status, _, headers = editor.get('/mail/index/suggest')
+check(status == 405 and headers.get('Allow') == 'POST', f'GET refused: {status} {headers.get("Allow")}')
+check(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'standard'}, token=False)[0] == 403 and suggestion() is None, 'No token: nothing stored')
+check(reader.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'standard'})[0] == 403 and 'id="mail-reply-suggest"' not in page(reader) and suggestion() is None,
+      'Readers neither see nor request a suggestion')
+check(foreign.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'standard'})[0] in (403, 404) and suggestion() is None, 'Other tenant refused')
+check(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'send', 'tone': 'standard'})[0] == 404 and editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'laut'})[0] == 404
+      and editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'take'})[0] == 404 and suggestion() is None, 'Unknown operation, tone, or nothing to take: refused')
+body = section(page(editor))
+check('Antwort vorschlagen' in body and 'name="tone"' in body and 'Zählt als eine KI-Anfrage des Tageslimits' in body and 'In Antwortentwurf übernehmen' not in body, 'Offered with tone and cost note')
+
+# --- Guidelines by the administrator ---------------------------------------------------------------------------------------
+status, _, headers = admin.get('/admin/ai/guideline')
+check(status == 405 and headers.get('Allow') == 'POST', 'Guidelines: GET refused')
+refused = [admin.post('/admin/ai/guideline', {'version': 0, 'text': 'x'}, token=False)[0], editor.post('/admin/ai/guideline', {'version': 0, 'text': 'x'})[0]]
+check(refused == [403, 403] and count('mailguideline') == 0, f'Guidelines: no token, no administrator, nothing stored: {refused}')
+check(admin.post('/admin/ai/guideline', {'version': 0, 'text': 'Wir siezen immer.\nWartungstermine nur nach Rücksprache mit der Technik.'})[0] == 302, 'Guidelines saved')
+admin_page = admin.get('/admin/ai/index')[1]
+check('Antwortleitlinien wurden als neue Version gespeichert' in admin_page and 'data-ai-guideline="1"' in admin_page and 'Gültig ist Version 1' in admin_page and 'Wir siezen immer.' in admin_page
+      and 'Antwortleitlinien geändert' in admin_page, 'Version 1 in effect, in the log')
+check(admin.post('/admin/ai/guideline', {'version': 0, 'text': 'Veraltet'})[0] == 302 and 'inzwischen von jemand anderem geändert' in admin.get('/admin/ai/index')[1] and count('mailguideline') == 1,
+      'A stale form changes nothing')
+
+# --- Request, worker, take ------------------------------------------------------------------------------------------------
+answer = editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'short', 'mailbox': BOX})
+check(answer[0] == 302 and 'notice=suggest_requested' in location(answer) and f'mailbox={BOX}' in location(answer) and suggestion()['state'] == 'queued' and suggestion()['guideline'] == '1',
+      'Requested with the list context kept: ' + location(answer))
+check('notice=suggest_pending' in location(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'formal'})) and suggestion()['tone'] == 'short', 'A second click changes nothing')
+body = page(editor)
+check('Antwortvorschlag angefordert' not in body and 'beim nächsten Durchlauf geschrieben' in section(body) and 'Aktualisieren' in section(body) and 'name="tone"' not in section(body), 'Pending: no second request offered')
+run = php(worker)
+check(run['result']['calls'] == 1 and run['result']['done'] == 1 and run['sent'] == [{'guideline': True, 'short': True, 'mail': True}], f'Written by the worker: {run}')
+body = section(page(editor))
+check('vielen Dank für Ihre Anfrage' in body and '&lt;b&gt;Danke&lt;/b&gt;' in body and '<b>Danke</b>' not in body and 'Termin und Preis eintragen' in body and 'Version 1' in body
+      and 'In Antwortentwurf übernehmen' in body and 'Neuen Vorschlag schreiben' in body, 'Shown escaped with what is missing and the guideline version')
+check('id="mail-reply-suggest"' not in page(reader) and 'vielen Dank für Ihre Anfrage' not in page(reader), 'Readers see nothing of it')
+answer = editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'take'})
+draft = int(re.search(r'/mail/compose/edit/id/(\d+)$', location(answer)).group(1)) if re.search(r'/mail/compose/edit/id/(\d+)$', location(answer)) else 0
+stored = php(f"echo json_encode($db->fetchRow('SELECT userid, kind, sourceid, recipients, body FROM maildraft WHERE id = {draft}') ?: null);")
+check(answer[0] == 302 and stored and stored['kind'] == 'reply' and stored['userid'] == '3411' and stored['recipients'] == 'einkauf@kunde-west.test' and stored['body'].startswith('<p>Guten Tag,</p><p>vielen Dank')
+      and 'Ihr Service' in stored['body'] and suggestion()['draftid'] == str(draft) and count('mailsend') == php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE draftid <> {draft}'));"),
+      'Taken into a new reply draft, opened in the editor, nothing sent')
+status, editor_page, _ = editor.get(location(answer))
+check(status == 200 and 'vielen Dank für Ihre Anfrage' in editor_page and 'einkauf@kunde-west.test' in editor_page, 'The editor shows the draft with the suggestion')
+check('Bereits übernommen in' in section(page(editor)), 'The message names the draft')
+
+# --- Browser: German and English, desktop and phone -------------------------------------------------------------------------
+shots = work/'screenshots'
+shots.mkdir(exist_ok=True)
+chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
+
+
+def framed(name, path, width, element, open_details=False):
+    """A screenshot with the element scrolled into view (details opened as a click would), checked for overflow."""
+    frame = work/'browser.html'
+    frame.write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0;display:block}</style><iframe id="f" style="width:%dpx;height:100vh" src="%s"></iframe>'
+                     '<script>document.getElementById("f").onload=function(){const d=this.contentDocument;const o=d.querySelector(%s);if(!o){document.title="MISSING";return}'
+                     '%so.scrollIntoView();document.title=(d.documentElement.scrollWidth>this.clientWidth+1?"OVERFLOW":"FIT")}</script>'
+                     % (width, path, json.dumps(element), 'o.querySelectorAll("details").forEach(x=>x.open=true);' if open_details else ''))
+    target = shots/f'{name}-{width}.png'
+    profile = '--user-data-dir='+str(work/f'chromium-suggest-{width}')
+    subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1400}', '--screenshot='+str(target), profile, address+'/'+frame.name],
+                   capture_output=True, timeout=60)
+    dom = subprocess.run(chromium + ['--virtual-time-budget=8000', '--dump-dom', profile, address+'/'+frame.name], capture_output=True, text=True, timeout=60).stdout
+    check(target.stat().st_size > 5000 and '<title>FIT</title>' in dom, f'{name} {width}: ' + (re.search(r'<title>(.*?)</title>', dom) or [None, 'no title'])[1])
+
+
+for locale in ['de_DE', 'en_US']:
+    lang = locale[:2]
+    for width in [1280, 390]:
+        framed(f'suggest-done-{lang}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}', width, '#mail-reply-suggest')
+        framed(f'suggest-admin-{lang}', f'/admin/ai/index?actor=4&tenant=1&locale={locale}', width, '[data-ai-guideline]', True)
+english = Session(3411, locale='en_US')
+check('Put into reply draft' in section(page(english)) and 'Suggest a reply' in section(page(english)), 'English texts')
+php(f"$db->update('mailsuggest', ['state' => 'queued'], ['mailmessageid = ?' => {MESSAGE}]); echo 'null';")
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        framed(f'suggest-pending-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}&notice=suggest_requested', width, '#mail-reply-suggest')
+php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE}'); $db->query('DELETE FROM maildraft WHERE id = {draft}'); $db->query('DELETE FROM mailguideline');"
+    " $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => " + str(BOX) + "]); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); echo 'null';")
+print(f'PASS: {checks} reply suggestion HTTP, CSRF, rights and browser checks; screenshots in {shots}')

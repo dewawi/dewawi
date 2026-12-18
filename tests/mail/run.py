@@ -134,6 +134,7 @@ try:
     subprocess.run(['php', str(root/'tests/mail/follow.php')], check=True, env=env)
     # The overview of a conversation from stored hints and answers.
     subprocess.run(['php', str(root/'tests/mail/overview.php')], check=True, env=env)
+    subprocess.run(['php', str(root/'tests/mail/suggest.php')], check=True, env=env)
     # AI checks of chosen messages: failure reasons, checks of existing messages by date, selection and repetition.
     subprocess.run(['php', str(root/'tests/mail/ai_select.php')], check=True, env=env)
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/ai_api.py'), str(work)], check=True, env=env)
@@ -167,6 +168,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/triage_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/follow_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/suggest_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/move_flow.py'), str(work), address])
         if not result.returncode:

@@ -506,6 +506,19 @@ class Mail_Service_Compose
 		return $same;
 	}
 
+	/**
+	 * Puts text above the content of an open own draft as its next revision (a reply suggestion, Mail_Service_Suggest):
+	 * nothing of the draft is removed; an editor still open on the previous revision learns of the change (409).
+	 * @return array{id: int, revision: int}
+	 */
+	public function prepend(int $id, int $revision, string $html): array
+	{
+		$body = $html . $this->draft($id)['body'];
+		if (strlen($body) > self::MAX_BODY) throw new DomainException('MAIL_COMPOSE_BODY_TOO_LONG');
+		$this->revise($id, $revision, ['body' => $body]);
+		return ['id' => $id, 'revision' => $revision + 1];
+	}
+
 	/** Whether input for a new message holds nothing of the author's own (only the sender's signature): it is not stored. */
 	public static function blank(array $input): bool
 	{

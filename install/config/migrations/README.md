@@ -113,7 +113,9 @@ asks for a look at the original); existing results get none, it changes no data.
 `mailai.duedate` (the day an AI deadline names unambiguously), `mailfollow` (the open matter as
 members decided it, a confirmed deadline, the follow-up day and private reminders) and
 `mailfollowlog` (who changed it or the processing state, and when, as fixed codes); it creates no rows
-and changes no data. The 1.1.8
+and changes no data. 028 adds `mailguideline` (versions of a tenant's guidelines for reply suggestions)
+and `mailsuggest` (per message and user the requested reply suggestion, its state and text); it creates
+no rows and changes no data. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

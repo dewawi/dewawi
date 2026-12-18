@@ -128,6 +128,32 @@ $test = $s['test']['testresult'] ?? null;
 		<?php endif; ?>
 	</section>
 
+	<?php $guideline = $s['guideline']; ?>
+	<section aria-labelledby="dw-ai-guideline-title" data-ai-guideline="<?php echo (int)($guideline['version'] ?? 0); ?>">
+		<h3 id="dw-ai-guideline-title"><?php echo $e($t('ADMIN_AI_GUIDELINE')); ?></h3>
+		<p><?php echo $e($guideline && $guideline['text'] !== '' ? sprintf($t('ADMIN_AI_GUIDELINE_CURRENT'), (int)$guideline['version'], $time($guideline['created']), $guideline['name'] ?? '') : $t('ADMIN_AI_GUIDELINE_NONE')); ?></p>
+		<details class="dw-ai-access__more">
+			<summary><?php echo $e($t($guideline && $guideline['text'] !== '' ? 'ADMIN_AI_GUIDELINE_EDIT' : 'ADMIN_AI_GUIDELINE_ADD')); ?></summary>
+			<form class="dw-ai-access__form" method="post" action="<?php echo $e($url('guideline')); ?>" data-autosave="false">
+				<input type="hidden" name="version" value="<?php echo (int)($guideline['version'] ?? 0); ?>">
+				<div class="dw-field">
+					<label class="dw-label" for="dw-ai-guideline"><?php echo $e($t('ADMIN_AI_GUIDELINE_TEXT')); ?></label>
+					<textarea class="dw-input" id="dw-ai-guideline" name="text" rows="8" maxlength="<?php echo Mail_Service_Suggest::GUIDELINE; ?>" aria-describedby="dw-ai-guideline-help"><?php echo $e($guideline['text'] ?? ''); ?></textarea>
+					<p class="dw-field__description" id="dw-ai-guideline-help"><?php echo $e(sprintf($t('ADMIN_AI_GUIDELINE_HELP'), Mail_Service_Suggest::GUIDELINE)); ?></p>
+				</div>
+				<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($t('ADMIN_AI_GUIDELINE_SAVE')); ?></button>
+			</form>
+			<?php if (count($s['versions']) > 1): ?>
+			<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_GUIDELINE_VERSIONS')); ?></p>
+			<ul class="dw-ai-access__log" data-ai-guideline-versions>
+				<?php foreach ($s['versions'] as $version): ?>
+				<li><?php echo $e(sprintf($t((int)$version['length'] ? 'ADMIN_AI_GUIDELINE_VERSION' : 'ADMIN_AI_GUIDELINE_VERSION_EMPTY'), (int)$version['version'], $time($version['created']), $version['name'] ?? '')); ?></li>
+				<?php endforeach; ?>
+			</ul>
+			<?php endif; ?>
+		</details>
+	</section>
+
 	<?php if ($stored): ?>
 	<details class="dw-ai-access__more">
 		<summary><?php echo $e($t('ADMIN_AI_REMOVE')); ?></summary>

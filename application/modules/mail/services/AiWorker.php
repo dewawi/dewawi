@@ -22,7 +22,7 @@ final class Mail_Service_AiWorker
 	private const BACKOFF = [120, 600];
 	private const PAUSE = ['auth' => 900, 'tls' => 900, 'server' => 300, 'network' => 300, 'timeout' => 300];
 	// Errors of one message; any other error pauses the access of the item.
-	private const MESSAGE_ERRORS = ['invalid', 'refused', 'request'];
+	public const MESSAGE_ERRORS = ['invalid', 'refused', 'request'];
 	// Access changes seen while reserving one tenant's items in a run before it is left out.
 	private const CHANGES = 3;
 
@@ -31,8 +31,9 @@ final class Mail_Service_AiWorker
 	/**
 	 * @param callable(int, array): ?DEEC_Ai_Provider $providers the access of a tenant (Mail_Service_Ai::access()) as a
 	 *        provider, or null when its key cannot be opened now
-	 * @return array{calls: int, done: int, failed: int, manual: int, discarded: int, waiting: int, queued: int, limited: int, stopped: ?string, blocked: array<string, string>}
-	 *         stopped: 'disabled' while the operator stops every analysis; blocked: tenant id => reason
+	 * @return array{calls: int, done: int, failed: int, manual: int, discarded: int, waiting: int, queued: int, limited: int, stopped: ?string, blocked: array<string, string>, suggested: array}
+	 *         stopped: 'disabled' while the operator stops every analysis; blocked: tenant id => reason; suggested: the
+	 *         reply suggestions written first, within the same calls per run (Mail_Service_Suggest::run())
 	 */
 	public function run(callable $providers): array
 	{
@@ -40,16 +41,23 @@ final class Mail_Service_AiWorker
 		$result = ['calls' => 0, 'done' => 0, 'failed' => 0, 'manual' => 0, 'discarded' => $this->clean(), 'waiting' => 0, 'queued' => 0, 'limited' => 0,
 			'stopped' => $settings['stop'] !== null ? 'disabled' : null, 'blocked' => []];
 		$calls = $full = $bulk = $cache = $changes = [];
+		// The own key of a tenant is opened once per run and stored key, for suggestions and checks alike.
+		$open = static function (int $client, array $access) use (&$cache, $providers): ?DEEC_Ai_Provider {
+			$slot = $client . ':' . $access['keyid'];
+			if (!array_key_exists($slot, $cache)) $cache[$slot] = $providers($client, $access);
+			return $cache[$slot];
+		};
+		// A suggestion was asked for by someone waiting on the message page: written before checks, never while stopped.
+		$result['suggested'] = $result['stopped'] === null ? Mail_Service_Suggest::run($this->db, $open, $settings['run'], $result['blocked']) : null;
+		$result['calls'] = (int)($result['suggested']['calls'] ?? 0);
 		while ($result['stopped'] === null && $result['calls'] < $settings['run'] && ($next = $this->next($calls, $full, $bulk, $result['blocked']))) {
 			[$job, $access] = $next;
 			$client = (int)$job['clientid'];
-			$slot = $client . ':' . $access['keyid'];
-			if (!array_key_exists($slot, $cache)) $cache[$slot] = $providers($client, $access);
-			if (!$cache[$slot] instanceof DEEC_Ai_Provider) {
+			$provider = $open($client, $access);
+			if (!$provider instanceof DEEC_Ai_Provider) {
 				$result['blocked'][$client] = 'key';
 				continue;
 			}
-			$provider = $cache[$slot];
 			$message = $this->db->fetchRow('SELECT id, clientid, mailboxid, subject, bodytext, bodyhtml, attachmentcount, rawsha256, rawpath, rawsize, receivedutc FROM mailmessage WHERE clientid = ? AND id = ?',
 				[$client, (int)$job['mailmessageid']]);
 			if (!$message || !$this->allowed($job, $job['state'])) {
@@ -251,7 +259,6 @@ final class Mail_Service_AiWorker
 		}
 	}
 
-	// Ends or returns the item only while it is still in this state and generation. @return int 1 when changed
 	// Time zone of a tenant (its configuration), for the day a deadline names; UTC when none is set.
 	private function zone(int $client): DateTimeZone
 	{
@@ -259,6 +266,7 @@ final class Mail_Service_AiWorker
 		return new DateTimeZone(in_array($name, timezone_identifiers_list(), true) ? $name : 'UTC');
 	}
 
+	// Ends or returns the item only while it is still in this state and generation. @return int 1 when changed
 	private function finish(array $job, string $state, array $values): int
 	{
 		$values += ['finished' => gmdate('Y-m-d H:i:s'), 'detail' => null];
@@ -336,6 +344,7 @@ final class Mail_Service_AiWorker
 			'items' => array_map('intval', $this->db->fetchPairs('SELECT state, COUNT(*) FROM mailai GROUP BY state ORDER BY state')),
 			'errors' => array_map('intval', $this->db->fetchPairs("SELECT error, COUNT(*) FROM mailai WHERE state IN ('failed', 'manual', 'waiting') AND error IS NOT NULL GROUP BY error ORDER BY error")),
 			'reasons' => array_map('intval', $this->db->fetchPairs("SELECT CONCAT(error, '.', detail), COUNT(*) FROM mailai WHERE state = 'failed' AND detail IS NOT NULL GROUP BY error, detail ORDER BY error, detail")),
+			'suggestions' => array_map('intval', $this->db->fetchPairs('SELECT state, COUNT(*) FROM mailsuggest GROUP BY state ORDER BY state')),
 			'tenants' => $tenants];
 	}
 

@@ -3,11 +3,11 @@
 /**
  * Settings > Company and users > Artificial intelligence: the own AI access of the administrator's home tenant
  * (Admin_Service_Ai). The page is read only; save, remove and test are explicit POST requests with the global CSRF
- * token and the revision of the form, answered by a redirect. Nothing posted is shown again, the key field stays empty.
+ * token and the revision of the form (the reply guidelines: their version), answered by a redirect. Nothing posted is shown again, the key field stays empty.
  */
 class Admin_AiController extends DEEC_Controller_AdminAction
 {
-	private const ACTIONS = ['index' => ['GET', 'HEAD'], 'save' => ['POST'], 'remove' => ['POST'], 'test' => ['POST']];
+	private const ACTIONS = ['index' => ['GET', 'HEAD'], 'save' => ['POST'], 'remove' => ['POST'], 'test' => ['POST'], 'guideline' => ['POST']];
 	private Admin_Service_Ai $ai;
 
 	public function init()
@@ -51,6 +51,16 @@ class Admin_AiController extends DEEC_Controller_AdminAction
 		$this->apply(function (): array {
 			$result = $this->ai->test($this->revision());
 			return ['type' => $result === 'ok' ? 'success' : 'warning', 'message' => 'ADMIN_AI_TEST_' . strtoupper($result)];
+		}, null);
+	}
+
+	public function guidelineAction()
+	{
+		$post = $this->getRequest();
+		$this->apply(function () use ($post): array {
+			$version = (int)filter_var($post->getPost('version'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'default' => -1]]);
+			$saved = $this->ai->saveGuideline($version, is_string($post->getPost('text')) ? $post->getPost('text') : '') === 'saved';
+			return ['type' => $saved ? 'success' : 'info', 'message' => $saved ? 'ADMIN_AI_GUIDELINE_SAVED' : 'ADMIN_AI_GUIDELINE_UNCHANGED'];
 		}, null);
 	}
 

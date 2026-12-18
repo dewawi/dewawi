@@ -307,6 +307,13 @@
 .dw-mail-overview p { margin: 0; font-size: var(--dw-font-size-sm); }
 .dw-mail-overview__source { display: block; font-size: var(--dw-font-size-sm); color: var(--dw-color-text-muted); }
 .dw-mail-overview__line { display: block; }
+.dw-mail-reply-suggest { display: flex; flex-direction: column; gap: var(--dw-space-2); margin: var(--dw-space-3) 0; padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
+.dw-mail-reply-suggest h3 { margin: 0; font-size: var(--dw-font-size-md); }
+.dw-mail-reply-suggest p { margin: 0; overflow-wrap: anywhere; }
+.dw-mail-reply-suggest__text { padding: var(--dw-space-2) var(--dw-space-3); background: var(--dw-color-surface-hover); border-radius: var(--dw-radius-sm); overflow-wrap: anywhere; }
+.dw-mail-reply-suggest__request { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); margin: 0; }
+.dw-mail-reply-suggest__request .dw-select { width: auto; }
+.dw-mail-reply-suggest__request .dw-mail-muted { flex-basis: 100%; }
 .dw-mail-follow__body p, .dw-mail-follow__log ol { margin: 0; }
 .dw-mail-follow__log ol { padding-left: var(--dw-space-4); font-size: var(--dw-font-size-sm); }
 .dw-mail-row-action { margin: var(--dw-space-1) var(--dw-space-2) 0 0; }
@@ -327,6 +334,8 @@
 	.dw-mail-follow .dw-btn, .dw-mail-follow .dw-select, .dw-mail-follow .dw-input { min-height: 44px; }
 	.dw-mail-follow__label { flex-basis: 100%; }
 	.dw-mail-overview > summary { min-height: 44px; }
+	.dw-mail-reply-suggest .dw-btn, .dw-mail-reply-suggest .dw-select { min-height: 44px; }
+	.dw-mail-reply-suggest__request .dw-select { flex: 1; }
 	.dw-mail-overview__list { grid-template-columns: 1fr; gap: var(--dw-space-1); }
 	.dw-mail-overview__list dd + dt { margin-top: var(--dw-space-2); }
 }

@@ -298,6 +298,39 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
+	 * Antwort vorschlagen (op request, with a tone) and In Antwortentwurf übernehmen (op take): Mail_Service_Suggest. A
+	 * request writes nothing but the queued request (the AI worker writes the text); taking it puts it into the user's
+	 * reply draft and opens that draft in the editor. Nothing is sent.
+	 */
+	public function suggestAction()
+	{
+		try {
+			$this->post();
+			$post = $this->getRequest()->getPost();
+			$id = $this->id('id');
+			$context = $this->context($post);
+			$message = $this->inbox()->message($id);
+			$suggest = new Mail_Service_Suggest();
+			$op = is_string($post['op'] ?? null) ? $post['op'] : '';
+			if ($op === 'request') $notice = $suggest->request($message, is_string($post['tone'] ?? null) ? $post['tone'] : '');
+			elseif ($op === 'take') {
+				try {
+					$draft = $suggest->take($message);
+					$this->_helper->redirector->gotoUrl($this->view->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => $draft['id']], 'default', true), ['prependBase' => false]);
+					return;
+				} catch (DomainException $exception) {
+					// A sender to choose first, or a draft that cannot take more text.
+					$notice = $exception->getMessage() === 'MAIL_SUGGEST_SENDER' ? 'suggest_sender' : 'suggest_draft';
+				} catch (RuntimeException $exception) {
+					if (!in_array($exception->getCode(), [409, 410], true)) throw $exception;
+					$notice = 'suggest_draft';
+				}
+			} else throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'message', 'id' => $id] + $context + ['notice' => $notice]);
+	}
+
+	/**
 	 * Mit KI prüfen / Erneut versuchen / Erneut mit KI prüfen / Jetzt prüfen: requests the AI hint of a message of an INBOX
 	 * whose hints are shown (editors of a shared, the owner of a personal mailbox), only from the state the page showed
 	 * (seen): a repeated click or an old form changes nothing. Back to the message, which shows the state.
@@ -595,13 +628,14 @@ class Mail_IndexController extends Zend_Controller_Action
 			$notice = (string)$this->_getParam('notice', '');
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
 				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message),
-				'follow' => (new Mail_Service_Follow($this->zone()))->state($message),
-				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::FOLLOW_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
+				'follow' => (new Mail_Service_Follow($this->zone()))->state($message), 'suggest' => (new Mail_Service_Suggest())->state($message),
+				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];
+	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft'];
 	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 
 	/**
@@ -661,7 +695,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'suggest'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

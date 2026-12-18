@@ -43,7 +43,8 @@
                 {"file": "024-mail-ai-repeat.sql", "depends": ["1.1.9-1.2.0/023-mail-ai-failures.sql"]},
                 {"file": "025-mail-ai-bulk-state.sql", "depends": ["1.1.9-1.2.0/024-mail-ai-repeat.sql"]},
                 {"file": "026-mail-ai-omitted.sql", "depends": ["1.1.9-1.2.0/025-mail-ai-bulk-state.sql"]},
-                {"file": "027-mail-follow-up.sql", "depends": ["1.1.9-1.2.0/026-mail-ai-omitted.sql"]}
+                {"file": "027-mail-follow-up.sql", "depends": ["1.1.9-1.2.0/026-mail-ai-omitted.sql"]},
+                {"file": "028-mail-reply-suggestion.sql", "depends": ["1.1.9-1.2.0/027-mail-follow-up.sql"]}
             ]
         }
     ]

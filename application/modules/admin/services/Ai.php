@@ -69,6 +69,8 @@ final class Admin_Service_Ai
 			'personal' => (int)$this->db->fetchOne("SELECT COUNT(*) FROM mailbox b WHERE b.clientid = ? AND b.type = 'personal' AND b.deleted = 0 AND b.aimode <> 'off' AND " . Mail_Service_Ai::released('b'), [$this->clientId]),
 			'waiting' => ($items['queued'] ?? 0) + ($items['waiting'] ?? 0) + ($items['running'] ?? 0), 'done' => $items['done'] ?? 0, 'failed' => $open['failed'] ?? 0, 'manual' => $open['manual'] ?? 0, 'paused' => $pause['reason'] ?? null,
 			// Names only of accounts of this tenant: an account moved to another tenant shows no profile data from there.
+			// Reply guidelines (Mail_Service_Suggest): the text in effect and earlier versions without their text.
+			'guideline' => Mail_Service_Suggest::guideline($this->db, $this->clientId), 'versions' => Mail_Service_Suggest::versions($this->db, $this->clientId),
 			'log' => $this->db->fetchAll('SELECT l.action, l.created, u.name AS actorname FROM mailaiaccesslog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC LIMIT 10',
 				[$this->clientId])];
 	}
@@ -139,6 +141,18 @@ final class Admin_Service_Ai
 	}
 
 	/**
+	 * Stores the reply guidelines as a new version on top of the version the form showed (Mail_Service_Suggest::saveGuideline()).
+	 * @return string saved or unchanged
+	 * @throws DomainException with a message key
+	 */
+	public function saveGuideline(int $version, string $text): string
+	{
+		$result = Mail_Service_Suggest::saveGuideline($this->db, $this->clientId, $this->userId, $version, $text);
+		if ($result === 'saved') $this->log('guideline');
+		return $result;
+	}
+
+	/**
 	 * Applies a change in one transaction on the locked own entry (created when missing) of the revision the form was
 	 * built from. $change returns the values and the logged actions; nothing is written without an effective action.
 	 */
@@ -175,12 +189,13 @@ final class Admin_Service_Ai
 		}
 	}
 
-	// Drops waiting, queued and running work of the tenant and stops its checks of existing messages.
+	// Drops waiting, queued and running work (checks and reply suggestions) of the tenant and stops its checks of existing messages.
 	private function discard(): void
 	{
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND state = 'active'", [$now, $this->userId, $this->clientId]);
 		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND state IN ('queued', 'waiting', 'running')", [$now, $this->clientId]);
+		$this->db->query("UPDATE mailsuggest SET state = 'discarded', finished = ? WHERE clientid = ? AND state IN ('queued', 'running')", [$now, $this->clientId]);
 	}
 
 	private function log(string $action): void

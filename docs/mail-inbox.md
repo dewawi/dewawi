@@ -1632,8 +1632,9 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
    the empty table `mailaifailure` and `mailai.detail`, `024-mail-ai-repeat` `mailai.checked`,
    taken over from the finish time of existing results, `025-mail-ai-bulk-state` `mailai.bulkstate`,
    empty for existing items, `026-mail-ai-omitted` `mailai.omitted`, empty for existing items,
-   `027-mail-follow-up` `mailai.duedate` and the empty tables `mailfollow` and `mailfollowlog`; back up
-   and check the state before). The update page offers 023 to 027 only on the terminal route (their
+   `027-mail-follow-up` `mailai.duedate` and the empty tables `mailfollow` and `mailfollowlog`,
+   `028-mail-reply-suggestion` the empty tables `mailguideline` and `mailsuggest`; back up
+   and check the state before). The update page offers 023 to 028 only on the terminal route (their
    column definitions with character set and position,
    the foreign key of 023 and the data change of 024 are outside the browser route): after the
    approval it shows the complete command, with `systemUpdates.phpCliPath` set in
@@ -1913,6 +1914,52 @@ overview reuses the hints of the single messages and requests no check. When the
 no hint, it says so (*noch ohne KI-Hinweis – bitte die Nachricht selbst lesen*) instead of taking an
 older one, and the last line counts on how many messages of the other side the overview rests.
 
+### Antwort vorschlagen
+
+On a message of the INBOX whose AI hints are shown and released, an editor of a shared mailbox who
+may send from it, or the owner of a personal mailbox with a usable sender, finds *Antwort
+vorschlagen* below the conversation overview: a tone (*Sachlich*, *Kurz*, *Ausführlich*, *Förmlich*,
+*Persönlich*) and one button, with the note that it counts as one AI request of the daily limit and
+is seen only by its user. Readers, members without the send permission, other folders, mailboxes
+with hints off and tenants without an active access see nothing of it.
+
+- **Request.** A POST with the CSRF token stores the request (`mailsuggest`, one per message and
+  user, with the tone and the version of the guidelines in effect); a second click while it is
+  queued or being written changes nothing. The page says that the suggestion is written in the next
+  run of the AI worker (usually within 5 minutes) and offers *Aktualisieren*; no call is made by
+  opening or requesting.
+- **Writing.** `application/cli/mail-ai.php --mode=run` writes queued suggestions first, oldest
+  first, within the calls per run and the tenant's daily limit, with the tenant's own key, the
+  usual token limit and the same rules as the checks: only while the access is active with the same
+  key, the user may still request it and the message is unchanged (a right withdrawn or a message
+  changed during the call drops the text); a tenant whose limit is reached keeps its suggestions
+  queued; an error of the access stops that tenant for the run (and its checks), and paused tenants
+  wait. A request not written within a day is dropped; a call without an end after ten minutes
+  counts as interrupted. While the operator stops the AI, nothing is written.
+- **Nothing invented.** The instruction treats the mail as data, asks for placeholders in brackets
+  (*[Lieferzeit]*, *[Preis]*) for every fact not in the mail or the guidelines and for a short list of
+  what is missing. The answer is refused (*invalid.invented*) when it contains an email address, a
+  link, an IBAN, an international phone number or an amount of money that neither the mail nor the
+  guidelines contain; an empty text or more than 3,000 characters are refused as well, a list of
+  what is missing longer than 300 characters is left out. Refusals are counted by code in
+  `mailaifailure` and shown on the administrator's page; no content is logged.
+- **Shown and taken over.** Only its user sees the text (escaped), what is missing, when, in which
+  tone and after which guideline version it was written (and that the guidelines changed since).
+  *In Antwortentwurf übernehmen* puts it above the content of the user's newest open reply draft to
+  the message, or into a new reply draft from the message's mailbox with the usual recipients,
+  subject, signature and quote, and opens the editor. Nothing is removed and nothing is sent; an
+  editor still open on the earlier revision of the draft gets the usual conflict instead of
+  overwriting it. When the user must choose a sender first, the page says so.
+- **Guidelines.** Administrators write the tenant's *Antwortleitlinien* on *Einstellungen >
+  Künstliche Intelligenz* (at most 4,000 characters). Each change is a new version
+  (`mailguideline`), saved only on top of the version the form showed; the same text stores
+  nothing, an empty text withdraws them. The page lists the versions with date and author; the
+  change is logged. The text is sent with each suggestion, so it must not contain confidential data.
+- **Switching off.** Switching the access off, removing or replacing the key drops queued
+  suggestions like waiting checks. `mail-ai.php --mode=status` counts suggestions by state.
+- **Data.** Migration `1.1.9-1.2.0/028-mail-reply-suggestion.sql` adds the tables `mailguideline`
+  and `mailsuggest` (removed with its message). Nothing existing is changed.
+
 ### Archivieren, Spam und Papierkorb (E4.3)
 
 Messages of one mailbox can be moved on its mail server into the archive, the junk folder or the
@@ -2019,7 +2066,7 @@ mailbox details name the read state rule and the open changes.
   `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
   `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`, `mailai`,
   `mailaiusage`, `mailaifailure`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`,
-  `mailfollow`, `mailfollowlog`), `files/mail/`
+  `mailfollow`, `mailfollowlog`, `mailguideline`, `mailsuggest`), `files/mail/`
   (originals, draft attachments and prepared sent messages)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
@@ -2202,6 +2249,22 @@ tenant); the old messages stay in the existing mailbox.
   and a tenant without access, confirmed and removed deadlines, no AI call, and a conversation at
   the limit of 50 messages. `tests/mail/follow_flow.py` adds its page in German and English at
   1280/390 px with screenshots of the opened overview.
+  `tests/mail/suggest.php` covers reply suggestions with a stand-in model: the checks of an answer
+  (3,000/3,001 characters, 300/301 for what is missing, empty and extra fields, control and
+  invisible characters, invented addresses, links, phone and bank numbers and amounts, those of the
+  mail or the guidelines allowed), escaping into the editor, guideline versions (stale form, same
+  text, 4,000/4,001 characters, invalid characters), who may request (editor with and without the
+  send permission, reader, other tenant, administrator without membership, other folders, hints
+  off, tenant without access, a personal mailbox with and without its owner's release), one request
+  at a time and only for its user, the worker (guideline and tone sent, one call of the daily limit,
+  limit reached, a right withdrawn before and during the call, a changed message, an access error,
+  an unreadable key, an unreadable message, suggestions before checks within the calls per run, the
+  operator's stop, expiry and interrupted calls, status without content) and taking it into a new
+  and an existing reply draft (nothing lost, a conflict for an open editor, a draft without room, a
+  sent draft). `tests/mail/suggest_flow.py` adds HTTP, CSRF, method and rights checks for requests
+  and guidelines, the way from the request through the worker into the editor, and Chromium in
+  German and English at 1280/390 px with screenshots of the pending and finished suggestion and of
+  the guidelines.
   `tests/mail/move.php` covers moving on the synthetic IMAP server: rights (owner, non-member,
   reader, editor, members with the move permission, administrator, other tenant, tenant switch,
   permission withdrawn between request and execution, invalid ids, targets and tokens), one message

@@ -171,7 +171,8 @@ try:
           and source.sql('SELECT (SELECT COUNT(*) FROM maildraft) + (SELECT COUNT(*) FROM maildraftfile) + (SELECT COUNT(*) FROM mailsend) + (SELECT COUNT(*) FROM mailsendlink)') == '0', 'Upgrade granted sending or created jobs')
     # E4.1/E4.1a: every mailbox keeps its AI hints off; no check is queued or counted and no tenant gets an own AI access.
     check(source.sql("SELECT COUNT(*) FROM mailbox WHERE aimode <> 'off'") == '0' and source.sql('SELECT (SELECT COUNT(*) FROM mailai) + (SELECT COUNT(*) FROM mailaiusage)'
-          ' + (SELECT COUNT(*) FROM mailaiaccess) + (SELECT COUNT(*) FROM mailaiaccesslog) + (SELECT COUNT(*) FROM mailaibulk)') == '0', 'Upgrade switched AI hints on, queued checks or created an AI access')
+          ' + (SELECT COUNT(*) FROM mailaiaccess) + (SELECT COUNT(*) FROM mailaiaccesslog) + (SELECT COUNT(*) FROM mailaibulk)'
+          ' + (SELECT COUNT(*) FROM mailguideline) + (SELECT COUNT(*) FROM mailsuggest)') == '0', 'Upgrade switched AI hints on, queued checks or created an AI access')
 
     # 5. Confirmed assignments through the services, a logged correction and refusals that change nothing.
     changes = source.php('links', json.dumps(ids))
