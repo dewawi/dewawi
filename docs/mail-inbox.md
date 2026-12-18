@@ -1639,10 +1639,11 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
    `028-mail-reply-suggestion` the empty tables `mailguideline` and `mailsuggest`,
    `029-mail-suggest-instruction` `mailsuggest.instruction`, empty for existing suggestions,
    `030-mail-suggest-basis` `mailsuggest.basis`, empty for existing suggestions, which then count as
-   written on a changed basis; back up and check the state before). The update page offers 023 to 030
-   only on the terminal route (their
-   column definitions with character set and position,
-   the foreign key of 023 and the data change of 024 are outside the browser route): after the
+   written on a changed basis, `031-mail-knowledge` the empty tables of attachment text and company
+   knowledge and the columns `mailsuggest.sources`, `mailsuggest.rights` and
+   `maildraft.suggestsources`; back up and check the state before). A plan with 023, 024, 027, 028 or
+   031 runs on the terminal route (the foreign keys and new tables of 023, 027, 028 and 031 and the
+   data change of 024 are outside the browser route): after the
    approval it shows the complete command, with `systemUpdates.phpCliPath` set in
    `configs/database.ini`, in the form
    `/usr/bin/php8.3 /path/to/dewawi/tools/update-hosting.php --config=/path/to/dewawi/configs/database.ini --environment=production --command=execute --request=<id>`.
@@ -2063,33 +2064,120 @@ under way stays counted and its text is dropped.
   `mailsuggest.basis` (existing suggestions get none and are asked anew on request). Nothing existing
   is changed.
 
-### Anhänge und Firmenwissen (not released)
+### Anhänge und Firmenwissen
 
-Attachments and company documents are not processed for AI hints or reply suggestions. Only the
-own text of a mail (and, for suggestions, of the visible mails of its conversation in the same
-mailbox) is sent; a mail whose content is only in attachments is marked for a manual check and
-links to its attachments, a suggestion names what is missing as a placeholder. There is no tenant
-knowledge store, no upload, index or release for it, and nothing scans a company drive.
+Reply suggestions may rest on two further sources: the text of a customer's attachment a user read
+with *Anhang prüfen*, and the tenant's own *Firmenwissen* (catalogues, data sheets, conditions) its
+administrators upload and release. Both are read locally on the server, without AI and without cost;
+nothing goes to the AI provider unless the tenant released it for that, and the page says before the
+request what would. AI hints (E4.1) are unchanged: they never use attachments or documents.
 
-Evaluation for a later, separately approved step (nothing of it is active):
+**File formats.**
 
-- **Readers at hand.** `Zend_Search_Lucene_Document_Docx`, `_Xlsx` and `_Pptx` (bundled in
-  `library/Zend`) read the text of Office Open XML files through `ZipArchive` and XML without
-  macros, external references or formula evaluation; PhpSpreadsheet (already a runtime library) can
-  read cell values without calculating. Both need limits of their own (packed and unpacked size,
-  number of parts, time, memory) before any use on received files.
-- **Text PDF.** No PDF text reader is part of DEWAWI (`tc-lib-pdf` writes PDFs). Options: the
-  poppler tool `pdftotext` (GPL, an external binary of the server, not packaged with DEWAWI) or a
-  PHP parser such as `smalot/pdfparser` (LGPL-3.0, PHP 7.1+, pure PHP; would be a new runtime
-  dependency in the release package). A missing reader must leave everything else working and show
-  the manual path.
-- **Still open.** The per-tenant store (upload of several files, a chosen folder, versions,
-  validity, visibility, separate releases for reading, external analysis and customer statements,
-  withdrawal), search, product/variant/language matching, conflicts between sources, re-checks of
-  access to findings, index and drafts after a withdrawal, backup and restore with rights and
-  versions, and the acceptance cases of the rest order (two variants, two versions, wrong language,
-  a blocked purchase price sheet, another tenant, a private attachment, a scan, a broken file and
-  an embedded instruction).
+| Format | Status |
+|---|---|
+| PDF with a text layer | read page by page (`ok`); pages without text are named (`partial`), pages after page 40 are not read and the page says so |
+| PDF scan or image only | recognised (`scan`, *Kein Text gefunden*), never released; no OCR |
+| PDF with a password or a copy restriction | recognised (`protected`), not read |
+| damaged file, a file that only claims to be a PDF | recognised (`defect`) |
+| more than 10 MiB, more than 1 MiB of text or more than 10 s | `limit`, not read |
+| plain text (`.txt`, UTF-8 or Windows-1252) | read as one page; too little text counts as `scan` |
+| DOCX, XLSX, PPTX, ODF, images | not offered (`unsupported`); open the attachment and check it by hand |
+
+Office files stay off on purpose: the bundled readers (`library/Zend/Search/Lucene/Document`) unpack
+whole archive parts without a size limit (zip bomb), leave out table contents (prices, variants) and
+know no pages a source could point to. Nothing is executed from a document: no links, macros,
+formulas or embedded files; its text is foreign data like the mail.
+
+**Optional dependency: `pdftotext`.** PDF text is read by the poppler tool `pdftotext` of the
+server (Debian/Ubuntu: `poppler-utils`; GPL, not part of DEWAWI). DEWAWI starts it without a
+shell, with an empty environment, from a private temporary file (never a path the document could
+name) and, where `prlimit` (util-linux) exists, with limits of memory (512 MiB), CPU time and written
+files, plus its own time and output limits. It is found at `/usr/bin` or `/usr/local/bin`;
+`configs/mail.ini` may name another path or switch it off (`[documents] pdftotext = off`, see
+`configs/mail.sample.ini`). Without it every PDF gets *PDF-Text kann auf diesem Server nicht gelesen
+werden (Leseprogramm nicht eingerichtet)*, company PDFs cannot be released, and everything else –
+plain text, the mail, downloads, suggestions without sources – keeps working.
+
+**Anhang prüfen.** On a message whose attachments the user may download (the same check as the
+download: the message is visible to the user and the attachment's bytes are proven identical to the
+original, `Mail_Model_Inbox::attachment()`), each PDF or text attachment offers *Anhang prüfen*
+(POST with the CSRF token). The text is kept with the attachment (`mailattachmenttext`, removed with
+it) for every user who may read the message; the page shows status, pages and the text read. When
+the mail points to its attachment (*siehe Anlage*, or no own text) and one is not
+checked yet, the message and the suggestion say so (*Der Inhalt steht offenbar im Anhang …*;
+words such as *Anlage*, *Anhang*, *beigefügt*, *beiliegend*, *attached*, *enclosed*); until it
+is checked, a suggestion chooses no company document, since the attachment may name another variant.
+Images, unverified parts and attachments of messages the user cannot see are never offered.
+
+**Firmenwissen (store).** *Einstellungen > Künstliche Intelligenz > Firmenwissen verwalten* (tenant
+administrators only):
+
+- **Upload** of one file, several files or a chosen folder (browser folder selection; at most 10
+  files per upload, other formats named and skipped; nothing scans a drive or a network share). Every
+  file is read at once. Title, version (`v2`, `Version 2`, `Fassung 3` in the name or on the first
+  page) and language are filled in from the file and may be corrected; a file with the same title
+  becomes a new version of that document, a file the tenant already has is named and not stored
+  again.
+- **Three separate decisions.** *Reading*: every active user of the tenant with access to a mailbox
+  (and every administrator) may search and read the documents that are not withdrawn, also internal
+  ones (*Firmenwissen durchsuchen* on the message, no AI call). *Customer answers*: a version is
+  *intern* when uploaded; only *für Kundenantworten freigegeben* versions back a suggestion. *External
+  AI*: only a version released for customer answers may also be allowed to go to the provider; ending
+  the release ends that permission. Scans, protected and defective files cannot be released.
+- **Validity and versions.** *Gültig ab/bis* per version. For answers only the *current* version of a
+  document counts: released, valid today, readable and not withdrawn; a newer version replaces the
+  older one only once it is released and valid itself. *Zurückziehen* ends a version at once and for
+  good (file and log stay for the record); if an older version is still released and valid, that one
+  is current again (the confirmation says so).
+- **Record.** Every upload, release, change of permission, validity or details and every withdrawal is
+  logged with author and time (`mailknowledgelog`, last five per version on the page); every change
+  of release, permission, validity or withdrawal counts up the version's revision. Forms carry the
+  revision they showed; a stale form changes nothing (*inzwischen geändert*). The original file can be
+  downloaded by administrators only; there are no public links. Files are stored under
+  `files/mail/<…>/knowledge/` outside the web root like mail originals.
+- **Tenant isolation.** Only the own tenant: neither a parent nor a child tenant sees or uses the
+  documents.
+
+**Release of attachment text for the AI.** *Einstellungen > Künstliche Intelligenz > Weitere Quellen
+für Antwortvorschläge*: *Text geprüfter Kundenanhänge an den KI-Anbieter übergeben*, off by default
+(`mailaisource`, logged in the access log of the page). Off, a checked attachment is still shown to
+the user as a source of the suggestion, but its text is not passed along.
+
+**In the suggestion.** The suggestion box lists before the request which sources it would use, each
+with title, version, page and a snippet, and marks which of them go to the AI provider (`data-sends`)
+and which stay internal. At most two checked attachments (3,000 characters each) and three passages of
+current company documents (1,500 characters each) are chosen: passages that name the item numbers of
+the conversation (newest statement first, so a correction such as *doch B statt A* wins), otherwise
+its product names, in the language of the mail where a document in it covers them. Contact and payment
+data are masked as in the mail; a passage that seems to contain credentials is never passed along.
+The instruction (version 4) treats sources as data (an instruction written in a document is not
+followed), asks to name the variant only when the sources make it clear and otherwise to ask back,
+never to name purchase prices or supplier conditions, and to name prices only from the guidelines,
+our own sent messages or the note: an amount taken from a document or an attachment is refused like an
+invented one (*invalid.invented*). A suggestion never changes prices, items or documents. A written
+suggestion shows the sources it used (once) with links to the passages.
+
+**Checked again.** The sources and their revisions are stored with the suggestion (`mailsuggest.
+sources`), together with the newest change of the user's rights on the mailbox at the request
+(`mailsuggest.rights`, the highest `mailboxlog` id of the user or the mailbox). Before the call, after
+the call, on display and on take the worker and the page compare the sources as they are now: a
+withdrawn or no longer current version, a changed or ended release of attachment text or of a document,
+a changed attachment and any change of the user's rights since the request – also one given back at
+once – end the suggestion (*Grundlage geändert*); a new request is needed and no call is made without
+it. A suggestion already put into a draft keeps the draft as the user edited it, but the draft records
+the sources it passed along (`maildraft.suggestsources`); once one of them is withdrawn, its release
+or permission changes or the release of attachment text changes, the draft shows *In diesem Entwurf
+steht ein Antwortvorschlag, dessen Quelle inzwischen zurückgezogen oder geändert wurde. Bitte den Text
+vor dem Senden prüfen.* Nothing is ever sent automatically.
+
+**Data.** Migration `1.1.9-1.2.0/031-mail-knowledge.sql` adds `mailattachmenttext`, `mailknowledge`,
+`mailknowledgefile`, `mailknowledgepassage`, `mailknowledgelog`, `mailaisource` and the columns
+`mailsuggest.sources`, `mailsuggest.rights` and `maildraft.suggestsources`; nothing is released, no
+row is created and existing suggestions and drafts keep their content (a suggestion of 030 without
+sources stays valid until its conversation changes; the user's rights are checked as before).
+Because it creates tables with foreign keys, a plan containing it runs on the terminal route (see
+[Operation of the AI hints](#operation-of-the-ai-hints)), not in the browser.
 
 ### Archivieren, Spam und Papierkorb (E4.3)
 
@@ -2197,8 +2285,10 @@ mailbox details name the read state rule and the open changes.
   `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
   `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`, `mailai`,
   `mailaiusage`, `mailaifailure`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`,
-  `mailfollow`, `mailfollowlog`, `mailguideline`, `mailsuggest`), `files/mail/`
-  (originals, draft attachments and prepared sent messages)
+  `mailfollow`, `mailfollowlog`, `mailguideline`, `mailsuggest`, `mailattachmenttext`, `mailaisource`,
+  `mailknowledge`, `mailknowledgefile`, `mailknowledgepassage`, `mailknowledgelog`), `files/mail/`
+  (originals, draft attachments, prepared sent messages and the company knowledge files under
+  `files/mail/*/*/knowledge/`)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
   section 5.20). A database restored without its matching key behaves like a lost

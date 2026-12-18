@@ -251,6 +251,24 @@ Entwicklungsstand.
   eines Laufs (aufgerundet), Unternehmen abwechselnd; neue Mails und Einzelprüfungen kommen vor der
   Bestandsprüfung, was der Lauf übrig lässt, geht an weitere Vorschläge. Siehe
   [Antwort vorschlagen](docs/mail-inbox.md#antwort-vorschlagen).
+- Anhänge und Firmenwissen für Antwortvorschläge: *Anhang prüfen* liest den Text eines PDF- oder
+  Textanhangs lokal auf dem Server (ohne KI, ohne Kosten; nur Anhänge, die die Person herunterladen
+  darf) und nennt Scans, geschützte, beschädigte und zu große Dateien; verweist eine Mail auf ihre
+  Anlage, weisen Nachricht und Vorschlag auf die fehlende Prüfung hin. Administratoren laden unter
+  *Künstliche Intelligenz → Firmenwissen* Kataloge und Datenblätter hoch (Dateien oder ein gewählter
+  Ordner, kein Laufwerksscan); Titel, Version und Sprache werden vorbelegt. Je Fassung getrennt:
+  Lesen (alle Mitarbeiter mit Postfachzugang, Suche auf der Nachrichtenseite), Freigabe für
+  Kundenantworten (neue Dokumente bleiben intern) und Übergabe an die externe KI; dazu Gültigkeit,
+  Zurückziehen mit sofortiger Wirkung und Protokoll. Eine neue Fassung ersetzt die alte erst, wenn sie
+  freigegeben und gültig ist. Die Übergabe geprüfter Kundenanhänge an die KI ist eine eigene, anfangs
+  ausgeschaltete Freigabe. Der Vorschlag nennt vor der Anforderung seine Quellen mit Titel, Version,
+  Seite und Ausschnitt und was davon an den KI-Anbieter geht, folgt der neuesten Korrektur der
+  Unterhaltung, fragt bei unklarer Variante nach und übernimmt keine Preise aus Dokumenten oder
+  Anhängen. Quellen und Rechte werden vor und nach dem Aufruf, bei Anzeige und bei Übernahme erneut
+  geprüft; nach Rückzug einer Quelle bleibt ein bearbeiteter Entwurf erhalten, wird aber zur Prüfung
+  markiert. Nur das eigene Unternehmen, keine öffentlichen Links. Formate: PDF mit Text und
+  Textdateien; DOCX, XLSX und PPTX werden nicht angeboten. Siehe
+  [Anhänge und Firmenwissen](docs/mail-inbox.md#anhänge-und-firmenwissen).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
   *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten
@@ -921,16 +939,26 @@ Entwicklungsstand.
   (SHA-256 des Verlaufs, aus dem ein Vorschlag geschrieben wurde; Vergleich nach Inhalt). Vorher
   geschriebene Vorschläge bleiben ohne Grundlage und gelten als „Grundlage geändert“ (neu anfordern);
   keine Datenänderung.
+- Migration `1.1.9-1.2.0/031-mail-knowledge.sql` (hängt von 030 ab): Tabellen
+  `mailattachmenttext` (lokal gelesener Anhangtext, mit dem Anhang gelöscht), `mailknowledge`,
+  `mailknowledgefile`, `mailknowledgepassage`, `mailknowledgelog` (Firmenwissen je Unternehmen mit
+  Fassungen, Freigaben und Protokoll), `mailaisource` (Freigabe geprüfter Anhänge für die KI) sowie
+  die Spalten `mailsuggest.sources`, `mailsuggest.rights` und `maildraft.suggestsources`. Nichts wird
+  freigegeben, keine Datenänderung; Vorschläge aus 030 behalten ihre Grundlage.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Die Migrationen `1.1.9-1.2.0/023` bis `030` (KI-Hinweise, Wiedervorlage, Antwortvorschläge) bietet
-  die Updateseite nur über den Terminalweg an: den nach der Freigabe angezeigten Befehl
-  (`tools/update-hosting.php … --command=execute --request=<id>`) einmal als Benutzer des Webservers
-  ausführen. Wiederholen nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein
+- Ein Plan mit einer der Migrationen `1.1.9-1.2.0/023`, `024`, `027`, `028` oder `031` (KI-Hinweise,
+  Wiedervorlage, Antwortvorschläge, Firmenwissen) läuft über den Terminalweg: den nach der Freigabe
+  angezeigten Befehl (`tools/update-hosting.php … --command=execute --request=<id>`) einmal als
+  Benutzer des Webservers ausführen. Wiederholen nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein
   angenommener, aber fehlgeschlagener oder unterbrochener Lauf bleibt in Wartung und wird erst
   geprüft; siehe [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
+- Optional für PDF-Anhänge und Firmenwissen: `pdftotext` (Paket `poppler-utils`) und `prlimit`
+  (`util-linux`) auf dem Server; ohne `pdftotext` werden PDFs nicht gelesen, alles andere bleibt
+  nutzbar. Pfad oder Abschalten über `[documents]` in `configs/mail.ini`. Die Dateien des
+  Firmenwissens liegen unter `files/mail/` und gehören mit der Datenbank in jede Sicherung.
 - `files/mail/` und alle Unterordner müssen echte Verzeichnisse (keine Verknüpfungen) sein, in
   die Webserver und Abruf-Worker schreiben dürfen (gleicher Benutzer oder gemeinsame Gruppe);
   sonst wird jeder Versand aus „E-Mail schreiben“ vor der Übergabe angehalten.
@@ -1161,7 +1189,11 @@ Entwicklungsstand.
   Geldbeträge mit Währungsangabe (nach Wert und Währung, gleich in welcher Schreibweise; Zahlen
   ohne Währung nicht), nicht jede erfundene Zusage oder jedes Datum – der Vorschlag ist vor dem
   Senden zu prüfen. Beträge aus der Kundenmail (z. B. ein Budget) werden gesondert als „Beträge
-  prüfen“ angezeigt; ob der Text sie als Preis zusagt, erkennt DEWAWI nicht. Anhänge und Firmenunterlagen fließen nicht ein. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
+  prüfen“ angezeigt; ob der Text sie als Preis zusagt, erkennt DEWAWI nicht. Anhänge fließen nur
+  nach „Anhang prüfen“ ein, und nur PDF mit Text (höchstens 40 Seiten, 10 MiB) und Textdateien;
+  keine Texterkennung für Scans, keine DOCX-, XLSX- oder PPTX-Dateien. Für Vorschläge wird Firmenwissen über
+  Artikelnummern und Produktnamen gefunden (je Vorschlag höchstens drei Abschnitte), nicht über
+  freie Begriffe; Sprachen Deutsch und Englisch. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
   vor der Migration gespeicherte Nachrichten erscheinen dort erst nach ihrer Ergänzung durch den
   Worker. Beide Ansichten lesen jede Nachricht des Posteingangs einmal; ihre Dauer wächst mit der
   Postfachgröße (bei mehr Nachrichten, als der Datenbank-Puffer hält, mehrere Sekunden).
