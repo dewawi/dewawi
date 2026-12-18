@@ -113,6 +113,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 	<?php endif; ?>
 	<?php echo $this->render('index/follow.phtml'); ?>
 	<?php if ($this->ai) echo $this->render('index/ai.phtml'); ?>
+	<?php if ($this->overview) echo $this->render('index/overview.phtml'); ?>
 	<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?></h2>
 	<dl class="dw-mail-meta">
 		<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt>

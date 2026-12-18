@@ -204,6 +204,13 @@ Entwicklungsstand.
   setzen. Ein Verlauf nennt Änderungen an Vorgang und Bearbeitung mit Person und Zeit (ohne Inhalte);
   es werden keine Erinnerungsmails versendet. Antwortbedürftige Zeilen bieten „Antworten“ (Entwurf,
   nichts wird gesendet). Siehe [Vorgang und Wiedervorlage](docs/mail-inbox.md#vorgang-und-wiedervorlage).
+- Unterhaltung auf einen Blick: Nachrichten einer Unterhaltung zeigen zusammengeklappt, wer dran
+  ist und bis wann; aufgeklappt, was zuerst angefragt wurde, was seitdem kam, unsere Antworten und
+  was jetzt gewünscht ist – jeweils mit Link zur Nachricht, aus den gespeicherten KI-Hinweisen der
+  einzelnen Nachrichten (keine neue Prüfung, keine Kosten). Verknüpft über Message-ID und
+  References, nie über den Betreff; nur sichtbare Nachrichten, KI-Hinweise nur, wo sie für das
+  Postfach freigegeben sind. Siehe
+  [Unterhaltung auf einen Blick](docs/mail-inbox.md#unterhaltung-auf-einen-blick).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
   *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten
@@ -1080,7 +1087,9 @@ Entwicklungsstand.
   bekannt und wird als ungewiss angezeigt; KI-Fristen werden nur bei eindeutigem Wortlaut als Tag
   vorgeschlagen (Hinweise vor Migration 027 erst nach erneuter Prüfung), Zeiträume und vage Angaben
   nie; ein Kalender aller Fristen fehlt. Wiedervorlagen erscheinen nur in DEWAWI, ohne
-  Erinnerungsmail. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
+  Erinnerungsmail. „Unterhaltung auf einen Blick“ fasst nur gespeicherte Hinweise
+  einzelner Nachrichten zusammen (keine KI-Bewertung der ganzen Unterhaltung); eigene Antworten
+  werden genannt, nicht inhaltlich zusammengefasst. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
   vor der Migration gespeicherte Nachrichten erscheinen dort erst nach ihrer Ergänzung durch den
   Worker. Beide Ansichten lesen jede Nachricht des Posteingangs einmal; ihre Dauer wächst mit der
   Postfachgröße (bei mehr Nachrichten, als der Datenbank-Puffer hält, mehrere Sekunden).

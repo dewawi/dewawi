@@ -628,13 +628,13 @@ class Mail_IndexController extends Zend_Controller_Action
 			$position = filter_var($text('person'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => count($addresses) ?: 1]]);
 			if ($position && isset($addresses[$position - 1])) [$person, $kind] = [['address' => $addresses[$position - 1], 'position' => $position], 'contact'];
 			$origin = isset($context['origin']) ? $links->origin($context['origin']) : null;
-			return ['links' => $current, 'thread' => $thread, 'suggestions' => $current['canlink'] ? $links->suggestions($message, $thread) : null, 'find' => $find, 'kind' => $kind,
+			return ['links' => $current, 'thread' => $thread, 'overview' => $this->inbox()->overview($thread), 'suggestions' => $current['canlink'] ? $links->suggestions($message, $thread) : null, 'find' => $find, 'kind' => $kind,
 				'results' => $current['canlink'] && $find !== '' ? $links->search($kind, $find) : null, 'replace' => $replace, 'person' => $person, 'origin' => $origin,
 				'types' => array_values(array_filter(array_keys(Mail_Service_Links::TYPES), [$links, 'allowed']))];
 		} catch (Exception $exception) {
 			if ($exception instanceof RuntimeException && $exception->getCode() === 404) throw $exception;
 			error_log('Mail assignments failed: ' . get_class($exception));
-			return ['links' => null, 'thread' => [], 'origin' => null];
+			return ['links' => null, 'thread' => [], 'overview' => null, 'origin' => null];
 		}
 	}
 
@@ -661,7 +661,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

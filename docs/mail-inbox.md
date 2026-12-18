@@ -1884,6 +1884,35 @@ change. Nothing here sends, moves or closes a message, and no reminder leaves DE
   `mailfollow` (one row per message for the team, `userid` 0, and one per private reminder) and
   `mailfollowlog`, both removed with their message. Nothing existing is changed.
 
+### Unterhaltung auf einen Blick
+
+A message of a conversation of at least two visible messages shows, below its matter and AI hint, a
+folded overview whose summary line says whose turn it is and by when (*Wir sind dran · Frist: Fr.,
+18.12.2026 heute fällig*). Opened, it lists:
+
+- *Angefragt* – the first message of the other side, *Seitdem* – their later ones, *Jetzt
+  gewünscht* – their newest one with its next step: each with the stored AI summary of that message,
+  its date and sender as a link to the message (`#mail-content`), and *beantwortet am …* when an
+  answer of ours followed it.
+- *Unsere Antworten* – messages of the mailbox's own address or with a sent copy of DEWAWI, and
+  answers sent through DEWAWI whose copy is not stored (with who sent them). Our answers are listed,
+  not summarized: outgoing messages are never sent to the AI.
+- *Wer ist dran?* – the other side after our last answer; otherwise as people decided at the newest
+  message (we wait for the customer, the supplier or an internal answer; reply; internal work),
+  *Erledigt* when it is done, *Keine Antwort erbeten* when its hint says so, else us.
+- *Bis wann?* – the deadline of the newest message that names one (confirmed by people, or the day
+  its AI words give, with the words and the date of that message; words without a certain day with
+  *Datum unklar*), and the earliest follow-up of the team. Private reminders never appear.
+
+The conversation is the one of the existing list (*Unterhaltung (n Nachrichten)*): linked by
+`Message-ID`, `In-Reply-To` and `References`, never by subject, at most 50 messages, and only the
+messages this user may read; a private mail of a colleague never appears. Hints are used only where
+they are shown and released for the message's mailbox (shared mailboxes with hints on, personal
+mailboxes released by their owner, a tenant with active access). Nothing is evaluated anew: the
+overview reuses the hints of the single messages and requests no check. When the newest message has
+no hint, it says so (*noch ohne KI-Hinweis – bitte die Nachricht selbst lesen*) instead of taking an
+older one, and the last line counts on how many messages of the other side the overview rests.
+
 ### Archivieren, Spam und Papierkorb (E4.3)
 
 Messages of one mailbox can be moved on its mail server into the archive, the junk folder or the
@@ -1989,7 +2018,8 @@ mailbox details name the read state rule and the open changes.
 - Back up the database (all `mail*` tables, including `mailmessageuser`,
   `mailmessagesource`, `mailfolder`, `mailskip`, `mailboxlog`, `mailmessagelink`,
   `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`, `mailai`,
-  `mailaiusage`, `mailaifailure`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`), `files/mail/`
+  `mailaiusage`, `mailaifailure`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`,
+  `mailfollow`, `mailfollowlog`), `files/mail/`
   (originals, draft attachments and prepared sent messages)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
@@ -2163,6 +2193,15 @@ tenant); the old messages stay in the existing mailbox.
   expires, the request is done), a delivery delay with a deadline in a newsletter layout, a
   filtered pass that finishes no review, and Chromium in German and English at 1280/390 px (folded
   matter, need, follow-up and removal, history, sections) with screenshots.
+  `tests/mail/overview.php` covers the conversation overview on the model: the example of the order
+  (two evaporators, then three, the price confirmed by us, the delivery time asked), the same
+  overview from every message and for readers, non-members, the same subject without references,
+  whose turn it is (decisions, an answer through DEWAWI, a failed send, done), the team follow-up
+  and never a private reminder, a newest message without a hint, a private copy in a colleague's
+  personal mailbox (never shown to others; its hint only after its owner released hints), hints off
+  and a tenant without access, confirmed and removed deadlines, no AI call, and a conversation at
+  the limit of 50 messages. `tests/mail/follow_flow.py` adds its page in German and English at
+  1280/390 px with screenshots of the opened overview.
   `tests/mail/move.php` covers moving on the synthetic IMAP server: rights (owner, non-member,
   reader, editor, members with the move permission, administrator, other tenant, tenant switch,
   permission withdrawn between request and execution, invalid ids, targets and tokens), one message

@@ -1,0 +1,74 @@
+<?php
+// "Unterhaltung auf einen Blick" (Mail_Model_Inbox::overview()), folded below one line with whose turn it is and by when:
+// what was asked first, what came since, our answers, what is wanted now, from the stored hints of the single messages.
+// Every point links to the message it rests on; nothing is evaluated anew and nothing is requested by showing it.
+$e = fn($value) => $this->escape((string)$value);
+$overview = $this->overview;
+$locale = (string)Zend_Registry::get('Zend_Locale');
+$short = new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
+$mailDay = new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName());
+$dayWeek = new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName(), null, 'EEE, ' . $mailDay->getPattern());
+$when = fn(string $utc) => $short->format(new DateTimeImmutable($utc, new DateTimeZone('UTC')));
+$day = fn(string $value) => $dayWeek->format(new DateTimeImmutable($value, $this->zone));
+$today = (new DateTimeImmutable('now', $this->zone))->format('Y-m-d');
+$query = $this->context ? '?' . http_build_query($this->context) : '';
+$link = function (array $event, string $label) use ($e, $query): string {
+	if ($event['id'] === null) return $e($label);
+	if ((int)$event['id'] === (int)$this->message['id']) return '<span aria-current="true">' . $e($label) . '</span>';
+	return '<a href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$event['id']], 'default', true) . $query . '#mail-content') . '">' . $e($label) . '</a>';
+};
+$source = fn(array $event) => '<span class="dw-mail-overview__source">' . $link($event, $when($event['date']) . ' · ' . ($event['fromname'] ?: $event['fromaddress'] ?: $this->translate('MAIL_UNKNOWN_SENDER'))) . '</span>';
+// A message of the other side: its stored summary and next step, or its subject when it has no hint.
+$content = function (array $event, bool $current = false) use ($e, $when): string {
+	if ($event['summary'] !== null) {
+		$html = $e($event['summary']);
+		if ($current && (string)$event['nextstep'] !== '') $html .= '<span class="dw-mail-overview__line">' . $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $event['nextstep'])) . '</span>';
+	} else {
+		$subject = trim((string)$event['subject']) !== '' ? $event['subject'] : $this->translate('MAIL_NO_SUBJECT');
+		$html = $e($subject) . ' <span class="dw-mail-muted dw-mail-inline-text">(' . $e($this->translate($current ? 'MAIL_OVERVIEW_UNCHECKED' : 'MAIL_OVERVIEW_NOHINT')) . ')</span>';
+	}
+	if ($event['answered'] !== null) $html .= ' <span class="dw-mail-muted dw-mail-inline-text">· ' . $e(sprintf($this->translate('MAIL_OVERVIEW_ANSWERED'), $when($event['answered']))) . '</span>';
+	return $html;
+};
+// The source of a point first, then what it says.
+$entry = fn(array $event, bool $current = false) => $source($event) . $content($event, $current);
+$turn = $overview['turn'] === 'waiting' ? 'MAIL_FOLLOW_NEED_WAITING_' . strtoupper((string)$overview['waitingon']) : 'MAIL_OVERVIEW_TURN_' . strtoupper($overview['turn']);
+$due = $overview['due'];
+$dueText = $words = null;
+if ($due) {
+	$words = !(int)$due['deadlineset'] && (string)$due['deadline'] !== '' ? $due['deadline'] : null;
+	$dueText = $due['due'] !== null
+		? sprintf($this->translate('MAIL_OPEN_DEADLINE_DAY'), $day($due['due'])) . ($due['due'] < $today ? ' ' . $this->translate('MAIL_FOLLOW_OVERDUE') : ($due['due'] === $today ? ' ' . $this->translate('MAIL_FOLLOW_TODAY') : ''))
+		: sprintf($this->translate('MAIL_OPEN_DEADLINE'), $words, $mailDay->format(new DateTimeImmutable($due['date'], new DateTimeZone('UTC'))));
+}
+$followup = $overview['followup'] ? sprintf($this->translate('MAIL_OPEN_FOLLOWUP'), $day($overview['followup']['followup'])) : null;
+?>
+<details class="dw-mail-overview" id="mail-overview">
+	<summary><strong><?php echo $e($this->translate('MAIL_OVERVIEW')); ?></strong>
+		<span class="dw-mail-muted" data-mail-overview-summary><?php echo $e(implode(' · ', array_filter([$this->translate($turn), $dueText, $followup]))); ?></span></summary>
+	<dl class="dw-mail-overview__list">
+		<dt><?php echo $e($this->translate('MAIL_OVERVIEW_ASKED')); ?></dt>
+		<dd data-mail-overview="asked"><?php echo $entry($overview['asked'], $overview['latest'] === null); ?></dd>
+		<?php if ($overview['since']): ?>
+		<dt><?php echo $e($this->translate('MAIL_OVERVIEW_SINCE')); ?></dt>
+		<dd data-mail-overview="since"><ul><?php foreach ($overview['since'] as $event): ?><li><?php echo $entry($event); ?></li><?php endforeach; ?></ul></dd>
+		<?php endif; ?>
+		<?php if ($overview['ours']): ?>
+		<dt><?php echo $e($this->translate('MAIL_OVERVIEW_OURS')); ?></dt>
+		<dd data-mail-overview="ours"><ul><?php foreach ($overview['ours'] as $event): ?><li><?php echo $source($event); ?><?php if ($event['id'] === null): ?> <span class="dw-mail-muted">(<?php echo $e($this->translate('MAIL_OVERVIEW_SENT')); ?>)</span><?php endif; ?></li><?php endforeach; ?></ul></dd>
+		<?php endif; ?>
+		<?php if ($overview['latest']): ?>
+		<dt><?php echo $e($this->translate('MAIL_OVERVIEW_LATEST')); ?></dt>
+		<dd data-mail-overview="latest"><?php echo $entry($overview['latest'], true); ?></dd>
+		<?php endif; ?>
+		<dt><?php echo $e($this->translate('MAIL_OVERVIEW_TURN')); ?></dt>
+		<dd data-mail-overview="turn"><?php echo $e($this->translate($turn)); ?></dd>
+		<dt><?php echo $e($this->translate('MAIL_OVERVIEW_DUE')); ?></dt>
+		<dd data-mail-overview="due"><?php if ($dueText || $followup): ?>
+			<?php if ($dueText): ?><?php echo $e($dueText); ?><?php if ($due['due'] !== null): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $link($due, $words !== null ? sprintf($this->translate('MAIL_OPEN_DEADLINE_SOURCE'), $words, $mailDay->format(new DateTimeImmutable($due['date'], new DateTimeZone('UTC'))))
+				: sprintf($this->translate('MAIL_OVERVIEW_CONFIRMED'), $mailDay->format(new DateTimeImmutable($due['date'], new DateTimeZone('UTC'))))); ?></span><?php else: ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $link($due, $this->translate('MAIL_OPEN_DEADLINE_CONFIRM')); ?></span><?php endif; ?><?php endif; ?>
+			<?php if ($followup): ?><span class="dw-mail-overview__line"><?php echo $e($followup); ?> <span class="dw-mail-muted dw-mail-inline-text">(<?php echo $link($overview['followup'], sprintf($this->translate('MAIL_OVERVIEW_MAIL'), $mailDay->format(new DateTimeImmutable($overview['followup']['date'], new DateTimeZone('UTC'))))); ?>)</span></span><?php endif; ?>
+			<?php else: ?><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_FOLLOW_DEADLINE_NONE')); ?></span><?php endif; ?></dd>
+	</dl>
+	<p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_OVERVIEW_BASIS'), $overview['checked'], $overview['inbound'])); ?></p>
+</details>

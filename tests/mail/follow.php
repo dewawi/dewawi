@@ -213,4 +213,6 @@ $zone = new DateTimeZone((string)($db->fetchOne('SELECT timezone FROM config WHE
 $expected = Mail_Service_Deadline::resolve('bis morgen', (string)$db->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$asked]), $zone);
 $job = $db->fetchRow('SELECT state, deadline, duedate FROM mailai WHERE mailmessageid = ?', [$asked]);
 check($job['state'] === 'done' && $job['deadline'] === 'bis morgen' && $job['duedate'] === $expected && $expected !== null, 'The worker stores the words and the day they name: ' . json_encode($job));
+// Later suites expect no mailbox of these with hints switched on.
+$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team]]);
 echo "PASS: $checks open matter and follow-up checks\n";

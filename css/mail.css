@@ -296,6 +296,17 @@
 .dw-mail-follow__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1) var(--dw-space-2); }
 .dw-mail-follow__label { min-width: 9rem; font-weight: 600; }
 .dw-mail-follow__form { display: inline-flex; align-items: center; gap: var(--dw-space-1); }
+.dw-mail-overview { margin: var(--dw-space-3) 0; padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
+.dw-mail-overview > summary { cursor: pointer; overflow-wrap: anywhere; }
+.dw-mail-overview > summary .dw-mail-muted { margin-left: var(--dw-space-2); }
+.dw-mail-overview__list { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: var(--dw-space-2) var(--dw-space-3); margin: var(--dw-space-2) 0; }
+.dw-mail-overview__list dt { font-weight: 600; }
+.dw-mail-overview__list dd { margin: 0; overflow-wrap: anywhere; }
+.dw-mail-overview__list ul { margin: 0; padding-left: var(--dw-space-4); }
+.dw-mail-overview__list li + li { margin-top: var(--dw-space-1); }
+.dw-mail-overview p { margin: 0; font-size: var(--dw-font-size-sm); }
+.dw-mail-overview__source { display: block; font-size: var(--dw-font-size-sm); color: var(--dw-color-text-muted); }
+.dw-mail-overview__line { display: block; }
 .dw-mail-follow__body p, .dw-mail-follow__log ol { margin: 0; }
 .dw-mail-follow__log ol { padding-left: var(--dw-space-4); font-size: var(--dw-font-size-sm); }
 .dw-mail-row-action { margin: var(--dw-space-1) var(--dw-space-2) 0 0; }
@@ -315,6 +326,9 @@
 	.dw-mail-follow > summary { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }
 	.dw-mail-follow .dw-btn, .dw-mail-follow .dw-select, .dw-mail-follow .dw-input { min-height: 44px; }
 	.dw-mail-follow__label { flex-basis: 100%; }
+	.dw-mail-overview > summary { min-height: 44px; }
+	.dw-mail-overview__list { grid-template-columns: 1fr; gap: var(--dw-space-1); }
+	.dw-mail-overview__list dd + dt { margin-top: var(--dw-space-2); }
 }
 
 /* Moving on the mail server (E4.3): the bar of a list of one mailbox, the selection column and the outcome. */

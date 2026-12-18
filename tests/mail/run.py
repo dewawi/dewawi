@@ -132,6 +132,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/move.php')], check=True, env=env)
     # Open matters decided by people, deadlines and follow-ups.
     subprocess.run(['php', str(root/'tests/mail/follow.php')], check=True, env=env)
+    # The overview of a conversation from stored hints and answers.
+    subprocess.run(['php', str(root/'tests/mail/overview.php')], check=True, env=env)
     # AI checks of chosen messages: failure reasons, checks of existing messages by date, selection and repetition.
     subprocess.run(['php', str(root/'tests/mail/ai_select.php')], check=True, env=env)
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/ai_api.py'), str(work)], check=True, env=env)

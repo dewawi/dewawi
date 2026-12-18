@@ -548,6 +548,63 @@ class Mail_Model_Inbox
 		return array_values($found);
 	}
 
+	/**
+	 * "Unterhaltung auf einen Blick" of a conversation (thread(), oldest first): what was asked first, what came since,
+	 * what we answered, what is wanted now, whose turn it is and by when. It rests only on what is stored: the visible
+	 * messages, their AI hints where hints are shown and released for their mailbox, the answers sent through DEWAWI or
+	 * from the mailbox's own address and the matters people set (Mail_Service_Follow, never private reminders). Nothing is
+	 * evaluated anew; every point names the message it rests on, and a newest message without a hint is said to be
+	 * unchecked instead of being filled from an older one. Null for a single message.
+	 * @return ?array{asked: array, since: array[], latest: ?array, ours: array[], turn: string, waitingon: ?string, due: ?array, followup: ?array, checked: int, inbound: int}
+	 */
+	public function overview(array $thread): ?array
+	{
+		if (count($thread) < 2) return null;
+		$ids = implode(',', array_map('intval', array_column($thread, 'id')));
+		$ai = Mail_Service_Ai::enabled($this->clientId) ? "(a.checked IS NOT NULL AND b.aimode <> 'off' AND " . $this->aiReleased() . ')' : '0';
+		$rows = $this->db->fetchAssoc("SELECT m.id, m.receivedutc AS date, m.fromname, m.fromaddress, m.subject,"
+			. " (m.fromaddress <=> b.address OR EXISTS (SELECT 1 FROM mailsend s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id)) AS ours,"
+			. " IF($ai, a.summary, NULL) AS summary, IF($ai, a.reply, NULL) AS reply, IF($ai, a.nextstep, NULL) AS nextstep, IF($ai, a.deadline, NULL) AS deadline,"
+			. " IF(f.deadlineset <=> 1, f.deadline, IF($ai, a.duedate, NULL)) AS due, f.deadlineset, f.need, f.waitingon, f.followup, m.workstate, m.mark"
+			. " FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid LEFT JOIN mailai a ON a.clientid = m.clientid AND a.mailmessageid = m.id"
+			. " LEFT JOIN mailfollow f ON f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid = 0 WHERE m.clientid = ? AND m.id IN ($ids)", [$this->clientId]);
+		// Answers sent through DEWAWI whose copy is not among the visible messages.
+		$sent = $this->db->fetchAll("SELECT s.sourceid, s.finished AS date, u.name FROM mailsend s LEFT JOIN user u ON u.id = s.userid AND u.clientid = s.clientid"
+			. " WHERE s.clientid = ? AND s.sourceid IN ($ids) AND s.kind IN ('reply', 'replyall') AND s.state IN ('accepted', 'partial') AND (s.mailmessageid IS NULL OR s.mailmessageid NOT IN ($ids))", [$this->clientId]);
+		$events = [];
+		foreach ($thread as $message) if (isset($rows[(int)$message['id']])) $events[] = ['id' => (int)$message['id']] + $rows[(int)$message['id']];
+		foreach ($sent as $row) $events[] = ['id' => null, 'date' => $row['date'], 'fromname' => $row['name'], 'ours' => 1, 'source' => (int)$row['sourceid']];
+		usort($events, fn(array $a, array $b) => [$a['date'], (int)$a['id']] <=> [$b['date'], (int)$b['id']]);
+		// Each message of the other side with the first answer of ours after it.
+		foreach ($events as $index => $event) {
+			if ((int)$event['ours']) continue;
+			$events[$index]['answered'] = null;
+			foreach (array_slice($events, $index + 1) as $later) if ((int)$later['ours']) { $events[$index]['answered'] = $later['date']; break; }
+		}
+		$inbound = array_values(array_filter($events, fn(array $event) => !(int)$event['ours']));
+		$ours = array_values(array_filter($events, fn(array $event) => (int)$event['ours']));
+		if (!$inbound) return null;
+		$last = end($events);
+		$latest = end($inbound);
+		// Whose turn: the other side after our last answer, else as people decided, else as the newest hint says.
+		$turn = match (true) {
+			(bool)(int)$last['ours'] => 'them',
+			$latest['workstate'] === 'done' || $latest['mark'] === 'done' => 'done',
+			$latest['need'] === 'waiting' => 'waiting',
+			in_array($latest['need'], ['reply', 'internal'], true) => 'us',
+			$latest['reply'] === 'nein' => 'none',
+			default => 'us',
+		};
+		// By when: the deadline of the newest message that names one, and the earliest follow-up of the team.
+		$due = null;
+		foreach (array_reverse($inbound) as $event) if ($event['due'] !== null || (!(int)$event['deadlineset'] && (string)$event['deadline'] !== '')) { $due = $event; break; }
+		$followups = array_filter($inbound, fn(array $event) => $event['followup'] !== null);
+		usort($followups, fn(array $a, array $b) => $a['followup'] <=> $b['followup']);
+		return ['asked' => $inbound[0], 'since' => array_slice($inbound, 1, -1), 'latest' => count($inbound) > 1 ? $latest : null, 'ours' => $ours, 'turn' => $turn,
+			'waitingon' => $turn === 'waiting' ? $latest['waitingon'] : null, 'due' => $due, 'followup' => $followups[0] ?? null,
+			'checked' => count(array_filter($inbound, fn(array $event) => $event['summary'] !== null)), 'inbound' => count($inbound)];
+	}
+
 	// An active member of the message's mailbox with the edit permission; $user is a user id or a column.
 	private function editor(string $user): string
 	{
