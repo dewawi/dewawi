@@ -2777,6 +2777,25 @@ taken over without searching; only messages without one are compared (EXAMINE, F
 Message-ID and the content of at most ten candidates). No message has to be opened to move it, and
 moving, the move back and the following retrievals caused no AI call and no work item.
 
+### Open matters, conversation and suggestion measurements (027/028)
+
+One-off measurement on the disposable fixture of `tests/mail/inbox.php` (isolated MariaDB 10.11,
+synthetic data, no key, no network; medians of seven runs): one shared mailbox with 60,400 messages,
+400 arrivals of one day imported through the real import (3.6 s), 5,000 AI hints done and 5,000 queued
+for a check of existing messages, 5,000 queued reply suggestions.
+
+| Measured | Time |
+|---|---|
+| *Was ist offen?*, first page, 1,500 open requests among 60,400 messages | 0.73 s → 0.14 s (done matters excluded before ranking) |
+| *Was ist offen?*, first page, all 60,400 messages open requests | 0.74–0.80 s (every message is ranked) |
+| List page *Alle* | 80–170 ms |
+| Message page: conversation with overview / suggestion state / matter state | 0.3 / 0.8 / 0.4 ms |
+| Next queued suggestion (5,000 queued; full read of the queue, which is small in practice) | 1.4 ms |
+| Worker run without a usable key (suggestions, checks, cleanup) / status for the administrator | 19 / 2.9 ms |
+
+The open view still reads each message of the place once, but ranks only those not done, so its cost
+grows mainly with the number of open requests.
+
 ## Architecture decisions (E1B.4)
 
 Decided for the further development of the email module; this block implements

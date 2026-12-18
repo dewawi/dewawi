@@ -301,7 +301,8 @@ class Mail_Model_Inbox
 				// The matter as people decided it, and this user's private reminder (Mail_Service_Follow).
 				->joinLeft(['mf' => 'mailfollow'], 'mf.clientid = m.clientid AND mf.mailmessageid = m.id AND mf.userid = 0', [])
 				->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), []);
-			if ($filter['view'] === 'open') $select->where($this->rank($zone) . ' > 0');
+			// Done matters rank 0 (rank()); excluding them first keeps a large mailbox's done messages out of the ranking.
+			if ($filter['view'] === 'open') $select->where("(m.workstate IS NULL OR m.workstate <> 'done' OR b.type <> 'shared') AND (m.mark IS NULL OR m.mark <> 'done' OR b.type <> 'personal')")->where($this->rank($zone) . ' > 0');
 			else $select->where($this->tidyKind() . ' IS NOT NULL');
 			if ($filter['group'] !== '') {
 				[$group, $kind, $key] = explode('.', $filter['group']);

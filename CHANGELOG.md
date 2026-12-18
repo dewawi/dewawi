@@ -342,6 +342,8 @@ Entwicklungsstand.
   Filtern und Seite; ohne Listenkontext zum Ordner der Nachricht.
 - Posteingang: Nachrichten ohne Suchtext findet der Abruf über einen Index statt die ganze
   Nachrichtentabelle zu lesen (20.000 Nachrichten: 1 statt 20.001 gelesene Zeilen je Start).
+- „Was ist offen?“ bewertet erledigte Anfragen nicht mehr einzeln: In einem Postfach mit 60.400
+  Nachrichten, davon 1.500 offen, erscheint die erste Seite in 0,14 statt 0,73 s.
 - Gesendete Nachrichten speichern Empfänger, Kopie, Blindkopie und Betreff vollständig statt nach
   255 Zeichen abzuschneiden, und Texte mit Zeichen außerhalb der Basisebene (z. B. Emojis in
   zitierten Kundennachrichten) unverändert.
