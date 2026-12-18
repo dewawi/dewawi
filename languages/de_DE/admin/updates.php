@@ -38,6 +38,7 @@
     'UPDATES_MIGRATION_MAIL_SUGGEST_INSTRUCTION' => 'E-Mail: Hinweis der antwortenden Person für einen Antwortvorschlag',
     'UPDATES_MIGRATION_MAIL_SUGGEST_BASIS' => 'E-Mail: Grundlage eines Antwortvorschlags (Vergleich nach Inhalt)',
     'UPDATES_MIGRATION_MAIL_KNOWLEDGE' => 'E-Mail: geprüfte Anhänge und freigegebenes Firmenwissen für Antwortvorschläge',
+    'UPDATES_MIGRATION_MAIL_DOCUMENTS' => 'Unterlagen: Ordner, Freigaben und Angaben zum gemeinsamen Bestand',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

@@ -37,4 +37,5 @@
 	'NAV_MENU' => 'Menü',
 	'MENU_SHOP_ORDERS' => 'Shop-Bestellungen',
 	'MENU_MAIL' => 'E-Mail',
+	'MENU_DOCUMENTS' => 'Unterlagen',
 );

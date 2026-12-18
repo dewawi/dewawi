@@ -257,7 +257,7 @@ Entwicklungsstand.
   Anlage, weisen Nachricht und Vorschlag auf die fehlende Prüfung hin. Administratoren laden unter
   *Künstliche Intelligenz → Firmenwissen* Kataloge und Datenblätter hoch (Dateien oder ein gewählter
   Ordner, kein Laufwerksscan); Titel, Version und Sprache werden vorbelegt. Je Fassung getrennt:
-  Lesen (alle Mitarbeiter mit Postfachzugang, Suche auf der Nachrichtenseite), Freigabe für
+  Lesen (neue Unterlagen zunächst nur Verwalter, siehe *Unterlagen*; Suche auf der Nachrichtenseite), Freigabe für
   Kundenantworten (neue Dokumente bleiben intern) und Übergabe an die externe KI; dazu Gültigkeit,
   Zurückziehen mit sofortiger Wirkung und Protokoll. Eine neue Fassung ersetzt die alte erst, wenn sie
   freigegeben und gültig ist. Die Übergabe geprüfter Kundenanhänge an die KI ist eine eigene, anfangs
@@ -269,6 +269,32 @@ Entwicklungsstand.
   markiert. Nur das eigene Unternehmen, keine öffentlichen Links. Formate: PDF mit Text und
   Textdateien; DOCX, XLSX und PPTX werden nicht angeboten. Siehe
   [Anhänge und Firmenwissen](docs/mail-inbox.md#anhänge-und-firmenwissen).
+- Unterlagen: zentrale, private Ablage je Unternehmen als eigene Funktion im Hauptmenü
+  (`/documents`), unabhängig von Postfach und KI und für weitere Module vorgesehen, mit
+  Ordnerbaum, Pfad, Suche und je Datei sichtbarer Wirkung (*Kundenantwort*, *KI-Auszug*,
+  *Versand*). Lesen und Verwalten sind ein eigenes Recht in der vorhandenen Rechtematrix
+  (*DEFAULT* › *documents*: *Ansehen* liest, *Bearbeiten* verwaltet; Administratoren verwalten
+  immer); es wird niemandem automatisch erteilt. Freigaben werden einmal am Ordner entschieden (*Sehen dürfen*, *Für
+  Kundenantworten*, *Auszüge an externe KI*, *Ganze Datei versenden*, je *Ja*, *Nein* oder *Wie
+  darüber*) und gelten für alles darunter; ein *Nein* auf irgendeiner Ebene gewinnt, ein Dokument
+  in mehreren Ordnern erhält die strengste Regel. Vor dem Hochladen steht, wer die Dateien sehen
+  wird; neue, nicht zugeordnete Unterlagen sieht zunächst nur der Verwalter. Verschieben, Ablegen,
+  Herausnehmen, Ordner verschieben und Zuordnen einer Fassung, die Lesern mehr erlauben
+  würden, nennen vorher die Anzahl betroffener Dokumente und ändern erst nach Bestätigung; eine
+  Einschränkung wirkt sofort. Mehrfachauswahl zum Verschieben, Ablegen, Freigeben und Korrigieren
+  der Angaben. Art, Hersteller, Modell und Artikelnummer werden aus Dateiname, Ordner und
+  Stammdaten vorbelegt, Unklares bleibt leer und wird als *Angaben prüfen* markiert. Gleiche
+  Dateien werden nicht doppelt gespeichert, ein gleichnamiger Upload wird zur nächsten Fassung.
+  Die Dokumentseite zeigt Ablageorte, Angaben, die Freigaben der Fassung, den gelesenen Text je
+  Seite, alle Fassungen und für Verwalter Verlauf, Zurückziehen und Zuordnen. Bestehendes
+  Firmenwissen behält Fassungen, Freigaben und genau seine Reichweite (*bisherige Freigabe: alle
+  mit E-Mail-Zugang*, auf der Nachrichtenseite und in Vorschlägen wie bisher), erreicht keine
+  neuen Leser ohne E-Mail-Zugang, steht unter *Ohne Ordner* und lässt sich gebündelt ablegen oder
+  eingrenzen. Jede
+  Änderung einer Freigabe oder Ablage zählt die Revision der betroffenen Fassungen hoch, sodass
+  ältere Vorschläge, Entwürfe und Auszüge auch bei sofortiger Neuvergabe abgelehnt oder zur Prüfung
+  markiert werden. Leser sehen weder Namen noch Anzahl verborgener Dokumente. Nur das eigene
+  Unternehmen. Siehe [Unterlagen](docs/documents.md).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
   *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten
@@ -467,6 +493,10 @@ Entwicklungsstand.
 
 ### Sicherheit
 
+- Dateien im Browser ansehen: Der allgemeine Sicherheitskopf ersetzte bisher die eigene
+  `Content-Security-Policy` einer Seite, sodass die Sandbox für angezeigte Dateien (Kontaktanhänge,
+  Belegdateien, Rechnungs-PDF, Unterlagen) im internen Bereich verloren ging. Eine eigene Richtlinie
+  bleibt jetzt erhalten und erhält zusätzlich `frame-ancestors 'self'`.
 - E-Mail: Postfächer werden nur noch im eigenen Heimatmandanten des Kontos gelesen, eingerichtet
   und beschrieben. Ein Benutzer, der in einen anderen Heimatmandanten verschoben wurde, konnte
   nach einem Mandantenwechsel zurück in den bisherigen Mandanten dessen Postfächer über die dort
@@ -1004,16 +1034,28 @@ Entwicklungsstand.
   Fassungen, Freigaben und Protokoll), `mailaisource` (Freigabe geprüfter Anhänge für die KI) sowie
   die Spalten `mailsuggest.sources`, `mailsuggest.rights` und `maildraft.suggestsources`. Nichts wird
   freigegeben, keine Datenänderung; Vorschläge aus 030 behalten ihre Grundlage.
+- Migration `1.1.9-1.2.0/032-mail-documents.sql` (hängt von 031 ab): Tabellen
+  `mailknowledgefolder` und `mailknowledgeplace` (Ordner und Ablageorte der Unterlagen), Angaben
+  (`manufacturer`, `model`, `itemnumber`, `doctype`, `unclear`) und eigene Freigaben (`readers`,
+  `answers`, `external`, `send`) in `mailknowledge`, `mailknowledgefile.audience`/`external`
+  dürfen leer sein (wie der Ordner), neu `mailknowledgefile.send` sowie Dokument und Ordner in
+  `mailknowledgelog`. Datenänderung: vorhandene Dokumente erhalten `readers = 'email'`, also genau
+  ihre bisherige Reichweite (alle mit E-Mail-Zugang); Freigaben, Revisionen und Protokoll bleiben,
+  kein Ordner wird angelegt, kein Recht erteilt.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Ein Plan mit einer der Migrationen `1.1.9-1.2.0/023`, `024`, `027`, `028` oder `031` (KI-Hinweise,
-  Wiedervorlage, Antwortvorschläge, Firmenwissen) läuft über den Terminalweg: den nach der Freigabe
+- Ein Plan mit einer der Migrationen `1.1.9-1.2.0/023`, `024`, `027`, `028`, `031` oder `032`
+  (KI-Hinweise, Wiedervorlage, Antwortvorschläge, Firmenwissen, Unterlagen) läuft über den Terminalweg: den nach der Freigabe
   angezeigten Befehl (`tools/update-hosting.php … --command=execute --request=<id>`) einmal als
   Benutzer des Webservers ausführen. Wiederholen nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein
   angenommener, aber fehlgeschlagener oder unterbrochener Lauf bleibt in Wartung und wird erst
   geprüft; siehe [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
+- Nach 032: Wer *Unterlagen* lesen oder verwalten soll, erhält das Recht unter *Benutzer bearbeiten*
+  › *Berechtigungen* › *DEFAULT* › *documents* (*Ansehen* bzw. *Bearbeiten*); Administratoren
+  verwalten ohne weiteres Recht. Bestehendes Firmenwissen bleibt ohne dieses Recht für alle mit
+  E-Mail-Zugang lesbar; neue Unterlagen erscheinen in Vorschlägen nur für Benutzer mit Leserecht.
 - Optional für PDF-Anhänge und Firmenwissen: `pdftotext` (Paket `poppler-utils`) und `prlimit`
   (`util-linux`) auf dem Server; ohne `pdftotext` werden PDFs nicht gelesen, alles andere bleibt
   nutzbar. Pfad oder Abschalten über `[documents]` in `configs/mail.ini`. Die Dateien des

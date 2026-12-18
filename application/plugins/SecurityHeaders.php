@@ -19,7 +19,9 @@ class Application_Plugin_SecurityHeaders extends Zend_Controller_Plugin_Abstract
 		if (!$publicSite) {
 			$response->setHeader('X-Robots-Tag', 'noindex, nofollow', true);
 			$response->setHeader('X-Frame-Options', 'SAMEORIGIN', true);
-			$response->setHeader('Content-Security-Policy', "frame-ancestors 'self'", true);
+			// A policy a page set itself (e.g. the sandbox of a file shown in the browser) stays and gets the frame rule.
+			$policy = $this->header($response, 'Content-Security-Policy');
+			$response->setHeader('Content-Security-Policy', $policy === null ? "frame-ancestors 'self'" : (str_contains($policy, 'frame-ancestors') ? $policy : $policy . "; frame-ancestors 'self'"), true);
 			return;
 		}
 
@@ -30,10 +32,15 @@ class Application_Plugin_SecurityHeaders extends Zend_Controller_Plugin_Abstract
 
 	private function hasHeader(Zend_Controller_Response_Http $response, string $name): bool
 	{
+		return $this->header($response, $name) !== null;
+	}
+
+	private function header(Zend_Controller_Response_Http $response, string $name): ?string
+	{
 		foreach ($response->getHeaders() as $header) {
-			if (strcasecmp($header['name'], $name) === 0) return true;
+			if (strcasecmp($header['name'], $name) === 0) return (string)$header['value'];
 		}
 
-		return false;
+		return null;
 	}
 }

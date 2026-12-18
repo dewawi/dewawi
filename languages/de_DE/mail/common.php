@@ -1020,4 +1020,10 @@ return [
 	'MAIL_KNOWLEDGE_NOT_CURRENT' => 'ältere oder nicht gültige Fassung – nicht für Antworten verwendet',
 	'MAIL_KNOWLEDGE_FREE' => 'Suche und Ansicht bleiben im Unternehmen und kosten nichts.',
 	'MAIL_KNOWLEDGE_BACK' => 'Zurück zur Nachricht',
+	'MAIL_SUGGEST_SOURCE_HIDDEN' => 'Unterlage, die Sie nicht mehr sehen dürfen',
+	'MAIL_KNOWLEDGE_CONFLICT' => 'Die Fassung wurde inzwischen geändert. Bitte die Seite neu laden.',
+	'MAIL_KNOWLEDGE_INVALID' => 'Die Angaben sind nicht gültig.',
+	'MAIL_KNOWLEDGE_NO_READER' => 'Auf dem Server ist kein PDF-Leser eingerichtet.',
+	'MAIL_KNOWLEDGE_UNREADABLE' => 'Ohne lesbaren Text kann die Fassung nicht für Kundenantworten freigegeben werden.',
+	'MAIL_KNOWLEDGE_WITHDRAWN' => 'Die Fassung ist bereits zurückgezogen.',
 ];

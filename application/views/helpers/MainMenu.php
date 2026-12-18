@@ -10,6 +10,7 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
 		$menu = array_filter($menu, static fn($item) => ($item['module'] ?? '') !== 'calendar' || $permission->hasPermission('calendar', 'index', 'view'));
 		$menu = array_filter($menu, static fn($item) => ($item['module'] ?? '') !== 'mail' || DEEC_Mail_Access::visible($permission));
+		$menu = array_filter($menu, static fn($item) => ($item['controller'] ?? '') !== 'documents' || self::documents());
 
 		foreach ($menu as &$item) {
 			if (isset($item['children'])) $item['children'] = array_filter($item['children'], static fn($child) => ($child['module'] ?? '') !== 'shops' || ($child['controller'] ?? '') !== 'order' || $permission->hasPermission('sales', 'salesorder', 'view'));
@@ -20,6 +21,17 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 		$reminders = Zend_Auth::getInstance()->hasIdentity() && $permission->hasPermission('calendar', 'index', 'view')
 			? $this->view->partial('partials/calendar-reminders.phtml', ['reminderUser' => Zend_Registry::get('User')]) : '';
 		echo $this->renderDesktopTopbar($menu, $reminders);
+	}
+
+	// The tenant's documents for those who may read or manage them (Application_Service_Documents), without mailbox or AI.
+	private static function documents(): bool
+	{
+		$context = DEEC_Mail_Access::context();
+		try {
+			return $context && in_array(Application_Service_Documents::role(Zend_Db_Table::getDefaultAdapter(), ...$context), ['manager', 'staff'], true);
+		} catch (Zend_Db_Exception $exception) {
+			return false;
+		}
 	}
 
 	protected function getMenuConfig(): array
@@ -114,6 +126,13 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 				'controller' => 'index',
 				'action' => 'index',
 				'active' => function () { return $this->view->module === 'mail'; },
+			],
+			[
+				'type' => 'link',
+				'label' => 'MENU_DOCUMENTS',
+				'module' => 'default',
+				'controller' => 'documents',
+				'action' => 'index',
 			],
 			[
 				'type' => 'link',

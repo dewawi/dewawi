@@ -18,6 +18,8 @@ $permissionId = (int)($this->permission['id'] ?? 0);
 			if ($module === 'calendar' && !array_key_exists('index', $controllers)) $controllers['index'] = [];
 			// Personal mailbox setup (add) and changes (edit) are granted explicitly; reading requires mailbox membership.
 			if ($module === 'mail' && !array_key_exists('mailbox', $controllers)) $controllers['mailbox'] = [];
+			// Documents (Unterlagen): view reads what is released for staff, edit manages them; granted explicitly.
+			if ($module === 'default' && is_array($controllers) && !array_key_exists('documents', $controllers)) $controllers['documents'] = [];
 
 			if($module === 'statistics' && !array_key_exists('reporting', $controllers)) $controllers['reporting'] = [];
 

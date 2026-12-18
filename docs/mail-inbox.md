@@ -1641,8 +1641,10 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
    `030-mail-suggest-basis` `mailsuggest.basis`, empty for existing suggestions, which then count as
    written on a changed basis, `031-mail-knowledge` the empty tables of attachment text and company
    knowledge and the columns `mailsuggest.sources`, `mailsuggest.rights` and
-   `maildraft.suggestsources`; back up and check the state before). A plan with 023, 024, 027, 028 or
-   031 runs on the terminal route (the foreign keys and new tables of 023, 027, 028 and 031 and the
+   `maildraft.suggestsources`, `032-mail-documents` the empty tables of document folders and places,
+   the details and decisions of documents and the reach existing documents had (all staff); back up
+   and check the state before). A plan with 023, 024, 027, 028, 031 or 032 runs on the terminal route
+   (the foreign keys and new tables of 023, 027, 028, 031 and 032, the data change of 032 and the
    data change of 024 are outside the browser route): after the
    approval it shows the complete command, with `systemUpdates.phpCliPath` set in
    `configs/database.ini`, in the form
@@ -2176,10 +2178,11 @@ administrators only):
   page) and language are filled in from the file and may be corrected; a file with the same title
   becomes a new version of that document, a file the tenant already has is named and not stored
   again.
-- **Three separate decisions.** *Reading*: every active user of the tenant with access to a mailbox
-  (and every administrator) may search and read the documents that are not withdrawn, also internal
-  ones (*Firmenwissen durchsuchen* on the message, no AI call). *Customer answers*: a version is
-  *intern* when uploaded; only *für Kundenantworten freigegeben* versions back a suggestion. *External
+- **Separate decisions.** *Reading*: decided per folder or document under [*Unterlagen*](documents.md); a new
+  file without folder is seen by administrators only. Who reads a document may search it on the message
+  (*Firmenwissen durchsuchen*, no AI call). *Customer answers*: a version is not released when uploaded;
+  it takes the release of its folder (*Wie der Ordner*) or its own (*für Kundenantworten freigegeben*,
+  *Nur intern*); only released versions back a suggestion. *External
   AI*: only a version released for customer answers may also be allowed to go to the provider; ending
   the release ends that permission. Scans, protected and defective files cannot be released.
 - **Validity and versions.** *Gültig ab/bis* per version. For answers only the *current* version of a
@@ -2195,6 +2198,13 @@ administrators only):
   `files/mail/<…>/knowledge/` outside the web root like mail originals.
 - **Tenant isolation.** Only the own tenant: neither a parent nor a child tenant sees or uses the
   documents.
+
+### Unterlagen
+
+The documents are a function of the tenant of their own, not part of email: see
+[Documents (Unterlagen)](documents.md) for the page, folders, decisions, the permission and the
+existing company knowledge. On the message page, suggestions and AI excerpts use only documents the
+user reads there.
 
 **Release of attachment text for the AI.** *Einstellungen > Künstliche Intelligenz > Weitere Quellen
 für Antwortvorschläge*: *Text geprüfter Kundenanhänge an den KI-Anbieter übergeben*, off by default
@@ -2273,6 +2283,13 @@ row is created and existing suggestions and drafts keep their content (a suggest
 sources stays valid until its conversation changes; the user's rights are checked as before).
 Because it creates tables with foreign keys, a plan containing it runs on the terminal route (see
 [Operation of the AI hints](#operation-of-the-ai-hints)), not in the browser.
+Migration `1.1.9-1.2.0/032-mail-documents.sql` adds `mailknowledgefolder` and `mailknowledgeplace`,
+the details (`manufacturer`, `model`, `itemnumber`, `doctype`, `unclear`) and own decisions (`readers`,
+`answers`, `external`, `send`) of `mailknowledge`, makes the release of a version open
+(`mailknowledgefile.audience`/`external` NULL: as the folder) and adds `mailknowledgefile.send` and the
+document and folder of `mailknowledgelog`. Existing documents get `readers = 'email'`, the reach they had
+(see [Documents](documents.md#permission-and-existing-company-knowledge)); releases, revisions and the log
+stay; no folder is created and no permission is granted. It also runs on the terminal route.
 
 ### Archivieren, Spam und Papierkorb (E4.3)
 

@@ -800,7 +800,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			if (!$knowledge) throw new RuntimeException('MAIL_DENIED', 403);
 			$passage = $knowledge->passage($this->id('id'));
 			if (!$passage) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-			$this->view->assign(['passage' => $passage, 'back' => $this->id('message', true)]);
+			$this->view->assign(['passage' => $passage, 'back' => $this->id('message', true), 'documents' => $knowledge->page()]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 

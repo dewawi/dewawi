@@ -13,6 +13,7 @@ $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' 
 <div class="dw-ai-access dw-knowledge">
 	<p><a href="<?php echo $e($this->url(['module' => 'admin', 'controller' => 'ai', 'action' => 'index'], null, true)); ?>"><?php echo $e($t('ADMIN_KNOWLEDGE_BACK')); ?></a></p>
 	<p><?php echo $e($t('ADMIN_KNOWLEDGE_INTRO')); ?></p>
+	<p><a href="<?php echo $e($this->url(['controller' => 'documents', 'action' => 'index'], null, true)); ?>" data-knowledge-documents><?php echo $e($t('ADMIN_KNOWLEDGE_DOCUMENTS_LINK')); ?></a></p>
 	<?php if (!$this->reader): ?><p class="dw-alert dw-alert--info" role="status" data-knowledge-reader="missing"><?php echo $e($t('ADMIN_KNOWLEDGE_NO_READER')); ?></p><?php endif; ?>
 
 	<section aria-labelledby="dw-knowledge-upload-title">
@@ -26,6 +27,7 @@ $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' 
 				<label class="dw-label" for="dw-knowledge-folder"><?php echo $e($t('ADMIN_KNOWLEDGE_FOLDER')); ?></label>
 				<input class="dw-input" type="file" id="dw-knowledge-folder" name="files[]" multiple webkitdirectory aria-describedby="dw-knowledge-files-help">
 			</div>
+			<p class="dw-field__description" data-knowledge-new-readers><?php echo $e($t('ADMIN_KNOWLEDGE_NEW_READERS')); ?></p>
 			<p class="dw-field__description" id="dw-knowledge-files-help"><?php echo $e(sprintf($t('ADMIN_KNOWLEDGE_FILES_HELP'), Mail_Service_Knowledge::FILES, (int)(Mail_Service_Text::SIZE / 1048576), Mail_Service_Text::PAGES)); ?></p>
 			<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($t('ADMIN_KNOWLEDGE_UPLOAD_BUTTON')); ?></button>
 		</form>
@@ -37,6 +39,8 @@ $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' 
 		<?php foreach ($this->documents as $document): ?>
 		<div class="dw-knowledge__document" data-knowledge-document="<?php echo (int)$document['id']; ?>">
 			<h4><?php echo $e($document['title']); ?></h4>
+			<p class="dw-knowledge__muted" data-knowledge-reach="<?php echo $e($document['reach']); ?>"><?php echo $e($t('ADMIN_KNOWLEDGE_REACH_' . strtoupper($document['reach']))); ?>
+				<a href="<?php echo $e($this->url(['controller' => 'documents', 'action' => 'view', 'id' => (int)$document['id']], null, true)); ?>"><?php echo $e($t('ADMIN_KNOWLEDGE_IN_DOCUMENTS')); ?></a></p>
 			<div class="dw-table-wrap">
 				<table class="dw-table dw-knowledge__versions">
 					<thead><tr><th scope="col"><?php echo $e($t('ADMIN_KNOWLEDGE_VERSION')); ?></th><th scope="col"><?php echo $e($t('ADMIN_KNOWLEDGE_TEXT')); ?></th>
@@ -50,10 +54,12 @@ $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' 
 						'partial' => sprintf($t('ADMIN_KNOWLEDGE_TEXT_PARTIAL'), $pages, str_replace(',', ', ', (string)$file['missing']) ?: '–') . ((int)$file['more'] ? ' ' . sprintf($t('ADMIN_KNOWLEDGE_TEXT_MORE'), Mail_Service_Text::PAGES) : ''),
 						default => $t('ADMIN_KNOWLEDGE_TEXT_' . strtoupper($file['status'])),
 					};
-					$release = $file['withdrawn'] !== null ? 'ADMIN_KNOWLEDGE_STATE_WITHDRAWN' : ($file['audience'] === 'customer' ? ((int)$file['external'] ? 'ADMIN_KNOWLEDGE_AUD_EXTERNAL' : 'ADMIN_KNOWLEDGE_AUD_CUSTOMER') : 'ADMIN_KNOWLEDGE_AUD_INTERNAL');
+										// What holds now, after folder, document and version decided (Application_Service_Documents::rights()).
+					$released = $file['rights']['answers'];
+					$release = $file['withdrawn'] !== null ? 'ADMIN_KNOWLEDGE_STATE_WITHDRAWN' : ($released ? ($file['rights']['external'] ? 'ADMIN_KNOWLEDGE_AUD_EXTERNAL' : 'ADMIN_KNOWLEDGE_AUD_CUSTOMER') : 'ADMIN_KNOWLEDGE_AUD_INTERNAL');
 					$validity = $file['validfrom'] || $file['validuntil'] ? trim(($file['validfrom'] ?? '…') . ' – ' . ($file['validuntil'] ?? '…')) : $t('ADMIN_KNOWLEDGE_ALWAYS');
 					?>
-					<tr data-knowledge-file="<?php echo (int)$file['id']; ?>" data-knowledge-current="<?php echo $file['current'] ? '1' : '0'; ?>">
+					<tr data-knowledge-file="<?php echo (int)$file['id']; ?>" data-knowledge-current="<?php echo $file['current'] ? '1' : '0'; ?>" id="dw-knowledge-file-<?php echo (int)$file['id']; ?>">
 						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_VERSION')); ?>"><?php echo $e($file['label'] !== '' ? $file['label'] : '–'); ?><br><a class="dw-knowledge__muted" href="<?php echo $e($url('file', ['id' => (int)$file['id']])); ?>"><?php echo $e($file['filename']); ?></a></td>
 						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_TEXT')); ?>"><?php echo $e($text); ?><?php if ($file['language']): ?><br><span class="dw-knowledge__muted"><?php echo $e($t('ADMIN_KNOWLEDGE_LANGUAGE_' . strtoupper($file['language']))); ?></span><?php endif; ?>
 							<?php // Not read for want of a reader: once one is set up, the same version is read again. ?>
@@ -61,8 +67,9 @@ $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' 
 							<form method="post" action="<?php echo $e($url('reread')); ?>" data-autosave="false"><input type="hidden" name="id" value="<?php echo (int)$file['id']; ?>"><input type="hidden" name="revision" value="<?php echo (int)$file['revision']; ?>">
 								<button type="submit" class="dw-btn dw-btn--control" data-knowledge-reread><?php echo $e($t('ADMIN_KNOWLEDGE_REREAD')); ?></button></form>
 							<?php endif; ?></td>
-						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_RELEASE')); ?>"><span class="dw-badge dw-badge--<?php echo $file['withdrawn'] !== null ? 'warning' : ($file['audience'] === 'customer' ? 'completed' : 'default'); ?>"><?php echo $e($t($release)); ?></span>
-							<?php if ($file['current']): ?><br><strong data-knowledge-used><?php echo $e($t('ADMIN_KNOWLEDGE_CURRENT')); ?></strong><?php elseif ($file['audience'] === 'customer' && $file['withdrawn'] === null): ?><br><span class="dw-knowledge__muted"><?php echo $e($t('ADMIN_KNOWLEDGE_NOT_USED')); ?></span><?php endif; ?></td>
+						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_RELEASE')); ?>"><span class="dw-badge dw-badge--<?php echo $file['withdrawn'] !== null ? 'warning' : ($released ? 'completed' : 'default'); ?>"><?php echo $e($t($release)); ?></span>
+							<?php if ($file['audience'] === null && $file['withdrawn'] === null): ?><br><span class="dw-knowledge__muted"><?php echo $e($t('ADMIN_KNOWLEDGE_BY_FOLDER')); ?></span><?php endif; ?>
+							<?php if ($file['current']): ?><br><strong data-knowledge-used><?php echo $e($t('ADMIN_KNOWLEDGE_CURRENT')); ?></strong><?php elseif ($released && $file['withdrawn'] === null): ?><br><span class="dw-knowledge__muted"><?php echo $e($t('ADMIN_KNOWLEDGE_NOT_USED')); ?></span><?php endif; ?></td>
 						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_VALIDITY')); ?>"><?php echo $e($validity); ?></td>
 					</tr>
 					<?php if ($file['withdrawn'] === null): ?>
@@ -85,6 +92,7 @@ $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' 
 									<input class="dw-input" type="date" id="<?php echo $field; ?>-until" name="validuntil" value="<?php echo $e($file['validuntil']); ?>"></div>
 								<fieldset class="dw-knowledge__release"><legend><?php echo $e($t('ADMIN_KNOWLEDGE_RELEASE')); ?></legend>
 									<label class="dw-ai-access__check"><input type="radio" name="audience" value="internal"<?php echo $file['audience'] === 'internal' ? ' checked' : ''; ?>> <?php echo $e($t('ADMIN_KNOWLEDGE_AUDIENCE_INTERNAL')); ?></label>
+									<label class="dw-ai-access__check"><input type="radio" name="audience" value="inherit"<?php echo $file['audience'] === null ? ' checked' : ''; ?>> <?php echo $e($t('ADMIN_KNOWLEDGE_AUDIENCE_INHERIT')); ?></label>
 									<label class="dw-ai-access__check"><input type="radio" name="audience" value="customer"<?php echo $file['audience'] === 'customer' ? ' checked' : ''; ?><?php echo in_array($file['status'], Mail_Service_Knowledge::READABLE, true) ? '' : ' disabled'; ?>> <?php echo $e($t('ADMIN_KNOWLEDGE_AUDIENCE_CUSTOMER')); ?></label>
 									<label class="dw-ai-access__check"><input type="checkbox" name="external" value="1"<?php echo (int)$file['external'] ? ' checked' : ''; ?> aria-describedby="<?php echo $field; ?>-external-help"> <?php echo $e($t('ADMIN_KNOWLEDGE_EXTERNAL')); ?></label>
 									<p class="dw-field__description" id="<?php echo $field; ?>-external-help"><?php echo $e($t('ADMIN_KNOWLEDGE_EXTERNAL_HELP')); ?></p>

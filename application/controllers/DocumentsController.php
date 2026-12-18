@@ -1,0 +1,305 @@
+<?php
+
+/**
+ * The tenant's documents ("Unterlagen", Application_Service_Documents): folders, search, documents with their versions and the
+ * original files, for readers to find and read, for managers also to file and decide. A function of the tenant of its own:
+ * reachable with the permission default/documents (view: read, edit: manage) or as an administrator, without a mailbox
+ * and without access to the AI.
+ * Pages and downloads are GET and change nothing; every change is a POST with the session CSRF token
+ * (Application_Plugin_Csrf), answered by a redirect to the folder or document, or, when a move would let staff read or
+ * use more than before, by a page that asks to confirm. Files are only served through fileAction() after the check.
+ */
+class DocumentsController extends Zend_Controller_Action
+{
+	private const NOTICES = ['folder_created', 'folder_renamed', 'folder_moved', 'rules_saved', 'placed', 'moved', 'unplaced', 'details_saved', 'uploaded', 'withdrawn', 'assigned', 'nothing'];
+	private const POSTS = ['folder', 'place', 'rules', 'details', 'upload', 'withdraw', 'assign'];
+	// Files served in the browser instead of downloaded: kinds the browser shows without running anything of the file.
+	private const INLINE = ['application/pdf', 'image/png', 'image/jpeg', 'text/plain'];
+
+	private ?Application_Service_Documents $documents = null;
+
+	public function init()
+	{
+		// The document page is no record with an action panel: the layout keeps the full width for it.
+		$action = $this->getRequest()->getActionName();
+		$this->view->assign(['module' => 'default', 'controller' => 'documents', 'action' => $action === 'view' ? 'document' : $action, 'title' => $this->view->translate('DOCUMENTS')]);
+		foreach (['css' => 'appendStylesheet', 'js' => 'appendFile'] as $type => $method) {
+			$helper = $type === 'css' ? $this->view->headLink() : $this->view->headScript();
+			$helper->$method($this->view->baseUrl('/' . $type . '/documents.' . $type) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../' . $type . '/documents.' . $type), 0, 12));
+		}
+		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
+		$context = DEEC_Mail_Access::context();
+		if ($context) {
+			$documents = new Application_Service_Documents(Mail_Model_Database::adapter(), ...$context);
+			if ($documents->page()) $this->documents = $documents;
+		}
+	}
+
+	private function documents(): Application_Service_Documents
+	{
+		if (!$this->documents) throw new RuntimeException('DOCSTORE_DENIED', 403);
+		return $this->documents;
+	}
+
+	/** A folder (folder: an id, 0 for the documents without folder, none for the top) or the hits of a search (q). */
+	public function indexAction()
+	{
+		try {
+			$this->get();
+			$documents = $this->documents();
+			$query = trim((string)$this->_getParam('q', ''));
+			$folder = $this->id('folder', true, 0);
+			$this->view->assign(['tree' => $documents->tree(), 'unplaced' => $documents->unplaced(), 'manager' => $documents->manager(), 'query' => $query,
+				'hits' => $query !== '' ? $documents->search($query) : null, 'current' => $query !== '' ? null : $documents->folder($folder), 'folderid' => $folder, 'notice' => $this->notice()]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	/** A document with its versions, the text read of one version (file) and where it lies. */
+	public function viewAction()
+	{
+		try {
+			$this->get();
+			$documents = $this->documents();
+			$document = $documents->document($this->id('id'));
+			$shown = $this->id('file', true) ?? ($document['version']['id'] ?? null);
+			if ($shown !== null && !in_array((int)$shown, array_map('intval', array_column($document['all'], 'id')), true)) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
+			$this->view->assign(['document' => $document, 'shown' => $shown, 'pages' => $shown !== null ? $documents->pages((int)$shown) : [], 'manager' => $documents->manager(),
+				'tree' => $documents->manager() ? $documents->tree() : [], 'from' => $this->id('folder', true, 0), 'notice' => $this->notice()]);
+		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	/** The original of a version: as a download, or shown in the browser (inline) for PDF, PNG, JPEG and text, sandboxed. */
+	public function fileAction()
+	{
+		try {
+			$this->get();
+			$file = $this->documents()->file($this->id('id'));
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		$head = $this->getRequest()->getMethod() === 'HEAD';
+		$type = strtolower($file['contenttype']);
+		if ($this->_getParam('inline') !== '1' || !in_array($type, self::INLINE, true)) {
+			Mail_Model_Database::download($this->getResponse(), $file['filename'], $file['content'], $head);
+			return;
+		}
+		$fallback = preg_replace('/[^A-Za-z0-9._-]+/', '_', $file['filename']);
+		$this->getResponse()->setHeader('Content-Type', $type === 'text/plain' ? 'text/plain; charset=utf-8' : $type, true)
+			->setHeader('Content-Disposition', 'inline; filename="' . $fallback . '"; filename*=UTF-8\'\'' . rawurlencode($file['filename']), true)
+			->setHeader('Content-Length', (string)strlen($file['content']), true)
+			->setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'", true)
+			->setHeader('X-Content-Type-Options', 'nosniff', true)
+			->setHeader('Cache-Control', 'private, no-store', true)
+			->setBody($head ? '' : $file['content']);
+	}
+
+	/** Folders: op create (name, parent), rename (id, name), move (id, parent), rules (id and the four decisions). */
+	public function folderAction()
+	{
+		$this->change(function (Application_Service_Documents $documents): array {
+			$op = (string)$this->_getParam('op', '');
+			$name = is_string($this->_getParam('name')) ? $this->_getParam('name') : '';
+			switch ($op) {
+				case 'create': return ['folder' => $documents->createFolder($this->id('parent', true), $name), 'notice' => 'folder_created'];
+				case 'rename': $documents->renameFolder($id = $this->id('id'), $name); return ['folder' => $id, 'notice' => 'folder_renamed'];
+				case 'move':
+					$result = $documents->moveFolder($id = $this->id('id'), $this->id('parent', true), $this->confirmed());
+					return $result['done'] ? ['folder' => $id, 'notice' => 'folder_moved'] : ['confirm' => $result['wider']];
+				case 'rules':
+					$result = $documents->folderRules($id = $this->id('id'), $this->values(Application_Service_Documents::DECISIONS));
+					return ['folder' => $id, 'notice' => 'rules_saved', 'count' => $result['documents']];
+			}
+			throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
+		});
+	}
+
+	/** Documents (ids) into a folder as well (folder), moved from one (from), or out of one (op remove, id, folder). */
+	public function placeAction()
+	{
+		$this->change(function (Application_Service_Documents $documents): array {
+			$folder = $this->id('folder');
+			if ($this->_getParam('op') === 'remove') {
+				$result = $documents->unplace($id = $this->id('id'), $folder, $this->confirmed());
+				return $result['done'] ? ['document' => $id, 'notice' => 'unplaced'] : ['confirm' => $result['wider']];
+			}
+			$from = $this->_getParam('mode') === 'move' ? $this->id('from', true) : null;
+			$result = $documents->place($this->ids(), $folder, $from, $this->confirmed());
+			return $result['done'] ? ['folder' => $folder, 'notice' => $from !== null ? 'moved' : 'placed'] : ['confirm' => $result['wider']];
+		});
+	}
+
+	/** The own decisions of the chosen documents (ids), each 'keep' unless changed. */
+	public function rulesAction()
+	{
+		$this->change(function (Application_Service_Documents $documents): array {
+			$count = $documents->documentRules($this->ids(), $this->values(Application_Service_Documents::DECISIONS, 'keep'));
+			return ['back' => true, 'notice' => $count ? 'rules_saved' : 'nothing', 'count' => $count];
+		});
+	}
+
+	/** Details of the chosen documents (ids): only fields given and not empty change, unless single (one document's form). */
+	public function detailsAction()
+	{
+		$this->change(function (Application_Service_Documents $documents): array {
+			$single = $this->_getParam('single') === '1';
+			$values = [];
+			foreach (array_merge(['title'], Application_Service_Documents::DETAILS) as $field) {
+				$value = $this->_getParam($field);
+				if (is_string($value) && ($single || trim($value) !== '')) $values[$field] = $value;
+			}
+			$count = $documents->details($this->ids(), $values, $this->_getParam('checked') === '1');
+			return ['back' => true, 'notice' => $count ? 'details_saved' : 'nothing', 'count' => $count];
+		});
+	}
+
+	/** Files into a folder (folder; none: the stock without folder), at most Mail_Service_Knowledge::FILES at a time. */
+	public function uploadAction()
+	{
+		$this->change(function (Application_Service_Documents $documents): array {
+			$folder = $this->id('folder', true);
+			$counts = ['added' => 0, 'version' => 0, 'unchanged' => 0, 'placed' => 0, 'exists' => 0, 'unsupported' => 0, 'skipped' => 0];
+			$files = Mail_Service_Knowledge::uploads($_FILES['files'] ?? null);
+			if (!$files) return ['folder' => $folder ?? 0, 'notice' => 'nothing'];
+			foreach ($files as $file) {
+				$name = mb_substr(basename(str_replace('\\', '/', (string)$file['name'])), 0, 255, 'UTF-8');
+				if ((int)$file['error'] === UPLOAD_ERR_NO_FILE || $name === '') continue;
+				if ((int)$file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name']) || $counts['added'] + $counts['version'] >= Mail_Service_Knowledge::FILES) { $counts['skipped']++; continue; }
+				$bytes = (int)$file['size'] > Mail_Service_Text::SIZE ? false : file_get_contents((string)$file['tmp_name'], false, null, 0, Mail_Service_Text::SIZE + 1);
+				$kind = $bytes === false || strlen($bytes) > Mail_Service_Text::SIZE ? null : Mail_Service_Text::kind($name, (string)$file['type'], $bytes);
+				if ($kind === null) { $counts['unsupported']++; continue; }
+				$counts[$documents->add($name, $kind === 'pdf' ? 'application/pdf' : 'text/plain', $bytes, $kind, $folder)['result']]++;
+			}
+			return ['folder' => $folder ?? 0, 'notice' => 'uploaded', 'counts' => array_filter($counts)];
+		});
+	}
+
+	/** Withdraws a version for good (id, revision the page showed, confirm). */
+	public function withdrawAction()
+	{
+		$this->change(function (Application_Service_Documents $documents): array {
+			if ($this->_getParam('confirm') !== '1') throw new DomainException('DOCSTORE_CONFIRM');
+			$knowledge = new Mail_Service_Knowledge(Mail_Model_Database::adapter(), $documents->clientId(), DEEC_Mail_Access::context()[1]);
+			$knowledge->withdraw($this->id('id'), $this->id('revision', false, 0));
+			return ['back' => true, 'notice' => 'withdrawn'];
+		});
+	}
+
+	/** Makes a version (id) a version of another document (target). */
+	public function assignAction()
+	{
+		$this->change(function (Application_Service_Documents $documents): array {
+			$result = $documents->assign($this->id('id'), $target = $this->id('target'), $this->confirmed());
+			return $result['done'] ? ['document' => $target, 'notice' => 'assigned'] : ['confirm' => $result['wider']];
+		});
+	}
+
+	// Runs a manager's change and returns to the page with a notice, or shows what has to be confirmed.
+	private function change(callable $change): void
+	{
+		try {
+			$this->post();
+			$documents = $this->documents();
+			if (!$documents->manager()) throw new RuntimeException('DOCSTORE_DENIED', 403);
+			$result = $change($documents);
+		} catch (DomainException $exception) {
+			$result = ['back' => true, 'notice' => 'error', 'error' => preg_match('/^[A-Z_]+$/D', $exception->getMessage()) ? $exception->getMessage() : 'DOCSTORE_INVALID'];
+		} catch (Exception $exception) { $this->failure($exception); return; }
+		if (isset($result['confirm'])) {
+			$this->view->assign(['wider' => $result['confirm'], 'post' => $this->repost(), 'target' => $this->getRequest()->getActionName(), 'back' => $this->back()]);
+			$this->_helper->viewRenderer->setRender('confirm');
+			return;
+		}
+		$query = array_filter(['notice' => $result['notice'], 'error' => $result['error'] ?? null, 'count' => isset($result['count']) ? (string)$result['count'] : null,
+			'counts' => isset($result['counts']) ? http_build_query($result['counts']) : null], static fn($value) => $value !== null);
+		if (isset($result['document'])) $url = $this->view->url(['controller' => 'documents', 'action' => 'view', 'id' => $result['document']], 'default', true);
+		elseif (isset($result['folder'])) $url = $this->view->url(['controller' => 'documents', 'action' => 'index'], 'default', true) . '?folder=' . (int)$result['folder'] . '&';
+		else $url = $this->back();
+		$this->_helper->redirector->gotoUrl($url . (str_contains($url, '?') ? (str_ends_with($url, '&') ? '' : '&') : '?') . http_build_query($query), ['prependBase' => false]);
+	}
+
+	// The page a form came from (back, a path of this module only), else the top of the documents.
+	private function back(): string
+	{
+		$back = (string)$this->_getParam('back', '');
+		$base = $this->view->url(['controller' => 'documents', 'action' => 'index'], 'default', true);
+		$root = substr($base, 0, (int)strpos($base, '/documents'));
+		return preg_match('#^/documents(?:/(?:index|view/id/\d+))?(?:\?(?:folder=\d+|q=[^&\#]*|file=\d+|&)*)?$#D', $back) ? $root . $back : $base;
+	}
+
+	// The posted fields again (no token: the page adds its own), for the confirmation form.
+	private function repost(): array
+	{
+		$post = $this->getRequest()->getPost();
+		unset($post['_csrf'], $post['confirm']);
+		return array_filter($post, static fn($value) => is_string($value) || is_array($value) && !array_filter($value, static fn($item) => !is_string($item)));
+	}
+
+	private function confirmed(): bool { return $this->_getParam('confirm') === '1'; }
+
+	// The chosen decisions; a missing one counts as $missing.
+	private function values(array $fields, ?string $missing = null): array
+	{
+		$values = [];
+		foreach ($fields as $field) {
+			$value = $this->getRequest()->getPost($field);
+			if (is_string($value)) $values[$field] = $value;
+			elseif ($missing !== null) $values[$field] = $missing;
+		}
+		return $values;
+	}
+
+	/** @return int[] */
+	private function ids(): array
+	{
+		$ids = $this->getRequest()->getPost('ids', []);
+		if (!is_array($ids)) $ids = [$ids];
+		$valid = array_filter(array_map(static fn($id) => is_string($id) ? filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) : false, $ids), static fn($id) => $id !== false);
+		if (!$valid) throw new DomainException('DOCSTORE_NONE_CHOSEN');
+		return array_values($valid);
+	}
+
+	private function notice(): ?array
+	{
+		$notice = (string)$this->_getParam('notice', '');
+		if ($notice === 'error') {
+			$error = (string)$this->_getParam('error', '');
+			// The text of an error: of the documents, or of the company knowledge for a withdrawal (Mail_Service_Knowledge).
+			return ['type' => 'error', 'key' => preg_match('/^DOCSTORE_[A-Z_]+$/D', $error) ? $error : (preg_match('/^KNOWLEDGE_[A-Z_]+$/D', $error) ? 'MAIL_' . $error : 'DOCSTORE_INVALID')];
+		}
+		if (!in_array($notice, self::NOTICES, true)) return null;
+		parse_str((string)$this->_getParam('counts', ''), $counts);
+		return ['type' => $notice === 'nothing' ? 'info' : 'success', 'key' => $notice, 'count' => (int)$this->_getParam('count', 0),
+			'counts' => array_map('intval', array_intersect_key(is_array($counts) ? $counts : [], array_flip(['added', 'version', 'unchanged', 'placed', 'exists', 'unsupported', 'skipped'])))];
+	}
+
+	private function get(): void
+	{
+		if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('DOCSTORE_NOT_FOUND', 405);
+	}
+
+	private function post(): void
+	{
+		if (!$this->getRequest()->isPost()) throw new RuntimeException('DOCSTORE_NOT_FOUND', 405);
+	}
+
+	private function id(string $name, bool $optional = false, int $min = 1): ?int
+	{
+		$value = $this->_getParam($name);
+		if ($optional && ($value === null || $value === '')) return null;
+		$id = is_scalar($value) ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => 2147483647]]) : false;
+		if ($id === false) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
+		return $id;
+	}
+
+	private function failure(Exception $exception): void
+	{
+		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500;
+		if ($code === 500) error_log('Documents failed: ' . get_class($exception));
+		$this->getResponse()->setHttpResponseCode($code);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), self::POSTS, true) ? 'POST' : 'GET, HEAD', true);
+		$this->view->documentsError = $this->view->translate([403 => 'DOCSTORE_DENIED', 500 => 'DOCSTORE_FAILED'][$code] ?? 'DOCSTORE_NOT_FOUND');
+		// Without access the way back to the overview would only lead here again.
+		$this->view->documentsBack = $this->documents !== null;
+		$this->_helper->viewRenderer->setRender('error');
+	}
+}

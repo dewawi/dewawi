@@ -7,6 +7,18 @@
     },
     "routes": [
         {
+            "route": "admin/ai/delete",
+            "class": "Admin_AiController",
+            "file": "application/modules/admin/controllers/AiController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 854,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
             "route": "admin/category/delete",
             "class": "Admin_CategoryController",
             "file": "application/modules/admin/controllers/CategoryController.php",
@@ -122,6 +134,18 @@
             "file": "application/modules/admin/controllers/InternaltagController.php",
             "implementation": "DEEC_Controller_Action",
             "line": 826,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
+            "route": "admin/knowledge/delete",
+            "class": "Admin_KnowledgeController",
+            "file": "application/modules/admin/controllers/KnowledgeController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 854,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",

@@ -140,6 +140,8 @@ try:
     # Attachments read locally and the tenant's company knowledge for suggestions (acceptance case K40).
     subprocess.run(['php', str(root/'tests/mail/text.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/knowledge.php')], check=True, env=env)
+    # The central documents: folder rules, inheritance, confirmed widening, versions and duplicates.
+    subprocess.run(['php', str(root/'tests/mail/documents_rights.php')], check=True, env=env)
     # The worker under load: 5,000 queued checks, new arrivals and suggestions of two tenants at the same time.
     subprocess.run(['php', str(root/'tests/mail/queue.php')], check=True, env=env)
     # AI checks of chosen messages: failure reasons, checks of existing messages by date, selection and repetition.
@@ -181,6 +183,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/suggest_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/knowledge_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/documents_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/move_flow.py'), str(work), address])
         if not result.returncode:

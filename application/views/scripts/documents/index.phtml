@@ -1,0 +1,271 @@
+<?php
+// The tenant's documents (DocumentsController::indexAction()): the folder tree beside the folder shown with its
+// path, search and its files with what holds for each (customer answers, AI excerpts, sending). Managers also upload
+// here, decide for the whole folder ("Ordnerfreigaben") and change the chosen files together; the bar for that appears
+// once a file is chosen. Forms post explicitly (no auto-save).
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$list = fn(string $action, array $query = []) => $this->url(['controller' => 'documents', 'action' => $action], 'default', true) . ($query ? '?' . http_build_query($query) : '');
+$current = $this->current;
+$folderId = $current['folder']['id'] ?? ($this->folderid === 0 && $this->query === '' ? 0 : null);
+$back = '/documents' . ($this->query !== '' ? '?' . http_build_query(['q' => $this->query]) : ($folderId !== null ? '?folder=' . (int)$folderId : ''));
+$manager = $this->manager;
+$this->headTitle($t('DOCUMENTS'));
+// The folders as options of a select, indented by depth.
+$options = function (array $nodes, int $depth = 0) use (&$options, $e): string {
+	$html = '';
+	foreach ($nodes as $node) $html .= '<option value="' . (int)$node['id'] . '">' . str_repeat('&nbsp;&nbsp;', $depth) . $e($node['name']) . '</option>' . $options($node['children'], $depth + 1);
+	return $html;
+};
+$tree = function (array $nodes) use (&$tree, $e, $list, $folderId): string {
+	if (!$nodes) return '';
+	$html = '<ul class="dw-documents-tree">';
+	foreach ($nodes as $node) {
+		$active = $folderId === $node['id'];
+		$html .= '<li class="dw-documents-tree__item"><a class="dw-documents-tree__link' . ($active ? ' is-active' : '') . '" href="' . $e($list('index', ['folder' => $node['id']])) . '"' . ($active ? ' aria-current="page"' : '') . ' data-documents-folder="' . (int)$node['id'] . '">'
+			. $e($node['name']) . ($node['count'] ? ' <span class="dw-documents-count">' . (int)$node['count'] . '</span>' : '') . '</a>' . $tree($node['children']) . '</li>';
+	}
+	return $html . '</ul>';
+};
+$decision = fn(string $decision, bool $allowed) => $decision === 'readers' ? $t($allowed ? 'DOCSTORE_READERS_STAFF' : 'DOCSTORE_READERS_MANAGERS') : $t($allowed ? 'DOCSTORE_YES' : 'DOCSTORE_NO');
+// Yes or no of one use, as the table and the hits show it.
+$use = fn(?array $version, string $use) => '<span class="dw-documents__flag dw-documents__flag--' . (!empty($version['rights'][$use]) ? 'yes' : 'no') . '" data-documents-use="' . $use . '" data-allowed="' . (!empty($version['rights'][$use]) ? '1' : '0') . '">'
+	. $e($use === 'answers' ? $t(!empty($version['rights'][$use]) ? 'DOCSTORE_RELEASED' : 'DOCSTORE_INTERNAL') : $decision($use, !empty($version['rights'][$use]))) . '</span>';
+$kind = fn(?array $version) => $version ? '<span class="dw-documents__type">' . $e(strtoupper(pathinfo($version['filename'], PATHINFO_EXTENSION) ?: '–')) . '</span>' : '';
+$facts = function (array $document) use ($t): string {
+	$version = $document['version'];
+	return implode(' · ', array_filter([$document['manufacturer'], $document['model'], $document['itemnumber'], $document['doctype'] !== '' ? $t('DOCSTORE_KIND_' . strtoupper($document['doctype'])) : '',
+		$version ? $version['filename'] : '']));
+};
+$version = fn(?array $version) => $version ? trim(($version['label'] !== '' ? $version['label'] : '–') . ($version['language'] ? ' · ' . strtoupper($version['language']) : '')) : '–';
+$notice = $this->notice;
+?>
+<div class="dw-documents" data-documents>
+<?php if ($notice): ?>
+	<?php if ($notice['type'] === 'error'): ?><p class="dw-alert dw-alert--danger" role="alert" data-documents-notice="error"><?php echo $e($t($notice['key'])); ?></p>
+	<?php else: ?><p class="dw-alert dw-alert--<?php echo $notice['type']; ?>" role="status" data-documents-notice="<?php echo $e($notice['key']); ?>"><?php
+		echo $e(sprintf($t('DOCSTORE_NOTICE_' . strtoupper($notice['key'])), $notice['count']));
+		foreach ($notice['counts'] as $key => $count) echo ' ' . $e(sprintf($t('DOCSTORE_UPLOAD_' . strtoupper($key)), $count)); ?></p><?php endif; ?>
+<?php endif; ?>
+<div class="dw-documents-layout">
+<details class="dw-documents-nav" open data-documents-nav>
+	<summary class="dw-documents-nav__summary"><?php echo $e($t('DOCUMENTS')); ?><span class="dw-documents-nav__current"> · <?php echo $e($current['folder']['name'] ?? $t($folderId === 0 ? 'DOCSTORE_UNPLACED' : 'DOCSTORE_ALL')); ?></span></summary>
+	<nav aria-label="<?php echo $e($t('DOCSTORE_FOLDERS')); ?>">
+		<a class="dw-documents-tree__link dw-documents-nav__all<?php echo $folderId === null && $this->query === '' ? ' is-active' : ''; ?>" href="<?php echo $e($list('index')); ?>"><?php echo $e($t('DOCSTORE_ALL')); ?></a>
+		<?php echo $tree($this->tree); ?>
+		<?php if ($this->unplaced): ?><a class="dw-documents-tree__link<?php echo $folderId === 0 ? ' is-active' : ''; ?>" href="<?php echo $e($list('index', ['folder' => 0])); ?>" data-documents-folder="0"><?php echo $e($t('DOCSTORE_UNPLACED')); ?> <span class="dw-documents-count"><?php echo (int)$this->unplaced; ?></span></a><?php endif; ?>
+		<?php if (!$this->tree && !$this->unplaced): ?><p class="dw-documents-muted"><?php echo $e($t('DOCSTORE_NO_FOLDERS')); ?></p><?php endif; ?>
+	</nav>
+</details>
+<section class="dw-documents-main dw-documents__main" aria-labelledby="dw-documents-title">
+	<div class="dw-documents__head">
+		<h2 id="dw-documents-title" class="dw-documents-sr"><?php echo $e($this->hits !== null ? sprintf($t('DOCSTORE_HITS'), $this->query) : ($current['folder']['name'] ?? $t($folderId === 0 ? 'DOCSTORE_UNPLACED' : 'DOCUMENTS'))); ?></h2>
+		<nav class="dw-documents__path" aria-label="<?php echo $e($t('DOCSTORE_PATH')); ?>"><ol>
+			<li><a href="<?php echo $e($list('index')); ?>"<?php echo $folderId === null && $this->hits === null ? ' aria-current="page"' : ''; ?>><?php echo $e($t('DOCUMENTS')); ?></a></li>
+			<?php if ($this->hits === null): foreach ($current['path'] as $step): ?><li><a href="<?php echo $e($list('index', ['folder' => $step['id']])); ?>"<?php echo $step['id'] === $folderId ? ' aria-current="page"' : ''; ?>><?php echo $e($step['name']); ?></a></li><?php endforeach; endif; ?>
+			<?php if ($folderId === 0): ?><li><a href="<?php echo $e($list('index', ['folder' => 0])); ?>" aria-current="page"><?php echo $e($t('DOCSTORE_UNPLACED')); ?></a></li><?php endif; ?>
+			<?php if ($this->hits !== null): ?><li><?php echo $e(sprintf($t('DOCSTORE_HITS'), $this->query)); ?></li><?php endif; ?>
+		</ol></nav>
+		<?php if ($manager && $this->hits === null && $folderId !== 0): ?>
+		<div class="dw-documents__actions">
+			<details class="dw-documents__pop" data-documents-folder-manage>
+				<summary class="dw-btn"><?php echo $e($t($folderId ? 'DOCSTORE_FOLDER_MANAGE' : 'DOCSTORE_FOLDER_NEW')); ?></summary>
+				<div class="dw-documents__panel">
+					<form class="dw-documents__form" method="post" action="<?php echo $e($list('folder')); ?>" data-autosave="false" data-documents-create>
+						<input type="hidden" name="op" value="create"><?php if ($folderId): ?><input type="hidden" name="parent" value="<?php echo (int)$folderId; ?>"><?php endif; ?>
+						<label class="dw-label" for="dw-documents-new"><?php echo $e($t($folderId ? 'DOCSTORE_SUBFOLDER' : 'DOCSTORE_FOLDER_NAME')); ?></label>
+						<div class="dw-documents__inline"><input class="dw-input" id="dw-documents-new" name="name" maxlength="<?php echo Application_Service_Documents::NAME; ?>" required>
+							<button class="dw-btn" type="submit"><?php echo $e($t('DOCSTORE_CREATE')); ?></button></div>
+					</form>
+					<?php if ($folderId): ?>
+					<form class="dw-documents__form" method="post" action="<?php echo $e($list('folder')); ?>" data-autosave="false" data-documents-rename>
+						<input type="hidden" name="op" value="rename"><input type="hidden" name="id" value="<?php echo (int)$folderId; ?>">
+						<label class="dw-label" for="dw-documents-rename"><?php echo $e($t('DOCSTORE_RENAME')); ?></label>
+						<div class="dw-documents__inline"><input class="dw-input" id="dw-documents-rename" name="name" value="<?php echo $e($current['folder']['name']); ?>" maxlength="<?php echo Application_Service_Documents::NAME; ?>" required>
+							<button class="dw-btn" type="submit"><?php echo $e($t('DOCSTORE_RENAME_SAVE')); ?></button></div>
+					</form>
+					<form class="dw-documents__form" method="post" action="<?php echo $e($list('folder')); ?>" data-autosave="false" data-documents-move-folder>
+						<input type="hidden" name="op" value="move"><input type="hidden" name="id" value="<?php echo (int)$folderId; ?>">
+						<label class="dw-label" for="dw-documents-parent"><?php echo $e($t('DOCSTORE_MOVE_FOLDER')); ?></label>
+						<div class="dw-documents__inline"><select class="dw-select" id="dw-documents-parent" name="parent"><option value=""><?php echo $e($t('DOCSTORE_TOP')); ?></option><?php echo $options($this->tree); ?></select>
+							<button class="dw-btn" type="submit"><?php echo $e($t('DOCSTORE_MOVE_FOLDER_SAVE')); ?></button></div>
+					</form>
+					<?php endif; ?>
+				</div>
+			</details>
+			<details class="dw-documents__pop" data-documents-upload>
+				<summary class="dw-btn dw-btn--primary"><?php echo $e($t('DOCSTORE_UPLOAD')); ?></summary>
+				<div class="dw-documents__panel">
+					<form class="dw-documents__form" method="post" action="<?php echo $e($list('upload')); ?>" enctype="multipart/form-data" data-autosave="false">
+						<?php if ($folderId): ?><input type="hidden" name="folder" value="<?php echo (int)$folderId; ?>"><?php endif; ?>
+						<label class="dw-label" for="dw-documents-files"><?php echo $e($t($folderId ? 'DOCSTORE_UPLOAD_HERE' : 'DOCSTORE_UPLOAD_UNPLACED')); ?></label>
+						<input class="dw-input" type="file" id="dw-documents-files" name="files[]" multiple accept=".pdf,.txt,application/pdf,text/plain" aria-describedby="dw-documents-files-help">
+						<?php // Who sees new files here, said before the upload. ?>
+						<p class="dw-field__description" id="dw-documents-files-help" data-documents-new-readers="<?php echo $folderId && $current['rules']['readers']['effective'] ? 'staff' : 'managers'; ?>"><?php
+							echo $e(sprintf($t('DOCSTORE_UPLOAD_HELP'), $decision('readers', $folderId && $current['rules']['readers']['effective']), Mail_Service_Knowledge::FILES, (int)(Mail_Service_Text::SIZE / 1048576))); ?></p>
+						<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($t('DOCSTORE_UPLOAD_START')); ?></button>
+					</form>
+				</div>
+			</details>
+		</div>
+		<?php endif; ?>
+	</div>
+	<div class="dw-documents__tools">
+		<form class="dw-documents__search" method="get" action="<?php echo $e($list('index')); ?>" role="search">
+			<label class="dw-label dw-documents-sr" for="dw-documents-search"><?php echo $e($t('DOCSTORE_SEARCH')); ?></label>
+			<input class="dw-input" type="search" id="dw-documents-search" name="q" value="<?php echo $e($this->query); ?>" maxlength="100" placeholder="<?php echo $e($t('DOCSTORE_SEARCH_HINT')); ?>">
+			<button class="dw-btn" type="submit"><?php echo $e($t('DOCSTORE_SEARCH_BUTTON')); ?></button>
+		</form>
+		<?php if ($manager && $this->hits === null && $current['rules']): $rules = $current['rules']; $scope = $current['scope']; ?>
+		<?php // What this folder decides, what it reaches and what holds for new files in it. ?>
+		<details class="dw-documents__pop dw-documents__pop--wide" data-documents-rules>
+			<summary class="dw-btn"><?php echo $e($t('DOCSTORE_RULES')); ?></summary>
+			<div class="dw-documents__panel">
+				<p><strong><?php echo $e($t('DOCSTORE_RULES_NOW')); ?></strong></p>
+				<ul class="dw-documents__now">
+					<?php foreach (Application_Service_Documents::DECISIONS as $name): ?><li data-documents-rule="<?php echo $name; ?>" data-effective="<?php echo $rules[$name]['effective'] ? '1' : '0'; ?>"><?php echo $e($t('DOCSTORE_RULE_' . strtoupper($name))); ?>: <strong><?php echo $e($decision($name, $rules[$name]['effective'])); ?></strong></li><?php endforeach; ?>
+				</ul>
+				<p class="dw-documents-muted" data-documents-scope><?php echo $e(sprintf($t('DOCSTORE_SCOPE'), $scope['documents'], $scope['folders'])); ?>
+					<?php $exceptions = array_filter($scope['exceptions']); if ($exceptions): ?><?php echo $e(' ' . sprintf($t('DOCSTORE_EXCEPTIONS'), implode(', ', array_map(fn($count, $name) => $count . ' × ' . $t('DOCSTORE_RULE_' . strtoupper($name)), $exceptions, array_keys($exceptions))))); ?><?php endif; ?></p>
+				<form class="dw-documents__form" method="post" action="<?php echo $e($list('folder')); ?>" data-autosave="false">
+					<input type="hidden" name="op" value="rules"><input type="hidden" name="id" value="<?php echo (int)$folderId; ?>">
+					<p class="dw-field__description"><?php echo $e($t('DOCSTORE_RULES_HELP') . ' ' . $t('DOCSTORE_RULE_NOTHING_ABOVE')); ?></p>
+					<?php foreach (Application_Service_Documents::DECISIONS as $name): $rule = $rules[$name]; $own = $rule['own']; ?>
+					<div class="dw-field">
+						<label class="dw-label" for="dw-documents-rule-<?php echo $name; ?>"><?php echo $e($t('DOCSTORE_RULE_' . strtoupper($name))); ?></label>
+						<select class="dw-select" id="dw-documents-rule-<?php echo $name; ?>" name="<?php echo $name; ?>"<?php echo $rule['inherited'] !== null ? ' aria-describedby="dw-documents-rule-' . $name . '-from"' : ''; ?>>
+							<option value=""<?php echo $own === null ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_RULE_OPEN')); ?></option>
+							<?php if ($name === 'readers'): ?>
+							<option value="managers"<?php echo $own === 0 ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_READERS_MANAGERS')); ?></option>
+							<option value="staff"<?php echo $own === 1 ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_READERS_STAFF')); ?></option>
+							<?php else: ?>
+							<option value="1"<?php echo $own === 1 ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_YES')); ?></option>
+							<option value="0"<?php echo $own === 0 ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_NO')); ?></option>
+							<?php endif; ?>
+						</select>
+						<?php if ($rule['inherited'] !== null): ?><p class="dw-field__description" id="dw-documents-rule-<?php echo $name; ?>-from"><?php echo $e(sprintf($t('DOCSTORE_RULE_FROM'), $rule['from'], $decision($name, $rule['inherited'] === 1))); ?></p><?php endif; ?>
+					</div>
+					<?php endforeach; ?>
+					<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e(sprintf($t('DOCSTORE_RULES_SAVE'), $scope['documents'])); ?></button>
+				</form>
+			</div>
+		</details>
+		<?php endif; ?>
+	</div>
+
+<?php if ($this->hits !== null): ?>
+	<?php if (!$this->hits): ?><p class="dw-documents-muted" data-documents-hits="0"><?php echo $e($t('DOCSTORE_NONE_FOUND')); ?></p>
+	<?php else: ?>
+	<ul class="dw-documents__hits" data-documents-hits="<?php echo count($this->hits); ?>">
+		<?php foreach ($this->hits as $hit): $shown = $hit['version']; ?>
+		<li data-documents-hit="<?php echo (int)$hit['id']; ?>">
+			<div class="dw-documents__hit-title"><?php echo $kind($shown); ?> <a class="dw-documents__title" href="<?php echo $e($list('view') . '/id/' . (int)$hit['id'] . ($hit['page'] !== null && $shown ? '?file=' . (int)$shown['id'] . '#page-' . (int)$hit['page'] : '')); ?>"><?php echo $e($hit['title']); ?></a></div>
+			<div class="dw-documents-muted" data-documents-where><?php echo $e($hit['places'] ? implode(' | ', array_map(static fn(array $place) => implode(' / ', $place['path']), $hit['places'])) : $t('DOCSTORE_UNPLACED')); ?></div>
+			<div class="dw-documents-muted"><?php echo $e(implode(' · ', array_filter([$facts($hit), $shown && $shown['label'] !== '' ? sprintf($t('DOCSTORE_VERSION_SHORT'), $version($shown)) : '',
+				$shown && ($shown['validfrom'] || $shown['validuntil']) ? sprintf($t('DOCSTORE_VALID'), $shown['validfrom'] ?? '…', $shown['validuntil'] ?? '…') : '',
+				$shown && !$shown['rights']['valid'] ? $t('DOCSTORE_NOT_VALID') : '']))); ?></div>
+			<?php if ($hit['snippet'] !== ''): ?><div class="dw-documents__snippet"><?php echo $e(sprintf($t('DOCSTORE_PAGE'), (int)$hit['page'])); ?>: <?php echo $e($hit['snippet']); ?></div><?php endif; ?>
+			<div class="dw-documents__flags"><?php echo $use($shown, 'answers') . ' ' . $use($shown, 'external') . ' ' . $use($shown, 'send'); ?></div>
+		</li>
+		<?php endforeach; ?>
+	</ul>
+	<?php endif; ?>
+	<p class="dw-documents-muted"><?php echo $e($t('MAIL_KNOWLEDGE_FREE')); ?></p>
+<?php else: ?>
+	<?php if ($folderId === 0): ?><p class="dw-documents-muted" data-documents-unplaced-help><?php echo $e($t($manager ? 'DOCSTORE_UNPLACED_HELP' : 'DOCSTORE_UNPLACED_STAFF')); ?></p><?php endif; ?>
+	<?php if ($folderId === null && !$this->tree && !$this->unplaced): ?><p class="dw-documents-muted" data-documents-empty><?php echo $e($t($manager ? 'DOCSTORE_EMPTY_MANAGER' : 'DOCSTORE_EMPTY')); ?></p><?php endif; ?>
+	<?php if ($current['folders']): ?>
+	<ul class="dw-documents__folders">
+		<?php foreach ($current['folders'] as $child): ?><li><a class="dw-documents__folder" href="<?php echo $e($list('index', ['folder' => $child['id']])); ?>" data-documents-subfolder="<?php echo (int)$child['id']; ?>"><?php echo $e($child['name']); ?></a></li><?php endforeach; ?>
+	</ul>
+	<?php endif; ?>
+	<?php if ($current['documents']): ?>
+	<form method="post" action="<?php echo $e($list('place')); ?>" data-autosave="false" data-documents-list>
+		<input type="hidden" name="back" value="<?php echo $e($back); ?>">
+		<?php if ($folderId): ?><input type="hidden" name="from" value="<?php echo (int)$folderId; ?>"><?php endif; ?>
+		<div class="dw-table-wrap">
+			<table class="dw-table dw-documents__table">
+				<thead><tr>
+					<?php if ($manager): ?><th scope="col" class="dw-documents__check"><input type="checkbox" data-documents-all aria-label="<?php echo $e($t('DOCSTORE_SELECT_ALL')); ?>"></th><?php endif; ?>
+					<th scope="col" class="dw-documents__name"><?php echo $e($t('DOCSTORE_FILE')); ?></th><th scope="col"><?php echo $e($t('DOCSTORE_VERSION')); ?></th>
+					<th scope="col"><?php echo $e($t('DOCSTORE_COL_ANSWERS')); ?></th><th scope="col"><?php echo $e($t('DOCSTORE_COL_EXTERNAL')); ?></th><th scope="col"><?php echo $e($t('DOCSTORE_COL_SEND')); ?></th>
+				</tr></thead>
+				<tbody>
+				<?php foreach ($current['documents'] as $document): $shown = $document['version']; ?>
+				<tr data-documents-document="<?php echo (int)$document['id']; ?>">
+					<?php if ($manager): ?><td class="dw-documents__check"><input type="checkbox" name="ids[]" value="<?php echo (int)$document['id']; ?>" data-documents-pick aria-label="<?php echo $e(sprintf($t('DOCSTORE_SELECT'), $document['title'])); ?>"></td><?php endif; ?>
+					<td class="dw-documents__name" data-label="<?php echo $e($t('DOCSTORE_FILE')); ?>"><div class="dw-documents__hit-title"><?php echo $kind($shown); ?> <a class="dw-documents__title" href="<?php echo $e($list('view') . '/id/' . (int)$document['id'] . ($folderId !== null ? '?folder=' . (int)$folderId : '')); ?>"><?php echo $e($document['title']); ?></a></div>
+						<div class="dw-documents-muted"><?php echo $e($facts($document)); ?></div>
+						<?php if ($manager && !$document['staff'] && !$document['legacy']): ?><span class="dw-documents__note" data-documents-readers="managers"><?php echo $e($t('DOCSTORE_READERS_MANAGERS')); ?></span><?php endif; ?>
+						<?php if ($manager && $document['unclear']): ?><span class="dw-documents__note dw-documents__note--check" data-documents-unclear><?php echo $e($t('DOCSTORE_UNCLEAR')); ?></span><?php endif; ?>
+						<?php if ($manager && $document['legacy']): ?><span class="dw-documents__note dw-documents__note--check" data-documents-legacy><?php echo $e($t('DOCSTORE_LEGACY')); ?></span><?php endif; ?></td>
+					<?php // Without a version name, language or validity the cell says nothing; on phones it is left out. ?>
+					<td data-label="<?php echo $e($t('DOCSTORE_VERSION')); ?>"<?php if ($version($shown) === '–' && !($shown && ($shown['validfrom'] || $shown['validuntil']))) echo ' class="dw-documents__blank"'; ?>><?php echo $e($version($shown)); ?>
+						<?php if ($shown && ($shown['validfrom'] || $shown['validuntil'])): ?><div class="dw-documents-muted"><?php echo $e(sprintf($t('DOCSTORE_VALID'), $shown['validfrom'] ?? '…', $shown['validuntil'] ?? '…')); ?></div><?php endif; ?>
+						<?php if ($shown && $shown['withdrawn'] !== null): ?><div class="dw-documents__note dw-documents__note--check"><?php echo $e($t('DOCSTORE_WITHDRAWN')); ?></div><?php elseif ($shown && !$shown['rights']['valid']): ?><div class="dw-documents__note"><?php echo $e($t('DOCSTORE_NOT_VALID')); ?></div><?php endif; ?>
+						<?php if ($document['versions'] > 1): ?><div class="dw-documents-muted"><?php echo $e(sprintf($t('DOCSTORE_VERSIONS'), $document['versions'])); ?></div><?php endif; ?></td>
+					<td data-label="<?php echo $e($t('DOCSTORE_COL_ANSWERS')); ?>"><?php echo $use($shown, 'answers'); ?></td>
+					<td data-label="<?php echo $e($t('DOCSTORE_COL_EXTERNAL')); ?>"><?php echo $use($shown, 'external'); ?></td>
+					<td data-label="<?php echo $e($t('DOCSTORE_COL_SEND')); ?>"><?php echo $use($shown, 'send'); ?></td>
+				</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+		<?php if ($manager): ?>
+		<?php // Changes of the chosen files; the bar shows once one is chosen (without scripts it is always there). ?>
+		<div class="dw-documents__bulk" data-documents-bulk>
+			<p class="dw-documents__chosen" aria-live="polite" data-documents-chosen data-one="<?php echo $e($t('DOCSTORE_CHOSEN_ONE')); ?>" data-many="<?php echo $e($t('DOCSTORE_CHOSEN')); ?>"><?php echo $e($t('DOCSTORE_CHOOSE')); ?></p>
+			<?php if ($this->tree): ?>
+			<details class="dw-documents__pop">
+				<summary class="dw-btn"><?php echo $e($t($folderId ? 'DOCSTORE_MOVE' : 'DOCSTORE_FILE_INTO')); ?></summary>
+				<div class="dw-documents__panel">
+					<label class="dw-label" for="dw-documents-target"><?php echo $e($t('DOCSTORE_TARGET')); ?></label>
+					<select class="dw-select" id="dw-documents-target" name="folder"><?php echo $options($this->tree); ?></select>
+					<div class="dw-documents__buttons">
+						<button class="dw-btn dw-btn--primary" type="submit" name="mode" value="move" formaction="<?php echo $e($list('place')); ?>" data-documents-move><?php echo $e($t($folderId ? 'DOCSTORE_MOVE_NOW' : 'DOCSTORE_FILE_NOW')); ?></button>
+						<?php if ($folderId): ?><button class="dw-btn" type="submit" name="mode" value="add" formaction="<?php echo $e($list('place')); ?>" data-documents-add><?php echo $e($t('DOCSTORE_ALSO')); ?></button><?php endif; ?>
+					</div>
+					<p class="dw-field__description"><?php echo $e($t('DOCSTORE_PLACE_HELP')); ?></p>
+				</div>
+			</details>
+			<?php endif; ?>
+			<details class="dw-documents__pop">
+				<summary class="dw-btn"><?php echo $e($t('DOCSTORE_OWN_RULES')); ?></summary>
+				<div class="dw-documents__panel">
+					<p class="dw-field__description"><?php echo $e($t('DOCSTORE_OWN_RULES_HELP')); ?></p>
+					<?php foreach (Application_Service_Documents::DECISIONS as $name): ?>
+					<div class="dw-field"><label class="dw-label" for="dw-documents-bulk-<?php echo $name; ?>"><?php echo $e($t('DOCSTORE_RULE_' . strtoupper($name))); ?></label>
+						<select class="dw-select" id="dw-documents-bulk-<?php echo $name; ?>" name="<?php echo $name; ?>"><option value="keep" selected><?php echo $e($t('DOCSTORE_KEEP')); ?></option>
+							<option value=""><?php echo $e($t('DOCSTORE_RULE_OPEN')); ?></option>
+							<?php if ($name === 'readers'): ?><option value="managers"><?php echo $e($t('DOCSTORE_READERS_MANAGERS')); ?></option><option value="staff"><?php echo $e($t('DOCSTORE_READERS_STAFF')); ?></option>
+							<?php else: ?><option value="1"><?php echo $e($t('DOCSTORE_YES')); ?></option><option value="0"><?php echo $e($t('DOCSTORE_NO')); ?></option><?php endif; ?></select></div>
+					<?php endforeach; ?>
+					<button class="dw-btn dw-btn--primary" type="submit" formaction="<?php echo $e($list('rules')); ?>" data-documents-rules-save><?php echo $e($t('DOCSTORE_OWN_RULES_SAVE')); ?></button>
+				</div>
+			</details>
+			<details class="dw-documents__pop">
+				<summary class="dw-btn"><?php echo $e($t('DOCSTORE_DETAILS')); ?></summary>
+				<div class="dw-documents__panel">
+					<p class="dw-field__description"><?php echo $e($t('DOCSTORE_DETAILS_HELP')); ?></p>
+					<?php foreach (['manufacturer', 'model', 'itemnumber'] as $field): ?>
+					<div class="dw-field"><label class="dw-label" for="dw-documents-bulk-<?php echo $field; ?>"><?php echo $e($t('DOCSTORE_' . strtoupper($field))); ?></label>
+						<input class="dw-input" id="dw-documents-bulk-<?php echo $field; ?>" name="<?php echo $field; ?>" maxlength="<?php echo Application_Service_Documents::DETAIL; ?>"></div>
+					<?php endforeach; ?>
+					<div class="dw-field"><label class="dw-label" for="dw-documents-bulk-doctype"><?php echo $e($t('DOCSTORE_DOCTYPE')); ?></label>
+						<select class="dw-select" id="dw-documents-bulk-doctype" name="doctype"><option value=""><?php echo $e($t('DOCSTORE_KEEP')); ?></option>
+							<?php foreach (Application_Service_Documents::DOCTYPES as $type): ?><option value="<?php echo $type; ?>"><?php echo $e($t('DOCSTORE_KIND_' . strtoupper($type))); ?></option><?php endforeach; ?></select></div>
+					<label class="dw-ai-access__check"><input type="checkbox" name="checked" value="1"> <?php echo $e($t('DOCSTORE_CHECKED')); ?></label>
+					<button class="dw-btn dw-btn--primary" type="submit" formaction="<?php echo $e($list('details')); ?>" data-documents-details-save><?php echo $e($t('DOCSTORE_DETAILS_SAVE')); ?></button>
+				</div>
+			</details>
+		</div>
+		<?php endif; ?>
+	</form>
+	<?php elseif ($folderId !== null): ?>
+	<p class="dw-documents-muted" data-documents-empty><?php echo $e($t('DOCSTORE_FOLDER_EMPTY')); ?></p>
+	<?php endif; ?>
+<?php endif; ?>
+</section>
+</div>
+</div>

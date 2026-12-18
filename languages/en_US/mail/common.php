@@ -1020,4 +1020,10 @@ return [
 	'MAIL_KNOWLEDGE_NOT_CURRENT' => 'older or not valid version – not used for replies',
 	'MAIL_KNOWLEDGE_FREE' => 'Search and view stay in the company and cost nothing.',
 	'MAIL_KNOWLEDGE_BACK' => 'Back to the message',
+	'MAIL_SUGGEST_SOURCE_HIDDEN' => 'Document you may no longer see',
+	'MAIL_KNOWLEDGE_CONFLICT' => 'The version has changed in the meantime. Please reload the page.',
+	'MAIL_KNOWLEDGE_INVALID' => 'The details are not valid.',
+	'MAIL_KNOWLEDGE_NO_READER' => 'No PDF reader is set up on the server.',
+	'MAIL_KNOWLEDGE_UNREADABLE' => 'Without readable text the version cannot be released for customer answers.',
+	'MAIL_KNOWLEDGE_WITHDRAWN' => 'The version has already been withdrawn.',
 ];

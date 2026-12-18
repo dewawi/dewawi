@@ -14,19 +14,20 @@ if ($path === '/leak-count') { header('Content-Type: text/plain'); echo is_file(
 if (preg_match('#^/(browser|setup-error-(?:de|en))\.html$#D', $path, $page)) { header('Content-Type: text/html'); readfile($work . '/' . $page[1] . '.html'); exit; }
 $actor = (int)($_GET['actor'] ?? $_COOKIE['actor'] ?? 1);
 $tenant = (int)($_GET['tenant'] ?? $_COOKIE['tenant'] ?? 1);
-mailActor($actor, $tenant, $actor === 4 ? 1 : 0);
+mailActor($actor, $tenant, in_array($actor, [4, 5904], true) ? 1 : 0);
 foreach (['actor', 'tenant', 'locale'] as $name) if (isset($_GET[$name])) setcookie($name, (string)$_GET[$name], 0, '/');
 if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
 // A host page in the real layout with the history container of an ERP object page (contact, document, task ...), as the
 // object's message tab provides it; the history itself comes from the real contacts/email/index route below.
 if (preg_match('#^/host/([a-z]+)/([a-z]+)/([0-9]+)(?:/contact/([0-9]+))?$#D', $path, $host)) $path = '/mail/host';
-// Mail routes, the communication history of contacts and ERP objects (contacts/email/index) and the AI setup (admin/ai,
-// admin/knowledge).
-if (!preg_match('#^/(mail|contacts|admin)(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
+// Mail routes, the communication history of contacts and ERP objects (contacts/email/index), the AI setup (admin/ai,
+// admin/knowledge) and the tenant's documents (/documents, a controller of the default module).
+if (preg_match('#^/documents(/.*)?$#D', $path, $documents)) $path = '/default/documents' . ($documents[1] ?? '');
+if (!preg_match('#^/(mail|contacts|admin|default)(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
 $module = $parts[1];
 $controller = ($parts[2] ?? '') ?: 'index';
 $action = ($parts[3] ?? '') ?: 'index';
-if ($module === 'contacts' && "$controller/$action" !== 'email/index' || $module === 'admin' && !in_array($controller, ['ai', 'knowledge'], true)) { http_response_code(404); exit; }
+if ($module === 'contacts' && "$controller/$action" !== 'email/index' || $module === 'admin' && !in_array($controller, ['ai', 'knowledge'], true) || $module === 'default' && $controller !== 'documents') { http_response_code(404); exit; }
 $params = ['module' => $module, 'controller' => $controller, 'action' => $action];
 preg_match_all('#/([a-z]+)/([^/]+)#', $parts[4] ?? '', $pairs, PREG_SET_ORDER);
 foreach ($pairs as $pair) $params[$pair[1]] = rawurldecode($pair[2]);
@@ -61,11 +62,13 @@ if (!empty($host)) {
 	exit;
 }
 $acl->routeShutdown($request);
-if ($request->getModuleName() !== $module) { http_response_code($response->getHttpResponseCode()); echo 'ACL denied'; exit; }
+// A refusal routes to default/error: the controller tells it also for the default module (/documents).
+$refused = static fn() => $request->getModuleName() !== $module || $request->getControllerName() !== $controller;
+if ($refused()) { http_response_code($response->getHttpResponseCode()); echo 'ACL denied'; exit; }
 // The real CSRF plugin: read-only GET routes only, POST with the session token.
 $csrf = (new Application_Plugin_Csrf())->setRequest($request)->setResponse($response);
 $csrf->preDispatch($request);
-if ($request->getModuleName() !== $module) { $response->sendHeaders(); http_response_code($response->getHttpResponseCode()); echo 'CSRF rejected'; exit; }
+if ($refused()) { $response->sendHeaders(); http_response_code($response->getHttpResponseCode()); echo 'CSRF rejected'; exit; }
 // The history runs through the real dispatcher, view renderer and contacts helpers.
 if ($module === 'contacts') {
 	Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
@@ -91,7 +94,8 @@ Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', '
 try {
 	if ($module === 'mail' && !in_array($controller, ['index', 'mailbox', 'compose'], true)) throw new RuntimeException('Unknown fixture controller');
 	if ($module === 'admin') require_once $root . '/application/modules/admin/controllers/' . ucfirst($controller) . 'Controller.php';
-	$class = ucfirst($module) . '_' . ucfirst($controller) . 'Controller';
+	if ($module === 'default') require_once $root . '/application/controllers/DocumentsController.php';
+	$class = ($module === 'default' ? '' : ucfirst($module) . '_') . ucfirst($controller) . 'Controller';
 	$instance = new $class($request, $response);
 	$instance->{$action . 'Action'}();
 	if (!$renderer->getNoRender() && !$response->isRedirect()) {

@@ -36,4 +36,5 @@
 	'NAV_MENU' => 'Menu',
 	'MENU_SHOP_ORDERS' => 'Shop orders',
 	'MENU_MAIL' => 'Email',
+	'MENU_DOCUMENTS' => 'Documents',
 );

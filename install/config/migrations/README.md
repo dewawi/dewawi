@@ -125,7 +125,14 @@ versions with release, permission for external AI, validity and withdrawal, thei
 changes), `mailaisource` (a tenant's release of attachment text for suggestions), `mailsuggest.sources` and
 `mailsuggest.rights` (the sources and the user's mailbox rights a suggestion was requested with) and
 `maildraft.suggestsources` (the released sources of suggestions taken into a draft); it creates
-no rows, releases nothing and changes no data. The 1.1.8
+no rows, releases nothing and changes no data. 032 adds `mailknowledgefolder` and `mailknowledgeplace`
+(the tenant's folders of documents with their decisions on readers, customer answers, external AI and
+sending, and where each document lies), the details and own decisions of `mailknowledge`, the open
+(inherited) release and the sending decision of `mailknowledgefile` and the document and folder of a
+`mailknowledgelog` entry; it creates no folder or place, keeps every release, revision and log entry and
+sets the readers of existing documents to `email` (everyone with access to email, the reach they had before;
+the value is only kept, never set anew). Reading and managing documents is the permission `default`/`documents`
+(view, edit), granted explicitly; the update grants it to no one. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

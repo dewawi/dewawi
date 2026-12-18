@@ -1,0 +1,25 @@
+<?php
+// A change that would let staff do more with documents than before (DocumentsController::change()):
+// says for how many documents what would be allowed, and sends the same change again only when confirmed.
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$hidden = function (string $name, $value) use (&$hidden, $e): string {
+	if (!is_array($value)) return '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+	$html = '';
+	foreach ($value as $key => $item) $html .= $hidden($name . (is_int($key) ? '[]' : '[' . $key . ']'), $item);
+	return $html;
+};
+?>
+<section class="dw-documents dw-documents__confirm" aria-labelledby="dw-documents-confirm" data-documents-confirm>
+	<h2 id="dw-documents-confirm"><?php echo $e($t('DOCSTORE_CONFIRM_TITLE')); ?></h2>
+	<p><?php echo $e($t('DOCSTORE_CONFIRM_TEXT')); ?></p>
+	<ul>
+		<?php foreach ($this->wider as $decision => $count): ?><li data-documents-wider="<?php echo $e($decision); ?>"><?php echo $e(sprintf($t('DOCSTORE_WIDER_' . strtoupper($decision)), (int)$count)); ?></li><?php endforeach; ?>
+	</ul>
+	<form method="post" action="<?php echo $e($this->url(['controller' => 'documents', 'action' => $this->target], 'default', true)); ?>" data-autosave="false" class="dw-documents__buttons">
+		<?php foreach ($this->post as $name => $value) echo $hidden((string)$name, $value); ?>
+		<input type="hidden" name="confirm" value="1">
+		<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($t('DOCSTORE_CONFIRM_SAVE')); ?></button>
+		<a class="dw-btn" href="<?php echo $e($this->back); ?>"><?php echo $e($t('DOCSTORE_CANCEL')); ?></a>
+	</form>
+</section>

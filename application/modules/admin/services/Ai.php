@@ -73,10 +73,17 @@ final class Admin_Service_Ai
 			'guideline' => Mail_Service_Suggest::guideline($this->db, $this->clientId), 'versions' => Mail_Service_Suggest::versions($this->db, $this->clientId),
 			// Further sources for suggestions: the release of checked attachment text and the company knowledge in numbers.
 			'sources' => Mail_Service_AttachmentText::released($this->db, $this->clientId),
-			'knowledge' => array_map('intval', $this->db->fetchRow("SELECT COUNT(*) AS files, COALESCE(SUM(audience = 'customer' AND withdrawn IS NULL), 0) AS customer,"
-				. ' COALESCE(SUM(audience = \'customer\' AND external = 1 AND withdrawn IS NULL), 0) AS external FROM mailknowledgefile WHERE clientid = ?', [$this->clientId])),
+			'knowledge' => $this->released(),
 			'log' => $this->db->fetchAll('SELECT l.action, l.created, u.name AS actorname FROM mailaiaccesslog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC LIMIT 10',
 				[$this->clientId])];
+	}
+
+	// Versions and how many of them answers and the external AI may use, as decided on them, their documents and folders.
+	private function released(): array
+	{
+		$rights = (new Application_Service_Documents($this->db, $this->clientId, $this->userId))->rights();
+		return ['files' => count($rights), 'customer' => count(array_filter($rights, static fn(array $right) => $right['answers'])),
+			'external' => count(array_filter($rights, static fn(array $right) => $right['external']))];
 	}
 
 	/**

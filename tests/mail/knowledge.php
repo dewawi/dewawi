@@ -117,17 +117,22 @@ $sorted = static function (array $ids): array { sort($ids); return $ids; };
 $file = static fn(int $id) => $db->fetchRow('SELECT f.*, k.title FROM mailknowledgefile f JOIN mailknowledge k ON k.id = f.knowledgeid WHERE f.id = ?', [$id]);
 $set = static function (int $id, array $values, ?Mail_Service_Knowledge $as = null) use ($admin, $file): void {
 	$current = $file($id);
-	($as ?? $admin)->update($id, (int)$current['revision'], $values + ['title' => $current['title'], 'label' => $current['label'], 'language' => (string)$current['language'], 'audience' => $current['audience'],
+	($as ?? $admin)->update($id, (int)$current['revision'], $values + ['title' => $current['title'], 'label' => $current['label'], 'language' => (string)$current['language'], 'audience' => $current['audience'] ?? 'inherit',
 		'external' => (int)$current['external'], 'validfrom' => (string)$current['validfrom'], 'validuntil' => (string)$current['validuntil']]);
 };
+// New documents without folder are seen by managers only (Application_Service_Documents); like the company knowledge the
+// update 032 keeps for everyone with access to email, these tests let the mailbox users read every document of both
+// tenants without a permission for the documents page. Rights themselves are tested in documents_rights.php.
+$staff = static fn() => $db->query("UPDATE mailknowledge SET readers = 'email' WHERE readers IS NULL");
 $catalog = static fn(int $version, string $kitB) => TestDocuments::pdf([
 	"DEWAWI / TESTKATALOG / K40 / VERSION $version\nK40 · Variante A\nArtikel DEMO-40-A\nZur Variante A gehört der Montagesatz A-17.\nKarton KA-40",
 	"DEWAWI / TESTKATALOG / K40 / VERSION $version\nK40 · Variante B\nArtikel DEMO-40-B\nZur Variante B gehört der Montagesatz $kitB.\nKarton KB-40"]);
 $first = $catalog(1, 'B-09');
 $v1 = $admin->add('Testkatalog K40 v1.pdf', 'application/pdf', $first, 'pdf');
+$staff();
 $bytes = $first;
 $first = $file($v1['id']);
-check($v1['title'] === 'Testkatalog K40' && $v1['status'] === 'ok' && $first['label'] === '1' && $first['language'] === 'de' && $first['audience'] === 'internal' && !(int)$first['external']
+check($v1['title'] === 'Testkatalog K40' && $v1['status'] === 'ok' && $first['label'] === '1' && $first['language'] === 'de' && $first['audience'] === null && $first['external'] === null && !$admin->documents()[0]['files'][0]['rights']['answers']
 	&& (int)$first['pages'] === 2 && (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = ?', [$v1['id']]) === 2, 'Uploaded: title and version prefilled, internal, read page by page: ' . json_encode([$v1, array_intersect_key($first, array_flip(['label', 'language', 'audience', 'pages']))]));
 check($admin->add('Kopie.pdf', 'application/pdf', $bytes, 'pdf') === null && $admin->current() === [], 'The same file is not stored twice; a new version is not used before its release');
 check(hash('sha256', $admin->file($v1['id'])['content']) === $first['sha256'] && !str_starts_with(Mail_Model_Database::knowledgePath(1, $first['sha256']), 'public'), 'The original stays private and unchanged');
@@ -137,6 +142,7 @@ check(fails(fn() => $admin->update($v1['id'], 1, ['title' => 'X', 'audience' => 
 check(fails(fn() => $set($v1['id'], ['external' => 1, 'audience' => 'internal'])) === 'none' && !(int)$file($v1['id'])['external'] && $admin->current() === [], 'External AI ends with the release for customers');
 $set($v1['id'], ['audience' => 'customer', 'external' => 1]);
 $v2 = $admin->add('Testkatalog_K40_v2.pdf', 'application/pdf', $catalog(2, 'B-26'), 'pdf');
+$staff();
 check((int)$file($v2['id'])['knowledgeid'] === (int)$first['knowledgeid'] && $file($v2['id'])['label'] === '2' && $admin->current() === [$v1['id']], 'Version 2 joins the document; until released version 1 applies');
 $tomorrow = gmdate('Y-m-d', time() + 86400);
 $set($v2['id'], ['audience' => 'customer', 'external' => 1, 'validfrom' => $tomorrow]);
@@ -150,23 +156,26 @@ check(array_column($db->fetchAll('SELECT action FROM mailknowledgelog WHERE file
 // Not readable: neither releasable nor used.
 $scan = $admin->add('Datenblatt Scan.pdf', 'application/pdf', TestDocuments::scan(), 'pdf');
 $locked = $admin->add('Preisliste geschützt.pdf', 'application/pdf', TestDocuments::pdf(['Geschützte Preisliste mit DEMO-40-B und genug Text.'], 'P', 'geheim'), 'pdf');
+$staff();
 check($scan['status'] === 'scan' && $locked['status'] === 'protected' && fails(fn() => $set($scan['id'], ['audience' => 'customer'])) === 'KNOWLEDGE_UNREADABLE/0'
 	&& fails(fn() => $set($locked['id'], ['audience' => 'customer'])) === 'KNOWLEDGE_UNREADABLE/0', 'A scan or a protected file cannot be released');
 // An internal price sheet of the tenant, an English catalogue (with a list price) and another tenant's price sheet.
 $internal = $admin->add('Einkaufspreise K40.txt', 'text/plain', "Interne Einkaufspreise K40\nDEMO-40-B Einkaufspreis 512,00 EUR\nMontagesatz B-26 Einkauf 38,00 EUR\nNur für den Einkauf.", 'text');
 $english = $admin->add('K40 catalogue EN.txt', 'text/plain', "K40 catalogue\nVariant B: the item DEMO-40-B is delivered with the mounting kit B-26 and the box KB-40.\nList price 1,234.00 EUR for the variant B.", 'text');
+$staff();
 $set($english['id'], ['audience' => 'customer', 'external' => 1, 'language' => 'en']);
 $foreignAdmin = new Mail_Service_Knowledge($db, 2, 3504);
 $foreign = $foreignAdmin->add('Preisliste K40 intern.txt', 'text/plain', "Preisliste K40\nDEMO-40-B Sonderpreis 299,00 EUR mit Montagesatz B-26 für die Variante B.", 'text');
+$staff();
 $set($foreign['id'], ['audience' => 'customer', 'external' => 1], $foreignAdmin);
-check($file($internal['id'])['audience'] === 'internal' && $foreignAdmin->current() === [$foreign['id']] && !in_array($foreign['id'], $admin->current(), true), 'Each tenant its own documents');
-check(fails(fn() => $admin->file($foreign['id'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $admin->update($foreign['id'], 2, ['title' => 'X'])) === 'MAIL_NOT_FOUND/404'
+check($file($internal['id'])['audience'] === null && $foreignAdmin->current() === [$foreign['id']] && !in_array($foreign['id'], $admin->current(), true), 'Each tenant its own documents');
+check(fails(fn() => $admin->file($foreign['id'])) === 'DOCSTORE_NOT_FOUND/404' && fails(fn() => $admin->update($foreign['id'], 2, ['title' => 'X'])) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $admin->withdraw($foreign['id'], 2)) === 'MAIL_NOT_FOUND/404' && $admin->passage((int)$db->fetchOne('SELECT id FROM mailknowledgepassage WHERE fileid = ?', [$foreign['id']])) === null,
 	'Another tenant\'s document is neither read, changed nor withdrawn');
 // Staff search: current versions first, internal ones marked, nothing of another tenant, no withdrawn version.
 $hits = $admin->search('DEMO-40-B');
 check(!in_array($foreign['id'], array_map('intval', array_column($hits, 'fileid')), true) && in_array($internal['id'], array_map('intval', array_column($hits, 'fileid')), true)
-	&& array_values(array_filter($hits, static fn(array $hit) => (int)$hit['fileid'] === $internal['id']))[0]['audience'] === 'internal'
+	&& array_values(array_filter($hits, static fn(array $hit) => (int)$hit['fileid'] === $internal['id']))[0]['answers'] === false
 	&& array_values(array_filter($hits, static fn(array $hit) => $hit['current']))[0]['current'] && !array_filter(array_slice($hits, 0, 2), static fn(array $hit) => !$hit['current']), 'Search: current first, internal marked, own tenant only');
 check(Mail_Service_Knowledge::reader($db, 1, 3501) && Mail_Service_Knowledge::reader($db, 1, 3502) && Mail_Service_Knowledge::reader($db, 1, 3505) && !Mail_Service_Knowledge::reader($db, 1, 3504)
 	&& !Mail_Service_Knowledge::reader($db, 2, 3501), 'Readers: members and owners of mailboxes and administrators of the tenant only');
@@ -284,6 +293,7 @@ check($used($sources) === ['attachment:Anfrage-korrigiert.pdf::1:send', 'knowled
 	'Without a German catalogue the English document names the item, marked as English: ' . json_encode($used($sources)));
 // The same catalogue uploaded again as a new version (the withdrawn file is known): a new file version is needed.
 $v3 = $admin->add('Testkatalog K40 v3.pdf', 'application/pdf', $catalog(3, 'B-26'), 'pdf');
+$staff();
 $set($v3['id'], ['audience' => 'customer', 'external' => 1]);
 check($sorted($admin->current()) === $sorted([$v3['id'], $english['id']]) && $used($state(3501, $m3)['sources'])[1] === 'knowledge:Testkatalog K40:3:2:send', 'Version 3 applies');
 
@@ -325,6 +335,7 @@ $unreadable = $import(1, $team, 'k40-n@ost.test', 'Ohne Leser', 'Siehe Anlage.',
 $plain = $import(1, $team, 'k40-t@ost.test', 'Text', 'Die Bestellung steht im Anhang.', ['Bestellung.txt' => ['text/plain', "Bestellung der Firma Ost\nBitte liefern Sie 3 × DEMO-40-B."]], [], 1200);
 $results = [$checker(3501)->check($attachment($unreadable))['status'], $checker(3501)->check($attachment($plain))['status'], $admin->add('Ohne Leser.pdf', 'application/pdf', $catalog(4, 'B-26'), 'pdf')['status'],
 	$used($state(3501, $plain)['sources'])];
+$staff();
 check($results === ['unavailable', 'ok', 'unavailable', ['attachment:Bestellung.txt::1:send', 'knowledge:Testkatalog K40:3:2:send']], 'No PDF reader: PDFs named as unread, text and suggestions keep working: ' . json_encode($results));
 $settings();
 // A private mailbox: its mail of the same conversation and its checked attachment never reach a suggestion of 3501.
@@ -345,7 +356,7 @@ $noReader = (int)$db->fetchOne("SELECT id FROM mailknowledgefile WHERE clientid 
 $versions = (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 1');
 check(fails(fn() => $admin->reread($v3['id'], (int)$file($v3['id'])['revision'])) === 'KNOWLEDGE_CONFLICT/0', 'A version that was read is not read again');
 check($admin->reread($noReader, (int)$file($noReader)['revision']) === 'ok' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 1') === $versions && $file($noReader)['status'] === 'ok'
-	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = ?', [$noReader]) === 2 && $file($noReader)['audience'] === 'internal'
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = ?', [$noReader]) === 2 && $file($noReader)['audience'] === null
 	&& $db->fetchOne('SELECT action FROM mailknowledgelog WHERE fileid = ? ORDER BY id DESC LIMIT 1', [$noReader]) === 'reread'
 	&& fails(fn() => $admin->reread($noReader, (int)$file($noReader)['revision'] - 1)) === 'KNOWLEDGE_CONFLICT/0', 'Read again after the reader is set up: the same version, its pages, still internal, logged');
 check($checker(3501)->suitable($message(3501, $unreadable), [])[0]['check'] === null && $checker(3501)->check($attachment($unreadable))['status'] === 'ok', 'An attachment read without a reader is offered again and read');
@@ -356,6 +367,7 @@ foreach (["1 500 €", "1 500 EUR", "495,00 EUR", "1\u{2007}500 €", "1\u{2009}
 		"Every amount replaced: $written");
 }
 $priced = $admin->add('Preisblatt K77.txt', 'text/plain', "Preisblatt K77\nArtikel DEMO-77-P Listenpreis 1\u{2009}500 € netto, Rabattstaffel 1 500 EUR ab 3 Stück, Zubehör 495,00 EUR, Montage 1\u{2007}500 € und noch einmal 1\u{2009}500 €.", 'text');
+$staff();
 $set($priced['id'], ['audience' => 'customer', 'external' => 1]);
 $askPrice = $import(1, $team, 'k77-1@ost.test', 'K77', "Guten Tag,\nwas gehört zu DEMO-77-P?\nGruß", [], [], 800);
 $askNext = $import(1, $team, 'k77-2@ost.test', 'K40 Montage', "Guten Tag,\nwie lange dauert die Montage?\nGruß", [], [], 790);
@@ -431,6 +443,7 @@ $release(false);
 
 // A long page: the part around the item number goes along, its gaps are named.
 $long = $admin->add('Handbuch K88.pdf', 'application/pdf', TestDocuments::pdf([str_repeat("Allgemeine Sicherheitshinweise für alle Geräte dieser Baureihe. ", 70) . "\nArtikel DEMO-88-L: Montagesatz L-12 und Karton KL-88.\n" . str_repeat('Wartung und Pflege. ', 40), '']), 'pdf');
+$staff();
 $set($long['id'], ['audience' => 'customer', 'external' => 1]);
 $longAsk = $import(1, $team, 'k88@ost.test', 'K88', "Guten Tag,\nwas gehört zu DEMO-88-L?\nGruß", [], [], 400);
 $passage = array_values(array_filter($service(3501)->sources($message(3501, $longAsk), $service(3501)->conversation($message(3501, $longAsk))), static fn(array $source) => $source['kind'] === 'knowledge'))[0];
@@ -455,6 +468,7 @@ $db->update('mailknowledgefile', ['validuntil' => gmdate('Y-m-d', time() - 86400
 check($service(3501)->stale($expiring), 'Expired meanwhile (no change by anyone, only the day): marked for review');
 $db->update('mailknowledgefile', ['validuntil' => null], ['id = ?' => $v3['id']]);
 $v5 = $admin->add('Testkatalog K40 v5.pdf', 'application/pdf', $catalog(5, 'B-26'), 'pdf');
+$staff();
 check(!$service(3501)->stale($expiring), 'A new version not yet released changes nothing');
 $set($v5['id'], ['audience' => 'customer', 'external' => 1]);
 check($service(3501)->stale($expiring) && str_contains((string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$expiring]), 'B-26'), 'Replaced by a newer released version: marked for review, the text kept');

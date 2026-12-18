@@ -39,7 +39,7 @@ class Admin_KnowledgeController extends DEEC_Controller_AdminAction
 	public function uploadAction()
 	{
 		$this->apply(function (): array {
-			$files = self::files($_FILES['files'] ?? null);
+			$files = Mail_Service_Knowledge::uploads($_FILES['files'] ?? null);
 			if (!$files) return ['type' => 'warning', 'message' => 'ADMIN_KNOWLEDGE_NONE_CHOSEN'];
 			$result = $this->knowledge->upload($files);
 			$messages = [];
@@ -92,18 +92,6 @@ class Admin_KnowledgeController extends DEEC_Controller_AdminAction
 	private function id(string $name): int
 	{
 		return (int)filter_var($this->getRequest()->getParam($name), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 2147483647, 'default' => -1]]);
-	}
-
-	// The uploaded files of a multiple file field (also a chosen folder), one entry each.
-	private static function files($field): array
-	{
-		if (!is_array($field) || !is_array($field['name'] ?? null)) return [];
-		$files = [];
-		foreach (array_keys($field['name']) as $index) {
-			if (!is_string($field['name'][$index] ?? null) || !is_string($field['tmp_name'][$index] ?? null)) continue;
-			$files[] = ['name' => $field['name'][$index], 'type' => (string)($field['type'][$index] ?? ''), 'tmp_name' => $field['tmp_name'][$index], 'size' => (int)($field['size'][$index] ?? 0), 'error' => (int)($field['error'][$index] ?? UPLOAD_ERR_NO_FILE)];
-		}
-		return $files;
 	}
 
 	// Runs a change and returns to the page with its messages; refusals are shown, other errors stay generic.

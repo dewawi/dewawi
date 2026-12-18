@@ -4,6 +4,7 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 
 | Route | Aktueller Zustand | Nachweis / Restbedarf |
 |---|---|---|
+| `admin/ai/delete` | Nicht registriertes Standardziel: gemeinsame Action verweigert vor Modell/Transaktion; tatsächliche Init-Sperren bleiben erhalten | Eigener KI-Zugang des Mandanten (Einrichtung über save/remove/test); Init erlaubt nur die benannten Aktionen und beantwortet delete mit 404. Keine Standardlöschung freigegeben. |
 | `admin/category/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `admin/client/delete` | Nicht registriertes Standardziel: gemeinsame Action verweigert vor Modell/Transaktion; tatsächliche Init-Sperren bleiben erhalten | Globale Mandantentabelle ohne clientid; Parent-/Nutzer-/Historienbereinigung nicht definiert. Keine Mandantenlöschung durch eine Standard-Softdelete-Action. unsupported.php prüft direkte und Trash-Ablehnung; ohne Rechte 403, sonst 404; UI-Abgleich und erhaltener Alternativworkflow: special-phase.md |
 | `admin/config/delete` | Nicht registriertes Standardziel: gemeinsame Action verweigert vor Modell/Transaktion; tatsächliche Init-Sperren bleiben erhalten | Config besitzt keinen Softdelete-Vertrag (deletedField=null); keine Freigabe für physische Löschung oder Konfigurationsreset. unsupported.php prüft direkte und Trash-Ablehnung; ohne Rechte 403, sonst 404; UI-Abgleich und erhaltener Alternativworkflow: special-phase.md |
@@ -15,6 +16,7 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 | `admin/index/delete` | Nicht registriertes Standardziel: gemeinsame Action verweigert vor Modell/Transaktion; tatsächliche Init-Sperren bleiben erhalten | Navigation ohne passendes Index-Entitymodell. unsupported.php prüft direkte und Trash-Ablehnung; ohne Rechte 403, sonst 404; UI-Abgleich und erhaltener Alternativworkflow: special-phase.md |
 | `admin/info/delete` | Nicht registriertes Standardziel: gemeinsame Action verweigert vor Modell/Transaktion; tatsächliche Init-Sperren bleiben erhalten | Informationsansicht ohne passendes Info-Entitymodell; geerbter Standardbutton belegt kein Löschobjekt. unsupported.php prüft direkte und Trash-Ablehnung; ohne Rechte 403, sonst 404; UI-Abgleich und erhaltener Alternativworkflow: special-phase.md |
 | `admin/internaltag/delete` | Nicht registriertes Standardziel: gemeinsame Action verweigert vor Modell/Transaktion; tatsächliche Init-Sperren bleiben erhalten | Interne Tag-Verwaltung (Katalogpflege über preview/apply); Init erlaubt nur index, preview und apply und beantwortet delete mit 404. Keine Standardlöschung freigegeben. |
+| `admin/knowledge/delete` | Nicht registriertes Standardziel: gemeinsame Action verweigert vor Modell/Transaktion; tatsächliche Init-Sperren bleiben erhalten | Firmenwissen und Unterlagen (Zurückziehen statt Löschen über withdraw); Init erlaubt nur die benannten Aktionen und beantwortet delete mit 404. Keine Standardlöschung freigegeben. |
 | `admin/manufacturer/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
 | `admin/media/delete` | Nicht registriertes Standardziel: gemeinsame Action verweigert vor Modell/Transaktion; tatsächliche Init-Sperren bleiben erhalten | Kein passendes Admin-Media-Entitymodell; reale Medienlöschung liegt in default/media. Verzeichnisvorbereitung bei delete zusätzlich unterbunden. unsupported.php prüft direkte und Trash-Ablehnung; ohne Rechte 403, sonst 404; UI-Abgleich und erhaltener Alternativworkflow: special-phase.md |
 | `admin/menu/delete` | Gemeinsame Action; UI direkt; Trash leitet normal weiter | Positiver SQL-Test direkt und über Kompatibilitätsroute; getDeleteTargets darf nur die zentrale Action aufrufen |
@@ -101,14 +103,14 @@ Quellen: unveränderte Ausgangsmatrix `routes.md`, aktuelle statische Inventur u
 | Kategorie | Routen |
 |---|---|
 | pipeline (einschließlich der bestehenden fachlichen Sperren) | 49 |
-| unregistered (geerbte Standardaction vor Modellzugriff gesperrt) | 16 |
+| unregistered (geerbte Standardaction vor Modellzugriff gesperrt) | 19 |
 | blocked (3 Artikel-, 7 Integrations-Altwege und Export ohne Mutation) | 11 |
 | special (Attachments/Medien/Kalender) | 3 |
 | position | 6 |
 | group | 4 |
 | price | 1 |
 
-Alle 90 Routen sind aktuell auch in [current-routes.json](current-routes.json) mit tatsächlicher Vererbung und Hooks erfasst. `php tests/deletion/coverage.php` vergleicht Scanner, Laufzeitklassen, zentrale Ziele, Baseline und Dokumentationsabdeckung ohne Datenbankzugriff. Die vollständige aktuelle Methoden-/Mutations-/Buttoninventur erzeugt weiterhin `php tests/deletion/inventory.php`; die historische Baseline bleibt unverändert.
+Alle 93 Routen sind aktuell auch in [current-routes.json](current-routes.json) mit tatsächlicher Vererbung und Hooks erfasst. `php tests/deletion/coverage.php` vergleicht Scanner, Laufzeitklassen, zentrale Ziele, Baseline und Dokumentationsabdeckung ohne Datenbankzugriff. Die vollständige aktuelle Methoden-/Mutations-/Buttoninventur erzeugt weiterhin `php tests/deletion/inventory.php`; die historische Baseline bleibt unverändert.
 
 Trash besitzt **keinen Raw-Modellfallback und keine fachliche Löschlogik mehr**. Er validiert POST/JSON/IDs/Ziel, prüft bestehende Rechte, stellt den bisherigen Modulowner ein und leitet ausschließlich die 49 registrierten Ziele per normalem Forward an deren delete-Action weiter. Auch admin/client, config und module sind dort keine Altfreigaben mehr. Fehlende Rechte bleiben 403; autorisierte, nicht registrierte Ziele erhalten 404, malformed/empty JSON 400 und GET 405. Die bereits gesperrten Artikel-Altziele werden über Trash jetzt wie andere nicht registrierte Ziele mit 404 abgelehnt; ihre direkten Controller bleiben unverändert bei 403.
 

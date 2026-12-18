@@ -62,6 +62,8 @@ $db->insert('mailbox', ['clientid' => 1, 'name' => 'Einkauf', 'address' => 'eink
 $box = (int)$db->lastInsertId();
 $db->update('mailbox', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'mailbox', $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$box]), 'synthetic-flow')], ['id = ?' => $box]);
 foreach ([3431 => [1, 1], 3432 => [0, 0]] as $user => [$canWork, $canSend]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $box, 'userid' => $user, 'canwork' => $canWork, 'cansend' => $canSend, 'created' => $now]);
+// Both may read documents (permission default/documents view), granted explicitly like every permission.
+foreach ([3431, 3432] as $user) $db->insert('permission', ['userid' => $user, 'clientid' => 1, 'default' => json_encode(['documents' => ['view']]), 'created' => $now]);
 $db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $box, 'name' => 'INBOX', 'role' => 'inbox', 'pathdelimiter' => '/', 'uidvalidity' => 7, 'uidnext' => 900, 'servercount' => 3, 'pendingcount' => 0,
 	'lastsync' => $now, 'fullsync' => $now, 'syncstatus' => 'ok', 'created' => $now]);
 $uid = 600;
@@ -131,7 +133,7 @@ class Session:
     def post(self, path, fields, token=True):
         if token:
             fields = dict(fields, _csrf=self.token)
-        return self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
+        return self.open(path, urllib.parse.urlencode(fields, doseq=True).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
 
     def upload(self, path, files, token=True):
         boundary = 'flow' + secrets.token_hex(8)
@@ -167,7 +169,7 @@ status, body, _ = admin.get('/admin/knowledge/index')
 plain = text(body)
 CATALOG_ID = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailknowledgefile WHERE clientid = 1 AND filename = 'Flowkatalog K50 v2.pdf'\"));")
 row = (re.search(r'<tr data-knowledge-file="%d".*?</tr>' % CATALOG_ID, body, re.S) or [''])[0]
-check(answer[0] == 302 and '2 Unterlagen gelesen und als „Nur intern“ abgelegt.' in plain and 'Nicht unterstütztes Format, nicht übernommen: Angebot.docx' in plain and 'Flowkatalog K50' in plain
+check(answer[0] == 302 and '2 Unterlagen gelesen. Noch nicht freigegeben und zunächst nur für Verwalter sichtbar.' in plain and 'Nicht unterstütztes Format, nicht übernommen: Angebot.docx' in plain and 'Flowkatalog K50' in plain
       and '2 Seiten gelesen' in text(row) and 'nur intern' in text(row) and 'data-knowledge-current="0"' in row and text(row).startswith(' 2 '), 'Uploaded: read, prefilled, internal; the Word file named and left out: ' + text(row))
 check(admin.upload('/admin/knowledge/upload', [('Kopie.pdf', 'application/pdf', CATALOG)])[0] == 302 and 'Bereits vorhanden: Kopie.pdf' in text(admin.get('/admin/knowledge/index')[1]) and count('mailknowledgefile') == FILES + 2,
       'The same file again: named, not stored twice')
@@ -192,13 +194,26 @@ check(refused == [403, 403, 403, 405] and php(f"echo json_encode($db->fetchOne('
 files = count('mailknowledgefile')
 answer = admin.post('/admin/knowledge/reread', reread)
 stored = php(f"echo json_encode($db->fetchRow('SELECT status, audience, (SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = {INTERNAL_ID}) AS passages FROM mailknowledgefile WHERE id = {INTERNAL_ID}'));")
-check(answer[0] == 302 and 'Die Datei wurde gelesen' in text(admin.get('/admin/knowledge/index')[1]) and stored == {'status': 'ok', 'audience': 'internal', 'passages': '1'} and count('mailknowledgefile') == files,
-      f'Read in place: the same version, its text, still internal: {stored}')
+check(answer[0] == 302 and 'Die Datei wurde gelesen' in text(admin.get('/admin/knowledge/index')[1]) and stored == {'status': 'ok', 'audience': None, 'passages': '1'} and count('mailknowledgefile') == files,
+      f'Read in place: the same version, its text, still not released: {stored}')
 check(admin.post('/admin/knowledge/reread', reread)[0] == 302 and 'Die Fassung wurde inzwischen geändert' in text(admin.get('/admin/knowledge/index')[1]), 'The same form again changes nothing')
 # The release of checked attachment text on the AI page: off until an administrator turns it on.
 ai = admin.get('/admin/ai/index')[1]
 check('data-ai-sources="off"' in ai and re.search(r'Firmenwissen: \d+ Fassungen, davon \d+ für Kundenantworten und \d+ für externe KI freigegeben\. Firmenwissen verwalten', text(ai)), 'AI page: attachments off, the knowledge counted')
 check(editor.post('/admin/ai/sources', {'revision': 0, 'attachments': '1'})[0] == 403 and admin.post('/admin/ai/sources', {'revision': 0, 'attachments': '1'}, token=False)[0] == 403, 'Attachment release: administrators with token only')
+
+# New documents are seen by managers only until they lie in a folder for everyone allowed to read documents ("Unterlagen"):
+# the administrator files them there in two steps, confirming that those readers now see them.
+answer = admin.post('/documents/folder', {'op': 'create', 'name': 'Kataloge'})
+FOLDER = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailknowledgefolder WHERE clientid = 1 AND name = 'Kataloge'\"));")
+rules = admin.post('/documents/folder', {'op': 'rules', 'id': FOLDER, 'readers': 'staff', 'answers': '', 'external': '', 'send': ''})
+check(answer[0] == 302 and FOLDER and rules[0] == 302, f'A folder for all staff: {answer[0]} {FOLDER} {rules[0]} {text(rules[1])[:300]}')
+# This flow's documents: new, without folder and not yet for staff (earlier tests of the suite keep their own).
+IDS = php("echo json_encode(array_map('strval', $db->fetchCol('SELECT k.id FROM mailknowledge k WHERE k.clientid = 1 AND k.readers IS NULL AND NOT EXISTS (SELECT 1 FROM mailknowledgeplace p WHERE p.knowledgeid = k.id) ORDER BY k.id')));")
+status, body, _ = admin.post('/documents/place', {'ids[]': IDS, 'folder': FOLDER, 'mode': 'move', 'back': '/documents?folder=0'})
+check(status == 200 and 'data-documents-confirm' in body and f'{len(IDS)} Unterlagen werden für alle mit Leserecht sichtbar' in text(body), 'Filing them: what staff will see is confirmed first')
+answer = admin.post('/documents/place', {'ids[]': IDS, 'folder': FOLDER, 'mode': 'move', 'back': '/documents?folder=0', 'confirm': '1'})
+check(answer[0] == 302 and php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgeplace WHERE folderid = {FOLDER}'));") == len(IDS), 'Confirmed: filed')
 
 # --- The message: check the attachment, see the sources, request, take ----------------------------------------------------------
 body = section(page(editor, THIRD))

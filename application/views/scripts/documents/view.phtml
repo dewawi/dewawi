@@ -1,0 +1,169 @@
+<?php
+// A document (DocumentsController::viewAction()): where it lies, its details, what holds for the version shown,
+// its file to download or view, and the text read locally page by page. All versions stay listed for the record.
+// Managers also place it, decide for it, correct its details, assign or withdraw a version. Forms post explicitly.
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$list = fn(string $action, array $query = []) => $this->url(['controller' => 'documents', 'action' => $action], 'default', true) . ($query ? '?' . http_build_query($query) : '');
+$document = $this->document;
+$id = (int)$document['id'];
+$back = '/documents/view/id/' . $id;
+$manager = $this->manager;
+$shown = null;
+foreach ($document['all'] as $version) if ((int)$version['id'] === (int)$this->shown) $shown = $version;
+$this->headTitle($document['title']);
+$decision = fn(string $decision, bool $allowed) => $decision === 'readers' ? $t($allowed ? 'DOCSTORE_READERS_STAFF' : 'DOCSTORE_READERS_MANAGERS') : $t($allowed ? 'DOCSTORE_YES' : 'DOCSTORE_NO');
+$size = fn(int $bytes) => $bytes >= 1048576 ? number_format($bytes / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($bytes / 1024)) . ' KB';
+$inline = fn(array $version) => in_array(strtolower($version['contenttype']), ['application/pdf', 'image/png', 'image/jpeg', 'text/plain'], true);
+$options = function (array $nodes, int $depth = 0) use (&$options, $e): string {
+	$html = '';
+	foreach ($nodes as $node) $html .= '<option value="' . (int)$node['id'] . '">' . str_repeat('&nbsp;&nbsp;', $depth) . $e($node['name']) . '</option>' . $options($node['children'], $depth + 1);
+	return $html;
+};
+$status = function (array $version) use ($t): string {
+	$pages = (int)$version['pages'];
+	return match ($version['status']) {
+		'ok' => sprintf($t($pages === 1 ? 'DOCSTORE_TEXT_OK_ONE' : 'DOCSTORE_TEXT_OK'), $pages),
+		'partial' => sprintf($t('DOCSTORE_TEXT_PARTIAL'), $pages, str_replace(',', ', ', (string)$version['missing']) ?: '–'),
+		default => $t('DOCSTORE_TEXT_' . strtoupper($version['status'])),
+	};
+};
+$notice = $this->notice;
+?>
+<article class="dw-documents dw-documents__document" data-documents-view="<?php echo $id; ?>">
+<?php if ($notice): ?>
+	<?php if ($notice['type'] === 'error'): ?><p class="dw-alert dw-alert--danger" role="alert" data-documents-notice="error"><?php echo $e($t($notice['key'])); ?></p>
+	<?php else: ?><p class="dw-alert dw-alert--<?php echo $notice['type']; ?>" role="status" data-documents-notice="<?php echo $e($notice['key']); ?>"><?php echo $e(sprintf($t('DOCSTORE_NOTICE_' . strtoupper($notice['key'])), $notice['count'])); ?></p><?php endif; ?>
+<?php endif; ?>
+	<nav class="dw-documents__path" aria-label="<?php echo $e($t('DOCSTORE_PATH')); ?>"><ol>
+		<li><a href="<?php echo $e($list('index')); ?>"><?php echo $e($t('DOCUMENTS')); ?></a></li>
+		<?php if ($document['places']): $place = $document['places'][0]; foreach ($place['path'] as $index => $name): ?><li><?php echo $e($name); ?></li><?php endforeach; ?>
+		<?php else: ?><li><a href="<?php echo $e($list('index', ['folder' => 0])); ?>"><?php echo $e($t('DOCSTORE_UNPLACED')); ?></a></li><?php endif; ?>
+	</ol></nav>
+	<?php if ($this->from !== null): ?><p><a href="<?php echo $e($list('index', ['folder' => (int)$this->from])); ?>" data-documents-back><?php echo $e($t('DOCSTORE_BACK')); ?></a></p><?php endif; ?>
+	<h2><?php echo $e($document['title']); ?></h2>
+	<p class="dw-documents-muted"><?php echo $e(implode(' · ', array_filter([$document['manufacturer'], $document['model'], $document['itemnumber'], $document['doctype'] !== '' ? $t('DOCSTORE_KIND_' . strtoupper($document['doctype'])) : '']))); ?>
+		<?php if ($manager && $document['unclear']): ?><span class="dw-documents__note dw-documents__note--check" data-documents-unclear><?php echo $e(sprintf($t('DOCSTORE_UNCLEAR_FIELDS'), implode(', ', array_map(fn($field) => $t('DOCSTORE_' . strtoupper($field)), $document['unclear'])))); ?></span><?php endif; ?></p>
+
+	<?php if ($shown): ?>
+	<?php // The version shown: what may be done with it now, its file and its text. ?>
+	<section class="dw-documents__shown" aria-labelledby="dw-documents-shown" data-documents-file="<?php echo (int)$shown['id']; ?>">
+		<h3 id="dw-documents-shown"><?php echo $e($shown['label'] !== '' ? sprintf($t('DOCSTORE_VERSION_OF'), $shown['label'], $shown['filename']) : $shown['filename']); ?></h3>
+		<ul class="dw-documents__now">
+			<li data-documents-rule="readers"><?php echo $e($t('DOCSTORE_RULE_READERS')); ?>: <strong><?php echo $e(!$document['staff'] && $document['legacy'] ? $t('DOCSTORE_LEGACY') : $decision('readers', $document['staff'])); ?></strong></li>
+			<?php foreach (['answers', 'external', 'send'] as $use): ?><li data-documents-use="<?php echo $use; ?>" data-allowed="<?php echo $shown['rights'][$use] ? '1' : '0'; ?>"><?php echo $e($t('DOCSTORE_RULE_' . strtoupper($use))); ?>: <strong><?php echo $e($decision($use, $shown['rights'][$use])); ?></strong></li><?php endforeach; ?>
+		</ul>
+		<p class="dw-documents-muted"><?php echo $e(implode(' · ', array_filter([$size((int)$shown['size']), $shown['language'] ? strtoupper($shown['language']) : '', $status($shown),
+			$shown['validfrom'] || $shown['validuntil'] ? sprintf($t('DOCSTORE_VALID'), $shown['validfrom'] ?? '…', $shown['validuntil'] ?? '…') : '',
+			$shown['withdrawn'] !== null ? $t('DOCSTORE_WITHDRAWN') : (!$shown['rights']['valid'] ? $t('DOCSTORE_NOT_VALID') : ''), $shown['current'] ? $t('DOCSTORE_CURRENT') : '']))); ?></p>
+		<p class="dw-documents__buttons">
+			<a class="dw-btn dw-btn--primary" href="<?php echo $e($list('file', ['id' => (int)$shown['id']])); ?>" data-documents-download><?php echo $e($t('DOCSTORE_DOWNLOAD')); ?></a>
+			<?php if ($inline($shown)): ?><a class="dw-btn" href="<?php echo $e($list('file', ['id' => (int)$shown['id'], 'inline' => '1'])); ?>" target="_blank" rel="noopener" data-documents-inline><?php echo $e($t('DOCSTORE_SHOW')); ?></a><?php endif; ?>
+		</p>
+		<?php if ($this->pages): ?>
+		<details class="dw-documents__text"<?php echo count($this->pages) <= 2 ? ' open' : ''; ?>>
+			<summary><?php echo $e(sprintf($t('DOCSTORE_TEXT'), count($this->pages))); ?></summary>
+			<?php foreach ($this->pages as $page): ?><section id="page-<?php echo (int)$page['page']; ?>" class="dw-documents__page"><h4><?php echo $e(sprintf($t('DOCSTORE_PAGE'), (int)$page['page'])); ?></h4><div class="dw-documents-text"><?php echo $e($page['text']); ?></div></section><?php endforeach; ?>
+		</details>
+		<?php endif; ?>
+	</section>
+	<?php endif; ?>
+
+	<section aria-labelledby="dw-documents-versions">
+		<h3 id="dw-documents-versions"><?php echo $e($t('DOCSTORE_ALL_VERSIONS')); ?></h3>
+		<div class="dw-table-wrap">
+			<table class="dw-table dw-documents__table">
+				<thead><tr><th scope="col"><?php echo $e($t('DOCSTORE_VERSION')); ?></th><th scope="col"><?php echo $e($t('DOCSTORE_FILE')); ?></th><th scope="col"><?php echo $e($t('DOCSTORE_STATE')); ?></th></tr></thead>
+				<tbody>
+				<?php foreach ($document['all'] as $version): ?>
+				<tr data-documents-version="<?php echo (int)$version['id']; ?>" data-current="<?php echo $version['current'] ? '1' : '0'; ?>"<?php echo (int)$version['id'] === (int)$this->shown ? ' class="is-shown"' : ''; ?>>
+					<td data-label="<?php echo $e($t('DOCSTORE_VERSION')); ?>"><a href="<?php echo $e($list('view') . '/id/' . $id . '?file=' . (int)$version['id']); ?>"><?php echo $e(($version['label'] !== '' ? $version['label'] : $t('DOCSTORE_SHOW_VERSION')) . ($version['language'] ? ' · ' . strtoupper($version['language']) : '')); ?></a></td>
+					<td data-label="<?php echo $e($t('DOCSTORE_FILE')); ?>"><?php echo $e($version['filename']); ?> <span class="dw-documents-muted">(<?php echo $e($size((int)$version['size'])); ?>)</span></td>
+					<td data-label="<?php echo $e($t('DOCSTORE_STATE')); ?>"><?php echo $e(implode(' · ', array_filter([$version['withdrawn'] !== null ? $t('DOCSTORE_WITHDRAWN') : '', $version['current'] ? $t('DOCSTORE_CURRENT') : '',
+						$version['rights']['send'] ? $t('DOCSTORE_SENDABLE') : '', $version['validfrom'] || $version['validuntil'] ? sprintf($t('DOCSTORE_VALID'), $version['validfrom'] ?? '…', $version['validuntil'] ?? '…') : '']))) ?: '–'; ?>
+						<?php if ($manager && $version['withdrawn'] === null): ?>
+						<details class="dw-documents__pop">
+							<summary class="dw-btn dw-btn--control"><?php echo $e($t('DOCSTORE_VERSION_MANAGE')); ?></summary>
+							<div class="dw-documents__panel">
+								<p><a href="<?php echo $e($this->url(['module' => 'admin', 'controller' => 'knowledge', 'action' => 'index'], null, true) . '#dw-knowledge-file-' . (int)$version['id']); ?>"><?php echo $e($t('DOCSTORE_RELEASE_EDIT')); ?></a></p>
+								<form class="dw-documents__form" method="post" action="<?php echo $e($list('withdraw')); ?>" data-autosave="false" data-documents-withdraw>
+									<input type="hidden" name="id" value="<?php echo (int)$version['id']; ?>"><input type="hidden" name="revision" value="<?php echo (int)$version['revision']; ?>"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+									<label class="dw-ai-access__check"><input type="checkbox" name="confirm" value="1" required> <?php echo $e($t('DOCSTORE_WITHDRAW_CONFIRM')); ?></label>
+									<button class="dw-btn" type="submit"><?php echo $e($t('DOCSTORE_WITHDRAW')); ?></button>
+								</form>
+								<form class="dw-documents__form" method="post" action="<?php echo $e($list('assign')); ?>" data-autosave="false" data-documents-assign>
+									<input type="hidden" name="id" value="<?php echo (int)$version['id']; ?>"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+									<label class="dw-label" for="dw-documents-assign-<?php echo (int)$version['id']; ?>"><?php echo $e($t('DOCSTORE_ASSIGN')); ?></label>
+									<div class="dw-documents__inline"><input class="dw-input" type="number" min="1" id="dw-documents-assign-<?php echo (int)$version['id']; ?>" name="target" required aria-describedby="dw-documents-assign-<?php echo (int)$version['id']; ?>-help">
+										<button class="dw-btn" type="submit"><?php echo $e($t('DOCSTORE_ASSIGN_SAVE')); ?></button></div>
+									<p class="dw-field__description" id="dw-documents-assign-<?php echo (int)$version['id']; ?>-help"><?php echo $e($t('DOCSTORE_ASSIGN_HELP')); ?></p>
+								</form>
+							</div>
+						</details>
+						<?php endif; ?></td>
+				</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+		<?php if ($manager): ?><p class="dw-documents-muted" data-documents-number><?php echo $e(sprintf($t('DOCSTORE_NUMBER'), $id)); ?></p><?php endif; ?>
+	</section>
+
+	<section aria-labelledby="dw-documents-places">
+		<h3 id="dw-documents-places"><?php echo $e($t('DOCSTORE_PLACES')); ?></h3>
+		<?php if (!$document['places']): ?><p class="dw-documents-muted"><?php echo $e($t('DOCSTORE_UNPLACED')); ?><?php if ($manager && $document['legacy']): ?> · <?php echo $e($t('DOCSTORE_LEGACY')); ?><?php endif; ?></p><?php endif; ?>
+		<ul class="dw-documents__places">
+			<?php foreach ($document['places'] as $place): ?>
+			<li data-documents-place="<?php echo (int)$place['id']; ?>"><a href="<?php echo $e($list('index', ['folder' => $place['id']])); ?>"><?php echo $e(implode(' / ', $place['path'])); ?></a>
+				<?php if ($manager): ?><form class="dw-documents__inline-form" method="post" action="<?php echo $e($list('place')); ?>" data-autosave="false" data-documents-unplace>
+					<input type="hidden" name="op" value="remove"><input type="hidden" name="id" value="<?php echo $id; ?>"><input type="hidden" name="folder" value="<?php echo (int)$place['id']; ?>"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+					<button class="dw-btn dw-btn--control" type="submit"><?php echo $e($t('DOCSTORE_UNPLACE')); ?></button></form><?php endif; ?></li>
+			<?php endforeach; ?>
+		</ul>
+		<?php if ($manager && $this->tree): ?>
+		<form class="dw-documents__form" method="post" action="<?php echo $e($list('place')); ?>" data-autosave="false" data-documents-place-one>
+			<input type="hidden" name="ids[]" value="<?php echo $id; ?>"><input type="hidden" name="mode" value="add"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+			<label class="dw-label" for="dw-documents-place"><?php echo $e($t('DOCSTORE_ALSO')); ?></label>
+			<div class="dw-documents__inline"><select class="dw-select" id="dw-documents-place" name="folder"><?php echo $options($this->tree); ?></select>
+				<button class="dw-btn" type="submit"><?php echo $e($t('DOCSTORE_PLACE_SAVE')); ?></button></div>
+			<p class="dw-field__description"><?php echo $e($t('DOCSTORE_PLACE_HELP')); ?></p>
+		</form>
+		<?php endif; ?>
+	</section>
+
+	<?php if ($manager): ?>
+	<details class="dw-documents__fold" data-documents-own>
+		<summary><?php echo $e($t('DOCSTORE_EDIT')); ?></summary>
+		<form class="dw-documents__form" method="post" action="<?php echo $e($list('rules')); ?>" data-autosave="false" data-documents-own-rules>
+			<input type="hidden" name="ids[]" value="<?php echo $id; ?>"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+			<p class="dw-field__description"><?php echo $e($t('DOCSTORE_OWN_RULES_HELP')); ?></p>
+			<?php foreach (Application_Service_Documents::DECISIONS as $name): $own = $document['own'][$name]; ?>
+			<div class="dw-field"><label class="dw-label" for="dw-documents-own-<?php echo $name; ?>"><?php echo $e($t('DOCSTORE_RULE_' . strtoupper($name))); ?></label>
+				<select class="dw-select" id="dw-documents-own-<?php echo $name; ?>" name="<?php echo $name; ?>"><option value=""<?php echo $own === null && !($name === 'readers' && $document['readers'] === 'email') ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_RULE_OPEN')); ?></option>
+					<?php if ($name === 'readers'): ?><option value="managers"<?php echo $own === 0 ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_READERS_MANAGERS')); ?></option><option value="staff"<?php echo $own === 1 ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_READERS_STAFF')); ?></option>
+					<?php if ($document['readers'] === 'email'): ?><option value="email" selected><?php echo $e($t('DOCSTORE_READERS_EMAIL')); ?></option><?php endif; ?>
+					<?php else: ?><option value="1"<?php echo $own === 1 ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_YES')); ?></option><option value="0"<?php echo $own === 0 ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_NO')); ?></option><?php endif; ?></select></div>
+			<?php endforeach; ?>
+			<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($t('DOCSTORE_OWN_RULES_SAVE')); ?></button>
+		</form>
+		<form class="dw-documents__form" method="post" action="<?php echo $e($list('details')); ?>" data-autosave="false" data-documents-own-details>
+			<input type="hidden" name="ids[]" value="<?php echo $id; ?>"><input type="hidden" name="single" value="1"><input type="hidden" name="checked" value="1"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+			<div class="dw-field"><label class="dw-label" for="dw-documents-title"><?php echo $e($t('DOCSTORE_TITLE')); ?></label>
+				<input class="dw-input" id="dw-documents-title" name="title" value="<?php echo $e($document['title']); ?>" maxlength="<?php echo Mail_Service_Knowledge::TITLE; ?>" required></div>
+			<?php foreach (['manufacturer', 'model', 'itemnumber'] as $field): ?>
+			<div class="dw-field"><label class="dw-label" for="dw-documents-<?php echo $field; ?>"><?php echo $e($t('DOCSTORE_' . strtoupper($field))); ?></label>
+				<input class="dw-input" id="dw-documents-<?php echo $field; ?>" name="<?php echo $field; ?>" value="<?php echo $e($document[$field]); ?>" maxlength="<?php echo Application_Service_Documents::DETAIL; ?>"></div>
+			<?php endforeach; ?>
+			<div class="dw-field"><label class="dw-label" for="dw-documents-doctype"><?php echo $e($t('DOCSTORE_DOCTYPE')); ?></label>
+				<select class="dw-select" id="dw-documents-doctype" name="doctype"><option value="">–</option>
+					<?php foreach (Application_Service_Documents::DOCTYPES as $type): ?><option value="<?php echo $type; ?>"<?php echo $document['doctype'] === $type ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_KIND_' . strtoupper($type))); ?></option><?php endforeach; ?></select></div>
+			<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($t('DOCSTORE_DETAILS_SAVE')); ?></button>
+		</form>
+		<?php if ($document['log']): ?>
+		<ul class="dw-ai-access__log" data-documents-log>
+			<?php foreach ($document['log'] as $entry): ?><li><?php echo $e(gmdate('Y-m-d H:i', strtotime($entry['created'] . ' UTC')) . ' UTC'); ?> · <?php echo $e($t('DOCSTORE_LOG_' . strtoupper($entry['action']))); ?> · <?php echo $e($entry['name'] ?? ''); ?></li><?php endforeach; ?>
+		</ul>
+		<?php endif; ?>
+	</details>
+	<?php endif; ?>
+</article>

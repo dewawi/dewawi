@@ -4349,6 +4349,15 @@ CREATE TABLE `mailknowledge` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `title` varchar(200) NOT NULL,
+  `readers` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `answers` tinyint(1) DEFAULT NULL,
+  `external` tinyint(1) DEFAULT NULL,
+  `send` tinyint(1) DEFAULT NULL,
+  `manufacturer` varchar(100) NOT NULL DEFAULT '',
+  `model` varchar(100) NOT NULL DEFAULT '',
+  `itemnumber` varchar(100) NOT NULL DEFAULT '',
+  `doctype` varchar(16) CHARACTER SET ascii NOT NULL DEFAULT '',
+  `unclear` varchar(100) CHARACTER SET ascii NOT NULL DEFAULT '',
   `created` datetime NOT NULL,
   `createdby` int(11) NOT NULL,
   PRIMARY KEY (`id`),
@@ -4372,8 +4381,9 @@ CREATE TABLE `mailknowledgefile` (
   `pages` smallint(5) unsigned NOT NULL DEFAULT 0,
   `missing` varchar(255) CHARACTER SET ascii DEFAULT NULL,
   `more` tinyint(1) NOT NULL DEFAULT 0,
-  `audience` varchar(16) CHARACTER SET ascii NOT NULL DEFAULT 'internal',
-  `external` tinyint(1) NOT NULL DEFAULT 0,
+  `audience` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `external` tinyint(1) DEFAULT NULL,
+  `send` tinyint(1) DEFAULT NULL,
   `withdrawn` datetime DEFAULT NULL,
   `revision` int(10) unsigned NOT NULL DEFAULT 1,
   `created` datetime NOT NULL,
@@ -4384,6 +4394,41 @@ CREATE TABLE `mailknowledgefile` (
   UNIQUE KEY `client_sha256` (`clientid`, `sha256`),
   KEY `knowledge` (`knowledgeid`),
   CONSTRAINT `mailknowledgefile_knowledge` FOREIGN KEY (`knowledgeid`) REFERENCES `mailknowledge` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailknowledgefolder` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `parentid` int(11) DEFAULT NULL,
+  `name` varchar(120) NOT NULL,
+  `readers` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `answers` tinyint(1) DEFAULT NULL,
+  `external` tinyint(1) DEFAULT NULL,
+  `send` tinyint(1) DEFAULT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  `modified` datetime NOT NULL,
+  `modifiedby` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `client_parent_name` (`clientid`, `parentid`, `name`),
+  KEY `parent` (`parentid`),
+  CONSTRAINT `mailknowledgefolder_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `mailknowledgefolder_parent` FOREIGN KEY (`parentid`) REFERENCES `mailknowledgefolder` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailknowledgeplace` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `knowledgeid` int(11) NOT NULL,
+  `folderid` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `knowledge_folder` (`knowledgeid`, `folderid`),
+  KEY `client_folder` (`clientid`, `folderid`),
+  KEY `folder` (`folderid`),
+  CONSTRAINT `mailknowledgeplace_knowledge` FOREIGN KEY (`knowledgeid`) REFERENCES `mailknowledge` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `mailknowledgeplace_folder` FOREIGN KEY (`folderid`) REFERENCES `mailknowledgefolder` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `mailknowledgepassage` (
@@ -4403,12 +4448,16 @@ CREATE TABLE `mailknowledgepassage` (
 CREATE TABLE `mailknowledgelog` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
-  `fileid` int(11) NOT NULL,
+  `fileid` int(11) DEFAULT NULL,
+  `knowledgeid` int(11) DEFAULT NULL,
+  `folderid` int(11) DEFAULT NULL,
   `action` varchar(24) CHARACTER SET ascii NOT NULL,
   `actor` int(11) NOT NULL,
   `created` datetime NOT NULL,
   PRIMARY KEY (`id`),
   KEY `file` (`clientid`, `fileid`, `id`),
+  KEY `client_knowledge` (`clientid`, `knowledgeid`, `id`),
+  KEY `client_folder` (`clientid`, `folderid`, `id`),
   CONSTRAINT `mailknowledgelog_file` FOREIGN KEY (`fileid`) REFERENCES `mailknowledgefile` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

@@ -17,7 +17,7 @@ $knowledge = $this->knowledge;
 	<ul>
 		<?php foreach ($knowledge['hits'] as $hit): ?>
 		<li data-mail-knowledge-hit="<?php echo (int)$hit['id']; ?>"><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'knowledge', 'id' => (int)$hit['id']], 'default', true) . '?message=' . (int)$message['id']); ?>"><?php echo $e(sprintf($this->translate($hit['label'] !== '' ? 'MAIL_SUGGEST_SOURCE_DOCUMENT' : 'MAIL_SUGGEST_SOURCE_DOCUMENT_NOLABEL'), $hit['title'], $hit['label'] !== '' ? $hit['label'] : (int)$hit['page'], (int)$hit['page'])); ?></a>
-			<span class="dw-badge dw-badge--<?php echo $hit['audience'] === 'customer' ? 'completed' : 'default'; ?>"><?php echo $e($this->translate($hit['audience'] === 'customer' ? 'MAIL_KNOWLEDGE_CUSTOMER' : 'MAIL_KNOWLEDGE_INTERNAL')); ?></span>
+			<span class="dw-badge dw-badge--<?php echo $hit['answers'] ? 'completed' : 'default'; ?>"><?php echo $e($this->translate($hit['answers'] ? 'MAIL_KNOWLEDGE_CUSTOMER' : 'MAIL_KNOWLEDGE_INTERNAL')); ?></span>
 			<?php if (!$hit['current']): ?><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_KNOWLEDGE_NOT_CURRENT')); ?></span><?php endif; ?>
 			<br><span class="dw-mail-muted"><?php echo $e($hit['snippet']); ?></span></li>
 		<?php endforeach; ?>

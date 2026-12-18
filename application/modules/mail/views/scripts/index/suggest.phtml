@@ -31,12 +31,12 @@ $sourceList = function (array $sources, string $title, string $marker) use ($e, 
 	if (!$sources) return '';
 	$html = '<div class="dw-mail-reply-suggest__sources" ' . $marker . '><strong>' . $e($this->translate($title)) . '</strong><ul>';
 	foreach ($sources as $source) {
-		$name = $source['kind'] === 'attachment' ? sprintf($this->translate('MAIL_SUGGEST_SOURCE_ATTACHMENT'), $source['title'], (int)$source['page'])
-			: sprintf($this->translate($source['label'] !== '' ? 'MAIL_SUGGEST_SOURCE_DOCUMENT' : 'MAIL_SUGGEST_SOURCE_DOCUMENT_NOLABEL'), $source['title'], $source['label'] !== '' ? $source['label'] : (int)$source['page'], (int)$source['page']);
+		$name = !empty($source['hidden']) ? $this->translate('MAIL_SUGGEST_SOURCE_HIDDEN') : ($source['kind'] === 'attachment' ? sprintf($this->translate('MAIL_SUGGEST_SOURCE_ATTACHMENT'), $source['title'], (int)$source['page'])
+			: sprintf($this->translate($source['label'] !== '' ? 'MAIL_SUGGEST_SOURCE_DOCUMENT' : 'MAIL_SUGGEST_SOURCE_DOCUMENT_NOLABEL'), $source['title'], $source['label'] !== '' ? $source['label'] : (int)$source['page'], (int)$source['page']));
 		$link = $source['kind'] === 'knowledge' && empty($source['withdrawn']) ? '<a href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'knowledge', 'id' => (int)$source['id']], 'default', true) . '?message=' . (int)$message['id']) . '">' . $e($name) . '</a>' : $e($name);
 		$html .= '<li data-mail-reply-suggest-source="' . $e($source['kind'] . ':' . (int)$source['id']) . '" data-sends="' . ($source['send'] ? '1' : '0') . '">' . $link
 			. ' <span class="dw-badge dw-badge--' . ($source['send'] ? 'warning' : 'default') . '">' . $e($this->translate($source['send'] ? 'MAIL_SUGGEST_SOURCE_SENDS' : ($source['kind'] === 'attachment' ? 'MAIL_SUGGEST_SOURCE_LOCAL_ATTACHMENT' : 'MAIL_SUGGEST_SOURCE_LOCAL'))) . '</span>'
-			. (!empty($source['withdrawn']) ? ' <span class="dw-badge dw-badge--default">' . $e($this->translate('MAIL_SUGGEST_SOURCE_WITHDRAWN')) . '</span>' : '')
+			. (!empty($source['withdrawn']) && empty($source['hidden']) ? ' <span class="dw-badge dw-badge--default">' . $e($this->translate('MAIL_SUGGEST_SOURCE_WITHDRAWN')) . '</span>' : '')
 			. ($gaps($source) !== '' ? ' <span class="dw-mail-muted">' . $e($gaps($source)) . '</span>' : '')
 			. ($source['snippet'] !== '' ? '<br><span class="dw-mail-muted">„' . $e($source['snippet']) . '“</span>' : '') . '</li>';
 	}

@@ -53,6 +53,7 @@ view = lambda message_id: f'/mail/index/message/id/{message_id}'
 status, body, headers = as_user('/mail/index', 1)
 check(status == 200 and 'Posteingang' in body and 'Plain inquiry' in body and 'Grüße aus Köln 😀' in body, 'Member inbox list')
 check(re.search(r'<a class="dw-nav-link is-active" href="[^"]*/mail[^"]*">E-Mail</a>', body), 'Active navigation entry for members')
+check(not re.search(r'class="dw-nav-link[^"]*" href="(?:[a-z]+://[^/"]+)?/documents', body), 'A mailbox alone gives no documents entry')
 check('private, no-store' in headers.get('Cache-Control', '') and 'nosniff' in headers.get('X-Content-Type-Options', ''), 'Private caching headers')
 check('Alle Posteingänge' in body and 'Vertrieb' in body and 'Support' in body and 'Personal' not in body, 'Mailbox navigation limited to memberships')
 check('Child tenant secret' not in body and 'Salary' not in body, 'Foreign messages absent from list')
@@ -105,7 +106,9 @@ for actor, tenant, label, expected in [(2, 1, 'non-member', 404), (4, 1, 'tenant
     status, data, _ = request(f"/mail/index/attachment/id/{fixture['pdf']}?actor={actor}&tenant={tenant}")
     check(status == expected and b'%PDF' not in data, f'{label} downloads attachment: ' + str(status))
 status, body, _ = as_user('/mail/index', 2)
-check(status == 200 and 'Ihnen ist noch kein Postfach zugeordnet' in body and not re.search(r'class="dw-nav-link[^"]*" href="[^"]*/mail', body), 'Non-member empty state without navigation entry')
+# The navigation entry of a module by the first segment of its path: /documents (a function of its own) is no email entry.
+nav = lambda body, module: re.search(r'class="dw-nav-link[^"]*" href="(?:[a-z]+://[^/"]+)?/' + module + r'(?:[/?#][^"]*)?"', body)
+check(status == 200 and 'Ihnen ist noch kein Postfach zugeordnet' in body and not nav(body, 'mail') and not nav(body, 'documents'), 'Non-member empty state without email entry, and no documents entry without that permission')
 status, body, _ = as_user('/mail/index', 3, 2)
 check('Child tenant secret' in body and 'Plain inquiry' not in body, 'Child tenant sees only its own mailbox')
 check(as_user(view(fixture['hrMessage']), 1)[0] == 404 and as_user(f"/mail/index/attachment/id/{fixture['hrAttachment']}", 1)[0] == 404, 'Member cannot read another mailbox in the same tenant')
