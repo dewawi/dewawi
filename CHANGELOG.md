@@ -240,7 +240,9 @@ Entwicklungsstand.
   Zeichen, ohne Zugangsdaten). Nach geänderten Leitlinien oder einer neuen Nachricht im Verlauf
   heißt es „Grundlage geändert – neuen Vorschlag anfordern“. Nichts geht verloren, nichts wird gesendet.
   Jeder Vorschlag ist eine Anfrage des Tageslimits und wird vom bestehenden KI-Worker geschrieben
-  (ohne Kosten beim Öffnen einer Seite). Siehe
+  (ohne Kosten beim Öffnen einer Seite). Vorschläge nutzen zuerst höchstens die Hälfte der Aufrufe
+  eines Laufs (aufgerundet), Unternehmen abwechselnd; neue Mails und Einzelprüfungen kommen vor der
+  Bestandsprüfung, was der Lauf übrig lässt, geht an weitere Vorschläge. Siehe
   [Antwort vorschlagen](docs/mail-inbox.md#antwort-vorschlagen).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern

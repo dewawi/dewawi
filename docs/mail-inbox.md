@@ -1984,8 +1984,12 @@ under way stays counted and its text is dropped.
   newer statements replacing older ones (a changed quantity), not to repeat what we sent as new, and
   to leave open what nobody confirmed. The overview and the suggestion rest on the same messages; no
   hint is evaluated anew and nothing is called by viewing.
-- **Writing.** `application/cli/mail-ai.php --mode=run` writes queued suggestions first, oldest
-  first, within the calls per run and the tenant's daily limit, with the tenant's own key, the
+- **Writing.** `application/cli/mail-ai.php --mode=run` writes queued suggestions first, but
+  within half of the calls per run (rounded up), tenants in turn (the one with the fewest calls of
+  the run first, then its oldest request); then the checks (new arrivals and single checks before
+  checks of existing messages, tenants in turn); what the checks leave of the run goes to further
+  suggestions. So neither many requests nor a large check of existing messages hold back new mail or
+  another tenant. Within the tenant's daily limit, with the tenant's own key, the
   usual token limit and the same rules as the checks: only while the access is active with the same
   key, the user may still request it and the message is unchanged (a right withdrawn or a message
   changed during the call drops the text); a tenant whose limit is reached keeps its suggestions
@@ -2339,7 +2343,16 @@ tenant); the old messages stay in the existing mailbox.
   with three evaporators, the confirmed price and the delivery time open, a later mail changing the
   basis before the take, and the reply draft to the customer with nothing sent.
   `tests/mail/follow_flow.py` adds its page in German and English at 1280/390 px with screenshots of
-  the opened overview.
+  the opened overview. `tests/mail/queue.php` runs the worker with 5,000 queued checks of existing
+  messages, new arrivals, a single check and 15 suggestions of two tenants at once: half of a run
+  for suggestions with the tenants in turn, arrivals and the single check in the first run, all
+  suggestions by the third, existing messages stopping at four fifths of the daily limit, the last
+  fifth still serving new mail, each run within 3 s, and nothing called by viewing.
+  `tests/mail/trip_flow.py` walks a day away over HTTP with 400 new mails on the synthetic server:
+  the urgent read request first in *Was ist offen?*, the conversation at a glance, a reply draft,
+  a follow-up, 250 advertising mails archived from their tidy-up group in one request and back, the
+  move permission withdrawn between two requests, a reader without reply or move rights, a search
+  without matches, the clicks counted, and screenshots in German and English at 1280/390 px.
   `tests/mail/suggest.php` covers reply suggestions with a stand-in model: the checks of an answer
   (3,000/3,001 characters, 300/301 for what is missing, empty and extra fields, control and
   invisible characters, invented addresses, links, phone and bank numbers and amounts, those of the

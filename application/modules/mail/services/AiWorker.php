@@ -47,8 +47,10 @@ final class Mail_Service_AiWorker
 			if (!array_key_exists($slot, $cache)) $cache[$slot] = $providers($client, $access);
 			return $cache[$slot];
 		};
-		// A suggestion was asked for by someone waiting on the message page: written before checks, never while stopped.
-		$result['suggested'] = $result['stopped'] === null ? Mail_Service_Suggest::run($this->db, $open, $settings['run'], $result['blocked']) : null;
+		// A suggestion was asked for by someone waiting on the message page: written before checks, never while stopped,
+		// within half of the run (rounded up), so new messages and single checks never wait behind a crowd of requests;
+		// what the checks leave of the run goes to further suggestions below.
+		$result['suggested'] = $result['stopped'] === null ? Mail_Service_Suggest::run($this->db, $open, intdiv($settings['run'] + 1, 2), $result['blocked']) : null;
 		$result['calls'] = (int)($result['suggested']['calls'] ?? 0);
 		while ($result['stopped'] === null && $result['calls'] < $settings['run'] && ($next = $this->next($calls, $full, $bulk, $result['blocked']))) {
 			[$job, $access] = $next;
@@ -107,6 +109,12 @@ final class Mail_Service_AiWorker
 				$this->finish($job, 'running', ['state' => 'waiting', 'error' => $status, 'nextattempt' => gmdate('Y-m-d H:i:s', $next)]);
 			} else $result['failed'] += $this->finish($job, 'running', ['state' => 'failed', 'error' => $status, 'detail' => $detail]);
 			if (!in_array($status, self::MESSAGE_ERRORS, true)) $result['blocked'][$client] = $status;
+		}
+		if ($result['stopped'] === null && $result['calls'] < $settings['run'] && (int)$result['suggested']['queued'] > 0) {
+			$more = Mail_Service_Suggest::run($this->db, $open, $settings['run'] - $result['calls'], $result['blocked']);
+			foreach (['calls', 'done', 'failed', 'manual', 'discarded'] as $key) $result['suggested'][$key] += $more[$key];
+			$result['suggested']['queued'] = $more['queued'];
+			$result['calls'] += $more['calls'];
 		}
 		$today = gmdate('Y-m-d');
 		foreach ($this->db->fetchAll("SELECT a.clientid, SUM(a.state = 'waiting') AS waiting, SUM(a.state = 'queued') AS queued, SUM(a.origin IN ('bulk', 'select')) AS bulk, COALESCE(MAX(u.calls), 0) AS calls"

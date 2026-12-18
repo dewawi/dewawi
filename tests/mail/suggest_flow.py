@@ -138,7 +138,7 @@ check('Antwort vorschlagen' in body and 'name="tone"' in body and 'Zählt als ei
 # The open view offers the editor's reply also for an urgent matter that waits for it, not only in the section of replies.
 php(f"$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = {MESSAGE}'); $now = gmdate('Y-m-d H:i:s'); $db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'],"
     f" 'mailmessageid' => {MESSAGE}, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 3411, 'state' => 'done', 'category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja',"
-    " 'summary' => 'Fragt nach Termin und Kosten der Wartung.', 'deadline' => '', 'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $now]); echo 'null';")
+    " 'summary' => 'Fragt nach Termin und Kosten der Wartung.', 'deadline' => null, 'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $now]); echo 'null';")
 listing = editor.get(f'/mail/index?mailbox={BOX}&view=open')[1]
 check('dw-mail-list__section--urgent' in listing and f'kind=reply&amp;source={MESSAGE}' in listing and 'kind=reply' not in reader.get(f'/mail/index?mailbox={BOX}&view=open')[1],
       'Open view: an urgent matter waiting for a reply offers Antworten to the editor, not to readers')
@@ -225,6 +225,35 @@ def framed(name, path, width, element, open_details=False):
     check(target.stat().st_size > 5000 and '<title>FIT</title>' in dom, f'{name} {width}: ' + (re.search(r'<title>(.*?)</title>', dom) or [None, 'no title'])[1])
 
 
+# A note of the full 300 characters with a long unbroken word: shown with the suggestion and typed into the request form by
+# keyboard, both inside the page at 1280 and 390 px.
+note = ('Bitte nur den bestätigten Preis nennen und die Lieferzeit offenlassen. Referenz ' + 'A' * 70 + ' ').ljust(300, 'x')
+php(f"$db->update('mailsuggest', ['instruction' => {json.dumps(note, ensure_ascii=False)}], ['mailmessageid = ?' => {MESSAGE}]); echo 'null';")
+request_script = r"""
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ try {
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('load')),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};frame.src=PATH});
+  const doc=frame.contentDocument;const form=doc.querySelector('.dw-mail-reply-suggest__request');check(form,'Request form');
+  const field=doc.getElementById('mail-reply-suggest-instruction');
+  check(field&&field.labels.length===1&&field.labels[0].textContent.includes(LABEL)&&field.maxLength===300&&field.tabIndex>=0&&!field.disabled,'Note labelled, at most 300 characters');
+  const order=[...form.querySelectorAll('select,input:not([type=hidden]),button')].map(c=>c.id||c.type).join();
+  check(order==='mail-reply-suggest-tone,mail-reply-suggest-instruction,submit','Keyboard order tone, note, request: '+order);
+  field.focus();check(doc.activeElement===field,'Note reachable by keyboard');field.value=NOTE;
+  check(field.getBoundingClientRect().right<=frame.clientWidth+1&&doc.documentElement.scrollWidth<=frame.clientWidth+1,'A full note fits');
+  const shown=doc.querySelector('.dw-mail-reply-suggest__note');
+  check(shown&&shown.textContent.includes('AAAA')&&shown.getBoundingClientRect().right<=frame.clientWidth+1,'The note of the suggestion wraps inside the page');
+  result.textContent='PASS';
+ } catch (error) { result.textContent='FAIL: '+error.message; }
+})();
+"""
+for locale, label in [('de_DE', 'Hinweis für diese Antwort'), ('en_US', 'Note for this answer')]:
+    for width in [1280, 390]:
+        path = f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}'
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:1400px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
+                                         % (width, request_script.replace('PATH', json.dumps(path)).replace('LABEL', json.dumps(label)).replace('NOTE', json.dumps(note))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=20000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-suggest-note-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1) == 'PASS', f'Request form {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
 for locale in ['de_DE', 'en_US']:
     lang = locale[:2]
     for width in [1280, 390]:

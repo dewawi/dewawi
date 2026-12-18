@@ -374,7 +374,8 @@ TEXT;
 	}
 
 	/**
-	 * The worker's part (Mail_Service_AiWorker::run()): queued suggestions, oldest first, at most $budget calls. Each is
+	 * The worker's part (Mail_Service_AiWorker::run()): queued suggestions, tenants in turn and each tenant's oldest
+	 * first, at most $budget calls. Each is
 	 * sent only while the tenant's access is active with the same key, the user may still request it and the message is
 	 * unchanged, and only after one call of the daily limit is reserved; a tenant whose limit is reached keeps its
 	 * suggestions queued, as does a tenant whose access is paused (Mail_Service_AiWorker::pauses()) or failed in this run
@@ -392,7 +393,15 @@ TEXT;
 		$result['discarded'] += $db->query("UPDATE mailsuggest SET state = 'discarded', finished = ? WHERE state = 'queued' AND requested < ?", [$now, gmdate('Y-m-d H:i:s', time() - self::EXPIRE)])->rowCount();
 		$result['failed'] += $db->query("UPDATE mailsuggest SET state = 'failed', error = 'interrupted', finished = ? WHERE state = 'running' AND started < ?", [$now, gmdate('Y-m-d H:i:s', time() - self::RUNNING)])->rowCount();
 		$skip = [0];
-		while ($result['calls'] < $budget && ($job = $db->fetchRow("SELECT * FROM mailsuggest WHERE state = 'queued' AND clientid NOT IN (" . implode(',', $skip) . ') ORDER BY requested, id LIMIT 1'))) {
+		$calls = [];
+		// Tenants in turn: the one with the fewest calls of this run first, then the oldest request.
+		$next = static function () use ($db, &$skip, &$calls): ?array {
+			$tenants = $db->fetchPairs("SELECT clientid, MIN(requested) FROM mailsuggest WHERE state = 'queued' AND clientid NOT IN (" . implode(',', $skip) . ') GROUP BY clientid');
+			if (!$tenants) return null;
+			uksort($tenants, static fn(int $a, int $b) => [$calls[$a] ?? 0, $tenants[$a], $a] <=> [$calls[$b] ?? 0, $tenants[$b], $b]);
+			return $db->fetchRow("SELECT * FROM mailsuggest WHERE state = 'queued' AND clientid = ? ORDER BY requested, id LIMIT 1", [(int)array_key_first($tenants)]) ?: null;
+		};
+		while ($result['calls'] < $budget && ($job = $next())) {
 			$client = (int)$job['clientid'];
 			$access = Mail_Service_Ai::access($db, $client);
 			if (!$access['active'] || !self::eligible($db, $job, 'queued')) { $result['discarded'] += self::finish($db, $job, 'queued', ['state' => 'discarded']); continue; }
@@ -418,6 +427,7 @@ TEXT;
 			if ($reserved === 'limit') { $skip[] = $client; continue; }
 			if ($reserved !== 'ok') continue;
 			$result['calls']++;
+			$calls[$client] = ($calls[$client] ?? 0) + 1;
 			$response = $provider->structured(self::instruction($guideline, (string)$job['tone'], (string)$job['instruction']), $content, self::schema(), Mail_Service_Ai::MAX_TOKENS);
 			$violation = null;
 			$reply = $response['status'] === 'ok' ? self::validate($response['data'], $known, $guideline, $violation) : null;
