@@ -4,7 +4,13 @@ class Tasks_TaskController extends DEEC_Controller_Action
 {
 	public function addAction()
 	{
-		if($this->_getParam('sourcequote') === null) return parent::addAction();
+		if($this->_getParam('sourcequote') === null) {
+			// Tasks have no permission column yet; copying contact data still requires the contact read permission.
+			if((int)$this->_getParam('contactid', 0) > 0 && !(new DEEC_Permission((array)$this->_user))->hasActionPermission('contacts', 'contact', 'view')) {
+				return $this->_forward('forbidden', 'error', 'default');
+			}
+			return parent::addAction();
+		}
 
 		$id = filter_var($this->_getParam('sourcequote'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 		$permission = new DEEC_Permission((array)$this->_user);
