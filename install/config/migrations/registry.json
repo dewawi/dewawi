@@ -46,7 +46,8 @@
                 {"file": "027-mail-follow-up.sql", "depends": ["1.1.9-1.2.0/026-mail-ai-omitted.sql"]},
                 {"file": "028-mail-reply-suggestion.sql", "depends": ["1.1.9-1.2.0/027-mail-follow-up.sql"]},
                 {"file": "029-mail-suggest-instruction.sql", "depends": ["1.1.9-1.2.0/028-mail-reply-suggestion.sql"]},
-                {"file": "030-mail-suggest-basis.sql", "depends": ["1.1.9-1.2.0/029-mail-suggest-instruction.sql"]}
+                {"file": "030-mail-suggest-basis.sql", "depends": ["1.1.9-1.2.0/029-mail-suggest-instruction.sql"]},
+                {"file": "031-mail-knowledge.sql", "depends": ["1.1.9-1.2.0/030-mail-suggest-basis.sql"]}
             ]
         }
     ]

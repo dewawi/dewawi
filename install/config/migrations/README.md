@@ -118,7 +118,14 @@ and `mailsuggest` (per message and user the requested reply suggestion, its stat
 no rows and changes no data. 029 adds `mailsuggest.instruction` (the optional note of the user for one
 suggested reply); existing suggestions get none, it changes no data. 030 adds `mailsuggest.basis` (the
 SHA-256 of the conversation a suggestion was written from, compared by content on display and take);
-suggestions written before it have none and count as written on a changed basis, it changes no data. The 1.1.8
+suggestions written before it have none and count as written on a changed basis, it changes no data. 031
+adds `mailattachmenttext` (text read locally from an attachment on a user's request), `mailknowledge`,
+`mailknowledgefile`, `mailknowledgepassage` and `mailknowledgelog` (the tenant's company knowledge: documents, their
+versions with release, permission for external AI, validity and withdrawal, their text page by page and the log of
+changes), `mailaisource` (a tenant's release of attachment text for suggestions), `mailsuggest.sources` and
+`mailsuggest.rights` (the sources and the user's mailbox rights a suggestion was requested with) and
+`maildraft.suggestsources` (the released sources of suggestions taken into a draft); it creates
+no rows, releases nothing and changes no data. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through
