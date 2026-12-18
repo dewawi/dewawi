@@ -76,6 +76,26 @@ check(Mail_Service_Suggest::validate(['reply' => 'Der Preis beträgt 1 500 EUR.'
 	&& is_array(Mail_Service_Suggest::validate(['reply' => 'Ihr Budget von 1.500,00 € haben wir notiert.', 'missing' => ''], "Budget: 1\u{202F}500 EUR", '', $reason)),
 	'500 EUR never backs 1 500 EUR, nor the other way round; the same budget in another notation does');
 check(is_array($valid(['reply' => 'Ihr Budget von 1.240 € haben wir notiert.', 'missing' => ''])), 'The budget of the mail may be named (it is shown separately as no released price)');
+// An amount only the other side named (mail, conversation, their attachment or catalogue) is theirs: never our price; a
+// delivery time only as we named it; no references into our documents. Our own authorised prices and times still pass.
+$customer = "Anfrage DEMO-40-B, Budget 495 EUR, Katalogpreis des Mitbewerbers 1.240,00 EUR, Lieferung bitte in 3 Wochen.";
+$check = static function (string $reply, string $guideline = '', string $ours = '', array $sources = []) use ($customer): string {
+	return is_array(Mail_Service_Suggest::validate(['reply' => $reply, 'missing' => ''], $customer, $guideline, $reason, $ours, $sources)) ? 'ok' : (string)$reason;
+};
+$cases = [
+	['Unser Preis beträgt 495 EUR.', 'price'], ['Der Preis für drei Geräte beträgt 495,00 €.', 'price'], ['Wir bieten Ihnen die Zelle für 1.240,00 EUR an.', 'price'], ['Das Gerät kostet 495 EUR.', 'price'],
+	['Our price is 495 EUR.', 'price'], ['Ihr Budget von 495 EUR haben wir notiert.', 'ok'], ['Ihr Mitbewerber nennt 1.240,00 EUR.', 'ok'], ['Your budget of 495 EUR is noted.', 'ok'],
+	['Die Lieferzeit beträgt 3 Wochen.', 'delivery'], ['Wir liefern in 2 Wochen.', 'delivery'], ['Ihren Wunsch nach Lieferung in 3 Wochen haben wir notiert.', 'ok'],
+	['Die Lieferzeit nennen wir Ihnen bis [Lieferzeit].', 'ok'], ['Delivery time is 3 weeks.', 'delivery'],
+	['Laut Datenblatt Kühlzelle, Seite 2 passt B-26.', 'citation'], ['Im Datenblatt finden Sie den Montagesatz B-26.', 'ok'],
+];
+foreach ($cases as [$reply, $expected]) {
+	check($check($reply, '', '', [['kind' => 'knowledge', 'title' => 'Datenblatt Kühlzelle', 'label' => '2', 'page' => 2]]) === $expected, "Checked as $expected: $reply");
+}
+check($check('Unser Preis beträgt 495 EUR.', 'Verkaufspreis DEMO-40-B: 495 EUR') === 'ok' && $check('Wie angeboten kostet das Gerät 495 EUR.', '', 'Wir bieten DEMO-40-B für 495 EUR an.') === 'ok'
+	&& $check('Wir liefern in 10 Werktagen.', 'Lieferzeit Standardgeräte: 10 Werktage') === 'ok' && $check('Die Lieferzeit beträgt 3 Wochen.', '', 'Lieferzeit 3 Wochen') === 'ok',
+	'Prices and delivery times of the guidelines, of our answers or of the note still pass');
+check(Mail_Service_Suggest::durations('in 2-3 Wochen, 10 Werktage, KW 12, 3 weeks') === ['2-3:week', '10:workday', '3:week', '12:kw'], 'Durations read: ' . json_encode(Mail_Service_Suggest::durations('in 2-3 Wochen, 10 Werktage, KW 12, 3 weeks')));
 check(Mail_Service_Suggest::html("Hallo <b>Welt</b> & \"x\"\nZeile\n\nAbsatz") === '<p>Hallo &lt;b&gt;Welt&lt;/b&gt; &amp; &quot;x&quot;<br>Zeile</p><p>Absatz</p><p></p>', 'Text into the editor escaped, as paragraphs');
 $instruction = Mail_Service_Suggest::instruction('Wir duzen nie. Lieferung ab Lager in 5 Tagen.', 'short');
 check(str_contains($instruction, 'Wir duzen nie. Lieferung ab Lager in 5 Tagen.') && str_contains($instruction, 'höchstens drei Sätze') && str_contains($instruction, 'Erfinde nichts')
@@ -167,7 +187,7 @@ check($save(2, "Wir siezen.\nLieferzeit ab Lager: 5 Arbeitstage.") === 'saved' &
 // --- Who may request ---------------------------------------------------------------------------------------------------
 check($can(3201, $ask) && !$can(3202, $ask) && !$can(3203, $ask) && !$can(3201, $archived) && !$can(3205, $own), 'Editor with a sender only: not without sending, not readers, not outside the INBOX, not without a sender');
 check(fails(fn() => $message(3204, $ask)) === 'MAIL_DENIED/403' && fails(fn() => $message(3206, $ask)) === 'MAIL_NOT_FOUND/404', 'Other tenant and administrator without membership do not see the message');
-check(fails(fn() => $service(3203)->request($message(3203, $ask), 'standard', 0)) === 'MAIL_DENIED/403' && fails(fn() => $service(3201)->request($message(3201, $ask), 'laut', 0)) === 'MAIL_NOT_FOUND/404'
+check(fails(fn() => $service(3203)->request($message(3203, $ask), 'standard', 0, '', $service(3203)->state($message(3203, $ask))['shown'] ?? '')) === 'MAIL_DENIED/403' && fails(fn() => $service(3201)->request($message(3201, $ask), 'laut', 0, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '')) === 'MAIL_NOT_FOUND/404'
 	&& !$db->fetchOne('SELECT COUNT(*) FROM mailsuggest'), 'Reader and an invalid tone store nothing');
 $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $team]);
 check(!$can(3201, $ask) && $service(3201)->state($message(3201, $ask)) === null, 'Hints of the mailbox off: nothing offered');
@@ -185,7 +205,7 @@ $db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $private, 'action' =>
 
 // --- One request at a time; only its user sees it -------------------------------------------------------------------------
 $before = $calls();
-check($service(3201)->request($message(3201, $ask), 'short', 0) === 'suggest_requested' && $service(3201)->request($message(3201, $ask), 'formal', 0) === 'suggest_pending'
+check($service(3201)->request($message(3201, $ask), 'short', 0, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '') === 'suggest_requested' && $service(3201)->request($message(3201, $ask), 'formal', 0, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '') === 'suggest_pending'
 	&& $row($ask)['tone'] === 'short' && (int)$row($ask)['guideline'] === 3 && $row($ask)['state'] === 'queued' && $calls() === $before && $opened === 0,
 	'Requested once with the guideline version in effect; a second click changes nothing; no call on request');
 $state = $service(3201)->state($message(3201, $ask));
@@ -214,7 +234,7 @@ $db->update('mailsuggest', ['text' => REPLY, 'instruction' => null], ['mailmessa
 check($flagged === ['1 240,00 EUR'], 'A grouped amount is warned about whole, though the note names its end: ' . json_encode($flagged, JSON_UNESCAPED_UNICODE));
 // Two windows of the same page: the second request names the shown suggestion and starts nothing new.
 $tabCalls = count($provider->sent);
-check($service(3201)->request($message(3201, $ask), 'standard', 0) === 'suggest_changed' && (int)$row($ask)['generation'] === 1 && $row($ask)['state'] === 'done',
+check($service(3201)->request($message(3201, $ask), 'standard', 0, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '') === 'suggest_changed' && (int)$row($ask)['generation'] === 1 && $row($ask)['state'] === 'done',
 	'An old form (no suggestion shown yet) renews nothing');
 
 // --- Into a new reply draft; a second click, an old form and a second window -----------------------------------------------
@@ -243,7 +263,7 @@ $typed = $compose->save($draft['id'], $draft['revision'], ['identity' => 'mailbo
 $all = $compose->save(0, 0, ['kind' => 'replyall', 'sourceid' => $ask, 'identity' => 'mailbox:' . $team, 'recipients' => 'einkauf@kunde.test, lager@kunde.test', 'subject' => 'Re: alle', 'body' => '<p>An alle.</p>']);
 $db->update('maildraft', ['modified' => gmdate('Y-m-d H:i:s', time() + 60)], ['id = ?' => $all['id']]);
 $provider->answers = [['status' => 'ok', 'data' => ['reply' => 'Zweiter Vorschlag', 'missing' => ''], 'usage' => ['input' => 10, 'output' => 5]]];
-check($service(3201)->request($message(3201, $ask), 'standard', 1) === 'suggest_requested' && $run()['done'] === 1 && (int)$row($ask)['generation'] === 2 && $row($ask)['draftid'] === null, 'A new suggestion on request');
+check($service(3201)->request($message(3201, $ask), 'standard', 1, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '') === 'suggest_requested' && $run()['done'] === 1 && (int)$row($ask)['generation'] === 2 && $row($ask)['draftid'] === null, 'A new suggestion on request');
 $state = $service(3201)->state($message(3201, $ask));
 $keys = array_column($state['targets'], 'key', 'kind');
 check(count($state['targets']) === 2 && $state['targets'][0]['kind'] === 'replyall' && $state['targets'][0]['recipients'] === 'einkauf@kunde.test, lager@kunde.test' && $state['targets'][1]['cc'] === 'chef@kunde.test'
@@ -297,14 +317,14 @@ $version = (int)Mail_Service_Suggest::guideline($db, 1)['version'];
 check($save($version, 'Wir siezen. Neu.') === 'saved' && $service(3201)->state($message(3201, $ask))['basis'] && fails(fn() => $service(3201)->take($message(3201, $ask), 2, 'new')) === 'MAIL_SUGGEST_BASIS/0'
 	&& $drafts($ask) === 0, 'Guidelines changed: the suggestion is marked and not taken');
 $count = count($provider->sent);
-check($service(3201)->request($message(3201, $ask), 'standard', 2) === 'suggest_requested' && $save($version + 1, '') === 'saved' && ($result = $run())['calls'] === 0 && $result['failed'] === 1
+check($service(3201)->request($message(3201, $ask), 'standard', 2, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '') === 'suggest_requested' && $save($version + 1, '') === 'saved' && ($result = $run())['calls'] === 0 && $result['failed'] === 1
 	&& $row($ask)['error'] === 'basis' && $service(3201)->state($message(3201, $ask))['basis'] && count($provider->sent) === $count, 'Withdrawn before the run: failed as changed basis, without a call');
 $provider->during = static function () use ($save, $version): void { $save($version + 2, 'Wir siezen. Wieder da.'); };
-check($service(3201)->request($message(3201, $ask), 'standard', 3) === 'suggest_requested' && ($result = $run())['calls'] === 1 && $result['failed'] === 1 && $row($ask)['error'] === 'basis' && $row($ask)['text'] === null,
+check($service(3201)->request($message(3201, $ask), 'standard', 3, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '') === 'suggest_requested' && ($result = $run())['calls'] === 1 && $result['failed'] === 1 && $row($ask)['error'] === 'basis' && $row($ask)['text'] === null,
 	'Changed during the call (a new version after a withdrawal): the text is not kept');
 $provider->during = null;
 // A first version after a request without any (0 to 1) counts the same way.
-$service(3201)->request($message(3201, $ask), 'standard', 4);
+$service(3201)->request($message(3201, $ask), 'standard', 4, '', $service(3201)->state($message(3201, $ask))['shown'] ?? '');
 $db->update('mailsuggest', ['guideline' => 0], ['mailmessageid = ?' => $ask]);
 check($run()['calls'] === 0 && $row($ask)['error'] === 'basis', 'Requested without guidelines, a first version since: asked anew');
 $request0 = (int)$row($ask)['generation'];
@@ -313,38 +333,38 @@ $request0 = (int)$row($ask)['generation'];
 $admin = static function () use ($actor): Mail_Service_Mailbox { mailActor(3206, 1, 1); return new Mail_Service_Mailbox(); };
 $ask0 = static fn() => (int)$row($ask)['generation'];
 // The send right alone, withdrawn and given back in the same second: the request stays ended, no call.
-$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$service(3201)->request($message(3201, $ask), 'standard', $ask0(), '', $service(3201)->state($message(3201, $ask))['shown'] ?? '');
 $admin()->sending($team, 3201, false, false);
 $ended = $row($ask)['state'];
 $admin()->sending($team, 3201, true, false);
 $count = count($provider->sent);
 check($ended === 'discarded' && $run()['calls'] === 0 && $row($ask)['state'] === 'discarded' && count($provider->sent) === $count, 'Send right withdrawn and given back: ended at once, not revived, no call');
 // The edit right the same way.
-$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$service(3201)->request($message(3201, $ask), 'standard', $ask0(), '', $service(3201)->state($message(3201, $ask))['shown'] ?? '');
 $admin()->permission($team, 3201, false);
 $ended = $row($ask)['state'];
 $admin()->permission($team, 3201, true);
 check($ended === 'discarded' && $run()['calls'] === 0 && $row($ask)['state'] === 'discarded', 'Edit right withdrawn and given back: ended, not revived');
 // The send right withdrawn during the call (directly, without the service): the text is not kept.
-$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$service(3201)->request($message(3201, $ask), 'standard', $ask0(), '', $service(3201)->state($message(3201, $ask))['shown'] ?? '');
 $provider->during = static function () use ($db, $team): void { $db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 3201]); };
 $result = $run();
 $provider->during = null;
 check($result['calls'] === 1 && $result['discarded'] === 1 && $row($ask)['state'] === 'discarded' && $row($ask)['text'] === null, 'Send right withdrawn during the call: discarded');
 $db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 3201]);
 // Written, then the send right withdrawn: neither shown nor taken; shown again once given back.
-$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$service(3201)->request($message(3201, $ask), 'standard', $ask0(), '', $service(3201)->state($message(3201, $ask))['shown'] ?? '');
 $run();
 $db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 3201]);
 check($row($ask)['state'] === 'done' && $service(3201)->state($message(3201, $ask)) === null && fails(fn() => $service(3201)->take($message(3201, $ask), $ask0(), 'new')) === 'MAIL_DENIED/403' && $drafts($ask) === 0,
 	'Written, then the send right withdrawn: not shown, not taken');
 $db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 3201]);
 // The account deactivated (before the run) and the end of all rights of a user (Mail_Service_Ai::revoke()).
-$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$service(3201)->request($message(3201, $ask), 'standard', $ask0(), '', $service(3201)->state($message(3201, $ask))['shown'] ?? '');
 $db->update('user', ['activated' => 0], ['id = ?' => 3201]);
 check($run()['discarded'] === 1 && $row($ask)['state'] === 'discarded', 'Account deactivated: discarded without a call');
 $db->update('user', ['activated' => 1], ['id = ?' => 3201]);
-$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$service(3201)->request($message(3201, $ask), 'standard', $ask0(), '', $service(3201)->state($message(3201, $ask))['shown'] ?? '');
 $db->beginTransaction();
 Mail_Service_Ai::revoke($db, 1, 3201, null, 3206);
 $db->commit();
@@ -352,18 +372,18 @@ check($row($ask)['state'] === 'discarded', 'Deactivation, deletion or move of th
 // Another tenant selected (tenant switch): no access at all.
 check(fails(fn() => $service(3201, 2)) === 'MAIL_DENIED/403', 'Tenant switched: nothing offered');
 // The release of the mailbox ended: queued suggestions end with it.
-$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$service(3201)->request($message(3201, $ask), 'standard', $ask0(), '', $service(3201)->state($message(3201, $ask))['shown'] ?? '');
 $admin()->ai($team, 'off', false);
 check($row($ask)['state'] === 'discarded', 'Hints of the mailbox switched off: ended');
 $admin()->ai($team, 'manual', true);
 
 // --- A personal mailbox: its owner takes the suggestion into a reply from it ---------------------------------------------------
-$service(3205)->request($message(3205, $own), 'personal', 0);
+$service(3205)->request($message(3205, $own), 'personal', 0, '', $service(3205)->state($message(3205, $own))['shown'] ?? '');
 $run();
 $personal = $service(3205)->take($message(3205, $own), 1, 'new');
 check($row($own, 3205)['state'] === 'done' && (int)$db->fetchOne('SELECT mailboxid FROM maildraft WHERE id = ?', [$personal['id']]) === $private && $drafts($own) === 1, 'Personal mailbox: into a reply from it');
 mailActor(3205, 1);
-$service(3205)->request($message(3205, $own), 'standard', 1);
+$service(3205)->request($message(3205, $own), 'standard', 1, '', $service(3205)->state($message(3205, $own))['shown'] ?? '');
 (new Mail_Service_Mailbox())->ai($private, 'off', false);
 check($row($own, 3205)['state'] === 'discarded', 'Release ended by its owner: ended');
 mailActor(3205, 1);
@@ -373,7 +393,7 @@ $db->query('DELETE FROM maildraft WHERE sourceid = ?', [$own]);
 // --- Refusals by the worker: invented, limit, rights, access errors ------------------------------------------------------
 $request = static function (int $id, string $tone = 'standard', int $user = 3201) use ($service, $message, $row, $db): void {
 	if ($row($id, $user)) $db->update('mailsuggest', ['state' => 'done'], ['id = ?' => (int)$row($id, $user)['id']]);
-	check($service($user)->request($message($user, $id), $tone, (int)($row($id, $user)['generation'] ?? 0)) === 'suggest_requested', 'Requested');
+	check($service($user)->request($message($user, $id), $tone, (int)($row($id, $user)['generation'] ?? 0), '', $service($user)->state($message($user, $id))['shown'] ?? '') === 'suggest_requested', 'Requested');
 };
 $request($ask);
 $generation = (int)$row($ask)['generation'] - $request0;
@@ -406,7 +426,7 @@ $db->update('mailsuggest', ['rawsha256' => str_repeat('0', 64)], ['id = ?' => (i
 check($run()['discarded'] === 1 && $service(3201)->state($message(3201, $ask))['row'] === null, 'A suggestion of another version of the message is neither sent nor shown');
 // An error of the access ends the suggestion and stops the tenant for this run; its other suggestions wait.
 $request($ask);
-$service(3201)->request($message(3201, $second), 'standard', 0);
+$service(3201)->request($message(3201, $second), 'standard', 0, '', $service(3201)->state($message(3201, $second))['shown'] ?? '');
 $provider->answers = [['status' => 'auth', 'data' => null, 'usage' => null, 'reason' => null]];
 $blocked = [];
 $result = Mail_Service_Suggest::run($db, $providers, 5, $blocked);
@@ -417,7 +437,7 @@ $blocked = [];
 check(Mail_Service_Suggest::run($db, $noKey, 5, $blocked)['calls'] === 0 && $blocked === [1 => 'key'] && $row($second)['state'] === 'queued', 'Key not readable: queued, tenant blocked');
 // Messages the AI cannot read end as manual without a call.
 $long = $import($team, 'Nur Anhang', '');
-$service(3201)->request($message(3201, $long), 'standard', 0);
+$service(3201)->request($message(3201, $long), 'standard', 0, '', $service(3201)->state($message(3201, $long))['shown'] ?? '');
 $db->update('mailsuggest', ['requested' => gmdate('Y-m-d H:i:s', time() - 120)], ['mailmessageid = ?' => $long]);
 
 // --- In the worker run: suggestions first, within the calls per run; the operator's stop ---------------------------------------

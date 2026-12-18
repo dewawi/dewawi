@@ -118,12 +118,7 @@ final class Mail_Service_Knowledge
 				'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'], 'audience' => 'internal', 'external' => 0,
 				'created' => $now, 'createdby' => $this->userId, 'modified' => $now, 'modifiedby' => $this->userId]);
 			$id = (int)$this->db->lastInsertId();
-			foreach ($text['pages'] as $page => $content) {
-				if (in_array($page, $text['missing'], true)) continue;
-				$terms = self::terms($content);
-				$this->db->insert('mailknowledgepassage', ['clientid' => $this->clientId, 'fileid' => $id, 'page' => $page, 'section' => mb_substr(strtok($content, "\n") ?: '', 0, 200, 'UTF-8'),
-					'text' => mb_substr($content, 0, 20000, 'UTF-8'), 'terms' => mb_substr(' ' . implode(' ', array_merge($terms['items'], $terms['products'])) . ' ', 0, 1000, 'UTF-8')]);
-			}
+			$this->passagesOf($id, $text);
 			$this->log($id, 'uploaded', $now);
 			$this->db->commit();
 		} catch (Throwable $exception) {
@@ -179,6 +174,49 @@ final class Mail_Service_Knowledge
 		} catch (Throwable $exception) {
 			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
 			throw $exception;
+		}
+	}
+
+	/**
+	 * Reads a version again from its stored file, e.g. once the PDF reader is set up: the same version, no new one. Only
+	 * a version not read for want of a reader and not withdrawn; its pages and passages are replaced and its revision
+	 * counts up (forms showing the old state are refused).
+	 * @return string the new status (Mail_Service_Text::extract())
+	 * @throws DomainException KNOWLEDGE_CONFLICT, KNOWLEDGE_NO_READER; RuntimeException 404
+	 */
+	public function reread(int $fileId, int $revision): string
+	{
+		if (Mail_Service_Text::reader() === null) throw new DomainException('KNOWLEDGE_NO_READER');
+		$file = $this->file($fileId);
+		$row = $this->db->fetchRow('SELECT contenttype, filename FROM mailknowledgefile WHERE clientid = ? AND id = ?', [$this->clientId, $fileId]);
+		$kind = Mail_Service_Text::kind($row['filename'], $row['contenttype'], $file['content']);
+		$text = $kind === null ? ['status' => 'unsupported', 'pages' => [], 'missing' => [], 'more' => false] : Mail_Service_Text::extract($kind, $file['content']);
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->beginTransaction();
+		try {
+			$current = $this->db->fetchRow('SELECT revision, status, withdrawn FROM mailknowledgefile WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $fileId]);
+			if ((int)$current['revision'] !== $revision || $current['withdrawn'] !== null || $current['status'] !== 'unavailable') throw new DomainException('KNOWLEDGE_CONFLICT');
+			$this->db->update('mailknowledgefile', ['status' => $text['status'], 'pages' => count($text['pages']), 'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'],
+				'language' => self::language(implode("\n", $text['pages'])), 'revision' => new Zend_Db_Expr('revision + 1'), 'modified' => $now, 'modifiedby' => $this->userId], ['id = ?' => $fileId]);
+			$this->db->delete('mailknowledgepassage', ['clientid = ?' => $this->clientId, 'fileid = ?' => $fileId]);
+			$this->passagesOf($fileId, $text);
+			$this->log($fileId, 'reread', $now);
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
+			throw $exception;
+		}
+		return $text['status'];
+	}
+
+	// The pages of a version with their item numbers, pages without text left out.
+	private function passagesOf(int $fileId, array $text): void
+	{
+		foreach ($text['pages'] as $page => $content) {
+			if (in_array($page, $text['missing'], true)) continue;
+			$terms = self::terms($content);
+			$this->db->insert('mailknowledgepassage', ['clientid' => $this->clientId, 'fileid' => $fileId, 'page' => $page, 'section' => mb_substr(strtok($content, "\n") ?: '', 0, 200, 'UTF-8'),
+				'text' => mb_substr($content, 0, 20000, 'UTF-8'), 'terms' => mb_substr(' ' . implode(' ', array_merge($terms['items'], $terms['products'])) . ' ', 0, 1000, 'UTF-8')]);
 		}
 	}
 
@@ -248,7 +286,7 @@ final class Mail_Service_Knowledge
 		$current = $this->current();
 		$words = $terms['items'] ?: $terms['products'];
 		if (!$current || !$words) return [];
-		$rows = $this->db->fetchAll('SELECT p.id, p.fileid, p.page, p.section, p.text, p.terms, f.label, f.language, f.external, f.revision, f.knowledgeid, k.title FROM mailknowledgepassage p'
+		$rows = $this->db->fetchAll('SELECT p.id, p.fileid, p.page, p.section, p.text, p.terms, f.label, f.language, f.external, f.revision, f.knowledgeid, f.status, f.missing, f.more, k.title FROM mailknowledgepassage p'
 			. ' JOIN mailknowledgefile f ON f.id = p.fileid AND f.clientid = p.clientid JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
 			. ' WHERE p.clientid = ? AND p.fileid IN (' . implode(',', $current) . ') AND (' . implode(' OR ', array_fill(0, count($words), 'p.terms LIKE ?')) . ') ORDER BY p.fileid, p.page',
 			array_merge([$this->clientId], array_map(static fn(string $word) => '% ' . addcslashes($word, '%_\\') . ' %', $words)));
@@ -259,9 +297,13 @@ final class Mail_Service_Knowledge
 			$rows = array_values(array_filter($rows, static fn(array $row) => $row['language'] === $language || $row['language'] === null
 				|| array_filter($words, static fn(string $word) => !isset($covered[$word]) && str_contains($row['terms'], ' ' . $word . ' '))));
 		}
-		return array_map(static fn(array $row) => ['kind' => 'knowledge', 'id' => (int)$row['id'], 'file' => (int)$row['fileid'], 'revision' => (int)$row['revision'], 'send' => (bool)(int)$row['external'],
-			'title' => $row['title'], 'label' => $row['label'], 'language' => $row['language'], 'page' => (int)$row['page'], 'section' => $row['section'],
-			'text' => mb_substr($row['text'], 0, self::EXCERPT, 'UTF-8')], array_slice($rows, 0, self::SOURCES));
+		// A long page passes along the part around the term it was found by, not its beginning.
+		return array_map(static function (array $row) use ($words): array {
+			$excerpt = self::around($row['text'], $words, self::EXCERPT);
+			return ['kind' => 'knowledge', 'id' => (int)$row['id'], 'file' => (int)$row['fileid'], 'revision' => (int)$row['revision'], 'send' => (bool)(int)$row['external'],
+				'title' => $row['title'], 'label' => $row['label'], 'language' => $row['language'], 'page' => (int)$row['page'], 'section' => $row['section'], 'text' => $excerpt['text'],
+				'partial' => $row['status'] === 'partial' || $excerpt['cut'], 'gaps' => Mail_Service_AttachmentText::gaps($row)];
+		}, array_slice($rows, 0, self::SOURCES));
 	}
 
 	/**
@@ -303,6 +345,27 @@ final class Mail_Service_Knowledge
 		$row = $this->db->fetchRow('SELECT filename, size, sha256 FROM mailknowledgefile WHERE clientid = ? AND id = ?', [$this->clientId, $fileId]);
 		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		return ['filename' => $row['filename'], 'content' => Mail_Model_Database::read(Mail_Model_Database::knowledgePath($this->clientId, $row['sha256']), (int)$row['size'], $row['sha256'])];
+	}
+
+	/**
+	 * Up to $limit characters of a text around the first of $words it names (a quarter before it, from the beginning of
+	 * its line), else from the beginning; a part of a paged text ("[Seite n]") names the page it begins on. cut: whether
+	 * the part leaves text out.
+	 * @param string[] $words
+	 * @return array{text: string, cut: bool}
+	 */
+	public static function around(string $text, array $words, int $limit): array
+	{
+		$length = mb_strlen($text, 'UTF-8');
+		if ($length <= $limit) return ['text' => $text, 'cut' => false];
+		$position = null;
+		foreach ($words as $word) if (($found = mb_stripos($text, $word, 0, 'UTF-8')) !== false && ($position === null || $found < $position)) $position = $found;
+		$start = $position === null ? 0 : max(0, min($position - intdiv($limit, 4), $length - $limit));
+		$line = $start > 0 ? mb_strrpos(mb_substr($text, 0, $start, 'UTF-8'), "\n", 0, 'UTF-8') : false;
+		if ($line !== false && $start - $line < 200) $start = $line + 1;
+		$part = mb_substr($text, $start, $limit, 'UTF-8');
+		if ($start > 0 && !str_starts_with($part, '[Seite ') && preg_match_all('/\[Seite (\d+)\]/u', mb_substr($text, 0, $start, 'UTF-8'), $pages)) $part = '[Seite ' . end($pages[1]) . "]\n" . $part;
+		return ['text' => $part, 'cut' => true];
 	}
 
 	/** A short excerpt around a position, on word boundaries. */

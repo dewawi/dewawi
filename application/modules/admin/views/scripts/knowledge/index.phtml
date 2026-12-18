@@ -55,7 +55,12 @@ $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' 
 					?>
 					<tr data-knowledge-file="<?php echo (int)$file['id']; ?>" data-knowledge-current="<?php echo $file['current'] ? '1' : '0'; ?>">
 						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_VERSION')); ?>"><?php echo $e($file['label'] !== '' ? $file['label'] : '–'); ?><br><a class="dw-knowledge__muted" href="<?php echo $e($url('file', ['id' => (int)$file['id']])); ?>"><?php echo $e($file['filename']); ?></a></td>
-						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_TEXT')); ?>"><?php echo $e($text); ?><?php if ($file['language']): ?><br><span class="dw-knowledge__muted"><?php echo $e($t('ADMIN_KNOWLEDGE_LANGUAGE_' . strtoupper($file['language']))); ?></span><?php endif; ?></td>
+						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_TEXT')); ?>"><?php echo $e($text); ?><?php if ($file['language']): ?><br><span class="dw-knowledge__muted"><?php echo $e($t('ADMIN_KNOWLEDGE_LANGUAGE_' . strtoupper($file['language']))); ?></span><?php endif; ?>
+							<?php // Not read for want of a reader: once one is set up, the same version is read again. ?>
+							<?php if ($file['status'] === 'unavailable' && $file['withdrawn'] === null && $this->reader): ?>
+							<form method="post" action="<?php echo $e($url('reread')); ?>" data-autosave="false"><input type="hidden" name="id" value="<?php echo (int)$file['id']; ?>"><input type="hidden" name="revision" value="<?php echo (int)$file['revision']; ?>">
+								<button type="submit" class="dw-btn dw-btn--control" data-knowledge-reread><?php echo $e($t('ADMIN_KNOWLEDGE_REREAD')); ?></button></form>
+							<?php endif; ?></td>
 						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_RELEASE')); ?>"><span class="dw-badge dw-badge--<?php echo $file['withdrawn'] !== null ? 'warning' : ($file['audience'] === 'customer' ? 'completed' : 'default'); ?>"><?php echo $e($t($release)); ?></span>
 							<?php if ($file['current']): ?><br><strong data-knowledge-used><?php echo $e($t('ADMIN_KNOWLEDGE_CURRENT')); ?></strong><?php elseif ($file['audience'] === 'customer' && $file['withdrawn'] === null): ?><br><span class="dw-knowledge__muted"><?php echo $e($t('ADMIN_KNOWLEDGE_NOT_USED')); ?></span><?php endif; ?></td>
 						<td data-label="<?php echo $e($t('ADMIN_KNOWLEDGE_VALIDITY')); ?>"><?php echo $e($validity); ?></td>

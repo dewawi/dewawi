@@ -163,10 +163,14 @@ check(sends['de_DE'] and sends['de_DE'].group(1) == '0' and html.unescape(sends[
       and sends['en_US'] and html.unescape(sends['en_US'].group(2)).startswith('Only this message (without quotes) and your note go to the AI provider'),
       f'What goes to the provider is named before the request: {[m and m.group(2) for m in sends.values()]}')
 editor.get(f'/mail/index/message/id/{MESSAGE}?locale=de_DE')
-answer = editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'short', 'mailbox': BOX, 'generation': 0})
+# The form as the page shows it: it names the suggestion (generation) and the state shown (shown).
+ask = fields(section(page(editor)), 'request')
+check(ask.get('generation') == '0' and re.fullmatch(r'[0-9a-f]{64}', ask.get('shown', '')), f'The request form names the state shown: {ask}')
+ask = {name: ask[name] for name in ('id', 'op', 'generation', 'shown')}
+answer = editor.post('/mail/index/suggest', dict(ask, tone='short', mailbox=BOX))
 check(answer[0] == 302 and 'notice=suggest_requested' in location(answer) and f'mailbox={BOX}' in location(answer) and suggestion()['state'] == 'queued' and suggestion()['guideline'] == '1',
       'Requested with the list context kept: ' + location(answer))
-check('notice=suggest_pending' in location(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'formal', 'generation': 0})) and suggestion()['tone'] == 'short', 'A second click changes nothing')
+check('notice=suggest_pending' in location(editor.post('/mail/index/suggest', dict(ask, tone='formal'))) and suggestion()['tone'] == 'short', 'A second click changes nothing')
 body = page(editor)
 check('Antwortvorschlag angefordert' not in body and 'beim nächsten Durchlauf geschrieben' in section(body) and 'Aktualisieren' in section(body) and 'name="tone"' not in section(body), 'Pending: no second request offered')
 run = php(worker)
@@ -176,7 +180,7 @@ check('vielen Dank für Ihre Anfrage' in body and '&lt;b&gt;Danke&lt;/b&gt;' in 
       and 'In Antwortentwurf übernehmen' in body and 'Neuen Vorschlag schreiben' in body, 'Shown escaped with what is missing and the guideline version')
 check('id="mail-reply-suggest"' not in page(reader) and 'vielen Dank für Ihre Anfrage' not in page(reader), 'Readers see nothing of it')
 # An old window that showed no suggestion yet asks again: nothing new is requested, no call follows.
-check('notice=suggest_changed' in location(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'standard', 'generation': 0})) and suggestion()['state'] == 'done'
+check('notice=suggest_changed' in location(editor.post('/mail/index/suggest', dict(ask, tone='standard'))) and suggestion()['state'] == 'done'
       and php(worker)['result']['calls'] == 0, 'An old form renews nothing; the next run makes no call')
 take = fields(body, 'take')
 check(take.get('generation') == '1' and take.get('target') == 'new', f'The take form names the suggestion shown and a new draft: {take}')
@@ -277,7 +281,13 @@ check('Put into reply draft' in body and 'Suggest a reply' in body and 'Into whi
 
 # --- Guidelines changed: marked, not taken, no call until the user asks ------------------------------------------------------
 take = fields(section(page(editor)), 'take')
+# A second window still shows the old state: its request form must not ask on the changed one.
+old_ask = fields(section(page(editor)), 'request')
 check(admin.post('/admin/ai/guideline', {'version': 1, 'text': 'Wir siezen immer. Neu.'})[0] == 302, 'Guidelines changed')
+answer = editor.post('/mail/index/suggest', dict(old_ask, tone='standard'))
+check('notice=suggest_updated' in location(answer) and suggestion()['state'] == 'done' and php(worker)['result']['calls'] == 0
+      and 'Seit dem Laden der Seite hat sich die Grundlage geändert' in editor.get(urllib.parse.urlsplit(location(answer))._replace(scheme='', netloc='', fragment='').geturl())[1],
+      'The old window requests nothing on the changed state; the page shows the new one: ' + location(answer))
 body = section(page(editor))
 check('Grundlage geändert' in body and 'name="op" value="take"' not in body and 'vielen Dank für Ihre Anfrage' not in body and 'Neuen Vorschlag schreiben' in body, 'Marked as changed basis, only a new request offered')
 check('notice=suggest_basis' in location(editor.post('/mail/index/suggest', dict(take, target='another'))) and count('maildraft') == DRAFTS + 2 and php(worker)['result']['calls'] == 0, 'An old form takes nothing; no call')

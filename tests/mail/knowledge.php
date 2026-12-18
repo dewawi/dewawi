@@ -82,7 +82,7 @@ $state = static fn(int $user, int $id) => $service($user)->state($message($user,
 $checker = static function (int $user, int $client = 1): Mail_Service_AttachmentText { mailActor($user, $client); return new Mail_Service_AttachmentText(); };
 $row = static fn(int $id, int $user = 3501) => $db->fetchRow('SELECT * FROM mailsuggest WHERE mailmessageid = ? AND userid = ?', [$id, $user]) ?: null;
 $generation = static fn(int $id) => (int)($row($id)['generation'] ?? 0);
-$request = static fn(int $id, string $note = '') => $service(3501)->request($message(3501, $id), 'standard', $generation($id), $note);
+$request = static fn(int $id, string $note = '') => $service(3501)->request($message(3501, $id), 'standard', $generation($id), $note, $service(3501)->state($message(3501, $id))['shown'] ?? '');
 $take = static fn(int $id, string $target = 'new') => $service(3501)->take($message(3501, $id), $generation($id), $target);
 $used = static fn(array $sources) => array_map(static fn(array $source) => $source['kind'] . ':' . $source['title'] . ':' . ($source['label'] ?? '') . ':' . $source['page'] . ':' . ($source['send'] ? 'send' : 'local'), $sources);
 
@@ -192,12 +192,15 @@ check($checker(3502)->suitable($message(3502, $m2), [])[0]['check']['status'] ==
 // The release of attachments for the AI is off: the attachment is a source that stays here.
 check(Mail_Service_AttachmentText::released($db, 1) === ['on' => false, 'revision' => 0], 'Attachments not released by default');
 $sources = $state(3501, $m3)['sources'];
-check($used($sources) === ['attachment:Anfrage-korrigiert.pdf::1:local', 'knowledge:Testkatalog K40:2:2:send'], 'Sources: the customer\'s attachment (stays here) and page 2 of version 2: ' . json_encode($used($sources)));
+// The variant it names (B) is in no text that goes out: the matching page is shown, but stays here too, so nothing tells
+// the provider of the variant.
+check($used($sources) === ['attachment:Anfrage-korrigiert.pdf::1:local', 'knowledge:Testkatalog K40:2:2:local'] && $state(3501, $m3)['withheld'],
+	'Sources: the customer\'s attachment and page 2 of version 2, both staying here: ' . json_encode($used($sources)));
 check(str_contains($sources[1]['snippet'], 'DEMO-40-B') && !isset($sources[0]['text']) && $state(3501, $m3)['pending'] === null, 'With snippets, without their text on the page');
 $release = static fn(bool $on) => Mail_Service_AttachmentText::release($db, 1, 3503, Mail_Service_AttachmentText::released($db, 1)['revision'], $on);
 check($release(true) && !$release(true) && fails(fn() => Mail_Service_AttachmentText::release($db, 1, 3503, 0, false)) === 'ADMIN_AI_SOURCES_CONFLICT/0'
 	&& $db->fetchCol("SELECT action FROM mailaiaccesslog WHERE clientid = 1 AND action LIKE 'attachments%'") === ['attachments_on'], 'Released by an administrator, logged once, a stale form refused');
-check($used($state(3501, $m3)['sources']) === ['attachment:Anfrage-korrigiert.pdf::1:send', 'knowledge:Testkatalog K40:2:2:send'], 'Now both go to the provider');
+check($used($state(3501, $m3)['sources']) === ['attachment:Anfrage-korrigiert.pdf::1:send', 'knowledge:Testkatalog K40:2:2:send'] && !$state(3501, $m3)['withheld'], 'Now both go to the provider');
 check($request($m3) === 'suggest_requested' && count(json_decode($row($m3)['sources'], true)) === 2 && $row($m3)['rights'] !== null, 'Requested with its sources and the rights at the time');
 $result = $run();
 check($result['calls'] === 1 && $result['done'] === 1 && $row($m3)['state'] === 'done', 'Written: ' . json_encode($result));
@@ -335,5 +338,126 @@ $theirs = $import(2, $abroad, 'k40-f@ost.test', 'K40', "Guten Tag,\nwas gehört 
 $sources = $service(3506, 2)->state($message(3506, $theirs, 2))['sources'];
 check($used($sources) === ['knowledge:Preisliste K40 intern::1:send'], 'Tenant 2 only its own: ' . json_encode($used($sources)));
 check(!str_contains(implode("\n", array_column($provider->sent, 'content')), 'Sonderpreis'), 'Tenant 2\'s price sheet never reached a suggestion of tenant 1');
+
+// --- Open findings of the earlier review --------------------------------------------------------------------------------
+// Read again once the PDF reader is set up: the same version and the same attachment, nothing uploaded anew.
+$noReader = (int)$db->fetchOne("SELECT id FROM mailknowledgefile WHERE clientid = 1 AND filename = 'Ohne Leser.pdf'");
+$versions = (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 1');
+check(fails(fn() => $admin->reread($v3['id'], (int)$file($v3['id'])['revision'])) === 'KNOWLEDGE_CONFLICT/0', 'A version that was read is not read again');
+check($admin->reread($noReader, (int)$file($noReader)['revision']) === 'ok' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 1') === $versions && $file($noReader)['status'] === 'ok'
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = ?', [$noReader]) === 2 && $file($noReader)['audience'] === 'internal'
+	&& $db->fetchOne('SELECT action FROM mailknowledgelog WHERE fileid = ? ORDER BY id DESC LIMIT 1', [$noReader]) === 'reread'
+	&& fails(fn() => $admin->reread($noReader, (int)$file($noReader)['revision'] - 1)) === 'KNOWLEDGE_CONFLICT/0', 'Read again after the reader is set up: the same version, its pages, still internal, logged');
+check($checker(3501)->suitable($message(3501, $unreadable), [])[0]['check'] === null && $checker(3501)->check($attachment($unreadable))['status'] === 'ok', 'An attachment read without a reader is offered again and read');
+
+// Amounts in every notation leave a document's text in one pass: the worker never hangs, and the next request runs too.
+foreach (["1 500 €", "1 500 EUR", "495,00 EUR", "1\u{2007}500 €", "1\u{2009}500 €", "2\u{202F}000 EUR", "EUR 1.500,00"] as $written) {
+	check(!str_contains(Mail_Service_Suggest::withoutAmounts("Preis $written, wieder $written, sonst 1.500,00 € und $written."), '00') && Mail_Service_Suggest::amounts(Mail_Service_Suggest::withoutAmounts("Liste $written $written")) === [],
+		"Every amount replaced: $written");
+}
+$priced = $admin->add('Preisblatt K77.txt', 'text/plain', "Preisblatt K77\nArtikel DEMO-77-P Listenpreis 1\u{2009}500 € netto, Rabattstaffel 1 500 EUR ab 3 Stück, Zubehör 495,00 EUR, Montage 1\u{2007}500 € und noch einmal 1\u{2009}500 €.", 'text');
+$set($priced['id'], ['audience' => 'customer', 'external' => 1]);
+$askPrice = $import(1, $team, 'k77-1@ost.test', 'K77', "Guten Tag,\nwas gehört zu DEMO-77-P?\nGruß", [], [], 800);
+$askNext = $import(1, $team, 'k77-2@ost.test', 'K40 Montage', "Guten Tag,\nwie lange dauert die Montage?\nGruß", [], [], 790);
+check($request($askPrice) === 'suggest_requested' && $request($askNext) === 'suggest_requested', 'Two requests queued');
+// The model repeats the document's price: refused (a document supplies no amount), and the next request is written.
+$provider->answers[] = ['status' => 'ok', 'data' => ['reply' => "Guten Tag,\n\nder Listenpreis von DEMO-77-P beträgt 1\u{2009}500 € netto.\n\nGruß", 'missing' => ''], 'usage' => ['input' => 1, 'output' => 1]];
+$started = microtime(true);
+$result = $run();
+check($result['calls'] === 2 && $result['done'] === 1 && $result['failed'] === 1 && microtime(true) - $started < 10 && $row($askPrice)['detail'] === 'invented' && $row($askNext)['state'] === 'done'
+	&& str_contains($provider->sent[count($provider->sent) - 2]['content'], 'DEMO-77-P'), 'The worker checks against the document without its amounts in bounded time and goes on with the next request: ' . json_encode($result));
+
+// No price of ours from the other side: their attachment or catalogue names 495 EUR, the reply may repeat it as theirs only.
+$release(true);
+$offer = $import(1, $team, 'k77-3@ost.test', 'Katalog', 'Anbei der Katalog eines Mitbewerbers.', ['Katalog.txt' => ['text/plain', "Katalog Mitbewerber\nK77 Komplettset DEMO-77-P 495,00 EUR inkl. Lieferung in 3 Wochen."]], [], 780);
+$checker(3501)->check($attachment($offer));
+foreach ([["Guten Tag,\n\nunser Preis beträgt 495 EUR.\n\nGruß", 'failed', 'price'], ["Guten Tag,\n\ndie Lieferzeit beträgt 3 Wochen.\n\nGruß", 'failed', 'delivery'],
+	["Guten Tag,\n\nlaut Preisblatt K77, Seite 1 gehört Zubehör dazu.\n\nGruß", 'failed', 'citation'],
+	["Guten Tag,\n\nIhr Katalog des Mitbewerbers nennt 495,00 EUR und eine Lieferung in 3 Wochen. Unser Angebot: [Preis], Lieferzeit [Lieferzeit].\n\nGruß", 'done', null]] as [$reply, $end, $detail]) {
+	$request($offer);
+	$provider->answers[] = ['status' => 'ok', 'data' => ['reply' => $reply, 'missing' => ''], 'usage' => ['input' => 1, 'output' => 1]];
+	$run();
+	check($row($offer)['state'] === $end && $row($offer)['detail'] === $detail && ($end === 'done') === ($row($offer)['text'] !== null), "Reply checked ($end, $detail): " . json_encode(array_intersect_key($row($offer), ['state' => 1, 'error' => 1, 'detail' => 1])));
+}
+$release(false);
+
+// The request is bound to what the page showed: a change between showing and clicking requests nothing.
+$window = $state(3501, $m3);
+$set($v3['id'], ['external' => 0]);
+$queued = (int)$db->fetchOne("SELECT COUNT(*) FROM mailsuggest WHERE state = 'queued'");
+check($service(3501)->request($message(3501, $m3), 'standard', $generation($m3), '', $window['shown']) === 'suggest_updated' && (int)$db->fetchOne("SELECT COUNT(*) FROM mailsuggest WHERE state = 'queued'") === $queued,
+	'A narrower release between showing and clicking: nothing requested, the page shows the new state');
+$set($v3['id'], ['external' => 1]);
+check($service(3501)->request($message(3501, $m3), 'standard', $generation($m3), '', $window['shown']) === 'suggest_updated', 'Released again at once: still not the state shown');
+$window = $state(3501, $m3);
+$release(true);
+check($service(3501)->request($message(3501, $m3), 'standard', $generation($m3), '', $window['shown']) === 'suggest_updated', 'A wider release (attachments) between showing and clicking: nothing requested');
+$release(false);
+$window = $state(3501, $m3);
+check($service(3501)->request($message(3501, $m3), 'standard', $generation($m3), '', $window['shown']) === 'suggest_requested', 'Unchanged: one click requests');
+// A new message of the conversation between the click and the worker: no call.
+$count = $calls();
+$import(1, $team, 'k40-late@ost.test', 'AW: Anfrage K40', 'Nachtrag: bitte mit Inbetriebnahme.', [], ['k40-1@ost.test', 'k40-2@ost.test', 'k40-3@ost.test'], 700);
+$run();
+check($calls() === $count && $row($m3)['state'] === 'failed' && $row($m3)['error'] === 'basis', 'A mail between click and worker: nothing sent, asked anew');
+
+// An attachment that stays here names the variant: the matching page is shown but stays here, so the provider learns nothing of it.
+$request($m3);
+$run();
+$sent = end($provider->sent)['content'];
+check($calls() === $count + 1 && !str_contains($sent, 'DEMO-40-B') && !str_contains($sent, 'B-26') && !str_contains($sent, 'Testkatalog') && !str_contains($sent, 'Anfrage-korrigiert'),
+	'Not released: neither the attachment nor the page of its variant reaches the provider');
+
+// The latest correction decides from whichever message of the line is open: the first mail (variant A) too.
+$release(true);
+check(in_array('knowledge:Testkatalog K40:3:2:send', $used($state(3501, $m1)['sources']), true) && !in_array('knowledge:Testkatalog K40:3:1:send', $used($state(3501, $m1)['sources']), true),
+	'Opened at the first mail: the correction to B decides: ' . json_encode($used($state(3501, $m1)['sources'])));
+// Two mails of the same second naming A and B, under another subject: both variants go along, the answer asks.
+$at = gmdate('D, d M Y H:i:s +0000', time() - 600);
+$same = [];
+foreach (['A' => 'DEMO-40-A', 'B' => 'DEMO-40-B'] as $variant => $item) {
+	$uid++;
+	$same[] = (new Mail_Service_Import($db))->import(1, $team, "From: Einkauf Ost <einkauf@ost.test>\r\nTo: <vertrieb@wissen.test>\r\nSubject: Korrektur Montage\r\nMessage-ID: <k40-same-$variant@ost.test>\r\nDate: $at\r\n"
+		. "In-Reply-To: <k40-late@ost.test>\r\nReferences: <k40-1@ost.test> <k40-late@ost.test>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBitte $item.\r\n", ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 9400 + $uid, 'arrival' => true, 'seen' => false])['id'];
+}
+$both = $used($state(3501, $m3)['sources']);
+check(in_array('knowledge:Testkatalog K40:3:1:send', $both, true) && in_array('knowledge:Testkatalog K40:3:2:send', $both, true), 'Same second, two variants: both pages, the answer asks: ' . json_encode($both));
+// A newer mail of nothing but an unread attachment: no document chosen until it is checked.
+$bare = $import(1, $team, 'k40-bare@ost.test', 'AW: Anfrage K40', '', ['Nachtrag.pdf' => ['application/pdf', TestDocuments::pdf(["Nachtrag\nBitte doch 4 × DEMO-40-A."])]], ['k40-1@ost.test', 'k40-late@ost.test'], 500);
+check($state(3501, $m3)['pending'] === $bare && !array_filter($state(3501, $m3)['sources'], static fn(array $source) => $source['kind'] === 'knowledge'), 'Only an attachment, not read yet: no document chosen');
+$checker(3501)->check($attachment($bare));
+check(in_array('knowledge:Testkatalog K40:3:1:send', $used($state(3501, $m3)['sources']), true) && !in_array('knowledge:Testkatalog K40:3:2:send', $used($state(3501, $m3)['sources']), true), 'Read: its variant A decides now');
+$release(false);
+
+// A long page: the part around the item number goes along, its gaps are named.
+$long = $admin->add('Handbuch K88.pdf', 'application/pdf', TestDocuments::pdf([str_repeat("Allgemeine Sicherheitshinweise für alle Geräte dieser Baureihe. ", 70) . "\nArtikel DEMO-88-L: Montagesatz L-12 und Karton KL-88.\n" . str_repeat('Wartung und Pflege. ', 40), '']), 'pdf');
+$set($long['id'], ['audience' => 'customer', 'external' => 1]);
+$longAsk = $import(1, $team, 'k88@ost.test', 'K88', "Guten Tag,\nwas gehört zu DEMO-88-L?\nGruß", [], [], 400);
+$passage = array_values(array_filter($service(3501)->sources($message(3501, $longAsk), $service(3501)->conversation($message(3501, $longAsk))), static fn(array $source) => $source['kind'] === 'knowledge'))[0];
+check($file($long['id'])['status'] === 'partial' && str_contains($passage['text'], 'Montagesatz L-12') && mb_strlen($passage['text']) <= Mail_Service_Knowledge::EXCERPT && $passage['partial'] && $passage['gaps'] === ['pages' => [2], 'more' => false],
+	'A long page: the part around the item, cut and gaps named: ' . json_encode(['partial' => $passage['partial'], 'gaps' => $passage['gaps'], 'start' => mb_substr($passage['text'], 0, 40)]));
+
+// A suggestion of a document withdrawn later shows the name of its source, never the excerpt kept with it.
+$request($longAsk);
+$run();
+check($row($longAsk)['state'] === 'done' && str_contains(json_encode($state(3501, $longAsk)['used']), 'L-12'), 'Written with the excerpt shown');
+$admin->withdraw($long['id'], (int)$file($long['id'])['revision']);
+$shownUsed = $state(3501, $longAsk)['used'];
+check(!str_contains(json_encode($shownUsed), 'L-12') && $shownUsed[0]['withdrawn'] && $shownUsed[0]['title'] === 'Handbuch K88', 'Withdrawn later: the name only, no excerpt');
+
+// A draft taken with a version that expired or was replaced meanwhile: checked when it is opened, its text kept.
+$release(true);
+$request($m3);
+$run();
+$expiring = $take($m3, 'another')['id'];
+check(!$service(3501)->stale($expiring), 'Taken with the current version');
+$db->update('mailknowledgefile', ['validuntil' => gmdate('Y-m-d', time() - 86400)], ['id = ?' => $v3['id']]);
+check($service(3501)->stale($expiring), 'Expired meanwhile (no change by anyone, only the day): marked for review');
+$db->update('mailknowledgefile', ['validuntil' => null], ['id = ?' => $v3['id']]);
+$v5 = $admin->add('Testkatalog K40 v5.pdf', 'application/pdf', $catalog(5, 'B-26'), 'pdf');
+check(!$service(3501)->stale($expiring), 'A new version not yet released changes nothing');
+$set($v5['id'], ['audience' => 'customer', 'external' => 1]);
+check($service(3501)->stale($expiring) && str_contains((string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$expiring]), 'B-26'), 'Replaced by a newer released version: marked for review, the text kept');
+$release(false);
 
 echo "PASS: $checks checks of attachments and company knowledge (versions, releases, K40 with correction in the attachment, withdrawals before, during and after, unclear variant, language, injected instruction, scan, defect, no reader, private mailbox, other tenant)\n";

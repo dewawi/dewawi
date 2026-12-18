@@ -438,6 +438,17 @@ Entwicklungsstand.
   1100 px rechts neben dem Text, auf dem Handy nach dem Text und die Aktionen im 2er-Raster vor allen
   Verwaltungsangaben. *Zurück zur Liste* führt an dieselbe Stelle der Liste, die geöffnete Nachricht
   hat den Fokus.
+- Antwortvorschläge, Quellen und Preise: Die jüngste Angabe des Absenders entscheidet auch, wenn eine
+  ältere Mail geöffnet ist, und auch als bloße Anlage ohne Text; zwei gleichzeitige Varianten gehen
+  beide mit, die Antwort fragt nach. Nennt nur eine nicht freigegebene Anlage die Variante, sieht der
+  Mitarbeiter die passenden Unterlagen, an die KI geht davon nichts. Beträge des Absenders (Mail,
+  Anlage, Katalog) dürfen nie als unser Preis erscheinen, Lieferzeiten nur, wenn wir sie genannt haben;
+  Fundstellen unserer Unterlagen bleiben intern. Eine Anforderung gilt nur für den angezeigten Stand
+  (zweites Fenster, neue Nachricht, geänderte Freigabe: nichts angefordert, aktueller Stand gezeigt).
+  Lange Seiten werden rund um die Artikelnummer ausgewertet, Lücken genannt; abgelaufene oder
+  abgelöste Fassungen markieren einen übernommenen Entwurf beim Öffnen; zurückgezogene Auszüge
+  erscheinen nicht mehr; *Jetzt lesen* liest eine ohne PDF-Leser abgelegte Datei nach der Einrichtung
+  erneut.
 - Gesendete Nachrichten speichern Empfänger, Kopie, Blindkopie und Betreff vollständig statt nach
   255 Zeichen abzuschneiden, und Texte mit Zeichen außerhalb der Basisebene (z. B. Emojis in
   zitierten Kundennachrichten) unverändert.
@@ -731,6 +742,9 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Antwortvorschläge: Ein Betrag mit schmalem oder Ziffern-Leerzeichen („1 500 €“) in einer
+  Firmenunterlage ließ den KI-Worker endlos laufen; Beträge werden jetzt in einem Durchgang in jeder
+  Schreibweise entfernt, auch zwei direkt aufeinanderfolgende („EUR 1.500,00 EUR 1.500,00“).
 - Benutzerverwaltung: Ein Benutzername ließ sich ein zweites Mal vergeben; die Anmeldung fand dann
   nur eines der Konten. Ein Name, den bereits ein anderes Konto trägt (auch in anderer
   Schreibweise), wird jetzt mit einer Meldung abgelehnt, ohne etwas zu ändern – auch wenn zwei

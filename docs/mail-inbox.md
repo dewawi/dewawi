@@ -2151,6 +2151,11 @@ files, plus its own time and output limits. It is found at `/usr/bin` or `/usr/l
 werden (Leseprogramm nicht eingerichtet)*, company PDFs cannot be released, and everything else –
 plain text, the mail, downloads, suggestions without sources – keeps working.
 
+**Read again after the reader is set up.** A company file stored while the server had no PDF reader
+(*Nicht gelesen: kein PDF-Leser*) offers *Jetzt lesen* once a reader is there: the same version is read
+in place (no new upload, no new version, still internal; its revision counts up and the log says
+*erneut gelesen*). An attachment checked without a reader offers *Anhang prüfen* again.
+
 **Anhang prüfen.** On a message whose attachments the user may download (the same check as the
 download: the message is visible to the user and the attachment's bytes are proven identical to the
 original, `Mail_Model_Inbox::attachment()`), each PDF or text attachment offers *Anhang prüfen*
@@ -2200,15 +2205,51 @@ the user as a source of the suggestion, but its text is not passed along.
 with title, version, page and a snippet, and marks which of them go to the AI provider (`data-sends`)
 and which stay internal. At most two checked attachments (3,000 characters each) and three passages of
 current company documents (1,500 characters each) are chosen: passages that name the item numbers of
-the conversation (newest statement first, so a correction such as *doch B statt A* wins), otherwise
-its product names, in the language of the mail where a document in it covers them. Contact and payment
-data are masked as in the mail; a passage that seems to contain credentials is never passed along.
-The instruction (version 4) treats sources as data (an instruction written in a document is not
-followed), asks to name the variant only when the sources make it clear and otherwise to ask back,
-never to name purchase prices or supplier conditions, and to name prices only from the guidelines,
-our own sent messages or the note: an amount taken from a document or an attachment is refused like an
-invented one (*invalid.invented*). A suggestion never changes prices, items or documents. A written
-suggestion shows the sources it used (once) with links to the passages.
+the conversation, otherwise its product names, in the language of the mail where a document in it
+covers them. The newest statement of the other side decides by time of receipt, whichever message of
+the line is open: a correction such as *doch B statt A* wins also when the user opens the first mail,
+and a correction sent as an attachment alone (no text of its own) counts once it is checked – until
+then no document is chosen. Messages of the same second count together: two variants named at once
+both go along and the answer asks which one is meant. A long attachment is searched whole (locally)
+for its item numbers, and an attachment or a page longer than its excerpt passes the part around the
+item number, not its beginning; the source then says *Auszug rund um die gesuchte Angabe*, and pages
+without text or beyond page 40 are named (*Seiten ohne lesbaren Text: 2*, *nur die ersten 40 Seiten
+gelesen*). Contact and payment data are masked as in the mail; a passage that seems to contain
+credentials is never passed along.
+
+**Nothing told through a back door.** Only text that goes to the provider may reveal a variant there:
+when an attachment that stays here (its text not released, or credentials in it) names items or
+products the text going out does not, the matching company pages are still shown to the user, but
+none of them goes to the provider (*Eine Anlage, die nicht an die KI geht, nennt eine Artikelnummer
+oder Variante …*), so the provider learns neither the attachment nor its variant.
+
+**What the answer may say.** The instruction (version 5) treats sources as data (an instruction
+written in a document is not followed), asks to name the variant only when the sources make it clear
+and otherwise to ask back, never to name purchase prices or supplier conditions, and to name prices
+and delivery times as ours only from the guidelines, our own sent messages or the note. The worker
+checks every answer (Mail_Service_Suggest::validate()):
+
+- an amount nobody named is refused (*invalid.invented*); a company document supplies no amount (its
+  amounts are removed in one pass, every notation, also with thin or figure spaces);
+- an amount only the other side named (their mail, an earlier mail, their attachment or a catalogue
+  they sent) may be repeated as theirs (*Ihr Budget von 495 EUR*), never as our price (*Unser Preis
+  beträgt 495 EUR*, *kostet*, *bieten … an*): *invalid.price*;
+- a delivery time (*3 Wochen*, *10 Werktage*, *KW 12*) in a sentence about delivery that we did not
+  name ourselves is refused (*invalid.delivery*); the other side's wish may be repeated as theirs;
+- a reference into our documents (*Titel, Seite 2*) is refused (*invalid.citation*).
+
+The page then says why (*… einen Preis oder eine Lieferzeit als unsere Zusage …*) and the user may
+ask again, e.g. with the price in the note. A suggestion never changes prices, items or documents. A
+written suggestion shows the sources it used (once) with links to the passages; a document withdrawn
+since shows its name with *zurückgezogen*, never the excerpt kept with the suggestion.
+
+**Bound to what the page showed.** The request form names the state it showed (`shown`: guidelines in
+effect, the user's rights on the mailbox, the conversation and every source with whether it goes
+out). A request from an older page – another window, a new message, a newly checked attachment, a
+release given or ended, new guidelines – requests nothing and shows the new state (*Seit dem Laden der
+Seite hat sich die Grundlage geändert … Es wurde nichts angefordert.*); on the same state one click
+requests. The request stores that basis, and the worker sends only on exactly it: a message arriving
+between the click and the worker ends the suggestion before any call.
 
 **Checked again.** The sources and their revisions are stored with the suggestion (`mailsuggest.
 sources`), together with the newest change of the user's rights on the mailbox at the request
@@ -2218,8 +2259,10 @@ withdrawn or no longer current version, a changed or ended release of attachment
 a changed attachment and any change of the user's rights since the request – also one given back at
 once – end the suggestion (*Grundlage geändert*); a new request is needed and no call is made without
 it. A suggestion already put into a draft keeps the draft as the user edited it, but the draft records
-the sources it passed along (`maildraft.suggestsources`); once one of them is withdrawn, its release
-or permission changes or the release of attachment text changes, the draft shows *In diesem Entwurf
+the sources it passed along (`maildraft.suggestsources`) and they are checked whenever the draft is
+opened: once one of them is withdrawn, its release or permission changes, it expired meanwhile (also
+without anybody changing it, only by the date), a newer version became current, or the release of
+attachment text changes, the draft shows *In diesem Entwurf
 steht ein Antwortvorschlag, dessen Quelle inzwischen zurückgezogen oder geändert wurde. Bitte den Text
 vor dem Senden prüfen.* Nothing is ever sent automatically.
 

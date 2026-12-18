@@ -20,8 +20,9 @@ final class Mail_Service_Suggest
 	public const TONES = ['standard', 'short', 'detailed', 'formal', 'personal'];
 	// Version of instruction, schema and validation stored with nothing but documented with each change (2: amounts by
 	// value and currency, amounts of the mail are no price; 3: the conversation and the user's instruction; 4: checked
-	// attachments and released company knowledge).
-	public const VERSION = 4;
+	// attachments and released company knowledge; 5: amounts of the other side never as our price, delivery times only as
+	// we named them, no references into our documents).
+	public const VERSION = 5;
 	public const GUIDELINE = 4000;
 	public const TEXT = 3000;
 	public const MISSING = 300;
@@ -74,7 +75,9 @@ final class Mail_Service_Suggest
 	 * sources: the attachments and knowledge a request would use now (sources(), without their text); used: those the
 	 * suggestion was requested with; pending: a message whose attachment should be checked first (sources()). A changed
 	 * source (withdrawn, released anew, another version) or a changed right of the user on the mailbox changes the basis too.
-	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[], amounts: string[], context: int, sources: array[], used: array[], pending: ?int}
+	 * shown: what the page shows a request would be written from (shown()); the request form names it. withheld: an
+	 * attachment that stays here names items, so no document is chosen (sources()).
+	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[], amounts: string[], context: int, sources: array[], used: array[], pending: ?int, withheld: bool, shown: string}
 	 */
 	public function state(array $message): ?array
 	{
@@ -86,15 +89,34 @@ final class Mail_Service_Suggest
 		$guideline = $this->version();
 		$draft = $row && $row['draftid'] !== null ? ($this->db->fetchRow('SELECT id, state FROM maildraft WHERE clientid = ? AND id = ? AND userid = ?', [$this->clientId, (int)$row['draftid'], $this->userId]) ?: null) : null;
 		$conversation = $this->conversation($message);
-		$sources = $this->sources($message, $conversation, $pending);
+		$sources = $this->sources($message, $conversation, $pending, $withheld);
 		$done = $row && $row['state'] === 'done';
+		// The sources it was written from; a document withdrawn since shows its name only, never its excerpt kept here.
+		$used = $row && $row['sources'] !== null ? (json_decode($row['sources'], true) ?: []) : [];
+		$files = array_filter(array_map(static fn(array $source) => $source['kind'] === 'knowledge' ? (int)$source['file'] : 0, $used));
+		$gone = $files ? array_map('intval', $this->db->fetchCol('SELECT id FROM mailknowledgefile WHERE clientid = ? AND withdrawn IS NOT NULL AND id IN (' . implode(',', $files) . ')', [$this->clientId])) : [];
+		foreach ($used as &$source) if ($source['kind'] === 'knowledge' && in_array((int)$source['file'], $gone, true)) $source = ['snippet' => '', 'withdrawn' => true] + $source;
+		unset($source);
 		// Amounts we named ourselves (our answers in the conversation, the user's instruction) or the guidelines name.
 		$amounts = $done ? array_values(array_diff_key(self::amounts((string)$row['text']), self::amounts((string)$row['instruction'] . "\n" . $conversation['ours']),
 			self::amounts((string)$this->db->fetchOne('SELECT text FROM mailguideline WHERE clientid = ? AND version = ?', [$this->clientId, (int)$row['guideline']])))) : [];
 		$basis = $row && $row['state'] !== 'discarded' && ((int)$row['guideline'] !== $guideline || self::rightsChanged($this->db, $row) || $done && self::digest($conversation, $sources) !== $row['basis']);
 		return ['row' => $row, 'generation' => $generation, 'guideline' => $guideline, 'basis' => $basis,
 			'draft' => $draft && $draft['state'] !== 'discarded' ? $draft : null, 'targets' => $this->targets((int)$message['id']), 'amounts' => $amounts, 'context' => count($conversation['items']),
-			'sources' => array_map(static fn(array $source) => ['key' => self::key($source)] + array_diff_key($source, ['text' => true]), $sources), 'pending' => $pending, 'used' => $row && $row['sources'] !== null ? (json_decode($row['sources'], true) ?: []) : []];
+			'sources' => array_map(static fn(array $source) => ['key' => self::key($source)] + array_diff_key($source, ['text' => true]), $sources), 'pending' => $pending, 'withheld' => $withheld, 'used' => $used,
+			'shown' => $this->shown($message, $guideline, $conversation, $sources)];
+	}
+
+	/**
+	 * Digest of everything a request would be written from and the page shows: the guidelines in effect, the user's
+	 * rights on the mailbox, the conversation and every source with whether it goes to the provider. A request is taken
+	 * only on exactly this state, so nothing new (a message, a checked attachment, a document, a wider release) goes out
+	 * before the user saw it.
+	 */
+	private function shown(array $message, int $guideline, array $conversation, array $sources): string
+	{
+		return hash('sha256', json_encode([$guideline, self::rights($this->db, $this->clientId, (int)$message['mailboxid'], $this->userId), $conversation['basis'],
+			array_map(static fn(array $source) => [self::key($source), $source['send']], $sources)], JSON_THROW_ON_ERROR));
 	}
 
 	/**
@@ -117,7 +139,8 @@ final class Mail_Service_Suggest
 	 * released hints is processed), copies once, and the answers sent through DEWAWI from that mailbox without a copy.
 	 * Each with its own text only (Mail_Service_Ai::input(): no quotes, contact and payment data masked), a message with
 	 * credentials or without readable text left out; the newest CONTEXT, oldest first. ours: the text of our answers;
-	 * messages: the messages of the items (id null for an answer without a copy); basis: digest of exactly what is passed
+	 * messages: the messages of the items (id null for an answer without a copy) and the other side's mails of nothing
+	 * but an attachment (text empty); basis: digest of exactly what is passed
 	 * along, so any change of it shows, whatever the clock says.
 	 * @return array{items: array[], skipped: int, ours: string, messages: array[], basis: string}
 	 */
@@ -153,11 +176,16 @@ final class Mail_Service_Suggest
 		$ours = '';
 		foreach (array_slice($entries, -self::CONTEXT) as $entry) {
 			$input = Mail_Service_Ai::input($entry['row']);
-			if ($input['status'] !== 'ok') { $skipped++; continue; }
+			if ($input['status'] !== 'ok') {
+				$skipped++;
+				// A mail of nothing but its attachment passes no text, but its attachment may hold the latest correction (sources()).
+				if (($input['reason'] ?? '') === 'attachment' && !$entry['ours'] && $entry['id'] !== null) $messages[] = ['id' => $entry['id'], 'ours' => false, 'date' => (string)$entry['date'], 'text' => ''];
+				continue;
+			}
 			$text = mb_substr($input['text'], 0, self::CONTEXT_TEXT, 'UTF-8');
 			if ($entry['ours']) $ours .= $text . "\n";
 			$items[] = ['von' => $entry['ours'] ? 'wir' : 'absender', 'datum' => substr((string)$entry['date'], 0, 16), 'nach_dieser_mail' => $entry['date'] > $message['receivedutc'], 'text' => $text];
-			$messages[] = ['id' => $entry['id'], 'ours' => $entry['ours'], 'text' => $text];
+			$messages[] = ['id' => $entry['id'], 'ours' => $entry['ours'], 'date' => (string)$entry['date'], 'text' => $text];
 		}
 		$skipped += max(0, count($entries) - self::CONTEXT);
 		return ['items' => $items, 'skipped' => $skipped, 'ours' => $ours, 'messages' => $messages, 'basis' => hash('sha256', json_encode([$items, $skipped], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))];
@@ -198,45 +226,67 @@ final class Mail_Service_Suggest
 	 * What a suggestion for the message may use besides the conversation: the checked attachments of the message and of
 	 * the other side's messages of its line (Mail_Service_AttachmentText, newest first, at most its SOURCES) and the
 	 * passages of the tenant's current company knowledge (Mail_Service_Knowledge::passages()) that name the item numbers
-	 * of the newest of these texts that names any, so the sender's latest correction decides; without item numbers its
-	 * product names (then the passages of every variant, and the answer asks which one is meant). Read with the user's
-	 * access. send: whether it goes to the provider (an attachment only with the tenant's release, a passage only with
-	 * the permission for external AI of its version, nothing with credentials); text: as passed along (masked). A message
-	 * that points to an attachment not read yet (and names no item numbers itself) may hold the sender's latest correction:
-	 * older messages then decide nothing, no document is chosen, and $pending names it, so the page asks to check it first.
+	 * of the newest of these texts that names any, so the sender's latest correction decides, whichever message of the
+	 * line is open (by time of receipt; messages of the same second together, so two variants named at once both count
+	 * and the answer asks); without item numbers its product names (then the passages of every variant, and the answer
+	 * asks which one is meant). Read with the user's access. send: whether it goes to the provider (an attachment only with
+	 * the tenant's release, a passage only with the permission for external AI of its version, nothing with credentials);
+	 * text: as passed along (masked; around the item numbers the attachment names, the parts not read named in gaps). A
+	 * message that points to an attachment not read yet (and names no item numbers itself) may hold the sender's latest
+	 * correction: older messages then decide nothing, no document is chosen, and $pending names it, so the page asks to
+	 * check it first. An attachment that stays here (no release, or credentials in it) still chooses documents for the
+	 * page, but when it names items or products the text going out does not, none of them goes to the provider
+	 * ($withheld): its variant is never told through a passage either.
 	 * @return array<int, array{kind: string, id: int, revision: int, send: bool, title: string, label: string, page: int, text: string, snippet: string}>
 	 */
-	public function sources(array $message, array $conversation, ?int &$pending = null): array
+	public function sources(array $message, array $conversation, ?int &$pending = null, ?bool &$withheld = null): array
 	{
 		$pending = null;
+		$withheld = false;
 		$release = Mail_Service_AttachmentText::released($this->db, $this->clientId);
 		$input = Mail_Service_Ai::input(Mail_Model_Inbox::readable($message));
-		$chain = [['id' => (int)$message['id'], 'text' => $input['status'] === 'ok' ? $input['text'] : '']];
-		foreach (array_reverse($conversation['messages']) as $entry) if (!$entry['ours'] && $entry['id'] !== null) $chain[] = $entry;
+		$chain = [['id' => (int)$message['id'], 'date' => (string)$message['receivedutc'], 'text' => $input['status'] === 'ok' ? $input['text'] : '']];
+		foreach ($conversation['messages'] as $entry) if (!$entry['ours'] && $entry['id'] !== null) $chain[] = $entry;
+		// Newest first; the same second by arrival.
+		usort($chain, static fn(array $a, array $b) => [$b['date'], $b['id']] <=> [$a['date'], $a['id']]);
 		$attachments = new Mail_Service_AttachmentText($this->db);
 		$checks = $attachments->texts(array_column($chain, 'id'));
 		$unread = array_flip($attachments->unread(array_column($chain, 'id')));
 		$sources = [];
 		$items = $products = null;
+		$decided = null;
 		foreach ($chain as $entry) {
+			// Once the newest message naming items decided, only messages of the same second still count.
+			if ($decided !== null && $entry['date'] !== $decided) break;
 			$text = $entry['text'];
+			$hidden = '';
 			foreach ($checks[$entry['id']] ?? [] as $check) {
-				$excerpt = Mail_Service_AttachmentText::paged($check, Mail_Service_AttachmentText::EXCERPT);
-				$text .= "\n" . $excerpt;
+				$full = Mail_Service_AttachmentText::paged($check, Mail_Service_AttachmentText::TERMS);
+				$send = $release['on'] && !Mail_Service_Ai::secret($full);
+				// Read whole for its item numbers; what goes along is the part around them.
+				$excerpt = Mail_Service_AttachmentText::excerpt($check, Mail_Service_Knowledge::terms($full));
+				if ($send) $text .= "\n" . $full;
+				else $hidden .= "\n" . $full;
 				if (count($sources) >= Mail_Service_AttachmentText::SOURCES) continue;
 				$sources[] = ['kind' => 'attachment', 'id' => (int)$check['id'], 'attachment' => (int)$check['attachment'], 'revision' => $release['revision'], 'sha' => $check['sha256'],
-					'send' => $release['on'] && !Mail_Service_Ai::secret($excerpt), 'title' => (string)$check['filename'], 'label' => '', 'language' => null, 'page' => (int)$check['pages'],
-					'partial' => $check['status'] === 'partial', 'text' => Mail_Service_Ai::mask($excerpt)];
+					'send' => $send && !Mail_Service_Ai::secret($excerpt['text']), 'title' => (string)$check['filename'], 'label' => '', 'language' => null, 'page' => (int)$check['pages'],
+					'partial' => $check['status'] === 'partial' || $excerpt['cut'], 'gaps' => Mail_Service_AttachmentText::gaps($check), 'text' => Mail_Service_Ai::mask($excerpt['text'])];
 			}
 			$found = Mail_Service_Knowledge::terms($text);
-			if ($items === null && $found['items']) $items = $found;
+			$secret = Mail_Service_Knowledge::terms($hidden);
+			// A variant named only where it may not go out: documents are still chosen by it, but stay here.
+			if ($items === null && (array_diff($secret['items'], $found['items']) || !$found['items'] && array_diff($secret['products'], $found['products']))) {
+				$withheld = true;
+				$found = ['items' => array_values(array_unique(array_merge($found['items'], $secret['items']))), 'products' => array_values(array_unique(array_merge($found['products'], $secret['products'])))];
+			}
+			if ($found['items']) { $items = $items === null ? $found : ['items' => array_values(array_unique(array_merge($items['items'], $found['items']))), 'products' => array_values(array_unique(array_merge($items['products'], $found['products'])))]; $decided = $entry['date']; }
 			if ($products === null && $found['products']) $products = $found;
 			if ($items === null && isset($unread[$entry['id']]) && Mail_Service_AttachmentText::pointer($entry['text'])) { $pending = $entry['id']; break; }
 		}
 		// Until the pending attachment is read, no document is chosen: it may name another variant.
 		$terms = $pending === null ? $items ?? $products ?? ['items' => [], 'products' => []] : ['items' => [], 'products' => []];
 		foreach ((new Mail_Service_Knowledge($this->db, $this->clientId, $this->userId))->passages($terms, Mail_Service_Knowledge::language($chain[0]['text'])) as $passage) {
-			$sources[] = ['send' => $passage['send'] && !Mail_Service_Ai::secret($passage['text']), 'text' => Mail_Service_Ai::mask($passage['text'])] + $passage;
+			$sources[] = ['send' => $passage['send'] && !$withheld && !Mail_Service_Ai::secret($passage['text']), 'text' => Mail_Service_Ai::mask($passage['text'])] + $passage;
 		}
 		$words = array_merge($terms['items'], $terms['products']);
 		foreach ($sources as &$source) {
@@ -265,15 +315,17 @@ final class Mail_Service_Suggest
 	/** The sources as stored with a suggestion and shown with it: without their text. */
 	private static function stored(array $sources): string
 	{
-		return json_encode(array_map(static fn(array $source) => ['key' => self::key($source)] + array_intersect_key($source, array_flip(['kind', 'id', 'file', 'revision', 'send', 'title', 'label', 'language', 'page', 'section', 'partial', 'snippet'])),
+		return json_encode(array_map(static fn(array $source) => ['key' => self::key($source)] + array_intersect_key($source, array_flip(['kind', 'id', 'file', 'revision', 'send', 'title', 'label', 'language', 'page', 'section', 'partial', 'gaps', 'snippet'])),
 			$sources), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 	}
 
-	// A text with its amounts of money replaced (amounts()), every notation of them.
-	private static function withoutAmounts(string $text): string
+	/**
+	 * A text with every amount of money (amounts()) replaced by [Betrag], in one pass with the same pattern and the same
+	 * spaces, so every notation and every repetition goes and the replacement always ends.
+	 */
+	public static function withoutAmounts(string $text): string
 	{
-		while ($amounts = self::amounts($text)) $text = str_replace(array_values($amounts), '[Betrag]', $text);
-		return $text;
+		return preg_replace(self::amountPattern(), '[Betrag]', self::spaces($text)) ?? '';
 	}
 
 	/** How a source is named to the provider and on the page. */
@@ -284,16 +336,20 @@ final class Mail_Service_Suggest
 	}
 
 	/**
-	 * Whether a draft holds a suggestion of the user whose sources no longer stand as they were: a knowledge version
-	 * withdrawn, no longer released for customers or for external AI, changed in validity, or the release of attachment
-	 * text changed. The draft stays as it is; the compose page asks for a review.
+	 * Whether a draft holds a suggestion of the user whose sources no longer stand as they were, checked when the draft
+	 * is opened: a knowledge version withdrawn, no longer released for customers or for external AI, changed, expired
+	 * meanwhile or replaced by a newer current version (it is no longer one answers use today), or the release of
+	 * attachment text changed. The draft and its text stay as they are; the compose page asks for a review.
 	 */
 	public function stale(int $draftId): bool
 	{
 		$json = $this->db->fetchOne('SELECT suggestsources FROM maildraft WHERE clientid = ? AND userid = ? AND id = ?', [$this->clientId, $this->userId, $draftId]);
-		$current = Mail_Service_AttachmentText::released($this->db, $this->clientId)['revision'];
-		foreach (json_decode((string)$json, true) ?: [] as $source) {
-			if ($source['kind'] === 'attachment' ? (int)$source['revision'] !== $current : !$this->db->fetchOne("SELECT 1 FROM mailknowledgefile WHERE clientid = ? AND id = ? AND revision = ? AND withdrawn IS NULL AND audience = 'customer' AND external = 1",
+		$sources = json_decode((string)$json, true) ?: [];
+		if (!$sources) return false;
+		$attachments = Mail_Service_AttachmentText::released($this->db, $this->clientId)['revision'];
+		$current = array_flip((new Mail_Service_Knowledge($this->db, $this->clientId, $this->userId))->current());
+		foreach ($sources as $source) {
+			if ($source['kind'] === 'attachment' ? (int)$source['revision'] !== $attachments : !isset($current[(int)$source['file']]) || !$this->db->fetchOne('SELECT 1 FROM mailknowledgefile WHERE clientid = ? AND id = ? AND revision = ? AND external = 1',
 				[$this->clientId, (int)$source['file'], (int)$source['revision']])) return true;
 		}
 		return false;
@@ -310,12 +366,14 @@ final class Mail_Service_Suggest
 	 * time per user and message: while one is queued or being written a repeated click changes nothing, and an old form
 	 * (another window or the back button already asked again) starts nothing. A new request replaces the user's earlier
 	 * suggestion of the message. An instruction for this answer (optional, up to INSTRUCTION characters, without
-	 * credentials) goes with it.
-	 * @return string notice suggest_requested, suggest_pending or suggest_changed
+	 * credentials) goes with it. $shown names what the page showed (state()): when the conversation, the sources, their
+	 * release, the guidelines or the user's rights changed since, nothing is requested and the page shows the new state
+	 * (suggest_updated); on the same state no further click is needed. The worker sends only on that state (basis).
+	 * @return string notice suggest_requested, suggest_pending, suggest_changed or suggest_updated
 	 * @throws RuntimeException 404 (invalid tone), 403 (not allowed); DomainException MAIL_SUGGEST_INSTRUCTION (too long,
 	 *         control characters or credentials)
 	 */
-	public function request(array $message, string $tone, int $generation, string $instruction = ''): string
+	public function request(array $message, string $tone, int $generation, string $instruction = '', string $shown = ''): string
 	{
 		if (!in_array($tone, self::TONES, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		if (!$this->can($message)) throw new RuntimeException('MAIL_DENIED', 403);
@@ -323,15 +381,18 @@ final class Mail_Service_Suggest
 		if (!mb_check_encoding($instruction, 'UTF-8') || preg_match('/\p{Cc}|\p{Cf}/u', $instruction) || mb_strlen($instruction, 'UTF-8') > self::INSTRUCTION || Mail_Service_Ai::secret($instruction))
 			throw new DomainException('MAIL_SUGGEST_INSTRUCTION');
 		$guideline = $this->version();
-		// The sources as shown now: the worker stops when they differ when it starts.
-		$sources = self::stored($this->sources($message, $this->conversation($message)));
+		$conversation = $this->conversation($message);
+		$current = $this->sources($message, $conversation);
+		if (!hash_equals($this->shown($message, $guideline, $conversation, $current), $shown)) return 'suggest_updated';
+		// The sources as shown: the worker stops when they differ when it starts.
+		$sources = self::stored($current);
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
 		try {
 			$row = $this->db->fetchRow('SELECT id, state, generation FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? FOR UPDATE', [$this->clientId, (int)$message['id'], $this->userId]);
 			if ($row && in_array($row['state'], ['queued', 'running'], true)) { $this->db->commit(); return 'suggest_pending'; }
 			if ((int)($row['generation'] ?? 0) !== $generation) { $this->db->commit(); return 'suggest_changed'; }
-			$values = ['mailboxid' => (int)$message['mailboxid'], 'rawsha256' => (string)$message['rawsha256'], 'tone' => $tone, 'instruction' => $instruction !== '' ? $instruction : null, 'guideline' => $guideline, 'basis' => null, 'sources' => $sources,
+			$values = ['mailboxid' => (int)$message['mailboxid'], 'rawsha256' => (string)$message['rawsha256'], 'tone' => $tone, 'instruction' => $instruction !== '' ? $instruction : null, 'guideline' => $guideline, 'basis' => self::digest($conversation, $current), 'sources' => $sources,
 				'rights' => self::rights($this->db, $this->clientId, (int)$message['mailboxid'], $this->userId), 'state' => 'queued', 'error' => null, 'detail' => null,
 				'text' => null, 'missing' => null, 'draftid' => null, 'model' => null, 'inputtokens' => null, 'outputtokens' => null, 'requested' => $now, 'started' => null, 'finished' => null];
 			if ($row) $this->db->update('mailsuggest', $values + ['generation' => new Zend_Db_Expr('generation + 1')], ['id = ?' => (int)$row['id']]);
@@ -467,7 +528,7 @@ Felder:
 - reply: nur der Antworttext in der Sprache der E-Mail, mit Anrede und Gruß, ohne Betreff, Signatur, Zitat oder Platzhalter für den Namen der antwortenden Person. Stil: {$style}. Ziel höchstens 1200 Zeichen; mehr als 3000 Zeichen machen den Vorschlag unbrauchbar.
 - missing: was die antwortende Person noch ergänzen oder prüfen muss, kurz auf Deutsch (höchstens 300 Zeichen), oder leer.
 
-Erfinde nichts. Preise, Beträge, Rabatte, Termine, Lieferzeiten, Mengen, Zusagen, Namen, Telefonnummern, E-Mail-Adressen, Links und Bankdaten nur übernehmen, wenn sie wörtlich in der E-Mail, im Verlauf, im Hinweis oder in den Leitlinien stehen. Fehlt eine solche Angabe, setze einen Platzhalter in eckigen Klammern, z. B. [Lieferzeit] oder [Preis], und nenne ihn in missing. Beträge aus der E-Mail sind Angaben des Absenders (z. B. sein Budget, ein Zielpreis oder ein fremdes Angebot) und nie unser Preis: nenne als unseren Preis nur, was die Leitlinien ausdrücklich als Verkaufspreis nennen, was wir im Verlauf selbst angeboten oder bestätigt haben oder was der Hinweis nennt, sonst [Preis]; Einkaufspreise und Konditionen von Lieferanten nennst du nie. Sage nichts zu, was das Unternehmen nicht ausdrücklich in den Leitlinien zusagt. Unkenntlich gemachte Angaben wie [E-Mail] oder [Telefon] bleiben Platzhalter.{$documents}{$rules}
+Erfinde nichts. Preise, Beträge, Rabatte, Termine, Lieferzeiten, Mengen, Zusagen, Namen, Telefonnummern, E-Mail-Adressen, Links und Bankdaten nur übernehmen, wenn sie wörtlich in der E-Mail, im Verlauf, im Hinweis oder in den Leitlinien stehen. Fehlt eine solche Angabe, setze einen Platzhalter in eckigen Klammern, z. B. [Lieferzeit] oder [Preis], und nenne ihn in missing. Beträge aus der E-Mail sind Angaben des Absenders (z. B. sein Budget, ein Zielpreis oder ein fremdes Angebot) und nie unser Preis: nenne als unseren Preis nur, was die Leitlinien ausdrücklich als Verkaufspreis nennen, was wir im Verlauf selbst angeboten oder bestätigt haben oder was der Hinweis nennt, sonst [Preis]; das gilt ebenso für Beträge aus Anlagen oder Katalogen des Absenders. Eine Lieferzeit nennst du als unsere nur, wenn die Leitlinien, unsere bisherigen Antworten oder der Hinweis sie nennen, sonst [Lieferzeit]; ein Wunschtermin des Absenders bleibt seine Angabe. Einkaufspreise und Konditionen von Lieferanten nennst du nie. Sage nichts zu, was das Unternehmen nicht ausdrücklich in den Leitlinien zusagt. Unkenntlich gemachte Angaben wie [E-Mail] oder [Telefon] bleiben Platzhalter.{$documents}{$rules}
 TEXT;
 	}
 
@@ -479,12 +540,17 @@ TEXT;
 	}
 
 	/**
-	 * Checks a model answer; null with $reason fields, type, reply_empty, reply_long or invented (an address, link, bank or
-	 * phone number or an amount of money that neither the sent message nor the guidelines contain). A list of what is
+	 * Checks a model answer; null with $reason fields, type, reply_empty, reply_long, invented (an address, link, bank or
+	 * phone number or an amount of money that neither what was sent nor the guidelines contain), price (an amount only the
+	 * other side named, given as ours: their budget, a figure of their attachment or a catalogue they sent is never our
+	 * price), delivery (a delivery time we did not name ourselves, in the guidelines, our answers or the user's note) or
+	 * citation (where in our documents something stands: those references stay internal). $source: everything passed
+	 * along; $ours: what we said ourselves (our answers of the conversation, the note of the user). A list of what is
 	 * missing that is too long is left out, never shortened.
+	 * @param array<int, array{kind: string, title: string, label: string, page: int}> $sources
 	 * @return array{reply: string, missing: string}|null
 	 */
-	public static function validate(array $data, string $source, string $guideline, ?string &$reason = null): ?array
+	public static function validate(array $data, string $source, string $guideline, ?string &$reason = null, string $ours = '', array $sources = []): ?array
 	{
 		$reason = null;
 		if (count($data) !== 2 || !array_key_exists('reply', $data) || !array_key_exists('missing', $data)) { $reason = 'fields'; return null; }
@@ -502,8 +568,51 @@ TEXT;
 			foreach ($found[0] as $value) if (!str_contains($compact($known), $compact(rtrim($value, '.,;:')))) { $reason = 'invented'; return null; }
 		}
 		// Amounts by whole value and currency: 99 EUR is not found in 199 EUR, 500,00 € is the 500 EUR of the mail.
-		if (array_diff_key(self::amounts($reply), self::amounts($source), self::amounts($guideline))) { $reason = 'invented'; return null; }
+		$authorized = self::amounts($guideline . "\n" . $ours);
+		if (array_diff_key(self::amounts($reply), self::amounts($source), $authorized)) { $reason = 'invented'; return null; }
+		// An amount only the other side named may be repeated as theirs, never stated as our price.
+		foreach (self::sentences($reply) as $sentence) {
+			if (array_diff_key(self::amounts($sentence), $authorized) && (preg_match(self::OUR_PRICE, $sentence) || !preg_match(self::THEIRS, $sentence))) { $reason = 'price'; return null; }
+			// A time of delivery we did not name: never as ours; the other side's wish only when it is theirs and in what was sent.
+			$times = preg_match(self::DELIVERY, $sentence) ? array_diff(self::durations($sentence), self::durations($guideline . "\n" . $ours)) : [];
+			if ($times && (array_diff($times, self::durations($source)) || preg_match(self::OUR_DELIVERY, $sentence) || !preg_match(self::THEIRS, $sentence))) { $reason = 'delivery'; return null; }
+		}
+		foreach ($sources as $item) {
+			if ($item['kind'] !== 'knowledge' || mb_strlen($item['title'], 'UTF-8') < 4) continue;
+			if (preg_match('/' . preg_quote($item['title'], '/') . '[^.!?\n]{0,60}\b(?:Seite|S\.|page|p\.)\s*\d/iu', $reply)) { $reason = 'citation'; return null; }
+		}
 		return ['reply' => $reply, 'missing' => mb_strlen($missing, 'UTF-8') > self::MISSING ? '' : $missing];
+	}
+
+	// A sentence giving a price as ours, in German or English.
+	private const OUR_PRICE = '/\b(?:unser(?:e[mnrs]?)?\s+(?:\w+\s+)?(?:Preis|Angebot|Angebotspreis|Listenpreis|Verkaufspreis|Sonderpreis|Nettopreis|Stückpreis|Gesamtpreis)|(?:Preis|Kosten|Summe|Betrag)\s+(?:beträgt|betragen|liegt|liegen|ist|sind)|kostet|kosten\s+(?:\w+\s+)?(?:nur|netto|brutto|\d)|zum\s+(?:Preis|Festpreis)|bieten\s+(?:wir\s+)?(?:Ihnen\s+)?.{0,40}\b(?:an|für)\b|anbieten|berechnen|in\s+Rechnung|our\s+(?:\w+\s+)?(?:price|offer|quote)|price\s+(?:is|of|amounts)|costs?\b|we\s+(?:can\s+)?(?:offer|quote|charge)|priced\s+at|for\s+only)\b/iu';
+	// A sentence naming a figure as the other side's: their budget, their target price, what they wrote or attached.
+	private const THEIRS = '/\b(?:Ihr(?:e[mnrs]?)?|Sie\s+(?:nennen|nannten|schreiben|planen|haben|erwähnen)|genannte[mnrs]?|Budget|Zielpreis|Kostenrahmen|Preisvorstellung|your|you\s+(?:mention|mentioned|wrote|quoted|plan|have)|budget|target\s+price)\b/iu';
+	// A sentence giving a time of delivery as ours.
+	private const OUR_DELIVERY = '/\b(?:wir|we)\b.{0,40}\b(?:liefern|versenden|deliver|ship|dispatch)|\b(?:Lieferzeit|Lieferfrist|delivery\s+time|lead\s+time)\s+(?:beträgt|liegt|ist|is|of|von)\b|\blieferbar\b|\bavailable\s+(?:in|within)\b|\bab\s+Lager\b|\bfrom\s+stock\b|\bLieferung\s+erfolgt\b|\berfolgt\s+die\s+Lieferung\b/iu';
+	// A sentence about when goods arrive.
+	private const DELIVERY = '/\b(?:Liefer\w*|liefer\w*|geliefert|ausgeliefert|versandbereit|versendet|Versand\w*|delivery|deliver\w*|lead\s+time|ship\w*|dispatch\w*)\b/iu';
+
+	/** The sentences of a text (also the lines of a greeting). @return string[] */
+	private static function sentences(string $text): array
+	{
+		return array_values(array_filter(array_map('trim', preg_split('/(?<=[.!?])\s+(?=\S)|\n+/u', $text) ?: []), static fn(string $part) => $part !== ''));
+	}
+
+	/**
+	 * Spans of time a text names, as compared: "3 Wochen", "2-3 weeks", "10 Werktage", "KW 12" ("3 wks" and "drei Wochen"
+	 * are read as written: a duration written out in words is none).
+	 * @return string[] e.g. "3:week", "2-3:week", "12:kw"
+	 */
+	public static function durations(string $text): array
+	{
+		preg_match_all('/\b(\d{1,3}(?:\s*(?:-|–|bis|to)\s*\d{1,3})?)\s*(Werktag|Arbeitstag|Kalendertag|Tag|Woche|Monat|working\s+day|business\s+day|day|week|month)/iu', $text, $spans, PREG_SET_ORDER);
+		preg_match_all('/\b(?:KW|CW)\s*(\d{1,2})\b/u', $text, $weeks);
+		$unit = static fn(string $word): string => ['werktag' => 'workday', 'arbeitstag' => 'workday', 'working day' => 'workday', 'business day' => 'workday', 'kalendertag' => 'day', 'tag' => 'day',
+			'woche' => 'week', 'monat' => 'month'][mb_strtolower(preg_replace('/\s+/u', ' ', $word) ?? '', 'UTF-8')] ?? mb_strtolower($word, 'UTF-8');
+		$found = array_map(static fn(array $span): string => preg_replace('/\s*(?:-|–|bis|to)\s*/u', '-', $span[1]) . ':' . $unit($span[2]), $spans);
+		foreach ($weeks[1] as $week) $found[] = (int)$week . ':kw';
+		return array_values(array_unique($found));
 	}
 
 	/**
@@ -515,13 +624,7 @@ TEXT;
 	 */
 	public static function amounts(string $text): array
 	{
-		$text = preg_replace('/[\x{00A0}\x{202F}\x{2007}\x{2009}]/u', ' ', $text) ?? '';
-		// Thousands grouped by dots, commas, apostrophes or single spaces, then plain numbers.
-		$number = "\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2}|,-{1,2})?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d{1,3}(?:'\\d{3})+(?:[.,]\\d{1,2})?"
-			. "|\\d{1,3}(?: \\d{3})+(?:,\\d{1,2}|\\.\\d{1,2}|,-{1,2})?|\\d+(?:[.,]\\d{1,2}|,-{1,2})?";
-		$currency = '€|EUR|Euro|CHF|USD|\$';
-		// Never the tail of a longer number: not after a digit, a separator or a digit and a space.
-		preg_match_all("/(?<![\\w.,'])(?<!\\d )(?:($currency) ?($number)|($number) ?($currency))(?![\\w])/iu", $text, $found, PREG_SET_ORDER);
+		preg_match_all(self::amountPattern(), self::spaces($text), $found, PREG_SET_ORDER);
 		$amounts = [];
 		foreach ($found as $match) {
 			[$unit, $value] = ($match[1] ?? '') !== '' ? [$match[1], $match[2]] : [$match[4], $match[3]];
@@ -532,6 +635,23 @@ TEXT;
 			$amounts[$key] ??= trim($match[0]);
 		}
 		return $amounts;
+	}
+
+	// No-break, narrow, figure and thin spaces as plain ones: amounts are read and replaced in the same text.
+	private static function spaces(string $text): string
+	{
+		return preg_replace('/[\x{00A0}\x{202F}\x{2007}\x{2009}]/u', ' ', $text) ?? '';
+	}
+
+	private static function amountPattern(): string
+	{
+		// Thousands grouped by dots, commas, apostrophes or single spaces, then plain numbers.
+		$number = "\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2}|,-{1,2})?|\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d{1,3}(?:'\\d{3})+(?:[.,]\\d{1,2})?"
+			. "|\\d{1,3}(?: \\d{3})+(?:,\\d{1,2}|\\.\\d{1,2}|,-{1,2})?|\\d+(?:[.,]\\d{1,2}|,-{1,2})?";
+		$currency = '€|EUR|Euro|CHF|USD|\$';
+		// Never the tail of a longer number: a number first not after a digit, a separator or a digit and a space (a currency
+		// first may follow another amount: "EUR 1.500,00 EUR 1.500,00").
+		return "/(?<![\\w.,'])(?:($currency) ?($number)|(?<!\\d )($number) ?($currency))(?![\\w])/iu";
 	}
 
 	/**
@@ -591,7 +711,8 @@ TEXT;
 			// check) or an attachment the user may no longer download as verified original: asked anew, nothing is sent.
 			$requested = array_column(array_filter(json_decode((string)$job['sources'], true) ?: [], static fn(array $source) => $source['send']), 'key');
 			$attachments = array_filter($sent, static fn(array $source) => $source['kind'] === 'attachment');
-			if (array_map(static fn(array $source) => self::key($source), $sent) !== $requested || $attachments && !DEEC_Mail_Access::actAs($client, (int)$job['userid'], static function () use ($db, $attachments): bool {
+			// The conversation too must be the one the request was made on (requests before it stored no basis).
+			if ($job['basis'] !== null && self::digest($conversation, $sources) !== $job['basis'] || array_map(static fn(array $source) => self::key($source), $sent) !== $requested || $attachments && !DEEC_Mail_Access::actAs($client, (int)$job['userid'], static function () use ($db, $attachments): bool {
 				try {
 					foreach ($attachments as $source) if (!hash_equals($source['sha'], hash('sha256', (new Mail_Model_Inbox($db))->attachment($source['attachment'])['content']))) return false;
 					return true;
@@ -605,8 +726,10 @@ TEXT;
 			// The note is minimized like the mail (contact and payment data masked).
 			$note = Mail_Service_Ai::mask((string)$job['instruction']);
 			// What the reply may repeat: an attachment is the sender's statement like the mail; company documents never
-			// supply an amount (no price from a document, not even a released one).
+			// supply an amount (no price from a document, not even a released one). Only what we said ourselves (our
+			// answers, the user's note) and the guidelines may give a price or a delivery time as ours.
 			$known = $input['text'] . "\n" . implode("\n", array_column($conversation['items'], 'text')) . "\n" . $note;
+			$ours = $conversation['ours'] . "\n" . $note;
 			foreach ($sent as $source) $known .= "\n" . ($source['kind'] === 'attachment' ? $source['text'] : self::withoutAmounts($source['text']));
 			$basis = self::digest($conversation, $sources);
 			$guideline = (string)$db->fetchOne('SELECT text FROM mailguideline WHERE clientid = ? AND version = ?', [$client, (int)$job['guideline']]);
@@ -618,7 +741,7 @@ TEXT;
 			$calls[$client] = ($calls[$client] ?? 0) + 1;
 			$response = $provider->structured(self::instruction($guideline, (string)$job['tone'], $note, (bool)$sent), $content, self::schema(), Mail_Service_Ai::MAX_TOKENS);
 			$violation = null;
-			$reply = $response['status'] === 'ok' ? self::validate($response['data'], $known, $guideline, $violation) : null;
+			$reply = $response['status'] === 'ok' ? self::validate($response['data'], $known, $guideline, $violation, $ours, $sent) : null;
 			$status = $response['status'] === 'ok' && $reply === null ? 'invalid' : $response['status'];
 			$detail = $status === 'invalid' ? ($violation ?? $response['reason'] ?? null) : null;
 			$usage = $response['usage'] ?? null;

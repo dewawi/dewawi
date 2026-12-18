@@ -97,7 +97,7 @@ foreach ([10, 5] as $perRun) {
 	foreach ([[3801, 1, $one], [3802, 1, $one], [3803, 2, $two]] as [$user, $client, $mailbox]) for ($i = 0; $i < ($client === 1 ? 6 : 3); $i++) {
 		$id = $import($client, $mailbox, "Anfrage $user/$i", false);
 		mailActor($user, $client);
-		check((new Mail_Service_Suggest())->request((new Mail_Model_Inbox())->message($id), 'standard', 0) === 'suggest_requested', 'Suggestion requested');
+		check((new Mail_Service_Suggest())->request((new Mail_Model_Inbox())->message($id), 'standard', 0, '', (new Mail_Service_Suggest())->state((new Mail_Model_Inbox())->message($id))['shown'] ?? '') === 'suggest_requested', 'Suggestion requested');
 		$asked[$id] = $client;
 	}
 	$arrivals = [$import(1, $one, 'Neu 1', true), $import(1, $one, 'Neu 2', true), $import(1, $one, 'Neu 3', true), $import(2, $two, 'Neu 4', true)];
@@ -148,7 +148,7 @@ foreach ([10, 5] as $perRun) {
 	$late = $import(1, $one, 'Spät', true);
 	$lateAsk = $import(1, $one, 'Später Vorschlag', false);
 	mailActor(3801, 1);
-	(new Mail_Service_Suggest())->request((new Mail_Model_Inbox())->message($lateAsk), 'short', 0);
+	(new Mail_Service_Suggest())->request((new Mail_Model_Inbox())->message($lateAsk), 'short', 0, '', (new Mail_Service_Suggest())->state((new Mail_Model_Inbox())->message($lateAsk))['shown'] ?? '');
 	$result = (new Mail_Service_AiWorker($db))->run($providers);
 	check($result['calls'] === 2 && $state('mailai', [$late])[$late] === 'done' && $state('mailsuggest', [$lateAsk])[$lateAsk] === 'done' && $kinds(1)['existing'] === $one1['existing'],
 		"$perRun per run, after the share: the new arrival and the new suggestion, no further existing message");

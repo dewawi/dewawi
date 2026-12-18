@@ -180,6 +180,21 @@ check(admin.post('/admin/knowledge/update', dict(form, title='Alt', audience='in
       and php(f"echo json_encode($db->fetchOne('SELECT audience FROM mailknowledgefile WHERE id = {CATALOG_ID}'));") == 'customer', 'A stale form changes nothing')
 download = admin.get(f'/admin/knowledge/file/id/{CATALOG_ID}')
 check(download[0] == 200 and editor.get(f'/admin/knowledge/file/id/{CATALOG_ID}')[0] == 403 and foreign.get(f'/admin/knowledge/file/id/{CATALOG_ID}')[0] == 403, 'The original only for administrators')
+# A version stored while the server had no PDF reader: read again in place once it has one (here it has).
+INTERNAL_ID = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailknowledgefile WHERE clientid = 1 AND filename = 'Einkaufspreise K50.txt'\"));")
+php(f"$db->update('mailknowledgefile', ['status' => 'unavailable', 'pages' => 0], ['id = ?' => {INTERNAL_ID}]); $db->delete('mailknowledgepassage', ['fileid = ?' => {INTERNAL_ID}]); echo 'null';")
+body = admin.get('/admin/knowledge/index')[1]
+row = (re.search(r'<tr data-knowledge-file="%d".*?</tr>' % INTERNAL_ID, body, re.S) or [''])[0]
+reread = {name: value for name, value in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', (re.search(r'<form[^>]*action="[^"]*/reread"[^>]*>.*?</form>', row, re.S) or [''])[0]) if name != '_csrf'}
+check('Nicht gelesen: kein PDF-Leser' in text(row) and 'data-knowledge-reread' in row and reread.get('id') == str(INTERNAL_ID), f'Not read for want of a reader: "Jetzt lesen" offered: {reread}')
+refused = [admin.post('/admin/knowledge/reread', reread, token=False)[0], editor.post('/admin/knowledge/reread', reread)[0], foreign.post('/admin/knowledge/reread', reread)[0], admin.get('/admin/knowledge/reread')[0]]
+check(refused == [403, 403, 403, 405] and php(f"echo json_encode($db->fetchOne('SELECT status FROM mailknowledgefile WHERE id = {INTERNAL_ID}'));") == 'unavailable', f'Read again: no token, no administrator, another tenant, GET refused: {refused}')
+files = count('mailknowledgefile')
+answer = admin.post('/admin/knowledge/reread', reread)
+stored = php(f"echo json_encode($db->fetchRow('SELECT status, audience, (SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = {INTERNAL_ID}) AS passages FROM mailknowledgefile WHERE id = {INTERNAL_ID}'));")
+check(answer[0] == 302 and 'Die Datei wurde gelesen' in text(admin.get('/admin/knowledge/index')[1]) and stored == {'status': 'ok', 'audience': 'internal', 'passages': '1'} and count('mailknowledgefile') == files,
+      f'Read in place: the same version, its text, still internal: {stored}')
+check(admin.post('/admin/knowledge/reread', reread)[0] == 302 and 'Die Fassung wurde inzwischen geändert' in text(admin.get('/admin/knowledge/index')[1]), 'The same form again changes nothing')
 # The release of checked attachment text on the AI page: off until an administrator turns it on.
 ai = admin.get('/admin/ai/index')[1]
 check('data-ai-sources="off"' in ai and re.search(r'Firmenwissen: \d+ Fassungen, davon \d+ für Kundenantworten und \d+ für externe KI freigegeben\. Firmenwissen verwalten', text(ai)), 'AI page: attachments off, the knowledge counted')
@@ -204,12 +219,14 @@ check(answer[0] == 302 and 'notice=attachment_checked' in location(answer) and '
 check('data-mail-attachment-text="ok"' in page(reader, SECOND), 'A reader sees the result of the check')
 body = section(page(editor, THIRD))
 sources = re.findall(r'data-mail-reply-suggest-source="([^"]+)" data-sends="(\d)"', body)
-check([s[1] for s in sources] == ['0', '1'] and 'Anlage des Absenders: Anfrage-korrigiert.pdf (1 S.)' in text(body) and 'Flowkatalog K50, Fassung 2, Seite 2' in text(body)
-      and 'bleibt im Unternehmen (Anhänge nicht für KI freigegeben)' in text(body) and 'Dazu 1 markierter Auszug aus einer Unterlage.' in text(body) and 'B-36' in body and 'A-27' not in body
-      and 'Einkaufspreis' not in body, f'Sources before the request: what stays here and what goes out: {sources}')
+# The variant B is named only in the attachment that stays here: its page is shown, but stays here too.
+check([s[1] for s in sources] == ['0', '0'] and 'Anlage des Absenders: Anfrage-korrigiert.pdf (1 S.)' in text(body) and 'Flowkatalog K50, Fassung 2, Seite 2' in text(body)
+      and 'bleibt im Unternehmen (Anhänge nicht für KI freigegeben)' in text(body) and 'markierte' not in text(body) and 'data-mail-reply-suggest-withheld' in body
+      and 'sie gehen aber nicht an die KI' in text(body) and 'B-36' in body and 'A-27' not in body and 'Einkaufspreis' not in body,
+      f'Sources before the request: both stay here while the attachment is not released: {sources}')
 check(admin.post('/admin/ai/sources', {'revision': 0, 'attachments': '1'})[0] == 302 and 'data-ai-sources="on"' in admin.get('/admin/ai/index')[1], 'Attachments released by the administrator')
 body = section(page(editor, THIRD))
-check(re.findall(r'data-sends="(\d)"', body) == ['1', '1'] and 'Dazu 2 markierte Auszüge aus Unterlagen.' in text(body), 'Now both excerpts are named as going to the provider')
+check(re.findall(r'data-sends="(\d)"', body) == ['1', '1'] and 'Dazu 2 markierte Auszüge aus Unterlagen.' in text(body) and 'data-mail-reply-suggest-withheld' not in body, 'Now both excerpts are named as going to the provider')
 # Search and passage pages for staff: no AI call; internal documents marked; another tenant sees nothing.
 search = editor.get(f'/mail/index/message/id/{THIRD}?knowledge=DEMO-50-B')[1]
 check('Flowkatalog K50' in text(search) and 'Einkaufspreise K50' in text(search) and 'nur intern' in text(search), 'Staff search finds current and internal documents, marked')

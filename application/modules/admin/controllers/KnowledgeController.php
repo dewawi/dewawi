@@ -9,7 +9,7 @@
  */
 class Admin_KnowledgeController extends DEEC_Controller_AdminAction
 {
-	private const ACTIONS = ['index' => ['GET', 'HEAD'], 'file' => ['GET', 'HEAD'], 'upload' => ['POST'], 'update' => ['POST'], 'withdraw' => ['POST']];
+	private const ACTIONS = ['index' => ['GET', 'HEAD'], 'file' => ['GET', 'HEAD'], 'upload' => ['POST'], 'update' => ['POST'], 'withdraw' => ['POST'], 'reread' => ['POST']];
 	private Mail_Service_Knowledge $knowledge;
 
 	public function init()
@@ -68,6 +68,15 @@ class Admin_KnowledgeController extends DEEC_Controller_AdminAction
 			if ($this->getRequest()->getPost('confirm') !== '1') return ['type' => 'warning', 'message' => 'ADMIN_KNOWLEDGE_CONFIRM'];
 			$this->knowledge->withdraw($this->id('id'), $this->id('revision'));
 			return ['type' => 'success', 'message' => 'ADMIN_KNOWLEDGE_WITHDRAWN_DONE'];
+		});
+	}
+
+	// Reads a version again once the PDF reader is set up: the same version, no new upload.
+	public function rereadAction()
+	{
+		$this->apply(function (): array {
+			$status = $this->knowledge->reread($this->id('id'), $this->id('revision'));
+			return in_array($status, Mail_Service_Knowledge::READABLE, true) ? ['type' => 'success', 'message' => 'ADMIN_KNOWLEDGE_REREAD_DONE'] : ['type' => 'warning', 'message' => 'ADMIN_KNOWLEDGE_REREAD_UNREADABLE'];
 		});
 	}
 

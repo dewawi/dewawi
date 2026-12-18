@@ -17,17 +17,27 @@ $generation = '<input type="hidden" name="generation" value="' . (int)$suggest['
 $targets = $suggest['targets'];
 // Who a draft goes to, as typed in it (To and CC), shortened for the choice.
 $recipients = fn(array $target) => mb_strimwidth(trim($target['recipients'] . ($target['cc'] !== '' ? ', ' . $target['cc'] : ''), " ,") ?: $this->translate('MAIL_SUGGEST_NOBODY'), 0, 120, '…', 'UTF-8');
+// What of a source was not read or not passed along: pages without text, pages beyond the limit, a part of a long text.
+$gaps = function (array $source): string {
+	if (!isset($source['gaps'])) return !empty($source['partial']) ? $this->translate('MAIL_SUGGEST_SOURCE_PARTIAL') : '';
+	$notes = [];
+	if ($source['gaps']['pages']) $notes[] = sprintf($this->translate('MAIL_SUGGEST_SOURCE_GAPS'), implode(', ', $source['gaps']['pages']));
+	if ($source['gaps']['more']) $notes[] = sprintf($this->translate('MAIL_SUGGEST_SOURCE_MORE'), Mail_Service_Text::PAGES);
+	if (!$notes && !empty($source['partial'])) $notes[] = $this->translate('MAIL_SUGGEST_SOURCE_EXCERPT');
+	return implode(' · ', $notes);
+};
 // Sources besides the conversation (Mail_Service_Suggest::sources()): what goes to the provider and what stays here.
-$sourceList = function (array $sources, string $title, string $marker) use ($e, $message): string {
+$sourceList = function (array $sources, string $title, string $marker) use ($e, $message, $gaps): string {
 	if (!$sources) return '';
 	$html = '<div class="dw-mail-reply-suggest__sources" ' . $marker . '><strong>' . $e($this->translate($title)) . '</strong><ul>';
 	foreach ($sources as $source) {
 		$name = $source['kind'] === 'attachment' ? sprintf($this->translate('MAIL_SUGGEST_SOURCE_ATTACHMENT'), $source['title'], (int)$source['page'])
 			: sprintf($this->translate($source['label'] !== '' ? 'MAIL_SUGGEST_SOURCE_DOCUMENT' : 'MAIL_SUGGEST_SOURCE_DOCUMENT_NOLABEL'), $source['title'], $source['label'] !== '' ? $source['label'] : (int)$source['page'], (int)$source['page']);
-		$link = $source['kind'] === 'knowledge' ? '<a href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'knowledge', 'id' => (int)$source['id']], 'default', true) . '?message=' . (int)$message['id']) . '">' . $e($name) . '</a>' : $e($name);
+		$link = $source['kind'] === 'knowledge' && empty($source['withdrawn']) ? '<a href="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'knowledge', 'id' => (int)$source['id']], 'default', true) . '?message=' . (int)$message['id']) . '">' . $e($name) . '</a>' : $e($name);
 		$html .= '<li data-mail-reply-suggest-source="' . $e($source['kind'] . ':' . (int)$source['id']) . '" data-sends="' . ($source['send'] ? '1' : '0') . '">' . $link
 			. ' <span class="dw-badge dw-badge--' . ($source['send'] ? 'warning' : 'default') . '">' . $e($this->translate($source['send'] ? 'MAIL_SUGGEST_SOURCE_SENDS' : ($source['kind'] === 'attachment' ? 'MAIL_SUGGEST_SOURCE_LOCAL_ATTACHMENT' : 'MAIL_SUGGEST_SOURCE_LOCAL'))) . '</span>'
-			. (!empty($source['partial']) ? ' <span class="dw-mail-muted">' . $e($this->translate('MAIL_SUGGEST_SOURCE_PARTIAL')) . '</span>' : '')
+			. (!empty($source['withdrawn']) ? ' <span class="dw-badge dw-badge--default">' . $e($this->translate('MAIL_SUGGEST_SOURCE_WITHDRAWN')) . '</span>' : '')
+			. ($gaps($source) !== '' ? ' <span class="dw-mail-muted">' . $e($gaps($source)) . '</span>' : '')
 			. ($source['snippet'] !== '' ? '<br><span class="dw-mail-muted">„' . $e($source['snippet']) . '“</span>' : '') . '</li>';
 	}
 	return $html . '</ul></div>';
@@ -36,6 +46,8 @@ $sent = count(array_filter($suggest['sources'], fn(array $source) => $source['se
 $reason = $row && $row['state'] === 'failed' ? match (true) {
 	$row['error'] === 'manual' => 'MAIL_SUGGEST_FAILED_MANUAL',
 	$row['error'] === 'invalid' && $row['detail'] === 'invented' => 'MAIL_SUGGEST_FAILED_INVENTED',
+	$row['error'] === 'invalid' && in_array($row['detail'], ['price', 'delivery'], true) => 'MAIL_SUGGEST_FAILED_PRICE',
+	$row['error'] === 'invalid' && $row['detail'] === 'citation' => 'MAIL_SUGGEST_FAILED_CITATION',
 	$row['error'] === 'invalid' => 'MAIL_SUGGEST_FAILED_INVALID',
 	default => 'MAIL_SUGGEST_FAILED',
 } : null;
@@ -85,7 +97,7 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_DISCARDED')); ?></p>
 	<?php endif; ?>
 	<?php if (!$pending): ?>
-	<form class="dw-mail-reply-suggest__request" method="post" action="<?php echo $action; ?>"><input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="op" value="request"><?php echo $generation . $context; ?>
+	<form class="dw-mail-reply-suggest__request" method="post" action="<?php echo $action; ?>"><input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="op" value="request"><input type="hidden" name="shown" value="<?php echo $e($suggest['shown']); ?>"><?php echo $generation . $context; ?>
 		<label for="mail-reply-suggest-tone"><?php echo $e($this->translate('MAIL_SUGGEST_TONE')); ?></label>
 		<select class="dw-select" id="mail-reply-suggest-tone" name="tone"><?php foreach (Mail_Service_Suggest::TONES as $tone): ?><option value="<?php echo $e($tone); ?>"<?php echo $row && $row['tone'] === $tone ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_SUGGEST_TONE_' . strtoupper($tone))); ?></option><?php endforeach; ?></select>
 		<label for="mail-reply-suggest-instruction"><?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION')); ?></label>
@@ -98,6 +110,7 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 			. ($sent ? ' ' . sprintf($this->translate($sent === 1 ? 'MAIL_SUGGEST_SENDS_SOURCES_ONE' : 'MAIL_SUGGEST_SENDS_SOURCES'), $sent) : ''); ?></span>
 		<?php // The sources a new request would use, unless they are those of the suggestion shown above. ?>
 		<?php if (array_column($suggest['sources'], 'key') !== array_column($suggest['used'], 'key')) echo $sourceList($suggest['sources'], 'MAIL_SUGGEST_SOURCES', 'data-mail-reply-suggest-sources'); ?>
+		<?php if ($suggest['withheld']): ?><p class="dw-alert dw-alert--info" data-mail-reply-suggest-withheld><?php echo $e($this->translate('MAIL_SUGGEST_WITHHELD')); ?></p><?php endif; ?>
 		<?php if ($suggest['pending'] !== null): ?><p class="dw-alert dw-alert--info" data-mail-reply-suggest-unchecked="<?php echo (int)$suggest['pending']; ?>"><?php
 			echo $e($this->translate((int)$suggest['pending'] === (int)$message['id'] ? 'MAIL_SUGGEST_UNCHECKED_HERE' : 'MAIL_SUGGEST_UNCHECKED'));
 			if ((int)$suggest['pending'] !== (int)$message['id']): ?> <a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$suggest['pending']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_UNCHECKED_OPEN')); ?></a><?php endif; ?></p><?php endif; ?>

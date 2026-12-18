@@ -11,9 +11,11 @@
  */
 final class Mail_Service_AttachmentText
 {
-	// What an attachment passes to a suggestion at most, and how many attachments.
+	// What an attachment passes to a suggestion at most, and how many attachments; how much of its text is searched for
+	// item numbers (locally, never sent).
 	public const EXCERPT = 3000;
 	public const SOURCES = 2;
+	public const TERMS = 200000;
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -59,7 +61,7 @@ final class Mail_Service_AttachmentText
 
 	/**
 	 * The attachments of a message that may be checked (PDF or plain text, verified, not too large), each with its check
-	 * when one was made of exactly these bytes.
+	 * when one was made of exactly these bytes (and could be made: without a reader then, it may be made again now).
 	 * @param int[] $unverified orderings (Mail_Model_Inbox::unverifiedAttachments())
 	 */
 	public function suitable(array $message, array $unverified): array
@@ -69,9 +71,11 @@ final class Mail_Service_AttachmentText
 		if (!$rows) return [];
 		$checks = $this->db->fetchAssoc('SELECT mailattachmentid, id, sha256, status, pages, missing, more, text, checked FROM mailattachmenttext WHERE clientid = ? AND mailattachmentid IN ('
 			. implode(',', array_map(static fn(array $row) => (int)$row['id'], $rows)) . ')', [$this->clientId]);
-		return array_map(static function (array $row) use ($checks): array {
+		// A check made while the server had no PDF reader is offered again once it has one.
+		$reader = Mail_Service_Text::reader() !== null;
+		return array_map(static function (array $row) use ($checks, $reader): array {
 			$check = $checks[$row['id']] ?? null;
-			return $row + ['check' => $check && hash_equals((string)$row['sha256'], (string)$check['sha256']) ? $check : null];
+			return $row + ['check' => $check && hash_equals((string)$row['sha256'], (string)$check['sha256']) && !($reader && $check['status'] === 'unavailable') ? $check : null];
 		}, $rows);
 	}
 
@@ -118,6 +122,23 @@ final class Mail_Service_AttachmentText
 		$text = '';
 		foreach ($pages as $index => $page) if (trim($page) !== '') $text .= (count($pages) > 1 ? '[Seite ' . ($index + 1) . "]\n" : '') . $page . "\n";
 		return mb_substr(trim($text), 0, $limit, 'UTF-8');
+	}
+
+	/**
+	 * The part of a check's text passed along: up to EXCERPT characters around the first item number (else product name)
+	 * of $terms, else from its beginning (Mail_Service_Knowledge::around()).
+	 * @param array{items: string[], products: string[]} $terms
+	 * @return array{text: string, cut: bool}
+	 */
+	public static function excerpt(array $check, array $terms): array
+	{
+		return Mail_Service_Knowledge::around(self::paged($check, self::TERMS), $terms['items'] ?: $terms['products'], self::EXCERPT);
+	}
+
+	/** Where a check has no text: pages without text, and whether pages beyond the limit were not read. @return array{pages: int[], more: bool} */
+	public static function gaps(array $check): array
+	{
+		return ['pages' => array_map('intval', array_filter(explode(',', (string)($check['missing'] ?? '')), 'strlen')), 'more' => (bool)(int)($check['more'] ?? 0)];
 	}
 
 	/** The tenant's release of checked attachment text for suggestions. @return array{on: bool, revision: int} */
