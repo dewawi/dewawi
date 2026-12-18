@@ -82,6 +82,71 @@ manage it.
   sources of an earlier suggestion that the user may no longer see are shown without name.
 - **Tenants.** Only the account's own tenant, never a parent or child tenant.
 
+## Uploading files and whole folders
+
+*Hochladen* takes single files or, where the browser offers it, a whole folder with its subfolders
+(*oder einen ganzen Ordner mit Unterordnern*): the browser hands over only the files of the folder the
+user chose, with their paths below it. Nothing else of the drive is read, and no path the browser
+sends becomes a storage location: files are stored content-addressed as always, the paths only name
+folders below the folder shown.
+
+1. **Checked first.** The page computes the SHA-256 of each file in the browser and asks the server
+   what would happen (nothing is stored yet): *Neu*, *Neue Fassung* (same name as the newest version
+   of a document in that folder), *Unverändert* (the same content is already there), *Unklar* (the
+   same content lies in another folder: stored once and also filed here unless that lets readers do
+   more; or two files of the choice have the same content: taken once) or
+   *Übersprungen* with the reason (invalid path or deeper than 12 folder levels, system file such as
+   `Thumbs.db`, `desktop.ini`, `~$…` or dotfiles, unknown format, empty, too large). Paths with `..`,
+   absolute paths, drive letters and control characters are refused.
+2. **Sent in parts.** *N Dateien übernehmen* sends the files one part after the other below the
+   server's limits (at most 10 files and the smaller of `post_max_size`, `upload_max_filesize` and
+   `max_file_uploads` per part) with a progress bar. *Anhalten* stops after the part on its way;
+   *Fortsetzen* sends what is left and again what was lost on the way. Leaving the page while parts
+   are sent asks first.
+3. **Each file has its result** (*Jede Datei einzeln*): stored, new version, already there, skipped
+   or not taken with the reason. One file that cannot be stored does not end the import.
+
+Choosing the same folder again skips everything already there (found by content), so an interrupted
+import can simply be repeated. An unchanged file never becomes a second version; a file missing
+locally is never deleted in DEWAWI. Missing folders are created below the folder shown; folders and
+files keep the rights of where they land (new files without released folder: managers only). Without
+script, the chosen files are posted at once as before. Only managers import, in their own tenant,
+with the CSRF token.
+
+## Formats: storing, reading and sending
+
+Storing, reading (search, suggestions, AI excerpts) and sending are separate. What may be stored
+says nothing about what is read or sent; sending whole files is decided per folder and version
+(*Ganze Datei versenden*) and checked again when a message is sent.
+
+| Format | Stored | Read | Checked on upload |
+|---|---|---|---|
+| PDF (`.pdf`) | yes | text layer page by page (`pdftotext`), no OCR | `%PDF-` header; a `.pdf` without it is *beschädigt* |
+| Text (`.txt`) | yes | yes, one page | UTF-8 or Windows-1252 text |
+| PNG, JPEG (`.png`, `.jpg`, `.jpeg`) | yes | no (*nur abgelegt*) | signature and image header must match the name |
+| Word, Excel, PowerPoint (`.docx`, `.xlsx`, `.pptx`) | yes | no (*nur abgelegt*) | archive listed (at most 5000 parts), main part of that kind; macros, VBA, ActiveX or `macroEnabled` types are refused |
+| OpenDocument spreadsheet (`.ods`) | yes | no (*nur abgelegt*) | `mimetype` part and `content.xml`; macros and scripts are refused |
+| anything else (`.exe`, `.zip`, `.doc`, `.xls`, `.docm`, …) | no | – | *Format nicht unterstützt* |
+
+The content must agree with the file name; nothing is unpacked, converted or executed, and archives
+are never extracted. Each file is at most 10 MiB. The import result and the document page say *nur abgelegt* or
+the concrete reason (e.g. *Kein Text gefunden* for a scanned PDF).
+
+## File packages
+
+A file package (*Dateipaket*) is a named choice of documents, e.g. *K40 B · Angebotsunterlagen*,
+never a copy and never a ZIP file. Managers create one from the bulk bar (*Zu Paket*, choose
+an existing package or *Neues Paket …* with a name; up to 50 documents) and rename, take out
+or dissolve it on its page; taking a document out or dissolving the package leaves the documents
+unchanged. Packages are listed under the folders (*Dateipakete*).
+
+The package page proposes per document the version to use for a language (*DE*, *EN*): the newest
+valid, live version of that language, else one without language. It marks what is not usable:
+*Nur auf DE vorhanden* (only another language), *Keine Fassung in dieser Sprache, mehrere andere – bitte
+selbst wählen* (several other languages, no preselection), *Nicht zum Versand freigegeben* and *Keine gültige Fassung vorhanden*. Readers see a
+package only when they may read one of its documents, and only those; a note says the package is
+not complete for them, without names or counts of the others.
+
 ## Data and update
 
 Migration `1.1.9-1.2.0/032-mail-documents.sql` adds `mailknowledgefolder` and `mailknowledgeplace`,
@@ -92,6 +157,10 @@ the document and folder of `mailknowledgelog`. Existing documents get `readers =
 revisions and the log stay; no folder is created and no permission granted. It creates tables with
 foreign keys and changes data, so a plan containing it runs on the terminal route (see
 [Operation of the AI hints](mail-inbox.md#operation-of-the-ai-hints)).
+
+Migration `1.1.9-1.2.0/033-mail-document-packages.sql` adds `mailknowledgepackage` and
+`mailknowledgepackageitem` (packages and their documents, tenant-bound foreign keys). It only creates
+two empty tables and changes no data, so it runs on the browser route of the update.
 
 After the update, administrators decide who reads or manages documents: *Benutzer bearbeiten >
 Berechtigungen > DEFAULT > documents* (*Ansehen* to read, *Bearbeiten* to manage).

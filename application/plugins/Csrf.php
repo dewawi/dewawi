@@ -8,7 +8,7 @@ class Application_Plugin_Csrf extends Zend_Controller_Plugin_Abstract
 		'xrechnung', 'reconstructed', 'reviewdownload', 'error', 'forbidden', 'session', 'request'];
 	public const ADD_FORMS = ['calendar/index', 'contacts/download', 'contacts/inquiry', 'contacts/downloadset', 'items/ledger', 'items/inventory'];
 	// Read-only routes whose action names are not generic read actions.
-	public const READ_ROUTES = ['mail/index/message', 'mail/index/attachment', 'mail/index/hint', 'mail/index/knowledge', 'mail/index/moveresult'];
+	public const READ_ROUTES = ['mail/index/message', 'mail/index/attachment', 'mail/index/hint', 'mail/index/knowledge', 'mail/index/moveresult', 'default/documents/package'];
 	public const PUBLIC_ROUTES = [
 		'index' => ['index'], 'item' => ['index', 'leasing', 'feed'], 'category' => ['index'], 'page' => ['index'],
 		'tag' => ['index'], 'search' => ['index'], 'robots' => ['index'], 'sitemap' => ['index'], 'redirect' => ['index'],

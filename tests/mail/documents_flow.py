@@ -130,7 +130,7 @@ sheet = base64.b64decode(SHEET)
 answer = admin.upload('/documents/upload', {'folder': SHEETS}, [('Datenblatt KW-70.pdf', 'application/pdf', sheet), ('Angebot.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', b'PK\x03\x04docx'),
                                                                      ('Servicehinweis KW-70.txt', 'text/plain', 'Servicehinweis KW-70\nFilter alle 6 Monate tauschen.'.encode())])
 body = admin.get(location(answer).replace(address, ''))[1]
-check(answer[0] == 302 and 'Hochgeladen. Neu: 2. Kein PDF oder Text, nicht übernommen: 1.' in text(body) and 'Datenblatt KW-70' in body and body.count('data-documents-document=') == 2, 'Uploaded into the folder; the Word file named')
+check(answer[0] == 302 and 'Hochgeladen. Neu: 2. Nicht übernommen (Format nicht erkannt, beschädigt oder mit Makros): 1.' in text(body) and 'Datenblatt KW-70' in body and body.count('data-documents-document=') == 2, 'Uploaded into the folder; the Word file named')
 DOC = int(one("SELECT knowledgeid FROM mailknowledgefile WHERE clientid = 21 AND filename = 'Datenblatt KW-70.pdf'"))
 FILE = int(one("SELECT id FROM mailknowledgefile WHERE clientid = 21 AND filename = 'Datenblatt KW-70.pdf'"))
 check(one(f'SELECT doctype FROM mailknowledge WHERE id = {DOC}') == 'datasheet', 'The kind prefilled from the name')

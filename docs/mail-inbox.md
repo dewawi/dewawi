@@ -2138,6 +2138,10 @@ request what would. AI hints (E4.1) are unchanged: they never use attachments or
 | plain text (`.txt`, UTF-8 or Windows-1252) | read as one page; too little text counts as `scan` |
 | DOCX, XLSX, PPTX, ODF, images | not offered (`unsupported`); open the attachment and check it by hand |
 
+In *Unterlagen* PNG, JPEG, DOCX, XLSX, PPTX and ODS files can be stored (checked, never read); see
+[Formats](documents.md#formats-storing-reading-and-sending). Whole folders are imported there, not on
+the company knowledge page.
+
 Office files stay off on purpose: the bundled readers (`library/Zend/Search/Lucene/Document`) unpack
 whole archive parts without a size limit (zip bomb), leave out table contents (prices, variants) and
 know no pages a source could point to. Nothing is executed from a document: no links, macros,

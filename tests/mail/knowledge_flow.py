@@ -159,7 +159,7 @@ text = lambda body: html.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', bo
 check(editor.get('/admin/knowledge/index')[0] == 403 and reader.get('/admin/knowledge/index')[0] == 403 and foreign.get('/admin/knowledge/index')[0] == 403, 'Only administrators manage company knowledge')
 FILES = count('mailknowledgefile')
 status, body, _ = admin.get('/admin/knowledge/index')
-check(status == 200 and ('Noch keine Unterlagen.' in body) == (FILES == 0) and 'name="files[]"' in body and 'webkitdirectory' in body and 'data-knowledge-reader' not in body, 'Empty page with upload of files or a folder')
+check(status == 200 and ('Noch keine Unterlagen.' in body) == (FILES == 0) and 'name="files[]"' in body and 'data-knowledge-folder' in body and 'webkitdirectory' not in body and 'data-knowledge-reader' not in body, 'Empty page with upload of files or a folder')
 status, _, headers = admin.get('/admin/knowledge/upload')
 check(status == 405 and headers.get('Allow') == 'POST' and admin.post('/admin/knowledge/withdraw', {'id': 1, 'revision': 1, 'confirm': 1}, token=False)[0] == 403, 'Changes: GET and missing token refused')
 check(admin.upload('/admin/knowledge/upload', [('Flowkatalog K50 v2.pdf', 'application/pdf', CATALOG)], token=False)[0] == 403 and count('mailknowledgefile') == FILES, 'Upload without token stores nothing')

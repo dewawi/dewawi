@@ -80,6 +80,8 @@ final class Application_Service_Documents
 
 	public function clientId(): int { return $this->clientId; }
 
+	public function userId(): int { return $this->userId; }
+
 	private function manage(): void
 	{
 		if (!$this->manager()) throw new RuntimeException('DOCSTORE_DENIED', 403);
@@ -215,6 +217,9 @@ final class Application_Service_Documents
 		$decided = $this->decided();
 		return $this->role === 'manager' || $this->role === 'staff' && $decided['documents'][$id] || $this->mail && $decided['mail'][$id];
 	}
+
+	/** Whether this user reads a document. */
+	public function reads(int $id): bool { return $this->readsDocument($id); }
 
 	/** Ids of the folders this user sees. @return array<int, true> */
 	private function visibleFolders(): array
@@ -404,6 +409,15 @@ final class Application_Service_Documents
 		$log = $this->manager() ? $this->db->fetchAll('SELECT l.action, l.created, l.fileid, u.name FROM mailknowledgelog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid'
 			. ' WHERE l.clientid = ? AND (l.knowledgeid = ? OR l.fileid IN (SELECT id FROM mailknowledgefile WHERE clientid = ? AND knowledgeid = ?)) ORDER BY l.id DESC LIMIT 20', [$this->clientId, $id, $this->clientId, $id]) : [];
 		return $this->summary($id) + ['all' => $versions, 'log' => $log, 'own' => array_map(fn(string $decision) => self::value($decision, $state['documents'][$id][$decision]), array_combine(self::DECISIONS, self::DECISIONS))];
+	}
+
+	/** A document this user reads as listed, with all its versions newest first, each with its rights; null otherwise. */
+	public function entry(int $id): ?array
+	{
+		if (!$this->readsDocument($id)) return null;
+		$state = $this->state();
+		$rights = $this->rights();
+		return $this->summary($id) + ['all' => array_map(static fn(int $version) => $state['versions'][$version] + ['rights' => $rights[$version]], $state['byDocument'][$id] ?? [])];
 	}
 
 	/**
@@ -832,15 +846,8 @@ final class Application_Service_Documents
 		return $this->change(function (string $now) use ($filename, $contenttype, $bytes, $sha, $text, $prefill, $folder): array {
 			$this->folderExists($folder);
 			$state = $this->state();
-			$document = null;
-			foreach ($state['documents'] as $id => $row) {
-				$places = $state['places'][$id] ?? [];
-				if ($folder === null ? $places || $row['title'] !== $prefill['title'] : !in_array($folder, $places, true)) continue;
-				$newest = isset($state['byDocument'][$id][0]) ? $state['versions'][$state['byDocument'][$id][0]] : null;
-				if ($folder !== null && ($newest === null || mb_strtolower($newest['filename'], 'UTF-8') !== mb_strtolower($filename, 'UTF-8'))) continue;
-				$document = ['id' => $id, 'title' => $row['title'], 'newest' => $newest];
-				break;
-			}
+			$found = $this->target($folder, $filename, $prefill['title']);
+			$document = $found === null ? null : ['id' => $found, 'title' => $state['documents'][$found]['title'], 'newest' => $state['versions'][$state['byDocument'][$found][0]] ?? null];
 			if ($document === null) {
 				$details = $this->prefill($folder === null ? [] : array_column(self::chain($state['folders'], $folder), 'name'), $filename, implode("\n", array_slice($text['pages'], 0, 2)));
 				$this->db->insert('mailknowledge', ['clientid' => $this->clientId, 'title' => $prefill['title'], 'manufacturer' => $details['manufacturer'], 'model' => $details['model'], 'itemnumber' => $details['itemnumber'],
@@ -860,6 +867,134 @@ final class Application_Service_Documents
 			$this->log('uploaded', $now, $id, $document['id'], $folder);
 			return ['result' => $newest ? 'version' : 'added', 'id' => $id, 'knowledge' => $document['id'], 'title' => $document['title'], 'status' => $text['status']];
 		});
+	}
+
+	// The document a file becomes a new version of: in $folder the one whose newest version has the same file name, without
+	// folder the one there with the same title.
+	private function target(?int $folder, string $filename, string $title): ?int
+	{
+		$state = $this->state();
+		foreach ($state['documents'] as $id => $row) {
+			$places = $state['places'][$id] ?? [];
+			if ($folder === null ? $places || $row['title'] !== $title : !in_array($folder, $places, true)) continue;
+			$newest = isset($state['byDocument'][$id][0]) ? $state['versions'][$state['byDocument'][$id][0]] : null;
+			if ($folder !== null && ($newest === null || mb_strtolower($newest['filename'], 'UTF-8') !== mb_strtolower($filename, 'UTF-8'))) continue;
+			return $id;
+		}
+		return null;
+	}
+
+	/**
+	 * A path of a chosen folder as the browser gives it (relative to the place the folder was chosen in, with the chosen
+	 * folder's own name first) split into folder names and the file name; null when it is not acceptable: absolute, with
+	 * parent references, empty or unacceptable names, or deeper than DEPTH below a folder $depth deep.
+	 * @return array{folders: string[], name: string}|null
+	 */
+	public static function relative(string $path, int $depth): ?array
+	{
+		$path = str_replace('\\', '/', $path);
+		if ($path === '' || str_starts_with($path, '/') || preg_match('~^[a-z]:~i', $path) || !mb_check_encoding($path, 'UTF-8') || preg_match('/\p{Cc}/u', $path)) return null;
+		$parts = explode('/', $path);
+		$name = array_pop($parts);
+		if (trim($name) === '' || mb_strlen($name, 'UTF-8') > 255 || $depth + count($parts) > self::DEPTH) return null;
+		$folders = [];
+		foreach ($parts as $part) {
+			$clean = self::clean($part, self::NAME);
+			if ($clean === null || $clean === '' || $clean === '.' || $clean === '..') return null;
+			$folders[] = $clean;
+		}
+		return ['folders' => $folders, 'name' => $name];
+	}
+
+	// Files a system or an editor leaves in folders, never documents: hidden files, lock files, thumbnails.
+	private static function system(string $name): bool
+	{
+		return str_starts_with($name, '.') || str_starts_with($name, '~$') || in_array(strtolower($name), ['thumbs.db', 'desktop.ini', 'ehthumbs.db'], true);
+	}
+
+	// The folder that $names lead to below $folder (null: the top), as far as it exists (names compared regardless of case); false when one is missing.
+	private function find(?int $folder, array $names)
+	{
+		foreach ($names as $name) {
+			$next = null;
+			foreach ($this->state()['folders'] as $id => $row) {
+				if ((int)$row['parentid'] === (int)$folder && mb_strtolower($row['name'], 'UTF-8') === mb_strtolower($name, 'UTF-8')) { $next = $id; break; }
+			}
+			if ($next === null) return false;
+			$folder = $next;
+		}
+		return $folder;
+	}
+
+	/**
+	 * What importing chosen files below $base (null: the top) would do, before anything is sent, for managers. Per entry
+	 * (path as relative() takes it, size, SHA-256 or '' when the browser could not tell): state new, version (a document
+	 * with this name lies there), unchanged (this content lies there already: not sent), unclear (reason elsewhere: the
+	 * content lies in another folder (where) and is filed here as well where that allows nothing more; twice: the same
+	 * content twice in the choice, stored once) or skipped (reason path, system, type, empty, size: not sent). Folders
+	 * are only looked up, never created.
+	 * @param array<int, array{path: string, size: int, sha: string}> $entries
+	 * @return array<int, array{state: string, reason: string, take: bool, where: string}>
+	 */
+	public function preview(?int $base, array $entries): array
+	{
+		$this->manage();
+		$this->folderExists($base);
+		$state = $this->state();
+		$depth = $base === null ? 0 : count(self::chain($state['folders'], $base));
+		$valid = static fn($sha): string => is_string($sha) && preg_match('/^[0-9a-f]{64}$/D', $sha) ? $sha : '';
+		$known = [];
+		foreach ($state['versions'] as $version) $known[$version['sha256']] = (int)$version['knowledgeid'];
+		$seen = $result = [];
+		foreach ($entries as $index => $entry) {
+			$skip = static fn(string $reason): array => ['state' => 'skipped', 'reason' => $reason, 'take' => false, 'where' => ''];
+			$path = self::relative(is_string($entry['path'] ?? null) ? $entry['path'] : '', $depth);
+			$size = is_int($entry['size'] ?? null) ? $entry['size'] : -1;
+			$sha = $valid($entry['sha'] ?? null);
+			if ($path === null) $result[$index] = $skip('path');
+			elseif (self::system($path['name'])) $result[$index] = $skip('system');
+			elseif (Mail_Service_Text::named($path['name']) === null) $result[$index] = $skip('type');
+			elseif ($size <= 0) $result[$index] = $skip('empty');
+			elseif ($size > Mail_Service_Text::SIZE) $result[$index] = $skip('size');
+			elseif ($sha !== '' && isset($seen[$sha])) $result[$index] = ['state' => 'unclear', 'reason' => 'twice', 'take' => false, 'where' => $seen[$sha]];
+			else {
+				if ($sha !== '') $seen[$sha] = $entry['path'];
+				$folder = $this->find($base, $path['folders']);
+				if ($sha !== '' && isset($known[$sha])) {
+					$places = $state['places'][$known[$sha]] ?? [];
+					$here = $folder !== false && ($folder === null ? !$places : in_array($folder, $places, true));
+					$result[$index] = $here ? ['state' => 'unchanged', 'reason' => '', 'take' => false, 'where' => '']
+						: ['state' => 'unclear', 'reason' => 'elsewhere', 'take' => true, 'where' => $places ? implode(' / ', $this->path($places[0], $this->visibleFolders())) : ''];
+				} else {
+					$version = $folder !== false && $this->target($folder, $path['name'], Mail_Service_Knowledge::prefill($path['name'], '')['title']) !== null;
+					$result[$index] = ['state' => $version ? 'version' : 'new', 'reason' => '', 'take' => true, 'where' => ''];
+				}
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Stores one file of a chosen folder (path as relative() takes it) below $base, for managers, creating its folders
+	 * where they are missing (an existing folder of the same name is used, regardless of case). What the content is
+	 * decides, not the name alone (Mail_Service_Text::format()). Result as add(), or ['result' => 'skipped', 'reason' =>
+	 * path, system, type, macros, defect, empty, size].
+	 */
+	public function import(?int $base, string $path, string $contenttype, string $bytes): array
+	{
+		$this->manage();
+		$this->folderExists($base);
+		$relative = self::relative($path, $base === null ? 0 : count(self::chain($this->state()['folders'], $base)));
+		if ($relative === null) return ['result' => 'skipped', 'reason' => 'path'];
+		if (self::system($relative['name'])) return ['result' => 'skipped', 'reason' => 'system'];
+		$format = Mail_Service_Text::format($relative['name'], $contenttype, $bytes);
+		if (isset($format['reason'])) return ['result' => 'skipped', 'reason' => $format['reason']];
+		$folder = $base;
+		foreach ($relative['folders'] as $name) {
+			$found = $this->find($folder, [$name]);
+			$folder = $found === false ? $this->createFolder($folder, $name) : $found;
+		}
+		return $this->add($relative['name'], Mail_Service_Text::FORMATS[$format['kind']][0], $bytes, $format['kind'], $folder);
 	}
 
 	/**

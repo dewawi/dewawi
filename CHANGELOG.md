@@ -295,6 +295,20 @@ Entwicklungsstand.
   ältere Vorschläge, Entwürfe und Auszüge auch bei sofortiger Neuvergabe abgelehnt oder zur Prüfung
   markiert werden. Leser sehen weder Namen noch Anzahl verborgener Dokumente. Nur das eigene
   Unternehmen. Siehe [Unterlagen](docs/documents.md).
+- Unterlagen: ganze Ordner mit Unterordnern übernehmen (nur der gewählte Ordner, Pfade nur als
+  Ordner darunter, höchstens 12 Ebenen, nie Speicherort). Vorab nennt die Seite je Datei *Neu*, *Neue
+  Fassung*, *Unverändert*, *Unklar* oder *Übersprungen* mit Grund, dann werden die Dateien in
+  Portionen unterhalb der PHP-Grenzen mit Fortschritt übertragen; *Anhalten* und *Fortsetzen*, je
+  Datei ein Ergebnis, ein Fehler beendet den Import nicht. Erneutes Wählen überspringt Vorhandenes
+  (am Inhalt erkannt), Unverändertes wird keine zweite Fassung, lokal Fehlendes wird nicht gelöscht.
+  Neben PDF und Text werden PNG, JPEG, DOCX, XLSX, PPTX und ODS geprüft abgelegt (*nur abgelegt*,
+  nicht gelesen); Inhalt muss zur Endung passen, Makros, Skripte und ActiveX werden abgewiesen,
+  nichts wird entpackt oder ausgeführt. Dateipakete: benannte Auswahl von Unterlagen (z. B. *K40 B ·
+  Angebotsunterlagen*) aus der Mehrfachauswahl, mit je Sprache vorgeschlagener gültiger Fassung und
+  gekennzeichneten fehlenden, mehrdeutigen oder nicht versendbaren Positionen; Herausnehmen oder
+  Auflösen lässt die Unterlagen bestehen, keine Kopie, keine ZIP-Datei. Die Ordnerauswahl der Seite
+  *Firmenwissen* führt jetzt in die Unterlagen. Siehe
+  [Unterlagen](docs/documents.md#uploading-files-and-whole-folders).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
   *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten
@@ -1042,6 +1056,9 @@ Entwicklungsstand.
   `mailknowledgelog`. Datenänderung: vorhandene Dokumente erhalten `readers = 'email'`, also genau
   ihre bisherige Reichweite (alle mit E-Mail-Zugang); Freigaben, Revisionen und Protokoll bleiben,
   kein Ordner wird angelegt, kein Recht erteilt.
+- Migration `1.1.9-1.2.0/033-mail-document-packages.sql` (hängt von 032 ab): leere Tabellen
+  `mailknowledgepackage` und `mailknowledgepackageitem` (Dateipakete) mit mandantengebundenen
+  Fremdschlüsseln; keine Datenänderung, läuft über den Browserweg der Aktualisierung.
 
 ### Upgrade-Hinweise
 

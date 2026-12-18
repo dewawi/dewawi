@@ -23,10 +23,8 @@ $time = fn(?string $value) => $value ? gmdate('Y-m-d H:i', strtotime($value . ' 
 				<label class="dw-label" for="dw-knowledge-files"><?php echo $e($t('ADMIN_KNOWLEDGE_FILES')); ?></label>
 				<input class="dw-input" type="file" id="dw-knowledge-files" name="files[]" multiple accept=".pdf,.txt,application/pdf,text/plain" aria-describedby="dw-knowledge-files-help">
 			</div>
-			<div class="dw-field">
-				<label class="dw-label" for="dw-knowledge-folder"><?php echo $e($t('ADMIN_KNOWLEDGE_FOLDER')); ?></label>
-				<input class="dw-input" type="file" id="dw-knowledge-folder" name="files[]" multiple webkitdirectory aria-describedby="dw-knowledge-files-help">
-			</div>
+			<?php // Whole folders keep their subfolders only in the documents, which check and send them in parts. ?>
+			<p class="dw-field__description"><a href="<?php echo $e($this->url(['controller' => 'documents', 'action' => 'index'], null, true)); ?>" data-knowledge-folder><?php echo $e($t('ADMIN_KNOWLEDGE_FOLDER')); ?></a></p>
 			<p class="dw-field__description" data-knowledge-new-readers><?php echo $e($t('ADMIN_KNOWLEDGE_NEW_READERS')); ?></p>
 			<p class="dw-field__description" id="dw-knowledge-files-help"><?php echo $e(sprintf($t('ADMIN_KNOWLEDGE_FILES_HELP'), Mail_Service_Knowledge::FILES, (int)(Mail_Service_Text::SIZE / 1048576), Mail_Service_Text::PAGES)); ?></p>
 			<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($t('ADMIN_KNOWLEDGE_UPLOAD_BUTTON')); ?></button>

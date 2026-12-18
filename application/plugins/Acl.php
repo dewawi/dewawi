@@ -73,7 +73,7 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 
 		// The documents decide reading and managing per user themselves (Application_Service_Documents::role()).
 		if ($module === 'default' && $controller === 'documents') {
-			if (!in_array($request->getActionName(), ['index', 'view', 'file', 'folder', 'place', 'rules', 'details', 'upload', 'withdraw', 'assign'], true)) $this->denyAccess($request);
+			if (!in_array($request->getActionName(), ['index', 'view', 'file', 'package', 'folder', 'place', 'rules', 'details', 'upload', 'import', 'withdraw', 'assign', 'packages'], true)) $this->denyAccess($request);
 			return;
 		}
 

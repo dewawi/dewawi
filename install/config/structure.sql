@@ -4431,6 +4431,36 @@ CREATE TABLE `mailknowledgeplace` (
   CONSTRAINT `mailknowledgeplace_folder` FOREIGN KEY (`folderid`) REFERENCES `mailknowledgefolder` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE `mailknowledgepackage` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  `modified` datetime NOT NULL,
+  `modifiedby` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_id` (`clientid`, `id`),
+  KEY `client_name` (`clientid`, `name`),
+  CONSTRAINT `mailknowledgepackage_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailknowledgepackageitem` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `packageid` int(11) NOT NULL,
+  `knowledgeid` int(11) NOT NULL,
+  `position` int(11) NOT NULL DEFAULT 0,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `package_knowledge` (`packageid`, `knowledgeid`),
+  KEY `client_package` (`clientid`, `packageid`),
+  KEY `knowledge` (`knowledgeid`),
+  CONSTRAINT `mailknowledgepackageitem_package` FOREIGN KEY (`clientid`, `packageid`) REFERENCES `mailknowledgepackage` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `mailknowledgepackageitem_knowledge` FOREIGN KEY (`knowledgeid`) REFERENCES `mailknowledge` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE `mailknowledgepassage` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,

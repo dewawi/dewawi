@@ -4,9 +4,10 @@
  * Local text of a document (an attachment of a message or a file of the tenant's knowledge, Mail_Service_Knowledge), page
  * by page, without any external service. Text PDFs are read by the optional poppler `pdftotext` of the server, in its own
  * process without a shell, with a minimal environment, from a private temporary file and within limits of size, pages,
- * output, time and memory; plain text files are read directly. Other formats (scans need OCR; Office files: the readers
- * under library/Zend/Search/Lucene/Document read whole archive parts without a limit and leave out tables) are not
- * offered. Nothing is ever executed from the document: no links followed, no macros, no formulas; its text is foreign data.
+ * output, time and memory; plain text files are read directly. Images and Office files (format()) are stored only: scans
+ * need OCR, and the Office readers under library/Zend/Search/Lucene/Document read whole archive parts without a limit
+ * and leave out tables. Nothing is ever executed from the document: no links followed, no macros, no formulas, no
+ * archive unpacked; its text is foreign data.
  *
  * Operators may name the reader in the private configs/mail.ini (`[documents] pdftotext = /path/to/pdftotext`, or `off`);
  * without an entry the usual system paths are tried. Without a reader a PDF gets the status unavailable and everything
@@ -23,6 +24,21 @@ final class Mail_Service_Text
 	private const PAGE_TEXT = 20;
 	private const READERS = ['/usr/bin/pdftotext', '/usr/local/bin/pdftotext'];
 	private const LIMITER = '/usr/bin/prlimit';
+	// The formats of the tenant's documents: kind => [content type, extensions]. pdf and text are read, the others stored only.
+	public const FORMATS = [
+		'pdf' => ['application/pdf', ['pdf']],
+		'text' => ['text/plain', ['txt']],
+		'png' => ['image/png', ['png']],
+		'jpeg' => ['image/jpeg', ['jpg', 'jpeg']],
+		'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', ['docx']],
+		'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ['xlsx']],
+		'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', ['pptx']],
+		'ods' => ['application/vnd.oasis.opendocument.spreadsheet', ['ods']],
+	];
+	public const IMAGES = ['png', 'jpeg'];
+	// The main part an Office Open XML file of a kind has.
+	private const OFFICE = ['docx' => 'word/document.xml', 'xlsx' => 'xl/workbook.xml', 'pptx' => 'ppt/presentation.xml'];
+	private const ENTRIES = 5000;
 
 	/**
 	 * What kind of document a file is, by its first bytes and then its declared type and name: pdf, text or null (not
@@ -35,6 +51,62 @@ final class Mail_Service_Text
 		if ($extension === 'pdf' || strtolower($contenttype) === 'application/pdf') return 'pdf';
 		if ((strtolower($contenttype) === 'text/plain' || $extension === 'txt') && !str_contains(substr($head, 0, 8192), "\0")) return 'text';
 		return null;
+	}
+
+	/** The kind of FORMATS a file name says, or null. */
+	public static function named(string $filename): ?string
+	{
+		$extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+		foreach (self::FORMATS as $kind => [, $extensions]) if (in_array($extension, $extensions, true)) return $kind;
+		return null;
+	}
+
+	/**
+	 * What a file of the tenant's documents is, by its content, which must agree with its name: ['kind' => a kind of
+	 * FORMATS] or ['reason' => why it is not taken]: type (no format of FORMATS, or its name says another one), macros
+	 * (an Office file with macros, scripts or ActiveX), defect (not readable as its kind), size, empty. Office files are
+	 * archives: their parts are only listed and two small ones read, never unpacked or loaded.
+	 * @return array{kind?: string, reason?: string}
+	 */
+	public static function format(string $filename, string $contenttype, string $bytes): array
+	{
+		if ($bytes === '') return ['reason' => 'empty'];
+		if (strlen($bytes) > self::SIZE) return ['reason' => 'size'];
+		$named = self::named($filename);
+		$is = static fn(string $kind): array => $named === $kind ? ['kind' => $kind] : ['reason' => 'type'];
+		if ($named === null) return ['reason' => 'type'];
+		if (str_starts_with(ltrim(substr($bytes, 0, 1024)), '%PDF-')) return $is('pdf');
+		if ($named === 'pdf') return ['reason' => 'defect'];
+		if (str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) return @getimagesizefromstring($bytes) ? $is('png') : ['reason' => 'defect'];
+		if (str_starts_with($bytes, "\xFF\xD8\xFF")) return @getimagesizefromstring($bytes) ? $is('jpeg') : ['reason' => 'defect'];
+		if (str_starts_with($bytes, "PK\x03\x04")) return self::office($bytes, $is);
+		if ($named === 'text') return self::kind($filename, $contenttype, substr($bytes, 0, 8192)) === 'text' ? ['kind' => 'text'] : ['reason' => 'defect'];
+		return ['reason' => 'defect'];
+	}
+
+	// An Office archive by its listed parts; nothing in it is unpacked or run.
+	private static function office(string $bytes, callable $is): array
+	{
+		$temporary = tempnam(sys_get_temp_dir(), 'dewawi-office-');
+		if ($temporary === false) return ['reason' => 'defect'];
+		try {
+			if (file_put_contents($temporary, $bytes) !== strlen($bytes)) return ['reason' => 'defect'];
+			$zip = new ZipArchive();
+			if ($zip->open($temporary, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) return ['reason' => 'defect'];
+			try {
+				if ($zip->numFiles < 1 || $zip->numFiles > self::ENTRIES) return ['reason' => 'defect'];
+				$names = [];
+				for ($index = 0; $index < $zip->numFiles; $index++) $names[] = (string)$zip->getNameIndex($index);
+				foreach ($names as $name) if (preg_match('~(^|/)(vbaProject\.bin|vbaData\.xml|activeX/|Basic/|Scripts/)~i', $name)) return ['reason' => 'macros'];
+				// OpenDocument: the first part names the type.
+				if ($names[0] === 'mimetype') return (string)$zip->getFromIndex(0, 128) === self::FORMATS['ods'][0] && in_array('content.xml', $names, true) ? $is('ods') : ['reason' => 'type'];
+				$types = in_array('[Content_Types].xml', $names, true) ? (string)$zip->getFromName('[Content_Types].xml', 1048576) : '';
+				if ($types === '') return ['reason' => 'defect'];
+				if (stripos($types, 'macroEnabled') !== false) return ['reason' => 'macros'];
+				foreach (self::OFFICE as $kind => $part) if (in_array($part, $names, true)) return $is($kind);
+				return ['reason' => 'type'];
+			} finally { $zip->close(); }
+		} finally { @unlink($temporary); }
 	}
 
 	/** The PDF reader to use: an executable absolute path, or null when there is none or the operator switched it off. */
@@ -53,8 +125,8 @@ final class Mail_Service_Text
 	/**
 	 * The text of a document by page. status: ok (every page read has text), partial (pages without text, or more pages
 	 * than PAGES: named in missing and more), scan (no page has text), protected (password or copying not allowed),
-	 * defect (not readable as its kind), limit (too large, too much text or too slow), unavailable (no PDF reader) or
-	 * unsupported. pages: page number => text of the pages read (also empty ones); missing: pages without text.
+	 * defect (not readable as its kind), limit (too large, too much text or too slow), unavailable (no PDF reader), image
+	 * or office (stored only, FORMATS) or unsupported. pages: page number => text of the pages read (also empty ones); missing: pages without text.
 	 * @return array{status: string, pages: array<int, string>, missing: int[], more: bool}
 	 */
 	public static function extract(string $kind, string $bytes): array
@@ -68,6 +140,8 @@ final class Mail_Service_Text
 			$text = self::clean($text);
 			return self::letters($text) < self::PAGE_TEXT ? ['status' => 'scan', 'pages' => [1 => $text], 'missing' => [1], 'more' => false] : ['status' => 'ok', 'pages' => [1 => $text], 'missing' => [], 'more' => false];
 		}
+		if (in_array($kind, self::IMAGES, true)) return $none('image');
+		if (isset(self::FORMATS[$kind]) && $kind !== 'pdf') return $none('office');
 		if ($kind !== 'pdf') return $none('unsupported');
 		if (!str_starts_with(ltrim(substr($bytes, 0, 1024)), '%PDF-')) return $none('defect');
 		$reader = self::reader();

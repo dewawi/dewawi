@@ -1,0 +1,75 @@
+<?php
+// A package of documents (DocumentsController::packageAction()): per document the version proposed for the language
+// chosen, with what keeps it from being sent. Managers also take documents out, rename or dissolve the package; the
+// documents themselves stay. Forms post explicitly.
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$list = fn(string $action, array $query = []) => $this->url(['controller' => 'documents', 'action' => $action], 'default', true) . ($query ? '?' . http_build_query($query) : '');
+$package = $this->package;
+$id = (int)$package['id'];
+$back = '/documents/package/id/' . $id . '?language=' . $package['language'];
+$manager = $this->manager;
+$size = fn(int $bytes) => $bytes >= 1048576 ? number_format($bytes / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($bytes / 1024)) . ' KB';
+$this->headTitle($package['name']);
+$notice = $this->notice;
+?>
+<article class="dw-documents dw-documents__document" data-documents-package="<?php echo $id; ?>">
+<?php if ($notice): ?>
+	<?php if ($notice['type'] === 'error'): ?><p class="dw-alert dw-alert--danger" role="alert" data-documents-notice="error"><?php echo $e($t($notice['key'])); ?></p>
+	<?php else: ?><p class="dw-alert dw-alert--<?php echo $notice['type']; ?>" role="status" data-documents-notice="<?php echo $e($notice['key']); ?>"><?php echo $e(sprintf($t('DOCSTORE_NOTICE_' . strtoupper($notice['key'])), $notice['count'])); ?></p><?php endif; ?>
+<?php endif; ?>
+	<nav class="dw-documents__path" aria-label="<?php echo $e($t('DOCSTORE_PATH')); ?>"><ol>
+		<li><a href="<?php echo $e($list('index')); ?>"><?php echo $e($t('DOCUMENTS')); ?></a></li>
+		<li><?php echo $e($t('DOCSTORE_PACKAGES')); ?></li>
+	</ol></nav>
+	<h2><?php echo $e($package['name']); ?></h2>
+	<?php // The language the versions are proposed for; the other one is a link. ?>
+	<p class="dw-documents__buttons" role="group" aria-label="<?php echo $e($t('DOCSTORE_PACKAGE_LANGUAGE')); ?>"><?php echo $e($t('DOCSTORE_PACKAGE_LANGUAGE')); ?>:
+		<?php foreach (Mail_Service_Knowledge::LANGUAGES as $language): ?>
+		<?php if ($language === $package['language']): ?><strong aria-current="true"><?php echo $e(strtoupper($language)); ?></strong>
+		<?php else: ?><a href="<?php echo $e($list('package') . '/id/' . $id . '?language=' . $language); ?>" data-documents-language="<?php echo $language; ?>"><?php echo $e(strtoupper($language)); ?></a><?php endif; ?>
+		<?php endforeach; ?></p>
+	<?php if ($package['partial']): ?><p class="dw-documents__note" data-documents-partial><?php echo $e($t('DOCSTORE_PACKAGE_PARTIAL')); ?></p><?php endif; ?>
+	<?php if (!$package['items']): ?>
+	<p class="dw-documents-muted" data-documents-empty><?php echo $e($t('DOCSTORE_PACKAGE_EMPTY')); ?></p>
+	<?php else: ?>
+	<div class="dw-table-wrap">
+		<table class="dw-table dw-documents__table">
+			<thead><tr><th scope="col" class="dw-documents__name"><?php echo $e($t('DOCSTORE_FILE')); ?></th><th scope="col"><?php echo $e($t('DOCSTORE_PACKAGE_PROPOSED')); ?></th><?php if ($manager): ?><th scope="col"><span class="dw-documents-sr"><?php echo $e($t('DOCSTORE_PACKAGE_REMOVE')); ?></span></th><?php endif; ?></tr></thead>
+			<tbody>
+			<?php foreach ($package['items'] as $item): $document = $item['document']; $version = $item['version']; ?>
+			<tr data-documents-item="<?php echo (int)$document['id']; ?>" data-state="<?php echo $e($item['state']); ?>">
+				<td class="dw-documents__name" data-label="<?php echo $e($t('DOCSTORE_FILE')); ?>"><a class="dw-documents__title" href="<?php echo $e($list('view') . '/id/' . (int)$document['id']); ?>"><?php echo $e($document['title']); ?></a>
+					<div class="dw-documents-muted"><?php echo $e(implode(' · ', array_filter([$document['manufacturer'], $document['model'], $document['itemnumber'], $document['doctype'] !== '' ? $t('DOCSTORE_KIND_' . strtoupper($document['doctype'])) : '']))); ?></div></td>
+				<td data-label="<?php echo $e($t('DOCSTORE_PACKAGE_PROPOSED')); ?>">
+					<?php if ($version): ?><a href="<?php echo $e($list('file', ['id' => (int)$version['id']])); ?>" data-documents-proposed="<?php echo (int)$version['id']; ?>"><?php echo $e($version['filename']); ?></a>
+					<div class="dw-documents-muted"><?php echo $e(implode(' · ', array_filter([$version['label'], $version['language'] ? strtoupper($version['language']) : '', $size((int)$version['size'])]))); ?></div><?php endif; ?>
+					<?php if ($item['state'] === 'ambiguous'): ?><div><?php echo $e($t('DOCSTORE_PACKAGE_AMBIGUOUS')); ?> <?php echo implode(', ', array_map(fn(array $option) => '<a href="' . $e($list('file', ['id' => (int)$option['id']])) . '">' . $e(strtoupper((string)$option['language']) . ': ' . $option['filename']) . '</a>', $item['versions'])); ?></div><?php endif; ?>
+					<?php if ($item['state'] !== 'ok'): ?><div class="dw-documents__note<?php echo $item['state'] === 'language' ? '' : ' dw-documents__note--check'; ?>"><?php echo $e(sprintf($t('DOCSTORE_PACKAGE_STATE_' . strtoupper($item['state'])), strtoupper((string)($version['language'] ?? '')))); ?></div><?php endif; ?></td>
+				<?php if ($manager): ?><td><form method="post" action="<?php echo $e($list('packages')); ?>" data-autosave="false"><input type="hidden" name="op" value="remove"><input type="hidden" name="id" value="<?php echo $id; ?>">
+					<input type="hidden" name="document" value="<?php echo (int)$document['id']; ?>"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+					<button class="dw-btn" type="submit" data-documents-package-remove aria-label="<?php echo $e(sprintf($t('DOCSTORE_PACKAGE_REMOVE_ONE'), $document['title'])); ?>"><?php echo $e($t('DOCSTORE_PACKAGE_REMOVE')); ?></button></form></td><?php endif; ?>
+			</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+	</div>
+	<?php endif; ?>
+	<?php if ($manager): ?>
+	<details class="dw-documents__fold">
+		<summary><?php echo $e($t('DOCSTORE_PACKAGE_MANAGE')); ?></summary>
+		<p class="dw-field__description"><?php echo $e($t('DOCSTORE_PACKAGE_ADD_HELP')); ?></p>
+		<form class="dw-documents__form" method="post" action="<?php echo $e($list('packages')); ?>" data-autosave="false">
+			<input type="hidden" name="op" value="rename"><input type="hidden" name="id" value="<?php echo $id; ?>"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+			<label class="dw-label" for="dw-documents-package-name"><?php echo $e($t('DOCSTORE_PACKAGE_NAME')); ?></label>
+			<div class="dw-documents__inline"><input class="dw-input" id="dw-documents-package-name" name="name" value="<?php echo $e($package['name']); ?>" maxlength="<?php echo Application_Service_DocumentPackages::NAME; ?>" required>
+				<button class="dw-btn" type="submit"><?php echo $e($t('DOCSTORE_RENAME_SAVE')); ?></button></div>
+		</form>
+		<form class="dw-documents__form" method="post" action="<?php echo $e($list('packages')); ?>" data-autosave="false">
+			<input type="hidden" name="op" value="dissolve"><input type="hidden" name="id" value="<?php echo $id; ?>"><input type="hidden" name="back" value="<?php echo $e($back); ?>">
+			<p class="dw-field__description"><?php echo $e($t('DOCSTORE_PACKAGE_DISSOLVE_HELP')); ?></p>
+			<button class="dw-btn" type="submit" data-documents-package-dissolve><?php echo $e($t('DOCSTORE_PACKAGE_DISSOLVE')); ?></button>
+		</form>
+	</details>
+	<?php endif; ?>
+</article>

@@ -39,6 +39,7 @@ $facts = function (array $document) use ($t): string {
 };
 $version = fn(?array $version) => $version ? trim(($version['label'] !== '' ? $version['label'] : '–') . ($version['language'] ? ' · ' . strtoupper($version['language']) : '')) : '–';
 $notice = $this->notice;
+$accept = implode(',', array_map(static fn(string $extension) => '.' . $extension, array_merge(...array_column(Mail_Service_Text::FORMATS, 1))));
 ?>
 <div class="dw-documents" data-documents>
 <?php if ($notice): ?>
@@ -55,6 +56,10 @@ $notice = $this->notice;
 		<?php echo $tree($this->tree); ?>
 		<?php if ($this->unplaced): ?><a class="dw-documents-tree__link<?php echo $folderId === 0 ? ' is-active' : ''; ?>" href="<?php echo $e($list('index', ['folder' => 0])); ?>" data-documents-folder="0"><?php echo $e($t('DOCSTORE_UNPLACED')); ?> <span class="dw-documents-count"><?php echo (int)$this->unplaced; ?></span></a><?php endif; ?>
 		<?php if (!$this->tree && !$this->unplaced): ?><p class="dw-documents-muted"><?php echo $e($t('DOCSTORE_NO_FOLDERS')); ?></p><?php endif; ?>
+		<?php if ($this->packages): ?>
+		<h3 class="dw-documents-nav__heading"><?php echo $e($t('DOCSTORE_PACKAGES')); ?></h3>
+		<ul class="dw-documents-tree"><?php foreach ($this->packages as $package): ?><li class="dw-documents-tree__item"><a class="dw-documents-tree__link" href="<?php echo $e($list('package') . '/id/' . $package['id']); ?>" data-documents-package-link="<?php echo $package['id']; ?>"><?php echo $e($package['name']); ?> <span class="dw-documents-count"><?php echo $package['count']; ?></span></a></li><?php endforeach; ?></ul>
+		<?php endif; ?>
 	</nav>
 </details>
 <section class="dw-documents-main dw-documents__main" aria-labelledby="dw-documents-title">
@@ -95,15 +100,31 @@ $notice = $this->notice;
 			</details>
 			<details class="dw-documents__pop" data-documents-upload>
 				<summary class="dw-btn dw-btn--primary"><?php echo $e($t('DOCSTORE_UPLOAD')); ?></summary>
-				<div class="dw-documents__panel">
+				<div class="dw-documents__panel dw-documents__panel--wide">
+					<?php // Files or a whole folder: checked first, then sent in parts (js/documents.js); without script the files are posted at once. ?>
 					<form class="dw-documents__form" method="post" action="<?php echo $e($list('upload')); ?>" enctype="multipart/form-data" data-autosave="false">
 						<?php if ($folderId): ?><input type="hidden" name="folder" value="<?php echo (int)$folderId; ?>"><?php endif; ?>
-						<label class="dw-label" for="dw-documents-files"><?php echo $e($t($folderId ? 'DOCSTORE_UPLOAD_HERE' : 'DOCSTORE_UPLOAD_UNPLACED')); ?></label>
-						<input class="dw-input" type="file" id="dw-documents-files" name="files[]" multiple accept=".pdf,.txt,application/pdf,text/plain" aria-describedby="dw-documents-files-help">
 						<?php // Who sees new files here, said before the upload. ?>
 						<p class="dw-field__description" id="dw-documents-files-help" data-documents-new-readers="<?php echo $folderId && $current['rules']['readers']['effective'] ? 'staff' : 'managers'; ?>"><?php
-							echo $e(sprintf($t('DOCSTORE_UPLOAD_HELP'), $decision('readers', $folderId && $current['rules']['readers']['effective']), Mail_Service_Knowledge::FILES, (int)(Mail_Service_Text::SIZE / 1048576))); ?></p>
-						<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($t('DOCSTORE_UPLOAD_START')); ?></button>
+							echo $e(sprintf($t('DOCSTORE_UPLOAD_HELP'), $decision('readers', $folderId && $current['rules']['readers']['effective']), (int)(Mail_Service_Text::SIZE / 1048576))); ?></p>
+						<div class="dw-documents__choose">
+							<label class="dw-label" for="dw-documents-files"><?php echo $e($t($folderId ? 'DOCSTORE_UPLOAD_HERE' : 'DOCSTORE_UPLOAD_UNPLACED')); ?></label>
+							<input class="dw-input" type="file" id="dw-documents-files" name="files[]" multiple accept="<?php echo $e($accept); ?>" aria-describedby="dw-documents-files-help">
+							<label class="dw-label" for="dw-documents-folder" data-documents-folder-pick hidden><?php echo $e($t('DOCSTORE_UPLOAD_FOLDER')); ?></label>
+							<input class="dw-input" type="file" id="dw-documents-folder" webkitdirectory multiple hidden aria-describedby="dw-documents-files-help">
+						</div>
+						<button class="dw-btn dw-btn--primary" type="submit" data-documents-upload-send><?php echo $e($t('DOCSTORE_UPLOAD_START')); ?></button>
+						<div class="dw-documents__import" data-documents-import="<?php echo $e($list('import')); ?>" data-limits="<?php echo $e(json_encode($this->limits)); ?>" hidden
+							<?php foreach (['checking', 'failed', 'take', 'continue', 'running', 'paused', 'finished', 'stopping', 'lost', 'nothing'] as $key) echo ' data-' . $key . '="' . $e($t('DOCSTORE_IMPORT_JS_' . strtoupper($key))) . '"'; ?>>
+							<p class="dw-documents__import-summary" data-import-summary role="status" aria-live="polite"></p>
+							<progress class="dw-documents__progress" hidden></progress>
+							<p class="dw-documents__import-state" data-import-state aria-live="polite"></p>
+							<div class="dw-documents__inline">
+								<button class="dw-btn dw-btn--primary" type="button" data-import-start hidden></button>
+								<button class="dw-btn" type="button" data-import-halt hidden><?php echo $e($t('DOCSTORE_IMPORT_HALT')); ?></button>
+							</div>
+							<details class="dw-documents__import-details"><summary><?php echo $e($t('DOCSTORE_IMPORT_EACH')); ?></summary><ol class="dw-documents__import-list" data-import-list></ol></details>
+						</div>
 					</form>
 				</div>
 			</details>
@@ -230,6 +251,19 @@ $notice = $this->notice;
 				</div>
 			</details>
 			<?php endif; ?>
+			<?php // A package names a choice of documents to use together; the documents are not copied. ?>
+			<details class="dw-documents__pop" data-documents-to-package>
+				<summary class="dw-btn"><?php echo $e($t('DOCSTORE_TO_PACKAGE')); ?></summary>
+				<div class="dw-documents__panel">
+					<label class="dw-label" for="dw-documents-package"><?php echo $e($t('DOCSTORE_PACKAGE')); ?></label>
+					<select class="dw-select" id="dw-documents-package" name="package"><?php foreach ($this->packages as $package): ?><option value="<?php echo $package['id']; ?>"><?php echo $e($package['name']); ?></option><?php endforeach; ?>
+						<option value="new"<?php echo $this->packages ? '' : ' selected'; ?>><?php echo $e($t('DOCSTORE_PACKAGE_NEW')); ?></option></select>
+					<label class="dw-label" for="dw-documents-package-new"><?php echo $e($t('DOCSTORE_PACKAGE_NEW_NAME')); ?></label>
+					<input class="dw-input" id="dw-documents-package-new" name="name" maxlength="<?php echo Application_Service_DocumentPackages::NAME; ?>" placeholder="<?php echo $e($t('DOCSTORE_PACKAGE_EXAMPLE')); ?>">
+					<div class="dw-documents__buttons"><button class="dw-btn dw-btn--primary" type="submit" name="op" value="add" formaction="<?php echo $e($list('packages')); ?>" data-documents-package-save><?php echo $e($t('DOCSTORE_PACKAGE_SAVE')); ?></button></div>
+					<p class="dw-field__description"><?php echo $e($t('DOCSTORE_PACKAGE_HELP')); ?></p>
+				</div>
+			</details>
 			<details class="dw-documents__pop">
 				<summary class="dw-btn"><?php echo $e($t('DOCSTORE_OWN_RULES')); ?></summary>
 				<div class="dw-documents__panel">
