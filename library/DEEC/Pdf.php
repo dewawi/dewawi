@@ -589,6 +589,7 @@ class DEEC_Pdf
 			'attributesByGroup' => $data['attributesByGroup'] ?? [],
 			'settings' => $data['settings'],
 			'openPrices' => $data['openPrices'] ?? [],
+			'optionsChecked' => !empty($data['optionsChecked']),
 			'extra' => [
 				'items' => $data['items'] ?? [],
 				'categories' => $data['categories'] ?? [],

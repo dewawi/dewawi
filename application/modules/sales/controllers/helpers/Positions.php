@@ -53,6 +53,8 @@ class Application_Controller_Action_Helper_Positions extends Zend_Controller_Act
 		$optionSetsDb = new Items_Model_DbTable_Itemoptset();
 		$priceRuleHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('PriceRule');
 
+		// One array of the rows: iterating the same rowset again per main position would end this loop after the first one.
+		$positions = is_array($positions) ? $positions : iterator_to_array($positions);
 		foreach($positions as $position) {
 			if($position->itemid && !$position->masterid) {
 				$hidden = $this->replacedOptions($optionsDb->getPositions($position->itemid), $positions, (int)$position->id);

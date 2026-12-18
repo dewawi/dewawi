@@ -182,6 +182,7 @@
 	'DOCUMENTS_SUBTOTAL' => 'Nettobetrag',
 	'DOCUMENTS_TAXES' => 'Umsatzsteuer',
 	'DOCUMENTS_TOTAL' => 'Gesamtbetrag',
+	'DOCUMENTS_TOTAL_KNOWN_ONLY' => 'Die Summe enthält nur Positionen mit bekanntem Preis.',
 	'DOCUMENTS_INVOICE_TOTAL' => 'Rechnungsbetrag',
 	'DOCUMENTS_PREPAYMENT' => 'Erhaltene Anzahlung',
 	'DOCUMENTS_BALANCE' => 'Restbetrag',

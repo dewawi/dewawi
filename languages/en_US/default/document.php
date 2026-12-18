@@ -172,6 +172,7 @@
 	'DOCUMENTS_SUBTOTAL' => 'Subtotal',
 	'DOCUMENTS_TAXES' => 'Taxes',
 	'DOCUMENTS_TOTAL' => 'Total',
+	'DOCUMENTS_TOTAL_KNOWN_ONLY' => 'The total includes only positions with a known price.',
 	'DOCUMENTS_INVOICE_TOTAL' => 'Total',
 	'DOCUMENTS_PREPAYMENT' => 'Prepayment',
 	'DOCUMENTS_BALANCE' => 'Balance',

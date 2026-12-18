@@ -45,6 +45,7 @@ class Sales_Service_DocumentPayloadService
 		}
 
 		list($positions, $document, $optionsList, $optionSets, $positionSets) = $this->getPositions($document, $locale, $controller, empty($options['historical_snapshot']));
+		[$optionsList, $openPrices, $optionsChecked] = $this->configuredOptions($document, $controller, $optionsList, !empty($options['historical_snapshot']));
 
 		$payment = $this->buildPaymentData($document);
 
@@ -73,18 +74,30 @@ class Sales_Service_DocumentPayloadService
 			'positionSets' => empty($options['historical_snapshot']) ? $positionSets : [],
 			'footers' => $footers,
 			'settings' => $this->buildPdfSettings($document, $controller),
-			'openPrices' => empty($options['historical_snapshot']) ? $this->openPrices($document, $controller) : [],
+			'openPrices' => $openPrices,
+			'optionsChecked' => $optionsChecked,
 		];
 	}
 
-	// Chosen options of configured main positions whose selling price is still open: printed on request, never as free.
-	protected function openPrices(array $document, string $controller): array
+	// Configured documents: chosen options whose selling price is still open in a draft (printed on request with a hint at
+	// the total, never as free) and, in a quote, per main position only the options it can still take as an addition
+	// (standard equipment stays listed as included). Other documents and positions without accessible options keep their lists.
+	protected function configuredOptions(array $document, string $controller, array $options, bool $historical): array
 	{
-		if (!in_array($controller, Sales_Service_PositionConfiguration::DOCUMENTS, true)) return [];
+		if (!in_array($controller, Sales_Service_PositionConfiguration::DOCUMENTS, true)) return [$options, [], false];
 		$class = 'Sales_Model_DbTable_' . ucfirst($controller) . 'pos';
+		$positions = (new $class())->getPositions((int)$document['id']);
+		$configuration = Sales_Service_PositionConfiguration::forCurrentClient();
 		$open = [];
-		foreach (Sales_Service_PositionConfiguration::forCurrentClient()->evaluate((new $class())->getPositions((int)$document['id'])) as $state) $open += $state['open'];
-		return array_fill_keys(array_keys($open), true);
+		if (!$historical) foreach ($configuration->evaluate($positions) as $state) $open += $state['open'];
+		if ($controller !== 'quote') return [$options, array_fill_keys(array_keys($open), true), false];
+		$additions = $configuration->additions($positions);
+		// Standard equipment and options without a code (no rule can name them) keep their place in the list.
+		$kept = static fn($option): bool => $option->price === null || (is_numeric($option->price) && (float)$option->price === 0.0) || trim((string)$option->sku) === '';
+		foreach ($options as $positionId => $sets) if (isset($additions[$positionId])) foreach ($sets as $setId => $list) {
+			$options[$positionId][$setId] = array_values(array_filter($list, static fn($option): bool => $kept($option) || isset($additions[$positionId][trim((string)$option->sku)])));
+		}
+		return [$options, array_fill_keys(array_keys($open), true), true];
 	}
 
 	// Read-only export preflight; normal PDF generation never invokes these checks.

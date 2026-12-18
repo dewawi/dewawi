@@ -491,6 +491,15 @@ and `tests/ui/sales-equipment.py`.
 Quote print: the design data of a sized machine is plain text with one value per line (older
 texts with simple markup are printed as text). A chosen option whose price is still open prints
 "auf Anfrage" instead of an amount in a draft; finalization stays blocked until it is priced.
+The total block of such a draft then notes once "Die Summe enthält nur Positionen mit bekanntem
+Preis."; unchosen options, package contents, free texts and free positions do not add it. The
+optional equipment of a quote is listed per main position, headed with its visible position
+number, and decided from that machine's own sub-positions with the maintained option rules
+(`Sales_Service_PositionConfiguration::additions`): chosen or contained options, alternatives of
+the same group, exclusions in both directions, unavailable options, incomplete packages and options
+whose requirements are not met by the choice, package contents or standard equipment are not
+offered; accessories and services on request stay listed. Free texts, items of other clients and
+ambiguous codes count as no choice. Other documents keep their option lists.
 Without `pdfshowprices` no amount and no price state is printed, also not in the optional
 equipment list (`pdfshowoptions`); only an unavailable option keeps its state. A finalized quote is
 reprinted from its stored original, unchanged by later option, group or price changes. Test:

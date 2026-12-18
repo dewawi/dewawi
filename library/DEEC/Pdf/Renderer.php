@@ -12,6 +12,7 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 	private array $payload = [];
 	private bool $footerFlow = false;
 	private ?int $htmlStartPage = null;
+	private array $numbers = [];
 	protected $translate;
 
 	public function __construct(string $title = '', array $resourcePaths = [], array $markupPaths = [])
@@ -323,6 +324,7 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 				$this->flow($title,15,180,10,'B'); $this->y += 2;
 			}
 			foreach ($positions as $position) {
+				$this->numbers[(int)$position->id] = (string)$number;
 				$this->position($position,(string)$number);
 				$x = !empty($this->payload['settings']['showPrices']) ? 25 : 50;
 				$width = !empty($this->payload['settings']['showPrices']) ? 98 : 95;
@@ -465,7 +467,8 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 				$values[] = [$this->label('DOCUMENTS_BALANCE'),$doc['balance']];
 			}
 			$heights = array_map(fn($row)=>max(6,count($this->layout($row[0],39,9,'B'))*4+2,count($this->layout($row[1],24,9,'B'))*4+2),$values);
-			$needed = array_sum($heights)+4;
+			// Keeps the hint on an open price below the box on the same page.
+			$needed = array_sum($heights)+4+(!empty($this->payload['openPrices']) ? 6 : 0);
 			$this->room($needed);
 			$start = $start ?? $this->page->getPageID()+1;
 			$this->y += 4;
@@ -479,6 +482,8 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 			}
 			$this->line(120,$top,120,$this->y); $this->line(195,$top,195,$this->y);
 			$this->line(120,$this->y,195,$this->y);
+			// A chosen option of a draft whose price is still open is not part of the total.
+			if (!empty($this->payload['openPrices'])) { $this->y += 1.5; $this->flow($this->label('DOCUMENTS_TOTAL_KNOWN_ONLY'),120,75,8); }
 		}
 		if (!empty($this->payload['settings']['showFooter'])) {
 			$html = $this->footerHtml($doc['footer'] ?? ($this->payload['template']['footer'] ?? ''));
@@ -572,7 +577,8 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 			foreach ($this->payload['optionSets'][(int)$position->id] ?? [] as $set) {
 				$options = [];
 				foreach ($this->payload['options'][(int)$position->id][$set->id] ?? [] as $option) {
-					if ($this->included($option) === $included && ($included || empty($option->sku) || !in_array($option->sku,$skus,true))) $options[] = $option;
+					// Options of a checked quote are already the additions of this main position; elsewhere chosen codes are skipped.
+					if ($this->included($option) === $included && ($included || !empty($this->payload['optionsChecked']) || empty($option->sku) || !in_array($option->sku,$skus,true))) $options[] = $option;
 				}
 				if ($options) $groups[] = [$position,$set,$options];
 			}
@@ -586,7 +592,9 @@ class DEEC_Pdf_Renderer extends Com\Tecnick\Pdf\Tcpdf
 		}
 		foreach ($groups as [$position,$set,$options]) {
 			$this->room(20);
-			$this->flow(($included ? 'Eigenschaften und bereits inkludierte Ausstattung für ' : 'Optionale Ausstattung für ').$position->sku.' '.$position->title,15,175,$included ? 13 : 10,'B');
+			// The visible position number tells identical machines apart.
+			$number = isset($this->numbers[(int)$position->id]) ? $this->label('DOCUMENTS_POSITION').' '.$this->numbers[(int)$position->id].' – ' : '';
+			$this->flow(($included ? 'Eigenschaften und bereits inkludierte Ausstattung für ' : 'Optionale Ausstattung für ').$number.$position->sku.' '.$position->title,15,175,$included ? 13 : 10,'B');
 			if (!$included) {
 				$this->room(8);
 				$h = max($this->text($set->title ?? '',15,$this->y,145,10,'B'),$this->text('- optional -',160,$this->y,30,10,'B','R'));

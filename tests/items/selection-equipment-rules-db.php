@@ -218,7 +218,8 @@
 	$check($offer($value($m,['P2','MAG']),'ja')['conflict'],'Package and alternative without conflict');
 
 	// Quote takeover and PDF: the package once at its price with its contents and replaced standard equipment in the
-	// description; contents and replaced standard equipment are not listed again; existing quote positions stay unchanged.
+	// description; contents, replaced standard equipment and alternatives of contents are not listed again; existing quote
+	// positions stay unchanged.
 	technicalContext(50,500);
 	$translator = new DEEC_Translate('de_DE'); $translator->loadModule('contacts'); $translator->loadModule('sales');
 	$previousTranslate = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null; Zend_Registry::set('DEEC_Translate',$translator);
@@ -241,7 +242,8 @@
 	$pdf = (new DEEC_Pdf())->generate(['module' => 'sales','controller' => 'quote','documentId' => $quoteId,'output' => 'file']);
 	$text = preg_replace('/\s+/u',' ',shell_exec('pdftotext '.escapeshellarg($pdf['path']).' - 2>/dev/null') ?: '');
 	$counts = array_map(fn($title) => substr_count($text,$title),['Pumpe P3' => 'Pumpe P3','Schmutzfänger AF1P' => 'Schmutzfänger AF1P','Füllarmatur KFA' => 'Füllarmatur KFA','Kappenventil KCF' => 'Kappenventil KCF','Lüfterregelung FRS' => 'Lüfterregelung FRS','Druckregelung' => 'Druckregelung','Pumpe P2' => 'Pumpe P2','Füllarmatur KFB' => 'Füllarmatur KFB']);
-	$check($counts === array_fill_keys(array_keys($counts),1) && str_contains($text,'16.750,00'),'Package quote PDF lists contents or replaced standard equipment again: '.json_encode($counts,JSON_UNESCAPED_UNICODE).' '.substr($text,0,800));
+	// P2 and KFB are alternatives of package contents: a quote no longer offers them as additions to this machine.
+	$check($counts === array_replace(array_fill_keys(array_keys($counts),1),['Pumpe P2' => 0,'Füllarmatur KFB' => 0]) && str_contains($text,'16.750,00'),'Package quote PDF lists contents, replaced standard equipment or alternatives of its contents again: '.json_encode($counts,JSON_UNESCAPED_UNICODE).' '.substr($text,0,800));
 	$check(array_slice($db->fetchAll('SELECT * FROM quotepos ORDER BY id'),0,count($historical)) === $historical,'Existing quote positions changed');
 	$db->delete('quotepos',['parentid = ?' => $quoteId]); $db->delete('quote',['id = ?' => $quoteId]); $db->delete('contact',['id = ?' => $contact]);
 	if($previousTranslate !== null) Zend_Registry::set('DEEC_Translate',$previousTranslate);

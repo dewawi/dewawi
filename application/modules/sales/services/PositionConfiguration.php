@@ -65,6 +65,30 @@ class Sales_Service_PositionConfiguration
 		return $result;
 	}
 
+	// Options each main position of an item can still take as an addition, [master id => [code => true]], decided from its own
+	// sub-positions only: not chosen or contained there, no conflict with its valid choice (alternatives, exclusions in both
+	// directions, package contents, unavailable or incomplete packages) and every requirement met by that choice, package
+	// contents or standard equipment. Codes naming several options and items of other clients are never offered.
+	public function additions(iterable $positions): array
+	{
+		$states = $this->evaluate($positions);
+		$result = [];
+		foreach($positions as $position) {
+			$row = is_array($position) ? $position : (method_exists($position, 'toArray') ? $position->toArray() : (array)$position);
+			if(!empty($row['masterid']) || !($options = $this->options((int)($row['itemid'] ?? 0)))) continue;
+			$state = $states[(int)$row['id']] ?? null;
+			$chosen = $state ? array_diff_key($state['chosen'], $state['conflicts']) : [];
+			$contents = $state['contents'] ?? [];
+			$result[(int)$row['id']] = [];
+			foreach(array_keys(Items_Service_OptionRules::configuration($options, [])['options']) as $code) {
+				if(in_array($code, $chosen, true) || isset($contents[$code])) continue;
+				$check = Items_Service_OptionRules::configuration($options, $chosen + ['new' => $code]);
+				if(!isset($check['conflicts']['new']) && !array_filter($check['missing'], static fn(array $missing): bool => $missing['key'] === 'new')) $result[(int)$row['id']][$code] = true;
+			}
+		}
+		return $result;
+	}
+
 	// Hard conflicts of $after that $before did not have (a change must not add one; an existing faulty draft stays
 	// correctable step by step). Returns the first new conflict with its master, or null.
 	public function newConflict(iterable $before, iterable $after): ?array
